@@ -1564,12 +1564,18 @@
       await closeAll();
     });
 
-    await check("R6b: Help is called Help, searches, and covers the new parts", async () => {
+    await check("R6b: Help is called Help, searches, and covers the new parts", async () => {   // (Phase 7: a guide of "how do I..." pages)
       openPanel({kind: "help"});
       await until(() => q("#helpQ"), "Help");
       eq(q("#dName").textContent, "Help", "the title");
-      const topics = qa("#dBody .help-topic h3").map(h => h.textContent);
-      for (const t of ["Today", "Challenges", "Live link", "Lots", "Legacy", "Comfort", "Keyboard shortcuts", "When the tracker changes your game's files"]) ok(topics.includes(t), `no Help on ${t}`);
+      const pages = qa("#dBody .help-topic").map(t => t.dataset.page);
+      for (const t of ["start", "files", "today", "live", "livelink", "rotation", "challenges", "legacy", "storybook", "faces", "lotlist", "savecheck", "cccheck",
+                       "smaller", "crash", "changes", "backups", "restore", "versions", "askhelp", "comfort", "keys", "updates", "data"]) ok(pages.includes(t), `no Help on ${t}`);
+      eq(new Set(pages).size, pages.length, "two Help pages with one id");
+      const notAsked = qa("#dBody .help-topic h3").map(h => h.textContent).filter(t => !/^(How|What|Where|Why|Which|Who|Does|Is) .+\?$/.test(t));
+      eq(notAsked, [], "Help pages that aren't a question");
+      eq(qa("#dBody .help-toc [data-help-jump]").map(b => b.textContent), HELP.map(g => g.name), "the topic buttons");
+      ok(qa("#dBody .help-toc [data-help-jump]").every(b => document.getElementById(b.dataset.helpJump)), "a topic button goes nowhere");
       ok(/E<\/b> Challenges/.test(q("#dBody").innerHTML) && /Ctrl \+ K/.test(q("#dBody").textContent), "the shortcuts don't come from KEYS, or Ctrl+K is missing");
       ok(!/round buttons|Point at anyone|Look and comfort|Health Check/.test(q("#dBody").textContent), "old or hover-only wording in Help");
       q("#helpQ").value = "live link"; q("#helpQ").dispatchEvent(new Event("input", {bubbles: true}));
@@ -1579,6 +1585,10 @@
       ok(!q("#helpNone").hidden, "no 'No help matches'");
       q("[data-help-clear]").click();
       ok(q("#helpNone").hidden && qa("#dBody .help-topic").every(t => !t.hidden), "Clear search doesn't bring everything back");
+      await closeAll();
+      openPanel({kind: "help", page: "restore"});   // (Phase 7) opened at one page, its folded text open
+      const at = await until(() => q('#dBody .help-topic[data-page="restore"]'), "Help at one page");
+      ok([...at.querySelectorAll("details.more")].every(d => d.open), "the page asked for is still folded");
       await closeAll();
     });
 

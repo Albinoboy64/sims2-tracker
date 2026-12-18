@@ -11540,7 +11540,8 @@
           + mi(`id="scMade"`, "Changes to your game…", "What the tracker put in the game, each with Undo")
           + `<div class="sc-mi-head">Quality</div>` + QUALITY.map(([k, nm]) => mi(`data-sc-quality="${k}" aria-pressed="${qual === k}"`, (qual === k ? "✓ " : "") + nm + (k === "auto" && qual === "auto" ? ` (${QUALITY.find(x => x[0] === Q.auto)[1]} now)` : ""),
             {auto: "Steps down by itself if playing can't keep up", high: "The sharpest picture, with floor shadows", balanced: "A little softer, for slower graphics", light: "Plainest and quickest: no floor shadows"}[k])).join("")
-          + `<div class="sc-mi-sep"></div>` + mi(`id="scKeys"`, "Keys and help", "Every key Scene understands, and what's new (?)"))
+          + `<div class="sc-mi-sep"></div>` + mi(`id="scKeys"`, "Keys and help", "Every key Scene understands, and what's new (?)")
+          + mi(`data-studio-guide="scene"`, "The Studio guide", "How to do each thing in Studio, in words"))
       + `<button type="button" class="btn small sc-close" id="scClose" title="Close Scene (Esc)">Close</button>`;
   }
   // (Part 7) the In the scene menu: each Sim and piece, to select (Shift+click for several), hide or lock, and one

@@ -707,3 +707,8 @@ body.studio-videos-open { overflow: hidden; }
 .ph-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ph-who small { color: var(--muted); }
 .ph-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+/* (Phase 7) the Studio guide: Help's Studio pages in a box over any Studio part, the pages scrolling under a fixed search and Close */
+dialog.studio-guide[open] { width: min(760px, calc(100vw - 32px)); height: calc(100vh - 64px); padding: 18px 20px 16px; box-sizing: border-box; display: flex; flex-direction: column; }
+dialog.studio-guide .help { flex: 1; min-height: 0; overflow-y: auto; padding-right: 6px; }
+dialog.studio-guide .help-group { font-size: 1rem; }
+dialog.studio-guide .help-sec:first-of-type .help-group { border-top: 0; }

@@ -11,6 +11,10 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 8.18 (18 Dec 2026).
 
+- Help is now a guide of plain "how do I..." pages for every part of the tracker and Studio, still with its search
+  box. Studio has the same pages in a guide of its own: Guide in the Lot maker, Make for the game, Videos and Photo
+  Sims, and The Studio guide in Scene's More menu. The Lot maker's tour has its finished wording. (Phase 7)
+
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
 Approved by the owner, in five phases with a release after each. Its steps and measures are in the plan chat's plan;
@@ -58,8 +62,8 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   useful link built); one change notice in the code that every cache and view listens to; shared readings; one
   layout for both apps shown to the owner first; the in-app Help rewritten as a plain player's guide; a full audit
   and regression run.
-  The Lot maker's tour of what's new (TOURS.lotmaker in index.html, Phase 7) is a first draft: finish its wording
-  with the player's guide. A later big update gets its own tour the same way: a TOURS entry with `version` (and
+  The Lot maker's tour of what's new (TOURS.lotmaker in index.html, Phase 7) had its wording finished with the
+  player's guide (Phase 7 item 6: HELP in index.html, Studio.help in studio/web/shell.js). A later big update gets its own tour the same way: a TOURS entry with `version` (and
   `need` where it applies only sometimes).
   Steps 1-5 done 13 Dec 2026 (docs/AWARENESS.md): the inventory, journeys, the awareness map with every cell's
   outcome (the Lot maker's row and column kept as "planned, Phase 6", with what it could use in part 3d), the change

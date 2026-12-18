@@ -43,6 +43,7 @@
     box.id = "studioLots"; box.className = "studio-maker"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Lot maker");
     box.innerHTML = `<div class="sc-top mk-top"><div class="mk-title"><b>Lot maker</b> <small id="lmWhat"></small></div><span class="sc-gap"></span>`
       + `<button type="button" class="btn small" id="lmHome" title="Choose another way to start">All ways to start</button>`
+      + `<button type="button" class="btn small" data-studio-guide="lots" title="How to make, check and share lots">Guide</button>`
       + `<button type="button" class="btn small sc-close" id="lmClose" title="Close (Esc)">Close</button></div>`
       + `<div class="mk-body" id="lmBody"></div>`;
     document.body.appendChild(box);

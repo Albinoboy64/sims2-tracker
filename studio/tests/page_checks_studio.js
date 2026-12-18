@@ -109,6 +109,36 @@
       ok(!q("#studioBtn") && !q("#studioMore") && !q("#studioMenu"), "no Studio button or menu of parts");
     });
 
+    await check("Studio: Phase 7, the Studio guide: its pages in Help's Studio group and in its own box, searchable", async () => {
+      const ids = Studio.help.map(p => p.id);
+      for (const t of ["scene", "scene-pose", "scene-save", "photo", "photo-game", "maker", "maker-game", "lots", "lots-bin", "lots-check", "moves-copy", "moves-mv", "videos", "share", "share-open"])
+        ok(ids.includes(t), `no Studio guide page ${t}`);
+      openPanel({kind: "help"});
+      await until(() => q("#helpQ"), "Help");
+      const inHelp = qa("#hgStudio ~ .help-topic, #dBody .help-sec[aria-labelledby=hgStudio] .help-topic").map(t => t.dataset.page);
+      ok(["faces", ...ids].every(id => inHelp.includes(id)), "Help's Studio group hasn't every Studio page");
+      eq(new Set(qa("#dBody .help-topic").map(t => t.dataset.page)).size, qa("#dBody .help-topic").length, "a Studio page has a tracker page's id");
+      ok(qa("#dBody .help-topic h3").every(h => /\?$/.test(h.textContent)), "a Studio page that isn't a question");
+      closePanel(true);
+      Studio.guide("lots-bin");
+      const d = await until(() => q("#studioGuide[open]"), "the Studio guide");
+      ok([...d.querySelectorAll('[data-page="lots-bin"] details.more')].every(x => x.open), "the guide didn't open at its page");
+      eq(d.querySelectorAll(".help-topic").length, Studio.help.length, "the guide's pages");
+      d.querySelector("#sgQ").value = "sims2pack"; d.querySelector("#sgQ").dispatchEvent(new Event("input", {bubbles: true}));
+      const shown = [...d.querySelectorAll(".help-topic")].filter(t => !t.hidden);
+      ok(shown.length && shown.every(t => /sims2pack/i.test(t.textContent)), "the guide's search");
+      d.querySelector("#sgQ").value = "zzqqzz"; d.querySelector("#sgQ").dispatchEvent(new Event("input", {bubbles: true}));
+      ok(!d.querySelector(".help-none").hidden, "no 'Nothing in the guide matches'");
+      d.querySelector("[data-sg-close]").click();
+      ok(!d.open, "Close didn't close the guide");
+      await Studio.lots({});
+      const g = await until(() => q('#studioLots [data-studio-guide="lots"]'), "the Lot maker's Guide button");
+      g.click();
+      await until(() => q("#studioGuide[open]"), "the guide from the Lot maker");
+      ok(q('#studioGuide [data-page="lots"] details.more')?.open ?? true, "the Lot maker's guide page");
+      q("#studioGuide").close(); StudioLots.close();
+    });
+
     await check("Studio: F opens Faces, B opens Babies, D opens Scene", async () => {
       closePanel(true);
       key("f"); await until(() => panel?.kind === "faces", "Faces");
@@ -2154,8 +2184,8 @@
           await until(() => tourTarget(tour.steps[i]) || i === 0, `step ${i + 1} points at something`);
           seen.push([tour.steps[i].title, !!window.StudioLots?.state?.open]);
         }
-        eq(seen.map(([t]) => t), ["Ways to start", "Lots you're making", "In your lot bin", "Lot check and Lot history", "From the Map"], "every step");
-        eq(seen.map(([, o]) => o), [true, true, true, true, false], "the Lot maker open for its steps, closed for the Map's");
+        eq(seen.map(([t]) => t), ["Ways to start", "Lots you're making", "In your lot bin", "Lot check and Lot history", "The guide", "From the Map"], "every step");
+        eq(seen.map(([, o]) => o), [true, true, true, true, true, false], "the Lot maker open for its steps, closed for the Map's");
         q("#tourNext").click();
         await until(() => !q("#tourCard"), "Finish ends it");
         ok(!window.StudioLots?.state?.open, "nothing left open");

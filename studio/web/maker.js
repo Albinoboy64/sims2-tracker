@@ -155,6 +155,7 @@
       + `<button type="button" class="btn small" id="mkUndo" title="Undo (Ctrl+Z)">Undo</button><button type="button" class="btn small" id="mkRedo" title="Redo (Ctrl+Y)">Redo</button>`
       + `<button type="button" class="btn small" id="mkCheck" title="Checks it as the game would read it">Check</button>`
       + `<button type="button" class="btn small primary" id="mkPut" title="Saves it into the game; the game must be closed">Put in the game…</button>`
+      + `<button type="button" class="btn small" data-studio-guide="maker" title="How to make things and put them in the game">Guide</button>`
       + `<button type="button" class="btn small sc-close" id="mkClose" title="Close (Esc)">Close</button></div>`
       + `<div class="mk-body" id="mkBody"></div>`;
     document.body.appendChild(box);

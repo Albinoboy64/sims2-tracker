@@ -2289,7 +2289,7 @@ const TOURS = {
     {at: "#grid", title: "The table", text: "Every Sim, grouped by household in your play order. Click a <b>Sim's name</b> for their page, or a <b>household's name</b> for the whole family."},
     {at: ".search", title: "Search", text: "Find Sims by name, job, Lifetime Want, turn-on or your notes. Press <b>/</b> to jump here, or <b>Ctrl+K</b> to find any tool, setting, Sim or lot. If only Sims who aren't listed match, such as townies, <b>Show them</b> lists them."},
     {at: "#rail", title: "The toolbar", text: "Everything the tracker does, in five groups: <b>Playing</b>, <b>Family &amp; love</b>, <b>Studio</b>, <b>Neighbourhood</b> and <b>Look after</b>. The letter beside each one is its key. Tools you use less often wait under <b>More tools</b> until you want them."},
-    {at: "#helpBtn", title: "Help and tours", text: "<b>Help</b> explains everything in words, and its <b>Tours</b> button has a short tour for each part of the tracker."}]},
+    {at: "#helpBtn", title: "Help and tours", text: "<b>Help</b> answers \"how do I…\" questions about every part, with a search box, and its <b>Tours</b> button has a short tour for each part of the tracker."}]},
   table: {icon: "table", title: "The table", about: "Views, sorting, columns, notes and rating looks", steps: [
     {at: "#grid tr.hh", title: "Households", text: "Each household starts with its name, its place in your rotation, when you last played it and its money."},
     {at: "#grid thead", title: "Columns", text: "<b>Click a heading</b> to sort, <b>drag it</b> to move the column (or Alt + arrow keys), and right-click it or use its <b>⋯</b> to read what it is or hide it."},
@@ -2341,15 +2341,16 @@ const TOURS = {
     {go: tourPanel({kind: "settings", section: "setPhone"}), at: "#phoneBox", title: "Phone view", text: "See your neighbourhood on your phone over your home Wi-Fi (read-only, with a private link)."},
     {go: tourPanel({kind: "settings", section: "setUpd"}), at: "#updBox", title: "Updates", text: "The tracker checks for a new version when it starts. Your notes and history are always kept."}]},
   // (Phase 7) a feature tour: offered after an update past its "version", in Tours only where "need" says it applies.
-  // A step's own "need" drops it where it doesn't. Wording is a first draft, finished with the player's guide.
+  // A step's own "need" drops it where it doesn't. Its words match the player's guide (Studio.help, "lots").
   lotmaker: {icon: "building", title: "The Lot maker", about: "Make lots for your game, and check the ones you have", version: "8.00",
     need: () => !!window.Studio?.lots, steps: [
-    {at: "#lotMakerBtn", title: "The Lot maker", text: "New in Studio's side bar: make a lot for your game, from an empty lot of any size to a whole house."},
-    {go: () => window.Studio.lots({}), at: "#studioLots .mk-kinds", title: "Ways to start", text: "Start from an empty lot, a floor plan picture, a real building on the map, or your own photos and room scans. Each opens the builder, where you draw rooms, walls, floors and roofs."},
-    {at: "#lmPlans", title: "Lots you're making", text: "What you build is kept as you go. Carry on with a lot here later, share it with a friend who has the tracker, or delete it, with Undo."},
-    {at: "#lmMade", title: "In your lot bin", text: "Lots you've put in the game, each with Undo. A lot goes in once that kind has passed a test in the game."},
-    {at: "#lmHealth", title: "Lot check and Lot history", text: "Checks this neighbourhood's own lots for missing custom content, rooms Sims can't reach, busy lots and crashes. A lot's history shows what changed on it across your backups."},
-    {go: () => window.StudioLots?.close(), at: "#mapBtn", title: "From the Map", text: "On the Map, a lot's panel has <b>Check this lot</b> and <b>Lot history</b>, so you can go straight to one lot."}]},
+    {at: "#lotMakerBtn", title: "The Lot maker", text: "In Studio's side bar: make a lot for your game, from an empty lot of any size the game has to a house with rooms and a roof."},
+    {go: () => window.Studio.lots({}), at: "#studioLots .mk-kinds", title: "Ways to start", text: "Start from an empty lot, a floor plan picture, a real building from the map, or photos of a room. Each opens the builder, where you draw rooms, walls, floors and roofs on a plan."},
+    {at: "#lmPlans", title: "Lots you're making", text: "What you build is kept as you go. Carry on with a lot later, share it with a friend who has the tracker, or delete it (with Undo)."},
+    {at: "#lmMade", title: "In your lot bin", text: "Lots you've put in the game's lot bin, each with Undo. You place them from the bin in the neighbourhood view, with the game's own tool."},
+    {at: "#lmHealth", title: "Lot check and Lot history", text: "<b>Check them</b> looks at this neighbourhood's lots for missing custom content, rooms Sims can't reach, busy lots and crashes. <b>A lot's history</b> shows a lot as it was in each of your backups."},
+    {at: '#studioLots [data-studio-guide]', title: "The guide", text: "<b>Guide</b> explains each part of the Lot maker in words. The same pages are in Help, under Studio."},
+    {go: () => window.StudioLots?.close(), at: "#mapBtn", title: "From the Map", text: "On the Map, a lot's panel has <b>Check this lot</b> and <b>Lot history</b>, to go straight to one lot."}]},
 };
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
@@ -11808,217 +11809,265 @@ function helpKeysHtml() {
     + ` · <b>Esc</b> closes a panel. With Ctrl, anywhere: <b>Ctrl+K</b> Find anything · <b>Ctrl+B</b> back up this neighbourhood · <b>Ctrl+Z</b> Undo, while its message shows`
     + `${window.Studio?.openShared ? " · <b>Ctrl+O</b> open a shared Studio file" : ""} · <b>Ctrl+,</b> Settings. On Today, while arranging: <b>Alt+↑</b> and <b>Alt+↓</b> move a part.${keyMode() === "off" ? " (Single-key shortcuts are off in Settings → Look & comfort.)" : keyMode() === "alt" ? " Hold <b>Alt</b> with each one (Settings → Look & comfort)." : ""}`;
 }
+/* ---------- help: the player's guide (Phase 7) ----------
+   Plain "how do I..." pages, in the side bar's groups. A group: {id, name, pages}; a page: {id, t: the question, b: its
+   answer (our own HTML; a function when it reads the page as it is now)}. The first paragraph answers the question;
+   the rest folds behind More about this (foldMore). Studio's shell.js adds its own pages to the Studio group
+   (Studio.help), and shows the same pages in its own guide. A test checks every group and page is here and searchable.
+   KEEP UP TO DATE: a new part gets a page here (or in Studio.help), in the same words as its buttons. */
+const HELP = [
+  {id: "hg0", name: "Getting started", pages: [
+    {id: "start", t: "How do I get started?", b: `
+      <p>Open the tracker and keep its window open while you play. Each time you <b>save in The Sims 2</b>, this page updates within a few seconds, and anything that changed glows yellow for a moment.</p>
+      <p>The tracker finds your game and its saves by itself. On a new copy, <b>Today</b> has <b>Start here</b>: look at your Sims, back up the neighbourhood you play most, and take the short tour. The tools you'll use less often wait under <b>More tools</b> at the bottom of the side bar; <b>Settings → Look &amp; comfort → Keep every tool showing</b> shows them all.</p>`},
+    {id: "games", t: "How do I switch to another neighbourhood or game?", b: `
+      <p>Click the neighbourhood's name at the top of the side bar and pick another one, or another Sims 2 game folder.</p>
+      <p>The tracker finds The Sims 2 on your PC by itself, including the Ultimate Collection, the Legacy Collection (Steam or EA app), older versions, backups and copies on other drives. Custom neighbourhoods and copies are picked up too. If two have the same name, their folder name (like N004) is shown as well. A greyed-out one isn't in your game folder right now, but the tracker still remembers it.</p>
+      <p>Saves somewhere unusual? Choose <b>Add a Sims 2 folder…</b> at the bottom of that list and pick the folder that has a <i>Neighborhoods</i> folder inside. <b>Settings → Game folders &amp; packs</b> lists every game folder the tracker knows.</p>`},
+    {id: "files", t: "Does the tracker change my game?", b: () => `
+      <p>Only when you press a button that says so, and each one asks first. Reading your saves, the Save check and the Downloads check never change anything.</p>
+      <ul><li><b>Restore…</b>, <b>Switch to…</b> and <b>Fresh Maxis start</b> in Versions &amp; backups change a neighbourhood folder (what was there is backed up or stored first).</li>
+        <li><b>Set aside</b>, <b>Update</b>, <b>Make smaller</b> and <b>Put back</b> in the Downloads check change files in your Downloads folder (nothing is deleted, and Undo puts them back).</li>
+        <li><b>Install</b>, <b>Update</b> or <b>Undo</b> for TS2 Extender, and turning the <b>Live link</b> on or off, change files next to the game's program (backed up first).</li>${window.Studio ? `
+        <li>In Studio, <b>Put in the game</b> saves what you made into your Downloads folder, the lot bin, the Sim Bin or the game's music folders, and <b>Install</b> in Find online puts a download in Downloads.</li>` : ""}</ul>
+      <p>These only work while The Sims 2 is closed. <b>Changes to your game</b>, under Look after, lists every one of them, newest first, each with its own Undo.</p>`},
+    {id: "find", t: "How do I find a tool, Sim or setting?", b: `
+      <p>Press <b>Ctrl+K</b> for <b>Find anything</b>: type part of a tool, tab, setting, Sim, household or lot and press Enter. It also finds tools by what they do, such as "backup" or "crash".</p>
+      <p>To find Sims in the table, type in the search box above it (or press <b>/</b>). To find something in this guide, type in the box at the top of Help.</p>`},
+    {id: "tours", t: "How do I take a tour?", b: `
+      <p><b>Tours</b>, at the top of Help (or type "tours" in Find anything), has a short tour for each part of the tracker. Each one dims the window and points at one part at a time: use the arrow keys or the buttons, and Esc to stop. <button class="btn small" id="tourAgain" type="button">Choose a tour</button></p>
+      <p>After an update, a window shows what's new since the version you last used, even if you skipped a few, and can show you the new parts. <b>What's new</b>, at the top of Help, shows it again.</p>`},
+    {id: "past", t: "How do I add history from before the tracker?", b: `
+      <p>You don't need to do anything for most of it: the first time the tracker reads a neighbourhood, it tells each Sim's life so far from the memories the game keeps, under <b>Before the tracker started</b> in their History tab.</p>
+      <p>Those memories (born to their parents, first kiss, best friends, weddings, babies, promotions, losses) come in the order they happened, but the game keeps no dates for them, and it leaves out the filler memories it gives generated townies. Ready-made families' backstories are marked as the game's own story.</p>
+      <p>If you kept <b>old saves</b> of a neighbourhood (copied folders or zips), <b>Add history from old saves you kept</b> (under ⋯ on the Timeline, and in every History tab) reads them as dated snapshots: the Timeline gets real dates, Stats gets earlier points and the map earlier steps.</p>
+      <p>To bring in notes and your rotation from a tracking spreadsheet you kept, use <b>Import…</b> above the table.</p>`},
+    {id: "bars", t: "What does a progress bar tell me?", b: `
+      <p>Anything that takes more than a moment shows a bar saying what it's doing, with a percentage whenever the tracker can tell how far it has got, or a moving stripe when it can't.</p>
+      <p>You'll see one when the tracker reads your neighbourhoods for the first time, for Faces and Babies, comparing faces, checking custom content, backups and downloading an update.</p>`}]},
+
+  {id: "hg1", name: "Playing", pages: [
+    {id: "today", t: "How do I see what's going on before I play?", b: `
+      <p>Open <b>Today</b> (key Y): who you're playing now, who's up next in the rotation, birthdays in the next three days, what's changed since you last played, and anything worth a look, like a Save check problem or a backup that's due.</p>
+      <p><b>How your game is doing</b> shows four checks for the last two weeks, one square a day: the Save check, your Downloads, crashes and memory. A dashed square wasn't checked that day. The number beside <b>Look after</b> in the side bar says how many of the four are clear now.</p>
+      <p><b>Arrange</b> moves each part of Today up or down (Alt+↑ and Alt+↓ too) or hides it. <b>Open on Today</b>, in Settings → Look &amp; comfort, starts each session there.</p>`},
+    {id: "live", t: "How do I watch my Sims while I play?", b: `
+      <p>Open <b>Live</b> (key L): every Sim on the lot you're playing, with their mood and needs, updated every few seconds. It needs TS2 Extender and the Live link (see <b>How do I set up the Live link?</b>).</p>
+      <p>The dot beside Live in the side bar says where it stands: green when Sims are coming through, orange when it needs setting up (Live then shows the steps). <b>Playing now</b> in the top bar shows which household you're playing, on which lot, and the game's clock; click it to open Live.</p>`},
+    {id: "livelink", t: "How do I set up the Live link?", b: `
+      <p>Open <b>Live</b> and follow its steps: it installs TS2 Extender (a free mod) and then the Live link, each on your click, with the game closed. Live is the one place for both: the Save check, the Downloads check and Settings link there.</p>
+      <p>The Live link is a small script for TS2 Extender that only reads the game. With it, the tracker shows where you're playing right now and, for the Sims on that lot, their needs, mood, skills and relationships, and it sees game events for Challenges. Typing <code>trackernote</code> and a note in the cheat console (Ctrl+Shift+C) adds it to that household's notes.</p>
+      <p>TS2 Extender is downloaded only from its author's own page and checked before it's installed. Every file it replaces is backed up first, and <b>Undo</b> in Live puts the game back as it was. When a new tracker brings a newer Live link, <b>Update the Live link</b> appears in Live; restart the game once to load it.</p>`},
+    {id: "rotation", t: "How do I know who to play next?", b: `
+      <p>Open <b>Rotation</b> (key R). <b>Up next</b> is the next household that hasn't had its turn, and the rotation moves on by itself: a household counts as played when the game saves its lot.</p>
+      <p>A <b>round</b> ends once every household has been played, and the next one starts with the next household you play. The main table lists households in rotation order, with each one's number in a circle beside its name; a ring round the number means that household's turn is done. Family Bin households are left out until they move in.</p>
+      <p>Even on a neighbourhood the tracker has never seen you play, the game keeps when each lot was last saved, so whoever has waited longest comes first. Rotation says whether it looks like you've been playing in rotation already. <b>Old saves you kept</b>, or the game's own backups, add earlier turns, so the tracker can count rounds and suggest a round number.</p>`},
+    {id: "order", t: "How do I change the play order?", b: `
+      <p>In <b>Rotation</b>, drag households by the ⠿ grip, or use ▲ and ▼. <b>Use the automatic order</b> on Rotation's <span class="chip">Settings</span> tab goes back to the tracker's own numbering, which follows the order you played them last round.</p>
+      <p>Each household's ⋯ menu in Rotation (and the <b>Rotation ⋯</b> button on its household page) has <b>Skip this round</b> (it sits out this round only), <b>Move to the end</b> (it plays last) and <b>Leave out</b> (it's out of the rotation until you choose <b>Add back</b>). Each one can be undone straight away.</p>`},
+    {id: "skipped", t: "What happens if I play a household out of turn?", b: `
+      <p>The tracker notices, and flags the household that was up next <span class="tag warn">Skipped</span> in Rotation and the main table. You can keep them up next, move them to the end, skip them this round, or leave them out.</p>
+      <p>Without this, a skipped household would hold up the round for good.</p>`},
+    {id: "turns", t: "How do I keep households in step?", b: `
+      <p>Choose how many Sim days each household plays per round on Rotation's <span class="chip">Settings</span> tab, and change it for any one household in its ⋯ menu. Each row shows how far into its turn a household is, and <b>Up next</b> stays on a household until its turn is done.</p>
+      <p>Sims only age while their household is played, so the tracker counts the <b>Sim days</b> each household plays (from the age bars) and warns you when one gets ahead or behind, with how many days to play next time. <span class="chip">Keeping in step</span> also shows the Sim days each household played before the tracker, from old saves you kept.</p>
+      <p><b>Play log</b> lists every session: when, for how long in real time, and how many Sim days. The game doesn't record play time, so the tracker measures it while it's running.</p>`},
+    {id: "round", t: "How do I set the round number?", b: `
+      <p>On Rotation's <span class="chip">Settings</span> tab, type which round this is. Rounds are counted from the first household the tracker saw you play, so set it if you were further along.</p>
+      <p><b>In the save</b> looks for “Round 12” or “Rotation 12” in the neighbourhood and household stories, photo albums and captions, and your notes. <b>In a spreadsheet</b> opens <b>Import…</b> with <b>Household order</b> and <b>Round</b> ticked, for your own rotation sheet as .xlsx or .csv. You see what was found and choose what to use. <b>Count from when the tracker started</b> goes back to the tracker's own count.</p>`},
+    {id: "away", t: "What about households at university or on holiday?", b: `
+      <p>Households living away from home (at a University, Downtown, a shopping district or another attached area) are labelled in the main table, for example <b>At university</b>. On Rotation's <span class="chip">Settings</span> tab, choose whether they stay in the rotation, take turns in a rotation of their own, or are left out while they're away.</p>
+      <p><b>Show ▾ → Where they live</b> lists one area at a time.</p>`},
+    {id: "nextturn", t: "How do I remember where I left a household?", b: `
+      <p>Open the household's page (click its name). On its <span class="chip">Members</span> tab, under its Sims, are <b>Plan for their next turn</b>, <b>Last turn</b> (what happened the last time you played them) and <b>While you were away</b> (what happened to its Sims while you played other households).</p>
+      <p>The buttons at the top open its rotation choices, the family tree, its challenge, the plan and the map. Notes you write on the household are kept there too.</p>`},
+    {id: "timeline", t: "How do I see what changed?", b: `
+      <p>Open the <b>Timeline</b> (key N): promotions, birthdays, new partners, deaths, new Sims and money, newest first, grouped by the save they came from (“Saved Today 14:02 · 6 changes”).</p>
+      <p>What the tracker saw in the game through the Live link is grouped by the play session it happened in, and a couple's changes in one save make one line. The chips at the top show one kind of change, and <b>Household</b> shows one household's. Album pictures appear on the day they were taken, each day's in one row you can scroll sideways. <b>⋯ → Add history from old saves you kept</b> fills in the time before the tracker.</p>`},
+    {id: "challenges", t: "How do I run a challenge?", b: `
+      <p>Open <b>Challenges</b> (key E), pick a household and choose a ready-made challenge, or build your own from goals. Points count up as you save, and every point says where it came from.</p>
+      <p>Each household can run one challenge. A goal the tracker can't see in the save can be ticked off by hand. With the <b>Live link</b> on, things the game shows but doesn't save (like a Sim Shrink visit or a Re-Nu-You) count too; without it, those goals say they need the Live link.</p>`},
+    {id: "legacy", t: "How do I follow a legacy family?", b: `
+      <p>Open <b>Challenges → Legacy family</b> and choose the founder (the tracker asks first, and you can undo it), or start a Legacy Challenge, which sets it for you.</p>
+      <p>It lists every generation, lets you mark each generation's 👑 heir, and shows the household's challenge score. <b>Role</b> and <b>Generation</b> then fill themselves in across the table. The whole tree, with spouses who married in, is in <b>Family tree → 👑 Legacy</b>.</p>`},
+    {id: "birthdays", t: "How do I see who grows up next?", b: `
+      <p>The <b>Birthdays</b> tab in Rotation lists who grows up next, and Today shows birthdays in the next three days. The <b>Grows up in</b> column in the table shows how many Sim days are left on each Sim's age bar.</p>
+      <p>Sims only age while their household is being played.</p>`}]},
+
+  {id: "hg2", name: "Family & love", pages: [
+    {id: "tree", t: "How do I see a family tree?", b: `
+      <p>Open <b>Family tree</b> (key T) for grandparents down to grandchildren. Click anyone for their details, or ⤢ to see their own tree.</p>
+      <p>Switch to <b>👑 Legacy</b> and pick a founder to see every generation of their descendants. Select 👑 on a card to mark each generation's heir; Generation and Role then fill themselves in for the whole family. <b>Save as picture</b> saves the tree you're looking at to your Downloads folder.</p>`},
+    {id: "rels", t: "How do I see who likes whom?", b: `
+      <p>Open <b>Relationships</b> (key O): couples, crushes, love triangles, best friends, enemies and Sims who haven't made a friend yet.</p>
+      <p>Each Sim's <span class="chip">Relationships</span> tab shows how they feel about everyone they know, and who they're best friends for life with. New crushes, best friends and enemies appear in the Timeline.</p>`},
+    {id: "babies", t: "How do I see what two Sims' children could look like?", b: `
+      <p>Open <b>Babies</b> (key B), pick any two Sims (townies too, or one of your couples) and press <b>Show their children in 3D</b>: one possible child at every age from toddler to elder, with the parents above.</p>
+      <p>After that, each couple you choose gets theirs by itself. <b>Girl or boy</b>, <b>Hairstyle</b> and <b>Another child</b> change the child; <b>Bigger view</b> shows one face big, head to toe, and <b>Save picture</b> keeps them all as one picture. <b>More</b> has the outfit, <b>Show possible twins</b>, head poses, <b>Real sizes</b>, <b>Create-a-Sim view</b>, which parent each face part comes from, and a tick box to stop making them for each couple.</p>
+      <p><b>Who they might take after</b> shows, for each likely look, the relatives who share it: the couple's own children first, then parents, brothers and sisters, grandparents, aunts and uncles. The game shapes each baby's face from both parents itself, so this is a family resemblance rather than a photo of the baby.</p>`},
+    {id: "genes", t: "How sure are the baby chances?", b: `
+      <p>Exact. The chances for hair and eye colour and skin use the game's own rules, read from its program and checked against a real birth, applied to the genes in your save. What no one can know in advance is which of them the game's dice will land on.</p>
+      <p>Below the faces you'll also find the hidden colours the children could carry, whether the two can try for a baby by the game's rules, children they already have together, how they get on, and how much room their household has (8 Sims at most).</p>
+      <p>The <b>First-Born fix</b> note says whether a mod that fixes First-Born Syndrome (TS2 Extender or Sims2RPC) is in your game's program folder; without one, <b>First-Born mode</b> shows the likely copy of the couple's first child. A reminder can also suggest rolling the pacifier in Create-a-Sim (Settings → Look &amp; comfort).</p>`},
+    {id: "partner", t: "How do I find a partner for a single Sim?", b: `
+      <p>Open <b>Find a partner</b> (key P) and choose any single Sim, from your households or a townie (or use the button on a Sim's page). Every single Sim of the right age is listed, close family left out and Sims they already like first.</p>
+      <p>Coloured tags show where each Sim lives: one of your households, the Family Bin or a townie. The list counts topics both Sims like talking about, ✓ marks the turn-on matches the tracker can see (natural hair colour, no job, a skill of 5 or more), and Sims who wouldn't be attracted to each other go further down. It also estimates what their children's hair and eyes could be. The <b>?</b> beside the choices says who the Sim is attracted to and their turn-ons and turn-off.</p>
+      <p><b>Chemistry in your game</b> is the game's own chemistry figure from your save, the lightning bolts in its Relationships panel (<b>✗ Negative chemistry</b> is the crossed-out bolt). For everyone else, the ✓ and ✗ lines show the game's attraction rules: zodiac signs, aspirations and personalities. The game also counts outfits, make-up and scent, which aren't in the save, so treat them as a guide.</p>`},
+    {id: "storybook", t: "How do I make a story book of a family?", b: `
+      <p>Open the household's page and press <b>Story book</b>. It makes the family's story as a PDF to print: a page for each Sim with portraits, family, milestones and memories, their Studio pictures and the album.</p>
+      <p>It's made on your PC and saved to your Downloads folder; nothing leaves the PC.</p>`}]},
+
+  {id: "hgStudio", name: "Studio", pages: [
+    {id: "faces", t: "How do I see a Sim in 3D?", b: `
+      <p>Open <b>Faces</b> (key F), or press <b>See in 3D</b> on a Sim's page: any Sim, baby to elder, as the game saved them, with their own hairstyle and outfit when the game kept them. Pets are in the list too, with their own coats.</p>
+      <p>Choose a second Sim under <b>Beside them</b>, or <b>Whole household</b> for everyone in the Sim's household. Beside the faces are <b>Clothes</b>, <b>Expression</b> and <b>Head</b>, <b>Save picture</b>, and under <b>More</b>, <b>Create-a-Sim view</b> and <b>Real sizes</b>. Drag a face, or use the arrow keys on it, to turn them all.</p>
+      <p><b>Bigger view</b> (or a double-click on a face) shows one face big: turn and zoom it, play a face animation, or choose <b>Whole body</b> for the Sim head to toe, in one of the game's poses or playing one of its animations. Pets can sit, lie down and play the game's pet animations there. With two Sims, <b>Their children</b> opens Babies with them.</p>`}]},
+
+  {id: "hg3", name: "Neighbourhood", pages: [
+    {id: "map", t: "How do I see the neighbourhood map?", b: `
+      <p>Open <b>Map</b> (key M): the neighbourhood drawn from your save, with its land, water, roads, bridges, trees and every lot, the way the game's camera sees it. Drag to move around, and scroll or use <b>+</b> and <b>−</b> to zoom.</p>
+      <p>Areas attached to it (University, Downtown, shopping districts, holiday spots, the secret society, the magic realm) have their own tabs. Click a lot for the game's own picture of it, who lives there, and its whole history: every household that lived there and what happened while they did.</p>`},
+    {id: "past-map", t: "How do I see who lived where in the past?", b: `
+      <p>Use the <b>time slider</b> at the bottom of the Map. It goes back through each save that moved someone in or out (and your backups, for earlier ones), showing who lived where then; <b>▶ Play</b> runs through it like a film.</p>
+      <p>Earlier lot pictures come from your backups.</p>`},
+    {id: "lotlist", t: "How do I see every lot?", b: `
+      <p>Press <b>Lots</b> at the top of the Map: every lot, who lives there now and who lived there before, community lots and apartments.</p>`},
+    {id: "album", t: "Where are my in-game snapshots?", b: `
+      <p>In <b>Album</b> (key A): the snapshots from Storytelling mode and family albums, grouped by household. The tracker keeps its own copy of every photo.</p>
+      <p>In any <span class="chip">Notes</span> tab, <b>Add photos</b> puts them in a note. They also appear in the Timeline and each household's History on the day they were taken.</p>`},
+    {id: "stats", t: "How do I see how the neighbourhood has changed?", b: `
+      <p>Open <b>Stats</b> (key S): household wealth, life events each week, the number of Sims, and records like the richest household and the most skilled Sim. It fills in more each time you save.</p>
+      <p><b>Population</b> counts everyone by life stage, how many singles there are to marry, and which elders are near the end of their age bar.</p>`},
+    {id: "guides", t: "How do I look up careers or Sims who died?", b: `
+      <p>Open <b>Guides</b> (key G). <b>Graveyard</b> lists every Sim who has died, with their parents, partners, children and legacy generation, and how they died when their urn or gravestone says. <b>Careers</b> shows every career in your game, level by level: pay, hours, days a week, and the skills and family friends needed, with your Sims marked on their level.</p>
+      <p><b>This legacy only</b> narrows the graveyard to your legacy family. Careers lists adult careers first, then teen and elder part-time jobs.</p>`},
+    {id: "iconic", t: "Who are the Iconic Sims?", b: `
+      <p>The <b>Iconic</b> tab in Guides lists the fan favourites by town, from Bella Goth and the Pleasantview gang to Strangetown's oddballs and the townies fans love, each with a short bio and the fan memes about them. Any who live in this neighbourhood can be clicked, and their own page says so too.</p>
+      <p><b>Stars of</b> your neighbourhood, at the top, works out its own celebrities from your save: most friends, richest households, Sims at the top of their career, the founders of the biggest families and the most aspiration points.</p>`}]},
+
+  {id: "hg4", name: "Look after", pages: [
+    {id: "savecheck", t: "How do I check my save for damage?", b: `
+      <p>Open <b>Save check</b> (key H). It looks for the usual signs of a damaged neighbourhood, like missing or duplicate Sims, broken family trees and missing folders, and says what to do about each. It only reads your files.</p>
+      <p>It runs every time you save (or, if the game is open, when you close it). What it finds is sorted into <b>Problems</b>, which the number in the side bar counts, and <b>Worth knowing</b>, for things that are normal or came with EA's own neighbourhoods. If you already know about a problem, <b>I know, hide this</b> moves it to <b>Hidden by you</b> and off the count. A <b>?</b> means the check couldn't be read.</p>`},
+    {id: "cccheck", t: "How do I check my custom content?", b: `
+      <p>Open <b>Downloads check</b> (key C). It reads everything in your game's Downloads folder and lists, in plain words, what needs a look, with what to do about each. Checking only reads the files.</p>
+      <p>It finds damaged files and files for another Sims game; .sims2pack files never installed and archives never unpacked; mods that change the same part of the game in different ways (only the one whose name comes last works); objects that share an ID; recolours whose mesh you don't have and materials whose texture is missing; exact copies; very large textures and very detailed meshes; and, for your information, which mods change the game itself. If you have more than one game, pick which one at the top.</p>
+      <p>The first check takes a minute or two. After that the page opens on the last result and says when it was made; <b>Check again</b> is at the top, the tiles there filter the list, and <b>Go to</b> jumps to each part. Each file has <b>What is it?</b>, and <b>⋯</b> has Show in File Explorer, <b>Where's it from?</b> and, for files that clash, <b>Keep only this one</b>.</p>`},
+    {id: "setaside", t: "How do I take out a file that's causing trouble?", b: `
+      <p>In the Downloads check, press <b>Set aside</b> beside the file, with the game closed. It moves into the tracker's set-aside folder (nothing is deleted), and <b>Undo</b> puts it back.</p>
+      <p>Files your Sims or lots use need a second yes. When you next close the game, the tracker asks whether everything worked; once it has, <b>Empty the set-aside folder</b>. <b>Changes to your game</b> lists every file set aside, with <b>Everything works</b> and <b>Undo all</b>.</p>`},
+    {id: "ccupdate", t: "How do I update my custom content?", b: `
+      <p>In the Downloads check, <b>Where's it from?</b> links a file to its page. <b>Check for updates</b> then reads the linked Mod The Sims pages, only when you press it, and <b>Update</b> checks an update before putting it in place, with Undo.</p>
+      <p>Mods that can't be downloaded again are kept for good in the <b>Mod archive</b>, and <b>Copies of your mod list</b> keep your list of mods (and the files, if you choose) until you delete them.</p>`},
+    {id: "smaller", t: "How do I make big textures smaller?", b: `
+      <p>In the Downloads check, a file with very large textures has <b>Make smaller</b>. It shows each texture's size before and after, then puts a smaller copy in place, with the game closed.</p>
+      <p>The original moves to the tracker's set-aside folder, and <b>Undo</b> brings it back. Smaller textures leave the game more memory, which helps with crashes and pink soup.</p>`},
+    {id: "missingcc", t: "How do I find a Sim's missing custom content?", b: `
+      <p>Near the end of the Downloads check, <b>Sims' missing custom content</b> lists Sims in this neighbourhood whose hair, clothes or accessories aren't in Downloads. A Sim's page links to it from its <b>⋯</b> menu.</p>`},
+    {id: "crash", t: "Why did my game crash?", b: `
+      <p>Open <b>Game stability</b>. <b>The last crash</b> says when the game stopped, how much memory it was using, and why, read from the game's own logs, with how sure it is. It names a file that arrived in Downloads just before, if there was one.</p>
+      <p>It also lists the files that arrived the day before (with <b>Set aside</b>), the tracker's own changes then, and offers <b>Open the Save check</b>, a check of the lot the game was on and <b>Restore the backup from before the crash</b>. <b>Other crashes in the last 30 days</b> is folded below it.</p>
+      <p>Game stability also shows the game's memory limit, pink soup and graphics memory for your copy of the game. When the game starts with new files in Downloads, a message says so; if it then crashes, Game stability can find which file. <b>Send this crash</b> shows the whole report first, and nothing is sent until you press Send.</p>`},
+    {id: "changes", t: "How do I undo something the tracker did to my game?", b: `
+      <p>Open <b>Changes to your game</b>: everything the tracker changed in this game's folders, newest first, each with its own <b>Undo</b>. Close the game before undoing anything.</p>
+      <p>It lists files set aside or updated in the Downloads check, TS2 Extender and the Live link, restores and switches in Versions &amp; backups, and everything Studio put in the game. Undone lines stay for 30 days.</p>`},
+    {id: "backups", t: "How do I back up a neighbourhood?", b: `
+      <p>You don't need to: after you play, once the game is closed, the tracker makes a full backup of every neighbourhood you saved. Before trying something risky, press <b>Back up now</b> in <b>Versions &amp; backups</b> (key V), on the Save check, or Ctrl+B.</p>
+      <p>It keeps the newest 3 of each and one a week for the month before, in its own folder (older ones go to the Recycle Bin); choose another number on the <span class="chip">Settings</span> tab of Versions &amp; backups. Choose a <b>second copy</b> folder there (another drive, a USB stick or OneDrive) and each new backup is copied there too.</p>
+      <p>If you keep only the newest backup, the tracker compares it with the one before first. If Sims or households have disappeared, it keeps the older backup too (marked <b>kept</b>) and tells you, so a save that went wrong can't push out your last good copy. Each week it also opens your newest backup in a folder of its own, to make sure Restore could use it; if one doesn't open, Versions &amp; backups says so and gets a dot in the side bar.</p>`},
+    {id: "restore", t: "How do I put a backup back?", b: `
+      <p>In <b>Versions &amp; backups</b>, on the <span class="chip">Backups</span> tab, press <b>Restore…</b> beside the backup, with the game closed. The tracker backs up what's there first, just in case.</p>
+      <p>Not sure which one? <b>Check</b> beside a backup shows whether any Sims, households or family links in it are missing from your neighbourhood now. A backup's <b>⋯</b> has <b>New version from this…</b>, which keeps it as a separate version and leaves the one you're playing alone, and Delete.</p>`},
+    {id: "versions", t: "How do I keep another version of a neighbourhood?", b: `
+      <p>In <b>Versions &amp; backups</b>, press <b>New version</b>: a whole, separate copy you can switch to and play, from your game as it is now or from any backup. <b>Switch to…</b> puts a stored version into the game; the one that was there is stored first, so nothing is lost.</p>
+      <p>One version of each neighbourhood is in your game; the others wait in the tracker's <b>Neighborhood Versions</b> folder. Each keeps its own notes, history and backups, and you can name it, like “Legacy challenge”, by clicking its name. Point at a neighbourhood (or Tab to it) to see its areas, backups and other versions, or right-click it for quick actions.</p>
+      <p><b>Fresh Maxis start</b> (for neighbourhoods that came with the game, like Pleasantview) stores the version you're playing, then copies a brand-new one into your game from the game's own files. <b>⋯ → Delete this version…</b> is only for stored versions, after you type the version's name; it goes to the Recycle Bin with its backups. All of these work only while The Sims 2 is closed.</p>`},
+    {id: "askhelp", t: "How do I get help with a problem?", b: `
+      <p><b>Copy details for help</b>, under Look after, shows what someone helping you needs to know, ready to copy into a forum post or message: the tracker's version, Windows, the editions of the game it found, whether Studio is on, the last error and recent lines from its log. Names of people, Sims, neighbourhoods, files and folders are swapped for numbered stand-ins.</p>
+      <p><b>Report a problem</b> writes a report for the tracker's maker: what went wrong in a line, anything else you'd like to add, and, if you tick it, recent log lines. You see the whole report first. If the tracker can't send it, <b>Copy</b> it and paste it into a new issue on the project's issues page, as the window says. Error messages have <b>Copy details</b> too.</p>`}]},
+
+  {id: "hg5", name: "The table and Sims' pages", pages: [
+    {id: "simpage", t: "How do I see everything about one Sim?", b: `
+      <p>Click a <b>Sim's name</b>. Their page has tabs: <span class="chip">Overview</span> <span class="chip">Relationships</span> <span class="chip">Notes</span> <span class="chip">History</span> (with a Story view). Their goals are at the top of Overview, and the header has buttons for Looks, Heir, Find a partner and their household; ⋯ has Similar faces and the family tree.</p>
+      <p>Overview shows, from the last save, their aspiration level (Platinum, Gold, OK, Low, Near failure or Failure), their age in Sim days, and <b>Permanent platinum</b> once their Lifetime Want has come true. It also has their skills, personality, wants and fears, career, turn-ons, talent badges, hobbies and hidden skills, and exactly what they still need for their <b>next promotion</b>. The age is left out where the save's numbers can't be trusted (many of the game's premade Sims), and pets and young adults at college have none.</p>
+      <p>Click a Sim's <b>face</b> to see them at every life stage the tracker has a picture of. Click a <b>household name</b> for the whole household.</p>`},
+    {id: "search", t: "How do I find Sims in the table?", b: `
+      <p>Type in the search box above the table (or press <b>/</b>): it finds Sims by name, job, Lifetime Want, turn-on, talent badge, notes and more.</p>
+      <p>If nobody listed matches but Sims who aren't listed do (townies, Sims who died or left the save, Family Bin households), it says how many, and <b>Show them</b> lists them.</p>`},
+    {id: "views", t: "How do I choose who and what the table shows?", b: `
+      <p><b>Show ▾</b> chooses which Sims are listed (Family Bin households, townies, Sims who died, Sims who left the save) and whether faces show; <b>Columns ▾</b> has a tick for every column. <b>Views ▾</b> keeps a whole set-up: who's listed, the columns, the sort and the search.</p>
+      <p>Views has ready-made ones (My households, Single townies, Heirs, Sims who died, In a challenge, Permanent platinum) and your own. <b>Back to the usual view</b> under Show resets it, and <b>Use the suggested columns</b> under Columns gives a tidy set.</p>`},
+    {id: "sort", t: "How do I sort or move columns?", b: `
+      <p>Click a column's heading to sort the Sims in each household by it: again to reverse, a third time for rotation order. Drag a heading to move the column (or select it and use <b>Alt</b> + the arrow keys).</p>
+      <p>Households stay in your rotation order. Right-click a heading, or its <b>⋯</b>, to read what the column is, sort, move or hide it. <b>Columns ▾ → Put the columns back in the usual order</b> undoes moves. <b>Settings → Look &amp; comfort → Table rows</b> makes the rows 32, 40 or 48 pixels tall. A small dot marks something that changed in the last save: select it for that Sim's History.</p>`},
+    {id: "rowmenu", t: "Is there a quicker way to act on a Sim?", b: `
+      <p>Right-click a Sim's row, or press <b>Shift+F10</b> or the menu key while it's selected, for a short menu: open their page, rate their looks, mark or unmark the heir, add a note, or open their household.</p>
+      <p>The arrow keys move through it, Enter picks, and Esc closes it.</p>`},
+    {id: "looks", t: "How do I rate Sims pretty or ugly?", b: `
+      <p>Click in the <b>Looks</b> column to rate a Sim <b>💖 pretty</b> or <b>👎 ugly</b> (click again to clear). It's handy for going through townies to find ones you'd like to play with.</p>
+      <p>On a Sim's page, <b>Similar faces</b> lists everyone whose face shape is like theirs, from the 3D faces in your save, so you can rate them all at once. Townies you rated pretty are listed first, ugly ones last, and <b>Show ▾</b> can hide the ugly ones. Ratings stay in the tracker; the game never sees them.</p>`},
+    {id: "notes", t: "How do I write notes on a Sim or household?", b: `
+      <p>Click <b>＋ Add note</b> in the Notes column, or open the Sim's <span class="chip">Notes</span> tab: write stories, birthdays or plans for the next round, as many as you like. <b>Ctrl+Enter</b> adds the note.</p>
+      <p>You can edit or delete notes any time. In a note, <b>Add photos</b> puts album pictures in it.</p>`},
+    {id: "goals", t: "How do I give a Sim a goal?", b: `
+      <p>Press <b>＋ Goal for …</b> on the goal card at the top of the Sim's Overview and pick one, like “Reach the top of the Science career” or “Family Funds of §100,000”, or write your own. The tracker ticks it off ✓ when it happens in your game.</p>
+      <p>Goals are kept in the household's challenge; if the household has none, a Custom one starts for them. Goals are worth no points unless you give them some, so they never change a legacy score, and they stay in the tracker: the game and the Sim's Lifetime Want don't change.</p>`}]},
+
+  {id: "hg6", name: "Settings and your data", pages: [
+    {id: "comfort", t: "How do I make the tracker easier to read?", b: `
+      <p>Open <b>Settings → Look &amp; comfort</b>: the colours (including dark and high contrast), text size, row height, easier reading and colour-blind safe colours. It also sets how long messages at the bottom stay, and whether single-key shortcuts are on, off, or need Alt held.</p>
+      <p>Hold <span class="chip">Ctrl</span> and press <span class="chip">+</span> or <span class="chip">−</span> to make everything bigger or smaller (<span class="chip">Ctrl</span> + <span class="chip">0</span> resets it). If the window is too narrow for every column, a <b>More Columns ›</b> button appears at the bottom right, or hold <span class="chip">Shift</span> and use the mouse wheel to scroll sideways.</p>`},
+    {id: "keys", t: "Which keys can I use?", b: () => `
+      <p>${helpKeysHtml()}</p>
+      <p><b>Ctrl + K</b> opens Find anything. In a panel's tabs, the arrow keys move between them. <b>Shift + F10</b> (or the menu key) on a Sim's row opens its menu. Press <b>Tab</b> once on a new page for "Skip to the table".</p>`},
+    {id: "reminders", t: "How do I turn reminders on or off?", b: `
+      <p>In <b>Settings → Look &amp; comfort</b>, under Reminders. One, for example, comes up when the game opens and someone is expecting or a couple lives together: it suggests rolling the pacifier in Create-a-Sim so new babies don't copy an older sibling's looks.</p>`},
+    {id: "updates", t: "How do I update the tracker?", b: `
+      <p>You don't need to look: the tracker checks its GitHub page each time it starts and once a day while it runs. When there's a new version, a window shows what's new; press <b>Update now</b> and it updates itself, keeping all your notes and history.</p>
+      <p>Not now? <b>Update ready</b> stays in the top-right corner until you update. You can also check in <b>Settings → Updates</b>. If it couldn't reach GitHub, it tries again every 10 minutes. If an update can't finish, the window stays open with <b>Try again</b> and <b>Download from GitHub</b>; your tracker stays as it was.</p>`},
+    {id: "data", t: "Where is my data kept?", b: `
+      <p>In the tracker's <b>data</b> folder, next to Sims 2 Tracker.exe, with your neighbourhood backups and stored versions. <b>Settings → Your data</b> shows exactly where, and opens it.</p>
+      <p>A copy of the tracker's own data is made every day; choose how many are kept in Settings → Your data. If something goes wrong, <b>tracker.log</b> in that folder says what happened. To move the tracker to another PC, copy the whole Sims 2 Tracker folder: your data comes with it.</p>`},
+    {id: "phone", t: "How do I see my neighbourhood on my phone?", b: `
+      <p>Turn on <b>Settings → Phone view</b> and scan the code with your phone. It works on your home Wi-Fi, read only, with a private link.</p>
+      <p>In a window narrower than about 600 px, the main page has one line pointing to it; its <b>×</b> hides that line for good.</p>`},
+    {id: "excel", t: "How do I get my neighbourhood into Excel, or bring a spreadsheet in?", b: `
+      <p><b>Export</b>, above the table, saves the neighbourhood as an Excel spreadsheet in the layout of the original tracking spreadsheet, notes included, or the rotation sheet in play order. <b>Import…</b> brings in notes and your rotation from a tracking spreadsheet (.xlsx or .csv).</p>
+      <p>Import shows what it found and lets you choose what to use before anything changes.</p>`},
+    {id: "shortcut", t: "How do I put the tracker on my desktop?", b: `
+      <p>In <b>Settings</b>, one click adds Sims 2 Tracker to your desktop and Start menu.</p>`},
+    {id: "close", t: "How do I close the tracker?", b: `
+      <p>Close the tracker window: it stops by itself shortly after. <b>Settings → Close the tracker</b> does it too.</p>`}]},
+];
+function helpPageHtml(p) {
+  return `<section class="help-topic" data-page="${esc(p.id)}"><h3>${esc(p.t)}</h3>${typeof p.b === "function" ? p.b() : p.b}</section>`;
+}
+/* The guide's groups as the page has them now: Studio's own pages join its group when Studio is on. */
+function helpGroups() {
+  return HELP.map(g => g.id === "hgStudio" && window.Studio?.help ? {...g, pages: [...g.pages, ...window.Studio.help]} : g);
+}
 function renderHelpPanel() {
-  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("question_circle")}</span><div class="d-title"><h2 id="dName">Help</h2><p>Every part of the tracker, in the same groups as the side bar</p></div>` + closeBtn;
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("question_circle")}</span><div class="d-title"><h2 id="dName">Help</h2><p>How to do each thing, in the same groups as the side bar</p></div>` + closeBtn;
   $("#dActions").innerHTML = `<button class="btn small" type="button" data-tours>${ic("lightbulb")} Tours</button><button class="btn small" type="button" data-tour-new>What's new</button>`; setTabs([]);
+  const groups = helpGroups();
   $("#dBody").innerHTML = `<div class="help">
     <div class="help-search"><label class="sr" for="helpQ">Search help</label><input type="search" id="helpQ" placeholder="Search help…" autocomplete="off"></div>
-    <nav class="help-toc" aria-label="Help topics"><button class="chip-btn" data-help-jump="hg0">Getting started</button><button class="chip-btn" data-help-jump="hg1">Playing</button><button class="chip-btn" data-help-jump="hg2">Family &amp; love</button><button class="chip-btn" data-help-jump="hg3">Neighbourhood</button><button class="chip-btn" data-help-jump="hg4">Look after</button><button class="chip-btn" data-help-jump="hg5">The table and Sims' pages</button><button class="chip-btn" data-help-jump="hg6">Settings and your data</button></nav>
-    <p class="hint" id="helpNone" hidden>No help matches that. <button class="btn link small" data-help-clear type="button">Clear search</button></p>
-    <section class="help-sec" aria-labelledby="hg0"><h2 class="help-group" id="hg0">Getting started</h2>
-    <section class="help-topic"><h3>It updates by itself</h3>
-    <p>Keep the tracker window open while you play. Every time you <b>save in The Sims 2</b>, this page updates within a few seconds. Anything that changed glows yellow for a moment.</p>
-    <p>Reading your saves never changes them. The tracker only changes your game's files when you ask it to: see <b>When the tracker changes your game's files</b> below.</p>
-    </section>
-    <section class="help-topic"><h3>When the tracker changes your game's files</h3>
-    <p>Reading your saves, the Save check and the Downloads check never change anything. The tracker changes your game's files only when you press one of these, and each asks first:</p>
-    <ul><li><b>Restore…</b>, <b>▶ Switch to…</b> and <b>Fresh Maxis start</b> in Versions &amp; backups change a neighbourhood folder (what was there is backed up or stored first).</li>
-      <li><b>Set aside</b>, <b>Update</b> and <b>Put back</b> in the Downloads check move files in your Downloads folder (nothing is deleted, and Undo puts them back).</li>
-      <li><b>Install</b>, <b>Update</b> or <b>Undo</b> for TS2 Extender, and turning the <b>Live link</b> on or off, change files next to the game's program (backed up first).</li></ul>
-    <p>Swapping, restoring and putting files aside only work while The Sims 2 is closed.</p>
-    </section>
-    <section class="help-topic"><h3>Games and neighbourhoods</h3>
-    <p>The tracker finds The Sims 2 on your PC by itself, including the Ultimate Collection, the Legacy Collection (Steam or EA app), older versions, backups and copies on other drives. Each one is a separate <b>game folder</b>. Switch between them with the neighbourhood button at the top of the toolbar.</p>
-    <p>The same button switches neighbourhoods. Custom neighbourhoods and copies are all picked up. If two have the same name, their folder name (like N004) is shown too. A greyed-out one isn't in your game folder right now, but the tracker still remembers it.</p>
-    <p>Saves somewhere unusual? Use <b>Settings → Game folders & packs → Add a Sims 2 folder…</b> and pick the folder that has a <i>Neighborhoods</i> folder inside.</p>
-    </section>
-    <section class="help-topic"><h3>History from before the tracker</h3>
-    <p>The first time the tracker reads a neighbourhood, it tells each Sim's life so far from the memories the game keeps (born to their parents, first kiss, best friends, weddings, babies, promotions, losses...), in the order they happened, under <b>Before the tracker started</b> in their History tab. The game doesn't keep dates for these, and it leaves out the filler memories it gives generated townies; ready-made families' backstories are marked as the game's own story. If you kept <b>old saves</b> of a neighbourhood (copied folders or zips), <b>Add history from old saves you kept</b> (under ⋯ on the Timeline, and in every History tab) reads them as dated snapshots: the Timeline gets real dates, Stats gets earlier points and the map earlier steps. Album pictures appear in the Timeline and each household's History on the day they were taken, each day's in one row you can scroll sideways.</p>
-    </section>
-    <section class="help-topic"><h3>Guided tours</h3>
-    <p>The first time, a short tour shows you around. <b>Tours</b> at the bottom of the side bar has a tour for every part of the tracker, any time: each one dims the window and points at one part at a time (arrow keys or the buttons; Esc stops). After an update, a window shows what's new since the version you last used, even if you skipped a few, and can show you the new parts. <button class="btn small" id="tourAgain" type="button">Choose a tour</button></p>
-    </section>
-    <section class="help-topic"><h3>Progress bars</h3>
-    <p>Anything that takes more than a moment (reading your neighbourhoods the first time, Faces and Babies, comparing faces, checking custom content, backups, downloading an update) shows a bar saying what it's doing, with a percentage whenever the tracker can tell how far it has got, or a moving stripe when it can't.</p>
-    </section></section>
-    <section class="help-sec" aria-labelledby="hg1"><h2 class="help-group" id="hg1">Playing</h2>
-    <section class="help-topic"><h3>Today</h3>
-    <p><b>Today</b> (key Y) is a page for the start of a session, beside the side bar: who you're playing now, who's up next in the rotation, birthdays in the next three days, what's changed since you last played, and anything worth a look, like a Save check problem or a backup that's due. <b>Arrange</b> moves each part up or down (Alt+↑ and Alt+↓ too) or hides it.</p>
-    <p><b>How your game is doing</b> shows four checks for the last two weeks, one square a day: the Save check, your Downloads, crashes and memory. A dashed square wasn't checked that day. The number beside <b>Look after</b> in the side bar says how many of the four are clear now.</p>
-    <p>On a new copy, <b>Start here</b> walks through four first steps, and the tools you'll use less often wait under <b>More tools</b> at the bottom of the side bar. <b>Settings → Look &amp; comfort → Keep every tool showing</b> shows them all.</p>
-    </section>
-    <section class="help-topic"><h3>Live</h3>
-    <p><b>Live</b> (key L) shows every Sim on the lot you're playing, with their mood and needs, updated every few seconds. The dot beside it in the side bar says where it stands: green when Sims are coming through, orange when it needs setting up (it then shows the steps). <b>Playing now</b> in the top bar opens it too. It needs TS2 Extender and the Live link (see <b>Live link</b> below).</p>
-    </section>
-    <section class="help-topic"><h3>Rotation</h3>
-    <p><b>Rotation</b> works by itself. A household counts as played when the game saves its lot. A <b>round</b> ends once every household on a lot has been played, and the next one starts with the next household you play. <b>Up next</b> is the next household that hasn't had its turn.</p>
-    <p>The main table lists households in rotation order, with each one's number in a circle beside its name (click it to open Rotation). Households are numbered for you in the order you played them last round. To choose your own order, <b>drag households by the ⠿ grip</b> in Rotation (or use ▲▼). <b>Use the automatic order</b> on Rotation's <span class="chip">Settings</span> tab goes back to the automatic numbering. Family-bin households are left out until they move in.</p>
-    <p><b>Households living away from home</b> (at a University, Downtown, a shopping district or another attached area) are labelled in the main table, for example <b>At university</b>, and Show ▾ → <b>Where they live</b> shows one area at a time. On Rotation's <span class="chip">Settings</span> tab, choose whether they stay in the rotation, take turns in a rotation of their own, or are left out while they're away.</p>
-    <p><b>Skipping:</b> if you play someone else while a household is up next, the tracker notices and flags it <span class="tag warn">Skipped</span> in Rotation and the main table. You can keep them up next, move them to the end, skip them this round, or leave them out. Each household's ⋯ menu in Rotation (and the <b>Rotation ⋯</b> button on its Household page) has the same choices: <b>Skip this round</b> sits it out of this round only (it comes back by itself next round), <b>Move to the end</b> plays it last, and <b>Leave out</b> takes it out of the rotation until you choose <b>Add back</b>. Each one can be undone straight away. Without this, a skipped household would hold up the round forever.</p>
-    <p><b>Keeping in step:</b> Sims only age while their household is played, so the tracker counts the <b>Sim days</b> each household plays (from the age bars) and warns you when one gets ahead or behind, with how many days to play next time. <b>Play log</b> lists every session: when, for how long in real time, and how many Sim days. The game doesn't record play time, so the tracker measures it while it's running.</p>
-    <p>A household's <span class="chip">Members</span> tab lists its Sims first. Below them, folded away until you open them: <b>Plan for their next turn</b>, <b>Last turn</b> (what happened the last time you played them, so you can pick up the story) and <b>While you were away</b> (everything that happened to its Sims while you were playing other households). The buttons at the top open its rotation choices, the family tree, its challenge, the plan and the map.</p>
-    <p><b>Turn length:</b> choose how many Sim days each household plays per round (on Rotation's <span class="chip">Settings</span> tab), and change it for any one household in its ⋯ menu. Each row shows how far into its turn a household is, and <b>Up next</b> stays on a household until its turn is done. A ring round the number in the main table means that household's turn is finished.</p>
-    <p><b>Round number:</b> rounds are counted from the first household the tracker saw you play. If you were further along, type which round this is on Rotation's <span class="chip">Settings</span> tab, or press <b>In the save</b> (it looks for “Round 12” or “Rotation 12” in the neighbourhood and household stories, photo albums and captions, and your notes) or <b>In a spreadsheet</b>, which opens <b>Import…</b> with <b>Household order</b> and <b>Round</b> ticked (your own rotation sheet as .xlsx or .csv: the round, and the order your households are listed in). You see what was found and choose what to use. <b>Count from when the tracker started</b> goes back to the tracker's own count.</p>
-    <p><b>What your saves show:</b> the game keeps when each household's lot was last saved, so even a neighbourhood the tracker has never seen you play has an order: whoever has waited longest comes first. Rotation says whether it looks like you've been playing in rotation already (every household played once before any is played again). One save only shows the order of the last turns; <b>old saves you kept</b>, or the game's own backups, add earlier turns, so the tracker can count rounds and suggest a round number. With copies, <span class="chip">Keeping in step</span> also shows the Sim days each household played before the tracker, from the drop in its age bars between copies. The game doesn't keep how long you play in real time, so that only starts when the tracker does.</p>
-    </section>
-    <section class="help-topic"><h3>Timeline</h3>
-    <p>The <b>Timeline</b> lists everything that changed: promotions, birthdays, new partners, deaths, new Sims and money. Changes are grouped by the save they came from (“Saved Today 14:02 · 6 changes”), and what the tracker saw in the game by the play session it happened in. A couple's changes in one save make one line. The chips at the top show only one kind of change, and <b>Household</b> shows one household's. <b>⋯ → Add history from old copies</b> fills in the time before the tracker.</p>
-    </section>
-    <section class="help-topic"><h3>Challenges</h3>
-    <p><b>Challenges</b> (key E) scores Legacy and your own challenges from your saves. Each household can run one challenge; pick a ready-made one or build your own from goals. Points count up as you save, and a goal the tracker can't see in the save can be ticked off by hand. With the <b>Live link</b> on, things the game shows but doesn't save (like a Sim Shrink visit or a Re-Nu-You) count too; without it, those goals say they need the Live link.</p>
-    </section>
-    <section class="help-topic"><h3>Birthdays</h3>
-    <p>The <b>Grows up in</b> column shows how many Sim days are left on each Sim's age bar. <b>Birthdays</b> lists who grows up next, and the badge counts birthdays in the next 2 days. Sims only age while their household is being played.</p>
-    </section></section>
-    <section class="help-sec" aria-labelledby="hg2"><h2 class="help-group" id="hg2">Family &amp; love</h2>
-    <section class="help-topic"><h3>Family tree</h3>
-    <p><b>Family tree</b> shows grandparents down to grandchildren. Click anyone for their details, or click ⤢ to see their own tree.</p>
-    <p>Switch to <b>👑 Legacy</b> and pick a founder to see every generation of their descendants. Select 👑 on a card to mark each generation's heir. Generation and Role then fill themselves in for the whole family. <b>Save as picture</b> saves the tree you're looking at to your Downloads folder.</p>
-    </section>
-    <section class="help-topic"><h3>Legacy</h3>
-    <p><b>Challenges → Legacy family</b> follows one family through the generations. Choose the founder (the tracker asks first, and you can undo it), or start a Legacy Challenge, which sets it for you. It lists every generation, lets you mark each generation's heir, and shows the household's challenge score. The whole tree, with spouses who married in, is in Family tree → 👑 Legacy.</p>
-    </section>
-    <section class="help-topic"><h3>Relationships</h3>
-    <p><b>Relationships</b> lists couples, crushes, love triangles, best friends, enemies and Sims who haven't made a friend yet. Each Sim's <span class="chip">Relationships</span> tab shows how they feel about everyone they know. New crushes, best friends and enemies appear in the Timeline.</p>
-    </section>
-    <section class="help-topic"><h3>Babies</h3>
-    <p>Click <b>Babies</b> in the side bar (key B), pick any two Sims, townies included (or one of your couples), and press <b>Show their children in 3D</b>: one possible child at every age from toddler to elder, with the parents above. After that, each couple you choose gets theirs by itself. <b>Girl or boy</b>, <b>Hairstyle</b> and <b>Another child</b> change the child; <b>Bigger view</b> shows one face big, head to toe, and <b>Save picture</b> keeps them all as one picture. <b>More</b> has the outfit, <b>Show possible twins</b>, head poses, <b>Real sizes</b>, <b>Create-a-Sim view</b>, which parent each face part comes from, and a tick box to turn off making them for each couple.</p>
-    <p>Below the faces are the chances for their children's hair and eye colours and their skin, with each parent's genes. It also shows the hidden colours the children could carry, whether the two can try for a baby by the game's rules, children they already have together, how they get on, and how much room their household has (8 Sims at most). The chances are exact: the game's own rules, read from its program and checked against a real birth, applied to the genes in your save (including which parent each face part comes from, and custom colours). What no one can know in advance is which of them the game's dice will land on. The <b>First-Born fix</b> note says whether a mod that fixes First-Born Syndrome (TS2 Extender or Sims2RPC) is in your game's program folder; without one, <b>First-Born mode</b> shows the likely copy of the couple's first child.</p>
-    <p><b>Who they might take after</b> shows, for each likely look (hair and eye colour, with its chance), the relatives who share it: the couple's own children first, then the parents, half-brothers and sisters, grandparents, aunts and uncles. You see every life-stage picture the tracker has of them; click one to see it bigger. The game shapes each baby's face from both parents itself, so this is a family resemblance rather than a photo of the baby.</p>
-    </section>
-    <section class="help-topic"><h3>Faces</h3>
-    <p>Click <b>Faces</b> in the side bar (key F), or <b>See in 3D</b> on a Sim's page, to see any Sim, baby to elder, as the game saved them, with their own hairstyle and outfit when the game kept them. Pets are in the list too, with their own coats. Choose a second Sim under <b>Beside them</b>, or <b>Whole household</b> for everyone in the Sim's household. Beside the faces are <b>Clothes</b>, <b>Expression</b> and <b>Head</b>, <b>Save picture</b>, and under <b>More</b>, <b>Create-a-Sim view</b> and <b>Real sizes</b>. Drag a face, or use the arrow keys on it, to turn them all.</p>
-    <p><b>Bigger view</b> (or a double-click on a face) shows one face big: turn and zoom it, play a face animation, or choose <b>Whole body</b> for the Sim head to toe, in one of the game's poses or playing one of its animations. Pets can sit, lie down and play the game's pet animations there. With two Sims, <b>Their children</b> opens Babies with them. Where Studio is part of the tracker, <b>Pose in Scene</b> opens the Sims shown in Scene.</p>
-    </section>
-    <section class="help-topic"><h3>Find a partner</h3>
-    <p>Click <b>Find a partner</b> in the side bar and choose any single Sim, from your households or a townie (or use the button on any Sim's panel). Coloured tags show where each Sim lives: one of your households, the Family Bin or a townie. You'll see every single Sim of the right age, with close family (up to cousins) left out and Sims they already like first. The list counts topics both Sims like talking about, and Sims who wouldn't be attracted to each other (from the attraction scores in your save) go further down. The <b>?</b> beside the choices says who the Sim is attracted to, their turn-ons and turn-off, and what the list shows.</p>
-    <p><b>Chemistry in your game</b> is the game's own chemistry figure, read from your save, for pairs it has worked out: it's what shows as lightning bolts in the game's Relationships panel (<b>✗ Negative chemistry</b> is the crossed-out bolt). It also shows on each Sim's Relationships tab. For everyone else, the <b>✓ and ✗</b> lines show the game's attraction rules: zodiac signs that attract or repel, aspirations that suit or clash, and very similar or very different personalities. The game also counts outfits, makeup and scent, which aren't in the save, so treat them as a guide rather than a bolt count.</p>
-    <p><b>Hobby enthusiasm</b> (Free Time): each Sim's Overview shows how keen they are on every hobby, as the game's 10-step bars, with <i>their hobby</i> beside the one they were born to love.</p>
-    <p><b>Hidden skills &amp; abilities</b>: each Sim's Overview also shows what the game keeps out of sight: fitness, dance skill, influence, Apartment Life reputation, painting, writing, meditation, homework and pool practice, alien abductions, grilled cheese eaten, Tai Chi, breakdancing, fire dancing, a witch's good or evil magic, and what they've learned (from their memories). Fitness and the learned list match the game; the others can't be seen anywhere in the game, so they couldn't be compared.</p>
-    <p>Each Sim's <span class="chip">Overview</span> shows their <b>talent badges</b> (bronze, silver or gold), <b>turn-ons</b>, <b>turn-off</b> and <b>genes</b> (the hair and eye colours that show, and the hidden ones they can pass on). In Find a partner, ✓ marks the turn-on matches the tracker can see (natural hair colour, no job, a skill of 5 or more), Sims who match come first, and the list estimates what their children's hair and eyes could be. Couples who are already together show the same estimate on each partner's Overview, in their household's panel and in Relationships.</p>
-    </section></section>
-    <section class="help-sec" aria-labelledby="hg3"><h2 class="help-group" id="hg3">Neighbourhood</h2>
-    <section class="help-topic"><h3>Map</h3>
-    <p><b>Map</b> draws the neighbourhood from your save: its land, water, roads, bridges, trees and every lot, the way the game's camera sees it. Areas attached to it (University, Downtown, shopping districts, holiday spots, the secret society, the magic realm) have their own tabs. Drag to move around, scroll or use <b>+</b> and <b>−</b> to zoom. Click a lot for the game's own picture of it, who lives there, and its whole history: every household that lived there and what happened while they did. The <b>time slider</b> goes back through each save that moved someone in or out (and your backups, for earlier ones), showing who lived where then; earlier lot pictures come from your backups. <b>▶ Play</b> runs through it like a film.</p>
-    </section>
-    <section class="help-topic"><h3>Lots</h3>
-    <p><b>Lots</b> (key L, or the Lots button on the Map) lists every lot: who lives there now and who lived there before, community lots and apartments.</p>
-    </section>
-    <section class="help-topic"><h3>Album</h3>
-    <p><b>Album</b> shows the snapshots from Storytelling mode and family albums, grouped by household. In any <span class="chip">Notes</span> tab, select <b>Add photos</b> to put them in a note. The tracker keeps its own copy of every photo.</p>
-    </section>
-    <section class="help-topic"><h3>Stats</h3>
-    <p><b>Stats</b> shows how your neighbourhood changes over time: household wealth, life events each week, the number of Sims, and neighbourhood records like the richest household and the most skilled Sim. <b>Population</b> counts everyone by life stage, how many singles there are to marry, and which elders are near the end of their age bar. It fills in more each time you save.</p>
-    </section>
-    <section class="help-topic"><h3>Guides</h3>
-    <p><b>Guides</b> has three tabs. <b>Graveyard</b> lists every Sim who has died, with their parents, partners, children and legacy generation, so nobody's forgotten across rotations; <b>This legacy only</b> narrows it to your legacy family. <b>Careers</b> shows every career in your game, level by level: pay, hours, days a week, and the skills and family friends needed, with your Sims marked on their level, adult careers first, then teen and elder part-time jobs. <b>Iconic</b> has this neighbourhood's own stars and the fan favourites.</p>
-    </section>
-    <section class="help-topic"><h3>Iconic Sims</h3>
-    <p><b>Iconic</b> lists the fan favourites by town: Bella Goth and the Pleasantview gang, Strangetown's oddballs, Tybalt and Mercutio, Natasha Una, Stella Terrano, and the townies fans love (Goopy GilsCarbo, Meadow Thayer, Mrs. CrumpleBottom, the Tricou family and more). Each has a short bio (the game's own story, or what fans make of them where the game gives none) and the fan memes about them. Any who live in this neighbourhood can be clicked, and their own page says so too. <b>Stars of</b> your neighbourhood, at the top of the Iconic tab, works out its own celebrities from your save: most friends, richest households, Sims at the top of their career, the founders of the biggest families and the most aspiration points.</p>
-    </section></section>
-    <section class="help-sec" aria-labelledby="hg4"><h2 class="help-group" id="hg4">Look after</h2>
-    <section class="help-topic"><h3>Save check</h3>
-    <p><b>Save check</b> (key H; it was called Health check) looks for the usual signs of a damaged neighbourhood, like missing or duplicate Sims, broken family trees and missing folders. It runs every time you save (or, if the game is open, when you close it). It sorts what it finds into <b>Problems</b>, which the number on the toolbar counts, and <b>Worth knowing</b>, for things that are normal or came with EA's own neighbourhoods. If you already know about a problem, <b>I know, hide this</b> moves it to <b>Hidden by you</b> and off the count. A <b>?</b> on the toolbar means the check couldn't be read. It only reads your files.</p>
-    </section>
-    <section class="help-topic"><h3>Downloads check</h3>
-    <p><b>Downloads check</b> (in the side bar, key C, and from the Save check; it was called Custom content) reads everything in your game's Downloads folder and lists, in plain words: damaged files and files for another Sims game; .sims2pack files never installed and archives never unpacked; mods that change the same part of the game in different ways (only one can work: the one whose name comes last, as Windows lists them); objects that share an ID; recolours whose mesh you don't have and materials whose texture is missing; exact copies and items loaded twice; very large textures and very detailed meshes; and, for your information, which mods change the game itself. Each comes with what to do about it. If you have more than one game, pick which one at the top. Checking only reads them. If you choose, <b>Set aside</b> moves a file into the tracker's set-aside folder (only with the game closed, and files your Sims or lots use need a second yes), <b>Undo</b> puts everything back, and when you close the game the tracker asks whether everything worked. <b>Where's it from?</b> links a file to its page; <b>Check for updates</b> reads the linked Mod The Sims pages only when you press it, and <b>Update</b> checks an update before installing it. Mods that can't be downloaded again are kept for good in the <b>Mod archive</b>, and <b>Copies of your mod list</b> keep your list of mods (and the files, if you choose) until you delete them. <b>Sims' missing custom content</b>, near the end, lists Sims in this neighbourhood whose hair, clothes or accessories aren't in Downloads; a Sim's page links to it from its ⋯ menu.</p>
-    <p>The first check takes a minute or two. After that the page opens on the last result, says when it was made, and only checks again when you press <b>Check again</b>. The tiles at the top filter the list. Each file has <b>What is it?</b> and <b>Set aside</b>; <b>⋯</b> has Show in File Explorer, Where's it from? and, for files that clash, Keep only this one.</p>
-    </section>
-    <section class="help-topic"><h3>Live link</h3>
-    <p>The <b>Live link</b> is a <span title="TS2Tracker.lua">small read-only script</span> for TS2 Extender. With it, the tracker shows where you're playing right now and, for the Sims on that lot, their needs, mood, skills and relationships as you play, and it sees game events for Challenges. Typing <code>trackernote</code> and a note in the cheat console (Ctrl+Shift+C) adds it to that household's notes. Turn it on or off in <b>Live</b>, the one place for TS2 Extender and the Live link: the Save check, the Downloads check and Settings link there. When a new tracker brings a newer Live link, <b>Update the Live link</b> appears there.</p>
-    </section>
-    <section class="help-topic"><h3>Backups</h3>
-    <p>After you play, once the game is closed, the tracker makes a full backup of every neighbourhood you saved. It keeps the newest 3 of each and one a week for the month before, in its own folder (older ones go to the Recycle Bin); you can choose another number in Backup settings. You can also click <b>Back up now</b> in <b>Versions &amp; backups</b> (or the Save check) before trying something risky; a bar shows how far it has got.</p>
-    <p>On the <b>Backups</b> tab, <b>Restore…</b> turns a version back to how it was then (the tracker backs up what's there first, just in case). Its <b>⋯</b> has <b>New version from this…</b>, which keeps it as a separate version and leaves the one you're playing alone, and Delete.</p>
-    <p>Choose a <b>second copy</b> folder (another drive, a USB stick or OneDrive) and each new backup is copied there too. Select <b>Check</b> next to a backup to see whether any Sims, households or family links in it are missing from your neighbourhood now. It's a quick way to spot damage and to know which backup to put back. The backup settings are on the <b>Settings</b> tab of Versions &amp; backups.</p>
-    <p>If you keep only the newest backup, the tracker compares the one before with the new one before clearing it out. If Sims or households have disappeared since, it keeps the older backup too (marked <b>kept</b>) and tells you, so a save that went wrong can't push out your last good copy. If you removed them on purpose, delete the kept backup from its ⋯ menu. The usual choice keeps a backup from each of the last few weeks instead.</p>
-    </section>
-    <section class="help-topic"><h3>Neighbourhood versions</h3>
-    <p>A version is a whole, separate copy of a neighbourhood. One version of each neighbourhood is in your game; any others are kept safely in the tracker's <b>Neighborhood Versions</b> folder (next to its backups) until you want them. Each version keeps its own notes, history and backups, and you can give each one a name, like “Legacy challenge” or “Fresh start”, by clicking its name.</p>
-    <p>Open <b>Versions &amp; backups</b> from the toolbar (key V). <b>Point at any neighbourhood</b> (or Tab to it, or press and hold on a touch screen) to see how many areas, backups and other versions it has, with a button for Versions &amp; backups, or right-click it for quick actions. Each version also keeps a short <b>History</b>: when it was made, swapped in or out, restored or renamed. The small text under each neighbourhood's name shows how many backups and other versions it has. Making a new version never deletes or changes the old one.</p>
-    <ul>
-      <li><b>▶ Switch to…</b> puts a stored version into the game. The version that was there is stored first, so nothing is lost.</li>
-      <li><b>Back up</b> makes a safety snapshot. Your game isn't changed. A backup isn't playable by itself: you restore it, or make a new version from it.</li>
-      <li><b>New version</b> makes a second, separate copy you can switch to and play, from your game as it is now or from any backup. Your game isn't changed.</li>
-      <li><b>Fresh Maxis start</b> (for neighbourhoods that came with the game, like Pleasantview) stores the version you're playing as a version, then copies a brand-new one into your game from the game's own original files, just as it came.</li>
-      <li><b>⋯ → Delete this version…</b> is only for stored versions, and only after you type the version's name. It goes to the Recycle Bin with its backups.</li>
-    </ul>
-    <p>Swapping, restoring and putting back only work while The Sims 2 is closed.</p>
-    </section></section>
-    <section class="help-sec" aria-labelledby="hg5"><h2 class="help-group" id="hg5">The table and Sims' pages</h2>
-    <section class="help-topic"><h3>Sims and households</h3>
-    <p>Click a <b>Sim's name</b> to see everything about them, in tabs: <span class="chip">Overview</span> <span class="chip">Relationships</span> <span class="chip">Notes</span> <span class="chip">History</span> (with a Story view). Their goals are at the top of Overview, and the header has buttons for Looks, Heir, Find a partner and their household; ⋯ has Similar faces and the family tree. Click a <b>household name</b> for the whole household.</p>
-    <p>From the last save, Overview also shows their <b>aspiration level</b> (Platinum, Gold, OK, Low, Near failure or Failure, the same words as Live), their <b>age</b> in Sim days, and <b>Permanent platinum</b> beside the Lifetime Want once it has come true: the game then keeps their aspiration meter full for good. The household page shows each Sim's aspiration level too. The age is left out where the save's numbers can't be trusted (many of the game's premade Sims), and pets and young adults at college have none.</p>
-    <p>Click a Sim's <b>face</b> to see them at every life stage the tracker has a picture of.</p>
-    </section>
-    <section class="help-topic"><h3>Search, Views, Show and Columns</h3>
-    <p>Type in the search box to find Sims by name, job, Lifetime Want, turn-on, talent badge, notes and more. If nobody listed matches but Sims who aren't listed do (townies, Sims who died or left the save, Family Bin households), it says how many, and <b>Show them</b> turns on just what's needed under Show ▾. <b>Views ▾</b> has ready-made views (My households, Single townies, Heirs, Sims who died, In a challenge, Permanent platinum) and your own: a view keeps who's listed, the columns, the sort and the search. <b>Show ▾</b> chooses which Sims are listed (Family Bin households, townies, Sims who died, Sims who left the save) and whether faces show; <b>Back to the usual view</b> resets it. <b>Columns ▾</b> has a tick for every column (Age in days, Aspiration Reward Points, skills, personality, school and work, interests, hobbies, badges and turn-ons, hidden skills), and <b>Use the suggested columns</b> for a tidy set.</p>
-    </section>
-    <section class="help-topic"><h3>A Sim's menu in the table</h3>
-    <p>Right-click a Sim's row, or press <b>Shift+F10</b> or the menu key while it's selected, for a short menu: open their page, rate their looks, mark or unmark the heir, add a note, or open their household. The arrow keys move through it, Enter picks, and Esc closes it. Household rows and the rest of the page keep the browser's own menu.</p>
-    </section>
-    <section class="help-topic"><h3>Sorting and moving columns</h3>
-    <p>Click a column's heading to sort the Sims in each household by it: again to reverse, a third time for rotation order. Households stay in your rotation order. Drag a heading to put the column where you like (or select it and use <b>Alt</b> + the arrow keys). Right-click a heading, or its <b>⋯</b>, to read what the column is, sort, move or hide it. <b>Columns ▾ → Put the columns back in the usual order</b> undoes moves.</p>
-    <p><b>Settings → Look & comfort → Table rows</b> makes the rows 32, 40 or 48 pixels tall. A small dot marks something that changed in the last save: select it for that Sim's History.</p>
-    </section>
-    <section class="help-topic"><h3>Looks: rating Sims pretty or ugly</h3>
-    <p>The <b>Looks</b> column lets you rate any Sim <b>💖 pretty</b> or <b>👎 ugly</b> with one click (click again to clear), handy for going through townies to find ones you'd like to play with. On a Sim's page, <b>Similar faces</b> lists everyone whose face shape is like theirs, from the 3D faces in your save (not skin, hair or make-up: many townies share one of the game's ready-made face shapes), so you can rate them all at once. Townies you rated pretty are listed first, ugly ones last, and <b>Show ▾</b> can hide the ugly ones. Ratings stay in the tracker; the game never sees them.</p>
-    </section>
-    <section class="help-topic"><h3>Your own info</h3>
-    <p>Everything in the table comes from your saved game. <b>Role</b> and <b>Generation</b> appear once you choose a legacy founder in Family tree → 👑 Legacy, and follow the heirs you mark there.</p>
-    </section>
-    <section class="help-topic"><h3>Notes</h3>
-    <p>Write as many notes as you like on any Sim or household: stories, birthdays, plans for the next round. Click <b>＋ Add note</b> in the Notes column, or open the Sim's <span class="chip">Notes</span> tab. You can edit or delete notes any time.</p>
-    </section>
-    <section class="help-topic"><h3>Goals</h3>
-    <p>A Sim's goals are kept in their household's challenge, with any others you give the family. Press <b>＋ Goal for …</b> on the goal card at the top of the Sim's Overview and pick one, like “Reach the top of the Science career” or “Family Funds of §100,000”, or write your own. If the household has no challenge, a Custom one starts for them. The tracker ticks a goal off ✓ when it happens in your game. Goals are worth no points unless you give them some, so they never change a legacy score. They're kept in the tracker only: they don't appear in The Sims 2 and don't change the Sim's Lifetime Want.</p>
-    </section>
-    <section class="help-topic"><h3>Skills, personality and promotions</h3>
-    <p>A Sim's <span class="chip">Overview</span> shows their skills, personality, current wants and fears, and exactly what they still need for their <b>next promotion</b> (skills and family friends, straight from the game's career rules). Turn on skill or personality columns for the whole table under <b>Columns ▾</b>.</p>
-    </section></section>
-    <section class="help-sec" aria-labelledby="hg6"><h2 class="help-group" id="hg6">Settings and your data</h2>
-    <section class="help-topic"><h3>Comfort</h3>
-    <p><b>Settings → Look & comfort</b> sets how long messages at the bottom stay (the usual time, twice as long, or until you close them) and whether single-key shortcuts are on, off, or need Alt held. It also has the colours, text size, row height, easier reading and colour-blind safe colours.</p>
-    </section>
-    <section class="help-topic"><h3>Keyboard shortcuts</h3>
-    <p>${helpKeysHtml()}</p>
-    <p><b>Ctrl + K</b> opens the quick finder: type part of a tool, tab, setting, Sim, household or lot and press Enter. In a panel's tabs, the arrow keys move between them. <b>Shift + F10</b> (or the menu key) on a Sim's row opens its menu. Press <b>Tab</b> once on a new page for "Skip to the table".</p>
-    </section>
-    <section class="help-topic"><h3>Keys and scrolling</h3>
-    <p>If the window is too narrow for every column, a <b>More Columns ›</b> button appears at the bottom right. You can also hold <span class="chip">Shift</span> and use your mouse wheel to scroll sideways. Text too small or too large? Hold <span class="chip">Ctrl</span> and press <span class="chip">+</span> or <span class="chip">−</span> (<span class="chip">Ctrl</span> + <span class="chip">0</span> resets it).</p>
-    <p><span class="chip">/</span> jumps to search · <span class="chip">Esc</span> closes whatever is open · <span class="chip">Ctrl + Enter</span> adds a note</p>
-    </section>
-    <section class="help-topic"><h3>Reminders</h3>
-    <p>When the game opens and someone is expecting or a couple lives together, a reminder suggests rolling the pacifier in Create-a-Sim so new babies don't copy an older sibling's looks. Turn it off in <b>Settings → Look & comfort</b>.</p>
-    </section>
-    <section class="help-topic"><h3>Updates</h3>
-    <p>The tracker looks for a new version on its GitHub page each time it starts, and once a day while it runs. If it couldn't reach GitHub, it tries again every 10 minutes. When there is one, a window pops up with what's new: click <b>Update now</b> and it updates itself, keeping all your notes and history. Not now? <b>Update ready</b> stays in the top-right corner until you update. You can also check by hand in <b>Settings → Updates</b>. If an update can't finish, the window stays open with <b>Try again</b> and <b>Download from GitHub</b>; your tracker stays as it was.</p>
-    </section>
-    <section class="help-topic"><h3>Where's my data?</h3>
-    <p>In the tracker's <b>data</b> folder, next to Sims 2 Tracker.exe (<b>Settings → Your data</b> shows exactly where, and opens it), with your neighbourhood backups and stored versions. A copy of the tracker's own data is made every day; choose how many are kept in Settings → Your data. If something goes wrong, <b>tracker.log</b> in that folder says what happened. To move the tracker to another PC, copy the whole Sims 2 Tracker folder. Your data comes with it.</p>
-    </section>
-    <section class="help-topic"><h3>Phone view</h3>
-    <p><b>Settings → Phone view</b> shows your neighbourhood on a phone or tablet on your home Wi-Fi, read only: turn it on and scan the code with the phone. In a window narrower than about 600 px, the main page has one line pointing to it; its <b>×</b> hides that line for good.</p>
-    </section>
-    <section class="help-topic"><h3>Excel</h3>
-    <p><b>Export</b> downloads the neighbourhood in the same layout as the original tracking spreadsheet, notes included. You don't need it, because everything is kept here.</p>
-    </section>
-    <section class="help-topic"><h3>Desktop shortcuts</h3>
-    <p>In <b>Settings</b>, one click adds Sims 2 Tracker to your desktop and Start menu.</p>
-    </section>
-    <section class="help-topic"><h3>Closing the tracker</h3>
-    <p>Just close the tracker window. It stops by itself shortly after. You can also use <b>Settings → Close the tracker</b>.</p>
-    </section></section>
+    <nav class="help-toc" aria-label="Help topics">${groups.map(g => `<button class="chip-btn" type="button" data-help-jump="${g.id}">${esc(g.name)}</button>`).join("")}</nav>
+    <p class="hint help-none" id="helpNone" hidden>No help matches that. <button class="btn link small" data-help-clear type="button">Clear search</button></p>
+    ${groups.map(g => `<section class="help-sec" aria-labelledby="${g.id}"><h2 class="help-group" id="${g.id}">${esc(g.name)}</h2>${g.pages.map(helpPageHtml).join("")}</section>`).join("")}
   </div>`;
-  foldMore($("#dBody"));   // (7.66) long topics: the first paragraph, the rest behind More about this
+  foldMore($("#dBody"));   // (7.66) long pages: the first paragraph, the rest behind More about this
   if (panel.q) { $("#helpQ").value = panel.q; helpFilter(); }
+  else if (panel.page) {   // (Phase 7) opened at one page, such as from a part's own Help link
+    const p = $("#dBody").querySelector(`[data-page="${CSS.escape(panel.page)}"]`);
+    if (p) { p.querySelectorAll("details.more").forEach(d => { d.open = true; }); requestAnimationFrame(() => p.scrollIntoView({block: "start"})); }
+  }
 }
-/* Search help: only the topics with every word typed; groups with none fold away. */
-function helpFilter() {
-  const words = ($("#helpQ")?.value || "").toLowerCase().split(/\s+/).filter(Boolean);
-  panel.q = words.join(" ");
+/* Search help: only the pages with every word typed; groups with none fold away. Studio's guide uses it too. */
+function helpFilterIn(root, q) {
+  const words = String(q || "").toLowerCase().split(/\s+/).filter(Boolean);
   let any = false;
-  for (const sec of $("#dBody").querySelectorAll(".help-sec")) {
+  for (const sec of root.querySelectorAll(".help-sec")) {
     let n = 0;
     for (const t of sec.querySelectorAll(".help-topic")) {
       const hit = words.every(w => t.textContent.toLowerCase().includes(w)); t.hidden = !hit; n += hit;
@@ -12026,9 +12075,11 @@ function helpFilter() {
     }
     sec.hidden = !n; any ||= n > 0;
   }
-  $("#helpNone").hidden = any;
-  $("#dBody .help-toc").hidden = words.length > 0;
+  root.querySelector(".help-none").hidden = any;
+  root.querySelector(".help-toc").hidden = words.length > 0;
+  return words;
 }
+function helpFilter() { panel.q = helpFilterIn($("#dBody"), $("#helpQ")?.value).join(" "); }
 $("#dBody").addEventListener("input", e => { if (e.target.id === "helpQ") helpFilter(); });
 $("#dBody").addEventListener("click", e => { if (e.target.closest("[data-help-clear]")) { $("#helpQ").value = ""; helpFilter(); $("#helpQ").focus(); } });
 $("#helpBtn").onclick = () => openPanel({kind: "help"});

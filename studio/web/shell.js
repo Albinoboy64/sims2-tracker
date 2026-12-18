@@ -71,6 +71,147 @@
     return window.StudioMaker.putWaiting(id, current, onBusy);
   };
 
+  // ---- (Phase 7) the Studio guide: plain "how do I..." pages, in Help's Studio group and in Studio's own guide
+  // (Studio.guide, from Scene's More menu and the Guide button in each Studio part). Each page: {id, part, t, b}, as
+  // index.html's HELP. KEEP UP TO DATE with the buttons' own words.
+  const GUIDE_PARTS = [["scene", "Scene"], ["photo", "Photo Sims"], ["maker", "Make for the game"], ["lots", "Lot maker"],
+                       ["moves", "Dances and music videos"], ["videos", "Videos"], ["share", "Sharing"]];
+  Studio.help = [
+    {id: "scene", part: "scene", t: "How do I pose Sims together?", b: `
+      <p>Open <b>Scene</b> (key D) in the side bar, or press <b>Pose in Scene</b> on Faces, Babies, a Sim's page, a household page or the family tree. Scene opens in a window of its own; add Sims, pets and furniture with <b>Add…</b> under <b>In the scene</b>.</p>
+      <p><b>Add…</b> has <b>A household…</b> (a whole household, a legacy line-up, or a couple with their children), <b>A Sim from a photo…</b>, and a search box for any Sim, pet or piece of furniture, including Sims who have died (as ghosts), your photo Sims and furniture from your Downloads. Click a Sim or piece in the picture, or in <b>In the scene</b>, to select it; the panel's tabs then change it. <b>Remove from scene</b> is at the bottom of the panel.</p>
+      <p>Three tools sit in the top bar: <b>Select</b> (V), <b>Pose</b> (P) and <b>Look</b> (L). With Look, drag to look round, right-drag or Shift+drag to slide the view, and scroll to zoom. <b>View</b> has Front, Side, Top, Close-up, Create-a-Sim and Game portrait, <b>Fit everyone in</b> and <b>Follow the selected Sim</b>. <b>Undo</b> and <b>Redo</b> (Ctrl+Z, Ctrl+Y) undo anything.</p>`},
+    {id: "scene-pose", part: "scene", t: "How do I pose a Sim?", b: `
+      <p>Select the Sim and open the <b>Pose</b> tab: pick a <b>Body pose</b>, <b>Hands</b>, something for them to hold, or <b>On furniture</b> to sit or lie on a piece in the scene. For your own pose, click a part of the body and turn it with the rings or the sliders.</p>
+      <p>Drag a ring, or the ball inside it, to turn the joint; Shift snaps to 15°. <b>Reset joint</b> puts one joint back, and <b>Same on the other side</b> copies it across. Press <b>P</b> on a hand or foot to pin it while you pose the rest. <b>Quick poses</b> and <b>Saved poses</b> (<b>Save this pose…</b>) are folded below; under <b>More</b> are the body handles to show, <b>Mirror as you pose</b>, <b>Reset pose</b> and copying one side to the other.</p>
+      <p><b>On furniture</b> can also add a sofa, a double bed or an armchair and put them on it, or a crib for a baby. <b>Keys and help</b>, under More in the top bar, lists every key Scene understands.</p>`},
+    {id: "scene-looks", part: "scene", t: "How do I change a Sim's face, outfit or age in Scene?", b: `
+      <p>Select the Sim. The <b>Face</b> tab has <b>Expression</b>, <b>Look at</b> and the face sliders; the <b>Looks</b> tab has <b>Life stage</b>, <b>Outfit</b>, <b>Try on…</b> for other clothes, and <b>Through the ages</b>.</p>
+      <p>Changes in Scene stay in the scene: the Sim in your game is never changed. <b>Back to the expression</b> undoes face slider changes, and <b>Their own</b> puts their own outfit back. A pet has a <b>Head</b> tab instead of Face.</p>`},
+    {id: "scene-together", part: "scene", t: "How do I make two Sims hug or hold a baby?", b: `
+      <p>Select both (Shift+click the second) and open the <b>Together</b> tab. Choose a <b>Couple pose</b>, or an <b>Interaction</b> and press <b>Play</b>; <b>Swap roles</b> swaps who does what.</p>
+      <p>Interactions depend on who's selected: holding, picking up and carrying babies and pets, stroking a pet, a slow dance and more. <b>Add their possible child</b> adds a child the two could have. With three or more, <b>Arrange them</b> lines them up in a row, two rows, a half circle or by height, or as a family portrait, wedding, team photo or party, and <b>Everyone looks at the camera</b>. Interactions between two pets aren't in Studio yet.</p>`},
+    {id: "scene-setting", part: "scene", t: "How do I choose where a scene takes place?", b: `
+      <p>With nothing selected, the <b>Scene</b> tab's <b>Setting</b> chooses what's behind the Sims: a plain colour, a picture (sky, garden, living room…), your own picture, a photo from the Album, a lot's picture, a room with the game's floors and walls, or one of your neighbourhood's lots in 3D.</p>
+      <p>The same tab has <b>Light</b>, <b>Weather</b> and shadows on the floor, and folds for music, captions and speech bubbles, and camera effects. A scene can also stand on a lot you're making in the Lot maker (<b>Use in a scene</b> there).</p>`},
+    {id: "scene-save", part: "scene", t: "How do I save a picture or a video of a scene?", b: `
+      <p>Press <b>Save picture</b> in the top bar, choose <b>A picture</b> or <b>A video</b>, then <b>Save picture</b> or <b>Record the video</b>. It goes to your Downloads folder.</p>
+      <p>A picture can be the window's size, 1080p, 4K or another height, as PNG or JPG, and kept on the pages of the Sims in it. <b>Add to a story page</b> and <b>Add to my video</b> (for the video editor) are in the same window. To frame the shot first, choose a <b>Frame</b> (square, 4:5, 16:9 or 9:16) and the rule-of-thirds grid on the Scene tab: Save picture then keeps what's inside the frame.</p>
+      <p>For a video with moves, open <b>Timeline</b> in the top bar: put moments on it (<b>Put it on the timeline</b> in the Moves tab, <b>Camera point here</b> for the camera), then <b>Record a video</b>.</p>`},
+    {id: "scene-file", part: "scene", t: "How do I save a scene and come back to it?", b: `
+      <p>Press <b>File → Save scene</b> (Ctrl+S). <b>File → Open or start a scene</b> lists your saved scenes, with <b>Open</b>, <b>Share</b> and <b>New empty scene</b>.</p>
+      <p>Scene keeps a copy as you go, so closing the window doesn't lose your work. <b>Save as a new scene</b> keeps the one you started from as it was.</p>`},
+
+    {id: "photo", part: "photo", t: "How do I make a Sim from a photo?", b: `
+      <p>Open <b>Photo Sims</b> in the side bar and press <b>New from a photo…</b> (or <b>A Sim from a photo…</b> in Scene's Add…). Choose a photo, their sex and age, and Studio makes a Sim whose face, colours, hair and clothes follow it.</p>
+      <p>A clear photo, face on, works best, and a second one from the side helps a lot: <b>Add photos from other angles…</b> takes up to five more. The window goes in steps across the top (Photo, Face, Hair and clothes, Save, In the game), with tabs for <b>Face</b>, <b>Colours</b>, <b>Hair and clothes</b> and <b>Extras</b>. Tick <b>Keep the photos with them</b> to change them from those photos later; the photos stay on this PC.</p>`},
+    {id: "photo-likeness", part: "photo", t: "How do I make a photo Sim look more like the photo?", b: `
+      <p>On the <b>Face</b> tab, press <b>Find a closer likeness</b>, or move the sliders for the head, brows, eyes, nose, mouth, jaw and ears yourself. <b>How closely to follow the photo</b> and <b>Bolder features, like a game Sim</b> change how Sim-like the face is.</p>
+      <p>The <b>Colours</b> tab sets skin, eyes, hair, brows, facial hair and make-up; <b>Click something white or grey</b> on the photo corrects its colours first. On the <b>Extras</b> tab are glasses and jewellery, age lines, and moles, freckles, scars and birthmarks (<b>Add from the photo</b>, or <b>Place on their face</b> to put one where you click). For a Sim you've already saved, <b>Check for closer matches</b> shows what's changed since, before and after, to take or leave.</p>`},
+    {id: "photo-hair", part: "photo", t: "How do I find hair and clothes to match the photo?", b: `
+      <p>On the <b>Hair and clothes</b> tab, press <b>Find the closest to the photo</b> under Hairstyle or Clothes, and pick from what it finds; <b>Look again</b> searches again.</p>
+      <p><b>Find online…</b> lists Mod The Sims' newest hair or clothes, closest to the photo first. It reads the site only when you press <b>Look on Mod The Sims</b>, and compares each cover picture with the photo on this PC, which needs a picture-matching model fetched once from the tracker's own GitHub page (<b>Get the model</b>). <b>Try the closest on them</b> puts a few on your Sim without touching the game, and <b>Add</b> checks one and puts it in your Downloads, with the game closed and with Undo. <b>Look in other places too</b> adds links to a few other sites, which open in your browser. Make for the game can also make a hairstyle to the photo (see <b>How do I make new colours for the game?</b>).</p>`},
+    {id: "photo-game", part: "photo", t: "How do I put a photo Sim in the game?", b: `
+      <p>Close The Sims 2, open the Sim's window (<b>Change…</b> in Photo Sims) and press <b>Put in the game</b> under <b>In the game</b>, then <b>Put them in</b>. They go into the game's Sim Bin, ready to move into a household from Create-a-Family.</p>
+      <p>The window lists the steps in the game. Choose their <b>Age in the game</b> first; <b>Eyes in the photo's colour…</b>, <b>Hair in the photo's colour…</b> and the others make those colours for the game too, through Make for the game. A body shape of fit or fat isn't carried. <b>Undo</b> takes them out of the Sim Bin again (a Sim already in a household stays there), and Changes to your game lists it.</p>`},
+    {id: "photo-list", part: "photo", t: "Where are all my photo Sims?", b: `
+      <p>In <b>Photo Sims</b>, in the side bar: every Sim you've made from a photo, with whether they're in the game. Each has <b>Change…</b>, <b>Put in the game…</b>, <b>Share…</b> and <b>Pose in Scene</b>.</p>
+      <p>Photo Sims can also be parents in Babies, to see what children they'd have with any Sim.</p>`},
+
+    {id: "maker", part: "maker", t: "How do I make new colours for the game?", b: `
+      <p>Open <b>Make for the game</b> in the side bar and choose what to make: hair, clothes, furniture, make-up, brows and beards, eye colours, glasses and jewellery, skin tones, paintings, walls and floors, and hairstyles from a photo Sim. Pick the game's own item to start from, change its colours, and watch it in 3D as you go.</p>
+      <p><b>Start from</b> has the game's own items, your Downloads, a Sim in Scene, a photo Sim or a photo; type in <b>Find</b> to narrow the list. Under <b>Change it</b>, choose the colour and how it's laid on (even, streaks, ombré or tips), take a colour from a photo, or add a pattern. <b>Front</b>, <b>Side</b>, <b>Back</b> and <b>Turn round</b> turn the preview, and the age buttons show it on each age. The <b>In the game</b> tab says where it will show up in the game.</p>
+      <p>Tables from sizes and decor from a photo are made and checked here, but, as their cards say, they can't go in the game until they've passed a test in the game itself.</p>`},
+    {id: "maker-paint", part: "maker", t: "How do I put my own picture or painting on something?", b: `
+      <p>In Make for the game, under <b>Your own picture</b>, press <b>Choose a picture…</b>, then set its size, position and how see-through it is. For a painting, choose one of the game's paintings and put your photo in its frame.</p>
+      <p><b>Paint by hand</b> → <b>Paint on its picture</b> lets you paint straight onto the texture with a brush, with <b>Rub out</b> and <b>Clear the painting</b>. Walls and floors can keep the game's light and shade under your picture.</p>`},
+    {id: "maker-game", part: "maker", t: "How do I put what I made in the game, and take it out again?", b: `
+      <p>Close The Sims 2 and press <b>Put in the game…</b>. It's checked twice, saved into your Downloads folder, and listed under <b>You've made</b> on Make for the game's first screen, each with <b>Undo</b>.</p>
+      <p><b>Check</b> makes the file and checks it as Put in the game would, without saving anything. Undo moves the file out of the game into the tracker's data folder; nothing is deleted. Undoing an eye colour first names the Sims who carry it, since children inherit it. Everything is also in <b>Changes to your game</b>. Tick <b>Smaller file</b> for a file about a quarter of the size.</p>`},
+    {id: "maker-song", part: "maker", t: "How do I put a song on the game's radio?", b: `
+      <p>In Scene, open <b>More → Put a song in the game…</b>, choose the song (MP3 or WAV) and a station, then <b>Put in the game</b> with the game closed. <b>Undo</b> takes it off again.</p>
+      <p>It's listed under <b>Songs on the radio</b> in Make for the game. A music video you make can put its song on the radio too.</p>`},
+    {id: "maker-friend", part: "maker", t: "How do I give a friend something I made?", b: `
+      <p>For a friend who has the tracker, press <b>Share</b> beside it under <b>You've made</b>: their tracker makes it again from their own game's files, so it fits their game. For anyone else, <b>Sims2Pack</b> saves a file they install with the game's Clean Installer.</p>
+      <p>A friend's shared file shows under <b>From shared files</b>, and on Today, with <b>Put in the game</b>: it goes in under the same rules as anything made here, with Undo.</p>`},
+
+    {id: "lots", part: "lots", t: "How do I make a lot?", b: `
+      <p>Open <b>Lot maker</b> in the side bar and choose a way to start: <b>An empty lot</b> (2 × 3 up to 6 × 6, home or community), <b>From a floor plan</b>, <b>From a real building</b> or <b>From your photos</b>. Each opens the builder, and what you build is kept under <b>Lots you're making</b> as you go.</p>
+      <p>When it's ready, <b>Check</b> it and <b>Put in the lot bin…</b> with the game closed. You then place it from the lot bin in the neighbourhood view, with the game's own tool; the tracker never puts a lot in a neighbourhood itself.</p>`},
+    {id: "lots-build", part: "lots", t: "How do I build rooms, walls and a roof?", b: `
+      <p>In the builder, pick a tool in the bar above the plan: <b>Room</b>, <b>Wall</b>, <b>Floor</b>, <b>Paint</b>, <b>Roof</b>, <b>Things</b> or <b>Erase</b>, and draw on the plan. <b>Ground floor</b> and <b>Upstairs</b> switch storey; <b>Undo</b>, <b>Redo</b> and <b>Clear</b> are beside them.</p>
+      <p>Under <b>Build with</b>, choose the walls and floor to draw with (from your game), a <b>Room size</b> such as a double bedroom or kitchen (or drag to size), a <b>Roof shape</b> and its covering; the game keeps one roof covering for the whole lot. <b>Things</b> places doors, windows and furniture copied from the game's own lots (R turns them). Ground that's too steep shows darker inside a dashed line; gentler slopes are levelled under what you build. <b>The lot so far</b> shows the build cost, a walk check, room checks and how much game memory it adds. <b>Show in 3D</b> draws it to turn round (the first time takes a few minutes).</p>`},
+    {id: "lots-plan", part: "lots", t: "How do I build from a floor plan or a real building?", b: `
+      <p><b>From a floor plan</b>: choose the plan picture, then follow the steps along the top (Scale, Inside walls, Outside, Decorate, Furnish). <b>Find the scale</b> reads room sizes printed on the plan, or <b>Set the scale</b> by a length you know; <b>Trace walls</b> puts walls on the lines.</p>
+      <p><b>From a real building</b>: type a place (a position, or a map link) and press <b>Find buildings</b>, pick one and <b>Build it</b>. Its outline and storeys come from OpenStreetMap; Find buildings sends only the position you typed. <b>Open a map file…</b> uses one you saved from openstreetmap.org instead, without going online. Up to two storeys are built. A photo of the front can place its windows and doors. <b>Room size</b> (Snug, Like the game, Roomy or Life size) sets how many tiles a metre; plans and pictures stay on this PC.</p>`},
+    {id: "lots-photos", part: "lots", t: "How do I match walls and floors to a photo or scan of a room?", b: `
+      <p>Choose <b>From your photos</b> and <b>Open a photo or video…</b>, pick <b>Walls</b> or <b>Floors</b>, and click the photo: the Lot maker finds the nearest of your game's walls or floors. From a video, pick a frame first.</p>
+      <p><b>Open a room scan…</b> takes a room scan saved as JSON (such as an iPhone's RoomPlan); pick several rooms of one home to put them together.</p>`},
+    {id: "lots-bin", part: "lots", t: "How do I put a lot in the game?", b: `
+      <p>Close The Sims 2, press <b>Check</b>, then <b>Put in the lot bin…</b>. It goes in the lot bin as a new lot; place it from the bin in the neighbourhood view. It's listed under <b>In your lot bin</b> and in Changes to your game, each with <b>Undo</b>.</p>
+      <p>Undo takes it out of the lot bin; a lot you've already placed in a neighbourhood stays there. Some kinds of lot wait for a test in the game before they can go in: when one does, the Lot maker says so above Check, and Check still shows what would go in. <b>Save as a Sims2Pack</b>, under <b>For another player</b>, makes a file a friend installs with the Clean Installer.</p>`},
+    {id: "lots-family", part: "lots", t: "How do I move a family into a lot I made?", b: `
+      <p>In the builder, under <b>A family for it</b>, press <b>Choose a family…</b>, tick up to eight photo Sims and their ages, then <b>Put in with the family…</b>. The lot and the Sims go in together; if one can't go in, none does.</p>
+      <p>The steps to move them in from the game's Lots and Houses and Family Bin are listed afterwards, with <b>Undo all</b>. Make photo Sims in Photo Sims first.</p>`},
+    {id: "lots-check", part: "lots", t: "How do I check my neighbourhood's lots?", b: `
+      <p>Open the Lot maker and press <b>Check them</b> under <b>Lots in this neighbourhood</b>: it looks for missing custom content, rooms Sims can't reach, busy lots and lots that crashed the game. On the Map, a lot's panel has <b>Check this lot</b> and <b>Lot history</b> too.</p>
+      <p><b>A lot's history</b> shows a lot as it is now and in each backup, with pictures of each, so you can see what changed. Pools, lifts and some stairs aren't followed yet when looking for rooms out of reach. The crash explanation can check the lot the game was on when it crashed.</p>`},
+
+    {id: "moves", part: "moves", t: "How do I make Sims dance?", b: `
+      <p>Select a Sim in Scene and open the <b>Moves</b> tab. Under <b>Dances</b>, <b>Dance as the game does</b> uses the game's own dances at a dance skill you choose; Studio's own (Floss, Macarena steps, YMCA, The Robot) are listed too.</p>
+      <p><b>Hold this moment</b> keeps a pose from a dance, and <b>Put it on the timeline</b> adds the dance to the scene's <b>Timeline</b>, for a video.</p>`},
+    {id: "moves-copy", part: "moves", t: "How do I copy a dance from a video?", b: `
+      <p>In Scene, press <b>Copy from a video</b> and choose a video or photo of the dance (or paste a link to a video file and press <b>Get it</b>). Trim it with <b>Set start here</b> and <b>Set end here</b>, press <b>Find the people</b>, pick who to follow, and <b>Use</b> it on the selected Sim.</p>
+      <p>A link is fetched only when you press Get it (MP4 or WebM, up to 200 MB and 5 minutes). If the movement shakes or slides, <b>Smooth and fix…</b> under <b>Copied from a video</b> in the Moves tab tidies it. Where the PC's graphics card can run it, <b>Use the capture helper</b> fits one person more closely.</p>`},
+    {id: "moves-mv", part: "moves", t: "How do I make a music video?", b: `
+      <p>Press <b>Copy from a video</b>, then under <b>A whole song: a music video</b>, <b>Choose the song's video…</b> (MP4 or WebM, up to 5 minutes). Pause on each dancer and click them to choose which of your Sims plays them (up to six), press <b>Find them in every shot</b>, then <b>Make the video</b>.</p>
+      <p>Where Studio isn't sure who's who, it asks. Choose whether to copy their hands, faces and the camera, the size (720 or 1080 lines) and cuts or cross-fades between shots. When it's done, <b>Save to your Downloads folder</b> saves the MP4, and <b>Put this song on the radio…</b> puts the song in the game. <b>Carry on</b> picks up one you started.</p>`},
+
+    {id: "videos", part: "videos", t: "How do I put clips together into a video?", b: `
+      <p>Open <b>Videos</b> in the side bar and press <b>Add…</b>: saved scenes, music videos, video files from this PC, pictures, titles, title cards from the Timeline, and music or sounds. Each goes in at the red line. When it's ready, <b>Make the video</b> saves one MP4.</p>
+      <p>The video keeps itself as you work, so there's no Save button; <b>File</b> has New video, Open a video, Rename and Delete. From Scene, <b>Save picture → Add to my video</b> adds a clip. Videos with a Scene clip of a Sim show on that Sim's page, under <b>Studio videos</b>. <b>Help</b> in the video editor gives a short tour.</p>`},
+    {id: "videos-edit", part: "videos", t: "How do I trim clips and add cross-fades?", b: `
+      <p>Drag a clip's ends on the timeline to trim it, or drag the clip to move it (Alt and the arrow keys too). <b>Split</b> (S) cuts it at the red line. To change how two clips join, click the small square between them: cut, cross-fade, through black or white, or slide, and how long.</p>
+      <p>Select a clip for its panel: the part used, its length, a slow camera move, how it joins the clip before, and its own sound. <b>Use for every join</b> sets all the joins at once. With nothing selected, the panel sets the video's size (720p or 1080p) and the joins new clips get.</p>`},
+
+    {id: "share", part: "share", t: "How do I share my Studio work with a friend?", b: `
+      <p>Press <b>Share</b> on a photo Sim, a scene, a made item, a video or a lot you're making, then <b>Save the file</b>. It goes to your Downloads folder, for a friend who also has the tracker.</p>
+      <p>The window lists what's in the file and what's left out. Photos and video of real people go only if you tick them (only send someone's photo or video if they're happy for you to); a photo Sim travels as their face as a Sim, not the photo. Neighbourhood Sims and radio songs stay out. <b>Export all my Studio work</b>, under Versions &amp; backups → Storage, puts everything in one file.</p>`},
+    {id: "share-open", part: "share", t: "How do I open something a friend shared?", b: `
+      <p>Press <b>Ctrl+O</b>, or <b>Open a shared file</b> in Photo Sims, Make for the game, Videos or Versions &amp; backups → Storage, and choose the file. You see what's in it before <b>Add to my Studio</b>; nothing of yours is replaced.</p>
+      <p>Made items wait in Make for the game (and on Today) until you put them in the game yourself. A shared lot joins your Lots you're making.</p>`},
+  ];
+  // the guide on its own, in a box over whatever Studio part is open: the same pages, searchable, opened at one
+  Studio.guide = (at = "") => {
+    let d = $("#studioGuide");
+    if (!d) {
+      d = Object.assign(document.createElement("dialog"), {id: "studioGuide", className: "ask studio-guide"});
+      d.setAttribute("aria-labelledby", "sgTitle");
+      document.body.appendChild(d);
+      d.addEventListener("input", e => { if (e.target.id === "sgQ") helpFilterIn(d, e.target.value); });
+      d.addEventListener("click", e => {
+        const j = e.target.closest("[data-sg-jump]");
+        if (j) d.querySelector(`[data-page="${j.dataset.sgJump}"]`)?.scrollIntoView({behavior: smooth(), block: "start"});
+        if (e.target.closest("[data-help-clear]")) { d.querySelector("#sgQ").value = ""; helpFilterIn(d, ""); d.querySelector("#sgQ").focus(); }
+        if (e.target.closest("[data-sg-close]")) d.close();
+      });
+    }
+    d.innerHTML = `<h2 id="sgTitle">The Studio guide</h2><div class="help">`
+      + `<div class="help-search"><label class="sr" for="sgQ">Search the Studio guide</label><input type="search" id="sgQ" placeholder="Search the guide…" autocomplete="off"></div>`
+      + `<nav class="help-toc" aria-label="Guide topics">${GUIDE_PARTS.map(([k, n]) => `<button class="chip-btn" type="button" data-sg-jump="${Studio.help.find(p => p.part === k).id}">${esc(n)}</button>`).join("")}</nav>`
+      + `<p class="hint help-none" hidden>Nothing in the guide matches that. <button class="btn link small" data-help-clear type="button">Clear search</button></p>`
+      + GUIDE_PARTS.map(([k, n]) => `<section class="help-sec"><h3 class="help-group">${esc(n)}</h3>${Studio.help.filter(p => p.part === k).map(helpPageHtml).join("")}</section>`).join("")
+      + `</div><div class="ask-btns"><button class="btn" type="button" data-sg-close>Close</button></div>`;
+    foldMore(d);
+    if (!d.open) d.showModal();
+    const page = at && d.querySelector(`[data-page="${at}"]`);
+    if (page) { page.querySelectorAll("details.more").forEach(x => { x.open = true; }); page.scrollIntoView({block: "start"}); }
+    else d.querySelector("#sgQ").focus();
+  };
+  // a part's own Guide button (Scene's More menu, the Lot maker, Make for the game, Videos, Photo Sims): before the
+  // part's own click handling, which doesn't know it
+  document.addEventListener("click", e => { const g = e.target.closest?.("[data-studio-guide]"); if (g) { e.preventDefault(); Studio.guide(g.dataset.studioGuide); } }, true);
+
   // ---- (phase 4.3, 4.4) sharing: one file a friend with the tracker can open, and Export all my Studio work. The
   // server chooses what goes in (studio/sharing.py); photos and video of real people go only when ticked here.
   const shSize = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : n >= 1e6 ? Math.round(n / 1e6) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB";
@@ -166,7 +307,7 @@
   Studio.photosPanel = async () => {
     const shown = panel, hood = current, gone = () => panel !== shown || current !== hood;
     $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("person")}</span><div class="d-title"><h2 id="dName">Photo Sims</h2><p>Sims made from photos, kept in Studio</p></div>` + closeBtn;
-    $("#dActions").innerHTML = `<button class="btn small primary" type="button" id="phNew">New from a photo…</button><button class="btn small" type="button" id="phOpen">Open a shared file…</button>`;
+    $("#dActions").innerHTML = `<button class="btn small primary" type="button" id="phNew">New from a photo…</button><button class="btn small" type="button" id="phOpen">Open a shared file…</button><button class="btn small" type="button" data-studio-guide="photo" title="How to make, change and share photo Sims">Guide</button>`;
     setTabs([]);
     $("#phNew").onclick = () => Studio.scene({maker: "photo"});
     $("#phOpen").onclick = () => Studio.openShared(() => { if (panel?.kind === "photos") renderPanel(); });
