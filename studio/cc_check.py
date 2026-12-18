@@ -1858,16 +1858,9 @@ MADE_DIR = "Sims 2 Tracker made"
 
 def premade_part(d, group):
     """The digest a premade's mesh node, model or shape has once moved to a saved Sim's own group (its name carries
-    the group as text, and (r77) its link list's groups: savedsim.make makes the same changes)."""
+    the group as text: savedsim.make makes the same change)."""
     import hashlib
-    d = bytearray(bytes(d).replace(("0x%08x" % group).encode(), b"0xffffffff"))
-    if group != SAVED_GROUP and len(d) >= 8:
-        ver, n = struct.unpack_from("<2I", d, 0)
-        size = 16 if ver == 0xFFFF0001 else 12
-        for k in range(n if 8 + n * size <= len(d) else 0):
-            if struct.unpack_from("<I", d, 8 + k * size)[0] == group:
-                struct.pack_into("<I", d, 8 + k * size, SAVED_GROUP)
-    return hashlib.sha256(bytes(d)).hexdigest()
+    return hashlib.sha256(bytes(d).replace(("0x%08x" % group).encode(), b"0xffffffff")).hexdigest()
 
 
 def check_saved_sim(raw, world):
@@ -2043,7 +2036,7 @@ def _check_saved_sim(raw, world, rep):
         raise Bad("The saved Sim's face shape doesn't draw its own face pieces.")
     for (i, i2), d in data[T["GMND"]] + data[T["CRES"]]:
         g, li, li2, lt = struct.unpack_from("<4I", d, 8)
-        if g != own or (lt, own, li, li2) not in keys:   # (r77: in the file's own group, 0xFFFFFFFF or its own; never a mix)
+        if g != SAVED_GROUP or (lt, own, li, li2) not in keys:   # (r74: links stay 0xFFFFFFFF, as the premades' do)
             raise Bad("A saved Sim's face piece links to something outside the file.")
     # the face's material
     (mi, mi2), md = data[T["TXMT"]][0]
