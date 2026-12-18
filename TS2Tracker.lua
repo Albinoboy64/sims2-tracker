@@ -819,7 +819,11 @@ local function held()
       return false
     end
     if calm_at == nil then calm_at = since_lot end
-    if since_lot - calm_at >= 5 then leaving, calm_at, H.left, H.held = false, nil, nil, false; return false end
+    if since_lot - calm_at >= 5 then   -- (bridge 23, sitting: play went on after a cancelled leave, so no trace kept)
+      put_last("")
+      leaving, calm_at, H.left, H.held = false, nil, nil, false
+      return false
+    end
   else
     calm_at = nil
   end

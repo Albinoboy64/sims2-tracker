@@ -1401,6 +1401,7 @@ class BridgeEventsTest(unittest.TestCase):
         self.assertTrue(calm and all(19 <= g <= 21 for g in calm), at)   # (2 s apart, 20 frames, while calming)
         self.frames(12)
         self.assertTrue([c for c in self.calls if c[0] == "person"], "play goes on: read again")
+        self.assertEqual(self.last_txt(), "", "play went on after the cancelled leave: no trace kept (sitting, 18 Dec)")
 
     def test_readings_slow_down_to_15_seconds_at_most(self):
         """Bridge 18: a struggling game slowed the readings to 32 s, past the 30 s after which the tracker took the

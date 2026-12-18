@@ -645,10 +645,20 @@ pets.
   records keep 0xffffffff, as the premades'. The checker takes either. Legacy test: put a Sim in, its own picture in
   the Sim Bin, load them, change them, put them in again and see the picture change. Then switch it on, update
   CLAUDE.md's saved Sims line and README's Sim Bin known issue.
+  **Legacy test, 18 Dec early morning (switch on in a scratch copy only):** passed for the pictures. Ana (pale,
+  blonde) and Ben (dark, black hair) each showed their own clothes, hair and skin in the Sim Bin; Ana changed (red
+  hair, darker skin, green eyes) and put in again showed her new look; an old-style 0xFFFFFFFF Sim beside them still
+  showed someone else's. But the face in each own-group picture is drawn blank (dark, no features), where the game's
+  own saved Sims show faces; loaded in Create-a-Sim their faces are right. Asked of research; left off until it's
+  understood (a blank-faced picture may still be better than another Sim's: the owner's call).
 - **Live link 22 (r73, 18 Dec 2026):** built and on, but the quit from a lot without a crash dump still to be seen
   in the game (first the one-minute check with the Live link taken out). Live link 23 (r75) adds 2 s of quiet after a
-  long frame, a 2 s check after a cancelled leave and the last_held trace; sitting: quit from a lot five times
-  (saving on some), no new +0x56798E dumps, and read the last_held lines.
+  long frame, a 2 s check after a cancelled leave and the last_held trace. **Sitting, 18 Dec early morning:** with
+  the Live link taken out, one quit from a lot left no dump; with Live link 23, five quits from a lot (two without
+  saving, three saving, one after a cancelled leave, two at top speed) left none either. Every last_held line came
+  through at the next start; one caught the save itself (a 1.09 s frame, nothing asked after it). The cancelled leave
+  showed last.txt wasn't emptied once play went on (fixed, with a test). Live link 22 itself wasn't tried in the game,
+  so 8.11 alone isn't proven.
 - **An index type other than 1 or 2** (G8 follow-up, side finding): the decompile suggests the game reads such
   entries from no memory at all and crashes, but Ghidra's view of that spot is unreliable. The check says "may
   crash"; a debugger check in the game would settle it.
