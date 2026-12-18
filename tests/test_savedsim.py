@@ -527,6 +527,22 @@ class MadeToneTests(unittest.TestCase):
             with mock.patch.object(ss, "made_tone_parts", none):
                 self.assertIsNone(studio_server._made_tone(None, spec), "an undone or Downloads tone: the nearest game tone")
 
+    def test_a_tone_made_a_moment_ago_is_found(self):
+        """(Sitting, 18 Dec 2026) a photo Sim put in straight after its tone was made went in wearing a game tone: the
+        3D index hadn't read Downloads since, so the tone's parts weren't found. Downloads is read first now."""
+        from unittest import mock
+        spec = {"skin": "7ec03008-47da-5442-afce-f2327bb82d0c", "fmt": studio_server.PHOTO_FORMAT}
+        read = []
+        planner = mock.Mock()
+        planner.install.ready = lambda downloads=None: read.append(downloads)
+        def parts(pl, g, cache):
+            if not read:
+                raise ss.Cannot("their skin tone isn't in Downloads")
+            return {(1,): (1, 2)}
+        with mock.patch.object(studio_server, "MADE_TONE_IN_GAME", True), mock.patch.object(ss, "made_tone_parts", parts):
+            self.assertEqual(studio_server._made_tone(planner, spec, r"C:\game\Downloads"), spec["skin"])
+        self.assertEqual(read, [r"C:\game\Downloads"])
+
 @unittest.skipUnless(HAVE, "needs the Studio and the Legacy copy's install")
 class SavedSimFuzzTests(unittest.TestCase):
     """Broken saved Sims: the checker never raises, refuses every broken header, index and cut, and a damaged byte

@@ -553,6 +553,10 @@ None waiting.
     Sim; then Undo of the tone with the Sim in the family (the game should fall back with no error, as for Body
     Shop skins removed; if not, Undo must warn while a saved or placed Sim wears it). Then switch it on and change
     README's custom colours line.
+    Sitting 18 Dec (after 8.12): a Sim in a made tone loads in Create-a-Sim wearing it (Custom Skins, selected);
+    placed in a family, a birthday and a baby still to do. The sitting found the tone silently left out when the Sim
+    was put in straight after the tone was made (the 3D index hadn't read Downloads since); fixed, Downloads is now
+    read first (test_a_tone_made_a_moment_ago_is_found).
 - **Custom glasses and jewellery from Downloads:** the glasses and jewellery menus come from a table made once from
   the game's own items (`tools/make_accessory_table.py`: each item's mesh, mask and materials). A Downloads item has
   no row there, and finding its parts means reading its own records, which can't be tried without real custom

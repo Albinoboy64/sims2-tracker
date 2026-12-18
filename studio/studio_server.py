@@ -9067,16 +9067,19 @@ MADE_TONE_IN_GAME = False   # (17 Dec 2026: a photo Sim wearing a skin tone made
 # placed in a family, aged, and a baby of theirs)
 
 
-def _made_tone(planner, spec):
+def _made_tone(planner, spec, downloads=None):
     """The family of the Studio-made skin tone a photo Sim wears, if Put in the game should write it
     (MADE_TONE_IN_GAME), or None: the game's own tones, a Downloads tone and an undone one go in as the nearest game
-    tone, as before."""
+    tone, as before. (Sitting, 18 Dec) Downloads is read into the 3D index first: a tone made a moment ago isn't in it
+    yet, and the Sim went in wearing a game tone without a word."""
     from studio import savedsim
     guid = str(spec.get("skin") or "").lower()
     if not MADE_TONE_IN_GAME or spec.get("fmt") != PHOTO_FORMAT or not re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", guid) \
             or re.fullmatch(r"0000000[0-6]-0000-0000-0000-000000000000", guid):
         return None
     try:
+        if downloads:
+            planner.install.ready(downloads)
         savedsim.made_tone_parts(planner, guid, {})
     except (savedsim.Cannot, OSError, ValueError):
         return None
@@ -9136,7 +9139,7 @@ def photo_sim_into_game(h, sc, body):
                 rest = [x for x in out[2:] if x not in blush]
                 return out[:2] + [got[0]] + rest
     try:
-        tone = _made_tone(planner, spec)
+        tone = _made_tone(planner, spec, made.downloads)
         got = savedsim.make(planner, install, spec, names, age, **({"extra_families": extra} if names is not _photo_names else {}),
                             **({"skin_tone": tone} if tone else {}))   # (filled as the layers are named)
     except savedsim.Cannot as e:
