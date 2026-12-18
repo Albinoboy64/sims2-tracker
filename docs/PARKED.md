@@ -218,6 +218,12 @@ For the owner to decide (each is a change in how the tracker works, so not made 
 - **TS2 Extender pinned.** The tracker installs the latest TS2 Extender release from its author's GitHub with
   GitHub's digest, but doesn't pin which build it accepts. Pinning means a tracker release for each Extender one.
 
+Old files (18 Dec): read-only copies of the owner's own files opened cleanly with today's code: tracker.db daily
+copies from 5 to 18 Dec, Studio daily copies made by 7.92 and 8.14, Beach day.s2tshare (7.91), photo Sims, the
+autosave, saved and removed lots, the video project, and the oldest neighbourhood backup (Tutorial, 3 Dec) passed its
+restore check. tests/test_old_files.py keeps it so, with shared files and Studio folders made by 7.92's and 8.05's
+own code (tests/data/old_files; made-up content only).
+
 Parked (low): the updater holds a whole release zip in memory (twice at most, 300 MB cap); half-written share
 imports (`*.part`) after a crash aren't in safefile.tidy_leftovers' sweep (they're hidden from the lists).
 

@@ -1,0 +1,4 @@
+Files made by earlier versions of the tracker, with that version's own code (git checkouts of the tags v7.92 and
+v8.05) and made-up content only: a photo Sim called Dolma with a small test picture, the test scene from
+tests/test_studio.py and the Lot maker's test lot "Maple Corner". Made 18 Dec 2026 for Phase 7 item 8 (old files
+still open); tests/test_old_files.py opens each with today's code. Never replace these with files from a newer version.
