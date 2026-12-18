@@ -99,7 +99,10 @@ heading.
 - **Group.** Everything goes in 0x1C050000 (Body Shop's and SimPE's custom group). The game never uses it, and the
   checker refuses if it ever does.
 - **Saved Sims** (owner approved, 10 Dec 2026; full rules in `studio/README.md`). Photo Sims only, into the game's
-  `SavedSims` folder, on the player's click with the game closed. Group 0xFFFFFFFF, as Body Shop's; AGED, the baked
+  `SavedSims` folder, on the player's click with the game closed. (8.13, r74-r80) The Sim's own records (AGED, baked
+  face, skin GZPS, catalogue entry, part lists) in a group of its own (`savedsim.own_group`), the face set (CRES,
+  SHPE, GMND, GMDC, TXMT) at 0xFFFFFFFF with its names and links, as Body Shop writes it; never an own-group link
+  inside a record (it crashed the game). AGED, the baked
   face 0xCCCEF852, the skin GZPS, GMND and CRES allowed there only, with strict checks first. The checker also covers
   SavedSims; names follow Body Shop's (see the README). Outfits, hair and skins are
   the game's own, never copied. Its in-game gates passed (10 Dec); built in Studio 0.73b.

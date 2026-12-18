@@ -115,10 +115,11 @@ def _world_for(raws, **over):
     game = set()
     for raw in raws:
         pkg = dbpf.Package("x", raw=raw)
+        own = {0, ss.GROUP} | {e[1] for e in pkg.entries}   # (links to the file's own records aren't the game's)
         for e in pkg.entries:
             d = pkg.data(e)
             if e[0] == ss.T_IDR:
-                game |= {tuple(r) for r in ss.read_parts(d)[1] if r[1] not in (0, ss.GROUP)}
+                game |= {tuple(r) for r in ss.read_parts(d)[1] if r[1] not in own}
             if e[0] == ss.T_TXMT:
                 for k, v in cc.read_rcol(d, e[0])["block"]["props"].items():
                     if k.startswith("baseTexture"):
@@ -183,18 +184,20 @@ class SavedSimTests(unittest.TestCase):
             rep = cc.check_saved_sim(got["raw"], self.world)
             self.assertTrue(rep.ok, rep.problems)
             self.assertEqual(len(rep.resources), 14)
-            self.assertTrue(all(r["group"] == 0xFFFFFFFF for r in rep.resources))
+            self.assertEqual(sorted(r["group"] == 0xFFFFFFFF for r in rep.resources), [False] * 7 + [True] * 7)
+            self.assertEqual(len({r["group"] for r in rep.resources}), 2)
 
     def test_own_group_for_the_sim_bin_picture(self):
-        """(research r74, OWN_GROUP_IN_GAME, off until its Legacy copy test) the Sim Bin keys a saved Sim's picture on
+        """(research r74, OWN_GROUP_IN_GAME, on since the 18 Dec sitting) the Sim Bin keys a saved Sim's picture on
         its group, and the game numbers FFFFFFFF saved Sims by load order, so Sims took each other's pictures. With the
         switch on, the Sim's own records and their part-list links are in a group of its own from its contents, and
         (r78) the face set stays exactly as the game writes it."""
         from unittest import mock
-        self.assertFalse(ss.OWN_GROUP_IN_GAME)
-        off = self.adult
-        with mock.patch.object(ss, "OWN_GROUP_IN_GAME", True):
-            on, other = _build("Adult", "f", 2), _build("Adult", "f", 2, name="Someone Else")
+        self.assertTrue(ss.OWN_GROUP_IN_GAME)
+        with mock.patch.object(ss, "OWN_GROUP_IN_GAME", False):
+            off = _build("Adult", "f", 2)
+        self.assertEqual({e[1] for e in dbpf.Package("o", raw=off["raw"]).entries}, {ss.GROUP}, "off: Body Shop's layout")
+        on, other = self.adult, build("Adult", "f", 2, name="Someone Else")
         g = ss.own_group(ss.file_stem(spec()["name"]), hashlib.sha256(off["raw"]).hexdigest())
         self.assertEqual(g & 0xFF000000, 0x7F000000)
         a, b = dbpf.Package("a", raw=off["raw"]), dbpf.Package("b", raw=on["raw"])

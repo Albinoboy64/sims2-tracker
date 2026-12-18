@@ -1345,9 +1345,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   baby inheriting one haven't been tried in the game yet. A photo Sim put in
   the game wears the nearest of the game's own tones, not a made one.
 
-- **Sim Bin pictures of photo Sims:** a photo Sim put in the game may show
-  another saved Sim's picture in the Sim Bin. The Sim loads as they should;
-  only the picture is wrong.
+- **Sim Bin pictures of photo Sims put in before 8.13** may show another
+  saved Sim's picture. Put the Sim in again to give them their own.
 
 - **Hairstyles made to a photo** are for adults only. A Sim who ages up wears
   one of the game's styles instead. Teens', children's and toddlers' versions

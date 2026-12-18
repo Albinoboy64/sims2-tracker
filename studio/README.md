@@ -2104,8 +2104,10 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   saved Sim the player loads in Create-a-Sim's Sim Bin, as Body Shop's do (gates c and e passed in the Legacy copy).
   - Only photo Sims, only into the game's `SavedSims` folder, each on the player's click, with the game closed (asked
     before and again just before renaming). Everything else still goes only into `Downloads\Sims 2 Tracker made`.
-  - A saved Sim's resources are in 0xFFFFFFFF, the file's own group, as every Body Shop saved Sim's are; nothing
-    else uses it.
+  - A saved Sim's face set (model, shape, mesh nodes, meshes, material) is in 0xFFFFFFFF, the file's own group, as
+    every Body Shop saved Sim's is, names and links included. Since 8.13 its own records (description, baked face,
+    skin part, catalogue entry, part lists) are in a group of its own, 0x7F000000 plus 24 bits of a hash of its name
+    and contents, so the Sim Bin keys each Sim's picture apart (the game numbers 0xFFFFFFFF Sims by load order).
   - In saved Sims only, these kinds are allowed besides the usual ones, each with strict checks first: AGED, the
     baked face 0xCCCEF852, the skin GZPS and the face mesh pieces (GMND and CRES). Still no BHAV or scripts.
   - The checker's indexes cover SavedSims as well. Every Body Shop saved Sim uses the same names and record

@@ -42,9 +42,10 @@ GROUP = 0xFFFFFFFF                                  # a package's own group, as 
 # scene-graph names and links all 0xffffffff, and the part list's link to the model too. Two earlier tries failed in
 # the 18 Dec sittings: everything in the own group with the names too (r76) drew the Sim Bin face blank, and the
 # links inside the face records as well (r77) crashed the game as the Sim Bin opened (the model found, its shape
-# not). Off until the Legacy copy shows
-# the Sim Bin takes such a Sim (listed, its own picture, loaded, changed, put in again with a new picture).
-OWN_GROUP_IN_GAME = False
+# not). On since the 18 Dec sitting (r80): each Sim's own picture with a face in the Sim Bin at every age and with a
+# made tone, head pictures, moved in, saved and reloaded (the game merges the file into one group), a changed Sim put
+# in again with a new picture, and other files added or taken out.
+OWN_GROUP_IN_GAME = True
 OWN_GROUP_BASE = 0x7F000000
 
 

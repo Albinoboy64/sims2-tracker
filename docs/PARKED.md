@@ -11,6 +11,9 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 8.12 (18 Dec 2026).
 
+- Photo Sims put in the game now show their own picture in the Sim Bin, face and all. Before, a Sim could show
+  another saved Sim's picture. Sims put in before this version keep the old picture until they're put in again.
+
 - An elder put in the game from a photo now has grey hair in every outfit. Before, an elder whose photo had
   dark hair could be given a different hairstyle, such as a clown wig, once moved into a household.
 
@@ -672,6 +675,8 @@ pets.
   That layout is now built (off): the Sim's own records (description, baked face, skin part, catalogue entry, part
   lists) in its own group, the face set (model, shape, mesh nodes, meshes, material) and the part list's link to the
   model at 0xffffffff, names and links included; the checker takes only that or the all-0xffffffff Body Shop layout.
+  **Switched on for 8.13** (owner, 18 Dec) after the sitting passed (r80): pictures with faces at every age and with
+  a made tone, head pictures, moved in, saved and reloaded, a changed Sim put in again, files added and taken out.
 - **Live link 22 (r73, 18 Dec 2026):** built and on, but the quit from a lot without a crash dump still to be seen
   in the game (first the one-minute check with the Live link taken out). Live link 23 (r75) adds 2 s of quiet after a
   long frame, a 2 s check after a cancelled leave and the last_held trace. **Sitting, 18 Dec early morning:** with
