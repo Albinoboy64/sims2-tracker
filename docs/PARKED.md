@@ -11,6 +11,8 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 8.17 (18 Dec 2026).
 
+- A witch's page gives their title as the game does, such as "the Infallibly Good Witch".
+
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
 Approved by the owner, in five phases with a release after each. Its steps and measures are in the plan chat's plan;
@@ -650,12 +652,15 @@ pets.
   Friendly, Finicky, and three learned behaviours on the good side; Danny Crittur wasn't checked, as pets can't move
   into a house on their own, so "a negative habit is the bad one" is still inferred). The same sitting fixed
   `_secondary_aspiration`: Elizabeth picked Knowledge and the token held the single value 32, so it's values[0].
+  `witch_title` on after the 18 Dec late sitting: the Cordials' relationship cards (E001) read "Phoebe Adams the
+  Infallibly Good Witch" and "Frances McCullough the Atrociously Evil Witch", as the tracker does.
   Off until a sitting compares each with the game's own panel, then switch it on and add a What's new line:
-  - `witch_title`: a witch's name in the game ("Phoebe Adams the Infallibly Good Witch", E001);
   - `shop`: a shop's first rank-up (table 1 "Reward Points" 1, r85);
   - `life_states`: a vampire with the smoke off, Bigfoot, a pet that ran away, if one turns up. r91 settles all three
     from the game's code (0x4 alone is Vampire, 0x200 Bigfoot, 0x80 a runaway); optional quick check: testing cheats,
-    Shift-click the mailbox, Force Make a Bigfoot, save;
+    Shift-click the mailbox, Force Make a Bigfoot, save. With the switch on, every shipped save reads the same as now
+    (Strangetown's 4 vampires, Riverblossom Hills' 2 PlantSims; no Bigfoot or runaway). The 18 Dec late sitting got
+    testing cheats on (Ctrl+Shift+C sent as scan codes) but Shift-click still didn't reach the game, so it's by hand;
   Not built: the business record BNFO (no save with a business), the
   witch's saved own name (table 7: always the Sim's own name in English).
 

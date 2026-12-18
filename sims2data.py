@@ -84,7 +84,7 @@ O_REPUTATION = 0x1D4
 # Readings from the game's own scripts and text lists (research r81-r87, 18 Dec 2026). Each is held back by its
 # switch here until a sitting has compared it with the game's own panel; with a switch off the reader gives exactly
 # what it gave before (tests/test_savereadings.py).
-SAVE_READINGS = {"days_off": True, "pension": True, "witch_title": False, "benefits": True, "bff": True,
+SAVE_READINGS = {"days_off": True, "pension": True, "witch_title": True, "benefits": True, "bff": True,
                  "pet_commands": True, "shop": False, "life_states": False, "pet_habits": True, "pet_traits": True}
 # On after the 18 Dec sittings on the Legacy copy: pet_commands (Live link 21 reads the same table, matched with a pet's
 # panel); pension (Luis Aspir's career panel "$657", the save 657); bff (Luis Aspir's six pending pairs counted down one

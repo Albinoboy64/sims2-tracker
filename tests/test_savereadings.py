@@ -177,11 +177,12 @@ class WholeNeighbourhood(TempCase):
 
 class Shipped(TempCase):
     def test_which_are_on(self):
-        """On after the 18 Dec sittings: pets' commands, pension, best friends for life, vacation days, bought benefits
-        and pets' habits and traits; the rest wait for their sitting (docs/PARKED.md, "Readings from the game's
-        scripts")."""
+        """On after the 18 Dec sittings: pets' commands, pension, best friends for life, vacation days, bought benefits,
+        pets' habits and traits, and witch titles; the rest wait for their sitting (docs/PARKED.md, "Readings from the
+        game's scripts")."""
         self.assertEqual({k for k, v in S.SAVE_READINGS.items() if v},
-                         {"pet_commands", "pension", "bff", "days_off", "benefits", "pet_habits", "pet_traits"})
+                         {"pet_commands", "pension", "bff", "days_off", "benefits", "pet_habits", "pet_traits",
+                          "witch_title"})
 
     def test_secondary_aspiration_is_value_0(self):
         """The 18 Dec evening sitting: Elizabeth Aspir picked Knowledge and her token held the single value 32."""

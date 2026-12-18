@@ -1491,7 +1491,7 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   Scene clip is drawn frame by frame when you add it, which takes a moment (longer
   on a slow PC), and its working copy uses about 20 MB a minute of the data folder
   until the video is deleted.
-- **More from the save, not shown yet:** the tracker can also read a witch's title ("the Good Witch"), a business owner's perks and reward points, and the game's own names for life states (a vampire with the smoke off, Bigfoot, a pet that ran away). Each comes from the
+- **More from the save, not shown yet:** the tracker can also read a business owner's perks and reward points, and the game's own names for life states (a vampire with the smoke off, Bigfoot, a pet that ran away). Each comes from the
   game's own scripts but stays hidden until it has been compared with the game's own panel on the Legacy copy
   (`sims2data.SAVE_READINGS`).
 - **Whole-body animations fade only between animations:** going back from an
