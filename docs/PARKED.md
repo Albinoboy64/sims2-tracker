@@ -9,10 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.11 (18 Dec 2026).
-
-- Live link 23 waits a moment after the game saves before asking it anything, and keeps a note of the game's last
-  second when it closes, so any crash still left on quitting can be traced. Restart the game once to load it.
+Everything waiting here went out in 7.84 to 8.12 (18 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
