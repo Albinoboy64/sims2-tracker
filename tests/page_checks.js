@@ -1365,7 +1365,10 @@
         if (st.go) await closeAll();
       }
       eq(missing, [], "steps pointing at nothing");
-      ok(steps.length >= 8, "fewer steps than expected: " + steps.length);
+      // The guard is against steps being lost by mistake, so it counts every release's steps: the window above slides
+      // as releases are added (8.20 moved one entry with a step out of the newest 60).
+      const all = WHATS_NEW.flatMap(([, , s]) => (s || []).filter(st => st.at)).length;
+      ok(all >= 8, "fewer steps than expected: " + all);
     });
 
     await check("Babies: their children in 3D on a click; parent 1, pins, twins and First-Born mode show as the server sends them", async () => {
