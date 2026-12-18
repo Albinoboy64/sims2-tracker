@@ -1502,7 +1502,7 @@
       // (stage 2b: the room's controls, with a size and catalogue given by hand, the same on any PC)
       Object.assign(StudioLots.state, {sizes: [{kind: "home", width: 30, depth: 30}, {kind: "home", width: 40, depth: 20}], walls: [{guid: "2cd905d3", name: "Paint"}],
                                        floors: [{guid: "8d5b8978", name: "Carpet"}, {guid: "acc12d01", name: "Lino"}], wall: "2cd905d3", floor: "8d5b8978",
-                                       roofCovers: [{guid: "0cdcc049", name: "Slate"}]});
+                                       roofCovers: [{guid: "0cdcc049", name: "Slate"}], roof: "0cdcc049", roofDefault: "0cdcc049"});
       q('#studioLots [data-lm-start="empty"]').click();
       await until(() => q("#lmPlan") && StudioLots.state.pt, "the main screen's plan");
       // (a lot runs back from the street along its template's first axis: a 40 x 20 template is 2 blocks along the
@@ -1549,11 +1549,11 @@
       S.segs.set("17,12,v", ["2cd905d3", "ace48517"]);
       eq(StudioLots.planOut().walls.find(w => w[0] === 18).slice(4), ["ace48517", "2cd905d3"], "the plan's right side is the lot's left");
       // (stage 3b: roofs over rectangles of tiles, in a shape and the lot's one covering, sent as the lot's corners)
-      eq([...q("#lmRoof").options].map(o => o.textContent), ["The game's own", "Slate"], "roof coverings from the catalogue, or the game's own");
+      eq([...q("#lmRoof").options].map(o => o.textContent), ["Slate"], "roof coverings from the catalogue, no covering-less choice (18 Dec: it drew no roof)");
       tool("roof"); drag([11.5, 11.5], [14.5, 13.5]);
       eq([S.roofs, q("#lmBuilt").textContent], [[[11, 11, 14, 13, "gable", 0]], "3 walls, 1 roof"], "a gable roof over 4 by 3 tiles, on the ground floor");
       eq(StudioLots.planOut().roofs, [[19, 19, 16, 15, "gable"]], "a roof sent as two of the lot's corners");
-      eq(StudioLots.planOut().roof, "", "the game's own covering unless one is chosen");
+      eq(StudioLots.planOut().roof, "0cdcc049", "the default covering unless another is chosen");
       const rs = q("#lmRoof"); rs.value = "0cdcc049"; rs.dispatchEvent(new Event("change", {bubbles: true}));
       const sh = q("#lmRoofShape"); sh.value = "hipped"; sh.dispatchEvent(new Event("change", {bubbles: true}));
       drag([11.5, 15.5], [12.5, 16.5]);
@@ -2060,7 +2060,8 @@
         q('[data-lm-plan="abcdefabcdef0123"]').click();
         await until(() => /Your game hasn't got everything/.test(q("#lmPlanNote")?.textContent || ""), "the line about what's missing");
         eq(q("#lmPlanNote").textContent, "Your game hasn't got everything this lot uses: 3 walls and floors now use your chosen ones, and 1 door, window or thing was left off. Undo shows it as it was.", "said plainly");
-        eq([[...L.up[0].segs.values()][0], [...L.up[0].tiles.values()].sort(), L.things.map(t => t.key), L.roof], [["aaaa0001", L.wall], [L.floor, "bbbb0001"].sort(), ["Base/00000001/20"], ""], "swapped and left off");
+        eq([[...L.up[0].segs.values()][0], [...L.up[0].tiles.values()].sort(), L.things.map(t => t.key), L.roof], [["aaaa0001", L.wall], [L.floor, "bbbb0001"].sort(), ["Base/00000001/20"], L.roofDefault], "swapped and left off");
+        ok(L.roofDefault, "a roof this game hasn't got becomes the default covering, never none");
         // (Phase 6 extra) Lot check, on the start screen
         window.fetch = (u, o, ...a) => String(u).startsWith("/api/studio/lots/health.json") ? reply({middle: 200, lots: [
           {id: 1, name: "10 Oak Street", things: 150, missing: [["Sofa retro", 2], ["Lamp", 1]], missing_kinds: 2, busy: false, crashes: 0, near_limit: 0},

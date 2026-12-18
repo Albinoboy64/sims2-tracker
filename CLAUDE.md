@@ -109,7 +109,7 @@ heading.
   One face layer may be the tracker's own (8.06): a photo Sim's face details (`##0x<group>!s2t_...`), allowed by
   `check_saved_sim` only after the skin layer and only when its texture is in a file in
   `Downloads\Sims 2 Tracker made`; any other custom layer is still refused. A skin tone made in Studio (17 Dec
-  2026, written only with `studio_server.MADE_TONE_IN_GAME` on, after its Legacy test): the AGED's skincolor, the skin
+  2026, written only with `studio_server.MADE_TONE_IN_GAME` on, on since 18 Dec after its Legacy test): the AGED's skincolor, the skin
   part's and face material's tone may be its family, and the skin layer then must be its face texture in a file in
   `Downloads\Sims 2 Tracker made`; its bare-skin parts are linked, never copied. Downloads tones still go in as the
   nearest game tone.
@@ -262,8 +262,8 @@ heading.
   face-template layout; face templates aren't saved until their in-game test (FACE stays in `AWAITING_GAME_TEST`).
   A made hairstyle's GMND and CRES (copies of one of the game's adult hairstyles, names, links and mesh points apart;
   `studio/hairstyles.py`, record kind "hairstyle") are saved since 8.07, after Sitting B on the Legacy copy
-  (`hairstyles.ON`, `HAIRSTYLES_IN_GAME`). Copies of the style's other ages (`HAIRSTYLE_AGES_IN_GAME`) stay off until
-  their own Legacy copy test. LIFO waits for the in-game mesh study.
+  (`hairstyles.ON`, `HAIRSTYLES_IN_GAME`). Copies of the style's other ages (`HAIRSTYLE_AGES_IN_GAME`) are on since 18 Dec,
+  after their own Legacy copy test. LIFO waits for the in-game mesh study.
 - **Content checks.**
   - Every link resolves, including its second instance.
   - Textures are power-of-two sides up to 1,024 with exact level sizes.

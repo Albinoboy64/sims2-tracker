@@ -553,11 +553,12 @@ class MadeToneTests(unittest.TestCase):
             with self.assertRaisesRegex(ss.Cannot, "wasn't made in Studio"):
                 ss.made_tone_parts(self.planner(path, guid), guid, {})
 
-    def test_off_until_the_game_test(self):
-        self.assertFalse(studio_server.MADE_TONE_IN_GAME)
+    def test_on_after_the_game_test(self):
+        self.assertTrue(studio_server.MADE_TONE_IN_GAME)   # (on since 18 Dec, after its Legacy copy test)
         spec = {"skin": "7ec03008-47da-5442-afce-f2327bb82d0c", "fmt": studio_server.PHOTO_FORMAT}
-        self.assertIsNone(studio_server._made_tone(None, spec))
         from unittest import mock
+        with mock.patch.object(studio_server, "MADE_TONE_IN_GAME", False):   # (switched off: the nearest game tone, as before)
+            self.assertIsNone(studio_server._made_tone(None, spec))
         with mock.patch.object(studio_server, "MADE_TONE_IN_GAME", True), \
                 mock.patch.object(ss, "made_tone_parts", lambda pl, g, cache: {(1,): (1, 2)}):
             self.assertEqual(studio_server._made_tone(None, spec), spec["skin"])

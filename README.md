@@ -1270,7 +1270,7 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   Floor plans, room scans and real buildings go in at a room size, 1.5 tiles a metre unless you pick another,
   because the game's own rooms are bigger than real ones. Room checks are warnings from the game's own houses.
   Roofs come in three shapes (gable either way, and hipped), all in one
-  covering, as the game keeps them. Show in 3D draws the lot in
+  covering, as the game keeps them; Gray Slate unless you pick another. Show in 3D draws the lot in
   your game's own walls, floors and roof; it needs the game's 3D files read first,
   which takes a few minutes the first time. Its roofs are drawn by the tracker to the
   game's own measures (eaves, slope and ridge height), in Use in a scene too; the
@@ -1341,17 +1341,18 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   is the Central Asian wall tapestry.
 
 - **Skin tones in Make for the game:** made tones go in the game and are
-  listed under Custom Skins. They've been tried on adults; other ages and a
-  baby inheriting one haven't been tried in the game yet. A photo Sim put in
-  the game wears the nearest of the game's own tones, not a made one.
+  listed under Custom Skins. A photo Sim in a made tone goes in wearing it, and
+  a child made from two of them in Create-a-Sim wears it too; a baby born in
+  the game hasn't been tried yet. A photo Sim in a tone from your Downloads
+  folder wears the nearest of the game's own tones.
 
 - **Sim Bin pictures of photo Sims put in before 8.13** may show another
   saved Sim's picture. Put the Sim in again to give them their own.
 
-- **Hairstyles made to a photo** are for adults only. A Sim who ages up wears
-  one of the game's styles instead. Teens', children's and toddlers' versions
-  are built but wait for their test in the game, so a teen, child or elder
-  photo Sim can't have one made yet.
+- **Hairstyles made to a photo** come with the teen, child and toddler
+  versions of the game style they're copied from, where it has them, so a Sim
+  keeps the style when their age is changed in Create-a-Sim. A real birthday
+  in the game hasn't been tried yet.
 
 - **Sims2Packs from Make for the game:** a Sims2Pack of something from You've
   made hasn't been through the Clean Installer yet. It holds only files the

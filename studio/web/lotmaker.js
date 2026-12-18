@@ -28,7 +28,7 @@
   const L = {open: false, box: null, hood: "", start: null, sizes: [], tested: false, made: [], next: "", kind: "home", w: 0, d: 0,
              name: "", desc: "", picture: "", check: null, busy: false, err: "", madeErr: "", returnTo: null, seq: 0,
              wall: "", floor: "", walls: [], floors: [], roomsTested: false, ground: new Set(),
-             roof: "", roofShape: "gable", roofCovers: [], roofs: [], roomSize: "", rw: 4, rd: 4, roomScale: 1.5,
+             roof: "", roofDefault: "", roofShape: "gable", roofCovers: [], roofs: [], roomSize: "", rw: 4, rd: 4, roomScale: 1.5,
              tool: "room", level: 0, up: [newStorey(), newStorey()], sup: null, hist: [], fut: [], drag: null, note: "", pt: 0};
   for (const k of ["segs", "tiles"]) Object.defineProperty(L, k, {get: () => L.up[L.level][k], set: v => { L.up[L.level][k] = v; }});
   const anyBuilt = () => L.up.some(u => u.segs.size || u.tiles.size) || L.roofs.length > 0 || L.things.length > 0;
@@ -244,7 +244,7 @@
       for (const [k, v] of g.segs) if (!walls.has(v[0]) || !walls.has(v[1])) { g.segs.set(k, v.map(x => walls.has(x) ? x : L.wall)); covers++; }
       for (const [k, v] of g.tiles) if (!floors.has(v)) { g.tiles.set(k, L.floor); covers++; }
     }
-    if (L.roof && !L.roofCovers.some(r => r.guid === L.roof)) { L.roof = ""; covers++; }
+    if (L.roof && !L.roofCovers.some(r => r.guid === L.roof)) { L.roof = L.roofDefault; covers++; }
     if (L.things.length) {
       await loadThings();   // (their kinds, to draw them as doors, windows or things)
       if (!L.open || L.planId !== id) return;
@@ -299,7 +299,7 @@
       + `<label class="lm-field">Walls <select id="lmWall">${L.walls.map(r => `<option value="${r.guid}"${r.guid === L.wall ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
       + `<label class="lm-field">Floor <select id="lmFloor">${L.floors.map(r => `<option value="${r.guid}"${r.guid === L.floor ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
       + `<label class="lm-field">Roof shape <select id="lmRoofShape">${ROOF_SHAPES.map(([k, n]) => `<option value="${k}"${k === L.roofShape ? " selected" : ""}>${n}</option>`).join("")}</select></label>`
-      + `<label class="lm-field">Roof <select id="lmRoof"><option value="">The game's own</option>${L.roofCovers.map(r => `<option value="${r.guid}"${r.guid === L.roof ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
+      + `<label class="lm-field">Roof <select id="lmRoof">${L.roofCovers.map(r => `<option value="${r.guid}"${r.guid === L.roof ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
       + say("From your game's catalogue. New rooms, walls and floors use these, and Paint puts them on a whole room. The game keeps one roof covering for the whole lot.")
       + `<h4>From a photo of a room</h4><div id="lmRoomPick">${roomBox()}</div>`
       + `<h4>Room size</h4>${scaleBox()}`
@@ -1858,7 +1858,7 @@
         L.sizes = r.sizes; L.tested = !!r.tested; L.made = r.made; L.next = r.next; L.madeErr = r.made_error || ""; L.err = "";
         L.plans = r.plans || []; L.thingsTested = !!r.things_tested;
         L.roomsTested = !!r.rooms_tested; L.roofsTested = !!r.roofs_tested; L.upstairsTested = !!r.upstairs_tested; L.walls = r.walls || []; L.floors = r.floors || []; L.roofCovers = r.roofs || [];
-        L.wall ||= r.wall || ""; L.floor ||= r.floor || "";
+        L.wall ||= r.wall || ""; L.floor ||= r.floor || ""; L.roofDefault = r.roof || ""; L.roof ||= L.roofDefault;
         api("/api/memorypeak?hood=" + encodeURIComponent(L.hood)).then(m => {   // (Phase 4c's gauge: the last time played)
           L.mem = m?.gauge || null;
           const el = $l("#lmMem"); if (el) el.textContent = memText();

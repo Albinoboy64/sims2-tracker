@@ -11,6 +11,10 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 8.13 (18 Dec 2026).
 
+- Photo Sims in a skin tone made in Studio now go in the game wearing it, and a child made from them in Create-a-Sim wears it too.
+- Hairstyles made to a photo now come with the teen, child and toddler versions of the game style, so teen and child photo Sims can have one made, and a Sim keeps it when their age changes.
+- Lot maker: roofs are Gray Slate unless you pick another covering.
+
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
 Approved by the owner, in five phases with a release after each. Its steps and measures are in the plan chat's plan;
@@ -128,7 +132,8 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
     `AWAITING_GAME_TEST` (face templates stay held by FACE, which every one has). Not seen: a real birthday, a long
     watch for flicker, a style made from a turned photo. Next for hairstyles: other ages, then the two hats (both built
     17 Dec, below).
-  - Hairstyles at other ages (17 Dec, built, off with `HAIRSTYLE_AGES_IN_GAME`): a made style now also copies the
+  - Hairstyles at other ages (17 Dec, built; switched on for 8.14 after the 18 Dec sitting: listed as a teen style
+    with no holes, grey at elder, kept on a made child; a real birthday still to see, by the owner): a made style now also copies the
     game style's teen, child and toddler versions (each its own model and mesh, found by the style's family, hidden
     copies of other styles skipped), reshaped by the same photo steps on that age's head, all in one family, so a
     teen or child photo Sim keeps it growing up; an age the checker refuses is left out (`hairstyles.make`'s accept).
@@ -253,7 +258,8 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
 - **Switched on in 8.05, after Sitting 1 (16 Dec):** `LOTS_IN_GAME` (part C: six made lots listed in the bin with
   their pictures, placed and loaded in Strangetown, undone with the placed ones kept) and `ROOMS_IN_GAME` (parts D
   and E: rooms, walls, floors and paint, a door into a made wall, a wall taken down and put back, saved and loaded;
-  the builder's lot the right way round from the street). `_lot_held` keeps roofs (`ROOFS_IN_GAME`, part F) and an
+  the builder's lot the right way round from the street). `_lot_held` keeps roofs (`ROOFS_IN_GAME`, part F; 18 Dec sitting: a roof in covering 0, the old "The game's own",
+  drew only its gable ends, so a roof with none picked is now Gray Slate, `ROOF_COVERING`) and an
   upstairs (`UPSTAIRS_IN_GAME`, part G) off, for the lot bin, a family's home and Save as a Sims2Pack, with the
   usual "waits for its test" words; `THINGS_IN_GAME` and `MEASURED_IN_GAME` stay off. Not seen in the sitting: which
   side of a 2 × 3 lot the street took, lights on the builder's lot, and carpet and paint up close (windowless rooms
@@ -542,7 +548,8 @@ None waiting.
 - **Custom colours, make-up and marks in Put in the game:** a photo Sim's custom skin, eye and hair colours, custom
   make-up and skin marks are drawn in Studio but written into the game as the game's nearest own colours, without
   the custom make-up or marks. Each needs its in-game test on the Legacy copy first (README Known issues).
-  - A skin tone made in Studio (17 Dec, built, off with `studio_server.MADE_TONE_IN_GAME`): the saved Sim wears it.
+  - A skin tone made in Studio (17 Dec, built; switched on for 8.14 after the 18 Dec sitting: Sim Bin, a child made
+    from two of them, teen and elder in Create-a-Sim, moved in, saved and loaded; a baby born in the game still to see): the saved Sim wears it.
     The premade's description, skin part and face material take the tone's family, the face layer is its face
     texture, and the bald head, face, bare top and bare bottom it wore become the tone's own parts (matched by age,
     sex, kind and fitness: Body Shop's copies have their own category and flags). `check_saved_sim` takes a tone

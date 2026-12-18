@@ -9062,9 +9062,9 @@ def photo_sims_in_game(h, sc, hood_key):
     return {"sims": out, "extra": EXTRA_SHAPE_IN_GAME}   # (Phase 4b, 2b: whether an extra face shape goes in, for the page's warning)
 
 
-MADE_TONE_IN_GAME = False   # (17 Dec 2026: a photo Sim wearing a skin tone made in Studio goes in wearing it, not
-# the nearest game tone; off until a saved Sim in a made tone has loaded on the Legacy copy: listed in the Sim Bin,
-# placed in a family, aged, and a baby of theirs)
+MADE_TONE_IN_GAME = True   # (17 Dec 2026: a photo Sim wearing a skin tone made in Studio goes in wearing it, not
+# the nearest game tone; on since 18 Dec after its Legacy copy test: listed in the Sim Bin wearing it, a child made
+# from two of them wore it, kept through Create-a-Sim's teen and elder, moved in, saved and loaded)
 
 
 def _made_tone(planner, spec, downloads=None):
@@ -9493,9 +9493,10 @@ SKINS_IN_GAME = True   # (Phase 4b group 3: skin tones; on in 8.11 after the Leg
 SKIN_KEY = re.compile(r"0000000[1-4]-0000-0000-0000-000000000000")   # (a game tone to start from: its family)
 HAIRSTYLES_IN_GAME = True   # (Phase 4b group 4: hairstyles made to a photo; on in 8.07 after Sitting B on the Legacy copy,
 #                             where made ones loaded and moved right; adult only, so a Sim ageing up gets a game style)
-HAIRSTYLE_AGES_IN_GAME = False   # (17 Dec 2026: a made hairstyle also at the game style's other ages, one family, so a
-#                                  teen or child photo Sim keeps it growing up; and their own made style. Off until a
-#                                  Legacy copy test: listed at each age in Create-a-Sim, kept through a birthday)
+HAIRSTYLE_AGES_IN_GAME = True   # (17 Dec 2026: a made hairstyle also at the game style's other ages, one family, so a
+#                                  teen or child photo Sim keeps it growing up; and their own made style. On since
+#                                  18 Dec after its Legacy copy test: listed as a teen style in Create-a-Sim with no
+#                                  holes, grey at elder; a real birthday is left to the owner)
 AGE_BIT_INDEX = {1: 0, 2: 1, 4: 2, 8: 3, 16: 4, 64: 3}   # (a part's lowest age bit to AGES' number; young adults the adults')
 HAIRSTYLE_TURN = (0.35, 0.6)   # (a kept outline under the first turn is the face-on one; from the second, the side one)
 OVERLAY_KINDS = ("makeup", "eyes")   # (the kinds studio/makeup.py makes: make-up, brows and beards; eye colours)
@@ -10785,6 +10786,8 @@ UPSTAIRS_IN_GAME = False
 # lots.without_leftovers takes out what that lot left (r25), after a sitting has placed and opened one of each.
 LEFTOVER_SIZES_IN_GAME = False
 ROOM_WALL, ROOM_FLOOR = "2cd905d3", "8d5b8978"
+ROOF_COVERING = "2cdcc1f8"   # (Gray Slate, the covering "S3b roofs 2" passed with in the game, 17 Dec: a roof row with
+# covering 0 draws only its gable ends, 18 Dec, as the game's own lots with 0 there carry their own roof texture)
 LOT_MOST_WALLS, LOT_MOST_FLOORS, LOT_MOST_ROOFS = 4000, 3600, 64
 # Stage 4: doors, windows and one-tile things copied from the game's own bin lots (studio/lotthings.py). Its own switch:
 # on only once the sitting's S10 has seen a copied door and window cut their walls and Sims walk through.
@@ -11340,6 +11343,12 @@ def _lot_ask(body):
     return kind, w, d, name, desc, room
 
 
+
+def _lot_pick(rows, want):
+    """want's GUID if the catalogue rows hold it, else the first row's, or None for an empty catalogue."""
+    return want if any(r["guid"] == want for r in rows) else (rows[0]["guid"] if rows else None)
+
+
 _LOT_COVERINGS = {}
 LOT_ROOF_ENTRY = 0xACA8EA06   # (a roof covering's catalogue entry, XROF)
 
@@ -11506,10 +11515,9 @@ def lots_start(h, sc, qs):
         err = ""
     sizes = _lot_sizes(temps)
     cov = _lot_coverings(install)
-    pick = lambda rows, want: want if any(r["guid"] == want for r in rows) else (rows[0]["guid"] if rows else None)
     return {"sizes": sizes, "tested": LOTS_IN_GAME, "rooms_tested": ROOMS_IN_GAME, "roofs_tested": ROOFS_IN_GAME, "upstairs_tested": UPSTAIRS_IN_GAME, "things_tested": THINGS_IN_GAME, "made": rows, "next": made.next_lot(), "plans": _lot_plans(h).list(),
             "bin": os.path.isdir(made.lot_bin), "walls": cov["walls"], "floors": cov["floors"], "roofs": cov["roofs"],
-            "wall": pick(cov["walls"], ROOM_WALL), "floor": pick(cov["floors"], ROOM_FLOOR),
+            "wall": _lot_pick(cov["walls"], ROOM_WALL), "floor": _lot_pick(cov["floors"], ROOM_FLOOR), "roof": _lot_pick(cov["roofs"], ROOF_COVERING),
             **({"made_error": err} if err else {})}
 
 
@@ -11543,6 +11551,10 @@ def _lot_build(h, sc, body, doing):
             roofs, roof = plan.get("roofs", []), plan.get("roof", "")
             if roofs and roof and roof not in {r["guid"] for r in cov["roofs"]}:
                 return {"error": "Couldn't %s: that roof isn't in your game's catalogue." % doing}
+            if roofs and not roof:   # (none picked: a real covering, never 0, see ROOF_COVERING)
+                roof = _lot_pick(cov["roofs"], ROOF_COVERING)
+                if not roof:
+                    return {"error": "Couldn't %s: your game's catalogue has no roofs." % doing}
             z = [struct.unpack("<f", c)[0] for c in heights["cells"]]
             used = {(x, y) for a in plan["walls"] for x, y in ((a[0], a[1]), (a[2], a[3]))} \
                 | {(x[0] + i, x[1] + j) for x in plan["floors"] for i in (0, 1) for j in (0, 1)} \

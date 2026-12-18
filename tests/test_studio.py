@@ -4415,6 +4415,7 @@ class StudioRoutes(TempCase):
             got = self.req("GET", "/api/studio/lots/start.json?hood=x")[1]
             self.assertEqual((got["walls"], got["floors"], got["roofs"], got["wall"], got["floor"], got["rooms_tested"]),
                              (cov["walls"], cov["floors"], cov["roofs"], "2cd905d3", "8d5b8978", True))
+            self.assertEqual(got["roof"], "0cdcc049")   # (no Gray Slate in this catalogue: its first roof, never "the game's own")
             ask = {"hood": "x", "kind": "community", "width": 40, "depth": 30, "name": "Room lot", "description": "",
                    "room": {"width": 4, "depth": 4, "wall": "2cd905d3", "floor": "acc12d01"}}
             got = self.req("POST", "/api/studio/lots/preview", ask)[1]
@@ -4839,6 +4840,49 @@ class StudioRoutes(TempCase):
             p = dbpf.Package(os.path.join(game, "LotCatalog", "cx_00000001.package"))
             self.assertEqual(sorted(e[2] for e in p.entries if e[0] in lotthings.STATES), [8, 9, 10, 11, 12])
 
+    def test_a_roof_never_goes_in_with_covering_0(self):
+        """(18 Dec sitting) a roof row with covering 0 draws only its gable ends in the game, so a roof with none
+        picked gets Gray Slate (the covering roofs passed with on 17 Dec), else the catalogue's first; with no roofs
+        in the catalogue it's refused."""
+        import struct
+        import dbpf
+        import test_lots as tl
+        from studio import dbpf_write, lotwalls
+        game = os.path.join(self.data, "roof game")
+        install = os.path.join(self.data, "roof install")
+        os.makedirs(os.path.join(game, "Downloads"))
+        os.makedirs(os.path.join(game, "LotCatalog"))
+        folder = os.path.join(install, "Base", "TSData", "Res", "LotTemplates")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "CommunityLotTemplate40x30.package"), "wb") as f:
+            f.write(dbpf_write.package_bytes(tl.built_template(bumps={(20, 15)})))
+        made = dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "g10"), lambda: False)
+        cov = {"walls": [{"guid": "2cc64250", "name": "Wall"}], "floors": [{"guid": "8d5b8978", "name": "Carpet"}],
+               "roofs": [{"guid": "0cdcc049", "name": "Neutral Slate"}, {"guid": "2cdcc1f8", "name": "Gray Slate"}]}
+        walls, floors = tl.two_rooms()
+        plan = {"walls": [[a[0], a[1], b[0], b[1], "2cc64250", "2cc64250"] for a, b, r, l in walls], "floors": [[x, y, "8d5b8978"] for (x, y) in floors],
+                "roofs": [[12, 11, 16, 17, "gable"]], "roof": ""}
+        ask = {"hood": "x", "kind": "community", "width": 40, "depth": 30, "name": "Roofed", "description": "", "plan": plan}
+
+        def coverings():
+            p = dbpf.Package(os.path.join(game, "LotCatalog", "cx_00000001.package"))
+            rows = lotwalls.read_roofs(p.data(next(e for e in p.entries if e[0] == lotwalls.T_ROOF)))["rows"]
+            return {struct.unpack_from("<I", r, 32)[0] for r in rows}
+
+        with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, install, made)), \
+                mock.patch.object(studio, "_game_running", lambda: False), mock.patch.object(studio, "_lot_coverings", lambda install: cov), \
+                mock.patch.object(studio, "LOTS_IN_GAME", True), mock.patch.object(studio, "ROOMS_IN_GAME", True), \
+                mock.patch.object(studio, "ROOFS_IN_GAME", True):
+            for roofs, want in ((cov["roofs"], 0x2CDCC1F8), (cov["roofs"][:1], 0x0CDCC049)):
+                cov["roofs"] = roofs
+                self.assertEqual(self.req("POST", "/api/studio/lots/put", ask)[1], {"ok": True, "file": "cx_00000001.package"})
+                self.assertEqual(coverings(), {want})
+                self.assertEqual(self.req("POST", "/api/studio/lots/undo", {"hood": "x", "file": "cx_00000001.package"})[1], {"ok": True})
+            cov["roofs"] = []
+            self.assertIn("your game's catalogue has no roofs", self.req("POST", "/api/studio/lots/put", ask)[1]["error"])
+            self.assertTrue(self.req("POST", "/api/studio/lots/put", dict(ask, plan=dict(plan, roofs=[])))[1]["ok"])   # (no roof, no covering needed)
+            self.assertEqual(coverings(), set())
+
     def test_lot_maker_plan_routes(self):
         """(Phase 6 stage 3) the builder's plan: walls and floors as drawn, the ground it can't go on, only coverings
         from the game's catalogue, refused while ROOMS_IN_GAME is off; plans the page never sends refused."""
@@ -5180,9 +5224,10 @@ class StudioRoutes(TempCase):
             self.assertTrue(os.path.isfile(os.path.join(game, "Downloads", dbpf_write.FOLDER, got["file"])))
             # (17 Dec) other ages wait for their own game test: a teen photo Sim is refused while it's off; with it on,
             # the adults' style also carries the teens' model and mesh, in one family
-            self.assertFalse(studio.HAIRSTYLE_AGES_IN_GAME)
+            self.assertTrue(studio.HAIRSTYLE_AGES_IN_GAME)   # (on since 18 Dec, after its Legacy copy test)
             teen = self.req("POST", "/api/studio/photosim", {"sim": dict(sim, name="Tess", age="Teen")})[1]["id"]
-            self.assertIn("for teens, children and elders wait", self.req("POST", "/api/studio/make", dict(ask, sim=teen, name="Tess bob"))[1]["error"])
+            with mock.patch.object(studio, "HAIRSTYLE_AGES_IN_GAME", False):   # (switched off, a teen is refused as before)
+                self.assertIn("for teens, children and elders wait", self.req("POST", "/api/studio/make", dict(ask, sim=teen, name="Tess bob"))[1]["error"])
             with mock.patch.object(studio, "HAIRSTYLE_AGES_IN_GAME", True), \
                     mock.patch.object(studio, "_hair_source", lambda planner, install: th.FakeGame(teen=True)):
                 got = self.req("POST", "/api/studio/make", dict(ask, name="Dolma bob two"))[1]
