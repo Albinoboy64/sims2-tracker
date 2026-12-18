@@ -308,7 +308,7 @@
     await check("18 Dec: readings from the game's own scripts on the Sim's page (sent once their switches are on)", async () => {
       const [s, o, t] = data.sims.filter(x => x.first && !x.species && !x.dead && !x.gone);
       const was = {...s};
-      eq([0, 30, 100, 1300, 1350].map(daysOffText), ["", "Part of a day so far", "1 day", "13 days", "13 days, and part of another"], "days off in hundredths");
+      eq([0, 15, 100, 1300, 1350].map(daysOffText), ["", "0", "1", "13", "13"], "whole vacation days, rounded down as the game shows them");
       Object.assign(s, {days_off: 1300, pension: 657, witch_title: "the Good Witch", benefits: ["Eureka!", "Investing"],
                         bff: [o.guid], bff_soon: [[t.guid, 48, 1]], shop: {points: 2, perks: ["Wholesale 1", "Head For Numbers"]},
                         commands: {"Speak": 1000, "Shake": 300, "Stay": 0}});
@@ -316,7 +316,7 @@
         openPanel({kind: "sim", guid: s.guid, tab: "overview"});
         await until(() => panel?.kind === "sim" && panel.guid === s.guid && q("#dBody .facts"), "the Sim's page");
         const text = q("#dBody").textContent;
-        for (const [want, why] of [["Paid days off13 days", "days off"], ["Pension§657 a day, paid at 2 pm", "pension"],
+        for (const [want, why] of [["Vacation days13", "vacation days"], ["Pension§657 a day, paid at 2 pm", "pension"],
                                    [`Witch title${fullName(s)} the Good Witch`, "the witch title after their name"],
                                    ["Benefits boughtEureka! · Investing", "bought benefits"],
                                    [`Best friends for life${fullName(o)}`, "best friends for life"],
@@ -327,7 +327,7 @@
         ok(!text.includes("No longer best friends"), "nothing ending");
         for (const k of ["days_off", "pension", "witch_title", "benefits", "bff", "bff_soon", "shop", "commands"]) delete s[k];
         renderPanel(); await sleep(0);
-        ok(!/Paid days off|Pension|Witch title|Benefits bought|best friends for life|Business perks|Commands/.test(q("#dBody").textContent), "nothing when the reader sends nothing");
+        ok(!/Vacation days|Pension|Witch title|Benefits bought|best friends for life|Business perks|Commands/.test(q("#dBody").textContent), "nothing when the reader sends nothing");
       } finally {
         Object.assign(s, was);
         await closeAll();

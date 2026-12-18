@@ -160,6 +160,6 @@ class WholeNeighbourhood(TempCase):
 
 class Shipped(TempCase):
     def test_which_are_on(self):
-        """Pets' commands are on (Live link 21 reads the same table and the 18 Dec sitting matched it); the rest wait
-        for their sitting (docs/PARKED.md, "Readings from the game's scripts")."""
-        self.assertEqual({k for k, v in S.SAVE_READINGS.items() if v}, {"pet_commands"})
+        """On after the 18 Dec sittings: pets' commands, pension, best friends for life and vacation days; the rest
+        wait for their sitting (docs/PARKED.md, "Readings from the game's scripts")."""
+        self.assertEqual({k for k, v in S.SAVE_READINGS.items() if v}, {"pet_commands", "pension", "bff", "days_off"})

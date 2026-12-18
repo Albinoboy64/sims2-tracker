@@ -4954,7 +4954,7 @@ function renderSimPanel() {
           + fact("Zodiac", s.zodiac) + fact("Hobby they were born to love", s.hobby) + fact("Hobby club", s.status?.club ? `Member of the ${s.status.club} club` : "")
           + fact("Lifetime Want", s.ltw ? s.ltw + (s.ltw_points ? ` (${aspPts(s.ltw_points)} points)` : "") + (s.perm_platinum ? " · Permanent platinum" : "") : s.perm_platinum ? "Permanent platinum" : "", true)
           + hobbyHtml(s));
-    const work = group("work", "Work &amp; money", fact("Career", career) + fact("Job", s.job) + perfHtml(s) + fact("Paid days off", daysOffText(s.days_off))
+    const work = group("work", "Work &amp; money", fact("Career", career) + fact("Job", s.job) + perfHtml(s) + fact("Vacation days", daysOffText(s.days_off))
           + fact("Pension", s.pension ? `${money(s.pension)} a day, paid at 2 pm` : "")
           + fact("Business perks", (s.shop?.perks || []).join(" · "), true)
           + fact("Business reward points", s.shop?.points ? `${s.shop.points} to spend on perks` : "") + fact("Family Funds", money(s.funds))
@@ -12362,11 +12362,9 @@ function happinessHtml(s) {
 /* (18 Dec 2026, research r81-r87) Readings from the game's own scripts, each sent by the reader only once its switch
    in sims2data.SAVE_READINGS is on: paid days off (hundredths of a day), pension, pets' commands, best friends for
    life, business perks. */
-function daysOffText(v) {
-  if (!v) return "";
-  const d = Math.floor(v / 100), part = v % 100 ? ", and part of another" : "";
-  return d ? `${d} day${d === 1 ? "" : "s"}${part}` : "Part of a day so far";
-}
+// Vacation days as the game's career panel shows them: whole days, rounded down (18 Dec sitting: 15 hundredths showed
+// "Vacation Days: 0").
+const daysOffText = v => v ? String(Math.floor(v / 100)) : "";
 const PET_COMMANDS = ["Come Here", "Play Dead", "Roll Over", "Shake", "Speak", "Stand Up", "Stay", "Use Toilet"];
 function commandsText(c) {   // (as Live says it: learned at 1,000 on the game's scale, learning above 0)
   const all = PET_COMMANDS.filter(k => c && k in c), done = all.filter(k => c[k] >= 1000);

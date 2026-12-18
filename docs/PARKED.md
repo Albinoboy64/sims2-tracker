@@ -12,6 +12,8 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
 Everything waiting here went out in 7.84 to 8.14 (18 Dec 2026).
 
 - A pet's page shows the commands it knows and is learning, read from the save for every pet in the neighbourhood, not only the household being played in Live.
+- A Sim's page shows their vacation days and, for a retired Sim, their pension, both as the game's career panel shows them.
+- A Sim's page shows who they're best friends for life with, and who they're on the way to it with and how many Sim hours are left.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -635,15 +637,15 @@ pets.
 ## Waiting on game research
 
 - **Readings from the game's scripts, built 18 Dec and held back** (research r81-r87; `sims2data.SAVE_READINGS`,
-  tests/test_savereadings.py). On: pets' commands (the table Live link 21 reads, already matched in game). Off until
-  a sitting on the Legacy copy compares each with the game's own panel, then switch it on and add a What's new line:
-  - `days_off`: a working Sim's career panel (paid days off; the save keeps hundredths of a day, shown as whole days
-    "and part of another"; check how the game rounds);
-  - `pension`: a retired elder's pension in the game (Mortimer Goth §499 in N001, Luis Aspir §657 in F001);
+  tests/test_savereadings.py). On: pets' commands (the table Live link 21 reads, already matched in game), and after
+  the 18 Dec sitting 3 (evidence in the plan chat's notes, sitting3-18dec): `pension` (Luis Aspir's career panel
+  "$657", the save 657), `bff` (Luis Aspir's six pairs counted down one a Sim hour from 48, then "Best Friends Forever"
+  in game and bit 0 of value 9 set on each), `days_off` (Victor Aspir's 15 hundredths showed "Vacation Days: 0", so
+  whole days rounded down, labelled "Vacation days" as the game does). Off until a sitting compares each with the
+  game's own panel, then switch it on and add a What's new line:
   - `witch_title`: a witch's name in the game ("Phoebe Adams the Infallibly Good Witch", E001);
-  - `benefits`: buy one lifetime benefit, save, and check it's listed (no save on this PC has one);
-  - `bff`: a pair who've just become best friends, two Sim days on a lot together, then shown as best friends for life
-    (r84); the "after about N more Sim hours" line against when it happens;
+  - `benefits`: buy one lifetime benefit, save, and check it's listed (no save on this PC has one; sitting 3 couldn't
+    find the game's benefits panel in Free Time's interface, so the next sitting needs where it opens from);
   - `shop`: a shop's first rank-up (table 1 "Reward Points" 1, r85);
   - `life_states`: a vampire with the smoke off, Bigfoot, a pet that ran away, if one turns up.
   Not built: pet habits (no names for their ~50 tokens yet), the business record BNFO (no save with a business), the

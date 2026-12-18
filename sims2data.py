@@ -84,9 +84,12 @@ O_REPUTATION = 0x1D4
 # Readings from the game's own scripts and text lists (research r81-r87, 18 Dec 2026). Each is held back by its
 # switch here until a sitting has compared it with the game's own panel; with a switch off the reader gives exactly
 # what it gave before (tests/test_savereadings.py).
-SAVE_READINGS = {"days_off": False, "pension": False, "witch_title": False, "benefits": False, "bff": False,
+SAVE_READINGS = {"days_off": True, "pension": True, "witch_title": False, "benefits": False, "bff": True,
                  "pet_commands": True, "shop": False, "life_states": False}
-# (pet_commands is on: Live link 21 reads the same table, and the 18 Dec sitting matched it with a pet's panel.)
+# On after the 18 Dec sittings on the Legacy copy: pet_commands (Live link 21 reads the same table, matched with a pet's
+# panel); pension (Luis Aspir's career panel "$657", the save 657); bff (Luis Aspir's six pending pairs counted down one
+# a Sim hour from 48, then the game showed "Best Friends Forever" for those six and bit 0 of value 9 was set on each);
+# days_off (Victor Aspir's 15 hundredths after one shift showed "Vacation Days: 0", whole days rounded down).
 # Paid days off (person data 69, the game's "PTO", a Seasons field), in hundredths of a day: "CT - Use PTO" takes 100
 # for a day used, "Sub - Accumulate PTO" adds a little each working day (more with Life of Luxury), and a new job,
 # quitting or a Secret Society job set it to 0 (r87). 1300 = 13 days.
