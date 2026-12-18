@@ -9,13 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.12 (18 Dec 2026).
-
-- Photo Sims put in the game now show their own picture in the Sim Bin, face and all. Before, a Sim could show
-  another saved Sim's picture. Sims put in before this version keep the old picture until they're put in again.
-
-- An elder put in the game from a photo now has grey hair in every outfit. Before, an elder whose photo had
-  dark hair could be given a different hairstyle, such as a clown wig, once moved into a household.
+Everything waiting here went out in 7.84 to 8.13 (18 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
