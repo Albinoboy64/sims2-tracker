@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import tempfile
 import time
@@ -586,7 +587,9 @@ class Bridge(unittest.TestCase):
             self.assertNotIn(word, lua, f"the bridge must only read: {word!r} found")
         self.assertTrue(lua.startswith(bridge.MARK))
         # Every file it writes is in its own folder.
-        self.assertEqual(lua.count("WriteFile"), 4)   # session/notes lines, and live.json (three kinds: plain, on a lot, paused)
+        # session/notes lines, live.json (three kinds: plain, on a lot, paused), and (bridge 23) last.txt
+        self.assertEqual(lua.count("WriteFile"), 5)
+        self.assertEqual(sorted(set(re.findall(r'dir \.\. "/([^"]+)"', lua))), ["last.txt", "live.json", "want.txt"])
         self.assertIn('local dir = GetUserDirectory() .. "/TS2Tracker"', lua)
 
     def test_install_and_remove(self):

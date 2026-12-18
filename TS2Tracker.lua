@@ -790,8 +790,9 @@ local leaving, calm_at = false, nil
 local H = {left = nil, ask = 0, held = false, quiet = 0, delta = 0}
 local LEAVE_QUIET = 30
 -- (bridge 23) the trace: written while held (no game call), turned into a session.jsonl line at the next load
+local function put_last(text) pcall(WriteFile, dir .. "/last.txt", text) end
 local function trace(paused, mode)
-  pcall(WriteFile, dir .. "/last.txt", '{"t":' .. num(now()) .. ',"up":' .. num(up) .. ',"delta":' .. num(H.delta)
+  put_last('{"t":' .. num(now()) .. ',"up":' .. num(up) .. ',"delta":' .. num(H.delta)
     .. ',"paused":' .. int(paused) .. ',"mode":' .. int(mode) .. ',"leaving":' .. (leaving and "true" or "false")
     .. ',"stall":' .. (H.quiet > 0 and "true" or "false") .. '}')
 end
@@ -799,7 +800,7 @@ local function trace_out()   -- (last.txt as a "last_held" line, then emptied)
   local ok, old = pcall(ReadFile, dir .. "/last.txt")
   if not ok or type(old) ~= "string" or string.sub(old, 1, 1) ~= "{" or string.len(old) > 400 then return end
   append("session.jsonl", '{"event":"last_held",' .. string.sub(old, 2))
-  pcall(WriteFile, dir .. "/last.txt", "")
+  put_last("")
 end
 local function wait_on()   -- held without asking: the next reading or pass waits until 2 seconds after play resumes
   next_live = since_lot + 2
@@ -813,7 +814,7 @@ local function held()
   if mode == 3 then leaving, calm_at, H.left = true, nil, since_lot end
   if paused == 0 and mode == 0 then
     if not leaving then
-      if H.held then pcall(WriteFile, dir .. "/last.txt", "") end   -- (bridge 23: play went on, so no trace kept)
+      if H.held then put_last("") end   -- (bridge 23: play went on, so no trace kept)
       H.held = false
       return false
     end
