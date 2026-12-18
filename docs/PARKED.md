@@ -9,18 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.10 (17 Dec 2026).
-
-- Lot check follows a straight staircase to the room it actually reaches upstairs, rather than taking every room
-  nearby on the floor above as reached.
-- Skin tones you make in Make for the game now go into the game, listed under Custom Skins in Create-a-Sim.
-- A made hairstyle can now copy the game's top hat or crown; both were refused before.
-- The game no longer crashes when you quit from a lot: the Live link stopped asking for readings as the game closed.
-  Restart the game once to load Live link 22.
-- Live shows an Open for Business lot's takings and what each pet has learned (Live link 21).
-- The crash explanation names two kinds of crash: the old crash on quitting from a lot, and a broken 3D mesh,
-  usually in custom content added just before.
-- Scene shows the game's blue sky on a dry cloudy day, as the game does; the grey sky comes with rain and snow.
+Everything waiting here went out in 7.84 to 8.11 (18 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
