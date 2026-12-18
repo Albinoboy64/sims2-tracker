@@ -85,7 +85,7 @@ O_REPUTATION = 0x1D4
 # switch here until a sitting has compared it with the game's own panel; with a switch off the reader gives exactly
 # what it gave before (tests/test_savereadings.py).
 SAVE_READINGS = {"days_off": True, "pension": True, "witch_title": False, "benefits": False, "bff": True,
-                 "pet_commands": True, "shop": False, "life_states": False}
+                 "pet_commands": True, "shop": False, "life_states": False, "pet_habits": False, "pet_traits": False}
 # On after the 18 Dec sittings on the Legacy copy: pet_commands (Live link 21 reads the same table, matched with a pet's
 # panel); pension (Luis Aspir's career panel "$657", the save 657); bff (Luis Aspir's six pending pairs counted down one
 # a Sim hour from 48, then the game showed "Best Friends Forever" for those six and bit 0 of value 9 was set on each);
@@ -129,6 +129,21 @@ DATA_TABLES = {1: "Business Rewards", 2: "Tokens", 3: "Learned Behaviors", 4: "L
 # for a learned command, and a command with no entry counts as 0 (r85).
 PET_COMMANDS = {0xD13821E5: "Come Here", 0x51359064: "Play Dead", 0xB1A6F168: "Roll Over", 0xF12C5FAC: "Shake",
                 0x31343E41: "Speak", 0x71A6F11E: "Stand Up", 0xB1466F75: "Stay", 0x71AF087E: "Use Toilet"}
+# Pets' habits ("Learned Behavior - Unlockable") in the same table, by GUID: (the good habit, the bad one). The names
+# are the game's (the object's catalogue text and its text list 0x12D); the good one at +1000, the bad at -1000 (r92;
+# the sign is inferred from the premade pets: the Critturs' dogs are Pigpens and hold Clean at -1000). 0x2FE68D19,
+# held only by the game-made stray dogs, is no object at all and isn't shown.
+PET_HABITS = {0xD180AA08: ("Housebroken", "Yardbroken"), 0xB180AFB0: ("Calm", "Disruptive"),
+              0x5180AF7F: ("Stays Off Furniture", "Goes On"), 0x3180AF5E: ("Eat Pet Food", "Eat Sim Food"),
+              0xD180AF94: ("Stays Off Beds", "Goes On Beds"), 0x7180AFA3: ("Clean", "Filthy"),
+              0x5180AF36: ("Playful", "Hostile"), 0xD180AF27: ("Respectful", "Destructive")}
+# A pet's personality traits: person data 199 (0x19A), bit n - 1 for the game's PetTraits entry n (r92, exact; checked
+# on the 18 Dec saves: 192 pets, never both of a pair, Porthos Roseland and Danny Crittur as r92 expected). The game
+# shows Gifted as "Genius" and spells Independent "Independant"; the panel's names are used, spelt right. Humans hold
+# other values there, so it's read for pets only.
+O_PET_TRAITS = 0x19A
+PET_TRAITS = ("Genius", "Doofus", "Hyper", "Lazy", "Independent", "Friendly", "Aggressive", "Cowardly", "Pigpen",
+              "Finicky")
 
 
 def neighbor_tables(d):
@@ -203,6 +218,17 @@ def pet_commands(table):
         name = PET_COMMANDS.get(int(key) & 0xFFFFFFFF) if isinstance(key, (int, float)) else None
         if name and isinstance(level, (int, float)):
             out[name] = max(-1000, min(1000, int(level)))
+    return out
+
+
+def pet_habits(table):
+    """{good habit: level -1000 (the bad one learned) to 1000 (the good one learned)} from a pet's Learned Behaviors
+    table, for the habits it has an entry for."""
+    out = {}
+    for key, level in table.items():
+        pair = PET_HABITS.get(int(key) & 0xFFFFFFFF) if isinstance(key, (int, float)) else None
+        if pair and isinstance(level, (int, float)):
+            out[pair[0]] = max(-1000, min(1000, int(level)))
     return out
 # The personality a Sim was born with (what the game passes on to their children), in the same 0-1000 scale.
 # The order (neat, nice, active, outgoing, playful) is the game's; it equals the current personality for most
@@ -294,6 +320,11 @@ def _extra_fields(d, ver, career_guid, fam):
         out["witch_title"] = WITCH_TITLES[_u16(d, O_TITLE) - 1]
     if SAVE_READINGS["life_states"] and _u16(d, O_LIFE) & PET_RAN_AWAY and species(d, ver):
         out["ran_away"] = 1
+    if (SAVE_READINGS["pet_traits"] and species(d, ver) and len(d) >= O_PET_TRAITS + 2
+            and (end is None or end >= O_PET_TRAITS + 2)):
+        traits = [t for i, t in enumerate(PET_TRAITS) if _u16(d, O_PET_TRAITS) & (1 << i)]
+        if traits:
+            out["pet_traits"] = traits
     if stage == "Young Adult":
         major = MAJORS.get("%08x" % _u32(d, O_MAJOR), "")
         sem = _u16(d, O_SEMESTER)
@@ -1826,6 +1857,8 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
                 s = sims[g]
                 if SAVE_READINGS["pet_commands"] and s["species"] and pet_commands(tables.get(3, {})):
                     s["commands"] = pet_commands(tables[3])
+                if SAVE_READINGS["pet_habits"] and s["species"] and pet_habits(tables.get(3, {})):
+                    s["habits"] = pet_habits(tables[3])
                 shop = tables.get(1, {})
                 if SAVE_READINGS["shop"] and shop:
                     points = shop.get("Reward Points", 0)

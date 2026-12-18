@@ -12,7 +12,8 @@ import sims2data as S
 from test_moredata import ngbh
 
 ALL_ON = {k: True for k in S.SAVE_READINGS}
-NEW_KEYS = {"days_off", "pension", "witch_title", "benefits", "bff", "bff_soon", "commands", "shop", "ran_away"}
+NEW_KEYS = {"days_off", "pension", "witch_title", "benefits", "bff", "bff_soon", "commands", "shop", "ran_away",
+            "habits", "pet_traits"}
 
 
 def sdsc(guid, stage="Adult", life=0, pet=0, ver=0x36, **at):
@@ -104,6 +105,17 @@ class Parts(TempCase):
             self.assertEqual(S._extra_fields(sdsc(1, "Elder", **pension, **retired), 0x36, 0, None)["pension"], 657)
             self.assertNotIn("pension", S._extra_fields(sdsc(1, "Elder", **pension), 0x36, 0, None), "never worked")
 
+    def test_pet_habits_and_traits(self):
+        """r92: habits share the commands' table, by GUID, good at +1000 and bad at -1000; 0x2FE68D19 (the game's own
+        strays) is left out. Traits are bits of 0x19A, pets only (humans hold other values there)."""
+        table = {0xD180AA08: 1000, -(2 ** 32 - 0x7180AFA3): -1000, 0x5180AF36: 412.0, 0x2FE68D19: 1000, 0x31343E41: 1000}
+        self.assertEqual(S.pet_habits(table), {"Housebroken": 1000, "Clean": -1000, "Playful": 412})
+        porthos = sdsc(1, pet=3, **{"x19a": ("<H", 0b1000100101)})       # (Porthos Roseland in Belladonna Cove)
+        self.assertNotIn("pet_traits", S._extra_fields(porthos, 0x36, 0, None), "switched off: as before")
+        with mock.patch.dict(S.SAVE_READINGS, ALL_ON):
+            self.assertEqual(S._extra_fields(porthos, 0x36, 0, None)["pet_traits"], ["Genius", "Hyper", "Friendly", "Finicky"])
+            self.assertNotIn("pet_traits", S._extra_fields(sdsc(1, **{"x19a": ("<H", 5)}), 0x36, 0, None), "pets only")
+
     def test_life_states_by_the_games_names(self):
         """r86: 0x4 alone is a vampire (0x8 is only the smoke), 0x200 Bigfoot, 0x80 a pet that ran away. The old rule
         needed all of 0xC, so a vampire with the smoke off read as nothing."""
@@ -129,7 +141,7 @@ class WholeNeighbourhood(TempCase):
         res += [(S.T_SREL, 1, (1 << 16) | 2, rel(bff), False), (S.T_SREL, 1, (2 << 16) | 1, rel(bff), False),
                 (S.T_SREL, 1, (1 << 16) | 3, rel([0] * 10), False)]
         res += [(S.T_NEIGHBOR_DATA, 0xFFFFFFFF, 1, tables({5: {3: {1: 1.0, 2: 48.0}, 2: {1: 1.0, 2: 10.0}}}), False),
-                (S.T_NEIGHBOR_DATA, 0xFFFFFFFF, 4, tables({3: {0x31343E41: 1000, -0x0ED3A054: 300}}), False),
+                (S.T_NEIGHBOR_DATA, 0xFFFFFFFF, 4, tables({3: {0x31343E41: 1000, -0x0ED3A054: 300, -0x2E7F55F8: -1000}}), False),
                 (S.T_NEIGHBOR_DATA, 0xFFFFFFFF, 2, tables({1: {"Reward Points": 2, "Wholesale 1": True,
                                                                "Head For Numbers": True}}), False),
                 (S.T_NGBH, 1, 1, ngbh(True, {2: [(S.TOKEN_BENEFITS, [1 << 14, 0, 0, 0, 0, 0, 0])]}), False)]
@@ -145,6 +157,7 @@ class WholeNeighbourhood(TempCase):
 
     def test_read(self):
         got = self.load(True)
+        self.assertEqual(got["00004444"]["habits"], {"Housebroken": -1000})     # (signed key 0xD180AA08: Yardbroken)
         self.assertEqual(got["00001111"]["bff"], ["00002222"])
         self.assertEqual(got["00002222"]["bff"], ["00001111"])
         self.assertEqual(got["00001111"]["bff_soon"], [["00003333", 48, 1]], "2 is already a best friend for life")

@@ -4958,7 +4958,8 @@ function renderSimPanel() {
     const life = group("life", "Life &amp; aims", fact("Aspiration", s.aspiration) + fact("Aspiration level", aspSaveText(s)) + fact("Secondary Aspiration", s.asp2)
           + fact("Aspiration Reward Points", s.asp_points ? s.asp_points.toLocaleString() + " to spend in the Rewards catalog" : "")
           + happinessHtml(s) + fact("Benefits bought", (s.benefits || []).join(" · "), true)
-          + fact("Commands", commandsText(s.commands), true)
+          + fact("Commands", commandsText(s.commands), true) + fact("Habits", habitsText(s.habits), true)
+          + fact("Traits", (s.pet_traits || []).join(", "))
           + fact("Zodiac", s.zodiac) + fact("Hobby they were born to love", s.hobby) + fact("Hobby club", s.status?.club ? `Member of the ${s.status.club} club` : "")
           + fact("Lifetime Want", s.ltw ? s.ltw + (s.ltw_points ? ` (${aspPts(s.ltw_points)} points)` : "") + (s.perm_platinum ? " · Permanent platinum" : "") : s.perm_platinum ? "Permanent platinum" : "", true)
           + hobbyHtml(s));
@@ -12378,6 +12379,16 @@ function commandsText(c) {   // (as Live says it: learned at 1,000 on the game's
   const all = PET_COMMANDS.filter(k => c && k in c), done = all.filter(k => c[k] >= 1000);
   const going = all.filter(k => c[k] > 0 && c[k] < 1000).map(k => `${k} ${Math.round(c[k] / 10)}%`);
   return [done.length ? "Knows: " + done.join(", ") : "", going.length ? "Learning: " + going.join(", ") : ""].filter(Boolean).join(" · ");
+}
+// (pet habits, r92: each a good and a bad habit on one scale; learned at 1,000 either way, as the game shows it)
+const PET_HABITS = {"Housebroken": "Yardbroken", "Calm": "Disruptive", "Stays Off Furniture": "Goes On",
+  "Eat Pet Food": "Eat Sim Food", "Stays Off Beds": "Goes On Beds", "Clean": "Filthy", "Playful": "Hostile",
+  "Respectful": "Destructive"};
+function habitsText(h) {
+  const all = Object.keys(PET_HABITS).filter(k => h && k in h), name = k => h[k] > 0 ? k : PET_HABITS[k];
+  const done = all.filter(k => Math.abs(h[k]) >= 1000).map(name);
+  const going = all.filter(k => h[k] && Math.abs(h[k]) < 1000).map(k => `${name(k)} ${Math.round(Math.abs(h[k]) / 10)}%`);
+  return [done.length ? "Has learned: " + done.join(", ") : "", going.length ? "Leaning to: " + going.join(", ") : ""].filter(Boolean).join(" · ");
 }
 const simNames = gs => (gs || []).map(simOf).filter(Boolean).map(fullName).join(", ");
 const bffSoonText = (s, adding) => (s.bff_soon || []).filter(x => !!x[2] === adding && simOf(x[0]))

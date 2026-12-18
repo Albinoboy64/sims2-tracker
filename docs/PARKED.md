@@ -653,7 +653,13 @@ pets.
     aspiration, which checks `_secondary_aspiration` (r88 says values[0], not the values[1] it reads; inferred until
     a save holds the token, so it's left as is until then);
   - `shop`: a shop's first rank-up (table 1 "Reward Points" 1, r85);
-  - `life_states`: a vampire with the smoke off, Bigfoot, a pet that ran away, if one turns up.
+  - `life_states`: a vampire with the smoke off, Bigfoot, a pet that ran away, if one turns up. r91 settles all three
+    from the game's code (0x4 alone is Vampire, 0x200 Bigfoot, 0x80 a runaway); optional quick check: testing cheats,
+    Shift-click the mailbox, Force Make a Bigfoot, save;
+  - `pet_habits` and `pet_traits` (r92, built 18 Dec): Belladonna Cove, each pet's Simology panel. Porthos Roseland:
+    Housebroken, Eat Pet Food, Playful; Genius, Hyper, Friendly, Finicky. Danny Crittur: Goes On, Eat Sim Food,
+    Filthy; Doofus, Lazy, Friendly, Pigpen. (The trait spot was checked on the 18 Dec saves: 192 pets, never both of
+    a pair, these two as expected; that a negative habit is the bad one is inferred.)
   Not built: pet habits (no names for their ~50 tokens yet), the business record BNFO (no save with a business), the
   witch's saved own name (table 7: always the Sim's own name in English).
 

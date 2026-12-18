@@ -10792,8 +10792,9 @@ LEVEL_GROUND_IN_GAME = False
 # lots.without_leftovers takes out what that lot left (r25), after a sitting has placed and opened one of each.
 LEFTOVER_SIZES_IN_GAME = False
 ROOM_WALL, ROOM_FLOOR = "2cd905d3", "8d5b8978"
-ROOF_COVERING = "2cdcc1f8"   # (Gray Slate, the covering "S3b roofs 2" passed with in the game, 17 Dec: a roof row with
-# covering 0 draws only its gable ends, 18 Dec, as the game's own lots with 0 there carry their own roof texture)
+ROOF_COVERING = "2cdcc1f8"   # (Gray Slate, the covering "S3b roofs 2" passed with in the game, 17 Dec. Covering 0 drew
+# only the gable ends on a made lot, 18 Dec; the cause isn't settled, as 105 of the game's own lot files store 0 on every
+# roof row and the game writes 0 itself (r94). Neutral Slate, 0cdcc049, is the game's own default look if wanted.)
 LOT_MOST_WALLS, LOT_MOST_FLOORS, LOT_MOST_ROOFS = 4000, 3600, 64
 # Stage 4: doors, windows and one-tile things copied from the game's own bin lots (studio/lotthings.py). Its own switch:
 # on only once the sitting's S10 has seen a copied door and window cut their walls and Sims walk through.
