@@ -1325,6 +1325,83 @@ class BridgeEventsTest(unittest.TestCase):
         self.assertGreater(asked.count(17), 1)
         self.assertTrue([c for c in self.calls if c[0] == "person"], "the next lot is read as before")
 
+    def test_after_a_long_frame_nothing_is_asked_for_2_seconds(self):
+        """Bridge 23 (research r75): the game saving before a quit stalls it for seconds, and the next frames may be its
+        last. After a frame over a second, nothing at all is asked for 2 seconds."""
+        self.fire("lot")
+        self.frames(12)
+        asked = self.globals_asked()
+        self.calls.clear()
+        self.fire("frame", 4.0)                 # the save
+        for _ in range(19):
+            self.fire("frame", 0.1)             # 1.9 seconds
+        self.assertEqual((asked, [c for c in self.calls if c[0] in ("person", "tile", "name")]), ([], []))
+        for _ in range(40):
+            self.fire("frame", 0.1)
+        self.assertTrue(asked, "asked again once the 2 seconds are over")
+        self.fire("frame", 90.0)                # (a frame too long to count still starts the quiet)
+        k = len(asked)
+        self.fire("frame", 0.1)
+        self.assertEqual(len(asked), k)
+
+    def last_txt(self):
+        p = os.path.join(self.tmp, "TS2Tracker", "last.txt")
+        if not os.path.exists(p):
+            return ""
+        with open(p, encoding="utf-8") as f:
+            return f.read()
+
+    def test_while_held_the_last_second_is_kept_for_the_next_start(self):
+        """Bridge 23 (r75): while held, last.txt keeps the time, frame, paused, mode and leaving (no game call of its
+        own); the next load or game start writes it into session.jsonl as "last_held". Play going on clears it."""
+        self.fire("lot")
+        self.frames(12)
+        self.glob[17] = 1
+        for _ in range(15):
+            self.fire("frame", 0.1)
+        got = json.loads(self.last_txt())
+        self.assertEqual((got["paused"], got["mode"], got["leaving"], got["stall"]), (1, 0, False, False))
+        self.assertAlmostEqual(got["delta"], 0.1)
+        self.glob[17] = 0
+        self.frames(2)
+        self.assertEqual(self.last_txt(), "", "play went on: no trace kept")
+        self.glob[17], self.glob[19] = 1, 3
+        self.frames(2)
+        self.assertTrue(json.loads(self.last_txt())["leaving"])
+        with open(LUA, encoding="utf-8") as f:
+            self.L.execute(f.read())            # the next game start
+        lines = self.lines("session.jsonl")
+        held = [x for x in lines if x["event"] == "last_held"]
+        self.assertEqual(len(held), 1)
+        self.assertEqual((held[0]["mode"], held[0]["leaving"]), (3, True))
+        self.assertEqual(lines[lines.index(held[0]) + 1]["event"], "game_started")
+        self.assertEqual(self.last_txt(), "", "used once")
+        self.fire("lot")
+        self.assertEqual(len([x for x in self.lines("session.jsonl") if x["event"] == "last_held"]), 1)
+
+    def test_after_leaving_play_going_on_is_checked_every_2_seconds(self):
+        """Bridge 23 (r75): once leaving has been seen, nothing for 30 s (again after each check that still reads
+        leaving); a leave that was cancelled is then checked every 2 s (was every 1 s) until 5 s of calm."""
+        self.fire("lot")
+        self.frames(12)
+        asked = self.globals_asked()
+        self.glob[17], self.glob[19] = 1, 3
+        for _ in range(500):
+            self.fire("frame", 0.1)             # 50 s still leaving: the first frame, then once after 30 s
+        self.assertEqual(asked.count(17), 2, asked)
+        self.glob[17], self.glob[19] = 0, 0     # the leave was cancelled
+        self.calls.clear()
+        at = []
+        for n in range(170):
+            k = len(asked)
+            self.fire("frame", 0.1)             # to 67 s: checks at about 60, 62, 64, then play from 66
+            if len(asked) > k:
+                at.append(n)
+        calm = [b - a for a, b in zip(at, at[1:]) if b - a > 1]
+        self.assertTrue(calm and all(19 <= g <= 21 for g in calm), at)   # (2 s apart, 20 frames, while calming)
+        self.frames(12)
+        self.assertTrue([c for c in self.calls if c[0] == "person"], "play goes on: read again")
+
     def test_readings_slow_down_to_15_seconds_at_most(self):
         """Bridge 18: a struggling game slowed the readings to 32 s, past the 30 s after which the tracker took the
         lot as left, so Live went blank on busy lots. And want.txt can't ask for slower than 15 s."""

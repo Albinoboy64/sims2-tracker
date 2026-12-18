@@ -1,4 +1,4 @@
--- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 22).
+-- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 23).
 -- Put here by the Sims 2 Tracker; turn it off in the tracker (Custom content, Game mods) to take it away.
 -- It only reads: it never changes a Sim, a lot or anything else in the game. It only writes files in its own
 -- folder, Documents\EA Games\<game>\TS2Tracker:
@@ -81,9 +81,15 @@
 -- neighbourhood view, asked once a minute, never crashed. Now, while the game is paused or not in live mode, paused
 -- and mode are asked once a second rather than every frame; and once it shows it's leaving the lot (mode 3), nothing
 -- at all is asked for 30 seconds of frames, until the next lot or neighbourhood loads (which starts again at once).
+-- Bridge 23 (18 Dec 2026, research r75: every game function that reads the simulation has the same unchecked step, so
+-- no call can ask whether the game is still running): after a frame longer than a second (the save before a quit),
+-- nothing is asked for 2 seconds; after leaving, the check for play going on is every 2 seconds rather than every
+-- second; and while held, at most once a second, last.txt keeps the time, frame length, paused, mode and leaving. At
+-- the next start, or the next lot or neighbourhood, it goes into session.jsonl as "last_held", so a crash on quitting
+-- shows what the game was doing in its last second.
 if TS2Extender == nil then return end
 
-local BRIDGE = 22
+local BRIDGE = 23
 local dir = GetUserDirectory() .. "/TS2Tracker"
 pcall(EnsureDirectory, dir)
 local each = string.gmatch or string.gfind
@@ -780,8 +786,21 @@ end
 -- paused and mode values may read 0 then). The last reading is written again meanwhile (live_hold), not while leaving.
 local leaving, calm_at = false, nil
 -- (bridge 22) H.left: when leaving (mode 3) was seen; H.ask: when paused and mode may next be asked while held
-local H = {left = nil, ask = 0, held = false}
+-- (bridge 23) H.quiet: seconds of nothing after a long frame; H.delta: this frame's length, for the trace
+local H = {left = nil, ask = 0, held = false, quiet = 0, delta = 0}
 local LEAVE_QUIET = 30
+-- (bridge 23) the trace: written while held (no game call), turned into a session.jsonl line at the next load
+local function trace(paused, mode)
+  pcall(WriteFile, dir .. "/last.txt", '{"t":' .. num(now()) .. ',"up":' .. num(up) .. ',"delta":' .. num(H.delta)
+    .. ',"paused":' .. int(paused) .. ',"mode":' .. int(mode) .. ',"leaving":' .. (leaving and "true" or "false")
+    .. ',"stall":' .. (H.quiet > 0 and "true" or "false") .. '}')
+end
+local function trace_out()   -- (last.txt as a "last_held" line, then emptied)
+  local ok, old = pcall(ReadFile, dir .. "/last.txt")
+  if not ok or type(old) ~= "string" or string.sub(old, 1, 1) ~= "{" or string.len(old) > 400 then return end
+  append("session.jsonl", '{"event":"last_held",' .. string.sub(old, 2))
+  pcall(WriteFile, dir .. "/last.txt", "")
+end
 local function wait_on()   -- held without asking: the next reading or pass waits until 2 seconds after play resumes
   next_live = since_lot + 2
   if next_scan < next_live then next_scan = next_live end
@@ -793,13 +812,18 @@ local function held()
   local paused, mode = ask(GetSimulatorGlobal, 17), ask(GetSimulatorGlobal, 19)
   if mode == 3 then leaving, calm_at, H.left = true, nil, since_lot end
   if paused == 0 and mode == 0 then
-    if not leaving then H.held = false; return false end
+    if not leaving then
+      if H.held then pcall(WriteFile, dir .. "/last.txt", "") end   -- (bridge 23: play went on, so no trace kept)
+      H.held = false
+      return false
+    end
     if calm_at == nil then calm_at = since_lot end
     if since_lot - calm_at >= 5 then leaving, calm_at, H.left, H.held = false, nil, nil, false; return false end
   else
     calm_at = nil
   end
-  H.held, H.ask = true, since_lot + 1
+  H.held, H.ask = true, since_lot + (leaving and 2 or 1)   -- (bridge 23: every 2 s after leaving)
+  trace(paused, mode)
   for k in pairs(npc_seen) do npc_seen[k] = up end   -- time paused doesn't end a Shrink's visit
   job = nil                                          -- (a live job half done starts again: its Sims may have gone)
   if not leaving then live_hold(paused, mode) end
@@ -832,6 +856,7 @@ local function event(name)
   where = name
   if pend_ev ~= "" then append("events.jsonl", pend_ev) end   -- (bridge 18: noted just before leaving, not lost)
   leaving, calm_at = false, nil
+  trace_out()
   append("session.jsonl", '{"t":' .. num(now()) .. ',"up":' .. num(up) .. ',"event":' .. esc(name .. "_loaded") .. '}')
   sims, nsims, notsim, people0, npeople0 = {}, 0, {}, {}, 0
   asp_seen, npc_seen, ready_name = {}, {}, nil
@@ -842,8 +867,23 @@ local function event(name)
 end
 
 local function frame(delta)
+    -- (bridge 23, r75) a frame over a second (the game saving, as it does before a quit): nothing asked for 2 s
+    if type(delta) == "number" then H.delta = delta end
+    if type(delta) == "number" and delta > 1 then
+      H.quiet = 2
+      if since_lot ~= nil then trace(nil, nil) end
+    end
     if type(delta) ~= "number" or delta <= 0 or delta >= 60 then return end
     up = up + delta
+    if H.quiet > 0 then
+      if delta <= 1 then H.quiet = H.quiet - delta end
+      if since_lot ~= nil then
+        since_lot = since_lot + delta
+        next_live = since_lot + 2
+        if next_scan < next_live then next_scan = next_live end
+        return
+      end
+    end
     if since_lot == nil then
       beat = beat + delta
       if beat >= 60 then beat = 0; live() end
@@ -909,5 +949,6 @@ pcall(RegisterCheat, "trackernote", "Sims 2 Tracker: add a note to the tracker's
     end
   end)
 
+trace_out()   -- (bridge 23: what the game was doing when the last session ended, if it was held)
 append("session.jsonl", '{"t":' .. num(now()) .. ',"up":0,"event":"game_started","ext":' .. esc(ext) .. '}')
 live()

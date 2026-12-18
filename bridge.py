@@ -5,7 +5,9 @@ The bridge writes only into its own folder there, TS2Tracker\\ (see the script's
 - live.json: where the game is now ("hood" or "lot"), the TS2 Extender version, and the time; on a lot also the
   clock and the Sims there (bridge 2: read by live.py);
 - session.jsonl: a line each time a neighbourhood or lot is loaded (exact play times), and since bridge 3 a
-  "lot_ready" line with the household and lot once the Sims on a lot are found;
+  "lot_ready" line with the household and lot once the Sims on a lot are found; since bridge 23 a "last_held" line
+  (from last.txt) with the game's state in its last held second before the game was last closed (for research on
+  the quit crash; the tracker doesn't read it);
 - events.jsonl (bridge 3): a Sim Shrink arriving, a Sim's aspiration changing on the lot (for challenges);
 - notes.jsonl: notes typed in the game's cheat console as "trackernote <text>".
 The tracker treats these files as untrusted: size limits, strict JSON, only the known keys with checked types.

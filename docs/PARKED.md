@@ -11,6 +11,9 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 8.11 (18 Dec 2026).
 
+- Live link 23 waits a moment after the game saves before asking it anything, and keeps a note of the game's last
+  second when it closes, so any crash still left on quitting can be traced. Restart the game once to load it.
+
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
 Approved by the owner, in five phases with a release after each. Its steps and measures are in the plan chat's plan;
@@ -643,7 +646,9 @@ pets.
   the Sim Bin, load them, change them, put them in again and see the picture change. Then switch it on, update
   CLAUDE.md's saved Sims line and README's Sim Bin known issue.
 - **Live link 22 (r73, 18 Dec 2026):** built and on, but the quit from a lot without a crash dump still to be seen
-  in the game (first the one-minute check with the Live link taken out).
+  in the game (first the one-minute check with the Live link taken out). Live link 23 (r75) adds 2 s of quiet after a
+  long frame, a 2 s check after a cancelled leave and the last_held trace; sitting: quit from a lot five times
+  (saving on some), no new +0x56798E dumps, and read the last_held lines.
 - **An index type other than 1 or 2** (G8 follow-up, side finding): the decompile suggests the game reads such
   entries from no memory at all and crashes, but Ghidra's view of that spot is unreliable. The check says "may
   crash"; a debugger check in the game would settle it.

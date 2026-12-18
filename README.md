@@ -1957,6 +1957,12 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   game's `GetSimulatorGlobal` reading a simulator already gone). The bridge asked for paused and mode every frame;
   now it asks once a second while the game is paused or not in live mode, and nothing at all for 30 seconds after
   the game shows it's leaving the lot (mode 3), or until the next lot or neighbourhood loads.
+  Bridge 23 (18 Dec 2026, research r75: all 30 of the game's Lua functions that read the simulation get it the same
+  unchecked way, so none can ask whether the game is still running): after a frame over a second (the save before a
+  quit) nothing is asked for 2 seconds; a cancelled leave is checked every 2 seconds rather than every second; and
+  while held, at most once a second, `last.txt` keeps the time, frame length, paused, mode and leaving (no game call
+  of its own), which the next game start or load writes into `session.jsonl` as a `last_held` line, so a crash on
+  quitting shows what the game was doing in its last second. Play going on empties it.
   Bridge 5 (7.31) reads a
   `keep` line in `want.txt`: the neighbour ids of the household being played
   (simulator global 9), which on a lot already holding 40 Sims take the place of
