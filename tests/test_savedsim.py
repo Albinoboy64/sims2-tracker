@@ -7,6 +7,7 @@ import copy
 import hashlib
 import os
 import random
+import re
 import shutil
 import struct
 import tempfile
@@ -207,8 +208,31 @@ class SavedSimTests(unittest.TestCase):
                 self.assertEqual([tuple(r) if r[1] != ss.GROUP else (r[0], g, r[2], r[3]) for r in ra], [tuple(r) for r in rb])
             else:
                 self.assertNotIn(b"#0xffffffff!", db, "(r76) every scene-graph name carries the Sim's own group")
-                self.assertEqual(da.replace(b"#0xffffffff!", b"#0x%08x!" % g), db, "nothing else inside changes")
+                want = da.replace(b"#0xffffffff!", b"#0x%08x!" % g)
+                if ea[0] in ss.RCOL_KINDS:
+                    want = ss.rcol_links_in_group(want, g)
+                self.assertEqual(want, db, "nothing else inside changes")
         self.assertEqual(on["raw"].count(b"#0x%08x!" % g), 9, "(r76) the nine names the premades write their group in")
+        # (r77) every index group, name group and link group in the file is the one group: the model's link to its shape
+        # and each mesh node's to its mesh too (left at 0xffffffff, the Sim Bin picture drew no face, 18 Dec sitting)
+        links = []
+        for e in b.entries:
+            if e[0] in ss.RCOL_KINDS:
+                d = b.data(e)
+                ver, n = struct.unpack_from("<2I", d, 0)
+                size = 16 if ver == 0xFFFF0001 else 12
+                links += [struct.unpack_from("<I", d, 8 + k * size)[0] for k in range(n)]
+        self.assertEqual(len(links), 3, "the model's link to its shape and the two mesh nodes' to their meshes")
+        self.assertEqual(set(links), {g})
+        names = {int(m, 16) for m in re.findall(rb"#0x([0-9a-f]{8})!", on["raw"])}
+        self.assertEqual(names | set(links) | {e[1] for e in b.entries}, {g})
+        for t in (ss.T_CRES, ss.T_GMND):   # (r77) a link left at 0xffffffff in an own-group file: a mix
+            def back(d, t=t):
+                d = bytearray(d)
+                struct.pack_into("<I", d, 8, ss.GROUP)
+                return bytes(d)
+            mixed = w.package_bytes([tuple(e[:4]) + (back(b.data(e)) if e[0] == t else b.data(e),) for e in b.entries])
+            self.assertFalse(cc.check_saved_sim(mixed, self.world).ok, hex(t))
         rep = cc.check_saved_sim(on["raw"], self.world)
         self.assertTrue(rep.ok, rep.problems)
         self.assertTrue(all(r["group"] == g for r in rep.resources))

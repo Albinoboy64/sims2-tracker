@@ -37,9 +37,11 @@ GROUP = 0xFFFFFFFF                                  # a package's own group, as 
 # FFFFFFFF saved Sim a group by load order (0x6F000000 + n), so a Sim put in showed whichever picture an earlier Sim
 # left in that slot. With this on, each Sim (and each change of it) is written in a group of its own, 0x7F000000 plus
 # 24 bits of a hash of its name and contents (two Sims who look the same still differ), on every index entry and every own-record link in its part lists, as the game's
-# premades are stored; links inside the records keep 0xffffffff, as the premades' do, but each scene-graph name carries
-# the group (r76: the premades write "#0x7f336337!" and so on; left at "#0xffffffff!", the face shape can't find its
-# meshes for the Sim Bin picture, which drew the face blank in the 18 Dec sitting). Off until the Legacy copy shows
+# premades are stored; each scene-graph name carries the group (r76: the premades write "#0x7f336337!" and so on), and
+# (r77) so do the three links inside the records (the model to its shape, each mesh node to its mesh): the premades keep
+# 0xffffffff there only because they're in a .bundle.package, which the game loads its own way; in an ordinary file the
+# game reads 0xffffffff as the file's own load-order group, so the Sim Bin picture drew no face at all (18 Dec sittings,
+# twice, with the names alone fixed the second time). Off until the Legacy copy shows
 # the Sim Bin takes such a Sim (listed, its own picture, loaded, changed, put in again with a new picture).
 OWN_GROUP_IN_GAME = False
 OWN_GROUP_BASE = 0x7F000000
@@ -54,7 +56,8 @@ def own_group(stem, sha256):
 def in_group(res, group):
     """(r74) A saved Sim's resources [(type, GROUP, i, i2, bytes)] moved to `group`: every entry, and every link to one
     of its own records in its part lists; (r76) and the group in each scene-graph name ("#0xffffffff!" to
-    "#0x7f......!", the same length, so nothing else moves). The links inside the other records keep 0xffffffff."""
+    "#0x7f......!", the same length, so nothing else moves); (r77) and the group of each link in the scene-graph records'
+    own link lists (the model's to its shape, each mesh node's to its mesh: 4 bytes each, nothing else moves)."""
     out, name = [], b"#0x%08x!" % group
     for t, g, i, i2, d in res:
         if t == T_IDR:
@@ -62,8 +65,28 @@ def in_group(res, group):
             d = part_list([(tt, group if gg == GROUP else gg, ii, jj) for tt, gg, ii, jj in refs], head)
         else:
             d = d.replace(b"#0xffffffff!", name)
+            if t in RCOL_KINDS:
+                d = rcol_links_in_group(d, group)
         out.append((t, group if g == GROUP else g, i, i2, d))
     return out
+
+
+RCOL_KINDS = (T_GMDC, T_GMND, T_CRES, T_SHPE, T_TXMT)
+
+
+def rcol_links_in_group(d, group):
+    """(r77) A scene-graph record with each 0xffffffff link group in its link list set to `group`. The list follows the
+    version (0xffff0001: 16-byte links of group, instance, instance high, type; else 12 bytes, no instance high) and
+    the count."""
+    ver, n = struct.unpack_from("<2I", d, 0)
+    size = 16 if ver == 0xFFFF0001 else 12
+    if 8 + n * size > len(d):
+        raise Cannot("a premade's face record is damaged")
+    d = bytearray(d)
+    for k in range(n):
+        if struct.unpack_from("<I", d, 8 + k * size)[0] == GROUP:
+            struct.pack_into("<I", d, 8 + k * size, group)
+    return bytes(d)
 SAVED_BIN = (0x6C4F359D, 0x0FFEFEFE, 0x0FFE0001)    # the "saved Sims" collection a Body Shop saved Sim is filed in
 BINS = ("Catalog", "Bins", "globalcatbin.bundle.package")
 # the records a premade (and so a saved Sim) has, by kind: 3 part lists, 2 meshes and 2 mesh nodes

@@ -658,6 +658,13 @@ pets.
   names (same length; links stay 0xffffffff); the checker takes the file's own group in names and refuses a mix.
   Next sitting: a changed Sim put in, their face in the Sim Bin picture, unchanged in Create-a-Sim, then moved in,
   played, saved and reloaded with the face still right (research reads the character file's names after).
+  Sitting 18 Dec after 8.12: with the names fixed, the Sim Bin still drew the face blank (a hole: the face mesh not
+  drawn); everything else passed (Create-a-Sim, moved in, saved, reloaded). Research r77: the three links inside the
+  records (the model's to its shape, each mesh node's to its mesh) stayed 0xffffffff, which in an ordinary file means
+  the file's load-order group; the premades keep it only because they're .bundle.package files. Now written in the
+  Sim's own group too (`savedsim.rcol_links_in_group`), and the checker refuses a file mixing the two. Next sitting:
+  Ana, Kim and Ben put in again (each gets a new group, since the blank pictures of their old groups stay cached),
+  the whole-body and head pictures show a face, CASThumbnails before and after for research, Create-a-Sim and a lot.
 - **Live link 22 (r73, 18 Dec 2026):** built and on, but the quit from a lot without a crash dump still to be seen
   in the game (first the one-minute check with the Live link taken out). Live link 23 (r75) adds 2 s of quiet after a
   long frame, a 2 s check after a cancelled leave and the last_held trace. **Sitting, 18 Dec early morning:** with
