@@ -9,7 +9,11 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.20 (18 Dec 2026).
+Everything before these lines went out in 7.84 to 8.20 (18 Dec 2026).
+
+- A shared Studio file whose title is a word Windows keeps for itself, such as "Con", is saved under a name Windows
+  accepts, and the Lot maker no longer says pools stop Lot check following rooms (it has followed them since 8.09).
+  (Phase 7)
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -230,6 +234,9 @@ everything else it listed is called by name (routes, challenge goals, handlers) 
 (SKINS_IN_GAME, LOTS_IN_GAME and the rest) are kept on purpose as one-line kill switches for the final release, each
 with a test of its off state; the ones still off wait for the owner's sitting (listed above). Logs are capped:
 tracker.log at 1 MB with two old copies, launcher.log with one. No leftover test files are tracked.
+
+Players' summary for the final release: docs/SINCE_7.86.md (everything new since 7.86, by area; keep it in step until
+then, and use it for the final release's notes).
 
 Parked (low): the updater holds a whole release zip in memory (twice at most, 300 MB cap); half-written share
 imports (`*.part`) after a crash aren't in safefile.tidy_leftovers' sweep (they're hidden from the lists).

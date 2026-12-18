@@ -329,8 +329,11 @@ the baby is born. The page also shows the Sim's **biography** from
 Create-a-Sim, **illness** (and when they've just got better), their **hobby
 club**, **career rewards** and other things in their inventory, their
 **school** (public or private), a PlantSim's **sunshine**, and the personality
-the game stored for them at birth if it has changed since. A household's page
-shows its description, and Lots shows the neighbourhood's own story.
+the game stored for them at birth if it has changed since. It also lists the **lifetime benefits** they've
+bought, their **vacation days** and, once retired, their **pension**, who they're **best friends for life** with
+(and who they're on the way to it with), how they died when their urn or gravestone is on a lot, and a witch's
+title as the game gives it; a pet's page shows its learned **habits** and **personality traits**. A household's
+page shows its description, and Lots shows the neighbourhood's own story.
 
 **Story book**, on a household's page, makes the family's story as a PDF to
 print or keep: a page for each of their Sims with their portraits at each life
@@ -926,7 +929,7 @@ sent anywhere.
 tracker changed in a game's folders: the Downloads check's open change set (set
 aside, Load last, installs and updates, undone together as one set), TS2
 Extender installs, the Live link going in or out, what Studio put in the game
-(colours, make-up, photo Sims, songs) and versions put in the game. Each line
+(made items, photo Sims, songs and lots) and versions put in the game. Each line
 has its own Undo, the same as where the change was made; a version opens
 Versions & backups instead, since switching back is how a version is undone.
 Undone lines stay, greyed, for 30 days. It only reads each part's own record.
@@ -1063,7 +1066,8 @@ Since 7.83 **Studio** is part of the tracker (it makes the download about 120 MB
 for its face and pose models). **Faces** opens in the side drawer (Babies is with
 it under Family & love), **Scene**, **Videos** and **Make for the game** fill the
 window, and **Photo Sims** (Phase 5) lists every Sim made from a photo, each with
-Change, Put in the game, Share, Pose in Scene and Undo, and **New from a photo**.
+Change, Put in the game, Share, Pose in Scene and Undo, and **New from a photo**. The **Lot maker** (in
+Studio's side bar) builds lots for the game's lot bin.
 **Make for the game** is grouped into A Sim's looks, Clothes, Homes, and Sims and
 sound; each kind says if it still needs a check in the game or comes later, and a
 new look can go straight onto a photo Sim with **Use on a photo Sim**.
@@ -1099,7 +1103,8 @@ colour made with **Eyes in the photo's colour**, is worn by their Sim as soon as
 it's made (eye colours are genes, so their children can inherit it). Brows are
 chosen by their shape in the photo, and **Brows in the photo's colour** makes
 their brows in the photo's own brow colour. Under **Extras**, a mole, freckles, a
-scar or a birthmark can be added by choosing it and clicking it in the photo, and
+scar or a birthmark can be added by choosing it and clicking it in the photo (or with
+**Place on their face**, on the 3D face), **Shadow under the eyes** darkens the skin under each eye, and
 **Age lines** draws the game's own age lines (light, medium or strong) on adults
 and elders, at half the game's strength.
 Colours come from the best-lit of the photos. The **Colours** tab shows the
@@ -1128,8 +1133,12 @@ says so and can leave them out. A few things write into the game, each only when
 with the game closed, and each with Undo:
 
 - a photo Sim saved into the game's `SavedSims` folder, with their moles, freckles,
-  age lines and shadow under the eyes as one make-up of their own (in the blush
-  place) in `Downloads\Sims 2 Tracker made`;
+  scars, birthmarks, age lines and shadow under the eyes as one make-up of their own
+  (in the blush place) in `Downloads\Sims 2 Tracker made`;
+- new walls and floors for Build mode, skin tones, eye colours and hairstyles made to
+  a photo, from **Make for the game**;
+- a lot from the **Lot maker** into the game's lot bin, on its own or with a family
+  of photo Sims;
 - your own songs copied into one of the game's radio station folders;
 - new colours of the game's own hair and clothes, made in **Make for the game**
   (one colour, or two as streaks, ombré or tips, with a pattern, your own picture
@@ -1289,7 +1298,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   Doors, windows and things come from your game's own ready-made lots, and only
   from lots no newer than the lot being made. Doors, windows and things that take
   more than one tile (beds, sofas, bathtubs) are copied whole, every part; until
-  they've been tested in the game, only one-tile things are offered. They wait for
+  they've been tested in the game, only one-piece things are offered, so the game's
+  basic doors and most windows wait too. They wait for
   a test in the game before they can go in the lot bin.
   The build cost uses build mode's full prices for walls, wallpaper and floors;
   it may differ a little from the game's own total, and what moving in charges
@@ -1301,7 +1311,7 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   are left off, with a line saying how many. A tracker older than this one
   can't open a shared lot.
   Lot check (Lots in this neighbourhood, in the Lot maker) doesn't judge whether
-  Sims can reach every room on a lot with a pool or a lift, or with stairs it
+  Sims can reach every room on a lot with a lift, or with stairs it
   can't follow, when something there looks shut; it says how many it left. It
   works from the lot's doors, arches, gates and stairs, not the game's own
   route finding, so what it says is worth a look in the game first.
@@ -1313,11 +1323,12 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   or slanted walls become steps, and the building is turned so most of its walls
   line up. It builds one big room a storey, up to two storeys, with gable or
   hipped roofs over its rectangles; inside walls are yours to add (a floor plan
-  picture can go under it as a guide). A building wider or deeper than 40 m
-  doesn't fit any lot. Finding buildings by position asks OpenStreetMap's map
+  picture can go under it as a guide). A building too big for your biggest lot
+  at the room size chosen is refused, with the size it needs; a smaller room size
+  or part of the building may fit. Finding buildings by position asks OpenStreetMap's map
   service, which can take up to a minute; a map file saved from
   openstreetmap.org works without it. Windows and doors from a photo of the
-  front go only on the side facing the street, one game window a metre of the
+  front go only on the side facing the street, one game window a tile of the
   box you drag and one door a box, and doors only on the ground floor; a photo
   taken from far to one side is made flat less well. They wait for the same
   test as other doors and windows.
@@ -1326,7 +1337,7 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   the game's 3D files read first. From a room scan reads Apple RoomPlan scans
   saved as JSON (other phones' scans aren't read), the ground floor only; it
   was tried with 13 real scans, not yet with one of yours. Its walls are rounded to
-  whole metres; a room left open by a doorway with no door gets no floor until
+  whole tiles at the room size chosen; a room left open by a doorway with no door gets no floor until
   you close it.
 
 - **Tables from sizes in Make for the game:** only end tables and low side tables
@@ -1391,10 +1402,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   tones worse when measured).
 
 - **Custom colours on photo Sims put in the game:** a photo Sim with a custom
-  skin, eye or hair colour or custom make-up is saved into the game's
-  `SavedSims` folder with the game's nearest own colours and without the custom
-  make-up, until each has been tried in the game. Studio draws them as
-  chosen.
+  eye or hair colour, custom make-up, or a skin tone from your Downloads folder is
+  saved into the game's `SavedSims` folder with the game's nearest own colours and
+  without the custom make-up, until each has been tried in the game. A skin tone
+  made in Studio goes in as chosen. Studio draws them all as chosen.
 
 - **Custom glasses and jewellery on photo Sims:** only the game's own are offered
   for now.
@@ -1518,8 +1529,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   On this PC the Legacy Collection's crash dumps showed the same place nine times, each time when a test session
   ended, so the game may be crashing as it closes. That can't be told for sure from the dump, so the tracker
   doesn't say it. Object error logs are only written with cheats on. None have been seen yet, so the tracker
-  shows their first lines without trying to explain them. Memory in use while playing is asked of Windows at
-  most every 30 seconds, only while the Downloads check is open or Read again is pressed. "Arrived in the day before" uses each file's creation date on this PC: a file moved from
+  shows their first lines without trying to explain them. Memory in use while playing is asked of Windows every
+  30 seconds while the game runs (for the session's highest figure), and at most every 30 seconds while the
+  Downloads check is open or Read again is pressed. "Arrived in the day before" uses each file's creation date on this PC: a file moved from
   another folder on the same drive keeps its old date, so it isn't listed. No guide confirms whether the
   Ultimate Collection has the 4 GB flag, so the tracker reads it from the program itself.
 

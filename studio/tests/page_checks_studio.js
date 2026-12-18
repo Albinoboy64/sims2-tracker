@@ -2130,7 +2130,7 @@
         eq(qa("#lmHealth li").map(li => li.textContent), ["10 Oak Street: needs 2 things that aren't in your game or Downloads: Sofa retro (2), Lamp.",
           "Big House: busy: 820 things, against 200 on the neighbourhood's middle lot; the game crashed here 2 times, each near its memory limit.",
           "Shut Kitchen: Sims may not be able to reach Fridge cheap on the ground floor, or Bed, Desk, Chair and 2 more on the first floor."], "only the lots with something to say");
-        ok(/1 lot wasn't checked for them: pools, lifts and some stairs/.test(q("#lmHealth").textContent), "says a lot wasn't judged");
+        ok(/1 lot wasn't checked for them: lifts and some stairs/.test(q("#lmHealth").textContent), "says a lot wasn't judged");
         // (Phase 6 extra) Lot history: every lot to pick from, its versions with what changed
         eq(qa("#lmHistLot option").map(o => o.textContent), ["10 Oak Street", "Big House", "Quiet Lot", "Pool House", "Shut Kitchen"], "every lot checked can show its history");
         const histAsked = [];
