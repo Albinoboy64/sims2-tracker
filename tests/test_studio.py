@@ -4209,17 +4209,17 @@ class StudioRoutes(TempCase):
         ask = {"hood": "x", "kind": "community", "width": 40, "depth": 30, "name": "Maple Square", "description": ""}
         with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, install, made)), \
                 mock.patch.object(studio, "_game_running", lambda: False):
-            self.assertFalse(studio.LEFTOVER_SIZES_IN_GAME)
-            self.assertEqual(self.req("GET", "/api/studio/lots/start.json?hood=x")[1]["sizes"], [])
-            self.assertIn("isn't one the tracker knows", self.req("POST", "/api/studio/lots/check", ask)[1]["error"])
-            with mock.patch.object(studio, "LEFTOVER_SIZES_IN_GAME", True):
-                self.assertEqual(self.req("GET", "/api/studio/lots/start.json?hood=x")[1]["sizes"], [{"kind": "community", "width": 40, "depth": 30}])
-                got = self.req("POST", "/api/studio/lots/check", ask)[1]
-                self.assertTrue(got["ok"], got)
-                self.assertEqual(self.req("POST", "/api/studio/lots/put", ask)[1], {"ok": True, "file": "cx_00000001.package"})
-                with open(os.path.join(game, "LotCatalog", "cx_00000001.package"), "rb") as f:
-                    self.assertNotIn(b"N004_Lot4!", f.read(), "the played lot's imposter left out")
-                self.assertEqual(self.req("POST", "/api/studio/lots/undo", {"hood": "x", "file": "cx_00000001.package"})[1], {"ok": True})
+            self.assertTrue(studio.LEFTOVER_SIZES_IN_GAME, "on since the 19 Dec sitting placed and opened one of each")
+            with mock.patch.object(studio, "LEFTOVER_SIZES_IN_GAME", False):
+                self.assertEqual(self.req("GET", "/api/studio/lots/start.json?hood=x")[1]["sizes"], [])
+                self.assertIn("isn't one the tracker knows", self.req("POST", "/api/studio/lots/check", ask)[1]["error"])
+            self.assertEqual(self.req("GET", "/api/studio/lots/start.json?hood=x")[1]["sizes"], [{"kind": "community", "width": 40, "depth": 30}])
+            got = self.req("POST", "/api/studio/lots/check", ask)[1]
+            self.assertTrue(got["ok"], got)
+            self.assertEqual(self.req("POST", "/api/studio/lots/put", ask)[1], {"ok": True, "file": "cx_00000001.package"})
+            with open(os.path.join(game, "LotCatalog", "cx_00000001.package"), "rb") as f:
+                self.assertNotIn(b"N004_Lot4!", f.read(), "the played lot's imposter left out")
+            self.assertEqual(self.req("POST", "/api/studio/lots/undo", {"hood": "x", "file": "cx_00000001.package"})[1], {"ok": True})
             self.assertEqual(os.listdir(os.path.join(game, "LotCatalog")), [])
 
     def test_a_family_and_their_home(self):

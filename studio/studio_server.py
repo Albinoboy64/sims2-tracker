@@ -10794,7 +10794,7 @@ UPSTAIRS_IN_GAME = False
 LEVEL_GROUND_IN_GAME = False
 # The four community sizes (4 x 5, 5 x 4, 5 x 5, 6 x 3) whose templates were saved from a played lot: offered once
 # lots.without_leftovers takes out what that lot left (r25), after a sitting has placed and opened one of each.
-LEFTOVER_SIZES_IN_GAME = False
+LEFTOVER_SIZES_IN_GAME = True   # (switched on in 8.22: one of each placed from the bin in Strangetown and opened, 19 Dec)
 ROOM_WALL, ROOM_FLOOR = "2cd905d3", "8d5b8978"
 ROOF_COVERING = "2cdcc1f8"   # (Gray Slate, the covering "S3b roofs 2" passed with in the game, 17 Dec. Covering 0 drew
 # only the gable ends on a made lot, 18 Dec; the cause isn't settled, as 105 of the game's own lot files store 0 on every

@@ -9,7 +9,9 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.21 (18 Dec 2026).
+Everything before these lines went out in 7.84 to 8.21 (18 Dec 2026).
+
+- The Lot maker offers the last four community lot sizes (4 x 5, 5 x 4, 5 x 5 and 6 x 3), now tested in the game.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -317,7 +319,8 @@ advisories for any of them (the GitHub ones for "mp4box" are GPAC's C tool, not 
   hold a played lot's bin mark, three pictures and its imposter (a CRES, two TXMTs and two TXTRs named
   `N004_Lot4!...` and the like); `lots.without_leftovers` takes those out when the street strip (array 3) is the
   template's own size, leaving the same 66 parts a plain template has. The base game's copies, the strip the wrong
-  size, stay refused. Behind `LEFTOVER_SIZES_IN_GAME` (off), applied in `_lot_parts`. Next sitting: draw a wall 2, 1
+  size, stay refused. Behind `LEFTOVER_SIZES_IN_GAME`, applied in `_lot_parts`; on in 8.22 (19 Dec sitting: one of each
+  placed from the bin in Strangetown and opened). Next sitting: draw a wall 2, 1
   and 0 tiles from a side edge of a placed made lot in Build mode (which the game allows); put a Lot maker room at
   the new edges of a 3 x 3 home lot and open it; place one lot of each of the four sizes and open it.
 - **Rooms on uneven ground (later feature; plan chat, 17 Dec, from r33).** The game never has an ordinary wall with

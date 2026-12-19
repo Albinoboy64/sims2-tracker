@@ -1269,11 +1269,6 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   rings and studs coloured only by their shine aren't offered, nor is Bon Voyage
   jewellery sold only in its holiday shops, which Create-a-Sim doesn't list.
 
-- **The Lot maker:** empty lots of every size go in the lot bin, with Undo. Four community lot
-  sizes (4 × 5, 5 × 4, 5 × 5 and 6 × 3) aren't offered yet: the game's templates
-  for them were saved from a played lot. The tracker can now leave out what that
-  lot left behind, but these sizes stay off until they've been tested in the game.
-
 - **Building in the Lot maker:** ground-floor rooms, walls, floors and paint go in
   the lot bin; a lot with a roof or an upstairs is drawn and checked, but can't go
   in until those have been tested in the game. Rooms go on ground that isn't too steep, at least 2 tiles from the lot's
