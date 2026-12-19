@@ -1,8 +1,10 @@
 """(Phase 6 stage 4) studio/lotthings.py: doors, windows and one-tile things copied from a bin lot into a made lot, on
 made-up records laid out as the game's (research r16 Q5, r18): what a bin lot offers, the copy, and the checker's
 own reading of it."""
+import re
 import struct
 import unittest
+from unittest import mock
 
 import helpers  # noqa: F401  (puts the repo on the path)
 import test_lots as tl
@@ -148,6 +150,18 @@ def multi_lot(version=173):
             (80, 3, X(state(80, 80, 27.5, 24.5, 3, 2, version=version, xmto=True)), obj_record(b"bedcheap", 27.5, 24.5), (27, 24))]
     parts = with_objects(tl.built_template(), version, objs, [(SOFA, 1, b"Sofa"), (WIN2, 2, b""), (LONE, 3, b"Bed")])
     return parts + [(lt.T_XOBJ, G, 70, 0, state(70, 70, 26.5, 24.5, 3, 2, version=version))]
+
+
+TUB = 0x7A0F0004
+
+
+def bath_lot(version=173):
+    """A made-up bin lot with a two-tile bath as the game's own lie (r97): lead 90 facing 2 and part 91 one tile on
+    along +y, both XMTO, a wall across the lead's low-y end as every shipped bath has one end on a wall."""
+    X = lambda d: (lt.T_XMTO, d)
+    objs = [(90, 1, X(state(90, 90, 20.5, 24.5, 1, 2, version=version, xmto=True)), obj_record(b"bathtubvalue", 20.5, 24.5), (20, 24)),
+            (91, 1, X(state(91, 90, 20.5, 25.5, 1, 2, version=version, xmto=True)), None, (20, 25))]
+    return with_objects(tl.built_template(), version, objs, [(TUB, 1, b"Bath")])
 
 
 # (a door on the room's low-y wall at (13, 12) facing 2: its wall on the tile's low-y edge, the part outside at
@@ -429,6 +443,30 @@ class Checked(unittest.TestCase):
             place(lot, multi_lot(), [{"lead": 50, "x": 14, "y": 13, "direction": 2}])
         with self.assertRaisesRegex(lt.Bad, "isn't one"):
             place(lot, multi_lot(), [{"lead": 50, "x": 12, "y": 13, "direction": 4}], multi=False)
+
+    def test_a_bath_needs_a_wall_across_one_end(self):
+        """(r97, 19 Dec sitting) A two-tile bath goes in only with a wall across one of its short ends: a bath standing
+        free hung the game after moving in, one with its end on a wall loaded and was used. A wall along its long
+        side alone isn't enough. Lot check catches a free-standing bath in a lot written before the rule."""
+        lot, src = room_lot()   # (room 12-16 by 12-16: walls along x = 12, x = 16, y = 12 and y = 16)
+        self.assertEqual(sorted(lt.offers(bath_lot(), multi=True)), [90])
+        for at in ({"x": 13, "y": 12, "direction": 2},    # (along y from the y = 12 wall)
+                   {"x": 15, "y": 14, "direction": 0},    # (along x, its lead's end on the x = 16 wall)
+                   {"x": 13, "y": 15, "direction": 6}):   # (along y, its lead's end on the y = 16 wall)
+            with self.subTest(at=at):
+                out = place(lot, bath_lot(), [dict(lead=90, **at)])
+                rep = cc_check.check_lot(dbpf_write.package_bytes(out), src)
+                self.assertTrue(rep.ok, rep.problems)
+        for at in ({"x": 14, "y": 13, "direction": 0},    # (in the middle of the room)
+                   {"x": 14, "y": 12, "direction": 0}):   # (its long side on the y = 12 wall, both ends free)
+            with self.subTest(at=at):
+                with self.assertRaisesRegex(lt.Bad, "thing 1 is a bath: it needs a wall across one of its ends"):
+                    place(lot, bath_lot(), [dict(lead=90, **at)])
+        with mock.patch.object(lt, "END_WALL", re.compile("^$")):   # (written as before the rule)
+            old = place(lot, bath_lot(), [{"lead": 90, "x": 14, "y": 13, "direction": 0}])
+        got = cc_check.check_lot(dbpf_write.package_bytes(old), src)
+        self.assertFalse(got.ok)
+        self.assertIn("a bath has no wall across either end", got.problems[0])
 
     def test_a_copy_whose_thread_reads_two_ways(self):
         """(17 Dec) The game's cheap fridge's thread, copied in as object 13, also reads from an earlier start, with

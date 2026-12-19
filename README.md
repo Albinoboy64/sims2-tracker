@@ -1295,7 +1295,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   from lots no newer than the lot being made. Doors, windows and things that take
   more than one tile (beds, sofas, bathtubs) are copied whole, every part; until
   they've been tested in the game, only one-piece things are offered, so the game's
-  basic doors and most windows wait too. They wait for
+  basic doors and most windows wait too. A bath needs a wall across one of its
+  ends, as the game places them; Lot check says so if one hasn't. They wait for
   a test in the game before they can go in the lot bin.
   The build cost uses build mode's full prices for walls, wallpaper and floors;
   it may differ a little from the game's own total, and what moving in charges

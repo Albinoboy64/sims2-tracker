@@ -393,6 +393,13 @@ advisories for any of them (the GitHub ones for "mp4box" are GPAC's C tool, not 
   the full 4.2 redo, the made family moving into a fresh S4 and walking through its door, is still to do. (3)
   Selling back a made table shows §0 on an unoccupied lot, so its refund needs a family's lot. The quit crash at
   Sims2EP9.exe+0x56798e is the Legacy game's own (18 of 23 dumps on this PC since 10 Dec), not the tracker's.
+- **19 Dec sittings: two-tile things and roofs.** A bath standing free hung the game after a family moved in (r97:
+  every one of the 28 baths in the shipped lots has a wall across one short end). The same bath with its end on a
+  wall showed, was used, and saved and reloaded with no hang. The Lot maker now refuses a bath without that wall and
+  Lot check catches one in an older lot (`lotthings.END_WALL`); `MULTI_PART_THINGS_IN_GAME` stays off with
+  `THINGS_IN_GAME`. Beds, armoires and barbecues also stand against a wall in every shipped copy, but nothing shows
+  the game needs it, so they're left free. Roofs still don't draw (gable ends only), on levelled and on flat ground
+  alike, so the levelling isn't the cause; next, compare a written roof with a game-built one placed the same way.
 
 ## Small tidy-ups
 

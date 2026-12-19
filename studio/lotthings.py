@@ -24,6 +24,10 @@ the shipped lots show):
   Behind MULTI_PART_THINGS_IN_GAME in the server: off, only one-part sets are offered.
 - **A door or window's wall** (every one in the shipped lots): on its own level, on the edge of its tile that its
   direction gives: 2 the low-y edge, 6 the high-y edge, 4 the low-x edge, 0 the high-x edge.
+- **A bath's wall** (r97, and the 19 Dec sitting): every two-tile bathtub the game has placed, 28 in the shipped
+  lots over six models, has a wall across one of its two short ends; a bath copied in with neither end on a wall
+  hung the game after moving in, and the same bath with its end on a wall loaded, was used and saved. So a bath
+  (END_WALL, by its model) needs a wall across one end, in place_things and in strip_things.
 - **The lot's lists:** ObjM 1 (a pair (id, objt index) per object; then the per-id table, a u32 count and a u32 a
   slot, slot id - 1 for object id, 0x0000FFFF for a new object as the game sets it; then the live count, which is
   the number of pairs), objt (the definitions: an entry copied from the source lot, with the next free index, unless
@@ -35,6 +39,7 @@ the shipped lots show):
 Switched off with the rest of the Lot maker until its sitting (S10: a copied door and window cut their walls, Sims
 walk through, nothing in the object error log)."""
 import math
+import re
 import struct
 
 T_OBJM = 0x4F626A4D
@@ -52,6 +57,7 @@ F_DIRECTION, F_CONTAINER, F_SLOT, F_ID, F_TARGET, F_WALLS, F_LEAD, F_ROOM, F_NEX
 DIRECTIONS = (0, 2, 4, 6)
 WALL_EDGE = {2: (0, 0, 1, 0), 6: (0, 1, 1, 1), 4: (0, 0, 0, 1), 0: (1, 0, 1, 1)}   # (the wall's ends from the tile's corner)
 MAX_THINGS = 200
+END_WALL = re.compile(r"bathtub")   # (models that need a wall across one short end, r97: the game's two-tile baths)
 
 
 class Bad(ValueError):
@@ -541,6 +547,19 @@ def _wall_edges(parts):
     return out
 
 
+def _end_edges(spots, level):
+    """The two wall edges {(level, (x0, y0), (x1, y1))} across the ends of a straight run of tiles (a bath's short
+    ends); none for any other shape."""
+    xs, ys = sorted({x for x, _ in spots}), sorted({y for _, y in spots})
+    if len(ys) == 1:
+        y = ys[0]
+        return {(level, (xs[0], y), (xs[0], y + 1)), (level, (xs[-1] + 1, y), (xs[-1] + 1, y + 1))}
+    if len(xs) == 1:
+        x = xs[0]
+        return {(level, (x, ys[0]), (x + 1, ys[0])), (level, (x, ys[-1] + 1), (x + 1, ys[-1] + 1))}
+    return set()
+
+
 def _cell(a, level, x, y):
     if not (0 <= level < a["levels"] and 0 <= x < a["w"] and 0 <= y < a["h"]):
         raise Bad("a thing is off the lot")
@@ -552,7 +571,7 @@ def place_things(parts, things, multi=False):
     things: [{"src": a shipped bin lot's parts, "lead": its set's lead id there, "x", "y" (the lead's tile), "level",
     "direction"}]. Each is checked: offered (offers, with multi), every part on the lot and on a tile no other thing
     takes, a door or window with a wall on the edge (WALL_EDGE) of each part on the lead's side of it, a thing with
-    no wall between its parts, at most MAX_THINGS. Each part goes to the lead's tile plus its offset turned with the
+    no wall between its parts, a bath (END_WALL) with a wall across one of its ends, at most MAX_THINGS. Each part goes to the lead's tile plus its offset turned with the
     lead (r36); only the lead's object (OBJT) record is copied. Bad, in words for the player, if any isn't."""
     from studio import lotwalls
     if not things:
@@ -602,6 +621,8 @@ def place_things(parts, things, multi=False):
                 for x2, y2 in ((x + 1, y), (x, y + 1)):
                     if (x2, y2) in spots and (level, (x2, y2), (x2 + (x2 == x), y2 + (y2 == y))) in walls:
                         raise Bad("thing %d has a wall through it" % (n + 1))
+            if END_WALL.search(o["model"]) and not _end_edges(spots, level) & walls:
+                raise Bad("thing %d is a bath: it needs a wall across one of its ends, as the game places them" % (n + 1))
         ids = {}
         for old in o["ids"]:
             ids[old] = next_id
@@ -655,7 +676,8 @@ def strip_things(got, src):
     as place_things adds them; every new id has one OBJT and one state record, which read whole, name their own id,
     a lead in their own set (field 19, and an XMTO's last i16), only their own set and definitions in their thread,
     stand on a tile's middle on a level the lot has, face as their quaternion turns, carry their tile's room, and are
-    in that tile's object list (array 0xC) after the template's own; a door or window has its wall."""
+    in that tile's object list (array 0xC) after the template's own; a door or window has its wall, and a bath
+    (END_WALL) a wall across one of its ends."""
     from studio import lotwalls
     G = 0xFFFFFFFF
     k_om, k_ot = (T_OBJM, G, 1, 0), next((k for k in src if k[0] == T_OBJT), None)
@@ -759,6 +781,11 @@ def strip_things(got, src):
             ex = WALL_EDGE[direction]
             if (level, (tx + ex[0], ty + ex[1]), (tx + ex[2], ty + ex[3])) not in edges:
                 raise bad("a door or window isn't on a wall")
+        if o is not None and END_WALL.search(_model(o)):
+            spots = [(int(struct.unpack_from("<f", states[j][1], 84)[0]), int(struct.unpack_from("<f", states[j][1], 80)[0]))
+                     for j in group]
+            if not _end_edges(spots, level) & edges:
+                raise bad("a bath has no wall across either end")
         want.setdefault(_cell(cells, level, tx, ty), []).append(i)
     out = dict(got)
     for c, on in want.items():
