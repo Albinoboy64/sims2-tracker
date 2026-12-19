@@ -23,7 +23,8 @@ Stage 6 adds decor from a photo (kind "decor"): the game's Vase Collection sculp
 shape from the player's photo (studio/photoshape.py: turned from an outline, or the photo-to-3D model's), one material
 (the game sculpture's matte one) wearing the photo as a picture of its own.
 
-Switched off (studio_server.MEASURED_IN_GAME) until its Legacy sitting; cc_check.check_object reads a made table on
+Tables switched on in 8.23 (studio_server.MEASURED_IN_GAME, OBJD out of cc_check.AWAITING_GAME_TEST) after the
+19 Dec night sitting; decor stays off (studio_server.DECOR_IN_GAME) until its own; cc_check.check_object reads a made table on
 its own terms."""
 import math
 import re

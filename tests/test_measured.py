@@ -372,16 +372,26 @@ class Checked(unittest.TestCase):
         self.assertIn("with a new texture", self.tampered(prop).problems[0])
 
     def test_downloads_save_waits_for_the_game_test(self):
+        """Held back while OBJD is in AWAITING_GAME_TEST; taken out in 8.23 after the 19 Dec night sitting, so saved
+        (made decor stays off by its own switch in the server, studio_server.DECOR_IN_GAME)."""
         import tempfile
+        from studio import cc_check as cc
         with tempfile.TemporaryDirectory() as tmp:
             dl = os.path.join(tmp, "Downloads")
             os.makedirs(dl)
             folder = w.MadeFolder(dl, os.path.join(tmp, "home"), lambda: False)
             wld = world()
             wld.allow_objects(objects(), scene_of(scene_files()))
-            with mock.patch.dict(measured.KINDS, {"endtable": KIND}), self.assertRaisesRegex(w.Refused, "a made table or decor goes into the game only after"):
-                folder.save("Sims 2 Tracker Oak table", w.package_bytes([tuple(r) for r in self.res]), wld, "the table", kind="table")
+            raw = w.package_bytes([tuple(r) for r in self.res])
+            with mock.patch.dict(measured.KINDS, {"endtable": KIND}), \
+                    mock.patch.object(cc, "AWAITING_GAME_TEST", cc.AWAITING_GAME_TEST | {cc.T["OBJD"]}), \
+                    self.assertRaisesRegex(w.Refused, "a made table or decor goes into the game only after"):
+                folder.save("Sims 2 Tracker Oak table", raw, wld, "the table", kind="table")
             self.assertEqual(os.listdir(dl), [])
+            self.assertNotIn(cc.T["OBJD"], cc.AWAITING_GAME_TEST)
+            with mock.patch.dict(measured.KINDS, {"endtable": KIND}):
+                folder.save("Sims 2 Tracker Oak table", raw, wld, "the table", kind="table")
+            self.assertEqual(os.listdir(dl), ["Sims 2 Tracker made"])
 
 
 

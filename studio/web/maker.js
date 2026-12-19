@@ -27,7 +27,7 @@
     {key: "accessories", title: "Glasses and jewellery", text: "Glasses, earrings and bracelets in new colours.", status: "ready"},
     {key: "paintings", title: "Paintings", text: "A photo of your own in one of the game's paintings, posters or tapestries.", status: "ready", as: "furniture"},
     {key: "walls", title: "Walls and floors", text: "Wallpapers and floor coverings in new colours or from a picture.", status: "ready"},
-    {key: "tables", title: "Tables from sizes", text: "An end table or low table to your own sizes, used by Sims like the game's.", status: "test"},
+    {key: "tables", title: "Tables from sizes", text: "An end table or low table to your own sizes, used by Sims like the game's.", status: "ready"},
     {key: "decor", title: "Decor from a photo", text: "A vase, jug or ornament shaped from your photo, used by Sims like the game's sculptures.", status: "test"},
     {key: "hairstyles", title: "Hairstyles", text: "A photo Sim's hairstyle, reshaped to their photo, as a new style for adults.", status: "ready"},
     {key: "shapes", title: "New clothes", text: "New shapes of clothes, not only colours.", status: "later"}];

@@ -83,7 +83,7 @@ class StudioSources(unittest.TestCase):
                     "eyes": studio.EYES_IN_GAME, "accessories": studio.ACCESSORIES_IN_GAME and accessories.ON,
                     "walls": studio.COVERINGS_IN_GAME, "skins": studio.SKINS_IN_GAME and skins.ON,
                     "hairstyles": studio.HAIRSTYLES_IN_GAME and hairstyles.ON, "tables": studio.MEASURED_IN_GAME,
-                    "decor": studio.MEASURED_IN_GAME}
+                    "decor": studio.DECOR_IN_GAME}
         self.assertEqual(set(switches) - set(badges), set(), badges)
         for key, on in switches.items():
             self.assertEqual(badges[key], "ready" if on else "test", key)
@@ -4366,14 +4366,15 @@ class StudioRoutes(TempCase):
             return sims2pack.read(path)
         place = mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, "install", made))
         with place, mock.patch.object(studio, "COVERINGS_IN_GAME", False), mock.patch.object(studio, "MEASURED_IN_GAME", False), \
-                mock.patch.object(studio, "DETAILS_IN_GAME", False):
+                mock.patch.object(studio, "DECOR_IN_GAME", False), mock.patch.object(studio, "DETAILS_IN_GAME", False):
             for f in ("Sims 2 Tracker Cream wall.package", "Sims 2 Tracker Moved.package", "Sims 2 Tracker Marks.package"):
                 self.assertIn("still waiting for its test in the game", self.req("POST", "/api/studio/made/sims2pack", dict(ask, sims=[], files=[f]))[1]["error"])
             self.assertNotIn("error", self.req("POST", "/api/studio/made/sims2pack", dict(ask, sims=[], files=["Sims 2 Tracker Rose.package"]))[1])
             listed = {r["file"]: r["pack"] for r in self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"]}
             self.assertEqual(listed, {"Sims 2 Tracker Cream wall.package": False, "Sims 2 Tracker Blue hair.package": True, "Sims 2 Tracker Moved.package": False,
                                       "Sims 2 Tracker Marks.package": False, "Sims 2 Tracker Rose.package": True}, "offered only when on")
-        with place, mock.patch.object(studio, "COVERINGS_IN_GAME", True), mock.patch.object(studio, "MEASURED_IN_GAME", True):
+        with place, mock.patch.object(studio, "COVERINGS_IN_GAME", True), mock.patch.object(studio, "MEASURED_IN_GAME", True), \
+                mock.patch.object(studio, "DECOR_IN_GAME", True):
             got = self.req("POST", "/api/studio/made/sims2pack", ask)[1]
             self.assertNotIn("error", got)
             self.assertEqual((got["name"], got["needs"]), ("saved Sim Anna.Sims2Pack", ["Hair by Someone.package"]), got)
@@ -4439,8 +4440,8 @@ class StudioRoutes(TempCase):
 
     def test_made_table_routes(self):
         """(Phase 6 stage 5) tables from their sizes: listed with their top's height, made and checked by Check, Put
-        refused while MEASURED_IN_GAME is off, and saved and recorded (with Undo's kind) once it's on and their hold
-        in the checker is lifted; requests the page never sends refused."""
+        refused while MEASURED_IN_GAME is off or the checker holds OBJD (both, before 8.23), and saved and recorded
+        (with Undo's kind) now both are lifted after the 19 Dec night sitting; requests the page never sends refused."""
         import test_measured as tm
         from studio import cc_check, dbpf_write, measured
         game = os.path.join(self.data, "tables game")
@@ -4467,7 +4468,7 @@ class StudioRoutes(TempCase):
                 mock.patch.object(studio, "_game_running", lambda: False):
             got = self.req("GET", "/api/studio/tables.json?hood=x")[1]
             self.assertEqual(got["kinds"], [{"key": "endtable", "label": "End table", "height": 80}])
-            self.assertEqual((got["finishes"], got["tested"]), (floors["floors"], False))
+            self.assertEqual((got["finishes"], got["tested"]), (floors["floors"], True))
             got = self.req("POST", "/api/studio/tables/check", ask)[1]
             self.assertTrue(got["ok"], got)
             self.assertEqual((got["height"], got["resources"]), (80, 15))
@@ -4484,12 +4485,13 @@ class StudioRoutes(TempCase):
             self.assertIn("width must be from 30 to 98", self.req("POST", "/api/studio/tables/check", dict(ask, width=120))[1]["error"])
             for bad in ({"kind": "sofa"}, {"base": "three"}, {"name": 5}):
                 self.assertEqual(self.req("POST", "/api/studio/tables/check", dict(ask, **bad))[0], 400, bad)
-            self.assertFalse(studio.MEASURED_IN_GAME)
-            self.assertIn("made tables wait for their test", self.req("POST", "/api/studio/tables/put", ask)[1]["error"])
-            with mock.patch.object(studio, "MEASURED_IN_GAME", True):
+            self.assertTrue(studio.MEASURED_IN_GAME)
+            self.assertNotIn(cc_check.T["OBJD"], cc_check.AWAITING_GAME_TEST)
+            with mock.patch.object(studio, "MEASURED_IN_GAME", False):   # (as before 8.23)
+                self.assertIn("made tables wait for their test", self.req("POST", "/api/studio/tables/put", ask)[1]["error"])
+            with mock.patch.object(cc_check, "AWAITING_GAME_TEST", cc_check.AWAITING_GAME_TEST | {cc_check.T["OBJD"]}):   # (held, as before 8.23)
                 self.assertIn("a made table or decor goes into the game only after", self.req("POST", "/api/studio/tables/put", ask)[1]["error"])
-                with mock.patch.object(cc_check, "AWAITING_GAME_TEST", cc_check.AWAITING_GAME_TEST - {cc_check.T["OBJD"]}):
-                    got = self.req("POST", "/api/studio/tables/put", ask)[1]
+            got = self.req("POST", "/api/studio/tables/put", ask)[1]
             self.assertEqual(got["file"], "Sims 2 Tracker Oak side table table.package", got)
             self.assertEqual([r["kind"] for r in made.manifest()["made"]], ["table"])
             self.assertIn("table", studio.MADE_KINDS)
@@ -4548,11 +4550,13 @@ class StudioRoutes(TempCase):
             table = {"hood": "x", "kind": "decor", "width": 60, "depth": 45, "top": 4, "leg": 5, "base": "four", "price": 150,
                      "top_finish": "a", "frame_finish": "b"}
             self.assertEqual(self.req("POST", "/api/studio/tables/check", table)[0], 400, "decor isn't a table")
-            self.assertIn("made decor waits for its test", self.req("POST", "/api/studio/decor/put", ask)[1]["error"])
-            with mock.patch.object(studio, "MEASURED_IN_GAME", True):
-                self.assertIn("a made table or decor goes into the game only after", self.req("POST", "/api/studio/decor/put", ask)[1]["error"])
-                with mock.patch.object(cc_check, "AWAITING_GAME_TEST", cc_check.AWAITING_GAME_TEST - {cc_check.T["OBJD"]}):
-                    got = self.req("POST", "/api/studio/decor/put", ask)[1]
+            self.assertFalse(studio.DECOR_IN_GAME)
+            with mock.patch.object(studio, "MEASURED_IN_GAME", True):   # (tables on doesn't let decor in: 8.23)
+                self.assertIn("made decor waits for its test", self.req("POST", "/api/studio/decor/put", ask)[1]["error"])
+            with mock.patch.object(studio, "DECOR_IN_GAME", True):
+                with mock.patch.object(cc_check, "AWAITING_GAME_TEST", cc_check.AWAITING_GAME_TEST | {cc_check.T["OBJD"]}):
+                    self.assertIn("a made table or decor goes into the game only after", self.req("POST", "/api/studio/decor/put", ask)[1]["error"])
+                got = self.req("POST", "/api/studio/decor/put", ask)[1]
             self.assertEqual(got["file"], "Sims 2 Tracker Painted jug decor.package", got)
             self.assertEqual([r["kind"] for r in made.manifest()["made"]], ["decor"])
             self.assertIn("decor", studio.MADE_KINDS)
@@ -4806,8 +4810,8 @@ class StudioRoutes(TempCase):
         ask = {"hood": "x", "kind": "community", "width": 40, "depth": 30, "name": "Thing lot", "description": "",
                "plan": {"walls": walls, "floors": floors, "things": things}}
         with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, install, made)), \
-                mock.patch.object(studio, "_game_running", lambda: False), mock.patch.object(studio, "_lot_coverings", lambda install: cov):
-            self.assertFalse(studio.MULTI_PART_THINGS_IN_GAME)
+                mock.patch.object(studio, "_game_running", lambda: False), mock.patch.object(studio, "_lot_coverings", lambda install: cov), \
+                mock.patch.object(studio, "MULTI_PART_THINGS_IN_GAME", False):   # (as before 8.23)
             got = self.req("GET", "/api/studio/lots/things.json?hood=x&kind=community&width=40&depth=30")[1]
             self.assertEqual([r["key"] for r in got["things"]], ["Base/00000001/40"], "(r36) one-part things only, with its switch off")
         with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, install, made)), \
@@ -4816,7 +4820,7 @@ class StudioRoutes(TempCase):
             got = self.req("GET", "/api/studio/lots/things.json?hood=x&kind=community&width=40&depth=30")[1]
             self.assertEqual(got, {"things": [{"key": "Base/00000001/20", "kind": "door", "name": studio._words("doorvalue"), "parts": [[0, 0], [0, -1]], "dir": 2},
                                               {"key": "Base/00000001/30", "kind": "window", "name": studio._words("windowdoublehung"), "parts": [[0, 0], [0, 1]], "dir": 6},
-                                              {"key": "Base/00000001/40", "kind": "thing", "name": studio._words("fridgecheap"), "parts": [[0, 0]], "dir": 0}], "tested": False})
+                                              {"key": "Base/00000001/40", "kind": "thing", "name": studio._words("fridgecheap"), "parts": [[0, 0]], "dir": 0}], "tested": True})
             self.assertEqual(self.req("GET", "/api/studio/lots/things.json?hood=x&kind=community&width=60&depth=60")[1]["things"], [])
             self.assertEqual(self.req("GET", "/api/studio/lots/things.json?hood=x&kind=castle&width=40&depth=30")[0], 400)
             got = self.req("POST", "/api/studio/lots/check", ask)[1]
@@ -4829,8 +4833,9 @@ class StudioRoutes(TempCase):
                         ["../x/00000001/40", 12, 13, 0, 0], ["Base/00000001/40", 12, 61, 0, 0], ["Base/00000001/40", 12, 13, True, 0]):
                 self.assertEqual(self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(ask["plan"], things=[bad])))[0], 400, bad)
             self.assertEqual(self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(ask["plan"], things=[things[2]] * 201)))[0], 400)
-            self.assertFalse(studio.THINGS_IN_GAME)
-            with mock.patch.object(studio, "LOTS_IN_GAME", True), mock.patch.object(studio, "ROOMS_IN_GAME", True):
+            self.assertTrue((studio.THINGS_IN_GAME, studio.MULTI_PART_THINGS_IN_GAME) == (True, True))   # (8.23, the 19 Dec night sitting)
+            with mock.patch.object(studio, "LOTS_IN_GAME", True), mock.patch.object(studio, "ROOMS_IN_GAME", True), \
+                    mock.patch.object(studio, "THINGS_IN_GAME", False):   # (as before 8.23)
                 self.assertIn("doors, windows and things go in the game only after", self.req("POST", "/api/studio/lots/put", ask)[1]["error"])
                 self.assertIn("doors, windows and things go to other players only after", self.req("POST", "/api/studio/lots/sims2pack", ask)[1]["error"])
                 self.assertEqual(os.listdir(os.path.join(game, "LotCatalog")), [])
@@ -4966,18 +4971,22 @@ class StudioRoutes(TempCase):
                 with mock.patch.object(studio, "ROOMS_IN_GAME", True):
                     self.assertEqual(self.req("POST", "/api/studio/lots/put", dict(ask, plan=plan))[1], {"ok": True, "file": "cx_00000001.package"})
             self.assertEqual(os.listdir(os.path.join(game, "LotCatalog")), ["cx_00000001.package"])
-            # (8.05) As shipped: ground-floor walls, floors and paint go in and come out again; roofs and an upstairs
-            # wait for Sitting 1's parts F and G, for the lot bin, a family's home and a Sims2Pack alike.
-            self.assertEqual((studio.LOTS_IN_GAME, studio.ROOMS_IN_GAME, studio.ROOFS_IN_GAME, studio.UPSTAIRS_IN_GAME), (True, True, False, False))
+            # (8.05) As shipped: ground-floor walls, floors and paint go in and come out again; (8.23) roofs too, after
+            # the 19 Dec night sitting. An upstairs still waits for its sitting, for the lot bin, a family's home and a
+            # Sims2Pack alike.
+            self.assertEqual((studio.LOTS_IN_GAME, studio.ROOMS_IN_GAME, studio.ROOFS_IN_GAME, studio.UPSTAIRS_IN_GAME), (True, True, True, False))
             got = self.req("GET", "/api/studio/lots/start.json?hood=x")[1]
-            self.assertEqual((got["tested"], got["rooms_tested"], got["roofs_tested"], got["upstairs_tested"]), (True, True, False, False))
+            self.assertEqual((got["tested"], got["rooms_tested"], got["roofs_tested"], got["upstairs_tested"]), (True, True, True, False))
             upstairs = dict(plan, walls=plan["walls"] + [[12, 12, 13, 12, plan["walls"][0][4], plan["walls"][0][5], 1]])
             upfloor = dict(plan, floors=plan["floors"] + [[12, 12, plan["floors"][0][2], 1]])
             for route, words in (("put", "in the game only after"), ("sims2pack", "to other players only after")):
-                self.assertIn("roofs go " + words, self.req("POST", "/api/studio/lots/" + route, dict(ask, plan=roofed))[1]["error"])
+                with mock.patch.object(studio, "ROOFS_IN_GAME", False):   # (as before 8.23)
+                    self.assertIn("roofs go " + words, self.req("POST", "/api/studio/lots/" + route, dict(ask, plan=roofed))[1]["error"])
                 for up in (upstairs, upfloor):
                     self.assertIn("upstairs rooms go " + words, self.req("POST", "/api/studio/lots/" + route, dict(ask, plan=up))[1]["error"])
-            self.assertIn("roofs go in the game only after", self.req("POST", "/api/studio/lots/family", dict(ask, plan=roofed, sims=[{"id": "0" * 16}]))[1]["error"])
+            with mock.patch.object(studio, "ROOFS_IN_GAME", False):
+                self.assertIn("roofs go in the game only after", self.req("POST", "/api/studio/lots/family", dict(ask, plan=roofed, sims=[{"id": "0" * 16}]))[1]["error"])
+            self.assertIn("token", self.req("POST", "/api/studio/lots/sims2pack", dict(ask, plan=roofed))[1], "(8.23) roofs on")
             self.assertEqual(os.listdir(os.path.join(game, "LotCatalog")), ["cx_00000001.package"])
             self.assertEqual(self.req("POST", "/api/studio/lots/undo", {"hood": "x", "file": "cx_00000001.package"})[1], {"ok": True})
             self.assertEqual(self.req("POST", "/api/studio/lots/put", dict(ask, plan=plan))[1], {"ok": True, "file": "cx_00000001.package"})

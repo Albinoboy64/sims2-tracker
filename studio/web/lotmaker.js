@@ -590,7 +590,7 @@
   const ROOM_MOST = 30;
   const toolHint = () => (L.tool === "room" && L.roomSize
     ? `Click where the room's top left corner goes for a ${L.rw} × ${L.rd} m room. Hold to move it first.`
-    : TOOLS.find(x => x.key === L.tool).hint) + groundHint();
+    : TOOLS.find(x => x.key === L.tool).hint) + (L.tool === "roof" ? " In the game, roofs show from the floor above, or with its Roof tool." : "") + groundHint();
   // (why some of the plan is darker: the template's ground too steep to level. Gentler slopes are levelled under
   // what's built, as Build mode levels them: lotwalls.level_ground)
   const groundHint = () => !L.ground.size || L.level ? "" : " The darker ground inside the dashed line is too steep to build on.";

@@ -55,7 +55,8 @@ NOT_YET = {T["LIFO"]}   # (mesh nodes and models are made only in the one layout
 # (Phase 4b: glasses and jewellery, XMOL, passed theirs on 16 Dec 2026: listed in Create-a-Sim and worn right)
 # (Phase 4b group 3: skin tones, SKIN, wait for theirs: listed in Create-a-Sim at every age, a baby inheriting one)
 # (Phase 6: walls and floors, COVER, wait for theirs: listed in Build mode, priced, drawn, picture made, Legacy copy)
-AWAITING_GAME_TEST = {T["FACE"], T["OBJD"]}   # (SKIN out in 8.11: made skin tones passed the 17-18 Dec sittings; COVER out in 8.04: walls and floors
+AWAITING_GAME_TEST = {T["FACE"]}   # (OBJD out in 8.23: made tables passed the 19 Dec night sitting; made decor
+#   stays off by studio_server.DECOR_IN_GAME. SKIN out in 8.11: made skin tones passed the 17-18 Dec sittings; COVER out in 8.04: walls and floors
 #   passed Phase 6's Sitting 1; XMOL out in 8.06: glasses and jewellery passed Sitting A and the short sitting;
 #   GMND and CRES out in 8.07: made hairstyles passed Sitting B. Face templates stay held by FACE, which each has)
 WAITING_WHAT = {T["XMOL"]: "a colour of glasses or jewellery", T["SKIN"]: "a skin tone", T["COVER"]: "a wall or floor",

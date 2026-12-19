@@ -1269,9 +1269,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   rings and studs coloured only by their shine aren't offered, nor is Bon Voyage
   jewellery sold only in its holiday shops, which Create-a-Sim doesn't list.
 
-- **Building in the Lot maker:** ground-floor rooms, walls, floors and paint go in
-  the lot bin; a lot with a roof or an upstairs is drawn and checked, but can't go
-  in until those have been tested in the game. Rooms go on ground that isn't too steep, at least 2 tiles from the lot's
+- **Building in the Lot maker:** ground-floor rooms, walls, floors, paint, roofs,
+  doors, windows and things go in the lot bin; a lot with an upstairs is drawn and
+  checked, but can't go in until that has been tested in the game. Rooms go on ground that isn't too steep, at least 2 tiles from the lot's
   sides and back and a tile back from the street, as near as the game's own lots build walls. Gentle slopes are
   levelled under what you build, as Build mode levels them; a lot that needed levelling can be drawn, shown in 3D,
   checked and used in Scene, but goes in the lot bin only once levelling has been tested in the game. Build on the
@@ -1288,16 +1288,15 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   covering, as the game keeps them; Gray Slate unless you pick another. Show in 3D draws the lot in
   your game's own walls, floors and roof; it needs the game's 3D files read first,
   which takes a few minutes the first time. Its roofs are drawn by the tracker to the
-  game's own measures (eaves, slope and ridge height), in Use in a scene too; the
-  sitting checks them against the game. The walk check
+  game's own measures (eaves, slope and ridge height), in Use in a scene too. In
+  the game they show and hide as its own roofs do: from the floor above with walls
+  up, or with the Roof tool, and not on the ground floor. The walk check
   counts the Lot maker's own doors; stairs still go in with the game's Build mode.
   Doors, windows and things come from your game's own ready-made lots, and only
   from lots no newer than the lot being made. Doors, windows and things that take
-  more than one tile (beds, sofas, bathtubs) are copied whole, every part; until
-  they've been tested in the game, only one-piece things are offered, so the game's
-  basic doors and most windows wait too. A bath needs a wall across one of its
-  ends, as the game places them; Lot check says so if one hasn't. They wait for
-  a test in the game before they can go in the lot bin.
+  more than one tile (beds, sofas, bathtubs) are copied whole, every part. A bath
+  needs a wall across one of its ends, as the game places them; Lot check says so
+  if one hasn't.
   The build cost uses build mode's full prices for walls, wallpaper and floors;
   it may differ a little from the game's own total, and what moving in charges
   hasn't been checked in the game yet. Save as a Sims2Pack takes what the lot bin
@@ -1327,8 +1326,7 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   openstreetmap.org works without it. Windows and doors from a photo of the
   front go only on the side facing the street, one game window a tile of the
   box you drag and one door a box, and doors only on the ground floor; a photo
-  taken from far to one side is made flat less well. They wait for the same
-  test as other doors and windows.
+  taken from far to one side is made flat less well.
   From a photo of a room finds walls and floors by each one's average colour,
   so a patterned or picture wallpaper can come up for a plain colour; it needs
   the game's 3D files read first. From a room scan reads Apple RoomPlan scans
@@ -1341,9 +1339,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   so far, each on one tile, and their tops stay at the game table's height (80 cm
   and 50 cm) so Sims can still put things on them. Their finishes are the game's
   own floor textures or a part of your own photo. Sizes read off a photo are only
-  as good as the marks: an edge seen at an angle reads short, so check them. Made
-  tables are made and checked, but wait for a test in the game before they can go
-  in. Shelves, counters, beds, wardrobes and sofas come later.
+  as good as the marks: an edge seen at an angle reads short, so check them. A made
+  table has held a lamp in the game and kept it through a save; a Sim eating at one
+  hasn't been watched yet. Shelves, counters, beds, wardrobes and sofas come later.
 - **Decor from a photo in Make for the game** is a copy of the game's Vase
   Collection, shaped from your photo and wearing it. Round things work best
   without the photo-to-3D model: the outline is spun round, so a handle or spout

@@ -9,7 +9,11 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.22 (19 Dec 2026).
+Everything before these lines went out in 7.84 to 8.22 (19 Dec 2026).
+
+- The Lot maker's roofs, doors, windows and things now go in the game, tested in it. Roofs show from the floor above, or with the game's Roof tool.
+- The Lot maker places a bath only with a wall across one of its ends, as the game does; Lot check finds one that hasn't.
+- Tables from sizes in Make for the game now go in the game, tested in it.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -396,10 +400,17 @@ advisories for any of them (the GitHub ones for "mp4box" are GPAC's C tool, not 
 - **19 Dec sittings: two-tile things and roofs.** A bath standing free hung the game after a family moved in (r97:
   every one of the 28 baths in the shipped lots has a wall across one short end). The same bath with its end on a
   wall showed, was used, and saved and reloaded with no hang. The Lot maker now refuses a bath without that wall and
-  Lot check catches one in an older lot (`lotthings.END_WALL`); `MULTI_PART_THINGS_IN_GAME` stays off with
-  `THINGS_IN_GAME`. Beds, armoires and barbecues also stand against a wall in every shipped copy, but nothing shows
+  Lot check catches one in an older lot (`lotthings.END_WALL`). `MULTI_PART_THINGS_IN_GAME` and `THINGS_IN_GAME`
+  on in 8.23 (night sitting: a copied Base door gave the game's door menu and a Sim walked in and out through it). Beds, armoires and barbecues also stand against a wall in every shipped copy, but nothing shows
   the game needs it, so they're left free. Roofs still don't draw (gable ends only), on levelled and on flat ground
   alike, so the levelling isn't the cause; next, compare a written roof with a game-built one placed the same way.
+  **Night sitting:** the game's own gable beside ours shows and hides exactly alike (drawn with the Roof tool, or one
+  floor up in Live with walls up; hidden on the ground floor and in Build one floor up with the hand tool), so there
+  was no fault: `ROOFS_IN_GAME` on in 8.23 with a Lot maker tip. A made end table bought at its price took a lamp on
+  its top slot like the game's own end table and came back after save and reopen: `MEASURED_IN_GAME` on and OBJD out
+  of `cc_check.AWAITING_GAME_TEST` in 8.23 (a Sim eating at one not watched). Decor from a photo now has its own
+  switch, `DECOR_IN_GAME`, still off. `LEVEL_GROUND_IN_GAME` stays off: a levelled lot stood right on 19 Dec, but no
+  wall has yet been built on one in Build mode and saved and reopened (tonight's wall was on a flat lot).
 
 ## Small tidy-ups
 

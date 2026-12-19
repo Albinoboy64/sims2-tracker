@@ -10784,7 +10784,8 @@ LOTS_IN_GAME = True   # (switched on in 8.05: Sitting 1 part C, 16 Dec, the bin 
 # for ground-floor walls, floors and paint (Sitting 1 parts D and E); roofs and an upstairs keep their own switches.
 ROOMS_IN_GAME = True
 # Stage 3b roofs (Sitting 1 part F) and stage 3's second storey (part G): off until their part of the sitting.
-ROOFS_IN_GAME = False
+ROOFS_IN_GAME = True   # (switched on in 8.23: the 19 Dec night sitting set the game's own gable beside ours; both show
+# and hide alike in every view: drawn with the Roof tool or one floor up with walls up, hidden on the ground floor)
 UPSTAIRS_IN_GAME = False
 # (18 Dec 2026) Building on the gently uneven ground of the game's home templates: the lot is built on ground levelled
 # under its walls, floors and roofs as Build mode levels it (lotwalls.level_ground, r33 and r68), up to lotwalls.STEEP,
@@ -10802,11 +10803,13 @@ ROOF_COVERING = "2cdcc1f8"   # (Gray Slate, the covering "S3b roofs 2" passed wi
 LOT_MOST_WALLS, LOT_MOST_FLOORS, LOT_MOST_ROOFS = 4000, 3600, 64
 # Stage 4: doors, windows and one-tile things copied from the game's own bin lots (studio/lotthings.py). Its own switch:
 # on only once the sitting's S10 has seen a copied door and window cut their walls and Sims walk through.
-THINGS_IN_GAME = False
+THINGS_IN_GAME = True   # (switched on in 8.23: on 19 Dec a copied Base door cut its wall, gave the game's own door menu
+# and a Sim walked in and out through it)
 # (r36) things of more than one object (Base doors, most windows, beds, sofas, desks) copied whole: every part, only
 # the lead's object record. Its own switch, on only once a sitting has seen them work from both sides in the game;
 # off, only one-part things are offered.
-MULTI_PART_THINGS_IN_GAME = False
+MULTI_PART_THINGS_IN_GAME = True   # (switched on in 8.23: the two-part door above, and a two-tile bath with a short end
+# against a wall shown, used and kept through save and reload on 19 Dec; lotthings.END_WALL keeps baths that way)
 LOT_MOST_THINGS = 200
 LOT_THING_KEY = re.compile(r"([A-Za-z0-9]{1,12})/(\d{8})/(\d{1,5})")   # (pack folder / bin lot number / its set's lead)
 LOT_THING_SKIP = re.compile(r"(staircase|chimney|nullmodel|plumbob|mailbox|placeholder|fence|pool|column)")
@@ -10921,8 +10924,10 @@ def _lot_version(parts):
 
 # ---- (Phase 6 stage 5) tables from their sizes: a copy of one of the game's tables, its code byte for byte (the owner's
 # narrow exception), a new GUID and group clash-checked, a shape of the player's sizes (studio/measured.py)
-MEASURED_IN_GAME = False   # (saved only after a made table's Legacy copy test: in Buy mode, a Sim puts a plate on it
-                           # and eats there, it saves, loads and comes out with Undo; until then made and checked only)
+MEASURED_IN_GAME = True   # (switched on in 8.23: a made end table listed in Buy mode at its price, took a lamp on its
+                          # top as the game's own end table does, and both came back after saving and reopening the lot, 19 Dec)
+# (Phase 6 stage 6) decor from a photo: its own switch, off until a sitting has bought one and seen it saved and reloaded
+DECOR_IN_GAME = False
 
 
 def _table_source(planner, install):
@@ -11193,7 +11198,7 @@ def decor_info(h, sc, qs):
     from studio import measured, photoshape
     here = shape_model_here(h)
     return {"height": list(photoshape.HEIGHT), "detail": list(photoshape.BUDGET), "width": [2, 100], "price": list(measured.PRICE),
-            "tested": MEASURED_IN_GAME, "model": {"here": here, "offered": bool(SHAPE_MODEL_URL), "job": dict(_shape_job),
+            "tested": DECOR_IN_GAME, "model": {"here": here, "offered": bool(SHAPE_MODEL_URL), "job": dict(_shape_job),
                                                   "mb": round(sum(m["size"] for m in SHAPE_MODEL) / 1e6)}}
 
 
@@ -11247,14 +11252,14 @@ def decor_check(h, sc, body):
     import gamegate
     facts = gamegate.inspect_bytes(raw)
     return {"ok": rep.ok, "problems": rep.problems[:5], "size": len(raw), "resources": len(res["resources"]),
-            "height": round(res["height"] * 100), "cost": gamegate.cost([facts])["bytes"], "tested": MEASURED_IN_GAME}
+            "height": round(res["height"] * 100), "cost": gamegate.cost([facts])["bytes"], "tested": DECOR_IN_GAME}
 
 
 def decor_put(h, sc, body):
     """Put the made decor in Downloads, as tables_put."""
     from studio import dbpf_write
     _decor_asked(body, True)
-    if not MEASURED_IN_GAME:
+    if not DECOR_IN_GAME:
         return {"error": "Couldn't put it in the game: made decor waits for its test in the game first."}
     if _game_running():
         return {"error": "Couldn't put it in the game: The Sims 2 is open. Close the game, then try again."}
@@ -11964,7 +11969,7 @@ def _made_switched_on(rec):
         return DETAILS_IN_GAME and MAKEUP_IN_GAME
     return {"recolour": True, "furniture": FURNITURE_IN_GAME, "makeup": MAKEUP_IN_GAME, "eyes": EYES_IN_GAME,
             "skin": SKINS_IN_GAME, "hairstyle": HAIRSTYLES_IN_GAME, "covering": COVERINGS_IN_GAME,
-            "table": MEASURED_IN_GAME, "decor": MEASURED_IN_GAME, "accessories": ACCESSORIES_IN_GAME}.get(kind, False)
+            "table": MEASURED_IN_GAME, "decor": DECOR_IN_GAME, "accessories": ACCESSORIES_IN_GAME}.get(kind, False)
 
 
 def _made_pack_type(rec, raw):
