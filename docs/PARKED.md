@@ -9,9 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything before these lines went out in 7.84 to 8.21 (18 Dec 2026).
-
-- The Lot maker offers the last four community lot sizes (4 x 5, 5 x 4, 5 x 5 and 6 x 3), now tested in the game.
+Everything waiting here went out in 7.84 to 8.22 (19 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
