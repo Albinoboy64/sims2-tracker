@@ -2274,7 +2274,7 @@
         if (!q("#studioMaker")) { q("#makerBtn").click(); await until(() => q("#studioMaker") && typeof StudioMaker?.open === "function", "Make for the game"); }
         if (q("#mkHome") && !q("#mkHome").hidden) q("#mkHome").click();
         const card = q('#studioMaker [data-mk-kind="tables"]');
-        ok(card && /Needs a game test/.test(card.textContent), "a card in Homes, marked as needing a game test");
+        ok(card && !/Needs a game test/.test(card.textContent), "a card in Homes, ready since 8.23 (the 19 Dec night sitting)");
         card.click();
         await until(() => q("#mkTbFront"), "the tables form");
         eq(q('[data-tb="kind"]').selectedOptions[0].textContent, "End table (top at 80 cm)", "each kind with its top's height");
