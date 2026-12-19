@@ -9,10 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything before these lines went out in 7.84 to 8.23 (19 Dec 2026).
-
-- Lot maker lots on gently sloping ground now go in the game, tested in it: the ground is levelled under what you build.
-- Decor from a photo in Make for the game now goes in the game, tested in it.
+Everything waiting here went out in 7.84 to 8.24 (19 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
