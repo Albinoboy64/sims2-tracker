@@ -9,11 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything before these lines went out in 7.84 to 8.22 (19 Dec 2026).
-
-- The Lot maker's roofs, doors, windows and things now go in the game, tested in it. Roofs show from the floor above, or with the game's Roof tool.
-- The Lot maker places a bath only with a wall across one of its ends, as the game does; Lot check finds one that hasn't.
-- Tables from sizes in Make for the game now go in the game, tested in it.
+Everything waiting here went out in 7.84 to 8.23 (19 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
