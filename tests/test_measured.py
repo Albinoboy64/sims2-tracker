@@ -373,7 +373,7 @@ class Checked(unittest.TestCase):
 
     def test_downloads_save_waits_for_the_game_test(self):
         """Held back while OBJD is in AWAITING_GAME_TEST; taken out in 8.23 after the 19 Dec night sitting, so saved
-        (made decor stays off by its own switch in the server, studio_server.DECOR_IN_GAME)."""
+        (made decor has its own switch in the server, studio_server.DECOR_IN_GAME, on in 8.24)."""
         import tempfile
         from studio import cc_check as cc
         with tempfile.TemporaryDirectory() as tmp:

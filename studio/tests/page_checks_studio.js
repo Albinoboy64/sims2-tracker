@@ -2341,7 +2341,7 @@
         if (!q("#studioMaker")) { q("#makerBtn").click(); await until(() => q("#studioMaker") && typeof StudioMaker?.open === "function", "Make for the game"); }
         if (q("#mkHome") && !q("#mkHome").hidden) q("#mkHome").click();
         const card = q('#studioMaker [data-mk-kind="decor"]');
-        ok(card && /Needs a game test/.test(card.textContent), "a card in Homes, marked as needing a game test");
+        ok(card && !/Needs a game test/.test(card.textContent), "a card in Homes, ready since 8.24 (the 19 Dec late sitting)");
         card.click();
         await until(() => q("#mkDcView"), "the decor form");
         ok(q("#mkDcPut").disabled && q("#mkDcShape").disabled, "nothing to shape or put yet");

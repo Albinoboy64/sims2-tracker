@@ -10792,7 +10792,8 @@ UPSTAIRS_IN_GAME = False
 # for the plan, its 3D view, Check and Scene alike. Off, a lot that needed levelling waits to go in the game (the lot
 # bin, with a family, or as a Sims2Pack) and only perfectly flat lots go in. On once a sitting has placed a levelled lot
 # from the bin and seen its walls stand on the ground, nothing floating or buried, and Build mode add to it.
-LEVEL_GROUND_IN_GAME = False
+LEVEL_GROUND_IN_GAME = True   # (switched on in 8.24: on 19 Dec late a levelled lot placed from the bin stood on the
+# ground; Build mode added a wall and floor beside it, and all of it came back after saving and reopening)
 # The four community sizes (4 x 5, 5 x 4, 5 x 5, 6 x 3) whose templates were saved from a played lot: offered once
 # lots.without_leftovers takes out what that lot left (r25), after a sitting has placed and opened one of each.
 LEFTOVER_SIZES_IN_GAME = True   # (switched on in 8.22: one of each placed from the bin in Strangetown and opened, 19 Dec)
@@ -10926,8 +10927,9 @@ def _lot_version(parts):
 # narrow exception), a new GUID and group clash-checked, a shape of the player's sizes (studio/measured.py)
 MEASURED_IN_GAME = True   # (switched on in 8.23: a made end table listed in Buy mode at its price, took a lamp on its
                           # top as the game's own end table does, and both came back after saving and reopening the lot, 19 Dec)
-# (Phase 6 stage 6) decor from a photo: its own switch, off until a sitting has bought one and seen it saved and reloaded
-DECOR_IN_GAME = False
+# (Phase 6 stage 6) decor from a photo: its own switch, on once a sitting had bought one and seen it saved and reloaded
+DECOR_IN_GAME = True   # (switched on in 8.24: a made jug listed under Sculptures at its price, put down on a lot,
+                       # and still there after saving and a full restart of the game, 19 Dec late)
 
 
 def _table_source(planner, install):

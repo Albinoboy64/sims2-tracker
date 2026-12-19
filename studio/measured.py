@@ -24,7 +24,7 @@ shape from the player's photo (studio/photoshape.py: turned from an outline, or 
 (the game sculpture's matte one) wearing the photo as a picture of its own.
 
 Tables switched on in 8.23 (studio_server.MEASURED_IN_GAME, OBJD out of cc_check.AWAITING_GAME_TEST) after the
-19 Dec night sitting; decor stays off (studio_server.DECOR_IN_GAME) until its own; cc_check.check_object reads a made table on
+19 Dec night sitting; decor followed in 8.24 by its own switch (studio_server.DECOR_IN_GAME, 19 Dec late sitting); cc_check.check_object reads a made table on
 its own terms."""
 import math
 import re

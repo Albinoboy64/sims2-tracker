@@ -1271,11 +1271,11 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 
 - **Building in the Lot maker:** ground-floor rooms, walls, floors, paint, roofs,
   doors, windows and things go in the lot bin; a lot with an upstairs is drawn and
-  checked, but can't go in until that has been tested in the game. Rooms go on ground that isn't too steep, at least 2 tiles from the lot's
+  checked, but can't go in yet: in the game, a made two-storey lot with a family on
+  it stopped responding twice (once just after moving in, once on saving), so it
+  waits until the cause is found. Rooms go on ground that isn't too steep, at least 2 tiles from the lot's
   sides and back and a tile back from the street, as near as the game's own lots build walls. Gentle slopes are
-  levelled under what you build, as Build mode levels them; a lot that needed levelling can be drawn, shown in 3D,
-  checked and used in Scene, but goes in the lot bin only once levelling has been tested in the game. Build on the
-  flat part of the lot to put one in now. One storey can go above
+  levelled under what you build, as Build mode levels them. One storey can go above
   the ground floor, over its rooms and floors; foundations and stairs come
   later, so for now an upstairs can only be reached once you add stairs in the
   game. Room sizes printed on a floor plan are read with Windows' own text reading, which needs the English
@@ -1347,8 +1347,7 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   without the photo-to-3D model: the outline is spun round, so a handle or spout
   becomes a ring. The photo-to-3D model (514 MB, got once from the decor panel)
   needs a graphics card that Edge can use (WebGPU), and the back of
-  the shape is its guess. The back of the picture is the front mirrored. Made
-  decor waits for a test in the game before it can go in.
+  the shape is its guess. The back of the picture is the front mirrored.
 
 - **Paintings in Make for the game:** a photo goes only in the game's flat
   paintings, posters and tapestries (28 of them). Masks, fish reliefs and other

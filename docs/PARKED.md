@@ -9,7 +9,10 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.23 (19 Dec 2026).
+Everything before these lines went out in 7.84 to 8.23 (19 Dec 2026).
+
+- Lot maker lots on gently sloping ground now go in the game, tested in it: the ground is levelled under what you build.
+- Decor from a photo in Make for the game now goes in the game, tested in it.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -407,6 +410,18 @@ advisories for any of them (the GitHub ones for "mp4box" are GPAC's C tool, not 
   of `cc_check.AWAITING_GAME_TEST` in 8.23 (a Sim eating at one not watched). Decor from a photo now has its own
   switch, `DECOR_IN_GAME`, still off. `LEVEL_GROUND_IN_GAME` stays off: a levelled lot stood right on 19 Dec, but no
   wall has yet been built on one in Build mode and saved and reopened (tonight's wall was on a flat lot).
+  **Late sitting (19 Dec, 22:30-22:51):** lot A (room over the bump, levelled) placed from the bin; Build mode added a
+  wall and a 2 x 5 floor beside it; saved, back to the neighbourhood, reopened: all there. `LEVEL_GROUND_IN_GAME` on in
+  8.24. A made jug bought under Decorative > Sculptures at §60 ("Environment: 2"), put down in lot A, saved, and still
+  there after a full restart of the game (lot value up by §60): `DECOR_IN_GAME` on in 8.24. Upstairs: stairs added in
+  Build mode to B2 (bath at wall, two storeys), the game cut the hole; the Cookes (one Sim) moved in for §8,921; Julien
+  walked in, up the stairs, stood on the upper floor and came back down, but **the game stopped responding on Save**
+  (one core busy, 514 MB flat, nothing written for over a minute: the 19 Dec afternoon hang's signature, that time
+  just after moving into lot B). Dumps `sit-19dec-late\B2-save-hang-1/2.dmp` with the lot as moved into. One-storey
+  made lots with a family (Ac, 19 Dec night) saved fine, so the hang follows the two-storey lot: `UPSTAIRS_IN_GAME`
+  stays off, for research (what the second storey's records lack when Sims are on the lot). A Sim eating at a made
+  table wasn't tried: end tables have no eating place in the game (Sims put things down on them), so a made low table
+  by a sofa would be the check.
 
 ## Small tidy-ups
 

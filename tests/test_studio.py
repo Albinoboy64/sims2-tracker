@@ -4504,7 +4504,7 @@ class StudioRoutes(TempCase):
 
     def test_made_decor_routes(self):
         """(Phase 6 stage 6) decor from a photo: its shape for the page to draw, made and checked by Check, Put refused
-        while MEASURED_IN_GAME is off, saved and recorded once it's on; the model offered only when its files are here
+        while DECOR_IN_GAME is off, saved and recorded with it on (8.24); the model offered only when its files are here
         and match; requests the page never sends refused, and a table request can't ask for decor."""
         import base64 as b64
         import test_measured as tm
@@ -4528,7 +4528,7 @@ class StudioRoutes(TempCase):
                 mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: tm.world()), \
                 mock.patch.object(studio, "_game_running", lambda: False):
             info = self.req("GET", "/api/studio/decor.json?hood=x")[1]
-            self.assertEqual((info["height"], info["detail"], info["tested"]), ([5, 200], [200, 2000], False))
+            self.assertEqual((info["height"], info["detail"], info["tested"]), ([5, 200], [200, 2000], True), "on since 8.24")
             self.assertEqual((info["model"]["here"], info["model"]["offered"]), (False, True), "no model here, and offered (models-2)")
             self.assertEqual(self.req("GET", "/api/studio/decor/model?file=decoder.onnx")[0], 404)
             got = self.req("POST", "/api/studio/decor/shape", ask)[1]
@@ -4550,13 +4550,12 @@ class StudioRoutes(TempCase):
             table = {"hood": "x", "kind": "decor", "width": 60, "depth": 45, "top": 4, "leg": 5, "base": "four", "price": 150,
                      "top_finish": "a", "frame_finish": "b"}
             self.assertEqual(self.req("POST", "/api/studio/tables/check", table)[0], 400, "decor isn't a table")
-            self.assertFalse(studio.DECOR_IN_GAME)
-            with mock.patch.object(studio, "MEASURED_IN_GAME", True):   # (tables on doesn't let decor in: 8.23)
+            self.assertTrue(studio.DECOR_IN_GAME)   # (8.24, the 19 Dec late sitting)
+            with mock.patch.object(studio, "DECOR_IN_GAME", False):   # (as before 8.24: tables on doesn't let decor in)
                 self.assertIn("made decor waits for its test", self.req("POST", "/api/studio/decor/put", ask)[1]["error"])
-            with mock.patch.object(studio, "DECOR_IN_GAME", True):
-                with mock.patch.object(cc_check, "AWAITING_GAME_TEST", cc_check.AWAITING_GAME_TEST | {cc_check.T["OBJD"]}):
-                    self.assertIn("a made table or decor goes into the game only after", self.req("POST", "/api/studio/decor/put", ask)[1]["error"])
-                got = self.req("POST", "/api/studio/decor/put", ask)[1]
+            with mock.patch.object(cc_check, "AWAITING_GAME_TEST", cc_check.AWAITING_GAME_TEST | {cc_check.T["OBJD"]}):
+                self.assertIn("a made table or decor goes into the game only after", self.req("POST", "/api/studio/decor/put", ask)[1]["error"])
+            got = self.req("POST", "/api/studio/decor/put", ask)[1]
             self.assertEqual(got["file"], "Sims 2 Tracker Painted jug decor.package", got)
             self.assertEqual([r["kind"] for r in made.manifest()["made"]], ["decor"])
             self.assertIn("decor", studio.MADE_KINDS)
@@ -4924,10 +4923,11 @@ class StudioRoutes(TempCase):
             got = self.req("POST", "/api/studio/lots/check", dict(ask, plan=on_bump))[1]
             self.assertTrue(got["ok"], got)
             self.assertTrue(self.req("POST", "/api/studio/lots/preview", dict(ask, plan=on_bump))[1]["uneven"])
-            for route in ("put", "sims2pack"):
-                self.assertIn("on sloping ground go in the game only after", self.req("POST", "/api/studio/lots/" + route, dict(ask, plan=on_bump))[1]["error"])
-            with mock.patch.object(studio, "LEVEL_GROUND_IN_GAME", True):
-                self.assertIn("token", self.req("POST", "/api/studio/lots/sims2pack", dict(ask, plan=on_bump))[1])
+            self.assertTrue(studio.LEVEL_GROUND_IN_GAME)   # (8.24, the 19 Dec late sitting)
+            with mock.patch.object(studio, "LEVEL_GROUND_IN_GAME", False):   # (as before 8.24)
+                for route in ("put", "sims2pack"):
+                    self.assertIn("on sloping ground go in the game only after", self.req("POST", "/api/studio/lots/" + route, dict(ask, plan=on_bump))[1]["error"])
+            self.assertIn("token", self.req("POST", "/api/studio/lots/sims2pack", dict(ask, plan=on_bump))[1])
             steep = tl.built_template(bumps={(20, 15): 1.0})   # (more than lotwalls.STEEP: dark, and refused)
             self.assertEqual(sorted(studio._lot_ground(steep, 40, 30)), [[19, 14], [19, 15], [20, 14], [20, 15]])
             nope = dict(plan, walls=plan["walls"][:-1] + [plan["walls"][-1][:5] + ["2cc64251"]])
