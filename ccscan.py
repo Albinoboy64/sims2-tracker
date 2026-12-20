@@ -1084,6 +1084,7 @@ def read_package(path):
             return {**rec, "state": "crash" if e.why == "crash" else "broken", "why": _words(e)}
         rec["twice"] = _twice(read, total, entries)
         guids, needs, big_tex, big_mesh, seen = {}, [], [], [], set()
+        left = 2 * total + PART_BYTES
         for t, g, i, i2, off, sz, comp in entries:
             if (t, g, i, i2) in seen:    # a part listed twice: the game reads only one copy (follow-up 1)
                 continue
@@ -1093,10 +1094,13 @@ def read_package(path):
                 continue
             if t not in WANTED and t not in (T["3IDR"], T["MATSHAD"]):
                 continue
+            if sz > MAX_PART and comp:   # a compressed part holds at most 16 MB: this one can't be real
+                rec["bad"] += 1
+                continue
+            left -= sz
+            if left < 0:                 # far more to read than the file holds: its index is made up
+                return {**rec, "state": "too_big"}
             if sz > MAX_PART:
-                if comp:                 # a compressed part holds at most 16 MB: this one can't be real
-                    rec["bad"] += 1
-                    continue
                 d = hashlib.blake2b(digest_size=12)
                 for o in range(off, off + sz, CHUNK):
                     d.update(read(o, min(CHUNK, off + sz - o)))
@@ -1148,6 +1152,8 @@ def _part_digest(read, total, off, sz):
     return d.hexdigest()
 
 
+PART_BYTES = 256 << 20   # parts read in one file beyond twice its size: an index listing one place under many
+                         # keys can't make a check read for minutes (audit 20 Dec)
 TWICE_COPIES, TWICE_BYTES = 16, 256 << 20   # most copies of one part, and bytes in one file, hashed (audit P9)
 
 

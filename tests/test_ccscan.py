@@ -242,6 +242,19 @@ class ScanTests(TempCase):
         self.assertEqual(ccscan._twice(lambda o, n: (got.append(n), data[o:o + n])[1], 1000, three)[0][4], False)
         self.assertEqual(sum(got), 20, "stopped at the first copy that differs")
 
+    def test_one_place_listed_under_many_keys_isnt_read_for_minutes(self):
+        """(audit 20 Dec) 400 keys all pointing at one 1 MB place read 400 MB; a crafted file could take minutes."""
+        import struct
+        big = 1 << 20
+        head = bytearray(96)
+        head[:4] = b"DBPF"
+        struct.pack_into("<II", head, 4, 1, 1)
+        struct.pack_into("<2I", head, 0x24, 400, 96 + big)
+        struct.pack_into("<I", head, 0x3C, 1)
+        index = b"".join(struct.pack("<5I", T["BHAV"], 1, k, 96, big) for k in range(400))
+        self.write("many.package", bytes(head) + bhav("Same").ljust(big, b"\0") + index)
+        self.assertEqual(ccscan.read_package(os.path.join(self.dl, "many.package"))["state"], "too_big")
+
     def test_a_shape_whose_material_is_missing(self):
         _, mi, mi2 = ccscan.name_key("##0x1c050000!dress_red", T["TXMT"])
         self.put("dress.package", [(T["SHPE"], 0x1C050000, 0xFF000020, shpe("dress_shpe", [("body", "##0x1c050000!dress_red"),
