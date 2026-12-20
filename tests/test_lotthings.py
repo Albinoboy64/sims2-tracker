@@ -187,6 +187,57 @@ class Offers(unittest.TestCase):
                           60: ("window", [60, 61], "windowtall", [(0, 0), (0, -1)])})
         self.assertEqual(lt.offers(multi_lot()), {})
 
+    def test_a_dead_objects_leftover_record(self):
+        """(r101, 20 Dec) the game keeps a deleted object's state record and gives its id to a later object, which
+        writes its own kind: where an id has both, its definition says which is live (a multi-tile tile, the XMTO;
+        otherwise the XOBJ). Id 70 holds a leftover XMTO naming a lead 71 that isn't there, and a live XOBJ."""
+        tiles = {SOFA: True, WIN2: True, LONE: False}
+        got = lt.offers(multi_lot(), multi=True, tiles=tiles)
+        self.assertEqual({k: (v["kind"], v["ids"], v["model"]) for k, v in got.items()},
+                         {50: ("thing", [50, 51, 52], "sofamoderne"), 60: ("window", [60, 61], "windowtall"),
+                          70: ("thing", [70], "bedcheap")})
+        self.assertEqual(got[70]["records"], {70: lt.T_XOBJ})
+        self.assertEqual(got[50]["records"], {50: lt.T_XMTO, 51: lt.T_XMTO, 52: lt.T_XMTO})
+        # (a definition the game's objects don't have, as custom content: which record is live isn't sure)
+        self.assertEqual(sorted(lt.offers(multi_lot(), multi=True, tiles={SOFA: True, WIN2: True})), [50, 60])
+        # (without the game's definitions, as before: the XMTO)
+        self.assertEqual(sorted(lt.offers(multi_lot(), multi=True)), [50, 60])
+        lot, _ = room_lot(173)
+        new = {(t, i): d for t, _, i, _, d in lt.place_things(lot, [{"src": multi_lot(), "level": 0, "lead": 70, "x": 13,
+                                                                        "y": 13, "direction": 2}], True, tiles)}
+        made = [k for k in new if k[0] in lt.STATES and k not in {(t, i) for t, _, i, _, _ in lot}]
+        self.assertEqual([k[0] for k in made], [lt.T_XOBJ], "the live record is the one copied")
+
+    def test_multi_tile_definitions(self):
+        """(r101) an OBJD's u16 at 84 is its multi-tile group and at 86 its tile, 0xFFFF for the hidden master."""
+        def objd(group, tile):
+            d = bytearray(0x80)
+            struct.pack_into("<HH", d, 84, group, tile)
+            return bytes(d)
+        self.assertEqual([lt.multi_tile(objd(*w)) for w in ((0, 0), (3, 0), (3, 0x0100), (3, 0xFFFF))], [False, True, True, False])
+        self.assertIsNone(lt.multi_tile(bytes(80)))
+
+    def test_the_games_definitions_are_read_from_every_pack(self):
+        import os
+        import tempfile
+        from studio import studio_server as ss
+        with tempfile.TemporaryDirectory() as root:
+            def objd(name, guid, group, tile):
+                d = bytearray(helpers.objd(name, guid))
+                struct.pack_into("<HH", d, 84, group, tile)
+                return bytes(d)
+            for pack, rows in (("Base", [("Bed", 0x111, 2, 0x0100), ("Master", 0x222, 2, 0xFFFF)]), ("EP1", [("Chair", 0x333, 0, 0)])):
+                helpers.package(os.path.join(root, pack, "TSData", "Res", "Objects", "objects.package"),
+                                [(helpers.T["OBJD"], 0x7F000001, n, objd(*r), False) for n, r in enumerate(rows)])
+            helpers.package(os.path.join(root, "SP5", "TSData", "Res", "StuffPack", "Objects", "SPObjects.package"),
+                            [(helpers.T["OBJD"], 0x7F000002, 1, objd("Rug", 0x444, 2, 2), False)])   # (a stuff pack's own place)
+            os.makedirs(os.path.join(root, "EP2", "TSData", "Res", "Objects", "objects.package"))   # (not a file)
+            ss._OBJD_TILES.clear()
+            try:
+                self.assertEqual(ss._objd_tiles(root), {0x111: True, 0x222: False, 0x333: False, 0x444: True})
+            finally:
+                ss._OBJD_TILES.clear()
+
     def test_versions(self):
         self.assertEqual([lt.fields_of(v) for v in (171, 173, 177, 178, 190, 197, 213, 214, 216)], [88, 88, 88, 98, 103, 108, 113, 114, 114])
         self.assertTrue(lt.fits(173, 171))       # (the same 88 fields)

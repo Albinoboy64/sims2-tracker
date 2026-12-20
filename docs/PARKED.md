@@ -9,7 +9,10 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.26 (20 Dec 2026).
+Everything before these lines went out in 7.84 to 8.26 (20 Dec 2026).
+
+- The Lot maker's Things list has about 330 more of the game's own things. A deleted object's old record in the game's
+  lots had hidden them.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -434,9 +437,13 @@ advisories for any of them (the GitHub ones for "mp4box" are GPAC's C tool, not 
   parts before leads, except 4 game-made parts in the upstairs save, which saved fine. `UPSTAIRS_IN_GAME` on in 8.26.
   **r101 (20 Dec):** those 4 were leftover XMTO records of a deleted jump rope whose ids the game reused; read by
   definition (XMTO only for a multi-tile OBJD), all 340 Legacy lot files store every part before its lead, so 8.25's
-  order is the game's own and no Lot check warning is needed. Left for later: `lotthings._state_of` takes XMTO first,
-  which misreads reused ids on played lots (false refusals, and `offers` might copy a ghost part from shipped lots);
-  choose by definition, XMTO first only for custom content, and check what place_things does with an id holding both.
+  order is the game's own and no Lot check warning is needed. Done 20 Dec: `lotthings.offers` now picks each id's live
+  record by its definition (`studio_server._objd_tiles`: 11,649 OBJDs from every pack's objects.package and the stuff
+  packs' SPObjects.package, about 2.5 s once), and place_things copies that record only. On the 60 shipped bin lots
+  this offers 4,201 things instead of 3,868 (334 single things a leftover XMTO had hidden); one is held back, EP4
+  lot 6's two-tile paw door, as a leftover XMTO there belongs to Santa Cookies, whose definition isn't in any
+  objects package (not sure, so not offered). Two modular stairs in Base lot 12 lose a leftover part, but stairs aren't
+  offered. place_things gives new ids above every record's id, so it never lands on a leftover.
 
 ## Small tidy-ups
 

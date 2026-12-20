@@ -10890,6 +10890,42 @@ def _lot_bin_parts(path):
     return [(e[0], e[1], e[2], e[3], p.data(e)) for e in p.entries]
 
 
+_OBJD_TILES = {}
+
+
+def _objd_tiles(install):
+    """{GUID: lotthings.multi_tile} of the object definitions (OBJD) in every pack's objects package
+    (TSData\\Res\\Objects\\objects.package, and a stuff pack's TSData\\Res\\StuffPack\\Objects\\SPObjects.package), so
+    lotthings.offers can tell a lot's live state record from a dead object's leftover (r101). Kept for the files as
+    they are; an unreadable package is left out."""
+    import dbpf
+    from studio import lotthings, measured
+    files = []
+    for pack in sorted(os.listdir(install)) if os.path.isdir(install) else ():
+        for f in (os.path.join(install, pack, "TSData", "Res", "Objects", "objects.package"),
+                  os.path.join(install, pack, "TSData", "Res", "StuffPack", "Objects", "SPObjects.package")):
+            if re.fullmatch(r"[A-Za-z0-9]{1,12}", pack) and os.path.isfile(f):
+                files.append(f)
+    key = tuple((f, os.path.getsize(f), os.path.getmtime(f)) for f in files)
+    with _lock:
+        if _OBJD_TILES.get("key") == key:
+            return _OBJD_TILES["got"]
+    got = {}
+    for f in files:
+        try:
+            p = dbpf.Package(f)
+            for e in p.of_type(measured.T_OBJD):
+                d = p.data(e)
+                if len(d) >= 88:
+                    got.setdefault(measured.guid_of(d), lotthings.multi_tile(d))
+        except (OSError, ValueError, struct.error, dbpf.Damaged):
+            continue
+    with _lock:
+        _OBJD_TILES.clear()
+        _OBJD_TILES.update(key=key, got=got)
+    return got
+
+
 def _lot_offers(install):
     """{key: {"kind", "model", "guid", "version", "path", "lead"}} of the things the game's own bin lots can give
     (lotthings.offers; LOT_THING_SKIP's kinds left out: stairs, chimneys and the like need more than one tile or the
@@ -10901,10 +10937,10 @@ def _lot_offers(install):
     with _lock:
         if _LOT_OFFERS.get("key") == key:
             return _LOT_OFFERS["got"]
-    got = {}
+    got, tiles = {}, _objd_tiles(install)
     for (pack, num), f in sorted(files.items()):
         try:
-            offered = lotthings.offers(_lot_bin_parts(f), MULTI_PART_THINGS_IN_GAME)
+            offered = lotthings.offers(_lot_bin_parts(f), MULTI_PART_THINGS_IN_GAME, tiles)
         except (OSError, ValueError, struct.error, dbpf.Damaged, lotthings.Bad):
             continue
         for lead, o in offered.items():
@@ -11605,7 +11641,8 @@ def _lot_build(h, sc, body, doing, for_game=False):
                         sources[o["path"]] = _lot_bin_parts(o["path"])
                     want.append({"src": sources[o["path"]], "lead": o["lead"], "x": x[1], "y": x[2], "direction": x[3], "level": x[4]})
                 try:
-                    lot["resources"] = lotthings.place_things([tuple(r) for r in lot["resources"]], want, MULTI_PART_THINGS_IN_GAME)
+                    lot["resources"] = lotthings.place_things([tuple(r) for r in lot["resources"]], want, MULTI_PART_THINGS_IN_GAME,
+                                                              _objd_tiles(install))
                 except lotthings.Bad as e:
                     return {"error": "Couldn't %s: %s." % (doing, e)}
             return lot, parts, made

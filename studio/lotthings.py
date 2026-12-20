@@ -342,21 +342,46 @@ KIND_DOOR, KIND_WINDOW = {1, 4}, {160, 161, 164}   # (field 13's low byte on the
 MOST_PARTS = 16
 
 
-def _state_of(by, oid):
-    """(type, bytes) of an object's state record: its XMTO when it has one (r36: where an id has both, the XMTO is the
-    live one and the XOBJ a leftover), else its XOBJ; None if neither."""
-    return next(((t, by[(t, oid)]) for t in (T_XMTO, T_XOBJ) if (t, oid) in by), None)
+def multi_tile(objd):
+    """(r101) Whether a game object definition (OBJD) is one tile of a multi-tile object: its u16 at byte 84 (the
+    multi-tile group) set and its u16 at 86 (the tile) not 0xFFFF (the hidden master's). None if it's too short."""
+    if len(objd) < 88:
+        return None
+    group, tile = struct.unpack_from("<HH", objd, 84)
+    return group != 0 and tile != 0xFFFF
 
 
-def offers(parts, multi=False):
+def _state_of(by, oid, tiled=None):
+    """(type, bytes) of an object's state record, None if it has none. Where an id has both an XMTO and an XOBJ, one is
+    a dead object's leftover: the game keeps a deleted object's record and gives its id to a later object, which
+    writes its own kind (r101). tiled: whether the id's definition is a multi-tile tile (multi_tile), so the XMTO is
+    the live one, or not, so the XOBJ is; None when that isn't known: the XMTO, as r36 first read the shipped lots."""
+    x, o = by.get((T_XMTO, oid)), by.get((T_XOBJ, oid))
+    if x is not None and (o is None or tiled is not False):
+        return T_XMTO, x
+    return (T_XOBJ, o) if o is not None else None
+
+
+def _lead_of(t, d, version, oid):
+    """The lead a state record names (an XMTO's last i16, else field 19; 0 is itself), or None if it doesn't read."""
+    try:
+        return (_h(d, len(d) - 2) if t == T_XMTO else field(d, read_state(d, version), F_LEAD)) or oid
+    except (Bad, struct.error, IndexError):
+        return None
+
+
+def offers(parts, multi=False, tiles=None):
     """The things a shipped bin lot can give, by its set's lead: {lead id: {"ids": [lead, parts...], "guid",
     "model", "kind": "door" | "window" | "thing", "version": the lot's (fits says where it can go), "parts":
     [(dx, dy) of each id from the lead on the lot], "direction": the lead's}}. Only whole sets that read, run only
     their own code and name only themselves, each part on one tile (array 0xC), the lead with a model, and not
     slotted on another thing (r36). A set is its lead and every object naming it (an XMTO's last i16, else field 19);
     only the lead needs an object (OBJT) record, and a part's leftover one is never read. multi False: one-part sets
-    only, so Base doors and most windows, beds and sofas wait (MULTI_PART_THINGS_IN_GAME)."""
-    by = _lot_records(parts)
+    only, so Base doors and most windows, beds and sofas wait (MULTI_PART_THINGS_IN_GAME). tiles: {GUID: multi_tile}
+    of the game's objects (r101), which says which of an id's two records is live; an id with both whose definition
+    isn't in it (custom content) isn't sure, so nothing it could belong to is offered. None: the XMTO, as before. Each
+    offer's "records" names the record type read for each id, for place_things."""
+    by, tiled_defs = _lot_records(parts), tiles
     try:
         om = read_objm(by[(T_OBJM, 1)])
         ot = read_objt(by[(T_OBJT, 0)] if (T_OBJT, 0) in by else next(d for (t, _), d in by.items() if t == T_OBJT))
@@ -376,7 +401,13 @@ def offers(parts, multi=False):
             tiles[oid] = tiles.get(oid, 0) + 1
     sets, states, broken = {}, {}, set()
     for oid in live:
-        got = _state_of(by, oid)
+        tiled = None
+        if tiled_defs is not None and (T_XMTO, oid) in by and (T_XOBJ, oid) in by:
+            tiled = tiled_defs.get(defs.get(live[oid]))
+            if tiled is None:   # (r101: not sure which is live, so neither set it might be part of is offered)
+                broken |= {oid} | {_lead_of(t, by[(t, oid)], om["version"], oid) for t in (T_XMTO, T_XOBJ)}
+                continue
+        got = _state_of(by, oid, tiled)
         if got is None:
             continue
         t, d = got
@@ -393,7 +424,7 @@ def offers(parts, multi=False):
         sets.setdefault(lead, []).append(oid)
     out = {}
     for lead, ids in sets.items():
-        if lead not in states or lead in broken or (T_OBJECT, lead) not in by or len(ids) > (MOST_PARTS if multi else 1):
+        if lead not in states or lead in broken or broken & set(ids) or (T_OBJECT, lead) not in by or len(ids) > (MOST_PARTS if multi else 1):
             continue
         if states[lead][2] == T_XMTO and len(ids) == 1:   # (a multi-tile object's lead with no part read: not whole)
             continue
@@ -434,7 +465,7 @@ def offers(parts, multi=False):
         model = _model(by[(T_OBJECT, lead)])
         if model:   # (a thing with no model is one of the game's unseen helpers)
             out[lead] = {"ids": ids, "guid": defs[live[lead]], "model": model, "kind": kind, "version": om["version"],
-                         "parts": offs, "direction": facing}
+                         "parts": offs, "direction": facing, "records": {i: states[i][2] for i in ids}}
     return out
 
 
@@ -566,13 +597,14 @@ def _cell(a, level, x, y):
     return level * a["w"] * a["h"] + x * a["h"] + y
 
 
-def place_things(parts, things, multi=False):
+def place_things(parts, things, multi=False, tiles=None):
     """The lot's parts with things copied in. parts: the made lot's (type, group, instance, instance-high, bytes);
     things: [{"src": a shipped bin lot's parts, "lead": its set's lead id there, "x", "y" (the lead's tile), "level",
     "direction"}]. Each is checked: offered (offers, with multi), every part on the lot and on a tile no other thing
     takes, a door or window with a wall on the edge (WALL_EDGE) of each part on the lead's side of it, a thing with
     no wall between its parts, a bath (END_WALL) with a wall across one of its ends, at most MAX_THINGS. Each part goes to the lead's tile plus its offset turned with the
-    lead (r36); only the lead's object (OBJT) record is copied. Bad, in words for the player, if any isn't."""
+    lead (r36); only the lead's object (OBJT) record is copied, and of each id's state records only the live one
+    (offers, with tiles). Bad, in words for the player, if any isn't."""
     from studio import lotwalls
     if not things:
         return list(parts)
@@ -598,7 +630,7 @@ def place_things(parts, things, multi=False):
         src = th["src"]
         key = id(src)
         if key not in offered:
-            offered[key] = (offers(src, multi), _lot_records(src))
+            offered[key] = (offers(src, multi, tiles), _lot_records(src))
         offer, by = offered[key]
         o = offer.get(th["lead"])
         if not o:
@@ -642,7 +674,8 @@ def place_things(parts, things, multi=False):
             defs[di] = by_guid[g]
         mine = []
         for old, (x, y) in zip(o["ids"], spots):
-            t, d = _state_of(by, old)
+            t = o["records"][old]
+            d = by[(t, old)]
             if (level, x, y) in used:
                 raise Bad("thing %d is on a tile another thing takes" % (n + 1))
             c = _cell(cells, level, x, y)
