@@ -1907,6 +1907,8 @@
       window.fetch = (u, o, ...a) => {
         if (String(u) === "/api/studio/lots/keep") { const b = JSON.parse(o.body); kept.push(b); return reply({id: b.id || "aaaaaaaaaaaaaaaa", saved: 1}); }
         if (String(u) === "/api/studio/lots/plan") return reply({lot: {kind: "home", width: 20, depth: 20, name: "Small", description: "", plan: {walls: [], floors: [[11, 11, "8d5b8978"]], roofs: [], things: []}}});
+        if (String(u).startsWith("/api/studio/lots/start.json")) return reply({plans: [...(kept.length ? [{id: "aaaaaaaaaaaaaaaa", name: "", kind: "home", width: 30, depth: 30, saved: 2, walls: 10}] : []),
+                                                                                  {id: "bbbbbbbbbbbbbbbb", name: "Small", kind: "home", width: 20, depth: 20, saved: 1, walls: 0}], made: [], next: 1});
         return realFetch(u, o, ...a);
       };
       window.confirm = m => { asked.push(m); return false; };
@@ -1917,10 +1919,11 @@
         q('#studioLots [data-lm-size="30x30"]').click();
         const at = (x, y) => { const r = cv().getBoundingClientRect(); return {bubbles: true, button: 0, pointerId: 1, clientX: r.left + (x + 1) * L.pt, clientY: r.top + (y + 1) * L.pt}; };
         cv().dispatchEvent(new PointerEvent("pointerdown", at(12.5, 12.5))); cv().dispatchEvent(new PointerEvent("pointermove", at(15.5, 14.5))); cv().dispatchEvent(new PointerEvent("pointerup", at(15.5, 14.5)));
-        L.plans = [{id: "bbbbbbbbbbbbbbbb", name: "Small", kind: "home", width: 20, depth: 20, saved: 1, walls: 0}];
+        L.plans = [];
         q("#lmHome").click();   // (at once: before the 1.5 s keep)
         await until(() => kept.length, "the room kept on going back to the start");
         eq(kept[0].lot.width, 30, "the lot as it was");
+        await until(() => q('[data-lm-plan="aaaaaaaaaaaaaaaa"]'), "the lot just kept listed under Lots you're making (it wasn't until the Lot maker opened again)");
         await until(() => q('[data-lm-plan="bbbbbbbbbbbbbbbb"]'), "the other lot listed");
         q('[data-lm-plan="bbbbbbbbbbbbbbbb"]').click();
         await until(() => L.planId === "bbbbbbbbbbbbbbbb" || asked.length, "the other lot open");

@@ -222,6 +222,14 @@
     })();
     return keepRun;
   }
+  async function plansAgain() {   // (Lots you're making, read again: a lot kept since the Lot maker opened is listed)
+    try {
+      const r = await api("/api/studio/lots/start.json?hood=" + encodeURIComponent(L.hood));
+      if (r.error) return;
+      L.plans = r.plans || []; L.made = r.made; L.next = r.next;
+    } catch (e) { return; }
+    if (L.open && !L.start) draw();
+  }
   function fromLot(p) {   // (a kept plan, in the lot's tiles, back on the plan: planOut the other way)
     const up = [newStorey(), newStorey()], back = (a, b) => [L.w - b, L.d - a];
     for (const x of p.walls || []) {
@@ -1787,7 +1795,11 @@
       if (!t || t.disabled) return;
       const ds = t.dataset;
       if (t.id === "lmClose") return close();
-      if (t.id === "lmHome") { if (keepT) keep(); L.start = null; L.err = ""; return draw(); }   // (the last change kept first: audit 20 Dec)
+      if (t.id === "lmHome") {   // (the last change kept first, then the list read again so it shows there: audit 20 Dec)
+        const kept = keep(); L.start = null; L.err = ""; draw();
+        kept.then(plansAgain);
+        return;
+      }
       if (t.id === "lmHealthGo") return healthCheck();
       if (t.id === "lmHistGo") return historyOpen(+$l("#lmHistLot").value);
       if (t.id === "lmHistClose") { closeHistView(); HI.lot = null; HI.cv = null; return draw(); }
