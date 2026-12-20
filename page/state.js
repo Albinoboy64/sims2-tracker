@@ -459,7 +459,7 @@ function kindWhy(k, {live, maxis, busy}) {
   if (k !== "backup" && gameOpen) return CLOSE_FIRST;
   return "";
 }
-/* A Fresh Maxis Start for a neighbourhood that's only stored (nothing in the game to store first). */
+/* A Fresh Maxis start for a neighbourhood that's only stored (nothing in the game to store first). */
 async function hoodFresh(home) {
   const x = storedOnly.find(s => s.home === home) || {}, nm = esc(x.name || "this neighbourhood");
   const ok = await ask({title: `Fresh Maxis start for ${x.name || "this neighbourhood"}`, ok: "Copy in a fresh one",
