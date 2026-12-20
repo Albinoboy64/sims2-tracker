@@ -337,6 +337,14 @@ class Checked(unittest.TestCase):
         dl = world(downloads={(measured.T_BHAV, g, 0x1000, 0): "someone's.package"})
         self.assertIn("object group", checked(self.res, dl).problems[0])
 
+    def test_a_scene_part_clashing_in_another_group_refused(self):
+        """(audit 20 Dec) the made table's own model, mesh and materials were checked only against the same group, but
+        the game finds them by name in any group, as it does every made resource."""
+        mat = self.of(self.res, T["TXMT"])
+        wld = world()
+        wld._game_ti.add(cc_check._k2(mat[0], mat[2]))
+        self.assertIn("same ID as one of the game's own", checked(self.res, wld).problems[0])
+
     def test_model_and_files_refused(self):
         def shape(res):
             r = self.of(res, T["SHPE"]); r[4] = r[4].replace(b"groundshadow", b"groundshadoX")

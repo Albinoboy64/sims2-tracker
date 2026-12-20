@@ -2206,7 +2206,9 @@ def _check_made_object(raw, world, entries, rep):
     except measured.MeasuredError as e:
         raise Bad("The made table isn't as the tracker makes it: %s." % e) from None
     for t, g, i, i2, _o, _n in entries:
-        where = world.has(t, g, i, i2)
+        # (audit 20 Dec) its model, mesh, materials and textures in the tracker's group are found by name, in any group,
+        # so they're checked as every made resource is (World.clash); its object files keep their own group's numbers
+        where = world.clash(t, i) if g == GROUP else world.has(t, g, i, i2)
         if where:
             raise Bad(f"{label(t).capitalize()} has the same ID as " + ("one of the game's own." if where == "game" else f"one in “{where}” in Downloads."))
         rep.resources.append({"type": t, "group": g, "instance": i, "instance2": i2, "kind": label(t)})
