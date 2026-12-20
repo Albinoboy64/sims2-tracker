@@ -2,6 +2,7 @@
 (their neighbour id) and attribute 7 the cause; leftovers and other things are ignored, and a file that doesn't read
 gives nothing rather than an error."""
 import os
+import shutil
 import struct
 import sys
 import tempfile
@@ -44,7 +45,8 @@ def urn(nid, cause):
 
 class Graves(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp()
+        self.tmp = tempfile.mkdtemp(prefix="s2t-test-")
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.hood = os.path.join(self.tmp, "N001")
         graves._cache.clear()
 

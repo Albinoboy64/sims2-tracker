@@ -2,6 +2,7 @@
 build running these tests already holds the real one."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -26,6 +27,7 @@ print(hex(k.WaitForSingleObject(h, 0)))
 class HeavyLockTests(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="s2t-test-")
+        self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
         self.status = os.path.join(self.dir, "heavy-run.json")
         self.name = "Local\\S2T-Test-" + uuid.uuid4().hex
         p = mock.patch.object(heavylock, "NAME", self.name)
