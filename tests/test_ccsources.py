@@ -480,6 +480,35 @@ class UpdateRouteTests(TempCase):
             self.assertNotEqual(f.read(), self.new_pkg)
         self.assertTrue(os.path.isfile(os.path.join(self.dl, "Hacks", "sofa.package")), "the old file is still in place")
 
+    def test_a_download_goes_in_whole_or_not_at_all(self):
+        """(Phase 7 item 9) A download with two files whose second couldn't go in left the first in Downloads (half a
+        mod), and the file it replaced set aside. Now neither stays, and the old file is back."""
+        with open(package(os.path.join(self.tmp, "new", "table.package"), [(T["BHAV"], 0x7FD46CD0, 0x11, bhav("Table"), False)]), "rb") as f:
+            self.zip = zip_of({"Sofa/sofa.package": self.new_pkg, "Sofa/table.package": f.read()})
+        self.req("POST", "/api/ccsources", {"instance": self.inst, "action": "link", "files": [os.path.join("Hacks", "sofa.package")],
+                                            "url": "https://modthesims.info/d/289442"})
+        self.page = page_html("Easy Sofa v2", [(1001, 900, "Sofa.zip")])
+        self.req("POST", "/api/ccupdate", {"instance": self.inst, "action": "prepare", "pages": [289442]})
+        job = self.ready()
+        self.assertEqual(job["state"], "ready")
+        self.assertEqual(sum(len(it["replace"]) + len(it["add"]) for it in job["items"]), 2, job["items"])
+        before = modchanges.snapshot(self.dl)
+        real, calls = modchanges.shutil.copy2, []
+
+        def second_refused(src, dst, *a, **k):
+            calls.append(dst)
+            if len(calls) == 2:
+                raise PermissionError(13, "Permission denied", dst)
+            return real(src, dst, *a, **k)
+        modchanges.shutil.copy2 = second_refused
+        try:
+            code, r = self.req("POST", "/api/ccupdate", {"instance": self.inst, "action": "install"})
+        finally:
+            modchanges.shutil.copy2 = real
+        self.assertEqual(r["installed"], [])
+        self.assertTrue(any("Nothing from Easy Sofa v2 was put in" in e for e in r["errors"]), r["errors"])
+        self.assertEqual(modchanges.snapshot(self.dl), before, "Downloads exactly as it was")
+
     def test_bad_requests(self):
         for body in ({"instance": self.inst, "action": "link", "files": ["Hacks\\\\sofa.package"], "url": "javascript:alert(1)"},
                      {"instance": self.inst, "action": "link", "files": ["..\\\\x.package"], "url": "https://modthesims.info/d/1"},

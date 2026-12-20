@@ -3354,12 +3354,31 @@ class Handler(BaseHTTPRequestHandler):
         job = self.app.updates[inst_id]
         done, errors = [], []
         try:
-            for it in job.get("_items", []):
+            items = job.get("_items", [])
+            try:   # (Phase 7 item 9) room for all of it first, so a full disk stops it before anything goes in
+                savebackup.check_space(folder, sum(os.path.getsize(pkg) for it in items for _, pkg in it["replace"] + it["add"]),
+                                       "putting the update into Downloads")
+            except (OSError, ValueError) as e:
+                return {"installed": [], "errors": [friendly(e, "install it")], **self._mods_status(inst_id)}
+            for it in items:
+                since, mine, failed = len((self.app.changes.status(inst_id) or {}).get("actions") or []), [], False
                 for rel, pkg in it["replace"] + it["add"]:
                     try:
-                        done.append(self.app.changes.install(inst_id, folder, pkg, rel, it.get("reason") or f"update: {it['title']}"))
-                    except (OSError, ValueError) as e:
+                        mine.append(self.app.changes.install(inst_id, folder, pkg, rel, it.get("reason") or f"update: {it['title']}"))
+                    except (OSError, ValueError, InterruptedError) as e:
                         errors.append(f"{rel}: {friendly(e, 'install it')}")
+                        failed = True
+                        break
+                if failed:   # all of one download or none of it: the game never gets half a mod (item 9)
+                    if mine:
+                        try:
+                            self.app.changes.take_back(inst_id, since)
+                            errors.append(f"Nothing from {it['title']} was put in; the files it would have replaced are as they were.")
+                        except (OSError, ValueError) as e:
+                            errors.append(f"Part of {it['title']} went in and couldn't be taken out again ({friendly(e, 'take it out')}): Undo takes it out.")
+                            done += mine
+                    continue
+                done += mine
                 if it.get("page") and it.get("_page"):
                     self.app.sources.mark_installed(inst_id, it["page"], it["_page"])
                     if it["add"]:

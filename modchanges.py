@@ -363,6 +363,39 @@ class Changes:
             return rel
 
     @_tells
+    def take_back(self, inst, since):
+        """(Phase 7 item 9) Take back the open set's steps from number `since` on, newest first: an update with
+        several files that couldn't all go in leaves none of them, and the files they replaced back where they were.
+        A file changed since is left as it is (and its step kept, so Undo still sees it). Returns how many were taken
+        back."""
+        with self.lock:
+            folder = self._open_dir(inst)
+            if not folder:
+                return 0
+            state = self._state(folder)
+            downloads, back = state["downloads"], 0
+            while len(state["actions"]) > max(0, since):
+                n = len(state["actions"]) - 1
+                entry = state["actions"][n]
+                target = os.path.join(downloads, entry["rel"])
+                if entry["kind"] == "install":
+                    if os.path.exists(target) and sha256(target) != entry["sha256"]:
+                        break
+                    if os.path.exists(target):
+                        _move_checked(target, os.path.join(folder, "taken back", str(n), entry["rel"]))
+                elif entry["kind"] == "aside":
+                    kept = self._kept(folder, entry)
+                    if os.path.exists(target) or not os.path.exists(kept):
+                        break
+                    _move_checked(kept, target)
+                else:
+                    break
+                state["actions"].pop()
+                self._save(folder, state)
+                back += 1
+            return back
+
+    @_tells
     def rename(self, inst, downloads, rel, new_rel, reason=""):
         """Give a file in Downloads a new name (Load last). Undo gives it its old name back. Returns the new path."""
         if not (safefile.plain_relative(rel) and safefile.plain_relative(new_rel)):

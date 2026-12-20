@@ -41,6 +41,8 @@ Everything before these lines went out in 7.84 to 8.26 (20 Dec 2026).
   now always leaves a neighbourhood in the game after the next start: the one asked for, or the one that was there.
 - Undo in Downloads changes stops between files if the game is started meanwhile, and says how many went back;
   Undo again finishes.
+- A Mod The Sims download goes into Downloads whole or not at all: if one of its files can't go in, the others are taken
+  back and the files they replaced are as they were. The free space for all of it is checked first.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
