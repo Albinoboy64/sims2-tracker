@@ -1796,6 +1796,7 @@
           eq(q(`[data-lm-famage="${A}"]`).value, "Teen", "their own age to start with");
           ok(q("#lmFamPut").disabled, "waits, as Put in the lot bin does, for lots to be tested in the game");
           SL.tested = SL.roomsTested = true;
+          SL.roofsTested = false; SL.upstairsTested = true;   // (8.26: upstairs is on, so the roof alone holds it, as in 8.05)
           tickSim(A, false); tickSim(A, true);
           ok(q("#lmFamPut").disabled, "its roof still waits for its own test (8.05)");
           SL.roofsTested = SL.upstairsTested = true;
