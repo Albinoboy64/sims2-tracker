@@ -202,7 +202,7 @@ function wireGoalForm(s, send) {
     if (k === "age") rule.age = $("#gAge").value;
     if (k === "aspiration") rule.aspiration = $("#gAsp").value;
     if (k === "manual") rule.done = $("#gDone").checked;
-    send(title, rule, panel.goalItem || null, panel.goalItem ? "Goal saved ✓" : `🎯 Goal added for ${s.first}`);
+    send(title, rule, panel.goalItem || null, panel.goalItem ? "Goal saved" : `🎯 Goal added for ${s.first}`);
   };
 }
 
@@ -329,7 +329,10 @@ function describe(c) {
     case "gone": return c.new ? "Left the save (moved away, deleted or merged)" : "Came back to the save";
     case "dead": return c.new === "Yes" ? diedWords(simsByGuid().get(c.subject)) : "Came back to life";
     case "event":   // seen in the game through the Live link (bridge 3)
-      if (c.old === "reload") return `Left the lot without saving${c.new ? ` after ${esc(c.new)}` : ""} <span class="hint">(seen in the game)</span>`;
+      if (c.old === "reload") {   // (8.35) kept as "<n> min": 802 min reads as 13 h 22 min
+        const m = /^(\d+) min$/.exec(c.new || ""), after = m ? shortDur(+m[1] * 60) : c.new;
+        return `Left the lot without saving${after ? ` after ${esc(after)}` : ""} <span class="hint">(seen in the game)</span>`;
+      }
       if (c.old === "shrink") return `Sim Shrink visit${c.new ? ` at ${esc(c.new)}` : ""} <span class="hint">(seen in the game)</span>`;
       if (c.old === "aspiration") return `Re-Nu-You? ${esc(c.new)} <span class="hint">(aspiration changed in the game)</span>`;
       if (c.old === "aspiration_free") return `Aspiration changed: ${esc(c.new)} <span class="hint">(University's free sophomore change)</span>`;
@@ -616,7 +619,7 @@ function findingHtml(f, where, hidden) {
     + (f.names && f.names.length ? `<p class="who">Sims: ${f.names.map(esc).join(", ")}</p>` : "") + btn + `</div>`;
 }
 async function renderHealthPanel() {
-  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("shield_checkmark")}</span><div class="d-title"><h2 id="dName">Save check</h2><p>${esc(data.name)}: signs of damage. It only reads your files.</p></div>` + closeBtn;
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("shield_checkmark")}</span><div class="d-title"><h2 id="dName">Save check</h2><p>Looks for damage in ${esc(data.name)}'s save. It only reads your files.</p></div>` + closeBtn;
   $("#dActions").innerHTML = `<button class="btn small" type="button" data-h-backup>Back up now</button> <button class="btn small" type="button" id="ccAll">Open the Downloads check</button>`;
   setTabs([]);
   const again = panel.healthOf === current && $("#dBody .h-result");   // after a save: the last answer stays, scrolled where it was

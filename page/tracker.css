@@ -1344,6 +1344,9 @@ h1, h2, .brand, .empty h2, dialog.ask h2 { font-family: var(--font-display); }
 /* focus: one 2 px accent outline everywhere */
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offset: 0; }
+/* (8.35) a heading the page moves focus to (a panel's title, so a screen reader starts there) isn't something to
+   type in or press: no box round it */
+:is(h1, h2, h3)[tabindex="-1"]:focus { outline: none; }
 /* elevation */
 dialog.ask { box-shadow: var(--elev-dialog); }
 .tour-card, .ctx, .menu, .peek { box-shadow: var(--elev-flyout); }
@@ -1766,6 +1769,7 @@ body.today-page.panel-open .app-main { margin-right: 0; visibility: hidden; }
 :root[data-rail-mini] .rail .lbl, :root[data-rail-mini] .rail kbd, :root[data-rail-mini] .rail .nextchip, :root[data-rail-mini] .sw-txt,
 :root[data-rail-mini] .sw-chev, :root[data-rail-mini] .rail-tabs, :root[data-rail-mini] .top .brand-name { display: none; }
 :root[data-rail-mini] .rail-head { height: 1px; padding: 0; margin: 6px 6px; background: var(--line); font-size: 0; }
+:root[data-rail-mini] .rail-score { display: none; }   /* (8.35) with names folded away it spilled over the icons; Today and the group's label keep it */
 :root[data-rail-mini] .rail-item { justify-content: center; padding: 4px; }
 :root[data-rail-mini] .rail-item .badge { position: absolute; top: 0; right: 0; font-size: .75rem; padding: 0 4px; }
 :root[data-rail-mini] .sw-btn { padding: 4px; justify-content: center; }
@@ -1774,6 +1778,7 @@ body.today-page.panel-open .app-main { margin-right: 0; visibility: hidden; }
 @media (max-width: 1279px) {
   .rail .lbl, .rail kbd, .rail .nextchip, .sw-txt, .sw-chev, .rail-tabs, .top .brand-name, #railFold { display: none; }
   .rail-head { height: 1px; padding: 0; margin: 6px 6px; background: var(--line); font-size: 0; }
+  .rail-score { display: none; }
   .rail-item { justify-content: center; padding: 4px; }
   .rail-item .badge { position: absolute; top: 0; right: 0; font-size: .75rem; padding: 0 4px; }
   .sw-btn { padding: 4px; justify-content: center; }

@@ -37,7 +37,7 @@ const HELP = [
       <p>Open the tracker and keep its window open while you play. Each time you <b>save in The Sims 2</b>, this page updates within a few seconds, and anything that changed glows yellow for a moment.</p>
       <p>The tracker finds your game and its saves by itself. On a new copy, <b>Today</b> has <b>Start here</b>: look at your Sims, back up the neighbourhood you play most, and take the short tour. The tools you'll use less often wait under <b>More tools</b> at the bottom of the side bar; <b>Settings → Look &amp; comfort → Keep every tool showing</b> shows them all.</p>`},
     {id: "games", t: "How do I switch to another neighbourhood or game?", b: `
-      <p>Click the neighbourhood's name at the top of the side bar and pick another one, or another Sims 2 game folder.</p>
+      <p>Click the neighbourhood's picture at the top of the side bar and pick another one, or another Sims 2 game folder.</p>
       <p>The tracker finds The Sims 2 on your PC by itself, including the Ultimate Collection, the Legacy Collection (Steam or EA app), older versions, backups and copies on other drives. Custom neighbourhoods and copies are picked up too. If two have the same name, their folder name (like N004) is shown as well. A greyed-out one isn't in your game folder right now, but the tracker still remembers it.</p>
       <p>Saves somewhere unusual? Choose <b>Add a Sims 2 folder…</b> at the bottom of that list and pick the folder that has a <i>Neighborhoods</i> folder inside. <b>Settings → Game folders &amp; packs</b> lists every game folder the tracker knows.</p>`},
     {id: "files", t: "Does the tracker change my game?", b: () => `

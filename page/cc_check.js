@@ -34,7 +34,7 @@ const CC_KIND = {
   replaces_game: ["Default replacements", "Files that replace something the game comes with."],
   off: ["Turned-off files", "Files the game skips because of their name."]};
 const CC_LEVEL = {problem: "Problem", note: "Worth a look", info: "For your information"};
-let ccReturn = null, ccInst = null, ccTimer = null, ccFilter = "all", ccQuery = "", ccLast = null, ccJumpTo = null;
+let ccStabView = false, ccReturn = null, ccInst = null, ccTimer = null, ccFilter = "all", ccQuery = "", ccLast = null, ccJumpTo = null;
 /* After the Downloads check is drawn: go to the section asked for, once. */
 function ccAfterDraw() {
   const t = ccJumpTo && $("#" + ccJumpTo);
@@ -75,6 +75,7 @@ async function ccSimsRun() {
 const ccOpen = () => !!$("#ccview")?.classList.contains("show");
 async function openCc(inst, jumpTo) {   // jumpTo: a section's id, scrolled to once it's drawn (Find anything, a Sim's page)
   ccJumpTo = jumpTo || null;
+  ccStabView = /^ccStab/.test(jumpTo || "");   // (8.35) opened for Game stability: its title says so, not "Downloads check"
   if (!ccOpen()) navRemember("cc");
   closeTree(); closePanel(true); closeStats(); closeMap();
   if (!ccOpen()) ccReturn = document.activeElement;
@@ -113,10 +114,10 @@ async function ccRefresh(autoStart) {
   // only the latest call draws (and keeps the 0.9 s timer going): one for another game, still waiting, is dropped
   const inst = ccInst, gen = ++ccGen, stale = () => gen !== ccGen || inst !== ccInst || !ccOpen();
   let st;
-  try { st = await api(`/api/ccscan?instance=${inst}`); } catch (e) { if (!stale()) $("#ccBody").innerHTML = errorCard("Couldn't check your custom content", e, () => ccOpen() && ccRefresh(autoStart)); return; }
+  try { st = await api(`/api/ccscan?instance=${inst}`); } catch (e) { if (!stale()) $("#ccBody").innerHTML = errorCard("Couldn't check your Downloads folder", e, () => ccOpen() && ccRefresh(autoStart)); return; }
   if (stale()) return;
   ccShrinkOn = !!st.shrink;
-  $("#ccTitle").textContent = `Downloads check: ${st.game}`;
+  $("#ccTitle").textContent = `${ccStabView ? "Game stability" : "Downloads check"}: ${st.game}`;
   if (st.state === "idle" && autoStart) {
     if (!st.exists) {   // no Downloads folder: game stability still shows
       try { ccStab = await stabLoad(inst); } catch { ccStab = null; }
@@ -130,7 +131,7 @@ async function ccRefresh(autoStart) {
   if (st.state === "running") {
     const pct = Math.round((st.progress || 0) * 100);
     // morphed, not redrawn: the parts that didn't change stay, so the keyboard's place on Stop isn't lost (part 9)
-    morphHtml($("#ccBody"), `<h3 style="margin-top:0">Checking your custom content…</h3>`
+    morphHtml($("#ccBody"), `<h3 style="margin-top:0">Checking your Downloads folder…</h3>`
       + `<p class="hint">${st.started && !ccLast && !st.last_took ? "The first check takes a minute or two. After that this page opens on the last result, and checks again only when you ask." : "It only reads your files."}</p>`
       + progHtml(pct, st.phase === "deep" ? "Looking inside every texture, mesh and animation" : pct < 15 && !st.deep ? "Listing the game's own files, so it can tell what's yours" : "Reading every file in your Downloads folder")
       + `<p class="hint cc-time" aria-live="off">${ccTimeText(st)}</p>`

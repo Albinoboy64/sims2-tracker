@@ -417,7 +417,7 @@
               field(esc(sliderLabel(n)), `<input type="range" min="-100" max="100" step="5" data-ph-slider="${n}" value="${Math.round(100 * (sp.fit[n] || 0))}">`)).join("")}</div>`;
         P.end += (ph.id ? photoCheckHtml(ph) : "")
           + (ph.id && ph.spec?.v === 2 ? photoGameHtml(ph) : "")
-          + `<div class="sc-dlg-end">${ph.id ? `<button type="button" class="btn" id="scPhShare" title="One file to send to a friend with the tracker">Share</button><button type="button" class="btn" id="scPhDel">Remove from My photo Sims</button>` : ""}<button type="button" class="btn primary" id="scPhSave">${ph.id ? "Save" : "Save and add to the scene"}</button></div>`
+          + `<div class="sc-dlg-end">${ph.id ? `<button type="button" class="btn" id="scPhShare" title="One file to send to a friend with the tracker">Share</button><button type="button" class="btn" id="scPhDel">Remove from Photo Sims</button>` : ""}<button type="button" class="btn primary" id="scPhSave">${ph.id ? "Save" : "Save and add to the scene"}</button></div>`
           + (ph.id ? "" : `<p class="hint">After saving, Put in the game is the next step here, in the same box.</p>`);;
         const TABS = [["face", "Face"], ["col", "Colours"], ["wear", "Hair and clothes"], ["more", "Extras"]];
         if (!TABS.some(t => t[0] === ph.tab)) ph.tab = "face";

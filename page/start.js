@@ -15,7 +15,7 @@ const FINDER_TABS = [
   ["Copies of your mod list", "Downloads check", () => openCc(undefined, "ccBackups")],
   ["Mod archive", "Downloads check", () => openCc(undefined, "ccArchive")],
   ["TS2 Extender and the Live link", "Live", () => openLiveGame()],
-  ["Game health", "Today", () => openPanel({kind: "today"})],
+  ["Neighbourhood health", "Today", () => openPanel({kind: "today"})],
   ["Start here", "Today", () => { store.set("startNew", true); store.set("startDone", false); openPanel({kind: "today"}); }],
   ["Arrange Today", "Today", () => { openPanel({kind: "today"}); setTimeout(() => $("#dActions [data-today-arrange]")?.click(), 0); }]];
 /* Ctrl+K's Settings entries: each section of the Settings panel, by its id, plus a few other words people look for. */
@@ -428,7 +428,10 @@ async function pollHoods() {   // pick up neighbourhoods and game folders that a
     const sig = (h, i, so) => h.map(x => x.id + x.status + x.name + x.has_image + x.version + "/" + x.backups + "/" + x.stored).join("|") + i.map(x => x.id + x.label + x.enabled + x.hidden + x.available).join("|")
       + (so || []).map(x => x.home + x.versions + x.name).join("|");
     if (sig(res.hoods, res.instances.filter(i => !i.hidden), res.stored_only) === sig(hoods, instances, storedOnly)) return;
+    const backupsWere = hoods.find(h => h.id === current)?.backups;
     hoods = res.hoods; storedOnly = res.stored_only || []; instances = res.instances.filter(i => !i.hidden);
+    // (8.35) a backup made without the page asking (the one at start) shows on Today too, not only "Not backed up yet"
+    if (panel?.kind === "today" && hoods.find(h => h.id === current)?.backups !== backupsWere) todayExtras();
     if (!hoods.find(h => h.id === current) || !hoodsIn(curLoc).length || (pendingLoc && hoodsIn(pendingLoc).length)) return await loadHoods();
     renderHoods();
     if (panel?.kind === "settings" && !$("#drawer").contains(document.activeElement)) renderPanel();

@@ -1,6 +1,6 @@
 /* ================= guides: graveyard, careers, Iconic Sims ================= */
 function renderGuidesPanel() {
-  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("book")}</span><div class="d-title"><h2 id="dName">Guides</h2><p>Reference for ${esc(data.name)} and your game</p></div>` + closeBtn;
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("book")}</span><div class="d-title"><h2 id="dName">Guides</h2><p>Graveyard, careers and Iconic Sims</p></div>` + closeBtn;
   $("#dActions").innerHTML = "";
   const dead = data.sims.filter(x => x.dead && (x.first || x.last));
   if (panel.tab === "stars") panel.tab = "legends";   // Local stars is part of the Iconic tab now

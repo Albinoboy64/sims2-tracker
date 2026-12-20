@@ -101,6 +101,15 @@ def _money(v):
         return str(v)
 
 
+def minutes(text):
+    """(8.35) "802 min" as "13 h 22 min", as the PC's page says it; anything else as it is."""
+    m = re.fullmatch(r"(\d+) min", text or "")
+    if not m or int(m.group(1)) < 60:
+        return text
+    h, mins = divmod(int(m.group(1)), 60)
+    return f"{h} h {mins} min"
+
+
 def change_text(c, label, names, subject_name=""):
     """One change in plain words: the same wording as the PC's describe() in index.html, without its pictures,
     links and emoji. Keep the two in step (tests/test_phone.py checks a sample of each)."""
@@ -136,8 +145,8 @@ def change_text(c, label, names, subject_name=""):
             return f"Re-Nu-You? {new} (aspiration changed in the game)"
         if old == "aspiration_free":
             return f"Aspiration changed: {new} (University's free sophomore change)"
-        if old == "reload":   # as the PC says it
-            return f"Left the lot without saving{' after ' + new if new else ''} (seen in the game)"
+        if old == "reload":   # as the PC says it (8.35: 802 min as 13 h 22 min)
+            return f"Left the lot without saving{' after ' + minutes(new) if new else ''} (seen in the game)"
         return f"{old}{': ' + new if new else ''}"
     simple = {
         "sophomore": lambda: "Sophomore year: University's free aspiration change",

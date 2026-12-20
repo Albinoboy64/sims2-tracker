@@ -11,6 +11,20 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 8.34 (20 Dec 2026).
 
+- A side panel now opens at its top, not part way down where the last one was left. Back still returns you to
+  where you were.
+- Family trees from the side bar no longer opens hidden behind an open panel.
+- Game stability's window is called Game stability, not Downloads check, and Today shows a backup made at start
+  without being reopened.
+- Leaving a lot without saving after a long time reads as hours and minutes ("13 h 22 min"), on the PC and the
+  phone.
+- Report a problem shows Copy as its main button until reports can be sent from the tracker, instead of a Send
+  button that can't be pressed.
+- Clearer words in places: Babies' colour chances, Guides' subtitle, the Save check's subtitle, backups (a safety
+  copy), and messages when something fails without a reason.
+- Studio: the video editor's Split, Duplicate and Remove wait until there's something in the video, its Scene
+  button is called Back to Scene, and the Lot maker's and Make for the game's warnings say what would be lost.
+
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
 Approved by the owner, in five phases with a release after each. Its steps and measures are in the plan chat's plan;

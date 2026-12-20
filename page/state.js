@@ -441,7 +441,7 @@ async function openHoodMenu(id, x, y) {
 /* The three things that are easy to mix up, named and explained the same way in every menu, button
    and pop-up: what each one makes, and what it does to the neighbourhood in your game. */
 const KINDS = {
-  backup: {icon: "save", name: "Back up", what: "A safety snapshot of how it is now, to go back to if something goes wrong.", game: "Your game isn't changed", fx: "ok"},
+  backup: {icon: "save", name: "Back up", what: "A safety copy of how it is now, to go back to if something goes wrong.", game: "Your game isn't changed", fx: "ok"},
   version: {icon: "copy", name: "New version", what: "A second, separate copy you can switch to and play, made from now or from a backup.", game: "Your game isn't changed", fx: "ok"},
   maxis: {icon: "home", name: "Fresh Maxis start", what: "A brand-new copy, as it came with the game. Yours is stored as a version first.", game: "Swaps the one in your game", fx: "swap"},
 };

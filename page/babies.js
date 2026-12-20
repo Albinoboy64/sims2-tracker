@@ -233,9 +233,10 @@ function babyShown(ch, key) {
 /* Chances as a list of [colour, percent], for the Baby planner's bars (rank: no longer used). */
 function odds(a, b, key, rank) { return babyShown(babyChances(a, b), key); }
 function skinOdds(a, b) { return babyShown(babyChances(a, b), "skin"); }
-/* Plain text: "hair Black 50%, Brown 50% · eyes Grey 100% · skin medium" (or "" if genes are missing). */
+/* Plain text: "hair black 50%, brown 50% · eyes grey 100% · skin medium" (or "" if genes are missing). (8.35) Hair and
+   eye colours are lower case like the skin's, as they're words in a sentence here. */
 function babyLine(a, b) {
-  const ch = babyChances(a, b), fmt = list => list.map(([c, n]) => `${c} ${n}%`).join(", ");
+  const ch = babyChances(a, b), fmt = list => list.map(([c, n]) => `${c.toLowerCase()} ${n}%`).join(", ");
   const hair = babyShown(ch, "hair"), eyes = babyShown(ch, "eyes"), skin = babyShown(ch, "skin");
   if (!hair.length && !eyes.length) return "";
   return [hair.length ? `hair ${fmt(hair)}` : "", eyes.length ? `eyes ${fmt(eyes)}` : "",
@@ -428,12 +429,12 @@ function fbNoteHtml(st, A, B) {
     The tracker only looks for the mod's files in your game's program folder (<code>${esc(st.tsbin || "TSBin")}</code>) and changes nothing.</p></details>`;
   const tick = `<label class="fb-tick"><input type="checkbox" id="fbManual"${st.confirmed ? " checked" : ""}> I've fixed this another way</label>`;
   if (st.fix === "official") return `<p><b>First-Born fix: fixed in your game's version</b> (${esc(st.version || "")}). Every baby gets fresh dice, so these chances hold.</p>` + what;
-  if (st.fix === "extender" && st.blocked) return `<p>⚠️ <b>TS2 Extender is in this game, but the tracker can't manage it here.</b> ${esc(st.blocked)}</p>` + what;
+  if (st.fix === "extender" && st.blocked) return `<p>⚠ <b>TS2 Extender is in this game, but the tracker can't manage it here.</b> ${esc(st.blocked)}</p>` + what;
   if (st.fix === "extender") return `<p><b>First-Born fix: TS2 Extender found</b>${st.note?.installed ? ` (version ${esc(st.note.installed)})` : ""}: every baby gets fresh dice, so these chances hold.</p>` + what;
   if (st.fix === "rpc") return `<p><b>First-Born fix: Sims2RPC found</b>. It only works when you start the game with Sims2RPC.exe.</p>` + what;
   if (st.fix === "manual") return `<p><b>First-Born fix: you've told the tracker it's fixed.</b> ${tick}</p>` + what;
   const kid = fbEldest(A, B), mode = !!(kid && f3dFb[[A.guid, B.guid].sort().join()] === kid.guid);
-  return `<div class="banner" role="status">⚠️ <div><p style="margin:0"><b>No First-Born fix found:</b> the first baby after you load the game will probably copy ${kid ? esc(kid.first) : "this couple's first child"}.`
+  return `<div class="banner" role="status">⚠ <div><p style="margin:0"><b>No First-Born fix found:</b> the first baby after you load the game will probably copy ${kid ? esc(kid.first) : "this couple's first child"}.`
       + (st.blocked ? "" : ` <button class="btn small primary" type="button" data-gm="doit">Install TS2 Extender for me…</button>`) + `</p>
       ${kid ? `<label class="fb-mode"><input type="checkbox" id="fbMode"${mode ? " checked" : ""}> <b>First-Born mode:</b> in 3D, show the likely first baby of your next play session, a copy of ${esc(kid.first)}</label>` : ""}
       <details class="fb-what"><summary>Details</summary>

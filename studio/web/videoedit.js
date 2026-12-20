@@ -256,7 +256,7 @@
     el.id = "studioVideos"; el.className = "studio-videos"; el.hidden = true; el.tabIndex = -1;
     el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-labelledby", "veNameBtn");
     el.innerHTML = `<header class="sc-top ve-top">`
-      + `<button type="button" class="btn small" data-act="scene" title="Back to Scene; the video is kept">Scene</button><span class="ve-sep" aria-hidden="true"></span>`
+      + `<button type="button" class="btn small" data-act="scene" title="Back to Scene; the video is kept">Back to Scene</button><span class="ve-sep" aria-hidden="true"></span>`
       + `<h2 class="ve-name"><button type="button" class="ve-namebtn" id="veNameBtn" data-act="rename" title="Rename the video">My video</button> <small id="veState" aria-live="polite"></small></h2>`
       + `<button type="button" class="btn small" data-act="undo" id="veUndo" title="Undo (Ctrl+Z)" aria-keyshortcuts="Control+Z">Undo</button>`
       + `<button type="button" class="btn small" data-act="redo" id="veRedo" title="Redo (Ctrl+Y)" aria-keyshortcuts="Control+Y">Redo</button><span class="ve-sep" aria-hidden="true"></span>`
@@ -276,9 +276,9 @@
       + `<button type="button" class="btn small" data-act="full" id="veFull" title="Show the picture on the whole screen">Full screen</button></div></main>`
       + `<aside class="ve-panel" id="vePanel" aria-label="Selected"></aside></div>`
       + `<section class="ve-tl" id="veTl" aria-label="Timeline"><div class="ve-tlbar">`
-      + `<button type="button" class="btn small" data-act="split" title="Cut the clip in two at the red line (S)" aria-keyshortcuts="S">Split</button>`
-      + `<button type="button" class="btn small" data-act="dup" title="Put a copy just after it">Duplicate</button>`
-      + `<button type="button" class="btn small" data-act="remove" title="Take it out of the video (Delete)" aria-keyshortcuts="Delete">Remove</button>`
+      + `<button type="button" class="btn small" data-act="split" id="veSplit" title="Cut the clip in two at the red line (S)" aria-keyshortcuts="S">Split</button>`
+      + `<button type="button" class="btn small" data-act="dup" id="veDup" title="Put a copy just after it">Duplicate</button>`
+      + `<button type="button" class="btn small" data-act="remove" id="veRemove" title="Take it out of the video (Delete)" aria-keyshortcuts="Delete">Remove</button>`
       + `<span class="ve-legend" aria-hidden="true"><span><i class="k-scene"></i>From Scene</span><span><i class="k-mv"></i>Music video</span><span><i class="k-vid"></i>Video file</span><span><i class="k-pic"></i>Picture</span><span><i class="k-card"></i>Title card</span><span><i class="k-title"></i>Title</span><span><i class="k-music"></i>Music and sound</span></span>`
       + `<span class="ve-gap"></span><label class="ve-zoom">Zoom <input type="range" id="veZoom" min="8" max="240" step="1" aria-label="Zoom the timeline"></label></div>`
       + `<div class="ve-scroll" id="veScroll"><div class="ve-tracks" id="veTracks"><div class="ve-ruler" id="veRuler"></div><div class="ve-rows" id="veRows"></div><div class="ve-head" id="veHead" aria-hidden="true"></div></div></div></section>`
@@ -504,6 +504,9 @@
     const empty = !P().clips.length, e = $v("#veEmpty");
     e.hidden = !empty;
     $v("#veMake").disabled = empty;   // (Phase 5 layout check: nothing to make until a clip is in)
+    // (8.35) nor anything to split, copy or take out while the video has nothing in it at all
+    const nothing = empty && !P().titles.length && !P().sounds.length;
+    for (const id of ["#veSplit", "#veDup", "#veRemove"]) $v(id).disabled = nothing;
     if (empty) e.innerHTML = `<p><b>Nothing in this video yet</b></p><p class="hint">Use Add to put in saved scenes, music videos, your own video files, pictures and titles, or Add to my video in Scene's Save picture.</p><button type="button" class="btn small primary" data-act="add">Add…</button>`;
   }
   function previewFrame(c) {

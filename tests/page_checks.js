@@ -4177,6 +4177,56 @@
       } finally { store.set("startNew", false); store.set("startDone", false); closePanel(true); }
     });
 
+    await check("8.35 review: a new panel starts at its top, the tree isn't hidden under a panel, Back returns", async () => {
+      try {
+        openPanel({kind: "help"});
+        await until(() => q("#dBody").scrollHeight > q("#dBody").clientHeight + 50, "Help long enough to scroll");
+        q("#dBody").scrollTop = 400;
+        openPanel({kind: "rotation"});
+        await until(() => panel?.kind === "rotation", "Rotation");
+        eq(q("#dBody").scrollTop, 0, "Rotation opened where Help had been scrolled to");
+        q("#treeBtn").click();
+        await until(() => q("#treeview").classList.contains("show"), "the tree");
+        ok(!panel, "the tree opened under the side panel");
+        goBack();
+        await until(() => panel?.kind === "rotation", "Back to Rotation");
+      } finally { closeTree(); closePanel(true); }
+    });
+
+    await check("8.35 review: Game stability's window says Game stability; Today hears of a backup made at start", async () => {
+      const real = window.api;
+      try {
+        q("#stabBtn").click();
+        await until(() => /^Game stability: /.test(q("#ccTitle").textContent), "Game stability's title");
+        closeCc();
+        q("#ccBtn").click();
+        await until(() => /^Downloads check: /.test(q("#ccTitle").textContent), "the Downloads check's own title");
+        closeCc();
+        openPanel({kind: "today"});
+        await until(() => q("#todayBackup"), "Today's backup line");
+        let asked = 0;
+        window.api = async (p, b) => p.endsWith("/backups") ? (asked++, {backups: [{made: Date.now() / 1000}]})
+          : p === "/api/hoods" ? (r => ({...r, hoods: r.hoods.map(h => h.id === current ? {...h, backups: (h.backups || 0) + 1} : h)}))(await real(p, b))
+          : p === "/api/changes" ? null : real(p, b);
+        hoodsAt = 0; hoodsSeen = null;
+        await pollHoods();
+        await until(() => asked && /Backed up/.test(q("#todayBackup").textContent), "Backed up, without reopening Today");
+      } finally { window.api = real; closeCc(); closePanel(true); }
+    });
+
+    await check("8.35 review: Report a problem with no report service shows Copy, not a Send that can't send", async () => {
+      const real = window.api;
+      try {
+        window.api = async (p, b) => p === "/api/report" ? {report: {summary: ""}, text: "The report", relay: false, issues: "https://example.invalid/issues"} : real(p, b);
+        reportProblem();
+        await until(() => q("#helpDetText")?.value === "The report", "the report");
+        ok(q("#helpDetOk").hidden, "Send is shown though it can't send");
+        ok(q("#repCopy").classList.contains("primary"), "Copy isn't the main button");
+        eq(babyLine({genes: {}}, {genes: {}}), "", "no genes, no line");
+        ok(!/[A-Z]/.test(babyLine(...data.sims.filter(x => x.genes?.hair && !x.dead && x.age !== "Baby").slice(0, 2)) || "x"), "colour names in capitals mid-sentence");
+      } finally { window.api = real; q("#helpDetNo")?.click(); }
+    });
+
     await check("audit PG1: Undo only changes the neighbourhood it was done in", async () => {
       const was = current;
       let ran = 0;

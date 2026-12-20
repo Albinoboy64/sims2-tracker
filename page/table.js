@@ -612,6 +612,7 @@ function openPanel(p) {
   if (!panel) lastFocus = document.activeElement;
   if (panel !== p) navRemember();   // what was open before (a window or a full view), for Back
   if (panel?.f3d && panel !== p) f3dCloseViews();   // leaving Faces or Babies: their 3D faces let go
+  if (panel !== p) $("#dBody").scrollTop = 0;   // (8.35) a new panel starts at its top, not where the last one was (Back puts it back)
   panel = p; panelDirty = false; panelStale = false;
   document.body.classList.add("panel-open");
   document.body.classList.toggle("set-open", p.kind === "settings");
@@ -660,7 +661,7 @@ $("#dTabs").onclick = e => {
   const t = e.target.closest(".tab");
   if (!t || t.dataset.tab === panel.tab) return;
   if (panelDirty) { leaveTyping().then(yes => { if (yes) { panelDirty = false; panel.tab = t.dataset.tab; renderPanel(); } }); return; }
-  panelDirty = false; panel.tab = t.dataset.tab; renderPanel();
+  panelDirty = false; panel.tab = t.dataset.tab; $("#dBody").scrollTop = 0; renderPanel();
 };
 const closeBtn = `<button class="x" data-close aria-label="Close" title="Close (Esc)">×</button>`;
 $("#spaceBanner").addEventListener("click", e => {
@@ -703,6 +704,11 @@ function renderPanel() {
   try { renderPanelInner()?.catch?.(failed); }   // the slow panels draw after a wait: their errors are caught too
   catch (e) { failed(e); }
 }
+/* (8.35) in short windows a panel's subtitle is cut to one line: pointing at it shows the whole of it */
+$("#dHead").addEventListener("mouseover", e => {
+  const p = e.target.closest(".d-title p");
+  if (p) p.title = p.scrollHeight > p.clientHeight + 1 ? p.textContent : "";
+});
 function renderPanelInner() {
   return ({sim: renderSimPanel, family: renderFamilyPanel, recent: renderRecentPanel, help: renderHelpPanel, settings: renderSettingsPanel,
     health: renderHealthPanel, rels: renderRelsPanel, rotation: renderRotationPanel,

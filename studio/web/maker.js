@@ -661,7 +661,7 @@
       if (!t || t.disabled) return;
       const d = t.dataset, r = M.recipes[M.at];
       if (t.id === "mkClose") return close();
-      if (t.id === "mkHome") { if (M.dirty && !confirm("Leave this without putting it in the game?")) return; return home0(); }
+      if (t.id === "mkHome") { if (M.dirty && !confirm("Leave without putting it in the game? What you've made here will be lost.")) return; return home0(); }
       if (t.id === "mkUndo") return step(true);
       if (t.id === "mkRedo") return step(false);
       if (t.id === "mkCheck" || t.id === "mkCheck2") return runCheck();
@@ -1431,7 +1431,7 @@
   const onResize = () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (M.open && M.stage) { makeView(); if (M.pics) show(M.pics); } }, 200); };
   function close(quiet) {
     if (!M.open) return;
-    if (!quiet && M.dirty && !confirm("Close without putting it in the game?")) return;
+    if (!quiet && M.dirty && !confirm("Close without putting it in the game? What you've made here will be lost.")) return;
     M.open = false; stopTurn(); clearTimeout(lookT);
     M.view?.close?.(); M.view = null; M.stage = null;
     for (const id of [...F3D_TEX.keys()]) if (/^mk\d+-/.test(id)) F3D_TEX.delete(id);

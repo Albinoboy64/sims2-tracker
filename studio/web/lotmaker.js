@@ -335,7 +335,7 @@
       + `<dt>Lot size</dt><dd>${L.w ? `${L.w} × ${L.d} tiles` : "Choose a size"}</dd>${L.w ? `<dt>To build on</dt><dd>${L.w} × ${L.d - STREET} tiles</dd>` : ""}`
       + `<dt title="Build mode's full prices; moving in may charge less">Build cost</dt><dd id="lmPrice">${esc(priceText())}</dd>`
       + `<dt>Walk check</dt><dd id="lmWalk">${esc(walkText())}</dd>`
-      + `<dt title="From the game's own houses (research r29); a warning, never a refusal">Room checks</dt><dd id="lmRoomChecks">${checksText()}</dd>`
+      + `<dt title="From the game's own houses; a warning, never a refusal">Room checks</dt><dd id="lmRoomChecks">${checksText()}</dd>`
       + `<dt>Game memory</dt><dd id="lmMem">${esc(memText())}</dd></dl>`
       + `<h4>In Studio</h4><p><button type="button" class="btn small" id="lmScene" title="Open Scene with this lot as the set"${L.w && anyBuilt() ? "" : " disabled"}>Use in a scene</button></p>`
       + `<h4>The lot bin's picture</h4>${L.picture ? `<img class="lm-pic" id="lmPic" src="${L.picture}" alt="The picture the lot bin shows for this lot" width="150" height="150">` : say("Choose a size to see it.")}`
@@ -581,7 +581,7 @@
   }
   function choose(tw, td, carried = false) {   // (a template's size: the plan is it turned, see toLot)
     const w = td, d = tw;
-    if (!carried && anyBuilt() && (w !== L.w || d !== L.d) && !confirm("A new size starts the plan again. Carry on?")) return draw();
+    if (!carried && anyBuilt() && (w !== L.w || d !== L.d) && !confirm("A new size clears the walls and rooms drawn on this lot. Change the size?")) return draw();
     L.w = w; L.d = d; L.ground = new Set();
     L.up = [newStorey(), newStorey()]; L.level = 0; L.sup = null; L.roofs = []; L.things = []; L.hist = []; L.fut = []; L.note = ""; L.check = null;
     draw(); preview(); later3d();
@@ -717,7 +717,7 @@
   async function buildingBuild(turn) {
     const b = B.list?.find(x => x.id === B.pick);
     if (!b) return;
-    if (anyBuilt() && !B.made && !confirm("Building it starts the plan again. Carry on?")) return;
+    if (anyBuilt() && !B.made && !confirm("Building it replaces the walls and rooms drawn so far. Go ahead?")) return;
     B.busy = true; B.err = ""; draw();
     let r;
     const {outline, holes, levels, height, roof, kind} = b;

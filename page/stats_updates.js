@@ -435,7 +435,7 @@ async function gmDoIt() {
   if (!r.ok) {   // (part 9) "as it was" only when it is: a helper still running or a failed rollback leaves a change to finish
     const after = r.interrupted ? "The tracker finishes putting your game back. Keep the game closed: it does this when it next starts, or when you press Finish putting it back in the Live panel."
       : "Your game is as it was.";
-    await ask({title: "TS2 Extender wasn't installed", html: `<p>${esc(r.error || "Something went wrong.")}</p><p>${after}</p>`, ok: "OK", no: "Close"});
+    await ask({title: "TS2 Extender wasn't installed", html: `<p>${esc(r.error || "The tracker couldn't say why. Try again.")}</p><p>${after}</p>`, ok: "OK", no: "Close"});
     if (r.interrupted) { renderModsNote(); if (panel && ["live", "settings"].includes(panel.kind)) renderPanel(); }
     return;
   }
@@ -546,7 +546,7 @@ async function updAction(what) {
       catch (e) { r = {ok: false, message: e.message}; }
       finally { updInstalling = false; }
       if (!r.ok) {   // the dialog stays open with what went wrong and what to do next
-        d.innerHTML = `<form><h2 id="askTitle">The update didn't finish</h2><div class="ask-body"><p>${esc(updErrorText(r.message || "Something went wrong."))}</p><p class="hint">Your tracker is as it was, and your data is safe.</p></div>`
+        d.innerHTML = `<form><h2 id="askTitle">The update didn't finish</h2><div class="ask-body"><p>${esc(updErrorText(r.message || "The tracker couldn't say why. Try again, or download the new version from its GitHub page."))}</p><p class="hint">Your tracker is as it was, and your data is safe.</p></div>`
           + `<div class="ask-btns"><button type="button" class="btn" data-upd-fail="close">Close</button><button type="button" class="btn" data-upd-fail="page">Download from GitHub</button><button type="button" class="btn primary" data-upd-fail="again">Try again</button></div></form>`;
         d.oncancel = e => { e.preventDefault(); d.close(); };
         d.querySelectorAll("[data-upd-fail]").forEach(b => { b.onclick = () => { const w = b.dataset.updFail; d.close(); if (w !== "close") updAction(w === "again" ? "install-now" : "page"); }; });

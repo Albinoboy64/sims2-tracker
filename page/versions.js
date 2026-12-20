@@ -73,6 +73,7 @@ async function reportProblem({error = "", crash = null, inst = null} = {}) {
       if (mine !== gen) return;
       rep = got.report; ta.value = got.text; copy.disabled = false;
       send.disabled = !got.relay || !rep.summary;
+      send.hidden = !got.relay; copy.classList.toggle("primary", !got.relay);   // (8.35) no Send that can't send: Copy leads
       if (!got.relay) said.innerHTML = `Reports can't be sent from the tracker yet. Copy the report and paste it into a new issue on <a href="${esc(got.issues)}" target="_blank" rel="noopener">the project's issues page</a>.`;
       else if (!rep.summary) said.textContent = "Write what went wrong in a line first.";
       else said.textContent = "";
@@ -237,7 +238,7 @@ function verHowHtml(h) {
   const first = !store.get("verHowSeen", false);
   if (first) queueMicrotask(() => store.set("verHowSeen", true));
   return `<details class="ver-how-box"${first ? " open" : ""}><summary>Backups, versions, attached areas and fresh starts: what's the difference?</summary><dl class="ver-how">
-    <dt>Backup</dt><dd>A safety snapshot. You can't play it directly: you <b>restore</b> it to go back in time, or make a new version from it.</dd>
+    <dt>Backup</dt><dd>A safety copy. You can't play it directly: you <b>restore</b> it to go back in time, or make a new version from it.</dd>
     <dt>Version</dt><dd>A whole, separate copy of ${nm}, with its own Sims, notes, history and backups. Your game holds one version at a time; the others wait here until you swap one in.</dd>
     <dt>Attached area</dt><dd>A University, Downtown, shopping district or holiday spot you attached to ${nm} in the game. It's part of ${nm}, not a copy: backups and versions always include it.</dd>
     <dt>Fresh Maxis start</dt><dd>A brand-new copy of ${nm}, as it came with the game. The version you're playing is stored as a version first.</dd>
@@ -325,7 +326,7 @@ function verCard(h, v, live, locked) {
           {why: why(k), name: k === "backup" && v.busy ? "Backing up…" : null})).join("") + `</div>`
       + (v.busy ? backupProgHtml(v.key, verData?.backup_progress?.[v.key]) : "")
     : `<button class="btn small primary" data-ver-act="switch" data-key="${esc(v.key)}"${dis || (v.present ? "" : " disabled")} title="Play this version; the one there now is stored first">▶ Switch to…</button>`
-      + `<button class="btn small" data-ver-act="backup-stored" data-key="${esc(v.key)}"${dis || (v.present ? "" : " disabled")} title="A safety snapshot of this stored version. Nothing is changed.">Back up</button>`
+      + `<button class="btn small" data-ver-act="backup-stored" data-key="${esc(v.key)}"${dis || (v.present ? "" : " disabled")} title="A safety copy of this stored version. Nothing is changed.">Back up</button>`
       + `<span class="spacer" style="flex:1"></span><details class="menu bk-more"><summary class="btn small" aria-label="More for ${esc(v.name)}" title="More">⋯</summary><div class="menu-panel">`
       + `<button type="button" class="menu-item danger" data-ver-act="delete" data-key="${esc(v.key)}"${r_jobRunning() ? " disabled" : ""}>Delete this version…<small>You'll be asked to type its name</small></button></div></details>`;
   return `<div class="ver-card${live ? " live" : ""}" data-ver-card="${esc(v.key)}">

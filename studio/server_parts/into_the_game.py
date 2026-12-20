@@ -294,7 +294,7 @@ def model_get(h):
             _model_job.update(state="error", error="GitHub couldn't be reached. Check the internet connection and try again.")
         except Exception:  # noqa: BLE001
             log.exception("Studio: getting the picture-matching model failed")
-            _model_job.update(state="error", error="Something went wrong. The details are in tracker.log.")
+            _model_job.update(state="error", error="Couldn't get the model: something unexpected stopped it (the details are in tracker.log). Try again.")
     threading.Thread(target=run, name="online-model", daemon=True).start()
     return {"model_job": dict(_model_job)}
 

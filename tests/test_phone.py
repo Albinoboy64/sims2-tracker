@@ -43,6 +43,9 @@ class WordsTests(unittest.TestCase):
         # Part 8, 90: leaving a lot without saving reads as on the PC, not "reload: 2 hours"
         self.assertEqual(self.text("event", "reload", "2 hours"), "Left the lot without saving after 2 hours (seen in the game)")
         self.assertEqual(self.text("event", "reload", ""), "Left the lot without saving (seen in the game)")
+        # (8.35) the Live link sends minutes: 802 of them read as hours and minutes; a short wait stays as it is
+        self.assertEqual(self.text("event", "reload", "802 min"), "Left the lot without saving after 13 h 22 min (seen in the game)")
+        self.assertEqual(self.text("event", "reload", "45 min"), "Left the lot without saving after 45 min (seen in the game)")
         self.assertEqual(self.text("age", "Teen", "Adult"), "Grew up: Teen → Adult")
         self.assertEqual(self.text("level", "3", "4"), "Promoted to level 4")
         self.assertEqual(self.text("funds", "1000", "750"), "Family Funds §1,000 → §750 (−§250)")
