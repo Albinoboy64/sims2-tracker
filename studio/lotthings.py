@@ -640,6 +640,7 @@ def place_things(parts, things, multi=False):
                 by_guid[g] = next_def
                 next_def += 1
             defs[di] = by_guid[g]
+        mine = []
         for old, (x, y) in zip(o["ids"], spots):
             t, d = _state_of(by, old)
             if (level, x, y) in used:
@@ -655,12 +656,17 @@ def place_things(parts, things, multi=False):
                                                          direction, room, ids[o["ids"][0]], t == T_XMTO, (x - tx, y - ty))))
             if old == o["ids"][0]:   # (only the lead has an object record: a part's is a dead object's leftover, r36)
                 out.append((T_OBJECT, 0xFFFFFFFF, new, 0, copy_object(by[(T_OBJECT, old)], x + 0.5, y + 0.5, z, direction)))
-            om["pairs"].append((new, defs[src_live[old]]))
+            mine.append((new, defs[src_live[old]]))
             if len(om["table"]) < new:
                 om["table"] += [0] * (new - len(om["table"]))
             om["table"][new - 1] = NEW_SLOT
             k = struct.unpack_from("<I", cells["cells"][c])[0]
             cells["cells"][c] = struct.pack("<I", k + 1) + cells["cells"][c][4:] + struct.pack("<I", new)
+        # (r99, 20 Dec: the game lists a set's parts before its lead, highest id first, lead last, as 6,909 of the
+        # 7,065 door parts in the Legacy copy's 276 lots are; 8.23 and 8.24 wrote the lead first, and a script that
+        # walks a lot's doors in this order on saving (College - Dorm Room - Is Sim X's?) went round for ever on
+        # B2's door with a Sim on the lot, so the game stopped answering)
+        om["pairs"].extend(sorted(mine, reverse=True))
     p = out[at[(T_OBJM, 1)]]
     out[at[(T_OBJM, 1)]] = p[:4] + (objm_bytes(om),)
     out[ot_n] = out[ot_n][:4] + (objt_bytes(ot),)
@@ -726,6 +732,9 @@ def strip_things(got, src):
     if sorted(objects) != sorted({i for i in ids if leads[i] == i}) or len(keys) != len(ids) + len(objects) \
             or any(k[1] != G or k[3] != 0 for k in keys):
         raise bad("each needs one state record, and only a lead an object record")
+    pos = {i: n for n, i in enumerate(ids)}   # (r99: a set's parts before its lead, as the game lists most of them)
+    if any(pos[i] > pos[leads[i]] for i in ids if leads[i] != i and leads[i] in pos):
+        raise bad("a part is listed after its lead, which can stop the game answering when it saves")
     cells = lotwalls.read_array(got[k_c]) if k_c in got else None
     rooms = lotwalls.read_array(got[(T_ARRAY, G, 9, 0)]) if (T_ARRAY, G, 9, 0) in got else None
     if not cells or not rooms:

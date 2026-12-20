@@ -9,7 +9,9 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.24 (19 Dec 2026).
+Everything before these lines went out in 7.84 to 8.24 (19 Dec 2026).
+
+- Fixed: a lot from the Lot maker with a door, a window or a thing bigger than one tile could stop the game responding when it saved with Sims on the lot. Make such a lot again and put it in again.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -419,6 +421,15 @@ advisories for any of them (the GitHub ones for "mp4box" are GPAC's C tool, not 
   stays off, for research (what the second storey's records lack when Sims are on the lot). A Sim eating at a made
   table wasn't tried: end tables have no eating place in the game (Sims put things down on them), so a made low table
   by a sofa would be the check.
+  **r98 and r99 (19-20 Dec):** a fully game-built two-storey room with the same stairs took a family and saved; B2 with
+  the game's stairs and a family hung on saving with nobody upstairs. The full dumps showed why (r99): the Lot maker
+  listed each thing's lead before its parts in ObjM 1 (the game lists the parts first for 6,909 of the 7,065 door parts
+  in the Legacy copy's lots), and "College - Dorm Room - Is Sim X's?" walks the doors in that order, jumping back to a
+  part's lead, so it went round B2's door for ever. Not the second storey: one-storey lots with doors had the same
+  order and were lucky. Fixed in 8.25 (place_things lists parts first, strip_things refuses the other order). Still
+  open: 156 door parts in 53 of the game's own lots are listed after their lead, and why those don't hang (r99 asked).
+  Next sitting: A-r99-1 (B2 made again, game stairs, a one-Sim family, save with the Sim outside, downstairs and
+  upstairs) and A-r99-2 (lot A with a family); `UPSTAIRS_IN_GAME` goes on only after A-r99-1.
 
 ## Small tidy-ups
 

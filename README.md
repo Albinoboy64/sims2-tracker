@@ -1265,15 +1265,21 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   that don't add to Rotation's Sim days, and "grew up about N days before the
   tracker" isn't shown for neighbourhoods it first read before then.
 
+- **Lots made in 8.23 or 8.24 with a door, a window or a thing bigger than one tile:**
+  the game can stop responding when it saves while Sims are on the lot. Those
+  versions listed each thing's parts in a different order from the game's own, and
+  a script the game runs on saving can go round that list for ever. 8.25 lists them
+  as the game does. A lot like that already in a neighbourhood or the lot bin keeps
+  the old order: undo it in the Lot maker, or bulldoze it in the game, then make
+  it again and put it in.
+
 - **Glasses and jewellery in Make for the game:** new colours are shown flat. Metal
   rings and studs coloured only by their shine aren't offered, nor is Bon Voyage
   jewellery sold only in its holiday shops, which Create-a-Sim doesn't list.
 
 - **Building in the Lot maker:** ground-floor rooms, walls, floors, paint, roofs,
   doors, windows and things go in the lot bin; a lot with an upstairs is drawn and
-  checked, but can't go in yet: in the game, a made two-storey lot with a family on
-  it stopped responding twice (once just after moving in, once on saving), so it
-  waits until the cause is found. Rooms go on ground that isn't too steep, at least 2 tiles from the lot's
+  checked, but can't go in until it has been tested again in the game. Rooms go on ground that isn't too steep, at least 2 tiles from the lot's
   sides and back and a tile back from the street, as near as the game's own lots build walls. Gentle slopes are
   levelled under what you build, as Build mode levels them. One storey can go above
   the ground floor, over its rooms and floors; foundations and stairs come

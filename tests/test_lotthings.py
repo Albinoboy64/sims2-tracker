@@ -218,7 +218,10 @@ class Copy(unittest.TestCase):
         lot, src = room_lot()
         out = place(lot, bin_lot(), THINGS)
         om = lt.read_objm(next(r[4] for r in out if r[0] == lt.T_OBJM and r[2] == 1))
-        self.assertEqual(om["pairs"], [(7, 0), (8, 1), (9, 2), (10, 3), (11, 3), (12, 4)])   # (new ids after the template's, new definitions)
+        # (new ids after the template's, new definitions; r99, 20 Dec: each set's parts before its lead, as the game
+        # lists them: the door 8 and 9, the window 10 and 11; until 8.25 this read 7, 8, 9, 10, 11, 12, lead first,
+        # and that order hung the game on saving with a Sim on the lot)
+        self.assertEqual(om["pairs"], [(7, 0), (9, 2), (8, 1), (11, 3), (10, 3), (12, 4)])
         self.assertEqual(om["table"][7:12], [lt.NEW_SLOT] * 5)
         self.assertEqual(om["table"][6], 0x10000)
         ot = lt.read_objt(next(r[4] for r in out if r[0] == lt.T_OBJT))
@@ -389,6 +392,13 @@ class Checked(unittest.TestCase):
             struct.pack_into("<h", b, st["frames"][0]["ids_at"] + 2, 7)
             return bytes(b)
 
+        def lead_first(b):   # (r99: the door's lead 8 listed before its part 9, as 8.23 and 8.24 wrote it)
+            m = lt.read_objm(bytes(b))
+            p = m["pairs"]
+            i, j = p.index((9, 2)), p.index((8, 1))
+            p[i], p[j] = p[j], p[i]
+            return lt.objm_bytes(m)
+
         def moved(b):
             struct.pack_into("<f", b, 84, 13.25)
             return bytes(b)
@@ -416,7 +426,8 @@ class Checked(unittest.TestCase):
                          ("slot", edit(slot, lt.T_OBJM, 1)),
                          ("object list", edit(unlisted, lt.T_ARRAY, 0xC)),
                          ("outside it", edit(end_id, lt.T_XOBJ, 12)),
-                         ("outside it", edit(frame_id, lt.T_XOBJ, 12))):
+                         ("outside it", edit(frame_id, lt.T_XOBJ, 12)),
+                         ("listed after its lead", edit(lead_first, lt.T_OBJM, 1))):
             with self.subTest(why=why):
                 self.assertFalse(got.ok)
                 self.assertIn(why, got.problems[0])
