@@ -1079,6 +1079,7 @@
     if (!o) return "Choose a door, window or thing first.";
     const [x, y] = tileOf(p);
     if (!okTile(x, y)) return upMsg("Things go on the tiles you can build on.", "Upstairs, things go over the ground floor's rooms.");
+    if (L.level && !L.tiles.has(x + "," + y)) return "Upstairs, things go on a floor.";   // (the game's lots have none in mid-air: audit 20 Dec)
     if (takenAt(x, y, L.level)) return "Something's already on that tile.";
     if (o.kind === "thing") { L.things.push({key: o.key, kind: o.kind, x, y, dir: L.thingDir, level: L.level}); return ""; }
     const fx = p[0] - x, fy = p[1] - y;   // (the nearest side of the tile with a wall on it)

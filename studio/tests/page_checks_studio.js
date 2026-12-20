@@ -1900,6 +1900,13 @@
         pick("Base/00000001/40"); click(13.5, 12.5);
         ok(/already/.test(q("#lmPlanNote").textContent) && L.things.length === 1, "a seat's tile is taken");
         q("#lmClear").click();
+        // (audit 20 Dec) upstairs, a thing stands on a floor: none over the room below until one is laid there
+        q('#studioLots [data-lm-tool="room"]').click(); drag([12.5, 12.5], [15.5, 14.5]);   // (Clear took the room too)
+        q('#studioLots [data-lm-level="1"]').click(); q('#studioLots [data-lm-tool="things"]').click();
+        await until(() => q("#lmThing"), "the things list upstairs");
+        pick("Base/00000001/40"); click(13.5, 13.5);
+        ok(L.level === 1 && /Upstairs, things go on a floor/.test(q("#lmPlanNote").textContent) && !L.things.length, "no thing upstairs in mid-air: " + q("#lmPlanNote").textContent);
+        q('#studioLots [data-lm-level="0"]').click();
         eq(asked.length, 1, "the list read once for this kind and size");
       } finally { window.fetch = realFetch; }
       key("Escape", q("#lmClose"));

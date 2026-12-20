@@ -597,6 +597,15 @@ def _cell(a, level, x, y):
     return level * a["w"] * a["h"] + x * a["h"] + y
 
 
+def _stands(floors, level, x, y):
+    """(audit 20 Dec) Whether a thing can stand on a tile: never on the street and pavement (the lot's first
+    lots.STREET tiles), and upstairs only on a floor (array 0's four quarters), as the game's own lots have it."""
+    from studio import lots
+    if x < lots.STREET or not 0 <= level < floors["levels"] - 1:
+        return False
+    return level == 0 or floors["cells"][_cell(floors, level, x, y)] != bytes(len(floors["cells"][0]))
+
+
 def place_things(parts, things, multi=False, tiles=None):
     """The lot's parts with things copied in. parts: the made lot's (type, group, instance, instance-high, bytes);
     things: [{"src": a shipped bin lot's parts, "lead": its set's lead id there, "x", "y" (the lead's tile), "level",
@@ -615,7 +624,7 @@ def place_things(parts, things, multi=False, tiles=None):
     try:
         om = read_objm(out[at[(T_OBJM, 1)]][4])
         ot_n = next(n for n, p in enumerate(out) if p[0] == T_OBJT)
-        arrays = {i: lotwalls.read_array(out[at[(T_ARRAY, i)]][4]) for i in (1, 9, 0xC)}
+        arrays = {i: lotwalls.read_array(out[at[(T_ARRAY, i)]][4]) for i in (0, 1, 9, 0xC)}
     except (KeyError, StopIteration, lotwalls.Bad):
         raise Bad("the game's lot template isn't one the tracker knows") from None
     ot = read_objt(out[ot_n][4])
@@ -638,6 +647,8 @@ def place_things(parts, things, multi=False, tiles=None):
         direction, level, tx, ty = th["direction"], th["level"], th["x"], th["y"]
         if direction not in DIRECTIONS:
             raise Bad("thing %d faces a way the game doesn't" % (n + 1))
+        if not 0 <= level < cells["levels"] - 1:   # (the last level is the ceiling: no storey stands there, audit 20 Dec)
+            raise Bad("thing %d is on a storey the lot doesn't have" % (n + 1))
         src_om = read_objm(by[(T_OBJM, 1)])
         src_ot = read_objt(next(d for (t, _), d in by.items() if t == T_OBJT))
         src_live, src_defs = dict(src_om["pairs"]), {i: (g, raw) for g, i, raw in src_ot["entries"]}
@@ -678,6 +689,8 @@ def place_things(parts, things, multi=False, tiles=None):
             d = by[(t, old)]
             if (level, x, y) in used:
                 raise Bad("thing %d is on a tile another thing takes" % (n + 1))
+            if not _stands(arrays[0], level, x, y):
+                raise Bad("thing %d isn't on a tile it can stand on (the street, or upstairs without a floor)" % (n + 1))
             c = _cell(cells, level, x, y)
             if struct.unpack_from("<I", cells["cells"][c])[0]:
                 raise Bad("thing %d is on a tile the lot already has something on" % (n + 1))
@@ -770,7 +783,8 @@ def strip_things(got, src):
         raise bad("a part is listed after its lead, which can stop the game answering when it saves")
     cells = lotwalls.read_array(got[k_c]) if k_c in got else None
     rooms = lotwalls.read_array(got[(T_ARRAY, G, 9, 0)]) if (T_ARRAY, G, 9, 0) in got else None
-    if not cells or not rooms:
+    floors = lotwalls.read_array(got[(T_ARRAY, G, 0, 0)]) if (T_ARRAY, G, 0, 0) in got else None
+    if not cells or not rooms or not floors:
         raise bad("the lot's tile arrays are missing")
     edges = _wall_edges([(k[0], k[1], k[2], k[3], v) for k, v in got.items()])
     want = {}
@@ -800,8 +814,10 @@ def strip_things(got, src):
         if thread_pad(mine["version"]) is None or any(d[t + THREAD_AT:t + THREAD_AT + thread_pad(mine["version"])]):
             raise bad("one's thread doesn't start as the lot's version lays it out")
         y, x, lv = struct.unpack_from("<ffi", d, 80)
-        if x % 1 != 0.5 or y % 1 != 0.5 or not 1 <= lv <= cells["levels"]:
+        if x % 1 != 0.5 or y % 1 != 0.5 or not 1 <= lv < cells["levels"]:   # (lv is the level + 1: never the ceiling)
             raise bad("one isn't in the middle of a tile on the lot")
+        if not _stands(floors, lv - 1, int(x), int(y)):
+            raise bad("one isn't on a tile it can stand on")
         direction = field(d, st, F_DIRECTION)
         if direction not in DIRECTIONS:
             raise bad("one doesn't face the way its turn says")

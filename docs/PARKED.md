@@ -15,6 +15,8 @@ Everything before these lines went out in 7.84 to 8.26 (20 Dec 2026).
   lots had hidden them.
 - A Sim whose character file couldn't be read for a moment no longer shows with a blank name, or in History as
   having left. Neighbourhood folders with a square bracket in their path are read in full.
+- The Lot maker keeps upstairs things on a floor and things off the street, as the game's own lots do, and the
+  lot check refuses any that aren't.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 

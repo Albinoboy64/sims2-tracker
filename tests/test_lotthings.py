@@ -378,6 +378,11 @@ class Copy(unittest.TestCase):
         left = got[k][:-28] + struct.pack("<7f", 22.5, 22.5, 0.0, 0.0, 0.0, 0.0, 1.0)   # (the node's copy not moved)
         with self.assertRaises(lt.Bad):
             lt.strip_things({**got, k: left}, t)
+        # (audit 20 Dec) the checker refuses a thing on the street, even one placed as the Lot maker places them
+        with mock.patch.object(lt, "_stands", lambda *a: True, create=True):
+            street = place(lot, src, [{"lead": 40, "x": 5, "y": 13, "direction": 0}])
+        with self.assertRaisesRegex(lt.Bad, "stand on"):
+            lt.strip_things({(r[0], r[1], r[2], r[3]): r[4] for r in street}, t)
 
     def test_refused(self):
         lot, _ = room_lot()
@@ -387,7 +392,8 @@ class Copy(unittest.TestCase):
                             ("isn't on a wall", [{"lead": 20, "x": 14, "y": 14, "direction": 2}]),
                             ("isn't on a wall", [{"lead": 30, "x": 14, "y": 15, "direction": 2}]),
                             ("another thing takes", [THINGS[2], dict(THINGS[2])]),
-                            ("already has something", [{"lead": 40, "x": 0, "y": 5, "direction": 0}]),
+                            ("can stand on", [{"lead": 40, "x": 0, "y": 5, "direction": 0}]),   # (the street, audit 20 Dec)
+                            ("storey the lot doesn't have", [{"lead": 40, "x": 12, "y": 13, "direction": 0, "level": 1}]),
                             ("off the lot", [{"lead": 40, "x": 45, "y": 5, "direction": 0}]),
                             ("faces a way", [{"lead": 40, "x": 12, "y": 13, "direction": 3}])):
             with self.subTest(why=why), self.assertRaisesRegex(lt.Bad, why):
