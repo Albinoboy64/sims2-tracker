@@ -13,6 +13,20 @@ additions (Today's health card, sharing) and Phase 6 (the Lot maker and its extr
 Lot maker's placeholder row and column filled in; the codes under the table (E32-E45, V1-V2, N8-N16) say what was
 found and what was built.
 
+**Phase 7, last run (20 Dec 2026)** looked again at what came in from 8.10 to 8.26. Nothing new needs a link that
+isn't there:
+
+- The Lot maker's lot sizes, roofs, doors, windows, things, made tables, decor from a photo, levelled ground, slopes,
+  upstairs, Find the scale (the floor plan's room sizes) and Put in with the family are all inside the Lot maker.
+  N8 to N10 still hold. The switches N10 names are now on, and the one gate (E33) and Lot check cover the lots once
+  they're in the game.
+- The new save readings (pension, best friends for life, vacation days, witch titles, pets' habits and traits,
+  benefits) show on each Sim's page with the rest of what's read. The cause of death also reaches Challenges (the
+  Platinum Graves rules) through `graves.py`, and a rotation spreadsheet's Graveyard tab turns into notes.
+- Live link 21 to 23 (a business's takings, pets' commands) only add to Live, which already links to the Sim and the
+  lot.
+- The player's guide in Help, the credits page and the saved Sims' own group change no part's knowledge.
+
 How often a player needs each control is judged from the journeys in part 2. The app keeps no usage data and none is
 added. **O** = most play sessions, **S** = now and then (a new save, a problem, a project), **R** = rarely (setting
 up, once per game copy, or a one-off).
