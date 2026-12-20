@@ -2141,6 +2141,38 @@
       } finally { [window.fetch, ccLast, ccInst] = was; store.set("ccPicks", was[3]); }
     });
 
+    await check("owner 20 Dec: Undo in a message asks first and names everything that goes back", async () => {
+      await closeAll();
+      const was = [window.fetch, ccInst], posts = [];
+      const open = {made: Date.now() / 1000 - 600, folder: "x", actions: [
+        {kind: "aside", rel: "Hair\\old hair.package"}, {kind: "install", rel: "Hair\\old hair.package"},
+        {kind: "rename", rel: "chair.package", new: "zzz_chair.package"}, {kind: "aside", rel: "broken.package"}]};
+      ccInst = 999;
+      window.fetch = (u, o) => {
+        if (String(u).startsWith("/api/mods?")) return Promise.resolve(new Response(JSON.stringify({open})));
+        if (String(u) === "/api/mods" && o?.method === "POST") { posts.push(JSON.parse(o.body)); return Promise.resolve(new Response(JSON.stringify({restored: 3, differences: []}))); }
+        if (/\/api\/(ccscan|ccsources|ccarchive|halves)/.test(String(u))) return Promise.resolve(new Response("{}"));
+        return was[0](u, o);
+      };
+      try {
+        ccUndo(true);   // as the Undo in a message called it (it went straight ahead)
+        await until(() => q("#ask")?.open, "a question first");
+        eq(q("#ask h2, #ask .ask-title, #askTitle")?.textContent.trim() || "", "Undo all 3 changes?", "the title counts what goes back");
+        const items = [...q("#ask").querySelectorAll("li")].map(li => li.textContent);
+        eq(items, ["old hair.package: back as it was before", "zzz_chair.package: back to its old name, chair.package", "broken.package: back into Downloads"], "each file named");
+        q("#askNo").click();
+        await until(() => !q("#ask").open, "Cancel closes it");
+        await sleep(100);
+        eq(posts, [], "nothing undone on Cancel");
+        ccUndo(true);
+        await until(() => q("#ask")?.open, "asked again");
+        q("#askOk").click();
+        await until(() => posts.length, "Undo goes ahead on OK");
+        eq(posts[0].action, "undo", "the undo sent");
+      } finally { [window.fetch, ccInst] = was; }
+      await closeAll();
+    });
+
     await check("7.39: with the setting on, a click hands the game focus back, but not while typing", async () => {
       await closeAll();
       const calls = [], was = [window.fetch, gameOpen, store.get("gameFocus", false), document.hasFocus];
@@ -3639,7 +3671,7 @@
 
     await check("audit P1: Undo for put-aside mods, and the Mod Archive's put back and delete", async () => {
       const real = window.api, sent = [], at = Math.floor(Date.now() / 1000) - 3600;
-      let open = {made: at, folder: "C:\\Tracker\\data\\mod changes\\1", actions: [{kind: "aside", file: "Hacks\\school tuning.package"}]};
+      let open = {made: at, folder: "C:\\Tracker\\data\\mod changes\\1", actions: [{kind: "aside", rel: "Hacks\\school tuning.package"}]};
       window.api = async (path, body) => {
         if (/^\/api\/mods\?/.test(path)) return {open, played: false};
         if (path === "/api/mods") { sent.push(body); open = null; return {restored: 1, differences: []}; }
@@ -3652,7 +3684,7 @@
         openCc(instances[0].id);
         await until(() => q("#ccBody [data-cc-undo]") && q("#ccBody [data-arch-restore]"), "the change and the archive", 15000);
         q("#ccBody [data-cc-undo]").click();
-        await until(() => q("#ask").open && /Put everything back/.test(q("#ask").textContent), "the Undo question");
+        await until(() => q("#ask").open && /Undo this change\?/.test(q("#ask").textContent) && /school tuning\.package: back into Downloads/.test(q("#ask").textContent), "the Undo question, naming the file");
         q("#askOk").click();
         await until(() => sent.some(b => b.action === "undo"), "Undo sent");
         await until(() => [...qa("#toast .toast")].some(t => /Put back 1 file/.test(t.textContent)), "what Undo did");

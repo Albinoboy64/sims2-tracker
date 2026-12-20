@@ -897,7 +897,9 @@ sent anywhere.
   the tracker's own set-aside folder, only when you click and only with the game
   closed. Nothing is deleted. Before the first change the tracker records every
   file in Downloads (and so its load order); **Undo** puts everything back
-  exactly as it was and checks it. Files your neighbourhoods use need a second,
+  exactly as it was and checks it. Since 8.28 Undo always asks first and names each
+  file it puts back, the Undo in a message too: that one undoes every change made
+  since the record, which can be more than the change the message was about. Files your neighbourhoods use need a second,
   clear yes, and Set aside names any photo Sim wearing a file's hair or clothes.
   If Downloads changes after a check, the check says so, with **Check again**. When you close the game after a change, the tracker asks whether
   everything worked: yes empties the set-aside folder, no puts everything back (or it

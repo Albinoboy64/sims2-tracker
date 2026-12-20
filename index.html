@@ -5995,7 +5995,7 @@ async function ccLoadLast(file, others) {
   try { j = await ccBusy("Renaming…", api("/api/mods", {instance: ccInst, action: "load_last", file, others}), false); }
   catch (e) { return toast(couldnt("rename the file", e), true); }
   if (!j) return;
-  toast(`Renamed to ${j.to.split(/[\\/]/).pop()}: it now loads last`, false, 9000, {action: {label: "Undo", run: () => ccUndo(true)}});
+  toast(`Renamed to ${j.to.split(/[\\/]/).pop()}: it now loads last`, false, 9000, {action: {label: "Undo", run: () => ccUndo()}});
   try { await api("/api/ccscan", {instance: ccInst}); } catch {}
   ccRefresh(false);
 }
@@ -6053,7 +6053,7 @@ async function ccLoadOrder() {
   try { j = await ccBusy("Renaming…", api("/api/mods", {instance: ccInst, action: "load_order", clashes: ccOrderBody(list)}), false); }
   catch (e) { toast(couldnt("rename the files", e), true); ccRefresh(false); return; }
   if (!j) return;
-  toast(`Renamed ${j.renamed.length} file${j.renamed.length === 1 ? "" : "s"}: your picks now load last`, false, 9000, {action: {label: "Undo", run: () => ccUndo(true)}});
+  toast(`Renamed ${j.renamed.length} file${j.renamed.length === 1 ? "" : "s"}: your picks now load last`, false, 9000, {action: {label: "Undo", run: () => ccUndo()}});
   try { await api("/api/ccscan", {instance: ccInst}); } catch {}
   ccRefresh(false);
 }
@@ -6278,7 +6278,7 @@ async function ccAside(files, why) {
     if (!j || j.used) return;
   }
   if (j.stopped) return toast("Stopped. Nothing was moved.");
-  toast(`Set aside ${j.moved} file${j.moved === 1 ? "" : "s"}`, false, 9000, {action: {label: "Undo", run: () => ccUndo(true)}});
+  toast(`Set aside ${j.moved} file${j.moved === 1 ? "" : "s"}`, false, 9000, {action: {label: "Undo", run: () => ccUndo()}});
   try { await api("/api/ccscan", {instance: ccInst}); } catch {}
   ccRefresh(false);
 }
@@ -6300,7 +6300,7 @@ async function ccShrink(file) {
   try { j = await ccBusy("Making the textures smaller…", api("/api/shrink", {instance: ccInst, file, go: true}), false); }
   catch (e) { return toast(couldnt("make the textures smaller", e), true); }
   if (!j.done) return toast("Nothing in this file needed smaller textures.");
-  toast("Made smaller", false, 9000, {action: {label: "Undo", run: () => ccUndo(true)}});
+  toast("Made smaller", false, 9000, {action: {label: "Undo", run: () => ccUndo()}});
   try { await api("/api/ccscan", {instance: ccInst}); } catch {}
   ccRefresh(false);
 }
@@ -6353,8 +6353,30 @@ async function ccHalvesDo(what) {
   try { await api("/api/ccscan", {instance: ccInst}); } catch {}
   ccRefresh(false);
 }
-async function ccUndo(now) {
-  if (!now && !await ask({title: "Put everything back?", ok: "Undo", html: "<p>Every file this change set aside goes back into Downloads, exactly as it was. The game must be closed.</p>"})) return;
+/* What Undo puts back, file by file. An Undo in a message undoes the whole open change set, which can hold more than
+   the change the message was about, so every Undo names what goes first (owner, 20 Dec). A file set aside and one put
+   in at the same place (an update, Make smaller) are one line. */
+function ccUndoLines(actions) {
+  const name = p => esc(String(p || "").split(/[\\/]/).pop()), by = new Map();
+  for (const a of actions) {
+    const k = (a.kind === "rename" ? a.new : a.rel || "").toLowerCase();
+    by.set(k, [...(by.get(k) || []), a]);
+  }
+  return [...by.values()].map(g => {
+    const kinds = new Set(g.map(a => a.kind)), a = g[0];
+    if (kinds.has("aside") && kinds.has("install")) return `${name(a.rel)}: back as it was before`;
+    if (a.kind === "rename") return `${name(a.new)}: back to its old name, ${name(a.rel)}`;
+    return a.kind === "install" ? `${name(a.rel)}: taken out of Downloads` : `${name(a.rel)}: back into Downloads`;
+  });
+}
+async function ccUndo() {
+  let o = null;
+  try { o = (await api(`/api/mods?instance=${ccInst}`)).open; } catch (e) { return toast(couldnt("put everything back", e), true); }
+  if (!o?.actions?.length) { toast("There's nothing left to undo."); return ccRefresh(false); }
+  const lines = ccUndoLines(o.actions), shown = lines.slice(0, 10);
+  const more = lines.length > shown.length ? `<li>and ${lines.length - shown.length} more</li>` : "";
+  if (!await ask({title: lines.length === 1 ? "Undo this change?" : `Undo all ${lines.length} changes?`, ok: "Undo",
+    html: `<p>${lines.length === 1 ? "This goes back" : `Everything changed since ${esc(when(o.made))} goes back together`}, exactly as it was. The game must be closed.</p><ul>${shown.map(x => `<li>${x}</li>`).join("")}${more}</ul>`})) return;
   let r;
   try { r = await ccBusy("Putting everything back…", api("/api/mods", {instance: ccInst, action: "undo"})); } catch (e) { return toast(couldnt("put everything back", e), true); }
   toast(`Put back ${r.restored} file${r.restored === 1 ? "" : "s"}` + (r.differences.length ? `. ${r.differences.join(" · ")}` : ". Downloads is exactly as it was."), r.differences.some(x => /missing|changed/.test(x)), 9000);

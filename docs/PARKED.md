@@ -15,6 +15,7 @@ Everything waiting here went out in 7.84 to 8.27 (20 Dec 2026).
   closing the Lot maker.
 - The Live link is added, updated or taken out only while the game is closed, as with every other file the game
   uses. Close the game, update it, then start the game again.
+- Undo in the Downloads check asks first and names each file it puts back, including the Undo in a message.
 - The Downloads check is quicker on big neighbourhoods: who uses each file is worked out only for Sims who've
   changed since the last check (1 second instead of 6 on a save folder with 2,500 Sims).
 
