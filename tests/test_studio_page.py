@@ -6,6 +6,7 @@ import unittest
 from unittest import mock
 
 import helpers  # noqa: F401 - puts the tracker's folder on the path
+import pagefiles
 import server
 import test_page
 
@@ -25,8 +26,7 @@ class StudioPage(test_page.PageTests):
         super().setUp()
         self._studio = server.STUDIO
         server.STUDIO = studio
-        with open(os.path.join(server.HERE, "index.html"), "rb") as f:
-            body = f.read()
+        body = pagefiles.page_bytes(server.HERE)   # (8.31: index.html with its parts in page/)
         with open(os.path.join(server.HERE, "studio", "tests", "page_checks_studio.js"), "rb") as f:
             checks = f.read()
         self.assertNotIn(b"</script>", checks)

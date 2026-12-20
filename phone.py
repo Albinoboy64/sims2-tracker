@@ -22,6 +22,8 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlparse
 
+import pagefiles
+
 log = logging.getLogger("tracker")
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIRST_PORT = 8780            # the same address each time if it's free, so a bookmark keeps working (tests pass first_port
@@ -78,15 +80,12 @@ _PAST = {"key": None, "words": {}}
 def past_words():
     """The PC page's own words for each memory (index.html's PAST table), read from the page itself so the phone
     and the PC can't say different things. {o} is the other Sim, as on the PC."""
-    path = os.path.join(HERE, "index.html")
     try:
-        st = os.stat(path)
+        key = pagefiles.stamp(HERE)   # (8.31: index.html and its parts in page/)
     except OSError:
         return {}
-    key = (st.st_mtime_ns, st.st_size)
     if _PAST["key"] != key:
-        with open(path, encoding="utf-8") as f:
-            text = f.read()
+        text = pagefiles.page_text(HERE)
         i = text.find("const PAST = {")
         j = text.find("};", i)
         block = text[i:j] if i >= 0 and j > i else ""

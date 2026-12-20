@@ -1,0 +1,64 @@
+"""The tracker's page put together from its parts (8.31).
+
+index.html is kept short: where a block of the page's styles or script was, a line such as
+
+    <!-- include page/tracker.css -->
+
+stands for that file, whose text goes in its place exactly as it is. The tracker serves the page put back together,
+so the browser still gets one page: its scripts are still inline and allowed by their hashes (server.csp_for), and
+the page is the same, byte for byte, as when it was one file. Anything that reads the page's text (the phone view's
+memory words, the release script, the tests and tools) reads it through page_bytes() or page_text(), never
+index.html on its own.
+
+Parts live in page/ beside index.html. A part can't include another, and a part that's missing is an error rather
+than a blank, as the page would be broken without it."""
+import os
+import re
+
+INCLUDE = re.compile(rb"^[ \t]*<!-- include (page/[A-Za-z0-9_\-]+(?:/[A-Za-z0-9_\-]+)*\.(?:css|js)) -->\r?\n", re.M)
+
+
+def _read(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def part_names(here, name="index.html"):
+    """The parts the page file includes, in order, as written in it (like "page/tracker.css")."""
+    return [m.group(1).decode("ascii") for m in INCLUDE.finditer(_read(os.path.join(here, name)))]
+
+
+def stamp(here, name="index.html"):
+    """A key that changes when the page file or any of its parts does (each file's change time and size)."""
+    out = []
+    for rel in [name] + part_names(here, name):
+        st = os.stat(os.path.join(here, rel))
+        out.append((rel, st.st_mtime_ns, st.st_size))
+    return tuple(out)
+
+
+def page_bytes(here, name="index.html"):
+    """The page as the browser gets it: the page file with each include line replaced by its part."""
+    body = _read(os.path.join(here, name))
+    return INCLUDE.sub(lambda m: _read(os.path.join(here, m.group(1).decode("ascii"))), body)
+
+
+def page_text(here, name="index.html"):
+    return page_bytes(here, name).decode("utf-8")
+
+
+def where(here, line, name="index.html"):
+    """Which file a line of the put-together page comes from: "page/x.js line 12" or "index.html line 40"."""
+    body = _read(os.path.join(here, name))
+    out, src, pos = 1, 1, 0   # (the put-together page's line and index.html's line at pos)
+    for m in INCLUDE.finditer(body):
+        before = body[pos:m.start()].count(b"\n")
+        if line < out + before:
+            return f"{name} line {src + line - out}"
+        out, src = out + before, src + before
+        part = m.group(1).decode("ascii")
+        n = _read(os.path.join(here, part)).count(b"\n")
+        if line < out + n:
+            return f"{part} line {line - out + 1}"
+        out, src, pos = out + n, src + 1, m.end()
+    return f"{name} line {src + line - out}"

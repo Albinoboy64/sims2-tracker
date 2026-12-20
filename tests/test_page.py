@@ -20,6 +20,7 @@ from urllib.parse import urlparse
 from helpers import TempCase, T, bhav, make_hood, package, sim
 
 import cc
+import pagefiles
 
 import server
 
@@ -144,8 +145,7 @@ class PageTests(TempCase):
                     return self._send(403, {"error": "not in tests"})
                 return super().do_POST()
 
-        with open(os.path.join(server.HERE, "index.html"), "rb") as f:
-            body = f.read()
+        body = pagefiles.page_bytes(server.HERE)   # (8.31: index.html with its parts in page/)
         with open(os.path.join(HERE, "page_checks.js"), "rb") as f:
             checks = f.read()
         self.assertNotIn(b"</script>", checks)
@@ -221,8 +221,8 @@ class PageTests(TempCase):
             def fix(m):
                 n = int(m.group(1) or m.group(2))
                 if n > self.first_line + self.added:
-                    return f"index.html line {n - self.added}"
-                return f"page_checks.js line {n - self.first_line + 1}" if n >= self.first_line else f"index.html line {n}"
+                    return pagefiles.where(server.HERE, n - self.added)
+                return f"page_checks.js line {n - self.first_line + 1}" if n >= self.first_line else pagefiles.where(server.HERE, n)
             t = re.sub(r"(?:http://)?127\.0\.0\.1:\d+/:(\d+)(?::\d+)?|\bline (\d+)", fix, str(t))
             return t.encode("ascii", "backslashreplace").decode()
         for c in r["checks"]:

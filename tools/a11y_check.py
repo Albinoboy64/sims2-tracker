@@ -472,6 +472,7 @@ def walk(studio=False):
     if TESTS not in sys.path:
         sys.path.insert(0, TESTS)
     import test_page
+    import pagefiles
     import server
     if not test_page.EDGE:
         raise RuntimeError("Microsoft Edge isn't installed")
@@ -488,8 +489,7 @@ def walk(studio=False):
 
         def setUp(self):
             super().setUp()
-            with open(os.path.join(server.HERE, "index.html"), "rb") as f:
-                body = f.read()
+            body = pagefiles.page_bytes(server.HERE)   # (8.31: index.html with its parts in page/)
             page = _page_with(body, (RULES_JS + WALK_JS).encode("utf-8"))
             server.page = lambda: (page, server.csp_for(page))
 

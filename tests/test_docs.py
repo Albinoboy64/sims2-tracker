@@ -4,6 +4,7 @@ import re
 import unittest
 
 import helpers  # noqa: F401 (puts the app folder on the import path)
+import pagefiles
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -30,7 +31,7 @@ class OpenWorkLists(unittest.TestCase):
 class Credits(unittest.TestCase):
     def test_every_vendored_library_and_fetched_model_is_credited(self):
         """Phase 7 item 8: one third-party list in the app (Help, Whose work does the tracker use?), kept up to date."""
-        html = read("index.html")
+        html = pagefiles.page_text(ROOT)   # (8.31: index.html with its parts in page/)
         credits = re.search(r"\nconst CREDITS = \[(.*?)\n\];", html, re.S)
         self.assertTrue(credits, "index.html has its CREDITS list")
         for name in ("Python", "Fluent System Icons", "MediaPipe", "ONNX Runtime Web", "SFace", "OSNet", "mp4box.js", "Speex",

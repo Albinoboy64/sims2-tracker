@@ -140,9 +140,10 @@ def _page_part(app, store, hoods, fixed, out, prefix_of):
         script = f.read()
     got, done = {}, threading.Event()
 
+    import pagefiles
+
     def page_with(html_path, mode):
-        with open(html_path, "rb") as f:
-            body = f.read()
+        body = pagefiles.page_bytes(os.path.dirname(html_path), os.path.basename(html_path))   # (8.31: with its parts)
         js = (script.replace("__FIXED__", str(int(fixed))).replace("__HOODS__", json.dumps(hoods))
               .replace("__MODE__", json.dumps(mode))).encode()
         at = body.index(b"<script>")

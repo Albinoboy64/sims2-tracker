@@ -5,6 +5,7 @@ import unittest
 
 import helpers  # noqa: F401  (puts the app folder on the path)
 
+import pagefiles
 import server
 
 
@@ -12,8 +13,7 @@ class PageWordsTests(unittest.TestCase):
     """Audit PG10-PG13: the words rules in CLAUDE.md, checked in the page's source (What's new keeps its old wording)."""
 
     def setUp(self):
-        with open(os.path.join(server.HERE, "index.html"), encoding="utf-8") as f:
-            page = f.read()
+        page = pagefiles.page_text(server.HERE)   # (8.31: index.html with its parts in page/)
         start = page.index("const WHATS_NEW = [")
         self.page = page[:start] + page[page.index("\n];", start):]
 

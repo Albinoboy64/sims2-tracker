@@ -43,6 +43,7 @@ import rotimport
 import loadorder
 import modchanges
 import notices
+import pagefiles
 import phone
 import face3d
 try:   # Sims 2 Tracker Studio, stage 1: only in Studio work copies and test builds, never in the released zip
@@ -2017,12 +2018,9 @@ def _cached_page(cache, name):
     got = cache.get("both")
     if got and UPDATER.state.get("installed"):
         return got[1], got[2]
-    path = os.path.join(HERE, name)
-    st = os.stat(path)
-    key = (st.st_mtime_ns, st.st_size)
+    key = pagefiles.stamp(HERE, name)   # (8.31: index.html and the parts it includes, page/)
     if not got or got[0] != key:
-        with open(path, "rb") as f:
-            body = f.read()
+        body = pagefiles.page_bytes(HERE, name)
         got = (key, body, csp_for(body))
         cache["both"] = got
     return got[1], got[2]
