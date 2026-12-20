@@ -93,6 +93,22 @@ class PhoneTests(TempCase):
         c.close()
         return r.status, body, r
 
+    def test_a_phone_kept_connected_is_refused_once_off(self):
+        """(audit 20 Dec) a keep-alive connection made while on isn't answered after Off."""
+        k = self.ph.key
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        self.addCleanup(c.close)
+        c.request("GET", f"/{k}/", headers={"Host": f"127.0.0.1:{self.port}"})
+        r = c.getresponse()
+        r.read()
+        self.assertEqual(r.status, 200)
+        self.ph.stop()
+        c.request("GET", f"/{k}/", headers={"Host": f"127.0.0.1:{self.port}"})
+        r = c.getresponse()
+        body = r.read()
+        self.assertEqual(r.status, 403)
+        self.assertNotIn(b"Sims 2 Tracker", body)
+
     def test_the_page_and_data_with_the_key(self):
         k = self.ph.key
         code, body, r = self.get(f"/{k}/")

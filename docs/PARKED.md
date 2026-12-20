@@ -18,6 +18,7 @@ Everything before these lines went out in 7.84 to 8.26 (20 Dec 2026).
 - The Lot maker keeps upstairs things on a floor and things off the street, as the game's own lots do, and the
   lot check refuses any that aren't.
 - 3D faces read past CC with damaged outfit details, instead of stopping or taking minutes over it.
+- A phone still connected when you turn the phone view off gets no more answers from it.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 

@@ -288,6 +288,9 @@ class PhoneHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         ph = self.phone
         who = self.client_address[0]
+        if ph.server is not self.server:   # turned off (or on again) since this connection opened: a phone kept
+            self.close_connection = True   # open mustn't go on being answered (audit 20 Dec)
+            return self._send(403, {"error": "The phone view is off."})
         if not home_network(who) or not self._allowed_host():
             self.close_connection = True
             return self._send(403, {"error": "forbidden"})

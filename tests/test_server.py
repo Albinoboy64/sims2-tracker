@@ -578,6 +578,19 @@ class ServerTests(TempCase):
             self.assertEqual(self.req("GET", path, headers=h)[0], 403, (path, h))
         self.assertEqual(self.req("POST", "/api/rescan", body={}, headers=nav)[0], 403)
 
+    def test_an_unknown_neighbourhood_doesnt_colour_the_next_request(self):
+        """(audit 20 Dec) on one kept-alive connection, a request naming an unknown neighbourhood made every later
+        refusal on it read "no such neighbourhood"."""
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        self.addCleanup(c.close)
+        h = {"Host": f"127.0.0.1:{self.port}", "Content-Type": "application/json"}
+        c.request("GET", "/api/face3d/nowhere/0000a001/0000a002.json", headers=h)
+        r = c.getresponse()
+        self.assertEqual((r.status, json.loads(r.read())), (404, {"error": "no such neighbourhood"}))
+        c.request("POST", "/api/games", body=json.dumps({"action": "nonsense"}), headers=h)
+        r = c.getresponse()
+        self.assertEqual((r.status, json.loads(r.read())), (400, {"error": "bad request"}))
+
     def test_error_pages_have_the_safety_headers(self):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
         c.request("OPTIONS", "/api/quit", headers={"Host": f"127.0.0.1:{self.port}"})

@@ -257,6 +257,22 @@ class MapRouteTests(TempCase):
         code, story = self.req("GET", f"/api/hood/{self.home}/lot/5/story")
         self.assertEqual((code, [p["name"] for p in story["periods"]]), (200, ["Roth"]))
 
+    def test_a_lot_of_a_neighbourhood_whose_folder_has_gone(self):
+        """(audit 20 Dec) with the folder gone and a backup kept, the pictures list failed with an error and
+        the picture was looked for relative to wherever the tracker started."""
+        import savebackup
+        folder = savebackup.folder_for(self.data, self.home)
+        os.makedirs(folder, exist_ok=True)
+        with zipfile.ZipFile(os.path.join(folder, "Test Valley 2026-01-01 10.00.zip"), "w") as z:
+            z.write(os.path.join(self.hoods_dir, self.CODE, f"{self.CODE}_Neighborhood.package"), f"{self.CODE}/{self.CODE}_Neighborhood.package")
+        real = self.httpd.app.watcher.hood_path
+        self.httpd.app.watcher.hood_path = lambda hood: None
+        try:
+            self.assertEqual(self.req("GET", f"/api/hood/{self.home}/lot/5/pictures"), (200, {"pictures": []}))
+            self.assertEqual(self.req("GET", f"/api/hood/{self.home}/lot/5.jpg")[0], 404)
+        finally:
+            self.httpd.app.watcher.hood_path = real
+
 
 if __name__ == "__main__":
     import unittest

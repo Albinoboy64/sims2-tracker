@@ -2058,6 +2058,12 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):  # keep quiet; errors go to tracker.log
         pass
 
+    def handle_one_request(self):
+        # one connection carries many requests: a neighbourhood one request didn't know mustn't turn the next
+        # request's refusals into "no such neighbourhood" (audit 20 Dec)
+        self._unknown_hood = self._reading_body = False
+        super().handle_one_request()
+
     def send_error(self, code, message=None, explain=None):
         """Python's own error replies (unknown method, malformed request) as JSON with the usual
         safety headers, instead of a bare HTML page."""
@@ -4446,8 +4452,10 @@ class Handler(BaseHTTPRequestHandler):
         """[{"from": "now" or a backup's name, "at": time}] for one lot, newest first."""
         folder, prefix = self._map_folder(hood)
         out = []
-        now = os.path.join(folder or "", "Lots", f"{prefix}_Lot{lot}.package")
-        if folder and os.path.isfile(now):
+        if not prefix:   # (the neighbourhood's folder has gone: its backups can't be matched by name; audit 20 Dec)
+            return out
+        now = os.path.join(folder, "Lots", f"{prefix}_Lot{lot}.package")
+        if os.path.isfile(now):
             out.append({"from": "now", "at": os.path.getmtime(now)})
         for b in savebackup.list_backups(self.watcher.data_dir, hood):
             try:
@@ -4818,8 +4826,8 @@ class Handler(BaseHTTPRequestHandler):
                 src = qs.get("from", ["now"])[0]
                 folder, prefix = self._map_folder(hood)
                 try:
-                    if src == "now":
-                        img = hoodmap.lot_picture(sims2data.Package(os.path.join(folder or "", "Lots", f"{prefix}_Lot{lot}.package")))
+                    if src == "now":   # (no folder: never a path relative to wherever the tracker started)
+                        img = hoodmap.lot_picture(sims2data.Package(os.path.join(folder, "Lots", f"{prefix}_Lot{lot}.package"))) if folder else None
                     elif src in {b["name"] for b in savebackup.list_backups(self.watcher.data_dir, hood)}:
                         img = hoodmap.picture_from_backup(savebackup.backup_path(self.watcher.data_dir, hood, src), lot)
                     else:
