@@ -3,6 +3,7 @@ import json
 import os
 import shutil
 import threading
+import time
 
 # Half-written files and folders end in this while they're being made, so a crash or power cut never
 # leaves something that looks finished, and leftovers are easy to recognise as the tracker's own.
@@ -55,6 +56,9 @@ def write_json(path, obj, **dump_args):
     write_bytes(path, json.dumps(obj, **dump_args).encode("utf-8"))
 
 
+REPLACE_TRIES = 9
+
+
 def write_bytes(path, data):
     """Write a file so a crash or power cut leaves the old file or the new one, never half of one."""
     tmp = f"{path}.{os.getpid()}.{threading.get_ident()}{TEMP}"   # one per writer (audit SV13); still ends in TEMP
@@ -63,7 +67,16 @@ def write_bytes(path, data):
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp, path)
+        for k in range(REPLACE_TRIES):
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:
+                # Windows refuses to replace a file another thread or program has open for a moment (a reader of the
+                # same list, a virus scanner): tried again for about two seconds before giving up (audit 20 Dec)
+                if k == REPLACE_TRIES - 1:
+                    raise
+                time.sleep(0.05 * (k + 1))
     finally:
         if os.path.exists(tmp):
             try:

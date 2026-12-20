@@ -11,11 +11,14 @@ import math
 import os
 import re
 import struct
+import shutil
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
 import urllib.error
+import zipfile
 
 from helpers import TempCase, package
 
@@ -670,6 +673,8 @@ class SceneFiles(TempCase):
                     save()
                 with open(path, encoding="utf-8") as f:
                     self.assertTrue(f.read().endswith('{"id": '))   # (kept as it was)
+        self.assertFalse(os.path.isdir(os.path.join(self.sc.root, "sounds")) and os.listdir(os.path.join(self.sc.root, "sounds")),
+                         "no sound file left behind when its list can't be read (audit 20 Dec)")
         self.assertEqual(self.sc.photo_sims(), {"sims": []})
         with self.assertRaisesRegex(studio.Bad, "couldn't be read"):
             self.sc.unkeep("0123456789abcdef", "0000a001")
@@ -2042,6 +2047,28 @@ class SceneFiles(TempCase):
             other = studio.lot_from_backup(self.data, root, key, hood, 3, "N009 2026-12-12 10.00.zip")
         self.assertEqual((os.path.isdir(other), os.path.isdir(dest)), (True, False), "only the last few kept")
         self.assertEqual(sorted(os.listdir(folder)), sorted(backups))
+        # (audit 20 Dec) a lot drawn again counts as just used, so it isn't the next to go; and two requests for one lot
+        # at once (each sharing its ".part" folder) don't trip over each other
+        os.utime(os.path.dirname(other), (1000, 1000))
+        studio.lot_from_backup(self.data, root, key, hood, 3, "N009 2026-12-12 10.00.zip")
+        self.assertGreater(os.path.getmtime(os.path.dirname(other)), 1000)
+        real_read, errors = zipfile.ZipFile.read, []
+        def slow_read(z, n, *a):
+            time.sleep(0.05)
+            return real_read(z, n, *a)
+        def ask():
+            try:
+                studio.lot_from_backup(self.data, root, key, hood, 3, "N009 2026-12-10 10.00.zip")
+            except Exception as e:   # noqa: BLE001 - what the test is looking for
+                errors.append(e)
+        shutil.rmtree(os.path.join(root, "lothistory"), ignore_errors=True)
+        with mock.patch.object(zipfile.ZipFile, "read", slow_read):
+            threads = [threading.Thread(target=ask) for _ in range(4)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+        self.assertEqual(errors, [])
 
     def test_the_things_on_a_lot(self):
         # (0.83) a placed object's record, in both of the game's layouts (with a cAnimatable block before it or not)
@@ -3210,6 +3237,22 @@ class StudioRoutes(TempCase):
         self.assertEqual(studio.CRIB_SLOT_Z, 0.5)
         for age, key in ((3, "u-cribsleep"), (1, "u-cribawake"), (5, "u-crossleg"), (5, "u-relax")):
             self.assertIsNone(studio.use_pose(None, age, "f", key), (age, key))   # (refused before anything is read)
+
+    def test_an_odd_pose_file_leaves_that_use_out(self):
+        """(audit 20 Dec) an IndexError from reading one pack's clip escaped, so the Sim's whole list of uses failed and
+        the use stayed "not there" for good; now that one clip is left out."""
+        import face3d
+        class P:
+            def _body_res(self, *a):
+                return {"pelvis": {}}
+        pl = P()
+        pl._studio_lists = {"_anims": {"odd_anim": ("x.package", 0, 10, False)}}
+        key = next(u[0] for u in studio.USES if u[2] != "crib")
+        age = next(a for a in face3d.SKELETONS if a != 5)
+        with mock.patch.object(face3d, "anim_names", lambda *a: ["odd_anim"]), \
+                mock.patch.object(face3d, "read_res", side_effect=IndexError("cut short")), \
+                mock.patch.object(studio, "_shaped_points", lambda sk, *a: sk):
+            self.assertIsNone(studio.use_pose(pl, age, "f", key))
 
     def test_the_pillow_is_drawn_only_for_a_held_thing(self):
         """(1.04, part D; owner: draw it) pair_prop gives a pillow fight's pillow for either half, and nothing for a

@@ -2603,7 +2603,22 @@ def lot_from_backup(data_dir, studio_root, hood_key, hood_dir, lot_id, name):
     root = os.path.join(studio_root, "lothistory")
     dest = os.path.join(root, hl.sha1(("%s|%s|%d" % (hood_key, name, lot_id)).encode()).hexdigest()[:16], prefix)
     lot_file = os.path.join(dest, "Lots", "%s_Lot%d.package" % (prefix, lot_id))
-    if not os.path.isfile(lot_file):
+    with _LOT_HISTORY_LOCK:   # (one at a time: two requests for one lot shared its ".part" folder, audit 20 Dec)
+        return _lot_from_backup(data_dir, hood_key, name, prefix, root, dest, lot_file, lot_id)
+
+
+_LOT_HISTORY_LOCK = threading.Lock()
+
+
+def _lot_from_backup(data_dir, hood_key, name, prefix, root, dest, lot_file, lot_id):
+    import savebackup
+    import zipfile
+    if os.path.isfile(lot_file):
+        try:
+            os.utime(os.path.dirname(dest))   # (used now: not the oldest when the last few are kept)
+        except OSError:
+            pass
+    else:
         try:
             with zipfile.ZipFile(savebackup.backup_path(data_dir, hood_key, name)) as z:
                 names = z.namelist()
@@ -3914,8 +3929,8 @@ def _use_pose(planner, age, sex, key, entry, shape=(0.0, 0.0)):
             if lift and "root_trans" in local:   # (1.05) played from a seat slot above the floor: the Sim lifted to it
                 q, t = local["root_trans"]
                 local["root_trans"] = (q, [t[0], t[1], t[2] + lift])
-        except (OSError, ValueError, KeyError, TypeError, ZeroDivisionError, struct.error):
-            continue
+        except (OSError, ValueError, KeyError, TypeError, ZeroDivisionError, IndexError, AttributeError, struct.error):
+            continue   # (IndexError and AttributeError too: an odd pack's file is one use left out, never the list, audit 20 Dec)
         cache[ck] = {"studio": face3d.studio_json(psk, local), "use": entry[2], "key": key}
         if prop:   # (0.91) {"pieces": [{"bone", "parts", "more"}], "label", "key"}: each piece posed in its bone's space
             cache[ck]["prop"] = dict(prop, key=key)
@@ -6244,11 +6259,11 @@ class Scenes:
         sid = hashlib.sha256(raw).hexdigest()[:16]
         name = re.sub(r"[\x00-\x1f\x7f]+", " ", name if isinstance(name, str) else "").strip()[:80].strip() or "A sound"
         with _lock:
+            have = [x for x in self.sounds(strict=True)["sounds"] if x["id"] != sid]   # (first: an unreadable list leaves no file behind)
             os.makedirs(os.path.join(self.root, "sounds"), exist_ok=True)
             path = os.path.join(self.root, "sounds", sid + "." + ext)
             if not os.path.isfile(path):
                 safefile.write_bytes(path, raw)
-            have = [x for x in self.sounds(strict=True)["sounds"] if x["id"] != sid]
             have.insert(0, {"id": sid, "name": name, "ext": ext, "made": int(time.time())})
             safefile.write_json(self._sounds_path(), have[:self.MAX_SOUNDS])
             for x in have[self.MAX_SOUNDS:]:   # (the oldest past the limit: their files go too)

@@ -47,6 +47,18 @@ class SafeWriteTests(TempCase):
             self.assertEqual(set(json.load(f)), {"n", "i"})
         self.assertEqual([n for n in os.listdir(self.tmp) if n.endswith(safefile.TEMP)], [], "no temp files left")
 
+    def test_a_file_open_for_a_moment_elsewhere_is_still_replaced(self):
+        """Audit 20 Dec: Windows refuses to replace a file another thread has open (Studio tidying its pictures reads
+        every list; a virus scanner), and the save failed with "access is denied". Now it's tried again for a moment."""
+        p = os.path.join(self.tmp, "held.json")
+        safefile.write_json(p, {"old": 1})
+        held = open(p, "rb")
+        threading.Timer(0.3, held.close).start()
+        safefile.write_json(p, {"new": 1})
+        with open(p, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), {"new": 1})
+        self.assertEqual([n for n in os.listdir(self.tmp) if n.endswith(safefile.TEMP)], [], "no temp files left")
+
     def test_a_failed_write_keeps_the_old_file(self):
         path = os.path.join(self.data, "x.json")
         safefile.write_json(path, {"old": True})
