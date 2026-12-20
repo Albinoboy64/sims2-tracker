@@ -136,16 +136,19 @@ class ShrinkTests(unittest.TestCase):
             side, fmt = t["width"], int(t["name"].split("_")[1])
             want = 1024
             self.assertEqual((t["new_width"], t["new_height"]), (want, want))
-            self.assertFalse(t["remade"])
+            nf = {5: 8, 1: 8, 2: 4}.get(fmt, fmt)   # (owner, 20 Dec: only DXT1 or DXT5 written, the gate's rules)
+            self.assertEqual(t["remade"], nf != fmt)
+            self.assertEqual(t.get("new_format"), {8: "DXT5", 4: "DXT1"}[nf] if nf != fmt else None)
             tx = got[t["name"]]
-            self.assertEqual((tx["w"], tx["h"], tx["fmt"]), (want, want, fmt))
+            self.assertEqual((tx["w"], tx["h"], tx["fmt"]), (want, want, nf))
             levels = tx["pictures"][0][1]
             self.assertEqual(len(levels), 11)                            # 1024 down to 1 by 1
             self.assertEqual(struct.unpack_from("<I", tx["raw"], tx["at"] + 12)[0], 11)
             k = side.bit_length() - want.bit_length()
-            for j, lv in enumerate(levels):                              # the original's own smaller sizes
-                self.assertEqual(lv[3], levels_for(fmt, side)[j])
-            self.assertEqual(t["bytes_after"], ts.chain_bytes(fmt, want, want, 11))
+            if nf == fmt:
+                for j, lv in enumerate(levels):                          # the original's own smaller sizes
+                    self.assertEqual(lv[3], levels_for(fmt, side)[j])
+            self.assertEqual(t["bytes_after"], ts.chain_bytes(nf, want, want, 11))
             self.assertEqual(t["bytes_before"], ts.chain_bytes(fmt, side, side, 11 + k))
             self.assertEqual(t["format"], {4: "DXT1", 5: "DXT3", 8: "DXT5"}.get(fmt, "raw"))
         self.assertEqual(report["bytes_before"], sum(t["bytes_before"] for t in report["textures"]))
@@ -160,13 +163,15 @@ class ShrinkTests(unittest.TestCase):
         self.assertEqual(sha(src), sha(dst))
 
     def test_not_a_power_of_two_and_not_square(self):
+        """Made a power of two with every smaller size, as any texture the tracker writes (owner, 20 Dec; before, the
+        sides were halved and kept odd, which the game can't shrink)."""
         src = self.write("odd.package", [(ts.T_TXTR, 0x1C050000, 1, txtr_bytes("odd_txtr", 3000, 2000, 4,
                                                                                 levels_for(4, 3000, 2000, 4)))])
         dst, report = self.shrink(src)
         t = report["textures"][0]
-        self.assertEqual((t["new_width"], t["new_height"], t["remade"]), (1500, 1000, False))
+        self.assertEqual((t["new_width"], t["new_height"], t["remade"]), (1024, 1024, True))
         tx = textures_in(dst)["odd_txtr"]
-        self.assertEqual(len(tx["pictures"][0][1]), 3)
+        self.assertEqual((tx["fmt"], len(tx["pictures"][0][1])), (4, 11))
 
     def test_wide_texture_halved_until_under_the_limit(self):
         src = self.write("wide.package", [(ts.T_TXTR, 0x1C050000, 1, txtr_bytes("w_txtr", 4096, 256, 8, levels_for(8, 4096, 256)))])
@@ -236,19 +241,71 @@ class ShrinkTests(unittest.TestCase):
         lv = levels_for(5, side)
         top = "##0x1c050000!big_2048_lifo"
         shared_ref = "##0x1c050000!shared_1024_lifo"
-        tex = txtr_bytes("big_txtr", side, side, 5, lv[:-2] + [shared_ref, top])
-        other = txtr_bytes("other_txtr", 1024, 1024, 5, lv[:-2] + [shared_ref])     # another texture uses it too
+        lv = levels_for(8, side)   # (DXT5, kept the quick way; DXT3 is made DXT5 since 20 Dec: below)
+        tex = txtr_bytes("big_txtr", side, side, 8, lv[:-2] + [shared_ref, top])
+        other = txtr_bytes("other_txtr", 1024, 1024, 8, lv[:-2] + [shared_ref])     # another texture uses it too
         src = self.write("l.package", [(ts.T_TXTR, 0x1C050000, 1, tex), (ts.T_TXTR, 0x1C050000, 2, other),
                                        (ts.T_LIFO, 0x1C050000, 3, lifo_bytes(top, side, side, lv[-1])),
                                        (ts.T_LIFO, 0x1C050000, 4, lifo_bytes(shared_ref, 1024, 1024, lv[-2])),
                                        (ts.T_LIFO, 0x1C050000, 5, lifo_bytes("##0x1c050000!unused_lifo", 4, 4, b"\0" * 16))])
         dst, report = self.shrink(src)
-        self.assertEqual(report["textures"][0]["bytes_before"], ts.chain_bytes(5, side, side, 12))
+        self.assertEqual(report["textures"][0]["bytes_before"], ts.chain_bytes(8, side, side, 12))
         keys = {e[2] for e in dbpf.Package(dst).entries}
         self.assertEqual(keys, {1, 2, 4, 5})     # the left-out level's LIFO is gone; the shared and unknown ones stay
         got = textures_in(dst)["big_txtr"]
         self.assertEqual(got["pictures"][0][1][-1][:1] + got["pictures"][0][1][-1][3:], ("lifo", shared_ref))
         self.assert_others_kept(src, dst)
+
+    def test_dxt3_with_its_levels_in_lifos_comes_out_dxt5(self):
+        side, lv = 2048, levels_for(5, 2048)
+        names = ["##0x1c050000!d3_1024_lifo", "##0x1c050000!d3_2048_lifo"]
+        src = self.write("d3.package", [(ts.T_TXTR, 0x1C050000, 1, txtr_bytes("d3_txtr", side, side, 5, lv[:-2] + names)),
+                                        (ts.T_LIFO, 0x1C050000, 2, lifo_bytes(names[0], 1024, 1024, lv[-2])),
+                                        (ts.T_LIFO, 0x1C050000, 3, lifo_bytes(names[1], side, side, lv[-1]))])
+        dst, report = self.shrink(src)
+        self.assertEqual((report["textures"][0]["remade"], report["textures"][0]["new_format"]), (True, "DXT5"))
+        tx = textures_in(dst)["d3_txtr"]
+        self.assertEqual((tx["w"], tx["fmt"], len(tx["pictures"][0][1])), (1024, 8, 11))
+        self.assertEqual({e[0] for e in dbpf.Package(dst).entries}, {ts.T_TXTR}, "both LIFOs left out: nothing names them")
+
+    # ---- (owner, 20 Dec) every changed texture keeps the gate's rules for files the tracker writes
+
+    def test_every_changed_texture_keeps_the_gates_written_rules(self):
+        import gamegate
+        res, n = [], 0
+        for fmt in (4, 5, 8, 1, 2):
+            for name, w, h, levels in ((f"full_{fmt}", 2048, 2048, levels_for(fmt, 2048)),
+                                       (f"short_{fmt}", 2048, 2048, levels_for(fmt, 2048, count=4)),   # stops at 256
+                                       (f"odd_{fmt}", 1500, 700, levels_for(fmt, 1500, 700, count=1)),
+                                       (f"flat_{fmt}", 256, 256, levels_for(fmt, 256, count=1))):
+                n += 1
+                res.append((ts.T_TXTR, 0x1C050000, n, txtr_bytes(name + "_txtr", w, h, fmt, levels)))
+        src = self.write("all.package", res)
+        dst = self.path("out.package")
+        report = ts.shrink(src, dst, odd=True)
+        self.assertEqual(len(report["textures"]), 20)
+        changed = {t["name"] for t in report["textures"]}
+        facts = gamegate.inspect_file(dst)
+        mine = dict(facts, textures=[t for t in facts["textures"] if t["name"] in changed])
+        self.assertEqual(len(mine["textures"]), 20)
+        self.assertEqual(gamegate.written_problems(mine), [])
+
+    def test_short_chain_given_every_size(self):
+        src = self.write("s.package", [(ts.T_TXTR, 0x1C050000, 1, txtr_bytes("s_txtr", 2048, 2048, 8, levels_for(8, 2048, count=4)))])
+        dst, report = self.shrink(src)
+        self.assertTrue(report["textures"][0]["remade"])
+        self.assertEqual(len(textures_in(dst)["s_txtr"]["pictures"][0][1]), 11)   # 1,024 down to 1 by 1 (was 3)
+
+    def test_never_a_compressed_part_over_16_mb(self):
+        big = (ts.T_TXTR, 0x1C050000, 1, 0, txtr_bytes("b_txtr", 2048, 2048, 8, levels_for(8, 2048)))
+        odd = (T_ODD, 1, 2, 0, b"stand-in for a part listed as unpacking to 17 MB")
+        listing = struct.pack("<5I", *odd[:4], 17 << 20)
+        src = self.path("over.package")
+        save(src, w.package_bytes([big, odd, dbpf.DIR_KEY + (listing,)]))
+        with self.assertRaises(ts.CantShrink) as got:
+            ts.shrink(src, self.path("out.package"))
+        self.assertIn("16 MB", str(got.exception))
+        self.assertFalse(os.path.exists(self.path("out.package")))
 
     def test_lifo_still_named_by_a_kept_texture_stays(self):
         side = 2048
@@ -284,14 +341,12 @@ class ShrinkTests(unittest.TestCase):
         t = report["textures"][0]
         self.assertTrue(t["remade"])
         tx = textures_in(dst)["r_txtr"]
-        half = side // 2
-        self.assertEqual((tx["w"], tx["h"], tx["fmt"]), (half, half, fmt))
+        half, nf = side // 2, {5: 8, 1: 8, 2: 4}.get(fmt, fmt)   # (written in DXT1 or DXT5 only: owner, 20 Dec)
+        self.assertEqual((tx["w"], tx["h"], tx["fmt"]), (half, half, nf))
         levels = tx["pictures"][0][1]
         self.assertEqual(len(levels), ts._full_chain(half, half))
-        self.assertEqual(t["bytes_after"], ts.chain_bytes(fmt, half, half, len(levels)))
-        big = levels[-1][3]
-        out = face3d.dxt_decode(big, half, half, fmt) if fmt in (4, 5, 8) else ts._to_rgba(fmt, half, half, big)
-        return out, dst
+        self.assertEqual(t["bytes_after"], ts.chain_bytes(nf, half, half, len(levels)))
+        return face3d.dxt_decode(levels[-1][3], half, half, nf), dst
 
     def test_remade_dxt1_keeps_cut_outs(self):
         out, _ = self.remade(4, lambda x, y: (200, 40, 40, 0 if x < 8 else 255))
@@ -304,17 +359,19 @@ class ShrinkTests(unittest.TestCase):
         out, _ = self.remade(4, lambda x, y: (10, 120, 250, 255))
         self.assertEqual(set(out[3::4]), {255})
 
-    def test_remade_dxt3_and_dxt5_keep_alpha(self):
+    def test_remade_dxt3_and_dxt5_keep_alpha(self):   # (DXT3 comes out DXT5)
         for fmt in (5, 8):
             out, _ = self.remade(fmt, lambda x, y: (90, 90, 90, 255 if y < 8 else 68))
             self.assertEqual({out[4 * k + 3] for k in range(32)}, {255})
             self.assertTrue(all(abs(out[4 * k + 3] - 68) <= 9 for k in range(32, 64)))
 
     def test_remade_raw_formats(self):
-        out, _ = self.remade(1, lambda x, y: (1, 2, 3, 100))
-        self.assertEqual(out[:4], bytes((1, 2, 3, 100)))
-        out, _ = self.remade(2, lambda x, y: (7, 8, 9, 255))
-        self.assertEqual(out[:4], bytes((7, 8, 9, 255)))
+        """32-bit comes out DXT5 and 24-bit DXT1 (owner, 20 Dec): the same colour, near enough, and the alpha."""
+        near = lambda a, b, by: all(abs(x - y) <= by for x, y in zip(a, b))
+        out, _ = self.remade(1, lambda x, y: (40, 80, 120, 100))
+        self.assertTrue(near(out[:3], (40, 80, 120), 8) and abs(out[3] - 100) <= 4, out[:4])
+        out, _ = self.remade(2, lambda x, y: (70, 140, 210, 255))
+        self.assertTrue(near(out[:3], (70, 140, 210), 8) and out[3] == 255, out[:4])
 
     def test_remade_from_a_lifo(self):
         _, dst = self.remade(8, lambda x, y: (5, 5, 5, 255), top="##0x1c050000!r_16_lifo")
@@ -356,11 +413,12 @@ class ShrinkTests(unittest.TestCase):
         dst = self.path("out.package")
         ts.shrink(src, dst, odd=True)
         tx = textures_in(dst)["odd_txtr"]
-        self.assertEqual((tx["w"], tx["h"], tx["fmt"], len(tx["pictures"][0][1])), (1024, 1024, 1, 11))
+        self.assertEqual((tx["w"], tx["h"], tx["fmt"], len(tx["pictures"][0][1])), (1024, 1024, 8, 11))   # 32-bit made DXT5
         self.assertEqual(ts.plan(dst, odd=True)["textures"], [], "nothing left to fix")
         top = tx["pictures"][0][1][-1][3]
-        self.assertEqual(len(top), 1024 * 1024 * 4)
-        self.assertEqual(top[3::4].count(255), 1024 * 1024, "alpha kept solid")
+        self.assertEqual(len(top), 1024 * 1024)
+        import face3d
+        self.assertEqual(face3d.dxt_decode(top, 1024, 1024, 8)[3::4].count(255), 1024 * 1024, "alpha kept solid")
 
     def test_wide_odd_size(self):
         src = self.write("w.package", [(ts.T_TXTR, 0x1C050000, 1, txtr_bytes("wide_txtr", 1500, 700, 8, levels_for(8, 1500, 700, count=1)))])

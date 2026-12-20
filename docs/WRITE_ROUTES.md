@@ -40,3 +40,11 @@ protects it, and which test proves it. Read it before adding a route or changing
 - Three files are deleted rather than kept, each after a copy is safe: the work folder after a good restore (the
   "(before restoring)" zip keeps the old one), a folder put aside on another drive after its copy was counted and
   sized (PARKED F4), and TS2 Extender's set-aside file after its backup was checked.
+
+## Owner's answers (20 Dec 2026), built in 8.28
+
+- The Live link script goes in, is updated or comes out only while the game is closed, with the same refusal as the
+  other routes (`/api/gamemods` action "bridge").
+- Undo in the Downloads check always asks first and names each file it puts back, the Undo in a message too.
+- Make smaller holds each texture it changes to the rules above: power of two, every smaller size, DXT1 or DXT5, and
+  no compressed part over 16 MB unpacked; the server checks the copy again before it goes in.

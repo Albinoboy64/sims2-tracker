@@ -4105,6 +4105,10 @@ class Handler(BaseHTTPRequestHandler):
             if not got["textures"]:
                 return self._send(200, {"done": False, "plan": got})
             gate = self._gate_for(inst_id, "shrink", [(rel, out)], replaced=[full])
+            if gate["ok"]:   # (owner, 20 Dec) each texture it changed keeps the rules for files the tracker writes
+                facts, changed = gamegate.inspect_file(out), {t["name"] for t in got["textures"]}
+                bad = gamegate.written_problems(dict(facts, textures=[t for t in facts["textures"] if t["name"] in changed]))
+                gate = dict(gate, ok=not bad, problems=gate["problems"] + bad)
             if not gate["ok"]:
                 return self._send(400, {"error": f"Couldn't make the textures smaller: {gate['problems'][0]}. Nothing was changed."})
             done = self.app.changes.install(inst_id, folder, out, rel, "textures made smaller")

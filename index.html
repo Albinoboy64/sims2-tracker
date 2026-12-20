@@ -6291,7 +6291,7 @@ async function ccShrink(file) {
   catch (e) { return toast(couldnt("look at this file's textures", e), true); }
   if (!p.textures.length) return toast("Nothing in this file needs smaller textures.");
   const mb = n => (n / 1048576).toFixed(1);
-  const list = p.textures.slice(0, 12).map(t => `<li>${esc(t.name || "texture")}: ${t.width}×${t.height} to ${t.new_width}×${t.new_height} (${esc(SHRINK_WHY[t.why] || t.why)})</li>`).join("")
+  const list = p.textures.slice(0, 12).map(t => `<li>${esc(t.name || "texture")}: ${t.width}×${t.height} to ${t.new_width}×${t.new_height}${t.new_format ? `, saved as ${esc(t.new_format)}` : ""} (${esc(SHRINK_WHY[t.why] || t.why)})</li>`).join("")
     + (p.textures.length > 12 ? `<li>…and ${p.textures.length - 12} more</li>` : "");
   if (!await ask({title: "Make this file's textures smaller?",
       html: `<p><b>${esc(file)}</b></p><ul class="ask-list">${list}</ul><p>Its textures go from ${mb(p.bytes_before)} MB to ${mb(p.bytes_after)} MB. The original moves to the tracker's set-aside folder and <b>Undo</b> brings it back. The game must be closed.${p.textures.some(t => t.remade) ? " Some textures have to be made again, which can take a minute or two." : ""}</p>`,

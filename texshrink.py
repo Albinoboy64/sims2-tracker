@@ -13,6 +13,12 @@ How a texture is halved:
   DXT3, DXT5, 32-bit or 24-bit. This is slow in plain Python (13.5 s for a 2,048 DXT5 texture on the owner's PC,
   about four times that for 4,096).
 
+Every texture it changes is held to the game gate's rules for files the tracker writes (gamegate.written_problems,
+research r9; owner, 20 Dec 2026): sides powers of two, DXT1 or DXT5, every smaller size down to 1 by 1. So a DXT3 or
+32-bit texture comes out DXT5 and a 24-bit one DXT1 (made again from the size it's shrunk to, which it usually has
+already), and the quick way is taken only when the creator's own smaller sizes go all the way down. A texture that
+can't be held to them is left as it is and listed. No compressed part of the copy unpacks to 16 MB or more.
+
 With odd=True (phase 4c, research r9) it also offers the textures the player's Material Detail can't shrink: one
 over 32 by 32 whose sides aren't powers of two is made the nearest power of two (at most 1,024 a side) with every
 smaller size, and a power-of-two one with no smaller sizes gets them. The game drops the largest sizes of a texture
@@ -42,7 +48,8 @@ T_TXTR = 0x1C4A276C
 T_LIFO = 0xED534136
 BLOCK_BYTES = {4: 8, 5: 16, 8: 16}             # DXT1, DXT3, DXT5: bytes per 4 by 4 block
 PIXEL_BYTES = {1: 4, 2: 3, 6: 1, 7: 1}         # 32-bit, 24-bit, alpha only, grey (as studio.cc_deep)
-REMAKE = (1, 2, 4, 5, 8)                       # the formats a texture can be made again in
+REMAKE = (1, 2, 4, 5, 8)                       # the formats a texture can be made again from
+WRITTEN = (4, 8)                               # DXT1, DXT5: what a changed texture is written in (gamegate's rules)
 MAX_SIDE = 16384
 ODD_MOST = 1024                                # odd=True: a texture made a power of two is at most this a side
 SMALL = 1024                                   # pixels: the game never shrinks a texture this size or smaller (r9)
@@ -233,12 +240,10 @@ def _target(w, h, n, min_side, odd):
         if n > k:
             return nw, nh, n - k, "big"
         return nw, nh, None, "big"
+    if not pow2 and big:   # (a power of two either way: an odd-sized texture the game is given has to be, r9)
+        most = min(ODD_MOST, max(1, min_side // 2))
+        return texcore.nearest_power_of_two(w, most), texcore.nearest_power_of_two(h, most), None, "odd" if odd else "big"
     if not odd or w * h <= SMALL:
-        if big:   # (odd=False: an odd-sized big texture is halved, sides kept odd, as before phase 4c)
-            k = 0
-            while max(max(1, w >> k), max(1, h >> k)) >= min_side:
-                k += 1
-            return max(1, w >> k), max(1, h >> k), (n - k if n > k else None), "big"
         return None
     if not pow2:
         most = min(ODD_MOST, max(1, min_side // 2))
@@ -285,9 +290,14 @@ def _survey(pkg, min_side, odd=False):
             continue
         nw, nh, keep, why = got
         before = chain_bytes(fmt, w, h, n) * len(tx["pictures"])
-        if keep is not None:
-            levels_after, remade = keep, False
-        else:
+        nf = fmt if fmt in WRITTEN else 4 if fmt == 2 else 8 if fmt in REMAKE else None   # (24-bit has no alpha)
+        if nf is None:
+            skipped.append({"name": tx["name"], "reason": f"Its picture format ({fmt}) can't be made DXT1 or DXT5, "
+                            "which the game needs of a texture the tracker writes."})
+            continue
+        full = _full_chain(nw, nh)
+        mode = "keep" if keep == full and nf == fmt else "convert" if keep == full else "remade"
+        if mode != "keep":
             if fmt not in REMAKE:
                 skipped.append({"name": tx["name"], "reason": "It has no smaller sizes, and its picture format "
                                 f"({fmt}) isn't one the tracker can make again." if why != "odd" else
@@ -295,17 +305,18 @@ def _survey(pkg, min_side, odd=False):
                 continue
             if lifos is None:
                 lifos = _lifo_names(pkg)
-            missing = [lv[3] for _s, lvs, _e in tx["pictures"] for lv in lvs[-1:] if lv[0] == "lifo"
+            needed = (lambda lvs: lvs[:keep]) if mode == "convert" else (lambda lvs: lvs[keep - 1:keep]) if keep else (lambda lvs: lvs[-1:])
+            missing = [lv[3] for _s, lvs, _e in tx["pictures"] for lv in needed(lvs) if lv[0] == "lifo"
                        and _find_lifo(lifos, lv[3]) is None]
             if missing:
                 skipped.append({"name": tx["name"], "reason": "It has no smaller sizes, and its biggest size is kept "
                                 "in another file." if why != "odd" else "Its biggest size is kept in another file."})
                 continue
-            levels_after, remade = _full_chain(nw, nh), True
-        after = chain_bytes(fmt, nw, nh, levels_after) * len(tx["pictures"])
+        after = chain_bytes(nf, nw, nh, full) * len(tx["pictures"])
         textures.append({"name": tx["name"], "width": w, "height": h, "format": _fmt_name(fmt), "new_width": nw,
-                         "new_height": nh, "bytes_before": before, "bytes_after": after, "remade": remade, "why": why})
-        work.append((e, tx, (nw, nh, levels_after), remade))
+                         "new_height": nh, "bytes_before": before, "bytes_after": after, "remade": mode != "keep", "why": why,
+                         **({"new_format": _fmt_name(nf)} if nf != fmt else {})})
+        work.append((e, tx, (nw, nh, full, nf, keep), mode))
     report = {"textures": textures, "bytes_before": sum(t["bytes_before"] for t in textures),
               "bytes_after": sum(t["bytes_after"] for t in textures), "skipped": skipped}
     return report, work
@@ -471,11 +482,20 @@ def _encode(fmt, w, h, bgra):
     return _dxt3_alpha(w, h, bgra, blocks) if fmt == 5 else blocks
 
 
-def _remade_levels(pkg, lifos, tx, levels, size):
-    """A picture's new levels, smallest first, made from its biggest: resized first if its new size isn't a halving
-    (odd sides made a power of two), then every smaller size made again."""
+def _remade_levels(pkg, lifos, tx, levels, size, mode):
+    """A picture's new levels, smallest first, in the format it's written in. "convert": its own levels down to the new
+    size, each encoded again. Otherwise made from the biggest level it has (the new size's own, when it has that):
+    resized first if its new size isn't a halving (odd sides made a power of two), then every smaller size made again."""
     w, h, fmt = tx["w"], tx["h"], tx["fmt"]
-    nw, nh, count = size
+    nw, nh, count, nf, keep = size
+    if mode == "convert":
+        out = []
+        for j, lv in enumerate(levels[:keep]):
+            lw, lh = max(1, nw >> (keep - 1 - j)), max(1, nh >> (keep - 1 - j))
+            out.append(_encode(nf, lw, lh, _to_rgba(fmt, lw, lh, _level_data(pkg, lifos, lv, fmt, lw, lh))))
+        return out
+    if keep:   # (the new size is among its levels: start there, not from the biggest)
+        levels, w, h = levels[:keep], nw, nh
     top = _to_rgba(fmt, w, h, _level_data(pkg, lifos, levels[-1], fmt, w, h))
     k = 0
     while (max(1, w >> k), max(1, h >> k)) != (nw, nh) and (w >> k > nw or h >> k > nh):
@@ -487,17 +507,17 @@ def _remade_levels(pkg, lifos, tx, levels, size):
         bgra = texcore.mip_levels(nw, nh, texcore.resize(w, h, top, nw, nh))
     bgra = bgra[-count:]
     n = len(bgra)
-    return [_encode(fmt, max(1, nw >> (n - 1 - j)), max(1, nh >> (n - 1 - j)), lv) for j, lv in enumerate(bgra)]
+    return [_encode(nf, max(1, nw >> (n - 1 - j)), max(1, nh >> (n - 1 - j)), lv) for j, lv in enumerate(bgra)]
 
 
-def _rebuilt(pkg, lifos, tx, size, remade, d):
+def _rebuilt(pkg, lifos, tx, size, mode, d):
     """The texture's new bytes, and the LIFO names its new levels still use."""
-    fmt, at = tx["fmt"], tx["at"]
-    nw, nh, keep = size
+    at = tx["at"]
+    nw, nh, _full, nf, keep = size
     pics, used, count = [], set(), None
     for start, levels, end in tx["pictures"]:
-        if remade:
-            new = _remade_levels(pkg, lifos, tx, levels, size)
+        if mode != "keep":
+            new = _remade_levels(pkg, lifos, tx, levels, size, mode)
             body = b"".join(b"\0" + struct.pack("<I", len(lv)) + lv for lv in new)
         else:
             new = levels[:keep]
@@ -506,7 +526,7 @@ def _rebuilt(pkg, lifos, tx, size, remade, d):
         count = len(new)
         pics.append(struct.pack("<I", count) + body + d[end - 8:end])
     first = tx["pictures"][0][0]
-    out = d[:at] + struct.pack("<4I", nw, nh, fmt, count) + d[at + 16:first] + b"".join(pics)
+    out = d[:at] + struct.pack("<4I", nw, nh, nf, count) + d[at + 16:first] + b"".join(pics)
     return bytes(out), used
 
 
@@ -523,7 +543,7 @@ def _same_file(a, b):
 
 def shrink(src, dst, min_side=2048, odd=False):
     """Write a copy of `src` to `dst` with each texture whose longer side is min_side or more halved until it's
-    under min_side, its mip levels kept or made again, alpha kept, in the same format; with odd=True, also the
+    under min_side, its mip levels kept or made again, alpha kept, in DXT1 or DXT5 (see above); with odd=True, also the
     textures plan() lists as "odd" or "no mips". Every other resource is kept byte for byte. `src` is never changed; `dst` is written under a temporary name, then renamed (an existing
     file there is replaced). Returns the same report as plan(). A damaged package raises dbpf.Damaged and one
     that can't be rewritten CantShrink; either way nothing is written."""
@@ -536,8 +556,8 @@ def shrink(src, dst, min_side=2048, odd=False):
         return report
     lifos = _lifo_names(pkg) if pkg.of_type(T_LIFO) else {}
     changed, dropped_refs, kept_refs = {}, set(), set()
-    for e, tx, size, remade in work:
-        data, used = _rebuilt(pkg, lifos, tx, size, remade, _data(pkg, e))
+    for e, tx, size, mode in work:
+        data, used = _rebuilt(pkg, lifos, tx, size, mode, _data(pkg, e))
         changed[e[:4]] = data
         dropped_refs |= _lifo_refs(tx) - used
         kept_refs |= used
@@ -612,6 +632,8 @@ def _check(out, resources, changed, repacked=None):
     for key, size in (repacked or {}).items():
         if compressed.get(key) != size:
             raise CantShrink("the copy's list of compressed parts didn't read back the same")
+    if any(size >= dbpf.QFS_MAX for size in compressed.values()):   # (the game refuses one: gamegate's rules)
+        raise CantShrink("a compressed part in it unpacks to 16 MB or more, which the game refuses")
     for key in changed:
         try:
             data = got[key]

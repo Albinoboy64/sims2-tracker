@@ -166,6 +166,23 @@ class MakeSmaller(ServerCase):
                     {"instance": self.inst, "file": "gone.package"}):
             self.assertEqual(self.call("POST", "/api/shrink", bad)[0], 400)
 
+    def test_a_changed_texture_outside_the_written_rules_goes_nowhere(self):
+        """(owner, 20 Dec) What the shrink changed is held to the rules for files the tracker writes: a 32-bit texture
+        (as texshrink wrote before 8.28) is refused, and Downloads is as it was."""
+        import texshrink
+
+        def old_way(src, dst, **_):
+            with open(dst, "wb") as f:
+                f.write(pkgwrite.package_bytes([(0x1C4A276C, 0x1C050000, 1, 0, txtr_bytes("odd_txtr", 1024, 1024, 1, levels_for(1, 1024)))]))
+            return {"textures": [{"name": "odd_txtr"}], "bytes_before": 0, "bytes_after": 0, "skipped": []}
+        with mock.patch.object(gamegate, "SHRINK_IN_GAME", True), mock.patch.object(texshrink, "shrink", old_way):
+            code, got = self.call("POST", "/api/shrink", {"instance": self.inst, "file": "odd.package", "go": True})
+        self.assertEqual(code, 400, got)
+        self.assertIn("isn't in DXT1 or DXT5", got["error"])
+        with open(self.path, "rb") as f:
+            self.assertEqual(f.read(), self.raw)
+        self.assertIsNone(self.app.changes.status(self.inst))
+
     def test_on_puts_in_a_smaller_copy_with_undo(self):
         with mock.patch.object(gamegate, "SHRINK_IN_GAME", True):
             self.assertTrue(self.call("GET", f"/api/ccscan?instance={self.inst}")[1]["shrink"])

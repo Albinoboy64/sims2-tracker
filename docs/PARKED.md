@@ -16,6 +16,8 @@ Everything waiting here went out in 7.84 to 8.27 (20 Dec 2026).
 - The Live link is added, updated or taken out only while the game is closed, as with every other file the game
   uses. Close the game, update it, then start the game again.
 - Undo in the Downloads check asks first and names each file it puts back, including the Undo in a message.
+- Make smaller saves every texture it changes in the formats the game handles best (DXT1 or DXT5), with every smaller
+  size, and checks the copy before it goes in.
 - The Downloads check is quicker on big neighbourhoods: who uses each file is worked out only for Sims who've
   changed since the last check (1 second instead of 6 on a save folder with 2,500 Sims).
 
@@ -250,6 +252,16 @@ Dependencies (checked 18 Dec, one at a time): ONNX Runtime Web 1.31.1 and Speex 
 launcher). Held back, as they change behaviour and need a full Studio check with the owner: MediaPipe Tasks Vision
 1.5.0 (ours 1.2.3; new models and results) and mp4box.js 2.6.0 (ours 0.5.2; a new major version). No security
 advisories for any of them (the GitHub ones for "mp4box" are GPAC's C tool, not mp4box.js).
+
+## Audit, regression and stress (Phase 7 items 7, 9 and 10, 20 Dec 2026)
+
+Released in 8.27 and the release after it. Every regression run matched 8.26 (reader_regress 45,175 hashes,
+face_regress 12,781 Sims, app_regress 8,678 items, deep_survey 4,468 game packages, a11y_check, reader_fuzz 2,000
+damaged files), the speed check matched it within 0.1 s, and the stress test (load, bad input, a Downloads folder
+ten times the test set, a two-hour soak) found no crash, hang or lost data. The write routes are listed in
+docs/WRITE_ROUTES.md. **The golden run (Hiplet, Lindy and F4) was skipped on the owner's word:** its clips aren't
+outside the owner's own tracker folder, and the motion and face-fitting code it checks hasn't changed since 8.26.
+Run it again when that code next changes.
 
 ## Sharing from Studio: later (phase 4.3, 13 Dec 2026)
 

@@ -1660,7 +1660,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   goes through `gamegate.py`. It reads each package by seeking: every texture's header, every mesh's unpacked size and
   the parts listed as compressed. Textures the tracker writes must have power-of-two sides, every smaller size and be
   DXT1 or DXT5 (or 32-bit where the player chose full colour), and no compressed part may unpack to 16 MB or more
-  (the game refuses it): `MadeFolder.save` refuses anything else. The gauge is the last session's measured peak plus
+  (the game refuses it): `MadeFolder.save` refuses anything else. Since 8.28 the same holds for each texture
+  **Make smaller** changes (`texshrink`): it comes out a power of two with every smaller size, in DXT1 or DXT5 (a DXT3
+  or 32-bit texture becomes DXT5, a 24-bit one DXT1, made again from the size it's shrunk to), and the server checks
+  the copy against these rules before it goes in. The gauge is the last session's measured peak plus
   what's added, against 4,096 MB (with the program's large-address flag) or 2,048 MB: textures by their format
   (DXT1 half a byte a pixel, DXT3/DXT5 one, 32-bit and 24-bit four, a third more for the smaller sizes), each
   distinct texture and mesh once however many copies, and 28 bytes for each part in Downloads. Material Detail only
