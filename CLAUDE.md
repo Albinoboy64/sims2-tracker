@@ -278,7 +278,7 @@ heading.
 
 - While working, run the test files for what you touched: `py -B -m unittest test_x` in `tests\` (the page test,
   `test_page`, takes about 55 s on its own, or 12-20 s for one of its four parts such as
-  `test_page.PageTests.test_part_1`; run it when `index.html` changed).
+  `test_page.PageTests.test_part_1`; run it when `index.html` or a file in `page/` changed).
 - Don't run the whole suite separately before building: the build runs it (source checks, then every test in eight
   processes) and stops on any failure. Each group has 5 minutes. The page checks' four parts each start a group, and
   every other file, slowest first, joins the group with least so far, by the last build's times on this PC
@@ -317,10 +317,10 @@ heading.
 ## Releasing (one release per request, or per item if the owner asks)
 
 1. Raise `VERSION` in `server.py`; update `README.md` for anything a player would notice. Add the version to
-   `WHATS_NEW` in `index.html` (newest first: a few plain words per change, plus tour steps for big ones; a page
-   check fails without it), and give any new major feature a step in the right tour in `TOURS` (the page checks
+   `WHATS_NEW` in `page/whats_new.js` (newest first: a few plain words per change, plus tour steps for big ones; a page
+   check fails without it), and give any new major feature a step in the right tour in `TOURS` (`page/tour_steps.js`; the page checks
    run every tour and fail if a step points at nothing), and a "how do I..." page in the player's guide (`HELP` in
-   `index.html`, Studio's in `Studio.help` in `studio/web/shell.js`, in the buttons' own words; the page checks want
+   `page/help.js`, Studio's in `Studio.help` in `studio/web/shell.js`, in the buttons' own words; the page checks want
    each page a question). Anything slower than instant shows `progHtml` (a real
    percentage where the tracker can tell, via `App.progress` and `withProgress` for slow requests).
 2. Commit as `git -c user.email=358524009+Albinoboy64@users.noreply.github.com -c user.name=Albinoboy64 commit`,

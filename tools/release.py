@@ -4,7 +4,7 @@
 1. Checks nothing is left uncommitted and the branch is main, sets this clone's commit name and email once, and
    brings in anything GitHub's main has that this one lacks (another session may have pushed), replaying this
    clone's own commits on top; a clash stops it with nothing changed. With --bump it then raises VERSION by one,
-   moves the lines waiting in docs\\PARKED.md's "What's new, ready" list into WHATS_NEW in index.html, empties that
+   moves the lines waiting in docs\\PARKED.md's "What's new, ready" list into WHATS_NEW in page/whats_new.js, empties that
    list and commits (the build's wording test checks the lines); a bump whose build failed is used again.
    vVERSION (from server.py) mustn't be released yet.
 2. Builds (tools\\build_portable.py: source checks, every test, the app and its zip).
@@ -38,6 +38,8 @@ ZIP = os.path.join(ROOT, "dist", "Sims 2 Tracker.zip")
 FILE_LIST = os.path.join(ROOT, "dist", "Sims 2 Tracker files.json")   # (phase 5 step 8) for updates of changed files only
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import build_portable  # noqa: E402
+sys.path.insert(0, ROOT)
+import pagefiles  # noqa: E402
 
 
 def run(*cmd, check=True):
@@ -124,8 +126,17 @@ def take_ready(parked, ver, when):
     return lines, parked[:start] + READY + "\n\n" + "\n".join(keep + [gone]) + "\n" + parked[end:]
 
 
+def whats_new_file():
+    """(8.32) The file that holds the page's WHATS_NEW list: page/whats_new.js, or wherever index.html's parts put it."""
+    for rel in ["index.html"] + pagefiles.part_names(ROOT):
+        with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
+            if "const WHATS_NEW = [" in f.read():
+                return rel
+    sys.exit("The page's What's new list (const WHATS_NEW) wasn't found, so nothing was bumped.")
+
+
 def add_whats_new(html, ver, lines):
-    """index.html with a WHATS_NEW entry for ver at the top."""
+    """The page text with a WHATS_NEW entry for ver at the top."""
     at = html.index("const WHATS_NEW = [")
     at = html.index("\n", at) + 1
     quoted = ",\n            ".join('"' + line.replace("\\", "\\\\").replace('"', '\\"') + '"' for line in lines)
@@ -155,9 +166,10 @@ def bump():
     if not got["lines"]:
         run("git", "checkout", "--", os.path.join("docs", "PARKED.md"))
         sys.exit("Nothing is waiting in PARKED's What's new list, so there's nothing to bump for.")
-    _edit("index.html", lambda t: add_whats_new(t, ver, got["lines"]))
+    page = whats_new_file()
+    _edit(page, lambda t: add_whats_new(t, ver, got["lines"]))
     _edit("server.py", lambda t: re.sub(r'^VERSION = "[^"]+"', f'VERSION = "{ver}"', t, count=1, flags=re.M))
-    run("git", "add", "server.py", "index.html", os.path.join("docs", "PARKED.md"))
+    run("git", "add", "server.py", page, os.path.join("docs", "PARKED.md"))
     run("git", "commit", "-q", "-m", f"{ver}: What's new from PARKED\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>")
     print(f"version {ver}, {len(got['lines'])} What's new line(s)")
     return ver, got["lines"]

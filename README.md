@@ -1612,9 +1612,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   (the neighbourhood map: land, water, roads, trees and lots read from the save, and who lived where), `safefile.py`
   (safe writes of the tracker's own files, and tidying up after a crash), `face3d.py` (the
   3D faces in Faces and Babies, read from the game's own 3D files) and `index.html`
-  (the page). Since 8.31 the page's styles are in `page/tracker.css`: `index.html` has a line
-  `<!-- include page/tracker.css -->` where they were, and `pagefiles.py` puts the page back together
-  when it's served, so the browser gets the same single page as before.
+  (the page). Since 8.31-8.32 the page's styles and script are in `page/`, one file per area
+  (`tracker.css`, `table.js`, `faces.js`, `whats_new.js` and so on): `index.html` has a line such as
+  `<!-- include page/table.js -->` where each was, and `pagefiles.py` puts the page back together when
+  it's served, so the browser gets the same single page, with one script, as before.
 - How the map is read (worked out on three saves and the game's 13 neighbourhood
   templates, every one read to its last byte): the land is resource `0xABCB5DA4`
   (water level, terrain type, then 129 × 129 heights 10 units apart; since 7.17

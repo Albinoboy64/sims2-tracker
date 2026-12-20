@@ -137,6 +137,10 @@ class ReleaseToolingTests(TempCase):
         self.assertEqual(got[0], ["7.95", ['Say "hi"', "back\\slash"], []])
         self.assertEqual(got[1][0], "7.94")
 
+    def test_whats_new_lives_in_its_own_page_part(self):
+        """(8.32) --bump adds the new version's lines to page/whats_new.js, which index.html includes."""
+        self.assertEqual(release.whats_new_file(), "page/whats_new.js")
+
     def test_a_zip_near_the_updater_limit_is_warned_about(self):
         import updater
         self.assertEqual(release.near_limits(updater.MAX_DOWNLOAD // 2), [])
