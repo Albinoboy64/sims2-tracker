@@ -1,6 +1,14 @@
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["8.35", ["A side panel now opens at its top, not part way down where the last one was left. Back still returns you to where you were.",
+            "Family trees from the side bar no longer opens hidden behind an open panel.",
+            "Game stability's window is called Game stability, not Downloads check, and Today shows a backup made at start without being reopened.",
+            "Leaving a lot without saving after a long time reads as hours and minutes (\"13 h 22 min\"), on the PC and the phone.",
+            "Report a problem shows Copy as its main button until reports can be sent from the tracker, instead of a Send button that can't be pressed.",
+            "Clearer words in places: Babies' colour chances, Guides' subtitle, the Save check's subtitle, backups (a safety copy), and messages when something fails without a reason.",
+            "Studio: the video editor's Split, Duplicate and Remove wait until there's something in the video, its Scene button is called Back to Scene, and the Lot maker's and Make for the game's warnings say what would be lost."],
+    []],
   ["8.34", ["When something on the page goes wrong, tracker.log now names the file it happened in, so problems you report are quicker to track down."],
     []],
   ["8.33", ["Behind the scenes: Studio's Scene script is now in smaller files, one per area. Nothing looks or works differently."],
