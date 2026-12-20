@@ -1,6 +1,8 @@
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["8.34", ["When something on the page goes wrong, tracker.log now names the file it happened in, so problems you report are quicker to track down."],
+    []],
   ["8.33", ["Behind the scenes: Studio's Scene script is now in smaller files, one per area. Nothing looks or works differently."],
     []],
   ["8.32", ["Behind the scenes: the tracker page's script is now in smaller files, one per area. Nothing looks or works differently."],
