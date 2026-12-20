@@ -38,6 +38,33 @@ class ChangeSetTests(TempCase):
         self.assertEqual(modchanges.snapshot(self.dl), before)
         self.assertIsNone(self.changes.status(self.inst), "the set is closed")
 
+    def test_undo_stops_between_files_once_the_game_is_opened(self):
+        """(Phase 7 item 9) Undo asked about the game only when the button was pressed, and an Undo of many files on
+        another drive takes minutes. It stops between files once the game starts; Undo again finishes."""
+        before = modchanges.snapshot(self.dl)
+        opened = {"now": False}
+        ch = modchanges.Changes(self.data, game_open=lambda: opened["now"])
+        ch.put_aside(self.inst, self.dl, ["a.package", os.path.join("Hair", "b.package"), os.path.join("Hair", "c.package")], "test")
+        real, moved = modchanges._move_checked, []
+
+        def move(src, dst):   # the player starts the game as the first file goes back
+            real(src, dst)
+            moved.append(src)
+            opened["now"] = True
+            ch._game_checked = 0.0   # (as if a second had passed)
+        modchanges._move_checked = move
+        try:
+            with self.assertRaises(InterruptedError) as e:
+                ch.undo(self.inst)
+        finally:
+            modchanges._move_checked = real
+        self.assertEqual(len(moved), 1)
+        self.assertIn("1 file had been put back", str(e.exception))
+        opened["now"] = False
+        ch._game_checked = 0.0
+        self.assertEqual(ch.undo(self.inst)["differences"], [])
+        self.assertEqual(modchanges.snapshot(self.dl), before)
+
     def test_the_game_opened_while_downloads_was_recorded_moves_nothing(self):
         """Audit 7.56: the game check ran only when the button was pressed; recording Downloads can take minutes,
         and the game may be started meanwhile. Checked again before anything moves, and between files."""

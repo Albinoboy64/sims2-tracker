@@ -408,6 +408,13 @@ class Changes:
             for n in range(len(state["actions"]) - 1, -1, -1):
                 if progress:
                     progress(0.5 * (len(state["actions"]) - n) / len(state["actions"]), "Putting the files back")
+                # (Phase 7 item 9) asked again between files, as setting them aside does: an Undo of many files on
+                # another drive takes minutes, and the game reads Downloads once it's started
+                if self.game_open and time.monotonic() - self._game_checked >= 1.0:
+                    self._game_checked = time.monotonic()
+                    if self.game_open():
+                        raise InterruptedError(f"Couldn't finish Undo: The Sims 2 was opened. {restored} file{'' if restored == 1 else 's'} "
+                                               "had been put back. Close the game, then press Undo again to finish.")
                 entry = state["actions"][n]   # n in the paths below: one file changed twice keeps both copies (CC4)
                 if entry["kind"] == "install":   # taken out again (kept in the set, not deleted)
                     target = os.path.join(downloads, entry["rel"])

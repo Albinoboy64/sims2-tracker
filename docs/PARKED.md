@@ -39,6 +39,8 @@ Everything before these lines went out in 7.84 to 8.26 (20 Dec 2026).
   back at once, rather than leaving it set aside until you press Undo.
 - Swapping a neighbourhood version, or starting it afresh from the game's own copy, if cut short (a power cut, say),
   now always leaves a neighbourhood in the game after the next start: the one asked for, or the one that was there.
+- Undo in Downloads changes stops between files if the game is started meanwhile, and says how many went back;
+  Undo again finishes.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -486,7 +488,7 @@ on its own. The medium ones were fixed then.
   check-only routes add to the cached checker world (`allow_objects`, `add_copied`), so a later check is a little
   looser; some bad request types answer 500 instead of 400; `gamesong.part` is read and removed outside the lock;
   face details don't follow `MAKEUP_IN_GAME`.
-- **CC and game writes:** Undo of a mod change doesn't check again that the game is closed between moves; a read-only
+- **CC and game writes:** a read-only
   file moved across drives can't be removed after the copy; a refused Recycle Bin move after archiving skips Undo;
   a version moved across drives is checked by size and count only before the original goes; a restore's
   `rmtree(ignore_errors)` leaves read-only files; the Journal reads an unreadable file as empty; `modarchive.add`
