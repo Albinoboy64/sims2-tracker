@@ -367,7 +367,7 @@
         + ` <select data-lm-famage="${s.id}" aria-label="${esc(s.name || "Their")} age"${FAM.pick[s.id] ? "" : " disabled"}>${FAM_AGES.map(a => `<option${(FAM.pick[s.id] || famAge(s)) === a ? " selected" : ""}>${a}</option>`).join("")}</select></li>`).join("")}</ul>`
       + say(`At most 8. If one can't go in, none does.${ready ? "" : " Until this lot can go in the lot bin, this waits too."}`)
       + (FAM.err ? errP(FAM.err) : "")
-      + `<p><button type="button" class="btn small" id="lmFamPut" title="The lot and the Sims, all at once; the game must be closed"${FAM.busy || L.busy || !L.w || !ready || !n || n > 8 ? " disabled" : ""}>Put in with the family…</button></p>`;
+      + `<p><button type="button" class="btn small" id="lmFamPut" title="The lot and the Sims together; close the game first"${FAM.busy || L.busy || !L.w || !ready || !n || n > 8 ? " disabled" : ""}>Put in with the family…</button></p>`;
   }
   const famAge = s => FAM_AGES.includes(s.age) ? s.age : "Adult";
   // What in this lot still waits for its test in the game, as words for "Lots with ... go in once ...", or "" (the
@@ -1369,7 +1369,7 @@
         + say(`In metres. At this room size a metre is ${L.roomScale} tiles.`);
     const picking = G.picks ? (G.picks.length ? "Now click the other end." : "Click one end of a length you know.") : "";
     return `<p class="hint">${esc(G.name)}, ${Math.round(G.img.width * G.s / L.roomScale)} × ${Math.round(G.img.height * G.s / L.roomScale)} m as set.</p>`
-      + `<div class="lm-go"><button type="button" class="btn small primary" id="lmGuideFind" title="Read the room sizes printed on the plan and measure the rooms round them"${G.busy ? " disabled" : ""}>${G.busy ? "Reading the plan…" : "Find the scale"}</button>`
+      + `<div class="lm-go"><button type="button" class="btn small primary" id="lmGuideFind" title="Read the plan's room sizes and measure the rooms from them"${G.busy ? " disabled" : ""}>${G.busy ? "Reading the plan…" : "Find the scale"}</button>`
       + `<button type="button" class="btn small${G.picks ? " on" : ""}" id="lmGuideScale" title="Click both ends of a length you know">Set the scale</button>`
       + `<button type="button" class="btn small" id="lmGuideTrace" title="Draw walls along the picture's dark lines">Trace walls</button></div>`
       + `<label class="lm-field">Show it <input type="range" id="lmGuideAlpha" min="10" max="100" value="${Math.round(G.alpha * 100)}"></label>`

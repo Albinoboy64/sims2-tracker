@@ -474,7 +474,7 @@ on its own. The medium ones were fixed then.
 - **Studio page:** several dialogs' Save can be pressed twice (scene Save and Save as new, pose Save, MTS Install sets
   busy late); a song chosen while busy is wiped; Find the people's button stays off after a failure; Try on can poll
   twice; two error lines lack "Try again"; a trimmed video isn't let go when its length isn't a number; the Lot maker's
-  sizeButtons class names are swapped, two of its tooltips are over 12 words, `forget()` and shell.js's remove
+  sizeButtons class names are swapped, `forget()` and shell.js's remove
   buttons have no busy guard; the video maker doesn't restore the game window's front on an error; a failed "add"
   leaves an empty "My video".
 

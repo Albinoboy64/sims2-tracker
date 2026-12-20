@@ -17,6 +17,24 @@ class PageWordsTests(unittest.TestCase):
         start = page.index("const WHATS_NEW = [")
         self.page = page[:start] + page[page.index("\n];", start):]
 
+    def test_tooltips_are_twelve_words_or_fewer(self):
+        """(Phase 7) Every tooltip in the page and Studio's scripts, a ${...} part counting as one word. Two of the
+        Lot maker's had 13 and 14."""
+        import glob
+        pat = re.compile(r'''\btitle\s*=\s*(\\?["'])((?:(?!\1).){3,600}?)\1''')
+        files = {"index.html": self.page}
+        for f in sorted(glob.glob(os.path.join(server.HERE, "studio", "web", "*.js"))):
+            with open(f, encoding="utf-8") as fh:
+                files[os.path.basename(f)] = fh.read()
+        seen = 0
+        for name, text in files.items():
+            for m in pat.finditer(text):
+                seen += 1
+                words = re.sub(r"\$\{[^}]*\}", "X", m.group(2)).split()
+                with self.subTest(file=name, tip=m.group(2)[:80]):
+                    self.assertLessEqual(len(words), 12)
+        self.assertGreater(seen, 300, "the tooltips were found")
+
     def test_labels_are_in_sentence_case(self):
         for old in ("Add Note", "Put in My Game", "Choose a Different Founder", ">Close Family<", "Wants &amp; Fears",
                     "Versions &amp; Backups", "Versions & Backups"):
