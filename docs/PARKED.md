@@ -9,40 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything before these lines went out in 7.84 to 8.26 (20 Dec 2026).
-
-- The Lot maker's Things list has about 330 more of the game's own things. A deleted object's old record in the game's
-  lots had hidden them.
-- A Sim whose character file couldn't be read for a moment no longer shows with a blank name, or in History as
-  having left. Neighbourhood folders with a square bracket in their path are read in full.
-- The Lot maker keeps upstairs things on a floor and things off the street, as the game's own lots do, and the
-  lot check refuses any that aren't.
-- 3D faces read past CC with damaged outfit details, instead of stopping or taking minutes over it.
-- A phone still connected when you turn the phone view off gets no more answers from it.
-- After a crash, the list of files added to Downloads before it counts files and folders moved in from elsewhere on
-  the PC, as well as ones copied or downloaded.
-- When a family and their home can't all go in, their face details come out again with the Sims, and a Sim that
-  can't be taken out again is named instead of being left in quietly.
-- Opening a shared file no longer pushes your own oldest sounds, or made items from friends, out of their lists: it
-  says when there isn't room.
-- Find online: Try on works after a stopped search, other places' pictures follow their own rules, and a search
-  that can't finish says why instead of staying busy.
-- Changes to your game: Undo on an eye colour names the Sims who carry it before taking it out. Before, it said
-  "Taken out" and left it in.
-- Back up now on Today, and Ctrl+B, work before Versions & backups has been opened.
-- A note you're writing is kept when you save or delete another note.
-- Make for the game: the 3D preview no longer goes blank after choosing another age or resizing the window.
-- A photo Sim's Save, pressed twice, saves them once, and nothing can be saved while their face is still being fitted.
-- The Lot maker keeps your last change when you go back to All ways to start, and Carry on opens a lot at its own size
-  without asking to start again.
-- An update into Downloads that's cut short (a power cut, a full disk, Windows refusing the file) now puts the old file
-  back at once, rather than leaving it set aside until you press Undo.
-- Swapping a neighbourhood version, or starting it afresh from the game's own copy, if cut short (a power cut, say),
-  now always leaves a neighbourhood in the game after the next start: the one asked for, or the one that was there.
-- Undo in Downloads changes stops between files if the game is started meanwhile, and says how many went back;
-  Undo again finishes.
-- A Mod The Sims download goes into Downloads whole or not at all: if one of its files can't go in, the others are taken
-  back and the files they replaced are as they were. The free space for all of it is checked first.
+Everything waiting here went out in 7.84 to 8.27 (20 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
