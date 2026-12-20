@@ -282,6 +282,23 @@ class Changes:
         state["pending"] = then
         self._save(folder, state)
 
+    def _put_back(self, folder, state, rel, target):
+        """(Phase 7 item 9) An update that didn't go in: the file it set aside goes back to `target` and its step is
+        dropped, so Downloads never stays without it (a game saved meanwhile would lose it on every Sim using it).
+        Leaves it set aside (Undo still brings it back) if it can't be moved."""
+        last = state["actions"][-1] if state["actions"] else None
+        if not last or last.get("kind") != "aside" or os.path.normcase(last["rel"]) != os.path.normcase(rel) or os.path.exists(target):
+            return False
+        kept = self._kept(folder, last)
+        try:
+            if sha256(kept) != last["sha256"]:
+                return False
+            _move_checked(kept, target)
+        except (OSError, ValueError):
+            return False
+        state["actions"].pop()
+        return True
+
     @staticmethod
     def _kept(folder, entry):
         """Where a put-aside file is kept in the set (sets opened before v6.48 kept it at files/<path>)."""
@@ -330,6 +347,8 @@ class Changes:
                 if os.path.exists(tmp):
                     os.remove(tmp)
                 state["pending"] = None
+                if replaced and not os.path.exists(target):
+                    self._put_back(folder, state, rel, target)   # (the old one back in Downloads at once: audit 20 Dec)
                 self._save(folder, state)
                 if replaced and not os.path.exists(target) and isinstance(e, OSError):
                     raise ValueError(f"Couldn't put the new {os.path.basename(target)} in: Windows wouldn't allow it. The old "
@@ -498,12 +517,15 @@ class Changes:
                     os.remove(target + safefile.TEMP)
                 if os.path.exists(target) and sha256(target) == entry["sha256"]:
                     state["actions"].append(entry)
+                elif not os.path.exists(target):   # the old one set aside, the new one not in: the old one back (item 9)
+                    self._put_back(folder, state, entry["rel"], target)
                 state["pending"] = None
                 self._save(folder, state)
                 return entry["rel"]
             src = os.path.join(state["downloads"], entry["rel"])
             kept = self._kept(folder, entry)
             # src + TEMP: an update's checked copy, waiting for this file to be set aside (only install makes it)
+            updating = os.path.exists(src + safefile.TEMP)
             for half in (kept + safefile.TEMP, src + safefile.TEMP):
                 if os.path.exists(half):
                     os.remove(half)
@@ -512,6 +534,8 @@ class Changes:
                     os.remove(src)    # the copy is safe: finish the move
                 # a different file there now (put back by the player since the crash) is theirs: left alone (CC3)
                 state["actions"].append(entry)
+                if updating and not os.path.exists(src):   # (item 9: set aside for an update that never went in: back)
+                    self._put_back(folder, state, entry["rel"], src)
             state["pending"] = None
             self._save(folder, state)
             return entry["rel"]

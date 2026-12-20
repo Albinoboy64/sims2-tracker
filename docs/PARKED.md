@@ -35,6 +35,8 @@ Everything before these lines went out in 7.84 to 8.26 (20 Dec 2026).
 - A photo Sim's Save, pressed twice, saves them once, and nothing can be saved while their face is still being fitted.
 - The Lot maker keeps your last change when you go back to All ways to start, and Carry on opens a lot at its own size
   without asking to start again.
+- An update into Downloads that's cut short (a power cut, a full disk, Windows refusing the file) now puts the old file
+  back at once, rather than leaving it set aside until you press Undo.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
