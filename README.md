@@ -1278,8 +1278,7 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   jewellery sold only in its holiday shops, which Create-a-Sim doesn't list.
 
 - **Building in the Lot maker:** ground-floor rooms, walls, floors, paint, roofs,
-  doors, windows and things go in the lot bin; a lot with an upstairs is drawn and
-  checked, but can't go in until it has been tested again in the game. Rooms go on ground that isn't too steep, at least 2 tiles from the lot's
+  doors, windows, things and one upstairs go in the lot bin. Rooms go on ground that isn't too steep, at least 2 tiles from the lot's
   sides and back and a tile back from the street, as near as the game's own lots build walls. Gentle slopes are
   levelled under what you build, as Build mode levels them. One storey can go above
   the ground floor, over its rooms and floors; foundations and stairs come

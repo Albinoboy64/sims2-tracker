@@ -4972,18 +4972,19 @@ class StudioRoutes(TempCase):
                     self.assertEqual(self.req("POST", "/api/studio/lots/put", dict(ask, plan=plan))[1], {"ok": True, "file": "cx_00000001.package"})
             self.assertEqual(os.listdir(os.path.join(game, "LotCatalog")), ["cx_00000001.package"])
             # (8.05) As shipped: ground-floor walls, floors and paint go in and come out again; (8.23) roofs too, after
-            # the 19 Dec night sitting. An upstairs still waits for its sitting, for the lot bin, a family's home and a
-            # Sims2Pack alike.
-            self.assertEqual((studio.LOTS_IN_GAME, studio.ROOMS_IN_GAME, studio.ROOFS_IN_GAME, studio.UPSTAIRS_IN_GAME), (True, True, True, False))
+            # the 19 Dec night sitting; (8.26) an upstairs too, after the 20 Dec sitting. With its switch off, an upstairs
+            # waits, for the lot bin, a family's home and a Sims2Pack alike.
+            self.assertEqual((studio.LOTS_IN_GAME, studio.ROOMS_IN_GAME, studio.ROOFS_IN_GAME, studio.UPSTAIRS_IN_GAME), (True, True, True, True))
             got = self.req("GET", "/api/studio/lots/start.json?hood=x")[1]
-            self.assertEqual((got["tested"], got["rooms_tested"], got["roofs_tested"], got["upstairs_tested"]), (True, True, True, False))
+            self.assertEqual((got["tested"], got["rooms_tested"], got["roofs_tested"], got["upstairs_tested"]), (True, True, True, True))
             upstairs = dict(plan, walls=plan["walls"] + [[12, 12, 13, 12, plan["walls"][0][4], plan["walls"][0][5], 1]])
             upfloor = dict(plan, floors=plan["floors"] + [[12, 12, plan["floors"][0][2], 1]])
             for route, words in (("put", "in the game only after"), ("sims2pack", "to other players only after")):
                 with mock.patch.object(studio, "ROOFS_IN_GAME", False):   # (as before 8.23)
                     self.assertIn("roofs go " + words, self.req("POST", "/api/studio/lots/" + route, dict(ask, plan=roofed))[1]["error"])
-                for up in (upstairs, upfloor):
-                    self.assertIn("upstairs rooms go " + words, self.req("POST", "/api/studio/lots/" + route, dict(ask, plan=up))[1]["error"])
+                with mock.patch.object(studio, "UPSTAIRS_IN_GAME", False):   # (as before 8.26)
+                    for up in (upstairs, upfloor):
+                        self.assertIn("upstairs rooms go " + words, self.req("POST", "/api/studio/lots/" + route, dict(ask, plan=up))[1]["error"])
             with mock.patch.object(studio, "ROOFS_IN_GAME", False):
                 self.assertIn("roofs go in the game only after", self.req("POST", "/api/studio/lots/family", dict(ask, plan=roofed, sims=[{"id": "0" * 16}]))[1]["error"])
             self.assertIn("token", self.req("POST", "/api/studio/lots/sims2pack", dict(ask, plan=roofed))[1], "(8.23) roofs on")

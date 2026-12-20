@@ -10786,7 +10786,8 @@ ROOMS_IN_GAME = True
 # Stage 3b roofs (Sitting 1 part F) and stage 3's second storey (part G): off until their part of the sitting.
 ROOFS_IN_GAME = True   # (switched on in 8.23: the 19 Dec night sitting set the game's own gable beside ours; both show
 # and hide alike in every view: drawn with the Roof tool or one floor up with walls up, hidden on the ground floor)
-UPSTAIRS_IN_GAME = False
+UPSTAIRS_IN_GAME = True   # (switched on in 8.26: on 20 Dec, B2 made in 8.25 took the game's stairs and a one-Sim family and
+# saved with him outside, downstairs and upstairs; the earlier hangs were the part order fixed in 8.25, r99)
 # (18 Dec 2026) Building on the gently uneven ground of the game's home templates: the lot is built on ground levelled
 # under its walls, floors and roofs as Build mode levels it (lotwalls.level_ground, r33 and r68), up to lotwalls.STEEP,
 # for the plan, its 3D view, Check and Scene alike. Off, a lot that needed levelling waits to go in the game (the lot

@@ -9,7 +9,9 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.25 (20 Dec 2026).
+Everything before these lines went out in 7.84 to 8.25 (20 Dec 2026).
+
+- Lots with an upstairs now go in the game from the Lot maker. Add stairs in the game's Build mode to reach it.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -428,6 +430,10 @@ advisories for any of them (the GitHub ones for "mp4box" are GPAC's C tool, not 
   open: 156 door parts in 53 of the game's own lots are listed after their lead, and why those don't hang (r99 asked).
   Next sitting: A-r99-1 (B2 made again, game stairs, a one-Sim family, save with the Sim outside, downstairs and
   upstairs) and A-r99-2 (lot A with a family); `UPSTAIRS_IN_GAME` goes on only after A-r99-1.
+  **Sitting 20 Dec (01:20-01:35, 8.25):** A-r99-1 passed: B2 made again, the game's Simple Structure Staircase (the
+  stove sold to make room), Julien Cooke moved in; saves written with him outside (twice), downstairs, upstairs and on
+  leaving, the game answering throughout. A-r99-2 passed: lot A with the Goodies, two saves. All saved lots keep
+  parts before leads, except 4 game-made parts in the upstairs save, which saved fine. `UPSTAIRS_IN_GAME` on in 8.26.
 
 ## Small tidy-ups
 
