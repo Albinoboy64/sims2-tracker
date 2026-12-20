@@ -14,6 +14,7 @@ Before a mod is put aside, the tracker says who would notice:
 import os
 import re
 import struct
+import threading
 
 import face3d
 import safefile
@@ -21,6 +22,54 @@ from ccscan import T
 
 T_GZPS, T_OBJD = T["GZPS"], T["OBJD"]
 T_OBJT = 0x6F626A74   # a lot's object list ("objt")
+
+# Each character file's parts, kept between checks: {path: ((time, size), parts)}. Reading every Sim's file took
+# 5 s of a 5.6 s Downloads check on a Legacy save folder with 2,568 of them, each time (Phase 7, 20 Dec); now only
+# files changed since are read. Files no longer there are dropped at each check, so it stays the size of the saves.
+# With `keep` (a file in the tracker's own folder) it lasts from one start to the next too.
+_PARTS, _PARTS_LOCK, _LOADED = {}, threading.Lock(), set()
+
+
+def _load(keep):
+    if not keep or keep in _LOADED:
+        return
+    _LOADED.add(keep)
+    try:
+        import json
+        with open(keep, encoding="utf-8") as f:
+            got = json.load(f)
+        if got.get("v") != 1:
+            return
+        kept = {p: ((int(t), int(n)), frozenset((int(g), int(i)) for g, i in parts)) for p, (t, n, parts) in got["files"].items()}
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return   # (none yet, or unreadable: read the files again)
+    with _PARTS_LOCK:
+        for p, v in kept.items():
+            _PARTS.setdefault(p, v)
+
+
+def _save(keep):
+    with _PARTS_LOCK:
+        files = {p: [t, n, sorted(parts)] for p, ((t, n), parts) in _PARTS.items()}
+    try:
+        safefile.write_json(keep, {"v": 1, "files": files})
+    except OSError:
+        pass   # (only a quicker next check lost)
+
+
+def _sim_parts(path, fresh):
+    """The (group, instance) of every part a character file lists, read again only when the file has changed."""
+    st = os.stat(path)
+    sign = (st.st_mtime_ns, st.st_size)
+    with _PARTS_LOCK:
+        kept = _PARTS.get(path)
+    if kept and kept[0] == sign:
+        return kept[1]
+    parts = frozenset(tuple(int(x, 16) for x in k.split(":")) for k in face3d.character_info(path)["hair"])
+    with _PARTS_LOCK:
+        _PARTS[path] = (sign, parts)
+    fresh.append(path)
+    return parts
 
 
 def downloads_index(folder):
@@ -78,9 +127,10 @@ def _found(d, guid_bytes):
     return [(gb, owners) for gb, owners in guid_bytes.items() if count.get(gb, 0) >= 2]
 
 
-def dependents(location, index, hood_names=None):
+def dependents(location, index, hood_names=None, keep=None):
     """{Downloads file: {"sims": [(neighbourhood, Sim)], "lots": [(neighbourhood, lot, object)]}} for every
-    neighbourhood in a game's save folder. `hood_names` maps a neighbourhood folder to its name."""
+    neighbourhood in a game's save folder. `hood_names` maps a neighbourhood folder to its name; `keep` is a file
+    in the tracker's own folder where each Sim's parts are kept for the next check."""
     from dbpf import qfs_decompress
     import sims2data
     out = {}
@@ -90,6 +140,8 @@ def dependents(location, index, hood_names=None):
     except OSError:
         return out
     guid_bytes = {struct.pack("<I", g): owners for g, owners in index["objects"].items()}
+    seen, fresh = set(), []
+    _load(keep)
     for code in folders:
         hood_dir = os.path.join(hoods, code)
         hood = (hood_names or {}).get(code) or code
@@ -99,8 +151,9 @@ def dependents(location, index, hood_names=None):
                 if not f.lower().endswith(".package"):
                     continue
                 path = os.path.join(chars, f)
+                seen.add(path)
                 try:
-                    refs = {tuple(int(x, 16) for x in k.split(":")) for k in face3d.character_info(path)["hair"]}
+                    refs = _sim_parts(path, fresh)
                     who = None
                     for key in refs:
                         for rel in index["parts"].get(key, []):
@@ -138,4 +191,11 @@ def dependents(location, index, hood_names=None):
                                             entry["lots"].append((hood, lot, obj))
                 except (OSError, ValueError, IndexError, struct.error):
                     continue
+    under = os.path.join(hoods, "")
+    with _PARTS_LOCK:   # (Sims gone from this game's saves: forgotten)
+        gone = [k for k in _PARTS if k.startswith(under) and k not in seen]
+        for k in gone:
+            del _PARTS[k]
+    if keep and (fresh or gone):
+        _save(keep)
     return out

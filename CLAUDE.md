@@ -370,9 +370,10 @@ Before each release (end-of-work plan, phase 4; release.py takes the PC's heavy 
     within 0.1 s everywhere. The megahood with the test set: cold 1.1-1.6 s, 2.8 s, 7.3 s, 5.8 s, 5.6 s; warm 1.0 s,
     1.1 s, 2.3 s, 1.5 s, 1.5 s. A Legacy user folder copy with 7 neighbourhoods and 11 Downloads files (5 of them
     TS2 Extender and fix hacks, 4 made hairstyles): cold 1.4 s, 1.8 s, 14.6 s, 4.5 s, 5.5 s; warm 1.0 s, 1.1 s,
-    6.2 s, 1.3 s, 1.3 s. Its Downloads check is slow because of who-uses-what (`ccdeps.dependents`): it reads all
-    2,568 character files on every check, 5.7 s warm or cold, while the check itself takes 0.1 s. 8.26 is the same;
-    parked in PARKED as a speed idea.
+    6.2 s, 1.3 s, 1.3 s. Its Downloads check was slow because of who-uses-what (`ccdeps.dependents`): it read all
+    2,568 character files on every check, 5.7 s warm or cold, while the check itself takes 0.1 s. Since 8.28 each
+    Sim's parts are kept in `data\ccdeps_parts.json`: warm 1.0-1.3 s (was 6.1 s), cold the same 13.9 s, the rest the
+    same (the Legacy folder copied afresh on 20 Dec, two runs each).
   - Stress test, 20 Dec 2026 (Phase 7 item 10, the megahood): 16 threads for 3 minutes (3,559 requests, none
     failed, memory level at about 400 MB); 20,000 bad requests (no 500s, every other site and wrong host refused,
     memory level at 220 MB); Downloads ten times the test set (18,580 packages): the check in 19.7 s, then 8.6 s,

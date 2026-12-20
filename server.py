@@ -3005,7 +3005,7 @@ class Handler(BaseHTTPRequestHandler):
                 prog(first + rest * (t_game + t_scan) / total)
                 location = os.path.dirname(folder)
                 try:
-                    used = ccdeps.dependents(location, ccdeps.downloads_index(folder), names)
+                    used = ccdeps.dependents(location, ccdeps.downloads_index(folder), names, keep=self._cc_parts_file())
                 except Exception:  # noqa: BLE001 - the check itself still stands
                     log.exception("Couldn't work out who uses each custom content file")
                     used = {}
@@ -3675,7 +3675,7 @@ class Handler(BaseHTTPRequestHandler):
             index = {"parts": {k: [r for r in v if os.path.normcase(r) in wanted] for k, v in index["parts"].items()},
                      "objects": {k: [o for o in v if os.path.normcase(o[0]) in wanted] for k, v in index["objects"].items()}}
             index = {"parts": {k: v for k, v in index["parts"].items() if v}, "objects": {k: v for k, v in index["objects"].items() if v}}
-            used = ccdeps.dependents(os.path.dirname(folder), index, names) if index["parts"] or index["objects"] else {}
+            used = ccdeps.dependents(os.path.dirname(folder), index, names, keep=self._cc_parts_file()) if index["parts"] or index["objects"] else {}
             if used:
                 return self._send(409, {"error": "Your neighbourhoods use some of these files.", "used": used})
         if stop():
@@ -3723,6 +3723,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def _cc_deep_file(self, inst_id):
         return os.path.join(self.watcher.data_dir, f"ccdeep_cache-{int(inst_id)}.json")
+
+    def _cc_parts_file(self):
+        """Each Sim's custom content parts, kept between checks and starts (ccdeps)."""
+        return os.path.join(self.watcher.data_dir, "ccdeps_parts.json")
 
     def _cc_deep_cache(self, inst_id, folder):
         """What the last deep check found in each package (ccscan.deep), or {}: only for this folder and version."""
@@ -4048,7 +4052,7 @@ class Handler(BaseHTTPRequestHandler):
             prog(0, "Checking whether your neighbourhoods use these files")
             names = {h["folder"]: h["name"] for h in self.store.hoods() if h["instance"] == inst_id}
             index = ccdeps.downloads_index(folder)
-            used = set(ccdeps.dependents(os.path.dirname(folder), index, names)) if index["parts"] or index["objects"] else set()
+            used = set(ccdeps.dependents(os.path.dirname(folder), index, names, keep=self._cc_parts_file())) if index["parts"] or index["objects"] else set()
             used = {os.path.normcase(u) for u in used}
             kept = [f for f in files if os.path.normcase(f) not in used]
             left, files = len(files) - len(kept), kept

@@ -2582,7 +2582,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   (the same result, 1.7× faster), and the progress bar is weighted by each step's
   real time (bytes still to read, packages to look over). The record of Downloads that
   put aside, Undo and mod-list backups make reuses each unchanged file's SHA-256
-  (`data\sha256_cache-<n>.json`). Put aside and Undo show progress, put aside can
+  (`data\sha256_cache-<n>.json`). Since 8.28 the parts each Sim wears, for "who
+  uses this file", are kept in `data\ccdeps_parts.json` (by path, size and modified
+  time), so a check reads only the character files changed since the last one: 0.6
+  seconds instead of 5.6 on a Legacy save folder with 2,568 Sims. Put aside and Undo show progress, put aside can
   be stopped until the first file moves (Undo can't: halfway, Downloads would be
   neither as it was nor as it is), and backups show their progress and can be
   stopped. Both caches are throwaway: anything unexpected in them is ignored.
