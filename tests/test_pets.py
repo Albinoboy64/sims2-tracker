@@ -37,7 +37,8 @@ class LifeStateTests(unittest.TestCase):
         self.assertEqual(sims2data.life_states(rec(0x400)), ["Witch"])          # 20 witches in save copies
         self.assertEqual(sims2data.life_states(rec(0x100)), ["PlantSim"])       # Rose and Daisy Greenman
         self.assertEqual(sims2data.life_states(rec(0x0C)), ["Vampire"])
-        self.assertEqual(sims2data.life_states(rec(0x04)), [], "0x4 alone is permanent platinum, not a vampire")
+        self.assertEqual(sims2data.life_states(rec(0x04)), ["Vampire"], "0x4 alone is a vampire with the smoke off (r86)")
+        self.assertEqual(sims2data.life_states(rec(0x02)), [], "0x2 is permanent platinum, not a life state")
         self.assertEqual(sims2data.life_states(rec(0x21)), ["Werewolf", "Zombie"])
         self.assertEqual(sims2data.life_states(rec(0x10)), [], "0x10 is on hundreds of ordinary townies: not a life state")
 

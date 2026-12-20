@@ -120,7 +120,8 @@ class Parts(TempCase):
     def test_life_states_by_the_games_names(self):
         """r86: 0x4 alone is a vampire (0x8 is only the smoke), 0x200 Bigfoot, 0x80 a pet that ran away. The old rule
         needed all of 0xC, so a vampire with the smoke off read as nothing."""
-        self.assertEqual(S.life_states(sdsc(1, life=0x4)), [], "switched off: as before")
+        with mock.patch.dict(S.SAVE_READINGS, {k: False for k in S.SAVE_READINGS}):
+            self.assertEqual(S.life_states(sdsc(1, life=0x4)), [], "switched off: as before")
         with mock.patch.dict(S.SAVE_READINGS, ALL_ON):
             self.assertEqual(S.life_states(sdsc(1, life=0x4)), ["Vampire"])
             self.assertEqual(S.life_states(sdsc(1, life=0xC)), ["Vampire"])
@@ -178,11 +179,18 @@ class WholeNeighbourhood(TempCase):
 class Shipped(TempCase):
     def test_which_are_on(self):
         """On after the 18 Dec sittings: pets' commands, pension, best friends for life, vacation days, bought benefits,
-        pets' habits and traits, and witch titles; the rest wait for their sitting (docs/PARKED.md, "Readings from the
-        game's scripts")."""
+        pets' habits and traits, and witch titles; life states after Sitting C (20 Dec). The shop waits for its sitting
+        (docs/PARKED.md, "Readings from the game's scripts")."""
         self.assertEqual({k for k, v in S.SAVE_READINGS.items() if v},
                          {"pet_commands", "pension", "bff", "days_off", "benefits", "pet_habits", "pet_traits",
-                          "witch_title"})
+                          "witch_title", "life_states"})
+
+    def test_life_states_as_shipped(self):
+        """Sitting C (20 Dec): Make Vampire gave Cara 0x4 without the smoke bit and the game showed her as a vampire;
+        the cheat's Bigfoot carried 0x200. As shipped, both read by the game's own names."""
+        self.assertEqual(S.life_states(sdsc(1, life=0x4)), ["Vampire"])
+        self.assertEqual(S.life_states(sdsc(1, life=0x200)), ["Bigfoot"])
+        self.assertEqual(S._extra_fields(sdsc(1, life=0x80, pet=3), 0x36, 0, None).get("ran_away"), 1)
 
     def test_secondary_aspiration_is_value_0(self):
         """The 18 Dec evening sitting: Elizabeth Aspir picked Knowledge and her token held the single value 32."""

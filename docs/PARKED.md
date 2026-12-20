@@ -11,6 +11,9 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 8.28 (20 Dec 2026).
 
+- Vampires are named as vampires even with their smoke turned off, and Bigfoot is named too, as the game itself
+  names them. A pet that has run away from home says so on its page.
+
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
 Approved by the owner, in five phases with a release after each. Its steps and measures are in the plan chat's plan;
@@ -790,9 +793,14 @@ pets.
   `_secondary_aspiration`: Elizabeth picked Knowledge and the token held the single value 32, so it's values[0].
   `witch_title` on after the 18 Dec late sitting: the Cordials' relationship cards (E001) read "Phoebe Adams the
   Infallibly Good Witch" and "Frances McCullough the Atrociously Evil Witch", as the tracker does.
+  `life_states` on after Sitting C (20 Dec, plan chat's sitting-c-20dec.md): Make Vampire on Cara Cara read Vampire,
+  the cheat's Bigfoot read Bigfoot, and Strangetown's Grand Vampires and the witches read as before; a pet that ran
+  away wasn't seen in game (r91's bit, from the game's code). The game's own octagonal end table logs
+  "TSAudio ... Modifier(destsurface) String does not exist" when something is put on it (it has no string table
+  148, the surface sound type); made end tables copy it as it is, so they log the same. Left as the game's own.
   Off until a sitting compares each with the game's own panel, then switch it on and add a What's new line:
   - `shop`: a shop's first rank-up (table 1 "Reward Points" 1, r85);
-  - `life_states`: a vampire with the smoke off, Bigfoot, a pet that ran away, if one turns up. r91 settles all three
+  - (`life_states` done, see above) a vampire with the smoke off, Bigfoot, a pet that ran away, if one turns up. r91 settles all three
     from the game's code (0x4 alone is Vampire, 0x200 Bigfoot, 0x80 a runaway); optional quick check: testing cheats,
     Shift-click the mailbox, Force Make a Bigfoot, save. With the switch on, every shipped save reads the same as now
     (Strangetown's 4 vampires, Riverblossom Hills' 2 PlantSims; no Bigfoot or runaway). The 18 Dec late sitting got

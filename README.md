@@ -738,9 +738,10 @@ sent anywhere.
   children could look like. Sims who wouldn't be attracted to each other (from the
   game's attraction scores in your save) are moved down the list. The **?** beside
   the choices says who the Sim is attracted to and lists their turn-ons.
-- **Life states:** witches, PlantSims, werewolves, vampires and zombies are named next to
-  their name and in their panel, and you can search for them. Witches and PlantSims were checked
-  against real Sims in the saves; the others use the same field as documented by SimPE's community.
+- **Life states:** witches, PlantSims, werewolves, vampires, zombies and Bigfoot are named next to
+  their name and in their panel, and you can search for them, using the game's own names for each
+  (a vampire with the smoke off is still a vampire). Witches, PlantSims, vampires and Bigfoot were
+  checked in the game; a pet that ran away from home says so on its page.
 - **Sim panel extras** (all read from your save and checked in the game): who a
   teen or older Sim is attracted to, school grade (A to F), job performance,
   family friends, all 18 interests, and for college students their major and
@@ -1510,8 +1511,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   Scene clip is drawn frame by frame when you add it, which takes a moment (longer
   on a slow PC), and its working copy uses about 20 MB a minute of the data folder
   until the video is deleted.
-- **More from the save, not shown yet:** the tracker can also read a business owner's perks and reward points, and the game's own names for life states (a vampire with the smoke off, Bigfoot, a pet that ran away). Each comes from the
-  game's own scripts but stays hidden until it has been compared with the game's own panel on the Legacy copy
+- **More from the save, not shown yet:** the tracker can also read a business owner's perks and reward points. They come from the
+  game's own scripts but stay hidden until they have been compared with the game's own panel on the Legacy copy
   (`sims2data.SAVE_READINGS`).
 - **Whole-body animations fade only between animations:** going back from an
   animation to a still body pose (None) in the bigger view changes straight over, because
