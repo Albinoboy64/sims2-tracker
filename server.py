@@ -2064,6 +2064,32 @@ class Handler(BaseHTTPRequestHandler):
         self._unknown_hood = self._reading_body = False
         super().handle_one_request()
 
+    DRAIN_MAX = 1 << 20
+
+    def _drain_body(self):
+        """(Phase 7, 20 Dec 2026) Read and throw away a refused request's body (up to DRAIN_MAX, never a chunked one)
+        before the connection closes: closed with it unread, Windows resets the connection, and the refusal can be
+        lost before the page reads it. Never used as a request: the connection still closes after the reply."""
+        self._reading_body = False
+        headers = getattr(self, "headers", None)
+        if headers is None or "Transfer-Encoding" in headers:
+            return
+        try:
+            left = int(headers.get("Content-Length", 0))
+        except (TypeError, ValueError):
+            return
+        if not 0 < left <= self.DRAIN_MAX:
+            return
+        try:
+            self.connection.settimeout(2)
+            while left > 0:
+                got = self.rfile.read(min(left, 1 << 16))
+                if not got:
+                    break
+                left -= len(got)
+        except OSError:
+            pass
+
     def send_error(self, code, message=None, explain=None):
         """Python's own error replies (unknown method, malformed request) as JSON with the usual
         safety headers, instead of a bare HTML page."""
@@ -2078,6 +2104,7 @@ class Handler(BaseHTTPRequestHandler):
             code, body = 404, {"error": "no such neighbourhood"}   # the page knows this one
         if code >= 400 and getattr(self, "_reading_body", False):
             self.close_connection = True   # a reply before the whole body was read: don't reuse the connection
+            self._drain_body()
         if isinstance(body, (dict, list)):
             body = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         elif isinstance(body, str):

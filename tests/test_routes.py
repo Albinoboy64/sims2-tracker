@@ -67,6 +67,24 @@ class RouteTable(TempCase):
             with self.subTest(path=path):
                 self.assertEqual(self.req("POST", path, {}, headers=CROSS_SITE), 403)
 
+    def test_a_refusal_is_read_before_the_connection_closes(self):
+        """(Phase 7, 20 Dec 2026) A request refused before its body was read had the connection closed with the body
+        still unread, and Windows then resets it: the refusal could be lost before it was read (the shuffled run
+        failed on it). The body is read and thrown away first (up to a limit); the connection still closes."""
+        body = json.dumps({"pad": "x" * 200_000})
+        for _ in range(5):
+            self.assertEqual(self.req("POST", "/api/versions", raw=body, headers=CROSS_SITE), 403)
+        import io
+        from unittest import mock
+        h = server.Handler.__new__(server.Handler)
+        for headers, data, left in (({"Content-Length": "5"}, b"hello", b""), ({"Content-Length": "5"}, b"hello, more", b", more"),
+                                    ({"Content-Length": str(server.Handler.DRAIN_MAX + 1)}, b"big", b"big"),
+                                    ({"Content-Length": "5", "Transfer-Encoding": "chunked"}, b"hello", b"hello"),
+                                    ({"Content-Length": "x"}, b"hello", b"hello")):
+            h.headers, h.rfile, h.connection, h._reading_body = headers, io.BytesIO(data), mock.Mock(), True
+            h._drain_body()
+            self.assertEqual((h.rfile.read(), h._reading_body), (left, False), headers)
+
     def test_an_unknown_neighbourhood_is_not_found(self):
         for path in HOOD_GETS:
             with self.subTest(path=path):
