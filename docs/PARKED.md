@@ -37,6 +37,8 @@ Everything before these lines went out in 7.84 to 8.26 (20 Dec 2026).
   without asking to start again.
 - An update into Downloads that's cut short (a power cut, a full disk, Windows refusing the file) now puts the old file
   back at once, rather than leaving it set aside until you press Undo.
+- Swapping a neighbourhood version, or starting it afresh from the game's own copy, if cut short (a power cut, say),
+  now always leaves a neighbourhood in the game after the next start: the one asked for, or the one that was there.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 

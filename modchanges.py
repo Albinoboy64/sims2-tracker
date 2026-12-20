@@ -353,6 +353,9 @@ class Changes:
                 if replaced and not os.path.exists(target) and isinstance(e, OSError):
                     raise ValueError(f"Couldn't put the new {os.path.basename(target)} in: Windows wouldn't allow it. The old "
                                      "one was set aside first: Undo brings it back.") from e
+                if replaced and isinstance(e, OSError):
+                    raise ValueError(f"Couldn't put the new {os.path.basename(target)} in: {str(e.strerror or e).rstrip('.')}. "
+                                     "The old one is still there, as it was.") from e
                 raise
             state["actions"].append(entry)
             state["pending"] = None

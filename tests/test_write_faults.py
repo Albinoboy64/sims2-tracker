@@ -302,6 +302,42 @@ class MadeFolderFaults(unittest.TestCase):
         every_step(self, lambda: self.make(blue_saved=True), lambda env: env["made"].undo("Blue top.package"), check)
 
 
+@unittest.skipIf(w is None, "Studio isn't part of this copy")
+class SongFaults(unittest.TestCase):
+    """MadeFolder.save_song: the player's music into one of the game's stations (its own code path)."""
+
+    def make(self):
+        root = tempfile.mkdtemp(prefix="s2t-test-")
+        user = os.path.join(root, "The Sims 2")
+        for d in ("Downloads", "Music/pop"):
+            os.makedirs(os.path.join(user, d))
+        with REAL["open"](os.path.join(user, "Music", "pop", "settings"), "wb") as f:
+            f.write(b"game's own")
+        made = w.MadeFolder(os.path.join(user, "Downloads"), os.path.join(root, "data"), lambda: False)
+        return {"root": root, "user": user, "made": made, "station": os.path.join(user, "Music", "pop"),
+                "vanish": os.path.join(user, "Music"), "done": lambda: shutil.rmtree(root, ignore_errors=True)}
+
+    def test_song_cut_short_at_every_step(self):
+        from test_gamemusic import mp3
+        song = mp3(3)
+
+        def check(env, faults, error):
+            if faults.kind != "cut" and error is not None:
+                self.assertIsInstance(error, w.Refused)
+            if faults.kind == "vanish" and faults.hit:
+                return
+            files = {k: v for k, v in tree(env["station"]).items() if not k.endswith(safefile.TEMP)}
+            self.assertEqual(files.get("settings"), b"game's own", "the game's own file untouched")
+            self.assertIn(files.get("Sims 2 Tracker Song.mp3", song), (song,), "the song whole or not there")
+            made = w.MadeFolder(env["made"].downloads, os.path.dirname(env["made"].home), lambda: False)
+            listed = {r["file"] for r in made.manifest()["made"]}
+            if "Sims 2 Tracker Song.mp3" in files:
+                self.assertIn("Sims 2 Tracker Song.mp3", listed, "Undo can find it")
+                made.undo("Sims 2 Tracker Song.mp3", place="music", station="pop")
+            self.assertNotIn("Sims 2 Tracker Song.mp3", tree(env["station"]))
+        every_step(self, self.make, lambda env: env["made"].save_song("Sims 2 Tracker Song.mp3", song, "pop"), check)
+
+
 class SafeFileFaults(unittest.TestCase):
     """safefile.write_bytes: every record the tracker keeps (manifests, change sets, journals) is written by it."""
 
@@ -398,6 +434,48 @@ class ModChangesFaults(TempCase):
         every_step(self, make, lambda env: env["changes"].undo(1), check)
 
 
+class ModChangesMoreFaults(ModChangesFaults):
+    """modchanges.put_aside (Downloads check: set files aside) and rename (Load last), then Undo."""
+
+    def test_install_and_undo_cut_short_at_every_step(self):
+        pass   # (the parent's test, not run twice)
+
+    def test_undo_cut_short_at_every_step(self):
+        pass
+
+    def test_put_aside_and_rename_cut_short_at_every_step(self):
+        hair, other = os.path.join("Hair", "Theirs.package"), "Other.package"
+        before = None
+
+        def make():
+            nonlocal before
+            env = self.make()
+            before = self.game_files(env)
+            return env
+
+        def run(env):
+            env["changes"].put_aside(1, env["downloads"], [hair])
+            env["changes"].rename(1, env["downloads"], other, "zzz Other.package")
+
+        def check(env, faults, error):
+            if faults.kind == "vanish" and faults.hit:
+                return
+            if faults.kind != "cut" and error is not None:
+                self.assertIsInstance(error, (ValueError, OSError, InterruptedError))
+            files = self.game_files(env)
+            for name, data in files.items():   # each file whole, under its old name or its new one
+                self.assertIn(name, (hair, other, "zzz Other.package"))
+                self.assertEqual(data, before[other if name == "zzz Other.package" else name], f"{name} is whole")
+            self.assertLessEqual(len([n for n in files if n in (other, "zzz Other.package")]), 1, "never two copies")
+            ch = modchanges.Changes(env["data"], game_open=lambda: False)
+            ch.recover(1)
+            self.assertEqual(len([n for n in self.game_files(env) if n in (other, "zzz Other.package")]), 1, "the other file is there once")
+            ch.undo(1)
+            self.assertEqual(self.game_files(env), before, "Undo puts Downloads back as it was")
+
+        every_step(self, make, run, check)
+
+
 class RestoreFaults(unittest.TestCase):
     """Putting a neighbourhood backup back (Versions & backups): the one route that writes into Neighborhoods."""
     CODE = "N001"
@@ -442,6 +520,68 @@ class RestoreFaults(unittest.TestCase):
             self.assertEqual(vm.journal(), [], "nothing left to put right")
 
         every_step(self, self.make, lambda env: env["vm"].restore(env["home"], env["bk"]), check)
+
+    def test_switching_versions_cut_short_at_every_step(self):
+        hide_the_pcs_game(self)
+        real_recycle = hoodversions.recycle
+        hoodversions.recycle = lambda p, **k: shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
+        self.addCleanup(setattr, hoodversions, "recycle", real_recycle)
+
+        def make():
+            env = self.make()
+            env["vm"].copy_live(env["home"], "Copy A")
+            [v] = [v for v in env["store"].versions(env["home"]) if v["state"] == "stored"]
+            make_hood(os.path.dirname(env["vm"].stored_path(v)), self.CODE, "copyA")
+            env["vid"] = v["id"]
+            return env
+
+        def check(env, faults, error):
+            if faults.kind == "vanish" and faults.hit:
+                return
+            vm = hoodversions.Manager(env["store"], env["data"], None, lambda: False, find_originals=lambda installs=None: {})
+            vm.recover()
+            self.assertEqual(sorted(os.listdir(env["hoods"])), [self.CODE], "only the neighbourhood itself in the game's folder")
+            marker = read_marker(env["live"], self.CODE)
+            self.assertIn(marker, ("playedon", "copyA"), "one whole version in the game")
+            with REAL["open"](os.path.join(env["live"], "Characters", f"{self.CODE}_User00000.package")) as f:
+                self.assertEqual(f.read(), "pretend Sim " + marker, "all of it from the same one")
+            stored = [read_marker(vm.stored_path(v), self.CODE) for v in env["store"].versions(env["home"]) if v["state"] == "stored"]
+            self.assertEqual(sorted(stored + [marker]), ["copyA", "playedon"], "the other one kept safe as a stored version")
+            self.assertEqual(vm.journal(), [], "nothing left to put right")
+
+        every_step(self, make, lambda env: env["vm"].switch(env["vid"], store_as="Main"), check)
+
+    def test_a_fresh_start_cut_short_at_every_step(self):
+        hide_the_pcs_game(self)
+        real_recycle = hoodversions.recycle
+        hoodversions.recycle = lambda p, **k: shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
+        self.addCleanup(setattr, hoodversions, "recycle", real_recycle)
+
+        def originals(env):
+            return {self.CODE: os.path.join(env["root"], "install", self.CODE)}
+
+        def make():
+            env = self.make()
+            make_hood(os.path.join(env["root"], "install"), self.CODE, "maxis")
+            env["vm"]._find_originals = lambda installs=None: originals(env)
+            return env
+
+        def check(env, faults, error):
+            if faults.kind == "vanish" and faults.hit:
+                return
+            vm = hoodversions.Manager(env["store"], env["data"], None, lambda: False, find_originals=lambda installs=None: originals(env))
+            vm.recover()
+            self.assertEqual(sorted(os.listdir(env["hoods"])), [self.CODE], "only the neighbourhood itself in the game's folder")
+            marker = read_marker(env["live"], self.CODE)
+            self.assertIn(marker, ("playedon", "maxis"), "one whole neighbourhood in the game")
+            with REAL["open"](os.path.join(env["live"], "Characters", f"{self.CODE}_User00000.package")) as f:
+                self.assertEqual(f.read(), "pretend Sim " + marker, "all of it from the same one")
+            if marker == "maxis":
+                stored = [read_marker(vm.stored_path(v), self.CODE) for v in env["store"].versions(env["home"]) if v["state"] == "stored"]
+                self.assertEqual(stored, ["playedon"], "the one played on kept safe as a stored version")
+            self.assertEqual(vm.journal(), [], "nothing left to put right")
+
+        every_step(self, make, lambda env: env["vm"].maxis(env["home"], store_as="Main"), check)
 
 
 if __name__ == "__main__":

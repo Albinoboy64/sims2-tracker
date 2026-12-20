@@ -566,7 +566,37 @@ class Manager:
                 if what:
                     log.warning("Versions: %s", what)
                     self.journal(remove=item)
+        for item in self.journal():
+            if item.get("kind") == "swap" and not item.get("held"):
+                try:
+                    what = self._finish_swap(item)
+                except Exception:  # noqa: BLE001 - kept for next time
+                    log.exception("Couldn't finish an interrupted change of version: %s", item)
+                    continue
+                if what:
+                    log.warning("Versions: %s", what)
+                self.journal(remove=item)
         self._next_try = time.time() + self.RETRY if self.journal.unsettled() else 0
+
+    def _swap_start(self, home, want):
+        """The swap step: `want` goes in, and "old" is the id the version in the game is stored under (chosen now)."""
+        row = self.store.live_version(home)
+        swap = {"kind": "swap", "home": home, "want": want, "old": row["id"] if row else new_id(), "at": time.time()}
+        self.journal(add=swap)
+        return swap
+
+    def _finish_swap(self, item):
+        """(Phase 7 item 9) A change of version cut short: if no neighbourhood is in the game now, the one asked for
+        goes in, or else the one taken out goes back. Returns what was done."""
+        home = item["home"]
+        if self.live_path(home) or os.path.exists(self.game_folder(home)):
+            return None
+        for vid in (item.get("want"), item.get("old")):
+            v = self.store.version(vid) if vid else None
+            if v and v["state"] == "stored" and is_hood_folder(self.stored_path(v)):
+                self._put_live(vid)
+                return f"“{v['name']}” is in your game (a change of version was cut short)"
+        return None
 
     def _home_of(self, path):
         """The neighbourhood key ("3~N001") of a folder in a game's Neighborhoods folder, or None."""
@@ -828,13 +858,14 @@ class Manager:
             log.exception("Couldn't note %r for %s", text, key)
 
     # ---------- the changes (called inside start) ----------
-    def _store_live(self, home, name=None):
-        """Move the neighbourhood out of the game into the tracker's Versions folder. Returns its version id."""
+    def _store_live(self, home, name=None, vid=None):
+        """Move the neighbourhood out of the game into the tracker's Versions folder. Returns its version id (`vid`
+        for a new one, if given)."""
         path = self.live_path(home)
         if not path:
             raise ValueError("That neighbourhood isn't in your game's save folder right now.")
         row = self.store.live_version(home)
-        vid = row["id"] if row else new_id()
+        vid = row["id"] if row else (vid or new_id())
         if not row:
             summary = self.store.hood_summary(home)
             self.store.add_version(vid, home, clean_name(name or summary["name"] or home.split("~", 1)[1]),
@@ -918,13 +949,20 @@ class Manager:
             raise ValueError("That version isn't there any more.")
         if not is_hood_folder(self.stored_path(v)):
             raise ValueError("That version's folder is missing from the tracker's Neighborhood Versions folder.")
-        old = self._store_live(v["home"], store_as) if self.live_path(v["home"]) else None
+        # (Phase 7 item 9) noted first, so a power cut between taking one out and putting the other in leaves a
+        # neighbourhood in the game after the next start, never none (the game would make a brand-new one there)
+        swap, old, had = self._swap_start(v["home"], vid), None, bool(self.live_path(v["home"]))
         try:
-            self._put_live(vid)
-        except BaseException:
-            if old:
-                self._put_live(old)
-            raise
+            old = self._store_live(v["home"], store_as, vid=swap["old"]) if had else None
+            try:
+                self._put_live(vid)
+            except BaseException:
+                if old:
+                    self._put_live(old)
+                raise
+        finally:
+            if self.live_path(v["home"]) or not had:   # (one in the game, or none was: nothing to finish)
+                self.journal(remove=swap)
         return f"“{v['name']}” is now in your game." + (" The version that was there is stored safely." if old else "")
 
     def maxis(self, home, store_as=None):
@@ -938,7 +976,15 @@ class Manager:
             if os.listdir(target):
                 raise ValueError(f"There's a {folder} folder in your game that isn't a neighbourhood. Nothing was changed.")
             os.rmdir(target)   # an empty leftover folder (from removing a neighborhood by hand)
-        vid = self._store_live(home, store_as) if self.live_path(home) else None
+        swap, vid, had = self._swap_start(home, None), None, bool(self.live_path(home))   # (item 9, as switch)
+        try:
+            vid = self._store_live(home, store_as, vid=swap["old"]) if had else None
+            return self._fresh_copy(home, folder, original, target, vid)
+        finally:
+            if self.live_path(home) or not had:
+                self.journal(remove=swap)
+
+    def _fresh_copy(self, home, folder, original, target, vid):
         self._step("Copying a brand-new neighbourhood from the game's original…")
         step = {"kind": "copy-in", "tmp": target + safefile.TEMP}
         self.journal(add=step)   # a crash mid-copy leaves a half-copy in the game folder: removed at the next start (VB5)
