@@ -91,6 +91,20 @@ class WriterPrints(unittest.TestCase):
                 self.assertEqual(digest, want[name], f"{name}'s output changed")
         self.assertGreaterEqual(len(got), 7, "every writer was made")
 
+    def test_every_output_passes_the_damage_checks(self):
+        """(Phase 7 item 9) Everything the writers put out against the damage the research found crashes the game:
+        the deep check's readers (cc_deep, the Downloads check's look inside every part), the loader rules every
+        package reader follows (dbpf), and the one gate's rules for written textures (gamegate, r9)."""
+        import dbpf
+        import gamegate
+        from studio import cc_deep
+        for name, raw in outputs().items():
+            with self.subTest(writer=name):
+                dbpf.Package("", raw=raw)   # (the game's loader rules: a refusal raises)
+                self.assertEqual(cc_deep.problems(raw), [])
+                # (full colour, as Make for the game saves them unless the player picks Make smaller: studio_server)
+                self.assertEqual(gamegate.written_problems(gamegate.inspect_bytes(raw), full_colour=True), [])
+
     def test_a_one_byte_change_is_caught(self):
         raw = bytearray(outputs()["makeup_lipstick"])
         raw[len(raw) // 2] ^= 1
