@@ -465,6 +465,10 @@ on its own. The medium ones were fixed then.
   a version moved across drives is checked by size and count only before the original goes; a restore's
   `rmtree(ignore_errors)` leaves read-only files; the Journal reads an unreadable file as empty; `modarchive.add`
   removes the source when an archived copy exists without hashing it again; snapshots sort names in lower case.
+- **Speed (measured 20 Dec):** the Downloads check's "who uses each file" (`ccdeps.dependents`) reads every
+  character file of every neighbourhood each time, with nothing kept between checks: 5.7 s for the Legacy copy's 2,568
+  files, warm or cold, against 0.1 s for the check itself. Keeping each file's parts by its time and size would make
+  a second check about as quick as the rest. Not a change from 8.26.
 - **Checks and tools:** `texshrink` leaves out a LIFO named by a version 7 or 8 texture; `running_game_process`
   says "not running" if Windows can't list the processes; `release.py` finds a failed `gh` only after the push.
 - **Studio makers:** the made-files mutex is named by the folder as given, not its real path; the checker world is
