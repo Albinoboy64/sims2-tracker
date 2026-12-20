@@ -469,7 +469,39 @@ advisories for any of them (the GitHub ones for "mp4box" are GPAC's C tool, not 
 
 ## Small tidy-ups
 
-None waiting.
+Left from the Phase 7 audit (20 Dec 2026): each was checked against the code, and none can damage the game or a save
+on its own. The medium ones were fixed then.
+
+- **Tracker page:** Versions & backups opened during a running job doesn't follow it; the report dialog's preview can
+  be a step behind on Enter or Copy; Put back in the archive can be pressed twice; Timeline photos don't open with Enter
+  or Space; deleting an archived file that has gone says "not Found".
+- **Server:** `?studio=1#...` from another site opens Scene with that site's scene text (nothing is saved or
+  written); the notices watch can close its handle mid-wait; an update can't rename `app\` while the Speex sound file
+  is loaded (it fails safe and says so).
+- **Studio server:** a lot left "pending" has no Undo anywhere; the make-items start list is never re-read;
+  check-only routes add to the cached checker world (`allow_objects`, `add_copied`), so a later check is a little
+  looser; some bad request types answer 500 instead of 400; `gamesong.part` is read and removed outside the lock;
+  face details don't follow `MAKEUP_IN_GAME`.
+- **CC and game writes:** Undo of a mod change doesn't check again that the game is closed between moves; a read-only
+  file moved across drives can't be removed after the copy; a refused Recycle Bin move after archiving skips Undo;
+  a version moved across drives is checked by size and count only before the original goes; a restore's
+  `rmtree(ignore_errors)` leaves read-only files; the Journal reads an unreadable file as empty; `modarchive.add`
+  removes the source when an archived copy exists without hashing it again; snapshots sort names in lower case.
+- **Checks and tools:** `texshrink` leaves out a LIFO named by a version 7 or 8 texture; `running_game_process`
+  says "not running" if Windows can't list the processes; `release.py` finds a failed `gh` only after the push.
+- **Studio makers:** the made-files mutex is named by the folder as given, not its real path; the checker world is
+  built before the save locks; far offsets in a saved Sim are flattened when it has no LOD15 head;
+  `coverings.free_name` doesn't step past a catalogue instance; `skins._made` has no lock.
+- **Lots, sharing and online:** `building.tiles_of` is slow on a huge OpenStreetMap building before the size check;
+  things aren't held to every building rule (levelling, some checker gaps); `planread.LONGEST` is unused; the helper's
+  cancel can race its finish; `check_built` can leave stray graph nodes; a shared file's `kept.json` entries and its
+  `.webm` header aren't checked.
+- **Studio page:** several dialogs' Save can be pressed twice (scene Save and Save as new, pose Save, MTS Install sets
+  busy late); a song chosen while busy is wiped; Find the people's button stays off after a failure; Try on can poll
+  twice; two error lines lack "Try again"; a trimmed video isn't let go when its length isn't a number; the Lot maker's
+  sizeButtons class names are swapped, two of its tooltips are over 12 words, `forget()` and shell.js's remove
+  buttons have no busy guard; the video maker doesn't restore the game window's front on an error; a failed "add"
+  leaves an empty "My video".
 
 ## Waiting on a later turn (3D plan A: dances)
 
