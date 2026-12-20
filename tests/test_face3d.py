@@ -991,6 +991,44 @@ class Face3dTests(unittest.TestCase):
             self.assertEqual(sorted((t, skin) for _, t, skin in parts),
                              [("1c050000:jacket-coat-red", False), ("1c050000:jacket-shirt-red", True)])
 
+    def test_odd_custom_parts_dont_stop_the_index_or_the_lists(self):
+        """(audit 20 Dec) an outfit part whose numbers are text (numoverrides "abc", age "8") stopped the whole 3D index
+        (int() raised) or the clothes lists (a string where a number was looked for); a part list whose count says
+        0xFFFFFFFF was walked for minutes on every request."""
+        import tempfile
+        import helpers
+        with tempfile.TemporaryDirectory() as tmp:
+            dl = os.path.join(tmp, "Downloads")
+            odd = (b"\xe0\x50\xe7\xcb\x02\x00" + cc_prop("s", b"age", b"8") + cc_prop("u", b"gender", 1)
+                   + cc_prop("s", b"name", b"afbodyodd_red") + cc_prop("s", b"type", b"skin") + cc_prop("u", b"outfit", 8)
+                   + cc_prop("s", b"category", b"x") + cc_prop("s", b"numoverrides", b"abc"))
+            helpers.package(os.path.join(dl, "odd.package"), [(face3d.T_GZPS, CC, 0x20, odd, False)])
+            cc = face3d.Install._cc_packages(dl)
+            idx = face3d._merge_index(face3d._scan_packages([(x, True) for x in cc]), cc, 0, "sig")
+            entry = idx["outfits"]["1c050000:00000020"]
+            self.assertEqual(entry[2:5], [8, 1, 0], "every number a number")
+            p = face3d.Planner(tmp)
+            p.install.idx = idx
+            self.assertEqual(p.outfit_choices(3, "f", "everyday"), [])
+        refs = face3d._idr_refs(struct.pack("<3I", 0, 0, 0xFFFFFFFF) + struct.pack("<4I", 1, 2, 3, 4))
+        self.assertEqual(refs, [(1, 2, 3, 4)])
+
+    def test_a_bottom_gone_from_the_index_isnt_picked(self):
+        """(audit 20 Dec) the bottoms picked for a top were kept past a new index, so one set aside since was still
+        given to the whole body and to a saved Sim."""
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            p = face3d.Planner(d)
+            first = {"outfits": {"a:1": ["aftopshirt_blue", 0, 8, 1, 7, 4, 0, 1, 2], "a:2": ["afbottomjeans_blue", 0, 8, 1, 7, 16, 0, 1, 2],
+                                 "a:3": ["afbottomskirt_red", 0, 8, 1, 7, 16, 0, 1, 2]}}
+            p.install.idx = first
+            p._index_changed(first)
+            self.assertEqual(p.bottom_for("a:1", 3, "f"), "a:2")
+            later = {"outfits": {k: v for k, v in first["outfits"].items() if k != "a:2"}}
+            p.install.idx = later
+            p._index_changed(later)
+            self.assertEqual(p.bottom_for("a:1", 3, "f"), "a:3")
+
     def test_custom_make_up_found_by_its_group(self):
         # make-up recolours often share one texture name and differ by the group code in front of it: the face
         # layer keeps the code, and the texture is looked up by group first (the game's names are as before)

@@ -183,6 +183,13 @@ def _genetic_item(t, d):
     return guid, kind, str(pr.get("name") or "")[:80], genetic, sub
 
 
+def _idr_refs(d):
+    """A part list's (3IDR's) entries, (type, group, instance, instance-high) each: as many as its count says and its
+    bytes hold. (Audit 20 Dec: the count alone was walked, so a damaged 0xFFFFFFFF took minutes for every request.)"""
+    cnt = struct.unpack_from("<I", d, 8)[0]
+    return [struct.unpack_from("<4I", d, 12 + 16 * k) for k in range(min(cnt, max(0, (len(d) - 12) // 16)))]
+
+
 def _int_or(v, default=0):
     """A property's whole-number value (a number, or digits in the XML form), or default when it's missing or not one."""
     if isinstance(v, bool):
@@ -638,10 +645,11 @@ def _scan_packages(jobs, owner=None, total=None, keep=None):
                         if pr.get("outfit") in (4, 8, 16) and isinstance(pr.get("name"), str):
                             # [name, package, ages, gender bits, category bits, 4 top / 8 body / 16 bottom, flags, shape idx, material idx]
                             # every material the part gives a mesh group ("override<N>subset" -> its material)
+                            # (audit 20 Dec: every number read as a number, so one odd part can't stop the index or the lists)
                             mats = [[str(pr.get("override%dsubset" % k, "")).lower(), pr.get("override%dresourcekeyidx" % k)]
-                                    for k in range(min(int(pr.get("numoverrides", 0) or 0), 16))]
-                            outfits["%08x:%08x" % (g, i)] = [bare(pr["name"]), 0, pr.get("age", 0), pr.get("gender", 0),
-                                                             pr.get("category", 0), pr["outfit"], pr.get("flags", 0) or 0,
+                                    for k in range(min(_int_or(pr.get("numoverrides")), 16))]
+                            outfits["%08x:%08x" % (g, i)] = [bare(pr["name"]), 0, _int_or(pr.get("age")), _int_or(pr.get("gender")),
+                                                             _int_or(pr.get("category")), pr["outfit"], _int_or(pr.get("flags")),
                                                              pr.get("shapekeyidx", 1), pr.get("override0resourcekeyidx", 2), mats,
                                                              str(pr.get("skintone", "")).lower() if "naked" in pr["name"].lower() else ""]
                     continue
@@ -1501,10 +1509,11 @@ class FaceModel:
             log.warning("3D faces: couldn't keep the face bases: %s", e)
 
     def mesh(self, name):
-        if name not in self.meshes:
+        m = self.meshes.get(name, False)   # (one look: a new index can drop it meanwhile on another thread, audit 20 Dec)
+        if m is False:
             d = self.ins.get("gmdc", name.lower() + "_tslocator_gmdc")
-            self.meshes[name] = Mesh(d) if d else None
-        return self.meshes[name]
+            m = self.meshes[name] = Mesh(d) if d else None
+        return m
 
     def head(self, age, sex):
         p = HEAD_PFX[age]
@@ -4485,7 +4494,8 @@ class Planner:
         keeps them, so the children the Baby planner draws only change when the custom content does."""
         if self._made_from is not None and self._made_from is not idx:
             self._hair_names = None
-            for name in ("_hair_tex", "_hdb", "_photo_hdb", "_outfit_choices", "_swatches"):
+            for name in ("_hair_tex", "_hdb", "_photo_hdb", "_outfit_choices", "_swatches", "_bottoms", "_skin_bodies", "_bodies"):
+                # (audit 20 Dec: the bottoms and bodies too: a bottom set aside since was still picked, and given to a saved Sim)
                 self.__dict__.pop(name, None)
             cache = getattr(getattr(self, "tex", None), "cache", None)
             if hasattr(cache, "clear"):
@@ -4541,8 +4551,7 @@ class Planner:
         d = self.install.get("idr", "%d:%s:%s" % (pi, g, i))
         refs = []
         if d and len(d) >= 12:
-            cnt = struct.unpack_from("<I", d, 8)[0]
-            refs = [struct.unpack_from("<4I", d, 12 + 16 * k) for k in range(cnt) if 12 + 16 * k + 16 <= len(d)]
+            refs = _idr_refs(d)
 
         def material(r):
             t = _txmt_texture(r) if r else None
@@ -4622,8 +4631,7 @@ class Planner:
         refs = []
         d = self.install.get("idr", "%d:%s:%s" % (pi, g, i))
         if d and len(d) >= 12:
-            cnt = struct.unpack_from("<I", d, 8)[0]
-            refs = [struct.unpack_from("<4I", d, 12 + 16 * k) for k in range(cnt) if 12 + 16 * k + 16 <= len(d)]
+            refs = _idr_refs(d)
         gm, tx = [], []
         for t, gg, ii, _ in refs:
             if t not in (T_SHPE, T_TXMT):
@@ -5421,8 +5429,7 @@ class Planner:
             d = self.install.get("idr", "%d:%s:%s" % (entry[1], g, i))
             refs = []
             if d and len(d) >= 12:
-                cnt = struct.unpack_from("<I", d, 8)[0]
-                refs = [struct.unpack_from("<4I", d, 12 + 16 * k) for k in range(min(cnt, 64)) if 12 + 16 * k + 16 <= len(d)]
+                refs = _idr_refs(d)[:64]
             for r in refs:
                 if r[0] != T_TXMT:
                     continue
@@ -5553,8 +5560,7 @@ class Planner:
         d = self.install.get("idr", "%d:%s:%s" % (pi, g, i))
         if not d or len(d) < 12:
             return None
-        cnt = struct.unpack_from("<I", d, 8)[0]
-        refs = [struct.unpack_from("<4I", d, 12 + 16 * k) for k in range(cnt) if 12 + 16 * k + 16 <= len(d)]
+        refs = _idr_refs(d)
         pickref = lambda idx, typ: refs[idx] if isinstance(idx, int) and 0 <= idx < len(refs) and refs[idx][0] == typ \
             else next((r for r in refs if r[0] == typ), None)
         shp = pickref(v[7], T_SHPE)
@@ -6724,8 +6730,7 @@ def part_has_mesh(planner, v, key):
     d = planner.install.get("idr", "%d:%s" % (v[1], key))
     if not d or len(d) < 12:
         return False
-    cnt = struct.unpack_from("<I", d, 8)[0]
-    refs = [struct.unpack_from("<4I", d, 12 + 16 * k) for k in range(cnt) if 12 + 16 * k + 16 <= len(d)]
+    refs = _idr_refs(d)
     shp = next((r for r in refs if r[0] == T_SHPE), None)
     sd = planner.install.ref(*shp[:3]) if shp else None
     names = _gmnd_names(sd) if sd else []
