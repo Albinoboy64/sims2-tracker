@@ -753,8 +753,9 @@ class NoRoom(Exception):
 
 def _room_for(s, sc, data_dir):
     """Before anything is written: the disk space for everything in the file (leaving the 1 GB The Sims 2 needs to save,
-    rule SV3), and the counts that would stop it part way (photo Sims, scenes, lots), so a file that can't go in adds
-    nothing rather than half of itself (readiness review)."""
+    rule SV3), and the counts that would stop it part way (photo Sims, scenes, lots) or push the player's own out of
+    their list (sounds, made items a friend shared: audit 20 Dec), so a file that can't go in adds nothing rather than
+    half of itself (readiness review)."""
     import savebackup
     ss = _ss()
     try:
@@ -771,6 +772,18 @@ def _room_for(s, sc, data_dir):
     if scenes and os.path.isdir(sc.dir):
         if len([f for f in os.listdir(sc.dir) if f.endswith(".json")]) + len(scenes) > ss.MAX_SCENES:
             raise share.ShareError("there would be more than %d saved scenes; delete some first" % ss.MAX_SCENES)
+    snd = s.json("sounds.json", []) or []
+    if snd:
+        ids = {x["id"] for x in sc.sounds(strict=True)["sounds"]}
+        more = {x["id"] for x in snd if x["id"] not in ids and "sounds/%s.%s" % (x["id"], x["ext"]) in s.files}
+        if len(ids) + len(more) > sc.MAX_SOUNDS:
+            raise share.ShareError("there would be more than %d of your own sounds; remove some first" % sc.MAX_SOUNDS)
+    recipes = _read_recipes(s)
+    if recipes:
+        have = shared_made(sc, strict=True)
+        seen = {json.dumps(x["recipe"], sort_keys=True) for x in have}
+        if len(have) + len({json.dumps(r, sort_keys=True) for r in recipes} - seen) > MAX_SHARED_MADE:
+            raise share.ShareError("there would be more than %d made items from friends; put in or remove some first" % MAX_SHARED_MADE)
     lots = s.names("lotplans/")
     if lots:
         store = ss.LotPlans(data_dir)

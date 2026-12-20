@@ -257,6 +257,38 @@ class Elsewhere(unittest.TestCase):
         self.assertEqual({x["site"] for x in self.fd.items("clothes", "f", "a")}, {"Around the Sims 2"})
         self.assertFalse(any("leefish.nl/mybb" in u for u, _ in self.net.calls))
 
+    def test_pictures_follow_each_places_rules(self):
+        """(audit 20 Dec) a place whose robots.txt refused the tracker still had its kept items' pictures fetched,
+        and pictures went at the place's own pace even when its robots.txt asked for a slower one."""
+        pics = self.net.pics
+        self.net.pics = {k: v for k, v in pics.items() if k != "xthreads_attach"}   # (LeeFish's pictures not had at first)
+        self.fd.run_places("clothes", "f", "a")
+        self.net.pics = pics
+        base = self.net.fetch
+
+        def fetch(url, limit=None):
+            if url == "https://www.leefish.nl/robots.txt":
+                return rules
+            return base(url, limit)
+        self.fd.fetch, rules = fetch, b"User-agent: *\nDisallow: /\n"
+        n = len(self.net.calls)
+        self.fd.run_places("clothes", "f", "a")
+        self.assertFalse([u for u, _ in self.net.calls[n:] if "xthreads_attach" in u], "refused: no pictures from there")
+        rules = b"User-agent: *\nCrawl-delay: 20\n"
+        n = len(self.net.calls)
+        self.fd.run_places("clothes", "f", "a")
+        times = [t for u, t in self.net.calls[n:] if "xthreads_attach" in u]
+        self.assertTrue(len(times) > 1 and all(b - a >= 21 for a, b in zip(times, times[1:])), times)
+
+    def test_a_full_disk_ends_the_search(self):
+        """(audit 20 Dec) a picture that couldn't be written left the search "running" for good, so no other could start."""
+        from unittest import mock
+        with mock.patch.object(online.safefile, "write_bytes", side_effect=OSError(28, "There is not enough space on the disk")), \
+                self.assertLogs("tracker", "ERROR"):
+            job = self.fd.run_places("clothes", "f", "a")
+        self.assertEqual(job["state"], "error")
+        self.assertIn("not enough space", job["error"])
+
     def test_no_robots_file(self):
         import urllib.error
         base = self.net.fetch
@@ -323,6 +355,36 @@ class Trying(unittest.TestCase):
         self.assertTrue(all(y - x >= 31 for x, y in zip(times, times[1:])), "pages and downloads 31 s apart")
         self.assertEqual(self.fd.try_clear(), {"state": "idle"})
         self.assertFalse(os.path.exists(self.fd.holding))
+
+    def test_a_stopped_search_doesnt_stop_a_later_try(self):
+        """(audit 20 Dec) a search's Stop was left set, and every later try stopped at its first wait."""
+        self.fd.job = {"state": "stopped", "stop": True}
+        self.fd._last["modthesims.info"] = self.net.now   # (a request a moment ago: the try has to wait its gap)
+        self.assertEqual(self.fd.try_run("hair", [11])["state"], "ready")
+
+    def test_requests_asked_for_at_once_keep_the_gap(self):
+        """(audit 20 Dec) a search and a try at once each waited from the same last request, so both asked within
+        the 30 seconds Mod The Sims asks for."""
+        waits = []
+        self.fd._wait = waits.append   # (the clock doesn't move: three threads asking at the same moment)
+        for _ in range(3):
+            self.fd._get("https://modthesims.info/d/11", 31)
+        self.assertEqual(waits, [31, 62])
+
+    def test_a_search_waits_for_a_try_and_a_try_for_the_last_to_stop(self):
+        import threading
+        self.fd.trial = {"state": "running", "stop": False}
+        with self.assertRaises(online.Busy):
+            self.fd.start("hair", "f")
+        self.fd.trial, gate = None, threading.Event()
+        self.fd._try_thread = threading.Thread(target=gate.wait)
+        self.fd._try_thread.start()
+        try:
+            with self.assertRaises(online.Busy):
+                self.fd.try_start("hair", [11])
+        finally:
+            gate.set()
+            self.fd._try_thread.join()
 
     def test_damaged_left_out(self):
         import ccscan

@@ -23,6 +23,10 @@ Everything before these lines went out in 7.84 to 8.26 (20 Dec 2026).
   the PC, as well as ones copied or downloaded.
 - When a family and their home can't all go in, their face details come out again with the Sims, and a Sim that
   can't be taken out again is named instead of being left in quietly.
+- Opening a shared file no longer pushes your own oldest sounds, or made items from friends, out of their lists: it
+  says when there isn't room.
+- Find online: Try on works after a stopped search, other places' pictures follow their own rules, and a search
+  that can't finish says why instead of staying busy.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 

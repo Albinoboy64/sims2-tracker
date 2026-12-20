@@ -8946,8 +8946,11 @@ def online_try_start(h, body):
         raise Bad("bad request")
     if not ONLINE_ON:
         return {"error": "Finding custom content online isn't switched on yet."}
+    from studio import online
     try:
         return {"job": _finder(h).try_start(body["kind"], body["numbers"], body.get("who", "af"))}
+    except online.Busy as e:
+        return {"error": str(e)}
     except ValueError:
         raise Bad("bad request") from None
 
@@ -8999,7 +9002,10 @@ def online_start(h, body):
         raise Bad("bad request")
     if not ONLINE_ON:
         return {"error": "Finding custom content online isn't switched on yet."}
-    return {"job": _finder(h).start(kind, sex, body.get("pages") or None, body.get("places", False), body.get("age", "a"))}
+    try:
+        return {"job": _finder(h).start(kind, sex, body.get("pages") or None, body.get("places", False), body.get("age", "a"))}
+    except online.Busy as e:
+        return {"error": str(e)}
 
 
 # ---- 0.73b: a photo Sim into the game as a saved Sim (studio/savedsim.py; written only by dbpf_write.MadeFolder) ----

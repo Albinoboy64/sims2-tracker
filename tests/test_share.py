@@ -390,6 +390,37 @@ class SharingTests(unittest.TestCase):
         self.assertEqual(sc._photo_file(strict=True), [])
         self.assertFalse(os.path.exists(os.path.join(sc.root, "pictures", self.pic + ".jpg")))
 
+    def test_a_full_list_of_sounds_or_friends_items_refuses_rather_than_drops(self):
+        """(audit 20 Dec) opening a file with sounds or made items cut the list at its most, dropping the player's own
+        oldest sounds (and items from friends) without a word."""
+        import base64
+        data, sc = self.friend()
+        mine = sc.save_sound(base64.b64encode(b"RIFF\0\0\0\0WAVEmine" + bytes(8)).decode(), "Mine")["id"]
+
+        class Shared:
+            def __init__(self, docs):
+                self.docs = docs
+                self.files = {n: (10, None) for n in docs}
+
+            def json(self, name, default=None):
+                return self.docs.get(name, default)
+
+            def names(self, prefix):
+                return [n for n in self.files if n.startswith(prefix)]
+        theirs = Shared({"sounds.json": [{"id": "e" * 16, "name": "Theirs", "ext": "wav"}], "sounds/%s.wav" % ("e" * 16): b""})
+        with mock.patch.object(studio_server.Scenes, "MAX_SOUNDS", 1):
+            with self.assertRaisesRegex(share.ShareError, "more than 1 of your own sounds"):
+                sharing._room_for(theirs, sc, data)
+        self.assertEqual([x["id"] for x in sc.sounds()["sounds"]], [mine])
+        sharing._room_for(theirs, sc, data)   # (room for it)
+        recipe = {"kind": "hair", "key": "0000000a:0000000b", "recipe": "#aa3300", "name": "Red", "small": True}
+        sharing.add_shared_made(sc, [dict(recipe, name="Blue", recipe="#0033aa")], "a friend")
+        theirs = Shared({"made/recipes.json": [recipe]})
+        with mock.patch.object(sharing, "MAX_SHARED_MADE", 1):
+            with self.assertRaisesRegex(share.ShareError, "more than 1 made items from friends"):
+                sharing._room_for(theirs, sc, data)
+        self.assertEqual([x["recipe"]["name"] for x in sharing.shared_made(sc)], ["Blue"])
+
     def test_a_music_video_part_is_read_before_it_goes_in(self):
         """Readiness review: a music video's parts were copied in unread, past the checks the editor's own saves have."""
         mid = "c" * 16

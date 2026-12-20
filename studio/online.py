@@ -24,6 +24,7 @@ import hashlib
 import html
 import http.client
 import json
+import logging
 import os
 import re
 import shutil
@@ -37,6 +38,8 @@ import zipfile
 import safefile
 
 import ccsources
+
+log = logging.getLogger("tracker")
 
 # (kind, sex) -> Mod The Sims forum numbers to read, in order. "u" is either sex.
 LISTINGS = {("hair", "f"): [374], ("hair", "m"): [373],
@@ -280,6 +283,10 @@ def ats_categories(text, sex_url):
     return list(dict.fromkeys(base + x for x in re.findall(r'href="([a-z_]+/[a-z_]+_001\.html)"', text)))
 
 
+class Busy(Exception):
+    """A search or try can't start while the other is getting things (said to the player as it is)."""
+
+
 class Refused(Exception):
     """Mod The Sims' robots.txt no longer allows what a search reads: nothing more is fetched."""
 
@@ -352,7 +359,10 @@ class Finder:
         self.lock = threading.Lock()
         self.job = None
         self.trial = None
-        self._last = {}   # site -> time of the last request
+        self._last = {}   # site -> time of the last request (or the one booked next)
+        self._pace = threading.Lock()   # (a search and a try at once still keep each site's gap: audit 20 Dec)
+        self._mine = threading.local()  # .job: the search or try this thread runs, whose Stop it heeds
+        self._try_thread = None
         self.holding = os.path.join(self.home, "trial")
         shutil.rmtree(self.holding, ignore_errors=True)   # (a try left from before the tracker last closed)
 
@@ -428,16 +438,19 @@ class Finder:
     # ---- reading Mod The Sims, politely ----
     def _get(self, url, gap, limit=ccsources.MAX_DOWNLOAD):
         host = site_of(url)
-        wait = gap - (self.clock() - self._last.get(host, -1e9))
+        with self._pace:   # (the next free time is booked at once, so two threads never take the same one)
+            at = max(self.clock(), self._last.get(host, -1e9) + gap)
+            self._last[host] = at
+        wait = at - self.clock()
         if wait > 0:
             self._wait(wait)
-        self._last[host] = self.clock()
         return self.fetch(url, limit)
 
     def _wait(self, secs):
         end = self.clock() + secs
+        mine = getattr(self._mine, "job", None)
         while True:
-            if (self.job and self.job.get("stop")) or (self.trial and self.trial.get("stop")):
+            if mine and mine.get("stop"):   # (only this thread's own: a stopped search mustn't stop a later try)
                 raise InterruptedError
             left = end - self.clock()
             if left <= 0:
@@ -453,6 +466,8 @@ class Finder:
         with self.lock:
             if self.job and self.job["state"] == "running":
                 return self.view()
+            if self.trial and self.trial["state"] == "running":
+                raise Busy("Couldn't search yet: the try-on is still getting its items. Search again once it has them.")
             self.job = {"state": "running", "kind": kind, "sex": sex, "text": "Starting", "progress": 0.0, "error": "", "stop": False,
                         "places": bool(places), "notes": []}
         if places:
@@ -472,13 +487,15 @@ class Finder:
         """Each other place for this kind in turn: its robots.txt, then its listings at its own pace; one that can't be
         reached or read is noted and the rest go on."""
         j, d = self.job, self._load()
+        self._mine.job = j
         places = KIND_PLACES[kind]
+        gaps = {}   # place -> its gap as its robots.txt asks, read this time (pictures only from these: audit 20 Dec)
         try:
             for k, place in enumerate(places):
                 site = ELSEWHERE[place]
                 j["text"], j["progress"] = "Reading %s" % site["name"], 0.5 * k / len(places)
                 try:
-                    self._read_place(d, place, kind, sex, age)
+                    self._read_place(d, place, kind, sex, age, gaps)
                 except Refused as e:
                     j["notes"].append(str(e))
                 except OSError:
@@ -487,26 +504,30 @@ class Finder:
                     j["notes"].append("Couldn't read %s: %s." % (site["name"], e))
                 self._save(d)
             want = []
-            for place in places:
+            for place in (p for p in places if p in gaps):
                 for key in self._place_keys(d, place, kind, sex, age):
                     want += [n for n in d["pages"][key].get("items", []) if not d["items"].get(n, {}).get("pic")
                              and (place == "ats" or fits(kind, sex, d["items"].get(n, {}).get("title", "")))]
-            self._pictures(d, list(dict.fromkeys(want)))
+            self._pictures(d, list(dict.fromkeys(want)), gaps)
             self._prune(d)
             self._save(d)
             j.update(state="done", text="", progress=1.0)
         except InterruptedError:
             self._save(d)
             j.update(state="stopped", text="")
+        except Exception as e:   # (anything else ends the search, so the next can start: audit 20 Dec)
+            log.exception("Studio: the search elsewhere stopped")
+            j.update(state="error", error="Couldn't finish the search: %s. Try again." % (e.strerror if isinstance(e, OSError) and e.strerror else "something went wrong; details are in tracker.log"))
 
-    def _pictures(self, d, names):
-        """The cover pictures of these kept items (each site at its own pace); one that can't be had is left out."""
+    def _pictures(self, d, names, gaps=None):
+        """The cover pictures of these kept items (each site at its own pace, or slower if its robots.txt asks: gaps,
+        place -> seconds); one that can't be had is left out."""
         os.makedirs(self.pics, exist_ok=True)
         j = self.job
         for k, n in enumerate(names):
             it = d["items"][n]
             j["text"], j["progress"] = "Getting the pictures (%d of %d)" % (k + 1, len(names)), 0.5 + 0.5 * k / max(1, len(names))
-            gap = next((s["gap"] for p, s in ELSEWHERE.items() if n.startswith(p)), PICTURE_GAP)
+            gap = next(((gaps or {}).get(p, s["gap"]) for p, s in ELSEWHERE.items() if n.startswith(p)), PICTURE_GAP)
             try:
                 data = self._get(it["img"], gap, PICTURE_MAX)
             except (OSError, ValueError):
@@ -520,7 +541,7 @@ class Finder:
             if k % 10 == 9:
                 self._save(d)
 
-    def _read_place(self, d, place, kind, sex, age):
+    def _read_place(self, d, place, kind, sex, age, gaps=None):
         site = ELSEWHERE[place]
         try:
             text = self._get(site["home"] + "/robots.txt", site["gap"], 200_000).decode("utf-8", "replace")
@@ -534,6 +555,8 @@ class Finder:
         if not ok:
             raise Refused("%s's rules don't allow the tracker to read its listings, so it wasn't read." % (site["name"][0].upper() + site["name"][1:]))
         gap = max(site["gap"], (delay or 0) + 1)
+        if gaps is not None:
+            gaps[place] = gap
         now = self.clock()
         fresh = lambda key: key in d["pages"] and now - d["pages"][key].get("at", 0) < STALE
         def keep(key, found, last=None):
@@ -593,7 +616,7 @@ class Finder:
         return self.view()
 
     def _run(self, kind, sex, pages):
-        j = self.job
+        j = self._mine.job = self.job
         try:
             j["text"] = "Reading Mod The Sims' rules for automated readers"
             text = self._get(SITE + "/robots.txt", PAGE_GAP, 200_000).decode("utf-8", "replace")
@@ -650,6 +673,9 @@ class Finder:
             j.update(state="error", error="Mod The Sims couldn't be reached. Check the internet connection and try again.")
         except ValueError as e:   # (ccsources' own words: an address it won't fetch, or a reply too big)
             j.update(state="error", error="Couldn't read Mod The Sims: %s" % e)
+        except Exception:   # (anything else ends the search, so the next can start: audit 20 Dec)
+            log.exception("Studio: the Mod The Sims search stopped")
+            j.update(state="error", error="Couldn't finish the search: something went wrong; details are in tracker.log. Try again.")
 
     # ---- trying items on
     def try_start(self, kind, numbers, who="af"):
@@ -661,9 +687,13 @@ class Finder:
         with self.lock:
             if (self.trial and self.trial["state"] == "running") or (self.job and self.job["state"] == "running"):
                 return self.try_view()
+            if self._try_thread and self._try_thread.is_alive():   # (a try ended with Clear, still finishing a download:
+                # it empties the holding folder as it stops, so a new one waits for it)
+                raise Busy("Couldn't try them on yet: the last try-on is still stopping. Try again in a moment.")
             self.trial = {"state": "running", "kind": kind, "text": "Starting", "progress": 0.0, "error": "", "items": [],
                           "stop": False, "id": "%x" % int(self.clock() * 1000)}
-        threading.Thread(target=self._try_run, args=(list(dict.fromkeys(numbers)), who), name="online-try", daemon=True).start()
+            self._try_thread = threading.Thread(target=self._try_run, args=(list(dict.fromkeys(numbers)), who), name="online-try", daemon=True)
+            self._try_thread.start()
         return self.try_view()
 
     def try_view(self):
@@ -686,7 +716,7 @@ class Finder:
         return self.try_view()
 
     def _try_run(self, numbers, who="af"):
-        t = self.trial
+        t = self._mine.job = self.trial
         import ccscan
         deep = ccscan.deep_available()
         try:
@@ -732,6 +762,9 @@ class Finder:
             t.update(state="error", error="Mod The Sims couldn't be reached. Check the internet connection and try again.")
         except ValueError as e:
             t.update(state="error", error="Couldn't get it to try: %s" % e)
+        except Exception:   # (anything else ends the try, so the next can start: audit 20 Dec)
+            log.exception("Studio: the try-on stopped")
+            t.update(state="error", error="Couldn't get it to try: something went wrong; details are in tracker.log. Try again.")
 
     def _prune(self, d):
         have = sorted(((it.get("at", 0), n) for n, it in d["items"].items() if it.get("pic")), reverse=True)
