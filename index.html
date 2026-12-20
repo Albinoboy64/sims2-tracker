@@ -5258,8 +5258,8 @@ function liveSetupHtml(st) {   // what's missing for Live on this copy of the ga
   if (st.blocked) return `<p>Live needs TS2 Extender, which can't be installed on this copy of the game: ${esc(st.blocked)}</p>`;
   if (!st.extender) return `<p><b>To turn it on:</b> install TS2 Extender (a free game fix) with the Live link. The tracker can do it for you, with the game closed, and Undo takes it out again.</p>`
     + `<p class="hint">TS2 Extender and the Live link are just below.</p>`;
-  if (!br?.installed) return `<p><b>To turn it on:</b> add the Live link, then start the game (or restart it, if it's open). The game only loads the Live link when it starts.</p><p><button class="btn small primary" data-gm="bridge-on">Add the Live link</button></p>`;
-  if (br.current === false) return `<p><b>A newer Live link is ready.</b> Update it, then restart the game: the game only loads the Live link when it starts.</p><p><button class="btn small primary" data-gm="bridge-on">Update the Live link</button></p>`;
+  if (!br?.installed) return `<p><b>To turn it on:</b> close the game if it's open, add the Live link, then start the game. The game only loads the Live link when it starts.</p><p><button class="btn small primary" data-gm="bridge-on">Add the Live link</button></p>`;
+  if (br.current === false) return `<p><b>A newer Live link is ready.</b> Close the game, update it, then start the game again: the game only loads the Live link when it starts.</p><p><button class="btn small primary" data-gm="bridge-on">Update the Live link</button></p>`;
   if (br.silent) return gmSilentHtml(br);
   return "";
 }
@@ -10614,7 +10614,7 @@ function gmManageHtml(gm, setupShown) {   // setupShown: Live's set-up card abov
       + (gm.latest ? ` Latest: ${esc(gm.latest.version)} <small class="hint">(checked ${esc(when(gm.latest.checked))})</small>.` : "") + `</p>`
       + `<p>${b("latest", "Check for the latest version")} ${n.kind === "update" ? b("doit", `Update to ${esc(n.latest)}…`) : ""}
          <details style="display:inline-block"><summary class="btn small">More</summary> ${b("doit", "Reinstall the latest…")}</details></p>`;
-    h += (setupShown ? "" : gmSilentHtml(br)) + `<p><b>Live link:</b> ${br.installed ? `on${br.live?.seen ? `, last heard from the game ${esc(when(br.live.seen))}` : ", not heard from the game yet"}. ${br.restart ? `<b>Restart the game to finish updating.</b> The game is still using the older Live link. The new one starts the next time you start the game. ` : ""}${br.current === false && !setupShown ? `<b>A newer Live link comes with this tracker.</b> ${b("bridge-on", "Update the Live link")} Then restart the game: it only loads the Live link when it starts. ` : ""}${b("bridge-off", "Turn off")}`
+    h += (setupShown ? "" : gmSilentHtml(br)) + `<p><b>Live link:</b> ${br.installed ? `on${br.live?.seen ? `, last heard from the game ${esc(when(br.live.seen))}` : ", not heard from the game yet"}. ${br.restart ? `<b>Restart the game to finish updating.</b> The game is still using the older Live link. The new one starts the next time you start the game. ` : ""}${br.current === false && !setupShown ? `<b>A newer Live link comes with this tracker.</b> Close the game, then ${b("bridge-on", "Update the Live link")} and start the game again: it only loads the Live link when it starts. ` : ""}${b("bridge-off", "Turn off")}`
       : setupShown ? "off." : `off. ${b("bridge-on", "Add the Live link")}`}
       <br><small class="hint"><span title="TS2Tracker.lua">A small read-only script</span> for TS2 Extender: the tracker shows where you're playing right now and, for the Sims on that lot, their needs, mood, skills and relationships as you play; you can also type <code>trackernote</code> and a note in the cheat console (Ctrl+Shift+C) to add it to that household's notes.</small></p>`;
   } else {
@@ -14063,10 +14063,9 @@ async function gmAct(act, btn) {
     } else if (act === "doit") { return gmDoIt(); }
     else if (act === "bridge-on" || act === "bridge-off") {
       if (act === "bridge-off" && !await sure("Turn the Live link off?", "The Live link is taken out of the game, so Playing now and live details stop until you add it again.", "Turn it off")) return;
+      // (owner, 20 Dec: in or out only while the game is closed; the tracker says so if it's open, as the other routes do)
       fbState[hood] = await api("/api/gamemods", {hood, action: "bridge", on: act === "bridge-on"});
-      if (act === "bridge-on" && gameOpen)   // (7.48) a toast was easy to miss, and the old one kept running
-        await ask({title: "Restart the game to finish", html: "<p>The Live link is in place, but the game only loads it when it starts. Save and quit The Sims 2, then start it again.</p><p>Until then the game keeps using the Live link it started with, and Live says so.</p>", ok: "OK", info: true});
-      else toast(act === "bridge-on" ? "Live link added or updated. It starts the next time you start the game." : "Live link taken away. The game stops using it the next time you start the game.");
+      toast(act === "bridge-on" ? "Live link added or updated. It starts the next time you start the game." : "Live link taken away. The game stops using it the next time you start the game.");
     } else if (act === "undo") {
       if (!await ask({title: "Undo the TS2 Extender install?", html: "<p>The tracker puts back every file it replaced or set aside, and takes out the files it added (the Live link too). Files changed since by something else are left alone and listed.</p>", ok: "Undo", no: "Cancel"})) return;
       const r = await api("/api/gamemods", {hood, action: "undo", backup: btn.dataset.backup});

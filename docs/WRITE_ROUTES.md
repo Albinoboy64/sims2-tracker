@@ -15,7 +15,7 @@ protects it, and which test proves it. Read it before adding a route or changing
 | Versions and backups: restore, switch, fresh start | Neighborhoods | `hoodversions.Manager`. The journal (_in-progress.json) first, then whole-folder moves (`move_tree`). A swap item names the version to put back if it's cut short. | Checked first | Stored versions; "(before restoring)" zip | test_write_faults RestoreFaults and the switch and fresh-start tests, test_versions, test_recovery |
 | TS2 Extender: install, update, Undo | The game's TSBin (Program Files through Windows' own prompt) | `modinstall.run_job`. A confirmed file list, every replaced file backed up with a manifest and journal, hashes checked after. | Checked first | Backups; Undo; recovered at start | test_modinstall |
 | Tracker data the game never reads | The tracker's data folder | `safefile.write_bytes`: temp file, fsync, replace with retries | Not needed | Not needed | test_write_faults SafeFileFaults |
-| Live link script and request file | The game's Lua\TS2Tracker.lua and TS2Tracker\want.txt | bridge.py | **Not checked** for the script (see below) | Removed by turning the link off | test_live |
+| Live link script and request file | The game's Lua\TS2Tracker.lua and TS2Tracker\want.txt | bridge.py | Checked for the script since 8.28 (owner, 20 Dec 2026); the request file is the Live link's own, read by the game while it runs | Removed by turning the link off | test_live, test_server (the Live link waits for the game to close) |
 
 ## What was tested (20 Dec 2026)
 
@@ -37,8 +37,6 @@ protects it, and which test proves it. Read it before adding a route or changing
 
 ## Left for the owner
 
-- The Live link script is put in and taken out without checking that the game is closed. It's in the agreed Live
-  link files, but a change while the game runs hasn't been agreed. Sent to the plan chat on 20 Dec 2026.
 - Three files are deleted rather than kept, each after a copy is safe: the work folder after a good restore (the
   "(before restoring)" zip keeps the old one), a folder put aside on another drive after its copy was counted and
   sized (PARKED F4), and TS2 Extender's set-aside file after its backup was checked.

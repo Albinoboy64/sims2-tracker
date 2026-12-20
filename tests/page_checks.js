@@ -1944,11 +1944,15 @@
       await closeAll();
     });
 
-    await check("7.48: updating the Live link with the game open asks for a restart", async () => {
+    await check("owner 20 Dec: the Live link goes in or out only with the game closed, and the page says so", async () => {
       await closeAll();
       const real = window.api, was = fbState[current], wasOpen = gameOpen, wasLive = liveNow;
-      window.api = async (path, body) => {   // the game "open" for the whole check: the page's own status checks agree
-        if (path === "/api/gamemods" && body?.action === "bridge") return {...(was || {}), install: was?.install || {}, extender: true, bridge: {installed: true, current: true}};
+      const asked = [];
+      window.api = async (path, body) => {   // the game "open" for the whole check: the tracker refuses, as it does
+        if (path === "/api/gamemods" && body?.action === "bridge") {
+          asked.push(body.on);
+          throw Object.assign(new Error("Close The Sims 2 (Legacy Collection) first: the game uses these files while it runs."), {status: 409, body: {}});
+        }
         const r = await real(path, body);
         if (/\/stamp$/.test(path) && r && typeof r === "object") r.game = true;
         return r;
@@ -1958,12 +1962,11 @@
         fbState[current] = {...(was || {}), install: was?.install || {name: "Test"}, extender: true, blocked: null, bridge: {installed: true, current: false}};
         openPanel({kind: "live"});
         await until(() => q('#dBody [data-gm="bridge-on"]'), "the Update the Live link button");
-        ok(/restart the game/i.test(q("#dBody").textContent), "the setup step says to restart: " + q("#dBody").textContent.slice(0, 160));
+        ok(/close the game, update it/i.test(q("#dBody").textContent) && !/update it, then restart/i.test(q("#dBody").textContent), "the setup step says to close the game first: " + q("#dBody").textContent.slice(0, 160));
         q('#dBody [data-gm="bridge-on"]').click();
-        await until(() => q("#ask")?.open && /Restart the game to finish/.test(q("#ask").textContent), "the restart message");
-        ok(!q("#askNo") && q("#askOk")?.textContent === "OK", "only an OK button");
-        q("#askOk").click();
-        await until(() => !q("#ask").open, "the message closing");
+        await until(() => [...document.querySelectorAll(".toast")].some(x => /close The Sims 2 \(Legacy Collection\) first/i.test(x.textContent)), "the tracker's refusal, said");
+        eq(asked, [true], "asked once");
+        ok(!q("#ask")?.open, "no restart message: nothing changed");
       } finally { window.api = real; fbState[current] = was; gameOpen = wasOpen; liveNow = wasLive; liveRail(); }
       await closeAll();
     });

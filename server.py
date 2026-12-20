@@ -2478,7 +2478,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True})
         if action == "bridge" and not isinstance(body.get("on"), bool):
             return self._send(400, {"error": "bad request"})
-        if action in ("prepare", "apply", "undo", "finish") and self.app.game_open(fresh=True):
+        if action in ("prepare", "apply", "undo", "finish", "bridge") and self.app.game_open(fresh=True):
+            # (the Live link too: a script the game has open goes in or out only while it's closed; owner, 20 Dec)
             return self._send(409, {"error": game_open_error("the game uses these files while it runs")})
         if action in ("prepare", "apply") and state.get("blocked"):
             return self._send(409, {"error": state["blocked"]})

@@ -758,7 +758,17 @@ class ServerTests(TempCase):
         self.assertTrue(res["ok"], res)
         self.assertEqual((res["state"]["fix"], res["state"]["record"], res["state"]["bridge"]["installed"]), (None, None, False))
         self.assertFalse(os.path.exists(os.path.join(install, "EP9", "TSBin", "TS2Extender.asi")))
+        server.game_start_time = lambda: 1.0   # the Live link waits for the game to close, both ways (owner, 20 Dec)
+        code, res = self.req("POST", "/api/gamemods", {"hood": self.home, "action": "bridge", "on": True})
+        self.assertEqual(code, 409, res)
+        self.assertRegex(res["error"], r"^Close The Sims 2.* first")
+        self.assertFalse(os.path.exists(os.path.join(self.game, "Lua", "TS2Tracker.lua")), "nothing put in")
+        server.game_start_time = lambda: None
         self.assertTrue(self.req("POST", "/api/gamemods", {"hood": self.home, "action": "bridge", "on": True})[1]["bridge"]["installed"])
+        server.game_start_time = lambda: 1.0
+        self.assertEqual(self.req("POST", "/api/gamemods", {"hood": self.home, "action": "bridge", "on": False})[0], 409)
+        self.assertTrue(os.path.exists(os.path.join(self.game, "Lua", "TS2Tracker.lua")), "nothing taken out")
+        server.game_start_time = lambda: None
         self.assertFalse(self.req("POST", "/api/gamemods", {"hood": self.home, "action": "bridge", "on": False})[1]["bridge"]["installed"])
         self.req("POST", "/api/gamemods", {"action": "snooze"})
         self.assertTrue(self.req("GET", f"/api/hood/{self.home}/firstborn")[1]["snoozed"])

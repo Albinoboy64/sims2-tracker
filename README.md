@@ -645,9 +645,11 @@ sent anywhere.
   checked in the game yet). While you play, Today's **Up next** card becomes
   **This turn** when the household up next is the one on the lot.
   An older Live link gets an **Update the Live link**
-  button in Live. The game loads the Live link only when it starts, so after
-  updating with the game open, a message asks you to restart the game (since
-  7.48), and Live says so until you do (since 7.46). While the game is paused or in build mode, Live keeps showing the last
+  button in Live. The game loads the Live link only when it starts, and since
+  8.28 the tracker puts it in, updates it or takes it out only while the game is
+  closed, as it does with every other file the game uses: close the game, update
+  it, then start the game again. If the game is still running an older Live link,
+  Live says so (since 7.46). While the game is paused or in build mode, Live keeps showing the last
   reading. **Who they might take after** shows, for each
   likely look, the relatives who share it (the parents, their own children,
   grandparents, aunts and uncles), with every life-stage picture the tracker
