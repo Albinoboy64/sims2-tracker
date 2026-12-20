@@ -16,11 +16,16 @@ def handle_get(h, path, qs):
         name = path[len("/studio/"):]
         if name not in FILES or not os.path.isfile(os.path.join(WEB, name)):   # (bench.js isn't in the test build)
             return h._send(404, {"error": "not found"})
-        with open(os.path.join(WEB, name), "rb") as f:
-            # (0.35) a worker takes its rules from its own script's reply, not the page's: the same "talk only to this
-            # tracker" rule (connect-src 'self'), so MediaPipe's usage log can't reach Google from there either, plus
-            # 'wasm-unsafe-eval' for the model's WebAssembly
-            return h._send(200, f.read(), FILES[name], {"Content-Security-Policy": WORKER_POLICY} if name == "mpworker.js" else None)
+        # (8.33) scripts are put back together from their parts first: scene.js includes web/scene/ (pagefiles.py)
+        if name.endswith(".js"):
+            data = pagefiles.page_bytes(WEB, name)
+        else:
+            with open(os.path.join(WEB, name), "rb") as f:
+                data = f.read()
+        # (0.35) a worker takes its rules from its own script's reply, not the page's: the same "talk only to this
+        # tracker" rule (connect-src 'self'), so MediaPipe's usage log can't reach Google from there either, plus
+        # 'wasm-unsafe-eval' for the model's WebAssembly
+        return h._send(200, data, FILES[name], {"Content-Security-Policy": WORKER_POLICY} if name == "mpworker.js" else None)
     m = re.fullmatch(r"/api/studio/sim/([^/]{1,80})/([0-9a-fA-F]{1,16})[.]json", path)
     if m:
         return sim_at_age(h, m.group(1), m.group(2), qs)

@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import face3d  # noqa: E402
+import pagefiles  # noqa: E402
 import helpers  # noqa: E402
 from studio import studio_server as studio  # noqa: E402
 from test_face3d import CC, cc_material, cc_prop, cc_refs, cc_texture  # noqa: E402
@@ -173,8 +174,7 @@ class CustomSkinLight(unittest.TestCase):
     def test_no_custom_skin_from_a_face_too_dark_to_read(self):
         """(13 Dec 2026) a custom skin is suggested only when the face reads at L* 30 or lighter: on Google's Monk
         Skin Tone photos no well-lit face read darker, and the darker readings were dim photos (STAGE_LEDGER)."""
-        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web", "scene.js"), encoding="utf-8") as f:
-            page = f.read()
+        page = pagefiles.page_text(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web"), "scene.js")   # (8.33: with its parts)
         self.assertIn("const CUSTOM_SKIN_MIN_L = 30;", page)
         calls = re.findall(r"const sk = (.*?)customColour\(", page)
         self.assertEqual(len(calls), 2, "the photo reader and Check for closer matches")
@@ -262,8 +262,7 @@ class ExtraShape(unittest.TestCase):
 
     def test_page_and_switches(self):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        with open(os.path.join(root, "studio", "web", "scene.js"), encoding="utf-8") as f:
-            js = f.read()
+        js = pagefiles.page_text(os.path.join(root, "studio", "web"), "scene.js")   # (8.33: with its parts)
         self.assertIn("const PHOTO_EXTRA = false;", js)
         self.assertIn("...(sp.xs ? {xs: sp.xs} : {}),", js)
         self.assertIn("picking a face template blends it away", js)
@@ -292,8 +291,7 @@ class MorePhotos(unittest.TestCase):
                     studio._photo_spec(dict(OLD, photos=bad))
 
     def test_page_uses_the_other_photos_and_shows_the_sim_in_3d(self):
-        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web", "scene.js"), encoding="utf-8") as f:
-            page = f.read()
+        page = pagefiles.page_text(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web"), "scene.js")   # (8.33: with its parts)
         for marker in ("const YAW_READ", "const ANGLE_KINDS", "const extraViews", "const joinViews", "photoExpr(m)", "const hairPh",
                        'id="scPh3d"', "data-ph-view", "data-ph-turn", "data-ph-tab", 'id="scPhMoreIn"'):
             with self.subTest(marker=marker):
@@ -342,8 +340,7 @@ class LookAndHair(unittest.TestCase):
         self.assertGreater(abs(middle(studio.hair_outline(V, T, box, turn=0.5)) - 31.5), 4)
 
     def test_page_guesses_sex_and_turns_hair(self):
-        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web", "scene.js"), encoding="utf-8") as f:
-            js = f.read()
+        js = pagefiles.page_text(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web"), "scene.js")   # (8.33: with its parts)
         w = re.search(r"const SEX_W = \[([-0-9.,e]+)\], SEX_SURE = ([0-9.]+)", js)
         self.assertTrue(w, "the sex rule is in the page")
         self.assertEqual(len(w.group(1).split(",")), 129, "128 weights and the offset")
@@ -361,8 +358,7 @@ class ColourReading(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        with open(os.path.join(root, "studio", "web", "scene.js"), encoding="utf-8") as f:
-            cls.js = f.read()
+        cls.js = pagefiles.page_text(os.path.join(root, "studio", "web"), "scene.js")   # (8.33: with its parts)
         with open(os.path.join(root, "studio", "web", "studio.css"), encoding="utf-8") as f:
             cls.css = f.read()
 
@@ -406,8 +402,7 @@ class EyesFromPhoto(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        with open(os.path.join(root, "studio", "web", "scene.js"), encoding="utf-8") as f:
-            cls.js = f.read()
+        cls.js = pagefiles.page_text(os.path.join(root, "studio", "web"), "scene.js")   # (8.33: with its parts)
         with open(os.path.join(root, "studio", "web", "maker.js"), encoding="utf-8") as f:
             cls.maker = f.read()
 
@@ -444,8 +439,7 @@ class BrowsFromPhoto(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        with open(os.path.join(root, "studio", "web", "scene.js"), encoding="utf-8") as f:
-            cls.js = f.read()
+        cls.js = pagefiles.page_text(os.path.join(root, "studio", "web"), "scene.js")   # (8.33: with its parts)
         with open(os.path.join(root, "studio", "web", "maker.js"), encoding="utf-8") as f:
             cls.maker = f.read()
 
@@ -474,8 +468,7 @@ class MarkByClick(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        with open(os.path.join(root, "studio", "web", "scene.js"), encoding="utf-8") as f:
-            cls.js = f.read()
+        cls.js = pagefiles.page_text(os.path.join(root, "studio", "web"), "scene.js")   # (8.33: with its parts)
 
     def test_wired_and_kept_to_the_saved_form(self):
         js = self.js
@@ -496,8 +489,7 @@ class UnderEyesAndMarksByHand(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        with open(os.path.join(root, "studio", "web", "scene.js"), encoding="utf-8") as f:
-            cls.js = f.read()
+        cls.js = pagefiles.page_text(os.path.join(root, "studio", "web"), "scene.js")   # (8.33: with its parts)
 
     class P:
         def __init__(self):
@@ -588,8 +580,7 @@ class AgeLines(unittest.TestCase):
 
     def test_page_offers_them(self):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        with open(os.path.join(root, "studio", "web", "scene.js"), encoding="utf-8") as f:
-            js = f.read()
+        js = pagefiles.page_text(os.path.join(root, "studio", "web"), "scene.js")   # (8.33: with its parts)
         self.assertIn('id="scPhAgeOn"', js)
         self.assertIn("...(sp.agel ? {agel: sp.agel} : {}),", js)
         self.assertEqual(studio.PHOTO_AGE_LINES, (1, 2, 3))
@@ -622,8 +613,7 @@ class CustomSuggestions(unittest.TestCase):
 
     def test_page_weighs_custom_items(self):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        with open(os.path.join(root, "studio", "web", "scene.js"), encoding="utf-8") as f:
-            js = f.read()
+        js = pagefiles.page_text(os.path.join(root, "studio", "web"), "scene.js")   # (8.33: with its parts)
         self.assertIn("const PHOTO_CUSTOM_SUGGEST = true;", js)
         self.assertIn("suggestLipstick(makeupColours(ph.src, ph.L), sex, ph.age, custom)", js)
         self.assertIn("suggestBeard(makeupColours(ph.src, ph.L), sex, ph.age, custom)", js)

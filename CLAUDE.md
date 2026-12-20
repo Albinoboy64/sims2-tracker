@@ -394,6 +394,22 @@ Before each release (end-of-work plan, phase 4; release.py takes the PC's heavy 
 - Output read from Windows programs (tar, 7-Zip, PowerShell) has `\r\n` line endings: normalise it, test the parser
   with the real program's output (not only hand-written samples), and fail closed when a line can't be understood.
 
+## File size (owner, 18 Dec 2026; the big files were split in 8.30-8.33)
+
+- No source file grows past about 2,000 lines. A new feature goes in a file of its own where it fits:
+  - the Studio server: a new file in `studio/server_parts/`, added to `SERVER_PARTS` in `studio/studio_server.py`
+    (parts run in that order in one namespace, so a name defined in a part is used elsewhere without importing);
+  - the tracker page: a new file in `page/`, with a line `<!-- include page/<name>.js -->` in `index.html` where
+    it belongs (`pagefiles.py` puts the page together; the browser still gets one page and one script);
+  - Scene: a new file in `studio/web/scene/`, with a line `// include scene/<name>.js` in `studio/web/scene.js`;
+  - anything else: a new module, added to `APP_FILES` in `tools/build_portable.py` if the player's copy needs it.
+- Anything that reads the page's or Scene's text (tests, tools, the phone view) reads it put together, through
+  `pagefiles.page_text()`, never `index.html` or `scene.js` alone.
+- `face3d.py` and `server.py` stay as they are (owner). The few others a little over (`db.py`, `studio/cc_check.py`,
+  `studio/web/lotmaker.js` and some test files) aren't split now, but new work goes beside them, not into them.
+- When a file does need splitting, move whole sections and change nothing else in the same commit, and prove it
+  unchanged (the parts put back together are the old text, and the full build passes).
+
 ## Words (every new piece of text follows this)
 
 - **Spelling:** UK English, except the game's own terms as the game writes them (*Family Bin*,

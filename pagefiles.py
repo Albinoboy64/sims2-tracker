@@ -11,11 +11,19 @@ memory words, the release script, the tests and tools) reads it through page_byt
 index.html on its own.
 
 Parts live in page/ beside index.html. A part can't include another, and a part that's missing is an error rather
-than a blank, as the page would be broken without it."""
+than a blank, as the page would be broken without it.
+
+Studio's Scene script works the same way (8.33): studio/web/scene.js has lines such as "// include scene/posing.js"
+for its parts in studio/web/scene/, and Studio serves it put back together."""
 import os
 import re
 
-INCLUDE = re.compile(rb"^[ \t]*<!-- include (page/[A-Za-z0-9_\-]+(?:/[A-Za-z0-9_\-]+)*\.(?:css|js)) -->\r?\n", re.M)
+_PART = rb"((?:page|scene)/[A-Za-z0-9_\-]+(?:/[A-Za-z0-9_\-]+)*\.(?:css|js))"
+INCLUDE = re.compile(rb"^[ \t]*(?:<!-- include " + _PART + rb" -->|// include " + _PART + rb")\r?\n", re.M)
+
+
+def _part(m):
+    return (m.group(1) or m.group(2)).decode("ascii")
 
 
 def _read(path):
@@ -25,7 +33,7 @@ def _read(path):
 
 def part_names(here, name="index.html"):
     """The parts the page file includes, in order, as written in it (like "page/tracker.css")."""
-    return [m.group(1).decode("ascii") for m in INCLUDE.finditer(_read(os.path.join(here, name)))]
+    return [_part(m) for m in INCLUDE.finditer(_read(os.path.join(here, name)))]
 
 
 def stamp(here, name="index.html"):
@@ -40,7 +48,7 @@ def stamp(here, name="index.html"):
 def page_bytes(here, name="index.html"):
     """The page as the browser gets it: the page file with each include line replaced by its part."""
     body = _read(os.path.join(here, name))
-    return INCLUDE.sub(lambda m: _read(os.path.join(here, m.group(1).decode("ascii"))), body)
+    return INCLUDE.sub(lambda m: _read(os.path.join(here, _part(m))), body)
 
 
 def page_text(here, name="index.html"):
@@ -56,7 +64,7 @@ def where(here, line, name="index.html"):
         if line < out + before:
             return f"{name} line {src + line - out}"
         out, src = out + before, src + before
-        part = m.group(1).decode("ascii")
+        part = _part(m)
         n = _read(os.path.join(here, part)).count(b"\n")
         if line < out + n:
             return f"{part} line {line - out + 1}"

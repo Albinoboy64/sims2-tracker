@@ -22,6 +22,7 @@ import zipfile
 
 from helpers import TempCase, package
 
+import pagefiles
 import server
 
 try:
@@ -67,8 +68,7 @@ class StudioSources(unittest.TestCase):
         import collections
         web = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web")
         for name in ("scene.js", "shell.js", "s3math.js", "s3view.js", "musicvideo.js", "gamedance.js", "mp4write.js", "videoedit.js", "videomake.js", "maker.js"):
-            with open(os.path.join(web, name), encoding="utf-8") as f:
-                src = f.read()
+            src = pagefiles.page_text(web, name)   # (8.33: scene.js with its parts in web/scene/)
             names = re.findall(r"^\s{2}(?:async\s+)?function\s+(\w+)\s*\(", src, re.M) + re.findall(r"^\s{2}(?:const|let)\s+(\w+)\s*=", src, re.M)
             with self.subTest(file=name):
                 self.assertEqual([k for k, c in collections.Counter(names).items() if c > 1], [])
@@ -94,8 +94,7 @@ class StudioSources(unittest.TestCase):
     def test_page_knows_the_scene_movement_limit(self):
         """(0.28) the page checks copied movement against the same limit the tracker checks when a scene saves."""
         web = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web")
-        with open(os.path.join(web, "scene.js"), encoding="utf-8") as f:
-            got = re.search(r"const MAX_SCENE_MOTION = (\d+);", f.read())
+        got = re.search(r"const MAX_SCENE_MOTION = (\d+);", pagefiles.page_text(web, "scene.js"))   # (8.33: with its parts)
         self.assertIsNotNone(got)
         self.assertEqual(int(got.group(1)), studio.MAX_SCENE_MOTION)
 
@@ -826,8 +825,7 @@ class SceneFiles(TempCase):
         self.assertEqual(studio._lit_material(P(), "lamp_base"), "lamp_base")
         self.assertEqual(studio._lit_material(P(), "lamp_shade_pink_lit"), "lamp_shade_pink_lit")
         self.assertEqual(studio._lit_material(P(), "lamp_unlitshade"), "lamp_unlitshade")   # (only the whole word)
-        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web", "scene.js"), encoding="utf-8") as f:
-            page = f.read()
+        page = pagefiles.page_text(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web"), "scene.js")   # (8.33: with its parts)
         self.assertIn('l.things && litNow() ? "&lit=1"', page)
         self.assertIn('LOT_LIT.includes(S.scene.light) || (S.scene.light === "game" && GS.to === "night")', page)   # (phase 3.3: and at the game's night)
 
@@ -3382,8 +3380,7 @@ class StudioRoutes(TempCase):
         class Tracker:   # (no photo studio: _stance answers before reading anything)
             pass
         self.assertIsNone(face3d.Planner._stance(Tracker(), 5, "m", "stand"))
-        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web", "scene.js"), encoding="utf-8") as f:
-            page = f.read()
+        page = pagefiles.page_text(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web"), "scene.js")   # (8.33: with its parts)
         labels = re.search(r"const BABY_POSES = \{([^}]*)\}", page).group(1)
         self.assertEqual(re.findall(r'"?([\w-]+)"?: "', labels), face3d.BABY_STANCE_KEYS)
 

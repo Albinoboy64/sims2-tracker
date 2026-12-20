@@ -2218,6 +2218,8 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   scenes, photo Sims, into the game, Make for the game, sharing, lot bin and furniture, Lot maker, routes). Since
   8.30 `studio_server.py` runs them into its own namespace in the order of `SERVER_PARTS`, so every name is still
   `studio_server.<name>`; a new name in a part is used from other parts without importing.
+- `web/scene.js` and `web/scene/`: Scene's script, one file per area since 8.33; `scene.js` has a line
+  `// include scene/<name>.js` for each, and the server sends it put back together (`pagefiles.py`).
 - `server.py` touch points: the optional import, two lines that hand `/studio/` and `/api/studio/` over, the larger
   body limit for those routes, `studio` in `/api/status`, and the `--studio` switch.
 - `index.html` touch point: `studioBoot` loads `web/shell.js` when `/api/status` says Studio is on.

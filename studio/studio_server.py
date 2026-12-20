@@ -27,6 +27,7 @@ import threading
 import time
 
 import discovery
+import pagefiles
 import safefile
 
 VERSION = "1.07"

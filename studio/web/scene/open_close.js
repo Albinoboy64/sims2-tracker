@@ -1,0 +1,159 @@
+  // ---------------------------------------------------------------- open and close
+  async function open(opts = {}) {
+    if (!data) return;
+    if (opts.madeLot) {   // (Phase 6) from the Lot maker: the lot being made, as the scene's set
+      const {madeLot, ...rest} = opts;
+      await open(rest);
+      if (S.open && S.scene && madeLot && typeof madeLot === "object") await useLot({made: madeLot, name: String(madeLot.name || "").slice(0, 120) || "A made lot", where: "front", turn: 0});
+      return;
+    }
+    if (opts.videos) {   // (1.07) Studio's Videos: Scene underneath, the video editor over it
+      const {videos, ...rest} = opts;
+      await open(rest);
+      if (!S.open) return;
+      try { await veLoad(); } catch (e) { return toast(`Couldn't open the video editor: ${lc(e.message)}. Try again.`, true); }
+      return window.StudioVideos.open(typeof videos === "string" ? {id: videos} : {});
+    }
+    closePanel(true);
+    const first = !S.open;
+    S.returnTo = first ? document.activeElement : S.returnTo;
+    S.open = true;
+    S.lotList = null;   // (the lots read again each visit: one saved in the game meanwhile is listed)
+    if (!PH.sims) photoSims().catch(() => {});   // (My photo Sims, for Add a Sim)
+    S.tool = store.get("scTool", "move");
+    if (first) {
+      shell(); wire();
+      window.addEventListener("keydown", outside, true);
+      window.addEventListener("resize", onResize);
+      S.timer = setInterval(() => autosave(), AUTOSAVE_MS);
+      S.frontTimer = setInterval(checkFront, FRONT_MS);
+    }
+    if ((opts.scene || opts.guids?.length) && !S.scene) {
+      // (0.45) nothing in memory (a Studio window just opened): the last scene as it was left, so starting another
+      // still offers "Back to the last one" instead of quietly overwriting it
+      try { const last = await api("/api/studio/autosave"); if (last?.scene && S.open) { S.scene = last.scene; S.id = last.id || ""; } } catch {}
+      if (!S.open) return;
+    }
+    if (opts.scene) {   // (0.34) a kept picture's scene, from a Sim's page
+      let got = null;
+      try { got = await api(`/api/studio/scene?id=${encodeURIComponent(opts.scene)}`); } catch (e) { got = {error: e.message}; }
+      if (!S.open) return;
+      const prev = S.scene && (S.scene.sims.length || S.scene.items.length) && S.id !== opts.scene ? {doc: sceneDoc(), id: S.id} : null;
+      if (got?.scene && await openDoc(got.scene, opts.scene)) {
+        if (prev) toast("Opened the picture's scene.", false, 0, {action: {label: "Back to the last one", run: () => openDoc(prev.doc, prev.id)}});
+        return;
+      }
+      if (!got?.scene) toast(`Couldn't open that picture's scene: ${lc(got?.error || "it isn't saved any more").replace(/\.$/, "")}. Try again.`, true);
+      if (S.scene?.hood === current) { shell(); S.viewKey = ""; await freshen(); return refresh(); }
+      await openDoc(blank(), "", true);
+      return;
+    }
+    if (opts.guids?.length || opts.photos?.length) {   // from Faces, a Sim's page or a household: a new scene with them; (B) photo Sims too, from Babies
+      const prev = S.scene && (S.scene.sims.length || S.scene.items.length) ? {doc: sceneDoc(), id: S.id} : null;
+      if (!await openDoc(blank())) return;
+      // (Part 7) everyone who arrived together is selected, with Together open for two or more: each as soon as
+      // they're in the scene, still getting ready (round 2), not once they've all loaded
+      S.arriving = true; S.arriveSel = "";
+      try {
+        if (opts.guids?.length) await addSims(opts.guids.filter(g => sceneAble(whoOf(g))));
+        for (const id of opts.photos || []) await addPhoto(id);
+        if (opts.kids?.length) { await addKids(opts.kids); render(); fit(); }
+      } finally { S.arriving = false; }
+      // (Phase 5, P4) from the family tree: set out as Add a household's families are (tallest at the back), or a
+      // legacy's heirs in a row, founder first
+      if (S.open && (opts.layout === "family" || opts.layout === "row") && S.scene.sims.length > 1) {
+        S.sel = S.scene.sims.map((r, i) => !r.photo && !r.kid ? "s" + i : "").filter(Boolean);
+        await arrange(opts.layout);
+        S.sel = []; render(); fit();
+      }
+      if (S.open) sideAndTop();
+      if (prev) toast("Started a new scene.", false, 0, {action: {label: "Back to the last one", run: () => openDoc(prev.doc, prev.id)}});
+      return;
+    }
+    if (S.scene?.hood === current) { shell(); S.viewKey = ""; await freshen(); return refresh(); }   // (back to the one open before)
+    // the last scene, as it was left (kept every few seconds, so it survives a crash too)
+    let last = null;
+    try { last = await api("/api/studio/autosave"); } catch {}
+    if (!S.open) return;
+    if (last?.error) toast(last.error, true);
+    if (last?.scene && last.scene.hood === current && (last.scene.sims.length || last.scene.items.length)) {
+      if (await openDoc(last.scene)) { S.dirty = true; toast("Your last scene, as you left it."); }
+    } else {
+      await openDoc(blank(), "", true);
+      // (Part 9) the last scene is another neighbourhood's: said, with a way back, before a new one takes its place
+      const away = last?.scene?.hood && last.scene.hood !== current && (last.scene.sims?.length || last.scene.items?.length) && hoods.find(x => x.id === last.scene.hood);
+      if (away && S.open) toast(`Your last scene is in ${away.name}.`, false, 0, {action: {label: "Open it", run: () => openDoc(last.scene)}});
+      // (phase 3.3) a new scene while the game plays a household here starts with them, on their lot
+      else if (S.open) { const hh = await playedHousehold(); if (hh && S.open && !S.scene.sims.length) await bringPlayed(hh); }
+    }
+    liveReading(); LV.asking?.then(() => { if (S.open) sideAndTop(); });   // (phase 3.3: what the game is doing, under Light)
+  }
+  // (Part 9) Scene opened again on the scene still in memory: a Sim whose neighbourhood was read again since (saved in
+  // the game) is fetched again, keeping their pose where it still fits them
+  async function freshen() {
+    const mine = a => a.read && !a.rec.kid && !a.rec.photo && !a.busy;
+    for (const h of new Set(S.actors.filter(mine).map(a => hoodOf(a.rec)))) { try { await hoodData(h); } catch {} }
+    if (!S.open) return;
+    for (const a of S.actors) {
+      if (!mine(a)) continue;
+      const h = hoodOf(a.rec), sim = whoOf(a.rec.guid, h);
+      if (!hoodNow(h) || readOf(h, sim) === a.read) continue;
+      if (a.sk) a.pending = {q: a.sk.q.map(x => x.slice()), t: a.sk.t.map(x => x.slice())};
+      a.sim = sim; a.stage = null; a.sk = null; a.read = ""; a.err = "";
+    }
+  }
+  function forMaker(what) {
+    if (!S.open) return;
+    if (what === "photo") photoDialog();
+    else if (what === "song") songDialog();
+    else if (what?.photo) {   // (Phase 5, P20) a photo Sim from the Photo Sims page: its window, at Put in the game if asked
+      photoSims(true).then(l => {
+        const ps = l.find(x => x.id === what.photo);
+        if (!ps) return toast("Couldn't open that photo Sim: it isn't there any more. Try again.", true);
+        photoDialog(ps);
+        if (what.game) setTimeout(() => document.querySelector("#scPhGameGo")?.scrollIntoView({block: "center"}), 400);
+      }).catch(er => toast(`Couldn't open that photo Sim: ${why(er)}. Try again.`, true));
+    }
+  }
+  async function close() {
+    STORY.shots = []; STORY.title = "";   // (0.36: the story page's shots last while Scene is open)
+    if (S.kidPairs === false) S.kidPairs = null;   // (0.37: the interaction lists asked for again next time)
+    if (!S.open) return;
+    stopPlay(); soundStop(); mvStopAll(); faceModelClose();
+    S.capDraft = null;
+    if (S.refVideo) { URL.revokeObjectURL(S.refVideo.url); S.refVideo = null; }
+    S.open = false;
+    HOODS.clear();   // (other neighbourhoods' Sims fetched again next time: their newest saves)
+    const saved = autosave(true);   // (the scene stays in memory; the window goes now)
+    clearInterval(S.timer); clearInterval(S.frontTimer); S.gameFront = false;
+    window.removeEventListener("keydown", outside, true);
+    window.removeEventListener("resize", onResize);
+    S.view?.close(); S.view = null; S.viewKey = ""; S.viewSize = "";
+    $("#studioScene")?.remove();
+    document.body.classList.remove("studio-scene-open");
+    if (S.returnTo?.isConnected) S.returnTo.focus(); else $("#main")?.focus({preventScroll: true});
+    if (window.Studio?.closed && !S.elsewhere) Promise.resolve(saved).finally(() => window.Studio.closed());   // (0.45: Studio's own window goes with Scene, once its copy is kept)
+    S.elsewhere = false;
+  }
+  window.StudioScene = {set photoPointsFor(v) { PH.pointsFor = v; }, set photoBrowPick(v) { PH.browPick = v; }, set photoExtra(v) { PH.extra = v; }, set photoExtraGain(v) { PH.extraGain = v; }, set photoExtraRounds(v) { PH.extraRounds = v; }, set photoExtraSpread(v) { PH.extraSpread = v; }, browPatch, photoBrow, get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoSearchHold(v) { PH.searchHold = v; }, set photoSearchSig(v) { PH.searchSig = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoEyeSpan(v) { PH.eyeSpan = v; }, set photoAvgOverride(v) { PH.avgOverride = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoFewKeep(v) { PH.fewKeep = v; }, set photoSimsStyle(v) { PH.simsStyle = v; }, set photoStyleLimit(v) { PH.styleLimit = v; }, set photoBestRound(v) { PH.bestRound = v; }, set photoGameColours(v) { PH.gameColours = v; }, set photoGameSkin(v) { PH.gameSkin = v; }, set photoAreaSkin(v) { PH.areaSkin = v; }, set photoAreaEyes(v) { PH.areaEyes = v; }, set photoCustomSkinMinL(v) { PH.customSkinMinL = v; }, set photoMoreW(v) { PH.moreW = v; }, set photoDepthW(v) { PH.depthW = v; }, set photoYawSign(v) { PH.yawSign = v; }, set photoMoreExpr(v) { PH.moreExpr = v; }, set photoMoreQ(v) { PH.moreQ = v; }, set photoShineWB(v) { PH.shineWB = v; }, set photoHairMid(v) { PH.hairMid = v; }, set photoHairMidLo(v) { PH.hairMidLo = v; }, set photoHairMidHi(v) { PH.hairMidHi = v; }, set photoHairMidTable(v) { GAME_HAIR_LAB_MID = v; }, set photoRefMode(v) { PH.refMode = v; }, set photoColourLead(v) { PH.colourLead = v; }, set photoLitTones(v) { PH.litTones = v; }, litTones, set photoSexW(v) { PH.sexW = v; }, set photoSexGuess(v) { PH.sexGuess = v; }, guessSex, set photoShineK(v) { PH.shineK = v; }, set photoMoreQW(v) { PH.moreQW = v; }, set photoHairTurnSign(v) { PH.hairTurnSign = v; }, get photoViews() { return PH.views; }, set photoMakeupSuggest(v) { PH.makeupSuggest = v; }, set photoBeardSuggest(v) { PH.beardSuggest = v; }, set photoCustomSuggest(v) { PH.customSuggest = v; }, lookModel, set photoGlassesSuggest(v) { PH.glassesSuggest = v; }, set photoGlassesLook(v) { PH.glassesLook = v; }, set photoAccOn(v) { PH.accOn = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, get photoStyle() { return PH.open?.spec?.style || ""; }, get photoHshape() { return PH.open?.spec?.hshape || null; }, get photoSpec() { return PH.open?.spec ? JSON.parse(JSON.stringify(PH.open.spec)) : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, makeupColours, makeupTable, suggestLipstick, suggestBeard, glassesReading, glassesKind, glassesFrom, accTable, segModel, beardList: BEARDS, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, faceMoveModel, gameFace, gameHands, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, copyDialog, musicVideo, addAndSit, cameraPose, poseRest, balanceHint, playMove, holdMove, setSetting, soundDialog, speakerOf, motionDialog, photoDialog, wardrobeDialog, headMap, handMarkAt, underEyeRead, underEyeMarks, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames, gameDance, gameDanceStop, gdSeedKey, liveParts: {gameStateOf, skyStateOf, weatherNow, gdSkill, tiredFace, gameLights, gameSky, lightUp, playedHousehold, set live(v) { LV.got = v; LV.at = performance.now(); }, fadeReset() { GS.at = GSK.at = 0; GS.seen = GSK.seen = null; }}, gameDanceClip: (i, name, mirror) => gdClip(S.actors[i], name, mirror),
+    skinMarks, marksOnHead, set photoMarkSet(v) { PH.markSet = v; }, set photoMarksFind(v) { PH.marksFind = v; }, set photoMarksOn(v) { PH.marksOn = v; }, set photoHairFringe(v) { PH.hairFringe = v; }, set photoHairSide(v) { PH.hairSide = v; }, set photoHairCrown(v) { PH.hairCrown = v; }, set photoHairTol(v) { PH.hairTol = v; }, set photoLookW(v) { PH.lookW = v; }, set photoLookLab(v) { PH.lookLab = v; },   // (Phase 2, 2.5: the skin marks exam)
+    closestOutfits: (src, faces, sex, age = "Adult", say) => closestOutfits({src, faces, pick: 0, age, spec: {sex}}, say),   // (Phase 2, 2.4: the clothes exam)
+    closestHair: async (cv, L, sex, hair, say, keep) => closestHair(Object.assign(keep || {}, {src: cv, L, spec: {sex, hair}}), await headMap(sex), say),
+    // (13 Dec 2026) the same with a turned picture (turn, as drawHead's) and the picture face on beside it (more: [{cv, L,
+    // yaw}], each searched at its own turn and the scores averaged)
+    closestHairTurned: async (cv, L, sex, hair, turn, say) => closestHair({src: cv, L, spec: {sex, hair}}, await headMapAt(sex, "Adult", turn), say),
+    closestHairAll: async (cv, L, sex, hair, more, say) => closestHairAll({src: cv, L, spec: {sex, hair}}, more.map(m => ({...m, src: m.cv, kind: "side"})), await headMap(sex), say),   // (0.67, D1: the bench's hairstyle exam; keep: an object given the photo's hair, for hairShape)
+    hairShape: async (ph, key, truth) => { const was = PH.hairShape; PH.hairShape = true; try { ph.spec.style = key; return await hairShape(ph, key, truth); } finally { PH.hairShape = was; } },   // (0.67, D3: the bench)
+    set photoHairHead(v) { PH.hairHead = v; },
+    set photoHairShape(v) { PH.hairShape = v; }, set photoGreyHair(v) { PH.greyHair = v; },
+    set photoHairRange(v) { PH.hairRange = v; },
+    set photoHairK(v) { PH.hairK = v; },
+    forMaker,   // (Make for the game: Sims from photos and songs open their Scene dialogs)
+    // (0.75) what the music video maker (musicvideo.js) works with
+    kit: {S, M, deg, blinkSeed, lipTrack, compose, fxOn, MOTION_FPS, MOTION_MAX, CAPTURE, act, simRec, isPet, shown, drawnItems, lights, lightUp, backdropOf, heldFollow, ghostOfActor, cam, tl, showAt, posed, express, draw, stopPlay,
+          camUsual, seekTo, boxOf, hipOf, colourOf, photoPoseOnce, faceModelOnce, faceFeatures, secondLook, facingCheck, detailPass, stillCamera, mp4box, sendVideo,
+          dialog, closeDialog, field, hintMore, busy, lc, spaceFor, sceneTitle, sideAndTop, findCuts, onBeat, naturalHands, gameHands, GAME_HANDS, danceLib, danceLibFrom, gameMoves, MATCH, pairMoves, closeTogether, copyTogether,
+          // (1.07) and the video editor (videoedit.js, videomake.js)
+          veLoad, camAt, lensDraw, lotView, lotWide: () => !!lotInfo(), ghostAt, playTimeline, soundsReady, soundUrl, audioCtx, isKid, sceneDoc, openDoc, held, refresh: () => render(), place,
+          songDialog, radioSongs}};   // (Phase 5, P9: a music video's song onto the radio; the radio's songs in Music)
+})();

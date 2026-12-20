@@ -28,6 +28,13 @@ class PutTogether(TempCase):
                          ["index.html line 1", "page/a.css line 1", "index.html line 3", "index.html line 4",
                           "page/b.js line 1", "page/b.js line 2", "index.html line 6"])
 
+    def test_a_script_takes_its_parts_the_same_way(self):
+        """(8.33) Studio's scene.js: "// include scene/x.js" lines, its parts in scene/ beside it."""
+        self.write("scene/a.js", b"  const a = 1;\n")
+        self.write("scene.js", b"(() => {\n// include scene/a.js\n})();\n")
+        self.assertEqual(pagefiles.page_bytes(self.tmp, "scene.js"), b"(() => {\n  const a = 1;\n})();\n")
+        self.assertEqual(pagefiles.where(self.tmp, 2, "scene.js"), "scene/a.js line 1")
+
     def test_a_page_without_parts_is_read_as_it_is(self):
         self.write("phone.html", b"<html>\n<!-- a comment -->\n</html>\n")
         self.assertEqual(pagefiles.page_bytes(self.tmp, "phone.html"), b"<html>\n<!-- a comment -->\n</html>\n")
@@ -62,6 +69,16 @@ class ThePage(unittest.TestCase):
         for rel in names:
             self.assertTrue(os.path.isfile(os.path.join(ROOT, rel)), rel)
         self.assertNotIn(b"<!-- include page/", pagefiles.page_bytes(ROOT), "a part never includes another")
+
+    def test_scene_has_every_part_too(self):
+        web = os.path.join(ROOT, "studio", "web")
+        if not os.path.isdir(web):
+            self.skipTest("the studio folder isn't here")
+        names = pagefiles.part_names(web, "scene.js")
+        self.assertTrue(names)
+        for rel in names:
+            self.assertTrue(os.path.isfile(os.path.join(web, rel)), rel)
+        self.assertNotIn(b"// include scene/", pagefiles.page_bytes(web, "scene.js"))
 
 
 if __name__ == "__main__":

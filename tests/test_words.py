@@ -23,9 +23,8 @@ class PageWordsTests(unittest.TestCase):
         import glob
         pat = re.compile(r'''\btitle\s*=\s*(\\?["'])((?:(?!\1).){3,600}?)\1''')
         files = {"index.html": self.page}
-        for f in sorted(glob.glob(os.path.join(server.HERE, "studio", "web", "*.js"))):
-            with open(f, encoding="utf-8") as fh:
-                files[os.path.basename(f)] = fh.read()
+        for f in sorted(glob.glob(os.path.join(server.HERE, "studio", "web", "*.js"))):   # (8.33: scene.js with its parts)
+            files[os.path.basename(f)] = pagefiles.page_text(os.path.dirname(f), os.path.basename(f))
         seen = 0
         for name, text in files.items():
             for m in pat.finditer(text):

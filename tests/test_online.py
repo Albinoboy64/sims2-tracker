@@ -8,6 +8,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import pagefiles  # noqa: E402
 from studio import online  # noqa: E402
 
 ROBOTS = """User-agent: Bytespider
@@ -541,8 +542,7 @@ class Page(unittest.TestCase):
 
     def test_switched_on_and_listed(self):
         here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        with open(os.path.join(here, "studio", "web", "scene.js"), encoding="utf-8") as f:
-            js = f.read()
+        js = pagefiles.page_text(os.path.join(here, "studio", "web"), "scene.js")   # (8.33: with its parts)
         self.assertIn("const PHOTO_ONLINE = true;", js, "on since models-1 was published (15 Dec 2026)")
         self.assertTrue(self.ss.ONLINE_ON)
         for p in ("/api/studio/online/find", "/api/studio/online/picture", "/api/studio/online/model"):
@@ -611,8 +611,7 @@ class Page(unittest.TestCase):
         self.assertEqual(self.ss.online_try(self.h, {"hood": ["3~Pleasantview"]})["installed"], [11, 12])
         self.assertEqual(self.ss.installed_pages(self.h, "nothing"), [])
         here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        with open(os.path.join(here, "studio", "web", "scene.js"), encoding="utf-8") as f:
-            js = f.read()
+        js = pagefiles.page_text(os.path.join(here, "studio", "web"), "scene.js")   # (8.33: with its parts)
         panel = js[js.index("function onlinePanel("):js.index("function maker(")]
         self.assertEqual(panel.count('<span class="hint">Installed</span>'), 2, "for Add and for Keep")
         self.assertIn("!st.installed.has(x.n)", panel, "wearing an installed one isn't put back when the try ends")
