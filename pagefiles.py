@@ -70,3 +70,24 @@ def where(here, line, name="index.html"):
             return f"{part} line {line - out + 1}"
         out, src, pos = out + n, src + 1, m.end()
     return f"{name} line {src + line - out}"
+
+
+# (8.34) A place in a page error's stack, as Edge writes it: the tracker's page ("http://127.0.0.1:8722/:4268:13",
+# inline script lines counted in the whole page) or one of Studio's scripts ("http://.../studio/scene.js:120:5").
+_PLACE = re.compile(r"https?://[^\s/()]+/(?:(studio/[A-Za-z0-9_\-]+\.js)|(?:index\.html)?(?=[?#:]))(?:[?#][^\s():]*)?:(\d+):(\d+)")
+
+
+def places(here, text):
+    """A page error's stack with each place named by the file it's really in, so tracker.log says
+    "page/table.js:25:13" rather than a line of the put-together page. Anything else is left as it is."""
+    def one(m):
+        try:
+            if m.group(1):
+                folder, name, prefix = os.path.join(here, "studio", "web"), m.group(1)[len("studio/"):], "studio/web/"
+            else:
+                folder, name, prefix = here, "index.html", ""
+            rel, line = where(folder, int(m.group(2)), name).rsplit(" line ", 1)
+            return f"{prefix}{rel}:{line}:{m.group(3)}"
+        except (OSError, ValueError):
+            return m.group(0)
+    return _PLACE.sub(one, text)

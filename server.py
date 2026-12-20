@@ -5381,7 +5381,8 @@ class Handler(BaseHTTPRequestHandler):
                     count = n[0]
                 if count <= 100:   # at most 100 an hour, so a fault in a loop can't fill the log
                     clip = lambda k, m: str(body.get(k) or "")[:m].replace("\r", " ")   # noqa: E731
-                    log.warning("Page error (%s): %s\n%s", clip("where", 80), clip("message", 500), clip("stack", 2000))
+                    # (8.34) each place in the stack named by its own file (page/table.js:25:13), not the whole page's line
+                    log.warning("Page error (%s): %s\n%s", clip("where", 80), clip("message", 500), pagefiles.places(HERE, clip("stack", 2000)))
                 return self._send(200, {"ok": True})
             if path == "/api/gate":   # (phase 4c) the one gate's report for a file the page is about to put back
                 inst_id = body.get("instance")

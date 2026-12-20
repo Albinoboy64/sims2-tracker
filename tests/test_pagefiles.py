@@ -35,6 +35,23 @@ class PutTogether(TempCase):
         self.assertEqual(pagefiles.page_bytes(self.tmp, "scene.js"), b"(() => {\n  const a = 1;\n})();\n")
         self.assertEqual(pagefiles.where(self.tmp, 2, "scene.js"), "scene/a.js line 1")
 
+    def test_a_page_errors_places_name_their_own_files(self):
+        """(8.34) tracker.log's page errors: the put-together page's line numbers become each part's own."""
+        self.write("page/a.js", b"let a;\r\nboom();\r\n")
+        self.write("index.html", b"<script>\r\n<!-- include page/a.js -->\r\nlater();\r\n</script>\r\n")
+        self.write("studio/web/scene/b.js", b"  one;\n  two;\n")
+        self.write("studio/web/scene.js", b"(() => {\n// include scene/b.js\n})();\n")
+        self.write("studio/web/shell.js", b"x\n")
+        stack = ("TypeError: boom is not a function\n    at go (http://127.0.0.1:8722/:3:1)\n"
+                 "    at http://127.0.0.1:8722/index.html:4:7\n    at http://127.0.0.1:8722/?v=2#map:1:2\n"
+                 "    at s (http://127.0.0.1:8722/studio/scene.js:3:9)\n    at http://127.0.0.1:8722/studio/shell.js:1:4\n"
+                 "    at http://127.0.0.1:8722/phone:5:5\n    at http://127.0.0.1:8722/studio/gone.js:2:2\n    at <anonymous>")
+        self.assertEqual(pagefiles.places(self.tmp, stack),
+                         "TypeError: boom is not a function\n    at go (page/a.js:2:1)\n"
+                         "    at index.html:3:7\n    at index.html:1:2\n"
+                         "    at s (studio/web/scene/b.js:2:9)\n    at studio/web/shell.js:1:4\n"
+                         "    at http://127.0.0.1:8722/phone:5:5\n    at http://127.0.0.1:8722/studio/gone.js:2:2\n    at <anonymous>")
+
     def test_a_page_without_parts_is_read_as_it_is(self):
         self.write("phone.html", b"<html>\n<!-- a comment -->\n</html>\n")
         self.assertEqual(pagefiles.page_bytes(self.tmp, "phone.html"), b"<html>\n<!-- a comment -->\n</html>\n")

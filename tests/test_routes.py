@@ -59,6 +59,19 @@ class RouteTable(TempCase):
                 self.assertIn(self.req("POST", path, {}), (200, 400, 404, 409))
         self.opened.clear()   # the pickers the routes above may have asked for are this test's own
 
+    def test_a_page_error_in_the_log_names_its_own_file(self):
+        """(8.34) tracker.log said where a page error happened as a line of the put-together page (":4268:13"); since
+        the page is in parts (8.32) that line is in page/table.js, and the log now says so."""
+        import pagefiles
+        page = pagefiles.page_text(server.HERE)
+        line = page[:page.index("function clientLog(")].count("\n") + 1
+        part = pagefiles.where(server.HERE, line).rsplit(" line ", 1)
+        stack = f"Error: x\n    at clientLog (http://127.0.0.1:{self.port}/:{line}:12)"
+        with self.assertLogs("tracker", "WARNING") as got:
+            self.assertEqual(self.req("POST", "/api/clientlog", {"where": "page", "message": "x", "stack": stack}), 200)
+        self.assertEqual(part[0], "page/table.js")
+        self.assertIn(f"at clientLog (page/table.js:{part[1]}:12)", "\n".join(got.output))
+
     def test_another_website_is_refused_everywhere(self):
         for path in GET_ROUTES[:-2] + [p.format(h=self.home) for p in HOOD_GETS]:   # the page itself and its icon are public
             with self.subTest(path=path):
