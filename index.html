@@ -9795,15 +9795,22 @@ function noteCounter(ta) {
   const show = () => { const n = ta.value.length; c.textContent = n > 18000 ? `${n.toLocaleString()} of 20,000 characters` : ""; };
   ta.addEventListener("input", show); show();
 }
+let noteDraft = null;   // (a new note being written, kept while another note's Save or Delete redraws the panel)
 function wireNotes(subject, famId) {
   const ta = $("#noteText");
   let picked = [];
+  const keepDraft = () => { noteDraft = ta.value.trim() || picked.length ? {subject, hood: current, text: ta.value, picked} : null; };
   const showPicked = () => { $("#notePicked").innerHTML = picked.map(n => picHtml(picByName(n) || {name: n})).join("");
     $("#notePicker").querySelectorAll("[data-pic]").forEach(b => { const on = picked.includes(b.dataset.pic); b.classList.toggle("sel", on); b.setAttribute("aria-pressed", String(on)); });
     if ($("#picCount")) $("#picCount").textContent = picked.length ? `${picked.length} picked` : "";
     if ($("#picDone")) $("#picDone").textContent = picked.length ? `Done (${picked.length})` : "Done"; };
   const dirty = () => { panelDirty = !!ta.value.trim() || picked.length > 0; };
   ta.addEventListener("input", dirty);
+  if (noteDraft && noteDraft.subject === subject && noteDraft.hood === current) {   // (audit 20 Dec: it was wiped)
+    ta.value = noteDraft.text; picked = noteDraft.picked;
+    showPicked(); dirty();
+  }
+  noteDraft = null;
   const reload = async msg => { panelDirty = false; toast(msg); await refresh(true); renderPanel(); };
   const add = oneAtATime(async () => {
     const text = ta.value.trim();
@@ -9859,7 +9866,7 @@ function wireNotes(subject, famId) {
     } else if (act === "save") {
       const text = li.querySelector("textarea").value.trim();
       if (!text && !note.pics?.length) return toast("A note can't be empty. Use Delete to remove it.", true);
-      try { await api(`/api/journal/${encodeURIComponent(current)}`, {subject, id, text, pics: note.pics || []}); await reload("Saved"); }
+      try { await api(`/api/journal/${encodeURIComponent(current)}`, {subject, id, text, pics: note.pics || []}); keepDraft(); await reload("Saved"); }
       catch (e) { toast(couldnt("save", e), true); }
     } else if (act === "delete") {
       const meta = b.parentElement;
@@ -9869,7 +9876,7 @@ function wireNotes(subject, famId) {
     } else if (act === "yes") {
       try { await api(`/api/journal/${encodeURIComponent(current)}`, {subject, id, delete: true}); }
       catch (e) { return toast(couldnt("delete the note", e), true); }
-      panelDirty = false; await refresh(true); renderPanel(); $("#noteText")?.focus();
+      keepDraft(); panelDirty = false; await refresh(true); renderPanel(); $("#noteText")?.focus();
       const hood = current;   // put back where it was, even after switching neighbourhood
       undoToast("Note deleted", async () => {
         await api(`/api/journal/${encodeURIComponent(hood)}`, {subject, text: note.text, pics: note.pics || [], created: note.created});
@@ -11498,7 +11505,9 @@ async function verAction(btn) {
   if (btn.dataset.verAct === "maxis-fresh") return hoodFresh(btn.dataset.home);
   const act = btn.dataset.verAct, key = btn.dataset.key, {h, v, live} = verFind(key);
   const hoodName = h ? esc(h.hood) : "this neighbourhood";
-  if (!v) return;
+  // (a backup needs only the neighbourhood: Today's Back up now and Ctrl+B come here before Versions has read its list,
+  // and did nothing at all; audit 20 Dec)
+  if (!v && act !== "backup-live") return;
   const today = vDate(Date.now() / 1000);
   if (act === "backup-live") {
     try {
@@ -11725,7 +11734,14 @@ $("#drawer").addEventListener("click", async e => {
       toast(r.left?.length ? `Undone, except ${r.left.length} file${r.left.length === 1 ? "" : "s"} changed since` : "Undone: your game is as it was before.", false, 7000);
       liveLinkChanged(hood); liveRail();
     } else if (u.kind === "made") {
-      const r = await api(u.route, {hood, file: u.file, ...(u.station ? {station: u.station} : {})});
+      const body = {hood, file: u.file, ...(u.station ? {station: u.station} : {})};
+      let r = await api(u.route, body);
+      if (r?.ask) {   // (an eye colour Sims carry: they're named first, as Make for the game does; audit 20 Dec)
+        const more = r.count > r.sims.length ? `<li>and ${r.count - r.sims.length} more</li>` : "";
+        if (!await ask({title: "Take this eye colour out of the game?", ok: "Take it out", danger: true,
+          html: `<p>These Sims carry it, and their children can inherit it. The game won't have the colour for them any more.</p><ul>${r.sims.map(x => `<li>${esc(x.name)} (${esc(x.hood)})</li>`).join("")}${more}</ul>`})) { btn.disabled = false; return; }
+        r = await api(u.route, {...body, confirm: true});
+      }
       if (r?.error) throw new Error(r.error);
       toast("Taken out of the game");
     }

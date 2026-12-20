@@ -429,6 +429,18 @@
       ok(q("#exportMenu").hidden, "Escape didn't close the Export menu");
     });
 
+    await check("audit 20 Dec: Ctrl+B backs up before Versions has read its list", async () => {
+      await closeAll();
+      const real = window.api, sent = [];
+      verData = null;
+      window.api = async (p, b) => p.startsWith("/api/backup/") ? (sent.push(p), {busy: true}) : real(p, b);
+      try {
+        document.body.dispatchEvent(new KeyboardEvent("keydown", {key: "b", ctrlKey: true, bubbles: true}));
+        await until(() => sent.length, "the backup asked for");
+        eq(sent[0], `/api/backup/${encodeURIComponent(current)}`, "this neighbourhood's");
+      } finally { window.api = real; }
+    });
+
     await check("v6.84: Today shows the backup line, the switcher can search, and the most important notice is first", async () => {
       key("y");
       await until(() => panel?.kind === "today" && q("#todayBackup")?.textContent.trim(), "Today's backup line");
@@ -3144,11 +3156,15 @@
       li().querySelector("[data-note-act=edit]").click();
       await until(() => li()?.querySelector("textarea"), "the edit box");
       li().querySelector("textarea").value = "A note from the checks, edited";
+      q("#noteText").value = "Half written";   // (audit 20 Dec: saving or deleting another note wiped a new one)
       li().querySelector("[data-note-act=save]").click();
       await until(() => /edited/.test(li()?.textContent || ""), "the edited note");
+      eq(q("#noteText").value, "Half written", "the new note kept through a Save");
       li().querySelector("[data-note-act=delete]").click();
       li().querySelector("[data-note-act=yes]").click();
       await until(() => !li(), "the note gone");
+      eq(q("#noteText").value, "Half written", "and through a Delete");
+      q("#noteText").value = ""; panelDirty = false;
       await closeAll();
     });
 
@@ -3766,8 +3782,10 @@
                     {at: n - 7200, source: "studio", what: "Photo Sim Ann saved for Create-a-Sim", detail: "", undo: {kind: "made", needs_studio: true}, undone: null},
                     {at: n - 9000, source: "livelink", what: "Live link put in", detail: "", undo: {kind: "livelink"}, undone: null},
                     {at: n - 9900, source: "versions", what: "Here: Put in your game: v2", detail: "", undo: {kind: "versions", hood: current}, undone: null},
-                    {at: n - 99999, source: "studio", what: "Song x added to the radio", detail: "", undo: null, undone: n - 9999}];
+                    {at: n - 99999, source: "studio", what: "Song x added to the radio", detail: "", undo: null, undone: n - 9999},
+                    {at: n - 99999, source: "studio", what: "Eye colour: Sea put in the game", detail: "", undo: {kind: "made", route: "/api/studio/recolour/undo", file: "e.package"}, undone: null}];
       window.api = async (p, b) => p.startsWith("/api/gamechanges?") ? {changes: list, game: false}
+        : p === "/api/studio/recolour/undo" && b.file === "e.package" ? (sent.push([p, b]), b.confirm ? {ok: true} : {ask: true, count: 3, sims: [{name: "Ann <b>", hood: "Pleasantview"}]})
         : ["/api/studio/recolour/undo", "/api/mods", "/api/gamemods", "/api/ccscan"].includes(p) ? (sent.push([p, b]), p === "/api/mods" ? {restored: 2, differences: []} : p === "/api/gamemods" ? {state: fbState[current]} : {ok: true}) : real(p, b);
       try {
         ok(q("#chgBtn")?.closest(".rail-group")?.contains(q("#verBtn")), "the button sits under Look after");
@@ -3786,6 +3804,24 @@
         eq(sent[0][0], "/api/studio/recolour/undo", "Studio's own route");
         eq(sent[0][1].file, "r.package", "for that file");
         eq(sent[0][1].hood, hoods.find(h => h.id === current && h.instance === inst).id, "for a neighbourhood of that game");
+        // (audit 20 Dec) an eye colour Sims carry names them first: "Taken out" was said while nothing was undone
+        await until(() => !q("#ask[open]") && q("#dBody [data-chg-undo='7']") && !q("#dBody [data-chg-undo='7']").disabled, "the list again");
+        sent.length = 0;
+        q("#dBody [data-chg-undo='7']").click();
+        await until(() => q("#ask[open] #askOk"), "asked first");
+        q("#askOk").click();
+        await until(() => q("#ask[open]") && /eye colour/.test(q("#askTitle").textContent), "who carries it, asked next");
+        ok(/Ann <b> \(Pleasantview\)/.test(q("#ask .ask-body").textContent) && /and 2 more/.test(q("#ask .ask-body").textContent), "the Sims, as text: " + q("#ask .ask-body").textContent);
+        q("#askNo").click();
+        await until(() => !q("#ask[open]") && !q("#dBody [data-chg-undo='7']").disabled, "No: nothing more sent");
+        eq(sent.length, 1, "asked once, not taken out");
+        q("#dBody [data-chg-undo='7']").click();
+        await until(() => q("#ask[open] #askOk"), "asked first again");
+        q("#askOk").click();
+        await until(() => q("#ask[open]") && /eye colour/.test(q("#askTitle").textContent), "who carries it again");
+        q("#askOk").click();
+        await until(() => sent.length === 3, "sent again, said yes to");
+        eq(sent[2][1].confirm, true, "with the player's yes");
       } finally { window.api = real; await closeAll(); }
     });
 

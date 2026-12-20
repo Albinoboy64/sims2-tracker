@@ -27,6 +27,10 @@ Everything before these lines went out in 7.84 to 8.26 (20 Dec 2026).
   says when there isn't room.
 - Find online: Try on works after a stopped search, other places' pictures follow their own rules, and a search
   that can't finish says why instead of staying busy.
+- Changes to your game: Undo on an eye colour names the Sims who carry it before taking it out. Before, it said
+  "Taken out" and left it in.
+- Back up now on Today, and Ctrl+B, work before Versions & backups has been opened.
+- A note you're writing is kept when you save or delete another note.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
