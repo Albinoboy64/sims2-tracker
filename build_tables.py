@@ -130,9 +130,9 @@ def build(roots=None, say=print, progress=None):
     skipped = []   # files that couldn't be read this time: the tables are read again later (SR5)
     files = []
     for root in roots:
-        files += [("careers", p) for p in sorted(glob.glob(os.path.join(root, "**", "objects.package"), recursive=True))
+        files += [("careers", p) for p in sorted(glob.glob(os.path.join(glob.escape(root), "**", "objects.package"), recursive=True))
                   if "Locale" not in p]
-        files += [("wants", p) for p in sorted(glob.glob(os.path.join(root, "**", "Wants", "Wants.package"), recursive=True))]
+        files += [("wants", p) for p in sorted(glob.glob(os.path.join(glob.escape(root), "**", "Wants", "Wants.package"), recursive=True))]
 
     def size(p):
         try:

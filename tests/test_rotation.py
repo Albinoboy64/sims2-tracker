@@ -27,6 +27,14 @@ class RotationTests(TempCase):
     def rot(self):
         return self.store.rotation(self.home, self.sims, {})
 
+    def test_a_place_typed_as_inf_or_nan_is_left_out(self):
+        """Audit 20 Dec: "inf" or "nan" in a household's Rotation box raised, and the Rotation panel disappeared."""
+        self.play(1, 2, 3, 4)
+        for typed in ("inf", "nan", "-inf"):
+            r = self.store.rotation(self.home, self.sims, {"family:2": {"rotation": typed}})
+            self.assertIsNotNone(r, typed)
+            self.assertIn(2, r["order"], typed)
+
     def choose(self, fam, kind):
         choices = self.store.hood_prefs(self.home).get("round_skips") or []
         choices.append({"fam": fam, "kind": kind, "at": self.t + 1})

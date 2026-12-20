@@ -13,6 +13,7 @@ import re
 import collections
 import json
 import logging
+import math
 import os
 import shutil
 import sqlite3
@@ -883,6 +884,8 @@ class Store:
                             s[k] = before[k]
                         elif k.endswith("_points"):
                             s.pop(k, None)
+                if not (s.get("first") or s.get("last")) and (before.get("first") or before.get("last")):
+                    s["first"], s["last"] = before.get("first", ""), before.get("last", "")   # their character file couldn't be read this time (audit 20 Dec)
                 for field in (() if stray else TRACKED):
                     if records_unread and field in ("household", "partner", "ltw"):
                         continue
@@ -2124,9 +2127,10 @@ class Store:
         # order
         def num(f):
             try:
-                return float(str((notes.get("family:%d" % f) or {}).get("rotation", "")).strip())
+                n = float(str((notes.get("family:%d" % f) or {}).get("rotation", "")).strip())
             except ValueError:
                 return None
+            return n if math.isfinite(n) else None   # ("inf" or "nan" typed as a place: audit 20 Dec)
         last_end = {}
         for ses in sessions:
             last_end[ses["fam"]] = ses["end"]

@@ -13,6 +13,8 @@ Everything before these lines went out in 7.84 to 8.26 (20 Dec 2026).
 
 - The Lot maker's Things list has about 330 more of the game's own things. A deleted object's old record in the game's
   lots had hidden them.
+- A Sim whose character file couldn't be read for a moment no longer shows with a blank name, or in History as
+  having left. Neighbourhood folders with a square bracket in their path are read in full.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 

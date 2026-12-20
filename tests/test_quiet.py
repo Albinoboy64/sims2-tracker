@@ -66,6 +66,31 @@ class PortraitCacheTests(TempCase):
             sims2data._read_character = real
             sims2data.CHARACTERS.forget(self.tmp)
 
+    def test_a_file_that_couldnt_be_read_is_tried_again(self):
+        """Audit 20 Dec: a failed read was remembered, so the Sim stayed nameless until the game saved them again."""
+        folder = make_hood(self.hoods_dir, self.CODE)
+        calls = []
+        real = sims2data._read_character
+        sims2data._read_character = lambda p: calls.append(p) or (None, None, None)
+        try:
+            sims2data._character_names(folder)
+            sims2data._character_names(folder)
+            self.assertEqual(len(calls), 2, "read again, not remembered as nobody")
+        finally:
+            sims2data._read_character = real
+            sims2data.CHARACTERS.forget(self.tmp)
+
+    def test_a_save_folder_with_a_square_bracket_still_has_its_names(self):
+        """Audit 20 Dec: the Characters folder was looked up with an unescaped pattern, so "[" in a path found nothing."""
+        folder = make_hood(os.path.join(self.tmp, "Saves [old]"), self.CODE)
+        real = sims2data._read_character
+        sims2data._read_character = lambda p: (0xABC, ("Rick", "Contrary"), {})
+        try:
+            self.assertEqual(sims2data._character_names(folder), {0xABC: ("Rick", "Contrary")})
+        finally:
+            sims2data._read_character = real
+            sims2data.CHARACTERS.forget(self.tmp)
+
 
 class BackupGivesWayTests(TempCase):
     def test_an_automatic_backup_stops_when_the_game_starts(self):

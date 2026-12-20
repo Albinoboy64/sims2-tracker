@@ -3,6 +3,7 @@ rebuilt from the change log. The fake lot is laid out like the game's (checked o
 import os
 import struct
 import unittest
+import unittest.mock
 import zlib
 
 from helpers import TempCase, package, pixels, s7, txtr
@@ -85,6 +86,13 @@ class LotFromAboveTests(TempCase):
         self.assertIsNone(hoodmap.lot_from_above(self.lot_file(), lot))
         empty = package(os.path.join(self.tmp, "Lots", "N001_Lot8.package"), [(hoodmap.T_TXTR, 1, 1, b"x", False)])
         self.assertIsNone(hoodmap.lot_from_above(empty, dict(lot, w=2)))
+
+    def test_a_damaged_lot_size_doesnt_ask_for_a_huge_picture(self):
+        """Audit 20 Dec: sizes that agree with each other but no lot has (here 4,000 x 4,000 tiles) asked for gigabytes."""
+        lot = {"id": 7, "lw": 400, "ld": 400, "rot": 0, "road": "right", "x": 3, "y": 4, "w": 400, "h": 400}
+        real = bytearray
+        with unittest.mock.patch("builtins.bytearray", side_effect=lambda n=0, *a: real(n, *a) if not isinstance(n, int) or n < 1 << 28 else self.fail("asked for %d bytes" % n)):
+            self.assertIsNone(hoodmap.lot_from_above(self.lot_file(), lot))
 
     def test_drawn_once_per_change_of_the_lot_file(self):
         lot = {"id": 7, "lw": 2, "ld": 2, "rot": 0, "road": "right", "x": 3, "y": 4, "w": 2, "h": 2}

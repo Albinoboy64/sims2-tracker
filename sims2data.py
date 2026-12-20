@@ -6,6 +6,7 @@ Sims (whose values are known) and checked on game-upgraded saves (version 0x36).
 import functools
 import glob
 import json
+import math
 import os
 import re
 import struct
@@ -869,7 +870,7 @@ def _character_names(hood_dir, faces=None, faces_since=0.0):
     Character files are cached by (modified time, size), so a save that only
     touched a few Sims re-reads only those few files."""
     names = {}
-    files = glob.glob(os.path.join(hood_dir, "Characters", "*.package"))
+    files = glob.glob(os.path.join(glob.escape(hood_dir), "Characters", "*.package"))   # (escaped: a "[" in a path)
     CHARACTERS.keep_only(os.path.join(hood_dir, "Characters"), files)
     for f in files:
         try:
@@ -883,8 +884,10 @@ def _character_names(hood_dir, faces=None, faces_since=0.0):
             (guid, nm), stages = hit, None
         else:
             guid, nm, stages = _read_character(f)
-            # Portraits go into the tracker's database; the cache only remembers who each file is.
-            CHARACTERS.put(f, key, guid, nm)
+            # Portraits go into the tracker's database; the cache only remembers who each file is. A file that
+            # couldn't be read isn't remembered (audit 20 Dec), so the next read tries it again.
+            if guid is not None:
+                CHARACTERS.put(f, key, guid, nm)
         if guid is not None and nm:
             names[guid] = nm
         if want_faces and guid is not None and stages:
@@ -1871,12 +1874,15 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
                     points = shop.get("Reward Points", 0)
                     perks = [k for k, v in shop.items() if isinstance(k, str) and k != "Reward Points" and v is not None
                              and not isinstance(v, (dict, str)) and v]
-                    if perks or (isinstance(points, (int, float)) and points > 0):
-                        s["shop"] = {"points": int(points) if isinstance(points, (int, float)) else 0, "perks": perks}
+                    if not (isinstance(points, (int, float)) and math.isfinite(points)):
+                        points = 0   # (a damaged NaN or infinity is no points, not the whole section lost: audit 20 Dec)
+                    if perks or points > 0:
+                        s["shop"] = {"points": int(points), "perks": perks}
                 soon = []
                 for key, entry in (tables.get(5, {}).items() if SAVE_READINGS["bff"] else ()):
-                    og = inst_to_guid.get(int(key)) if isinstance(key, (int, float)) else None
-                    if og in sims and og != g and isinstance(entry, dict) and isinstance(entry.get(2), (int, float)):
+                    og = inst_to_guid.get(int(key)) if isinstance(key, (int, float)) and math.isfinite(key) else None
+                    if (og in sims and og != g and isinstance(entry, dict) and isinstance(entry.get(2), (int, float))
+                            and math.isfinite(entry[2])):
                         adding = entry.get(1) == 1
                         if adding != ("%08x" % og in s.get("bff", [])):
                             soon.append(["%08x" % og, max(0, int(entry[2])), 1 if adding else 0])

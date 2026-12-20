@@ -107,6 +107,12 @@ class LiveTest(unittest.TestCase):
             self.assertIsNone(live.read(self.tmp), text[:20])
         self.assertIsNone(live.read(os.path.join(self.tmp, "nothing")))
 
+    def test_a_pet_number_that_only_looks_like_digits_is_left_out(self):
+        """Audit 20 Dec: "²" passes str.isdigit but int() refuses it, so the whole snapshot was lost."""
+        self.put(snapshot(pets={"²": {"3510116837": 5}, "24": {"3510116837": 7}}))
+        s = live.read(self.tmp)
+        self.assertEqual(s["pets"], {24: {"Come here": 7}})
+
     def test_a_file_caught_half_written_shows_the_last_good_one_for_a_moment(self):
         """7.33: the page asks every 3 s; a full lot's file is ~40 KB, so a read could land mid-write and blank the view."""
         good = snapshot(sims=[{"nid": 24, "name": "N001_User00011 - Don", "p": {"9": 90}, "m": {"7": 2}}])

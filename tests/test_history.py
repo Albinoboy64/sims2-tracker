@@ -68,6 +68,14 @@ class HistoryTests(TempCase):
         self.assertIn(("grade", "B", "C"), got)
         self.assertIn(("attracted_to", "", "Women"), got)
 
+    def test_a_name_that_couldnt_be_read_isnt_logged_as_a_change(self):
+        """Audit 20 Dec: a character file that couldn't be read this time gave a blank name, logged as a change and back."""
+        t = time.time()
+        self.save(sim(), t)
+        self.save(sim(first="", last=""), t + 10)
+        self.assertFalse({k for k in self.logged() if k[0] in ("first", "last")})
+        self.assertEqual([(x["first"], x["last"]) for x in self.store.hood(self.home)["sims"]], [("Rick", "Contrary")])
+
     def test_growing_up_out_of_school_is_not_a_grade_change(self):
         t = time.time()
         self.save(sim(grade="A", attracted_to="Women"), t)

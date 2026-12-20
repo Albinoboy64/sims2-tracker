@@ -374,6 +374,8 @@ def lot_from_above(path, lot, px=2):
     if (W, H) != (10 * lot["w"], 10 * lot["h"]):
         return None
     W, H = W * px, H * px
+    if W * H > 4096 * 4096:   # (a damaged lot's sizes: never a picture bigger than any lot the game makes, audit 20 Dec)
+        return None
     img = bytearray(W * H * 4)
     ground = [v for t in parts.get("terrain", []) for v in t if v[1]]
     su = sv = None
