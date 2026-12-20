@@ -9,10 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.28 (20 Dec 2026).
-
-- Vampires are named as vampires even with their smoke turned off, and Bigfoot is named too, as the game itself
-  names them. A pet that has run away from home says so on its page.
+Everything waiting here went out in 7.84 to 8.29 (20 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
