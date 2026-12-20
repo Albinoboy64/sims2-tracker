@@ -1286,6 +1286,32 @@
         await until(() => q("#babyColours") && !q("#babyPhotoScene"), "two Sims from the save get the full planner again");
       } finally { await api("/api/studio/photosim/delete", {id: made.id}); }
     });
+    await check("audit 20 Dec: a photo Sim's Save, clicked twice, saves once", async () => {
+      const made = await api("/api/studio/photosim", {sim: {name: "Dawa", sex: "f", fit: {}, tone: 3, eye: "dkbrown", brow: "combed", hair: "black"}});
+      const realFetch = window.fetch, posts = [];
+      let release = () => {};
+      const gate = new Promise(r => { release = r; });
+      window.fetch = async (u, o, ...a) => {
+        if (String(u) === "/api/studio/photosim" && o?.method === "POST") { posts.push(1); await gate; }
+        return realFetch(u, o, ...a);
+      };
+      try {
+        await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+        const ps = (await api("/api/studio/photosims")).sims.find(x => x.id === made.id);
+        StudioScene.photoDialog(ps);
+        await until(() => q("#scPhSave") && !q("#scPhSave").closest("[inert]"), "its Save");
+        q("#scPhSave").click(); q("#scPhSave").click();
+        await sleep(150);
+        release();
+        await until(() => /Saved/.test(document.body.textContent), "saved");
+        eq(posts.length, 1, "one save sent, not two");
+      } finally {
+        window.fetch = realFetch; release();
+        if (q("#scDialog [data-sc-dlg-close]")) q("#scDialog [data-sc-dlg-close]").click();
+        await closeScene();
+        await api("/api/studio/photosim/delete", {id: made.id});
+      }
+    });
     await check("Studio: dance as the game does: the game's own choosers, and a message for Sims who can't dance", async () => {   // (1.05, plan A)
       const S = StudioScene.state, G = window.GameDance;
       ok(G && G.FAMILIES.length === 12, "the twelve dances");
@@ -1482,6 +1508,24 @@
       ok(/3D files|Couldn't|Nothing/.test(q("#mkBody").textContent), "the test game's missing 3D files are said plainly");   // (the test game has none)
       q("#mkHome").click();
       ok(q('#studioMaker [data-mk-kind="hair"]') && !q("#mkFind"), "All kinds goes back to the start");
+      {   // (audit 20 Dec) a second view (another age, a resize) draws on a fresh canvas that still turns: the closed
+          // view's canvas had lost its drawing, so the preview went blank
+        const M = StudioMaker.state, realView = window.S3View, host = document.createElement("div");
+        host.id = "mkStage"; host.innerHTML = '<canvas id="mkCv" tabindex="0"></canvas>';
+        q("#studioMaker").append(host);
+        let closed = 0;
+        window.S3View = cv => ({cv, close() { closed++; }, draw() {}, range: [0, 1.8]});
+        try {
+          M.stage = {}; M.view = null;
+          StudioMaker.makeView();
+          const first = q("#mkCv");
+          StudioMaker.makeView();
+          ok(closed === 1 && q("#mkCv") !== first && M.view.cv === q("#mkCv"), "the second view on a fresh canvas");
+          const yaw = M.yaw = 0;
+          q("#mkCv").dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowLeft", bubbles: true}));
+          ok(Math.abs(M.yaw - (yaw - 0.2)) < 1e-9, "and it still turns with the arrow keys");
+        } finally { window.S3View = realView; M.view = null; M.stage = null; host.remove(); }
+      }
       // (stage 2) make-up: open and ready, started only from the game or a photo
       ok(!q('#studioMaker [data-mk-kind="makeup"] .mk-status') && !q('#studioMaker [data-mk-kind="makeup"]').disabled, "make-up is open and ready");
       q('#studioMaker [data-mk-kind="makeup"]').click();
@@ -1828,6 +1872,39 @@
       await until(() => !q("#studioLots"), "Escape closes the Lot maker, not Scene under it");
       ok(sceneOpen(), "Scene stays open");
     });
+    await check("audit 20 Dec: the Lot maker keeps the last change on All ways to start, and Carry on never asks to start again", async () => {
+      q("#lotMakerBtn").click();
+      await until(() => q("#studioLots") && StudioLots.state.loaded, "the Lot maker");
+      Object.assign(StudioLots.state, {sizes: [{kind: "home", width: 30, depth: 30}, {kind: "home", width: 20, depth: 20}], walls: [{guid: "2cd905d3", name: "Paint", cost: 5}],
+                                       floors: [{guid: "8d5b8978", name: "Carpet", cost: 3}], wall: "2cd905d3", floor: "8d5b8978", roofCovers: [], tested: true, roomsTested: true});
+      const realFetch = window.fetch, realConfirm = window.confirm, kept = [], asked = [];
+      const reply = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
+      window.fetch = (u, o, ...a) => {
+        if (String(u) === "/api/studio/lots/keep") { const b = JSON.parse(o.body); kept.push(b); return reply({id: b.id || "aaaaaaaaaaaaaaaa", saved: 1}); }
+        if (String(u) === "/api/studio/lots/plan") return reply({lot: {kind: "home", width: 20, depth: 20, name: "Small", description: "", plan: {walls: [], floors: [[11, 11, "8d5b8978"]], roofs: [], things: []}}});
+        return realFetch(u, o, ...a);
+      };
+      window.confirm = m => { asked.push(m); return false; };
+      try {
+        const L = StudioLots.state, cv = () => q("#lmPlan");
+        q('#studioLots [data-lm-start="empty"]').click();
+        await until(() => q("#lmPlan") && L.pt, "the plan");
+        q('#studioLots [data-lm-size="30x30"]').click();
+        const at = (x, y) => { const r = cv().getBoundingClientRect(); return {bubbles: true, button: 0, pointerId: 1, clientX: r.left + (x + 1) * L.pt, clientY: r.top + (y + 1) * L.pt}; };
+        cv().dispatchEvent(new PointerEvent("pointerdown", at(12.5, 12.5))); cv().dispatchEvent(new PointerEvent("pointermove", at(15.5, 14.5))); cv().dispatchEvent(new PointerEvent("pointerup", at(15.5, 14.5)));
+        L.plans = [{id: "bbbbbbbbbbbbbbbb", name: "Small", kind: "home", width: 20, depth: 20, saved: 1, walls: 0}];
+        q("#lmHome").click();   // (at once: before the 1.5 s keep)
+        await until(() => kept.length, "the room kept on going back to the start");
+        eq(kept[0].lot.width, 30, "the lot as it was");
+        await until(() => q('[data-lm-plan="bbbbbbbbbbbbbbbb"]'), "the other lot listed");
+        q('[data-lm-plan="bbbbbbbbbbbbbbbb"]').click();
+        await until(() => L.planId === "bbbbbbbbbbbbbbbb" || asked.length, "the other lot open");
+        eq([asked.length, L.w, L.d], [0, 20, 20], "at its own size, nothing asked");
+      } finally { window.fetch = realFetch; window.confirm = realConfirm; }
+      key("Escape", q("#lmClose"));
+      await until(() => !q("#studioLots"), "Escape to close it");
+    });
+
     await check("Studio: (Phase 6 stage 4) doors, windows and things from the game's own lots", async () => {
       q("#lotMakerBtn").click();
       await until(() => q("#studioLots") && StudioLots.state.loaded, "the Lot maker");

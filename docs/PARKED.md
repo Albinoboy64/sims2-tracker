@@ -31,6 +31,10 @@ Everything before these lines went out in 7.84 to 8.26 (20 Dec 2026).
   "Taken out" and left it in.
 - Back up now on Today, and Ctrl+B, work before Versions & backups has been opened.
 - A note you're writing is kept when you save or delete another note.
+- Make for the game: the 3D preview no longer goes blank after choosing another age or resizing the window.
+- A photo Sim's Save, pressed twice, saves them once, and nothing can be saved while their face is still being fitted.
+- The Lot maker keeps your last change when you go back to All ways to start, and Carry on opens a lot at its own size
+  without asking to start again.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 

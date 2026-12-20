@@ -198,20 +198,29 @@
         + ` <button type="button" class="btn small" data-lm-forget="${p.id}" title="Delete it from this list; Undo puts it back"${L.busy ? " disabled" : ""}>Delete</button></li>`).join("")}</ul></div>`;
   }
   // (the lot as it's built, kept a moment after each change: one request at a time, the last change always kept)
-  let keepT = 0;
+  let keepT = 0, keepRun = null, keepNext = null;
   const keepSoon = () => { clearTimeout(keepT); keepT = setTimeout(keep, 1500); };
-  async function keep() {
+  function keep() {   // (resolves once every change asked for so far is kept)
     clearTimeout(keepT); keepT = 0;
-    if (!L.open || !L.start || !L.w || !anyBuilt()) return;
-    if (L.keeping) { L.keepAgain = true; return; }
-    L.keeping = true;
+    if (!L.open || !L.start || !L.w || !anyBuilt()) return keepRun || Promise.resolve();
+    // the lot as it is now, taken at once: a change made while one is being kept is sent after it even if the Lot
+    // maker has closed or gone back to its start meanwhile (audit 20 Dec: it was dropped then)
     const {hood, ...lot} = ask();
-    try {
-      const r = await api("/api/studio/lots/keep", {lot, ...(L.planId ? {id: L.planId} : {})});
-      if (r.id) L.planId = r.id;
-    } catch (e) { console.warn("Lot maker: couldn't keep the lot:", e); }
-    L.keeping = false;
-    if (L.keepAgain) { L.keepAgain = false; keep(); }
+    keepNext = lot;
+    keepRun ||= (async () => {
+      const seq = L.seq;
+      let id = L.planId;
+      while (keepNext) {
+        const lot = keepNext;
+        keepNext = null;
+        try {
+          const r = await api("/api/studio/lots/keep", {lot, ...(id ? {id} : {})});
+          if (r.id) { id = r.id; if (L.seq === seq) L.planId = id; }
+        } catch (e) { console.warn("Lot maker: couldn't keep the lot:", e); }
+      }
+      keepRun = null;
+    })();
+    return keepRun;
   }
   function fromLot(p) {   // (a kept plan, in the lot's tiles, back on the plan: planOut the other way)
     const up = [newStorey(), newStorey()], back = (a, b) => [L.w - b, L.d - a];
@@ -227,6 +236,7 @@
   }
   async function carryOn(id) {
     L.busy = true; draw();
+    await keep();   // (the lot open now kept as it is before another takes its place: audit 20 Dec)
     let r;
     try { r = await api("/api/studio/lots/plan", {id}); } catch (e) { r = {error: couldnt("open it", e)}; }
     L.busy = false;
@@ -234,7 +244,7 @@
     if (r.error || !r.lot) { L.err = r.error || couldnt("open it", "it isn't there any more"); return draw(); }
     const lot = r.lot;
     Object.assign(L, {kind: lot.kind, start: "empty", step: "", err: "", check: null, picture: "", name: lot.name || "", desc: lot.description || ""});
-    choose(lot.width, lot.depth);
+    choose(lot.width, lot.depth, true);   // (no "starts again?": the lot open before is kept, and a No left this lot drawn at the wrong size)
     fromLot(lot.plan || {});
     L.planId = id; L.hist = []; L.fut = [];
     draw();
@@ -561,9 +571,9 @@
     L.busy = false;
     await load();
   }
-  function choose(tw, td) {   // (a template's size: the plan is it turned, see toLot)
+  function choose(tw, td, carried = false) {   // (a template's size: the plan is it turned, see toLot)
     const w = td, d = tw;
-    if (anyBuilt() && (w !== L.w || d !== L.d) && !confirm("A new size starts the plan again. Carry on?")) return draw();
+    if (!carried && anyBuilt() && (w !== L.w || d !== L.d) && !confirm("A new size starts the plan again. Carry on?")) return draw();
     L.w = w; L.d = d; L.ground = new Set();
     L.up = [newStorey(), newStorey()]; L.level = 0; L.sup = null; L.roofs = []; L.things = []; L.hist = []; L.fut = []; L.note = ""; L.check = null;
     draw(); preview(); later3d();
@@ -1777,7 +1787,7 @@
       if (!t || t.disabled) return;
       const ds = t.dataset;
       if (t.id === "lmClose") return close();
-      if (t.id === "lmHome") { L.start = null; L.err = ""; return draw(); }
+      if (t.id === "lmHome") { if (keepT) keep(); L.start = null; L.err = ""; return draw(); }   // (the last change kept first: audit 20 Dec)
       if (t.id === "lmHealthGo") return healthCheck();
       if (t.id === "lmHistGo") return historyOpen(+$l("#lmHistLot").value);
       if (t.id === "lmHistClose") { closeHistView(); HI.lot = null; HI.cv = null; return draw(); }
@@ -1971,7 +1981,7 @@
                       focus: opts.lot ? {id: opts.lot.id ?? null, name: opts.lot.name || ""} : null,
                       name: "", desc: "", picture: "", check: null, busy: false, err: "", madeErr: "",
                       wall: "", floor: "", loaded: false, ground: new Set(), tool: "room", level: 0, up: [newStorey(), newStorey()], sup: null,
-                      roof: "", roofShape: "gable", roofs: [], planId: "", plans: [], keeping: false, keepAgain: false,
+                      roof: "", roofShape: "gable", roofs: [], planId: "", plans: [],
                       things: [], offer: null, offerFor: "", offerErr: "", thingKey: "", thingDir: 0, thingsTested: false,
                       hist: [], fut: [], drag: null, note: ""});
     Object.assign(G, {img: null, name: "", picks: null});

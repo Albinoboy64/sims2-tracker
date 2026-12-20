@@ -6793,8 +6793,9 @@
       const settings = () => {
         const sp = ph.spec, opt = (list, v) => list.map(([k, t]) => `<option value="${k}"${k === v ? " selected" : ""}>${t}</option>`).join("");
         if (ph.id && sp?.v === 2 && !ph.game) { ph.game = {}; photoGameState(ph).then(() => { if (box.isConnected) settings(); }); }
+        if (!sp) return;   // (a run that failed meanwhile: nothing to show; audit 20 Dec)
         const grp = store.get("scPhGroup", "nose"), names = Object.keys(S.photoSliders || {});
-        set.inert = false;
+        set.inert = !!ph.making;   // (redrawn mid-run by a list arriving: still not to be saved or moved; audit 20 Dec)
         // (Phase 2, 2.1) custom items listed after the game's in each menu, as "c:<GUID>" (the game's value is kept beside it)
         const cu = customNow(sp.sex, ph.age || "Adult") || (customLoad(sp.sex, ph.age || "Adult").then(t => { if (t && box.isConnected && ph.spec === sp) settings(); }), null);
         const copt = (list, v) => (list || []).map(it => `<option value="c:${it.id}"${it.id === v ? " selected" : ""}>${esc(it.name)} (custom)</option>`).join("");
@@ -7407,6 +7408,7 @@
         if (!ph.cv) return;
         const n = ++ph.run;
         set.inert = true;   // (0.74: the old settings can't be saved or moved while the new fit is made)
+        ph.making = n;
         prog.textContent = "Finding the faces (the first time takes a few seconds)…";
         try {
           if (!ph.faces) {
@@ -7478,7 +7480,7 @@
         } catch (e) {
           if (n === ph.run) { ph.spec = null; set.innerHTML = ""; set.inert = false; prog.textContent = `Couldn't make the face: ${why(e, "the face model didn't start")}. Try again.`; }   // (0.74: a half-made face can't be saved)
           console.warn("photo Sim:", e);
-        }
+        } finally { if (ph.making === n) { ph.making = 0; set.inert = false; } }   // (a newer run keeps it till it ends)
       };
       const fin = box.querySelector("#scPhIn");
       box.querySelector("#scPhFile")?.addEventListener("click", () => fin.click());
@@ -7741,7 +7743,12 @@
           await hairShape(ph, sp.style).catch(er => console.warn("hair shape:", er));   // (0.67, D3: made to the photo too, or none)
           show();
         }
-        if (t.id === "scPhStrength") { ph.strength = +t.value / 100; const n = ++ph.run; prog.textContent = "Fitting the game's face sliders…"; try { await fitNow(n); if (n !== ph.run) return; prog.textContent = "Done."; settings(); show(); } catch (er) { if (n === ph.run) prog.textContent = `Couldn't fit the face: ${why(er)}. Try again.`; } }
+        if (t.id === "scPhStrength") {   // (audit 20 Dec: not saved or moved while it fits, as a new photo isn't)
+          ph.strength = +t.value / 100; const n = ++ph.run; ph.making = n; set.inert = true; prog.textContent = "Fitting the game's face sliders…";
+          try { await fitNow(n); if (n !== ph.run) return; ph.making = 0; prog.textContent = "Done."; settings(); show(); }
+          catch (er) { if (n === ph.run) prog.textContent = `Couldn't fit the face: ${why(er)}. Try again.`; }
+          finally { if (ph.making === n) { ph.making = 0; set.inert = false; } }
+        }
       });
       // (16 Dec 2026) marks placed by hand: their face drawn again after each change, a mark where they click (or
       // where the arrow keys aim, with Enter)
@@ -7906,6 +7913,9 @@
           await refresh(); render(); return sideAndTop();
         }
         if (e.target.closest("#scPhSave")) {
+          if (ph.saving || set.inert) return;   // (audit 20 Dec: a second click made a second photo Sim; none while a fit is made)
+          ph.saving = true;
+          try {
           if (PH.onlineUnkept?.()) { prog.textContent = "They're trying on something not installed. Keep it, or choose another, before saving."; return; }   // (Phase 4b, 2c)
           const sp = ph.spec;
           sp.name = (box.querySelector("#scPhName")?.value || sp.name).trim().slice(0, 60) || "A photo Sim";
@@ -7958,6 +7968,7 @@
           prog.textContent = added ? "Saved and added to the scene; Put in the game is below." : "Saved, but not added to the scene; Put in the game is below.";
           settings();
           requestAnimationFrame(() => box.querySelector(".sc-phgame")?.scrollIntoView({block: "nearest", behavior: "smooth"}));
+          } finally { ph.saving = false; }
         }
       });
       (async () => {   // (the sliders' names, from the game's own face basis, once)

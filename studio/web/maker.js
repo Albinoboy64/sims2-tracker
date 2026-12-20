@@ -474,9 +474,15 @@
     if (M.pics) show(M.pics);
   }
   function makeView() {
-    const cv = $m("#mkCv"), host = $m("#mkStage");
+    let cv = $m("#mkCv");
+    const host = $m("#mkStage");
     if (!cv || !M.stage) return;
-    M.view?.close?.();
+    if (M.view) {   // (a closed view's canvas has lost its drawing, so a fresh copy is drawn on: audit 20 Dec)
+      M.view.close?.();
+      const fresh = cv.cloneNode(false);
+      cv.replaceWith(fresh); cv = fresh;
+      wireCv(cv);
+    }
     const r = host.getBoundingClientRect(), w = Math.max(320, Math.round(r.width)), h = Math.max(320, Math.round(r.height));
     M.view = window.S3View(cv, [M.stage], {size: [w * (devicePixelRatio || 1) | 0, h * (devicePixelRatio || 1) | 0], places: [{x: 0, y: 0, turn: 0}], shadows: () => true,
       onReady: () => { stand(); paint3d(); }});
@@ -589,13 +595,15 @@
     }, 220);
   }
   M.lookN = 0;
-  function wireStage() {
-    const cv = $m("#mkCv");
+  function wireCv(cv) {   // (the 3D view turned by dragging or the arrow keys; again on each fresh canvas)
     let drag = null;
     cv.addEventListener("pointerdown", e => { drag = {x: e.clientX, yaw: M.yaw}; cv.setPointerCapture(e.pointerId); stopTurn(); });
     cv.addEventListener("pointermove", e => { if (drag) { M.yaw = drag.yaw + (e.clientX - drag.x) / 120; paint3d(); } });
     cv.addEventListener("pointerup", () => { drag = null; });
     cv.addEventListener("keydown", e => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { M.yaw += e.key === "ArrowLeft" ? -0.2 : 0.2; paint3d(); e.preventDefault(); } });
+  }
+  function wireStage() {
+    wireCv($m("#mkCv"));
     const flatCv = $m("#mkFlat");
     let stroke = null;
     const at = e => { const b = flatCv.getBoundingClientRect(); return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height]; };
@@ -1431,5 +1439,5 @@
     M.box?.remove(); M.box = null;
     if (M.returnTo?.isConnected) M.returnTo.focus();
   }
-  window.StudioMaker = {open, close, get state() { return M; }, tablePhoto: async f => { await photoOpen(f); draw(); }, decorPhoto: async f => { await decorPhoto(f); draw(); }, KINDS, layerOf, drawPattern, remap, colourAt, fresh, putWaiting, checksTab, replacedLine};
+  window.StudioMaker = {open, close, get state() { return M; }, makeView, tablePhoto: async f => { await photoOpen(f); draw(); }, decorPhoto: async f => { await decorPhoto(f); draw(); }, KINDS, layerOf, drawPattern, remap, colourAt, fresh, putWaiting, checksTab, replacedLine};
 })();
