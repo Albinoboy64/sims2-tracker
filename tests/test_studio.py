@@ -5412,7 +5412,7 @@ class StudioRoutes(TempCase):
     def test_every_route_is_listed(self):
         """(0.25) every path handle_get and handle_post answer is in GET_ROUTES or POST_ROUTES (patterns by an example),
         so the cross-site and hostile-request checks reach them all."""
-        with open(studio.__file__, encoding="utf-8") as f:
+        with open(studio.handle_get.__code__.co_filename, encoding="utf-8") as f:   # (server_parts/routes.py since 8.30)
             src = f.read()
         get_src = src[src.index("def handle_get("):src.index("def handle_post(")]
         post_src = src[src.index("def handle_post("):src.index("GET_ROUTES = [")]

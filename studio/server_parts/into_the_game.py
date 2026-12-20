@@ -1,0 +1,641 @@
+# Sims 2 Tracker Studio's server: voices, closer custom content online, photo Sims and songs into the game.
+# One of the files studio/studio_server.py runs into its own namespace, in the order of SERVER_PARTS, so every
+# name here is still studio_server.<name>, as it was before the server was split into parts (8.30).
+
+def _game_of(h, hood_key):
+    """The game's save folder for a neighbourhood (where its Downloads and the rig are found), or None."""
+    hood = h._hood(hood_key) if hood_key else None
+    hood_dir = h.watcher.hood_path(hood) if hood else None
+    return discovery.user_dir_of(hood_dir) if hood_dir else None
+
+
+def _sound_sets(h, fresh=False):
+    """The game's sound sets (studio/sound.py), from every game folder the tracker knows. The game folders are walked
+    again only when the list is asked for (fresh) or after 10 minutes, not for every sound played."""
+    import discovery
+    from studio import sound
+    # (the game folders walked without the Studio's lock, so a save or autosave never waits for it)
+    if fresh or time.time() - _sound_pkgs["at"] > 600:
+        pkgs = []
+        for root in discovery.game_folders(discovery.game_installs()):
+            for dp, dn, fn in os.walk(root):
+                if os.path.basename(dp).lower() == "sound" and os.path.basename(os.path.dirname(dp)).lower() == "res":
+                    pkgs += [os.path.join(dp, f) for f in fn if f.lower().endswith(".package")]
+        with _lock:
+            _sound_pkgs.update(at=time.time(), pkgs=pkgs)
+    with _lock:
+        pkgs = list(_sound_pkgs["pkgs"])
+    return sound.sound_sets(pkgs)
+
+
+def voice_lines(h, code):
+    """(0.84) {speaker, name, moods: [[key, name, lines]], lines: [[name, mood, clips]]} of one speaker's voice lines
+    (studio/voices.py); made from the game's files the first time (about half a minute), then kept."""
+    from studio import voices
+    if code not in voices.CODES:
+        return {"error": "Couldn't list that voice: it isn't one the tracker knows. Try again."}
+    sets = [x for x in _sound_sets(h) if x["group"] == "voice"]
+    if not sets:
+        return {"error": "Couldn't list the voices: the tracker didn't find the game's voice files.", "lines": [], "moods": []}
+    try:
+        idx = voices.index(sets, _scenes(h).root)
+    except (OSError, ValueError, struct.error) as e:
+        return {"error": "Couldn't name the game's voices: %s. Try again." % (getattr(e, "strerror", None) or e)}
+    got = voices.lines_for(idx, code)
+    count = {}
+    for l in got:
+        count[l[1]] = count.get(l[1], 0) + 1
+    return {"speaker": code, "name": dict(voices.SPEAKERS)[code],
+            "moods": [[k, t, count[k]] for k, t in voices.MOOD_NAMES.items() if count.get(k)],
+            "lines": [[voices.label(e), m, c] for e, m, c in got]}
+
+
+def _send_path(h, path, ctype, extra):
+    """(0.75) A big file sent from the disk in pieces, never read whole into memory (a finished 1080-line music video
+    can be several hundred MB), with the tracker's own security headers."""
+    import shutil
+    import server
+    with open(path, "rb") as f:
+        size = os.fstat(f.fileno()).st_size
+        h.send_response(200)
+        h.send_header("Content-Type", ctype)
+        h.send_header("Content-Length", str(size))
+        for k, v in {**server.SECURITY_HEADERS, **extra}.items():
+            h.send_header(k, v)
+        h.end_headers()
+        try:
+            shutil.copyfileobj(f, h.wfile, 1 << 20)
+        except (ConnectionError, OSError):
+            h.close_connection = True   # (the window closed or reloaded part way)
+
+
+def _send_range(h, path, ctype, extra):
+    """(1.07) As _send_path, answering a Range request ("bytes=a-b", one range) with just those bytes, so the video
+    editor's preview can jump to any moment of a long clip without fetching all of it."""
+    import server
+    with open(path, "rb") as f:
+        size = os.fstat(f.fileno()).st_size
+        m = re.fullmatch(r"bytes=(\d*)-(\d*)", (h.headers.get("Range") or "").strip())
+        start, end = 0, size - 1
+        if m and (m.group(1) or m.group(2)):
+            if m.group(1):
+                start, end = int(m.group(1)), min(size - 1, int(m.group(2))) if m.group(2) else size - 1
+            else:
+                start = max(0, size - int(m.group(2)))
+            if start >= size or start > end:
+                h.send_response(416)
+                h.send_header("Content-Range", f"bytes */{size}")
+                h.send_header("Content-Length", "0")
+                for k, v in server.SECURITY_HEADERS.items():
+                    h.send_header(k, v)
+                h.end_headers()
+                return
+        part = m is not None and (m.group(1) or m.group(2))
+        h.send_response(206 if part else 200)
+        h.send_header("Content-Type", ctype)
+        h.send_header("Accept-Ranges", "bytes")
+        h.send_header("Content-Length", str(end - start + 1))
+        if part:
+            h.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        for k, v in {**server.SECURITY_HEADERS, **extra}.items():
+            h.send_header(k, v)
+        h.end_headers()
+        f.seek(start)
+        left = end - start + 1
+        try:
+            while left > 0:
+                chunk = f.read(min(1 << 20, left))
+                if not chunk:
+                    break
+                h.wfile.write(chunk)
+                left -= len(chunk)
+        except (ConnectionError, OSError):
+            h.close_connection = True
+
+
+def _scenes(h):
+    data_dir = os.path.dirname(os.path.abspath(h.store.path))
+    return Scenes(data_dir)
+
+
+# ---- Phase 4b group 2c: closer custom content online (studio/online.py reads Mod The Sims' listings; the page ranks
+# the cover pictures by SigLIP 2's picture half, MODEL below, and offers the closest; nothing goes in but by Add from
+# Mod The Sims). On since release "models-1" was published (15 Dec 2026); ONLINE_ON switches it off.
+ONLINE_ON = True
+# SigLIP 2 B/16 at 224 (Google, Apache 2.0), its picture half made into ONNX here, with 8-bit weights (MatMulNBits:
+# the sums stay in full precision; the same results as the full model, 0.9999 alike, in ONNX Runtime Web 1.31.1).
+# Fetched from the tracker's own GitHub release "models-1" (owner, 15 Dec 2026) when the player first uses Find online,
+# kept in <data>/studio/models, never kept or served unless it matches (credit: vendor/onnx/LICENSE-siglip2.txt).
+MODEL = {"name": "siglip2_b16_224_img_w8.onnx", "size": 107147842,
+         "sha256": "a090e1c6a4ea431a1c9c8ee121622e0f175a18249a135f2d01a4670844b4a6dd",
+         "url": "https://github.com/Albinoboy64/sims2-tracker/releases/download/models-1/siglip2_b16_224_img_w8.onnx"}
+_finders = {}
+_model_job = {"state": "idle"}
+
+
+def _finder(h):
+    from studio import online
+    root = _scenes(h).root
+    with _lock:
+        if root not in _finders:
+            _finders[root] = online.Finder(root)
+        return _finders[root]
+
+
+def model_path(h):
+    return os.path.join(_scenes(h).root, "models", MODEL["name"])
+
+
+def model_bytes(h):
+    """The matching model's bytes if it's here and is the one checked, else None."""
+    path = model_path(h)
+    try:
+        with open(path, "rb") as f:
+            data = f.read(MODEL["size"] + 1)
+    except OSError:
+        return None
+    if len(data) != MODEL["size"] or not MODEL["sha256"] or hashlib.sha256(data).hexdigest() != MODEL["sha256"]:
+        return None
+    return data
+
+
+def installed_pages(h, hood_key):
+    """The Mod The Sims pages (numbers) whose files are in this game's Downloads folder, from the record the Custom
+    content page keeps of where each file came from (Add from Mod The Sims, Keep, or linked by hand). A file taken out
+    since (Undo, or deleted) no longer counts."""
+    import ccsources
+    m = re.match(r"(\d+)~", hood_key or "")
+    game = _game_of(h, hood_key) if m else None
+    if not game:
+        return []
+    dl = os.path.abspath(discovery.downloads_of(game))
+    out = set()
+    for rel, e in ccsources.Sources(os.path.dirname(os.path.abspath(h.store.path))).all(int(m.group(1))).items():
+        path = os.path.abspath(os.path.join(dl, str(rel)))
+        if isinstance(e, dict) and type(e.get("page")) is int and path.startswith(dl + os.sep) and os.path.isfile(path):
+            out.add(e["page"])
+    return sorted(out)
+
+
+def online_find(h, qs):
+    from studio import online
+    kind, sex, age = qs.get("kind", [""])[0], qs.get("sex", [""])[0], qs.get("age", ["a"])[0] or "a"
+    if (kind, sex) not in online.LISTINGS or age not in online.ATS_AGES:
+        raise Bad("bad request")
+    fd = _finder(h)
+    hood = qs.get("hood", [""])[0]
+    return {"on": ONLINE_ON, "job": fd.view(), "items": fd.items(kind, sex, age), "model": os.path.isfile(model_path(h)),
+            "model_job": dict(_model_job), "model_mb": round(MODEL["size"] / 1e6),
+            "installed": installed_pages(h, hood) if hood else []}
+
+
+_trials = {}   # studio root -> the open try's planner and keys
+
+
+def trial_for(h, planner, game):
+    """(block B) The open try's planner and its items' keys ({key: [kind, Mod The Sims number]}), made once a try and
+    again when the main index changes; None without a try ready. Reading a few packages takes a moment."""
+    import face3d
+    fd = _finder(h)
+    t = fd.trial
+    if not t or t.get("state") != "ready":
+        return None
+    root = _scenes(h).root
+    work = planner.__dict__.setdefault("_work", threading.Lock())
+    with work:
+        planner.install.ready(discovery.downloads_of(game))
+        base = planner.install.idx
+        got = _trials.get(root)
+        if got and got["id"] == t["id"] and got["base"] is base:
+            return got
+        pkgs = [p for it in t["items"] for p in it["packages"]]
+        owner = {p: it["n"] for it in t["items"] for p in it["packages"]}
+        found = face3d._scan_packages([(p, True) for p in pkgs])
+        tp = face3d.trial_planner(planner, face3d.overlay_index(base, found, pkgs), "t%s-" % t["id"][-6:])
+        keys, meshless = {}, {}
+        for p in pkgs:
+            parts = found.get(p) or {}
+            for k in parts.get("gzps") or {}:
+                keys[k] = ["hair", owner[p]]
+            for k in parts.get("outfits") or {}:
+                v = tp.install.idx["outfits"].get(k)
+                if v and v[1] >= len(base.get("pkgs") or []) and not face3d.part_has_mesh(tp, v, k):
+                    meshless[owner[p]] = meshless.get(owner[p], 0) + 1   # (its mesh is another download's)
+                    continue
+                keys[k] = ["outfit", owner[p]]
+        got = {"id": t["id"], "base": base, "keys": keys, "meshless": meshless, "planner": tp}
+        _trials[root] = got
+        return got
+
+
+def trial_texture(h, tid):
+    """A texture the open try's drawing pointed to (ids "t<try>-..."), or None."""
+    got = _trials.get(_scenes(h).root)
+    return got["planner"].texture(tid) if got and tid.startswith("t%s-" % got["id"][-6:]) else None
+
+
+def online_try(h, qs):
+    fd = _finder(h)
+    out = {"job": fd.try_view(), "keys": {}, "meshless": {}, "installed": installed_pages(h, qs.get("hood", [""])[0])}
+    game = _game_of(h, qs.get("hood", [""])[0])
+    planner = h._get_planner()
+    if game and fd.trial and fd.trial.get("state") == "ready" and h._planner_ready(planner):
+        tr = trial_for(h, planner, game)
+        out["keys"], out["meshless"] = tr["keys"], tr["meshless"]
+    return out
+
+
+def online_try_start(h, body):
+    if set(body) - {"kind", "numbers", "who"} or body.get("kind") not in ("hair", "clothes") or not isinstance(body.get("numbers"), list) \
+            or not re.fullmatch(r"[ptcyae][fm]", str(body.get("who", "af"))):
+        raise Bad("bad request")
+    if not ONLINE_ON:
+        return {"error": "Finding custom content online isn't switched on yet."}
+    from studio import online
+    try:
+        return {"job": _finder(h).try_start(body["kind"], body["numbers"], body.get("who", "af"))}
+    except online.Busy as e:
+        return {"error": str(e)}
+    except ValueError:
+        raise Bad("bad request") from None
+
+
+def online_try_clear(h):
+    _trials.pop(_scenes(h).root, None)
+    return {"job": _finder(h).try_clear()}
+
+
+def model_get(h):
+    """(the player's click) Fetches the matching model in the background; the panel follows model_job."""
+    from studio import online
+    import savebackup
+    if not ONLINE_ON:
+        return {"error": "Finding custom content online isn't switched on yet."}
+    path = model_path(h)
+    with _lock:
+        if _model_job.get("state") == "running":
+            return {"model_job": dict(_model_job)}
+        if os.path.isfile(path):
+            return {"model_job": {"state": "done"}}
+        try:
+            savebackup.check_space(os.path.dirname(os.path.dirname(path)), MODEL["size"], "the picture-matching model")
+        except ValueError as e:
+            return {"error": str(e)}
+        _model_job.clear()
+        _model_job.update(state="running", progress=0.0, error="")
+
+    def run():
+        try:
+            online.fetch_model(MODEL, path, progress=lambda p: _model_job.update(progress=round(p, 3)))
+            _model_job.update(state="done", progress=1.0)
+        except ValueError as e:
+            _model_job.update(state="error", error=str(e))
+        except OSError:
+            _model_job.update(state="error", error="GitHub couldn't be reached. Check the internet connection and try again.")
+        except Exception:  # noqa: BLE001
+            log.exception("Studio: getting the picture-matching model failed")
+            _model_job.update(state="error", error="Something went wrong. The details are in tracker.log.")
+    threading.Thread(target=run, name="online-model", daemon=True).start()
+    return {"model_job": dict(_model_job)}
+
+
+def online_start(h, body):
+    from studio import online
+    kind, sex = body.get("kind"), body.get("sex")
+    if (kind, sex) not in online.LISTINGS or not isinstance(body.get("pages", 0), int) or set(body) - {"kind", "sex", "pages", "places", "age"} \
+            or not isinstance(body.get("places", False), bool) or body.get("age", "a") not in online.ATS_AGES:
+        raise Bad("bad request")
+    if not ONLINE_ON:
+        return {"error": "Finding custom content online isn't switched on yet."}
+    try:
+        return {"job": _finder(h).start(kind, sex, body.get("pages") or None, body.get("places", False), body.get("age", "a"))}
+    except online.Busy as e:
+        return {"error": str(e)}
+
+
+# ---- 0.73b: a photo Sim into the game as a saved Sim (studio/savedsim.py; written only by dbpf_write.MadeFolder) ----
+_saved_world = {"key": None, "world": None}
+
+
+def _game_running():
+    import server
+    return server.running_game() is not None
+
+
+def _ingame_place(h, sc, hood_key):
+    """(game folder, its install, MadeFolder) for the neighbourhood's game; Bad if it can't be found. Each game folder
+    keeps its own record of what was made, in <data>/studio/games/<id>."""
+    import discovery
+    import madefiles
+    from studio import dbpf_write
+    game = _game_of(h, hood_key)
+    if not game or not os.path.isdir(game):
+        raise Bad("the game's folder for this neighbourhood wasn't found")
+    install = discovery.install_for(game)
+    if not install:
+        raise Bad("the game that plays this neighbourhood wasn't found")
+    gid = madefiles.game_id(game)   # (the id madefiles reads the record under, so the two never drift apart)
+    made = dbpf_write.MadeFolder(discovery.downloads_of(game), os.path.join(sc.root, "games", gid), _game_running)
+    return game, install, made
+
+
+def _saved_sim_world(install, downloads):
+    """cc_check's world for saved Sims: the install's packages (savedsim.game_packages) and Downloads (none there if
+    the game has no Downloads folder). Kept while neither changes (each package's size and time), so a second saved
+    Sim doesn't wait for the game's 1,700 packages again; a world that couldn't read the game isn't kept. (Part 9) Nor
+    is one that couldn't open a file, or one a save has added to since (MadeFolder.save notes what it wrote there): after
+    an Undo, Downloads looks as it did, but that file has gone."""
+    from studio import cc_check, savedsim
+    pkgs = savedsim.game_packages(install)
+
+    import ccfolder   # (phase 5.5: the shared reading of Downloads, read again now, as this guards a write)
+    got = ccfolder.reading(downloads, fresh=True)
+
+    def stamp(paths, of=os.stat):
+        out = []
+        for p in paths:
+            try:
+                st = of(p)
+                out.append((p, st.st_size, st.st_mtime_ns))
+            except OSError:
+                out.append((p, -1, -1))
+        return tuple(out)
+    dl = sorted(p for p in got.files() if p.lower().endswith(".package"))
+    key = (os.path.normcase(install), os.path.normcase(downloads), stamp(pkgs), stamp(dl, got.stat))
+    with _lock:
+        if _saved_world["key"] == key and getattr(_saved_world["world"], "added", 0) == _saved_world.get("added"):
+            return _saved_world["world"]
+    world = cc_check.World.from_install(pkgs, downloads if os.path.isdir(downloads) else "")
+    if world.game_read and world.premade_parts and not world.game_unreadable and not world.downloads_unreadable:
+        with _lock:
+            _saved_world.update(key=key, world=world, added=getattr(world, "added", 0))
+    return world
+
+
+def photo_sims_in_game(h, sc, hood_key):
+    """The photo Sims the tracker put into this neighbourhood's game (not undone): [{file, tag, what, made, needs}]."""
+    from studio import dbpf_write
+    try:
+        _, _, made = _ingame_place(h, sc, hood_key)
+        m = made.manifest()
+    except dbpf_write.Refused as e:
+        return {"sims": [], "error": str(e)}
+    except Bad:
+        return {"sims": []}
+    # every one still there, also a damaged or unfinished save (so its Undo shows): pending ones only while the file is
+    out = [{"file": r["file"], "tag": r.get("tag"), "what": r.get("what"), "made": r.get("made"), "state": r["state"],
+            "needs": len(r.get("needs_downloads") or [])}
+           for r in m["made"] if r.get("place") == "savedsims" and not r.get("undone")
+           and (r["state"] != "pending" or os.path.isfile(os.path.join(made.saved_sims, r["file"])))]
+    return {"sims": out, "extra": EXTRA_SHAPE_IN_GAME}   # (Phase 4b, 2b: whether an extra face shape goes in, for the page's warning)
+
+
+MADE_TONE_IN_GAME = True   # (17 Dec 2026: a photo Sim wearing a skin tone made in Studio goes in wearing it, not
+# the nearest game tone; on since 18 Dec after its Legacy copy test: listed in the Sim Bin wearing it, a child made
+# from two of them wore it, kept through Create-a-Sim's teen and elder, moved in, saved and loaded)
+
+
+def _made_tone(planner, spec, downloads=None):
+    """The family of the Studio-made skin tone a photo Sim wears, if Put in the game should write it
+    (MADE_TONE_IN_GAME), or None: the game's own tones, a Downloads tone and an undone one go in as the nearest game
+    tone, as before. (Sitting, 18 Dec) Downloads is read into the 3D index first: a tone made a moment ago isn't in it
+    yet, and the Sim went in wearing a game tone without a word."""
+    from studio import savedsim
+    guid = str(spec.get("skin") or "").lower()
+    if not MADE_TONE_IN_GAME or spec.get("fmt") != PHOTO_FORMAT or not re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", guid) \
+            or re.fullmatch(r"0000000[0-6]-0000-0000-0000-000000000000", guid):
+        return None
+    try:
+        if downloads:
+            planner.install.ready(downloads)
+        savedsim.made_tone_parts(planner, guid, {})
+    except (savedsim.Cannot, OSError, ValueError):
+        return None
+    return guid
+
+
+def photo_sim_into_game(h, sc, body):
+    """Make the photo Sim body["id"] as a saved Sim and save it into the game's SavedSims folder (the player's
+    click, with the game closed: MadeFolder.save checks that, checks the package and writes it safely)."""
+    from studio import dbpf_write, savedsim
+    sid, age = body.get("id"), body.get("age") or None
+    if not isinstance(sid, str) or not re.fullmatch(r"[0-9a-f]{16}", sid) or (age is not None and age not in savedsim.AGES):
+        raise Bad("bad request")
+    spec = next((x for x in sc.photo_sims()["sims"] if x["id"] == sid), None)
+    if spec is None:
+        raise Bad("that photo Sim isn't one the Studio knows")
+    planner = h._get_planner()
+    if not h._planner_ready(planner) or planner.game_faces() is None:
+        return {"error": "Couldn't put them in the game: the game's 3D files aren't read yet. Try again in a moment."}
+    game, install, made = _ingame_place(h, sc, body.get("hood", ""))
+    if _game_running():
+        return {"error": "Couldn't put them in the game: The Sims 2 is open. Close the game, then try again."}
+    if not EXTRA_SHAPE_IN_GAME:   # (Phase 4b, 2b: the extra shape stays in Studio until it's been tested in the game)
+        spec = {k: v for k, v in spec.items() if k != "xs"}
+    spec = _details_spec(spec)
+    names, extra, made_now = _photo_names, {}, None
+
+    def failed(msg):
+        """(short sitting, 16 Dec) the Sim didn't go in: face details made for them just now come out again (Undo)."""
+        if made_now:
+            try:
+                made.undo(made_now, "downloads")
+            except dbpf_write.Refused:
+                pass   # (still recorded, so the made list's Undo can take it out)
+        return {"error": msg}
+    if DETAILS_IN_GAME:   # (Phase 4b, 2b: marks and age lines as the Sim's own make-up, in the blush place)
+        from studio import makeup
+        try:
+            fam, made_now = _details_into_game(planner, install, made, spec)
+        except (makeup.MakeupError, dbpf_write.Refused) as e:
+            return {"error": "Couldn't put them in the game: their face details couldn't be made: %s." % e}
+        spec = {k: v for k, v in spec.items() if k not in ("agel", "marks")}
+        if fam:
+            # (Sitting A, 16 Dec) the 3D index must hold the file just made, or the saved Sim is written without it
+            # and loads with no face details: read Downloads again now (only new or changed files are read)
+            planner.install.ready(made.downloads)
+            if not planner.overlay_layer(fam, 3, spec["sex"]):
+                return failed("Couldn't put them in the game: their face details were made but couldn't be found "
+                              "again in Downloads. Try again in a moment.")
+            def names(sp, stage, fam=fam):
+                out = _photo_names(sp, stage)
+                got = planner.overlay_layer(fam, stage, sp["sex"]) if stage in (1, 2, 3, 4) else None
+                if not got:
+                    return out
+                extra[got[0]] = fam
+                blush = set(photo_makeup().get("blush") or {})
+                rest = [x for x in out[2:] if x not in blush]
+                return out[:2] + [got[0]] + rest
+    try:
+        try:
+            tone = _made_tone(planner, spec, made.downloads)
+            got = savedsim.make(planner, install, spec, names, age, **({"extra_families": extra} if names is not _photo_names else {}),
+                                **({"skin_tone": tone} if tone else {}))   # (filled as the layers are named)
+        except savedsim.Cannot as e:
+            return failed("Couldn't put them in the game: %s." % e)
+        world = _saved_sim_world(install, made.downloads)
+        stem, n = got["file"], 2
+        while os.path.lexists(os.path.join(made.saved_sims, stem + ".package")):
+            stem, n = "%s %d" % (got["file"], n), n + 1
+        try:
+            rec = made.save(stem, got["raw"], world, "the saved Sim “%s”" % spec["name"], place="savedsims", tag=sid)
+        except dbpf_write.Refused as e:
+            return failed(str(e))
+    except BaseException:   # (anything unexpected: their face details don't stay behind either; audit 20 Dec)
+        failed("")
+        raise
+    # (details: their face details' file, so a family put in together can take it out again with them)
+    return {"file": rec["file"], "age": got["age"], "held": got["held"], "kept_clothes": got["kept_clothes"],
+            "needs": len(rec.get("needs_downloads") or []), **({"made_tone": True} if tone else {}),
+            **({"details": made_now} if made_now else {})}
+
+
+def photo_sim_out_of_game(h, sc, body):
+    """Undo: the saved Sim's file moved out of SavedSims into the tracker's data folder (never deleted)."""
+    from studio import dbpf_write
+    _, _, made = _ingame_place(h, sc, body.get("hood", ""))
+    try:
+        made.undo(body.get("file"), "savedsims")
+    except dbpf_write.Refused as e:
+        return {"error": str(e)}
+    return {"ok": True}
+
+
+# (0.76) The player's own songs into the game's stations. The page sends a song in pieces (a request body holds at most
+# 4 MB) into <data>/studio/gamesong.part, then asks for it to go into a station; the part file is removed after.
+SONG_PART = "gamesong.part"
+
+
+def _song_part(sc):
+    return os.path.join(sc.root, SONG_PART)
+
+
+def game_song_piece(sc, body):
+    """Add one piece of the song being sent (at the offset the page says; 0 starts again)."""
+    from studio import gamemusic
+    at, total, b64 = body.get("at"), body.get("total"), body.get("b64")
+    if not isinstance(at, int) or not isinstance(total, int) or not isinstance(b64, str) or isinstance(at, bool) \
+            or not 0 <= at < total <= gamemusic.MAX_SONG or len(b64) > MAX_BODY:
+        raise Bad("bad request")
+    try:
+        piece = base64.b64decode(b64, validate=True)
+    except ValueError:
+        raise Bad("that isn't part of a song") from None
+    if not piece or at + len(piece) > total:
+        raise Bad("that piece doesn't fit the song")
+    path = _song_part(sc)
+    with _lock:
+        os.makedirs(sc.root, exist_ok=True)
+        have = os.path.getsize(path) if os.path.isfile(path) else 0
+        if at == 0:
+            have = 0
+        elif at != have:
+            raise Bad("a piece of the song went missing. Choose it again")
+        with open(path, "r+b" if at else "wb") as f:
+            f.seek(at)
+            f.write(piece)
+            f.truncate()
+    return {"have": at + len(piece)}
+
+
+def game_songs(h, sc, hood_key):
+    """The game's stations and the songs the tracker put in them (not undone): {stations, songs}."""
+    from studio import dbpf_write, gamemusic
+    try:
+        _, _, made = _ingame_place(h, sc, hood_key)
+    except Bad as e:
+        return {"stations": [], "songs": [], "error": "Couldn't find the game's music: %s. Open a neighbourhood first." % e}
+    stations = [{"key": k, "name": t} for k, t in gamemusic.stations(made.music)]
+    try:
+        m = made.manifest()
+    except dbpf_write.Refused as e:
+        return {"stations": stations, "songs": [], "error": str(e)}
+    names = dict(gamemusic.STATIONS)
+    songs = [{"file": r["file"], "station": r["station"], "station_name": names.get(r["station"], r["station"]),
+              "what": r.get("what"), "made": r.get("made"), "state": r["state"],
+              "id": str(r.get("sha256") or "")[:16]}   # (Phase 5, P9: "radio:<id>" plays it in Scene and the video editor)
+             for r in m["made"] if r.get("place") == "music" and not r.get("undone")
+             and (r["state"] != "pending" or os.path.isfile(os.path.join(made.music, r["station"], r["file"])))]
+    return {"stations": stations, "songs": songs}
+
+
+RADIO_ID = re.compile(r"[0-9a-f]{16}")
+
+
+def radio_song(h, sc, sid):
+    """(Phase 5, P9) A song the tracker put on a game's radio, for Scene's music and the video editor ("radio:<id>",
+    the start of its SHA-256): (content type, path) from the record of the game folder of any copy of the game the
+    tracker knows (place "music", not undone, the file still the size written). Read only; Bad if it isn't there."""
+    import madefiles
+    from studio import gamemusic
+    if not isinstance(sid, str) or not RADIO_ID.fullmatch(sid):
+        raise Bad("bad request")
+    data = os.path.dirname(sc.root)
+    for inst in h.store.instances():
+        game = inst.get("path") or ""
+        for r in madefiles.all_made(data, game):
+            if r.get("place") != "music" or r.get("undone") or not str(r.get("sha256") or "").startswith(sid) \
+                    or not gamemusic.STATION.fullmatch(str(r.get("station") or "")):
+                continue
+            if not isinstance(r.get("file"), str) or os.path.basename(r["file"]) != r["file"]:
+                continue   # (only a plain file name in its station's folder)
+            p = os.path.join(game, "Music", r["station"], r["file"])
+            try:
+                size = os.path.getsize(p)
+            except OSError:
+                continue
+            if size == r.get("size") and 0 < size <= gamemusic.MAX_SONG:
+                return ("audio/wav" if p.lower().endswith(".wav") else "audio/mpeg"), p
+    raise Bad("that song isn't on the game's radio any more")
+
+
+def game_song_in(h, sc, body):
+    """Put the song sent in pieces into a station of the neighbourhood's game (the player's click, game closed)."""
+    from studio import dbpf_write, gamemusic
+    station, total, name = body.get("station"), body.get("total"), body.get("name")
+    if not isinstance(station, str) or not gamemusic.STATION.fullmatch(station) or not isinstance(total, int) \
+            or isinstance(total, bool) or not 0 < total <= gamemusic.MAX_SONG:
+        raise Bad("bad request")
+    _, _, made = _ingame_place(h, sc, body.get("hood", ""))
+    if _game_running():
+        return {"error": "Couldn't put it in the game: The Sims 2 is open. Close the game, then try again."}
+    path = _song_part(sc)
+    try:
+        with open(path, "rb") as f:
+            raw = f.read(gamemusic.MAX_SONG + 1)
+    except OSError:
+        return {"error": "Couldn't put it in the game: the song wasn't all sent. Choose it again."}
+    if len(raw) != total:
+        return {"error": "Couldn't put it in the game: the song wasn't all sent. Choose it again."}
+    try:
+        kind, seconds = gamemusic.check_song(raw)
+    except gamemusic.SongError as e:
+        return {"error": "Couldn't put it in the game: %s." % e}
+    title = re.sub(r"[^A-Za-z0-9 _-]+", " ", name if isinstance(name, str) else "")
+    title = re.sub(r" {2,}", " ", title).strip()[:50].strip() or "A song"
+    stem, n = "Sims 2 Tracker " + title, 2
+    while os.path.lexists(os.path.join(made.music, station, "%s.%s" % (stem, kind))):
+        stem, n = "Sims 2 Tracker %s %d" % (title, n), n + 1
+    try:
+        rec = made.save_song("%s.%s" % (stem, kind), raw, station, "the song “%s”" % title)
+    except dbpf_write.Refused as e:
+        return {"error": str(e)}
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+    return {"file": rec["file"], "station": station, "station_name": dict(gamemusic.STATIONS).get(station, station),
+            "seconds": round(seconds)}
+
+
+def game_song_out(h, sc, body):
+    """Undo: the song moved out of the station's folder into the tracker's data folder (never deleted)."""
+    from studio import dbpf_write
+    _, _, made = _ingame_place(h, sc, body.get("hood", ""))
+    try:
+        made.undo(body.get("file"), "music", body.get("station") if isinstance(body.get("station"), str) else None)
+    except dbpf_write.Refused as e:
+        return {"error": str(e)}
+    return {"ok": True}
+
+

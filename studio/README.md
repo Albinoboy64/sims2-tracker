@@ -2214,6 +2214,10 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   info). Scenes are JSON in `<data>\studio\scenes`, checked against a fixed layout (`check_scene`) on the way in and
   out; deleting moves a file to `<data>\studio\removed` (Undo puts it back). Requests up to 4 MB (a scene of 64 posed
   Sims is about 1.5 MB).
+- `server_parts/`: the rest of the Studio server, one file per area (lot reading, Lot check, lot objects, moves,
+  scenes, photo Sims, into the game, Make for the game, sharing, lot bin and furniture, Lot maker, routes). Since
+  8.30 `studio_server.py` runs them into its own namespace in the order of `SERVER_PARTS`, so every name is still
+  `studio_server.<name>`; a new name in a part is used from other parts without importing.
 - `server.py` touch points: the optional import, two lines that hand `/studio/` and `/api/studio/` over, the larger
   body limit for those routes, `studio` in `/api/status`, and the `--studio` switch.
 - `index.html` touch point: `studioBoot` loads `web/shell.js` when `/api/status` says Studio is on.

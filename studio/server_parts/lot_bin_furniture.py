@@ -1,0 +1,559 @@
+# Sims 2 Tracker Studio's server: lots into the lot bin, tables from sizes and decor from a photo.
+# One of the files studio/studio_server.py runs into its own namespace, in the order of SERVER_PARTS, so every
+# name here is still studio_server.<name>, as it was before the server was split into parts (8.30).
+
+# ---------------------------------------------------------------- (Phase 6) the Lot maker
+# Stage 2: an empty lot of any size the game has a template for, into the game's lot bin (studio/lots.py), through
+# MadeFolder.save's place "lotcatalog": the game closed, checked twice against the template it was made from, the
+# lowest free cx_ number, recorded, Undo, Changes to your game. Shown and checked now; saved only after Phase 6's first
+# sitting (S1) has shown the bin lists it, places it and the lot loads.
+LOTS_IN_GAME = True   # (switched on in 8.05: Sitting 1 part C, 16 Dec, the bin listed six made lots, placed and loaded)
+# Stage 2b: one room of ordinary walls with a floor (studio/lotwalls.py), on flat ground clear of the edges (lotwalls.safe_area). Its
+# own switch: on only once the sitting has loaded such a lot, its rooms lit and scored. Stage 3's builder rides on it
+# for ground-floor walls, floors and paint (Sitting 1 parts D and E); roofs and an upstairs keep their own switches.
+ROOMS_IN_GAME = True
+# Stage 3b roofs (Sitting 1 part F) and stage 3's second storey (part G): off until their part of the sitting.
+ROOFS_IN_GAME = True   # (switched on in 8.23: the 19 Dec night sitting set the game's own gable beside ours; both show
+# and hide alike in every view: drawn with the Roof tool or one floor up with walls up, hidden on the ground floor)
+UPSTAIRS_IN_GAME = True   # (switched on in 8.26: on 20 Dec, B2 made in 8.25 took the game's stairs and a one-Sim family and
+# saved with him outside, downstairs and upstairs; the earlier hangs were the part order fixed in 8.25, r99)
+# (18 Dec 2026) Building on the gently uneven ground of the game's home templates: the lot is built on ground levelled
+# under its walls, floors and roofs as Build mode levels it (lotwalls.level_ground, r33 and r68), up to lotwalls.STEEP,
+# for the plan, its 3D view, Check and Scene alike. Off, a lot that needed levelling waits to go in the game (the lot
+# bin, with a family, or as a Sims2Pack) and only perfectly flat lots go in. On once a sitting has placed a levelled lot
+# from the bin and seen its walls stand on the ground, nothing floating or buried, and Build mode add to it.
+LEVEL_GROUND_IN_GAME = True   # (switched on in 8.24: on 19 Dec late a levelled lot placed from the bin stood on the
+# ground; Build mode added a wall and floor beside it, and all of it came back after saving and reopening)
+# The four community sizes (4 x 5, 5 x 4, 5 x 5, 6 x 3) whose templates were saved from a played lot: offered once
+# lots.without_leftovers takes out what that lot left (r25), after a sitting has placed and opened one of each.
+LEFTOVER_SIZES_IN_GAME = True   # (switched on in 8.22: one of each placed from the bin in Strangetown and opened, 19 Dec)
+ROOM_WALL, ROOM_FLOOR = "2cd905d3", "8d5b8978"
+ROOF_COVERING = "2cdcc1f8"   # (Gray Slate, the covering "S3b roofs 2" passed with in the game, 17 Dec. Covering 0 drew
+# only the gable ends on a made lot, 18 Dec; the cause isn't settled, as 105 of the game's own lot files store 0 on every
+# roof row and the game writes 0 itself (r94). Neutral Slate, 0cdcc049, is the game's own default look if wanted.)
+LOT_MOST_WALLS, LOT_MOST_FLOORS, LOT_MOST_ROOFS = 4000, 3600, 64
+# Stage 4: doors, windows and one-tile things copied from the game's own bin lots (studio/lotthings.py). Its own switch:
+# on only once the sitting's S10 has seen a copied door and window cut their walls and Sims walk through.
+THINGS_IN_GAME = True   # (switched on in 8.23: on 19 Dec a copied Base door cut its wall, gave the game's own door menu
+# and a Sim walked in and out through it)
+# (r36) things of more than one object (Base doors, most windows, beds, sofas, desks) copied whole: every part, only
+# the lead's object record. Its own switch, on only once a sitting has seen them work from both sides in the game;
+# off, only one-part things are offered.
+MULTI_PART_THINGS_IN_GAME = True   # (switched on in 8.23: the two-part door above, and a two-tile bath with a short end
+# against a wall shown, used and kept through save and reload on 19 Dec; lotthings.END_WALL keeps baths that way)
+LOT_MOST_THINGS = 200
+LOT_THING_KEY = re.compile(r"([A-Za-z0-9]{1,12})/(\d{8})/(\d{1,5})")   # (pack folder / bin lot number / its set's lead)
+LOT_THING_SKIP = re.compile(r"(staircase|chimney|nullmodel|plumbob|mailbox|placeholder|fence|pool|column)")
+LOT_ROOF_SHAPES = ("gable", "hipped", "tall")   # (stage 3b: lotwalls.ROOF_SHAPES)     # (stage 3: the builder's plan, at most a 6 x 6 lot's worth)   # ("Paste" Paint and "Snow-Blind White" Carpet, both base game)
+
+
+def _lot_held(room):
+    """What in a lot request still waits for its test in the game, as the words for "... go in the game only after
+    they've been tested in it", or "" if nothing does. room is _lot_ask's: None, a stage 2b room or {"plan": ...}."""
+    if not LOTS_IN_GAME:
+        return "lots"
+    if not room:
+        return ""
+    if not ROOMS_IN_GAME:
+        return "lots with walls or floors"
+    plan = room.get("plan") or {}
+    if plan.get("roofs") and not ROOFS_IN_GAME:
+        return "roofs"
+    if not UPSTAIRS_IN_GAME and (any(len(x) == 7 and x[6] == 1 for x in plan.get("walls", []))
+                                 or any(len(x) == 4 and x[3] == 1 for x in plan.get("floors", []))
+                                 or any(len(x) == 6 and x[5] == 1 for x in plan.get("roofs", []))
+                                 or any(x[4] == 1 for x in plan.get("things", []))):
+        return "upstairs rooms"
+    if plan.get("things") and not THINGS_IN_GAME:
+        return "doors, windows and things"
+    return ""
+
+
+def _lot_place(h, sc, hood):
+    """(game folder, install, MadeFolder, {(kind, width, depth): template path}); Bad when the game isn't found."""
+    from studio import lots
+    game, install, made = _ingame_place(h, sc, hood)
+    return game, install, made, lots.templates(install)
+
+
+def _lot_parts(path):
+    """A template's parts (lots.template_parts), kept while the file is unchanged."""
+    from studio import lots
+    st = os.stat(path)
+    key = (os.path.normcase(path), st.st_size, st.st_mtime_ns)
+    with _lock:
+        got = _LOT_PARTS.get(key)
+    if got is None:
+        got = lots.template_parts(path)
+        with _lock:
+            if len(_LOT_PARTS) >= 64:
+                _LOT_PARTS.clear()
+            _LOT_PARTS[key] = got
+    return lots.without_leftovers(got) if LEFTOVER_SIZES_IN_GAME else got
+
+
+_LOT_PARTS = {}
+
+
+_LOT_OFFERS = {}
+
+
+def _lot_bin_files(install):
+    """{(pack, number): path} of the game's own bin lots, every pack's (TSData\\Res\\UserData\\LotCatalog)."""
+    out = {}
+    for pack in sorted(os.listdir(install)) if os.path.isdir(install) else ():
+        folder = os.path.join(install, pack, "TSData", "Res", "UserData", "LotCatalog")
+        for name in sorted(os.listdir(folder)) if re.fullmatch(r"[A-Za-z0-9]{1,12}", pack) and os.path.isdir(folder) else ():
+            m = re.fullmatch(r"cx_(\d{8})\.package", name, re.I)
+            if m:
+                out[(pack, m.group(1))] = os.path.join(folder, name)
+    return out
+
+
+def _lot_bin_parts(path):
+    """A shipped bin lot's parts (type, group, instance, instance-high, bytes), read whole."""
+    import dbpf
+    with open(path, "rb") as f:
+        raw = f.read()
+    p = dbpf.Package(path, raw)
+    return [(e[0], e[1], e[2], e[3], p.data(e)) for e in p.entries]
+
+
+_OBJD_TILES = {}
+
+
+def _objd_tiles(install):
+    """{GUID: lotthings.multi_tile} of the object definitions (OBJD) in every pack's objects package
+    (TSData\\Res\\Objects\\objects.package, and a stuff pack's TSData\\Res\\StuffPack\\Objects\\SPObjects.package), so
+    lotthings.offers can tell a lot's live state record from a dead object's leftover (r101). Kept for the files as
+    they are; an unreadable package is left out."""
+    import dbpf
+    from studio import lotthings, measured
+    files = []
+    for pack in sorted(os.listdir(install)) if os.path.isdir(install) else ():
+        for f in (os.path.join(install, pack, "TSData", "Res", "Objects", "objects.package"),
+                  os.path.join(install, pack, "TSData", "Res", "StuffPack", "Objects", "SPObjects.package")):
+            if re.fullmatch(r"[A-Za-z0-9]{1,12}", pack) and os.path.isfile(f):
+                files.append(f)
+    key = tuple((f, os.path.getsize(f), os.path.getmtime(f)) for f in files)
+    with _lock:
+        if _OBJD_TILES.get("key") == key:
+            return _OBJD_TILES["got"]
+    got = {}
+    for f in files:
+        try:
+            p = dbpf.Package(f)
+            for e in p.of_type(measured.T_OBJD):
+                d = p.data(e)
+                if len(d) >= 88:
+                    got.setdefault(measured.guid_of(d), lotthings.multi_tile(d))
+        except (OSError, ValueError, struct.error, dbpf.Damaged):
+            continue
+    with _lock:
+        _OBJD_TILES.clear()
+        _OBJD_TILES.update(key=key, got=got)
+    return got
+
+
+def _lot_offers(install):
+    """{key: {"kind", "model", "guid", "version", "path", "lead"}} of the things the game's own bin lots can give
+    (lotthings.offers; LOT_THING_SKIP's kinds left out: stairs, chimneys and the like need more than one tile or the
+    game's own tools), kept for the files as they are. Reading all 69 takes a few seconds."""
+    import dbpf
+    from studio import lotthings
+    files = _lot_bin_files(install)
+    key = (MULTI_PART_THINGS_IN_GAME,) + tuple(sorted((k, os.path.getsize(f), os.path.getmtime(f)) for k, f in files.items()))
+    with _lock:
+        if _LOT_OFFERS.get("key") == key:
+            return _LOT_OFFERS["got"]
+    got, tiles = {}, _objd_tiles(install)
+    for (pack, num), f in sorted(files.items()):
+        try:
+            offered = lotthings.offers(_lot_bin_parts(f), MULTI_PART_THINGS_IN_GAME, tiles)
+        except (OSError, ValueError, struct.error, dbpf.Damaged, lotthings.Bad):
+            continue
+        for lead, o in offered.items():
+            if not LOT_THING_SKIP.search(o["model"]):
+                got["%s/%s/%d" % (pack, num, lead)] = {"kind": o["kind"], "model": o["model"], "guid": o["guid"],
+                                                       "version": o["version"], "path": f, "lead": lead,
+                                                       "parts": o["parts"], "direction": o["direction"]}
+    with _lock:
+        _LOT_OFFERS.clear()
+        _LOT_OFFERS.update(key=key, got=got)
+    return got
+
+
+def _lot_version(parts):
+    from studio import lotthings
+    raw = next((p[4] for p in parts if p[0] == lotthings.T_OBJM and p[2] == 1), None)
+    return lotthings.read_objm(raw)["version"] if raw else 0
+
+
+# ---- (Phase 6 stage 5) tables from their sizes: a copy of one of the game's tables, its code byte for byte (the owner's
+# narrow exception), a new GUID and group clash-checked, a shape of the player's sizes (studio/measured.py)
+MEASURED_IN_GAME = True   # (switched on in 8.23: a made end table listed in Buy mode at its price, took a lamp on its
+                          # top as the game's own end table does, and both came back after saving and reopening the lot, 19 Dec)
+# (Phase 6 stage 6) decor from a photo: its own switch, on once a sitting had bought one and seen it saved and reloaded
+DECOR_IN_GAME = True   # (switched on in 8.24: a made jug listed under Sculptures at its price, put down on a lot,
+                       # and still there after saving and a full restart of the game, 19 Dec late)
+
+
+def _table_source(planner, install):
+    """measured.GameSource for this install, kept on the planner while its index and the install are the same."""
+    from studio import measured
+    with _lock:
+        got = getattr(planner, "_s2t_tables", None)
+        if got and got[0] is planner.install.idx and got[1] == install:
+            return got[2]
+    src = measured.GameSource(planner, install)
+    with _lock:
+        planner._s2t_tables = (planner.install.idx, install, src)
+    return src
+
+
+def _table_asked(body):
+    """A made table's request checked before anything is read: Bad (a 400) for anything its page never sends."""
+    from studio import measured
+    if not isinstance(body, dict) or body.get("kind") not in measured.KINDS or body.get("base") not in measured.BASES \
+            or measured.KINDS[body["kind"]].get("family"):
+        raise Bad("bad request")
+    if not isinstance(body.get("hood", ""), str) or any(not isinstance(body.get(k), str) for k in ("top_finish", "frame_finish")):
+        raise Bad("bad request")
+    for k in ("width", "depth", "top", "leg", "price"):
+        if type(body.get(k)) not in (int, float):
+            raise Bad("bad request")
+    for k in ("name", "description", "top_picture", "frame_picture"):
+        if body.get(k) is not None and not isinstance(body.get(k), str):
+            raise Bad("bad request")
+
+
+def _table_picture(body, part):
+    """(256, 256, RGBA) of the player's picture for a finish of "photo" (a PNG data URL), measured.MeasuredError if
+    it's missing or isn't one."""
+    from studio import measured, paint
+    url = body.get(part + "_picture") or ""
+    if not url.startswith(DATA_PNG):
+        raise measured.MeasuredError("pick the part of your photo to use as its finish")
+    try:
+        got = paint.png_read(base64.b64decode(url[len(DATA_PNG):], validate=True))
+    except (ValueError, paint.PaintError):
+        raise measured.MeasuredError("the picture for its finish couldn't be read") from None
+    if got[:2] != (measured.PICTURE, measured.PICTURE):
+        raise measured.MeasuredError("the picture for its finish isn't %d by %d" % (measured.PICTURE, measured.PICTURE))
+    return got
+
+
+def _table_body(planner, body):
+    """The made table's choices from a request, the finishes as the game's floor textures; Bad for anything the page
+    never sends, measured.MeasuredError for a choice it can't take."""
+    from studio import measured
+    if body.get("kind") not in measured.KINDS or body.get("base") not in measured.BASES:
+        raise Bad("bad request")
+    out = {k: body.get(k) for k in ("width", "depth", "top", "leg", "base", "price")}
+    floors = {n for n, _ in (room_materials(planner) or {}).get("floors", [])}
+    for k in ("top_finish", "frame_finish"):
+        f = body.get(k)
+        if f == "photo":   # (stage 6: the player's own photo, a texture of its own)
+            out[k] = _table_picture(body, k[:-len("_finish")])
+            continue
+        tex = _cover_texture(planner, f) if isinstance(f, str) and f in floors else None
+        if not tex:
+            raise measured.MeasuredError("choose a finish for its top and its frame from the list")
+        out[k] = tex
+    for k in ("name", "description"):
+        if body.get(k) is not None and not isinstance(body.get(k), str):
+            raise Bad("bad request")
+    return out
+
+
+def tables_info(h, sc, qs):
+    """(Phase 6 stage 5) What a table can be made from: {kinds: [{key, label, height (cm)}], finishes: [[key, label]],
+    bases, sizes, price, tested}; {"error"} while the game's 3D files aren't read."""
+    from studio import measured
+    got = _make_ready(h, sc, qs.get("hood", [""])[0], "list the tables")
+    if isinstance(got, dict):
+        return got
+    planner, install, _ = got
+    heights = _table_source(planner, install).heights()
+    mats = room_materials(planner) or {}
+    return {"kinds": [{"key": k, "label": v["label"], "height": round(heights[k] * 100)} for k, v in measured.KINDS.items() if k in heights],
+            "finishes": mats.get("floors", []), "bases": list(measured.BASES), "sizes": measured.SIZE, "price": list(measured.PRICE),
+            "tested": MEASURED_IN_GAME}
+
+
+def _table_made(h, sc, body, doing):
+    """(planner, install, made, world, resources from measured.make) or {"error"}."""
+    from studio import measured
+    got = _make_ready(h, sc, body.get("hood", ""), doing)
+    if isinstance(got, dict):
+        return got
+    planner, install, made = got
+    world = _saved_sim_world(install, made.downloads)
+    src = _table_source(planner, install)
+    try:
+        choice = _table_body(planner, body)
+        groups = set(world.game_groups) | {(k >> 64) & 0xFFFFFFFF for k in world._dl}
+        res = measured.make(src.objects(), src.scene, body["kind"], choice, _make_title(body, "tables"),
+                            body.get("description") or "", world.object_guids | world.covering_guids, groups)
+    except measured.MeasuredError as e:
+        return {"error": "Couldn't %s: %s." % (doing, e)}
+    world.allow_objects(src.objects(), src.scene)
+    return planner, install, made, world, res
+
+
+def tables_check(h, sc, body):
+    """The made table, made and checked as Put in the game would check it, but not saved."""
+    from studio import cc_check, dbpf_write
+    _table_asked(body)
+    got = _table_made(h, sc, body, "check it")
+    if isinstance(got, dict):
+        return got
+    _, _, _, world, res = got
+    raw = dbpf_write.package_bytes(res["resources"])
+    rep = cc_check.check(raw, world)
+    import gamegate
+    facts = gamegate.inspect_bytes(raw)
+    return {"ok": rep.ok, "problems": rep.problems[:5], "size": len(raw), "resources": len(res["resources"]),
+            "height": round(res["height"] * 100), "cost": gamegate.cost([facts])["bytes"], "tested": MEASURED_IN_GAME}
+
+
+def tables_put(h, sc, body):
+    """Put the made table in Downloads, as make_into_game: the game closed, checked twice, recorded with Undo."""
+    from studio import dbpf_write
+    _table_asked(body)
+    if not MEASURED_IN_GAME:
+        return {"error": "Couldn't put it in the game: made tables wait for their test in the game first."}
+    if _game_running():
+        return {"error": "Couldn't put it in the game: The Sims 2 is open. Close the game, then try again."}
+    got = _table_made(h, sc, body, "put it in the game")
+    if isinstance(got, dict):
+        return got
+    _, _, made, world, res = got
+    raw = dbpf_write.package_bytes(res["resources"])
+    title = _make_title(body, "tables")
+    stem, n = "Sims 2 Tracker %s table" % title, 2
+    while os.path.lexists(os.path.join(made.folder, stem + ".package")):
+        stem, n = "Sims 2 Tracker %s table %d" % (title, n), n + 1
+    try:
+        rec = made.save(stem, raw, world, "the table “%s”" % title, kind="table")
+    except dbpf_write.Refused as e:
+        return {"error": str(e)}
+    return {"file": rec["file"], "kind": "table", "size": len(raw)}
+
+
+# ---- Phase 6 stage 6: decor from a photo (studio/photoshape.py makes the shape, measured.py the game object). The
+# optional photo-to-3D model (TripoSR, MIT; cgb/triposr-onnx-webgpu's export, its picture half with 8-bit weights) runs
+# in the page on the graphics card with ONNX Runtime Web's WebGPU build (MIT, 1.31.1 as vendor/onnx), fetched with it
+# rather than shipped (its .wasm, the asyncify build its WebGPU part loads, is 29 MB). Trial 16 Dec on this PC's RTX 4070: loaded in 2.6 s, a photo read in 1.0 s,
+# its 64-point grid in 1.1 s. Kept in <data>/studio/models/triposr, fetched on the player's click (the panel names the
+# model, its size, where it comes from and the licences first) from the tracker's own GitHub pre-release models-2
+# (the owner's choice, 16 Dec; published by the plan chat with the three licence files and credits), each file's size
+# and SHA-256 checked as online.fetch_model checks Find online's model.
+SHAPE_MODEL = [{"name": "triplane_q8.onnx", "size": 885712, "sha256": "7721f5a45e79e02de8c6e909c21fb8e922fd0b594038a8fc1cfefa42c79ad6d5"},
+               {"name": "triplane_q8.onnx.data", "size": 483785728, "sha256": "50bf9b1c1218dc2c7fb6051d0d2cb7a48a1c5f75cc86e67a9d0e09a931298e35"},
+               {"name": "decoder.onnx", "size": 173796, "sha256": "6ff43581f1d2b46aa61764c2729a8d33985b51cb6c8088cf36ffee3fd70355eb"},
+               {"name": "ort.webgpu.min.mjs", "size": 70742, "sha256": "329cd956772397a1aedd668e911195d39afefb182f6fc14aafa4f08ac8d8f379"},
+               {"name": "ort-wasm-simd-threaded.asyncify.mjs", "size": 53457, "sha256": "59cf781530e1a16df2a291d78798e3ec1152467edaec402d6f9599d85047c302"},
+               {"name": "ort-wasm-simd-threaded.asyncify.wasm", "size": 28747738, "sha256": "ca319e9539cd0f1e291cf56074760121eaf39650f5dbf84b6e52c07f4b2944ec"}]
+SHAPE_MODEL_URL = "https://github.com/Albinoboy64/sims2-tracker/releases/download/models-2/"
+_shape_model_seen = {}   # path -> (size, mtime) of a file whose hash matched
+_shape_job = {"state": "idle"}
+
+
+def _shape_model_path(h, name):
+    return os.path.join(_scenes(h).root, "models", "triposr", name)
+
+
+def _shape_file_ok(path, m):
+    """One of the model's files here and matching (hashed once while its size and time stay)."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return False
+    if st.st_size != m["size"]:
+        return False
+    if _shape_model_seen.get(path) == (st.st_size, st.st_mtime_ns):
+        return True
+    sha = hashlib.sha256()
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 22), b""):
+            sha.update(b)
+    if sha.hexdigest() != m["sha256"]:
+        return False
+    _shape_model_seen[path] = (st.st_size, st.st_mtime_ns)
+    return True
+
+
+def shape_model_here(h):
+    """Every file of the photo-to-3D model here and matching."""
+    return all(_shape_file_ok(_shape_model_path(h, m["name"]), m) for m in SHAPE_MODEL)
+
+
+def decor_model_get(h):
+    """(the player's click, after the panel's words on it) Fetches the photo-to-3D model's files that aren't here and
+    matching, in the background, from SHAPE_MODEL_URL; the panel follows "job"."""
+    from studio import online
+    import savebackup
+    if not SHAPE_MODEL_URL:
+        return {"error": "The photo-to-3D model isn't offered yet."}
+    with _lock:
+        if _shape_job.get("state") == "running":
+            return {"job": dict(_shape_job)}
+        if shape_model_here(h):
+            return {"job": {"state": "done"}}
+        want = [m for m in SHAPE_MODEL if not _shape_file_ok(_shape_model_path(h, m["name"]), m)]
+        try:
+            savebackup.check_space(os.path.dirname(os.path.dirname(_shape_model_path(h, "x"))), sum(m["size"] for m in want), "the photo-to-3D model")
+        except ValueError as e:
+            return {"error": str(e)}
+        _shape_job.clear()
+        _shape_job.update(state="running", progress=0.0, error="")
+    total, done = sum(m["size"] for m in want), [0]
+
+    def run():
+        try:
+            for m in want:
+                online.fetch_model(dict(m, url=SHAPE_MODEL_URL + m["name"]), _shape_model_path(h, m["name"]),
+                                   progress=lambda p, m=m: _shape_job.update(progress=round((done[0] + p * m["size"]) / total, 3)))
+                done[0] += m["size"]
+            _shape_job.update(state="done", progress=1.0)
+        except ValueError as e:
+            _shape_job.update(state="error", error=str(e).replace("picture-matching", "photo-to-3D"))
+        except OSError:
+            _shape_job.update(state="error", error="GitHub couldn't be reached. Check the internet connection and try again.")
+        except Exception:  # noqa: BLE001
+            log.exception("Studio: getting the photo-to-3D model failed")
+            _shape_job.update(state="error", error="Something went wrong. The details are in tracker.log.")
+    threading.Thread(target=run, name="shape-model", daemon=True).start()
+    return {"job": dict(_shape_job)}
+
+
+def _decor_asked(body, saving):
+    """A decor request checked before anything is read: Bad (a 400) for anything its page never sends."""
+    if not isinstance(body, dict) or body.get("way") not in ("turned", "model"):
+        raise Bad("bad request")
+    for k in ("height", "turn") + (("width",) if body["way"] == "turned" else ()):
+        if type(body.get(k)) not in (int, float):
+            raise Bad("bad request")
+    if type(body.get("detail")) is not int or type(body.get("smooth")) is not int:
+        raise Bad("bad request")
+    if body["way"] == "turned" and not isinstance(body.get("profile"), list):
+        raise Bad("bad request")
+    if body["way"] == "model" and (not isinstance(body.get("grid"), str) or type(body.get("n")) is not int or len(body["grid"]) > 2_000_000):
+        raise Bad("bad request")
+    if saving:
+        if type(body.get("price")) is not int or not isinstance(body.get("picture"), str) or not isinstance(body.get("hood", ""), str):
+            raise Bad("bad request")
+        for k in ("name", "description"):
+            if body.get(k) is not None and not isinstance(body.get(k), str):
+                raise Bad("bad request")
+
+
+def _decor_shape(body):
+    """(mesh group, triangles) from the request, photoshape.ShapeError if it can't be made."""
+    from studio import photoshape
+    spec = {k: body.get(k) for k in ("way", "profile", "width", "height", "turn", "detail", "smooth", "n")}
+    if body["way"] == "model":
+        try:
+            spec["grid"] = base64.b64decode(body["grid"], validate=True)
+        except ValueError:
+            raise photoshape.ShapeError("the model's shape couldn't be read") from None
+    return photoshape.made_shape(spec)
+
+
+def decor_info(h, sc, qs):
+    """What decor from a photo takes: {height, detail, price, tested, model: {"here", "offered", "mb", "job"}}."""
+    from studio import measured, photoshape
+    here = shape_model_here(h)
+    return {"height": list(photoshape.HEIGHT), "detail": list(photoshape.BUDGET), "width": [2, 100], "price": list(measured.PRICE),
+            "tested": DECOR_IN_GAME, "model": {"here": here, "offered": bool(SHAPE_MODEL_URL), "job": dict(_shape_job),
+                                                  "mb": round(sum(m["size"] for m in SHAPE_MODEL) / 1e6)}}
+
+
+def decor_shape(h, sc, body):
+    """The shape as the game will have it, for the page to draw: {"pos" (cm, rounded), "faces", "triangles",
+    "height", "across": [x, y] (cm)} or {"error"}."""
+    from studio import photoshape
+    _decor_asked(body, False)
+    try:
+        g, n = _decor_shape(body)
+    except photoshape.ShapeError as e:
+        return {"error": "Couldn't make its shape: %s." % e}
+    pos = [[round(c * 100, 1) for c in p] for p in g["pos"]]
+    span = lambda k: round(max(p[k] for p in pos) - min(p[k] for p in pos))
+    return {"pos": pos, "uv": [[round(u, 4), round(v, 4)] for u, v in g["uv"]], "faces": g["faces"], "triangles": n,
+            "height": round(max(p[2] for p in pos)), "across": [span(0), span(1)]}
+
+
+def _decor_made(h, sc, body, doing):
+    """(planner, install, made, world, resources from measured.make) or {"error"}."""
+    from studio import measured, photoshape
+    got = _make_ready(h, sc, body.get("hood", ""), doing)
+    if isinstance(got, dict):
+        return got
+    planner, install, made = got
+    world = _saved_sim_world(install, made.downloads)
+    src = _table_source(planner, install)
+    try:
+        shape, _n = _decor_shape(body)
+        crop = _table_picture({"top_picture": body.get("picture")}, "top")
+        choice = {"shape": shape, "picture": (photoshape.PICTURE, photoshape.PICTURE, photoshape.picture(crop)), "price": body["price"]}
+        groups = set(world.game_groups) | {(k >> 64) & 0xFFFFFFFF for k in world._dl}
+        res = measured.make(src.objects(), src.scene, "decor", choice, _make_title(body, "decor"),
+                            body.get("description") or "", world.object_guids | world.covering_guids, groups)
+    except (measured.MeasuredError, photoshape.ShapeError) as e:
+        return {"error": "Couldn't %s: %s." % (doing, e)}
+    world.allow_objects(src.objects(), src.scene)
+    return planner, install, made, world, res
+
+
+def decor_check(h, sc, body):
+    """The made decor, made and checked as Put in the game would check it, but not saved."""
+    from studio import cc_check, dbpf_write
+    _decor_asked(body, True)
+    got = _decor_made(h, sc, body, "check it")
+    if isinstance(got, dict):
+        return got
+    _, _, _, world, res = got
+    raw = dbpf_write.package_bytes(res["resources"])
+    rep = cc_check.check(raw, world)
+    import gamegate
+    facts = gamegate.inspect_bytes(raw)
+    return {"ok": rep.ok, "problems": rep.problems[:5], "size": len(raw), "resources": len(res["resources"]),
+            "height": round(res["height"] * 100), "cost": gamegate.cost([facts])["bytes"], "tested": DECOR_IN_GAME}
+
+
+def decor_put(h, sc, body):
+    """Put the made decor in Downloads, as tables_put."""
+    from studio import dbpf_write
+    _decor_asked(body, True)
+    if not DECOR_IN_GAME:
+        return {"error": "Couldn't put it in the game: made decor waits for its test in the game first."}
+    if _game_running():
+        return {"error": "Couldn't put it in the game: The Sims 2 is open. Close the game, then try again."}
+    got = _decor_made(h, sc, body, "put it in the game")
+    if isinstance(got, dict):
+        return got
+    _, _, made, world, res = got
+    raw = dbpf_write.package_bytes(res["resources"])
+    title = _make_title(body, "decor")
+    stem, n = "Sims 2 Tracker %s decor" % title, 2
+    while os.path.lexists(os.path.join(made.folder, stem + ".package")):
+        stem, n = "Sims 2 Tracker %s decor %d" % (title, n), n + 1
+    try:
+        rec = made.save(stem, raw, world, "the decor “%s”" % title, kind="decor")
+    except dbpf_write.Refused as e:
+        return {"error": str(e)}
+    return {"file": rec["file"], "kind": "decor", "size": len(raw)}
+
+
+def decor_model_file(h, name):
+    """Send a file of the photo-to-3D model (one of SHAPE_MODEL's, all of them here and matching) from the disk in
+    pieces; True if sent."""
+    if not any(m["name"] == name for m in SHAPE_MODEL) or not shape_model_here(h):
+        return False
+    ctype = {".mjs": "text/javascript", ".wasm": "application/wasm"}.get(os.path.splitext(name)[1], "application/octet-stream")
+    _send_path(h, _shape_model_path(h, name), ctype, {"Cache-Control": "no-store"})
+    return True
+
+
