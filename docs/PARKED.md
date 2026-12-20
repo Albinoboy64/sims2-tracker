@@ -9,9 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything before these lines went out in 7.84 to 8.25 (20 Dec 2026).
-
-- Lots with an upstairs now go in the game from the Lot maker. Add stairs in the game's Build mode to reach it.
+Everything waiting here went out in 7.84 to 8.26 (20 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
