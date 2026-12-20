@@ -4312,7 +4312,41 @@ class StudioRoutes(TempCase):
                 got = self.req("POST", "/api/studio/lots/family", ask)[1]
                 self.assertEqual(got, {"error": "Couldn't put them in the game: their hair isn't in your game (Tenzin). Nothing was put in."})
                 self.assertEqual((listing("LotCatalog"), listing("SavedSims")), ([], []), "Dolma came out again")
+                # (audit 20 Dec) a Sim that can't come out again is named, not "Nothing was put in"
+                real_undo = made.undo
+
+                def stuck(f, place, *a, **k):
+                    if place == "savedsims":
+                        raise dbpf_write.Refused("The Sims 2 is open.")
+                    return real_undo(f, place, *a, **k)
+                with mock.patch.object(made, "undo", stuck):
+                    got = self.req("POST", "/api/studio/lots/family", ask)[1]
+                self.assertEqual(got, {"error": "Couldn't put them in the game: their hair isn't in your game (Tenzin). Sims 2 Tracker Dolma "
+                                                "stayed in the Sim Bin: open them in Studio and press Undo under In the game."})
+                real_undo("Sims 2 Tracker Dolma.package", "savedsims")
+                self.assertEqual(listing("SavedSims"), [])
+                # (audit 20 Dec) anything unexpected takes the ones already in out again too
                 refuse.clear()
+                real_make = savedsim.make
+
+                def broken(planner, install, spec, names, age):
+                    if spec["name"] == "Tenzin":
+                        raise RuntimeError("odd")
+                    return make(planner, install, spec, names, age)
+                with mock.patch.object(savedsim, "make", broken):
+                    self.assertEqual(self.req("POST", "/api/studio/lots/family", ask)[0], 500)
+                self.assertEqual((listing("LotCatalog"), listing("SavedSims")), ([], []), "Dolma came out again")
+                self.assertIs(savedsim.make, real_make)
+                # (audit 20 Dec) face details made with a Sim come out with them
+                calls, undone = [], []
+
+                def into(h, sc, b):
+                    calls.append(b["id"])
+                    return {"error": "Couldn't put them in the game: no."} if len(calls) == 2 else {"file": "a.package", "details": "a details.package"}
+                with mock.patch.object(studio, "photo_sim_into_game", into), \
+                        mock.patch.object(made, "undo", lambda f, place, *a, **k: undone.append((f, place))):
+                    self.assertIn("Nothing was put in", self.req("POST", "/api/studio/lots/family", ask)[1]["error"])
+                self.assertEqual(undone, [("a.package", "savedsims"), ("a details.package", "downloads")])
                 got = self.req("POST", "/api/studio/lots/family", ask)[1]
                 self.assertEqual(got, {"ok": True, "lot": "cx_00000001.package", "sims": ["Sims 2 Tracker Dolma.package", "Sims 2 Tracker Tenzin.package"], "name": "Maple Corner"})
                 self.assertEqual((listing("LotCatalog"), listing("SavedSims")), (["cx_00000001.package"], got["sims"]))

@@ -9156,21 +9156,27 @@ def photo_sim_into_game(h, sc, body):
                 rest = [x for x in out[2:] if x not in blush]
                 return out[:2] + [got[0]] + rest
     try:
-        tone = _made_tone(planner, spec, made.downloads)
-        got = savedsim.make(planner, install, spec, names, age, **({"extra_families": extra} if names is not _photo_names else {}),
-                            **({"skin_tone": tone} if tone else {}))   # (filled as the layers are named)
-    except savedsim.Cannot as e:
-        return failed("Couldn't put them in the game: %s." % e)
-    world = _saved_sim_world(install, made.downloads)
-    stem, n = got["file"], 2
-    while os.path.lexists(os.path.join(made.saved_sims, stem + ".package")):
-        stem, n = "%s %d" % (got["file"], n), n + 1
-    try:
-        rec = made.save(stem, got["raw"], world, "the saved Sim “%s”" % spec["name"], place="savedsims", tag=sid)
-    except dbpf_write.Refused as e:
-        return failed(str(e))
+        try:
+            tone = _made_tone(planner, spec, made.downloads)
+            got = savedsim.make(planner, install, spec, names, age, **({"extra_families": extra} if names is not _photo_names else {}),
+                                **({"skin_tone": tone} if tone else {}))   # (filled as the layers are named)
+        except savedsim.Cannot as e:
+            return failed("Couldn't put them in the game: %s." % e)
+        world = _saved_sim_world(install, made.downloads)
+        stem, n = got["file"], 2
+        while os.path.lexists(os.path.join(made.saved_sims, stem + ".package")):
+            stem, n = "%s %d" % (got["file"], n), n + 1
+        try:
+            rec = made.save(stem, got["raw"], world, "the saved Sim “%s”" % spec["name"], place="savedsims", tag=sid)
+        except dbpf_write.Refused as e:
+            return failed(str(e))
+    except BaseException:   # (anything unexpected: their face details don't stay behind either; audit 20 Dec)
+        failed("")
+        raise
+    # (details: their face details' file, so a family put in together can take it out again with them)
     return {"file": rec["file"], "age": got["age"], "held": got["held"], "kept_clothes": got["kept_clothes"],
-            "needs": len(rec.get("needs_downloads") or []), **({"made_tone": True} if tone else {})}
+            "needs": len(rec.get("needs_downloads") or []), **({"made_tone": True} if tone else {}),
+            **({"details": made_now} if made_now else {})}
 
 
 def photo_sim_out_of_game(h, sc, body):
@@ -11929,25 +11935,41 @@ def lots_family(h, sc, body):
     if isinstance(got, dict):
         return got
     lot, parts, made = got
-    put = []
+    put = []   # [(saved Sim's file, its face details' file or None)]
 
-    def back(why):   # (the ones already in come out again, newest first)
-        for f in reversed(put):
+    def back(why):
+        """The ones already in come out again, newest first, face details too; any that can't are named (audit
+        20 Dec: "Nothing was put in" was said even when a Sim stayed)."""
+        stayed = []
+        for f, details in reversed(put):
             try:
                 made.undo(f, "savedsims")
             except dbpf_write.Refused as e:
                 log.warning("Studio: a family's Sim couldn't be taken out again: %s", e)
-        return {"error": why}
-    for s in sims:
-        r = photo_sim_into_game(h, sc, {"id": s["id"], "age": s.get("age"), "hood": body.get("hood", "")})
-        if r.get("error"):
-            return back("%s (%s). Nothing was put in." % (r["error"].rstrip("."), known[s["id"]]["name"]))
-        put.append(r["file"])
+                stayed.append(f)
+                continue
+            if details:
+                try:
+                    made.undo(details, "downloads")
+                except dbpf_write.Refused as e:   # (still recorded: the made list's Undo can take it out)
+                    log.warning("Studio: a family's face details couldn't be taken out again: %s", e)
+        if not stayed:
+            return {"error": "%s Nothing was put in." % why}
+        names = ", ".join(os.path.splitext(f)[0] for f in reversed(stayed))
+        return {"error": "%s %s stayed in the Sim Bin: open %s in Studio and press Undo under In the game." % (why, names, "them" if len(stayed) == 1 else "each")}
     try:
+        for s in sims:
+            r = photo_sim_into_game(h, sc, {"id": s["id"], "age": s.get("age"), "hood": body.get("hood", "")})
+            if r.get("error"):
+                return back("%s (%s)." % (r["error"].rstrip("."), known[s["id"]]["name"]))
+            put.append((r["file"], r.get("details")))
         rec = made.save(None, dbpf_write.package_bytes(lot["resources"]), parts, what=lot["name"], place="lotcatalog", kind="lot")
     except dbpf_write.Refused as e:
-        return back("%s Nothing was put in." % e)
-    return {"ok": True, "lot": rec["file"], "sims": put, "name": lot["name"]}
+        return back(str(e))
+    except BaseException:   # (anything unexpected: nothing stays in half done)
+        back("")
+        raise
+    return {"ok": True, "lot": rec["file"], "sims": [f for f, _ in put], "name": lot["name"]}
 
 
 def lots_family_undo(h, sc, body):

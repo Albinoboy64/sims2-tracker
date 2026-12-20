@@ -21,6 +21,8 @@ Everything before these lines went out in 7.84 to 8.26 (20 Dec 2026).
 - A phone still connected when you turn the phone view off gets no more answers from it.
 - After a crash, the list of files added to Downloads before it counts files and folders moved in from elsewhere on
   the PC, as well as ones copied or downloaded.
+- When a family and their home can't all go in, their face details come out again with the Sims, and a Sim that
+  can't be taken out again is named instead of being left in quietly.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 

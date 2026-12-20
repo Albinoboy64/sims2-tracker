@@ -438,10 +438,11 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
     SPEC = {"id": "a9f494337c6e8bcc", "name": "Bea", "sex": "f", "agel": 3,
             "marks": [{"k": "mole", "u": 0.5, "v": 0.5, "r": 0.02, "e": 1, "t": 0, "c": "#301810", "a": 0.9}]}
 
-    def put(self, found_after_ready=True, refuse=False, new="Sims 2 Tracker Face details Bea.package"):
+    def put(self, found_after_ready=True, refuse=False, new="Sims 2 Tracker Face details Bea.package", crash=False, seen=None):
         from studio import dbpf_write, savedsim
         from studio import studio_server as ss
-        seen = {"details": None, "ready": [], "names": None, "undone": []}
+        seen = {} if seen is None else seen
+        seen.update({"details": None, "ready": [], "names": None, "undone": []})
 
         class Install:
             def ready(self, folder):
@@ -460,6 +461,8 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
             downloads, saved_sims = "DL", "SS"
 
             def save(self, stem, raw, world, what, **kw):
+                if crash:
+                    raise RuntimeError("odd")
                 if refuse:
                     raise dbpf_write.Refused("The saved Sim's face material has a layer the game's own faces don't use.")
                 return {"file": stem + ".package"}
@@ -518,6 +521,14 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
         got, seen = self.put()
         self.assertNotIn("error", got)
         self.assertEqual(seen["undone"], [])
+        self.assertEqual(got["details"], "Sims 2 Tracker Face details Bea.package", "named, for a family put in together")
+
+    def test_details_made_now_come_out_on_anything_unexpected(self):
+        """(audit 20 Dec) an unexpected error left the face details made a moment before in Downloads."""
+        seen = {}
+        with self.assertRaises(RuntimeError):
+            self.put(crash=True, seen=seen)
+        self.assertEqual(seen.get("undone"), [("Sims 2 Tracker Face details Bea.package", "downloads")])
 
     def test_the_check_leaves_age_lines_out_too(self):
         from studio import studio_server as ss
