@@ -825,6 +825,31 @@
           eq(JSON.stringify([x.out, x.in, r3(x.a), r3(x.tOut * 30), r3(x.tIn * 30)]), "[2,3,0.48,300,301]", "before the cut: the shot going out moves on, the one coming in holds its first frame");
           eq(JSON.stringify([r3(y.a), r3(y.tOut * 30), r3(y.tIn * 30)]), "[0.547,300,301]", "after it: the shot going out holds its last frame");
           eq(JSON.stringify([fa(56).in, r3(fa(56).a), fa(64).in, fa(65).out, fa(73).in]), "[1,0.056,1,1,2]", "fades round a 0.3 s shot are 0.15 s each side and never meet");
+          {   // (Phase 7) every frame of three minutes of shots, cuts off the frame grid and shots down to a tenth of a second
+            const cuts = [0]; let sd = 11;
+            while (cuts[cuts.length - 1] < 180) { sd = (sd * 16807) % 2147483647; cuts.push(cuts[cuts.length - 1] + (sd % 7 === 0 ? 0.1 + (sd % 40) / 100 : 0.6 + (sd % 9000) / 1000)); }
+            const S3 = cuts.slice(0, -1).map((t0, i) => ({t0, t1: cuts[i + 1]}));
+            mst2.p = {shots: S3};
+            const N = Math.floor(S3[S3.length - 1].t1 * 30), bad = [], seen = {};
+            let last = null;
+            for (let f = 0; f < N; f++) {
+              const g = fa(f), t = f / 30;
+              if (!g) { last = null; continue; }
+              const b = S3[g.in].t0, len = j => S3[j].t1 - S3[j].t0, h = Math.min(0.25, len(g.out) / 2, len(g.in) / 2);
+              (seen[g.in] = seen[g.in] || []).push(f);
+              if (g.in !== g.out + 1) bad.push(`${f}: shots ${g.out} and ${g.in}`);
+              if (!(g.a > 0 && g.a < 1)) bad.push(`${f}: a ${g.a}`);
+              if (Math.abs(t - b) >= h + 1e-9) bad.push(`${f}: ${r3(t - b)} s from its cut`);
+              if (g.tOut >= b - 1e-9 || g.tOut < S3[g.out].t0 - 1e-9) bad.push(`${f}: going out drawn outside its shot`);
+              if (g.tIn < b - 1e-9 || g.tIn >= S3[g.in].t1) bad.push(`${f}: coming in drawn outside its shot`);
+              if (Math.abs(g.tOut - Math.min(t, g.tOut)) > 1e-9 || g.tOut > t + 1e-9 || (t < b && Math.abs(g.tOut - t) > 1e-9)) bad.push(`${f}: going out doesn't move on before its cut`);
+              if (g.tIn < t - 1e-9 || (t >= b && Math.abs(g.tIn - t) > 1e-9 && Math.abs(g.tIn * 30 - Math.round(g.tIn * 30)) > 1e-6)) bad.push(`${f}: coming in isn't a frame of its own`);
+              if (last && last.in === g.in && !(g.a > last.a)) bad.push(`${f}: a didn't rise`);
+              last = g;
+            }
+            const joins = S3.length - 1, faded = Object.keys(seen).length, longest = Math.max(...Object.values(seen).map(v => v.length));
+            ok(!bad.length && faded === joins && longest <= 15, `every frame of ${joins} joins (${faded} faded, at most ${longest} frames): ${bad.slice(0, 3).join("; ") || "fine"}`);
+          }
           mst2.p = was2;
         }
         // (0.87) the song's beat: clicks at 128 a minute found within 15 ms; no clear beat gives nothing
