@@ -755,19 +755,72 @@ def local_time(when):
         return None
 
 
+_CHANGE = []   # (CreateFileW, GetFileInformationByHandleEx, CloseHandle, FILE_BASIC_INFO) once loaded
+
+
+def change_time(path):
+    """When a file's or folder's own record last changed (seconds since 1970), on Windows; None elsewhere or when it
+    can't be read. A move or rename sets it, as an edit does. os.stat's st_ctime on Windows is the creation time,
+    which a move on the same drive keeps (audit 20 Dec)."""
+    if os.name != "nt":
+        return None
+    import ctypes
+    from ctypes import wintypes
+    if not _CHANGE:
+        class Basic(ctypes.Structure):
+            _fields_ = [("made", ctypes.c_longlong), ("read", ctypes.c_longlong), ("written", ctypes.c_longlong),
+                        ("changed", ctypes.c_longlong), ("attributes", wintypes.DWORD)]
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.CreateFileW.restype = wintypes.HANDLE
+        k32.CreateFileW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                                    wintypes.DWORD, wintypes.HANDLE)
+        k32.GetFileInformationByHandleEx.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD)
+        k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+        _CHANGE.append((k32, Basic))
+    k32, Basic = _CHANGE[0]
+    # read attributes only, sharing everything (never in another program's way); backup semantics opens folders too
+    h = k32.CreateFileW(path, 0x80, 7, None, 3, 0x02000000, None)
+    if not h or h == wintypes.HANDLE(-1).value:
+        return None
+    try:
+        info = Basic()
+        if not k32.GetFileInformationByHandleEx(h, 0, ctypes.byref(info), ctypes.sizeof(info)) or info.changed <= 0:
+            return None
+        return info.changed / 1e7 - 11644473600
+    finally:
+        k32.CloseHandle(h)
+
+
 def added_before(downloads, until, hours=24):
-    """Files that arrived in Downloads (copied, downloaded or unpacked there) in the `hours` before `until` (seconds
-    since 1970): {"count", "bytes", "folder" (the subfolder most of them are in, or ""), "files": up to 500 relative
-    paths, newest first, "partial": True when the folder was too big to look at all of}. Arrival is the later of the
-    file's creation time on this PC (a copy or download sets it) and its change time (a move sets it; an edit does too). Lists folders and reads file dates
-    only."""
+    """Files that arrived in Downloads (copied, downloaded, unpacked or moved there) in the `hours` before `until`
+    (seconds since 1970): {"count", "bytes", "folder" (the subfolder most of them are in, or ""), "files": up to 500
+    relative paths, newest first, "partial": True when the folder was too big to look at all of}. A file arrived when
+    it was made on this PC (a copy or download sets that) or, for an older file, when its own record changed in the
+    window (a move sets that; an edit does too), or when a folder it's in was moved in. Lists folders and reads file
+    dates only."""
     out = {"count": 0, "bytes": 0, "folder": "", "files": [], "partial": False}
     if not downloads or until is None:
         return out
     start, seen, hits = until - hours * 3600, 0, []
+    within = lambda t: t is not None and start <= t <= until   # noqa: E731
     import ccfolder   # (phase 5.5: the shared reading of the folder)
     got = ccfolder.reading(downloads)
+    moved = {}   # folder -> when it (or a folder it's in) was moved in during the window, or None
     for dp, dirs, files in got.walk(dir_key=str):   # (str: the plain sort the old dirs.sort() made)
+        here = moved.get(os.path.dirname(dp)) if dp != downloads else None
+        try:
+            wt = got.stat(dp).st_mtime
+        except OSError:
+            wt = None
+        if here is None and dp != downloads and wt is not None:
+            # a folder moved in keeps its files' times and its own written time; only its record's change time moves
+            ct = change_time(dp)
+            if within(ct) and ct - wt > 1:
+                here = ct
+        moved[dp] = here
+        # a file moved into a folder changes the folder's list, so its written time: a folder untouched since before
+        # the window had nothing moved into it then, and its files' own change times needn't be read
+        entered = wt is None or wt >= start
         for n in files:
             seen += 1
             if seen > MAX_FILES:
@@ -778,11 +831,13 @@ def added_before(downloads, until, hours=24):
                 st = got.stat(p)
             except OSError:
                 continue
-            # (end plan 1.4) a file moved in on the same drive keeps the time it was first made, but its change time is
-            # when it moved: the later of the two is when it arrived here
-            born = max(getattr(st, "st_birthtime", None) or 0, st.st_ctime)
-            if start <= born <= until:
-                hits.append((born, os.path.relpath(p, downloads), st.st_size))
+            born = getattr(st, "st_birthtime", None) or st.st_ctime
+            at = born if within(born) else None
+            if at is None and born < start:   # (an older file: moved in, or in a folder that was)
+                ct = change_time(p) if entered else None
+                at = max((t for t in (ct, here) if within(t)), default=None)
+            if at is not None:
+                hits.append((at, os.path.relpath(p, downloads), st.st_size))
         if out["partial"]:
             break
     if not hits:

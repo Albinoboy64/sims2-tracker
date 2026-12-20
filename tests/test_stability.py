@@ -485,6 +485,56 @@ class AddedBefore(Base):
         self.assertTrue(got["partial"])
         self.assertLessEqual(got["count"], 2)
 
+    def _made_long_ago(self, path):
+        """Give a file a creation time ten days back (Windows only), as a file made elsewhere and moved in keeps."""
+        import ctypes
+        import time
+        from ctypes import wintypes
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.CreateFileW.restype = wintypes.HANDLE
+        k32.CreateFileW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE)
+        k32.SetFileTime.argtypes = (wintypes.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)
+        k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+        h = k32.CreateFileW(path, 0x100, 7, None, 3, 0x02000000, None)   # (FILE_WRITE_ATTRIBUTES)
+        when = ctypes.c_longlong(int((time.time() - 10 * 86400 + 11644473600) * 1e7))
+        self.assertTrue(k32.SetFileTime(h, ctypes.byref(when), None, None))
+        k32.CloseHandle(h)
+
+    @unittest.skipUnless(os.name == "nt", "Windows creation times")
+    def test_a_file_moved_in_counts_from_its_move(self):
+        """(audit 20 Dec) st_ctime on Windows is the creation time, which a move keeps: a file made days ago
+        elsewhere and moved in was missed."""
+        import time
+        src = os.path.join(self.tmp, "Desktop", "e.package")
+        os.makedirs(os.path.dirname(src))
+        with open(src, "wb") as f:
+            f.write(b"y" * 7)
+        self._made_long_ago(src)
+        self.assertLess(os.stat(src).st_birthtime, time.time() - 9 * 86400)
+        os.replace(src, os.path.join(self.dl, "e.package"))
+        got = S.added_before(self.dl, time.time() + 60)
+        self.assertIn("e.package", got["files"])
+        self.assertEqual(got["count"], 5)
+        self.assertNotIn("e.package", S.added_before(self.dl, time.time() - 2 * 86400)["files"])
+
+    @unittest.skipUnless(os.name == "nt", "Windows creation times")
+    def test_a_folder_moved_in_counts_its_files(self):
+        """(audit 20 Dec) files in a folder moved in keep every time of their own; only the folder's record changes."""
+        import time
+        from unittest import mock
+        src = os.path.join(self.tmp, "Desktop", "Hats")
+        os.makedirs(src)
+        with open(os.path.join(src, "f.package"), "wb") as f:
+            f.write(b"z" * 3)
+        self._made_long_ago(os.path.join(src, "f.package"))
+        os.utime(src, (1_500_000_000, 1_500_000_000))
+        dest = os.path.join(self.dl, "Hats")
+        os.replace(src, dest)
+        real, old = S.change_time, time.time() - 10 * 86400
+        with mock.patch.object(S, "change_time", lambda p: real(p) if os.path.normcase(p) == os.path.normcase(dest) else old):
+            got = S.added_before(self.dl, time.time() + 60)
+        self.assertIn(os.path.join("Hats", "f.package"), got["files"])
+
     def test_crash_time_from_its_file_name(self):
         import time
         t = S.local_time((2026, 12, 11, 22, 40, 3))

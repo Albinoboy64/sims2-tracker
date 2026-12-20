@@ -19,6 +19,8 @@ Everything before these lines went out in 7.84 to 8.26 (20 Dec 2026).
   lot check refuses any that aren't.
 - 3D faces read past CC with damaged outfit details, instead of stopping or taking minutes over it.
 - A phone still connected when you turn the phone view off gets no more answers from it.
+- After a crash, the list of files added to Downloads before it counts files and folders moved in from elsewhere on
+  the PC, as well as ones copied or downloaded.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
