@@ -9,17 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.27 (20 Dec 2026).
-
-- A lot you're making shows under Lots you're making as soon as you go back to All ways to start, not only after
-  closing the Lot maker.
-- The Live link is added, updated or taken out only while the game is closed, as with every other file the game
-  uses. Close the game, update it, then start the game again.
-- Undo in the Downloads check asks first and names each file it puts back, including the Undo in a message.
-- Make smaller saves every texture it changes in the formats the game handles best (DXT1 or DXT5), with every smaller
-  size, and checks the copy before it goes in.
-- The Downloads check is quicker on big neighbourhoods: who uses each file is worked out only for Sims who've
-  changed since the last check (1 second instead of 6 on a save folder with 2,500 Sims).
+Everything waiting here went out in 7.84 to 8.28 (20 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
