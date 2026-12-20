@@ -989,16 +989,22 @@ def run_tests():
     # write until the groups before it had finished. That was the "hung with almost no CPU" stall of 12-13 Dec.
     import tempfile
 
+    # (Phase 7) Each group has a temp folder of its own, emptied when it ends. Tests that didn't tidy up had left
+    # 10,570 folders (3 GB) in the PC's temp folder by 20 Dec; what a group leaves is named after the run.
+    leftovers = []
+
     def start(mods):
         f = tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace")
         times = tempfile.NamedTemporaryFile(suffix=".json", delete=False)
         times.close()
+        own = tempfile.mkdtemp(prefix="s2t-group-")
         return mods, f, times.name, subprocess.Popen([sys.executable, "-B", runner, str(limit - 10), times.name, *mods],
-                                                     cwd=tests, env=env, stdout=f, stderr=subprocess.STDOUT)
+                                                     cwd=tests, env=dict(env, TEMP=own, TMP=own), stdout=f,
+                                                     stderr=subprocess.STDOUT), own
 
     def finish(run, began):
         """(output, return code, timed out, seconds, {file: seconds}) for a started group, waiting up to the limit."""
-        mods, f, times, r = run
+        mods, f, times, r, own = run
         stalled = False
         try:
             r.wait(timeout=max(1.0, began + limit - time.monotonic()))
@@ -1019,6 +1025,13 @@ def run_tests():
             os.remove(times)
         except OSError:
             pass
+        try:
+            left = sorted(os.listdir(own))
+        except OSError:
+            left = []
+        if left:
+            leftovers.append((mods, left))
+        shutil.rmtree(own, ignore_errors=True)
         lines = [line for line in out.strip().splitlines() if not line.startswith("Map: couldn't read")]
         return lines, (r.returncode or 1) if stalled else r.returncode, stalled, took_s, got
 
@@ -1059,6 +1072,9 @@ def run_tests():
     for mods, took_s in slow:
         print(f"Slow: {', '.join(mods[:3])}{' and others' if len(mods) > 3 else ''} finished after {took_s:.0f} s "
               f"(about 80 s alone; the PC was probably busy).")
+    for mods, left in leftovers:
+        print(f"Left in the temp folder: {len(left)} by {', '.join(mods[:3])}{' and others' if len(mods) > 3 else ''} "
+              f"({', '.join(left[:3])}{' and more' if len(left) > 3 else ''}); removed.")
     if failed:
         sys.exit("Some tests failed, so nothing was built.")
     for line in RETRIED:

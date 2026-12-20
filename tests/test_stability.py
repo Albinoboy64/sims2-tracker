@@ -714,6 +714,9 @@ class Route(unittest.TestCase):
         self.json = json
         self.case = H.TempCase("setUp")
         self.case.setUp()
+        # (Phase 7) its own clean-ups too: its server, Store, folder and the PC's game hidden (helpers) were left
+        # behind, and the Studio page test after it in the same group failed 19 checks
+        self.addCleanup(self.case.doCleanups)
         self.addCleanup(self.case.tearDown)
         game = self.case.game
         os.makedirs(os.path.join(game, "Logs"))
