@@ -434,6 +434,11 @@ advisories for any of them (the GitHub ones for "mp4box" are GPAC's C tool, not 
   stove sold to make room), Julien Cooke moved in; saves written with him outside (twice), downstairs, upstairs and on
   leaving, the game answering throughout. A-r99-2 passed: lot A with the Goodies, two saves. All saved lots keep
   parts before leads, except 4 game-made parts in the upstairs save, which saved fine. `UPSTAIRS_IN_GAME` on in 8.26.
+  **r101 (20 Dec):** those 4 were leftover XMTO records of a deleted jump rope whose ids the game reused; read by
+  definition (XMTO only for a multi-tile OBJD), all 340 Legacy lot files store every part before its lead, so 8.25's
+  order is the game's own and no Lot check warning is needed. Left for later: `lotthings._state_of` takes XMTO first,
+  which misreads reused ids on played lots (false refusals, and `offers` might copy a ghost part from shipped lots);
+  choose by definition, XMTO first only for custom content, and check what place_things does with an id holding both.
 
 ## Small tidy-ups
 
