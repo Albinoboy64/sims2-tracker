@@ -9,9 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.30 (20 Dec 2026).
-
-- Behind the scenes: the tracker page's styles are now in a file of their own. Nothing looks or works differently.
+Everything waiting here went out in 7.84 to 8.31 (20 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
