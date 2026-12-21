@@ -256,8 +256,10 @@ pleated flared bell bottoms baggy skinny tight loose dressy casual lace silk sat
 camo camouflage leggings tights stockings socks shoes sneakers heels sandals boot tunic poncho cape shawl wedding party
 evening cocktail prom ball school business office night gown nightgown underwear briefs boxers bra tankini one piece two
 plain black white red blue green yellow orange purple pink brown grey gray tan beige cream navy olive teal maroon gold
-silver dark light toxic rose and with""".split()), key=len, reverse=True)
+silver dark light toxic rose and with sporty sweats hiphop hood""".split()), key=len, reverse=True)
 CLOTHES_START = re.compile(r"^([pctyae])([mfu])(body|top|bottom)?")
+PACK_TAG = re.compile(r"_?ep\d+(?=_|$)")   # (the expansion pack a part came with, on the end of a word: 'sportyep8_navy')
+UK_WORDS = {"gray": "grey", "pajama": "pyjama", "pajamas": "pyjamas"}   # (the game's file names spell them the US way)
 HAIR_COLOURS = ("black", "brown", "blond", "red", "grey")
 AGE_WORD = {"p": "toddler ", "c": "child ", "t": "teen ", "e": "elder "}   # (the first letter of a part's name; adults say nothing)
 # (8.35) who a part is for, as a player says it: "toddlers", "teen girls", "elder men"; was "toddler everyone"
@@ -299,14 +301,14 @@ def _split_words(text, words=None):
             w = text[i:j]
         out.append(w)
         i += len(w)
-    out = ["grey" if x == "gray" else x for x in out]   # (the game's file names say gray)
+    out = [UK_WORDS.get(x, x) for x in out]
     return " ".join(x for x in out if x.strip("_ ")).replace("_", " ")
 
 
 def _clothes_label(name):
     """'aftopvnecklongsleeve_orange' -> 'Vneck long sleeve, orange': the style's words (longest known word at each
     point, as _words) and its colour after the comma."""
-    stem = CLOTHES_START.sub("", name.lower()).replace("_clone", "")
+    stem = PACK_TAG.sub("", CLOTHES_START.sub("", name.lower()).replace("_clone", ""))
     style, _, colour = stem.partition("_")
 
     split = _split_words

@@ -66,7 +66,8 @@ class PlanRead(unittest.TestCase):
         got = planread.read_picture(PNG, os.path.join(self.tmp, "read"), run)
         self.assertEqual(len(got["rooms"]), 3)
         args, k = run.calls[0]
-        self.assertEqual(args[:4], ["powershell", "-NoProfile", "-NonInteractive", "-Command"])
+        self.assertTrue(os.path.isabs(args[0]) and os.path.isfile(args[0]), args[0])
+        self.assertEqual(args[1:4], ["-NoProfile", "-NonInteractive", "-Command"])
         self.assertEqual(k["env"]["S2T_PLAN_PASSES"], "2,3")
         self.assertTrue(run.seen, "the picture was there while it was read")
         self.assertEqual(os.listdir(os.path.join(self.tmp, "read")), [], "and deleted after")

@@ -700,7 +700,7 @@ function renderChallengeList() {
   const running = list.filter(c => c.ended == null), ended = list.filter(c => c.ended != null);
   const homes = data.families.filter(f => f.household && f.lot && !challengeFor(f.id));
   $("#dBody").innerHTML = (running.length ? running.map(row).join("") : `<div class="empty"><h2>No challenges yet</h2>Start the Legacy Challenge or your own for a household, and the tracker keeps the score from your saves.</div>`)
-    + (homes.length ? `<h3 class="sec">Start one</h3><p>${homes.map(f => `<button class="btn small" data-chal-start="${f.id}">🏆 ${esc(f.name)}</button>`).join(" ")}</p>` : "")
+    + (homes.length ? `<h3 class="sec">Start one</h3><div class="chips">${homes.map(f => `<button class="btn small" data-chal-start="${f.id}">🏆 ${esc(f.name)}</button>`).join("")}</div>` : "")
     + (ended.length ? `<h3 class="sec">Finished</h3>` + ended.map(row).join("") : "");
 }
 function renderChallengeStart() {

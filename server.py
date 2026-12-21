@@ -813,6 +813,7 @@ class Watcher(threading.Thread):
             except OSError:
                 continue
             live.add(key)
+            self.status[key] = "live"   # known at once: while a first reading goes on, one already read isn't "not in your game folder"
             failed = self._read_failed.get(key)
             if failed and failed[0] == stamp and time.time() - failed[1] < 300:
                 continue   # couldn't read this save a moment ago: try again in 5 minutes or after the next save
@@ -1598,7 +1599,7 @@ def make_shortcuts():
         script = (f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut({q(lnk)});$s.TargetPath={q(exe)};"
                   f"$s.WorkingDirectory={q(os.path.dirname(exe))};$s.IconLocation={q(exe + ',0')};"
                   f"$s.Description='Sims 2 Tracker';$s.Save()")
-        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+        r = subprocess.run([discovery.POWERSHELL, "-NoProfile", "-NonInteractive", "-Command", script],
                            capture_output=True, timeout=30, creationflags=0x08000000)  # no console window
         if r.returncode == 0 and os.path.exists(lnk):
             made.append(folder)
@@ -1954,7 +1955,7 @@ RESTARTING = "Restarting for the update. Try again in a moment."
 def show_in_explorer(path):
     """Open File Explorer with this file picked out."""
     import subprocess
-    subprocess.Popen(["explorer.exe", "/select,", os.path.normpath(path)])
+    subprocess.Popen([os.path.join(discovery.WINDOWS, "explorer.exe"), "/select,", os.path.normpath(path)])
 
 
 def csp_for(body):

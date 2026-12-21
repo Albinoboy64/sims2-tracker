@@ -94,7 +94,7 @@
       + `<b>${esc(s.title)}</b><span>${esc(s.text)}</span>${s.ready ? "" : `<span class="mk-status no">Later</span>`}</button>`;
     return `<div class="mk-home"><p class="hint">Make a lot, then put it in the game's lot bin. You place it from the bin in the neighbourhood view, with the game's own tool.</p>`
       + (L.err ? errP(L.err) : "") + focusCard()
-      + `<h3 class="mk-h">Start a lot</h3><div class="mk-kinds">${STARTS.map(card).join("")}</div>`
+      + `<h3 class="mk-h">Start a lot</h3><div class="mk-kinds lm-starts">${STARTS.map(card).join("")}</div>`
       + `<p><button type="button" class="btn small" id="lmOpenShared" title="A friend's shared file; their lot joins Lots you're making">Open a friend's lot…</button></p>`
       + `<h3 class="mk-h">Lots you're making</h3>${plansList()}`
       + `<h3 class="mk-h">In your lot bin</h3>${madeList()}`

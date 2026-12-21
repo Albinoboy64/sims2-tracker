@@ -72,6 +72,7 @@ SKIP_DIRS = {"test", "tests", "idlelib", "turtledemo", "ensurepip", "site-packag
              "venv", "unittest", "asyncio", "_pyrepl", "xmlrpc", "wsgiref",
              "curses", "dbm", "zoneinfo", "tomllib", "sysconfigdata"}
 SKIP_FILES = {"python_d.exe", "pythonw_d.exe", "NEWS.txt", "_tkinter.pyd", "tcl86t.dll", "tk86t.dll",
+              "tcl90.dll", "tcl9tk90.dll", "libtommath.dll", "zlib1.dll",   # Tcl/Tk 9 and the two only it loads (Python 3.15)
               "_asyncio.pyd", "_overlapped.pyd", "_zstd.pyd", "winsound.pyd", "_ctypes_test.pyd",
               # never loaded (checked with a full run of every feature, 2026-12-01)
               "_decimal.pyd", "_zoneinfo.pyd", "_remote_debugging.pyd", "_wmi.pyd", "_uuid.pyd",

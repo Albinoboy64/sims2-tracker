@@ -71,9 +71,10 @@ window.A11Y = (() => {
   const clicky = new WeakSet(), keyed = new WeakSet();
   const add = EventTarget.prototype.addEventListener;
   EventTarget.prototype.addEventListener = function (type, fn, opts) {
-    if (/^(click|mousedown|mouseup|pointerdown|pointerup|dblclick)$/.test(type)) clicky.add(this);
-    if (/^(keydown|keyup|keypress)$/.test(type)) keyed.add(this);
-    return add.call(this, type, fn, opts);
+    const on = this ?? window;   // a bare addEventListener(...) is the window's, and `this` is undefined here (strict)
+    if (/^(click|mousedown|mouseup|pointerdown|pointerup|dblclick)$/.test(type)) clicky.add(on);
+    if (/^(keydown|keyup|keypress)$/.test(type)) keyed.add(on);
+    return add.call(on, type, fn, opts);
   };
   const txt = s => String(s || "").replace(/\s+/g, " ").trim();
   const css = el => getComputedStyle(el);
@@ -316,7 +317,7 @@ WALK_JS = r"""
         await sleep(150);
         continue;
       }
-      for (let i = 0; i < 3 && A11Y.shown(r); i++) {
+      for (let i = 0; i < 5 && A11Y.shown(r); i++) {
         key("Escape", r.contains(document.activeElement) ? document.activeElement : (r.querySelector("canvas") || r));
         await sleep(250);
       }

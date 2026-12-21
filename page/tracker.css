@@ -1369,7 +1369,7 @@ dialog.ask { box-shadow: var(--elev-dialog); }
 .f3d-group { align-items: center; }
 .f3d-group + .f3d-group { margin-top: 6px; }
 .f3d-glabel { font-size: .75rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; min-width: 44px; }
-.baby-card .jump { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+.baby-card .jump { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; padding: 0; border: 0; }   /* first in its card: no lines of its own */
 #fbNote .fb-mode { display: block; margin-top: 6px; }
 .rel-more > summary { cursor: pointer; color: var(--accent-strong); font-size: .8125rem; margin-top: 2px; }
 .rel-more[open] > summary { margin-bottom: 4px; }

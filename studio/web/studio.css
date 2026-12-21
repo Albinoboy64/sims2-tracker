@@ -391,6 +391,8 @@ body.studio-scene-open { overflow: hidden; }
 .mk-home, .mk-pick { overflow: auto; padding: 14px 20px 24px; max-width: 1100px; width: 100%; margin: 0 auto; box-sizing: border-box; }
 /* (Phase 5) a short list under each group's heading, rather than a wall of tiles */
 .mk-kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 6px; margin: 4px 0 10px; }
+.mk-kinds.lm-starts { grid-template-columns: repeat(2, 1fr); }   /* four cards: two by two, or one row */
+@media (min-width: 1000px) { .mk-kinds.lm-starts { grid-template-columns: repeat(4, 1fr); } }
 .mk-tables { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; overflow: auto; padding: 14px 20px 24px; max-width: 1100px; width: 100%; margin: 0 auto; box-sizing: border-box; }
 .mk-decor { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; overflow: auto; padding: 14px 20px 24px; max-width: 1100px; width: 100%; margin: 0 auto; box-sizing: border-box; }
 .mk-tb-form { flex: 1 1 300px; max-width: 420px; display: flex; flex-direction: column; gap: 6px; }

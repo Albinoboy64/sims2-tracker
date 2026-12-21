@@ -45,6 +45,20 @@ class OnlineOnlyTests(TempCase):
         finally:
             ctypes.windll.kernel32.SetFileAttributesW(pkg, 0x80)   # back to normal, so the folder can be tidied
 
+    def test_a_neighbourhood_already_read_is_live_while_the_rest_are_read(self):
+        """8.43: the first reading said "Not in your game folder" of the ones it had read, until it was all done."""
+        for name in ("N001", "N002"):
+            settle(make_hood(self.hoods_dir, name), time.time() - 600)
+        w = server.Watcher(self.store, self.data, [])
+        real, seen = server.sims2data.load_neighborhood, []
+
+        def reading(path, *a, **k):
+            seen.append(sorted(w.status.values()))
+            return real(path, *a, **k)
+        with unittest.mock.patch("server.sims2data.load_neighborhood", reading):
+            w._scan()
+        self.assertEqual(seen, [["live", "live"]] * 2)
+
     def test_an_online_only_save_gets_its_own_message_and_isnt_counted_as_damage(self):
         folder = make_hood(self.hoods_dir, "N001")
         w = server.Watcher(self.store, self.data, [])

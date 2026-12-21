@@ -1605,6 +1605,14 @@ class SceneFiles(TempCase):
     def test_clothes_labels_spell_grey_the_uk_way(self):
         self.assertIn("grey", studio._split_words("bathrobedarkgray"))   # (the game's names say gray)
         self.assertNotIn("gray", studio._split_words("bathrobedarkgray"))
+        self.assertEqual(studio._clothes_label("afbodypajamasclassic_aquasatin"), "Pyjamas classic, aqua satin")
+
+    def test_clothes_labels_leave_out_the_pack_a_part_came_with(self):
+        for name, said in (("ambodysportyep8_navy", "Sporty, navy"), ("afbodysporty_ep8_greygreen", "Sporty, grey green"),
+                           ("tftophalterep8_yellow", "Halter, yellow"), ("yfbottomhipsweats_greenep1", "Hip sweats, green"),
+                           ("aftopvnecklongsleeve_orange", "Vneck long sleeve, orange")):
+            with self.subTest(name=name):
+                self.assertEqual(studio._clothes_label(name), said)
 
     def test_a_photo_sims_clothes(self):
         """(0.50) a photo Sim keeps their everyday clothes by key; an outfit's look comes from its own points, each with

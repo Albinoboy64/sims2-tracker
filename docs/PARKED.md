@@ -17,6 +17,9 @@ Everything before these went out in 7.84 to 8.42 (21 Dec 2026).
 - Lot maker: Enter marks the ends of a length on a floor plan, and a plan taken away while it's being read stays away.
 - A Sim from a photo: if their kept photo has gone, you can add it again.
 - Opening TS2 Extender's settings in Live keeps the keyboard there while the panel is still loading.
+- The first time the tracker reads your saves, it no longer says "Not in your game folder" about a neighbourhood that is.
+- Make for the game: clothes names no longer carry the game's pack codes (Sporty, navy, not Sport yep8, navy).
+- Tidier spacing in Challenges, Babies and the Lot maker's first page.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -244,7 +247,8 @@ then, and use it for the final release's notes).
 Parked (low): the updater holds a whole release zip in memory (twice at most, 300 MB cap); half-written share
 imports (`*.part`) after a crash aren't in safefile.tidy_leftovers' sweep (they're hidden from the lists).
 
-Dependencies (checked 18 Dec, one at a time): ONNX Runtime Web 1.31.1 and Speex 1.2.1 are the latest. Python
+Dependencies (checked 18 Dec, one at a time, and again 21 Dec with the same answer; osv.dev lists nothing for any
+of the three web libraries): ONNX Runtime Web 1.31.1 and Speex 1.2.1 are the latest. Python
 3.15.3 is the latest; a new runtime reaches players only with a fresh download (updates carry app\ and the
 launcher). Held back, as they change behaviour and need a full Studio check with the owner: MediaPipe Tasks Vision
 1.5.0 (ours 1.2.3; new models and results) and mp4box.js 2.6.0 (ours 0.5.2; a new major version). No security

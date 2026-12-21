@@ -12,6 +12,7 @@ import re
 import subprocess
 import tempfile
 
+import discovery
 from studio import roomsizes
 
 PASSES = (2, 3)            # times the picture's size each reading is made at (r28: both together read the most)
@@ -65,7 +66,7 @@ def read_lines(path, run=subprocess.run):
     PC has no recogniser for its languages. Raises Unread."""
     env = dict(os.environ, S2T_PLAN_PICTURE=os.path.abspath(path), S2T_PLAN_PASSES=",".join(map(str, PASSES)))
     try:
-        done = run(["powershell", "-NoProfile", "-NonInteractive", "-Command", SCRIPT], capture_output=True, stdin=subprocess.DEVNULL,
+        done = run([discovery.POWERSHELL, "-NoProfile", "-NonInteractive", "-Command", SCRIPT], capture_output=True, stdin=subprocess.DEVNULL,
                    text=True, encoding="utf-8", errors="replace", timeout=TIMEOUT, env=env, creationflags=0x08000000)
     except (OSError, subprocess.TimeoutExpired):
         raise Unread("Windows' text reading didn't answer") from None

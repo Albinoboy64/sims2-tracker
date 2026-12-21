@@ -22,6 +22,10 @@ import time
 from collections import deque
 from dataclasses import dataclass, field
 
+# Windows' own programs by their full path, so a file of the same name in another folder is never run instead
+WINDOWS = os.environ.get("SystemRoot") or r"C:\Windows"
+POWERSHELL = os.path.join(WINDOWS, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+
 SKIP_NAMES = {
     "windows", "program files", "program files (x86)", "programdata", "$recycle.bin", "$windows.~bt",
     "$windows.~ws", "$getcurrent", "$sysreset", "system volume information", "recovery", "perflogs",
