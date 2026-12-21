@@ -340,7 +340,7 @@ document.addEventListener("change", e => {
   const v = el.type === "checkbox" ? el.checked : typeof def[3] === "number" ? +el.value : el.value;
   store.set(k, v);
   window.applyLook?.();
-  if (k === "keysOn") railTips();
+  if (k === "keysOn") { document.documentElement.dataset.keys = v; railTips(); }   // (8.37) the side bar's letters follow at once
   if (k === "railAll") railMoreSync();
   if (k === "keysOn") toast(v === "off" ? "Single-key shortcuts off: Ctrl and the buttons still work" : v === "alt" ? "Shortcuts now need Alt held (Alt+R, Alt+B…)" : "Single-key shortcuts on");
 });

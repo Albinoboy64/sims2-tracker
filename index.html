@@ -24,6 +24,9 @@
       const old = !!(get("seenVersion", "") || get("toured", false));
       localStorage.setItem("s2t.railAll", JSON.stringify(old));
       if (!old) localStorage.setItem("s2t.startNew", "true");
+      // (8.37, interface item 9) and single-key shortcuts off, so a letter typed outside a box opens nothing; Settings
+      // → Shortcuts turns them on (the side bar shows the letters only then)
+      if (!old && localStorage.getItem("s2t.keysOn") === null) localStorage.setItem("s2t.keysOn", JSON.stringify("off"));
     }
   } catch {}
   const apply = () => {
@@ -72,20 +75,20 @@
     <div class="rail-group" role="group" aria-label="Playing"><div class="rail-head" aria-hidden="true">Playing</div>
       <button class="rail-item" id="todayBtn" type="button" title="Playing now, up next, birthdays soon and anything worth a look"><span class="ic-slot" data-ic="calendar" aria-hidden="true"></span><span class="lbl">Today</span><kbd aria-hidden="true">Y</kbd></button>
       <button class="rail-item" id="liveBtn" type="button" title="Live: your Sims' mood and needs while you play a lot (L)"><span class="ic-slot" data-ic="live" aria-hidden="true"></span><span class="lbl">Live</span><span class="live-state" aria-hidden="true"></span><span class="badge" id="liveBadge"></span><kbd aria-hidden="true">L</kbd></button>
-      <button class="rail-item" id="rotBtn" type="button" title="Which household to play next, and how long to play them"><span class="ic-slot" data-ic="arrow_repeat_all" aria-hidden="true"></span><span class="lbl">Rotation</span><span class="nextchip" id="rotNext"></span><span class="badge soft" id="rotBadge"></span><kbd aria-hidden="true">R</kbd></button>
+      <button class="rail-item" id="rotBtn" type="button" data-also="next household turn order round days played" title="Which household to play next, and how long to play them"><span class="ic-slot" data-ic="arrow_repeat_all" aria-hidden="true"></span><span class="lbl">Rotation</span><span class="nextchip" id="rotNext"></span><span class="badge soft" id="rotBadge"></span><kbd aria-hidden="true">R</kbd></button>
       <button class="rail-item" id="bdayBtn" type="button" hidden title="Who grows up next"><span class="ic-slot" data-ic="gift" aria-hidden="true"></span><span class="lbl">Birthdays</span><span class="badge soft" id="bdayBadge"></span></button>
       <button class="rail-item" id="recentBtn" type="button" title="Everything that has changed in this neighbourhood, newest first"><span class="ic-slot" data-ic="history" aria-hidden="true"></span><span class="lbl">Timeline</span><kbd aria-hidden="true">N</kbd></button>
-      <button class="rail-item" id="chalBtn" type="button" data-more title="Legacy and your own challenges, scored from your saves"><span class="ic-slot" data-ic="trophy" aria-hidden="true"></span><span class="lbl">Challenges</span><kbd aria-hidden="true">E</kbd></button>
+      <button class="rail-item" id="chalBtn" type="button" data-more data-also="legacy goal goals founder heir heirs score points" title="Your legacy family and challenges, scored from your saves"><span class="ic-slot" data-ic="trophy" aria-hidden="true"></span><span class="lbl">Legacy &amp; challenges</span><kbd aria-hidden="true">E</kbd></button>
     </div>
     <div class="rail-group" role="group" aria-label="Family &amp; love"><div class="rail-head" aria-hidden="true">Family &amp; love</div>
-      <button class="rail-item" id="treeBtn" type="button" title="Family trees, including the legacy view"><span class="ic-slot" data-ic="organization" aria-hidden="true"></span><span class="lbl">Family tree</span><kbd aria-hidden="true">T</kbd></button>
+      <button class="rail-item" id="treeBtn" type="button" data-also="family tree relatives descendants legacy tree" title="Family trees, including the legacy view"><span class="ic-slot" data-ic="organization" aria-hidden="true"></span><span class="lbl">Family tree</span><kbd aria-hidden="true">T</kbd></button>
       <button class="rail-item" id="relBtn" type="button" title="Couples, crushes, best friends and enemies"><span class="ic-slot" data-ic="people" aria-hidden="true"></span><span class="lbl">Relationships</span><kbd aria-hidden="true">O</kbd></button>
       <button class="rail-item" id="partnerBtn" type="button" data-more title="A partner for a single Sim, with turn-on matches"><span class="ic-slot" data-ic="heart" aria-hidden="true"></span><span class="lbl">Find a partner</span><kbd aria-hidden="true">P</kbd></button>
       <button class="rail-item" id="babyBtn" type="button" title="What two Sims' children could look like"><span class="ic-slot" data-ic="person" aria-hidden="true"></span><span class="lbl">Babies</span><kbd aria-hidden="true">B</kbd></button>
-    </div>
-    <!-- (Part 7) Studio: Faces here (Babies is in Family & love since Phase 5); a Studio build adds Scene and the rest (shell.js) -->
-    <div class="rail-group" role="group" aria-label="Studio" id="studioGroup" data-more><div class="rail-head" aria-hidden="true">Studio</div>
       <button class="rail-item" id="facesBtn" type="button" title="Any Sim or pet in 3D, as the game saved them"><span class="ic-slot" data-ic="eye" aria-hidden="true"></span><span class="lbl">Faces</span><kbd aria-hidden="true">F</kbd></button>
+    </div>
+    <!-- (8.37, item 1) Faces is in Family & love; a Studio build moves it here and adds Scene and the rest (shell.js) -->
+    <div class="rail-group" role="group" aria-label="Studio" id="studioGroup" data-more hidden><div class="rail-head" aria-hidden="true">Studio</div>
     </div>
     <div class="rail-group" role="group" aria-label="Neighbourhood"><div class="rail-head" aria-hidden="true">Neighbourhood</div>
       <button class="rail-item" id="mapBtn" type="button" title="The neighbourhood map, with who lived where over time"><span class="ic-slot" data-ic="map" aria-hidden="true"></span><span class="lbl">Map</span><kbd aria-hidden="true">M</kbd></button>
@@ -97,12 +100,12 @@
     </div>
     <div class="rail-group" role="group" aria-label="Look after"><div class="rail-head" id="lookHead" aria-hidden="true">Look after</div>
       <button class="rail-item" id="healthBtn" type="button" data-also="health check damage" title="Looks for damage in this neighbourhood's save, without changing anything"><span class="ic-slot" data-ic="shield_checkmark" aria-hidden="true"></span><span class="lbl">Save check</span><span class="badge" id="healthBadge"></span><kbd aria-hidden="true">H</kbd></button>
-      <button class="rail-item" id="ccBtn" type="button" data-also="custom content mods cc" title="Check, tidy and update your custom content, with Undo"><span class="ic-slot" data-ic="puzzle_piece" aria-hidden="true"></span><span class="lbl">Downloads check</span><kbd aria-hidden="true">C</kbd></button>
+      <button class="rail-item" id="ccBtn" type="button" data-also="custom content mods cc load order troublemaker problem file find the problem set aside downloads" title="Check, tidy and update your custom content, with Undo"><span class="ic-slot" data-ic="puzzle_piece" aria-hidden="true"></span><span class="lbl">Downloads check</span><kbd aria-hidden="true">C</kbd></button>
       <button class="rail-item" id="stabBtn" type="button" data-more data-also="crash crashes pink soup unstable graphics memory texture" title="Why the game crashed, pink soup and graphics memory"><span class="ic-slot" data-ic="heart_pulse" aria-hidden="true"></span><span class="lbl">Game stability</span></button>
-      <button class="rail-item" id="chgBtn" type="button" data-more data-also="undo changes installed mods live link made" title="Everything the tracker changed in your game, with Undo"><span class="ic-slot" data-ic="history" aria-hidden="true"></span><span class="lbl">Changes to your game</span></button>
-      <button class="rail-item" id="verBtn" type="button" title="Back up, switch to another version, or restore a backup"><span class="ic-slot" data-ic="archive" aria-hidden="true"></span><span class="lbl">Versions &amp; backups</span><kbd aria-hidden="true">V</kbd></button>
+      <button class="rail-item" id="chgBtn" type="button" data-more data-also="undo changes installed mods live link made" title="Everything the tracker changed in your game, with Undo"><span class="ic-slot" data-ic="arrow_undo" aria-hidden="true"></span><span class="lbl">Changes to your game</span></button>
+      <button class="rail-item" id="verBtn" type="button" data-also="backup backups restore go back undo a save copy" title="Back up, switch to another version, or restore a backup"><span class="ic-slot" data-ic="archive" aria-hidden="true"></span><span class="lbl">Versions &amp; backups</span><kbd aria-hidden="true">V</kbd></button>
       <button class="rail-item" id="helpDetBtn" type="button" data-more data-also="support log details" title="Details to paste when asking for help, names hidden"><span class="ic-slot" data-ic="copy" aria-hidden="true"></span><span class="lbl">Copy details for help</span></button>
-      <button class="rail-item" id="reportBtn" type="button" data-more data-also="report problem bug send" title="Tell the tracker's maker what went wrong, names hidden"><span class="ic-slot" data-ic="question_circle" aria-hidden="true"></span><span class="lbl">Report a problem</span></button>
+      <button class="rail-item" id="reportBtn" type="button" data-more data-also="report problem bug send" title="Tell the tracker's maker what went wrong, names hidden"><span class="ic-slot" data-ic="chat_warning" aria-hidden="true"></span><span class="lbl">Report a problem</span></button>
     </div>
     <!-- (Phase 5) the simple start: the tools marked data-more show here when More tools is open -->
     <div class="rail-more" id="railMore">
@@ -224,23 +227,23 @@
 <section class="treeview" id="treeview" aria-label="Family tree">
   <div class="tv-bar"><button class="btn subtle nav-back" type="button" data-nav-back hidden title="Back to what you had open before (Alt+Left)">← Back</button>
     <h2 id="treeTitle">Family tree</h2>
-    <div class="tv-modes" role="group" aria-label="View"><button id="modeFamily" aria-pressed="true" title="Parents, grandparents, children and grandchildren of one Sim">Close family</button><button id="modeLegacy" aria-pressed="false" title="Every generation of a founder's descendants, with heirs">👑 Legacy</button></div>
+    <div class="tv-modes" role="group" aria-label="View"><button id="modeFamily" aria-pressed="true" title="Parents, grandparents, children and grandchildren of one Sim">Parents and children</button><button id="modeLegacy" aria-pressed="false" title="Every generation of a founder's descendants, with heirs">👑 Legacy</button></div>
     <label class="sr" for="treePick" id="treePickLbl">Show the family of</label>
     <select id="treePick"></select>
     <label><input type="checkbox" id="treeFaces" checked> Faces</label>
     <button class="btn" id="treeBack" title="The tree you saw before this one">‹ Previous tree</button>
     <button class="btn" id="treePng" title="Save this tree as a picture in your Downloads folder">Save as picture</button>
-    <button class="btn primary" id="treeClose">Close</button>
+    <button class="x" type="button" id="treeClose" aria-label="Close" title="Close (Esc)">×</button>
   </div>
   <div class="tree" id="tree"></div>
 </section>
 <section class="fullview" id="statsview" aria-label="Stats">
-  <div class="tv-bar"><button class="btn subtle nav-back" type="button" data-nav-back hidden title="Back to what you had open before (Alt+Left)">← Back</button><h2 id="statsTitle">Stats</h2><button class="btn primary" id="statsClose">Close</button></div>
+  <div class="tv-bar"><button class="btn subtle nav-back" type="button" data-nav-back hidden title="Back to what you had open before (Alt+Left)">← Back</button><h2 id="statsTitle">Stats</h2><button class="x" type="button" id="statsClose" aria-label="Close" title="Close (Esc)">×</button></div>
   <div class="fv-body" id="statsBody"></div>
   <p class="sr" id="chartKeys">Use the left and right arrow keys to go from point to point.</p><div class="sr" id="chartSay" role="status" aria-live="polite"></div>
 </section>
 <section class="fullview ccview" id="ccview" aria-label="Downloads check">
-  <div class="tv-bar"><button class="btn subtle nav-back" type="button" data-nav-back hidden title="Back to what you had open before (Alt+Left)">← Back</button><h2 id="ccTitle">Downloads check</h2><select id="ccGame" aria-label="Game" hidden></select><button class="btn primary" id="ccClose">Close</button></div>
+  <div class="tv-bar"><button class="btn subtle nav-back" type="button" data-nav-back hidden title="Back to what you had open before (Alt+Left)">← Back</button><h2 id="ccTitle">Downloads check</h2><select id="ccGame" aria-label="Game" hidden></select><button class="x" type="button" id="ccClose" aria-label="Close" title="Close (Esc)">×</button></div>
   <div class="fv-body" id="ccBody"></div>
 </section>
 <section class="fullview mapview" id="mapview" aria-label="Neighbourhood map">
@@ -250,7 +253,7 @@
     <button class="btn" id="mapAbove" type="button" aria-pressed="true" title="Each lot as the game draws it, or plain colours">Houses from above</button>
     <button class="btn" id="mapLots" type="button" title="Every lot, and who lives where">Lots</button>
     <button class="btn" id="mapPng" title="Save this map as a picture in your Downloads folder">Save as picture</button>
-    <button class="btn primary" id="mapClose">Close</button>
+    <button class="x" type="button" id="mapClose" aria-label="Close" title="Close (Esc)">×</button>
   </div>
   <div class="map-main">
     <div class="map-stage" id="mapStage" tabindex="0" aria-label="Map. Drag or use the arrow keys to move, + and − to zoom. Every lot is listed beside the map.">

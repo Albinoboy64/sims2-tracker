@@ -88,7 +88,7 @@ swPanel.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropa
 // (8.35) Tab out of the list closes it (its card and right-click menu are part of it)
 swPanel.addEventListener("focusout", e => { if (e.relatedTarget && !e.relatedTarget.closest("#swPanel, #switchBtn, #hoodCard, #hoodMenu")) swOpen(false); });
 
-/* The rail folds to icons below 1280 px wide, or when you fold it. */
+/* The rail folds to icons below 1024 px wide (8.37, item 1: was 1280), or when you fold it. */
 const railFold = on => { document.documentElement.toggleAttribute("data-rail-mini", on); $("#railFold").setAttribute("aria-pressed", String(on)); };
 railFold(!!store.get("railMini", false));
 $("#railFold").onclick = () => { const on = !document.documentElement.hasAttribute("data-rail-mini"); store.set("railMini", on); railFold(on); };
@@ -208,11 +208,13 @@ function syncRail() {
   if (!panel) {   // a full view (map, tree, Stats, Custom content), or the main screen
     const vb = view ? document.getElementById(VIEW_BTN[view.view]) : $("#homeBtn");
     vb?.setAttribute("aria-current", "page");
+    if (view) railMarkUsed(vb);
     return;
   }
   const btn = document.getElementById(KIND_BTN[panel.kind]);
   if (!btn) return;
   btn.setAttribute("aria-current", "page");
+  railMarkUsed(btn);
   if (panel.kind === "lots") {   // Lots is listed with the map
     btn.insertAdjacentHTML("afterend", `<div class="rail-tabs"><button type="button" class="rail-tab" data-rgo="map">Map</button><button type="button" class="rail-tab" aria-current="true">Lots</button></div>`);
     return;
@@ -573,6 +575,21 @@ function healthRail() {   // a dot on any check with something to look at (8.37,
   dot("ccBtn", st && (st.downloads.state === "look" || st.downloads.state === "bad"));
   dot("stabBtn", st && (st.crash.state === "bad" || st.memory.state === "bad"));
   dot("verBtn", r?.restore_check?.ok === false);   // (Phase 7) its newest backup didn't open in the weekly check
+  chgRail();
+  queueMicrotask(railMoreSync);
+}
+/* (8.37, item 2) a dot on Changes to your game while something changed in the last week can still be undone */
+let chgRailAt = 0;
+async function chgRail() {
+  const inst = hoods.find(h => h.id === current)?.instance, b = $("#chgBtn");
+  if (inst == null || !b || Date.now() - chgRailAt < 5000) return;
+  chgRailAt = Date.now();
+  let r;
+  try { r = await api(`/api/gamechanges?instance=${inst}`); } catch { return; }
+  const week = Date.now() / 1000 - 7 * 86400, on = (r?.changes || []).some(x => !x.undone && +x.at > week && !!x.undo);
+  b.querySelector(".rail-dot")?.remove();
+  if (on) b.insertAdjacentHTML("beforeend", `<span class="rail-dot" aria-hidden="true" title="Something to undo"></span>`);
+  railMoreSync();
 }
 async function todayHealth() {
   const hood = current, box = $("#todayHealth"), still = () => panel?.kind === "today" && current === hood && $("#todayHealth");
@@ -676,11 +693,26 @@ function goalsNearlyDone() {
 $("#todayBtn").onclick = () => hasData() && openPanel({kind: "today"});
 /* (Phase 5) More tools: opens the tools marked data-more in place (until the tracker is closed), with Keep every tool
    showing, the same as the Settings tick. A tool that's open, or opened by its key or Find anything, shows anyway. */
+/* (8.37, interface item 2) Under More tools, a tool shows by itself while it has something to say (its dot: a recent
+   crash, something to undo), and stays out for good once it has been used; More tools carries a dot when a tool
+   still inside needs you. */
+const railUsed = () => new Set(store.get("railUsed", []) || []);
+function railMarkUsed(btn) {
+  if (!btn?.classList.contains("rail-item") || !btn.closest("[data-more]")) return;
+  const used = railUsed();
+  if (used.has(btn.id)) return;
+  used.add(btn.id); store.set("railUsed", [...used]);
+}
 function railMoreSync() {
-  const simple = !store.get("railAll", true), root = document.documentElement;
+  const simple = !store.get("railAll", true), root = document.documentElement, used = railUsed();
   root.toggleAttribute("data-rail-simple", simple);
+  for (const b of document.querySelectorAll("#rail .rail-item")) b.toggleAttribute("data-used", used.has(b.id));
+  for (const g of document.querySelectorAll("#rail .rail-group[data-more]")) g.toggleAttribute("data-used", [...g.querySelectorAll(".rail-item")].some(b => used.has(b.id)));
   const open = root.hasAttribute("data-more-open");
-  const n = [...document.querySelectorAll("#rail .rail-item")].filter(b => !b.hidden && b.closest("[data-more]") && b.id !== "moreBtn").length;
+  const inside = b => !b.hidden && b.closest("[data-more]") && b.id !== "moreBtn" && !b.closest("[data-used]") && !b.querySelector(".rail-dot");
+  const n = [...document.querySelectorAll("#rail .rail-item")].filter(inside).length;
+  const mb = $("#moreBtn"), needs = [...document.querySelectorAll("#rail [data-more] .rail-item .rail-dot")].some(d => !d.closest(".rail-item").getClientRects().length);
+  if (!!mb.querySelector(".rail-dot") !== needs) { mb.querySelector(".rail-dot")?.remove(); if (needs) mb.insertAdjacentHTML("beforeend", `<span class="rail-dot" aria-hidden="true"></span>`); }
   $("#moreCount").textContent = n || "";
   $("#moreBtn").setAttribute("aria-expanded", String(open));
   $("#moreBtn").title = open ? "Put the extra tools away again" : `Show the other ${n} tools`;

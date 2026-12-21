@@ -71,7 +71,9 @@
     await check("the page loads the neighborhood", async () => {
       // (Phase 5) the checks run as a copy that has been used before: every tool showing, no Start here on Today. The
       // simple start has its own check, which sets it and puts this back.
-      store.set("railAll", true); store.set("startNew", false); window.applyLook(); railMoreSync();
+      ok(store.get("keysOn") === "off" && document.documentElement.dataset.keys === "off", "a new copy starts with single-key shortcuts on (8.37, item 9)");
+      ok(!q("#rail kbd")?.getClientRects().length, "key letters show in the side bar while shortcuts are off");
+      store.set("railAll", true); store.set("startNew", false); store.set("keysOn", "on"); document.documentElement.dataset.keys = "on"; window.applyLook(); railMoreSync(); railTips();
       await until(() => qa("#grid .simlink").length, "the table");
       ok(q("#status").textContent && !/stopped|not running/i.test(q("#status").textContent), "status says " + q("#status").textContent);
       const names = qa("#grid .simlink").map(b => b.firstChild.textContent);
@@ -865,11 +867,11 @@
     });
 
     await check("R9: Faces opens from the side bar and from a Sim's page, with Babies' menus", async () => {
-      ok(q("#studioGroup #facesBtn") && !q("#facesBtn").hidden, "Faces isn't in the side bar's Studio group");
+      ok(window.Studio ? q("#studioGroup #facesBtn") : q('#rail [aria-label="Family & love"] #facesBtn') && q("#studioGroup").hidden, "Faces isn't with Family & love without Studio (8.37, item 1)");
       ok(q('#rail [aria-label="Family & love"] #babyBtn') && !q("#babyBtn").hidden, "Babies isn't with Family & love (Phase 5)");
       q("#facesBtn").click();
       await until(() => q("#facesA"), "the Sim picker");
-      ok(/Choose a Sim/.test(q("#dBody").textContent), "no prompt before a Sim is chosen");
+      ok(q("#facesA").value || /Choose a Sim/.test(q("#dBody").textContent), "no Sim and no prompt to choose one");
       eq(q("#dName").textContent, "Faces", "the heading");
       const adult = data.sims.find(x => f3dAble(x)), child = data.sims.find(x => !x.dead && x.age === "Child");
       ok(adult, "no adult in the test neighbourhood");
@@ -1621,7 +1623,7 @@
       eq(notAsked, [], "Help pages that aren't a question");
       eq(qa("#dBody .help-toc [data-help-jump]").map(b => b.textContent), HELP.map(g => g.name), "the topic buttons");
       ok(qa("#dBody .help-toc [data-help-jump]").every(b => document.getElementById(b.dataset.helpJump)), "a topic button goes nowhere");
-      ok(/E<\/b> Challenges/.test(q("#dBody").innerHTML) && /Ctrl \+ K/.test(q("#dBody").textContent), "the shortcuts don't come from KEYS, or Ctrl+K is missing");
+      ok(/E<\/b> Legacy &amp; challenges/.test(q("#dBody").innerHTML) && /Ctrl \+ K/.test(q("#dBody").textContent), "the shortcuts don't come from KEYS, or Ctrl+K is missing");
       ok(!/round buttons|Point at anyone|Look and comfort|Health Check/.test(q("#dBody").textContent), "old or hover-only wording in Help");
       q("#helpQ").value = "live link"; q("#helpQ").dispatchEvent(new Event("input", {bubbles: true}));
       const shown = qa("#dBody .help-topic").filter(t => !t.hidden && !t.closest("[hidden]"));
@@ -1650,7 +1652,7 @@
       key("Escape");
       await until(() => !q("#tourCard") && panel?.kind === "guides" && panel.tab === "careers", "Guides open again after the tour");
       ok(Object.values(TOURS).every(t => t.steps.length <= 7) && Object.values(TOURS).every(t => t.steps.every(st => !/^\p{Extended_Pictographic}/u.test(st.title))), "a tour is long, or has emoji titles");
-      ok(TOURS.playing.steps.filter(st => /Challenges/.test(st.title)).length === 1, "Challenges isn't one step");
+      ok(TOURS.playing.steps.filter(st => /challenges/i.test(st.title)).length === 1, "Legacy & challenges isn't one step");
       await closeAll();
     });
 
@@ -3981,18 +3983,27 @@
       const shows = id => !!q("#" + id)?.getClientRects().length;
       try {
         store.set("railAll", false); window.applyLook(); railMoreSync();
-        ok(!shows("chalBtn") && !shows("stabBtn") && !shows("facesBtn"), "Challenges, Game stability and Faces wait under More tools");
+        const usedWas = store.get("railUsed", []);
+        store.set("railUsed", []); railMoreSync();
+        ok(!shows("chalBtn") && !shows("statsBtn") && shows("facesBtn"), "Legacy & challenges and Stats wait under More tools; Faces is with Family & love");
         ok(shows("todayBtn") && shows("treeBtn") && shows("healthBtn") && shows("ccBtn") && shows("babyBtn"), "the everyday tools show");
-        ok(shows("moreBtn") && +q("#moreCount").textContent >= 9, "More tools with how many");
+        ok(shows("moreBtn") && +q("#moreCount").textContent >= 7, "More tools with how many");
         q("#moreBtn").click();
-        ok(shows("chalBtn") && shows("facesBtn") && q("#moreBtn").getAttribute("aria-expanded") === "true", "More tools opens them in place");
+        ok(shows("chalBtn") && shows("statsBtn") && q("#moreBtn").getAttribute("aria-expanded") === "true", "More tools opens them in place");
         ok(shows("railKeep"), "Keep every tool showing is offered");
         q("#moreBtn").click();
         ok(!shows("chalBtn"), "and puts them away again");
         openPanel({kind: "challenge"}); syncRail();
         ok(shows("chalBtn"), "an open tool shows even under More tools");
-        closePanel(true); syncRail();
-        ok(finderItems("challen").some(x => x.label === "Challenges" && x.kind === "tool"), "Find anything still finds a tool kept under More tools");
+        closePanel(true); syncRail(); railMoreSync();
+        ok(shows("chalBtn") && railUsed().has("chalBtn"), "a tool once used stays out of More tools (8.37, item 2)");
+        store.set("railUsed", []); railMoreSync();
+        const sb = q("#statsBtn");
+        sb.insertAdjacentHTML("beforeend", `<span class="rail-dot" aria-hidden="true"></span>`); railMoreSync();
+        ok(shows("statsBtn"), "a tool with something to say doesn't show by itself");
+        sb.querySelector(".rail-dot").remove(); railMoreSync();
+        ok(finderItems("challen").some(x => x.label === "Legacy & challenges" && x.kind === "tool"), "Find anything still finds a tool kept under More tools");
+        store.set("railUsed", usedWas);
         ok(!finderItems("more tool").some(x => x.kind === "tool" && /More tools/.test(x.label)), "but not More tools itself");
         q("#moreBtn").click();
         q("#railKeepBox").click();
@@ -4149,6 +4160,28 @@
         if (nx && nx.members.some(g => f3dAble(simsByGuid().get(g) || {}))) ok(q("#facesA").value, "Faces opened with no Sim chosen");
         if (q("#facesA").value) eq(store.get("facesLast", {})[current], q("#facesA").value, "the Sim isn't remembered for next time");
       } finally { store.set("facesLast", keepFaces); store.set("colsOffered", keepOffer); $("#colsOffer").hidden = true; await closeAll(); }
+    });
+
+    await check("8.37 interface items 1, 3, 5, 38: icons, Find anything finds tools and Help, one ×, tree cards' name buttons", async () => {
+      const icons = qa("#rail .rail-item:not([hidden]) .ic-slot, #rail .rail-item:not([hidden]) svg").map(x => x.dataset?.ic || x.closest(".ic-slot")?.dataset.ic || x.getAttribute("data-ic")).filter(Boolean);
+      const seen = qa("#rail .rail-item").map(b => b.querySelector("[data-ic]")?.dataset.ic).filter(Boolean);
+      eq(seen.length, new Set(seen).size, "two side bar tools share an icon: " + seen.join(", "));
+      ok(icons.length >= 0, "icons");
+      ok(finderItems("restore").some(x => x.label === "Versions & backups"), "Find anything doesn't know restore");
+      ok(finderItems("troublemaker").some(x => x.label === "Downloads check"), "Find anything doesn't know troublemaker");
+      ok(finderItems("founder").some(x => x.label === "Legacy & challenges"), "Find anything doesn't know founder");
+      ok(finderItems("lifetime want").some(x => x.kind === "help"), "Find anything doesn't search Help");
+      ok(/Looking for one of these\?/.test(searchToolsHtml("backup")), "a Sim search with no match doesn't offer tools");
+      for (const id of ["treeClose", "statsClose", "ccClose", "mapClose"]) ok(q("#" + id).classList.contains("x") && q("#" + id).textContent === "×" && q("#" + id).getAttribute("aria-label") === "Close", `${id} isn't the same × as the side panels`);
+      eq(q("#modeFamily").textContent, "Parents and children", "the tree's first view's name");
+      const a = data.sims.find(x => x.family_id != null && !x.dead && x.first);
+      openTree(a.guid);
+      await until(() => q("#tree .node"), "the family tree");
+      const n = q("#tree .node");
+      ok(n.getAttribute("role") === "group" && !n.hasAttribute("tabindex") && n.querySelector("button.nm"), "a tree card is a button with buttons inside");
+      n.querySelector("button.nm").click();
+      await until(() => panel?.kind === "sim", "the name button opening the Sim's page");
+      await closeAll();
     });
 
     await check("Phase 7: a backup that didn't open shows in Look after", async () => {

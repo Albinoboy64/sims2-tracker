@@ -104,7 +104,7 @@ const HELP = [
       <p>Open <b>Challenges</b> (key E), pick a household and choose a ready-made challenge, or build your own from goals. Points count up as you save, and every point says where it came from.</p>
       <p>Each household can run one challenge. A goal the tracker can't see in the save can be ticked off by hand. With the <b>Live link</b> on, things the game shows but doesn't save (like a Sim Shrink visit or a Re-Nu-You) count too; without it, those goals say they need the Live link.</p>`},
     {id: "legacy", t: "How do I follow a legacy family?", b: `
-      <p>Open <b>Challenges → Legacy family</b> and choose the founder (the tracker asks first, and you can undo it), or start a Legacy Challenge, which sets it for you.</p>
+      <p>Open <b>Legacy &amp; challenges → Legacy family</b> and choose the founder (the tracker asks first, and you can undo it), or start a Legacy Challenge, which sets it for you.</p>
       <p>It lists every generation, lets you mark each generation's 👑 heir, and shows the household's challenge score. <b>Role</b> and <b>Generation</b> then fill themselves in across the table. The whole tree, with spouses who married in, is in <b>Family tree → 👑 Legacy</b>.</p>`},
     {id: "birthdays", t: "How do I see who grows up next?", b: `
       <p>The <b>Birthdays</b> tab in Rotation lists who grows up next, and Today shows birthdays in the next two days. The <b>Grows up in</b> column in the table shows how many Sim days are left on each Sim's age bar.</p>
@@ -113,7 +113,7 @@ const HELP = [
   {id: "hg2", name: "Family & love", pages: [
     {id: "tree", t: "How do I see a family tree?", b: `
       <p>Open <b>Family tree</b> (key T) for grandparents down to grandchildren. Click anyone for their details, or ⤢ to see their own tree.</p>
-      <p>Switch to <b>👑 Legacy</b> and pick a founder to see every generation of their descendants. Select 👑 on a card to mark each generation's heir; Generation and Role then fill themselves in for the whole family. <b>Save as picture</b> saves the tree you're looking at to your Downloads folder.</p>`},
+      <p>Switch to <b>👑 Legacy</b> to see every generation (the founder is chosen in <b>Legacy &amp; challenges → Legacy family</b>) of their descendants. Select 👑 on a card to mark each generation's heir; Generation and Role then fill themselves in for the whole family. <b>Save as picture</b> saves the tree you're looking at to your Downloads folder.</p>`},
     {id: "rels", t: "How do I see who likes whom?", b: `
       <p>Open <b>Relationships</b> (key O): couples, crushes, love triangles, best friends, enemies and Sims who haven't made a friend yet.</p>
       <p>Each Sim's <span class="chip">Relationships</span> tab shows how they feel about everyone they know, and who they're best friends for life with. New crushes, best friends and enemies appear in the Timeline.</p>`},

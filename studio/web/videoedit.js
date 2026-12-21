@@ -269,7 +269,7 @@
       + `<button type="button" class="sc-mi" data-act="rename">Rename…</button><div class="sc-mi-sep"></div><button type="button" class="sc-mi" data-act="delete">Delete this video</button></div></div>`
       + `<button type="button" class="btn small" data-act="help" id="veHelp" title="A short tour of the video editor">Help</button>`
       + `<button type="button" class="btn small" data-studio-guide="videos" title="How to put a video together, in words">Guide</button>`
-      + `<button type="button" class="btn small" data-act="close" title="Close the video editor (Esc); the video is kept">Close</button></header>`
+      + `<button type="button" class="x sc-close" data-act="close" aria-label="Close" title="Close the video editor (Esc); the video is kept">×</button></header>`
       + `<div class="ve-body"><main class="ve-view" id="veView"><div class="ve-screen" id="veScreen"><canvas id="veCv" width="640" height="360" role="img" aria-label="The video at the red line"></canvas><div class="ve-empty" id="veEmpty" hidden></div></div>`
       + `<div class="ve-transport"><button type="button" class="btn small" data-act="home" title="Back to the start (Home)" aria-label="Back to the start" aria-keyshortcuts="Home">|&lsaquo;</button>`
       + `<button type="button" class="btn small primary ve-play" data-act="play" id="vePlay" title="Play or pause (Space)" aria-keyshortcuts="Space">Play</button>`

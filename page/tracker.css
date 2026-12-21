@@ -514,13 +514,15 @@ body.panel-open .drawer { transform: none; visibility: visible; transition: tran
   position: relative; border-top: 4px solid var(--muted); display: flex; gap: 9px; align-items: center; cursor: pointer; }
 .node.Male { border-top-color: var(--male); }
 .node.Female { border-top-color: var(--female); }
-.node:hover { box-shadow: 0 0 0 2px var(--accent); }
+.node:hover, .node:has(.nm:focus-visible) { box-shadow: 0 0 0 2px var(--accent); }
+.node .nm:focus-visible { outline: none; }   /* the card's ring shows where the keyboard is */
 .node.focus { background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent); padding-right: 10px; }
 .node.dead .face, .node.gone .face { opacity: .6; filter: grayscale(1); }   /* the face fades, the words stay readable */
 .node .face { width: 46px; height: 46px; font-size: 0.875rem; }
 .node.nofaces { width: 165px; }
 .node .txt { min-width: 0; flex: 1; }
-.node .nm { font-weight: 700; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.25; }
+.node .nm { border: 0; background: none; padding: 0; margin: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; width: 100%;
+  font-weight: 700; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.25; }
 .node .sub { font-size: 0.75rem; color: var(--muted); display: block; }
 .node .rel { font-size: 0.75rem; color: var(--accent-strong); font-weight: 700; display: block; }
 .node .center { position: absolute; top: 2px; right: 30px; font-size: 0.875rem; color: var(--muted); min-width: 26px; min-height: 26px; border: 0; background: none; border-radius: 6px; cursor: pointer; }
@@ -1433,7 +1435,7 @@ details.fold[open] > summary { margin-bottom: 8px; }
 #liveBtn[data-live="wait"] .live-state { display: block; background: var(--muted); }
 #liveBtn[data-live="setup"] .live-state { display: block; background: var(--warn); }
 :root[data-rail-mini] #liveBtn .live-state { position: absolute; top: 4px; right: 6px; }
-@media (max-width: 1279px) { #liveBtn .live-state { position: absolute; top: 4px; right: 6px; } }
+@media (max-width: 1023px) { #liveBtn .live-state { position: absolute; top: 4px; right: 6px; } }
 .live-sim { padding: 10px 12px; margin-bottom: 10px; border: 1px solid var(--line); }
 .live-who { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; }
 .live-who .face { width: 36px; height: 36px; flex: none; }
@@ -1592,7 +1594,14 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
 .export-menu small { display: block; color: var(--muted); font-size: .75rem; }
 :root { --rail-w: 240px; --top-h: 52px; }
 :root[data-rail-mini] { --rail-w: 60px; }
-@media (max-width: 1279px) { :root { --rail-w: 60px; } }
+@media (max-width: 1023px) { :root { --rail-w: 60px; } }
+/* (8.37, interface item 1) from 1024 px the side bar keeps its names, narrower below 1280 px (key letters and the
+   up-next name left out there); below 1024 px, or folded, it's icons only */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  :root:not([data-rail-mini]) { --rail-w: 168px; }
+  .rail kbd, .rail .nextchip, .rail-keep span, .rail-more .count { display: none; }
+  .rail-item { gap: 8px; padding-inline: 8px; }
+}
 .top { display: flex; align-items: center; gap: var(--sp4); height: var(--top-h); padding: 0 var(--sp4) 0 var(--sp4); flex: none; }
 .top .brand { flex: none; width: calc(var(--rail-w) - var(--sp4) - 8px); font-size: 1rem; overflow: hidden; }
 .top .search { flex: 0 1 520px; min-width: 160px; margin: 0; }
@@ -1764,11 +1773,13 @@ body.today-page.panel-open .app-main { margin-right: 0; visibility: hidden; }
 /* (Phase 5) the simple start: tools marked data-more wait under More tools until it's opened or every tool is kept */
 .rail-more { display: none; }
 :root[data-rail-simple] .rail-more { display: block; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 4px; }
-:root[data-rail-simple]:not([data-more-open]) .rail [data-more]:not([aria-current]):not(:has([aria-current])) { display: none; }
+:root[data-rail-simple]:not([data-more-open]) .rail [data-more]:not([aria-current]):not(:has([aria-current])):not([data-used]):not(:has(.rail-dot)):not(:has([data-used])) { display: none; }
+/* (8.37, item 2) a used tool, or one with something to say, stays out; inside a group kept under More tools only it shows */
+:root[data-rail-simple]:not([data-more-open]) .rail .rail-group[data-more]:not([data-used]):not(:has([aria-current])) .rail-item:not([data-used]):not(:has(.rail-dot)):not([aria-current]) { display: none; }
 .rail-more .count { margin-left: auto; color: var(--muted); font-size: .75rem; }
 .rail-keep { display: flex; gap: 6px; align-items: center; padding: 4px 10px; font-size: .8rem; color: var(--muted); cursor: pointer; }
 :root[data-rail-mini] .rail-keep span, :root[data-rail-mini] .rail-more .count { display: none; }
-@media (max-width: 1279px) { .rail-keep span, .rail-more .count { display: none; } }
+@media (max-width: 1023px) { .rail-keep span, .rail-more .count { display: none; } }
 /* folded rail: icons only, names as tooltips */
 :root[data-rail-mini] .rail .lbl, :root[data-rail-mini] .rail kbd, :root[data-rail-mini] .rail .nextchip, :root[data-rail-mini] .sw-txt,
 :root[data-rail-mini] .sw-chev, :root[data-rail-mini] .rail-tabs, :root[data-rail-mini] .top .brand-name { display: none; }
@@ -1779,7 +1790,7 @@ body.today-page.panel-open .app-main { margin-right: 0; visibility: hidden; }
 :root[data-rail-mini] .sw-btn { padding: 4px; justify-content: center; }
 :root[data-rail-mini] .switcher { flex-direction: column; align-items: center; }
 :root[data-rail-mini] .switcher #railFold { width: 40px; height: 28px; }
-@media (max-width: 1279px) {
+@media (max-width: 1023px) {
   .rail .lbl, .rail kbd, .rail .nextchip, .sw-txt, .sw-chev, .rail-tabs, .top .brand-name, #railFold { display: none; }
   .rail-head { height: 1px; padding: 0; margin: 6px 6px; background: var(--line); font-size: 0; }
   .rail-score { display: none; }

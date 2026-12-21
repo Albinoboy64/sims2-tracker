@@ -31,9 +31,11 @@ const gw = (s, m, f, n) => s.gender === "Female" ? f : s.gender === "Male" ? m :
 function nodeHtml(s, rel, focus, heirBtn) {
   const faces = $("#treeFaces").checked;
   const sub = [s.age, s.dead ? "died" : s.gone ? "left the save" : s.household].filter(Boolean).join(" · ");
-  return `<div class="node ${esc(s.gender || "")}${faces ? "" : " nofaces"}${focus ? " focus" : ""}${s.dead ? " dead" : ""}${s.gone ? " gone" : ""}" data-node="${s.guid}" tabindex="0" role="button" aria-label="${esc(fullName(s))}${rel ? ", " + esc(rel) : ""}">`
+  return `<div class="node ${esc(s.gender || "")}${faces ? "" : " nofaces"}${focus ? " focus" : ""}${s.dead ? " dead" : ""}${s.gone ? " gone" : ""}" data-node="${s.guid}" role="group" aria-label="${esc(fullName(s))}${rel ? ", " + esc(rel) : ""}">`
     + (faces ? faceHtml(s) : "") + `<span class="txt">${rel ? `<span class="rel">${esc(rel)}</span>` : ""}`
-    + `<span class="nm">${esc(fullName(s))}</span><span class="sub">${esc(sub)}</span></span>`
+    // (8.37, interface item 38) the name is the button and the card a group: a card that was a button with buttons
+    // inside left screen readers unable to reach them
+    + `<button type="button" class="nm" data-node-open="${s.guid}" title="Open ${esc(fullName(s))}'s page">${esc(fullName(s))}</button><span class="sub">${esc(sub)}</span></span>`
     + (focus || treeMode === "legacy" ? "" : `<button type="button" class="center" title="Show ${esc(s.first)}'s family tree" aria-label="Show ${esc(fullName(s))}'s family tree" data-center="${s.guid}">⤢</button>`)
     + `<button type="button" class="node-more" data-node-more="${s.guid}" title="More" aria-label="More for ${esc(fullName(s))}" aria-haspopup="menu">⋯</button>`
     + (isHeir(s) ? `<span class="crown" title="Heir">👑</span>` : "")
@@ -66,6 +68,7 @@ function renderTree() {
   const all = data.sims.filter(x => x.first || x.last)
     .sort((a, b) => (a.playable === b.playable ? 0 : a.playable ? -1 : 1) || (a.last + a.first).localeCompare(b.last + b.first));
   $("#treePick").innerHTML = all.map(x => opt(x.guid, fullName(x) + (x.playable ? "" : " (townie)"), x.guid === s.guid)).join("");
+  $("#treePick").disabled = false;   // (the legacy view only shows its founder)
 }
 function hoverHtml(s) {
   const n = notesFor(s.guid).length;
@@ -93,7 +96,7 @@ function hideHover() { $("#hovercard").classList.remove("show"); }
 const treeEl = $("#tree");
 treeEl.addEventListener("mouseover", e => { const n = e.target.closest("[data-node]"); if (n) showHover(n, n.dataset.node); });
 treeEl.addEventListener("mouseout", e => { const n = e.target.closest("[data-node]"); if (n && !n.contains(e.relatedTarget)) hideHover(); });
-treeEl.addEventListener("focusin", e => { const n = e.target.closest("[data-node]"); if (n && e.target === n) showHover(n, n.dataset.node, true); });
+treeEl.addEventListener("focusin", e => { const n = e.target.closest("[data-node]"); if (n && e.target.matches(".nm")) showHover(n, n.dataset.node, true); });
 treeEl.addEventListener("focusout", hideHover);
 // the card under the pointer moves away on scroll, zoom (Ctrl + wheel) or resize: its hover card goes too
 treeEl.addEventListener("scroll", () => { hideHover(); nodeMenuClose(); }, {passive: true});

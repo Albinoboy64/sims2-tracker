@@ -120,7 +120,7 @@ Click **More info → Run anyway**.
   match Windows; text at 100, 115, 130 or 150%; easier reading (more space, no
   capital-letter labels); colour-blind safe colours (girls get a dashed ring,
   warning dots an "!"); how long messages at the bottom stay; and single-key
-  shortcuts on, off, or only with Alt held. Windows' own high contrast mode is
+  shortcuts on, off, or only with Alt held (a new copy starts with them off). Windows' own high contrast mode is
   followed too. You can also hold **Ctrl** and press **+** or **−**.
 - **Give the game the mouse and keyboard back after a click** (Settings → Look & comfort,
   off unless you turn it on): for a second screen, or a windowed game beside the
@@ -447,18 +447,19 @@ sent anywhere.
   the bottom of Rotation) downloads every household laid out like
   PleasantSims' popular rotation sheet, with a cemetery tab.
 
-### Challenges
+### Legacy & challenges
 
-- **🏆 Challenges:** open a household and press **🏆 Start a challenge**: the
+- **🏆 Legacy & challenges:** open a household and press **🏆 Start a challenge**: the
   **Legacy Challenge (Core)**, the **Advanced Legacy Challenge** or a **Custom**
   one with your own rules. The tracker keeps the score from your saves,
   counting from the family's first day, and shows 🏆 with the challenge and its
-  score on the household's row. A Sim's goals are items in their household's
-  challenge (worth no points unless you give them some), so they never change a
-  legacy score. One challenge runs per household; two legacy families
+  score on the household's row. A Sim's goals stay with the Sim; a challenge
+  started later shows them too (worth no points unless you give them some), so
+  they never change a legacy score. One challenge runs per household; two legacy families
   in one neighbourhood each get their own, with its own founder.
-- **Legacy family** (a tab in Challenges): your legacy family in one place,
-  with every generation, each generation's heir and the household's score.
+- **Legacy family** (a tab in Legacy & challenges): your legacy family in one
+  place, with every generation, each generation's heir and the household's
+  score. The founder is chosen here; the family tree only shows them.
 - **Counted from your saves:** generations, household funds (money only: lot
   value isn't in the save), family friends, lifetime wants that came true, top
   of a career, deaths and graves, babies of close relatives, the kinds of NPC

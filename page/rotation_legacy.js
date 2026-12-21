@@ -847,16 +847,17 @@ function renderLegacy() {
   const sims = simsByGuid();
   const fg = data.prefs?.legacy_founder, founder = sims.get(fg);
   const all = data.sims.filter(x => x.first || x.last).sort((a, b) => (a.playable === b.playable ? 0 : a.playable ? -1 : 1) || (a.last + a.first).localeCompare(b.last + b.first));
-  $("#treePick").innerHTML = (founder ? "" : opt("", "Choose your legacy founder…", true)) + all.map(x => opt(x.guid, fullName(x) + (x.playable ? "" : " (townie)"), founder && x.guid === founder.guid)).join("");
+  // (8.37, item 17) the founder is chosen in one place, Legacy & challenges → Legacy family: here the list only shows them
+  $("#treePick").innerHTML = founder ? opt(founder.guid, fullName(founder), true) : opt("", "No founder yet", true);
+  $("#treePick").disabled = true;
   $("#treeBack").hidden = true;
-  $("#treePickLbl").textContent = "Founder";   // (8.35) here the list changes the founder (renderTree puts it back)
+  $("#treePickLbl").textContent = "Founder";
   const chalBar = chalFounderBar(fg);
   if (!founder) {
     $("#treeTitle").textContent = "👑 Legacy";
-    $("#tree").innerHTML = `<div class="welcome"><h2>Track a legacy family 👑</h2><p>Pick your <b>founder</b> in the list above (the Sim who started the family). The tracker then lays out every generation of their descendants, so you can choose and mark each generation's heir.</p>`
-      + (treeFocus ? `<p><button class="btn primary" id="useFocus">Make ${esc(fullName(sims.get(treeFocus) || {}))} the founder</button></p>` : "") + chalBar + `</div>`;
+    $("#tree").innerHTML = `<div class="welcome"><h2>Track a legacy family 👑</h2><p>Choose your <b>founder</b>, the Sim who started the family. The tracker then lays out every generation of their descendants, so you can choose and mark each generation's heir.</p>`
+      + `<p><button class="btn primary" type="button" data-legacy-choose>Choose the founder</button></p>` + chalBar + `</div>`;
     bindChalFounders();
-    $("#useFocus")?.addEventListener("click", () => setFounder(treeFocus));
     return;
   }
   const gens = legacyGens(founder, sims);
@@ -883,6 +884,13 @@ function renderLegacy() {
   // until then the old founder stays (review of b446a54, #63).
   $("#clearFounder").onclick = () => { const p = $("#treePick"); p.focus(); try { p.showPicker?.(); } catch {} };
 }
+/* (8.37, item 17) "Choose the founder" anywhere opens the one place it's chosen: Legacy & challenges → Legacy family */
+document.addEventListener("click", e => {
+  if (!e.target.closest?.("[data-legacy-choose]")) return;
+  if ($("#treeview").classList.contains("show")) closeTree();
+  openPanel({kind: "challenge", tab: "legacy", pickFounder: true});
+  setTimeout(() => $("#legacyPick")?.focus(), 0);
+});
 async function setFounder(guid, undoing) {
   const was = data.prefs?.legacy_founder || null;
   if ((guid || null) === was) return;

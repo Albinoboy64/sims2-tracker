@@ -39,6 +39,19 @@ Everything waiting here went out in 7.84 to 8.36 (21 Dec 2026).
 - Clearer words: Days played (was Keeping in step), Who's listed (was Show), "the tracker waits until you save",
   Whole households in Timeline, Their next turn for the household's plan, and 👑 Heir only once there's a legacy.
 - "The game's program folder" now always means where the game is installed.
+- The side bar keeps its names from 1,024 pixels wide (a narrower window shows icons only); Messages, Report a
+  problem, Photo Sims and the Lot maker have icons of their own.
+- Faces sits with Family & love when Studio is off, and with Studio when it's on.
+- More tools: a tool you've used, or one with something waiting (a change to undo), stays in the side bar, and a
+  dot on More tools says something hidden has news.
+- Legacy & challenges is the new name for Challenges; the legacy founder is chosen in Legacy family, and the family
+  tree only shows them.
+- Find anything also finds Help's pages and the words players use (heirs, the founder, set aside, backups), and
+  "No Sims match" offers the tools that might be meant.
+- Every full view and Studio window closes with the same × in the top corner.
+- The family tree's Parents and children view (was Family); each card's name is a button, so Tab goes name to name.
+- A new copy of the tracker starts with single-key shortcuts off (Settings turns them on); copies already in use
+  keep theirs.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -489,7 +502,7 @@ recommendation. The owner chose all 52 as recommended. They're built in batches,
 bug) first. Choices that depend on each other are built together: 2 with 17, 30 with 36, 18 with 19, and 4 after
 1 and 7.
 
-Done: 10-16, 22. Still to do: 1-9, 17-21, 23-52.
+Done: 1-3, 5, 9-17, 22, 38. Still to do: 4, 6-8, 18-21, 23-37, 39-52.
 
 Not in the list and still waiting for a choice: in the music video maker the same dancer can be cast twice (telling
 performers apart needs look-matching and tuning).

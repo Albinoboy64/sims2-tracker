@@ -2,8 +2,8 @@
 const FINDER_TABS = [
   ["Birthdays", "Rotation", () => openPanel({kind: "rotation", tab: "bdays"}), "D"],
   ["Days played", "Rotation", () => openPanel({kind: "rotation", tab: "step"})],
-  ["Legacy family", "Challenges", () => openPanel({kind: "challenge", tab: "legacy"})],
-  ["Heirs", "Challenges", () => openPanel({kind: "challenge", tab: "legacy"})],
+  ["Legacy family", "Legacy & challenges", () => openPanel({kind: "challenge", tab: "legacy"})],
+  ["Heirs", "Legacy & challenges", () => openPanel({kind: "challenge", tab: "legacy"})],
   ["Rotation settings", "Rotation", () => openPanel({kind: "rotation", tab: "settings"})],
   ["Play log", "Rotation", () => openPanel({kind: "rotation", tab: "log"})],
   ["Graveyard", "Guides", () => openPanel({kind: "guides", tab: "graves"})],
@@ -45,13 +45,18 @@ function finderItems(text) {
   // (8.35) D is Scene's once Studio is there (shell.js), so Birthdays shows it only while D still opens Birthdays
   for (const [label, where, run, key] of FINDER_TABS) add(label, where + " tab", run, key === "D" && KEYS.d !== "bdayBtn" ? "" : key, "tab");
   for (const [label, id] of FINDER_SETTINGS) add(label, "Settings", () => finderSettings(id), "", "setting");
+  // (8.37, interface item 3) Help's pages, found by their question or any word on them
+  if (typeof helpGroups === "function") for (const g of helpGroups()) for (const p of g.pages) {
+    const words = (p.t + " " + String(p.b || "").replace(/<[^>]+>/g, " ")).toLowerCase();
+    if (q.split(/\s+/).every(w => words.includes(w))) out.push({label: p.t, where: "Help", run: () => openPanel({kind: "help", page: p.id}), key: "", kind: "help", rank: p.t.toLowerCase().includes(q) ? 2 : 3});
+  }
   if (data) {
     for (const x of data.sims) if (!x.species && (x.first || x.last))
       add(fullName(x), x.dead ? "Sim · died" : x.household ? `Sim · ${x.household}` : "Sim", () => openPanel({kind: "sim", guid: x.guid, tab: "overview"}), "", "sim");
     for (const f of data.families) if (f.household && f.name) add(`The ${f.name} household`, "Household", () => openPanel({kind: "family", id: f.id, tab: "members"}), "", "family");
     for (const l of data.lots || []) if (l.name) add(l.name, "Lot", () => openMap(l.id), "", "lot");
   }
-  const order = {tool: 0, tab: 1, setting: 2, family: 3, sim: 4, lot: 5};
+  const order = {tool: 0, tab: 1, setting: 2, family: 3, sim: 4, lot: 5, help: 6};
   return out.sort((a, b) => a.rank - b.rank || order[a.kind] - order[b.kind] || a.label.localeCompare(b.label)).slice(0, 40);
 }
 let finderList = [], finderAt = 0;

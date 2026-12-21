@@ -6,8 +6,8 @@ const COLS = [
   ["household", "Household", "", "The household this Sim lives in."],
   ["first", "Name", "", "Select a name to see everything about this Sim."],
   ["last", "Last name", "", "The family name on its own (the Name column shows it too)."],
-  ["role", "Role", "", "Founder, Heir, Spouse or Spare in your legacy family. Shown once you choose a founder in Family tree → Legacy."],
-  ["generation", "Generation", "", "Generation in your legacy family (founder = 1). Shown once you choose a founder in Family tree → Legacy."],
+  ["role", "Role", "", "Founder, Heir, Spouse or Spare in your legacy family. Shown once you choose a founder in Legacy & challenges → Legacy family."],
+  ["generation", "Generation", "", "Generation in your legacy family (founder = 1). Shown once you choose a founder in Legacy & challenges → Legacy family."],
   ["looks", "Rate looks", "", "Your own rating of this Sim's looks (tracker only): 💖 pretty or 👎 ugly. Click to rate; click again to clear. On a Sim's page, Similar faces rates everyone with a face like theirs at once."],
   ["age", "Life stage", "", "From your saved game."],
   ["bday", "Grows up in", "", "Sim days until this Sim's next birthday, from their age bar. Sims only age while their household is being played."],
@@ -460,6 +460,19 @@ function render(flashChanges) {
     $("#main").innerHTML = `<div class="empty"><h2>The table couldn't be shown</h2>Something in this save didn't look the way the tracker expected. The panels still work. Details are in tracker.log.</div>`;
   }
 }
+/* (8.37, interface item 3) a search that matches no Sim offers up to three tools or Help pages that match it */
+function searchToolsHtml(q) {
+  let hits = [];
+  try { hits = finderItems(q).filter(x => ["tool", "tab", "setting", "help"].includes(x.kind)).slice(0, 3); } catch { return ""; }
+  if (!hits.length) return "";
+  searchToolsHtml.last = hits;
+  return `<p class="search-tools">Looking for one of these? ${hits.map((x, i) => `<button class="btn small" type="button" data-search-tool="${i}">${esc(x.label)}${x.where && x.where !== "Tool" ? ` <span class="hint">· ${esc(x.where)}</span>` : ""}</button>`).join(" ")}</p>`;
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest?.("[data-search-tool]");
+  const x = b && searchToolsHtml.last?.[+b.dataset.searchTool];
+  if (x) x.run();
+});
 /* The safety net: any error nobody caught is written to tracker.log (through /api/clientlog) and shown as one
    calm message, at most once a minute. */
 let clientLogged = 0, clientNoticeAt = 0;
@@ -565,7 +578,7 @@ function renderInner(flashChanges) {
   $("#grid tbody").innerHTML = html || `<tr><td colspan="${C.length}"><div class="empty">`
     + (hid?.n ? `<h2>No Sims listed match “${esc(q)}”</h2><p class="hid-match">${hid.n} more among ${esc(andList(hid.need.map(k => HID_WORDS[k])))}: <button class="btn small primary" type="button" data-show-hidden="${esc(hid.need.join(" "))}">Show them</button></p>`
         + `<button class="btn small" type="button" data-clear-search>Clear search</button>`
-      : q ? `<h2>No Sims match “${esc(q)}”</h2>Try another word${$("#elsewhere") && !$("#elsewhere").hidden ? ", or see the matches in your other neighbourhoods above" : ""}. <button class="btn small" type="button" data-clear-search>Clear search</button>` : `<h2>Nobody to show</h2>Try turning on more groups under <b>Who's listed ▾</b>.`) + `</div></td></tr>`;
+      : q ? `<h2>No Sims match “${esc(q)}”</h2>Try another word${$("#elsewhere") && !$("#elsewhere").hidden ? ", or see the matches in your other neighbourhoods above" : ""}. <button class="btn small" type="button" data-clear-search>Clear search</button>` + searchToolsHtml(q) : `<h2>Nobody to show</h2>Try turning on more groups under <b>Who's listed ▾</b>.`) + `</div></td></tr>`;
   markPlaying();
 }
 /* The household being played in the game (Live link), highlighted in the table with a Playing now tag. Changed on
@@ -645,10 +658,12 @@ function openPanel(p) {
   navShow();
   renderPanel();
   if (p.kind === "challenge") chalBridgeCheck();
+  const was = document.activeElement;
   setTimeout(() => {   // the panel's heading takes focus, so a screen reader starts at its name
     if (panel !== p) return;
     const a = document.activeElement;   // unless the panel already put the keyboard in a box (Find a partner's search)
     if (a && a !== document.body && $("#drawer").contains(a) && a.matches("input:not([type=checkbox]):not([type=radio]), textarea")) return;
+    if (a && a !== was && a !== document.body && $("#dBody").contains(a)) return;   // or the player already moved it in the panel (a goal added at once)
     if (p.focusNote && $("#noteText")) return $("#noteText").focus();   // ＋ Add note: straight into the box
     const h = $("#dName");
     if (h) { h.tabIndex = -1; h.focus({preventScroll: true}); } else $("#drawer .x")?.focus();

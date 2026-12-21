@@ -18,6 +18,7 @@
 
   // ---- the side bar: Scene in the Studio group (Part 7: each part opens itself, every time)
   const group = $("#studioGroup") || $("#babyBtn").parentElement;
+  if (group.id === "studioGroup") { group.hidden = false; if ($("#facesBtn")) group.appendChild($("#facesBtn")); }   // (8.37) Faces leads Studio
   group.insertAdjacentHTML("beforeend", `<button class="rail-item" id="sceneBtn" type="button" data-also="pose picture photo shoot set" title="Pose Sims together, add furniture and take pictures (D)" aria-keyshortcuts="D">`
     + `<span class="ic-slot" data-ic="camera" aria-hidden="true"></span><span class="lbl">Scene</span><kbd aria-hidden="true">D</kbd></button>`);
   drawIcons(group);
@@ -31,7 +32,7 @@
   $("#videosBtn").onclick = () => { if (data) Studio.scene({videos: true}); };
   // (Phase 5, P20) Photo Sims: every photo Sim in one list, with what's done to them on their row
   group.insertAdjacentHTML("beforeend", `<button class="rail-item" id="photosBtn" type="button" data-also="create a sim from a photo share find online likeness" title="Your Sims made from photos: change, share or put in the game">`
-    + `<span class="ic-slot" data-ic="person" aria-hidden="true"></span><span class="lbl">Photo Sims</span></button>`);
+    + `<span class="ic-slot" data-ic="contact_card" aria-hidden="true"></span><span class="lbl">Photo Sims</span></button>`);
   drawIcons(group);
   $("#photosBtn").onclick = () => { if (data) openPanel({kind: "photos"}); };
   KIND_BTN.photos = "photosBtn";
@@ -50,7 +51,7 @@
   };
   // (Phase 6) the Lot maker: lots for the game's lot bin, opened in this page (lotmaker.js)
   group.insertAdjacentHTML("beforeend", `<button class="rail-item" id="lotMakerBtn" type="button" data-also="lot check lot history build house home lot bin sims2pack room scan floor plan" title="Make a lot and put it in the game's lot bin">`
-    + `<span class="ic-slot" data-ic="building" aria-hidden="true"></span><span class="lbl">Lot maker</span></button>`);
+    + `<span class="ic-slot" data-ic="home_add" aria-hidden="true"></span><span class="lbl">Lot maker</span></button>`);
   drawIcons(group);
   $("#lotMakerBtn").onclick = () => { if (data) Studio.lots({}); };
   let lotsP = null;

@@ -44,6 +44,7 @@
       await until(() => q("#tourNext"), "the welcome tour");
       for (let i = 0; i < 20 && q("#tourCard"); i++) { await until(() => q("#tourNext"), "the next step"); q("#tourNext").click(); await sleep(60); }
       ok(!q("#tourCard"), "the welcome tour didn't finish");
+      store.set("keysOn", "on"); document.documentElement.dataset.keys = "on";   // (8.37) a new copy starts with them off; these checks use them
       await until(() => window.Studio && q("#sceneBtn"), "the side bar's Scene");
       Studio.here = true;   // (0.45: Scene in this page, not a window of its own, for the checks below)
     });
