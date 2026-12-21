@@ -1,6 +1,9 @@
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["8.42", ["Lot maker: a floor plan picture is easier to move. Move picture is next to the picture's other buttons, dragging works during the Scale step too, and the arrow keys nudge it.",
+            "Lot maker: the left column's buttons fit its width, so nothing is cut off at the side."],
+    []],
   ["8.41", ["A Sim from a photo: their photos are now kept with them, on this PC, so they're there when you change the Sim later. You can untick it, and it remembers. A Sim made before this can be given their photo again with Change their face and colours…"],
     []],
   ["8.40", ["Scene, Videos, Make for the game and the Lot maker: Esc still steps back first, then says to press it again to close the window."],
