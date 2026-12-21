@@ -428,9 +428,9 @@ function fbNoteHtml(st, A, B) {
     So the first baby born in each play session repeats the couple's first child: same colours, same face parts, same personality (only boy or girl is rolled again).
     The tracker only looks for the mod's files in your game's program folder (<code>${esc(st.tsbin || "TSBin")}</code>) and changes nothing.</p></details>`;
   const tick = `<label class="fb-tick"><input type="checkbox" id="fbManual"${st.confirmed ? " checked" : ""}> I've fixed this another way</label>`;
-  if (st.fix === "official") return `<p><b>First-Born fix: fixed in your game's version</b> (${esc(st.version || "")}). Every baby gets fresh dice, so these chances hold.</p>` + what;
+  if (st.fix === "official") return `<p><b>First-Born fix: fixed in your game's version</b> (${esc(st.version || "")}). Every baby's genes are chosen afresh, so these chances hold.</p>` + what;
   if (st.fix === "extender" && st.blocked) return `<p>⚠ <b>TS2 Extender is in this game, but the tracker can't manage it here.</b> ${esc(st.blocked)}</p>` + what;
-  if (st.fix === "extender") return `<p><b>First-Born fix: TS2 Extender found</b>${st.note?.installed ? ` (version ${esc(st.note.installed)})` : ""}: every baby gets fresh dice, so these chances hold.</p>` + what;
+  if (st.fix === "extender") return `<p><b>First-Born fix: TS2 Extender found</b>${st.note?.installed ? ` (version ${esc(st.note.installed)})` : ""}: every baby's genes are chosen afresh, so these chances hold.</p>` + what;
   if (st.fix === "rpc") return `<p><b>First-Born fix: Sims2RPC found</b>. It only works when you start the game with Sims2RPC.exe.</p>` + what;
   if (st.fix === "manual") return `<p><b>First-Born fix: you've told the tracker it's fixed.</b> ${tick}</p>` + what;
   const kid = fbEldest(A, B), mode = !!(kid && f3dFb[[A.guid, B.guid].sort().join()] === kid.guid);
@@ -445,7 +445,7 @@ function fbNoteHtml(st, A, B) {
       <p><b>No mod?</b> Before the birth, in the same play session, press Randomize in Create-a-Sim a few times.</p>
       <p style="margin-bottom:0"><button class="btn small" id="fbAgain" type="button">Check again</button> ${tick}</p></details></div></div>` + what
     + (kid ? `<details class="fb-what"><summary>When First-Born mode doesn't apply</summary><p class="hint">It says "probably", never "will": the copy only happens when this birth is the first thing in the play session that makes the game choose genes at random.
-      It doesn't apply if ${esc(kid.first)} wasn't the first genetics event of their own session, or if something used the dice earlier in this session: another birth,
+      It doesn't apply if ${esc(kid.first)} wasn't the first genetics event of their own session, or if something else made random choices of genes earlier in this session: another birth,
       pressing Randomize or the pacifier in Create-a-Sim, or the game making new townies. Rolling the pacifier is exactly the workaround players use.
       Before a couple's first child, their first baby can't be predicted.</p></details>` : "");
 }
