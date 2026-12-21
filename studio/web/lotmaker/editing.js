@@ -6,6 +6,7 @@
   TOOLS.unshift({key: "select", label: "Select", hint: "Click a thing, door, window, wall or roof: drag it, R turns it, Delete removes it."});
   TOOLS.find(x => x.key === "erase").hint = "Click to take away one thing, or drag across an area.";
   TOOLS.find(x => x.key === "paint").hint = "Click inside a room to put the chosen walls, floor or both on all of it.";
+  TOOLS.find(x => x.key === "move").hint = "Drag the floor plan picture, or nudge it with the arrow keys.";
   const ZOOM_MOST = 6, NEAR_WALL = 0.3;
   const PAINT_WHAT = [["both", "Walls and floor"], ["walls", "Walls only"], ["floor", "Floor only"]];
   // (the tool's own choices, in a bar of its own above the plan that keeps its height, so the plan doesn't jump)
@@ -285,7 +286,7 @@
     if (say && (reason || L.reasonShown)) {   // (the reason it won't be allowed, as it's drawn; the hint again after)
       L.reasonShown = !!reason;
       say.classList.toggle("sc-err", !!reason || !!L.note);
-      say.textContent = reason || L.note || (L.start === "plan" && L.step ? STEPS.find(x => x.key === L.step).hint : toolHint());
+      say.textContent = reason || L.note || planHint();
     }
   }
   function label(g, t, text, x, y) {
@@ -296,6 +297,34 @@
     g.fillStyle = "rgba(20,20,22,.8)"; g.fillRect(x - w / 2, y - h / 2, w, h);
     g.fillStyle = "#fff"; g.fillText(text, x, y);
     g.restore();
+  }
+  // ---- moving the floor plan picture (8.42): with Move picture, a drag anywhere on the plan or the arrow keys (a quarter
+  // tile; Shift, a whole one). While Mark a length waits, a click marks an end and a drag moves the picture.
+  const NUDGE = 0.25, MARK_STILL = 5;   // (tiles; how far in pixels a click may slip and still be a click)
+  const planHint = () => L.tool === "move" ? toolHint()
+    : L.start === "plan" && L.step ? STEPS.find(x => x.key === L.step).hint + (G.picks ? " Drag to move the picture." : "") : toolHint();
+  const movePictureButton = () => `<button type="button" class="btn small${L.tool === "move" ? " on" : ""}" data-lm-tool="${L.tool === "move" ? "room" : "move"}" `
+    + `aria-pressed="${L.tool === "move"}" title="Drag the picture into place on the plan">Move picture</button>`;
+  function movePicture(dx, dy) {   // (the marked ends stay on the same spots of the picture)
+    G.x += dx; G.y += dy;
+    if (G.picks) G.picks = G.picks.map(([x, y]) => [x + dx, y + dy]);
+  }
+  function markDown(p, e) {
+    L.drag = {tool: "move", from: p, now: p, before: save(), mark: p, px: [e.clientX, e.clientY]};
+    try { e.target.setPointerCapture(e.pointerId); } catch (_) { /* (still works inside the plan) */ }
+  }
+  function stillMark(e) {   // (still a click, not yet a drag)
+    const d = L.drag;
+    if (!d.mark) return false;
+    if (Math.hypot(e.clientX - d.px[0], e.clientY - d.px[1]) < MARK_STILL) return true;
+    d.mark = null;
+    return false;
+  }
+  function markAt(p) {   // (the first two clicks are the ends; after that a click moves the nearer one)
+    if (!G.picks) return;
+    if (G.picks.length < 2) G.picks.push(p);
+    else { const d = q => Math.hypot(q[0] - p[0], q[1] - p[1]); G.picks[d(G.picks[0]) <= d(G.picks[1]) ? 0 : 1] = p; }
+    draw();
   }
   // ---- zoom and pan
   function zoomTo(z, about) {
@@ -335,6 +364,10 @@
       if (arrows[e.key]) { const before = save(), r = moveSel(L.sel, ...arrows[e.key]); if (r) { restore(before); L.note = r; draw(); } else { L.note = ""; changed(before); } return true; }
       if (e.key === "Delete" || e.key === "Backspace") { deleteSel(); return true; }
       if (e.key.toLowerCase() === "r") { turnSel(); return true; }
+    }
+    if (L.tool === "move" && G.img && arrows[e.key]) {
+      const before = save(), n = e.shiftKey ? 1 : NUDGE;
+      movePicture(arrows[e.key][0] * n, arrows[e.key][1] * n); changed(before); return true;
     }
     if (arrows[e.key]) {
       const a = area() || [0, 0, L.w, L.d - STREET];

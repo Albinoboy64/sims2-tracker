@@ -9,7 +9,10 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.41 (21 Dec 2026).
+Everything before these went out in 7.84 to 8.41 (21 Dec 2026).
+
+- Lot maker: a floor plan picture is easier to move. Move picture is next to the picture's other buttons, dragging works during the Scale step too, and the arrow keys nudge it.
+- Lot maker: the left column's buttons fit its width, so nothing is cut off at the side.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 

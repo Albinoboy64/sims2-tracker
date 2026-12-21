@@ -373,8 +373,8 @@
       + `</div>`
       + `<h4>Floor plan picture</h4><div id="lmGuide">${guideText()}</div>`
       + `</details></aside>`
-      + `<section class="lm-plan">${steps()}${L.start === "building" ? buildingBox() : ""}${tools()}${optionBar()}<div class="lm-planwrap" id="lmPlanWrap"><canvas id="lmPlan" tabindex="0" aria-label="Plan of the lot. Arrow keys and Enter draw; number keys choose tools"></canvas></div>`
-      + `<p class="hint${L.note ? " sc-err" : ""}" id="lmPlanNote"${L.note ? ' role="alert"' : ""}>${esc(L.note || (L.w ? `${L.w} × ${L.d} tiles with the street. ${L.start === "plan" && L.step ? STEPS.find(x => x.key === L.step).hint : toolHint()}` : ""))}</p>${L.w ? view3dText() : ""}</section>`
+      + `<section class="lm-plan">${steps()}${L.start === "building" ? buildingBox() : ""}${tools()}${optionBar()}<div class="lm-planwrap" id="lmPlanWrap"><canvas id="lmPlan"${L.tool === "move" ? ' class="lm-grab"' : ""} tabindex="0" aria-label="Plan of the lot. Arrow keys and Enter draw; number keys choose tools"></canvas></div>`
+      + `<p class="hint${L.note ? " sc-err" : ""}" id="lmPlanNote"${L.note ? ' role="alert"' : ""}>${esc(L.note || (L.w ? `${L.w} × ${L.d} tiles with the street. ${planHint()}` : ""))}</p>${L.w ? view3dText() : ""}</section>`
       + `<aside class="lm-side lm-right"><h4>The lot so far</h4>`
       + `<dl class="lm-facts"><dt>Built</dt><dd id="lmBuilt">${built ? builtText(n) : "Nothing yet"}</dd><dt>Things placed</dt><dd id="lmThings">${esc(thingsText())}</dd>`
       + `<dt>Lot size</dt><dd>${L.w ? `${L.w} × ${L.d} tiles` : "Choose a size"}</dd>${L.w ? `<dt>To build on</dt><dd>${L.w} × ${L.d - STREET} tiles</dd>` : ""}`
@@ -1240,7 +1240,7 @@
     L.up = u.map(([s, t]) => ({segs: new Map(s), tiles: new Map(t)})); L.roofs = r || []; L.things = th || []; L.sup = null;
     if (lev === 0 || lev === 1) L.level = lev;
     if (w && d && (w !== L.w || d !== L.d)) { L.w = w; L.d = d; L.ground = new Set(); preview(); later3d(); }
-    if (gd && G.img) [G.x, G.y, G.s] = gd;
+    if (gd && G.img) { movePicture(gd[0] - G.x, gd[1] - G.y); G.s = gd[2]; }
   }
   function changed(before) {
     if (before === save()) return;
@@ -1430,11 +1430,7 @@
     if (L.busy) { L.note = "Wait for the check to finish."; return draw(); }   // (8.37, item 43: not ignored without a word)
     const p = at(e);
     L.kbd = false; L.hover = null;   // (the preview of where the pointer was gives way to what the click says)
-    if (G.picks) {   // (8.37: while Mark a length waits, a click moves the nearer end; it never draws)
-      if (G.picks.length < 2) G.picks.push(p);
-      else { const d = q => Math.hypot(q[0] - p[0], q[1] - p[1]); G.picks[d(G.picks[0]) <= d(G.picks[1]) ? 0 : 1] = p; }
-      return draw();
-    }
+    if (G.picks && L.tool !== "move") return markDown(p, e);   // (8.37: while Mark a length waits, nothing is drawn; a click marks, a drag moves the picture)
     if (L.tool === "select") return selDown(p, e);   // (8.37, item 39)
     if (clickAt(p, e)) return;
     L.drag = {tool: L.tool, from: p, now: p, before: save()};
@@ -1450,9 +1446,10 @@
     if (L.pan) return void panMove(e);
     if (!L.drag) return hoverAt(at(e));   // (8.37, item 40: what a click would do, as the pointer moves)
     if (e.pointerType === "mouse" && e.buttons === 0) { L.drag = null; return plan(); }   // (8.37: let go outside the window: the drag ends)
+    if (stillMark(e)) return;
     const was = L.drag.now;
     L.drag.now = at(e);
-    if (L.drag.tool === "move" && G.img) { G.x += L.drag.now[0] - was[0]; G.y += L.drag.now[1] - was[1]; }
+    if (L.drag.tool === "move" && G.img) movePicture(L.drag.now[0] - was[0], L.drag.now[1] - was[1]);
     plan();
   }
   function up(e) {
@@ -1466,6 +1463,7 @@
     L.sup = null;
     L.drag = null;
     if (d.tool === "select") return selUp(d);
+    if (d.mark) return markAt(d.mark);
     const before = d.before && d.tool === "move" ? d.before : save();
     if (d.tool === "move") return before === save() ? draw() : changed(before);   // (8.37, item 43: moving the picture is undone too)
     const one = d.tool === "erase" && isClick(d) && pickAt(d.from);
@@ -1493,17 +1491,17 @@
       + say("A floor plan from a house listing, or a drawing. It stays on this computer.");
     if (G.picks && G.picks.length === 2)
       return `<p class="hint">${esc(G.name)}</p><div class="lm-go"><label class="lm-field">That length is <input type="number" id="lmGuideMetres" min="0.5" max="200" step="0.1" placeholder="metres"></label></div>`
-        + `<div class="lm-go"><button type="button" class="btn small primary" id="lmGuideSet">Set the scale</button><button type="button" class="btn small" id="lmGuideCancel">Cancel</button></div>`
+        + `<div class="lm-go"><button type="button" class="btn small primary" id="lmGuideSet">Set the scale</button><button type="button" class="btn small" id="lmGuideCancel">Cancel</button>${movePictureButton()}</div>`
         + (G.err ? errP(G.err) : "") + say(`In metres. At this scale a metre is ${L.roomScale} tiles.`);
-    const picking = G.picks ? (G.picks.length ? "Now click the other end." : "Click one end of a length you know.") : "";
+    const picking = G.picks && L.tool !== "move" ? (G.picks.length ? "Now click the other end." : "Click one end of a length you know.") : "";
     return `<p class="hint">${esc(G.name)}, ${Math.round(G.img.width * G.s / L.roomScale)} × ${Math.round(G.img.height * G.s / L.roomScale)} m as set.</p>`
       + `<div class="lm-go"><button type="button" class="btn small primary" id="lmGuideFind" title="Read the plan's room sizes and measure the rooms from them"${G.busy ? " disabled" : ""}>${G.busy ? "Reading the plan…" : "Find the scale"}</button>`
-      + `<button type="button" class="btn small${G.picks ? " on" : ""}" id="lmGuideScale" title="Click both ends of a length you know">Mark a length…</button>`
-      + `<button type="button" class="btn small" id="lmGuideTrace" title="Draw walls along the picture's dark lines">Trace walls</button></div>`
+      + `<button type="button" class="btn small${G.picks && L.tool !== "move" ? " on" : ""}" id="lmGuideScale" title="Click both ends of a length you know">Mark a length…</button>`
+      + `<button type="button" class="btn small" id="lmGuideTrace" title="Draw walls along the picture's dark lines">Trace walls</button>${movePictureButton()}</div>`
       + `<label class="lm-field">Show it <input type="range" id="lmGuideAlpha" min="10" max="100" value="${Math.round(G.alpha * 100)}"></label>`
       + `<div class="lm-go"><button type="button" class="btn small" id="lmGuideRemove" title="Take the picture away">Remove the picture</button></div>`
       + (G.said ? `<p class="hint" role="status" id="lmGuideSaid">${esc(G.said)}</p>` : "") + foundList()
-      + (picking ? `<p class="hint" role="status">${picking}</p>` : say("Drag it with Move picture. Traced walls are a start: check each one against the picture."));
+      + (picking ? `<p class="hint" role="status">${picking}</p>` : say("Press Move picture, then drag it or use the arrow keys. Traced walls are a start: check each one against the picture."));
   }
   function foundList() {   // (each room size read on the plan: used for the scale, or left out and why)
     if (!G.found?.length) return "";
@@ -1891,13 +1889,14 @@
         const st = STEPS.find(x => x.key === ds.lmStep);
         L.step = st.key; L.note = "";
         if (st.tool) L.tool = st.tool;
+        else if (L.tool === "move") L.tool = "room";   // (8.42: Scale's clicks mark a length again)
         if (st.key === "scale" && G.img && !G.picks) G.picks = [];
         return draw();
       }
       if (t.id === "lmUndoStep") return step(true);
       if (t.id === "lmRedoStep") return step(false);
       if (t.id === "lmGuideAdd") return $l("#lmGuideFile")?.click();
-      if (t.id === "lmGuideScale") { G.picks = G.picks ? null : []; G.err = ""; return draw(); }
+      if (t.id === "lmGuideScale") { G.picks = G.picks && L.tool !== "move" ? null : []; G.err = ""; if (L.tool === "move") L.tool = "room"; return draw(); }
       if (t.id === "lmGuideCancel") { G.picks = null; G.err = ""; return draw(); }
       if (t.id === "lmGuideFind") { G.picks = null; planFind(); return; }
       if (t.id === "lmGuideSet") { guideScale(+$l("#lmGuideMetres").value); return draw(); }
@@ -2016,7 +2015,7 @@
     if (e.key === "Tab") return trapTab(e);
     if (e.key === "Escape") {
       e.preventDefault();
-      if (L.drag) { L.drag = null; L.note = ""; plan(); }
+      if (L.drag) { if (L.drag.tool === "move" && L.drag.before) restore(L.drag.before); L.drag = null; L.note = ""; plan(); }   // (8.42: the picture goes back)
       else if (L.sel && L.tool === "select" && e.target.id === "lmPlan") { L.sel = null; plan(); }
       else if (e.target.matches?.(TYPING)) e.target.blur();   // (8.35: out of the box, not the whole Lot maker)
       else if (L.sel) { L.sel = null; plan(); }   // (8.37, item 51: steps back first)

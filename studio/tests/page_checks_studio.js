@@ -1949,7 +1949,7 @@
       const Gd = StudioLots.guide;
       ok(q('#studioLots [data-lm-tool="move"]'), "Move picture, once there's a picture");
       q("#lmGuideScale").click();
-      const pickAt = (x, y) => cv().dispatchEvent(new PointerEvent("pointerdown", at(x, y)));
+      const pickAt = (x, y) => { for (const k of ["pointerdown", "pointerup"]) cv().dispatchEvent(new PointerEvent(k, at(x, y))); };
       pickAt(Gd.x + 20 * Gd.s, Gd.y + 20 * Gd.s); pickAt(Gd.x + 100 * Gd.s, Gd.y + 20 * Gd.s);
       ok(q("#lmGuideMetres"), "asks how long that is");
       q("#lmGuideSet").click();   // (8.35: no length typed)
@@ -2878,14 +2878,27 @@
       } finally { st.remove(); }
       await lmClose();
     });
-    await check("8.37 controls: with Mark a length waiting, a click on the plan moves an end and draws nothing", async () => {
-      const {L, drag} = await lmOpen(), G = StudioLots.guide;
+    await check("8.37 controls: with Mark a length waiting, a click on the plan moves an end, a drag moves the picture (8.42), and nothing is drawn", async () => {
+      const {L, cv, drag} = await lmOpen(), G = StudioLots.guide;
       Object.assign(G, {img: Object.assign(document.createElement("canvas"), {width: 50, height: 50}), name: "plan.png", picks: [[5, 5], [10, 5]]});
       try {
-        drag([9.5, 6.5], [12.5, 8.5]);
+        drag([9.5, 6.5], [9.5, 6.5]);
         eq(L.segs.size, 0, "no room drawn");
         ok(G.picks.length === 2 && Math.abs(G.picks[1][0] - 9.5) < 0.01 && Math.abs(G.picks[1][1] - 6.5) < 0.01 && G.picks[0][0] === 5, "the nearer end moved: " + JSON.stringify(G.picks));
-      } finally { G.picks = null; G.img = null; }
+        const near = (a, b) => Math.abs(a - b) < 0.02, x0 = G.x, y0 = G.y;
+        drag([9.5, 6.5], [12.5, 8.5]);
+        ok(near(G.x, x0 + 3) && near(G.y, y0 + 2) && near(G.picks[0][0], 8) && near(G.picks[1][0], 12.5) && L.segs.size === 0, "a drag moves the picture and its marks: " + JSON.stringify([G.x, G.y, G.picks]));
+        q('#lmGuide [data-lm-tool="move"]').click();
+        eq([L.tool, cv().classList.contains("lm-grab"), /arrow keys/.test(q("#lmPlanNote").textContent)], ["move", true, true], "Move picture beside the picture's buttons");
+        drag([12.5, 8.5], [9.5, 6.5]);
+        ok(near(G.x, x0) && near(G.y, y0), "Move picture drags it even while a length waits: " + JSON.stringify([G.x, G.y]));
+        key("ArrowRight", cv());
+        ok(near(G.x, x0 + 0.25), "an arrow key nudges it");
+        q("#lmUndoStep").click();
+        ok(near(G.x, x0) && near(G.picks[0][0], 5), "Undo puts it and its marks back");
+        const side = q("#studioLots .lm-side");
+        ok(side.scrollWidth <= side.clientWidth, `the left column fits its width (${side.scrollWidth} in ${side.clientWidth})`);
+      } finally { G.picks = null; G.img = null; L.tool = "room"; }
       await lmClose();
     });
     await check("8.37 controls: Undo goes to the storey it changes", async () => {

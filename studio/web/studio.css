@@ -480,13 +480,18 @@ body.studio-scene-open { overflow: hidden; }
 .lm-found li { margin: 1px 0; }
 .lm-found .sc-muted { color: var(--muted); }
 .lm-pic { border: 1px solid var(--line); border-radius: 4px; }
-.lm-go { display: flex; gap: 6px; margin-top: 4px; }
+.lm-go { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .lm-field select { font: inherit; max-width: 100%; }
+.lm-side > *, .lm-side .lm-field, .lm-side .lm-field > * { min-width: 0; max-width: 100%; }
+.lm-side .btn { white-space: normal; max-width: 100%; }
+.lm-side { overflow-wrap: anywhere; }
 .lm-size2 { display: flex; gap: 6px; align-items: end; }
 .lm-size2 input { width: 4.5em; }
 .lm-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; align-self: stretch; }
 .lm-tools .on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
 #lmPlan { touch-action: none; cursor: crosshair; }
+#lmPlan.lm-grab { cursor: grab; }
+#lmPlan.lm-grab:active { cursor: grabbing; }
 .lm-3d { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; align-self: stretch; }
 .lm-3d.on { flex-direction: column; align-items: stretch; }
 .lm-3d-host { width: 100%; max-width: 640px; align-self: center; }
