@@ -118,6 +118,14 @@ Everything waiting here went out in 7.84 to 8.36 (21 Dec 2026).
 - Walls and floors can be chosen from a picker with pictures, grouped as the game's Build mode groups them, with Find.
 - The Lot maker works from the keyboard: number keys choose tools, Page Up and Page Down change storey, and the arrow
   keys and Enter draw. Changing the lot's size, moving the floor plan picture and Build it can each be undone.
+- Videos opens straight into the video editor, without waiting for Scene or showing Scene's messages over it. A made
+  video is saved as soon as it's made, and the top bar says when the video is kept.
+- Make a music video… is in the video editor. Scene's button for dances and music videos is now Dance from a video,
+  and it says up front who dances, where, and how the camera follows the song. A music video keeps the scene it was
+  made in, so Carry on can open it again. Scene's Record the video is now Record a clip.
+- In the video editor, ends snap to the red line and to other clips (Alt to place freely), titles stay with the clip
+  under them, Shift-click selects several, [ and ] trim to the red line, Ctrl and the mouse wheel zoom, Whole video
+  fits it all in view, very short clips can be moved, and Split names the clip it will cut.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -568,7 +576,7 @@ recommendation. The owner chose all 52 as recommended. They're built in batches,
 bug) first. Choices that depend on each other are built together: 2 with 17, 30 with 36, 18 with 19, and 4 after
 1 and 7.
 
-Done: 1-29, 31-35, 37-49. Still to do: 30, 36, 50-52.
+Done: 1-50. Still to do: 51, 52.
 
 Left from batch E (items 24-27): drafts aren't kept for made tables, decor and hairstyles (their makers keep no
 recipe the draft can hold yet), and Put it back isn't offered for hairstyles, tables, decor, photo Sims, songs and
@@ -579,6 +587,11 @@ game's own textures; make-up, glasses, furniture and the rest would each need a 
 parts), and Hold to compare is only for hair, clothes and furniture (the kinds whose parts can all be kept as the
 game's). Opening on an item's own colour uses its picture's average colour, also hair and clothes only; other kinds
 open on the last colour used, as before.
+
+Left from batch I (items 30, 36, 50): Scene still opens behind the video editor, as Scene draws the editor's Scene
+clips and music videos are made from its Sims; it opens after the editor and says nothing over it. Several selected
+clips can be removed together, but moved only one at a time. A music video still copies the whole song (trim it in
+Videos), and one started before this keeps no scene.
 
 Left from batch H (items 39-43): things in the Lot maker are still listed by the names its own lots give them, not
 by the game's Buy mode names and groups. That needs a new reader of the game's catalogue text for each object, and a

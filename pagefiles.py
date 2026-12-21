@@ -15,11 +15,12 @@ than a blank, as the page would be broken without it.
 
 Studio's Scene script works the same way (8.33): studio/web/scene.js has lines such as "// include scene/posing.js"
 for its parts in studio/web/scene/, and Studio serves it put back together. The Lot maker too (8.37): lotmaker.js
-includes "// include lotmaker/editing.js" from studio/web/lotmaker/."""
+includes "// include lotmaker/editing.js" from studio/web/lotmaker/, and the video editor's videoedit.js its parts in
+studio/web/videoedit/."""
 import os
 import re
 
-_PART = rb"((?:page|scene|lotmaker)/[A-Za-z0-9_\-]+(?:/[A-Za-z0-9_\-]+)*\.(?:css|js))"
+_PART = rb"((?:page|scene|lotmaker|videoedit)/[A-Za-z0-9_\-]+(?:/[A-Za-z0-9_\-]+)*\.(?:css|js))"
 INCLUDE = re.compile(rb"^[ \t]*(?:<!-- include " + _PART + rb" -->|// include " + _PART + rb")\r?\n", re.M)
 
 

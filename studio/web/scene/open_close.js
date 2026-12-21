@@ -8,11 +8,16 @@
       return;
     }
     if (opts.videos) {   // (1.07) Studio's Videos: Scene underneath, the video editor over it
-      const {videos, ...rest} = opts;
-      await open(rest);
-      if (!S.open) return;
+      // (8.37, item 36) the editor first, at once and with its own Close; Scene opens quietly behind it (it draws the
+      // clips from Scene), with no "Your last scene" over the editor
+      const {videos, ...rest} = opts, back = document.activeElement;
       try { await veLoad(); } catch (e) { return toast(`Couldn't open the video editor: ${lc(e.message)}. Try again.`, true); }
-      return window.StudioVideos.open(typeof videos === "string" ? {id: videos} : {});
+      const ve = window.StudioVideos.open(typeof videos === "string" ? {id: videos} : {});
+      S.quiet = true;
+      try { await open(rest); } finally { S.quiet = false; }
+      if (S.returnTo?.closest?.("#studioVideos")) S.returnTo = back;   // (closing Studio goes back to where Videos was opened from)
+      if (S.open && window.StudioVideos.isOpen) { window.StudioVideos.place(); window.StudioVideos.focus(); }
+      return ve;
     }
     closePanel(true);
     const first = !S.open;
@@ -78,14 +83,14 @@
     if (!S.open) return;
     if (last?.error) toast(last.error, true);
     if (last?.scene && last.scene.hood === current && (last.scene.sims.length || last.scene.items.length)) {
-      if (await openDoc(last.scene)) { S.dirty = true; toast("Your last scene, as you left it.", false, 10000, {action: {label: "New scene", run: () => newScene()}}); }   // (8.37, item 25)
+      if (await openDoc(last.scene)) { S.dirty = true; if (!S.quiet) toast("Your last scene, as you left it.", false, 10000, {action: {label: "New scene", run: () => newScene()}}); }   // (8.37, item 25)
     } else {
       await openDoc(blank(), "", true);
       // (Part 9) the last scene is another neighbourhood's: said, with a way back, before a new one takes its place
       const away = last?.scene?.hood && last.scene.hood !== current && (last.scene.sims?.length || last.scene.items?.length) && hoods.find(x => x.id === last.scene.hood);
-      if (away && S.open) toast(`Your last scene is in ${away.name}.`, false, 0, {action: {label: "Open it", run: () => openDoc(last.scene)}});
+      if (away && S.open && !S.quiet) toast(`Your last scene is in ${away.name}.`, false, 0, {action: {label: "Open it", run: () => openDoc(last.scene)}});
       // (phase 3.3) a new scene while the game plays a household here starts with them, on their lot
-      else if (S.open) { const hh = await playedHousehold(); if (hh && S.open && !S.scene.sims.length) await bringPlayed(hh); }
+      else if (S.open && !S.quiet) { const hh = await playedHousehold(); if (hh && S.open && !S.scene.sims.length) await bringPlayed(hh); }
     }
     liveReading(); LV.asking?.then(() => { if (S.open) sideAndTop(); });   // (phase 3.3: what the game is doing, under Light)
   }

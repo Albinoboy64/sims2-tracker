@@ -5612,6 +5612,16 @@ class StudioRoutes(TempCase):
         self.assertEqual(self.req("GET", f"/api/studio/mv/part?id={mid}&n=3&who=1")[1], part)
         got = self.req("GET", f"/api/studio/mv/project?id={mid}")[1]
         self.assertEqual((got["project"]["cast"][0]["name"], got["parts"], got["out"]["size"]), ("Ann", ["3-1"], 0))
+        self.assertIsNone(got["scene"], "one saved without its scene has none")
+        # (8.37, item 30) the scene it's made in, kept with it through the scene's own checker; a bad one refused
+        scene = {"v": 1, "name": "", "hood": "1~N001", "sims": [], "items": []}
+        self.assertEqual(self.req("POST", "/api/studio/mv/save", {"id": mid, "project": project, "scene": scene})[0], 200)
+        kept = self.req("GET", f"/api/studio/mv/project?id={mid}")[1]["scene"]
+        self.assertEqual((kept["v"], kept["hood"], kept["sims"]), (1, "1~N001", []))
+        self.assertEqual(self.req("POST", "/api/studio/mv/save", {"id": mid, "project": project, "scene": {"v": 1, "sims": "lots"}})[0], 400)
+        with open(os.path.join(self.data, "studio", "musicvideos", mid, "scene.json"), "w", encoding="utf-8") as f:
+            f.write('{"v": 2}')
+        self.assertIsNone(self.req("GET", f"/api/studio/mv/project?id={mid}")[1]["scene"], "a changed one is left out")
         b = lambda x: base64.b64encode(x).decode()   # noqa: E731
         self.assertEqual(self.req("POST", "/api/studio/mv/out", {"id": mid, "op": "start", "data": b(b"head" + bytes(12))})[1], {"size": 16})
         self.assertEqual(self.req("POST", "/api/studio/mv/out", {"id": mid, "op": "add", "at": 16, "data": b(b"AAAA"), "state": {"frames": 1}})[1], {"size": 20})
@@ -6027,7 +6037,7 @@ class SceneUxPage(unittest.TestCase):
         self.assertIn("Stopped: nothing was put in the game.", self.scene)
         self.assertIn("Stop recording (${Math.round(", self.scene)
         self.assertIn("Closing this box throws the recording away.", self.scene)
-        self.assertIn('"#toast, #studioMaker, #studioLots, #ask"', self.scene, "the tracker's ask box works over Scene")
+        self.assertIn('"#toast, #studioMaker, #studioLots, #studioVideos, #ask"', self.scene, "the tracker's ask box works over Scene")
 
     def test_recording_the_timeline_says_so(self):
         """D4."""

@@ -293,7 +293,13 @@ def handle_get(h, path, qs):
                 if path == "/api/studio/mv/list":
                     return h._send(200, {"videos": mvs.list()})
                 if path == "/api/studio/mv/project":
-                    return h._send(200, mvs.get(q("id")))
+                    got = mvs.get(q("id"))
+                    if got.get("scene") is not None:   # (8.37: read back through the scene's own checker; a hand-edited one is left out)
+                        try:
+                            got["scene"] = check_scene(got["scene"])
+                        except Bad:
+                            got["scene"] = None
+                    return h._send(200, got)
                 if path == "/api/studio/mv/video":
                     ctype, p = mvs.video(q("id"))
                     return _send_path(h, p, ctype, {"Cache-Control": "private, max-age=86400"})
@@ -766,7 +772,8 @@ def handle_post(h, path, body):
             try:
                 if path == "/api/studio/mv/save":
                     mid = body.get("id")
-                    return h._send(200, mvs.save(mid if mid else None, body.get("project"), body.get("video"), os.path.join(sc.root, "videos")))
+                    scene = check_scene(body["scene"]) if body.get("scene") is not None else None   # (8.37, item 30: the scene it's made in)
+                    return h._send(200, mvs.save(mid if mid else None, body.get("project"), body.get("video"), os.path.join(sc.root, "videos"), scene))
                 if path == "/api/studio/mv/part":
                     return h._send(200, mvs.save_part(body.get("id"), body.get("n"), body.get("who"), body.get("data")))
                 if path == "/api/studio/mv/out":

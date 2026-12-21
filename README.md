@@ -1167,9 +1167,19 @@ titles, the game's music and your own songs. **From the Timeline** turns a Sim's
 or household's events (or a legacy's heirs) into title cards. Drag clips to put them in order, drag their ends
 to trim them, and pick how each one joins the last (a cross-fade by default, or a
 cut, a fade through black or white, or a slide). Pictures can drift or zoom
-slowly, titles go over the picture, and the music fades in and out. **Make the
-video** saves one MP4, made in the page; a long one can be stopped and carried on
-later. Videos are kept in the tracker's data folder, never in the game, and show
+slowly, titles go over the picture, and the music fades in and out. Ends snap to
+the red line and to other clips (Alt places freely), titles stay with the clip
+under them as clips are trimmed or moved, Shift-click selects several, **[** and
+**]** trim to the red line, Ctrl and the mouse wheel zoom (**Whole video** fits it
+all), and **Split** names the clip it will cut. **Make the video** makes one MP4 in
+the page and saves it straight away; a long one can be stopped and carried on
+later. Videos opens straight into the editor (Scene loads quietly behind it, as it
+draws the Scene clips), and the top bar says when the video is kept. **Make a
+music video…** (in File, or Add's Music videos) opens Scene's music video maker,
+which says up front who dances, where, and how the camera follows the song; a
+music video keeps the scene it was made in, so Carry on can open it again. Scene's
+button for it is now **Dance from a video**, and Scene records clips (**Record a
+clip**). Videos are kept in the tracker's data folder, never in the game, and show
 on the pages of the Sims in them (Remove takes one off a Sim's page, with Undo).
 Songs you put on the game's radio come first in Scene's music, and a finished
 music video's song can go onto the radio the same way. Scene's setting can be an

@@ -292,23 +292,29 @@
       window.StudioMusicVideo.open(opts);
     } catch (e) { toast(`Couldn't open the music video maker: ${lc(e.message || "it didn't load").replace(/\.$/, "")}. Try again.`, true); }
   }
-  // (Part 7) Copy from a video: one box with two choices, a dance or a move (motionDialog) or a whole song as a
+  // (Part 7) Dance from a video: one box with two choices, a dance or a move (motionDialog) or a whole song as a
   // music video (musicvideo.js), and the music videos to carry on
   async function copyDialog() {
     const people = S.actors.map((a, k) => [k, a]).filter(([, a]) => a.sk && !isPet(a));
-    if (!people.length) return toast("Add a Sim to the scene first, then copy a video onto them.");
+    if (!people.length) {   // (8.37, item 30: what it does, and the way to start, not a message alone)
+      return dialog("Dance from a video", `<p>A dance or a move from a video, or a whole song as a music video, copied onto Sims in this scene. `
+        + `The Sims dance where the scene is set, and a music video's camera follows the song's own shots.</p>`
+        + `<p class="hint">Add the Sims who'll dance to the scene first.</p><div class="sc-dlg-end"><button type="button" class="btn primary" data-sc-add="any">Add…</button></div>`, box => {
+        box.querySelector("[data-sc-add]").addEventListener("click", () => closeDialog());
+      });
+    }
     const si = selSims().filter(i => act(i)?.sk && !isPet(act(i))), first = si[0] ?? people[0][0];
     const onto = si.length ? andList(si.map(who)) : people.length === 1 ? who(people[0][0]) : "your Sims";
     let kept = [];
     try { kept = (await api("/api/studio/mv/list")).videos || []; } catch { kept = []; }
     if (!S.open) return;
     const found = MV.bgDone;
-    dialog("Copy from a video", (found ? `<div class="sc-note"><p>The people in ${esc(found.name || "the video")} are found.</p><button type="button" class="btn small primary" id="scCpFound">See them</button></div>` : "")
+    dialog("Dance from a video", (found ? `<div class="sc-note"><p>The people in ${esc(found.name || "the video")} are found.</p><button type="button" class="btn small primary" id="scCpFound">See them</button></div>` : "")
       + `<div class="sc-cards">`
       + `<section class="sc-card" aria-labelledby="scCpH1"><h4 id="scCpH1">A dance or a move</h4><p class="hint">A few seconds of someone moving, copied onto ${esc(onto)}.</p>`
       + `<div class="sc-tools"><button type="button" class="btn small primary" id="scCpMove">Choose a video or photo…</button></div>`
       + `<div class="sc-mvlink">${field("Or a link to a video file", `<input type="url" id="scCpUrl" maxlength="2000" placeholder="https://…/dance.mp4">`)}<button type="button" class="btn small" id="scCpGet">Get it</button></div></section>`
-      + `<section class="sc-card" aria-labelledby="scCpH2"><h4 id="scCpH2">A whole song: a music video</h4><p class="hint">Each dancer in a song's video, copied onto a Sim, with the video's shots.</p>`
+      + `<section class="sc-card" aria-labelledby="scCpH2"><h4 id="scCpH2">A whole song: a music video</h4><p class="hint">Each dancer in a song's video, copied onto a Sim here, in this scene's setting; the camera follows the video's shots.</p>`
       + `<div class="sc-tools"><button type="button" class="btn small" id="scCpSong">Choose the song's video…</button></div>`
       + `<input type="file" id="scCpSongIn" accept="video/mp4, video/webm, .mp4, .webm" hidden>`
       + `<p class="hint">It often takes most of an hour, and you can stop and carry on later.</p></section></div>`
@@ -1295,7 +1301,7 @@
       // (0.23) the second row: what's used most, then More for the rest
       + `<div class="sc-trow"><button type="button" class="btn small" id="scTKey" title="Keep the selected Sims' pose at this moment"${playing ? " disabled" : ""}>${here ? "Change this pose" : "Pose here"}</button>`
       + `<button type="button" class="btn small" id="scTCam" title="Keep the view as it is now at this moment"${playing ? " disabled" : ""}>${camHere ? "Change camera point" : "Camera point here"}</button>`
-      + `<button type="button" class="btn small" id="scTRec" title="Play it once and save it as a video"${S.playing ? " disabled" : ""}>Record a video</button>`
+      + `<button type="button" class="btn small" id="scTRec" title="Play it once and save it as a clip"${S.playing ? " disabled" : ""}>Record a clip</button>`
       + `<span class="sc-gap"></span>`
       + menu("scTMore", "More", "Length, breathing, and taking poses off",
           `<label class="sc-tfield sc-mrow">Length <select id="scTLen"${playing ? " disabled" : ""}>${LENGTHS.map(n => `<option value="${n}"${n === T.len ? " selected" : ""}>${n} s</option>`).join("")}</select></label>`
@@ -1352,7 +1358,7 @@
     place();
   }
   const btn = (id, label, tip, extra = "", cls = "") => `<button type="button" class="btn small${cls ? " " + cls : ""}" id="${id}" title="${esc(tip)}"${extra}>${label}</button>`;
-  // (0.23, Part 7) one row: In the scene, the tools, Undo and Redo, View, Copy from a video, Timeline, Save picture,
+  // (0.23, Part 7) one row: In the scene, the tools, Undo and Redo, View, Dance from a video, Timeline, Save picture,
   // File, More and Close. A menu stays open across redraws (S.menu) and closes on a choice, a click elsewhere or
   // Escape. cls "sc-wide": left out of a narrow window, where More has it instead ("sc-narrow")
   const menu = (id, label, tip, items, cls = "") => `<div class="sc-menu${cls ? " " + cls : ""}"><button type="button" class="btn small sc-menu-btn" id="${id}" data-sc-menu="${id}" aria-expanded="${S.menu === id}" aria-controls="${id}Pop" aria-haspopup="true" title="${esc(tip)}">${label}</button>`
@@ -1381,7 +1387,7 @@
       + `<div class="sc-grp sc-seg" role="group" aria-label="Tool">` + TOOLS.map(([k, nm, tip]) => `<button type="button" class="chip-btn${S.tool === k ? " on" : ""}" id="scTool-${k}" data-sc-tool="${k}" aria-pressed="${S.tool === k}" title="${esc(tip)}">${nm}</button>`).join("") + `</div>`
       + `<div class="sc-grp">` + btn("scUndo", "Undo", "Undo the last change (Ctrl+Z)", S.done.length ? "" : " disabled") + btn("scRedo", "Redo", "Redo what was undone (Ctrl+Y)", S.undone.length ? "" : " disabled", "sc-wide sc-midhide")
       + menu("scViewMenu", "View", "Look from the front, side or above, or fit everyone in", views, "sc-wide") + `</div>`
-      + `<div class="sc-grp">` + btn("scCopy", "Copy from a video", "A dance or move, or a whole music video, onto your Sims", "", "sc-wide")
+      + `<div class="sc-grp">` + btn("scCopy", "Dance from a video", "A dance or move, or a whole music video, onto your Sims", "", "sc-wide")
       + btn("scAnim", "Timeline", "Poses on a timeline, played back smoothly", ` aria-pressed="${S.anim}"`, "sc-wide sc-midhide")
       + btn("scPhoto", S.playing?.rec || S.playing?.record ? "Recording…" : "Save picture or video", "Save this picture or a video of it", S.playing?.rec || S.playing?.record ? " disabled" : "", "primary") + `</div>`
       + `<span class="sc-gap"></span>`
@@ -1389,7 +1395,7 @@
       + menu("scMoreMenu", "More", "The game, quality, keys and help",
           `<div class="sc-midcopy">` + mi(`data-sc-do="scRedo"${S.undone.length ? "" : " disabled"}`, "Redo", "Redo what was undone (Ctrl+Y)")
           + mi(`data-sc-do="scAnim" aria-pressed="${S.anim}"`, S.anim ? "Hide the timeline" : "Timeline", "Poses on a timeline, played back smoothly") + `</div>`
-          + `<div class="sc-narrow">` + mi(`data-sc-do="scCopy"`, "Copy from a video…", "A dance or move, or a whole music video, onto your Sims")
+          + `<div class="sc-narrow">` + mi(`data-sc-do="scCopy"`, "Dance from a video…", "A dance or move, or a whole music video, onto your Sims")
           + `<div class="sc-mi-head">View</div>` + views + `<div class="sc-mi-head">File</div>` + file(false) + `</div>`
           + `<div class="sc-mi-head">For the game</div>`
           + mi(`id="scGameSong"`, "Put a song in the game…", "Your own song on one of the game's radio stations")
@@ -1938,7 +1944,7 @@
   function hint() {
     const h = $("#scHint"); if (!h) return;
     const m = S.playing?.move, all = m?.all || (m ? [m.i] : []), label = m && (movesOf(act(m.i)) || []).find?.(x => x[0] === m.key)?.[3];
-    h.textContent = MV.bgProg ? MV.bgProg + "." : MV.bgDone ? `The people in ${MV.bgDone.name || "the video"} are found: choose Copy from a video to see them.`
+    h.textContent = MV.bgProg ? MV.bgProg + "." : MV.bgDone ? `The people in ${MV.bgDone.name || "the video"} are found: choose Dance from a video to see them.`
       : S.playing?.record ? `Recording the timeline: ${S.time.toFixed(1)} of ${+tl().len.toFixed(1)} s. Keep this window in front.`   // (8.35)
       : label ? `Playing ${label} on ${all.length === 2 ? "both" : all.length > 2 ? `all ${all.length}` : who(all[0])}. Press Space to stop.`
       : S.playing ? "Playing. Stop it (or press Space) to pose them again."

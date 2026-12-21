@@ -827,10 +827,12 @@
       await until(() => !q("#scDialog").hidden, "Open or start a scene");
       ok(q("#scFileMenu + .sc-menu-pop").hidden, "a choice closes the menu");
       q("#scDialog [data-sc-dlg-close]").click();
-      // (Part 7) Copy from a video asks for a Sim first in an empty scene
+      // (Part 7, 8.37 item 30) Dance from a video on an empty scene says what it does and asks for Sims first, with Add…
       q("#scCopy").click();
-      await until(() => /Add a Sim to the scene first/.test(q("#toast")?.textContent || ""), "Copy from a video's own message");
-      ok(q("#scDialog").hidden, "no Copy from a video box for an empty scene");
+      await until(() => !q("#scDialog").hidden, "Dance from a video's box");
+      ok(/Add the Sims who'll dance to the scene first/.test(q("#scDialog").textContent) && /camera follows the song's own shots/.test(q("#scDialog").textContent), "says what it does and what comes first");
+      ok(q('#scDialog [data-sc-add="any"]'), "with Add…");
+      q("#scDialog [data-sc-dlg-close]").click();
       // (0.75) the music video maker loads its own file when it's first opened; an empty scene asks for Sims first
       await StudioScene.musicVideo();
       await until(() => /Add the Sims who'll dance to the scene first/.test(q("#toast")?.textContent || ""), "the music video maker's own message");
@@ -1289,7 +1291,7 @@
       const dir = getComputedStyle(q(".sc-body")).flexDirection, wide = innerWidth >= 900;
       eq(dir, wide ? "row" : "column", `the panel beside or under the picture at ${innerWidth} px`);
       ok(q("#scRight").offsetHeight > 100 && q("#scRight").offsetWidth > 100, "the panel shows");
-      eq(getComputedStyle(q("#scCopy")).display === "none", !wide, "Copy from a video in the bar, or in More");
+      eq(getComputedStyle(q("#scCopy")).display === "none", !wide, "Dance from a video in the bar, or in More");
       await closeScene();
     });
 
@@ -3842,12 +3844,15 @@
       const realVm = window.StudioVideoMake;
       let finish = null;
       window.StudioVideoMake = {...(realVm || {}), make: () => new Promise(r => { finish = r; })};
+      const saved = [], realDl = StudioVideos.download;
+      StudioVideos.download = a => saved.push(a);
       const realFetch = window.fetch, wasTab = store.get("veAddTab", "scenes");
       window.fetch = (u, ...a) => String(u) === "/api/studio/mv/list" ? Promise.resolve(new Response(JSON.stringify({videos: []}), {headers: {"Content-Type": "application/json"}})) : realFetch(u, ...a);
       try {
         StudioVideos.kit.addDialog("mv");
         await until(() => /No music videos made yet/.test(q("#veDialog").textContent), "the Music videos tab");
-        ok(/In Scene, press Copy from a video and choose the song's video under A whole song\./.test(q("#veDialog").textContent), "the real buttons named: " + q("#veDialog").textContent);
+        ok(q('#veDialog [data-act="mvnew"]')?.textContent === "Make a music video…", "(8.37, item 30) Make a music video… there");
+        ok(/In Scene, press Dance from a video and choose the song's video under A whole song\./.test(q("#veDialog").textContent), "the real buttons named: " + q("#veDialog").textContent);
         window.fetch = realFetch;
         key("Escape", q("#veDialog"));
         await until(() => q("#veDialog").hidden, "the Add box closed");
@@ -3861,11 +3866,13 @@
         finish("My video.mp4");
         await until(() => q("#veMkSave"), "made");
         ok(!x.disabled && !x.title, "× back once it's made");
-        eq(q("#veMkSave").textContent, "Save the video…", "not \"to your Downloads folder\": it goes where the browser keeps downloads");
+        eq(saved.map(l => l.download), ["My video.mp4"], "(8.37, item 36) saved as soon as it's made");
+        ok(/Made and saved My video\.mp4 where your browser keeps downloads\./.test(q("#veDialog").textContent), "and says so");
+        eq(q("#veMkSave").textContent, "Save another copy…", "not \"to your Downloads folder\": it goes where the browser keeps downloads");
       } finally {
         window.fetch = realFetch; store.set("veAddTab", wasTab);
         if (finish) finish(null);
-        window.StudioVideoMake = realVm;
+        window.StudioVideoMake = realVm; StudioVideos.download = realDl;
         await until(() => !StudioVideos.state.job, "the job over");
         if (!q("#veDialog").hidden) key("Escape", q("#veDialog"));
       }
@@ -3941,6 +3948,73 @@
         }
       } finally { on = false; }
     });
+    await check("8.37 video editor editing: snapping, titles with their clip, several at once, [ and ], zoom, short clips and Split's name", async () => {
+      if (!StudioVideos.isOpen) await StudioVideos.open({id: veId});
+      const V = StudioVideos.state, K = StudioVideos.kit, root = q("#studioVideos"), cut = {k: "cut", d: 0.5};
+      const title = (id, at) => ({id, at, dur: 1, text: "Over " + id, text2: "", style: "low", font: "plain", colour: "white", fade: true});
+      K.change(p => { p.clips = [veCard("e0000001", "pink", 4, cut), veCard("e0000002", "blue", 4, cut)]; p.titles = [title("t0000001", 5)]; p.sounds = []; });
+      K.select(null); K.seek(0);
+      eq(q("#veSplit").textContent, "Split", "with the red line at the start, Split has nothing to name");
+      K.seek(5);
+      eq(q("#veSplit").textContent, "Split “Card blue” at 0:05.0", "Split names the clip it will cut, and where");
+      // (titles stay with the clip under them: the first clip one second shorter, the title over the blue one a second earlier)
+      K.select("clip", "e0000001");
+      K.seek(3); key("]", root);
+      eq([V.project.clips[0].out, V.project.titles[0].at], [3, 4], "] ends the clip at the red line, and the blue clip's title moves with it");
+      key("z", root, {ctrlKey: true});
+      eq(V.project.titles[0].at, 5, "Undo puts both back");
+      K.seek(1); key("[", root);
+      eq([V.project.clips[0].out, V.project.titles[0].at, V.t], [3, 4, 0], "[ starts the picture at the red line; the red line goes to its new start");
+      // (reordered: the title goes with its clip to the front)
+      K.change(p => { const [c] = p.clips.splice(1, 1); p.clips.unshift(c); });
+      eq(V.project.titles[0].at, 1, "the blue clip moved first, its title with it");
+      key("z", root, {ctrlKey: true}); key("z", root, {ctrlKey: true});
+      eq([V.project.clips[0].out, V.project.titles[0].at], [4, 5], "two Undos, as it was");
+      // (a title moved itself is left where it's put)
+      K.change(p => { p.titles[0].at = 2; });
+      eq(V.project.titles[0].at, 2, "a title moved by hand stays where it's put");
+      key("z", root, {ctrlKey: true});
+      // (snapping: a time within 8 pixels of the red line goes onto it; Alt leaves it)
+      K.seek(6);
+      const near = 6 + 4 / V.pps;
+      eq(K.snapBy([near], "", {altKey: false})?.at, 6, "onto the red line");
+      eq(K.snapBy([near], "", {altKey: true}), null, "Alt places it freely");
+      eq(K.snapBy([4 + 3 / V.pps], "", {})?.at, 4, "onto a clip's end");
+      // (a title dragged near the red line lands on it)
+      K.select(null); K.seek(7);
+      const el = q('#veRows [data-ve="title:t0000001"]'), rows = q("#veRows"), b = el.getBoundingClientRect();
+      const pe = (type, x, target, more = {}) => target.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, clientX: x, clientY: b.top + 10, pointerId: 1, button: 0, isPrimary: true, ...more}));
+      const x0 = b.left + b.width / 2, dx = (2 - 3 / V.pps) * V.pps;   // (two seconds less three pixels: onto 7)
+      pe("pointerdown", x0, el); pe("pointermove", x0 + 20, rows); pe("pointermove", x0 + dx, rows);
+      ok(q("#veSnapLine"), "a line shows where it snapped");
+      pe("pointerup", x0 + dx, rows);
+      eq([V.project.titles[0].at, !!q("#veSnapLine")], [7, false], "the title starts on the red line, and the line goes");
+      key("z", root, {ctrlKey: true});
+      // (Shift-click: two at once, removed together, one Undo)
+      q('#veRows [data-ve="clip:e0000001"]').focus();   // (the keyboard on the first clip selects it)
+      eq(V.sel, {k: "clip", id: "e0000001"}, "the first clip selected");
+      const cl = q('#veRows [data-ve="clip:e0000002"]');
+      cl.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, cancelable: true, button: 0, pointerId: 1, shiftKey: true, clientX: cl.getBoundingClientRect().left + 30, clientY: cl.getBoundingClientRect().top + 10}));
+      eq(qa("#veRows .ve-clip.sel").length, 2, "Shift-click selects a second clip");
+      ok(/2 selected/.test(q("#vePanel").textContent), "the panel says how many");
+      key("Delete", root);
+      eq(V.project.clips.length, 0, "Delete takes both");
+      key("z", root, {ctrlKey: true});
+      eq(V.project.clips.length, 2, "one Undo brings both back");
+      // (zoom: Ctrl+wheel, and Whole video)
+      const pps = V.pps;
+      q("#veScroll").dispatchEvent(new WheelEvent("wheel", {bubbles: true, cancelable: true, ctrlKey: true, deltaY: -100, clientX: rows.getBoundingClientRect().left + 200}));
+      ok(V.pps > pps, "Ctrl+wheel zooms in");
+      q("#veWhole").click();
+      ok(84 + StudioVideos.layout(V.project).total * V.pps <= q("#veScroll").clientWidth, "Whole video fits it all in view");
+      // (a very short clip has no handles, so it can be moved)
+      K.change(p => { p.clips[0].out = 0.5; });
+      K.wholeVideo(); V.pps = 20; StudioVideos.kit.select(null);
+      StudioVideos.kit.zoomTo(20, 0);
+      eq(q('#veRows [data-ve="clip:e0000001"] .ve-edge'), null, "a clip under 24 pixels wide has no handles");
+      ok(q('#veRows [data-ve="clip:e0000002"] .ve-edge'), "a longer one has");
+      key("z", root, {ctrlKey: true});
+    });
     await check("Studio: 1.07 video editor closes cleanly back to Scene", async () => {
       if (!StudioVideos.isOpen) await StudioVideos.open({id: veId});
       key("Escape", q("#studioVideos"));
@@ -3951,6 +4025,20 @@
       ok(!(await StudioVideos.list()).some(v => v.id === veId), "the check's video deleted");
       await closeScene();
       ok(!StudioVideos.isOpen, "closing Scene leaves the editor closed");
+    });
+    await check("8.37 Videos opens the editor at once, with Scene quietly behind it", async () => {
+      const r = await api("/api/studio/edit/save", {project: {v: 1, name: "Opens at once", join: {k: "cut", d: 0.5}, start: "fade", end: "fade", size: "720", clips: [veCard("f0000001", "pink", 4)], titles: [], sounds: []}});
+      const opening = Studio.scene({videos: r.id});
+      await until(() => StudioVideos.isOpen && q("#studioVideos .sc-close"), "the editor, with its Close, before Scene is ready");
+      await opening;
+      await until(() => q("#studioScene #studioVideos"), "the editor inside Scene once Scene is open");
+      ok(!/Your last scene/.test(q("#toast")?.textContent || ""), "Scene's last-scene message isn't shown over the editor");
+      ok(document.activeElement === q("#studioVideos") || q("#studioVideos").contains(document.activeElement), "the keyboard is in the editor");
+      ok(/· (kept|keeping…|changed)$/.test(q("#veState").textContent), "the top bar says the video is kept: " + q("#veState").textContent);
+      key("Escape", q("#studioVideos"));
+      await until(() => !StudioVideos.isOpen, "the editor closed");
+      await closeScene();
+      await api("/api/studio/edit/delete", {id: r.id});
     });
     await check("(Phase 5, P18) a made item waiting is on Today with Put in the game: Make for the game's question first", async () => {
       const real = window.api, realAsk = window.ask, put = [];

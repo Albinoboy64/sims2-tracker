@@ -5,6 +5,8 @@ Each music video is a folder <data>/studio/musicvideos/<id> (16 hex characters) 
   page sends it, checked to be plain data of a limited size (shape_ok) and never read for anything but sending back;
 - source.mp4 or source.webm: the song's video, copied from the videos the tracker keeps (only the last five are kept
   there, and a music video can take an evening);
+- scene.json (8.37): the scene it's made in, checked by the scene's own checker on the way in and again on the way
+  out, so Carry on can open its setting and dancers again;
 - parts/<n>-<who>.json: each finished stretch's movement for one performer, so nothing is lost if the page closes;
 - out.part, then <name>.mp4: the video as it's written. The page writes the whole file (it encodes the pictures and
   copies the song's own sound samples); this only appends, at the offset the page says, so a stopped write carries
@@ -135,9 +137,10 @@ class MusicVideos:
             return None
         return got[0] if got else None
 
-    def save(self, mid, project, video_id=None, videos=None):
+    def save(self, mid, project, video_id=None, videos=None, scene=None):
         """Keeps the project (a new one when mid is None, with the song's video copied from the videos the tracker
-        keeps). Answers {id}."""
+        keeps), and with it the scene it's made in when given (8.37, item 30: already checked by the scene's own
+        checker, so the music video can open its setting and dancers again). Answers {id}."""
         if not isinstance(project, dict) or not shape_ok(project):
             raise MusicVideoError("that music video isn't what the Studio sends")
         raw = json.dumps(project, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
@@ -159,6 +162,8 @@ class MusicVideos:
             else:
                 d = self._dir(mid)
             safefile.write_bytes(os.path.join(d, "project.json"), raw)
+            if scene is not None:
+                safefile.write_bytes(os.path.join(d, "scene.json"), json.dumps(scene, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
         return {"id": mid}
 
     def _trim(self):
@@ -189,7 +194,13 @@ class MusicVideos:
         except (OSError, ValueError):
             raise MusicVideoError("its saved state couldn't be read") from None
         out = self._out_state(d)
-        return {"id": mid, "project": p, "parts": self._parts(d), "out": out}
+        scene = None
+        try:
+            with open(os.path.join(d, "scene.json"), encoding="utf-8") as f:
+                scene = json.load(f)
+        except (OSError, ValueError):
+            pass   # (one started before 8.37 has none; a damaged one is left out, not used)
+        return {"id": mid, "project": p, "parts": self._parts(d), "out": out, "scene": scene}
 
     def video(self, mid):
         """The song's video: (its type, its path), sent from the disk rather than read into memory."""

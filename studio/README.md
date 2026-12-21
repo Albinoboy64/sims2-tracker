@@ -285,7 +285,7 @@ Create parts) fill the window.
 
 - **Part 7: Scene's new layout** (3D plan, 12 Dec; the owner's decisions of 11 Dec, `docs/PART7_PROPOSAL.md`):
   - **One top bar:** In the scene (the list of Sims and furniture, with hide, lock and Shift+click), the tools, Undo
-    and Redo, View, Copy from a video, Timeline (was Animate), **Save picture** (pictures and videos, one box), File
+    and Redo, View, Dance from a video (was Copy from a video), Timeline (was Animate), **Save picture** (pictures and videos, one box), File
     (Save, Save as a new scene, Open) and More (the game's own things: songs, recolours, Mod The Sims, what the
     tracker put in the game; Quality; Keys and help). Under 900 px the wide items move into More and the panel sits
     under the picture.
@@ -298,7 +298,7 @@ Create parts) fill the window.
     once (front, turn 0, things on). Where, Turn and Things on the lot are under the lot's controls.
   - **Moves** play on every Sim selected, in step; the game's dances start together, each Sim with their own seed.
     Body pose also lists the camera poses, and On furniture can add a sofa, bed, armchair or crib and seat them.
-  - **Copy from a video** has two cards (a dance or a move; a whole song as a music video) and Carry on. **A Sim from
+  - **Dance from a video** has two cards (a dance or a move; a whole song as a music video) and Carry on. **A Sim from
     a photo** shows its steps across the top, with empty boxes saying what goes there, and stays open after Save
     for Put in the game. Saved poses have Use, and every box gives the focus back to the button that opened it.
     Scenes saved before open and look the same (no change to the scene file).
@@ -2239,11 +2239,12 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   WebGL 2 view and the same server routes as the Photo studio. One scene object holds everything; Undo and Redo keep
   only the parts a change touched (one Sim with their pose, the furniture list, the background), 200 steps.
 - `musicvideo.py` and `web/musicvideo.js` (0.75): the music video maker. The page file loads the first time it's
-  opened from Scene's Copy from a video and uses Scene's own copying and drawing (`StudioScene.kit`). Each music video is a
-  folder in `<data>\studio\musicvideos` (the last 3): its song, the project as plain checked JSON, each part's
-  movement, and the MP4 as it's written (the page sends pieces with the offset they go at, so a stopped write carries
+  opened from Scene's Dance from a video and uses Scene's own copying and drawing (`StudioScene.kit`). Each music video is a
+  folder in `<data>\studio\musicvideos` (the last 3): its song, the project as plain checked JSON, the scene it's made in
+  (8.37, checked as a saved scene is, both ways), each part's movement, and the MP4 as it's written (the page sends pieces with the offset they go at, so a stopped write carries
   on). Its two person re-identification models are in `vendor/onnx` (`LICENSE-osnet.txt`), pinned by hash.
-- `videoedit.py`, `web/videoedit.js` and `web/videomake.js` (1.07): the video editor (Studio's Videos). Each video is
+- `videoedit.py`, `web/videoedit.js` (with its parts in `web/videoedit/`, 8.37) and `web/videomake.js` (1.07): the
+  video editor (Studio's Videos). Since 8.37 it opens before Scene, which loads quietly behind it (`S.quiet`). Each video is
   a folder in `<data>\studio\edits`: its plan as plain JSON checked against a fixed layout (`check_project`: clips,
   titles, sounds, joins, nothing else), a `media` folder of its clips' videos and pictures (named by random 16-digit
   codes, never by the player's words), each Scene clip's scene, and the finished MP4 as it's written. Clip videos and
@@ -2372,7 +2373,7 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   - **Scene:** posing any way round (click the body, drag the rings or use the sliders, pin a hand), the panel's tabs,
     Add… and the View, File and More menus;
   - **Mixing neighbourhoods:** Add a Sim from another neighbourhood, Their child for two Sims;
-  - **Sound and video:** a game voice or your own sound with lip sync; Copy from a video, with the camera;
+  - **Sound and video:** a game voice or your own sound with lip sync; Dance from a video, with the camera;
   - **Photo Sims and Try on:** A Sim from a photo; Try on an outfit or hairstyle;
   - **Settings and output:** a lot from Setting; Save picture, and Timeline with a video from Save picture.
 - **What changed for you:** every version's notes are above; screenshots and checklists are in the session notes

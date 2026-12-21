@@ -607,6 +607,9 @@ body.studio-videos-open { overflow: hidden; }
 .ve-join:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 1px; }
 .ve-drop { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1px; z-index: 220; background: var(--accent-strong); border-radius: 2px; pointer-events: none; }
 .ve-head { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; z-index: 250; background: #ff5b5b; pointer-events: none; }
+.ve-snapline { position: absolute; top: 0; bottom: 0; width: 1px; z-index: 240; background: #f5b301; pointer-events: none; }   /* (8.37, item 50: where a drag snapped) */
+.mv-what { margin: 0 0 8px; padding-left: 18px; }
+.mv-what li { margin: 2px 0; }
 .ve-head::before { content: ""; position: absolute; top: 0; left: -5px; border: 6px solid transparent; border-top: 8px solid #ff5b5b; }
 .k-scene { background: #4caf6a; } .k-mv { background: #5b9bd5; } .k-vid { background: #e07a5f; } .k-pic { background: #d9a440; } .k-card { background: #a88bd8; }
 .ve-filesay { margin-top: 10px; min-height: 1.5em; }

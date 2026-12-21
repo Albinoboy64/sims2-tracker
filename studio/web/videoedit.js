@@ -265,7 +265,7 @@
       + `<button type="button" class="btn small primary" data-act="make" id="veMake" title="Make one MP4 video from it all">Make the video</button>`
       + `<span class="ve-gap"></span>`
       + `<div class="sc-menu"><button type="button" class="btn small sc-menu-btn" data-act="file" id="veFile" aria-haspopup="true" aria-expanded="false" aria-controls="veFilePop" title="New, open, rename or delete a video">File</button>`
-      + `<div class="sc-menu-pop ve-filepop" id="veFilePop" hidden><button type="button" class="sc-mi" data-act="new">New video</button><button type="button" class="sc-mi" data-act="openlist">Open a video…</button>`
+      + `<div class="sc-menu-pop ve-filepop" id="veFilePop" hidden><button type="button" class="sc-mi" data-act="new">New video</button><button type="button" class="sc-mi" data-act="openlist">Open a video…</button><button type="button" class="sc-mi" data-act="mvnew">Make a music video…</button>`
       + `<button type="button" class="sc-mi" data-act="rename">Rename…</button><div class="sc-mi-sep"></div><button type="button" class="sc-mi" data-act="delete">Delete this video</button></div></div>`
       + `<button type="button" class="btn small" data-act="help" id="veHelp" title="A short tour of the video editor">Help</button>`
       + `<button type="button" class="btn small" data-studio-guide="videos" title="How to put a video together, in words">Guide</button>`
@@ -276,12 +276,13 @@
       + `<span class="ve-time" id="veTime">0:00.0 of 0:00</span>`
       + `<button type="button" class="btn small" data-act="full" id="veFull" title="Show the picture on the whole screen">Full screen</button></div></main>`
       + `<aside class="ve-panel" id="vePanel" aria-label="Selected"></aside></div>`
-      + `<section class="ve-tl" id="veTl" aria-label="Timeline"><div class="ve-tlbar">`
+      + `<section class="ve-tl" id="veTl" aria-label="Clips, titles and sound"><div class="ve-tlbar">`
       + `<button type="button" class="btn small" data-act="split" id="veSplit" title="Cut the clip in two at the red line (S)" aria-keyshortcuts="S">Split</button>`
       + `<button type="button" class="btn small" data-act="dup" id="veDup" title="Put a copy just after it">Duplicate</button>`
       + `<button type="button" class="btn small" data-act="remove" id="veRemove" title="Take it out of the video (Delete)" aria-keyshortcuts="Delete">Remove</button>`
       + `<span class="ve-legend" aria-hidden="true"><span><i class="k-scene"></i>From Scene</span><span><i class="k-mv"></i>Music video</span><span><i class="k-vid"></i>Video file</span><span><i class="k-pic"></i>Picture</span><span><i class="k-card"></i>Title card</span><span><i class="k-title"></i>Title</span><span><i class="k-music"></i>Music and sound</span></span>`
-      + `<span class="ve-gap"></span><label class="ve-zoom">Zoom <input type="range" id="veZoom" min="8" max="240" step="1" aria-label="Zoom the timeline"></label></div>`
+      + `<span class="ve-gap"></span><label class="ve-zoom">Zoom <input type="range" id="veZoom" min="8" max="240" step="1" aria-label="Zoom the clips" title="Zoom (Ctrl and the mouse wheel)"></label>`
+      + `<button type="button" class="btn small" data-act="whole" id="veWhole" title="Fit the whole video in view">Whole video</button></div>`
       + `<div class="ve-scroll" id="veScroll"><div class="ve-tracks" id="veTracks"><div class="ve-ruler" id="veRuler"></div><div class="ve-rows" id="veRows"></div><div class="ve-head" id="veHead" aria-hidden="true"></div></div></div></section>`
       + `<div class="sc-dialog ve-dialog" id="veDialog" hidden></div><div class="ve-pop" id="veJoinPop" role="dialog" aria-labelledby="veJoinT" hidden></div>`
       + `<div class="ve-tour" id="veTour" role="dialog" aria-labelledby="veTourT" hidden></div><div class="ve-media" id="veMedia" hidden></div>`;
@@ -353,9 +354,10 @@
       r.addEventListener("pointercancel", tlUp);
     }
     rows.addEventListener("keydown", tlKey);
+    editWire();
     rows.addEventListener("focusin", e => {
       const it = e.target.closest?.("[data-ve]");
-      if (it && !V.drag) { const [k, id] = it.dataset.ve.split(":"); if (k !== "join" && (V.sel?.k !== k || V.sel.id !== id)) select(k, id, false); }
+      if (it && !V.drag && !(V.many?.size > 1)) { const [k, id] = it.dataset.ve.split(":"); if (k !== "join" && (V.sel?.k !== k || V.sel.id !== id)) select(k, id, false); }   // (8.37: not while several are selected)
     });
     new ResizeObserver(() => { if (V.open) { sizeCanvas(); drawTl(); } }).observe($v("#veScreen"));
     document.addEventListener("fullscreenchange", () => { if (V.el) { $v("#veFull").textContent = document.fullscreenElement ? "Leave full screen" : "Full screen"; sizeCanvas(); } });
@@ -428,7 +430,7 @@
     const el = $v("#veState");
     if (!el) return;
     const total = layout(P()).total;
-    el.textContent = `${tm(total)} · ${s === "saved" ? "saved" : s === "saving" ? "saving…" : "changed"}`;
+    el.textContent = `${tm(total)} · ${s === "saved" ? "kept" : s === "saving" ? "keeping…" : "changed"}`;   // (8.37, item 36: the project is kept; Make the video saves the video)
   }
   function schedSave() {
     V.dirty = true; setState("changed");
@@ -480,6 +482,7 @@
   function change(fn, panelToo = true) {
     const was = JSON.stringify(V.project);
     fn(V.project);
+    follow(JSON.parse(was));   // (8.37, item 50: titles stay with the clip under them)
     const why = overLimit(V.project);
     if (why) { V.project = JSON.parse(was); toast(why, true); changed(panelToo); return false; }
     V.undo.push(was);
@@ -652,6 +655,7 @@
   function panel() {
     const box = $v("#vePanel");
     if (!box || !V.project) return;
+    if (manyPanel()) return;
     const p = P(), it = selItem(), L = layout(p);
     if (!it) {
       box.innerHTML = `<h3 class="ve-ph">The video</h3><p class="ve-sub">${p.clips.length === 1 ? "1 clip" : `${p.clips.length} clips`} · ${tm(L.total)} · ${p.size}p</p>`
@@ -726,6 +730,7 @@
       if (!V.typing) { before(); V.typing = true; }
       const was = JSON.stringify(V.project);
       apply(f, v, el);
+      follow(JSON.parse(was));
       const why = overLimit(V.project);
       if (why) { V.project = JSON.parse(was); toast(why, true); panel(); return; }
       changed(false);
@@ -736,6 +741,7 @@
     if (el.type === "number" && !Number.isFinite(v)) { panel(); return; }
     const was = JSON.stringify(V.project);
     apply(f, v, el);
+    follow(JSON.parse(was));
     const why = overLimit(V.project);
     if (why) { V.project = JSON.parse(was); toast(why, true); changed(true, f); return; }
     V.undo.push(was); if (V.undo.length > 100) V.undo.shift(); V.redo = [];
@@ -792,22 +798,23 @@
     let marks = "";
     for (let s = 0; X(s) < width; s += step) marks += `<span style="left:${X(s)}px"${s ? "" : ` class="ve-r0"`}>${tm(s)}</span>`;
     $v("#veRuler").innerHTML = `<span class="ve-lab" aria-hidden="true"></span>${marks}`;
-    const on = (k, id) => V.sel?.k === k && V.sel.id === id ? " sel" : "";
-    const edges = `<span class="ve-edge l" data-edge="l" aria-hidden="true"></span><span class="ve-edge r" data-edge="r" aria-hidden="true"></span>`;
-    const titles = p.titles.map(ti => `<div class="ve-bar ve-title${on("title", ti.id)}" data-ve="title:${ti.id}" tabindex="0" role="button" aria-label="Title, ${esc2(ti.text || "no words")}, from ${tm(ti.at, true)}" style="left:${X(ti.at)}px;width:${Math.max(8, ti.dur * pps)}px">${edges}<span class="ve-bt">${esc2(ti.text || "Title")}</span></div>`).join("");
+    const on = isOn;
+    const edgeHtml = `<span class="ve-edge l" data-edge="l" aria-hidden="true"></span><span class="ve-edge r" data-edge="r" aria-hidden="true"></span>`;
+    const edgesFor = w => w * pps >= SHORT_PX ? edgeHtml : "";   // (8.37, item 50: a very short one is all handle, so it couldn't be moved)
+    const titles = p.titles.map(ti => `<div class="ve-bar ve-title${on("title", ti.id)}" data-ve="title:${ti.id}" tabindex="0" role="button" aria-label="Title, ${esc2(ti.text || "no words")}, from ${tm(ti.at, true)}" style="left:${X(ti.at)}px;width:${Math.max(8, ti.dur * pps)}px">${edgesFor(ti.dur)}<span class="ve-bt">${esc2(ti.text || "Title")}</span></div>`).join("");
     const clips = L.clips.map(x => {
       const c = x.c, th = thumbUrl(c.m);
       const bg = c.kind === "pic" ? `background-image:url(${mediaUrl(V.id, c.m)})` : th ? `background-image:url(${th})` : c.kind === "card" ? `background-color:${CARD_BG[c.bg] || "#000"};color:${inkOf(c.colour)}` : "";
       if (moving(c) && !V.thumbs.has(c.m)) thumb(c).then(() => drawTl());
       return `<div class="ve-clip k-${c.kind}${on("clip", c.id)}" data-ve="clip:${c.id}" tabindex="0" role="button" aria-label="${KIND_NAME[c.kind]}, ${esc2(c.name || c.text || "")}, ${secs(x.len)}" style="left:${X(x.start)}px;width:${Math.max(10, x.len * pps)}px;z-index:${x.i + 1};${bg}">`
-        + edges + (c.kind === "card" ? `<span class="ve-ct">${esc2(c.text || "Title card")}</span>` : "")
+        + edgesFor(x.len) + (c.kind === "card" ? `<span class="ve-ct">${esc2(c.text || "Title card")}</span>` : "")
         + (c.cam && c.cam !== "none" ? `<span class="ve-km">${CAM_NAME[c.cam]}</span>` : "")
         + `<span class="ve-nm"><b>${esc2(c.name || KIND_NAME[c.kind])}</b> · ${secs(x.len)}</span></div>`;
     }).join("");
     // (8.37) the end of a clip that cross-fades or slides into the next is under that clip: its handle drawn over both
     const over = L.clips.filter(x => x.outO * pps >= 7).map(x => `<span class="ve-edge r ve-over${on("clip", x.c.id)}" data-ve="clip:${x.c.id}" data-edge="r" aria-hidden="true" style="left:${X(x.end) - 7}px"></span>`).join("");
     const joins = L.clips.slice(1).map(x => `<button type="button" class="ve-join${x.c.join?.k === "cut" ? " cut" : ""}${V.pop?.i === x.i ? " on" : ""}" data-ve="join:${x.i}" style="left:${X(x.start + x.inO / 2)}px" title="${esc2(joinText(x.c.join))}" aria-label="How ${esc2(L.clips[x.i - 1].c.name || "the clip before")} and ${esc2(x.c.name || "the next clip")} join: ${esc2(joinText(x.c.join))}"></button>`).join("");
-    const sound = row => p.sounds.filter(s => s.row === row).map(s => `<div class="ve-bar ve-${row}${on("sound", s.id)}" data-ve="sound:${s.id}" tabindex="0" role="button" aria-label="${row === "music" ? "Music" : "Sound"}, ${esc2(s.name)}, from ${tm(s.at, true)}" style="left:${X(s.at)}px;width:${Math.max(8, s.dur * pps)}px">${edges}`
+    const sound = row => p.sounds.filter(s => s.row === row).map(s => `<div class="ve-bar ve-${row}${on("sound", s.id)}" data-ve="sound:${s.id}" tabindex="0" role="button" aria-label="${row === "music" ? "Music" : "Sound"}, ${esc2(s.name)}, from ${tm(s.at, true)}" style="left:${X(s.at)}px;width:${Math.max(8, s.dur * pps)}px">${edgesFor(s.dur)}`
       + (s.fade !== false ? `<span class="ve-fl" style="width:${Math.min(1, s.dur / 2) * pps}px"></span><span class="ve-fr" style="width:${Math.min(1, s.dur / 2) * pps}px"></span>` : "") + `<span class="ve-bt">${esc2(s.name || "Sound")}</span></div>`).join("");
     const a = document.activeElement, f = V.el.contains(a) ? a.closest?.("#veRows [data-ve]")?.dataset.ve : "";
     $v("#veRows").innerHTML = `<div class="ve-trk"><span class="ve-lab">Titles</span>${titles}</div>`
@@ -820,6 +827,7 @@
   function placeHead(follow, keepT) {
     const h = $v("#veHead");
     if (!h) return;
+    splitSay();
     h.style.left = X(V.t) + "px";
     const sc = $v("#veScroll"), x = X(keepT ?? V.t);
     if (keepT != null) sc.scrollLeft = Math.max(0, x - sc.clientWidth / 2);
@@ -827,6 +835,7 @@
   }
   function select(k, id, scroll = true) {
     V.sel = k ? {k, id} : null;
+    V.many = null;
     V.typing = false;
     closePop();
     drawTl(); panel();
@@ -846,13 +855,15 @@
       return;
     }
     const [k, id] = it.dataset.ve.split(":");
-    if (V.sel?.k !== k || V.sel.id !== id) select(k, id, false);
+    if (e.shiftKey) { e.preventDefault(); manyToggle(k, id); $v(`#veRows [data-ve="${k}:${id}"]`)?.focus({preventScroll: true}); return; }   // (8.37, item 50: several at once)
+    if (V.sel?.k !== k || V.sel.id !== id || V.many) select(k, id, false);
     const item = selItem();
     if (!item) return;
     e.preventDefault();
     const cur = area.querySelector(`[data-ve="${k}:${id}"]`) || it;
     cur.focus({preventScroll: true});
-    V.drag = {kind: k, id, edge: t.closest(".ve-edge")?.dataset.edge || "", x0: e.clientX, snap: JSON.stringify(P()), orig: {...item}, moved: false, area, el: cur};
+    const snap = JSON.stringify(P());
+    V.drag = {kind: k, id, edge: t.closest(".ve-edge")?.dataset.edge || "", x0: e.clientX, snap, was: JSON.parse(snap), orig: {...item}, moved: false, area, el: cur};
     try { area.setPointerCapture(e.pointerId); } catch {}
   }
   function tlMove(e) {
@@ -890,7 +901,9 @@
       else if (d.edge === "l") { const m = clamp(dt, Math.max(-o.in, -o.at), o.dur - 0.1); it.at = r3(o.at + m); it.in = r3(o.in + m); it.dur = r3(o.dur - m); }
       else it.dur = r3(clamp(o.dur + dt, 0.1, it.len - it.in));
     }
-    drawTl(); draw();
+    snapDrag(d, it, e);   // (8.37, item 50: onto the red line or an edge near it; Alt moves freely)
+    if (d.kind === "clip") follow(d.was, true);   // (its titles with it)
+    drawTl(); draw(); snapShow(d.snapAt);
     if (d.kind === "clip") { const x = layout(P()).clips.find(y => y.c.id === d.id); if (x) seek(d.edge === "l" ? x.start : Math.max(x.start, x.end - 0.02)); }
   }
   function tlUp(e) {
@@ -898,13 +911,14 @@
     if (!d) return;
     V.drag = null;
     try { d.area.releasePointerCapture(e.pointerId); } catch {}
-    $v("#veDrop")?.remove();
+    $v("#veDrop")?.remove(); snapShow(null);
     if (d.kind === "head" || !d.moved) return;
     if (d.kind === "clip" && !d.edge) {
       const cs = P().clips, from = cs.findIndex(c => c.id === d.id);
       if (from < 0 || d.to == null || d.to === from) { drawTl(); return; }
       const [c] = cs.splice(from, 1);
       cs.splice(d.to, 0, c);
+      follow(d.was, true);
     }
     if (JSON.stringify(P()) === d.snap) { drawTl(); return; }
     const why = overLimit(P());
@@ -1020,6 +1034,7 @@
     select(V.sel.k, copy.id);
   }
   function removeSel() {
+    if (V.many?.size > 1) return removeMany();
     const it = selItem();
     if (!it) return toast("Select a clip, a title or a sound first.");
     const k = V.sel.k;
@@ -1120,6 +1135,7 @@
     if (k === "End") { e.preventDefault(); return seek(layout(P()).total); }
     if (k === "ArrowLeft" || k === "ArrowRight") { e.preventDefault(); return seek(V.t + (k === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 1 : 1 / 30)); }
     if (k === "s" || k === "S") { e.preventDefault(); return split(); }
+    if (k === "[" || k === "]") { e.preventDefault(); return trimAt(k === "["); }   // (8.37, item 50)
     if (k === "Delete" || k === "Backspace") { if (V.sel) { e.preventDefault(); removeSel(); } }
   }
   function trap(e) {
@@ -1140,8 +1156,20 @@
       scene: toScene, close: () => close(), undo, redo, add: () => addDialog(), make: () => makeDialog(), help: () => tourStart(),
       file: () => (V.menu ? closeMenu() : openMenu()), new: () => fileNew(), openlist: () => openDialog(), rename: () => renameDialog(), delete: () => fileDelete(),
       home: () => seek(0), play, full: () => fullScreen(), split, dup: duplicate, remove: removeSel, inscene: () => changeInScene(),
+      whole: wholeVideo, selnone: () => select(null), mvnew: () => musicVideoNew(),
     }[a];
     if (go && V.project) go();
+  }
+  // (8.37, item 30) a music video is made in Scene, from its Sims: the editor steps aside and the maker opens there
+  async function musicVideoNew() {
+    closeDlg();
+    const here = !!document.querySelector("#studioScene");
+    await close();
+    if (!here && window.Studio?.scene) await window.Studio.scene({});
+    const sc = window.StudioScene, S = sc?.state;
+    if (!S?.open) return;
+    for (let n = 0; n < 150 && S.actors.some(a => !a.sk && !a.err); n++) await new Promise(ok => setTimeout(ok, 100));   // (its Sims getting ready)
+    if (S.actors.some(a => a.sk)) sc.musicVideo(); else sc.copyDialog();
   }
   async function toScene() {
     const here = !!document.querySelector("#studioScene");
@@ -1310,7 +1338,8 @@
       if (!still()) return;
       got = got.filter(v => v.file);
       body.innerHTML = got.length ? `<ul class="sc-list">${got.map(v => `<li class="sc-row"><div><b>${esc2(v.name || "Music video")}</b><small>${esc2(when(v.at))}</small></div><button type="button" class="btn small" data-ve-mv="${v.id}">Add</button></li>`).join("")}</ul>`
-        : `<p class="hint">No music videos made yet. In Scene, press Copy from a video and choose the song's video under A whole song.</p>`;
+        : `<p class="hint">No music videos made yet. In Scene, press Dance from a video and choose the song's video under A whole song.</p>`;
+      body.insertAdjacentHTML("afterbegin", `<div class="sc-tools"><button type="button" class="btn small" data-act="mvnew" title="Copy a song's dancers onto Sims in Scene">Make a music video…</button></div>`);   // (8.37, item 30)
       body.onclick = async e => {
         const b = e.target.closest("[data-ve-mv]");
         if (!b || b.disabled) return;
@@ -1610,7 +1639,12 @@
     try { file = await vm.make({id: V.id, project: JSON.parse(JSON.stringify(P())), size, name, job, say}); }
     catch (e) { job.done = true; return bad(e); }
     job.done = true; V.job = null; lockX(false);
-    if (!box.isConnected) return file && toast(`Made ${file}.`);
+    if (!box.isConnected) {   // (its box gone meanwhile: saved all the same)
+      if (!file) return;
+      const a = Object.assign(document.createElement("a"), {href: `/api/studio/edit/file?id=${V.id}`, download: file});
+      StudioVideos.download(a);
+      return toast(`Made and saved ${file} where your browser keeps downloads.`);
+    }
     if (!file) {
       body.innerHTML = `<p class="hint">Stopped. Nothing was made.</p>`;
       end.innerHTML = `<button type="button" class="btn" data-ve-cancel>Close</button><button type="button" class="btn primary" id="veMkGo">Make it again</button>`;
@@ -1618,22 +1652,26 @@
       return wireEnd();
     }
     V.out = {...(V.out || {}), file};
-    body.innerHTML = `<p>Made <b>${esc2(file)}</b>.</p>`;
-    end.innerHTML = `<button type="button" class="btn" id="veMkGo">Make it again</button><a class="btn primary" id="veMkSave" href="/api/studio/edit/file?id=${V.id}" download="${esc2(file)}" title="It goes where your browser keeps downloads">Save the video…</a>`;
+    // (8.37, item 36) saved as soon as it's made, where the browser keeps downloads; another copy on the button
+    body.innerHTML = `<p>Made and saved <b>${esc2(file)}</b> where your browser keeps downloads.</p>`;
+    end.innerHTML = `<button type="button" class="btn" id="veMkGo">Make it again</button><a class="btn" id="veMkSave" href="/api/studio/edit/file?id=${V.id}" download="${esc2(file)}" title="It goes where your browser keeps downloads">Save another copy…</a>`
+      + `<button type="button" class="btn primary" data-ve-cancel>Done</button>`;
     box.querySelectorAll("#veMkSize, #veMkName").forEach(x => { x.disabled = false; });
     end.querySelector("#veMkGo").onclick = () => makeRun(box);
+    end.querySelector("[data-ve-cancel]").onclick = () => closeDlg();
     end.querySelector("#veMkSave").addEventListener("click", () => toast(`Saving “${file}” where your browser keeps downloads.`));   // (8.35)
-    end.querySelector("#veMkSave").focus();
+    StudioVideos.download(end.querySelector("#veMkSave").cloneNode());
+    end.querySelector("[data-ve-cancel]").focus();
   }
 
   // ---------------------------------------------------------------- Help: a short tour
   const TOUR = [
     {at: "#veScreen", title: "The picture", text: "Your video as it will look. Space plays and pauses; the arrow keys step a frame at a time."},
     {at: "#veAdd", title: "Add", text: "Saved scenes, music videos, pictures, titles, music and sounds. To add a moment from Scene, use Add to my video in Scene's Save picture or video."},
-    {at: "#veRows .ve-pic", title: "The clips", text: "They play in order. Drag a clip to move it, or drag its ends to use less of it. Split cuts one in two at the red line."},
+    {at: "#veRows .ve-pic", title: "The clips", text: "They play in order. Drag a clip to move it, or drag its ends to use less of it; titles stay with the clip under them. Split cuts one in two at the red line, and [ and ] trim to it."},
     {at: "#veRows .ve-join, #veRows .ve-pic", title: "Joins", text: "The small square between two clips: click it to choose a cut, a cross-fade, a slide or a fade through black or white."},
     {at: "#vePanel", title: "Changing things", text: "Click a clip, a title or a sound to change it here. With nothing selected, this sets up the whole video."},
-    {at: "#veMake", title: "Make the video", text: "Puts it all together as one MP4 file, ready to save where your browser keeps downloads."}];
+    {at: "#veMake", title: "Make the video", text: "Puts it all together as one MP4 file and saves it where your browser keeps downloads."}];
   function tourStart() { closeMenu(); closePop(); V.tour = {i: 0, back: document.activeElement}; tourShow(); }
   function tourShow() {
     const card = $v("#veTour"), st = TOUR[V.tour.i], last = V.tour.i === TOUR.length - 1;
@@ -1670,13 +1708,17 @@
   }
 
   // ---------------------------------------------------------------- what other parts use
+// include videoedit/editing.js
   const StudioVideos = window.StudioVideos = {
-    open, close, list, layout, drawAt, mediaUrl, clipGain, soundGain, moving,
+    open, close, list, place, focus: () => V.el?.focus({preventScroll: true}),
+    download: a => a.click(),   // (8.37, item 36: the made video saved at once; the page checks stand in for it)
+    layout, drawAt, mediaUrl, clipGain, soundGain, moving,
     replacing: null,
     get isOpen() { return !!(V.open && V.el?.isConnected && !V.el.hidden); },
     get lastId() { return store.get("veLast", "") || ""; },
     // (for the page checks)
     get state() { return V; },
-    kit: {undo, redo, split, duplicate, removeSel, select, seek, play, pause, flush, addClips, newClip, change, insertIndex, addDialog, makeDialog, tourStart, openPop, joinAct, timelineCards, legacyCards},
+    kit: {undo, redo, split, duplicate, removeSel, select, seek, play, pause, flush, addClips, newClip, change, insertIndex, addDialog, makeDialog, tourStart, openPop, joinAct, timelineCards, legacyCards,
+          follow, trimAt, zoomTo, wholeVideo, manyToggle, snapBy, splitTarget},
   };
 })();

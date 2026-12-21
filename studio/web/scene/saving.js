@@ -528,9 +528,9 @@
       + `<button type="button" class="btn" id="scPVe" title="Hold this picture still as a clip of your video">Add to my video</button>`
       + `<button type="button" class="btn primary" id="scPGo">Save picture</button></div></div>`
       + `<div id="scPVid"${kind === "video" ? "" : " hidden"}>` + field("What to record", `<select id="scPVWhat">${vidOpts}</select>`)
-      + `<p class="hint">${loop ? "One run of what's playing, or the timeline from the start, as a video where your browser keeps downloads." : "The timeline from the start, as a video where your browser keeps downloads. Play a move or interaction first to record one loop of it."}</p>`
+      + `<p class="hint">${loop ? "One run of what's playing, or the timeline from the start, as a clip where your browser keeps downloads." : "The timeline from the start, as a clip where your browser keeps downloads. Play a move or interaction first to record one loop of it."} For a finished video with titles and music, use Add to my video.</p>`
       + `<div class="sc-dlg-end"><button type="button" class="btn" id="scPVVe" title="Draw it as a clip of a video you're putting together">Add to my video</button>`
-      + `<button type="button" class="btn primary" id="scPVGo">Record the video</button></div></div>`, box => {
+      + `<button type="button" class="btn primary" id="scPVGo">Record a clip</button></div></div>`, box => {
       box.querySelectorAll("[data-sc-kind]").forEach(b => b.onclick = () => {
         const k = b.dataset.scKind;
         box.querySelectorAll("[data-sc-kind]").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", String(x === b)); });

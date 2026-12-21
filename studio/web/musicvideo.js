@@ -36,7 +36,13 @@
 
   // ---------------------------------------------------------------- small helpers
   const $q = s => st.box?.querySelector(s);
-  const save = () => api("/api/studio/mv/save", {id: st.id, project: st.p});
+  // (8.37, item 30) the scene it's made in is kept with it as it starts, once the dancers are found and as it's made,
+  // so Carry on can open its setting and dancers again; a scene the tracker won't keep never stops the music video
+  const sceneNow = () => { try { return K().sceneDoc(); } catch { return null; } };
+  const save = withScene => {
+    const scene = withScene ? sceneNow() : null, plain = () => api("/api/studio/mv/save", {id: st.id, project: st.p});
+    return scene ? api("/api/studio/mv/save", {id: st.id, project: st.p, scene}).catch(plain) : plain();
+  };
   const b64 = u8 => { let s = ""; for (let q = 0; q < u8.length; q += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(q, q + 0x8000)); return btoa(s); };
   const why = e => errWhy(e) || "the tracker didn't answer";   // (D13: the page's own wording of a reason)
   const fmt = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
@@ -392,7 +398,7 @@
   }
 
   // ---------------------------------------------------------------- the dialog
-  // (Part 7) opened from Copy from a video: with the song's video chosen there (file), or one to carry on (id)
+  // (Part 7) opened from Dance from a video: with the song's video chosen there (file), or one to carry on (id)
   function open(opts = {}) {
     const k = K();
     if (!people().length) return toast("Add the Sims who'll dance to the scene first.", true);
@@ -427,8 +433,12 @@
   }
   function start(kept) {
     const k = K();
-    const b = body(k.hintMore("Choose the song's video. Then click each dancer once, and Studio finds them in every shot.",
-        "Each dancer is copied onto a Sim in this scene, in the scene's setting, and the camera follows the video's shots. A whole song takes a long time to copy, often most of an hour, and it's kept as it goes, so you can stop and carry on later. Only the last three music videos are kept. The video never leaves this PC.")
+    const b = body(`<ul class="mv-what"><li><b>Dancers:</b> up to six people in the song's video, each played by a Sim in this scene you choose.</li>`
+        + `<li><b>Setting:</b> this scene, as it is now: its lot or background, light and furniture. It's kept with the music video.</li>`
+        + `<li><b>Camera:</b> it follows the video's own shots, cutting where the video cuts.</li>`
+        + `<li><b>Song:</b> the whole song. To use part of it, add the finished music video to Videos and trim it there.</li></ul>`
+        + k.hintMore("Choose the song's video. Then click each dancer once, and Studio finds them in every shot.",
+        "A whole song takes a long time to copy, often most of an hour, and it's kept as it goes, so you can stop and carry on later. Only the last three music videos are kept. The video never leaves this PC.")
       + `<div class="sc-tools"><button type="button" class="btn small primary" id="mvFile">Choose the song's video…</button></div>`
       + `<input type="file" id="mvFileIn" accept="video/mp4, video/webm, .mp4, .webm" hidden>`
       + (kept.length ? `<h4>Carry on</h4><ul class="sc-list">${kept.map(r => `<li><span>${esc(r.name || "A music video")}${r.file ? " (made)" : r.parts ? ` (${r.parts} pieces of movement kept)` : ""}</span>`
@@ -475,6 +485,7 @@
       st.p = {v: 1, name: file.name.replace(/\.[^.]+$/, "").slice(0, 80) || "Music video", dur: Math.round(dur * 1000) / 1000, vw, vh, kind: /webm/i.test(file.type) || /\.webm$/i.test(file.name) ? "webm" : "mp4",
               stage: "cuts", cuts: [], shots: [], cast: [], opts: null, parts: []};
       st.id = (await api("/api/studio/mv/save", {project: st.p, video: vid})).id;
+      await save(true).catch(() => {});
       if (st.url) URL.revokeObjectURL(st.url);
       st.blob = file; st.url = url; st.feats = null; st.looks = new Map();
       await cutsStep();
@@ -484,7 +495,7 @@
   // the song fetched from the tracker, and its performers' Sims checked to be in this scene
   async function songAndSims() {
     const missing = st.p.cast.filter(c => simIndex(c) < 0).map(c => c.name);
-    if (missing.length) throw new Error(`${missing.join(" and ")} ${missing.length === 1 ? "isn't" : "aren't"} in this scene. Open the scene it was made in`);
+    if (missing.length) throw Object.assign(new Error(`${missing.join(" and ")} ${missing.length === 1 ? "isn't" : "aren't"} in this scene. Open the scene it was made in`), {notHere: true});
     if (st.url) return;
     let r;
     try { r = await apiRaw(`/api/studio/mv/video?id=${encodeURIComponent(st.id)}`); } catch { throw new Error("its video isn't kept any more"); }
@@ -496,13 +507,29 @@
       const got = await api(`/api/studio/mv/project?id=${encodeURIComponent(id)}`);
       if (st.url) URL.revokeObjectURL(st.url);
       st.id = id; st.p = got.project; st.feats = null; st.looks = new Map(); st.url = null; st.blob = null;
+      st.scene = got.scene || null;   // (8.37, item 30: the scene it was made in, when it was kept)
       if (got.out?.file) return doneStep(got.out.file);   // (saving it needs neither the scene's Sims nor the song)
       await songAndSims();
       if (st.p.stage === "cuts") return cutsStep();
       if (st.p.stage === "cast" || st.p.stage === "find") return castStep();
       if (st.p.stage === "ask") return askStep();
       return makeStep(got.parts || [], got.out);
-    } catch (e) { stuck(`Couldn't open that music video: ${why(e)}. Try again.`, () => reopen(id)); }
+    } catch (e) {
+      if (e.notHere && st.scene) return sceneBack(id, e.message);
+      stuck(`Couldn't open that music video: ${why(e)}. Try again.`, () => reopen(id));
+    }
+  }
+  // (8.37, item 30) its dancers aren't in this scene: the scene it was made in opens again, setting, Sims and all
+  function sceneBack(id, said) {
+    const scene = st.scene;
+    body(`<p class="hint">${esc(said)}.</p><div class="sc-dlg-end"><button type="button" class="btn primary" id="mvSceneBack">Open the scene it was made in</button></div>`);
+    $q("#mvSceneBack").onclick = async () => {
+      $q("#mvSceneBack").disabled = true;
+      if (!await K().openDoc(scene)) { stuck("Couldn't open the scene it was made in: the scene is still busy. Try again.", () => sceneBack(id, said)); return; }
+      body(`<div id="mvProg">${progHtml(null, "Getting the dancers ready")}</div>`);
+      for (let n = 0; n < 300 && K().S.actors.some(a => !a.sk && !a.err); n++) await new Promise(ok => setTimeout(ok, 100));   // (each Sim's 3D body, up to 30 s)
+      window.StudioScene.musicVideo({id});
+    };
   }
   async function cutsStep() {
     const k = K(), job = st.job = {off: false, tick: (a, n) => { const e = $q("#mvProg"); if (e) e.innerHTML = progHtml(100 * a / n, "Finding where the video cuts between shots"); }};
@@ -700,7 +727,7 @@
       P.stage = "ask"; st.answered = [];
       const looks = P.cast.map(c => c.look);
       P.cast.forEach(c => { c.look = null; });   // (the looks stay in the page: the tracker keeps the boxes and choices)
-      try { await save(); } finally { P.cast.forEach((c, w) => { c.look = looks[w]; }); }
+      try { await save(true); } finally { P.cast.forEach((c, w) => { c.look = looks[w]; }); }
       askStep();
     } catch (e) { if (!job.off) stuck(e.whole ? e.message : `Couldn't find the dancers: ${why(e)}. Try again.`, e.whole ? null : findStep, {cast: true}); }
     finally { v.removeAttribute("src"); v.load(); }
@@ -775,7 +802,7 @@
       store.set("scMvHands", now.hands); store.set("scMvFace", now.face); store.set("scMvGame", now.game); store.set("scMvJoins", now.joins);
       if (changed) await api("/api/studio/mv/drop", {id: st.id}).catch(() => {});
       P.opts = now; P.parts = partsOf(); P.stage = "make";
-      try { await save(); } catch (e) { return toast(`Couldn't keep the choices: ${why(e)}. Try again.`, true); }
+      try { await save(true); } catch (e) { return toast(`Couldn't keep the choices: ${why(e)}. Try again.`, true); }
       makeStep(changed ? [] : null);
     };
   }
@@ -1184,7 +1211,7 @@
       const flat = fx ? null : (cv => ({cv, ctx: cv.getContext("2d")}))(Object.assign(document.createElement("canvas"), {width: W, height: H}));
       // (cross-fades) the shot going out is kept here while the one coming in is drawn, then the two are blended here
       const mix = joins === "fade" ? (cv => ({cv, ctx: cv.getContext("2d")}))(Object.assign(document.createElement("canvas"), {width: W, height: H})) : null;
-      const gone = () => { if (lost || view.gl.isContextLost()) throw new Error("the 3D picture was lost (what's drawn so far is kept, so carry on from Copy from a video)"); };
+      const gone = () => { if (lost || view.gl.isContextLost()) throw new Error("the 3D picture was lost (what's drawn so far is kept, so carry on from Dance from a video)"); };
       // one picture, as shot s has it at time `at` (from part n, its performers ms): who's in that shot, their movement
       // then, and its lead's camera; the clock (a flame) at the video's own time t. Who's hidden and posed is set
       // afresh each time, so two pictures can be drawn for one frame.
@@ -1211,7 +1238,7 @@
       };
       for (let f = first; f < N; f++) {
         if (job.off || encErr) break;
-        if (lost) throw new Error("the 3D picture was lost (what's drawn so far is kept, so carry on from Copy from a video)");
+        if (lost) throw new Error("the 3D picture was lost (what's drawn so far is kept, so carry on from Dance from a video)");
         const t = f / OUT_FPS, fade = mix ? fadeAt(t) : null;
         if (fade) {   // (the shot going out at 1 - a, the one coming in at a)
           const nO = partOf(fade.tOut), mO = await load(nO);
@@ -1238,7 +1265,7 @@
         }});
         // (Part 9) asked of the picture itself just before it's taken: the "lost" event only comes in a later task,
         // and a lost picture draws nothing, so a blank frame would go into the file
-        if (lost || view.gl.isContextLost()) throw new Error("the 3D picture was lost (what's drawn so far is kept, so carry on from Copy from a video)");
+        if (lost || view.gl.isContextLost()) throw new Error("the 3D picture was lost (what's drawn so far is kept, so carry on from Dance from a video)");
         if (flat) flat.ctx.drawImage(pic, 0, 0, W, H);
         const vf = new VideoFrame(fx ? fx.cv : flat.cv, {timestamp: Math.round(f * 1e6 / OUT_FPS), duration: Math.round(1e6 / OUT_FPS)});
         enc2.encode(vf, {keyFrame: f === first || f % KEY_EVERY === 0});

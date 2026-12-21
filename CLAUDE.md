@@ -410,6 +410,8 @@ Before each release (end-of-work plan, phase 4; release.py takes the PC's heavy 
   - Scene: a new file in `studio/web/scene/`, with a line `// include scene/<name>.js` in `studio/web/scene.js`;
   - the Lot maker: a new file in `studio/web/lotmaker/`, with a line `// include lotmaker/<name>.js` in
     `studio/web/lotmaker.js` (parts share its closure);
+  - the video editor: a new file in `studio/web/videoedit/`, with a line `// include videoedit/<name>.js` in
+    `studio/web/videoedit.js`;
   - anything else: a new module, added to `APP_FILES` in `tools/build_portable.py` if the player's copy needs it.
 - Anything that reads the page's or Scene's text (tests, tools, the phone view) reads it put together, through
   `pagefiles.page_text()`, never `index.html` or `scene.js` alone.

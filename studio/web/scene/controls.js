@@ -756,7 +756,7 @@
   };
   // a key pressed with the focus outside Scene (on the page behind, or nowhere): handled as Scene's, never the page's
   const outside = e => {
-    if (!S.open || $("#studioScene")?.contains(e.target) || e.target.closest?.("#toast, #studioMaker, #studioLots, #ask")) return;   // (Make for the game and the Lot maker, over Scene, have their own keys)
+    if (!S.open || $("#studioScene")?.contains(e.target) || e.target.closest?.("#toast, #studioMaker, #studioLots, #studioVideos, #ask")) return;   // (Make for the game and the Lot maker, over Scene, have their own keys)
     if ($("#studioLots")) return;   // (8.37: with the Lot maker open over Scene, a key with the keyboard nowhere is the Lot maker's)
     e.stopPropagation();
     if (e.key === "Tab") { e.preventDefault(); $("#scCv")?.focus(); return; }
