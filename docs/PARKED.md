@@ -9,9 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything before these went out in 7.84 to 8.40 (21 Dec 2026).
-
-- A Sim from a photo: their photos are now kept with them, on this PC, so they're there when you change the Sim later. You can untick it, and it remembers. A Sim made before this can be given their photo again with Change their face and colours…
+Everything waiting here went out in 7.84 to 8.41 (21 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
