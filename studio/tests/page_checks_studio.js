@@ -365,6 +365,27 @@
       } finally { view?.close?.(); cv.remove(); }
     });
 
+    // (8.39) a Sim was a head first, then the rest as each picture arrived
+    await check("Studio: Scene draws a Sim only once all of them is here, and says how far it is", async () => {
+      const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a.buffer)));
+      const mesh = z => ({pos: b64(new Float32Array([-1, 0, z, 1, 0, z, 0, 0, z + 1])), nor: b64(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0])),
+        uv: b64(new Float32Array(6)), tri: b64(new Uint16Array([0, 1, 2, 0, 2, 1]))});
+      const cv = document.body.appendChild(Object.assign(document.createElement("canvas"), {style: "position:fixed;left:0;top:0;width:80px;height:60px;opacity:0;pointer-events:none"}));
+      const real = f3dTex, give = {}, white = {w: 1, h: 1, rgba: new Uint8Array([255, 255, 255, 255])};
+      let view, drawn = false, ready = false;
+      f3dTex = id => new Promise(r => { give[id] = () => r(white); });
+      try {
+        view = S3View(cv, [{face: mesh(1), tex: "face", body: {mesh: mesh(0), tex: "body"}}], {size: [80, 60], backdrop: () => [[0, "#000"], [1, "#000"]], places: [], onReady: () => { ready = true; }});
+        ok(view && give.face && give.body, "the view asks for both pictures");
+        const lit = () => { view.draw(0, 0, 1, 0, [0, 0]); const px = new Uint8Array(80 * 60 * 4); view.gl.readPixels(0, 0, 80, 60, view.gl.RGBA, view.gl.UNSIGNED_BYTE, px); let n = 0; for (let i = 0; i < px.length; i += 4) n += px[i] > 40; return n; };
+        const said = []; view.whole(p => said.push(p)).then(() => { drawn = true; });
+        give.face(); await sleep(60);
+        eq(lit(), 0, "a head on its own was drawn"); eq(said.join(), "50", "half of them is here"); ok(!drawn && !ready, "it said it was done too soon");
+        give.body(); await until(() => drawn && ready, "done once both are here");
+        ok(lit() > 50, "the whole Sim is drawn");
+      } finally { f3dTex = real; view?.close?.(); cv.remove(); }
+    });
+
     await check("Studio: Scene opens full window, with its top bar, and Escape steps back but never closes it", async () => {
       await Studio.scene({});
       await until(() => sceneOpen() && q("#scTop #scListMenu"), "Scene");

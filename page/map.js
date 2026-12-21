@@ -111,6 +111,7 @@ async function showArea(key) {
 function drawMapBase(g) {
   const cv = document.createElement("canvas"); cv.width = cv.height = MSIZE;
   const c = cv.getContext("2d"), t = g.terrain;
+  let wet = () => false;   // (is this point of the picture under water?)
   if (t) {
     const [n, m] = t.size, raw = atob(t.h), hv = new Float32Array(n * m);
     let top = -1e9;
@@ -170,6 +171,7 @@ function drawMapBase(g) {
       px[4 * i] = col[0]; px[4 * i + 1] = col[1]; px[4 * i + 2] = col[2]; px[4 * i + 3] = 255;
     }
     c.putImageData(img, 0, 0);
+    wet = (x, y) => H[Math.max(0, Math.min(W - 1, y | 0)) * W + Math.max(0, Math.min(W - 1, x | 0))] < t.water;
   } else { c.fillStyle = "#9cc777"; c.fillRect(0, 0, MSIZE, MSIZE); }
   const s = mpx(g) / 10, r = v => v * s;
   c.fillStyle = "#cfccc2";   // pavements
@@ -180,7 +182,7 @@ function drawMapBase(g) {
   for (const b of [...g.roads, ...g.bridges]) c.fillRect(r(b[0]), r(b[1]), r(b[2] - b[0]), r(b[3] - b[1]));
   for (const b of g.things) {   // the neighbourhood's decorations: small, quiet shapes, so lots stand out
     const w = r(b[2] - b[0]), h = r(b[3] - b[1]);
-    c.fillStyle = "rgba(92,84,70,.42)";
+    c.fillStyle = wet(r(b[0]) + w / 2, r(b[1]) + h / 2) ? "rgba(20,50,80,.16)" : "rgba(92,84,70,.42)";   // (8.39) at sea they stood out as grey squares
     if (w < 3 && h < 3) { c.beginPath(); c.arc(r(b[0]) + w / 2, r(b[1]) + h / 2, 1.2, 0, 7); c.fill(); continue; }
     c.beginPath(); c.roundRect ? c.roundRect(r(b[0]) + w * .2, r(b[1]) + h * .2, w * .6, h * .6, 3) : c.rect(r(b[0]) + w * .2, r(b[1]) + h * .2, w * .6, h * .6); c.fill();
   }

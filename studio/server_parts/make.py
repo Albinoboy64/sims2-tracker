@@ -299,6 +299,7 @@ def _split_words(text, words=None):
             w = text[i:j]
         out.append(w)
         i += len(w)
+    out = ["grey" if x == "gray" else x for x in out]   # (the game's file names say gray)
     return " ".join(x for x in out if x.strip("_ ")).replace("_", " ")
 
 

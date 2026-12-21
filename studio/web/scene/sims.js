@@ -546,5 +546,11 @@
     refVideoLoad();
     loadExtras();
     render();
+    // (8.39) their skin, hair and clothes are still being read: the bar stays until each is drawn whole
+    const view = S.view, text = need.length > 1 ? "Dressing them" : need.length ? `Dressing ${who(S.actors.indexOf(need[0]))}` : "";
+    if (text && view && !S.busy) {
+      const t = setTimeout(() => { if (S.open && S.view === view && !S.busy) busy(text); }, 250);   // (nothing shown when it's quick)
+      view.whole(pct => { if (S.busy === text) busy(text, pct); }).then(() => { clearTimeout(t); if (S.busy === text) busy(""); });
+    }
   }
 

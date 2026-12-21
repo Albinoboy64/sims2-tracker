@@ -628,7 +628,7 @@ const iconicMemes = L => L[5].length ? `<ul class="memes">${L[5].map(m => `<li>$
 function iconicFact(s) {
   const L = iconicOf(s);
   if (!L) return "";
-  return `<div class="fact wide"><b>Iconic</b><span><b>${esc(L[1])}</b> (${esc(L[0])}). ${L[4] === "game" ? "" : "<i>What fans make of them:</i> "}${esc(L[3])}`
+  return `<div class="fact wide"><b>Iconic</b><span><strong>${esc(L[1])}</strong> (${esc(L[0])}). ${L[4] === "game" ? "" : "<i>What fans make of them:</i> "}${esc(L[3])}`
     + (L[5].length ? `<br><small class="hint">Fan memes</small>${iconicMemes(L)}` : "") + `</span></div>`;
 }
 $("#famousBtn").onclick = () => hasData() && openPanel({kind: "guides", tab: "legends"});

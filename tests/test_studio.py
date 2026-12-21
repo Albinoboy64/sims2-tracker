@@ -1602,6 +1602,10 @@ class SceneFiles(TempCase):
                 with self.assertRaises(studio.Bad):
                     self.sc.save_photo_sim(dict(good, photo=bad))
 
+    def test_clothes_labels_spell_grey_the_uk_way(self):
+        self.assertIn("grey", studio._split_words("bathrobedarkgray"))   # (the game's names say gray)
+        self.assertNotIn("gray", studio._split_words("bathrobedarkgray"))
+
     def test_a_photo_sims_clothes(self):
         """(0.50) a photo Sim keeps their everyday clothes by key; an outfit's look comes from its own points, each with
         its strongest bone (the arm bones as face3d's own), cloth where the texture isn't see-through over skin."""

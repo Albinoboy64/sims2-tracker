@@ -59,7 +59,7 @@ function swUpdate() {
   $("#swName").textContent = h ? hoodLabel(h) : "Choose a neighbourhood";
   const at = h ? liveArea() : null;
   $("#swSub").textContent = at ? `At ${at.name}` : h ? hoodCounts(h) : "";
-  $("#swSub").title = at ? `The game is playing at ${at.name} now` : "";
+  $("#swSub").title = at ? `The game is playing at ${at.name} now` : h ? hoodCounts(h) : "";
   $("#swSub").classList.toggle("sw-at", !!at);
   $("#swImg").innerHTML = h?.has_image ? `<img src="/api/hood/${encodeURIComponent(h.id)}/image.png?v=${h.stamp}" alt="">` : `<span class="ph" aria-hidden="true">${esc([...(h?.name || "")][0] || "")}</span>`;
 }
@@ -508,7 +508,7 @@ function todayStartHtml() {
   const step = (done, text, btn) => `<li>${done ? `<s>${text}</s> <span class="hint">done</span>` : `${text} ${btn}`}</li>`;
   const b = (go, t) => `<button class="btn small" type="button" data-today-start="${go}">${t}</button>`;
   return `<h3 class="sec">Start here</h3><ol class="today-steps">`
-    + step(!!store.get("startSaved", false), "Save in the game", `<span class="hint">the tracker updates a few seconds after each save</span>`)
+    + step(!!store.get("startSaved", false), "Save in the game", `<span class="hint">· the tracker updates a few seconds after each save</span>`)
     + step(!!store.get("startLooked", false), "Open a Sim's page", b("sims", "Open one"))
     + step(!!store.get("startRotation", false), "See who's next", b("rotation", "Rotation"))
     + step(!!store.get("startBackedUp", false), "Back up this neighbourhood", b("backup", "Back up now"))
@@ -776,6 +776,7 @@ async function todayExtras() {
   try {
     const r = await api(`/api/hood/${encodeURIComponent(hood)}/backups`);
     if (!still() || !$("#todayBackup")) return;
+    if (r.backups?.length && !hoods.find(h => h.id === hood)?.backups) { hoodsAt = 0; pollHoods(); }   // (8.39) the switcher's "no backups" catches up now, not at the next minute's look
     const last = r.backups?.[0]?.made, behind = !last || (data.stamp && data.stamp > last);
     if (last && !store.get("startBackedUp", false)) {   // (Start here: its backup step is done, ticked now: 8.35)
       store.set("startBackedUp", true);

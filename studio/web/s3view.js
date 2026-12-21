@@ -503,7 +503,24 @@ void main() {
         upload(part, f3dLayers(imgs));
       });
     };
-    const textures = () => Promise.all(parts.map(pt => texFor(pt, pt.texIds))).then(() => { if (!closed) opts.onReady?.(); });
+    // (8.39) a Sim is drawn once all of them is here, not a head first and their body later. arriving: how many of each
+    // new Sim's parts are still to come; whole(say): when none are, told the share done as it goes
+    const arriving = new Map(), come = {all: 0, left: 0, say: null, done: []};
+    const texAll = (list, hold) => {
+      const sims = hold ? [...new Set(list.filter(pt => pt.kind === "face").map(pt => pt.actor))] : [];
+      return Promise.all([
+        ...list.filter(pt => !sims.includes(pt.actor)).map(pt => texFor(pt, pt.texIds)),
+        ...sims.map(k => {
+          const own = list.filter(pt => pt.actor === k), mine = {};
+          arriving.set(k, mine); come.all += own.length; come.left += own.length;
+          return Promise.allSettled(own.map(pt => Promise.resolve(texFor(pt, pt.texIds)).finally(() => { come.left--; come.say?.(100 * (1 - come.left / come.all)); }))).then(() => {
+            if (arriving.get(k) !== mine) return;   // (taken away or swapped meanwhile)
+            arriving.delete(k);
+            if (!closed) view.draw(view.yaw, view.tilt, view.zoom, view.lift, view.pan);
+          }).then(() => { if (!come.left) { come.all = 0; come.say = null; come.done.splice(0).forEach(f => f()); } });
+        })]);
+    };
+    const textures = (hold = true) => texAll(parts, hold).then(() => { if (!closed) opts.onReady?.(); });
     // expressions (the face's blend shapes, as f3dView's express) and poses: a part with its bones on the graphics
     // card (G11, pt.gpu) is skinned there from the bones' matrices; any other part is skinned on the processor, as
     // f3dView's pose
@@ -628,7 +645,7 @@ void main() {
     const hiddenOf = k => !!opts.hidden?.(k);
     const freeShadow = k => { const sh = shadows.get(k); if (!sh) return; if (!gl.isContextLost()) { sh.tex.forEach(t => gl.deleteTexture(t)); sh.fbo.forEach(f => gl.deleteFramebuffer(f)); } shadows.delete(k); };
     const drawShadows = (cam) => {
-      const ks = [...new Set(parts.filter(pt => pt.tex && !pt.under && !ghostOf(pt.actor) && !hiddenOf(pt.actor)).map(pt => pt.actor))];   // (ghosts and rooms cast none)
+      const ks = [...new Set(parts.filter(pt => pt.tex && !pt.under && !arriving.has(pt.actor) && !ghostOf(pt.actor) && !hiddenOf(pt.actor)).map(pt => pt.actor))];   // (ghosts and rooms cast none)
       if (!ks.length || opts.shadows?.() === false) return;
       const made = ks.map(k => [k, shadowOf(k)]);
       gl.useProgram(floorProg);
@@ -688,22 +705,22 @@ void main() {
     // (step 4) one Sim or piece added, taken away or swapped without making the rest again: its own parts, textures
     // and blend shapes only; the framing stays as it was (the camera is the player's)
     const freeParts = list => { for (const pt of list) pt.gone = true; if (gl.isContextLost()) return; for (const pt of list) { for (const b of [pt.p, pt.t, pt.n, pt.i, pt.bi, pt.bw]) if (b) gl.deleteBuffer(b); for (const t of [pt.tex, pt.eyeTex, pt.topTex, pt.terrTex?.detail, ...(pt.terrTex?.paints || []).flat()]) if (t) gl.deleteTexture(t); } };
-    const addStage = (stg, place, k = count) => {
+    const addStage = (stg, place, k = count, hold = true) => {   // (hold: a new Sim waits until they're whole; one changing clothes stays in view)
       const got = partsOf(stg, k);
       parts.push(...got); order();
       rigs.push(...got.filter(pt => pt.morph).map(rigOf));
       places[k] = place; count = Math.max(count, k + 1); lastBones[k] = undefined;
-      Promise.all(got.map(pt => texFor(pt, pt.texIds))).then(() => { if (!closed) view.onStageReady?.(k); });
+      texAll(got, hold).then(() => { if (!closed) view.onStageReady?.(k); });
       return k;
     };
     const dropStage = k => {
-      freeShadow(k);
+      freeShadow(k); arriving.delete(k);
       const gone = parts.filter(pt => pt.actor === k);
       parts = parts.filter(pt => pt.actor !== k); rigs = rigs.filter(r => r.pt.actor !== k);
       lastBones[k] = undefined; places[k] = undefined;
       freeParts(gone);
     };
-    const swapStage = (k, stg, place) => { dropStage(k); addStage(stg, place, k); };
+    const swapStage = (k, stg, place) => { dropStage(k); addStage(stg, place, k, false); };
     // (0.30) where an actor's eyes look: x towards the Sim's own left, y up, each -1 to 1 (the furthest the iris goes
     // inside its opening, eyeAxes)
     const gaze = (actor, x = 0, y = 0) => {
@@ -825,7 +842,7 @@ void main() {
         for (const pt of parts) if (pt.tex && pt.under && pt.oneside) drawPart(pt, false);
         const ghosts = new Map();
         for (const pt of parts) {
-          if (!pt.tex || pt.under || hiddenOf(pt.actor)) continue;
+          if (!pt.tex || pt.under || hiddenOf(pt.actor) || arriving.has(pt.actor)) continue;
           const g = ghostOf(pt.actor);
           if (g) (ghosts.get(pt.actor) || ghosts.set(pt.actor, [g, []]).get(pt.actor))[1].push(pt);
           else drawPart(pt, false);
@@ -843,9 +860,10 @@ void main() {
         gl.disable(gl.POLYGON_OFFSET_FILL);
         drawWeather(view.clock ?? performance.now() / 1000);
       },
+      whole: say => new Promise(ok => { if (closed || !come.left) return ok(); come.say = say || null; come.done.push(ok); }),
       setWeather, weather: () => ({fall: wx.fall, amount: wx.amount, ground: wx.ground}),
       close() {
-        closed = true; clearTimeout(deadTimer);
+        closed = true; clearTimeout(deadTimer); come.say = null; come.done.splice(0).forEach(f => f());
         freeParts(parts);
         gl.getExtension("WEBGL_lose_context")?.loseContext();
       }};

@@ -413,10 +413,11 @@ body.studio-scene-open { overflow: hidden; }
 .mk-item { width: 100%; text-align: left; padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--ink); font: inherit; cursor: pointer; }
 .mk-item:hover { border-color: var(--accent); }
 .mk-item b { display: block; font-size: .8125rem; font-weight: 600; }
-.mk-item small { color: var(--muted); font-size: .75rem; }
+.mk-item small { color: var(--muted); font-size: .75rem; display: block; }
+.mk-item small::first-letter { text-transform: uppercase; }
 /* (8.37, item 47) a picture on each card, its ages inside it, and the Age and Kind filters beside Find */
 .mk-card { display: flex; flex-direction: column; gap: 3px; }
-.mk-card .mk-item { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; flex: 1; }
+.mk-card .mk-item { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; align-content: center; flex: 1; }
 .mk-card:not(.with-pic) .mk-item { grid-template-columns: 1fr; }
 .mk-card .mk-item .mk-pic { grid-row: span 2; width: 40px; height: 40px; border-radius: 4px; object-fit: cover; background: var(--line); }
 .mk-swatch { display: block; border: 1px solid var(--line); }
