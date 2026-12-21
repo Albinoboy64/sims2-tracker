@@ -212,7 +212,7 @@
       const rgba = new Uint8Array(4 * 4 * 4).map((_, i) => i % 4 === 3 ? 255 : (i * 37) % 256);
       F3D_TEX.set("studio-test", Promise.resolve({w: 4, h: 4, rgba}));
       const stage = {face: {pos: b64(new Float32Array([-0.1, 0, 1.5, 0.1, 0, 1.5, 0, 0, 1.75, 0.08, -0.05, 1.7])), uv: b64(new Float32Array([0, 0, 1, 0, 0.5, 1, 1, 1])),
-                            tri: b64(new Uint16Array([0, 1, 2, 1, 3, 2]))}, tex: ["studio-test"], hair: null};
+                            tri: b64(new Uint16Array([0, 2, 1, 1, 2, 3]))}, tex: ["studio-test"], hair: null};   // (8.38: facing the camera, as the game's faces do: skin shows from its outside only)
       const box = document.body.appendChild(Object.assign(document.createElement("div"), {style: "position:fixed;left:0;top:0;opacity:0;pointer-events:none"}));
       const canvas = () => box.appendChild(Object.assign(document.createElement("canvas"), {style: "width:132px;height:160px"}));
       const counts = {made: 0, freed: 0};
@@ -1441,6 +1441,60 @@
         await closeScene();
         await api("/api/studio/photosim/delete", {id: made.id});
       }
+    });
+    await check("8.38: a photo Sim's clothes are drawn as soon as they're changed, one drawing at a time, with a bar while it takes a moment", async () => {
+      const made = await api("/api/studio/photosim", {sim: {name: "Edda", sex: "f", fit: {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "black", outfit: "2c17b74a:0cbffb00", oname: "afbodypirate_black"}});
+      const realFetch = window.fetch, asked = [];
+      let gate = null;
+      window.fetch = async (u, o, ...a) => {
+        const s = String(u), give = v => new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}});
+        if (s.startsWith("/api/face3d/status")) return give({state: "ready", error: null, progress: gate ? {pct: 40, text: "Making the face"} : null});
+        if (!s.startsWith("/api/studio/photo/face.json")) return realFetch(u, o, ...a);
+        if (/view=face/.test(s)) return give({error: "nothing to draw here"});   // (the head the marks are placed by)
+        asked.push(new URL(s, location.href).searchParams);
+        if (gate) await gate.p;
+        return give({error: "nothing to draw here"});
+      };
+      try {
+        await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+        const ps = (await api("/api/studio/photosims")).sims.find(x => x.id === made.id);
+        StudioScene.photoDialog(ps);
+        await until(() => q("#scPhOutfit") && /^Couldn't draw their Sim: /.test(q("#scPhProg").textContent), "drawn once, and a failure said");
+        eq([asked.length, asked[0].get("lists")], [1, "0"], "asked for once, without what they can do with others");
+        gate = {}; gate.p = new Promise(r => { gate.go = r; });
+        const sel = q("#scPhOutfit"), pick = v => { sel.value = v; sel.dispatchEvent(new Event("change", {bubbles: true})); };
+        pick("");
+        await until(() => asked.length === 2, "the new clothes asked for at once");
+        eq(JSON.parse(asked[1].get("spec")).outfit, "", "the clothes just chosen");
+        eq(q('[data-ph-view="body"]').getAttribute("aria-pressed"), "true", "shown full length, where clothes can be seen");
+        pick("2c17b74a:0cbffb00"); pick(""); pick("2c17b74a:0cbffb00");
+        await until(() => !q("#scPhWait").hidden && q("#scPhWait [aria-valuenow='40']"), "the tracker's own progress over the Sim");
+        eq(asked.length, 2, "changes made meanwhile wait for the one being drawn");
+        const open = gate; gate = null; open.go();
+        await until(() => asked.length === 3 && q("#scPhWait").hidden, "then the last of them is drawn, and the bar goes");
+        eq(JSON.parse(asked[2].get("spec")).outfit, "2c17b74a:0cbffb00", "the last one chosen");
+        // the photo cards stay in their own column, however long a file's name
+        const col = q("#scPhMore"), card = document.createElement("div");
+        card.className = "sc-phmore";
+        card.innerHTML = `<div class="sc-phmcard"><canvas width="64" height="64"></canvas><div><label class="sc-field"><span>${"A_long_file_name_".repeat(6)}</span><select><option>${"Turned to the side ".repeat(4)}</option></select></label></div><button type="button" class="x">×</button></div>`;
+        col.append(card);
+        const edge = col.getBoundingClientRect().right + 1;
+        eq([...card.querySelectorAll("*")].filter(e => e.getBoundingClientRect().right > edge).length, 0, "nothing sticks out over their Sim");
+      } finally {
+        window.fetch = realFetch; gate?.go?.();
+        if (q("#scDialog [data-sc-dlg-close]")) q("#scDialog [data-sc-dlg-close]").click();
+        await closeScene();
+        await api("/api/studio/photosim/delete", {id: made.id});
+      }
+    });
+    await check("8.38: a wait's words become a progress bar, with its share done when there is one", async () => {
+      const el = document.createElement("div");
+      waitText(el, "Comparing the outfits (slower the first time): 40%");
+      eq([el.querySelector("[role=progressbar]").getAttribute("aria-valuenow"), el.textContent], ["40", "Comparing the outfits (slower the first time) · 40%"]);
+      waitText(el, "The capture helper: 7%, reading the video");
+      eq(el.textContent, "The capture helper. reading the video · 7%");
+      waitText(el, "Matching the brows…");
+      ok(el.querySelector(".prog.busy") && !el.querySelector("[aria-valuenow]"), "no made-up percentage");
     });
     await check("Studio: dance as the game does: the game's own choosers, and a message for Sims who can't dance", async () => {   // (1.05, plan A)
       const S = StudioScene.state, G = window.GameDance;

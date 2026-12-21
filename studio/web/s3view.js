@@ -280,7 +280,7 @@ void main() {
       }
       const skin = m.rig ? {idx: new Uint8Array(bytes(m.rig.idx)), w: new Float32Array(bytes(m.rig.w)), joints: new Float32Array(bytes(m.rig.joints))} : null;
       return toCard({pos, uv, nor, tri, count: tri.length, tex: null, solid: m.solid, tested: m.tested, layers: m.layers, morph: m.morph,
-                     light: m.light || 0.4, uvanim: m.uvanim || null, oneside: !!m.oneside, ground: !!m.ground, wall: !!m.wall, roof: !!m.roof, repeat: !!m.repeat, terr: m.terr || null, cutAt: +m.cut || 0, type: m.tri32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size: m.tri32 ? 4 : 2, skin});
+                     light: m.light || 0.4, uvanim: m.uvanim || null, oneside: !!m.oneside, skinBase: !!m.skin, ground: !!m.ground, wall: !!m.wall, roof: !!m.roof, repeat: !!m.repeat, terr: m.terr || null, cutAt: +m.cut || 0, type: m.tri32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size: m.tri32 ? 4 : 2, skin});
     };
     // every stage's parts: outfit, face, then hair (a piece of furniture: its "body" parts and see-through "hair")
     let parts = [];
@@ -291,6 +291,9 @@ void main() {
       if (stg?.face) got.push(Object.assign(build(stg.face), {kind: "face", actor: k, texIds: stg.tex}));
       for (const hp of stg?.hair?.more || []) add(hp.mesh, "hair", hp.tex);
       add(stg?.hair?.mesh, "hair", stg?.hair?.tex);
+      // (8.38) a Sim's skin, clothes and hair base from their outside only, as the game draws them (none of its Sim
+      // materials asks for both sides): their insides showed through the gaps in long hair from behind
+      if (stg?.face && !stg.pet) for (const pt of got) pt.outside = pt.kind !== "hair" || pt.skinBase;
       // (step 4b) a room: drawn first, under the floor shadows, and left out of the framing
       if (stg?.room) for (const pt of got) pt.under = true;
       return got;
@@ -795,8 +798,9 @@ void main() {
           if (pt.kind === "hair") { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2); } else gl.disable(gl.POLYGON_OFFSET_FILL);
           gl.uniform1f(loc.cut, pt.cutAt); gl.uniform1f(loc.blend, 0.0);   // (cutAt: a lot's stand-in fences, see-through where their picture is)
           if (pt.under && pt.oneside) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); }   // (a room's walls: not drawn from behind; their triangles turn the other way to the game's)
+          if (pt.outside) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); }
           if (solid) gl.drawElements(gl.TRIANGLES, solid, pt.type, 0);
-          if (pt.under && pt.oneside) gl.disable(gl.CULL_FACE);
+          if (pt.outside || (pt.under && pt.oneside)) gl.disable(gl.CULL_FACE);
           const tested = pt.kind === "hair" ? pt.tested || [] : [];
           for (const [start, count, test] of tested) { gl.uniform1f(loc.cut, test / 255); gl.drawElements(gl.TRIANGLES, count, pt.type, start * pt.size); }
           const done = tested.reduce((m, [start, count]) => Math.max(m, start + count), solid);

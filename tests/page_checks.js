@@ -5564,7 +5564,7 @@
         HTMLAnchorElement.prototype.click = function () { if (this.download) saved++; else return realClick.call(this); };
         storyBookAsk(data.families.find(f => f.household && f.members.length > 1));
         q("#sbMake").click();
-        await until(() => /^Reading Sim 1 of \d+…$/.test(q("#sbSay").textContent), "Reading Sim 1 of …", 3000);
+        await until(() => /^Reading Sim 1 of \d+ · \d+%$/.test(q("#sbSay").textContent), "Reading Sim 1 of …", 3000);
         q("#ask .ask-btns button[type=submit]").click();
         await until(() => !q("#ask").open, "Cancel closing the dialog");
         await sleep(1200);

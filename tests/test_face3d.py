@@ -754,6 +754,39 @@ class Face3dTests(unittest.TestCase):
             self.assertEqual([k for k, *_ in got["object_poses"]], ["o-sit", "o-relax"])
             self.assertNotIn("pairs", got)
             self.assertEqual([k for k, *_ in p.studio_for({"_who": (0, "f")})["object_poses"]], ["o-sit", "o-relax"])
+            # 8.38: kept on disk, so the next start doesn't play every animation through again; made again when the
+            # game's package changes; and left out for a Sim only looked at
+            pkg = os.path.join(d, "Sims03.package")
+            with open(pkg, "wb") as f:
+                f.write(b"x")
+
+            def fresh():
+                p = face3d.Planner(d)
+                p.install.idx, p._bfiles, asked, seen = {"pkgs": [pkg]}, {"x_anim": (pkg, 0, 1, 0)}, [], []
+                p.job = {"pct": 60, "text": "Making the face"}
+
+                def stance(age, sex, key, partner=None):
+                    asked.append(key)
+                    seen.append(p.job["pct"])
+                    return pose if key in ("stand", "o-sit") else None
+                p._stance, p._anim = stance, lambda *a: None
+                return p, asked, seen
+            p, asked, seen = fresh()
+            first = p.studio_for({"_who": (3, "f")})
+            self.assertEqual([k for k, *_ in first["object_poses"]], ["o-sit"])
+            self.assertTrue(seen == sorted(seen) and seen[0] == 60 and 90 < seen[-1] < 100, "how far it has got: %s" % seen)
+            self.assertEqual(p.job, {"pct": 99, "text": "Making the face"}, "the work it's part of goes on from there")
+            p, asked, _ = fresh()
+            self.assertEqual(json.loads(json.dumps(p.studio_for({"_who": (3, "f")}))), json.loads(json.dumps(first)))
+            self.assertEqual(asked, ["stand"], "read back, not worked out again")
+            with open(pkg, "ab") as f:
+                f.write(b"y")
+            p, asked, _ = fresh()
+            p.studio_for({"_who": (3, "f")})
+            self.assertGreater(len(asked), 1, "the game's file changed: worked out again")
+            p, asked, _ = fresh()
+            p._no_lists = True
+            self.assertEqual((list(p.studio_for({"_who": (3, "f")})), asked), (["studio"], ["stand"]))
 
     def test_whole_body_adds_a_bottom_and_keeps_everything_else(self):
         # 7.68: the bigger view's Whole body. Bottoms (catalog outfit 16) are in the index but never picked as an
@@ -855,6 +888,7 @@ class Face3dTests(unittest.TestCase):
         j = face3d.hair_json(m, None, mats, "h")
         self.assertEqual((j["solid"], j["layers"]), (0, [[0, 3]]), "the hair's own: its strands")
         self.assertNotIn("light", j)
+        self.assertTrue(j["oneside"], "8.38: strands show only their side facing the camera, as in the game")
         more = {tuple(sorted(k for k in p if k in ("skin", "light", "oneside"))): (t, p) for t, p in j["more"]}
         self.assertEqual(sorted(more), [("light",), ("light", "oneside"), ("skin",)])
         t, base = more[("skin",)]

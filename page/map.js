@@ -52,7 +52,7 @@ async function openMap(lotId, at) {
   if (MAP.hood !== current) Object.assign(MAP, {geo: {}, base: {}, story: {}, pics: {}});
   MAP.hood = current; MAP.sel = lotId ?? null; MAP.v = stamp || Date.now();   // a new save, fresh lot pictures
   $("#mapTitle").textContent = data.name;
-  $("#mapSide").innerHTML = `<p class="hint">Reading the map from your save…</p>`;
+  $("#mapSide").innerHTML = loadingHtml("Reading the map from your save");
   if (!await loadMapSummary(true)) return;   // its error stays on screen
   let area = "main";
   if (lotId != null) {
@@ -406,7 +406,7 @@ function renderMapSide() {
     + `<h3>${atLatest() ? "Living here now" : "Living here then"}</h3>`
     + (homes.length ? homes.map(h => `<button class="pick" data-family="${h[0]}"><b>The ${esc(h[1] || "")} household</b></button>`
         + h[2].map(gd => whoButton(gd, atLatest() ? null : st.stamp, story?.ages)).join("")).join("") : `<p class="hint">Nobody${atLatest() ? "" : " lived here then"}.</p>`)
-    + `<div id="mapStory">${atLatest() ? `<p class="hint">Loading the lot's history…</p>` : `<p class="hint">Move the slider to the latest step to see this lot's whole history.</p><button class="btn small" data-map-now>Go to now</button>`}</div>`
+    + `<div id="mapStory">${atLatest() ? loadingHtml("Loading the lot's history") : `<p class="hint">Move the slider to the latest step to see this lot's whole history.</p><button class="btn small" data-map-now>Go to now</button>`}</div>`
     // (Phase 7, awareness map) the Lot maker's Lot check and Lot history for this lot (Studio; the main area's lots)
     + (window.Studio?.lots && MAP.area === "main" && st.lots[l.id] ? `<p class="map-lot-tools"><button class="btn small" type="button" data-map-lotcheck="${l.id}" title="Missing content, rooms out of reach, crashes">Check this lot</button>`
       + ` <button class="btn small" type="button" data-map-lothist="${l.id}" title="Things added and taken away across your backups, in 3D">Lot history</button></p>` : "");
@@ -624,9 +624,9 @@ function storyBookAsk(f) {
   $("#sbMake").onclick = async () => {
     const o = {faces: $("#sbFaces").checked, memories: $("#sbMem").checked, album: $("#sbAlbum").checked, studio: !!$("#sbStudio")?.checked};
     $("#sbMake").disabled = true;
-    $("#sbSay").textContent = "Making the book…";
+    waitText($("#sbSay"), "Making the book…");
     try {
-      const book = await storyBookOf(f, o, (i, n) => { if (stopped) throw new Error(""); $("#sbSay").textContent = `Reading Sim ${i} of ${n}…`; });
+      const book = await storyBookOf(f, o, (i, n) => { if (stopped) throw new Error(""); $("#sbSay").innerHTML = progHtml(100 * i / Math.max(n, 1), `Reading Sim ${i} of ${n}`); });
       if (stopped) return;
       let r;
       try { r = await fetch(`/api/hood/${encodeURIComponent(current)}/storybook.pdf`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(book)}); }

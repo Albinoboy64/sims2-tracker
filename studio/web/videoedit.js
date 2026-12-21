@@ -1320,7 +1320,7 @@
     box.querySelectorAll("[data-ve-tab]").forEach(b => { const on = b.dataset.veTab === tab; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
     const body = box.querySelector("#veAddBody");
     body.dataset.tab = tab;
-    body.innerHTML = `<p class="hint">Loading…</p>`;
+    body.innerHTML = loadingHtml();
     const still = () => body.isConnected && body.dataset.tab === tab;
     const when = at => at ? dayMonth(at > 1e11 ? at / 1000 : at) : "";
     if (tab === "scenes") {
@@ -1367,7 +1367,7 @@
         if (f.size > FILE_MB * 1e6) return say(`<p class="sc-err">Couldn't add ${esc2(name)}: it's ${Math.round(f.size / 1e6)} MB, more than ${FILE_MB} MB. Try a shorter video.</p>`);
         btn.disabled = true;
         try {
-          say(`<p class="hint">Reading ${esc2(name)}…</p>`);
+          say(loadingHtml(`Reading ${name}`));
           if (!window.StudioVideoMake) await window.StudioScene?.kit?.veLoad?.();   // (Scene loads it with the editor)
           const vm = window.StudioVideoMake, inf = await vm.fileInfo(f);
           if (!inf.ok) throw new Error(inf.why);
@@ -1469,7 +1469,7 @@
         const me = ++n, w = who.value;
         store.set("veTlWho", w);
         body.querySelector("#veTlDates").hidden = w === "legacy";
-        list.innerHTML = `<p class="hint">Reading the Timeline…</p>`; go.disabled = true;
+        list.innerHTML = loadingHtml("Reading the Timeline"); go.disabled = true;
         try {
           if (w === "legacy") cards = legacyCards();
           else {
@@ -1525,7 +1525,7 @@
     const sndTab = async which => {
       store.set("veSndTab", which);
       body.querySelectorAll("[data-ve-snd]").forEach(b => { const on = b.dataset.veSnd === which; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
-      sb.innerHTML = `<p class="hint">Loading…</p>`;
+      sb.innerHTML = loadingHtml();
       if (which === "own") {
         let own;
         try { own = (await api("/api/studio/mysounds")).sounds || []; } catch (e) { sb.innerHTML = `<p class="sc-err">${esc2(couldntDo("list your sounds", e))}</p>`; return; }
@@ -1544,7 +1544,7 @@
         if (!el) return;
         let got = set.clips;
         if (!got) {
-          el.innerHTML = `<p class="hint">Loading…</p>`;
+          el.innerHTML = loadingHtml();
           try { const j = await api(`/api/studio/sounds/${set.key}.json`); got = set.clips = j.clips || []; }
           catch (e) { el.innerHTML = `<p class="sc-err">${esc2(couldntDo("list those sounds", e))}</p>`; return; }
         }

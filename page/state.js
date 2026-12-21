@@ -47,6 +47,26 @@ function progOf(p, text = "", frac = false) {
   return {pct: p.pct ?? (p.progress != null ? p.progress * 100 : null), text: p.text || p.message || text};
 }
 const progOfHtml = (p, text, frac, cls) => { const g = progOf(p, text, frac); return progHtml(g.pct, g.text, cls); };
+/* (8.38) a wait's own words in el, as a progress bar: "Comparing the outfits: 40%" fills to 40%, words without a
+   percentage get the moving bar. What comes after (a result, an error) is put in as plain text and takes the bar away. */
+function waitText(el, text) {
+  if (!el) return;
+  const m = /^(.*?)[\s:,…(]*(\d{1,3})%\)?[\s,.:]*(.*)$/.exec(text);
+  el.innerHTML = m ? progHtml(+m[2], m[1] + (m[3] ? ". " + m[3] : "")) : progHtml(null, text.replace(/…$/, ""));
+}
+/* (8.38) while the tracker draws a Sim in 3D, how far it has got: onBar(pct or null, text), first after `after` ms so
+   a quick one shows nothing. */
+async function whileDrawing(promise, onBar, after = 350) {
+  let done = false;
+  (async () => {
+    await new Promise(r => setTimeout(r, after));
+    while (!done) {
+      try { const p = (await api("/api/face3d/status")).progress; if (!done) onBar(p?.pct ?? null, p?.text || ""); } catch { /* keep the last bar */ }
+      await new Promise(r => setTimeout(r, 300));
+    }
+  })();
+  try { return await promise; } finally { done = true; }
+}
 /* The one "loading" look for panels: a moving bar with what is being fetched. */
 const loadingHtml = (what = "Loading") => progHtml(null, what + "…", "loading");
 /* While a slow request runs, ask the tracker how far it has got (App.progress on the server) and show it in el. */

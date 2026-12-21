@@ -696,12 +696,14 @@ body.studio-videos-open { overflow: hidden; }
 .sc-ph3dbox canvas#scPh3d { max-height: none; cursor: grab; touch-action: none; background: #1f2328; }
 .sc-ph3dbox canvas#scPh3d:active { cursor: grabbing; }
 .sc-ph3dbox canvas#scPh3d:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: -2px; }
+.sc-ph3dwait { position: absolute; left: 8px; right: 8px; bottom: 8px; padding: 6px 10px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); }
+.sc-ph3dwait[hidden] { display: none; }
 .sc-ph3dbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
 .sc-ph3dbar .sc-seg { margin: 0; }
 .sc-ph3dturn { display: inline-flex; gap: 4px; }
-.sc-phmore { margin-top: 10px; display: grid; gap: 8px; }
+.sc-phmore { margin-top: 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }   /* (8.38: a long file name widened the cards over their Sim) */
 .sc-phmore-h { margin: 0; font-weight: 600; font-size: 0.9rem; }
-.sc-phmcard { display: grid; grid-template-columns: 64px 1fr auto; gap: 8px; align-items: start; padding: 6px; border: 1px solid var(--line); border-radius: 8px; }
+.sc-phmcard { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 6px; border: 1px solid var(--line); border-radius: 8px; }
 /* (16 Dec 2026) skin marks: each with Remove; their face, for placing marks by hand */
 .sc-phmark { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .sc-phhand { margin: 6px 0; }

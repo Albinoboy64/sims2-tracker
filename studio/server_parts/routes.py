@@ -254,7 +254,7 @@ def handle_get(h, path, qs):
                 raise Bad("bad request")
             try:
                 wear, whair = _wear_args(qs)
-                out = photo_face(planner, game, spec, qs.get("outfit", ["everyday"])[0], oseed, stance, age, whole=qs.get("view", [""])[0] != "face")
+                out = photo_face(planner, game, spec, qs.get("outfit", ["everyday"])[0], oseed, stance, age, whole=qs.get("view", [""])[0] != "face", lists=qs.get("lists", ["1"])[0] != "0")
                 own = [(None, spec.get("style"))] if spec.get("style") and not whair else []   # (0.48: their own hairstyle)
                 if spec.get("outfit") and not wear and qs.get("outfit", ["everyday"])[0] in ("", "everyday") and qs.get("view", [""])[0] != "face":   # (0.50: their own everyday clothes; the dialog's face alone needs none)
                     own.append((spec["outfit"], None))

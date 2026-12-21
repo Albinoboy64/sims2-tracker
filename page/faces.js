@@ -745,7 +745,7 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
     // an animation's mesh comes at rest with its bone data (its "rig", face3d.skin_json): 4 bones and weights a point, the bind pose
     const skin = m.rig ? {idx: new Uint8Array(bytes(m.rig.idx)), w: new Float32Array(bytes(m.rig.w)), joints: new Float32Array(bytes(m.rig.joints))} : null;
     return toCard({pos, uv, nor, tri, count: tri.length, tex: null, solid: m.solid, tested: m.tested, layers: m.layers, morph: m.morph,
-                   light: m.light || 0.4, oneside: !!m.oneside, type: m.tri32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size: m.tri32 ? 4 : 2, skin});
+                   light: m.light || 0.4, oneside: !!m.oneside, skinBase: !!m.skin, type: m.tri32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size: m.tri32 ? 4 : 2, skin});
   };
   // drawn in this order: the outfit (neck and shoulders), the face over the top of its neck, then the hair
   const face = Object.assign(build(stage.face), {kind: "face"});
@@ -756,6 +756,9 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
   // a hairstyle's parts with a texture of their own (a hat: the game gives it its own material) go first, solid
   for (const hp of stage.hair?.more || []) add(hp.mesh, "hair", hp.tex);
   add(stage.hair?.mesh, "hair", stage.hair?.tex);
+  // (8.38) skin, clothes and hair base from their outside only, as the game draws them (none of its Sim materials asks
+  // for both sides): their insides showed through the gaps in long hair from behind
+  if (!stage.pet) for (const pt of parts) pt.outside = pt.kind !== "hair" || pt.skinBase;
   // Framed as the game frames its saved portraits: its camera, looking level at the middle of the face. With Real
   // sizes (ref) every age is drawn as the game draws it (a toddler's head smaller); otherwise each face is brought
   // up to an adult's size, so a toddler's fills the picture as an adult's does.
@@ -1014,7 +1017,9 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
       // meet the scalp never flickers through (the points themselves don't move)
       if (pt.kind === "hair") { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2); } else gl.disable(gl.POLYGON_OFFSET_FILL);
       gl.uniform1f(loc.cut, 0.0); gl.uniform1f(loc.blend, 0.0);
+      if (pt.outside) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); }
       if (solid) gl.drawElements(gl.TRIANGLES, solid, pt.type, 0);
+      if (pt.outside) gl.disable(gl.CULL_FACE);
       const tested = pt.kind === "hair" ? pt.tested || [] : [];
       for (const [start, count, test] of tested) {
         gl.uniform1f(loc.cut, test / 255);
@@ -1030,7 +1035,7 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
         // Blended layers don't hide what's drawn after them (the game's sim materials don't write depth for a
         // "blend" material): they're laid on in order, inner first, still hidden behind the face and solid hair.
         // A stored beard's layers are the exception (a fourth value of 1): the game's "sim hair" materials write
-        // depth, so hair drawn after them stays behind them. A plain material's piece ("oneside") is drawn on
+        // depth, so hair drawn after them stays behind them. A piece marked "oneside" (all but a "none" one) is drawn on
         // the side facing the camera only, as the game culls it (its triangles facing the viewer turn
         // anticlockwise here, as in all the game's meshes).
         const sides = pt.oneside ? [gl.BACK] : [gl.FRONT, gl.BACK];

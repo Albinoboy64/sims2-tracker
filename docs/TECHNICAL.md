@@ -838,7 +838,13 @@ How the save files are read, how the app is built and what was checked in the ga
     by simMaterialLightingScale 0.8, a "fudge factor" its own comment says keeps
     DirectX 8 and 9 in line with lighting tuned on DirectX 7. With simHairFlag
     (a stored moustache) a "blend" one writes depth and leaves out pixels of
-    transparency 60 or less (SimHairAlphaState).
+    transparency 60 or less (SimHairAlphaState). Only its side facing the camera
+    is drawn (8.38): its script never sets a cull mode, scripts that want both
+    sides say "cullmode none", and none of the game's 11,000 or so Sim materials
+    asks for "none". Hairstyles hold each sheet of strands twice, one facing in
+    (drawn first) and one out. Drawn both sides, the far sheets covered the near
+    ones as a Sim turned; skin and clothes are drawn one-sided for the same
+    reason. A few gaps in long hair do show the neck: they're in the texture.
   - "StandardMaterial" (a full beard, the twain and handlebar moustaches, and a
     few hats' parts: earmuffs, crowns, bun flowers, propeller blades): the plain
     material. It isn't dimmed, so it takes 0.5 of the light. simHairFlag means

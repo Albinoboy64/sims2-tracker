@@ -238,7 +238,7 @@ window.StudioBench = (() => {
     if (S.actors.length || S.scene.items?.length) { await StudioScene.openDoc(StudioScene.blank()); await until(() => !S.actors.length, "an empty scene"); }
     // the photo, through the photo dialog
     let t = performance.now();
-    StudioScene.photoDialog();
+    StudioScene.photoFlat = true; StudioScene.photoDialog();
     await until(() => document.querySelector("#scPhIn"), "the photo dialog");
     const box = document.querySelector("#scDialog");
     box.querySelector("#scPhSex").value = o.sex; box.querySelector("#scPhSex").dispatchEvent(new Event("change"));   // (chosen: the sex guess leaves it)
@@ -360,7 +360,7 @@ window.StudioBench = (() => {
     try {
       for (const p of o.list) {
         const t = performance.now();
-        StudioScene.photoDialog();
+        StudioScene.photoFlat = true; StudioScene.photoDialog();
         await until(() => document.querySelector("#scPhIn"), "the photo dialog");
         const box = document.querySelector("#scDialog");
         box.querySelector("#scPhSex").value = p.sex; box.querySelector("#scPhSex").dispatchEvent(new Event("change"));

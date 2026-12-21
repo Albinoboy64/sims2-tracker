@@ -193,7 +193,7 @@
         box.querySelectorAll("[data-fix]").forEach(c => { o[c.dataset.fix] = c.checked; });
         store.set("scFix", o);
         const say = box.querySelector("#scFixSay"), btn = box.querySelector("#scFixGo");
-        btn.disabled = true; say.textContent = "Working on it…";
+        btn.disabled = true; waitText(say, "Working on it…");
         await new Promise(res => setTimeout(res, 30));
         let before, after, made;
         try {
@@ -476,7 +476,7 @@
         };
         if (back) { cuts = back.cuts.slice(); cutsDone = true; showCuts(); }
         else {
-          const cj = MV.cutJob = {off: false, tick: (k, all) => { const o = body.querySelector("#scMvCutSay"); if (o && !cutsDone) o.textContent = `Looking for cuts: ${Math.round(100 * k / all)}%`; }};
+          const cj = MV.cutJob = {off: false, tick: (k, all) => { const o = body.querySelector("#scMvCutSay"); if (o && !cutsDone) waitText(o, `Looking for cuts: ${Math.round(100 * k / all)}%`); }};
           const ours = () => !cj.off && MV.cutJob === cj && mine();
           cj.done = findCuts(MV.url, 0, dur, cj, srcFile || (srcId ? `/api/studio/video?id=${srcId}` : null)).then(got => {
             if (!got || !ours()) return;
@@ -535,7 +535,7 @@
         // stopped and just this part looked through, which is quick
         if (!cutsDone && !cutSpans.some(([a, b]) => a <= f0 && b >= to)) {
           if (MV.cutJob) { MV.cutJob.off = true; MV.cutJob = null; }
-          btn.disabled = true; prog.textContent = "Looking for cuts in this part…";
+          btn.disabled = true; waitText(prog, "Looking for cuts in this part…");
           const url0 = MV.url;
           const got = await findCuts(MV.url, f0, to, {off: false}, srcFile || (srcId ? `/api/studio/video?id=${srcId}` : null)).catch(() => null);
           if (!mine() || MV.url !== url0 || !v.isConnected) return;   // (0.74: another video was chosen meanwhile: this search is for the old one)
@@ -548,11 +548,11 @@
         const job = MV.job = {off: false, url: MV.url, tick: (k, all) => {
           job.going = true;   // (0.74: the model started; a failure after this is a frame that couldn't be read)
           const t = `Finding the people: ${Math.round(100 * k / all)}%`;
-          if (prog.isConnected) prog.textContent = t;
+          if (prog.isConnected) waitText(prog, t);
           if (job.bg) { MV.bgProg = `${t} (in the background)`; hint(); }
         }};
         const bgBtn = body.querySelector("#scMvBg");
-        btn.disabled = true; prog.textContent = "Getting the pose model ready (the first time takes a few seconds)…"; v.pause?.();
+        btn.disabled = true; waitText(prog, "Getting the pose model ready (the first time takes a few seconds)…"); v.pause?.();
         endPick(v); const pickBtn = body.querySelector("#scMvPick"); if (pickBtn) pickBtn.disabled = true;   // (0.52: no picking while it looks)
         if (bgBtn && !MV.bgJob && !isPhoto) {   // (0.29: the dialog can be closed while it looks; a message says when the people are found. One at a time.)
           bgBtn.hidden = false;
@@ -601,7 +601,7 @@
         try {
           if (!srcId) {   // (the file chosen, to the tracker in pieces of about 3 MB)
             if (!srcFile) return done("Couldn't use the capture helper: it needs the video file. Choose it again.");
-            const id = await sendVideo(srcFile, pct => { prog.textContent = `Giving the video to the capture helper: ${pct}%`; }, () => job.off || !mine());
+            const id = await sendVideo(srcFile, pct => { waitText(prog, `Giving the video to the capture helper: ${pct}%`); }, () => job.off || !mine());
             if (!id) return done();
             srcId = id;
           }
@@ -613,7 +613,7 @@
           try { st = await api("/api/studio/helper/start", {id: srcId, from: Math.round(f0 * 1000) / 1000, length: Math.round((to - f0) * 1000) / 1000, still, ...(hp.length ? {picks: hp, cuts: hc} : {})}); helperPick = lead; }
           catch (e) { if (srcFile && /isn't there any more/.test(e.message || "")) srcId = ""; throw e; }   // (the tracker no longer keeps it: sent again next time)
           let res;   // (the dialog closed, or another search began: the helper stops too)
-          try { res = await helperWait(st.job, () => !job.off && mine(), s2 => { prog.textContent = `The capture helper: ${s2.progress}%, ${s2.what}.`; }); }
+          try { res = await helperWait(st.job, () => !job.off && mine(), s2 => { waitText(prog, `The capture helper: ${s2.progress}%, ${s2.what}`); }); }
           catch (e) { if (e.helper) return done(`Couldn't use the capture helper: ${lc(e.message).replace(/\.$/, "")}. Try again, or use Find the people.`); throw e; }
           if (!res || job.off || !mine()) return done();
           // (its frames, one per frame of the video, read at Studio's own rate and speed)
@@ -885,9 +885,9 @@
           try {
             for (const [k] of picks) {
               if (tracks[k].helper) continue;
-              const got = !CAPTURE.second ? null : await secondLook(vid, use.get(k), from, step, job, (q, all) => { if (prog) prog.textContent = `Looking again at moments that can't be right: ${Math.round(100 * q / all)}%`; });
+              const got = !CAPTURE.second ? null : await secondLook(vid, use.get(k), from, step, job, (q, all) => { if (prog) waitText(prog, `Looking again at moments that can't be right: ${Math.round(100 * q / all)}%`); });
               use.get(k).second = got;
-              if (CAPTURE.facing) { if (prog) prog.textContent = "Checking which way they face…"; use.get(k).facing = await facingCheck(vid, use.get(k), from, step, job); }
+              if (CAPTURE.facing) { if (prog) waitText(prog, "Checking which way they face…"); use.get(k).facing = await facingCheck(vid, use.get(k), from, step, job); }
               if (job.off || !mine()) return;
             }
           } catch (e) { console.warn("second look:", e); }   // (it only improves what's there: without it, the movement is made as before)
@@ -899,7 +899,7 @@
           if (ub) ub.disabled = true;
           // (the pass seeks the preview video itself: held still, without its controls, so the frames it crops are its own)
           if (vid && !isPhoto) { vid.pause(); vid.controls = false; }
-          const job = MV.job = {off: false, tick: (k, all) => { if (prog) prog.textContent = `Looking closely at hands${wantFace ? " and faces" : ""}: ${Math.round(100 * k / all)}%`; }};
+          const job = MV.job = {off: false, tick: (k, all) => { if (prog) waitText(prog, `Looking closely at hands${wantFace ? " and faces" : ""}: ${Math.round(100 * k / all)}%`); }};
           try {
             for (const [k] of picks) { const d = await detailPass(vid, use.get(k), from, step, {hands: wantHands, face: wantFace}, job); if (!d) return; details.set(k, d); }
           } catch (e) {
@@ -1008,7 +1008,7 @@
       box.querySelector("#scMvGet").onclick = async e => {
         const url = box.querySelector("#scMvUrl").value.trim(), b = e.currentTarget;
         if (!url) return box.querySelector("#scMvUrl").focus();
-        b.disabled = true; body.innerHTML = `<p class="hint">Getting the video…</p>`;
+        b.disabled = true; body.innerHTML = loadingHtml("Getting the video");
         try {
           const got = await api("/api/studio/video/fetch", {url});
           const r = await fetch(`/api/studio/video?id=${got.id}`);
@@ -1836,7 +1836,7 @@
             + `<div class="sc-tools"><button type="button" class="btn small" id="scResetPose"${dis || !a.sk ? " disabled" : ""}>Reset pose</button>`
             + (isPet(a) ? "" : `<button type="button" class="btn small" id="scMirrorL" title="Pose the right arm, hand and leg as the left ones"${dis || !a.sk ? " disabled" : ""}>Copy left side to right</button>`
             + `<button type="button" class="btn small" id="scMirrorR" title="Pose the left arm, hand and leg as the right ones"${dis || !a.sk ? " disabled" : ""}>Copy right side to left</button>`) + `</div>`, false)
-        : loading(a) ? `<p class="hint" role="status">Getting ${esc(whoIn(i))} ready…</p>` : "";
+        : loading(a) ? loadingHtml(`Getting ${whoIn(i)} ready`) : "";
       const tMoves = (a.stage && !isPet(a) && !isKid(a) ? movesHtml(si) : "")
         + (a.stage ? fold("sound", "Sound", soundHtml(a, r, dis), !!r.sound) : "")
         + (a.stage && !isPet(a) ? fold("motion", "Copied from a video", motionHtml(a, r, dis), !!r.motion) : "");
@@ -1878,7 +1878,7 @@
       let tTog = "";
       const wait = si.filter(i => loading(act(i)));
       if (wait.length) {   // (Part 7, round 2: selected as they arrive; their choices once they're in)
-        tTog = `<p class="hint" role="status">Getting ${esc(andList(wait.map(whoIn)))} ready…</p>`;
+        tTog = loadingHtml(`Getting ${andList(wait.map(whoIn))} ready`);
         head = esc(andList(si.map(whoIn)));
       } else if (si.length === 2) {
         const [i, j] = si, pairs = pairsFor(A, B), couples = couplesFor(A, B), busyAny = A.busy || B.busy || simRec(i).locked || simRec(j).locked;

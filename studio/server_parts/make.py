@@ -953,7 +953,7 @@ def make_view(h, sc, qs):
     props = recolour.props_of(next(items for k, items, _ in parts if k == part))
     spec = dict(STAND_IN, sex="m" if props.get("gender") == 2 else "f")
     try:
-        out = photo_face(planner, game, spec, "everyday", 0, "", age, whole=True)
+        out = photo_face(planner, game, spec, "everyday", 0, "", age, whole=True, lists=False)
         if props.get("outfit") == 1:
             out = wear_on(planner, game, out, age, spec["sex"], "", hair=part, tone=spec["tone"])
         elif props.get("outfit") == 16:
@@ -983,7 +983,7 @@ def _makeup_view(planner, install, game, key, age):
         return {"error": "Couldn't draw it: it isn't made for that age."}
     spec = dict(STAND_IN, sex="m" if p.get("gender") == 2 else "f")
     try:
-        out = photo_face(planner, game, spec, "everyday", 0, "", age, whole=True)
+        out = photo_face(planner, game, spec, "everyday", 0, "", age, whole=True, lists=False)
     except (Bad, ValueError) as e:
         return {"error": "Couldn't draw it: %s." % str(e).rstrip(".")}
     face = out.get("face") or {}

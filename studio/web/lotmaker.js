@@ -105,7 +105,7 @@
     const H = L.health;
     if (!H) return `<div id="lmHealth"><button type="button" class="btn small" id="lmHealthGo" title="Missing content, rooms out of reach, busy lots, crashes"${L.busy ? " disabled" : ""}>Check them</button>`
       + say("Looks for custom content a lot needs that isn't in your game, rooms Sims may not be able to reach, lots busy enough to strain the game's memory, and crashes on each lot.") + `</div>`;
-    if (H.busy) return `<div id="lmHealth"><p class="hint" role="status">Checking the lots…</p></div>`;
+    if (H.busy) return `<div id="lmHealth" role="status">${loadingHtml("Checking the lots")}</div>`;
     if (H.error) return `<div id="lmHealth">${errP(H.error)}<button type="button" class="btn small" id="lmHealthGo">Try again</button></div>`;
     const shut = r => r.reach?.judged && r.reach.shut?.length ? r.reach.shut : null;
     const worth = H.lots.filter(r => r.error || r.missing.length || r.busy || r.crashes || shut(r));
@@ -137,7 +137,7 @@
     const label = v => v.from === "now" ? "Now" : `Backup of ${vDate(v.at)}`;
     const words = list => list.map(([n, k]) => k > 1 ? `${n} (${k})` : n).join(", ");
     return `<section id="lmHist" aria-label="History of ${esc(HI.lot.name)}"><h4>History of “${esc(HI.lot.name)}”</h4>`
-      + (HI.busy ? `<p class="hint" role="status">Reading the backups…</p>` : HI.err ? errP(HI.err)
+      + (HI.busy ? loadingHtml("Reading the backups") : HI.err ? errP(HI.err)
         : !HI.versions.length ? say("This lot isn't in any backup yet.")
         : `<ol class="lm-hist">${HI.versions.map((v, i) => `<li${HI.pick === v.from ? ' class="on"' : ""}>`
             + (HI.pics[v.from] ? `<img src="${HI.pics[v.from]}" alt="${esc(label(v))}" width="120">` : "")
@@ -147,7 +147,7 @@
       + `<div class="lm-go">${HI.versions?.length ? `<button type="button" class="btn small" id="lmHistPics" title="Draws each in turn and keeps a picture of it">Pictures of each</button>` : ""}`
       + `<button type="button" class="btn small" id="lmHistClose">Close the history</button></div></section>`;
   }
-  const sayHist = t => { HI.msg = t; const m = $l("#lmHistMsg"); if (m) m.textContent = t; };
+  const sayHist = t => { HI.msg = t; const m = $l("#lmHistMsg"); if (!m) return; if (/…$|\d%/.test(t)) waitText(m, t); else m.textContent = t; };   // (8.38: a wait as a bar)
   function attachHist() { const host = $l("#lmHistHost"); if (host && HI.cv && HI.cv.parentElement !== host) host.appendChild(HI.cv); }
   async function historyOpen(id) {
     const row = L.health?.lots?.find(r => r.id === id);
@@ -846,7 +846,7 @@
     return `<div class="lm-go" role="group" aria-label="Match"><button type="button" class="chip-btn${R.mode === "wall" ? " on" : ""}" data-lm-room="wall" aria-pressed="${R.mode === "wall"}">Walls</button>`
       + `<button type="button" class="chip-btn${R.mode === "floor" ? " on" : ""}" data-lm-room="floor" aria-pressed="${R.mode === "floor"}">Floors</button></div>`
       + `<canvas id="lmRoomPhoto" aria-label="Your photo: click a ${R.mode} in it"></canvas>`
-      + (R.busy ? `<p class="hint" role="status">Finding the nearest…</p>` : R.err ? errP(R.err)
+      + (R.busy ? loadingHtml("Finding the nearest") : R.err ? errP(R.err)
         : R.matches ? (found.length ? `<p class="hint">Nearest first. Choosing one makes it the ${R.mode} to build and paint with.</p><ul class="lm-matches">${found.map(m => `<li><button type="button" class="chip-btn${(R.mode === "wall" ? L.wall : L.floor) === m.guid ? " on" : ""}" data-lm-match="${m.guid}" title="${esc(m.name)}"><span class="lm-swatch" style="background:${/^#[0-9a-f]{6}$/.test(m.colour) ? m.colour : "transparent"}"></span>${esc(m.name)}</button></li>`).join("")}</ul>`
           : say("None of the nearest is in this lot's list. Try another spot.")) : say(`Click a ${R.mode} in the photo.`))
       + `<div class="lm-go"><button type="button" class="btn small" id="lmRoomClose">Close the photo</button></div>`;

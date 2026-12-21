@@ -657,7 +657,7 @@
     dialog("Keys and help", hintMore("Select a Sim or a piece in the picture or under In the scene, and the panel's tabs change it.",
         "Add Sims, pets and furniture with Add… at the top. The panel's tabs pose them, change their faces and looks, or make them dance; Save picture or video keeps either, and File saves the scene.")
       + `<table class="sc-keys"><tbody>${rows.map(([k, w]) => k ? `<tr><th scope="row"><kbd>${esc(k)}</kbd></th><td>${esc(w)}</td></tr>` : `<tr class="sc-keyhead"><th scope="colgroup" colspan="2">${esc(w)}</th></tr>`).join("")}</tbody></table>`
-      + `<details class="sc-about"><summary>About Studio${Studio.version ? " " + esc(Studio.version) : ""}</summary><div id="scDisk"></div><div id="scNews"><p class="hint">Loading…</p></div></details>`, box => {
+      + `<details class="sc-about"><summary>About Studio${Studio.version ? " " + esc(Studio.version) : ""}</summary><div id="scDisk"></div><div id="scNews">${loadingHtml()}</div></details>`, box => {
       // (0.25) what Studio keeps in the tracker's data folder, with Clear for what's safe to let go
       const mb = n => n < 1e6 ? `${(n > 0 ? Math.max(1, Math.round(n / 1e3)) : 0).toLocaleString("en-GB")} KB` : `${(n / 1e6).toLocaleString("en-GB", {maximumFractionDigits: 1})} MB`;
       const CLEARS = {removed: "Clear", pictures: "Clear unused", videos: "Clear"};

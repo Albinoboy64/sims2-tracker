@@ -1112,7 +1112,7 @@ $("#ccBody").addEventListener("click", async e => {
     const open = box.hidden;
     box.hidden = !open; what.setAttribute("aria-expanded", String(open));
     if (open && !box.dataset.loaded) {
-      box.innerHTML = `<p class="hint">Reading the file…</p>`;
+      box.innerHTML = loadingHtml("Reading the file");
       try {
         const d = await api(`/api/ccscan/item?instance=${ccInst}&file=${encodeURIComponent(what.dataset.ccWhat)}`);
         box.dataset.loaded = "1";

@@ -404,7 +404,7 @@
     if (!people().length) return toast("Add the Sims who'll dance to the scene first.", true);
     if (k.S.playing) k.stopPlay();
     st.job && (st.job.off = true);
-    k.dialog("Make a music video", `<div id="mvBody"><p class="hint">Looking for music videos you started…</p></div>`, box => {
+    k.dialog("Make a music video", `<div id="mvBody">${loadingHtml("Looking for music videos you started")}</div>`, box => {
       st.box = box; box.classList.add("sc-mvdlg");
       // (closed, or another dialog opened over it: the song, up to 200 MB, let go)
       new MutationObserver((_, ob) => { if (!box.isConnected) { ob.disconnect(); if (st.box === box) release(); } }).observe($q("#scDialog") || document.body, {childList: true});
@@ -669,7 +669,7 @@
       const x = (e.clientX - r.left - ox) / (v.videoWidth * sc), y = (e.clientY - r.top - oy) / (v.videoHeight * sc);
       if (x < 0 || y < 0 || x > 1 || y > 1 || y > 0.9) return;   // (the controls along the bottom stay the video's)
       const t = v.currentTime, cv = grab(v), pick = $q("#mvPick");
-      pick.innerHTML = `<p class="hint">Finding who's there…</p>`;
+      pick.innerHTML = loadingHtml("Finding who's there");
       let found;
       try { found = await peopleIn(cv); } catch (err) { pick.innerHTML = `<p class="err">Couldn't find anyone there: ${esc(why(err))}. Try again.</p>`; return; }
       const near = found.map(p => [p, (x >= p.box[0] && x <= p.box[2] && y >= p.box[1] && y <= p.box[3] ? 0 : 1) + Math.hypot(p.hip[0] - x, p.hip[1] - y)]).sort((a2, b2) => a2[1] - b2[1])[0];
@@ -684,7 +684,7 @@
       {
         const i = free[0][0], rec = k.simRec(i);
         if (P.parts?.length && !await okToDrop("Add a dancer")) { pick.innerHTML = ""; return; }
-        pick.innerHTML = `<p class="hint">Taking their look…</p>`;
+        pick.innerHTML = loadingHtml("Taking their look");
         try {
           const [d] = await describe(cv, [p]);
           P.cast.push({sim: rec.guid, name: (k.act(i)?.sim?.first || rec.name.split(" ")[0] || "Sim").slice(0, 60), t: Math.round(t * 1000) / 1000, x: Math.round(p.hip[0] * 1000) / 1000, y: Math.round(p.hip[1] * 1000) / 1000,

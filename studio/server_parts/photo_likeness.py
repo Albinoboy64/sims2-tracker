@@ -848,9 +848,10 @@ def photo_genes(spec, pid):
             "body": PHOTO_BODIES.get(spec.get("body"), 0)}   # (0.72: drawn fit or fat as a parent too)
 
 
-def photo_face(planner, game, spec, outfit="everyday", oseed=0, stance="", age=None, whole=True):
+def photo_face(planner, game, spec, outfit="everyday", oseed=0, stance="", age=None, whole=True, lists=True):
     """{"face": ...} for a photo Sim, as sim_face gives a saved Sim's (whole body, Studio's skeleton). whole=False: the
-    face alone, its head untilted (no body pose), for the photo dialog: quicker, and in the head's own axes."""
+    face alone, its head untilted (no body pose), for the photo dialog: quicker, and in the head's own axes.
+    lists=False (8.38): without what they can do with others and furniture, for a Sim only looked at."""
     import random
     import face3d
     with planner.__dict__.setdefault("_work", threading.Lock()):
@@ -858,6 +859,7 @@ def photo_face(planner, game, spec, outfit="everyday", oseed=0, stance="", age=N
             planner._turns = planner._head_turns = None
             planner._whole, planner._stance_key = bool(whole), stance if whole and stance in face3d.STANCE_KEYS + face3d.OBJECT_POSE_KEYS else ""
             planner._anim_key, planner._studio, planner._partner_age = "", bool(whole), None
+            planner._no_lists = not lists
             outfit = outfit if outfit in face3d.OUTFIT_CATS else "everyday"
             planner.job = {"pct": 5, "text": "Reading the game's 3D files"}
             planner.install.ready(discovery.downloads_of(game))
@@ -885,6 +887,7 @@ def photo_face(planner, game, spec, outfit="everyday", oseed=0, stance="", age=N
         finally:
             planner.job = None
             planner._whole, planner._anim_key, planner._studio, planner._partner_age = False, "", False, None
+            planner._no_lists = False
 
 
 def photo_fit(planner, sex, rows, deltas, wz=0.3, strength=1.0, limit=1.0, templates=0.0, prior=None, weights=None, report=None, aim=None, aim_hold=1.0, age=3):

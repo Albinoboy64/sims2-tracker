@@ -656,7 +656,7 @@
     const able = si.filter(i => { const a = act(i); return a?.sim && a.stage && !isPet(a) && !isKid(a); }), a = act(able[0]);
     if (!a) return "";
     const list = movesOf(a);
-    if (!list) return `<p class="hint">Reading the game's dances and moves…</p>`;
+    if (!list) return loadingHtml("Reading the game's dances and moves");
     if (list.error) return `<p class="hint">Couldn't list the game's dances and moves: ${esc(lc(list.error).replace(/\.$/, ""))}. Try again in a moment.</p>`;
     const tab = MOVE_TABS.some(x => x[0] === S.moveTab) ? S.moveTab : "dances", find = S.moveFind.trim().toLowerCase();
     const ours = tab === "dances" ? OUR_DANCES.map(([k, t]) => ["ours:" + k, "dances", "Our own (made in Studio)", t]) : [];
@@ -896,7 +896,7 @@
         box.querySelectorAll("[data-snd-tab]").forEach(b => { const on = b.dataset.sndTab === which; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });   // (8.35: chips, as Moves' tabs; no panels)
         if (which === "game") return gameTab();
         if (which === "voice") return voiceTab();
-        body.innerHTML = `<p class="hint">Loading your sounds…</p>`;
+        body.innerHTML = loadingHtml("Loading your sounds");
         let own;
         try { own = await ownSounds(); } catch (e) { body.innerHTML = `<p class="err">Couldn't list your sounds: ${esc(lc(e.message))}. Try again.</p>`; return; }
         body.innerHTML = `<div class="sc-sndlist">${own.length ? own.map(x => `<div class="sc-sndrow"><button type="button" class="btn small" data-snd-hear="own:${x.id}">Play</button><span>${esc(x.name)}</span><button type="button" class="btn small primary" data-snd-use="own:${x.id}" data-snd-name="${esc(x.name)}">Use</button></div>`).join("") : `<p class="hint">None yet.</p>`}</div>`
@@ -979,7 +979,7 @@
         if (!sets.length) { body.innerHTML = `<p class="hint">The tracker didn't find the game's sound files.</p>`; return; }
         const pick = store.get(music ? "scMusSet" : "scSndSet", ""), cur = sets.find(x => x.key === pick) || sets.find(x => x.group === (music ? "music" : "voice")) || sets[0];
         body.innerHTML = field("Sounds", `<select id="scSndSet">${SOUND_GROUPS.map(([k, t]) => sets.some(x => x.group === k) ? `<optgroup label="${t}">${sets.filter(x => x.group === k).map(x => `<option value="${esc(x.key)}"${x === cur ? " selected" : ""}>${esc(x.label)}: ${x.count.toLocaleString("en-GB")}</option>`).join("")}</optgroup>` : "").join("")}</select>`)
-          + `<div id="scSndClips" class="sc-sndlist"><p class="hint">Loading…</p></div>`
+          + `<div id="scSndClips" class="sc-sndlist">${loadingHtml()}</div>`
           + `<p class="hint">The game doesn't name its ${music ? "music" : "voice clips"}, so they're numbered; play a few to find one.</p>`;
         const sel = body.querySelector("#scSndSet");
         sel.onchange = () => { store.set(music ? "scMusSet" : "scSndSet", sel.value); clips(sets.find(x => x.key === sel.value), 0); };
@@ -1101,7 +1101,7 @@
       `<div class="sc-seg" role="group" aria-label="What to try on"><button type="button" class="chip-btn" data-ward-kind="outfit">Clothes</button><button type="button" class="chip-btn" data-ward-kind="hair">Hair</button></div>`
       + `<div class="sc-mvrow">${field("Find", `<input type="search" id="scWardFind" maxlength="60" placeholder="Part of a name">`)}</div>`
       + `<label class="sc-check"><input type="checkbox" id="scWardCC"> Only custom content</label>`
-      + `<div id="scWardList" class="sc-sndlist"><p class="hint">Loading…</p></div>`
+      + `<div id="scWardList" class="sc-sndlist">${loadingHtml()}</div>`
       + `<div class="sc-dlg-end"><button type="button" class="btn" id="scWardOwn"${r.wear ? "" : " disabled"}>Their own</button></div>`
       + `<p class="hint">Custom content is from your Downloads folder; what the Downloads check found is shown beside it.</p>`, box => {
       const list = box.querySelector("#scWardList");

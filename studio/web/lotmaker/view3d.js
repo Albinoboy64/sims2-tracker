@@ -16,7 +16,7 @@
     const host = $l("#lm3dHost");
     if (host && V3.cv && V3.cv.parentElement !== host) host.appendChild(V3.cv);
   }
-  const say3d = t => { V3.msg = t; const m = $l("#lm3dMsg"); if (m) m.textContent = t || VIEW_HINT; };
+  const say3d = t => { V3.msg = t; const m = $l("#lm3dMsg"); if (!m) return; if (/…$|\d%/.test(t)) waitText(m, t); else m.textContent = t || VIEW_HINT; };
   async function show3d() {
     V3.on = true; V3.msg = "Reading the game's 3D files…"; draw();
     try {

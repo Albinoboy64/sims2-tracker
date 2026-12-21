@@ -13,6 +13,12 @@ Everything waiting here went out in 7.84 to 8.37 (21 Dec 2026).
 
 - Lot maker: a floor plan picture chosen in From a floor plan shows under the plan again. Nothing happened if the lot
   was still loading while you chose it.
+- Hair no longer shows dark patches, or the inside of the face and collar, when a Sim is turned round in 3D.
+- A Sim from a photo: changing Clothes or Body shows on them at once, full length, and the first drawing after starting
+  is several times quicker.
+- A Sim from a photo: a photo with a long file name no longer spreads over the Sim beside it.
+- Progress bars in place of plain "Loading" and "Comparing" words across Studio, with a percentage wherever the tracker
+  knows it. Scene's first Sim is quicker from the second start on.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 

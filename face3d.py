@@ -43,6 +43,7 @@ How the game draws a face (for the page's viewer, checked in the install):
 """
 import base64
 import glob
+import hashlib
 import json
 import logging
 import math
@@ -1463,7 +1464,6 @@ class FaceModel:
         self._saved = None
 
     def _saved_key(self):
-        import hashlib
         return hashlib.sha256(json.dumps([BASES_VERSION, INDEX_VERSION, self.ins.idx.get("sig")]).encode()).hexdigest()
 
     def _load_saved(self):
@@ -3807,7 +3807,10 @@ def hair_json(hm, turns=None, mats=None, tex=None, skip=(), reshape=None):
     the game draws another way (a fifth value, see _txmt_kind): a "skin" piece (marked "skin": the scalp goes
     under its texture) and a "plain" one (marked "light": 0.5, the game's undimmed lighting, and "oneside" unless
     it's "plain-both"). Groups named in `skip` (lower case) aren't drawn. reshape (Studio 0.67, D3): a function
-    giving the mesh's points moved (a photo Sim's hair made to their photo), applied before any head pose."""
+    giving the mesh's points moved (a photo Sim's hair made to their photo), applied before any head pose.
+    See-through strands are "oneside" too (8.38): the game's Sim material script never asks for both sides, and its
+    hairstyles hold each sheet of strands twice, one facing in and one out. Drawn both sides, the far side of the head
+    was laid over the near one as the Sim turned."""
     mats = mats or {}
     # (texture, None = the hair's own; kind) -> (solid triangles, [(test, triangles)], [(order, n, test, triangles)])
     pieces = {}
@@ -3853,6 +3856,8 @@ def hair_json(hm, turns=None, mats=None, tex=None, skip=(), reshape=None):
             out["light"] = 0.5
             if kind == "plain":
                 out["oneside"] = True
+        if spans and kind != "plain-both":   # (8.38) strands too: the game draws only the side facing the camera
+            out["oneside"] = True
         return out
     main = one(*pieces.pop((None, ""), ([], [], [])))
     # the base with the scalp under it last, so it's drawn just before the hair's own layers, as it was within them
@@ -4486,6 +4491,7 @@ class Planner:
         self._lookalikes_dir = data_dir
         self.rig_file = os.path.join(data_dir, "face_rig.json")   # the game's face rig, read once (see rig)
         self.objects_file = os.path.join(data_dir, "face3d_objects.json")   # (7.80) the furniture index (see _objects)
+        self.lists_file = os.path.join(data_dir, "face3d_lists.json")   # (8.38) what each age can do with others and furniture (see _studio_lists)
         self._made_from = None
         self.install.on_new_index.append(self._index_changed)
 
@@ -4929,7 +4935,6 @@ class Planner:
     def _rig_raw(self, res):
         """The rig's contents for an install's base Res folder: from rig_file if it was made from the same files,
         else read from the install (under a second) and kept."""
-        import hashlib
         from ts2gen import rig as R
         files = [os.path.join(res, *p) for p in (("Sims3D", "Sims03.package"), ("Sims3D", "CASFace.package"),
                                                   ("Catalog", "Skins", "Skins.package"), ("Catalog", "Skins", "FaceInfo.package"))]
@@ -6018,21 +6023,78 @@ class Planner:
         local = {}
         pose_skeleton(sk, an, tick, self.__dict__.get("_head_turns"), local)
         out = {"studio": studio_json(sk, local)}
-        age, sex = who
+        if self.__dict__.get("_no_lists"):   # (8.38: a Sim only looked at, as in the photo window)
+            return out
+        out.update(self._studio_lists(*who))
+        return out
+
+    LISTS_FORMAT = 1   # raise it when what plays is judged another way (anim_plays, _stance)
+
+    def _studio_lists(self, age, sex):
+        """(8.38) {"pairs", "couples", "object_poses"} for one age and sex (see studio_for). Each of the game's
+        animations is played through to see that it fits, 10 to 20 seconds for an adult, so what's found is kept in the
+        data folder (lists_file) with the size and time of the game's packages it was read from, and made again when one
+        changes. self.job says how far it has got."""
+        kept = self.__dict__.setdefault("_slists", {})
+        if (age, sex) in kept:
+            return kept[age, sex]
+        path, sig, saved = self.__dict__.get("lists_file"), None, {}
+        pkgs = sorted({v[0] for v in self._body_files().values()}) if path and self.install.idx else []
+        if pkgs:
+            words = hashlib.sha256(repr((PAIRS, PAIR_ANIMS, COUPLE_POSES, COUPLE_STANCES, OBJECT_POSES)).encode()).hexdigest()
+            sig = [self.LISTS_FORMAT, words, Install._sig(pkgs)]
+            try:
+                with open(path, encoding="utf-8") as f:
+                    got = json.load(f)
+                if isinstance(got, dict) and got.get("sig") == sig and isinstance(got.get("lists"), dict):
+                    saved = got["lists"]
+            except (OSError, ValueError):
+                pass
+        key = "%s|%s" % (age, sex)
+        if isinstance(saved.get(key), dict):
+            kept[age, sex] = saved[key]
+            return saved[key]
+        job = self.__dict__.get("job")
+        try:
+            out, whole = self._make_studio_lists(age, sex, job)
+        finally:
+            self.job = {**job, "pct": max(job.get("pct") or 0, (self.job or {}).get("pct") or 0)} if job else job   # (the bar never goes back)
+        kept[age, sex] = out
+        if pkgs and whole:   # (one that failed is tried again next time)
+            try:
+                safefile.write_json(path, {"sig": sig, "lists": {**saved, key: out}})
+            except OSError as e:
+                log.info("3D faces: what Sims can do together couldn't be kept: %s", e)
+        return out
+
+    def _make_studio_lists(self, age, sex, job):
+        """(_studio_lists' lists, whether every one could be made), worked out from the game's animations."""
+        out, whole = {}, True
+        at, total = 0, (2 * len(PAIRS) + 2 * len(COUPLE_POSES) if age in (2, 3, 4) else 0) + len(OBJECT_POSES)
+        start = (job or {}).get("pct") or 0
+
+        def tick(x):
+            nonlocal at
+            at += 1
+            if job:
+                self.job = {"pct": round(start + (99 - start) * at / total), "text": "Checking which animations fit them (only the first time)"}
+            return x
         if age in (2, 3, 4):   # (7.76) what this Sim can do with another: each pair's halves and couple poses it plays
             try:
-                out["pairs"] = [[k, lab, dist, "".join(r for r in "ab" if self._anim(age, sex, "pair-%s-%s" % (k, r)))]
+                out["pairs"] = [[k, lab, dist, "".join(r for r in "ab" if tick(self._anim(age, sex, "pair-%s-%s" % (k, r))))]
                                 for k, lab, dist, *_ in PAIRS]
-                out["couples"] = [[k, lab, "".join(r for r in "ab" if self._stance(age, sex, "c-%s-%s" % (k, r)))] for k, lab in COUPLE_POSES]
+                out["couples"] = [[k, lab, "".join(r for r in "ab" if tick(self._stance(age, sex, "c-%s-%s" % (k, r))))] for k, lab in COUPLE_POSES]
             except Exception as e:  # noqa: BLE001 - the studio still opens for posing without them
                 log.info("3D faces: two Sims' animations can't be listed: %s", e)
                 out.pop("pairs", None)
+                whole = False
         if age in (0, 1, 2, 3, 4):   # (Studio 1.04, part D) the furniture poses the game has for this age: children's
             try:                     # own sitting, dining and relaxing in bed, a toddler's relaxing (before, teens up only)
-                out["object_poses"] = [[k, lab, use] for k, lab, use, _ in OBJECT_POSES if self._stance(age, sex, k)]
+                out["object_poses"] = [[k, lab, use] for k, lab, use, _ in OBJECT_POSES if tick(self._stance(age, sex, k))]
             except Exception as e:  # noqa: BLE001 - the studio still opens for posing without them
                 log.info("3D faces: the furniture poses can't be listed: %s", e)
-        return out
+                whole = False
+        return out, whole
 
     def anim_for(self, entry):
         """{"anim": frames} for one face (its age and sex as _pose_turns noted them), or {} if it can't play."""

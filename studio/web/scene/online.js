@@ -260,11 +260,11 @@
       + (edit ? "" : `<p class="hint">Unless you keep the photos, only the face's slider amounts and colours are kept.</p>`)
       + `</div><div class="sc-ph2-view">`
       + `<div class="sc-phbox sc-ph3dbox" id="scPhSimBox"><canvas id="scPh3d" tabindex="0" aria-label="Their Sim: drag, or use the arrow keys, to turn them"></canvas><canvas id="scPhSim" hidden></canvas>`
-      + `<p class="sc-phempty">Their Sim shows here<small>It's made from the photo in about half a minute.</small></p></div>`
+      + `<p class="sc-phempty">Their Sim shows here<small>It's made from the photo in about half a minute.</small></p><div class="sc-ph3dwait" id="scPhWait" role="status" hidden></div></div>`
       + `<div class="sc-ph3dbar"><div class="sc-seg" role="group" aria-label="View">${[["face", "Face"], ["body", "Whole body"]].map(([k, t]) => `<button type="button" class="chip-btn${k === (PH.view3 || "face") ? " on" : ""}" data-ph-view="${k}" aria-pressed="${k === (PH.view3 || "face")}">${t}</button>`).join("")}</div>`
       + `<span class="sc-ph3dturn"><button type="button" class="btn small" data-ph-turn="-1" title="Turn them to their right">Turn left</button><button type="button" class="btn small" data-ph-turn="0" title="Face on again">Face on</button><button type="button" class="btn small" data-ph-turn="1" title="Turn them to their left">Turn right</button></span></div>`
       + `<p class="hint">Drag the Sim to turn them all the way round.</p>`
-      + `</div><div class="sc-ph2-set"><p class="hint" id="scPhProg" aria-live="polite"></p><div id="scPhSet"></div><div id="scPhOnline" class="sc-onpanel" hidden></div></div></div>`, box => {
+      + `</div><div class="sc-ph2-set"><div class="hint" id="scPhProg" aria-live="polite"></div><div id="scPhSet"></div><div id="scPhOnline" class="sc-onpanel" hidden></div></div></div>`, box => {
       box.classList.add("sc-phdlg");
       const prog = box.querySelector("#scPhProg"), set = box.querySelector("#scPhSet"), simCv = box.querySelector("#scPhSim");
       // (Part 7) an empty box says what will show in it, until something is drawn there (its width set)
@@ -283,17 +283,36 @@
         const el = to && box.querySelector(to);
         if (el) { el.scrollIntoView({block: "nearest", behavior: "smooth"}); (el.matches("button, select, input") ? el : el.querySelector("button, select, input"))?.focus({preventScroll: true}); }
       });
-      const show = async () => {   // (the fitted face, drawn front on beside the photo)
-        const n = ++ph.n;
+      // (8.38) their Sim drawn again after a change: one drawing at a time, and changes made meanwhile are drawn once it's
+      // done (each used to be asked for in full, one behind the other). A bar over the Sim when it takes a moment.
+      const waitBox = box.querySelector("#scPhWait"), wait3 = (pct, text) => { waitBox.hidden = false; waitBox.innerHTML = progHtml(pct, text); };
+      let drawing = null, drawAgain = false;
+      const show = () => {
+        ph.n++;
+        if (drawing) { drawAgain = true; return drawing; }
+        return drawing = (async () => {
+          try { do { drawAgain = false; await drawOnce(); } while (drawAgain && box.isConnected); }
+          finally { drawing = null; waitBox.hidden = true; }
+        })();
+      };
+      const drawOnce = async () => {
+        const ask = `hood=${encodeURIComponent(S.scene.hood)}&age=${ph.age}&spec=${encodeURIComponent(JSON.stringify(ph.spec))}`;
         try {
-          const got = await api(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene.hood)}&age=${ph.age}&spec=${encodeURIComponent(JSON.stringify(ph.spec))}`);
-          if (got?.error) throw new Error(got.error);
-          const map = await headMap(ph.spec.sex, ph.age).catch(() => null) || {opts: {}};
-          const h = await drawHead(got.face, 360, {...map.opts, hair: true, asSeen: true});   // (0.72c: not the mirror image)
-          if (n !== ph.n || !box.isConnected) return;
-          simCv.width = simCv.height = 360; simCv.getContext("2d").drawImage(h.cv, 0, 0);
-          view3(n);
-        } catch (e) { if (n === ph.n) prog.textContent = `Couldn't draw the face: ${lc(String(e.message || "the tracker didn't answer")).replace(/\.$/, "")}. Try again.`; }
+          await face3dReady(() => box.isConnected, s => wait3(s.progress?.pct ?? null, "Reading the game's 3D files"));
+          const got = await whileDrawing(api(`/api/studio/photo/face.json?lists=0&${ask}`), (pct, text) => { if (box.isConnected) wait3(pct, text || "Drawing their Sim"); });
+          if (got?.error || !got?.face) throw new Error(got?.error || "the tracker didn't send it");
+          if (!box.isConnected) return;
+          await view3(got);
+          if (/^Couldn't draw their Sim/.test(prog.textContent)) prog.textContent = "";
+          if (PH.flat && !drawAgain) await flatPicture(ask);
+        } catch (e) { if (box.isConnected && e.message) prog.textContent = `Couldn't draw their Sim: ${lc(String(e.message)).replace(/\.$/, "").replace(/^couldn't draw that photo sim: /, "")}. Try again.`; }
+      };
+      const flatPicture = async ask => {   // (the bench's: the fitted face front on, as the likeness is measured)
+        const got = await api(`/api/studio/photo/face.json?view=face&${ask}`);
+        if (got?.error) throw new Error(got.error);
+        const map = await headMap(ph.spec.sex, ph.age).catch(() => null) || {opts: {}};
+        const h = await drawHead(got.face, 360, {...map.opts, hair: true, asSeen: true});   // (0.72c: not the mirror image)
+        simCv.width = simCv.height = 360; simCv.getContext("2d").drawImage(h.cv, 0, 0);
       };
       // (13 Dec 2026) their Sim in 3D beside the photos: the whole Sim in their clothes, framed on the face or the whole
       // body, turned all the way round by dragging, the arrow keys or the buttons. Made again for each change (its
@@ -308,27 +327,34 @@
         v.draw(ph.yaw, face ? 0.05 : 0.08, face ? 5 : 1, face ? hi - 0.11 - (lo + hi) / 2 : 0);   // (face: the head and neck fill the view)
       };
       const cv3Handlers = [];
-      const view3 = async n => {
-        let got;
-        try {
-          await ready3d();
-          got = await api(`/api/studio/photo/face.json?hood=${encodeURIComponent(S.scene.hood)}&age=${ph.age}&spec=${encodeURIComponent(JSON.stringify(ph.spec))}`);
-        } catch (e) { console.warn("photo Sim: the 3D view couldn't be drawn", e); return; }
-        if (n !== ph.n || !box.isConnected || got?.error || !got?.face) return;
-        PH.dlgView?.close?.(); PH.dlgView = null;
-        {   // (a closed view loses its canvas's picture for good, so each Sim drawn gets a new canvas, keeping its handlers)
-          const fresh = cv3.cloneNode(false);
-          for (const [k, f] of cv3Handlers) fresh.addEventListener(k, f);
-          cv3.replaceWith(fresh); cv3 = fresh;
-        }
-        const r = host3.getBoundingClientRect(), w = Math.max(240, Math.round(r.width)), h = Math.max(300, Math.round(r.height)), dpr = devicePixelRatio || 1;
-        const v = S3View(cv3, [got.face], {size: [w * dpr | 0, h * dpr | 0], places: [{x: 0, y: 0, turn: 0}], shadows: () => true, onReady: () => paint3()});
-        if (!v) return;
-        PH.dlgView = v;
-        cv3.style.width = w + "px"; cv3.style.height = h + "px";
-        try { const sk = M.skeleton(got.face.studio); v.poseActor(0, M.bonesOf(sk, M.world(sk))); } catch {}
-        host3.classList.add("has");
-        paint3();
+      const view3 = got => new Promise(shown => {
+        // (a closed view loses its canvas's picture for good, so each Sim drawn gets a new canvas, keeping its handlers;
+        // 8.38: it takes the old one's place once its textures are in, so the Sim never blinks out)
+        const fresh = cv3.cloneNode(false), r = host3.getBoundingClientRect(), w = Math.max(240, Math.round(r.width)), h = Math.max(300, Math.round(r.height)), dpr = devicePixelRatio || 1;
+        for (const [k, f] of cv3Handlers) fresh.addEventListener(k, f);
+        let v = null, late = 0, first = true;
+        const slow = setTimeout(() => wait3(null, "Loading their textures"), 350);
+        const swap = () => {
+          if (!v) return;
+          if (!first) { if (PH.dlgView === v) paint3(); return; }
+          first = false; clearTimeout(late); clearTimeout(slow);
+          if (!box.isConnected) { v.close(); return shown(); }
+          const focus = document.activeElement === cv3;
+          PH.dlgView?.close?.(); PH.dlgView = v;
+          cv3.replaceWith(fresh); cv3 = fresh; if (focus) fresh.focus({preventScroll: true});
+          fresh.style.width = w + "px"; fresh.style.height = h + "px";
+          try { const sk = M.skeleton(got.face.studio); v.poseActor(0, M.bonesOf(sk, M.world(sk))); } catch {}
+          host3.classList.add("has");
+          paint3();
+          shown();
+        };
+        v = S3View(fresh, [got.face], {size: [w * dpr | 0, h * dpr | 0], places: [{x: 0, y: 0, turn: 0}], shadows: () => true, onReady: () => setTimeout(swap)});
+        if (!v) { clearTimeout(slow); prog.textContent = "Couldn't draw their Sim: this window can't show 3D. Try again."; return shown(); }
+        late = setTimeout(swap, 8000);   // (a texture that never comes doesn't keep the Sim away)
+      });
+      const setView = k => {
+        PH.view3 = k;
+        box.querySelectorAll("[data-ph-view]").forEach(x => { const on = x.dataset.phView === k; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on); });
       };
       {
         let drag = null;
@@ -344,10 +370,8 @@
         box.querySelector(".sc-ph3dbar").addEventListener("click", e => {
           const b = e.target.closest("button");
           if (!b) return;
-          if (b.dataset.phView) {
-            PH.view3 = b.dataset.phView;
-            box.querySelectorAll("[data-ph-view]").forEach(x => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on); });
-          } else if (b.dataset.phTurn) { const d = +b.dataset.phTurn; ph.yaw = d ? ph.yaw + d * Math.PI / 4 : 0; }
+          if (b.dataset.phView) setView(b.dataset.phView);
+          else if (b.dataset.phTurn) { const d = +b.dataset.phTurn; ph.yaw = d ? ph.yaw + d * Math.PI / 4 : 0; }
           paint3();
         });
       }
@@ -923,6 +947,7 @@
         // half, more for some, less for others), so the fitted head is drawn, its points found as the photo's were,
         // and what's still off is asked for again, a few rounds. Its target is the photo's own moves as the face model
         // saw them, scaled by How closely to follow the photo (150%, the default, is the photo as it is).
+        const er0 = (PH.extra ?? PHOTO_EXTRA) && photoFitAge(ph) === "Adult" ? (PH.extraRounds ?? 3) + 1 : 0, fitted = k => { if (n === ph.run) waitText(prog, `Fitting the game's face sliders: ${Math.round(100 * k / ((PH.rounds ?? 3) + 1 + er0))}%`); };   // (8.38)
         const rounds = PH.rounds ?? 3;   // (3: measured on ten portraits, the face recogniser 0.178 to 0.194 on average; more rounds settle at the same)
         if (rounds > 0 && !PH.lmFit && !PH.lmReg) {
           const k = ph.strength / 1.5, lm = await faceModelOnce();
@@ -934,6 +959,7 @@
           const keepBest = PH.bestRound ?? true;
           let best = null;
           try { for (let r = 0; r < rounds + (keepBest ? 1 : 0) && n === ph.run; r++) {
+            fitted(r);
             const plain = {name: "", sex, fit: got.fit || {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "brown", v: fv};
             const f = await api(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene.hood)}&age=${photoFitAge(ph)}&spec=${encodeURIComponent(JSON.stringify(plain))}`);
             if (f?.error || n !== ph.run) break;
@@ -974,6 +1000,7 @@
             const k = ph.strength / 1.5, lm = await faceModelOnce(), er = PH.extraRounds ?? 3;
             let cur = null, bestX = null;
             for (let r = 0; r <= er && n === ph.run; r++) {
+              fitted(rounds + 1 + r);
               const plain = {name: "", sex, fit: got.fit || {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "brown", v: fv, ...(cur ? {xs: cur} : {})};
               const f = await api(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene.hood)}&age=${photoFitAge(ph)}&spec=${encodeURIComponent(JSON.stringify(plain))}`);
               if (f?.error || n !== ph.run) break;
@@ -1011,7 +1038,7 @@
         const prev = ph.spec && (ph.chose?.size || ph.choseFit?.size) ? ph.spec : null;   // (8.37, item 24: their own choices, kept)
         set.inert = true;   // (0.74: the old settings can't be saved or moved while the new fit is made)
         ph.making = n;
-        prog.textContent = "Finding the faces (the first time takes a few seconds)…";
+        waitText(prog, "Finding the faces (the first time takes a few seconds)…");
         try {
           if (!ph.faces) {
             const src = ph.src, got = await findFaces(src);
@@ -1053,24 +1080,24 @@
             if (mk.length) ph.spec.marks = mk; else delete ph.spec.marks;
           }
           ph.styles = null; ph.outfits = null;
-          prog.textContent = "Fitting the game's face sliders…";
+          waitText(prog, "Fitting the game's face sliders…");
           await fitNow(n);
           if (n !== ph.run) return;
           // (0.63) then the likeness search, on a new photo only (moving How closely to follow the photo fits again
           // without it, which is how it's undone); the measuring runs choose their own tries
           if (PH.tries === undefined && PHOTO_AUTO_SEARCH) {
-            prog.textContent = "Looking for a closer likeness…";
+            waitText(prog, "Looking for a closer likeness…");
             const was = ph.spec.fit;
             ph.finding = true;   // (Find a closer likeness waits for this one)
             try {
-              const fit = await closer(n, LIKENESS_TRIES, {...was}, (k, all) => { if (n === ph.run) prog.textContent = `Looking for a closer likeness: ${Math.round(100 * k / all)}%`; });
+              const fit = await closer(n, LIKENESS_TRIES, {...was}, (k, all) => { if (n === ph.run) waitText(prog, `Looking for a closer likeness: ${Math.round(100 * k / all)}%`); });
               if (n !== ph.run) return;
               if (ph.likeness && ph.likeness[1] > ph.likeness[0] && ph.spec.fit === was) ph.spec.fit = fit;
             } catch (e) { console.warn("photo Sim: the likeness search failed, the fit before it is kept", e); }
             finally { if (n === ph.run) ph.finding = false; }
           }
           if (PH.browPick ?? PHOTO_BROW_PICK) {   // (Phase 4b, item 8: the brows most like the photo's, on the face as fitted)
-            prog.textContent = "Matching the brows…";
+            waitText(prog, "Matching the brows…");
             const br = await photoBrow(ph).catch(er => { console.warn("brows:", er); return null; });
             if (n !== ph.run) return;
             ph.browRead = br;
@@ -1385,15 +1412,15 @@
         if (t.id === "scPhHandCol") { if (/^#[0-9a-f]{6}$/.test(t.value)) { ph.handCol = t.value; ph.handColSet = true; settings(); } return; }
         if (t.id === "scPhAgeOn") { if (t.checked) sp.agel = +(set.querySelector("#scPhAgeL")?.value || 1); else delete sp.agel; show(); settings(); }   // (Phase 4b, item 12)
         if (t.id === "scPhAgeL") { sp.agel = +t.value; show(); }
-        if (t.id === "scPhBody") { if (t.value === "fit" || t.value === "fat") sp.body = t.value; else delete sp.body; }
-        if (t.id === "scPhOutfit") { const x = (ph.outfits || []).find(s => s[0] === t.value); sp.outfit = t.value; sp.oname = t.value ? (x ? x[1].slice(0, 120) : sp.oname || "") : ""; }
+        if (t.id === "scPhBody") { if (t.value === "fit" || t.value === "fat") sp.body = t.value; else delete sp.body; setView("body"); show(); }   // (8.38: clothes and build are drawn at once, full length)
+        if (t.id === "scPhOutfit") { const x = (ph.outfits || []).find(s => s[0] === t.value); sp.outfit = t.value; sp.oname = t.value ? (x ? x[1].slice(0, 120) : sp.oname || "") : ""; setView("body"); show(); }
         if (t.id === "scPhStyle") {
           const x = [...(ph.styles || [])].find(s => s[0] === t.value); sp.style = t.value; sp.sname = t.value ? (x ? x[1].slice(0, 120) : sp.sname || "") : "";
           await hairShape(ph, sp.style).catch(er => console.warn("hair shape:", er));   // (0.67, D3: made to the photo too, or none)
           show();
         }
         if (t.id === "scPhStrength") {   // (audit 20 Dec: not saved or moved while it fits, as a new photo isn't)
-          ph.strength = +t.value / 100; const n = ++ph.run; ph.making = n; set.inert = true; prog.textContent = "Fitting the game's face sliders…";
+          ph.strength = +t.value / 100; const n = ++ph.run; ph.making = n; set.inert = true; waitText(prog, "Fitting the game's face sliders…");
           try { await fitNow(n); if (n !== ph.run) return; ph.making = 0; prog.textContent = "Done."; settings(); show(); }
           catch (er) { if (n === ph.run) prog.textContent = `Couldn't fit the face: ${why(er)}. Try again.`; }
           finally { if (ph.making === n) { ph.making = 0; set.inert = false; } }
@@ -1451,7 +1478,7 @@
           ph.finding = true; settings();
           const src = ph.src, still = () => ph.src === src && box.isConnected;
           try {
-            prog.textContent = "Looking for skin marks in the photo…";
+            waitText(prog, "Looking for skin marks in the photo…");
             const mk = await photoMarks(ph);
             if (!still()) return;
             ph.marksLooked = true;
@@ -1466,7 +1493,7 @@
           ph.finding = true; ph.check = null; settings();
           const src = ph.src, still = () => ph.src === src && box.isConnected;
           try {
-            ph.check = await closerMatches(ph, txt => { if (still()) prog.textContent = txt; });
+            ph.check = await closerMatches(ph, txt => { if (still()) waitText(prog, txt); });
             if (!still()) return;
             prog.textContent = ph.check.length ? "Closer matches found: tick the ones to use. Nothing changes until you press Use the ticked ones."
               : ph.L ? "Nothing closer: what they have is still the nearest of everything there is now."
@@ -1499,12 +1526,12 @@
           ph.finding = true; settings();
           const src = ph.src, L = ph.L, still = () => ph.src === src && ph.L === L && box.isConnected;
           try {
-            prog.textContent = "Finding their clothes in the photo…";
-            const got = await closestOutfits(hairPh(), pct => { if (still()) prog.textContent = `Comparing the outfits (the first time takes half a minute): ${pct}%`; });
+            waitText(prog, "Finding their clothes in the photo…");
+            const got = await closestOutfits(hairPh(), pct => { if (still()) waitText(prog, `Comparing the outfits${ph.outfits ? "" : " (slower the first time)"}: ${pct}%`); });
             if (!still()) return;
             ph.outfits = got.slice(0, 5);
-            if (ph.outfits.length) { ph.spec.outfit = ph.outfits[0][0]; ph.spec.oname = ph.outfits[0][1].slice(0, 120); }
-            prog.textContent = ph.outfits.length ? "The closest is chosen; you'll see it on them in the scene. The others are under Clothes." : "Couldn't find an outfit to compare: none could be read. Try again.";
+            if (ph.outfits.length) { ph.spec.outfit = ph.outfits[0][0]; ph.spec.oname = ph.outfits[0][1].slice(0, 120); setView("body"); show(); }
+            prog.textContent = ph.outfits.length ? "The closest is on them; the others are under Clothes." : "Couldn't find an outfit to compare: none could be read. Try again.";
           } catch (er) { if (still()) prog.textContent = `Couldn't find the closest outfits: ${why(er, "the photo model didn't start")}. Try again.`; console.warn("outfits:", er); }
           finally { ph.finding = false; if (box.isConnected) settings(); }
           return;
@@ -1513,9 +1540,9 @@
           ph.finding = true; settings();
           const n = ph.run, src = ph.src, still = () => n === ph.run && ph.src === src && box.isConnected;
           try {
-            prog.textContent = "Starting the face recogniser…";
+            waitText(prog, "Starting the face recogniser…");
             const was = ph.spec.fit;
-            const fit = await closer(n, LIKENESS_TRIES, {...was}, (k, all) => { if (still()) prog.textContent = `Trying slider changes: ${Math.round(100 * k / all)}%`; });
+            const fit = await closer(n, LIKENESS_TRIES, {...was}, (k, all) => { if (still()) waitText(prog, `Trying slider changes: ${Math.round(100 * k / all)}%`); });
             if (!still()) return;
             if (!ph.likeness) prog.textContent = "Couldn't look for a closer likeness: the Sim's drawing couldn't be compared with the photo. Try again.";
             else if (ph.spec.fit !== was) prog.textContent = "Stopped: a slider was moved meanwhile, so that change is kept. Try again to look further.";
@@ -1531,8 +1558,8 @@
           try {
             ph.hairAge = ph.age || "Adult";
             const map = await headMap(ph.spec.sex, ph.hairAge);
-            prog.textContent = "Finding the hair in the photo…";
-            const got = await closestHair(hairPh(), map, pct => { if (still()) prog.textContent = `Comparing the hairstyles: ${pct}%`; });
+            waitText(prog, "Finding the hair in the photo…");
+            const got = await closestHair(hairPh(), map, pct => { if (still()) waitText(prog, `Comparing the hairstyles: ${pct}%`); });
             if (!still()) return;
             ph.styles = got.slice(0, 5);
             if (ph.styles.length) {
@@ -1639,7 +1666,7 @@
             return;
           }
           try {
-            prog.textContent = "Finding the face in the photo…";
+            waitText(prog, "Finding the face in the photo…");
             const faces = await findFaces(src);
             if (!box.isConnected || ph.src !== src) return;
             ph.faces = faces; ph.pick = Math.min(edit.pick || 0, Math.max(0, faces.length - 1));

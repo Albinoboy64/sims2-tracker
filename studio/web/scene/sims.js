@@ -529,11 +529,13 @@
       let k = 0;
       const total = need.length + needItems.length;
       for (const a of need) {
-        busy(total > 1 ? `Getting them ready (${++k} of ${total})` : `Getting ${who(S.actors.indexOf(a))} ready`, 100 * k / (total + 1));
-        await loadActor(a);
+        // (8.38) the share done counts this Sim's own part too, as the tracker reports it
+        const at = k++, say = (pct, text) => { if (S.open) busy((total > 1 ? `Getting them ready (${at + 1} of ${total})` : `Getting ${who(S.actors.indexOf(a))} ready`) + (/animations fit/.test(text) ? ". " + text : ""), pct == null && total === 1 ? null : 100 * (at + (pct || 0) / 100) / total); };
+        say(null, "");
+        await whileDrawing(loadActor(a), say);
         if (!S.open) return;
       }
-      for (const it of needItems) { busy(`Fetching the ${(it.label || "piece").toLowerCase()}`, 100 * (++k) / (total + 1)); await loadItem(it); }
+      for (const it of needItems) { busy(`Fetching the ${(it.label || "piece").toLowerCase()}`, 100 * k++ / total); await loadItem(it); }
       busy("");
     }
     S.actors.forEach(a => { if (a.pending && a.sk) applyPending(a); });
