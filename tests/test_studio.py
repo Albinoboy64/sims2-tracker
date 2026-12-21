@@ -3221,6 +3221,15 @@ class StudioRoutes(TempCase):
         z = [v for _, v in studio._held_pet(pet, psk, turning, {})["bones"]["root_trans"]["rot"][2]]
         self.assertTrue(all(abs(b - a) < 1.0 for a, b in zip(z, z[1:])), z[12:20])
 
+    def test_nothing_kept_on_a_planner_hides_its_own_methods(self):
+        # 8.38: a lot's lists were kept under a new method's name, so no Sim could be drawn in Scene once a lot was read
+        import face3d
+        with tempfile.TemporaryDirectory() as d:
+            pl = face3d.Planner(d)
+            studio._cache(pl)
+            hidden = [n for n in vars(pl) if callable(getattr(face3d.Planner, n, None))]
+            self.assertEqual(hidden, [])
+
     def test_lot_tables_not_saved_half_read(self):
         """(1.05, review) a catalogue or texture package that couldn't be read is skipped for now, but the lot tables
         aren't saved then, so the next start reads them again rather than keeping the gap until a file changes."""
@@ -6024,7 +6033,7 @@ class SceneUxPage(unittest.TestCase):
         """D2, D5, D6, D7/E22, D8/E10, D9."""
         self.assertIn('box.querySelector("[data-sc-dlg-close]").onclick = closeAsked;', self.scene)
         self.assertIn("if (dlg) return closeAsked();", self.scene)
-        self.assertIn("Close without saving?</b> This Sim isn't saved yet.", self.scene)
+        self.assertIn("Close without saving?</b> ${ph.id ? \"Your latest changes aren't saved.\" : \"This Sim isn't saved yet.\"}", self.scene)
         self.assertIn("Stopped finding the people in ${MV.bgJob.name", self.scene)
         self.assertIn("The story page's ${STORY.shots.length} shots weren't saved.", self.scene)
         self.assertIn("Shots are kept until Scene closes.", self.scene)

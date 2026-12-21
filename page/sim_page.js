@@ -159,9 +159,11 @@ $("#treeFaces").checked = store.get("treeFaces", true);
 $("#treeFaces").onchange = e => { store.set("treeFaces", e.target.checked); renderTree(); };
 $("#treeBtn").onclick = async () => {
   if (!hasData()) return;
+  const near = lookSim(() => true);   // (8.38: read before what's open closes)
   if (panel && panelDirty && !await leaveTyping()) return;   // (8.35) a half-typed note isn't lost without asking
   if (panel) { if (!$("#treeview").classList.contains("show")) navRemember("tree"); closePanel(true); }   // (8.35) from the side bar, as the map
   // and Stats do: an open window would cover the tree. Back still returns to it.
+  if (near) return openTree(near);
   if (lastSimGuid && simsByGuid().get(lastSimGuid)) return openTree(lastSimGuid);   // the last Sim you looked at
   const first = famById(rot().up_next) || data.families.find(f => f.household && f.members.length);
   const start = first?.members.find(g => !simsByGuid().get(g)?.dead) || data.sims[0]?.guid;
@@ -572,5 +574,5 @@ function renderRelsPanel() {
 }
 $("#dBody").addEventListener("click", e => { if (panel?.kind === "rels" && e.target.closest("[data-rel-empty]")) { panel.relEmpty = !panel.relEmpty; keepFocus(renderPanel); } });
 $("#dBody").addEventListener("change", e => { if (panel?.kind === "rels" && e.target.id === "relFam") { panel.relFam = e.target.value; keepFocus(renderPanel); } });
-$("#relBtn").onclick = () => hasData() && openPanel({kind: "rels"});
+$("#relBtn").onclick = () => hasData() && openPanel({kind: "rels", relFam: lookFam(f => f.household && f.lot && f.members.length)});
 

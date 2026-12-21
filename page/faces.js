@@ -16,7 +16,7 @@ function facesFirst(sims) {
 function renderFacesPanel() {
   const pets = (data.pets || []).filter(p => !p.dead && !p.gone && (p.first || p.last));   // (7.75) pets too, as saved
   const all = new Map([...simsByGuid(), ...pets.map(p => [p.guid, p])]);
-  if (!panel.a && !panel.facesChose) panel.a = facesFirst(all);
+  if (!panel.a && !panel.facesChose) panel.a = panel.own = facesFirst(all);   // (own: the tracker's pick, see looking.js)
   if (panel.a && all.has(panel.a)) store.set("facesLast", {...(store.get("facesLast", {}) || {}), [current]: panel.a});
   const sims = all, A = sims.get(panel.a || ""), B = panel.b ? sims.get(panel.b) : null;
   // an old link to "Their children" (3D faces' second mode until Part 7): that's Babies now
@@ -1403,7 +1403,7 @@ function renderMatchPicker() {
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(x);
   }
-  const rank = k => k === "~town" ? 2 : k.startsWith("~bin ") ? 1 : 0;
+  const rank = k => k === panel.near ? -1 : k === "~town" ? 2 : k.startsWith("~bin ") ? 1 : 0;
   const keys = [...groups.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
   const title = k => k === "~town" ? "Townies &amp; other Sims" : k.startsWith("~bin ") ? `${esc(k.slice(5))} household (Family Bin)` : `${esc(k)} household`;
   $("#dBody").innerHTML = singles.length

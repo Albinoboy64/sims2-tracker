@@ -1092,12 +1092,24 @@
     catch (er) { got = {error: `Couldn't check what's in the game: ${why(er)}. Try again.`}; }
     ph.game = {...(ph.game || {}), recs: (got.sims || []).filter(r => r.tag === ph.id), err: got.error || "", extra: !!got.extra};
   }
-  // (what the game uses: the face, colours, hair, clothes and make-up as last saved here)
-  const PHOTO_GAME_KEYS = ["name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "outfit", "makeup", "acc"];
-  function photoUnsaved(ph) {
-    const was = PH.sims?.find(x => x.id === ph.id);
-    return !!was && PHOTO_GAME_KEYS.some(k => JSON.stringify(was[k] ?? null) !== JSON.stringify(ph.spec?.[k] ?? null));
-  }
+  // what Save sends
+  const photoSent = ph => {
+    const sp = ph.spec;
+    return {name: sp.name, sex: sp.sex, fit: sp.fit, tone: sp.tone, eye: sp.eye, brow: sp.brow, hair: sp.hair, beard: sp.beard || "", style: sp.style || "", sname: sp.sname || "", outfit: sp.outfit || "", oname: sp.oname || "", photo: sp.photo || "", pick: Math.max(0, Math.min(9, ph.pick || 0)), strength: ph.strength, v: sp.v === 2 ? 2 : 1, ...(ph.age !== "Adult" ? {age: ph.age} : {}),
+            ...(sp.hshape && sp.style ? {hshape: sp.hshape} : {}), ...(Object.keys(sp.makeup || {}).length ? {makeup: sp.makeup} : {}),   // (0.70: make-up kept too)
+            ...(ph.accOn && Object.keys(sp.acc || {}).length ? {acc: sp.acc} : {}), ...(ph.sims && photoFitAge(ph) === "Adult" ? {sims: true} : {}), ...(sp.body && photoFitAge(ph) !== "Child" ? {body: sp.body} : {}), ...(sp.agel ? {agel: sp.agel} : {}), ...(sp.xs ? {xs: sp.xs} : {}),
+            ...photoCustomOf(sp), ...photoCodesOf(ph, sp), ...photoLookOf(ph, sp), ...(sp.marks?.length ? {marks: sp.marks} : {}), ...(sp.photos?.length ? {photos: sp.photos} : {})};
+  };
+  // (8.38) unsaved: what Save would send isn't what was last saved (or opened). It used to be compared with the tracker's
+  // own copy, which is tidied as it's saved, so a Sim just saved could still count as changed; and a change of body, skin
+  // or marks didn't count at all. Not the photos and what was read from them: those change by themselves.
+  const PHOTO_KEEP_KEYS = ["name", "sex", "age", "fit", "xs", "tone", "eye", "brow", "hair", "beard", "style", "hshape", "outfit", "body", "agel", "makeup", "acc", "skin", "eyeg", "hairg", "cmk", "marks"];
+  const photoKey = ph => {
+    const tidy = v => Array.isArray(v) ? v.map(tidy) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, tidy(v[k])]).filter(([, x]) => x != null && x !== "" && x !== 0)) : v;
+    const sent = photoSent(ph);
+    return JSON.stringify(PHOTO_KEEP_KEYS.map(k => tidy(sent[k]) ?? null).map(v => v === "" || (v && typeof v === "object" && !Object.keys(v).length) ? null : v));
+  };
+  const photoUnsaved = ph => !!ph.id && !!ph.spec && ph.saved !== photoKey(ph);
   function photoGameHtml(ph) {
     const g = ph.game;
     if (!g) return "";

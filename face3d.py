@@ -4491,7 +4491,7 @@ class Planner:
         self._lookalikes_dir = data_dir
         self.rig_file = os.path.join(data_dir, "face_rig.json")   # the game's face rig, read once (see rig)
         self.objects_file = os.path.join(data_dir, "face3d_objects.json")   # (7.80) the furniture index (see _objects)
-        self.lists_file = os.path.join(data_dir, "face3d_lists.json")   # (8.38) what each age can do with others and furniture (see _studio_lists)
+        self.lists_file = os.path.join(data_dir, "face3d_lists.json")   # (8.38) what each age can do with others and furniture (see _sim_lists)
         self._made_from = None
         self.install.on_new_index.append(self._index_changed)
 
@@ -6025,17 +6025,17 @@ class Planner:
         out = {"studio": studio_json(sk, local)}
         if self.__dict__.get("_no_lists"):   # (8.38: a Sim only looked at, as in the photo window)
             return out
-        out.update(self._studio_lists(*who))
+        out.update(self._sim_lists(*who))
         return out
 
     LISTS_FORMAT = 1   # raise it when what plays is judged another way (anim_plays, _stance)
 
-    def _studio_lists(self, age, sex):
+    def _sim_lists(self, age, sex):
         """(8.38) {"pairs", "couples", "object_poses"} for one age and sex (see studio_for). Each of the game's
         animations is played through to see that it fits, 10 to 20 seconds for an adult, so what's found is kept in the
         data folder (lists_file) with the size and time of the game's packages it was read from, and made again when one
         changes. self.job says how far it has got."""
-        kept = self.__dict__.setdefault("_slists", {})
+        kept = self.__dict__.setdefault("_simlists", {})
         if (age, sex) in kept:
             return kept[age, sex]
         path, sig, saved = self.__dict__.get("lists_file"), None, {}
@@ -6056,7 +6056,7 @@ class Planner:
             return saved[key]
         job = self.__dict__.get("job")
         try:
-            out, whole = self._make_studio_lists(age, sex, job)
+            out, whole = self._make_sim_lists(age, sex, job)
         finally:
             self.job = {**job, "pct": max(job.get("pct") or 0, (self.job or {}).get("pct") or 0)} if job else job   # (the bar never goes back)
         kept[age, sex] = out
@@ -6067,8 +6067,8 @@ class Planner:
                 log.info("3D faces: what Sims can do together couldn't be kept: %s", e)
         return out
 
-    def _make_studio_lists(self, age, sex, job):
-        """(_studio_lists' lists, whether every one could be made), worked out from the game's animations."""
+    def _make_sim_lists(self, age, sex, job):
+        """(_sim_lists' lists, whether every one could be made), worked out from the game's animations."""
         out, whole = {}, True
         at, total = 0, (2 * len(PAIRS) + 2 * len(COUPLE_POSES) if age in (2, 3, 4) else 0) + len(OBJECT_POSES)
         start = (job or {}).get("pct") or 0

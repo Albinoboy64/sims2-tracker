@@ -1487,6 +1487,45 @@
         await api("/api/studio/photosim/delete", {id: made.id});
       }
     });
+    await check("8.38: a photo Sim just saved closes without asking; a change since, of any kind Save keeps, asks", async () => {
+      const made = await api("/api/studio/photosim", {sim: {name: "Rana", sex: "f", fit: {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "black"}});
+      const x = () => q("#scDialog [data-sc-dlg-close]");
+      try {
+        await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+        const ps = (await api("/api/studio/photosims")).sims.find(v => v.id === made.id);
+        // as the window holds one it made itself: what the tracker leaves out when it saves is still there, empty
+        StudioScene.photoDialog({...ps, makeup: {}, acc: {}, beard: null});
+        await until(() => q("#scPhBody"), "the window");
+        ok(!/changed them since/.test(q("#scDialog").textContent), "opened as saved: nothing changed");
+        const body = q("#scPhBody"); body.value = "fit"; body.dispatchEvent(new Event("change", {bubbles: true}));
+        x().click();
+        ok(/latest changes aren't saved/.test(q("#scPhLeave")?.textContent || ""), "a change of body shape asks first");
+        q("#scPhSave").click();
+        await until(() => !q("#scPhLeave"), "Save answers the question");
+        await until(() => q("#scPhSave") && !/changed them since/.test(q("#scDialog").textContent), "saved, so nothing has changed since");
+        eq((await api("/api/studio/photosims")).sims.find(v => v.id === made.id).body, "fit", "and it was kept");
+        x().click();
+        ok(q("#scDialog").hidden, "closed without asking");
+      } finally {
+        if (q("#scDialog [data-sc-dlg-close]")) { q("#scDialog [data-sc-dlg-close]").click(); q("#scPhLeaveGo")?.click(); }
+        await closeScene();
+        await api("/api/studio/photosim/delete", {id: made.id});
+      }
+    });
+    await check("8.38: Scene opened with a household chosen starts with them, or offers to when a scene is already there", async () => {
+      const S = StudioScene.state, sims = data.sims.filter(s => !s.dead && !s.gone && !s.species).slice(0, 2);
+      const near = {guids: [sims[0].guid], name: "the Test household"};
+      try {
+        await Studio.scene({guids: [sims[1].guid]}); await until(() => sceneOpen() && S.scene.sims.length === 1, "a scene with somebody else");
+        await closeScene();
+        await Studio.scene({near});
+        await until(() => qa("button").some(b => b.textContent === "New scene with the Test household"), "the offer");
+        eq(S.scene.sims.map(r => r.guid), [sims[1].guid], "the scene there stays as it was");
+        qa("button").find(b => b.textContent === "New scene with the Test household").click();
+        await until(() => S.scene.sims.length === 1 && S.scene.sims[0].guid === sims[0].guid, "a new one with them");
+        await closeScene();
+      } finally { await closeScene(); }
+    });
     await check("8.38: a wait's words become a progress bar, with its share done when there is one", async () => {
       const el = document.createElement("div");
       waitText(el, "Comparing the outfits (slower the first time): 40%");

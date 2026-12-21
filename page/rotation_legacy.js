@@ -47,7 +47,7 @@ function renderPicturesPanel() {
       + `<p class="hint">Select a photo to see it larger, then use ← and → to go through them. To add photos to a note, open a Sim or household, go to <b>Notes</b> and select <b>Add photos</b>.</p>`
     : `<div class="empty"><h2>No photos yet</h2>Take snapshots in the game (the camera in Live mode, or Storytelling mode) and save. They appear here automatically.</div>`;
 }
-$("#picsBtn").onclick = () => hasData() && openPanel({kind: "pictures"});
+$("#picsBtn").onclick = () => hasData() && openPanel({kind: "pictures", fam: lookFam(() => true) || null});
 
 /* ================= rotation ================= */
 /* Everything here is worked out by the tracker (see Store.rotation in db.py): rounds start and

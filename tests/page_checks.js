@@ -4164,6 +4164,54 @@
       } finally { window.api = real; localStorage.setItem("s2t.healthHidden", JSON.stringify(hidden)); delete healthLines[current]; healthRail(); closePanel(true); }
     });
 
+    await check("8.38: the side bar's tools start on the household or Sim that's open, and only on one the player chose", async () => {
+      const keepFaces = store.get("facesLast", {}), geo = MAP.geo, was = {area: MAP.area, sel: MAP.sel, states: MAP.states, idx: MAP.idx, hood: MAP.hood};
+      try {
+        await closeAll();
+        eq(lookingAt(), null, "nothing open, nothing to follow");
+        const able = f => f.household && f.lot && f.members.some(g => f3dAble(simsByGuid().get(g) || {dead: true}));
+        const [f, other] = data.families.filter(able);
+        ok(f, "a household to look at");
+        const inF = g => f.members.includes(g);
+        // a household's page
+        for (const [btn, look, what] of [["#facesBtn", () => inF(panel.a), "Faces"], ["#relBtn", () => String(panel.relFam) === String(f.id), "Relationships"],
+                                         ["#recentBtn", () => String(panel.feedFam) === String(f.id), "the Timeline"], ["#picsBtn", () => panel.fam == null || panel.fam === f.id, "the Album"]]) {
+          openPanel({kind: "family", id: f.id}); await settle();
+          q(btn).click(); await settle();
+          ok(look(), `${what} didn't start on the open household`);
+        }
+        // then from one to the next: Relationships' household goes with you to Faces
+        openPanel({kind: "rels", relFam: f.id}); await settle();
+        q("#facesBtn").click(); await settle();
+        ok(inF(panel.a), "Faces from Relationships' household");
+        // a Sim's page
+        const g = f.members.find(x => f3dAble(simsByGuid().get(x) || {dead: true}));
+        openPanel({kind: "sim", guid: g, tab: "overview"}); await settle();
+        q("#facesBtn").click(); await settle();
+        eq(panel.a, g, "Faces from a Sim's page");
+        openPanel({kind: "sim", guid: g, tab: "overview"}); await settle();
+        q("#treeBtn").click(); await settle();
+        eq(treeFocus, g, "the family tree from a Sim's page");
+        await closeAll();
+        // Faces opened with nobody chosen picks someone itself: that isn't carried on
+        store.set("facesLast", {});
+        q("#facesBtn").click(); await settle();
+        eq(lookingAt(), null, "the tracker's own pick isn't the player's");
+        q("#relBtn").click(); await settle();
+        eq(panel.relFam, "", "Relationships shows everyone");
+        await closeAll();
+        // a lot chosen on the map, newer than the window open over it
+        openMap(); await until(() => mapOpen() && !/Reading the map/.test(q("#mapSide").textContent), "the map"); await settle();
+        const put = x => { MAP.geo = {main: {lots: [{id: x.lot, type: 0, name: "Here"}]}}; MAP.area = "main"; MAP.states = [{lots: {}, homes: {[x.lot]: [x.id, x.name, x.members]}}]; MAP.idx = 0; MAP.sel = x.lot; MAP.newer = true; };
+        put(f);
+        q("#facesBtn").click(); await settle();
+        ok(inF(panel.a), "Faces from the lot chosen on the map");
+        if (other) { put(other); eq(lookingAt().fam.id, other.id, "a lot chosen after that comes first"); }
+        put(f); closePanel(true);
+        eq([lookScene().near.lot, lookScene().near.name], [f.lot, `the ${f.name} household`], "Scene is told who and where");
+      } finally { store.set("facesLast", keepFaces); await closeAll(); Object.assign(MAP, was, {geo, newer: false}); }
+    });
+
     await check("8.37 interface items 11, 12, 13, 15: one Since card, no count on Rotation, quiet row buttons, Faces opens on a Sim", async () => {
       const keepFaces = store.get("facesLast", {}), keepOffer = store.get("colsOffered", false);
       try {

@@ -115,7 +115,7 @@
     if (was) return was.querySelector("#scPhLeaveKeep")?.focus();
     const ask = document.createElement("div");
     ask.className = "banner"; ask.id = "scPhLeave"; ask.setAttribute("role", "alert");
-    ask.innerHTML = `⚠ <div><b>Close without saving?</b> This Sim isn't saved yet.<div class="sc-tools"><button type="button" class="btn small primary" id="scPhLeaveKeep">Keep working</button><button type="button" class="btn small" id="scPhLeaveGo">Close</button></div></div>`;
+    ask.innerHTML = `⚠ <div><b>Close without saving?</b> ${ph.id ? "Your latest changes aren't saved." : "This Sim isn't saved yet."}<div class="sc-tools"><button type="button" class="btn small primary" id="scPhLeaveKeep">Keep working</button><button type="button" class="btn small" id="scPhLeaveGo">Close</button></div></div>`;
     box.querySelector(".sc-dlg-head").after(ask);
     ask.querySelector("#scPhLeaveKeep").onclick = () => { ask.remove(); box.querySelector("[data-sc-dlg-close]")?.focus(); };
     ask.querySelector("#scPhLeaveGo").onclick = () => closeDialog();

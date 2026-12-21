@@ -653,7 +653,7 @@ function openPanel(p) {
   if (p.kind === "rotation") store.set("startRotation", true);   // (8.37) and "See who's next"
   if (p.kind === "faces" || p.kind === "baby") store.set("startStudio", true);   // and "Try Studio"
   if (panel !== p) $("#dBody").scrollTop = 0;   // (8.35) a new panel starts at its top, not where the last one was (Back puts it back)
-  panel = p; panelDirty = false; panelStale = false;
+  panel = p; panelDirty = false; panelStale = false; MAP.newer = false;
   document.body.classList.add("panel-open");
   document.body.classList.toggle("set-open", p.kind === "settings");
   document.body.classList.toggle("today-page", p.kind === "today");   // (Phase 5) Today fills the main area, beside the side bar

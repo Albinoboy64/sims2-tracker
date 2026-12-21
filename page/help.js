@@ -151,7 +151,7 @@ const HELP = [
 
   {id: "hgStudio", name: "Studio", pages: [
     {id: "faces", t: "How do I see a Sim in 3D?", b: `
-      <p>Open <b>Faces</b> (key F), or press <b>See in 3D</b> on a Sim's page: any Sim, baby to elder, as the game saved them, with their own hairstyle and outfit when the game kept them. Pets are in the list too, with their own coats.</p>
+      <p>Open <b>Faces</b> (key F), or press <b>See in 3D</b> on a Sim's page: any Sim, baby to elder, as the game saved them, with their own hairstyle and outfit when the game kept them. Pets are in the list too, with their own coats. With a house chosen on the <b>Map</b>, or a Sim's or household's page open, Faces starts with them, and so do Scene, Babies, Family tree, Relationships, Find a partner, the Timeline and the Album.</p>
       <p>Choose a second Sim under <b>Beside them</b>, or <b>Whole household</b> for everyone in the Sim's household. Beside the faces are <b>Clothes</b>, <b>Expression</b> and <b>Head</b>, <b>Save picture</b>, and under <b>More</b>, <b>Create-a-Sim view</b> and <b>Real sizes</b>. Drag a face, or use the arrow keys on it, to turn them all.</p>
       <p><b>Bigger view</b> (or a double-click on a face) shows one face big: drag to turn and tilt it, scroll or use <b>+</b> and <b>−</b> to zoom, <b>Home</b> for the starting view and <b>F</b> to fit, as in every 3D view; play a face animation, or choose <b>Whole body</b> for the Sim head to toe, in one of the game's poses or playing one of its animations. Pets can sit, lie down and play the game's pet animations there. With two Sims, <b>Their children</b> opens Babies with them.</p>`}]},
 

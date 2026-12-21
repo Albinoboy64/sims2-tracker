@@ -70,7 +70,7 @@
   drawIcons(group);
   KEYS.d = "sceneBtn";   // (D was the old Birthdays button, a Rotation tab since 7.37)
   $("#bdayBtn")?.removeAttribute("aria-keyshortcuts");
-  $("#sceneBtn").onclick = () => { if (data) Studio.scene({}); };
+  $("#sceneBtn").onclick = () => { if (data) Studio.scene(lookScene()); };   // (8.38: offers whoever's open)
   // (1.07) Videos: the video editor, in Studio's window over Scene
   group.insertAdjacentHTML("beforeend", `<button class="rail-item" id="videosBtn" type="button" data-also="video editor film movie music video" title="Put clips, pictures, titles and music together into a video">`
     + `<span class="ic-slot" data-ic="video" aria-hidden="true"></span><span class="lbl">Videos</span></button>`);

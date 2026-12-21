@@ -76,23 +76,40 @@
       if (prev) toast("Started a new scene.", false, 0, {action: {label: "Back to the last one", run: () => openDoc(prev.doc, prev.id)}});
       return;
     }
-    if (S.scene?.hood === current) { shell(); S.viewKey = ""; await freshen(); return refresh(); }   // (back to the one open before)
+    // (8.38) opened with a Sim, a household or their lot chosen in the tracker: an empty scene starts with them; one
+    // with something in it stays as it was, with a button to start one with them
+    const near = !S.quiet && opts.near?.guids?.length ? opts.near : null, away = () => near && near.guids.some(g => !S.scene.sims.some(r => r.guid === g));
+    const offer = () => toast("Your last scene, as you left it.", false, 10000, {action: {label: `New scene with ${near.name}`, run: () => startWith(near)}});
+    if (S.scene?.hood === current) {   // (back to the one open before)
+      shell(); S.viewKey = ""; await freshen(); await refresh();
+      if (S.open && away()) return S.scene.sims.length || S.scene.items.length || S.scene.lot || S.scene.room ? offer() : startWith(near);
+      return;
+    }
     // the last scene, as it was left (kept every few seconds, so it survives a crash too)
     let last = null;
     try { last = await api("/api/studio/autosave"); } catch {}
     if (!S.open) return;
     if (last?.error) toast(last.error, true);
     if (last?.scene && last.scene.hood === current && (last.scene.sims.length || last.scene.items.length)) {
-      if (await openDoc(last.scene)) { S.dirty = true; if (!S.quiet) toast("Your last scene, as you left it.", false, 10000, {action: {label: "New scene", run: () => newScene()}}); }   // (8.37, item 25)
+      if (await openDoc(last.scene)) { S.dirty = true; if (away()) offer(); else if (!S.quiet) toast("Your last scene, as you left it.", false, 10000, {action: {label: "New scene", run: () => newScene()}}); }   // (8.37, item 25)
     } else {
       await openDoc(blank(), "", true);
       // (Part 9) the last scene is another neighbourhood's: said, with a way back, before a new one takes its place
-      const away = last?.scene?.hood && last.scene.hood !== current && (last.scene.sims?.length || last.scene.items?.length) && hoods.find(x => x.id === last.scene.hood);
-      if (away && S.open && !S.quiet) toast(`Your last scene is in ${away.name}.`, false, 0, {action: {label: "Open it", run: () => openDoc(last.scene)}});
+      const other = last?.scene?.hood && last.scene.hood !== current && (last.scene.sims?.length || last.scene.items?.length) && hoods.find(x => x.id === last.scene.hood);
+      if (near && S.open) await startWith(near);
+      else if (other && S.open && !S.quiet) toast(`Your last scene is in ${other.name}.`, false, 0, {action: {label: "Open it", run: () => openDoc(last.scene)}});
       // (phase 3.3) a new scene while the game plays a household here starts with them, on their lot
       else if (S.open && !S.quiet) { const hh = await playedHousehold(); if (hh && S.open && !S.scene.sims.length) await bringPlayed(hh); }
     }
     liveReading(); LV.asking?.then(() => { if (S.open) sideAndTop(); });   // (phase 3.3: what the game is doing, under Light)
+  }
+  // (8.38) a new scene with who was chosen in the tracker, on their lot when that was chosen on the map
+  async function startWith(near) {
+    if (near.lot == null) return open({guids: near.guids});
+    const prev = S.scene && (S.scene.sims.length || S.scene.items.length) ? {doc: sceneDoc(), id: S.id} : null;
+    if (!await openDoc(blank())) return;
+    await bringPlayed({name: near.name, guids: near.guids.filter(g => sceneAble(whoOf(g))), lot: near.lot, lotName: String(near.lotName || ""), selected: null});
+    if (prev && S.open) toast("Started a new scene.", false, 0, {action: {label: "Back to the last one", run: () => openDoc(prev.doc, prev.id)}});
   }
   // (Part 9) Scene opened again on the scene still in memory: a Sim whose neighbourhood was read again since (saved in
   // the game) is fetched again, keeping their pose where it still fits them

@@ -540,7 +540,7 @@ $("#dBody").addEventListener("click", e => {
   }
 });
 $("#dBody").addEventListener("change", e => { if (e.target.id === "feedFam" && panel?.kind === "recent") { panel.feedFam = e.target.value; panel.feedLimit = 120; Promise.resolve(renderRecentPanel()).then(() => refocus("#feedFam")); } });
-$("#recentBtn").onclick = () => hasData() && openPanel({kind: "recent"});
+$("#recentBtn").onclick = () => hasData() && openPanel({kind: "recent", feedFam: lookFam()});
 
 /* ---------- birthdays ---------- */
 function upcomingBirthdays() {
@@ -909,8 +909,8 @@ function ccHtml(r) {
 $("#drawer").addEventListener("click", e => { if (e.target.closest("#ccAll") && panel?.kind === "health") openCc(); });
 document.addEventListener("click", e => { if (e.target.closest("[data-sims-cc-open]") && data) openCc(undefined, "ccSims"); });
 $("#guidesBtn").onclick = () => hasData() && openPanel({kind: "guides", tab: "graves"});
-$("#partnerBtn").onclick = () => hasData() && openPanel({kind: "match"});
+$("#partnerBtn").onclick = () => hasData() && openPanel({kind: "match", ...lookSingle()});
 document.addEventListener("click", e => { if (e.target.closest?.("[data-stats-partner]") && data) openPanel({kind: "match"}); });
-$("#babyBtn").onclick = () => hasData() && openPanel({kind: "baby"});
-$("#facesBtn").onclick = () => hasData() && openPanel({kind: "faces"});
+$("#babyBtn").onclick = () => hasData() && openPanel({kind: "baby", ...lookPair()});
+$("#facesBtn").onclick = () => hasData() && openPanel({kind: "faces", a: lookSim(x => x.species || f3dAble(x))});
 

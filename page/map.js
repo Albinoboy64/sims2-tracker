@@ -291,6 +291,7 @@ $("#mapOut").onclick = () => zoomAt(1 / VIEW_STEP);
 $("#mapFit").onclick = fitMap;
 window.addEventListener("resize", () => { if (mapOpen() && MAP.whole) fitMap(); });   // (8.35) zoomed in: left as it is
 function selectLot(id) {
+  MAP.newer = true;   // (looking.js: chosen after any window over the map)
   MAP.sel = id;   // clicking the chosen lot again keeps it chosen ("‹ All lots" in the side panel goes back)
   drawLots(); renderMapSide();
   const h = $("#mapSide h2");   // (8.35) the keyboard goes to the lot's details beside the map (lots aren't Tab stops)
@@ -496,7 +497,7 @@ function closeMap(stay) {   // stay: leave the keyboard where it is (a neighbour
   mapReturn = null;
 }
 $("#mapClose").onclick = closeMap;
-$("#mapBtn").onclick = () => openMap();
+$("#mapBtn").onclick = () => openMap(hasData() && panel ? lookingAt()?.lot : null);   // (8.38: the lot of whoever's open)
 /* Save the map (land, lots and their names) as a picture. */
 async function mapPng() {
   const g = MAP.geo[MAP.area], base = MAP.base[MAP.area], btn = $("#mapPng");

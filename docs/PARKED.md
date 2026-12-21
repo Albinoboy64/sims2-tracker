@@ -19,6 +19,10 @@ Everything waiting here went out in 7.84 to 8.37 (21 Dec 2026).
 - A Sim from a photo: a photo with a long file name no longer spreads over the Sim beside it.
 - Progress bars in place of plain "Loading" and "Comparing" words across Studio, with a percentage wherever the tracker
   knows it. Scene's first Sim is quicker from the second start on.
+- A Sim from a photo: once saved, the window closes without asking and no longer says you've changed them.
+- Tools open on what you're looking at. With a house chosen on the map, or a Sim's or household's page open, Faces,
+  Babies, Family tree, Relationships, Find a partner, the Timeline and the Album start with them, and Map opens on
+  their lot. Scene starts with them, on their lot when it was chosen on the map, or offers to if you have a scene there.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 

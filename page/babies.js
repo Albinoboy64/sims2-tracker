@@ -504,7 +504,10 @@ function renderBabyPanel() {
   if (able.length < 2) { $("#dBody").innerHTML = `<div class="empty"><h2>No genes to work with yet</h2>The tracker reads each Sim's genes from your save. Save in the game and try again.</div>`; return; }
   // Couples living in your households, for quick picks
   const couples = babyCouples(able);
-  if (!panel.a || !sims.get(panel.a)) [panel.a, panel.b] = couples[0] ? [couples[0][0].guid, couples[0][1].guid] : [able[0].guid, able[1].guid];
+  if (!panel.a || !sims.get(panel.a)) {
+    [panel.a, panel.b] = couples[0] ? [couples[0][0].guid, couples[0][1].guid] : [able[0].guid, able[1].guid];
+    panel.own = panel.a;   // (the tracker's pick, see looking.js)
+  }
   const A = sims.get(panel.a), B = sims.get(panel.b);
   const optsIn = list => list.map(x => opt(x.guid, `${fullName(x)} · ${x.age}${x.family_bin ? " · Family Bin" : ""}`, false)).join("");
   const pick = (id, sel) => `<select id="${id}">`
