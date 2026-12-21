@@ -90,6 +90,8 @@ heading.
   - The record before each change is kept as `manifest.json.bak`.
   - A damaged manifest stops saving and Undo; it's never written over.
   - Undo moves a file out of Downloads (never deletes it) and leaves a changed file alone.
+  - Put it back (Changes to your game) saves an undone file's kept copy again through `MadeFolder.save`, only if
+    its hash still matches the record, checked as new (`made_put_back`, `PUT_BACK_KINDS`).
 - **Checked twice.** `studio/cc_check.py` checks every package in memory before writing and again from the disk.
   Never skip it or loosen it to make something pass.
 - **Layout.**

@@ -449,6 +449,7 @@ PLACES = ("downloads", "savedsims", "music", "lotcatalog")   # where a made file
 #   (0.73b) SavedSims, (0.76) a station's folder in the game's Music folder (a song), or (Phase 6) the lot bin
 LOT_FILE = re.compile(r"cx_(\d{8})\.package", re.I)   # (Phase 6: a bin lot's file name, r12; never cx_Character_...)
 MAX_LOTS = 9999
+MAX_PUT_BACK = 64 * 1024 * 1024   # (8.37: the largest kept copy Put it back reads; the gate refuses more than 16 MB compressed)
 KINDS = ("recolour", "furniture", "makeup", "eyes", "skin", "hairstyle", "covering", "lot", "table", "decor", "accessories")    # (0.77) what a made file in Downloads is, where the record says (none:
 #   older records; "furniture" from stage 1 of Make for the game, "makeup" and "eyes" from stage 2, "skin" from Phase 4b
 #   group 3, which cc_check holds back until its game test); "table": a made table, Phase 6 stage 5; "decor": decor
@@ -809,6 +810,43 @@ class MadeFolder:
             rec["undone"] = {"when": round(time.time()), "kept": os.path.relpath(dest, self.home)}
             self._write_manifest(m, "record the undo")
             return rec
+
+    def _undone_rec(self, m, file_name, place):
+        return next((r for r in reversed(m["made"]) if r["file"] == file_name and r.get("place", "downloads") == place
+                     and isinstance(r.get("undone"), dict) and isinstance(r["undone"].get("kept"), str)
+                     and not r["undone"].get("back")), None)
+
+    def undone_bytes(self, file_name, place="downloads"):
+        """(8.37, item 27) Put it back: (a copy of the record, the bytes) of a file Undo moved into the data folder, for
+        the caller to save again through save() (checked twice and against the game as if new). Raises Refused when
+        there's no kept copy, or it has changed since. Nothing is moved or written here."""
+        if not isinstance(file_name, str) or not _good_name(file_name) or place != "downloads":
+            raise Refused("Couldn't put it back: the tracker has no copy of it kept.")
+        with self._locked("put it back"):
+            rec = self._undone_rec(self.manifest(), file_name, place)
+            if rec is None:
+                raise Refused("Couldn't put it back: the tracker has no copy of it kept.")
+            root = os.path.join(self.home, "undone")
+            path = os.path.normpath(os.path.join(self.home, rec["undone"]["kept"]))
+            if not path.startswith(root + os.sep) or os.path.basename(path) != file_name or not os.path.isfile(path):
+                raise Refused("Couldn't put it back: its kept copy isn't there any more.")
+            try:
+                with open(path, "rb") as f:
+                    raw = f.read(MAX_PUT_BACK + 1)
+            except OSError as e:
+                raise Refused(f"Couldn't put it back: its kept copy couldn't be read ({e.strerror or e}). Try again.") from None
+            if len(raw) > MAX_PUT_BACK or hashlib.sha256(raw).hexdigest() not in {rec["sha256"], rec.get("sha256_on_disk")}:
+                raise Refused("Couldn't put it back: its kept copy has changed since Undo, so it was left alone.")
+            return dict(rec), raw
+
+    def note_put_back(self, file_name, new_file, place="downloads"):
+        """(8.37) Note on the undone record that it was put back, as `new_file`, so it isn't offered again."""
+        with self._locked("record putting it back"):
+            m = self.manifest()
+            rec = self._undone_rec(m, file_name, place)
+            if rec is not None:
+                rec["undone"]["back"] = {"when": round(time.time()), "file": new_file}
+                self._write_manifest(m, "record putting it back")
 
 
 def _lock_file(f, on):

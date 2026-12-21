@@ -324,11 +324,11 @@
   }
   function madeList() {
     if (L.madeErr) return `<div id="lmMade">${errP(L.madeErr)}</div>`;
-    if (!L.made.length) return `<div id="lmMade">${say("Nothing yet. Lots you put in the lot bin are listed here, with Undo for each.")}</div>`;
+    if (!L.made.length) return `<div id="lmMade">${say("Nothing yet. Lots you put in the lot bin are listed here.")}</div>`;
     return `<div id="lmMade"><ul class="sc-songs">${L.made.map((r, i) => `<li>${esc(r.what)} <span class="hint">${esc(r.made ? vDate(r.made) : "")}</span>`
       + `${r.state === "saved" ? "" : ` <span class="hint">(not saved properly: Undo takes it out)</span>`}`
-      + ` <button type="button" class="btn small" data-lm-undo="${i}" title="Takes it out of the lot bin; nothing is deleted"${L.busy ? " disabled" : ""}>Undo</button></li>`).join("")}</ul>`
-      + say("Undo takes a lot out of the lot bin. Lots you've already placed in a neighbourhood stay there.") + `</div>`;
+      + `</li>`).join("")}</ul>`
+      + `<p class="hint">To take one out of the lot bin, use Changes to your game, where Undo is for everything the tracker put in. Lots you've already placed in a neighbourhood stay there. <button type="button" class="btn small" data-studio-changes>Changes to your game</button></p></div>`;
   }
 
   // ---------------------------------------------------------------- the main screen
@@ -435,7 +435,7 @@
   }
   async function familyPut() {
     const sims = Object.entries(FAM.pick).map(([id, age]) => ({id, age}));
-    if (!confirm(`Put “${L.name.trim() || "My lot"}” in the lot bin and ${plural(sims.length, "photo Sim", "photo Sims")} in the game? The game must be closed. Undo all takes them out again.`)) return;
+    if (!await window.ask({title: "Put the lot and family in the game?", html: `<p>“${esc(L.name.trim() || "My lot")}” goes in the lot bin and ${plural(sims.length, "photo Sim", "photo Sims")} in the game. The Sims 2 must be closed. Undo all takes them out again.</p>`, ok: "Put them in the game"})) return;   // (8.37, item 26: the tracker's own box)
     FAM.busy = L.busy = true; FAM.err = ""; draw();
     let r;
     try { r = await api("/api/studio/lots/family", {...ask(), sims}); } catch (e) { r = {error: couldnt("put them in the game", e)}; }
@@ -589,7 +589,7 @@
     if (L.open) draw();
   }
   async function put() {
-    if (!confirm(`Put “${L.name.trim() || "My lot"}” in the lot bin? The game must be closed. Undo takes it out again.`)) return;
+    if (!await window.ask({title: "Put it in the lot bin?", html: `<p>“${esc(L.name.trim() || "My lot")}” goes in the lot bin. The Sims 2 must be closed. Undo in Changes to your game takes it out again.</p>`, ok: "Put in the lot bin"})) return;
     L.busy = true; L.err = ""; draw();
     try {
       const r = await api("/api/studio/lots/put", ask());
@@ -612,24 +612,20 @@
     }
     if (L.open) draw();
   }
-  async function undo(i) {
-    const r0 = L.made[i];
-    if (!r0) return;
-    L.busy = true; draw();
-    try {
-      const r = await api("/api/studio/lots/undo", {hood: L.hood, file: r0.file});
-      if (r.error) toast(r.error, true); else toast("Taken out of the lot bin");
-    } catch (e) { toast(couldnt("undo it", e), true); }
-    L.busy = false;
-    await load();
-  }
   function choose(tw, td, carried = false) {   // (a template's size: the plan is it turned, see toLot)
     const w = td, d = tw;
-    if (!carried && anyBuilt() && (w !== L.w || d !== L.d) && !confirm("A new size clears the walls and rooms drawn on this lot. Change the size?")) return draw();
+    if (!carried && anyBuilt() && (w !== L.w || d !== L.d)) {   // (8.37, item 26: the tracker's own box; nothing changes until yes)
+      window.ask({title: "Change the size?", html: "<p>A new size clears the walls and rooms drawn on this lot.</p>", ok: "Change the size", danger: true})
+        .then(yes => { if (!L.open) return; if (!yes) return draw(); resize(w, d); if (L.planId) keepSoon(); });
+      return draw();
+    }
+    resize(w, d);
+    if (L.planId && !carried) keepSoon();   // (8.37: a kept lot is kept again at its new size, cleared)
+  }
+  function resize(w, d) {
     L.w = w; L.d = d; L.ground = new Set();
     L.up = [newStorey(), newStorey()]; L.level = 0; L.sup = null; L.roofs = []; L.things = []; L.hist = []; L.fut = []; L.note = ""; L.check = null;
     draw(); preview(); later3d();
-    if (L.planId && !carried) keepSoon();   // (8.37: a kept lot is kept again at its new size, cleared)
   }
 
   // ---------------------------------------------------------------- the builder (stage 3)
@@ -762,9 +758,9 @@
   async function buildingBuild(turn) {
     const b = B.list?.find(x => x.id === B.pick);
     if (!b) return;
-    if (anyBuilt() && !B.made && !confirm("Building it replaces the walls and rooms drawn so far. Go ahead?")) return;
+    if (anyBuilt() && !B.made && !await window.ask({title: "Build it over your lot?", html: "<p>Building it replaces the walls and rooms drawn so far.</p>", ok: "Build it", danger: true})) return;
     // (8.37) Turn it builds it again: changes made since Build it are lost, so it asks first
-    if (B.made && B.madeAt && JSON.stringify(planNow()) !== B.madeAt && !confirm("Turning it builds it again, without the changes you've made since. Turn it anyway?")) return;
+    if (B.made && B.madeAt && JSON.stringify(planNow()) !== B.madeAt && !await window.ask({title: "Turn it?", html: "<p>Turning it builds it again, without the changes you've made since.</p>", ok: "Turn it", danger: true})) return;
     B.busy = true; B.err = ""; draw();
     let r;
     const {outline, holes, levels, height, roof, kind} = b;
@@ -1884,7 +1880,7 @@
     L.check = null; L.note = ""; draw(); later(); keepSoon();   // (8.37: an undo is kept like any other change)
   }
   function wire(box) {
-    box.addEventListener("click", e => {
+    box.addEventListener("click", async e => {
       const t = e.target.closest("button");
       if (!t || t.disabled) return;
       const ds = t.dataset;
@@ -1942,7 +1938,6 @@
         L.err = "Your game has no lot templates to start from."; return draw();
       }
       if (ds.lmSize) { const [w, d] = ds.lmSize.split("x").map(Number); return choose(w, d); }
-      if (ds.lmUndo) return undo(+ds.lmUndo);
       if (ds.lmPlan) return carryOn(ds.lmPlan);
       if (ds.lmForget) return forget(ds.lmForget);
       if (ds.lmShare) return window.Studio?.share("lot", [ds.lmShare]);
@@ -1974,7 +1969,8 @@
         if (!L.w || !anyBuilt() || typeof Studio?.scene !== "function") return;
         const {hood, ...made} = ask();
         made.key = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-        close();
+        await close();
+        if (L.open) return;
         return Studio.scene({madeLot: made});
       }
       if (t.id === "lmThingTurn") { L.thingDir = TURN_NEXT[L.thingDir]; return draw(); }   // (8.37: shown at once)
@@ -2109,7 +2105,7 @@
   let resizeT = 0;
   const onResize = () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (L.open && L.start) plan(); }, 150); };
   async function open(opts = {}) {
-    if (L.open) { close(); if (L.open) return; }   // (8.35: a No to closing over a lot that couldn't be kept)
+    if (L.open) { await close(); if (L.open) return; }   // (8.35: a No to closing over a lot that couldn't be kept)
     Object.assign(L, {open: true, hood: opts.hood || (typeof current !== "undefined" ? current : "") || "", start: null, sizes: [], made: [], kind: "home", w: 0, d: 0, scanSay: "", scanBad: false, health: null,
                       focus: opts.lot ? {id: opts.lot.id ?? null, name: opts.lot.name || ""} : null,
                       name: "", desc: "", picture: "", check: null, busy: false, err: "", madeErr: "",
@@ -2135,11 +2131,14 @@
       if (row) { await historyOpen(row.id); $l("#lmHist")?.scrollIntoView({block: "start"}); }
     }
   }
-  function close() {
-    if (!L.open) return;
-    if (keepErr) {   // (8.35: the last keep failed, so closing loses those changes)
-      if (!confirm("This lot couldn't be kept, so your latest changes are only on this screen. Close the Lot maker anyway?")) return;
-      keepErr.remove?.(); keepErr = null;
+  async function close() {
+    if (!L.open || L.asking) return;
+    if (keepErr) {   // (8.35: the last keep failed, so closing loses those changes; 8.37: the tracker's own box)
+      L.asking = true;
+      const yes = await window.ask({title: "Close the Lot maker?", html: "<p>This lot couldn't be kept, so your latest changes are only on this screen.</p>", ok: "Close anyway", no: "Stay", danger: true});
+      L.asking = false;
+      if (!yes || !L.open) return;
+      keepErr?.remove?.(); keepErr = null;
     }
     if (keepT) keep();   // (a change still waiting to be kept: kept now, as the Lot maker closes)
     L.open = false; L.seq++;

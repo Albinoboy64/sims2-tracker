@@ -3867,10 +3867,12 @@
                     {at: n - 9000, source: "livelink", what: "Live link put in", detail: "", undo: {kind: "livelink"}, undone: null},
                     {at: n - 9900, source: "versions", what: "Here: Put in your game: v2", detail: "", undo: {kind: "versions", hood: current}, undone: null},
                     {at: n - 99999, source: "studio", what: "Song x added to the radio", detail: "", undo: null, undone: n - 9999},
-                    {at: n - 99999, source: "studio", what: "Eye colour: Sea put in the game", detail: "", undo: {kind: "made", route: "/api/studio/recolour/undo", file: "e.package"}, undone: null}];
+                    {at: n - 99999, source: "studio", what: "Eye colour: Sea put in the game", detail: "", undo: {kind: "made", route: "/api/studio/recolour/undo", file: "e.package"}, undone: null},
+                    {at: n - 99999, source: "studio", what: "Colour: Blue put in the game", detail: "", undo: null, undone: n - 999, put_back: {route: "/api/studio/made/putback", file: "b.package"}}];
       window.api = async (p, b) => p.startsWith("/api/gamechanges?") ? {changes: list, game: false}
         : p === "/api/studio/recolour/undo" && b.file === "e.package" ? (sent.push([p, b]), b.confirm ? {ok: true} : {ask: true, count: 3, sims: [{name: "Ann <b>", hood: "Pleasantview"}]})
-        : ["/api/studio/recolour/undo", "/api/mods", "/api/gamemods", "/api/ccscan"].includes(p) ? (sent.push([p, b]), p === "/api/mods" ? {restored: 2, differences: []} : p === "/api/gamemods" ? {state: fbState[current]} : {ok: true}) : real(p, b);
+        : p === "/api/studio/made/putback" ? (sent.push([p, b]), {ok: true, file: b.file})
+        : ["/api/studio/recolour/undo", "/api/mods", "/api/gamemods", "/api/ccscan"].includes(p) ? (sent.push([p, b]), p === "/api/mods" ? {restored: 2, differences: []} : p === "/api/gamemods" ? {state: fbState[current]} : {ok: true, put_back: p === "/api/studio/recolour/undo"}) : real(p, b);
       try {
         ok(q("#chgBtn")?.closest(".rail-group")?.contains(q("#verBtn")), "the button sits under Look after");
         q("#chgBtn").click();
@@ -3888,6 +3890,12 @@
         eq(sent[0][0], "/api/studio/recolour/undo", "Studio's own route");
         eq(sent[0][1].file, "r.package", "for that file");
         eq(sent[0][1].hood, hoods.find(h => h.id === current && h.instance === inst).id, "for a neighbourhood of that game");
+        // (8.37, item 27) the message after Undo has Put it back, which saves the kept copy again
+        const back = await until(() => qa("#toast .toast").find(t => /Taken out of the game\. A copy is kept\./.test(t.textContent)), "the message after Undo");
+        [...back.querySelectorAll("button")].find(b => b.textContent === "Put it back").click();
+        await until(() => sent.some(x => x[0] === "/api/studio/made/putback"), "Put it back sent");
+        eq(sent.find(x => x[0] === "/api/studio/made/putback")[1], {hood: sent[0][1].hood, file: "r.package"}, "the same file, the same game");
+        await until(() => qa("#toast .toast").some(t => /Put back as “r”/.test(t.textContent)), "said, by its name");
         // (audit 20 Dec) an eye colour Sims carry names them first: "Taken out" was said while nothing was undone
         await until(() => !q("#ask[open]") && q("#dBody [data-chg-undo='7']") && !q("#dBody [data-chg-undo='7']").disabled, "the list again");
         sent.length = 0;
@@ -3906,6 +3914,12 @@
         q("#askOk").click();
         await until(() => sent.length === 3, "sent again, said yes to");
         eq(sent[2][1].confirm, true, "with the player's yes");
+        // (8.37, item 27) an undone line Studio can save again has Put it back
+        await until(() => q("#dBody [data-chg-back='8']"), "Put it back on the undone line");
+        sent.length = 0;
+        q("#dBody [data-chg-back='8']").click();
+        await until(() => sent.length, "Put it back sent from the list");
+        eq([sent[0][0], sent[0][1].file], ["/api/studio/made/putback", "b.package"], "that line's file");
       } finally { window.api = real; await closeAll(); }
     });
 

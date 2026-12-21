@@ -196,7 +196,7 @@
   function home() {
     const kind = k => { const [cls, word] = STATUS[k.status]; return `<button type="button" class="mk-kind${k.status === "later" ? " dim" : ""}" data-mk-kind="${k.key}"${k.status === "later" ? " disabled" : ""}>`
         + `<b>${esc(k.title)}</b><span>${esc(k.text)}</span>${k.status === "ready" ? "" : `<span class="mk-status ${cls}">${word}</span>`}</button>`; };
-    return `<div class="mk-home"><p class="hint">Choose what to make. Everything is checked before it goes in the game, and each has Undo.</p>`
+    return `<div class="mk-home"><p class="hint">Choose what to make. Everything is checked before it goes in the game, and each has Undo.</p>` + draftsList()
       + GROUPS.map(([head, keys]) => `<h3 class="mk-h">${head}</h3><div class="mk-kinds">${keys.map(key => kind(KINDS.find(k => k.key === key))).join("")}</div>`).join("")
       + `<h3 class="mk-h">You've made</h3>${madeList()}</div>`;
   }
@@ -207,10 +207,10 @@
     return `<div id="mkMade">${[...new Set(M.madeErr)].map(errP).join("")}`
       + (all.length ? all.map(k => `<h4>${k.title}</h4><ul class="sc-songs">${M.made[k.key].map((r, i) => `<li>${esc(k.name(r))}`
           + `${r.made ? ` <span class="hint">${esc(when(r.made))}</span>` : ""}${r.state === "saved" ? "" : ` <span class="hint">(not saved properly: Undo takes it out)</span>`}`
-          + ` <button type="button" class="btn small" data-mk-undo="${k.key}:${i}" title="Takes it out of the game; nothing is deleted"${M.busy ? " disabled" : ""}>Undo</button>`
           + (k.key === "recolours" ? ` <button type="button" class="btn small" data-mk-share="${i}" title="One file to send to a friend with the tracker">Share</button>` : "")
           + ((k.key === "recolours" && r.pack || k.key === "sims") && r.state === "saved" ? ` <button type="button" class="btn small" data-mk-pack="${k.key}:${i}" title="The game's own file, for a friend without the tracker"${M.busy ? " disabled" : ""}>Sims2Pack</button>` : "") + `</li>`).join("")}</ul>`).join("")
-        : say("Nothing yet. What you put in the game is listed here, with Undo for each."))
+        : say("Nothing yet. What you put in the game is listed here."))
+      + (all.length ? `<p class="hint">To take one out again, use Changes to your game: Undo is there for everything the tracker put in. <button type="button" class="btn small" data-studio-changes>Changes to your game</button></p>` : "")
       + sharedList()
       + `<div aria-live="polite">${M.msg}</div></div>`;
   }
@@ -282,7 +282,9 @@
     draw();
   }
 
-  async function choose(item) {
+  async function choose(item, draft = null, draftId = null) {
+    if (M.draftId && draftable()) await keepDraft();   // (8.37: the one being made is kept before another starts)
+    M.draftId = draftId; M.draftSig = "";
     M.item = item; M.plan = null; M.err = ""; M.busy = true; M.pics = null; M.check = null; M.undo = []; M.redo = []; M.dirty = false;
     draw();
     $m("#mkBody").innerHTML = progHtml(null, "Reading how it's made");
@@ -306,6 +308,8 @@
       M.recipes.forEach((r, k) => { if (k !== M.at) r.keep = true; else r.flat = true; });
     }
     M.preset = null;
+    if (draft) { await draftApply(draft); if (!M.open || M.item !== item) return; M.name = draft.name ?? M.name; }
+    M.draftSig = draftSig();   // (nothing to keep until it's changed)
     draw();
     await stage();
     look();
@@ -674,7 +678,9 @@
       if (!t || t.disabled) return;
       const d = t.dataset, r = M.recipes[M.at];
       if (t.id === "mkClose") return close();
-      if (t.id === "mkHome") { if (M.dirty && !confirm("Leave without putting it in the game? What you've made here will be lost.")) return; return home0(); }
+      if (t.id === "mkHome") { if (!await leaveDraft()) return; return home0(); }   // (8.37, item 26: kept as a draft, not lost)
+      if (d.mkDraft) return draftOpen(d.mkDraft);
+      if (d.mkDraftdel) return draftDelete(d.mkDraftdel);
       if (t.id === "mkUndo") return step(true);
       if (t.id === "mkRedo") return step(false);
       if (t.id === "mkCheck" || t.id === "mkCheck2") return runCheck();
@@ -687,7 +693,6 @@
         M.kind = k.as || k.key; M.only = k.as ? k.key : ""; M.from = k.key === "hairstyles" ? "scene" : "game"; M.find = ""; M.item = null; M.plan = null;
         draw(); return loadItems();
       }
-      if (d.mkUndo) return undoMade(d.mkUndo);
       if (d.mkPack) return packMade(d.mkPack);
       if (d.mkShare !== undefined) { const r0 = M.made.recolours?.[+d.mkShare]; return r0 && window.Studio?.share("made", [], [r0.file], M.hood); }
       if (d.mkShput) return putShared(d.mkShput);
@@ -827,10 +832,10 @@
     M.busy = M.putting = false;
     if (got.error) M.msg = errP(got.error);
     else {
-      M.dirty = false; M.made = null;
+      M.dirty = false; M.made = null; draftDone();
       if (got.tone) M.tone = got.tone;
       if (M.onMade && M.item?.key === M.onMadeKey) { try { M.onMade(got); } catch (e) { console.warn("made:", e); } }   // (13 Dec 2026: the photo Sim it was started for wears it; Phase 4b: by the item's key, as the start colour is let go once used)
-      M.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, ${where().replace(/^In /, "in ")}${got.needs ? ` It uses ${got.needs === 1 ? "an item" : got.needs + " items"} from Downloads, which must stay there.` : ""} Undo is under You've made, from All kinds, and in Changes to your game.`)
+      M.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, ${where().replace(/^In /, "in ")}${got.needs ? ` It uses ${got.needs === 1 ? "an item" : got.needs + " items"} from Downloads, which must stay there.` : ""} Undo is in Changes to your game.`)
         + replacedLine(got.replaced_by) + (LOOKS.has(M.kind) && !M.onMade ? `<p><button type="button" class="btn small" id="mkOnPhoto" title="Open a photo Sim's window, where it's listed">Use on a photo Sim…</button></p>` : "");
     }
     if (M.open) draw();
@@ -848,24 +853,6 @@
     const yes = await window.ask({title: "Use on a photo Sim", html, ok: "Open their window"});
     document.removeEventListener("change", on);
     if (yes) window.Studio?.scene({maker: {photo: pick}});
-  }
-  async function undoMade(ref) {
-    const [key, i] = ref.split(":"), k = MADE.find(x => x.key === key), r = M.made[key][+i];
-    if (M.busy) return;
-    M.busy = true; M.msg = progHtml(null, "Taking it out of the game"); draw();
-    try {
-      let got = await api(k.undo, {hood: M.hood, file: r.file});
-      if (got.ask) {   // (an eye colour that Sims carry: rule C, the player sees who first)
-        if (!confirm("Take this eye colour out of the game? These Sims carry it, and their children can inherit it:\n\n"
-        + got.sims.map(x => `${x.name} (${x.hood})`).join("\n") + (got.count > got.sims.length ? `\nand ${got.count - got.sims.length} more` : "")
-        + "\n\nThe game won't have the colour for them any more.")) { M.busy = false; M.msg = ""; return draw(); }
-        got = await api(k.undo, {hood: M.hood, file: r.file, confirm: true});
-      }
-      M.msg = got.error ? errP(got.error) : say(`Taken out of the game: ${k.name(r)}. It's kept in the tracker's data folder.`);
-    } catch (e) { M.msg = errP(/^(Couldn't|Close) /.test(e?.message || "") ? e.message : `Couldn't undo it: ${why(e)}. Try again.`); }
-    M.busy = false;
-    await loadMade();
-    if (M.open) draw();
   }
   // (Phase 6 extra) one made item or saved Sim as a Sims2Pack, saved to the player's downloads; what it needs from
   // Downloads that isn't the tracker's own is named, for the player to send too if they may
@@ -906,17 +893,19 @@
     await loadMade();
     if (M.open) draw();
   }
-  function toScene(what) {
+  async function toScene(what) {
     const sc = window.StudioScene;
-    if (sc?.state?.open && sc.forMaker) { close(); return sc.forMaker(what); }
-    close();
+    if (sc?.state?.open && sc.forMaker) { await close(); if (M.open) return; return sc.forMaker(what); }
+    await close();
+    if (M.open) return;
     window.Studio?.scene?.({hood: M.hood, maker: what});
   }
   function home0() {
     M.kind = ""; M.only = ""; M.item = null; M.plan = null; M.msg = ""; M.paintOn = false; stopTurn();
-    M.view?.close?.(); M.view = null; M.stage = null; M.undo = []; M.redo = []; M.dirty = false;
+    M.view?.close?.(); M.view = null; M.stage = null; M.undo = []; M.redo = []; M.dirty = false; M.draftId = null; M.draftSig = "";
     draw();
     if (!M.made) loadMade().then(() => { if (M.open && !M.kind) draw(); });
+    if (!M.drafts) loadDrafts().then(() => { if (M.open && !M.kind) draw(); });
   }
 
   // ---------------------------------------------------------------- (Phase 6 stage 5) tables from their sizes
@@ -1134,7 +1123,7 @@
     if (!M.open || M.kind !== "tables") return;
     T.busy = false; T.msg = got.error ? errP(got.error) : "";
     if (!got.error && what === "check") T.check = got;
-    if (!got.error && what === "put") { M.made = null; M.dirty = false; T.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Buy mode with the game's tables. Undo is under You've made, from All kinds, and in Changes to your game.`); }
+    if (!got.error && what === "put") { M.made = null; M.dirty = false; T.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Buy mode with the game's tables. Undo is in Changes to your game.`); }
     draw();
   }
 
@@ -1370,7 +1359,7 @@
     if (!M.open || M.kind !== "decor") return;
     D.busy = false; D.msg = got.error ? errP(got.error) : "";
     if (!got.error && what === "check") D.check = got;
-    if (!got.error && what === "put") { M.made = null; M.dirty = false; D.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Buy mode with the game's sculptures. Undo is under You've made, from All kinds, and in Changes to your game.`); }
+    if (!got.error && what === "put") { M.made = null; M.dirty = false; D.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Buy mode with the game's sculptures. Undo is in Changes to your game.`); }
     draw();
   }
   async function decorPhoto(file) {
@@ -1444,9 +1433,107 @@
     });
   }
 
+  // ---------------------------------------------------------------- (8.37, item 26) drafts
+  // What's being made is kept as it's made (<data>/studio/drafts, studio_server.MakerDrafts), so closing the window,
+  // All kinds or the tracker loses nothing: Carry on, on the start screen, opens it again. Colours, walls and floors
+  // only; a draft never goes into the game itself (Put in the game makes it again from the game's files).
+  const DRAFTABLE = new Set(["hair", "clothes", "furniture", "makeup", "eyes", "accessories", "skins", "walls"]);
+  const draftable = () => DRAFTABLE.has(M.kind) && !!(M.item && M.plan);
+  const draftSig = () => draftable() ? `${M.item.key}|${M.ver || 0}|${M.name}|${M.desc}|${M.cost}|${M.small}|${M.genetic}` : "";
+  let draftT = 0, draftRun = null, draftSaid = false;
+  function picData(src) {   // (a picture as PNG where it's see-through anywhere, else a smaller JPEG)
+    const cv = canvasOf(src.width, src.height), g = cv.getContext("2d");
+    g.drawImage(src, 0, 0);
+    const d = g.getImageData(0, 0, cv.width, cv.height).data;
+    for (let i = 3; i < d.length; i += 4) if (d[i] < 255) return cv.toDataURL("image/png");
+    return cv.toDataURL("image/jpeg", 0.9);
+  }
+  function draftOut(pictures = true) {
+    const it = M.item, str = v => typeof v === "string" ? v.slice(0, 200) : "";
+    return {kind: M.kind, only: M.only || "", item: {key: str(it.key), label: str(it.label), who: str(it.who), what: str(it.what), ...(it.sim ? {sim: str(it.sim)} : {})},
+      name: str(M.name), title: str(KINDS.find(k => k.key === (M.only || M.kind))?.title),
+      state: {recipes: JSON.parse(snap()), at: M.at, age: M.age, sex: M.sex, desc: str(M.desc), cost: M.cost, small: !!M.small, genetic: M.genetic,
+              sizes: M.plan?.textures?.map(t => t.size?.slice() || null),
+              pics: M.recipes.map(r => ({img: pictures && r.picture?.img ? picData(r.picture.img.full || r.picture.img) : null,
+                                         paint: r.paint ? r.paint.toDataURL("image/png") : null}))}};
+  }
+  // Keep it now (soon: after 2 s of no changes). Says once if it can't be kept; true when it's kept.
+  async function keepDraft() {
+    clearTimeout(draftT); draftT = 0;
+    if (!draftable()) return true;
+    const sig = draftSig();
+    if (sig === M.draftSig) return true;
+    if (draftRun) await draftRun.catch(() => {});
+    draftRun = (async () => {
+      let got;
+      try { got = await api("/api/studio/make/draft/keep", {draft: draftOut(true), id: M.draftId || null}); }
+      catch (e) {   // (too big with its pictures: kept without them, and said)
+        got = await api("/api/studio/make/draft/keep", {draft: draftOut(false), id: M.draftId || null});
+        if (!draftSaid) { draftSaid = true; toast("Your draft is kept without its pictures: they're too big to keep. Add them again when you carry on.", false, 9000); }
+      }
+      M.draftId = got.id; M.draftSig = sig; M.drafts = null;
+    })();
+    try { await draftRun; return true; }
+    catch (e) { if (!draftSaid) { draftSaid = true; toast(`Couldn't keep a draft: ${why(e)}. What you've made is only on this screen. Try again.`, true); } return false; }
+    finally { draftRun = null; }
+  }
+  const draftSoon = () => { clearTimeout(draftT); if (draftable() && draftSig() !== M.draftSig) draftT = setTimeout(keepDraft, 2000); };
+  const draftTick = () => { if (M.open && !draftT && draftable() && draftSig() !== M.draftSig) draftSoon(); };
+  async function draftDone() {   // (in the game: the draft isn't needed any more)
+    const id = M.draftId;
+    M.draftId = null; M.draftSig = draftSig(); clearTimeout(draftT); draftT = 0; M.drafts = null;
+    if (id) await api("/api/studio/make/draft/forget", {id}).catch(() => {});
+  }
+  async function loadDrafts() {
+    try { M.drafts = (await api("/api/studio/make/drafts.json")).drafts || []; M.draftsErr = ""; }
+    catch (e) { M.drafts = []; M.draftsErr = `Couldn't list your drafts: ${why(e)}. Try again.`; }
+  }
+  function draftsList() {
+    if (!M.drafts?.length && !M.draftsErr) return "";
+    return `<h3 class="mk-h">Carry on</h3>${M.draftsErr ? errP(M.draftsErr) : ""}<ul class="sc-songs mk-drafts">${(M.drafts || []).map(d => d.error ? `<li><span class="hint">${esc(d.error)}</span> <button type="button" class="btn small" data-mk-draftdel="${d.id}">Delete</button></li>`
+      : `<li><b>${esc(d.name || "Untitled")}</b> <span class="hint">${esc(d.title)} · ${esc(vDate(d.saved))}</span>`
+        + ` <button type="button" class="btn small primary" data-mk-draft="${d.id}">Carry on</button> <button type="button" class="btn small" data-mk-draftdel="${d.id}" title="Deletes this draft; you can undo it">Delete</button></li>`).join("")}</ul>`;
+  }
+  async function draftOpen(id) {
+    if (M.busy) return;
+    let got;
+    try { got = await api("/api/studio/make/draft", {id}); }
+    catch (e) { M.msg = errP(`Couldn't open the draft: ${why(e)}. Try again.`); return draw(); }
+    const d = got.draft;
+    M.kind = d.kind; M.only = d.only || ""; M.from = "game"; M.preset = null;
+    await choose(d.item, {...d.state, name: d.name}, id);
+  }
+  async function draftApply(st) {   // (the draft's recipes, pictures and painting on the item just opened)
+    const n = Math.min(M.recipes.length, (st.recipes || []).length);
+    for (let k = 0; k < n; k++) {
+      const r = Object.assign(fresh(), st.recipes[k] || {}), pic = st.pics?.[k] || {};
+      r.paint = null;
+      if (r.picture) {
+        r.picture.img = null;
+        try { if (pic.img) r.picture.img = await picture(await (await fetch(pic.img)).blob()); } catch { r.picture.img = null; }
+        if (!r.picture.img) r.picture = null;
+      }
+      if (pic.paint) {
+        try {
+          const bm = await createImageBitmap(await (await fetch(pic.paint)).blob());
+          r.paint = canvasOf(bm.width, bm.height); r.paint.getContext("2d").drawImage(bm, 0, 0); bm.close?.();
+        } catch { r.paint = null; }
+      }
+      M.recipes[k] = r;
+    }
+    if (Array.isArray(st.sizes) && M.plan) M.plan.textures.forEach((t, k) => { if (Array.isArray(st.sizes[k])) t.size = st.sizes[k].slice(0, 2); });
+    M.at = Math.max(0, Math.min(M.recipes.length - 1, +st.at || 0));
+    if ((M.plan.ages || []).includes(st.age)) M.age = st.age;
+    if (st.sex === "f" || st.sex === "m") M.sex = st.sex;
+    if (typeof st.desc === "string") M.desc = st.desc;
+    if (Number.isFinite(st.cost)) M.cost = st.cost;
+    M.small = st.small !== false;
+    if (typeof st.genetic === "string") M.genetic = st.genetic;
+  }
+
   // ---------------------------------------------------------------- open and close
   async function open(opts = {}) {
-    if (M.open) close(true);
+    if (M.open) await close(true);
     M.open = true; M.hood = opts.hood || (typeof current !== "undefined" ? current : "") || ""; M.preset = opts.start || null; M.onMade = opts.onMade || null; M.onMadeKey = opts.start?.key || null; M.made = null; M.msg = "";
     M.kind = ""; M.only = ""; M.item = null; M.plan = null; M.photo = null; M.paintOn = false; M.undo = []; M.redo = []; M.dirty = false; M.err = ""; M.putting = false;
     M.returnTo = document.activeElement;
@@ -1455,6 +1542,8 @@
     draw();
     M.box.querySelector("#mkClose").focus();
     addEventListener("resize", onResize);
+    M.drafts = null; M.draftId = null; M.draftSig = ""; draftSaid = false;
+    clearInterval(M.draftTick); M.draftTick = setInterval(draftTick, 1500);
     if (opts.start?.kind && opts.start.key) {   // (from Scene: a photo Sim's hairstyle or clothes, in the photo's colour)
       M.kind = opts.start.kind; M.from = "scene";
       return choose({key: opts.start.key, label: opts.start.label || "The chosen part", who: "", file: "", what: opts.start.kind, colour: opts.start.colour});
@@ -1463,15 +1552,42 @@
     if (ko?.key === "tables") { M.kind = "tables"; return loadTables(); }
     if (ko?.key === "decor") { M.kind = "decor"; return loadDecor(); }
     if (ko) { M.kind = ko.as || ko.key; M.only = ko.as ? ko.key : ""; M.from = "game"; draw(); return loadItems(); }
-    await loadMade();
+    await Promise.all([loadMade(), loadDrafts()]);
     if (M.open && !M.kind) draw();
+  }
+  // Before leaving what's being made: kept as a draft; if it can't be, asked (the tracker's own box)
+  async function leaveDraft() {
+    if (M.asking) return false;   // (a question already open: one at a time)
+    M.asking = true;
+    try { return await leaveAsk(); } finally { M.asking = false; }
+  }
+  async function leaveAsk() {
+    if (draftable()) {
+      if (await keepDraft()) return true;
+      return !!await window.ask({title: "Leave without keeping it?", html: "<p>A draft couldn't be kept, so what you've made here is only on this screen.</p>", ok: "Leave anyway", no: "Stay", danger: true});
+    }
+    if (!M.dirty) return true;   // (tables and decor aren't kept as drafts yet: asked, as in 8.35)
+    return !!await window.ask({title: "Leave without putting it in the game?", html: "<p>What you've made here will be lost.</p>", ok: "Leave anyway", no: "Stay", danger: true});
+  }
+  async function draftDelete(id) {
+    try { await api("/api/studio/make/draft/forget", {id}); }
+    catch (e) { return toast(couldnt("delete the draft", e), true); }
+    M.drafts = (M.drafts || []).filter(x => x.id !== id); draw();
+    toast("Draft deleted", false, 8000, {action: {label: "Undo", run: async () => {
+      try { await api("/api/studio/make/draft/unforget", {id}); } catch (e) { return toast(couldnt("put it back", e), true); }
+      await loadDrafts(); if (M.open && !M.kind) draw();
+    }}});
   }
   let resizeT = 0;
   const onResize = () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (M.open && M.stage) { makeView(); if (M.pics) show(M.pics); } }, 200); };
-  function close(quiet) {
+  async function close(quiet) {
     if (!M.open || M.putting && !quiet) return;   // (8.35: not while it goes in)
-    if (!quiet && M.dirty && !confirm("Close without putting it in the game? What you've made here will be lost.")) return;
-    M.open = false; stopTurn(); clearTimeout(lookT);
+    if (M.leaving) return;
+    M.leaving = true;
+    const go = quiet ? await keepDraft().catch(() => false) || true : await leaveDraft();   // (8.37, item 26: kept as a draft, not lost)
+    M.leaving = false;
+    if (!go || !M.open) return;
+    M.open = false; stopTurn(); clearTimeout(lookT); clearInterval(M.draftTick);
     M.view?.close?.(); M.view = null; M.stage = null;
     for (const id of [...F3D_TEX.keys()]) if (/^mk\d+-/.test(id)) F3D_TEX.delete(id);
     removeEventListener("resize", onResize);

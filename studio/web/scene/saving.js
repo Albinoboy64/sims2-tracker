@@ -28,8 +28,23 @@
   }
   // keep (Part 9): an empty scene opened in place of the last one (another neighbourhood's, or one that couldn't be
   // read) leaves its autosave alone: only emptying a scene on purpose clears it
+  // (8.37, item 25) the scene about to be replaced, when it was never saved (or changed since), set aside: it's kept at
+  // the top of Open a scene, so a new scene never quietly takes the place of one that wasn't saved
+  async function setAside() {
+    if (!S.scene || !(S.scene.sims.length || S.scene.items.length) || (S.id && !S.dirty)) return;
+    const doc = sceneDoc(), key = JSON.stringify(doc);
+    if (key === S.asideKey) return;
+    try { await api("/api/studio/unsaved", {scene: doc}); S.asideKey = key; }
+    catch (e) { toast(`Couldn't keep the scene you had open: ${e.message.replace(/\.$/, "")}. Try again.`, true); }
+  }
+  async function newScene() {
+    if (held()) return;
+    if (await openDoc(blank()) && S.open) toast("Started a new scene. Your last one is under File, Open or start a scene.", false, 8000);
+  }
   async function openDoc(doc, id = "", keep = false) {
     if (held()) return false;   // (0.74: a change still being made would otherwise land in the new scene's Undo)
+    await setAside();
+    if (held()) return false;
     if (doc.hood && doc.hood !== current) {
       const h = hoods.find(x => x.id === doc.hood);
       if (!h) { toast("Couldn't open that scene: its neighbourhood isn't here any more.", true); return false; }
@@ -186,11 +201,19 @@
     });
   }
   async function openDialog() {
-    let list = [];
-    try { list = (await api("/api/studio/scenes")).scenes; } catch (e) { return toast(`Couldn't list the saved scenes: ${e.message.replace(/\.$/, "")}. Try again.`, true); }
+    let list = [], aside = [];
+    try { [list, aside] = await Promise.all([api("/api/studio/scenes").then(r => r.scenes), api("/api/studio/unsaved").then(r => r.scenes || []).catch(() => [])]); }
+    catch (e) { return toast(`Couldn't list the saved scenes: ${e.message.replace(/\.$/, "")}. Try again.`, true); }
     const hoodName = id => hoods.find(h => h.id === id)?.name || "another neighbourhood";
     const when = t => `${dayMonth(t)}, ${clock(t)}`;   // (D15: as the tracker writes dates and times)
-    dialog("Open a scene", (list.length ? `<ul class="sc-list">` + list.map(s => s.error
+    const asideHtml = aside.length ? `<ul class="sc-list sc-aside">` + aside.map(x => {   // (8.37, item 25: unsaved ones first)
+      const who = x.scene.sims.map(r => r.name).filter(Boolean);
+      return `<li class="sc-row"><div><b>Unsaved scene, ${esc(when(x.at / 1000))}</b><small>${esc(who.slice(0, 4).join(", ") || "No Sims")}${who.length > 4 ? ` and ${who.length - 4} more` : ""}`
+        + `${x.scene.items.length ? ` · ${x.scene.items.length} piece${x.scene.items.length === 1 ? "" : "s"} of furniture` : ""}${x.scene.hood === current ? "" : " · " + esc(hoodName(x.scene.hood))}</small></div>`
+        + `<button type="button" class="btn small primary" data-sc-aside="${x.at}">Open</button>`
+        + `<button type="button" class="btn small sq" data-sc-asidedel="${x.at}" aria-label="Forget this unsaved scene" title="Forget this unsaved scene">✕</button></li>`;
+    }).join("") + `</ul>` : "";
+    dialog("Open a scene", asideHtml + (list.length ? `<ul class="sc-list">` + list.map(s => s.error
         ? `<li class="sc-row bad"><span>${esc(s.error)}</span></li>`
         : `<li class="sc-row"><div><b>${esc(s.name)}</b><small>${esc(s.who.join(", ") || "No Sims")}${s.sims > s.who.length ? ` and ${s.sims - s.who.length} more` : ""}`
           + `${s.items ? ` · ${s.items} piece${s.items === 1 ? "" : "s"} of furniture` : ""} · ${s.hood === current ? "" : esc(hoodName(s.hood)) + " · "}${esc(when(s.saved))}</small></div>`
@@ -198,8 +221,18 @@
           + `<button type="button" class="btn small" data-sc-share="${s.id}" title="One file to send to a friend with the tracker">Share</button>`
           + `<button type="button" class="btn small sq" data-sc-del="${s.id}" aria-label="Delete ${esc(s.name)}" title="Delete this saved scene">✕</button></li>`).join("") + `</ul>`
       : `<p class="hint">No saved scenes yet: Save scene keeps the one you're working on.</p>`)
-      + `<div class="sc-dlg-end"><button type="button" class="btn" id="scOpenShared" title="A scene, photo Sim or video a friend shared">Open a shared file</button><button type="button" class="btn" id="scNew">New empty scene</button></div>`, box => {
+      + `<div class="sc-dlg-end"><button type="button" class="btn" id="scOpenShared" title="A scene, photo Sim or video a friend shared">Open a shared file</button><button type="button" class="btn" id="scNew">New scene</button></div>`, box => {
       box.querySelectorAll("[data-sc-share]").forEach(b => b.onclick = () => window.Studio?.share("scene", [b.dataset.scShare]));   // (phase 4.3)
+      box.querySelectorAll("[data-sc-aside]").forEach(b => b.onclick = async () => {   // (8.37, item 25)
+        const at = +b.dataset.scAside, x = aside.find(y => y.at === at);
+        if (!x) return;
+        closeDialog();
+        if (await openDoc(x.scene)) { S.dirty = true; sideAndTop(); api("/api/studio/unsaved", {forget: at}).catch(() => {}); }
+      });
+      box.querySelectorAll("[data-sc-asidedel]").forEach(b => b.onclick = async () => {
+        try { await api("/api/studio/unsaved", {forget: +b.dataset.scAsidedel}); openDialog(); }
+        catch (e) { toast(`Couldn't forget it: ${e.message.replace(/\.$/, "")}. Try again.`, true); }
+      });
       box.querySelector("#scOpenShared").onclick = () => window.Studio?.openShared(() => { PH.sims = null; if (!$("#scDialog").hidden) openDialog(); });
       box.querySelectorAll("[data-sc-open]").forEach(b => b.onclick = async () => {
         try {

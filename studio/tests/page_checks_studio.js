@@ -10,6 +10,8 @@
   const realError = console.error.bind(console);
   console.error = (...a) => { errors.push("console.error: " + a.map(x => (x && x.stack) || String(x)).join(" ")); realError(...a); };
   window.confirm = () => true;
+  // (8.37, item 26) Studio asks in the tracker's own box (window.ask): a check answers it as it answered confirm
+  const askText = o => `${o.title} ${(o.html || "").replace(/<[^>]+>/g, "")}`;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const q = s => document.querySelector(s), qa = s => [...document.querySelectorAll(s)];
   async function until(test, what, ms = 8000) {
@@ -24,7 +26,14 @@
   }
   const eq = (got, want, what) => { if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${what}: got ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`); };
   const ok = (v, what) => { if (!v) throw new Error(what); };
+  // (as confirm was answered yes for every check: Studio's leave and close questions are, unless a check answers itself)
+  const leaveYes = () => {
+    if (!window.ask || window.ask.leaveYes) return;
+    const real = window.ask;
+    window.ask = Object.assign(o => /^(Leave|Close)/.test(o?.title || "") ? Promise.resolve(true) : real(o), {leaveYes: true});
+  };
   async function check(name, fn) {
+    leaveYes();
     const before = errors.length, t0 = Date.now();
     let why = "";
     try { await fn(); await sleep(60); } catch (e) { why = String((e && e.message) || e); }
@@ -1579,7 +1588,7 @@
       ok(qa("#studioMaker [data-mk-from]").length === 4, "start from the game, Downloads, a Sim in Scene or a photo");
       ok(/3D files|Couldn't|Nothing/.test(q("#mkBody").textContent), "the test game's missing 3D files are said plainly");   // (the test game has none)
       q("#mkHome").click();
-      ok(q('#studioMaker [data-mk-kind="hair"]') && !q("#mkFind"), "All kinds goes back to the start");
+      await until(() => q('#studioMaker [data-mk-kind="hair"]') && !q("#mkFind"), "All kinds goes back to the start");
       {   // (audit 20 Dec) a second view (another age, a resize) draws on a fresh canvas that still turns: the closed
           // view's canvas had lost its drawing, so the preview went blank
         const M = StudioMaker.state, realView = window.S3View, host = document.createElement("div");
@@ -1897,10 +1906,10 @@
       await until(() => q("#lmPlan") && StudioLots.state.planId === pid, "carried on with");
       eq([StudioLots.state.segs.size, StudioLots.state.tiles.size, StudioLots.state.roofs.length, sorted(StudioLots.planOut())], [14, 12, 2, drawn], "the same lot, room and all");
       {   // (Phase 6 extra) a family and their home: photo Sims picked, put in with the lot, the game's steps, Undo all
-        const SL = StudioLots.state, keepTested = [SL.tested, SL.roomsTested, SL.roofsTested, SL.upstairsTested], realFetch2 = window.fetch, realConfirm = window.confirm, sent = [];
+        const SL = StudioLots.state, keepTested = [SL.tested, SL.roomsTested, SL.roofsTested, SL.upstairsTested], realFetch2 = window.fetch, realAsk = window.ask, sent = [];
         const reply2 = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
         const A = "a".repeat(16), tickSim = (id, on) => { const t = q(`[data-lm-fam="${id}"]`); t.checked = on; t.dispatchEvent(new Event("change", {bubbles: true})); };
-        window.confirm = () => true;
+        window.ask = async () => true;
         window.fetch = (u, o, ...a) => {
           const url = String(u);
           if (url === "/api/studio/photosims") return reply2({sims: [{id: A, name: "Dolma", age: "Teen"}, {id: "b".repeat(16), name: "Tenzin"}]});
@@ -1931,7 +1940,7 @@
           q("#lmFamUndo").click();
           await until(() => sent.length === 2 && !q("#lmFamUndo"), "Undo all");
           eq(sent[1], {hood: SL.hood, lot: "cx_00000009.package", sims: ["Sims 2 Tracker Dolma.package"]}, "the lot and the Sim taken out");
-        } finally { window.fetch = realFetch2; window.confirm = realConfirm; [SL.tested, SL.roomsTested, SL.roofsTested, SL.upstairsTested] = keepTested; }
+        } finally { window.fetch = realFetch2; window.ask = realAsk; [SL.tested, SL.roomsTested, SL.roofsTested, SL.upstairsTested] = keepTested; }
       }
       q("#lmHome").click();
       await until(() => q(`[data-lm-forget="${pid}"]`), "back to the ways to start");
@@ -1980,7 +1989,7 @@
       Element.prototype.setPointerCapture = function () {};   // (made-up pointers can't be held)
       try {
         if (!q("#studioMaker")) { q("#makerBtn").click(); await until(() => q("#studioMaker") && typeof StudioMaker?.open === "function", "Make for the game"); }
-        if (q("#mkHome") && !q("#mkHome").hidden) q("#mkHome").click();
+        if (q("#mkHome") && !q("#mkHome").hidden) { q("#mkHome").click(); await until(() => q("#studioMaker [data-mk-kind]"), "back to the start"); }
         q(`#studioMaker [data-mk-kind="${kind}"]`).click();
         await until(() => StudioMaker.state.items !== null && q("[data-mk-from]"), "the list");
         if (from !== "game") { q(`[data-mk-from="${from}"]`).click(); await until(() => StudioMaker.state.from === from && StudioMaker.state.items !== null, "start from " + from); }
@@ -2498,11 +2507,11 @@
       });
     });
     await check("8.37 controls: Turn it asks before losing changes made since Build it", async () => {
-      const tiles = [], asked = [], built = [], realConfirm = window.confirm;
+      const tiles = [], asked = [], built = [], realAsk = window.ask;
       for (let x = 12; x < 18; x++) for (let y = 13; y < 17; y++) tiles.push([x, y]);
       const area = {credit: "Map data © OpenStreetMap contributors, ODbL", centre: [52.2, 0.13], left_out: 0,
                     buildings: [{id: "way/1", name: "Rose Cottage", kind: "house", levels: 1, height: null, roof: "", outline: [[-3, -2], [3, -2], [3, 2], [-3, 2]], holes: [], across: [6, 4]}]};
-      window.confirm = m => { asked.push(m); return false; };
+      window.ask = async o => { asked.push(askText(o)); return false; };
       try {
         await lmWith({"/api/studio/lots/area": () => area, "/api/studio/lots/keep": () => ({id: "ffffffffffffffff", saved: 1}),
                       "/api/studio/lots/building": b => { built.push(b); return {template: [30, 30], at: [12, 13], tiles, storeys: 1, roof: "", roofs: [], across: [6, 4], lined_up: 0, turn: b.turn ?? 0, match: 0.9, levels: 1}; }}, async () => {
@@ -2519,13 +2528,15 @@
           tool("room"); drag([20.5, 12.5], [22.5, 14.5]);
           const n = L.up[0].segs.size;
           q("#lmBldTurn").click();
+          await until(() => asked.length, "asked first");
           ok(asked.length === 1 && /Turning it builds it again/.test(asked[0]), "asked first: " + asked.join(" | "));
+          await sleep(60);
           eq([built.length, L.up[0].segs.size], [2, n], "No keeps the room drawn since");
-          window.confirm = realConfirm;
+          window.ask = realAsk;
           await lmClose();
           await StudioLots.keep();
         });
-      } finally { window.confirm = realConfirm; StudioLots.building.place = ""; }
+      } finally { window.ask = realAsk; StudioLots.building.place = ""; }
     });
     await check("8.37 controls: a sofa can't overlap a thing, stick out of the clear part or go across a wall", async () => {
       await lmWith({"/api/studio/lots/things.json": () => LM_OFFER}, async () => {
@@ -2655,7 +2666,7 @@
       await until(() => q("#studioLots") && StudioLots.state.loaded, "the Lot maker");
       Object.assign(StudioLots.state, {sizes: [{kind: "home", width: 30, depth: 30}, {kind: "home", width: 20, depth: 20}], walls: [{guid: "2cd905d3", name: "Paint", cost: 5}],
                                        floors: [{guid: "8d5b8978", name: "Carpet", cost: 3}], wall: "2cd905d3", floor: "8d5b8978", roofCovers: [], tested: true, roomsTested: true});
-      const realFetch = window.fetch, realConfirm = window.confirm, kept = [], asked = [];
+      const realFetch = window.fetch, realAsk = window.ask, kept = [], asked = [];
       const reply = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
       window.fetch = (u, o, ...a) => {
         if (String(u) === "/api/studio/lots/keep") { const b = JSON.parse(o.body); kept.push(b); return reply({id: b.id || "aaaaaaaaaaaaaaaa", saved: 1}); }
@@ -2664,7 +2675,7 @@
                                                                                   {id: "bbbbbbbbbbbbbbbb", name: "Small", kind: "home", width: 20, depth: 20, saved: 1, walls: 0}], made: [], next: 1});
         return realFetch(u, o, ...a);
       };
-      window.confirm = m => { asked.push(m); return false; };
+      window.ask = async o => { asked.push(askText(o)); return false; };
       try {
         const L = StudioLots.state, cv = () => q("#lmPlan");
         q('#studioLots [data-lm-start="empty"]').click();
@@ -2681,7 +2692,7 @@
         q('[data-lm-plan="bbbbbbbbbbbbbbbb"]').click();
         await until(() => L.planId === "bbbbbbbbbbbbbbbb" || asked.length, "the other lot open");
         eq([asked.length, L.w, L.d], [0, 20, 20], "at its own size, nothing asked");
-      } finally { window.fetch = realFetch; window.confirm = realConfirm; }
+      } finally { window.fetch = realFetch; window.ask = realAsk; }
       key("Escape", q("#lmClose"));
       await until(() => !q("#studioLots"), "Escape to close it");
     });
@@ -2691,7 +2702,7 @@
       await until(() => q("#studioLots") && StudioLots.state.loaded, "the Lot maker");
       Object.assign(StudioLots.state, {sizes: [{kind: "home", width: 30, depth: 30}], walls: [{guid: "2cd905d3", name: "Paint", cost: 5}],
                                        floors: [{guid: "8d5b8978", name: "Carpet", cost: 3}], wall: "2cd905d3", floor: "8d5b8978", roofCovers: [], tested: true, roomsTested: true});
-      const realFetch = window.fetch, realConfirm = window.confirm, asked = [];
+      const realFetch = window.fetch, realAsk = window.ask, asked = [];
       let fail = true;
       const reply = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
       window.fetch = (u, o, ...a) => {
@@ -2703,7 +2714,7 @@
                                                                                   sizes: [{kind: "home", width: 30, depth: 30}], walls: [{guid: "2cd905d3", name: "Paint", cost: 5}], floors: [{guid: "8d5b8978", name: "Carpet", cost: 3}], roofs: []});
         return realFetch(u, o, ...a);
       };
-      window.confirm = m => { asked.push(m); return /in the lot bin\?/.test(m); };   // (Yes to Put, No to closing)
+      window.ask = async o => { const m = askText(o); asked.push(m); return /in the lot bin\?/.test(m); };   // (Yes to Put, No to closing)
       const toastOf = re => qa("#toast .toast").find(x => re.test(x.textContent));
       try {
         const L = StudioLots.state, cv = () => q("#lmPlan");
@@ -2722,6 +2733,8 @@
         const again = [...t.querySelectorAll("button")].find(b => b.textContent === "Keep it now");
         ok(again, "with Keep it now");
         key("Escape", q("#lmClose"));
+        await until(() => asked.length, "closing asks first");
+        await sleep(60);
         ok(q("#studioLots") && asked.length === 1 && /couldn't be kept/.test(asked[0]), "closing asks first, and No keeps it open: " + asked.join(" | "));
         fail = false;
         again.click();
@@ -2741,7 +2754,7 @@
         const d = await until(() => toastOf(/Deleted “Rose Cottage” from Lots you're making/), "the lot named in the delete's message");
         eq(d.dataset.keep, "1", "kept until closed, so its Undo doesn't go in 4 s");
         d.querySelector(".toast-x").click();
-      } finally { window.fetch = realFetch; window.confirm = realConfirm; }
+      } finally { window.fetch = realFetch; window.ask = realAsk; }
       key("Escape", q("#lmClose"));
       await until(() => !q("#studioLots"), "Escape to close it");
     });
@@ -3210,7 +3223,7 @@
       };
       try {
         if (!q("#studioMaker")) { q("#makerBtn").click(); await until(() => q("#studioMaker") && typeof StudioMaker?.open === "function", "Make for the game"); }
-        if (q("#mkHome") && !q("#mkHome").hidden) q("#mkHome").click();
+        if (q("#mkHome") && !q("#mkHome").hidden) { q("#mkHome").click(); await until(() => q("#studioMaker [data-mk-kind]"), "back to the start"); }
         const card = q('#studioMaker [data-mk-kind="tables"]');
         ok(card && !/Needs a game test/.test(card.textContent), "a card in Homes, ready since 8.23 (the 19 Dec night sitting)");
         card.click();
@@ -3224,10 +3237,10 @@
         w.value = "150"; w.dispatchEvent(new Event("change", {bubbles: true}));
         eq(w.value, "98", "a size past the tile is brought back to the most");
         {   // (8.35) a table changed: All kinds and Close ask first (they lost it without a word)
-          const realConfirm = window.confirm;
+          const realAsk = window.ask;
           let said = "";
-          window.confirm = m => { said = m; return false; };
-          try { q("#mkHome").click(); } finally { window.confirm = realConfirm; }
+          window.ask = async o => { said = askText(o); return false; };
+          try { q("#mkHome").click(); await until(() => said, "All kinds asks first"); await sleep(60); } finally { window.ask = realAsk; }
           ok(StudioMaker.state.dirty && /What you've made here will be lost/.test(said) && q("#mkTbFront"), "(8.35) All kinds asks first, and No stays: " + said);
         }
         const b = q('[data-tb="base"]');
@@ -3286,7 +3299,7 @@
       window.ask = async o => { asked = o; return true; };
       try {
         if (!q("#studioMaker")) { q("#makerBtn").click(); await until(() => q("#studioMaker") && typeof StudioMaker?.open === "function", "Make for the game"); }
-        if (q("#mkHome") && !q("#mkHome").hidden) q("#mkHome").click();
+        if (q("#mkHome") && !q("#mkHome").hidden) { q("#mkHome").click(); await until(() => q("#studioMaker [data-mk-kind]"), "back to the start"); }
         q('#studioMaker [data-mk-kind="tables"]').click();
         await until(() => q("#mkTbPut") && !q("#mkTbPut").disabled, "the tables form, Put ready");
         const w = q('[data-tb="width"]'); w.value = "60"; w.dispatchEvent(new Event("change", {bubbles: true}));
@@ -3298,7 +3311,7 @@
         ok(q("#studioMaker"), "and Esc doesn't close it");
         done();
         await until(() => /Saved as “Sims 2 Tracker End table”/.test(q(".mk-tb-form").textContent), "saved");
-        ok(/Undo is under You've made, from All kinds, and in Changes to your game\./.test(q(".mk-tb-form").textContent), "where Undo is");
+        ok(/Undo is in Changes to your game\./.test(q(".mk-tb-form").textContent), "where Undo is");
         ok(!q("#mkClose").disabled && q("#mkClose").title === "Close (Esc)" && !StudioMaker.state.dirty, "Close back, nothing left to lose");
       } finally {
         window.fetch = realFetch; window.ask = realAsk;
@@ -3320,7 +3333,7 @@
       };
       try {
         if (!q("#studioMaker")) { q("#makerBtn").click(); await until(() => q("#studioMaker") && typeof StudioMaker?.open === "function", "Make for the game"); }
-        if (q("#mkHome") && !q("#mkHome").hidden) q("#mkHome").click();
+        if (q("#mkHome") && !q("#mkHome").hidden) { q("#mkHome").click(); await until(() => q("#studioMaker [data-mk-kind]"), "back to the start"); }
         const card = q('#studioMaker [data-mk-kind="decor"]');
         ok(card && !/Needs a game test/.test(card.textContent), "a card in Homes, ready since 8.24 (the 19 Dec late sitting)");
         card.click();
@@ -3396,7 +3409,7 @@
       };
       try {
         if (!q("#studioMaker")) { q("#makerBtn").click(); await until(() => q("#studioMaker") && typeof StudioMaker?.open === "function", "Make for the game"); }
-        if (q("#mkHome") && !q("#mkHome").hidden) q("#mkHome").click();
+        if (q("#mkHome") && !q("#mkHome").hidden) { q("#mkHome").click(); await until(() => q("#studioMaker [data-mk-kind]"), "back to the start"); }
         q('#studioMaker [data-mk-kind="decor"]').click();
         await until(() => q("#mkDcModel"), "the model's question");
         const words = q("#mkDcModelBox").textContent;

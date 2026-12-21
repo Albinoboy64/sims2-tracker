@@ -205,7 +205,7 @@
       if (pts) { S.scene.points = pts.dataset.scPoints; return sideAndTop(); }
       const b0 = t.closest("button"), id = b0?.dataset.scDo || b0?.id;   // (data-sc-do: More's copies of the wide window's buttons)
       const acts = {
-        scUndo: () => step(true), scRedo: () => step(false), scPhoto: pictureDialog, scSave: saveDialog, scSaveNew: () => saveDialog(true), scOpen: openDialog, scCopy: copyDialog, scGameSong: songDialog, scRecolour: () => maker(), scMts: mtsDialog, scMade: changesList, scKeys: keysCard, scClose: close,
+        scUndo: () => step(true), scRedo: () => step(false), scPhoto: pictureDialog, scSave: saveDialog, scSaveNew: () => saveDialog(true), scOpen: openDialog, scNewScene: newScene, scCopy: copyDialog, scGameSong: songDialog, scRecolour: () => maker(), scMts: mtsDialog, scMade: changesList, scKeys: keysCard, scClose: close,
         scPicAgain: () => $("#scPicFile").click(), scLotPicAgain: () => lotDialog(),
         scRemove: removeSel, scErrX: () => { S.err = ""; S.actors.forEach(a => { if (a.sim || a.rec.kid) a.err = ""; }); S.items.forEach(it => { it.err = ""; }); sideAndTop(); retryPictures(); refresh(); draw(); },
         scPlay: () => S.scene.pair && playPair(S.scene.pair), scStop: () => { stopPlay(true); sideAndTop(); },
@@ -632,7 +632,7 @@
                   ["P (on a hand or foot)", "Pin it while you pose the rest"], ["Shift+drag or the wheel (on a hand or foot)", "Nearer or further away"],
                   ["Shift+click", "Select several"], ["Double-click", "Centre on a Sim or piece"], ["?", "This list"]];
     dialog("Keys and help", hintMore("Select a Sim or a piece in the picture or in In the scene, and the panel's tabs change it.",
-        "Add Sims, pets and furniture with Add… in the In the scene menu. The panel's tabs pose them, change their faces and looks, or make them dance; Save picture keeps a picture or a video, and File saves the scene.")
+        "Add Sims, pets and furniture with Add… at the top. The panel's tabs pose them, change their faces and looks, or make them dance; Save picture keeps a picture or a video, and File saves the scene.")
       + `<table class="sc-keys"><tbody>${rows.map(([k, w]) => `<tr><th scope="row"><kbd>${esc(k)}</kbd></th><td>${esc(w)}</td></tr>`).join("")}</tbody></table>`
       + `<details class="sc-about"><summary>About Studio${Studio.version ? " " + esc(Studio.version) : ""}</summary><div id="scDisk"></div><div id="scNews"><p class="hint">Loading…</p></div></details>`, box => {
       // (0.25) what Studio keeps in the tracker's data folder, with Clear for what's safe to let go

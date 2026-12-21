@@ -621,7 +621,8 @@ function chgHood(inst) { return (hoods.find(h => h.id === current && h.instance 
 function chgRow(c, i) {
   const u = c.undo, at = esc(when(c.at));
   let btn = "";
-  if (c.undone) btn = `<span class="hint">Undone</span>`;
+  if (c.undone && c.put_back) btn = `<span class="hint">Undone</span> <button class="btn small" type="button" data-chg-back="${i}" title="Saves the kept copy into the game again, checked">Put it back</button>`;   // (8.37, item 27)
+  else if (c.undone) btn = `<span class="hint">Undone</span>`;
   else if (u?.needs_studio) btn = `<span class="hint">Switch Studio on to undo it</span>`;
   else if (u?.kind === "versions") btn = `<button class="btn small" type="button" data-chg-versions="${esc(u.hood)}">Open Versions &amp; backups</button>`;
   else if (u) btn = `<button class="btn small" type="button" data-chg-undo="${i}">Undo</button>`;
@@ -672,6 +673,15 @@ $("#drawer").addEventListener("click", async e => {
     setBtn.disabled = false;
     return;
   }
+  const back = e.target.closest("[data-chg-back]");
+  if (back) {
+    const pb = panel.changes?.[+back.dataset.chgBack]?.put_back;
+    if (!pb) return;
+    back.disabled = true;
+    if (await madePutBack(hood, pb.file) && panel?.kind === "changes") renderChangesPanel();
+    else back.disabled = false;
+    return;
+  }
   const btn = e.target.closest("[data-chg-undo]");
   if (!btn) return;
   const c = panel.changes?.[+btn.dataset.chgUndo], u = c?.undo;
@@ -690,19 +700,41 @@ $("#drawer").addEventListener("click", async e => {
       liveLinkChanged(hood); liveRail();
     } else if (u.kind === "made") {
       const body = {hood, file: u.file, ...(u.station ? {station: u.station} : {})};
-      let r = await api(u.route, body);
-      if (r?.ask) {   // (an eye colour Sims carry: they're named first, as Make for the game does; audit 20 Dec)
-        const more = r.count > r.sims.length ? `<li>and ${r.count - r.sims.length} more</li>` : "";
-        if (!await ask({title: "Take this eye colour out of the game?", ok: "Take it out", danger: true,
-          html: `<p>These Sims carry it, and their children can inherit it. The game won't have the colour for them any more.</p><ul>${r.sims.map(x => `<li>${esc(x.name)} (${esc(x.hood)})</li>`).join("")}${more}</ul>`})) { btn.disabled = false; return; }
-        r = await api(u.route, {...body, confirm: true});
-      }
-      if (r?.error) throw new Error(r.error);
-      toast("Taken out of the game");
+      const r = await madeUndo(u.route, body);
+      if (!r) { btn.disabled = false; return; }
+      madeUndoneToast(r, hood, u.file);
     }
   } catch (err) { btn.disabled = false; return toast(couldnt("undo it", err), true); }
   if (panel?.kind === "changes") renderChangesPanel();
 });
+
+/* (8.37, item 27) Undo of something Studio made, the same everywhere: a skin tone or eye colour first names the Sims
+   who have it (children inherit them) and asks; null when the player said no. */
+async function madeUndo(route, body) {
+  let r = await api(route, body);
+  if (r?.ask) {
+    const word = r.what === "skin" ? "skin tone" : "eye colour";
+    const more = r.count > r.sims.length ? `<li>and ${r.count - r.sims.length} more</li>` : "";
+    if (!await ask({title: `Take this ${word} out of the game?`, ok: "Take it out", danger: true,
+      html: `<p>These Sims ${r.what === "skin" ? "have it or carry it" : "carry it"}, and their children can inherit it. The game won't have the ${r.what === "skin" ? "tone" : "colour"} for them any more.</p><ul>${r.sims.map(x => `<li>${esc(x.name)} (${esc(x.hood)})</li>`).join("")}${more}</ul>`})) return null;
+    r = await api(route, {...body, confirm: true});
+  }
+  if (r?.error) throw new Error(r.error);
+  return r;
+}
+/* After Undo: the message, with Put it back where the kept copy can go in again. */
+function madeUndoneToast(r, hood, file) {
+  toast("Taken out of the game. A copy is kept.", false, 10000,
+    r?.put_back ? {action: {label: "Put it back", run: async () => { if (await madePutBack(hood, file) && panel?.kind === "changes") renderChangesPanel(); }}} : undefined);
+}
+async function madePutBack(hood, file) {
+  try {
+    const r = await api("/api/studio/made/putback", {hood, file});
+    if (r?.error) throw new Error(r.error);
+    toast(`Put back as “${r.file.replace(/\.package$/i, "")}”`);
+    return true;
+  } catch (err) { toast(couldnt("put it back", err), true); return false; }
+}
 
 /* The result of checking a backup against the neighbourhood as it is now. */
 function backupCheckHtml(r, made) {

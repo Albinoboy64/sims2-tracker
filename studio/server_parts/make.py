@@ -126,29 +126,32 @@ def recolour_into_game(h, sc, body):
             "needs": len(rec.get("needs_downloads") or [])}
 
 
-def _eye_family(made, file):
-    """The family ID (the gene a Sim carries) of the made eye colour in `file`, or None if it can't be read."""
+def _eye_family(made, file, part="XTOL"):
+    """The family ID (the gene a Sim carries) of the made eye colour in `file` (or, part "SKIN", its skin tone), or None
+    if it can't be read."""
     import dbpf
     from studio import cc_check, dbpf_write, recolour
     try:
         pk = dbpf.Package(os.path.join(made.downloads, dbpf_write.FOLDER, file))
-        e = next(e for e in pk.entries if e[0] == cc_check.T["XTOL"])
+        e = next(e for e in pk.entries if e[0] == cc_check.T[part])
         fam = recolour.props_of(recolour.cpf_items(pk.data(e))).get("family")
     except (OSError, ValueError, StopIteration, recolour.RecolourError, cc_check.Bad):
         return None
     return fam.lower() if isinstance(fam, str) else None
 
 
-def eye_carriers(h, game, family):
+def eye_carriers(h, game, family, genes=("3",)):
     """[(name, neighbourhood)] of every Sim, in the neighbourhoods this game plays, whose eye genes (shown or carried)
-    include `family`, from the tracker's last read of each save."""
+    include `family`, from the tracker's last read of each save. (8.37, item 27) genes ("6", "2"): a skin tone, shown
+    or in the two skin tone range genes a child takes one each of."""
     out = []
     for hood in h.store.hoods():
         if _game_of(h, hood["id"]) != game:
             continue
         data = h.store.hood(hood["id"]) or {}
         for s in data.get("sims", []):
-            pair = (((s.get("genes") or {}).get("raw") or {}).get("3") or [])
+            raw = ((s.get("genes") or {}).get("raw") or {})
+            pair = [x for g in genes for x in (raw.get(g) or [])]
             if any(isinstance(x, str) and x.strip().lower() == family for x in pair):
                 name = " ".join(x for x in (s.get("first"), s.get("last")) if x) or "A Sim with no name"
                 out.append((name, data.get("name") or hood.get("name") or hood["folder"]))
@@ -165,15 +168,46 @@ def recolour_out_of_game(h, sc, body):
         rec = next((r for r in made.manifest()["made"] if r.get("kind") in MADE_KINDS and r.get("file") == body.get("file")), None)
         if rec is None:
             return {"error": "Couldn't undo it: the tracker has no record of that recolour."}
-        if rec.get("kind") == "eyes" and body.get("confirm") is not True:
-            fam = _eye_family(made, rec["file"])
-            sims = eye_carriers(h, game, fam) if fam else []
+        if rec.get("kind") in ("eyes", "skin") and body.get("confirm") is not True:   # (8.37: skin tones too)
+            skin = rec["kind"] == "skin"
+            fam = _eye_family(made, rec["file"], "SKIN" if skin else "XTOL")
+            sims = (eye_carriers(h, game, fam, ("6", "2")) if skin else eye_carriers(h, game, fam)) if fam else []
             if sims:
-                return {"ask": True, "count": len(sims), "sims": [{"name": n, "hood": hd} for n, hd in sims[:60]]}
+                return {"ask": True, "what": "skin" if skin else "eyes", "count": len(sims), "sims": [{"name": n, "hood": hd} for n, hd in sims[:60]]}
         made.undo(body.get("file"), "downloads")
     except dbpf_write.Refused as e:
         return {"error": str(e)}
-    return {"ok": True}
+    return {"ok": True, "put_back": rec.get("kind") in PUT_BACK_KINDS}
+
+
+PUT_BACK_KINDS = ("recolour", "furniture", "makeup", "eyes", "accessories", "skin", "covering")   # (8.37, item 27: the
+#   kinds Put it back saves again; a hairstyle, table or decor carries copies of the game's models only its maker
+#   can vouch for, so it's made again instead)
+
+
+def made_put_back(h, sc, body):
+    """(8.37, item 27) Put it back, after Undo: the kept copy of a made file saved again through MadeFolder.save, as if
+    new (the game closed, checked twice, against the game's and Downloads' indexes as they are now, recorded, Undo).
+    The bytes are the ones that passed before; a clash with something added since refuses it."""
+    from studio import dbpf_write
+    game, install, made = _ingame_place(h, sc, body.get("hood", ""))   # (Bad: refused, as the other routes)
+    if _game_running():
+        return {"error": "Couldn't put it back: The Sims 2 is open. Close the game, then try again."}
+    file = body.get("file")
+    try:
+        rec, raw = made.undone_bytes(file)
+        if rec.get("kind") not in PUT_BACK_KINDS:
+            return {"error": "Couldn't put it back: this kind is made again in Make for the game instead."}
+        stem = file[:-len(".package")]
+        if os.path.lexists(os.path.join(made.folder, file)):
+            return {"error": "Couldn't put it back: a file with its name is in Downloads again. Try again after taking that one out."}
+        world = _saved_sim_world(install, made.downloads)
+        # (full colour: these are the very bytes the gate passed when they were made; a small one passes either way)
+        new = made.save(stem, raw, world, rec.get("what") or "the made item", kind=rec.get("kind"), full_colour=True)
+        made.note_put_back(file, new["file"])
+    except dbpf_write.Refused as e:
+        return {"error": str(e).replace("Couldn't save ", "Couldn't put back ", 1)}
+    return {"ok": True, "file": new["file"]}
 
 
 # ---------------------------------------------------------------- Make for the game (stage 1)

@@ -421,7 +421,7 @@
               field(esc(sliderLabel(n)), `<input type="range" min="-100" max="100" step="5" data-ph-slider="${n}" value="${Math.round(100 * (sp.fit[n] || 0))}">`)).join("")}</div>`;
         P.end += (ph.id ? photoCheckHtml(ph) : "")
           + (ph.id && ph.spec?.v === 2 ? photoGameHtml(ph) : "")
-          + `<div class="sc-dlg-end">${ph.id ? `<button type="button" class="btn" id="scPhShare" title="One file to send to a friend with the tracker">Share</button><button type="button" class="btn" id="scPhDel">Remove from Photo Sims</button>` : ""}<button type="button" class="btn primary" id="scPhSave">${ph.id ? "Save" : "Save and add to the scene"}</button></div>`
+          + `<div class="sc-dlg-end">${ph.id ? `<button type="button" class="btn" id="scPhShare" title="One file to send to a friend with the tracker">Share</button><button type="button" class="btn" id="scPhDel">Remove from Photo Sims</button>` : ""}<button type="button" class="btn${ph.id && !photoUnsaved(ph) ? "" : " primary"}" id="scPhSave">${ph.id ? "Save" : "Save and add to the scene"}</button></div>`
           + (ph.id ? "" : `<p class="hint">After saving, Put in the game is the next step here, in the same box.</p>`);;
         const TABS = [["face", "Face"], ["col", "Colours"], ["wear", "Hair and clothes"], ["more", "Extras"]];
         if (!TABS.some(t => t[0] === ph.tab)) ph.tab = "face";
@@ -1008,6 +1008,7 @@
       const run = async () => {
         if (!ph.cv) return;
         const n = ++ph.run;
+        const prev = ph.spec && (ph.chose?.size || ph.choseFit?.size) ? ph.spec : null;   // (8.37, item 24: their own choices, kept)
         set.inert = true;   // (0.74: the old settings can't be saved or moved while the new fit is made)
         ph.making = n;
         prog.textContent = "Finding the faces (the first time takes a few seconds)…";
@@ -1075,8 +1076,13 @@
             ph.browRead = br;
             if (br && !ph.spec.cmk?.brows) ph.spec.brow = br.brow;
           }
+          const lost = prev ? keepChoices(prev, ph.spec) : false;
+          const turned = (ph.more || []).some(m => m.L && (m.kind === "side" || m.kind === "angled"));
           prog.textContent = (ph.faces.length > 1 ? `${ph.faces.length} faces found: choose another under Face, or click it on the photo. ` : "")
-            + (col.grey && ph.age !== "Elder" && box.querySelector("#scPhAge") ? "The hair looks grey: choose Elder under Age for an older face and grey hair." : "Change anything in the settings.");
+            + (col.grey && ph.age !== "Elder" && box.querySelector("#scPhAge") ? "The hair looks grey: choose Elder under Age for an older face and grey hair. " : "")
+            + (prev ? "Made again, with your choices kept." + (lost ? " Their hairstyle, clothes, brows and make-up are chosen afresh for the new age or sex." : "")
+               : turned ? "Made. Choose their hair and clothes, then Save."   // (8.37, item 24: the next step said)
+               : "Made. If you have a photo from the side, add it now. Then choose their hair and clothes, and Save.");
           settings(); show();
         } catch (e) {
           if (n === ph.run) { ph.spec = null; set.innerHTML = ""; set.inert = false; prog.textContent = `Couldn't make the face: ${why(e, "the face model didn't start")}. Try again.`; }   // (0.74: a half-made face can't be saved)
@@ -1102,6 +1108,7 @@
         src.width = cv.width = Math.round(bmp.width * k); src.height = cv.height = Math.round(bmp.height * k);
         src.getContext("2d").drawImage(bmp, 0, 0, src.width, src.height); bmp.close?.();
         ph.src = src; ph.cv = cv; ph.faces = null; ph.raw = f.name.replace(/\.[^.]+$/, "").slice(0, 60); ph.ref = null; ph.refPick = false; ph.markPick = null; ph.q = null;
+        ph.chose = null; ph.choseFit = null;   // (a new first photo: someone new, so nothing of theirs to keep)
         box.querySelector("#scPhKeepRow").hidden = false;   // (0.49: a photo to keep, if they want)
         drawFaces(); photosHtml(); run();
       };
@@ -1193,6 +1200,44 @@
         if (ph.cv) run(); else if (ph.spec && ph.id) refit();
       };
       const refit = async () => { if (ph.cv) return run(); };
+      // (8.37, item 24) the player's own choices in the window, by the setting they changed, kept when the face is made
+      // again (a side photo added, Age or Sex changed). Colours are kept always; a hairstyle, clothes, brows, make-up and
+      // moved sliders only for the same age and sex, as the game has them per age and sex. True when some were let go.
+      const CHOICE = [[/^scPhTone$/, "tone"], [/^scPhEye$/, "eye"], [/^scPhHair$/, "hair"], [/^scPhBrow$/, "brow"], [/^scPhBeard$/, "beard"],
+        [/^scPhAcc/, "acc"], [/^scPhMk-/, "makeup"], [/^scPhMark-/, "marks"], [/^scPhAge(On|L)$/, "agel"], [/^scPhBody$/, "body"],
+        [/^scPhOutfit$/, "outfit"], [/^scPhStyle$/, "style"]];
+      const choiceOf = id => CHOICE.find(([re]) => re.test(id))?.[1] || "";
+      const SAME_LOOK = new Set(["brow", "beard", "makeup", "outfit", "style"]);
+      const KEYS = {tone: ["tone", "skin"], eye: ["eye", "eyeg"], hair: ["hair", "hairg"], brow: ["brow"], beard: ["beard"], acc: ["acc"],
+                    makeup: ["makeup"], marks: ["marks"], agel: ["agel"], body: ["body"], outfit: ["outfit", "oname"], style: ["style", "sname"]};
+      const CMK = {brow: ["brows"], beard: ["beard", "stubble"]};
+      function keepChoices(prev, sp) {
+        const same = prev.sex === sp.sex && prev.age === sp.age;
+        let lost = false;
+        for (const g of ph.chose || []) {
+          if (SAME_LOOK.has(g) && !same) { lost = true; continue; }
+          for (const k of KEYS[g] || []) { if (prev[k] === undefined) delete sp[k]; else sp[k] = prev[k]; }
+          const cm = g === "makeup" ? Object.keys(prev.cmk || {}).filter(k => !["brows", "beard", "stubble"].includes(k)) : CMK[g] || [];
+          if (cm.length || g === "makeup") {
+            const m = {...(sp.cmk || {})};
+            for (const k of g === "makeup" ? Object.keys(m).filter(k => !["brows", "beard", "stubble"].includes(k)) : cm) delete m[k];
+            for (const k of cm) if (prev.cmk?.[k]) m[k] = prev.cmk[k];
+            if (Object.keys(m).length) sp.cmk = m; else delete sp.cmk;
+          }
+        }
+        if (ph.choseFit?.size) {
+          if (same) sp.fit = {...sp.fit, ...Object.fromEntries([...ph.choseFit].filter(k => prev.fit?.[k] !== undefined).map(k => [k, prev.fit[k]]))};
+          else lost = true;
+        }
+        if (!same) { for (const g of SAME_LOOK) ph.chose?.delete(g); ph.choseFit = null; }
+        return lost;
+      }
+      // (8.37, item 24) Save is the main button until they're saved; then Put in the game is
+      function mainBtn() {
+        const saved = !!ph.id && !photoUnsaved(ph);
+        box.querySelector("#scPhSave")?.classList.toggle("primary", !saved);
+        box.querySelector("#scPhGameGo")?.classList.toggle("primary", saved);
+      }
       // the photo the hairstyle and clothes are looked for in: the first, or the one chosen under Hair and clothes from
       // (its own face; what the pickers keep, such as the hair's outline, kept on ph as before)
       const hairPh = () => {
@@ -1279,10 +1324,13 @@
       });
       set.addEventListener("input", e => {
         const t = e.target;
-        if (t.dataset.phSlider) { ph.spec.fit = {...ph.spec.fit, [t.dataset.phSlider]: +t.value / 100}; later(); }   // (a new object: a likeness search running meanwhile sees it changed)
+        if (t.dataset.phSlider) { ph.spec.fit = {...ph.spec.fit, [t.dataset.phSlider]: +t.value / 100}; (ph.choseFit ??= new Set()).add(t.dataset.phSlider); later(); mainBtn(); }   // (a new object: a likeness search running meanwhile sees it changed)
       });
       set.addEventListener("change", async e => {
         const t = e.target, sp = ph.spec;
+        const grp = choiceOf(t.id || "");
+        if (grp) (ph.chose ??= new Set()).add(grp);
+        queueMicrotask(mainBtn);
         if (t.id === "scPhGameAge" && ph.game) { ph.game.age = PHOTO_AGES.includes(t.value) ? t.value : "Adult"; return settings(); }   // (0.73b: the steps name the age)
         if (t.id === "scPhName") sp.name = t.value.trim().slice(0, 60) || "A photo Sim";
         const cuNow = customNow(sp.sex, ph.age || "Adult"), cid = t.value?.startsWith?.("c:") ? t.value.slice(2) : "";

@@ -518,6 +518,9 @@ def _bad(msg):
 
 
 # ---------------------------------------------------------------- scene files
+UNSAVED_KEPT = 5   # (8.37, item 25: unsaved scenes kept for Open a scene)
+
+
 class Scenes:
     """Saved scenes in <data>/studio/scenes/<id>.json and the autosave in <data>/studio/autosave.json."""
 
@@ -626,6 +629,41 @@ class Scenes:
             return {"saved": _num(doc.get("saved", 0), 0, 1e11), "scene": check_scene(doc.get("scene"))}
         except Bad as e:
             return {"scene": None, "error": f"Couldn't read your last scene: {str(e).rstrip('.')}. Open a scene still has your saved ones."}   # (8.35)
+
+    # (8.37, item 25) a scene that was never saved, set aside when another takes its place, kept at the top of Open a
+    # scene: the newest UNSAVED_KEPT, in <data>/studio/unsaved.json, each checked as a scene on the way in and out
+    def _unsaved(self):
+        try:
+            doc = self._read(os.path.join(self.root, "unsaved.json"), MAX_BODY * UNSAVED_KEPT) or {}
+        except Bad:
+            return []
+        out = []
+        for x in doc.get("scenes") or []:
+            try:
+                out.append({"at": int(_num(x.get("at"), 0, 1e14)), "scene": check_scene(x.get("scene"))})
+            except (Bad, AttributeError, TypeError, ValueError):
+                continue
+        return out[:UNSAVED_KEPT]
+
+    def unsaved(self):
+        return {"scenes": self._unsaved()}
+
+    def set_aside(self, scene):
+        sc = check_scene(scene)
+        with _lock:
+            keep = [{"at": int(time.time() * 1000), "scene": sc}] + self._unsaved()
+            os.makedirs(self.root, exist_ok=True)
+            safefile.write_json(os.path.join(self.root, "unsaved.json"), {"scenes": keep[:UNSAVED_KEPT]}, ensure_ascii=False, separators=(",", ":"))
+        return {"ok": True, "at": keep[0]["at"]}
+
+    def unsaved_forget(self, at):
+        if isinstance(at, bool) or not isinstance(at, int):
+            raise Bad("that unsaved scene isn't one the Studio knows")
+        with _lock:
+            keep = [x for x in self._unsaved() if x["at"] != at]
+            os.makedirs(self.root, exist_ok=True)
+            safefile.write_json(os.path.join(self.root, "unsaved.json"), {"scenes": keep}, ensure_ascii=False, separators=(",", ":"))
+        return {"ok": True}
 
     def clear_autosave(self):
         with _lock:

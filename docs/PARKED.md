@@ -69,6 +69,16 @@ Everything waiting here went out in 7.84 to 8.36 (21 Dec 2026).
 - The Downloads check always says how many files are linked to their pages for updates, and how to link more.
 - Versions & backups has a fourth choice, Go back to a backup, opening the Backups tab at the newest, and its
   explanation comes first.
+- Photo Sims: making a Sim again from more photos keeps the hair, clothes and sliders you chose, and the window says
+  what to do next; once a Sim is saved, Put in the game is the main button.
+- Scene: New scene in the File menu, an Add… button at the top, and an unsaved scene is kept when you open or start
+  another (Open a scene lists the last five, to open or remove).
+- Make for the game keeps what you're working on as a draft: Carry on lists them on its first page, and leaving asks
+  before anything unsaved is lost.
+- Studio's questions use the tracker's own question box.
+- Undo for things Studio put in the game is now in one place, Changes to your game, and an undone hair or clothes
+  colour, furniture colour, make-up, eye colour, skin tone, accessory, wall or floor can be put back from there.
+- Taking out a skin tone names the Sims who have it first, as eye colours do.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -519,7 +529,11 @@ recommendation. The owner chose all 52 as recommended. They're built in batches,
 bug) first. Choices that depend on each other are built together: 2 with 17, 30 with 36, 18 with 19, and 4 after
 1 and 7.
 
-Done: 1-23, 38. Still to do: 24-37, 39-52.
+Done: 1-27, 38. Still to do: 28-37, 39-52.
+
+Left from batch E (items 24-27): drafts aren't kept for made tables, decor and hairstyles (their makers keep no
+recipe the draft can hold yet), and Put it back isn't offered for hairstyles, tables, decor, photo Sims, songs and
+lots (each needs its own checks before it goes back: a table's GUID, a saved Sim's parts, a lot's free number).
 
 Not in the list and still waiting for a choice: in the music video maker the same dancer can be cast twice (telling
 performers apart needs look-matching and tuning).

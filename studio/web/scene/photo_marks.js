@@ -1123,13 +1123,13 @@
       + (g.extra && ph.spec?.xs ? `<p class="hint">Their face has shape beyond the game's sliders. In Create-a-Sim, moving a slider keeps it, but picking a face template blends it away.</p>` : "")
       + (g.err ? `<p class="hint sc-err" role="alert">${esc(g.err)}</p>` : "")
       + (g.recs?.length ? `<p class="hint">In the game as ${g.recs.map(r => `“${esc(r.file.replace(/\.package$/i, ""))}”${r.state === "saved" ? "" : " (not saved properly: Undo takes it out)"}`).join(", ")}.`
-        + ` <button type="button" class="btn small" id="scPhGameUndo" title="Takes them out of the Sim Bin; nothing is deleted"${g.busy ? " disabled" : ""}>Undo</button></p>` : "")
+        + ` To take them out again, use Changes to your game in the tracker.</p>` : "")
       + (g.ask
         ? `<p class="hint">Put ${name} in the game as ${/^[AE]/.test(age) ? "an" : "a"} ${ageWord}? Make sure The Sims 2 is closed.</p>`
           + `<div class="sc-tools"><button type="button" class="btn small primary" id="scPhGameYes"${g.busy ? " disabled" : ""}>Put them in</button>`
           + `<button type="button" class="btn small" id="scPhGameNo"${g.busy ? " disabled" : ""}>Cancel</button></div>`
         : `<div class="sc-tools">${field("Age in the game", `<select id="scPhGameAge">${PHOTO_AGES.map(a => `<option${a === age ? " selected" : ""}>${a}</option>`).join("")}</select>`)}`
-          + `<button type="button" class="btn small" id="scPhGameGo" title="Saves them for Create-a-Family; the game must be closed"${g.busy ? " disabled" : ""}>Put in the game</button></div>`)
+          + `<button type="button" class="btn small${photoUnsaved(ph) ? "" : " primary"}" id="scPhGameGo" title="Saves them for Create-a-Family; the game must be closed"${g.busy ? " disabled" : ""}>Put in the game</button></div>`)
       + `<div id="scPhGameMsg" aria-live="polite">${g.msg || ""}</div>`
       + (!photoUnsaved(ph) && ph.L && ((ph.spec?.style && ph.codes?.hair) || (ph.spec?.outfit && ph.src) || photoEyeSeen(ph) || ph.browRead?.rgb)
         ? `<p class="hint">Their eyes, brows, hairstyle or clothes can also go in the game in the photo's own colours, to pick in Create-a-Sim.</p><div class="sc-tools">`
@@ -1210,22 +1210,20 @@
       maker({kind: "clothes", key: ph.spec.outfit, colour: "#" + c.map(v => v.toString(16).padStart(2, "0")).join(""), label: `${ph.spec.name}'s everyday clothes`});
       return true;
     }
-    const yes = e.target.closest("#scPhGameYes"), undo = e.target.closest("#scPhGameUndo");
-    if (!yes && !undo) return false;
-    g.busy = true; g.msg = progHtml(null, yes ? "Making them for the game" : "Taking them out of the game"); redraw();
+    const yes = e.target.closest("#scPhGameYes");   // (8.37, item 27: Undo is in Changes to your game)
+    if (!yes) return false;
+    g.busy = true; g.msg = progHtml(null, "Making them for the game"); redraw();
     let got;
-    try {
-      got = yes ? await api("/api/studio/photosim/ingame", {id: ph.id, hood: S.scene.hood || "", age: g.age || "Adult"})
-        : await api("/api/studio/photosim/ingame/undo", {hood: S.scene.hood || "", file: g.recs[g.recs.length - 1].file});
-    } catch (er) { got = {error: `Couldn't ${yes ? "put them in the game" : "undo it"}: ${why(er)}. Try again.`}; }
+    try { got = await api("/api/studio/photosim/ingame", {id: ph.id, hood: S.scene.hood || "", age: g.age || "Adult"}); }
+    catch (er) { got = {error: `Couldn't put them in the game: ${why(er)}. Try again.`}; }
     g.busy = false; g.ask = false;
     if (got?.error) g.msg = `<p class="hint sc-err" role="alert">${esc(got.error)}</p>`;
-    else if (yes) {
+    else {
       const notes = [got.held ? `${got.held} face ${got.held === 1 ? "value was" : "values were"} brought within the game's range.` : "",
         got.kept_clothes ? "Their own clothes aren't made for that age, so they wear the game's." : "",
         got.needs ? `They use ${got.needs} ${got.needs === 1 ? "item" : "items"} from Downloads, which the game needs to show them.` : ""].filter(Boolean);
       g.msg = `<p class="hint">Saved. Next, start the game and follow steps 3 to 5 above to find them in the Sim Bin.${notes.length ? " " + esc(notes.join(" ")) : ""}</p>`;
-    } else g.msg = `<p class="hint">Taken out of the game. The file is kept in the tracker's data folder.</p>`;
+    }
     await photoGameState(ph);
     redraw();
     return true;
@@ -1260,15 +1258,15 @@
           + `<button type="button" class="btn small primary" id="scSongGo" title="Copies it into that station; the game must be closed"${st.file && st.stations.length && !st.busy ? "" : " disabled"}>Put in the game</button></div></div>`
           + `<div id="scSongMsg" aria-live="polite">${st.msg}</div>`
           + (st.list?.length ? `<h4>In the game</h4><ul class="sc-songs">${st.list.map((r, i) => `<li>“${esc(r.file.replace(/\.(mp3|wav)$/i, "").replace(/^Sims 2 Tracker /, ""))}” on ${esc(r.station_name)}`
-              + `${r.state === "saved" ? "" : " (not saved properly: Undo takes it out)"} <button type="button" class="btn small" data-song-undo="${i}" title="Takes it out of the game; nothing is deleted"${st.busy ? " disabled" : ""}>Undo</button></li>`).join("")}</ul>` : "");
+              + `${r.state === "saved" ? "" : " (not saved properly: Undo takes it out)"}</li>`).join("")}</ul><p class="hint">To take one out again, use Changes to your game in the tracker.</p>` : "");
       };
       body.addEventListener("click", async e => {
         if (e.target.closest("#scSongStop")) { st.stop = true; return; }   // (8.35)
         if (st.busy) return;
         if (e.target.closest("#scSongFile")) return body.querySelector("#scSongIn").click();
-        const undo = e.target.closest("[data-song-undo]"), go = e.target.closest("#scSongGo");
-        if (!undo && !go) return;
-        if (go) {   // (8.35) asked first, and the game checked closed before the song is sent
+        const go = e.target.closest("#scSongGo");   // (8.37, item 27: Undo is in Changes to your game)
+        if (!go) return;
+        {   // (8.35) asked first, and the game checked closed before the song is sent
           const sname = st.stations.find(x => x.key === body.querySelector("#scSongStation").value)?.name || "the radio";
           st.busy = true;
           const yes = await ask({title: `Put “${st.file.name.replace(/\.[^.]+$/, "")}” on ${sname}?`, html: "<p>The Sims 2 must be closed. It's copied into the game's Music folder, and Undo takes it out again.</p>", ok: "Put it in the game"});
@@ -1280,12 +1278,7 @@
         st.busy = true; st.stop = false;
         let got;
         try {
-          if (undo) {
-            st.msg = progHtml(null, "Taking it out of the game"); draw();
-            const row = st.list[+undo.dataset.songUndo];
-            got = await api("/api/studio/gamesong/undo", {hood: hood(), file: row.file, station: row.station});
-            if (!got.error) st.msg = `<p class="hint">Taken out of the game. The song is kept in the tracker's data folder.</p>`;
-          } else {
+          {
             const f = st.file, station = body.querySelector("#scSongStation").value;
             store.set("scSongStation", station);
             const buf = new Uint8Array(await f.arrayBuffer());
@@ -1308,7 +1301,7 @@
               st.file = null;
             }
           }
-        } catch (er) { got = {error: `Couldn't ${undo ? "undo it" : "put it in the game"}: ${why(er)}. Try again.`}; }
+        } catch (er) { got = {error: `Couldn't put it in the game: ${why(er)}. Try again.`}; }
         st.busy = false;
         if (got?.error) st.msg = `<p class="hint sc-err" role="alert">${esc(got.error)}</p>`;
         await load(); draw();

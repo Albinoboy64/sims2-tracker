@@ -143,7 +143,7 @@
       <p><b>Find online…</b> lists Mod The Sims' newest hair or clothes, closest to the photo first. It reads the site only when you press <b>Look on Mod The Sims</b>, and compares each cover picture with the photo on this PC, which needs a picture-matching model fetched once from the tracker's own GitHub page (<b>Get the model</b>). <b>Try the closest on them</b> puts a few on your Sim without touching the game, and <b>Add</b> checks one and puts it in your Downloads, with the game closed and with Undo. <b>Look in other places too</b> adds links to a few other sites, which open in your browser. Make for the game can also make a hairstyle to the photo (see <b>How do I make new colours for the game?</b>).</p>`},
     {id: "photo-game", part: "photo", t: "How do I put a photo Sim in the game?", b: `
       <p>Close The Sims 2, open the Sim's window (<b>Change…</b> in Photo Sims) and press <b>Put in the game</b> under <b>In the game</b>, then <b>Put them in</b>. They go into the game's Sim Bin, ready to move into a household from Create-a-Family.</p>
-      <p>The window lists the steps in the game. Choose their <b>Age in the game</b> first; <b>Eyes in the photo's colour…</b>, <b>Hair in the photo's colour…</b> and the others make those colours for the game too, through Make for the game. A body shape of fit or fat isn't carried. <b>Undo</b> takes them out of the Sim Bin again (a Sim already in a household stays there), and Changes to your game lists it.</p>`},
+      <p>The window lists the steps in the game. Choose their <b>Age in the game</b> first; <b>Eyes in the photo's colour…</b>, <b>Hair in the photo's colour…</b> and the others make those colours for the game too, through Make for the game. A body shape of fit or fat isn't carried. <b>Undo</b> in Changes to your game takes them out of the Sim Bin again (a Sim already in a household stays there).</p>`},
     {id: "photo-list", part: "photo", t: "Where are all my photo Sims?", b: `
       <p>In <b>Photo Sims</b>, in the side bar: every Sim you've made from a photo, with whether they're in the game. Each has <b>Change…</b>, <b>Put in the game…</b>, <b>Share…</b> and <b>Pose in Scene</b>.</p>
       <p>Photo Sims can also be parents in Babies, to see what children they'd have with any Sim.</p>`},
@@ -156,10 +156,11 @@
       <p>In Make for the game, under <b>Your own picture</b>, press <b>Choose a picture…</b>, then set its size, position and how see-through it is. For a painting, choose one of the game's paintings and put your photo in its frame.</p>
       <p><b>Paint by hand</b> → <b>Paint on its picture</b> lets you paint straight onto the texture with a brush, with <b>Rub out</b> and <b>Clear the painting</b>. Walls and floors can keep the game's light and shade under your picture.</p>`},
     {id: "maker-game", part: "maker", t: "How do I put what I made in the game, and take it out again?", b: `
-      <p>Close The Sims 2 and press <b>Put in the game…</b>. It's checked twice, saved into your Downloads folder, and listed under <b>You've made</b> on Make for the game's first screen, each with <b>Undo</b>.</p>
-      <p><b>Check</b> makes the file and checks it as Put in the game would, without saving anything. Undo moves the file out of the game into the tracker's data folder; nothing is deleted. Undoing an eye colour first names the Sims who carry it, since children inherit it. Everything is also in <b>Changes to your game</b>. Tick <b>Smaller file</b> for a file about a quarter of the size.</p>`},
+      <p>Close The Sims 2 and press <b>Put in the game…</b>. It's checked twice, saved into your Downloads folder, and listed under <b>You've made</b> on Make for the game's first screen.</p>
+      <p>To take something out again, open <b>Changes to your game</b> (under Look after, or the button under You've made) and press its <b>Undo</b>. Undo moves the file out of the game into the tracker's data folder; nothing is deleted, and the message after it has <b>Put it back</b> for colours, walls and floors. Undoing an eye colour or a skin tone first names the Sims who have it, since children inherit them.</p>
+      <p><b>Check</b> makes the file and checks it as Put in the game would, without saving anything. Tick <b>Smaller file</b> for a file about a quarter of the size.</p>`},
     {id: "maker-song", part: "maker", t: "How do I put a song on the game's radio?", b: `
-      <p>In Scene, open <b>More → Put a song in the game…</b>, choose the song (MP3 or WAV) and a station, then <b>Put in the game</b> with the game closed. <b>Undo</b> takes it off again.</p>
+      <p>In Scene, open <b>More → Put a song in the game…</b>, choose the song (MP3 or WAV) and a station, then <b>Put in the game</b> with the game closed. <b>Undo</b> in Changes to your game takes it off again.</p>
       <p>It's listed under <b>Songs on the radio</b> in Make for the game. A music video you make can put its song on the radio too.</p>`},
     {id: "maker-friend", part: "maker", t: "How do I give a friend something I made?", b: `
       <p>For a friend who has the tracker, press <b>Share</b> beside it under <b>You've made</b>: their tracker makes it again from their own game's files, so it fits their game. For anyone else, <b>Sims2Pack</b> saves a file they install with the game's Clean Installer.</p>
@@ -178,7 +179,7 @@
       <p>Choose <b>From your photos</b> and <b>Open a photo or video…</b>, pick <b>Walls</b> or <b>Floors</b>, and click the photo: the Lot maker finds the nearest of your game's walls or floors. From a video, pick a frame first.</p>
       <p><b>Open a room scan…</b> takes a room scan saved as JSON (such as an iPhone's RoomPlan); pick several rooms of one home to put them together.</p>`},
     {id: "lots-bin", part: "lots", t: "How do I put a lot in the game?", b: `
-      <p>Close The Sims 2, press <b>Check</b>, then <b>Put in the lot bin…</b>. It goes in the lot bin as a new lot; place it from the bin in the neighbourhood view. It's listed under <b>In your lot bin</b> and in Changes to your game, each with <b>Undo</b>.</p>
+      <p>Close The Sims 2, press <b>Check</b>, then <b>Put in the lot bin…</b>. It goes in the lot bin as a new lot; place it from the bin in the neighbourhood view. It's listed under <b>In your lot bin</b>, and <b>Undo</b> is in Changes to your game.</p>
       <p>Undo takes it out of the lot bin; a lot you've already placed in a neighbourhood stays there. Some kinds of lot wait for a test in the game before they can go in: when one does, the Lot maker says so above Check, and Check still shows what would go in. <b>Save as a Sims2Pack</b>, under <b>For another player</b>, makes a file a friend installs with the Clean Installer.</p>`},
     {id: "lots-family", part: "lots", t: "How do I move a family into a lot I made?", b: `
       <p>In the builder, under <b>A family for it</b>, press <b>Choose a family…</b>, tick up to eight photo Sims and their ages, then <b>Put in with the family…</b>. The lot and the Sims go in together; if one can't go in, none does.</p>
@@ -364,7 +365,7 @@
         const mine = recs.filter(r => r.tag === x.id), last = mine[mine.length - 1];
         return `<div class="ph-row" data-ph="${esc(x.id)}"><div class="ph-who"><b>${esc(x.name || "A photo Sim")}</b>`
           + `<small>${esc(PHOTO_AGES_WORDS[x.age] || x.age || "Adult")}${x.made ? ` · made ${esc(when(x.made))}` : ""}</small>`
-          + `<small>${last ? `In the game${last.state === "pending" ? " (waiting for the game to read it)" : ""} <button class="btn link small" type="button" data-ph-undo="${esc(last.file)}" title="Take them out of the Sim Bin again">Undo</button>` : "Not in the game"}</small></div>`
+          + `<small>${last ? `In the game${last.state === "pending" ? " (waiting for the game to read it)" : ""} <button class="btn link small" type="button" data-studio-changes title="Undo for everything the tracker put in the game">Undo in Changes to your game</button>` : "Not in the game"}</small></div>`
           + `<div class="ph-acts"><button class="btn small" type="button" data-ph-edit>Change…</button>`
           + (last ? "" : `<button class="btn small" type="button" data-ph-game>Put in the game…</button>`)
           + `<button class="btn small" type="button" data-ph-share>Share…</button><button class="btn small" type="button" data-ph-pose>Pose in Scene</button></div></div>`;
@@ -372,21 +373,21 @@
   };
   document.addEventListener("click", async e => {
     if (panel?.kind !== "photos") return;
-    const t = e.target.closest("[data-ph-new],[data-ph-edit],[data-ph-game],[data-ph-share],[data-ph-pose],[data-ph-undo]");
+    const t = e.target.closest("[data-ph-new],[data-ph-edit],[data-ph-game],[data-ph-share],[data-ph-pose]");
     if (!t || !$("#dBody").contains(t)) return;
     const id = t.closest("[data-ph]")?.dataset.ph;
     if (t.hasAttribute("data-ph-new")) return Studio.scene({maker: "photo"});
     if (t.hasAttribute("data-ph-edit") || t.hasAttribute("data-ph-game")) return Studio.scene({maker: {photo: id, game: t.hasAttribute("data-ph-game")}});
     if (t.hasAttribute("data-ph-share")) return Studio.share("photo", [id]);
     if (t.hasAttribute("data-ph-pose")) return Studio.scene({photos: [id]});
-    if (t.dataset.phUndo) {
-      t.disabled = true;
-      let got;
-      try { got = await api("/api/studio/photosim/ingame/undo", {hood: current, file: t.dataset.phUndo}); } catch (er) { got = {error: `Couldn't undo it: ${shWhy(er)}. Try again.`}; }
-      if (got?.error) { t.disabled = false; return toast(got.error, true); }
-      toast("Taken out of the game's Sim Bin.");
-      if (panel?.kind === "photos") renderPanel();
-    }
+  });
+  // (8.37, item 27) Changes to your game is the one place with Undo for what Studio made; Studio's lists link to it.
+  // Make for the game and the Lot maker keep their work (drafts, kept lots), so they close first.
+  document.addEventListener("click", async e => {
+    if (!e.target.closest?.("[data-studio-changes]")) return;
+    if (window.StudioMaker?.state?.open) { await window.StudioMaker.close(); if (window.StudioMaker.state.open) return; }
+    if (window.StudioLots?.state?.open) { await window.StudioLots.close(); if (window.StudioLots.state.open) return; }
+    openPanel({kind: "changes"});
   });
   // Scene and its maths are loaded the first time Scene opens (Faces and Babies never load them)
   let loading = null;

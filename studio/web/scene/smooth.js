@@ -1340,7 +1340,7 @@
     if (empty) {
       const none = !S.scene.sims.length && !S.scene.items.length;
       if (!none || S.busy) hideEmpty(); else empty.hidden = false;
-      if (none && !empty.querySelector("[data-sc-add]")) empty.innerHTML = `<p><b>An empty scene.</b> Add Sims, pets and furniture with Add…, or open a saved scene.</p>`
+      if (none && !empty.querySelector("[data-sc-add]")) empty.innerHTML = `<p><b>An empty scene.</b> Add Sims, pets and furniture with Add… at the top, or open a saved scene.</p>`
         + `<div class="sc-tools"><button type="button" class="btn primary" data-sc-add="any">Add…</button><button type="button" class="btn" data-sc-open-dlg>Open a scene</button></div>`;
     }
     place();
@@ -1367,9 +1367,11 @@
       + mi(`data-sc-follow="1" aria-pressed="${!!S.follow}"`, S.follow ? "Stop following" : "Follow the selected Sim", "The camera stays on them as they move");
     const file = (ids = true) => mi(ids ? `id="scSave"` : `data-sc-do="scSave"`, "Save scene", "Keep this scene to open again later (Ctrl+S)")
       + mi(`${ids ? `id="scSaveNew"` : `data-sc-do="scSaveNew"`}${S.id ? "" : " disabled"}`, "Save as a new scene", "Keep a copy under another name; this one stays")
+      + mi(ids ? `id="scNewScene"` : `data-sc-do="scNewScene"`, "New scene", "An empty scene; this one is kept if it isn't saved")
       + mi(ids ? `id="scOpen"` : `data-sc-do="scOpen"`, "Open or start a scene", "Open a saved scene, or start a new one");
     t.innerHTML = `<h2 class="sc-title" id="scTitle">${esc(sceneTitle())}${S.dirty && S.id ? ` <small>changed</small>` : ""}</h2>`
-      + menu("scListMenu", `In the scene (${n})`, "The Sims and furniture in this scene, and Add…", sceneList())
+      + btn("scAddTop", "Add…", "Add a Sim, household, photo Sim, pet or furniture", ` data-sc-add="any"`)   // (8.37, item 25: a button of its own)
+      + menu("scListMenu", `In the scene (${n})`, "The Sims and furniture in this scene", sceneList())
       + `<div class="sc-grp sc-seg" role="group" aria-label="Tool">` + TOOLS.map(([k, nm, tip]) => `<button type="button" class="chip-btn${S.tool === k ? " on" : ""}" id="scTool-${k}" data-sc-tool="${k}" aria-pressed="${S.tool === k}" title="${esc(tip)}">${nm}</button>`).join("") + `</div>`
       + `<div class="sc-grp">` + btn("scUndo", "Undo", "Undo the last change (Ctrl+Z)", S.done.length ? "" : " disabled") + btn("scRedo", "Redo", "Redo what was undone (Ctrl+Y)", S.undone.length ? "" : " disabled", "sc-wide sc-midhide")
       + menu("scViewMenu", "View", "Look from the front, side or above, or fit everyone in", views, "sc-wide") + `</div>`

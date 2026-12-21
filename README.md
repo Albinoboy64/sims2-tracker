@@ -945,6 +945,11 @@ Extender installs, the Live link going in or out, what Studio put in the game
 has its own Undo, the same as where the change was made; a version opens
 Versions & backups instead, since switching back is how a version is undone.
 Undone lines stay, greyed, for 30 days. It only reads each part's own record.
+Studio's own windows send you here to undo what they put in the game. An undone
+hair or clothes colour, furniture colour, make-up, eye colour, skin tone,
+accessory, wall or floor keeps a copy, and its line has **Put it back**: the copy
+is checked again and saved as new, with the game closed. Taking out an eye colour
+or skin tone first names the Sims who carry it.
 
 ### Versions & backups
 

@@ -78,7 +78,7 @@
     if (!S.open) return;
     if (last?.error) toast(last.error, true);
     if (last?.scene && last.scene.hood === current && (last.scene.sims.length || last.scene.items.length)) {
-      if (await openDoc(last.scene)) { S.dirty = true; toast("Your last scene, as you left it."); }
+      if (await openDoc(last.scene)) { S.dirty = true; toast("Your last scene, as you left it.", false, 10000, {action: {label: "New scene", run: () => newScene()}}); }   // (8.37, item 25)
     } else {
       await openDoc(blank(), "", true);
       // (Part 9) the last scene is another neighbourhood's: said, with a way back, before a new one takes its place

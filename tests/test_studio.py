@@ -3917,9 +3917,31 @@ class StudioRoutes(TempCase):
             listed = self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"]
             self.assertEqual([(r["file"], r["state"]) for r in listed], [("Sims 2 Tracker Bea s hair hair.package", "saved")])
             self.assertIn("no record", self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": "Sims 2 Tracker other.package"})[1]["error"])
-            self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": "Sims 2 Tracker Bea s hair hair.package"}), (200, {"ok": True}))
+            self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": "Sims 2 Tracker Bea s hair hair.package"}), (200, {"ok": True, "put_back": True}))
             self.assertEqual(os.listdir(folder), [])
             self.assertEqual(self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"], [])
+            # (8.37, item 27) Put it back: the kept copy saved again through MadeFolder.save, checked against the game as it
+            # is now (a fresh world: the old one holds the file as written), and not offered twice; a changed copy refused
+            name = "Sims 2 Tracker Bea s hair hair.package"
+            running[0] = True
+            self.assertIn("is open", self.req("POST", "/api/studio/made/putback", {"hood": "x", "file": name})[1]["error"])
+            running[0] = False
+            self.assertIn("no copy", self.req("POST", "/api/studio/made/putback", {"hood": "x", "file": "Sims 2 Tracker other.package"})[1]["error"])
+            with mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: test_recolour.world()):
+                self.assertEqual(self.req("POST", "/api/studio/made/putback", {"hood": "x", "file": name}), (200, {"ok": True, "file": name}))
+                self.assertEqual(os.listdir(folder), [name])
+                self.assertEqual([r["file"] for r in self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"]], [name])
+                self.assertIn("no copy", self.req("POST", "/api/studio/made/putback", {"hood": "x", "file": name})[1]["error"])
+                self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": name}), (200, {"ok": True, "put_back": True}))
+                home = os.path.join(self.data, "g3", "made")
+                with open(os.path.join(home, "manifest.json"), encoding="utf-8") as f:
+                    recs = [r for r in json.load(f)["made"] if r.get("undone")]
+                self.assertEqual([bool(r["undone"].get("back")) for r in recs], [True, False])   # (the first put back, noted)
+                newest = os.path.join(home, recs[1]["undone"]["kept"])
+                with open(newest, "ab") as f:
+                    f.write(b"x")
+                self.assertIn("changed since", self.req("POST", "/api/studio/made/putback", {"hood": "x", "file": name})[1]["error"])
+                self.assertEqual(os.listdir(folder), [])
 
     def test_make_for_the_game_routes(self):
         """(Make for the game, stage 1) hair and furniture colours through the maker's routes: bad requests refused,
@@ -3981,7 +4003,7 @@ class StudioRoutes(TempCase):
                 self.assertEqual(got["replaced_by"], [{"file": os.path.join("Hair", "Default hair.package"), "name": "Default hair"}])
                 got = self.req("POST", "/api/studio/make", {"hood": "x", "kind": "hair", "key": "2c17b74a:00000001", "recipe": recipe, "name": "Swapped", "small": True})[1]
                 self.assertEqual([x["name"] for x in got["replaced_by"]], ["Default hair"], got)
-                self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": got["file"]}), (200, {"ok": True}))
+                self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": got["file"]}), (200, {"ok": True, "put_back": True}))
             kept = os.path.join(self.data, "kept-cc.json")
             with open(kept, "w", encoding="utf-8") as f:
                 json.dump({"report": {"known": [{"id": "x", "name": "Smooth default hair", "files": ["Hair/Default hair.package"]}]}}, f)
@@ -4004,7 +4026,7 @@ class StudioRoutes(TempCase):
             self.assertEqual((got.get("file"), got.get("kind")), ("Sims 2 Tracker Green furniture.package", "furniture"), got)
             listed = self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"]
             self.assertEqual(sorted((r["file"], r["kind"]) for r in listed), [("Sims 2 Tracker Green furniture.package", "furniture"), ("Sims 2 Tracker Ombre hair.package", "recolour")])
-            self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": "Sims 2 Tracker Green furniture.package"}), (200, {"ok": True}))
+            self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": "Sims 2 Tracker Green furniture.package"}), (200, {"ok": True, "put_back": True}))
             self.assertEqual([r["kind"] for r in self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"]], ["recolour"])
             # (stage 2) make-up: listed, planned, shown, checked and put in the game since its game test (12 Dec 2026);
             # the route still refuses it while MAKEUP_IN_GAME is off
@@ -4026,7 +4048,7 @@ class StudioRoutes(TempCase):
             self.assertEqual(got.get("kind"), "makeup", got)
             listed = self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"]
             self.assertEqual(sorted(r["kind"] for r in listed), ["makeup", "recolour"])
-            self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": got["file"]}), (200, {"ok": True}))
+            self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": got["file"]}), (200, {"ok": True, "put_back": True}))
             self.assertEqual([r["kind"] for r in self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"]], ["recolour"])
             # (stage 2) eye colours: their own list, planned with their strength, checked, put in the game (switched on
             # 12 Dec 2026, after their game test and the owner's yes to rule C; refused while EYES_IN_GAME is off)
@@ -4051,7 +4073,7 @@ class StudioRoutes(TempCase):
             seen = []
             with mock.patch.object(studio, "eye_carriers", lambda h, g, f: seen.append((g, f)) or [("Bea Test", "Pleasantview")]):
                 got = self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": file})[1]
-                self.assertEqual(got, {"ask": True, "count": 1, "sims": [{"name": "Bea Test", "hood": "Pleasantview"}]})
+                self.assertEqual(got, {"ask": True, "what": "eyes", "count": 1, "sims": [{"name": "Bea Test", "hood": "Pleasantview"}]})
                 self.assertEqual(seen, [(game, fam)])
                 self.assertTrue(any(r["file"] == file for r in made.manifest()["made"] if r.get("state", "in") != "out"))
                 self.assertTrue(os.path.isfile(os.path.join(game, "Downloads", dbpf_write.FOLDER, file)))
@@ -4068,6 +4090,10 @@ class StudioRoutes(TempCase):
             with mock.patch.object(studio, "_game_of", lambda h, k: game if k == "1~N001" else "other game"):
                 self.assertEqual(studio.eye_carriers(mock.Mock(store=store), game, fam),
                                  [("A Sim with no name", "Pleasantview"), ("Bea Test", "Pleasantview")])
+                # (8.37, item 27) a skin tone: the tone shown (gene 6) or either skin range gene (2), not the eye gene
+                hoods["1~N001"]["sims"] += [{"first": "Di", "last": "Skin", "genes": {"raw": {"6": [fam, fam]}}},
+                                            {"first": "Ed", "last": "Range", "genes": {"raw": {"2": ["x", fam]}}}]
+                self.assertEqual(studio.eye_carriers(mock.Mock(store=store), game, fam, ("6", "2")), [("Di Skin", "Pleasantview"), ("Ed Range", "Pleasantview")])
 
     def test_make_skin_tones_routes(self):
         """(Phase 4b group 3) skin tones in Make for the game: the game's tones listed with their colours, planned,
@@ -4103,6 +4129,18 @@ class StudioRoutes(TempCase):
             self.assertEqual(self.req("POST", "/api/studio/make/check", dict(tone, recipe={"textures": ["keep"]}))[1], {"error": "Couldn't check it: a skin tone is one colour."})
             self.assertIn("skin tones wait for their test in the game", self.req("POST", "/api/studio/make", tone)[1]["error"])
             self.assertFalse(os.path.isdir(os.path.join(game, "Downloads", dbpf_write.FOLDER)) and os.listdir(os.path.join(game, "Downloads", dbpf_write.FOLDER)))
+            # (8.37, item 27) on: Undo of a made tone first names the Sims who have it (shown or range genes), as eyes do
+            with mock.patch.object(studio, "SKINS_IN_GAME", True):
+                got = self.req("POST", "/api/studio/make", tone)[1]
+                self.assertEqual(got.get("error"), None, got)
+                file, fam = got["file"], studio._eye_family(made, got["file"], "SKIN")
+                self.assertEqual(fam, got["family"].lower())
+                seen = []
+                with mock.patch.object(studio, "eye_carriers", lambda h, g, f, genes=("3",): seen.append((f, genes)) or [("Di Skin", "Pleasantview")]):
+                    got = self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": file})[1]
+                    self.assertEqual(got, {"ask": True, "what": "skin", "count": 1, "sims": [{"name": "Di Skin", "hood": "Pleasantview"}]})
+                    self.assertEqual(seen, [(fam, ("6", "2"))])
+                    self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": file, "confirm": True})[1], {"ok": True, "put_back": True})
         from studio import cc_check
         self.assertTrue(studio.SKINS_IN_GAME and skins.ON)   # (on in 8.11 after the 17-18 Dec Legacy copy sittings)
         self.assertNotIn(cc_check.T["SKIN"], cc_check.AWAITING_GAME_TEST)
@@ -4151,7 +4189,7 @@ class StudioRoutes(TempCase):
             got = self.req("POST", "/api/studio/make", dict(ask, tsize=[512, 1024]))[1]
             self.assertEqual(got.get("kind"), "covering", got)
             self.assertTrue(os.path.isfile(os.path.join(made.folder, got["file"])))
-            self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": got["file"]}), (200, {"ok": True}))
+            self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": got["file"]}), (200, {"ok": True, "put_back": True}))
             self.assertFalse(os.path.isfile(os.path.join(made.folder, got["file"])))
 
     def test_make_paintings_routes(self):
@@ -5131,6 +5169,57 @@ class StudioRoutes(TempCase):
         with mock.patch.object(server.Handler, "_get_planner", lambda h: planner), mock.patch.object(server.Handler, "_planner_ready", lambda h, p: False):
             self.assertIn("aren't read yet", self.req("POST", "/api/studio/lots/view", ask)[1]["error"])
 
+    def test_unsaved_scenes_set_aside(self):
+        """(8.37, item 25) a scene that was never saved, set aside when another takes its place: listed newest first, at
+        most UNSAVED_KEPT, taken off the list on its own; anything but a scene refused."""
+        self.assertEqual(self.req("GET", "/api/studio/unsaved"), (200, {"scenes": []}))
+        ats = []
+        for k in range(studio.UNSAVED_KEPT + 1):
+            code, got = self.req("POST", "/api/studio/unsaved", {"scene": a_scene(name=f"Scene {k}")})
+            self.assertEqual(code, 200, got)
+            ats.append(got["at"])
+            time.sleep(0.002)
+        listed = self.req("GET", "/api/studio/unsaved")[1]["scenes"]
+        self.assertEqual([x["scene"]["name"] for x in listed], [f"Scene {k}" for k in range(studio.UNSAVED_KEPT, 0, -1)])
+        self.assertEqual(self.req("POST", "/api/studio/unsaved", {"forget": ats[-1]})[0], 200)
+        self.assertEqual(len(self.req("GET", "/api/studio/unsaved")[1]["scenes"]), studio.UNSAVED_KEPT - 1)
+        for bad in ({"scene": {"v": 1, "sims": [{"guid": "x y"}]}}, {"scene": "x"}, {"forget": True}, {"forget": "1"}):
+            self.assertEqual(self.req("POST", "/api/studio/unsaved", bad)[0], 400, bad)
+        with open(os.path.join(self.data, "studio", "unsaved.json"), "w", encoding="utf-8") as f:
+            f.write("{damaged")
+        self.assertEqual(self.req("GET", "/api/studio/unsaved"), (200, {"scenes": []}))
+
+    def test_make_drafts_kept(self):
+        """(8.37, item 26) Make for the game's drafts: kept as made, kept again under their id, listed, opened, deleted
+        to studio/removed and put back; anything the page never writes is refused, and a damaged file is listed as such."""
+        pic = "data:image/png;base64,iVBORw0KGgo="
+        draft = {"kind": "hair", "only": "", "item": {"key": "2c17b74a:00000001", "label": "Bob", "who": "", "what": "hair"},
+                 "name": "Blue bob", "title": "Hair colours",
+                 "state": {"recipes": [{"style": "even", "colour": "#3a5fcd", "picture": {"scale": 100, "img": None}}], "at": 0,
+                           "pics": [{"img": pic, "paint": None}], "small": True}}
+        code, got = self.req("POST", "/api/studio/make/draft/keep", {"draft": draft})
+        self.assertEqual(code, 200, got)
+        did = got["id"]
+        self.assertEqual(self.req("POST", "/api/studio/make/draft/keep", {"id": did, "draft": dict(draft, name="Kept again")})[1]["id"], did)
+        listed = self.req("GET", "/api/studio/make/drafts.json")[1]["drafts"]
+        self.assertEqual([(d["id"], d["name"], d["kind"], d["title"]) for d in listed], [(did, "Kept again", "hair", "Hair colours")])
+        self.assertEqual(self.req("POST", "/api/studio/make/draft", {"id": did})[1]["draft"]["state"]["pics"][0]["img"], pic)
+        self.assertEqual(self.req("POST", "/api/studio/make/draft/forget", {"id": did}), (200, {"ok": True}))
+        self.assertEqual(self.req("GET", "/api/studio/make/drafts.json")[1]["drafts"], [])
+        self.assertTrue(os.path.isfile(os.path.join(self.data, "studio", "removed", "draft_" + did + ".json")))
+        self.assertEqual(self.req("POST", "/api/studio/make/draft/unforget", {"id": did}), (200, {"ok": True}))
+        self.assertEqual(self.req("POST", "/api/studio/make/draft/unforget", {"id": did})[0], 400)
+        for bad in (dict(draft, kind="tables"), dict(draft, extra=1), dict(draft, item="x"), dict(draft, state=[]),
+                    dict(draft, state={"pics": [{"img": "data:text/html;base64,PGI+"}]}), dict(draft, name="x" * 201),
+                    dict(draft, state={"deep": [[[[[[[[[[1]]]]]]]]]]})):
+            self.assertEqual(self.req("POST", "/api/studio/make/draft/keep", {"draft": bad})[0], 400, bad)
+        for bad in ({"id": "../x"}, {"id": 5}, {}):
+            self.assertEqual(self.req("POST", "/api/studio/make/draft", bad)[0], 400, bad)
+        with open(os.path.join(self.data, "studio", "drafts", "0123456789abcdef.json"), "w", encoding="utf-8") as f:
+            f.write("{damaged")
+        listed = self.req("GET", "/api/studio/make/drafts.json")[1]["drafts"]
+        self.assertIn("Couldn't read this draft", next(d for d in listed if d["id"] == "0123456789abcdef")["error"])
+
     def test_lot_maker_keeps_lots(self):
         """(Phase 6) the lot being made, kept as it's built: kept again under its id, listed, opened, deleted to
         studio/removed and put back; anything the page never sends is refused, and a damaged file is listed as such."""
@@ -5953,7 +6042,7 @@ class SceneUxPage(unittest.TestCase):
         for new in ("Choose a colour in More, Make for the game, instead.", "Save picture still works.",
                     "Add a shot first with Save picture, Add to a story page.", "Couldn't follow the download: ${why(er)}. Try again.",
                     "Couldn't compare the pictures: ${why(er)}. Try again.", ">Install anyway</button>",
-                    "Add… in the In the scene menu.", "the 3D view isn't ready yet. Try again in a moment.", " The newest 200."):
+                    "Add… at the top.", "the 3D view isn't ready yet. Try again in a moment.", " The newest 200."):
             self.assertIn(new, self.scene)
 
 
