@@ -13,6 +13,9 @@ Everything before these went out in 7.84 to 8.42 (21 Dec 2026).
 
 - In narrower windows, the side bar shows every tool's name in full, and panel subtitles and the status at the top are no longer cut short.
 - Tidier spacing: household headings in the table, search boxes, Rotation's Save as a picture, Scene's settings and the Lot maker's tools.
+- Lot maker: a new lot starts clean, without the last lot's name, floor plan picture or Undo steps, and one lot can no longer be kept over another or kept twice.
+- Lot maker: Enter marks the ends of a length on a floor plan, and a plan taken away while it's being read stays away.
+- A Sim from a photo: if their kept photo has gone, you can add it again.
 - Opening TS2 Extender's settings in Live keeps the keyboard there while the panel is still loading.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)

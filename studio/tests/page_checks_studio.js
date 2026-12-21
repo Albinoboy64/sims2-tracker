@@ -2717,7 +2717,7 @@
                                               {key: "Base/00000001/50", kind: "thing", name: "Sofa value", parts: [[0, 0], [1, 0], [2, 0]], dir: 2}]};
     async function lmWith(routes, fn) {   // (the tracker's answers for some addresses, the rest as they are)
       const realFetch = window.fetch;
-      window.fetch = (u, o, ...a) => { const r = Object.keys(routes).find(k => String(u).startsWith(k)); return r ? lmReply(routes[r](o && o.body ? JSON.parse(o.body) : null)) : realFetch(u, o, ...a); };
+      window.fetch = (u, o, ...a) => { const r = Object.keys(routes).find(k => String(u).startsWith(k)); return r ? Promise.resolve(routes[r](o && o.body ? JSON.parse(o.body) : null)).then(lmReply) : realFetch(u, o, ...a); };
       try { await fn(); } finally { window.fetch = realFetch; }
     }
     await check("8.37 controls: a floor dragged partly off the clear part keeps the tiles laid", async () => {
@@ -2899,6 +2899,54 @@
         const side = q("#studioLots .lm-side");
         ok(side.scrollWidth <= side.clientWidth, `the left column fits its width (${side.scrollWidth} in ${side.clientWidth})`);
       } finally { G.picks = null; G.img = null; L.tool = "room"; }
+      await lmClose();
+    });
+    await check("8.43: a new lot starts clean, and is never kept over the lot before it", async () => {
+      const kept = []; let answer = null, ids = 0;
+      await lmWith({"/api/studio/lots/keep": b => { kept.push(b); const r = {id: b.id || "00000000000000a" + ++ids, saved: 1}; return kept.length === 1 ? new Promise(done => { answer = () => done(r); }) : r; },
+                    "/api/studio/lots/area": () => ({area: [2, 2, 28, 17], ground: []})}, async () => {
+        const {L, drag} = await lmOpen(), G = StudioLots.guide;
+        L.name = "First"; drag([12.5, 12.5], [15.5, 14.5]);
+        const pic = document.createElement("canvas"); pic.width = pic.height = 60;
+        await StudioLots.guideFrom(pic, "First plan"); G.found = []; G.said = "Read"; G.box = [0, 0, 9, 9];
+        q("#lmHome").click();
+        await until(() => answer, "the first lot sent to be kept");
+        q('#studioLots [data-lm-start="empty"]').click();
+        eq([L.name, L.hist.length, L.segs.size, G.img, G.found, G.said, G.box, L.planId], ["", 0, 0, null, null, "", null, ""], "nothing of the first lot");
+        ok(q("#lmUndoStep").disabled, "and nothing to undo");
+        drag([5.5, 5.5], [7.5, 7.5]);
+        answer();
+        await until(() => kept.length > 1 && L.planId, "the second lot kept");
+        ok(!kept[1].id && L.planId === "00000000000000a2", "as a lot of its own: " + JSON.stringify([kept.map(k => k.id), L.planId]));
+      });
+      await lmClose();
+    });
+    await check("8.43: a lot whose picture is drawn again while it's being kept isn't kept twice", async () => {
+      const kept = [];
+      await lmWith({"/api/studio/lots/keep": b => { kept.push(b.id || ""); StudioLots.state.seq++; return {id: "00000000000000b1", saved: 1}; }}, async () => {
+        const {L, drag} = await lmOpen();
+        drag([12.5, 12.5], [15.5, 14.5]);
+        await until(() => kept.length === 1 && L.planId, "kept once, and its number remembered");
+        drag([5.5, 5.5], [7.5, 7.5]);
+        await until(() => kept.length === 2, "kept again");
+        eq(kept[1], "00000000000000b1", "as the same lot");
+      });
+      await lmClose();
+    });
+    await check("8.43: a plan's sizes read after its picture was changed are left alone, and Enter marks a length", async () => {
+      let answer = null;
+      await lmWith({"/api/studio/lots/planread": () => new Promise(done => { answer = () => done({rooms: []}); })}, async () => {
+        const {L, cv} = await lmOpen(), G = StudioLots.guide, pic = () => Object.assign(document.createElement("canvas"), {width: 60, height: 60});
+        await StudioLots.guideFrom(pic(), "One"); q("#lmGuideFind").click();
+        await until(() => answer, "the plan being read");
+        await StudioLots.guideFrom(pic(), "Two");
+        ok(!G.busy, "the new picture can be read at once");
+        answer(); await sleep(100);
+        eq([G.name, G.said, G.found, G.picks], ["Two", "", null, null], "the answer for the first picture isn't put on the second");
+        q("#lmGuideScale").click();
+        for (const k of ["ArrowRight", "Enter", "ArrowRight", "ArrowRight", "Enter"]) { cv().focus(); key(k, cv()); }
+        ok(G.picks?.length === 2 && Math.abs(G.picks[1][0] - G.picks[0][0] - 2) < 0.01 && L.segs.size === 0, "both ends marked and nothing drawn: " + JSON.stringify([G.picks, L.segs.size]));
+      });
       await lmClose();
     });
     await check("8.37 controls: Undo goes to the storey it changes", async () => {

@@ -326,6 +326,17 @@
     else { const d = q => Math.hypot(q[0] - p[0], q[1] - p[1]); G.picks[d(G.picks[0]) <= d(G.picks[1]) ? 0 : 1] = p; }
     draw();
   }
+  // ---- a new lot starts clean (8.43): nothing of the lot or the picture before it, its Undo steps included
+  function noPicture() {   // (G.n: a new number for each picture, so an answer or an Undo step for another is left alone)
+    Object.assign(G, {img: null, blob: null, keptSig: "", name: "", picks: null, found: null, said: "", box: null, err: "", busy: false, n: (G.n || 0) + 1});
+  }
+  function freshLot(start) {
+    Object.assign(L, {start, step: "", err: "", check: null, picture: "", planId: "", w: 0, d: 0, name: "", desc: "", note: "", tool: "room", level: 0, sup: null,
+                      up: [newStorey(), newStorey()], roofs: [], things: [], hist: [], fut: [], sel: null, cur: null, kbd: false, hover: null, drag: null, zoom: 1, run: (L.run || 0) + 1});
+    noPicture();
+    Object.assign(F, {img: null, corners: [], flat: null, boxes: [], say: "", drag: null});
+    Object.assign(R, {img: null, mode: "wall", picked: null, matches: null, busy: false, err: ""});
+  }
   // ---- zoom and pan
   function zoomTo(z, about) {
     const wrap = $l("#lmPlanWrap"), cv = $l("#lmPlan");
@@ -380,6 +391,7 @@
     if (e.key === "Enter" && L.cur) {   // (starts a room, wall, floor or roof, and ends it; a click for the others)
       const p = [L.cur[0] + .5, L.cur[1] + .5], fake = {button: 0, target: e.target, pointerId: -1};
       if (L.drag) { const d = L.drag; finish(d); return true; }
+      if (G.picks && L.tool !== "move") return markAt([...L.cur]), true;   // (8.43: Enter marks a length's ends, as a click does)
       if (["room", "wall", "floor", "roof", "erase"].includes(L.tool) && !(L.tool === "room" && L.roomSize)) {
         L.drag = {tool: L.tool, from: L.tool === "wall" ? [L.cur[0], L.cur[1]] : p, now: L.tool === "wall" ? [L.cur[0], L.cur[1]] : p, kbd: true};
         L.note = "Move with the arrow keys, then press Enter again to finish."; return draw(), true;
@@ -402,5 +414,6 @@
       zoomTo((L.zoom || 1) * (e.deltaY < 0 ? 1.15 : 1 / 1.15), [e.clientX, e.clientY]);
     }, {passive: false});
     box.addEventListener("keyup", e => { if (e.key === " ") L.space = false; });
+    box.addEventListener("focusout", () => { L.space = false; });   // (8.43: let go somewhere else, or in another window)
     box.addEventListener("pointerleave", e => { if (e.target.id === "lmPlan" && L.hover && !L.drag) { L.hover = null; plan(); } }, true);
   }

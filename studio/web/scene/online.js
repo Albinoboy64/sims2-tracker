@@ -256,7 +256,7 @@
         + field("Sex", `<select id="scPhSex"><option value="f">Female</option><option value="m">Male</option></select>`)
         + field("Age", `<select id="scPhAge" title="The age the photo shows">${PHOTO_AGES.map(a => `<option${a === "Adult" ? " selected" : ""}>${a}</option>`).join("")}</select>`) + `</div>`
         + `<input type="file" id="scPhIn" accept="image/png, image/jpeg, image/webp, .jpg, .jpeg, .png, .webp, .heic, .heif" hidden>`)
-      + (edit && !edit.photo ? `<div id="scPhAgain"><button type="button" class="btn small" id="scPhAgainGo">Add their photo again…</button><p class="hint">Their photo wasn't kept. Adding it again leaves their face as it is.</p><input type="file" id="scPhAgainIn" accept="image/png, image/jpeg, image/webp, .jpg, .jpeg, .png, .webp" hidden></div>` : "")
+      + (edit ? `<div id="scPhAgain"${edit.photo ? " hidden" : ""}><button type="button" class="btn small" id="scPhAgainGo">Add their photo again…</button><p class="hint">Their photo isn't kept here. Adding it again leaves their face as it is.</p><input type="file" id="scPhAgainIn" accept="image/png, image/jpeg, image/webp, .jpg, .jpeg, .png, .webp" hidden></div>` : "")
       + `<div class="sc-phbox" id="scPhPhotoBox"${edit ? " hidden" : ""}><canvas id="scPhPhoto" aria-label="The photo"></canvas><p class="sc-phempty">Your photo shows here<small>A clear photo, face on, works best. Or drop one here. A second one from the side helps a lot.</small></p></div>`
       + `<div id="scPhMore"></div>`
       + `<label class="sc-check" id="scPhKeepRow"${edit?.photo ? "" : " hidden"}><input type="checkbox" id="scPhKeep"${(edit ? edit.photo : store.get("scPhKeep", true)) ? " checked" : ""}> Keep the photos with them, to change them from these later</label>`
@@ -1717,7 +1717,7 @@
             if (!box.isConnected) return;
             ph.src = src; ph.cv = cv; ph.kept = src; cv.hidden = false; cv.parentElement.hidden = false;
           } catch {   // (it's gone: not kept again unless another photo is chosen)
-            if (box.isConnected) { prog.textContent = "Their kept photo isn't there any more."; ph.spec.photo = ""; ph.keep = ph.savedKeep = false; box.querySelector("#scPhKeep").checked = false; box.querySelector("#scPhKeepRow").hidden = true; }
+            if (box.isConnected) { prog.textContent = "Their kept photo isn't there any more."; ph.spec.photo = ""; ph.keep = ph.savedKeep = false; box.querySelector("#scPhKeep").checked = false; box.querySelector("#scPhKeepRow").hidden = true; box.querySelector("#scPhAgain").hidden = false; }
             return;
           }
           await readKept(src);

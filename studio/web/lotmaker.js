@@ -244,18 +244,18 @@
     // maker has closed or gone back to its start meanwhile (audit 20 Dec: it was dropped then)
     const {hood, ...lot} = ask();
     lot.plan ||= planOut();   // (an empty plan: the kept lot has nothing built)
-    keepNext = lot;
+    keepNext = {lot, run: L.run};
     keepRun ||= (async () => {
-      const seq = L.seq;
-      let id = L.planId;
+      let id = L.planId, run = L.run;
       while (keepNext) {
-        const lot = keepNext;
+        const {lot, run: its} = keepNext;
         keepNext = null;
+        if (its !== run) { run = its; id = L.run === run ? L.planId : ""; }   // (8.43: another lot started meanwhile: never over the one before)
         try {
           const r = await api("/api/studio/lots/keep", {lot, ...(id ? {id} : {})});
           if (r.error) { keepFailed(r.error); continue; }
-          if (r.id) { id = r.id; if (L.seq === seq) L.planId = id; }
-          if (L.seq === seq) guideKeep(id);
+          if (r.id) { id = r.id; if (L.run === run) L.planId = id; }
+          if (L.run === run) guideKeep(id);   // (8.43: not L.seq, which each new preview raises: the lot was then kept twice)
           keepErr?.remove?.(); keepErr = null;
         } catch (e) { keepFailed(e); }
       }
@@ -295,8 +295,8 @@
     Object.assign(L, {kind: lot.kind, start: "empty", step: "", err: "", check: null, picture: "", name: lot.name || "", desc: lot.description || ""});
     choose(lot.width, lot.depth, true);   // (no "starts again?": the lot open before is kept, and a No left this lot drawn at the wrong size)
     fromLot(lot.plan || {});
-    L.planId = id; L.hist = []; L.fut = [];
-    Object.assign(G, {img: null, blob: null, keptSig: "", picks: null, found: null, said: ""});
+    L.planId = id; L.run++; L.hist = []; L.fut = [];
+    noPicture();
     draw();
     guideBack(id);   // (8.37, item 35: its floor plan picture and scale, if one was kept)
     // (Phase 6 extra) a lot from a friend's game: walls, floors and a roof this game hasn't got become the ones chosen
@@ -1234,13 +1234,13 @@
   // (8.37: with the storey it was on, so Undo and Redo show the storey they change)
   const planNow = () => [L.up.map(u => [[...u.segs], [...u.tiles]]), L.roofs, L.things];
   // (8.37, item 43: with the lot's size and where the floor plan picture sits, so Undo covers those too)
-  const save = () => JSON.stringify([...planNow(), L.level, L.w, L.d, G.img ? [G.x, G.y, G.s] : null]);
+  const save = () => JSON.stringify([...planNow(), L.level, L.w, L.d, G.img ? [G.x, G.y, G.s, G.n] : null]);
   function restore(st) {
     const [u, r, th, lev, w, d, gd] = JSON.parse(st);
     L.up = u.map(([s, t]) => ({segs: new Map(s), tiles: new Map(t)})); L.roofs = r || []; L.things = th || []; L.sup = null;
     if (lev === 0 || lev === 1) L.level = lev;
     if (w && d && (w !== L.w || d !== L.d)) { L.w = w; L.d = d; L.ground = new Set(); preview(); later3d(); }
-    if (gd && G.img) { movePicture(gd[0] - G.x, gd[1] - G.y); G.s = gd[2]; }
+    if (gd && G.img && gd[3] === G.n) { movePicture(gd[0] - G.x, gd[1] - G.y); G.s = gd[2]; }
   }
   function changed(before) {
     if (before === save()) return;
@@ -1550,6 +1550,7 @@
       if (src.size > 40e6) { L.note = "That picture is too big. Choose one under 40 MB."; return draw(); }
       try { img = await createImageBitmap(src); } catch (_) { L.note = "That file isn't a picture this page can show."; return draw(); }
     }
+    noPicture();   // (8.43: nothing read from the picture before it)
     G.img = img; G.name = name || src.name || "Floor plan"; G.blob = src instanceof Blob ? src : null; G.keptSig = "";
     const a = area() || [0, 0, L.w, L.d];
     G.s = Math.min((a[2] - a[0]) / img.width, (a[3] - a[1]) / img.height);   // (to fill the area that can be built on, until the scale is set)
@@ -1745,6 +1746,7 @@
   const median = a => { const b = [...a].sort((x, y) => x - y); return b.length ? (b.length % 2 ? b[b.length >> 1] : (b[b.length / 2 - 1] + b[b.length / 2]) / 2) : 0; };
   async function planFind() {
     if (!G.img || G.busy) return;
+    const n = G.n;
     G.busy = true; G.said = ""; G.found = null; draw();
     let r;
     try {
@@ -1755,6 +1757,7 @@
       r = await api("/api/studio/lots/planread", {picture});
       if (r.rooms) r.rooms.forEach(x => { x.box = x.box.map(v => v / f); });
     } catch (e) { r = {error: couldnt("read the plan", e)}; }
+    if (n !== G.n) return;   // (8.43: another picture, or another lot, by the time this one was read)
     G.busy = false;
     if (!L.open || !G.img) return;
     if (r.error) { G.said = r.error; G.picks = []; return draw(); }
@@ -1845,10 +1848,8 @@
       if (t.id === "lmFamDone") { FAM.done = null; FAM.err = ""; return draw(); }
       if (t.id === "lmPack") return pack();
       if (ds.lmStart === "building") {
-        Object.assign(L, {start: "building", err: "", check: null, picture: "", planId: "", step: "", w: 0, d: 0, name: "", desc: ""});
+        freshLot("building");
         Object.assign(B, {list: null, pick: "", made: null, err: "", again: false, turn: null});
-        Object.assign(F, {img: null, corners: [], flat: null, boxes: [], say: "", drag: null});
-        L.up = [newStorey(), newStorey()]; L.roofs = []; L.things = []; L.hist = []; L.fut = [];
         draw(); $l("#lmBldPlace")?.focus(); return;
       }
       if (t.id === "lmBldFind") {
@@ -1873,7 +1874,7 @@
       if (ds.lmFac) { F.mode = ds.lmFac; F.say = ""; return draw(); }
       if (ds.lmStart === "empty" || ds.lmStart === "plan" || ds.lmStart === "photos") {
         const pick = ds.lmStart === "plan";
-        L.start = pick ? "plan" : "empty"; L.err = ""; L.check = null; L.picture = ""; L.planId = "";   // (a new lot: kept as one of its own; 8.36: a floor plan keeps its steps)
+        freshLot(pick ? "plan" : "empty");   // (a new lot: kept as one of its own; 8.36: a floor plan keeps its steps)
         const first = L.sizes.find(s => s.kind === L.kind && s.width === 30 && s.depth === 30) || L.sizes.find(s => s.kind === L.kind);
         L.step = pick ? "scale" : "";
         if (first) { choose(first.width, first.depth); if (pick) $l("#lmGuideFile")?.click(); if (ds.lmStart === "photos") { $l("#lmRoomOpen")?.scrollIntoView({block: "center"}); $l("#lmRoomOpen")?.focus(); } return; }
@@ -1900,7 +1901,7 @@
       if (t.id === "lmGuideCancel") { G.picks = null; G.err = ""; return draw(); }
       if (t.id === "lmGuideFind") { G.picks = null; planFind(); return; }
       if (t.id === "lmGuideSet") { guideScale(+$l("#lmGuideMetres").value); return draw(); }
-      if (t.id === "lmGuideRemove") { if (L.planId) window.StudioLotKeep?.forget(L.planId); G.blob = null; G.keptSig = ""; G.img = null; G.picks = null; G.found = null; G.said = ""; G.box = null; if (L.tool === "move") L.tool = "room"; return draw(); }
+      if (t.id === "lmGuideRemove") { if (L.planId) window.StudioLotKeep?.forget(L.planId); noPicture(); if (L.tool === "move") L.tool = "room"; return draw(); }
       if (t.id === "lmGuideTrace") {
         const before = save(), n = guideTrace();
         L.note = n ? "" : "No wall lines found along the tile edges. Set the scale, line the picture up, then try again.";
@@ -1925,7 +1926,7 @@
     box.addEventListener("pointerdown", e => { if (e.target.id === "lmPlan") { e.target.focus({preventScroll: true}); down(e); } else if (e.target.id === "lmBldMap") buildingAt(e); else if (e.target.id === "lmFacPhoto" || e.target.id === "lmFacFlat") facadeDown(e); else if (e.target.id === "lmRoomPhoto" && !R.busy) roomPick(e); });
     box.addEventListener("pointermove", e => { if (L.drag) move(e); else if (F.drag) facadeMove(e); });
     box.addEventListener("pointerup", e => { if (L.drag) up(e); else if (F.drag) facadeUp(e); });
-    box.addEventListener("pointercancel", () => { if (L.drag) { L.drag = null; plan(); } });
+    box.addEventListener("pointercancel", () => { if (L.drag) { if (L.drag.tool === "move" && L.drag.before) restore(L.drag.before); L.drag = null; plan(); } });
     box.addEventListener("toggle", e => { if (e.target.id === "lmBringFold") L.bringOpen = e.target.open; else if (e.target.id === "lmMoreFold") L.moreOpen = e.target.open; }, true);   // (8.37, item 35)
     box.addEventListener("change", e => {
       const id = e.target.id;
@@ -2062,9 +2063,7 @@
                       roof: "", roofShape: "gable", roofs: [], planId: "", plans: [],
                       things: [], offer: null, offerFor: "", offerErr: "", thingKey: "", thingDir: 0, thingsTested: false,
                       hist: [], fut: [], drag: null, note: ""});
-    Object.assign(G, {img: null, name: "", picks: null, err: ""});
-    Object.assign(F, {img: null, corners: [], flat: null, boxes: [], say: "", drag: null});
-    Object.assign(R, {img: null, mode: "wall", picked: null, matches: null, busy: false, err: ""});
+    freshLot(null);
     L.returnTo = document.activeElement;
     L.box = shell();
     wire(L.box);
@@ -2086,7 +2085,7 @@
       keepErr?.remove?.(); keepErr = null;
     }
     if (keepT) keep();   // (a change still waiting to be kept: kept now, as the Lot maker closes)
-    L.open = false; L.seq++;
+    L.open = false; L.seq++; L.run++;
     removeEventListener("resize", onResize);
     document.removeEventListener("keydown", outsideKeys, true);
     V3.gen++; V3.view?.close?.(); V3.view = null; V3.cv = null; V3.on = false;
