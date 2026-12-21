@@ -225,7 +225,7 @@ const HELP = [
       <p>Right-click a Sim's row, or press <b>Shift+F10</b> or the menu key while it's selected, for a short menu: open their page, rate their looks, mark or unmark the heir, add a note, or open their household.</p>
       <p>The arrow keys move through it, Enter picks, and Esc closes it.</p>`},
     {id: "keysrule", t: "What do Esc and Alt+↑ do?", b: `
-      <p><b>Esc</b> in a box you're typing in puts back what it had and leaves the box; a second Esc closes the side panel. In Studio's windows Esc steps back (it closes a box, then lets go of what's selected) but never closes the window: its <b>×</b> does.</p>
+      <p><b>Esc</b> in a box you're typing in puts back what it had and leaves the box; a second Esc closes the side panel. In Studio's windows Esc steps back (it closes a box, then lets go of what's selected). When there's nothing left to step back from, it asks you to press Esc again to close the window.</p>
       <p><b>Alt+↑</b> and <b>Alt+↓</b> move a part of Today, a household in Rotation, or a column (on its heading). Things you can undo say so with <b>Undo</b> on the message; things that can't be undone ask first.</p>`},
     {id: "looks", t: "How do I rate Sims pretty or ugly?", b: `
       <p>Click in the <b>Looks</b> column to rate a Sim <b>💖 pretty</b> or <b>👎 ugly</b> (click again to clear). It's handy for going through townies to find ones you'd like to play with.</p>

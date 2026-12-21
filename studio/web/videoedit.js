@@ -1114,8 +1114,8 @@
       if (!$v("#veDialog").hidden) return closeDlg();
       if (V.pop) return closePop();
       if (V.menu) { closeMenu(); return $v("#veFile").focus(); }
-      if (V.sel || V.many) return select(null);   // (8.37, item 51: steps back, then stays: the × closes the editor)
-      return;
+      if (V.sel || V.many) return select(null);   // (8.37, item 51: steps back first)
+      return Studio.escClose(e, V.el.querySelector('[data-act="close"]'), "the video editor");
     }
     if (e.key === "Tab") return trap(e);
     if (!$v("#veDialog").hidden) return;

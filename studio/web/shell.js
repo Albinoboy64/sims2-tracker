@@ -33,6 +33,30 @@
     });
   }, true);
 
+  // ---- (8.40) Esc in a full-screen window with nothing left to step back from: the first says so, a second closes the
+  // window with its own ×, so whatever that keeps or asks about stays the same. A click, another key or the message
+  // going starts again, and a key held down never counts as the second press.
+  let escAsked = null;   // {close, msg}
+  const escForget = () => { const was = escAsked; escAsked = null; if (was?.msg.isConnected) was.msg.querySelector(".toast-x")?.click(); };
+  Studio.escClose = (e, close, name) => {
+    if (e.repeat || !close) return;
+    const again = escAsked?.close === close.id + name && escAsked.msg.isConnected && escAsked.msg.classList.contains("show");
+    escForget();
+    if (close.disabled) return void toast(close.title);
+    if (again) return close.click();
+    escAsked = {close: close.id + name, msg: toast(`Press Esc again to close ${name}.`)};
+  };
+  addEventListener("pointerdown", e => { if (!e.target.closest?.("#toast")) escForget(); }, true);
+  addEventListener("keydown", e => {
+    if (e.key !== "Escape") return escForget();
+    // the keyboard nowhere (its button was drawn again): the window in front hears it, not Scene behind it
+    if (e.target !== document.body && e.target !== document.documentElement || document.querySelector("dialog:modal")) return;
+    const front = document.querySelector("#studioVideos:not([hidden])") || [...document.querySelectorAll("#studioMaker, #studioLots")].pop();
+    if (!front || front.id === "studioLots") return;   // (the Lot maker hears these itself)
+    e.preventDefault(); e.stopImmediatePropagation();
+    front.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true, repeat: e.repeat}));
+  }, true);
+
   // ---- the side bar: Scene in the Studio group (Part 7: each part opens itself, every time)
   const group = $("#studioGroup") || $("#babyBtn").parentElement;
   if (group.id === "studioGroup") { group.hidden = false; if ($("#facesBtn")) group.appendChild($("#facesBtn")); }   // (8.37) Faces leads Studio

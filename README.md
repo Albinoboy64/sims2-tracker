@@ -235,7 +235,7 @@ table, that household is highlighted with a **Playing now** tag.
 to the table. Clicking a side bar button a second time (or pressing its key again)
 closes what it opened, and **Esc** closes one thing at a time. Esc in a box you're
 typing in puts back what it had and leaves the box first; in Studio's windows Esc
-steps back but never closes the window (its **×** does). **Alt+↑** and **Alt+↓** move
+steps back, then asks you to press it again to close the window (or use its **×**). **Alt+↑** and **Alt+↓** move
 a part of Today, a household in Rotation or a column.
 
 Every 3D view (Faces' bigger view, Scene, Make for the game's preview and the Lot

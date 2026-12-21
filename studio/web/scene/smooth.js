@@ -1333,7 +1333,7 @@
       + `<div class="sc-dialog" id="scDialog" hidden></div>`;
     el.hidden = false;
     document.body.classList.add("studio-scene-open");
-    if (S.scene) top();   // (8.37, item 51: the top bar and its × straight away, even while Sims get ready: Esc no longer closes Scene)
+    if (S.scene) top();   // (8.37, item 51: the top bar and its × straight away, even while Sims get ready)
     // (Phase 5, a11y) focus moves into Scene as it's drawn (opening, or drawn again), unless something in it has it
     setTimeout(() => { const w = $("#studioScene"); if (S.open && w && !w.contains(document.activeElement)) $("#scCv")?.focus({preventScroll: true}); }, 0);
   }

@@ -638,7 +638,7 @@
     // (8.37, item 46) every key and the mouse, in groups; Shift always means finer and Ctrl adds to the selection
     const rows = [
       ["", "Everywhere"], ["Ctrl+Z", "Undo"], ["Ctrl+Y or Ctrl+Shift+Z", "Redo"], ["Ctrl+S", "Save scene"], ["V, P, L", "Select, Pose, Look"],
-      ["Esc", "Close a box or menu, then clear the selection (× closes Scene)"], ["?", "This list"],
+      ["Esc", "Close a box or menu, then clear the selection. Twice more closes Scene"], ["?", "This list"],
       ["", "The mouse"], ["Click", "Select what's under the pointer"], ["Ctrl+click", "Add to or take from the selection"],
       ["Drag", "Move what's selected (Select), or look round from empty floor"], ["Ctrl+drag on empty floor", "Select everything inside a box"],
       ["Right-drag or middle-drag", "Slide the view"], ["Right-click", "A menu of what you can do here"], ["Wheel", "Zoom"],
@@ -710,7 +710,7 @@
       if (S.joint && gizmoJoint()) { S.joint = ""; $("#scCv")?.focus({preventScroll: true}); return sideAndTop(); }
       if (S.sel.length) { S.sel = []; return sideAndTop(); }
       if (S.lotSel != null) { S.lotSel = null; lotMark(); return sideAndTop(); }   // (8.37: a thing on the lot lets go too)
-      return;   // (8.37, item 51: Esc steps back and never closes Scene; its × does)
+      return Studio.escClose(e, $("#scClose"), "Scene");   // (8.40: nothing left to step back from: a second Esc closes it)
     }
     if (dlg) return;
     if ((e.ctrlKey || e.metaKey) && !typing) {
@@ -756,6 +756,7 @@
     if (!S.open || $("#studioScene")?.contains(e.target) || e.target.closest?.("#toast, #studioMaker, #studioLots, #studioVideos, #ask")) return;   // (Make for the game and the Lot maker, over Scene, have their own keys)
     if ($("#studioLots")) return;   // (8.37: with the Lot maker open over Scene, a key with the keyboard nowhere is the Lot maker's)
     e.stopPropagation();
+    if ($("#studioMaker, #studioVideos:not([hidden])")) return;   // (8.40: nor does Scene hear one from behind them)
     if (e.key === "Tab") { e.preventDefault(); $("#scCv")?.focus(); return; }
     keys(e);
   };

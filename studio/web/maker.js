@@ -982,7 +982,7 @@
         e.preventDefault();
         if (M.paintOn) { M.paintOn = false; tools(); views(); paint3d(); }
         else if (e.target.matches?.(TYPING)) e.target.blur();   // (8.35: out of the box, not the whole window)
-        // (8.37, item 51: Esc never closes Make for the game; its × does)
+        else Studio.escClose(e, box.querySelector("#mkClose"), "Make for the game");
         return;
       }
       if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[zy]$/i.test(e.key) && !e.target.matches?.(WORDS)) { e.preventDefault(); step(e.key.toLowerCase() === "z" && !e.shiftKey); }

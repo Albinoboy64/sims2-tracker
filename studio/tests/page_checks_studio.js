@@ -386,7 +386,7 @@
       } finally { f3dTex = real; view?.close?.(); cv.remove(); }
     });
 
-    await check("Studio: Scene opens full window, with its top bar, and Escape steps back but never closes it", async () => {
+    await check("Studio: Scene opens full window, with its top bar, and Escape steps back, then closes it on a second press", async () => {
       await Studio.scene({});
       await until(() => sceneOpen() && q("#scTop #scListMenu"), "Scene");
       ok(!q("#scTop .sc-parts") && !q("#scShowLeft") && !q("#scHello"), "no part tabs, sheet buttons or first steps (Part 7)");
@@ -409,9 +409,14 @@
       key("t", q("#scCv")); await sleep(80);
       ok(!q("#treeview").classList.contains("show"), "a tracker key reached the page behind Scene");
       key("Escape", q("#scCv")); await sleep(150);
-      ok(sceneOpen(), "(8.37, item 51) Escape with nothing selected leaves Scene open");
-      q("#scClose").click(); await sleep(150);
-      ok(!sceneOpen(), "its × closes it");
+      const said = () => qa("#toast .toast.show").some(t => /Press Esc again to close Scene\./.test(t.textContent));
+      ok(sceneOpen() && said(), "(8.40) one Escape with nothing selected leaves Scene open and says what a second does");
+      key("Escape", q("#scCv"), {repeat: true}); ok(sceneOpen(), "a key held down isn't a second press");
+      q("#scCv").dispatchEvent(new PointerEvent("pointerdown", {bubbles: true})); q("#scCv").dispatchEvent(new PointerEvent("pointerup", {bubbles: true}));
+      ok(!said(), "a click takes the message back");
+      key("Escape", q("#scCv")); ok(sceneOpen() && said(), "and Escape starts again after it");
+      key("Escape", q("#scCv")); await sleep(150);
+      ok(!sceneOpen() && !said(), "the second closes Scene, and the message goes with it");
     });
 
     await check("8.37 item 51: Scene's Clear asks first, as nothing cleared can be put back", async () => {
@@ -2971,9 +2976,9 @@
       last.focus(); key("Tab", last);
       ok(q("#studioLots").contains(document.activeElement), "Tab from the last control goes round the Lot maker, not to the Map behind: " + (document.activeElement?.id || document.activeElement?.tagName));
       key("Escape", q("#lmPlan") || q("#studioLots")); await sleep(80);
-      ok(q("#studioLots") && mapOpen(), "(8.37, item 51) Esc closes neither the Lot maker nor the Map behind it");
-      q("#lmClose").click();
-      await until(() => !q("#studioLots"), "× closes the Lot maker");
+      ok(q("#studioLots") && mapOpen(), "(8.37, item 51) the first Esc closes neither the Lot maker nor the Map behind it");
+      key("Escape", q("#lmPlan") || q("#studioLots"));
+      await until(() => !q("#studioLots"), "(8.40) a second Esc closes the Lot maker");
       ok(mapOpen(), "and leaves the Map open behind it");
       closeMap();
       await until(() => !mapOpen(), "the map closed");
@@ -4037,6 +4042,9 @@
       eq((await vm.fileInfo(new Blob([ftyp, new Uint8Array(40)]))).why, "no video could be found in it", "an MP4 with nothing in it");
       key("Escape", q("#veDialog"));
       await until(() => q("#veDialog").hidden, "the Add box to close");
+      for (let i = 0; i < 4 && StudioVideos.isOpen && !qa("#toast .toast.show").some(t => /again to close the video editor/.test(t.textContent)); i++) key("Escape", q("#studioVideos"));
+      ok(StudioVideos.isOpen, "(8.40) Esc says what a second does");
+      key("Escape", document.body); await until(() => !StudioVideos.isOpen, "the second closes the video editor");
     });
     await check("(8.35) video editor: while a video is made, its box's × waits; then Save the video…", async () => {
       if (!StudioVideos.isOpen) await StudioVideos.open({id: veId});
@@ -4224,6 +4232,15 @@
       ok(!(await StudioVideos.list()).some(v => v.id === veId), "the check's video deleted");
       await closeScene();
       ok(!StudioVideos.isOpen, "closing Scene leaves the editor closed");
+    });
+    await check("(8.40) Make for the game: a second Esc closes it, and never Scene behind it", async () => {
+      await Studio.scene({}); await until(() => sceneOpen() && q("#scClose"), "Scene");
+      if (window.StudioMaker?.open) await StudioMaker.open({}); else q("#makerBtn").click();
+      await until(() => q("#studioMaker"), "Make for the game");
+      key("Escape", document.body); ok(q("#studioMaker") && sceneOpen(), "the first closes nothing");
+      key("Escape", document.body); await until(() => !q("#studioMaker"), "the second closes Make for the game");
+      ok(sceneOpen(), "Scene stays open behind it");
+      await closeScene();
     });
     await check("8.37 Videos opens the editor at once, with Scene quietly behind it", async () => {
       const r = await api("/api/studio/edit/save", {project: {v: 1, name: "Opens at once", join: {k: "cut", d: 0.5}, start: "fade", end: "fade", size: "720", clips: [veCard("f0000001", "pink", 4)], titles: [], sounds: []}});

@@ -2019,7 +2019,8 @@
       if (L.drag) { L.drag = null; L.note = ""; plan(); }
       else if (L.sel && L.tool === "select" && e.target.id === "lmPlan") { L.sel = null; plan(); }
       else if (e.target.matches?.(TYPING)) e.target.blur();   // (8.35: out of the box, not the whole Lot maker)
-      else if (L.sel) { L.sel = null; plan(); }   // (8.37, item 51: steps back, and never closes the Lot maker; its × does)
+      else if (L.sel) { L.sel = null; plan(); }   // (8.37, item 51: steps back first)
+      else Studio.escClose(e, $l("#lmClose"), "the Lot maker");
       return;
     }
     if (e.key === "Enter" && e.target.id === "lmBldPlace") { e.preventDefault(); $l("#lmBldFind")?.click(); return; }
