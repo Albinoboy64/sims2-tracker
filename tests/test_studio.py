@@ -1066,6 +1066,11 @@ class SceneFiles(TempCase):
                 with self.assertRaises(studio.Bad):
                     studio.check_scene(sc2)
 
+    def test_who_a_game_part_is_for_reads_as_a_player_says_it(self):
+        """(8.35) Make for the game's lists said "toddler everyone" and "teen women"."""
+        self.assertEqual([studio.who_for(a, s) for a, s in (("p", "u"), ("t", "f"), ("c", "m"), ("e", "f"), ("a", "m"), ("y", None))],
+                         ["toddlers", "teen girls", "boys", "elder women", "men", "everyone"])
+
     def test_music_for_the_whole_scene(self):
         """(0.47) one sound under everyone's, kept with the scene; an older scene has none."""
         sc = a_scene()
@@ -2951,7 +2956,8 @@ class SceneFiles(TempCase):
         self.assertEqual(self.sc.last_autosave()["scene"]["name"], "Roselands at home")
         with open(os.path.join(self.sc.root, "autosave.json"), "w") as f:
             f.write("{")
-        self.assertIn("Couldn't read the last autosave", self.sc.last_autosave()["error"])
+        self.assertIn("Couldn't read your last scene", self.sc.last_autosave()["error"])   # (8.35: and where the saved ones are)
+        self.assertTrue(self.sc.last_autosave()["error"].endswith(". Open a scene still has your saved ones."))
         self.sc.clear_autosave()
         self.assertEqual(self.sc.last_autosave(), {"scene": None})
         self.assertGreaterEqual(self.sc.usage()["total"], 0)
@@ -4743,7 +4749,8 @@ class StudioRoutes(TempCase):
             self.assertEqual(len(asked), 1, "a map file is read here")
             self.assertEqual({b["id"] for b in from_file["buildings"]}, {b["id"] for b in got["buildings"]})
             self.assertIsNone(from_file["centre"])
-            self.assertIn("Couldn't read the map", self.req("POST", "/api/studio/lots/area", {"file": base64.b64encode(b"<osm><way").decode()})[1]["error"])
+            self.assertEqual(self.req("POST", "/api/studio/lots/area", {"file": base64.b64encode(b"<osm><way").decode()})[1]["error"],
+                             "Couldn't read that map file. Try exporting it again from openstreetmap.org.", "(8.35) in plain words")
             for bad in ({}, {"place": "1.5, 2.5", "file": ""}, {"place": 5}, {"file": "!!"}):
                 self.assertEqual(self.req("POST", "/api/studio/lots/area", bad)[0], 400, bad)
 
@@ -5534,6 +5541,24 @@ class StudioRoutes(TempCase):
         self.assertEqual(self.req("POST", "/api/studio/clear", {"what": "removed"})[0], 200)
         self.assertFalse(os.path.exists(os.path.join(self.data, "studio", "removed", "musicvideos", mid)))
 
+    def test_the_list_marks_the_music_video_a_new_one_sets_aside(self):
+        """(8.35) a fourth music video set the oldest aside without a word: the list marks the one that would go, so the
+        page asks first, naming it."""
+        song = base64.b64encode(bytes(4) + b"ftypisom" + bytes(100)).decode()
+        vid = self.req("POST", "/api/studio/video/part", {"index": 0, "data": song, "last": True})[1]["id"]
+        root = os.path.join(self.data, "studio", "musicvideos")
+        ids = []
+        for k in range(3):
+            ids.append(self.req("POST", "/api/studio/mv/save", {"project": {"name": f"Song {k}"}, "video": vid})[1]["id"])
+            for dp, dn, fn in os.walk(os.path.join(root, ids[-1])):
+                for x in dn + fn:
+                    os.utime(os.path.join(dp, x), (1_000_000 + k, 1_000_000 + k))
+            rows = self.req("GET", "/api/studio/mv/list")[1]["videos"]
+            self.assertEqual([r["aside"] for r in rows], [False] * len(rows) if k < 2 else [False, False, True], k)
+        self.assertEqual(rows[2]["id"], ids[0], "the oldest")
+        ids.append(self.req("POST", "/api/studio/mv/save", {"project": {"name": "Song 3"}, "video": vid})[1]["id"])
+        self.assertTrue(os.path.isdir(os.path.join(self.data, "studio", "removed", "musicvideos", ids[0])), "the one marked is the one set aside")
+
     def test_only_the_last_three_music_videos_are_kept(self):
         """(0.75) starting a fourth music video moves the oldest aside."""
         from studio import musicvideo
@@ -5774,6 +5799,149 @@ class StudioRoutes(TempCase):
         for body in ({"id": "../x", "hood": "1~N001", "guid": "0000a001"}, {"id": vid, "hood": "1~N001", "guid": "zz"}, {"id": vid, "hood": "", "guid": "0000a001"}):
             self.assertEqual(self.req("POST", "/api/studio/edit/offpage", body)[0], 400, body)
         self.assertEqual(self.req("POST", "/api/studio/edit/onpage", {"was": {"id": "../x"}})[0], 400)
+
+
+@unittest.skipUnless(studio, "the studio folder isn't here")
+class SceneUxRoutes(TempCase):
+    """(8.35, review D7, D22) Undo for a removed music video, and the scene save messages the page acts on."""
+
+    def setUp(self):
+        super().setUp()
+        self._was = server.STUDIO
+        server.STUDIO = studio
+        import discovery
+        p = mock.patch.object(discovery, "game_installs", lambda *a, **k: [])
+        p.start()
+        self.addCleanup(p.stop)
+        self.port = self.start_server().server_address[1]
+
+    def tearDown(self):
+        server.STUDIO = self._was
+        super().tearDown()
+
+    def req(self, path, body):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        c.request("POST", path, body=json.dumps(body), headers={"Host": f"127.0.0.1:{self.port}", "Content-Type": "application/json"})
+        r = c.getresponse()
+        got = r.read()
+        c.close()
+        return r.status, json.loads(got)
+
+    def test_a_removed_music_video_comes_back_with_undo(self):
+        song = base64.b64encode(bytes(4) + b"ftypisom" + bytes(100)).decode()
+        vid = self.req("/api/studio/video/part", {"index": 0, "data": song, "last": True})[1]["id"]
+        mid = self.req("/api/studio/mv/save", {"project": {"name": "Vroom Vroom"}, "video": vid})[1]["id"]
+        here = os.path.join(self.data, "studio", "musicvideos", mid)
+        self.assertEqual(self.req("/api/studio/mv/delete", {"id": mid})[0], 200)
+        self.assertFalse(os.path.exists(here))
+        self.assertEqual(self.req("/api/studio/mv/restore", {"id": mid}), (200, {"ok": True}))
+        self.assertTrue(os.path.isfile(os.path.join(here, "project.json")) or os.listdir(here), "moved back whole")
+        self.assertFalse(os.path.exists(os.path.join(self.data, "studio", "removed", "musicvideos", mid)))
+        # (put back once only; nothing outside the removed folder, and never over one that's there)
+        for body in ({"id": mid}, {"id": "../../x"}, {"id": "0123456789abcdef"}, {"id": 5}):
+            with self.subTest(body=body):
+                self.assertEqual(self.req("/api/studio/mv/restore", body)[0], 400)
+
+    def test_scene_save_refusals_the_page_acts_on(self):
+        sc = studio.Scenes(self.data)
+        got = sc.save(a_scene())
+        os.remove(sc._path(got["id"]))
+        with self.assertRaisesRegex(studio.Bad, "isn't there any more"):   # (the page then saves it as a new one)
+            sc.save(a_scene(), got["id"])
+        page = pagefiles.page_text(os.path.join(server.HERE, "studio", "web"), "scene.js")
+        self.assertIn("""if (/isn't there any more/.test(m)) { S.id = "";""", page)
+        self.assertIn("its saved copy was deleted. Press Save scene to keep it as a new one.", page)
+        with mock.patch.object(studio, "MAX_SCENES", 1):
+            sc.save(a_scene())   # (the one allowed)
+            with self.assertRaises(studio.Bad) as e:
+                sc.save(a_scene())
+        self.assertEqual(str(e.exception), "there are already 1 saved scenes. Delete some in Open a scene, then try again")
+        self.assertIn("/try again$/i.test(m) ? `Couldn't save the scene: ${m}.`", page)   # (no second Try again)
+
+
+@unittest.skipUnless(studio, "the studio folder isn't here")
+class SceneUxPage(unittest.TestCase):
+    """(8.35, review D) Scene's and the shell's smaller fixes, in their source (Scene's page code has no runner of its own)."""
+
+    @classmethod
+    def setUpClass(cls):
+        web = os.path.join(server.HERE, "studio", "web")
+        cls.scene = pagefiles.page_text(web, "scene.js")
+        with open(os.path.join(web, "shell.js"), encoding="utf-8") as f:
+            cls.shell = f.read()
+        with open(os.path.join(web, "musicvideo.js"), encoding="utf-8") as f:
+            cls.mv = f.read()
+
+    def test_browser_downloads_have_one_wording(self):
+        """D28, E5: "Downloads" in the tracker is the game's folder; files the browser saves say where they go."""
+        for text in (self.scene, self.shell):
+            self.assertNotIn("Saved to your Downloads folder", text)
+            self.assertNotIn("as a video in your Downloads folder", text)
+        self.assertNotIn("It goes to your Downloads folder", self.shell)
+        self.assertNotIn("<b>Save to your Downloads folder</b>", self.shell)
+        self.assertIn("`Saving ${part || `“${name}”`} where your browser keeps downloads.`", self.scene)
+        self.assertIn('{action: {label: "Stop", run: () => { stopped = true; note = null; }}}', self.shell)   # (opening a shared file)
+        self.assertIn("if (f.size > 2e6 && note)", self.shell)
+
+    def test_nothing_is_lost_or_put_in_the_game_unasked(self):
+        """D2, D5, D6, D7/E22, D8/E10, D9."""
+        self.assertIn('box.querySelector("[data-sc-dlg-close]").onclick = closeAsked;', self.scene)
+        self.assertIn("if (dlg) return closeAsked();", self.scene)
+        self.assertIn("Close without saving?</b> This Sim isn't saved yet.", self.scene)
+        self.assertIn("Stopped finding the people in ${MV.bgJob.name", self.scene)
+        self.assertIn("The story page's ${STORY.shots.length} shots weren't saved.", self.scene)
+        self.assertIn("Shots are kept until Scene closes.", self.scene)
+        self.assertIn("toast(`Removed shot ${i + 1}.`, false, 0, {action: {label: \"Undo\"", self.scene)
+        for text in (self.scene, self.mv):
+            self.assertIn('ok: "Remove it"', text)
+            self.assertIn('api("/api/studio/mv/restore", {id})', text)
+        self.assertIn('ok: "Put it in the game"', self.scene)
+        self.assertIn("const stopped = () => st.stop || !body.isConnected;", self.scene)
+        self.assertIn("Stopped: nothing was put in the game.", self.scene)
+        self.assertIn("Stop recording (${Math.round(", self.scene)
+        self.assertIn("Closing this box throws the recording away.", self.scene)
+        self.assertIn('"#toast, #studioMaker, #studioLots, #ask"', self.scene, "the tracker's ask box works over Scene")
+
+    def test_recording_the_timeline_says_so(self):
+        """D4."""
+        self.assertIn('S.playing?.rec || S.playing?.record ? "Recording…"', self.scene)
+        self.assertIn("Recording the timeline: ${S.time.toFixed(1)} of", self.scene)
+        self.assertIn("savingNote(a.download, `the first ${me.at.toFixed(1)} s`)", self.scene)
+        self.assertNotIn(" animation.${rt.ext}", self.scene)
+
+    def test_focus_and_controls(self):
+        """D10, D11, D12, D13, D15, D16, D17, D18, D25, D29, D30, D31, D33, D35."""
+        for idp in ('id="scTool-${k}"', 'id="scLay-${k}"', 'id="scGrp-${k}"', 'id="scPts-${k}"', 'id="scPick-s${i}"', 'id="scList-${ref}"'):
+            self.assertIn(idp, self.scene)
+        self.assertIn("if (keep && !set.contains(document.activeElement)) set.querySelector(keep)?.focus", self.scene)
+        self.assertNotIn("playMove(si, t.value)", self.scene)   # (each arrow step through the list played it)
+        self.assertIn("scMovePlay: playChosen", self.scene)
+        self.assertIn('id="scPhFace"', self.scene)
+        self.assertNotIn('"Hidden" : "Hide"', self.scene)
+        self.assertNotIn('aria-pressed="${locked}"', self.scene)
+        self.assertIn('btn.textContent = "Stop"; }', self.scene)
+        self.assertNotIn('data-snd-tab="game" role="tab"', self.scene)
+        self.assertNotIn('data-ward-kind="hair" role="tab"', self.scene)
+        self.assertIn('storyDialog(`[data-sc-drop="${Math.min(i, STORY.shots.length - 1)}"]`)', self.scene)
+        self.assertIn("toast(`Removed ${andList(names)}.`", self.scene)
+        self.assertIn('w.textContent = "Putting it on…";', self.scene)
+        self.assertGreaterEqual(self.scene.count("if (saveBusy(box)) return;"), 3, "Save scene, Save as new and Save pose")
+        self.assertNotIn('setTimeout(() => document.querySelector("#scPhGameGo")', self.scene)
+        self.assertIn("b.unsure = setTimeout(() => unsure(b), 5000);", self.scene)
+        self.assertIn('id="scMtsCancel" title="Stops getting it ready; nothing goes in"', self.scene)
+
+    def test_messages(self):
+        """D19, D20, D21, D23, D24, D26, D27, D34."""
+        for old in ('toast("Give the scene a name.", true)', 'toast("Give the pose a name.", true)',
+                    'toast("Paste a link to a video file first.", true)', 'toast("The camera can have up to 5 points.", true)',
+                    "File menu's Recolour", "Photo still works", "from Photo first", "Photo and videos show them",
+                    "Couldn't follow it:", "confirm(`⚠", "Add… in In the scene."):
+            self.assertNotIn(old, self.scene)
+        for new in ("Choose a colour in More, Make for the game, instead.", "Save picture still works.",
+                    "Add a shot first with Save picture, Add to a story page.", "Couldn't follow the download: ${why(er)}. Try again.",
+                    "Couldn't compare the pictures: ${why(er)}. Try again.", ">Install anyway</button>",
+                    "Add… in the In the scene menu.", "the 3D view isn't ready yet. Try again in a moment.", " The newest 200."):
+            self.assertIn(new, self.scene)
 
 
 if __name__ == "__main__":

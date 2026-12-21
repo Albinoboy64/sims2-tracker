@@ -82,7 +82,8 @@ class MusicVideos:
         return d
 
     def list(self):
-        """The music videos kept, newest first: [{id, name, at, parts, file}]."""
+        """The music videos kept, newest first: [{id, name, at, parts, file, aside}]; aside: set aside when another is
+        started (8.35: the page asks first, naming it)."""
         out = []
         if not os.path.isdir(self.root):
             return out
@@ -98,7 +99,11 @@ class MusicVideos:
             at = self._touched(d)
             out.append({"id": mid, "name": str(p.get("name") or "")[:120] if isinstance(p, dict) else "", "at": int(at),
                         "parts": len(self._parts(d)), "file": self._final(d) or ""})
-        return sorted(out, key=lambda r: -r["at"])
+        out.sort(key=lambda r: -r["at"])
+        now = time.time()
+        for i, r in enumerate(out):
+            r["aside"] = i >= KEEP - 1 and now - r["at"] > 600
+        return out
 
     @staticmethod
     def _touched(d):
@@ -161,8 +166,9 @@ class MusicVideos:
         written to in the last 10 minutes (being made in another window) is never moved, and a folder left without
         its project (stopped while the song was copied in) goes once it's a day old."""
         now = time.time()
-        old = [r["id"] for r in self.list()[KEEP - 1:] if now - r["at"] > 600]
-        listed = {r["id"] for r in self.list()}
+        rows = self.list()
+        old = [r["id"] for r in rows if r["aside"]]
+        listed = {r["id"] for r in rows}
         try:
             stray = [m for m in os.listdir(self.root) if ID.fullmatch(m) and m not in listed and now - self._touched(os.path.join(self.root, m)) > 86400]
         except OSError:
@@ -325,3 +331,15 @@ class MusicVideos:
             shutil.rmtree(dest, ignore_errors=True)
         shutil.move(d, dest)
         return {"removed": mid, "at": int(time.time())}
+
+    def restore(self, mid):
+        """(8.35) Undo for Remove: the music video moved back from the removed folder, if nothing has its place."""
+        if not isinstance(mid, str) or not ID.fullmatch(mid):
+            raise MusicVideoError("that music video isn't one the tracker knows")
+        src = os.path.join(os.path.dirname(self.root), "removed", "musicvideos", mid)
+        dest = os.path.join(self.root, mid)
+        if not os.path.isdir(src) or os.path.exists(dest):
+            raise MusicVideoError("that music video can't be put back")
+        os.makedirs(self.root, exist_ok=True)
+        shutil.move(src, dest)
+        return {"ok": True}

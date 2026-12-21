@@ -47,7 +47,7 @@
                  GMND: ["mesh node", "mesh nodes"], GMDC: ["mesh", "meshes"]};
   const partWords = k => k === "XTOL" && M.kind === "eyes" ? ["eye colour entry", "eye colour entries"] : PARTS[k];
   const MADE = [   // (everything Studio put in the game, the same routes as Scene's own list)
-    {key: "recolours", list: "/api/studio/recolours", undo: "/api/studio/recolour/undo", title: "Colours",
+    {key: "recolours", list: "/api/studio/recolours", undo: "/api/studio/recolour/undo", title: "Made for the game",   // (8.35: not only colours)
      name: r => r.what || r.file},
     {key: "sims", list: "/api/studio/photosim/ingame", undo: "/api/studio/photosim/ingame/undo", title: "Sims in the Sim Bin",
      name: r => (r.what || r.file).replace(/^Sims 2 Tracker /, "")},
@@ -67,6 +67,8 @@
   const why = e => errWhy(e) || "the tracker didn't answer";   // (D13: the page's own wording of a reason)
   const errP = t => `<p class="hint sc-err" role="alert">${esc(t)}</p>`;
   const say = t => `<p class="hint">${esc(t)}</p>`;
+  const TYPING = "input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=file]), textarea";   // (8.35: Esc leaves these)
+  const BSI_LINK = `<a href="https://modthesims.info/d/690428/" target="_blank" rel="noopener noreferrer">Body Shop Installer for Legacy Collection</a>`;   // (8.35: a named link)
 
   // ---------------------------------------------------------------- a recipe for each picture
   function fresh(colour = "#3a5fcd") {
@@ -167,6 +169,9 @@
     $m("#mkWhat").textContent = editing ? `${M.item.label}${M.item.who ? " (" + M.item.who + ")" : ""}` : M.kind ? KINDS.find(k => k.key === (M.only || M.kind)).title : "";
     topBar();
     $m("#mkHome").hidden = !M.kind;
+    for (const [id, title] of [["mkHome", "Choose something else to make"], ["mkClose", "Close (Esc)"]]) {   // (8.35: not while it goes in)
+      const b = $m("#" + id); b.disabled = !!M.putting; b.title = M.putting ? "Wait until it's in the game" : title;
+    }
     const body = $m("#mkBody");
     if (!M.kind) body.innerHTML = home();
     else if (M.kind === "tables") { body.innerHTML = tablesForm(); tablesWire(); tablesDraw(); }
@@ -417,7 +422,7 @@
         : `<label class="mk-check"><input type="checkbox" id="mkSmall"${M.small ? " checked" : ""}> Smaller file</label>`
           + `<p class="hint">${M.small ? "About a quarter of the size, as the game's own pictures are kept. Fine detail softens a little." : "Every pixel exactly as shown, about four times the size."}</p>`)
       + (canPut() ? `<ol class="sc-phsteps"><li>Close The Sims 2.</li><li>Press Put in the game.</li><li>Start the game: ${where().replace(/^In /, "in ")}</li></ol>`
-        : `<p class="hint">${M.kind === "makeup" ? "Make-up is" : M.kind === "accessories" ? "Glasses and jewellery are" : M.kind === "skins" ? "Skin tones are" : M.kind === "hairstyles" ? "Hairstyles are" : M.kind === "walls" ? "Walls and floors are" : "Furniture colours are"} made and checked here, but can't go in the game until ${M.kind === "makeup" ? "it's" : "they've"} passed a test in the game itself.</p>`);
+        : `<p class="hint">${M.kind === "makeup" ? "Make-up is" : `${esc(KINDS.find(k => k.key === (M.only || M.kind))?.title || "These")} are`} made and checked here, but can't go in the game until ${M.kind === "makeup" ? "it's" : "they've"} passed a test in the game itself.</p>`);   // (8.35: each kind's own name)
   }
   // (Phase 6) a wall or floor's size, price and description: its picture is always kept as the game keeps its own
   function coverFields() {
@@ -749,7 +754,13 @@
       } else { store.set("mkColour", c); M.preset = null; M.msg = say(`Colour ${c} taken. Now choose what to colour.`); draw(); }
     });
     box.addEventListener("keydown", e => {
-      if (e.key === "Escape") { e.preventDefault(); if (M.paintOn) { M.paintOn = false; tools(); views(); paint3d(); } else close(); return; }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        if (M.paintOn) { M.paintOn = false; tools(); views(); paint3d(); }
+        else if (e.target.matches?.(TYPING)) e.target.blur();   // (8.35: out of the box, not the whole window)
+        else close();
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[zy]$/i.test(e.key) && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) { e.preventDefault(); step(e.key.toLowerCase() === "z" && !e.shiftKey); }
     });
   }
@@ -795,23 +806,23 @@
     const c = check && check.cost != null ? `&adds=${check.cost}&medium=${check.cost_medium}` : "";
     const g = (await api(`/api/memorypeak?hood=${encodeURIComponent(hood)}${c}`).catch(() => null))?.gauge;
     const w = g && (g.known || c) ? `${g.near ? "⚠ " : ""}${g.line}` : "";
-    return window.ask({title: "Put it in the game", html: `<p>The Sims 2 must be closed. Undo takes it out again.</p>${replacedLine(check?.replaced_by)}${w ? `<p class="${g.near ? "sc-err" : "hint"}">${esc(w)}</p>` : ""}`, ok: "Put it in the game"});
+    return window.ask({title: "Put it in the game", html: `<p>It goes in your Downloads folder, in Sims 2 Tracker made. The Sims 2 must be closed. Undo takes it out again.</p>${replacedLine(check?.replaced_by)}${w ? `<p class="${g.near ? "sc-err" : "hint"}">${esc(w)}</p>` : ""}`, ok: "Put it in the game"});
   }
   async function put() {
     if (M.busy || !canPut()) return;
     if (!await askPut(M.hood, M.check)) return;
     if (M.busy) return;
-    M.busy = true; M.tab = "game"; M.msg = progHtml(null, "Making it, checking it and saving it"); draw();
+    M.busy = M.putting = true; M.tab = "game"; M.msg = progHtml(null, "Making it, checking it and saving it"); draw();
     let got;
     try { got = await api("/api/studio/make", ask({small: M.small, name: M.name})); }
     catch (e) { got = {error: `Couldn't put it in the game: ${why(e)}. Try again.`}; }
-    M.busy = false;
+    M.busy = M.putting = false;
     if (got.error) M.msg = errP(got.error);
     else {
       M.dirty = false; M.made = null;
       if (got.tone) M.tone = got.tone;
       if (M.onMade && M.item?.key === M.onMadeKey) { try { M.onMade(got); } catch (e) { console.warn("made:", e); } }   // (13 Dec 2026: the photo Sim it was started for wears it; Phase 4b: by the item's key, as the start colour is let go once used)
-      M.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, ${where().replace(/^In /, "in ")}${got.needs ? ` It uses ${got.needs === 1 ? "an item" : got.needs + " items"} from Downloads, which must stay there.` : ""}`)
+      M.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, ${where().replace(/^In /, "in ")}${got.needs ? ` It uses ${got.needs === 1 ? "an item" : got.needs + " items"} from Downloads, which must stay there.` : ""} Undo is under You've made, from All kinds, and in Changes to your game.`)
         + replacedLine(got.replaced_by) + (LOOKS.has(M.kind) && !M.onMade ? `<p><button type="button" class="btn small" id="mkOnPhoto" title="Open a photo Sim's window, where it's listed">Use on a photo Sim…</button></p>` : "");
     }
     if (M.open) draw();
@@ -862,10 +873,10 @@
     else {
       const a = Object.assign(document.createElement("a"), {href: `/api/studio/share/file?token=${got.token}`, download: got.name});
       document.body.appendChild(a); a.click(); a.remove();
-      M.msg = say(`Saved “${got.name}” to your downloads, for a friend to install with the Clean Installer.`
-        + " On the Legacy Collection, the Clean Installer can put files in the wrong folder until the Body Shop Installer for Legacy Collection (Mod The Sims, 690428) has been run once."
-        + (got.files.length > 1 ? ` It holds ${got.files.length} files: what it needs that the tracker made is in it too.` : "")
-        + (got.needs.length ? ` It also uses custom content from your Downloads folder that isn't in it: ${got.needs.slice(0, 5).join(", ")}${got.needs.length > 5 ? ` and ${got.needs.length - 5} more` : ""}. Your friend needs that as well.` : ""));
+      M.msg = `<p class="hint">${esc(`Saving “${got.name}” where your browser keeps downloads, for a friend to install with the Clean Installer.`)}`
+        + ` On the Legacy Collection, the Clean Installer can put files in the wrong folder until the ${BSI_LINK} has been run once.`
+        + esc((got.files.length > 1 ? ` It holds ${got.files.length} files: what it needs that the tracker made is in it too.` : "")
+        + (got.needs.length ? ` It also uses custom content from your Downloads folder that isn't in it: ${got.needs.slice(0, 5).join(", ")}${got.needs.length > 5 ? ` and ${got.needs.length - 5} more` : ""}. Your friend needs that as well.` : "")) + `</p>`;
     }
     if (M.open) draw();
   }
@@ -1053,12 +1064,12 @@
         T[f] = Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : T[f];
         e.target.value = T[f];
       } else T[f] = v;
-      T.check = null; T.msg = "";
+      T.check = null; T.msg = ""; M.dirty = true;   // (8.35: Close and All kinds ask first, as for the other kinds)
       tablesDraw();
     });
     box.addEventListener("change", async e => {
       if (e.target.id !== "mkTbFile" || !e.target.files?.[0]) return;
-      try { await photoOpen(e.target.files[0]); M.tb.msg = ""; }
+      try { await photoOpen(e.target.files[0]); M.tb.msg = ""; M.dirty = true; }
       catch (er) { M.tb.msg = errP(`Couldn't open the photo: ${why(er)}.`); }
       draw();
     });
@@ -1067,6 +1078,7 @@
     box.addEventListener("pointerdown", e => {
       if (e.target.id !== "mkTbPhoto") return;
       const P = M.tb.photo, p = at(e);
+      M.dirty = true;
       if (P.mode.endsWith("_picture")) { P.drag = p; P.boxes[P.mode] = [...p, ...p]; e.target.setPointerCapture?.(e.pointerId); return photoDraw(); }
       const pts = P.marks[P.mode] = (P.marks[P.mode]?.length === 1 ? P.marks[P.mode] : []);
       pts.push(p);
@@ -1103,17 +1115,18 @@
     const T = M.tb;
     if (T.busy) return;
     if (what === "put" && !await askPut(M.hood, T.check)) return;
-    T.busy = true; T.msg = progHtml(null, what === "put" ? "Making it, checking it and saving it" : "Making it and checking it"); draw();
+    T.busy = true; M.putting = what === "put"; T.msg = progHtml(null, what === "put" ? "Making it, checking it and saving it" : "Making it and checking it"); draw();
     const body = {hood: M.hood, kind: T.kind, width: T.width, depth: T.depth, top: T.top, leg: T.leg, base: T.base, price: T.price,
                   top_finish: T.top_finish, frame_finish: T.frame_finish, name: T.name, description: T.desc,
                   ...(T.top_finish === "photo" ? {top_picture: T.top_picture} : {}), ...(T.frame_finish === "photo" ? {frame_picture: T.frame_picture} : {})};
     let got;
     try { got = await api(`/api/studio/tables/${what}`, body); }
     catch (e) { got = {error: `Couldn't ${what === "put" ? "put it in the game" : "check it"}: ${why(e)}. Try again.`}; }
+    M.putting = false;
     if (!M.open || M.kind !== "tables") return;
     T.busy = false; T.msg = got.error ? errP(got.error) : "";
     if (!got.error && what === "check") T.check = got;
-    if (!got.error && what === "put") { M.made = null; T.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Buy mode with the game's tables.`); }
+    if (!got.error && what === "put") { M.made = null; M.dirty = false; T.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Buy mode with the game's tables. Undo is under You've made, from All kinds, and in Changes to your game.`); }
     draw();
   }
 
@@ -1168,13 +1181,15 @@
     return `<div class="mk-decor"><div class="mk-tb-form">`
       + `<p class="hint">A copy of the game's Vase Collection, so Sims treat it the same way, shaped from your photo and wearing it. Your photo stays on this PC.</p>`
       + `<p><label class="btn small mk-file">${P ? "Another photo…" : "Open a photo…"}<input type="file" id="mkDcFile" accept="image/png,image/jpeg,image/webp" hidden></label>`
-      + (P ? ` <button type="button" class="btn small" id="mkDcClear"${D.outline.length ? "" : " disabled"}>Clear the outline</button>` : "") + `</p>`
-      + (P ? `<canvas id="mkDcPhoto" width="${P.view.width}" height="${P.view.height}" aria-label="Your photo, with the outline you draw"></canvas>`
+      + (P ? ` <button type="button" class="btn small" id="mkDcBack" title="Takes back the last click (Backspace)"${D.outline.length ? "" : " disabled"}>Take back a point</button>`
+        + ` <button type="button" class="btn small" id="mkDcClear"${D.outline.length ? "" : " disabled"}>Clear the outline</button>` : "") + `</p>`
+      + (P ? `<canvas id="mkDcPhoto" tabindex="0" width="${P.view.width}" height="${P.view.height}" aria-label="Your photo, with the outline you draw"></canvas>`
         + `<p class="hint" id="mkDcPhotoSay">${D.closed ? "Outline done. Pick how to shape it below." : D.outline.length < 3 ? "Click round the edge of the thing, then click the first point again to close it."
           : "Keep clicking round its edge; click the first point again to close it."}</p>` : "")
       + `<label class="sc-field"><span>Shape</span><select data-dc="way"><option value="turned"${D.way === "turned" ? " selected" : ""}>Turned from the outline (round things)</option>${model}</select></label>`
       + (I.model.here ? "" : !I.model.offered ? say("The photo-to-3D model isn't offered yet, so shapes are turned from the outline.")
-        : `<div id="mkDcModelBox">${say(`A photo-to-3D model can shape things that aren't round: TripoSR (Stability AI and Tripo AI, MIT licence), with the DINO picture reader inside it (Apache 2.0) and ONNX Runtime Web (Microsoft, MIT) to run it on your graphics card. ${I.model.mb} MB, from the tracker's own GitHub (release models-2), once; it stays on this PC.`)}`
+        : `<div id="mkDcModelBox">${say(`A photo-to-3D model can shape things that aren't round. It's ${I.model.mb} MB, downloaded once from the tracker's GitHub, and stays on this PC.`)}`
+          + `<details class="mk-more"><summary>More about this</summary>${say("The model is TripoSR (Stability AI and Tripo AI, MIT licence), with the DINO picture reader inside it (Apache 2.0), run on your graphics card by ONNX Runtime Web (Microsoft, MIT). It comes from the tracker's own GitHub release models-2.")}</details>`
           + (I.model.job?.state === "running" ? progHtml(Math.round((I.model.job.progress || 0) * 100), "Downloading the photo-to-3D model")
             : `<p><button type="button" class="btn small" id="mkDcModel" title="Downloads the model once, about ${I.model.mb} MB">Get the model</button></p>`)
           + (I.model.job?.state === "error" ? errP(I.model.job.error) : "") + `</div>`)
@@ -1336,15 +1351,16 @@
     const D = M.dc;
     if (D.busy || !D.shape) return;
     if (what === "put" && !await askPut(M.hood, D.check)) return;
-    D.busy = true; D.msg = progHtml(null, what === "put" ? "Making it, checking it and saving it" : "Making it and checking it"); draw();
+    D.busy = true; M.putting = what === "put"; D.msg = progHtml(null, what === "put" ? "Making it, checking it and saving it" : "Making it and checking it"); draw();
     const body = {...decorBody(), hood: M.hood, price: D.price, picture: D.mask.picture, name: D.name, description: D.desc};
     let got;
     try { got = await api(`/api/studio/decor/${what}`, body); }
     catch (e) { got = {error: `Couldn't ${what === "put" ? "put it in the game" : "check it"}: ${why(e)}. Try again.`}; }
+    M.putting = false;
     if (!M.open || M.kind !== "decor") return;
     D.busy = false; D.msg = got.error ? errP(got.error) : "";
     if (!got.error && what === "check") D.check = got;
-    if (!got.error && what === "put") { M.made = null; D.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Buy mode with the game's sculptures.`); }
+    if (!got.error && what === "put") { M.made = null; M.dirty = false; D.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Buy mode with the game's sculptures. Undo is under You've made, from All kinds, and in Changes to your game.`); }
     draw();
   }
   async function decorPhoto(file) {
@@ -1358,6 +1374,13 @@
     Object.assign(M.dc, {photo: {full, view: {width: vw, height: Math.max(1, Math.round(full.height * vw / full.width))}}, outline: [], closed: false,
                          mask: null, grid: null, shape: null, check: null, msg: ""});
   }
+  function decorBack() {   // (8.35) the last click taken back: the closing one first, then each point
+    const D = M.dc;
+    if (!D.outline.length) return;
+    if (D.closed) D.closed = false; else D.outline.pop();
+    Object.assign(D, {mask: null, grid: null, shape: null, check: null, msg: ""});
+    draw();
+  }
   function decorWire() {
     const box = $m(".mk-decor");
     if (!box || box.dataset.wired) return;
@@ -1366,7 +1389,7 @@
     box.addEventListener("change", async e => {
       const D = M.dc;
       if (e.target.id === "mkDcFile" && e.target.files?.[0]) {
-        try { await decorPhoto(e.target.files[0]); } catch (er) { D.msg = errP(`Couldn't open the photo: ${why(er)}.`); }
+        try { await decorPhoto(e.target.files[0]); M.dirty = true; } catch (er) { D.msg = errP(`Couldn't open the photo: ${why(er)}.`); }
         return draw();
       }
       const f = e.target.dataset.dc;
@@ -1376,7 +1399,7 @@
         D[f] = Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : D[f];
         e.target.value = D[f];
       } else D[f] = e.target.value;
-      D.check = null;
+      D.check = null; M.dirty = true;   // (8.35)
       if (["way", "height", "turn", "detail", "smooth"].includes(f) && D.shape) { D.shape = null; return decorShape(); }
       draw();
     });
@@ -1387,9 +1410,13 @@
       if (e.target.id !== "mkDcPhoto" || D.closed) return;
       const r = e.target.getBoundingClientRect(), k = D.photo.full.width / r.width, p = [(e.clientX - r.left) * k, (e.clientY - r.top) * k];
       const first = D.outline[0];
-      if (first && D.outline.length >= 3 && Math.hypot(p[0] - first[0], p[1] - first[1]) < 10 * k) { D.closed = true; D.mask = null; return draw(); }
-      D.outline.push(p);
-      draw();
+      if (first && D.outline.length >= 3 && Math.hypot(p[0] - first[0], p[1] - first[1]) < 10 * k) { D.closed = true; D.mask = null; }
+      else { D.outline.push(p); M.dirty = true; }
+      draw(); $m("#mkDcPhoto")?.focus();   // (8.35: kept on the photo, for Backspace)
+    });
+    box.addEventListener("keydown", e => {   // (8.35) Backspace on the photo takes back the last click
+      if (e.key !== "Backspace" || e.target.id !== "mkDcPhoto") return;
+      e.preventDefault(); decorBack(); $m("#mkDcPhoto")?.focus();
     });
     box.addEventListener("pointermove", e => { if (drag && e.target.id === "mkDcView") { M.dc.spin = drag[1] + (e.clientX - drag[0]); decorDraw(); } });
     box.addEventListener("pointerup", () => { drag = null; });
@@ -1398,6 +1425,7 @@
       if (!t || t.disabled) return;
       const D = M.dc;
       if (t.id === "mkDcClear") { Object.assign(D, {outline: [], closed: false, mask: null, grid: null, shape: null, check: null, msg: ""}); return draw(); }
+      if (t.id === "mkDcBack") return decorBack();
       if (t.id === "mkDcShape") return decorShape();
       if (t.id === "mkDcModel") return decorModelGet();
       if (t.id === "mkDcCheck") return decorSend("check");
@@ -1409,7 +1437,7 @@
   async function open(opts = {}) {
     if (M.open) close(true);
     M.open = true; M.hood = opts.hood || (typeof current !== "undefined" ? current : "") || ""; M.preset = opts.start || null; M.onMade = opts.onMade || null; M.onMadeKey = opts.start?.key || null; M.made = null; M.msg = "";
-    M.kind = ""; M.only = ""; M.item = null; M.plan = null; M.photo = null; M.paintOn = false; M.undo = []; M.redo = []; M.dirty = false; M.err = "";
+    M.kind = ""; M.only = ""; M.item = null; M.plan = null; M.photo = null; M.paintOn = false; M.undo = []; M.redo = []; M.dirty = false; M.err = ""; M.putting = false;
     M.returnTo = document.activeElement;
     M.box = shell();
     wire(M.box);
@@ -1430,7 +1458,7 @@
   let resizeT = 0;
   const onResize = () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (M.open && M.stage) { makeView(); if (M.pics) show(M.pics); } }, 200); };
   function close(quiet) {
-    if (!M.open) return;
+    if (!M.open || M.putting && !quiet) return;   // (8.35: not while it goes in)
     if (!quiet && M.dirty && !confirm("Close without putting it in the game? What you've made here will be lost.")) return;
     M.open = false; stopTurn(); clearTimeout(lookT);
     M.view?.close?.(); M.view = null; M.stage = null;

@@ -759,6 +759,8 @@ def handle_post(h, path, body):
                     return h._send(200, mvs.drop_parts(body.get("id")))
                 if path == "/api/studio/mv/delete":
                     return h._send(200, mvs.delete(body.get("id")))
+                if path == "/api/studio/mv/restore":   # (8.35: Undo for Remove)
+                    return h._send(200, mvs.restore(body.get("id")))
             except musicvideo.MusicVideoError as e:
                 raise Bad(str(e)) from None
             except Exception as e:  # noqa: BLE001 - a full disk or a file in use: said plainly
@@ -844,7 +846,7 @@ GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/a
               "/api/studio/edit/list", "/api/studio/edit/project", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/pictures", "/api/studio/edit/file", "/api/studio/edit/sim",
               "/api/studio/share/file", "/api/studio/share/made"]
 POST_ROUTES = ["/api/studio/photosims/wearing", "/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/online/model/get", "/api/studio/decor/model/get", "/api/studio/online/try", "/api/studio/online/try/clear", "/api/studio/photo/details/check", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/tables/check", "/api/studio/tables/put", "/api/studio/decor/shape", "/api/studio/decor/check", "/api/studio/decor/put", "/api/studio/lots/preview", "/api/studio/lots/view", "/api/studio/lots/check", "/api/studio/lots/keep", "/api/studio/lots/sims2pack", "/api/studio/lots/area", "/api/studio/lots/building", "/api/studio/lots/colours", "/api/studio/lots/scan", "/api/studio/lots/planread", "/api/studio/made/sims2pack", "/api/studio/lots/plan", "/api/studio/lots/forget", "/api/studio/lots/unforget", "/api/studio/lots/put", "/api/studio/lots/undo", "/api/studio/lots/family", "/api/studio/lots/family/undo", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
-               "/api/studio/mv/save", "/api/studio/mv/part", "/api/studio/mv/out", "/api/studio/mv/drop", "/api/studio/mv/delete",
+               "/api/studio/mv/save", "/api/studio/mv/part", "/api/studio/mv/out", "/api/studio/mv/drop", "/api/studio/mv/delete", "/api/studio/mv/restore",
                "/api/studio/edit/save", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/picture", "/api/studio/edit/mv", "/api/studio/edit/out", "/api/studio/edit/delete", "/api/studio/edit/restore", "/api/studio/edit/offpage", "/api/studio/edit/onpage",
                "/api/studio/share/plan", "/api/studio/share/make", "/api/studio/share/upload", "/api/studio/share/read", "/api/studio/share/add",
                "/api/studio/share/made/put", "/api/studio/share/made/remove"]

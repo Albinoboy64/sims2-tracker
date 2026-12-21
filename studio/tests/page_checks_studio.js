@@ -554,6 +554,20 @@
         await until(() => q("#scSongBody #scSongGo"), "Put a song in the game");
         ok(/My dance song\.wav/.test(q("#scSongBody").textContent) && !q("#scSongGo").disabled, "the music video's song chosen, ready to put on a station");
         ok(!btn.disabled, "the button is back");
+        {   // (8.35) an error or a stop in the music video maker says what's next with a button, not one line
+          const host = document.createElement("div"), wasBox = mst.box;
+          host.innerHTML = `<div id="mvBody"></div>`; document.body.append(host); mst.box = host;
+          let ran = 0;
+          try {
+            StudioMusicVideo.stuck("Couldn't copy the movement: the video wouldn't open. Try again.", () => ran++, {cast: true});
+            eq([host.querySelector(".err")?.textContent, host.querySelector("#mvRetry")?.textContent, host.querySelector("#mvToCast")?.textContent],
+               ["Couldn't copy the movement: the video wouldn't open. Try again.", "Try again", "Back to the cast"], "an error, Try again and Back to the cast");
+            host.querySelector("#mvRetry").click();
+            eq(ran, 1, "Try again runs the step again");
+            StudioMusicVideo.stuck("Stopped. What's been copied is kept.", () => ran++, {stopped: true});
+            eq([host.querySelector(".hint")?.textContent, host.querySelector("#mvRetry")?.textContent, !!host.querySelector("#mvToCast")], ["Stopped. What's been copied is kept.", "Carry on", false], "a stop: Carry on");
+          } finally { mst.box = wasBox; host.remove(); }
+        }
         q("#scDialog [data-sc-dlg-close]").click();
         await closeScene();
         ok(asked.some(p => p.startsWith("/api/studio/gamesongs")), "the radio's songs were asked for");
@@ -736,7 +750,7 @@
     await check("Studio: the rebuilt layout: menus open and close, every top-bar choice is still there", async () => {
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
       for (const id of ["scListMenu", "scUndo", "scRedo", "scViewMenu", "scCopy", "scAnim", "scPhoto", "scFileMenu", "scSave", "scSaveNew", "scOpen", "scMoreMenu", "scKeys", "scGameSong", "scMts", "scMade", "scClose"]) ok(q("#" + id), id + " is in the top bar");
-      eq(qa("#scTop button").filter(b => !b.closest(".sc-menu-pop") && b.offsetWidth).map(b => b.id || b.textContent).join(" "),
+      eq(qa("#scTop button").filter(b => !b.closest(".sc-menu-pop") && b.offsetWidth).map(b => b.dataset.scTool ? b.textContent : b.id || b.textContent).join(" "),
          innerWidth >= 1100 ? "scListMenu Select Pose Look scUndo scRedo scViewMenu scCopy scAnim scPhoto scFileMenu scMoreMenu scClose"
            : innerWidth >= 900 ? "scListMenu Select Pose Look scUndo scViewMenu scCopy scPhoto scFileMenu scMoreMenu scClose" : "scListMenu Select Pose Look scUndo scPhoto scMoreMenu scClose", "the top bar's order");
       { const tops = qa("#scTop button").filter(b => !b.closest(".sc-menu-pop") && b.offsetWidth).map(b => b.getBoundingClientRect().top); ok(Math.max(...tops) - Math.min(...tops) < 12, `one row at ${innerWidth} px`); }
@@ -1508,7 +1522,9 @@
         q('#studioMaker [data-mk-pack="sims:0"]').click();
         await until(() => saved.length, "the pack saved");
         eq([asked[0].files, asked[0].sims, saved[0]], [[], ["Anna Photo.package"], ["/api/studio/share/file?token=" + "a".repeat(32), "saved Sim Anna.Sims2Pack"]], "the saved Sim asked for and its pack saved");
-        ok(/Saved “saved Sim Anna\.Sims2Pack” to your downloads.*Body Shop Installer for Legacy Collection \(Mod The Sims, 690428\).*holds 2 files.*Hair by Someone\.package\. Your friend needs that as well\./.test(q("#mkMade").textContent), q("#mkMade").textContent);
+        ok(/Saving “saved Sim Anna\.Sims2Pack” where your browser keeps downloads, for a friend.*until the Body Shop Installer for Legacy Collection has been run once.*holds 2 files.*Hair by Someone\.package\. Your friend needs that as well\./.test(q("#mkMade").textContent), q("#mkMade").textContent);
+        eq(q('#mkMade a[href="https://modthesims.info/d/690428/"]')?.textContent, "Body Shop Installer for Legacy Collection", "(8.35) a named link, no page number");
+        ok(qa("#mkMade h4").some(h => h.textContent === "Made for the game") && !qa("#mkMade h4").some(h => h.textContent === "Colours"), "(8.35) tables and walls aren't listed under Colours");
         q('#studioMaker [data-mk-pack="recolours:0"]').click();
         await until(() => /has changed since/.test(q("#mkMade").textContent), "the refusal");
         eq(asked[1].files, ["Sims 2 Tracker Cream wall.package"], "a made item asked for by its file");
@@ -1707,9 +1723,14 @@
       const pickAt = (x, y) => cv().dispatchEvent(new PointerEvent("pointerdown", at(x, y)));
       pickAt(Gd.x + 20 * Gd.s, Gd.y + 20 * Gd.s); pickAt(Gd.x + 100 * Gd.s, Gd.y + 20 * Gd.s);
       ok(q("#lmGuideMetres"), "asks how long that is");
+      q("#lmGuideSet").click();   // (8.35: no length typed)
+      ok(q("#lmGuideMetres") && Gd.picks?.length === 2, "(8.35) no length typed: the two ends kept, still asking");
+      ok(/Couldn't set the scale: type the length in metres, such as 3\.5\. Try again\./.test(q("#lmGuide").textContent), "(8.35) and why: " + q("#lmGuide").textContent);
       q("#lmGuideMetres").value = "4"; q("#lmGuideSet").click();
       ok(Math.abs(Gd.s - 0.075) < 0.003, `at the room size Like the game, 4 m is 6 tiles (${Gd.s})`);
-      ok(/a metre is 1.5 tiles|Room size/.test(q("#studioLots").textContent) && q("#lmScale").value === "1.5", "Room size, Like the game to start with");
+      ok(q("#lmScale").closest("label").textContent.startsWith("Scale") && q("#lmScale").value === "1.5", "Scale, Like the game to start with (8.35: not a second Room size)");
+      eq(q("#lmGuideScale").textContent, "Mark a length…", "(8.35) the toolbar's button");
+      ok(!/Couldn't set the scale/.test(q("#lmGuide").textContent), "(8.35) the error gone once set");
       const scl = q("#lmScale"); scl.value = "1"; scl.dispatchEvent(new Event("change", {bubbles: true}));
       ok(Math.abs(Gd.s - 0.05) < 0.002 && S.roomScale === 1, `Life size: 20 pixels a metre, a tile each (${Gd.s})`);
       Gd.x = 11 - 20 * Gd.s; Gd.y = 12 - 20 * Gd.s;   // (the room's corner on tile corner 11, 12)
@@ -1933,6 +1954,66 @@
       await until(() => !q("#studioLots"), "Escape to close it");
     });
 
+    await check("(8.35) the Lot maker: a lot that couldn't be kept says so and asks before closing, Delete names the lot, Esc in a box leaves the box", async () => {
+      q("#lotMakerBtn").click();
+      await until(() => q("#studioLots") && StudioLots.state.loaded, "the Lot maker");
+      Object.assign(StudioLots.state, {sizes: [{kind: "home", width: 30, depth: 30}], walls: [{guid: "2cd905d3", name: "Paint", cost: 5}],
+                                       floors: [{guid: "8d5b8978", name: "Carpet", cost: 3}], wall: "2cd905d3", floor: "8d5b8978", roofCovers: [], tested: true, roomsTested: true});
+      const realFetch = window.fetch, realConfirm = window.confirm, asked = [];
+      let fail = true;
+      const reply = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
+      window.fetch = (u, o, ...a) => {
+        if (String(u) === "/api/studio/lots/keep") return reply(fail ? {error: "Couldn't keep this lot: the disk is full. Try again."} : {id: "cccccccccccccccc", saved: 1});
+        if (String(u) === "/api/studio/lots/forget") return reply({ok: true});
+        if (String(u) === "/api/studio/lots/check") return reply({ok: true, resources: 12, size: 20480, next: "cx_00012.package", problems: []});
+        if (String(u) === "/api/studio/lots/put") return reply({file: "cx_00012.package"});
+        if (String(u).startsWith("/api/studio/lots/start.json")) return reply({plans: [{id: "dddddddddddddddd", name: "Rose Cottage", kind: "home", width: 30, depth: 30, saved: 1, walls: 4}], made: [], next: 1, tested: true, rooms_tested: true,
+                                                                                  sizes: [{kind: "home", width: 30, depth: 30}], walls: [{guid: "2cd905d3", name: "Paint", cost: 5}], floors: [{guid: "8d5b8978", name: "Carpet", cost: 3}], roofs: []});
+        return realFetch(u, o, ...a);
+      };
+      window.confirm = m => { asked.push(m); return /in the lot bin\?/.test(m); };   // (Yes to Put, No to closing)
+      const toastOf = re => qa("#toast .toast").find(x => re.test(x.textContent));
+      try {
+        const L = StudioLots.state, cv = () => q("#lmPlan");
+        q('#studioLots [data-lm-start="empty"]').click();
+        await until(() => q("#lmPlan") && L.pt, "the plan");
+        q('#studioLots [data-lm-size="30x30"]').click();
+        eq(q('#studioLots a[href="https://modthesims.info/d/690428/"]')?.textContent, "Body Shop Installer for Legacy Collection", "a named link, no page number");
+        const nm = q("#lmName");
+        nm.focus(); key("Escape", nm);
+        ok(q("#studioLots") && document.activeElement !== nm, "Esc in the name box leaves the box, not the Lot maker");
+        const at = (x, y) => { const r = cv().getBoundingClientRect(); return {bubbles: true, button: 0, pointerId: 1, clientX: r.left + (x + 1) * L.pt, clientY: r.top + (y + 1) * L.pt}; };
+        cv().dispatchEvent(new PointerEvent("pointerdown", at(12.5, 12.5))); cv().dispatchEvent(new PointerEvent("pointermove", at(15.5, 14.5))); cv().dispatchEvent(new PointerEvent("pointerup", at(15.5, 14.5)));
+        await StudioLots.keep();
+        const t = await until(() => toastOf(/Couldn't keep this lot/), "the keep's error (it was only in the console)");
+        eq(t.querySelector("span").textContent, "Couldn't keep this lot: the disk is full. Your changes are only on this screen until it's kept. Try again.", "in the house style");
+        const again = [...t.querySelectorAll("button")].find(b => b.textContent === "Keep it now");
+        ok(again, "with Keep it now");
+        key("Escape", q("#lmClose"));
+        ok(q("#studioLots") && asked.length === 1 && /couldn't be kept/.test(asked[0]), "closing asks first, and No keeps it open: " + asked.join(" | "));
+        fail = false;
+        again.click();
+        await until(() => !toastOf(/Couldn't keep this lot/) && L.planId === "cccccccccccccccc", "kept with Keep it now, the error gone");
+        q("#lmCheck").click();
+        await until(() => q("#lmChecked"), "the check's answer");
+        eq([q("#lmChecked").textContent, q("#lmChecked").title], ["Checked: 12 parts, 20 KB. Ready for the lot bin.", "It would go in as cx_00012.package"], "the check in words, its file name only in the tooltip");
+        q("#lmPut").click();
+        const pt = await until(() => toastOf(/is in the lot bin/), "put in the lot bin");
+        eq(pt.querySelector("span").textContent, "“My lot” is in the lot bin. Place it from the bin in the neighbourhood view.", "the lot named, not its file");
+        key("Escape", q("#lmClose"));
+        await until(() => !q("#studioLots"), "closed without asking once kept");
+        eq(asked.length, 2, "nothing more asked than Put's question");
+        q("#lotMakerBtn").click();
+        await until(() => q('#studioLots [data-lm-forget="dddddddddddddddd"]'), "Lots you're making");
+        q('#studioLots [data-lm-forget="dddddddddddddddd"]').click();
+        const d = await until(() => toastOf(/Deleted “Rose Cottage” from Lots you're making/), "the lot named in the delete's message");
+        eq(d.dataset.keep, "1", "kept until closed, so its Undo doesn't go in 4 s");
+        d.querySelector(".toast-x").click();
+      } finally { window.fetch = realFetch; window.confirm = realConfirm; }
+      key("Escape", q("#lmClose"));
+      await until(() => !q("#studioLots"), "Escape to close it");
+    });
+
     await check("Studio: (Phase 6 stage 4) doors, windows and things from the game's own lots", async () => {
       q("#lotMakerBtn").click();
       await until(() => q("#studioLots") && StudioLots.state.loaded, "the Lot maker");
@@ -2037,7 +2118,7 @@
       const reply = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
       window.fetch = (u, o, ...a) => {
         if (String(u) === "/api/studio/lots/area") { asked.push(["area", JSON.parse(o.body)]); return reply(area); }
-        if (String(u) === "/api/studio/lots/building") { const b = JSON.parse(o.body); asked.push(["building", b]); return reply(b.turn === 1 ? {...made, turn: 1, sloping: 3} : made); }
+        if (String(u) === "/api/studio/lots/building") { const b = JSON.parse(o.body); asked.push(["building", b]); return reply(b.turn === 1 ? {...made, turn: 1, sloping: 3, lined_up: 0.3} : made); }
         if (String(u).startsWith("/api/studio/lots/keep")) return reply({id: "p1"});
         if (String(u).startsWith("/api/studio/lots/things.json")) return reply({tested: false, things: [{key: "Base/1/20", kind: "door", name: "Door value"}, {key: "Base/1/30", kind: "window", name: "Window double hung"}, {key: "Base/1/31", kind: "window", name: "Window arched"}]});
         return realFetch(u, o, ...a);
@@ -2119,7 +2200,10 @@
         await until(() => asked.length === 3 && !StudioLots.building.busy, "turned");
         ok(q("#lmFacPhoto") && !StudioLots.facade.corners.length, "a new front: its corners clicked again, the photo kept");
         eq([asked[2][1].turn, StudioLots.building.turn], [1, 1], "a quarter turn asked for");
-        ok(/ 3 tiles are on sloping ground, which is levelled under the house\. Lots like that go in the lot bin once levelling has been tested/.test(q("#lmBldSay").textContent), "sloping ground said");
+        const slope = q("#lmBldSay").textContent;
+        ok(/ 3 tiles are on sloping ground, which is levelled under the house\./.test(slope), "sloping ground said");
+        eq(/Lots like that go in the lot bin once levelling has been tested/.test(slope), !L.levelTested, "(8.35) the wait for levelling's game test said only while it's switched off");
+        ok(!/Its walls are turned/.test(slope), "(8.35) no \"turned 0°\" when it already lines up: " + slope);
         q("#lmBldAgain").click();
         ok(q("#lmBldPlace") && q('#studioLots [data-lm-bld="way/1"]'), "back to the buildings");
       } finally { window.fetch = realFetch; }
@@ -2178,10 +2262,18 @@
         const again = StudioLots.stillFrom(new File(parts, "room.webm", {type: "video/webm"}));
         await until(() => q("#lmFrameCancel"), "the picker again");
         key("Escape", q("#lmFrameCancel"));
-        eq(await again, null, "Escape: nothing used");
+        eq(await again, false, "Escape: nothing used (8.35: false, the player's own Cancel, so no error)");
         ok(q("#studioLots"), "and the Lot maker still open");
         q("#lmRoomClose").click();
         ok(q("#lmRoomOpen"), "the photo closed");
+        {   // (8.35) a file that isn't a photo: said in its own box, in the house style, not in the plan's note
+          const inp = q("#lmRoomFile"), dt = new DataTransfer();
+          dt.items.add(new File(["not a picture"], "notes.txt", {type: "text/plain"}));
+          inp.files = dt.files; inp.dispatchEvent(new Event("change", {bubbles: true}));
+          await until(() => /Couldn't open that photo/.test(q("#lmRoomPick").textContent), "the photo's error");
+          ok(q("#lmRoomPick .sc-err") && /^Couldn't open that photo: it isn't a photo or video this page can show, or it's over 40 MB\. Try a JPEG or MP4\.$/.test(q("#lmRoomPick .sc-err").textContent), q("#lmRoomPick").textContent);
+          ok(!/photo/.test(q("#lmPlanNote").textContent), "not in the plan's note: " + q("#lmPlanNote").textContent);
+        }
         // (a phone's room scan: a closed 4 by 3 room at tiles 13-16, 14-16, its door at the back, a wide window on the right)
         const walls = [];
         for (let x = 13; x < 17; x++) walls.push([x, 14, "h"], [x, 17, "h"]);
@@ -2209,7 +2301,8 @@
         q("#lmUndoStep").click();
         sent.length = 0;
         await StudioLots.scanFrom([new File(["{"], "broken.json"), new File(["{}"], "room.json")]);
-        eq([sent.length, q("#lmScanSay").textContent], [0, "broken.json isn't a room scan saved as JSON."], "a broken one named, nothing sent");
+        eq([sent.length, q("#lmScanSay").textContent], [0, "Couldn't use the room scan: broken.json isn't a room scan saved as JSON. Try again."], "a broken one named, nothing sent");
+        ok(q("#lmScanSay").classList.contains("sc-err") && q("#lmScanSay").getAttribute("role") === "alert", "(8.35) shown as an error, not a hint");
         // (Phase 6 extra) a lot from a friend's game: what this game hasn't got swapped or left off, and said
         const friends = {kind: "home", width: 30, depth: 30, name: "From Sam", description: "",
                          plan: {walls: [[10, 10, 10, 11, "aaaa0001", "ffff0001"]], floors: [[10, 10, "ffff0002"], [11, 10, "bbbb0001"]], roofs: [], roof: "ffff0003",
@@ -2394,9 +2487,17 @@
         eq(q('[data-tb="top_finish"]').value, "floor_oakdark", "a wood finish to start");
         ok(q("#mkTbPut").disabled, "Put waits for the game test");
         ok(/can't go in the game until/.test(q(".mk-tb-form").textContent), "and says so");
+        ok(!StudioMaker.state.dirty, "nothing to lose yet");
         const w = q('[data-tb="width"]');
         w.value = "150"; w.dispatchEvent(new Event("change", {bubbles: true}));
         eq(w.value, "98", "a size past the tile is brought back to the most");
+        {   // (8.35) a table changed: All kinds and Close ask first (they lost it without a word)
+          const realConfirm = window.confirm;
+          let said = "";
+          window.confirm = m => { said = m; return false; };
+          try { q("#mkHome").click(); } finally { window.confirm = realConfirm; }
+          ok(StudioMaker.state.dirty && /What you've made here will be lost/.test(said) && q("#mkTbFront"), "(8.35) All kinds asks first, and No stays: " + said);
+        }
         const b = q('[data-tb="base"]');
         b.value = "pedestal"; b.dispatchEvent(new Event("change", {bubbles: true}));
         ok(/98 by 45 cm on one tile/.test(q("#mkTbSay").textContent), "the views' line follows the sizes");
@@ -2438,6 +2539,41 @@
         if (q("#mkClose")) { key("Escape", q("#mkClose")); await until(() => !q("#studioMaker"), "closed"); }
       }
     });
+    await check("(8.35) Make for the game: while a table goes in, Close and All kinds wait; after, where Undo is", async () => {
+      const info = {kinds: [{key: "endtable", label: "End table", height: 80}], finishes: [["floor_ash", "Ash"]], bases: ["four"],
+                    sizes: {width: [30, 98], depth: [30, 98], top: [2, 8], leg: [3, 12]}, price: [10, 5000], tested: true};
+      const realFetch = window.fetch, realAsk = window.ask;
+      let done = null, asked = null;
+      const reply = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
+      window.fetch = (u, o, ...a) => {
+        if (String(u).startsWith("/api/studio/tables.json")) return reply(info);
+        if (String(u).startsWith("/api/memorypeak")) return reply({});
+        if (String(u) === "/api/studio/tables/put") return new Promise(r => { done = () => r(new Response(JSON.stringify({file: "Sims 2 Tracker End table.package"}), {headers: {"Content-Type": "application/json"}})); });
+        return realFetch(u, o, ...a);
+      };
+      window.ask = async o => { asked = o; return true; };
+      try {
+        if (!q("#studioMaker")) { q("#makerBtn").click(); await until(() => q("#studioMaker") && typeof StudioMaker?.open === "function", "Make for the game"); }
+        if (q("#mkHome") && !q("#mkHome").hidden) q("#mkHome").click();
+        q('#studioMaker [data-mk-kind="tables"]').click();
+        await until(() => q("#mkTbPut") && !q("#mkTbPut").disabled, "the tables form, Put ready");
+        const w = q('[data-tb="width"]'); w.value = "60"; w.dispatchEvent(new Event("change", {bubbles: true}));
+        q("#mkTbPut").click();
+        await until(() => done, "the put under way");
+        ok(/It goes in your Downloads folder, in Sims 2 Tracker made\. The Sims 2 must be closed\. Undo takes it out again\./.test(asked.html), "(8.35) the question says where it goes: " + asked.html);
+        ok(q("#mkClose").disabled && q("#mkHome").disabled && q("#mkClose").title === "Wait until it's in the game", "Close and All kinds wait");
+        key("Escape", q("#studioMaker"));
+        ok(q("#studioMaker"), "and Esc doesn't close it");
+        done();
+        await until(() => /Saved as “Sims 2 Tracker End table”/.test(q(".mk-tb-form").textContent), "saved");
+        ok(/Undo is under You've made, from All kinds, and in Changes to your game\./.test(q(".mk-tb-form").textContent), "where Undo is");
+        ok(!q("#mkClose").disabled && q("#mkClose").title === "Close (Esc)" && !StudioMaker.state.dirty, "Close back, nothing left to lose");
+      } finally {
+        window.fetch = realFetch; window.ask = realAsk;
+        if (done) done();
+        if (q("#mkClose")) { await until(() => !q("#mkClose").disabled, "Close back"); key("Escape", q("#mkClose")); await until(() => !q("#studioMaker"), "closed"); }
+      }
+    });
     await check("Studio: (Phase 6 stage 6) decor from a photo in Make for the game", async () => {
       const info = {height: [5, 200], detail: [200, 2000], width: [2, 100], price: [10, 5000], tested: false, model: {here: false, offered: false, mb: 513}};
       const shape = {pos: [[-10, 0, 0], [10, 0, 0], [0, 8, 45], [0, -8, 45]], uv: [[0, 1], [0.5, 1], [0.25, 0], [0.75, 0]],
@@ -2467,8 +2603,17 @@
         await until(() => q("#mkDcPhoto"), "the photo");
         const click = (x, y) => { const cv = q("#mkDcPhoto"), r = cv.getBoundingClientRect(), k = r.width / 400;
           cv.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, button: 0, pointerId: 1, clientX: r.left + x * k, clientY: r.top + y * k})); };
+        ok(q("#mkDcBack").disabled && !StudioMaker.state.dirty, "(8.35) nothing to take back yet, nothing to lose");
         for (const [x, y] of [[150, 100], [250, 100], [250, 300], [150, 300]]) click(x, y);
         ok(!StudioMaker.state.dc.closed && /first point again/.test(q("#mkDcPhotoSay").textContent), "open until the first point");
+        ok(StudioMaker.state.dirty, "(8.35) an outline drawn: Close and All kinds ask first");
+        eq(document.activeElement, q("#mkDcPhoto"), "(8.35) the photo keeps the keys after a click");
+        click(200, 200);
+        q("#mkDcBack").click();
+        eq(StudioMaker.state.dc.outline.length, 4, "(8.35) Take back a point");
+        click(200, 200);
+        key("Backspace", q("#mkDcPhoto"));
+        eq(StudioMaker.state.dc.outline.length, 4, "(8.35) and Backspace on the photo");
         click(151, 101);
         await until(() => StudioMaker.state.dc.closed && !q("#mkDcShape").disabled, "the outline closed");
         q('[data-dc="height"]').value = "45"; q('[data-dc="height"]').dispatchEvent(new Event("change", {bubbles: true}));
@@ -2524,7 +2669,9 @@
         await until(() => q("#mkDcModel"), "the model's question");
         const words = q("#mkDcModelBox").textContent;
         ok(/TripoSR \(Stability AI and Tripo AI, MIT licence\)/.test(words) && /DINO.*Apache 2\.0/.test(words) && /ONNX Runtime Web \(Microsoft, MIT\)/.test(words)
-           && /514 MB, from the tracker's own GitHub \(release models-2\), once/.test(words), words);
+           && /release models-2/.test(words), words);
+        ok(/^A photo-to-3D model can shape things that aren't round\. It's 514 MB, downloaded once from the tracker's GitHub, and stays on this PC\./.test(words)
+           && q("#mkDcModelBox details summary")?.textContent === "More about this", "(8.35) a plain sentence first, the names under More about this: " + words);
         ok(!q('[data-dc="way"] option[value="model"]'), "not a way to shape yet");
         q("#mkDcModel").click();
         await until(() => asked.length && /Downloading the photo-to-3D model/.test(q("#mkDcModelBox")?.textContent || ""), "the download under way");
@@ -2760,6 +2907,40 @@
       eq((await vm.fileInfo(new Blob([ftyp, new Uint8Array(40)]))).why, "no video could be found in it", "an MP4 with nothing in it");
       key("Escape", q("#veDialog"));
       await until(() => q("#veDialog").hidden, "the Add box to close");
+    });
+    await check("(8.35) video editor: while a video is made, its box's × waits; then Save the video…", async () => {
+      if (!StudioVideos.isOpen) await StudioVideos.open({id: veId});
+      const realVm = window.StudioVideoMake;
+      let finish = null;
+      window.StudioVideoMake = {...(realVm || {}), make: () => new Promise(r => { finish = r; })};
+      const realFetch = window.fetch, wasTab = store.get("veAddTab", "scenes");
+      window.fetch = (u, ...a) => String(u) === "/api/studio/mv/list" ? Promise.resolve(new Response(JSON.stringify({videos: []}), {headers: {"Content-Type": "application/json"}})) : realFetch(u, ...a);
+      try {
+        StudioVideos.kit.addDialog("mv");
+        await until(() => /No music videos made yet/.test(q("#veDialog").textContent), "the Music videos tab");
+        ok(/In Scene, press Copy from a video and choose the song's video under A whole song\./.test(q("#veDialog").textContent), "the real buttons named: " + q("#veDialog").textContent);
+        window.fetch = realFetch;
+        key("Escape", q("#veDialog"));
+        await until(() => q("#veDialog").hidden, "the Add box closed");
+        await until(() => StudioVideos.state.project?.clips.length, "the clips");
+        q("#veMake").click();
+        await until(() => q("#veMkGo"), "the Make the video box");
+        q("#veMkGo").click();
+        await until(() => finish, "making it");
+        const x = q("#veDialog [data-ve-x]");
+        ok(x.disabled && x.title === "Stop it first", "× waits, and says why");
+        finish("My video.mp4");
+        await until(() => q("#veMkSave"), "made");
+        ok(!x.disabled && !x.title, "× back once it's made");
+        eq(q("#veMkSave").textContent, "Save the video…", "not \"to your Downloads folder\": it goes where the browser keeps downloads");
+      } finally {
+        window.fetch = realFetch; store.set("veAddTab", wasTab);
+        if (finish) finish(null);
+        window.StudioVideoMake = realVm;
+        await until(() => !StudioVideos.state.job, "the job over");
+        if (!q("#veDialog").hidden) key("Escape", q("#veDialog"));
+      }
+      await until(() => q("#veDialog").hidden, "the box closed");
     });
     await check("Studio: Phase 5, P3: title cards from the Timeline, a card per event, and a legacy's heirs", async () => {
       if (!StudioVideos.isOpen) await StudioVideos.open({id: veId});

@@ -404,6 +404,16 @@
     st.url = null; st.blob = null; st.feats = null; st.looks = new Map(); st.box = null;
   }
   const body = html => { const b = $q("#mvBody"); if (b) b.innerHTML = html; return b; };
+  // (8.35) an error or a stop says what's next with a button: Try again runs the step again, Back to the cast once
+  // there's a cast, Carry on after a stop (they were one line and the dialog's ×)
+  function stuck(text, again, {cast = false, stopped = false} = {}) {
+    if (!st.box?.isConnected) return;
+    body(`<p class="${stopped ? "hint" : "err"}">${esc(text)}</p><div class="sc-dlg-end">`
+      + (cast ? `<button type="button" class="btn" id="mvToCast">Back to the cast</button>` : "")
+      + (again ? `<button type="button" class="btn primary" id="mvRetry">${stopped ? "Carry on" : "Try again"}</button>` : "") + `</div>`);
+    if ($q("#mvToCast")) $q("#mvToCast").onclick = () => castStep();
+    if ($q("#mvRetry")) $q("#mvRetry").onclick = () => again();
+  }
   function start(kept) {
     const k = K();
     const b = body(k.hintMore("Choose the song's video. Then click each dancer once, and Studio finds them in every shot.",
@@ -417,9 +427,14 @@
     $q("#mvFile").onclick = () => fin.click();
     fin.onchange = () => { const f = fin.files[0]; fin.value = ""; if (f) newSong(f).then(used => used || listKept()); };
     b.querySelectorAll("[data-mv-open]").forEach(x => x.onclick = () => reopen(x.dataset.mvOpen));
-    b.querySelectorAll("[data-mv-del]").forEach(x => x.onclick = async () => {
-      try { await api("/api/studio/mv/delete", {id: x.dataset.mvDel}); toast("Removed"); open(); }
-      catch (e) { toast(`Couldn't remove it: ${why(e)}. Try again.`, true); }
+    b.querySelectorAll("[data-mv-del]").forEach(x => x.onclick = async () => {   // (8.35: asked first, and Undo)
+      const id = x.dataset.mvDel, name = kept.find(r => r.id === id)?.name || "this music video";
+      if (!await ask({title: `Remove “${name}”?`, html: "<p>Its copied movement goes to the tracker's removed folder.</p>", ok: "Remove it"})) return;
+      try { await api("/api/studio/mv/delete", {id}); }
+      catch (e) { return toast(`Couldn't remove it: ${why(e)}. Try again.`, true); }
+      const again = () => { if ($q("#mvFile")) listKept(); };
+      toast(`Removed “${name}”.`, false, 0, {action: {label: "Undo", run: () => api("/api/studio/mv/restore", {id}).then(again).catch(e => toast(`Couldn't put it back: ${why(e)}. Try again.`, true))}});
+      again();
     });
   }
   // ---- 1. the song
@@ -436,6 +451,10 @@
     v.removeAttribute("src"); v.load();
     if (!dur || !vw) { URL.revokeObjectURL(url); toast("Couldn't open that video: its picture couldn't be read. Try it saved as an MP4 (H.264).", true); return false; }
     if (dur > MAX_SECONDS + 1) { URL.revokeObjectURL(url); toast("Couldn't use that video: it's over 5 minutes long. Try a shorter one.", true); return false; }
+    // (8.35) a fourth one sets the oldest aside: asked first, naming it (it went quietly)
+    const aside = await api("/api/studio/mv/list").then(r => (r.videos || []).filter(x => x.aside)).catch(() => []);
+    if (aside.length && !await ask({title: "Start a new music video?", ok: "Start it",
+        html: `<p>Only three are kept, so ${aside.map(x => `“${esc(x.name || "A music video")}”`).join(" and ")} ${aside.length === 1 ? "is" : "are"} set aside in the tracker's removed folder.</p>`})) { URL.revokeObjectURL(url); return false; }
     if (!await k.spaceFor(Math.ceil(file.size / 1e6) * 3 + 300, "this music video")) { URL.revokeObjectURL(url); return false; }
     const job = st.job = {off: false};
     body(`<div id="mvProg">${progHtml(0, "Sending the video to the tracker")}</div>`);
@@ -472,7 +491,7 @@
       if (st.p.stage === "cast" || st.p.stage === "find") return castStep();
       if (st.p.stage === "ask") return askStep();
       return makeStep(got.parts || [], got.out);
-    } catch (e) { body(`<p class="err">Couldn't open that music video: ${esc(why(e))}. Try again.</p>`); }
+    } catch (e) { stuck(`Couldn't open that music video: ${why(e)}. Try again.`, () => reopen(id)); }
   }
   async function cutsStep() {
     const k = K(), job = st.job = {off: false, tick: (a, n) => { const e = $q("#mvProg"); if (e) e.innerHTML = progHtml(100 * a / n, "Finding where the video cuts between shots"); }};
@@ -487,7 +506,7 @@
       P.stage = "cast";
       await save();
       castStep();
-    } catch (e) { body(`<p class="err">Couldn't find the video's cuts: ${esc(why(e))}. Try again.</p>`); }
+    } catch (e) { stuck(`Couldn't find the video's cuts: ${why(e)}. Try again.`, cutsStep); }
   }
   // the song's picture inside any black bars (barsOf), from its own video
   // (0.87) the song's beat, for "Move like a Sims 2 animation": the copy's poses come to rest on it, as a dance does.
@@ -656,7 +675,7 @@
         await k.seekTo(v, c.t);
         const cv = grab(v), found = await peopleIn(cv);
         const p = found.sort((a, b) => Math.hypot(a.hip[0] - c.x, a.hip[1] - c.y) - Math.hypot(b.hip[0] - c.x, b.hip[1] - c.y))[0];
-        if (!p) throw new Error(`${c.name} couldn't be found where they were clicked. Remove them and click them again`);
+        if (!p) throw Object.assign(new Error(`${c.name} couldn't be found where they were clicked. Remove them in the cast and click them again.`), {whole: true});
         st.looks.set(c.sim, summary(await describe(cv, [p])));
       }
       P.cast.forEach(c => { c.look = null; });
@@ -671,7 +690,7 @@
       P.cast.forEach(c => { c.look = null; });   // (the looks stay in the page: the tracker keeps the boxes and choices)
       try { await save(); } finally { P.cast.forEach((c, w) => { c.look = looks[w]; }); }
       askStep();
-    } catch (e) { if (!job.off) body(`<p class="err">Couldn't find the dancers: ${esc(why(e))}. Try again.</p>`); }
+    } catch (e) { if (!job.off) stuck(e.whole ? e.message : `Couldn't find the dancers: ${why(e)}. Try again.`, e.whole ? null : findStep, {cast: true}); }
     finally { v.removeAttribute("src"); v.load(); }
   }
   function askStep() {
@@ -805,9 +824,9 @@
         const e = $q("#mvEta"), mins = Math.max(1, Math.round(left / 60));
         if (e && performance.now() - t0 > 20000) e.textContent = `About ${mins} minute${mins === 1 ? "" : "s"} left for the movement, then the video is drawn.`;
       }
-    } catch (e) { if (!job.off) body(`<p class="err">Couldn't copy the movement: ${esc(why(e))}. Try again.</p>`); return; }
+    } catch (e) { if (!job.off) stuck(`Couldn't copy the movement: ${why(e)}. Try again.`, () => makeStep(), {cast: true}); return; }
     finally { v.removeAttribute("src"); v.load(); }
-    if (job.off) { if (st.box?.isConnected) body(`<p class="hint">Stopped. What's been copied is kept: carry on from Copy from a video.</p>`); return; }
+    if (job.off) return stuck("Stopped. What's been copied is kept.", () => makeStep(), {stopped: true});
     renderStep();
   }
   // what the camera follows: each frame, their hips and how tall they'd stand (stature, so a close-up comes in close),
@@ -991,18 +1010,18 @@
     const job = st.job = {off: false};
     $q("#mvStop").onclick = () => { job.off = true; };
     renderAll(job).catch(e => e?.restart ? renderAll(job, true) : Promise.reject(e)).then(name => {
-      if (job.off || !name) { if (st.box?.isConnected) body(`<p class="hint">Stopped. What's been drawn is kept: carry on from Copy from a video.</p>`); return; }
+      if (job.off || !name) return stuck("Stopped. What's been drawn is kept.", renderStep, {stopped: true});
       P.stage = "done"; save().catch(() => {});
       doneStep(name);
-    }).catch(e => { if (st.box?.isConnected) body(`<p class="err">Couldn't draw the video: ${esc(why(e))}. Try again.</p>`); });
+    }).catch(e => stuck(`Couldn't draw the video: ${why(e)}. Try again.`, renderStep, {cast: true}));
   }
   function doneStep(name) {
-    body(`<p>The music video is made: ${esc(name)}.</p>${st.p?.opts ? joinsField(st.p.opts.joins) : ""}<div class="sc-dlg-end"><button type="button" class="btn" id="mvRadio" title="Play this song on a station in the game">Put this song on the radio…</button><button type="button" class="btn" id="mvAgain" title="Draw it again with the scene as it is now">Draw it again</button><button type="button" class="btn primary" id="mvGet">Save to your Downloads folder</button></div>`);
+    body(`<p>The music video is made: ${esc(name)}.</p>${st.p?.opts ? joinsField(st.p.opts.joins) : ""}<div class="sc-dlg-end"><button type="button" class="btn" id="mvRadio" title="Play this song on a station in the game">Put this song on the radio…</button><button type="button" class="btn" id="mvAgain" title="Draw it again with the scene as it is now">Draw it again</button><button type="button" class="btn primary" id="mvGet" title="It goes where your browser keeps downloads">Save the video…</button></div>`);
     $q("#mvRadio").onclick = e => toRadio(e.currentTarget);
     // (the joins can change here too, for Draw it again: they change only the drawing, not the movement)
     const jn = $q("#mvJoins");
     if (jn) jn.onchange = () => { st.p.opts = {...st.p.opts, joins: jn.value === "fade" ? "fade" : "cut"}; store.set("scMvJoins", st.p.opts.joins); save().catch(e => toast(`Couldn't keep the choice: ${why(e)}. Try again.`, true)); };
-    $q("#mvGet").onclick = () => { const a = document.createElement("a"); a.href = `/api/studio/mv/file?id=${encodeURIComponent(st.id)}`; a.download = name; document.body.appendChild(a); a.click(); a.remove(); toast("Saved to your Downloads folder"); };
+    $q("#mvGet").onclick = () => { const a = document.createElement("a"); a.href = `/api/studio/mv/file?id=${encodeURIComponent(st.id)}`; a.download = name; document.body.appendChild(a); a.click(); a.remove(); toast(`Saving “${name}” where your browser keeps downloads.`); };   // (8.35: not the game's Downloads)
     $q("#mvAgain").onclick = async () => {
       try { await songAndSims(); } catch (e) { return toast(`Couldn't draw it again: ${why(e)}. Try again.`, true); }
       renderStep();
@@ -1288,5 +1307,5 @@
     return {asked, shots: st.p.shots};
   }
 
-  window.StudioMusicVideo = {open, findBench, answerBench, partsOf: () => partsOf(), get state() { return st; }, alike, calibrate, travelCarry, turnCarry, leadOf, stature, barsOf, lineUp, beatsFrom, beatsOf, fadeAt, wavOf, toRadio};
+  window.StudioMusicVideo = {open, stuck, findBench, answerBench, partsOf: () => partsOf(), get state() { return st; }, alike, calibrate, travelCarry, turnCarry, leadOf, stature, barsOf, lineUp, beatsFrom, beatsOf, fadeAt, wavOf, toRadio};
 })();

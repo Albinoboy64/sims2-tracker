@@ -301,7 +301,7 @@
   // a piece added to the scene: behind the Sims, by its middle
   const MAX_PIECES = 64;
   async function newItem(key, model = "") {
-    if (S.scene.items.length >= MAX_PIECES) { toast(`A scene holds up to ${MAX_PIECES} pieces of furniture.`, true); return null; }
+    if (S.scene.items.length >= MAX_PIECES) { toast(`A scene holds up to ${MAX_PIECES} pieces of furniture.`); return null; }
     const label = (furniture().find(o => o[0] === key) || [key, key])[1];
     const rec = {key, label, place: {x: 0, y: 0, turn: 0}, hidden: false, locked: false, ...(model ? {model} : {})};   // (0.43: a style of its own)
     S.scene.items.push(rec);
@@ -659,7 +659,7 @@
     try { pics = ((await hoodData(h)).pictures || []).slice().sort((a, b) => (b.taken || 0) - (a.taken || 0)); }
     catch (e) { return toast(`Couldn't list the Album's photos: ${lc(e.message).replace(/\.$/, "")}. Try again.`, true); }
     const url = (n, thumb) => `/api/pic/${encodeURIComponent(h)}/${encodeURIComponent(n)}${thumb ? "?thumb=1" : ""}`;
-    dialog("A photo from the Album", pics.length ? `<p class="hint">The game's snapshots of this neighbourhood, as in the Album.</p><div class="sc-albumpick">`
+    dialog("A photo from the Album", pics.length ? `<p class="hint">The game's snapshots of this neighbourhood, as in the Album.${pics.length > 200 ? " The newest 200." : ""}</p><div class="sc-albumpick">`
         + pics.slice(0, 200).map((p, k) => `<button type="button" class="sc-albumpic" data-sc-album="${k}" title="${esc(p.caption || p.name)}"><img src="${esc(url(p.name, true))}" alt="${esc(p.caption || "A photo")}" loading="lazy"></button>`).join("") + `</div>`
       : `<p class="hint">This neighbourhood's Album has no photos yet. Snapshots taken in the game appear there.</p>`, box => {
       box.addEventListener("click", async e => {
@@ -907,6 +907,7 @@
   async function removeSel() {
     const si = selSims(), ii = selItems();
     if (!si.length && !ii.length) return;
+    const names = [...si.map(i => simRec(i)?.name || who(i)), ...ii.map(k => S.scene.items[k]?.label || "a piece")];
     if (!await change(["sims", "bg"], () => {
       S.scene.sims = S.scene.sims.filter((_, i) => !si.includes(i)); S.actors = S.actors.filter((_, i) => !si.includes(i));
       if (capsOf().some(c => c.who && !S.scene.sims.some(x => x.guid === c.who))) S.scene.captions = capsOf().map(c => c.who && !S.scene.sims.some(x => x.guid === c.who) ? {...c, who: ""} : c);
@@ -914,6 +915,9 @@
       S.scene.sims.forEach((r, k) => { if (r.with && !S.scene.sims.some(x => x.guid === r.with)) { r.with = ""; r.stance = ""; S.actors[k].pending = null; } });
     })) return;
     S.sel = [];
+    const mine = S.done.at(-1);   // (8.35) said, with Undo for this step only; the focus on the picture
+    toast(`Removed ${andList(names)}.`, false, 0, {action: {label: "Undo", run: () => { if (S.open && S.done.at(-1) === mine) step(true); }}});
+    $("#scCv")?.focus({preventScroll: true});
     await refresh();
   }
 

@@ -665,17 +665,18 @@
     const playing = S.playing?.move, mine = playing && able.some(i => (playing.all || [playing.i]).includes(i));
     const can = movers(able).length, several = able.length > 1;
     const dis = !can || (S.playing && !playing && !S.playing.gd);
-    return `<div class="sc-seg" role="group" aria-label="Dances and moves">${MOVE_TABS.map(([k, t]) => `<button type="button" class="chip-btn${tab === k ? " on" : ""}" data-sc-movetab="${k}" aria-pressed="${tab === k}">${t}</button>`).join("")}</div>`
+    return `<div class="sc-seg" role="group" aria-label="Dances and moves">${MOVE_TABS.map(([k, t]) => `<button type="button" class="chip-btn${tab === k ? " on" : ""}" id="scMoveTab-${k}" data-sc-movetab="${k}" aria-pressed="${tab === k}">${t}</button>`).join("")}</div>`
       + (tab === "dances" ? gdHtml(a) : "")
       + `<label class="sc-field"><span class="sr">Find</span><input type="search" id="scMoveFind" placeholder="${tab === "dances" ? "Find a dance" : "Find a move"}" value="${esc(S.moveFind)}" aria-label="${tab === "dances" ? "Find a dance" : "Find a move"}"></label>`
       + (shown.length ? `<select id="scMove" size="8" aria-label="${tab === "dances" ? "Dances" : "Other moves"}"${dis ? " disabled" : ""}>`
         + groups.map(g => `<optgroup label="${esc(g)}">${shown.filter(x => x[2] === g).map(x => `<option value="${esc(x[0])}"${playing?.key === x[0] ? " selected" : ""}>${esc(x[3])}</option>`).join("")}</optgroup>`).join("") + `</select>`
         : `<p class="hint">Nothing here matches.</p>`)
       + (several ? `<p class="hint">Everyone selected ${tab === "dances" ? "dances" : "moves"}, in step.</p>` : "")
-      + `<div class="sc-tools"><button type="button" class="btn small" id="scMoveStop"${playing || S.playing?.gd ? "" : " disabled"}>Stop</button>`
+      + `<div class="sc-tools"><button type="button" class="btn small" id="scMovePlay" title="Plays the one chosen; so do Enter and a double-click"${dis || !shown.length ? " disabled" : ""}>Play</button>`
+      + `<button type="button" class="btn small" id="scMoveStop"${playing || S.playing?.gd ? "" : " disabled"}>Stop</button>`
       + `<button type="button" class="btn small primary" id="scMoveHold"${mine ? "" : " disabled"} title="Keep the pose they're in now, to change by hand">Hold this moment</button>`
       + `<button type="button" class="btn small" id="scMoveKeys" title="Its poses as timeline poses, from the playhead on"${mine ? "" : " disabled"}>Put it on the timeline</button></div>`
-      + (several ? "" : `<p class="hint">The game's own animations, and any in your Downloads; choosing one plays it.</p>`);
+      + (several ? "" : `<p class="hint">The game's own animations, and any in your Downloads; Play, Enter or a double-click plays one.</p>`);
   }
 
 
@@ -717,20 +718,27 @@
     return p;
   }
   // hearing one sound on its own (the picker's Play, the Sound section's Hear it); a second click stops it
+  // (8.35: the button reads Stop, and is pressed, while it sounds)
+  function hearing(btn, on) {
+    if (!btn) return;
+    btn.classList.toggle("on", on); btn.setAttribute("aria-pressed", on);
+    if (on && !("was" in btn.dataset)) { btn.dataset.was = btn.textContent; btn.textContent = "Stop"; }
+    else if (!on && "was" in btn.dataset) { btn.textContent = btn.dataset.was; delete btn.dataset.was; }
+  }
   async function hear(src, btn) {
     const was = SND.hear, n = ++SND.hearN; SND.hear = null;
-    if (was) { try { was.node.stop(); } catch {} was.btn?.classList.remove("on"); if (was.src === src && was.btn === btn) return; }
+    if (was) { try { was.node.stop(); } catch {} hearing(was.btn, false); if (was.src === src && was.btn === btn) return; }
     const ctx = audioCtx(); ctx.resume?.();
     let buf;
     try { buf = await soundBuf(src); } catch (e) { return n === SND.hearN && toast(`Couldn't play that sound: ${lc(e.message)}. Try again.`, true); }
     if (n !== SND.hearN || !S.open) return;   // (another was asked for meanwhile, or Scene closed)
     const node = ctx.createBufferSource(); node.buffer = buf; node.connect(ctx.destination);
     const me = SND.hear = {src, btn, node};
-    btn?.classList.add("on");
-    node.onended = () => { if (SND.hear === me) { SND.hear = null; btn?.classList.remove("on"); } };
+    hearing(btn, true);
+    node.onended = () => { if (SND.hear === me) { SND.hear = null; hearing(btn, false); } };
     node.start();
   }
-  function hush() { SND.hearN++; const was = SND.hear; SND.hear = null; if (was) { try { was.node.stop(); } catch {} was.btn?.classList.remove("on"); } }
+  function hush() { SND.hearN++; const was = SND.hear; SND.hear = null; if (was) { try { was.node.stop(); } catch {} hearing(was.btn, false); } }
   // everything the picker started: the sound being heard, and a recording (thrown away, never saved unasked)
   function soundStop() { hush(); const r = SND.rec; if (r) { r.keep = false; try { r.stop(); } catch {} } }
   // the sounds of the Sims playing on the timeline, from this moment (again at each turn of the loop)
@@ -880,12 +888,12 @@
     try { sets = await soundSets(); } catch (e) { return toast(`Couldn't list the game's sounds: ${lc(e.message)}. Try again.`, true); }
     const choose = async (src, name) => { closeDialog(); await setSound(i, {src, at: music ? 0 : S.time >= tl().len - 0.05 ? 0 : Math.round(S.time * 10) / 10, ...(music ? {} : {lips: !isPet(act(i))}), name: name.slice(0, 120)}); };
     dialog(music ? "Music for the scene" : `A sound for ${esc(act(i)?.sim?.first || r.name || "this Sim")}`,
-      (music ? `<div id="scRadio"></div>` : "") + `<div class="sc-seg" role="tablist" aria-label="Where the sound comes from">${music ? "" : `<button type="button" class="chip-btn" data-snd-tab="voice" role="tab">Their voice</button>`}<button type="button" class="chip-btn" data-snd-tab="game" role="tab">The game's</button><button type="button" class="chip-btn" data-snd-tab="own" role="tab">Your own</button></div>`
+      (music ? `<div id="scRadio"></div>` : "") + `<div class="sc-seg" role="group" aria-label="Where the sound comes from">${music ? "" : `<button type="button" class="chip-btn" data-snd-tab="voice">Their voice</button>`}<button type="button" class="chip-btn" data-snd-tab="game">The game's</button><button type="button" class="chip-btn" data-snd-tab="own">Your own</button></div>`
       + `<div id="scSndBody"></div>`, box => {
       const body = box.querySelector("#scSndBody");
       const tab = async which => {
         store.set(music ? "scMusTab" : "scSndTab", which);
-        box.querySelectorAll("[data-snd-tab]").forEach(b => { const on = b.dataset.sndTab === which; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
+        box.querySelectorAll("[data-snd-tab]").forEach(b => { const on = b.dataset.sndTab === which; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });   // (8.35: chips, as Moves' tabs; no panels)
         if (which === "game") return gameTab();
         if (which === "voice") return voiceTab();
         body.innerHTML = `<p class="hint">Loading your sounds…</p>`;
@@ -893,6 +901,7 @@
         try { own = await ownSounds(); } catch (e) { body.innerHTML = `<p class="err">Couldn't list your sounds: ${esc(lc(e.message))}. Try again.</p>`; return; }
         body.innerHTML = `<div class="sc-sndlist">${own.length ? own.map(x => `<div class="sc-sndrow"><button type="button" class="btn small" data-snd-hear="own:${x.id}">Play</button><span>${esc(x.name)}</span><button type="button" class="btn small primary" data-snd-use="own:${x.id}" data-snd-name="${esc(x.name)}">Use</button></div>`).join("") : `<p class="hint">None yet.</p>`}</div>`
           + `<div class="sc-tools"><button type="button" class="btn small" id="scSndFile">Add a sound file…</button><button type="button" class="btn small${SND.rec ? " on" : ""}" id="scSndMic">${SND.rec ? "Stop recording" : "Record with the microphone"}</button></div>`
+          + `<p class="hint">Up to 30 seconds. Closing this box throws the recording away.</p>`
           + `<input type="file" id="scSndFileIn" accept="audio/wav, audio/mpeg, audio/ogg, audio/mp4, audio/webm, .wav, .mp3, .ogg, .m4a, .webm" hidden>`
           + hintMore("WAV, MP3, OGG or M4A, about 3 MB at most.", "They're kept in the tracker's data folder, never in the game.");
         const fin = body.querySelector("#scSndFileIn");
@@ -916,7 +925,7 @@
         const chunks = [], rec = SND.rec = new MediaRecorder(stream);
         rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
         rec.onstop = () => {
-          stream.getTracks().forEach(t => t.stop()); clearTimeout(rec.cut); if (SND.rec === rec) SND.rec = null;
+          stream.getTracks().forEach(t => t.stop()); clearTimeout(rec.cut); clearInterval(rec.count); if (SND.rec === rec) SND.rec = null;
           const now = document.querySelector("#scSndMic");   // (the button as drawn now: the tab may have been drawn again)
           if (now) { now.textContent = "Record with the microphone"; now.classList.remove("on"); }
           if (!rec.keep || !document.querySelector("#scSndBody")) return;   // (kept unless the box was closed)
@@ -924,7 +933,9 @@
           if (chunks.length) upload(new Blob(chunks, {type: rec.mimeType || "audio/webm"}), `Recording at ${stamp}`);
         };
         rec.start(); rec.cut = setTimeout(() => { if (rec.state !== "inactive") { rec.keep = true; rec.stop(); } }, 30000);
-        btn.textContent = "Stop recording"; btn.classList.add("on");
+        const t0 = performance.now(), count = () => { const now = document.querySelector("#scSndMic"); if (now) now.textContent = `Stop recording (${Math.round((performance.now() - t0) / 1000)} s)`; };   // (8.35)
+        rec.count = setInterval(count, 1000);
+        btn.classList.add("on"); count();
       };
       // (0.84) the game's voices by who is speaking and the mood of the line (studio/voices.py)
       const voiceTab = async (code = store.get("scVoSpk:" + (r.guid || ""), "") || speakerOf(act(i), r), moodKey = store.get("scVoMood", "talk"), page = 0) => {
@@ -1087,7 +1098,7 @@
     const age = r.age || (a.sim.age === "Young Adult" ? "Adult" : a.sim.age), sex = a.sim.gender === "Male" ? "m" : "f";
     let kind = store.get("scWardKind", "outfit"), only = false, find = "";
     dialog(`Try on: ${esc(a.sim.first || r.name || "this Sim")}`,
-      `<div class="sc-seg" role="tablist" aria-label="What to try on"><button type="button" class="chip-btn" data-ward-kind="outfit" role="tab">Clothes</button><button type="button" class="chip-btn" data-ward-kind="hair" role="tab">Hair</button></div>`
+      `<div class="sc-seg" role="group" aria-label="What to try on"><button type="button" class="chip-btn" data-ward-kind="outfit">Clothes</button><button type="button" class="chip-btn" data-ward-kind="hair">Hair</button></div>`
       + `<div class="sc-mvrow">${field("Find", `<input type="search" id="scWardFind" maxlength="60" placeholder="Part of a name">`)}</div>`
       + `<label class="sc-check"><input type="checkbox" id="scWardCC"> Only custom content</label>`
       + `<div id="scWardList" class="sc-sndlist"><p class="hint">Loading…</p></div>`
@@ -1095,7 +1106,7 @@
       + `<p class="hint">Custom content is from your Downloads folder; what the custom content checker found is shown beside it.</p>`, box => {
       const list = box.querySelector("#scWardList");
       const draw = async () => {
-        box.querySelectorAll("[data-ward-kind]").forEach(b => { const on = b.dataset.wardKind === kind; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
+        box.querySelectorAll("[data-ward-kind]").forEach(b => { const on = b.dataset.wardKind === kind; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
         const lk = `${S.scene.hood}|${age}|${sex}|${kind}`;
         let items = WARD.lists.get(lk);
         if (!items) {
@@ -1117,16 +1128,23 @@
         if (k) { kind = k.dataset.wardKind; store.set("scWardKind", kind); return draw(); }
         const w = e.target.closest("[data-ward-wear]");
         if (w) {
+          if (box.dataset.wearing) return;   // (8.35: one at a time, said on the button until it's on)
           const key = w.dataset.wardWear, name = w.dataset.wardName;
-          await change(["s" + i], async () => {
-            const was = r.wear || {};
-            r.wear = kind === "outfit" ? {...was, outfit: key, oname: name.slice(0, 120)} : {...was, hair: key, hname: name.slice(0, 120)};
-            a.pending = null; await refresh();
-          });
+          box.dataset.wearing = "1"; w.disabled = true; w.textContent = "Putting it on…";
+          box.querySelectorAll("[data-ward-wear], #scWardOwn").forEach(b => { b.disabled = true; });
+          try {
+            await change(["s" + i], async () => {
+              const was = r.wear || {};
+              r.wear = kind === "outfit" ? {...was, outfit: key, oname: name.slice(0, 120)} : {...was, hair: key, hname: name.slice(0, 120)};
+              a.pending = null; await refresh();
+            });
+          } finally { box.dataset.wearing = ""; }
           sideAndTop(); box.querySelector("#scWardOwn").disabled = !r.wear; return draw();
         }
         if (e.target.closest("#scWardOwn")) {
-          await change(["s" + i], async () => { r.wear = null; a.pending = null; await refresh(); });
+          if (box.dataset.wearing) return;
+          box.dataset.wearing = "1"; e.target.closest("#scWardOwn").disabled = true;
+          try { await change(["s" + i], async () => { r.wear = null; a.pending = null; await refresh(); }); } finally { box.dataset.wearing = ""; }
           sideAndTop(); box.querySelector("#scWardOwn").disabled = true; return draw();
         }
       });

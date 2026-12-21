@@ -125,8 +125,9 @@ Create parts) fill the window.
   Windows PowerShell, a temporary copy deleted straight after; nothing leaves the PC). The page then measures the room
   round each size label on a wall mask (r28: dark < 110, strokes under half a wall dropped, door gaps bridged, 21 rays
   each way, 75th percentile), keeps estimates within 15% of the median, and falls back to the total area, then to two
-  clicks. Room size (`L.roomScale`, r26: 1.2, 1.5 default, 2.0 tiles a metre, or life size) also scales room scans and
-  real buildings (`scale` in building.proposal and roomscan.plan). Room checks (`roomChecks`, r29) warn about a door
+  clicks. The Scale (`L.roomScale`, r26, called Room size before 8.35: 1.2, 1.5 default, 2.0 tiles a metre, or life
+  size) also scales room scans and real buildings (`scale` in building.proposal and roomscan.plan).
+  Room checks (`roomChecks`, r29) warn about a door
   with no free tile on a side, a fitting with no free side, and labelled or fitted rooms under the game's own smallest
   sizes; they never refuse. Moved with Move picture, and Trace walls proposes walls along its dark lines at tile edges. Lots
   started From a floor plan show the steps strip (owner, 16 Dec: floor plans only). Show in 3D (`V3`,

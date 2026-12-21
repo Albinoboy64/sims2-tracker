@@ -36,6 +36,9 @@
   const $l = s => L.box?.querySelector(s);
   const say = t => `<p class="hint">${esc(t)}</p>`;
   const errP = t => `<p class="hint sc-err" role="alert">${esc(t)}</p>`;
+  const TYPING = "input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=file]), textarea";   // (8.35: Esc leaves these)
+  const PHOTO_ERR = "Couldn't open that photo: it isn't a photo or video this page can show, or it's over 40 MB. Try a JPEG or MP4.";   // (8.35)
+  const BSI_LINK = `<a href="https://modthesims.info/d/690428/" target="_blank" rel="noopener noreferrer">Body Shop Installer for Legacy Collection</a>`;   // (8.35: a named link)
   const blocks = n => n / 10;
 
   function shell() {
@@ -198,8 +201,13 @@
         + ` <button type="button" class="btn small" data-lm-forget="${p.id}" title="Delete it from this list; Undo puts it back"${L.busy ? " disabled" : ""}>Delete</button></li>`).join("")}</ul></div>`;
   }
   // (the lot as it's built, kept a moment after each change: one request at a time, the last change always kept)
-  let keepT = 0, keepRun = null, keepNext = null;
+  let keepT = 0, keepRun = null, keepNext = null, keepErr = null;   // (8.35: keepErr, the last keep's message if it failed)
   const keepSoon = () => { clearTimeout(keepT); keepT = setTimeout(keep, 1500); };
+  function keepFailed(e) {
+    keepErr?.remove?.();
+    keepErr = toast(`Couldn't keep this lot: ${errWhy(e, "keep this lot") || "the tracker didn't say why"}. Your changes are only on this screen until it's kept. Try again.`,
+                    true, 0, {action: {label: "Keep it now", run: keep}});
+  }
   function keep() {   // (resolves once every change asked for so far is kept)
     clearTimeout(keepT); keepT = 0;
     if (!L.open || !L.start || !L.w || !anyBuilt()) return keepRun || Promise.resolve();
@@ -215,8 +223,10 @@
         keepNext = null;
         try {
           const r = await api("/api/studio/lots/keep", {lot, ...(id ? {id} : {})});
+          if (r.error) { keepFailed(r.error); continue; }
           if (r.id) { id = r.id; if (L.seq === seq) L.planId = id; }
-        } catch (e) { console.warn("Lot maker: couldn't keep the lot:", e); }
+          keepErr?.remove?.(); keepErr = null;
+        } catch (e) { keepFailed(e); }
       }
       keepRun = null;
     })();
@@ -280,8 +290,9 @@
     try {
       const r = await api("/api/studio/lots/forget", {id});
       if (r.error) return toast(r.error, true);
+      const name = (L.plans || []).find(p => p.id === id)?.name;
       L.plans = (L.plans || []).filter(p => p.id !== id); draw();
-      toast("Deleted from Lots you're making", false, 0, {action: {label: "Undo", run: async () => {
+      toast(`Deleted ${name ? `“${name}”` : "the lot"} from Lots you're making`, false, 0, {keep: true, action: {label: "Undo", run: async () => {   // (8.35: kept until closed)
         try { const u = await api("/api/studio/lots/unforget", {id}); if (u.error) toast(u.error, true); } catch (e) { toast(couldnt("put it back", e), true); }
         await load();
       }}});
@@ -322,9 +333,9 @@
       + `<label class="lm-field">Roof <select id="lmRoof">${L.roofCovers.map(r => `<option value="${r.guid}"${r.guid === L.roof ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
       + say("From your game's catalogue. New rooms, walls and floors use these, and Paint puts them on a whole room. The game keeps one roof covering for the whole lot.")
       + `<h4>From a photo of a room</h4><div id="lmRoomPick">${roomBox()}</div>`
-      + `<h4>Room size</h4>${scaleBox()}`
+      + `<h4>Scale</h4>${scaleBox()}`
       + `<h4>From a room scan</h4><div id="lmScan"><button type="button" class="btn small" id="lmScanOpen"${L.busy ? " disabled" : ""}>Open a room scan…</button><input type="file" id="lmScanFile" accept=".json,application/json" multiple hidden>`
-      + (L.scanSay ? `<p class="hint" role="status" id="lmScanSay">${esc(L.scanSay)}</p>` : say("A room scanned with a phone, such as an iPhone's RoomPlan scan saved as JSON. Its walls, doors and windows go on the ground floor. Pick several rooms of one home to put them together."))
+      + (L.scanSay ? `<p class="hint${L.scanBad ? " sc-err" : ""}" role="${L.scanBad ? "alert" : "status"}" id="lmScanSay">${esc(L.scanSay)}</p>` : say("A room scanned with a phone, such as an iPhone's RoomPlan scan saved as JSON. Its walls, doors and windows go on the ground floor. Pick several rooms of one home to put them together."))
       + `</div>`
       + `<h4>Floor plan picture</h4><div id="lmGuide">${guideText()}</div>`
       + `</aside>`
@@ -341,13 +352,13 @@
       + `<h4>The lot bin's picture</h4>${L.picture ? `<img class="lm-pic" id="lmPic" src="${L.picture}" alt="The picture the lot bin shows for this lot" width="150" height="150">` : say("Choose a size to see it.")}`
       + `<h4>Before it goes in</h4>`
       + say("Checked twice, listed in Changes to your game, and Undo takes it out of the lot bin. The game must be closed.")
-      + (c ? (c.ok ? `<p class="hint" id="lmChecked">Checked: ${c.resources} parts, ${Math.max(1, Math.round(c.size / 1024))} KB. It would go in as ${esc(c.next || "the next lot")}.</p>`
+      + (c ? (c.ok ? `<p class="hint" id="lmChecked"${c.next ? ` title="It would go in as ${esc(c.next)}"` : ""}>Checked: ${c.resources} parts, ${Math.max(1, Math.round(c.size / 1024))} KB.${ready ? " Ready for the lot bin." : ""}</p>`
                    : errP("Not ready: " + (c.problems[0] || "it didn't pass"))) : "")
       + (L.err ? errP(L.err) : "") + put
       + `<div class="lm-go"><button type="button" class="btn small" id="lmCheck"${L.busy || !L.w ? " disabled" : ""}>Check</button>`
       + `<button type="button" class="btn small primary" id="lmPut" title="Saves it into the game's lot bin; the game must be closed"${L.busy || !L.w || !ready ? " disabled" : ""}>Put in the lot bin…</button></div>`
       + `<h4>A family for it</h4><div id="lmFam">${familyBox(ready)}</div>`
-      + `<h4>For another player</h4>${say("A Sims2Pack they install with the Clean Installer. Lots made by the tracker hold no Sims. On the Legacy Collection, the Clean Installer can put files in the wrong folder until the Body Shop Installer for Legacy Collection (Mod The Sims, 690428) has been run once.")}`
+      + `<h4>For another player</h4><p class="hint">A Sims2Pack they install with the Clean Installer. Lots made by the tracker hold no Sims. On the Legacy Collection, the Clean Installer can put files in the wrong folder until the ${BSI_LINK} has been run once.</p>`
       + `<p><button type="button" class="btn small" id="lmPack" title="Saves the lot as a Sims2Pack to your downloads"${L.busy || !L.w || !ready ? " disabled" : ""}>Save as a Sims2Pack</button></p>`
       + `</aside></div>`;
   }
@@ -550,7 +561,7 @@
     try {
       const r = await api("/api/studio/lots/put", ask());
       if (r.error) L.err = r.error;
-      else { toast(`In the lot bin as ${r.file}. Place it from the bin in the neighbourhood view.`); await load(); L.start = null; }
+      else { toast(`“${L.name.trim() || "My lot"}” is in the lot bin. Place it from the bin in the neighbourhood view.`); await load(); L.start = null; }   // (8.35: not its file name)
     } catch (e) { L.err = couldnt("put it in the lot bin", e); }
     L.busy = false;
     if (L.open) draw();
@@ -650,7 +661,7 @@
     if (B.made && picked && !B.again) {
       return `<div class="lm-bld" id="lmBld"><p class="hint" id="lmBldSay">${esc(bldLabel(picked))}: ${B.made.across[0]} × ${B.made.across[1]} m on the grid, `
         + `${B.made.storeys === 1 ? "one storey" : "two storeys"}${B.made.roof ? `, ${B.made.roof === "hipped" ? "a hipped" : "a gable"} roof` : ", a flat roof"}. `
-        + `Its walls are turned ${Math.abs(Math.round(B.made.lined_up))}° to line up with the grid.${B.made.sloping ? ` ${plural(B.made.sloping, "tile is", "tiles are")} on sloping ground, which is levelled under the house. Lots like that go in the lot bin once levelling has been tested in the game.` : ""}${B.made.levels > 2 ? ` OpenStreetMap gives ${B.made.levels} storeys; the Lot maker builds up to 2.` : ""}</p>`
+        + `${Math.round(B.made.lined_up) ? `Its walls are turned ${Math.abs(Math.round(B.made.lined_up))}° to line up with the grid.` : ""}${B.made.sloping ? ` ${plural(B.made.sloping, "tile is", "tiles are")} on sloping ground, which is levelled under the house.${L.levelTested ? "" : " Lots like that go in the lot bin once levelling has been tested in the game."}` : ""}${B.made.levels > 2 ? ` OpenStreetMap gives ${B.made.levels} storeys; the Lot maker builds up to 2.` : ""}</p>`
         + `<div class="lm-go"><button type="button" class="btn small" id="lmBldTurn" title="A quarter turn, so another side faces the street"${B.busy ? " disabled" : ""}>Turn it</button>`
         + `<button type="button" class="btn small" id="lmBldAgain" title="Pick another building, or another place">Choose another</button></div>`
         + `<p class="hint lm-credit">${esc(B.credit)}</p>${facadeBox()}</div>`;
@@ -776,8 +787,8 @@
         v.addEventListener("loadeddata", () => { box.querySelector("#lmFrameUse").disabled = false; }, {once: true});
         v.addEventListener("error", () => done(null), {once: true});
         box.querySelector("#lmFrameUse").addEventListener("click", () => { v.pause(); done(v.videoWidth ? canvasOf(v) : null); });
-        box.querySelector("#lmFrameCancel").addEventListener("click", () => done(null));
-        box.addEventListener("keydown", e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(null); } });
+        box.querySelector("#lmFrameCancel").addEventListener("click", () => done(false));   // (8.35: false, the player's Cancel: no error)
+        box.addEventListener("keydown", e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(false); } });
         box.querySelector("#lmFrameCancel").focus();
       });
     } finally { box.remove(); URL.revokeObjectURL(url); }
@@ -789,7 +800,7 @@
   const R = {img: null, mode: "wall", picked: null, matches: null, busy: false, err: ""};
   function roomBox() {
     if (!R.img) return `<button type="button" class="btn small" id="lmRoomOpen" title="Find your game's walls and floors like the ones in a photo">Open a photo or video…</button><input type="file" id="lmRoomFile" accept="image/*,video/*" hidden>`
-      + say("Click a wall or floor in it to find your game's nearest. It stays on this computer.");
+      + (R.err ? errP(R.err) : "") + say("Click a wall or floor in it to find your game's nearest. It stays on this computer.");
     const list = L[R.mode === "wall" ? "walls" : "floors"], have = new Set(list.map(r => r.guid));
     const found = (R.matches || []).filter(m => have.has(m.guid));
     return `<div class="lm-go" role="group" aria-label="Match"><button type="button" class="chip-btn${R.mode === "wall" ? " on" : ""}" data-lm-room="wall" aria-pressed="${R.mode === "wall"}">Walls</button>`
@@ -832,26 +843,27 @@
                        bed: /\bbed\b/i, sofa: /sofa|couch|loveseat/i, chair: /chair/i, table: /table/i, television: /\btv\b|television/i,
                        dishwasher: /dishwasher/i, fireplace: /fireplace/i, storage: /dresser|bookcase|shel/i};
   async function scanFrom(f) {
+    const bad = t => { L.scanSay = t; L.scanBad = true; draw(); };   // (8.35: shown as an error, not a hint)
     if (Array.isArray(f) && f.length === 1) f = f[0];
     if (Array.isArray(f)) {   // (rooms of one home, scanned one by one: RoomPlan keeps them in one frame, so put together)
-      if (f.reduce((n, x) => n + x.size, 0) > 10e6) { L.scanSay = "Those room scans are too big together."; return draw(); }
+      if (f.reduce((n, x) => n + x.size, 0) > 10e6) return bad("Couldn't use the room scan: it's over 10 MB. Try fewer rooms.");
       const rooms = [];
       for (const x of f) {
         let j;
-        try { j = JSON.parse(await x.text()); } catch (e) { L.scanSay = `${x.name} isn't a room scan saved as JSON.`; return draw(); }
+        try { j = JSON.parse(await x.text()); } catch (e) { return bad(`Couldn't use the room scan: ${x.name} isn't a room scan saved as JSON. Try again.`); }
         if (j && Array.isArray(j.rooms)) rooms.push(...j.rooms); else rooms.push(j);
       }
       f = new File([JSON.stringify({rooms})], "rooms.json", {type: "application/json"});
     }
-    if (f.size > 10e6) { L.scanSay = "That room scan is too big."; return draw(); }
+    if (f.size > 10e6) return bad("Couldn't use the room scan: it's over 10 MB. Try fewer rooms.");
     const file = await new Promise(done => { const rd = new FileReader(); rd.onload = () => done(String(rd.result).split(",")[1] || ""); rd.onerror = () => done(null); rd.readAsDataURL(f); });
-    if (file === null) { L.scanSay = "Couldn't read that file."; return draw(); }
-    L.busy = true; L.scanSay = "Reading the scan…"; draw();
+    if (file === null) return bad("Couldn't read that file. Try again.");
+    L.busy = true; L.scanSay = "Reading the scan…"; L.scanBad = false; draw();
     let r;
     try { r = await api("/api/studio/lots/scan", {hood: L.hood, kind: L.kind, file, scale: L.roomScale, size: L.w ? [L.d, L.w] : null}); } catch (e) { r = {error: couldnt("use the room scan", e)}; }
     L.busy = false;
     if (!L.open) return;
-    if (r.error) { L.scanSay = r.error; return draw(); }
+    if (r.error) return bad(r.error);
     if (!L.w) choose(r.template[0], r.template[1]);
     const b = B.made && B.made.template[0] === L.d && B.made.template[1] === L.w ? B.made : null;
     const dx = b ? b.at[0] - r.at[0] : 0, dy = b ? b.at[1] - r.at[1] : 0;   // (the same building: its rooms inside the outline)
@@ -939,7 +951,7 @@
   async function facadeFrom(f) {
     const cv = await stillFrom(f);
     if (!L.open) return;
-    if (!cv) { B.err = "That file isn't a photo or video this page can show (photos up to 40 MB)."; return draw(); }
+    if (!cv) { B.err = cv === null ? PHOTO_ERR : ""; return draw(); }
     Object.assign(F, {img: cv, name: f.name || "Photo", corners: [], flat: null, boxes: [], say: ""});
     B.err = ""; draw();
   }
@@ -1366,7 +1378,7 @@
   // A picture of a floor plan, shown under the plan to build over. It never leaves the page. Set the scale with two
   // clicks on a length you know; Trace walls finds the plan's dark lines along the tile edges, for the player to fix.
   // G.x, G.y: where the picture's top-left corner is, in tiles; G.s: tiles (metres) per picture pixel.
-  const G = {img: null, name: "", x: 0, y: 0, s: 0.05, alpha: 0.5, picks: null, move: null};
+  const G = {img: null, name: "", x: 0, y: 0, s: 0.05, alpha: 0.5, picks: null, move: null, err: ""};
   function guideText() {
     if (!G.img) return `<button type="button" class="btn small" id="lmGuideAdd" title="Show a floor plan picture under the plan">Choose a picture…</button>`
       + `<input type="file" id="lmGuideFile" accept="image/*" hidden>`
@@ -1374,11 +1386,11 @@
     if (G.picks && G.picks.length === 2)
       return `<p class="hint">${esc(G.name)}</p><div class="lm-go"><label class="lm-field">That length is <input type="number" id="lmGuideMetres" min="0.5" max="200" step="0.1" placeholder="metres"></label></div>`
         + `<div class="lm-go"><button type="button" class="btn small primary" id="lmGuideSet">Set the scale</button><button type="button" class="btn small" id="lmGuideCancel">Cancel</button></div>`
-        + say(`In metres. At this room size a metre is ${L.roomScale} tiles.`);
+        + (G.err ? errP(G.err) : "") + say(`In metres. At this scale a metre is ${L.roomScale} tiles.`);
     const picking = G.picks ? (G.picks.length ? "Now click the other end." : "Click one end of a length you know.") : "";
     return `<p class="hint">${esc(G.name)}, ${Math.round(G.img.width * G.s / L.roomScale)} × ${Math.round(G.img.height * G.s / L.roomScale)} m as set.</p>`
       + `<div class="lm-go"><button type="button" class="btn small primary" id="lmGuideFind" title="Read the plan's room sizes and measure the rooms from them"${G.busy ? " disabled" : ""}>${G.busy ? "Reading the plan…" : "Find the scale"}</button>`
-      + `<button type="button" class="btn small${G.picks ? " on" : ""}" id="lmGuideScale" title="Click both ends of a length you know">Set the scale</button>`
+      + `<button type="button" class="btn small${G.picks ? " on" : ""}" id="lmGuideScale" title="Click both ends of a length you know">Mark a length…</button>`
       + `<button type="button" class="btn small" id="lmGuideTrace" title="Draw walls along the picture's dark lines">Trace walls</button></div>`
       + `<label class="lm-field">Show it <input type="range" id="lmGuideAlpha" min="10" max="100" value="${Math.round(G.alpha * 100)}"></label>`
       + `<div class="lm-go"><button type="button" class="btn small" id="lmGuideRemove" title="Take the picture away">Remove the picture</button></div>`
@@ -1417,10 +1429,12 @@
     G.x = a[0]; G.y = a[1]; G.picks = L.start === "plan" && L.step === "scale" ? [] : null; L.note = "";
     draw();
   }
-  function guideScale(metres) {   // (the two picks are `metres` apart: scale about the first, at the room size chosen)
+  function guideScale(metres) {   // (the two picks are `metres` apart: scale about the first, at the scale chosen)
     const [p, q] = G.picks, d = Math.hypot(q[0] - p[0], q[1] - p[1]);
-    G.picks = null;
-    if (!(metres > 0) || d < 0.05) return;
+    // (8.35) no length typed: said, and the two ends kept to type it
+    if (!(metres > 0)) { G.err = "Couldn't set the scale: type the length in metres, such as 3.5. Try again."; return; }
+    G.picks = null; G.err = "";
+    if (d < 0.05) return;
     const k = metres * L.roomScale / d, px = (p[0] - G.x) / G.s, py = (p[1] - G.y) / G.s;
     G.s *= k; G.x = p[0] - px * G.s; G.y = p[1] - py * G.s;
   }
@@ -1517,8 +1531,8 @@
   // own text reading, studio/planread.py) and measures the room round each label on the picture's walls.
   const SCALES = [[1.2, "Snug"], [1.5, "Like the game"], [2, "Roomy"], [1, "Life size"]];
   function scaleBox() {
-    return `<label class="lm-field">Room size <select id="lmScale">${SCALES.map(([v, n]) => `<option value="${v}"${v === L.roomScale ? " selected" : ""}>${n}, ${v} tiles a metre</option>`).join("")}</select></label>`
-      + say("Sims' rooms are bigger than real ones: the game's own houses are about one and a half times real size. Used for floor plans, room scans and real buildings.");
+    return `<label class="lm-field">Scale <select id="lmScale">${SCALES.map(([v, n]) => `<option value="${v}"${v === L.roomScale ? " selected" : ""}>${n}, ${v} tiles a metre</option>`).join("")}</select></label>`
+      + say("How big rooms come out: Sims' rooms are bigger than real ones, about one and a half times in the game's own houses. Used for floor plans, room scans and real buildings.");
   }
   function planMask(img) {   // (the picture's walls: dark, at least half a wall thick, gaps for doors and windows bridged)
     const m = Math.min(1, 1600 / Math.max(img.width, img.height)), W = Math.max(1, Math.round(img.width * m)), H = Math.max(1, Math.round(img.height * m));
@@ -1664,7 +1678,7 @@
       .sort((p, q) => p.width * p.depth - q.width * q.depth)[0];
     const s = fits(L.roomScale), snug = !s && L.roomScale > 1.2 && fits(1.2);
     return `The house is about ${w} × ${d} tiles, more than this lot's ${Math.max(0, cw)} × ${Math.max(0, cd)} to build on. `
-      + (s ? `A ${blocks(s.depth)} × ${blocks(s.width)} lot takes it.` : snug ? `At Snug room size a ${blocks(snug.depth)} × ${blocks(snug.width)} lot takes it.` : "No lot in your game takes it at this room size: build part of it.");
+      + (s ? `A ${blocks(s.depth)} × ${blocks(s.width)} lot takes it.` : snug ? `At the Snug scale a ${blocks(snug.depth)} × ${blocks(snug.width)} lot takes it.` : "No lot in your game takes it at this scale: build part of it.");
   }
   // ---------------------------------------------------------------- room checks (r29: what the game's own houses leave free)
   const FITTING = /toilet|shower|bath|tub|sink|basin|fridge|refrigerator|stove|cooker|oven|range|dishwasher|counter/i;
@@ -1864,8 +1878,8 @@
       if (t.id === "lmUndoStep") return step(true);
       if (t.id === "lmRedoStep") return step(false);
       if (t.id === "lmGuideAdd") return $l("#lmGuideFile")?.click();
-      if (t.id === "lmGuideScale") { G.picks = G.picks ? null : []; return draw(); }
-      if (t.id === "lmGuideCancel") { G.picks = null; return draw(); }
+      if (t.id === "lmGuideScale") { G.picks = G.picks ? null : []; G.err = ""; return draw(); }
+      if (t.id === "lmGuideCancel") { G.picks = null; G.err = ""; return draw(); }
       if (t.id === "lmGuideFind") { G.picks = null; planFind(); return; }
       if (t.id === "lmGuideSet") { guideScale(+$l("#lmGuideMetres").value); return draw(); }
       if (t.id === "lmGuideRemove") { G.img = null; G.picks = null; G.found = null; G.said = ""; G.box = null; if (L.tool === "move") L.tool = "room"; return draw(); }
@@ -1923,16 +1937,16 @@
       if (id === "lmRoomFile") {
         const f = e.target.files?.[0];
         if (!f) return;
-        stillFrom(f).then(cv => { if (!L.open) return; Object.assign(R, {img: cv, picked: null, matches: null, err: cv ? "" : ""}); if (!cv) L.note = "That file isn't a photo or video this page can show (photos up to 40 MB)."; draw(); });
+        stillFrom(f).then(cv => { if (!L.open) return; Object.assign(R, {img: cv || null, picked: null, matches: null, err: cv === null ? PHOTO_ERR : ""}); draw(); });   // (8.35: in its own box, not the plan's note)
         return;
       }
       if (id === "lmBldFile") {   // (a map file the player saved: sent as it is, read by the tracker)
         const f = e.target.files?.[0];
         if (!f) return;
-        if (f.size > 5e6) { B.err = "That map file is too big. Export a smaller area from openstreetmap.org."; return draw(); }
+        if (f.size > 5e6) { B.err = "Couldn't read that map file: it's over 5 MB. Export a smaller area from openstreetmap.org."; return draw(); }
         const rd = new FileReader();
         rd.onload = () => buildingFind({file: String(rd.result).split(",")[1] || ""});
-        rd.onerror = () => { B.err = "Couldn't read that file."; draw(); };
+        rd.onerror = () => { B.err = "Couldn't read that map file. Try exporting it again from openstreetmap.org."; draw(); };
         rd.readAsDataURL(f);
         return;
       }
@@ -1956,7 +1970,13 @@
       if (e.target.id === "lmDesc") { L.desc = e.target.value; L.check = null; keepSoon(); }
     });
     box.addEventListener("keydown", e => {
-      if (e.key === "Escape") { e.preventDefault(); if (L.drag) { L.drag = null; plan(); } else close(); return; }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        if (L.drag) { L.drag = null; plan(); }
+        else if (e.target.matches?.(TYPING)) e.target.blur();   // (8.35: out of the box, not the whole Lot maker)
+        else close();
+        return;
+      }
       if (e.key === "Enter" && e.target.id === "lmBldPlace") { e.preventDefault(); $l("#lmBldFind")?.click(); return; }
       if (e.key.toLowerCase() === "r" && L.tool === "things" && !e.ctrlKey && !e.metaKey && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) { L.thingDir = TURN_NEXT[L.thingDir]; return; }
       if ((e.ctrlKey || e.metaKey) && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && L.start) {
@@ -1988,15 +2008,15 @@
   let resizeT = 0;
   const onResize = () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (L.open && L.start) plan(); }, 150); };
   async function open(opts = {}) {
-    if (L.open) close();
-    Object.assign(L, {open: true, hood: opts.hood || (typeof current !== "undefined" ? current : "") || "", start: null, sizes: [], made: [], kind: "home", w: 0, d: 0, scanSay: "", health: null,
+    if (L.open) { close(); if (L.open) return; }   // (8.35: a No to closing over a lot that couldn't be kept)
+    Object.assign(L, {open: true, hood: opts.hood || (typeof current !== "undefined" ? current : "") || "", start: null, sizes: [], made: [], kind: "home", w: 0, d: 0, scanSay: "", scanBad: false, health: null,
                       focus: opts.lot ? {id: opts.lot.id ?? null, name: opts.lot.name || ""} : null,
                       name: "", desc: "", picture: "", check: null, busy: false, err: "", madeErr: "",
                       wall: "", floor: "", loaded: false, ground: new Set(), tool: "room", level: 0, up: [newStorey(), newStorey()], sup: null,
                       roof: "", roofShape: "gable", roofs: [], planId: "", plans: [],
                       things: [], offer: null, offerFor: "", offerErr: "", thingKey: "", thingDir: 0, thingsTested: false,
                       hist: [], fut: [], drag: null, note: ""});
-    Object.assign(G, {img: null, name: "", picks: null});
+    Object.assign(G, {img: null, name: "", picks: null, err: ""});
     Object.assign(F, {img: null, corners: [], flat: null, boxes: [], say: "", drag: null});
     Object.assign(R, {img: null, mode: "wall", picked: null, matches: null, busy: false, err: ""});
     L.returnTo = document.activeElement;
@@ -2015,6 +2035,10 @@
   }
   function close() {
     if (!L.open) return;
+    if (keepErr) {   // (8.35: the last keep failed, so closing loses those changes)
+      if (!confirm("This lot couldn't be kept, so your latest changes are only on this screen. Close the Lot maker anyway?")) return;
+      keepErr.remove?.(); keepErr = null;
+    }
     if (keepT) keep();   // (a change still waiting to be kept: kept now, as the Lot maker closes)
     L.open = false; L.seq++;
     removeEventListener("resize", onResize);
@@ -2024,5 +2048,5 @@
     L.box?.remove(); L.box = null; G.img = null;
     if (L.returnTo?.isConnected) L.returnTo.focus();
   }
-  window.StudioLots = {open, close, get state() { return L; }, get guide() { return G; }, get building() { return B; }, get facade() { return F; }, get room() { return R; }, scanFrom, facadeFrom, squareToQuad, stillFrom, roomFrom: async f => { R.img = await stillFrom(f); R.matches = null; R.picked = null; draw(); }, get view3d() { return V3; }, STARTS, TOOLS, planOut, fromLot, price, wallKey, thingTiles, keep, regions, guideFrom, guideScale, roomChecks, planMask, measureRoom};
+  window.StudioLots = {open, close, get state() { return L; }, get guide() { return G; }, get building() { return B; }, get facade() { return F; }, get room() { return R; }, scanFrom, facadeFrom, squareToQuad, stillFrom, roomFrom: async f => { R.img = await stillFrom(f) || null; R.matches = null; R.picked = null; draw(); }, get view3d() { return V3; }, STARTS, TOOLS, planOut, fromLot, price, wallKey, thingTiles, keep, regions, guideFrom, guideScale, roomChecks, planMask, measureRoom};
 })();

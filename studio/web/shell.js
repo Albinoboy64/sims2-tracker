@@ -95,7 +95,7 @@
       <p>With nothing selected, the <b>Scene</b> tab's <b>Setting</b> chooses what's behind the Sims: a plain colour, a picture (sky, garden, living room…), your own picture, a photo from the Album, a lot's picture, a room with the game's floors and walls, or one of your neighbourhood's lots in 3D.</p>
       <p>The same tab has <b>Light</b>, <b>Weather</b> and shadows on the floor, and folds for music, captions and speech bubbles, and camera effects. A scene can also stand on a lot you're making in the Lot maker (<b>Use in a scene</b> there).</p>`},
     {id: "scene-save", part: "scene", t: "How do I save a picture or a video of a scene?", b: `
-      <p>Press <b>Save picture</b> in the top bar, choose <b>A picture</b> or <b>A video</b>, then <b>Save picture</b> or <b>Record the video</b>. It goes to your Downloads folder.</p>
+      <p>Press <b>Save picture</b> in the top bar, choose <b>A picture</b> or <b>A video</b>, then <b>Save picture</b> or <b>Record the video</b>. It goes where your browser keeps downloads.</p>
       <p>A picture can be the window's size, 1080p, 4K or another height, as PNG or JPG, and kept on the pages of the Sims in it. <b>Add to a story page</b> and <b>Add to my video</b> (for the video editor) are in the same window. To frame the shot first, choose a <b>Frame</b> (square, 4:5, 16:9 or 9:16) and the rule-of-thirds grid on the Scene tab: Save picture then keeps what's inside the frame.</p>
       <p>For a video with moves, open <b>Timeline</b> in the top bar: put moments on it (<b>Put it on the timeline</b> in the Moves tab, <b>Camera point here</b> for the camera), then <b>Record a video</b>.</p>`},
     {id: "scene-file", part: "scene", t: "How do I save a scene and come back to it?", b: `
@@ -165,7 +165,7 @@
       <p>A link is fetched only when you press Get it (MP4 or WebM, up to 200 MB and 5 minutes). If the movement shakes or slides, <b>Smooth and fix…</b> under <b>Copied from a video</b> in the Moves tab tidies it. Where the PC's graphics card can run it, <b>Use the capture helper</b> fits one person more closely.</p>`},
     {id: "moves-mv", part: "moves", t: "How do I make a music video?", b: `
       <p>Press <b>Copy from a video</b>, then under <b>A whole song: a music video</b>, <b>Choose the song's video…</b> (MP4 or WebM, up to 5 minutes). Pause on each dancer and click them to choose which of your Sims plays them (up to six), press <b>Find them in every shot</b>, then <b>Make the video</b>.</p>
-      <p>Where Studio isn't sure who's who, it asks. Choose whether to copy their hands, faces and the camera, the size (720 or 1080 lines) and cuts or cross-fades between shots. When it's done, <b>Save to your Downloads folder</b> saves the MP4, and <b>Put this song on the radio…</b> puts the song in the game. <b>Carry on</b> picks up one you started.</p>`},
+      <p>Where Studio isn't sure who's who, it asks. Choose whether to copy their hands, faces and the camera, the size (720 or 1080 lines) and cuts or cross-fades between shots. When it's done, <b>Save the video…</b> saves the MP4 where your browser keeps downloads, and <b>Put this song on the radio…</b> puts the song in the game. <b>Carry on</b> picks up one you started.</p>`},
 
     {id: "videos", part: "videos", t: "How do I put clips together into a video?", b: `
       <p>Open <b>Videos</b> in the side bar and press <b>Add…</b>: saved scenes, music videos, video files from this PC, pictures, titles, title cards from the Timeline, and music or sounds. Each goes in at the red line. When it's ready, <b>Make the video</b> saves one MP4.</p>
@@ -175,7 +175,7 @@
       <p>Select a clip for its panel: the part used, its length, a slow camera move, how it joins the clip before, and its own sound. <b>Use for every join</b> sets all the joins at once. With nothing selected, the panel sets the video's size (720p or 1080p) and the joins new clips get.</p>`},
 
     {id: "share", part: "share", t: "How do I share my Studio work with a friend?", b: `
-      <p>Press <b>Share</b> on a photo Sim, a scene, a made item, a video or a lot you're making, then <b>Save the file</b>. It goes to your Downloads folder, for a friend who also has the tracker.</p>
+      <p>Press <b>Share</b> on a photo Sim, a scene, a made item, a video or a lot you're making, then <b>Save the file</b>. It goes where your browser keeps downloads, for a friend who also has the tracker.</p>
       <p>The window lists what's in the file and what's left out. Photos and video of real people go only if you tick them (only send someone's photo or video if they're happy for you to); a photo Sim travels as their face as a Sim, not the photo. Neighbourhood Sims and radio songs stay out. <b>Export all my Studio work</b>, under Versions &amp; backups → Storage, puts everything in one file.</p>`},
     {id: "share-open", part: "share", t: "How do I open something a friend shared?", b: `
       <p>Press <b>Ctrl+O</b>, or <b>Open a shared file</b> in Photo Sims, Make for the game, Videos or Versions &amp; backups → Storage, and choose the file. You see what's in it before <b>Add to my Studio</b>; nothing of yours is replaced.</p>
@@ -258,19 +258,23 @@
       const f = inp.files?.[0];
       if (!f) return;
       const PIECE = 2_500_000;
-      let token = "", note = toast(`Opening “${f.name}”…`, false, 600000);
+      let token = "", stopped = false;   // (8.35) Stop on the message, and how far from 2 MB
+      let note = toast(`Opening “${f.name}”…`, false, 600000, {action: {label: "Stop", run: () => { stopped = true; note = null; }}});
       const fail = msg => { note?.remove(); if (token) api("/api/studio/share/upload", {op: "cancel", token}).catch(() => {}); toast(msg, true); };
       try {
         const st = await api("/api/studio/share/upload", {op: "start", size: f.size});
         if (st.error) return fail(st.error);
         token = st.token;
+        const stop = () => { api("/api/studio/share/upload", {op: "cancel", token}).catch(() => {}); toast(`Stopped opening “${f.name}”.`); };
         for (let at = 0; at < f.size; at += PIECE) {
+          if (stopped) return stop();
           const buf = new Uint8Array(await f.slice(at, at + PIECE).arrayBuffer());
           let bin = ""; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
           const r = await api("/api/studio/share/upload", {op: "add", token, at, data: btoa(bin)});
           if (r.error) return fail(r.error);
-          if (f.size > 20e6 && note) note.querySelector("span").textContent = `Opening “${f.name}”: ${Math.floor(100 * (at + buf.length) / f.size)}%`;
+          if (f.size > 2e6 && note) note.querySelector("span").textContent = `Opening “${f.name}”: ${Math.floor(100 * (at + buf.length) / f.size)}%`;
         }
+        if (stopped) return stop();
         const pv = await api("/api/studio/share/read", {token, hood: current});
         note?.remove(); note = null;
         if (pv.error) { token = ""; return toast(pv.error, true); }

@@ -1025,7 +1025,7 @@
       prev = S.scene && (S.scene.sims.length || S.scene.items.length) ? {doc: window.StudioScene.sceneDoc(), id: S.id} : null;   // (the scene open before, for Back)
       if (await window.StudioScene?.openDoc?.(got.scene) === false) throw new Error("Scene couldn't open it");
     } catch (e) { StudioVideos.replacing = null; return toast(couldntDo("open the clip's scene", e), true); }
-    toast("Opened the clip's scene. Save picture, A video, Add to my video puts it back.", false, 0,
+    toast("Opened the clip's scene. When it's right, press Save picture, then A video, then Add to my video.", false, 0,
       prev ? {action: {label: "Back to the last one", run: () => { StudioVideos.replacing = null; window.StudioScene.openDoc(prev.doc, prev.id); }}} : undefined);
   }
 
@@ -1179,7 +1179,7 @@
   }
   async function fileNew() {
     if (!await flush()) return;
-    try { await load(await newVideo()); toast("Started a new video."); }
+    try { await load(await newVideo()); toast("New video started"); }
     catch (e) { toast(couldntDo("start a new video", e), true); }
   }
   async function openDialog() {
@@ -1202,7 +1202,7 @@
     });
   }
   async function fileDelete() {
-    const id = V.id, name = P().name || "the video";
+    const id = V.id, name = P().name ? `“${P().name}”` : "the video";   // (8.35: named as the other Deleted messages)
     clearTimeout(V.saveT);
     if (V.dirty && !await flush()) return;
     try { await api("/api/studio/edit/delete", {id}); } catch (e) { return toast(couldntDo("delete the video", e), true); }
@@ -1211,7 +1211,7 @@
       const left = (await list()).filter(v => v.id !== id);
       await load(left[0]?.id || await newVideo());
     } catch (e) { toast(couldntDo("open another video", e), true); }
-    toast(`Deleted ${name}.`, false, 0, {keep: true, action: {label: "Undo", run: async () => {
+    toast(`Deleted ${name}`, false, 0, {keep: true, action: {label: "Undo", run: async () => {
       try { await api("/api/studio/edit/restore", {id}); if (!await flush()) return; await load(id); toast("Put back"); }
       catch (e) { toast(couldntDo("put the video back", e), true); }
     }}});
@@ -1288,7 +1288,7 @@
       if (!still()) return;
       got = got.filter(v => v.file);
       body.innerHTML = got.length ? `<ul class="sc-list">${got.map(v => `<li class="sc-row"><div><b>${esc2(v.name || "Music video")}</b><small>${esc2(when(v.at))}</small></div><button type="button" class="btn small" data-ve-mv="${v.id}">Add</button></li>`).join("")}</ul>`
-        : `<p class="hint">No music videos made yet. Make one in Scene with A video, Music video.</p>`;
+        : `<p class="hint">No music videos made yet. In Scene, press Copy from a video and choose the song's video under A whole song.</p>`;
       body.onclick = async e => {
         const b = e.target.closest("[data-ve-mv]");
         if (!b || b.disabled) return;
@@ -1555,7 +1555,7 @@
     const p = P(), out = V.out?.file ? V.out.file : "";
     dlg("Make the video", fld("Size", `<select id="veMkSize">${opts({720: "720p, a smaller file", 1080: "1080p, sharper"}, p.size)}</select>`)
       + fld("Name", `<input type="text" id="veMkName" maxlength="80" value="${esc2(p.name)}">`)
-      + `<div id="veMkBody">${out ? `<p class="hint">Last made: ${esc2(out)}. <a href="/api/studio/edit/file?id=${V.id}" download="${esc2(out)}">Save to your Downloads folder</a></p>` : ""}`
+      + `<div id="veMkBody">${out ? `<p class="hint">Last made: ${esc2(out)}. <a href="/api/studio/edit/file?id=${V.id}" download="${esc2(out)}" title="It goes where your browser keeps downloads">Save the video…</a></p>` : ""}`
       + `<p class="hint">It's ${tm(layout(p).total)} long. Making it takes a little longer than that; the window needs to stay open.</p></div>`
       + `<div class="sc-dlg-end" id="veMkEnd"><button type="button" class="btn" data-ve-cancel>Cancel</button><button type="button" class="btn primary" id="veMkGo">Make the video</button></div>`, box => {
       box.querySelector("[data-ve-cancel]").onclick = () => closeDlg();
@@ -1566,13 +1566,15 @@
     const size = box.querySelector("#veMkSize").value, name = box.querySelector("#veMkName").value.replace(/[\x00-\x1f\x7f]/g, "").trim() || P().name || "My video";
     if (size !== P().size || name !== P().name) change(p => { p.size = size; p.name = name; });
     const body = box.querySelector("#veMkBody"), end = box.querySelector("#veMkEnd");
-    const bad = e => { V.job = null; body.innerHTML = `<p class="sc-err">${esc2(couldntDo("make the video", e))}</p>`; end.innerHTML = `<button type="button" class="btn" data-ve-cancel>Close</button><button type="button" class="btn primary" id="veMkGo">Make the video</button>`; wireEnd(); };
+    const xBtn = box.querySelector("[data-ve-x]"), lockX = on => { if (xBtn) { xBtn.disabled = on; xBtn.title = on ? "Stop it first" : ""; } };   // (8.35: × did nothing while it made)
+    const bad = e => { V.job = null; lockX(false); body.innerHTML = `<p class="sc-err">${esc2(couldntDo("make the video", e))}</p>`; end.innerHTML = `<button type="button" class="btn" data-ve-cancel>Close</button><button type="button" class="btn primary" id="veMkGo">Make the video</button>`; wireEnd(); };
     const wireEnd = () => { end.querySelector("[data-ve-cancel]").onclick = () => closeDlg(); end.querySelector("#veMkGo").onclick = () => makeRun(box); };
     const vm = window.StudioVideoMake;
     if (!vm?.make) return bad(new Error("the video maker didn't load"));
     if (!await flush()) return bad(new Error("the video couldn't be saved first"));
     box.querySelectorAll("#veMkSize, #veMkName").forEach(x => { x.disabled = true; });
     const job = V.job = {off: false, done: false};   // (off: Stop was pressed; the video maker stops at its next frame)
+    lockX(true);
     const say = (pct, text) => {
       if (V.job !== job) return;
       const el = box.querySelector("#veMkProg");
@@ -1585,7 +1587,7 @@
     let file;
     try { file = await vm.make({id: V.id, project: JSON.parse(JSON.stringify(P())), size, name, job, say}); }
     catch (e) { job.done = true; return bad(e); }
-    job.done = true; V.job = null;
+    job.done = true; V.job = null; lockX(false);
     if (!box.isConnected) return file && toast(`Made ${file}.`);
     if (!file) {
       body.innerHTML = `<p class="hint">Stopped. Nothing was made.</p>`;
@@ -1595,9 +1597,10 @@
     }
     V.out = {...(V.out || {}), file};
     body.innerHTML = `<p>Made <b>${esc2(file)}</b>.</p>`;
-    end.innerHTML = `<button type="button" class="btn" id="veMkGo">Make it again</button><a class="btn primary" id="veMkSave" href="/api/studio/edit/file?id=${V.id}" download="${esc2(file)}">Save to your Downloads folder</a>`;
+    end.innerHTML = `<button type="button" class="btn" id="veMkGo">Make it again</button><a class="btn primary" id="veMkSave" href="/api/studio/edit/file?id=${V.id}" download="${esc2(file)}" title="It goes where your browser keeps downloads">Save the video…</a>`;
     box.querySelectorAll("#veMkSize, #veMkName").forEach(x => { x.disabled = false; });
     end.querySelector("#veMkGo").onclick = () => makeRun(box);
+    end.querySelector("#veMkSave").addEventListener("click", () => toast(`Saving “${file}” where your browser keeps downloads.`));   // (8.35)
     end.querySelector("#veMkSave").focus();
   }
 
@@ -1608,7 +1611,7 @@
     {at: "#veRows .ve-pic", title: "The clips", text: "They play in order. Drag a clip to move it, or drag its ends to use less of it. Split cuts one in two at the red line."},
     {at: "#veRows .ve-join, #veRows .ve-pic", title: "Joins", text: "The small square between two clips: click it to choose a cut, a cross-fade, a slide or a fade through black or white."},
     {at: "#vePanel", title: "Changing things", text: "Click a clip, a title or a sound to change it here. With nothing selected, this sets up the whole video."},
-    {at: "#veMake", title: "Make the video", text: "Puts it all together as one MP4 file, ready to save to your Downloads folder."}];
+    {at: "#veMake", title: "Make the video", text: "Puts it all together as one MP4 file, ready to save where your browser keeps downloads."}];
   function tourStart() { closeMenu(); closePop(); V.tour = {i: 0, back: document.activeElement}; tourShow(); }
   function tourShow() {
     const card = $v("#veTour"), st = TOUR[V.tour.i], last = V.tour.i === TOUR.length - 1;

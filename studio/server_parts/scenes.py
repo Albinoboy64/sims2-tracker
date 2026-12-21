@@ -583,7 +583,7 @@ class Scenes:
                     raise Bad("that saved scene isn't there any more")
             else:
                 if len([f for f in os.listdir(self.dir) if f.endswith(".json")]) >= MAX_SCENES:
-                    raise Bad(f"there are already {MAX_SCENES} saved scenes; delete some first")
+                    raise Bad(f"there are already {MAX_SCENES} saved scenes. Delete some in Open a scene, then try again")   # (8.35)
                 sid = secrets.token_hex(8)
             now = time.time()
             safefile.write_json(self._path(sid), {"saved": now, "scene": sc}, ensure_ascii=False, separators=(",", ":"))
@@ -625,7 +625,7 @@ class Scenes:
                 return {"scene": None}
             return {"saved": _num(doc.get("saved", 0), 0, 1e11), "scene": check_scene(doc.get("scene"))}
         except Bad as e:
-            return {"scene": None, "error": f"Couldn't read the last autosave: {e}."}
+            return {"scene": None, "error": f"Couldn't read your last scene: {str(e).rstrip('.')}. Open a scene still has your saved ones."}   # (8.35)
 
     def clear_autosave(self):
         with _lock:

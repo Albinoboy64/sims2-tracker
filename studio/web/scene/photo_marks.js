@@ -1205,7 +1205,7 @@
       try { me = await photoLook(ph); } catch (er) { g.msg = `<p class="hint sc-err" role="alert">Couldn't read the clothes' colour: ${esc(why(er))}. Try again.</p>`; }
       g.busy = false;
       const c = me && (me.top || me.low);
-      if (!c) { if (me) g.msg = `<p class="hint sc-err" role="alert">Couldn't read the clothes' colour: they weren't seen clearly in the photo. Choose a colour in the File menu's Recolour instead.</p>`; redraw(); return true; }
+      if (!c) { if (me) g.msg = `<p class="hint sc-err" role="alert">Couldn't read the clothes' colour: they weren't clear in the photo. Choose a colour in More, Make for the game, instead.</p>`; redraw(); return true; }
       g.msg = ""; redraw();
       maker({kind: "clothes", key: ph.spec.outfit, colour: "#" + c.map(v => v.toString(16).padStart(2, "0")).join(""), label: `${ph.spec.name}'s everyday clothes`});
       return true;
@@ -1263,11 +1263,21 @@
               + `${r.state === "saved" ? "" : " (not saved properly: Undo takes it out)"} <button type="button" class="btn small" data-song-undo="${i}" title="Takes it out of the game; nothing is deleted"${st.busy ? " disabled" : ""}>Undo</button></li>`).join("")}</ul>` : "");
       };
       body.addEventListener("click", async e => {
+        if (e.target.closest("#scSongStop")) { st.stop = true; return; }   // (8.35)
         if (st.busy) return;
         if (e.target.closest("#scSongFile")) return body.querySelector("#scSongIn").click();
         const undo = e.target.closest("[data-song-undo]"), go = e.target.closest("#scSongGo");
         if (!undo && !go) return;
-        st.busy = true;
+        if (go) {   // (8.35) asked first, and the game checked closed before the song is sent
+          const sname = st.stations.find(x => x.key === body.querySelector("#scSongStation").value)?.name || "the radio";
+          st.busy = true;
+          const yes = await ask({title: `Put “${st.file.name.replace(/\.[^.]+$/, "")}” on ${sname}?`, html: "<p>The Sims 2 must be closed. It's copied into the game's Music folder, and Undo takes it out again.</p>", ok: "Put it in the game"});
+          const gameOpen = yes && hood() ? (await api(`/api/hood/${encodeURIComponent(hood())}/stamp`).catch(() => null))?.game : false;
+          st.busy = false;
+          if (!yes || !body.isConnected) return;
+          if (gameOpen) { st.msg = `<p class="hint sc-err" role="alert">Couldn't put it in the game: The Sims 2 is open. Close it, then try again.</p>`; return draw(); }
+        }
+        st.busy = true; st.stop = false;
         let got;
         try {
           if (undo) {
@@ -1279,9 +1289,17 @@
             const f = st.file, station = body.querySelector("#scSongStation").value;
             store.set("scSongStation", station);
             const buf = new Uint8Array(await f.arrayBuffer());
-            for (let at = 0; at < buf.length; at += SONG_PIECE) {
-              st.msg = progHtml(100 * at / buf.length, "Sending the song"); draw();
+            // (8.35) a Stop button while it's sent, and nothing goes in once the box is closed or stopped
+            const stopped = () => st.stop || !body.isConnected;
+            for (let at = 0; at < buf.length && !stopped(); at += SONG_PIECE) {
+              st.msg = progHtml(100 * at / buf.length, "Sending the song") + `<button type="button" class="btn small" id="scSongStop">Stop</button>`; draw();
               await api("/api/studio/gamesong/piece", {at, total: buf.length, b64: toB64(buf.subarray(at, at + SONG_PIECE))});
+            }
+            if (stopped()) {
+              st.busy = false; st.stop = false;
+              if (!body.isConnected) return;
+              st.msg = `<p class="hint">Stopped: nothing was put in the game.</p>`;
+              return draw();
             }
             st.msg = progHtml(null, "Checking it and putting it in the game"); draw();
             got = await api("/api/studio/gamesong", {hood: hood(), station, total: buf.length, name: f.name.replace(/\.[^.]+$/, "")});
@@ -1355,7 +1373,8 @@
             + `<div class="sc-mtsfiles" role="group" aria-label="Downloads on the page">${st.page.files.map(f => `<label><input type="checkbox" data-mts-file="${f.file}"${st.pick.has(f.file) ? " checked" : ""}> ${esc(f.name)}</label>`).join("")}</div>`
             + `<div class="sc-tools"><button type="button" class="btn small primary" id="scMtsGo" title="Downloads, unpacks and checks it; nothing changes yet"${st.pick.size && !st.busy ? "" : " disabled"}>Get it ready</button></div>`;
         }
-        if (run) h += progOfHtml(j.progress, j.text || "Working", true);   // (the job counts 0-1, as the Custom content page reads it)
+        if (run) h += progOfHtml(j.progress, j.text || "Working", true)   // (the job counts 0-1, as the Custom content page reads it)
+          + `<div class="sc-tools"><button type="button" class="btn small" id="scMtsCancel" title="Stops getting it ready; nothing goes in"${j.stop ? " disabled" : ""}>Cancel</button></div>`;   // (8.35)
         if (j?.state === "error") h += bad(j.error || "Couldn't get it ready. Try again.");
         if (ready) {
           const list = files(j);
@@ -1365,8 +1384,9 @@
             + (j.problems?.length ? `<div class="banner" role="status">⚠ <div><b>The check found ${j.problems.length === 1 ? "a problem" : j.problems.length + " problems"} with it in.</b><ul>${j.problems.map(f => `<li>${esc(f.detail)}</li>`).join("")}</ul>You can still install it, and Undo takes it out again.</div></div>` : "")
             + (j.notes?.length ? `<p class="hint">Worth a look: ${esc(j.notes.map(f => f.detail).join(" "))}</p>` : "")
             + (!j.damaged?.length && !j.problems?.length ? `<p class="hint">Checked: nothing wrong found.</p>` : "")
-            + `<div class="sc-tools">${j.damaged?.length ? "" : `<button type="button" class="btn small primary" id="scMtsInstall" title="Puts it in Downloads; the game must be closed"${st.busy ? " disabled" : ""}>Install</button>`}`
-            + `<button type="button" class="btn small" id="scMtsCancel"${st.busy ? " disabled" : ""}>Cancel</button></div>`;
+            + (st.warn ? `<div class="banner" role="alert">⚠ <div>${esc(st.warn)} Install it anyway?<div class="sc-tools"><button type="button" class="btn small primary" id="scMtsAnyway"${st.busy ? " disabled" : ""}>Install anyway</button><button type="button" class="btn small" id="scMtsWarnNo">Cancel</button></div></div></div>`   // (8.35: in the box, not a browser prompt)
+              : `<div class="sc-tools">${j.damaged?.length ? "" : `<button type="button" class="btn small primary" id="scMtsInstall" title="Puts it in Downloads; the game must be closed"${st.busy ? " disabled" : ""}>Install</button>`}`
+              + `<button type="button" class="btn small" id="scMtsCancel"${st.busy ? " disabled" : ""}>Cancel</button></div>`);
         } else if (j?.state === "ready") h += `<p class="hint">An update from the Custom content page is waiting to be installed or cancelled there first.</p>`;
         body.innerHTML = h + `<div aria-live="polite">${st.msg}</div>`;
       };
@@ -1377,12 +1397,14 @@
       body.addEventListener("click", async e => {
         if (st.busy) return;
         if (!inst) return;
-        const read = e.target.closest("#scMtsRead"), go = e.target.closest("#scMtsGo"), inst_ = e.target.closest("#scMtsInstall"), cancel = e.target.closest("#scMtsCancel");
+        const read = e.target.closest("#scMtsRead"), go = e.target.closest("#scMtsGo"), inst_ = e.target.closest("#scMtsInstall, #scMtsAnyway"), cancel = e.target.closest("#scMtsCancel");
+        if (e.target.closest("#scMtsWarnNo")) { st.warn = ""; return draw(); }
         if (!read && !go && !inst_ && !cancel) return;
-        if (inst_) {   // (phase 3.2) the last session came close to the game's memory limit: said before adding more
+        if (inst_?.id === "scMtsInstall") {   // (phase 3.2) the last session came close to the game's memory limit: said before adding more
           const w = (await api(`/api/memorypeak?instance=${inst}`).catch(() => null))?.peak?.warn;
-          if (w && !confirm(`⚠ ${w}\n\nInstall it anyway?`)) return;
+          if (w) { st.warn = w; return draw(); }
         }
+        st.warn = "";
         st.busy = true; st.msg = "";
         try {
           if (read) {
@@ -1403,7 +1425,8 @@
             st.page = null; st.pick.clear();
             st.job = null;
           } else {
-            await api("/api/ccupdate", {instance: inst, action: "cancel"});
+            const got = await api("/api/ccupdate", {instance: inst, action: "cancel"});
+            if (got?.stopping) { st.busy = false; return poll(); }   // (8.35: stopped mid-run, at its next step)
             st.job = null;
           }
         } catch (er) {

@@ -843,6 +843,8 @@ def lots_area(h, body):
             data = osm_outline.fetch_area(centre[0], centre[1], AREA_RADIUS, cache_dir=_osm_cache(h))
         got = osm_outline.read_area(data, centre)
     except ValueError as e:
+        if isinstance(body.get("file"), str) and not str(e).startswith("Couldn't"):   # (8.35: a file the player saved; its fault is too technical to say)
+            return {"error": "Couldn't read that map file. Try exporting it again from openstreetmap.org."}
         return {"error": str(e) if str(e).startswith("Couldn't") else "Couldn't read the map: %s" % e}
     near = lambda b: min(math.hypot(x, y) for x, y in b["outline"])
     rows = []

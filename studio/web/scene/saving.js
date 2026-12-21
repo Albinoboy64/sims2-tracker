@@ -87,9 +87,23 @@
     box.innerHTML = `<div class="sc-dlg" role="dialog" aria-modal="true" aria-labelledby="scDlgT"><div class="sc-dlg-head"><h3 id="scDlgT">${title}</h3>`
       + `<button type="button" class="x" data-sc-dlg-close aria-label="Close">×</button></div>${body}</div>`;
     box.hidden = false;
-    box.querySelector("[data-sc-dlg-close]").onclick = closeDialog;
+    box.querySelector("[data-sc-dlg-close]").onclick = closeAsked;
     wire?.(box.querySelector(".sc-dlg"));   // (0.19: the dialog's own box, so what it listens for goes with it when it closes)
     (box.querySelector("input, select, .btn.primary") || box.querySelector("button"))?.focus();
+  };
+  // (8.35) × and Esc on the photo Sim window ask before a Sim that isn't saved is lost
+  const closeAsked = () => {
+    const box = $("#scDialog"), ph = PH.open;
+    if (!box?.querySelector("#scPhSteps") || !ph?.spec || (ph.id && !photoUnsaved(ph))) return closeDialog();
+    const was = box.querySelector("#scPhLeave");
+    if (was) return was.querySelector("#scPhLeaveKeep")?.focus();
+    const ask = document.createElement("div");
+    ask.className = "banner"; ask.id = "scPhLeave"; ask.setAttribute("role", "alert");
+    ask.innerHTML = `⚠ <div><b>Close without saving?</b> This Sim isn't saved yet.<div class="sc-tools"><button type="button" class="btn small primary" id="scPhLeaveKeep">Keep working</button><button type="button" class="btn small" id="scPhLeaveGo">Close</button></div></div>`;
+    box.querySelector(".sc-dlg-head").after(ask);
+    ask.querySelector("#scPhLeaveKeep").onclick = () => { ask.remove(); box.querySelector("[data-sc-dlg-close]")?.focus(); };
+    ask.querySelector("#scPhLeaveGo").onclick = () => closeDialog();
+    ask.querySelector("#scPhLeaveKeep").focus();
   };
   const closeDialog = () => {
     soundStop(); mvStop();
@@ -101,6 +115,28 @@
     const back = f && (f.el?.isConnected && f.el.offsetParent !== null ? f.el : f.menu ? $("#" + f.menu) : f.id ? document.getElementById(f.id) : null);
     (back && back.offsetParent !== null ? back : $("#scCv"))?.focus({preventScroll: true});
   };
+  // (8.35) a name left empty is said under the Name box, not as an error; a save under way can't start twice
+  function nameAsk(box, sel, what) {
+    const inp = box.querySelector(sel);
+    let p = box.querySelector(".sc-namehint");
+    if (!p) {
+      p = Object.assign(document.createElement("p"), {className: "hint sc-namehint", id: "scNameHint"});
+      p.setAttribute("role", "status"); (inp.closest(".sc-field") || inp).after(p); inp.setAttribute("aria-describedby", p.id);
+    }
+    p.textContent = `Give the ${what} a name.`;
+    inp.focus();
+  }
+  function saveBusy(box, on) {
+    if (on === undefined) return box.dataset.saving === "1";
+    box.dataset.saving = on ? "1" : "";
+    box.querySelectorAll(".sc-dlg-end .btn").forEach(b => { b.disabled = on; });
+  }
+  // (8.35) a scene whose saved copy was deleted meanwhile is saved as a new one next time, not refused for ever
+  function sceneSaveErr(e) {
+    const m = (e.message || "the tracker didn't answer").replace(/\.$/, "");
+    if (/isn't there any more/.test(m)) { S.id = ""; sideAndTop(); return toast("Couldn't save the scene: its saved copy was deleted. Press Save scene to keep it as a new one.", true); }
+    toast(/try again$/i.test(m) ? `Couldn't save the scene: ${m}.` : `Couldn't save the scene: ${m}. Try again.`, true);
+  }
   function saveDialog(asNew = false) {
     if (!S.scene.sims.length && !S.scene.items.length) return toast("Add a Sim or a piece of furniture first.");
     if (asNew === true && S.id) return saveNewDialog();
@@ -110,13 +146,16 @@
       + `<p class="hint">Saved scenes are kept in the tracker's data folder, never in the game.</p>`
       + `<div class="sc-dlg-end">${S.id ? `<button type="button" class="btn" id="scSaveAsNew">Save as a new scene</button>` : ""}<button type="button" class="btn primary" id="scSaveGo">${S.id ? "Save" : "Save scene"}</button></div>`, box => {
       const go = async asNew => {
+        if (saveBusy(box)) return;   // (8.35: a double click saves once)
         const name = box.querySelector("#scSaveName").value.trim();
-        if (!name) { box.querySelector("#scSaveName").focus(); return toast("Give the scene a name.", true); }
+        if (!name) return nameAsk(box, "#scSaveName", "scene");
         S.scene.name = name;
+        saveBusy(box, true);
         try {
           const r = await api("/api/studio/scene", {id: asNew ? "" : S.id, scene: sceneDoc()});
           S.id = r.id; S.dirty = false; closeDialog(); toast("Saved"); sideAndTop();
-        } catch (e) { toast(`Couldn't save the scene: ${e.message.replace(/\.$/, "")}. Try again.`, true); }
+        } catch (e) { sceneSaveErr(e); }
+        saveBusy(box, false);
       };
       box.querySelector("#scSaveGo").onclick = () => go(false);
       box.querySelector("#scSaveAsNew") && (box.querySelector("#scSaveAsNew").onclick = () => go(true));
@@ -130,14 +169,17 @@
       + `<p class="hint">The scene saved before stays as it was.</p>`
       + `<div class="sc-dlg-end"><button type="button" class="btn primary" id="scSaveGo">Save as a new scene</button></div>`, box => {
       const go = async () => {
+        if (saveBusy(box)) return;
         const name = box.querySelector("#scSaveName").value.trim();
-        if (!name) { box.querySelector("#scSaveName").focus(); return toast("Give the scene a name.", true); }
+        if (!name) return nameAsk(box, "#scSaveName", "scene");
         const was = S.scene.name;
         S.scene.name = name;
+        saveBusy(box, true);
         try {
           const r = await api("/api/studio/scene", {id: "", scene: sceneDoc()});
           S.id = r.id; S.dirty = false; closeDialog(); toast("Saved"); sideAndTop();
-        } catch (e) { S.scene.name = was; toast(`Couldn't save the scene: ${e.message.replace(/\.$/, "")}. Try again.`, true); }
+        } catch (e) { S.scene.name = was; sceneSaveErr(e); }
+        saveBusy(box, false);
       };
       box.querySelector("#scSaveGo").onclick = go;
       box.querySelector("#scSaveName").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); go(); } };
@@ -208,7 +250,8 @@
   }
   async function photo(o = {size: "1080", fmt: "png"}) {
     const have = shown(), its = drawnItems();
-    if (!S.view || (!have.length && !its.length)) return toast("Add a Sim or a piece of furniture first.");
+    if (!have.length && !its.length) return toast("Add a Sim or a piece of furniture first.");
+    if (!S.view) return toast("Couldn't save the picture: the 3D view isn't ready yet. Try again in a moment.", true);   // (8.35)
     if ((o.size === "2160" || (o.size === "custom" && o.h > 1440)) && !await spaceFor(o.fmt === "png" ? 80 : 20, "this picture")) return;
     const cv = $("#scCv"), ids = new Set();
     const walk = o => { if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === "object") for (const [k, v] of Object.entries(o)) {
@@ -260,11 +303,11 @@
       l.download = `${S.scene.name || sceneTitle()}.${o.fmt === "jpg" ? "jpg" : "png"}`.replace(/[^\p{L}\p{N} .'-]/gu, "");
       document.body.appendChild(l); l.click(); l.remove();
       setTimeout(() => URL.revokeObjectURL(l.href), 4000);
-      toast("Saved to your Downloads folder");
+      toast(savingNote(l.download));
     } catch (e) { toast(`Couldn't save the picture: ${(e.message || "").replace(/\.$/, "")}. Try again.`, true); }
     busy("");
     if (keepOut) {
-      try { toast(await keepPicture(keepOut, have) ? "Saved to your Downloads folder, and kept on their pages" : "Saved to your Downloads folder"); }
+      try { if (await keepPicture(keepOut, have)) toast("Kept on their pages too."); }
       catch (e) { toast(`Couldn't keep the picture on their pages: ${lc(e.message || "the tracker didn't answer").replace(/[.?!]$/, "")}. Try again.`, true); }
     }
   }
@@ -404,7 +447,7 @@
     }
   }
   async function addCaption(kind) {
-    if (capsOf().length >= 10) return toast("A scene can have up to 10 captions and bubbles.", true);
+    if (capsOf().length >= 10) return toast("A scene can have up to 10 captions and bubbles.");
     const who = selSims().length === 1 ? simRec(selSims()[0]).guid : (S.scene.sims[0]?.guid || "");
     await change(["bg"], () => {
       S.scene.captions = [...capsOf(), {id: Math.random().toString(16).slice(2, 10), kind, text: kind === "caption" ? "A caption" : kind === "speech" ? "Hello" : "Hmm…",
@@ -418,7 +461,7 @@
       + (c.kind !== "caption" ? field("Pointing at", `<select data-sc-capwho="${c.id}"><option value="">No one</option>${S.scene.sims.map((r, j) => `<option value="${esc(r.guid)}"${r.guid === c.who ? " selected" : ""}>${esc(who(j))}</option>`).join("")}</select>`) : "")
       + `<button type="button" class="btn small" data-sc-capdel="${c.id}">Remove</button></div>`).join("")
     + `<div class="sc-tools">${CAPTION_KINDS.map(([k, t]) => `<button type="button" class="btn small" data-sc-capadd="${k}">Add a ${t.toLowerCase()}</button>`).join("")}</div>`
-    + `<p class="hint">Drag one on the picture to move it; Photo and videos show them as they are.</p>`;
+    + `<p class="hint">Drag one on the picture to move it; saved pictures and videos show them as they are.</p>`;
   const effectsHtml = () => { const f = fxOf(); return field("Look", `<select id="scFxLook">${LOOKS.map(([k, t]) => `<option value="${k}"${(f.look || "") === k ? " selected" : ""}>${t}</option>`).join("")}</select>`)
     + [["bloom", "Bloom"], ["vignette", "Vignette"], ["grain", "Film grain"], ["letterbox", "Letterbox"]].map(([k, t]) => `<label class="sc-check"><input type="checkbox" data-sc-fx="${k}"${f[k] ? " checked" : ""}> ${t}</label>`).join("")
     + `<p class="hint">As the game's cinematic camera has them; the amounts are ours.</p>`; };
@@ -429,7 +472,8 @@
   const sizeH = (size, own) => size === "custom" ? own || 1440 : size === "window" ? (fr => Math.round(fr.h * ($("#scCv").height / ($("#scCv").clientHeight || 1))))(frameRect()) : +size || 1080;
   function pictureDialog() {   // (the picture saved from the scene; photoDialog is a Sim from a photo)
     const have = shown();
-    if (!S.view || (!have.length && !drawnItems().length)) return toast("Add a Sim or a piece of furniture first.");
+    if (!have.length && !drawnItems().length) return toast("Add a Sim or a piece of furniture first.");
+    if (!S.view) return toast("Couldn't save the picture: the 3D view isn't ready yet. Try again in a moment.", true);
     const p = store.get("scPhoto", {size: "1080", fmt: "png", h: 1440});
     const keepable = have.filter(a => a.sim && !isKid(a) && !a.rec.photo);   // (photo Sims have no page in the tracker)
     // (Part 7) one box for a picture or a video: what's playing, one loop (Record one loop before), or the timeline
@@ -443,13 +487,13 @@
       + field("Height in pixels", `<input type="number" id="scPH" min="200" max="4320" step="10" value="${sizeH(p.size, p.h)}"${p.size === "custom" ? "" : " disabled"}>`)
       + field("Format", `<select id="scPFmt"><option value="png"${p.fmt !== "jpg" ? " selected" : ""}>PNG (sharpest)</option><option value="jpg"${p.fmt === "jpg" ? " selected" : ""}>JPG (smaller file)</option></select>`)
       + (keepable.length ? `<label class="sc-check"><input type="checkbox" id="scPKeep"${p.keep ? " checked" : ""}> Keep it with ${esc(keepable.length > 2 ? "the Sims in it" : keepable.map(a => a.sim.first).join(" and "))} too</label>` : "")
-      + `<p class="hint">It goes to your Downloads folder; kept pictures also show on each Sim's page, never in the game.</p>`
+      + `<p class="hint">It goes where your browser keeps downloads; kept pictures also show on each Sim's page, never in the game.</p>`
       + `<div class="sc-dlg-end">${STORY.shots.length ? `<button type="button" class="btn" id="scPStory">Story page (${STORY.shots.length})…</button>` : ""}`
       + `<button type="button" class="btn" id="scPAdd" title="Collect this shot for a page of several, with captions"${STORY.shots.length >= STORY_MAX ? " disabled" : ""}>Add to a story page</button>`
       + `<button type="button" class="btn" id="scPVe" title="Hold this picture still as a clip of your video">Add to my video</button>`
       + `<button type="button" class="btn primary" id="scPGo">Save picture</button></div></div>`
       + `<div id="scPVid"${kind === "video" ? "" : " hidden"}>` + field("What to record", `<select id="scPVWhat">${vidOpts}</select>`)
-      + `<p class="hint">${loop ? "One run of what's playing, or the timeline from the start, as a video in your Downloads folder." : "The timeline from the start, as a video in your Downloads folder. Play a move or interaction first to record one loop of it."}</p>`
+      + `<p class="hint">${loop ? "One run of what's playing, or the timeline from the start, as a video where your browser keeps downloads." : "The timeline from the start, as a video where your browser keeps downloads. Play a move or interaction first to record one loop of it."}</p>`
       + `<div class="sc-dlg-end"><button type="button" class="btn" id="scPVVe" title="Draw it as a clip of a video you're putting together">Add to my video</button>`
       + `<button type="button" class="btn primary" id="scPVGo">Record the video</button></div></div>`, box => {
       box.querySelectorAll("[data-sc-kind]").forEach(b => b.onclick = () => {
@@ -488,20 +532,29 @@
   // (0.36) Story pages (G6): up to six shots collected from Photo, laid out two across (one for a single shot) with a
   // caption under each and a title on top, saved as one picture. The shots last while Scene is open.
   const STORY = {shots: [], title: ""}, STORY_MAX = 6;
-  function storyDialog() {
-    if (!STORY.shots.length) return toast("Add a shot to the story page from Photo first.");
+  function storyDialog(focus = "") {   // (8.35: focus, the button to be on after Up or Remove)
+    if (!STORY.shots.length) return toast("Add a shot first with Save picture, Add to a story page.");
     const rows = STORY.shots.map((s, i) => `<li class="sc-row sc-storyrow"><img src="${s.url}" alt="Shot ${i + 1}" class="sc-storythumb">`
       + `<label class="sc-field"><span>Caption</span><input type="text" maxlength="120" data-sc-cap="${i}" value="${esc(s.caption)}"></label>`
       + `<div class="sc-tools"><button type="button" class="btn small" data-sc-up="${i}" title="Earlier on the page"${i ? "" : " disabled"}>Up</button>`
       + `<button type="button" class="btn small" data-sc-drop="${i}" title="Take this shot off the page">Remove</button></div></li>`).join("");
     dialog("Story page", field("Title", `<input type="text" id="scStTitle" maxlength="80" value="${esc(STORY.title)}">`) + `<ul class="sc-list">${rows}</ul>`
-      + `<p class="hint">Shots are laid out two across with their captions, and saved to your Downloads folder as one picture.</p>`
+      + `<p class="hint">Shots are laid out two across with their captions, and saved where your browser keeps downloads as one picture. Shots are kept until Scene closes.</p>`
       + `<div class="sc-dlg-end"><button type="button" class="btn primary" id="scStGo">Save story page</button></div>`, box => {
       const keep = () => { STORY.title = box.querySelector("#scStTitle").value.trim(); box.querySelectorAll("[data-sc-cap]").forEach(c => { STORY.shots[+c.dataset.scCap].caption = c.value.trim(); }); };
-      box.querySelectorAll("[data-sc-up]").forEach(b => b.onclick = () => { keep(); const i = +b.dataset.scUp; [STORY.shots[i - 1], STORY.shots[i]] = [STORY.shots[i], STORY.shots[i - 1]]; storyDialog(); });
-      box.querySelectorAll("[data-sc-drop]").forEach(b => b.onclick = () => { keep(); STORY.shots.splice(+b.dataset.scDrop, 1); STORY.shots.length ? storyDialog() : closeDialog(); });
+      box.querySelectorAll("[data-sc-up]").forEach(b => b.onclick = () => { keep(); const i = +b.dataset.scUp; [STORY.shots[i - 1], STORY.shots[i]] = [STORY.shots[i], STORY.shots[i - 1]]; storyDialog(i > 1 ? `[data-sc-up="${i - 1}"]` : `[data-sc-drop="0"]`); });
+      box.querySelectorAll("[data-sc-drop]").forEach(b => b.onclick = () => {
+        keep(); const i = +b.dataset.scDrop, [gone] = STORY.shots.splice(i, 1);
+        STORY.shots.length ? storyDialog(`[data-sc-drop="${Math.min(i, STORY.shots.length - 1)}"]`) : closeDialog();
+        toast(`Removed shot ${i + 1}.`, false, 0, {action: {label: "Undo", run: () => {   // (8.35)
+          if (!S.open || STORY.shots.length >= STORY_MAX) return;
+          STORY.shots.splice(Math.min(i, STORY.shots.length), 0, gone);
+          if ($("#scStTitle") || $("#scDialog")?.hidden) storyDialog(`[data-sc-drop="${Math.min(i, STORY.shots.length - 1)}"]`);
+        }}});
+      });
       box.querySelector("#scStGo").onclick = async () => { keep(); closeDialog(); await saveStory(); };
     });
+    if (focus) $("#scDialog")?.querySelector(focus)?.focus();   // (after dialog's own focus on the Title)
   }
   async function saveStory() {
     busy("Making the story page");
@@ -535,16 +588,18 @@
       l.download = `${STORY.title || S.scene.name || sceneTitle()} story page.png`.replace(/[^\p{L}\p{N} .'-]/gu, "");
       document.body.appendChild(l); l.click(); l.remove();
       setTimeout(() => URL.revokeObjectURL(l.href), 4000);
-      toast("Saved to your Downloads folder");
+      toast(savingNote(l.download));
     } catch (e) { toast(`Couldn't save the story page: ${(e.message || "").replace(/\.$/, "")}. Try again.`, true); }
     busy("");
   }
   // Recording (step 8): whatever plays (an interaction, a pose or dance, the timeline), from the picture with its
   // effects and captions, for one loop of it or a set length
+  // (8.35) one wording for a file the browser saves: "Downloads" in this app is the game's folder
+  function savingNote(name, part = "") { return `Saving ${part || `“${name}”`} where your browser keeps downloads.`; }
   function recordFrom() { return fxOn() ? $("#scFx") : $("#scCv"); }
   function startRecording(ms, onDone) {
     const src = recordFrom();
-    if (typeof MediaRecorder === "undefined" || !src?.captureStream) { S.err = "Couldn't record a video: this window can't record one. Photo still works."; sideAndTop(); return null; }
+    if (typeof MediaRecorder === "undefined" || !src?.captureStream) { S.err = "Couldn't record a video: this window can't record one. Save picture still works."; sideAndTop(); return null; }
     try {
       const chunks = [], rt = recType(false);
       const rec = new MediaRecorder(src.captureStream(30), {mimeType: rt.mime});
@@ -556,7 +611,7 @@
         a.download = `${(sceneTitle() || "Scene").replace(/[^\p{L}\p{N} .'-]/gu, "")} video.${rt.ext}`;
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-        toast("Saved to your Downloads folder");
+        toast(savingNote(a.download));
         onDone?.();
       };
       rec.start();
@@ -585,7 +640,7 @@
   }
   async function setCamKey() {
     const at = Math.round(S.time * 100) / 100, c = camUsual(), have = camKeys().filter(k => Math.abs(k.at - at) >= 0.05);
-    if (have.length >= 5) return toast("The camera can have up to 5 points.", true);
+    if (have.length >= 5) return toast("The camera can have up to 5 points.");
     await change(["bg"], () => { S.scene.camkeys = [...have, {at, camera: {yaw: c.yaw, pitch: c.pitch, zoom: c.zoom, lift: c.lift, pan: [...c.pan]}}].sort((x, y) => x.at - y.at); });
     timeBar();
   }

@@ -236,7 +236,7 @@
   }
   // (0.29) Scene closing: a search in the background stops, and found people not looked at are let go
   function mvStopAll() {
-    if (MV.bgJob) { MV.bgJob.off = true; MV.bgJob = null; }
+    if (MV.bgJob) { MV.bgJob.off = true; toast(`Stopped finding the people in ${MV.bgJob.name || "the video"}: Scene was closed.`); MV.bgJob = null; }   // (8.35)
     if (MV.bgDone) { URL.revokeObjectURL(MV.bgDone.url); MV.bgDone = null; }
     MV.bgProg = "";
     mvStop();
@@ -296,7 +296,7 @@
   // music video (musicvideo.js), and the music videos to carry on
   async function copyDialog() {
     const people = S.actors.map((a, k) => [k, a]).filter(([, a]) => a.sk && !isPet(a));
-    if (!people.length) return toast("Add a Sim to the scene first, then copy a video onto them.", true);
+    if (!people.length) return toast("Add a Sim to the scene first, then copy a video onto them.");
     const si = selSims().filter(i => act(i)?.sk && !isPet(act(i))), first = si[0] ?? people[0][0];
     const onto = si.length ? andList(si.map(who)) : people.length === 1 ? who(people[0][0]) : "your Sims";
     let kept = [];
@@ -320,7 +320,7 @@
       box.querySelector("#scCpMove").onclick = () => { motionDialog(first); $("#scMvFileIn")?.click(); };
       const getIt = () => {
         const url = box.querySelector("#scCpUrl").value.trim();
-        if (!url) { box.querySelector("#scCpUrl").focus(); return toast("Paste a link to a video file first.", true); }
+        if (!url) { box.querySelector("#scCpUrl").focus(); return toast("Paste a link to a video file first."); }
         motionDialog(first);
         const u = $("#scMvUrl"); if (u) { u.value = url; $("#scMvGet")?.click(); }
       };
@@ -330,9 +330,14 @@
       box.querySelector("#scCpSong").onclick = () => fin.click();
       fin.onchange = () => { const f = fin.files[0]; fin.value = ""; if (f) musicVideo({file: f}); };
       box.querySelectorAll("[data-sc-cp-open]").forEach(b => b.onclick = () => musicVideo({id: b.dataset.scCpOpen}));
-      box.querySelectorAll("[data-sc-cp-del]").forEach(b => b.onclick = async () => {
-        try { await api("/api/studio/mv/delete", {id: b.dataset.scCpDel}); toast("Removed"); copyDialog(); }
-        catch (e) { toast(`Couldn't remove it: ${why(e)}. Try again.`, true); }
+      box.querySelectorAll("[data-sc-cp-del]").forEach(b => b.onclick = async () => {   // (8.35: asked first, and Undo)
+        const id = b.dataset.scCpDel, name = kept.find(r => r.id === id)?.name || "this music video";
+        if (!await ask({title: `Remove “${name}”?`, html: "<p>Its copied movement goes to the tracker's removed folder.</p>", ok: "Remove it"})) return;
+        try { await api("/api/studio/mv/delete", {id}); }
+        catch (e) { return toast(`Couldn't remove it: ${why(e)}. Try again.`, true); }
+        const again = () => { if (S.open && $("#scCpH1")) copyDialog(); };
+        toast(`Removed “${name}”.`, false, 0, {action: {label: "Undo", run: () => api("/api/studio/mv/restore", {id}).then(again).catch(e => toast(`Couldn't put it back: ${why(e)}. Try again.`, true))}});
+        again();
       });
     });
   }
@@ -544,7 +549,7 @@
         endPick(v); const pickBtn = body.querySelector("#scMvPick"); if (pickBtn) pickBtn.disabled = true;   // (0.52: no picking while it looks)
         if (bgBtn && !MV.bgJob && !isPhoto) {   // (0.29: the dialog can be closed while it looks; a message says when the people are found. One at a time.)
           bgBtn.hidden = false;
-          bgBtn.onclick = () => { job.bg = true; MV.bgJob = job; closeDialog(); toast("Still finding the people: a message will say when they're found."); };
+          bgBtn.onclick = () => { job.bg = true; job.name = name; MV.bgJob = job; closeDialog(); toast("Still finding the people: a message will say when they're found."); };
         }
         let got;
         // (0.58: each click on the frame it was made on. 0.52 moved a click made in a shot's first 0.4 s onto the shot's
@@ -1156,7 +1161,7 @@
     if (wait.off || !S.view || S.playing || !S.open) return;
     const who = S.actors.filter(a => a.slot !== undefined && a.sk);
     const len = tl().len, alive = tl().alive;
-    const me = S.playing = {who, raf: 0, timeline: true, record: null, bufs, nodes: [], lips: new Map(), dest: null};
+    const me = S.playing = {who, raf: 0, timeline: true, record: null, bufs, nodes: [], lips: new Map(), dest: null, at: 0};
     if (!record && !tl().loop && S.time >= len - 0.01) S.time = 0;   // (played to the end: from the start again)
     if (record) {
       try {
@@ -1173,13 +1178,13 @@
           if (!chunks.length) { S.err = "Couldn't record a video: the browser stopped the recording. Try again."; sideAndTop(); return; }   // (0.33)
           const a = document.createElement("a");
           a.href = URL.createObjectURL(new Blob(chunks, {type: rt.type}));
-          a.download = `${(sceneTitle() || "Scene").replace(/[^\p{L}\p{N} .'-]/gu, "")} animation.${rt.ext}`;
+          a.download = `${(sceneTitle() || "Scene").replace(/[^\p{L}\p{N} .'-]/gu, "")} video.${rt.ext}`;   // (8.35: one name, as recordLoop's)
           document.body.appendChild(a); a.click(); a.remove();
           setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-          toast("Saved to your Downloads folder");
+          toast(me.at < len - 0.05 ? savingNote(a.download, `the first ${me.at.toFixed(1)} s`) : savingNote(a.download));   // (8.35: stopped early)
         };
         rec.start(); me.record = rec;
-      } catch (e) { S.playing = null; me.dest = null; S.err = typeof MediaRecorder === "undefined" ? "Couldn't record a video: this window can't record one. Photo still works." : `Couldn't record a video: ${(e.message || "the recording didn't start").replace(/\.$/, "")}. Try again.`; return sideAndTop(); }
+      } catch (e) { S.playing = null; me.dest = null; S.err = typeof MediaRecorder === "undefined" ? "Couldn't record a video: this window can't record one. Save picture still works." : `Couldn't record a video: ${(e.message || "the recording didn't start").replace(/\.$/, "")}. Try again.`; return sideAndTop(); }
     }
     const start = performance.now() - (record ? 0 : S.time * 1000);
     let turn = -1;
@@ -1193,7 +1198,8 @@
       else refVideoAt(me, at, false);
       const c = S.playCam = camTrackAt(at) || camAt(at) || cam();   // (before the Sims: one looking at the camera follows it)
       for (const a of who) showAt(a, at, alive);
-      S.time = at;
+      S.time = me.at = at;
+      if (record) hint();   // (8.35: how far the recording is)
       lightUp(S.view);   // (0.32: copied lighting changes as it plays; 3.3: the game's, and the weather)
       const t0 = performance.now();
       if (record || !S.gameFront) {
@@ -1214,8 +1220,8 @@
     if (!si.length) return toast("Select the Sims to give a pose at this moment.");
     const at = Math.round(S.time * 100) / 100;
     const adds = si.filter(i => !keysOf(i).some(k => Math.abs(k.at - at) < 0.05));   // (the rest only change a pose they have)
-    if (adds.some(i => keysOf(i).length >= 30)) return toast("A Sim can have up to 30 poses on the timeline.", true);
-    if (S.scene.sims.reduce((n, r) => n + (r.keys || []).length, 0) + adds.length > 200) return toast("A scene can have up to 200 poses on its timeline.", true);
+    if (adds.some(i => keysOf(i).length >= 30)) return toast("A Sim can have up to 30 poses on the timeline.");
+    if (S.scene.sims.reduce((n, r) => n + (r.keys || []).length, 0) + adds.length > 200) return toast("A scene can have up to 200 poses on its timeline.");
     await change(si.map(i => "s" + i), () => {
       for (const i of si) {
         const a = act(i), r = simRec(i);
@@ -1342,12 +1348,12 @@
       + mi(ids ? `id="scOpen"` : `data-sc-do="scOpen"`, "Open or start a scene", "Open a saved scene, or start a new one");
     t.innerHTML = `<h2 class="sc-title" id="scTitle">${esc(sceneTitle())}${S.dirty && S.id ? ` <small>changed</small>` : ""}</h2>`
       + menu("scListMenu", `In the scene (${n})`, "The Sims and furniture in this scene, and Add…", sceneList())
-      + `<div class="sc-grp sc-seg" role="group" aria-label="Tool">` + TOOLS.map(([k, nm, tip]) => `<button type="button" class="chip-btn${S.tool === k ? " on" : ""}" data-sc-tool="${k}" aria-pressed="${S.tool === k}" title="${esc(tip)}">${nm}</button>`).join("") + `</div>`
+      + `<div class="sc-grp sc-seg" role="group" aria-label="Tool">` + TOOLS.map(([k, nm, tip]) => `<button type="button" class="chip-btn${S.tool === k ? " on" : ""}" id="scTool-${k}" data-sc-tool="${k}" aria-pressed="${S.tool === k}" title="${esc(tip)}">${nm}</button>`).join("") + `</div>`
       + `<div class="sc-grp">` + btn("scUndo", "Undo", "Undo the last change (Ctrl+Z)", S.done.length ? "" : " disabled") + btn("scRedo", "Redo", "Redo what was undone (Ctrl+Y)", S.undone.length ? "" : " disabled", "sc-wide sc-midhide")
       + menu("scViewMenu", "View", "Look from the front, side or above, or fit everyone in", views, "sc-wide") + `</div>`
       + `<div class="sc-grp">` + btn("scCopy", "Copy from a video", "A dance or move, or a whole music video, onto your Sims", "", "sc-wide")
       + btn("scAnim", "Timeline", "Poses on a timeline, played back smoothly", ` aria-pressed="${S.anim}"`, "sc-wide sc-midhide")
-      + btn("scPhoto", S.playing?.rec ? "Recording…" : "Save picture", "Save this picture or a video of it", S.playing?.rec ? " disabled" : "", "primary") + `</div>`
+      + btn("scPhoto", S.playing?.rec || S.playing?.record ? "Recording…" : "Save picture", "Save this picture or a video of it", S.playing?.rec || S.playing?.record ? " disabled" : "", "primary") + `</div>`
       + `<span class="sc-gap"></span>`
       + menu("scFileMenu", "File", "Save this scene, or open another", file(), "sc-wide")
       + menu("scMoreMenu", "More", "The game, quality, keys and help",
@@ -1370,9 +1376,9 @@
   // Add… for every kind of thing
   function sceneList() {
     const row = (ref, name, sub, hidden, locked, label) => `<li class="sc-item${S.sel.includes(ref) ? " on" : ""}${hidden ? " off" : ""}">`
-      + `<button type="button" class="sc-pick" data-sc-pick="${ref}" aria-pressed="${S.sel.includes(ref)}"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</button>`
-      + `<button type="button" class="sc-ico" id="scHide-${ref}" data-sc-hide="${ref}" aria-pressed="${hidden}" title="${hidden ? "Show" : "Hide"} ${esc(label)}" aria-label="${hidden ? "Show" : "Hide"} ${esc(label)}">${hidden ? "Hidden" : "Hide"}</button>`
-      + `<button type="button" class="sc-ico" id="scLock-${ref}" data-sc-lock="${ref}" aria-pressed="${locked}" title="${locked ? "Unlock" : "Lock"} ${esc(label)}: then it can't be moved or posed" aria-label="${locked ? "Unlock" : "Lock"} ${esc(label)}">${locked ? "Locked" : "Lock"}</button></li>`;
+      + `<button type="button" class="sc-pick" id="scList-${ref}" data-sc-pick="${ref}" aria-pressed="${S.sel.includes(ref)}"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</button>`
+      + `<button type="button" class="sc-ico" id="scHide-${ref}" data-sc-hide="${ref}" title="${hidden ? "Show" : "Hide"} ${esc(label)}" aria-label="${hidden ? "Show" : "Hide"} ${esc(label)}">${hidden ? "Show" : "Hide"}</button>`
+      + `<button type="button" class="sc-ico" id="scLock-${ref}" data-sc-lock="${ref}" title="${locked ? "Unlock" : "Lock"} ${esc(label)}: then it can't be moved or posed" aria-label="${locked ? "Unlock" : "Lock"} ${esc(label)}">${locked ? "Unlock" : "Lock"}</button></li>`;   // (8.35: the button says what it does);
     const sims = S.scene.sims.map((r, i) => {
       const a = act(i);
       const sub = loading(a) ? "Getting ready…" : a.err ? (a.sim ? "Couldn't be drawn" : r.hood && r.hood !== S.scene.hood ? `Not in ${hoodLabel(r.hood)}` : "Not in this neighbourhood") : [r.age ? `${r.age} (shown younger or older)` : a.sim?.age, r.seat ? "on furniture" : "", r.hood && r.hood !== S.scene.hood ? hoodLabel(r.hood) : ""].filter(Boolean).join(" · ");   // (0.22: another neighbourhood's Sim says which)
@@ -1425,13 +1431,16 @@
       + hintMore("Saved poses fit any Sim of the same age group, in any scene.", "They're kept in the tracker's data folder.")
       + `<div class="sc-dlg-end"><button type="button" class="btn primary" id="scPoseGo">Save pose</button></div>`, box => {
       const go = async () => {
+        if (saveBusy(box)) return;   // (8.35: a double click saves once; a missing name said under the box)
         const name = box.querySelector("#scPoseName").value.trim();
-        if (!name) { box.querySelector("#scPoseName").focus(); return toast("Give the pose a name.", true); }
+        if (!name) return nameAsk(box, "#scPoseName", "pose");
+        saveBusy(box, true);
         try {
           const round = x => x.map(c => Math.round(c * 1e5) / 1e5);
           await api("/api/studio/pose", {pose: {name, bones: a.sk.names, pose: {q: a.sk.q.map(round), t: a.sk.t.map(round)}}});
           savedPoses = null; closeDialog(); toast("Saved"); sideAndTop();
         } catch (e) { toast(`Couldn't save the pose: ${e.message.replace(/\.$/, "")}. Try again.`, true); }
+        saveBusy(box, false);
       };
       box.querySelector("#scPoseGo").onclick = go;
       box.querySelector("#scPoseName").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); go(); } };
@@ -1620,8 +1629,8 @@
     if (couple || poses) sideAndTop();
   }
   // several Sims selected: arranged round where they stand, and group poses (Together's Arrange them fold)
-  const groupHtml = (si, open = true) => fold("group", "Arrange them", `<div class="sc-seg" role="group" aria-label="Arrange them">${LAYOUTS.map(([k, t]) => `<button type="button" class="chip-btn" data-sc-layout="${k}"${S.playing ? " disabled" : ""}>${t}</button>`).join("")}</div>`
-    + `<div class="sc-seg" role="group" aria-label="Group poses">${GROUP_POSES.map(([k, t]) => `<button type="button" class="chip-btn" data-sc-group="${k}" title="${GROUP_TIPS[k]}"${S.playing ? " disabled" : ""}>${t}</button>`).join("")}</div>`
+  const groupHtml = (si, open = true) => fold("group", "Arrange them", `<div class="sc-seg" role="group" aria-label="Arrange them">${LAYOUTS.map(([k, t]) => `<button type="button" class="chip-btn" id="scLay-${k}" data-sc-layout="${k}"${S.playing ? " disabled" : ""}>${t}</button>`).join("")}</div>`
+    + `<div class="sc-seg" role="group" aria-label="Group poses">${GROUP_POSES.map(([k, t]) => `<button type="button" class="chip-btn" id="scGrp-${k}" data-sc-group="${k}" title="${GROUP_TIPS[k]}"${S.playing ? " disabled" : ""}>${t}</button>`).join("")}</div>`
     + `<div class="sc-tools"><button type="button" class="btn small" id="scAllLook"${S.playing ? " disabled" : ""}>Everyone looks at the camera</button></div>`
     + `<p class="hint">Arranged round where they stand now, facing the camera; group poses choose body poses too, and locked Sims stay put.</p>`, open);
   // the first one's pose onto the others (the bones they share)
@@ -1777,7 +1786,7 @@
           + (balanceHint(a) ? `<p class="hint">${balanceHint(a)}</p>` : "")
           + quickHtml(a, dis)
           + (isPet(a) ? "" : fold("saved", "Saved poses", posesHtml(a, dis), false))
-          + fold("posemore", "More", `<div class="sc-field"><span>Body handles</span><div class="sc-seg" role="group" aria-label="Body handles">${(isPet(a) ? [["main", "Head and paws"], ["joints", "Every joint"]] : POINTS).map(([k, t]) => `<button type="button" class="chip-btn${(S.scene.points || "main") === k ? " on" : ""}" data-sc-points="${k}" aria-pressed="${(S.scene.points || "main") === k}">${t}</button>`).join("")}</div></div>`
+          + fold("posemore", "More", `<div class="sc-field"><span>Body handles</span><div class="sc-seg" role="group" aria-label="Body handles">${(isPet(a) ? [["main", "Head and paws"], ["joints", "Every joint"]] : POINTS).map(([k, t]) => `<button type="button" class="chip-btn${(S.scene.points || "main") === k ? " on" : ""}" id="scPts-${k}" data-sc-points="${k}" aria-pressed="${(S.scene.points || "main") === k}">${t}</button>`).join("")}</div></div>`
             + (isPet(a) ? "" : `<label class="sc-check"><input type="checkbox" id="scMirrorLive"${store.get("scMirrorLive", false) ? " checked" : ""}> Mirror as you pose</label>`
               + `<label class="sc-check"><input type="checkbox" id="scFree"${S.scene.free ? " checked" : ""}> Let joints bend further than a body can</label>`)
             + `<div class="sc-tools"><button type="button" class="btn small" id="scResetPose"${dis || !a.sk ? " disabled" : ""}>Reset pose</button>`
@@ -1849,11 +1858,11 @@
       }
       const able = si.filter(i => act(i)?.stage && !isPet(act(i)));
       const tPose = `<p class="hint">Choose one to pose them; the others stay as they are.</p><div class="sc-tools">`
-        + si.map(i => `<button type="button" class="btn small" data-sc-pick="s${i}" title="Select ${esc(who(i))} on their own">Pose ${esc(who(i))}</button>`).join("") + `</div>`;
+        + si.map(i => `<button type="button" class="btn small" id="scPick-s${i}" data-sc-pick="s${i}" title="Select ${esc(who(i))} on their own">Pose ${esc(who(i))}</button>`).join("") + `</div>`;
       const tFace = (able.length && S.expressions && Object.keys(S.expressions).length ? field("Expression for everyone", `<select id="scExprAll"${playing ? " disabled" : ""}><option value="" selected>Choose one…</option>`
           + F3D_EXPRESSIONS.filter(([k]) => k && S.expressions[k]).map(([k, t]) => `<option value="${k}">${t}</option>`).join("") + `<option value="-">Their resting faces</option></select>`) : "")
         + `<div class="sc-tools"><button type="button" class="btn small" id="scAllLookFace" data-sc-do="scAllLook"${playing ? " disabled" : ""}>Everyone looks at the camera</button></div>`
-        + `<p class="hint">Or one at a time:</p><div class="sc-tools">` + si.map(i => `<button type="button" class="btn small" data-sc-pick="s${i}" title="Select ${esc(who(i))} on their own">${esc(who(i))}</button>`).join("") + `</div>`;
+        + `<p class="hint">Or one at a time:</p><div class="sc-tools">` + si.map(i => `<button type="button" class="btn small" id="scFacePick-s${i}" data-sc-pick="s${i}" title="Select ${esc(who(i))} on their own">${esc(who(i))}</button>`).join("") + `</div>`;
       const anyMoves = si.some(i => { const a = act(i); return a?.stage && !isPet(a) && !isKid(a); });
       tabs.push(["together", "Together", tTog], ["pose", "Pose", tPose], ["face", "Face", tFace], ["moves", "Moves", anyMoves ? movesHtml(si) : ""]);
     } else if (ii.length === 1 && !si.length) {
@@ -1865,7 +1874,7 @@
         + turnSlider("scItemTurn", r.place.turn, `Turn the ${(r.label || "piece").toLowerCase()}`, r.locked || playing)
         // (0.35) who's on it: each a button that selects them
         + (() => { const on = S.scene.sims.map((x, i) => [x, i]).filter(([x]) => x.seat?.item === k);
-            return on.length ? `<div class="sc-field"><span>Who's on it</span><div class="sc-tools">${on.map(([x, i]) => `<button type="button" class="btn small" data-sc-pick="s${i}" title="Select ${esc(who(i))}">${esc(x.name || who(i))}</button>`).join("")}</div></div>`
+            return on.length ? `<div class="sc-field"><span>Who's on it</span><div class="sc-tools">${on.map(([x, i]) => `<button type="button" class="btn small" id="scOnPick-s${i}" data-sc-pick="s${i}" title="Select ${esc(who(i))}">${esc(x.name || who(i))}</button>`).join("")}</div></div>`
               : `<p class="hint">No one's on it: choose it under On furniture in a Sim's Pose tab.</p>`; })()
         + (r.locked ? `<p class="hint">Locked: unlock it in In the scene to move it.</p>` : `<p class="hint">With Select, drag it round the floor; anyone on it goes with it.</p>`)]);
     } else if (si.length || ii.length) {
@@ -1894,6 +1903,7 @@
     const h = $("#scHint"); if (!h) return;
     const m = S.playing?.move, all = m?.all || (m ? [m.i] : []), label = m && (movesOf(act(m.i)) || []).find?.(x => x[0] === m.key)?.[3];
     h.textContent = MV.bgProg ? MV.bgProg + "." : MV.bgDone ? `The people in ${MV.bgDone.name || "the video"} are found: choose Copy from a video to see them.`
+      : S.playing?.record ? `Recording the timeline: ${S.time.toFixed(1)} of ${+tl().len.toFixed(1)} s. Keep this window in front.`   // (8.35)
       : label ? `Playing ${label} on ${all.length === 2 ? "both" : all.length > 2 ? `all ${all.length}` : who(all[0])}. Press Space to stop.`
       : S.playing ? "Playing. Stop it (or press Space) to pose them again."
       : S.tool === "pose" ? (selSims().length === 1 ? "Click a part of the body to turn it, or drag a round handle. Drag elsewhere to look round." : "Select one Sim to pose them.")

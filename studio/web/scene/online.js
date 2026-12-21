@@ -108,7 +108,7 @@
             if (i % 5 === 4) { st.msg = progHtml(100 * (i + 1) / st.items.length, "Comparing the pictures with the photo"); draw(); }
           }
           st.ranked = out.sort((a, b) => b.score - a.score); st.msg = "";
-        } catch (er) { st.msg = bad(`Couldn't compare the pictures: ${why(er)}.`); }
+        } catch (er) { st.msg = bad(`Couldn't compare the pictures: ${why(er)}. Try again.`); }
         draw();
       };
       const draw = () => {
@@ -168,7 +168,7 @@
       };
       const tryPoll = async () => {
         let got;
-        try { got = await api(`/api/studio/online/try?hood=${encodeURIComponent(S.scene.hood)}`); } catch (er) { st.msg = bad(`Couldn't follow it: ${why(er)}.`); return draw(); }
+        try { got = await api(`/api/studio/online/try?hood=${encodeURIComponent(S.scene.hood)}`); } catch (er) { st.msg = bad(`Couldn't follow the download: ${why(er)}. Try again.`); return draw(); }
         st.tr = got.job; st.meshless = got.meshless || {}; st.installed = new Set(got.installed || []); st.keyed = new Set(Object.values(got.keys || {}).map(v => v[1]));
         if (got.job.state === "running") { setTimeout(() => body.isConnected && tryPoll(), 1500); return draw(); }
         if (got.job.state === "ready" && !st.tried) {
@@ -244,6 +244,7 @@
   function photoDialog(edit = null) {
     const ph = {run: 0, sexTouched: !!edit, accOn: PH.accOn ?? (edit ? !!Object.keys(edit.acc || {}).length : undefined), sims: PH.simsStyle ?? !!edit?.sims, age: edit?.age || "Adult", spec: edit ? {...edit, fit: {...edit.fit}} : null, L: null, cv: null, strength: edit?.strength || 1.5, raw: null, id: edit?.id || null, n: 0, more: [], moreN: 0};   // (1.5, the default: the photo as it is (0.62: fitNow draws and adjusts until the Sim matches); first, because the face model sees only about half a face's shape)
     PH.open = ph;   // (the bench reads the whole fit from here: the dialog shows one slider group, in steps of 5)
+    ph.goGame = !!PH.goGame; PH.goGame = false;
     // (Part 7) the steps across the top, each a button to its part; the current one marked
     const STEPS = [["photo", "Photo"], ["face", "Face"], ["wear", "Hair and clothes"], ["save", "Save"], ["game", "In the game"]];
     dialog(edit ? `Change ${esc(edit.name)}` : "A Sim from a photo",
@@ -387,6 +388,8 @@
         const sp = ph.spec, opt = (list, v) => list.map(([k, t]) => `<option value="${k}"${k === v ? " selected" : ""}>${t}</option>`).join("");
         if (ph.id && sp?.v === 2 && !ph.game) { ph.game = {}; photoGameState(ph).then(() => { if (box.isConnected) settings(); }); }
         if (!sp) return;   // (a run that failed meanwhile: nothing to show; audit 20 Dec)
+        const ae = document.activeElement, d = ae?.dataset || {};   // (8.35: the control in use keeps the focus through the redraw)
+        const keep = !set.contains(ae) ? "" : ae.id ? "#" + CSS.escape(ae.id) : d.phGrp ? `[data-ph-grp="${d.phGrp}"]` : d.phSlider ? `[data-ph-slider="${d.phSlider}"]` : d.phTab ? `[data-ph-tab="${d.phTab}"]` : "";
         const grp = store.get("scPhGroup", "nose"), names = Object.keys(S.photoSliders || {});
         set.inert = !!ph.making;   // (redrawn mid-run by a list arriving: still not to be saved or moved; audit 20 Dec)
         // (Phase 2, 2.1) custom items listed after the game's in each menu, as "c:<GUID>" (the game's value is kept beside it)
@@ -394,7 +397,8 @@
         const copt = (list, v) => (list || []).map(it => `<option value="c:${it.id}"${it.id === v ? " selected" : ""}>${esc(it.name)} (custom)</option>`).join("");
         const cmk = sp.cmk || {}, beardC = cmk.beard || cmk.stubble || "";
         const P = {face: "", col: "", wear: "", more: "", end: ""};   // (13 Dec 2026: the settings in tabs)
-        P.face = field("Name", `<input type="text" id="scPhName" maxlength="60" value="${esc(sp.name)}">`);
+        P.face = field("Name", `<input type="text" id="scPhName" maxlength="60" value="${esc(sp.name)}">`)
+          + (ph.faces?.length > 1 ? field("Face", `<select id="scPhFace">${ph.faces.map((_, k) => `<option value="${k}"${k === ph.pick ? " selected" : ""}>Face ${k + 1}</option>`).join("")}</select>`) : "");   // (8.35: as well as a click on the photo)
         P.col += `<div class="sc-mvrow">${field("Skin", `<select id="scPhTone">${opt(TONES, sp.skin ? "" : sp.tone)}${copt(cu?.skin, sp.skin)}${sp.skin && !cu?.skin?.some(x => x.id === sp.skin) ? `<option value="c:${sp.skin}" selected>Custom skin</option>` : ""}</select>`)}`
           + `${field("Eyes", `<select id="scPhEye">${opt(EYES, sp.eyeg ? "" : sp.eye)}${copt(cu?.eye, sp.eyeg)}${sp.eyeg && !cu?.eye?.some(x => x.id === sp.eyeg) ? `<option value="c:${sp.eyeg}" selected>Custom eyes</option>` : ""}</select>`)}`
           + `${field("Hair colour", `<select id="scPhHair">${opt(HAIRS, sp.hairg ? "" : sp.hair)}${copt(cu?.hair, sp.hairg)}${sp.hairg && !cu?.hair?.some(x => x.id === sp.hairg) ? `<option value="c:${sp.hairg}" selected>Custom colour</option>` : ""}</select>`)}`
@@ -426,6 +430,10 @@
           + P.end;
         drawColourCrops(set, ph);   // (Phase 4b: the photo's cheek, hair and eye beside the chosen colours)
         paintHand(set, ph);   // (16 Dec 2026: their face, for placing marks by hand)
+        set.querySelector("#scPhFace")?.addEventListener("change", e => { const k = +e.target.value; if (k === ph.pick || !ph.faces?.[k]) return; ph.pick = k; ph.spec = ph.spec ? {...ph.spec, name: ph.spec.name} : null; run(); });
+        if (keep && !set.contains(document.activeElement)) set.querySelector(keep)?.focus({preventScroll: true});
+        const goGame = ph.goGame && ph.game?.recs && set.querySelector("#scPhGameGo");
+        if (goGame) { ph.goGame = false; goGame.scrollIntoView({block: "center"}); goGame.focus({preventScroll: true}); }
         if (ph.handFocus) { ph.handFocus = false; set.querySelector("#scPhHandCv")?.focus(); }
         steps();
       };
@@ -1067,7 +1075,7 @@
             ph.browRead = br;
             if (br && !ph.spec.cmk?.brows) ph.spec.brow = br.brow;
           }
-          prog.textContent = (ph.faces.length > 1 ? `${ph.faces.length} faces found: click another on the photo to use it. ` : "")
+          prog.textContent = (ph.faces.length > 1 ? `${ph.faces.length} faces found: choose another under Face, or click it on the photo. ` : "")
             + (col.grey && ph.age !== "Elder" && box.querySelector("#scPhAge") ? "The hair looks grey: choose Elder under Age for an older face and grey hair." : "Change anything in the settings.");
           settings(); show();
         } catch (e) {
@@ -1163,7 +1171,7 @@
       };
       const addMore = async files => {
         const room = 5 - (ph.more || []).length;
-        if (room <= 0) return toast("Five more photos at most: remove one first.", true);
+        if (room <= 0) return toast("Five more photos at most: remove one first.");
         let added = 0;
         for (const f of [...files].slice(0, room)) {
           if (f.size > 25e6 || /\.(heic|heif)$/i.test(f.name) || /hei[cf]/i.test(f.type)) { toast(`Couldn't use ${f.name}: try a JPEG or PNG under 25 MB.`, true); continue; }

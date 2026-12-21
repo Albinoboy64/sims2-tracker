@@ -226,6 +226,14 @@ silver dark light toxic rose and with""".split()), key=len, reverse=True)
 CLOTHES_START = re.compile(r"^([pctyae])([mfu])(body|top|bottom)?")
 HAIR_COLOURS = ("black", "brown", "blond", "red", "grey")
 AGE_WORD = {"p": "toddler ", "c": "child ", "t": "teen ", "e": "elder "}   # (the first letter of a part's name; adults say nothing)
+# (8.35) who a part is for, as a player says it: "toddlers", "teen girls", "elder men"; was "toddler everyone"
+_WHO = {"p": ("toddlers", "toddler girls", "toddler boys"), "c": ("children", "girls", "boys"), "t": ("teens", "teen girls", "teen boys"),
+        "e": ("elders", "elder women", "elder men"), "": ("everyone", "women", "men")}
+
+
+def who_for(age, sex):
+    """age: a part name's first letter (p, c, t, e; anything else is an adult); sex: "f", "m" or anything else."""
+    return _WHO.get(age if age in AGE_WORD else "", _WHO[""])[{"f": 1, "m": 2}.get(sex, 0)]
 HAT_HAIR = re.compile(r"^([pctyae])([mfu])hairhat(?!.*_clone$)(.+)$")
 # (stage 2) words in the names of the game's make-up, brows and facial hair, with the clothes' colours
 MAKEUP_WORDS = sorted(set(CLOTHES_WORDS) | set("""eye eyeliner liner shadow eyeshadow lip lips bright bushy tweased tweezed
@@ -667,7 +675,7 @@ def make_items(h, sc, qs):
                 hair_colour = words.pop() if len(words) > 1 and words[-1] in HAIR_COLOURS else ""
                 label = ", ".join([_words(words[0]) + " hat"] + [_words(x).lower() for x in words[1:]] + ([hair_colour + " hair"] if hair_colour else []))
                 out.append({"key": k, "label": label,
-                            "who": AGE_WORD.get(m.group(1), "") + {"f": "women", "m": "men"}.get(m.group(2), "everyone"), "file": _cc_file(planner, v[1], made.downloads),
+                            "who": who_for(m.group(1), m.group(2)), "file": _cc_file(planner, v[1], made.downloads),
                             "what": "hair", "name": name})
         elif kind == "clothes":
             for k, v in planner.install.idx.get("outfits", {}).items():
@@ -675,8 +683,7 @@ def make_items(h, sc, qs):
                 if part not in CLOTHES_WORD or flags & 1 or name.startswith("casie_") or face3d.OUTFIT_BAD.search(name):
                     continue
                 m = CLOTHES_START.match(name.lower())
-                who = "%s%s" % (AGE_WORD.get(m.group(1) if m else "", ""),
-                                {1: "women", 2: "men"}.get(gender, "everyone"))
+                who = who_for(m.group(1) if m else "", {1: "f", 2: "m"}.get(gender))
                 out.append({"key": k, "label": _clothes_label(name), "who": who, "file": _cc_file(planner, v[1], made.downloads),
                             "what": CLOTHES_WORD[part], "name": name})
         elif kind == "skins":   # (Phase 4b group 3: the game's four tones, to start from; each with its face's colour)
@@ -697,7 +704,7 @@ def make_items(h, sc, qs):
         elif kind == "accessories":   # (Phase 4b: the game's glasses and jewellery)
             from studio import accessories
             for k, (_, props, _) in _accessory_source(planner, install).makeable().items():
-                who = AGE_WORD.get(str(props.get("name", ""))[:1], "") + {2: "men", 1: "women"}.get(props.get("gender"), "everyone")
+                who = who_for(str(props.get("name", ""))[:1], {1: "f", 2: "m"}.get(props.get("gender")))
                 out.append({"key": k, "label": _accessory_label(props), "who": who, "file": "", "what": accessories.kind_of(props),
                             "name": props.get("name", "")})
         elif kind in OVERLAY_KINDS:

@@ -98,6 +98,15 @@
   function wire() {
     const el = $("#studioScene");
     el.addEventListener("keydown", keys);
+    // (8.35) the Moves list plays on Play, Enter or a double-click, not on each step through it with the arrows
+    const playChosen = () => {
+      const m = $("#scMove");
+      if (!m || m.disabled) return;
+      if (!m.value) return toast("Choose a dance or move first.");
+      return m.value.startsWith("ours:") ? chooseOurDance(selSims(), m.value.slice(5)) : playMove(selSims(), m.value);
+    };
+    el.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "scMove") { e.preventDefault(); playChosen(); } });
+    el.addEventListener("dblclick", e => { if (e.target.closest?.("#scMove")) playChosen(); });
     // (0.25) kind to the PC: a playing animation or interaction stops while the page is hidden. A recording is left
     // alone (stopping it would lose it), though the browser pauses drawing while hidden, so it's best kept in view.
     if (!S.hideWired) {
@@ -186,7 +195,7 @@
         scLotTake: () => lotTake(S.lotSel), scLotDrop: () => lotDrop(S.lotSel), scLotBack: () => lotBack(), scLotHome: () => lotHome(),
         scTCam: setCamKey, scTCamDrop: dropCamKey,
         scTCamTrackOff: async () => { await change(["bg"], () => { S.scene.camtrack = null; }); timeBar(); draw(); },
-        scMoveHold: holdMove, scMoveStop: () => { if (S.playing?.gd) return gameDanceStop(); stopPlay(true); sideAndTop(); }, scMoveKeys: moveToKeys,
+        scMoveHold: holdMove, scMovePlay: playChosen, scMoveStop: () => { if (S.playing?.gd) return gameDanceStop(); stopPlay(true); sideAndTop(); }, scMoveKeys: moveToKeys,
         scGdGo: () => gameDance(), scGdStop: () => gameDanceStop(), scBringPlayed: () => bringPlayed(),
         scAnim: () => {
           S.anim = !S.anim;
@@ -259,7 +268,7 @@
       if (t.id === "scMirrorLive") { store.set("scMirrorLive", t.checked); return; }
       if (t.id === "scGdFam") { store.set("scGdFam", t.value); return right(); }   // (1.05)
       if (t.id === "scGdSkill") { store.set(gdFam().skill === "own" ? "scGdOwn" : "scGdSkill", t.value === "save" ? "save" : +t.value); return; }
-      if (t.id === "scMove" && t.value) return t.value.startsWith("ours:") ? chooseOurDance(si, t.value.slice(5)) : playMove(si, t.value);
+      if (t.id === "scMove") return;   // (8.35: played on Play, Enter or a double-click)
       if (t.id === "scTLen" || t.id === "scTLoop" || t.id === "scTAlive") {
         await change(["bg"], () => {
           const T = tl();
@@ -592,12 +601,14 @@
                   ["P (on a hand or foot)", "Pin it while you pose the rest"], ["Shift+drag or the wheel (on a hand or foot)", "Nearer or further away"],
                   ["Shift+click", "Select several"], ["Double-click", "Centre on a Sim or piece"], ["?", "This list"]];
     dialog("Keys and help", hintMore("Select a Sim or a piece in the picture or in In the scene, and the panel's tabs change it.",
-        "Add Sims, pets and furniture with Add… in In the scene. The panel's tabs pose them, change their faces and looks, or make them dance; Save picture keeps a picture or a video, and File saves the scene.")
+        "Add Sims, pets and furniture with Add… in the In the scene menu. The panel's tabs pose them, change their faces and looks, or make them dance; Save picture keeps a picture or a video, and File saves the scene.")
       + `<table class="sc-keys"><tbody>${rows.map(([k, w]) => `<tr><th scope="row"><kbd>${esc(k)}</kbd></th><td>${esc(w)}</td></tr>`).join("")}</tbody></table>`
       + `<details class="sc-about"><summary>About Studio${Studio.version ? " " + esc(Studio.version) : ""}</summary><div id="scDisk"></div><div id="scNews"><p class="hint">Loading…</p></div></details>`, box => {
       // (0.25) what Studio keeps in the tracker's data folder, with Clear for what's safe to let go
       const mb = n => n < 1e6 ? `${(n > 0 ? Math.max(1, Math.round(n / 1e3)) : 0).toLocaleString("en-GB")} KB` : `${(n / 1e6).toLocaleString("en-GB", {maximumFractionDigits: 1})} MB`;
       const CLEARS = {removed: "Clear", pictures: "Clear unused", videos: "Clear"};
+      const unsure = b => { clearTimeout(b.unsure); if (b.dataset.sure) { delete b.dataset.sure; b.textContent = CLEARS[b.dataset.scClear]; } };
+      box.querySelector(".sc-about").addEventListener("toggle", e => { if (!e.target.open) box.querySelectorAll("[data-sc-clear]").forEach(unsure); });
       const disk = u => {
         const el = box.querySelector("#scDisk");
         if (!el || !u?.parts) return;
@@ -607,7 +618,12 @@
         el.querySelectorAll("[data-sc-clear]").forEach(b => b.onclick = async () => {
           const what = b.dataset.scClear;
           // (deleted scenes go for good: a second click says so first)
-          if (what === "removed" && !b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Clear for good? They can't be put back"; return; }
+          if (what === "removed" && !b.dataset.sure) {
+            b.dataset.sure = "1"; b.textContent = "Clear for good? They can't be put back";
+            b.unsure = setTimeout(() => unsure(b), 5000);   // (8.35: not left armed)
+            return;
+          }
+          clearTimeout(b.unsure);
           b.disabled = true;
           // (pictures: the scene as it is now is kept first, and anything the scene or its Undo names stays)
           let keep = [];
@@ -637,7 +653,7 @@
     if (e.key === "Escape") {
       e.preventDefault();
       if (typing && !dlg) { t.blur(); $("#scCv")?.focus({preventScroll: true}); return; }   // (0.74: Esc leaves a text box, as anywhere else; it doesn't close Scene)
-      if (dlg) return closeDialog();
+      if (dlg) return closeAsked();   // (8.35: the photo window asks first if its Sim isn't saved)
       if (S.menu) { const m = S.menu; S.menu = ""; sideAndTop(); $(`#${m}`)?.focus({preventScroll: true}); return; }
       if (S.joint && gizmoJoint()) { S.joint = ""; $("#scCv")?.focus({preventScroll: true}); return sideAndTop(); }
       if (S.sel.length) { S.sel = []; return sideAndTop(); }
@@ -673,7 +689,7 @@
   };
   // a key pressed with the focus outside Scene (on the page behind, or nowhere): handled as Scene's, never the page's
   const outside = e => {
-    if (!S.open || $("#studioScene")?.contains(e.target) || e.target.closest?.("#toast, #studioMaker, #studioLots")) return;   // (Make for the game and the Lot maker, over Scene, have their own keys)
+    if (!S.open || $("#studioScene")?.contains(e.target) || e.target.closest?.("#toast, #studioMaker, #studioLots, #ask")) return;   // (Make for the game and the Lot maker, over Scene, have their own keys)
     e.stopPropagation();
     if (e.key === "Tab") { e.preventDefault(); $("#scCv")?.focus(); return; }
     keys(e);

@@ -110,12 +110,13 @@
       photoSims(true).then(l => {
         const ps = l.find(x => x.id === what.photo);
         if (!ps) return toast("Couldn't open that photo Sim: it isn't there any more. Try again.", true);
+        PH.goGame = !!what.game;   // (8.35: taken there once In the game is drawn, not after a guessed 400 ms)
         photoDialog(ps);
-        if (what.game) setTimeout(() => document.querySelector("#scPhGameGo")?.scrollIntoView({block: "center"}), 400);
       }).catch(er => toast(`Couldn't open that photo Sim: ${why(er)}. Try again.`, true));
     }
   }
   async function close() {
+    if (S.open && STORY.shots.length) toast(STORY.shots.length === 1 ? "The story page's shot wasn't saved." : `The story page's ${STORY.shots.length} shots weren't saved.`);   // (8.35)
     STORY.shots = []; STORY.title = "";   // (0.36: the story page's shots last while Scene is open)
     if (S.kidPairs === false) S.kidPairs = null;   // (0.37: the interaction lists asked for again next time)
     if (!S.open) return;
