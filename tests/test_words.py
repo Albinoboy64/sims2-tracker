@@ -31,6 +31,16 @@ class PageWordsTests(unittest.TestCase):
                 with self.subTest(part=rel):
                     self.assertIn(f.read(), self.page)
 
+    def test_no_pointers_to_places_that_are_gone(self):
+        """(8.37) Text that sent players to a tab, list or button that no longer exists, or by an old name."""
+        with open(os.path.join(server.HERE, "studio", "web", "shell.js"), encoding="utf-8") as f:
+            studio = f.read()
+        for gone in ("Guides → Checklists", "Studio's Made items", "Start Studio (test)", "passed a test in the game itself",
+                     "<b>Set the scale</b>", "<b>Room size</b> (Snug", "the Downloads check's extra tools"):
+            with self.subTest(gone=gone):
+                self.assertNotIn(gone, self.page)
+                self.assertNotIn(gone, studio)
+
     def test_tooltips_are_twelve_words_or_fewer(self):
         """(Phase 7) Every tooltip in the page and Studio's scripts, a ${...} part counting as one word. Two of the
         Lot maker's had 13 and 14."""

@@ -495,7 +495,7 @@ function todayStartHtml() {
     + step(looked, "Look at your Sims", `<button class="btn small" type="button" data-today-start="sims">Sims</button>`)
     + step(backed, "Back up this neighbourhood", `<button class="btn small" type="button" data-today-start="backup">Back up now</button>`)
     + step(toured, "Have a short look round", `<button class="btn small" type="button" data-today-start="tour">Take the tour</button>`)
-    + `</ol><p class="hint">Studio, the Downloads check's extra tools and the rest are under More tools in the side bar when you want them.</p>`
+    + `</ol><p class="hint">Studio, Game stability, Changes to your game and the rest are under More tools in the side bar when you want them.</p>`
     + `<div class="today-acts"><button class="btn link small" type="button" data-today-start-close>Close this</button></div>`;
 }
 /* Your challenge: the up-next household's challenge (or the first one running here), its score and its counts. */

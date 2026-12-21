@@ -121,7 +121,7 @@
     {id: "maker", part: "maker", t: "How do I make new colours for the game?", b: `
       <p>Open <b>Make for the game</b> in the side bar and choose what to make: hair, clothes, furniture, make-up, brows and beards, eye colours, glasses and jewellery, skin tones, paintings, walls and floors, and hairstyles from a photo Sim. Pick the game's own item to start from, change its colours, and watch it in 3D as you go.</p>
       <p><b>Start from</b> has the game's own items, your Downloads, a Sim in Scene, a photo Sim or a photo; type in <b>Find</b> to narrow the list. Under <b>Change it</b>, choose the colour and how it's laid on (even, streaks, ombré or tips), take a colour from a photo, or add a pattern. <b>Front</b>, <b>Side</b>, <b>Back</b> and <b>Turn round</b> turn the preview, and the age buttons show it on each age. The <b>In the game</b> tab says where it will show up in the game.</p>
-      <p>Tables from sizes and decor from a photo are made and checked here, but, as their cards say, they can't go in the game until they've passed a test in the game itself.</p>`},
+      <p>Tables from sizes and decor from a photo are made here too, and go in the game the same way.</p>`},
     {id: "maker-paint", part: "maker", t: "How do I put my own picture or painting on something?", b: `
       <p>In Make for the game, under <b>Your own picture</b>, press <b>Choose a picture…</b>, then set its size, position and how see-through it is. For a painting, choose one of the game's paintings and put your photo in its frame.</p>
       <p><b>Paint by hand</b> → <b>Paint on its picture</b> lets you paint straight onto the texture with a brush, with <b>Rub out</b> and <b>Clear the painting</b>. Walls and floors can keep the game's light and shade under your picture.</p>`},
@@ -142,8 +142,8 @@
       <p>In the builder, pick a tool in the bar above the plan: <b>Room</b>, <b>Wall</b>, <b>Floor</b>, <b>Paint</b>, <b>Roof</b>, <b>Things</b> or <b>Erase</b>, and draw on the plan. <b>Ground floor</b> and <b>Upstairs</b> switch storey; <b>Undo</b>, <b>Redo</b> and <b>Clear</b> are beside them.</p>
       <p>Under <b>Build with</b>, choose the walls and floor to draw with (from your game), a <b>Room size</b> such as a double bedroom or kitchen (or drag to size), a <b>Roof shape</b> and its covering; the game keeps one roof covering for the whole lot. <b>Things</b> places doors, windows and furniture copied from the game's own lots (R turns them). Ground that's too steep shows darker inside a dashed line; gentler slopes are levelled under what you build. <b>The lot so far</b> shows the build cost, a walk check, room checks and how much game memory it adds. <b>Show in 3D</b> draws it to turn round (the first time takes a few minutes).</p>`},
     {id: "lots-plan", part: "lots", t: "How do I build from a floor plan or a real building?", b: `
-      <p><b>From a floor plan</b>: choose the plan picture, then follow the steps along the top (Scale, Inside walls, Outside, Decorate, Furnish). <b>Find the scale</b> reads room sizes printed on the plan, or <b>Set the scale</b> by a length you know; <b>Trace walls</b> puts walls on the lines.</p>
-      <p><b>From a real building</b>: type a place (a position, or a map link) and press <b>Find buildings</b>, pick one and <b>Build it</b>. Its outline and storeys come from OpenStreetMap; Find buildings sends only the position you typed. <b>Open a map file…</b> uses one you saved from openstreetmap.org instead, without going online. Up to two storeys are built. A photo of the front can place its windows and doors. <b>Room size</b> (Snug, Like the game, Roomy or Life size) sets how many tiles a metre; plans and pictures stay on this PC.</p>`},
+      <p><b>From a floor plan</b>: choose the plan picture, then follow the steps along the top (Scale, Inside walls, Outside, Decorate, Furnish). <b>Find the scale</b> reads room sizes printed on the plan, or <b>Mark a length…</b> you know; <b>Trace walls</b> puts walls on the lines.</p>
+      <p><b>From a real building</b>: type a place (a position, or a map link) and press <b>Find buildings</b>, pick one and <b>Build it</b>. Its outline and storeys come from OpenStreetMap; Find buildings sends only the position you typed. <b>Open a map file…</b> uses one you saved from openstreetmap.org instead, without going online. Up to two storeys are built. A photo of the front can place its windows and doors. <b>Scale</b> (Snug, Like the game, Roomy or Life size) sets how many tiles a metre; plans and pictures stay on this PC.</p>`},
     {id: "lots-photos", part: "lots", t: "How do I match walls and floors to a photo or scan of a room?", b: `
       <p>Choose <b>From your photos</b> and <b>Open a photo or video…</b>, pick <b>Walls</b> or <b>Floors</b>, and click the photo: the Lot maker finds the nearest of your game's walls or floors. From a video, pick a frame first.</p>
       <p><b>Open a room scan…</b> takes a room scan saved as JSON (such as an iPhone's RoomPlan); pick several rooms of one home to put them together.</p>`},
@@ -817,7 +817,7 @@
   api("/api/studio/info").then(r => {
     Studio.version = r.version;
     if (r.version && r.version !== PAGE_VERSION)
-      toast("Studio was updated while it was open: close Start Studio (test) and start it again, or videos and photos may not open.", true);
+      toast("Studio was updated while it was open: close the tracker and start it again, or videos and photos may not open.", true);
   }).catch(() => {});
   if (panel?.kind === "faces" || panel?.kind === "baby") renderPanel();   // (already open when this arrived)
   syncRail();

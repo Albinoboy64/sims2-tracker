@@ -1855,7 +1855,7 @@
       if (ds.lmFac) { F.mode = ds.lmFac; F.say = ""; return draw(); }
       if (ds.lmStart === "empty" || ds.lmStart === "plan" || ds.lmStart === "photos") {
         const pick = ds.lmStart === "plan";
-        L.start = "empty"; L.err = ""; L.check = null; L.picture = ""; L.planId = "";   // (a new lot: kept as one of its own)
+        L.start = pick ? "plan" : "empty"; L.err = ""; L.check = null; L.picture = ""; L.planId = "";   // (a new lot: kept as one of its own; 8.36: a floor plan keeps its steps)
         const first = L.sizes.find(s => s.kind === L.kind && s.width === 30 && s.depth === 30) || L.sizes.find(s => s.kind === L.kind);
         L.step = pick ? "scale" : "";
         if (first) { choose(first.width, first.depth); if (pick) $l("#lmGuideFile")?.click(); if (ds.lmStart === "photos") { $l("#lmRoomOpen")?.scrollIntoView({block: "center"}); $l("#lmRoomOpen")?.focus(); } return; }

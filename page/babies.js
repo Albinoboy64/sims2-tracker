@@ -401,7 +401,7 @@ function babyFactsHtml(a, b) {
   facts.push(`<li><b>Personality:</b> random at birth: the game doesn't pass personality down.</li>`);
   facts.push(`<li><b>As a baby:</b> every newborn in the game has the same baby face; babies differ only in skin, eyes and (hidden under the cap) hair colour. The face parts show from toddler on.</li>`);
   return `<ul class="babies">${facts.join("")}</ul>`
-    + `<p class="hint" style="margin:0">Tip: eating cheesecake once pregnant is widely reported to give twins (Open for Business). See Guides → Checklists.</p>`;
+    + `<p class="hint" style="margin:0">Tip: eating cheesecake once pregnant is widely reported to give twins (Open for Business).</p>`;
 }
 /* ---- First-Born Syndrome: is a fix installed in the game? (gamemods.py: it only lists the game's program folder)
    Without a fix the game restarts its genetics dice at every load, so the first baby born in each play session

@@ -1918,6 +1918,18 @@
       await until(() => !q("#studioLots"), "Escape closes the Lot maker, not Scene under it");
       ok(sceneOpen(), "Scene stays open");
     });
+    await check("8.36 review K10: From a floor plan starts with its steps", async () => {
+      q("#lotMakerBtn").click();
+      await until(() => q("#studioLots") && StudioLots.state.loaded, "the Lot maker");
+      Object.assign(StudioLots.state, {sizes: [{kind: "home", width: 30, depth: 30}], walls: [{guid: "2cd905d3", name: "Paint", cost: 5}],
+                                       floors: [{guid: "8d5b8978", name: "Carpet", cost: 3}], wall: "2cd905d3", floor: "8d5b8978", roofCovers: [], tested: false});
+      q('#studioLots [data-lm-start="plan"]').click();
+      await until(() => q("#lmPlan") && StudioLots.state.pt, "the plan");
+      eq(StudioLots.state.start, "plan", "the lot remembers it was started from a floor plan");
+      eq(qa("#studioLots [data-lm-step]").map(b => b.textContent), ["1. Scale", "2. Inside walls", "3. Outside", "4. Decorate", "5. Furnish"], "the steps strip shows");
+      key("Escape", q("#lmClose"));
+      await until(() => !q("#studioLots"), "Escape closes the Lot maker");
+    });
     await check("audit 20 Dec: the Lot maker keeps the last change on All ways to start, and Carry on never asks to start again", async () => {
       q("#lotMakerBtn").click();
       await until(() => q("#studioLots") && StudioLots.state.loaded, "the Lot maker");
