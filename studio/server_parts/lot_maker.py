@@ -101,9 +101,11 @@ def _lot_coverings(install):
             for e in pk.of_type(coverings.COVER):
                 props = coverings.entry_props(pk.data(e))
                 if props and props.get("showincatalog", 1) and not props.get("deprecated", 0):
-                    cost = props.get("cost", 0)
-                    out[coverings.kind_of(props)].setdefault("%08x" % props["guid"], (str(props.get("name") or "").strip() or "%08x" % props["guid"],
-                                                                                    cost if isinstance(cost, int) and 0 <= cost <= 100000 else 0))
+                    cost, sub = props.get("cost", 0), str(props.get("subsort") or "").strip().lower()
+                    kind = coverings.kind_of(props)
+                    out[kind].setdefault("%08x" % props["guid"], (str(props.get("name") or "").strip() or "%08x" % props["guid"],
+                                                                 cost if isinstance(cost, int) and 0 <= cost <= 100000 else 0,
+                                                                 sub if sub in coverings.SUBSORTS.get(kind, ()) else "other"))
             for e in pk.of_type(LOT_ROOF_ENTRY):
                 try:
                     props = {k.lower(): v for k, v in cc_check.read_cpf(pk.data(e), "catalogue entry").items()}
@@ -111,12 +113,13 @@ def _lot_coverings(install):
                     continue
                 if str(props.get("type", "")).lower() == "roof" and isinstance(props.get("guid"), int) and 0 < props["guid"] <= 0xFFFFFFFF \
                         and props.get("showincatalog", 1) and not props.get("deprecated", 0):
-                    out["roof"].setdefault("%08x" % props["guid"], (str(props.get("name") or "").strip() or "%08x" % props["guid"], None))
+                    out["roof"].setdefault("%08x" % props["guid"], (str(props.get("name") or "").strip() or "%08x" % props["guid"], None, None))
         except (OSError, ValueError, struct.error, dbpf.Damaged):
             continue
     got = {}
     for k, v in out.items():
-        rows = sorted(({"guid": g, "name": n, **({} if c is None else {"cost": c})} for g, (n, c) in v.items()), key=lambda r: (r["name"].lower(), r["guid"]))
+        rows = sorted(({"guid": g, "name": n, **({} if c is None else {"cost": c}), **({} if sub is None else {"group": sub})}   # (8.37, item 42: the game's own groups)
+                       for g, (n, c, sub) in v.items()), key=lambda r: (r["name"].lower(), r["guid"]))
         seen = {}
         for r in rows:   # (one name for several colours: numbered, so the list tells them apart)
             seen[r["name"]] = seen.get(r["name"], 0) + 1

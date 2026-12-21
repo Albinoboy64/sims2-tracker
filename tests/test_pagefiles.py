@@ -34,6 +34,10 @@ class PutTogether(TempCase):
         self.write("scene.js", b"(() => {\n// include scene/a.js\n})();\n")
         self.assertEqual(pagefiles.page_bytes(self.tmp, "scene.js"), b"(() => {\n  const a = 1;\n})();\n")
         self.assertEqual(pagefiles.where(self.tmp, 2, "scene.js"), "scene/a.js line 1")
+        # (8.37) the Lot maker's script the same way, its parts in lotmaker/
+        self.write("lotmaker/b.js", b"  const b = 2;\n")
+        self.write("lotmaker.js", b"(() => {\n// include lotmaker/b.js\n})();\n")
+        self.assertEqual(pagefiles.page_bytes(self.tmp, "lotmaker.js"), b"(() => {\n  const b = 2;\n})();\n")
 
     def test_a_page_errors_places_name_their_own_files(self):
         """(8.34) tracker.log's page errors: the put-together page's line numbers become each part's own."""

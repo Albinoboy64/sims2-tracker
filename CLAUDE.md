@@ -408,6 +408,8 @@ Before each release (end-of-work plan, phase 4; release.py takes the PC's heavy 
   - the tracker page: a new file in `page/`, with a line `<!-- include page/<name>.js -->` in `index.html` where
     it belongs (`pagefiles.py` puts the page together; the browser still gets one page and one script);
   - Scene: a new file in `studio/web/scene/`, with a line `// include scene/<name>.js` in `studio/web/scene.js`;
+  - the Lot maker: a new file in `studio/web/lotmaker/`, with a line `// include lotmaker/<name>.js` in
+    `studio/web/lotmaker.js` (parts share its closure);
   - anything else: a new module, added to `APP_FILES` in `tools/build_portable.py` if the player's copy needs it.
 - Anything that reads the page's or Scene's text (tests, tools, the phone view) reads it put together, through
   `pagefiles.page_text()`, never `index.html` or `scene.js` alone.

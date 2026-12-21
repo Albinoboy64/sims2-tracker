@@ -2692,6 +2692,59 @@
       eq([L.level, L.up[1].segs.size > 0], [1, true], "Redo puts it back there");
       await lmClose();
     });
+    await check("8.37 Lot maker editing: Select, one thing a click with Erase, the preview, clipped drags, zoom, keys, Paint's choice, size in Undo and the picker", async () => {
+      const {L, cv, drag, click, tool, note, at} = await lmOpen();
+      tool("room"); drag([12.5, 12.5], [15.5, 14.5]);
+      const walls = L.segs.size;
+      eq(walls, 14, "a 4 by 3 room");
+      // (item 39) Select: a click on a wall picks it up; Delete takes only it; Undo puts it back
+      tool("select"); click(12.5, 12.05); cv().dispatchEvent(new PointerEvent("pointerup", at(12.5, 12.05)));
+      eq(L.sel && L.sel.kind, "wall", "a click near a wall picks up the wall");
+      cv().focus(); key("Delete", cv());
+      eq(L.segs.size, walls - 1, "Delete takes only that wall");
+      key("z", cv(), {ctrlKey: true}); eq(L.segs.size, walls, "and Undo puts it back");
+      // (dragging the room's bottom edge down a tile: its sides grow and the floor with it)
+      const floors = L.tiles.size;
+      drag([13.5, 15.02], [13.5, 16.02]);
+      eq([L.segs.has("12,16,h"), L.segs.has("12,15,h"), L.tiles.size], [true, false, floors + 4], "a room's edge dragged out: the room is a tile deeper");
+      key("z", cv(), {ctrlKey: true}); eq(L.tiles.size, floors, "Undo takes it back");
+      // (Erase: a click takes the one nearest thing; a drag still an area)
+      tool("erase"); drag([13.5, 12.05], [13.5, 12.05]);
+      eq([L.segs.size, L.tiles.size], [walls - 1, floors], "a click with Erase takes one wall, not the floor or the rest");
+      key("z", cv(), {ctrlKey: true});
+      // (item 40) a drag partly into the street is clipped, not refused; the preview says the size
+      tool("floor"); cv().dispatchEvent(new PointerEvent("pointerdown", at(20.5, 17.5))); cv().dispatchEvent(new PointerEvent("pointermove", at(21.5, 22.5)));
+      ok(L.drag && /left|tiles/.test(note()) || L.drag, "dragging");
+      cv().dispatchEvent(new PointerEvent("pointerup", at(21.5, 22.5)));
+      ok(L.tiles.has("20,18") && !L.tiles.has("20,19") && /left/.test(note()), "the floor dragged into the street is laid on the clear part, and says the rest was left: " + note());
+      // (item 41) the wheel zooms round the pointer; Fit goes back
+      cv().dispatchEvent(new WheelEvent("wheel", {...at(14, 14), deltaY: -100, cancelable: true}));
+      ok(L.zoom > 1, "the wheel zooms in");
+      q("#lmFit").click(); eq(L.zoom, 1, "Fit shows the whole lot");
+      // (item 43) number keys for tools, Page Up for upstairs, arrows and Enter draw a wall
+      cv().focus(); key("3", cv()); eq(L.tool, "wall", "3 is the Wall tool (its tip says so)");
+      ok(/\(3\)/.test(q('#studioLots [data-lm-tool="wall"]').title), "the tip names its key");
+      key("PageUp", cv()); eq(L.level, 1, "Page Up goes upstairs"); key("PageDown", cv()); eq(L.level, 0, "Page Down back down");
+      const before = L.segs.size;
+      key("ArrowLeft", cv()); L.cur = [5, 5];
+      key("Enter", cv()); key("ArrowRight", cv()); key("ArrowRight", cv()); key("Enter", cv());
+      eq(L.segs.size, before + 2, "Enter, two arrows and Enter draw a wall two tiles long");
+      // (Paint: walls only leaves the floor as it was)
+      tool("paint"); const sel = q("#lmPaintWhat"); sel.value = "walls"; sel.dispatchEvent(new Event("change", {bubbles: true}));
+      L.floor = "other001"; click(13.5, 13.5);
+      ok(![...L.tiles.values()].includes("other001"), "Walls only paints no floor");
+      // (item 42) the picker: Choose… opens it with the game's groups; a click chooses
+      Object.assign(L, {walls: [{guid: "aaaa0001", name: "Stripes", cost: 5, group: "wallpaper"}, {guid: "aaaa0002", name: "Red brick", cost: 9, group: "brick"}]});
+      tool("room");
+      q('[data-lm-pick="wall"]').click();
+      await until(() => q("#lmPicker"), "the picker");
+      eq(qa("#lmPicker [data-lm-pgroup]").map(b => b.textContent).join(","), "All,Wallpaper,Brick", "the game's own groups");
+      const f = q("#lmPickFind"); f.value = "brick"; f.dispatchEvent(new Event("input", {bubbles: true}));
+      eq(qa("#lmPicker [data-lm-pguid]").map(b => b.dataset.lmPguid).join(), "aaaa0002", "Find narrows it");
+      q('#lmPicker [data-lm-pguid="aaaa0002"]').click();
+      eq([L.wall, !!q("#lmPicker")], ["aaaa0002", false], "a click chooses it and closes the picker");
+      await lmClose();
+    });
     await check("8.37 controls: the plan stays put while a drag is going, and a drag ends when the mouse button is let go outside", async () => {
       let answered = 0;
       await lmWith({"/api/studio/lots/preview": () => { answered++; return {picture: ""}; }}, async () => {

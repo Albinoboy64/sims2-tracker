@@ -1093,6 +1093,13 @@ Studio's side bar) builds lots for the game's lot bin. Its tools for bringing in
 plan, photo or scan, and a family and a Sims2Pack, are folded until you open them; a
 floor plan picture and its scale are kept with the lot (in this browser) and come back
 with Carry on.
+On the plan, **Select** picks up a wall, door, window, thing or roof to drag, turn (R)
+or take away (Delete); dragging a room's wall moves that side of the room, and a click
+with **Erase** takes just the one thing under it. The plan shows what a drag will make
+and its size, and why before you let go if it won't be allowed; the mouse wheel zooms
+and the middle button (or Space) moves the view. Walls and floors can be chosen from a
+picker with pictures, in the game's own groups. The keyboard works too: number keys
+for tools, Page Up and Page Down for storeys, arrows and Enter to draw.
 **Make for the game** is grouped into A Sim's looks, Clothes, Homes, and Sims and
 sound; each kind says if it still needs a check in the game, and a
 new look can go straight onto a photo Sim with **Use on a photo Sim**. Its Start

@@ -5361,14 +5361,14 @@ class StudioRoutes(TempCase):
         install = os.path.join(self.data, "cov install")
         os.makedirs(os.path.join(install, "Base", "TSData", "Res", "Catalog", "Materials"))
 
-        def entry(kind, guid, name, shown=1, old=0, cost=0):
+        def entry(kind, guid, name, shown=1, old=0, cost=0, sub=""):
             v = {k: 0 for k in coverings.ENTRY_KEYS}
             v.update({k: "" for k, t in coverings.ENTRY_KIND.items() if t == coverings.TEXT})
-            v.update(type=kind, guid=guid, name=name, showincatalog=shown, deprecated=old, material="m_%x" % guid, cost=cost)
+            v.update(type=kind, guid=guid, name=name, showincatalog=shown, deprecated=old, material="m_%x" % guid, cost=cost, subsort=sub)
             return (coverings.COVER, 0x1C050000, guid, 0, coverings.entry_xml(v))
         with open(os.path.join(install, "Base", "TSData", "Res", "Catalog", "Materials", "c.package"), "wb") as f:
             f.write(dbpf_write.package_bytes([entry("floor", 0x30, "Olding Linoleum"), entry("floor", 0x20, "Olding Linoleum"),
-                                              entry("floor", 0x10, "Carpet", cost=3), entry("wall", 0x40, '"Paste" Paint', cost=7),
+                                              entry("floor", 0x10, "Carpet", cost=3, sub="carpet"), entry("wall", 0x40, '"Paste" Paint', cost=7, sub="paint"),
                                               entry("wall", 0x50, "Hidden", shown=0), entry("wall", 0x60, "Old", old=1)]))
         T, U = 0x0B8BEA18, 0xEB61E4F7   # (text, number)
         roof = lambda guid, name, shown=1, kind="roof": (studio.LOT_ROOF_ENTRY, 0x1C050000, guid, 0, recolour.cpf_bytes(
@@ -5378,9 +5378,9 @@ class StudioRoutes(TempCase):
             f.write(dbpf_write.package_bytes([roof(0x70, "Gray Slate"), roof(0x80, "Hidden", shown=0), roof(0x90, "Not a roof", kind="wall")]))
         got = studio._lot_coverings(install)
         self.assertEqual(got["roofs"], [{"guid": "00000070", "name": "Gray Slate"}])
-        self.assertEqual(got["floors"], [{"guid": "00000010", "name": "Carpet", "cost": 3}, {"guid": "00000020", "name": "Olding Linoleum", "cost": 0},
-                                         {"guid": "00000030", "name": "Olding Linoleum 2", "cost": 0}])
-        self.assertEqual(got["walls"], [{"guid": "00000040", "name": '"Paste" Paint', "cost": 7}])   # (each with its price, r17 Q2)
+        self.assertEqual(got["floors"], [{"guid": "00000010", "name": "Carpet", "cost": 3, "group": "carpet"}, {"guid": "00000020", "name": "Olding Linoleum", "cost": 0, "group": "other"},
+                                         {"guid": "00000030", "name": "Olding Linoleum 2", "cost": 0, "group": "other"}])   # (8.37, item 42: with the game's own group)
+        self.assertEqual(got["walls"], [{"guid": "00000040", "name": '"Paste" Paint', "cost": 7, "group": "paint"}])   # (each with its price, r17 Q2)
         self.assertEqual(studio._lot_coverings(os.path.join(self.data, "none")), {"walls": [], "floors": [], "roofs": []})
 
     def test_photo_sims_wearing_a_downloads_file(self):

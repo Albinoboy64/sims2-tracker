@@ -74,8 +74,9 @@
     const body = $l("#lmBody"), was = focusKey(document.activeElement), home0 = !L.start;
     const scrolls = [...body.querySelectorAll(SCROLLERS)].map(el => [el.className, el.scrollTop]);
     const caret = was && typeof was.a.selectionStart === "number" ? [was.a.selectionStart, was.a.selectionEnd] : null;
+    const pw = $l("#lmPlanWrap"), pws = pw ? [pw.scrollLeft, pw.scrollTop] : null;   // (8.37, item 41: a zoomed plan stays where it was)
     body.innerHTML = L.start ? main() : home();
-    if (L.start) { plan(); attach3d(); buildingMap(); facadeDraw(); roomDraw(); } else attachHist();
+    if (L.start) { plan(); attach3d(); buildingMap(); facadeDraw(); roomDraw(); if (pws && $l("#lmPlanWrap")) [$l("#lmPlanWrap").scrollLeft, $l("#lmPlanWrap").scrollTop] = pws; if (PK.for) pickerDraw(); } else attachHist();
     const now = [...body.querySelectorAll(SCROLLERS)];
     if (now.length === scrolls.length && home0 === !L.start) now.forEach((el, i) => { if (el.className === scrolls[i][0]) el.scrollTop = scrolls[i][1]; });
     if (was && !was.a.isConnected) {
@@ -359,8 +360,8 @@
       + `<h4>Build with</h4>`
       + `<label class="lm-field">Room size <select id="lmRoomSize"><option value="">Drag to size</option>${ROOM_SIZES.map(([n, w, d], i) => `<option value="${i}"${L.roomSize === String(i) ? " selected" : ""}>${n}, ${w} × ${d} m</option>`).join("")}<option value="own"${L.roomSize === "own" ? " selected" : ""}>Your own size</option></select></label>`
       + (L.roomSize ? `<div class="lm-size2"><label class="lm-field">Across, m <input type="number" id="lmRoomW" min="1" max="${ROOM_MOST}" value="${L.rw}"></label><label class="lm-field">Down, m <input type="number" id="lmRoomD" min="1" max="${ROOM_MOST}" value="${L.rd}"></label><button type="button" class="btn small" id="lmRoomTurn" title="Swap across and down">Turn</button></div>` : "")
-      + `<label class="lm-field">Walls <select id="lmWall">${L.walls.map(r => `<option value="${r.guid}"${r.guid === L.wall ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
-      + `<label class="lm-field">Floor <select id="lmFloor">${L.floors.map(r => `<option value="${r.guid}"${r.guid === L.floor ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
+      + `<label class="lm-field">Walls <select id="lmWall">${L.walls.map(r => `<option value="${r.guid}"${r.guid === L.wall ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select>${pickBtn("wall")}</label>`
+      + `<label class="lm-field">Floor <select id="lmFloor">${L.floors.map(r => `<option value="${r.guid}"${r.guid === L.floor ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select>${pickBtn("floor")}</label>`
       + `<label class="lm-field">Roof shape <select id="lmRoofShape">${ROOF_SHAPES.map(([k, n]) => `<option value="${k}"${k === L.roofShape ? " selected" : ""}>${n}</option>`).join("")}</select></label>`
       + `<label class="lm-field">Roof <select id="lmRoof">${L.roofCovers.map(r => `<option value="${r.guid}"${r.guid === L.roof ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
       + say("From your game's catalogue. New rooms, walls and floors use these, and Paint puts them on a whole room. The game keeps one roof covering for the whole lot.")
@@ -372,7 +373,7 @@
       + `</div>`
       + `<h4>Floor plan picture</h4><div id="lmGuide">${guideText()}</div>`
       + `</details></aside>`
-      + `<section class="lm-plan">${steps()}${L.start === "building" ? buildingBox() : ""}${tools()}<canvas id="lmPlan" tabindex="0" aria-label="Plan of the lot"></canvas>`
+      + `<section class="lm-plan">${steps()}${L.start === "building" ? buildingBox() : ""}${tools()}${optionBar()}<div class="lm-planwrap" id="lmPlanWrap"><canvas id="lmPlan" tabindex="0" aria-label="Plan of the lot. Arrow keys and Enter draw; number keys choose tools"></canvas></div>`
       + `<p class="hint${L.note ? " sc-err" : ""}" id="lmPlanNote"${L.note ? ' role="alert"' : ""}>${esc(L.note || (L.w ? `${L.w} × ${L.d} tiles with the street. ${L.start === "plan" && L.step ? STEPS.find(x => x.key === L.step).hint : toolHint()}` : ""))}</p>${L.w ? view3dText() : ""}</section>`
       + `<aside class="lm-side lm-right"><h4>The lot so far</h4>`
       + `<dl class="lm-facts"><dt>Built</dt><dd id="lmBuilt">${built ? builtText(n) : "Nothing yet"}</dd><dt>Things placed</dt><dd id="lmThings">${esc(thingsText())}</dd>`
@@ -470,9 +471,9 @@
     const cv = $l("#lmPlan");
     L.sup = null;   // (what upstairs can go over, worked out again for each drawing)
     if (!cv || !L.w) return;
-    const box = cv.parentElement.getBoundingClientRect(), ratio = devicePixelRatio || 1;
+    const box = (cv.closest(".lm-plan") || cv.parentElement).getBoundingClientRect(), ratio = devicePixelRatio || 1;
     const room = Math.max(200, Math.min(box.width - 24, 900));
-    const t = Math.max(4, Math.floor(Math.min(room / (L.w + 2), (Math.max(260, innerHeight - 220)) / (L.d + 2))));
+    const t = Math.max(4, Math.floor(Math.min(room / (L.w + 2), (Math.max(260, innerHeight - 220)) / (L.d + 2)) * (L.zoom || 1)));   // (8.37, item 41: zoomed)
     const W = (L.w + 2) * t, H = (L.d + 2) * t, yard = L.d - STREET;
     cv.width = W * ratio; cv.height = H * ratio; cv.style.width = W + "px"; cv.style.height = H + "px";
     const g = cv.getContext("2d");
@@ -507,11 +508,6 @@
     g.fillStyle = "#e2dccd";
     for (const k of L.tiles.keys()) { const [x, y] = k.split(",").map(Number); g.fillRect(t + x * t, t + y * t, t, t); }
     const drag = L.drag && L.drag.now ? L.drag : null;
-    if (drag && drag.tool !== "wall" && drag.tool !== "move") {   // (the tiles being dragged across)
-      const [x0, y0, x1, y1] = rect(drag);
-      g.fillStyle = drag.tool === "erase" ? "rgba(190,60,50,.25)" : "rgba(70,110,170,.25)";
-      g.fillRect(t + x0 * t, t + y0 * t, (x1 - x0 + 1) * t, (y1 - y0 + 1) * t);
-    }
     g.strokeStyle = "#3b3a37"; g.lineWidth = Math.max(2, t / 3); g.lineCap = "square";
     g.beginPath();
     for (const k of L.segs.keys()) {
@@ -529,12 +525,9 @@
       g.stroke();
     }
     for (const r of L.roofs) if (r[5] === L.level) roofDraw(g, t, r, "rgba(150,72,52,.32)", "rgba(120,52,36,.9)");
-    if (drag && drag.tool === "wall") {
-      const [p, q] = wallLine(drag);
-      g.strokeStyle = "rgba(70,110,170,.9)"; g.beginPath(); g.moveTo(t + p[0] * t, t + p[1] * t); g.lineTo(t + q[0] * t, t + q[1] * t); g.stroke();
-    }
     g.lineCap = "butt";
     L.pt = t;
+    editDraw(g, t);   // (8.37, items 39-40: what's picked up, and what a click or drag would do)
     g.font = `${Math.max(11, Math.min(14, t * 1.5))}px system-ui, sans-serif`; g.textBaseline = "middle";
     g.fillStyle = "#f2efe6"; g.fillText("Street", t * 2, t + (L.d - STREET / 2 - 1.5) * t);
   }
@@ -631,8 +624,10 @@
     if (L.planId && !carried) keepSoon();   // (8.37: a kept lot is kept again at its new size, cleared)
   }
   function resize(w, d) {
+    const before = L.w ? save() : null;   // (8.37, item 43: a new size can be undone)
     L.w = w; L.d = d; L.ground = new Set();
-    L.up = [newStorey(), newStorey()]; L.level = 0; L.sup = null; L.roofs = []; L.things = []; L.hist = []; L.fut = []; L.note = ""; L.check = null;
+    L.up = [newStorey(), newStorey()]; L.level = 0; L.sup = null; L.roofs = []; L.things = []; L.note = ""; L.check = null; L.sel = null; L.zoom = 1;
+    if (before && before !== save()) { L.hist.push(before); L.fut = []; } else if (!before) { L.hist = []; L.fut = []; }
     draw(); preview(); later3d();
   }
 
@@ -676,9 +671,9 @@
   const STOREY_NAMES = [["Ground floor", "Build on the ground floor"], ["Upstairs", "Build the storey above, over the ground floor's rooms"]];
   function tools() {
     return `<div class="lm-tools" role="toolbar" aria-label="Build">`
-      + STOREY_NAMES.map(([n, tip], i) => `<button type="button" class="chip-btn${L.level === i ? " on" : ""}" data-lm-level="${i}" aria-pressed="${L.level === i}" title="${tip}">${n}</button>`).join("")
-      + `<span class="sc-gap"></span>${TOOLS.filter(x => !x.guide || G.img).map(x => `<button type="button" class="chip-btn${L.tool === x.key ? " on" : ""}" `
-      + `data-lm-tool="${x.key}" aria-pressed="${L.tool === x.key}" title="${esc(x.hint)}">${x.label}</button>`).join("")}<span class="sc-gap"></span>`
+      + STOREY_NAMES.map(([n, tip], i) => `<button type="button" class="chip-btn${L.level === i ? " on" : ""}" data-lm-level="${i}" aria-pressed="${L.level === i}" aria-keyshortcuts="${i ? "PageUp" : "PageDown"}" title="${tip} (${i ? "Page Up" : "Page Down"})">${n}</button>`).join("")
+      + `<span class="sc-gap"></span>${TOOLS.filter(x => !x.guide || G.img).map((x, i) => `<button type="button" class="chip-btn${L.tool === x.key ? " on" : ""}" `
+      + `data-lm-tool="${x.key}" aria-pressed="${L.tool === x.key}" aria-keyshortcuts="${i + 1}" title="${esc(x.hint)} (${i + 1})">${x.label}</button>`).join("")}<span class="sc-gap"></span>`
       + `<button type="button" class="btn small" id="lmUndoStep" title="Undo the last change to the plan"${L.hist.length ? "" : " disabled"}>Undo</button>`
       + `<button type="button" class="btn small" id="lmRedoStep" title="Redo it"${L.fut.length ? "" : " disabled"}>Redo</button>`
       + `<button type="button" class="btn small" id="lmClear" title="Take everything off the plan"${anyBuilt() ? "" : " disabled"}>Clear</button></div>`
@@ -779,6 +774,7 @@
     if (!L.open) return;
     if (r.error) { B.err = r.error; B.again = true; return draw(); }
     B.made = r; B.turn = r.turn; B.again = false;
+    const h0 = L.hist.length, built0 = L.w ? save() : null;   // (8.37, item 43: Build it is one Undo step)
     Object.assign(F, {corners: [], flat: null, boxes: [], say: "", drag: null});   // (a new front: its corners clicked again)
     L.up = [newStorey(), newStorey()]; L.roofs = []; L.things = [];   // (so choose() starts it without asking again)
     choose(r.template[0], r.template[1]);
@@ -799,6 +795,8 @@
     if (!L.name) L.name = (b.name || "").replace(/[^ -~]/g, "").trim().slice(0, 40);
     if (!L.desc) L.desc = "Outline from OpenStreetMap: (c) OpenStreetMap contributors, ODbL.";
     B.madeAt = JSON.stringify(planNow());
+    L.hist.length = Math.min(L.hist.length, h0);
+    if (built0 && built0 !== save()) { L.hist.push(built0); L.fut = []; }
     draw(); later(); keepSoon();
   }
 
@@ -1235,11 +1233,14 @@
   }
   // (8.37: with the storey it was on, so Undo and Redo show the storey they change)
   const planNow = () => [L.up.map(u => [[...u.segs], [...u.tiles]]), L.roofs, L.things];
-  const save = () => JSON.stringify([...planNow(), L.level]);
+  // (8.37, item 43: with the lot's size and where the floor plan picture sits, so Undo covers those too)
+  const save = () => JSON.stringify([...planNow(), L.level, L.w, L.d, G.img ? [G.x, G.y, G.s] : null]);
   function restore(st) {
-    const [u, r, th, lev] = JSON.parse(st);
+    const [u, r, th, lev, w, d, gd] = JSON.parse(st);
     L.up = u.map(([s, t]) => ({segs: new Map(s), tiles: new Map(t)})); L.roofs = r || []; L.things = th || []; L.sup = null;
     if (lev === 0 || lev === 1) L.level = lev;
+    if (w && d && (w !== L.w || d !== L.d)) { L.w = w; L.d = d; L.ground = new Set(); preview(); later3d(); }
+    if (gd && G.img) [G.x, G.y, G.s] = gd;
   }
   function changed(before) {
     if (before === save()) return;
@@ -1348,8 +1349,9 @@
       const [i, j] = k.split(",").map(Number);
       if (!okTile(i, j)) return "Part of that room isn't on the clear part of the plan.";
     }
-    for (const [k, r] of reg) if (r === id) L.tiles.set(k, L.floor);
-    for (const [k, s] of L.segs) {   // (each wall side that faces the room)
+    const what = L.paintWhat || "both";   // (8.37, item 43: walls and floor, walls only or floor only)
+    if (what !== "walls") for (const [k, r] of reg) if (r === id) L.tiles.set(k, L.floor);
+    if (what !== "floor") for (const [k, s] of L.segs) {   // (each wall side that faces the room)
       const [i, j, o] = k.split(","), I = +i, J = +j;
       const right = o === "h" ? reg.get(I + "," + (J - 1)) : reg.get(I + "," + J);
       const left = o === "h" ? reg.get(I + "," + J) : reg.get((I - 1) + "," + J);
@@ -1422,21 +1424,31 @@
     return {walls, floors, roofs, roof: L.roofs.length ? L.roof : "", ...(things.length ? {things} : {})};
   }
   function down(e) {
-    if (e.button !== 0 || !L.w || L.busy) return;
+    if (!L.w) return;
+    if (e.button === 1 || e.button === 0 && L.space) { e.preventDefault(); return void panStart(e); }   // (8.37, item 41: the middle button or Space pans)
+    if (e.button !== 0) return;
+    if (L.busy) { L.note = "Wait for the check to finish."; return draw(); }   // (8.37, item 43: not ignored without a word)
     const p = at(e);
+    L.kbd = false; L.hover = null;   // (the preview of where the pointer was gives way to what the click says)
     if (G.picks) {   // (8.37: while Mark a length waits, a click moves the nearer end; it never draws)
       if (G.picks.length < 2) G.picks.push(p);
       else { const d = q => Math.hypot(q[0] - p[0], q[1] - p[1]); G.picks[d(G.picks[0]) <= d(G.picks[1]) ? 0 : 1] = p; }
       return draw();
     }
-    if (L.tool === "paint") { const before = save(); L.note = paint(p); return L.note ? draw() : changed(before); }
-    if (L.tool === "things") { const before = save(); L.note = addThing(p); return L.note ? draw() : changed(before); }
-    L.drag = {tool: L.tool, from: p, now: p};
+    if (L.tool === "select") return selDown(p, e);   // (8.37, item 39)
+    if (clickAt(p, e)) return;
+    L.drag = {tool: L.tool, from: p, now: p, before: save()};
     try { e.target.setPointerCapture(e.pointerId); } catch (_) { /* (no such pointer: the drag still works inside the plan) */ }
     plan();
   }
+  function clickAt(p) {   // (the tools a click uses: Paint and Things; true when it was one)
+    if (L.tool === "paint") { const before = save(); L.note = paint(p); L.note ? draw() : changed(before); return true; }
+    if (L.tool === "things") { const before = save(); L.note = addThing(p); L.note ? draw() : changed(before); return true; }
+    return false;
+  }
   function move(e) {
-    if (!L.drag) return;
+    if (L.pan) return void panMove(e);
+    if (!L.drag) return hoverAt(at(e));   // (8.37, item 40: what a click would do, as the pointer moves)
     if (e.pointerType === "mouse" && e.buttons === 0) { L.drag = null; return plan(); }   // (8.37: let go outside the window: the drag ends)
     const was = L.drag.now;
     L.drag.now = at(e);
@@ -1444,16 +1456,29 @@
     plan();
   }
   function up(e) {
+    if (L.pan) { L.pan = null; return; }
     const d = L.drag;
     if (!d) return;
+    d.now = at(e);
+    finish(d);
+  }
+  function finish(d) {   // (a drag let go, or a keyboard drag's second Enter)
     L.sup = null;
-    L.drag = null; d.now = at(e);
-    const before = save();
-    if (d.tool === "move") return draw();
-    const r = d.tool === "room" ? addRoom(rect(d)) : d.tool === "wall" ? addWall(...wallLine(d))
-      : d.tool === "floor" ? addFloor(rect(d)) : d.tool === "roof" ? addRoof(rect(d)) : d.tool === "erase" ? erase(rect(d)) : "";
+    L.drag = null;
+    if (d.tool === "select") return selUp(d);
+    const before = d.before && d.tool === "move" ? d.before : save();
+    if (d.tool === "move") return before === save() ? draw() : changed(before);   // (8.37, item 43: moving the picture is undone too)
+    const one = d.tool === "erase" && isClick(d) && pickAt(d.from);
+    if (one) {   // (8.37, item 39: a click takes the one thing under it; on nothing, the tile as before)
+      removeOne(one); L.note = "";
+      return before === save() ? draw() : changed(before);
+    }
+    const r0 = rect(d), rr = clips(d.tool) ? clipRect(r0) : r0, cut = rr.join() !== r0.join();   // (8.37, item 40: clipped, not refused)
+    const r = d.tool === "room" ? addRoom(rr) : d.tool === "wall" ? addWall(...wallLine(d))
+      : d.tool === "floor" ? addFloor(rr) : d.tool === "roof" ? addRoof(rr) : d.tool === "erase" ? erase(rr) : "";
     L.note = typeof r === "string" ? r : r.note;
     if (L.note && !r.partial) { restore(before); return draw(); }
+    if (!L.note && cut && d.tool !== "erase") L.note = "Only the clear part of the plan was used; the rest was left.";
     if (before === save()) return draw();
     changed(before);
   }
@@ -1910,6 +1935,8 @@
     L.check = null; L.note = ""; draw(); later(); keepSoon();   // (8.37: an undo is kept like any other change)
   }
   function wire(box) {
+    editWire(box);   // (8.37, items 39-43: lotmaker/editing.js)
+    pickerWire(box);   // (8.37, item 42: lotmaker/picker.js)
     box.addEventListener("click", async e => {
       const t = e.target.closest("button");
       if (!t || t.disabled) return;
@@ -2102,12 +2129,15 @@
     if (e.key === "Tab") return trapTab(e);
     if (e.key === "Escape") {
       e.preventDefault();
-      if (L.drag) { L.drag = null; plan(); }
+      if (L.drag) { L.drag = null; L.note = ""; plan(); }
+      else if (L.sel && L.tool === "select" && e.target.id === "lmPlan") { L.sel = null; plan(); }
       else if (e.target.matches?.(TYPING)) e.target.blur();   // (8.35: out of the box, not the whole Lot maker)
       else close();
       return;
     }
     if (e.key === "Enter" && e.target.id === "lmBldPlace") { e.preventDefault(); $l("#lmBldFind")?.click(); return; }
+    if (L.start && planKeys(e)) { e.preventDefault(); return; }   // (8.37, items 39, 43: the plan's own keys)
+    if (e.key === " " && e.target.id === "lmPlan") { e.preventDefault(); L.space = true; return; }
     if (e.key.toLowerCase() === "r" && L.tool === "things" && !e.ctrlKey && !e.metaKey && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) { L.thingDir = TURN_NEXT[L.thingDir]; return draw(); }
     if ((e.ctrlKey || e.metaKey) && !e.target.matches?.(TEXT_UNDO) && L.start) {
       if (e.key.toLowerCase() === "z") { e.preventDefault(); step(!e.shiftKey); }
@@ -2182,5 +2212,7 @@
     L.box?.remove(); L.box = null; G.img = null;
     if (L.returnTo?.isConnected) L.returnTo.focus();
   }
+// include lotmaker/editing.js
+// include lotmaker/picker.js
   window.StudioLots = {open, close, get state() { return L; }, get guide() { return G; }, get building() { return B; }, get facade() { return F; }, get room() { return R; }, scanFrom, facadeFrom, squareToQuad, stillFrom, roomFrom: async f => { R.img = await stillFrom(f) || null; R.matches = null; R.picked = null; draw(); }, get view3d() { return V3; }, STARTS, TOOLS, planOut, fromLot, price, wallKey, thingTiles, keep, regions, guideFrom, guideScale, roomChecks, planMask, measureRoom};
 })();

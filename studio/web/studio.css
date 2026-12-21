@@ -756,3 +756,18 @@ dialog.studio-guide .sg-tour { margin: 0 0 8px; }
 .cp-swatch:hover, .cp-swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* (8.37, item 49) a number beside every slider */
 .sl-num { display: inline-block; min-width: 2.6em; margin-left: 4px; font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+/* (8.37, items 39-43) the Lot maker's plan: its own scroll box for zooming, the tool's choices in a bar that keeps its height */
+.lm-planwrap { align-self: stretch; overflow: auto; max-height: calc(100vh - 200px); text-align: center; line-height: 0; }
+.lm-planwrap #lmPlan { display: inline-block; }
+.lm-optbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 2.1rem; align-self: stretch; }
+.lm-optbar .lm-field { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
+/* (8.37, item 42) the Lot maker's picker for walls and floors */
+.lm-picker { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: 8px; margin: 4px 0 8px; display: flex; flex-direction: column; gap: 6px; }
+.lm-pick-top { display: flex; gap: 6px; align-items: end; }
+.lm-pick-top .sc-field { flex: 1; }
+.lm-pick-groups { display: flex; flex-wrap: wrap; gap: 3px; }
+.lm-pick-list { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 4px; }
+.lm-pick-item { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--ink); font: inherit; font-size: .75rem; cursor: pointer; text-align: center; }
+.lm-pick-item.on, .lm-pick-item:hover { border-color: var(--accent); }
+.lm-pick-item img { width: 44px; height: 44px; object-fit: cover; border-radius: 3px; background: var(--line); }
+.lm-pick-item small { color: var(--muted); }

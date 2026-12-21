@@ -317,7 +317,7 @@
       + (many ? `<span class="mk-ages" role="group" aria-label="Ages">${c.ages.map(a => `<button type="button" class="chip-btn" data-mk-item="${esc(a.key)}" data-mk-pick="${a.at}" title="Start from the ${esc(a.age)} one">${AGE_WORDS[a.age] || esc(a.age)}</button>`).join("")}</span>` : "")
       + `</li>`;
   }
-  const CARD_KINDS = new Set(["hair", "clothes"]);
+  const CARD_KINDS = new Set(["hair", "clothes", "walls"]);
   let cardSeen = null;
   function cardPics() {   // (each card's picture asked for once it scrolls into view, four at a time)
     cardSeen?.disconnect();

@@ -108,6 +108,16 @@ Everything waiting here went out in 7.84 to 8.36 (21 Dec 2026).
   editor's titles use the same colour picker, so they can be any colour.
 - Every Studio slider shows its number, and a double-click puts it back. A picture can be dragged into place and
   sized with the mouse wheel (Place it by hand), with Fit and Fill, and the preview keeps up while you drag.
+- The Lot maker has a Select tool: click a wall, door, window, thing or roof to pick it up, then drag it, turn it
+  with R or take it away with Delete; dragging a room's wall moves that side of the room. A click with Erase takes
+  just the one thing under it.
+- While you draw in the Lot maker, the plan shows what you'll get and its size in tiles, and says why before you let
+  go if it won't be allowed. A room or floor dragged partly into the street is drawn on the part you can build on.
+- The Lot maker's plan zooms with the mouse wheel or the + and - buttons (Fit shows the whole lot), and the middle
+  button or Space and drag moves it. Paint can do walls only or the floor only.
+- Walls and floors can be chosen from a picker with pictures, grouped as the game's Build mode groups them, with Find.
+- The Lot maker works from the keyboard: number keys choose tools, Page Up and Page Down change storey, and the arrow
+  keys and Enter draw. Changing the lot's size, moving the floor plan picture and Build it can each be undone.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -558,7 +568,7 @@ recommendation. The owner chose all 52 as recommended. They're built in batches,
 bug) first. Choices that depend on each other are built together: 2 with 17, 30 with 36, 18 with 19, and 4 after
 1 and 7.
 
-Done: 1-29, 31-35, 37, 38, 44-49. Still to do: 30, 36, 39-43, 50-52.
+Done: 1-29, 31-35, 37-49. Still to do: 30, 36, 50-52.
 
 Left from batch E (items 24-27): drafts aren't kept for made tables, decor and hairstyles (their makers keep no
 recipe the draft can hold yet), and Put it back isn't offered for hairstyles, tables, decor, photo Sims, songs and
@@ -569,6 +579,12 @@ game's own textures; make-up, glasses, furniture and the rest would each need a 
 parts), and Hold to compare is only for hair, clothes and furniture (the kinds whose parts can all be kept as the
 game's). Opening on an item's own colour uses its picture's average colour, also hair and clothes only; other kinds
 open on the last colour used, as before.
+
+Left from batch H (items 39-43): things in the Lot maker are still listed by the names its own lots give them, not
+by the game's Buy mode names and groups. That needs a new reader of the game's catalogue text for each object, and a
+new reader of game files needs the reader checks on the owner's PC (`tools/reader_regress.py`, `reader_fuzz.py`)
+first. The wall and floor picker uses the groups the game files each covering under (paint, wallpaper, brick,
+carpet, tile and so on).
 
 Not in the list and still waiting for a choice: in the music video maker the same dancer can be cast twice (telling
 performers apart needs look-matching and tuning).
