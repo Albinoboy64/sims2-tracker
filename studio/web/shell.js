@@ -16,6 +16,23 @@
   // ---- its styles
   document.head.appendChild(Object.assign(document.createElement("link"), {rel: "stylesheet", href: "/studio/studio.css"}));
 
+  // ---- (8.38) a file chosen for a box that has been drawn again meanwhile: a Studio page can be redrawn while the
+  // Windows file window is open (the Lot maker's new lot still loading), and the choice then went to the old box, which
+  // nothing listens to. It's handed to the box that took its place.
+  const fileBoxes = new WeakSet();
+  document.addEventListener("click", e => {
+    const box = e.target;
+    if (!box.matches?.("input[type=file][id]") || fileBoxes.has(box)) return;
+    fileBoxes.add(box);
+    box.addEventListener("change", () => {
+      if (box.isConnected || !box.files.length) return;
+      const now = document.getElementById(box.id);
+      if (!now) return toast("Couldn't use that file: the page changed while you were choosing it. Try again.", true);
+      now.files = box.files;
+      now.dispatchEvent(new Event("change", {bubbles: true}));
+    });
+  }, true);
+
   // ---- the side bar: Scene in the Studio group (Part 7: each part opens itself, every time)
   const group = $("#studioGroup") || $("#babyBtn").parentElement;
   if (group.id === "studioGroup") { group.hidden = false; if ($("#facesBtn")) group.appendChild($("#facesBtn")); }   // (8.37) Faces leads Studio

@@ -2037,6 +2037,28 @@
       q("#lmClose").click();
       await until(() => !q("#studioLots"), "× closes the Lot maker");
     });
+    await check("8.38: a floor plan chosen while the lot is still loading is used, though the page was drawn again meanwhile", async () => {
+      q("#lotMakerBtn").click();
+      await until(() => q("#studioLots") && StudioLots.state.loaded, "the Lot maker");
+      Object.assign(StudioLots.state, {sizes: [{kind: "home", width: 30, depth: 30}], walls: [{guid: "2cd905d3", name: "Paint", cost: 5}],
+                                       floors: [{guid: "8d5b8978", name: "Carpet", cost: 3}], wall: "2cd905d3", floor: "8d5b8978", roofCovers: [], tested: false});
+      let asked = null;   // (the box whose file window opened)
+      const seen = e => { if (e.target.id === "lmGuideFile") asked = e.target; };
+      document.addEventListener("click", seen, true);
+      try {
+        q('#studioLots [data-lm-start="plan"]').click();
+        ok(asked, "the file window opens straight away");
+        await until(() => !asked.isConnected, "the page drawn again while the file window is open");
+        const cv = Object.assign(document.createElement("canvas"), {width: 60, height: 40});
+        cv.getContext("2d").fillRect(5, 5, 40, 20);
+        const dt = new DataTransfer(); dt.items.add(new File([await new Promise(r => cv.toBlob(r, "image/png"))], "house plan.png", {type: "image/png"}));
+        asked.files = dt.files; asked.dispatchEvent(new Event("change", {bubbles: true}));
+        await until(() => /house plan\.png/.test(q("#studioLots").textContent), "the picture under the plan");
+      } finally { document.removeEventListener("click", seen, true); }
+      q("#lmGuideRemove")?.click();
+      q("#lmClose").click();
+      await until(() => !q("#studioLots"), "× closes the Lot maker");
+    });
     // ---- 8.37 controls: Make for the game, the video editor and the music video maker (made-up answers from the tracker)
     const k37Reply = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
     const k37Grey = btoa(String.fromCharCode(...new Uint8Array(16 * 16 * 4).map((_, i) => i % 4 === 3 ? 255 : 128)));
