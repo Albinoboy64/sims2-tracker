@@ -7,9 +7,15 @@ const MAP = {hood: null, areas: [], area: "main", states: [], idx: 0, geo: {}, b
 const MSIZE = 1024;   // the whole map in pixels; 8 per tile for the game's own 128-tile neighbourhoods
 const mpx = g => MSIZE / (g?.tiles || 128);   // map pixels per tile: a bigger neighbourhood (audit WC4) gets smaller tiles
 const LOT_COLORS = {home: ["#f0a64a", "#8a4f0e"], empty: ["#f7e8cc", "#9c7a48"], apartments: ["#b48ddc", "#5e3496"],
-  community: ["#5aa7e6", "#1b5a93"], college: ["#ec8e6c", "#97391a"], special: ["#59c3ad", "#1c7262"]};
-const LOT_WHAT = {home: "Home", empty: "Empty home", apartments: "Apartment building", community: "Community lot",
-  college: "Dorm, Greek house or secret society", special: "Hobby, holiday or magic lot"};
+  community: ["#5aa7e6", "#1b5a93"], college: ["#ec8e6c", "#97391a"], holiday: ["#e2c24e", "#7a6312"], special: ["#59c3ad", "#1c7262"]};
+/* (8.35) The kinds of lot, named the same on the map and in Lots: [kind, one lot, the group's heading, in a count] */
+const LOT_KINDS = [["home", "Home", "Homes", ["home lived in", "homes lived in"]], ["empty", "Empty home", "Empty homes", ["empty home", "empty homes"]],
+  ["apartments", "Apartment building", "Apartment buildings", ["apartment building", "apartment buildings"]],
+  ["community", "Community lot", "Community lots", ["community lot", "community lots"]],
+  ["college", "Dorm, Greek house or secret society", "University (dorms, Greek houses, secret societies)", ["university lot", "university lots"]],
+  ["holiday", "Hotel or secret vacation lot", "Holiday (hotels, secret vacation lots)", ["holiday lot", "holiday lots"]],
+  ["special", "Hobby or magic lot", "Hobby and magic lots", ["hobby or magic lot", "hobby and magic lots"]]];
+const LOT_WHAT = Object.fromEntries(LOT_KINDS.map(([k, one]) => [k, one]));
 const TERRAIN_RAMP = {
   Temperate: [[0, [156, 199, 119]], [.22, [125, 179, 94]], [.5, [95, 148, 71]], [.78, [134, 131, 106]], [1, [180, 174, 156]]],
   Desert: [[0, [226, 207, 154]], [.4, [212, 180, 122]], [.75, [185, 140, 90]], [1, [160, 120, 90]]],
@@ -24,7 +30,8 @@ function lotCat(l, homes) {
   if (l.type === 1) return "community";
   if (l.type === 8) return "apartments";
   if ([2, 3, 4].includes(l.type)) return "college";
-  if ([5, 6, 7, 10].includes(l.type)) return "special";
+  if ([5, 6].includes(l.type)) return "holiday";
+  if ([7, 10].includes(l.type)) return "special";
   return homes.length ? "home" : "empty";
 }
 const curState = () => MAP.states[MAP.idx] || {lots: {}, homes: {}};
@@ -35,7 +42,8 @@ function homesOn(l, st, g) {
   return ids.flatMap(i => [st.homes[i], ...(st.homes_more?.[i] || [])]).filter(Boolean);
 }
 async function openMap(lotId, at) {
-  if (!data) return;
+  if (!hasData()) return;
+  if (panel && panelDirty && !await leaveTyping()) return;   // (8.35) a half-typed note isn't lost without asking
   if (!mapOpen()) navRemember("map");
   closeTree(); closePanel(true); closeStats(); closeCc();
   if (!mapOpen()) mapReturn = document.activeElement;
@@ -208,7 +216,7 @@ function drawLots() {
     const who = homes.map(h => h[1]).filter(Boolean);
     const label = `${name}, ${LOT_WHAT[cat]}${who.length ? ", " + who.join(" and ") : ""}${future ? ", not there yet at this time" : ""}`;
     const above = MAP.above && !future ? `<image href="/api/hood/${mapKey()}/lot/${l.id}/above.png?area=${encodeURIComponent(MAP.area)}&amp;v=${MAP.v}" x="${x + 1}" y="${y + 1}" width="${w - 2}" height="${h - 2}" preserveAspectRatio="none"/>` : "";
-    return `<g class="lot${MAP.sel === l.id ? " sel" : ""}${future ? " future" : ""}${changed ? " changed" : ""}${l.hidden ? " hidden" : ""}" data-lot="${l.id}" tabindex="0" role="button" aria-label="${esc(label)}">`
+    return `<g class="lot${MAP.sel === l.id ? " sel" : ""}${future ? " future" : ""}${changed ? " changed" : ""}${l.hidden ? " hidden" : ""}" data-lot="${l.id}" tabindex="-1" role="button" aria-label="${esc(label)}">`
       + `<title>${esc(label)}</title><rect x="${x + 1}" y="${y + 1}" width="${w - 2}" height="${h - 2}" rx="3" fill="${fill}" fill-opacity="${above ? ".5" : ".86"}" stroke="${above ? "none" : line}"/>`
       + (above ? above + `<rect x="${x + 1}" y="${y + 1}" width="${w - 2}" height="${h - 2}" rx="3" fill="none" stroke="${line}"/>` : "")
       + `<rect class="ring" x="${x - 1}" y="${y - 1}" width="${w + 2}" height="${h + 2}" rx="4" fill="none" stroke="none"/>`
@@ -229,6 +237,7 @@ function fitLabels() {
 /* Zoom and pan: the map is 1024 px square, moved and scaled as one piece. */
 function setView(z, tx, ty) {
   const st = $("#mapStage"), W = st.clientWidth, H = st.clientHeight;
+  MAP.whole = false;   // (fitMap sets it again: a resize refits only a map showing whole)
   MAP.z = Math.max(0.25, Math.min(6, z));
   const m = 60, w = MSIZE * MAP.z, h = MSIZE * MAP.z;   // keep some of the map in view
   MAP.tx = Math.min(W - m, Math.max(m - w, tx)); MAP.ty = Math.min(H - m, Math.max(m - h, ty));
@@ -239,6 +248,7 @@ function setView(z, tx, ty) {
 function fitMap() {
   const st = $("#mapStage"), W = st.clientWidth, H = st.clientHeight, z = Math.min(W, H) / MSIZE * 0.96;
   setView(z, (W - MSIZE * z) / 2, (H - MSIZE * z) / 2);
+  MAP.whole = true;
 }
 function zoomAt(f, cx, cy) {
   const st = $("#mapStage"), r = st.getBoundingClientRect();
@@ -278,11 +288,12 @@ $("#mapStage").addEventListener("keydown", e => {
 $("#mapIn").onclick = () => zoomAt(1.3);
 $("#mapOut").onclick = () => zoomAt(1 / 1.3);
 $("#mapFit").onclick = fitMap;
-window.addEventListener("resize", () => { if (mapOpen()) fitMap(); });
+window.addEventListener("resize", () => { if (mapOpen() && MAP.whole) fitMap(); });   // (8.35) zoomed in: left as it is
 function selectLot(id) {
   MAP.sel = id;   // clicking the chosen lot again keeps it chosen ("‹ All lots" in the side panel goes back)
   drawLots(); renderMapSide();
-  if (MAP.sel != null) $(`#mapSvg [data-lot="${id}"]`)?.focus();
+  const h = $("#mapSide h2");   // (8.35) the keyboard goes to the lot's details beside the map (lots aren't Tab stops)
+  if (MAP.sel != null && h) { h.tabIndex = -1; h.focus({preventScroll: true}); }
 }
 /* The time slider: one step per change of who lived where. */
 function setupTime() {
@@ -306,9 +317,10 @@ function goTime(i) {
   MAP.idx = Math.max(0, Math.min(MAP.states.length - 1, i));
   $("#mapSlider").value = MAP.idx; showWhen(); drawLots(); renderMapSide();
 }
-$("#mapSlider").addEventListener("input", e => goTime(+e.target.value));
-$("#mapPrev").onclick = () => goTime(MAP.idx - 1);
-$("#mapNext").onclick = () => goTime(MAP.idx + 1);
+// (8.35) moving through time by hand stops Play
+$("#mapSlider").addEventListener("input", e => { stopPlay(); goTime(+e.target.value); });
+$("#mapPrev").onclick = () => { stopPlay(); goTime(MAP.idx - 1); };
+$("#mapNext").onclick = () => { stopPlay(); goTime(MAP.idx + 1); };
 function stopPlay() { clearInterval(MAP.play); MAP.play = null; $("#mapPlay").textContent = "▶ Play"; }
 $("#mapPlay").onclick = () => {
   if (MAP.play) return stopPlay();
@@ -367,9 +379,7 @@ function renderMapSide() {
     const lots = g.lots.filter(l => l.type !== 9);
     const lived = lots.map(l => [l, homesOn(l, st, g)]).filter(([, h]) => h.length);
     const cats = {}; lots.forEach(l => { const c = lotCat(l, homesOn(l, st, g)); cats[c] = (cats[c] || 0) + 1; });
-    const NOUN = {home: ["home lived in", "homes lived in"], empty: ["empty home", "empty homes"], apartments: ["apartment building", "apartment buildings"],
-                  community: ["community lot", "community lots"], college: ["dorm or society lot", "dorm or society lots"], special: ["hobby, holiday or magic lot", "hobby, holiday or magic lots"]};
-    const counts = Object.keys(NOUN).filter(k => cats[k]).map(k => `${cats[k]} ${NOUN[k][cats[k] === 1 ? 0 : 1]}`);
+    const counts = LOT_KINDS.filter(([k]) => cats[k]).map(([k, , , noun]) => `${cats[k]} ${noun[cats[k] === 1 ? 0 : 1]}`);
     const here = MAP.areas.find(a => a.key === MAP.area), others = MAP.areas.filter(a => a.kind !== "main");
     side.innerHTML = `<h2>${esc(here?.name || data.name)}</h2>`
       + (here && here.kind !== "main" ? `<p class="hint" style="margin:2px 0 0">${esc(areaKindName(here.kind))} attached to <button class="btn link small" data-area-go="main" type="button">${esc(data.name)}</button>: the same save and the same Sims.</p>` : "")
@@ -425,7 +435,7 @@ async function loadLotStory(id) {
 }
 async function lotPics(id) {
   if (!MAP.pics[id]) {
-    try { MAP.pics[id] = (await api(`/api/hood/${mapKey()}/lot/${id}/pictures`)).pictures; } catch { MAP.pics[id] = []; }
+    try { MAP.pics[id] = (await api(`/api/hood/${mapKey()}/lot/${id}/pictures`)).pictures; } catch { return null; }   // (8.35) not kept: asked again next time
   }
   return MAP.pics[id];
 }
@@ -434,6 +444,12 @@ const lotPicUrl = (id, from) => `/api/hood/${mapKey()}/lot/${id}.jpg?from=${enco
 async function lotPicture(id, t) {
   const pics = await lotPics(id), img = $("#mapLotPic"), cap = $("#mapLotCap");
   if (!img || MAP.sel !== id) return;
+  if (!pics) {
+    img.hidden = true;
+    cap.innerHTML = `Couldn't load this lot's pictures. <button class="btn link small" type="button" data-lotpic-again>Try again</button>`;
+    cap.querySelector("[data-lotpic-again]").onclick = () => { img.hidden = false; cap.textContent = "Loading the picture…"; lotPicture(id, t); };
+    return;
+  }
   let pick = pics[0];
   if (!atLatest()) pick = pics.filter(p => p.from !== "now" && p.at <= t + 60).sort((a, b) => b.at - a.at)[0] || pics.find(p => p.from !== "now") || pics[0];
   if (!pick) { img.remove(); cap.textContent = "The game hasn't saved a picture of this lot."; return; }
@@ -443,7 +459,7 @@ async function lotPicture(id, t) {
   img.onerror = () => { img.remove(); cap.textContent = "The game hasn't saved a picture of this lot."; };
 }
 async function lotStrip(id) {
-  const pics = (await lotPics(id)).slice().reverse(), el = $("#mapStrip");
+  const pics = ((await lotPics(id)) || []).slice().reverse(), el = $("#mapStrip");
   if (!el || MAP.sel !== id || pics.length < 2) return;
   el.innerHTML = `<h3>How it changed</h3><div class="strip">` + pics.map(p => `<button data-strip="${esc(p.from)}" aria-pressed="${p.from === "now"}" title="${esc(p.from === "now" ? "Now" : when(p.at))}">`
     + `<img src="${lotPicUrl(id, p.from)}" alt="" loading="lazy"><small>${esc(p.from === "now" ? "Now" : dayMonth(p.at))}</small></button>`).join("") + `</div>`;
@@ -453,7 +469,10 @@ $("#mapSide").addEventListener("click", e => {
   const sim = t.closest("[data-map-sim]"); if (sim) return openPanel({kind: "sim", guid: sim.dataset.mapSim, tab: "overview"});
   const fam = t.closest("[data-family]"); if (fam) return openPanel({kind: "family", id: +fam.dataset.family, tab: "members"});
   const pick = t.closest("[data-pick]"); if (pick) return selectLot(+pick.dataset.pick);
-  if (t.closest("[data-map-back]")) { MAP.sel = null; drawLots(); return renderMapSide(); }
+  if (t.closest("[data-map-back]")) {   // (8.35) the keyboard goes to the lot just left, in the list
+    const was = MAP.sel; MAP.sel = null; drawLots(); renderMapSide();
+    return $(`#mapSide [data-pick="${was}"]`)?.focus();
+  }
   if (t.closest("[data-map-now]")) return goTime(MAP.states.length - 1);
   const lt = t.closest("[data-map-lotcheck], [data-map-lothist]");
   if (lt) {   // (Phase 7) in the Lot maker, over the map
@@ -479,8 +498,12 @@ $("#mapClose").onclick = closeMap;
 $("#mapBtn").onclick = () => openMap();
 /* Save the map (land, lots and their names) as a picture. */
 async function mapPng() {
-  const g = MAP.geo[MAP.area], base = MAP.base[MAP.area];
-  if (!g || !base) return;
+  const g = MAP.geo[MAP.area], base = MAP.base[MAP.area], btn = $("#mapPng");
+  if (!g || !base || btn.disabled) return;
+  btn.disabled = true; btn.textContent = "Saving…";   // (8.35) the houses take a moment: one click, and it says so
+  try { await mapPngMake(g, base); } finally { btn.disabled = false; btn.textContent = "Save as picture"; }
+}
+async function mapPngMake(g, base) {
   const pics = new Map();   // the houses from above, as shown (same pictures the map has loaded)
   if (MAP.above) await Promise.all([...$("#mapSvg").querySelectorAll(".lot")].map(async el => {
     const src = el.querySelector("image")?.getAttribute("href");
@@ -488,9 +511,10 @@ async function mapPng() {
     const im = new Image(); im.src = src;
     try { await im.decode(); pics.set(+el.dataset.lot, im); } catch {}
   }));
-  const head = 56, cv = document.createElement("canvas"); cv.width = MSIZE; cv.height = MSIZE + head;
+  const head = 56, k = 2, cv = document.createElement("canvas"); cv.width = MSIZE * k; cv.height = (MSIZE + head) * k;   // twice the size, as the tree's
   const c = cv.getContext("2d"), st = curState();
-  c.fillStyle = "#ffffff"; c.fillRect(0, 0, cv.width, cv.height);
+  c.scale(k, k);
+  c.fillStyle = "#ffffff"; c.fillRect(0, 0, MSIZE, MSIZE + head);
   c.fillStyle = "#1c2620"; c.font = "700 22px Segoe UI, sans-serif"; c.fillText(MAP.areas.find(a => a.key === MAP.area)?.name || data.name, 16, 30);
   c.fillStyle = "#56645b"; c.font = "14px Segoe UI, sans-serif"; c.fillText(MAP.states[MAP.idx] ? when(st.stamp) : "", 16, 48);
   c.drawImage(base, 0, head);
@@ -508,15 +532,14 @@ async function mapPng() {
     c.font = "700 10px Segoe UI, sans-serif"; c.textAlign = "center"; c.lineWidth = 3; c.strokeStyle = "rgba(255,255,255,.9)";
     c.strokeText(txt, x + w / 2, y + h / 2 + 3); c.fillStyle = "#1b1b1b"; c.fillText(txt, x + w / 2, y + h / 2 + 3); c.textAlign = "start";
   }
-  cv.toBlob(blob => {
-    if (!blob) return toast("Couldn't make the picture: the browser couldn't draw it. Try again.", true);
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `${(MAP.areas.find(x => x.key === MAP.area)?.name || data.name).replace(/[^\p{L}\p{N} '-]/gu, "").trim() || "Neighbourhood"} map.png`;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    toast("Saved to your Downloads folder");
-  }, "image/png");
+  const blob = await new Promise(r => cv.toBlob(r, "image/png"));
+  if (!blob) return toast("Couldn't make the picture: the browser couldn't draw it. Try again.", true);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `${(MAP.areas.find(x => x.key === MAP.area)?.name || data.name).replace(/[^\p{L}\p{N} '-]/gu, "").trim() || "Neighbourhood"} map.png`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  toast("Saved to your Downloads folder");
 }
 $("#mapPng").onclick = mapPng;
 document.addEventListener("click", e => { const b = e.target.closest("[data-map-lot]"); if (b) openMap(+b.dataset.mapLot); });
@@ -595,17 +618,21 @@ function storyBookAsk(f) {
     + `<p class="hint" id="sbSay" role="status"></p></div><div class="ask-btns"><button class="btn" type="submit">Cancel</button>`
     + `<button class="btn primary" type="button" id="sbMake">Make the PDF</button></div></form>`;
   d.oncancel = null; d.onclick = null;
+  let stopped = false;   // (8.35) Cancel, ✕ or Esc while it's being made stops it: nothing is saved
+  d.addEventListener("close", () => { stopped = true; }, {once: true});
   $("#sbMake").onclick = async () => {
     const o = {faces: $("#sbFaces").checked, memories: $("#sbMem").checked, album: $("#sbAlbum").checked, studio: !!$("#sbStudio")?.checked};
-    d.querySelectorAll(".ask-btns button").forEach(b => b.disabled = true);
+    $("#sbMake").disabled = true;
     $("#sbSay").textContent = "Making the book…";
     try {
-      const book = await storyBookOf(f, o);
+      const book = await storyBookOf(f, o, (i, n) => { if (stopped) throw new Error(""); $("#sbSay").textContent = `Reading Sim ${i} of ${n}…`; });
+      if (stopped) return;
       let r;
       try { r = await fetch(`/api/hood/${encodeURIComponent(current)}/storybook.pdf`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(book)}); }
       catch { throw new Error("The tracker isn't answering. Is it still open?"); }
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `the tracker answered ${r.status}`);
       const left = +r.headers.get("X-Left-Out") || 0, blob = await r.blob();
+      if (stopped) return;
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
       a.download = `${f.name} family story book.pdf`.replace(/[^\p{L}\p{N} .'-]/gu, "");
@@ -614,21 +641,23 @@ function storyBookAsk(f) {
       d.close();
       toast(`Saved to your Downloads folder${left ? `. ${left} picture${left === 1 ? " wasn't" : "s weren't"} there any more, so ${left === 1 ? "it's" : "they're"} left out` : ""}`);
     } catch (e) {
+      if (stopped) return;
       $("#sbSay").textContent = couldnt("make the book", e);
-      d.querySelectorAll(".ask-btns button").forEach(b => b.disabled = false);
+      $("#sbMake").disabled = false;
     }
   };
   d.showModal();
   $("#sbMake").focus();
 }
-async function storyBookOf(f, o) {
+async function storyBookOf(f, o, step = () => {}) {   // step(i, n): before each Sim is read
   const sims = simsByGuid(), nm = g => sims.get(g) ? fullName(sims.get(g)) : null;
   const members = f.members.map(g => sims.get(g)).filter(Boolean);
   const tmp = document.createElement("div"), seen = new Set();
   const line = c => { tmp.innerHTML = describe(c); return tmp.textContent.trim(); };
   const pages = [{heading: "The household", paragraphs: [f.about, `${members.filter(m => !m.dead).length} Sims · ${money(f.funds)} · ${f.lot ? "Living on a lot" : "In the Family Bin"}`].filter(Boolean),
                   lists: [{heading: "Who's who", items: members.map(m => [m.dead ? "Died" : m.age || "", fullName(m)])}]}];
-  for (const s of members) {
+  for (const [i, s] of members.entries()) {
+    step(i + 1, members.length);
     const {changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?subject=${encodeURIComponent(s.guid)}&limit=2000`);
     const have = new Set(data.face_stages?.[s.guid] || []), t = s.tree || {};
     const fam = [["Parents", t.parents], ["Partner", t.spouses], ["Brothers and sisters", t.siblings], ["Children", t.children]]
@@ -668,7 +697,7 @@ function renderFamilyPanel() {
     + (head ? `<button class="btn small" data-act="tree" data-guid="${head.guid}">Family tree</button>` : "")
     + (!f.household ? "" : c ? `<button class="btn small" data-chal="${c.id}" title="${esc(chalName(c))}: open it">Challenge</button>`
       : `<button class="btn small" data-chal-start="${f.id}" title="Legacy Core, Advanced Legacy or your own rules, scored from your saves">Start a challenge</button>`)
-    + (f.household && f.lot ? `<button class="btn small" data-fam-plan title="Wants and plans for this household's next turn">Plan next turn</button>` : "")
+    + (f.household && f.lot ? `<button class="btn small" data-fam-plan title="Wants and plans for this household's next turn">Plan for their next turn</button>` : "")
     + (f.lot ? `<button class="btn small" data-map-lot="${f.lot}">Show on map</button>` : "")
     + `<button class="btn small" type="button" data-storybook="${f.id}" title="Their story as a book to print, saved as a PDF">Story book</button>`;
   const fpics = (data.pictures || []).filter(p => p.family === f.id);
@@ -683,7 +712,7 @@ function renderFamilyPanel() {
       + (notesFor(m.guid).length ? `<span class="count" title="Notes">${ic("note")} ${notesFor(m.guid).length}</span>` : "") + `</div>`).join("") || `<p class="hint">No members.</p>`}</div>`
       + (petsOf(f).length ? `<h3 class="sec">Pets</h3><ul class="pets">${petsOf(f).map(p => `<li>${petLine(p)}</li>`).join("")}</ul>` : "")
       + challengeLine(f) + familyPromoHtml(f) + familyBabiesHtml(members)
-      + (f.household && f.lot ? `<details class="fold" id="famPlan"><summary>Plan for their next turn</summary>${sessionPlanHtml(f)}${nextWantsHtml(f)}</details>` : "")
+      + (f.household && f.lot ? `<details class="fold" id="famPlan"><summary>Wants and plans</summary>${sessionPlanHtml(f)}${nextWantsHtml(f)}</details>` : "")
       + `<details class="fold" id="turnFold" hidden><summary>Last turn</summary><div id="turnBox"></div></details>`
       + `<details class="fold" id="awayFold" hidden><summary>While you were away</summary><div id="awayBox"></div></details>`;
     loadAway(f);

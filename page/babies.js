@@ -357,7 +357,7 @@ function persSuggestHtml(a, b) {
   return `<p class="hint" style="margin-top:0">The game gives each baby a random personality: it isn't inherited. If you like to set an inherited one yourself (with SimPE or a similar tool), here's what the parents suggest.</p>`
     + `<table class="pers-sug"><thead><tr><th>Trait</th><th>${esc(a.first)}</th><th>${esc(b.first)}</th><th>Range</th><th>Average</th></tr></thead><tbody>`
     + r.map(t => `<tr><td>${t.hi} / ${t.lo}</td><td>${persOf(a)[t.k] ?? 0}</td><td>${persOf(b)[t.k] ?? 0}</td><td>${t.min}–${t.max}</td><td>${t.avg}</td></tr>`).join("")
-    + `</tbody></table><p><button class="btn small" id="persRoll" type="button">Roll one within the range</button></p><div id="persRolled"></div>`
+    + `</tbody></table><p><button class="btn small" id="persRoll" type="button">Roll one within the range</button></p><div id="persRolled" role="status" aria-live="polite"></div>`
     + `<p class="hint">Range and Average work like the Range and Fixed modes of ModTheSims' Personality Inheritance Generator; a roll keeps the total between 25 and 35 points, as it does.</p>`;
 }
 function persRollHtml(a, b) {
@@ -454,16 +454,17 @@ async function firstBornWire(A, B, fresh) {
   if (!box || !A || !B || A.guid === B.guid) return;
   const hood = current;
   if (!fbState[hood] || fresh) {
-    try { fbState[hood] = await api(`/api/hood/${encodeURIComponent(hood)}/firstborn`); } catch { return; }
+    try { fbState[hood] = await api(`/api/hood/${encodeURIComponent(hood)}/firstborn`); } catch (e) { if (fresh) throw e; return; }   // (Check again says it failed)
     if (hood === current) liveRail();
     if (current !== hood || panel?.kind !== "baby") return;
   }
   const st = fbState[hood], el = $("#fbNote");
   if (!el) return;
   el.innerHTML = fbNoteHtml(st, A, B);
-  $("#fbAgain") && ($("#fbAgain").onclick = () => firstBornWire(A, B, true).then(() => toast("Checked your game's program folder again.")));
+  $("#fbAgain") && ($("#fbAgain").onclick = () => firstBornWire(A, B, true).then(() => toast("Checked your game's program folder again."),
+    e => toast(couldnt("check the game's program folder", e), true)));   // (8.35) not "Checked" when it wasn't
   $("#fbManual") && ($("#fbManual").onchange = async e => {
-    try { fbState[hood] = await api(`/api/hood/${encodeURIComponent(hood)}/firstborn`, {confirmed: e.target.checked}); } catch (err) { toast(couldnt("save", err), true); }
+    try { fbState[hood] = await api(`/api/hood/${encodeURIComponent(hood)}/firstborn`, {confirmed: e.target.checked}); } catch (err) { toast(couldnt("save your answer", err), true); }
     renderPanel();
   });
   const pk = [A.guid, B.guid].sort().join();
@@ -559,12 +560,12 @@ function renderBabyPanel() {
     + result;
   $("#dBody").querySelectorAll("details.bfold").forEach(d => d.ontoggle = () => { const f = store.get("babyFolds", {}); f[d.dataset.fold] = d.open; store.set("babyFolds", f); });
   $("#babyA").value = panel.a; $("#babyB").value = panel.b;
-  $("#babyA").onchange = e => { panel.a = e.target.value; renderPanel(); };
-  $("#babyB").onchange = e => { panel.b = e.target.value; renderPanel(); };
-  $("#babyCarrier") && ($("#babyCarrier").onchange = e => { babyCarrier[[panel.a, panel.b].sort().join()] = e.target.value; if (panel.f3d) panel.f3d.data = null; renderPanel(); });
+  $("#babyA").onchange = e => { panel.a = e.target.value; keepFocus(renderPanel); };
+  $("#babyB").onchange = e => { panel.b = e.target.value; keepFocus(renderPanel); };
+  $("#babyCarrier") && ($("#babyCarrier").onchange = e => { babyCarrier[[panel.a, panel.b].sort().join()] = e.target.value; if (panel.f3d) panel.f3d.data = null; keepFocus(renderPanel); });
   firstBornWire(A, B);
   $("#persRoll") && ($("#persRoll").onclick = () => { $("#persRolled").innerHTML = persRollHtml(A, B); });
-  $("#dBody").querySelectorAll("[data-baby]").forEach(b => b.onclick = () => { [panel.a, panel.b] = b.dataset.baby.split(","); renderPanel(); });
+  $("#dBody").querySelectorAll("[data-baby]").forEach(b => b.onclick = () => { [panel.a, panel.b] = b.dataset.baby.split(","); keepFocus(renderPanel); });
   if (A && B && A.guid !== B.guid && $("#babyF3d")) {
     f3dWire(A, B);
     const st = panel.f3d;
@@ -590,7 +591,7 @@ function f3dHtml(A, B) {
     + `<div class="f3d-par" role="group" aria-label="The parents">${wait(`<b>${esc(A.first)}</b>`)}<div class="wed" aria-hidden="true"><span>♥</span></div><div class="wed-down" aria-hidden="true"></div>${wait(`<b>${esc(B.first)}</b>`)}</div>`
     + `<div class="f3d-down" aria-hidden="true"></div>`
     + `<div class="f3d-kids" role="list" style="--n:5">${["Toddler", "Child", "Teen", "Adult", "Elder"].map((a, i) => wait(a, i)).join("")}</div></div>`;
-  const failed = st?.msg ? `<p class="hint" role="alert">Couldn't make their children in 3D: ${esc(errReason(st.msg))}. <button class="btn small" id="f3dGo" type="button">Try again</button></p>` : "";
+  const failed = st?.msg ? f3dErrHtml("make their children in 3D", st.msg, "f3dGo") : "";
   // (Part 7, round 2) not asked for yet: the button that makes them, and what it does
   const ask = !st?.busy && !f3dAutoOn(st) ? `<div class="f3d-ask"><button class="btn primary" id="f3dShow" type="button">Show their children in 3D</button>`
     + `<p class="hint">A possible child at every age beside the parents, made from the game's own 3D faces.</p></div>` : "";
@@ -714,7 +715,7 @@ async function f3dLoad(A, B) {
   })();
   try {
     // the very first time, wait for the game's 3D files to be read: up to 10 minutes, and only while it's on screen
-    st.firstUse = (await face3dReady(() => panel?.f3d === st)).state !== "ready";
+    st.firstUse = (await face3dReady(() => panel?.f3d === st, () => { st.firstUse = true; })).state !== "ready";   // (8.35) said from the first answer
     const men = A.gender === "Male" && B.gender === "Male";
     const pin = st.firstborn ? "" : f3dPinParam(st, A, B);
     // a hairstyle belongs to a girl's or a boy's styles: with one chosen, Another child keeps the same girl or boy
@@ -731,7 +732,7 @@ async function f3dLoad(A, B) {
     st.firstUse = false;
     show(100, "Done");
     st.data = d;
-  } catch (e) { done = true; st.msg = e.message || "the tracker didn't answer"; }
+  } catch (e) { done = true; st.msg = e?.message === "" ? "" : e?.message || "the tracker didn't answer"; }   // (8.35) "": left, not an error
   st.busy = false;
   if (st.again && panel?.f3d === st) { st.again = false; st.msg = ""; return f3dLoad(A, B); }
   if (panel?.f3d === st && panel.f3d.pair === pair) renderPanel();

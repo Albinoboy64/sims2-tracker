@@ -105,6 +105,21 @@ class GameChanges(TempCase):
         got = gamechanges.gather(self.store, self.data, self.inst, self.game, None, now=time.time())
         self.assertEqual([(e["what"], e["undo"]) for e in got], [("Live link taken out", None)])
 
+    def test_file_names_keep_their_case_and_an_undone_set_names_its_files(self):
+        """(8.35 review C6, C27) capitalize() lowercased the rest of a reason ("Kept mymod_abc.package"), and an
+        undone set said only "Downloads: 3 changes"."""
+        n = self.NOW
+        aside = lambda rel: {"kind": "aside", "rel": "Hair/" + rel, "at": n - 9_000}
+        changes = FakeChanges([{"kind": "aside", "rel": "b.package", "reason": "kept MyMod_ABC.package", "at": n - 5},
+                               {"kind": "rename", "rel": "c.package", "new": "z_c.package", "reason": "for MyMod_ABC", "at": n - 4}],
+                              undone=[{"made": n - 9_000, "actions": [aside("Foo.package"), aside("bar.package"), aside("baz.package")], "undone_at": n - 8_000},
+                                      {"made": n - 7_000, "actions": [aside("One.package"), {"kind": "rename", "rel": "two.package"}], "undone_at": n - 6_000}])
+        got = {e["what"]: e for e in gamechanges.gather(self.store, self.data, self.inst, self.game, None, changes, now=n)}
+        self.assertEqual(got["Set aside b.package"]["detail"], "Kept MyMod_ABC.package")
+        self.assertEqual(got["Renamed c.package to z_c.package"]["detail"], "For MyMod_ABC")
+        self.assertIn("Downloads: set aside Foo.package, bar.package and 1 more", got)
+        self.assertIn("Downloads: changed One.package and two.package", got)
+
     def test_a_damaged_record_gives_nothing_but_the_rest_still_reads(self):
         path = madefiles.record_path(self.data, self.game)
         os.makedirs(os.path.dirname(path))

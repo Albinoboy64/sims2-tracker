@@ -35,7 +35,7 @@ const HELP = [
   {id: "hg0", name: "Getting started", pages: [
     {id: "start", t: "How do I get started?", b: `
       <p>Open the tracker and keep its window open while you play. Each time you <b>save in The Sims 2</b>, this page updates within a few seconds, and anything that changed glows yellow for a moment.</p>
-      <p>The tracker finds your game and its saves by itself. On a new copy, <b>Today</b> has <b>Start here</b>: look at your Sims, back up the neighbourhood you play most, and take the short tour. The tools you'll use less often wait under <b>More tools</b> at the bottom of the side bar; <b>Settings → Look &amp; comfort → Keep every tool showing</b> shows them all.</p>`},
+      <p>The tracker finds your game and its saves by itself. On a new copy, <b>Today</b> has <b>Start here</b>: look at your Sims, back up the neighbourhood shown, and take the short tour. The tools you'll use less often wait under <b>More tools</b> at the bottom of the side bar; <b>Settings → Look &amp; comfort → Keep every tool showing</b> shows them all.</p>`},
     {id: "games", t: "How do I switch to another neighbourhood or game?", b: `
       <p>Click the neighbourhood's picture at the top of the side bar and pick another one, or another Sims 2 game folder.</p>
       <p>The tracker finds The Sims 2 on your PC by itself, including the Ultimate Collection, the Legacy Collection (Steam or EA app), older versions, backups and copies on other drives. Custom neighbourhoods and copies are picked up too. If two have the same name, their folder name (like N004) is shown as well. A greyed-out one isn't in your game folder right now, but the tracker still remembers it.</p>
@@ -46,7 +46,7 @@ const HELP = [
         <li><b>Set aside</b>, <b>Update</b>, <b>Make smaller</b> and <b>Put back</b> in the Downloads check change files in your Downloads folder (nothing is deleted, and Undo puts them back).</li>
         <li><b>Install</b>, <b>Update</b> or <b>Undo</b> for TS2 Extender, and turning the <b>Live link</b> on or off, change files next to the game's program (backed up first).</li>${window.Studio ? `
         <li>In Studio, <b>Put in the game</b> saves what you made into your Downloads folder, the lot bin, the Sim Bin or the game's music folders, and <b>Install</b> in Find online puts a download in Downloads.</li>` : ""}</ul>
-      <p>These only work while The Sims 2 is closed. <b>Changes to your game</b>, under Look after, lists every one of them, newest first, each with its own Undo.</p>`},
+      <p>These only work while The Sims 2 is closed. <b>Changes to your game</b>, under Look after, lists every one of them, newest first, with a way to undo each.</p>`},
     {id: "find", t: "How do I find a tool, Sim or setting?", b: `
       <p>Press <b>Ctrl+K</b> for <b>Find anything</b>: type part of a tool, tab, setting, Sim, household or lot and press Enter. It also finds tools by what they do, such as "backup" or "crash".</p>
       <p>To find Sims in the table, type in the search box above it (or press <b>/</b>). To find something in this guide, type in the box at the top of Help.</p>`},
@@ -64,7 +64,7 @@ const HELP = [
 
   {id: "hg1", name: "Playing", pages: [
     {id: "today", t: "How do I see what's going on before I play?", b: `
-      <p>Open <b>Today</b> (key Y): who you're playing now, who's up next in the rotation, birthdays in the next three days, what's changed since you last played, and anything worth a look, like a Save check problem or a backup that's due.</p>
+      <p>Open <b>Today</b> (key Y): who you're playing now, who's up next in the rotation, birthdays in the next two days, what's changed since you last played, and anything worth a look, like a Save check problem or a backup that's due.</p>
       <p><b>How your game is doing</b> shows four checks for the last two weeks, one square a day: the Save check, your Downloads, crashes and memory. A dashed square wasn't checked that day. The number beside <b>Look after</b> in the side bar says how many of the four are clear now.</p>
       <p><b>Arrange</b> moves each part of Today up or down (Alt+↑ and Alt+↓ too) or hides it. <b>Open on Today</b>, in Settings → Look &amp; comfort, starts each session there.</p>`},
     {id: "live", t: "How do I watch my Sims while I play?", b: `
@@ -107,7 +107,7 @@ const HELP = [
       <p>Open <b>Challenges → Legacy family</b> and choose the founder (the tracker asks first, and you can undo it), or start a Legacy Challenge, which sets it for you.</p>
       <p>It lists every generation, lets you mark each generation's 👑 heir, and shows the household's challenge score. <b>Role</b> and <b>Generation</b> then fill themselves in across the table. The whole tree, with spouses who married in, is in <b>Family tree → 👑 Legacy</b>.</p>`},
     {id: "birthdays", t: "How do I see who grows up next?", b: `
-      <p>The <b>Birthdays</b> tab in Rotation lists who grows up next, and Today shows birthdays in the next three days. The <b>Grows up in</b> column in the table shows how many Sim days are left on each Sim's age bar.</p>
+      <p>The <b>Birthdays</b> tab in Rotation lists who grows up next, and Today shows birthdays in the next two days. The <b>Grows up in</b> column in the table shows how many Sim days are left on each Sim's age bar.</p>
       <p>Sims only age while their household is being played.</p>`}]},
 
   {id: "hg2", name: "Family & love", pages: [
@@ -185,7 +185,7 @@ const HELP = [
       <p>It also lists the files that arrived the day before (with <b>Set aside</b>), the tracker's own changes then, and offers <b>Open the Save check</b>, a check of the lot the game was on and <b>Restore the backup from before the crash</b>. <b>Other crashes in the last 30 days</b> is folded below it.</p>
       <p>Game stability also shows the game's memory limit, pink soup and graphics memory for your copy of the game. When the game starts with new files in Downloads, a message says so; if it then crashes, Game stability can find which file. <b>Send this crash</b> shows the whole report first, and nothing is sent until you press Send.</p>`},
     {id: "changes", t: "How do I undo something the tracker did to my game?", b: `
-      <p>Open <b>Changes to your game</b>: everything the tracker changed in this game's folders, newest first, each with its own <b>Undo</b>. Close the game before undoing anything.</p>
+      <p>Open <b>Changes to your game</b>: everything the tracker changed in this game's folders, newest first, with a way to undo each (<b>Undo</b>, or for a version, <b>Open Versions &amp; backups</b>). Close the game before undoing anything.</p>
       <p>It lists files set aside or updated in the Downloads check, TS2 Extender and the Live link, restores and switches in Versions &amp; backups, and everything Studio put in the game. Undone lines stay for 30 days.</p>`},
     {id: "backups", t: "How do I back up a neighbourhood?", b: `
       <p>You don't need to: after you play, once the game is closed, the tracker makes a full backup of every neighbourhood you saved. Before trying something risky, press <b>Back up now</b> in <b>Versions &amp; backups</b> (key V), on the Save check, or Ctrl+B.</p>
@@ -310,5 +310,10 @@ document.addEventListener("click", e => {
   else if (e.target.closest("#dActions [data-tour-new]")) whatsNew(WHATS_NEW[3]?.[0] || "0", pageVersion || WHATS_NEW[0][0], true);
 });
 $("#dBody").addEventListener("click", e => { if (e.target.closest("#tourAgain")) { closePanel(); tourMenu(); } });
-$("#dBody").addEventListener("click", e => { const j = e.target.closest("[data-help-jump]"); if (j) document.getElementById(j.dataset.helpJump)?.scrollIntoView({behavior: smooth(), block: "start"}); });
+$("#dBody").addEventListener("click", e => {
+  const j = e.target.closest("[data-help-jump]"), h = j && document.getElementById(j.dataset.helpJump);
+  if (!h) return;
+  h.scrollIntoView({behavior: smooth(), block: "start"});
+  h.tabIndex = -1; h.focus({preventScroll: true});   // (8.35) the keyboard goes with it
+});
 

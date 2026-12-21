@@ -229,7 +229,7 @@ def validate(data):
         "started": _num(data.get("started"), 0, 10**11, "The start time"),
         "ended": None if data.get("ended") is None else _num(data["ended"], 0, 10**11, "The end time"),
         "items": items,
-        "manual": {_text(k, 8, "A count's item"): _num(v, -10_000, 10_000, "A count") for k, v in manual.items()},
+        "manual": {_text(k, 8, "A count's item"): max(0, _num(v, -10_000, 10_000, "A count")) for k, v in manual.items()},  # (8.35) never below 0
         "checks": {_text(k, 8, "A tick's item"): bool(v) for k, v in checks.items()},
         "off": _ids(data.get("off") or [], "The points you switched off"),
         "confirm": _ids(data.get("confirm") or [], "The points you confirmed"),

@@ -499,8 +499,8 @@ class PageTests(unittest.TestCase):
         return r.stdout[:r.stdout.find("<script>")]   # (the page as drawn, without its script's own words)
 
     def test_households_start_with_today_and_the_last_backup(self):
-        """(Phase 5, P12, P17) the top of Households, as Today on the PC: the crash card, up next, birthdays in the next 3
-        days, and when the neighbourhood was last backed up."""
+        """(Phase 5, P12, P17) the top of Households, as Today on the PC: the crash card, up next, birthdays in the next 2
+        days (8.35: as on the PC), and when the neighbourhood was last backed up."""
         now = time.time()
         hood = {"id": "1~N001", "name": "Test Valley", "stamp": now - 30, "up_next": 1, "order": [1, 2], "sessions": [], "changes": [],
                 "backup": now - 5, "crash": {"t": now - 5, "where": "on 3 Sim Lane (Test Valley)", "ran": 1200}, "live": None,
@@ -513,9 +513,9 @@ class PageTests(unittest.TestCase):
         self.assertIn("The game crashed recently", top)
         self.assertRegex(top, r"It stopped today at [^<]+, on 3 Sim Lane \(Test Valley\)\. Game stability on your PC says why\.")
         self.assertIn("Up next: the Roseland household</b><span class=\"muted\">Played 3 days ago", top)
-        self.assertIn("Birthdays in the next 3 days", top)
+        self.assertIn("Birthdays in the next 2 days", top)
         self.assertIn("<b>Arthur Roseland</b> becomes an Adult", top)
-        self.assertNotIn("Cassandra", top, "a birthday 7 Sim days away isn't in the next 3")
+        self.assertNotIn("Cassandra", top, "a birthday 7 Sim days away isn't in the next 2")
         self.assertRegex(top, r'id="backup">Last backup: today \d{1,2}:\d\d(?: [ap]m)?</div>', "P17: when it was last backed up")
         self.assertLess(dom.index('id="todayH"'), dom.index(">Roseland<"), "Today isn't at the top")
         self.assertRegex(dom, r'data-tab="lot"[^>]*hidden', "On the lot now shows with the game not on a lot")
@@ -525,6 +525,15 @@ class PageTests(unittest.TestCase):
         self.assertNotIn("crashed", top)
         hood.update(backup=None)
         self.assertIn('id="backup">Not backed up yet', self.phone_dom(hood))
+
+    def test_portraits_follow_the_save(self):
+        """8.35 review: a portrait is kept by the phone for an hour, so a Sim who grew up showed their old face. Its
+        address carries the save's time, so a new save asks for the new one."""
+        hood = {"id": "1~N001", "name": "Test Valley", "stamp": 1766000000, "up_next": None, "order": [], "sessions": [], "changes": [],
+                "backup": None, "crash": None, "live": None,
+                "families": [{"id": 1, "name": "Roseland", "funds": 900, "bin": False, "area": "", "last_played": None,
+                              "members": [{"guid": "0000a001", "first": "Arthur", "last": "Roseland", "gender": "Male", "age": "Adult", "age_days_left": None, "face": True}]}]}
+        self.assertIn('src="face/1~N001/0000a001.jpg?v=1766000000"', self.phone_dom(hood))
 
     def test_on_the_lot_now_while_the_game_is_played(self):
         """(Phase 5, P11) On the lot now: who's there and their mood and needs, from the PC's Live link reading."""

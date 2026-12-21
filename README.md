@@ -1029,7 +1029,7 @@ each version and backup is kept.
   (in rotation order, with who's up next and when each last played), birthdays
   and the Timeline (grouped by save, game events in plain words), on a phone or
   tablet on the same Wi-Fi as your PC. Households start with Today: up next,
-  birthdays in the next 3 days, a recent crash and when the neighbourhood was
+  birthdays in the next 2 days, a recent crash and when the neighbourhood was
   last backed up. While you play, an **On the lot now** tab shows who's on the
   lot with their mood and needs, from the Live link's reading on the PC. If the PC can't be reached for a moment,
   the phone keeps showing what it last had and says so. A phone left open

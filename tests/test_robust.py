@@ -76,6 +76,22 @@ class FaceStatusTests(TempCase):
         finally:
             server.threading.Thread = real
 
+    def test_a_failed_3d_setup_says_why_in_plain_words(self):
+        """8.35 review: Faces showed "Couldn't make the face: " and Python's own message, and a missing game was only
+        "couldn't find ... install folder" with Try again. The game not found keeps its words (the page adds a button to
+        Settings), anything unexpected is said plainly."""
+        import face3d
+        planner = face3d.Planner(self.data)
+        planner.install._packages = lambda: []
+        server.Handler._face3d_warm(planner)
+        self.assertEqual(planner.install.error, "The tracker can't find where The Sims 2 is installed. Check Settings \u2192 Game folders & packs.")
+
+        def broken(*a, **k):
+            raise OSError(22, "Invalid argument", "C:\\x\\objects.package")
+        planner.install.ready = broken
+        server.Handler._face3d_warm(planner)
+        self.assertEqual(planner.install.error, "Part of the game's 3D files couldn't be read.")
+
 
 class ThreadErrorTests(TempCase):
     def test_errors_in_background_threads_reach_the_log(self):

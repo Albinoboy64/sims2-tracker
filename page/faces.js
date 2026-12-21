@@ -46,7 +46,7 @@ function renderFacesPanel() {
       + `<span class="faces-go" id="facesGo"><button type="button" class="btn small" id="facesKids"${whyNot ? ` aria-disabled="true"` : ""} title="${esc(whyNot) || `${esc(A.first)} and ${esc(B.first)}'s possible children, in Babies`}">Their children</button></span></div>` : "")
     + (!A ? `<p class="hint">Choose a Sim to see their face in 3D.</p>`
       : `<section class="f3d-hero faces-card" aria-label="Faces">`
-        + `<div class="faces-pics"><div id="f3dOut">${st.msg ? `<p class="hint" role="alert">Couldn't make ${people.length > 1 ? "the faces" : "the face"}: ${esc(errReason(st.msg))}. <button class="btn small" id="facesAgain" type="button">Try again</button></p>` : ""}</div><div id="f3dProg"></div></div>`
+        + `<div class="faces-pics"><div id="f3dOut">${st.msg ? f3dErrHtml(people.length > 1 ? "make the faces" : "make the face", st.msg, "facesAgain") : ""}</div><div id="f3dProg"></div></div>`
         + (d ? `<div class="faces-tools">`
             + (sims3 ? field("Clothes", `<span class="f3d-outfit">${f3dOutfitSel(st)}<button class="btn small" id="f3dDress" type="button" title="Other outfits of the same kind, or their own saved one">Other outfits</button></span>`)
               + field("Expression", f3dExprSel(st)) + field("Head", f3dPoseSel(st)) : "")
@@ -58,9 +58,9 @@ function renderFacesPanel() {
             + `<button class="btn small" id="f3dReal" type="button" aria-pressed="${store.get("f3dReal", false)}" title="Every age at its real size, as in the game">Real sizes</button></div></div>`
             + `</div>` : "")
         + `</section><p class="hint faces-big-hint">Bigger view shows the whole body, poses and the game's animations.</p>`);
-  $("#facesA").onchange = e => { panel.a = e.target.value; if (panel.b === panel.a) panel.b = ""; renderPanel(); };
-  $("#facesB") && ($("#facesB").onchange = e => { panel.b = e.target.value === panel.a ? "" : e.target.value; renderPanel(); });
-  $("#facesHH") && ($("#facesHH").onclick = () => { f3dCloseViews(); panel.hh = !household; renderPanel(); });
+  $("#facesA").onchange = e => { panel.a = e.target.value; if (panel.b === panel.a) panel.b = ""; keepFocus(renderPanel); };
+  $("#facesB") && ($("#facesB").onchange = e => { panel.b = e.target.value === panel.a ? "" : e.target.value; keepFocus(renderPanel); });
+  $("#facesHH") && ($("#facesHH").onclick = () => { f3dCloseViews(); panel.hh = !household; keepFocus(renderPanel); });
   if (!A) return;
   $("#facesKids").onclick = () => whyNot ? toast(whyNot + ".") : openPanel({kind: "baby", a: A.guid, b: B.guid});
   $("#facesAgain") && ($("#facesAgain").onclick = () => { st.msg = ""; renderPanel(); });
@@ -96,14 +96,23 @@ async function face3dReady(stillWanted = () => true, onStatus = null) {
   }
   return first;
 }
+/* (8.35) A 3D error in the words rule's form (never "Couldn't …: couldn't …"), with Try again; when the game's install
+   can't be found, a way to Settings' game folders as well. */
+const F3D_NO_GAME = /can.t find where The Sims 2 is installed/i;
+function f3dErrHtml(what, msg, againId) {
+  return `<p class="hint" role="alert">${esc(couldnt(what, msg).replace(/ Try again\.$/, ""))} `
+    + (F3D_NO_GAME.test(msg) ? `<button class="btn small" type="button" data-set-games>Game folders</button> ` : "")
+    + `<button class="btn small" id="${againId}" type="button">Try again</button></p>`;
+}
 async function facesLoad(who) {   // who: the Sims (or pets) shown, in order
   const st = panel.f3d;
-  if (st.busy) return;
+  if (st.busy) { st.again = true; return; }   // (8.35) a change made while they're made is made once they're done, as Babies does
   st.busy = true; st.msg = "";
   const show = (pct, text) => { st.pct = pct; st.text = text; if (panel?.f3d === st) f3dBar(pct, text); };
   show(1, "Starting");
   try {
-    st.firstUse = (await face3dReady(() => panel?.f3d === st, s => { if (s.progress) { const g = progOf(s.progress); show(g.pct, g.text); } })).state !== "ready";   // the very first time: the game's 3D files are read once
+    // the very first time the game's 3D files are read once: said from the first answer on (8.35), not only afterwards
+    st.firstUse = (await face3dReady(() => panel?.f3d === st, s => { st.firstUse = true; if (s.progress) { const g = progOf(s.progress); show(g.pct, g.text); } })).state !== "ready";
     const q = new URLSearchParams({outfit: st.outfit || "everyday", oseed: st.oseed || 0, pose: st.pose || ""});
     const faces = [];
     for (const [i, x] of who.entries()) {
@@ -128,8 +137,9 @@ async function facesLoad(who) {   // who: the Sims (or pets) shown, in order
       }
       return {parents: pad(got), stages: []};
     };
-  } catch (e) { st.msg = e.message || "the tracker didn't answer"; st.data = null; }
+  } catch (e) { st.msg = e?.message === "" ? "" : e?.message || "the tracker didn't answer"; st.data = null; }   // (8.35) "": left (another Sim chosen), not an error
   st.busy = false;
+  if (st.again && panel?.f3d === st) { st.again = false; st.msg = ""; return facesLoad(who); }
   if (panel?.f3d === st) renderPanel();
 }
 /* (Phase 5, P16) A face drawn without the Sim's own custom hair or clothes because the part isn't in the game or
@@ -388,15 +398,17 @@ const F3D_FADE = (() => {
 })();
 /* All the faces on one picture, with names and ages, saved to the Downloads folder. */
 function f3dSave(out, d, A, B) {
-  const kids = [...out.querySelectorAll("canvas[data-f3d]")], pars = [...out.querySelectorAll("canvas[data-f3dp]")];
-  const w = 396, h = 480, pad = 16, cols = Math.max(kids.length, 1), rows = pars.length ? 2 : 1;   // 1.5 times the old size
+  const kids = [...out.querySelectorAll("canvas[data-f3d]")], pars = [...out.querySelectorAll("canvas[data-f3dp]")], twins = [...out.querySelectorAll("canvas[data-f3dt]")];
+  const w = 396, h = 480, pad = 16, cols = Math.max(kids.length, twins.length, 1), rows = (pars.length ? 1 : 0) + 1 + (twins.length ? 1 : 0);   // 1.5 times the old size
+  // (8.35) the twin too, and a title in words (the roll's number meant nothing to a player)
+  const title = `${A.first} and ${B.first}: a possible ${d.sex === "f" ? "daughter" : "son"}${twins.length && d.twin ? ` and ${d.sex === "f" ? "her" : "his"} twin ${d.twin.sex === "f" ? "sister" : "brother"}` : ""}`;
   const cv = document.createElement("canvas");
   cv.width = pad + cols * (w + pad); cv.height = 70 + rows * (h + 40);
   const parentX = i => cv.width / 2 + (i ? pad / 2 + 24 : -pad / 2 - 24 - w);   // the two parents side by side, centred
   const c = cv.getContext("2d");
   c.fillStyle = "#ffffff"; c.fillRect(0, 0, cv.width, cv.height);
   c.fillStyle = "#1c2620"; c.font = "700 22px Segoe UI, system-ui, sans-serif";
-  c.fillText(`${A.first} and ${B.first}: a possible ${d.sex === "f" ? "daughter" : "son"} (roll ${d.seed})`, pad, 36);
+  c.fillText(title, pad, 36);
   c.font = "14px Segoe UI, system-ui, sans-serif"; c.fillStyle = "#56645b";
   c.fillText(`${d.hair.toLowerCase()} hair · ${f3dEye(d.eyes)} eyes · ${(d.skin_name || "tone " + d.skin).toLowerCase()} skin · made with Sims 2 Tracker`, pad, 58);
   const put = (canvas, i, row, label, px) => {
@@ -406,10 +418,11 @@ function f3dSave(out, d, A, B) {
   };
   pars.forEach(p => put(p, 0, 0, [A, B][+p.dataset.f3dp].first, parentX(+p.dataset.f3dp)));
   kids.forEach((k, i) => put(k, i, pars.length ? 1 : 0, d.stages[i].age));
+  twins.forEach(k => put(k, +k.dataset.f3dt, rows - 1, `Twin: ${d.twin.stages[+k.dataset.f3dt].age}`));
   cv.toBlob(blob => {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `${A.first} and ${B.first} 3D child ${d.seed}.png`.replace(/[^\p{L}\p{N} .'-]/gu, "");
+    a.download = `${title.replace(": ", ", ")}.png`.replace(/[^\p{L}\p{N} ,.'-]/gu, "");
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     toast("Saved to your Downloads folder");
@@ -1096,6 +1109,7 @@ function f3dBig(d, A, B, key) {
   };
   // a face animation (face3d.FACE_ANIMS), the same for every face: kept between faces and views
   let faceKey = "", faceErr = "";
+  const pickT = {};   // (8.35) each menu's choice, waiting for the arrow keys to stop
   const ref = f3dRef(d);
   const draw = () => f3dBigView?.draw(yaw, whole ? 0 : tilt, zoom, whole ? lift : 0);
   // all the way round: the turn keeps going past the back (kept between -pi and pi)
@@ -1214,7 +1228,7 @@ function f3dBig(d, A, B, key) {
         wholeBy[key] = wholeData = r; stanceKey = key;
         if (!whole) { whole = true; zoom = 1; lift = 0; tilt = 0; }
       } catch (e) {
-        wholeErr = `Couldn't show the whole body: ${(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`;
+        wholeErr = couldnt("show the whole body", e.message || "the tracker didn't answer");   // (8.35) never "Couldn't …: couldn't …"
       }
       wholeBusy = false;
       if (!closed) show();
@@ -1225,18 +1239,24 @@ function f3dBig(d, A, B, key) {
       loadWhole(stanceKey);
     });
     $("#lbStages").querySelector('[data-f3d-show="face"]').onclick = () => { if (whole) $("#f3dWhole")?.click(); };
-    $("#f3dStance") && ($("#f3dStance").onchange = e => loadWhole(e.target.value === "stand" ? "" : e.target.value));
+    // (8.35) the keyboard stays on the menu, and arrowing through it asks for the pose it stops on, not each one
+    const settle = (k, run) => { clearTimeout(pickT[k]); pickT[k] = setTimeout(() => { if (!closed && items[cur] === it) keepFocus(run); }, 600); };
+    $("#f3dStance") && ($("#f3dStance").onchange = e => { const v = e.target.value; settle("pose", () => loadWhole(v === "stand" ? "" : v)); });
     $("#f3dFaceAnim") && ($("#f3dFaceAnim").onchange = async e => {
       faceKey = e.target.value; faceErr = "";
       if (!faceKey) { f3dBigView?.playFace(null); return; }
+      const want = faceKey;
+      await new Promise(r => { clearTimeout(pickT.face); pickT.face = setTimeout(r, 600); });   // (8.35) once the arrow keys stop
+      if (faceKey !== want || closed) return;
       const got = await f3dFaceAnim(faceKey);
-      if (got?.error || !got) { faceErr = `Couldn't play the face animation: ${(got?.error || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; faceKey = ""; return show(); }
+      if (got?.error || !got) { faceErr = couldnt("play the face animation", got?.error || "the tracker didn't answer"); faceKey = ""; return keepFocus(show); }
       if (faceKey === e.target.value) f3dBigView?.playFace(got);
     });
     $("#f3dAnimAgain") && ($("#f3dAnimAgain").onclick = () => { if (f3dBigView && stage?.anim) f3dBigView.play(stage.anim, f3dBigView.shown()); });
     // an animation for this face: asked for once, then kept; None goes back to the pose
-    $("#f3dAnim") && ($("#f3dAnim").onchange = async e => {
-      const key = e.target.value, at = `${key}|${it.key}`;
+    $("#f3dAnim") && ($("#f3dAnim").onchange = e => { const v = e.target.value; settle("anim", () => pickAnim(v)); });
+    const pickAnim = async key => {
+      const at = `${key}|${it.key}`;
       wholeErr = "";
       if (!key || animBy[at]) { animKey = key; return show(); }
       animBusy = true; busyPct = null; show(); busyWatch();
@@ -1248,11 +1268,11 @@ function f3dBig(d, A, B, key) {
         if (!got?.anim) throw new Error("the game has no version of it for this Sim");
         animBy[at] = got; animKey = key;
       } catch (err) {
-        wholeErr = `Couldn't play the animation: ${(err.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`;
+        wholeErr = couldnt("play the animation", err.message || "the tracker didn't answer");
       }
       animBusy = false;
       if (!closed) show();
-    });
+    };
     if (spinning) spinOn();
     // (phase 3.4) Studio on: this view, still or moving, into one of the player's videos (videomake.js draws it)
     if ($("#f3dBigVideo")) $("#f3dBigVideo").onclick = () => f3dToVideo(cv, it.title, !!((animKey && stage?.anim) || faceKey || spinning));
@@ -1293,8 +1313,10 @@ function f3dBig(d, A, B, key) {
   const step = (by, again) => { const n = cur + by; if (n < 0 || n >= items.length) return; cur = n; animKey = ""; show(); (again ? $(`[data-f3d-step="${again}"]`) : null)?.focus(); };
   const keys = e => { if (e.target.id !== "f3dBigCv" && (e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.target.matches("input, select, textarea")) { e.preventDefault(); step(e.key === "ArrowLeft" ? -1 : 1); } };
   $("#lightbox").addEventListener("keydown", keys);
-  $("#lbNote").textContent = "Drag the face to turn it, all the way round or up and down, and scroll to zoom. Whole body shows the Sim head to toe: drag up and down to move along it, Body pose picks one of the game's poses, and Animation plays one of its animations. Keyboard: the arrow keys turn the face, + and − zoom, and elsewhere ← and → change face. Lit like the game's own portraits.";
-  lbCleanup = () => { closed = true; stopSpin(); f3dBigView?.close(); f3dBigView = null; $("#lightbox").removeEventListener("keydown", keys); };
+  // (8.35) one sentence, the rest behind More about this
+  $("#lbNote").innerHTML = `Drag to turn and scroll to zoom; on the keyboard, arrow keys turn and + and − zoom. <details class="more"><summary>More about this</summary>`
+    + `Drag the face all the way round or up and down. Whole body shows the Sim head to toe: drag up and down to move along it, Body pose picks one of the game's poses, and Animation plays one of its animations. Away from the face, ← and → change face. Lit like the game's own portraits.</details>`;
+  lbCleanup = () => { closed = true; Object.values(pickT).forEach(clearTimeout); stopSpin(); f3dBigView?.close(); f3dBigView = null; $("#lightbox").removeEventListener("keydown", keys); };
   showLightbox();
   show();
 }
@@ -1376,7 +1398,8 @@ function renderMatchPicker() {
       + `<div class="search" style="margin-bottom:8px"><label class="sr" for="pickQ">Find a Sim</label><input type="search" id="pickQ" placeholder="Type a name…" value="${esc(pickQ)}"></div>`
       + `<p class="hint" id="pickNone" role="status" hidden></p>`
       + keys.map(k => `<div class="pick-group"><h3 class="sec">${title(k)} <span class="count">${groups.get(k).length}</span></h3>${groups.get(k).sort((a, b) => fullName(a).localeCompare(fullName(b))).map(row).join("")}</div>`).join("")
-    : `<div class="empty"><h2>Everyone's taken</h2>Every teen and adult in this neighbourhood already has a partner.</div>`;
+    : data.sims.some(x => canDate(x) && (x.first || x.last)) ? `<div class="empty"><h2>Everyone's taken</h2>Every teen and adult in this neighbourhood already has a partner.</div>`
+    : `<div class="empty"><h2>No teens or adults yet</h2>Once your Sims grow up to teens, they appear here.</div>`;   // (8.35)
   const filter = () => {
     const q = pickQ.trim().toLowerCase();
     let all = 0;
@@ -1449,13 +1472,13 @@ function renderMatchPanel() {
     + `<label>Sort by ${sel("mSort", sortBy, [["best", "best match"], ["likes", "already likes them"], ["name", "name"]])}</label>`
     + `<label class="switch"><input type="checkbox" id="mTurnOns" ${matchPrefs.turnOns ? "checked" : ""}> Only turn-on matches</label>`
     + `<details class="menu help-pop"><summary class="btn small" aria-label="What the list shows, and ${esc(s.first)}'s turn-ons" title="What the list shows, and ${esc(s.first)}'s turn-ons">?</summary><div class="menu-panel menu-right match-legend">${matchLegend(s)}</div></details></div>`
-    + `<p class="hint" style="margin-top:0">${shown.length} single ${shown.length === 1 ? "Sim" : "Sims"}${kinCount ? ` · ${kinCount} close relative${kinCount === 1 ? "" : "s"} left out (up to cousins)` : ""}. Sims ${esc(s.first)} already likes${s.turn_ons?.length ? " or who match" : ""} come first.</p>`
+    + `<p class="hint" style="margin-top:0">${matchPrefs.turnOns ? `${scored.length} of ${shown.length} single Sims share a turn-on` : `${shown.length} single ${shown.length === 1 ? "Sim" : "Sims"}`}${kinCount ? ` · ${kinCount} close relative${kinCount === 1 ? "" : "s"} left out (up to cousins)` : ""}. Sims ${esc(s.first)} already likes${s.turn_ons?.length ? " or who match" : ""} come first.</p>`
     + (scored.length ? scored.slice(0, LIMIT).map(({o, r, back, hits, offs, theirs, like, likeBack, shared}) => {
         const tags = relTags(r, back, s, o), kin = kinship(s, o);
         if (kin) tags.push(`${esc(s.first)}'s ${esc(kin)}`);
         const about = [o.age, o.aspiration && o.aspiration + " aspiration", o.zodiac, o.job && o.job !== "Retired" ? o.job : ""].filter(Boolean);
         return `<div class="rel-row">${faceHtml(o)}<div class="who2"><button class="simlink" data-open-sim="${o.guid}">${esc(fullName(o))}</button> ${whereTag(o)}`
-          + (o.partner ? ` <span class="tag grey">going steady</span>` : "")
+          + (o.partner && !tags.includes("Going steady") ? ` <span class="tag grey">going steady</span>` : "")   // (8.35) not said twice
           + `<small>${esc(about.join(" · "))}${tags.length ? "<br>" + tags.join(" · ") : ""}</small>`
           + `<small class="chem">${esc(matchSummary(s, o, hits, offs, theirs, like, likeBack, shared))}</small>`
           + `<details class="rel-more"><summary>Details</summary>`
@@ -1468,7 +1491,7 @@ function renderMatchPanel() {
           + (r ? `<div class="meters">${meterHtml("Daily", r[2])}${meterHtml("Lifetime", r[3])}</div>` : `<div class="meters hint" style="margin:0">Haven't met</div>`) + `</div>`;
       }).join("") + (scored.length > LIMIT ? `<p class="hint">And ${scored.length - LIMIT} more. Narrow it down with the choices above.</p>` : "")
       : `<div class="empty"><h2>Nobody to show</h2>Try showing everyone, the whole neighbourhood, or switch off Only turn-on matches. You can also make new Sims in the game, or move one in.</div>`);
-  const save = () => { store.set("matchPrefs", matchPrefs); renderPanel(); };
+  const save = () => { store.set("matchPrefs", matchPrefs); keepFocus(renderPanel); };
   $("#mSort").onchange = e => { matchPrefs.sort = e.target.value; save(); };
   $("#mTurnOns").onchange = e => { matchPrefs.turnOns = e.target.checked; save(); };
   $("#mGender").onchange = e => { matchPrefs.gender = e.target.value; save(); };

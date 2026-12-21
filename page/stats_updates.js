@@ -90,7 +90,7 @@ function populationCard() {
     + warn.map(x => `<p class="pop-line" style="color:var(--warn)">⚠ ${esc(x)}</p>`).join("") + `</div>`;
 }
 async function openStats() {
-  if (!data) return;
+  if (!hasData() || (panel && panelDirty && !await leaveTyping())) return;   // (8.35) a half-typed note isn't lost without asking
   if (!$("#statsview").classList.contains("show")) navRemember("stats");
   closeTree(); closePanel(true); closeMap(); closeCc();
   if (!$("#statsview").classList.contains("show")) statsReturn = document.activeElement;
@@ -140,8 +140,8 @@ async function openStats() {
   const head = [
     ["Sims in households", living.length, rows.map(r => r.members), "stSims", v => v.toLocaleString()],
     ["Total Family Funds", hh.reduce((a, f) => a + (f.funds || 0), 0), rows.map(fundsAt), "stFunds", v => money(v)],
-    ["Households", hh.length, rows.map(r => Object.keys(r.funds || {}).length), "stPop", v => v.toLocaleString()],
-    ["Life events this week", evWeek(weekAgo, data.stamp), [], "stEvents", v => v.toLocaleString(), evWeek(weekAgo - 7 * 86400, weekAgo)]];
+    ["Households", hh.length, rows.map(r => Object.keys(r.funds || {}).length), "stRecords", v => v.toLocaleString()],   // (8.35) not Population
+    ["Life events in the week before the last save", evWeek(weekAgo, data.stamp), [], "stEvents", v => v.toLocaleString(), evWeek(weekAgo - 7 * 86400, weekAgo)]];
   const before = (vals) => { let v = null; rows.forEach((r, i) => { if (r.stamp <= weekAgo) v = vals[i]; }); return v; };
   const headHtml = head.map(([label, now, vals, jump, fmt, prev]) => {
     const was = prev ?? before(vals), d = was == null ? null : now - was;
@@ -348,10 +348,10 @@ async function gmAct(act, btn) {
     if (act === "what") {
       api("/api/gamemods", {hood, action: "latest"}).then(r => { fbState[hood] = r; renderModsNote(); }).catch(() => {});
       const inLive = panel?.kind === "live";   // (Part 8, P7) installing starts from Live only
-      if (await ask({title: "What TS2 Extender fixes", html: gmFixesHtml(st), ok: st.extender ? "Close" : inLive ? "Install TS2 Extender for me…" : "Open in Live", no: st.extender ? "" : "Not now"}) && !st.extender) return inLive ? gmDoIt() : openLiveGame();
+      if (await ask({title: "What TS2 Extender fixes", html: gmFixesHtml(st), ok: st.extender ? "Close" : inLive ? "Install TS2 Extender for me…" : "Open in Live", no: "Not now", info: !!st.extender}) && !st.extender) return inLive ? gmDoIt() : openLiveGame();
       return;
     }
-    if (act === "how") { await ask({title: "Install TS2 Extender yourself", html: gmHowHtml(st), ok: "Done", no: "Close"}); return; }
+    if (act === "how") { await ask({title: "Install TS2 Extender yourself", html: gmHowHtml(st), info: true}); return; }
     if (act === "show") { await api("/api/gamemods", {hood, action: "show", plan: gmPlan?.id}); return; }
     if (act === "latest") {
       toast("Checking GitHub for TS2 Extender's latest version…");
@@ -364,10 +364,8 @@ async function gmAct(act, btn) {
       fbState[hood] = await api("/api/gamemods", {hood, action: "bridge", on: act === "bridge-on"});
       toast(act === "bridge-on" ? "Live link added or updated. It starts the next time you start the game." : "Live link taken away. The game stops using it the next time you start the game.");
     } else if (act === "undo") {
-      if (!await ask({title: "Undo the TS2 Extender install?", html: "<p>The tracker puts back every file it replaced or set aside, and takes out the files it added (the Live link too). Files changed since by something else are left alone and listed.</p>", ok: "Undo", no: "Cancel"})) return;
-      const r = await api("/api/gamemods", {hood, action: "undo", backup: btn.dataset.backup});
-      fbState[hood] = r.state;
-      if (!r.ok) return toast(couldnt("undo the install", r.error || "nothing was changed"), true);
+      const r = await gmUndo(hood, btn.dataset.backup);
+      if (!r) return;
       toast(r.left?.length ? `Undone, except ${r.left.length} file${r.left.length === 1 ? "" : "s"} changed since: ${r.left.map(p => p.split(/[\\/]/).pop()).join(", ")}` : "Undone: your game is as it was before.", false, 7000);
     } else if (act === "finish") {
       const r = await api("/api/gamemods", {hood, action: "finish"});
@@ -380,6 +378,23 @@ async function gmAct(act, btn) {
     liveRail();
     if (panel && ["live", "settings"].includes(panel.kind)) renderPanel();   // (7.62: the controls are there too)
   } catch (e) { toast(couldnt(GM_DOING[act] || "do that", e), true); }
+}
+/* (8.35) Undo of a TS2 Extender install, from Live or Changes to your game: the files it puts back or takes out named
+   first, Windows' permission prompt said before it comes, and a bar while it runs. The answer, or null if not asked to. */
+async function gmUndo(hood, backup) {
+  const p = await api("/api/gamemods", {hood, action: "undo_plan", backup}), files = p.files || [];
+  const shown = files.slice(0, 15), more = files.length > shown.length ? `<li>and ${files.length - shown.length} more</li>` : "";
+  if (!await ask({title: "Undo the TS2 Extender install?", ok: "Undo",
+      html: "<p>The tracker puts back every file it replaced or set aside, and takes out the files it added (the Live link too). Files changed since by something else are left alone and listed.</p>"
+        + (shown.length ? `<ul class="ask-list">${shown.map(f => `<li><code>${esc(f.path)}</code>: ${f.added ? "taken out" : "put back as it was"}</li>`).join("")}${more}</ul>` : "")
+        + (p.needs_admin ? `<p>The game is in a protected folder, so <b>Windows will ask for permission</b>.</p>` : "")})) return null;
+  gmProgress(progHtml(null, p.needs_admin ? "Waiting for Windows' permission prompt, then putting files back" : "Putting files back"));
+  try {
+    const r = await api("/api/gamemods", {hood, action: "undo", backup});
+    fbState[hood] = r.state;
+    if (!r.ok) throw new Error(r.error || "nothing was changed");
+    return r;
+  } finally { gmProgress(""); renderModsNote(); }
 }
 function gmCcRefresh() {   // the Game mods list is worked out again by the server
   if (ccOpen()) ccRefresh(true);
@@ -431,15 +446,15 @@ async function gmDoIt() {
   done();
   if (panel && ["live", "settings"].includes(panel.kind)) renderPanel();
   liveLinkChanged(hood);
-  if (r.declined) { await ask({title: "Nothing was changed", html: `<p>Windows' permission prompt was declined, so the tracker didn't touch your game. You can copy the files yourself instead:</p>` + gmHowHtml(fbState[hood]), ok: "Done", no: "Close"}); return; }
+  if (r.declined) { await ask({title: "Nothing was changed", html: `<p>Windows' permission prompt was declined, so the tracker didn't touch your game. You can copy the files yourself instead:</p>` + gmHowHtml(fbState[hood]), info: true}); return; }
   if (!r.ok) {   // (part 9) "as it was" only when it is: a helper still running or a failed rollback leaves a change to finish
     const after = r.interrupted ? "The tracker finishes putting your game back. Keep the game closed: it does this when it next starts, or when you press Finish putting it back in the Live panel."
       : "Your game is as it was.";
-    await ask({title: "TS2 Extender wasn't installed", html: `<p>${esc(r.error || "The tracker couldn't say why. Try again.")}</p><p>${after}</p>`, ok: "OK", no: "Close"});
+    await ask({title: "TS2 Extender wasn't installed", html: `<p>${esc(r.error || "The tracker couldn't say why. Try again.")}</p><p>${after}</p>`, info: true});
     if (r.interrupted) { renderModsNote(); if (panel && ["live", "settings"].includes(panel.kind)) renderPanel(); }
     return;
   }
-  await ask({title: `TS2 Extender ${plan.version} is in`, ok: "Got it", no: "Close", html: `<ul>
+  await ask({title: `TS2 Extender ${plan.version} is in`, info: true, html: `<ul>
     <li>To check in the game: press <b>Ctrl+Shift+C</b> and type <code>ts2extender</code>. It shows the version. A new splash screen also appears as the game starts.</li>
     <li>If Steam's "Verify integrity" or the EA app's "Repair" runs, it can undo mods. The note on the main screen comes back if so.</li>
     <li>Antivirus tools sometimes flag the .asi file. That's expected for this kind of mod (TS2 Extender's own page says so).</li>
@@ -546,11 +561,14 @@ async function updAction(what) {
       catch (e) { r = {ok: false, message: e.message}; }
       finally { updInstalling = false; }
       if (!r.ok) {   // the dialog stays open with what went wrong and what to do next
-        d.innerHTML = `<form><h2 id="askTitle">The update didn't finish</h2><div class="ask-body"><p>${esc(updErrorText(r.message || "The tracker couldn't say why. Try again, or download the new version from its GitHub page."))}</p><p class="hint">Your tracker is as it was, and your data is safe.</p></div>`
-          + `<div class="ask-btns"><button type="button" class="btn" data-upd-fail="close">Close</button><button type="button" class="btn" data-upd-fail="page">Download from GitHub</button><button type="button" class="btn primary" data-upd-fail="again">Try again</button></div></form>`;
+        const why = updErrorText(r.message || "The tracker couldn't say why. Try again, or download the new version from its GitHub page.");
+        // (8.35) "Wait for a backup to finish" isn't a failure: said as waiting, with Close only
+        d.innerHTML = r.waiting ? `<form><h2 id="askTitle">The update is waiting</h2><div class="ask-body"><p>${esc(why)}</p></div><div class="ask-btns"><button type="button" class="btn primary" data-upd-fail="close">Close</button></div></form>`
+          : `<form><h2 id="askTitle">The update didn't finish</h2><div class="ask-body"><p>${esc(why)}</p><p class="hint">Your tracker is as it was, and your data is safe.</p></div>`
+          + `<div class="ask-btns"><button type="button" class="btn link" data-help-details="${esc("The update didn't finish: " + why)}">Copy details</button><button type="button" class="btn" data-upd-fail="close">Close</button><button type="button" class="btn" data-upd-fail="page">Download from GitHub</button><button type="button" class="btn primary" data-upd-fail="again">Try again</button></div></form>`;
         d.oncancel = e => { e.preventDefault(); d.close(); };
         d.querySelectorAll("[data-upd-fail]").forEach(b => { b.onclick = () => { const w = b.dataset.updFail; d.close(); if (w !== "close") updAction(w === "again" ? "install-now" : "page"); }; });
-        d.querySelector("[data-upd-fail=again]").focus();
+        d.querySelector(r.waiting ? "[data-upd-fail=close]" : "[data-upd-fail=again]").focus();
         return;
       }
       if (d.open) d.close();

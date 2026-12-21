@@ -320,9 +320,11 @@ function morphHtml(el, html) {
   if (old.length !== next.length) return el.replaceChildren(...next);
   next.forEach((n, i) => { if (!old[i].isEqualNode(n)) old[i].replaceWith(n); });
 }
-/* Run a redraw of the open window; if it took away the focused control, focus the same control again. */
+/* Run a redraw of the open window; if it took away the focused control, focus the same control again. (8.35) Also in
+   the bigger view, after a redraw that waits (run may be async), and a button whose words changed (Show / Hide the
+   empty sections) by its first data- attribute. */
 function keepFocus(run) {
-  const a = document.activeElement, d = $("#drawer");
+  const a = document.activeElement, d = a?.closest?.("#lightbox") || $("#drawer");
   const fold = a?.matches?.("details[data-more-key] > summary") ? `details[data-more-key="${CSS.escape(a.parentElement.dataset.moreKey)}"] > summary`
     : a?.matches?.("details[id] > summary") ? `#${CSS.escape(a.parentElement.id)} > summary` : null;
   const sel = a && a !== document.body && d.contains(a) ? (a.id ? "#" + CSS.escape(a.id) : fold
@@ -333,18 +335,23 @@ function keepFocus(run) {
   const FOC = "a[href], button, input, select, textarea, summary, [tabindex]";
   const nameOf = el => el.getAttribute("aria-label") || el.textContent.trim().slice(0, 80);
   const at = part ? [...part.querySelectorAll(FOC)].indexOf(a) : -1, was = at >= 0 ? [a.tagName, nameOf(a)] : null;
-  run();
-  if (!a || a.isConnected) return;
-  if (!sel && was) {
-    const same = [...part.querySelectorAll(FOC)][at];
-    if (same && same.tagName === was[0] && nameOf(same) === was[1]) same.focus({preventScroll: true});
-    return;
-  }
-  if (!sel) return;
-  const el = d.querySelector(sel);
-  // A heading was focused (its new copy has no tabindex, so focus would drop to the page): review of b446a54.
-  if (el && !el.matches("a[href], button, input, select, textarea, summary") && !el.hasAttribute("tabindex")) el.tabIndex = -1;
-  el?.focus({preventScroll: true});
+  const key = !sel && a && d.contains(a) ? [...a.attributes].find(x => x.name.startsWith("data-")) : null;
+  const back = () => {
+    if (!a || a.isConnected) return;
+    if (!sel && was) {
+      const same = [...part.querySelectorAll(FOC)][at];
+      if (same && same.tagName === was[0] && nameOf(same) === was[1]) return same.focus({preventScroll: true});
+    }
+    if (!sel && key) return d.querySelector(`[${key.name}="${CSS.escape(key.value)}"]`)?.focus({preventScroll: true});
+    if (!sel) return;
+    const el = d.querySelector(sel);
+    // A heading was focused (its new copy has no tabindex, so focus would drop to the page): review of b446a54.
+    if (el && !el.matches("a[href], button, input, select, textarea, summary") && !el.hasAttribute("tabindex")) el.tabIndex = -1;
+    el?.focus({preventScroll: true});
+  };
+  const r = run();
+  if (r?.then) return r.then(v => (back(), v));
+  back();
 }
 document.addEventListener("click", e => {
   if (e.target.closest("[data-open-live]")) return openPanel({kind: "live"});
@@ -352,9 +359,9 @@ document.addEventListener("click", e => {
   if (h) return select(h.dataset.liveHood);
 });
 /* Every lot in the neighbourhood (and its attached areas): who lives where, and what each lot is. */
-$("#lotsBtn").onclick = () => data && openPanel({kind: "lots"});
-$("#liveBtn").onclick = () => data && openPanel({kind: "live"});
-$("#mapLots").onclick = () => data && openPanel({kind: "lots"});
+$("#lotsBtn").onclick = () => hasData() && openPanel({kind: "lots"});
+$("#liveBtn").onclick = () => hasData() && openPanel({kind: "live"});
+$("#mapLots").onclick = () => hasData() && openPanel({kind: "lots"});
 function renderLotsPanel() {
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("building")}</span><div class="d-title"><h2 id="dName">Lots</h2><p>Every lot in ${esc(data.name)}, and who lives where</p></div>` + closeBtn;
   $("#dActions").innerHTML = `<button class="btn small" id="lotsMap">Open the map</button>`; setTabs([]);
@@ -364,11 +371,7 @@ function renderLotsPanel() {
   if (!lots.length) { $("#dBody").innerHTML = story + `<div class="empty"><h2>No lots yet</h2>Save in the game and the tracker reads every lot.</div>`; return; }
   const here = (l, f) => f.lot === l.id && (f.area || "") === (l.area || "") && f.household;
   const who = l => data.families.filter(f => here(l, f));
-  const groups = [["Homes", l => (l.type === 0 || l.type === 9 || l.type === 2 || l.type === 3) && who(l).length],
-                  ["Empty homes", l => (l.type === 0 || l.type === 9) && !who(l).length],
-                  ["Apartment buildings", l => l.type === 8], ["Community lots", l => l.type === 1],
-                  ["Dorms and Greek houses", l => (l.type === 2 || l.type === 3) && !who(l).length],
-                  ["Hobby and secret lots", l => [4, 6, 7, 10].includes(l.type)], ["Hotels", l => l.type === 5]];
+  const groups = LOT_KINDS.map(([k, , title]) => [title, l => lotCat(l, who(l)) === k]);   // (8.35) the map's kinds and names
   const areaName = a => a ? (AREA_TAG[a]?.[1] || a) : "";
   const used = new Set();
   $("#dBody").innerHTML = story + groups.map(([title, test]) => {
@@ -402,7 +405,7 @@ async function setLooks(guids, value) {
       n.looks = value;
     }
     render();
-    if (panel?.kind === "sim") renderPanel();
+    if (panel?.kind === "sim") keepFocus(renderPanel);   // (8.35) the keyboard stays on 💖 or 👎
     return true;
   } catch (e) { toast(couldnt("save the rating", e), true); return false; }   // the caller's Undo is only for a saved change
 }
@@ -478,7 +481,7 @@ document.addEventListener("click", e => {
   const r = e.target.closest("[data-lk-rate]");
   if (!r) return;
   const picked = [...document.querySelectorAll("[data-lk-pick]:checked")].map(c => c.dataset.lkPick);
-  if (!picked.length) return toast("Tick at least one Sim first", true);
+  if (!picked.length) return toast("Tick at least one Sim", false);
   const v = r.dataset.lkRate, sims = simsByGuid(), was = new Map(picked.map(g => [g, data.notes[g]?.looks || ""]));
   setLooks(picked, v).then(ok => ok && undoToast(v ? `${picked.length} Sim${picked.length === 1 ? "" : "s"} rated ${v.startsWith("pretty") ? "pretty" : "ugly"}` : `Cleared ${picked.length} rating${picked.length === 1 ? "" : "s"}`, async () => {
     const by = new Map();
@@ -618,7 +621,7 @@ function iconicFact(s) {
   return `<div class="fact wide"><b>Iconic</b><span><b>${esc(L[1])}</b> (${esc(L[0])}). ${L[4] === "game" ? "" : "<i>What fans make of them:</i> "}${esc(L[3])}`
     + (L[5].length ? `<br><small class="hint">Fan memes</small>${iconicMemes(L)}` : "") + `</span></div>`;
 }
-$("#famousBtn").onclick = () => data && openPanel({kind: "guides", tab: "legends"});
+$("#famousBtn").onclick = () => hasData() && openPanel({kind: "guides", tab: "legends"});
 function famousChip(s, extra) {
   const nm = s.first || s.last ? fullName(s) : (s.group || "Unnamed Sim");   // the Grim Reaper has no name of his own
   return `<button class="who-chip" data-open-sim="${esc(s.guid)}">${faceHtml(s, "", true)}<span><b>${esc(nm)}</b>`
@@ -665,6 +668,6 @@ function renderLocalStars(body, sims) {
     + `<p class="hint">Worked out from your save each time it's read.</p>`;
 }
 $("#dBody").addEventListener("click", e => {
-  if (panel?.kind !== "famous") return;
+  if (panel?.kind !== "guides") return;   // (8.35) Iconic opens as Guides, so "famous" never matched
   const f = e.target.closest("[data-family]"); if (f) openPanel({kind: "family", id: +f.dataset.family, tab: "members"});
 });

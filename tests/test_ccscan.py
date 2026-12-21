@@ -470,6 +470,21 @@ class CheckRouteTests(TempCase):
         self.httpd.app.ccjobs[self.inst]["state"] = "done"
         self.assertNotIn("elapsed", self.req("GET", f"/api/ccscan?instance={self.inst}")[1])
 
+    def test_a_stopped_or_failed_check_still_shows_the_last_result(self):
+        """(8.35 review C2) Stop or an error in a check again hid the last good report, and with it the Undo banner."""
+        self.assertEqual(self.req("POST", "/api/ccscan", {"instance": self.inst})[0], 200)
+        good = wait_for(lambda: (lambda s: s if s["state"] != "running" else None)(self.req("GET", f"/api/ccscan?instance={self.inst}")[1]), "the check")
+        self.httpd.app.ccjobs[self.inst] = {"state": "stopped", "progress": 1.0, "finished": time.time()}
+        st = self.req("GET", f"/api/ccscan?instance={self.inst}")[1]
+        self.assertEqual((st["state"], st.get("stopped"), st["finished"]), ("done", True, good["finished"]))
+        self.assertEqual([f["kind"] for f in st["report"]["findings"]], ["conflict"])
+        self.httpd.app.ccjobs[self.inst] = {"state": "error", "error": "Couldn't finish the check: x. Try again.", "progress": 1.0}
+        st = self.req("GET", f"/api/ccscan?instance={self.inst}")[1]
+        self.assertEqual((st["state"], st.get("failed")), ("done", "Couldn't finish the check: x. Try again."))
+        import healthline
+        os.remove(healthline.cc_saved_path(self.data, self.inst))
+        self.assertEqual(self.req("GET", f"/api/ccscan?instance={self.inst}")[1]["state"], "error", "nothing kept: the error itself")
+
     def test_it_says_when_downloads_changed_after_the_check(self):   # (Phase 5, P7)
         import healthline
         healthline._changed.clear()

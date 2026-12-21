@@ -188,6 +188,21 @@ class InstallAndUndo(Base):
         self.assertNotEqual(self.tree(), before)
         self.assertFalse(os.path.exists(os.path.join(self.tsbin, "TS2Extender.asi")), "Undo still has the originals")
 
+    def test_undo_says_first_which_files_it_puts_back_or_takes_out(self):
+        """(8.35 review C12) Undo's confirm names the files and whether Windows will ask; reading it changes nothing."""
+        inst, plan, res = self.run_install()
+        self.assertTrue(res["ok"], res)
+        before = self.tree()
+        got = inst.undo_plan(res["backup"], self.root, self.docs)
+        self.assertEqual(self.tree(), before)
+        files = {f["path"]: f["added"] for f in got["files"]}
+        self.assertTrue(files[os.path.join("TSBin", "TS2Extender.asi")], "added: taken out")
+        self.assertFalse(files[os.path.join("TSData", "Res", "ObjectScripts", "ObjectScripts.package")], "replaced: put back")
+        self.assertIn(os.path.join("Lua", "TS2Extender.lua"), files, "Documents files by their place there")
+        self.assertIs(got["needs_admin"], False, "a test folder can be written")
+        with self.assertRaises(ValueError):
+            inst.undo_plan("..\\x", self.root, self.docs)
+
     def test_undo_keeps_a_file_put_back_since(self):
         """Audit EX2: Sims2RPC was set aside; the owner then put a newer one back. Undo leaves theirs."""
         self.write(os.path.join(self.tsbin, "Sims2RPC.exe"), b"old rpc")

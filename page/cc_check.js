@@ -76,6 +76,7 @@ const ccOpen = () => !!$("#ccview")?.classList.contains("show");
 async function openCc(inst, jumpTo) {   // jumpTo: a section's id, scrolled to once it's drawn (Find anything, a Sim's page)
   ccJumpTo = jumpTo || null;
   ccStabView = /^ccStab/.test(jumpTo || "");   // (8.35) opened for Game stability: its title says so, not "Downloads check"
+  $("#ccview").setAttribute("aria-label", ccStabView ? "Game stability" : "Downloads check");   // (8.35) and its name
   if (!ccOpen()) navRemember("cc");
   closeTree(); closePanel(true); closeStats(); closeMap();
   if (!ccOpen()) ccReturn = document.activeElement;
@@ -139,7 +140,14 @@ async function ccRefresh(autoStart) {
     ccTimer = setTimeout(() => ccRefresh(false), 900);
     return;
   }
-  if (st.state === "error") { $("#ccBody").innerHTML = `<p class="hint">${esc(st.error || "The check didn't finish.")}</p><button class="btn small" data-cc="start">Try again</button>`; return; }
+  if (st.state === "error") {   // (8.35) nothing kept from before to show instead
+    const why = errWhy(st.error, "finish the check");
+    $("#ccBody").innerHTML = errorCard("Couldn't finish the check", why.charAt(0).toUpperCase() + why.slice(1), async () => {
+      try { await api("/api/ccscan", {instance: inst}); } catch (e) { toast(couldnt("start the check", e), true); }
+      ccRefresh(false);
+    });
+    return;
+  }
   if (st.state === "stopped") { $("#ccBody").innerHTML = `<p class="hint">The check was stopped.</p><button class="btn small" data-cc="start">Check again</button>`; return; }
   let mods = null, src = {sources: {}, update: {state: "idle"}}, arch = null, halves = null;
   try { mods = await api(`/api/mods?instance=${inst}`); } catch {}
@@ -298,8 +306,8 @@ function ccSourcePanel(x) {
 function ccUpdatesHtml() {
   const links = Object.values(ccSrc.sources).filter(e => e.page);
   const u = ccSrc.update;
-  let out = links.length || ccCheck ? `<div class="cc-updates" id="ccUpd"><button class="btn small" data-cc-check>Check for updates</button> <small class="hint">${links.length ? `${new Set(links.map(e => e.page)).size} Mod The Sims page${new Set(links.map(e => e.page)).size === 1 ? "" : "s"} linked. Only checked when you press this.` : ""}</small>` : "";
-  if (u.state === "running") out += progOfHtml(u.progress, u.text || "Getting the update ready", true);
+  let out = links.length || ccCheck ? `<button class="btn small" data-cc-check>Check for updates</button> <small class="hint">${links.length ? `${new Set(links.map(e => e.page)).size} Mod The Sims page${new Set(links.map(e => e.page)).size === 1 ? "" : "s"} linked. Only checked when you press this.` : ""}</small>` : "";
+  if (u.state === "running") out += `<div class="cc-busy">${progOfHtml(u.progress, u.text || "Getting the update ready", true)}<button class="btn small" data-cc-upd-stop>Stop</button></div>`;
   if (u.state === "error") out += `<p class="cc-bad">⚠ ${esc(u.error)}</p>`;
   if (ccCheck) {
     out += ccCheck.updates.length ? `<ul class="cc-up-list">` + ccCheck.updates.map(x => `<li><b><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a></b>: ${esc(x.new.map(f => f.name).join(", "))} <button class="btn small" data-cc-update="${x.page}">Update</button></li>`).join("") + `</ul>`
@@ -307,7 +315,16 @@ function ccUpdatesHtml() {
       : `<p>No updates: ${ccCheck.checked} page${ccCheck.checked === 1 ? "" : "s"} checked.</p>`;
     if (ccCheck.failed?.length) out += `<p class="hint">Couldn't read: ${esc(ccCheck.failed.map(f => f.title).join(", "))}.</p>`;
   }
-  return out ? out + (links.length || ccCheck ? `</div>` : "") : "";
+  // (8.35) always there, hidden when empty, so an update getting ready redraws only this part
+  return `<div class="cc-updates" id="ccUpd"${out ? "" : " hidden"}>${out}</div>`;
+}
+function ccUpdRedraw() {
+  const box = $("#ccUpd");
+  if (!box) return renderCc();
+  const t = document.createElement("template");
+  t.innerHTML = ccUpdatesHtml();
+  box.hidden = t.content.firstElementChild.hidden;
+  morphHtml(box, t.content.firstElementChild.innerHTML);
 }
 /* (Phase 3.2, 4c) The last play session came within 10% of the game's memory limit: the gauge's line and the advice,
    shown before anything adds custom content whose size isn't known yet (a put-back from a copy, TS2 Extender).
@@ -335,12 +352,13 @@ async function ccUpdateRun(body) {
   } catch (e) { return toast(couldnt("get the update ready", e), true); }
   for (;;) {   // downloading, unpacking and checking: nothing in Downloads changes yet
     await new Promise(res => setTimeout(res, 900));
+    if (!ccOpen()) return;   // (8.35) it carries on, and shows again when the check is opened
     try { ccSrc = await api(`/api/ccsources?instance=${ccInst}`); } catch { return; }
-    renderCc();
+    ccUpdRedraw();
     if (ccSrc.update.state !== "running") break;
   }
   const u = ccSrc.update;
-  if (u.state !== "ready") return;
+  if (u.state !== "ready") { if (u.state === "idle") toast("Stopped. Nothing in Downloads changed."); return; }
   const files = u.items.flatMap(it => it.replace.map(([rel]) => `<li>${esc(rel)} <small>(${esc(it.title)})</small></li>`).concat(it.add.map(([rel]) => `<li>${esc(rel)} <small>(new, ${esc(it.title)})</small></li>`)));
   if (!files.length) {
     await api("/api/ccupdate", {instance: ccInst, action: "cancel"}).catch(() => {});
@@ -354,8 +372,8 @@ async function ccUpdateRun(body) {
       + `<p>The files they replace are set aside first (nothing is deleted), so <b>Undo</b> puts everything back. The game must be closed. When you next close the game, the tracker asks whether everything worked.</p>`});
   if (!ok) { await api("/api/ccupdate", {instance: ccInst, action: "cancel"}).catch(() => {}); ccRefresh(false); return; }
   let r;
-  try { r = await api("/api/ccupdate", {instance: ccInst, action: "install"}); } catch (e) { return toast(couldnt("install the update", e), true); }
-  toast(`Installed ${r.installed.length} file${r.installed.length === 1 ? "" : "s"}${r.errors.length ? `; ${r.errors.length} couldn't be: ${r.errors.join(" · ")}` : ""}. Undo is at the top.`, !!r.errors.length, 8000);
+  try { r = await ccBusy("Installing the update…", api("/api/ccupdate", {instance: ccInst, action: "install"}), false); } catch (e) { return toast(couldnt("install the update", e), true); }
+  toast(`Installed ${r.installed.length} file${r.installed.length === 1 ? "" : "s"}${r.errors.length ? `; ${r.errors.length} couldn't be: ${r.errors.join(" · ")}` : ""}`, !!r.errors.length, 8000, {action: {label: "Undo", run: ccUndo}});
   ccCheck = null;
   try { await api("/api/ccscan", {instance: ccInst}); } catch {}
   ccRefresh(false);
@@ -367,8 +385,11 @@ const mb = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round
 /* Asked once, in the page: keep a copy of your mod list (and the mods)? */
 function ccAskBackupHtml() {
   if (!ccArch || ccArch.choice != null || !ccLast?.report?.packages) return "";
+  // (8.35) how big a copy of the mods would be, and a warning when it wouldn't leave 3 GB free
+  const size = ccLast.report.size || 0, tight = ccArch.free != null && size > ccArch.free - 3e9;
   return `<div class="banner cc-ask" role="region" aria-label="Keep a copy of your mod list?"><div><b>Keep a copy of your mod list?</b> If something goes wrong with your Downloads folder, a copy of your mods and their list brings it back. It stays in the tracker's data folder until you delete it (under Copies of your mod list on this page).`
-    + `<div class="cc-change-btns"><button class="btn small primary" data-cc-bkchoice="files">Yes, my mod files and the list</button><button class="btn small" data-cc-bkchoice="list">Just the list</button><button class="btn small" data-cc-bkchoice="no">No thanks</button></div></div></div>`;
+    + (tight ? `<p class="cc-bad">⚠ A copy of your mods needs about ${mb(size)}, and the drive has ${mb(Math.max(0, ccArch.free))} free. Just the list is safer.</p>` : "")
+    + `<div class="cc-change-btns"><button class="btn small primary" data-cc-bkchoice="files">Yes, my mod files and the list${size ? ` (about ${mb(size)})` : ""}</button><button class="btn small" data-cc-bkchoice="list">Just the list</button><button class="btn small" data-cc-bkchoice="no">No thanks</button></div></div></div>`;
 }
 async function ccBackupChoice(v) {
   try { await api("/api/ccarchive", {instance: ccInst, action: "choice", value: v}); } catch (e) { return toast(couldnt("save your choice", e), true); }
@@ -397,11 +418,14 @@ async function ccArchiveClick(e) {
   const t = e.target;
   const restore = t.closest("[data-arch-restore]");
   if (restore) {
+    if (restore.disabled) return true;
+    restore.disabled = true;   // (8.35) once, asked first every time, with Undo in the message
     const gate = await api("/api/gate", {instance: ccInst, route: "archive", id: restore.dataset.archRestore}).catch(() => null);
     const mem = gate ? ((gate.gauge?.near || gate.problems?.length) ? gateHtml(gate) : "") : await memWarnHtml(`instance=${ccInst}`);
-    if (mem && !await ask({title: "Put it back in Downloads?", ok: "Put back", html: mem})) return true;
-    try { const r = await api("/api/ccarchive", {instance: ccInst, action: "archive_restore", id: restore.dataset.archRestore}); toast(`Put back ${r.installed.join(", ")}. Undo is at the top.`); }
-    catch (err) { return toast(couldnt("put it back", err), true); }
+    const name = restore.closest("li")?.querySelector("b")?.textContent || "it";
+    if (!await ask({title: `Put ${name} back in Downloads?`, ok: "Put back", html: `<ul class="ask-list"><li>${esc(name)}</li></ul><p>The game must be closed. Undo takes it out again.</p>${mem}`})) { restore.disabled = false; return true; }
+    try { const r = await ccBusy("Putting it back…", api("/api/ccarchive", {instance: ccInst, action: "archive_restore", id: restore.dataset.archRestore}), false); toast(`Put back ${r.installed.join(", ")}`, false, 9000, {action: {label: "Undo", run: ccUndo}}); }
+    catch (err) { restore.disabled = false; return toast(couldnt("put it back", err), true); }
     try { await api("/api/ccscan", {instance: ccInst}); } catch {}
     ccRefresh(false); return true;
   }
@@ -434,12 +458,12 @@ async function ccArchiveClick(e) {
     const list = miss.slice(0, 20).map(r => `<li>${esc(r[0])}</li>`).join("") + (miss.length > 20 ? `<li>…and ${miss.length - 20} more</li>` : "");
     if (!miss.length) { toast("Nothing's missing: everything in that copy is in Downloads."); return true; }
     if (!bkRes.dataset.bkFiles) {
-      await ask({title: `${miss.length} file${miss.length === 1 ? " is" : "s are"} missing or different now`, ok: "OK", html: `<ul class="ask-list">${list}</ul><p>This copy only has the list, so the tracker can't put them back, but it tells you what to look for.</p>`});
+      await ask({title: `${miss.length} file${miss.length === 1 ? " is" : "s are"} missing or different now`, info: true, html: `<ul class="ask-list">${list}</ul><p>This copy only has the list, so the tracker can't put them back, but it tells you what to look for.</p>`});
       return true;
     }
     if (!await ask({title: `Put back ${miss.length} file${miss.length === 1 ? "" : "s"}?`, ok: "Put back",
         html: `<ul class="ask-list">${list}</ul><p>From the copy of ${esc(bkRes.dataset.bkRestore)}. A file there now with the same name is set aside first, so <b>Undo</b> reverses this too. The game must be closed.</p>${await memWarnHtml(`instance=${ccInst}`)}`})) return true;
-    try { const r = await api("/api/ccarchive", {instance: ccInst, action: "restore_backup", name: bkRes.dataset.bkRestore}); toast(`Put back ${r.installed.length} file${r.installed.length === 1 ? "" : "s"}.${r.not_put_back?.length ? ` ${r.not_put_back.length} that ${r.not_put_back.length === 1 ? "isn't a package was" : "aren't packages were"} left out.` : ""} Undo is at the top.`); }
+    try { const r = await api("/api/ccarchive", {instance: ccInst, action: "restore_backup", name: bkRes.dataset.bkRestore}); toast(`Put back ${r.installed.length} file${r.installed.length === 1 ? "" : "s"}.${r.not_put_back?.length ? ` ${r.not_put_back.length} that ${r.not_put_back.length === 1 ? "isn't a package was" : "aren't packages were"} left out.` : ""}`, false, 9000, {action: {label: "Undo", run: ccUndo}}); }
     catch (err) { return toast(couldnt("put the files back", err), true); }
     try { await api("/api/ccscan", {instance: ccInst}); } catch {}
     ccRefresh(false); return true;
@@ -459,8 +483,8 @@ function ccFixHtml(f) {
 }
 /* While set aside or Undo runs (the first change records every file in Downloads, which takes a while in a big
    folder): a bar at the top of the report, and for set aside a Stop that works until the first file moves. */
-async function ccBusy(first, promise, stoppable) {
-  const inst = ccInst, box = document.createElement("div"), bar = document.createElement("div");
+async function ccBusy(first, promise, stoppable, inst = ccInst, host = $("#ccBody")) {   // host: (8.35) Changes to your game or the notice
+  const box = document.createElement("div"), bar = document.createElement("div");
   box.className = "cc-busy";
   box.append(bar);
   if (stoppable) {
@@ -469,11 +493,11 @@ async function ccBusy(first, promise, stoppable) {
     b.addEventListener("click", () => { b.disabled = true; api("/api/mods", {instance: inst, action: "stop"}).catch(() => {}); });
     box.append(b);
   }
-  $("#ccBody")?.prepend(box);
+  host?.prepend(box);
   try { return await withProgress(`mods:${inst}`, bar, first, promise); } finally { box.remove(); }
 }
 /* Set files aside: only on a click, only with the game closed; a file a neighbourhood uses needs a second, clear yes. */
-async function ccAside(files, why) {
+async function ccAside(files, why, then) {   // then: (8.35) run once they're set aside, before the report is drawn again
   // (Phase 5, P8) photo Sims wearing one of these: named on the file, as they'll show the closest game item instead
   let wearing = {};
   if (window.Studio && ccLast?.folder) {
@@ -497,6 +521,7 @@ async function ccAside(files, why) {
   }
   if (j.stopped) return toast("Stopped. Nothing was moved.");
   toast(`Set aside ${j.moved} file${j.moved === 1 ? "" : "s"}`, false, 9000, {action: {label: "Undo", run: () => ccUndo()}});
+  await then?.();
   try { await api("/api/ccscan", {instance: ccInst}); } catch {}
   ccRefresh(false);
 }
@@ -587,33 +612,46 @@ function ccUndoLines(actions) {
     return a.kind === "install" ? `${name(a.rel)}: taken out of Downloads` : `${name(a.rel)}: back into Downloads`;
   });
 }
-async function ccUndo() {
-  let o = null;
-  try { o = (await api(`/api/mods?instance=${ccInst}`)).open; } catch (e) { return toast(couldnt("put everything back", e), true); }
+/* Undo of one game folder's open change set, from the Downloads check, Changes to your game or the notice after play
+   (8.35: one confirm, one progress bar and one message for all three). later: "Ask me after next time" instead of
+   Cancel; open: the set when it's known already. Returns true once it's undone. */
+async function ccUndo(inst = ccInst, {host, later, open} = {}) {
+  let o = open || null;
+  if (!o) try { o = (await api(`/api/mods?instance=${inst}`)).open; } catch (e) { return toast(couldnt("put everything back", e), true); }
   if (!o?.actions?.length) { toast("There's nothing left to undo."); return ccRefresh(false); }
   const lines = ccUndoLines(o.actions), shown = lines.slice(0, 10);
   const more = lines.length > shown.length ? `<li>and ${lines.length - shown.length} more</li>` : "";
-  if (!await ask({title: lines.length === 1 ? "Undo this change?" : `Undo all ${lines.length} changes?`, ok: "Undo",
-    html: `<p>${lines.length === 1 ? "This goes back" : `Everything changed since ${esc(when(o.made))} goes back together`}, exactly as it was. The game must be closed.</p><ul>${shown.map(x => `<li>${x}</li>`).join("")}${more}</ul>`})) return;
+  if (!await ask({title: lines.length === 1 ? "Undo this change?" : `Undo all ${lines.length} changes?`, ...(later ? {ok: "Put everything back", no: "Ask me after next time"} : {ok: "Undo"}),
+    html: `<p>${lines.length === 1 ? "This goes back" : `Everything changed since ${esc(when(o.made))} goes back together`}, exactly as it was. The game must be closed.</p><ul>${shown.map(x => `<li>${x}</li>`).join("")}${more}</ul>`})) {
+    if (later) api("/api/mods", {instance: inst, action: "later"}).catch(e => toast(couldnt("save your answer", e), true));
+    return;
+  }
   let r;
-  try { r = await ccBusy("Putting everything back…", api("/api/mods", {instance: ccInst, action: "undo"})); } catch (e) { return toast(couldnt("put everything back", e), true); }
-  toast(`Put back ${r.restored} file${r.restored === 1 ? "" : "s"}` + (r.differences.length ? `. ${r.differences.join(" · ")}` : ". Downloads is exactly as it was."), r.differences.some(x => /missing|changed/.test(x)), 9000);
-  try { await api("/api/ccscan", {instance: ccInst}); } catch {}
+  try { r = await ccBusy("Putting everything back…", api("/api/mods", {instance: inst, action: "undo"}), false, inst, host); } catch (e) { return toast(couldnt("put everything back", e), true); }
+  toast(`Put back ${r.restored} file${r.restored === 1 ? "" : "s"}` + (r.differences?.length ? `. ${r.differences.join(" · ")}` : ". Downloads is exactly as it was."), !!r.differences?.some(x => /missing|changed/.test(x)), 9000);
+  try { await api("/api/ccscan", {instance: inst}); } catch {}
   ccRefresh(false);
+  return true;
 }
-async function ccWorks() {
-  const onlyNames = (ccMods?.open?.actions || []).every(a => a.kind === "rename");
+/* "Everything works": the open set closes (the set-aside folder emptied), asked first wherever it's pressed (8.35:
+   the notice after play and Changes to your game asked nothing). Returns true once it's done. */
+async function ccWorks(inst = ccInst, open = null) {
+  let o = open || (inst === ccInst && ccOpen() ? ccMods?.open : null);
+  if (!o) try { o = (await api(`/api/mods?instance=${inst}`)).open; } catch (e) { return toast(couldnt("clear them", e), true); }
+  const onlyNames = (o?.actions || []).every(a => a.kind === "rename");
   if (onlyNames) {   // nothing was moved out, so there's nothing to clear: the set just closes, keeping the new names
     if (!await ask({title: "Keep the new names?", ok: "Keep them", html: "<p>The renamed files stay as they are, and this change can no longer be undone. You can still rename them yourself at any time.</p>"})) return;
-    try { await api("/api/mods", {instance: ccInst, action: "confirm"}); } catch (e) { return toast(couldnt("keep the new names", e), true); }
+    try { await api("/api/mods", {instance: inst, action: "confirm"}); } catch (e) { return toast(couldnt("keep the new names", e), true); }
     toast("Kept the new names", false, 6000);
-    return ccRefresh(false);
+    ccRefresh(false);
+    return true;
   }
   if (!await ask({title: "Empty the set-aside folder?", ok: "Empty it", html: "<p>Files you can download again from their Mod The Sims page go to the Recycle Bin. Anything that can't be downloaded again (from another site, of unknown origin, or from a page that's gone) is kept for good in the Mod archive instead. This change can no longer be undone.</p>"})) return;
   let r;
-  try { r = await api("/api/mods", {instance: ccInst, action: "confirm"}); } catch (e) { return toast(couldnt("clear them", e), true); }
-  toast(r.kept ? `Done. ${r.kept} file${r.kept === 1 ? " that can't" : "s that can't"} be downloaded again ${r.kept === 1 ? "is" : "are"} kept in the Mod archive.` : "Set-aside folder emptied (to the Recycle Bin)", false, 7000);
+  try { r = await api("/api/mods", {instance: inst, action: "confirm"}); } catch (e) { return toast(couldnt("clear them", e), true); }
+  toast(r.kept ? `Done. ${r.kept} file${r.kept === 1 ? " that can't" : "s that can't"} be downloaded again ${r.kept === 1 ? "is" : "are"} kept in the Mod archive${ccOpen() ? "" : " (in the Downloads check)"}.` : "Set-aside folder emptied (to the Recycle Bin)", false, 7000);
   ccRefresh(false);
+  return true;
 }
 /* Something may pop up by itself only when it's calm: not in the first two minutes, not while the window is hidden,
    you're typing, the game is open, or another dialog, the finder or a tour is up. Otherwise it waits as a notice. */
@@ -686,21 +724,10 @@ async function modsAnswer(works, finish) {
       toast(`Finished: put back ${r.restored} more file${r.restored === 1 ? "" : "s"}.`, false, 6000);
       return;
     }
-    if (works) {
-      const r = await api("/api/mods", {instance: p.instance, action: "confirm"});
-      if (p.open.actions.every(a => a.kind === "rename")) { toast("Kept the new names", false, 6000); return; }
-      toast(r.kept ? `Done. ${r.kept} file${r.kept === 1 ? " that can't" : "s that can't"} be downloaded again ${r.kept === 1 ? "is" : "are"} kept in the Mod archive (in the Downloads check).` : "Set-aside folder emptied (to the Recycle Bin)", false, 7000);
-      return;
-    }
-    const back = await ask({title: "Put everything back?", ok: "Put everything back", no: "Ask me after next time",
-      html: "<p>Every file you set aside goes back into Downloads, exactly as it was.</p>"});
-    if (back) {
-      const r = await api("/api/mods", {instance: p.instance, action: "undo"});
-      toast(`Put back ${r.restored} file${r.restored === 1 ? "" : "s"}.`, false, 6000);
-    } else {
-      await api("/api/mods", {instance: p.instance, action: "later"});
-    }
-  } catch (e) { toast(couldnt("save your answer", e), true); } finally { modsAsking = false; askAfterPlay(); }
+    // (8.35) the same confirm, list of files and message as in the Downloads check
+    if (works) await ccWorks(p.instance, p.open);
+    else await ccUndo(p.instance, {later: true, host: $("#modsAsk"), open: p.open});
+  } catch (e) { toast(couldnt("finish putting them back", e), true); } finally { modsAsking = false; askAfterPlay(); }
 }
 setTimeout(askAfterPlay, 4000);
 setInterval(askAfterPlay, 60e3);
@@ -854,7 +881,8 @@ function stabCrashHtml(s, running) {
     html += `<p>${a.count.toLocaleString()} file${a.count === 1 ? "" : "s"} (${stabSize(a.bytes)}) arrived in your Downloads folder in the day before${a.folder ? `, most in <code>${esc(a.folder)}</code>` : ""}. New files are the first thing to check.${a.made?.length ? ` ${a.made.length === a.count ? (a.count === 1 ? "It was" : "All of them were") : `${a.made.length.toLocaleString()} of them ${a.made.length === 1 ? "was" : "were"}`} made in Studio, and Undo in Studio's Made items takes ${a.made.length === 1 ? "it" : "them"} out again.` : ""}</p>`
       + `<details class="stab-files"><summary>Which files</summary><ul class="ask-list">${a.files.slice(0, 50).map(f => `<li>${esc(f)}${(a.made || []).includes(f) ? ` <small class="hint">made in Studio</small>` : ""}</li>`).join("")}</ul>`
       + (a.count > 50 ? `<p class="hint">…and ${(a.count - 50).toLocaleString()} more.</p>` : "") + (a.partial ? `<p class="hint">Your Downloads folder is very big, so only part of it was looked at.</p>` : "") + `</details>`
-      + (running ? "" : `<p><button class="btn small" type="button" data-stab-aside>Set aside ${a.files.length === 1 ? "this file" : `these ${a.files.length.toLocaleString()} files`}</button> <small class="hint">Undo puts them back.</small></p>`);
+      // (8.35) only the newest 500 are listed: said so, with what covers the rest
+      + (running ? "" : `<p><button class="btn small" type="button" data-stab-aside>Set aside ${a.count > a.files.length ? `the newest ${a.files.length.toLocaleString()} of ${a.count.toLocaleString()} files` : a.files.length === 1 ? "this file" : `these ${a.files.length.toLocaleString()} files`}</button> <small class="hint">Undo puts them back.${a.count > a.files.length ? " Find the troublemaker covers the rest." : ""}</small></p>`);
   } else if (a) html += `<p class="hint">No files arrived in your Downloads folder in the day before.</p>`;
   if (c.changes?.length)   // (phase 4c) everything the tracker put in or changed, by any route, in the day before
     html += `<p>The tracker changed your game ${c.changes.length === 1 ? "once" : `${c.changes.length} times`} in the day before:</p><ul class="ask-list">`
@@ -912,6 +940,9 @@ function renderCc() {
     + jumps.map(([id, t]) => `<button type="button" class="menu-item" data-cc-jump="${id}">${t}</button>`).join("") + `</div></details>`
     + `<details class="menu cc-more"><summary class="btn small" aria-label="More for the Downloads check" title="More">⋯</summary><div class="menu-panel">${more.join("")}</div></details>`
     + `<small class="hint">${st.finished ? `Last checked ${esc(when(st.finished))}${took > 1 ? ` (took ${took < 90 ? took + " seconds" : Math.round(took / 60) + " minutes"})` : ""}${r.deep ? ", looking inside every file" : ""}` : ""}</small></div>`;
+  // (8.35) a check again that was stopped or failed: the last result stays, said as such
+  if (st.stopped || st.failed)
+    html += `<div class="banner" role="status" id="ccNotLatest"><div>${st.failed ? esc(couldnt("finish the check", st.failed).replace(/ Try again\.$/, "")) : "The check was stopped."} This is the result from ${esc(when(st.finished))}.</div></div>`;
   // (Phase 5, P7) the folder changed after this check: say so, with Check again (nothing is read until it's pressed)
   if (st.finished && st.changed_at && st.changed_at > st.finished)
     html += `<div class="banner" role="status" id="ccChangedSince"><div><b>Downloads has changed since this check</b> (${esc(when(st.changed_at))}), so this list may be out of date. <button class="btn small" data-cc="start">Check again</button></div></div>`;
@@ -1008,6 +1039,8 @@ $("#ccBody").addEventListener("click", async e => {
   const upd = e.target.closest("[data-cc-update]");
   if (upd) return ccUpdateRun({pages: [+upd.dataset.ccUpdate]});
   if (e.target.closest("[data-cc-update-all]")) return ccUpdateRun({pages: ccCheck.updates.map(x => x.page)});
+  const updStop = e.target.closest("[data-cc-upd-stop]");   // (8.35) Stop while an update is got ready
+  if (updStop) { updStop.disabled = true; try { await api("/api/ccupdate", {instance: ccInst, action: "cancel"}); } catch (err) { updStop.disabled = false; toast(couldnt("stop it", err), true); } return; }
   const aside = e.target.closest("[data-cc-aside]");
   if (aside) return ccAside([aside.dataset.ccAside], "");
   if (e.target.closest("[data-cc-order]")) return ccLoadOrder();
@@ -1026,7 +1059,9 @@ $("#ccBody").addEventListener("click", async e => {
   const shrink = e.target.closest("[data-cc-shrink]");
   if (shrink) return ccShrink(shrink.dataset.ccShrink);
   const fix = e.target.closest("[data-cc-fix]");
-  if (fix) return ccAside(JSON.parse(fix.dataset.ccFix), fix.dataset.ccWhy);
+  // (8.35) the troublemaker set aside ends the search, so its "Found it" box doesn't stay beside the change set's
+  const found = fix?.closest(".cc-changes") && ccHalves?.result === "found" ? async () => { await api("/api/halves", {instance: ccInst, action: "stop"}).catch(() => {}); ccHalves = null; } : null;
+  if (fix) return ccAside(JSON.parse(fix.dataset.ccFix), fix.dataset.ccWhy, found);
   if (e.target.closest("[data-cc-undo]")) return ccUndo();
   if (e.target.closest("[data-cc-works]")) return ccWorks();
   const what = e.target.closest("[data-cc-what]");
@@ -1051,6 +1086,11 @@ $("#ccBody").addEventListener("click", async e => {
   const b = e.target.closest("[data-cc]"); if (!b) return;
   try { await api("/api/ccscan", {instance: ccInst, action: b.dataset.cc}); } catch (err) { return toast(couldnt("start the check", err), true); }
   ccRefresh(false);
+});
+$("#ccBody").addEventListener("keydown", e => {   // (8.35) Enter in "The page you got it from" links it, as Link does
+  if (e.key !== "Enter" || !e.target.matches?.("[data-cc-url]")) return;
+  e.preventDefault();
+  e.target.closest(".cc-src")?.querySelector("[data-cc-dolink]")?.click();
 });
 let ccQTimer = 0;   // the report is drawn again 150 ms after the last key, not on every key
 $("#ccBody").addEventListener("input", e => { if (e.target.id === "ccQ") { ccQuery = e.target.value; clearTimeout(ccQTimer); ccQTimer = setTimeout(renderCc, 150); } });

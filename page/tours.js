@@ -20,11 +20,13 @@ function startTour(name, steps) {
 async function tourShow() {
   if (!tour) return;
   const st = tour.steps[tour.i], n = tour.steps.length, last = tour.i === n - 1;
+  tour.left = undefined;   // (8.35) while a step is still opening, ending the tour tidies as before
   try {   // open what the step shows first (waiting for it, up to a few seconds)
     if (st.go) await Promise.race([Promise.resolve(st.go()), new Promise(r => setTimeout(r, 4000))]);
   } catch { /* the step still shows, in the middle */ }
   await new Promise(r => setTimeout(r, st.go ? 250 : 30));
   if (!tour) return;
+  tour.left = tourHere();   // (8.35) what this step left open, so ending the tour only tidies away what it opened itself
   const card = $("#tourCard");
   card.innerHTML = `<div class="tour-count">${esc(tour.title)} · ${tour.i + 1} of ${n}</div><h2 id="tourTitle">${esc(st.title)}</h2><p>${st.text}</p>`
     + `<div class="tour-btns"><button class="btn link small" id="tourEnd" type="button">${last ? "Close" : "End the tour"}</button><span class="spacer"></span>`
@@ -112,9 +114,13 @@ document.addEventListener("click", e => {
   if (b.dataset.liveOffer === "yes") gmAct("manage");
   else { toast("You can set it up any time from Live in the side bar."); ($("#liveBtn")?.getClientRects().length ? $("#liveBtn") : $("#main")).focus({preventScroll: true}); }
 });
+/* What's open now: the panel (and its tab) and the full view. */
+const tourHere = () => JSON.stringify([panel?.kind || "", panel?.tab || "", openView()?.view || ""]);
 function endTour(tidy) {
   if (!tour) return;
   const name = tour.name, before = tour.before, back = tour.back;
+  // (8.35) the player opened something else while the bubble was up (Find anything, a key, the side bar): leave it open
+  if (tidy && tour.left !== undefined && tourHere() !== tour.left) tidy = false;
   if (tour.openedMore) { document.documentElement.removeAttribute("data-more-open"); railMoreSync(); }
   tour = null;
   setTimeout(() => {   // the keyboard goes back where it was (a panel the tour put back takes it itself)

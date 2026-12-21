@@ -42,7 +42,8 @@ function finderItems(text) {
   add("Tours", "Help", () => tourMenu(), "", "tool");
   add("What's new", "Help", () => whatsNew(WHATS_NEW[3]?.[0] || "0", pageVersion || WHATS_NEW[0][0], true), "", "tool");
   if (!q) return out.filter(x => !x.label.startsWith("Export"));
-  for (const [label, where, run, key] of FINDER_TABS) add(label, where + " tab", run, key, "tab");
+  // (8.35) D is Scene's once Studio is there (shell.js), so Birthdays shows it only while D still opens Birthdays
+  for (const [label, where, run, key] of FINDER_TABS) add(label, where + " tab", run, key === "D" && KEYS.d !== "bdayBtn" ? "" : key, "tab");
   for (const [label, id] of FINDER_SETTINGS) add(label, "Settings", () => finderSettings(id), "", "setting");
   if (data) {
     for (const x of data.sims) if (!x.species && (x.first || x.last))
@@ -300,7 +301,11 @@ $("#viewPanel").addEventListener("click", async e => {
       input: {label: "Name", placeholder: "e.g. Teens to marry off"}, ok: "Save view"});
     if (!name) return;
     const v = {id: "v" + Date.now().toString(36), name: name.slice(0, 40), s: viewNow()};
-    store.set("views", [...myViews().filter(x => x.name.toLowerCase() !== v.name.toLowerCase()), v].slice(-20));
+    // (8.35) a view of the same name is replaced only when you say so, and the 21st isn't saved by dropping the oldest
+    const mine = myViews(), same = mine.find(x => x.name.toLowerCase() === v.name.toLowerCase());
+    if (!same && mine.length >= 20) return toast("You have 20 views. Delete one to save another.");
+    if (same && !await sure(`Replace the view ${same.name}?`, "It's saved again with the table as it is now.", "Replace")) return;
+    store.set("views", [...mine.filter(x => x !== same), v]);
     store.set("viewAt", v.id); viewShow(); toast(`View saved: ${v.name}`);
     return;
   }
@@ -310,7 +315,7 @@ $("#viewPanel").addEventListener("click", async e => {
     $("#viewMenu").open = false;
     const name = await ask({title: "Rename this view", input: {label: "Name", value: v.name}, ok: "Rename"});
     if (!name) return;
-    store.set("views", myViews().map(x => x.id === v.id ? {...x, name: name.slice(0, 40)} : x)); viewShow();
+    store.set("views", myViews().map(x => x.id === v.id ? {...x, name: name.slice(0, 40)} : x)); viewShow(); toast("Renamed");
     return;
   }
   if (del) {
@@ -367,8 +372,13 @@ document.addEventListener("keydown", e => {
   if (id && document.getElementById(id) && !$("#ask")?.open) { e.preventDefault(); document.getElementById(id).click(); }
 });
 (function loadOptions(wait) {
-  api("/api/options").then(o => { OPTS = o; if ((panel?.kind === "sim" && (panel.goalForm || panel.goalItem)) || panel?.kind === "guides") renderPanel(); })
-    .catch(() => setTimeout(() => loadOptions(Math.min(wait * 2, 30000)), wait));
+  api("/api/options").then(o => { OPTS = o; optsErr = null; if ((panel?.kind === "sim" && (panel.goalForm || panel.goalItem)) || panel?.kind === "guides") renderPanel(); })
+    .catch(e => {   // (8.35) Careers shows why, with Try again, while this keeps trying
+      const first = !optsErr && !OPTS;
+      optsErr = e;
+      if (first && panel?.kind === "guides" && panel.tab === "careers") renderCareers();
+      setTimeout(() => loadOptions(Math.min(wait * 2, 30000)), wait);
+    });
 })(2000);
 /* Sims 2 Tracker Studio (stage 1): only a Studio build's server says it's here, and then its own script adds it. */
 (function studioBoot(wait) {

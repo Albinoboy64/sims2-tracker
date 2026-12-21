@@ -224,10 +224,10 @@
   <div class="tv-bar"><button class="btn subtle nav-back" type="button" data-nav-back hidden title="Back to what you had open before (Alt+Left)">← Back</button>
     <h2 id="treeTitle">Family tree</h2>
     <div class="tv-modes" role="group" aria-label="View"><button id="modeFamily" aria-pressed="true" title="Parents, grandparents, children and grandchildren of one Sim">Close family</button><button id="modeLegacy" aria-pressed="false" title="Every generation of a founder's descendants, with heirs">👑 Legacy</button></div>
-    <label class="sr" for="treePick">Show the family of</label>
+    <label class="sr" for="treePick" id="treePickLbl">Show the family of</label>
     <select id="treePick"></select>
     <label><input type="checkbox" id="treeFaces" checked> Faces</label>
-    <button class="btn" id="treeBack" title="The Sim whose tree you saw before">← Previous Sim</button>
+    <button class="btn" id="treeBack" title="The tree you saw before this one">‹ Previous tree</button>
     <button class="btn" id="treePng" title="Save this tree as a picture in your Downloads folder">Save as picture</button>
     <button class="btn primary" id="treeClose">Close</button>
   </div>
@@ -252,7 +252,7 @@
     <button class="btn primary" id="mapClose">Close</button>
   </div>
   <div class="map-main">
-    <div class="map-stage" id="mapStage" tabindex="0" aria-label="Map. Drag or use the arrow keys to move, + and − to zoom, Tab to go from lot to lot.">
+    <div class="map-stage" id="mapStage" tabindex="0" aria-label="Map. Drag or use the arrow keys to move, + and − to zoom. Every lot is listed beside the map.">
       <div class="map-inner" id="mapInner"><canvas id="mapCanvas" width="1024" height="1024"></canvas><svg id="mapSvg" viewBox="0 0 1024 1024"></svg></div>
       <div class="map-tools"><button id="mapIn" aria-label="Zoom in" title="Zoom in (+)">+</button><button id="mapOut" aria-label="Zoom out" title="Zoom out (−)">−</button><button id="mapFit" aria-label="Show the whole map" title="Whole map (0)">⤢</button></div>
       <div class="map-legend" id="mapLegend"></div>

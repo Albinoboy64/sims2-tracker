@@ -44,8 +44,8 @@ function wireNotes(subject, famId) {
   const reload = async msg => { panelDirty = false; toast(msg); await refresh(true); renderPanel(); };
   const add = oneAtATime(async () => {
     const text = ta.value.trim();
-    if (!text && !picked.length) { ta.focus(); return toast("Write something first", true); }
-    try { await api(`/api/journal/${encodeURIComponent(current)}`, {subject, text, pics: picked}); await reload("Note added"); }
+    if (!text && !picked.length) { ta.focus(); return toast("Write the note first", false); }
+    try { await api(`/api/journal/${encodeURIComponent(current)}`, {subject, text, pics: picked}); await reload("Note added"); $("#noteText")?.focus(); }   // (8.35) ready for the next one
     catch (e) { toast(couldnt("save the note", e), true); }
   }, () => $("#noteAdd"));
   noteCounter(ta);
@@ -95,8 +95,8 @@ function wireNotes(subject, famId) {
       $("#dBody").querySelector(`[data-note="${id}"] [data-note-act="${act === "no" ? "delete" : "edit"}"]`)?.focus();   // keep the keyboard's place (PG7)
     } else if (act === "save") {
       const text = li.querySelector("textarea").value.trim();
-      if (!text && !note.pics?.length) return toast("A note can't be empty. Use Delete to remove it.", true);
-      try { await api(`/api/journal/${encodeURIComponent(current)}`, {subject, id, text, pics: note.pics || []}); keepDraft(); await reload("Saved"); }
+      if (!text && !note.pics?.length) return toast("A note needs some text or a photo. Delete removes it.", false);
+      try { await api(`/api/journal/${encodeURIComponent(current)}`, {subject, id, text, pics: note.pics || []}); keepDraft(); await reload("Saved"); $("#dBody").querySelector(`[data-note="${id}"] [data-note-act="edit"]`)?.focus(); }
       catch (e) { toast(couldnt("save", e), true); }
     } else if (act === "delete") {
       const meta = b.parentElement;
@@ -157,7 +157,8 @@ function goalFormHtml(s, editing) {
 }
 function wireGoal(s) {
   const send = oneAtATime(async (title, rule, item, msg) => {
-    try { await api(`/api/goal/${encodeURIComponent(current)}`, {guid: s.guid, title, rule, item}); panelDirty = false; panel.goalItem = null; panel.goalForm = false; toast(msg); await refresh(true); renderPanel(); loadChallenges(); }
+    try { await api(`/api/goal/${encodeURIComponent(current)}`, {guid: s.guid, title, rule, item}); panelDirty = false; panel.goalItem = null; panel.goalForm = false; toast(msg); await refresh(true); renderPanel(); loadChallenges();
+      $(item ? `#dBody [data-goal-edit="${CSS.escape(item)}"]` : "#dBody [data-goal-new]")?.focus(); }   // (8.35) the keyboard keeps its place
     catch (e) { toast(couldnt("save", e), true); }
   }, () => $("#gSave"));
   goalSim = s; goalSend = send;
@@ -176,7 +177,7 @@ $("#dBody").addEventListener("click", async e => {
       if (!g) return;
       try {
         await api(`/api/goal/${encodeURIComponent(current)}`, {guid: s.guid, title: "", rule: g.rule, item: g.item});
-        await refresh(true); renderPanel(); loadChallenges();
+        await refresh(true); renderPanel(); loadChallenges(); $("#dBody [data-goal-new]")?.focus();
         undoToast(`Goal removed for ${s.first}`, async () => { await api(`/api/goal/${encodeURIComponent(current)}`, {guid: s.guid, title: g.title, rule: g.rule}); await refresh(true); renderPanel(); loadChallenges(); toast("Goal put back"); });
       } catch (err) { toast(couldnt("remove the goal", err), true); }
     }
@@ -189,14 +190,15 @@ function wireGoalForm(s, send) {
   const show = () => document.querySelectorAll("#dBody .gp").forEach(el => { el.style.display = el.classList.contains("gp-" + kind.value) ? "" : "none"; });
   kind.onchange = show; show();
   $("#dBody").querySelectorAll("input, select").forEach(el => el.addEventListener("input", () => { panelDirty = true; }));
+  $("#gTitle").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("#gSave").click(); } });   // (8.35)
   $("#gSave").onclick = () => {
     const title = $("#gTitle").value.trim();
-    if (!title) { $("#gTitle").focus(); return toast("Give the goal a name first", true); }
+    if (!title) { $("#gTitle").focus(); return toast("Give the goal a name", false); }
     const k = kind.value, rule = {kind: k};
     if (k === "career_level") { rule.career = $("#gCareer").value; rule.level = +$("#gLevel").value; }
     if (k === "funds") {
       const n = Number($("#gAmount").value.trim() || NaN);
-      if (!Number.isFinite(n)) { $("#gAmount").focus(); return toast("Type an amount of simoleons, such as 100000", true); }
+      if (!Number.isFinite(n)) { $("#gAmount").focus(); return toast("Type an amount, such as 100000", false); }
       rule.amount = Math.max(0, Math.round(n));
     }
     if (k === "age") rule.age = $("#gAge").value;
@@ -304,7 +306,7 @@ async function oldCopies() {
   $("#copiesZip").onclick = () => run("zip");
   $("#copiesBk") && ($("#copiesBk").onclick = () => {
     const ids = [...d.querySelectorAll("[data-bk-id]:checked")].map(x => +x.dataset.bkId);
-    if (!ids.length) return toast("Tick at least one backup first", true);
+    if (!ids.length) return toast("Tick at least one backup", false);
     run("backups", ids);
   });
   $("#copiesForget") && ($("#copiesForget").onclick = async () => {
@@ -445,7 +447,7 @@ function feedHtml(changes, withNames, limit = Infinity) {
   return html;
 }
 /* The Timeline's filters: what kind of change, and which household. */
-const FEED_KINDS = [["all", "All"], ["fam", "Households"], ["life", "Life events"], ["love", "Love"], ["money", "Money"], ["game", "Seen in the game"], ["you", "Your notes"]];
+const FEED_KINDS = [["all", "All"], ["fam", "Households"], ["life", "Life events"], ["love", "Love"], ["money", "Money"], ["game", "Seen in the game"], ["you", "Your changes"]];
 function feedKind(c) {
   if (c.source === "game") return "game";
   if (c.source === "you") return "you";
@@ -527,10 +529,14 @@ $("#dBody").addEventListener("click", e => {
   if (panel?.kind !== "recent") return;
   const k = e.target.closest("[data-feed-kind]");
   if (k) { panel.feedKind = k.dataset.feedKind; panel.feedLimit = 120; const want = `[data-feed-kind="${k.dataset.feedKind}"]`; return Promise.resolve(renderRecentPanel()).then(() => refocus(want)); }
-  if (e.target.closest("[data-feed-more]")) { panel.feedLimit = (panel.feedLimit || 120) * 2; renderRecentPanel(); }
+  if (e.target.closest("[data-feed-more]")) {   // (8.35) the keyboard goes on to the first row that wasn't there before
+    const n = $("#dBody ul.feed")?.children.length || 0;
+    panel.feedLimit = (panel.feedLimit || 120) * 2;
+    Promise.resolve(renderRecentPanel()).then(() => { const li = $("#dBody ul.feed")?.children[n]; if (li) { li.tabIndex = -1; li.focus(); } });
+  }
 });
 $("#dBody").addEventListener("change", e => { if (e.target.id === "feedFam" && panel?.kind === "recent") { panel.feedFam = e.target.value; panel.feedLimit = 120; Promise.resolve(renderRecentPanel()).then(() => refocus("#feedFam")); } });
-$("#recentBtn").onclick = () => data && openPanel({kind: "recent"});
+$("#recentBtn").onclick = () => hasData() && openPanel({kind: "recent"});
 
 /* ---------- birthdays ---------- */
 function upcomingBirthdays() {
@@ -556,7 +562,7 @@ function birthdaysBody() {
     }).join("") : `<div class="empty"><h2>No birthdays to show</h2>The game hasn't recorded an age bar for anyone in a household here.</div>`)
     + `<p class="hint">Days are Sim days from each Sim's age bar. ${offSeen() ? "A mod seems to age some households here while nobody plays them, so these can change between your turns." : "Sims only age while their household is being played, so family-bin households stay as they are."}</p>`;
 }
-$("#bdayBtn").onclick = () => data && openPanel({kind: "rotation", tab: "bdays"});
+$("#bdayBtn").onclick = () => hasData() && openPanel({kind: "rotation", tab: "bdays"});
 
 /* ---------- health check ---------- */
 let healthSummary = {hoods: {}, locations: {}, waiting: []}, healthFailed = false;
@@ -599,7 +605,7 @@ function updateBadges() {
   const soon = upcomingBirthdays().filter(x => x.b.days <= 2).length;
   $("#bdayBadge").textContent = soon || "";
   $("#rotBadge").textContent = soon || "";
-  $("#rotBadge").title = soon ? `${soon} birthday${soon > 1 ? "s" : ""} in the next 2 days` : "";
+  $("#rotBadge").title = soon ? `${soon} birthday${soon > 1 ? "s" : ""} in the next 2 days (Birthdays tab)` : "";
   $("#bdayBtn").title = soon ? `${soon} Sim${soon > 1 ? "s" : ""} grow${soon > 1 ? "" : "s"} up in the next 2 days` : "Upcoming birthdays in this neighbourhood";
 }
 /* Findings you've said you know about ("I know, hide this"): kept on this computer, per neighbourhood or game folder. */
@@ -685,7 +691,19 @@ async function renderHealthPanel() {
 $("#drawer").addEventListener("click", async e => {
   if (panel?.kind !== "health") return;
   const h = e.target.closest("[data-h-hide]");
-  if (h) { const hide = h.textContent !== "Show again"; setHidden(h.dataset.hHide, h.dataset.title, hide); updateBadges(); renderHealthPanel(); toast(hide ? "Hidden. It's under Hidden by you" : "Shown again"); return; }
+  if (h) {
+    const hide = h.textContent !== "Show again", same = () => [...$("#dBody").querySelectorAll("[data-h-hide]")].filter(b => b.textContent === h.textContent && b.checkVisibility());
+    const at = same().indexOf(h);
+    setHidden(h.dataset.hHide, h.dataset.title, hide); updateBadges();
+    toast(hide ? "Hidden. It's under Hidden by you" : "Shown again");
+    await renderHealthPanel();
+    const a = document.activeElement;
+    if (panel?.kind !== "health" || (a !== $("#dBody") && $("#dBody").contains(a))) return;
+    // (8.35) the redraw took the button away: the keyboard goes to the next finding's, or the Problems heading
+    const next = same()[at], head = [...$("#dBody").querySelectorAll("h3.sec")].find(x => x.textContent.startsWith("Problems"));
+    if (next) next.focus(); else if (head) { head.tabIndex = -1; head.focus(); }
+    return;
+  }
   if (e.target.closest("[data-h-backup]")) {
     try {
       let r = await api(`/api/backup/${encodeURIComponent(current)}`, {});
@@ -701,7 +719,7 @@ $("#drawer").addEventListener("click", async e => {
     } catch (err) { toast(couldnt("back up", err), true); }
   }
 });
-$("#healthBtn").onclick = () => data && openPanel({kind: "health"});
+$("#healthBtn").onclick = () => hasData() && openPanel({kind: "health"});
 /* Brothers and sisters with identical genes, both born since the tracker started watching: the sign that the
    First-Born fix isn't working (without it, the first baby after loading copies the couple's first child). Nothing
    is shown when there are none. Identical twins aren't a thing in The Sims 2: twins roll their genes separately. */
@@ -882,9 +900,9 @@ function ccHtml(r) {
 }
 $("#drawer").addEventListener("click", e => { if (e.target.closest("#ccAll") && panel?.kind === "health") openCc(); });
 document.addEventListener("click", e => { if (e.target.closest("[data-sims-cc-open]") && data) openCc(undefined, "ccSims"); });
-$("#guidesBtn").onclick = () => data && openPanel({kind: "guides", tab: "graves"});
-$("#partnerBtn").onclick = () => data && openPanel({kind: "match"});
+$("#guidesBtn").onclick = () => hasData() && openPanel({kind: "guides", tab: "graves"});
+$("#partnerBtn").onclick = () => hasData() && openPanel({kind: "match"});
 document.addEventListener("click", e => { if (e.target.closest?.("[data-stats-partner]") && data) openPanel({kind: "match"}); });
-$("#babyBtn").onclick = () => data && openPanel({kind: "baby"});
-$("#facesBtn").onclick = () => data && openPanel({kind: "faces"});
+$("#babyBtn").onclick = () => hasData() && openPanel({kind: "baby"});
+$("#facesBtn").onclick = () => hasData() && openPanel({kind: "faces"});
 

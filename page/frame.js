@@ -4,9 +4,16 @@ document.addEventListener("keydown", e => {
   if (f && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); e.stopPropagation(); return openStages(f.dataset.faces); }
   if (e.key !== "Escape") return;
   if ($("#ask").open) return;   // the pop-up question closes itself
-  if (!$("#hoodMenu").hidden) { e.stopPropagation(); return closeHoodMenu(); }
+  if (tour) return;   // (8.35) and a tour ends itself, tidying what it opened (closing the panel here first undid that)
+  if (!$("#hoodMenu").hidden) { e.stopPropagation(); const id = hoodMenuFor; closeHoodMenu(); return $(`#hoods .hood[data-id="${CSS.escape(id || "")}"]`)?.focus(); }
   if (!$("#rowMenu").hidden) { e.stopPropagation(); return closeRowMenu(true); }
+  // (8.35) the small pop-ups close on their own, not the window behind them as well
+  if (!$("#hoodCard").hidden) { e.stopPropagation(); const id = hoodCardFor; hideHoodCard(); return $(`#hoods .hood[data-id="${CSS.escape(id || "")}"], #hoods .hood[data-stored="${CSS.escape(id || "")}"]`)?.focus(); }
+  if (!$("#colCtx").hidden) { e.stopPropagation(); return colCtxClose(true); }
+  if (!$("#exportMenu").hidden) { e.stopPropagation(); exportOpen(false); return $("#exportBtn").focus(); }
+  if (!swPanel.hidden) { e.stopPropagation(); swOpen(false); return swBtn.focus(); }
   if ($("#lightbox").classList.contains("show")) { e.stopPropagation(); return closeStages(); }
+  if ($("#nodeMenu")?.getClientRects().length) { e.stopPropagation(); return nodeMenuEscape(); }   // (8.35) a tree card's ⋯ menu, not the whole tree
   const menus = [...document.querySelectorAll("details.menu[open]")].filter(m => !m.hidden && m.getClientRects().length);
   const menu = menus.find(m => m.contains(document.activeElement)) || menus.pop();
   if (menu) { e.stopPropagation(); menu.open = false; menu.querySelector("summary")?.focus(); return; }
@@ -28,7 +35,7 @@ function topLayer() {
 document.addEventListener("keydown", e => {   // Tab and Shift+Tab go round the open window, not the page behind it
   if (e.key !== "Tab" || $("#ask").open) return;
   const layer = topLayer();
-  if (!layer || (layer === $("#drawer") && panelWide())) return;   // beside the table, Tab goes on to the page
+  if (!layer || (layer === $("#drawer") && (panelWide() || panel?.kind === "today"))) return;   // beside the table (or Today, a page of its own: 8.35), Tab goes on to the page
   const items = [...layer.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])')]
     .filter(el => el.getClientRects().length && !el.closest("[hidden], [inert]"));
   if (!items.length) return;
@@ -73,6 +80,8 @@ $("#swFind").addEventListener("keydown", e => { if (e.key === "ArrowDown" || e.k
 $("#hoods").addEventListener("click", e => { if (e.target.closest(".hood")) setTimeout(() => swOpen(false), 0); });
 document.addEventListener("click", e => { if (!swPanel.hidden && !swPanel.contains(e.target) && !swBtn.contains(e.target) && !e.target.closest(".ctx")) swOpen(false); });
 swPanel.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); swOpen(false); swBtn.focus(); } });
+// (8.35) Tab out of the list closes it (its card and right-click menu are part of it)
+swPanel.addEventListener("focusout", e => { if (e.relatedTarget && !e.relatedTarget.closest("#swPanel, #switchBtn, #hoodCard, #hoodMenu")) swOpen(false); });
 
 /* The rail folds to icons below 1280 px wide, or when you fold it. */
 const railFold = on => { document.documentElement.toggleAttribute("data-rail-mini", on); $("#railFold").setAttribute("aria-pressed", String(on)); };
@@ -110,13 +119,15 @@ async function importSheet(pre = {}) {
   const go = ask({title: `Import from ${r.file}`, html, ok: "Import", no: "Cancel"});
   const picks = () => ({notes: box.querySelector("#impNotes")?.checked, order: box.querySelector("#impOrder")?.checked, round: box.querySelector("#impRound")?.checked});
   let chosen = {};
-  const onPick = () => { chosen = picks(); };
+  const okb = box.querySelector("#askOk");   // (8.35) Import works once something is ticked
+  const onPick = () => { chosen = picks(); okb.disabled = !(chosen.notes || chosen.order || chosen.round); };
   box.addEventListener("change", onPick);
-  chosen = picks();
+  onPick();
   const yes = await go;
   box.removeEventListener("change", onPick);   // (the dialog is shared: one listener per import piled up before 7.56)
   if (!yes || hood !== current) return;
   if (!chosen.notes && !chosen.order && !chosen.round) return toast("Nothing was imported: tick what to bring in first.");
+  const r0 = rot(), wasOrder = r0.fixed?.length ? r0.order || [] : [];   // (the automatic order stays automatic after Undo)
   try {
     let added = [];
     if (chosen.notes) added = (await api(`/api/import/${encodeURIComponent(hood)}`, {step: "apply", token: r.token})).added || [];
@@ -124,9 +135,13 @@ async function importSheet(pre = {}) {
     if (chosen.round) await roundSet(r.round);
     await refresh(true);
     const bits = [added.length ? `${added.length} note${added.length === 1 ? "" : "s"}` : "", chosen.order ? "the household order" : "", chosen.round ? `round ${r.round}` : ""].filter(Boolean);
-    toast(`Imported ${bits.join(", ").replace(/, ([^,]*)$/, " and $1")}`, false, 9000, added.length ? {keep: true, action: {label: "Undo notes", run: async () => {
-      try { for (const [subject, id] of added) await api(`/api/journal/${encodeURIComponent(hood)}`, {subject, id, delete: true}); await refresh(true); toast("Imported notes taken away"); }
-      catch (e) { toast(couldnt("take the imported notes away", e), true); }
+    // (8.35) one Undo for the notes and the order (the round has its own)
+    toast(`Imported ${bits.join(", ").replace(/, ([^,]*)$/, " and $1")}`, false, 9000, added.length || chosen.order ? {keep: true, action: {label: "Undo", run: async () => {
+      try {
+        for (const [subject, id] of added) await api(`/api/journal/${encodeURIComponent(hood)}`, {subject, id, delete: true});
+        if (chosen.order && hood === current) await saveOrder(wasOrder, null);
+        await refresh(true); toast("Import undone");
+      } catch (e) { toast(couldnt("undo the import", e), true); }
     }}} : {});
   } catch (e) { toast(couldnt("import", e), true); }
 }
@@ -173,6 +188,7 @@ $("#exportMenu").addEventListener("keydown", e => {
   else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus(); }
 });
 document.addEventListener("click", e => { if (!$("#exportMenu").hidden && !e.target.closest("#exportMenu, #exportBtn")) exportOpen(false); });
+$("#exportMenu").addEventListener("focusout", e => { if (e.relatedTarget && !e.relatedTarget.closest("#exportMenu, #exportBtn")) exportOpen(false); });   // (8.35) Tab out closes it
 
 /* The open window's tabs, listed under its place in the rail as well. */
 const KIND_BTN = {legacy: "chalBtn", today: "todayBtn", live: "liveBtn", rotation: "rotBtn", birthdays: "bdayBtn", recent: "recentBtn", challenge: "chalBtn", rels: "relBtn",
@@ -339,7 +355,7 @@ const TODAY_PARTS = [
   {id: "health", name: "Neighbourhood health", what: "The four checks and how they went over the last saves", wide: true},
   {id: "backup", name: "Backups", what: "When this neighbourhood was last backed up"},
   {id: "up", name: "Up next", what: "The next household in the rotation"},
-  {id: "bdays", name: "Birthdays", what: "Birthdays in the next 3 days"},
+  {id: "bdays", name: "Birthdays", what: "Birthdays in the next 2 days"},
   {id: "since", name: "Since you last played", what: "What you made since the last session, and made items waiting for the game"},
   {id: "chal", name: "Your challenge", what: "The score, with − and + for counts you keep"},
   {id: "goals", name: "Goals close to done", what: "Goals at 60% or more"},
@@ -391,10 +407,10 @@ function renderTodayPanel() {
     const playing = ls === "on" && liveNow.hood === current && liveNow.household?.id === nx.id;   // (7.56: their turn is now)
     html.up = card("up", `<h3 class="sec">${playing ? "This turn" : "Up next"}</h3><p><b>The ${esc(nx.name)} household</b>`
       + `<span class="hint"> · ${playing ? "playing now" : esc(lastPlayedText(nx, true))}</span></p>${plan}`
-      + `<div class="today-acts"><button class="btn small primary" data-family="${nx.id}">Open household</button><button class="btn small" data-rot-open>Rotation</button></div>`);
+      + `<div class="today-acts"><button class="btn small primary" data-act="family" data-id="${nx.id}">Open household</button><button class="btn small" data-rot-open>Rotation</button></div>`);
   }
-  const soon = upcomingBirthdays().filter(x => x.b.days <= 3);
-  if (soon.length) html.bdays = card("bdays", `<h3 class="sec">Birthdays in the next 3 days</h3>`
+  const soon = upcomingBirthdays().filter(x => x.b.days <= 2);   // (8.35) the same 2 days as Rotation's Birthdays
+  if (soon.length) html.bdays = card("bdays", `<h3 class="sec">Birthdays in the next 2 days</h3>`
     + soon.map(({s, b, fam}) => `<div class="bd-row">${faceHtml(s)}<div><button class="simlink" data-open-sim="${s.guid}">${esc(fullName(s))}</button>`
       + `<small>${esc(s.age)} → ${esc(b.next)} · ${esc(fam.name)} household</small></div><span class="bd-days">${b.days}<small> day${b.days === 1 ? "" : "s"}</small></span></div>`).join(""));
   const cl = todayChalHtml();
@@ -407,10 +423,13 @@ function renderTodayPanel() {
     + near.map(({s, g, p}) => `<div class="bd-row">${faceHtml(s)}<div><button class="simlink" data-goal-sim="${s.guid}">${esc(fullName(s))}</button>`
       + `<small>${esc(g.title)} · ${esc(p.text)}</small></div><span class="goal-bar"><span class="bar"><i style="width:${p.pct}%"></i></span></span></div>`).join(""));
   const shown = todayOrder().filter(id => html[id] && (id === "crash" || !hidden.has(id)));
-  const said = shown.filter(id => !["crash", "health", "backup", "since", "last"].includes(id)).length;
+  const later = ["crash", "health", "backup", "since", "last"], said = shown.filter(id => !later.includes(id)).length;
+  // (8.35) parts with something to say that are hidden aren't "nothing", and the save check speaks only once it has answered
+  const hush = todayOrder().some(id => html[id] && !later.includes(id) && hidden.has(id)), checked = healthSummary.hoods[current] && !warn;
   $("#dBody").innerHTML = `<div class="today-grid">${shown.map(id => html[id]).join("")}</div>`
-    + (said ? "" : `<div class="empty" id="todayEmpty"><h2>Nothing needs you today</h2>No one is up next in the rotation and no birthdays are close. `
-      + (healthFailed ? `The save check couldn't run. <button class="btn small" data-today="health">Open the Save check</button> to try again.</div>` : `The save check found nothing.</div>`));
+    + (said ? "" : `<div class="empty" id="todayEmpty">` + (hush ? `<h2>Nothing else needs you today</h2>Some parts are hidden: Arrange shows them again. `
+      : `<h2>Nothing needs you today</h2>No one is up next in the rotation and no birthdays are close. `)
+      + (healthFailed ? `The save check couldn't run. <button class="btn small" data-today="health">Open the Save check</button> to try again.` : checked ? `The save check found nothing.` : "") + `</div>`);
   if (shown.includes("crash")) queueMicrotask(todayCrash);
   if (shown.includes("backup") || shown.includes("last")) queueMicrotask(todayExtras);
   if (shown.includes("health")) queueMicrotask(todayHealth);
@@ -453,7 +472,7 @@ $("#dBody").addEventListener("click", e => {
   if (t.hasAttribute("data-today-done")) { panel.arrange = false; renderPanel(); return $("#dActions [data-today-arrange]")?.focus(); }
   if (t.hasAttribute("data-today-start-close")) { store.set("startDone", true); return renderPanel(); }
   const go = t.dataset.todayStart;
-  if (go === "sims") return closePanel();
+  if (go === "sims") { store.set("startLooked", true); return closePanel(); }
   if (go === "backup") return verAction({dataset: {verAct: "backup-live", key: current}}).then(() => setTimeout(() => panel?.kind === "today" && renderPanel(), 1500));
   if (go === "tour") return startTour("basics");
 });
@@ -469,12 +488,12 @@ $("#dBody").addEventListener("keydown", e => {   // Alt+↑ / Alt+↓ on a part'
 });
 /* Start here, on a new copy: the first steps, each ticked off when done. */
 function todayStartHtml() {
-  const backed = !!store.get("startBackedUp", false), toured = store.get("toured", false);
+  const backed = !!store.get("startBackedUp", false), toured = store.get("toured", false), looked = !!store.get("startLooked", false);
   const step = (done, text, btn) => `<li>${done ? `<s>${text}</s> <span class="hint">done</span>` : `${text} ${btn}`}</li>`;
   return `<h3 class="sec">Start here</h3><ol class="today-steps">`
     + step(true, "Find your game's saves", "")
-    + step(false, "Look at your Sims", `<button class="btn small" type="button" data-today-start="sims">Sims</button>`)
-    + step(backed, "Back up the neighbourhood you play most", `<button class="btn small" type="button" data-today-start="backup">Back up now</button>`)
+    + step(looked, "Look at your Sims", `<button class="btn small" type="button" data-today-start="sims">Sims</button>`)
+    + step(backed, "Back up this neighbourhood", `<button class="btn small" type="button" data-today-start="backup">Back up now</button>`)
     + step(toured, "Have a short look round", `<button class="btn small" type="button" data-today-start="tour">Take the tour</button>`)
     + `</ol><p class="hint">Studio, the Downloads check's extra tools and the rest are under More tools in the side bar when you want them.</p>`
     + `<div class="today-acts"><button class="btn link small" type="button" data-today-start-close>Close this</button></div>`;
@@ -486,7 +505,7 @@ function todayChalHtml() {
   if (!c) return "";
   const counts = (c.score?.items || []).filter(it => it.kind === "manual_count" || it.kind === "game_event").slice(0, 4);
   return `<h3 class="sec">Your challenge <span class="hint">${esc(c.family || "")} · ${esc(chalName(c))}</span></h3><p>Score <b>${chalScore(c)}</b></p>`
-    + counts.map(it => `<div class="today-count"><span>${esc(it.label)}</span><span class="chal-count"><button class="btn small" type="button" data-today-count="${it.id}" data-chal-id="${c.id}" data-d="-1" aria-label="One less: ${esc(it.label)}">−</button> `
+    + counts.map(it => `<div class="today-count"><span>${esc(it.label)}</span><span class="chal-count"><button class="btn small" type="button" data-today-count="${it.id}" data-chal-id="${c.id}" data-d="-1" aria-label="One less: ${esc(it.label)}"${(c.data.manual?.[it.id] || 0) > 0 ? "" : " disabled"}>−</button> `
       + `<b>${chalNum(c.data.manual?.[it.id] || 0)}</b> <button class="btn small" type="button" data-today-count="${it.id}" data-chal-id="${c.id}" data-d="1" aria-label="One more: ${esc(it.label)}">+</button></span></div>`).join("")
     + `<div class="today-acts"><button class="btn small" type="button" data-chal="${c.id}">Open the challenge</button></div>`;
 }
@@ -496,8 +515,8 @@ $("#dBody").addEventListener("click", e => {
   const c = chalList().find(x => x.id === b.dataset.chalId);
   if (!c) return;
   const k = b.dataset.todayCount, want = `[data-today-count="${CSS.escape(k)}"][data-d="${b.dataset.d}"]`;
-  chalSave(c, d => { d.manual ||= {}; d.manual[k] = (d.manual[k] || 0) + +b.dataset.d; if (!d.manual[k]) delete d.manual[k]; })
-    .then(() => { if (panel?.kind === "today" && !panel.arrange) { renderPanel(); refocus(want); } });
+  chalSave(c, d => { d.manual ||= {}; d.manual[k] = Math.max(0, (d.manual[k] || 0) + +b.dataset.d); if (!d.manual[k]) delete d.manual[k]; })   // (8.35) never below 0
+    .then(() => { if (panel?.kind === "today" && !panel.arrange) { renderPanel(); refocus(want, `[data-today-count="${CSS.escape(k)}"]:not([disabled])`); } });
 });
 /* Neighbourhood health (Phase 5): the save check, the Downloads check, game stability and the game's memory, each in
    words, "N of M clear", and a strip of how each went over the last saves. The server keeps each save's raw facts
@@ -645,7 +664,7 @@ function goalsNearlyDone() {
   }
   return out.sort((a, b) => b.p.pct - a.p.pct).slice(0, 5);
 }
-$("#todayBtn").onclick = () => data && openPanel({kind: "today"});
+$("#todayBtn").onclick = () => hasData() && openPanel({kind: "today"});
 /* (Phase 5) More tools: opens the tools marked data-more in place (until the tracker is closed), with Keep every tool
    showing, the same as the Settings tick. A tool that's open, or opened by its key or Find anything, shows anyway. */
 function railMoreSync() {
@@ -700,7 +719,10 @@ async function todayExtras() {
     const r = await api(`/api/hood/${encodeURIComponent(hood)}/backups`);
     if (!still() || !$("#todayBackup")) return;
     const last = r.backups?.[0]?.made, behind = !last || (data.stamp && data.stamp > last);
-    if (last) store.set("startBackedUp", true);   // (Start here: its backup step is done)
+    if (last && !store.get("startBackedUp", false)) {   // (Start here: its backup step is done, ticked now: 8.35)
+      store.set("startBackedUp", true);
+      if ($("#todayStart")) keepFocus(() => { $("#todayStart").innerHTML = todayStartHtml(); });
+    }
     $("#todayBackup").innerHTML = `<span class="ic-slot" data-ic="shield_checkmark" aria-hidden="true"></span>`
       + `<span>${last ? `Backed up ${esc(ago(last))}` : "Not backed up yet"}${behind && last ? " · saved since" : ""}</span>`
       + (r.busy ? backupProgHtml(hood, r.progress) : `<button class="btn small ${behind ? "primary" : ""}" data-today="backup">Back up now</button>`);

@@ -331,7 +331,7 @@ function verCard(h, v, live, locked) {
       + `<button type="button" class="menu-item danger" data-ver-act="delete" data-key="${esc(v.key)}"${r_jobRunning() ? " disabled" : ""}>Delete this version…<small>You'll be asked to type its name</small></button></div></details>`;
   return `<div class="ver-card${live ? " live" : ""}" data-ver-card="${esc(v.key)}">
     <div class="ver-head"><span class="ver-badge">${live ? "▶ In your game" : "Stored"}</span>
-      <label class="sr" for="vn-${esc(v.key)}">Name of this version</label><input class="vname" id="vn-${esc(v.key)}" value="${esc(v.name)}" maxlength="80" data-ver-rename="${esc(v.key)}" title="Click to rename this version"><span class="ic-slot ver-pen" aria-hidden="true">${ic("edit")}</span>${verRenamed?.key === v.key && Date.now() - verRenamed.at < 6000 ? `<small class="ver-saved" role="status">Saved</small>` : ""}</div>
+      <label class="sr" for="vn-${esc(v.key)}">Name of this version</label><input class="vname" id="vn-${esc(v.key)}" value="${esc(v.name)}" maxlength="80" data-ver-rename="${esc(v.key)}" title="Click to rename this version"><span class="ic-slot ver-pen" aria-hidden="true">${ic("edit")}</span>${verRenamed?.key === v.key && Date.now() - verRenamed.at < 6000 ? `<small class="ver-saved" role="status">Renamed</small>` : ""}</div>
     <div class="ver-meta">${esc(meta)}${!live && v.made_from ? `<br>${esc(v.made_from)}` : ""}</div>
     ${!live && !v.present ? `<p class="hint" style="color:var(--danger)">⚠ This version's folder is missing from the tracker's Neighborhood Versions folder.</p>` : ""}
     <div class="ver-btns">${btns}</div>
@@ -369,7 +369,7 @@ function backupProgHtml(hood, pct) {
   return `<div class="backup-prog" data-backup-prog="${esc(hood)}">${progHtml(pct ?? null, "Backing up. Your game isn't changed")}</div>`;
 }
 function backupProgress(hood, pct) {
-  for (const el of document.querySelectorAll(`[data-backup-prog="${CSS.escape(hood)}"]`)) el.innerHTML = progHtml(pct ?? null, "Backing up");
+  for (const el of document.querySelectorAll(`[data-backup-prog="${CSS.escape(hood)}"]`)) el.innerHTML = progHtml(pct ?? null, "Backing up. Your game isn't changed");
 }
 async function watchBackup(hood) {
   if (!hood || backupWatched.has(hood)) return;
@@ -591,6 +591,12 @@ $("#dBody").addEventListener("change", async e => {
   }
 });
 $("#dBody").addEventListener("keydown", e => { if (panel?.kind === "versions" && e.key === "Enter" && e.target.matches("input[data-ver-rename]")) e.target.blur(); });
+window.addEventListener("keydown", e => {   // (8.35) Esc while renaming puts the old name back (before Esc closes the panel)
+  const t = e.target;
+  if (e.key !== "Escape" || panel?.kind !== "versions" || !t.matches?.("#dBody input[data-ver-rename]")) return;
+  e.preventDefault(); e.stopPropagation();
+  t.value = t.defaultValue; t.blur();
+}, true);
 $("#dBody").addEventListener("click", async e => {
   if (panel?.kind !== "versions") return;
   if (e.target.closest("#bkCopyPick")) {
@@ -650,27 +656,30 @@ $("#drawer").addEventListener("click", async e => {
   const inst = panel.inst, hood = chgHood(inst);
   const v = e.target.closest("[data-chg-versions]");
   if (v) return openPanel({kind: "versions", home: v.dataset.chgVersions});
-  if (e.target.closest("[data-chg-cc]")) return openCc(inst);
-  const btn = e.target.closest("[data-chg-undo], [data-chg-setundo]");
+  // (8.35) the open Downloads set's two buttons do what the Downloads check's do: its confirm, the files named, a bar
+  const setBtn = e.target.closest("[data-chg-cc], [data-chg-setundo]");
+  if (setBtn) {
+    setBtn.disabled = true;
+    const done = setBtn.hasAttribute("data-chg-cc") ? await ccWorks(inst) : await ccUndo(inst, {host: $("#dBody")});
+    if (panel?.kind !== "changes") return;
+    if (done) return renderChangesPanel();
+    setBtn.disabled = false;
+    return;
+  }
+  const btn = e.target.closest("[data-chg-undo]");
   if (!btn) return;
-  const set = btn.hasAttribute("data-chg-setundo"), c = set ? null : panel.changes?.[+btn.dataset.chgUndo], u = c?.undo;
-  if (!set && !u) return;
-  const what = set ? "every change in the open Downloads set" : `“${c.what}”`;
-  if (!await ask({title: "Undo this change?", ok: "Undo", html: `<p>The tracker puts back ${esc(what)}. The game must be closed.</p>`})) return;
+  const c = panel.changes?.[+btn.dataset.chgUndo], u = c?.undo;
+  if (!u) return;
+  if (u.kind !== "extender" && !await ask({title: "Undo this change?", ok: "Undo", html: `<p>The tracker puts back ${esc(`“${c.what}”`)}. The game must be closed.</p>`})) return;
   btn.disabled = true;
   try {
-    if (set) {
-      const r = await api("/api/mods", {instance: inst, action: "undo"});
-      toast(`Put back ${r.restored} file${r.restored === 1 ? "" : "s"}` + (r.differences?.length ? `. ${r.differences.join(" · ")}` : ""), !!r.differences?.length, 8000);
-      api("/api/ccscan", {instance: inst}).catch(() => {});
-    } else if (u.kind === "livelink") {
+    if (u.kind === "livelink") {
       fbState[hood] = await api("/api/gamemods", {hood, action: "bridge", on: false});
       toast("Live link taken out. The game stops using it the next time it starts.");
       liveLinkChanged(hood); liveRail();
     } else if (u.kind === "extender") {
-      const r = await api("/api/gamemods", {hood, action: "undo", backup: u.backup});
-      fbState[hood] = r.state;
-      if (!r.ok) throw new Error(r.error || "nothing was changed");
+      const r = await gmUndo(hood, u.backup);   // (8.35) its own confirm: the files named, Windows' prompt said
+      if (!r) { btn.disabled = false; return; }
       toast(r.left?.length ? `Undone, except ${r.left.length} file${r.left.length === 1 ? "" : "s"} changed since` : "Undone: your game is as it was before.", false, 7000);
       liveLinkChanged(hood); liveRail();
     } else if (u.kind === "made") {

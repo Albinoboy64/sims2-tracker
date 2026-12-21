@@ -46,6 +46,9 @@ function renderTree() {
   const r = relatives(s, sims);
   $("#treeTitle").textContent = `${fullName(s)}'s family`;
   $("#treeBack").hidden = !treeHistory.length;
+  const before = sims.get(treeHistory.at(-1));   // (8.35) named by whose tree, so it isn't a second "Back" beside ← Back
+  if (before) $("#treeBack").textContent = `‹ ${before.first || fullName(before)}'s tree`;
+  $("#treePickLbl").textContent = "Show the family of";
   const gen = (label, inner) => `<div class="gen"><p class="gen-label">${label}</p><div class="gen-row">${inner}</div></div>`;
   const none = t => `<span class="none-yet">${t}</span>`;
   const gp = r.parents.map(p => { const pp = relatives(p, sims).parents;
@@ -113,7 +116,20 @@ function nodeMenuOpen(btn, guid) {
   m.style.left = Math.max(8, Math.min(innerWidth - w - 8, b.right - w)) + "px";
   m.style.top = (b.bottom + h + 8 > innerHeight ? Math.max(8, b.top - h - 4) : b.bottom + 4) + "px";
   m.querySelector(".menu-item")?.focus();
-  m.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); nodeMenuClose(); btn.focus(); } });
+  m.from = btn;
+  m.addEventListener("keydown", e => {   // (8.35) up and down go through the menu (Escape is frame.js's: nodeMenuEscape)
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const items = [...m.querySelectorAll(".menu-item")], i = items.indexOf(document.activeElement);
+    e.preventDefault(); items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+  });
+}
+/* (8.35) Escape in a card's ⋯ menu closes the menu only, and the keyboard goes back to its ⋯ (not the whole tree). */
+function nodeMenuEscape() {
+  const m = $("#nodeMenu");
+  if (!m) return false;
+  const b = m.from?.isConnected ? m.from : treeEl.querySelector(`[data-node-more="${m.dataset.for}"]`);
+  nodeMenuClose(); b?.focus();
+  return true;
 }
 document.addEventListener("click", e => { if ($("#nodeMenu") && !e.target.closest("#nodeMenu, [data-node-more]")) nodeMenuClose(); });
 function treeActivate(e) {
@@ -138,14 +154,16 @@ $("#treeBack").onclick = () => { if (treeHistory.length) openTree(treeHistory.po
 $("#treeClose").onclick = closeTree;
 $("#treeFaces").checked = store.get("treeFaces", true);
 $("#treeFaces").onchange = e => { store.set("treeFaces", e.target.checked); renderTree(); };
-$("#treeBtn").onclick = () => {
-  if (!data) return;
+$("#treeBtn").onclick = async () => {
+  if (!hasData()) return;
+  if (panel && panelDirty && !await leaveTyping()) return;   // (8.35) a half-typed note isn't lost without asking
   if (panel) { if (!$("#treeview").classList.contains("show")) navRemember("tree"); closePanel(true); }   // (8.35) from the side bar, as the map
   // and Stats do: an open window would cover the tree. Back still returns to it.
   if (lastSimGuid && simsByGuid().get(lastSimGuid)) return openTree(lastSimGuid);   // the last Sim you looked at
   const first = famById(rot().up_next) || data.families.find(f => f.household && f.members.length);
   const start = first?.members.find(g => !simsByGuid().get(g)?.dead) || data.sims[0]?.guid;
   if (start) openTree(start);
+  else toast("No Sims yet. Save in the game and their families appear here.");   // (8.35) not a button that does nothing
 };
 
 /* ================= skills, personality, promotions, wants ================= */
@@ -215,7 +233,7 @@ function planItems(f) {
 }
 function sessionPlanHtml(f) {
   const items = planItems(f);
-  return `<div class="promo plan" style="margin-bottom:14px"><b>Plan for the next session</b>`
+  return `<div class="promo plan" style="margin-bottom:14px"><b>Plan for their next turn</b>`
     + (items.length ? `<ul>${items.map(([n, b]) => `<li><b>${esc(n)}</b>: ${esc(b.join(" · "))}</li>`).join("")}</ul>`
       : `<p class="hint" style="margin:4px 0">Nothing urgent for the ${esc(f.name)}s: no birthdays due, promotions or goals close.</p>`)
     + `<button class="btn small" data-plan-save="${f.id}" type="button">Save as a picture</button></div>`;
@@ -231,7 +249,7 @@ function planSave(f) {
   const cv = document.createElement("canvas"), c = cv.getContext("2d");
   cv.width = W; cv.height = 90 + Math.max(1, lines.length) * 24 + pad;
   c.fillStyle = "#ffffff"; c.fillRect(0, 0, cv.width, cv.height);
-  c.fillStyle = "#1c2620"; c.font = "700 24px Segoe UI, system-ui, sans-serif"; c.fillText(`Next session: the ${f.name} household`, pad, 42);
+  c.fillStyle = "#1c2620"; c.font = "700 24px Segoe UI, system-ui, sans-serif"; c.fillText(`Next turn: the ${f.name} household`, pad, 42);
   c.font = "14px Segoe UI, system-ui, sans-serif"; c.fillStyle = "#56645b"; c.fillText(`${data.name} · ${new Date().toLocaleDateString()}`, pad, 66);
   let y = 100;
   if (!lines.length) { c.fillStyle = "#1c2620"; c.fillText("Nothing urgent: no birthdays due, promotions or goals close.", pad, y); }
@@ -239,7 +257,7 @@ function planSave(f) {
   cv.toBlob(blob => {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `Next session ${f.name}.png`.replace(/[^\p{L}\p{N} .'-]/gu, "");
+    a.download = `Next turn ${f.name}.png`.replace(/[^\p{L}\p{N} .'-]/gu, "");
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     toast("Saved to your Downloads folder");
@@ -372,8 +390,8 @@ function wantsHtml(s) {
 }
 async function setHeir(guid, on) {
   try { await api(`/api/notes/${encodeURIComponent(current)}`, {key: guid, field: "heir", value: on ? "Yes" : ""});
-    (data.notes[guid] = data.notes[guid] || {}).heir = on ? "Yes" : ""; toast(on ? "👑 Marked as heir" : "No longer an heir"); render(); if (panel && ["sim", "challenge"].includes(panel.kind)) renderPanel(); if (treeFocus) renderTree(); }
-  catch (e) { toast(couldnt("save", e), true); }
+    (data.notes[guid] = data.notes[guid] || {}).heir = on ? "Yes" : ""; toast(on ? "👑 Marked as heir" : "No longer an heir"); render(); if (panel && ["sim", "challenge"].includes(panel.kind)) keepFocus(renderPanel); if (treeFocus) renderTree(); }
+  catch (e) { toast(couldnt(on ? "mark the heir" : "unmark the heir", e), true); }   // (8.35) not just "save"
 }
 
 /* ================= relationships ================= */
@@ -534,19 +552,22 @@ function renderRelsPanel() {
     ["lonely", "No friends yet", "Everyone in a household has at least one friend.", lonely.filter(x => keep(x.guid)).map(x => `<div class="pair">${faceHtml(x)}${nm(x.guid)}<small>${esc(x.age)} · ${esc(x.household)} household</small>`
       + (canDate(x) && !isTaken(x) ? `<button class="btn link small" data-match="${x.guid}">Find a partner</button>` : "") + `</div>`)]];
   const empty = sections.filter(([, , , l]) => !l.length).length, showEmpty = !!panel.relEmpty;
+  // (8.35) nobody has met anybody yet: one line saying so, not every Sim listed under No friends yet
+  const none = !fam && !rels.some(r => inHH(r[0]) || inHH(r[1]));
   const homes = data.families.filter(f => f.household && f.lot && f.members.length).sort((a, b) => a.name.localeCompare(b.name));
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("people")}</span><div class="d-title"><h2 id="dName">Relationships</h2><p>Who loves, likes and can't stand whom in ${esc(data.name)}</p></div>` + closeBtn;
   setTabs([]);
   $("#dActions").innerHTML = `<button class="btn small" data-match-pick>Find a partner</button>`;
   $("#dBody").innerHTML = `<div class="feed-bar"><nav class="chips" aria-label="Jump to">`
-      + sections.filter(([, , , l]) => l.length).map(([id, t, , l]) => `<button type="button" class="chip-btn" data-jump="rel-${id}">${esc(t.replace(/^\P{L}+/u, ""))} <b>${l.length}</b></button>`).join("") + `</nav>`
+      + sections.filter(([, , , l]) => l.length && !none).map(([id, t, , l]) => `<button type="button" class="chip-btn" data-jump="rel-${id}">${esc(t.replace(/^\P{L}+/u, ""))} <b>${l.length}</b></button>`).join("") + `</nav>`
       + `<label class="feed-fam">Household <select id="relFam"><option value="">Everyone</option>${homes.map(f => opt(f.id, f.name, String(f.id) === String(fid))).join("")}</select></label></div>`
-    + sections.filter(([, , , l]) => l.length || showEmpty).map(([id, title, hint, list]) => `<h3 class="sec" id="rel-${id}">${title} <span class="count">${list.length}</span></h3>`
+    + (none ? `<div class="empty"><h2>No relationships yet</h2>Couples, friends and crushes appear here once your Sims meet in the game.</div>` : "")   // (8.35)
+    + sections.filter(([, , , l]) => !none && (l.length || showEmpty)).map(([id, title, hint, list]) => `<h3 class="sec" id="rel-${id}">${title} <span class="count">${list.length}</span></h3>`
       + (list.length ? list.join("") : `<p class="hint" style="margin-top:0">${hint}</p>`)).join("")
-    + (empty ? `<p><button class="btn link small" data-rel-empty>${showEmpty ? "Hide the empty sections" : `Show the empty sections (${empty})`}</button></p>` : "")
+    + (empty && !none ? `<p><button class="btn link small" data-rel-empty>${showEmpty ? "Hide the empty sections" : `Show the empty sections (${empty})`}</button></p>` : "")
     + `<p class="hint">From your latest save. Only Sims in households (and the Sims they know) are shown. Changes appear in the Timeline.</p>`;
 }
-$("#dBody").addEventListener("click", e => { if (panel?.kind === "rels" && e.target.closest("[data-rel-empty]")) { panel.relEmpty = !panel.relEmpty; renderPanel(); } });
-$("#dBody").addEventListener("change", e => { if (panel?.kind === "rels" && e.target.id === "relFam") { panel.relFam = e.target.value; renderPanel(); } });
-$("#relBtn").onclick = () => data && openPanel({kind: "rels"});
+$("#dBody").addEventListener("click", e => { if (panel?.kind === "rels" && e.target.closest("[data-rel-empty]")) { panel.relEmpty = !panel.relEmpty; keepFocus(renderPanel); } });
+$("#dBody").addEventListener("change", e => { if (panel?.kind === "rels" && e.target.id === "relFam") { panel.relFam = e.target.value; keepFocus(renderPanel); } });
+$("#relBtn").onclick = () => hasData() && openPanel({kind: "rels"});
 

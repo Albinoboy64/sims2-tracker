@@ -2100,6 +2100,8 @@ class Handler(BaseHTTPRequestHandler):
     def _send(self, code, body, ctype="application/json; charset=utf-8", extra=None):
         if code == 400 and getattr(self, "_unknown_hood", False):   # the request named a neighborhood the tracker doesn't know
             code, body = 404, {"error": "no such neighbourhood"}   # the page knows this one
+        if code == 400 and isinstance(body, dict) and str(body.get("error", "")).startswith("bad "):   # (8.35) the page points here
+            log.warning("Refused %s %s: %s", getattr(self, "command", "?"), str(getattr(self, "path", "?")).split("?")[0], body["error"])
         if code >= 400 and getattr(self, "_reading_body", False):
             self.close_connection = True   # a reply before the whole body was read: don't reuse the connection
             self._drain_body()
@@ -2446,7 +2448,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "That copy of the game wasn't found."})
             self.store.set_setting("game_copy", path)
             return self._send(200, {"ok": True})
-        if not hood or action not in ("latest", "prepare", "apply", "undo", "bridge", "finish", "show"):
+        if not hood or action not in ("latest", "prepare", "apply", "undo", "undo_plan", "bridge", "finish", "show"):
             return self._send(400, {"error": "bad request"})
         state = self._first_born(hood)
         if not state.get("install") or not state.get("location"):
@@ -2474,6 +2476,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "Get the install ready first."})
             show_in_explorer(os.path.join(plan["staging"], "TSBin"))
             return self._send(200, {"ok": True})
+        if action == "undo_plan":   # (8.35) read only: what Undo would put back or take out, and whether Windows asks
+            if not mi or not state.get("tsbin"):
+                return self._send(400, {"error": "bad request"})
+            try:
+                return self._send(200, mi.undo_plan(str(body.get("backup") or ""), os.path.dirname(state["tsbin"]), state["location"]))
+            except ValueError as e:
+                return self._send(400, {"error": str(e)})
         if action == "bridge" and not isinstance(body.get("on"), bool):
             return self._send(400, {"error": "bad request"})
         if action in ("prepare", "apply", "undo", "finish", "bridge") and self.app.game_open(fresh=True):
@@ -2636,10 +2645,11 @@ class Handler(BaseHTTPRequestHandler):
                                    anim=anim, only=only, **({"studio": True} if kids_studio else {}))
         except ValueError as e:   # something the player can act on (a Sim the game hasn't saved a face for...)
             log.warning("3D faces for %s + %s: %s", a.get("first"), b.get("first"), e)
-            return self._send(200, {"error": str(e) if str(e)[:1].isupper() else "Couldn't make 3D faces for these two Sims: part of their saved faces couldn't be read."})
+            # (8.35) the reason only: the page says "Couldn't make their children in 3D: " before it
+            return self._send(200, {"error": str(e) if str(e)[:1].isupper() else "Part of their saved faces couldn't be read."})
         except Exception as e:   # one odd save or pack file shouldn't break the panel
             log.warning("3D faces for %s + %s failed: %s", a.get("first"), b.get("first"), e)
-            return self._send(200, {"error": "Couldn't make 3D faces for these two Sims: part of their saved faces couldn't be read."})
+            return self._send(200, {"error": "Part of their saved faces couldn't be read."})
         return self._send(200, out)
 
     FACE3D_AGES = ("Young Adult", "Adult", "Elder")
@@ -2963,7 +2973,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             planner.install.ready()
         except Exception as e:
-            planner.install.error = str(e)
+            # (8.35) the page shows this after "Couldn't make the face: ": the tracker's own words (no game found), or plain
+            # words for anything unexpected, never Python's own message
+            planner.install.error = str(e) if isinstance(e, RuntimeError) and str(e)[:1].isupper() else "Part of the game's 3D files couldn't be read."
             log.warning("3D faces: reading the game's install failed: %s", e)
 
     # ---------- custom content checker (read-only; see ccscan.py) ----------
@@ -3027,7 +3039,8 @@ class Handler(BaseHTTPRequestHandler):
             job["state"] = "stopped"
         except Exception:  # noqa: BLE001
             log.exception("Custom content check failed")
-            job["state"], job["error"] = "error", "The check stopped with an error. The details are in tracker.log."
+            job["state"], job["error"] = "error", ("Couldn't finish the check: something unexpected went wrong (the details "
+                                                   "are in tracker.log). Try again.")
         finally:
             job["progress"] = 1.0
             job.setdefault("finished", time.time())
@@ -3844,14 +3857,18 @@ class Handler(BaseHTTPRequestHandler):
         if not inst:
             return 404, {"error": "That game folder isn't known to the tracker."}
         job = self.app.ccjobs.get(inst_id)
-        if not job:   # nothing checked since the tracker started: the last result kept from before, if there is one
+        # nothing checked since the tracker started, or (8.35) a check stopped or failed: the last result kept from
+        # before, if there is one, so a stopped check doesn't hide the last good report (and its Undo banner)
+        if not job or job.get("state") in ("stopped", "error"):
             try:
                 with open(self._cc_saved(inst_id), encoding="utf-8") as f:
                     kept = json.load(f)
                 job = {"state": "done", "progress": 1.0, "saved": True, "report": kept["report"],
-                       "started": kept.get("started"), "finished": kept.get("finished")}
+                       "started": kept.get("started"), "finished": kept.get("finished"),
+                       **({"stopped": True} if job and job["state"] == "stopped" else {}),
+                       **({"failed": job.get("error")} if job and job["state"] == "error" else {})}
             except (OSError, ValueError, KeyError, TypeError):
-                job = {"state": "idle"}
+                job = job or {"state": "idle"}
         changed = healthline.downloads_changed_at(folder)   # (Phase 5, P7) Downloads changed since this check?
         return 200, {"game": inst.get("label") or os.path.basename(inst["path"]), "folder": folder,
                      "exists": os.path.isdir(folder), "game_mods": self._first_born(location=inst["path"]),
@@ -3994,7 +4011,7 @@ class Handler(BaseHTTPRequestHandler):
         open_set = self.app.changes.status(inst_id)
         ours = bool(state and state.get("set") and open_set and open_set.get("made") == state["set"])
         if open_set and not ours:
-            return self._send(409, {"error": "Finish your other changes to Downloads first: press Undo, or It works."})
+            return self._send(409, {"error": "Finish your other changes to Downloads first: press Undo, or Everything works."})
         if state and state.get("set") and not open_set and action == "answer":
             self.store.set_setting(k, None)
             return self._send(409, {"error": "The files from this round were put back meanwhile, so it can't count. "
@@ -4730,8 +4747,13 @@ class Handler(BaseHTTPRequestHandler):
                         return self._send(200, {"missing": self.app.backups.missing(inst_id, name, folder)})
                     except (OSError, ValueError) as e:
                         return self._send(404, {"error": str(e)})
+                try:   # (8.35) for "Keep a copy of your mod list?": room on the data folder's drive
+                    free = shutil.disk_usage(self.watcher.data_dir).free
+                except OSError:
+                    free = None
                 return self._send(200, {"archive": self.app.archive.list(inst_id), "backups": self.app.backups.list(inst_id),
-                                        "choice": self.store.setting(f"cc_backup_{inst_id}"), "job": self.app.backup_jobs.get(inst_id)})
+                                        "choice": self.store.setting(f"cc_backup_{inst_id}"), "job": self.app.backup_jobs.get(inst_id),
+                                        "free": free})
             if path == "/api/mods":   # the open custom content change set of one game folder, if any
                 try:
                     inst_id = int(qs.get("instance", [""])[0])
@@ -5428,7 +5450,8 @@ class Handler(BaseHTTPRequestHandler):
                 if action == "install":
                     busy = busy_with(self.watcher)
                     if busy:
-                        return self._send(200, {"ok": False, "message": f"Wait for {busy} to finish, then install the update."})
+                        return self._send(200, {"ok": False, "waiting": True,   # (8.35) not a failure: the page says so
+                                                "message": f"Wait for {busy} to finish, then install the update."})
                     try:
                         ok, message = UPDATER.install(lambda pct, text: self.app.progress.__setitem__("update", {"pct": pct, "text": text}))
                     finally:

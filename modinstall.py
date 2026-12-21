@@ -480,6 +480,24 @@ class Installer:
                "sources": [self.backups]}
         return self._run(job, not (_writable(os.path.join(game_root, "TSBin")) and _writable(game_root)))
 
+    def undo_plan(self, backup_name, game_root, user_dir):
+        """(8.35) What Undo would do, read only, for its confirm: {"needs_admin", "files": [{"path" (inside the game or
+        Documents folder), "added" (taken out; otherwise put back)}]}."""
+        if not re.fullmatch(r"\d{8}-\d{6}", backup_name or ""):
+            raise ValueError("That backup wasn't found.")
+        try:
+            with open(os.path.join(self.backups, backup_name, "manifest.json"), encoding="utf-8") as f:
+                entries = json.load(f).get("entries") or []
+        except (OSError, ValueError, AttributeError):
+            raise ValueError("That backup wasn't found.") from None
+        files = []
+        for e in entries:
+            dst = str(e.get("dst") or "") if isinstance(e, dict) else ""
+            root = next((r for r in (game_root, user_dir) if r and _inside(dst, (r,))), None)
+            if root:
+                files.append({"path": os.path.relpath(dst, root), "added": bool(e.get("added"))})
+        return {"needs_admin": not (_writable(os.path.join(game_root, "TSBin")) and _writable(game_root)), "files": files}
+
     def _run(self, job, admin):
         if self.game_open is not None and self.game_open():
             return {"ok": False, "game_open": True, "error": GAME_OPEN}

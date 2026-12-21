@@ -107,12 +107,15 @@ function uglyRow() {   // "Hide ugly" only means something while townies are lis
 $("#showTownies").addEventListener("change", uglyRow); uglyRow();
 $("#showReset").onclick = () => {
   const was = Object.fromEntries([...Object.keys(SHOW_DEFAULTS), "whereShow", "colOrder", "colHide"].map(k => [k, store.get(k, null)]));
+  const wasOnly = store.get("viewOnly", ""), wasSort = store.get("sortBy", null);   // (8.35) an "Only …" and a sort go too
   searchShow = null;   // a choice made since Show them is kept when the search clears (review of 8617a8e)
   undoToast("Back to the usual view", () => {
     searchShow = null;
     for (const [k, v] of Object.entries(was)) { store.set(k, v); const el = $("#" + k); if (el && v != null) el.type === "checkbox" ? el.checked = v : el.value = v; }
-    uglyRow(); showDot(); render();
+    store.set("viewOnly", wasOnly); store.set("sortBy", wasSort);
+    uglyRow(); showDot(); viewShow(); render();
   });
+  store.set("viewOnly", ""); store.set("sortBy", null); viewShow();
   for (const [id, v] of Object.entries(SHOW_DEFAULTS)) { $("#" + id).checked = v; store.set(id, v); } $("#whereShow").value = "all"; store.set("whereShow", "all"); store.set("colOrder", null); store.set("colHide", COL_SUGGEST_HIDE); uglyRow(); showDot(); render(); };
 $("#colReset").onclick = () => {
   const was = store.get("colOrder", null);
@@ -158,7 +161,7 @@ $("#elsewhere").addEventListener("click", async e => {
   await select(hood);   // reads that neighbourhood
   note?.remove();
   if (current !== hood) return;   // something else was picked meanwhile
-  if (!data) return toast(`Couldn't open ${where}. The message at the top says why.`, true);
+  if (!data) return toast(`Couldn't open ${where}: its save couldn't be read. Try again, or pick another neighbourhood.`, true);
   openPanel({kind: "sim", guid, tab: "overview"});
   searchElsewhere();
 });
@@ -296,7 +299,7 @@ function renderHoods() {
   $("#hoods").innerHTML = hoodsIn(curLoc).map(h => `<button class="hood${h.id === current ? " on" : ""}${h.status === "missing" ? " missing" : ""}" data-id="${esc(h.id)}"`
     + (h.id === current ? ` aria-current="page"` : "")
     + (h.copy_of ? ` title="${esc(`Probably a copy the game skips: its files are named ${h.copy_of}`)}"` : "")
-    + ` aria-description="${esc(hoodCounts(h, true))}${h.copy_of ? `. Probably a backup copy the game doesn't load: its files are named ${h.copy_of}, not ${h.folder}` : ""}. Right-click for quick actions.">`
+    + ` aria-description="${esc(hoodCounts(h, true))}${h.copy_of ? `. Probably a backup copy the game doesn't load: its files are named ${h.copy_of}, not ${h.folder}` : ""}. Right-click (or Shift+F10) for Back up, New version and the rest.">`
     + (h.has_image ? `<img src="/api/hood/${encodeURIComponent(h.id)}/image.png?v=${h.stamp}" alt="">` : `<span class="ph" aria-hidden="true">${esc([...(h.name || "")][0] || "")}</span>`)
     + `<span class="hood-txt">${esc(hoodLabel(h))}<span class="hood-sub">${esc(hoodCounts(h))}${h.copy_of ? " · probably a copy the game skips" : ""}</span></span>${areaKindsHtml(h)}${(healthSummary.hoods[h.id] || {}).warn ? '<span class="warn-dot" title="The save check found something worth a look"><span class="sr">save check: worth a look</span></span>' : ""}</button>`).join("")
     + storedOnly.filter(x => x.instance === curLoc).map(x => `<button class="hood stored-only" data-stored="${esc(x.home)}" aria-description="Not in your game right now. ${x.versions} version${x.versions === 1 ? "" : "s"} stored in the tracker.">`
@@ -491,7 +494,7 @@ function showHoodCard(pill) {
     v ? `<b>${v} other version${v === 1 ? "" : "s"}</b> stored in the tracker` : "No other versions"];
   c.innerHTML = `<div class="ctx-head"><div><b title="Folder ${esc(h.folder)}">${esc(hoodLabel(h))}</b><small>${h.status === "missing" ? "Not in your game's save folder right now. Showing what the tracker remembers." : id === current ? "Showing now" : "Click to show it"}</small>${h.version && h.version !== h.name ? `<small>Version in your game: <b>${esc(h.version)}</b></small>` : ""}</div></div>`
     + `<ul class="hc-counts">${lines.map(l => `<li>${l}</li>`).join("")}</ul>` + hcOpenBtn
-    + `<p class="ctx-note">Right-click for Back up, New version and the rest.</p>`;
+    + `<p class="ctx-note">Right-click (or Shift+F10) for Back up, New version and the rest.</p>`;
   c.hidden = false;
   placeHoodCard(c, pill);
 }
@@ -620,10 +623,29 @@ async function addLocation() {
 }
 async function rescan() {
   try { const r = await api("/api/rescan", {}); toast(r.started ? "Searching this PC for Sims 2 games…" : "Already searching…"); if (panel?.kind === "settings") setTimeout(renderPanel, 300); }
-  catch (e) { toast(couldnt("search this PC", e), true); }
+  catch (e) { return toast(couldnt("search this PC", e), true); }
+  if (!hoods.length) watchDeep();
+}
+/* (8.35) The PC search from the welcome screen: its bar while it runs, then what it found (it said nothing before). */
+let welcomeDeep = null, welcomeProg = null, deepWatching = false;
+async function watchDeep() {
+  if (deepWatching) return;
+  deepWatching = true;
+  try {
+    for (;;) {
+      let st;
+      try { st = await api("/api/status"); } catch { return; }
+      welcomeDeep = st.deep || null;
+      if (hoods.length) return;
+      showWelcome(welcomeProg);
+      if (!welcomeDeep?.running) { await loadHoods().catch(() => {}); return; }
+      await new Promise(r => setTimeout(r, 1500));
+    }
+  } finally { deepWatching = false; }
 }
 
 function showWelcome(progress) {
+  welcomeProg = progress;
   if ($("#hoods").innerHTML) $("#hoods").innerHTML = "";
   $("#locMenu").hidden = true;
   $("#dot").className = "dot idle";
@@ -639,7 +661,9 @@ function showWelcome(progress) {
     : `<p><b>No Sims 2 game was found on this PC yet.</b> The tracker looks in the usual places: Documents\\EA Games\\The Sims 2 (and the Ultimate and Legacy Collection folders).</p>
       <ol><li>If the game is installed but has never been started, start it once and save a neighbourhood.</li>
       <li>If your saves are somewhere unusual: <button class="btn small" data-act="add-loc">Add a Sims 2 folder…</button></li>
-      <li>Or <button class="btn small" data-act="rescan">Search this PC again</button> (a minute or two; it only reads folder names).</li></ol>`)
+      <li>Or <button class="btn small" data-act="rescan"${welcomeDeep?.running ? " disabled" : ""}>${welcomeDeep?.running ? "Searching this PC…" : "Search this PC again"}</button> (a minute or two; it only reads folder names).`
+      + (welcomeDeep?.running ? progHtml(null, "Searching this PC's drives (a minute or two)") : "") + `</li></ol>`
+      + (welcomeDeep && !welcomeDeep.running && welcomeDeep.last ? `<p role="status">Searched this PC ${esc(when(welcomeDeep.last))}: no Sims 2 saves found. <button class="btn small" data-act="add-loc">Add a Sims 2 folder…</button> if they're somewhere unusual.</p>` : ""))
     + `<p><button class="btn" data-act="tour">Take the tour</button></p></div>`;
   // redrawn only when it changes: the 5-second check kept rebuilding it, losing the keyboard's place (PG5)
   if (m._welcome !== html || !m.querySelector(":scope > .welcome")) { m.innerHTML = html; m._welcome = html; }
@@ -655,6 +679,7 @@ $("#main").addEventListener("click", e => {
 });
 
 async function select(id) {
+  if (panel && panelDirty && !await leaveTyping()) return;   // (8.35) a half-typed note isn't lost without asking
   current = id; hoodGen++; store.set("hood", id); stamp = null; data = null; prevVals = new Map(); changedIds = new Set(); pendingSave = false; $("#saveWait").hidden = true;
   delete fbState[id]; chalBridgeAsked.delete(id);   // the Live link state is read again for the neighbourhood shown
   const h = hoods.find(x => x.id === id);
@@ -708,7 +733,7 @@ async function refresh(force) {
       if (first || newSave) renderHoods();   // the areas under it in the switcher count its households
       if (treeFocus) renderTree();
       if (panel && !panelDirty && !$("#drawer").contains(document.activeElement)) renderPanel();
-    } catch (err) { console.error(err); toast("Part of the page couldn't be shown. Try switching neighbourhoods.", true); }
+    } catch (err) { console.error(err); toast("Couldn't show part of the page: something in this save looked unexpected. Try again, or switch neighbourhood.", true); }
     if (first || newSave) setTimeout(loadHealth, newSave ? 3000 : 0);
     if (first || newSave) loadChallenges();
     healthRail();   // (Phase 5) Look after's "3 of 4 clear", asked again after each save
@@ -722,7 +747,7 @@ async function refresh(force) {
     }
   } catch (e) {
     if (stale()) return;
-    if (e.message === "no such neighbourhood") {   // it left the game (Versions & backups): show another one
+    if (e.raw === "no such neighbourhood") {   // it left the game (Versions & backups): show another one
       if (!verReopen) await loadHoods().catch(() => {});
       return;
     }
@@ -740,11 +765,13 @@ async function refresh(force) {
   }
 }
 let progress = null, trackerClosed = false, gameOpen = false, pageVersion = null, welcomed = false, hoodError = false, pendingLoc = null, pendingAt = 0;
+/* (8.35) A side-bar button before the neighbourhood is read says why nothing opens yet. */
+const hasData = () => !!data || (toast(hoodError ? "This neighbourhood couldn't be read. Pick another one, or try again in a moment." : "Still reading this neighbourhood. It opens in a moment."), false);
 /* A folder just added that turned out to have no neighbourhoods: say so once its reading is over (I-PG3). */
 function pendingEmpty(res) {
   if (!pendingLoc || res.hoods.some(h => h.instance === pendingLoc) || res.progress?.busy || Date.now() - pendingAt < 12000) return;
   pendingLoc = null;
-  toast("No neighbourhoods found in that folder yet. Check it's the folder with a Neighborhoods folder inside; once the game saves a neighbourhood there, it shows up here.", true);
+  toast("No neighbourhoods in that folder yet. Choose the folder with a Neighborhoods folder inside.");
 }
 /* While the tracker has stopped, the table and panels can't be used (inert) and are dimmed. */
 document.addEventListener("click", e => { if (e.target.closest("[data-open-health]")) $("#healthBtn").click(); });

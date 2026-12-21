@@ -104,7 +104,8 @@ const fullName = s => `${s.first} ${s.last}`.trim();
 function people(f) { return f.members.filter(s => !s.species && !s.dead && !s.gone); }
 function faceHtml(s, hood) {
   const sex = s.gender === "Female" ? " f" : s.gender === "Male" ? " m" : "";
-  if (s.face) return `<img class="face${sex}" alt="" src="face/${encodeURIComponent(hood)}/${esc(s.guid)}.jpg">`;
+  // (8.35) ?v=: a new save shows its new portraits, not the hour-long kept copy
+  if (s.face) return `<img class="face${sex}" alt="" src="face/${encodeURIComponent(hood)}/${esc(s.guid)}.jpg?v=${encodeURIComponent(data?.stamp ?? "")}">`;
   const ini = (([...(s.first || "?")][0]) + ([...(s.last || " ")][0])).trim().toUpperCase();   // whole characters, as on the PC
   return `<span class="face${sex}" aria-hidden="true">${esc(ini)}</span>`;
 }
@@ -127,7 +128,7 @@ function simHtml(s, hood) {
 const an = w => (/^[AEIOU]/.test(w) ? "an " : "a ") + w;
 const bdayText = s => `<b>${esc(fullName(s))}</b> becomes ${esc(an(NEXT[s.age]))} <span class="${growDays(s) <= 2 ? "soon" : ""}">${growText(s)}</span>`;
 const playedText = f => f.last_played ? `Played ${ago(f.last_played)}` : !f.bin && (data.sessions || []).length ? "Not played yet" : "";   // (only once the tracker has seen some play)
-/* (Phase 5, P12, P17) The top of Households, as Today on the PC: any crash card, up next, birthdays in the next 3 days,
+/* (Phase 5, P12, P17) The top of Households, as Today on the PC: any crash card, up next, birthdays in the next 2 days,
    and when the neighbourhood was last backed up. */
 function todayHtml() {
   const rows = [], c = data.crash;
@@ -139,9 +140,9 @@ function todayHtml() {
   }
   const nx = data.families.find(f => f.id === data.up_next && people(f).length);
   if (nx) rows.push(`<div class="row"><b>Up next: the ${esc(nx.name)} household</b>${playedText(nx) ? `<span class="muted">${esc(playedText(nx))}</span>` : ""}</div>`);
-  const soon = data.families.flatMap(f => people(f).map(s => ({...s, fam: f.name}))).filter(s => NEXT[s.age] && s.age_days_left != null && growDays(s) <= 3)
+  const soon = data.families.flatMap(f => people(f).map(s => ({...s, fam: f.name}))).filter(s => NEXT[s.age] && s.age_days_left != null && growDays(s) <= 2)
     .sort((a, b) => a.age_days_left - b.age_days_left);
-  if (soon.length) rows.push(`<div class="row"><b>Birthdays in the next 3 days</b>${soon.map(s => `<span class="muted">${bdayText(s)}</span>`).join("")}</div>`);
+  if (soon.length) rows.push(`<div class="row"><b>Birthdays in the next 2 days</b>${soon.map(s => `<span class="muted">${bdayText(s)}</span>`).join("")}</div>`);
   const b = data.backup;
   rows.push(`<div class="row" id="backup">${b ? `Last backup: ${esc(midDay(b))} ${esc(clock(b))}${data.stamp > b ? " · saved since" : ""}` : "Not backed up yet"}</div>`);
   return `<section class="card" aria-labelledby="todayH"><h2 id="todayH">Today</h2>${rows.join("")}</section>`;

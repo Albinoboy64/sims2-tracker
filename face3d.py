@@ -876,7 +876,8 @@ class Install:
                 seen = self._stamps()
                 pkgs = self._packages()
                 if not pkgs:
-                    raise RuntimeError("The tracker couldn't find The Sims 2's install folder.")
+                    # (8.35) Faces and Babies show this with a button to Settings' game folders (it says where to look)
+                    raise RuntimeError("The tracker can't find where The Sims 2 is installed. Check Settings → Game folders & packs.")
                 got = ccfolder.reading(folder) if folder and os.path.isdir(folder) else None
                 cc = self._cc_packages(folder, got)
                 sig = self._sig(pkgs + cc, got) + [[folder or "", 0, 0]]

@@ -62,6 +62,13 @@ class FormatTests(unittest.TestCase):
         c["friends_max"], c["mini"], c["packs"] = {"n": 12, "since": 5.0}, [{"name": "No cheats", "points": 2, "kept": True, "id": "0000abcd"}], 4
         self.assertEqual(ch.validate(copy.deepcopy(c)), c)
 
+    def test_counts_never_below_zero(self):
+        """(8.35 review A11) A count kept by hand stops at 0: one saved below 0 (− clicked too often) is kept as 0."""
+        c = ch.new_challenge(1, "custom", None, 0)
+        c["items"] = [item("manual_count")]
+        c["manual"] = {"00000001": -3}
+        self.assertEqual(ch.validate(c)["manual"], {"00000001": 0})
+
 
 # ---------- a small made-up legacy family ----------
 #   Ann (founder, died at 200) -> Bob (heir) + Cat (a townie) -> twins Dan and Eve (born together at 100)

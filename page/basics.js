@@ -82,13 +82,16 @@ const memoFor = name => {
   if (fastMemo?.data !== data) fastMemo = {data};
   return fastMemo[name] ??= new Map();
 };
+/* (8.35) The tracker's short refusals in words for the player; the tracker's own words stay in e.raw. */
+const apiWords = (status, msg) => status === 404 && msg === "no such neighbourhood" ? "this neighbourhood isn't in the tracker any more"
+  : status === 400 && /^bad [a-z ]+$/.test(msg || "") ? "the tracker didn't understand that (the details are in tracker.log)" : msg;
 async function api(path, body) {
   if (body !== undefined) fastMemo = null;
   const opts = body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)};
   let r;
   try { r = await fetch(path, opts); } catch { throw new Error("The tracker isn't answering. Is it still open?"); }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), {status: r.status, body: j});
+  if (!r.ok) throw Object.assign(new Error(apiWords(r.status, j.error) || r.statusText), {status: r.status, body: j, raw: j.error});
   return j;
 }
 /* (Phase 5, D14) a file from the tracker (a picture, a sound, a video, a spreadsheet), not JSON: the Response, after the
@@ -98,7 +101,7 @@ async function apiRaw(path) {
   try { r = await fetch(path); } catch { throw new Error("The tracker isn't answering. Is it still open?"); }
   if (!r.ok || (r.headers.get("Content-Type") || "").startsWith("application/json")) {
     const j = await r.clone().json().catch(() => null);
-    if (!r.ok || j?.error) throw Object.assign(new Error(j?.error || r.statusText || "the tracker didn't send it"), {status: r.status, body: j || {}});
+    if (!r.ok || j?.error) throw Object.assign(new Error(apiWords(r.status, j?.error) || r.statusText || "the tracker didn't send it"), {status: r.status, body: j || {}, raw: j?.error});
   }
   return r;
 }

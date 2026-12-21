@@ -80,9 +80,28 @@ def _downloads(changes, inst_id, now):
     for state in changes.undone_sets(inst_id, since=now - KEPT_UNDONE) if hasattr(changes, "undone_sets") else []:
         n = len(state.get("actions") or [])
         if n:
-            out.append({"at": state.get("made") or 0, "source": "downloads", "what": f"Downloads: {n} change{'s' if n != 1 else ''}",
+            out.append({"at": state.get("made") or 0, "source": "downloads", "what": _undone_what(state["actions"]),
                         "detail": "A change set, undone", "undo": None, "undone": state.get("undone_at") or state.get("made")})
     return out
+
+
+def _undone_what(actions):
+    """(8.35) An undone set named by its first two files: "Downloads: set aside a.package, b.package and 1 more"."""
+    acts = [a for a in actions if isinstance(a, dict)]
+    names = [x for x in (os.path.basename(str(a.get("rel") or "")) for a in acts) if x]
+    n = len(actions)
+    if not names:
+        return f"Downloads: {n} change{'s' if n != 1 else ''}"
+    kinds = {a.get("kind") for a in acts}
+    verb = {"aside": "set aside", "install": "installed", "rename": "renamed"}.get(kinds.pop(), "changed") if len(kinds) == 1 else "changed"
+    more = n - min(2, len(names))
+    listed = (", ".join(names[:2]) + f" and {more} more") if more else " and ".join(names[:2])
+    return f"Downloads: {verb} {listed}"
+
+
+def _first_up(text):
+    """(8.35) A capital first letter, the rest as it was (capitalize() lowercased file names in the reason)."""
+    return text[:1].upper() + text[1:]
 
 
 def _mod_action(a):
@@ -93,14 +112,14 @@ def _mod_action(a):
     kind = a.get("kind")
     if kind == "aside":
         what = f"Set aside {name}"
-        detail = "Replaced by an update (kept)" if reason == "replaced by an update" else reason.capitalize()
+        detail = "Replaced by an update (kept)" if reason == "replaced by an update" else _first_up(reason)
     elif kind == "install":
         src = reason.split(": ", 1)[1] if reason.startswith("update: ") else ""
         what = f"Installed {name}" + (f" from Mod The Sims ({src})" if src else "")
-        detail = "" if src else reason.capitalize()
+        detail = "" if src else _first_up(reason)
     elif kind == "rename":
         what = f"Renamed {name} to {os.path.basename(str(a.get('new') or ''))}"
-        detail = {"load last": "Load last", "load order": "Load order"}.get(reason, reason.capitalize())
+        detail = {"load last": "Load last", "load order": "Load order"}.get(reason, _first_up(reason))
     else:
         return None
     return {"at": a["at"], "source": "downloads", "what": what, "detail": detail, "undo": None, "undone": None}

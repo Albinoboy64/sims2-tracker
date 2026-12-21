@@ -492,7 +492,7 @@ function renderInner(flashChanges) {
       + (pos ? `<button class="hh-pos${rot().up_next === fam.id ? " next" : ""}${rot().fams[fam.id]?.turn_done ? " turn" : ""}" data-rot-open="${fam.id}" title="Number ${pos} in the rotation${rot().up_next === fam.id ? ", up next" : ""}${rot().fams[fam.id]?.turn_done ? ", turn done" : ""}. Opens Rotation">${pos}</button>` : "")
       + (real ? `<button class="hh-name" data-family="${fam.id}" title="Open the ${esc(fam.name)} household">${esc(fam.name)}</button>`
                                      : `<span class="hh-name">${esc(fam.name)}</span>`) + `</span>`
-      + (real ? challengeBadge(fam.id) || (fam.household ? `<button class="hh-add" data-chal-start="${fam.id}" title="Start a challenge for the ${esc(fam.name)} household, or set a goal">＋ Challenge or goal</button>` : "") : "")
+      + (real ? challengeBadge(fam.id) || (fam.household ? `<button class="hh-add" data-chal-start="${fam.id}" title="Start a challenge for the ${esc(fam.name)} household">＋ Challenge</button>` : "") : "")
       + (real && !fam.lot ? `<span class="tag">Family Bin</span>` : "")
       + (real && AREA_TAG[areaOf(fam, members)] ? (([icon, label, tip]) => `<span class="tag" title="${tip}. Saved with the neighbourhood, so followed as usual.">${label}</span>`)(AREA_TAG[areaOf(fam, members)]) : "")
       + (real && rot().passed?.includes(fam.id) ? `<button class="tag warn" data-rot-open="${fam.id}" title="You played another household while this one was up next">Skipped · choose…</button>` : "")
@@ -612,6 +612,7 @@ function openPanel(p) {
   if (!panel) lastFocus = document.activeElement;
   if (panel !== p) navRemember();   // what was open before (a window or a full view), for Back
   if (panel?.f3d && panel !== p) f3dCloseViews();   // leaving Faces or Babies: their 3D faces let go
+  if (p.kind === "sim") store.set("startLooked", true);   // (8.35) Start here's "Look at your Sims" is done
   if (panel !== p) $("#dBody").scrollTop = 0;   // (8.35) a new panel starts at its top, not where the last one was (Back puts it back)
   panel = p; panelDirty = false; panelStale = false;
   document.body.classList.add("panel-open");
@@ -633,6 +634,7 @@ function openPanel(p) {
 function closePanel(force) {
   if (!force && panelDirty) { leaveTyping().then(yes => { if (yes) closePanel(true); }); return; }
   if (!panel) return;
+  if ($("#drawer").contains(document.activeElement)) document.activeElement.blur();   // (8.35) a typed change is saved while its window is still open
   if (panel.f3d) f3dCloseViews();
   panel = null; panelDirty = false; navTidy();
   document.body.classList.remove("panel-open", "set-open", "today-page");
@@ -676,10 +678,15 @@ $("#drawer").addEventListener("click", e => {
   const ch = e.target.closest("[data-chal]");
   if (ch) return openPanel({kind: "challenge", id: ch.dataset.chal, tab: "score"});
   const cs = e.target.closest("[data-chal-start]");
-  if (cs) return openPanel({kind: "challenge", start: +cs.dataset.chalStart});
+  if (cs) return openPanel({kind: "challenge", start: +cs.dataset.chalStart, fromList: panel?.kind === "challenge" && !panel.id && panel.start == null});   // (8.35) for its ‹ Back
   if (e.target.closest("[data-open-settings]")) return openPanel({kind: "settings"});
   if (e.target.closest("[data-set-data]")) return openPanel({kind: "settings", section: "setData"});
-  if (e.target.closest("[data-fam-plan]")) { const d = $("#famPlan"); if (d) { d.open = true; d.scrollIntoView({block: "start", behavior: "smooth"}); } return; }
+  if (e.target.closest("[data-set-games]")) return openPanel({kind: "settings", section: "setGames"});   // (8.35) Faces and Babies: no game found
+  if (e.target.closest("[data-fam-plan]")) {   // (8.35) from any tab: the plan is on Members
+    if (panel.tab !== "members") { panel.tab = "members"; renderPanel(); }
+    const d = $("#famPlan"); if (d) { d.open = true; d.scrollIntoView({block: "start", behavior: "smooth"}); d.querySelector("summary").focus({preventScroll: true}); }
+    return;
+  }
   if (e.target.closest("[data-open-versions]")) return openPanel({kind: "versions", home: current});
   const mt = e.target.closest("[data-match]");
   if (mt) return openPanel({kind: "match", guid: mt.dataset.match});

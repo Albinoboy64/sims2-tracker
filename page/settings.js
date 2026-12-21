@@ -63,8 +63,15 @@ async function renderGraves(dead) {
 /* Careers, read from your own game: pay, hours and what each promotion needs. */
 let careerPick = store.get("careerPick", "");
 const hourTxt = h => { h = ((h % 24) + 24) % 24; return h === 0 ? "midnight" : h === 12 ? "noon" : h < 12 ? `${h} am` : `${h - 12} pm`; };
+let optsErr = null;   // (8.35) why /api/options last failed, until it loads: Careers says so instead of waiting for ever
 function renderCareers() {
   const body = $("#dBody");
+  const again = () => panel?.kind === "guides" && panel.tab === "careers" && renderCareers();
+  if (!OPTS && optsErr) {
+    body.innerHTML = errorCard("Couldn't load the careers", optsErr, () => api("/api/options").then(o => { OPTS = o; optsErr = null; }, e => { optsErr = e; }).finally(again));
+    return;
+  }
+  if (!OPTS) { body.innerHTML = loadingHtml("Loading the careers"); return; }
   const all = Object.entries(OPTS?.career_reqs || {}).filter(([, c]) => !/School|Pet|Owned Business/.test(c.object || ""));
   if (!all.length) { body.innerHTML = `<div class="empty"><h2>Careers aren't ready yet</h2>The tracker reads them from your game when it starts. Try again in a minute.</div>`; return; }
   const teenOf = c => /Teen/.test(c.object || "");
@@ -220,7 +227,7 @@ async function renderSettingsPanel() {
        <button class="btn" data-act2="rescan" ${deep.running ? "disabled" : ""}>${deep.running ? "Searching this PC…" : "Search this PC again"}</button></div>${deep.running ? progHtml(null, "Searching this PC's drives for Sims 2 saves (a minute or two)") : ""}
        <p class="hint">${deep.last ? "Last full search: " + when(deep.last) + ". " : ""}The tracker searches your drives about once a week, reading folder names only.</p>`;
   const copies = ver ? `<label class="pref stack"><span>Daily copies of the tracker's data</span><select id="dataCopies">${[["auto", "3 days, then weekly for a month (best)"], [3, "The last 3 days"], [7, "The last 7 days"], [14, "The last 14 days"]].map(([v, t]) => `<option value="${v}" ${String(v) === String(ver.data_copies || "auto") ? "selected" : ""}>${t}</option>`).join("")}</select></label>
-    <p class="hint">Your notes, goals and history are copied once a day into the <b>backups</b> folder in case the data is ever damaged or you delete something by mistake. A mistake may only be noticed weeks later, so the recommended choice keeps a month with at most 7 copies (each often 20 to 50 MB).</p>` : "";
+    <p class="hint">Your notes, goals and history are copied once a day (<span title="In the backups folder in the tracker's data folder">data copies</span>) in case the data is ever damaged or you delete something by mistake. A mistake may only be noticed weeks later, so the recommended choice keeps a month with at most 7 copies (each often 20 to 50 MB).</p>` : "";
   const page = (key, html) => `<section class="set-page" data-page="${key}" aria-label="${esc(SET_PAGES.find(p => p[0] === key)[1])}">${html}</section>`;
   $("#dBody").innerHTML = `<div class="set-search"><label class="sr" for="setQ">Search settings</label><input type="search" id="setQ" placeholder="Search settings…" autocomplete="off"></div>`
     + `<div class="set-wrap"><nav class="set-toc" aria-label="Settings pages">${SET_PAGES.map(([k, t]) => `<button type="button" class="set-tab" data-set-page="${k}">${t}</button>`).join("")}</nav><div class="set-main">`

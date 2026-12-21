@@ -699,7 +699,7 @@
       await until(() => panel?.kind === "challenge" && q('#dTabs [data-tab="legacy"]'), "Challenges with a Legacy family tab");
       q('#dTabs [data-tab="legacy"]').click();
       await until(() => q("#legacyPick"), "the Legacy family tab asking for a founder");
-      q("#legacyPick").value = parent.guid; q("#legacyPick").dispatchEvent(new Event("change"));
+      q("#legacyPick").value = parent.guid; q("#legacyPick").dispatchEvent(new Event("change")); q("#legacyMake").click();   // (8.35: the button chooses)
       await until(() => q("#ask").open, "the founder confirm");
       q("#askOk").click();
       await until(() => data.prefs?.legacy_founder === parent.guid, "the founder saved");
@@ -810,6 +810,8 @@
         ok(!q("#ask").open, "it popped up");
         ok(!q("#modsAsk").hidden && /Did everything work/.test(q("#modsAsk").textContent) && /2 custom content files/.test(q("#modsAsk").textContent), "no notice");
         q('#modsAsk [data-mods-ask="yes"]').click();
+        await until(() => q("#ask").open && /Empty the set-aside folder/.test(q("#askTitle").textContent), "(8.35) asked first, as in the Downloads check");
+        q("#askOk").click();
         await until(() => sent.length && q("#modsAsk").hidden, "Yes clearing the backups and the notice");
         eq(sent[0].action, "confirm", "the wrong answer was sent");
         pending.pending = [{instance: "x", game: "Game", undoing: true, open: {made: 1700000000, actions: [{}, {}]}}];   // I-CC3
@@ -1935,7 +1937,7 @@
         q("#askOk").click();
         await until(() => calls.some(c => c.step === "apply"), "the notes added");
         await until(() => [...document.querySelectorAll(".toast")].some(x => /Imported 1 note/.test(x.textContent)), "the message with Undo");
-        const undo = [...document.querySelectorAll(".toast .toast-act")].find(b => /Undo notes/.test(b.textContent));
+        const undo = [...document.querySelectorAll(".toast .toast-act")].find(b => /^Undo$/.test(b.textContent));   // (8.35: "Undo", for the order too)
         ok(undo, "an Undo button");
         ok(undo.closest(".toast")?.dataset.keep === "1", "7.56: the Undo stays until closed (it was 9 seconds)");
         undo.click();
@@ -2359,6 +2361,7 @@
       eq([...q("#f3dStance").options].map(o => o.textContent), ["Standing", "Relaxed", "Photo pose 1"], "pose names");
       q("#f3dStance").value = "photo1"; q("#f3dStance").dispatchEvent(new Event("change"));
       await until(() => q("#f3dStance")?.value === "photo1", "Photo pose 1 to show");
+      await until(() => poses.length === 2, "Photo pose 1 asked for (8.35: once the arrow keys stop)");
       q("#f3dStance").value = "stand"; q("#f3dStance").dispatchEvent(new Event("change"));
       await until(() => q("#f3dStance")?.value === "stand", "Standing again");
       eq(poses, ["", "photo1"], "Standing is kept from the first time, Photo pose 1 asked for once");
@@ -2375,7 +2378,7 @@
       btn().click();
       await until(() => q("#f3dAnim"), "the Animation menu");
       eq([...q("#f3dAnim").options].map(o => o.textContent), ["None", "Cheer", "Clap"], "animation names");
-      const pickAnim = async v => { q("#f3dAnim").value = v; q("#f3dAnim").dispatchEvent(new Event("change"));
+      const pickAnim = async v => { q("#f3dAnim").value = v; q("#f3dAnim").dispatchEvent(new Event("change")); await sleep(700);   // (8.35: asked once the arrow keys stop)
         await until(() => q("#f3dAnim")?.value === v && !q("#f3dAnim").disabled, "the animation menu to show " + (v || "None")); };
       await pickAnim("cheer");
       eq(plays.at(-1), ["", "cheer", "p0"], "asked for this face's animation");
@@ -2387,7 +2390,7 @@
       f3dBig({...d, fetchWhole: async () => ({error: "The tracker is busy"})}, A, A, "p0");
       btn().click();
       await until(() => q("#lbStages [role=alert]"), "the error to show");
-      eq(q("#lbStages [role=alert]").textContent, "Couldn't show the whole body: The tracker is busy. Try again.", "error wording");
+      eq(q("#lbStages [role=alert]").textContent, "Couldn't show the whole body: the tracker is busy. Try again.", "error wording");
       eq(btn().getAttribute("aria-pressed"), "false", "still the head view after an error");
       await closeAll();
       f3dBig({parents: [stage], stages: [], expressions: {}}, A, A, "p0");
@@ -2905,7 +2908,7 @@
         (await until(() => q("#dActions [data-legacy-change]"), "Change founder")).click();
         await until(() => q("#legacyPick") && q("#dActions [data-legacy-keep]"), "the founder list");
         eq(data.prefs.legacy_founder, a.guid, "Change founder cleared the founder");
-        q("#legacyPick").value = b.guid; q("#legacyPick").dispatchEvent(new Event("change"));
+        q("#legacyPick").value = b.guid; q("#legacyPick").dispatchEvent(new Event("change")); q("#legacyMake").click();
         await until(() => q("#ask").open, "Make them the founder?");
         q("#askNo").click();
         await until(() => !q("#ask").open && q("#legacyPick"), "Cancel");
@@ -2914,7 +2917,7 @@
         ok(await until(() => q("#dActions [data-legacy-change]"), "Keep"), "Keep doesn't go back");
         q("#dActions [data-legacy-change]").click();
         await until(() => q("#legacyPick"), "the founder list again");
-        q("#legacyPick").value = b.guid; q("#legacyPick").dispatchEvent(new Event("change"));
+        q("#legacyPick").value = b.guid; q("#legacyPick").dispatchEvent(new Event("change")); q("#legacyMake").click();
         await until(() => q("#ask").open, "Make them the founder? again");
         q("#askOk").click();
         await until(() => data.prefs.legacy_founder === b.guid && !q("#legacyPick"), "the new founder");
@@ -3340,7 +3343,7 @@
         eq(pendingLoc, 55, "still reading: no message yet");
         pendingEmpty({hoods: [], progress: null});
         eq(pendingLoc, null, "reading over");
-        ok([...qa("#toast .toast")].some(t => /No neighbourhoods found in that folder yet/.test(t.textContent)), "it says so");
+        ok([...qa("#toast .toast")].some(t => /No neighbourhoods in that folder yet/.test(t.textContent)), "it says so");
       } finally { window.api = real; window.loadHoods = wasLoad; pendingLoc = null; curLoc = wasLoc; store.set("loc", wasLoc); }
       qa("#toast .toast-x").forEach(x => x.click());
     });
@@ -3691,7 +3694,10 @@
         // the report is drawn again after Undo (a new check runs first): click the button once it's back
         await until(() => q("#ccBody [data-arch-restore]"), "the archive after Undo", 15000);
         q("#ccBody [data-arch-restore]").click();
+        await until(() => q("#ask").open && /Put old chair\.package back in Downloads\?/.test(q("#askTitle").textContent), "(8.35) asked first, every time");
+        q("#askOk").click();
         await until(() => sent.some(b => b.action === "archive_restore" && b.id === "a1"), "put back sent");
+        await until(() => [...qa("#toast .toast")].some(t => /Put back old chair\.package/.test(t.textContent) && t.querySelector(".toast-act")?.textContent === "Undo"), "(8.35) Undo in the message");
         await until(() => q("#ccBody [data-arch-delete]"), "the archive again");
         q("#ccBody [data-arch-delete]").click();
         await until(() => q("#ask").open && /Delete old chair\.package/.test(q("#ask").textContent), "the delete question");
@@ -4164,7 +4170,7 @@
 
     await check("Phase 5: Start here on a new copy's Today, until it's closed", async () => {
       try {
-        store.set("startNew", true); store.set("startDone", false);
+        store.set("startNew", true); store.set("startDone", false); store.set("startLooked", false);   // (8.35: a Sim's page opened earlier ticks it)
         openPanel({kind: "today"});
         await until(() => q("#todayStart"), "Start here");
         eq(q("#dBody .today-grid > *")?.id, "todayStart", "first");
@@ -4225,6 +4231,825 @@
         eq(babyLine({genes: {}}, {genes: {}}), "", "no genes, no line");
         ok(!/[A-Z]/.test(babyLine(...data.sims.filter(x => x.genes?.hair && !x.dead && x.age !== "Baby").slice(0, 2)) || "x"), "colour names in capitals mid-sentence");
       } finally { window.api = real; q("#helpDetNo")?.click(); }
+    });
+
+    await check("8.35 review C2, C10, C17, C18, C23: a stopped check keeps its last result; its error, the copy's size, the crash's 500", async () => {
+      await closeAll();
+      const real = window.api, inst = instances[0].id, t = Math.floor(Date.now() / 1000) - 600;
+      const base = await real(`/api/ccscan?instance=${inst}`);
+      const report = {exists: true, packages: 3, files: 3, size: 5e9, counts: {}, findings: [], folder: "F"};
+      let st = {...base, state: "done", stopped: true, started: t - 5, finished: t, report};
+      window.api = async (p, b) => p.startsWith("/api/ccscan?") ? st : p.startsWith("/api/mods?") ? {open: null}
+        : p === "/api/halves" ? {halves: null} : p.startsWith("/api/ccsources?") ? {sources: {}, update: {state: "idle"}}
+        : p.startsWith("/api/ccarchive?") ? {choice: null, job: null, backups: [], archive: [], free: 6e9} : real(p, b);
+      try {
+        openCc(inst);
+        await until(() => q("#ccNotLatest"), "the stopped check's note");
+        ok(/^The check was stopped\. This is the result from /.test(q("#ccNotLatest").textContent.trim()), "the note: " + q("#ccNotLatest").textContent);
+        ok(q("#ccBody #ccFind"), "the last report isn't shown");
+        eq(q("#ccview").getAttribute("aria-label"), "Downloads check", "the window's name");
+        ok(/Yes, my mod files and the list \(about 5\.0 GB\)/.test(q("#ccBody .cc-ask").textContent), "the copy's size: " + q("#ccBody .cc-ask").textContent);
+        ok(/⚠ A copy of your mods needs about 5\.0 GB, and the drive has 6\.0 GB free/.test(q("#ccBody .cc-ask").textContent), "no warning about the space");
+        st = {...base, state: "error", error: "Couldn't finish the check: something unexpected went wrong (the details are in tracker.log). Try again."};
+        await ccRefresh(false);
+        eq(q("#ccBody .err-card h2")?.textContent, "Couldn't finish the check", "the error card");
+        eq(q("#ccBody .err-card p")?.textContent, "Something unexpected went wrong (the details are in tracker.log).", "said once, without Couldn't twice");
+        const crash = stabCrashHtml({last: {t, file: "x", code: "c", added: {count: 1200, bytes: 1e9, files: Array.from({length: 500}, (_, i) => `f${i}.package`)}}, crashes: []}, false);
+        ok(/Set aside the newest 500 of 1,200 files/.test(crash) && /Find the troublemaker covers the rest/.test(crash), "500 of 1,200 said as all of them");
+        closeCc();
+        q("#stabBtn").click();
+        await until(() => q("#ccview").getAttribute("aria-label") === "Game stability", "Game stability's name");
+      } finally { window.api = real; closeCc(); }
+    });
+
+    await check("8.35 review C7, C11, C19: an update's Stop, Enter to link, and the troublemaker set aside ends the search", async () => {
+      await closeAll();
+      const real = window.api, inst = instances[0].id, sent = [], wasCheck = ccCheck;
+      ccCheck = null;
+      const base = await real(`/api/ccscan?instance=${inst}`);
+      const st = {...base, state: "done", started: 1, finished: 2, report: {exists: true, packages: 1, files: 1, size: 1e6, counts: {}, findings: [], folder: "F"}};
+      let halves = {result: "found", file: "bad.package", round: 3, aside: 0, suspects: 8, rounds_left: 0};
+      window.api = async (p, b) => {
+        if (b && /^\/api\/(halves|mods|ccupdate|ccsources)$/.test(p)) sent.push([p, b]);
+        if (p.startsWith("/api/ccscan?")) return st;
+        if (p === "/api/ccscan") return {ok: true};
+        if (p.startsWith("/api/mods?")) return {open: null};
+        if (p === "/api/mods") return {moved: 1};
+        if (p === "/api/halves") { if (b.action === "stop") halves = null; return {halves}; }
+        if (p.startsWith("/api/ccsources?")) return {sources: {}, update: {state: "idle"}};
+        if (p === "/api/ccsources") return {ok: true, source: {title: "A page"}};
+        if (p === "/api/ccupdate") return {ok: true};
+        if (p.startsWith("/api/ccarchive?")) return {choice: "no", job: null, backups: [], archive: []};
+        if (p === "/api/studio/photosims/wearing") return {wearing: {}};
+        return real(p, b);
+      };
+      try {
+        openCc(inst);
+        await until(() => q("#ccBody #ccFind") && q("#ccBody .cc-changes [data-cc-fix]"), "the report with Found it");
+        ok(q("#ccUpd")?.hidden, "the updates part is there, hidden while empty");
+        ccSrc = {sources: {}, update: {state: "running", progress: 0.3, text: "Downloading"}};
+        const find = q("#ccFind");
+        ccUpdRedraw();
+        ok(!q("#ccUpd").hidden && q("#ccUpd [data-cc-upd-stop]"), "Stop while an update is got ready");
+        ok(q("#ccFind") === find, "the whole report was drawn again");
+        q("#ccUpd [data-cc-upd-stop]").click();
+        await until(() => sent.some(([p, b]) => p === "/api/ccupdate" && b.action === "cancel"), "Stop sent");
+        ccSrc = {sources: {}, update: {state: "idle"}};
+        // Enter in "The page you got it from" links it, as the Link button does
+        const box = document.createElement("div");
+        box.className = "cc-file"; box.innerHTML = `<div class="cc-src">${ccSourcePanel("a.package")}</div>`;
+        q("#ccBody").append(box);
+        const url = box.querySelector("[data-cc-url]");
+        url.value = "https://modthesims.info/d/123";
+        url.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
+        await until(() => sent.some(([p, b]) => p === "/api/ccsources" && b.action === "link" && b.url === "https://modthesims.info/d/123"), "Enter linked it");
+        await until(() => q("#ccBody .cc-changes [data-cc-fix]"), "the report again");
+        q("#ccBody .cc-changes [data-cc-fix]").click();
+        await until(() => q("#ask").open && /Set aside this file\?/.test(q("#askTitle").textContent), "the set aside question");
+        q("#askOk").click();
+        await until(() => sent.some(([p, b]) => p === "/api/halves" && b.action === "stop"), "the search ended after the troublemaker went");
+        ok(sent.findIndex(([p, b]) => p === "/api/mods" && b.action === "aside") < sent.findIndex(([p, b]) => p === "/api/halves" && b.action === "stop"), "set aside first");
+        await until(() => !q("#ccBody .cc-changes [data-cc-fix]") && q("#ccBody [data-halves=start]"), "Found it gone");
+      } finally { window.api = real; ccSrc = {sources: {}, update: {state: "idle"}}; ccCheck = wasCheck; closeCc(); qa("#toast .toast-x").forEach(x => x.click()); }
+    });
+
+    await check("8.35 review C3, C4, C5: the notice's No and Changes to your game name the files and ask first", async () => {
+      await closeAll();
+      const real = window.api, inst = hoods.find(h => h.id === current).instance, sent = [], n = Date.now() / 1000;
+      const open = {made: n - 600, folder: "x", actions: [{kind: "aside", rel: "Hair\\a.package"}, {kind: "install", rel: "Hair\\b.package"}]};
+      let pending = [{instance: inst, game: "Game", open}];
+      const list = [{at: n - 60, source: "downloads", what: "Set aside a.package", detail: "", undo: null, undone: null, group: "open"},
+                    {at: n - 50, source: "downloads", what: "Installed b.package", detail: "", undo: null, undone: null, group: "open"}];
+      window.api = async (p, b) => {
+        if (p === "/api/mods/pending") return {pending};
+        if (p.startsWith("/api/mods?")) return {open};
+        if (p === "/api/mods") { sent.push(b); return b.action === "undo" ? {restored: 2, differences: ["b.package changed since"]} : {ok: true}; }
+        if (p.startsWith("/api/gamechanges?")) return {changes: list, game: false};
+        if (p === "/api/ccscan") return {ok: true};
+        return real(p, b);
+      };
+      try {
+        await askAfterPlay();
+        q('#modsAsk [data-mods-ask="no"]').click();
+        await until(() => q("#ask").open && /Undo all 2 changes\?/.test(q("#askTitle").textContent), "the No question, as Undo's");
+        eq([...q("#ask").querySelectorAll("li")].map(li => li.textContent), ["a.package: back into Downloads", "b.package: taken out of Downloads"], "each file named");
+        eq(q("#askNo").textContent, "Ask me after next time", "the later button");
+        q("#askNo").click();
+        await until(() => sent.some(b => b.action === "later"), "later sent");
+        pending = [];
+        await askAfterPlay();
+        openPanel({kind: "changes", inst});
+        await until(() => q("#dBody [data-chg-cc]"), "the open set");
+        q("#dBody [data-chg-cc]").click();
+        await until(() => q("#ask").open && /Empty the set-aside folder\?/.test(q("#askTitle").textContent), "Everything works asks first");
+        q("#askNo").click();
+        await sleep(100);
+        ok(!sent.some(b => b.action === "confirm"), "emptied without a yes");
+        await until(() => !q("#dBody [data-chg-cc]").disabled, "the button back");
+        q("#dBody [data-chg-setundo]").click();
+        await until(() => q("#ask").open && /a\.package: back into Downloads/.test(q("#ask").textContent), "Undo all names the files");
+        q("#askOk").click();
+        await until(() => sent.some(b => b.action === "undo"), "undo sent");
+        await until(() => [...qa("#toast .toast.bad")].some(t => /Put back 2 files\. b\.package changed since/.test(t.textContent)), "a change since is said as an error");
+      } finally { window.api = real; qa("#toast .toast-x").forEach(x => x.click()); await closeAll(); }
+    });
+
+    await check("8.35 review C12, C13, C15: TS2 Extender's Undo names its files, one Close, and an update that waits", async () => {
+      await closeAll();
+      const real = window.api, sent = [], wasUpd = UPD;
+      window.api = async (p, b) => {
+        if (p === "/api/gamemods" && b.action === "undo_plan") return {needs_admin: true, files: [{path: "TSBin\\TS2Extender.asi", added: true}, {path: "TSData\\x.package", added: false}]};
+        if (p === "/api/gamemods") { sent.push(b); return {ok: true, state: fbState[current]}; }
+        if (p === "/api/update") return b?.action === "install" ? (sent.push(b), sent.length > 1 ? {ok: false, message: "GitHub couldn't be reached."} : {ok: false, waiting: true, message: "Wait for a backup to finish, then install the update."}) : real(p, b);
+        return real(p, b);
+      };
+      try {
+        const undoing = gmUndo(current, "20261201-120000");
+        await until(() => q("#ask").open && /Undo the TS2 Extender install/.test(q("#askTitle").textContent), "the Undo question");
+        const said = q("#ask").textContent;
+        ok(/TSBin\\TS2Extender\.asi: taken out/.test(said) && /TSData\\x\.package: put back as it was/.test(said), "the files: " + said);
+        ok(/Windows will ask for permission/.test(said), "the permission prompt isn't said");
+        q("#askNo").click();
+        eq(await undoing, null, "Cancel gives nothing");
+        eq(sent.length, 0, "undone on Cancel");
+        if (gmState()) {
+          gmAct("how", {dataset: {}});
+          await until(() => q("#ask").open && /Install TS2 Extender yourself/.test(q("#askTitle").textContent), "the how-to");
+          ok(!q("#askNo") && q("#askOk").textContent === "Close", "two buttons that both close it");
+          q("#askOk").click();
+          await until(() => !q("#ask").open, "closed");
+        }
+        UPD = {...(UPD || {}), latest: "9.99"};
+        await updAction("install-now");
+        await until(() => /The update is waiting/.test(q("#askTitle")?.textContent || ""), "waiting, not failed");
+        eq(qa("#ask button").map(x => x.textContent), ["Close"], "only Close while it waits");
+        q("#ask [data-upd-fail=close]").click();
+        await updAction("install-now");
+        await until(() => /The update didn't finish/.test(q("#askTitle")?.textContent || ""), "the failure");
+        ok(q("#ask [data-help-details]") && q("#ask [data-upd-fail=again]"), "Copy details and Try again on a failure");
+        q("#ask [data-upd-fail=close]").click();
+      } finally { window.api = real; UPD = wasUpd; if (q("#ask").open) q("#ask").close(); await closeAll(); }
+    });
+
+    await check("8.35 review C16, C20, C21, C24, C25, B26, B32: search progress, focus kept, Esc on a rename, Careers' error", async () => {
+      await closeAll();
+      const real = window.api, keep = [instances, welcomeDeep, OPTS, optsErr, ccLast], hidden = "hood:" + current;
+      try {
+        instances = [];
+        welcomeDeep = {running: true};
+        showWelcome(null);
+        ok(q('#main [data-act="rescan"]').disabled && q("#main .prog"), "the search's bar, its button off");
+        welcomeDeep = {running: false, last: Date.now() / 1000 - 5};
+        showWelcome(null);
+        ok(/Searched this PC .*: no Sims 2 saves found/.test(q("#main").textContent), "what the search found: " + q("#main").textContent);
+        [instances, welcomeDeep] = keep;
+        renderHoods(); render(); setStatus();
+        // Save check: hiding a finding leaves the keyboard on the next one's button
+        window.api = async (p, b) => p === `/api/hood/${encodeURIComponent(current)}/health` ? {findings: [{level: "warn", title: "C20 one", detail: "x"}, {level: "warn", title: "C20 two", detail: "y"}], checked: 1} : real(p, b);
+        openPanel({kind: "health"});
+        await until(() => q('#dBody [data-title="C20 one"]'), "the made-up findings");
+        await sleep(150);   // (after the panel's own heading takes the focus)
+        q('#dBody [data-title="C20 one"]').focus();
+        q('#dBody [data-title="C20 one"]').click();
+        await until(() => document.activeElement?.dataset?.title === "C20 two", "the next finding's button focused");
+        window.api = real;
+        openPanel({kind: "help"});
+        await until(() => q("#dBody [data-help-jump]"), "Help's topics");
+        const jump = q("#dBody [data-help-jump]");
+        jump.click();
+        eq(document.activeElement?.id, jump.dataset.helpJump, "the topic's heading focused");
+        openPanel({kind: "versions", home: current});
+        await until(() => q("#dBody input.vname"), "a version's name");
+        const name = q("#dBody input.vname");
+        name.focus(); name.value = "Something else";
+        name.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        eq(name.value, name.defaultValue, "Esc puts the old name back");
+        eq(panel?.kind, "versions", "and doesn't close the panel");
+        verRenamed = {key: name.dataset.verRename, at: Date.now()};
+        renderVersionsBody();
+        eq(q("#dBody .ver-saved")?.textContent, "Renamed", "a rename says Renamed");
+        verRenamed = null;
+        const deep = TOURS.cc.steps.find(s => s.title === "Look inside every file");
+        ccLast = {deep_available: false};
+        ok(deep.need && !deep.need(), "the step shows where the deep check isn't offered");
+        ccLast = null;
+        ok(deep.need(), "left out before the check has said");
+        ccLast = {deep_available: true};
+        ok(deep.need(), "the step is left out where it's offered");
+        ccLast = keep[4];
+        await closeAll();
+        await openStats();
+        await until(() => qa("#statsBody .st-head").length, "Stats");
+        const tile = qa("#statsBody .st-head").find(b => /^Households/.test(b.textContent));
+        eq(tile?.dataset.stJump, "stRecords", "Households jumps to the records");
+        ok(qa("#statsBody .st-head").some(b => /^Life events in the week before the last save/.test(b.textContent)), "the life events headline");
+        await closeAll();
+        OPTS = null; optsErr = new Error("the tracker isn't answering");
+        openPanel({kind: "guides", tab: "careers"});
+        await until(() => q("#dBody .err-card"), "Careers' error");
+        eq(q("#dBody .err-card h2").textContent, "Couldn't load the careers", "the error's title");
+        window.api = async (p, b) => p === "/api/options" ? keep[2] : real(p, b);
+        q("#dBody .err-card [data-retry]").click();
+        await until(() => q("#careerSel"), "Try again loads them");
+      } finally {
+        window.api = real; [instances, welcomeDeep, OPTS, optsErr, ccLast] = keep; verRenamed = null;
+        setHidden(hidden, "C20 one", false); updateBadges(); renderHoods(); render(); setStatus();
+        await closeAll();
+      }
+    });
+
+    await check("8.35 B1: Iconic's Richest households open the household's page", async () => {
+      try {
+        openPanel({kind: "famous", tab: "stars"});
+        await until(() => q("#gStars .who-chip[data-family]"), "Richest households");
+        const chip = q("#gStars .who-chip[data-family]"), id = +chip.dataset.family;
+        chip.click();
+        await until(() => panel?.kind === "family" && panel.id === id, "the household's page from its chip", 2000);
+      } finally { closePanel(true); }
+    });
+
+    await check("8.35 B2: Escape in a tree card's ⋯ menu closes the menu, not the tree, and the arrows go through it", async () => {
+      try {
+        openTree("0000a001");
+        await until(() => q('#tree [data-node-more="0000a002"]'), "Beatrice's card in Arthur's tree");
+        const more = q('#tree [data-node-more="0000a002"]');
+        more.click();
+        await until(() => q("#nodeMenu .menu-item"), "the ⋯ menu");
+        const items = qa("#nodeMenu .menu-item");
+        ok(items.length > 1 && document.activeElement === items[0], "the keyboard doesn't start on the menu's first item");
+        key("ArrowDown", document.activeElement);
+        ok(document.activeElement === items[1], "the down arrow doesn't go to the next item");
+        key("ArrowUp", document.activeElement);
+        ok(document.activeElement === items[0], "the up arrow doesn't go back");
+        key("Escape", document.activeElement);
+        ok(!q("#nodeMenu"), "the menu is still open");
+        ok(q("#treeview").classList.contains("show"), "Escape closed the whole family tree");
+        ok(document.activeElement === more, "the keyboard isn't back on the card's ⋯");
+      } finally { nodeMenuClose(); closeTree(); }
+    });
+
+    await check("8.35 B3: Map, Stats and Family tree ask before losing half-typed words", async () => {
+      try {
+        for (const [what, go, view] of [["Map", () => openMap(), "#mapview"], ["Stats", () => openStats(), "#statsview"], ["Family tree", () => q("#treeBtn").click(), "#treeview"]]) {
+          openPanel({kind: "help"});
+          await until(() => panel?.kind === "help", "Help");
+          panelDirty = true;
+          go();
+          await until(() => q("#ask").open, `${what}: the unsaved-typing question`, 2000);
+          q("#askNo").click();
+          await sleep(100);
+          ok(panel?.kind === "help" && panelDirty && !q(view).classList.contains("show"), `Keep typing still opened ${what}`);
+          panelDirty = false;
+        }
+      } finally { panelDirty = false; if (q("#ask").open) q("#ask").close(); closePanel(true); }
+    });
+
+    await check("8.35 B4, B5, B8: Faces says the first time takes a while from the start; another Sim chosen meanwhile leaves no false error", async () => {
+      const A = simsByGuid().get("0000a001"), B = simsByGuid().get("0000a002"), real = window.api;
+      window.api = async (path, body) => path.startsWith("/api/face3d/status") ? {state: "reading", progress: {pct: 20, text: "Reading the game's 3D files"}}
+        : path.startsWith("/api/face3d/") ? new Promise(() => {}) : real(path, body);
+      try {
+        openPanel({kind: "faces", a: A.guid});
+        await until(() => panel?.f3d?.busy, "Faces making the face");
+        const first = panel.f3d;
+        await until(() => /The first time takes a few minutes/.test(q("#f3dProg")?.textContent || ""), "the first-time line while it waits", 3000);
+        await sleep(120);   // (after the panel's heading takes the keyboard)
+        q("#facesA").focus(); q("#facesA").value = B.guid; q("#facesA").dispatchEvent(new Event("change"));
+        ok(document.activeElement === q("#facesA"), "choosing a Sim took the keyboard off the Sim menu");
+        await until(() => panel.f3d !== first && !first.busy, "the first Sim's face to stop", 4000);
+        eq(first.msg, "", "a Sim left while their face was made has an error");
+      } finally { closePanel(true); await sleep(800); window.api = real; }
+    });
+
+    await check("8.35 B15: a Faces choice made while the face is made is made once it's done", async () => {
+      const A = simsByGuid().get("0000a001"), real = window.api, realView = window.f3dView, asked = [], release = [];
+      window.api = (path, body) => path.startsWith("/api/face3d/status") ? Promise.resolve({state: "ready"})
+        : path.startsWith("/api/face3d/") ? new Promise(r => { asked.push(path); release.push(() => r({face: {}, expressions: {}, poses: [], outfit: "everyday"})); })
+        : real(path, body);
+      window.f3dView = () => ({draw() {}, close() {}, express() {}});
+      try {
+        openPanel({kind: "faces", a: A.guid});
+        await until(() => asked.length === 1, "the face asked for");
+        release.shift()();
+        await until(() => q("#f3dDress"), "Other outfits");
+        q("#f3dDress").click();
+        await until(() => asked.length === 2, "another outfit asked for");
+        q("#f3dDress").click();   // again, while that one is still being made
+        await sleep(100);
+        eq(asked.length, 2, "two asked for at once");
+        release.shift()();
+        await until(() => asked.length === 3, "the second Other outfits, once the first was done", 3000);
+        release.shift()();
+      } finally { closePanel(true); window.api = real; window.f3dView = realView; }
+    });
+
+    await check("8.35 B6, B7: 3D errors aren't said twice, and a game that can't be found leads to Settings' game folders", async () => {
+      const A = simsByGuid().get("0000a001"), B = simsByGuid().get("0000a002"), real = window.api;
+      const noGame = "The tracker can't find where The Sims 2 is installed. Check Settings → Game folders & packs.";
+      window.api = async (path, body) => path.startsWith("/api/face3d/status") ? {state: "cold", error: noGame} : path.startsWith("/api/face3d/") ? new Promise(() => {}) : real(path, body);
+      try {
+        openPanel({kind: "faces", a: A.guid});
+        await until(() => q("#f3dOut [role=alert]"), "the error");
+        eq(q("#f3dOut [role=alert]").firstChild.textContent.trim(), "Couldn't make the face: the tracker can't find where The Sims 2 is installed. Check Settings → Game folders & packs.", "its words");
+        ok(q("#facesAgain"), "no Try again");
+        q("#f3dOut [data-set-games]").click();
+        await until(() => panel?.kind === "settings" && q("#setGames")?.checkVisibility(), "Settings at its game folders");
+        openPanel({kind: "baby", a: A.guid, b: B.guid});
+        await until(() => q("#babyF3d"), "Babies");
+        panel.f3d = {...(panel.f3d || {}), pair: A.guid + B.guid, busy: false, soon: false, data: null,
+                     msg: "Couldn't make 3D faces for these two Sims: part of their saved faces couldn't be read."};   // (as Studio's server words it)
+        renderPanel();
+        await until(() => q("#babyF3d [role=alert]"), "Babies' error");
+        eq(q("#babyF3d [role=alert]").firstChild.textContent.trim(), "Couldn't make 3D faces for these two Sims: part of their saved faces couldn't be read.", "said once, not after a second Couldn't");
+        ok(!q("#babyF3d [data-set-games]"), "Game folders offered for another error");
+        closePanel(true);
+        const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a.buffer)));
+        const stage = {face: {pos: b64(new Float32Array([0, 0, 1.5, 0.1, 0, 1.5, 0, 0, 1.7])), uv: b64(new Float32Array([0, 0, 1, 0, 0, 1])),
+                              tri: b64(new Uint16Array([0, 1, 2]))}, tex: [], hair: null};
+        f3dBig({parents: [stage], stages: [], expressions: {}, fetchWhole: async () => ({error: "Couldn't read this pose"})}, A, A, "p0");
+        q("#f3dWhole").click();
+        await until(() => q("#lbStages [role=alert]"), "the bigger view's error");
+        eq(q("#lbStages [role=alert]").textContent, "Couldn't read this pose. Try again.", "the bigger view's error, said once");
+      } finally { window.api = real; panel && (panel.f3d = null); await closeAll(); }
+    });
+
+    await check("8.35 B9: arrowing through Body pose asks only for the pose it stops on, and keeps the keyboard", async () => {
+      const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a.buffer)));
+      const stage = {face: {pos: b64(new Float32Array([0, 0, 1.5, 0.1, 0, 1.5, 0, 0, 1.7])), uv: b64(new Float32Array([0, 0, 1, 0, 0, 1])),
+                            tri: b64(new Uint16Array([0, 1, 2]))}, tex: [], hair: null};
+      const A = simsByGuid().get("0000a001"), poses = [];
+      const d = {parents: [stage], stages: [], expressions: {}, fetchWhole: async k => { poses.push(k); return {parents: [{...stage, stances: ["stand", "relaxed", "photo1"], stance: k || "stand"}], stages: []}; }};
+      try {
+        f3dBig(d, A, A, "p0");
+        q("#f3dWhole").click();
+        await until(() => q("#f3dStance") && !q("#f3dStance").disabled, "the Body pose menu");
+        const sel = q("#f3dStance");
+        sel.focus();
+        for (const v of ["relaxed", "photo1"]) { sel.value = v; sel.dispatchEvent(new Event("change")); await sleep(100); }
+        await until(() => poses.length === 2 && q("#f3dStance")?.value === "photo1" && !q("#f3dStance").disabled, "Photo pose 1 shown", 3000);
+        await sleep(100);
+        eq(poses, ["", "photo1"], "a pose passed on the way was asked for");
+        ok(document.activeElement === q("#f3dStance"), "Body pose lost the keyboard");
+      } finally { await closeAll(); }
+    });
+
+    await check("8.35 B8: the keyboard stays on a list or button that redraws its window", async () => {
+      const was = {...matchPrefs};
+      try {
+        openPanel({kind: "rels"});
+        await until(() => q("#relFam"), "Relationships");
+        await sleep(120);   // (after the panel's heading takes the keyboard)
+        q("#relFam").focus(); q("#relFam").value = "1"; q("#relFam").dispatchEvent(new Event("change", {bubbles: true}));
+        ok(document.activeElement === q("#relFam") && q("#relFam").value === "1", "Household lost the keyboard");
+        q("#relFam").value = ""; q("#relFam").dispatchEvent(new Event("change", {bubbles: true}));
+        q("#dBody [data-rel-empty]").focus(); q("#dBody [data-rel-empty]").click();
+        ok(document.activeElement === q("#dBody [data-rel-empty]"), "Show the empty sections lost the keyboard");
+        openPanel({kind: "match", guid: "0000a001"});
+        await until(() => q("#mSort"), "Find a partner");
+        await sleep(120);
+        q("#mSort").focus(); q("#mSort").value = "name"; q("#mSort").dispatchEvent(new Event("change"));
+        ok(document.activeElement === q("#mSort"), "Sort by lost the keyboard");
+      } finally { panel && (panel.relEmpty = false); Object.assign(matchPrefs, was); store.set("matchPrefs", matchPrefs); closePanel(true); }
+    });
+
+    await check("8.35 B11, B12, B13, B24, B33: the map's lots, Play, Save as picture, lot pictures and resizing", async () => {
+      const real = window.api, realClick = HTMLAnchorElement.prototype.click, saved = [];
+      openMap();
+      await until(() => mapOpen() && MAP.states?.length && !/Reading the map/.test(q("#mapSide").textContent), "the map");
+      // (the test save has no map of its own: one lot on a blank map, put in by hand)
+      const was = MAP.states, now = was.at(-1), area = MAP.area;
+      MAP.geo[area] = {tiles: 128, lots: [{id: 11, type: 0, x: 8, y: 8, w: 4, h: 4, name: "1 Rose Lane", size: "4x4"}]};
+      MAP.base[area] = Object.assign(document.createElement("canvas"), {width: MSIZE, height: MSIZE});
+      drawLots(); renderMapSide();
+      try {
+        ok(qa("#mapSvg [data-lot]").every(l => l.getAttribute("tabindex") === "-1"), "every lot is a Tab stop before the list beside the map");
+        // B12: going through time by hand stops Play
+        MAP.states = [{...structuredClone(now), stamp: now.stamp - 86400, source: "log"}, {...structuredClone(now), stamp: now.stamp - 3600, source: "log"}, now];
+        MAP.idx = 0; setupTime();
+        q("#mapPlay").click();
+        ok(MAP.play, "Play didn't start");
+        q("#mapNext").click();
+        ok(!MAP.play && q("#mapPlay").textContent === "▶ Play", "Later didn't stop Play");
+        q("#mapPlay").click();
+        const sl = q("#mapSlider"); sl.value = 0; sl.dispatchEvent(new Event("input", {bubbles: true}));
+        ok(!MAP.play, "the slider didn't stop Play");
+        MAP.states = was; MAP.idx = was.length - 1; setupTime(); drawLots(); renderMapSide();
+        // B11 and B24: a lot chosen puts the keyboard on its name beside the map; its pictures failing is said, not kept
+        const id = +q("#mapSvg [data-lot]").dataset.lot;
+        let pics = 0;
+        window.api = async (p, b) => p.endsWith(`/lot/${id}/pictures`) ? (pics++ === 0 ? Promise.reject(new Error("The tracker isn't answering")) : {pictures: []}) : real(p, b);
+        delete MAP.pics[id];
+        selectLot(id);
+        ok(document.activeElement === q("#mapSide h2"), "the keyboard isn't on the lot's name beside the map");
+        await until(() => /Couldn't load this lot's pictures/.test(q("#mapLotCap")?.textContent || ""), "the pictures' error");
+        q("#mapLotCap [data-lotpic-again]").click();
+        await until(() => pics >= 2 && /hasn't saved a picture/.test(q("#mapLotCap")?.textContent || ""), "asked again, and the answer shown");
+        // B8: ‹ All lots puts the keyboard on that lot in the list
+        q("#mapSide [data-map-back]").click();
+        ok(document.activeElement === q(`#mapSide [data-pick="${id}"]`), "‹ All lots lost the keyboard");
+        // B33: zoomed in, a resize leaves the view as it is
+        zoomAt(2);
+        const z = MAP.z;
+        dispatchEvent(new Event("resize"));
+        eq(MAP.z, z, "a resize undid the zoom");
+        // B13: Save as picture says it's saving, once
+        HTMLAnchorElement.prototype.click = function () { if (this.download) saved.push(this.download); else realClick.call(this); };
+        const going = mapPng();
+        ok(q("#mapPng").disabled && q("#mapPng").textContent === "Saving…", "Save as picture doesn't say it's saving");
+        await going;
+        ok(saved.length === 1 && !q("#mapPng").disabled && q("#mapPng").textContent === "Save as picture", "Save as picture isn't back as it was: " + q("#mapPng").textContent);
+      } finally {
+        MAP.states = was; MAP.idx = Math.max(0, was.length - 1); stopPlay();
+        delete MAP.geo[area]; delete MAP.base[area];
+        window.api = real; HTMLAnchorElement.prototype.click = realClick;
+        qa("#toast .toast-x").forEach(x => x.click());
+        await closeAll();
+      }
+    });
+
+    await check("8.35 B14: Babies' Save picture has the twin, and a title and file name in words", async () => {
+      const A = simsByGuid().get("0000a001"), B = simsByGuid().get("0000a002");
+      const realClick = HTMLAnchorElement.prototype.click, realText = CanvasRenderingContext2D.prototype.fillText, saved = [], said = [];
+      HTMLAnchorElement.prototype.click = function () { if (this.download) saved.push(this.download); else realClick.call(this); };
+      CanvasRenderingContext2D.prototype.fillText = function (t, ...r) { said.push(String(t)); return realText.call(this, t, ...r); };
+      try {
+        const out = document.createElement("div");
+        out.innerHTML = `<canvas data-f3dp="0"></canvas><canvas data-f3dp="1"></canvas><canvas data-f3d="0"></canvas><canvas data-f3dt="0"></canvas>`;
+        f3dSave(out, {sex: "m", seed: 834752613, hair: "Black", eyes: "dkbrown", skin: 1, skin_name: "Light", stages: [{age: "Toddler"}],
+                      twin: {sex: "f", stages: [{age: "Toddler"}]}}, A, B);
+        await until(() => saved.length, "the picture saved");
+        eq(saved[0], "Arthur and Beatrice, a possible son and his twin sister.png", "the file's name");
+        ok(said.includes("Arthur and Beatrice: a possible son and his twin sister"), "the title: " + said[0]);
+        ok(said.includes("Twin: Toddler"), "the twin isn't on the picture");
+        ok(!said.some(t => /roll|834752613/.test(t)), "the roll's number is on the picture");
+      } finally { HTMLAnchorElement.prototype.click = realClick; CanvasRenderingContext2D.prototype.fillText = realText; qa("#toast .toast-x").forEach(x => x.click()); }
+    });
+
+    await check("8.35 B16: First-Born's Check again says when the check failed", async () => {
+      const A = simsByGuid().get("0000a001"), B = simsByGuid().get("0000a002"), real = window.api;
+      try {
+        openPanel({kind: "baby", a: A.guid, b: B.guid});
+        await until(() => q("#fbAgain"), "Check again");
+        window.api = async (p, b) => p.endsWith("/firstborn") ? Promise.reject(new Error("The tracker isn't answering")) : real(p, b);
+        q("#fbAgain").click();
+        await until(() => qa("#toast .toast").some(t => /Couldn't check the game's program folder/.test(t.textContent)), "the error", 2000);
+        ok(!qa("#toast .toast").some(t => /Checked your game's program folder again/.test(t.textContent)), "it said Checked");
+      } finally { window.api = real; qa("#toast .toast-x").forEach(x => x.click()); closePanel(true); }
+    });
+
+    await check("8.35 B17: Find a partner's count follows Only turn-on matches", async () => {
+      const was = {...matchPrefs};
+      try {
+        Object.assign(matchPrefs, {gender: "any", where: "all", turnOns: true});
+        openPanel({kind: "match", guid: "0000a001"});
+        await until(() => q("#mTurnOns"), "Find a partner");
+        const line = q("#dBody .match-filters + .hint").textContent;
+        ok(new RegExp(`^${qa("#dBody .rel-row").length} of \\d+ single Sims share a turn-on`).test(line), "the count: " + line);
+      } finally { Object.assign(matchPrefs, was); store.set("matchPrefs", matchPrefs); closePanel(true); }
+    });
+
+    await check("8.35 B20, B21: the tree's back button names whose tree, and its list is Founder in Legacy", async () => {
+      try {
+        openTree("0000a001");
+        openTree("0000a003");
+        ok(!q("#treeBack").hidden, "no way back to Arthur's tree");
+        eq(q("#treeBack").textContent, "‹ Arthur's tree", "the back button's words");
+        eq(q("#treePickLbl").textContent, "Show the family of", "the list's label");
+        setTreeMode("legacy");
+        eq(q("#treePickLbl").textContent, "Founder", "the list's label in Legacy");
+        setTreeMode("family");
+        eq(q("#treePickLbl").textContent, "Show the family of", "the label back in Close family");
+      } finally { setTreeMode("family"); closeTree(); }
+    });
+
+    await check("8.35 B23: a photo saves under its household and day, and one gone from the game folder says so", async () => {
+      const was = data.pictures, name = "snapshot_1a2b3c4d_0000abcd.jpg", taken = Math.floor(new Date(2026, 11, 3, 12).getTime() / 1000);
+      data.pictures = [...(was || []), {name, family: 1, taken, caption: ""}];
+      try {
+        openPic(name);
+        eq(q("#lbStages .lb-acts a")?.getAttribute("download"), `Roseland household, ${new Date(taken * 1000).toLocaleDateString([], {day: "numeric", month: "long"})}.jpg`, "the saved file's name");
+        await until(() => /isn't in the game folder any more/.test(q("#lbStages").textContent), "the missing photo said");
+      } finally { data.pictures = was; closeStages(); }
+    });
+
+    await check("8.35 B29, B31: Relationships and Find a partner say so when there's nobody yet", async () => {
+      const rels = data.rels, ages = data.sims.map(s => s.age);
+      try {
+        data.rels = [];
+        openPanel({kind: "rels"});
+        await until(() => q("#dBody .empty h2"), "Relationships' empty state");
+        eq(q("#dBody .empty h2").textContent, "No relationships yet", "its heading");
+        ok(!q("#rel-lonely"), "every Sim listed under No friends yet");
+        data.rels = rels;
+        data.sims.forEach(s => { s.age = "Child"; });
+        openPanel({kind: "match"});
+        await until(() => q("#dBody .empty h2"), "the empty partner picker");
+        eq(q("#dBody .empty h2").textContent, "No teens or adults yet", "its heading");
+      } finally { data.rels = rels; data.sims.forEach((s, i) => { s.age = ages[i]; }); closePanel(true); }
+    });
+
+    await check("8.35 review M1, M2: ending a tour leaves what the player opened; the credits table fits Help", async () => {
+      await closeAll();
+      startTour("basics");
+      await until(() => q("#tourCard h2") && tour?.left !== undefined, "the tour's first step");
+      openPanel({kind: "help", page: "credits"});
+      await until(() => panel?.kind === "help", "Help opened while the tour is up");
+      q("#tourEnd").click();
+      await sleep(300);
+      ok(!q("#tourCard") && panel?.kind === "help", "ending the tour closed the panel the player opened");
+      const t = await until(() => q("#dBody table.credits"), "the credits table");
+      ok(t.scrollWidth <= q("#dBody").clientWidth + 2, `the credits table is ${t.scrollWidth} px in a ${q("#dBody").clientWidth} px panel`);
+      await closeAll();
+    });
+
+    await check("8.35 review A1, A8, A9, A26: Today's Open household, its empty message, Start here's ticks, two days of birthdays", async () => {
+      await closeAll();
+      const keep = ["todayHidden", "todayOrder", "startNew", "startDone", "startLooked"].map(k => [k, store.get(k, null)]), hs = healthSummary.hoods[current];
+      try {
+        store.set("todayHidden", []); store.set("startNew", false);
+        openPanel({kind: "today"});
+        const open = await until(() => q('#todayUp [data-act="family"]'), "Up next's Open household as a drawer action", 3000);
+        const id = +open.dataset.id;
+        open.click();
+        await until(() => panel?.kind === "family" && panel.id === id, "Open household opening the household");
+        // A8: everything with something to say hidden, and the save check not answered yet
+        store.set("todayHidden", TODAY_PARTS.map(p => p.id)); delete healthSummary.hoods[current];
+        openPanel({kind: "today"});
+        await until(() => q("#todayEmpty"), "the empty message");
+        const t = q("#todayEmpty").textContent;
+        ok(/Nothing else needs you today/.test(t) && /Some parts are hidden: Arrange shows them again/.test(t), "hidden parts aren't nothing: " + t);
+        ok(!/The save check found nothing/.test(t), "the save check spoke before it answered: " + t);
+        // A9: opening a Sim's page ticks Look at your Sims
+        store.set("todayHidden", []); store.set("startNew", true); store.set("startDone", false); store.set("startLooked", false);
+        openPanel({kind: "today"});
+        await until(() => q("#todayStart"), "Start here");
+        ok(q('#todayStart [data-today-start="sims"]'), "Look at your Sims ticked before anything was looked at");
+        openPanel({kind: "sim", guid: data.sims.find(s => s.first === "Arthur").guid, tab: "overview"});
+        openPanel({kind: "today"});
+        await until(() => q("#todayStart"), "Start here again");
+        ok(qa("#todayStart li s").some(s => s.textContent === "Look at your Sims"), "a Sim's page didn't tick Look at your Sims");
+        ok(/Back up this neighbourhood/.test(q("#todayStart").textContent), "the backup step's words");
+        // A26: one window for birthdays
+        eq(TODAY_PARTS.find(p => p.id === "bdays").what, "Birthdays in the next 2 days", "Today's birthdays");
+      } finally {
+        for (const [k, v] of keep) store.set(k, v);
+        if (hs) healthSummary.hoods[current] = hs;
+        closePanel(true);
+      }
+    });
+
+    await check("8.35 review A2, A3, A5, A6, A23: typing kept on a switch, Esc saves first, small pop-ups close alone, Tab on Today", async () => {
+      await closeAll();
+      const realMM = window.matchMedia;
+      try {
+        // A2: switching neighbourhood with a half-typed note asks first
+        openPanel({kind: "sim", guid: data.sims.find(s => s.first === "Arthur").guid, tab: "notes"});
+        const ta = await until(() => q("#noteText"), "the note box");
+        ta.value = "Half a note"; ta.dispatchEvent(new Event("input", {bubbles: true}));
+        ok(panelDirty, "the note isn't counted as typing");
+        const sw = select(current);
+        await until(() => q("#ask").open, "Leave without saving? before switching", 2000);
+        q("#askNo").click();
+        await sw;
+        ok(panel?.kind === "sim" && panelDirty && q("#noteText")?.value === "Half a note", "Keep typing lost the note");
+        panelDirty = false; closePanel(true);
+        // A3: Esc closes a window only after the box being typed in has let go (its change is saved while it's open)
+        openPanel({kind: "help"});
+        await until(() => q("#dBody h3, #dBody p"), "Help");
+        q("#dBody").insertAdjacentHTML("afterbegin", `<input id="a3Probe">`);
+        let at = "never";
+        q("#a3Probe").addEventListener("blur", () => { at = panel?.kind || null; });
+        q("#a3Probe").focus();
+        key("Escape", q("#a3Probe"));
+        eq(at, "help", "the box let go after its window had closed");
+        ok(!panel, "Esc didn't close Help");
+        // A5: Esc in the Export menu and the switcher closes only them
+        openPanel({kind: "help"});
+        await sleep(100);
+        exportOpen(true);
+        key("Escape", document.activeElement);
+        ok(q("#exportMenu").hidden && panel?.kind === "help", "Esc in Export closed the window too");
+        eq(document.activeElement?.id, "exportBtn", "the keyboard back on Export");
+        swOpen(true, true);
+        key("Escape", document.activeElement);
+        ok(q("#swPanel").hidden && panel?.kind === "help", "Esc in the switcher closed the window too");
+        eq(document.activeElement?.id, "switchBtn", "the keyboard back on the switcher");
+        // A23: Tab out of the switcher or Export closes them
+        swOpen(true, true);
+        q("#q").focus();
+        ok(q("#swPanel").hidden, "the switcher stayed open after the keyboard left it");
+        exportOpen(true);
+        q("#q").focus();
+        ok(q("#exportMenu").hidden, "Export stayed open after the keyboard left it");
+        closePanel(true);
+        // A6: below 1280 px Today is a page of its own: Tab goes on, not round it
+        window.matchMedia = m => ({matches: false, media: m, addEventListener() {}, removeEventListener() {}});
+        openPanel({kind: "today"});
+        await sleep(150);
+        const items = [...q("#drawer").querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])')]
+          .filter(el => el.getClientRects().length && !el.closest("[hidden], [inert]"));
+        const last = items[items.length - 1];
+        last.focus();
+        const ev = new KeyboardEvent("keydown", {key: "Tab", bubbles: true, cancelable: true});
+        last.dispatchEvent(ev);
+        ok(!ev.defaultPrevented, "Tab was kept inside Today");
+      } finally {
+        window.matchMedia = realMM; panelDirty = false;
+        if (q("#ask").open) q("#ask").close();
+        swOpen(false); exportOpen(false); closePanel(true);
+      }
+    });
+
+    await check("8.35 review A4, A7, A10, A13: focus kept after notes, goals and the rotation menu; Enter adds a goal; hints aren't errors", async () => {
+      await closeAll();
+      const real = window.api, calls = [];
+      window.api = async (p, b) => {
+        if (b && /^\/api\/(journal|goal|prefs)\//.test(p)) { calls.push([p.split("/")[2], b]); return {ok: true}; }
+        return real(p, b);
+      };
+      try {
+        const arthur = data.sims.find(s => s.first === "Arthur");
+        openPanel({kind: "sim", guid: arthur.guid, tab: "notes"});
+        await until(() => q("#noteAdd"), "Add note");
+        q("#noteAdd").click();
+        const hint = await until(() => [...qa("#toast .toast")].find(t => t.dataset.msg === "Write the note first"), "the empty note's hint");
+        ok(!hint.classList.contains("bad"), "a hint shown as an error");
+        const ta = q("#noteText");
+        ta.value = "A7 note"; ta.dispatchEvent(new Event("input", {bubbles: true}));
+        q("#noteAdd").focus(); q("#noteAdd").click();
+        await until(() => calls.some(c => c[0] === "journal"), "the note sent");
+        await until(() => document.activeElement?.id === "noteText", "the keyboard back in the note box", 4000);
+        // A13 + A7: Enter in a new goal's name adds it, and the keyboard goes back to ＋ Goal
+        panelDirty = false;
+        openPanel({kind: "sim", guid: arthur.guid, tab: "overview"});
+        (await until(() => q("#dBody [data-goal-new]"), "＋ Goal")).click();
+        const title = await until(() => q("#gTitle"), "the goal form");
+        title.value = "A13 goal"; title.focus();
+        key("Enter", title);
+        await until(() => calls.some(c => c[0] === "goal" && c[1].title === "A13 goal"), "Enter adding the goal", 3000);
+        await until(() => document.activeElement?.matches?.("[data-goal-new]"), "the keyboard on ＋ Goal after adding", 4000);
+        // A4 + A7: a row's Turn length waits for Save, and the keyboard stays on the row's ⋯
+        openPanel({kind: "rotation", tab: "now"});
+        const row = await until(() => qa("#rotList [data-rot-fam]").find(r => r.querySelector(".rot-more")), "a rotation row with ⋯");
+        const id = row.dataset.rotFam, menu = row.querySelector(".rot-more");
+        menu.querySelector("summary").click();
+        const sel = menu.querySelector("[data-turn-fam]");
+        sel.value = "3"; sel.dispatchEvent(new Event("change", {bubbles: true}));
+        await sleep(150);
+        ok(!calls.some(c => c[1].key === "turn_days_fam"), "the turn length saved at a key press in the list");
+        const save = menu.querySelector("[data-turn-save]");
+        ok(save, "no Save beside Turn length");
+        save.click();
+        await until(() => calls.some(c => c[1].key === "turn_days_fam" && c[1].value?.[id] === 3), "Save sending the turn length");
+        await until(() => document.activeElement?.dataset?.rotMenu === id, "the keyboard back on the row's ⋯", 4000);
+      } finally { window.api = real; panelDirty = false; qa("#toast .toast-x").forEach(x => x.click()); closePanel(true); }
+    });
+
+    await check("8.35 review A11, A12, A16: counts stop at 0, Start goes once, ＋ Challenge and its Back", async () => {
+      await closeAll();
+      const real = window.api;
+      try {
+        // A11: − is off at 0
+        const html = chalItemHtml({id: "a11", kind: "manual_count", label: "Ghosts", awards: [], auto: false, score: 0}, {mode: "points"}, {manual: {}, checks: {}});
+        ok(/data-d="-1"[^>]*disabled/.test(html), "− works at 0: " + html.slice(0, 200));
+        // A12: a double click starts the challenge once, and an error says what couldn't be done
+        await until(() => chal?.hood === current, "the challenges");
+        const f = data.families.find(x => x.household && x.lot && !challengeFor(x.id));
+        ok(f, "a household without a challenge");
+        let creates = 0;
+        window.api = async (p, b) => b?.action === "create" ? (creates++, await sleep(150), {...chal}) : real(p, b);
+        openPanel({kind: "challenge", start: f.id});
+        const go = await until(() => q("#dBody [data-chal-go]"), "Start");
+        go.click(); go.click();
+        await sleep(400);
+        eq(creates, 1, "two clicks on Start");
+        window.api = async (p, b) => { if (b?.action === "create") throw new Error("it broke"); return real(p, b); };
+        openPanel({kind: "challenge", start: f.id});
+        (await until(() => q("#dBody [data-chal-go]"), "Start again")).click();
+        await until(() => [...qa("#toast .toast")].some(t => /^Couldn't start the challenge: it broke\./.test(t.dataset.msg)), "the error's words");
+        window.api = real;
+        // A16: the table's button and the form reached from Challenges
+        eq(q(`#grid [data-chal-start="${f.id}"]`)?.textContent, "＋ Challenge", "the table's button");
+        openPanel({kind: "challenge"});
+        (await until(() => q(`#dBody [data-chal-start="${f.id}"]`), "Start one")).click();
+        await until(() => panel?.start === f.id && q("#dActions [data-chal-list]"), "‹ Back on the form from Challenges");
+        ok(/For one Sim's goal, open their page/.test(q("#dBody").textContent), "where goals are");
+      } finally { window.api = real; qa("#toast .toast-x").forEach(x => x.click()); closePanel(true); }
+    });
+
+    await check("8.35 review A14, A20, A21, A22, A25, A29: Plan from any tab, the usual view, before reading, refusals in words, D, Shift+F10", async () => {
+      await closeAll();
+      const realFetch = window.fetch, was = [store.get("viewOnly", ""), store.get("sortBy", null)], keepD = KEYS.d;
+      try {
+        // A14
+        const f = data.families.find(x => x.household && x.lot);
+        openPanel({kind: "family", id: f.id, tab: "notes"});
+        (await until(() => q("#dActions [data-fam-plan]"), "Plan for their next turn")).click();
+        await until(() => panel.tab === "members" && q("#famPlan")?.open, "the plan from the Notes tab");
+        eq(q("#dActions [data-fam-plan]").textContent, "Plan for their next turn", "the button's words");
+        closePanel(true);
+        // A20
+        store.set("viewOnly", "heirs"); store.set("sortBy", {col: "age", dir: "up"});
+        q("#showReset").click();
+        eq([store.get("viewOnly", ""), store.get("sortBy", null)], ["", null], "Back to the usual view kept the Only and the sort");
+        const undo = [...qa("#toast .toast")].filter(t => t.dataset.msg === "Back to the usual view").pop()?.querySelector(".toast-act");
+        undo.click();
+        await until(() => store.get("viewOnly", "") === "heirs" && store.get("sortBy", null)?.col === "age", "Undo putting them back");
+        // A21
+        const keep = data;
+        data = null;
+        try { q("#rotBtn").click(); } finally { data = keep; }
+        ok(!panel, "Rotation opened with nothing read");
+        ok([...qa("#toast .toast")].some(t => t.dataset.msg === "Still reading this neighbourhood. It opens in a moment."), "nothing said why");
+        // A22
+        const answer = (status, error) => { window.fetch = async () => new Response(JSON.stringify({error}), {status, headers: {"Content-Type": "application/json"}}); };
+        answer(404, "no such neighbourhood");
+        let e = await api("/api/a22").catch(x => x);
+        eq([e.message, e.raw], ["this neighbourhood isn't in the tracker any more", "no such neighbourhood"], "a 404's words");
+        answer(400, "bad order");
+        e = await api("/api/a22", {}).catch(x => x);
+        eq(e.message, "the tracker didn't understand that (the details are in tracker.log)", "a 400's words");
+        window.fetch = realFetch;
+        // A25
+        KEYS.d = "sceneBtn";
+        eq(finderItems("birthdays").find(x => x.label === "Birthdays" && x.kind === "tab")?.key, "", "Birthdays shows D while D opens Scene");
+        KEYS.d = "bdayBtn";
+        eq(finderItems("birthdays").find(x => x.label === "Birthdays" && x.kind === "tab")?.key, "D", "Birthdays without its D");
+        // A29
+        showHoodCard(q("#hoods .hood[data-id]"));
+        ok(/Right-click \(or Shift\+F10\)/.test(q("#hoodCard").textContent), "the card's line: " + q("#hoodCard").textContent);
+        hideHoodCard();
+      } finally {
+        window.fetch = realFetch; KEYS.d = keepD; store.set("viewOnly", was[0]); store.set("sortBy", was[1]);
+        viewShow(); render(); qa("#toast .toast-x").forEach(x => x.click());
+      }
+    });
+
+    await check("8.35 review A15, A17, A19, A24: Import waits for a tick, a new round has Undo, 20 views, the story book's Cancel", async () => {
+      await closeAll();
+      const real = window.api, realFetch = window.fetch, realClick = HTMLAnchorElement.prototype.click, views = store.get("views", []);
+      try {
+        // A15
+        const fams = data.families.filter(f => f.household && f.lot).map(f => f.id);
+        window.api = async (p, b) => b?.step === "pick" ? {file: "A15.xlsx", token: "t", layout: "", matched: 2, notes: [], order: fams, missing: [], round: null, unmatched: []} : real(p, b);
+        q("#importBtn").click();
+        await until(() => q("#ask").open && q("#impOrder"), "the Import dialog");
+        ok(q("#askOk").disabled, "Import works with nothing ticked");
+        q("#impOrder").checked = true; q("#impOrder").dispatchEvent(new Event("change", {bubbles: true}));
+        ok(!q("#askOk").disabled, "Import stays off after ticking");
+        q("#askNo").click();
+        await until(() => !q("#ask").open, "Cancel");
+        // A17
+        const calls = [];
+        window.api = async (p, b) => { if (b && /^\/api\/prefs\//.test(p)) { calls.push(b); return {ok: true}; } return real(p, b); };
+        data.rotation = {...rot(), tracked: 3};
+        openPanel({kind: "rotation", tab: "settings"});
+        (await until(() => q("#rotBreak"), "Start a new round")).click();
+        await until(() => q("#ask").open, "Start a new round now?");
+        q("#askOk").click();
+        const t = await until(() => [...qa("#toast .toast")].find(x => x.dataset.msg === "New round started"), "New round started");
+        const u = t.querySelector(".toast-act");
+        ok(u && u.textContent === "Undo", "a new round without Undo");
+        const before = calls.find(c => c.key === "round_breaks").value.slice(0, -1);
+        u.click();
+        await until(() => calls.filter(c => c.key === "round_breaks").length === 2, "Undo putting the rounds back");
+        eq(calls.filter(c => c.key === "round_breaks")[1].value, before.length ? before : null, "the rounds before");
+        window.api = real; closePanel(true);
+        // A19
+        store.set("views", Array.from({length: 20}, (_, i) => ({id: "a19-" + i, name: "View " + i, s: {}})));
+        viewMenuDraw();
+        q("#viewPanel [data-view-save]").click();
+        const inp = await until(() => q("#ask").open && q("#askIn"), "the view's name");
+        inp.value = "One more"; inp.dispatchEvent(new Event("input"));
+        q("#askOk").click();
+        await until(() => [...qa("#toast .toast")].some(x => x.dataset.msg === "You have 20 views. Delete one to save another."), "20 views said");
+        eq(myViews().map(v => v.id)[0], "a19-0", "the oldest view dropped");
+        store.set("views", [{id: "a19-x", name: "Mine", s: {}}]);
+        viewMenuDraw();
+        q("#viewPanel [data-view-save]").click();
+        const inp2 = await until(() => q("#ask").open && q("#askIn"), "the view's name again");
+        inp2.value = "mine"; inp2.dispatchEvent(new Event("input"));
+        q("#askOk").click();
+        await until(() => q("#ask").open && /Replace the view Mine\?/.test(q("#ask").textContent), "Replace the view Mine?", 3000);
+        q("#askNo").click();
+        eq(myViews().map(v => v.id), ["a19-x"], "No kept the old view");
+        // A24
+        let fetched = 0, saved = 0;
+        window.api = async (p, b) => { if (/\/history\?subject=/.test(p)) { await sleep(400); return {changes: []}; } return real(p, b); };
+        window.fetch = async (...a) => { if (/storybook\.pdf/.test(String(a[0]))) fetched++; return realFetch(...a); };
+        HTMLAnchorElement.prototype.click = function () { if (this.download) saved++; else return realClick.call(this); };
+        storyBookAsk(data.families.find(f => f.household && f.members.length > 1));
+        q("#sbMake").click();
+        await until(() => /^Reading Sim 1 of \d+…$/.test(q("#sbSay").textContent), "Reading Sim 1 of …", 3000);
+        q("#ask .ask-btns button[type=submit]").click();
+        await until(() => !q("#ask").open, "Cancel closing the dialog");
+        await sleep(1200);
+        eq([fetched, saved], [0, 0], "Cancel still made the book");
+      } finally {
+        window.api = real; window.fetch = realFetch; HTMLAnchorElement.prototype.click = realClick; store.set("views", views);
+        if (q("#ask").open) q("#ask").close();
+        qa("#toast .toast-x").forEach(x => x.click()); closePanel(true); await refresh(true);
+      }
     });
 
     await check("audit PG1: Undo only changes the neighbourhood it was done in", async () => {

@@ -1,5 +1,6 @@
 """Audit M8: the release tool's zip check (the rest talks to GitHub, so it's checked by hand at each release)."""
 import os
+import re
 import sys
 import unittest
 import unittest.mock
@@ -136,6 +137,16 @@ class ReleaseToolingTests(TempCase):
         got = json.loads(body.replace("\n", "").replace("],]", "]]"))   # the list's last comma, fine in JS
         self.assertEqual(got[0], ["7.95", ['Say "hi"', "back\\slash"], []])
         self.assertEqual(got[1][0], "7.94")
+
+    def test_bump_notes_come_from_the_top_whats_new_entry(self):
+        """(8.35 review C14) --bump without --notes published only "See What's new in the tracker..."."""
+        html = release.add_whats_new("x\nconst WHATS_NEW = [\n  [\"7.94\", [\"old\"],\n    []],\n];\n", "7.95", ['Say "hi"', "Two"])
+        self.assertEqual(release.whats_new_notes(html, "7.95"), '- Say "hi"\n- Two')
+        self.assertEqual(release.whats_new_notes(html, "7.96"), "", "not this version's entry")
+        with open(os.path.join(release.ROOT, release.whats_new_file()), encoding="utf-8") as f:
+            page = f.read()
+        top = re.search(r'const WHATS_NEW = \[\s*\["([^"]+)"', page).group(1)
+        self.assertTrue(release.whats_new_notes(page, top).startswith("- "), "the real list reads")
 
     def test_whats_new_lives_in_its_own_page_part(self):
         """(8.32) --bump adds the new version's lines to page/whats_new.js, which index.html includes."""

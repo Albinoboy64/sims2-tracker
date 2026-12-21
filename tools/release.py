@@ -143,6 +143,17 @@ def add_whats_new(html, ver, lines):
     return html[:at] + f'  ["{ver}", [{quoted}],\n    []],\n' + html[at:]
 
 
+def whats_new_notes(html, ver):
+    """(8.35) The release notes for ver from its WHATS_NEW entry, one "- " line each, or "" when the top entry isn't
+    ver's. A --bump without --notes used to publish only "See What's new in the tracker..."."""
+    at = html.index("const WHATS_NEW = [")
+    top = re.compile(r'\[\s*"([^"]+)",\s*\[').search(html, html.index("\n", at))
+    if not top or top.group(1) != ver:
+        return ""
+    lines, _end = json.JSONDecoder().raw_decode(html, top.end() - 1)
+    return "\n".join("- " + str(x) for x in lines if str(x).strip())
+
+
 def _edit(rel, change):
     path = os.path.join(ROOT, rel)
     with open(path, "rb") as f:
@@ -252,8 +263,10 @@ def main():
             print(f"using the version already bumped ({version()})")
         else:
             bump()
-        if not notes:
-            notes = "See What's new in the tracker for everything in this version."
+        if not notes:   # (8.35) the version's own What's new lines
+            with open(os.path.join(ROOT, whats_new_file()), encoding="utf-8") as f:
+                notes = whats_new_notes(f.read(), version())
+            notes = notes or "See What's new in the tracker for everything in this version."
     ver = version()
     tag = f"v{ver}"
     if run("gh", "release", "view", tag, check=False).returncode == 0:

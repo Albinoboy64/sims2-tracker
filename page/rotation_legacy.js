@@ -15,8 +15,15 @@ function openPic(name) {
   const draw = i => {
     const nm = list[i], p = picByName(nm) || {name: nm}, fam = p.family ? famById(p.family) : null;
     $("#lbTitle").textContent = p.caption || (fam ? `${fam.name} household` : "Neighbourhood story");
+    // (8.35) saved as "Goth household, 3 December.jpg", not the game's own snapshot_1a2b….jpg
+    const file = `${fam ? fam.name + " household" : "Neighbourhood"}${okTime(p.taken) ? ", " + new Date(p.taken * 1000).toLocaleDateString([], {day: "numeric", month: "long"}) : ""}`
+      .replace(/[^\p{L}\p{N} ,'-]/gu, "").trim() + (nm.match(/\.\w+$/) || [".jpg"])[0];
     $("#lbStages").innerHTML = lbArrows(i, list.length, `<img class="bigpic" src="${picUrl(nm)}" alt="${esc(p.caption || "Photo from the game")}">`)
-      + `<p class="lb-acts"><a class="btn small" href="${picUrl(nm)}" download="${esc(nm.replace(/[^\w.-]+/g, "_"))}">Save</a>${list.length > 1 ? ` <span class="hint">${i + 1} of ${list.length}</span>` : ""}</p>`;
+      + `<p class="lb-acts"><a class="btn small" href="${picUrl(nm)}" download="${esc(file)}">Save</a>${list.length > 1 ? ` <span class="hint">${i + 1} of ${list.length}</span>` : ""}</p>`;
+    $("#lbStages .bigpic").onerror = e => {   // a photo deleted in the game since the last save
+      e.target.replaceWith(Object.assign(document.createElement("p"), {className: "hint", textContent: "This photo isn't in the game folder any more."}));
+      $("#lbStages .lb-acts a")?.remove();
+    };
     $("#lbNote").textContent = [fam ? `${fam.name} household` : p.album || "Neighbourhood stories", p.lot, p.taken ? "Taken " + when(p.taken) : ""].filter(Boolean).join(" · ");
   };
   showLightbox({n: list.length, i: list.indexOf(name), draw});
@@ -33,14 +40,14 @@ function renderPicturesPanel() {
   $("#dActions").innerHTML = order.length > 1 ? `<label class="pref" style="margin:0"><span class="sr">Household</span><select id="picFam">`
     + `<option value="">All households</option>` + order.map(k => `<option value="${k}"${panel.fam === k ? " selected" : ""}>${k ? esc(famById(k).name) + " household" : "Neighbourhood stories"} (${groups.get(k).length})</option>`).join("")
     + `</select></label>` : "";
-  $("#picFam") && ($("#picFam").onchange = e => { panel.fam = e.target.value === "" ? null : +e.target.value; renderPanel(); });
+  $("#picFam") && ($("#picFam").onchange = e => { panel.fam = e.target.value === "" ? null : +e.target.value; keepFocus(renderPanel); });
   const showing = panel.fam == null ? order : [panel.fam];
   $("#dBody").innerHTML = pics.length ? showing.map(k => `<h3 class="sec">${k ? `<button class="btn link" data-act="family" data-id="${k}" style="padding:0">${esc(famById(k).name)} household</button>` : "Neighbourhood stories"}</h3>`
       + `<div class="pics pics-cap">${groups.get(k).map(p => picHtml(p, true)).join("")}</div>`).join("")
       + `<p class="hint">Select a photo to see it larger, then use ← and → to go through them. To add photos to a note, open a Sim or household, go to <b>Notes</b> and select <b>Add photos</b>.</p>`
     : `<div class="empty"><h2>No photos yet</h2>Take snapshots in the game (the camera in Live mode, or Storytelling mode) and save. They appear here automatically.</div>`;
 }
-$("#picsBtn").onclick = () => data && openPanel({kind: "pictures"});
+$("#picsBtn").onclick = () => hasData() && openPanel({kind: "pictures"});
 
 /* ================= rotation ================= */
 /* Everything here is worked out by the tracker (see Store.rotation in db.py): rounds start and
@@ -125,14 +132,15 @@ function rotMenuHtml(f, label) {
       : played ? "" : item("data-rot-skip", "Skip this round", "They come back by themselves next round"))
       + (away ? "" : item("data-rot-later", "Move to the end", "Played last this round"))
       + item("data-rot-out", "Leave out", "Out of the rotation until you add them back")
-      + `<label class="menu-turn">Turn length <select data-turn-fam="${f.id}" aria-label="Turn length for ${esc(f.name)}">`
-      + `${opt(0, def ? `usual (${daysTxt(def)})` : "no set length", !own)}${TURN_CHOICES.map(n => opt(n, daysTxt(n), n === own)).join("")}</select></label>`;
-  return `<details class="menu rot-more"><summary class="btn ${label ? "small" : "link small"}" aria-label="Rotation choices for ${esc(f.name)}" title="Rotation choices">${label ? esc(label) + " ⋯" : "⋯"}</summary>`
+      + `<div class="menu-turn"><label>Turn length <select data-turn-fam="${f.id}" aria-label="Turn length for ${esc(f.name)}">`
+      + `${opt(0, def ? `usual (${daysTxt(def)})` : "no set length", !own)}${TURN_CHOICES.map(n => opt(n, daysTxt(n), n === own)).join("")}</select></label>`
+      + `<button type="button" class="btn small" data-turn-save="${f.id}">Save</button></div>`;   // (8.35) not on every arrow key
+  return `<details class="menu rot-more"><summary class="btn ${label ? "small" : "link small"}" data-rot-menu="${f.id}" aria-label="Rotation choices for ${esc(f.name)}" title="Rotation choices">${label ? esc(label) + " ⋯" : "⋯"}</summary>`
     + `<div class="menu-panel menu-right">${items}</div></details>`;
 }
 /* The rotation actions, from any panel. Each says what it did, with Undo. */
 const famNameOf = id => famById(id)?.name || "That household";
-async function rotRedo() { await refresh(true); if (panel) renderPanel(); }
+async function rotRedo() { await refresh(true); if (panel) keepFocus(renderPanel); }   // (8.35) the keyboard stays on the row's ⋯
 async function rotLeaveOut(id) {
   try {
     const was = data.prefs?.rotation_out || [];
@@ -171,10 +179,13 @@ async function rotTurnLen(id, v) {
   catch (e) { toast(couldnt("save the turn length", e), true); }
 }
 document.addEventListener("click", e => {
-  const b = e.target.closest("[data-rot-skip], [data-rot-unskip], [data-rot-later], [data-rot-out], [data-rot-in], [data-skip-do], [data-plan-save]");
+  const b = e.target.closest("[data-rot-skip], [data-rot-unskip], [data-rot-later], [data-rot-out], [data-rot-in], [data-skip-do], [data-plan-save], [data-turn-save]");
   if (!b) return;
-  b.closest("details.menu")?.removeAttribute("open");
+  const menu = b.closest("details.menu");
+  menu?.removeAttribute("open");
+  if (menu && $("#drawer").contains(menu)) menu.querySelector("summary").focus();   // (8.35) not lost when the menu closes
   const d = b.dataset;
+  if (d.turnSave) return rotTurnLen(+d.turnSave, b.parentElement.querySelector("[data-turn-fam]").value);
   if (d.planSave) return planSave(famById(+d.planSave));
   if (d.rotSkip) return rotSkip(+d.rotSkip, "skip");
   if (d.rotUnskip) return rotSkip(+d.rotUnskip, null);
@@ -186,14 +197,13 @@ document.addEventListener("click", e => {
   if (d.skipDo === "later") return rotToEnd(id);
   return rotSkip(id, d.skipDo);
 });
-document.addEventListener("change", e => { const sel = e.target.closest("[data-turn-fam]"); if (sel) rotTurnLen(+sel.dataset.turnFam, sel.value); });
 /* A menu in the side panel closes when you click anywhere else. */
 document.addEventListener("click", e => { for (const m of document.querySelectorAll("#drawer details.menu[open], #ccview details.menu[open]")) if (!m.contains(e.target)) m.open = false; });
 /* Your own order: drag a household (or use ▲▼) and the whole order is saved at once. */
 async function saveOrder(ids, msg) {
   try { await api(`/api/rotation/${encodeURIComponent(current)}`, {order: ids}); }
   catch (e) { toast(couldnt("save the order", e), true); return false; }
-  await refresh(true); renderPanel(); if (msg) toast(msg);
+  await refresh(true); keepFocus(renderPanel); if (msg) toast(msg);   // (8.35) Move to the end keeps the keyboard on the row's ⋯
   return true;
 }
 function wireRotationDrag(list) {
@@ -327,19 +337,25 @@ function renderRotationPanel() {
   if (panel.tab === "now" || panel.tab === "settings") {
     $("#awayMode")?.addEventListener("change", async e => {
       const v = e.target.value;
-      try { await setPref("rotation_away", v === "together" ? null : v); await refresh(true); renderPanel();
+      try { await setPref("rotation_away", v === "together" ? null : v); await refresh(true); keepFocus(renderPanel);   // (8.35) the keyboard stays on the list
         toast(v === "separate" ? "Households away from home now have their own rotation" : v === "out" ? "Households away from home are left out of the rotation" : "Households away from home are back in this rotation"); }
       catch (err) { toast(couldnt("save", err), true); }
     });
     $("#turnDays")?.addEventListener("change", async e => {
       const v = +e.target.value;
-      try { await setPref("turn_days", v || null); await refresh(true); renderPanel(); toast(v ? `Each turn is now ${daysTxt(v)}` : "Turn length off"); } catch (err) { toast(couldnt("save the turn length", err), true); }
+      try { await setPref("turn_days", v || null); await refresh(true); keepFocus(renderPanel); toast(v ? `Each turn is now ${daysTxt(v)}` : "Turn length off"); } catch (err) { toast(couldnt("save the turn length", err), true); }
     });
-    $("#rotAuto")?.addEventListener("click", async () => { if (await sure("Go back to the automatic order?", "Households will be numbered in the order you play them. Your own order is forgotten.", "Use the automatic order")) saveOrder([], "Using the automatic order"); });
+    $("#rotAuto")?.addEventListener("click", async () => {
+      const was = rot().order || [];   // (8.35) with Undo, as Move to the end
+      if (await sure("Go back to the automatic order?", "Households will be numbered in the order you play them. Your own order is replaced; Undo brings it back.", "Use the automatic order")
+        && await saveOrder([], null)) undoToast("Using the automatic order", () => saveOrder(was, "Order put back"));
+    });
     wireRoundNumber();
     $("#rotBreak")?.addEventListener("click", async () => {
       if (!await sure("Start a new round now?", "Every household goes back to “waiting”, and this round's ticks are cleared.", "Start a new round")) return;
-      try { await setPref("round_breaks", (data.prefs?.round_breaks || []).concat(Date.now() / 1000)); await refresh(true); toast("New round started"); }
+      const was = data.prefs?.round_breaks || [];   // (8.35) with Undo, and the tab shows the new round
+      try { await setPref("round_breaks", was.concat(Date.now() / 1000)); await refresh(true); if (panel?.kind === "rotation") keepFocus(renderPanel);
+        undoToast("New round started", async () => { await setPref("round_breaks", was.length ? was : null); await rotRedo(); toast("Round put back"); }); }
       catch (e) { toast(couldnt("start a new round", e), true); }
     });
   }
@@ -456,7 +472,7 @@ async function roundFind(source) {
 function wireRoundNumber() {
   $("#roundSave")?.addEventListener("click", () => {
     const v = +$("#roundNum").value;
-    if (!Number.isInteger(v) || v < 1 || v > 9999) return toast("Couldn't save the round number: type a whole number from 1 to 9999. Try again.", true);
+    if (!Number.isInteger(v) || v < 1 || v > 9999) return toast("Type a round number from 1 to 9999", false);
     roundSet(v);
   });
   $("#roundNum")?.addEventListener("keydown", e => { if (e.key === "Enter") $("#roundSave").click(); });
@@ -465,7 +481,7 @@ function wireRoundNumber() {
   $("#roundFromSheet")?.addEventListener("click", () => importSheet({order: true, round: true, notes: false}));   // (Part 8, P9) Import… is the one way
   $("#roundFound")?.addEventListener("click", async e => {
     const b = e.target.closest("[data-round-use]");
-    if (b && await roundSet(+b.dataset.roundUse)) { roundFound = null; renderPanel(); }
+    if (b && await roundSet(+b.dataset.roundUse)) { roundFound = null; renderPanel(); refocus("#roundNum"); }   // (8.35) not lost with the box
   });
 }
 /* ================= challenges ================= */
@@ -483,7 +499,7 @@ function setChal(r, hood) {
   chal = {...r, hood}; chalErr = null;
   render();
   // not while a box in the panel is being typed in or picked from (the edit tab would lose its focus)
-  if (panel && ["challenge", "family"].includes(panel.kind) && !panelDirty) { if (typingInPanel()) panelStale = true; else renderPanel(); }
+  if (panel && ["challenge", "family"].includes(panel.kind) && !panelDirty) { if (typingInPanel()) panelStale = true; else keepFocus(renderPanel); }   // (8.35) the keyboard keeps its place
   chalBridgeCheck();
 }
 /* A box, list or tick box in the panel has the focus: redrawing now would take it away. */
@@ -514,7 +530,7 @@ function challengeLine(f) {
   return c ? `<p class="hint">🏆 <button class="simlink" data-chal="${c.id}">${esc(chalName(c))}: ${chalScore(c)}</button></p>` : "";
 }
 const chalUrl = () => `/api/challenges/${encodeURIComponent(chal.hood)}`;
-async function chalPost(body) {
+async function chalPost(body, what = "save") {   // what: the words for an error, such as "start the challenge" (8.35)
   try {
     const r = await api(chalUrl(), body);
     if (body.action === "save" && panel?.kind === "challenge") panel.chalSavedAt = Date.now();
@@ -522,7 +538,7 @@ async function chalPost(body) {
     if (body.action === "save" && $("#chalSaved")) $("#chalSaved").textContent = "Saved";
     return true;
   }
-  catch (e) { toast(couldnt("save", e), true); renderPanel(); return false; }
+  catch (e) { toast(couldnt(what, e), true); renderPanel(); return false; }
 }
 // Saves go one at a time, each made from the latest saved challenge, so quick clicks all count.
 let chalQueue = Promise.resolve();
@@ -600,7 +616,7 @@ function renderChallengePanel() {
 function chalItemHtml(it, x, d) {
   const pts = x.mode === "goal" ? (it.done ? `✓ ${chalNum(it.score)}` : `goal: ${chalNum(x.points)}`) : chalNum(it.score);
   let ctl = "", note = "";
-  if (it.kind === "manual_count" || it.kind === "game_event") ctl = `<span class="chal-count"><button class="btn small" data-chal-count="${it.id}" data-d="-1" aria-label="One less: ${esc(it.label)}">−</button> <b>${chalNum(d.manual[it.id] || 0)}</b> <button class="btn small" data-chal-count="${it.id}" data-d="1" aria-label="One more: ${esc(it.label)}">+</button></span>`;
+  if (it.kind === "manual_count" || it.kind === "game_event") ctl = `<span class="chal-count"><button class="btn small" data-chal-count="${it.id}" data-d="-1" aria-label="One less: ${esc(it.label)}"${(d.manual[it.id] || 0) > 0 ? "" : " disabled"}>−</button> <b>${chalNum(d.manual[it.id] || 0)}</b> <button class="btn small" data-chal-count="${it.id}" data-d="1" aria-label="One more: ${esc(it.label)}">+</button></span>`;
   if (it.kind === "manual_check") ctl = `<label><input type="checkbox" data-chal-tick="${it.id}" ${d.checks[it.id] ? "checked" : ""}> done</label>`;
   const game = it.kind === "game_event", from = game ? "seen in the game" : it.kind === "aspiration_change" ? "from your saves and the game" : "from your saves";
   const counted = it.awards.filter(a => !a.id.endsWith(":count")).length, mine = it.awards.length > counted;
@@ -680,11 +696,12 @@ function renderChallengeStart() {
     : (members.slice().sort((a, b) => AGE_ORDER_JS.indexOf(b.age) - AGE_ORDER_JS.indexOf(a.age))[0] || {}).guid;
   const everyone = f.members.map(g => sims.get(g)).filter(x => x && !x.species);
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("trophy")}</span><div class="d-title"><h2 id="dName">A challenge for the ${esc(f.name)} household</h2><p>Scored from your saves, counting from the family's first day</p></div>` + closeBtn;
-  $("#dActions").innerHTML = ""; setTabs([]);
+  $("#dActions").innerHTML = panel.fromList ? `<button class="btn small" data-chal-list title="Every challenge in this neighbourhood">‹ Back</button>` : ""; setTabs([]);
   const presets = chal?.presets || {custom: "Custom challenge", core: "Legacy Challenge (Core)", advanced: "Advanced Legacy Challenge"};
   $("#dBody").innerHTML = `<p><label>Which challenge <select id="chalPreset">${Object.entries(presets).map(([k, v]) => `<option value="${k}"${k === "core" ? " selected" : ""}>${esc(v)}</option>`).join("")}</select></label></p>`
     + `<p><label>Founder <select id="chalFounder"><option value="">No founder</option>${everyone.map(x => `<option value="${x.guid}"${x.guid === pick ? " selected" : ""}>${esc(fullName(x))}${x.dead ? " (died)" : ""}</option>`).join("")}</select></label></p>`
     + `<p class="hint">The Legacy presets bring every rule from the official pages; you can change any of them afterwards. A Custom challenge starts empty for your own rules. Generations count from the founder.</p>`
+    + `<p class="hint">For one Sim's goal, open their page: Goals is at the top.</p>`
     + `<p><button class="btn primary" data-chal-go>🏆 Start</button></p>`;
 }
 function chalFounderBar(fg) {
@@ -699,9 +716,12 @@ $("#drawer").addEventListener("click", async e => {
   if (panel?.kind !== "challenge") return;
   const t = e.target;
   if (t.closest("[data-chal-list]")) return openPanel({kind: "challenge"});
-  if (t.closest("[data-chal-go]")) {
+  const go = t.closest("[data-chal-go]");
+  if (go) {
+    if (go.disabled) return;
+    go.disabled = true;   // (8.35) a second click doesn't start it twice (the server said 409)
     const fam = panel.start, founder = $("#chalFounder").value || null, preset = $("#chalPreset").value;
-    if (!await chalPost({action: "create", fam, preset, founder})) return;
+    if (!await chalPost({action: "create", fam, preset, founder}, "start the challenge")) { go.disabled = false; return; }
     if (founder && preset !== "custom" && !data.prefs?.legacy_founder) setPref("legacy_founder", founder).catch(() => {});
     const c = challengeFor(fam);
     return c ? openPanel({kind: "challenge", id: c.id, tab: "score"}) : openPanel({kind: "challenge"});
@@ -711,12 +731,12 @@ $("#drawer").addEventListener("click", async e => {
   const cnt = t.closest("[data-chal-count]");
   if (cnt) {
     const want = `[data-chal-count="${CSS.escape(cnt.dataset.chalCount)}"][data-d="${cnt.dataset.d}"]`;
-    return chalSave(c, d => { const k = cnt.dataset.chalCount; d.manual[k] = (d.manual[k] || 0) + +cnt.dataset.d; if (!d.manual[k]) delete d.manual[k]; }).then(() => refocus(want));
+    return chalSave(c, d => { const k = cnt.dataset.chalCount; d.manual[k] = Math.max(0, (d.manual[k] || 0) + +cnt.dataset.d); if (!d.manual[k]) delete d.manual[k]; }).then(() => refocus(want, `[data-chal-count="${CSS.escape(cnt.dataset.chalCount)}"]:not([disabled])`));   // (8.35) never below 0
   }
-  if (t.closest("[data-chal-end]")) return (await sure("Finish this challenge?", "Its score stays here, and the household can start another.", "Finish challenge")) && chalPost({action: "end", id: c.id});
+  if (t.closest("[data-chal-end]")) return (await sure("Finish this challenge?", "Its score stays here, and the household can start another.", "Finish challenge")) && chalPost({action: "end", id: c.id}, "finish the challenge");
   if (t.closest("[data-chal-delete]")) {
     if (!await sure("Delete this challenge?", "Your counts and ticks go too. This can't be undone.", "Delete challenge", true)) return;
-    if (await chalPost({action: "delete", id: c.id})) openPanel({kind: "challenge"});
+    if (await chalPost({action: "delete", id: c.id}, "delete the challenge")) openPanel({kind: "challenge"});
     return;
   }
   const del = t.closest("[data-chal-del]");
@@ -741,12 +761,15 @@ $("#drawer").addEventListener("click", async e => {
   }
   if (t.closest("[data-chal-mini-add]")) {
     const name = $("#miniName").value.trim(), points = Math.min(10, Math.max(0, +$("#miniPts").value || 0));
-    if (!name) return toast("Give the mini-challenge a name.", true);
+    if (!name) return toast("Give the mini-challenge a name", false);
     $("#miniName").value = "";   // a second click doesn't add it twice
     let id;
     do { id = Math.floor(Math.random() * 0xffffffff).toString(16).padStart(8, "0"); } while (c.data.mini.some(m => m.id === id));
     return chalSave(c, d => d.mini.push({id, name, points, kept: false}));
   }
+});
+$("#drawer").addEventListener("keydown", e => {   // (8.35) Enter in a new mini-challenge's boxes adds it
+  if (e.key === "Enter" && panel?.kind === "challenge" && e.target.matches("#miniName, #miniPts")) { e.preventDefault(); $("#dBody [data-chal-mini-add]")?.click(); }
 });
 $("#drawer").addEventListener("change", e => {
   if (panel?.kind !== "challenge" || !panel.id) return;
@@ -775,8 +798,8 @@ $("#drawer").addEventListener("change", e => {
     }
   });
 });
-$("#chalBtn").onclick = () => data && openPanel({kind: "challenge"});
-$("#rotBtn").onclick = () => data && openPanel({kind: "rotation", tab: "now"});
+$("#chalBtn").onclick = () => hasData() && openPanel({kind: "challenge"});
+$("#rotBtn").onclick = () => hasData() && openPanel({kind: "rotation", tab: "now"});
 
 /* ================= legacy ================= */
 let treeMode = "family";
@@ -797,6 +820,7 @@ function renderLegacy() {
   const all = data.sims.filter(x => x.first || x.last).sort((a, b) => (a.playable === b.playable ? 0 : a.playable ? -1 : 1) || (a.last + a.first).localeCompare(b.last + b.first));
   $("#treePick").innerHTML = (founder ? "" : opt("", "Choose your legacy founder…", true)) + all.map(x => opt(x.guid, fullName(x) + (x.playable ? "" : " (townie)"), founder && x.guid === founder.guid)).join("");
   $("#treeBack").hidden = true;
+  $("#treePickLbl").textContent = "Founder";   // (8.35) here the list changes the founder (renderTree puts it back)
   const chalBar = chalFounderBar(fg);
   if (!founder) {
     $("#treeTitle").textContent = "👑 Legacy";
@@ -867,8 +891,11 @@ function renderLegacyFamily() {
     const all = data.sims.filter(x => (x.first || x.last) && !x.species).sort((a, b) => (a.playable === b.playable ? 0 : a.playable ? -1 : 1) || (a.last + a.first).localeCompare(b.last + b.first));
     body.innerHTML = (founder ? `<p class="hint">Choose the new founder. ${esc(fullName(founder))} stays the founder until you do.</p>`
       : `<div class="empty"><h2>No legacy family yet</h2>Choose the <b>founder</b>, the Sim who started the family. The tracker follows their descendants, and you mark each generation's heir. Starting a Legacy Challenge sets the founder too.</div>`)
-      + `<p><label for="legacyPick">Founder</label> <select id="legacyPick">${opt("", "Choose a Sim…", true)}${all.map(x => opt(x.guid, fullName(x) + (x.playable ? "" : " (townie)"), false)).join("")}</select></p>`;
-    $("#legacyPick").onchange = e => e.target.value && setFounder(e.target.value);
+      + `<p><label for="legacyPick">Founder</label> <select id="legacyPick">${opt("", "Choose a Sim…", true)}${all.map(x => opt(x.guid, fullName(x) + (x.playable ? "" : " (townie)"), false)).join("")}</select>`
+      + ` <button class="btn small primary" type="button" id="legacyMake" disabled>Make founder</button></p>`;
+    // (8.35) only the button chooses: the list asked "Make … the founder?" at every arrow key
+    $("#legacyPick").onchange = e => { $("#legacyMake").disabled = !e.target.value; };
+    $("#legacyMake").onclick = () => $("#legacyPick").value && setFounder($("#legacyPick").value);
     return;
   }
   const gens = legacyGens(founder, sims), flat = gens.flat(), heirs = gens.map(g => g.find(isHeir));
@@ -910,6 +937,9 @@ async function treePng() {
   const box = el => { const r = el.getBoundingClientRect(); return {x: r.left - base.left + root.scrollLeft, y: r.top - base.top + root.scrollTop, w: r.width, h: r.height}; };
   const els = [...root.querySelectorAll(".node, .gen-label, .cluster, .legacy-sum, .none-yet")];
   if (!els.some(e => e.matches(".node"))) return toast("There's no tree to save yet");
+  // (8.35) faces further down are lazy and may not be loaded yet: load them all first (a face that fails gets initials)
+  await Promise.race([Promise.all([...root.querySelectorAll(".node img.face")].map(i => { i.loading = "eager"; return i.decode().catch(() => {}); })),
+                      new Promise(r => setTimeout(r, 8000))]);
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const e of els) { const b = box(e); if (!b.w) continue; x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); }
   const pad = 32, head = 56, W = Math.ceil(x1 - x0 + pad * 2), H = Math.ceil(y1 - y0 + pad * 2 + head), k = 2;
@@ -952,7 +982,10 @@ async function treePng() {
       const fb = box(f), cx = X(fb.x) + fb.w / 2, cy = Y(fb.y) + fb.h / 2, r = fb.w / 2;
       c.save(); c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.closePath(); c.fillStyle = css("--hh"); c.fill(); c.clip();
       if (img && img.complete && img.naturalWidth) { const s = Math.max(fb.w / img.naturalWidth, fb.h / img.naturalHeight); const iw = img.naturalWidth * s, ih = img.naturalHeight * s; c.drawImage(img, cx - iw / 2, cy - ih / 2, iw, ih); }
-      else { c.fillStyle = css("--muted"); c.font = "700 13px Segoe UI, sans-serif"; c.textAlign = "center"; c.fillText(f.textContent, cx, cy + 5); c.textAlign = "left"; }
+      else {   // initials (a picture that didn't load has none of its own: from the Sim's name)
+        const s = simsByGuid().get(n.dataset.node), ini = f.textContent || (s ? (([...(s.first || "?")][0]) + ([...(s.last || " ")][0])).trim().toUpperCase() : "");
+        c.fillStyle = css("--muted"); c.font = "700 13px Segoe UI, sans-serif"; c.textAlign = "center"; c.fillText(ini, cx, cy + 5); c.textAlign = "left";
+      }
       c.restore(); tx = X(fb.x) + fb.w + 9;
     }
     const tw = x + b.w - tx - 8;
