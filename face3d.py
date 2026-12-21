@@ -5,7 +5,7 @@ textures) and the parents' character files. Never writes to game files; the only
 its own (the install index, the face rig, the colour catalog), in the tracker's data folder.
 
 How a newborn is made (the game's own code, decoded from Sims2EP9.exe and checked on a real birth, 2026-12-02;
-the rules are in ts2gen/genetics.py, the full write-up in the README):
+the rules are in ts2gen/genetics.py, the full write-up in docs/TECHNICAL.md):
 - Every Sim's character file stores their face shapes for every age (baby, toddler, child, teen, adult, elder)
   and for BOTH sexes (resource 0xCCCEF852, ts2gen/lxnr.py): what the game blends a baby of either sex from.
 - At birth the game draws the genes and then, with the same dice, picks each face part (nose, brow, mouth,

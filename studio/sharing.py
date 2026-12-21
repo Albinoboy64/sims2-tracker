@@ -85,29 +85,29 @@ def check_recipe(r):
     ss = _ss()
     if not isinstance(r, dict) or not set(r) <= {"kind", "key", "recipe", "name", "small", "starts", "what", "v", "made",
                                                  "tsize", "cost", "description"}:
-        raise share.ShareError("a made item in it isn't what Studio writes")
+        raise share.ShareError("a made item in it is damaged")
     kind, key = r.get("kind"), r.get("key")
     if kind not in ss.MAKE_KINDS or not isinstance(key, str) or not (ss.MODEL_NAME if kind == "furniture" else ss.COVER_KEY if kind == "walls" else ss.PART_KEY).fullmatch(key):
-        raise share.ShareError("a made item in it isn't what Studio writes")
+        raise share.ShareError("a made item in it is damaged")
     # (Phase 6: a wall or floor keeps its size, price and description; nothing else has them)
     if kind != "walls" and set(r) & {"tsize", "cost", "description"}:
-        raise share.ShareError("a made item in it isn't what Studio writes")
+        raise share.ShareError("a made item in it is damaged")
     size, cost, desc = r.get("tsize"), r.get("cost"), r.get("description")
     if size is not None and not (isinstance(size, list) and len(size) == 2 and all(type(x) is int and 1 <= x <= 1024 for x in size)):
-        raise share.ShareError("a made item in it isn't what Studio writes")
+        raise share.ShareError("a made item in it is damaged")
     if cost is not None and not (type(cost) is int and 1 <= cost <= 500):
-        raise share.ShareError("a made item in it isn't what Studio writes")
+        raise share.ShareError("a made item in it is damaged")
     if desc is not None and not (isinstance(desc, str) and len(desc) <= 200):
-        raise share.ShareError("a made item in it isn't what Studio writes")
+        raise share.ShareError("a made item in it is damaged")
     try:
         ss._hair_recipe(r.get("recipe")) if kind == "hairstyles" else ss._make_recipe(r.get("recipe"))
     except (ss.Bad, ValueError, TypeError):
-        raise share.ShareError("a made item's recipe in it isn't what Studio writes") from None
+        raise share.ShareError("a made item's recipe in it is damaged") from None
     if type(r.get("small", True)) is not bool:
-        raise share.ShareError("a made item in it isn't what Studio writes")
+        raise share.ShareError("a made item in it is damaged")
     starts = r.get("starts")
     if starts is not None and not (isinstance(starts, list) and len(starts) <= 64 and all(type(x) is int and 0 <= x < 1 << 31 for x in starts)):
-        raise share.ShareError("a made item in it isn't what Studio writes")
+        raise share.ShareError("a made item in it is damaged")
     out = {"kind": kind, "key": key, "recipe": r["recipe"], "name": ss._make_title(r, kind), "small": r.get("small", True)}
     if starts:
         out["starts"] = list(starts)
@@ -643,7 +643,7 @@ def _read_photo_sims(s):
         try:
             spec = dict(ss._photo_spec(x), id=x["id"], made=int(x.get("made") or 0) if type(x.get("made")) is int else 0)
         except (ss.Bad, ValueError, TypeError):
-            raise share.ShareError("a photo Sim in it isn't what Studio writes") from None
+            raise share.ShareError("a photo Sim in it is damaged") from None
         if spec.get("photo") and "pictures/%s.jpg" % spec["photo"] not in s.files:
             spec.pop("photo")
         out.append(spec)

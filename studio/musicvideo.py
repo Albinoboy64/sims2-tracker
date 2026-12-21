@@ -142,7 +142,7 @@ class MusicVideos:
         keeps), and with it the scene it's made in when given (8.37, item 30: already checked by the scene's own
         checker, so the music video can open its setting and dancers again). Answers {id}."""
         if not isinstance(project, dict) or not shape_ok(project):
-            raise MusicVideoError("that music video isn't what Studio sends")
+            raise MusicVideoError("that music video didn't arrive properly")
         raw = json.dumps(project, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         if len(raw) > MAX_PROJECT:
             raise MusicVideoError("it holds too much: try fewer performers or a shorter song")
@@ -213,9 +213,9 @@ class MusicVideos:
 
     def save_part(self, mid, n, who, data):
         if not isinstance(n, int) or isinstance(n, bool) or not 0 <= n < MAX_PARTS or not isinstance(who, int) or isinstance(who, bool) or not 0 <= who < 6:
-            raise MusicVideoError("that part isn't what Studio sends")
+            raise MusicVideoError("that part didn't arrive properly")
         if not isinstance(data, dict) or not shape_ok(data):
-            raise MusicVideoError("that part isn't what Studio sends")
+            raise MusicVideoError("that part didn't arrive properly")
         raw = json.dumps(data, separators=(",", ":")).encode("utf-8")
         if len(raw) > MAX_PART:
             raise MusicVideoError("that part holds too much movement")
@@ -226,7 +226,7 @@ class MusicVideos:
     def part(self, mid, n, who):
         d = self._dir(mid)
         if not re.fullmatch(r"\d{1,3}", str(n)) or not re.fullmatch(r"\d", str(who)):
-            raise MusicVideoError("that part isn't what Studio sends")
+            raise MusicVideoError("that part didn't arrive properly")
         try:
             with open(os.path.join(d, "parts", "%d-%d.json" % (int(n), int(who))), "rb") as f:
                 return f.read()
@@ -269,14 +269,14 @@ class MusicVideos:
             import base64
             data = body.get("data")
             if not isinstance(data, str) or len(data) > MAX_PIECE * 4 // 3 + 8:
-                raise MusicVideoError("that piece of the video isn't what Studio sends")
+                raise MusicVideoError("that piece of the video didn't arrive properly")
             try:
                 raw = base64.b64decode(data, validate=True)
             except ValueError:
-                raise MusicVideoError("that piece of the video isn't what Studio sends") from None
+                raise MusicVideoError("that piece of the video didn't arrive properly") from None
         state = body.get("state")
         if state is not None and (not isinstance(state, dict) or not shape_ok(state)):
-            raise MusicVideoError("that piece of the video isn't what Studio sends")
+            raise MusicVideoError("that piece of the video didn't arrive properly")
         with _lock:
             if op == "start":
                 try:
@@ -300,7 +300,7 @@ class MusicVideos:
                 at = body.get("at")
                 size = os.path.getsize(p) if os.path.isfile(p) else -1
                 if not isinstance(at, int) or isinstance(at, bool) or not 0 <= at <= 4096 or len(raw) > 64 or at + len(raw) > size:
-                    raise MusicVideoError("that piece of the video isn't what Studio sends")
+                    raise MusicVideoError("that piece of the video didn't arrive properly")
                 with open(p, "r+b") as f:
                     f.seek(at)
                     f.write(raw)
@@ -320,7 +320,7 @@ class MusicVideos:
                     pass
                 return {"file": name}
             else:
-                raise MusicVideoError("that isn't something Studio asks")
+                raise MusicVideoError("that isn't something Studio can do")
             if state is not None:
                 safefile.write_bytes(os.path.join(d, "out.json"), json.dumps(state, separators=(",", ":")).encode("utf-8"))
             return {"size": os.path.getsize(p)}

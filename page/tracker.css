@@ -1593,19 +1593,19 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
 .export-menu a { display: block; padding: 8px 10px; border-radius: var(--r-sm); color: var(--ink); text-decoration: none; }
 .export-menu a:hover, .export-menu a:focus-visible { background: var(--hh); }
 .export-menu small { display: block; color: var(--muted); font-size: .75rem; }
-:root { --rail-w: 240px; --top-h: 52px; }
+:root { --rail-w: calc(240px * (1 + (var(--ts, 1) - 1) * .6)); --top-h: 52px; }   /* wider with bigger text, so names fit */
 :root[data-rail-mini] { --rail-w: 60px; }
 @media (max-width: 1023px) { :root { --rail-w: 60px; } }
 /* (8.37, interface item 1) from 1024 px the side bar keeps its names, narrower below 1280 px (key letters and the
    up-next name left out there); below 1024 px, or folded, it's icons only */
 @media (min-width: 1024px) and (max-width: 1279px) {
-  :root:not([data-rail-mini]) { --rail-w: 168px; }
+  :root:not([data-rail-mini]) { --rail-w: calc(168px * var(--ts, 1)); }
   .rail kbd, .rail .nextchip, .rail-keep span, .rail-more .count { display: none; }
   .rail-item { gap: 8px; padding-inline: 8px; }
 }
 .top { display: flex; align-items: center; gap: var(--sp4); height: var(--top-h); padding: 0 var(--sp4) 0 var(--sp4); flex: none; }
 .top .brand { flex: none; width: calc(var(--rail-w) - var(--sp4) - 8px); font-size: 1rem; overflow: hidden; }
-.top .search { flex: 0 1 520px; min-width: 160px; margin: 0; }
+.top .search { flex: 0 8 520px; min-width: 160px; margin: 0; }
 .top .search input { border-radius: var(--r-pill); }
 .top .status { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .top .status #stClock { overflow: hidden; text-overflow: ellipsis; }
@@ -1759,7 +1759,7 @@ body.today-page.panel-open .app-main { margin-right: 0; visibility: hidden; }
 .health-line.ok .dot { background: var(--accent); }
 .health-line.look .dot { background: var(--warn); }
 .health-line.bad .dot { background: var(--danger); }
-.health-line.none .dot { border: 1px dashed var(--muted); }
+.health-line.none .dot { background: none; border: 1px dashed var(--muted); }
 .health-strip { display: grid; grid-template-columns: 124px repeat(var(--cols), minmax(10px, 1fr)); gap: 3px; align-items: center; font-size: .75rem; max-width: 760px; }
 .health-strip .rn { color: var(--muted); white-space: nowrap; }
 .health-strip .d { color: var(--muted); text-align: center; font-size: .7rem; white-space: nowrap; overflow: visible; }

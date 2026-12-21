@@ -16,6 +16,9 @@ Everything waiting here went out in 7.84 to 8.36 (21 Dec 2026).
 - A few hints pointed to places that have moved or been renamed; they now point to the right ones.
 - Wording tidied across the tracker and Studio: the same name for each tool everywhere, plainer sentences and
   consistent spelling.
+- Studio's messages about damaged files and things that can't be found say so plainly.
+- With larger text the side bar is wider, so its names aren't cut off.
+- Today's Neighbourhood health no longer shows a green dot for a check that hasn't run yet.
 - Keys pressed in a Studio window (Scene, Lot maker, Make for the game, Videos) no longer reach the tracker behind
   it: R in the Lot maker no longer opens Rotation, and Esc or Tab stay in the window in front.
 - Lot maker: Ctrl+Z and Ctrl+Y work straight after drawing; an Undo, Clear or erase is kept when you come back;
@@ -1091,6 +1094,12 @@ Object error logs, the Legacy Collection's crash dumps and memory in use while p
   the game doesn't read. The in-game channel menu lists SimStation Sports, Sims Broadcasting Network (SBN),
   KidsTube, SimStation Dance and The Yummy Channel; the workout channel is only reached through Work Out. The
   prototype writer and checker are not in the repo.
+
+- **The game's own misspelt Lifetime Wants** (21 Dec 2026): "Become a Supervillian", "Reach Golden Annversary", "Have 50
+  of Dream Dates" and "Earn 100 Simolens" are the names in the game's files (`wants.json`), and the tracker keeps them as
+  they are. Correcting them where they're read would put a false "Lifetime Want changed" in every such Sim's History,
+  and `challenges.py` matches on them. Correct them only where they're shown (table, Sim's page, History, phone view,
+  exports). What the 100 in "Earn 100 Simolens" stands for needs checking first.
 
 ## Not doing
 

@@ -153,7 +153,7 @@ class LotPlans:
 
     def _path(self, pid):
         if not isinstance(pid, str) or not re.fullmatch(r"[0-9a-f]{16}", pid):
-            raise Bad("that lot isn't one the Lot maker knows")
+            raise Bad("that lot can't be found")
         return os.path.join(self.dir, pid + ".json")
 
     def _gone(self, pid):
@@ -162,11 +162,11 @@ class LotPlans:
     @staticmethod
     def check(lot):
         if not isinstance(lot, dict) or set(lot) - set(LOT_PLAN_KEYS) or "plan" not in lot:
-            raise Bad("that lot isn't what the Lot maker writes")
+            raise Bad("that lot is damaged")
         try:
             _lot_ask(lot)
         except Bad:
-            raise Bad("that lot isn't what the Lot maker writes") from None
+            raise Bad("that lot is damaged") from None
         return {k: lot[k] for k in LOT_PLAN_KEYS if k in lot}
 
     def list(self):
@@ -586,7 +586,7 @@ def lots_family(h, sc, body):
                          % held}
     known = {x["id"]: x for x in sc.photo_sims()["sims"]}
     if any(s["id"] not in known for s in sims):
-        raise Bad("that photo Sim isn't one Studio knows")
+        raise Bad("that photo Sim can't be found")
     got = _lot_build(h, sc, body, "put them in the game", for_game=True)   # (built and checked before anything goes in)
     if isinstance(got, dict):
         return got
@@ -847,7 +847,7 @@ def lots_area(h, body):
                     return {"error": "Couldn't find that place: type an address, a postcode or its position as 52.2022, 0.1334, or paste a map link that has it. Try again."}
                 hit = osm_outline.find_place(text, cache_dir=_osm_cache(h))
                 if hit is None:
-                    return {"error": "Couldn't find that place: OpenStreetMap's search doesn't know it. Try the full address, or its position. Try again."}
+                    return {"error": "Couldn't find that place: OpenStreetMap's search doesn't know it. Type the full address, or its position, then try again."}
                 centre, found = (hit[0], hit[1]), hit[2]
             data = osm_outline.fetch_area(centre[0], centre[1], AREA_RADIUS, cache_dir=_osm_cache(h))
         got = osm_outline.read_area(data, centre)

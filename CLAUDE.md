@@ -306,7 +306,7 @@ heading.
   reader of game files: `py -B tools\reader_regress.py run` with `--code` on the old code (`git archive`) and
   without, on a copy of a user folder and on the game folder, then `compare` (everything identical except the
   changes listed first); and `py -B tools\reader_fuzz.py <copy of a user folder>` (damaged copies through every
-  reader). The readers follow the game's own loader (research G8; README "How the game opens a package").
+  reader). The readers follow the game's own loader (research G8; docs/TECHNICAL.md "How the game opens a package").
 - To wait for something in a test, use `helpers.wait_for(test, what)`, not a sleep loop: it returns as soon as the
   thing happens and fails with a clear message after 20 s.
 - To prove a change to the save reading, Today, Rotation, Legacy and challenges, family trees or the phone view
@@ -393,8 +393,7 @@ Before each release (end-of-work plan, phase 4; release.py takes the PC's heavy 
 - Open work lives in the repo: known problems in the README's **Known issues**, ideas and parked work in
   `docs/PARKED.md`. Update both in the same commit as the change that adds, fixes or parks something.
 
-- How the save files are read (offsets, formats, what was checked in game) is in the README's "For the
-  technically curious" section and in comments next to the code. Add new findings there.
+- How the save files are read (offsets, formats, what was checked in game) is in `docs/TECHNICAL.md` and in comments next to the code. Add new findings there.
 - Windows paths in Python strings: use raw strings or `os.path.join`; the build refuses SyntaxWarnings and tab or
   control characters in source files.
 - Output read from Windows programs (tar, 7-Zip, PowerShell) has `\r\n` line endings: normalise it, test the parser

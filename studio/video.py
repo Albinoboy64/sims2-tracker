@@ -336,7 +336,7 @@ def keep(data, folder):
 def read(folder, vid):
     """(content type, bytes) of a fetched video."""
     if not isinstance(vid, str) or not re.fullmatch(r"[0-9a-f]{16}", vid):
-        raise VideoError("that video isn't one Studio fetched")
+        raise VideoError("that video can't be found")
     for ext, ctype, _ in TYPES:
         p = os.path.join(folder, vid + "." + ext)
         if os.path.isfile(p):

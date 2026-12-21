@@ -12,26 +12,26 @@ DRAFT_PICTURE = re.compile(r"data:image/(png|jpeg);base64,[A-Za-z0-9+/]+=*")
 def _draft_strings(v, depth=0):
     """Every value in a draft is plain JSON a few levels deep; a data address only as a picture the page drew."""
     if depth > 8:
-        raise Bad("that draft isn't what Make for the game writes")
+        raise Bad("that draft is damaged")
     if isinstance(v, dict):
         if len(v) > 200:
-            raise Bad("that draft isn't what Make for the game writes")
+            raise Bad("that draft is damaged")
         for k, x in v.items():
             if not isinstance(k, str) or len(k) > 40:
-                raise Bad("that draft isn't what Make for the game writes")
+                raise Bad("that draft is damaged")
             _draft_strings(x, depth + 1)
     elif isinstance(v, list):
         if len(v) > 64:
-            raise Bad("that draft isn't what Make for the game writes")
+            raise Bad("that draft is damaged")
         for x in v:
             _draft_strings(x, depth + 1)
     elif isinstance(v, str):
         if v.startswith("data:") and not DRAFT_PICTURE.fullmatch(v):
-            raise Bad("that draft isn't what Make for the game writes")
+            raise Bad("that draft is damaged")
         if len(v) > 200 and not v.startswith("data:"):
-            raise Bad("that draft isn't what Make for the game writes")
+            raise Bad("that draft is damaged")
     elif not (v is None or isinstance(v, (bool, int, float))):
-        raise Bad("that draft isn't what Make for the game writes")
+        raise Bad("that draft is damaged")
 
 
 class MakerDrafts:
@@ -43,7 +43,7 @@ class MakerDrafts:
 
     def _path(self, did):
         if not isinstance(did, str) or not re.fullmatch(r"[0-9a-f]{16}", did):
-            raise Bad("that draft isn't one Make for the game knows")
+            raise Bad("that draft can't be found")
         return os.path.join(self.dir, did + ".json")
 
     def _gone(self, did):
@@ -52,11 +52,11 @@ class MakerDrafts:
     @staticmethod
     def check(d):
         if not isinstance(d, dict) or set(d) - set(DRAFT_KEYS) or d.get("kind") not in DRAFT_KINDS:
-            raise Bad("that draft isn't what Make for the game writes")
+            raise Bad("that draft is damaged")
         if not isinstance(d.get("item"), dict) or not isinstance(d["item"].get("key"), str) or not isinstance(d.get("state"), dict):
-            raise Bad("that draft isn't what Make for the game writes")
+            raise Bad("that draft is damaged")
         if not isinstance(d.get("title", ""), str) or not isinstance(d.get("name", ""), str):
-            raise Bad("that draft isn't what Make for the game writes")
+            raise Bad("that draft is damaged")
         _draft_strings(d)
         return {k: d[k] for k in DRAFT_KEYS if k in d}
 

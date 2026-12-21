@@ -3,7 +3,7 @@
 Read-only: the tracker never writes to game files.
 
 Handles index types 1 and 2 (7.1 and 7.2) and QFS/RefPack-compressed resources, by the game's own loader's rules
-(research G8, from the decompiled game; the README's "How the game opens a package" has them in plain words):
+(research G8, from the decompiled game; docs/TECHNICAL.md's "How the game opens a package" has them in plain words):
 - the header is checked as the game checks it (version, where the index and the spare-space list sit, how many of
   each), and a package the game refuses is refused here too;
 - 24-byte index entries only for index type 2, 20-byte for type 1; 0.x and 1.0 packages always use 20 bytes;

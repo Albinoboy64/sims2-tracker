@@ -117,8 +117,8 @@ class RoomScan(unittest.TestCase):
         self.assertEqual(roomscan.proposal(house, SIZES)["template"], [40, 30])
 
     def test_refused(self):
-        for data, why in ((b"{", "isn't a room scan saved as JSON"), (b"[]", "knows"), (json.dumps({"walls": []}).encode(), "no walls"),
-                          (room(walls="x"), "knows"), (room(walls=[{"dimensions": [1, 2], "transform": []}]), "no size"),
+        for data, why in ((b"{", "isn't a room scan saved as JSON"), (b"[]", "can read"), (json.dumps({"walls": []}).encode(), "no walls"),
+                          (room(walls="x"), "can read"), (room(walls=[{"dimensions": [1, 2], "transform": []}]), "no size"),
                           (room(walls=[{"dimensions": [1, 2, 3], "transform": [1, 2]}]), "no position"),
                           (room(walls=[part(500, 0, 4, 0)]), "further away or bigger"), (room(walls=[part(1, 0, float("inf"), 0)]), "numbers"),
                           (b"x" * (roomscan.MAX_BYTES + 1), "too big"), (room(objects=[part(1, 1, 1, 0)] * 501), "more objects"),

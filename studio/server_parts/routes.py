@@ -239,7 +239,7 @@ def handle_get(h, path, qs):
                 try:
                     spec = _photo_spec(json.loads(qs.get("spec", ["{}"])[0][:16000]))   # (Phase 4b: room for an extra shape)
                 except (ValueError, RecursionError):
-                    raise Bad("that photo Sim isn't what Studio writes") from None
+                    raise Bad("that photo Sim is damaged") from None
             if spec and _finder(h).trial and (spec.get("style") or spec.get("outfit")):   # (Phase 4b, 2c: one being tried on)
                 tr = trial_for(h, planner, game)
                 if tr and (spec.get("style") in tr["keys"] or spec.get("outfit") in tr["keys"]):
@@ -688,19 +688,19 @@ def handle_post(h, path, body):
         if path == "/api/studio/photo/fit":
             rows, deltas = body.get("rows"), body.get("d")
             if body.get("sex") not in ("f", "m") or not isinstance(rows, list) or not isinstance(deltas, list) or not 10 <= len(rows) == len(deltas) <= 600:
-                raise Bad("those face points aren't what Studio sends")
+                raise Bad("those face points didn't arrive properly")
             planner = h._get_planner()
             if not h._planner_ready(planner):
                 return h._send(200, {"error": "The game's 3D files aren't read yet."})
             ws = body.get("w")   # (0.67, B1: how much each point counts, 0..1; a smiling mouth counts for less)
             if ws is not None and not (isinstance(ws, list) and len(ws) == len(rows)):
-                raise Bad("those face points aren't what Studio sends")
+                raise Bad("those face points didn't arrive properly")
             ws = [_num(x, 0, 1) for x in ws] if ws is not None else None
             rep = {}
             if PHOTO_GAME_MODEL:
                 aim = body.get("aim")   # (0.67a: the learned mapping's guess, each slider held towards it; measuring for now)
                 if aim is not None and not (isinstance(aim, dict) and len(aim) <= 200 and all(isinstance(k, str) and re.fullmatch(SLIDER, k) for k in aim)):
-                    raise Bad("those face points aren't what Studio sends")
+                    raise Bad("those face points didn't arrive properly")
                 aim = {k: _num(v, -SLIDER_LIMIT, SLIDER_LIMIT) for k, v in aim.items()} if aim else None
                 fit = photo_fit(planner, body["sex"], rows, deltas, _num(body.get("wz", 0.3), 0, 1), _num(body.get("strength", 1), 0, 2),
                                 _num(body.get("limit", 1), 0.5, SLIDER_LIMIT), _num(body.get("templates", 0), 0, 100), weights=ws, report=rep,
@@ -713,7 +713,7 @@ def handle_post(h, path, body):
         if path == "/api/studio/photo/extra":   # (Phase 4b, 2b: the extra shape beyond the sliders, one round)
             rows, deltas, xs = body.get("rows"), body.get("d"), body.get("xs")
             if body.get("sex") not in ("f", "m") or not isinstance(rows, list) or not isinstance(deltas, list) or not 10 <= len(rows) == len(deltas) <= EXTRA_PLACES:
-                raise Bad("those face points aren't what Studio sends")
+                raise Bad("those face points didn't arrive properly")
             planner = h._get_planner()
             if not h._planner_ready(planner):
                 return h._send(200, {"error": "The game's 3D files aren't read yet."})

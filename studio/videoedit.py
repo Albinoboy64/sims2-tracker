@@ -53,7 +53,7 @@ def _bad(what):
 
 def _obj(v, keys, what):
     if not isinstance(v, dict) or any(not isinstance(k, str) or k not in keys for k in v):
-        _bad(f"the video's {what} isn't what Studio writes")
+        _bad(f"the video's {what} is damaged")
     return v
 
 
@@ -61,7 +61,7 @@ def _num(v, lo, hi, what, default=None):
     if v is None and default is not None:
         return default
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not lo <= v <= hi:
-        _bad(f"the video's {what} isn't what Studio writes")
+        _bad(f"the video's {what} is damaged")
     return round(float(v), 3)
 
 
@@ -69,7 +69,7 @@ def _txt(v, n, what, pat=None, default=""):
     if v is None:
         return default
     if not isinstance(v, str) or len(v) > n or re.search(r"[\x00-\x1f\x7f]", v) or (pat and not re.fullmatch(pat, v)):
-        _bad(f"the video's {what} isn't what Studio writes")
+        _bad(f"the video's {what} is damaged")
     return v
 
 
@@ -77,7 +77,7 @@ def _pick(v, allowed, what, default):
     if v is None:
         return default
     if v not in allowed:
-        _bad(f"the video's {what} isn't what Studio writes")
+        _bad(f"the video's {what} is damaged")
     return v
 
 
@@ -113,11 +113,11 @@ def _clip(c):
     out = {"id": _txt(c.get("id"), 8, "clip", CLIP_ID.pattern) or _bad("a clip in the video has no ID"), "kind": kind, "m": m,
            "name": _txt(c.get("name"), 120, "clip's name"), "len": length, "in": a, "out": b, "join": _join(c.get("join")),
            "cam": _pick(c.get("cam"), CAMS, "camera move", "none"), "vol": _num(c.get("vol"), 0, 1, "clip's volume", 1.0),
-           "sound": bool(c.get("sound")) if isinstance(c.get("sound"), bool) or c.get("sound") is None else _bad("the video's clip isn't what Studio writes")}
+           "sound": bool(c.get("sound")) if isinstance(c.get("sound"), bool) or c.get("sound") is None else _bad("the video's clip is damaged")}
     if c.get("camFrom") is not None or c.get("camTo") is not None:   # (8.37: a split clip's share of its camera move)
         f0, f1 = _num(c.get("camFrom"), 0, 1, "camera move", 0.0), _num(c.get("camTo"), 0, 1, "camera move", 1.0)
         if f1 < f0:
-            _bad("the video's camera move isn't what Studio writes")
+            _bad("the video's camera move is damaged")
         out.update({"camFrom": f0, "camTo": f1})
     if kind == "card":
         out.update({"text": _txt(c.get("text"), 120, "title"), "text2": _txt(c.get("text2"), 120, "title"),
@@ -152,10 +152,10 @@ def check_project(p):
     p = _obj(p, ("v", "name", "join", "start", "end", "size", "clips", "titles", "sounds"), "layout")
     if p.get("v") != 1 or isinstance(p.get("v"), bool):
         _bad("this video was made by a newer Studio" if isinstance(p.get("v"), int) and not isinstance(p.get("v"), bool) and p["v"] > 1
-             else "the video isn't what Studio writes")
+             else "the video is damaged")
     clips, titles, sounds = p.get("clips") or [], p.get("titles") or [], p.get("sounds") or []
     if not all(isinstance(x, list) for x in (clips, titles, sounds)):
-        _bad("the video isn't what Studio writes")
+        _bad("the video is damaged")
     if len(clips) > MAX_CLIPS or len(titles) > MAX_TITLES or len(sounds) > MAX_SOUNDS:
         _bad("the video has too many clips, titles or sounds")
     out = {"v": 1, "name": _txt(p.get("name"), NAME_LEN, "name").strip(), "join": _join(p.get("join")),
@@ -186,11 +186,11 @@ def _safe_name(name):
 
 def _b64(data, limit):
     if not isinstance(data, str) or len(data) > limit * 4 // 3 + 8:
-        _bad("that piece isn't what Studio sends")
+        _bad("that piece didn't arrive properly")
     try:
         return base64.b64decode(data, validate=True)
     except ValueError:
-        _bad("that piece isn't what Studio sends")
+        _bad("that piece didn't arrive properly")
 
 
 class Edits:
@@ -352,12 +352,12 @@ class Edits:
                     f.write(raw)
             elif op == "patch":
                 if not isinstance(at, int) or isinstance(at, bool) or not 0 <= at <= 4096 or len(raw) > 64 or at + len(raw) > size:
-                    _bad("that piece isn't what Studio sends")
+                    _bad("that piece didn't arrive properly")
                 with open(part, "r+b") as f:
                     f.seek(at)
                     f.write(raw)
             else:
-                _bad("that isn't something Studio asks")
+                _bad("that isn't something Studio can do")
             return {"size": os.path.getsize(part)}
 
     def save_scene(self, vid, m, scene):
@@ -391,7 +391,7 @@ class Edits:
         d = self._dir(vid)
         if kept is not None:
             if not isinstance(kept, str) or not ID.fullmatch(kept):
-                _bad("that picture isn't one Studio knows")
+                _bad("that picture can't be found")
             src = os.path.join(self.studio, "pictures", kept + ".jpg")
             if not os.path.isfile(src):
                 _bad("that picture isn't there any more")
@@ -469,7 +469,7 @@ class Edits:
         raw = _b64(body.get("data"), MAX_PIECE) if op in ("start", "add", "patch") else b""
         state = body.get("state")
         if state is not None and (not isinstance(state, dict) or not musicvideo.shape_ok(state)):
-            _bad("that piece of the video isn't what Studio sends")
+            _bad("that piece of the video didn't arrive properly")
         with _lock:
             if op == "start":
                 try:
@@ -492,7 +492,7 @@ class Edits:
                         f.write(raw)
                 else:
                     if not isinstance(at, int) or isinstance(at, bool) or not 0 <= at <= 4096 or len(raw) > 64 or at + len(raw) > size:
-                        _bad("that piece of the video isn't what Studio sends")
+                        _bad("that piece of the video didn't arrive properly")
                     with open(p, "r+b") as f:
                         f.seek(at)
                         f.write(raw)
@@ -515,7 +515,7 @@ class Edits:
                     pass
                 return {"file": name}
             else:
-                _bad("that isn't something Studio asks")
+                _bad("that isn't something Studio can do")
             if state is not None:
                 safefile.write_bytes(os.path.join(d, "out.json"), json.dumps(state, separators=(",", ":")).encode("utf-8"))
             return {"size": os.path.getsize(p)}
@@ -567,7 +567,7 @@ class Edits:
     def for_sim(self, hood, guid):
         """The made videos one Sim is in, newest first: [{id, name, at, file}]."""
         if not isinstance(guid, str) or not re.fullmatch(r"[0-9a-f]{8}", guid) or not isinstance(hood, str) or not hood:
-            _bad("that Sim isn't one Studio knows")
+            _bad("that Sim can't be found")
         off = {(x["id"], x.get("guid"), x.get("hood")) for x in self._off()}
         out = []
         for v in self.list():
@@ -585,7 +585,7 @@ class Edits:
         """Takes a made video off one Sim's page; returns what Undo needs."""
         self._dir(vid)
         if not isinstance(guid, str) or not re.fullmatch(r"[0-9a-f]{8}", guid) or not isinstance(hood, str) or not 0 < len(hood) <= 200:
-            _bad("that Sim isn't one Studio knows")
+            _bad("that Sim can't be found")
         with _lock:
             off = self._off(strict=True)
             if not any(x["id"] == vid and x.get("guid") == guid and x.get("hood") == hood for x in off):

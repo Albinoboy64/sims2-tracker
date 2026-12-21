@@ -21,7 +21,7 @@ def _text(v, n, pattern=None):
     if v is None:
         return ""
     if not isinstance(v, str) or len(v) > n or (pattern and v and not re.fullmatch(pattern, v)):
-        raise Bad("some text in the scene isn't what Studio writes")
+        raise Bad("some text in the scene is damaged")
     return v
 
 
@@ -35,7 +35,7 @@ def _flag(v):
 
 def _dict(v, keys, what):
     if not isinstance(v, dict):
-        raise Bad(f"the scene's {what} isn't what Studio writes")
+        raise Bad(f"the scene's {what} is damaged")
     extra = set(v) - set(keys)
     if extra:
         raise Bad(f"the scene's {what} has something Studio doesn't know ({sorted(extra)[0][:30]})")
@@ -56,9 +56,9 @@ def _pose(v):
     v = _dict(v, ("q", "t"), "poses")
     q, t = v.get("q"), v.get("t")
     if not isinstance(q, list) or not isinstance(t, list) or len(q) != len(t) or not 0 < len(q) <= MAX_BONES:
-        raise Bad("a pose in the scene isn't what Studio writes")
+        raise Bad("a pose in the scene is damaged")
     if any(not isinstance(r, list) or len(r) != 4 for r in q) or any(not isinstance(r, list) or len(r) != 3 for r in t):
-        raise Bad("a pose in the scene isn't what Studio writes")
+        raise Bad("a pose in the scene is damaged")
     return {"q": [[_num(c, -2, 2) for c in r] for r in q], "t": [[_num(c, -100, 100) for c in r] for r in t]}
 
 
@@ -80,7 +80,7 @@ def _cas_camera(v):
         return None
     v = _dict(v, ("age", "d"), "camera")
     if v.get("age") not in ("Adult", "Teen", "Child", "Toddler"):
-        raise Bad("the scene's camera isn't what Studio writes")
+        raise Bad("the scene's camera is damaged")
     return {"age": v["age"], "d": _num(v.get("d"), 0.3, 1.0)}
 SCENE_KEYS = ("v", "name", "hood", "sims", "items", "camera", "backdrop", "pair", "couple", "guide", "grid", "points", "light", "weather", "free", "noshadows", "room", "timeline", "fx", "captions", "camkeys", "lot", "camtrack", "lighttrack", "music", "refvideo")
 
@@ -90,7 +90,7 @@ def _face(v):
     if v is None:
         return {}
     if not isinstance(v, dict) or len(v) > 40:
-        raise Bad("a Sim's face in the scene isn't what Studio writes")
+        raise Bad("a Sim's face in the scene is damaged")
     return {_text(k, 40, WORD): _num(x, -1, 1) for k, x in v.items()}
 
 
@@ -149,7 +149,7 @@ def check_scene(s):
     cam = _dict(s.get("camera") or {}, CAMERA_KEYS, "camera")
     pan = cam.get("pan", [0, 0])
     if not isinstance(pan, list) or len(pan) != 2:
-        raise Bad("the scene's camera isn't what Studio writes")
+        raise Bad("the scene's camera is damaged")
     return {"v": 1, "name": _text(s.get("name"), NAME_LEN).strip(), "hood": _text(s.get("hood"), 200, r"[^\x00-\x1f]*"),
             "sims": out_sims, "items": out_items,
             "camera": {"yaw": _num(cam.get("yaw", 0), -10, 10), "pitch": _num(cam.get("pitch", 0), -90, 90),
@@ -174,7 +174,7 @@ def _keys(v):
     if v is None:
         return []
     if not isinstance(v, list) or len(v) > MAX_KEYS:
-        raise Bad("a Sim's poses on the timeline aren't what Studio writes")
+        raise Bad("a Sim's poses on the timeline are damaged")
     out = []
     for k in v:
         k = _dict(k, ("at", "q", "t", "place"), "timeline poses")
@@ -195,7 +195,7 @@ def _fx(v):
     v = _dict(v, ("look", "bloom", "vignette", "grain", "letterbox"), "camera effects")
     look = v.get("look") or ""
     if look not in FX_LOOKS:
-        raise Bad("the scene's camera effects aren't what Studio writes")
+        raise Bad("the scene's camera effects are damaged")
     return {"look": look, **{k: _flag(v.get(k)) for k in ("bloom", "vignette", "grain", "letterbox")}}
 
 
@@ -211,7 +211,7 @@ def _captions(v, sims):
         kind = c.get("kind") or "caption"
         who = _text(c.get("who"), 16, GUID)
         if kind not in ("caption", "speech", "thought"):
-            raise Bad("a caption in the scene isn't what Studio writes")
+            raise Bad("a caption in the scene is damaged")
         if who not in guids:
             who = ""   # (a Sim no longer in the scene: the bubble points at no one, and the scene still saves)
         out.append({"id": _text(c.get("id"), 16, r"[0-9a-f]{1,16}") or _bad("a caption has no ID"), "kind": kind,
@@ -232,7 +232,7 @@ def _camkeys(v):
         cam = _dict(k.get("camera") or {}, CAMERA_KEYS, "camera points")
         pan = cam.get("pan", [0, 0])
         if not isinstance(pan, list) or len(pan) != 2:
-            raise Bad("a camera point isn't what Studio writes")
+            raise Bad("a camera point is damaged")
         out.append({"at": _num(k.get("at"), 0, 60), "camera": {"yaw": _num(cam.get("yaw", 0), -10, 10), "pitch": _num(cam.get("pitch", 0), -90, 90),
                     "zoom": _num(cam.get("zoom", 1), 0.01, 100), "lift": _num(cam.get("lift", 0), -100, 100), "pan": [_num(pan[0], -1000, 1000), _num(pan[1], -1000, 1000)]}})
     return sorted(out, key=lambda k: k["at"])
@@ -254,18 +254,18 @@ def _motion(v):
     bones = v.get("bones")
     if fps not in (10, 12, 15, 20, 24, 25, 30) or not isinstance(bones, list) or not 1 <= len(bones) <= 48 or \
             len(set(map(str, bones))) != len(bones) or any(not isinstance(b, str) or not re.fullmatch(MOTION_BONE, b) for b in bones):
-        raise Bad("the scene's copied movement isn't what Studio writes")
+        raise Bad("the scene's copied movement is damaged")
     q, lift, turn = v.get("q"), v.get("lift"), v.get("turn")
     if not isinstance(lift, list) or not isinstance(turn, list) or not isinstance(q, list):
-        raise Bad("the scene's copied movement isn't what Studio writes")
+        raise Bad("the scene's copied movement is damaged")
     frames = len(lift)
     if not 2 <= frames <= MAX_MOTION_SECONDS * fps or len(turn) != frames or len(q) != frames * len(bones) * 4:
-        raise Bad("the scene's copied movement isn't what Studio writes")
+        raise Bad("the scene's copied movement is damaged")
     # (0.27) x, y: how far the body has travelled across the floor since the start (mm, up to 100 m), when planted
     # feet carry it
     x, y = v.get("x"), v.get("y")
     if (x is None) != (y is None) or (x is not None and (not isinstance(x, list) or not isinstance(y, list) or len(x) != frames or len(y) != frames)):
-        raise Bad("the scene's copied movement isn't what Studio writes")
+        raise Bad("the scene's copied movement is damaged")
     for arr, lim in ((q, 10000), (lift, 3000), (turn, 63000), (x or [], 100000), (y or [], 100000)):
         if any(isinstance(n, bool) or not isinstance(n, int) or not -lim <= n <= lim for n in arr):
             raise Bad("a number in the scene's copied movement is out of range")
@@ -279,13 +279,13 @@ def _motion(v):
     # (1.05) style: "game" for a movement copied in the Sims' style (it joins the next as the game fades its clips)
     if v.get("style") is not None:
         if v.get("style") != "game":
-            raise Bad("the scene's copied movement isn't what Studio writes")
+            raise Bad("the scene's copied movement is damaged")
         out["style"] = "game"
     # (0.55) cuts: the frames where a new shot starts, rising, so playback doesn't blend across them
     cuts = v.get("cuts")
     if cuts is not None:
         if not isinstance(cuts, list) or len(cuts) > 400 or any(isinstance(c, bool) or not isinstance(c, int) or not 0 < c < frames for c in cuts)                 or any(b <= a for a, b in zip(cuts, cuts[1:])):
-            raise Bad("the scene's copied movement isn't what Studio writes")
+            raise Bad("the scene's copied movement is damaged")
         if cuts:
             out["cuts"] = list(cuts)
     # (0.28) face: the face's movements copied too, {names: up to 16 face shapes, v: each frame's values x 1000}
@@ -300,7 +300,7 @@ def _motion(v):
             and isinstance(vals, list) and len(vals) == frames * len(names) \
             and all(not isinstance(n, bool) and isinstance(n, int) and -3000 <= n <= 3000 for n in vals)
         if not ok:
-            raise Bad("the scene's copied face isn't what Studio writes")
+            raise Bad("the scene's copied face is damaged")
         out["face"] = {"names": list(names), "v": list(vals)}
     return out
 
@@ -323,7 +323,7 @@ def _sim_sound(v):
     v = _dict(v, ("src", "at", "lips", "name"), "sounds")
     src = _text(v.get("src"), 80, r"game:[a-z0-9_.-]{1,60}:[0-9a-f]{8}|own:[0-9a-f]{16}|voice:[a-z]{1,3}:[a-z]{2,10}:[0-9]{1,2}:[0-9]{1,9}")
     if not src:
-        raise Bad("a Sim's sound in the scene isn't what Studio writes")
+        raise Bad("a Sim's sound in the scene is damaged")
     return {"src": src, "at": _num(v.get("at", 0), 0, 60), "lips": _flag(v.get("lips", True)), "name": _text(v.get("name"), 120)}
 
 
@@ -335,7 +335,7 @@ def _music(v):
     v = _dict(v, ("src", "at", "vol", "name"), "music")
     src = _text(v.get("src"), 80, r"game:[a-z0-9_.-]{1,60}:[0-9a-f]{8}|own:[0-9a-f]{16}|radio:[0-9a-f]{16}")
     if not src:
-        raise Bad("the scene's music isn't what Studio writes")
+        raise Bad("the scene's music is damaged")
     return {"src": src, "at": _num(v.get("at", 0), 0, 60), "vol": _num(v.get("vol", 0.8), 0, 1), "name": _text(v.get("name"), 120)}
 
 
@@ -349,7 +349,7 @@ def _refvideo(v, sims):
     vid = _text(v.get("id"), 16, r"[0-9a-f]{16}")
     who = v.get("who") or []
     if not isinstance(who, list) or len(who) > 16 or not all(isinstance(g, str) and re.fullmatch(GUID, g) for g in who):
-        raise Bad("the scene's video isn't what Studio writes")
+        raise Bad("the scene's video is damaged")
     if not vid:
         return None
     have = {x["guid"] for x in sims}
@@ -382,7 +382,7 @@ def _kid(v):
            "firstborn": _text(v.get("firstborn"), 8, r"[0-9a-f]{8}"), "k": _text(v.get("k"), 3, r"[kt]\d{1,2}"),
            "ha": _text(v.get("ha"), 200, r"[^\x00-\x1f]*"), "hb": _text(v.get("hb"), 200, r"[^\x00-\x1f]*")}   # (0.22: each parent's neighbourhood)
     if not out["a"] or not out["b"] or not out["k"]:
-        raise Bad("a child in the scene isn't what Studio writes")
+        raise Bad("a child in the scene is damaged")
     for k in ("ha", "hb"):   # (only when a parent is from another neighbourhood than the scene's)
         if not out[k]:
             del out[k]
@@ -397,13 +397,13 @@ def _camtrack(v):
     v = _dict(v, ("at", "fps", "pitch", "yaw", "zoom", "px", "py", "lift", "name"), "copied camera")
     fps = v.get("fps")
     if fps not in (10, 12, 15, 20, 24, 25, 30):
-        raise Bad("the scene's copied camera isn't what Studio writes")
+        raise Bad("the scene's copied camera is damaged")
     lists = {k: v.get(k) for k in ("yaw", "zoom", "px", "py", "lift")}
     if any(not isinstance(x, list) for x in lists.values()):
-        raise Bad("the scene's copied camera isn't what Studio writes")
+        raise Bad("the scene's copied camera is damaged")
     n = len(lists["zoom"])
     if not 2 <= n <= MAX_MOTION_SECONDS * fps or any(len(x) != n for x in lists.values()):
-        raise Bad("the scene's copied camera isn't what Studio writes")
+        raise Bad("the scene's copied camera is damaged")
     lim = {"yaw": (-100, 100), "zoom": (0.05, 20), "px": (-1000, 1000), "py": (-1000, 1000), "lift": (-100, 100)}
     out = {k: [_num(x, *lim[k]) for x in arr] for k, arr in lists.items()}
     return dict(out, at=_num(v.get("at", 0), 0, 60), fps=fps, pitch=_num(v.get("pitch", 0), -90, 90), name=_text(v.get("name"), 120))
@@ -415,7 +415,7 @@ def _more(v, first):
     if v is None or v == []:
         return None
     if not isinstance(v, list) or not first or len(v) > 7:
-        raise Bad("the scene's movements one after another aren't what Studio writes")
+        raise Bad("the scene's movements one after another are damaged")
     return [_motion(m) for m in v]
 
 
@@ -427,7 +427,7 @@ def _lighttrack(v):
     v = _dict(v, ("at", "fps", "v"), "copied lighting")
     fps, vals = v.get("fps"), v.get("v")
     if fps not in (10, 12, 15, 20, 24, 25, 30) or not isinstance(vals, list) or not vals or len(vals) % 9 or len(vals) > 9 * MAX_MOTION_SECONDS * fps:
-        raise Bad("the scene's copied lighting isn't what Studio writes")
+        raise Bad("the scene's copied lighting is damaged")
     out = [_num(x, -1, 1) if k % 9 < 3 else _num(x, 0, 3) for k, x in enumerate(vals)]
     return {"at": _num(v.get("at", 0), 0, 60), "fps": fps, "v": out}
 
@@ -464,18 +464,18 @@ def _lot_ref(v):
         made = _dict(v["made"], ("kind", "width", "depth", "name", "description", "plan", "key"), "lot")
         if not isinstance(made.get("key"), str) or not re.fullmatch(r"[0-9a-z]{4,24}", made["key"]) or "plan" not in made \
                 or v.get("where", "front") not in LOT_WHERE:
-            raise Bad("the scene's lot isn't what Studio writes")
+            raise Bad("the scene's lot is damaged")
         try:
             _lot_ask(made)
         except Bad:
-            raise Bad("the scene's lot isn't what Studio writes") from None
+            raise Bad("the scene's lot is damaged") from None
         out = {"made": made, "name": _text(v.get("name"), 120), "where": v.get("where", "front"), "turn": _num(v.get("turn", 0), -100, 100)}
         walls = _text(v.get("walls"), 8, "|".join(LOT_WALLS))
         return dict(out, walls=walls) if walls else out
     v = _dict(v, ("id", "name", "where", "turn", "things", "at", "level", "walls", "top", "gone"), "lot")
     lid = v.get("id")
     if isinstance(lid, bool) or not isinstance(lid, int) or not 0 <= lid <= 99999 or v.get("where", "front") not in LOT_WHERE:
-        raise Bad("the scene's lot isn't what Studio writes")
+        raise Bad("the scene's lot is damaged")
     out = {"id": lid, "name": _text(v.get("name"), 120), "where": v.get("where", "front"), "turn": _num(v.get("turn", 0), -100, 100)}
     if _flag(v.get("things")):
         out["things"] = True
@@ -484,13 +484,13 @@ def _lot_ref(v):
     at = v.get("at")
     if at is not None:
         if not isinstance(at, list) or len(at) != 2:
-            raise Bad("the scene's lot isn't what Studio writes")
+            raise Bad("the scene's lot is damaged")
         out["at"] = [_num(at[0], -LOT_REACH, LOT_REACH), _num(at[1], -LOT_REACH, LOT_REACH)]
     for k in ("level", "top"):
         n = v.get(k)
         if n is not None:
             if isinstance(n, bool) or not isinstance(n, int) or not 0 <= n < LOT_LEVELS_MAX:
-                raise Bad("the scene's lot isn't what Studio writes")
+                raise Bad("the scene's lot is damaged")
             if n:
                 out[k] = n
     walls = _text(v.get("walls"), 8, "|".join(LOT_WALLS))
@@ -499,7 +499,7 @@ def _lot_ref(v):
     gone = v.get("gone")
     if gone is not None:
         if not isinstance(gone, list) or len(gone) > LOT_GONE_MAX or not all(isinstance(n, int) and not isinstance(n, bool) and 0 <= n < 100000 for n in gone):
-            raise Bad("the scene's lot isn't what Studio writes")
+            raise Bad("the scene's lot is damaged")
         if gone:
             out["gone"] = sorted(set(gone))
     return out
@@ -512,7 +512,7 @@ def _room(v):
     v = _dict(v, ("floor", "wall"), "room")
     out = {"floor": _text(v.get("floor"), 80, r"floor_[a-z0-9_]+"), "wall": _text(v.get("wall"), 80, r"wall_[a-z0-9_]+")}
     if not out["floor"] or not out["wall"]:
-        raise Bad("the scene's room isn't what Studio writes")
+        raise Bad("the scene's room is damaged")
     return out
 
 
@@ -533,7 +533,7 @@ class Scenes:
 
     def _path(self, sid):
         if not isinstance(sid, str) or not re.fullmatch(r"[0-9a-f]{16}", sid):
-            raise Bad("that saved scene isn't one Studio knows")
+            raise Bad("that saved scene can't be found")
         return os.path.join(self.dir, sid + ".json")
 
     @staticmethod
@@ -661,7 +661,7 @@ class Scenes:
 
     def unsaved_forget(self, at):
         if isinstance(at, bool) or not isinstance(at, int):
-            raise Bad("that unsaved scene isn't one Studio knows")
+            raise Bad("that unsaved scene can't be found")
         with _lock:
             keep = [x for x in self._unsaved() if x["at"] != at]
             os.makedirs(self.root, exist_ok=True)
@@ -765,7 +765,7 @@ class Scenes:
 
     def picture(self, pid):
         if not isinstance(pid, str) or not re.fullmatch(r"[0-9a-f]{16}", pid):
-            raise Bad("that picture isn't one Studio knows")
+            raise Bad("that picture can't be found")
         try:
             with open(os.path.join(self.root, "pictures", pid + ".jpg"), "rb") as f:
                 return f.read(self.MAX_PICTURE + 1)
@@ -804,9 +804,9 @@ class Scenes:
     def keep(self, b64, guids, hood, scene=None):
         """(0.34: scene, the saved scene it came from, if it was saved, so its Sims' pages can open it again)"""
         if scene is not None and not (isinstance(scene, str) and re.fullmatch(r"[0-9a-f]{16}", scene)):
-            raise Bad("that scene isn't one Studio knows")
+            raise Bad("that scene can't be found")
         if not isinstance(guids, list) or not 0 < len(guids) <= 64 or not all(isinstance(g, str) and re.fullmatch(r"[0-9a-f]{8}", g) for g in guids):
-            raise Bad("those Sims aren't ones Studio knows")
+            raise Bad("those Sims can't be found")
         hood = _text(hood, 200, r"[^\x00-\x1f]*")
         pid = self.save_picture(b64)["id"]
         with _lock:
@@ -823,14 +823,14 @@ class Scenes:
 
     def kept(self, hood, guid):
         if not re.fullmatch(r"[0-9a-f]{8}", guid or ""):
-            raise Bad("that Sim isn't one Studio knows")
+            raise Bad("that Sim can't be found")
         return {"kept": [k for k in self._kept() if k.get("hood") == hood and guid in (k.get("guids") or [])]}
 
     def unkeep(self, pid, guid, hood=None):
         """Takes a kept picture off one Sim's page (off everyone's when it was only theirs); returns it, for Undo.
         hood (0.22): only that neighbourhood's entry (a Sim with the same ID elsewhere keeps theirs)."""
         if not isinstance(pid, str) or not re.fullmatch(r"[0-9a-f]{16}", pid) or not re.fullmatch(r"[0-9a-f]{8}", guid or ""):
-            raise Bad("that picture isn't one Studio knows")
+            raise Bad("that picture can't be found")
         with _lock:
             kept, was = self._kept(strict=True), None
             for k in kept:
@@ -846,12 +846,12 @@ class Scenes:
     def rekeep(self, entry):
         """Undo of unkeep: the Sim back on that picture's list."""
         if not isinstance(entry, dict):
-            raise Bad("that picture isn't one Studio knows")
+            raise Bad("that picture can't be found")
         pid, guids, hood = entry.get("id"), entry.get("guids"), entry.get("hood")
         if not isinstance(pid, str) or not re.fullmatch(r"[0-9a-f]{16}", pid) or not os.path.isfile(os.path.join(self.root, "pictures", pid + ".jpg")):
             raise Bad("that picture isn't there any more")
         if not isinstance(guids, list) or not all(isinstance(g, str) and re.fullmatch(r"[0-9a-f]{8}", g) for g in guids) or not guids:
-            raise Bad("those Sims aren't ones Studio knows")
+            raise Bad("those Sims can't be found")
         with _lock:
             kept = self._kept(strict=True)
             have = next((k for k in kept if k["id"] == pid and k.get("hood") == hood), None)
@@ -909,7 +909,7 @@ class Scenes:
     def own_sound(self, sid):
         from studio import sound
         if not isinstance(sid, str) or not re.fullmatch(r"[0-9a-f]{16}", sid):
-            raise Bad("that sound isn't one Studio knows")
+            raise Bad("that sound can't be found")
         x = next((x for x in self.sounds()["sounds"] if x["id"] == sid), None)
         ext = x and x.get("ext")
         ctype = next((t for e, t, _ in sound.OWN_TYPES if e == ext), None)
@@ -1020,7 +1020,7 @@ class Scenes:
     def save_photo_sim(self, spec, pid=None):
         spec = _photo_spec(spec)
         if pid is not None and not (isinstance(pid, str) and re.fullmatch(r"[0-9a-f]{16}", pid)):
-            raise Bad("that photo Sim isn't one Studio knows")
+            raise Bad("that photo Sim can't be found")
         with _lock:
             have = self._photo_file(strict=True)
             same = lambda x: isinstance(x, dict) and pid is not None and x.get("id") == pid
@@ -1071,10 +1071,10 @@ class Scenes:
         p = _dict(p, ("id", "name", "bones", "pose"), "pose")
         bones = p.get("bones")
         if not isinstance(bones, list) or not 0 < len(bones) <= MAX_BONES or not all(isinstance(b, str) and re.fullmatch(r"[A-Za-z0-9_]{1,40}", b) for b in bones):
-            raise Bad("that pose isn't what Studio writes")
+            raise Bad("that pose is damaged")
         pose = _pose(p.get("pose"))
         if len(pose["q"]) != len(bones):
-            raise Bad("that pose isn't what Studio writes")
+            raise Bad("that pose is damaged")
         name = _text(p.get("name"), NAME_LEN).strip()
         if not name:
             raise Bad("give the pose a name")
@@ -1082,7 +1082,7 @@ class Scenes:
 
     def save_pose(self, p):
         if not isinstance(p, dict):
-            raise Bad("that pose isn't what Studio writes")
+            raise Bad("that pose is damaged")
         p = self._check_pose({**p, "id": secrets.token_hex(8)})
         with _lock:
             os.makedirs(self.root, exist_ok=True)

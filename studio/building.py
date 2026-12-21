@@ -254,10 +254,10 @@ def _proposal(building, sizes, kind, turn, quiet=False, ground=None, scale=1.0):
     if abs(_area(outline)) < SMALLEST:
         raise Bad("that building is too small to build")
     if not isinstance(turn, int) or isinstance(turn, bool) or not 0 <= turn <= 3:
-        raise Bad("the turn isn't one the Lot maker knows")
+        raise Bad("the Lot maker can't turn it that way")
     a = lined_up(outline)
     if scale not in SCALES:
-        raise Bad("the room size isn't one the Lot maker knows")
+        raise Bad("the Lot maker doesn't have that room size")
     rings = [[(x * scale, y * scale) for x, y in _turned(r, a, turn)] for r in [outline] + holes]   # (r26: in tiles)
     tiles, w, d, match = tiles_of(rings)
     if len(tiles) < 4:

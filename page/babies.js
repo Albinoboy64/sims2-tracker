@@ -387,7 +387,7 @@ function babyFactsHtml(a, b) {
     const pets = petsOf(f).length, n = f.members.map(g => sims.get(g)).filter(m => m && !m.dead && !m.gone).length + pets;
     facts.push(`<li data-fam-room="${x.family_id}"><b>Room in the ${esc(f.name)} household:</b> ${n} of 8${pets ? ` (${pets} pet${pets > 1 ? "s" : ""} count too)` : " Sims"}${n >= 8 ? ". It's full, so a baby or adoption isn't possible until someone moves out" : `, with room for ${8 - n} more`}</li>`);
   }
-  // the game's own birth rules (decoded from its program; see the README)
+  // the game's own birth rules (decoded from its program; see docs/TECHNICAL.md)
   const mum = [a, b].find(x => x.gender === "Female");
   const fam = mum && mum.family_id != null ? famById(mum.family_id) : null;
   const size = fam ? fam.members.map(g => sims.get(g)).filter(m => m && !m.dead && !m.gone).length : null;   // (pets aren't in the Sims list)

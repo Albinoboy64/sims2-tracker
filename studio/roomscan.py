@@ -83,16 +83,16 @@ def read(data):
     except (ValueError, UnicodeDecodeError, RecursionError):   # (absurdly nested: readiness review)
         raise Bad("this isn't a room scan saved as JSON") from None
     if not isinstance(top, dict):
-        raise Bad("this isn't a room scan the Lot maker knows")
+        raise Bad("this isn't a room scan the Lot maker can read")
     rooms = [top] if "walls" in top else top.get("rooms") if isinstance(top.get("rooms"), list) else None
     if not rooms or not all(isinstance(r, dict) for r in rooms):
-        raise Bad("this isn't a room scan the Lot maker knows: it has no walls")
+        raise Bad("this isn't a room scan the Lot maker can read: it has no walls")
     out = {k: [] for k in ("walls", "doors", "windows", "openings", "objects")}
     for r in rooms:
         for k in out:
             parts = r.get(k, [])
             if not isinstance(parts, list):
-                raise Bad("this isn't a room scan the Lot maker knows")
+                raise Bad("this isn't a room scan the Lot maker can read")
             out[k] += [_part(p, k) for p in parts]
             if len(out[k]) > MOST:
                 raise Bad(f"the scan has more {k} than the Lot maker takes ({MOST})")
@@ -113,7 +113,7 @@ def plan(scan, scale=1.0):
     "lined_up": degrees, "storeys": how many the scan has}. scale: tiles a metre (building.SCALES; r26: the game's
     rooms are about 1.5 times real ones)."""
     if scale not in building.SCALES:
-        raise Bad("the room size isn't one the Lot maker knows")
+        raise Bad("the Lot maker doesn't have that room size")
     low = min(p["story"] for p in scan["walls"])
     on = lambda k: [p for p in scan[k] if p["story"] == low]
     walls = on("walls")
