@@ -16,6 +16,7 @@ fetch_area() asks the public Overpass API for the buildings around a point. Noth
 tests never do: it's the only part that touches the network. Turning metres into the game's tiles belongs to the Lot
 maker, not here. Standard library only.
 """
+import hashlib
 import json
 import math
 import os
@@ -463,6 +464,85 @@ def _query(lat, lon, radius_m):
 def _cache_key(lat, lon, radius_m):
     """Rounded to 4 decimal places (about 11 m), so a nudge of the map pin reuses the same answer."""
     return f"{lat:.4f}_{lon:.4f}_{int(radius_m)}"
+
+
+# (8.37, item 35) an address or postcode, turned into a position by OpenStreetMap's own search, Nominatim: only on the
+# player's Find buildings when what they typed isn't a position or a map link; one request at a time, at least a
+# second apart (Nominatim's usage policy), answers kept, the same generic User-Agent. Never called by tests.
+SEARCH_URL = "https://nominatim.openstreetmap.org/search"
+SEARCH_GAP = 1.5
+SEARCH_MOST = 200            # characters of an address
+SEARCH_BYTES = 200_000
+_search_lock = threading.Lock()
+_last_search = [0.0]
+_search_cache = {}
+
+
+class _SearchHops(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        u = urllib.parse.urlparse(newurl or "")
+        if u.scheme != "https" or (u.hostname or "").lower() != urllib.parse.urlparse(SEARCH_URL).hostname:
+            raise ValueError("Couldn't find that place: OpenStreetMap's search sent the tracker somewhere else.")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _open_search(request, timeout):
+    """The one place the address search touches the network (tests stub find_place or this)."""
+    return urllib.request.build_opener(_SearchHops).open(request, timeout=timeout)
+
+
+def find_place(text, cache_dir=None):
+    """(lat, lon, label) for an address or postcode, or None when OpenStreetMap's search knows no such place.
+    Problems give a ValueError with a plain message."""
+    text = " ".join(str(text or "").split())
+    if not text or len(text) > SEARCH_MOST:
+        return None
+    key = hashlib.sha256(text.lower().encode("utf-8")).hexdigest()[:24]
+    path = os.path.join(cache_dir, f"place_{key}.json") if cache_dir else None
+    with _search_lock:
+        if key in _search_cache:
+            return _search_cache[key]
+        data = None
+        if path and os.path.isfile(path) and os.path.getsize(path) <= SEARCH_BYTES:
+            with open(path, "rb") as f:
+                data = f.read()
+        if data is None:
+            wait = _last_search[0] + SEARCH_GAP - time.monotonic()
+            if wait > 0:
+                time.sleep(wait)
+            url = SEARCH_URL + "?" + urllib.parse.urlencode({"q": text, "format": "jsonv2", "limit": 1})
+            request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            try:
+                with _open_search(request, 30) as answer:
+                    data = _read_within(answer, SEARCH_BYTES, 40)
+            except urllib.error.HTTPError as e:
+                raise ValueError(f"Couldn't find that place: OpenStreetMap's search said no (error {e.code}). Try again.") from None
+            except (urllib.error.URLError, OSError) as e:
+                raise ValueError(f"Couldn't find that place: OpenStreetMap's search didn't answer ({e}). Try again.") from None
+            finally:
+                _last_search[0] = time.monotonic()
+            if len(data) > SEARCH_BYTES:
+                raise ValueError("Couldn't find that place: the answer was too big. Try again.")
+        try:
+            rows = json.loads(data.decode("utf-8"))
+            if not isinstance(rows, list):
+                raise ValueError
+            got = None
+            if rows:
+                r = rows[0]
+                lat, lon = _check_centre((float(r["lat"]), float(r["lon"])))
+                got = (lat, lon, str(r.get("display_name") or text)[:200])
+        except (ValueError, KeyError, TypeError, UnicodeDecodeError):
+            raise ValueError("Couldn't find that place: OpenStreetMap's search sent something unexpected. Try again.") from None
+        _search_cache[key] = got
+        while len(_search_cache) > MEMORY_KEPT:
+            _search_cache.pop(next(iter(_search_cache)))
+        if path:
+            os.makedirs(cache_dir, exist_ok=True)
+            with open(path + ".part", "wb") as f:
+                f.write(data)
+            os.replace(path + ".part", path)
+        return got
 
 
 class _Hops(urllib.request.HTTPRedirectHandler):

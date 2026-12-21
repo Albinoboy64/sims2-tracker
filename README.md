@@ -1089,10 +1089,21 @@ for its face and pose models). **Faces** opens in the side drawer (Babies is wit
 it under Family & love), **Scene**, **Videos** and **Make for the game** fill the
 window, and **Photo Sims** (Phase 5) lists every Sim made from a photo, each with
 Change, Put in the game, Share, Pose in Scene and Undo, and **New from a photo**. The **Lot maker** (in
-Studio's side bar) builds lots for the game's lot bin.
+Studio's side bar) builds lots for the game's lot bin. Its tools for bringing in a
+plan, photo or scan, and a family and a Sims2Pack, are folded until you open them; a
+floor plan picture and its scale are kept with the lot (in this browser) and come back
+with Carry on.
 **Make for the game** is grouped into A Sim's looks, Clothes, Homes, and Sims and
-sound; each kind says if it still needs a check in the game or comes later, and a
-new look can go straight onto a photo Sim with **Use on a photo Sim**.
+sound; each kind says if it still needs a check in the game, and a
+new look can go straight onto a photo Sim with **Use on a photo Sim**. Its Start
+from list has one card for each item, with its ages inside it (hair and clothes
+cards show the item's picture), and **Age** and **Kind** beside Find. An item
+opens in its own colour; each colour has a box for its colour code, the last
+eight colours used, **Back to the game's colour** and **Hold to compare**.
+**Check only** and **Put in the game** are at the top; pattern, your own picture
+and painting by hand are under **More**, where **Place it by hand** lets you drag
+a picture into place and size it with the mouse wheel (or press **Fit** or
+**Fill**). Every Studio slider shows its number; double-click one to put it back.
 Scene poses Sims, babies and pets with the game's own furniture, lots and
 animations, and makes music videos from a video you choose. Create a Sim makes a
 Sim from a photo.
@@ -1353,7 +1364,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   picture can go under it as a guide). A building too big for your biggest lot
   at the room size chosen is refused, with the size it needs; a smaller room size
   or part of the building may fit. Finding buildings by position asks OpenStreetMap's map
-  service, which can take up to a minute; a map file saved from
+  service, which can take up to a minute (an address or postcode is looked up first with
+  OpenStreetMap's search, which sends it what you typed); a map file saved from
   openstreetmap.org works without it. Windows and doors from a photo of the
   front go only on the side facing the street, one game window a tile of the
   box you drag and one door a box, and doors only on the ground floor; a photo

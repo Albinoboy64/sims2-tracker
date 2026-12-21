@@ -274,7 +274,7 @@
   const jsOnce = new Map();
   const jsLoad = src => jsOnce.get(src) || jsOnce.set(src, new Promise((ok, no) => document.head.appendChild(Object.assign(document.createElement("script"), {src, onload: ok, onerror: () => { jsOnce.delete(src); no(new Error("its files didn't load")); }})))).get(src);
   const mvLoad = () => jsLoad("/studio/mp4write.js").then(() => jsLoad("/studio/musicvideo.js"));
-  const veLoad = () => jsLoad("/studio/mp4write.js").then(() => Promise.all([jsLoad("/studio/videoedit.js"), jsLoad("/studio/videomake.js")]));
+  const veLoad = () => jsLoad("/studio/mp4write.js").then(() => jsLoad("/studio/colourpick.js")).then(() => Promise.all([jsLoad("/studio/videoedit.js"), jsLoad("/studio/videomake.js")]));   // (8.37, item 48: the titles' colour picker)
   // (1.05, plan A) the beat of a video copied in the Sims' style, as the music video maker finds a song's (its
   // beatsOf): poses then come to rest on the beat (gameStyle) in Scene's own copies too. Once a video; none when the
   // sound can't be read or has no clear beat.

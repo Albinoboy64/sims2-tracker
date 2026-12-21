@@ -4794,8 +4794,20 @@ class StudioRoutes(TempCase):
             self.assertEqual(got["buildings"][0]["id"], "way/160958920", "the garage at the place given comes first")
             first = got["buildings"][0]
             self.assertEqual((first["kind"], first["roof"], first["levels"]), ("garage", "", None))
-            self.assertIn("type its position", self.req("POST", "/api/studio/lots/area", {"place": "the old lodge"})[1]["error"])
-            self.assertEqual(len(asked), 1, "nothing asked for a place that isn't one")
+            searched = []
+
+            def find(text, cache_dir=None):   # (8.37, item 35) an address or postcode, through OpenStreetMap's search
+                searched.append((text, cache_dir))
+                return (52.1995, 0.10967, "The Old Lodge, Cambridge") if text == "CB3 9AX" else None
+            with mock.patch.object(osm_outline, "find_place", find):
+                self.assertIn("doesn't know it", self.req("POST", "/api/studio/lots/area", {"place": "the old lodge"})[1]["error"])
+                self.assertEqual(len(asked), 1, "no map asked for a place the search doesn't know")
+                self.assertIn("type an address", self.req("POST", "/api/studio/lots/area", {"place": "https://example.com/somewhere"})[1]["error"])
+                self.assertEqual(len(searched), 1, "a link without a position isn't searched for")
+                by_code = self.req("POST", "/api/studio/lots/area", {"place": " CB3 9AX "})[1]
+                self.assertEqual((by_code["found"], by_code["centre"], searched[-1]), ("The Old Lodge, Cambridge", [52.1995, 0.10967], ("CB3 9AX", os.path.join(self.data, "studio", "osm"))))
+                self.assertEqual(len(asked), 2)
+            del asked[1:]
             from_file = self.req("POST", "/api/studio/lots/area", {"file": base64.b64encode(data).decode()})[1]
             self.assertEqual(len(asked), 1, "a map file is read here")
             self.assertEqual({b["id"] for b in from_file["buildings"]}, {b["id"] for b in got["buildings"]})

@@ -827,7 +827,7 @@ def lots_area(h, body):
     from studio import building, osm_outline
     if not isinstance(body, dict) or not (isinstance(body.get("place"), str) ^ isinstance(body.get("file"), str)):
         raise Bad("bad request")
-    centre = data = None
+    centre = data = found = None
     if isinstance(body.get("file"), str):
         if len(body["file"]) > osm_outline.MAX_BYTES * 4 // 3 + 8:
             return {"error": "Couldn't read the map file: it's too big. Export a smaller area."}
@@ -838,8 +838,14 @@ def lots_area(h, body):
     try:
         if data is None:
             centre = building.place_of(body["place"])
-            if centre is None:
-                return {"error": "Couldn't find that place: type its position as 52.2022, 0.1334, or paste a map link that has it."}
+            if centre is None:   # (8.37, item 35) an address or postcode, through OpenStreetMap's search
+                text = body["place"].strip()
+                if not text or "://" in text or len(text) > osm_outline.SEARCH_MOST:
+                    return {"error": "Couldn't find that place: type an address, a postcode or its position as 52.2022, 0.1334, or paste a map link that has it. Try again."}
+                hit = osm_outline.find_place(text, cache_dir=_osm_cache(h))
+                if hit is None:
+                    return {"error": "Couldn't find that place: OpenStreetMap's search doesn't know it. Try the full address, or its position. Try again."}
+                centre, found = (hit[0], hit[1]), hit[2]
             data = osm_outline.fetch_area(centre[0], centre[1], AREA_RADIUS, cache_dir=_osm_cache(h))
         got = osm_outline.read_area(data, centre)
     except ValueError as e:
@@ -854,8 +860,11 @@ def lots_area(h, body):
                      "roof": b["roof"] or "", "outline": [[round(x, 2), round(y, 2)] for x, y in b["outline"]],
                      "holes": [[[round(x, 2), round(y, 2)] for x, y in r] for r in b["holes"]],
                      "across": [round(max(xs) - min(xs), 1), round(max(ys) - min(ys), 1)]})
-    return {"buildings": rows, "left_out": len(got["left_out"]), "credit": osm_outline.ATTRIBUTION,
-            "centre": list(centre) if centre else None}
+    out = {"buildings": rows, "left_out": len(got["left_out"]), "credit": osm_outline.ATTRIBUTION,
+           "centre": list(centre) if centre else None}
+    if found:
+        out["found"] = found
+    return out
 
 
 def _lot_sloping(temps):

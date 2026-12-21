@@ -265,6 +265,15 @@ _WHO = {"p": ("toddlers", "toddler girls", "toddler boys"), "c": ("children", "g
         "e": ("elders", "elder women", "elder men"), "": ("everyone", "women", "men")}
 
 
+AGE_OF = {"p": "toddler", "c": "child", "t": "teen", "e": "elder"}   # (8.37, item 47: the Age filter; anything else is an adult)
+ITEM_AGES = ("toddler", "child", "teen", "adult", "elder")
+
+
+def for_of(sex):
+    """(8.37, item 47) who an item is for without its age: "women", "men" or "everyone", for one card a item."""
+    return _WHO[""][{"f": 1, "m": 2}.get(sex, 0)]
+
+
 def who_for(age, sex):
     """age: a part name's first letter (p, c, t, e; anything else is an adult); sex: "f", "m" or anything else."""
     return _WHO.get(age if age in AGE_WORD else "", _WHO[""])[{"f": 1, "m": 2}.get(sex, 0)]
@@ -710,16 +719,17 @@ def make_items(h, sc, qs):
                 label = ", ".join([_words(words[0]) + " hat"] + [_words(x).lower() for x in words[1:]] + ([hair_colour + " hair"] if hair_colour else []))
                 out.append({"key": k, "label": label,
                             "who": who_for(m.group(1), m.group(2)), "file": _cc_file(planner, v[1], made.downloads),
-                            "what": "hair", "name": name})
+                            "what": "hair", "name": name, "age": AGE_OF.get(m.group(1), "adult"), "for": for_of(m.group(2))})
         elif kind == "clothes":
             for k, v in planner.install.idx.get("outfits", {}).items():
                 name, ages, gender, part, flags = v[0], v[2] or 0, v[3] or 0, v[5], v[6] or 0
                 if part not in CLOTHES_WORD or flags & 1 or name.startswith("casie_") or face3d.OUTFIT_BAD.search(name):
                     continue
                 m = CLOTHES_START.match(name.lower())
-                who = who_for(m.group(1) if m else "", {1: "f", 2: "m"}.get(gender))
+                sex = {1: "f", 2: "m"}.get(gender)
+                who = who_for(m.group(1) if m else "", sex)
                 out.append({"key": k, "label": _clothes_label(name), "who": who, "file": _cc_file(planner, v[1], made.downloads),
-                            "what": CLOTHES_WORD[part], "name": name})
+                            "what": CLOTHES_WORD[part], "name": name, "age": AGE_OF.get(m.group(1) if m else "", "adult"), "for": for_of(sex)})
         elif kind == "skins":   # (Phase 4b group 3: the game's four tones, to start from; each with its face's colour)
             from studio import recolour, skins
             ssrc = _skin_source(planner, install)
@@ -738,9 +748,10 @@ def make_items(h, sc, qs):
         elif kind == "accessories":   # (Phase 4b: the game's glasses and jewellery)
             from studio import accessories
             for k, (_, props, _) in _accessory_source(planner, install).makeable().items():
-                who = who_for(str(props.get("name", ""))[:1], {1: "f", 2: "m"}.get(props.get("gender")))
+                sex = {1: "f", 2: "m"}.get(props.get("gender"))
+                who = who_for(str(props.get("name", ""))[:1], sex)
                 out.append({"key": k, "label": _accessory_label(props), "who": who, "file": "", "what": accessories.kind_of(props),
-                            "name": props.get("name", "")})
+                            "name": props.get("name", ""), "age": AGE_OF.get(str(props.get("name", ""))[:1], "adult"), "for": for_of(sex)})
         elif kind in OVERLAY_KINDS:
             from studio import makeup
             src = _makeup_source(planner, install)
@@ -767,8 +778,13 @@ def make_items(h, sc, qs):
         from studio import furniture
         pool = sorted(({**x, "label": furniture.PAINTINGS[x["key"]][1], "what": "painting"} for x in pool
                        if x["key"] in furniture.PAINTINGS), key=lambda x: x["label"].lower())
-    items = [x for x in pool if not find or any(find in x[f].lower() for f in ("label", "file", "name", "who"))]
-    return {"items": items[:MAKE_LIST_MAX], "total": len(items)}
+    # (8.37, item 47) the Age and Kind filters beside Find, applied before the list is cut short
+    age, what = qs.get("age", [""])[0], qs.get("what", [""])[0][:40]
+    whats = sorted({x["what"] for x in pool if x.get("what")})
+    ages = [a for a in ITEM_AGES if any(x.get("age") == a for x in pool)]
+    items = [x for x in pool if (not find or any(find in x[f].lower() for f in ("label", "file", "name", "who")))
+             and (not age or x.get("age") == age) and (not what or x.get("what") == what)]
+    return {"items": items[:MAKE_LIST_MAX], "total": len(items), "whats": whats if len(whats) > 1 else [], "ages": ages if len(ages) > 1 else []}
 
 
 def _tids(planner, name):
@@ -864,8 +880,25 @@ def make_plan(h, sc, body):
         ages |= p.get("age", 0) if isinstance(p.get("age"), int) else 0
     return {"kind": kind, "what": recolour.OUTFITS[props[0]["outfit"]], "sex": "m" if props[0].get("gender") == 2 else "f",
             "ages": [a for a, bit in (("Toddler", 1), ("Child", 2), ("Teen", 4), ("Adult", 8 | 64), ("Elder", 16)) if ages & bit],
-            "textures": [{"label": lab, "tids": _tids(planner, t), "size": _size_of(src, t)} for t, lab in zip(pl["textures"], pl["labels"])],
+            "textures": [{"label": lab, "tids": _tids(planner, t), "size": _size_of(src, t), "own": _own_colour(src, t)} for t, lab in zip(pl["textures"], pl["labels"])],
             "parts": len(pl["parts"]), "tested": True}
+
+
+def _own_colour(src, name):
+    """(8.37, item 48) "#rrggbb": a texture's own colour, the average of its pixels that show, so Make for the game
+    opens an item on its own colour and Back to the game's colour has somewhere to go; "" when it can't be read."""
+    got = src.texture(name, 32)
+    if not got:
+        return ""
+    px, total, sums = got[2], 0, [0, 0, 0]
+    for i in range(0, len(px), 4):
+        a = px[i + 3]
+        if a > 32:
+            total += a
+            sums[0] += px[i] * a
+            sums[1] += px[i + 1] * a
+            sums[2] += px[i + 2] * a
+    return "#%02x%02x%02x" % tuple(min(255, round(v / total)) for v in sums) if total else ""
 
 
 def _colour_name(material, base, subset):

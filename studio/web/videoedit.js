@@ -112,7 +112,7 @@
     return h;
   }
   function cardWords(ctx, W, H, c) {
-    ctx.fillStyle = INK[c.colour] || INK.white;
+    ctx.fillStyle = inkOf(c.colour);
     const o = {px1: H * 0.095, px2: H * 0.05, maxW: W * 0.84, align: "center", x: W / 2};
     const h = wordBlock(ctx, W, H, c, {...o, measure: true});
     wordBlock(ctx, W, H, c, {...o, top: (H - h) / 2});
@@ -156,8 +156,8 @@
     if (a <= 0) return;
     ctx.save();
     ctx.globalAlpha = a;
-    ctx.fillStyle = INK[ti.colour] || INK.white;
-    ctx.shadowColor = ti.colour === "black" ? "rgba(255,255,255,.6)" : "rgba(0,0,0,.65)";
+    ctx.fillStyle = inkOf(ti.colour);
+    ctx.shadowColor = dark(inkOf(ti.colour)) ? "rgba(255,255,255,.6)" : "rgba(0,0,0,.65)";
     ctx.shadowBlur = H * 0.014; ctx.shadowOffsetY = H * 0.003;
     const st = ti.style || "low";
     if (st === "low") {
@@ -330,6 +330,13 @@
     });
     const panel = $v("#vePanel");
     panel.addEventListener("input", e => onField(e, false));
+    let inking = false;   // (a colour code typed or a swatch: told to the colour box's own listeners, once)
+    window.StudioColour?.wire(panel, () => {}, id => {
+      const b = panel.querySelector("#" + id);
+      if (inking || !b?.dataset.f) return;
+      inking = true;
+      try { b.dispatchEvent(new Event("input", {bubbles: true})); b.dispatchEvent(new Event("change", {bubbles: true})); } finally { inking = false; }
+    });
     panel.addEventListener("change", e => onField(e, true));
     panel.addEventListener("focusout", () => { V.typing = false; });
     $v("#veZoom").addEventListener("input", e => {
@@ -662,7 +669,7 @@
       if (c.kind === "card") {
         h += fld("Words", `<input type="text" data-f="c.text" maxlength="120" value="${esc2(c.text)}">`)
           + fld("Second line (optional)", `<input type="text" data-f="c.text2" maxlength="120" value="${esc2(c.text2)}">`)
-          + `<div class="ve-two">${fld("Lettering", `<select data-f="c.font">${opts(FONT_NAME, c.font)}</select>`)}${fld("Colour", `<select data-f="c.colour">${opts(COLOUR_NAME, c.colour)}</select>`)}</div>`
+          + `<div class="ve-two">${fld("Lettering", `<select data-f="c.font">${opts(FONT_NAME, c.font)}</select>`)}${inkField("c.colour", c.colour)}</div>${window.StudioColour?.swatches("veInk") || ""}`
           + fld("Background", `<select data-f="c.bg">${opts(BG_NAME, c.bg)}</select>`);
       }
       if (isMoving) {
@@ -690,7 +697,7 @@
         + fld("Words", `<input type="text" data-f="t.text" maxlength="120" value="${esc2(ti.text)}">`)
         + fld("Second line (optional)", `<input type="text" data-f="t.text2" maxlength="120" value="${esc2(ti.text2)}">`)
         + fld("Style", `<select data-f="t.style">${opts(STYLE_NAME, ti.style)}</select>`)
-        + `<div class="ve-two">${fld("Lettering", `<select data-f="t.font">${opts(FONT_NAME, ti.font)}</select>`)}${fld("Colour", `<select data-f="t.colour">${opts(COLOUR_NAME, ti.colour)}</select>`)}</div>`
+        + `<div class="ve-two">${fld("Lettering", `<select data-f="t.font">${opts(FONT_NAME, ti.font)}</select>`)}${inkField("t.colour", ti.colour)}</div>${window.StudioColour?.swatches("veInk") || ""}`
         + fld("Comes and goes", `<select data-f="t.fade">${opts({1: "Fades in and out", 0: "Straight away"}, ti.fade === false ? "0" : "1")}</select>`)
         + `<div class="sc-tools ve-acts"><button type="button" class="btn small" data-act="remove">Remove</button></div>`
         + `<p class="hint">${ti.style === "roll" ? "Commas in the second line start new lines. " : ""}Drag it along the Titles row to move it, or its ends to change how long it shows.</p>`;
@@ -704,10 +711,15 @@
       + `<div class="sc-tools ve-acts"><button type="button" class="btn small" data-act="remove">Remove</button></div>`
       + `<p class="hint">Drag it along its row to move it, or its ends to use less of it.</p>`;
   }
+  // (8.37, item 48) the titles' colour: Make for the game's colour picker, with a colour code and the last colours used
+  const inkOf = c => INK[c] || (/^#[0-9a-f]{6}$/.test(c || "") ? c : INK.white);
+  const inkField = (f, c) => window.StudioColour ? window.StudioColour.field("veInk", inkOf(c), "Colour", "", `data-f="${f}"`)
+    : fld("Colour", `<select data-f="${f}">${opts(COLOUR_NAME, c)}</select>`);
+  const dark = c => { const n = parseInt(c.slice(1), 16); return 0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255) < 60; };
   function onField(e, done) {
     const el = e.target, f = el.dataset?.f;
     if (!f || !V.project) return;
-    const live = el.type === "text" || el.type === "range";
+    const live = el.type === "text" || el.type === "range" || el.type === "color";
     const v = el.type === "checkbox" ? el.checked : el.type === "range" || el.type === "number" ? +el.value : el.value;
     if (live) {
       if (done) { V.typing = false; return; }
@@ -785,7 +797,7 @@
     const titles = p.titles.map(ti => `<div class="ve-bar ve-title${on("title", ti.id)}" data-ve="title:${ti.id}" tabindex="0" role="button" aria-label="Title, ${esc2(ti.text || "no words")}, from ${tm(ti.at, true)}" style="left:${X(ti.at)}px;width:${Math.max(8, ti.dur * pps)}px">${edges}<span class="ve-bt">${esc2(ti.text || "Title")}</span></div>`).join("");
     const clips = L.clips.map(x => {
       const c = x.c, th = thumbUrl(c.m);
-      const bg = c.kind === "pic" ? `background-image:url(${mediaUrl(V.id, c.m)})` : th ? `background-image:url(${th})` : c.kind === "card" ? `background-color:${CARD_BG[c.bg] || "#000"};color:${INK[c.colour] || "#fff"}` : "";
+      const bg = c.kind === "pic" ? `background-image:url(${mediaUrl(V.id, c.m)})` : th ? `background-image:url(${th})` : c.kind === "card" ? `background-color:${CARD_BG[c.bg] || "#000"};color:${inkOf(c.colour)}` : "";
       if (moving(c) && !V.thumbs.has(c.m)) thumb(c).then(() => drawTl());
       return `<div class="ve-clip k-${c.kind}${on("clip", c.id)}" data-ve="clip:${c.id}" tabindex="0" role="button" aria-label="${KIND_NAME[c.kind]}, ${esc2(c.name || c.text || "")}, ${secs(x.len)}" style="left:${X(x.start)}px;width:${Math.max(10, x.len * pps)}px;z-index:${x.i + 1};${bg}">`
         + edges + (c.kind === "card" ? `<span class="ve-ct">${esc2(c.text || "Title card")}</span>` : "")

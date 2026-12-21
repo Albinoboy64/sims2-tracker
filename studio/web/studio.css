@@ -408,6 +408,16 @@ body.studio-scene-open { overflow: hidden; }
 .mk-item:hover { border-color: var(--accent); }
 .mk-item b { display: block; font-size: .8125rem; font-weight: 600; }
 .mk-item small { color: var(--muted); font-size: .75rem; }
+/* (8.37, item 47) a picture on each card, its ages inside it, and the Age and Kind filters beside Find */
+.mk-card { display: flex; flex-direction: column; gap: 3px; }
+.mk-card .mk-item { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; flex: 1; }
+.mk-card:not(.with-pic) .mk-item { grid-template-columns: 1fr; }
+.mk-card .mk-item .mk-pic { grid-row: span 2; width: 40px; height: 40px; border-radius: 4px; object-fit: cover; background: var(--line); }
+.mk-swatch { display: block; border: 1px solid var(--line); }
+.mk-ages { display: flex; flex-wrap: wrap; gap: 3px; }
+.mk-ages .chip-btn { font-size: .75rem; padding: 1px 7px; }
+.mk-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; }
+.lm-fold > summary, .mk-more > summary { cursor: pointer; font-weight: 600; margin: 8px 0 4px; }
 .mk-photo { margin: 6px 0 10px; }
 .mk-photocv { display: block; max-width: 100%; margin: 6px 0; border-radius: var(--radius); cursor: crosshair; }
 .mk-edit { flex: 1; min-height: 0; display: grid; grid-template-columns: 270px 1fr 310px; }
@@ -736,3 +746,13 @@ dialog.studio-guide .sg-tour { margin: 0 0 8px; }
 .sc-ctx .sc-mi { display: flex; justify-content: space-between; gap: 16px; width: 100%; }
 .sc-ctx kbd { opacity: .7; font-size: .85em; }
 .sc-keys tr.sc-keyhead th { text-align: left; padding-top: 10px; font-weight: 600; }
+
+/* (8.37, item 48) one colour picker: the colour box, its code and the last colours used */
+.cp-row { display: inline-flex; align-items: center; gap: 4px; }
+.cp-code { width: 6.5em; font: inherit; font-size: .75rem; font-family: ui-monospace, Consolas, monospace; padding: 2px 4px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--ink); }
+.cp-code.bad { border-color: var(--danger, #c0392b); }
+.cp-swatches { display: inline-flex; flex-wrap: wrap; gap: 3px; }
+.cp-swatch { width: 18px; height: 18px; padding: 0; border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
+.cp-swatch:hover, .cp-swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* (8.37, item 49) a number beside every slider */
+.sl-num { display: inline-block; min-width: 2.6em; margin-left: 4px; font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }

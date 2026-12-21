@@ -1590,7 +1590,7 @@
       q("#makerBtn").click();
       await until(() => q("#studioMaker") && typeof StudioMaker?.open === "function", "Make for the game");
       ok(scripts().includes("/studio/maker.js"), "maker.js loaded");
-      eq(qa("#studioMaker [data-mk-kind]").length, StudioMaker.KINDS.length, "one card a kind");
+      eq(qa("#studioMaker [data-mk-kind]").length, StudioMaker.KINDS.filter(k => k.status !== "later").length, "one card a kind, none for later (8.37, item 35)");
       eq(qa("#studioMaker .mk-home > h3.mk-h").map(h => h.textContent).slice(0, 4).join(" | "), "A Sim's looks | Clothes | Homes | Sims and sound", "(Phase 5) the kinds in their four groups");
       ok(qa("#studioMaker [data-mk-kind]:disabled").every(b => StudioMaker.KINDS.find(k => k.key === b.dataset.mkKind).status === "later"), "only the later kinds are switched off");
       ok(!q('#studioMaker [data-mk-kind="furniture"] .mk-status'), "furniture colours are ready (no label)");
@@ -2724,6 +2724,74 @@
       closeMap();
       await until(() => !mapOpen(), "the map closed");
     });
+    await check("8.37 making things: one card an item with its ages, one colour picker, slider numbers, the Lot maker's start and its kept picture", async () => {
+      q("#makerBtn").click();
+      await until(() => q("#studioMaker") && typeof StudioMaker?.cards === "function" && window.StudioColour && window.StudioSliders, "Make for the game");
+      {   // (item 47) the same clothes for three ages: one card, the adult's first, its ages inside it
+        const list = [{key: "1", label: "Polo, red", for: "women", file: "", what: "top", age: "teen", who: "teen girls"},
+                      {key: "2", label: "Polo, red", for: "women", file: "", what: "top", age: "adult", who: "women"},
+                      {key: "3", label: "Polo, red", for: "men", file: "", what: "top", age: "adult", who: "men"},
+                      {key: "4", label: "Polo, red", for: "women", file: "", what: "top", age: "elder", who: "elder women"},
+                      {key: "5", label: "Lipstick", who: "everyone", file: "", what: "lipstick"}];
+        const got = StudioMaker.cards(list);
+        eq(got.map(c => c.first.key).join(","), "2,3,5", "one card an item: women's, men's and the lipstick");
+        eq(got[0].ages.map(a => a.age).join(","), "teen,adult,elder", "its ages inside it, youngest first");
+        const box = document.createElement("ul"); box.innerHTML = StudioMaker.itemCard(got[0]);
+        eq([...box.querySelectorAll(".mk-ages [data-mk-item]")].map(b => b.dataset.mkItem + ":" + b.dataset.mkPick).join(","), "1:0,2:1,4:3", "each age starts from its own item");
+        ok(/women/.test(box.querySelector(".mk-item small").textContent) && !/teen/.test(box.querySelector(".mk-item small").textContent), "the card says who it's for, not one age");
+      }
+      {   // (item 48) the colour picker: a code typed moves the colour box; the last colours kept as swatches
+        const host = document.createElement("div"); host.id = "studioCpTest"; document.body.append(host);
+        try {
+          localStorage.removeItem("s2t-studio-colours");
+          host.innerHTML = StudioColour.field("cpT", "#3a5fcd", "Colour") + `<span id="cpSw"></span>`;
+          const moved = [], set = [], off = StudioColour.wire(host, (id, c) => moved.push(c), (id, c) => set.push(c));
+          const code = host.querySelector("[data-colour-code]");
+          code.value = "#12AB34"; code.dispatchEvent(new Event("input", {bubbles: true}));
+          eq(host.querySelector("#cpT").value, "#12ab34", "a typed colour code moves the colour box");
+          code.value = "zz"; code.dispatchEvent(new Event("input", {bubbles: true}));
+          ok(code.classList.contains("bad") && set.length === 1, "a code that isn't one is marked, and changes nothing");
+          const cb = host.querySelector("#cpT"); cb.value = "#ff0000"; cb.dispatchEvent(new Event("input", {bubbles: true}));
+          eq(moved.join(), "#ff0000", "the colour box tells the tool as it moves");
+          cb.dispatchEvent(new Event("change", {bubbles: true}));
+          eq(StudioColour.recent().slice(0, 2).join(), "#ff0000,#12ab34", "the last colours kept, newest first");
+          q("#cpSw").innerHTML = StudioColour.swatches("cpT");
+          q('#cpSw [data-colour-swatch="#12ab34"]').click();
+          eq(cb.value + " " + set[set.length - 1], "#12ab34 #12ab34", "a swatch sets the colour");
+          off();
+        } finally { host.remove(); localStorage.removeItem("s2t-studio-colours"); }
+      }
+      {   // (item 49) a number beside every Studio slider, and a double-click puts it back
+        const host = document.createElement("div"); host.id = "studioSlTest";
+        host.innerHTML = `<input type="range" id="slT" min="0" max="100" value="40">`; document.body.append(host);
+        try {
+          await until(() => host.querySelector(".sl-num"), "the slider's number");
+          const r = host.querySelector("#slT"), seen = [];
+          r.addEventListener("change", () => seen.push(r.value));
+          r.value = 75; r.dispatchEvent(new Event("input", {bubbles: true}));
+          eq(host.querySelector(".sl-num").textContent, "75", "the number follows the slider");
+          r.dispatchEvent(new MouseEvent("dblclick", {bubbles: true}));
+          eq(r.value + " " + host.querySelector(".sl-num").textContent + " " + seen.join(), "40 40 40", "a double-click puts it back, told to the tool as a change");
+        } finally { host.remove(); }
+      }
+      key("Escape", q("#studioMaker"));
+      await until(() => !q("#studioMaker"), "Make for the game closed");
+      q("#lotMakerBtn").click();
+      await until(() => q("#studioLots") && StudioLots.state.loaded, "the Lot maker");
+      ok(!q('#studioLots [data-lm-start="mine"], #studioLots [data-lm-start="shared"]') && !q("#studioLots .mk-status.no"), "(item 35) no Later cards");
+      ok(q("#lmOpenShared") && /friend's lot/.test(q("#lmOpenShared").textContent), "Open a friend's lot is there to see");
+      {   // (item 35) the floor plan picture kept with the lot, and given back
+        const blob = new Blob([new Uint8Array([1, 2, 3])], {type: "image/png"});
+        ok(await StudioLotKeep.put("testlot01", {blob, name: "Plan", x: 1.5, y: 2, s: 0.05, alpha: 0.6}), "kept");
+        const back = await StudioLotKeep.get("testlot01");
+        eq([back?.name, back?.x, back?.s, back?.alpha, back?.blob?.size].join(), "Plan,1.5,0.05,0.6,3", "and read back");
+        ok(!await StudioLotKeep.put("../x", {blob}), "an id that isn't one is refused");
+        await StudioLotKeep.forget("testlot01");
+        ok(!await StudioLotKeep.get("testlot01"), "and forgotten");
+      }
+      key("Escape", q("#lmClose") || q("#studioLots"));
+      await until(() => !q("#studioLots"), "the Lot maker closed");
+    });
     await check("audit 20 Dec: the Lot maker keeps the last change on All ways to start, and Carry on never asks to start again", async () => {
       q("#lotMakerBtn").click();
       await until(() => q("#studioLots") && StudioLots.state.loaded, "the Lot maker");
@@ -2807,7 +2875,7 @@
         eq([q("#lmChecked").textContent, q("#lmChecked").title], ["Checked: 12 parts, 20 KB. Ready for the lot bin.", "It would go in as cx_00012.package"], "the check in words, its file name only in the tooltip");
         q("#lmPut").click();
         const pt = await until(() => toastOf(/is in the lot bin/), "put in the lot bin");
-        eq(pt.querySelector("span").textContent, "“My lot” is in the lot bin. Place it from the bin in the neighbourhood view.", "the lot named, not its file");
+        eq(pt.querySelector("span").textContent, "“My lot” is in the lot bin. In the game: neighbourhood view, Lots and Houses, then place it.", "the lot named, not its file");
         key("Escape", q("#lmClose"));
         await until(() => !q("#studioLots"), "closed without asking once kept");
         eq(asked.length, 2, "nothing more asked than Put's question");
@@ -2935,7 +3003,7 @@
         q('#studioLots [data-lm-start="building"]').click();
         await until(() => q("#lmBldPlace"), "Find the building");
         ok(document.activeElement === q("#lmBldPlace"), "the place box has the focus");
-        ok(/sends the position to OpenStreetMap's map service/.test(q("#lmBld").textContent), "it says what's sent, and where");
+        ok(/sends the address or position to OpenStreetMap's search and map service/.test(q("#lmBld").textContent), "it says what's sent, and where");
         q("#lmBldFind").click();
         ok(/Type the building's position/.test(q("#lmBld").textContent) && !asked.length, "nothing asked without a place");
         const place = q("#lmBldPlace"); place.value = "https://www.openstreetmap.org/#map=19/52.2/0.13";

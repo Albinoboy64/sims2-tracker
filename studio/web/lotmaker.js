@@ -22,9 +22,7 @@
     {key: "plan", title: "From a floor plan", text: "A plan saved from a house listing, or drawn of your own home.", ready: true},
     {key: "building", title: "From a real building", text: "A building's outline and storeys from OpenStreetMap, and your own photos of it.", ready: true},
     {key: "photos", title: "From your photos", text: "Photos or a video of rooms, or a phone's room scan, for walls, colours and furniture.", ready: true},
-    {key: "mine", title: "A lot you made", text: "Carry on with one you saved, or a copy of it."},
-    {key: "shared", title: "A friend's shared lot", text: "Made again from your own game's files."},
-  ];
+  ];   // (8.37, item 35: no "Later" cards; a lot you made is under Lots you're making, a friend's through Open a friend's lot)
   const newStorey = () => ({segs: new Map(), tiles: new Map()});
   const L = {open: false, box: null, hood: "", start: null, sizes: [], tested: false, made: [], next: "", kind: "home", w: 0, d: 0,
              name: "", desc: "", picture: "", check: null, busy: false, err: "", madeErr: "", returnTo: null, seq: 0,
@@ -46,6 +44,9 @@
     box.id = "studioLots"; box.className = "studio-maker"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Lot maker");
     box.innerHTML = `<div class="sc-top mk-top"><div class="mk-title"><b>Lot maker</b> <small id="lmWhat"></small></div><span class="sc-gap"></span>`
       + `<button type="button" class="btn small" id="lmHome" title="Choose another way to start">All ways to start</button>`
+      // (8.37, item 33) Put is the main button and Check a quieter Check only, in the top bar where they're always seen
+      + `<button type="button" class="btn small subtle" id="lmCheck" title="Checks it as the game would read it, without saving it" hidden>Check only</button>`
+      + `<button type="button" class="btn small primary" id="lmPut" title="Saves it into the game's lot bin; the game must be closed" hidden>Put in the lot bin…</button>`
       + `<button type="button" class="btn small" data-studio-guide="lots" title="How to make, check and share lots">Guide</button>`
       + `<button type="button" class="x sc-close" id="lmClose" aria-label="Close" title="Close (Esc)">×</button></div>`
       + `<div class="mk-body" id="lmBody"></div>`;
@@ -67,6 +68,9 @@
     if (L.drag && L.start && $l("#lmPlan")) return plan();   // (8.37: mid-drag, only the plan, so its canvas and pointer capture stay)
     $l("#lmWhat").textContent = L.start ? (L.name || "A new lot") : "";
     $l("#lmHome").hidden = !L.start;
+    { const ready = L.tested && !waitsFor(), ck = $l("#lmCheck"), pt = $l("#lmPut");
+      ck.hidden = pt.hidden = !L.start; ck.disabled = L.busy || !L.w; pt.disabled = L.busy || !L.w || !ready; }
+    if (L.planId && G.img && !L.drag) guideKeep(L.planId);   // (8.37, item 35: only when the picture or its place changed)
     const body = $l("#lmBody"), was = focusKey(document.activeElement), home0 = !L.start;
     const scrolls = [...body.querySelectorAll(SCROLLERS)].map(el => [el.className, el.scrollTop]);
     const caret = was && typeof was.a.selectionStart === "number" ? [was.a.selectionStart, was.a.selectionEnd] : null;
@@ -90,6 +94,7 @@
     return `<div class="mk-home"><p class="hint">Make a lot, then put it in the game's lot bin. You place it from the bin in the neighbourhood view, with the game's own tool.</p>`
       + (L.err ? errP(L.err) : "")
       + `<h3 class="mk-h">Start a lot</h3><div class="mk-kinds">${STARTS.map(card).join("")}</div>`
+      + `<p><button type="button" class="btn small" id="lmOpenShared" title="A friend's shared file; their lot joins Lots you're making">Open a friend's lot…</button></p>`
       + `<h3 class="mk-h">Lots you're making</h3>${plansList()}`
       + `<h3 class="mk-h">In your lot bin</h3>${madeList()}`
       + `<h3 class="mk-h">Lots in this neighbourhood</h3>${healthList()}</div>`;
@@ -249,6 +254,7 @@
           const r = await api("/api/studio/lots/keep", {lot, ...(id ? {id} : {})});
           if (r.error) { keepFailed(r.error); continue; }
           if (r.id) { id = r.id; if (L.seq === seq) L.planId = id; }
+          if (L.seq === seq) guideKeep(id);
           keepErr?.remove?.(); keepErr = null;
         } catch (e) { keepFailed(e); }
       }
@@ -289,7 +295,9 @@
     choose(lot.width, lot.depth, true);   // (no "starts again?": the lot open before is kept, and a No left this lot drawn at the wrong size)
     fromLot(lot.plan || {});
     L.planId = id; L.hist = []; L.fut = [];
+    Object.assign(G, {img: null, blob: null, keptSig: "", picks: null, found: null, said: ""});
     draw();
+    guideBack(id);   // (8.37, item 35: its floor plan picture and scale, if one was kept)
     // (Phase 6 extra) a lot from a friend's game: walls, floors and a roof this game hasn't got become the ones chosen
     // here, and things it hasn't got are left off, with a line saying so (Undo puts them back to look at)
     const before = save(), walls = new Set(L.walls.map(r => r.guid)), floors = new Set(L.floors.map(r => r.guid));
@@ -340,8 +348,8 @@
   function main() {
     const c = L.check, n = counts(), built = n.walls + n.floors > 0;
     const why = waitsFor(), ready = L.tested && !why;
-    const put = !L.tested ? say("Lots go in the lot bin once they've been tested in the game. Until then, Check shows what would go in.")
-      : why ? say(`Lots with ${why} go in once they've been tested in the game. Until then, Check shows what would go in.`) : "";
+    const put = !L.tested ? say("Lots go in the lot bin once they've been tested in the game. Until then, Check only shows what would go in.")
+      : why ? say(`Lots with ${why} go in once they've been tested in the game. Until then, Check only shows what would go in.`) : "";
     return `<div class="lm-main">`
       + `<aside class="lm-side"><h4>Lot</h4>`
       + `<div class="lm-kind" role="group" aria-label="Kind of lot">${["home", "community"].map(k => `<label><input type="radio" name="lmKind" value="${k}"${L.kind === k ? " checked" : ""}> ${k === "home" ? "Home" : "Community lot"}</label>`).join("")}</div>`
@@ -356,13 +364,14 @@
       + `<label class="lm-field">Roof shape <select id="lmRoofShape">${ROOF_SHAPES.map(([k, n]) => `<option value="${k}"${k === L.roofShape ? " selected" : ""}>${n}</option>`).join("")}</select></label>`
       + `<label class="lm-field">Roof <select id="lmRoof">${L.roofCovers.map(r => `<option value="${r.guid}"${r.guid === L.roof ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
       + say("From your game's catalogue. New rooms, walls and floors use these, and Paint puts them on a whole room. The game keeps one roof covering for the whole lot.")
+      + `<details class="lm-fold" id="lmBringFold"${L.bringOpen || G.img || L.scanSay || L.start === "plan" ? " open" : ""}><summary>Bring in a plan, photo or scan</summary>`
       + `<h4>From a photo of a room</h4><div id="lmRoomPick">${roomBox()}</div>`
       + `<h4>Scale</h4>${scaleBox()}`
       + `<h4>From a room scan</h4><div id="lmScan"><button type="button" class="btn small" id="lmScanOpen"${L.busy ? " disabled" : ""}>Open a room scan…</button><input type="file" id="lmScanFile" accept=".json,application/json" multiple hidden>`
       + (L.scanSay ? `<p class="hint${L.scanBad ? " sc-err" : ""}" role="${L.scanBad ? "alert" : "status"}" id="lmScanSay">${esc(L.scanSay)}</p>` : say("A room scanned with a phone, such as an iPhone's RoomPlan scan saved as JSON. Its walls, doors and windows go on the ground floor. Pick several rooms of one home to put them together."))
       + `</div>`
       + `<h4>Floor plan picture</h4><div id="lmGuide">${guideText()}</div>`
-      + `</aside>`
+      + `</details></aside>`
       + `<section class="lm-plan">${steps()}${L.start === "building" ? buildingBox() : ""}${tools()}<canvas id="lmPlan" tabindex="0" aria-label="Plan of the lot"></canvas>`
       + `<p class="hint${L.note ? " sc-err" : ""}" id="lmPlanNote"${L.note ? ' role="alert"' : ""}>${esc(L.note || (L.w ? `${L.w} × ${L.d} tiles with the street. ${L.start === "plan" && L.step ? STEPS.find(x => x.key === L.step).hint : toolHint()}` : ""))}</p>${L.w ? view3dText() : ""}</section>`
       + `<aside class="lm-side lm-right"><h4>The lot so far</h4>`
@@ -380,11 +389,10 @@
       + (c ? (c.ok ? `<p class="hint" id="lmChecked"${c.next ? ` title="It would go in as ${esc(c.next)}"` : ""}>Checked: ${c.resources} parts, ${Math.max(1, Math.round(c.size / 1024))} KB.${ready ? " Ready for the lot bin." : ""}</p>`
                    : errP("Not ready: " + (c.problems[0] || "it didn't pass"))) : "")
       + (L.err ? errP(L.err) : "") + put
-      + `<div class="lm-go"><button type="button" class="btn small" id="lmCheck"${L.busy || !L.w ? " disabled" : ""}>Check</button>`
-      + `<button type="button" class="btn small primary" id="lmPut" title="Saves it into the game's lot bin; the game must be closed"${L.busy || !L.w || !ready ? " disabled" : ""}>Put in the lot bin…</button></div>`
+      + `<details class="lm-fold" id="lmMoreFold"${L.moreOpen || FAM.sims || FAM.done ? " open" : ""}><summary>More: a family and a Sims2Pack</summary>`
       + `<h4>A family for it</h4><div id="lmFam">${familyBox(ready)}</div>`
       + `<h4>For another player</h4><p class="hint">A Sims2Pack they install with the Clean Installer. Lots made by the tracker hold no Sims. On the Legacy Collection, the Clean Installer can put files in the wrong folder until the ${BSI_LINK} has been run once.</p>`
-      + `<p><button type="button" class="btn small" id="lmPack" title="Saves the lot as a Sims2Pack to your downloads"${L.busy || !L.w || !ready ? " disabled" : ""}>Save as a Sims2Pack</button></p>`
+      + `<p><button type="button" class="btn small" id="lmPack" title="Saves the lot as a Sims2Pack to your downloads"${L.busy || !L.w || !ready ? " disabled" : ""}>Save as a Sims2Pack</button></p></details>`
       + `</aside></div>`;
   }
   // ---------------------------------------------------------------- a family and their home (Phase 6 extra)
@@ -594,7 +602,7 @@
     try {
       const r = await api("/api/studio/lots/put", ask());
       if (r.error) L.err = r.error;
-      else { toast(`“${L.name.trim() || "My lot"}” is in the lot bin. Place it from the bin in the neighbourhood view.`); await load(); L.start = null; }   // (8.35: not its file name)
+      else { toast(`“${L.name.trim() || "My lot"}” is in the lot bin. In the game: neighbourhood view, Lots and Houses, then place it.`); await load(); L.start = null; }   // (8.35: not its file name)
     } catch (e) { L.err = couldnt("put it in the lot bin", e); }
     L.busy = false;
     if (L.open) draw();
@@ -703,10 +711,11 @@
         + `<p class="hint lm-credit">${esc(B.credit)}</p>`
       : say("No buildings there. Try another place, or check the position.")) : "";
     return `<div class="lm-bld" id="lmBld"><h4>Find the building</h4>`
-      + `<div class="lm-go"><label class="lm-field">Place <input type="text" id="lmBldPlace" value="${esc(B.place)}" placeholder="52.2022, 0.1334, or a map link" autocomplete="off"></label>`
+      + `<div class="lm-go"><label class="lm-field">Place <input type="text" id="lmBldPlace" value="${esc(B.place)}" placeholder="An address, a postcode, 52.2022, 0.1334 or a map link" autocomplete="off"></label>`
       + `<button type="button" class="btn small primary" id="lmBldFind"${B.busy ? " disabled" : ""}>Find buildings</button>`
       + `<button type="button" class="btn small" id="lmBldOpen"${B.busy ? " disabled" : ""}>Open a map file…</button><input type="file" id="lmBldFile" accept=".osm,.json,.xml" hidden></div>`
-      + say("Find buildings sends the position to OpenStreetMap's map service. A map file is one saved from openstreetmap.org with Export; it stays on this computer.")
+      + say("Find buildings sends the address or position to OpenStreetMap's search and map service. A map file is one saved from openstreetmap.org with Export; it stays on this computer.")
+      + (B.found && B.list ? `<p class="hint" role="status" id="lmBldFound">Found: ${esc(B.found)}</p>` : "")
       + (B.busy ? `<p class="hint" role="status">Reading the map. The map service can take up to a minute.</p>` : "") + (B.err ? errP(B.err) : "") + list + `</div>`;
   }
   function buildingMap() {   // (the outlines found, north up, the picked one filled)
@@ -750,7 +759,7 @@
     B.busy = false;
     if (!L.open) return;
     if (r.error) { B.err = r.error; return draw(); }
-    B.list = r.buildings; B.credit = r.credit;
+    B.list = r.buildings; B.credit = r.credit; B.found = r.found || "";
     const inside = r.centre ? r.buildings.find(b => insideRing(b.outline, 0, 0)) : null;   // (the place given is the map's middle)
     B.pick = (inside || r.buildings[0])?.id || "";
     draw();
@@ -1491,13 +1500,34 @@
       for (const p of G.picks) { g.beginPath(); g.arc(t + p[0] * t, t + p[1] * t, Math.max(3, t / 3), 0, 7); g.fill(); }
     }
   }
+  // (8.37, item 35) the picture, where it sits and its scale, kept with the lot (lotkeep.js) and back with Carry on
+  async function guideKeep(id) {
+    if (!id || !G.img || !window.StudioLotKeep) return;
+    const sig = [id, G.name, G.x, G.y, G.s, G.alpha].join("|");
+    if (sig === G.keptSig) return;
+    if (!G.blob) {   // (a picture from a canvas or a video frame: kept as a PNG)
+      try { const c = Object.assign(document.createElement("canvas"), {width: G.img.width, height: G.img.height}); c.getContext("2d").drawImage(G.img, 0, 0); G.blob = await new Promise(r => c.toBlob(r, "image/png")); }
+      catch (_) { return; }
+    }
+    if (G.blob && await window.StudioLotKeep.put(id, {blob: G.blob, name: G.name, x: G.x, y: G.y, s: G.s, alpha: G.alpha})) G.keptSig = sig;
+  }
+  async function guideBack(id) {
+    const g = window.StudioLotKeep && await window.StudioLotKeep.get(id);
+    if (!g || L.planId !== id) return;
+    let img;
+    try { img = await createImageBitmap(g.blob); } catch (_) { return; }
+    if (L.planId !== id) return;
+    Object.assign(G, {img, blob: g.blob, name: g.name || "Floor plan", x: g.x, y: g.y, s: g.s, alpha: g.alpha, picks: null, found: null, said: "", err: ""});
+    G.keptSig = [id, G.name, G.x, G.y, G.s, G.alpha].join("|");
+    draw();
+  }
   async function guideFrom(src, name) {   // (a File, Blob, image or canvas)
     let img = src;
     if (src instanceof Blob) {
       if (src.size > 40e6) { L.note = "That picture is too big. Choose one under 40 MB."; return draw(); }
       try { img = await createImageBitmap(src); } catch (_) { L.note = "That file isn't a picture this page can show."; return draw(); }
     }
-    G.img = img; G.name = name || src.name || "Floor plan";
+    G.img = img; G.name = name || src.name || "Floor plan"; G.blob = src instanceof Blob ? src : null; G.keptSig = "";
     const a = area() || [0, 0, L.w, L.d];
     G.s = Math.min((a[2] - a[0]) / img.width, (a[3] - a[1]) / img.height);   // (to fill the area that can be built on, until the scale is set)
     G.x = a[0]; G.y = a[1]; G.picks = L.start === "plan" && L.step === "scale" ? [] : null; L.note = "";
@@ -1957,7 +1987,7 @@
       if (t.id === "lmGuideCancel") { G.picks = null; G.err = ""; return draw(); }
       if (t.id === "lmGuideFind") { G.picks = null; planFind(); return; }
       if (t.id === "lmGuideSet") { guideScale(+$l("#lmGuideMetres").value); return draw(); }
-      if (t.id === "lmGuideRemove") { G.img = null; G.picks = null; G.found = null; G.said = ""; G.box = null; if (L.tool === "move") L.tool = "room"; return draw(); }
+      if (t.id === "lmGuideRemove") { if (L.planId) window.StudioLotKeep?.forget(L.planId); G.blob = null; G.keptSig = ""; G.img = null; G.picks = null; G.found = null; G.said = ""; G.box = null; if (L.tool === "move") L.tool = "room"; return draw(); }
       if (t.id === "lmGuideTrace") {
         const before = save(), n = guideTrace();
         L.note = n ? "" : "No wall lines found along the tile edges. Set the scale, line the picture up, then try again.";
@@ -1974,6 +2004,7 @@
         return Studio.scene({madeLot: made});
       }
       if (t.id === "lmThingTurn") { L.thingDir = TURN_NEXT[L.thingDir]; return draw(); }   // (8.37: shown at once)
+      if (t.id === "lmOpenShared") return window.Studio?.openShared?.(() => { if (L.open && !L.start) load().then(() => L.open && draw()); });
       if (t.id === "lmRoomTurn") { [L.rw, L.rd] = [L.rd, L.rw]; L.roomSize = "own"; return draw(); }
       if (t.id === "lmClear") { const before = save(); L.up = [newStorey(), newStorey()]; L.sup = null; L.roofs = []; L.things = []; L.note = ""; return changed(before); }
     });
@@ -1982,6 +2013,7 @@
     box.addEventListener("pointermove", e => { if (L.drag) move(e); else if (F.drag) facadeMove(e); });
     box.addEventListener("pointerup", e => { if (L.drag) up(e); else if (F.drag) facadeUp(e); });
     box.addEventListener("pointercancel", () => { if (L.drag) { L.drag = null; plan(); } });
+    box.addEventListener("toggle", e => { if (e.target.id === "lmBringFold") L.bringOpen = e.target.open; else if (e.target.id === "lmMoreFold") L.moreOpen = e.target.open; }, true);   // (8.37, item 35)
     box.addEventListener("change", e => {
       const id = e.target.id;
       if (id === "lmWall" || id === "lmFloor") { L[id === "lmWall" ? "wall" : "floor"] = e.target.value; return; }
@@ -2034,7 +2066,7 @@
       }
     });
     box.addEventListener("input", e => {
-      if (e.target.id === "lmGuideAlpha") { G.alpha = +e.target.value / 100; return plan(); }
+      if (e.target.id === "lmGuideAlpha") { G.alpha = +e.target.value / 100; if (L.planId) guideKeep(L.planId); return plan(); }
       if (e.target.id === "lmRoomW" || e.target.id === "lmRoomD") {   // (typed measurements: whole metres, 1 to 30)
         const v = Math.round(+e.target.value);
         if (!(v >= 1 && v <= ROOM_MOST)) return;

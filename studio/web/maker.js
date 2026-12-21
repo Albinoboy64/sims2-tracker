@@ -39,7 +39,7 @@
   const STYLES = [["even", "Even"], ["streaks", "Streaks"], ["ombre", "Ombré"], ["tips", "Tips"]];
   const PATTERNS = [["none", "None"], ["stripes", "Stripes"], ["checks", "Checks"], ["dots", "Dots"]];
   const VIEWS = [["Front", 0], ["Side", Math.PI / 2], ["Back", Math.PI]];
-  const PREVIEW = 256, HISTORY = 30, LAYER_MAX = 1024;
+  const PREVIEW = 256, QUICK = 128, HISTORY = 30, LAYER_MAX = 1024;
   const PARTS = {TXTR: ["picture", "pictures"], TXMT: ["material", "materials"], GZPS: ["Create-a-Sim entry", "Create-a-Sim entries"],
                  BINX: ["catalogue entry", "catalogue entries"], "3IDR": ["list of links", "lists of links"], MMAT: ["colour choice", "colour choices"],
                  XTOL: ["make-up entry", "make-up entries"], XMOL: ["glasses or jewellery entry", "glasses or jewellery entries"],
@@ -54,7 +54,7 @@
     {key: "songs", list: "/api/studio/gamesongs", undo: "/api/studio/gamesong/undo", title: "Songs on the radio",
      name: r => `“${r.file.replace(/\.(mp3|wav)$/i, "").replace(/^Sims 2 Tracker /, "")}” on ${r.station_name}`}];
 
-  const M = {open: false, box: null, hood: "", kind: "", from: "game", find: "", items: null, total: 0, item: null, plan: null,
+  const M = {open: false, box: null, hood: "", kind: "", from: "game", find: "", items: null, total: 0, item: null, plan: null, cards: new Map(), fAge: "", fWhat: "",
              recipes: [], at: 0, age: "", sex: "f", stage: null, view: null, yaw: 0, turning: 0, gen: 0, pics: null, tone: "",
              undo: [], redo: [], check: null, tab: "game", small: true, name: "", busy: false, msg: "", made: null, madeErr: [],
              photo: null, pickFor: "colour", paintOn: false, brush: {colour: "#ffffff", size: 12, rub: false}, dirty: false,
@@ -138,9 +138,10 @@
     else if (p.kind === "dots") for (let y = n / 2, j = 0; y < h + n; y += n, j++) for (let x = (j % 2 ? n : n / 2); x < w + n; x += n) { g.beginPath(); g.arc(x, y, n * 0.3, 0, 2 * Math.PI); g.fill(); }
   }
   // the recipe as the server takes it (studio_server._make_recipe, paint.recipe_from)
+  const COMPARE = new Set(["hair", "clothes", "furniture"]);   // (8.37, item 48: kinds whose parts can all be kept)
   function recipeOut() {
     return {textures: M.recipes.map((r, k) => {
-      if (r.keep) return "keep";
+      if (r.keep || M.comparing) return "keep";   // (8.37, item 48: Hold to compare shows the game's own)
       const lay = layerOf(r, k);
       return {style: r.style, colour: r.colour, second: r.second, amount: r.amount, ...(lay ? {layer: lay.toDataURL("image/png"), ...(r.flat ? {flat: true} : {})} : {})};
     })};
@@ -158,7 +159,7 @@
     box.innerHTML = `<div class="sc-top mk-top"><div class="mk-title"><b>Make for the game</b> <small id="mkWhat"></small></div><span class="sc-gap"></span>`
       + `<button type="button" class="btn small" id="mkHome" title="Choose something else to make">All kinds</button>`
       + `<button type="button" class="btn small" id="mkUndo" title="Undo (Ctrl+Z)">Undo</button><button type="button" class="btn small" id="mkRedo" title="Redo (Ctrl+Y)">Redo</button>`
-      + `<button type="button" class="btn small" id="mkCheck" title="Checks it as the game would read it">Check</button>`
+      + `<button type="button" class="btn small subtle" id="mkCheck" title="Checks it as the game would read it, without saving it">Check only</button>`   // (8.37, item 33)
       + `<button type="button" class="btn small primary" id="mkPut" title="Saves it into the game; the game must be closed">Put in the game…</button>`
       + `<button type="button" class="btn small" data-studio-guide="maker" title="How to make things and put them in the game">Guide</button>`
       + `<button type="button" class="x sc-close" id="mkClose" aria-label="Close" title="Close (Esc)">×</button></div>`
@@ -166,7 +167,32 @@
     document.body.appendChild(box);
     return box;
   }
-  function draw() {
+  function draw() { keepPlace(drawNow); }
+  // (8.37, item 37) the keyboard keeps its place: a button, box or list drawn again gets the focus back, and the
+  // panels keep where they were scrolled to
+  function mkFocusKey(a) {
+    if (!a || !M.box?.contains(a) || a === M.box) return null;
+    if (a.id) return {sel: "#" + CSS.escape(a.id), a};
+    const k = [...a.attributes].find(x => x.name.startsWith("data-mk-"));
+    if (k) return {sel: `[${k.name}="${CSS.escape(k.value)}"]`, a};
+    return a.name ? {sel: `[name="${CSS.escape(a.name)}"][value="${CSS.escape(a.value)}"]`, a} : null;
+  }
+  function keepPlace(fn) {
+    if (!M.box) return fn();
+    const was = mkFocusKey(document.activeElement), caret = was && typeof was.a.selectionStart === "number" ? [was.a.selectionStart, was.a.selectionEnd] : null;
+    const scrolls = [...M.box.querySelectorAll(".mk-tools, .mk-home, .mk-right")].map(el => [el.id || el.className, el.scrollTop]);
+    fn();
+    if (!M.box) return;
+    for (const [k, top] of scrolls) { const el = [...M.box.querySelectorAll(".mk-tools, .mk-home, .mk-right")].find(x => (x.id || x.className) === k); if (el && el.scrollTop !== top) el.scrollTop = top; }
+    if (was && !was.a.isConnected) {
+      const el = M.box.querySelector(was.sel);
+      if (el && !el.disabled && !el.closest("[hidden]")) {
+        el.focus({preventScroll: true});
+        if (caret) try { el.setSelectionRange(...caret); } catch (_) { /* (a number box has no caret) */ }
+      }
+    }
+  }
+  function drawNow() {
     if (!M.box) return;
     const editing = !!(M.item && M.plan);
     $m("#mkWhat").textContent = editing ? `${M.item.label}${M.item.who ? " (" + M.item.who + ")" : ""}` : M.kind ? KINDS.find(k => k.key === (M.only || M.kind)).title : "";
@@ -179,7 +205,7 @@
     if (!M.kind) body.innerHTML = home();
     else if (M.kind === "tables") { body.innerHTML = tablesForm(); tablesWire(); tablesDraw(); }
     else if (M.kind === "decor") { body.innerHTML = decorForm(); decorWire(); decorDraw(); }
-    else if (!editing) body.innerHTML = picker();
+    else if (!editing) { body.innerHTML = picker(); cardPics(); }
     else editor(body);
     paintPhoto();
   }
@@ -197,7 +223,7 @@
     const kind = k => { const [cls, word] = STATUS[k.status]; return `<button type="button" class="mk-kind${k.status === "later" ? " dim" : ""}" data-mk-kind="${k.key}"${k.status === "later" ? " disabled" : ""}>`
         + `<b>${esc(k.title)}</b><span>${esc(k.text)}</span>${k.status === "ready" ? "" : `<span class="mk-status ${cls}">${word}</span>`}</button>`; };
     return `<div class="mk-home"><p class="hint">Choose what to make. Everything is checked before it goes in the game, and each has Undo.</p>` + draftsList()
-      + GROUPS.map(([head, keys]) => `<h3 class="mk-h">${head}</h3><div class="mk-kinds">${keys.map(key => kind(KINDS.find(k => k.key === key))).join("")}</div>`).join("")
+      + GROUPS.map(([head, keys]) => `<h3 class="mk-h">${head}</h3><div class="mk-kinds">${keys.map(key => KINDS.find(k => k.key === key)).filter(k => k.status !== "later").map(kind).join("")}</div>`).join("")   // (8.37, item 35: no "Later" cards)
       + `<h3 class="mk-h">You've made</h3>${madeList()}</div>`;
   }
   function madeList() {
@@ -248,13 +274,72 @@
     return `<div class="mk-pick"><h3 class="mk-h">Start from</h3><div class="mk-seg" role="tablist">${tabs.map(([k, w]) => `<button type="button" role="tab" class="chip-btn${M.from === k ? " on" : ""}" aria-selected="${M.from === k}" data-mk-from="${k}">${w}</button>`).join("")}</div>`
       + (M.from === "photo" ? `<div class="mk-photo">${photoTool()}<p class="hint">Click the photo to take a colour from it, then choose what to colour.</p><div aria-live="polite">${M.msg}</div></div>` : "")
       + (M.from === "scene" ? "" : `<label class="sc-field mk-find"><span>Find</span><input type="search" id="mkFind" value="${esc(M.find)}" placeholder="${M.only === "paintings" ? "Poster, tapestry, canvas…" : M.kind === "furniture" ? "Sofa, bed, chair…" : M.kind === "walls" ? "Wallpaper, carpet, wood…" : M.kind === "makeup" ? "Lipstick, brows, red…" : M.kind === "eyes" ? "Green, brown, blue…" : M.kind === "accessories" ? "Glasses, earring, gold…" : M.kind === "skins" ? "Light, dark…" : "Name or colour"}" autocomplete="off"></label>`)
+      + (M.from === "scene" ? "" : filters())
       + (M.err ? errP(M.err) : "")
       + (M.items === null ? progHtml(null, "Reading the game's list") : list.length
-        ? `<ul class="mk-items">${list.map((x, i) => `<li><button type="button" class="mk-item" data-mk-item="${esc(x.key)}" data-mk-pick="${i}"><b>${esc(x.label)}</b>`
-            + `<small>${esc([x.who, x.what !== "hair" && x.what !== "furniture" && x.what !== "painting" ? x.what : "", x.file ? "Downloads: " + x.file : ""].filter(Boolean).join(" · "))}</small></button></li>`).join("")}</ul>`
+        ? `<ul class="mk-items">${cards(list).map(itemCard).join("")}</ul>`
           + (M.total > list.length && M.from !== "scene" ? say(`Showing ${list.length} of ${M.total}. Type to find others.`) : "")
         : say(M.from === "downloads" ? "Nothing from Downloads matches." : M.from === "scene" ? (M.kind === "hairstyles" ? "No photo Sim has their photo's hair outline kept yet. In Scene, open a photo Sim's photo window and choose Find the closest hairstyle; a turned photo gives the side too." : M.kind === "skins" ? "No photo Sim has a skin colour read from their photo yet. Make one in Scene with A Sim from a photo." : "No photo Sim has a hairstyle or clothes chosen yet. Make one in Scene with A Sim from a photo.") : "Nothing matches."))
       + `</div>`;
+  }
+  // (8.37, item 47) one card an item, its ages inside it, a picture where the game has one, and Age and Kind filters
+  const AGE_WORDS = {toddler: "Toddler", child: "Child", teen: "Teen", adult: "Adult", elder: "Elder"};
+  function filters() {
+    const ages = M.ages || [], whats = M.whats || [];
+    if (!ages.length && !whats.length) return "";
+    return `<div class="mk-filters">`
+      + (ages.length ? `<label class="sc-field"><span>Age</span><select id="mkAgeFilter"><option value="">Any age</option>${ages.map(a => `<option value="${a}"${M.fAge === a ? " selected" : ""}>${AGE_WORDS[a] || esc(a)}</option>`).join("")}</select></label>` : "")
+      + (whats.length ? `<label class="sc-field"><span>Kind</span><select id="mkWhatFilter"><option value="">Any kind</option>${whats.map(w => `<option value="${esc(w)}"${M.fWhat === w ? " selected" : ""}>${esc(w[0].toUpperCase() + w.slice(1))}</option>`).join("")}</select></label>` : "")
+      + `</div>`;
+  }
+  function cards(list) {   // ([{first, at, ages: [{age, at, key}]}]: items the same but for their age, together)
+    const out = [], by = new Map();
+    list.forEach((x, i) => {
+      const k = x.age ? [x.label, x.for, x.file, x.what].join("|") : null;
+      let c = k && by.get(k);
+      if (!c) { c = {first: x, at: i, ages: []}; out.push(c); if (k) by.set(k, c); }
+      if (x.age) c.ages.push({age: x.age, at: i, key: x.key});
+    });
+    for (const c of out) {
+      c.ages.sort((a, b) => Object.keys(AGE_WORDS).indexOf(a.age) - Object.keys(AGE_WORDS).indexOf(b.age));
+      const adult = c.ages.find(a => a.age === "adult") || c.ages[0];
+      if (adult) { c.at = adult.at; c.first = list[adult.at]; }
+    }
+    return out;
+  }
+  function itemCard(c) {
+    const x = c.first, many = c.ages.length > 1;
+    const pic = CARD_KINDS.has(M.kind) && M.from !== "photo" ? `<img class="mk-pic" data-mk-card="${esc(x.key)}" alt="" width="40" height="40"${M.cards.get(x.key) ? ` src="${M.cards.get(x.key)}"` : ""}>`
+      : x.colour ? `<span class="mk-pic mk-swatch" style="background:${esc(x.colour)}" aria-hidden="true"></span>` : "";
+    const who = many ? x.for : x.who;
+    return `<li class="mk-card${pic ? " with-pic" : ""}"><button type="button" class="mk-item" data-mk-item="${esc(x.key)}" data-mk-pick="${c.at}">${pic}<b>${esc(x.label)}</b>`
+      + `<small>${esc([who, x.what !== "hair" && x.what !== "furniture" && x.what !== "painting" ? x.what : "", x.file ? "Downloads: " + x.file : ""].filter(Boolean).join(" · "))}</small></button>`
+      + (many ? `<span class="mk-ages" role="group" aria-label="Ages">${c.ages.map(a => `<button type="button" class="chip-btn" data-mk-item="${esc(a.key)}" data-mk-pick="${a.at}" title="Start from the ${esc(a.age)} one">${AGE_WORDS[a.age] || esc(a.age)}</button>`).join("")}</span>` : "")
+      + `</li>`;
+  }
+  const CARD_KINDS = new Set(["hair", "clothes"]);
+  let cardSeen = null;
+  function cardPics() {   // (each card's picture asked for once it scrolls into view, four at a time)
+    cardSeen?.disconnect();
+    const imgs = [...(M.box?.querySelectorAll("img[data-mk-card]:not([src])") || [])];
+    if (!imgs.length || typeof IntersectionObserver !== "function") return;
+    const queue = [];
+    let running = 0;
+    const next = () => {
+      while (running < 4 && queue.length) {
+        const img = queue.shift(), key = img.dataset.mkCard, kind = M.kind;
+        if (M.cards.has(key)) { if (M.cards.get(key)) img.src = M.cards.get(key); continue; }
+        running++;
+        api(`/api/studio/make/card.json?hood=${encodeURIComponent(M.hood)}&kind=${kind}&key=${encodeURIComponent(key)}`)
+          .then(r => { if (!r.error) M.cards.set(key, r.png || ""); if (r.png && img.isConnected) img.src = r.png; })
+          .catch(() => {}).finally(() => { running--; next(); });
+      }
+    };
+    cardSeen = new IntersectionObserver(es => {
+      for (const e of es) if (e.isIntersecting) { cardSeen.unobserve(e.target); queue.push(e.target); }
+      next();
+    }, {root: null, rootMargin: "200px"});
+    imgs.forEach(i => cardSeen.observe(i));
   }
   async function loadItems() {
     M.items = null; M.err = ""; draw();
@@ -275,17 +360,20 @@
         got = {items: (r.sims || r.photosims || []).filter(x => x[want]).map(x => ({key: x[want], label: `${x.name}'s ${M.kind === "hair" ? "hairstyle" : "everyday clothes"}`, who: "", file: "", what: M.kind === "hair" ? "hair" : "clothes", colour: M.kind === "hair" ? x.codes?.hair : ""}))
           .filter((p, i, all) => all.findIndex(q => q.key === p.key) === i)};
         got.total = got.items.length;
-      } else got = await api(`/api/studio/make/items.json?hood=${encodeURIComponent(M.hood)}&kind=${M.kind}${M.only ? "&only=" + M.only : ""}&find=${encodeURIComponent(M.find)}`);
+      } else got = await api(`/api/studio/make/items.json?hood=${encodeURIComponent(M.hood)}&kind=${M.kind}${M.only ? "&only=" + M.only : ""}&find=${encodeURIComponent(M.find)}`
+        + `${M.fAge ? "&age=" + M.fAge : ""}${M.fWhat ? "&what=" + encodeURIComponent(M.fWhat) : ""}`);
     } catch (e) { got = {error: `Couldn't read the list: ${why(e)}. Try again.`}; }
     if (n !== M.gen || !M.open) return;
     M.items = got.items || []; M.total = got.total || 0; M.err = got.error || "";
+    if (got.ages) M.ages = got.ages;
+    if (got.whats) M.whats = got.whats;
     draw();
   }
 
   async function choose(item, draft = null, draftId = null) {
     if (M.draftId && draftable()) await keepDraft();   // (8.37: the one being made is kept before another starts)
     M.draftId = draftId; M.draftSig = "";
-    M.item = item; M.plan = null; M.err = ""; M.busy = true; M.pics = null; M.check = null; M.undo = []; M.redo = []; M.dirty = false;
+    M.item = item; M.plan = null; M.err = ""; M.busy = true; M.pics = null; M.check = null; M.undo = []; M.redo = []; M.dirty = false; M.placing = M.comparing = false;
     draw();
     $m("#mkBody").innerHTML = progHtml(null, "Reading how it's made");
     let got;
@@ -298,7 +386,8 @@
     M.age = overlay() && (got.ages || []).includes("Adult") ? "Adult" : (got.ages || [])[0] || "Adult";   // (make-up and eyes: on a grown-up first)
     const start = M.preset?.key === item.key && M.preset.colour ? M.preset.colour : M.from === "photo" && M.taken ? M.taken   // (8.37: the photo's colour over the item's own)
       : item.colour || store.get("mkColour", "#3a5fcd");
-    M.recipes = got.textures.map((t, k) => Object.assign(fresh(start), M.kind === "furniture" ? {start: t.default} : {},
+    const presetOn = M.preset?.key === item.key && M.preset.colour || M.from === "photo" && M.taken || item.colour;   // (8.37, item 48: else each picture opens on its own colour)
+    M.recipes = got.textures.map((t, k) => Object.assign(fresh(presetOn ? start : t.own || start), M.kind === "furniture" ? {start: t.default} : {},
       /hat/i.test(t.label) && k > 0 ? {keep: true} : {}));
     M.name = item.label.split(",")[0].replace(/'s (hairstyle|everyday clothes|eyes|brows|skin)$/, "").slice(0, 30);
     M.genetic = "off"; M.gval = null; M.scores = null;
@@ -328,9 +417,15 @@
     }
     tools(); views(); right();
   }
-  function tools() {
+  function tools() { keepPlace(toolsNow); }
+  function toolsNow() {
     const r = M.recipes[M.at], t = M.plan.textures[M.at], many = M.plan.textures.length > 1;
-    const sw = (id, v, label) => `<label class="sc-field"><span>${label}</span><input type="color" id="${id}" value="${esc(v)}"></label>`;
+    const sw = (id, v, label) => window.StudioColour.field(id, v, label);   // (8.37, item 48: with a colour code box)
+    // (8.37, item 48) the last colours used, back to the game's own and hold to compare with it
+    const own = M.plan.textures[M.at]?.own, cmp = COMPARE.has(M.kind);
+    const colourMore = () => `<div class="mk-row mk-colmore">${window.StudioColour.swatches("mkColour")}</div>`
+      + (own || cmp ? `<div class="mk-row">${own ? `<button type="button" class="btn small" id="mkGameColour" title="The colour it came in">Back to the game's colour</button>` : ""}`
+        + (cmp ? `<button type="button" class="btn small" id="mkCompare" title="Hold to see the game's own" aria-pressed="${!!M.comparing}">Hold to compare</button>` : "") + `</div>` : "");
     if (M.kind === "hairstyles") {   // (group 4: nothing to change by hand; the shape is the photo's)
       const pct = v => Math.round(100 * v) + "%", sc = M.scores || {}, line = (w, s) => s ? `<li>${w}: ${pct(s[0])} alike before, ${pct(s[1])} after</li>` : "";
       $m("#mkTools").innerHTML = `<h3 class="mk-h">How it's made</h3>`
@@ -344,7 +439,7 @@
     if (M.kind === "skins") {   // (group 3: one colour for the whole tone, and whether babies inherit it)
       $m("#mkTools").innerHTML = `<h3 class="mk-h">Change it</h3>`
         + `<div class="mk-from"><b>${esc(M.item.label)}</b><small>${esc(M.item.sim ? "Starts from the game's " + M.plan.from + " tone" : "The game's own tone")}</small></div>`
-        + `<div class="mk-row">${sw("mkColour", r.colour, "Colour")}</div>`
+        + `<div class="mk-row">${sw("mkColour", r.colour, "Colour")}</div>${colourMore()}`
         + `<p class="hint">The whole tone moves to this colour: face, body and every age, with the game's light and shade kept.</p>`
         + `<details class="mk-more"${M.photo ? " open" : ""}><summary>Colour from a photo</summary>${photoTool()}</details>`
         + `<div class="mk-sect">Children</div><div class="mk-seg" role="radiogroup" aria-label="Children">`
@@ -356,30 +451,39 @@
       return;
     }
     if (r.keep && M.paintOn) { M.paintOn = false; views(); paint3d(); }   // (8.37: nothing to paint on a kept part)
+    const picMain = !!M.plan.painting || M.kind === "walls", moreOpen = M.paintOn || !!r.paint || r.pattern?.kind !== "none" || (!picMain && !!r.picture) || !!M.moreOpen;
+    const picPart = (M.plan.painting && M.at === M.plan.painting.part && !r.picture ? say("Your photo fills the painting, the right way up.") : "")
+      + (r.picture && (M.plan.painting || M.kind === "walls") ? `<label class="mk-check"><input type="checkbox" id="mkShade"${r.flat ? "" : " checked"}> Keep the game's light and shade under it</label>` : "")
+      + (r.picture ? `<div class="mk-row"><label class="sc-field"><span>Size</span><input type="range" id="mkPicScale" min="10" max="200" step="5" value="${r.picture.scale}"></label>`
+            + `<label class="sc-field"><span>See-through</span><input type="range" id="mkPicOpacity" min="0" max="90" step="5" value="${100 - r.picture.opacity}"></label></div>`
+            + `<div class="mk-row"><label class="sc-field"><span>Across</span><input type="range" id="mkPicX" min="0" max="100" value="${r.picture.x}"></label><label class="sc-field"><span>Up and down</span><input type="range" id="mkPicY" min="0" max="100" value="${r.picture.y}"></label></div>`
+            + `<div class="mk-row"><button type="button" class="btn small" id="mkPicFit" title="All of it shows">Fit</button><button type="button" class="btn small" id="mkPicFill" title="It covers the whole picture">Fill</button>`
+            + `<button type="button" class="btn small${M.placing ? " primary" : ""}" id="mkPicPlace" aria-pressed="${!!M.placing}" title="Drag it into place; the wheel sizes it">${M.placing ? "Done placing" : "Place it by hand"}</button></div>`
+            + `<button type="button" class="btn small" id="mkPicOff">Take the picture off</button>`
+          : `<label class="btn small mk-file">Choose a picture…<input type="file" id="mkPicFile" accept="image/png,image/jpeg,image/webp" hidden></label>`);
     $m("#mkTools").innerHTML = `<h3 class="mk-h">Change it</h3>`
       + `<div class="mk-from"><b>${esc(M.item.label)}</b><small>${esc(M.item.file ? "From Downloads: " + M.item.file : "The game's own" + (M.item.who ? ", for " + M.item.who : ""))}</small></div>`
       + (many ? `<label class="sc-field"><span>${M.kind === "furniture" ? "Part" : "Picture"}</span><select id="mkAt">${M.plan.textures.map((x, k) => `<option value="${k}"${k === M.at ? " selected" : ""}>${esc(cap(x.label))}</option>`).join("")}</select></label>` : "")
-      + (M.kind === "furniture" && t.colours?.length > 1 ? `<label class="sc-field"><span>Start from</span><select id="mkStart">${t.colours.map(([v, w]) => `<option value="${esc(v)}"${(r.start || t.default) === v ? " selected" : ""}>${esc(w)}</option>`).join("")}</select></label>` : "")
+      + (M.kind === "furniture" && t.colours?.length > 1 ? `<label class="sc-field"><span>Base it on</span><select id="mkStart">${t.colours.map(([v, w]) => `<option value="${esc(v)}"${(r.start || t.default) === v ? " selected" : ""}>${esc(w)}</option>`).join("")}</select></label>` : "")
       + (many || M.kind === "furniture" ? `<label class="mk-check"><input type="checkbox" id="mkKeep"${r.keep ? " checked" : ""}> Keep the game's colours${/hat/i.test(t.label) ? " for the hat" : ""}</label>` : "")
       + (r.keep ? "" : `<div class="mk-sect">Colour</div><div class="mk-seg" role="radiogroup" aria-label="Style">${STYLES.map(([k, w]) => `<button type="button" class="chip-btn${r.style === k ? " on" : ""}" role="radio" aria-checked="${r.style === k}" data-mk-style="${k}">${w}</button>`).join("")}</div>`
-        + `<div class="mk-row">${sw("mkColour", r.colour, r.style === "even" ? "Colour" : "Main colour")}${r.style === "even" ? "" : sw("mkSecond", r.second, r.style === "tips" ? "Tips" : r.style === "ombre" ? "Ends" : "Streaks")}</div>`
+        + `<div class="mk-row">${sw("mkColour", r.colour, r.style === "even" ? "Colour" : "Main colour")}${r.style === "even" ? "" : sw("mkSecond", r.second, r.style === "tips" ? "Tips" : r.style === "ombre" ? "Ends" : "Streaks")}</div>${colourMore()}`
         + (r.style === "even" ? "" : `<label class="sc-field"><span>How much of the second colour</span><input type="range" id="mkAmount" min="5" max="95" step="5" value="${r.amount}"></label>`)
         + `<details class="mk-more"${M.photo ? " open" : ""}><summary>Colour from a photo</summary>${photoTool()}`
         + `<div class="mk-row"><label class="mk-check"><input type="radio" name="mkPickFor" value="colour"${M.pickFor === "colour" ? " checked" : ""}> Main colour</label>`
         + (r.style === "even" ? "" : `<label class="mk-check"><input type="radio" name="mkPickFor" value="second"${M.pickFor === "second" ? " checked" : ""}> Second colour</label>`) + `</div></details>`
+        // (8.37, item 34) the rarer changes fold under More (open when one is in use); a picture is the main thing on a
+        // painting or a wall, so it stays out
+        + (picMain ? `<div class="mk-sect">Your own picture</div>` + picPart : "")
+        + `<details class="mk-more" id="mkMoreFold"${moreOpen ? " open" : ""}><summary>More: pattern${picMain ? "" : ", your own picture"} and painting by hand</summary>`
         + `<div class="mk-sect">Pattern</div><div class="mk-seg">${PATTERNS.map(([k, w]) => `<button type="button" class="chip-btn${r.pattern.kind === k ? " on" : ""}" data-mk-pattern="${k}">${w}</button>`).join("")}</div>`
         + (r.pattern.kind === "none" ? "" : `<div class="mk-row">${sw("mkPatColour", r.pattern.colour, "Pattern colour")}<label class="sc-field"><span>Size</span><input type="range" id="mkPatSize" min="8" max="128" step="4" value="${r.pattern.size}"></label></div>`)
-        + `<div class="mk-sect">Your own picture</div>` + (M.plan.painting && M.at === M.plan.painting.part && !r.picture ? say("Your photo fills the painting, the right way up.") : "")
-        + (r.picture && (M.plan.painting || M.kind === "walls") ? `<label class="mk-check"><input type="checkbox" id="mkShade"${r.flat ? "" : " checked"}> Keep the game's light and shade under it</label>` : "")
-        + (r.picture ? `<div class="mk-row"><label class="sc-field"><span>Size</span><input type="range" id="mkPicScale" min="10" max="200" step="5" value="${r.picture.scale}"></label>`
-            + `<label class="sc-field"><span>See-through</span><input type="range" id="mkPicOpacity" min="0" max="90" step="5" value="${100 - r.picture.opacity}"></label></div>`
-            + `<div class="mk-row"><label class="sc-field"><span>Across</span><input type="range" id="mkPicX" min="0" max="100" value="${r.picture.x}"></label><label class="sc-field"><span>Up and down</span><input type="range" id="mkPicY" min="0" max="100" value="${r.picture.y}"></label></div>`
-            + `<button type="button" class="btn small" id="mkPicOff">Take the picture off</button>`
-          : `<label class="btn small mk-file">Choose a picture…<input type="file" id="mkPicFile" accept="image/png,image/jpeg,image/webp" hidden></label>`)
+        + (picMain ? "" : `<div class="mk-sect">Your own picture</div>` + picPart)
         + `<div class="mk-sect">Paint by hand</div>`
         + `<button type="button" class="btn small${M.paintOn ? " primary" : ""}" id="mkPaint" aria-pressed="${M.paintOn}">${M.paintOn ? "Back to 3D" : "Paint on its picture"}</button>`
         + (M.paintOn ? `<div class="mk-row">${sw("mkBrush", M.brush.colour, "Brush")}<label class="sc-field"><span>Brush size</span><input type="range" id="mkBrushSize" min="2" max="64" value="${M.brush.size}"></label></div>`
-            + `<div class="mk-row"><label class="mk-check"><input type="checkbox" id="mkRub"${M.brush.rub ? " checked" : ""}> Rub out</label><button type="button" class="btn small" id="mkPaintClear"${r.paint ? "" : " disabled"}>Clear the painting</button></div>` : ""));
+            + `<div class="mk-row"><label class="mk-check"><input type="checkbox" id="mkRub"${M.brush.rub ? " checked" : ""}> Rub out</label><button type="button" class="btn small" id="mkPaintClear"${r.paint ? "" : " disabled"}>Clear the painting</button></div>` : ""
+        + `</details>`));
     paintPhoto();
   }
   const cap = s => String(s || "").replace(/^./, c => c.toUpperCase());
@@ -392,7 +496,8 @@
     const cv = $m("#mkPhoto");
     if (cv && M.photo) cv.getContext("2d").drawImage(M.photo, 0, 0);
   }
-  function views() {
+  function views() { keepPlace(viewsNow); }
+  function viewsNow() {
     $m("#mkViews").innerHTML = VIEWS.map(([w, y]) => `<button type="button" class="chip-btn" data-mk-yaw="${y}">${w}</button>`).join("")
       + `<button type="button" class="chip-btn${M.turning ? " on" : ""}" id="mkTurn" aria-pressed="${!!M.turning}">Turn round</button>`;
     const ages = M.kind === "furniture" ? [] : M.plan.ages || [];
@@ -404,7 +509,8 @@
     if (M.kind === "walls" && !M.paintOn) { $m("#mkViews").hidden = $m("#mkAges").hidden = $m("#mkCv").hidden = true; $m("#mkHint").textContent = M.plan.what === "floor" ? "Three tiles by three, as Build mode lays them. Changes show here as you make them." : "Three wall sections side by side, as Build mode lays them. Changes show here as you make them."; }
     if (M.kind === "hairstyles") { $m("#mkViews").hidden = $m("#mkAges").hidden = $m("#mkCv").hidden = true; $m("#mkHint").textContent = "Face on and from the side: the photo's hair (cream), the game's style (blue) and the new one (dark)."; }
   }
-  function right() {
+  function right() { keepPlace(rightNow); }
+  function rightNow() {
     const tabs = [["game", "In the game"], ["checks", "Checks"]];
     const r = $m("#mkRight");
     r.innerHTML = `<div class="mk-seg" role="tablist">${tabs.map(([k, w]) => `<button type="button" role="tab" class="chip-btn${M.tab === k ? " on" : ""}" aria-selected="${M.tab === k}" data-mk-tab="${k}">${w}</button>`).join("")}</div>`
@@ -451,7 +557,7 @@
   }
   function checksTab() {
     const c = M.check;
-    if (!c) return say("Check makes the file and checks it as Put in the game would, without saving it.") + `<button type="button" class="btn small" id="mkCheck2"${M.busy ? " disabled" : ""}>Check it now</button>`;
+    if (!c) return say("Check only makes the file and checks it as Put in the game would, without saving it.") + `<button type="button" class="btn small" id="mkCheck2"${M.busy ? " disabled" : ""}>Check it now</button>`;
     if (c.error) return errP(c.error);
     const kb = n => n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
     const ok = (t, s) => `<li class="ok"><span>${t}${s ? `<small>${s}</small>` : ""}</span></li>`, wn = (t, s) => `<li class="wn"><span>${t}${s ? `<small>${s}</small>` : ""}</span></li>`;
@@ -597,7 +703,8 @@
       if (!M.item || !M.plan) return;
       const n = ++M.lookN;
       let got;
-      try { got = await api("/api/studio/make/preview", ask({size: PREVIEW})); }
+      const quick = M.sliding || M.colourMoving || !!M.placeDrag;   // (8.37, item 49: a smaller picture while something moves)
+      try { got = await api("/api/studio/make/preview", ask({size: quick ? QUICK : PREVIEW})); }
       catch (e) { got = {error: `Couldn't show it: ${why(e)}. Try again.`}; }
       if (n !== M.lookN || !M.open) return;
       if (got.error) { M.msg = errP(got.error); return right(); }
@@ -625,13 +732,32 @@
       if (e.button !== 0) return;   // (8.37: the left button only; the right one opens the menu)
       const r = M.recipes[M.at];
       if (r.keep) return kept();
+      if (M.placing && r.picture?.img) {   // (8.37, item 49: drag the picture into place)
+        remember(); M.placeDrag = {last: at(e)}; flatCv.setPointerCapture(e.pointerId); return;
+      }
       remember();
       const [w, h] = sizeOf(M.at);
       if (!r.paint) r.paint = canvasOf(w, h);
       stroke = {last: at(e)}; flatCv.setPointerCapture(e.pointerId); dab(stroke.last, stroke.last);
     });
-    flatCv.addEventListener("pointermove", e => { if (stroke) { const p = at(e); dab(stroke.last, p); stroke.last = p; } });
-    flatCv.addEventListener("pointerup", () => { if (stroke) { stroke = null; tools(); look(); } });
+    flatCv.addEventListener("pointermove", e => {
+      if (M.placeDrag) { const p = at(e); placeBy(p[0] - M.placeDrag.last[0], p[1] - M.placeDrag.last[1]); M.placeDrag.last = p; return flat(); }
+      if (stroke) { const p = at(e); dab(stroke.last, p); stroke.last = p; }
+    });
+    flatCv.addEventListener("pointerup", () => {
+      if (M.placeDrag) { M.placeDrag = null; tools(); return look(); }
+      if (stroke) { stroke = null; tools(); look(); }
+    });
+    let wheelT = 0;
+    flatCv.addEventListener("wheel", e => {   // (8.37, item 49: the wheel sizes the picture, one Undo step a turn of it)
+      const r = M.recipes[M.at];
+      if (!M.placing || !r.picture?.img) return;
+      e.preventDefault();
+      if (!wheelT) remember();
+      clearTimeout(wheelT); wheelT = setTimeout(() => { wheelT = 0; M.placeDrag = null; tools(); look(); }, 400);
+      r.picture.scale = Math.max(10, Math.min(200, Math.round(r.picture.scale * (e.deltaY < 0 ? 1.08 : 1 / 1.08))));
+      M.placeDrag = M.placeDrag || {last: [0, 0], wheel: true}; flat();
+    }, {passive: false});
   }
   // (8.37) a click on a part that keeps the game's colours says why nothing changed
   function kept() { M.msg = say("This part keeps the game's colours. Untick Keep the game's colours to change it."); right(); }
@@ -660,7 +786,32 @@
       g.drawImage(tmp, 0, 0, w, h);
     }
     const r = M.recipes[M.at];
+    if (M.placing && M.placeDrag && r.picture?.img) {   // (8.37, item 49: drawn here while it moves; the game's look follows on letting go)
+      g.fillStyle = "rgba(29,33,40,.6)"; g.fillRect(0, 0, w, h);
+      const lay = layerOf(r, M.at);
+      if (lay) g.drawImage(lay, 0, 0, w, h);
+      return;
+    }
     if (r.paint) g.drawImage(r.paint, 0, 0, w, h);
+  }
+  // (8.37, item 49) the picture moved on the flat view: a move on the canvas, turned into the picture's own across and
+  // up and down (a painting's picture area can be turned and mirrored)
+  function placeBy(dx, dy) {
+    const r = M.recipes[M.at], pt = M.plan?.painting?.part === M.at ? M.plan.painting : {box: [0, 0, 1, 1], turn: 0, mirror: false};
+    const b = pt.box, bw = b[2] - b[0], bh = b[3] - b[1], side = pt.turn % 180 ? [bh, bw] : [bw, bh], a = -pt.turn * Math.PI / 180;
+    let u = dx * Math.cos(a) - dy * Math.sin(a), v = dx * Math.sin(a) + dy * Math.cos(a);
+    if (pt.mirror) u = -u;
+    r.picture.x = Math.max(0, Math.min(100, r.picture.x + u / side[0] * 100));
+    r.picture.y = Math.max(0, Math.min(100, r.picture.y + v / side[1] * 100));
+  }
+  function picFit(fill) {
+    const r = M.recipes[M.at], im = r.picture?.img;
+    if (!im) return;
+    const pt = M.plan?.painting?.part === M.at ? M.plan.painting : {box: [0, 0, 1, 1], turn: 0};
+    const [w, h] = sizeOf(M.at), b = pt.box, bw = (b[2] - b[0]) * w, bh = (b[3] - b[1]) * h, side = pt.turn % 180 ? [bh, bw] : [bw, bh];
+    const cover = Math.max(side[0] / im.width, side[1] / im.height), contain = Math.min(side[0] / im.width, side[1] / im.height);
+    remember();
+    Object.assign(r.picture, {scale: fill ? 100 : Math.max(10, Math.min(200, Math.round(100 * contain / cover))), x: 50, y: 50});
   }
   let turnT = 0;
   const stopTurn = () => { if (M.turning) { cancelAnimationFrame(turnT); M.turning = 0; const b = $m("#mkTurn"); if (b) { b.classList.remove("on"); b.setAttribute("aria-pressed", "false"); } } };
@@ -691,6 +842,7 @@
         if (k.key === "tables") { M.kind = "tables"; M.only = ""; M.item = null; M.plan = null; return loadTables(); }
         if (k.key === "decor") { M.kind = "decor"; M.only = ""; M.item = null; M.plan = null; return loadDecor(); }
         M.kind = k.as || k.key; M.only = k.as ? k.key : ""; M.from = k.key === "hairstyles" ? "scene" : "game"; M.find = ""; M.item = null; M.plan = null;
+        M.fAge = M.fWhat = ""; M.ages = M.whats = null;   // (8.37, item 47)
         draw(); return loadItems();
       }
       if (d.mkPack) return packMade(d.mkPack);
@@ -711,13 +863,45 @@
       if (d.mkYaw !== undefined) { stopTurn(); M.yaw = +d.mkYaw; return paint3d(); }
       if (t.id === "mkTurn") { if (M.turning) stopTurn(); else { startTurn(); views(); } return; }
       if (d.mkAge) { M.age = d.mkAge; views(); return stage(); }
-      if (t.id === "mkPicOff") { remember(); r.picture = null; tools(); return look(); }
-      if (t.id === "mkPaint") { M.paintOn = !M.paintOn; stopTurn(); tools(); views(); if (M.paintOn) flat(); else paint3d(); return; }
+      if (t.id === "mkGameColour") { const own = M.plan.textures[M.at]?.own; if (!own) return; remember(); r.colour = own; r.style = "even"; r.keep = false; tools(); return look(); }
+      if (t.id === "mkPicFit" || t.id === "mkPicFill") { picFit(t.id === "mkPicFill"); tools(); if (M.paintOn) flat(); return look(); }
+      if (t.id === "mkPicPlace") { M.placing = !M.placing; M.paintOn = M.placing; stopTurn(); tools(); views(); if (M.paintOn) flat(); else paint3d(); return; }
+      if (t.id === "mkPicOff") { remember(); r.picture = null; if (M.placing) { M.placing = M.paintOn = false; views(); } tools(); return look(); }
+      if (t.id === "mkPaint") { M.paintOn = !M.paintOn; M.placing = false; stopTurn(); tools(); views(); if (M.paintOn) flat(); else paint3d(); return; }
       if (t.id === "mkPaintClear") { remember(); r.paint = null; tools(); flat(); return look(); }
     });
+    box.addEventListener("toggle", e => { if (e.target.id === "mkMoreFold") M.moreOpen = e.target.open; }, true);
+    // (8.37, item 48) colours: the preview follows the colour box as it moves, one Undo step for each choice
+    const setColour = (id, c) => {
+      const r = M.recipes[M.at];
+      if (id === "mkBrush") { M.brush.colour = c; return false; }
+      if (!r) return false;
+      if (id === "mkPatColour") r.pattern.colour = c; else if (id === "mkColour") r.colour = c; else if (id === "mkSecond") r.second = c; else return false;
+      return true;
+    };
+    window.StudioColour.wire(box, (id, c) => {
+      if (id === "mkBrush") return setColour(id, c);
+      if (!M.colourMoving) { remember(); M.colourMoving = true; }
+      if (setColour(id, c)) look();
+    }, (id, c) => {
+      if (id === "mkBrush") return setColour(id, c);
+      if (!M.colourMoving) remember();
+      M.colourMoving = false;
+      if (!setColour(id, c)) return;
+      if (id === "mkColour") store.set("mkColour", c);
+      const row = box.querySelector(".mk-colmore");
+      if (row) row.innerHTML = window.StudioColour.swatches("mkColour");
+      look();
+    });
+    const compare = on => { if (!!M.comparing === on) return; M.comparing = on; box.querySelector("#mkCompare")?.setAttribute("aria-pressed", on); look(); };
+    box.addEventListener("pointerdown", e => { if (e.target.closest?.("#mkCompare")) { e.preventDefault(); compare(true); window.addEventListener("pointerup", () => compare(false), {once: true}); } });
+    box.addEventListener("keydown", e => { if ((e.key === " " || e.key === "Enter") && e.target.id === "mkCompare") { e.preventDefault(); compare(true); } });
+    box.addEventListener("keyup", e => { if ((e.key === " " || e.key === "Enter") && e.target.id === "mkCompare") compare(false); });
+    box.addEventListener("focusout", e => { if (e.target.id === "mkCompare") compare(false); });   // (8.37, item 34: kept open once opened)
     box.addEventListener("input", e => {
       const t = e.target, r = M.recipes[M.at];
       if (t.id === "mkFind") { M.find = t.value; clearTimeout(M.findT); M.findT = setTimeout(loadItems, 250); return; }
+      if (t.id === "mkAgeFilter" || t.id === "mkWhatFilter") { M[t.id === "mkAgeFilter" ? "fAge" : "fWhat"] = t.value; return loadItems(); }
       if (t.id === "mkName") { M.name = t.value; return; }
       if (t.id === "mkDesc") { M.desc = t.value; M.check = null; return; }
       if (t.id === "mkBrushSize") { M.brush.size = +t.value; return; }
@@ -727,18 +911,12 @@
     });
     box.addEventListener("change", async e => {
       const t = e.target, r = M.recipes[M.at];
+      if (M.sliding && t.type === "range") look();   // (8.37, item 49: the full-size look once the slider is let go)
       M.sliding = false;
       if (t.id === "mkAt") { M.at = +t.value; tools(); if (M.paintOn) flat(); return; }
       if (t.id === "mkStart") { remember(); r.start = t.value; return look(); }
       if (t.id === "mkKeep") { remember(); r.keep = t.checked; tools(); return look(); }
       if (t.id === "mkShade") { remember(); r.flat = !t.checked; return look(); }
-      if (t.id === "mkColour" || t.id === "mkSecond" || t.id === "mkPatColour") {
-        remember();
-        if (t.id === "mkPatColour") r.pattern.colour = t.value; else r[t.id === "mkColour" ? "colour" : "second"] = t.value;
-        if (t.id === "mkColour") store.set("mkColour", t.value);
-        return look();
-      }
-      if (t.id === "mkBrush") { M.brush.colour = t.value; return; }
       if (t.id === "mkRub") { M.brush.rub = t.checked; return; }
       if (t.id === "mkSmall") { M.small = t.checked; M.check = null; M.ver = (M.ver || 0) + 1; return right(); }
       if (t.id === "mkCoverSize") { remember(); M.plan.textures[0].size = t.value.split("x").map(Number); right(); return look(); }
@@ -950,7 +1128,7 @@
       + `<label class="sc-field"><span>Price (§)</span><input type="number" data-tb="price" min="${I.price[0]}" max="${I.price[1]}" step="1" value="${T.price}"></label>`
       + `<label class="sc-field"><span>Name</span><input type="text" data-tb="name" maxlength="40" value="${esc(T.name)}" placeholder="Oak side table"></label>`
       + `<label class="sc-field"><span>Description</span><input type="text" data-tb="desc" maxlength="200" value="${esc(T.desc)}"></label>`
-      + `<p><button type="button" class="btn small" id="mkTbCheck" title="Makes it and checks it as the game would read it"${T.busy ? " disabled" : ""}>Check</button> `
+      + `<p><button type="button" class="btn small subtle" id="mkTbCheck" title="Makes it and checks it as the game would read it"${T.busy ? " disabled" : ""}>Check only</button> `
       + `<button type="button" class="btn small primary" id="mkTbPut" title="Saves it into Downloads; the game must be closed"${T.busy || !I.tested ? " disabled" : ""}>Put in the game…</button></p>`
       + (I.tested ? "" : say("Made tables are made and checked here, but can't go in the game until they've passed a test in the game itself."))
       + (T.msg || "") + (c ? (c.ok ? say(`Checked: ${c.resources} parts, ${Math.round(c.size / 1024)} KB, top at ${c.height} cm.`) : c.problems.map(errP).join("")) : "")
@@ -1195,7 +1373,7 @@
       + `<label class="sc-field"><span>Name</span><input type="text" data-dc="name" maxlength="40" value="${esc(D.name)}" placeholder="Painted jug"></label>`
       + `<label class="sc-field"><span>Description</span><input type="text" data-dc="desc" maxlength="200" value="${esc(D.desc)}"></label>`
       + `<p><button type="button" class="btn small" id="mkDcShape" title="Makes its shape from your outline"${D.busy || !D.closed ? " disabled" : ""}>Show the shape</button> `
-      + `<button type="button" class="btn small" id="mkDcCheck" title="Makes it and checks it as the game would read it"${D.busy || !D.shape ? " disabled" : ""}>Check</button> `
+      + `<button type="button" class="btn small subtle" id="mkDcCheck" title="Makes it and checks it as the game would read it"${D.busy || !D.shape ? " disabled" : ""}>Check only</button> `
       + `<button type="button" class="btn small primary" id="mkDcPut" title="Saves it into Downloads; the game must be closed"${D.busy || !D.shape || !I.tested ? " disabled" : ""}>Put in the game…</button></p>`
       + (I.tested ? "" : say("Made decor is made and checked here, but can't go in the game until it's passed a test in the game itself."))
       + (D.msg || "") + (c ? (c.ok ? say(`Checked: ${c.resources} parts, ${Math.round(c.size / 1024)} KB, ${c.height} cm tall.`) : c.problems.map(errP).join("")) : "")
@@ -1594,5 +1772,5 @@
     M.box?.remove(); M.box = null;
     if (M.returnTo?.isConnected) M.returnTo.focus();
   }
-  window.StudioMaker = {open, close, get state() { return M; }, makeView, tablePhoto: async f => { await photoOpen(f); draw(); }, decorPhoto: async f => { await decorPhoto(f); draw(); }, KINDS, layerOf, drawPattern, remap, colourAt, fresh, putWaiting, checksTab, replacedLine};
+  window.StudioMaker = {open, close, get state() { return M; }, makeView, tablePhoto: async f => { await photoOpen(f); draw(); }, decorPhoto: async f => { await decorPhoto(f); draw(); }, KINDS, layerOf, drawPattern, remap, colourAt, fresh, putWaiting, checksTab, replacedLine, cards, itemCard};
 })();

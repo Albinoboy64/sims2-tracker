@@ -65,8 +65,12 @@ touches their real game or their own copy of the tracker.
   its SHA-256 matches (`online.fetch_model`). The Lot maker's From a real building (Phase 6 stage 7): OpenStreetMap's
   public Overpass API (`osm_outline.fetch_area`: the position the player typed, 80 m round it, one request at a time,
   answers cached in `<data>/studio/osm`, a User-Agent naming only the app), only on their Find buildings; a map file
-  they saved is read without the network. Tests
+  they saved is read without the network. An address or postcode typed there instead of a position (owner chose
+  "all as recommended", 21 Dec 2026, interface item 35) goes first to OpenStreetMap's own search, Nominatim
+  (`osm_outline.find_place`: nominatim.openstreetmap.org only, https, the final address checked, one request at a
+  time at least 1.5 s apart, answers cached in the same folder, the same User-Agent), on the same click. Tests
   never touch the network (stub `ccsources._get`, `modinstall._get`, `studio.video._open`, `osm_outline.fetch_area`,
+  `osm_outline.find_place` or its `_open_search`,
   or give `online.Finder` a fetch and `online.fetch_model` an opener).
 - The owner's own tracker runs from their Downloads folder and updates itself from GitHub releases: don't quit it.
   `dist\` is only the build output.

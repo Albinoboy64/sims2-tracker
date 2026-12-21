@@ -73,7 +73,7 @@
   let makerP = null;
   Studio.maker = async (opts = {}) => {
     try {
-      makerP ||= script("/studio/maker.js");
+      makerP ||= script("/studio/colourpick.js").then(() => script("/studio/maker.js"));   // (8.37, item 48: one colour picker)
       await makerP;
     } catch (e) { makerP = null; return toast(`Couldn't open Make for the game: ${e.message}. Try again.`, true); }
     await window.StudioMaker.open({hood: current, ...opts});
@@ -86,7 +86,7 @@
   let lotsP = null;
   Studio.lots = async (opts = {}) => {
     try {
-      lotsP ||= script("/studio/lotmaker.js");
+      lotsP ||= script("/studio/lotkeep.js").then(() => script("/studio/lotmaker.js"));   // (8.37, item 35: the floor plan picture kept with each lot)
       await lotsP;
     } catch (e) { lotsP = null; return toast(`Couldn't open the Lot maker: ${e.message}. Try again.`, true); }
     await window.StudioLots.open({hood: current, ...opts});
@@ -95,7 +95,7 @@
   // in (its record and Undo, in Changes to your game); null when the player says no
   Studio.putWaiting = async (id, onBusy) => {
     try {
-      makerP ||= script("/studio/maker.js");
+      makerP ||= script("/studio/colourpick.js").then(() => script("/studio/maker.js"));   // (8.37, item 48: one colour picker)
       await makerP;
     } catch (e) { makerP = null; return {error: `Couldn't put it in the game: ${e.message}. Try again.`}; }
     return window.StudioMaker.putWaiting(id, current, onBusy);
@@ -158,7 +158,7 @@
     {id: "maker-game", part: "maker", t: "How do I put what I made in the game, and take it out again?", b: `
       <p>Close The Sims 2 and press <b>Put in the game…</b>. It's checked twice, saved into your Downloads folder, and listed under <b>You've made</b> on Make for the game's first screen.</p>
       <p>To take something out again, open <b>Changes to your game</b> (under Look after, or the button under You've made) and press its <b>Undo</b>. Undo moves the file out of the game into the tracker's data folder; nothing is deleted, and the message after it has <b>Put it back</b> for colours, walls and floors. Undoing an eye colour or a skin tone first names the Sims who have it, since children inherit them.</p>
-      <p><b>Check</b> makes the file and checks it as Put in the game would, without saving anything. Tick <b>Smaller file</b> for a file about a quarter of the size.</p>`},
+      <p><b>Put in the game…</b> checks it and saves it; <b>Check only</b> makes the file and checks it as Put in the game would, without saving anything. Tick <b>Smaller file</b> for a file about a quarter of the size.</p>`},
     {id: "maker-song", part: "maker", t: "How do I put a song on the game's radio?", b: `
       <p>In Scene, open <b>More → Put a song in the game…</b>, choose the song (MP3 or WAV) and a station, then <b>Put in the game</b> with the game closed. <b>Undo</b> in Changes to your game takes it off again.</p>
       <p>It's listed under <b>Songs on the radio</b> in Make for the game. A music video you make can put its song on the radio too.</p>`},
@@ -168,7 +168,7 @@
 
     {id: "lots", part: "lots", t: "How do I make a lot?", b: `
       <p>Open <b>Lot maker</b> in the side bar and choose a way to start: <b>An empty lot</b> (2 × 3 up to 6 × 6, home or community), <b>From a floor plan</b>, <b>From a real building</b> or <b>From your photos</b>. Each opens the builder, and what you build is kept under <b>Lots you're making</b> as you go.</p>
-      <p>When it's ready, <b>Check</b> it and <b>Put in the lot bin…</b> with the game closed. You then place it from the lot bin in the neighbourhood view, with the game's own tool; the tracker never puts a lot in a neighbourhood itself.</p>`},
+      <p>When it's ready, press <b>Put in the lot bin…</b> at the top with the game closed (<b>Check only</b> checks it without saving). You then place it from the lot bin in the neighbourhood view, with the game's own tool; the tracker never puts a lot in a neighbourhood itself.</p>`},
     {id: "lots-build", part: "lots", t: "How do I build rooms, walls and a roof?", b: `
       <p>In the builder, pick a tool in the bar above the plan: <b>Room</b>, <b>Wall</b>, <b>Floor</b>, <b>Paint</b>, <b>Roof</b>, <b>Things</b> or <b>Erase</b>, and draw on the plan. <b>Ground floor</b> and <b>Upstairs</b> switch storey; <b>Undo</b>, <b>Redo</b> and <b>Clear</b> are beside them.</p>
       <p>Under <b>Build with</b>, choose the walls and floor to draw with (from your game), a <b>Room size</b> such as a double bedroom or kitchen (or drag to size), a <b>Roof shape</b> and its covering; the game keeps one roof covering for the whole lot. <b>Things</b> places doors, windows and furniture copied from the game's own lots (R turns them). Ground that's too steep shows darker inside a dashed line; gentler slopes are levelled under what you build. <b>The lot so far</b> shows the build cost, a walk check, room checks and how much game memory it adds. <b>Show in 3D</b> draws it to turn round (the first time takes a few minutes).</p>`},
@@ -179,7 +179,7 @@
       <p>Choose <b>From your photos</b> and <b>Open a photo or video…</b>, pick <b>Walls</b> or <b>Floors</b>, and click the photo: the Lot maker finds the nearest of your game's walls or floors. From a video, pick a frame first.</p>
       <p><b>Open a room scan…</b> takes a room scan saved as JSON (such as an iPhone's RoomPlan); pick several rooms of one home to put them together.</p>`},
     {id: "lots-bin", part: "lots", t: "How do I put a lot in the game?", b: `
-      <p>Close The Sims 2, press <b>Check</b>, then <b>Put in the lot bin…</b>. It goes in the lot bin as a new lot; place it from the bin in the neighbourhood view. It's listed under <b>In your lot bin</b>, and <b>Undo</b> is in Changes to your game.</p>
+      <p>Close The Sims 2 and press <b>Put in the lot bin…</b> at the top; it's checked first. It goes in the lot bin as a new lot; place it from the bin in the neighbourhood view. It's listed under <b>In your lot bin</b>, and <b>Undo</b> is in Changes to your game.</p>
       <p>Undo takes it out of the lot bin; a lot you've already placed in a neighbourhood stays there. Some kinds of lot wait for a test in the game before they can go in: when one does, the Lot maker says so above Check, and Check still shows what would go in. <b>Save as a Sims2Pack</b>, under <b>For another player</b>, makes a file a friend installs with the Clean Installer.</p>`},
     {id: "lots-family", part: "lots", t: "How do I move a family into a lot I made?", b: `
       <p>In the builder, under <b>A family for it</b>, press <b>Choose a family…</b>, tick up to eight photo Sims and their ages, then <b>Put in with the family…</b>. The lot and the Sims go in together; if one can't go in, none does.</p>
@@ -392,6 +392,7 @@
   // Scene and its maths are loaded the first time Scene opens (Faces and Babies never load them)
   let loading = null;
   const script = src => new Promise((ok, fail) => document.head.appendChild(Object.assign(document.createElement("script"), {src, onload: ok, onerror: () => fail(new Error("its files didn't load"))})));
+  script("/studio/sliders.js").then(() => window.StudioSliders.watch(document.body)).catch(() => {});   // (8.37, item 49: a number beside every Studio slider)
   // (0.45) Scene in a window of its own: the tracker's page again, opened as "?studio=1" in a window named for Studio,
   // which opens Scene by itself once the neighbourhood is read and closes when Scene does. From the tracker's window,
   // Scene opens there (or that window comes to the front and opens what was asked for); Faces and Babies stay here.

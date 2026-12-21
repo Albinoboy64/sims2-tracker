@@ -321,6 +321,53 @@ class Fetching(unittest.TestCase):
             osm._memory_cache.clear()
             osm._memory_cache.update(real[2])
 
+    def test_an_address_found_by_openstreetmaps_search(self):
+        """(8.37, item 35) An address or postcode becomes a position through Nominatim: the text only, the app's own
+        User-Agent, the answer kept (in memory and in the folder), nothing found as None, an odd answer refused."""
+        import io as _io
+        import tempfile
+
+        class Answer(_io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+        asked, reply = [], [b'[{"lat": "52.1995", "lon": "0.10967", "display_name": "The Old Lodge, Cambridge"}]']
+
+        def opener(request, timeout):
+            asked.append(request)
+            return Answer(reply[0])
+        real = (osm._open_search, osm.SEARCH_GAP, dict(osm._search_cache))
+        osm._open_search, osm.SEARCH_GAP = opener, 0
+        osm._search_cache.clear()
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                self.assertEqual(osm.find_place("  CB3   9AX ", d), (52.1995, 0.10967, "The Old Lodge, Cambridge"))
+                self.assertEqual(len(asked), 1)
+                url = asked[0].full_url
+                self.assertTrue(url.startswith("https://nominatim.openstreetmap.org/search?"), url)
+                self.assertIn("q=CB3+9AX", url)
+                self.assertEqual(asked[0].get_header("User-agent"), osm.USER_AGENT)
+                self.assertEqual(osm.find_place("cb3 9ax", d)[0], 52.1995)
+                self.assertEqual(len(asked), 1, "kept in memory")
+                osm._search_cache.clear()
+                self.assertEqual(osm.find_place("CB3 9AX", d)[0], 52.1995)
+                self.assertEqual(len(asked), 1, "kept in the folder")
+                reply[0] = b"[]"
+                self.assertIsNone(osm.find_place("nowhere at all", d))
+                for odd in (b"{}", b"<html>", b'[{"lat": "95", "lon": "0"}]'):
+                    reply[0] = odd
+                    osm._search_cache.clear()
+                    with self.assertRaises(ValueError):
+                        osm.find_place("odd " + odd.decode(), None)
+                self.assertIsNone(osm.find_place("", d))
+                self.assertIsNone(osm.find_place("x" * (osm.SEARCH_MOST + 1), d))
+        finally:
+            osm._open_search, osm.SEARCH_GAP = real[0], real[1]
+            osm._search_cache.clear()
+            osm._search_cache.update(real[2])
+
 
 if __name__ == "__main__":
     unittest.main()

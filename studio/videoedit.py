@@ -37,6 +37,7 @@ CAMS = ("none", "in", "out", "left", "right")
 TITLE_STYLES = ("low", "mid", "top", "roll")
 FONTS = ("plain", "bold", "film")
 COLOURS = ("white", "black", "yellow", "pink", "blue")
+INK_CODE = re.compile(r"#[0-9a-f]{6}")
 CARD_BGS = ("black", "white", "grey", "blue", "green", "pink")
 _lock = threading.Lock()
 
@@ -80,6 +81,13 @@ def _pick(v, allowed, what, default):
     return v
 
 
+def _ink(v):
+    """(8.37, item 48) a title's colour: one of the named ones, or a colour code "#rrggbb" from the colour picker."""
+    if isinstance(v, str) and INK_CODE.fullmatch(v):
+        return v
+    return _pick(v, COLOURS, "colour", "white")
+
+
 def _join(v):
     v = _obj(v if v is not None else {}, ("k", "d"), "join")
     return {"k": _pick(v.get("k"), JOINS, "join", "xfade"), "d": _num(v.get("d"), 0.1, 2, "join's length", 0.5)}
@@ -113,7 +121,7 @@ def _clip(c):
         out.update({"camFrom": f0, "camTo": f1})
     if kind == "card":
         out.update({"text": _txt(c.get("text"), 120, "title"), "text2": _txt(c.get("text2"), 120, "title"),
-                    "font": _pick(c.get("font"), FONTS, "lettering", "plain"), "colour": _pick(c.get("colour"), COLOURS, "colour", "white"),
+                    "font": _pick(c.get("font"), FONTS, "lettering", "plain"), "colour": _ink(c.get("colour")),
                     "bg": _pick(c.get("bg"), CARD_BGS, "card's colour", "black")})
     return out
 
@@ -124,7 +132,7 @@ def _title(t):
             "at": _num(t.get("at"), 0, MAX_SECONDS, "title's time"), "dur": _num(t.get("dur"), 0.2, MAX_SECONDS, "title's length"),
             "text": _txt(t.get("text"), 120, "title"), "text2": _txt(t.get("text2"), 120, "title"),
             "style": _pick(t.get("style"), TITLE_STYLES, "title's style", "low"), "font": _pick(t.get("font"), FONTS, "lettering", "plain"),
-            "colour": _pick(t.get("colour"), COLOURS, "colour", "white"), "fade": t.get("fade") is not False}
+            "colour": _ink(t.get("colour")), "fade": t.get("fade") is not False}
 
 
 def _sound(s):

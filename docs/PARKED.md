@@ -94,6 +94,20 @@ Everything waiting here went out in 7.84 to 8.36 (21 Dec 2026).
 - Scene's keys: Shift always means finer and Ctrl adds to the selection; right-drag slides the view; one finger on a
   touch screen turns the view and a tap selects; the keys list covers every key and the mouse. A double-click on empty
   floor no longer moves the scene (Move the scene here is in the right-click menu on a lot).
+- Check only and Put in the game (or Put in the lot bin) sit at the top of Make for the game and the Lot maker, and
+  Check only says it only checks. The rarer changes (pattern, your own picture, painting by hand) are under More.
+- The Lot maker shows only what each start needs: a plan, photo or scan, a family and a Sims2Pack are folded away; a
+  floor plan picture and its scale come back with the lot on Carry on; after Put in the lot bin it says where to find
+  it in the game; From a real building takes an address or postcode; Open a friend's lot is a button, and the cards
+  that said Later are gone (here and in Make for the game).
+- Make for the game keeps your place: the list, a box you were typing in and the scroll stay put as things change.
+- Make for the game's Start from: one card for each item with its ages inside it, a picture on hair and clothes
+  cards, and Age and Kind choices beside Find.
+- Colours: an item opens in its own colour; the preview follows the colour box as you move it; each colour has a box
+  for its code; Back to the game's colour and Hold to compare; the last eight colours as swatches. The video
+  editor's titles use the same colour picker, so they can be any colour.
+- Every Studio slider shows its number, and a double-click puts it back. A picture can be dragged into place and
+  sized with the mouse wheel (Place it by hand), with Fit and Fill, and the preview keeps up while you drag.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -544,11 +558,17 @@ recommendation. The owner chose all 52 as recommended. They're built in batches,
 bug) first. Choices that depend on each other are built together: 2 with 17, 30 with 36, 18 with 19, and 4 after
 1 and 7.
 
-Done: 1-29, 31, 32, 38, 44-46. Still to do: 30, 33-37, 39-43, 47-52.
+Done: 1-29, 31-35, 37, 38, 44-49. Still to do: 30, 36, 39-43, 50-52.
 
 Left from batch E (items 24-27): drafts aren't kept for made tables, decor and hairstyles (their makers keep no
 recipe the draft can hold yet), and Put it back isn't offered for hairstyles, tables, decor, photo Sims, songs and
 lots (each needs its own checks before it goes back: a table's GUID, a saved Sim's parts, a lot's free number).
+
+Left from batch G (items 33-35, 37, 47-49): pictures on Start from's cards are only for hair and clothes (the
+game's own textures; make-up, glasses, furniture and the rest would each need a small picture made from their
+parts), and Hold to compare is only for hair, clothes and furniture (the kinds whose parts can all be kept as the
+game's). Opening on an item's own colour uses its picture's average colour, also hair and clothes only; other kinds
+open on the last colour used, as before.
 
 Not in the list and still waiting for a choice: in the music video maker the same dancer can be cast twice (telling
 performers apart needs look-matching and tuning).
