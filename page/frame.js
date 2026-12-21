@@ -481,7 +481,10 @@ $("#dBody").addEventListener("click", e => {
   if (t.hasAttribute("data-today-done")) { panel.arrange = false; renderPanel(); return $("#dHead [data-today-arrange]")?.focus(); }
   if (t.hasAttribute("data-today-start-close")) { store.set("startDone", true); return renderPanel(); }
   const go = t.dataset.todayStart;
-  if (go === "sims") { store.set("startLooked", true); return closePanel(); }
+  if (go === "sims") { const s = data?.sims.find(x => x.family_id === rot().up_next && x.playable && !x.dead) || firstSim(); return s ? openPanel({kind: "sim", guid: s.guid}) : closePanel(); }
+  if (go === "rotation") return openPanel({kind: "rotation"});
+  if (go === "studio") return openPanel({kind: "studio"});
+  if (go === "live") return openPanel({kind: "live"});
   if (go === "backup") return verAction({dataset: {verAct: "backup-live", key: current}}).then(() => setTimeout(() => panel?.kind === "today" && renderPanel(), 1500));
   if (go === "tour") return startTour("basics");
 });
@@ -495,16 +498,20 @@ $("#dBody").addEventListener("keydown", e => {   // Alt+↑ / Alt+↓ on a part'
   if (!id) return;
   e.preventDefault(); todayMove(id, e.key === "ArrowUp" ? -1 : 1);
 });
-/* Start here, on a new copy: the first steps, each ticked off when done. */
+/* Start here, on a new copy: the first steps, each ticked off when done. (8.37, item 7) Nothing is ticked before the
+   player has done it: save in the game, open a Sim, see who's next, back up, try Studio, and Live if they want it. */
 function todayStartHtml() {
-  const backed = !!store.get("startBackedUp", false), toured = store.get("toured", false), looked = !!store.get("startLooked", false);
+  const st = fbState[current], live = st?.bridge?.installed, noLive = st && (!st.install || st.blocked);
   const step = (done, text, btn) => `<li>${done ? `<s>${text}</s> <span class="hint">done</span>` : `${text} ${btn}`}</li>`;
+  const b = (go, t) => `<button class="btn small" type="button" data-today-start="${go}">${t}</button>`;
   return `<h3 class="sec">Start here</h3><ol class="today-steps">`
-    + step(true, "Find your game's saves", "")
-    + step(looked, "Look at your Sims", `<button class="btn small" type="button" data-today-start="sims">Sims</button>`)
-    + step(backed, "Back up this neighbourhood", `<button class="btn small" type="button" data-today-start="backup">Back up now</button>`)
-    + step(toured, "Have a short look round", `<button class="btn small" type="button" data-today-start="tour">Take the tour</button>`)
-    + `</ol><p class="hint">Studio, Game stability, Changes to your game and the rest are under More tools in the side bar when you want them.</p>`
+    + step(!!store.get("startSaved", false), "Save in the game", `<span class="hint">the tracker updates a few seconds after each save</span>`)
+    + step(!!store.get("startLooked", false), "Open a Sim's page", b("sims", "Open one"))
+    + step(!!store.get("startRotation", false), "See who's next", b("rotation", "Rotation"))
+    + step(!!store.get("startBackedUp", false), "Back up this neighbourhood", b("backup", "Back up now"))
+    + (window.Studio ? step(!!store.get("startStudio", false), "Try Studio", b("studio", "Studio")) : "")
+    + (noLive ? "" : step(!!live, "Set up Live <span class=\"hint\">(optional)</span>", b("live", "Live")))
+    + `</ol><p class="hint">Tools you'll use less often are under More tools in the side bar. ${b("tour", "Take the tour again").replace("btn small", "btn link small")}</p>`
     + `<div class="today-acts"><button class="btn link small" type="button" data-today-start-close>Close this</button></div>`;
 }
 /* Your challenge: the up-next household's challenge (or the first one running here), its score and its counts. */

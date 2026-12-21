@@ -266,7 +266,7 @@ function renderModsNote() {
       <button class="btn small" type="button" data-gm="snooze" title="Hide this note for 30 days">Not now</button></span></div>`;
     return;
   }
-  const text = n.kind === "install" ? "Your game doesn't have <b>TS2 Extender</b>: it fixes First-Born Syndrome, aging that stops working in old saves, pink flashing and more."
+  const text = n.kind === "install" ? "Your game doesn't have <b>TS2 Extender</b>: it fixes First-Born Syndrome, aging that stops working in old saves, pink flashing and more, and lets Live show your Sims as you play."
     : n.kind === "switch" ? "You're using <b>Sims2RPC</b>. Its author now recommends <b>TS2 Extender</b>, which works without a launcher. Switch?"
     : n.kind === "fixer" ? `The Legacy Collection Fixer put in its own, older <b>TS2 Extender</b>${(n.loaders || []).length > 1 ? " and a second loader, so it may load twice" : ""}. Put it right?`
     : `Update <b>TS2 Extender</b> (${esc(n.installed)} → ${esc(n.latest)})?`;

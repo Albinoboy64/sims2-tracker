@@ -19,6 +19,35 @@
   // ---- the side bar: Scene in the Studio group (Part 7: each part opens itself, every time)
   const group = $("#studioGroup") || $("#babyBtn").parentElement;
   if (group.id === "studioGroup") { group.hidden = false; if ($("#facesBtn")) group.appendChild($("#facesBtn")); }   // (8.37) Faces leads Studio
+  if (group.id === "studioGroup") {   // (8.37, item 6) Studio's heading opens its own page: what each tool makes, with Open
+    const head = group.querySelector(".rail-head");
+    head.removeAttribute("aria-hidden");
+    head.innerHTML = `<button class="rail-head-btn" type="button" id="studioHomeBtn" title="What each Studio tool makes">Studio</button>`;
+    $("#studioHomeBtn").onclick = () => { if (data) openPanel({kind: "studio"}); };
+  }
+  // ---- (8.37, item 6) the Studio page: one line on what each tool makes, with Open, and the tour offered until taken
+  const HOME = [["facesBtn", "Faces", "Your Sims' faces in 3D, and what their babies might look like"],
+    ["sceneBtn", "Scene", "Pose Sims together on a lot, add furniture and save a picture or a video"],
+    ["videosBtn", "Videos", "Put clips, pictures, titles and music together into a video"],
+    ["photosBtn", "Photo Sims", "Make a Sim from a photo, share them, or put them in the game"],
+    ["makerBtn", "Make for the game", "New colours of hair, clothes, make-up and furniture, walls, floors and more"],
+    ["lotMakerBtn", "Lot maker", "Make a lot and put it in the game's lot bin"]];
+  Studio.homePanel = () => {
+    store.set("startStudio", true);   // Start here's "Try Studio" is done
+    $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("sparkle")}</span><div class="d-title"><h2 id="dName">Studio</h2><p>Pictures, videos and things for the game, made from your Sims</p></div>` + closeBtn;
+    $("#dActions").innerHTML = `<button class="btn small" type="button" data-studio-tour="studio">Take the tour</button><button class="btn small" type="button" data-studio-guide="scene" title="How to do each thing in Studio, in words">Guide</button>`;
+    setTabs([]);
+    $("#dBody").innerHTML = (store.get("studioToured", false) ? "" : `<div class="studio-new"><p><b>New to Studio?</b> The tour shows where each tool is and what it's for, in a minute.</p><button class="btn small primary" type="button" data-studio-tour="studio">Take the tour</button></div>`)
+      + `<ul class="studio-home">` + HOME.filter(([id]) => $("#" + id)).map(([id, name, what]) => `<li><span><b>${esc(name)}</b><span class="hint">${esc(what)}</span></span><button class="btn small" type="button" data-studio-home="${id}" aria-label="Open ${esc(name)}">Open</button></li>`).join("") + `</ul>`
+      + `<p class="hint">Nothing here changes your game until you choose to put something in it, with the game closed, and each thing put in has Undo in Changes to your game.</p>`;
+  };
+  document.addEventListener("click", e => {
+    const h = e.target.closest?.("[data-studio-home]");
+    if (h) { closePanel(true); return $("#" + h.dataset.studioHome)?.click(); }
+    const t = e.target.closest?.("[data-studio-tour]");
+    if (t) { $("#studioGuide")?.open && $("#studioGuide").close(); startTour(t.dataset.studioTour); }
+  });
+  group.addEventListener("click", e => { if (e.target.closest(".rail-item")) store.set("startStudio", true); });
   group.insertAdjacentHTML("beforeend", `<button class="rail-item" id="sceneBtn" type="button" data-also="pose picture photo shoot set" title="Pose Sims together, add furniture and take pictures (D)" aria-keyshortcuts="D">`
     + `<span class="ic-slot" data-ic="camera" aria-hidden="true"></span><span class="lbl">Scene</span><kbd aria-hidden="true">D</kbd></button>`);
   drawIcons(group);
@@ -197,7 +226,8 @@
         if (e.target.closest("[data-sg-close]")) d.close();
       });
     }
-    d.innerHTML = `<h2 id="sgTitle">The Studio guide</h2><div class="help">`
+    const tour = Studio.help.find(p => p.id === at)?.part === "lots" ? ["lotmaker", "Take the Lot maker tour"] : ["studio", "Take the Studio tour"];
+    d.innerHTML = `<h2 id="sgTitle">The Studio guide</h2><p class="sg-tour"><button class="btn small" type="button" data-studio-tour="${tour[0]}">${tour[1]}</button> <span class="hint">where each part is, in a minute</span></p><div class="help">`
       + `<div class="help-search"><label class="sr" for="sgQ">Search the Studio guide</label><input type="search" id="sgQ" placeholder="Search the guide…" autocomplete="off"></div>`
       + `<nav class="help-toc" aria-label="Guide topics">${GUIDE_PARTS.map(([k, n]) => `<button class="chip-btn" type="button" data-sg-jump="${Studio.help.find(p => p.part === k).id}">${esc(n)}</button>`).join("")}</nav>`
       + `<p class="hint help-none" hidden>Nothing in the guide matches that. <button class="btn link small" data-help-clear type="button">Clear search</button></p>`

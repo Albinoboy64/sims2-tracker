@@ -775,7 +775,7 @@ function ccGameModsHtml(gm) {
     + `<p>Mods that go next to the game's program instead of in Downloads. ${esc(fix)}.</p>`
     + (gm.mod_files.length ? `<ul>${gm.mod_files.map(f => `<li><code>${esc(f.name)}</code>${gmPluginHtml(gm, f.name, "TSBin")} <small class="hint">${esc(when(f.modified))}</small></li>`).join("")}</ul>` : `<p class="hint">None found.</p>`)
     + gmModsFolderHtml(gm)
-    + gmRecommendedHtml(gm)
+    + gmRecommendedHtml(gm) + gmFixerHtml(gm)
     + `<p class="hint">Listed from <code>${esc(gm.tsbin || "")}</code>: the tracker only reads the files there to know them, except when you ask it to install, update or undo TS2 Extender.</p></section>`;
 }
 /* (I-GF2, I-CC9) A mod program file the tracker knows (gamemods.PLUGINS): its name, and a warning when it's made for
@@ -852,12 +852,17 @@ function gmManageHtml(gm, setupShown) {   // setupShown: Live's set-up card abov
     h += (setupShown ? "" : gmSilentHtml(br)) + `<p><b>Live link:</b> ${br.installed ? `on${br.live?.seen ? `, last heard from the game ${esc(when(br.live.seen))}` : ", not heard from the game yet"}. ${br.restart ? `<b>Restart the game to finish updating.</b> The game is still using the older Live link. The new one starts the next time you start the game. ` : ""}${br.current === false && !setupShown ? `<b>A newer Live link comes with this tracker.</b> Close the game, then ${b("bridge-on", "Update the Live link")} and start the game again: it only loads the Live link when it starts. ` : ""}${b("bridge-off", "Turn off")}`
       : setupShown ? "off." : `off. ${b("bridge-on", "Add the Live link")}`}
       <br><small class="hint"><span title="TS2Tracker.lua">A small read-only script</span> for TS2 Extender: the tracker shows where you're playing right now and, for the Sims on that lot, their needs, mood, skills and relationships as you play; you can also type <code>trackernote</code> and a note in the cheat console (Ctrl+Shift+C) to add it to that household's notes.</small></p>`;
+  } else if (setupShown) {   // (8.37, item 8) Live's set-up card above has the Install button
+    h += `<p>${gm.rpc ? "You're using Sims2RPC, which the Live link can't use." : "Not installed."}</p>`;
   } else {
     h += `<p>${gm.rpc ? "You're using Sims2RPC. Its author now recommends TS2 Extender, which works without a launcher." : "Not installed."}${gm.warn ? ` ${gmTried(gm.warn) ? "It stopped this copy of the game starting once" : "It hasn't been tried with this copy of the game"}: the tracker tells you more before it changes anything.` : ""} ${b("doit", gm.rpc ? "Switch to TS2 Extender…" : "Install it for me…")} ${b("what", "What it fixes")}</p>`;
   }
   const undo = (gm.backups || []).filter(x => !x.undone);
   if (undo.length) h += `<p>${undo.map(x => b("undo", `Undo the install of ${esc(x.version || "TS2 Extender")} (${esc(when(gmTime(x.name)))})…`, ` data-backup="${esc(x.name)}"`)).join(" ")}</p>`;
-  return h + gmFixerHtml(gm);
+  // (8.37, item 8) the Legacy Collection Fixer's advice is in the Downloads check's Game mods; only putting TS2
+  // Extender right after it stays here, with the rest of TS2 Extender's changes
+  if (gm.fixer && n.kind === "fixer") h += `<p>The Legacy Collection Fixer put in its own, older TS2 Extender${(n.loaders || []).length > 1 ? `, and your game now has two loaders (${n.loaders.map(esc).join(" and ")}), so TS2 Extender may load twice` : ""}. ${b("doit", "Put TS2 Extender right…")}</p>`;
+  return h;
 }
 /* Recommended fixes for this copy's edition: links only (the tracker installs none of them but TS2 Extender). */
 function gmRecommendedHtml(gm) {
@@ -879,12 +884,11 @@ function gmFixerHtml(gm) {
   if (!gm.legacy) return "";
   const n = gm.note || {}, link = `<a href="${esc(gm.links?.fixer || "")}" target="_blank" rel="noopener noreferrer">The Sims 2 Legacy Collection Fixer</a>`;
   if (gm.fixer) return `<h4>Legacy Collection Fixer</h4><p>Found in this game (its extra store items are in the base game's catalogue).`
-    + (n.kind === "fixer" ? ` It put in its own, older TS2 Extender${(n.loaders || []).length > 1 ? `, and your game now has two loaders (${n.loaders.map(esc).join(" and ")}), so TS2 Extender may load twice` : ""}.
-      <button class="btn small" type="button" data-gm="doit">Put TS2 Extender right…</button>` : "") + `</p>`;
+    + (n.kind === "fixer" ? ` It put in its own, older TS2 Extender${(n.loaders || []).length > 1 ? " and a second loader" : ""}: ${gmLiveLink("put it right in Live")}.` : "") + `</p>`;
   return `<h4>Legacy Collection Fixer</h4><p>${gm.ikea === false ? "IKEA Home Stuff isn't in this copy: EA leaves it out of the Legacy Collection. " : ""}${link}, a free community tool, puts back IKEA Home Stuff and the radio songs EA cut.
     The tracker doesn't run it for you: you download it and run it yourself.</p>
     <p class="hint">Before you run it: it can't be undone, because it keeps no copies of the files it replaces. Steam's file check or the EA app's repair takes it back out.
-    Its graphics files (DXVK) don't work with AMD graphics cards. It also puts in an older TS2 Extender and a second loader; afterwards, this section offers to put TS2 Extender right, with Undo.</p>`;
+    Its graphics files (DXVK) don't work with AMD graphics cards. It also puts in an older TS2 Extender and a second loader; afterwards, Live offers to put TS2 Extender right, with Undo.</p>`;
 }
 const gmTime = name => { const m = /^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)$/.exec(name || ""); return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() / 1000 : 0; };
 function ccHtml(r) {

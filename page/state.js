@@ -723,7 +723,7 @@ async function refresh(force) {
     if (stale()) return;
     const first = stamp === null, newSave = !first && d.stamp !== stamp;
     data = splitPets(d); stamp = d.stamp;
-    if (newSave) saveSummary(d);
+    if (newSave) { saveSummary(d); store.set("startSaved", true); }   // (8.37) Start here's "Save in the game" is done
     try {   // a drawing problem must not look like "the tracker has stopped"
       render(newSave);
       setStatus();

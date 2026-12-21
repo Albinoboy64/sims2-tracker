@@ -85,6 +85,8 @@
       for (let i = 0; i < 20 && q("#tourCard"); i++) { await until(() => q("#tourNext"), "the next step"); q("#tourNext").click(); await sleep(60); }
       ok(!q("#tourCard"), "the tour didn't finish");
       eq(store.get("toured", false), true, "remembered");
+      await until(() => panel?.kind === "today", "Today after the welcome tour (8.37, item 7)");
+      closePanel(true);
       ok(!overlayOpen(), "the tour left something open");
     });
 
@@ -1188,8 +1190,13 @@
       ok(/data-gm="undo"/.test(gm) && /data-gm="bridge-off"/.test(gm) && /Reinstall the latest/.test(gm), "Game mods: undo, the bridge and reinstall");
       ok(/Update the Live link/.test(gmManageHtml({...fbState[current], bridge: {installed: true, current: false}, backups: []})), "an older bridge can be updated");
       const lc = {...fbState[current], legacy: true, ikea: false, links: {fixer: "https://github.com/x/The-Sims-2-Legacy-Collection-Fixer"}, backups: []};
-      ok(/can't be undone/.test(gmManageHtml(lc)) && /IKEA Home Stuff isn't in this copy/.test(gmManageHtml(lc)) && /Legacy-Collection-Fixer/.test(gmManageHtml(lc)), "Game mods: the Fixer, linked with its warnings");
-      ok(!/Legacy Collection Fixer/.test(gmManageHtml({...lc, legacy: false})), "the Fixer only for the Legacy Collection");
+      const gmods = x => ccGameModsHtml({...x, install: "C:\\Game", mod_files: []});   // (8.37, item 8) the Fixer's advice is in the Downloads check's Game mods
+      ok(/can't be undone/.test(gmods(lc)) && /IKEA Home Stuff isn't in this copy/.test(gmods(lc)) && /Legacy-Collection-Fixer/.test(gmods(lc)), "Game mods: the Fixer, linked with its warnings");
+      ok(!/Legacy Collection Fixer/.test(gmManageHtml(lc)), "Live no longer leads with the Fixer");
+      ok(!/Legacy Collection Fixer/.test(gmods({...lc, legacy: false})), "the Fixer only for the Legacy Collection");
+      const fx = {...lc, fixer: true, note: {kind: "fixer", loaders: ["dsound.dll", "d3d9.dll"]}};
+      ok(/data-gm="doit"/.test(gmManageHtml(fx)) && /two loaders/.test(gmManageHtml(fx)), "Live puts TS2 Extender right after the Fixer");
+      ok(!/data-gm="doit"/.test(gmods(fx)) && /data-gm="manage"/.test(gmods(fx)), "the Downloads check sends that to Live");
       const rec = (id, status, why) => ({id, name: id + " fix", author: "someone", url: "https://example.org/" + id, what: "does a thing", note: "a note", status, why});
       const box = document.createElement("div");
       box.innerHTML = gmRecommendedHtml({edition: "Ultimate Collection · EA app", recommended: [rec("extender", "found", "found next to the game"),
@@ -3356,7 +3363,10 @@
         reply = {new: true, id: 55};
         await addLocation();
         eq(pendingLoc, 55, "the new folder is waited for");
-      } finally { window.api = real; window.loadHoods = wasLoad; pendingLoc = null; curLoc = wasLoc; store.set("loc", wasLoc); }
+      } finally {
+        window.api = real; pendingLoc = null; curLoc = wasLoc; store.set("loc", wasLoc);
+        setTimeout(() => { window.loadHoods = wasLoad; }, 3300);   // (8.37) after addLocation's own 3 s reload, which would otherwise reload the neighbourhood in a later check
+      }
       qa("#toast .toast-x").forEach(x => x.click());
     });
 
@@ -3374,7 +3384,10 @@
         pendingEmpty({hoods: [], progress: null});
         eq(pendingLoc, null, "reading over");
         ok([...qa("#toast .toast")].some(t => /No neighbourhoods in that folder yet/.test(t.textContent)), "it says so");
-      } finally { window.api = real; window.loadHoods = wasLoad; pendingLoc = null; curLoc = wasLoc; store.set("loc", wasLoc); }
+      } finally {
+        window.api = real; pendingLoc = null; curLoc = wasLoc; store.set("loc", wasLoc);
+        setTimeout(() => { window.loadHoods = wasLoad; }, 3300);   // (8.37) after addLocation's own 3 s reload, which would otherwise reload the neighbourhood in a later check
+      }
       qa("#toast .toast-x").forEach(x => x.click());
     });
 
@@ -4184,6 +4197,46 @@
       await closeAll();
     });
 
+    await check("8.37 interface items 4, 7, 8: Help's Open buttons and Something's wrong; the tour ends on Today; Live's set-up first", async () => {
+      // item 4: Something's wrong comes first, and a page opens its tool
+      openPanel({kind: "help"});
+      await until(() => q("#helpQ"), "Help");
+      eq(q("#dBody .help-group")?.textContent, "Something's wrong", "the first group");
+      eq(qa("#dBody .help-sec:first-of-type .help-topic").map(t => t.dataset.page), ["crash", "missingcc", "restore", "changes", "error"], "its pages");
+      ok(/Open Game stability/.test(q('#dBody [data-page="crash"] [data-help-open]')?.textContent || ""), "the crash page's Open button");
+      ok(q('#dBody [data-page="rotation"] [data-help-open]') && q('#dBody [data-page="phone"] [data-help-open]'), "pages have Open buttons");
+      ok(!/one square a day/.test(q("#dBody").textContent), "Today's help describes the health lines, not squares");
+      q('#dBody [data-page="rotation"] [data-help-open]').click();
+      await until(() => panel?.kind === "rotation", "Open Rotation from Help");
+      openPanel({kind: "help", page: "phone"});
+      await until(() => q('#dBody [data-page="phone"] [data-help-open]'), "the phone page");
+      q('#dBody [data-page="phone"] [data-help-open]').click();
+      await until(() => panel?.kind === "settings", "Open Settings from Help");
+      closePanel(true);
+      // item 7: the welcome tour, the first time, ends on Today
+      const wasOffered = store.get("liveOffered", false); store.set("liveOffered", true);   // (its Live offer after the tour stays away here)
+      firstRunTour = true; startTour("basics");
+      await until(() => q("#tourCard"), "the welcome tour");
+      endTour(true);
+      await until(() => panel?.kind === "today", "Today after the welcome tour");
+      await sleep(600); store.set("liveOffered", wasOffered); closePanel(true);
+      // item 8: one notice; Live's set-up card has the install button and the phone line
+      const keepFb = fbState[current], keepOffered = store.get("liveOffered", false), keepNote = q("#modsNote").innerHTML, realApi = window.api;
+      try {
+        fbState[current] = {install: "C:\\Game", location: "C:\\Docs", extender: false, note: {kind: "install"}, bridge: {}};
+        store.set("liveOffered", false); renderModsNote();
+        ok(/Live show your Sims/.test(q("#modsNote").textContent), "TS2 Extender's note mentions Live");
+        await offerLive();
+        ok(q("#liveOffer").hidden, "and no second notice about it");
+        window.api = async (p, b) => p === "/api/phone" ? {on: true, links: ["http://192.168.1.5:8800/p/abc"]} : realApi(p, b);
+        openPanel({kind: "live"});
+        await until(() => q("#dBody .live-phone code"), "See it on your phone too");
+        ok(q('#dBody .today-card [data-gm="doit"]'), "the install button is in the set-up card");
+        ok(!/just below/.test(q("#dBody").textContent), "no 'just below'");
+        eq(q("#dBody .today-card h3")?.textContent, "Set up Live", "set-up first");
+        eq(qa('#dBody [data-gm="doit"]').length, 1, "one install button");
+      } finally { window.api = realApi; fbState[current] = keepFb; store.set("liveOffered", keepOffered); q("#modsNote").innerHTML = keepNote; closePanel(true); }
+    });
     await check("Phase 7: a backup that didn't open shows in Look after", async () => {
       const real = window.api, bad = {name: "Test 2026-12-01 10.00.zip", at: Date.now() / 1000, ok: false, why: "the file is damaged"};
       window.api = async (url, body) => /\/healthline$/.test(url) ? {now: {}, saves: [], restore_check: bad}
@@ -4269,13 +4322,26 @@
 
     await check("Phase 5: Start here on a new copy's Today, until it's closed", async () => {
       try {
-        store.set("startNew", true); store.set("startDone", false); store.set("startLooked", false);   // (8.35: a Sim's page opened earlier ticks it)
+        const keep = ["startSaved", "startRotation", "startBackedUp"].map(k => [k, store.get(k, null)]);
+        for (const k of ["startLooked", "startSaved", "startRotation", "startBackedUp"]) store.set(k, false);   // (8.35: a Sim's page opened earlier ticks it)
+        store.set("startNew", true); store.set("startDone", false);
         openPanel({kind: "today"});
         await until(() => q("#todayStart"), "Start here");
         eq(q("#dBody .today-grid > *")?.id, "todayStart", "first");
-        eq(qa("#todayStart li").length, 4, "four steps");
-        ok(q('#todayStart [data-today-start="sims"]'), "Look at your Sims has its button");
-        ok(q("#todayStart li s")?.textContent === "Find your game's saves", "the first step is done already");
+        const words = () => qa("#todayStart li").map(li => li.firstChild.textContent.trim());
+        ok(["Save in the game", "Open a Sim's page", "See who's next", "Back up this neighbourhood"].every(w => words().includes(w)), "8.37 item 7: the steps: " + words());
+        eq(qa("#todayStart li s").length, 0, "8.37 item 7: nothing ticked before it's done");
+        ok(q('#todayStart [data-today-start="sims"]') && q('#todayStart [data-today-start="rotation"]'), "Open a Sim's page and See who's next have their buttons");
+        q('#todayStart [data-today-start="rotation"]').click();
+        await until(() => panel?.kind === "rotation", "Rotation from Start here");
+        openPanel({kind: "today"});
+        await until(() => q("#todayStart"), "Start here again");
+        ok(qa("#todayStart li s").some(x => x.textContent === "See who's next"), "opening Rotation ticks See who's next");
+        q('#todayStart [data-today-start="sims"]').click();
+        await until(() => panel?.kind === "sim", "a Sim's page from Start here");
+        openPanel({kind: "today"});
+        await until(() => q("#todayStart"), "Start here once more");
+        for (const [k, v] of keep) store.set(k, v);
         q("#todayStart [data-today-start-close]").click();
         await until(() => !q("#todayStart"), "closed");
         ok(store.get("startDone") === true, "and it stays closed");
@@ -5101,7 +5167,7 @@
         openPanel({kind: "sim", guid: data.sims.find(s => s.first === "Arthur").guid, tab: "overview"});
         openPanel({kind: "today"});
         await until(() => q("#todayStart"), "Start here again");
-        ok(qa("#todayStart li s").some(s => s.textContent === "Look at your Sims"), "a Sim's page didn't tick Look at your Sims");
+        ok(qa("#todayStart li s").some(s => s.textContent === "Open a Sim's page"), "a Sim's page didn't tick Open a Sim's page");
         ok(/Back up this neighbourhood/.test(q("#todayStart").textContent), "the backup step's words");
         // A26: one window for birthdays
         eq(TODAY_PARTS.find(p => p.id === "bdays").what, "Birthdays in the next 2 days", "Today's birthdays");

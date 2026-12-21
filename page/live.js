@@ -144,12 +144,21 @@ function liveSetupHtml(st) {   // what's missing for Live on this copy of the ga
   if (!st || !st.install) return `<p>Live needs TS2 Extender and the tracker's Live link in the game. The tracker hasn't found this neighbourhood's game yet.</p>`;
   if (st.blocked) return `<p>Live needs TS2 Extender, which can't be installed on this copy of the game: ${esc(st.blocked)}</p>`;
   if (!st.extender) return `<p><b>To turn it on:</b> install TS2 Extender (a free game fix) with the Live link. The tracker can do it for you, with the game closed, and Undo takes it out again.</p>`
-    + `<p class="hint">TS2 Extender and the Live link are just below.</p>`;
+    + `<p><button class="btn small primary" type="button" data-gm="doit"${gmBusy ? " disabled" : ""}>${st.rpc ? "Switch to TS2 Extender…" : "Install it for me…"}</button> <button class="btn small" type="button" data-gm="what">What it fixes</button></p>`;   // (8.37, item 8) the button itself, not "just below"
   if (!br?.installed) return `<p><b>To turn it on:</b> close the game if it's open, add the Live link, then start the game. The game only loads the Live link when it starts.</p><p><button class="btn small primary" data-gm="bridge-on">Add the Live link</button></p>`;
   if (br.current === false) return `<p><b>A newer Live link is ready.</b> Close the game, update it, then start the game again: the game only loads the Live link when it starts.</p><p><button class="btn small primary" data-gm="bridge-on">Update the Live link</button></p>`;
   if (br.silent) return gmSilentHtml(br);
   return "";
 }
+/* (8.37, item 8) Live is on the phone view too: its address when that's on, or where to turn it on. */
+function livePhoneHtml() {
+  const r = panel.phone;
+  if (r === undefined) { const lp = panel; lp.phone = null; api("/api/phone").then(x => { lp.phone = x; if (panel === lp) renderPanel(); }).catch(() => {}); return ""; }
+  if (!r) return "";
+  const at = r.on && r.links?.length ? ` open <code>${esc(r.links[0])}</code> on a phone or tablet on the same Wi-Fi.` : " turn on the phone view, then open its address on a phone or tablet on the same Wi-Fi.";
+  return `<p class="hint live-phone"><b>See it on your phone too:</b>${at} <button class="btn link small" type="button" data-live-phone>Settings → Phone view</button></p>`;
+}
+document.addEventListener("click", e => { if (e.target.closest?.("[data-live-phone]")) openPanel({kind: "settings", section: "setPhone"}); });
 /* Live (7.49): the turn so far, each Sim's aspiration meter, and what changed since the last save. */
 function liveTurnHtml(l) {
   const f = l.household, rf = f ? rot().fams?.[f.id] : null, since = l.days_since_save;
@@ -266,10 +275,11 @@ function renderLivePanel() {
   const body = $("#dBody");
   if (s !== "on") {
     const setup = !st && panel.fbErr ? errorCard("Couldn't check this neighbourhood's game", panel.fbErr, () => { if (panel === lp) { lp.asked = false; lp.fbErr = null; renderPanel(); } }, true) : liveSetupHtml(st);
-    body.innerHTML = `<section class="card today-card"><h3 class="sec">${s === "wait" ? (playingNow?.where === "lot" ? "Waiting for the game" : "Open a lot in the game") : s === "setup" ? "Set up Live" : "Live starts when you play"}</h3>`
-      + (s === "wait" ? (playingNow?.where === "lot" ? `<p>The game is on a lot, but nothing has come through yet. It usually takes a few seconds.</p>` : `<p>The game is open. Load a household's lot and their Sims appear here.</p>`)
-        : s === "off" ? `<p>Start the game and load a lot. Every Sim there shows here with their mood and needs, updated every few seconds.</p>` : "")
-      + setup + `</section>` + liveGameHtml(st, false, !!setup)
+    // (8.37, item 8) set-up first, when there's set-up to do; then what Live shows once it's on, and the phone
+    const say = s === "wait" ? (playingNow?.where === "lot" ? `<p>The game is on a lot, but nothing has come through yet. It usually takes a few seconds.</p>` : `<p>The game is open. Load a household's lot and their Sims appear here.</p>`)
+        : s === "off" ? `<p${setup ? ` class="hint"` : ""}>${setup ? "Once it's set up, start" : "Start"} the game and load a lot. Every Sim there shows here with their mood and needs, updated every few seconds.</p>` : "";
+    body.innerHTML = `<section class="card today-card"><h3 class="sec">${setup && s !== "wait" ? "Set up Live" : s === "wait" ? (playingNow?.where === "lot" ? "Waiting for the game" : "Open a lot in the game") : "Live starts when you play"}</h3>`
+      + (setup && s !== "wait" ? setup + say : say + setup) + livePhoneHtml() + `</section>` + liveGameHtml(st, false, !!setup)
       + `<p class="hint">Live reads the game while you play and never changes it. When you save, the save takes over again.</p>`;
     return;
   }

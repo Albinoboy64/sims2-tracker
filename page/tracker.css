@@ -1614,6 +1614,10 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
   background: var(--panel); border-right: 1px solid var(--line); scrollbar-width: thin; }
 .rail-group { display: flex; flex-direction: column; gap: 1px; }
 .rail-head { font-size: .75rem; font-weight: 600; color: var(--muted); padding: 12px 10px 4px; white-space: nowrap; }
+.rail-head-btn { border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; border-radius: var(--r-sm); }   /* (8.37) Studio's heading opens its page */
+.rail-head-btn:hover { color: var(--ink); text-decoration: underline; }
+:root[data-rail-mini] .rail-head-btn { visibility: hidden; }
+.help-open { margin: 2px 0 6px; }   /* (8.37, item 4) a Help page's Open button */
 .rail-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px; padding: 4px 10px; border: 0; border-radius: var(--r-sm);
   background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; position: relative; white-space: nowrap; }
 .rail-item:hover, .rail-icon:hover, .rail-tab:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
@@ -1793,6 +1797,7 @@ body.today-page.panel-open .app-main { margin-right: 0; visibility: hidden; }
 @media (max-width: 1023px) {
   .rail .lbl, .rail kbd, .rail .nextchip, .sw-txt, .sw-chev, .rail-tabs, .top .brand-name, #railFold { display: none; }
   .rail-head { height: 1px; padding: 0; margin: 6px 6px; background: var(--line); font-size: 0; }
+  .rail-head-btn { visibility: hidden; }
   .rail-score { display: none; }
   .rail-item { justify-content: center; padding: 4px; }
   .rail-item .badge { position: absolute; top: 0; right: 0; font-size: .75rem; padding: 0 4px; }

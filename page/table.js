@@ -648,7 +648,9 @@ function openPanel(p) {
   if (!panel) lastFocus = document.activeElement;
   if (panel !== p) navRemember();   // what was open before (a window or a full view), for Back
   if (panel?.f3d && panel !== p) f3dCloseViews();   // leaving Faces or Babies: their 3D faces let go
-  if (p.kind === "sim") store.set("startLooked", true);   // (8.35) Start here's "Look at your Sims" is done
+  if (p.kind === "sim") store.set("startLooked", true);   // (8.35) Start here's "Open a Sim's page" is done
+  if (p.kind === "rotation") store.set("startRotation", true);   // (8.37) and "See who's next"
+  if (p.kind === "faces" || p.kind === "baby") store.set("startStudio", true);   // and "Try Studio"
   if (panel !== p) $("#dBody").scrollTop = 0;   // (8.35) a new panel starts at its top, not where the last one was (Back puts it back)
   panel = p; panelDirty = false; panelStale = false;
   document.body.classList.add("panel-open");
@@ -759,7 +761,8 @@ function renderPanelInner() {
     health: renderHealthPanel, rels: renderRelsPanel, rotation: renderRotationPanel,
     pictures: renderPicturesPanel, match: renderMatchPanel, guides: renderGuidesPanel, baby: renderBabyPanel, faces: renderFacesPanel,
     versions: renderVersionsPanel, changes: renderChangesPanel, lots: renderLotsPanel, challenge: renderChallengePanel, today: renderTodayPanel, legacy: () => { panel.kind = "challenge"; panel.tab = "legacy"; renderChallengePanel(); }, live: renderLivePanel,
-    photos: () => window.Studio?.photosPanel ? Studio.photosPanel() : closePanel()})[panel.kind]();
+    photos: () => window.Studio?.photosPanel ? Studio.photosPanel() : closePanel(),
+    studio: () => window.Studio?.homePanel ? Studio.homePanel() : closePanel()})[panel.kind]();
 }
 /* Hidden skills and abilities: what the game keeps but doesn't show (and the Personality panel's fitness). */
 function hiddenHtml(s) {

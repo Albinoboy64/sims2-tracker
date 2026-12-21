@@ -14,7 +14,7 @@ const TOURS = {
     {at: "#status", title: "Always up to date", text: "Keep this window open while you play. Each time you <b>save in The Sims 2</b>, this page updates within a few seconds."},
     {at: "#grid", title: "The table", text: "Every Sim, grouped by household in your play order. Click a <b>Sim's name</b> for their page, or a <b>household's name</b> for the whole family."},
     {at: ".search", title: "Search", text: "Find Sims by name, job, Lifetime Want, turn-on or your notes. Press <b>/</b> to jump here, or <b>Ctrl+K</b> to find any tool, setting, Sim or lot. If only Sims who aren't listed match, such as townies, <b>Show them</b> lists them."},
-    {at: "#rail", title: "The toolbar", text: "Everything the tracker does, in five groups: <b>Playing</b>, <b>Family &amp; love</b>, <b>Studio</b>, <b>Neighbourhood</b> and <b>Look after</b>. The letter beside each one is its key. Tools you use less often wait under <b>More tools</b> until you want them."},
+    {at: "#rail", title: "The side bar", text: "Everything the tracker does, in groups: <b>Playing</b>, <b>Family &amp; love</b>, <b>Neighbourhood</b> and <b>Look after</b>, and <b>Studio</b> when it's on. Tools you use less often wait under <b>More tools</b>, and show themselves when they have something to tell you. Single-key shortcuts can be turned on in Settings."},
     {at: "#helpBtn", title: "Help and tours", text: "<b>Help</b> answers \"how do I…\" questions about every part, with a search box, and its <b>Tours</b> button has a short tour for each part of the tracker."}]},
   table: {icon: "table", title: "The table", about: "Views, sorting, columns, notes and rating looks", steps: [
     {at: "#grid tr.hh", title: "Households", text: "Each household starts with its name, its place in your rotation, when you last played it and its money."},
@@ -66,6 +66,16 @@ const TOURS = {
     {go: tourPanel({kind: "settings"}), at: ".set-toc, #dBody", title: "Settings", text: "The list on the left switches between pages, and the search box at the top finds any setting: appearance, comfort, updates, reminders, the phone view, game folders, packs and your data."},
     {go: tourPanel({kind: "settings", section: "setPhone"}), at: "#phoneBox", title: "Phone view", text: "See your neighbourhood on your phone over your home Wi-Fi (read-only, with a private link)."},
     {go: tourPanel({kind: "settings", section: "setUpd"}), at: "#updBox", title: "Updates", text: "The tracker checks for a new version when it starts. Your notes and history are always kept."}]},
+  // (8.37, item 6) Studio's own tour: offered on the Studio page until taken, and at the top of the Studio guide
+  studio: {icon: "sparkle", title: "Studio", about: "What each Studio tool makes, and where to find it",
+    need: () => !!window.Studio && !!document.querySelector("#studioHomeBtn"), steps: [
+    {at: "#facesBtn", title: "Studio and Faces", text: "Studio makes things from your Sims: pictures, videos, Sims from photos and new things for the game. <b>Faces</b> shows your Sims' faces in 3D, and what two Sims' babies might look like."},
+    {at: "#sceneBtn", title: "Scene", text: "Pose Sims together on a lot, add furniture and save a picture or a short video."},
+    {at: "#videosBtn", title: "Videos", text: "Put clips, pictures, titles and music together into a video."},
+    {at: "#photosBtn", title: "Photo Sims", text: "Make a Sim from a photo, then share them with a friend or put them in the game."},
+    {at: "#makerBtn", title: "Make for the game", text: "New colours of hair, clothes, make-up and furniture, and walls, floors and more. They go in the game only when you press <b>Put in the game</b>, each with Undo."},
+    {at: "#lotMakerBtn", title: "Lot maker", text: "Make a lot, from an empty one to a house with rooms and a roof, and put it in the game's lot bin."},
+    {go: tourPanel({kind: "studio"}), at: '#dActions [data-studio-guide]', title: "The Studio page and the guide", text: "The <b>Studio</b> heading in the side bar opens this page: each tool in a line, with Open. Every Studio tool has a <b>Guide</b> button that explains it in words; the same pages are in Help, under Studio."}]},
   // (Phase 7) a feature tour: offered after an update past its "version", in Tours only where "need" says it applies.
   // A step's own "need" drops it where it doesn't. Its words match the player's guide (Studio.help, "lots").
   lotmaker: {icon: "building", title: "The Lot maker", about: "Make lots for your game, and check the ones you have", version: "8.00",

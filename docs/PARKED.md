@@ -52,6 +52,14 @@ Everything waiting here went out in 7.84 to 8.36 (21 Dec 2026).
 - The family tree's Parents and children view (was Family); each card's name is a button, so Tab goes name to name.
 - A new copy of the tracker starts with single-key shortcuts off (Settings turns them on); copies already in use
   keep theirs.
+- The welcome tour ends on Today, and Start here's steps are now: save in the game, open a Sim's page, see who's
+  next, back up, try Studio and set up Live (optional), each ticked only once you've done it.
+- One note about TS2 Extender instead of two; Live's set-up card has its Install button and says how to see Live
+  on your phone; the Legacy Collection Fixer's advice is in the Downloads check's Game mods.
+- Help starts with Something's wrong (a crash, missing hair or clothes, going back to a backup, undoing a change,
+  an error message), and every page has an Open button for its tool.
+- Studio has a page of its own (click Studio in the side bar): each tool in a line with Open, and a Studio tour.
+  Scene has a Guide button like the other Studio tools, and the guide starts with Take the tour.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -502,7 +510,7 @@ recommendation. The owner chose all 52 as recommended. They're built in batches,
 bug) first. Choices that depend on each other are built together: 2 with 17, 30 with 36, 18 with 19, and 4 after
 1 and 7.
 
-Done: 1-3, 5, 9-17, 22, 38. Still to do: 4, 6-8, 18-21, 23-37, 39-52.
+Done: 1-17, 22, 38. Still to do: 18-21, 23-37, 39-52.
 
 Not in the list and still waiting for a choice: in the music video maker the same dancer can be cast twice (telling
 performers apart needs look-matching and tuning).

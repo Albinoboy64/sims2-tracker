@@ -88,15 +88,19 @@ Click **More info → Run anyway**.
   very first time you open the tracker. Rest the mouse on a Sim's or
   household's name in a window for a short card about them.
 - **Shortcuts:** **Settings → Shortcuts** adds it to your desktop and Start menu.
-- **New to the tracker?** A new copy starts simpler: **Start here** on Today walks
-  through four first steps (look at your Sims, back up, take the tour, check your
-  Downloads), and the tools you'll use less often wait under **More tools** at the
+- **New to the tracker?** A new copy starts simpler: the welcome tour ends on Today,
+  where **Start here** lists the first steps (save in the game, open a Sim's page, see
+  who's next, back up, try Studio and, if you like, set up Live), each ticked only
+  once you've done it, and the tools you'll use less often wait under **More tools** at the
   bottom of the side bar. A tool you open from there, by its key or from Find anything
   shows while it's open. **Settings → Look & comfort → Keep every tool showing** turns
   this off; copies updated from before Phase 5 keep every tool showing. The welcome
   tour starts by itself, and then a note above the
   table offers to set up the Live link (once; **Not now** is fine, Live in the side bar has
-  it any time). Long explanations in Settings and Help fold behind **More about this**
+  it any time; when the note about TS2 Extender is showing, that one note does both).
+  Help starts with **Something's wrong** (a crash, missing hair or clothes, going back
+  to a backup, undoing a change, an error message), and each Help page has an
+  **Open** button for the tool it talks about. Long explanations in Settings and Help fold behind **More about this**
   (since 7.66).
 - **Settings** (the gear at the top right, always in reach) has pages down the left, shown
   one at a time: Look & comfort, Updates, TS2 Extender & Live link, Game folders & packs,
@@ -1068,6 +1072,10 @@ each version and backup is kept.
 - **? Help** (top right) explains everything inside the app, in the same groups as the side bar, with a search box. Its **Tours** button has a short tour for each part.
 
 ### Studio
+
+The **Studio** heading in the side bar opens Studio's own page: a line on what each
+tool makes, with **Open**, and a short Studio tour (offered there until you've taken
+it, and at the top of the Studio guide). Every Studio tool has a **Guide** button.
 
 Since 7.83 **Studio** is part of the tracker (it makes the download about 120 MB,
 for its face and pose models). **Faces** opens in the side drawer (Babies is with
@@ -2550,7 +2558,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   "too many iterations" fixes aren't listed because TS2 Extender covers them.
   Object Limit Fix's page was archived on 24 November 2026. When the edition
   can't be told, only fixes for every edition are listed.
-- The Legacy Collection Fixer (7.21): on a Legacy Collection, Game mods links to
+- The Legacy Collection Fixer (7.21): on a Legacy Collection, Game mods (in the
+  Downloads check, beside Recommended fixes, since 8.37; Live keeps only putting
+  TS2 Extender right after it) links to
   this community installer, which puts back IKEA Home Stuff and the radio songs
   EA cut. The tracker never runs it: it can't be undone (it keeps no copies of
   what it replaces), Steam's file check or the EA app's repair takes it out, and

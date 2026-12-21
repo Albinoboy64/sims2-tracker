@@ -714,3 +714,11 @@ dialog.studio-guide[open] { width: min(760px, calc(100vw - 32px)); height: calc(
 dialog.studio-guide .help { flex: 1; min-height: 0; overflow-y: auto; padding-right: 6px; }
 dialog.studio-guide .help-group { font-size: 1rem; }
 dialog.studio-guide .help-sec:first-of-type .help-group { border-top: 0; }
+
+/* (8.37, item 6) the Studio page: each tool, what it makes, and Open */
+.studio-new { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 10px 12px; margin: 0 0 12px; }
+.studio-new p { margin: 0 0 8px; }
+ul.studio-home { list-style: none; margin: 0 0 12px; padding: 0; }
+ul.studio-home li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+ul.studio-home li > span { flex: 1; display: flex; flex-direction: column; }
+dialog.studio-guide .sg-tour { margin: 0 0 8px; }

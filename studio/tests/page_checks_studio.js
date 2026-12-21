@@ -45,6 +45,7 @@
       for (let i = 0; i < 20 && q("#tourCard"); i++) { await until(() => q("#tourNext"), "the next step"); q("#tourNext").click(); await sleep(60); }
       ok(!q("#tourCard"), "the welcome tour didn't finish");
       store.set("keysOn", "on"); document.documentElement.dataset.keys = "on";   // (8.37) a new copy starts with them off; these checks use them
+      await until(() => panel?.kind === "today", "Today after the welcome tour"); closePanel(true);   // (8.37, item 7) it ends there
       await until(() => window.Studio && q("#sceneBtn"), "the side bar's Scene");
       Studio.here = true;   // (0.45: Scene in this page, not a window of its own, for the checks below)
     });
@@ -108,6 +109,35 @@
       eq([...q("#studioGroup").querySelectorAll(".rail-item:not([hidden])")].map(b => b.querySelector(".lbl").textContent), ["Faces", "Scene", "Videos", "Photo Sims", "Make for the game", "Lot maker"], "the Studio group");
       eq(q("#sceneBtn").getAttribute("aria-keyshortcuts"), "D", "Scene's key");
       ok(!q("#studioBtn") && !q("#studioMore") && !q("#studioMenu"), "no Studio button or menu of parts");
+    });
+
+    await check("Studio: 8.37 item 6, the Studio page: each tool with Open, the tour offered until taken, Take the tour in the guide", async () => {
+      const was = store.get("studioToured", false);
+      try {
+        store.set("studioToured", false);
+        q("#studioHomeBtn").click();
+        await until(() => panel?.kind === "studio" && q("#dBody .studio-home"), "the Studio page");
+        eq(q("#dName").textContent, "Studio", "its heading");
+        eq(qa("#dBody .studio-home b").map(b => b.textContent), ["Faces", "Scene", "Videos", "Photo Sims", "Make for the game", "Lot maker"], "a line for each tool");
+        ok(q("#dBody .studio-new [data-studio-tour]"), "the tour is offered");
+        ok(TOURS.studio && TOURS.studio.need() && TOURS.studio.steps.length <= 7, "the Studio tour");
+        q('#dBody [data-studio-home="facesBtn"]').click();
+        await until(() => panel?.kind === "faces", "Open Faces from the Studio page");
+        closePanel(true);
+        startTour("studio"); await until(() => q("#tourCard"), "the Studio tour");
+        endTour(true);
+        ok(store.get("studioToured", false), "taken: remembered");
+        openPanel({kind: "studio"}); await until(() => q("#dBody .studio-home"), "the Studio page again");
+        ok(!q("#dBody .studio-new"), "and no longer offered");
+        closePanel(true);
+        Studio.guide("lots-bin");
+        await until(() => q('#studioGuide[open] [data-studio-tour="lotmaker"]'), "the Lot maker guide's tour");
+        q("#studioGuide").close();
+        Studio.guide("scene");
+        await until(() => q('#studioGuide[open] [data-studio-tour="studio"]'), "the Studio guide's tour");
+        q("#studioGuide").close();
+        ok(store.get("startStudio", false), "Start here's Try Studio is ticked");
+      } finally { store.set("studioToured", was); if (q("#studioGuide")?.open) q("#studioGuide").close(); closePanel(true); }
     });
 
     await check("Studio: Phase 7, the Studio guide: its pages in Help's Studio group and in its own box, searchable", async () => {

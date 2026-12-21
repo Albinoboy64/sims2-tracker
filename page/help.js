@@ -32,10 +32,26 @@ const CREDITS = [
    (Studio.help), and shows the same pages in its own guide. A test checks every group and page is here and searchable.
    KEEP UP TO DATE: a new part gets a page here (or in Studio.help), in the same words as its buttons. */
 const HELP = [
+  {id: "hgWrong", name: "Something's wrong", pages: [
+    {id: "crash", t: "Why did my game crash?", b: `
+      <p>Open <b>Game stability</b>. <b>The last crash</b> says when the game stopped, how much memory it was using, and why, read from the game's own logs, with how sure it is. It names a file that arrived in Downloads just before, if there was one.</p>
+      <p>It also lists the files that arrived the day before (with <b>Set aside</b>), the tracker's own changes then, and offers <b>Open the Save check</b>, a check of the lot the game was on and <b>Restore the backup from before the crash</b>. <b>Other crashes in the last 30 days</b> is folded below it.</p>
+      <p>Game stability also shows the game's memory limit, pink soup and graphics memory for your copy of the game. When the game starts with new files in Downloads, a message says so; if it then crashes, Game stability can find which file. <b>Send this crash</b> shows the whole report first, and nothing is sent until you press Send.</p>`},
+    {id: "missingcc", t: "How do I find a Sim's missing custom content?", b: `
+      <p>Near the end of the Downloads check, <b>Sims' missing custom content</b> lists Sims in this neighbourhood whose hair, clothes or accessories aren't in Downloads. A Sim's page links to it from its <b>⋯</b> menu.</p>`},
+    {id: "restore", t: "How do I put a backup back?", b: `
+      <p>In <b>Versions &amp; backups</b>, on the <span class="chip">Backups</span> tab, press <b>Restore…</b> beside the backup, with the game closed. The tracker backs up what's there first, just in case.</p>
+      <p>Not sure which one? <b>Check</b> beside a backup shows whether any Sims, households or family links in it are missing from your neighbourhood now. A backup's <b>⋯</b> has <b>New version from this…</b>, which keeps it as a separate version and leaves the one you're playing alone, and Delete.</p>`},
+    {id: "changes", t: "How do I undo something the tracker did to my game?", b: `
+      <p>Open <b>Changes to your game</b>: everything the tracker changed in this game's folders, newest first, with a way to undo each (<b>Undo</b>, or for a version, <b>Open Versions &amp; backups</b>). Close the game before undoing anything.</p>
+      <p>It lists files set aside or updated in the Downloads check, TS2 Extender and the Live link, restores and switches in Versions &amp; backups, and everything Studio put in the game. Undone lines stay for 30 days.</p>`},
+    {id: "error", t: "What do I do about an error message?", b: `
+      <p>An error says what couldn't be done and why, and stays until you close it. Most go away if you press <b>Try again</b>, or do the same thing again in a moment: the game may have been saving, or a file was busy.</p>
+      <p>If it keeps happening, <b>Copy details</b> on the message copies what someone helping you needs, and <b>Report a problem</b>, under Look after, sends a report to the tracker's maker after you've seen it. Nothing in your game is changed by an error: the tracker stops before writing anything it couldn't check.</p>`}]},
   {id: "hg0", name: "Getting started", pages: [
     {id: "start", t: "How do I get started?", b: `
       <p>Open the tracker and keep its window open while you play. Each time you <b>save in The Sims 2</b>, this page updates within a few seconds, and anything that changed glows yellow for a moment.</p>
-      <p>The tracker finds your game and its saves by itself. On a new copy, <b>Today</b> has <b>Start here</b>: look at your Sims, back up the neighbourhood shown, and take the short tour. The tools you'll use less often wait under <b>More tools</b> at the bottom of the side bar; <b>Settings → Look &amp; comfort → Keep every tool showing</b> shows them all.</p>`},
+      <p>The tracker finds your game and its saves by itself. On a new copy, the welcome tour ends on <b>Today</b>, where <b>Start here</b> lists the first steps: save in the game, open a Sim's page, see who's next, back up, try Studio and, if you like, set up Live. Each is ticked once you've done it. The tools you'll use less often wait under <b>More tools</b> at the bottom of the side bar, and show themselves when they have something to tell you; <b>Settings → Look &amp; comfort → Keep every tool showing</b> shows them all.</p>`},
     {id: "games", t: "How do I switch to another neighbourhood or game?", b: `
       <p>Click the neighbourhood's picture at the top of the side bar and pick another one, or another Sims 2 game folder.</p>
       <p>The tracker finds The Sims 2 on your PC by itself, including the Ultimate Collection, the Legacy Collection (Steam or EA app), older versions, backups and copies on other drives. Custom neighbourhoods and copies are picked up too. If two have the same name, their folder name (like N004) is shown as well. A greyed-out one isn't in your game folder right now, but the tracker still remembers it.</p>
@@ -65,7 +81,7 @@ const HELP = [
   {id: "hg1", name: "Playing", pages: [
     {id: "today", t: "How do I see what's going on before I play?", b: `
       <p>Open <b>Today</b> (key Y): who you're playing now, who's up next in the rotation, birthdays in the next two days, what's changed since you last played, and anything worth a look, like a Save check problem or a backup that's due.</p>
-      <p><b>How your game is doing</b> shows four checks for the last two weeks, one square a day: the Save check, your Downloads, crashes and memory. A dashed square wasn't checked that day. The number beside <b>Look after</b> in the side bar says how many of the four are clear now.</p>
+      <p><b>Neighbourhood health</b> has one line for each check (the Save check, the Downloads check, game stability and the game's memory), each saying how it is now; click a line to open that check.</p>
       <p><b>Arrange</b> moves each part of Today up or down (Alt+↑ and Alt+↓ too) or hides it. <b>Open on Today</b>, in Settings → Look &amp; comfort, starts each session there.</p>`},
     {id: "live", t: "How do I watch my Sims while I play?", b: `
       <p>Open <b>Live</b> (key L): every Sim on the lot you're playing, with their mood and needs, updated every few seconds. It needs TS2 Extender and the Live link (see <b>How do I set up the Live link?</b>).</p>
@@ -178,22 +194,10 @@ const HELP = [
     {id: "smaller", t: "How do I make big textures smaller?", b: `
       <p>In the Downloads check, a file with very large textures has <b>Make smaller</b>. It shows each texture's size before and after, then puts a smaller copy in place, with the game closed.</p>
       <p>The original moves to the tracker's set-aside folder, and <b>Undo</b> brings it back. Smaller textures leave the game more memory, which helps with crashes and pink soup.</p>`},
-    {id: "missingcc", t: "How do I find a Sim's missing custom content?", b: `
-      <p>Near the end of the Downloads check, <b>Sims' missing custom content</b> lists Sims in this neighbourhood whose hair, clothes or accessories aren't in Downloads. A Sim's page links to it from its <b>⋯</b> menu.</p>`},
-    {id: "crash", t: "Why did my game crash?", b: `
-      <p>Open <b>Game stability</b>. <b>The last crash</b> says when the game stopped, how much memory it was using, and why, read from the game's own logs, with how sure it is. It names a file that arrived in Downloads just before, if there was one.</p>
-      <p>It also lists the files that arrived the day before (with <b>Set aside</b>), the tracker's own changes then, and offers <b>Open the Save check</b>, a check of the lot the game was on and <b>Restore the backup from before the crash</b>. <b>Other crashes in the last 30 days</b> is folded below it.</p>
-      <p>Game stability also shows the game's memory limit, pink soup and graphics memory for your copy of the game. When the game starts with new files in Downloads, a message says so; if it then crashes, Game stability can find which file. <b>Send this crash</b> shows the whole report first, and nothing is sent until you press Send.</p>`},
-    {id: "changes", t: "How do I undo something the tracker did to my game?", b: `
-      <p>Open <b>Changes to your game</b>: everything the tracker changed in this game's folders, newest first, with a way to undo each (<b>Undo</b>, or for a version, <b>Open Versions &amp; backups</b>). Close the game before undoing anything.</p>
-      <p>It lists files set aside or updated in the Downloads check, TS2 Extender and the Live link, restores and switches in Versions &amp; backups, and everything Studio put in the game. Undone lines stay for 30 days.</p>`},
     {id: "backups", t: "How do I back up a neighbourhood?", b: `
       <p>You don't need to: after you play, once the game is closed, the tracker makes a full backup of every neighbourhood you saved. Before trying something risky, press <b>Back up now</b> in <b>Versions &amp; backups</b> (key V), on the Save check, or Ctrl+B.</p>
       <p>It keeps the newest 3 of each and one a week for the month before, in its own folder (older ones go to the Recycle Bin); choose another number on the <span class="chip">Settings</span> tab of Versions &amp; backups. Choose a <b>second copy</b> folder there (another drive, a USB stick or OneDrive) and each new backup is copied there too.</p>
       <p>If you keep only the newest backup, the tracker compares it with the one before first. If Sims or households have disappeared, it keeps the older backup too (marked <b>kept</b>) and tells you, so a save that went wrong can't push out your last good copy. Each week it also opens your newest backup in a folder of its own, to make sure Restore could use it; if one doesn't open, Versions &amp; backups says so and gets a dot in the side bar.</p>`},
-    {id: "restore", t: "How do I put a backup back?", b: `
-      <p>In <b>Versions &amp; backups</b>, on the <span class="chip">Backups</span> tab, press <b>Restore…</b> beside the backup, with the game closed. The tracker backs up what's there first, just in case.</p>
-      <p>Not sure which one? <b>Check</b> beside a backup shows whether any Sims, households or family links in it are missing from your neighbourhood now. A backup's <b>⋯</b> has <b>New version from this…</b>, which keeps it as a separate version and leaves the one you're playing alone, and Delete.</p>`},
     {id: "versions", t: "How do I keep another version of a neighbourhood?", b: `
       <p>In <b>Versions &amp; backups</b>, press <b>New version</b>: a whole, separate copy you can switch to and play, from your game as it is now or from any backup. <b>Switch to…</b> puts a stored version into the game; the one that was there is stored first, so nothing is lost.</p>
       <p>One version of each neighbourhood is in your game; the others wait in the tracker's <b>Neighborhood Versions</b> folder. Each keeps its own notes, history and backups, and you can name it, like “Legacy challenge”, by clicking its name. Point at a neighbourhood (or Tab to it) to see its areas, backups and other versions, or right-click it for quick actions.</p>
@@ -261,9 +265,35 @@ const HELP = [
     {id: "close", t: "How do I close the tracker?", b: `
       <p>Close the tracker window: it stops by itself shortly after. <b>Settings → Close the tracker</b> does it too.</p>`}]},
 ];
-function helpPageHtml(p) {
-  return `<section class="help-topic" data-page="${esc(p.id)}"><h3>${esc(p.t)}</h3>${typeof p.b === "function" ? p.b() : p.b}</section>`;
+/* (8.37, item 4) Each page's Open button: the side bar button it opens (its own label names it), or a Settings page.
+   Studio's pages open by their part. */
+const HELP_OPEN = {games: "switchBtn", today: "todayBtn", live: "liveBtn", livelink: "liveBtn", rotation: "rotBtn", order: "rotBtn",
+  skipped: "rotBtn", turns: "rotBtn", round: "rotBtn", away: "rotBtn", nextturn: "rotBtn", timeline: "recentBtn", challenges: "chalBtn",
+  legacy: "chalBtn", birthdays: "bdayBtn", tree: "treeBtn", rels: "relBtn", babies: "babyBtn", genes: "babyBtn", partner: "partnerBtn",
+  faces: "facesBtn", map: "mapBtn", "past-map": "mapBtn", lotlist: "lotsBtn", album: "picsBtn", stats: "statsBtn", guides: "guidesBtn",
+  iconic: "famousBtn", savecheck: "healthBtn", cccheck: "ccBtn", setaside: "ccBtn", ccupdate: "ccBtn", smaller: "ccBtn", missingcc: "ccBtn",
+  crash: "stabBtn", changes: "chgBtn", backups: "verBtn", restore: "verBtn", versions: "verBtn", askhelp: "reportBtn", error: "reportBtn",
+  scene: "sceneBtn", "scene-pose": "sceneBtn", "scene-save": "sceneBtn", photo: "photosBtn", "photo-game": "photosBtn", maker: "makerBtn",
+  "maker-game": "makerBtn", lots: "lotMakerBtn", "lots-bin": "lotMakerBtn", "lots-check": "lotMakerBtn", videos: "videosBtn",
+  comfort: ["Settings", null], keys: ["Settings", null], reminders: ["Settings", "setRemind"], updates: ["Settings", "setUpd"],
+  data: ["Settings", "setData"], phone: ["Settings", "setPhone"], shortcut: ["Settings", null], close: ["Settings", "setQuit"]};
+function helpOpenHtml(p) {
+  const o = HELP_OPEN[p.id];
+  if (!o) return "";
+  const name = Array.isArray(o) ? o[0] : document.querySelector(`#${o} .lbl`)?.textContent || (o === "switchBtn" ? "Neighbourhoods" : "");
+  return name && (Array.isArray(o) || document.getElementById(o)) ? `<div class="help-open"><button class="btn small" type="button" data-help-open="${esc(p.id)}">Open ${esc(name)}</button></div>` : "";
 }
+function helpPageHtml(p) {
+  return `<section class="help-topic" data-page="${esc(p.id)}"><h3>${esc(p.t)}</h3>${helpOpenHtml(p)}${typeof p.b === "function" ? p.b() : p.b}</section>`;
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest?.("[data-help-open]"), o = b && HELP_OPEN[b.dataset.helpOpen];
+  if (!o) return;
+  $("#studioGuide")?.open && $("#studioGuide").close();
+  if (Array.isArray(o)) return openPanel({kind: "settings", ...(o[1] ? {section: o[1]} : {})});
+  if (panel?.kind === "help") closePanel(true);
+  document.getElementById(o)?.click();
+});
 /* The guide's groups as the page has them now: Studio's own pages join its group when Studio is on. */
 function helpGroups() {
   return HELP.map(g => g.id === "hgStudio" && window.Studio?.help ? {...g, pages: [...g.pages, ...window.Studio.help]} : g);

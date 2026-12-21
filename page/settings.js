@@ -142,7 +142,7 @@ function foldMore(root, maxChars = 170) {
     d.append(span); p.append(" ", d);
   }
   for (const t of root.querySelectorAll(".help-topic")) {
-    const ps = [...t.children].filter(x => x.tagName !== "H3" && !x.matches("details.more"));
+    const ps = [...t.children].filter(x => x.tagName !== "H3" && !x.matches("details.more, .help-open"));
     if (ps.length < 2 || t.textContent.length <= 420) continue;
     const d = more(); d.classList.add("block");
     ps.slice(1).forEach(x => d.append(x));

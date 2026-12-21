@@ -99,6 +99,7 @@ async function offerLive() {
   let st = fbState[current];
   if (!st) { try { st = fbState[current] = await api(`/api/hood/${encodeURIComponent(current)}/firstborn`); } catch { return; } }
   if (!st?.install || st.blocked || (st.extender && st.bridge?.installed)) { store.set("liveOffered", true); return; }
+  if (st.note?.kind && !st.snoozed) { store.set("liveOffered", true); return; }   // (8.37, item 8) one notice: TS2 Extender's own note already leads to Live
   const box = $("#liveOffer");
   if (!box) return;
   box.innerHTML = `<span class="ic-slot" data-ic="live" aria-hidden="true"></span><span><b>See your Sims live while you play?</b> With TS2 Extender (a free fix for the game) and the tracker's Live link, the tracker shows your Sims' needs, mood and what they're doing as you play. It only reads the game.</span>`
@@ -131,7 +132,9 @@ function endTour(tidy) {
   ["#tourHole", "#tourBlock", "#tourCard"].forEach(s => $(s)?.remove());
   document.removeEventListener("keydown", tourKeys, true);
   window.removeEventListener("resize", tourPlace);
-  if (name === "basics") { store.set("toured", true); if (firstRunTour) { firstRunTour = false; setTimeout(offerLive, 500); } }   // (7.66) then, once, the Live link
+  let first = false;
+  if (name === "basics") { store.set("toured", true); if (firstRunTour) { first = true; firstRunTour = false; setTimeout(offerLive, 500); } }   // (7.66) then, once, the Live link
+  if (name === "studio") store.set("studioToured", true);
   if (tidy) {   // close what the tour opened
     if (!before?.lots && window.StudioLots?.state?.open) window.StudioLots.close();   // (Phase 7) the Lot maker, for its tour
     if (panel) closePanel();
@@ -141,6 +144,7 @@ function endTour(tidy) {
     if (before?.view === "cc") openCc(); else if (before?.view === "map") openMap(); else if (before?.view === "stats") openStats();
     if (before?.panel && data) openPanel(before.panel);
   }
+  if (first && data && !panel && !openView()) openPanel({kind: "today"});   // (8.37, item 7) the welcome tour ends on Today, where Start here is
 }
 /* Tours: every tour, and what's new in recent versions. */
 function tourMenu() {
