@@ -4994,6 +4994,9 @@
       const was = chal, realFetch = window.fetch, sent = [];
       chal = {hood: current, challenges: [core], presets: {custom: "Custom challenge"}, rules_url: {}, kinds: {manual_count: {label: "You keep count", auto: false, opts: {}}}};
       window.fetch = async (url, opts) => {
+        // (only the challenges' own requests: the page's look for a new save, every 2.5 s, answered with these made the
+        // page say the tracker had stopped, and the checks after it couldn't use the keyboard)
+        if (!/\/challenge/.test(String(url?.url || url))) return realFetch(url, opts);
         const body = opts && JSON.parse(opts.body);
         sent.push(body);
         if (body?.action === "save") core.data = body.data;
@@ -5204,13 +5207,11 @@
         q("#dBody").prepend(box);
         let typed = [];
         box.addEventListener("input", () => typed.push(box.value));
-        // (an invisible window without the keyboard moves the focus but doesn't always say so: said here if it didn't)
-        const into = () => { box.focus(); if (box.dataset.escWas == null) box.dispatchEvent(new FocusEvent("focusin", {bubbles: true})); };
-        into(); box.value = "Half-typ";
+        box.focus(); box.value = "Half-typ";
         press(box, "Escape");
         eq([box.value, document.activeElement === box, panel?.kind], ["Saved name", false, "help"], "Esc puts the text back, leaves the box and keeps the panel open");
         eq(typed, ["Saved name"], "a box that changes as you type hears the text put back");
-        into(); press(box, "Escape");
+        box.focus(); press(box, "Escape");
         eq(panel?.kind, "help", "Esc in an unchanged box still only leaves it");
         box.remove();
         press(document.body, "Escape");
