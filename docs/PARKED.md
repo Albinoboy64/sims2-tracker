@@ -23,6 +23,7 @@ Everything waiting here went out in 7.84 to 8.36 (21 Dec 2026).
 - Scene: a click that wobbles a pixel no longer moves things; a sideways scroll no longer zooms; Esc during a drag
   puts it back; Delete removes a selected thing on the lot; locked things can't be deleted; a Sim dragged off a seat
   stands up; moving the timeline warns about a pose that wasn't kept.
+- Scene: the arrows and R keep working after Undo or Redo draws the picture again.
 - Make for the game: Ctrl+Z works on sliders and colour boxes; See-through now makes a picture fainter, not
   stronger; Undo takes back a picture size change; a skin tone started from a photo keeps the photo's colour.
 - Videos: the end of a clip that cross-fades can be dragged; a split keeps the camera move going; the clock matches

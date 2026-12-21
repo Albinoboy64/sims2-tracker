@@ -56,7 +56,9 @@
     }
     if (S.view) { S.view.close(); S.view = null; }
     const old = $("#scCv"), cv = old.cloneNode(false);   // (a closed view's canvas can't be drawn on again)
+    const hadKeys = document.activeElement === old;
     old.replaceWith(cv);
+    if (hadKeys) cv.focus({preventScroll: true});   // (8.37: the keyboard stays on the picture, so its keys go on working)
     cv.style.width = sz.w + "px"; cv.style.height = sz.h + "px";
     S.viewKey = key;
     S.actors.forEach(a => { a.slot = undefined; }); S.items.forEach(it => { it.slot = undefined; });

@@ -835,8 +835,8 @@
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
       for (const id of ["scListMenu", "scUndo", "scRedo", "scViewMenu", "scCopy", "scAnim", "scPhoto", "scFileMenu", "scSave", "scSaveNew", "scOpen", "scMoreMenu", "scKeys", "scGameSong", "scMts", "scMade", "scClose"]) ok(q("#" + id), id + " is in the top bar");
       eq(qa("#scTop button").filter(b => !b.closest(".sc-menu-pop") && b.offsetWidth).map(b => b.dataset.scTool ? b.textContent : b.id || b.textContent).join(" "),
-         innerWidth >= 1100 ? "scListMenu Select Pose Look scUndo scRedo scViewMenu scCopy scAnim scPhoto scFileMenu scMoreMenu scClose"
-           : innerWidth >= 900 ? "scListMenu Select Pose Look scUndo scViewMenu scCopy scPhoto scFileMenu scMoreMenu scClose" : "scListMenu Select Pose Look scUndo scPhoto scMoreMenu scClose", "the top bar's order");
+         innerWidth >= 1100 ? "scAddTop scListMenu Select Pose Look scUndo scRedo scViewMenu scCopy scAnim scPhoto scFileMenu scMoreMenu Guide scClose"
+           : innerWidth >= 900 ? "scAddTop scListMenu Select Pose Look scUndo scViewMenu scCopy scPhoto scFileMenu scMoreMenu Guide scClose" : "scAddTop scListMenu Select Pose Look scUndo scPhoto scMoreMenu Guide scClose", "the top bar's order (8.37: Add… and Guide)");
       { const tops = qa("#scTop button").filter(b => !b.closest(".sc-menu-pop") && b.offsetWidth).map(b => b.getBoundingClientRect().top); ok(Math.max(...tops) - Math.min(...tops) < 12, `one row at ${innerWidth} px`); }
       // (Part 7, problem 11) a box gives the focus back to the button that opened it
       q("#scFileMenu").focus(); q("#scFileMenu").click(); q("#scOpen").click();
@@ -1740,11 +1740,14 @@
       eq([S.segs.size, S.tiles.size, q("#lmBuilt").textContent], [14, 12, "1 room, 14 walls, 12 floor tiles"], "a 4 by 3 room");
       eq(S.segs.get("12,13,v"), ["2cd905d3", "2cd905d3"], "a new wall has the chosen wall on both sides");
       ok(!q("#lmPut").disabled, "Put is on for a ground-floor room (switched on in 8.05)");
-      drag([0.5, 3.5], [2.5, 5.5]);
+      drag([0.5, 3.5], [2.5, 5.5]);   // (8.37, item 40: partly outside the clear part is clipped to it, and said)
+      ok(/Only the clear part/.test(q("#lmPlanNote").textContent) && S.segs.size === 14 + 8 && S.tiles.has("2,3") && !S.tiles.has("1,3"), "a room dragged past the clear part keeps the part on it: " + S.segs.size);
+      q("#lmUndoStep").click(); eq(S.segs.size, 14, "one Undo takes it away");
+      drag([0.5, 3.5], [1.5, 5.5]);
       ok(/2 tiles from the sides and back and a tile back from the street/.test(q("#lmPlanNote").textContent) && S.segs.size === 14, "no room outside the clear part");
-      drag([S.w - 3.5, 3.5], [S.w - 1.5, 5.5]);
+      drag([S.w - 1.5, 3.5], [S.w - 0.5, 5.5]);
       ok(S.segs.size === 14, "nor within 2 tiles of the other side");
-      drag([5.5, S.d - 11.5], [7.5, S.d - 9.5]);
+      drag([5.5, S.d - 10.5], [7.5, S.d - 9.5]);
       ok(S.segs.size === 14, "nor on the street or the tile behind it (r25)");
       drag([2.5, 2.5], [4.5, 4.5]);
       ok(S.segs.size === 14 + 12, "but right at the corner of the clear part");
@@ -1774,7 +1777,7 @@
       const sh = q("#lmRoofShape"); sh.value = "hipped"; sh.dispatchEvent(new Event("change", {bubbles: true}));
       drag([11.5, 15.5], [12.5, 16.5]);
       eq([S.roofs.length, S.roofs[1][4], StudioLots.planOut().roof], [2, "hipped", "0cdcc049"], "a second roof, hipped, in the chosen covering");
-      drag([0.5, 3.5], [2.5, 5.5]);
+      drag([0.5, 3.5], [1.5, 5.5]);   // (8.37: partly outside is clipped, wholly outside refused)
       ok(/ground that isn.t too steep, at least 2 tiles from the sides/.test(q("#lmPlanNote").textContent) && S.roofs.length === 2, "no roof outside the clear part");
       tool("erase"); drag([10.5, 14.5], [13.5, 17.5]);
       eq(S.roofs.map(r => r[4]), ["gable"], "Erase takes away a roof it covers whole, not one it crosses");
@@ -2363,7 +2366,8 @@
     });
     await check("8.37 editing: the keys nudge, turn and raise what's selected, one step of Undo a run (item 45)", async () => {
       try {
-        const S = await sc37(), p = S.scene.items[0].place, cv = q("#scCv");
+        const S = await sc37(), p = S.scene.items[0].place;
+        let cv = q("#scCv");
         drag37(200, 150, 200, 150);
         eq(S.sel, ["i0"], "selected");
         ok(q("#scSelMarks i"), "with an outline (item 44)");
@@ -2376,16 +2380,24 @@
         key("PageUp", cv); key("PageUp", cv, {shiftKey: true});
         ok(Math.abs(p.z - 0.06) < 1e-6, `Page Up raises it 5 cm, Shift 1 cm: ${p.z}`);
         await until(() => S.done.length === 1, "the run kept as one step", 3000);
-        key("z", cv, {ctrlKey: true}); await sleep(120);
-        ok(!p.z, "Ctrl+Z takes the raise off again");
-        key("y", cv, {ctrlKey: true}); await sleep(120);
-        ok(Math.abs(p.z - 0.06) < 1e-6, "and Ctrl+Y puts it back");
+        // (Undo and Redo draw the picture afresh, on a new canvas: the stand-in again each time)
+        const again = async k => {
+          const was = document.activeElement?.id;
+          key(k, q("#scCv"), {ctrlKey: true}); await sleep(250);
+          eq(document.activeElement?.id, was, "the keyboard stays on the picture");
+          S.view = view37(); S.items[0].slot = 0;
+        };
+        await again("z");
+        eq([p.x, p.y, p.turn || 0, p.z || 0], [0, 0, 0, 0], "Ctrl+Z undoes the whole run");
+        await again("y");
+        ok(Math.abs(p.z - 0.06) < 1e-6 && Math.abs(p.turn - Math.PI / 4) < 1e-6, "and Ctrl+Y puts it back");
+        cv = q("#scCv");
         key("PageDown", cv); key("PageDown", cv); key("PageDown", cv);
         ok(!p.z, "and never below the floor");
         await until(() => S.done.length === 2, "the run kept as one step", 3000);
-        key("z", cv, {ctrlKey: true}); await sleep(120);
-        key("z", cv, {ctrlKey: true}); await sleep(120);
+        await again("z"); await again("z");
         eq([p.x, p.y, p.turn || 0, p.z || 0], [0, 0, 0, 0], "which Ctrl+Z undoes all of");
+        cv = q("#scCv");
         S.sel = [];
         key("a", cv, {ctrlKey: true});
         eq(S.sel, ["i0"], "Ctrl+A selects everything");

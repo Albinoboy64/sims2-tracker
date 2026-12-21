@@ -792,7 +792,7 @@
       const lk = q("#grid .lk:not(.on)");
       ok(lk && box(lk).width >= 24 && box(lk).height >= 24 && +getComputedStyle(lk).opacity >= .6, "an unrated Looks button is small or too faint");
       ok(getComputedStyle(lk).borderTopStyle !== "none", "an unrated Looks button has no outline");
-      const add = q("#grid .note-btn.add");
+      const add = q("#grid tbody tr:not(.hh) .note-btn.add");   // (a household row's shows on pointing or focus: v6.81's check)
       ok(!add || +getComputedStyle(add).opacity >= .7, "Add note is too faint");
       const pos = q("#grid .hh-pos");
       ok(pos && box(pos).width >= 24, "the rotation number is smaller than 24 px");
@@ -3070,7 +3070,14 @@
     await check("v6.81: no visible control is invisible, forced colours have rules, and messages last long enough to read", async () => {
       const hidden = qa("button, a[href], input, select, textarea, [tabindex='0']").filter(el => el.offsetParent && el.getClientRects().length
         && [el, ...(function* up(n) { while ((n = n.parentElement)) yield n; })(el)].some(n => getComputedStyle(n).opacity === "0"));
-      eq(hidden.map(el => el.id || el.className || el.tagName).slice(0, 5), [], "controls at opacity 0");
+      // (8.37, item 13) a household row's ＋ Challenge and ＋ Household note wait for pointing or the keyboard: each shows once focused
+      const rowAdds = hidden.filter(el => el.matches("#grid tr.hh .hh-add, #grid tr.hh .note-btn.add"));
+      eq(hidden.filter(el => !rowAdds.includes(el)).map(el => el.id || el.className || el.tagName).slice(0, 5), [], "controls at opacity 0");
+      for (const el of ["#grid tr.hh .hh-add", "#grid tr.hh .note-btn.add"].map(s => q(s)).filter(Boolean)) {
+        el.focus({preventScroll: true});
+        await until(() => +getComputedStyle(el).opacity >= .99, `${el.className} showing once the keyboard is on it`);
+        el.blur();
+      }
       const rules = [...document.styleSheets].flatMap(sh => [...sh.cssRules]);
       ok(rules.some(r => r.conditionText?.includes("forced-colors")), "no forced-colours rules");
       const was = localStorage.getItem("s2t.toastLen");
@@ -5197,11 +5204,13 @@
         q("#dBody").prepend(box);
         let typed = [];
         box.addEventListener("input", () => typed.push(box.value));
-        box.focus(); box.value = "Half-typ";
+        // (an invisible window without the keyboard moves the focus but doesn't always say so: said here if it didn't)
+        const into = () => { box.focus(); if (box.dataset.escWas == null) box.dispatchEvent(new FocusEvent("focusin", {bubbles: true})); };
+        into(); box.value = "Half-typ";
         press(box, "Escape");
         eq([box.value, document.activeElement === box, panel?.kind], ["Saved name", false, "help"], "Esc puts the text back, leaves the box and keeps the panel open");
         eq(typed, ["Saved name"], "a box that changes as you type hears the text put back");
-        box.focus(); press(box, "Escape");
+        into(); press(box, "Escape");
         eq(panel?.kind, "help", "Esc in an unchanged box still only leaves it");
         box.remove();
         press(document.body, "Escape");
