@@ -1,6 +1,16 @@
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["8.36", ["Every button and list was gone through one by one. Over 150 small things are fixed; the main ones follow.",
+            "Work isn't lost so easily: a half-written note or goal asks before Map, Stats, Family tree or another neighbourhood replaces it, and Esc in Challenges keeps what you typed.",
+            "The keyboard keeps its place after choosing from a list or pressing a button, and Esc closes only the menu it's in, not the window behind it.",
+            "Guides' richest households, Today's Open household and a household's Plan for their next turn now open as they should.",
+            "The Downloads check keeps showing its last result if a new check is stopped, names the files before Undo all, and asks before putting a mod back from the archive.",
+            "Faces and Babies explain a missing game folder with a button to Settings, and no longer show an error after you switch Sim while they load.",
+            "The Map's lots and the Lots tab use the same kinds, holiday lots included, and the map keeps your zoom when the window changes size.",
+            "Studio: the photo Sim window asks before closing an unsaved Sim, a removed music video can be put back, Put a song in the game asks first and can be stopped, and saving twice by a double click no longer makes two scenes.",
+            "Studio: the Lot maker says when a lot couldn't be kept, Make for the game warns before losing a table or decor piece, and errors in the music video maker offer Try again."],
+    []],
   ["8.35", ["A side panel now opens at its top, not part way down where the last one was left. Back still returns you to where you were.",
             "Family trees from the side bar no longer opens hidden behind an open panel.",
             "Game stability's window is called Game stability, not Downloads check, and Today shows a backup made at start without being reopened.",
