@@ -20,6 +20,10 @@ import graves
 
 # ---------- the format ----------
 PRESET_KEYS = ("custom", "core", "advanced")
+# (8.37, interface item 16) A household's Sim goals with no challenge running are kept in a "goals" holder: stored
+# like a challenge so goals keep one format, but never shown, scored or ended as one. Starting a challenge takes
+# its goals in; ending or deleting a challenge gives them back to a holder, so goals stay with their Sims.
+GOALS = "goals"
 HEX8 = re.compile(r"[0-9a-f]{8}")
 MAX_ITEMS, MAX_IDS, MAX_MINI = 120, 2000, 20
 OVERFLOW, NO_OVERFLOW, CATEGORY_MAX = "Overflow", {"Ghosts"}, 10
@@ -190,8 +194,11 @@ def validate(data):
     """The challenge, checked and cleaned; ValueError with a plain-English message if anything is wrong."""
     if not isinstance(data, dict) or data.get("v") != 1:
         raise ValueError("That isn't a challenge the tracker understands.")
-    if data.get("preset") not in PRESET_KEYS:
+    if data.get("preset") not in PRESET_KEYS + (GOALS,):
         raise ValueError("Unknown kind of challenge.")
+    if data["preset"] == GOALS and (data.get("founder") is not None or data.get("mini") or data.get("ended") is not None
+                                    or any(not isinstance(i, dict) or i.get("kind") != "sim_goal" for i in data.get("items") or [])):
+        raise ValueError("A household's goals hold only goals.")
     fam = data.get("fam")
     if isinstance(fam, bool) or not isinstance(fam, int) or not 0 <= fam < 1_000_000:
         raise ValueError("The challenge needs its household.")
@@ -409,6 +416,38 @@ def _mini_ids(mini):
         seen.add(mid)
         m["id"] = mid
     return mini
+
+
+def new_goals(fam_id, now):
+    """An empty goals holder for a household (see GOALS)."""
+    return dict(new_challenge(fam_id, "custom", None, now), preset=GOALS)
+
+
+def is_goals_only(data):
+    """A Custom challenge holding nothing but Sim goals and none of the player's own counts: one a first goal started
+    before 8.37, now a goals holder."""
+    return (data.get("preset") == "custom" and data.get("founder") is None and not data.get("mini")
+            and not data.get("manual") and not data.get("checks") and not data.get("off") and not data.get("confirm")
+            and all(i.get("kind") == "sim_goal" for i in data.get("items") or []))
+
+
+def take_goals(into, holder):
+    """`into` with `holder`'s goals added (their times met kept). ValueError if it can't take them."""
+    out = copy.deepcopy(into)
+    ids = {i["id"] for i in out["items"]}
+    for it in holder.get("items") or []:
+        if it.get("kind") != "sim_goal":
+            continue
+        it = copy.deepcopy(it)
+        while it["id"] in ids:
+            it["id"] = "%08x" % ((int(it["id"], 16) + 1) & 0xFFFFFFFF)
+        ids.add(it["id"])
+        out["items"].append(it)
+    for old, new in zip([i["id"] for i in holder.get("items") or [] if i.get("kind") == "sim_goal"],
+                        [i["id"] for i in out["items"][len(into["items"]):]]):
+        if old in (holder.get("met") or {}):
+            out.setdefault("met", {})[new] = holder["met"][old]
+    return validate(out)
 
 
 def new_challenge(fam_id, preset, founder, now):

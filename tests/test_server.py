@@ -956,6 +956,7 @@ class ServerTests(TempCase):
         """Part 9: the page posts the whole challenge it last loaded; a goal a save met since then stays met."""
         self.challenge_hood()
         url = f"/api/challenges/{self.home}"
+        self.req("POST", url, {"action": "create", "fam": 1, "preset": "custom", "founder": None})
         self.assertIsNone(self.store.set_goal(self.home, "0000a001", "Get rich", {"kind": "manual"}))
         c = self.req("GET", url)[1]["challenges"][0]
         [goal] = [i for i in c["data"]["items"] if i["kind"] == "sim_goal"]
@@ -970,6 +971,24 @@ class ServerTests(TempCase):
         without = dict(stale, items=[i for i in stale["items"] if i["id"] != goal["id"]])
         self.req("POST", url, {"action": "save", "id": c["id"], "data": without})
         self.assertEqual(json.loads(self.store.challenges(self.home)[0]["data"])["met"], {}, "a removed goal's time goes with it")
+
+    def test_a_households_goals_arent_a_challenge(self):
+        """8.37 (interface item 16): goals with no challenge sit in a holder the page can't save, finish or delete,
+        and starting a challenge takes them in."""
+        self.challenge_hood()
+        url = f"/api/challenges/{self.home}"
+        self.assertIsNone(self.store.set_goal(self.home, "0000a001", "Get rich", {"kind": "manual"}))
+        [h] = self.req("GET", url)[1]["challenges"]
+        self.assertEqual(h["data"]["preset"], "goals")
+        for action in ("save", "end", "delete"):
+            code, body = self.req("POST", url, {"action": action, "id": h["id"], "data": h["data"]})
+            self.assertEqual((code, body.get("error")), (400, "Goals are changed on each Sim's page."), action)
+        code, body = self.req("POST", url, {"action": "create", "fam": 1, "preset": "core", "founder": "0000a001"})
+        self.assertEqual(code, 200, body)
+        [c] = body["challenges"]
+        self.assertEqual((c["data"]["preset"], [i["label"] for i in c["data"]["items"] if i["kind"] == "sim_goal"]), ("core", ["Get rich"]))
+        code, body = self.req("POST", url, {"action": "create", "fam": 1, "preset": "goals", "founder": None})
+        self.assertEqual(code, 400)
 
     def test_challenges_refuse_bad_input(self):
         self.challenge_hood()

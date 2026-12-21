@@ -227,7 +227,7 @@ const HELP = [
       <p>You can edit or delete notes any time. In a note, <b>Add photos</b> puts album pictures in it.</p>`},
     {id: "goals", t: "How do I give a Sim a goal?", b: `
       <p>Press <b>＋ Goal for …</b> on the goal card at the top of the Sim's Overview and pick one, like “Reach the top of the Science career” or “Family Funds of §100,000”, or write your own. The tracker ticks it off ✓ when it happens in your game.</p>
-      <p>Goals are kept in the household's challenge; if the household has none, a Custom one starts for them. Goals are worth no points unless you give them some, so they never change a legacy score, and they stay in the tracker: the game and the Sim's Lifetime Want don't change.</p>`}]},
+      <p>Goals stay with the Sim. If their household starts a challenge, it shows their goals too, and finishing the challenge keeps them. Goals are worth no points unless you give them some, so they never change a legacy score, and they stay in the tracker: the game and the Sim's Lifetime Want don't change.</p>`}]},
 
   {id: "hg6", name: "Settings and your data", pages: [
     {id: "comfort", t: "How do I make the tracker easier to read?", b: `

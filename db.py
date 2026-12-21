@@ -327,6 +327,7 @@ class Store:
             self.conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
             self.conn.commit()
         self._migrate_goals()
+        self._goals_holders()
         self._tidy_20261204()
         self._tidy_20261204b()
         self.install_of_hood = None   # set by the server: hood -> the install that plays it (play sessions per edition)
@@ -1228,9 +1229,82 @@ class Store:
         if r:
             return r["id"], json.loads(r["data"])
         cid, now = os.urandom(4).hex(), time.time()
-        data = _chal.validate(_chal.new_challenge(fam_id, "custom", None, now))
+        data = _chal.validate(_chal.new_goals(fam_id, now))   # (8.37) a goals holder, never a Custom challenge
         self.conn.execute("INSERT INTO challenges VALUES (?,?,?,?,?,?)", (hood, cid, fam_id, now, None, json.dumps(data)))
         return cid, data
+
+    def _give_back_goals(self, hood, cid):
+        """(8.37) Move the Sim goals out of a challenge that's ending or going into its household's goals holder, so
+        they stay with their Sims (caller holds the lock). A challenge that can't be read keeps them."""
+        r = self.conn.execute("SELECT fam_id, data FROM challenges WHERE hood=? AND id=?", (hood, cid)).fetchone()
+        try:
+            data = json.loads(r["data"]) if r else None
+            goals = [i for i in (data or {}).get("items") or [] if i.get("kind") == "sim_goal"]
+            if not goals or data.get("preset") == _chal.GOALS:
+                return
+            hid, holder = self._goal_challenge_other(hood, r["fam_id"], cid)
+            holder = _chal.take_goals(holder, data)
+            ids = {i["id"] for i in goals}
+            data["items"] = [i for i in data["items"] if i["id"] not in ids]
+            data["met"] = {k: v for k, v in (data.get("met") or {}).items() if k not in ids}
+            data = _chal.validate(data)
+        except (ValueError, TypeError, KeyError, AttributeError):
+            return
+        self.conn.execute("UPDATE challenges SET data=? WHERE hood=? AND id=?", (json.dumps(holder), hood, hid))
+        self.conn.execute("UPDATE challenges SET data=? WHERE hood=? AND id=?", (json.dumps(data), hood, cid))
+
+    def _goal_challenge_other(self, hood, fam_id, not_id):
+        """(id, data) of the household's running challenge or goals holder other than `not_id`, starting a holder if
+        there's none (caller holds the lock)."""
+        r = self.conn.execute("SELECT id, data FROM challenges WHERE hood=? AND fam_id=? AND ended IS NULL AND id<>?",
+                              (hood, fam_id, not_id)).fetchone()
+        if r:
+            return r["id"], json.loads(r["data"])
+        hid, now = os.urandom(4).hex(), time.time()
+        data = _chal.validate(_chal.new_goals(fam_id, now))
+        self.conn.execute("INSERT INTO challenges VALUES (?,?,?,?,?,?)", (hood, hid, fam_id, now, None, json.dumps(data)))
+        return hid, data
+
+    def end_challenge(self, hood, cid, now):
+        """Finish a challenge; its Sims' goals go back to their household's goals holder (one step)."""
+        with self.lock, self.conn:
+            self._give_back_goals(hood, cid)
+            r = self.conn.execute("SELECT data FROM challenges WHERE hood=? AND id=?", (hood, cid)).fetchone()
+            if not r:
+                return
+            data = json.loads(r["data"])
+            data["ended"] = now
+            self.conn.execute("UPDATE challenges SET ended=?, data=? WHERE hood=? AND id=?", (now, json.dumps(data), hood, cid))
+
+    def _goals_holders(self):
+        """8.37 (interface item 16): before, a Sim's first goal started a Custom challenge for their household. Each
+        one that holds nothing but goals becomes a goals holder, so the household can start a real challenge (which
+        takes the goals in). One that was finished gives its goals back to the household's running challenge or
+        holder (finishing it had hidden them). Runs once; anything that can't be read is left as it is."""
+        if self.setting("goals_holders"):
+            return
+        with self.lock, self.conn:
+            for r in self.conn.execute("SELECT hood, id, fam_id, ended, data FROM challenges ORDER BY created").fetchall():
+                try:
+                    data = json.loads(r["data"])
+                    if not _chal.is_goals_only(data):
+                        continue
+                    if r["ended"] is None:
+                        other = self.conn.execute("SELECT 1 FROM challenges WHERE hood=? AND fam_id=? AND ended IS NULL AND id<>?",
+                                                  (r["hood"], r["fam_id"], r["id"])).fetchone()
+                        if not other:
+                            data = _chal.validate(dict(data, preset=_chal.GOALS))
+                            self.conn.execute("UPDATE challenges SET data=? WHERE hood=? AND id=?", (json.dumps(data), r["hood"], r["id"]))
+                        continue
+                    if not data.get("items"):
+                        continue
+                    hid, holder = self._goal_challenge_other(r["hood"], r["fam_id"], r["id"])
+                    holder = _chal.take_goals(holder, data)
+                    self.conn.execute("UPDATE challenges SET data=? WHERE hood=? AND id=?", (json.dumps(holder), r["hood"], hid))
+                    self.conn.execute("DELETE FROM challenges WHERE hood=? AND id=?", (r["hood"], r["id"]))
+                except (ValueError, TypeError, KeyError, AttributeError):
+                    continue
+            self.conn.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", ("goals_holders", json.dumps(True)))
 
     def set_goal(self, hood, guid, title, rule, item=None):
         """Add a goal for a Sim to their household's challenge (starting a Custom challenge if none is running), or
@@ -1247,7 +1321,7 @@ class Store:
                     return None
                 fam = self._sim_household(hood, guid)
                 if fam is None:
-                    return "Goals belong to a household's challenge, and this Sim doesn't live in a household. Write a note instead."
+                    return "Goals belong to a household, and this Sim doesn't live in one. Write a note instead."
                 cid, data = self._goal_challenge(hood, fam)
             old = next((i for i in data["items"] if i.get("id") == item), None)
             if item and not title:
@@ -1340,9 +1414,17 @@ class Store:
         """A new challenge, unless the household already has one running (checked and saved together, so two
         clicks at once start one). False if it has."""
         with self.lock, self.conn:
-            if self.conn.execute("SELECT 1 FROM challenges WHERE hood=? AND fam_id=? AND ended IS NULL",
-                                 (hood, fam_id)).fetchone():
-                return False
+            r = self.conn.execute("SELECT id, data FROM challenges WHERE hood=? AND fam_id=? AND ended IS NULL",
+                                  (hood, fam_id)).fetchone()
+            if r:
+                try:
+                    holder = json.loads(r["data"])
+                except ValueError:
+                    return False
+                if holder.get("preset") != _chal.GOALS:
+                    return False
+                data = json.dumps(_chal.take_goals(json.loads(data), holder))   # (8.37) it takes the household's goals in
+                self.conn.execute("DELETE FROM challenges WHERE hood=? AND id=?", (hood, r["id"]))
             self.conn.execute("INSERT INTO challenges VALUES (?,?,?,?,?,?)", (hood, cid, fam_id, time.time(), None, data))
         return True
 
@@ -1395,7 +1477,9 @@ class Store:
         return r["m"] or 0
 
     def delete_challenge(self, hood, cid):
+        """Delete a challenge; its Sims' goals go back to their household's goals holder first."""
         with self.lock, self.conn:
+            self._give_back_goals(hood, cid)
             self.conn.execute("DELETE FROM challenges WHERE hood=? AND id=?", (hood, cid))
 
     def log(self, hood, subject, field, old, new, source="you"):

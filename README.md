@@ -253,12 +253,12 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
   the menu key) on it, to open their page, rate their looks, mark or unmark the
   heir, add a note or open their household. Arrow keys move through it and Esc
   closes it; household rows keep the browser's own menu.
-- **Goals:** a Sim's goals are kept in their household's challenge (see
-  Challenges), so there's one place for everything you're aiming for. Press
-  **＋ Goal for …** on the goal card at the top of their Overview (top of their career, next promotion, get married, grow
-  up, Family Funds of §100,000…, or your own words): if the household has no
-  challenge, a Custom one starts for them. The tracker ticks each goal off when it
-  comes true. Goals stay in the tracker: they don't appear in the game.
+- **Goals:** press **＋ Goal for …** on the goal card at the top of a Sim's
+  Overview (top of their career, next promotion, get married, grow up, Family
+  Funds of §100,000…, or your own words). Goals stay with the Sim: a household
+  with goals can still start any challenge, which then shows them too, and
+  finishing or deleting a challenge keeps them. The tracker ticks each goal off
+  when it comes true. Goals stay in the tracker: they don't appear in the game.
 - **Click a household name** for its members, couples, album,
   notes and history. Pets are listed there with their species and age; they
   aren't counted as Sims anywhere else (the table, Find a partner, the Baby

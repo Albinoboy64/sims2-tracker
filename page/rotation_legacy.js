@@ -509,7 +509,10 @@ $("#drawer").addEventListener("focusout", e => {
   if (!panelStale || (e.relatedTarget && $("#drawer").contains(e.relatedTarget) && e.relatedTarget.matches("input, select, textarea"))) return;
   setTimeout(() => { if (panelStale && !typingInPanel()) { panelStale = false; keepFocus(renderPanel); } }, 0);
 });
-const chalList = () => chal && chal.hood === current ? chal.challenges || [] : [];
+/* (8.37, item 16) A household's goals with no challenge running are kept in a "goals" holder on the server: never
+   listed, scored or ended as a challenge here, so the household can still start one (which takes its goals in). */
+const isGoalsHolder = c => c?.data?.preset === "goals";
+const chalList = () => chal && chal.hood === current ? (chal.challenges || []).filter(c => !isGoalsHolder(c)) : [];
 const challengeFor = famId => chalList().find(c => c.fam_id === famId && c.ended == null && c.data) || null;
 const chalNum = n => (Math.round((n || 0) * 100) / 100).toLocaleString();
 const chalScore = c => !c || !c.score ? "?" : c.score.percent != null ? `${chalNum(c.score.percent)}%` : chalNum(c.score.total);
@@ -519,10 +522,17 @@ function challengeBadge(famId) {
   const c = challengeFor(famId);
   if (!c) return "";
   const left = (c.score?.items || []).filter(i => i.kind === "sim_goal" && !i.done).length;
-  const items = c.score?.items || [], goalsOnly = c.data?.preset === "custom" && items.length && items.every(i => i.kind === "sim_goal");
-  if (goalsOnly) return `<button class="tag chal" data-chal="${c.id}" title="Their goals, kept in a Custom challenge: open it">🎯 ${left ? `${left} goal${left === 1 ? "" : "s"} to go` : "Every goal reached"}</button>`;
   const pts = !c.score ? "" : c.score.percent != null ? ` · ${chalScore(c)}` : ` · ${chalScore(c)} point${+c.score.total === 1 ? "" : "s"}`;
   return `<button class="tag chal" data-chal="${c.id}" title="${esc(chalName(c))}: open it">${ic("🏆")} ${esc(chalShort(c))}${pts}${left ? ` · ${left} goal${left === 1 ? "" : "s"} left` : ""}</button>`;
+}
+/* 🎯 for a household with goals and no challenge: opens the first Sim with a goal still to go (their page has
+   Goals at the top). */
+function goalsBadge(fam) {
+  const gs = (fam.members || []).map(g => [g, simGoals(g)]).filter(([, l]) => l.length);
+  if (!gs.length) return "";
+  const left = gs.reduce((n, [, l]) => n + l.filter(x => !x.achieved_at).length, 0);
+  const first = (gs.find(([, l]) => l.some(x => !x.achieved_at)) || gs[0])[0];
+  return `<button class="tag chal" data-sim="${first}" title="Their goals: open the first Sim's page">🎯 ${left ? `${left} goal${left === 1 ? "" : "s"} to go` : "Every goal reached"}</button>`;
 }
 function challengeLine(f) {
   if (!f.household) return "";

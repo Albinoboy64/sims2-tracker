@@ -2304,11 +2304,16 @@ class Handler(BaseHTTPRequestHandler):
         r = rows.get(cid)
         if not r:
             return 404, {"error": "That challenge isn't there any more."}
+        try:
+            holder = json.loads(r["data"]).get("preset") == challenges.GOALS
+        except (ValueError, AttributeError):
+            holder = False
+        if holder:   # (8.37) a household's goals aren't a challenge: they're changed on each Sim's page
+            return 400, {"error": "Goals are changed on each Sim's page."}
         if action == "delete":
             self.store.delete_challenge(hood, cid)
         elif action == "end":
-            now = time.time()
-            self.store.update_challenge(hood, cid, lambda cur, _ended: dict(cur, ended=now), ended=now)
+            self.store.end_challenge(hood, cid, time.time())
         else:
             try:
                 data = challenges.validate(body.get("data"))

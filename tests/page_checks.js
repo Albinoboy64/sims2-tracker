@@ -537,7 +537,7 @@
       closeMenus();
     });
 
-    await check("v6.86: a Sim's goals live in their household's challenge, and the table has no Goal column", async () => {
+    await check("v6.86, 8.37: a Sim's goals are kept on their own (no challenge started), and the table has no Goal column", async () => {
       ok(!q('#grid th[data-col="goal"]') && !q("#grid select[data-goal]"), "the Goal column is still there");
       const f = data.families.find(x => x.household && x.lot && x.members.length);
       const s = simsByGuid().get(f.members[0]);
@@ -549,8 +549,10 @@
       const before = simGoals(s.guid).length;
       q("#gTitle").value = "A goal from the checks"; q("#gKind").value = "manual"; q("#gKind").dispatchEvent(new Event("change"));
       q("#gSave").click();
-      await until(() => simGoals(s.guid).length === before + 1, "the goal saved into the challenge");
-      await until(() => challengeFor(f.id), "the household's challenge");
+      const hadChal = !!challengeFor(f.id);
+      await until(() => simGoals(s.guid).length === before + 1, "the goal saved");
+      loadChallenges(); await settle();
+      ok(hadChal || !challengeFor(f.id), "a goal started a challenge for the household (item 16)");
       await until(() => q(`#dBody [data-goal-del]`), "the goal listed");
       const g = simGoals(s.guid).find(x => x.title === "A goal from the checks");
       q(`#dBody [data-goal-del="${g.item}"]`).click();
@@ -603,7 +605,21 @@
       q(`#todayGoals [data-goal-sim="${s.guid}"]`).click();
       await until(() => panel?.kind === "sim" && panel.guid === s.guid && q("#goalCard"), "the Sim's goal card from Today");
       await closeAll();
+      // 8.37 (interface item 16): a goal no longer starts a challenge. The household still offers ＋ Challenge, with
+      // a 🎯 tag for its goals, and Today shows no "Your challenge" for it.
+      const hadChal = challengeFor(s.family_id);
       loadChallenges();
+      await until(() => chal?.hood === current && (chal.challenges || []).some(c => c.fam_id === s.family_id), "the household's goals loaded");
+      if (!hadChal) {
+        ok(!challengeFor(s.family_id), "a goal started a challenge");
+        render(); await settle();
+        ok(q(`#grid [data-chal-start="${s.family_id}"]`), "＋ Challenge gone from a household with only goals");
+        ok(q(`#grid tr.hh[data-fam="${s.family_id}"] .tag.chal[data-sim]`)?.textContent.includes("🎯"), "no 🎯 goals tag on the household");
+        ok(chalList().every(c => c.fam_id !== s.family_id), "the household's goals are listed as a challenge (Today, Challenges)");
+        await api(`/api/challenges/${encodeURIComponent(current)}`, {action: "create", fam: s.family_id, preset: "custom", founder: null}).then(r => setChal(r, current));
+        const made = challengeFor(s.family_id);
+        ok(made && made.data.items.some(i => i.kind === "sim_goal" && i.label === "Nearly rich"), "the new challenge didn't take the goal in");
+      }
       await until(() => challengeFor(s.family_id), "the household's challenge");
       viewApply(VIEW_STARTERS.find(v => v.id === "s-chal")); await settle();
       const shown = qa("#grid .simlink[data-sim]").map(b => simsByGuid().get(b.dataset.sim)).filter(Boolean);
@@ -611,7 +627,13 @@
       viewApply({id: "s-mine", name: "My households", s: VIEW_STARTERS[0].s}); await settle();
       ok(!bad, `the In a challenge view shows ${shown.length ? "Sims outside a challenge" : "no one"}`);
       viewApply({id: "s-mine", name: "My households", s: VIEW_STARTERS[0].s}); await settle();
-      await api(`/api/goal/${encodeURIComponent(current)}`, {guid: s.guid, title: "", rule: g.rule, item: g.item});
+      if (!hadChal) {   // deleting it gives the goal back
+        await api(`/api/challenges/${encodeURIComponent(current)}`, {action: "delete", id: challengeFor(s.family_id).id}).then(r => setChal(r, current));
+        await refresh(true);
+        ok(simGoals(s.guid).some(x => x.title === "Nearly rich"), "deleting the challenge lost the goal");
+      }
+      const g2 = simGoals(s.guid).find(x => x.title === "Nearly rich");
+      await api(`/api/goal/${encodeURIComponent(current)}`, {guid: s.guid, title: "", rule: g2.rule, item: g2.item});
       await refresh(true);
     });
 

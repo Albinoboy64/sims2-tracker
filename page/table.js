@@ -492,7 +492,7 @@ function renderInner(flashChanges) {
       + (pos ? `<button class="hh-pos${rot().up_next === fam.id ? " next" : ""}${rot().fams[fam.id]?.turn_done ? " turn" : ""}" data-rot-open="${fam.id}" title="Number ${pos} in the rotation${rot().up_next === fam.id ? ", up next" : ""}${rot().fams[fam.id]?.turn_done ? ", turn done" : ""}. Opens Rotation">${pos}</button>` : "")
       + (real ? `<button class="hh-name" data-family="${fam.id}" title="Open the ${esc(fam.name)} household">${esc(fam.name)}</button>`
                                      : `<span class="hh-name">${esc(fam.name)}</span>`) + `</span>`
-      + (real ? challengeBadge(fam.id) || (fam.household ? `<button class="hh-add" data-chal-start="${fam.id}" title="Start a challenge for the ${esc(fam.name)} household">＋ Challenge</button>` : "") : "")
+      + (real ? challengeBadge(fam.id) || (fam.household ? goalsBadge(fam) + `<button class="hh-add" data-chal-start="${fam.id}" title="Start a challenge for the ${esc(fam.name)} household">＋ Challenge</button>` : "") : "")
       + (real && !fam.lot ? `<span class="tag">Family Bin</span>` : "")
       + (real && AREA_TAG[areaOf(fam, members)] ? (([icon, label, tip]) => `<span class="tag" title="${tip}. Saved with the neighbourhood, so followed as usual.">${label}</span>`)(AREA_TAG[areaOf(fam, members)]) : "")
       + (real && rot().passed?.includes(fam.id) ? `<button class="tag warn" data-rot-open="${fam.id}" title="You played another household while this one was up next">Skipped · choose…</button>` : "")
@@ -769,7 +769,7 @@ function renderSimPanel() {
   const chips = [s.age ? `<span class="chip">${esc(s.age)}</span>` : "",
     b ? `<span class="chip" title="${b.cake ? "From their age bar. A birthday cake works now" : "From their age bar"}">${esc(b.next)} ${bdayIn(b)}</span>` : "",
     isHeir(s) ? `<span class="chip">👑 Heir</span>` : "",
-    goal ? `<button class="chip chip-btn" type="button" data-goal-jump title="Their goal, in the ${esc(fam?.name || "")} household's challenge">${esc(goal.title)}</button>` : ""].join("");
+    goal ? `<button class="chip chip-btn" type="button" data-goal-jump title="Their goal: see it on their Overview">${esc(goal.title)}</button>` : ""].join("");
   $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">${esc(fullName(s))}${s.dead ? ' <span class="tag grey">died</span>' : ""}${s.gone ? ' <span class="tag grey">left the save</span>' : ""}${expectingTag(s)}${s.no_genes ? ' <span class="tag grey" title="A baby with this NPC takes all genes from the other parent">passes on no genes</span>' : ""}</h2>`
     + (sub ? `<p>${esc(sub)}</p>` : "") + (chips ? `<div class="d-chips">${chips}</div>` : "") + `</div>` + closeBtn;
   $("#dActions").innerHTML = `<span class="lk-bar" role="group" aria-label="Your rating of their looks">${looksButtons(s, true)}</span>`
@@ -890,7 +890,7 @@ function goalCardHtml(s) {
   const c = fam && challengeFor(fam.id);
   return `<section class="goal-card" id="goalCard" aria-labelledby="goalHead"><div class="goal-head"><h3 id="goalHead">Goals</h3>`
     + (c ? `<button class="btn link small" data-chal="${c.id}">Open the challenge</button>` : "") + `</div>`
-    + (gl.length ? gl.map(row).join("") : `<p class="hint" style="margin:0">None yet. Goals are kept in the ${esc(fam.name)} household's challenge and ticked off when they come true in your game.</p>`)
+    + (gl.length ? gl.map(row).join("") : `<p class="hint" style="margin:0">None yet. Goals are ticked off when they come true in your game.</p>`)
     + (!home ? `<p class="hint">${esc(s.first || "This Sim")} doesn't live in a household now, so no new goals: write a note instead.</p>`
       : open ? `<div class="goal-form">${goalFormHtml(s, editing)}</div>`
       : `<p style="margin:8px 0 0"><button class="btn small" type="button" data-goal-new>＋ Goal for ${esc(s.first || "them")}</button></p>`)
