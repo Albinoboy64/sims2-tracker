@@ -124,7 +124,8 @@
     ctx.globalAlpha = alpha;
     ctx.translate(dx, 0);
     ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
-    const u = 0.5 - Math.cos(Math.PI * clamp01(x.len > 0 ? (t - x.start) / x.len : 0)) / 2;   // (eased: slow in, slow out)
+    // (eased: slow in, slow out; 8.37: a split clip's halves each take their share of the move, camFrom to camTo)
+    const a0 = c.camFrom ?? 0, a1 = c.camTo ?? 1, u = 0.5 - Math.cos(Math.PI * (a0 + (a1 - a0) * clamp01(x.len > 0 ? (t - x.start) / x.len : 0))) / 2;
     const cam = c.cam || "none";
     const s = cam === "in" ? 1 + 0.12 * u : cam === "out" ? 1.12 - 0.12 * u : cam === "left" || cam === "right" ? 1.1 : 1;
     const ox = cam === "left" ? (0.05 - 0.1 * u) * W : cam === "right" ? (-0.05 + 0.1 * u) * W : 0;
@@ -455,6 +456,7 @@
   function changed(panelToo = true, focusF = "") {
     schedSave();
     if (V.sel && !selItem()) V.sel = null;
+    if (V.pop) { const i = P().clips.findIndex(c => c.id === V.pop.id); if (i < 1) closePop(); else V.pop.i = i; }   // (8.37)
     const total = layout(P()).total;
     if (V.t > total) V.t = total;
     drawTl(); drawTop(); syncMedia(true); draw();
@@ -480,7 +482,7 @@
     return true;
   }
   function histStep(from, to) {
-    if (!from.length || !V.project) return;
+    if (!from.length || !V.project || V.drag) return;   // (8.37: not in the middle of a drag, which keeps its own step)
     pause();
     to.push(JSON.stringify(V.project));
     V.project = JSON.parse(from.pop());
@@ -523,7 +525,7 @@
     const cv = $v("#veCv");
     if (!cv || !V.project) return;
     drawAt(cv.getContext("2d"), cv.width, cv.height, P(), V.t, previewFrame);
-    $v("#veTime").textContent = `${tm(V.t, true)} of ${tm(layout(P()).total)}`;
+    $v("#veTime").textContent = `${tm(V.t, true)} of ${tm(layout(P()).total, true)}`;   // (8.37: both in tenths, so the end reads as the end)
   }
 
   // ---------------------------------------------------------------- the preview's players
@@ -742,6 +744,7 @@
       else if (key === "in" || key === "inN") { c.in = r3(clamp(v, 0, c.out - 0.1)); if (el && key === "in" && +el.value !== c.in) el.value = c.in; }
       else if (key === "out" || key === "outN") { c.out = r3(clamp(v, c.in + 0.1, c.len)); if (el && key === "out" && +el.value !== c.out) el.value = c.out; }
       else if (key === "length") { c.in = 0; c.out = r3(clamp(v, 0.5, Math.min(60, c.len))); }
+      else if (key === "cam") { c.cam = String(v); delete c.camFrom; delete c.camTo; }   // (a new move runs over the whole clip)
       else c[key] = String(v);
       return;
     }
@@ -789,12 +792,14 @@
         + (c.cam && c.cam !== "none" ? `<span class="ve-km">${CAM_NAME[c.cam]}</span>` : "")
         + `<span class="ve-nm"><b>${esc2(c.name || KIND_NAME[c.kind])}</b> · ${secs(x.len)}</span></div>`;
     }).join("");
+    // (8.37) the end of a clip that cross-fades or slides into the next is under that clip: its handle drawn over both
+    const over = L.clips.filter(x => x.outO * pps >= 7).map(x => `<span class="ve-edge r ve-over${on("clip", x.c.id)}" data-ve="clip:${x.c.id}" data-edge="r" aria-hidden="true" style="left:${X(x.end) - 7}px"></span>`).join("");
     const joins = L.clips.slice(1).map(x => `<button type="button" class="ve-join${x.c.join?.k === "cut" ? " cut" : ""}${V.pop?.i === x.i ? " on" : ""}" data-ve="join:${x.i}" style="left:${X(x.start + x.inO / 2)}px" title="${esc2(joinText(x.c.join))}" aria-label="How ${esc2(L.clips[x.i - 1].c.name || "the clip before")} and ${esc2(x.c.name || "the next clip")} join: ${esc2(joinText(x.c.join))}"></button>`).join("");
     const sound = row => p.sounds.filter(s => s.row === row).map(s => `<div class="ve-bar ve-${row}${on("sound", s.id)}" data-ve="sound:${s.id}" tabindex="0" role="button" aria-label="${row === "music" ? "Music" : "Sound"}, ${esc2(s.name)}, from ${tm(s.at, true)}" style="left:${X(s.at)}px;width:${Math.max(8, s.dur * pps)}px">${edges}`
       + (s.fade !== false ? `<span class="ve-fl" style="width:${Math.min(1, s.dur / 2) * pps}px"></span><span class="ve-fr" style="width:${Math.min(1, s.dur / 2) * pps}px"></span>` : "") + `<span class="ve-bt">${esc2(s.name || "Sound")}</span></div>`).join("");
     const a = document.activeElement, f = V.el.contains(a) ? a.closest?.("#veRows [data-ve]")?.dataset.ve : "";
     $v("#veRows").innerHTML = `<div class="ve-trk"><span class="ve-lab">Titles</span>${titles}</div>`
-      + `<div class="ve-trk ve-pic"><span class="ve-lab">Picture</span>${clips}${joins}${p.clips.length ? "" : `<span class="ve-none">Clips go here</span>`}</div>`
+      + `<div class="ve-trk ve-pic"><span class="ve-lab">Picture</span>${clips}${over}${joins}${p.clips.length ? "" : `<span class="ve-none">Clips go here</span>`}</div>`
       + `<div class="ve-trk"><span class="ve-lab">Music</span>${sound("music")}</div>`
       + `<div class="ve-trk"><span class="ve-lab">Sounds</span>${sound("sounds")}</div>`;
     if (f) ($v(`#veRows [data-ve="${f}"]`) || V.el.querySelector("#veScroll") || V.el)?.focus({preventScroll: true});   // (gone: the timeline keeps the keys, not Scene)
@@ -848,6 +853,7 @@
     const dt = dx / V.pps, o = d.orig, it = selItem();
     if (!it) return;
     if (d.kind === "clip" && !d.edge) {   // (reordered: the clip follows the pointer; a mark shows where it goes)
+      if (!d.el.isConnected) d.el = d.area.querySelector(`[data-ve="clip:${d.id}"]`) || d.el;   // (8.37: the timeline was drawn again meanwhile)
       d.el.style.transform = `translateX(${dx}px)`; d.el.classList.add("lift");
       const L = layout(P()), others = L.clips.filter(x => x.c.id !== d.id), tp = tAtX(e.clientX, d.area);
       d.to = others.filter(x => x.start + x.len / 2 < tp).length;
@@ -976,6 +982,10 @@
     const b = {...JSON.parse(JSON.stringify(c)), id: newId(), join: {k: "cut", d: c.join?.d || 0.5}};
     change(p => {
       const a = p.clips[x.i];
+      if (c.cam && c.cam !== "none") {   // (8.37: the camera move carries on across the cut, not starting again)
+        const f0 = c.camFrom ?? 0, f1 = c.camTo ?? 1, mid = r3(f0 + (f1 - f0) * cut / lenOf(c));
+        a.camTo = mid; b.camFrom = mid;
+      }
       if (isMoving) { a.out = r3(c.in + cut); b.in = a.out; }
       else { b.in = 0; b.out = r3(lenOf(c) - cut); a.in = 0; a.out = cut; }
       p.clips.splice(x.i + 1, 0, b);
@@ -1034,7 +1044,7 @@
     const x = layout(P()).clips[i];
     if (!x) return;
     closeMenu();
-    V.pop = {i};
+    V.pop = {i, id: x.c.id};   // (8.37: the join kept by its clip, as splits, moves and Undo change the places)
     const prev = P().clips[i - 1], j = x.c.join || {k: "xfade", d: 0.5}, pop = $v("#veJoinPop");
     pop.innerHTML = `<h4 id="veJoinT">Between ${esc2(prev?.name || "the clip before")} and ${esc2(x.c.name || "this clip")}</h4>`
       + `<div class="ve-chips" role="group" aria-label="How they join">${Object.entries(JOIN_NAME).map(([k, t]) => `<button type="button" class="chip-btn${j.k === k ? " on" : ""}" data-act="jk:${k}" aria-pressed="${j.k === k}">${t}</button>`).join("")}</div>`
@@ -1057,8 +1067,8 @@
     $v(`#veRows [data-ve="join:${i}"]`)?.focus({preventScroll: true});
   }
   function joinAct(a) {
-    const i = V.pop?.i, c = P().clips[i];
-    if (!c) return;
+    const i = P().clips.findIndex(x => x.id === V.pop?.id), c = P().clips[i];
+    if (i < 1) return closePop();
     const j = c.join || {k: "xfade", d: 0.5};
     if (a.startsWith("jk:")) change(() => { c.join = {k: a.slice(3), d: j.d}; });
     else if (a.startsWith("jd:")) change(() => { c.join = {k: j.k, d: +a.slice(3)}; });

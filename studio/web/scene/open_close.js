@@ -25,6 +25,7 @@
       shell(); wire();
       window.addEventListener("keydown", outside, true);
       window.addEventListener("resize", onResize);
+      window.addEventListener("pointerup", ptrLost); window.addEventListener("pointercancel", ptrLost);
       S.timer = setInterval(() => autosave(), AUTOSAVE_MS);
       S.frontTimer = setInterval(checkFront, FRONT_MS);
     }
@@ -129,6 +130,7 @@
     clearInterval(S.timer); clearInterval(S.frontTimer); S.gameFront = false;
     window.removeEventListener("keydown", outside, true);
     window.removeEventListener("resize", onResize);
+    window.removeEventListener("pointerup", ptrLost); window.removeEventListener("pointercancel", ptrLost);
     S.view?.close(); S.view = null; S.viewKey = ""; S.viewSize = "";
     $("#studioScene")?.remove();
     document.body.classList.remove("studio-scene-open");

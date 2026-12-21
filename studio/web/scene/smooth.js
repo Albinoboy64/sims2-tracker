@@ -1138,17 +1138,38 @@
     a.shown = {sk, bones, face};   // (as a pair animation's: Photo draws what's shown)
   }
   // moving the time along by hand: the Sims with poses on the timeline take that moment's pose, ready to change
+  // (8.37) a Sim's pose and place as moving the time last left them, to tell a change made since then
+  const poseSnap = a => ({q: a.sk.q.map(x => x.slice()), t: a.sk.t.map(x => x.slice()), place: {x: a.rec.place.x, y: a.rec.place.y, turn: a.rec.place.turn || 0}});
+  const poseDiffers = (a, p) => {
+    const far = (u, v) => u.length !== v.length || u.some((x, b) => x.some((c, j) => Math.abs(c - v[b][j]) > 1e-4));
+    const pl = a.rec.place;
+    return far(a.sk.q, p.sk ? p.sk.q : p.q) || far(a.sk.t, p.sk ? p.sk.t : p.t) || Math.abs(pl.x - p.place.x) > 1e-4 || Math.abs(pl.y - p.place.y) > 1e-4 || Math.abs((pl.turn || 0) - (p.place.turn || 0)) > 1e-4;
+  };
   function scrub(at) {
+    const was = S.time, cam0 = {...cam(), pan: [...cam().pan]};
+    // (8.37) a pose or place changed since the time last moved and not kept with Pose here would be replaced by the
+    // timeline's: said, with Go back to have it again at the moment it was made
+    const lost = S.actors.filter(a => a.sk && a.scrubbed && poseAt(a, Math.max(0, Math.min(tl().len, at))) && poseDiffers(a, a.scrubbed) && (!poseAt(a, was) || poseDiffers(a, poseAt(a, was))))
+      .map(a => ({a, ...poseSnap(a)}));
     S.time = Math.max(0, Math.min(tl().len, at));
     const ca = camTrackAt(S.time) || camAt(S.time); if (ca) Object.assign(cam(), ca, {pan: [...ca.pan], yaw: M.wrap(ca.yaw), cas: null});   // (the camera as it is at that moment; a copied orbit's turns brought back within one round; B: camera points use the usual lens)
     for (const a of S.actors) {
       const got = poseAt(a, S.time);
       if (!got) continue;
       a.sk = got.sk; Object.assign(a.rec.place, got.place); a.shown = null;
+      a.scrubbed = poseSnap(a);
       posed(a); express(a);
     }
     if (S.anim) for (const a of S.actors) if (a.rec.motion && a.sk) showAt(a, S.time, false);   // (as their copied movement has them)
     draw(); timeBar();
+    if (!lost.length) return;
+    const back = () => {
+      if (!S.open || lost.some(x => !S.actors.includes(x.a) || x.a.sk?.q.length !== x.q.length)) return;
+      S.time = was; Object.assign(cam(), cam0);
+      for (const x of lost) { x.a.sk.q = x.q; x.a.sk.t = x.t; Object.assign(x.a.rec.place, x.place); x.a.shown = null; posed(x.a); express(x.a); }
+      draw(); timeBar();
+    };
+    toast(`The change at ${was.toFixed(1)} s wasn't kept: use Pose here to keep a pose.`, false, 0, {action: {label: "Go back", run: back}});
   }
   async function playTimeline(record = false) {
     if (S.soundWait) { S.soundWait.off = true; return; }   // (pressed again while the sounds load: not played)
@@ -1228,6 +1249,7 @@
         if (!a?.sk) continue;
         const key = {at, q: a.sk.q.map(q => q.map(c => Math.round(c * 1e5) / 1e5)), t: a.sk.t.map(t => t.map(c => Math.round(c * 1e5) / 1e5)), place: {...r.place}};
         r.keys = [...keysOf(i).filter(k => Math.abs(k.at - at) >= 0.05), key].sort((x, y) => x.at - y.at);
+        a.scrubbed = poseSnap(a);   // (8.37: kept, so nothing to warn about)
       }
     });
     timeBar(); sideAndTop();
@@ -1378,7 +1400,7 @@
     const row = (ref, name, sub, hidden, locked, label) => `<li class="sc-item${S.sel.includes(ref) ? " on" : ""}${hidden ? " off" : ""}">`
       + `<button type="button" class="sc-pick" id="scList-${ref}" data-sc-pick="${ref}" aria-pressed="${S.sel.includes(ref)}"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</button>`
       + `<button type="button" class="sc-ico" id="scHide-${ref}" data-sc-hide="${ref}" title="${hidden ? "Show" : "Hide"} ${esc(label)}" aria-label="${hidden ? "Show" : "Hide"} ${esc(label)}">${hidden ? "Show" : "Hide"}</button>`
-      + `<button type="button" class="sc-ico" id="scLock-${ref}" data-sc-lock="${ref}" title="${locked ? "Unlock" : "Lock"} ${esc(label)}: then it can't be moved or posed" aria-label="${locked ? "Unlock" : "Lock"} ${esc(label)}">${locked ? "Unlock" : "Lock"}</button></li>`;   // (8.35: the button says what it does);
+      + `<button type="button" class="sc-ico" id="scLock-${ref}" data-sc-lock="${ref}" title="${locked ? "Unlock" : "Lock"} ${esc(label)}: then it can't be moved, posed or removed" aria-label="${locked ? "Unlock" : "Lock"} ${esc(label)}">${locked ? "Unlock" : "Lock"}</button></li>`;   // (8.35: the button says what it does);
     const sims = S.scene.sims.map((r, i) => {
       const a = act(i);
       const sub = loading(a) ? "Getting ready…" : a.err ? (a.sim ? "Couldn't be drawn" : r.hood && r.hood !== S.scene.hood ? `Not in ${hoodLabel(r.hood)}` : "Not in this neighbourhood") : [r.age ? `${r.age} (shown younger or older)` : a.sim?.age, r.seat ? "on furniture" : "", r.hood && r.hood !== S.scene.hood ? hoodLabel(r.hood) : ""].filter(Boolean).join(" · ");   // (0.22: another neighbourhood's Sim says which)
@@ -1519,7 +1541,7 @@
     if (savedPoses === null) { savedPoses = []; api("/api/studio/poses").then(r => { savedPoses = r.poses || []; if (r.error) { S.err = r.error.replace(/\.$/, "") + ". Try again."; } if (S.open) sideAndTop(); }).catch(() => { savedPoses = null; }); }
     const sig = a.sk.names.join(), fit = savedPoses.filter(p => p.bones.join() === sig);
     return field("Saved poses", `<select id="scPoseUse"${dis ? " disabled" : ""}><option value="">${fit.length ? "Choose a saved pose…" : "None saved for this age yet"}</option>`
-      + fit.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("") + `</select>`)
+      + fit.map(p => `<option value="${p.id}"${p.id === a.poseUsed ? " selected" : ""}>${esc(p.name)}</option>`).join("") + `</select>`)
       + `<div class="sc-tools"><button type="button" class="btn small" id="scPoseSave"${dis ? " disabled" : ""}>Save this pose…</button>`
       + (savedPoses.length ? `<button type="button" class="btn small" id="scPoseList">Saved poses…</button>` : "") + `</div>`;
   }

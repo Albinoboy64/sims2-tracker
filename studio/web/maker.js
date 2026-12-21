@@ -68,6 +68,7 @@
   const errP = t => `<p class="hint sc-err" role="alert">${esc(t)}</p>`;
   const say = t => `<p class="hint">${esc(t)}</p>`;
   const TYPING = "input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=file]), textarea";   // (8.35: Esc leaves these)
+  const WORDS = "input:not([type=range]):not([type=color]):not([type=checkbox]):not([type=radio]):not([type=file]), textarea";   // (8.37: their own Undo; sliders and colours use the maker's)
   const BSI_LINK = `<a href="https://modthesims.info/d/690428/" target="_blank" rel="noopener noreferrer">Body Shop Installer for Legacy Collection</a>`;   // (8.35: a named link)
 
   // ---------------------------------------------------------------- a recipe for each picture
@@ -78,8 +79,9 @@
   // (what Undo keeps: everything but the painting, which is kept as a copy of its pixels)
   const snap = () => JSON.stringify(M.recipes.map(r => ({...r, paint: null, picture: r.picture ? {...r.picture, img: null} : null})));
   const paints = () => M.recipes.map(r => r.paint ? r.paint.getContext("2d").getImageData(0, 0, r.paint.width, r.paint.height) : null);
+  const state = () => ({s: snap(), p: paints(), imgs: M.recipes.map(r => r.picture?.img || null), sizes: M.plan?.textures?.map(t => t.size?.slice())});   // (8.37: a wall's picture size too)
   function remember() {
-    M.undo.push({s: snap(), p: paints(), imgs: M.recipes.map(r => r.picture?.img || null)});
+    M.undo.push(state());
     if (M.undo.length > HISTORY) M.undo.shift();
     M.redo = []; M.dirty = true; M.check = null; M.ver = (M.ver || 0) + 1;
     topBar();
@@ -91,14 +93,15 @@
       if (st.p[k]) { const cv = canvasOf(st.p[k].width, st.p[k].height); cv.getContext("2d").putImageData(st.p[k], 0, 0); r.paint = cv; }
       return r;
     });
+    if (st.sizes && M.plan) M.plan.textures.forEach((t, k) => { if (st.sizes[k]) t.size = st.sizes[k].slice(); });
     M.check = null;
   }
   function step(back) {
     const from = back ? M.undo : M.redo, to = back ? M.redo : M.undo;
     if (!from.length) return;
-    to.push({s: snap(), p: paints(), imgs: M.recipes.map(r => r.picture?.img || null)});
+    to.push(state());
     restore(from.pop()); M.ver = (M.ver || 0) + 1;
-    draw(); look();
+    draw(); flat(); look();   // (8.37: the paint view at once, not when the preview comes back)
   }
   const canvasOf = (w, h) => Object.assign(document.createElement("canvas"), {width: w, height: h});
   const sizeOf = k => { const s = M.plan?.textures[k]?.size || [256, 256]; const f = Math.min(1, LAYER_MAX / Math.max(...s)); return [Math.max(1, Math.round(s[0] * f)), Math.max(1, Math.round(s[1] * f))]; };
@@ -291,7 +294,8 @@
     if (got.error) { M.item = null; M.err = got.error; return draw(); }
     M.plan = got; M.at = 0; M.sex = got.sex || "f";
     M.age = overlay() && (got.ages || []).includes("Adult") ? "Adult" : (got.ages || [])[0] || "Adult";   // (make-up and eyes: on a grown-up first)
-    const start = M.preset?.key === item.key && M.preset.colour ? M.preset.colour : item.colour || store.get("mkColour", "#3a5fcd");
+    const start = M.preset?.key === item.key && M.preset.colour ? M.preset.colour : M.from === "photo" && M.taken ? M.taken   // (8.37: the photo's colour over the item's own)
+      : item.colour || store.get("mkColour", "#3a5fcd");
     M.recipes = got.textures.map((t, k) => Object.assign(fresh(start), M.kind === "furniture" ? {start: t.default} : {},
       /hat/i.test(t.label) && k > 0 ? {keep: true} : {}));
     M.name = item.label.split(",")[0].replace(/'s (hairstyle|everyday clothes|eyes|brows|skin)$/, "").slice(0, 30);
@@ -347,6 +351,7 @@
       paintPhoto();
       return;
     }
+    if (r.keep && M.paintOn) { M.paintOn = false; views(); paint3d(); }   // (8.37: nothing to paint on a kept part)
     $m("#mkTools").innerHTML = `<h3 class="mk-h">Change it</h3>`
       + `<div class="mk-from"><b>${esc(M.item.label)}</b><small>${esc(M.item.file ? "From Downloads: " + M.item.file : "The game's own" + (M.item.who ? ", for " + M.item.who : ""))}</small></div>`
       + (many ? `<label class="sc-field"><span>${M.kind === "furniture" ? "Part" : "Picture"}</span><select id="mkAt">${M.plan.textures.map((x, k) => `<option value="${k}"${k === M.at ? " selected" : ""}>${esc(cap(x.label))}</option>`).join("")}</select></label>` : "")
@@ -363,7 +368,7 @@
         + `<div class="mk-sect">Your own picture</div>` + (M.plan.painting && M.at === M.plan.painting.part && !r.picture ? say("Your photo fills the painting, the right way up.") : "")
         + (r.picture && (M.plan.painting || M.kind === "walls") ? `<label class="mk-check"><input type="checkbox" id="mkShade"${r.flat ? "" : " checked"}> Keep the game's light and shade under it</label>` : "")
         + (r.picture ? `<div class="mk-row"><label class="sc-field"><span>Size</span><input type="range" id="mkPicScale" min="10" max="200" step="5" value="${r.picture.scale}"></label>`
-            + `<label class="sc-field"><span>See-through</span><input type="range" id="mkPicOpacity" min="10" max="100" step="5" value="${r.picture.opacity}"></label></div>`
+            + `<label class="sc-field"><span>See-through</span><input type="range" id="mkPicOpacity" min="0" max="90" step="5" value="${100 - r.picture.opacity}"></label></div>`
             + `<div class="mk-row"><label class="sc-field"><span>Across</span><input type="range" id="mkPicX" min="0" max="100" value="${r.picture.x}"></label><label class="sc-field"><span>Up and down</span><input type="range" id="mkPicY" min="0" max="100" value="${r.picture.y}"></label></div>`
             + `<button type="button" class="btn small" id="mkPicOff">Take the picture off</button>`
           : `<label class="btn small mk-file">Choose a picture…<input type="file" id="mkPicFile" accept="image/png,image/jpeg,image/webp" hidden></label>`)
@@ -602,7 +607,7 @@
   M.lookN = 0;
   function wireCv(cv) {   // (the 3D view turned by dragging or the arrow keys; again on each fresh canvas)
     let drag = null;
-    cv.addEventListener("pointerdown", e => { drag = {x: e.clientX, yaw: M.yaw}; cv.setPointerCapture(e.pointerId); stopTurn(); });
+    cv.addEventListener("pointerdown", e => { if (e.button !== 0) return; drag = {x: e.clientX, yaw: M.yaw}; cv.setPointerCapture(e.pointerId); stopTurn(); });
     cv.addEventListener("pointermove", e => { if (drag) { M.yaw = drag.yaw + (e.clientX - drag.x) / 120; paint3d(); } });
     cv.addEventListener("pointerup", () => { drag = null; });
     cv.addEventListener("keydown", e => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { M.yaw += e.key === "ArrowLeft" ? -0.2 : 0.2; paint3d(); e.preventDefault(); } });
@@ -613,8 +618,9 @@
     let stroke = null;
     const at = e => { const b = flatCv.getBoundingClientRect(); return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height]; };
     flatCv.addEventListener("pointerdown", e => {
+      if (e.button !== 0) return;   // (8.37: the left button only; the right one opens the menu)
       const r = M.recipes[M.at];
-      if (r.keep) return;
+      if (r.keep) return kept();
       remember();
       const [w, h] = sizeOf(M.at);
       if (!r.paint) r.paint = canvasOf(w, h);
@@ -623,6 +629,8 @@
     flatCv.addEventListener("pointermove", e => { if (stroke) { const p = at(e); dab(stroke.last, p); stroke.last = p; } });
     flatCv.addEventListener("pointerup", () => { if (stroke) { stroke = null; tools(); look(); } });
   }
+  // (8.37) a click on a part that keeps the game's colours says why nothing changed
+  function kept() { M.msg = say("This part keeps the game's colours. Untick Keep the game's colours to change it."); right(); }
   function dab(a, b) {
     const r = M.recipes[M.at], g = r.paint.getContext("2d"), w = r.paint.width, h = r.paint.height;
     g.globalCompositeOperation = M.brush.rub ? "destination-out" : "source-over";
@@ -709,7 +717,7 @@
       if (t.id === "mkDesc") { M.desc = t.value; M.check = null; return; }
       if (t.id === "mkBrushSize") { M.brush.size = +t.value; return; }
       const live = {mkAmount: v => { r.amount = +v; }, mkPatSize: v => { r.pattern.size = +v; }, mkPicScale: v => { r.picture.scale = +v; },
-                    mkPicOpacity: v => { r.picture.opacity = +v; }, mkPicX: v => { r.picture.x = +v; }, mkPicY: v => { r.picture.y = +v; }};
+                    mkPicOpacity: v => { r.picture.opacity = 100 - v; }, mkPicX: v => { r.picture.x = +v; }, mkPicY: v => { r.picture.y = +v; }};
       if (live[t.id]) { if (!M.sliding) { remember(); M.sliding = true; } live[t.id](t.value); look(); }
     });
     box.addEventListener("change", async e => {
@@ -736,7 +744,7 @@
         if (!f) return;
         let img;
         try { img = await picture(f); } catch (er) { M.msg = errP(`Couldn't use that picture: ${why(er)}. Try a PNG or JPEG.`); return right(); }
-        if (t.id === "mkPhotoFile") { M.photo = img; return draw(); }
+        if (t.id === "mkPhotoFile") { M.photo = img; M.taken = ""; return draw(); }
         remember(); r.picture = {img, scale: 100, opacity: 100, x: 50, y: 50};
         if (M.kind === "walls" && r.flat === undefined) r.flat = true;   // (Phase 6: a photo on a wall or floor as it is)
         tools(); return look();
@@ -749,9 +757,9 @@
       const c = colourAt(cv.getContext("2d"), x, y, cv.width, cv.height);
       if (M.plan && M.item) {
         const r = M.recipes[M.at];
-        if (r.keep) return;
+        if (r.keep) return kept();
         remember(); r[M.pickFor === "second" && r.style !== "even" ? "second" : "colour"] = c; tools(); look();
-      } else { store.set("mkColour", c); M.preset = null; M.msg = say(`Colour ${c} taken. Now choose what to colour.`); draw(); }
+      } else { store.set("mkColour", c); M.taken = c; M.preset = null; M.msg = say(`Colour ${c} taken. Now choose what to colour.`); draw(); }
     });
     box.addEventListener("keydown", e => {
       if (e.key === "Escape") {
@@ -761,7 +769,7 @@
         else close();
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[zy]$/i.test(e.key) && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) { e.preventDefault(); step(e.key.toLowerCase() === "z" && !e.shiftKey); }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[zy]$/i.test(e.key) && !e.target.matches?.(WORDS)) { e.preventDefault(); step(e.key.toLowerCase() === "z" && !e.shiftKey); }
     });
   }
   // the colour of a photo at a point: the middle of the 7 by 7 pixels round it, as light-weighted average
@@ -1336,7 +1344,7 @@
     D.mask = D.mask || decorMask();
     if (!D.mask) { D.msg = errP("The outline is too small. Draw round the thing again."); return draw(); }
     D.colour = D.mask.mean;
-    D.busy = true; D.check = null;
+    D.busy = D.shaping = true; D.again = false; D.check = null;
     D.msg = progHtml(null, D.way === "model" && !D.grid ? "Reading the photo with the photo-to-3D model" : "Making its shape"); draw();
     let got;
     try {
@@ -1344,7 +1352,9 @@
       got = await api("/api/studio/decor/shape", decorBody());
     } catch (e) { got = {error: `Couldn't make its shape: ${why(e)}.`}; }
     if (!M.open || M.kind !== "decor") return;
-    D.busy = false; D.msg = got.error ? errP(got.error) : ""; D.shape = got.error ? null : got;
+    D.busy = D.shaping = false; D.msg = got.error ? errP(got.error) : ""; D.shape = got.error ? null : got;
+    if (D.again && !got.error) { D.again = false; D.shape = null; return decorShape(); }   // (8.37: changed while it was made)
+    D.again = false;
     draw();
   }
   async function decorSend(what) {
@@ -1400,6 +1410,7 @@
         e.target.value = D[f];
       } else D[f] = e.target.value;
       D.check = null; M.dirty = true;   // (8.35)
+      if (["way", "height", "turn", "detail", "smooth"].includes(f) && D.shaping) { D.again = true; return draw(); }
       if (["way", "height", "turn", "detail", "smooth"].includes(f) && D.shape) { D.shape = null; return decorShape(); }
       draw();
     });

@@ -185,12 +185,13 @@
         e.preventDefault(); e.stopPropagation(); try { h.setPointerCapture(e.pointerId); } catch {}
         const k = selSims()[0], x = act(k), was = S.joint;
         if (pts === "joints") { S.joint = h.dataset.handle; S.rtab = "pose"; }
-        if (!dragStart(["s" + k])) return;
+        if (!dragStart(["s" + k], "ptr")) return;
         let last = [e.clientX, e.clientY], went = 0;
         // (a long press without moving pins a hand or foot, as P does)
         if (e.pointerType !== "mouse") h.dataset.touched = String(Date.now());
         const press = LIMBS[h.dataset.handle] && e.pointerType !== "mouse" ? setTimeout(() => { if (went < 6) { h.onpointermove = null; dragEnd(); togglePin(x, h.dataset.handle); } }, 650) : 0;
         h.onpointermove = ev => {
+          if (dragStep?.kind !== "ptr") { h.onpointermove = null; return; }   // (8.37: Esc put the drag back)
           const dx = ev.clientX - last[0], dy = ev.clientY - last[1]; last = [ev.clientX, ev.clientY]; went += Math.abs(dx) + Math.abs(dy);
           if (went >= 6) clearTimeout(press);
           moveHandle(x, h.dataset.handle, dx, dy, ev.shiftKey);

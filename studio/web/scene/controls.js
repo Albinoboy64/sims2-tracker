@@ -1,6 +1,8 @@
   // ---------------------------------------------------------------- what the controls do
   function wireCanvas(cv) {
-    let drag = null, how = "", moved = false, downAt = null;
+    // (8.37) a press stays a click until the pointer has gone a few pixels (more for a finger or pen): only then does
+    // it move the selection or turn the view, so a wobble while clicking moves nothing and adds no step of Undo
+    let drag = null, how = "", moved = false, downAt = null, from = null, slop = 4, press = null;
     const touches = new Map();
     let was2 = null;
     const pinch = () => { const [a, b] = [...touches.values()]; return {mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1}; };
@@ -14,16 +16,26 @@
         if (touches.size === 2) { drag = null; was2 = pinch(); return; }
         if (touches.size > 2) return;
       }
-      drag = [e.clientX, e.clientY]; downAt = [e.offsetX, e.offsetY]; moved = false;
+      drag = from = [e.clientX, e.clientY]; downAt = [e.offsetX, e.offsetY]; moved = false; press = null; slop = e.pointerType === "mouse" || !e.pointerType ? 4 : 9;
       how = e.button === 1 || e.button === 2 || e.shiftKey && S.tool !== "move" ? "pan" : S.tool === "look" || S.tool === "pose" ? "look" : "pick";
       if (how === "pick" && S.view) {   // Select and move: what's under the pointer is picked; dragging moves the selection
         const i = simAt(e.offsetX, e.offsetY), k = i < 0 ? itemAt(e.offsetX, e.offsetY) : -1, ref = i >= 0 ? "s" + i : k >= 0 ? "i" + k : "";
-        if (e.shiftKey) { if (ref) S.sel = S.sel.includes(ref) ? S.sel.filter(r => r !== ref) : [...S.sel, ref]; how = "none"; sideAndTop(); return; }
+        if (e.shiftKey && !ref) { how = "pan"; return; }   // (8.37: Shift+drag on empty floor slides the view, as the picture's label says)
+        if (e.shiftKey) { S.sel = S.sel.includes(ref) ? S.sel.filter(r => r !== ref) : [...S.sel, ref]; how = "none"; sideAndTop(); return; }
         if (ref && !S.sel.includes(ref)) { S.sel = [ref]; S.lotSel = null; sideAndTop(); }
         if (!ref) { how = "look"; return; }   // empty floor: look round (a click without moving clears the selection)
-        const parts = [...new Set([...selSims().map(x => "s" + x), ...(selItems().length ? ["items"] : []), ...(selItems().length ? S.scene.sims.map((r, x) => r.seat ? "s" + x : null).filter(Boolean) : [])])];
-        how = dragStart(parts) ? "move" : "none";
+        press = [...new Set([...selSims().map(x => "s" + x), ...(selItems().length ? ["items"] : []), ...(selItems().length ? S.scene.sims.map((r, x) => r.seat ? "s" + x : null).filter(Boolean) : [])])];
+        how = "press";   // (the move starts once the pointer has gone past the slop)
       }
+    };
+    // (8.37) the move itself: refused, with why, when everything selected is locked
+    const grab = parts => {
+      const recs = [...selSims().map(i => simRec(i)), ...selItems().map(k => S.scene.items[k])].filter(Boolean);
+      if (recs.length && recs.every(r => r.locked)) {
+        toast(`Locked: unlock ${recs.length > 1 || selSims().length ? "them" : "it"} in In the scene to move ${recs.length > 1 || selSims().length ? "them" : "it"}.`);
+        return false;
+      }
+      return dragStart(parts, "ptr");
     };
     cv.onpointermove = e => {
       if (!S.view) return;
@@ -36,18 +48,22 @@
         }
       }
       if (!drag) return;
+      if (!moved) {
+        if (Math.hypot(e.clientX - from[0], e.clientY - from[1]) < slop) return;
+        moved = true;
+        if (how === "press") how = grab(press) ? "move" : "none";
+      }
       const dx = e.clientX - drag[0], dy = e.clientY - drag[1]; drag = [e.clientX, e.clientY];
-      if (Math.abs(dx) + Math.abs(dy) > 0) moved = true;
       if (how === "pan") panBy(dx, dy);
       else if (how === "look") viewTo(cam().yaw + dx * 0.008, cam().pitch + dy * 0.3);
-      else if (how === "move") moveSel(dx, dy, cv);
+      else if (how === "move" && dragStep?.kind === "ptr") moveSel(dx, dy, cv);   // (8.37: not after Esc has put the drag back)
       else return;
       redraw();
     };
     cv.onpointerup = cv.onpointercancel = e => {
       touches.delete(e.pointerId);
       if (touches.size < 2) was2 = null;
-      if (how === "move") dragEnd();
+      if (how === "move") { if (dragStep?.kind === "ptr") dragEnd(); }
       else if (how === "look" && !moved && S.tool === "move" && (S.sel.length || S.lotSel != null || S.room?.stage?.things)) {   // (13e: or a thing on the lot)
         const n = downAt ? lotThingAt(downAt[0], downAt[1]) : null;
         if (n != null || S.sel.length || S.lotSel != null) { S.sel = []; S.lotSel = n; sideAndTop(); lotMark(); }
@@ -63,7 +79,14 @@
       }
       drag = null; how = "";
     };
-    cv.onwheel = e => { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.offsetX, e.offsetY); redraw(); };
+    // (8.37) a sideways scroll doesn't zoom; the step follows how far it scrolled (a wheel's click about 10%, a
+    // trackpad's many small scrolls a little each; Ctrl+wheel is a trackpad pinch), never more than 10% at once
+    cv.onwheel = e => {
+      e.preventDefault();
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      const px = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 600 : 1), k = e.ctrlKey ? 0.01 : 0.001;
+      zoomBy(Math.exp(Math.max(-0.1, Math.min(0.1, -px * k))), e.offsetX, e.offsetY); redraw();
+    };
     cv.ondblclick = e => {
       if (!S.view) return;
       const i = simAt(e.offsetX, e.offsetY), a = i >= 0 && act(i), hip = a && worldOf(a, a.sk.at.pelvis !== undefined ? "pelvis" : "root_trans");
@@ -86,12 +109,19 @@
     if (!anchor) return;
     const side = -2 * dx / cv.clientWidth * anchor.depth / c.s, away = 2 * -dy / cv.clientHeight * anchor.depth / c.s;
     const mx = side * cy + away * sy, my = -side * sy + away * cy;
-    for (const i of selSims()) { const r = simRec(i); if (r.locked) continue; r.place.x += mx; r.place.y += my; r.seat = null; }
+    for (const i of selSims()) { const r = simRec(i); if (r.locked) continue; r.place.x += mx; r.place.y += my; if (r.seat) unseat(i); }
     for (const k of selItems()) {
       const r = S.scene.items[k]; if (r.locked) continue;
       r.place.x += mx; r.place.y += my;
       S.scene.sims.forEach((s, i) => { if (s.seat?.item === k) seatPlace(i); });
     }
+  }
+  // (8.37) a Sim moved or turned off their seat stands up there, as choosing Not on furniture has them do (they kept
+  // the seat's body pose, sitting on nothing); the drawing is fetched again once the drag or turn ends
+  function unseat(i) {
+    const r = simRec(i);
+    r.seat = null; r.stance = ""; r.with = ""; act(i).pending = null;
+    if (dragStep) dragStep.reload = true;
   }
   const redraw = () => { if (!S.playing) draw(); else place(); };
 
@@ -372,8 +402,9 @@
         return sideAndTop();
       }
       if (t.id === "scPoseUse" && t.value) {
-        const p2 = (savedPoses || []).find(x => x.id === t.value);
-        t.value = "";
+        // (8.37) the list keeps the pose used, so the next arrow press goes on to the next pose, not back to the first
+        const p2 = (savedPoses || []).find(x => x.id === t.value), a = act(si[0]);
+        if (a) a.poseUsed = t.value;
         return p2 && usePose(si[0], p2);
       }
       if (t.id === "scMvAt") {
@@ -440,7 +471,7 @@
       if (t.id === "scTurn") {
         const i = selSims()[0];
         if (dragStep?.kind !== "turn:" + i && !dragStart(["s" + i], "turn:" + i)) return sideAndTop();
-        simRec(i).place.turn = +t.value * deg; simRec(i).seat = null; draw();
+        simRec(i).place.turn = +t.value * deg; if (simRec(i).seat) unseat(i); draw();
       } else if (t.id === "scItemTurn") {
         const k = selItems()[0];
         if (dragStep?.kind !== "item:" + k && !dragStart(["items", ...S.scene.sims.map((r, x) => r.seat ? "s" + x : null).filter(Boolean)], "item:" + k)) return sideAndTop();
@@ -652,11 +683,13 @@
     if (e.key === "Tab") return trapTab(e);
     if (e.key === "Escape") {
       e.preventDefault();
+      if (dragCancel()) return;   // (8.37: during a drag, Esc puts it back and does nothing else)
       if (typing && !dlg) { t.blur(); $("#scCv")?.focus({preventScroll: true}); return; }   // (0.74: Esc leaves a text box, as anywhere else; it doesn't close Scene)
       if (dlg) return closeAsked();   // (8.35: the photo window asks first if its Sim isn't saved)
       if (S.menu) { const m = S.menu; S.menu = ""; sideAndTop(); $(`#${m}`)?.focus({preventScroll: true}); return; }
       if (S.joint && gizmoJoint()) { S.joint = ""; $("#scCv")?.focus({preventScroll: true}); return sideAndTop(); }
       if (S.sel.length) { S.sel = []; return sideAndTop(); }
+      if (S.lotSel != null) { S.lotSel = null; lotMark(); return sideAndTop(); }   // (8.37: a thing on the lot lets go too)
       return close();
     }
     if (dlg) return;
@@ -690,6 +723,7 @@
   // a key pressed with the focus outside Scene (on the page behind, or nowhere): handled as Scene's, never the page's
   const outside = e => {
     if (!S.open || $("#studioScene")?.contains(e.target) || e.target.closest?.("#toast, #studioMaker, #studioLots, #ask")) return;   // (Make for the game and the Lot maker, over Scene, have their own keys)
+    if ($("#studioLots")) return;   // (8.37: with the Lot maker open over Scene, a key with the keyboard nowhere is the Lot maker's)
     e.stopPropagation();
     if (e.key === "Tab") { e.preventDefault(); $("#scCv")?.focus(); return; }
     keys(e);
@@ -710,7 +744,10 @@
     all[i < 0 ? (e.shiftKey ? all.length - 1 : 0) : (i + (e.shiftKey ? all.length - 1 : 1)) % all.length].focus();
   }
   let resizeT = 0;
-  const onResize = () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (S.open) render(); }, 200); };
+  // (8.37) not while a drag is under way: a new picture would take its canvas, and the drag's end with it
+  const onResize = () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (ptrDrag()) onResize(); else if (S.open) render(); }, 200); };
+  // (8.37) a drag whose canvas or handle went (drawn again) while the mouse was down still ends, as one step of Undo
+  const ptrLost = () => { if (dragStep?.kind === "ptr") dragEnd(); };
 
   // (0.74) While something plays, ask now and then whether the game's window is in front: the drawing rests then (the
   // clock, sounds and any recording go on), so the game keeps the graphics card. Only asked while playing.

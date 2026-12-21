@@ -905,8 +905,20 @@
     api("/api/studio/extras").then(r => { extrasAsked = false; if (r.extras) { S.extras = r.extras; if (S.open) { sideAndTop(); draw(); } } }).catch(() => { extrasAsked = false; });
   }
   async function removeSel() {
-    const si = selSims(), ii = selItems();
-    if (!si.length && !ii.length) return;
+    const si0 = selSims(), ii0 = selItems();
+    if (!si0.length && !ii0.length) {   // (8.37) a thing on the lot that's selected: taken off it, as Take it off does
+      const n = S.lotSel, t = lotThing(n);
+      if (!t) return;
+      await lotDrop(n);
+      const mine = S.done.at(-1);
+      if (S.scene.lot?.gone?.includes(n)) toast(`Removed ${t[3] || "it"} from the lot.`, false, 0, {action: {label: "Undo", run: () => { if (S.open && S.done.at(-1) === mine) step(true); }}});
+      return;
+    }
+    // (8.37) Lock keeps a Sim or piece from being removed too: said, and the rest go
+    const locked = [...si0.filter(i => simRec(i)?.locked).map(i => simRec(i)?.name || who(i)), ...ii0.filter(k => S.scene.items[k]?.locked).map(k => S.scene.items[k]?.label || "a piece")];
+    const lockedSims = si0.some(i => simRec(i)?.locked), it = locked.length > 1 || lockedSims ? "them" : "it";
+    const si = si0.filter(i => !simRec(i)?.locked), ii = ii0.filter(k => !S.scene.items[k]?.locked);
+    if (!si.length && !ii.length) return toast(`${andList(locked)} ${locked.length > 1 ? "are" : "is"} locked: unlock ${it} in In the scene to remove ${it}.`);
     const names = [...si.map(i => simRec(i)?.name || who(i)), ...ii.map(k => S.scene.items[k]?.label || "a piece")];
     if (!await change(["sims", "bg"], () => {
       S.scene.sims = S.scene.sims.filter((_, i) => !si.includes(i)); S.actors = S.actors.filter((_, i) => !si.includes(i));
@@ -916,7 +928,7 @@
     })) return;
     S.sel = [];
     const mine = S.done.at(-1);   // (8.35) said, with Undo for this step only; the focus on the picture
-    toast(`Removed ${andList(names)}.`, false, 0, {action: {label: "Undo", run: () => { if (S.open && S.done.at(-1) === mine) step(true); }}});
+    toast(`Removed ${andList(names)}.${locked.length ? ` ${andList(locked)} ${locked.length > 1 ? "are" : "is"} locked, so stayed.` : ""}`, false, 0, {action: {label: "Undo", run: () => { if (S.open && S.done.at(-1) === mine) step(true); }}});
     $("#scCv")?.focus({preventScroll: true});
     await refresh();
   }

@@ -122,10 +122,24 @@
       S.done.push({...one, after, at: Date.now()}); if (S.done.length > UNDO_MAX) S.done.shift();
       S.undone = []; S.dirty = true;
     }
+    const reload = dragStep.reload;
     dragStep = null; sideAndTop(); tableCheck();
+    if (reload) refresh();   // (8.37: a Sim moved off their seat: drawn standing)
   };
+  // (8.37) Esc while the mouse is still down on a drag across the picture, a handle or a ring: everything goes back as
+  // it was before the drag, and no step of Undo is kept (as in the Lot maker)
+  const ptrDrag = () => !!dragStep && (dragStep.kind === "ptr" || dragStep.kind.startsWith("gizmo:"));
+  function dragCancel() {
+    if (!ptrDrag()) return false;
+    const d = dragStep;
+    dragStep = null; gz = null;
+    d.parts.forEach((p, k) => put(p, d.before[k]));
+    refresh();
+    return true;
+  }
   const step = async back => {
     if (held()) return;
+    if (dragStep?.kind === "ptr") return;   // (8.37: not while the mouse is still down on a drag: let go first)
     gz = null;   // (a ring drag under way ends with it)
     settle();
     const from = back ? S.done : S.undone, to = back ? S.undone : S.done, s = from.pop();

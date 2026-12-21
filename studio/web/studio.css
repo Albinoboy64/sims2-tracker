@@ -577,6 +577,8 @@ body.studio-videos-open { overflow: hidden; }
 .ve-edge { position: absolute; top: 0; bottom: 0; width: 7px; z-index: 2; cursor: ew-resize; }
 .ve-edge.l { left: 0; } .ve-edge.r { right: 0; }
 .ve-clip.sel .ve-edge, .ve-bar.sel .ve-edge, .ve-clip:hover .ve-edge, .ve-bar:hover .ve-edge { background: rgba(255, 255, 255, .85); }
+.ve-edge.ve-over { z-index: 205; }
+.ve-edge.ve-over.sel, .ve-edge.ve-over:hover { background: rgba(255, 255, 255, .85); }
 .ve-bar { top: 3px; bottom: 3px; border-radius: 5px; padding: 3px 10px; white-space: nowrap; color: #fff; }
 .ve-bt { position: relative; z-index: 1; overflow: hidden; text-overflow: ellipsis; display: block; }
 .ve-title { background: #3b3152; border: 1px solid #6d5a96; }

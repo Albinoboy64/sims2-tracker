@@ -85,7 +85,7 @@ def _join(v):
     return {"k": _pick(v.get("k"), JOINS, "join", "xfade"), "d": _num(v.get("d"), 0.1, 2, "join's length", 0.5)}
 
 
-CLIP_KEYS = ("id", "kind", "m", "name", "len", "in", "out", "join", "cam", "vol", "text", "text2", "font", "colour", "bg", "sound")
+CLIP_KEYS = ("id", "kind", "m", "name", "len", "in", "out", "join", "cam", "camFrom", "camTo", "vol", "text", "text2", "font", "colour", "bg", "sound")
 
 
 def _clip(c):
@@ -106,6 +106,11 @@ def _clip(c):
            "name": _txt(c.get("name"), 120, "clip's name"), "len": length, "in": a, "out": b, "join": _join(c.get("join")),
            "cam": _pick(c.get("cam"), CAMS, "camera move", "none"), "vol": _num(c.get("vol"), 0, 1, "clip's volume", 1.0),
            "sound": bool(c.get("sound")) if isinstance(c.get("sound"), bool) or c.get("sound") is None else _bad("the video's clip isn't what the Studio writes")}
+    if c.get("camFrom") is not None or c.get("camTo") is not None:   # (8.37: a split clip's share of its camera move)
+        f0, f1 = _num(c.get("camFrom"), 0, 1, "camera move", 0.0), _num(c.get("camTo"), 0, 1, "camera move", 1.0)
+        if f1 < f0:
+            _bad("the video's camera move isn't what the Studio writes")
+        out.update({"camFrom": f0, "camTo": f1})
     if kind == "card":
         out.update({"text": _txt(c.get("text"), 120, "title"), "text2": _txt(c.get("text2"), 120, "title"),
                     "font": _pick(c.get("font"), FONTS, "lettering", "plain"), "colour": _pick(c.get("colour"), COLOURS, "colour", "white"),

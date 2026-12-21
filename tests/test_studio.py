@@ -5695,6 +5695,19 @@ class StudioRoutes(TempCase):
         self.assertFalse(os.path.exists(os.path.join(self.data, "studio", "removed", "edits", vid)))
         self.assertIn("edits", [x[0] for x in self.req("GET", "/api/studio/info")[1]["usage"]["parts"]])
 
+    def test_a_split_clips_share_of_its_camera_move_is_kept(self):
+        """(8.37) a clip split in two keeps each half's share of its camera move, so the move carries on across the cut
+        instead of starting again; a clip that was never split has none, and a share that isn't one is refused."""
+        card = self.a_video()["clips"][0]
+        halves = [{**card, "cam": "in", "camTo": 0.5}, {**card, "id": "c0000002", "cam": "in", "camFrom": 0.5}, {**card, "id": "c0000003"}]
+        code, r = self.req("POST", "/api/studio/edit/save", {"project": self.a_video(clips=halves)})
+        self.assertEqual(code, 200)
+        got = self.req("GET", f"/api/studio/edit/project?id={r['id']}")[1]["project"]["clips"]
+        self.assertEqual([(c.get("camFrom"), c.get("camTo")) for c in got], [(0.0, 0.5), (0.5, 1.0), (None, None)])
+        for bad in ({"camFrom": 0.6, "camTo": 0.4}, {"camTo": 1.5}, {"camFrom": "half"}, {"camFrom": True}):
+            with self.subTest(bad=bad):
+                self.assertEqual(self.req("POST", "/api/studio/edit/save", {"id": r["id"], "project": self.a_video(clips=[{**card, **bad}])})[0], 400)
+
     def test_a_videos_clips_pictures_and_finished_file(self):
         """(1.07) a clip's video written in pieces, then sent back whole or in a range (the preview jumps about); its
         scene copy checked as scenes are; pictures from this PC and kept pictures; the finished video in pieces."""
@@ -5923,7 +5936,7 @@ class SceneUxPage(unittest.TestCase):
         self.assertNotIn('data-snd-tab="game" role="tab"', self.scene)
         self.assertNotIn('data-ward-kind="hair" role="tab"', self.scene)
         self.assertIn('storyDialog(`[data-sc-drop="${Math.min(i, STORY.shots.length - 1)}"]`)', self.scene)
-        self.assertIn("toast(`Removed ${andList(names)}.`", self.scene)
+        self.assertIn("toast(`Removed ${andList(names)}.${locked.length ? ` ${andList(locked)}", self.scene)   # (8.37: and which locked ones stayed)
         self.assertIn('w.textContent = "Putting it on…";', self.scene)
         self.assertGreaterEqual(self.scene.count("if (saveBusy(box)) return;"), 3, "Save scene, Save as new and Save pose")
         self.assertNotIn('setTimeout(() => document.querySelector("#scPhGameGo")', self.scene)

@@ -45,6 +45,17 @@
   const nameOf = w => { const c = st.p.cast[w], i = simIndex(c); return i >= 0 ? (K().act(i)?.sim?.first || K().simRec(i).name.split(" ")[0] || c.name) : c.name; };
   const simIndex = c => K().S.scene.sims.findIndex(r => r.guid === c.sim);
   const people = () => K().S.actors.map((a, i) => [i, a]).filter(([, a]) => a.sk && !K().isPet(a));
+  // (8.37) the answers given since Find them, each kept as every shot's answers before it, for Back
+  const askSnap = () => JSON.stringify(st.p.shots.map(sh => [sh.ans || null, sh.who || null]));
+  async function askBack() {
+    const was = st.answered?.pop();
+    if (!was) return;
+    JSON.parse(was).forEach(([ans, who], s) => { const sh = st.p.shots[s]; if (!sh) return; if (ans) sh.ans = ans; else delete sh.ans; if (who) sh.who = who; else delete sh.who; });
+    st.p.stage = "ask";
+    await save().catch(() => {});
+    askStep();
+  }
+  const backBtn = () => st.answered?.length ? `<button type="button" class="btn" id="mvAskBack" title="Take back the last answer">Back</button>` : "";
   const shotAt = t => { const S2 = st.p.shots; let lo = 0, hi = S2.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (S2[m].t0 <= t) lo = m; else hi = m - 1; } return lo; };
 
   // ---------------------------------------------------------------- the look models (ONNX Runtime Web, as SFace)
@@ -401,7 +412,7 @@
   function release() {
     if (st.job) st.job.off = true;
     if (st.url) URL.revokeObjectURL(st.url);
-    st.url = null; st.blob = null; st.feats = null; st.looks = new Map(); st.box = null;
+    st.url = null; st.blob = null; st.feats = null; st.looks = new Map(); st.box = null; st.answered = [];
   }
   const body = html => { const b = $q("#mvBody"); if (b) b.innerHTML = html; return b; };
   // (8.35) an error or a stop says what's next with a button: Try again runs the step again, Back to the cast once
@@ -589,6 +600,7 @@
   // ---- 2. cast once
   function castStep() {
     const k = K(), P = st.p;
+    st.answered = [];   // (8.37: answers about another cast aren't taken back)
     // (Part 7) each dancer's row says who plays them, to change there
     const sims = people(), taken = new Set(P.cast.map(c => c.sim));
     const rows = P.cast.map((c, w) => `<li><span>Dancer ${w + 1}, clicked at ${fmt(c.t)}</span>`
@@ -685,7 +697,7 @@
       castShots();
       assign();
       P.findSecs = Math.round((performance.now() - t0) / 100) / 10;
-      P.stage = "ask";
+      P.stage = "ask"; st.answered = [];
       const looks = P.cast.map(c => c.look);
       P.cast.forEach(c => { c.look = null; });   // (the looks stay in the page: the tracker keeps the boxes and choices)
       try { await save(); } finally { P.cast.forEach((c, w) => { c.look = looks[w]; }); }
@@ -703,7 +715,7 @@
       + `<div class="sc-mvview"><canvas id="mvAskCv" style="position:static;display:block;width:100%;height:auto" role="img" aria-label="A frame from that shot, each person numbered"></canvas></div>`
       + `<div class="sc-tools">${list.map((_, i) => `<button type="button" class="btn small" data-mv-ans="${i}" aria-label="The one marked ${i + 1}" title="The one marked ${i + 1}">${i + 1}</button>`).join("")}`
       + `<button type="button" class="btn small" data-mv-ans="-1">Not in this shot</button></div>`
-      + `<div class="sc-dlg-end"><button type="button" class="btn" id="mvSkipAll" title="Leave them out of the shots still asked about">Leave the rest out</button></div>`);
+      + `<div class="sc-dlg-end">${backBtn()}<button type="button" class="btn" id="mvSkipAll" title="Leave them out of the shots still asked about">Leave the rest out</button></div>`);
     if (!b) return;
     const cv = $q("#mvAskCv"), v = document.createElement("video");
     v.muted = true; v.preload = "auto"; v.src = st.url;
@@ -723,14 +735,16 @@
         g.fillStyle = "#fff"; g.fillText(String(i + 1), x + cv.height / 40, y + cv.height / 13);
       });
     };
+    if ($q("#mvAskBack")) $q("#mvAskBack").onclick = askBack;
     b.querySelectorAll("[data-mv-ans]").forEach(x => x.onclick = async () => {
+      (st.answered ||= []).push(askSnap());
       (sh.ans ||= {})[w] = +x.dataset.mvAns;
       if (st.feats) assign();   // (the answer joins their looks: later shots may be sure now)
       else sh.who[w] = {i: +x.dataset.mvAns, how: "asked"};
       await save().catch(() => {});
       askStep();
     });
-    $q("#mvSkipAll").onclick = async () => { for (const [s2, w2] of asks()) { (P.shots[s2].ans ||= {})[w2] = -1; P.shots[s2].who[w2] = {i: -1, how: "asked"}; } await save().catch(() => {}); optionsStep(); };
+    $q("#mvSkipAll").onclick = async () => { (st.answered ||= []).push(askSnap()); for (const [s2, w2] of asks()) { (P.shots[s2].ans ||= {})[w2] = -1; P.shots[s2].who[w2] = {i: -1, how: "asked"}; } await save().catch(() => {}); optionsStep(); };
   }
   // ---- 5. choices, then made in parts
   // how one shot meets the next: cut straight to it (as before, and the usual), or a cross-fade (fadeAt)
@@ -748,8 +762,9 @@
       + k.field("Size", `<select id="mvSize"><option value="720"${o.size === "720" ? " selected" : ""}>720 lines (1280 by 720)</option><option value="1080"${o.size === "1080" ? " selected" : ""}>1080 lines (1920 by 1080)</option></select>`)
       + joinsField(o.joins)
       + k.hintMore("The Sims perform where they stand in the scene, with its background or lot behind them.", "Set up the scene's camera as you'd like the video's usual shot: closer shots in the video come closer from there. Cross-fades blend each shot into the next over half a second instead of cutting straight to it. Copying the movement takes a long time, often most of an hour for a whole song; it's kept as it goes, so you can stop and carry on later.")
-      + `<div class="sc-dlg-end"><button type="button" class="btn" id="mvBack">Change the cast</button><button type="button" class="btn primary" id="mvGo">Make the video</button></div>`);
+      + `<div class="sc-dlg-end">${backBtn()}<button type="button" class="btn" id="mvBack">Change the cast</button><button type="button" class="btn primary" id="mvGo">Make the video</button></div>`);
     if (!b) return;
+    if ($q("#mvAskBack")) $q("#mvAskBack").onclick = askBack;
     $q("#mvBack").onclick = async () => { if (!await okToDrop("Change the cast")) return; P.stage = "cast"; P.parts = []; await api("/api/studio/mv/drop", {id: st.id}).catch(() => {}); await save().catch(() => {}); castStep(); };
     $q("#mvGo").onclick = async () => {
       const now = {hands: $q("#mvHands").checked, face: $q("#mvFace").checked, game: $q("#mvGame").checked, feet: $q("#mvFeet").checked, camera: $q("#mvCam").checked, size: $q("#mvSize").value === "1080" ? "1080" : "720",
@@ -1307,5 +1322,5 @@
     return {asked, shots: st.p.shots};
   }
 
-  window.StudioMusicVideo = {open, stuck, findBench, answerBench, partsOf: () => partsOf(), get state() { return st; }, alike, calibrate, travelCarry, turnCarry, leadOf, stature, barsOf, lineUp, beatsFrom, beatsOf, fadeAt, wavOf, toRadio};
+  window.StudioMusicVideo = {open, stuck, findBench, answerBench, partsOf: () => partsOf(), askStep: () => askStep(), get state() { return st; }, alike, calibrate, travelCarry, turnCarry, leadOf, stature, barsOf, lineUp, beatsFrom, beatsOf, fadeAt, wavOf, toRadio};
 })();

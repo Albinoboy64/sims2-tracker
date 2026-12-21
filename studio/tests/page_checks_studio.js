@@ -1930,6 +1930,695 @@
       key("Escape", q("#lmClose"));
       await until(() => !q("#studioLots"), "Escape closes the Lot maker");
     });
+    // ---- 8.37 controls: Make for the game, the video editor and the music video maker (made-up answers from the tracker)
+    const k37Reply = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
+    const k37Grey = btoa(String.fromCharCode(...new Uint8Array(16 * 16 * 4).map((_, i) => i % 4 === 3 ? 255 : 128)));
+    const k37Png = async colour => { const c = Object.assign(document.createElement("canvas"), {width: 40, height: 40}), g = c.getContext("2d"); g.fillStyle = colour; g.fillRect(0, 0, 40, 40); return new File([await new Promise(r => c.toBlob(r, "image/png"))], "photo.png", {type: "image/png"}); };
+    const k37Files = (input, file) => { const dt = new DataTransfer(); dt.items.add(file); input.files = dt.files; input.dispatchEvent(new Event("change", {bubbles: true})); };
+    const k37Set = (el, v, ...types) => { el.value = v; for (const t of types) el.dispatchEvent(new Event(t, {bubbles: true})); };
+    const k37Wall = () => ({textures: [{label: "wall", size: [256, 256], tids: []}, {label: "trim", size: [64, 64], tids: []}], sizes: [[256, 256], [512, 512]], what: "wall", ages: [], tested: true, cost: 5, from: "the game"});
+    async function k37Maker(kind, items, plan, run, from = "game") {
+      const realFetch = window.fetch, realCap = Element.prototype.setPointerCapture, colour = store.get("mkColour", null);
+      window.fetch = (u, o, ...a) => {
+        const s = String(u);
+        if (s.startsWith("/api/studio/make/items.json")) return k37Reply({items, total: items.length});
+        if (s === "/api/studio/make/plan") return k37Reply(plan);
+        if (s === "/api/studio/make/preview") return k37Reply({pictures: plan.textures.map((_, k) => ({index: k, w: 16, h: 16, rgba: k37Grey}))});
+        return realFetch(u, o, ...a);
+      };
+      Element.prototype.setPointerCapture = function () {};   // (made-up pointers can't be held)
+      try {
+        if (!q("#studioMaker")) { q("#makerBtn").click(); await until(() => q("#studioMaker") && typeof StudioMaker?.open === "function", "Make for the game"); }
+        if (q("#mkHome") && !q("#mkHome").hidden) q("#mkHome").click();
+        q(`#studioMaker [data-mk-kind="${kind}"]`).click();
+        await until(() => StudioMaker.state.items !== null && q("[data-mk-from]"), "the list");
+        if (from !== "game") { q(`[data-mk-from="${from}"]`).click(); await until(() => StudioMaker.state.from === from && StudioMaker.state.items !== null, "start from " + from); }
+        await run(StudioMaker.state);
+      } finally {
+        window.fetch = realFetch; Element.prototype.setPointerCapture = realCap;
+        if (colour !== null) store.set("mkColour", colour);
+        StudioMaker.state.paintOn = false; StudioMaker.state.dirty = false;
+        if (q("#mkClose")) { key("Escape", q("#mkClose")); await until(() => !q("#studioMaker"), "closed"); }
+      }
+    }
+    const k37Wallpaper = async () => {
+      await until(() => q('[data-mk-item="w1"]'), "the wallpaper in the list");
+      q('[data-mk-item="w1"]').click();
+      await until(() => StudioMaker.state.plan && StudioMaker.state.pics && q("#mkTools .mk-sect"), "the editor");
+    };
+    const k37Item = [{key: "w1", label: "Blue wallpaper", who: "", file: "", what: "wall"}];
+    await check("8.37 controls: in Make for the game, Ctrl+Z and Ctrl+Y work while a slider, colour box or tick box has the keys", async () => {
+      await k37Maker("walls", k37Item, k37Wall(), async M => {
+        await k37Wallpaper();
+        q('[data-mk-pattern="stripes"]').click();
+        const sl = q("#mkPatSize");
+        sl.focus(); k37Set(sl, "64", "input", "change");
+        eq(M.recipes[0].pattern.size, 64, "the slider moved");
+        key("z", sl, {ctrlKey: true});
+        eq(M.recipes[0].pattern.size, 32, "Ctrl+Z on the slider undid it");
+        key("y", q("#mkPatSize"), {ctrlKey: true});
+        eq(M.recipes[0].pattern.size, 64, "Ctrl+Y on the slider put it back");
+        k37Set(q("#mkColour"), "#ff0000", "change");
+        key("z", q("#mkColour"), {ctrlKey: true});
+        ok(M.recipes[0].colour !== "#ff0000", "Ctrl+Z on the colour box undid it");
+        key("y", q("#mkKeep"), {ctrlKey: true});
+        eq(M.recipes[0].colour, "#ff0000", "Ctrl+Y on a tick box redid it");
+        const n = M.undo.length;
+        key("z", q("#mkName"), {ctrlKey: true});
+        eq(M.undo.length, n, "the name box keeps its own Undo");
+      });
+    });
+    await check("8.37 controls: in Make for the game, See-through makes your picture fainter, not stronger", async () => {
+      await k37Maker("walls", k37Item, k37Wall(), async M => {
+        await k37Wallpaper();
+        k37Files(q("#mkPicFile"), await k37Png("#2040c0"));
+        await until(() => q("#mkPicOpacity"), "the picture's sliders");
+        eq(q("#mkPicOpacity").value, "0", "a new picture isn't see-through");
+        k37Set(q("#mkPicOpacity"), "90", "input", "change");
+        eq(M.recipes[0].picture.opacity, 10, "See-through at its most: the picture faint");
+      });
+    });
+    await check("8.37 controls: in Make for the game, Undo takes back a change of a wall's picture size", async () => {
+      await k37Maker("walls", k37Item, k37Wall(), async M => {
+        await k37Wallpaper();
+        k37Set(q("#mkCoverSize"), "512x512", "change");
+        eq(M.plan.textures[0].size, [512, 512], "the larger picture");
+        q("#mkUndo").click();
+        eq([M.plan.textures[0].size, q("#mkCoverSize").value], [[256, 256], "256x256"], "Undo takes the size back");
+        q("#mkRedo").click();
+        eq([M.plan.textures[0].size, q("#mkCoverSize").value], [[512, 512], "512x512"], "and Redo puts it again");
+      });
+    });
+    await check("8.37 controls: in Make for the game, a right-click doesn't paint, and Undo takes a stroke off at once", async () => {
+      await k37Maker("walls", k37Item, k37Wall(), async M => {
+        await k37Wallpaper();
+        q("#mkPaint").click();
+        await until(() => M.paintOn && !q("#mkFlat").hidden, "the picture to paint on");
+        const cv = q("#mkFlat"), r = cv.getBoundingClientRect(), n = M.undo.length;
+        const pe = (type, fx, button = 0) => cv.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, button, pointerId: 1, clientX: r.left + fx * r.width, clientY: r.top + r.height / 2}));
+        pe("pointerdown", 0.5, 2); pe("pointerup", 0.5, 2);
+        eq([M.undo.length, !!M.recipes[0].paint], [n, false], "a right-click left the picture alone");
+        pe("pointerdown", 0.3); pe("pointermove", 0.7); pe("pointerup", 0.7);
+        const px = () => [...cv.getContext("2d").getImageData(cv.width / 2, cv.height / 2, 1, 1).data].slice(0, 3);
+        eq(px(), [255, 255, 255], "the stroke shows");
+        key("z", cv, {ctrlKey: true});
+        ok(px()[0] < 200, "Ctrl+Z took the stroke off straight away");
+      });
+    });
+    await check("8.37 controls: in Make for the game, the paint view closes on a part that keeps the game's colours", async () => {
+      await k37Maker("walls", k37Item, k37Wall(), async M => {
+        await k37Wallpaper();
+        q("#mkPaint").click();
+        await until(() => M.paintOn, "painting");
+        q("#mkKeep").checked = true; q("#mkKeep").dispatchEvent(new Event("change", {bubbles: true}));
+        ok(!M.paintOn && q("#mkFlat").hidden, "ticking Keep closed the paint view");
+        q("#mkKeep").checked = false; q("#mkKeep").dispatchEvent(new Event("change", {bubbles: true}));
+        q("#mkPaint").click();
+        await until(() => M.paintOn, "painting again");
+        M.recipes[1].keep = true;
+        k37Set(q("#mkAt"), "1", "change");
+        ok(!M.paintOn && q("#mkFlat").hidden, "choosing a kept part closed it too");
+      });
+    });
+    await check("8.37 controls: in Make for the game, a skin tone started from a photo takes the photo's colour", async () => {
+      const plan = {textures: [{label: "skin", size: [64, 64], tids: []}], ages: [], tested: true, from: "medium"};
+      await k37Maker("skins", [{key: "s1", label: "Medium", who: "everyone", file: "", what: "skin tone", colour: "#aa5533"}], plan, async M => {
+        k37Files(q("#mkPhotoFile"), await k37Png("#2040c0"));
+        await until(() => q("#mkPhoto"), "the photo");
+        const cv = q("#mkPhoto"), r = cv.getBoundingClientRect();
+        cv.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, button: 0, pointerId: 1, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2}));
+        await until(() => /Colour #2040c0 taken/.test(q("#studioMaker").textContent), "the colour taken");
+        q('[data-mk-item="s1"]').click();
+        await until(() => M.plan && M.recipes.length, "the editor");
+        eq(M.recipes[0].colour, "#2040c0", "the photo's colour, not the tone's own");
+      }, "photo");
+    });
+    await check("8.37 controls: in Make for the game, decor changed while its shape is made shows the change", async () => {
+      const info = {height: [5, 200], detail: [200, 2000], width: [2, 100], price: [10, 5000], tested: false, model: {here: false, offered: false, mb: 513}};
+      const shape = {pos: [[-10, 0, 0], [10, 0, 0], [0, 8, 45], [0, -8, 45]], uv: [[0, 1], [0.5, 1], [0.25, 0], [0.75, 0]], faces: [0, 1, 2, 1, 0, 3], triangles: 2, across: [20, 16]};
+      const realFetch = window.fetch, asked = [], waiting = [];
+      window.fetch = (u, o, ...a) => {
+        if (String(u).startsWith("/api/studio/decor.json")) return k37Reply(info);
+        if (String(u) === "/api/studio/decor/shape") { const b = JSON.parse(o.body); asked.push(b); return new Promise(done => waiting.push(() => done(new Response(JSON.stringify({...shape, height: b.height}), {headers: {"Content-Type": "application/json"}})))); }
+        return realFetch(u, o, ...a);
+      };
+      try {
+        if (!q("#studioMaker")) { q("#makerBtn").click(); await until(() => q("#studioMaker") && typeof StudioMaker?.open === "function", "Make for the game"); }
+        q('#studioMaker [data-mk-kind="decor"]').click();
+        await until(() => q("#mkDcView"), "the decor form");
+        await StudioMaker.decorPhoto(await k37Png("#c08040").then(async f => { const c = Object.assign(document.createElement("canvas"), {width: 400, height: 400}), g = c.getContext("2d"); g.fillStyle = "#303030"; g.fillRect(0, 0, 400, 400); g.fillStyle = "#c08040"; g.fillRect(150, 100, 100, 200); return new File([await new Promise(r => c.toBlob(r, "image/png"))], "vase.png", {type: "image/png"}); }));
+        await until(() => q("#mkDcPhoto"), "the photo");
+        for (const [x, y] of [[150, 100], [250, 100], [250, 300], [150, 300], [151, 101]]) {
+          const cv = q("#mkDcPhoto"), r = cv.getBoundingClientRect(), k = r.width / 400;
+          cv.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, button: 0, pointerId: 1, clientX: r.left + x * k, clientY: r.top + y * k}));
+        }
+        await until(() => StudioMaker.state.dc.closed && !q("#mkDcShape").disabled, "the outline closed");
+        k37Set(q('[data-dc="height"]'), "45", "change");
+        q("#mkDcShape").click();
+        await until(() => waiting.length === 1, "the shape asked for");
+        k37Set(q('[data-dc="height"]'), "60", "change");
+        waiting.shift()();
+        await until(() => waiting.length === 1, "the shape asked for again with the new height");
+        waiting.shift()();
+        await until(() => StudioMaker.state.dc.shape && !StudioMaker.state.dc.busy, "the shape");
+        eq([asked.map(b => b.height), StudioMaker.state.dc.shape.height], [[45, 60], 60], "the shape shown is the one with the new height");
+      } finally {
+        window.fetch = realFetch;
+        while (waiting.length) waiting.shift()();
+        if (q("#studioMaker")) { StudioMaker.state.dirty = false; key("Escape", q("#mkClose")); await until(() => !q("#studioMaker"), "closed"); }
+      }
+    });
+    const k37Card = (id, bg, len, join = {k: "xfade", d: 0.5}, more = {}) => ({id, kind: "card", m: "", name: `Card ${bg}`, len: 60, in: 0, out: len, join, cam: "none", vol: 1, sound: false, text: "HELLO", text2: "", font: "bold", colour: "white", bg, ...more});
+    async function k37Video(clips, run) {
+      if (!window.StudioVideos) await new Promise((done, fail) => document.head.appendChild(Object.assign(document.createElement("script"), {src: "/studio/videoedit.js", onload: done, onerror: () => fail(new Error("videoedit.js didn't load"))})));
+      await Studio.scene({});
+      await until(() => sceneOpen(), "Scene");
+      const r = await api("/api/studio/edit/save", {project: {v: 1, name: "Controls check", join: {k: "xfade", d: 0.5}, start: "cut", end: "cut", size: "720", clips, titles: [], sounds: []}});
+      const realCap = Element.prototype.setPointerCapture;
+      Element.prototype.setPointerCapture = function () {};
+      try {
+        await StudioVideos.open({id: r.id});
+        await until(() => StudioVideos.isOpen && StudioVideos.state.project?.name === "Controls check" && q("#veRows .ve-clip"), "the editor with the video");
+        await run(StudioVideos.state, q("#studioVideos"));
+      } finally {
+        Element.prototype.setPointerCapture = realCap;
+        if (StudioVideos.state.drag) StudioVideos.state.drag = null;
+        await StudioVideos.kit.flush();
+        for (let i = 0; i < 3 && StudioVideos.isOpen; i++) { key("Escape", q("#studioVideos")); await sleep(60); }
+        await until(() => !StudioVideos.isOpen, "the editor closed");
+        await api("/api/studio/edit/delete", {id: r.id});
+        await closeScene();
+      }
+    }
+    const k37Pointer = (type, x, y, el) => el.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1, button: 0, isPrimary: true}));
+    await check("8.37 controls: in the video editor, the end of a clip that cross-fades into the next can be dragged", async () => {
+      await k37Video([k37Card("c0000001", "pink", 4), k37Card("c0000002", "blue", 4)], async V => {
+        const b = q('#veRows [data-ve="clip:c0000001"]').getBoundingClientRect(), x = b.right - 3, y = b.bottom - 8;
+        const hit = document.elementFromPoint(x, y);
+        eq([hit?.closest("[data-ve]")?.dataset.ve, hit?.closest(".ve-edge")?.dataset.edge], ["clip:c0000001", "r"], "the first clip's end handle is on top");
+        const rows = q("#veRows");
+        k37Pointer("pointerdown", x, y, hit); k37Pointer("pointermove", x - V.pps / 2, y, rows); k37Pointer("pointermove", x - V.pps, y, rows); k37Pointer("pointerup", x - V.pps, y, rows);
+        eq(V.project.clips[0].out, 3, "dragged a second shorter");
+      });
+    });
+    await check("8.37 controls: in the video editor, the clock at the end of a video matches its length", async () => {
+      await k37Video([k37Card("c0000001", "pink", 4), k37Card("c0000002", "blue", 4)], async V => {
+        StudioVideos.kit.seek(StudioVideos.layout(V.project).total);
+        eq(q("#veTime").textContent, "0:07.5 of 0:07.5", "the time at the end");
+      });
+    });
+    await check("8.37 controls: in the video editor, a split keeps the camera move going across the cut", async () => {
+      await k37Video([k37Card("c0000001", "pink", 4, {k: "cut", d: 0.5}, {cam: "in"}), k37Card("c0000002", "blue", 4)], async (V, root) => {
+        const cv = document.createElement("canvas"); cv.width = 320; cv.height = 180;
+        const g = cv.getContext("2d", {willReadFrequently: true}), frame = t => { StudioVideos.drawAt(g, 320, 180, V.project, t, null); return g.getImageData(0, 0, 320, 180).data; };
+        const diff = (a, b) => { let s = 0; for (let i = 0; i < a.length; i += 4) s += Math.abs(a[i] - b[i]); return s / (a.length / 4); };
+        const before = frame(2.05);
+        StudioVideos.kit.select(null); StudioVideos.kit.seek(2); key("s", root);
+        eq(V.project.clips.length, 3, "split in two");
+        eq([V.project.clips[0].camTo, V.project.clips[1].camFrom], [0.5, 0.5], "each half has its share of the move");
+        const d = diff(before, frame(2.05));
+        ok(d < 1, `the picture just after the cut is as it was before the split (${d.toFixed(2)})`);
+        await StudioVideos.kit.flush();
+        const kept = (await api(`/api/studio/edit/project?id=${V.id}`)).project.clips;
+        eq([kept[0].camTo, kept[1].camFrom], [0.5, 0.5], "kept by the tracker");
+      });
+    });
+    await check("8.37 controls: in the video editor, the join box keeps to its join after Undo", async () => {
+      await k37Video([k37Card("c0000001", "pink", 4), k37Card("c0000002", "blue", 4), k37Card("c0000003", "green", 4)], async (V, root) => {
+        StudioVideos.kit.select(null); StudioVideos.kit.seek(1); key("s", root);
+        eq(V.project.clips.length, 4, "split");
+        q('#veRows [data-ve="join:2"]').dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, cancelable: true, button: 0, pointerId: 1}));
+        await until(() => !q("#veJoinPop").hidden, "the join's box");
+        key("z", q("#veJoinPop .chip-btn"), {ctrlKey: true});
+        eq(V.project.clips.length, 3, "Undo took the split back");
+        q('#veJoinPop [data-act="jk:black"]').click();
+        const join = id => V.project.clips.find(c => c.id === id).join.k;
+        eq([join("c0000002"), join("c0000003")], ["black", "xfade"], "the join asked about changed, not the next one");
+      });
+    });
+    await check("8.37 controls: in the video editor, a drag on the timeline survives a redraw, and Ctrl+Z waits until it ends", async () => {
+      await k37Video([k37Card("c0000001", "pink", 4), k37Card("c0000002", "blue", 4)], async (V, root) => {
+        StudioVideos.kit.change(p => { p.name = "Controls check 2"; });   // (something for Undo)
+        const n = V.undo.length, el = q('#veRows [data-ve="clip:c0000001"]'), b = el.getBoundingClientRect(), rows = q("#veRows"), x = b.left + b.width / 2, y = b.bottom - 8;
+        k37Pointer("pointerdown", x, y, el); k37Pointer("pointermove", x + 20, y, rows);
+        StudioVideos.kit.select("clip", "c0000001", false);   // (the timeline drawn again, as when a clip's thumbnail comes in)
+        k37Pointer("pointermove", x + 30, y, rows);
+        ok(q('#veRows [data-ve="clip:c0000001"]').classList.contains("lift"), "the lifted clip still follows the pointer");
+        key("z", root, {ctrlKey: true});
+        eq([V.undo.length, V.project.name], [n, "Controls check 2"], "Ctrl+Z waited for the drag to end");
+        k37Pointer("pointerup", x + 30, y, rows);
+        key("z", root, {ctrlKey: true});
+        eq(V.project.name, "Controls check", "then Ctrl+Z works");
+      });
+    });
+    await check("8.37 controls: in the music video maker, a wrong answer to Which one is… can be taken back", async () => {
+      await Studio.scene({});
+      await until(() => sceneOpen(), "Scene");
+      if (!window.StudioMusicVideo) await StudioScene.musicVideo();
+      await until(() => window.StudioMusicVideo, "the music video maker's code");
+      const mst = StudioMusicVideo.state, was = {box: mst.box, p: mst.p, feats: mst.feats, id: mst.id, url: mst.url, answered: mst.answered};
+      const host = document.createElement("div"), realFetch = window.fetch, det = {t: 1, box: [0.1, 0.1, 0.4, 0.9], hip: [0.25, 0.5]};
+      host.innerHTML = `<div id="mvBody"></div>`; document.body.append(host);
+      window.fetch = (u, ...a) => String(u) === "/api/studio/mv/save" ? k37Reply({id: "0123456789abcdef"}) : realFetch(u, ...a);
+      try {
+        Object.assign(mst, {box: host, feats: null, id: "", url: "", answered: [], p: {cast: [{sim: "nobody", name: "Ann", t: 1}], opts: null, parts: [], stage: "ask",
+          shots: [0, 1].map(s => ({t0: s * 5, t1: s * 5 + 5, people: [{dets: [det]}, {dets: [det]}], who: {0: {i: -1, how: "ask", guess: 0}}}))}});
+        StudioMusicVideo.askStep();
+        ok(/Which one is Ann\?/.test(host.textContent) && /2 questions left/.test(host.textContent) && !host.querySelector("#mvAskBack"), "the first question, nothing to take back yet");
+        host.querySelector('[data-mv-ans="1"]').click();
+        await until(() => /One question left/.test(host.textContent), "the next question");
+        host.querySelector("#mvAskBack").click();
+        await until(() => /2 questions left/.test(host.textContent), "back to the first question");
+        ok(!mst.p.shots[0].ans && mst.p.shots[0].who[0].how === "ask", "the answer taken back");
+        host.querySelector("#mvSkipAll").click();
+        await until(() => host.querySelector("#mvGo"), "the choices");
+        host.querySelector("#mvAskBack").click();
+        await until(() => /2 questions left/.test(host.textContent), "Back from the choices asks again");
+      } finally { window.fetch = realFetch; Object.assign(mst, was); host.remove(); await closeScene(); }
+    });
+    // (8.37 controls, Scene) a piece on Scene's picture with a stand-in view, as no 3D files are read here: the piece
+    // shows at (200, 150) on the canvas, and the view's numbers are simple; state is checked, not pixels
+    const sc37 = async (guids = []) => {
+      const S = StudioScene.state;
+      await Studio.scene(guids.length ? {guids} : {}); await until(() => sceneOpen() && S.scene && q("#scCv"), "Scene");
+      if (guids.length) await until(() => S.scene.sims.length === guids.length && S.actors.every(a => !a.busy), "the Sims in the scene");
+      S.scene.items = [{key: "chair", label: "Test chair", place: {x: 0, y: 0, turn: 0}}];
+      S.items = [{key: "chair", rec: S.scene.items[0], stage: null, use: "", slots: [], label: "Test chair", err: "", slot: 0}];
+      Object.assign(S.scene.camera, {zoom: 1, cas: null});
+      S.sel = []; S.lotSel = null; S.done.length = 0; S.undone = []; S.tool = "move"; S.joint = "";
+      S.view = view37();
+      return S;
+    };
+    const view37 = () => ({camera: {yaw: 0, s: 1, dist: 3.4, base: [0, 1]}, frame: null, places: [], project: () => ({x: 200, y: 150, depth: 3}),
+                           unproject: (x, y) => [x * 0.01, y * 0.01, 0], placed: () => [0, 0, 0], draw() {}, close() {}, express() {}, poseActor() {}});
+    const pe37 = (type, x, y, more = {}) => { const cv = q("#scCv"), r = cv.getBoundingClientRect(); cv.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, button: 0, pointerId: 1, pointerType: "mouse", clientX: r.left + x, clientY: r.top + y, ...more})); };
+    const drag37 = (x0, y0, x1, y1, more = {}) => { pe37("pointerdown", x0, y0, more); pe37("pointermove", x1, y1, more); pe37("pointerup", x1, y1, more); };
+    const tidy37 = async () => {
+      const S = StudioScene.state;
+      Object.assign(S, {view: null, items: [], actors: [], sel: [], lotSel: null, room: null, anim: false});
+      Object.assign(S.scene, {items: [], sims: [], lot: null}); S.done.length = 0; S.undone = [];
+      await closeScene();
+    };
+    const said37 = re => until(() => re.test(q("#toast")?.textContent || ""), "the message " + re);
+    await check("8.37 controls: a click that wobbles a pixel or two on a piece in Scene doesn't move it", async () => {
+      try {
+        const S = await sc37(), p = S.scene.items[0].place;
+        drag37(200, 150, 202, 151);
+        eq(S.sel, ["i0"], "the click selects the piece");
+        eq([p.x, p.y, S.done.length], [0, 0, 0], "a 2-pixel wobble moves nothing and adds no step of Undo");
+        drag37(200, 150, 230, 150);
+        ok(p.x !== 0 || p.y !== 0, "a real drag still moves it");
+        eq(S.done.length, 1, "as one step of Undo");
+      } finally { await tidy37(); }
+    });
+    await check("8.37 controls: a sideways scroll doesn't zoom Scene, and a trackpad's small scrolls zoom a little", async () => {
+      try {
+        const S = await sc37(), z = () => S.scene.camera.zoom, cv = q("#scCv"), r = cv.getBoundingClientRect();
+        const wheel = (dx, dy) => cv.dispatchEvent(new WheelEvent("wheel", {bubbles: true, cancelable: true, deltaX: dx, deltaY: dy, clientX: r.left + 100, clientY: r.top + 100}));
+        wheel(40, 0); eq(z(), 1, "a sideways scroll leaves the zoom");
+        wheel(-4, 0.5); eq(z(), 1, "a mostly sideways one too");
+        wheel(0, -4); ok(z() > 1 && z() < 1.01, `a small scroll zooms a little: ${z()}`);
+        const z1 = z(); wheel(0, -500); ok(z() / z1 > 1.09 && z() / z1 < 1.11, `a big one about 10%, no more: ${z() / z1}`);
+      } finally { await tidy37(); }
+    });
+    await check("8.37 controls: Shift+drag on empty floor slides Scene's view with Select", async () => {
+      try {
+        const S = await sc37(), pan0 = [...S.scene.camera.pan];
+        drag37(40, 40, 80, 60, {shiftKey: true});
+        ok(S.scene.camera.pan[0] !== pan0[0] || S.scene.camera.pan[1] !== pan0[1], "the view slid");
+        eq(S.sel, [], "nothing selected");
+        drag37(200, 150, 200, 150, {shiftKey: true});
+        eq(S.sel, ["i0"], "Shift+click on the piece still adds it to the selection");
+      } finally { await tidy37(); }
+    });
+    await check("8.37 controls: Esc during a drag in Scene puts it back; Ctrl+Z waits until it's let go", async () => {
+      try {
+        const S = await sc37(), p = S.scene.items[0].place;
+        pe37("pointerdown", 200, 150); pe37("pointermove", 230, 150);
+        ok(p.x !== 0 || p.y !== 0, "moving");
+        key("Escape", q("#scCv")); await sleep(80);
+        eq([p.x, p.y], [0, 0], "Esc puts it back");
+        pe37("pointermove", 260, 150); pe37("pointerup", 260, 150);
+        eq([p.x, p.y, S.done.length], [0, 0, 0], "the rest of the drag moves nothing and keeps no step");
+        ok(sceneOpen(), "Scene stays open"); eq(S.sel, ["i0"], "and the piece stays selected");
+        await sleep(250); S.view = view37(); S.items[0].slot = 0;   // (the stand-in again: putting the drag back drew the picture afresh)
+        pe37("pointerdown", 200, 150); pe37("pointermove", 230, 150);
+        ok(p.x !== 0 || p.y !== 0, "moving again");
+        key("z", q("#scCv"), {ctrlKey: true}); await sleep(80);
+        pe37("pointermove", 260, 150); pe37("pointerup", 260, 150);
+        eq(S.done.length, 1, "Ctrl+Z mid-drag leaves the whole drag as one step");
+        key("z", q("#scCv"), {ctrlKey: true}); await sleep(120);
+        eq([p.x, p.y], [0, 0], "which Ctrl+Z then undoes all of");
+      } finally { await tidy37(); }
+    });
+    await check("8.37 controls: a drag in Scene still ends when its canvas is drawn again, and a resize waits for it", async () => {
+      try {
+        const S = await sc37(), cv0 = q("#scCv");
+        pe37("pointerdown", 200, 150); pe37("pointermove", 230, 150);
+        S.viewKey = "stale"; window.dispatchEvent(new Event("resize")); await sleep(350);
+        ok(q("#scCv") === cv0, "the picture isn't made again mid-drag");
+        document.body.dispatchEvent(new PointerEvent("pointerup", {bubbles: true, pointerId: 1}));   // (let go over something else)
+        eq(S.done.length, 1, "letting go anywhere ends the drag as one step");
+      } finally { await tidy37(); }
+    });
+    await check("8.37 controls: Esc and Delete in Scene work on a selected thing on the lot", async () => {
+      try {
+        const S = await sc37();
+        S.scene.lot = {id: 7, name: "Lot 7", where: "front", turn: 0, things: true};
+        S.room = {id: "stand-in", key: "room", rec: {place: {x: 0, y: 0, turn: 0}}, slot: undefined,
+                  stage: {lot: {w: 20, d: 20, spot: [10, 7], level: 1, floors: [[1, 0]]}, things: [[4, "sofaclub", "sofa", "Sofa club", 1, 2, 0, 0]]}};
+        S.lotSel = 4; q("#scTop [data-sc-tool=move]").click();
+        await until(() => q("#scLotDrop"), "the thing on the lot selected");
+        key("Escape", q("#scCv")); await sleep(100);
+        ok(sceneOpen(), "Esc doesn't close Scene"); eq(S.lotSel, null, "it lets the thing go");
+        S.lotSel = 4; q("#scTop [data-sc-tool=move]").click();
+        key("Delete", q("#scCv"));
+        await until(() => S.scene.lot?.gone?.includes(4), "Delete takes it off the lot");
+        await said37(/Removed Sofa club from the lot\./);
+        eq(S.done.length, 1, "as one step of Undo");
+      } finally { await tidy37(); }
+    });
+    await check("8.37 controls: a locked piece in Scene says so when dragged, and Delete leaves it", async () => {
+      try {
+        const S = await sc37(), p = S.scene.items[0].place;
+        S.scene.items[0].locked = true;
+        drag37(200, 150, 230, 150);
+        eq([p.x, p.y], [0, 0], "it doesn't move");
+        await said37(/Locked: unlock it in In the scene to move it\./);
+        key("Delete", q("#scCv")); await sleep(80);
+        eq(S.scene.items.length, 1, "Delete leaves it");
+        await said37(/Test chair is locked: unlock it in In the scene to remove it\./);
+      } finally { await tidy37(); }
+    });
+    await check("8.37 controls: a Sim dragged off their seat in Scene stands up", async () => {
+      try {
+        const S = await sc37([sim("Arthur").guid]), r = S.scene.sims[0];
+        r.seat = {item: 0, slot: 0}; r.stance = "sit";
+        S.sel = ["s0", "i0"];
+        drag37(200, 150, 230, 150);
+        eq([r.seat, r.stance], [null, ""], "off the seat and no longer sitting");
+        eq(S.done.length, 1, "one step of Undo");
+      } finally { await tidy37(); }
+    });
+    // (a Sim with a stand-in skeleton of two bones, and three saved poses that fit it)
+    const posed37 = n => ({q: [[0, 0, Math.sin(n / 10), Math.cos(n / 10)], [0, 0, 0, 1]], t: [[0, 0, 0], [0, 0, 0]]});
+    const sim37 = async () => {
+      const S = await sc37([sim("Arthur").guid]), a = S.actors[0];
+      Object.assign(a, {err: "", busy: false, stage: a.stage || {stances: ["stand"]}, sk: {names: ["root", "spine"], at: {root: 0, spine: 1}, parent: [-1, 0], ...posed37(0)}});
+      S.view = null; S.sel = ["s0"]; S.rtab = "pose";
+      return [S, a];
+    };
+    await check("8.37 controls: arrowing down Scene's Saved poses list goes on to the next pose", async () => {
+      const realFetch = window.fetch, poses = [1, 2, 3].map(n => ({id: "p" + n, name: "Pose " + n, bones: ["root", "spine"], pose: posed37(n)}));
+      window.fetch = (u, ...x) => /\/api\/studio\/poses/.test(String(u)) ? Promise.resolve(new Response(JSON.stringify({poses}), {headers: {"Content-Type": "application/json"}})) : realFetch(u, ...x);
+      try {
+        const [, a] = await sim37();
+        q("#scTop [data-sc-tool=move]").click();
+        await until(() => q("#scPoseUse")?.options.length === 4, "the saved poses listed");
+        const use = id => { const s = q("#scPoseUse"); s.value = id; s.dispatchEvent(new Event("change", {bubbles: true})); };
+        use("p1");
+        await until(() => JSON.stringify(a.sk.q) === JSON.stringify(posed37(1).q), "the first pose used");
+        await until(() => q("#scPoseUse")?.value === "p1", "the list still showing the pose used, so the next arrow goes on from it");
+        use("p2");
+        await until(() => JSON.stringify(a.sk.q) === JSON.stringify(posed37(2).q), "the second pose used");
+      } finally { window.fetch = realFetch; await tidy37(); }
+    });
+    await check("8.37 controls: moving Scene's timeline says when a changed pose wasn't kept, with Go back", async () => {
+      try {
+        const [S, a] = await sim37(), r = S.scene.sims[0];
+        r.keys = [{at: 0, ...posed37(0), place: {x: 0, y: 0, turn: 0}}, {at: 2, ...posed37(5), place: {x: 1, y: 0, turn: 0}}];
+        S.anim = true; S.time = 0; q("#scTop [data-sc-tool=move]").click();
+        await until(() => q("#scTimeAt"), "the timeline");
+        const to = v => { const t = q("#scTimeAt"); t.value = String(v); t.dispatchEvent(new Event("input", {bubbles: true})); };
+        to(0); await sleep(50);
+        ok(!/wasn't kept/.test(q("#toast")?.textContent || ""), "nothing said when nothing changed");
+        a.sk.q[1] = [0, 0.5, 0, Math.sqrt(0.75)]; r.place.x = 0.3;   // (posed and moved by hand)
+        to(1);
+        await said37(/The change at 0\.0 s wasn't kept: use Pose here to keep a pose\./);
+        ok(Math.abs(r.place.x - 0.5) < 1e-6, "the timeline's in-between place shown");
+        qa("#toast .toast-act").find(b => b.textContent === "Go back").click();
+        eq([S.time, r.place.x, a.sk.q[1]], [0, 0.3, [0, 0.5, 0, Math.sqrt(0.75)]], "Go back brings the change back");
+      } finally { await tidy37(); }
+    });
+    await check("8.37 controls: Ctrl+Z works straight after drawing on the Lot maker's plan", async () => {
+      q("#lotMakerBtn").click();
+      await until(() => q("#studioLots") && StudioLots.state.loaded, "the Lot maker");
+      Object.assign(StudioLots.state, {sizes: [{kind: "home", width: 30, depth: 30}], walls: [{guid: "2cd905d3", name: "Paint", cost: 5}],
+                                       floors: [{guid: "8d5b8978", name: "Carpet", cost: 3}], wall: "2cd905d3", floor: "8d5b8978", roofCovers: [], tested: false});
+      q('#studioLots [data-lm-start="empty"]').click();
+      await until(() => q("#lmPlan") && StudioLots.state.pt, "the plan");
+      q('#studioLots [data-lm-size="30x30"]').click();
+      const L = StudioLots.state, cv = q("#lmPlan"), r = cv.getBoundingClientRect();
+      const at = (x, y) => ({bubbles: true, button: 0, pointerId: 1, clientX: r.left + (x + 1) * L.pt, clientY: r.top + (y + 1) * L.pt});
+      document.activeElement?.blur();
+      cv.dispatchEvent(new PointerEvent("pointerdown", at(12.5, 12.5))); cv.dispatchEvent(new PointerEvent("pointermove", at(15.5, 14.5))); cv.dispatchEvent(new PointerEvent("pointerup", at(15.5, 14.5)));
+      ok(L.segs.size > 0, "a room is drawn");
+      eq(document.activeElement && document.activeElement.id, "lmPlan", "the plan has the keyboard after a click on it");
+      key("z", document.activeElement, {ctrlKey: true});
+      eq(StudioLots.state.segs.size, 0, "Ctrl+Z takes the room away");
+      key("y", document.activeElement, {ctrlKey: true});
+      ok(StudioLots.state.segs.size > 0, "and Ctrl+Y puts it back");
+      key("Escape", q("#lmClose"));
+      await until(() => !q("#studioLots"), "Escape closes the Lot maker");
+    });
+    // (8.37 controls) the Lot maker on an empty 30 by 30 home lot, with the plan's pointer and key helpers
+    const lmReply = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
+    async function lmOpen(start = "empty") {
+      q("#lotMakerBtn").click();
+      await until(() => q("#studioLots") && StudioLots.state.loaded, "the Lot maker");
+      Object.assign(StudioLots.state, {sizes: [{kind: "home", width: 30, depth: 30}], walls: [{guid: "2cd905d3", name: "Paint", cost: 5}],
+                                       floors: [{guid: "8d5b8978", name: "Carpet", cost: 3}], wall: "2cd905d3", floor: "8d5b8978", roofCovers: [], tested: false});
+      q(`#studioLots [data-lm-start="${start}"]`).click();
+      if (start === "empty") {
+        await until(() => q("#lmPlan") && StudioLots.state.pt, "the plan");
+        q('#studioLots [data-lm-size="30x30"]').click();
+      }
+      const L = StudioLots.state, cv = () => q("#lmPlan");
+      const at = (x, y, more = {}) => { const r = cv().getBoundingClientRect(); return {bubbles: true, button: 0, pointerId: 1, clientX: r.left + (x + 1) * L.pt, clientY: r.top + (y + 1) * L.pt, ...more}; };
+      const drag = (a, b) => { cv().dispatchEvent(new PointerEvent("pointerdown", at(...a))); cv().dispatchEvent(new PointerEvent("pointermove", at(...b))); cv().dispatchEvent(new PointerEvent("pointerup", at(...b))); };
+      const click = (x, y) => cv().dispatchEvent(new PointerEvent("pointerdown", at(x, y)));
+      const tool = k => q(`#studioLots [data-lm-tool="${k}"]`).click();
+      const pick = k => { const s = q("#lmThing"); s.value = k; s.dispatchEvent(new Event("change", {bubbles: true})); };
+      const note = () => q("#lmPlanNote").textContent;
+      return {L, cv, at, drag, click, tool, pick, note};
+    }
+    async function lmClose() { key("Escape", q("#lmClose")); await until(() => !q("#studioLots"), "Escape closes the Lot maker"); }
+    const LM_OFFER = {tested: false, things: [{key: "Base/00000001/30", kind: "window", name: "Window double hung"}, {key: "Base/00000001/40", kind: "thing", name: "Fridge cheap"},
+                                              {key: "Base/00000001/50", kind: "thing", name: "Sofa value", parts: [[0, 0], [1, 0], [2, 0]], dir: 2}]};
+    async function lmWith(routes, fn) {   // (the tracker's answers for some addresses, the rest as they are)
+      const realFetch = window.fetch;
+      window.fetch = (u, o, ...a) => { const r = Object.keys(routes).find(k => String(u).startsWith(k)); return r ? lmReply(routes[r](o && o.body ? JSON.parse(o.body) : null)) : realFetch(u, o, ...a); };
+      try { await fn(); } finally { window.fetch = realFetch; }
+    }
+    await check("8.37 controls: a floor dragged partly off the clear part keeps the tiles laid", async () => {
+      const {L, drag, tool, note} = await lmOpen();
+      tool("floor"); L.ground = new Set();
+      drag([0.5, 13.5], [4.5, 13.5]);
+      eq([...L.tiles.keys()].sort(), ["2,13", "3,13", "4,13"], "the tiles on the clear part are laid");
+      ok(/the rest was left/.test(note()), "and the note says the rest was left: " + note());
+      await lmClose();
+    });
+    await check("8.37 controls: Ctrl+Z works after a click on empty space in the Lot maker", async () => {
+      const {L, drag} = await lmOpen();
+      drag([12.5, 12.5], [15.5, 14.5]);
+      document.activeElement?.blur();
+      ok(document.activeElement === document.body, "the keyboard is nowhere");
+      key("z", document.body, {ctrlKey: true});
+      eq(L.segs.size, 0, "Ctrl+Z takes the room away");
+      await lmClose();
+    });
+    await check("8.37 controls: Ctrl+Z works straight after choosing from a list in the Lot maker", async () => {
+      const {L, drag} = await lmOpen();
+      drag([12.5, 12.5], [15.5, 14.5]);
+      const s = q("#lmWall"); s.focus(); s.dispatchEvent(new Event("change", {bubbles: true}));
+      key("z", s, {ctrlKey: true});
+      eq(L.segs.size, 0, "Ctrl+Z on the Walls list takes the room away");
+      key("y", q("#lmWall"), {ctrlKey: true});
+      ok(L.segs.size > 0, "and Ctrl+Y puts it back");
+      const nm = q("#lmName"); nm.focus(); key("z", nm, {ctrlKey: true});
+      ok(L.segs.size > 0, "in the name box, Ctrl+Z is the box's own");
+      await lmClose();
+    });
+    await check("8.37 controls: an Undo is kept, so the lot opens again without the undone room", async () => {
+      const kept = [];
+      await lmWith({"/api/studio/lots/keep": b => { kept.push(b); return {id: "eeeeeeeeeeeeeeee", saved: 1}; }}, async () => {
+        const {drag} = await lmOpen();
+        drag([12.5, 12.5], [15.5, 14.5]); drag([18.5, 12.5], [20.5, 14.5]);
+        await StudioLots.keep();
+        const n = kept.length, walls = kept[n - 1].lot.plan.walls.length;
+        q("#lmUndoStep").click();
+        await lmClose();
+        await until(() => kept.length > n, "the undo kept as the Lot maker closes");
+        ok(kept[kept.length - 1].lot.plan.walls.length < walls, "kept without the second room");
+      });
+    });
+    await check("8.37 controls: Clear on a kept lot is kept, so Carry on doesn't bring the walls back", async () => {
+      const kept = [];
+      await lmWith({"/api/studio/lots/keep": b => { kept.push(b); return {id: "eeeeeeeeeeeeeeee", saved: 1}; }}, async () => {
+        const {L, drag} = await lmOpen();
+        drag([12.5, 12.5], [15.5, 14.5]);
+        await StudioLots.keep();
+        eq(L.planId, "eeeeeeeeeeeeeeee", "kept once");
+        const n = kept.length;
+        q("#lmClear").click();
+        await lmClose();
+        await until(() => kept.length > n, "the cleared lot kept as the Lot maker closes");
+        eq([kept[kept.length - 1].id, kept[kept.length - 1].lot.plan.walls, kept[kept.length - 1].lot.plan.floors], ["eeeeeeeeeeeeeeee", [], []], "kept empty, as the same lot");
+      });
+    });
+    await check("8.37 controls: Turn it asks before losing changes made since Build it", async () => {
+      const tiles = [], asked = [], built = [], realConfirm = window.confirm;
+      for (let x = 12; x < 18; x++) for (let y = 13; y < 17; y++) tiles.push([x, y]);
+      const area = {credit: "Map data © OpenStreetMap contributors, ODbL", centre: [52.2, 0.13], left_out: 0,
+                    buildings: [{id: "way/1", name: "Rose Cottage", kind: "house", levels: 1, height: null, roof: "", outline: [[-3, -2], [3, -2], [3, 2], [-3, 2]], holes: [], across: [6, 4]}]};
+      window.confirm = m => { asked.push(m); return false; };
+      try {
+        await lmWith({"/api/studio/lots/area": () => area, "/api/studio/lots/keep": () => ({id: "ffffffffffffffff", saved: 1}),
+                      "/api/studio/lots/building": b => { built.push(b); return {template: [30, 30], at: [12, 13], tiles, storeys: 1, roof: "", roofs: [], across: [6, 4], lined_up: 0, turn: b.turn ?? 0, match: 0.9, levels: 1}; }}, async () => {
+          const {L, drag, tool} = await lmOpen("building");
+          await until(() => q("#lmBldPlace"), "Find the building");
+          const place = q("#lmBldPlace"); place.value = "52.2, 0.13"; place.dispatchEvent(new Event("input", {bubbles: true}));
+          q("#lmBldFind").click();
+          await until(() => q("#lmBldBuild") && !q("#lmBldBuild").disabled, "the building found");
+          q("#lmBldBuild").click();
+          await until(() => L.w === 30 && StudioLots.building.made && !StudioLots.building.busy && L.pt, "built");
+          q("#lmBldTurn").click();
+          await until(() => built.length === 2 && !StudioLots.building.busy, "with nothing changed, Turn it turns it straight away");
+          eq(asked.length, 0, "nothing asked");
+          tool("room"); drag([20.5, 12.5], [22.5, 14.5]);
+          const n = L.up[0].segs.size;
+          q("#lmBldTurn").click();
+          ok(asked.length === 1 && /Turning it builds it again/.test(asked[0]), "asked first: " + asked.join(" | "));
+          eq([built.length, L.up[0].segs.size], [2, n], "No keeps the room drawn since");
+          window.confirm = realConfirm;
+          await lmClose();
+          await StudioLots.keep();
+        });
+      } finally { window.confirm = realConfirm; StudioLots.building.place = ""; }
+    });
+    await check("8.37 controls: a sofa can't overlap a thing, stick out of the clear part or go across a wall", async () => {
+      await lmWith({"/api/studio/lots/things.json": () => LM_OFFER}, async () => {
+        const {L, drag, click, tool, pick, note} = await lmOpen();
+        tool("things"); await until(() => q("#lmThing"), "the things list");
+        pick("Base/00000001/40"); click(13.5, 12.5);
+        eq(L.things.length, 1, "a fridge on 13, 12");
+        pick("Base/00000001/50"); L.thingDir = 2;
+        click(13.5, 13.5);   // (its seats on 13, 13 to 13, 11: one under the fridge)
+        ok(/already/.test(note()) && L.things.length === 1, "a seat over the fridge is refused: " + note());
+        click(20.5, 3.5);    // (its seats would reach 20, 1, off the clear part)
+        ok(/doesn't fit/.test(note()) && L.things.length === 1, "a seat off the clear part is refused: " + note());
+        tool("wall"); drag([20, 13], [21, 13]);
+        ok(L.segs.has("20,13,h"), "a wall between 20, 12 and 20, 13");
+        tool("things"); await until(() => q("#lmThing"), "the things list again");
+        L.thingDir = 2; click(20.5, 13.5);
+        ok(/across a wall/.test(note()) && L.things.length === 1, "a sofa across the wall is refused: " + note());
+        click(22.5, 13.5);
+        eq(L.things.length, 2, "and one clear of it goes down");
+      });
+      await lmClose();
+    });
+    await check("8.37 controls: erasing behind a window takes the window with its wall", async () => {
+      await lmWith({"/api/studio/lots/things.json": () => LM_OFFER}, async () => {
+        const {L, drag, click, tool, pick} = await lmOpen();
+        drag([12.5, 12.5], [15.5, 14.5]);
+        tool("things"); await until(() => q("#lmThing"), "the things list");
+        pick("Base/00000001/30"); click(12.2, 13.5);
+        eq(L.things.map(t => StudioLots.wallKey(t)), ["12,13,v"], "a window on the room's left wall");
+        tool("erase"); drag([11.5, 13.5], [11.5, 13.5]);
+        ok(!L.segs.has("12,13,v"), "the tile behind it erased, and its wall");
+        eq(L.things.length, 0, "the window goes too, not left in mid-air");
+      });
+      await lmClose();
+    });
+    await check("8.37 controls: erasing the room under an upstairs says the upstairs is over nothing", async () => {
+      const {L, drag, tool} = await lmOpen();
+      drag([12.5, 12.5], [15.5, 14.5]);
+      q('#studioLots [data-lm-level="1"]').click(); drag([12.5, 12.5], [15.5, 14.5]);
+      ok(L.up[1].tiles.size === 12 && !q("#lmAdrift"), "an upstairs room over it, nothing said");
+      q('#studioLots [data-lm-level="0"]').click(); tool("erase"); drag([12.5, 12.5], [15.5, 14.5]);
+      eq(q("#lmAdrift")?.textContent, "12 floor tiles and 14 walls upstairs are over nothing. Build under them, or erase them.", "the facts say so");
+      await lmClose();
+    });
+    await check("8.37 controls: Turn and R show which way the next thing faces", async () => {
+      await lmWith({"/api/studio/lots/things.json": () => LM_OFFER}, async () => {
+        const {L, cv, tool, pick} = await lmOpen();
+        tool("things"); await until(() => q("#lmThing"), "the things list");
+        pick("Base/00000001/40");
+        eq(q("#lmThingFace")?.textContent, "Faces the street", "the way it faces, by Turn");
+        q("#lmThingTurn").click();
+        eq(q("#lmThingFace")?.textContent, "Faces left", "Turn shows the new way at once");
+        key("r", cv());
+        eq([q("#lmThingFace")?.textContent, L.thingDir], ["Faces the back", 4], "and so does R");
+      });
+      await lmClose();
+    });
+    await check("8.37 controls: the Lot maker's columns stay where they were scrolled after an edit", async () => {
+      const st = document.createElement("style");
+      st.textContent = "#studioLots .lm-side { max-height: 240px; }";
+      document.head.append(st);
+      try {
+        const {drag} = await lmOpen();
+        const side = q("#studioLots .lm-side"); side.scrollTop = 150;
+        const was = side.scrollTop;
+        ok(was > 0, "the left column scrolls");
+        drag([12.5, 12.5], [15.5, 14.5]);
+        eq(q("#studioLots .lm-side").scrollTop, was, "still scrolled after drawing a room");
+      } finally { st.remove(); }
+      await lmClose();
+    });
+    await check("8.37 controls: with Mark a length waiting, a click on the plan moves an end and draws nothing", async () => {
+      const {L, drag} = await lmOpen(), G = StudioLots.guide;
+      Object.assign(G, {img: Object.assign(document.createElement("canvas"), {width: 50, height: 50}), name: "plan.png", picks: [[5, 5], [10, 5]]});
+      try {
+        drag([9.5, 6.5], [12.5, 8.5]);
+        eq(L.segs.size, 0, "no room drawn");
+        ok(G.picks.length === 2 && Math.abs(G.picks[1][0] - 9.5) < 0.01 && Math.abs(G.picks[1][1] - 6.5) < 0.01 && G.picks[0][0] === 5, "the nearer end moved: " + JSON.stringify(G.picks));
+      } finally { G.picks = null; G.img = null; }
+      await lmClose();
+    });
+    await check("8.37 controls: Undo goes to the storey it changes", async () => {
+      const {L, cv, drag} = await lmOpen();
+      drag([12.5, 12.5], [15.5, 14.5]);
+      q('#studioLots [data-lm-level="1"]').click(); drag([12.5, 12.5], [15.5, 14.5]);
+      q('#studioLots [data-lm-level="0"]').click();
+      key("z", cv(), {ctrlKey: true});
+      eq([L.level, L.up[1].segs.size, L.up[0].segs.size > 0], [1, 0, true], "Undo shows the upstairs, its room taken away");
+      key("y", cv(), {ctrlKey: true});
+      eq([L.level, L.up[1].segs.size > 0], [1, true], "Redo puts it back there");
+      await lmClose();
+    });
+    await check("8.37 controls: the plan stays put while a drag is going, and a drag ends when the mouse button is let go outside", async () => {
+      let answered = 0;
+      await lmWith({"/api/studio/lots/preview": () => { answered++; return {picture: ""}; }}, async () => {
+        const {L, cv, at, drag} = await lmOpen();
+        drag([12.5, 12.5], [15.5, 14.5]);
+        const n = answered, c = cv();
+        c.dispatchEvent(new PointerEvent("pointerdown", at(18.5, 12.5)));
+        ok(L.drag, "a drag started");
+        await until(() => answered > n, "the tracker's answer to the room, mid-drag");
+        await sleep(80);
+        ok(cv() === c && L.drag, "the same plan, the drag still going");
+        c.dispatchEvent(new PointerEvent("pointermove", at(20.5, 14.5, {pointerType: "mouse", buttons: 0})));
+        eq(L.drag, null, "a mouse move with no button held ends the drag");
+      });
+      await lmClose();
+    });
+    await check("8.37 controls: Escape and Tab stay in the Lot maker when it's open over the Map", async () => {
+      openMap();
+      await until(() => mapOpen(), "the map");
+      StudioLots.open({});
+      await until(() => q("#studioLots") && StudioLots.state.loaded, "the Lot maker over the Map");
+      const items = qa('#studioLots a[href], #studioLots button:not([disabled]), #studioLots input:not([disabled]):not([type=hidden]), #studioLots select:not([disabled]), #studioLots textarea:not([disabled]), #studioLots [tabindex]:not([tabindex="-1"])')
+        .filter(el => el.getClientRects().length && !el.closest("[hidden], [inert]"));
+      const last = items[items.length - 1];
+      last.focus(); key("Tab", last);
+      ok(q("#studioLots").contains(document.activeElement), "Tab from the last control goes round the Lot maker, not to the Map behind: " + (document.activeElement?.id || document.activeElement?.tagName));
+      key("Escape", q("#lmClose"));
+      await until(() => !q("#studioLots"), "Escape closes the Lot maker");
+      ok(mapOpen(), "and leaves the Map open behind it");
+      closeMap();
+      await until(() => !mapOpen(), "the map closed");
+    });
     await check("audit 20 Dec: the Lot maker keeps the last change on All ways to start, and Carry on never asks to start again", async () => {
       q("#lotMakerBtn").click();
       await until(() => q("#studioLots") && StudioLots.state.loaded, "the Lot maker");

@@ -52,13 +52,35 @@
     document.body.appendChild(box);
     return box;
   }
+  // (8.37) the control that had the keyboard, found again in the new drawing: by its id, else its data-lm-* value, else
+  // a radio's name and value; and where each scrolling column was, so an edit doesn't send the player back to the top
+  function focusKey(a) {
+    if (!a || !L.box?.contains(a) || a === L.box) return null;
+    if (a.id) return {sel: "#" + CSS.escape(a.id), a};
+    const k = [...a.attributes].find(x => x.name.startsWith("data-lm-"));
+    if (k) return {sel: `[${k.name}="${CSS.escape(k.value)}"]`, a};
+    return a.name ? {sel: `[name="${CSS.escape(a.name)}"][value="${CSS.escape(a.value)}"]`, a} : null;
+  }
+  const SCROLLERS = ".lm-plan, .lm-side, .mk-home";
   function draw() {
     if (!L.box) return;
+    if (L.drag && L.start && $l("#lmPlan")) return plan();   // (8.37: mid-drag, only the plan, so its canvas and pointer capture stay)
     $l("#lmWhat").textContent = L.start ? (L.name || "A new lot") : "";
     $l("#lmHome").hidden = !L.start;
-    const body = $l("#lmBody");
+    const body = $l("#lmBody"), was = focusKey(document.activeElement), home0 = !L.start;
+    const scrolls = [...body.querySelectorAll(SCROLLERS)].map(el => [el.className, el.scrollTop]);
+    const caret = was && typeof was.a.selectionStart === "number" ? [was.a.selectionStart, was.a.selectionEnd] : null;
     body.innerHTML = L.start ? main() : home();
     if (L.start) { plan(); attach3d(); buildingMap(); facadeDraw(); roomDraw(); } else attachHist();
+    const now = [...body.querySelectorAll(SCROLLERS)];
+    if (now.length === scrolls.length && home0 === !L.start) now.forEach((el, i) => { if (el.className === scrolls[i][0]) el.scrollTop = scrolls[i][1]; });
+    if (was && !was.a.isConnected) {
+      const el = L.box.querySelector(was.sel);
+      if (el && !el.disabled) {
+        el.focus({preventScroll: true});
+        if (caret) try { el.setSelectionRange(...caret); } catch (_) { /* (a number box has no caret to put back) */ }
+      }
+    }
   }
 
   // ---------------------------------------------------------------- the ways to start, and the lots in the bin
@@ -210,10 +232,12 @@
   }
   function keep() {   // (resolves once every change asked for so far is kept)
     clearTimeout(keepT); keepT = 0;
-    if (!L.open || !L.start || !L.w || !anyBuilt()) return keepRun || Promise.resolve();
+    // (8.37: a lot already kept is kept again when it's emptied, by Clear, Erase or Undo; only a lot never kept is skipped)
+    if (!L.open || !L.start || !L.w || !anyBuilt() && !L.planId && !keepRun) return keepRun || Promise.resolve();
     // the lot as it is now, taken at once: a change made while one is being kept is sent after it even if the Lot
     // maker has closed or gone back to its start meanwhile (audit 20 Dec: it was dropped then)
     const {hood, ...lot} = ask();
+    lot.plan ||= planOut();   // (an empty plan: the kept lot has nothing built)
     keepNext = lot;
     keepRun ||= (async () => {
       const seq = L.seq;
@@ -339,13 +363,14 @@
       + `</div>`
       + `<h4>Floor plan picture</h4><div id="lmGuide">${guideText()}</div>`
       + `</aside>`
-      + `<section class="lm-plan">${steps()}${L.start === "building" ? buildingBox() : ""}${tools()}<canvas id="lmPlan" aria-label="Plan of the lot"></canvas>`
+      + `<section class="lm-plan">${steps()}${L.start === "building" ? buildingBox() : ""}${tools()}<canvas id="lmPlan" tabindex="0" aria-label="Plan of the lot"></canvas>`
       + `<p class="hint${L.note ? " sc-err" : ""}" id="lmPlanNote"${L.note ? ' role="alert"' : ""}>${esc(L.note || (L.w ? `${L.w} × ${L.d} tiles with the street. ${L.start === "plan" && L.step ? STEPS.find(x => x.key === L.step).hint : toolHint()}` : ""))}</p>${L.w ? view3dText() : ""}</section>`
       + `<aside class="lm-side lm-right"><h4>The lot so far</h4>`
       + `<dl class="lm-facts"><dt>Built</dt><dd id="lmBuilt">${built ? builtText(n) : "Nothing yet"}</dd><dt>Things placed</dt><dd id="lmThings">${esc(thingsText())}</dd>`
       + `<dt>Lot size</dt><dd>${L.w ? `${L.w} × ${L.d} tiles` : "Choose a size"}</dd>${L.w ? `<dt>To build on</dt><dd>${L.w} × ${L.d - STREET} tiles</dd>` : ""}`
       + `<dt title="Build mode's full prices; moving in may charge less">Build cost</dt><dd id="lmPrice">${esc(priceText())}</dd>`
       + `<dt>Walk check</dt><dd id="lmWalk">${esc(walkText())}</dd>`
+      + (adriftText() ? `<dt>Upstairs</dt><dd id="lmAdrift" class="sc-err">${esc(adriftText().replace(/^./, c => c.toUpperCase()))}</dd>` : "")
       + `<dt title="From the game's own houses; a warning, never a refusal">Room checks</dt><dd id="lmRoomChecks">${checksText()}</dd>`
       + `<dt>Game memory</dt><dd id="lmMem">${esc(memText())}</dd></dl>`
       + `<h4>In Studio</h4><p><button type="button" class="btn small" id="lmScene" title="Open Scene with this lot as the set"${L.w && anyBuilt() ? "" : " disabled"}>Use in a scene</button></p>`
@@ -487,6 +512,14 @@
     }
     g.stroke();
     thingsDraw(g, t);
+    if (L.level) {   // (8.37: what's upstairs over nothing, in red)
+      const {tiles, walls} = adrift();
+      g.fillStyle = "rgba(190,60,50,.45)";
+      for (const k of tiles) { const [x, y] = k.split(",").map(Number); g.fillRect(t + x * t, t + y * t, t, t); }
+      g.strokeStyle = "rgba(190,60,50,.95)"; g.beginPath();
+      for (const k of walls) { const [x, y, o] = k.split(","); g.moveTo(t + x * t, t + y * t); g.lineTo(t + (+x + (o === "h")) * t, t + (+y + (o === "v")) * t); }
+      g.stroke();
+    }
     for (const r of L.roofs) if (r[5] === L.level) roofDraw(g, t, r, "rgba(150,72,52,.32)", "rgba(120,52,36,.9)");
     if (drag && drag.tool === "wall") {
       const [p, q] = wallLine(drag);
@@ -596,6 +629,7 @@
     L.w = w; L.d = d; L.ground = new Set();
     L.up = [newStorey(), newStorey()]; L.level = 0; L.sup = null; L.roofs = []; L.things = []; L.hist = []; L.fut = []; L.note = ""; L.check = null;
     draw(); preview(); later3d();
+    if (L.planId && !carried) keepSoon();   // (8.37: a kept lot is kept again at its new size, cleared)
   }
 
   // ---------------------------------------------------------------- the builder (stage 3)
@@ -729,6 +763,8 @@
     const b = B.list?.find(x => x.id === B.pick);
     if (!b) return;
     if (anyBuilt() && !B.made && !confirm("Building it replaces the walls and rooms drawn so far. Go ahead?")) return;
+    // (8.37) Turn it builds it again: changes made since Build it are lost, so it asks first
+    if (B.made && B.madeAt && JSON.stringify(planNow()) !== B.madeAt && !confirm("Turning it builds it again, without the changes you've made since. Turn it anyway?")) return;
     B.busy = true; B.err = ""; draw();
     let r;
     const {outline, holes, levels, height, roof, kind} = b;
@@ -757,6 +793,7 @@
     L.level = 0; L.sup = null; L.check = null;
     if (!L.name) L.name = (b.name || "").replace(/[^ -~]/g, "").trim().slice(0, 40);
     if (!L.desc) L.desc = "Outline from OpenStreetMap: (c) OpenStreetMap contributors, ODbL.";
+    B.madeAt = JSON.stringify(planNow());
     draw(); later(); keepSoon();
   }
 
@@ -1064,6 +1101,7 @@
   const FRONT = {2: [-1, 0], 4: [0, -1], 6: [1, 0], 0: [0, 1]};    // (a thing's front, as a step on the plan)
   const TURN_NEXT = {4: 6, 6: 0, 0: 2, 2: 4};                      // (a quarter turn clockwise on the plan)
   const DIRECTIONS_OK = new Set([0, 2, 4, 6]);                     // (the game's four directions)
+  const FACES = {0: "Faces the street", 4: "Faces the back", 2: "Faces left", 6: "Faces right"};   // (8.37: the way the next thing faces, on the plan)
   const kindOf = t => (L.offer || []).find(r => r.key === t.key)?.kind || t.kind || "thing";
   const behind = (t) => { const [dx, dy] = FRONT[t.dir]; return [-dx, -dy]; };
   function wallKey(t) {   // (the wall a door or window is on: the edge of its tile behind it)
@@ -1089,7 +1127,8 @@
     const one = (L.offer || []).find(r => r.key === L.thingKey);
     return `<div class="lm-tools" role="toolbar" aria-label="Things">`
       + (L.offerErr ? errP(L.offerErr) : !L.offer ? say("Reading your game's own lots…") : !L.offer.length ? say("None of your game's own lots has things that fit this size of lot.") : sel
-        + `<button type="button" class="btn small" id="lmThingTurn" title="Turn it a quarter (R)"${one && one.kind === "thing" ? "" : " disabled"}>Turn</button>`)
+        + `<button type="button" class="btn small" id="lmThingTurn" title="Turn it a quarter (R)"${one && one.kind === "thing" ? "" : " disabled"}>Turn</button>`
+        + (one && one.kind === "thing" ? ` <span class="hint" id="lmThingFace" role="status">${FACES[L.thingDir] || ""}</span>` : ""))
       + `</div>`;
   }
   async function loadThings() {
@@ -1111,7 +1150,16 @@
     if (!okTile(x, y)) return upMsg("Things go on the tiles you can build on.", "Upstairs, things go over the ground floor's rooms.");
     if (L.level && !L.tiles.has(x + "," + y)) return "Upstairs, things go on a floor.";   // (the game's lots have none in mid-air: audit 20 Dec)
     if (takenAt(x, y, L.level)) return "Something's already on that tile.";
-    if (o.kind === "thing") { L.things.push({key: o.key, kind: o.kind, x, y, dir: L.thingDir, level: L.level}); return ""; }
+    if (o.kind === "thing") {   // (8.37: every tile a bigger thing takes is checked, not only the one clicked)
+      const t = {key: o.key, kind: o.kind, x, y, dir: L.thingDir, level: L.level}, tiles = thingTiles(t);
+      if (tiles.some(([i, j]) => !okTile(i, j) || L.level && !L.tiles.has(i + "," + j)))
+        return upMsg("That doesn't fit on the tiles you can build on there. Turn it, or click further in.", "Upstairs, all of it has to go on a floor. Turn it, or click further in.");
+      if (tiles.some(([i, j]) => takenAt(i, j, L.level))) return "Something's already where that would go.";
+      const has = new Set(tiles.map(([i, j]) => i + "," + j));
+      if (tiles.some(([i, j]) => has.has((i + 1) + "," + j) && L.segs.has(`${i + 1},${j},v`) || has.has(i + "," + (j + 1)) && L.segs.has(`${i},${j + 1},h`)))
+        return "That would go across a wall. Turn it, or put it on one side of the wall.";
+      L.things.push(t); return "";
+    }
     const fx = p[0] - x, fy = p[1] - y;   // (the nearest side of the tile with a wall on it)
     const sides = [[2, 1 - fx], [6, fx], [4, 1 - fy], [0, fy]].map(([dir, far]) => ({dir, far, t: {key: o.key, kind: o.kind, x, y, dir, level: L.level}}))
       .filter(s => L.segs.has(wallKey(s.t))).sort((a, b) => a.far - b.far);
@@ -1152,6 +1200,22 @@
     return out;
   }
   const held = k => (L.sup ||= supported()).has(k);
+  function adrift() {   // (8.37: upstairs floor tiles and walls left over nothing, after a ground-floor change)
+    const sup = supported(), u = L.up[1];
+    const tiles = [...u.tiles.keys()].filter(k => !sup.has(k));
+    const walls = [...u.segs.keys()].filter(k => {
+      if (L.up[0].segs.has(k)) return false;
+      const [x, y, o] = k.split(","), X = +x, Y = +y;
+      return !(o === "h" ? [[X, Y - 1], [X, Y]] : [[X - 1, Y], [X, Y]]).some(([i, j]) => sup.has(i + "," + j));
+    });
+    return {tiles, walls};
+  }
+  function adriftText() {
+    const {tiles, walls} = adrift();
+    if (!tiles.length && !walls.length) return "";
+    const what = [tiles.length ? plural(tiles.length, "floor tile", "floor tiles") : "", walls.length ? plural(walls.length, "wall", "walls") : ""].filter(Boolean).join(" and ");
+    return `${what} upstairs ${tiles.length + walls.length === 1 ? "is" : "are"} over nothing. Build under ${tiles.length + walls.length === 1 ? "it" : "them"}, or erase ${tiles.length + walls.length === 1 ? "it" : "them"}.`;
+  }
   function okTile(x, y) {
     const a = area();
     return !!a && x >= a[0] && x < a[2] && y >= a[1] && y < a[3] && !L.ground.has(x + "," + y) && (!L.level || held(x + "," + y));
@@ -1164,10 +1228,13 @@
     if (L.level && !L.up[0].segs.has(k) && !near.some(([i, j]) => held(i + "," + j))) return false;   // (upstairs: over a wall or a floor)
     return near.every(([i, j]) => i < a[0] || j < a[1] || i >= a[2] || j >= a[3] || !L.ground.has(i + "," + j));
   }
-  const save = () => JSON.stringify([L.up.map(u => [[...u.segs], [...u.tiles]]), L.roofs, L.things]);
+  // (8.37: with the storey it was on, so Undo and Redo show the storey they change)
+  const planNow = () => [L.up.map(u => [[...u.segs], [...u.tiles]]), L.roofs, L.things];
+  const save = () => JSON.stringify([...planNow(), L.level]);
   function restore(st) {
-    const [u, r, th] = JSON.parse(st);
+    const [u, r, th, lev] = JSON.parse(st);
     L.up = u.map(([s, t]) => ({segs: new Map(s), tiles: new Map(t)})); L.roofs = r || []; L.things = th || []; L.sup = null;
+    if (lev === 0 || lev === 1) L.level = lev;
   }
   function changed(before) {
     if (before === save()) return;
@@ -1220,11 +1287,13 @@
     for (const k of ks) if (!L.segs.has(k)) L.segs.set(k, [L.wall, L.wall]);
     return "";
   }
-  function addFloor([x0, y0, x1, y1]) {
-    let skipped = 0;
-    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) okTile(x, y) ? L.tiles.set(x + "," + y, L.floor) : skipped++;
-    return skipped ? upMsg("Floor goes only on the clear part of the plan; the rest was left.",
-                           "Upstairs, floor goes only over the ground floor's rooms or floors; the rest was left.") : "";
+  function addFloor([x0, y0, x1, y1]) {   // (8.37: a drag partly off the clear part keeps what was laid, {note, partial})
+    let skipped = 0, laid = 0;
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) okTile(x, y) ? (L.tiles.set(x + "," + y, L.floor), laid++) : skipped++;
+    if (!skipped) return "";
+    if (!laid) return upMsg("Floor goes only on the clear part of the plan.", "Upstairs, floor goes only over the ground floor's rooms or floors.");
+    return {partial: true, note: upMsg("Floor goes only on the clear part of the plan; the rest was left.",
+                                       "Upstairs, floor goes only over the ground floor's rooms or floors; the rest was left.")};
   }
   const ROOFS_MOST = 64;   // (lotwalls.ROOF_MOST)
   function addRoof([x0, y0, x1, y1]) {
@@ -1244,6 +1313,8 @@
       const [x, y, o] = k.split(","), X = +x, Y = +y, X1 = X + (o === "h"), Y1 = Y + (o === "v");
       if (X >= x0 && X1 <= x1 + 1 && Y >= y0 && Y1 <= y1 + 1) L.segs.delete(k);
     }
+    // (8.37) a door or window whose wall was erased goes with it, not left in mid-air
+    L.things = L.things.filter(t => t.level !== L.level || kindOf(t) === "thing" || L.segs.has(wallKey(t)));
     return "";
   }
   function regions(segs = L.segs) {   // ({tile: region}, the region that reaches the edge): tiles joined across sides with no wall
@@ -1348,7 +1419,11 @@
   function down(e) {
     if (e.button !== 0 || !L.w || L.busy) return;
     const p = at(e);
-    if (G.picks && G.picks.length < 2) { G.picks.push(p); return draw(); }
+    if (G.picks) {   // (8.37: while Mark a length waits, a click moves the nearer end; it never draws)
+      if (G.picks.length < 2) G.picks.push(p);
+      else { const d = q => Math.hypot(q[0] - p[0], q[1] - p[1]); G.picks[d(G.picks[0]) <= d(G.picks[1]) ? 0 : 1] = p; }
+      return draw();
+    }
     if (L.tool === "paint") { const before = save(); L.note = paint(p); return L.note ? draw() : changed(before); }
     if (L.tool === "things") { const before = save(); L.note = addThing(p); return L.note ? draw() : changed(before); }
     L.drag = {tool: L.tool, from: p, now: p};
@@ -1357,6 +1432,7 @@
   }
   function move(e) {
     if (!L.drag) return;
+    if (e.pointerType === "mouse" && e.buttons === 0) { L.drag = null; return plan(); }   // (8.37: let go outside the window: the drag ends)
     const was = L.drag.now;
     L.drag.now = at(e);
     if (L.drag.tool === "move" && G.img) { G.x += L.drag.now[0] - was[0]; G.y += L.drag.now[1] - was[1]; }
@@ -1369,9 +1445,11 @@
     L.drag = null; d.now = at(e);
     const before = save();
     if (d.tool === "move") return draw();
-    L.note = d.tool === "room" ? addRoom(rect(d)) : d.tool === "wall" ? addWall(...wallLine(d))
+    const r = d.tool === "room" ? addRoom(rect(d)) : d.tool === "wall" ? addWall(...wallLine(d))
       : d.tool === "floor" ? addFloor(rect(d)) : d.tool === "roof" ? addRoof(rect(d)) : d.tool === "erase" ? erase(rect(d)) : "";
-    if (L.note) { restore(before); return draw(); }
+    L.note = typeof r === "string" ? r : r.note;
+    if (L.note && !r.partial) { restore(before); return draw(); }
+    if (before === save()) return draw();
     changed(before);
   }
   // ---------------------------------------------------------------- the floor plan guide (stage 3)
@@ -1800,8 +1878,10 @@
   function step(back) {
     const from = back ? L.hist : L.fut, to = back ? L.fut : L.hist;
     if (!from.length) return;
-    to.push(save()); restore(from.pop());
-    L.check = null; L.note = ""; draw(); later();
+    const st = from.pop(), lev = JSON.parse(st)[3];   // (8.37: both ways go to the storey the change was on)
+    if (lev === 0 || lev === 1) L.level = lev;
+    to.push(save()); restore(st);
+    L.check = null; L.note = ""; draw(); later(); keepSoon();   // (8.37: an undo is kept like any other change)
   }
   function wire(box) {
     box.addEventListener("click", e => {
@@ -1897,11 +1977,12 @@
         close();
         return Studio.scene({madeLot: made});
       }
-      if (t.id === "lmThingTurn") { L.thingDir = TURN_NEXT[L.thingDir]; return; }
+      if (t.id === "lmThingTurn") { L.thingDir = TURN_NEXT[L.thingDir]; return draw(); }   // (8.37: shown at once)
       if (t.id === "lmRoomTurn") { [L.rw, L.rd] = [L.rd, L.rw]; L.roomSize = "own"; return draw(); }
       if (t.id === "lmClear") { const before = save(); L.up = [newStorey(), newStorey()]; L.sup = null; L.roofs = []; L.things = []; L.note = ""; return changed(before); }
     });
-    box.addEventListener("pointerdown", e => { if (e.target.id === "lmPlan") down(e); else if (e.target.id === "lmBldMap") buildingAt(e); else if (e.target.id === "lmFacPhoto" || e.target.id === "lmFacFlat") facadeDown(e); else if (e.target.id === "lmRoomPhoto" && !R.busy) roomPick(e); });
+    // (8.37) the plan takes the keyboard when clicked, so Ctrl+Z, Ctrl+Y and R (turn) work straight after drawing
+    box.addEventListener("pointerdown", e => { if (e.target.id === "lmPlan") { e.target.focus({preventScroll: true}); down(e); } else if (e.target.id === "lmBldMap") buildingAt(e); else if (e.target.id === "lmFacPhoto" || e.target.id === "lmFacFlat") facadeDown(e); else if (e.target.id === "lmRoomPhoto" && !R.busy) roomPick(e); });
     box.addEventListener("pointermove", e => { if (L.drag) move(e); else if (F.drag) facadeMove(e); });
     box.addEventListener("pointerup", e => { if (L.drag) up(e); else if (F.drag) facadeUp(e); });
     box.addEventListener("pointercancel", () => { if (L.drag) { L.drag = null; plan(); } });
@@ -1969,21 +2050,41 @@
       if (e.target.id === "lmName") { L.name = e.target.value; L.check = null; $l("#lmWhat").textContent = L.name || "A new lot"; keepSoon(); }
       if (e.target.id === "lmDesc") { L.desc = e.target.value; L.check = null; keepSoon(); }
     });
-    box.addEventListener("keydown", e => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        if (L.drag) { L.drag = null; plan(); }
-        else if (e.target.matches?.(TYPING)) e.target.blur();   // (8.35: out of the box, not the whole Lot maker)
-        else close();
-        return;
-      }
-      if (e.key === "Enter" && e.target.id === "lmBldPlace") { e.preventDefault(); $l("#lmBldFind")?.click(); return; }
-      if (e.key.toLowerCase() === "r" && L.tool === "things" && !e.ctrlKey && !e.metaKey && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) { L.thingDir = TURN_NEXT[L.thingDir]; return; }
-      if ((e.ctrlKey || e.metaKey) && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && L.start) {
-        if (e.key.toLowerCase() === "z") { e.preventDefault(); step(!e.shiftKey); }
-        else if (e.key.toLowerCase() === "y") { e.preventDefault(); step(false); }
-      }
-    });
+    box.addEventListener("keydown", keys);
+  }
+  // (8.37) Tab and Shift+Tab go round the Lot maker, not the page or the Map behind it
+  function trapTab(e) {
+    const items = [...L.box.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+      .filter(el => el.getClientRects().length && !el.closest("[hidden], [inert]"));
+    if (!items.length) return;
+    const first = items[0], last = items[items.length - 1], at = document.activeElement;
+    if (!L.box.contains(at)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+    else if (e.shiftKey && at === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
+  }
+  // (8.37) a key pressed with the keyboard nowhere (after a click on empty space): the Lot maker's, as Scene's outside
+  const outsideKeys = e => {
+    if (!L.open || L.box?.contains(e.target) || e.target !== document.body && e.target !== document.documentElement) return;
+    if (document.querySelector("#ask")?.open) return;
+    keys(e);
+  };
+  // (8.37, MK2) the browser's own undo stays only in boxes being typed in; after a list, slider or tick box, Ctrl+Z is the plan's
+  const TEXT_UNDO = "textarea, input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=color]):not([type=file]):not([type=button]):not([type=submit])";
+  function keys(e) {
+    if (e.key === "Tab") return trapTab(e);
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if (L.drag) { L.drag = null; plan(); }
+      else if (e.target.matches?.(TYPING)) e.target.blur();   // (8.35: out of the box, not the whole Lot maker)
+      else close();
+      return;
+    }
+    if (e.key === "Enter" && e.target.id === "lmBldPlace") { e.preventDefault(); $l("#lmBldFind")?.click(); return; }
+    if (e.key.toLowerCase() === "r" && L.tool === "things" && !e.ctrlKey && !e.metaKey && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) { L.thingDir = TURN_NEXT[L.thingDir]; return draw(); }
+    if ((e.ctrlKey || e.metaKey) && !e.target.matches?.(TEXT_UNDO) && L.start) {
+      if (e.key.toLowerCase() === "z") { e.preventDefault(); step(!e.shiftKey); }
+      else if (e.key.toLowerCase() === "y") { e.preventDefault(); step(false); }
+    }
   }
 
   // ---------------------------------------------------------------- open and close
@@ -2025,6 +2126,7 @@
     draw();
     L.box.querySelector("#lmClose").focus();
     addEventListener("resize", onResize);
+    document.addEventListener("keydown", outsideKeys, true);
     await load();
     // (Phase 7, awareness map) from the Map's lot panel or a crash: straight to Lot check, or to one lot's history
     if (L.open && !L.err && (opts.check || opts.history)) {
@@ -2042,6 +2144,7 @@
     if (keepT) keep();   // (a change still waiting to be kept: kept now, as the Lot maker closes)
     L.open = false; L.seq++;
     removeEventListener("resize", onResize);
+    document.removeEventListener("keydown", outsideKeys, true);
     V3.gen++; V3.view?.close?.(); V3.view = null; V3.cv = null; V3.on = false;
     closeHistView(); Object.assign(HI, {lot: null, versions: null, cv: null, pics: {}});
     Object.assign(FAM, {sims: null, pick: {}, err: "", done: null, busy: false});
