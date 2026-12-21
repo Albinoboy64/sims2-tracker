@@ -1099,11 +1099,14 @@
       await until(() => q("#scAddPhoto"), "A Sim from a photo in Add…");
       q("#scAddPhoto").click();
       await until(() => q("#scPhFile") && q("#scPhSex"), "Choose a photo and Sex");
-      ok(/Unless you keep the photo/.test(q("#scDialog").textContent), "says the photo isn't kept unless asked");
+      ok(/The photos stay on this PC\. Untick it/.test(q("#scDialog").textContent), "says where the photos are kept, and how not to");
       eq(qa("#scPhSteps [data-ph-step]").map(b => b.textContent.replace(/^\d+\s*/, "")), ["Photo", "Face", "Hair and clothes", "Save", "In the game"], "the steps across the top (Part 7)");
       eq(q("#scPhSteps [aria-current=step]")?.dataset.phStep, "photo", "on the first step");
       ok(/Your photo shows here/.test(q("#scPhPhotoBox").textContent) && /Their Sim shows here/.test(q("#scPhSimBox").textContent), "the empty boxes say what shows there");
-      ok(q("#scPhKeepRow").hidden && !q("#scPhKeep").checked, "Keep the photo: off, and shown once there's a photo");   // (0.49)
+      ok(q("#scPhKeepRow").hidden && q("#scPhKeep").checked, "(8.41) Keep the photos: on, and shown once there's a photo");
+      const tick = on => { q("#scPhKeep").checked = on; q("#scPhKeep").dispatchEvent(new Event("change", {bubbles: true})); };
+      try { tick(false); eq(store.get("scPhKeep", true), false, "unticking it is remembered for the next Sim"); } finally { tick(true); }
+      eq(store.get("scPhKeep", true), true, "and ticking it again");
       eq([...q("#scPhAge").options].map(o => o.value), ["Child", "Teen", "Adult", "Elder"], "Age offers the ages a photo can show");   // (0.67, B11)
       eq(q("#scPhAge").value, "Adult", "Age starts at Adult");
       eq([StudioScene.sliderLabel("uumodnosesmallbig"), StudioScene.sliderLabel("uumodchkbonesupdown"), StudioScene.sliderLabel("uumodmouthlipthickthinu")],

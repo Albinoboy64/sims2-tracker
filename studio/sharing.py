@@ -215,6 +215,7 @@ def _strip_photo(entries, pid):
     for x in rows:
         if x.get("id") == pid:
             x.pop("photo", None)
+            x.pop("photos", None)   # (the other angles too: they never go)
     entries["photosims.json"] = _dumps(rows)
 
 

@@ -1158,7 +1158,7 @@ Create parts) fill the window.
   the dialog's face preview doesn't show clothes. Ours, a guide: colour and cover only, not pattern or cut. Tried on
   the owner's test photo (black lace, long sleeves: a black gothic dress, a black suit, a brown frilled jacket).
 
-- **0.49** (from the plan: photo Sims, "Keep the photo", off by default): once a photo is chosen, A Sim from a photo
+- **0.49** (from the plan: photo Sims, "Keep the photo", off by default until 8.41, now on, with the last choice remembered): once a photo is chosen, A Sim from a photo
   shows Keep the photo with them. Ticked, Save sends the photo (as the dialog holds it, 1280 pixels at most, as a
   JPEG) to Studio's pictures (`<data>\studio\pictures`, never the game) and the photo Sim names it (`photo`); tidying
   and Clear leave it while they do. Changing them later shows the photo again and finds its face, so How closely to

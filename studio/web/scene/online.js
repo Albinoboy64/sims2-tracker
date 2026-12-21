@@ -244,6 +244,7 @@
   function photoDialog(edit = null) {
     const ph = {run: 0, sexTouched: !!edit, accOn: PH.accOn ?? (edit ? !!Object.keys(edit.acc || {}).length : undefined), sims: PH.simsStyle ?? !!edit?.sims, age: edit?.age || "Adult", spec: edit ? {...edit, fit: {...edit.fit}} : null, L: null, cv: null, strength: edit?.strength || 1.5, raw: null, id: edit?.id || null, n: 0, more: [], moreN: 0};   // (1.5, the default: the photo as it is (0.62: fitNow draws and adjusts until the Sim matches); first, because the face model sees only about half a face's shape)
     if (ph.id) ph.saved = photoKey(ph);   // (8.38: as opened)
+    ph.keep = ph.savedKeep = edit ? !!edit.photo : store.get("scPhKeep", true);   // (8.41: kept unless the player unticks it, which is remembered)
     PH.open = ph;   // (the bench reads the whole fit from here: the dialog shows one slider group, in steps of 5)
     ph.goGame = !!PH.goGame; PH.goGame = false;
     // (Part 7) the steps across the top, each a button to its part; the current one marked
@@ -255,10 +256,11 @@
         + field("Sex", `<select id="scPhSex"><option value="f">Female</option><option value="m">Male</option></select>`)
         + field("Age", `<select id="scPhAge" title="The age the photo shows">${PHOTO_AGES.map(a => `<option${a === "Adult" ? " selected" : ""}>${a}</option>`).join("")}</select>`) + `</div>`
         + `<input type="file" id="scPhIn" accept="image/png, image/jpeg, image/webp, .jpg, .jpeg, .png, .webp, .heic, .heif" hidden>`)
+      + (edit && !edit.photo ? `<div id="scPhAgain"><button type="button" class="btn small" id="scPhAgainGo">Add their photo again…</button><p class="hint">Their photo wasn't kept. Adding it again leaves their face as it is.</p><input type="file" id="scPhAgainIn" accept="image/png, image/jpeg, image/webp, .jpg, .jpeg, .png, .webp" hidden></div>` : "")
       + `<div class="sc-phbox" id="scPhPhotoBox"${edit ? " hidden" : ""}><canvas id="scPhPhoto" aria-label="The photo"></canvas><p class="sc-phempty">Your photo shows here<small>A clear photo, face on, works best. Or drop one here. A second one from the side helps a lot.</small></p></div>`
       + `<div id="scPhMore"></div>`
-      + `<label class="sc-check" id="scPhKeepRow"${edit?.photo ? "" : " hidden"}><input type="checkbox" id="scPhKeep"${edit?.photo ? " checked" : ""}> Keep the photos with them, to change them from these later</label>`
-      + (edit ? "" : `<p class="hint">Unless you keep the photos, only the face's slider amounts and colours are kept.</p>`)
+      + `<label class="sc-check" id="scPhKeepRow"${edit?.photo ? "" : " hidden"}><input type="checkbox" id="scPhKeep"${(edit ? edit.photo : store.get("scPhKeep", true)) ? " checked" : ""}> Keep the photos with them, to change them from these later</label>`
+      + (edit ? "" : `<p class="hint">The photos stay on this PC. Untick it to keep only the face's slider amounts and colours.</p>`)
       + `</div><div class="sc-ph2-view">`
       + `<div class="sc-phbox sc-ph3dbox" id="scPhSimBox"><canvas id="scPh3d" tabindex="0" aria-label="Their Sim: drag, or use the arrow keys, to turn them"></canvas><canvas id="scPhSim" hidden></canvas>`
       + `<p class="sc-phempty">Their Sim shows here<small>It's made from the photo in about half a minute.</small></p><div class="sc-ph3dwait" id="scPhWait" role="status" hidden></div></div>`
@@ -277,6 +279,11 @@
         box.querySelectorAll("[data-ph-step]").forEach((b, n) => { b.classList.toggle("on", n === at); b.classList.toggle("done", n < at); if (n === at) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current"); });
       };
       steps();
+      box.querySelector("#scPhKeep").addEventListener("change", e => {
+        ph.keep = e.target.checked;
+        if (!edit) store.set("scPhKeep", ph.keep);
+        mainBtn(); steps();
+      });
       box.querySelector("#scPhSteps").addEventListener("click", e => {
         const k = e.target.closest("[data-ph-step]")?.dataset.phStep;
         if ((k === "face" || k === "wear") && ph.spec && ph.tab !== k) { ph.tab = k; settings(); }   // (13 Dec 2026: its tab opened)
@@ -1605,7 +1612,7 @@
               const data = await new Promise((ok, no) => { const rd = new FileReader(); rd.onload = () => ok(String(rd.result).split(",")[1] || ""); rd.onerror = () => no(new Error("the photo couldn't be read")); rd.readAsDataURL(blob); });
               sp.photo = (await api("/api/studio/picture", {data})).id || "";
               ph.kept = ph.src;
-            } catch (er) { return toast(`Couldn't keep the photo: ${why(er)}. Try again, or untick Keep the photo.`, true); }
+            } catch (er) { return toast(`Couldn't keep the photo: ${why(er)}. Try again, or untick Keep the photos.`, true); }
           }
           if (!keep) delete sp.photos;
           else {   // (13 Dec 2026) the other photos too, each sent once
@@ -1627,7 +1634,7 @@
           const sent = photoKey(ph);   // (8.38: what's being saved; anything changed while it's on its way is still unsaved)
           try { got = await api("/api/studio/photosim", {sim: photoSent(ph), id: ph.id}); }   // (Phase 2: custom skin, colours and make-up; the photo's colours)   // (0.70c: glasses and jewellery, when ticked; 0.72: the body shape)
           catch (er) { return toast(`Couldn't save them: ${why(er)}. Try again.`, true); }
-          ph.saved = sent;
+          ph.saved = sent; ph.savedKeep = keep;
           box.querySelector("#scPhLeave")?.remove();   // (Close without saving? is answered)
           await photoSims(true);
           if (ph.id) {   // (changed: everyone in the scene who is them drawn again; the box stays, for In the game)
@@ -1648,6 +1655,53 @@
           } finally { ph.saving = false; }
         }
       });
+      // a changed Sim's photo, on show again: its face found, and their other photos (0.49; its own function from 8.41)
+      const readKept = async src => {
+        try {
+          waitText(prog, "Finding the face in the photo…");
+          const faces = await findFaces(src);
+          if (!box.isConnected || ph.src !== src) return;
+          ph.faces = faces; ph.pick = Math.min(edit.pick || 0, Math.max(0, faces.length - 1));
+          ph.L = faces[ph.pick]?.L || null;
+          if (ph.L) { try { const c = await photoColours(src, ph.L); ph.codes = c.codes; ph.look = {...c.look, ...(edit.look?.hair ? {hair: edit.look.hair} : {})}; } catch {} }   // (0.77: the photo's colours, for a recolour in them)
+          if (!box.isConnected || ph.src !== src) return;
+          for (const k of edit.photos || []) {   // (13 Dec 2026: their other kept photos)
+            try {
+              const r2 = await fetch(`/api/studio/picture?id=${k.photo}`);
+              if (!r2.ok) continue;
+              const bm = await createImageBitmap(await r2.blob()), c2 = document.createElement("canvas");
+              c2.width = bm.width; c2.height = bm.height; c2.getContext("2d").drawImage(bm, 0, 0); bm.close?.();
+              const L2 = k.kind === "back" ? null : (await findFaces(c2))[0]?.L || null;
+              const m2 = {key: `m${++ph.moreN}`, src: c2, name: `${ANGLE_KINDS.find(a => a[0] === k.kind)?.[1] || "Other"} photo`, L: L2, yaw: L2 ? faceYaw(L2) : 0, kind: L2 || k.kind === "back" ? k.kind : "back", pic: k.photo};
+              m2.q = await photoQuality(m2).catch(() => null);
+              ph.more.push(m2);
+            } catch {}
+            if (!box.isConnected || ph.src !== src) return;
+          }
+          drawFaces(); photosHtml(); settings();
+          prog.textContent = ph.L ? "Their photos, as kept. Change anything in the settings." : "Their photo, as kept; the face model couldn't find the face in it again.";
+        } catch (er) { if (box.isConnected && ph.src === src) { drawFaces(); prog.textContent = `Their photo, as kept. Couldn't find the face in it: ${why(er, "the face model didn't start")}. Try again later.`; } }
+      };
+      // (8.41) a Sim made before photos were kept: their photo given back, with the face left as it was saved
+      box.querySelector("#scPhAgainGo")?.addEventListener("click", () => box.querySelector("#scPhAgainIn").click());
+      box.querySelector("#scPhAgainIn")?.addEventListener("change", async e => {
+        const f = e.target.files[0]; e.target.value = "";
+        if (!f) return;
+        if (f.size > 25e6) return toast("Couldn't use that photo: it's bigger than 25 MB. Try a smaller one.", true);
+        let bmp;
+        try { bmp = await createImageBitmap(f, {imageOrientation: "from-image"}); } catch { return toast("Couldn't use that photo: this window can't open it. Try a JPEG or PNG.", true); }
+        if (!box.isConnected) return bmp.close?.();
+        const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height)), cv = box.querySelector("#scPhPhoto"), src = document.createElement("canvas");
+        src.width = cv.width = Math.round(bmp.width * k); src.height = cv.height = Math.round(bmp.height * k);
+        src.getContext("2d").drawImage(bmp, 0, 0, src.width, src.height); bmp.close?.();
+        cv.getContext("2d").drawImage(src, 0, 0);
+        ph.src = src; ph.cv = cv; cv.hidden = false; cv.parentElement.hidden = false;
+        box.querySelector("#scPhKeepRow").hidden = false; box.querySelector("#scPhKeep").checked = ph.keep = true;
+        box.querySelector("#scPhAgain").hidden = true;
+        mainBtn(); steps();
+        await readKept(src);
+        if (box.isConnected && ph.src === src && ph.L) prog.textContent = "Their photo is back. Save to keep it with them.";
+      });
       (async () => {   // (the sliders' names, from the game's own face basis, once)
         if (!S.photoSliders) { const got = await api(`/api/studio/photo/sliders.json`).catch(() => null); if (Object.keys(got?.sliders || {}).length) S.photoSliders = got.sliders; }
         if (edit) { try { await headMap(edit.sex, ph.age); } catch {} settings(); show(); }
@@ -1663,33 +1717,10 @@
             if (!box.isConnected) return;
             ph.src = src; ph.cv = cv; ph.kept = src; cv.hidden = false; cv.parentElement.hidden = false;
           } catch {   // (it's gone: not kept again unless another photo is chosen)
-            if (box.isConnected) { prog.textContent = "Their kept photo isn't there any more."; ph.spec.photo = ""; box.querySelector("#scPhKeep").checked = false; box.querySelector("#scPhKeepRow").hidden = true; }
+            if (box.isConnected) { prog.textContent = "Their kept photo isn't there any more."; ph.spec.photo = ""; ph.keep = ph.savedKeep = false; box.querySelector("#scPhKeep").checked = false; box.querySelector("#scPhKeepRow").hidden = true; }
             return;
           }
-          try {
-            waitText(prog, "Finding the face in the photo…");
-            const faces = await findFaces(src);
-            if (!box.isConnected || ph.src !== src) return;
-            ph.faces = faces; ph.pick = Math.min(edit.pick || 0, Math.max(0, faces.length - 1));
-            ph.L = faces[ph.pick]?.L || null;
-            if (ph.L) { try { const c = await photoColours(src, ph.L); ph.codes = c.codes; ph.look = {...c.look, ...(edit.look?.hair ? {hair: edit.look.hair} : {})}; } catch {} }   // (0.77: the photo's colours, for a recolour in them)
-            if (!box.isConnected || ph.src !== src) return;
-            for (const k of edit.photos || []) {   // (13 Dec 2026: their other kept photos)
-              try {
-                const r2 = await fetch(`/api/studio/picture?id=${k.photo}`);
-                if (!r2.ok) continue;
-                const bm = await createImageBitmap(await r2.blob()), c2 = document.createElement("canvas");
-                c2.width = bm.width; c2.height = bm.height; c2.getContext("2d").drawImage(bm, 0, 0); bm.close?.();
-                const L2 = k.kind === "back" ? null : (await findFaces(c2))[0]?.L || null;
-                const m2 = {key: `m${++ph.moreN}`, src: c2, name: `${ANGLE_KINDS.find(a => a[0] === k.kind)?.[1] || "Other"} photo`, L: L2, yaw: L2 ? faceYaw(L2) : 0, kind: L2 || k.kind === "back" ? k.kind : "back", pic: k.photo};
-                m2.q = await photoQuality(m2).catch(() => null);
-                ph.more.push(m2);
-              } catch {}
-              if (!box.isConnected || ph.src !== src) return;
-            }
-            drawFaces(); photosHtml(); settings();
-            prog.textContent = ph.L ? "Their photos, as kept. Change anything in the settings." : "Their photo, as kept; the face model couldn't find the face in it again.";
-          } catch (er) { if (box.isConnected && ph.src === src) { drawFaces(); prog.textContent = `Their photo, as kept. Couldn't find the face in it: ${why(er, "the face model didn't start")}. Try again later.`; } }
+          await readKept(src);
         }
       })();
     });

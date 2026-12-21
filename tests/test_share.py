@@ -221,6 +221,7 @@ class SharingTests(unittest.TestCase):
             self.assertNotIn("pictures/%s.jpg" % self.pic, s.files)
             rows = s.json("photosims.json")
             self.assertNotIn("photo", rows[0])
+            self.assertNotIn("photos", rows[0])
             self.assertEqual(rows[0]["name"], "Dolma")
         self.assertIn("Dolma's kept photo", got["left_out"][0])
 

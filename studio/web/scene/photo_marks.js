@@ -1109,7 +1109,7 @@
     const sent = photoSent(ph);
     return JSON.stringify(PHOTO_KEEP_KEYS.map(k => tidy(sent[k]) ?? null).map(v => v === "" || (v && typeof v === "object" && !Object.keys(v).length) ? null : v));
   };
-  const photoUnsaved = ph => !!ph.id && !!ph.spec && ph.saved !== photoKey(ph);
+  const photoUnsaved = ph => !!ph.id && !!ph.spec && (ph.saved !== photoKey(ph) || ph.keep !== ph.savedKeep);   // (8.41: Keep the photos changed counts too)
   function photoGameHtml(ph) {
     const g = ph.game;
     if (!g) return "";
@@ -1118,7 +1118,7 @@
     const steps = [
       ph.spec?.style ? "Check their hairstyle and clothes above, and Save any change."
         : ph.L ? "Choose a hairstyle above with Find the closest to the photo, then Save. Without one they get the hairstyle Studio shows them in."
-        : "No hairstyle is chosen, so they get the hairstyle Studio shows them in. To choose one, make them again from the photo with Keep the photo ticked.",
+        : "No hairstyle is chosen, so they get the hairstyle Studio shows them in. To choose one, press Add their photo again… at the top, then Find the closest to the photo, and Save.",
       "Close The Sims 2, then press Put in the game below.",
       `In the game, open Create-a-Family and add a Sim. Make them ${/^[AE]/.test(age) ? "an" : "a"} ${ageWord} ${who}: the Sim Bin only lists Sims of the age and sex you've chosen.`,
       "Press the Sim Bin button at the top of the first panel. In its first tab they come first, with a star: pick them and press the tick.",
