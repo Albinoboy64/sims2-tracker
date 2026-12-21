@@ -256,9 +256,10 @@
     <button class="x" type="button" id="mapClose" aria-label="Close" title="Close (Esc)">×</button>
   </div>
   <div class="map-main">
-    <div class="map-stage" id="mapStage" tabindex="0" aria-label="Map. Drag or use the arrow keys to move, + and − to zoom. Every lot is listed beside the map.">
+    <div class="map-stage" id="mapStage" tabindex="0" aria-label="Map. Drag or use the arrow keys to move, + and − to zoom, Home or F for the whole map. Every lot is listed beside the map.">
       <div class="map-inner" id="mapInner"><canvas id="mapCanvas" width="1024" height="1024"></canvas><svg id="mapSvg" viewBox="0 0 1024 1024"></svg></div>
-      <div class="map-tools"><button id="mapIn" aria-label="Zoom in" title="Zoom in (+)">+</button><button id="mapOut" aria-label="Zoom out" title="Zoom out (−)">−</button><button id="mapFit" aria-label="Show the whole map" title="Whole map (0)">⤢</button></div>
+      <div class="map-tools"><button id="mapIn" aria-label="Zoom in" title="Zoom in (+)">+</button><button id="mapOut" aria-label="Zoom out" title="Zoom out (−)">−</button><button id="mapFit" aria-label="Show the whole map" title="Whole map (Home or F)">⤢</button></div>
+      <p class="map-keys" id="mapKeys" aria-hidden="true">Drag to move · wheel or + − to zoom · arrows move · Home or F shows it all</p>
       <div class="map-legend" id="mapLegend"></div>
     </div>
     <aside class="map-side" id="mapSide"></aside><div class="sr" id="mapSay" role="status" aria-live="polite"></div>
@@ -300,6 +301,8 @@
 <!-- include page/sim_page.js -->
 <!-- include page/rotation_legacy.js -->
 <!-- include page/stats_updates.js -->
+<!-- include page/keys_rule.js -->
+<!-- include page/view_keys.js -->
 <!-- include page/frame.js -->
 <!-- include page/start.js -->
 </script>

@@ -638,7 +638,7 @@
     // (8.37, item 46) every key and the mouse, in groups; Shift always means finer and Ctrl adds to the selection
     const rows = [
       ["", "Everywhere"], ["Ctrl+Z", "Undo"], ["Ctrl+Y or Ctrl+Shift+Z", "Redo"], ["Ctrl+S", "Save scene"], ["V, P, L", "Select, Pose, Look"],
-      ["Esc", "Close a box or menu, clear the selection, then close Scene"], ["?", "This list"],
+      ["Esc", "Close a box or menu, then clear the selection (× closes Scene)"], ["?", "This list"],
       ["", "The mouse"], ["Click", "Select what's under the pointer"], ["Ctrl+click", "Add to or take from the selection"],
       ["Drag", "Move what's selected (Select), or look round from empty floor"], ["Ctrl+drag on empty floor", "Select everything inside a box"],
       ["Right-drag or middle-drag", "Slide the view"], ["Right-click", "A menu of what you can do here"], ["Wheel", "Zoom"],
@@ -646,7 +646,7 @@
       ["", "What's selected (Select)"], ["Arrow keys", "Nudge it (Shift: finer)"], ["R", "Turn it 45° (Shift: 5°)"],
       ["Page Up and Page Down", "Raise and lower it (Shift: finer)"], ["Ctrl+D", "Copy the furniture selected"], ["Ctrl+A", "Select everything"],
       ["Delete", "Remove what's selected from the scene"],
-      ["", "The view (nothing selected)"], ["Arrow keys or W A S D", "Slide the view"], ["Q and E", "Turn the view"], ["Page Up and Page Down", "Tilt the view"],
+      ["", "The view (nothing selected)"], ["← and → or Q and E", "Turn the view"], ["↑ and ↓ or Page Up and Page Down", "Tilt the view"], ["W A S D", "Slide the view"],
       ["+ and −", "Zoom"], ["F", "Fit everyone in"], ["Home", "Back to the starting view"], ["Space", "Stop an interaction that's playing"],
       ["", "Posing"], ["Click the body (Pose)", "Choose the joint there: drag its rings, or the ball inside"],
       ["Arrow keys, [ and ]", "Turn the chosen joint (Shift: 1°); R puts it back"], ["Shift while dragging a ring or handle", "Finer"], ["Alt while dragging a ring", "Turn in 15° steps"],
@@ -661,8 +661,6 @@
       // (0.25) what Studio keeps in the tracker's data folder, with Clear for what's safe to let go
       const mb = n => n < 1e6 ? `${(n > 0 ? Math.max(1, Math.round(n / 1e3)) : 0).toLocaleString("en-GB")} KB` : `${(n / 1e6).toLocaleString("en-GB", {maximumFractionDigits: 1})} MB`;
       const CLEARS = {removed: "Clear", pictures: "Clear unused", videos: "Clear"};
-      const unsure = b => { clearTimeout(b.unsure); if (b.dataset.sure) { delete b.dataset.sure; b.textContent = CLEARS[b.dataset.scClear]; } };
-      box.querySelector(".sc-about").addEventListener("toggle", e => { if (!e.target.open) box.querySelectorAll("[data-sc-clear]").forEach(unsure); });
       const disk = u => {
         const el = box.querySelector("#scDisk");
         if (!el || !u?.parts) return;
@@ -671,13 +669,11 @@
           + `</tbody></table><p class="hint">They're in the tracker's data folder; nothing here is in the game.</p>`;
         el.querySelectorAll("[data-sc-clear]").forEach(b => b.onclick = async () => {
           const what = b.dataset.scClear;
-          // (deleted scenes go for good: a second click says so first)
-          if (what === "removed" && !b.dataset.sure) {
-            b.dataset.sure = "1"; b.textContent = "Clear for good? They can't be put back";
-            b.unsure = setTimeout(() => unsure(b), 5000);   // (8.35: not left armed)
-            return;
-          }
-          clearTimeout(b.unsure);
+          // (8.37, item 51: none of these can be undone, so each asks first, saying what goes for good)
+          const Q = {removed: ["Clear what you removed?", "Removed scenes, poses, Sims and music videos go for good. They can't be put back."],
+                     pictures: ["Clear unused pictures?", "Pictures no scene, Undo or kept picture uses go for good. They can't be put back."],
+                     videos: ["Clear downloaded videos?", "Videos fetched for copying dances go for good. Copied moves stay. They can't be put back."]}[what];
+          if (Q && !await ask({title: Q[0], html: `<p>${Q[1]}</p>`, ok: "Clear for good", danger: true})) return;
           b.disabled = true;
           // (pictures: the scene as it is now is kept first, and anything the scene or its Undo names stays)
           let keep = [];
@@ -714,7 +710,7 @@
       if (S.joint && gizmoJoint()) { S.joint = ""; $("#scCv")?.focus({preventScroll: true}); return sideAndTop(); }
       if (S.sel.length) { S.sel = []; return sideAndTop(); }
       if (S.lotSel != null) { S.lotSel = null; lotMark(); return sideAndTop(); }   // (8.37: a thing on the lot lets go too)
-      return close();
+      return;   // (8.37, item 51: Esc steps back and never closes Scene; its × does)
     }
     if (dlg) return;
     if ((e.ctrlKey || e.metaKey) && !typing) {
@@ -746,8 +742,9 @@
       if (e.key === "PageUp" || e.key === "PageDown") { e.preventDefault(); return raiseSel(e.key === "PageUp", e.shiftKey); }
     }
     const stp = 40;
-    const act2 = {ArrowLeft: () => panBy(stp, 0), a: () => panBy(stp, 0), ArrowRight: () => panBy(-stp, 0), d: () => panBy(-stp, 0),
-                  ArrowUp: () => panBy(0, stp), w: () => panBy(0, stp), ArrowDown: () => panBy(0, -stp), s: () => panBy(0, -stp),
+    // (8.37, item 52: the arrows turn and tilt the view, as in every 3D view; W A S D still slide it)
+    const act2 = {ArrowLeft: () => viewTo(cam().yaw - 0.15), a: () => panBy(stp, 0), ArrowRight: () => viewTo(cam().yaw + 0.15), d: () => panBy(-stp, 0),
+                  ArrowUp: () => viewTo(cam().yaw, cam().pitch - 5), w: () => panBy(0, stp), ArrowDown: () => viewTo(cam().yaw, cam().pitch + 5), s: () => panBy(0, -stp),
                   q: () => viewTo(cam().yaw - 0.15), e: () => viewTo(cam().yaw + 0.15), PageUp: () => viewTo(cam().yaw, cam().pitch - 5), PageDown: () => viewTo(cam().yaw, cam().pitch + 5),
                   "+": () => zoomBy(1.15), "=": () => zoomBy(1.15), "-": () => zoomBy(1 / 1.15), f: () => fit(), Home: resetView}[k];
     if (!act2) return;

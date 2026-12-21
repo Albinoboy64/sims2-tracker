@@ -6030,7 +6030,7 @@ class SceneUxPage(unittest.TestCase):
         self.assertIn("Shots are kept until Scene closes.", self.scene)
         self.assertIn("toast(`Removed shot ${i + 1}.`, false, 0, {action: {label: \"Undo\"", self.scene)
         for text in (self.scene, self.mv):
-            self.assertIn('ok: "Remove it"', text)
+            self.assertNotIn('ok: "Remove it"', text, "(8.37, item 51) it can be undone, so it doesn't ask first")
             self.assertIn('api("/api/studio/mv/restore", {id})', text)
         self.assertIn('ok: "Put it in the game"', self.scene)
         self.assertIn("const stopped = () => st.stop || !body.isConnected;", self.scene)
@@ -6064,7 +6064,7 @@ class SceneUxPage(unittest.TestCase):
         self.assertIn('w.textContent = "Putting it on…";', self.scene)
         self.assertGreaterEqual(self.scene.count("if (saveBusy(box)) return;"), 3, "Save scene, Save as new and Save pose")
         self.assertNotIn('setTimeout(() => document.querySelector("#scPhGameGo")', self.scene)
-        self.assertIn("b.unsure = setTimeout(() => unsure(b), 5000);", self.scene)
+        self.assertIn('ok: "Clear for good", danger: true', self.scene, "(8.37, item 51) Clear can't be undone, so it asks")
         self.assertIn('id="scMtsCancel" title="Stops getting it ready; nothing goes in"', self.scene)
 
     def test_messages(self):

@@ -450,7 +450,7 @@
     b.querySelectorAll("[data-mv-open]").forEach(x => x.onclick = () => reopen(x.dataset.mvOpen));
     b.querySelectorAll("[data-mv-del]").forEach(x => x.onclick = async () => {   // (8.35: asked first, and Undo)
       const id = x.dataset.mvDel, name = kept.find(r => r.id === id)?.name || "this music video";
-      if (!await ask({title: `Remove “${name}”?`, html: "<p>Its copied movement goes to the tracker's removed folder.</p>", ok: "Remove it"})) return;
+      // (8.37, item 51: it can be undone, so no question first: Undo on the message)
       try { await api("/api/studio/mv/delete", {id}); }
       catch (e) { return toast(`Couldn't remove it: ${why(e)}. Try again.`, true); }
       const again = () => { if ($q("#mvFile")) listKept(); };

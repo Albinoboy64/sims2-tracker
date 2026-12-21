@@ -1142,6 +1142,7 @@ button.tile:hover { border-color: var(--accent); }
 .map-stage.near .lbl { display: block; }
 .map-tools { position: absolute; right: 12px; top: 12px; display: flex; flex-direction: column; gap: 6px; }
 .map-tools button { width: 36px; height: 36px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font: 700 18px/1 "Segoe UI", sans-serif; cursor: pointer; box-shadow: var(--shadow); }
+.map-keys { position: absolute; left: 12px; top: 12px; margin: 0; padding: 4px 8px; border-radius: 8px; background: color-mix(in srgb, var(--panel) 88%, transparent); color: var(--muted); font-size: 0.75rem; pointer-events: none; }   /* (8.37, item 52) */
 .map-legend { position: absolute; left: 12px; bottom: 12px; background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 0.75rem; display: grid; grid-template-columns: auto auto; gap: 3px 12px; box-shadow: var(--shadow); max-width: calc(100% - 80px); }
 .map-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .phone-link { margin: 2px 0; overflow-wrap: anywhere; }

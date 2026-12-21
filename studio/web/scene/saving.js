@@ -97,6 +97,7 @@
   const dialog = (title, body, wire) => {
     PH.dlgView?.close?.(); PH.dlgView = null;
     const box = $("#scDialog");
+    if (!box) return;   // (8.37: Scene closed before a late answer, such as an Undo's, came back)
     const from = document.activeElement;
     if (box.hidden || !box.contains(from)) dlgFrom = from && from !== document.body && !box.contains(from) ? {el: from, id: from.id, menu: from.closest?.(".sc-menu-pop") ? S.menu : ""} : null;
     box.innerHTML = `<div class="sc-dlg" role="dialog" aria-modal="true" aria-labelledby="scDlgT"><div class="sc-dlg-head"><h3 id="scDlgT">${title}</h3>`
@@ -233,7 +234,7 @@
         try { await api("/api/studio/unsaved", {forget: +b.dataset.scAsidedel}); openDialog(); }
         catch (e) { toast(`Couldn't forget it: ${e.message.replace(/\.$/, "")}. Try again.`, true); }
       });
-      box.querySelector("#scOpenShared").onclick = () => window.Studio?.openShared(() => { PH.sims = null; if (!$("#scDialog").hidden) openDialog(); });
+      box.querySelector("#scOpenShared").onclick = () => window.Studio?.openShared(() => { PH.sims = null; if ($("#scDialog")?.hidden === false) openDialog(); });
       box.querySelectorAll("[data-sc-open]").forEach(b => b.onclick = async () => {
         try {
           const r = await api(`/api/studio/scene?id=${b.dataset.scOpen}`);
@@ -249,7 +250,7 @@
           const wasOpen = S.id === id;
           if (wasOpen) S.id = "";
           openDialog();
-          toast("Deleted", false, 0, {action: {label: "Undo", run: () => api("/api/studio/scene/restore", {id}).then(() => { if (wasOpen && !S.id) S.id = id; if (!$("#scDialog").hidden) openDialog(); }).catch(e => toast(`Couldn't put it back: ${e.message.replace(/\.$/, "")}. Try again.`, true))}});
+          toast("Deleted", false, 0, {action: {label: "Undo", run: () => api("/api/studio/scene/restore", {id}).then(() => { if (wasOpen && !S.id) S.id = id; if ($("#scDialog")?.hidden === false) openDialog(); }).catch(e => toast(`Couldn't put it back: ${e.message.replace(/\.$/, "")}. Try again.`, true))}});
         } catch (e) { toast(`Couldn't delete the scene: ${e.message.replace(/\.$/, "")}. Try again.`, true); }
       });
       box.querySelector("#scNew").onclick = () => {

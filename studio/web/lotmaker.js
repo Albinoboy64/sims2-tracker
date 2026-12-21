@@ -48,7 +48,7 @@
       + `<button type="button" class="btn small subtle" id="lmCheck" title="Checks it as the game would read it, without saving it" hidden>Check only</button>`
       + `<button type="button" class="btn small primary" id="lmPut" title="Saves it into the game's lot bin; the game must be closed" hidden>Put in the lot bin…</button>`
       + `<button type="button" class="btn small" data-studio-guide="lots" title="How to make, check and share lots">Guide</button>`
-      + `<button type="button" class="x sc-close" id="lmClose" aria-label="Close" title="Close (Esc)">×</button></div>`
+      + `<button type="button" class="x sc-close" id="lmClose" aria-label="Close" title="Close the Lot maker; your lot is kept">×</button></div>`
       + `<div class="mk-body" id="lmBody"></div>`;
     document.body.appendChild(box);
     return box;
@@ -1863,21 +1863,21 @@
   // The lot as the plan has it, in the game's own wallpapers and floors (lots_view: the made lot's records, read as
   // Scene reads a placed lot's), drawn by Scene's S3View. Its canvas is kept across redraws of the screen (a new
   // canvas would need a new 3D context each time); drag it to turn round the lot.
-  const V3 = {on: false, cv: null, view: null, yaw: Math.PI / 2, gen: 0, msg: "", t: 0};   // (pi / 2: from the street)
+  const V3 = {on: false, cv: null, view: null, yaw: Math.PI / 2, tilt: -0.75, zoom: 1, gen: 0, msg: "", t: 0};   // (pi / 2: from the street)
   let scripts3dP = null;
   const scripts3d = () => (scripts3dP ||= ["/studio/s3math.js", "/studio/s3view.js"].reduce((p, src) => p.then(() => window[src.includes("math") ? "S3" : "S3View"] ? null
     : new Promise((ok, no) => document.head.appendChild(Object.assign(document.createElement("script"), {src, onload: ok, onerror: () => { scripts3dP = null; no(new Error("its files didn't load")); }})))), Promise.resolve()));
   function view3dText() {
     if (!V3.on) return `<div class="lm-3d"><button type="button" class="btn small" id="lm3dShow" title="See the lot in 3D, in your game's own walls and floors">Show in 3D</button>`
       + `<span class="hint">The first time reads the game's 3D files, which takes a few minutes.</span></div>`;
-    return `<div class="lm-3d on"><div id="lm3dHost" class="lm-3d-host"></div><p class="hint" id="lm3dMsg" role="status">${esc(V3.msg || "Drag to turn round the lot.")}</p>`
+    return `<div class="lm-3d on"><div id="lm3dHost" class="lm-3d-host"></div><p class="hint" id="lm3dMsg" role="status">${esc(V3.msg || VIEW_HINT)}</p>`
       + `<button type="button" class="btn small" id="lm3dHide" title="Hide the 3D view">Hide 3D</button></div>`;
   }
   function attach3d() {   // (after each redraw: the kept canvas back in its place)
     const host = $l("#lm3dHost");
     if (host && V3.cv && V3.cv.parentElement !== host) host.appendChild(V3.cv);
   }
-  const say3d = t => { V3.msg = t; const m = $l("#lm3dMsg"); if (m) m.textContent = t || "Drag to turn round the lot."; };
+  const say3d = t => { V3.msg = t; const m = $l("#lm3dMsg"); if (m) m.textContent = t || VIEW_HINT; };
   async function show3d() {
     V3.on = true; V3.msg = "Reading the game's 3D files…"; draw();
     try {
@@ -1901,7 +1901,7 @@
     // (a new canvas each time: S3View's close lets its 3D context go, and a canvas never gets another)
     V3.view?.close?.();
     V3.cv?.remove();
-    V3.cv = document.createElement("canvas"); V3.cv.className = "lm-3d-cv"; V3.cv.setAttribute("aria-label", "The lot in 3D");
+    V3.cv = document.createElement("canvas"); V3.cv.className = "lm-3d-cv"; V3.cv.setAttribute("aria-label", "The lot in 3D. Drag to turn and tilt it, scroll to zoom.");
     wire3d(V3.cv);
     attach3d();
     const host = $l("#lm3dHost"), w = Math.max(280, Math.round(host?.getBoundingClientRect().width || 480)), h = Math.round(w * 0.55), dpr = devicePixelRatio || 1;
@@ -1916,14 +1916,13 @@
     paint3dLot();
   }
   function paint3dLot() {   // (from above: S3View's tilt is down for less than 0)
-    if (V3.view) V3.view.draw(V3.yaw, -0.75, 1, 0);
+    if (V3.view) V3.view.draw(V3.yaw, V3.tilt, V3.zoom, 0);
   }
-  function wire3d(cv) {
-    let from = null;
-    cv.addEventListener("pointerdown", e => { from = e.clientX; try { cv.setPointerCapture(e.pointerId); } catch (_) { /* (no such pointer) */ } });
-    cv.addEventListener("pointermove", e => { if (from === null) return; V3.yaw += (e.clientX - from) * 0.01; from = e.clientX; paint3dLot(); });
-    const stop = () => { from = null; };
-    cv.addEventListener("pointerup", stop); cv.addEventListener("pointercancel", stop);
+  function wire3d(cv) {   // (8.37, item 52: the same as every 3D view, page/view_keys.js: it used to only spin)
+    viewControls(cv, {turn: a => { V3.yaw += a; paint3dLot(); },
+      tilt: a => { V3.tilt = Math.max(-1.45, Math.min(-0.1, V3.tilt - a)); paint3dLot(); },
+      zoom: f => { V3.zoom = Math.max(0.5, Math.min(4, V3.zoom * f)); paint3dLot(); },
+      reset: () => { V3.yaw = Math.PI / 2; V3.tilt = -0.75; V3.zoom = 1; paint3dLot(); }, fit: () => { V3.tilt = -0.75; V3.zoom = 1; paint3dLot(); }});
   }
 
   function step(back) {
@@ -2132,7 +2131,7 @@
       if (L.drag) { L.drag = null; L.note = ""; plan(); }
       else if (L.sel && L.tool === "select" && e.target.id === "lmPlan") { L.sel = null; plan(); }
       else if (e.target.matches?.(TYPING)) e.target.blur();   // (8.35: out of the box, not the whole Lot maker)
-      else close();
+      else if (L.sel) { L.sel = null; plan(); }   // (8.37, item 51: steps back, and never closes the Lot maker; its × does)
       return;
     }
     if (e.key === "Enter" && e.target.id === "lmBldPlace") { e.preventDefault(); $l("#lmBldFind")?.click(); return; }

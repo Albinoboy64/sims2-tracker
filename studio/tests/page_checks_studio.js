@@ -45,7 +45,10 @@
   const sim = first => data.sims.find(s => s.first === first);
   const scripts = () => qa("script[src]").map(s => new URL(s.src).pathname);
   const sceneOpen = () => !!q("#studioScene");
-  async function closeScene() { for (let i = 0; i < 5 && sceneOpen(); i++) { key("Escape", q("#scCv") || q("#studioScene")); await sleep(120); } ok(!sceneOpen(), "Escape didn't close Scene"); }
+  async function closeScene() {   // (8.37, item 51: Esc never closes a Studio window; its × does)
+    for (let i = 0; i < 5 && sceneOpen(); i++) { q("#scClose")?.click(); await sleep(120); }
+    if (sceneOpen()) ok(false, "× didn't close Scene: " + JSON.stringify({x: !!q("#scClose"), topLen: q("#scTop")?.innerHTML.length, ve: !!window.StudioVideos?.isOpen}));
+  }
 
   async function run() {
     await check("Studio: the page loads with Studio on", async () => {
@@ -362,7 +365,7 @@
       } finally { view?.close?.(); cv.remove(); }
     });
 
-    await check("Studio: Scene opens full window, with its top bar, and Escape steps back", async () => {
+    await check("Studio: Scene opens full window, with its top bar, and Escape steps back but never closes it", async () => {
       await Studio.scene({});
       await until(() => sceneOpen() && q("#scTop #scListMenu"), "Scene");
       ok(!q("#scTop .sc-parts") && !q("#scShowLeft") && !q("#scHello"), "no part tabs, sheet buttons or first steps (Part 7)");
@@ -385,9 +388,37 @@
       key("t", q("#scCv")); await sleep(80);
       ok(!q("#treeview").classList.contains("show"), "a tracker key reached the page behind Scene");
       key("Escape", q("#scCv")); await sleep(150);
-      ok(!sceneOpen(), "Escape with nothing selected closes Scene");
+      ok(sceneOpen(), "(8.37, item 51) Escape with nothing selected leaves Scene open");
+      q("#scClose").click(); await sleep(150);
+      ok(!sceneOpen(), "its × closes it");
     });
 
+    await check("8.37 item 51: Scene's Clear asks first, as nothing cleared can be put back", async () => {
+      await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+      const realAsk = window.ask, realApi = window.api, asked = [], cleared = [];
+      window.ask = async o => { asked.push(o.title + " " + o.html); return false; };
+      window.api = (url, body) => {
+        if (url === "/api/studio/clear") { cleared.push(body); return Promise.resolve({usage: {total: 0, parts: []}, gone: 0}); }
+        if (url === "/api/studio/info") return Promise.resolve({usage: {total: 3e6, parts: [["removed", "Removed things", 2e6], ["videos", "Downloaded videos", 1e6]]}, whats_new: []});
+        return realApi(url, body);
+      };
+      try {
+        q("#scKeys").click();
+        const about = await until(() => q("#scDialog .sc-about"), "the Keys box's About Studio");
+        about.open = true; about.dispatchEvent(new Event("toggle"));
+        const b = await until(() => q('#scDialog [data-sc-clear="removed"]'), "Clear for removed things");
+        b.click();
+        await until(() => asked.length, "the question");
+        await sleep(60);
+        ok(/can't be put back/.test(asked[0]), "the question says they go for good: " + asked[0]);
+        eq(cleared.length, 0, "No clears nothing");
+        window.ask = async () => true;
+        b.click();
+        await until(() => cleared.length, "the clear after Yes");
+        eq(cleared[0].what, "removed", "what was cleared");
+      } finally { window.ask = realAsk; window.api = realApi; if (!q("#scDialog").hidden) key("Escape", q("#scDialog button")); }
+      await closeScene();
+    });
     await check("Studio: Scene's boxes: Add…, a household, open a scene", async () => {
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
       q("#scAddAny").click();
@@ -1265,6 +1296,8 @@
       q("#scSave").click(); await until(() => q("#scSaveAsNew"), "the Save box with Save as a new scene");
       eq(qa("[id=scSaveNew]").length, 1, "the box's own button isn't the File menu's (it fired both)");
       key("Escape", q("#scSaveName"));
+      ok(!q("#scDialog").hidden && document.activeElement !== q("#scSaveName"), "(8.37, item 51) Esc in the name box leaves the box, not the Save box");
+      key("Escape", document.activeElement); ok(q("#scDialog").hidden, "a second Esc closes the Save box");
       const list = (await api("/api/studio/scenes")).scenes;
       eq(list.map(s => s.name), ["Arthur <b>alone</b>"], "listed by the tracker");
       q("#scOpen").click(); await until(() => q("#scDialog [data-sc-del]"), "the Open box");
@@ -1584,10 +1617,10 @@
         await until(() => /has changed since/.test(q("#mkMade").textContent), "the refusal");
         eq(asked[1].files, ["Sims 2 Tracker Cream wall.package"], "a made item asked for by its file");
       } finally { window.fetch = realFetch; HTMLAnchorElement.prototype.click = realClick; }
-      key("Escape", q("#studioMaker"));
+      q("#mkClose").click();
       await until(() => !q("#studioMaker"), "Make for the game closed");
     });
-    await check("Studio: Make for the game opens from the side bar, lists every kind, and closes with Escape", async () => {
+    await check("Studio: Make for the game opens from the side bar, lists every kind, and closes with ×", async () => {
       ok(q("#makerBtn"), "the side bar has Make for the game");
       q("#makerBtn").click();
       await until(() => q("#studioMaker") && typeof StudioMaker?.open === "function", "Make for the game");
@@ -1619,7 +1652,20 @@
           ok(closed === 1 && q("#mkCv") !== first && M.view.cv === q("#mkCv"), "the second view on a fresh canvas");
           const yaw = M.yaw = 0;
           q("#mkCv").dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowLeft", bubbles: true}));
-          ok(Math.abs(M.yaw - (yaw - 0.2)) < 1e-9, "and it still turns with the arrow keys");
+          ok(Math.abs(M.yaw - (yaw - 0.15)) < 1e-9, "and it still turns with the arrow keys");
+          // (8.37, item 52) the keys and wheel of every 3D view: it couldn't tilt or zoom before
+          const press = k => q("#mkCv").dispatchEvent(new KeyboardEvent("keydown", {key: k, bubbles: true, cancelable: true}));
+          press("ArrowDown"); ok(M.tilt !== 0, "↓ tilts it");
+          press("+"); ok(Math.abs(M.zoom - 1.15) < 1e-9, "+ zooms in one step");
+          q("#mkCv").dispatchEvent(new WheelEvent("wheel", {deltaY: 100, bubbles: true, cancelable: true}));
+          ok(Math.abs(M.zoom - 1) < 1e-9, "the wheel zooms out one step");
+          press("+"); press("f"); eq([M.tilt, M.zoom], [0, 1], "F fits it again");
+          press("ArrowRight"); press("ArrowUp"); press("Home"); eq([M.yaw, M.tilt, M.zoom], [0, 0, 1], "Home goes back to the starting view");
+          q("#mkCv").dispatchEvent(new PointerEvent("pointerdown", {button: 0, clientX: 10, clientY: 10, pointerId: 1, bubbles: true}));
+          q("#mkCv").dispatchEvent(new PointerEvent("pointermove", {clientX: 40, clientY: 30, pointerId: 1, bubbles: true}));
+          q("#mkCv").dispatchEvent(new PointerEvent("pointerup", {clientX: 40, clientY: 30, pointerId: 1, bubbles: true}));
+          ok(M.yaw > 0 && M.tilt !== 0, "a drag turns and tilts it");
+          M.yaw = 0; M.tilt = 0; M.zoom = 1;
         } finally { window.S3View = realView; M.view = null; M.stage = null; host.remove(); }
       }
       // (stage 2) make-up: open and ready, started only from the game or a photo
@@ -1654,10 +1700,10 @@
       eq(qa("#studioMaker [data-mk-from]").map(b => b.dataset.mkFrom), ["game", "photo"], "walls and floors start from the game or a photo");
       q("#mkHome").click();
       await until(() => q('#studioMaker [data-mk-kind="walls"]'), "back to the start");
-      key("Escape", q("#mkClose"));
-      await until(() => !q("#studioMaker"), "Escape to close it");
+      q("#mkClose").click();
+      await until(() => !q("#studioMaker"), "× to close it");
     });
-    await check("Studio: (Phase 6) the Lot maker opens from the side bar on its ways to start, and closes with Escape", async () => {
+    await check("Studio: (Phase 6) the Lot maker opens from the side bar on its ways to start, and closes with ×", async () => {
       ok(q("#lotMakerBtn"), "the side bar has the Lot maker");
       eq([qa("#lotsBtn").length, !!q("#lotsBtn").closest("#studioGroup")], [1, false], "the tracker's own Lots keeps its id (Phase 7: the Lot maker had it too)");
       for (const [words, tool] of [["lot history", "Lot maker"], ["lot check", "Lot maker"], ["sims2pack", "Make for the game"], ["find online", "Photo Sims"], ["video editor", "Videos"]])
@@ -1682,7 +1728,7 @@
       eq([StudioLots.state.w, StudioLots.state.d], [20, 40], "a 40 x 20 template, 20 along the street");
       q('#studioLots [data-lm-size="30x30"]').click();
       // (stage 3: the builder, drawn with the pointer on the plan; a 30 x 30 lot builds on tiles 10 to 19)
-      eq(qa("#studioLots [data-lm-tool]").map(b => b.dataset.lmTool), ["room", "wall", "floor", "paint", "roof", "things", "erase"], "the builder's tools");
+      eq(qa("#studioLots [data-lm-tool]").map(b => b.dataset.lmTool), ["select", "room", "wall", "floor", "paint", "roof", "things", "erase"], "the builder's tools (8.37: Select first)");
       ok(q("#lm3dShow") && !q("#lm3dHost"), "Show in 3D under the plan, the view itself only once asked for");
       eq([...q("#lmFloor").options].map(o => o.textContent), ["Carpet", "Lino"], "floors from the catalogue");
       eq(q("#lmWall").value, "2cd905d3", "the default wall");
@@ -1861,8 +1907,8 @@
       eq([S.tool, q('[data-lm-step="decorate"]').getAttribute("aria-current")], ["paint", "step"], "a step picks its tool");
       ok(/Paint each room/.test(q("#lmPlanNote").textContent), "and says what to do");
       S.start = "empty"; S.step = ""; tool("room");
-      key("Escape", q("#lmClose"));
-      await until(() => !q("#studioLots"), "Escape to close it");
+      q("#lmClose").click();
+      await until(() => !q("#studioLots"), "× to close it");
     });
     await check("Studio: (Phase 6) a lot being made, used as a scene's set", async () => {
       q("#lotMakerBtn").click();
@@ -1969,8 +2015,8 @@
       q(`[data-lm-forget="${pid}"]`).click();
       await until(() => !q(`[data-lm-plan="${pid}"]`), "Delete takes it off the list");
       ok(sceneOpen(), "over Scene, which is still open");
-      key("Escape", q("#lmClose"));
-      await until(() => !q("#studioLots"), "Escape closes the Lot maker, not Scene under it");
+      q("#lmClose").click();
+      await until(() => !q("#studioLots"), "× closes the Lot maker, not Scene under it");
       ok(sceneOpen(), "Scene stays open");
     });
     await check("8.36 review K10: From a floor plan starts with its steps", async () => {
@@ -1982,8 +2028,8 @@
       await until(() => q("#lmPlan") && StudioLots.state.pt, "the plan");
       eq(StudioLots.state.start, "plan", "the lot remembers it was started from a floor plan");
       eq(qa("#studioLots [data-lm-step]").map(b => b.textContent), ["1. Scale", "2. Inside walls", "3. Outside", "4. Decorate", "5. Furnish"], "the steps strip shows");
-      key("Escape", q("#lmClose"));
-      await until(() => !q("#studioLots"), "Escape closes the Lot maker");
+      q("#lmClose").click();
+      await until(() => !q("#studioLots"), "× closes the Lot maker");
     });
     // ---- 8.37 controls: Make for the game, the video editor and the music video maker (made-up answers from the tracker)
     const k37Reply = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
@@ -2013,7 +2059,7 @@
         window.fetch = realFetch; Element.prototype.setPointerCapture = realCap;
         if (colour !== null) store.set("mkColour", colour);
         StudioMaker.state.paintOn = false; StudioMaker.state.dirty = false;
-        if (q("#mkClose")) { key("Escape", q("#mkClose")); await until(() => !q("#studioMaker"), "closed"); }
+        if (q("#mkClose")) { q("#mkClose").click(); await until(() => !q("#studioMaker"), "closed"); }
       }
     }
     const k37Wallpaper = async () => {
@@ -2140,7 +2186,7 @@
       } finally {
         window.fetch = realFetch;
         while (waiting.length) waiting.shift()();
-        if (q("#studioMaker")) { StudioMaker.state.dirty = false; key("Escape", q("#mkClose")); await until(() => !q("#studioMaker"), "closed"); }
+        if (q("#studioMaker")) { StudioMaker.state.dirty = false; q("#mkClose").click(); await until(() => !q("#studioMaker"), "closed"); }
       }
     });
     const k37Card = (id, bg, len, join = {k: "xfade", d: 0.5}, more = {}) => ({id, kind: "card", m: "", name: `Card ${bg}`, len: 60, in: 0, out: len, join, cam: "none", vol: 1, sound: false, text: "HELLO", text2: "", font: "bold", colour: "white", bg, ...more});
@@ -2159,7 +2205,7 @@
         Element.prototype.setPointerCapture = realCap;
         if (StudioVideos.state.drag) StudioVideos.state.drag = null;
         await StudioVideos.kit.flush();
-        for (let i = 0; i < 3 && StudioVideos.isOpen; i++) { key("Escape", q("#studioVideos")); await sleep(60); }
+        if (StudioVideos.isOpen) q('#studioVideos [data-act="close"]').click();
         await until(() => !StudioVideos.isOpen, "the editor closed");
         await api("/api/studio/edit/delete", {id: r.id});
         await closeScene();
@@ -2483,8 +2529,8 @@
       eq(StudioLots.state.segs.size, 0, "Ctrl+Z takes the room away");
       key("y", document.activeElement, {ctrlKey: true});
       ok(StudioLots.state.segs.size > 0, "and Ctrl+Y puts it back");
-      key("Escape", q("#lmClose"));
-      await until(() => !q("#studioLots"), "Escape closes the Lot maker");
+      q("#lmClose").click();
+      await until(() => !q("#studioLots"), "× closes the Lot maker");
     });
     // (8.37 controls) the Lot maker on an empty 30 by 30 home lot, with the plan's pointer and key helpers
     const lmReply = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
@@ -2507,7 +2553,7 @@
       const note = () => q("#lmPlanNote").textContent;
       return {L, cv, at, drag, click, tool, pick, note};
     }
-    async function lmClose() { key("Escape", q("#lmClose")); await until(() => !q("#studioLots"), "Escape closes the Lot maker"); }
+    async function lmClose() { q("#lmClose").click(); await until(() => !q("#studioLots"), "× closes the Lot maker"); }
     const LM_OFFER = {tested: false, things: [{key: "Base/00000001/30", kind: "window", name: "Window double hung"}, {key: "Base/00000001/40", kind: "thing", name: "Fridge cheap"},
                                               {key: "Base/00000001/50", kind: "thing", name: "Sofa value", parts: [[0, 0], [1, 0], [2, 0]], dir: 2}]};
     async function lmWith(routes, fn) {   // (the tracker's answers for some addresses, the rest as they are)
@@ -2773,8 +2819,10 @@
       const last = items[items.length - 1];
       last.focus(); key("Tab", last);
       ok(q("#studioLots").contains(document.activeElement), "Tab from the last control goes round the Lot maker, not to the Map behind: " + (document.activeElement?.id || document.activeElement?.tagName));
-      key("Escape", q("#lmClose"));
-      await until(() => !q("#studioLots"), "Escape closes the Lot maker");
+      key("Escape", q("#lmPlan") || q("#studioLots")); await sleep(80);
+      ok(q("#studioLots") && mapOpen(), "(8.37, item 51) Esc closes neither the Lot maker nor the Map behind it");
+      q("#lmClose").click();
+      await until(() => !q("#studioLots"), "× closes the Lot maker");
       ok(mapOpen(), "and leaves the Map open behind it");
       closeMap();
       await until(() => !mapOpen(), "the map closed");
@@ -2829,7 +2877,7 @@
           eq(r.value + " " + host.querySelector(".sl-num").textContent + " " + seen.join(), "40 40 40", "a double-click puts it back, told to the tool as a change");
         } finally { host.remove(); }
       }
-      key("Escape", q("#studioMaker"));
+      q("#mkClose").click();
       await until(() => !q("#studioMaker"), "Make for the game closed");
       q("#lotMakerBtn").click();
       await until(() => q("#studioLots") && StudioLots.state.loaded, "the Lot maker");
@@ -2844,7 +2892,7 @@
         await StudioLotKeep.forget("testlot01");
         ok(!await StudioLotKeep.get("testlot01"), "and forgotten");
       }
-      key("Escape", q("#lmClose") || q("#studioLots"));
+      q("#lmClose").click();
       await until(() => !q("#studioLots"), "the Lot maker closed");
     });
     await check("audit 20 Dec: the Lot maker keeps the last change on All ways to start, and Carry on never asks to start again", async () => {
@@ -2879,8 +2927,8 @@
         await until(() => L.planId === "bbbbbbbbbbbbbbbb" || asked.length, "the other lot open");
         eq([asked.length, L.w, L.d], [0, 20, 20], "at its own size, nothing asked");
       } finally { window.fetch = realFetch; window.ask = realAsk; }
-      key("Escape", q("#lmClose"));
-      await until(() => !q("#studioLots"), "Escape to close it");
+      q("#lmClose").click();
+      await until(() => !q("#studioLots"), "× to close it");
     });
 
     await check("(8.35) the Lot maker: a lot that couldn't be kept says so and asks before closing, Delete names the lot, Esc in a box leaves the box", async () => {
@@ -2918,7 +2966,7 @@
         eq(t.querySelector("span").textContent, "Couldn't keep this lot: the disk is full. Your changes are only on this screen until it's kept. Try again.", "in the house style");
         const again = [...t.querySelectorAll("button")].find(b => b.textContent === "Keep it now");
         ok(again, "with Keep it now");
-        key("Escape", q("#lmClose"));
+        q("#lmClose").click();
         await until(() => asked.length, "closing asks first");
         await sleep(60);
         ok(q("#studioLots") && asked.length === 1 && /couldn't be kept/.test(asked[0]), "closing asks first, and No keeps it open: " + asked.join(" | "));
@@ -2931,7 +2979,7 @@
         q("#lmPut").click();
         const pt = await until(() => toastOf(/is in the lot bin/), "put in the lot bin");
         eq(pt.querySelector("span").textContent, "“My lot” is in the lot bin. In the game: neighbourhood view, Lots and Houses, then place it.", "the lot named, not its file");
-        key("Escape", q("#lmClose"));
+        q("#lmClose").click();
         await until(() => !q("#studioLots"), "closed without asking once kept");
         eq(asked.length, 2, "nothing more asked than Put's question");
         q("#lotMakerBtn").click();
@@ -2941,8 +2989,8 @@
         eq(d.dataset.keep, "1", "kept until closed, so its Undo doesn't go in 4 s");
         d.querySelector(".toast-x").click();
       } finally { window.fetch = realFetch; window.ask = realAsk; }
-      key("Escape", q("#lmClose"));
-      await until(() => !q("#studioLots"), "Escape to close it");
+      q("#lmClose").click();
+      await until(() => !q("#studioLots"), "× to close it");
     });
 
     await check("Studio: (Phase 6 stage 4) doors, windows and things from the game's own lots", async () => {
@@ -3026,8 +3074,8 @@
         q('#studioLots [data-lm-level="0"]').click();
         eq(asked.length, 1, "the list read once for this kind and size");
       } finally { window.fetch = realFetch; }
-      key("Escape", q("#lmClose"));
-      await until(() => !q("#studioLots"), "Escape to close it");
+      q("#lmClose").click();
+      await until(() => !q("#studioLots"), "× to close it");
     });
     await check("Studio: (Phase 6 stage 7) a lot from a real building", async () => {
       q("#lotMakerBtn").click();
@@ -3138,8 +3186,8 @@
         q("#lmBldAgain").click();
         ok(q("#lmBldPlace") && q('#studioLots [data-lm-bld="way/1"]'), "back to the buildings");
       } finally { window.fetch = realFetch; }
-      key("Escape", q("#lmClose"));
-      await until(() => !q("#studioLots"), "Escape to close it");
+      q("#lmClose").click();
+      await until(() => !q("#studioLots"), "× to close it");
     });
     await check("Studio: (Phase 6 stage 7) walls and floors like a photo's, and a frame from a video", async () => {
       q("#lotMakerBtn").click();
@@ -3303,8 +3351,8 @@
         q("#lmHistClose").click();
         ok(!q("#lmHist"), "the history closed");
       } finally { window.fetch = realFetch; }
-      key("Escape", q("#lmClose"));
-      await until(() => !q("#studioLots"), "Escape to close it");
+      q("#lmClose").click();
+      await until(() => !q("#studioLots"), "× to close it");
     });
     await check("Studio: (Phase 7) the Lot maker's tour of what's new", async () => {
       try {
@@ -3467,7 +3515,7 @@
         await until(() => q('#studioMaker [data-mk-kind="tables"]'), "back to the start");
       } finally {
         window.fetch = realFetch;
-        if (q("#mkClose")) { key("Escape", q("#mkClose")); await until(() => !q("#studioMaker"), "closed"); }
+        if (q("#mkClose")) { q("#mkClose").click(); await until(() => !q("#studioMaker"), "closed"); }
       }
     });
     await check("(8.35) Make for the game: while a table goes in, Close and All kinds wait; after, where Undo is", async () => {
@@ -3498,11 +3546,11 @@
         done();
         await until(() => /Saved as “Sims 2 Tracker End table”/.test(q(".mk-tb-form").textContent), "saved");
         ok(/Undo is in Changes to your game\./.test(q(".mk-tb-form").textContent), "where Undo is");
-        ok(!q("#mkClose").disabled && q("#mkClose").title === "Close (Esc)" && !StudioMaker.state.dirty, "Close back, nothing left to lose");
+        ok(!q("#mkClose").disabled && q("#mkClose").title === "Close Make for the game" && !StudioMaker.state.dirty, "Close back, nothing left to lose");
       } finally {
         window.fetch = realFetch; window.ask = realAsk;
         if (done) done();
-        if (q("#mkClose")) { await until(() => !q("#mkClose").disabled, "Close back"); key("Escape", q("#mkClose")); await until(() => !q("#studioMaker"), "closed"); }
+        if (q("#mkClose")) { await until(() => !q("#mkClose").disabled, "Close back"); q("#mkClose").click(); await until(() => !q("#studioMaker"), "closed"); }
       }
     });
     await check("Studio: (Phase 6 stage 6) decor from a photo in Make for the game", async () => {
@@ -3576,7 +3624,7 @@
         await until(() => q('#studioMaker [data-mk-kind="decor"]'), "back to the start");
       } finally {
         window.fetch = realFetch;
-        if (q("#mkClose")) { key("Escape", q("#mkClose")); await until(() => !q("#studioMaker"), "closed"); }
+        if (q("#mkClose")) { q("#mkClose").click(); await until(() => !q("#studioMaker"), "closed"); }
       }
     });
     await check("Studio: (Phase 6 stage 6) the photo-to-3D model: named, sized and credited, got on a click, then offered", async () => {
@@ -3611,11 +3659,11 @@
         ok(!q("#mkDcModelBox"), "the question gone");
       } finally {
         window.fetch = realFetch;
-        if (q("#mkClose")) { key("Escape", q("#mkClose")); await until(() => !q("#studioMaker"), "closed"); }
+        if (q("#mkClose")) { q("#mkClose").click(); await until(() => !q("#studioMaker"), "closed"); }
       }
     });
     await check("Studio: Make for the game's layers: patterns, the player's picture and paint, and the 3D view's ids moved", async () => {
-      if (!window.StudioMaker) { q("#makerBtn").click(); await until(() => q("#studioMaker"), "Make for the game"); key("Escape", q("#mkClose")); await until(() => !q("#studioMaker"), "closed"); }
+      if (!window.StudioMaker) { q("#makerBtn").click(); await until(() => q("#studioMaker"), "Make for the game"); q("#mkClose").click(); await until(() => !q("#studioMaker"), "closed"); }
       const MK = StudioMaker, r = MK.fresh("#204060");
       eq(MK.layerOf(r, 0), null, "a plain colour has no layer");
       r.pattern = {kind: "stripes", colour: "#ff0000", size: 32};
@@ -3664,7 +3712,7 @@
       ok(/Make for the game/.test(q("#scRecolour").textContent), "the menu says Make for the game");
       q("#scMoreMenu").click(); q("#scRecolour").click();
       await until(() => q("#studioMaker"), "Make for the game over Scene");
-      key("Escape", q("#mkClose"));
+      q("#mkClose").click();
       await until(() => !q("#studioMaker"), "closed again");
       ok(sceneOpen(), "Scene is still open under it");
       await closeScene();
@@ -4017,7 +4065,7 @@
     });
     await check("Studio: 1.07 video editor closes cleanly back to Scene", async () => {
       if (!StudioVideos.isOpen) await StudioVideos.open({id: veId});
-      key("Escape", q("#studioVideos"));
+      q('#studioVideos [data-act="close"]').click();
       await until(() => !StudioVideos.isOpen, "the editor to close");
       ok(sceneOpen() && document.activeElement === q("#scCv"), "back in Scene, on its picture");
       ok(qa("#veMedia video, #veMedia audio").every(m => m.paused), "nothing still playing");
@@ -4035,7 +4083,7 @@
       ok(!/Your last scene/.test(q("#toast")?.textContent || ""), "Scene's last-scene message isn't shown over the editor");
       ok(document.activeElement === q("#studioVideos") || q("#studioVideos").contains(document.activeElement), "the keyboard is in the editor");
       ok(/· (kept|keeping…|changed)$/.test(q("#veState").textContent), "the top bar says the video is kept: " + q("#veState").textContent);
-      key("Escape", q("#studioVideos"));
+      q('#studioVideos [data-act="close"]').click();
       await until(() => !StudioVideos.isOpen, "the editor closed");
       await closeScene();
       await api("/api/studio/edit/delete", {id: r.id});

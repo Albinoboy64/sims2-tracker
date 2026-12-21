@@ -236,7 +236,16 @@ table, that household is highlighted with a **Playing now** tag (since 7.44).
 
 **Sims**, at the top of the side bar, closes whatever is open and goes back
 to the table. Clicking a side bar button a second time (or pressing its key again)
-closes what it opened, and **Esc** closes one thing at a time.
+closes what it opened, and **Esc** closes one thing at a time. Esc in a box you're
+typing in puts back what it had and leaves the box first; in Studio's windows Esc
+steps back but never closes the window (its **×** does). **Alt+↑** and **Alt+↓** move
+a part of Today, a household in Rotation or a column (since 8.37).
+
+Every 3D view (Faces' bigger view, Scene, Make for the game's preview and the Lot
+maker's 3D view) works the same way: drag to turn and tilt, the wheel or **+** and
+**−** zoom one step, the arrow keys turn, **Home** goes back to the starting view and
+**F** fits, with a line under the view saying so. The map is flat: its arrows move it
+and Home or F shows it all (since 8.37).
 
 ## What's in it
 

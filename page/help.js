@@ -4,7 +4,7 @@ function helpKeysHtml() {
   const label = id => document.querySelector(`#${id} .lbl`)?.textContent || ({helpBtn: "Help", settingsBtn: "Settings", famousBtn: "Iconic", lotsBtn: "Lots", bdayBtn: "Birthdays"})[id] || id;
   return `When you're not typing in a box: <b>/</b> search · ` + Object.entries(KEYS).map(([k, id]) => `<b>${esc(k.toUpperCase())}</b> ${esc(label(id))}`).join(" · ")
     + ` · <b>Esc</b> closes a panel. With Ctrl, anywhere: <b>Ctrl+K</b> Find anything · <b>Ctrl+B</b> back up this neighbourhood · <b>Ctrl+Z</b> Undo, while its message shows`
-    + `${window.Studio?.openShared ? " · <b>Ctrl+O</b> open a shared Studio file" : ""} · <b>Ctrl+,</b> Settings. On Today, while arranging: <b>Alt+↑</b> and <b>Alt+↓</b> move a part.${keyMode() === "off" ? " (Single-key shortcuts are off in Settings → Look & comfort.)" : keyMode() === "alt" ? " Hold <b>Alt</b> with each one (Settings → Look & comfort)." : ""}`;
+    + `${window.Studio?.openShared ? " · <b>Ctrl+O</b> open a shared Studio file" : ""} · <b>Ctrl+,</b> Settings. <b>Alt+↑</b> and <b>Alt+↓</b> move a part of Today, a household in Rotation or a column. <b>Esc</b> in a box puts back what it had.${keyMode() === "off" ? " (Single-key shortcuts are off in Settings → Look & comfort.)" : keyMode() === "alt" ? " Hold <b>Alt</b> with each one (Settings → Look & comfort)." : ""}`;
 }
 /* (Phase 7 item 8) Third-party work in the tracker, for Help's credits page: [what, made by, used for, licence], our
    own HTML. Each was checked against its terms on 18 Dec 2026 (docs/PARKED.md, "Release readiness"); a test wants
@@ -82,7 +82,7 @@ const HELP = [
     {id: "today", t: "How do I see what's going on before I play?", b: `
       <p>Open <b>Today</b> (key Y): who you're playing now, who's up next in the rotation, birthdays in the next two days, what's changed since you last played, and anything worth a look, like a Save check problem or a backup that's due.</p>
       <p><b>Neighbourhood health</b> has one line for each check (the Save check, the Downloads check, game stability and the game's memory), each saying how it is now; click a line to open that check.</p>
-      <p><b>Arrange</b> moves each part of Today up or down (Alt+↑ and Alt+↓ too) or hides it. <b>Open on Today</b>, in Settings → Look &amp; comfort, starts each session there.</p>`},
+      <p><b>Arrange</b> moves each part of Today up or down or hides it; Alt+↑ and Alt+↓ in a part move it any time. <b>Open on Today</b>, in Settings → Look &amp; comfort, starts each session there.</p>`},
     {id: "live", t: "How do I watch my Sims while I play?", b: `
       <p>Open <b>Live</b> (key L): every Sim on the lot you're playing, with their mood and needs, updated every few seconds. It needs TS2 Extender and the Live link (see <b>How do I set up the Live link?</b>).</p>
       <p>The dot beside Live in the side bar says where it stands: green when Sims are coming through, orange when it needs setting up (Live then shows the steps). <b>Playing now</b> in the top bar shows which household you're playing, on which lot, and the game's clock; click it to open Live.</p>`},
@@ -153,11 +153,11 @@ const HELP = [
     {id: "faces", t: "How do I see a Sim in 3D?", b: `
       <p>Open <b>Faces</b> (key F), or press <b>See in 3D</b> on a Sim's page: any Sim, baby to elder, as the game saved them, with their own hairstyle and outfit when the game kept them. Pets are in the list too, with their own coats.</p>
       <p>Choose a second Sim under <b>Beside them</b>, or <b>Whole household</b> for everyone in the Sim's household. Beside the faces are <b>Clothes</b>, <b>Expression</b> and <b>Head</b>, <b>Save picture</b>, and under <b>More</b>, <b>Create-a-Sim view</b> and <b>Real sizes</b>. Drag a face, or use the arrow keys on it, to turn them all.</p>
-      <p><b>Bigger view</b> (or a double-click on a face) shows one face big: turn and zoom it, play a face animation, or choose <b>Whole body</b> for the Sim head to toe, in one of the game's poses or playing one of its animations. Pets can sit, lie down and play the game's pet animations there. With two Sims, <b>Their children</b> opens Babies with them.</p>`}]},
+      <p><b>Bigger view</b> (or a double-click on a face) shows one face big: drag to turn and tilt it, scroll or use <b>+</b> and <b>−</b> to zoom, <b>Home</b> for the starting view and <b>F</b> to fit, as in every 3D view; play a face animation, or choose <b>Whole body</b> for the Sim head to toe, in one of the game's poses or playing one of its animations. Pets can sit, lie down and play the game's pet animations there. With two Sims, <b>Their children</b> opens Babies with them.</p>`}]},
 
   {id: "hg3", name: "Neighbourhood", pages: [
     {id: "map", t: "How do I see the neighbourhood map?", b: `
-      <p>Open <b>Map</b> (key M): the neighbourhood drawn from your save, with its land, water, roads, bridges, trees and every lot, the way the game's camera sees it. Drag to move around, and scroll or use <b>+</b> and <b>−</b> to zoom.</p>
+      <p>Open <b>Map</b> (key M): the neighbourhood drawn from your save, with its land, water, roads, bridges, trees and every lot, the way the game's camera sees it. Drag or use the arrow keys to move around, scroll or use <b>+</b> and <b>−</b> to zoom, and <b>Home</b> or <b>F</b> shows the whole map again.</p>
       <p>Areas attached to it (University, Downtown, shopping districts, holiday spots, the secret society, the magic realm) have their own tabs. Click a lot for the game's own picture of it, who lives there, and its whole history: every household that lived there and what happened while they did.</p>`},
     {id: "past-map", t: "How do I see who lived where in the past?", b: `
       <p>Use the <b>time slider</b> at the bottom of the Map. It goes back through each save that moved someone in or out (and your backups, for earlier ones), showing who lived where then; <b>▶ Play</b> runs through it like a film.</p>
@@ -223,6 +223,9 @@ const HELP = [
     {id: "rowmenu", t: "Is there a quicker way to act on a Sim?", b: `
       <p>Right-click a Sim's row, or press <b>Shift+F10</b> or the menu key while it's selected, for a short menu: open their page, rate their looks, mark or unmark the heir, add a note, or open their household.</p>
       <p>The arrow keys move through it, Enter picks, and Esc closes it.</p>`},
+    {id: "keysrule", t: "What do Esc and Alt+↑ do?", b: `
+      <p><b>Esc</b> in a box you're typing in puts back what it had and leaves the box; a second Esc closes the side panel. In Studio's windows Esc steps back (it closes a box, then lets go of what's selected) but never closes the window: its <b>×</b> does.</p>
+      <p><b>Alt+↑</b> and <b>Alt+↓</b> move a part of Today, a household in Rotation, or a column (on its heading). Things you can undo say so with <b>Undo</b> on the message; things that can't be undone ask first.</p>`},
     {id: "looks", t: "How do I rate Sims pretty or ugly?", b: `
       <p>Click in the <b>Looks</b> column to rate a Sim <b>💖 pretty</b> or <b>👎 ugly</b> (click again to clear). It's handy for going through townies to find ones you'd like to play with.</p>
       <p>On a Sim's page, <b>Similar faces</b> lists everyone whose face shape is like theirs, from the 3D faces in your save, so you can rate them all at once. Townies you rated pretty are listed first, ugly ones last, and <b>Who's listed ▾</b> can hide the ugly ones. Ratings stay in the tracker; the game never sees them.</p>`},

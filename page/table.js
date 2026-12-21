@@ -150,10 +150,11 @@ document.addEventListener("drop", e => {
 document.addEventListener("dragend", () => { dragCol = null; clearDrop(); });
 document.addEventListener("keydown", e => {   // Alt + arrow keys move the focused heading's column
   const th = e.target.closest?.("#grid thead th[data-col]");
-  if (!th || !e.altKey || !["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+  // (8.37, item 51: Alt+↑ / Alt+↓ too, earlier and later, as everywhere else that reorders)
+  if (!th || !e.altKey || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
   e.preventDefault();
   const keys = cols().map(c => c[0]), i = keys.indexOf(th.dataset.col);
-  moveCol(th.dataset.col, i + (e.key === "ArrowLeft" ? -1 : 1));
+  moveCol(th.dataset.col, i + (e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1));
   document.querySelector(`#grid thead th[data-col="${th.dataset.col}"] .th-sort`)?.focus();
 });
 const skillPts = v => Math.floor((v || 0) + 1e-6);

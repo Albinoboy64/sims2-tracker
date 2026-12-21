@@ -269,7 +269,7 @@
       + `<button type="button" class="sc-mi" data-act="rename">Rename…</button><div class="sc-mi-sep"></div><button type="button" class="sc-mi" data-act="delete">Delete this video</button></div></div>`
       + `<button type="button" class="btn small" data-act="help" id="veHelp" title="A short tour of the video editor">Help</button>`
       + `<button type="button" class="btn small" data-studio-guide="videos" title="How to put a video together, in words">Guide</button>`
-      + `<button type="button" class="x sc-close" data-act="close" aria-label="Close" title="Close the video editor (Esc); the video is kept">×</button></header>`
+      + `<button type="button" class="x sc-close" data-act="close" aria-label="Close" title="Close the video editor; the video is kept">×</button></header>`
       + `<div class="ve-body"><main class="ve-view" id="veView"><div class="ve-screen" id="veScreen"><canvas id="veCv" width="640" height="360" role="img" aria-label="The video at the red line"></canvas><div class="ve-empty" id="veEmpty" hidden></div></div>`
       + `<div class="ve-transport"><button type="button" class="btn small" data-act="home" title="Back to the start (Home)" aria-label="Back to the start" aria-keyshortcuts="Home">|&lsaquo;</button>`
       + `<button type="button" class="btn small primary ve-play" data-act="play" id="vePlay" title="Play or pause (Space)" aria-keyshortcuts="Space">Play</button>`
@@ -1114,7 +1114,8 @@
       if (!$v("#veDialog").hidden) return closeDlg();
       if (V.pop) return closePop();
       if (V.menu) { closeMenu(); return $v("#veFile").focus(); }
-      return close();
+      if (V.sel || V.many) return select(null);   // (8.37, item 51: steps back, then stays: the × closes the editor)
+      return;
     }
     if (e.key === "Tab") return trap(e);
     if (!$v("#veDialog").hidden) return;

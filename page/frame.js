@@ -492,11 +492,14 @@ $("#dHead").addEventListener("click", e => {
   if (!e.target.closest("[data-today-arrange]") || panel?.kind !== "today") return;
   panel.arrange = true; renderPanel(); $("#dBody [data-today-move]:not([disabled])")?.focus();
 });
-$("#dBody").addEventListener("keydown", e => {   // Alt+↑ / Alt+↓ on a part's button moves it
-  if (panel?.kind !== "today" || !panel.arrange || !e.altKey || !["ArrowUp", "ArrowDown"].includes(e.key)) return;
+$("#dBody").addEventListener("keydown", e => {   // Alt+↑ / Alt+↓ in a part moves it (8.37, item 51: not only while arranging)
+  if (panel?.kind !== "today" || !e.altKey || !["ArrowUp", "ArrowDown"].includes(e.key)) return;
   const id = e.target.closest("[data-part]")?.dataset.part;
   if (!id) return;
   e.preventDefault(); todayMove(id, e.key === "ArrowUp" ? -1 : 1);
+  if (panel.arrange) return;   // (arranging: todayMove keeps the keyboard on the part's arrow)
+  const part = $(`#dBody [data-part="${CSS.escape(id)}"]`);
+  if (part) { part.tabIndex = -1; part.focus(); }
 });
 /* Start here, on a new copy: the first steps, each ticked off when done. (8.37, item 7) Nothing is ticked before the
    player has done it: save in the game, open a Sim, see who's next, back up, try Studio, and Live if they want it. */

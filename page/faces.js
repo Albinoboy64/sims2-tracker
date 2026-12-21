@@ -1305,26 +1305,24 @@ function f3dBig(d, A, B, key) {
       drag = [e.clientX, e.clientY]; draw();
     };
     cv.onpointerup = cv.onpointercancel = () => { drag = null; };
-    cv.onwheel = e => { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.1 : 1 / 1.1); draw(); };
-    cv.onkeydown = e => {
-      const k = {ArrowLeft: [-0.1, 0, 1], ArrowRight: [0.1, 0, 1], ArrowUp: [0, -0.08, 1], ArrowDown: [0, 0.08, 1], "+": [0, 0, 1.1], "=": [0, 0, 1.1], "-": [0, 0, 1 / 1.1]}[e.key];
-      if (!k) return;
-      e.preventDefault(); stopSpin();
-      turnBy(k[0]); zoomBy(k[2]);
-      if (whole) liftBy(-k[1] * 1.25 / zoom); else tilt = Math.max(-0.6, Math.min(0.6, tilt + k[1]));   // up the body with the up arrow
-      draw();
-    };
+    // (8.37, item 52: the wheel and keys of every 3D view, page/view_keys.js; up and down move along a whole body)
+    const home = () => { stopSpin(); yaw = 0; tilt = 0; zoom = 1; lift = 0; draw(); };
+    const v = {turn: a => { stopSpin(); turnBy(a); draw(); }, zoom: f => { stopSpin(); zoomBy(f); draw(); },
+      tilt: a => { stopSpin(); if (whole) liftBy(-a * 1.25 / zoom); else tilt = Math.max(-0.6, Math.min(0.6, tilt + a)); draw(); },   // up the body with the up arrow
+      reset: home, fit: () => { stopSpin(); tilt = 0; zoom = 1; lift = 0; draw(); }};
+    cv.onwheel = e => viewWheel(e, v);
+    cv.onkeydown = e => { if (viewKey(e, v)) e.stopPropagation(); };   // (F and Home are the view's here, not the page's)
     $("#lbStages").querySelectorAll("[data-f3d-pick]").forEach(b => b.onclick = () => { cur = +b.dataset.f3dPick; animKey = ""; show(); $(`[data-f3d-pick="${cur}"]`)?.focus(); });
     $("#lbStages").querySelectorAll("[data-f3d-step]").forEach(b => b.onclick = () => step(+b.dataset.f3dStep, b.dataset.f3dStep));
     $("#lbStages").querySelectorAll("[data-f3d-zoom]").forEach(b => b.onclick = () => { zoomBy(+b.dataset.f3dZoom > 0 ? 1.15 : 1 / 1.15); draw(); });
-    $("#f3dBigReset").onclick = () => { stopSpin(); yaw = 0; tilt = 0; zoom = 1; lift = 0; draw(); };
+    $("#f3dBigReset").onclick = home;
   };
   // ← / → move between faces (on the face itself they turn it)
   const step = (by, again) => { const n = cur + by; if (n < 0 || n >= items.length) return; cur = n; animKey = ""; show(); (again ? $(`[data-f3d-step="${again}"]`) : null)?.focus(); };
   const keys = e => { if (e.target.id !== "f3dBigCv" && (e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.target.matches("input, select, textarea")) { e.preventDefault(); step(e.key === "ArrowLeft" ? -1 : 1); } };
   $("#lightbox").addEventListener("keydown", keys);
   // (8.35) one sentence, the rest behind More about this
-  $("#lbNote").innerHTML = `Drag to turn and scroll to zoom; on the keyboard, arrow keys turn and + and − zoom. <details class="more"><summary>More about this</summary>`
+  $("#lbNote").innerHTML = `${VIEW_HINT}. <details class="more"><summary>More about this</summary>`
     + `Drag the face all the way round or up and down. Whole body shows the Sim head to toe: drag up and down to move along it, Body pose picks one of the game's poses, and Animation plays one of its animations. Away from the face, ← and → change face. Lit like the game's own portraits.</details>`;
   lbCleanup = () => { closed = true; Object.values(pickT).forEach(clearTimeout); stopSpin(); f3dBigView?.close(); f3dBigView = null; $("#lightbox").removeEventListener("keydown", keys); };
   showLightbox();

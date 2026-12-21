@@ -235,6 +235,13 @@ function wireRotationDrag(list) {
     saveOrder(order, "Order saved");
   });
   list.addEventListener("dragend", () => { clear(); dragId = null; });
+  list.addEventListener("keydown", e => {   // (8.37, item 51) Alt+↑ / Alt+↓ on a household moves it, as on Today and the table
+    if (!e.altKey || !["ArrowUp", "ArrowDown"].includes(e.key)) return;
+    const row = e.target.closest("[data-rot-fam]"), b = row?.querySelector(`[data-rot-move="${e.key === "ArrowUp" ? -1 : 1}"]`);
+    if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    if (!b.disabled) b.click();
+  });
   list.addEventListener("click", e => {
     const b = e.target.closest("[data-rot-move]"); if (!b) return;
     const id = +b.closest("[data-rot-fam]").dataset.rotFam, order = ids(), i = order.indexOf(id), j = i + +b.dataset.rotMove;

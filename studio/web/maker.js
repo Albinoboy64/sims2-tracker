@@ -55,7 +55,7 @@
      name: r => `“${r.file.replace(/\.(mp3|wav)$/i, "").replace(/^Sims 2 Tracker /, "")}” on ${r.station_name}`}];
 
   const M = {open: false, box: null, hood: "", kind: "", from: "game", find: "", items: null, total: 0, item: null, plan: null, cards: new Map(), fAge: "", fWhat: "",
-             recipes: [], at: 0, age: "", sex: "f", stage: null, view: null, yaw: 0, turning: 0, gen: 0, pics: null, tone: "",
+             recipes: [], at: 0, age: "", sex: "f", stage: null, view: null, yaw: 0, tilt: 0, zoom: 1, turning: 0, gen: 0, pics: null, tone: "",
              undo: [], redo: [], check: null, tab: "game", small: true, name: "", busy: false, msg: "", made: null, madeErr: [],
              photo: null, pickFor: "colour", paintOn: false, brush: {colour: "#ffffff", size: 12, rub: false}, dirty: false,
              err: "", preset: null, scene: null, genetic: "off", gval: null};
@@ -162,7 +162,7 @@
       + `<button type="button" class="btn small subtle" id="mkCheck" title="Checks it as the game would read it, without saving it">Check only</button>`   // (8.37, item 33)
       + `<button type="button" class="btn small primary" id="mkPut" title="Saves it into the game; the game must be closed">Put in the game…</button>`
       + `<button type="button" class="btn small" data-studio-guide="maker" title="How to make things and put them in the game">Guide</button>`
-      + `<button type="button" class="x sc-close" id="mkClose" aria-label="Close" title="Close (Esc)">×</button></div>`
+      + `<button type="button" class="x sc-close" id="mkClose" aria-label="Close" title="Close Make for the game">×</button></div>`
       + `<div class="mk-body" id="mkBody"></div>`;
     document.body.appendChild(box);
     return box;
@@ -198,7 +198,7 @@
     $m("#mkWhat").textContent = editing ? `${M.item.label}${M.item.who ? " (" + M.item.who + ")" : ""}` : M.kind ? KINDS.find(k => k.key === (M.only || M.kind)).title : "";
     topBar();
     $m("#mkHome").hidden = !M.kind;
-    for (const [id, title] of [["mkHome", "Choose something else to make"], ["mkClose", "Close (Esc)"]]) {   // (8.35: not while it goes in)
+    for (const [id, title] of [["mkHome", "Choose something else to make"], ["mkClose", "Close Make for the game"]]) {   // (8.35: not while it goes in)
       const b = $m("#" + id); b.disabled = !!M.putting; b.title = M.putting ? "Wait until it's in the game" : title;
     }
     const body = $m("#mkBody");
@@ -408,7 +408,7 @@
   function editor(body) {
     if (!body.querySelector(".mk-edit")) {
       body.innerHTML = `<div class="mk-edit"><aside class="mk-tools" id="mkTools"></aside>`
-        + `<div class="mk-stage" id="mkStage"><canvas id="mkCv" tabindex="0" aria-label="The thing you're making, in 3D. Drag to turn it."></canvas>`
+        + `<div class="mk-stage" id="mkStage"><canvas id="mkCv" tabindex="0" aria-label="The thing you're making, in 3D. Drag to turn and tilt it, scroll to zoom."></canvas>`
         + `<canvas id="mkFlat" hidden aria-label="Its picture, to paint on"></canvas>`
         + `<div class="mk-float mk-views" id="mkViews"></div><div class="mk-float mk-ages" id="mkAges"></div>`
         + `<p class="mk-hintbar" id="mkHint"></p><div class="mk-wait" id="mkWait" hidden></div></div>`
@@ -503,7 +503,7 @@
     const ages = M.kind === "furniture" ? [] : M.plan.ages || [];
     $m("#mkAges").innerHTML = ages.length > 1 ? ages.map(a => `<button type="button" class="chip-btn${a === M.age ? " on" : ""}" data-mk-age="${a}">${a}</button>`).join("") : "";
     $m("#mkAges").hidden = ages.length < 2;
-    $m("#mkHint").textContent = M.paintOn ? "Paint on the picture as the game lays it on. Your strokes go on top of the colours." : "Drag to turn it round. Changes show here as you make them.";
+    $m("#mkHint").textContent = M.paintOn ? "Paint on the picture as the game lays it on. Your strokes go on top of the colours." : `${VIEW_HINT}. Changes show here as you make them.`;
     $m("#mkCv").hidden = M.paintOn; $m("#mkFlat").hidden = !M.paintOn;
     if (M.kind === "skins") { $m("#mkViews").hidden = $m("#mkAges").hidden = $m("#mkCv").hidden = true; $m("#mkHint").textContent = "The face and the body, as the game lays them out. Changes show here as you make them."; }
     if (M.kind === "walls" && !M.paintOn) { $m("#mkViews").hidden = $m("#mkAges").hidden = $m("#mkCv").hidden = true; $m("#mkHint").textContent = M.plan.what === "floor" ? "Three tiles by three, as Build mode lays them. Changes show here as you make them." : "Three wall sections side by side, as Build mode lays them. Changes show here as you make them."; }
@@ -614,7 +614,8 @@
   const paint3d = () => {
     if (!M.view || M.paintOn) return;
     const [lo, hi] = M.view.range || [0, 1.8], hair = (M.kind === "hair" || overlay()) && M.stage?.face, piece = M.kind === "furniture";
-    M.view.draw(M.yaw, hair ? 0.05 : piece ? 0.35 : 0.08, hair ? 3.2 : piece ? M.fit : 1, hair ? hi - 0.14 - (lo + hi) / 2 : 0);
+    // (8.37, item 52: the player's tilt and zoom on top of the framing; Home and F put both back)
+    M.view.draw(M.yaw, (hair ? 0.05 : piece ? 0.35 : 0.08) + M.tilt, (hair ? 3.2 : piece ? M.fit : 1) * M.zoom, hair ? hi - 0.14 - (lo + hi) / 2 : 0);
   };
   // (a piece of furniture: zoomed out so its widest side fits, as the view frames a Sim's height)
   function fitOf(stg) {
@@ -716,12 +717,11 @@
     }, 220);
   }
   M.lookN = 0;
-  function wireCv(cv) {   // (the 3D view turned by dragging or the arrow keys; again on each fresh canvas)
-    let drag = null;
-    cv.addEventListener("pointerdown", e => { if (e.button !== 0) return; drag = {x: e.clientX, yaw: M.yaw}; cv.setPointerCapture(e.pointerId); stopTurn(); });
-    cv.addEventListener("pointermove", e => { if (drag) { M.yaw = drag.yaw + (e.clientX - drag.x) / 120; paint3d(); } });
-    cv.addEventListener("pointerup", () => { drag = null; });
-    cv.addEventListener("keydown", e => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { M.yaw += e.key === "ArrowLeft" ? -0.2 : 0.2; paint3d(); e.preventDefault(); } });
+  function wireCv(cv) {   // (8.37, item 52: the same as every 3D view, page/view_keys.js; again on each fresh canvas)
+    const home = () => { M.yaw = 0; M.tilt = 0; M.zoom = 1; paint3d(); };
+    viewControls(cv, {start: stopTurn, turn: a => { M.yaw += a; paint3d(); },
+      tilt: a => { M.tilt = Math.max(-0.9, Math.min(0.6, M.tilt - a)); paint3d(); },   // (as the Lot maker's: dragging down looks from higher up)
+      zoom: f => { M.zoom = Math.max(0.4, Math.min(4, M.zoom * f)); paint3d(); }, reset: home, fit: () => { M.tilt = 0; M.zoom = 1; paint3d(); }});
   }
   function wireStage() {
     wireCv($m("#mkCv"));
@@ -949,7 +949,7 @@
         e.preventDefault();
         if (M.paintOn) { M.paintOn = false; tools(); views(); paint3d(); }
         else if (e.target.matches?.(TYPING)) e.target.blur();   // (8.35: out of the box, not the whole window)
-        else close();
+        // (8.37, item 51: Esc never closes Make for the game; its × does)
         return;
       }
       if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[zy]$/i.test(e.key) && !e.target.matches?.(WORDS)) { e.preventDefault(); step(e.key.toLowerCase() === "z" && !e.shiftKey); }

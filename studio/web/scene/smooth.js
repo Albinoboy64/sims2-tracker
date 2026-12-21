@@ -338,7 +338,7 @@
       box.querySelectorAll("[data-sc-cp-open]").forEach(b => b.onclick = () => musicVideo({id: b.dataset.scCpOpen}));
       box.querySelectorAll("[data-sc-cp-del]").forEach(b => b.onclick = async () => {   // (8.35: asked first, and Undo)
         const id = b.dataset.scCpDel, name = kept.find(r => r.id === id)?.name || "this music video";
-        if (!await ask({title: `Remove “${name}”?`, html: "<p>Its copied movement goes to the tracker's removed folder.</p>", ok: "Remove it"})) return;
+        // (8.37, item 51: it can be undone, so no question first: Undo on the message)
         try { await api("/api/studio/mv/delete", {id}); }
         catch (e) { return toast(`Couldn't remove it: ${why(e)}. Try again.`, true); }
         const again = () => { if (S.open && $("#scCpH1")) copyDialog(); };
@@ -1333,6 +1333,7 @@
       + `<div class="sc-dialog" id="scDialog" hidden></div>`;
     el.hidden = false;
     document.body.classList.add("studio-scene-open");
+    if (S.scene) top();   // (8.37, item 51: the top bar and its × straight away, even while Sims get ready: Esc no longer closes Scene)
     // (Phase 5, a11y) focus moves into Scene as it's drawn (opening, or drawn again), unless something in it has it
     setTimeout(() => { const w = $("#studioScene"); if (S.open && w && !w.contains(document.activeElement)) $("#scCv")?.focus({preventScroll: true}); }, 0);
   }
@@ -1406,7 +1407,7 @@
             {auto: "Steps down by itself if playing can't keep up", high: "The sharpest picture, with floor shadows", balanced: "A little softer, for slower graphics", light: "Plainest and quickest: no floor shadows"}[k])).join("")
           + `<div class="sc-mi-sep"></div>` + mi(`id="scKeys"`, "Keys and help", "Every key Scene understands, and what's new (?)"))
       + `<button type="button" class="btn small" data-studio-guide="scene" title="How to do each thing in Scene, in words">Guide</button>`
-      + `<button type="button" class="x sc-close" id="scClose" aria-label="Close" title="Close Scene (Esc)">×</button>`;
+      + `<button type="button" class="x sc-close" id="scClose" aria-label="Close" title="Close Scene; the scene is kept">×</button>`;
   }
   // (Part 7) the In the scene menu: each Sim and piece, to select (Shift+click for several), hide or lock, and one
   // Add… for every kind of thing
@@ -1949,7 +1950,7 @@
       : label ? `Playing ${label} on ${all.length === 2 ? "both" : all.length > 2 ? `all ${all.length}` : who(all[0])}. Press Space to stop.`
       : S.playing ? "Playing. Stop it (or press Space) to pose them again."
       : S.tool === "pose" ? (selSims().length === 1 ? "Click a part of the body to turn it, or drag a round handle. Drag elsewhere to look round." : "Select one Sim to pose them.")
-      : S.tool === "look" ? "Drag to look round. Right-drag slides the view; scroll zooms."
+      : S.tool === "look" ? `${VIEW_HINT}. Right-drag slides the view.`   // (8.37, item 52: as every 3D view)
       : selSims().length === 1 ? "Drag a Sim to move them, or a round handle to pose them. Arrows nudge, R turns, right-click for more."
       : "Click to select, Ctrl+click for several, and drag to move them round the floor. Right-click for more; ? lists the keys.";
   }

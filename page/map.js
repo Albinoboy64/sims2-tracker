@@ -256,7 +256,7 @@ function zoomAt(f, cx, cy) {
   const z = Math.max(0.25, Math.min(6, MAP.z * f)), k = z / MAP.z;
   setView(z, cx - (cx - MAP.tx) * k, cy - (cy - MAP.ty) * k);
 }
-$("#mapStage").addEventListener("wheel", e => { e.preventDefault(); const r = $("#mapStage").getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 1.18 : 1 / 1.18, e.clientX - r.left, e.clientY - r.top); }, {passive: false});
+$("#mapStage").addEventListener("wheel", e => { e.preventDefault(); const r = $("#mapStage").getBoundingClientRect(); zoomAt(e.deltaY < 0 ? VIEW_STEP : 1 / VIEW_STEP, e.clientX - r.left, e.clientY - r.top); }, {passive: false});   // (8.37, item 52: one step, as every view)
 let mapDrag = null;
 $("#mapStage").addEventListener("pointerdown", e => {
   if (e.button !== 0 || e.target.closest(".map-tools, .map-legend")) return;
@@ -281,12 +281,13 @@ $("#mapStage").addEventListener("keydown", e => {
   if (lot && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); return selectLot(+lot.dataset.lot); }
   const step = 60, moves = {ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step]};
   if (moves[e.key] && !lot) { e.preventDefault(); setView(MAP.z, MAP.tx + moves[e.key][0], MAP.ty + moves[e.key][1]); }
-  else if (e.key === "+" || e.key === "=") { e.preventDefault(); zoomAt(1.3); }
-  else if (e.key === "-" || e.key === "_") { e.preventDefault(); zoomAt(1 / 1.3); }
-  else if (e.key === "0") { e.preventDefault(); fitMap(); }
+  else if (e.key === "+" || e.key === "=") { e.preventDefault(); zoomAt(VIEW_STEP); }
+  else if (e.key === "-" || e.key === "_") { e.preventDefault(); zoomAt(1 / VIEW_STEP); }
+  // (8.37, item 52: Home and F, as in every view; the map is flat, so there's nothing to turn and Home shows it all)
+  else if ((e.key === "0" || e.key === "Home" || e.key.toLowerCase() === "f") && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); e.stopPropagation(); fitMap(); }
 });
-$("#mapIn").onclick = () => zoomAt(1.3);
-$("#mapOut").onclick = () => zoomAt(1 / 1.3);
+$("#mapIn").onclick = () => zoomAt(VIEW_STEP);
+$("#mapOut").onclick = () => zoomAt(1 / VIEW_STEP);
 $("#mapFit").onclick = fitMap;
 window.addEventListener("resize", () => { if (mapOpen() && MAP.whole) fitMap(); });   // (8.35) zoomed in: left as it is
 function selectLot(id) {

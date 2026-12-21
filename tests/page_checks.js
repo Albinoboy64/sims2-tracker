@@ -5185,6 +5185,81 @@
       await closeAll();
     });
 
+    await check("8.37 item 51: Esc in a box puts its text back and leaves it; Alt+↑/↓ reorders Today, Rotation and the table", async () => {
+      await closeAll();
+      const order = store.get("colOrder", null);
+      let moved = [];
+      const catchMove = e => { const b = e.target.closest?.("[data-rot-move]"); if (b) { e.stopPropagation(); moved.push(b.dataset.rotMove); } };
+      try {
+        openPanel({kind: "help"});
+        await until(() => panel?.kind === "help", "Help");
+        const box = document.createElement("input"); box.type = "text"; box.value = "Saved name";
+        q("#dBody").prepend(box);
+        let typed = [];
+        box.addEventListener("input", () => typed.push(box.value));
+        box.focus(); box.value = "Half-typ";
+        press(box, "Escape");
+        eq([box.value, document.activeElement === box, panel?.kind], ["Saved name", false, "help"], "Esc puts the text back, leaves the box and keeps the panel open");
+        eq(typed, ["Saved name"], "a box that changes as you type hears the text put back");
+        box.focus(); press(box, "Escape");
+        eq(panel?.kind, "help", "Esc in an unchanged box still only leaves it");
+        box.remove();
+        press(document.body, "Escape");
+        await until(() => !panel, "a second Esc, outside the box, closes the panel as before");
+
+        store.set("todayOrder", []); store.set("todayHidden", []);
+        openPanel({kind: "today"});
+        await until(() => q('#dBody .today-grid:not(.arranging) [data-part="up"]'), "Today");
+        const inUp = q('#dBody [data-part="up"] button, #dBody [data-part="up"] a') || q('#dBody [data-part="up"]');
+        inUp.tabIndex = inUp.tabIndex < 0 ? -1 : inUp.tabIndex; inUp.focus();
+        press(inUp, "ArrowUp", {altKey: true});
+        ok(todayOrder().indexOf("up") < todayOrder().indexOf("playing"), "Alt+↑ moves a part of Today without Arrange");
+        ok(document.activeElement?.closest?.('[data-part="up"]'), "and the keyboard stays on that part");
+        store.set("todayOrder", []); closePanel(true);
+
+        openPanel({kind: "rotation", tab: "now"});
+        await until(() => q("#rotList [data-rot-fam]"), "Rotation's rows");
+        document.addEventListener("click", catchMove, true);
+        const row = qa("#rotList [data-rot-fam]")[0], inRow = row.querySelector("button:not([disabled])") || row;
+        press(inRow, "ArrowDown", {altKey: true});
+        press(inRow, "ArrowUp", {altKey: true});
+        eq(moved, ["1"], "Alt+↓ moves the first household down; Alt+↑ does nothing at the top");
+        closePanel(true);
+
+        const ths = qa("#grid thead th[data-col]"), th = ths[2], col = th.dataset.col, before = ths[1].dataset.col;
+        const place = k => qa("#grid thead th[data-col]").findIndex(x => x.dataset.col === k);
+        th.querySelector(".th-sort").focus();
+        press(th.querySelector(".th-sort"), "ArrowUp", {altKey: true});
+        ok(place(col) < place(before), "Alt+↑ on a heading moves its column earlier");
+      } finally {
+        document.removeEventListener("click", catchMove, true);
+        store.set("todayOrder", []); store.set("todayHidden", []); store.set("colOrder", order); render(); closePanel(true);
+      }
+      await closeAll();
+    });
+
+    await check("8.37 item 52: every 3D view has the same keys, and the map shows it all with Home or F", async () => {
+      const got = [], v = {turn: a => got.push(["turn", a]), tilt: a => got.push(["tilt", a]), zoom: f => got.push(["zoom", +f.toFixed(3)]), reset: () => got.push(["reset"])};
+      const ev = (k, o = {}) => new KeyboardEvent("keydown", {key: k, cancelable: true, ...o});
+      for (const k of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "+", "-", "Home", "F", "x"]) viewKey(ev(k), v);
+      eq(got, [["turn", -0.15], ["turn", 0.15], ["tilt", -0.08], ["tilt", 0.08], ["zoom", 1.15], ["zoom", 0.87], ["reset"], ["reset"]], "the keys (F is Home without a fit of its own)");
+      got.length = 0;
+      ok(!viewKey(ev("ArrowLeft", {ctrlKey: true}), v) && !viewKey(ev("f", {altKey: true}), v) && !got.length, "Ctrl and Alt are left to other shortcuts");
+      viewWheel(new WheelEvent("wheel", {deltaY: -3, cancelable: true}), v); viewWheel(new WheelEvent("wheel", {deltaX: 40, deltaY: 2, cancelable: true}), v);
+      eq(got, [["zoom", 1.15]], "the wheel zooms one step; a sideways scroll doesn't");
+      ok(/Home resets · F fits/.test(VIEW_HINT), "the hint names Home and F");
+      await closeAll();
+      openMap();
+      await until(() => mapOpen(), "the map");
+      try {
+        ok(q("#mapKeys") && /Home or F/.test(q("#mapKeys").textContent), "the map's key hint");
+        zoomAt(2); ok(!MAP.whole, "zoomed in");
+        press(q("#mapStage"), "f"); ok(MAP.whole, "F shows the whole map");
+        zoomAt(2); press(q("#mapStage"), "Home"); ok(MAP.whole, "Home shows the whole map");
+        const z = MAP.z; press(q("#mapStage"), "+"); ok(Math.abs(MAP.z / z - VIEW_STEP) < 1e-6 || MAP.z === 6, "+ zooms one step");
+      } finally { closeMap(); await until(() => !mapOpen(), "the map closed"); }
+    });
+
     await check("8.35 review M1, M2: ending a tour leaves what the player opened; the credits table fits Help", async () => {
       await closeAll();
       startTour("basics");
@@ -5235,7 +5310,7 @@
       }
     });
 
-    await check("8.35 review A2, A3, A5, A6, A23: typing kept on a switch, Esc saves first, small pop-ups close alone, Tab on Today", async () => {
+    await check("8.35 review A2, A3, A5, A6, A23: typing kept on a switch, Esc leaves a box first, small pop-ups close alone, Tab on Today", async () => {
       await closeAll();
       const realMM = window.matchMedia;
       try {
@@ -5259,7 +5334,9 @@
         q("#a3Probe").focus();
         key("Escape", q("#a3Probe"));
         eq(at, "help", "the box let go after its window had closed");
-        ok(!panel, "Esc didn't close Help");
+        ok(panel?.kind === "help", "(8.37, item 51) Esc in a box only leaves it");
+        key("Escape", document.activeElement || document.body);
+        ok(!panel, "a second Esc didn't close Help");
         // A5: Esc in the Export menu and the switcher closes only them
         openPanel({kind: "help"});
         await sleep(100);

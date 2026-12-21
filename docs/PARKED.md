@@ -126,6 +126,14 @@ Everything waiting here went out in 7.84 to 8.36 (21 Dec 2026).
 - In the video editor, ends snap to the red line and to other clips (Alt to place freely), titles stay with the clip
   under them, Shift-click selects several, [ and ] trim to the red line, Ctrl and the mouse wheel zoom, Whole video
   fits it all in view, very short clips can be moved, and Split names the clip it will cut.
+- Esc works one way everywhere: in a box you're typing in it puts back what it had and leaves the box (a second Esc
+  closes the panel), and in Studio's windows it steps back but never closes the window; × does.
+- Things you can undo no longer ask first (removing a music video); Studio's Clear, which can't be undone, asks.
+- Alt+↑ and Alt+↓ move a part of Today (without Arrange), a household in Rotation, or a column.
+- Every 3D view works the same way: drag to turn and tilt, the wheel or + and − zoom by one step, the arrow keys
+  turn, Home goes back to the starting view and F fits, with a line saying so under the view. Make for the game's
+  preview can now tilt and zoom, and the Lot maker's 3D view can tilt, zoom and use the keys. In Scene the arrow keys
+  now turn the view (W A S D still slide it); on the map Home or F shows the whole map.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -576,7 +584,7 @@ recommendation. The owner chose all 52 as recommended. They're built in batches,
 bug) first. Choices that depend on each other are built together: 2 with 17, 30 with 36, 18 with 19, and 4 after
 1 and 7.
 
-Done: 1-50. Still to do: 51, 52.
+Done: all 52.
 
 Left from batch E (items 24-27): drafts aren't kept for made tables, decor and hairstyles (their makers keep no
 recipe the draft can hold yet), and Put it back isn't offered for hairstyles, tables, decor, photo Sims, songs and
@@ -592,6 +600,10 @@ Left from batch I (items 30, 36, 50): Scene still opens behind the video editor,
 clips and music videos are made from its Sims; it opens after the editor and says nothing over it. Several selected
 clips can be removed together, but moved only one at a time. A music video still copies the whole song (trim it in
 Videos), and one started before this keeps no scene.
+
+Left from batch J (items 51, 52): the small faces on a Sim's page and in Babies still only turn (they're a
+preview: a double-click opens the full view with every key), and Scene's arrow keys nudge what's selected, as
+item 45 chose, so they turn the view only with nothing selected. The map is flat, so its arrows move it.
 
 Left from batch H (items 39-43): things in the Lot maker are still listed by the names its own lots give them, not
 by the game's Buy mode names and groups. That needs a new reader of the game's catalogue text for each object, and a
