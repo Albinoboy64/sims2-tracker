@@ -97,7 +97,7 @@ function turnHtml(f, info) {
   const got = info.round_days || 0, pct = Math.min(100, got / info.target * 100);
   return `<span class="turn-prog" title="Sim days played this round">${info.turn_done ? "✓ " : ""}${got} of ${daysTxt(info.target)}<span class="turn-bar"><i style="width:${pct}%"></i></span></span>`;
 }
-function rotRow(f, r, i) {
+function rotRow(f, r, i, n = 0, away = false) {   // n: how many rows, so ▲ and ▼ are off at the ends (8.37); away: the away-from-home list, which has no drag or arrows
   const info = r.fams[f.id] || {}, sims = simsByGuid();
   const members = f.members.map(g => sims.get(g)).filter(s => s && !s.dead);
   const bd = members.map(bday).filter(Boolean).sort((a, b) => a.days - b.days)[0];
@@ -109,15 +109,15 @@ function rotRow(f, r, i) {
     ? "This round: " + ([info.round_days != null ? daysTxt(info.round_days) : "", info.round_secs ? shortDur(info.round_secs) : ""].filter(Boolean).join(" · ") || "played")
     : lastPlayedText(f);
   const behind = driftTxt(info.drift);
-  return `<div class="rot${next ? " next" : ""}${played ? " done" : ""}${skipped ? " skipped" : ""}" draggable="true" data-rot-fam="${f.id}">`
-    + `<span class="grip" title="Drag to change the order" aria-hidden="true">⠿</span>`
+  return `<div class="rot${next ? " next" : ""}${played ? " done" : ""}${skipped ? " skipped" : ""}"${away ? "" : ` draggable="true"`} data-rot-fam="${f.id}">`
+    + (away ? "" : `<span class="grip" title="Drag to change the order" aria-hidden="true">⠿</span>`)
     + `<span class="rot-n" title="Number ${i + 1} in the rotation">${i + 1}</span>`
     + `<div class="who2"><button class="simlink" data-act="family" data-id="${f.id}">${esc(f.name)}</button> ${status}`
     + `<small>${line}</small>` + (info.target ? `<small>${turnHtml(f, info)}</small>` : "")
     + `<small>${bd ? `Next birthday in ${bd.days} day${bd.days === 1 ? "" : "s"}` : ""}${behind ? (bd ? behind : behind.replace(/^ · /, "")) : ""}</small></div>`
     + `<span class="faces">${members.slice(0, 6).map(m => faceHtml(m)).join("")}</span>`
-    + `<span class="mv"><span class="arrows"><button class="btn link small" data-rot-move="-1" title="Move up" aria-label="Move ${esc(f.name)} up">▲</button>`
-    + `<button class="btn link small" data-rot-move="1" title="Move down" aria-label="Move ${esc(f.name)} down">▼</button></span>`
+    + `<span class="mv">` + (away ? "" : `<span class="arrows"><button class="btn link small" data-rot-move="-1" title="Move up" aria-label="Move ${esc(f.name)} up"${i === 0 ? " disabled" : ""}>▲</button>`
+    + `<button class="btn link small" data-rot-move="1" title="Move down" aria-label="Move ${esc(f.name)} down"${i >= n - 1 ? " disabled" : ""}>▼</button></span>`)
     + rotMenuHtml(f) + `</span></div>`;
 }
 /* What you can do with a household in the rotation: the same menu on Rotation's rows and the Household page. */
@@ -241,7 +241,7 @@ function wireRotationDrag(list) {
     if (j < 0 || j >= order.length) return;
     order.splice(i, 1); order.splice(j, 0, id);
     const dir = b.dataset.rotMove;
-    saveOrder(order, "Order saved").then(ok => ok && refocus(`[data-rot-fam="${id}"] [data-rot-move="${dir}"]`, `[data-rot-fam="${id}"] [data-rot-move]`));
+    saveOrder(order, "Order saved").then(ok => ok && refocus(`[data-rot-fam="${id}"] [data-rot-move="${dir}"]:not([disabled])`, `[data-rot-fam="${id}"] [data-rot-move]:not([disabled])`));
   });
 }
 /* Households living in an attached area (University, Downtown...): in this rotation, their own, or left out. */
@@ -260,7 +260,7 @@ function awayChoiceHtml(r, listOnly) {
     const a = r.away, order = (a.order || []).map(famById).filter(Boolean), next = famById(a.up_next);
     html += `<div class="away-box"><h3 class="sec" style="margin-top:0">Away-from-home rotation</h3>`
       + (next ? `<p style="margin:0 0 8px"><b>▶ Up next here: <button class="simlink" data-act="family" data-id="${next.id}">${esc(next.name)}</button></b> <span class="hint">${lastPlayedText(next)}</span></p>` : "")
-      + order.map((f, i) => rotRow(f, a, i).replace(/<span class="arrows">[\s\S]*?<\/span>/, "")).join("")
+      + order.map((f, i) => rotRow(f, a, i, order.length, true)).join("")
       + `<p class="hint" style="margin-bottom:0">These households take turns among themselves, so playing them doesn't hold up the main round.</p></div>`;
   }
   return html;
@@ -317,7 +317,7 @@ function renderRotationPanel() {
       + awayChoiceHtml(r, true)
       + (order.length > 1 ? `<div class="draghint"><span><b>Drag households</b> by the ⠿ grip to put them in the order you want to play.`
         + (r.fixed?.length ? ` You're using your own order. Settings can go back to the automatic one.` : ` Until you do, they're numbered in the order you played them.`) + `</span></div>` : "")
-      + (order.length ? `<div id="rotList">${order.map((f, i) => rotRow(f, r, i)).join("")}</div>` : `<p class="hint">No households on a lot yet.</p>`)
+      + (order.length ? `<div id="rotList">${order.map((f, i) => rotRow(f, r, i, order.length)).join("")}</div>` : `<p class="hint">No households on a lot yet.</p>`)
       + (out.length ? `<h3 class="sec">Left out of the rotation <span class="count">${out.length}</span></h3><p class="hint" style="margin-top:0">They don't count towards rounds until you add them back.</p>`
         + out.map(f => `<div class="rot left-out"><div class="who2"><button class="simlink" data-act="family" data-id="${f.id}">${esc(f.name)}</button> <span class="tag grey">Left out</span><small>${lastPlayedText(f)}</small></div><button class="btn small" data-rot-in="${f.id}" title="Put ${esc(f.name)} back in the rotation">Add back</button></div>`).join("") : "")
       + (bin.length ? `<p class="hint">Family bin (not in the rotation until they move in): ${bin.map(f => esc(f.name)).join(", ")}.</p>` : "");
@@ -656,7 +656,7 @@ function chalEditHtml(c) {
     }
     const nm = esc(optName(name));
     if (type === "bool") return `<label><input type="checkbox" data-o="${name}" ${v ? "checked" : ""}> ${nm}</label>`;
-    if (type === "int") return `<label>${nm} <input type="number" step="1" data-o="${name}" value="${v ?? ""}"></label>`;
+    if (type === "int") return `<label>${nm} <input type="number" step="1" min="0" max="1000000000" data-o="${name}" value="${v ?? ""}"></label>`;
     if (type === "strs") return `<label>${nm} <input data-o="${name}" data-list value="${esc((v || []).join(", "))}" title="Separate them with commas"></label>`;
     return `<label>${nm} <input data-o="${name}" value="${esc(v ?? "")}"></label>`;
   };
@@ -665,7 +665,7 @@ function chalEditHtml(c) {
     + d.items.map(it => `<div class="chal-edit" data-item="${it.id}"><input data-f="label" maxlength="80" value="${esc(it.label)}" aria-label="Item name">`
       + `<select data-f="mode" aria-label="Points or goal: ${esc(it.label)}"><option value="points"${it.mode === "points" ? " selected" : ""}>points each</option><option value="goal"${it.mode === "goal" ? " selected" : ""}>a goal</option></select>`
       + `<input data-f="points" type="number" step="any" min="-100" max="100" value="${it.points}" aria-label="Points for ${esc(it.label)}">`
-      + `<input data-f="cap" type="number" step="any" placeholder="no cap" value="${it.cap ?? ""}" aria-label="Cap for ${esc(it.label)}">`
+      + `<input data-f="cap" type="number" step="any" min="0" max="1000" placeholder="no cap" value="${it.cap ?? ""}" aria-label="Cap for ${esc(it.label)}">`
       + (adv ? `<input data-f="category" maxlength="30" value="${esc(it.category || "")}" placeholder="category" aria-label="Category for ${esc(it.label)}" style="width:120px">` : "")
       + `<label class="h-on"><input type="checkbox" data-f="on" ${it.on ? "checked" : ""} aria-label="${esc(it.label)} on"></label>`
       + `<button class="btn link small" data-chal-del="${it.id}" aria-label="Remove ${esc(it.label)}">✕</button>`
@@ -746,12 +746,7 @@ $("#drawer").addEventListener("click", async e => {
     if (item) undoToast(`Removed “${item.label}”`, () => chalSave(c, d => { if (!d.items.some(i => i.id === item.id)) d.items.splice(at, 0, item); }));
     return;
   }
-  if (t.closest("[data-chal-add]")) {
-    const kind = $("#chalKind").value, k = chal.kinds[kind];
-    let id;
-    do { id = Math.floor(Math.random() * 0xffffffff).toString(16).padStart(8, "0"); } while (c.data.items.some(i => i.id === id));
-    return chalSave(c, d => d.items.push({id, kind, label: k.label, mode: "points", points: 1, cap: null, round: null, category: null, on: true, opts: {}}));
-  }
+  if (t.closest("[data-chal-add]")) return chalAddItem(c);
   const md = t.closest("[data-chal-mini-del]");
   if (md) {   // by id: a second click removes nothing more
     const at = c.data.mini.findIndex(m => m.id === md.dataset.chalMiniDel), mini = c.data.mini[at];
@@ -768,6 +763,29 @@ $("#drawer").addEventListener("click", async e => {
     return chalSave(c, d => d.mini.push({id, name, points, kept: false}));
   }
 });
+/* (8.37) ＋ Add an item, one at a time: a double-click adds one item, not two. */
+const chalAddItem = oneAtATime(c => {
+  const kind = $("#chalKind").value, k = chal.kinds[kind];
+  let id;
+  do { id = Math.floor(Math.random() * 0xffffffff).toString(16).padStart(8, "0"); } while (c.data.items.some(i => i.id === id));
+  return chalSave(c, d => d.items.push({id, kind, label: k.label, mode: "points", points: 1, cap: null, round: null, category: null, on: true, opts: {}}));
+}, () => $("#dBody [data-chal-add]"));
+/* (8.37) Points, caps and whole-number options kept to what the tracker takes. A cleared Points box puts its number
+   back; a number past an end goes to that end, and a note says so. False: nothing to save. */
+function chalInRange(c, row, t) {
+  const it = c.data.items.find(i => i.id === row.dataset.item), f = t.dataset.f;
+  const lim = f === "points" ? [-100, 100, "Points go from −100 to 100"] : f === "cap" ? [0, 1000, "A cap goes from 0 to 1,000"]
+    : t.dataset.o && t.type === "number" ? [0, 1e9, "These numbers go from 0 to 1,000,000,000"] : null;
+  if (!lim || !it) return true;
+  if (t.value === "" || !Number.isFinite(+t.value)) {
+    if (f !== "points") return true;   // no cap, or the option left at its default
+    t.value = it.points;
+    return false;
+  }
+  const v = +t.value, kept = Math.min(lim[1], Math.max(lim[0], v));
+  if (kept !== v) { t.value = kept; toast(lim[2]); }
+  return true;
+}
 $("#drawer").addEventListener("keydown", e => {   // (8.35) Enter in a new mini-challenge's boxes adds it
   if (e.key === "Enter" && panel?.kind === "challenge" && e.target.matches("#miniName, #miniPts")) { e.preventDefault(); $("#dBody [data-chal-mini-add]")?.click(); }
 });
@@ -781,6 +799,7 @@ $("#drawer").addEventListener("change", e => {
   if (t.dataset.chalMini) return chalSave(c, d => { const m = d.mini.find(x => x.id === t.dataset.chalMini); if (m) m.kept = t.checked; });
   const row = t.closest("[data-item]");
   if (!row) return;
+  if (!chalInRange(c, row, t)) return;
   chalSave(c, d => {
     const it = d.items.find(i => i.id === row.dataset.item);
     if (!it) return;

@@ -1,9 +1,14 @@
 /* ================= keyboard ================= */
+/* (8.37) Only the window in front acts on a key. While a Studio window is open (Scene with its photo window, the Lot
+   maker, Make for the game, the video editor) or a modal dialog (the Ctrl+K finder, Details for help, a question),
+   the page's own keys behind it stand aside: its letters, Ctrl+Z, Ctrl+B, Esc, Alt+← and the Tab trap. */
+const studioFront = () => !!document.querySelector("#studioScene, #studioLots, #studioMaker, #studioVideos:not([hidden])");
+const keysInFront = () => studioFront() || !!document.querySelector("dialog:modal");
 document.addEventListener("keydown", e => {
   const f = e.target.closest?.("[data-faces]");
-  if (f && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); e.stopPropagation(); return openStages(f.dataset.faces); }
+  if (f && (e.key === "Enter" || e.key === " ") && !keysInFront()) { e.preventDefault(); e.stopPropagation(); return openStages(f.dataset.faces); }
   if (e.key !== "Escape") return;
-  if ($("#ask").open) return;   // the pop-up question closes itself
+  if ($("#ask").open || keysInFront()) return;   // the pop-up question, the finder and Studio's windows close themselves
   if (tour) return;   // (8.35) and a tour ends itself, tidying what it opened (closing the panel here first undid that)
   if (!$("#hoodMenu").hidden) { e.stopPropagation(); const id = hoodMenuFor; closeHoodMenu(); return $(`#hoods .hood[data-id="${CSS.escape(id || "")}"]`)?.focus(); }
   if (!$("#rowMenu").hidden) { e.stopPropagation(); return closeRowMenu(true); }
@@ -33,7 +38,7 @@ function topLayer() {
   return null;
 }
 document.addEventListener("keydown", e => {   // Tab and Shift+Tab go round the open window, not the page behind it
-  if (e.key !== "Tab" || $("#ask").open) return;
+  if (e.key !== "Tab" || $("#ask").open || keysInFront()) return;   // (8.37) a modal dialog keeps Tab inside itself; Studio's windows have their own
   const layer = topLayer();
   if (!layer || (layer === $("#drawer") && (panelWide() || panel?.kind === "today"))) return;   // beside the table (or Today, a page of its own: 8.35), Tab goes on to the page
   const items = [...layer.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])')]
@@ -338,8 +343,9 @@ function openViewAgain(v) {
 }
 document.addEventListener("click", e => { if (e.target.closest("[data-nav-back]")) goBack(); });
 $("#dBack").onclick = goBack;
-document.addEventListener("keydown", e => { if (e.altKey && e.key === "ArrowLeft" && navStack.length) { e.preventDefault(); goBack(); } });
-document.addEventListener("mouseup", e => { if (e.button === 3 && navStack.length) { e.preventDefault(); goBack(); } });
+// (8.37) not behind a window in front, nor when something else used the key (Alt+← on a column heading moves the column)
+document.addEventListener("keydown", e => { if (e.altKey && e.key === "ArrowLeft" && navStack.length && !e.defaultPrevented && !keysInFront()) { e.preventDefault(); goBack(); } });
+document.addEventListener("mouseup", e => { if (e.button === 3 && navStack.length && !keysInFront()) { e.preventDefault(); goBack(); } });
 
 /* On wide screens (1280 px and up) a window sits beside the table, which stays in use; on narrower ones it covers it.
    Settings, which is wider, sits beside it only from 1600 px (Part 8, P16). */

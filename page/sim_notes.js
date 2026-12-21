@@ -289,18 +289,22 @@ async function oldCopies() {
     + `<button class="btn" type="submit">Close</button><button class="btn" type="button" id="copiesZip">Choose a zip…</button>`
     + `<button class="btn primary" type="button" id="copiesFolder">Choose a folder…</button></div></form>`;
   d.oncancel = null; d.onclick = null;
+  // (8.37) closed while it reads: the dialog may hold another question by then, so it's left alone, and not reopened
+  let stopped = false;
+  d.addEventListener("close", () => { stopped = true; }, {once: true});
+  const own = $("#copiesFolder"), still = () => !stopped && d.open && own.isConnected;
   const run = async (action, ids) => {
     d.querySelectorAll(".ask-btns button, #copiesBk").forEach(b => b.disabled = true);
     try {
       const r = await withProgress("copies:" + current, $("#copiesProg"), ids ? "Reading the backups" : "Waiting for you to choose",
                                    api("/api/oldcopies", {hood: current, action, ...(ids ? {ids} : {})}));
-      if (r.cancelled) return oldCopies();
-      d.close();
+      if (r.cancelled) return still() ? oldCopies() : undefined;
+      if (still()) d.close();
       if (r.message) return toast(couldnt("read the old saves", r.message), true);
       toast(`${r.copies} old save${r.copies === 1 ? "" : "s"} read (${fmt(r.from)} to ${fmt(r.to)}): ${r.added.toLocaleString()} changes added to the Timeline`);
       if (panel) renderPanel();
       if ($("#statsview").classList.contains("show")) openStats();
-    } catch (e) { d.close(); toast(couldnt("read the old saves", e), true); }
+    } catch (e) { if (still()) d.close(); toast(couldnt("read the old saves", e), true); }
   };
   $("#copiesFolder").onclick = () => run("folder");
   $("#copiesZip").onclick = () => run("zip");

@@ -14,6 +14,20 @@ Everything waiting here went out in 7.84 to 8.36 (21 Dec 2026).
 - Studio's Lot maker: starting From a floor plan shows its five steps again (Scale, Inside walls, Outside,
   Decorate, Furnish).
 - A few hints pointed to places that have moved or been renamed; they now point to the right ones.
+- Keys pressed in a Studio window (Scene, Lot maker, Make for the game, Videos) no longer reach the tracker behind
+  it: R in the Lot maker no longer opens Rotation, and Esc or Tab stay in the window in front.
+- Lot maker: Ctrl+Z and Ctrl+Y work straight after drawing; an Undo, Clear or erase is kept when you come back;
+  Undo goes to the storey it changed; Turn and R say which way the next thing faces; sofas and other big things can't
+  overlap or cross walls; erasing a wall takes its door or window too; a floor dragged past the edge keeps the tiles
+  laid; the columns stay where you scrolled them.
+- Scene: a click that wobbles a pixel no longer moves things; a sideways scroll no longer zooms; Esc during a drag
+  puts it back; Delete removes a selected thing on the lot; locked things can't be deleted; a Sim dragged off a seat
+  stands up; moving the timeline warns about a pose that wasn't kept.
+- Make for the game: Ctrl+Z works on sliders and colour boxes; See-through now makes a picture fainter, not
+  stronger; Undo takes back a picture size change; a skin tone started from a photo keeps the photo's colour.
+- Videos: the end of a clip that cross-fades can be dragged; a split keeps the camera move going; the clock matches
+  the video's length; a wrong answer in the music video maker can be taken back.
+- Messages' Undo runs once on a double-click; Rotation's arrows are off at the ends; challenge points stay in range.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 

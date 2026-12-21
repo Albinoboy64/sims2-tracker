@@ -344,13 +344,13 @@ railTips();
 /* Settings → Look and comfort can turn them off, or make them need Alt (WCAG 2.1.4: single-key shortcuts). */
 const keyMode = () => store.get("keysOn", "on");
 document.addEventListener("keydown", e => {   // Ctrl+K: the quick finder (always on, as in most apps)
-  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") { e.preventDefault(); if (!$("#ask").open) finderOpen(); }
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") { e.preventDefault(); if (!$("#ask").open && !studioFront()) finderOpen(); }   // (8.37) not over Studio: what it finds would open behind
 });
 /* (Phase 5) Ctrl shortcuts for common jobs, as in most apps (not while typing, where Ctrl+Z undoes the typing):
    Ctrl+B backs up this neighbourhood, Ctrl+Z is the Undo of the last message that offers one, Ctrl+O opens a shared
    Studio file and Ctrl+, opens Settings. */
 document.addEventListener("keydown", e => {
-  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || $("#ask").open || tour) return;
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || $("#ask").open || tour || e.defaultPrevented || keysInFront()) return;   // (8.37) not for a window in front
   const k = e.key.toLowerCase();
   if (k === "," && $("#settingsBtn")) { e.preventDefault(); $("#settingsBtn").click(); return; }
   if (e.target.closest?.("input, textarea, select, [contenteditable]") || !data) return;
@@ -358,7 +358,7 @@ document.addEventListener("keydown", e => {
     e.preventDefault();
     verAction({dataset: {verAct: "backup-live", key: current}}).then(() => { if (panel?.kind === "today") setTimeout(todayExtras, 1500); });
   } else if (k === "z") {
-    const act = [...document.querySelectorAll("#toast .toast-act")].filter(b => b.textContent === "Undo").pop();
+    const act = [...document.querySelectorAll("#toast .toast.show .toast-act:not([disabled])")].filter(b => b.textContent === "Undo").pop();
     if (!act) return;
     e.preventDefault(); act.click();
   } else if (k === "o" && window.Studio?.openShared) { e.preventDefault(); Studio.openShared(); }
@@ -366,6 +366,7 @@ document.addEventListener("keydown", e => {
 document.addEventListener("keydown", e => {
   const mode = keyMode();
   if (mode === "off" || e.ctrlKey || e.metaKey || (mode === "alt") !== e.altKey || e.target.closest?.("input, textarea, select, [contenteditable]")) return;
+  if (e.defaultPrevented || keysInFront() || $("#lightbox").classList.contains("show")) return;   // (8.37) only the window in front: Studio, a dialog or the big picture
   const key = mode === "alt" && /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key;
   if (key === "/" || (mode === "alt" && e.code === "Slash")) { e.preventDefault(); $("#q")?.focus(); return; }
   const id = KEYS[key.length === 1 ? key.toLowerCase() : ""] || (key === "?" ? "helpBtn" : null);

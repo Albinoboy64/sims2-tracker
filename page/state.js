@@ -165,8 +165,6 @@ $("#elsewhere").addEventListener("click", async e => {
   openPanel({kind: "sim", guid, tab: "overview"});
   searchElsewhere();
 });
-document.addEventListener("keydown", e => {
-});
 document.addEventListener("click", e => { for (const m of [$("#showMenu"), $("#colMenu"), $("#viewMenu")]) if (m.open && !m.contains(e.target)) m.open = false; });
 $("#showMenu").addEventListener("toggle", () => { if ($("#showMenu").open) closeMenus("showMenu"); });
 

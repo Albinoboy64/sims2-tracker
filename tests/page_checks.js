@@ -4748,6 +4748,221 @@
       } finally { data.rels = rels; data.sims.forEach((s, i) => { s.age = ages[i]; }); closePanel(true); }
     });
 
+    // (8.37) a stand-in for a Studio window: the page knows one is open by its element, as Studio's own windows make it
+    const studioStandIn = id => {
+      const w = document.createElement("div");
+      w.id = id; w.innerHTML = `<button type="button">A button in it</button>`;
+      document.body.append(w);
+      return w;
+    };
+    const press = (el, k, o = {}) => el.dispatchEvent(new KeyboardEvent("keydown", {key: k, bubbles: true, cancelable: true, ...o}));
+    // (8.37) a challenge to edit, saved to a stand-in server that keeps what it's sent
+    async function editChallenge(fn) {
+      const core = {id: "c0ffee04", fam_id: 1, family: "Roseland", ended: null, created: 1,
+        data: {v: 1, preset: "custom", fam: 1, founder: "0000a001", started: 1, ended: null, manual: {}, checks: {}, off: [], confirm: [], friends_max: null, mini: [], packs: null,
+               items: [{id: "00000001", kind: "manual_count", label: "Parties", mode: "points", points: 1, cap: null, round: null, category: null, on: true, opts: {}}]},
+        score: {total: 0, max: null, percent: null, categories: null, overflow: null, items: []}};
+      const was = chal, realFetch = window.fetch, sent = [];
+      chal = {hood: current, challenges: [core], presets: {custom: "Custom challenge"}, rules_url: {}, kinds: {manual_count: {label: "You keep count", auto: false, opts: {}}}};
+      window.fetch = async (url, opts) => {
+        const body = opts && JSON.parse(opts.body);
+        sent.push(body);
+        if (body?.action === "save") core.data = body.data;
+        return new Response(JSON.stringify(chal), {status: 200});
+      };
+      try {
+        openPanel({kind: "challenge", id: core.id});
+        await until(() => panel?.kind === "challenge", "the challenge");
+        panel.tab = "edit"; renderPanel();
+        await until(() => q("#dBody [data-chal-add]"), "＋ Add an item");
+        await fn(sent, core);
+      } finally { window.fetch = realFetch; chal = was; render(); qa("#toast .toast-x").forEach(x => x.click()); }
+      await closeAll();
+    }
+
+    await check("8.37 controls: keys pressed in a Studio window don't open, undo or back up anything on the page behind", async () => {
+      await closeAll();
+      const real = window.api, realBack = window.goBack, sent = [], wasNav = navStack.slice();
+      let undone = 0, backs = 0;
+      window.api = async (p, b) => p.startsWith("/api/backup/") ? (sent.push(p), {busy: true}) : real(p, b);
+      window.goBack = () => { backs++; };
+      navStack.push({kind: "help"});
+      const t = toast("A test change", false, 8000, {action: {label: "Undo", run: () => { undone++; }}});
+      try {
+        for (const id of ["studioLots", "studioMaker", "studioScene", "studioVideos"]) {
+          const w = studioStandIn(id), b = w.querySelector("button");
+          try {
+            b.focus();
+            for (const k of ["r", "m", "s", "?"]) press(b, k);
+            press(b, "z", {ctrlKey: true}); press(b, "b", {ctrlKey: true}); press(b, "k", {ctrlKey: true});
+            press(b, "ArrowLeft", {altKey: true});
+            b.dispatchEvent(new MouseEvent("mouseup", {button: 3, bubbles: true, cancelable: true}));
+            await sleep(80);
+            ok(!overlayOpen(), `a letter in ${id} opened ${panel?.kind || "a view"} behind it`);
+            ok(!q("#finder").open, `Ctrl+K in ${id} opened the finder over it`);
+            eq([undone, sent.length, backs], [0, 0, 0], `Undo, backup and Back run from ${id}`);
+          } finally { w.remove(); if (q("#finder").open) q("#finder").close(); }
+        }
+      } finally { window.api = real; window.goBack = realBack; navStack.length = 0; navStack.push(...wasNav); t.remove(); closePanel(true); }
+      await closeAll();
+    });
+
+    await check("8.37 controls: Esc in a Studio window or the Ctrl+K finder leaves the window behind open", async () => {
+      await closeAll();
+      try {
+        openPanel({kind: "help"});
+        await until(() => panel?.kind === "help", "Help");
+        for (const id of ["studioScene", "studioVideos", "studioLots", "studioMaker"]) {
+          const w = studioStandIn(id);
+          try { w.querySelector("button").focus(); press(w.querySelector("button"), "Escape"); } finally { w.remove(); }
+          ok(panel?.kind === "help", `Esc in ${id} closed Help behind it`);
+        }
+        finderOpen();
+        press(q("#fq"), "Escape");
+        ok(panel?.kind === "help", "Esc in the finder closed Help behind it");
+      } finally { if (q("#finder").open) q("#finder").close(); }
+      await closeAll();
+    });
+
+    await check("8.37 controls: Tab stays in a Studio window or the Ctrl+K finder, not the view behind", async () => {
+      await closeAll();
+      try {
+        openStats();
+        await until(() => q("#statsview").classList.contains("show"), "Stats");
+        for (const id of ["studioScene", "studioVideos"]) {
+          const w = studioStandIn(id), b = w.querySelector("button");
+          try {
+            b.focus();
+            ok(press(b, "Tab"), `Tab in ${id} was taken by the view behind`);
+            ok(document.activeElement === b, `Tab in ${id} moved to ${document.activeElement?.id || document.activeElement?.tagName}`);
+          } finally { w.remove(); }
+        }
+        finderOpen();
+        ok(press(q("#fq"), "Tab"), "Tab in the finder was stopped (it tried to go to Stats behind)");
+      } finally { if (q("#finder").open) q("#finder").close(); closeStats(); }
+      await closeAll();
+    });
+
+    await check("8.37 controls: letter keys don't open things behind the big picture or the finder", async () => {
+      await closeAll();
+      const was = data.pictures, name = "snapshot_1a2b3c4d_0000abce.jpg";
+      data.pictures = [...(was || []), {name, family: 1, taken: Math.floor(Date.now() / 1000), caption: ""}];
+      try {
+        openPic(name);
+        await until(() => q("#lightbox").classList.contains("show"), "the big picture");
+        press(q("#lightbox"), "t"); press(q("#lightbox"), "s");
+        await sleep(80);
+        ok(!q("#treeview").classList.contains("show") && !q("#statsview").classList.contains("show"), "T or S opened a view behind the big picture");
+        closeStages();
+        finderOpen();
+        press(q("#fList"), "t"); press(q("#fList"), "m");
+        await sleep(80);
+        ok(!overlayOpen(), "a letter in the finder opened something behind it");
+      } finally { data.pictures = was; closeStages(); if (q("#finder").open) q("#finder").close(); }
+      await closeAll();
+    });
+
+    await check("8.37 controls: a message's Undo runs once, from a double-click or two Ctrl+Z", async () => {
+      await closeAll();
+      let a = 0, b = 0;
+      const t1 = toast("Test change one", false, 8000, {action: {label: "Undo", run: () => { a++; }}});
+      try {
+        const u = t1.querySelector(".toast-act");
+        u.click(); u.click();
+        eq(a, 1, "Undo runs on a double-click");
+        toast("Test change two", false, 8000, {action: {label: "Undo", run: () => { b++; }}});
+        document.body.focus();
+        press(document.body, "z", {ctrlKey: true}); press(document.body, "z", {ctrlKey: true});
+        eq(b, 1, "Undo runs on two Ctrl+Z");
+      } finally { qa("#toast .toast").forEach(x => x.remove()); }
+    });
+
+    await check("8.37 controls: History from old saves, closed while it reads, leaves the next question alone", async () => {
+      await closeAll();
+      const real = window.api, waits = [];
+      window.api = (p, b) => p === "/api/oldcopies" && b?.action === "status" ? Promise.resolve({copies: []})
+        : p === "/api/oldcopies" ? new Promise(r => waits.push(r)) : p.startsWith("/api/progress") ? Promise.resolve({progress: null}) : real(p, b);
+      try {
+        for (const end of [{message: "it was stopped"}, {cancelled: true}]) {
+          oldCopies();
+          await until(() => q("#ask").open && q("#copiesFolder"), "the old saves dialog");
+          q("#copiesFolder").click();
+          await until(() => waits.length, "the folder asked for");
+          q("#ask").close();   // as Esc does, while it waits
+          await sleep(50);
+          if (end.message) sure("Test question?", "A line about it.", "Go on");
+          waits.shift()(end);
+          await sleep(150);
+          if (end.message) ok(q("#ask").open && /Test question/.test(q("#ask").textContent), "the next question was closed");
+          else ok(!q("#ask").open, "the old saves dialog came back after it was closed");
+          if (q("#ask").open) q("#ask").close();
+        }
+      } finally { window.api = real; if (q("#ask").open) q("#ask").close(); qa("#toast .toast").forEach(x => x.remove()); }
+    });
+
+    await check("8.37 controls: Alt+← on a column heading moves the column without going Back", async () => {
+      await closeAll();
+      const realBack = window.goBack, wasNav = navStack.slice(), order = store.get("colOrder", null);
+      let backs = 0;
+      window.goBack = () => { backs++; };
+      navStack.push({kind: "help"});
+      try {
+        const ths = qa("#grid thead th[data-col]"), th = ths[2], col = th.dataset.col, before = ths[1].dataset.col;
+        const place = k => qa("#grid thead th[data-col]").findIndex(x => x.dataset.col === k);
+        th.querySelector(".th-sort").focus();
+        press(th.querySelector(".th-sort"), "ArrowLeft", {altKey: true});
+        ok(place(col) < place(before), "the column didn't move left");
+        eq(backs, 0, "times Back ran");
+      } finally { window.goBack = realBack; navStack.length = 0; navStack.push(...wasNav); store.set("colOrder", order); render(); }
+    });
+
+    await check("8.37 controls: ＋ Add an item adds one item on a double-click", async () => {
+      await editChallenge(async sent => {
+        const add = q("#dBody [data-chal-add]");
+        add.click(); add.click();
+        await until(() => sent.length, "the save");
+        await sleep(300);
+        eq(sent.length, 1, "saves");
+        eq(sent[0].data.items.length, 2, "items after one Add");
+      });
+    });
+
+    await check("8.37 controls: Points and Cap in a challenge's items stay in range", async () => {
+      await editChallenge(async (sent, core) => {
+        const box = f => q(`#dBody [data-item="00000001"] [data-f="${f}"]`);
+        const change = (f, v) => { box(f).value = v; box(f).dispatchEvent(new Event("change", {bubbles: true})); };
+        change("points", "5000");
+        await until(() => sent.length === 1, "the points saved");
+        eq(core.data.items[0].points, 100, "points saved");
+        ok(/Points go from −100 to 100/.test(q("#toast").textContent), "no note about the range");
+        await sleep(100);
+        change("points", "");
+        await sleep(300);
+        eq(sent.length, 1, "saves after clearing Points");
+        eq(box("points").value, "100", "a cleared Points box");
+        change("cap", "-5");
+        await until(() => sent.length === 2, "the cap saved");
+        eq(core.data.items[0].cap, 0, "cap saved");
+      });
+    });
+
+    await check("8.37 controls: Rotation's ▲ and ▼ are off at the ends, and away-from-home rows can't be dragged", async () => {
+      await closeAll();
+      try {
+        openPanel({kind: "rotation", tab: "now"});
+        await until(() => q("#rotList [data-rot-fam]"), "Rotation's rows");
+        const rows = qa("#rotList [data-rot-fam]");
+        ok(rows.length > 1, "the made-up neighbourhood needs two households in the rotation");
+        const up = r => r.querySelector('[data-rot-move="-1"]'), down = r => r.querySelector('[data-rot-move="1"]');
+        eq([up(rows[0]).disabled, down(rows[0]).disabled, up(rows.at(-1)).disabled, down(rows.at(-1)).disabled], [true, false, false, true], "▲ first, ▼ first, ▲ last, ▼ last switched off");
+        const f = famById(+rows[0].dataset.rotFam);
+        const html = awayChoiceHtml({away_fams: [f.id], away_mode: "separate", away: {order: [f.id], up_next: f.id, fams: {}, round: {played: []}}}, true);
+        ok(html.includes(`data-rot-fam="${f.id}"`), "the away row is missing");
+        ok(!/draggable|class="grip"|data-rot-move/.test(html), "an away row still has a drag grip or arrows");
+      } finally { closePanel(true); }
+      await closeAll();
+    });
+
     await check("8.35 review M1, M2: ending a tour leaves what the player opened; the credits table fits Help", async () => {
       await closeAll();
       startTour("basics");

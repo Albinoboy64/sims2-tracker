@@ -164,7 +164,7 @@ function toast(msg, bad, ms, opts = {}) {
   if (opts.action) {
     const b = document.createElement("button");
     b.type = "button"; b.className = "toast-act"; b.textContent = opts.action.label;
-    b.onclick = () => { close(); opts.action.run(); };
+    b.onclick = () => { if (b.disabled) return; b.disabled = true; close(); opts.action.run(); };   // (8.37) once: a double-click or a second Ctrl+Z doesn't undo twice
     t.append(b);
   }
   if (bad && !opts.noDetails) {   // (phase 4.1) every error can give its details for help; the message stays
