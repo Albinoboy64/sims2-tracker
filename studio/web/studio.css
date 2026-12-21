@@ -313,11 +313,16 @@ body.studio-scene-open { overflow: hidden; }
   .sc-top > .sc-title { display: none; }
   .sc-top { gap: 4px; padding: 6px 8px; }
 }
-/* (below 1100 px Redo and Timeline move into More, so the bar stays one row) */
-.sc-midcopy { display: none; }
-@media (max-width: 1099px) {
+/* (below 1200 px Redo, Timeline and Guide move into More, and below 1000 px Dance from a video too, so the bar stays
+   one row and its × always fits: since 8.37 the × is the only way to close Scene) */
+.sc-midcopy, .sc-tightcopy { display: none; }
+@media (max-width: 1199px) {
   .sc-top .sc-midhide { display: none !important; }
   .sc-midcopy { display: contents; }
+}
+@media (max-width: 999px) {
+  .sc-top .sc-tighthide { display: none !important; }
+  .sc-tightcopy { display: contents; }
 }
 /* below about 900 px: the panel docks under the picture in two columns, and More holds what the bar leaves out */
 @media (max-width: 899px) {

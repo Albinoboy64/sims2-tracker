@@ -1388,16 +1388,17 @@
       + `<div class="sc-grp sc-seg" role="group" aria-label="Tool">` + TOOLS.map(([k, nm, tip]) => `<button type="button" class="chip-btn${S.tool === k ? " on" : ""}" id="scTool-${k}" data-sc-tool="${k}" aria-pressed="${S.tool === k}" title="${esc(tip)}">${nm}</button>`).join("") + `</div>`
       + `<div class="sc-grp">` + btn("scUndo", "Undo", "Undo the last change (Ctrl+Z)", S.done.length ? "" : " disabled") + btn("scRedo", "Redo", "Redo what was undone (Ctrl+Y)", S.undone.length ? "" : " disabled", "sc-wide sc-midhide")
       + menu("scViewMenu", "View", "Look from the front, side or above, or fit everyone in", views, "sc-wide") + `</div>`
-      + `<div class="sc-grp">` + btn("scCopy", "Dance from a video", "A dance or move, or a whole music video, onto your Sims", "", "sc-wide")
+      + `<div class="sc-grp">` + btn("scCopy", "Dance from a video", "A dance or move, or a whole music video, onto your Sims", "", "sc-wide sc-tighthide")
       + btn("scAnim", "Timeline", "Poses on a timeline, played back smoothly", ` aria-pressed="${S.anim}"`, "sc-wide sc-midhide")
       + btn("scPhoto", S.playing?.rec || S.playing?.record ? "Recording…" : "Save picture or video", "Save this picture or a video of it", S.playing?.rec || S.playing?.record ? " disabled" : "", "primary") + `</div>`
       + `<span class="sc-gap"></span>`
       + menu("scFileMenu", "File", "Save this scene, or open another", file(), "sc-wide")
       + menu("scMoreMenu", "More", "The game, quality, keys and help",
           `<div class="sc-midcopy">` + mi(`data-sc-do="scRedo"${S.undone.length ? "" : " disabled"}`, "Redo", "Redo what was undone (Ctrl+Y)")
-          + mi(`data-sc-do="scAnim" aria-pressed="${S.anim}"`, S.anim ? "Hide the timeline" : "Timeline", "Poses on a timeline, played back smoothly") + `</div>`
-          + `<div class="sc-narrow">` + mi(`data-sc-do="scCopy"`, "Dance from a video…", "A dance or move, or a whole music video, onto your Sims")
-          + `<div class="sc-mi-head">View</div>` + views + `<div class="sc-mi-head">File</div>` + file(false) + `</div>`
+          + mi(`data-sc-do="scAnim" aria-pressed="${S.anim}"`, S.anim ? "Hide the timeline" : "Timeline", "Poses on a timeline, played back smoothly")
+          + mi(`data-studio-guide="scene"`, "Guide", "How to do each thing in Scene, in words") + `</div>`
+          + `<div class="sc-tightcopy">` + mi(`data-sc-do="scCopy"`, "Dance from a video…", "A dance or move, or a whole music video, onto your Sims") + `</div>`
+          + `<div class="sc-narrow"><div class="sc-mi-head">View</div>` + views + `<div class="sc-mi-head">File</div>` + file(false) + `</div>`
           + `<div class="sc-mi-head">For the game</div>`
           + mi(`id="scGameSong"`, "Put a song in the game…", "Your own song on one of the game's radio stations")
           + mi(`id="scRecolour"`, "Make for the game…", "New colours of hair, clothes, furniture and make-up, with Undo")
@@ -1406,7 +1407,7 @@
           + `<div class="sc-mi-head">Quality</div>` + QUALITY.map(([k, nm]) => mi(`data-sc-quality="${k}" aria-pressed="${qual === k}"`, (qual === k ? "✓ " : "") + nm + (k === "auto" && qual === "auto" ? ` (${QUALITY.find(x => x[0] === Q.auto)[1]} now)` : ""),
             {auto: "Steps down by itself if playing can't keep up", high: "The sharpest picture, with floor shadows", balanced: "A little softer, for slower graphics", light: "Plainest and quickest: no floor shadows"}[k])).join("")
           + `<div class="sc-mi-sep"></div>` + mi(`id="scKeys"`, "Keys and help", "Every key Scene understands, and what's new (?)"))
-      + `<button type="button" class="btn small" data-studio-guide="scene" title="How to do each thing in Scene, in words">Guide</button>`
+      + `<button type="button" class="btn small sc-midhide" data-studio-guide="scene" title="How to do each thing in Scene, in words">Guide</button>`
       + `<button type="button" class="x sc-close" id="scClose" aria-label="Close" title="Close Scene; the scene is kept">×</button>`;
   }
   // (Part 7) the In the scene menu: each Sim and piece, to select (Shift+click for several), hide or lock, and one

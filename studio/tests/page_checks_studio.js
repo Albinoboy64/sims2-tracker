@@ -835,8 +835,11 @@
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
       for (const id of ["scListMenu", "scUndo", "scRedo", "scViewMenu", "scCopy", "scAnim", "scPhoto", "scFileMenu", "scSave", "scSaveNew", "scOpen", "scMoreMenu", "scKeys", "scGameSong", "scMts", "scMade", "scClose"]) ok(q("#" + id), id + " is in the top bar");
       eq(qa("#scTop button").filter(b => !b.closest(".sc-menu-pop") && b.offsetWidth).map(b => b.dataset.scTool ? b.textContent : b.id || b.textContent).join(" "),
-         innerWidth >= 1100 ? "scAddTop scListMenu Select Pose Look scUndo scRedo scViewMenu scCopy scAnim scPhoto scFileMenu scMoreMenu Guide scClose"
-           : innerWidth >= 900 ? "scAddTop scListMenu Select Pose Look scUndo scViewMenu scCopy scPhoto scFileMenu scMoreMenu Guide scClose" : "scAddTop scListMenu Select Pose Look scUndo scPhoto scMoreMenu Guide scClose", "the top bar's order (8.37: Add… and Guide)");
+         innerWidth >= 1200 ? "scAddTop scListMenu Select Pose Look scUndo scRedo scViewMenu scCopy scAnim scPhoto scFileMenu scMoreMenu Guide scClose"
+           : innerWidth >= 1000 ? "scAddTop scListMenu Select Pose Look scUndo scViewMenu scCopy scPhoto scFileMenu scMoreMenu scClose"
+           : innerWidth >= 900 ? "scAddTop scListMenu Select Pose Look scUndo scViewMenu scPhoto scFileMenu scMoreMenu scClose" : "scAddTop scListMenu Select Pose Look scUndo scPhoto scMoreMenu scClose", "the top bar's order (8.37: Add… and Guide)");
+      ok(q("#scClose").getBoundingClientRect().right <= innerWidth, "× fits on the screen");
+      eq(qa("#scMoreMenuPop .sc-midcopy [data-studio-guide], #scMoreMenuPop .sc-tightcopy [data-sc-do=scCopy]").length, 2, "More holds Guide and Dance from a video for a narrow window");
       { const tops = qa("#scTop button").filter(b => !b.closest(".sc-menu-pop") && b.offsetWidth).map(b => b.getBoundingClientRect().top); ok(Math.max(...tops) - Math.min(...tops) < 12, `one row at ${innerWidth} px`); }
       // (Part 7, problem 11) a box gives the focus back to the button that opened it
       q("#scFileMenu").focus(); q("#scFileMenu").click(); q("#scOpen").click();
