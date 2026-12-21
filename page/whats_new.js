@@ -1,6 +1,8 @@
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["8.40", ["Scene, Videos, Make for the game and the Lot maker: Esc still steps back first, then says to press it again to close the window."],
+    []],
   ["8.39", ["Scene: Sims appear once they're whole, with a bar for their skin, hair and clothes, instead of a head first and the rest later.",
             "The neighbourhood's name in the side bar no longer breaks in the middle of a word, and its backup count keeps up with Today.",
             "Family tree and Map: the close button stays in its corner and the map's areas sit on one line.",

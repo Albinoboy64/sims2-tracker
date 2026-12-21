@@ -9,9 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything before these went out in 7.84 to 8.39 (21 Dec 2026).
-
-- Scene, Videos, Make for the game and the Lot maker: Esc still steps back first, then says to press it again to close the window.
+Everything waiting here went out in 7.84 to 8.40 (21 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
