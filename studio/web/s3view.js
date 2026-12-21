@@ -22,6 +22,7 @@ uniform vec3 L[8]; uniform vec3 K[8]; uniform float gain;
 // (step 4, G11) skinning on the graphics card, the same sums as f3dView's pose(): each point into its 4 bones by the
 // mesh's bind pose and out to where the bones are now, mixed by its weights; bones not posed are left out
 in vec4 bi; in vec4 bw; uniform int skinned; uniform vec4 B[288]; uniform float H[96];
+uniform float lift;   // (8.37, item 45: a thing raised above the floor)
 uniform vec4 uvx;   // (1.05, C) a moving texture's place: its picture scaled by xy and moved by zw (1, 1, 0, 0: as made)
 out vec2 vt; out vec3 vc; out float wz; out float wn; out float wu;
 vec3 xf(int b, vec3 v, float w1) { vec4 r0 = B[3 * b], r1 = B[3 * b + 1], r2 = B[3 * b + 2]; return vec3(dot(r0.xyz, v) + r0.w * w1, dot(r1.xyz, v) + r1.w * w1, dot(r2.xyz, v) + r2.w * w1); }
@@ -37,7 +38,7 @@ ${ZCLIP}void main() {
     }
     if (tot > 0.0) { P = sp / tot; N = sn; }
   }
-  vec3 pp = vec3(place.z * P.x - place.w * P.y + place.x, place.w * P.x + place.z * P.y + place.y, P.z);
+  vec3 pp = vec3(place.z * P.x - place.w * P.y + place.x, place.w * P.x + place.z * P.y + place.y, P.z + lift);
   vec3 nn = vec3(place.z * N.x - place.w * N.y, place.w * N.x + place.z * N.y, N.z);
   vec3 q = turn(pp - vec3(frame.x + pan.x, pan.y, frame.y)), m = turn(nn), dif = vec3(0.0);
   for (int i = 0; i < 8; i++) dif += K[i] * max(dot(m, L[i]), 0.0);
@@ -199,7 +200,7 @@ void main() {
     const shadows = new Map();   // actor: {tex: [a, b], fbo: [a, b], half, dirty}
     const setup = () => {
       prog = program(VS, FS);
-      loc = Object.fromEntries(["frame", "rot", "cut", "place", "pan", "blend", "dist", "L", "K", "gain", "tex", "skinned", "B", "H", "ghost", "eyeTex", "topTex", "eyes", "eyeOff", "clip", "zr", "terr", "trep", "tmap", "tdet", "uvx", "snow"].map(k => [k, gl.getUniformLocation(prog, k)]));
+      loc = Object.fromEntries(["frame", "rot", "cut", "place", "pan", "blend", "dist", "L", "K", "gain", "tex", "skinned", "B", "H", "ghost", "eyeTex", "topTex", "eyes", "eyeOff", "clip", "zr", "terr", "trep", "tmap", "tdet", "uvx", "snow", "lift"].map(k => [k, gl.getUniformLocation(prog, k)]));
       Object.assign(loc, {p: gl.getAttribLocation(prog, "p"), t: gl.getAttribLocation(prog, "t"), n: gl.getAttribLocation(prog, "n"),
                           bi: gl.getAttribLocation(prog, "bi"), bw: gl.getAttribLocation(prog, "bw")});
       bgProg = program(BG_VS, BG_FS);
@@ -662,7 +663,7 @@ void main() {
     };
     const placed = (p, actor) => {
       const pl = places[actor] || {x: 0, y: 0, turn: 0}, c = Math.cos(pl.turn || 0), sn = Math.sin(pl.turn || 0);
-      return [c * p[0] - sn * p[1] + (pl.x || 0), sn * p[0] + c * p[1] + (pl.y || 0), p[2]];
+      return [c * p[0] - sn * p[1] + (pl.x || 0), sn * p[0] + c * p[1] + (pl.y || 0), p[2] + (pl.z || 0)];
     };
     const project = (p, actor = 0) => {
       const k = view.camera; if (!k) return null;
@@ -745,7 +746,7 @@ void main() {
           const pl = places[pt.actor] || {x: 0, y: 0, turn: 0};
           gl.uniform4f(loc.uvx, ...uvAt(pt.uvanim, view.clock ?? performance.now() / 1000));
           gl.uniform4f(loc.clip, ...clipOf(pt), 0);
-          gl.uniform4f(loc.place, pl.x || 0, pl.y || 0, Math.cos(pl.turn || 0), Math.sin(pl.turn || 0));
+          gl.uniform4f(loc.place, pl.x || 0, pl.y || 0, Math.cos(pl.turn || 0), Math.sin(pl.turn || 0)); gl.uniform1f(loc.lift, pl.z || 0);
           gl.bindTexture(gl.TEXTURE_2D, pt.tex);
           if (pt.eyeTex && pt.topTex) {
             gl.uniform1i(loc.eyes, 1);

@@ -399,6 +399,19 @@
       q("#scAddFam").click();
       await until(() => qa("#scDialog [data-sc-fam]").length >= 1, "the household list");
       ok(!/<b>/.test(q("#scDialog").innerHTML.replace(/<b>[^<]*<\/b>/g, "")) && !q("img[src='x']"), "a name ran as HTML");
+      { // (8.37, item 28) a household arrives everyone selected, lined up, with Arrange them open
+        const fam = qa("#scDialog [data-sc-fam]").find(b => b.dataset.scFam.split(",").length > 1);
+        if (fam) {
+          const n = fam.dataset.scFam.split(",").length, before = StudioScene.state.scene.sims.length;
+          fam.click();
+          await until(() => StudioScene.state.scene.sims.length === before + n && StudioScene.state.sel.length === n, "the household in, everyone selected", 20000);
+          await until(() => q("#scRight [data-sc-fold=group]"), "Arrange them");
+          ok(q("#scRight [data-sc-fold=group]").open, "Arrange them open");
+          StudioScene.state.sel = [];
+          q("#scAddTop").click(); await until(() => q("#scAddFam"), "the Add box again");
+          q("#scAddFam").click(); await until(() => qa("#scDialog [data-sc-fam]").length >= 1, "the household list again");
+        }
+      }
       key("Escape", q("#scDialog button"));
       q("#scOpen").click(); await until(() => !q("#scDialog").hidden, "the Open box");
       ok(/No saved scenes|Open/.test(q("#scDialog").textContent), "the Open box's contents");
@@ -799,7 +812,7 @@
       await until(() => !q("#scDialog").hidden, "Open or start a scene");
       q("#scDialog [data-sc-dlg-close]").click();
       eq(document.activeElement?.id, "scFileMenu", "the focus back on File");
-      eq(q("#scPhoto").textContent, "Save picture", "Save picture, the primary button");
+      eq(q("#scPhoto").textContent, "Save picture or video", "Save picture or video, the primary button");
       ok(q("#scPhoto").classList.contains("primary"), "Save picture is primary");
       eq(qa("#scViewMenuPop [data-sc-view]").length, 8, "View has the seven views (0.72: Create-a-Sim; B: Game portrait) and the starting view");
       ok(qa("#scMoreMenuPop .sc-narrow [data-sc-do], #scMoreMenuPop .sc-midcopy [data-sc-do]").length >= 6, "More holds the wide bar's choices for a narrow window");
@@ -1104,22 +1117,23 @@
       q("#scDialog [data-sc-dlg-close]").click();
       // (Part 7) Setting: one list, with the neighbourhood's lots in it once they're read
       await until(() => q("#scSetting") && !/Reading the lots/.test(q("#scSetting").textContent), "the Setting list");
-      const vals = [...q("#scSetting").options].map(o => o.value);
-      ok(["plain", "picture", "+pic", "+lotpic", "+room"].every(v => vals.includes(v)), "a plain colour, a picture, your own, a lot's picture and a room: " + vals.join(" "));
+      const vals = [...q("#scSetting").options].map(o => o.value), btns = qa("#scRight [data-sc-setting]").map(b => b.dataset.scSetting);
+      ok(["plain", "picture"].every(v => vals.includes(v)) && !vals.some(v => v.startsWith("+")), "a plain colour and a picture in the list, nothing that opens a chooser (8.37, item 32): " + vals.join(" "));
+      ok(["+pic", "+lotpic", "+room"].every(v => btns.includes(v)), "your own, a lot's picture and a room as buttons under it: " + btns.join(" "));
       const lotsGot = (await api(`/api/studio/lots.json?hood=${encodeURIComponent(StudioScene.state.scene.hood)}`)).lots || [];
       eq(vals.filter(v => /^lot:/.test(v)).length, lotsGot.length, "every lot of the neighbourhood listed");
-      ok(vals.includes("+lots"), "A lot, choosing where and turn… always offered");
+      ok(btns.includes("+lots"), "A lot, choosing where and turn… always offered");
       // (Phase 5, P13) a photo from the Album, beside your own picture, kept as a picture of the scene's own
-      eq(vals[vals.indexOf("+pic") + 1], "+album", "A photo from the Album… beside Your own picture…");
-      eq([...q("#scSetting").options].find(o => o.value === "+album").textContent, "A photo from the Album…", "its words");
+      eq(btns[btns.indexOf("+pic") + 1], "+album", "A photo from the Album… beside Your own picture…");
+      eq(q("#scRight [data-sc-setting='+album']").textContent, "A photo from the Album…", "its words");
       {
         const Sa = StudioScene.state, had = data.pictures, realFetch = window.fetch, got = [];
         const png = await new Promise(r => Object.assign(document.createElement("canvas"), {width: 8, height: 6}).toBlob(r, "image/png"));
         data.pictures = [{name: "Snapshot_1.jpg", caption: "A day <b>out</b>", taken: 2}];
         window.fetch = (u, ...a) => { if (String(u).startsWith("/api/pic/")) { got.push(String(u)); return Promise.resolve(new Response(png, {headers: {"Content-Type": "image/png"}})); } return realFetch(u, ...a); };
         try {
-          const before = Sa.scene.backdrop, steps = Sa.done.length, set = q("#scSetting");
-          set.value = "+album"; set.dispatchEvent(new Event("change", {bubbles: true}));
+          const before = Sa.scene.backdrop, steps = Sa.done.length;
+          q("#scRight [data-sc-setting='+album']").click();
           await until(() => q("#scDialog [data-sc-album]"), "the Album's photos");
           ok(q("#scDialog [data-sc-album] img").alt === "A day <b>out</b>" && !q("#scDialog b"), "each with its caption, escaped");
           q("#scDialog [data-sc-album]").click();
@@ -1129,8 +1143,7 @@
           key("z", q("#scCv"), {ctrlKey: true});
           await until(() => Sa.scene.backdrop === before, "Undo puts the setting back");
           data.pictures = [];
-          const set2 = q("#scSetting");   // (the panel was drawn again)
-          set2.value = "+album"; set2.dispatchEvent(new Event("change", {bubbles: true}));
+          q("#scRight [data-sc-setting='+album']").click();   // (the panel was drawn again)
           await until(() => /no photos yet/.test(q("#scDialog")?.textContent || ""), "an empty Album says so");
           q("#scDialog [data-sc-dlg-close]").click();
         } finally { data.pictures = had; window.fetch = realFetch; }
@@ -1139,7 +1152,7 @@
       const S = StudioScene.state;
       S.lotList = {hood: S.scene.hood, lots: null, err: "the test said no"}; S.sel = []; q("#scTop [data-sc-tool=move]").click();
       await until(() => q("#scLotsAgain"), "Try again for the lots");
-      ok(/Couldn't list the lots: the test said no\./.test(q("#scRight").textContent) && [...q("#scSetting").options].some(o => o.value === "+lots"), "why, and the box with where and turn still offered");
+      ok(/Couldn't list the lots: the test said no\./.test(q("#scRight").textContent) && q("#scRight [data-sc-setting='+lots']"), "why, and the box with where and turn still offered");
       q("#scLotsAgain").click();
       await until(() => !q("#scLotsAgain") && [...q("#scSetting").options].filter(o => /^lot:/.test(o.value)).length === lotsGot.length, "the lots read again");
       // (Part 7 review) words typed in a caption survive the panel being drawn again, with the focus
@@ -1195,7 +1208,7 @@
       ok(q("#scAddList [data-sc-additem='+dining']"), "no dining set in Add…");
       q("#scDialog [data-sc-dlg-close]").click();
       StudioScene.state.sel = []; q("#scTop [data-sc-tool=move]").click(); await sleep(80);
-      ok([...q("#scSetting").options].some(o => o.value === "+room" && /room/i.test(o.textContent)), "no room in Setting");
+      ok(/room/i.test(q("#scRight [data-sc-setting='+room']")?.textContent || ""), "no room under Setting");
       await closeScene();
     });
 
@@ -2281,14 +2294,64 @@
         const z1 = z(); wheel(0, -500); ok(z() / z1 > 1.09 && z() / z1 < 1.11, `a big one about 10%, no more: ${z() / z1}`);
       } finally { await tidy37(); }
     });
-    await check("8.37 controls: Shift+drag on empty floor slides Scene's view with Select", async () => {
+    await check("8.37 controls: right-drag slides Scene's view; Ctrl+drag on empty floor selects inside a box (items 45, 46)", async () => {
       try {
         const S = await sc37(), pan0 = [...S.scene.camera.pan];
-        drag37(40, 40, 80, 60, {shiftKey: true});
+        drag37(40, 40, 80, 60, {button: 2});
         ok(S.scene.camera.pan[0] !== pan0[0] || S.scene.camera.pan[1] !== pan0[1], "the view slid");
         eq(S.sel, [], "nothing selected");
+        ok(q("#scCtx").hidden, "a right-drag opens no menu");
+        drag37(40, 40, 60, 60, {ctrlKey: true});
+        eq(S.sel, [], "a box round nothing selects nothing");
+        drag37(150, 100, 260, 200, {ctrlKey: true});
+        eq(S.sel, ["i0"], "a box round the piece selects it");
+        ok(q("#scBox").hidden, "and the box goes");
+        S.sel = [];
+        drag37(200, 150, 200, 150, {ctrlKey: true});
+        eq(S.sel, ["i0"], "Ctrl+click on the piece adds it to the selection");
         drag37(200, 150, 200, 150, {shiftKey: true});
-        eq(S.sel, ["i0"], "Shift+click on the piece still adds it to the selection");
+        eq(S.sel, [], "Shift+click still does too (and takes it off again)");
+      } finally { await tidy37(); }
+    });
+    await check("8.37 editing: the keys nudge, turn and raise what's selected, one step of Undo a run (item 45)", async () => {
+      try {
+        const S = await sc37(), p = S.scene.items[0].place, cv = q("#scCv");
+        drag37(200, 150, 200, 150);
+        eq(S.sel, ["i0"], "selected");
+        ok(q("#scSelMarks i"), "with an outline (item 44)");
+        cv.focus();
+        key("ArrowRight", cv); key("ArrowRight", cv);
+        ok(Math.abs(Math.hypot(p.x, p.y) - 0.2) < 1e-6, `two nudges of 10 cm: ${p.x}, ${p.y}`);
+        key("ArrowUp", cv, {shiftKey: true});
+        key("r", cv);
+        ok(Math.abs(p.turn - Math.PI / 4) < 1e-6, "R turns it 45°");
+        key("PageUp", cv); key("PageUp", cv, {shiftKey: true});
+        ok(Math.abs(p.z - 0.06) < 1e-6, `Page Up raises it 5 cm, Shift 1 cm: ${p.z}`);
+        await until(() => S.done.length === 1, "the run kept as one step", 3000);
+        key("z", cv, {ctrlKey: true}); await sleep(120);
+        ok(!p.z, "Ctrl+Z takes the raise off again");
+        key("y", cv, {ctrlKey: true}); await sleep(120);
+        ok(Math.abs(p.z - 0.06) < 1e-6, "and Ctrl+Y puts it back");
+        key("PageDown", cv); key("PageDown", cv); key("PageDown", cv);
+        ok(!p.z, "and never below the floor");
+        await until(() => S.done.length === 2, "the run kept as one step", 3000);
+        key("z", cv, {ctrlKey: true}); await sleep(120);
+        key("z", cv, {ctrlKey: true}); await sleep(120);
+        eq([p.x, p.y, p.turn || 0, p.z || 0], [0, 0, 0, 0], "which Ctrl+Z undoes all of");
+        S.sel = [];
+        key("a", cv, {ctrlKey: true});
+        eq(S.sel, ["i0"], "Ctrl+A selects everything");
+        // (the right-click menu, at the piece: its actions; on empty floor: Select all)
+        drag37(200, 150, 200, 150, {button: 2});
+        await until(() => !q("#scCtx").hidden, "the right-click menu");
+        ok(q("#scCtx [data-sc-edit=turn]") && q("#scCtx [data-sc-edit=remove]") && q("#scCtx [data-sc-edit=dup]"), "Turn, Copy and Remove for a piece");
+        q("#scCtx [data-sc-edit=turn]").click();
+        ok(q("#scCtx").hidden && Math.abs(p.turn - Math.PI / 4) < 1e-6, "Turn from the menu turns it, and the menu closes");
+        drag37(40, 40, 40, 40, {button: 2});
+        await until(() => !q("#scCtx").hidden, "the menu on empty floor");
+        ok(q("#scCtx [data-sc-edit=all]"), "Select all on empty floor");
+        key("Escape", q("#scCtx button"));
+        ok(q("#scCtx").hidden, "Esc closes it");
       } finally { await tidy37(); }
     });
     await check("8.37 controls: Esc during a drag in Scene puts it back; Ctrl+Z waits until it's let go", async () => {

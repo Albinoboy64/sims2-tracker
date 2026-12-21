@@ -61,7 +61,7 @@
       if (sameList) v.forEach((it, k) => {
         const {place, ...rest} = it, cur = S.scene.items[k];
         for (const key of Object.keys(cur)) if (key !== "place" && !(key in rest)) delete cur[key];   // (a style chosen after the copy: undone too)
-        Object.assign(cur, rest); Object.assign(cur.place, place);
+        Object.assign(cur, rest); if (!place.z) delete cur.place.z; Object.assign(cur.place, place);   // (8.37: a raise undone)
         const x = S.items[k];   // (another style put back: fetched again, from the cache)
         if (x && (it.model || "") !== (x.stage?.model || "")) { x.stage = null; x.err = ""; }
       });
@@ -85,7 +85,7 @@
     if (!r) return;
     const {place, pose, seat, ...rest} = v;
     for (const key of Object.keys(r)) if (!["place", "pose", "seat"].includes(key) && !(key in rest)) delete r[key];   // (a setting they didn't have before, such as a look or a life stage, goes again)
-    Object.assign(r, rest); Object.assign(r.place, place); r.seat = seat && {...seat};
+    Object.assign(r, rest); if (!place?.z) delete r.place.z; Object.assign(r.place, place); r.seat = seat && {...seat};
     if (a) a.pending = pose;
   };
   // change(parts, fn): one step of Undo. fn changes the scene; async fns are awaited before "after" is taken.

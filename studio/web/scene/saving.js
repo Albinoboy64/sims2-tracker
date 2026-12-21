@@ -510,9 +510,11 @@
     const p = store.get("scPhoto", {size: "1080", fmt: "png", h: 1440});
     const keepable = have.filter(a => a.sim && !isKid(a) && !a.rec.photo);   // (photo Sims have no page in the tracker)
     // (Part 7) one box for a picture or a video: what's playing, one loop (Record one loop before), or the timeline
-    const loop = !!S.playing?.loopMs && !S.playing.rec, kind = loop ? store.get("scSaveKind", "picture") : "picture";
+    // (8.37, item 29) it opens on A video when the timeline has movement (copied moves, two or more poses, a camera path)
+    const moving = S.scene.sims.some(r => r.motion || (r.keys || []).length > 1) || !!S.scene.camtrack;
+    const loop = !!S.playing?.loopMs && !S.playing.rec, kind = moving ? "video" : loop ? store.get("scSaveKind", "picture") : "picture";
     const vidOpts = (loop ? `<option value="loop">What's playing, one loop</option>` : "") + `<option value="timeline">The timeline, played once</option>`;
-    dialog("Save picture", `<div class="sc-seg" role="group" aria-label="Save">`
+    dialog("Save picture or video", `<div class="sc-seg" role="group" aria-label="Save">`
         + `<button type="button" class="chip-btn${kind === "picture" ? " on" : ""}" data-sc-kind="picture" aria-pressed="${kind === "picture"}">A picture</button>`
         + `<button type="button" class="chip-btn${kind === "video" ? " on" : ""}" data-sc-kind="video" aria-pressed="${kind === "video"}">A video</button></div>`
       + `<div id="scPPic"${kind === "picture" ? "" : " hidden"}>`
@@ -566,7 +568,7 @@
   // caption under each and a title on top, saved as one picture. The shots last while Scene is open.
   const STORY = {shots: [], title: ""}, STORY_MAX = 6;
   function storyDialog(focus = "") {   // (8.35: focus, the button to be on after Up or Remove)
-    if (!STORY.shots.length) return toast("Add a shot first with Save picture, Add to a story page.");
+    if (!STORY.shots.length) return toast("Add a shot first with Save picture or video, Add to a story page.");
     const rows = STORY.shots.map((s, i) => `<li class="sc-row sc-storyrow"><img src="${s.url}" alt="Shot ${i + 1}" class="sc-storythumb">`
       + `<label class="sc-field"><span>Caption</span><input type="text" maxlength="120" data-sc-cap="${i}" value="${esc(s.caption)}"></label>`
       + `<div class="sc-tools"><button type="button" class="btn small" data-sc-up="${i}" title="Earlier on the page"${i ? "" : " disabled"}>Up</button>`

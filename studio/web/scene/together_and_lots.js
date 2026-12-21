@@ -273,7 +273,7 @@
         if (hood !== S.scene.hood) rec.hood = hood;
         S.scene.sims.push(rec); S.actors.push(newActor(rec));
       }
-      selectNew(fresh.map(g => "s" + S.scene.sims.findIndex(r => sameSim(r, g, hood))).slice(0, S.arriving ? 64 : 2));
+      selectNew(fresh.map(g => "s" + S.scene.sims.findIndex(r => sameSim(r, g, hood))));   // (8.37, item 28: everyone just added, not only the first two)
       await refresh();
     })) return;
     if (S.scene.sims.length === fresh.length) { render(); fit(); }

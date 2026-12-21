@@ -791,6 +791,19 @@ class SceneFiles(TempCase):
                 with self.assertRaises(studio.Bad):
                     studio.check_scene(a_scene(**bad))
 
+    def test_a_raised_place(self):   # (8.37, item 45: Page Up raises a Sim or piece; kept only when it isn't 0)
+        sc = a_scene()
+        sc["items"] = [{"key": "sofa", "place": {"x": 0, "y": 0, "turn": 0, "z": 0.75}}]
+        sc["sims"][0]["place"] = {"x": 0, "y": 0, "turn": 0, "z": 0}
+        got = studio.check_scene(sc)
+        self.assertEqual(got["items"][0]["place"], {"x": 0, "y": 0, "turn": 0, "z": 0.75})
+        self.assertEqual(got["sims"][0]["place"], {"x": 0, "y": 0, "turn": 0})
+        for bad in (11, "1", True, float("nan")):
+            with self.subTest(bad=bad):
+                sc["items"][0]["place"]["z"] = bad
+                with self.assertRaises(studio.Bad):
+                    studio.check_scene(sc)
+
     def test_the_games_names_in_plain_words(self):
         for name, want in [("expensivecamelback", "Expensive camel back"), ("sectionalluxuryendleft", "Sectional luxury end left"),
                            ("colonial2worn", "Colonial 2 worn"), ("artnouveaubrowndk01", "Art nouveau brown dark 01"), ("", ""),
@@ -6040,7 +6053,7 @@ class SceneUxPage(unittest.TestCase):
                     "Couldn't follow it:", "confirm(`⚠", "Add… in In the scene."):
             self.assertNotIn(old, self.scene)
         for new in ("Choose a colour in More, Make for the game, instead.", "Save picture still works.",
-                    "Add a shot first with Save picture, Add to a story page.", "Couldn't follow the download: ${why(er)}. Try again.",
+                    "Add a shot first with Save picture or video, Add to a story page.", "Couldn't follow the download: ${why(er)}. Try again.",
                     "Couldn't compare the pictures: ${why(er)}. Try again.", ">Install anyway</button>",
                     "Add… at the top.", "the 3D view isn't ready yet. Try again in a moment.", " The newest 200."):
             self.assertIn(new, self.scene)

@@ -2,7 +2,7 @@
   function wireCanvas(cv) {
     // (8.37) a press stays a click until the pointer has gone a few pixels (more for a finger or pen): only then does
     // it move the selection or turn the view, so a wobble while clicking moves nothing and adds no step of Undo
-    let drag = null, how = "", moved = false, downAt = null, from = null, slop = 4, press = null;
+    let drag = null, how = "", moved = false, downAt = null, from = null, slop = 4, press = null, tapRef = "", boxFrom = null, ctxAt = null;
     const touches = new Map();
     let was2 = null;
     const pinch = () => { const [a, b] = [...touches.values()]; return {mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1}; };
@@ -11,18 +11,23 @@
     cv.onpointerdown = e => {
       try { cv.setPointerCapture(e.pointerId); } catch {}
       cv.focus({preventScroll: true});
+      ctxClose(); tapRef = ""; boxFrom = null; ctxAt = null;
       if (e.pointerType === "touch") {
         touches.set(e.pointerId, [e.clientX, e.clientY]);
         if (touches.size === 2) { drag = null; was2 = pinch(); return; }
         if (touches.size > 2) return;
       }
       drag = from = [e.clientX, e.clientY]; downAt = [e.offsetX, e.offsetY]; moved = false; press = null; slop = e.pointerType === "mouse" || !e.pointerType ? 4 : 9;
-      how = e.button === 1 || e.button === 2 || e.shiftKey && S.tool !== "move" ? "pan" : S.tool === "look" || S.tool === "pose" ? "look" : "pick";
+      // (8.37, item 46) right- or middle-drag slides the view (a right-click without moving opens the menu); Shift means
+      // finer and Ctrl adds to the selection, nothing else; one finger on a touch screen always turns the view
+      if (e.button === 2 && S.tool === "move") ctxAt = [e.offsetX, e.offsetY];
+      how = e.button === 1 || e.button === 2 ? "pan" : S.tool === "look" || S.tool === "pose" ? "look" : "pick";
+      if (how === "pick" && e.pointerType === "touch") { how = "look"; tapRef = S.view ? hitAt(e.offsetX, e.offsetY) : ""; return; }
       if (how === "pick" && S.view) {   // Select and move: what's under the pointer is picked; dragging moves the selection
-        const i = simAt(e.offsetX, e.offsetY), k = i < 0 ? itemAt(e.offsetX, e.offsetY) : -1, ref = i >= 0 ? "s" + i : k >= 0 ? "i" + k : "";
-        if (e.shiftKey && !ref) { how = "pan"; return; }   // (8.37: Shift+drag on empty floor slides the view, as the picture's label says)
-        if (e.shiftKey) { S.sel = S.sel.includes(ref) ? S.sel.filter(r => r !== ref) : [...S.sel, ref]; how = "none"; sideAndTop(); return; }
-        if (ref && !S.sel.includes(ref)) { S.sel = [ref]; S.lotSel = null; sideAndTop(); }
+        const ref = hitAt(e.offsetX, e.offsetY), add = e.ctrlKey || e.metaKey || e.shiftKey;
+        if (add && !ref) { how = "box"; boxFrom = [e.offsetX, e.offsetY]; return; }   // (Ctrl+drag on empty floor: a box round what to select)
+        if (add) { S.sel = S.sel.includes(ref) ? S.sel.filter(r => r !== ref) : [...S.sel, ref]; S.lotSel = null; how = "none"; sideAndTop(); redraw(); return; }
+        if (ref && !S.sel.includes(ref)) { S.sel = [ref]; S.lotSel = null; sideAndTop(); redraw(); }
         if (!ref) { how = "look"; return; }   // empty floor: look round (a click without moving clears the selection)
         press = [...new Set([...selSims().map(x => "s" + x), ...(selItems().length ? ["items"] : []), ...(selItems().length ? S.scene.sims.map((r, x) => r.seat ? "s" + x : null).filter(Boolean) : [])])];
         how = "press";   // (the move starts once the pointer has gone past the slop)
@@ -51,19 +56,24 @@
       if (!moved) {
         if (Math.hypot(e.clientX - from[0], e.clientY - from[1]) < slop) return;
         moved = true;
-        if (how === "press") how = grab(press) ? "move" : "none";
+        if (how === "press") { how = grab(press) ? "move" : "none"; if (how === "move") floorDragStart(downAt[0], downAt[1]); }
+        if (how === "pan") ctxAt = null;
       }
+      if (how === "box") { boxShow(boxFrom, [e.offsetX, e.offsetY]); return; }
       const dx = e.clientX - drag[0], dy = e.clientY - drag[1]; drag = [e.clientX, e.clientY];
       if (how === "pan") panBy(dx, dy);
       else if (how === "look") viewTo(cam().yaw + dx * 0.008, cam().pitch + dy * 0.3);
-      else if (how === "move" && dragStep?.kind === "ptr") moveSel(dx, dy, cv);   // (8.37: not after Esc has put the drag back)
+      else if (how === "move" && dragStep?.kind === "ptr") { if (!floorDragTo(e.offsetX, e.offsetY, e.altKey)) moveSel(dx, dy, cv); }   // (8.37: not after Esc has put the drag back; item 44: the floor stays under the pointer)
       else return;
       redraw();
     };
     cv.onpointerup = cv.onpointercancel = e => {
       touches.delete(e.pointerId);
       if (touches.size < 2) was2 = null;
-      if (how === "move") { if (dragStep?.kind === "ptr") dragEnd(); }
+      if (how === "move") { floorDrag = null; if (dragStep?.kind === "ptr") dragEnd(); }
+      else if (how === "box") { boxShow(null); if (moved) boxSelect(boxFrom, [e.offsetX, e.offsetY]); boxFrom = null; }
+      else if (how === "pan" && !moved && ctxAt) ctxOpen(ctxAt[0], ctxAt[1]);
+      else if (how === "look" && !moved && e.pointerType === "touch" && S.tool === "move") { S.sel = tapRef ? [tapRef] : []; S.lotSel = null; sideAndTop(); redraw(); }
       else if (how === "look" && !moved && S.tool === "move" && (S.sel.length || S.lotSel != null || S.room?.stage?.things)) {   // (13e: or a thing on the lot)
         const n = downAt ? lotThingAt(downAt[0], downAt[1]) : null;
         if (n != null || S.sel.length || S.lotSel != null) { S.sel = []; S.lotSel = n; sideAndTop(); lotMark(); }
@@ -89,12 +99,11 @@
     };
     cv.ondblclick = e => {
       if (!S.view) return;
-      const i = simAt(e.offsetX, e.offsetY), a = i >= 0 && act(i), hip = a && worldOf(a, a.sk.at.pelvis !== undefined ? "pelvis" : "root_trans");
+      const ref = hitAt(e.offsetX, e.offsetY), i = ref[0] === "s" ? +ref.slice(1) : -1, a = i >= 0 && act(i), hip = a && worldOf(a, a.sk.at.pelvis !== undefined ? "pelvis" : "root_trans");
       if (hip) { lookAt(hip); redraw(); return; }
-      const k = itemAt(e.offsetX, e.offsetY);
+      const k = ref[0] === "i" ? +ref.slice(1) : -1;
       if (k >= 0) { lookAt(S.view.placed([0, 0, 0.4], S.items[k].slot)); redraw(); return; }
-      const w = lotInfo() && !S.playing && lotFloorAt(e.offsetX, e.offsetY);   // (13d: the scene moved to that spot on the lot)
-      if (w) moveSpot(w.at, w.level);
+      // (8.37, item 45: a double-click on empty floor does nothing; the lot's Where moves the scene round it)
     };
   }
   // the selection moved round the floor by a drag across the picture (locked ones stay)
@@ -149,7 +158,7 @@
       const mb = t.closest("[data-sc-menu]");
       if (mb) { S.menu = S.menu === mb.dataset.scMenu ? "" : mb.dataset.scMenu; sideAndTop(); const m = S.menu; if (m) requestAnimationFrame(() => S.menu === m && $(`#${m}`)?.nextElementSibling?.querySelector("button:not([disabled]), select, input")?.focus({preventScroll: true})); return; }
       // (Part 7) in the In the scene list, Shift+click, Hide and Lock leave it open; picking one closes it
-      const keepList = S.menu === "scListMenu" && t.closest("#scListMenuPop") && (t.closest("[data-sc-hide], [data-sc-lock]") || (e.shiftKey && t.closest("[data-sc-pick]")));
+      const keepList = S.menu === "scListMenu" && t.closest("#scListMenuPop") && (t.closest("[data-sc-hide], [data-sc-lock]") || ((e.shiftKey || e.ctrlKey || e.metaKey) && t.closest("[data-sc-pick]")));
       if (S.menu && !keepList && !t.closest(".sc-menu-pop label, .sc-menu-pop select, .sc-menu-pop input")) {
         const m = S.menu, inPop = document.activeElement?.closest?.(".sc-menu-pop") || t.closest(".sc-menu-pop");
         closeMenus();
@@ -172,7 +181,7 @@
       const pick = t.closest("[data-sc-pick]");
       if (pick) {
         const ref = pick.dataset.scPick, fromList = !!pick.closest("#scListMenuPop");
-        S.sel = e.shiftKey ? (S.sel.includes(ref) ? S.sel.filter(r => r !== ref) : [...S.sel, ref]) : [ref];
+        S.sel = e.shiftKey || e.ctrlKey || e.metaKey ? (S.sel.includes(ref) ? S.sel.filter(r => r !== ref) : [...S.sel, ref]) : [ref];
         sideAndTop();
         if (fromList && S.menu) requestAnimationFrame(() => $(`#scListMenuPop [data-sc-pick="${ref}"]`)?.focus({preventScroll: true}));   // (Shift+click: the list stays, and so does the focus)
         return;
@@ -201,6 +210,9 @@
       const lay = t.closest("[data-sc-layout]"); if (lay) return arrange(lay.dataset.scLayout);
       const grp = t.closest("[data-sc-group]"), gp = grp && GROUP_POSES.find(g => g[0] === grp.dataset.scGroup);
       if (gp) return arrange(gp[2], gp[3]);
+      const ed = t.closest("[data-sc-edit]"); if (ed) return editDo(ed.dataset.scEdit);   // (8.37, item 45: the right-click menu)
+      if (!t.closest("#scCtx")) ctxClose(); else if (t.closest("[data-sc-lock], [data-sc-hide]")) setTimeout(ctxClose);
+      const sst = t.closest("[data-sc-setting]"); if (sst) return setSetting(sst.dataset.scSetting);   // (8.37, item 32)
       const pts = t.closest("[data-sc-points]");
       if (pts) { S.scene.points = pts.dataset.scPoints; return sideAndTop(); }
       const b0 = t.closest("button"), id = b0?.dataset.scDo || b0?.id;   // (data-sc-do: More's copies of the wide window's buttons)
@@ -545,21 +557,22 @@
         return `<li class="sc-row"><div><b>${esc(f.name)}</b><small>${esc(ms.map(s => s.first).join(", "))}</small></div><button type="button" class="btn small primary" data-sc-fam="${ms.map(s => s.guid).join(",")}">Add</button></li>`;
       }).join("") + `</ul>` : `<p class="hint">No households with Sims who can be drawn.</p>`), box => {
         wireHood(box);
-        box.querySelectorAll("[data-sc-fam]").forEach(b => b.onclick = () => { closeDialog(); addSims(b.dataset.scFam.split(","), hood); });
-        box.querySelectorAll("[data-sc-fam2]").forEach(b => b.onclick = async () => {   // (0.35: the family layout, tallest at the back)
-          const gs = b.dataset.scFam2.split(","); closeDialog();
+        // (8.37, item 28) a household arrives lined up as a family (tallest at the back), everyone selected and
+        // Together's Arrange them open; a legacy line-up in a row
+        const lineUp = async (gs, how) => {
+          closeDialog();
           if (!await addSims(gs, hood)) return;   // (nobody added: the Sims already there stay where they were put)
           S.sel = gs.map(g => S.scene.sims.findIndex(r => sameSim(r, g, hood) && !r.age)).filter(i => i >= 0).map(i => "s" + i);
-          if (S.sel.length > 1) await arrange("family");
-          S.sel = []; render(); fit();
-        });
-        box.querySelector("[data-sc-legacy]") && (box.querySelector("[data-sc-legacy]").onclick = async () => {
-          const gs = box.querySelector("[data-sc-legacy]").dataset.scLegacy.split(","); closeDialog();
-          await addSims(gs, hood);
-          S.sel = gs.map(g => S.scene.sims.findIndex(r => sameSim(r, g, hood) && !r.age)).filter(i => i >= 0).map(i => "s" + i);
-          if (S.sel.length > 1) await arrange("row");
-          S.sel = []; render(); fit();
-        });
+          if (S.sel.length > 1) {
+            await arrange(how);
+            const f = store.get("scFolds", {}); f.group = true; store.set("scFolds", f);
+            S.rtab = "together"; S.tabSig = S.sel.join() + "|";
+          }
+          render(); fit(); sideAndTop();
+        };
+        box.querySelectorAll("[data-sc-fam]").forEach(b => b.onclick = () => lineUp(b.dataset.scFam.split(","), "family"));
+        box.querySelectorAll("[data-sc-fam2]").forEach(b => b.onclick = () => lineUp(b.dataset.scFam2.split(","), "family"));
+        box.querySelector("[data-sc-legacy]") && (box.querySelector("[data-sc-legacy]").onclick = () => lineUp(box.querySelector("[data-sc-legacy]").dataset.scLegacy.split(","), "row"));
       });
     }
     // (Part 7) one Add… for every kind of thing: Sims, photo Sims, pets and furniture in one list to search, each added
@@ -622,18 +635,28 @@
   }
 
   function keysCard() {
-    const rows = [["Ctrl+Z", "Undo"], ["Ctrl+Y or Ctrl+Shift+Z", "Redo"], ["Ctrl+S", "Save scene"], ["V, P, L", "Select, Pose, Look"],
-                  ["Delete", "Remove what's selected from the scene"], ["Esc", "Close a box, clear the selection, then close Scene"],
-                  ["Arrow keys or W A S D", "Slide the view (on the picture)"], ["Q and E", "Turn the view"], ["Page Up and Page Down", "Tilt the view"],
-                  ["+ and −", "Zoom"], ["F", "Fit everyone in"], ["Home", "Back to the starting view"], ["Space", "Stop an interaction that's playing"],
-                  ["Click the body (Pose)", "Choose the joint there: drag its rings, or the ball inside"],
-                  ["Arrow keys, [ and ]", "Turn the chosen joint (Shift for 1°); R puts it back"],
-                  ["Page Up and Page Down (on the rings)", "The joint before or after it"], ["Q (on the rings)", "Rings in the joint's own or the screen's directions"],
-                  ["P (on a hand or foot)", "Pin it while you pose the rest"], ["Shift+drag or the wheel (on a hand or foot)", "Nearer or further away"],
-                  ["Shift+click", "Select several"], ["Double-click", "Centre on a Sim or piece"], ["?", "This list"]];
+    // (8.37, item 46) every key and the mouse, in groups; Shift always means finer and Ctrl adds to the selection
+    const rows = [
+      ["", "Everywhere"], ["Ctrl+Z", "Undo"], ["Ctrl+Y or Ctrl+Shift+Z", "Redo"], ["Ctrl+S", "Save scene"], ["V, P, L", "Select, Pose, Look"],
+      ["Esc", "Close a box or menu, clear the selection, then close Scene"], ["?", "This list"],
+      ["", "The mouse"], ["Click", "Select what's under the pointer"], ["Ctrl+click", "Add to or take from the selection"],
+      ["Drag", "Move what's selected (Select), or look round from empty floor"], ["Ctrl+drag on empty floor", "Select everything inside a box"],
+      ["Right-drag or middle-drag", "Slide the view"], ["Right-click", "A menu of what you can do here"], ["Wheel", "Zoom"],
+      ["Alt while dragging", "Move freely, off the tiles of a lot or room"], ["Double-click", "Centre on a Sim or piece"],
+      ["", "What's selected (Select)"], ["Arrow keys", "Nudge it (Shift: finer)"], ["R", "Turn it 45° (Shift: 5°)"],
+      ["Page Up and Page Down", "Raise and lower it (Shift: finer)"], ["Ctrl+D", "Copy the furniture selected"], ["Ctrl+A", "Select everything"],
+      ["Delete", "Remove what's selected from the scene"],
+      ["", "The view (nothing selected)"], ["Arrow keys or W A S D", "Slide the view"], ["Q and E", "Turn the view"], ["Page Up and Page Down", "Tilt the view"],
+      ["+ and −", "Zoom"], ["F", "Fit everyone in"], ["Home", "Back to the starting view"], ["Space", "Stop an interaction that's playing"],
+      ["", "Posing"], ["Click the body (Pose)", "Choose the joint there: drag its rings, or the ball inside"],
+      ["Arrow keys, [ and ]", "Turn the chosen joint (Shift: 1°); R puts it back"], ["Shift while dragging a ring or handle", "Finer"], ["Alt while dragging a ring", "Turn in 15° steps"],
+      ["Page Up and Page Down (on the rings)", "The joint before or after it"], ["Q (on the rings)", "Rings in the joint's own or the screen's directions"],
+      ["P (on a hand or foot)", "Pin it while you pose the rest"], ["Alt+drag or the wheel (on a hand or foot)", "Nearer or further away"],
+      ["", "The timeline"], ["Click a pose's marker", "Go to it"], ["Drag a pose's marker, or the arrow keys on it", "Move it to another moment"],
+      ["", "Touch screens"], ["One finger", "Turn the view; a tap selects"], ["Two fingers", "Slide and zoom the view"]];
     dialog("Keys and help", hintMore("Select a Sim or a piece in the picture or in In the scene, and the panel's tabs change it.",
-        "Add Sims, pets and furniture with Add… at the top. The panel's tabs pose them, change their faces and looks, or make them dance; Save picture keeps a picture or a video, and File saves the scene.")
-      + `<table class="sc-keys"><tbody>${rows.map(([k, w]) => `<tr><th scope="row"><kbd>${esc(k)}</kbd></th><td>${esc(w)}</td></tr>`).join("")}</tbody></table>`
+        "Add Sims, pets and furniture with Add… at the top. The panel's tabs pose them, change their faces and looks, or make them dance; Save picture or video keeps either, and File saves the scene.")
+      + `<table class="sc-keys"><tbody>${rows.map(([k, w]) => k ? `<tr><th scope="row"><kbd>${esc(k)}</kbd></th><td>${esc(w)}</td></tr>` : `<tr class="sc-keyhead"><th scope="colgroup" colspan="2">${esc(w)}</th></tr>`).join("")}</tbody></table>`
       + `<details class="sc-about"><summary>About Studio${Studio.version ? " " + esc(Studio.version) : ""}</summary><div id="scDisk"></div><div id="scNews"><p class="hint">Loading…</p></div></details>`, box => {
       // (0.25) what Studio keeps in the tracker's data folder, with Clear for what's safe to let go
       const mb = n => n < 1e6 ? `${(n > 0 ? Math.max(1, Math.round(n / 1e3)) : 0).toLocaleString("en-GB")} KB` : `${(n / 1e6).toLocaleString("en-GB", {maximumFractionDigits: 1})} MB`;
@@ -686,6 +709,7 @@
       if (dragCancel()) return;   // (8.37: during a drag, Esc puts it back and does nothing else)
       if (typing && !dlg) { t.blur(); $("#scCv")?.focus({preventScroll: true}); return; }   // (0.74: Esc leaves a text box, as anywhere else; it doesn't close Scene)
       if (dlg) return closeAsked();   // (8.35: the photo window asks first if its Sim isn't saved)
+      if (!$("#scCtx")?.hidden) { ctxClose(); $("#scCv")?.focus({preventScroll: true}); return; }   // (8.37: the right-click menu)
       if (S.menu) { const m = S.menu; S.menu = ""; sideAndTop(); $(`#${m}`)?.focus({preventScroll: true}); return; }
       if (S.joint && gizmoJoint()) { S.joint = ""; $("#scCv")?.focus({preventScroll: true}); return sideAndTop(); }
       if (S.sel.length) { S.sel = []; return sideAndTop(); }
@@ -697,6 +721,8 @@
       if (k === "z" && !e.shiftKey) { e.preventDefault(); return step(true); }
       if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); return step(false); }
       if (k === "s") { e.preventDefault(); return saveDialog(); }
+      if (k === "d" && !inForm) { e.preventDefault(); return duplicateSel(); }   // (8.37, item 45)
+      if (k === "a" && !inForm) { e.preventDefault(); return selectAll(); }
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey || inForm) return;
@@ -711,6 +737,14 @@
     const tool = {v: "move", p: "pose", l: "look"}[k];
     if (tool) { e.preventDefault(); S.tool = tool; store.set("scTool", tool); if (tool === "pose") S.rtab = "pose"; return sideAndTop(); }
     if (!S.view) return;
+    // (8.37, item 45) with something selected and the picture in focus, the arrows nudge it, R turns it and Page Up and
+    // Page Down raise and lower it (Shift: finer); with nothing selected they move the view, as before
+    if (t.id === "scCv" && S.tool === "move" && S.sel.length && !S.playing) {
+      const arrow = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1]}[e.key];
+      if (arrow) { e.preventDefault(); return nudge(arrow[0], arrow[1], e.shiftKey); }
+      if (k === "r") { e.preventDefault(); return turnSel(e.shiftKey); }
+      if (e.key === "PageUp" || e.key === "PageDown") { e.preventDefault(); return raiseSel(e.key === "PageUp", e.shiftKey); }
+    }
     const stp = 40;
     const act2 = {ArrowLeft: () => panBy(stp, 0), a: () => panBy(stp, 0), ArrowRight: () => panBy(-stp, 0), d: () => panBy(-stp, 0),
                   ArrowUp: () => panBy(0, stp), w: () => panBy(0, stp), ArrowDown: () => panBy(0, -stp), s: () => panBy(0, -stp),

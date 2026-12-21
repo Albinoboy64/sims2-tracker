@@ -1,6 +1,6 @@
 /* Sims 2 Tracker Studio: the video editor's drawing (1.07). Two jobs:
 
-   1. Add to my video (from Scene's Save picture): the timeline, what's playing, or a still picture, drawn into a clip
+   1. Add to my video (from Scene's Save picture or video): the timeline, what's playing, or a still picture, drawn into a clip
       of the player's video. Scene's own code plays it as it always does, but on a clock this file moves on one frame
       at a time (a thirtieth of a second), into a second, full-size view of the scene, so no frame is ever dropped
       however long a frame takes to draw. The clip is written as an MP4 with the timeline's sounds.
@@ -98,7 +98,7 @@
     const playing = S.playing && !S.playing.timeline ? S.playing : null;
     return {timeline: hasTimeline ? Math.min(MAX_CLIP, T.len) : 0, playing: playing ? (playing.loopMs ? Math.min(MAX_CLIP, Math.max(1, playing.loopMs / 1000)) : -1) : 0};
   }
-  // Scene's Save picture > Add to my video: what to add, and to which video
+  // Scene's Save picture or video > Add to my video: what to add, and to which video
   async function addDialog(kind0) {
     const k = K(), ch = sceneChoices();
     let videos = [];

@@ -509,7 +509,7 @@
     // (8.35) nor anything to split, copy or take out while the video has nothing in it at all
     const nothing = empty && !P().titles.length && !P().sounds.length;
     for (const id of ["#veSplit", "#veDup", "#veRemove"]) $v(id).disabled = nothing;
-    if (empty) e.innerHTML = `<p><b>Nothing in this video yet</b></p><p class="hint">Use Add to put in saved scenes, music videos, your own video files, pictures and titles, or Add to my video in Scene's Save picture.</p><button type="button" class="btn small primary" data-act="add">Add…</button>`;
+    if (empty) e.innerHTML = `<p><b>Nothing in this video yet</b></p><p class="hint">Use Add to put in saved scenes, music videos, your own video files, pictures and titles, or Add to my video in Scene's Save picture or video.</p><button type="button" class="btn small primary" data-act="add">Add…</button>`;
   }
   function previewFrame(c) {
     if (c.kind === "pic") {
@@ -1035,7 +1035,7 @@
       prev = S.scene && (S.scene.sims.length || S.scene.items.length) ? {doc: window.StudioScene.sceneDoc(), id: S.id} : null;   // (the scene open before, for Back)
       if (await window.StudioScene?.openDoc?.(got.scene) === false) throw new Error("Scene couldn't open it");
     } catch (e) { StudioVideos.replacing = null; return toast(couldntDo("open the clip's scene", e), true); }
-    toast("Opened the clip's scene. When it's right, press Save picture, then A video, then Add to my video.", false, 0,
+    toast("Opened the clip's scene. When it's right, press Save picture or video, then A video, then Add to my video.", false, 0,
       prev ? {action: {label: "Back to the last one", run: () => { StudioVideos.replacing = null; window.StudioScene.openDoc(prev.doc, prev.id); }}} : undefined);
   }
 
@@ -1268,7 +1268,7 @@
   function addDialog(tab = store.get("veAddTab", "scenes")) {
     if (!ADD_TABS.some(([k]) => k === tab)) tab = "scenes";
     dlg("Add to the video", `<div class="ve-add"><div class="ve-kinds" role="tablist" aria-label="What to add">${ADD_TABS.map(([k, t]) => `<button type="button" role="tab" class="ve-kind" data-ve-tab="${k}">${t}</button>`).join("")}`
-      + `<p class="hint">To add a moment from Scene, use Add to my video in Scene's Save picture.</p></div><div class="ve-addbody" id="veAddBody" role="tabpanel"></div></div>`
+      + `<p class="hint">To add a moment from Scene, use Add to my video in Scene's Save picture or video.</p></div><div class="ve-addbody" id="veAddBody" role="tabpanel"></div></div>`
       + `<p class="hint ve-addfoot">They go in at the red line; drag them anywhere afterwards.</p>`, box => {
       box.querySelector(".ve-kinds").onclick = e => { const b = e.target.closest("[data-ve-tab]"); if (b) addTab(box, b.dataset.veTab); };
       addTab(box, tab);
@@ -1353,7 +1353,7 @@
       const picked = new Set();
       body.innerHTML = `<div class="sc-tools ve-pictools"><button type="button" class="btn small" id="vePcBtn">A picture from this PC…</button><input type="file" id="vePcIn" accept="image/png, image/jpeg, image/webp" hidden>${got.length ? `<span class="hint">Click to choose several</span>` : ""}</div>`
         + (got.length ? `<div class="ve-tiles">${got.map(k => `<button type="button" class="ve-tile" data-ve-pic="${k.id}" data-name="${esc2(who(k))}" aria-pressed="false"><img src="/api/studio/picture?id=${k.id}" alt="" loading="lazy"><span><b>${esc2(who(k))}</b><small>${esc2(when(k.made))}</small></span></button>`).join("")}</div>`
-          : `<p class="hint">No pictures kept yet. Keep one with Save picture in Scene.</p>`)
+          : `<p class="hint">No pictures kept yet. Keep one with Save picture or video in Scene.</p>`)
         + `<div class="sc-dlg-end"><button type="button" class="btn primary" id="vePicGo" disabled>Add</button></div>`;
       const go = body.querySelector("#vePicGo");
       body.onclick = async e => {
@@ -1617,7 +1617,7 @@
   // ---------------------------------------------------------------- Help: a short tour
   const TOUR = [
     {at: "#veScreen", title: "The picture", text: "Your video as it will look. Space plays and pauses; the arrow keys step a frame at a time."},
-    {at: "#veAdd", title: "Add", text: "Saved scenes, music videos, pictures, titles, music and sounds. To add a moment from Scene, use Add to my video in Scene's Save picture."},
+    {at: "#veAdd", title: "Add", text: "Saved scenes, music videos, pictures, titles, music and sounds. To add a moment from Scene, use Add to my video in Scene's Save picture or video."},
     {at: "#veRows .ve-pic", title: "The clips", text: "They play in order. Drag a clip to move it, or drag its ends to use less of it. Split cuts one in two at the red line."},
     {at: "#veRows .ve-join, #veRows .ve-pic", title: "Joins", text: "The small square between two clips: click it to choose a cut, a cross-fade, a slide or a fade through black or white."},
     {at: "#vePanel", title: "Changing things", text: "Click a clip, a title or a sound to change it here. With nothing selected, this sets up the whole video."},

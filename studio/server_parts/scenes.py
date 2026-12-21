@@ -43,8 +43,11 @@ def _dict(v, keys, what):
 
 
 def _place(v):
-    v = _dict(v or {}, ("x", "y", "turn"), "places")
-    return {"x": _num(v.get("x", 0), -1000, 1000), "y": _num(v.get("y", 0), -1000, 1000), "turn": _num(v.get("turn", 0), -100, 100)}
+    v = _dict(v or {}, ("x", "y", "turn", "z"), "places")
+    out = {"x": _num(v.get("x", 0), -1000, 1000), "y": _num(v.get("y", 0), -1000, 1000), "turn": _num(v.get("turn", 0), -100, 100)}
+    if v.get("z"):   # (8.37, item 45: raised with Page Up, up to 10 m; kept only when it isn't 0)
+        out["z"] = _num(v["z"], -10, 10)
+    return out
 
 
 def _pose(v):

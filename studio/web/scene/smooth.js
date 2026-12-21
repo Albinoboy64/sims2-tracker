@@ -415,8 +415,9 @@
           + `<input type="range" id="scTrimA" min="0" max="${dur}" step="0.05" value="0" aria-label="Start of the part to use">`
           + `<input type="range" id="scTrimB" min="0" max="${dur}" step="0.05" value="${Math.min(dur, 10)}" aria-label="End of the part to use"></div>`
           + `<div class="sc-mvrow sc-trimrow"><output id="scTrimSay" aria-live="polite"></output><button type="button" class="btn small" id="scTrimIn" title="Start the part here (I)">Set start here</button><button type="button" class="btn small" id="scTrimOut" title="End the part here (O)">Set end here</button></div>`
-          + `<div class="sc-mvrow sc-trimrow"><output id="scMvCutSay" aria-live="polite">Looking for cuts…</output><button type="button" class="btn small" id="scCutAdd" title="Mark a cut where the video is (C)">Add a cut here</button></div><div class="sc-cutlist" id="scMvCutList"></div>`
-          + `<div class="sc-mvrow">${field("Speed", `<select id="scMvSpeed">${SPEEDS.map(([k, t]) => `<option value="${k}"${k === (back?.speed ?? 1) ? " selected" : ""}>${t}</option>`).join("")}</select>`)}</div>`
+          // (8.37, item 31) the usual choices shown; cuts and speed under More choices
+          + fold("mvcuts", "More choices: cuts and speed", `<div class="sc-mvrow sc-trimrow"><output id="scMvCutSay" aria-live="polite">Looking for cuts…</output><button type="button" class="btn small" id="scCutAdd" title="Mark a cut where the video is (C)">Add a cut here</button></div><div class="sc-cutlist" id="scMvCutList"></div>`
+          + `<div class="sc-mvrow">${field("Speed", `<select id="scMvSpeed">${SPEEDS.map(([k, t]) => `<option value="${k}"${k === (back?.speed ?? 1) ? " selected" : ""}>${t}</option>`).join("")}</select>`)}</div>`, false)
           + `<div class="sc-tools"><button type="button" class="btn small primary" id="scMvFind">Find the people</button><button type="button" class="btn small" id="scMvPick" title="Click the person to follow in each shot">Pick who to follow…</button><button type="button" class="btn small" id="scMvBg" hidden>Keep going in the background</button>`
           + `<button type="button" class="btn small" id="scMvHelp"${helperReady ? "" : " hidden"} title="Fits a body with this PC's graphics card: one person, more accurate">Use the capture helper</button></div>`
           + `<label class="sc-check" id="scMvStillRow"${helperReady ? "" : " hidden"}><input type="checkbox" id="scMvStill" checked> The camera stays still (for the capture helper)</label>`
@@ -674,18 +675,20 @@
           + tracks.map((tr, k) => field(`Person ${k + 1}${tr.pick !== undefined ? " (picked)" : ""} (in ${Math.round(tr.seen * 100)}% of it)`, sel(k, k === leadK ? i : k === 0 && leadK !== 0 ? (who[leadK]?.[0] ?? -1) : (who[k]?.[0] ?? -1)))).join("")
           + `<label class="sc-check"><input type="checkbox" id="scMvFeet" checked> Keep feet on the floor</label>`
           + `<label class="sc-check"><input type="checkbox" id="scMvHands"${store.get("scMvHands", true) ? " checked" : ""}> Hands and fingers too</label>`
-          + `<label class="sc-check"><input type="checkbox" id="scMvFace"${store.get("scMvFace", false) ? " checked" : ""}> Their face too</label>`
+          + (isPhoto ? "" : field("Starts at (seconds on the timeline)", `<input type="number" id="scMvStart" min="0" max="59" step="0.1" value="${(Math.round(S.time * 10) / 10).toFixed(1)}">`))
+          + (orbitGuess && !isPhoto ? field("When they turn", `<select id="scMvOrbit"><option value="">They turn</option><option value="1" selected>The camera goes round them</option></select>`)
+            + `<p class="hint">The background slides as they turn, so the camera probably went round them.</p>` : "")
+          // (8.37, item 31) the rarer choices under More choices
+          + fold("mvmore", "More choices", `<label class="sc-check"><input type="checkbox" id="scMvFace"${store.get("scMvFace", false) ? " checked" : ""}> Their face too</label>`
           + (frames?.light?.some(Boolean) ? `<label class="sc-check"><input type="checkbox" id="scMvLight"${store.get("scMvLight", false) ? " checked" : ""}> Copy the lighting too</label>` : "")
           + (isPhoto ? "" : `<label class="sc-check"><input type="checkbox" id="scMvGame"${store.get("scMvGame", false) ? " checked" : ""}> Move like a Sims 2 animation</label>`
           + hintMore("Pose to pose, as the game's own animations move.", "The upper body eases from one pose to the next where the person pauses, a little bigger, and the hands take the game's own shapes. The legs stay as copied, so the feet don't slide.")
           + (given ? `<p class="hint">Fitted by the capture helper.</p>` : `<label class="sc-check"><input type="checkbox" id="scMvCam"> Copy the camera's moves too (zoom, framing)</label>`)
-          + (given ? "" : field("When they turn", `<select id="scMvOrbit"><option value="">They turn</option><option value="1"${orbitGuess ? " selected" : ""}>The camera goes round them</option></select>`))
-          + (orbitGuess ? `<p class="hint">The background slides as they turn, so the camera probably went round them.</p>` : "")
-          + field("Starts at (seconds on the timeline)", `<input type="number" id="scMvStart" min="0" max="59" step="0.1" value="${(Math.round(S.time * 10) / 10).toFixed(1)}">`)
+          + (given || orbitGuess ? "" : field("When they turn", `<select id="scMvOrbit"><option value="">They turn</option><option value="1">The camera goes round them</option></select>`))
           + (people().some(([, a]) => a.rec.motion) ? field("With movement they already have", `<select id="scMvAfter"><option value="1">Put this after it, joined smoothly</option><option value="">Replace it</option></select>`) : ""))
           // (0.29) the backup when the numbers still jump from one person to another: swapped from where it happens
           + (tracks.length > 1 && !isPhoto ? `<div class="sc-mvrow sc-swaprow">${field("Swap", `<select id="scSwA">${tracks.map((_, k) => `<option value="${k}">Person ${k + 1}</option>`).join("")}</select>`)}${field("with", `<select id="scSwB">${tracks.map((_, k) => `<option value="${k}"${k === 1 ? " selected" : ""}>Person ${k + 1}</option>`).join("")}</select>`)}<button type="button" class="btn small" id="scSwap">Swap from here</button></div>`
-            + hintMore("If a number jumps from one person to another, stop the video where it happens and swap them.", "The swap runs from that moment to the next cut, or to the end. Swap the same two again to put it back.") : "")
+            + hintMore("If a number jumps from one person to another, stop the video where it happens and swap them.", "The swap runs from that moment to the next cut, or to the end. Swap the same two again to put it back.") : ""), false)
           + `<div class="sc-dlg-end"><button type="button" class="btn primary" id="scMvUse">${isPhoto ? "Use the pose" : "Use"}</button></div>`;
         body.querySelector("#scMvUse").onclick = () => use(n);
         const un = body.querySelector("#scMvUnsure");
@@ -978,7 +981,7 @@
           }).catch(() => {});
         }
         S.anim = true; S.time = at; scrub(at); sideAndTop(); onResize();
-        toast(made.length > 1 ? "Their movement is on the timeline" : "The movement is on the timeline");
+        toast(made.length > 1 ? "Their movement is on the timeline. Press Play to watch it." : "The movement is on the timeline. Press Play to watch it.");   // (8.37, item 29)
       };
       box.querySelector("#scMvFile").onclick = () => fin.click();
       box.addEventListener("dragover", e => { if ([...(e.dataTransfer?.items || [])].some(x => x.kind === "file")) { e.preventDefault(); box.classList.add("sc-drop"); } });
@@ -1093,7 +1096,8 @@
     sk.q = k0.q.map((q, b) => M.slerp(q, k1.q[b], w));
     sk.t = k0.t.map((t, b) => t.map((c, j) => c + (k1.t[b][j] - c) * w));
     const p0 = k0.place, p1 = k1.place, dt = M.wrap((p1.turn || 0) - (p0.turn || 0));
-    return {sk, place: {x: p0.x + (p1.x - p0.x) * w, y: p0.y + (p1.y - p0.y) * w, turn: (p0.turn || 0) + dt * w}};
+    const z = (p0.z || 0) + ((p1.z || 0) - (p0.z || 0)) * w;   // (8.37, item 45: raised as each pose has it)
+    return {sk, place: {x: p0.x + (p1.x - p0.x) * w, y: p0.y + (p1.y - p0.y) * w, turn: (p0.turn || 0) + dt * w, z}};
   }
   // breathing (ours): the chest rising and falling about every 3.6 seconds, a degree or so
   function breathe(sk, at, phase) {
@@ -1120,7 +1124,7 @@
     if (a.slot === undefined || !a.sk || !S.view) return;
     const got = poseAt(a, at);
     let sk = moved(a, got ? got.sk : M.copySk(a.sk), at);
-    if (got) Object.assign(a.rec.place, got.place);
+    if (got) { Object.assign(a.rec.place, got.place); if (!a.rec.place.z) delete a.rec.place.z; }
     const look = a.rec.look ? looking({...a, sk}) : sk;
     sk = look;
     a.blinks ||= {seed: blinkSeed(a)};
@@ -1156,7 +1160,7 @@
     for (const a of S.actors) {
       const got = poseAt(a, S.time);
       if (!got) continue;
-      a.sk = got.sk; Object.assign(a.rec.place, got.place); a.shown = null;
+      a.sk = got.sk; Object.assign(a.rec.place, got.place); if (!a.rec.place.z) delete a.rec.place.z; a.shown = null;
       a.scrubbed = poseSnap(a);
       posed(a); express(a);
     }
@@ -1283,8 +1287,9 @@
     const here = shownKeys.some(at => Math.abs(at - S.time) < 0.05), camHere = camKeys().some(k => Math.abs(k.at - S.time) < 0.05);
     el.innerHTML = `<button type="button" class="btn small primary" id="scTPlay"${S.playing && !playing ? " disabled" : ""}>${playing ? "Stop" : "Play"}</button>`
       + `<div class="sc-tline"><input type="range" id="scTimeAt" min="0" max="${T.len}" step="0.05" value="${S.time}" aria-label="Moment on the timeline"${playing ? " disabled" : ""}>`
-      + `<div class="sc-tkeys" aria-hidden="true">${[...new Set(shownKeys)].map(at => `<i style="left:${(100 * at / T.len).toFixed(2)}%"></i>`).join("")}`
-      + camKeys().filter(k => k.at <= T.len).map(k => `<i class="cam" style="left:${(100 * k.at / T.len).toFixed(2)}%"></i>`).join("") + `</div></div>`
+      // (8.37, item 45) each pose a marker: click to go to it, drag (or the arrow keys on it) to move it
+      + `<div class="sc-tkeys">${[...new Set(shownKeys)].map(at => `<button type="button" class="sc-tk" data-sc-tk="${Math.round(at * 100) / 100}" style="left:${(100 * at / T.len).toFixed(2)}%" title="Pose at ${fmt(at)}: drag to move it" aria-label="Pose at ${fmt(at)}"${playing ? " disabled" : ""}></button>`).join("")}`
+      + camKeys().filter(k => k.at <= T.len).map(k => `<i class="cam" aria-hidden="true" style="left:${(100 * k.at / T.len).toFixed(2)}%"></i>`).join("") + `</div></div>`
       + `<output id="scTimeNow">${fmt(S.time)} of ${T.len} s</output>`
       + `<label class="sc-check"><input type="checkbox" id="scTLoop"${T.loop ? " checked" : ""}${playing ? " disabled" : ""}> Loop</label>`
       // (0.23) the second row: what's used most, then More for the rest
@@ -1298,6 +1303,7 @@
           + `<button type="button" class="sc-mi" id="scTDrop" title="Take this moment's pose off the timeline"${here && !playing ? "" : " disabled"}>Remove this pose</button>`
           + `<button type="button" class="sc-mi" id="scTCamDrop"${camHere && !playing ? "" : " disabled"}>Remove this camera point</button>`
           + (S.scene.camtrack ? `<button type="button" class="sc-mi" id="scTCamTrackOff" title="The camera stops following the video's moves"${playing ? " disabled" : ""}>Remove the copied camera</button>` : "")) + `</div>`;
+    wireKeyMarks(el.querySelector(".sc-tkeys"));
   }
 
   function shell() {
@@ -1313,8 +1319,8 @@
     // always there (under the picture in a narrow window)
     el.innerHTML = `<header class="sc-top" id="scTop"></header>`
       + `<div class="sc-body">`
-      + `<main class="sc-mid"><div class="sc-stage" id="scStage"><canvas id="scCv" tabindex="0" aria-label="The scene. Drag to look round or move, right-drag or Shift+drag to slide the view, scroll to zoom. The ? key lists every key."></canvas>`
-      + `<div id="scFrame" class="sc-frame" hidden aria-hidden="true"><i></i><i></i><i></i><i></i></div><div id="scLotMark" class="sc-lotmark" hidden aria-hidden="true"></div><canvas id="scFx" class="sc-fx" hidden aria-hidden="true"></canvas><div id="scCaps" class="sc-caps"></div><svg id="scGizmo" class="sc-gizmo" tabindex="0" role="group" hidden></svg><div id="scHandles" class="f3d-handles"></div><div class="sc-busy" id="scBusy" hidden></div><div class="sc-empty" id="scEmpty" hidden></div></div>`
+      + `<main class="sc-mid"><div class="sc-stage" id="scStage"><canvas id="scCv" tabindex="0" aria-label="The scene. Drag to look round or move, right-drag to slide the view, scroll to zoom, right-click for a menu. The ? key lists every key."></canvas>`
+      + `<div id="scFrame" class="sc-frame" hidden aria-hidden="true"><i></i><i></i><i></i><i></i></div><div id="scLotMark" class="sc-lotmark" hidden aria-hidden="true"></div><div id="scSelMarks" class="sc-selmarks" aria-hidden="true"></div><div id="scBox" class="sc-boxsel" hidden aria-hidden="true"></div><div id="scCtx" class="sc-menu-pop sc-ctx" role="menu" aria-label="Actions" hidden></div><canvas id="scFx" class="sc-fx" hidden aria-hidden="true"></canvas><div id="scCaps" class="sc-caps"></div><svg id="scGizmo" class="sc-gizmo" tabindex="0" role="group" hidden></svg><div id="scHandles" class="f3d-handles"></div><div class="sc-busy" id="scBusy" hidden></div><div class="sc-empty" id="scEmpty" hidden></div></div>`
       + `<div class="sc-time" id="scTime" role="group" aria-label="Timeline" hidden></div>`
       + `<p class="sc-hint" id="scHint" aria-live="polite"></p></main>`
       + `<aside class="sc-right" id="scRight" aria-label="Selected"></aside></div>`
@@ -1377,7 +1383,7 @@
       + menu("scViewMenu", "View", "Look from the front, side or above, or fit everyone in", views, "sc-wide") + `</div>`
       + `<div class="sc-grp">` + btn("scCopy", "Copy from a video", "A dance or move, or a whole music video, onto your Sims", "", "sc-wide")
       + btn("scAnim", "Timeline", "Poses on a timeline, played back smoothly", ` aria-pressed="${S.anim}"`, "sc-wide sc-midhide")
-      + btn("scPhoto", S.playing?.rec || S.playing?.record ? "Recording…" : "Save picture", "Save this picture or a video of it", S.playing?.rec || S.playing?.record ? " disabled" : "", "primary") + `</div>`
+      + btn("scPhoto", S.playing?.rec || S.playing?.record ? "Recording…" : "Save picture or video", "Save this picture or a video of it", S.playing?.rec || S.playing?.record ? " disabled" : "", "primary") + `</div>`
       + `<span class="sc-gap"></span>`
       + menu("scFileMenu", "File", "Save this scene, or open another", file(), "sc-wide")
       + menu("scMoreMenu", "More", "The game, quality, keys and help",
@@ -1412,7 +1418,7 @@
     return `<div class="sc-list-pop" id="scLeft"><div class="sc-mi-head">Sims</div>` + (sims ? `<ul class="sc-items">${sims}</ul>` : `<p class="hint sc-none">None yet</p>`)
       + `<div class="sc-mi-head">Furniture</div>` + (items ? `<ul class="sc-items">${items}</ul>` : `<p class="hint sc-none">None yet</p>`)
       + `<div class="sc-mi-sep"></div><button type="button" class="sc-mi sc-add" id="scAddAny" data-sc-add="any"><b>Add…</b><small>A Sim, a household, a photo Sim, a pet or furniture</small></button>`
-      + `<p class="hint sc-none">Shift+click selects several.</p></div>`;
+      + `<p class="hint sc-none">Ctrl+click selects several.</p></div>`;
   }
   const sec = (id, title, body, open = true) => body ? `<details class="sc-sec" data-sc-fold="${id}"${(store.get("scFolds", {})[id] ?? open) ? " open" : ""}><summary class="sc-h">${title}</summary>${body}</details>` : "";
   // (0.23) a fold inside a tab (kept open or shut as the player left it), and the selected Sim's tabs
@@ -1691,20 +1697,26 @@
     const hoodName = hoodLabel(S.scene.hood);
     const lotErr = S.lotList?.err || "";
     const lotsHere = lots?.some(l => "lot:" + l.id === now) || now === "made" ? lots : lots && S.scene.lot ? [...lots, {id: S.scene.lot.id, name: S.scene.lot.name || "A lot"}] : lots;
+    // (8.37, item 32) the list holds only settings used at once; the ones that open a chooser are buttons under it, so
+    // arrowing through the list never opens one
     const setting = `<select id="scSetting">` + o("plain", "A plain colour") + o("picture", "A picture: sky, garden, living room…")
-      + (now === "own" ? o("own", "Your own picture") + `<option value="+pic">Another picture of your own…</option>` : `<option value="+pic">Your own picture…</option>`)
-      + `<option value="+album">A photo from the Album…</option>`   // (Phase 5, P13)
-      + (now === "lotpic" ? o("lotpic", "A lot's picture") : "") + `<option value="+lotpic">A lot's picture…</option>`
+      + (now === "own" ? o("own", "Your own picture") : "")
+      + (now === "lotpic" ? o("lotpic", "A lot's picture") : "")
       + (now === "made" ? o("made", `${S.scene.lot.name} · from the Lot maker`) : "")
-      + (now === "room" ? o("room", "A room with the game's floors and walls") + `<option value="+room">Change the room…</option>` : `<option value="+room">A room with the game's floors and walls…</option>`)
+      + (now === "room" ? o("room", "A room with the game's floors and walls") : "")
       + (lotsHere === null ? `<optgroup label="Lots in ${esc(hoodName)}">${S.scene.lot && now !== "made" ? o(now, S.scene.lot.name || "A lot") : ""}${lotErr ? "" : `<option value="" disabled>Reading the lots…</option>`}</optgroup>`
         : lotsHere.length ? `<optgroup label="Lots in ${esc(hoodName)}">${lotsHere.map(l => o("lot:" + l.id, `${l.name}${l.kind ? " · " + l.kind : ""}${l.size ? " · " + l.size : ""}`)).join("")}</optgroup>` : "")
-      + `<option value="+lots">A lot, choosing where and turn…</option></select>`;
+      + `</select>`;
+    const sb = (v, t) => `<button type="button" class="btn small" data-sc-setting="${v}">${t}</button>`;
+    const chooseRow = `<div class="sc-tools sc-setbtns" role="group" aria-label="Other settings">` + sb("+pic", now === "own" ? "Another picture of your own…" : "Your own picture…")
+      + sb("+album", "A photo from the Album…") + sb("+lotpic", "A lot's picture…")
+      + (now === "room" ? "" : sb("+room", "A room with the game's floors and walls…")) + sb("+lots", "A lot, choosing where and turn…") + `</div>`;
     const colour = now === "plain" ? field("Colour", `<select id="scBg">${F3D_BACKDROPS.filter(([k]) => PLAIN.includes(k)).map(([k, t]) => `<option value="${k}"${k === bg ? " selected" : ""}>${t}</option>`).join("")}</select>`)
       : now === "picture" ? field("Picture", `<select id="scBg">${pics.map(([k, t]) => `<option value="${k}"${k === bg ? " selected" : ""}>${t}</option>`).join("")}</select>`)
       : now === "own" || now === "lotpic" ? `<div class="sc-tools"><button type="button" class="btn small" id="${now === "own" ? "scPicAgain" : "scLotPicAgain"}">Choose another…</button></div>`
       : field(S.scene.lot ? "Sky behind the lot" : "Behind the room", `<select id="scBg">${F3D_BACKDROPS.map(([k, t]) => `<option value="${k}"${k === bg ? " selected" : ""}>${t}</option>`).join("")}${booth || bg === "photobooth" ? `<option value="photobooth"${bg === "photobooth" ? " selected" : ""}>Photo booth backdrop</option>` : ""}${isPicture(bg) ? `<option value="${esc(bg)}" selected>${bg.startsWith("lot:") ? "A lot's picture" : "Your own picture"}</option>` : ""}</select>`);
     return `<div class="sc-sec">` + field("Setting", setting)
+      + chooseRow
       + (lotErr ? `<p class="hint sc-err" role="alert">Couldn't list the lots: ${esc(lotErr)}. <button type="button" class="btn link small" id="scLotsAgain">Try again</button></p>` : "")
       + colour
       + (now === "room" ? `<div class="sc-tools"><button type="button" class="btn small" id="scRoom">Change the room…</button></div>` : "")
@@ -1931,8 +1943,8 @@
       : label ? `Playing ${label} on ${all.length === 2 ? "both" : all.length > 2 ? `all ${all.length}` : who(all[0])}. Press Space to stop.`
       : S.playing ? "Playing. Stop it (or press Space) to pose them again."
       : S.tool === "pose" ? (selSims().length === 1 ? "Click a part of the body to turn it, or drag a round handle. Drag elsewhere to look round." : "Select one Sim to pose them.")
-      : S.tool === "look" ? "Drag to look round. Right-drag or Shift+drag slides the view; scroll zooms."
-      : selSims().length === 1 ? "Drag a Sim to move them, or a round handle to pose them. Right-drag slides the view."
-      : "Click to select, Shift+click for several, and drag to move them round the floor. Right-drag slides the view.";
+      : S.tool === "look" ? "Drag to look round. Right-drag slides the view; scroll zooms."
+      : selSims().length === 1 ? "Drag a Sim to move them, or a round handle to pose them. Arrows nudge, R turns, right-click for more."
+      : "Click to select, Ctrl+click for several, and drag to move them round the floor. Right-click for more; ? lists the keys.";
   }
 

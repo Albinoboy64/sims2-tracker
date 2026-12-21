@@ -38,7 +38,7 @@
   function dragHandle(a, n, dx, dy, deep = false) {
     if (!deep && (S.scene.points || "main") === "joints" && S.tool !== "move" && !HANDLES.swivel.some(([x]) => x === n)) return dragJoint(a, n, dx, dy);
     const sk = a.sk, i = sk.at[n], W = M.world(sk), side = n[0] === "r" ? 1 : -1;
-    if (deep && (limbOf(a, n) || n === "pelvis")) {   // (Shift or the wheel: nearer or further away, up the screen is further)
+    if (deep && (limbOf(a, n) || n === "pelvis")) {   // (Alt or the wheel: nearer or further away, up the screen is further)
       const ax = camAxes(a, W[i].t);
       if (!ax) return;
       const mv = M.scale(ax.f, -dy * ax.mpp);
@@ -147,7 +147,7 @@
     for (const b of leg ? LEG : ARM) { const i = a.sk.at[other + "_" + b]; if (i !== undefined) a.sk.q[i] = copy.q[i]; }
   }
   let keyStepT = 0;
-  function place() { placeHandles(); gizmo(); lotMark(); }
+  function place() { placeHandles(); gizmo(); lotMark(); selMarks(); }
   // the round handles on the selected Sim
   function placeHandles() {
     const box = $("#scHandles");
@@ -194,7 +194,8 @@
           if (dragStep?.kind !== "ptr") { h.onpointermove = null; return; }   // (8.37: Esc put the drag back)
           const dx = ev.clientX - last[0], dy = ev.clientY - last[1]; last = [ev.clientX, ev.clientY]; went += Math.abs(dx) + Math.abs(dy);
           if (went >= 6) clearTimeout(press);
-          moveHandle(x, h.dataset.handle, dx, dy, ev.shiftKey);
+          const f = ev.shiftKey ? 0.25 : 1;   // (8.37, item 46: Shift is finer; Alt or the wheel, nearer or further away)
+          moveHandle(x, h.dataset.handle, dx * f, dy * f, ev.altKey);
         };
         h.onpointerup = h.onpointercancel = () => { clearTimeout(press); h.onpointermove = null; dragEnd(); if (pts === "joints" && was !== S.joint) sideAndTop(); };
       };
@@ -209,7 +210,7 @@
         moveHandle(x2, h.dataset.handle, 0, ev.deltaY < 0 ? -8 : 8, true);
         clearTimeout(keyStepT); keyStepT = setTimeout(dragEnd, 500);
       };
-      // (G10) posing without a mouse: Tab to a handle, then the arrow keys (Shift for bigger steps); one step of
+      // (G10) posing without a mouse: Tab to a handle, then the arrow keys (Shift for finer steps); one step of
       // Undo for each run of key presses
       h.onkeydown = e => {
         if ((e.key === "p" || e.key === "P") && LIMBS[h.dataset.handle] && !e.ctrlKey && !e.altKey && !e.metaKey) {
@@ -218,13 +219,13 @@
         const d = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[e.key];
         if (!d || e.ctrlKey || e.altKey || e.metaKey) return;
         e.preventDefault(); e.stopPropagation();
-        const k = selSims()[0], x = act(k), n = e.shiftKey ? 24 : 6;
+        const k = selSims()[0], x = act(k), n = e.shiftKey ? 2 : 6;   // (8.37, item 46: Shift is finer)
         if (pts === "joints" && S.joint !== h.dataset.handle) { S.joint = h.dataset.handle; S.rtab = "pose"; right(); }
         if (dragStep?.kind !== "key:" + k && !dragStart(["s" + k], "key:" + k)) return;
         moveHandle(x, h.dataset.handle, d[0] * n, d[1] * n, false);
         clearTimeout(keyStepT); keyStepT = setTimeout(dragEnd, 700);
       };
-      h.onfocus = () => { const p = $("#scHint"); if (p) p.textContent = `${h.getAttribute("aria-label")}. With the keyboard: the arrow keys, Shift for bigger steps${LIMBS[h.dataset.handle] ? ", P to pin it" : ""}; Tab goes to the next point.`; };
+      h.onfocus = () => { const p = $("#scHint"); if (p) p.textContent = `${h.getAttribute("aria-label")}. With the keyboard: the arrow keys, Shift for finer steps${LIMBS[h.dataset.handle] ? ", P to pin it" : ""}; Tab goes to the next point.`; };
       h.onblur = () => { if (dragStep) { clearTimeout(keyStepT); dragEnd(); } hint(); };
     });
     if (had) box.querySelector(`[data-handle="${had}"]`)?.focus({preventScroll: true});
@@ -429,7 +430,7 @@
     });
     svg.addEventListener("pointermove", e => {
       if (!gz) return;
-      const [px, py] = at(e), dx = px - gz.last[0], dy = py - gz.last[1], fine = e.ctrlKey ? 0.25 : 1, {a, i} = gz;
+      const [px, py] = at(e), dx = px - gz.last[0], dy = py - gz.last[1], fine = e.shiftKey ? 0.25 : 1, {a, i} = gz;   // (8.37, item 46: Shift is finer; Alt turns in 15° steps)
       gz.last = [px, py];
       if (!a.sk || a.sk.at[S.joint] !== i) return;
       if (gz.ring === "ball") {
@@ -437,7 +438,7 @@
       } else {
         if (gz.mode === "spin") { const an = Math.atan2(py - gz.ax.at.y, px - gz.ax.at.x); gz.total += gz.sign * M.wrap(an - gz.prev) * fine; gz.prev = an; }
         else gz.total += (dx * gz.dir[0] + dy * gz.dir[1]) / gz.perRad * fine;
-        const ang = e.shiftKey ? Math.round(gz.total / (15 * deg)) * 15 * deg : gz.total;
+        const ang = e.altKey ? Math.round(gz.total / (15 * deg)) * 15 * deg : gz.total;
         if (gz.own) { const k = {b1: 0, b2: 1, a: 2}[gz.ring]; a.sk.q[i] = gz.start.slice(); setJointValue(a, k, gz.vals[k] + ang / deg); }
         else { a.sk.q[i] = gz.start.slice(); M.turnWorld(a.sk, i, gz.axis, ang); }
         gz.label = `${ang >= 0 ? "+" : "−"}${Math.abs(Math.round(ang / deg))}°`;

@@ -79,6 +79,21 @@ Everything waiting here went out in 7.84 to 8.36 (21 Dec 2026).
 - Undo for things Studio put in the game is now in one place, Changes to your game, and an undone hair or clothes
   colour, furniture colour, make-up, eye colour, skin tone, accessory, wall or floor can be put back from there.
 - Taking out a skin tone names the Sims who have it first, as eye colours do.
+- Scene: a household arrives lined up as a family, everyone selected, with Arrange them open.
+- Scene: Save picture is now Save picture or video, and opens on A video when the timeline moves; after copying a
+  dance, the message says to press Play to watch it.
+- Copying a dance shows the usual choices first; the rest are under More choices.
+- Scene's Setting list holds only settings used at once; your own picture, a photo from the Album, a lot's picture, a
+  room and a lot with where and turn are buttons under it.
+- Scene shows an outline round what's selected, and a click picks what's under the pointer; a drag keeps it under
+  the pointer, and on a lot or room it lands on the tiles (Alt moves freely).
+- Scene's everyday editing: the arrow keys nudge what's selected, R turns it, Page Up and Page Down raise and lower
+  it, Ctrl+D copies furniture, Ctrl+A selects everything, Ctrl+click adds to the selection and Ctrl+drag on empty
+  floor selects inside a box; a right-click opens a menu of the same.
+- Scene's timeline: each pose is a marker to click (go there) or drag (move it).
+- Scene's keys: Shift always means finer and Ctrl adds to the selection; right-drag slides the view; one finger on a
+  touch screen turns the view and a tap selects; the keys list covers every key and the mouse. A double-click on empty
+  floor no longer moves the scene (Move the scene here is in the right-click menu on a lot).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -529,7 +544,7 @@ recommendation. The owner chose all 52 as recommended. They're built in batches,
 bug) first. Choices that depend on each other are built together: 2 with 17, 30 with 36, 18 with 19, and 4 after
 1 and 7.
 
-Done: 1-27, 38. Still to do: 28-37, 39-52.
+Done: 1-29, 31, 32, 38, 44-46. Still to do: 30, 33-37, 39-43, 47-52.
 
 Left from batch E (items 24-27): drafts aren't kept for made tables, decor and hairstyles (their makers keep no
 recipe the draft can hold yet), and Put it back isn't offered for hairstyles, tables, decor, photo Sims, songs and

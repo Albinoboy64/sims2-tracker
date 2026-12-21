@@ -1096,6 +1096,11 @@ new look can go straight onto a photo Sim with **Use on a photo Sim**.
 Scene poses Sims, babies and pets with the game's own furniture, lots and
 animations, and makes music videos from a video you choose. Create a Sim makes a
 Sim from a photo.
+In Scene, what's selected has an outline: drag it, nudge it with the arrow keys,
+turn it with **R**, raise it with Page Up, copy furniture with Ctrl+D, or
+right-click for a menu of the same. Ctrl+click adds to the selection and Ctrl+drag
+on empty floor selects inside a box; Shift always means finer, and **?** lists
+every key.
 A photo Sim can wear custom skins, eye and hair colours, make-up, brows and beards
 from your Downloads folder or made in Make for the game, as well as the game's own,
 and the lipstick and facial hair Studio suggests from the photo can be one of them.
@@ -1136,7 +1141,7 @@ grey** in the photo (a wall, paper or a grey card) to even the light for the
 hair and eyes.
 
 **Videos** puts your own video together, as a video editing program does. In
-Scene, **Save picture** then **Add to my video** turns the timeline, what's
+Scene, **Save picture or video** then **Add to my video** turns the timeline, what's
 playing (a dance, a move, an interaction) or a still picture into a clip. In
 Videos, **Add…** brings in saved scenes, music videos, your own MP4 and MOV
 videos (phone videos either way up; up to 400 MB and 10 minutes each), pictures,

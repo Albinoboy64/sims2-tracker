@@ -102,6 +102,9 @@ body.studio-scene-open { overflow: hidden; }
 .sc-tline { position: relative; flex: 1 1 220px; min-width: 160px; }
 .sc-tline input[type=range] { width: 100%; }
 .sc-tkeys { position: absolute; left: 8px; right: 8px; top: 0; bottom: 0; pointer-events: none; }
+.sc-tkeys .sc-tk { position: absolute; top: 0; bottom: 0; width: 9px; margin-left: -4px; padding: 0; border: 0; border-radius: 3px; background: var(--accent, #3fb27f); background-clip: content-box; border-left: 3px solid transparent; border-right: 3px solid transparent; pointer-events: auto; cursor: ew-resize; }
+.sc-tkeys .sc-tk:focus-visible { outline: 2px solid var(--accent-strong, #3fb27f); outline-offset: 1px; }
+.sc-tkeys .sc-tk[disabled] { cursor: default; opacity: .6; }
 .sc-tkeys i { position: absolute; top: 2px; bottom: 2px; width: 3px; margin-left: -1px; border-radius: 2px; background: var(--accent, #3fb27f); }
 .sc-time output { min-width: 3.5em; font-variant-numeric: tabular-nums; }
 .sc-tfield { display: inline-flex; align-items: center; gap: 4px; font-size: 0.8125rem; }
@@ -722,3 +725,14 @@ ul.studio-home { list-style: none; margin: 0 0 12px; padding: 0; }
 ul.studio-home li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 ul.studio-home li > span { flex: 1; display: flex; flex-direction: column; }
 dialog.studio-guide .sg-tour { margin: 0 0 8px; }
+
+/* (8.37, items 44-45) the selection's outline, the box drawn to select, and the right-click menu */
+.sc-selmarks { position: absolute; inset: 0; pointer-events: none; }
+.sc-selmarks i { position: absolute; border: 2px solid var(--accent-strong, #3fb27f); border-radius: 6px; box-shadow: 0 0 0 1px color-mix(in srgb, #000 45%, transparent); }
+.sc-boxsel { position: absolute; border: 1px dashed var(--accent-strong, #3fb27f); background: color-mix(in srgb, var(--accent, #3fb27f) 14%, transparent); pointer-events: none; }
+.sc-boxsel[hidden] { display: none; }
+.sc-ctx { position: absolute; z-index: 30; min-width: 200px; }
+.sc-ctx[hidden] { display: none; }
+.sc-ctx .sc-mi { display: flex; justify-content: space-between; gap: 16px; width: 100%; }
+.sc-ctx kbd { opacity: .7; font-size: .85em; }
+.sc-keys tr.sc-keyhead th { text-align: left; padding-top: 10px; font-weight: 600; }
