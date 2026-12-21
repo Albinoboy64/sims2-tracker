@@ -287,6 +287,9 @@ td.looks { white-space: nowrap; }
 .search { position: relative; flex: 0 1 230px; min-width: 150px; }
 .search input { width: 100%; padding: 8px 12px 8px 34px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
 .search input:focus { border-color: var(--accent); }
+.search:not(:has(svg)) input { padding-left: 12px; }   /* (8.43) no room left for an icon that isn't there */
+.d-body > .hint + .search { margin-top: 10px; }
+.promo.plan > .btn { margin-top: 8px; }
 .search svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); }
 .find-any { flex: none; white-space: nowrap; }   /* (7.63) the quick finder, findable without knowing Ctrl+K */
 .find-any kbd { margin-left: 4px; font-size: .7rem; opacity: .75; }
@@ -396,6 +399,10 @@ tr.hh > * { background: var(--hh); padding-top: 9px; padding-bottom: 9px; font-w
 .hh-pos:hover { box-shadow: 0 0 0 2px var(--accent); }
 button.hh-name:hover { color: var(--accent-strong); text-decoration: underline; }
 .hh-meta { color: var(--muted); margin-left: 10px; font-size: 0.8125rem; }
+@media (min-width: 1024px) {   /* (8.43) each household's Sims and funds start in line, whatever the length of its name */
+  #grid tr.hh .hh-lead { min-width: 11rem; }
+  #grid tr.hh .hh-add + .hh-meta { display: inline-block; min-width: 8.5rem; }
+}
 td.num { text-align: right; }
 td.wrapcell { white-space: normal; min-width: 230px; }
 tr.dim td { color: var(--muted); }
@@ -1602,9 +1609,12 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
 /* (8.37, interface item 1) from 1024 px the side bar keeps its names, narrower below 1280 px (key letters and the
    up-next name left out there); below 1024 px, or folded, it's icons only */
 @media (min-width: 1024px) and (max-width: 1279px) {
-  :root:not([data-rail-mini]) { --rail-w: calc(184px * var(--ts, 1)); }
-  .rail kbd, .rail .nextchip, .rail-keep span, .rail-more .count { display: none; }
-  .rail-item { gap: 8px; padding-inline: 8px; }
+  :root:not([data-rail-mini]) { --rail-w: calc(208px * var(--ts, 1)); }   /* (8.43: "Legacy & challenges" in full) */
+  .rail kbd, .rail .nextchip, .rail-more .count { display: none; }
+  :root:not([data-rail-mini]) .rail-item { gap: 8px; padding-inline: 8px; }
+  :root:not([data-rail-mini]) .rail-item .lbl { white-space: normal; line-height: 1.2; }   /* (8.43) a long name beside a badge wraps, never cut */
+  .top { gap: 12px; }
+  .top .search { flex-shrink: 40; }   /* (8.43: the box gives way before the words beside it) */
 }
 @media (min-width: 1024px) and (max-width: 1279px) {   /* (8.39) the neighbourhood's name in full rather than its picture */
   :root:not([data-rail-mini]) .sw-img { display: none; }
@@ -1656,7 +1666,7 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
 @media (max-height: 820px) {   /* the window's header gives its room to the content in short windows */
   .d-head { padding: 10px 18px 6px; gap: 12px; }
   .d-head .face { width: 44px; height: 44px; }
-  .d-title p { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+  .d-title p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   #dTabs { padding-top: 2px; }
   #dTabs .tab { padding-block: 6px; }
 }
@@ -1678,7 +1688,7 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
 .sw-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
 .sw-txt b, .sw-txt small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sw-txt b { font-size: .875rem; }
-.sw-txt small { color: var(--muted); font-size: .75rem; }
+.sw-txt small { color: var(--muted); font-size: .75rem; white-space: normal; }   /* (8.43) wraps rather than cut */
 .sw-chev .ic { color: var(--muted); }
 .sw-panel { position: fixed; z-index: 30; width: 360px; max-width: calc(100vw - 16px); max-height: 75vh; overflow: auto; background: var(--panel);
   border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--elev-flyout); padding: var(--sp2); }

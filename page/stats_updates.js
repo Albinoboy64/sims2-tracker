@@ -319,7 +319,7 @@ const GM_DOING = {copy: "save that", snooze: "hide it", show: "show it", latest:
 function openLiveGame() {
   openPanel({kind: "live"});
   if (panel) panel.gameBox = true;
-  let tries = 0;   // Live draws this part once it has read TS2 Extender's state
+  let tries = 0, held = 0, got = false;   // Live draws this part once it has read TS2 Extender's state
   const go = () => {
     const box = $("#liveGame");
     if (!box) {
@@ -340,8 +340,19 @@ function openLiveGame() {
     const at = box.querySelector(":scope > summary, :scope > h3");   // its own heading, never a More inside
     if (at && !at.matches("summary")) at.tabIndex = -1;
     at?.focus({preventScroll: true});
-    const a = document.activeElement;   // the panel was still sliding in (not if the player has moved into it meanwhile)
-    if (at && a !== at && (a === document.body || a?.id === "dName" || !$("#drawer").contains(a)) && ++tries < 20) setTimeout(go, 120);
+    setTimeout(again, 120);
+  };
+  // (8.43) then watched for a moment: the panel may still be sliding in, and Live draws itself again as the game's state
+  // comes in. Counted apart from the wait above, so a slow PC gets the keyboard there too. A player who moves on is left alone.
+  const again = () => {
+    const at = $("#liveGame")?.querySelector(":scope > summary, :scope > h3"), a = document.activeElement;
+    if (panel?.kind !== "live" || !at || ++held > 20) return;
+    if (a === at) got = true;
+    else if (a === document.body || !got && (a?.id === "dName" || !$("#drawer").contains(a))) {
+      if (!at.matches("summary")) at.tabIndex = -1;
+      at.focus({preventScroll: true});
+    } else return;
+    setTimeout(again, 120);
   };
   setTimeout(go, 120);
 }

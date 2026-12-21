@@ -225,6 +225,8 @@ body.studio-scene-open { overflow: hidden; }
 .sc-top > .sc-title { flex: 0 1 auto; max-width: 18em; }
 .sc-grp { display: inline-flex; gap: 4px; align-items: center; padding-left: 8px; border-left: 1px solid var(--line); flex: none; }
 .sc-gap { flex: 1 1 0; }
+.lm-tools [data-lm-level] + .sc-gap { flex: 0 0 8px; }   /* (8.43) storeys then tools; only Undo and the rest go to the right */
+.sc-setbtns { margin-bottom: 8px; }
 .sc-close { margin-left: 0; }
 .sc-menu { position: relative; display: inline-flex; }
 .sc-menu-btn::after { content: ""; display: inline-block; margin-left: 6px; border: 4px solid transparent; border-top-color: currentColor; border-bottom: 0; vertical-align: middle; opacity: .7; }

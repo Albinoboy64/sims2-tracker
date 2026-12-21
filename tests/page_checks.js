@@ -2889,6 +2889,8 @@
         liveNow = {hood: "somewhere-else", where: "lot", clock: {text: "5 pm"}, sims: {x: {mood: 1}}, rels: [], new: []};
         openLiveGame();
         await until(() => q("#dBody #liveGame") && document.activeElement === q("#liveGame").querySelector(":scope > summary, :scope > h3"), "TS2 Extender in Live while another neighbourhood is played");
+        q("#liveGame > summary, #liveGame > h3").blur(); renderPanel();   // (8.43: Live drawing itself again just after doesn't lose the place)
+        await until(() => document.activeElement === q("#liveGame > summary, #liveGame > h3"), "the keyboard back on TS2 Extender after Live drew itself again");
         await closeAll();
         liveNow = null; delete fbState[current];
         window.api = async (path, body) => { if (/\/firstborn$/.test(path)) throw new Error("the tracker isn't answering"); return real(path, body); };
@@ -5322,6 +5324,17 @@
       await closeAll();
     });
 
+    await check("8.43: the side bar's tool names fit at every width that shows them", async () => {
+      await closeAll();
+      const css = [...document.styleSheets].flatMap(s => [...s.cssRules]).filter(r => r instanceof CSSMediaRule && /min-width: 1024px/.test(r.conditionText) && /max-width: 1279px/.test(r.conditionText));
+      ok(css.length, "the narrow side bar's rules");
+      const st = document.createElement("style"); st.textContent = css.flatMap(r => [...r.cssRules]).map(r => r.cssText).join("\n");
+      document.head.append(st);
+      try {
+        const cut = qa("#rail .rail-item .lbl").filter(l => { if (!l.getClientRects().length) return false; const r = document.createRange(); r.selectNodeContents(l); return r.getBoundingClientRect().width > l.getBoundingClientRect().width + .1; }).map(l => l.textContent);
+        eq(cut, [], "names cut short in the narrow side bar");
+      } finally { st.remove(); }
+    });
     await check("8.37 item 52: every 3D view has the same keys, and the map shows it all with Home or F", async () => {
       const got = [], v = {turn: a => got.push(["turn", a]), tilt: a => got.push(["tilt", a]), zoom: f => got.push(["zoom", +f.toFixed(3)]), reset: () => got.push(["reset"])};
       const ev = (k, o = {}) => new KeyboardEvent("keydown", {key: k, cancelable: true, ...o});

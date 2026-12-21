@@ -9,7 +9,11 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.42 (21 Dec 2026).
+Everything before these went out in 7.84 to 8.42 (21 Dec 2026).
+
+- In narrower windows, the side bar shows every tool's name in full, and panel subtitles and the status at the top are no longer cut short.
+- Tidier spacing: household headings in the table, search boxes, Rotation's Save as a picture, Scene's settings and the Lot maker's tools.
+- Opening TS2 Extender's settings in Live keeps the keyboard there while the panel is still loading.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
