@@ -9,25 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.37 (21 Dec 2026).
-
-- Lot maker: a floor plan picture chosen in From a floor plan shows under the plan again. Nothing happened if the lot
-  was still loading while you chose it.
-- Hair no longer shows dark patches, or the inside of the face and collar, when a Sim is turned round in 3D.
-- A Sim from a photo: changing Clothes or Body shows on them at once, full length, and the first drawing after starting
-  is several times quicker.
-- A Sim from a photo: a photo with a long file name no longer spreads over the Sim beside it.
-- Progress bars in place of plain "Loading" and "Comparing" words across Studio, with a percentage wherever the tracker
-  knows it. Scene's first Sim is quicker from the second start on.
-- A Sim from a photo: once saved, the window closes without asking and no longer says you've changed them.
-- Tools open on what you're looking at. With a house chosen on the map, or a Sim's or household's page open, Faces,
-  Babies, Family tree, Relationships, Find a partner, the Timeline and the Album start with them, and Map opens on
-  their lot. Scene starts with them, on their lot when it was chosen on the map, or offers to if you have a scene there.
-- Make for the game: with a Sim or household chosen, their own hair and clothes are listed first, ready to recolour.
-- Photo Sims: Find a partner lists the single Sims who could suit them, and See their children opens Babies with them.
-- Lot maker: with a house chosen, Check this lot and Lot history for it are at the top.
-- Stats: choose a household to see only theirs. It starts on the one you're looking at.
-- Today: Pose them in Scene puts the household you last played in a new scene outside their home.
+Everything waiting here went out in 7.84 to 8.38 (21 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
