@@ -3571,7 +3571,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _mods_action(self, body):
         inst_id, action = body.get("instance"), body.get("action")
-        if not isinstance(inst_id, int) or action not in ("aside", "load_last", "load_order", "undo", "confirm", "later", "stop") or not self.app.changes:
+        if not isinstance(inst_id, int) or action not in ("aside", "load_last", "load_order", "undo", "take_back", "confirm", "later", "stop") or not self.app.changes:
             return self._send(400, {"error": "bad request"})
         if action == "stop":   # Stop while files are being put aside: honoured until the first one moves
             job = self.app.mods_jobs.get(inst_id)
@@ -3587,7 +3587,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True})
         if action == "confirm":   # files that can't be downloaded again are kept for good, not binned
             if self._halves_owns(inst_id, self.app.changes.status(inst_id)):
-                return self._send(409, {"error": "These files are set aside to find the troublemaker. Stop the search to put "
+                return self._send(409, {"error": "These files are set aside to find the problem file. Stop the search to put "
                                                  "them back first.", **self._mods_status(inst_id)})
             try:
                 kept = self.app.changes.confirm(inst_id, keep=self._keep_unavailable(inst_id))
@@ -3615,6 +3615,31 @@ class Handler(BaseHTTPRequestHandler):
 
     def _mods_change(self, inst_id, folder, action, body, prog, stop):
         """Put aside, Load last or Undo, with the game closed (checked by the caller). The page waits and shows prog()."""
+        if action == "take_back":   # (8.37, item 20) a message's Undo: only its own steps, and only while they're the newest
+            since, upto = body.get("since"), body.get("upto")
+            if (not isinstance(since, int) or not isinstance(upto, int) or isinstance(since, bool) or isinstance(upto, bool)
+                    or not 0 <= since < upto <= 10000):
+                return self._send(400, {"error": "bad request"})
+            st = self.app.changes.status(inst_id) or {}
+            if self._halves_owns(inst_id, st):
+                return self._send(409, {"error": "These files are set aside to find the problem file. Stop the search to put them back.",
+                                        **self._mods_status(inst_id)})
+            if len(st.get("actions") or []) != upto:
+                return self._send(409, {"error": "Downloads has been changed again since, so this step can't be taken back on its own. "
+                                                 "Undo at the top of the Downloads check puts everything back.", "later": True, **self._mods_status(inst_id)})
+            steps = (st.get("actions") or [])[since:]
+            try:
+                back = self.app.changes.take_back(inst_id, since)
+            except (OSError, ValueError) as e:
+                return self._send(409, {"error": friendly(e, "take it back"), **self._mods_status(inst_id)})
+            for a in steps[len(steps) - back:]:   # a renamed file's link to its page follows it back
+                if a["kind"] == "rename" and os.path.isfile(os.path.join(folder, a["rel"])):
+                    self.app.sources.moved(inst_id, a["new"], a["rel"])
+            if back < len(steps):
+                return self._send(409, {"error": f"{len(steps) - back} file{'' if len(steps) - back == 1 else 's'} changed since, so "
+                                                 "they were left as they are. Undo at the top of the Downloads check puts everything back.",
+                                        "taken": back, **self._mods_status(inst_id)})
+            return self._send(200, {"taken": back, **self._mods_status(inst_id)})
         if action == "undo":
             st = self.app.changes.status(inst_id) or {}
             try:
@@ -4040,7 +4065,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"halves": halves.public(state), **self._mods_status(inst_id)})
             half = halves.next_half(state)
             moved = self.app.changes.put_aside(inst_id, folder, half,
-                                               f"finding the troublemaker, round {state['round'] + 1}", prog)
+                                               f"finding the problem file, round {state['round'] + 1}", prog)
             st = self.app.changes.status(inst_id) or {}
             state = dict(state, aside=half, set=st.get("made"))
             self.store.set_setting(k, state)
@@ -4131,8 +4156,10 @@ class Handler(BaseHTTPRequestHandler):
                 gate = dict(gate, ok=not bad, problems=gate["problems"] + bad)
             if not gate["ok"]:
                 return self._send(400, {"error": f"Couldn't make the textures smaller: {gate['problems'][0]}. Nothing was changed."})
+            before = len((self.app.changes.status(inst_id) or {}).get("actions") or [])
             done = self.app.changes.install(inst_id, folder, out, rel, "textures made smaller")
-            return self._send(200, {"done": True, "plan": got, "installed": [done]})
+            st = self._mods_status(inst_id)   # (8.37, item 20) its message's Undo takes back only these steps
+            return self._send(200, {"done": True, "plan": got, "installed": [done], "steps": len((st.get("open") or {}).get("actions") or []) - before, **st})
         except (OSError, ValueError, dbpf.Damaged, texshrink.CantShrink) as e:
             return self._send(400, {"error": friendly(e, "make the textures smaller")})
         finally:

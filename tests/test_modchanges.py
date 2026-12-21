@@ -375,6 +375,29 @@ class ModsRouteTests(TempCase):
         self.assertEqual(r["restored"], 1)
         self.assertTrue(os.path.exists(os.path.join(self.dl, "hack.package")))
 
+    def test_a_messages_undo_takes_back_only_its_step(self):
+        """(8.37, item 20) take_back: only the newest steps, only while they're the newest; a rename goes back too."""
+        code, r = self.req("POST", "/api/mods", {"instance": self.inst, "action": "aside", "files": ["hack.package"]})
+        first = len(r["open"]["actions"])
+        code, r = self.req("POST", "/api/mods", {"instance": self.inst, "action": "load_last", "file": "worn hair.package", "others": ["hack.package"]})
+        upto = len(r["open"]["actions"])
+        self.assertEqual((first, upto), (1, 2))
+        code, r = self.req("POST", "/api/mods", {"instance": self.inst, "action": "take_back", "since": 1, "upto": 2})
+        self.assertEqual((code, r["taken"], len(r["open"]["actions"])), (200, 1, 1))
+        self.assertTrue(os.path.exists(os.path.join(self.dl, "worn hair.package")), "the rename went back")
+        self.assertFalse(os.path.exists(os.path.join(self.dl, "hack.package")), "the earlier step stays")
+        code, r = self.req("POST", "/api/mods", {"instance": self.inst, "action": "take_back", "since": 0, "upto": 5})
+        self.assertEqual((code, r.get("later")), (409, True), "another step since: refused, Undo at the top instead")
+        self.assertFalse(os.path.exists(os.path.join(self.dl, "hack.package")))
+        for bad in ({"since": 1, "upto": 1}, {"since": -1, "upto": 1}, {"since": True, "upto": 1}, {"since": "0", "upto": 1}, {}):
+            self.assertEqual(self.req("POST", "/api/mods", {"instance": self.inst, "action": "take_back", **bad})[0], 400, bad)
+        server.game_start_time = lambda: time.time() - 60
+        self.assertEqual(self.req("POST", "/api/mods", {"instance": self.inst, "action": "take_back", "since": 0, "upto": 1})[0], 409, "game open")
+        server.game_start_time = lambda: None
+        code, r = self.req("POST", "/api/mods", {"instance": self.inst, "action": "take_back", "since": 0, "upto": 1})
+        self.assertEqual((code, r["taken"]), (200, 1))
+        self.assertTrue(os.path.exists(os.path.join(self.dl, "hack.package")))
+
     def test_load_last_through_the_server(self):
         code, r = self.req("POST", "/api/mods", {"instance": self.inst, "action": "load_last", "file": "hack.package", "others": ["worn hair.package"]})
         self.assertEqual((code, r["to"]), (200, "z_hack.package"))

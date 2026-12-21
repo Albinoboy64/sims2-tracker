@@ -3977,10 +3977,13 @@
         ok(obj.querySelector(".stab-log") && obj.querySelector(".stab-log").textContent.includes("onerror"), "a log's first lines are shown as text");
         ok(sec.querySelector("[data-stab-aside]") && /these 2 files/.test(sec.querySelector("[data-stab-aside]").textContent), "Set aside for the files that arrived the day before");
         ok(sec.querySelector(`[data-stab-hood="${current}"]`), "a way to this neighbourhood's Save check");
-        ok(qa("#ccBody .cc-go [data-cc-jump]").some(b => b.dataset.ccJump === "ccStab"), "Go to lists Game stability");
+        ok(q("#ccBody [data-cc-downloads]") && !q("#ccBody #ccFind"), "8.37 item 18: Game stability on its own, with Check Downloads");
+        ok(sec.querySelector(".stab-crash").compareDocumentPosition(sec.querySelector(".stab-row")) & Node.DOCUMENT_POSITION_FOLLOWING, "8.37 item 18: the last crash first");
+        ok(sec.querySelector('.stab-crash [data-halves="start"]'), "8.37 item 19: Find which one… beside Set aside");
         running = true;
         Object.keys(stabCache).forEach(k => delete stabCache[k]);
-        ccStab = await stabLoad(inst); renderCc();
+        ccRefresh(false);
+        await until(() => /game is open/.test(q("#ccStab")?.textContent || ""), "drawn again while the game is open");
         ok(!q("#ccStab [data-stab-aside]") && /game is open/.test(q("#ccStab").textContent), "nothing to move while the game is open");
         const mem = () => q('#ccStab [data-stab-row="memory_now"]');
         ok(mem() && /Memory in use now: 3\.7 GB of 4 GB/.test(mem().textContent) && /Problem/.test(mem().textContent), "memory in use now, near the limit");
@@ -4194,6 +4197,46 @@
       ok(n.getAttribute("role") === "group" && !n.hasAttribute("tabindex") && n.querySelector("button.nm"), "a tree card is a button with buttons inside");
       n.querySelector("button.nm").click();
       await until(() => panel?.kind === "sim", "the name button opening the Sim's page");
+      await closeAll();
+    });
+
+    await check("8.37 interface items 20, 23: the Downloads check's results first, a message's Undo takes back its step; Go back to a backup", async () => {
+      await closeAll();
+      const real = window.api, inst = instances[0].id, sent = [];
+      const base = await real(`/api/ccscan?instance=${inst}`);
+      const finding = files => ({kind: "same_file", level: "note", files, detail: "Exact copies.", what: "Keep one."});
+      const st = {...base, state: "done", started: 1, finished: 2, report: {exists: true, packages: 4, files: 4, size: 1e6, counts: {note: 2}, findings: [finding(["a.package", "b.package"]), finding(["c.package", "d.package"])], folder: "F"}};
+      window.api = async (p, b) => {
+        if (b && p === "/api/mods") sent.push(b);
+        if (p.startsWith("/api/ccscan?")) return st;
+        if (p === "/api/ccscan") return {ok: true};
+        if (p.startsWith("/api/mods?")) return {open: null};
+        if (p === "/api/mods") return b.action === "take_back" ? {taken: 2, open: {actions: [1]}} : {ok: true};
+        if (p === "/api/halves") return {halves: null};
+        if (p.startsWith("/api/ccsources?")) return {sources: {}, update: {state: "idle"}};
+        if (p.startsWith("/api/ccarchive?")) return {choice: null, job: null, backups: [], archive: [], free: 1e12};
+        if (p === "/api/studio/photosims/wearing") return {wearing: {}};
+        return real(p, b);
+      };
+      try {
+        openCc(inst);
+        await until(() => q("#ccBody #ccFind"), "the report");
+        const at = sel => [...q("#ccBody").querySelectorAll("*")].indexOf(q("#ccBody " + sel));
+        ok(at("#ccFind") >= 0 && at(".cc-ask") > at("#ccFind") && at(".cc-halves-start") > at("#ccFind"), "results come before the keep-a-copy question and Find the problem file");
+        ok(!q("#ccStab") || at("#ccStab") > at("#ccFind"), "and before Game stability");
+        eq(qa("#ccBody .cc-aside-what").length, 1, "one line under the first Set aside");
+        ok(/nothing is deleted/.test(q("#ccBody .cc-aside-what").textContent), "saying what it does");
+        await ccStepUndo({open: {actions: [1, 2, 3]}}, 2)();
+        const tb = sent.find(x => x.action === "take_back");
+        eq(tb && [tb.since, tb.upto], [1, 3], "a message's Undo takes back only its own steps");
+        ok([...qa("#toast .toast")].some(t => /Taken back: 2 files/.test(t.textContent)), "and says so");
+      } finally { window.api = real; qa("#toast .toast").forEach(x => x.remove()); await closeAll(); }
+      // item 23: the fourth choice opens the Backups tab
+      openPanel({kind: "versions", home: current});
+      const go = await until(() => q('#dBody [data-ver-act="goback"]'), "Go back to a backup");
+      ok(/Go back to a backup/.test(go.textContent), "its name");
+      ok(q("#dBody .ver-how-box") && [...q("#dBody").querySelectorAll("*")].indexOf(q("#dBody .ver-how-box")) < [...q("#dBody").querySelectorAll("*")].indexOf(go), "the explanation comes first");
+      if (!go.disabled) { go.click(); await until(() => panel.tab === "backups", "the Backups tab"); }
       await closeAll();
     });
 
@@ -4420,7 +4463,7 @@
         eq(q("#ccBody .err-card h2")?.textContent, "Couldn't finish the check", "the error card");
         eq(q("#ccBody .err-card p")?.textContent, "Something unexpected went wrong (the details are in tracker.log).", "said once, without Couldn't twice");
         const crash = stabCrashHtml({last: {t, file: "x", code: "c", added: {count: 1200, bytes: 1e9, files: Array.from({length: 500}, (_, i) => `f${i}.package`)}}, crashes: []}, false);
-        ok(/Set aside the newest 500 of 1,200 files/.test(crash) && /Find the troublemaker covers the rest/.test(crash), "500 of 1,200 said as all of them");
+        ok(/Set aside the newest 500 of 1,200 files/.test(crash) && /Find which one covers the rest/.test(crash) && /data-halves="start"/.test(crash), "500 of 1,200 said as all of them");
         closeCc();
         q("#stabBtn").click();
         await until(() => q("#ccview").getAttribute("aria-label") === "Game stability", "Game stability's name");
@@ -4451,7 +4494,7 @@
       try {
         openCc(inst);
         await until(() => q("#ccBody #ccFind") && q("#ccBody .cc-changes [data-cc-fix]"), "the report with Found it");
-        ok(q("#ccUpd")?.hidden, "the updates part is there, hidden while empty");
+        ok(q("#ccUpd") && /no files are linked/.test(q("#ccUpd").textContent) && /Where's it from/.test(q("#ccUpd").textContent), "8.37 item 21: the updates line says how to link files");
         ccSrc = {sources: {}, update: {state: "running", progress: 0.3, text: "Downloading"}};
         const find = q("#ccFind");
         ccUpdRedraw();

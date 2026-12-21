@@ -276,6 +276,7 @@ function verHoodHtml(h, r) {
   const locked = r.job?.running || r.game;
   let html = `<button class="btn link small" data-ver-home="" style="padding:0 0 8px">‹ All neighbourhoods</button>`
     + `<h3 class="ver-title" title="Folder ${esc(h.folder)} in your game's Neighborhoods folder">${esc(h.hood)}</h3>`
+    + verHowHtml(h)   // (8.37, item 23) what each one is, before the choices
     + `<h3 class="sec">In your game now</h3>`;
   html += h.live ? verCard(h, h.live, true, locked)
     : `<div class="ver-card gone-card"><b>Nothing in your game right now.</b><p class="hint">${h.maxis
@@ -286,7 +287,7 @@ function verHoodHtml(h, r) {
   html += `<h3 class="sec">Stored in the tracker <span class="count">${h.stored.length}</span></h3>`;
   html += h.stored.length ? `<p class="hint ver-stored-note">Waiting safely in the tracker. Choose <b>▶ Switch to…</b> to play one; the version in your game is stored in its place.</p>` + h.stored.map(v => verCard(h, v, false, locked)).join("")
     : `<p class="hint" style="margin-top:0">None yet. Choose <b>New version</b> above to make one${h.maxis ? `. <b>Fresh Maxis start</b> also stores the one you're playing here` : ""}.</p>`;
-  return html + verHowHtml(h);
+  return html;
 }
 /* The Backups tab: every version's backups, the one in your game first. */
 function verBackupsHtml(h, r) {
@@ -322,8 +323,8 @@ function verCard(h, v, live, locked) {
     : kindWhy(k, {live: true, maxis: h.maxis, busy: r_jobRunning()}) || (verData?.game ? CLOSE_FIRST : "");
   const btns = live
     ? `<div class="kind-q" style="flex-basis:100%">What would you like to do with it?</div><div class="kind-grid" style="flex-basis:100%">`
-      + ["backup", "version", "maxis"].map(k => kindHtml(k, `data-ver-act="${{backup: "backup-live", version: "newver", maxis: "maxis"}[k]}" data-key="${esc(v.key)}"`,
-          {why: why(k), name: k === "backup" && v.busy ? "Backing up…" : null})).join("") + `</div>`
+      + ["backup", "version", "maxis", "restore"].map(k => kindHtml(k, `data-ver-act="${{backup: "backup-live", version: "newver", maxis: "maxis", restore: "goback"}[k]}" data-key="${esc(v.key)}"`,
+          {why: k === "restore" ? (v.backups?.length ? "" : "No backups yet") : why(k), name: k === "backup" && v.busy ? "Backing up…" : null})).join("") + `</div>`
       + (v.busy ? backupProgHtml(v.key, verData?.backup_progress?.[v.key]) : "")
     : `<button class="btn small primary" data-ver-act="switch" data-key="${esc(v.key)}"${dis || (v.present ? "" : " disabled")} title="Play this version; the one there now is stored first">▶ Switch to…</button>`
       + `<button class="btn small" data-ver-act="backup-stored" data-key="${esc(v.key)}"${dis || (v.present ? "" : " disabled")} title="A safety copy of this stored version. Nothing is changed.">Back up</button>`
@@ -443,6 +444,11 @@ async function refreshHoodCounts() {
 }
 async function verAction(btn) {
   if (btn.dataset.verAct === "maxis-fresh") return hoodFresh(btn.dataset.home);
+  if (btn.dataset.verAct === "goback") {   // (8.37, item 23) the Backups tab, at the newest backup
+    const f = verFind(btn.dataset.key), newest = (f.v?.backups || []).slice().sort((a, b) => (b.made || 0) - (a.made || 0))[0];
+    panel.tab = "backups"; panel.openBk = btn.dataset.key; panel.focus = btn.dataset.key; panel.focusBk = newest?.name || null;
+    return renderPanel();
+  }
   const act = btn.dataset.verAct, key = btn.dataset.key, {h, v, live} = verFind(key);
   const hoodName = h ? esc(h.hood) : "this neighbourhood";
   // (a backup needs only the neighbourhood: Today's Back up now and Ctrl+B come here before Versions has read its list,

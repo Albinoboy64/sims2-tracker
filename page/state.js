@@ -445,6 +445,8 @@ const KINDS = {
   backup: {icon: "save", name: "Back up", what: "A safety copy of how it is now, to go back to if something goes wrong.", game: "Your game isn't changed", fx: "ok"},
   version: {icon: "copy", name: "New version", what: "A second, separate copy you can switch to and play, made from now or from a backup.", game: "Your game isn't changed", fx: "ok"},
   maxis: {icon: "home", name: "Fresh Maxis start", what: "A brand-new copy, as it came with the game. Yours is stored as a version first.", game: "Swaps the one in your game", fx: "swap"},
+  // (8.37, item 23) the fourth choice: opens the Backups tab at the newest, where Restore… asks before anything changes
+  restore: {icon: "history", name: "Go back to a backup", what: "Put back how it was when a backup was made. What's there now is backed up first.", game: "Asks before it changes your game", fx: "swap"},
 };
 const effectHtml = (k, why, d = KINDS[k]) => why ? `<span class="effect no">${esc(why)}</span>` : `<span class="effect ${d.fx}">${d.fx === "ok" ? "✓ " : ""}${d.game}</span>`;
 function kindHtml(k, attrs, {why, name, role, what, game, fx} = {}) {
@@ -457,7 +459,7 @@ function kindWhy(k, {live, maxis, busy}) {
   if (!live) return "Not in your game right now";
   if (k === "maxis" && !maxis) return "Only for neighbourhoods that came with the game";
   if (busy) return "Another change is running";
-  if (k !== "backup" && gameOpen) return CLOSE_FIRST;
+  if (k !== "backup" && k !== "restore" && gameOpen) return CLOSE_FIRST;   // (Go back only opens the list: Restore… says so)
   return "";
 }
 /* A Fresh Maxis start for a neighbourhood that's only stored (nothing in the game to store first). */

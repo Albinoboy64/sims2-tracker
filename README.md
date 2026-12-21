@@ -888,7 +888,8 @@ sent anywhere.
   ways, or the picks go round in a circle), it says so: no order fixes that, so
   an update, a merged file or putting one aside is the way out. One **Rename**
   click does it all, and **Undo** puts every name back.
-  **Find the troublemaker** looks for one problem file by halves: the tracker sets
+  **Find the problem file** (called Find the troublemaker before 8.37; also **Find which one…** beside a
+  crash's Set aside in Game stability) looks for one problem file by halves: the tracker sets
   half of your Downloads files aside (or only those added since your last game
   without a crash), you play, close the game and say whether the problem still
   happens, and it halves again. About ten rounds find one file in a thousand.
@@ -979,7 +980,8 @@ each version and backup is kept.
 - **Backups:** after you play (once the game is closed), the tracker saves a
   zip copy of every neighbourhood you played, keeping the newest 3 of each and one a week for the month before
   (since 7.56; it kept only the newest before, and you can still choose how many). Older ones go to the Recycle
-  Bin. Open a
+  Bin. **Go back to a backup** (beside Back up, New version and Fresh Maxis start) opens the Backups tab at the
+  newest. Open a
   version's backups to:
   - **Restore…** a backup in place of that version. The tracker backs up what's
     there first, just in case.
@@ -1532,7 +1534,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   listed from the date of its file, and one taken out before it isn't listed. Downloads change sets you closed
   with "Everything works" aren't listed, as they can no longer be undone.
 
-- **Game stability** reads only what the game leaves behind. Graphics memory comes from the log the game rewrites
+- **Game stability** opens on its own, straight away, with the last crash at the top; **Check Downloads** goes on
+  to the full Downloads check (since 8.37; it ran a Downloads check first before). It reads only what the game leaves behind. Graphics memory comes from the log the game rewrites
   each time it starts, so it shows the last start. Crashes come from the game's own crash reports
   (`Logs\Sims2Exception <date>.txt`) and, on the Legacy Collection, which writes no such reports, from its crash
   dumps. A crash dump doesn't say which neighbourhood or lot was open, only how long the game had been running;

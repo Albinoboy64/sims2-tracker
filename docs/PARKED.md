@@ -60,6 +60,15 @@ Everything waiting here went out in 7.84 to 8.36 (21 Dec 2026).
   an error message), and every page has an Open button for its tool.
 - Studio has a page of its own (click Studio in the side bar): each tool in a line with Open, and a Studio tour.
   Scene has a Guide button like the other Studio tools, and the guide starts with Take the tour.
+- Game stability opens straight away with the last crash at the top (no Downloads check first), and Check Downloads
+  goes on to the Downloads check; Today's crash card opens at the crash.
+- Find the troublemaker is now Find the problem file; Game stability has Find which one… beside a crash's Set
+  aside, and Today says when a round is waiting.
+- The Downloads check shows its results first; one line under the first Set aside says what it does; after a
+  change the report stays while it checks again; a message's Undo takes back only that step.
+- The Downloads check always says how many files are linked to their pages for updates, and how to link more.
+- Versions & backups has a fourth choice, Go back to a backup, opening the Backups tab at the newest, and its
+  explanation comes first.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -510,7 +519,7 @@ recommendation. The owner chose all 52 as recommended. They're built in batches,
 bug) first. Choices that depend on each other are built together: 2 with 17, 30 with 36, 18 with 19, and 4 after
 1 and 7.
 
-Done: 1-17, 22, 38. Still to do: 18-21, 23-37, 39-52.
+Done: 1-23, 38. Still to do: 24-37, 39-52.
 
 Not in the list and still waiting for a choice: in the music video maker the same dancer can be cast twice (telling
 performers apart needs look-matching and tuning).

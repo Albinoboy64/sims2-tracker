@@ -740,14 +740,19 @@ railMoreSync();
 async function todayCrash() {
   const hood = current, inst = hoods.find(h => h.id === hood)?.instance, still = () => panel?.kind === "today" && current === hood;
   if (inst == null) return;
-  let s;
-  try { s = await stabLoad(inst); } catch { return; }
+  let s, h = null;
+  try { s = await stabLoad(inst); } catch { s = null; }
+  try { h = (await api("/api/halves", {instance: inst, action: "status"})).halves; } catch {}   // (8.37, item 19) a round waiting
   const c = stabRecent(s), box = $("#todayCrash");
-  if (!still() || !box || !c || s.seen === c.file || c.t < Date.now() / 1000 - 7 * 86400) return;   // (Today: the last week only)
-  box.innerHTML = `<h3 class="sec">The game crashed recently</h3>`
+  const crash = c && s.seen !== c.file && c.t >= Date.now() / 1000 - 7 * 86400;   // (Today: the last week only)
+  const halves = h && !h.result;
+  if (!still() || !box || (!crash && !halves)) return;
+  box.innerHTML = (crash ? `<h3 class="sec">The game crashed recently</h3>`
     + `<p>It stopped ${esc(stabDay(c.t))} at ${esc(clock(c.t))}${stabWhere(c)}. ${stabWhy(c)}</p>`
     + `<div class="today-acts"><button class="btn small primary" type="button" data-stab-open="${inst}">Open game stability</button>`
-    + `<button class="btn small" type="button" data-stab-later="${inst}">Not now</button></div>`;
+    + `<button class="btn small" type="button" data-stab-later="${inst}">Not now</button></div>` : "")
+    + (halves ? `<p class="today-halves" id="todayHalves">${crash ? "" : `<b>Finding the problem file</b> · `}Round ${h.round + 1} is waiting: ${h.aside.toLocaleString()} of your Downloads files are set aside. Play, close the game, then say whether the problem still happens. `
+      + `<button class="btn small" type="button" data-today-halves="${inst}">Open the Downloads check</button></p>` : "");
   box.hidden = false;
   $("#dBody .empty")?.remove();
 }
@@ -759,8 +764,9 @@ $("#dBody").addEventListener("click", e => {
   const inst = +(o ? o.dataset.stabOpen : l.dataset.stabLater), c = stabCache[inst]?.last;
   if (c) stabSeen(inst, c.file);
   $("#todayCrash")?.setAttribute("hidden", "");
-  if (o) openCc(inst, "ccStab");
+  if (o) openCc(inst, "ccStabCrash");   // (8.37, item 18) at the crash
 });
+$("#dBody").addEventListener("click", e => { const t = e.target.closest("[data-today-halves]"); if (t) openCc(+t.dataset.todayHalves); });
 async function todayExtras() {
   const hood = current, still = () => panel?.kind === "today" && current === hood;
   try {

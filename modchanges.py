@@ -366,6 +366,7 @@ class Changes:
     def take_back(self, inst, since):
         """(Phase 7 item 9) Take back the open set's steps from number `since` on, newest first: an update with
         several files that couldn't all go in leaves none of them, and the files they replaced back where they were.
+        (8.37, item 20) Also a message's Undo, which takes back only its own steps, renames included.
         A file changed since is left as it is (and its step kept, so Undo still sees it). Returns how many were taken
         back."""
         with self.lock:
@@ -388,6 +389,11 @@ class Changes:
                     if os.path.exists(target) or not os.path.exists(kept):
                         break
                     _move_checked(kept, target)
+                elif entry["kind"] == "rename":   # (8.37, item 20) its old name back, if it's still as the tracker left it
+                    now = os.path.join(downloads, entry["new"])
+                    if not os.path.exists(now) or os.path.exists(target) or sha256(now) != entry["sha256"]:
+                        break
+                    _move_checked(now, target)
                 else:
                     break
                 state["actions"].pop()
