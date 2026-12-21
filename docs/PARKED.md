@@ -9,13 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything before these went out in 7.84 to 8.38 (21 Dec 2026).
-
-- Scene: Sims appear once they're whole, with a bar for their skin, hair and clothes, instead of a head first and the rest later.
-- The neighbourhood's name in the side bar no longer breaks in the middle of a word, and its backup count keeps up with Today.
-- Family tree and Map: the close button stays in its corner and the map's areas sit on one line.
-- Map: decorations out at sea no longer show as grey squares.
-- Tidier spacing on household pages and in lists of things to make.
+Everything waiting here went out in 7.84 to 8.39 (21 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 

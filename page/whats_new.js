@@ -1,6 +1,12 @@
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["8.39", ["Scene: Sims appear once they're whole, with a bar for their skin, hair and clothes, instead of a head first and the rest later.",
+            "The neighbourhood's name in the side bar no longer breaks in the middle of a word, and its backup count keeps up with Today.",
+            "Family tree and Map: the close button stays in its corner and the map's areas sit on one line.",
+            "Map: decorations out at sea no longer show as grey squares.",
+            "Tidier spacing on household pages and in lists of things to make."],
+    []],
   ["8.38", ["Lot maker: a floor plan picture chosen in From a floor plan shows under the plan again. Nothing happened if the lot was still loading while you chose it.",
             "Hair no longer shows dark patches, or the inside of the face and collar, when a Sim is turned round in 3D.",
             "A Sim from a photo: changing Clothes or Body shows on them at once, full length, and the first drawing after starting is several times quicker.",
