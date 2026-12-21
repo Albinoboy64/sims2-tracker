@@ -4218,6 +4218,52 @@
       await closeScene();
       await api("/api/studio/edit/delete", {id: r.id});
     });
+    await check("8.38: a chosen Sim's own clothes in Make for the game, the chosen lot in the Lot maker, and a photo Sim's partner and children", async () => {
+      const real = window.api, able = data.sims.filter(s => s.playable && !s.dead && s.age === "Adult"), me = able[0], asked = [];
+      const worn = [{kind: "hair", key: "0000000a:0000000b", label: "Bob, red", when: "Everyday", what: "hair", file: ""},
+                    {kind: "clothes", key: "0000000c:0000000d", label: "Suit <b>, blue", when: "Formal", what: "outfit", file: ""}];
+      window.api = async (path, body) => {
+        if (path.startsWith("/api/face3d/status")) return {state: "ready"};
+        if (path.startsWith("/api/studio/make/worn.json")) { asked.push(path); return {worn}; }
+        if (path.startsWith("/api/studio/make/card.json")) return {png: ""};
+        if (path === "/api/studio/make/plan") { asked.push(body); return {error: "Not this time."}; }
+        if (path === "/api/studio/photosims") return {sims: [{id: "a".repeat(16), name: "Rosa <b>", sex: "f", age: "Adult", hair: "red"}, {id: "b".repeat(16), name: "Tom", sex: "m", age: "Child", hair: "red"}]};
+        return real(path, body);
+      };
+      try {
+        openPanel({kind: "sim", guid: me.guid, tab: "overview"}); await sleep(100);
+        q("#makerBtn").click();
+        await until(() => qa("[data-mk-worn]").length === 2, "what they wear");
+        ok(asked[0].endsWith("guid=" + me.guid), "whose clothes were asked for: " + asked[0]);
+        ok(/^What .+ wears$/.test(q("#mkWorn h3").textContent) && !q("#mkWorn b b"), "its heading and names");
+        q('[data-mk-worn="1"]').click();
+        await until(() => asked.length > 1, "the outfit to start from");
+        eq([asked[1].kind, asked[1].key], ["clothes", worn[1].key], "started from the outfit clicked");
+        await StudioMaker.close(); closePanel(true);
+        q("#makerBtn").click(); await until(() => q("#mkMade"), "Make for the game with nobody chosen");
+        ok(!q("#mkWorn"), "nobody chosen, nobody's clothes"); await StudioMaker.close();
+        // the Lot maker: the lot at the top, and not on a plain open
+        await StudioLots.open({lot: {id: 3, name: "Quiet <b> Lot"}});
+        ok(q("#lmChosen h3").textContent === "Quiet <b> Lot" && q("#lmFocusCheck") && q("#lmFocusHist"), "the chosen lot's own buttons");
+        await StudioLots.close(); await StudioLots.open({});
+        ok(!q("#lmChosen"), "a plain open has no chosen lot"); await StudioLots.close();
+        // Photo Sims
+        openPanel({kind: "photos"}); await until(() => qa(".ph-row").length === 2, "the photo Sims");
+        eq([qa("[data-ph-partner]").length, qa("[data-ph-kids]").length], [1, 1], "partner and children for the adult, not the child");
+        q("[data-ph-partner]").click(); await until(() => q("[data-ph-all]"), "Find a partner");
+        ok(q("#dName").textContent === "A partner for Rosa <b>", q("#dName").textContent);
+        const row = q("[data-ph-with]");
+        if (row) {
+          const g = row.dataset.phWith, o = simsByGuid().get(g);
+          ok(canDate(o) && !isTaken(o) && o.age !== "Teen", "a taken Sim or a teen is offered to an adult");
+          row.click(); await until(() => panel?.kind === "baby", "Babies");
+          eq([panel.pa, panel.b], ["a".repeat(16), g], "both parents in Babies");
+        }
+        openPanel({kind: "photos"}); await until(() => q("[data-ph-kids]"), "the photo Sims again");
+        q("[data-ph-kids]").click(); await until(() => panel?.kind === "baby", "Babies from See their children");
+        eq(panel.pa, "a".repeat(16), "the photo Sim is a parent");
+      } finally { window.api = real; closePanel(true); }
+    });
     await check("(Phase 5, P18) a made item waiting is on Today with Put in the game: Make for the game's question first", async () => {
       const real = window.api, realAsk = window.ask, put = [];
       const item = {id: "a1b2c3d4", from: "Anna's things", added: 1, recipe: {kind: "hair", name: "Sky", what: "Long hair in sky blue"}};

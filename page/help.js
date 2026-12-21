@@ -169,6 +169,7 @@ const HELP = [
       <p>In any <span class="chip">Notes</span> tab, <b>Add photos</b> puts them in a note. They also appear in the Timeline and each household's History on the day they were taken.</p>`},
     {id: "stats", t: "How do I see how the neighbourhood has changed?", b: `
       <p>Open <b>Stats</b> (key S): household wealth, life events each week, the number of Sims, and records like the richest household and the most skilled Sim. It fills in more each time you save.</p>
+      <p>Choose a <b>Household</b> at the top for only theirs. With a house chosen on the Map, or a household's page open, Stats starts on it.</p>
       <p><b>Population</b> counts everyone by life stage, how many singles there are to marry, and which elders are near the end of their age bar.</p>`},
     {id: "guides", t: "How do I look up careers or Sims who died?", b: `
       <p>Open <b>Guides</b> (key G). <b>Graveyard</b> lists every Sim who has died, with their parents, partners, children and legacy generation, and how they died when their urn or gravestone says. <b>Careers</b> shows every career in your game, level by level: pay, hours, days a week, and the skills and family friends needed, with your Sims marked on their level.</p>

@@ -788,7 +788,8 @@ sent anywhere.
 - **Album:** snapshots from Storytelling mode and family albums, by
   household. The tracker keeps its own copy, and you can add them to notes.
 - **Stats:** Family Funds over time, life events each week, population by
-  life stage, singles to marry and neighbourhood records.
+  life stage, singles to marry and neighbourhood records, for everyone or for one
+  household.
 - **Guides:** a **Graveyard** of every Sim who has died with their family;
   **Careers** from your own game with pay, hours and what each promotion needs;
   and the **Iconic Sims** and this neighbourhood's **Local stars**.
@@ -1094,7 +1095,8 @@ Since 7.83 **Studio** is part of the tracker (it makes the download about 120 MB
 for its face and pose models). **Faces** opens in the side drawer (Babies is with
 it under Family & love), **Scene**, **Videos** and **Make for the game** fill the
 window, and **Photo Sims** lists every Sim made from a photo, each with
-Change, Put in the game, Share, Pose in Scene and Undo, and **New from a photo**. The **Lot maker** (in
+Change, Put in the game, Share, Pose in Scene and Undo, Find a partner and See their
+children (teens and older), and **New from a photo**. The **Lot maker** (in
 Studio's side bar) builds lots for the game's lot bin. Its tools for bringing in a
 plan, photo or scan, and a family and a Sims2Pack, are folded until you open them; a
 floor plan picture and its scale are kept with the lot (in this browser) and come back
@@ -1107,7 +1109,8 @@ and the middle button (or Space) moves the view. Walls and floors can be chosen 
 picker with pictures, in the game's own groups. The keyboard works too: number keys
 for tools, Page Up and Page Down for storeys, arrows and Enter to draw.
 **Make for the game** is grouped into A Sim's looks, Clothes, Homes, and Sims and
-sound; each kind says if it still needs a check in the game, and a
+sound; each kind says if it still needs a check in the game. With a Sim or household chosen, their own hair and
+clothes are listed first. A
 new look can go straight onto a photo Sim with **Use on a photo Sim**. Its Start
 from list has one card for each item, with its ages inside it (hair and clothes
 cards show the item's picture), and **Age** and **Kind** beside Find. An item

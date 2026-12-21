@@ -86,7 +86,7 @@
   group.insertAdjacentHTML("beforeend", `<button class="rail-item" id="makerBtn" type="button" data-also="recolour colours make-up walls floors paintings tables decor songs radio sims2pack" title="New colours of hair, clothes, furniture and make-up for the game">`
     + `<span class="ic-slot" data-ic="edit" aria-hidden="true"></span><span class="lbl">Make for the game</span></button>`);
   drawIcons(group);
-  $("#makerBtn").onclick = () => { if (data) Studio.maker({}); };
+  $("#makerBtn").onclick = () => { if (data) Studio.maker(lookWorn()); };
   let makerP = null;
   Studio.maker = async (opts = {}) => {
     try {
@@ -99,7 +99,7 @@
   group.insertAdjacentHTML("beforeend", `<button class="rail-item" id="lotMakerBtn" type="button" data-also="lot check lot history build house home lot bin sims2pack room scan floor plan" title="Make a lot and put it in the game's lot bin">`
     + `<span class="ic-slot" data-ic="home_add" aria-hidden="true"></span><span class="lbl">Lot maker</span></button>`);
   drawIcons(group);
-  $("#lotMakerBtn").onclick = () => { if (data) Studio.lots({}); };
+  $("#lotMakerBtn").onclick = () => { if (data) Studio.lots(lookLot()); };
   let lotsP = null;
   Studio.lots = async (opts = {}) => {
     try {
@@ -163,10 +163,11 @@
       <p>The window lists the steps in the game. Choose their <b>Age in the game</b> first; <b>Eyes in the photo's colour…</b>, <b>Hair in the photo's colour…</b> and the others make those colours for the game too, through Make for the game. A body shape of fit or fat isn't carried. <b>Undo</b> in Changes to your game takes them out of the Sim Bin again (a Sim already in a household stays there).</p>`},
     {id: "photo-list", part: "photo", t: "Where are all my photo Sims?", b: `
       <p>In <b>Photo Sims</b>, in the side bar: every Sim you've made from a photo, with whether they're in the game. Each has <b>Change…</b>, <b>Put in the game…</b>, <b>Share…</b> and <b>Pose in Scene</b>.</p>
-      <p>Photo Sims can also be parents in Babies, to see what children they'd have with any Sim.</p>`},
+      <p>Teens and older also have <b>Find a partner</b>, the single Sims in this neighbourhood who could suit them, and <b>See their children</b>, which opens Babies with them as a parent.</p>`},
 
     {id: "maker", part: "maker", t: "How do I make new colours for the game?", b: `
       <p>Open <b>Make for the game</b> in the side bar and choose what to make: hair, clothes, furniture, make-up, brows and beards, eye colours, glasses and jewellery, skin tones, paintings, walls and floors, and hairstyles from a photo Sim. Pick the game's own item to start from, change its colours, and watch it in 3D as you go.</p>
+      <p>To recolour what a Sim already wears, open their page or household, or choose their house on the Map, before you open Make for the game: their hair and clothes are listed first.</p>
       <p><b>Start from</b> has the game's own items, your Downloads, a Sim in Scene, a photo Sim or a photo; type in <b>Find</b> to narrow the list. Under <b>Change it</b>, choose the colour and how it's laid on (even, streaks, ombré or tips), take a colour from a photo, or add a pattern. <b>Front</b>, <b>Side</b>, <b>Back</b> and <b>Turn round</b> turn the preview, and the age buttons show it on each age. The <b>In the game</b> tab says where it will show up in the game.</p>
       <p>Tables from sizes and decor from a photo are made here too, and go in the game the same way.</p>`},
     {id: "maker-paint", part: "maker", t: "How do I put my own picture or painting on something?", b: `
@@ -202,7 +203,7 @@
       <p>In the builder, under <b>A family for it</b>, press <b>Choose a family…</b>, tick up to eight photo Sims and their ages, then <b>Put in with the family…</b>. The lot and the Sims go in together; if one can't go in, none does.</p>
       <p>The steps to move them in from the game's Lots and Houses and Family Bin are listed afterwards, with <b>Undo all</b>. Make photo Sims in Photo Sims first.</p>`},
     {id: "lots-check", part: "lots", t: "How do I check my neighbourhood's lots?", b: `
-      <p>Open the Lot maker and press <b>Check them</b> under <b>Lots in this neighbourhood</b>: it looks for missing custom content, rooms Sims can't reach, busy lots and lots that crashed the game. On the Map, a lot's panel has <b>Check this lot</b> and <b>Lot history</b> too.</p>
+      <p>Open the Lot maker and press <b>Check them</b> under <b>Lots in this neighbourhood</b>: it looks for missing custom content, rooms Sims can't reach, busy lots and lots that crashed the game. For one lot, choose it on the Map before you open the Lot maker: <b>Check this lot</b> and <b>Lot history</b> are then at the top. They're in the lot's panel on the Map too.</p>
       <p><b>A lot's history</b> shows a lot as it is now and in each backup, with pictures of each, so you can see what changed. Pools, lifts and some stairs aren't followed yet when looking for rooms out of reach. The crash explanation can check the lot the game was on when it crashed.</p>`},
 
     {id: "moves", part: "moves", t: "How do I make Sims dance?", b: `
@@ -369,7 +370,8 @@
     try { [list, inGame] = await Promise.all([api("/api/studio/photosims"), api(`/api/studio/photosim/ingame?hood=${encodeURIComponent(hood)}`).catch(() => ({sims: []}))]); }
     catch (e) { if (!gone()) $("#dBody").innerHTML = errorCard("Couldn't read your photo Sims", e, () => !gone() && renderPanel()); return; }
     if (gone()) return;
-    shown.list = list.sims || [];
+    shown.list = photoList = list.sims || [];
+    if (shown.partner) { const x = photoParents().find(v => v.id === shown.partner); if (x) return photoPartner(x); shown.partner = ""; }
     const sims = shown.list.slice().sort((a, b) => (b.made || 0) - (a.made || 0)), recs = inGame.sims || [];
     if (!sims.length) {
       $("#dBody").innerHTML = `<div class="empty"><h2>No photo Sims yet</h2>Make a Sim from one or more photos of a face, then pose them in Scene, share them or put them in the game.`
@@ -385,19 +387,44 @@
           + `<small>${last ? `In the game${last.state === "pending" ? " (waiting for the game to read it)" : ""} <button class="btn link small" type="button" data-studio-changes title="Undo for everything the tracker put in the game">Undo in Changes to your game</button>` : "Not in the game"}</small></div>`
           + `<div class="ph-acts"><button class="btn small" type="button" data-ph-edit>Change…</button>`
           + (last ? "" : `<button class="btn small" type="button" data-ph-game>Put in the game…</button>`)
-          + `<button class="btn small" type="button" data-ph-share>Share…</button><button class="btn small" type="button" data-ph-pose>Pose in Scene</button></div></div>`;
+          + `<button class="btn small" type="button" data-ph-share>Share…</button><button class="btn small" type="button" data-ph-pose>Pose in Scene</button>`
+          + (PARENT_AGES.test(x.age || "Adult") ? `<button class="btn small" type="button" data-ph-partner title="Single Sims here who could be their partner">Find a partner</button><button class="btn small" type="button" data-ph-kids title="Their possible children, in Babies">See their children</button>` : "") + `</div></div>`;
       }).join("") + `</div>`;
   };
   document.addEventListener("click", async e => {
     if (panel?.kind !== "photos") return;
-    const t = e.target.closest("[data-ph-new],[data-ph-edit],[data-ph-game],[data-ph-share],[data-ph-pose]");
+    const t = e.target.closest("[data-ph-new],[data-ph-edit],[data-ph-game],[data-ph-share],[data-ph-pose],[data-ph-partner],[data-ph-kids],[data-ph-all],[data-ph-with]");
     if (!t || !$("#dBody").contains(t)) return;
     const id = t.closest("[data-ph]")?.dataset.ph;
     if (t.hasAttribute("data-ph-new")) return Studio.scene({maker: "photo"});
     if (t.hasAttribute("data-ph-edit") || t.hasAttribute("data-ph-game")) return Studio.scene({maker: {photo: id, game: t.hasAttribute("data-ph-game")}});
     if (t.hasAttribute("data-ph-share")) return Studio.share("photo", [id]);
     if (t.hasAttribute("data-ph-pose")) return Studio.scene({photos: [id]});
+    if (t.hasAttribute("data-ph-partner")) return openPanel({kind: "photos", partner: id});
+    if (t.hasAttribute("data-ph-all")) return openPanel({kind: "photos"});
+    if (t.hasAttribute("data-ph-kids")) return openPanel({kind: "baby", pa: id});
+    if (t.dataset.phWith) return openPanel({kind: "baby", pa: panel.partner, a: t.dataset.phWith, b: t.dataset.phWith});   // (the photo Sim takes the first place)
   });
+  // (8.38) Find a partner for a photo Sim: the single Sims here they could date, by what a photo can tell. They have no
+  // turn-ons, sign or aspiration until they're in the game, so it's who'd be attracted to them, and to their hair.
+  function photoPartner(x) {
+    const me = {guid: "", first: x.name || "A photo Sim", gender: x.sex === "m" ? "Male" : "Female", age: x.age || "Adult", career: "-",
+      genes: {hair: [(x.hair || "").replace(/^./, c => c.toUpperCase())]}}, teen = me.age === "Teen";
+    const pool = data.sims.filter(o => canDate(o) && !isTaken(o) && (o.first || o.last) && teen === (o.age === "Teen"))
+      .map(o => ({o, like: likesGender(o, me), hits: turnHits(o.turn_ons, me), offs: turnHits(o.turn_offs, me)}));
+    const score = p => (p.like === false ? -10 : p.like ? 2 : 0) + p.hits.length * 3 - p.offs.length * 3 + (p.o.playable ? 1 : 0);
+    pool.sort((p, q) => score(q) - score(p) || fullName(p.o).localeCompare(fullName(q.o)));
+    const LIMIT = 60, to = me.gender === "Male" ? "men" : "women", say = p => [p.like === false ? `Not attracted to ${to}` : p.like ? `Attracted to ${to}` : "", p.hits.length ? `Likes ${p.hits.join(", ")}` : "", p.offs.length ? `Put off by ${p.offs.join(", ")}` : ""].filter(Boolean).join(" · ") || "Nothing either way";
+    $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("heart")}</span><div class="d-title"><h2 id="dName">A partner for ${esc(me.first)}</h2><p>Photo Sim · single Sims they could date or marry</p></div>` + closeBtn;
+    $("#dActions").innerHTML = "";
+    $("#dBody").innerHTML = `<p><button class="btn small" type="button" data-ph-all>‹ All photo Sims</button></p>`
+      + `<p class="hint">Sorted by who'd be attracted to ${esc(me.first)} and likes their hair colour. Turn-ons, star sign and aspiration are chosen in Create-a-Sim, so they aren't counted yet.</p>`
+      + (pool.length ? pool.slice(0, LIMIT).map(p => `<div class="rel-row">${faceHtml(p.o)}<div class="who2"><button class="simlink" data-open-sim="${p.o.guid}">${esc(fullName(p.o))}</button> ${whereTag(p.o)}`
+          + `<small>${esc([p.o.age, p.o.aspiration && p.o.aspiration + " aspiration", p.o.zodiac].filter(Boolean).join(" · "))}</small><small class="chem">${esc(say(p))}</small></div>`
+          + `<button class="btn small" type="button" data-ph-with="${p.o.guid}" title="A possible child of the two">Their children</button></div>`).join("")
+        + (pool.length > LIMIT ? `<p class="hint">And ${pool.length - LIMIT} more.</p>` : "")
+        : `<div class="empty"><h2>Nobody to show</h2>There are no single ${teen ? "teens" : "adults"} in this neighbourhood.</div>`);
+  }
   // (8.37, item 27) Changes to your game is the one place with Undo for what Studio made; Studio's lists link to it.
   // Make for the game and the Lot maker keep their work (drafts, kept lots), so they close first.
   document.addEventListener("click", async e => {
@@ -581,7 +608,7 @@
   function photoBabies(sims) {
     const list = photoParents(), selA = $("#babyA"), selB = $("#babyB");
     if (!selA || !selB) return false;
-    for (const k of ["pa", "pb"]) if (panel[k] && !list.some(x => x.id === panel[k])) panel[k] = "";
+    if (photoList) for (const k of ["pa", "pb"]) if (panel[k] && !list.some(x => x.id === panel[k])) panel[k] = "";
     if (list.length) {
       const grp = `<optgroup label="Your photo Sims">${list.map(x => `<option value="p${x.id}">${esc(x.name || "A photo Sim")} · photo Sim</option>`).join("")}</optgroup>`;
       selA.insertAdjacentHTML("beforeend", grp); selB.insertAdjacentHTML("beforeend", grp);

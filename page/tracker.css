@@ -1391,6 +1391,7 @@ dialog.ask { box-shadow: var(--elev-dialog); }
 .feed-bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 10px; }
 .feed-bar .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .feed-fam { display: flex; gap: 6px; align-items: center; font-size: .8125rem; color: var(--muted); }
+.feed-fam.st-fam { margin-bottom: 10px; }
 .feed-bar .feed-more { margin-left: auto; }
 .promo .promo { border: 0; padding: 0; background: none; margin: 10px 0 0 !important; }
 .promo .next-wants { margin-top: 8px; }

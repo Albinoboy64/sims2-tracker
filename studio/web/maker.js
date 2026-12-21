@@ -202,7 +202,7 @@
       const b = $m("#" + id); b.disabled = !!M.putting; b.title = M.putting ? "Wait until it's in the game" : title;
     }
     const body = $m("#mkBody");
-    if (!M.kind) body.innerHTML = home();
+    if (!M.kind) { body.innerHTML = home(); cardPics(); }
     else if (M.kind === "tables") { body.innerHTML = tablesForm(); tablesWire(); tablesDraw(); }
     else if (M.kind === "decor") { body.innerHTML = decorForm(); decorWire(); decorDraw(); }
     else if (!editing) { body.innerHTML = picker(); cardPics(); }
@@ -218,11 +218,38 @@
   }
   const canPut = () => !!M.plan && M.plan.tested !== false;
 
+  // (8.38) opened with a Sim or household chosen in the tracker: their own hair and clothes, to start from at once
+  function wornList() {
+    const N = M.near;
+    if (!N?.who.length) return "";
+    const w = N.who[N.at], got = N.got[w.guid];
+    return `<section id="mkWorn"><h3 class="mk-h">What ${esc(w.name)} wears</h3>`
+      + (N.who.length > 1 ? `<div class="mk-seg" role="group" aria-label="Whose clothes">${N.who.map((x, i) => `<button type="button" class="chip-btn${i === N.at ? " on" : ""}" aria-pressed="${i === N.at}" data-mk-who="${i}">${esc(x.name)}</button>`).join("")}</div>` : "")
+      + (!got ? progHtml(N.pct, N.pct == null ? `Reading what ${w.name} wears` : "Reading the game's 3D files (the first time takes a few minutes)")
+        : got.error ? errP(got.error) : !got.worn.length ? say(`None of ${w.name}'s hair or clothes can be started from here.`)
+        : `<ul class="mk-items">${got.worn.map((x, i) => `<li class="mk-card with-pic"><button type="button" class="mk-item" data-mk-worn="${i}"><img class="mk-pic" data-mk-card="${esc(x.key)}" data-mk-cardkind="${x.kind}" alt="" width="40" height="40"${M.cards.get(x.key) ? ` src="${M.cards.get(x.key)}"` : ""}>`
+            + `<b>${esc(x.label)}</b><small>${esc([x.kind === "hair" ? "Hairstyle" : `${x.when} ${x.what}`, x.file ? "Downloads: " + x.file : ""].filter(Boolean).join(" · "))}</small></button></li>`).join("")}</ul>`)
+      + `</section>`;
+  }
+  async function loadWorn() {
+    const N = M.near, w = N?.who[N.at];
+    if (!w || N.got[w.guid]) return;
+    const here = () => M.open && M.near === N;
+    let got;
+    try {
+      await face3dReady(here, s => { if (here()) { N.pct = s.progress?.pct || 1; if (!M.kind) draw(); } });
+      N.pct = null;
+      got = await api(`/api/studio/make/worn.json?hood=${encodeURIComponent(M.hood)}&guid=${w.guid}`);
+    } catch (e) { got = {error: `Couldn't read what ${w.name} wears: ${why(e)}. Try again.`}; }
+    if (!here()) return;
+    N.got[w.guid] = got.error ? {error: got.error} : {worn: got.worn || []};
+    if (!M.kind) draw();
+  }
   // (the start: every kind, with how far each has got, and what's been made)
   function home() {
     const kind = k => { const [cls, word] = STATUS[k.status]; return `<button type="button" class="mk-kind${k.status === "later" ? " dim" : ""}" data-mk-kind="${k.key}"${k.status === "later" ? " disabled" : ""}>`
         + `<b>${esc(k.title)}</b><span>${esc(k.text)}</span>${k.status === "ready" ? "" : `<span class="mk-status ${cls}">${word}</span>`}</button>`; };
-    return `<div class="mk-home"><p class="hint">Choose what to make. Everything is checked before it goes in the game, and each has Undo.</p>` + draftsList()
+    return `<div class="mk-home"><p class="hint">Choose what to make. Everything is checked before it goes in the game, and each has Undo.</p>` + wornList() + draftsList()
       + GROUPS.map(([head, keys]) => `<h3 class="mk-h">${head}</h3><div class="mk-kinds">${keys.map(key => KINDS.find(k => k.key === key)).filter(k => k.status !== "later").map(kind).join("")}</div>`).join("")   // (8.37, item 35: no "Later" cards)
       + `<h3 class="mk-h">You've made</h3>${madeList()}</div>`;
   }
@@ -327,7 +354,7 @@
     let running = 0;
     const next = () => {
       while (running < 4 && queue.length) {
-        const img = queue.shift(), key = img.dataset.mkCard, kind = M.kind;
+        const img = queue.shift(), key = img.dataset.mkCard, kind = img.dataset.mkCardkind || M.kind;
         if (M.cards.has(key)) { if (M.cards.get(key)) img.src = M.cards.get(key); continue; }
         running++;
         api(`/api/studio/make/card.json?hood=${encodeURIComponent(M.hood)}&kind=${kind}&key=${encodeURIComponent(key)}`)
@@ -844,6 +871,12 @@
         M.kind = k.as || k.key; M.only = k.as ? k.key : ""; M.from = k.key === "hairstyles" ? "scene" : "game"; M.find = ""; M.item = null; M.plan = null;
         M.fAge = M.fWhat = ""; M.ages = M.whats = null;   // (8.37, item 47)
         draw(); return loadItems();
+      }
+      if (d.mkWho) { M.near.at = +d.mkWho; if (M.near.got[M.near.who[M.near.at].guid]?.error) delete M.near.got[M.near.who[M.near.at].guid]; draw(); return loadWorn(); }
+      if (d.mkWorn) {
+        const N = M.near, w = N.who[N.at], x = N.got[w.guid].worn[+d.mkWorn];
+        M.kind = x.kind; M.only = ""; M.from = "game"; M.find = ""; M.fAge = M.fWhat = ""; M.ages = M.whats = null;
+        return choose({key: x.key, label: x.label, who: "", file: x.file, what: x.what});
       }
       if (d.mkPack) return packMade(d.mkPack);
       if (d.mkShare !== undefined) { const r0 = M.made.recolours?.[+d.mkShare]; return r0 && window.Studio?.share("made", [], [r0.file], M.hood); }
@@ -1714,6 +1747,7 @@
     if (M.open) await close(true);
     M.open = true; M.hood = opts.hood || (typeof current !== "undefined" ? current : "") || ""; M.preset = opts.start || null; M.onMade = opts.onMade || null; M.onMadeKey = opts.start?.key || null; M.made = null; M.msg = "";
     M.kind = ""; M.only = ""; M.item = null; M.plan = null; M.photo = null; M.paintOn = false; M.undo = []; M.redo = []; M.dirty = false; M.err = ""; M.putting = false;
+    M.near = opts.near?.length ? {who: opts.near, at: 0, got: {}, pct: null} : null;
     M.returnTo = document.activeElement;
     M.box = shell();
     wire(M.box);
@@ -1730,6 +1764,7 @@
     if (ko?.key === "tables") { M.kind = "tables"; return loadTables(); }
     if (ko?.key === "decor") { M.kind = "decor"; return loadDecor(); }
     if (ko) { M.kind = ko.as || ko.key; M.only = ko.as ? ko.key : ""; M.from = "game"; draw(); return loadItems(); }
+    loadWorn();
     await Promise.all([loadMade(), loadDrafts()]);
     if (M.open && !M.kind) draw();
   }

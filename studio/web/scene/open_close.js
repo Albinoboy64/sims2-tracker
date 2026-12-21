@@ -78,8 +78,8 @@
     }
     // (8.38) opened with a Sim, a household or their lot chosen in the tracker: an empty scene starts with them; one
     // with something in it stays as it was, with a button to start one with them
-    const near = !S.quiet && opts.near?.guids?.length ? opts.near : null, away = () => near && near.guids.some(g => !S.scene.sims.some(r => r.guid === g));
-    const offer = () => toast("Your last scene, as you left it.", false, 10000, {action: {label: `New scene with ${near.name}`, run: () => startWith(near)}});
+    const near = !S.quiet && opts.near?.guids?.length ? opts.near : null, away = () => near && (near.now || near.guids.some(g => !S.scene.sims.some(r => r.guid === g)));   // (near.now: a new scene asked for, from Today)
+    const offer = () => near.now ? startWith(near) : toast("Your last scene, as you left it.", false, 10000, {action: {label: `New scene with ${near.name}`, run: () => startWith(near)}});
     if (S.scene?.hood === current) {   // (back to the one open before)
       shell(); S.viewKey = ""; await freshen(); await refresh();
       if (S.open && away()) return S.scene.sims.length || S.scene.items.length || S.scene.lot || S.scene.room ? offer() : startWith(near);
@@ -91,7 +91,7 @@
     if (!S.open) return;
     if (last?.error) toast(last.error, true);
     if (last?.scene && last.scene.hood === current && (last.scene.sims.length || last.scene.items.length)) {
-      if (await openDoc(last.scene)) { S.dirty = true; if (away()) offer(); else if (!S.quiet) toast("Your last scene, as you left it.", false, 10000, {action: {label: "New scene", run: () => newScene()}}); }   // (8.37, item 25)
+      if (await openDoc(last.scene)) { S.dirty = true; if (away()) await offer(); else if (!S.quiet) toast("Your last scene, as you left it.", false, 10000, {action: {label: "New scene", run: () => newScene()}}); }   // (8.37, item 25)
     } else {
       await openDoc(blank(), "", true);
       // (Part 9) the last scene is another neighbourhood's: said, with a way back, before a new one takes its place

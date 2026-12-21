@@ -3965,6 +3965,31 @@ class StudioRoutes(TempCase):
                 self.assertIn("changed since", self.req("POST", "/api/studio/made/putback", {"hood": "x", "file": name})[1]["error"])
                 self.assertEqual(os.listdir(folder), [])
 
+    def test_what_a_sim_wears(self):
+        """(8.38) a Sim's own hair and clothes for Make for the game: at their age, each once, hair first, and nothing
+        that isn't in the game or Downloads any more."""
+        import face3d
+        self.assertEqual(self.req("GET", "/api/studio/make/worn.json?hood=x&guid=../x")[0], 400)
+        k = "2c17b74a:%08x"
+        info = {"outfits": {}, "outfits_by_age": {
+            8: {1: {1: k % 1, 4: k % 2, 16: k % 3}, 32: {1: k % 1, 8: k % 4}, 16: {8: k % 9}},   # (9: gone from Downloads)
+            2: {1: {8: k % 5}}}}
+        planner = mock.Mock(_hair_db=lambda: {"by_key": {k % 1: {"name": "amhair_bob_red", "stem": "bob", "colour": "red"}}})
+        out = lambda name, part: (name, "a.package", 8, 1, 0, part, 0)
+        planner.install.idx = {"gzps": {k % 1: ("amhair_bob_red", "a.package")}, "outfits": {
+            k % 2: out("aftopshirt_red", 4), k % 3: out("afbottompants_blue", 16), k % 4: out("afbodydress_blue", 8), k % 5: out("cfbodydress_red", 8)}}
+        hood = {"sims": [{"guid": "00000001", "age": "Adult"}, {"guid": "00000002", "age": "Child"}]}
+        with mock.patch.object(studio, "_make_ready", lambda *a: (planner, "install", mock.Mock(downloads=self.data))), \
+                mock.patch.object(studio, "_cc_file", lambda *a: ""), mock.patch.object(face3d, "character_file", lambda d, g: g), \
+                mock.patch.object(face3d, "character_info", lambda f: info), \
+                mock.patch.object(type(self.store), "hood", lambda s, h: hood), mock.patch.object(server.Handler, "watcher", mock.Mock(hood_path=lambda h: "x"), create=True):
+            got = self.req("GET", "/api/studio/make/worn.json?hood=x&guid=00000001")[1]["worn"]
+            self.assertEqual([(x["kind"], x["key"], x["when"], x["what"]) for x in got],
+                             [("hair", k % 1, "Everyday", "hair"), ("clothes", k % 2, "Everyday", "top"),
+                              ("clothes", k % 3, "Everyday", "bottom"), ("clothes", k % 4, "Formal", "outfit")])
+            got = self.req("GET", "/api/studio/make/worn.json?hood=x&guid=00000002")[1]["worn"]
+            self.assertEqual([x["key"] for x in got], [k % 5])   # (the child's own, not the adult's)
+
     def test_make_for_the_game_routes(self):
         """(Make for the game, stage 1) hair and furniture colours through the maker's routes: bad requests refused,
         each picture painted by a recipe (a layer from the page as a PNG data URL), checked without saving, put in

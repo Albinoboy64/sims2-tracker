@@ -4209,6 +4209,32 @@
         if (other) { put(other); eq(lookingAt().fam.id, other.id, "a lot chosen after that comes first"); }
         put(f); closePanel(true);
         eq([lookScene().near.lot, lookScene().near.name], [f.lot, `the ${f.name} household`], "Scene is told who and where");
+        eq(lookWorn().near.map(x => x.guid).every(inF), true, "Make for the game is told who");
+        // the Lot maker gets a lot of the main area only
+        const lots = data.lots;
+        try {
+          data.lots = [{id: f.lot, name: "Here"}];
+          eq(lookLot(), {lot: {id: f.lot, name: "Here"}}, "the Lot maker is told which lot");
+          MAP.area = "Downtown"; eq(lookLot(), {}, "another area's lot isn't one it checks"); MAP.area = "main";
+        } finally { data.lots = lots; }
+        // Stats: only theirs, until Everyone is chosen
+        q("#statsBtn").click(); await until(() => q("#statsFam"), "Stats");
+        eq([q("#statsFam").value, q("#statsTitle").textContent], [String(f.id), `The ${f.name} household over time`], "Stats starts on the household chosen");
+        ok(!q("#stPop") && !q("#stSims") && q("#stFunds"), "one household's Stats leaves out the neighbourhood's own cards");
+        eq(q("#statsBody .st-head span").textContent, String(data.sims.filter(s => s.playable && !s.dead && !s.gone && inF(s.guid)).length), "how many live there");
+        q("#statsFam").value = ""; q("#statsFam").dispatchEvent(new Event("change", {bubbles: true}));
+        await until(() => q("#stPop"), "everyone's Stats");
+        eq(document.activeElement?.id, "statsFam", "the list keeps the keyboard");
+        closeStats(); q("#statsBtn").click(); await until(() => q("#statsFam"), "Stats again");
+        eq(q("#statsFam").value, "", "with nothing chosen, Stats is everyone's");
+        closeStats();
+        // the household last played, for Today's Pose them in Scene
+        const log = rot().log;
+        try {
+          rot().log = [{fam: f.id, start: 1, end: 2}];
+          eq([lookPlayed().now, lookPlayed().guids.every(inF), lookPlayed().name], [true, true, `the ${f.name} household`], "who was last played");
+          rot().log = []; eq(lookPlayed(), null, "nobody played yet");
+        } finally { rot().log = log; }
       } finally { store.set("facesLast", keepFaces); await closeAll(); Object.assign(MAP, was, {geo, newer: false}); }
     });
 

@@ -89,7 +89,9 @@ function populationCard() {
     + (old.length ? `<p class="pop-line">Elders near the end of their age bar: ${old.map(s => `<button class="simlink" data-open-sim="${s.guid}">${esc(fullName(s))}</button> <span class="hint">(${elderLeft(s) ? daysTxt(elderLeft(s)) : "no Sim days left"})</span>`).join(", ")}</p>` : "")
     + warn.map(x => `<p class="pop-line" style="color:var(--warn)">⚠ ${esc(x)}</p>`).join("") + `</div>`;
 }
-async function openStats() {
+let statsFam = {hood: "", id: ""};   // (8.38) one household's stats, until another is chosen or the neighbourhood changes
+async function openStats(fid) {
+  if (typeof fid === "number" || fid === "") statsFam = {hood: current, id: fid};
   if (!hasData() || (panel && panelDirty && !await leaveTyping())) return;   // (8.35) a half-typed note isn't lost without asking
   if (!$("#statsview").classList.contains("show")) navRemember("stats");
   closeTree(); closePanel(true); closeMap(); closeCc();
@@ -104,9 +106,12 @@ async function openStats() {
   catch (e) { if (still()) $("#statsBody").innerHTML = errorCard("Couldn't work out the stats", e, () => still() && openStats()); return; }
   if (!still()) return;
   charts = [];
-  const sims = simsByGuid(), rows = st.rows, ev = st.events, last = rows[rows.length - 1] || {};
-  const hh = data.families.filter(f => f.household && f.members.some(g => sims.get(g) && !sims.get(g).dead));
-  const living = data.sims.filter(s => s.playable && !s.dead && !s.gone);
+  const homes = data.families.filter(f => f.household && f.members.some(g => simsByGuid().get(g) && !simsByGuid().get(g).dead));
+  const fam = statsFam.hood === hood && statsFam.id !== "" ? homes.find(f => f.id === statsFam.id) : null, mine = fam && new Set(fam.members.concat("family:" + fam.id));
+  if (fam) $("#statsTitle").textContent = `The ${fam.name} household over time`;
+  const sims = simsByGuid(), rows = st.rows, ev = fam ? st.events.filter(e => mine.has(e.subject)) : st.events, last = rows[rows.length - 1] || {};
+  const hh = fam ? [fam] : homes;
+  const living = data.sims.filter(s => s.playable && !s.dead && !s.gone && (!fam || mine.has(s.guid)));
   const count = test => ev.filter(test).length;
   const tiles = [["Households", hh.length, ""], ["Sims in households", living.length, ""], ["Townies & other Sims", data.sims.filter(s => !s.playable && !s.dead && !s.gone && (s.first || s.last)).length, ""],
     ["Pets in households", (data.pets || []).filter(p => p.playable && !p.dead && !p.gone).length, `${(data.pets || []).filter(p => !p.playable && !p.dead && !p.gone).length} for sale, up for adoption or stray`],
@@ -143,33 +148,40 @@ async function openStats() {
     ["Households", hh.length, rows.map(r => Object.keys(r.funds || {}).length), "stRecords", v => v.toLocaleString()],   // (8.35) not Population
     ["Life events in the week before the last save", evWeek(weekAgo, data.stamp), [], "stEvents", v => v.toLocaleString(), evWeek(weekAgo - 7 * 86400, weekAgo)]];
   const before = (vals) => { let v = null; rows.forEach((r, i) => { if (r.stamp <= weekAgo) v = vals[i]; }); return v; };
+  if (fam) {
+    const pts = (fundsPts.get(fam.id) || []).slice().sort((a, b) => a[0] - b[0]);
+    head.splice(0, 3, ["Sims in the household", living.length, null, "stStages", v => v.toLocaleString()],
+      ["Family Funds", fam.funds || 0, pts.map(p => p[1]), "stFunds", v => money(v), pts.filter(p => p[0] <= weekAgo).pop()?.[1]]);
+  }
   const headHtml = head.map(([label, now, vals, jump, fmt, prev]) => {
-    const was = prev ?? before(vals), d = was == null ? null : now - was;
+    const was = prev ?? (fam || !vals ? null : before(vals)), d = was == null ? null : now - was;
     const life = label.startsWith("Life"), ref = life ? "the week before" : "a week ago";
-    const change = `<small>${d == null ? "No figure from a week ago yet" : d === 0 ? `Same as ${ref}`
-      : `${d > 0 ? "▲" : "▼"} ${fmt(Math.abs(d))} ${life ? (d > 0 ? "more than" : "fewer than") : (d > 0 ? "up on" : "down on")} ${ref}`}</small>`;
-    return `<button type="button" class="tile st-head" data-st-jump="${jump}"><b>${label}</b><span>${fmt(now)}</span>${sparkline(vals.slice(-30))}${change}</button>`;
+    const change = vals ? `<small>${d == null ? "No figure from a week ago yet" : d === 0 ? `Same as ${ref}`
+      : `${d > 0 ? "▲" : "▼"} ${fmt(Math.abs(d))} ${life ? (d > 0 ? "more than" : "fewer than") : (d > 0 ? "up on" : "down on")} ${ref}`}</small>` : "";   // (a household's size has no figures from before)
+    return `<button type="button" class="tile st-head" data-st-jump="${jump}"><b>${label}</b><span>${fmt(now)}</span>${vals ? sparkline(vals.slice(-30)) : ""}${change}</button>`;
   }).join("");
-  const jumps = [["stHead", "Headlines"], ["stFunds", "Family Funds"], ["stEvents", "Life events"], ["stSims", "Sims in households"], ["stRecords", "Records"], ["stStages", "Life stages"], ["stPop", "Population"], ["stCareers", "Careers"]];
-  $("#statsBody").innerHTML = `<nav class="help-toc st-jumps" aria-label="Jump to">${jumps.map(([id, t]) => `<button class="chip-btn" data-st-jump="${id}">${t}</button>`).join("")}</nav>`
+  const jumps = [["stHead", "Headlines"], ["stFunds", "Family Funds"], ["stEvents", "Life events"], ["stSims", "Sims in households"], ["stRecords", "Records"], ["stStages", "Life stages"], ["stPop", "Population"], ["stCareers", "Careers"]]
+    .filter(([id]) => !fam || (id !== "stSims" && id !== "stPop")).map(([id, t]) => [id, fam && id === "stRecords" ? "Who stands out" : t]);
+  $("#statsBody").innerHTML = `<label class="feed-fam st-fam">Household <select id="statsFam"><option value="">Everyone</option>${homes.slice().sort((a, b) => a.name.localeCompare(b.name)).map(f => opt(f.id, f.name, f === fam)).join("")}</select></label>`
+    + `<nav class="help-toc st-jumps" aria-label="Jump to">${jumps.map(([id, t]) => `<button class="chip-btn" data-st-jump="${id}">${t}</button>`).join("")}</nav>`
     + `<div class="tiles" id="stHead">${headHtml}</div>`
-    + `<h3 class="sec">Since the tracker started</h3><div class="tiles st-small">${tiles.filter(([b]) => !["Households", "Sims in households", "Total Family Funds"].includes(b)).map(([b, v, sm]) => `<div class="tile"><b>${b}</b><span>${typeof v === "number" ? v.toLocaleString() : v}</span>${sm ? `<small>${sm}</small>` : ""}</div>`).join("")}</div>`
+    + `<h3 class="sec">Since the tracker started</h3><div class="tiles st-small">${tiles.filter(([b]) => !["Households", "Sims in households", "Total Family Funds", ...(fam ? ["Townies & other Sims", "Pets in households"] : [])].includes(b)).map(([b, v, sm]) => `<div class="tile"><b>${b}</b><span>${typeof v === "number" ? v.toLocaleString() : v}</span>${sm ? `<small>${sm}</small>` : ""}</div>`).join("")}</div>`
     + `<div class="cards">`
-    + `<div class="card" id="stFunds"><h3>Family Funds</h3><p class="sub">Family Funds of the ${richest.length} richest households, each time you saved</p>${lineChart(wealth, v => "§" + compact(v))}</div>`
+    + `<div class="card" id="stFunds"><h3>Family Funds</h3><p class="sub">${fam ? `The ${esc(fam.name)} household's` : `Family Funds of the ${richest.length} richest households,`} ${fam ? "Family Funds " : ""}each time you saved</p>${lineChart(wealth, v => "§" + compact(v))}</div>`
     + `<div class="card" id="stEvents"><h3>Life events per week</h3><p class="sub">What happened in your game, by the real-life week you played it</p>${stackedWeeks(ev)}</div>`
-    + `<div class="card" id="stSims"><h3>Sims in households</h3><p class="sub">How many Sims live in your households, at each save</p>${lineChart(popSeries, v => Math.round(v).toLocaleString())}</div>`
-    + `<div class="card" id="stRecords"><h3>Neighbourhood records</h3><p class="sub">Right now, from your latest save</p><div class="records">`
-    + (rich ? `<div class="record"><span class="face icon" aria-hidden="true">${ic("trophy")}</span><div><small>Richest household</small><button class="simlink" data-family="${rich.id}">${esc(rich.name)}</button> <span class="hint">${money(rich.funds)}</span></div></div>` : "")
-    + (big ? `<div class="record"><span class="face icon" aria-hidden="true">${ic("home")}</span><div><small>Biggest household</small><button class="simlink" data-family="${big.id}">${esc(big.name)}</button> <span class="hint">${big.members.length} Sims</span></div></div>` : "")
+    + (fam ? "" : `<div class="card" id="stSims"><h3>Sims in households</h3><p class="sub">How many Sims live in your households, at each save</p>${lineChart(popSeries, v => Math.round(v).toLocaleString())}</div>`)
+    + `<div class="card" id="stRecords"><h3>${fam ? "Who stands out" : "Neighbourhood records"}</h3><p class="sub">Right now, from your latest save</p><div class="records">`
+    + (rich && !fam ? `<div class="record"><span class="face icon" aria-hidden="true">${ic("trophy")}</span><div><small>Richest household</small><button class="simlink" data-family="${rich.id}">${esc(rich.name)}</button> <span class="hint">${money(rich.funds)}</span></div></div>` : "")
+    + (big && !fam ? `<div class="record"><span class="face icon" aria-hidden="true">${ic("home")}</span><div><small>Biggest household</small><button class="simlink" data-family="${big.id}">${esc(big.name)}</button> <span class="hint">${big.members.length} Sims</span></div></div>` : "")
     + rec("Most skilled", skilled, skilled ? `${skillTotal(skilled)} skill points` : "")
     + rec("Most friends", social, social ? `${friendsN(social)} friend${friendsN(social) === 1 ? "" : "s"}` : "")
     + rec("Most aspiration points", top(living, s => s.asp_points || 0), `${(top(living, s => s.asp_points || 0)?.asp_points || 0).toLocaleString()} points`)
     + rec("Highest career level", climber, climber ? `${climber.job} (${climber.career} ${climber.level})` : "")
     + (masters.length ? `<div class="record"><span class="face icon" aria-hidden="true">${ic("star")}</span><div><small>Skill masters (a skill at 10)</small>${masters.slice(0, 8).map(s => `<button class="simlink" data-open-sim="${s.guid}">${esc(s.first)}</button>`).join(", ")}${masters.length > 8 ? ` and ${masters.length - 8} more` : ""}</div></div>` : "")
     + `</div></div>`
-    + `<div class="card" id="stStages"><h3>Life stages</h3><p class="sub">Sims in households right now</p>${barList(ages)}</div>`
-    + populationCard()
-    + `<div class="card" id="stCareers"><h3>Careers</h3><p class="sub">Sims in households working in each career</p>${barList(careers)}</div>`
+    + `<div class="card" id="stStages"><h3>Life stages</h3><p class="sub">${fam ? "Who lives there" : "Sims in households"} right now</p>${barList(ages)}</div>`
+    + (fam ? "" : populationCard())
+    + `<div class="card" id="stCareers"><h3>Careers</h3><p class="sub">Sims in ${fam ? "the household" : "households"} working in each career</p>${barList(careers)}</div>`
     + `</div><p class="hint">Stats build up each time you save. Family Funds and life events go back to when the tracker started watching this neighbourhood.</p>`;
 }
 const tip = $("#tip2");
@@ -215,7 +227,8 @@ const closeStats = () => {
   if (was && statsReturn?.isConnected) statsReturn.focus();
   statsReturn = null;
 };
-$("#statsBtn").onclick = openStats;
+$("#statsBtn").onclick = () => openStats((hasData() ? lookFam() : null) ?? "");
+$("#statsBody").addEventListener("change", async e => { if (e.target.id === "statsFam") { await openStats(e.target.value === "" ? "" : +e.target.value); $("#statsFam")?.focus({preventScroll: true}); } });
 $("#statsClose").onclick = closeStats;
 
 /* ================= more columns than fit ================= */

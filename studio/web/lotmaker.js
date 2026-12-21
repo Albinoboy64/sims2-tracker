@@ -93,7 +93,7 @@
     const card = s => `<button type="button" class="mk-kind${s.ready ? "" : " dim"}" data-lm-start="${s.key}"${s.ready ? "" : " disabled"}>`
       + `<b>${esc(s.title)}</b><span>${esc(s.text)}</span>${s.ready ? "" : `<span class="mk-status no">Later</span>`}</button>`;
     return `<div class="mk-home"><p class="hint">Make a lot, then put it in the game's lot bin. You place it from the bin in the neighbourhood view, with the game's own tool.</p>`
-      + (L.err ? errP(L.err) : "")
+      + (L.err ? errP(L.err) : "") + focusCard()
       + `<h3 class="mk-h">Start a lot</h3><div class="mk-kinds">${STARTS.map(card).join("")}</div>`
       + `<p><button type="button" class="btn small" id="lmOpenShared" title="A friend's shared file; their lot joins Lots you're making">Open a friend's lot…</button></p>`
       + `<h3 class="mk-h">Lots you're making</h3>${plansList()}`
@@ -1811,6 +1811,7 @@
   }
   // include lotmaker/room_checks.js
   // include lotmaker/view3d.js
+  // include lotmaker/focus.js
   function step(back) {
     const from = back ? L.hist : L.fut, to = back ? L.fut : L.hist;
     if (!from.length) return;
@@ -1833,6 +1834,7 @@
         return;
       }
       if (t.id === "lmHealthGo") return healthCheck();
+      if (t.id === "lmFocusCheck" || t.id === "lmFocusHist") return focusGo(t.id === "lmFocusHist");
       if (t.id === "lmHistGo") return historyOpen(+$l("#lmHistLot").value);
       if (t.id === "lmHistClose") { closeHistView(); HI.lot = null; HI.cv = null; return draw(); }
       if (t.id === "lmHistPics") return histPictures();
@@ -2072,11 +2074,7 @@
     document.addEventListener("keydown", outsideKeys, true);
     await load();
     // (Phase 7, awareness map) from the Map's lot panel or a crash: straight to Lot check, or to one lot's history
-    if (L.open && !L.err && (opts.check || opts.history)) {
-      await healthCheck();
-      const row = opts.history && L.health?.lots?.find(r => r.id === L.focus?.id);
-      if (row) { await historyOpen(row.id); $l("#lmHist")?.scrollIntoView({block: "start"}); }
-    }
+    if (L.open && !L.err && (opts.check || opts.history)) await focusGo(opts.history);
   }
   async function close() {
     if (!L.open || L.asking) return;

@@ -666,11 +666,12 @@ async function todaySince() {
   sinceShow();
 }
 $("#dBody").addEventListener("click", e => {
-  const t = e.target.closest("[data-since-scene],[data-since-video],[data-since-photos],[data-since-maker],[data-since-changes],[data-since-put]");
+  const t = e.target.closest("[data-since-scene],[data-since-video],[data-since-photos],[data-since-maker],[data-since-changes],[data-since-put],[data-since-pose]");
   if (!t || panel?.kind !== "today") return;
   if (t.dataset.sincePut) return todaySincePut(t);
   if (t.dataset.sinceScene) return window.Studio?.scene({scene: t.dataset.sinceScene});
   if (t.dataset.sinceVideo) return window.Studio?.open("videos", {videos: t.dataset.sinceVideo});
+  if (t.hasAttribute("data-since-pose")) { const near = lookPlayed(); return near && window.Studio?.scene({near}); }
   if (t.hasAttribute("data-since-photos")) return window.Studio?.open("photos", {});
   if (t.hasAttribute("data-since-maker")) return window.Studio?.maker({});
   if (t.hasAttribute("data-since-changes")) return $("#chgBtn")?.click();
@@ -798,6 +799,7 @@ async function todayExtras() {
     const html = lastTurnHtml(f, changes, new Set(f.members.concat("family:" + f.id)));
     if (!html) return;
     $("#todayLast").innerHTML = html.replace(/<h3 class="sec">Last turn[^<]*/, `<h4 class="since-sub">Your Sims: the ${esc(f.name)} household `).replace(/<\/h3>/, "</h4>");
+    if (window.Studio && lookPlayed()) $("#todayLast").insertAdjacentHTML("beforeend", `<div class="today-acts"><button class="btn small" type="button" data-since-pose title="The household outside their home, in a new scene">Pose them in Scene</button></div>`);
     $("#todayLast").hidden = false;
     sinceShow();
   } catch (e) {

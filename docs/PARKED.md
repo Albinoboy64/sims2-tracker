@@ -23,6 +23,11 @@ Everything waiting here went out in 7.84 to 8.37 (21 Dec 2026).
 - Tools open on what you're looking at. With a house chosen on the map, or a Sim's or household's page open, Faces,
   Babies, Family tree, Relationships, Find a partner, the Timeline and the Album start with them, and Map opens on
   their lot. Scene starts with them, on their lot when it was chosen on the map, or offers to if you have a scene there.
+- Make for the game: with a Sim or household chosen, their own hair and clothes are listed first, ready to recolour.
+- Photo Sims: Find a partner lists the single Sims who could suit them, and See their children opens Babies with them.
+- Lot maker: with a house chosen, Check this lot and Lot history for it are at the top.
+- Stats: choose a household to see only theirs. It starts on the one you're looking at.
+- Today: Pose them in Scene puts the household you last played in a new scene outside their home.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 

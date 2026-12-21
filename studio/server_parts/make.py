@@ -249,7 +249,7 @@ STAND_IN = {"sex": "f", "tone": 2, "eye": "dkbrown", "brow": "combed", "hair": "
 CLOTHES_WORD = {4: "top", 8: "outfit", 16: "bottom"}
 CLOTHES_WORDS = sorted(set("""shirt pants jeans skirt dress top long sleeve sleeves short shorts collar vneck hooded sweatshirt
 sweat jacket boots coat polo tucked waist sheer halter wrap arm open over cargo tank tee suit tux formal gown sweater vest
-cardigan blouse overalls belt button down denim leather sport athletic swim swimsuit bikini pajama robe kimono trench hoodie
+cardigan blouse overalls belt button down denim leather sport athletic swim swimsuit bikini pajama pajamas robe kimono trench hoodie
 cap tie scarf plaid striped stripes floral layered peasant cropped capri slacks khaki cuffed rolled low high mini maxi
 sleeveless turtleneck scoop neck crew blazer jumper puffy fur trim lab coat apron uniform work out workout jogging track
 pleated flared bell bottoms baggy skinny tight loose dressy casual lace silk satin velvet wool knit cable hawaiian print

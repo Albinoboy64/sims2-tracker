@@ -49,6 +49,19 @@ function lookSingle() {
   const free = l.sims.filter(g => all.get(g) && canDate(all.get(g)) && !isTaken(all.get(g)));
   return free.length === 1 ? {guid: free[0]} : free.length ? {near: all.get(free[0]).household} : {};
 }
+/* For Make for the game: them by name, the ones with hair and clothes of their own. */
+function lookWorn() {
+  const l = lookingAt(), all = simsByGuid();
+  const near = (l?.sims || []).map(g => all.get(g)).filter(x => x && !x.species && x.age !== "Baby").slice(0, 12).map(x => ({guid: x.guid, name: x.first || fullName(x)}));
+  return near.length ? {near} : {};
+}
+/* For the Lot maker: their lot, or an empty or community lot chosen on the map (the main area's: the others aren't checked). */
+function lookLot() {
+  const onMap = mapOpen() && MAP.hood === current && MAP.sel != null && (MAP.newer || !panel);
+  const id = onMap ? (MAP.area === "main" ? MAP.sel : null) : (l => l?.lot != null && !l.fam?.area ? l.lot : null)(lookingAt());
+  const lot = id != null && (data.lots || []).find(x => x.id === id && !x.area);
+  return lot ? {lot: {id, name: lot.name || ""}} : {};
+}
 /* For Scene: who, what to call them, and their lot when it was chosen on the map. */
 function lookScene() {
   const l = lookingAt(), all = simsByGuid();
@@ -58,4 +71,12 @@ function lookScene() {
   if (!name) return {};
   const lot = !l.sim && mapOpen() && MAP.sel === l.lot && MAP.area === "main" ? l.lot : null;
   return {near: {guids, name, ...(lot != null ? {lot, lotName: (data.lots || []).find(x => x.id === lot)?.name || ""} : {})}};
+}
+/* The household last played, for a new scene of them outside their home (Today's Since you last played). */
+function lookPlayed() {
+  const f = famById(rot().log?.[0]?.fam), all = simsByGuid();
+  const guids = (f?.members || []).filter(g => { const x = all.get(g); return x && !x.dead && !x.gone; }).slice(0, 16);
+  if (!guids.length) return null;
+  const lot = f.lot && !f.area ? (data.lots || []).find(x => x.id === f.lot && !x.area) : null;
+  return {guids, name: `the ${f.name} household`, now: true, ...(lot ? {lot: lot.id, lotName: lot.name || ""} : {})};
 }
