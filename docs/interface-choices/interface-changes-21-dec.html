@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Sims 2 Tracker: interface changes to choose from</title>
+<style>
+  :root { --ink: #1f2328; --muted: #606a75; --line: #d6dbe0; --soft: #f4f6f8; --accent: #2f6f4f; --warn: #b26b00; }
+  body { font: 15px/1.5 "Segoe UI", system-ui, sans-serif; color: var(--ink); margin: 0; background: #fff; }
+  main { max-width: 980px; margin: 0 auto; padding: 28px 24px 60px; }
+  h1 { font-size: 1.45rem; margin: 0 0 4px; }
+  h2 { font-size: 1.1rem; margin: 34px 0 6px; padding-top: 16px; border-top: 1px solid var(--line); }
+  p { margin: 6px 0; }
+  .lead { color: var(--muted); }
+  ol.items { padding-left: 30px; margin: 6px 0; }
+  ol.items > li { margin: 10px 0; }
+  .rec { display: block; margin-top: 2px; }
+  .rec b { color: var(--accent); }
+  .tag { font-size: .75rem; border: 1px solid var(--line); border-radius: 3px; padding: 0 5px; color: var(--muted); margin-left: 4px; white-space: nowrap; }
+  .tag.bug { border-color: #e0b4b0; color: #b3261e; }
+  .from { font-size: .8rem; color: var(--muted); }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 8px; }
+  @media (max-width: 700px) { .pair { grid-template-columns: 1fr; } }
+  .box { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; background: var(--soft); }
+  .box h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 8px; }
+  .win { display: flex; border: 1px solid #b9c1c9; border-radius: 4px; background: #fff; height: 200px; overflow: hidden; font-size: 12px; }
+  .rail { background: #eef1f4; border-right: 1px solid var(--line); padding: 6px 4px; display: flex; flex-direction: column; gap: 3px; }
+  .rail.icons { width: 34px; align-items: center; }
+  .rail.named { width: 160px; }
+  .rail i { display: inline-block; width: 14px; height: 14px; border-radius: 3px; background: #9aa5b1; flex: none; }
+  .rail .row { display: flex; gap: 6px; align-items: center; padding: 2px 4px; white-space: nowrap; }
+  .rail .grp { font-size: 10px; color: var(--muted); text-transform: uppercase; margin: 5px 4px 1px; }
+  .content { flex: 1; padding: 8px; color: var(--muted); }
+  .bar { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); padding: 6px 8px; background: #fff; }
+  .bar .t { font-weight: 600; flex: 1; color: var(--ink); }
+  .btn { border: 1px solid #b9c1c9; border-radius: 4px; padding: 1px 8px; background: #fff; font-size: 12px; }
+  .btn.green { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .x { font-size: 15px; line-height: 1; padding: 0 4px; color: var(--ink); }
+  .card { border: 1px solid var(--line); border-radius: 4px; background: #fff; padding: 6px 8px; margin: 6px 0; }
+  .card small { color: var(--muted); display: block; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+  .ok { background: var(--accent); } .look { background: var(--warn); } .none { border: 1px dashed var(--muted); }
+  ul { margin: 6px 0; padding-left: 20px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Interface changes to choose from</h1>
+<p class="lead">Everything from the four reviews (every screen on 20 Dec; every function, a first-time player's view
+and the editing controls on 21 Dec) in one list. Overlaps are merged, items made out of date by 8.36 are rewritten, and where two proposals
+disagreed there's one answer. 52 items; pick by number, or "all as recommended". Nothing here is built yet. My
+recommendation is in green. <span class="tag bug">bug</span> marks something that's wrong now, not a matter of taste.</p>
+
+<h2>Finding your way</h2>
+<ol class="items">
+  <li value="1"><b>The side bar below 1280 px is 26 unlabelled icons,</b> two pairs look alike (Timeline and Changes to
+    your game; Help and Report a problem), the neighbourhood shows only as a picture, and without Studio a "Studio"
+    group holds just Faces.
+    <span class="rec"><b>A 160 px side bar with names from 1024 px up (icons only below that, or when folded), the
+    neighbourhood's name beside its picture, a different icon for each tool, and Faces under Family &amp; love when
+    Studio is off.</b></span>
+    <div class="pair">
+      <div class="box"><h3>Now, under 1280 px</h3>
+        <div class="win"><div class="rail icons"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="content">Table</div></div></div>
+      <div class="box"><h3>Proposed</h3>
+        <div class="win"><div class="rail named"><div class="row"><i></i><b>Strangetown</b></div>
+          <div class="grp">Your game</div><div class="row"><i></i>Today</div><div class="row"><i></i>Live</div><div class="row"><i></i>Timeline</div>
+          <div class="grp">Family &amp; love</div><div class="row"><i></i>Family trees</div><div class="row"><i></i>Faces</div>
+          <div class="grp">Look after</div><div class="row"><i></i>Save check</div><div class="row"><i></i>More tools ●</div></div>
+          <div class="content">Table</div></div></div>
+    </div></li>
+  <li value="2"><b>Tools hidden under More tools.</b> On a new copy Studio, Legacy and challenges, Game stability and
+    Changes to your game are folded away, fold again at every start, and the crash dot sits on a hidden button.
+    <span class="rec"><b>A tool shows by itself while it has something to say (a recent crash, something to undo); a
+    group stays open once you've used it; More tools carries a dot when something inside needs you.</b></span></li>
+  <li value="3"><b>Searching for a tool finds nothing.</b> "legacy" or "backup" in the Sim search says "No Sims match";
+    Find anything doesn't know "goal", "founder", "restore", "troublemaker", "load order" or anything in Help.
+    <span class="rec"><b>Find anything searches Help and the words players use; the Sim search lists up to three
+    matching tools under "No Sims match".</b></span></li>
+  <li value="4"><b>Help says where a tool is but doesn't open it,</b> is grouped by tool rather than by problem, and in
+    places describes screens that have changed (the health strip, the side bar).
+    <span class="rec"><b>An Open button on each page; a first group "Something's wrong" (a crash, missing hair or
+    clothes, going back to a backup, undoing a change, an error message); Help and tour text rewritten with whichever
+    of items 1 and 7 you choose.</b></span></li>
+  <li value="5"><b>Four ways to close a window:</b> × on side panels, a green Close on the map, trees, Stats and the
+    Downloads check, a plain Close in Studio; in family trees "Close family" sits beside Close and reads like a command.
+    <span class="rec"><b>The same × in the same place everywhere, Esc as in item 51; "Close family" becomes "Parents and
+    children".</b></span>
+    <div class="pair">
+      <div class="box"><h3>Now</h3><div class="bar"><span class="t">Family trees</span><span class="btn">Close family</span><span class="btn">Everyone</span><span class="btn green">Close</span></div></div>
+      <div class="box"><h3>Proposed</h3><div class="bar"><span class="t">Family trees</span><span class="btn">Parents and children</span><span class="btn">Everyone</span><span class="x">×</span></div></div>
+    </div></li>
+  <li value="6"><b>Studio has no front door.</b> Its tools open straight into their own screens with nothing saying what
+    Studio is for; Make for the game is in no tour; Scene has neither a tour nor a Guide, while the video editor has
+    both a Help tour and a Guide.
+    <span class="rec"><b>A short Studio page (one line on what each tool makes, with Open), offered with a Studio tour on
+    first use; one Guide button in every Studio tool, with "Take the tour" at the top of its page.</b></span></li>
+</ol>
+
+<h2>Getting started</h2>
+<ol class="items">
+  <li value="7"><b>New players never see Start here.</b> It lives only on Today, a new copy opens on the full table,
+    the welcome tour never mentions Today, and two of its four steps are ticked before you've done anything.
+    <span class="rec"><b>The welcome tour ends by opening Today; Start here's steps become: save in the game, open a
+    Sim, see who's next, back up, try Studio, set up Live (optional).</b></span></li>
+  <li value="8"><b>TS2 Extender and Live:</b> two separate notices about TS2 Extender on the first screen; with the game
+    closed, Live leads with Legacy Collection fixer advice; its set-up card says the install button is "just below"
+    instead of showing it; nothing mentions the phone view.
+    <span class="rec"><b>One notice; Live's set-up steps first with the install button in the card and a line "See it
+    on your phone too" with the address; the fixer advice moves to the Downloads check's Game mods, beside
+    Recommended fixes.</b></span></li>
+  <li value="9"><b>Single-key shortcuts are on from the start,</b> so typing a letter outside a box opens a tool, and
+    every side bar row shows its letter.
+    <span class="rec"><b>Off for new copies and offered in Settings; letters shown only when they're on.</b></span></li>
+</ol>
+
+<h2>Today, the table and everyday words</h2>
+<ol class="items">
+  <li value="10"><b>Today:</b> the health block comes before who's up next, says "1 of 2 clear" beside four cards and
+    gives a crash date three times; the side bar's Look after heading repeats the score; Arrange sits on its own line.
+    <span class="rec"><b>Up next first; health as one line per check, each a link, the date said once, no score
+    anywhere; Arrange beside the ×.</b></span>
+    <div class="pair">
+      <div class="box"><h3>Now</h3><div class="card"><b>Neighbourhood health</b> · 1 of 2 clear <small>2 checks haven't run yet. Crash on 18 Dec.</small></div>
+        <div class="card">Save check: clear</div><div class="card">Game stability: crash on 18 Dec <small>Last crash 18 Dec</small></div></div>
+      <div class="box"><h3>Proposed</h3><div class="card"><b>Neighbourhood health</b>
+          <small><span class="dot ok"></span>Save check: clear</small><small><span class="dot none"></span>Downloads check: not run yet</small>
+          <small><span class="dot look"></span>Game stability: a crash on 18 Dec</small></div></div>
+    </div></li>
+  <li value="11"><b>"Since you last played" lists what Studio made,</b> not what happened to your Sims, which is in a
+    separate Last session card.
+    <span class="rec"><b>One card, Sims first: births, deaths, promotions, then what you made.</b></span></li>
+  <li value="12"><b>The number on Rotation counts birthdays,</b> which reads as households waiting.
+    <span class="rec"><b>Move it to the Birthdays tab.</b></span></li>
+  <li value="13"><b>The table.</b> Every household row repeats "+ Challenge" and "+ Household note"; the Looks column is
+    grey icons with no label. New copies already start with eight columns off, but copies from before 6.85 keep every
+    column, so on a 1024 px screen their table still needs a sideways scroll.
+    <span class="rec"><b>The two row actions show on hover and keyboard focus; the Looks heading says "Rate looks";
+    older copies are offered the suggested columns once.</b></span>
+    <span class="from">(Replaces the earlier "switch four columns off" proposal: new copies already do that.)</span></li>
+  <li value="14"><b>The app's own words:</b> "Keeping in step", the "Show" menu, "tracker resting", Timeline's
+    "Households" chip beside a "Household" list, "Plan for their next turn" for something the tracker writes, and 👑 Heir
+    on every Sim even without a legacy.
+    <span class="rec"><b>"Days played"; "Who's listed"; "The tracker waits until you save"; "Whole households";
+    "Their next turn" (the button, card and fold all the same, replacing 8.36's "Plan for their next turn" and "Wants
+    and plans"); 👑 Heir only once there's a legacy.</b></span></li>
+  <li value="15"><b>Faces opens empty</b> with "Choose a Sim".
+    <span class="rec"><b>It opens on the last Sim you looked at, or the first in the household that's up next.</b></span></li>
+</ol>
+
+<h2>Legacy and goals</h2>
+<ol class="items">
+  <li value="16"><b>A Sim's first goal quietly starts a "Custom" challenge</b> for their household; from then on
+    "＋ Challenge" and Start one leave that household out, and ending the Custom challenge hides the goals. Today shows
+    "Your challenge: Score 0" for a household that only has goals. <span class="tag bug">bug</span>
+    <span class="rec"><b>Goals stay with the Sim on their own; starting a Legacy Challenge later takes them in.</b></span></li>
+  <li value="17"><b>Legacy is hard to find:</b> Challenges doesn't say "legacy", and the founder is chosen in three places
+    with Help and the column tips pointing at different ones.
+    <span class="rec"><b>"Legacy &amp; challenges" in the side bar (see item 2), and the founder chosen in one place,
+    with the others linking to it.</b></span></li>
+</ol>
+
+<h2>Crashes, custom content and backups</h2>
+<ol class="items">
+  <li value="18"><b>Game stability</b> starts a full Downloads check and shows nothing until it ends, then puts memory and
+    graphics before the last crash; Today's crash card opens at the top, not at the crash.
+    <span class="rec"><b>Its own window, shown straight away with the last crash at the top and a "Check Downloads"
+    button.</b></span></li>
+  <li value="19"><b>Find the troublemaker can't be found from a crash</b> (only a hint mid-way down the Downloads check),
+    and between rounds nothing outside that check says half your Downloads are set aside.
+    <span class="rec"><b>Rename it "Find the problem file", add "Find which one…" beside Set aside in Game stability,
+    and a line on Today while a round waits.</b></span></li>
+  <li value="20"><b>The Downloads check</b> opens with a question (keep a copy?) and stability rows before any results,
+    explains "Set aside" only at the very bottom, and hides the report behind a progress bar after every Set aside or
+    Undo. The Undo on a Set aside message undoes every change, not just that one, though it reads "Set aside 1 file ·
+    Undo".
+    <span class="rec"><b>Results first; one line under the first Set aside saying what it does; the report stays with a
+    slim "Checking again…" line; a message's Undo takes back only that step.</b></span></li>
+  <li value="21"><b>Updating a mod is invisible</b> until a file is linked through ⋯ → Where's it from?.
+    <span class="rec"><b>A "Check for updates" line at the top saying how many files are linked and how to link
+    more.</b></span></li>
+  <li value="22"><b>"Game folder" means two folders</b> (the install in "Game mods", the save folder elsewhere).
+    <span class="rec"><b>"The game's program folder" for the install, everywhere.</b></span></li>
+  <li value="23"><b>Going back to a backup is hard to find:</b> Versions &amp; backups opens on Versions offering Back
+    up, New version and Fresh start, and its explanation is at the bottom.
+    <span class="rec"><b>A fourth choice "Go back to a backup", opening the Backups tab at the newest; the explanation
+    at the top.</b></span></li>
+</ol>
+
+<h2>Studio: keeping your work safe</h2>
+<ol class="items">
+  <li value="24"><b>Photo Sim window:</b> adding a side photo (which it suggests) or changing Age or Sex makes the face
+    again and quietly resets the hair, clothes, colours and sliders; once the face is made nothing says what to do
+    next; after saving, Save is still the main button.
+    <span class="rec"><b>Keep your choices and remake only the face; then "Made. If you have a photo from the side, add
+    it now. Then choose their hair and clothes, and Save."; once saved, Put in the game becomes the main
+    button.</b></span></li>
+  <li value="25"><b>Scene:</b> it always reopens the last scene, so new Sims go into an old one; "Back to the last one"
+    lasts about 4 seconds, then an unsaved scene is gone; Add… is inside a menu called "In the scene".
+    <span class="rec"><b>"New scene" in File and on the "Your last scene" message; an unsaved scene kept at the top of
+    Open a scene ("Unsaved scene, 20 Dec, 14:05"); an Add… button of its own.</b></span></li>
+  <li value="26"><b>Make for the game keeps nothing until it's in the game,</b> and the first warning is the browser's
+    plain "127.0.0.1 says" box on leaving. Studio uses that box in nine places.
+    <span class="rec"><b>Drafts kept with a "Carry on" list, as the Lot maker does; the tracker's own dialog everywhere
+    in Studio, with buttons that say what they do.</b></span></li>
+  <li value="27"><b>Undo for something Studio made</b> is in five places, takes it out of the game at once with no
+    question and no way back, and for a skin tone doesn't say which Sims wear or carry it.
+    <span class="rec"><b>Changes to your game is the one place (the others link to it); a message with "Put it back"
+    after Undo; skin tones list their Sims as eye colours do.</b></span></li>
+</ol>
+
+<h2>Studio: Scene</h2>
+<ol class="items">
+  <li value="28"><b>A household added in Scene arrives scattered,</b> with only two of them selected.
+    <span class="rec"><b>Everyone selected and lined up as a family, with Arrange them open.</b></span></li>
+  <li value="29"><b>Recording a video is behind "Save picture",</b> which opens on A picture even right after copying a
+    dance.
+    <span class="rec"><b>"Save picture or video", opening on A video when the timeline has movement; "Press Play to watch
+    it" after a copy.</b></span></li>
+  <li value="30"><b>Music videos are hard to find:</b> players look in the video editor, which can't make one; Scene's
+    "Copy from a video" only shows a message on an empty scene; what shapes the video is explained at the last step;
+    the music video maker always uses the whole song.
+    <span class="rec"><b>"Make a music video…" in the video editor; Scene's button renamed "Dance from a video"; the
+    camera, setting and dancers explained up front; the scene kept with the project; a line saying to trim the song in
+    Videos.</b></span></li>
+  <li value="31"><b>Copying a dance asks about fifteen questions before Use.</b>
+    <span class="rec"><b>The usual ones shown, the rest under "More choices".</b></span></li>
+  <li value="32"><b>Scene's Setting list</b> opens file choosers as you arrow through it.
+    <span class="rec"><b>"Your own picture…" and the other "…" items become buttons under the list.</b></span></li>
+</ol>
+
+<h2>Studio: making things</h2>
+<ol class="items">
+  <li value="33"><b>Check and Put side by side at equal weight</b> in Make for the game and the Lot maker, so new players
+    take Check for a step they must do; the Lot maker's pair sits below the fold.
+    <span class="rec"><b>Put is the main button and Check a quieter "Check only", in both; the Lot maker's move to its
+    top bar.</b></span></li>
+  <li value="34"><b>Make for the game shows every way to change an item at once,</b> and two things are both called
+    "Start from" (its "A photo" tab working the other way round).
+    <span class="rec"><b>The second becomes "Base it on"; the rarer changes fold under "More".</b></span></li>
+  <li value="35"><b>The Lot maker:</b> every start's tools show at once (nine sections on the left for an empty lot); a
+    floor plan's picture and scale aren't kept with the lot; after Put in the lot bin nothing says how to get it out
+    in the game; "From a real building" wants coordinates; "Later" cards here and in Make for the game look
+    unfinished.
+    <span class="rec"><b>Plan, photo and scan tools under "Bring in a plan, photo or scan", family and Sims2Pack
+    folded; picture and scale kept; "In the game: neighbourhood view, Lots and houses, then place it" after Put; an
+    address or postcode accepted; the Later cards removed, with a visible "Open a friend's lot…" button.</b></span>
+    <span class="from">(Replaces the earlier "press Ctrl+O" line.)</span></li>
+  <li value="36"><b>The video editor:</b> "Make the video" ends on "Made" though the file isn't saved yet; the top bar's
+    "saved" means the project; opening Videos also opens Scene behind it, so you wait about a minute on a blank screen
+    with no Close, then Scene's "Your last scene" message shows over the editor; Scene's "Record the video" does the
+    same job another way, and three things are called "timeline".
+    <span class="rec"><b>It saves as soon as it's made; "kept" for the project; the editor opens on its own; Scene
+    records clips and the editor makes finished videos; only Scene's track is called the timeline.</b></span></li>
+</ol>
+
+<h2>Keyboard and screen readers</h2>
+<ol class="items">
+  <li value="37"><b>Make for the game</b> loses the keyboard's place after every button (the Lot maker no longer does:
+    fixed with the editing bugs below).
+    <span class="rec"><b>Focus stays on the same control, as the tracker and the Lot maker now do.</b></span></li>
+  <li value="38"><b>Family tree cards</b> are buttons with buttons inside, which screen readers can't reach.
+    <span class="rec"><b>The name is the button and the card a group.</b></span></li>
+</ol>
+
+<h2>Editing controls</h2>
+<p>From using the Lot maker, Make for the game and the video editor by hand, and four reviews of the code behind every
+editing control (21 Dec). The plain bugs found are being fixed now (listed at the end); these are the choices.</p>
+<ol class="items">
+  <li value="39"><b>The Lot maker can't pick up anything once it's placed.</b> Erase takes the tile's floor, everything
+    on it and all four walls round it, so removing one door or one wrong wall means redrawing the room. A roof only goes
+    if you drag round all of it; doors and windows can't be flipped.
+    <span class="rec"><b>A Select tool: click a thing, door, window or roof, drag to move it, R to turn or flip it, Delete
+    to remove it, and drag a room's edge to resize it. Erase takes only the nearest single thing under the pointer
+    (thing, then door or window, then wall, then floor); dragging still erases an area. The same keys as Scene
+    (item 45).</b></span></li>
+  <li value="40"><b>The Lot maker doesn't show what a click will do.</b> No outline until you press, no size while you
+    drag, a thing's facing only in words, and the preview stays blue even when the room will be refused.
+    A room dragged one tile into the street is refused outright.
+    <span class="rec"><b>A preview that follows the pointer (the room with its size, "4 × 3 tiles", the thing and its
+    facing, the room Paint will fill), red with the reason when it won't be allowed; drags clipped to the part you can
+    build on instead of refused.</b></span></li>
+  <li value="41"><b>The Lot maker's plan has no zoom.</b> On a 1024 × 768 screen a 6 × 6 lot draws tiles about 7 px
+    wide. The plan also jumps down the page when a tool's options appear above it.
+    <span class="rec"><b>Wheel zoom round the pointer, Space or middle-button drag to pan, and a Fit button; tool options
+    in a bar that doesn't push the plan.</b></span></li>
+  <li value="42"><b>Choosing walls, floors and things.</b> The Walls list is 1,501 names in one alphabetical drop-down,
+    Floors 657, with no pictures, groups or search. Things use the game's internal names ("Door colonial insidearch").
+    <span class="rec"><b>A picker with a search box, the game's own groups (wallpaper, paint, panelling, tile, brick…)
+    and a small picture of each; things listed by their Buy mode names.</b></span></li>
+  <li value="43"><b>The Lot maker's smaller gaps:</b> Paint always changes both walls and floor; the plan can only be
+    drawn with a mouse, and there are no keys for the tools or storeys; Undo doesn't cover a size change, Build it or
+    moving the plan picture; clicks while it's busy are ignored without a word.
+    <span class="rec"><b>"Walls and floor / Walls only / Floor only" with Paint; arrow keys move a tile cursor and Enter
+    starts and ends a room or wall; tool keys shown in each button's tip and Page Up/Down for storeys; those steps in
+    Undo; "Wait for the check to finish".</b></span></li>
+  <li value="44"><b>Scene: you can't see or easily pick what you're working on.</b> Furniture and groups show no sign of
+    being selected; a click picks the nearest Sim within a wide radius, so a chair beside a Sim can't be clicked; moved
+    things drift from under the pointer when the camera is low.
+    <span class="rec"><b>An outline on whatever is selected; a click picks what's under the pointer; moving follows the
+    floor under the pointer.</b></span></li>
+  <li value="45"><b>Scene's missing everyday editing:</b> no keyboard nudge or turn, no raising, no snapping, no
+    duplicate, no select all, Shift-click or box select, no right-click menu; poses on the timeline can't be clicked or
+    stepped to; a double-click on empty floor moves the whole scene.
+    <span class="rec"><b>Arrows nudge, R turns, Page Up/Down raise; snapping to tiles with Alt to move freely; Ctrl+D,
+    Ctrl+A, Shift-click and box select; a right-click menu with the same actions; timeline poses as markers you can click
+    and drag; double-click on the floor does nothing.</b></span></li>
+  <li value="46"><b>Scene's keys:</b> Shift and Ctrl mean different things on handles, rings and the picture; the keys
+    card leaves out the mouse and several keys; on a touch screen one finger near a Sim moves them.
+    <span class="rec"><b>One meaning each (Shift = finer, Ctrl = add to the selection), a complete keys card, and one
+    finger always turns the view.</b></span></li>
+  <li value="47"><b>Make for the game: choosing what to start from</b> is 400 text cards with no pictures, the game's
+    internal names ("B and collar suit, african") and a separate card for every age, with a Find box but no way to
+    narrow by age or kind.
+    <span class="rec"><b>A picture on each card, one card per item with its ages inside, and Age and Kind filters beside
+    Find.</b></span></li>
+  <li value="48"><b>Make for the game's colours.</b> An item opens already in the last colour you used (blue, the first
+    time), not its own; the preview only changes once the colour picker closes; there's no box to type a colour, no
+    way back to the game's colour, no before-and-after and only one remembered colour.
+    <span class="rec"><b>Open on the item's own colours; the preview follows the picker as you move it; a colour code
+    box beside each colour; "Back to the game's colour" and a hold-to-compare button; the last eight colours as
+    swatches. The video editor's titles get the same colour picker.</b></span></li>
+  <li value="49"><b>Make for the game's sliders and placing:</b> sliders show no number and can't be reset; a picture
+    can only be placed with sliders; the 3D preview slows down once a picture is on.
+    <span class="rec"><b>A number beside every slider and double-click to reset, in every Studio tool; drag and wheel to
+    place a picture in the flat view, with Fit and Fill; a faster preview while dragging.</b></span></li>
+  <li value="50"><b>The video editor's editing.</b> Nothing snaps; titles and music stay at their times when a clip
+    before them is trimmed or moved, so captions end up over the wrong person; one selection at a time; no keys for
+    trimming; zoom is a slider only; very short clips can only be trimmed, not moved; Split may cut a clip other than
+    the one selected without saying.
+    <span class="rec"><b>Snap to the red line and clip edges (Alt to move freely); titles stay with the clip under them;
+    Shift-click to select several; [ and ] trim to the red line; Ctrl+wheel zoom and a "Whole video" button; handles
+    hidden on very short clips; "Split 'Party' at 0:12.3".</b></span></li>
+  <li value="51"><b>Esc, Enter, Undo and reordering work differently in different places.</b> Esc in edit boxes
+    behaves five ways (on a game folder name it saves the half-typed name and closes the window; in Studio it just
+    leaves the box); in Scene and the Lot maker one Esc too many closes the whole window; some undoable actions also ask
+    first and one that can't be undone doesn't; Rotation, the table and Today reorder three different ways.
+    <span class="rec"><b>One rule everywhere: Esc in a box puts back the saved text and leaves it; Esc in a Studio
+    window steps back (cancel, then deselect) and never closes it, Close stays on its ×; in the tracker's side panels a
+    second Esc closes as now; Enter saves. Actions you can undo get Undo only, ones you can't get a question. Alt+↑/↓
+    reorders everywhere.</b></span></li>
+  <li value="52"><b>Every 3D view has its own controls.</b> Faces, Scene, the map, Make for the game's preview and the
+    Lot maker's 3D view turn, zoom and reset in different ways; the Lot maker's only spins and has no keys at all, and
+    Make for the game's can't zoom or tilt.
+    <span class="rec"><b>The same everywhere: drag to turn and tilt, wheel and + − to zoom by one step, arrows to turn,
+    Home to reset and F to fit, with a one-line key hint under each view.</b></span></li>
+</ol>
+
+<h2>How this list was put together</h2>
+<ul>
+  <li><b>Merged:</b> the side bar, its icons, the neighbourhood name and Faces' group (1); Help's Open buttons and its
+    out-of-date text (4); one Guide button and the Studio page (6); the two Live items (8); Today's health, its order
+    and Arrange (10); Game stability "straight away" and "crash first" (18); the Downloads check's order, its re-check
+    and the Set aside message's Undo (20); the photo window's reset and its next step (24); Scene's last scene, unsaved
+    scene and Add (25); Studio's yes/no boxes and Make for the game's drafts (26); the three Undo items (27); the music
+    video's whole song (30); Check and Put in both tools (33); the Lot maker's four items and the Later cards (35); the
+    video editor's two items and its wait behind Scene (36); drawing the Lot maker's plan by keyboard (43); Esc in
+    Scene, Esc in the Lot maker and the Esc rule for edit boxes (51); the 3D view controls from Faces, Scene, the map,
+    Make for the game and the Lot maker (52).</li>
+  <li><b>Rewritten after 8.36 and the 21 Dec fixes:</b> the table columns (13: new copies already hide them, so the fix
+    is an offer for older copies); "Plan for their next turn" (14: one name for button, card and fold); keyboard focus
+    (37: done in the tracker and the Lot maker, so Make for the game only); the Lot maker's preview (40: Turn and R now
+    say which way a thing faces, so only the picture is missing).</li>
+  <li><b>Already fixed, so not listed:</b> about 150 small fixes in 8.36; the Lot maker's floor plan steps and seven
+    out-of-date hints; and about 50 editing control bugs found on 21 Dec, each with a check: keys in a Studio window reaching
+    the tracker behind (R in the Lot maker opened Rotation, Ctrl+Z also clicked the page's Undo), the Lot maker's
+    Ctrl+Z not working after a click on the plan, undone or cleared lots coming back, big things overlapping walls,
+    Scene moving things on a slightly shaky click, sideways scrolls zooming, Delete ignoring lot things and locks,
+    Make for the game's See-through slider working backwards, video clips' ends that couldn't be dragged, double Undo
+    from a double-click, and more. On main, out with the next release.</li>
+  <li><b>Not fixed:</b> in the music video maker the same dancer can be cast twice; telling performers apart needs
+    look-matching and tuning, so it waits for a choice.</li>
+  <li><b>Choices that depend on each other:</b> 2 and 17 (Legacy in the side bar), 36 and 30 (the editor making music videos), 4 and 1/7 (Help and tour wording
+    follows the side bar and Start here), 18 and 19 (Find the problem file sits in Game stability).</li>
+</ul>
+</main>
+</body>
+</html>

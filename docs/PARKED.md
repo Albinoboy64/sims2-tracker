@@ -470,6 +470,19 @@ Run it again when that code next changes.
   objects package (not sure, so not offered). Two modular stairs in Base lot 12 lose a leftover part, but stairs aren't
   offered. place_things gives new ids above every record's id, so it never lands on a leftover.
 
+## Interface changes (owner chose "all as recommended", 21 Dec 2026)
+
+The 52 items from the four interface reviews of 20-21 Dec (every screen, every function, a first-time player's view
+and the editing controls) are in `docs/interface-choices/interface-changes-21-dec.html`, each with its
+recommendation. The owner chose all 52 as recommended. They're built in batches, a release after each, item 16 (a
+bug) first. Choices that depend on each other are built together: 2 with 17, 30 with 36, 18 with 19, and 4 after
+1 and 7.
+
+Done: none yet. Still to do: 1-52.
+
+Not in the list and still waiting for a choice: in the music video maker the same dancer can be cast twice (telling
+performers apart needs look-matching and tuning).
+
 ## Small tidy-ups
 
 Left from the Phase 7 audit (20 Dec 2026): each was checked against the code, and none can damage the game or a save
