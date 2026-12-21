@@ -22,7 +22,7 @@ const TOURS = {
     {at: "#grid .simlink", title: "A Sim's menu", text: "Right-click a Sim's row, or press <b>Shift+F10</b> on it, to open their page, rate their looks, mark the heir, add a note or open their household."},
     {at: '#grid th[data-col="looks"]', title: "Looks", text: "Your own rating: 💖 pretty or 👎 ugly, one click (click again to clear). It stays in the tracker; the game never sees it."},
     {at: "#viewMenu", title: "Views", text: "Ready-made views (My households, Single townies, Heirs) and your own: who's listed, the columns, the sort and the search, in one click."},
-    {at: "#showMenu", title: "Show and Columns", text: "<b>Show</b> chooses who's listed: Family Bin households, townies, Sims who died or left. <b>Columns</b> chooses what's shown, from skills to hidden abilities."}]},
+    {at: "#showMenu", title: "Who's listed and Columns", text: "<b>Who's listed</b> chooses who's shown: Family Bin households, townies, Sims who died or left. <b>Columns</b> chooses what's shown, from skills to hidden abilities."}]},
   sim: {icon: "person", title: "A Sim's page", about: "Everything about one Sim: overview, relationships, notes and history", steps: [
     {go: () => { const s = firstSim(); if (s) openPanel({kind: "sim", guid: s.guid, tab: "overview"}); }, at: "#dHead", title: "A Sim's page", text: "Click any Sim's name to open their page. Click their face to see them at every life stage."},
     {at: "#dActions", title: "Quick actions", text: "Rate their looks, mark them as their generation's <b>👑 Heir</b>, find them a partner or open their household. <b>Family tree</b> is on the same row, and <b>⋯</b> has Similar faces and missing custom content."},

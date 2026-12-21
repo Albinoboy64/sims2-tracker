@@ -1501,6 +1501,11 @@ tr:hover .lk, .lk:focus-visible { opacity: .85; }
 .hh-add { border: 0; background: none; color: var(--muted); font: inherit; font-size: .8125rem; margin-left: 10px; padding: 2px 6px;
   min-height: 24px; border-radius: var(--r-sm); cursor: pointer; }
 tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
+/* (8.37, item 13) a household row's ＋ Challenge and ＋ Household note show on pointing or keyboard focus, so rows
+   don't all repeat them; on touch screens (no hover) they always show */
+@media (hover: hover) {
+  #grid tr.hh:not(:hover):not(:focus-within) .hh-add, #grid tr.hh:not(:hover):not(:focus-within) .note-btn.add { opacity: 0; }
+}
 .hh-add:hover { background: var(--accent-soft); color: var(--accent-strong); }
 #grid tr.hh > th { text-align: left; }
 #grid tr.hh.playing > * { background: color-mix(in srgb, var(--accent) 22%, var(--hh)); }
@@ -1730,18 +1735,17 @@ body.today-page.panel-open .app-main { margin-right: 0; visibility: hidden; }
 .today-steps li { margin: 4px 0; }
 .today-count { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0; }
 .since-list { margin: 4px 0; padding-left: 18px; }
+.since-sub { margin: 8px 0 2px; font-size: .9rem; }
 .since-list li { margin: 3px 0; }
-.health-sum { display: flex; gap: 12px; flex-wrap: wrap; align-items: baseline; }
-.health-sum b { font-size: 1.05rem; }
-.health-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 10px 0; }
-.health-part { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 8px 10px; border: 1px solid var(--line); border-left-width: 4px;
-  border-radius: var(--radius-sm, 6px); background: var(--panel); color: inherit; font: inherit; cursor: pointer; }
-.health-part:hover { background: var(--hover, var(--accent-soft)); }
-.health-part span { color: var(--muted); font-size: .85rem; }
-.health-part.ok { border-left-color: var(--accent); }
-.health-part.look { border-left-color: var(--warn); }
-.health-part.bad { border-left-color: var(--danger); }
-.health-part.none { border-left-style: dashed; }
+.health-lines { list-style: none; margin: 6px 0 10px; padding: 0; }
+.health-line { display: flex; align-items: baseline; gap: 6px; width: 100%; text-align: left; padding: 3px 4px; border: 0; border-radius: var(--radius-sm, 6px);
+  background: none; color: inherit; font: inherit; cursor: pointer; }
+.health-line:hover { background: var(--hover, var(--accent-soft)); }
+.health-line .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; align-self: center; border: 1px solid transparent; }
+.health-line.ok .dot { background: var(--accent); }
+.health-line.look .dot { background: var(--warn); }
+.health-line.bad .dot { background: var(--danger); }
+.health-line.none .dot { border: 1px dashed var(--muted); }
 .health-strip { display: grid; grid-template-columns: 124px repeat(var(--cols), minmax(10px, 1fr)); gap: 3px; align-items: center; font-size: .75rem; max-width: 760px; }
 .health-strip .rn { color: var(--muted); white-space: nowrap; }
 .health-strip .d { color: var(--muted); text-align: center; font-size: .7rem; white-space: nowrap; overflow: visible; }
@@ -1753,7 +1757,6 @@ body.today-page.panel-open .app-main { margin-right: 0; visibility: hidden; }
 .health-strip .c.bad, .health-key .c.bad { background: var(--danger); border-color: var(--danger); }
 .health-strip .c.none, .health-key .c.none { background: transparent; border-style: dashed; border-color: var(--muted); }
 .health-key { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; }
-.rail-score { display: block; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--muted); font-size: .72rem; }
 .rail-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); margin-left: auto; flex: none; }
 .treeview, .fullview { left: var(--rail-w); top: var(--top-h); }   /* (7.64) under the top bar: Settings and Help stay in reach */
 .drawer { top: var(--top-h); }   /* (7.64: on every width, not only wide screens) */

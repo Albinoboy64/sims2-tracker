@@ -90,7 +90,7 @@ if (COL_ADDED_OFF.some(k => !(store.get("colAddedOff", []) || []).includes(k))) 
   store.set("colAddedOff", COL_ADDED_OFF);
 }
 const colHidden = () => new Set((store.get("colHide", []) || []).filter(k => k !== "first"));
-/* A small dot on "Show" when anything other than the usual view is switched on. */
+/* A small dot on "Who's listed" when anything other than the usual view is switched on. */
 const SHOW_DEFAULTS = {showFaces: true, showBin: true, showTownies: false, showDead: false, showGone: false, hideUgly: false, showAsp: false, showSkills: false, showPers: false, showMore: false, showInterests: false, showHobbies: false, showTalents: false, showHidden: false};
 const colsMoved = () => (store.get("colOrder", null) || []).length > 0;
 const colsUsual = () => { const h = store.get("colHide", []) || []; return h.length === COL_SUGGEST_HIDE.length && COL_SUGGEST_HIDE.every(k => h.includes(k)); };
@@ -309,7 +309,7 @@ function renderHoods() {
 }
 /* The areas attached to the neighbourhood shown (University, Downtown...), listed under it in the switcher. They
    share its save and its Sims, so the neighbourhood stays chosen: an area with households narrows the table to
-   them (the Show menu's "Where they live"), one without opens its map. Hidden areas (hobby lots, the magic realm)
+   them (the Who's listed menu's "Where they live"), one without opens its map. Hidden areas (hobby lots, the magic realm)
    are only listed when someone lives there or the game is there now. */
 const WHERE_OF = kind => ["secret", "magic", "other"].includes(kind) ? "hidden" : kind;
 function areaList() {
@@ -734,7 +734,7 @@ async function refresh(force) {
     } catch (err) { console.error(err); toast("Couldn't show part of the page: something in this save looked unexpected. Try again, or switch neighbourhood.", true); }
     if (first || newSave) setTimeout(loadHealth, newSave ? 3000 : 0);
     if (first || newSave) loadChallenges();
-    healthRail();   // (Phase 5) Look after's "3 of 4 clear", asked again after each save
+    healthRail();   // (Phase 5) Look after's dots, asked again after each save
     if (first || newSave) { const hk = current; setTimeout(() => { if (current === hk) healthLineLoad(hk).catch(() => {}); }, newSave ? 3500 : 800); }
     renderOffNote();
     if (first) loadModsNote();
@@ -801,7 +801,7 @@ function setStatus() {
   $("#dot").className = "dot" + (live ? "" : " idle");
   const saved = new Date(data.stamp * 1000).toDateString() === new Date().toDateString() ? clock(data.stamp) : when(data.stamp);
   // the words that change rarely are announced (#status is a live region); clocks and times sit beside it (#stClock)
-  $("#status").innerHTML = live ? `${gameOpen ? (playingNow ? (playingNow.where === "lot" ? `Playing now: <button class="btn link st-live" data-open-live title="See everyone on the lot, live">${playingLotText(false)}</button>` : "Playing now: in the neighbourhood view") : "Game running<span class=\"st-more\"> · tracker resting</span>") : "Up to date"}`
+  $("#status").innerHTML = live ? `${gameOpen ? (playingNow ? (playingNow.where === "lot" ? `Playing now: <button class="btn link st-live" data-open-live title="See everyone on the lot, live">${playingLotText(false)}</button>` : "Playing now: in the neighbourhood view") : "Game running<span class=\"st-more\"> · the tracker waits until you save</span>") : "Up to date"}`
     : `Not in your game folder`;
   $("#stClock").innerHTML = live ? `${gameOpen && playingNow ? `${playingNow.where === "lot" ? playingClock() : ""} · since ${esc(clock(playingNow.since))}` : ""} · last save ${esc(saved)}`
     : ` · copy from ${esc(when(data.stamp))}`;   // the rest is in the tooltip on narrow windows

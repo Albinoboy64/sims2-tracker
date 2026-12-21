@@ -697,7 +697,7 @@ function renderFamilyPanel() {
     + (head ? `<button class="btn small" data-act="tree" data-guid="${head.guid}">Family tree</button>` : "")
     + (!f.household ? "" : c ? `<button class="btn small" data-chal="${c.id}" title="${esc(chalName(c))}: open it">Challenge</button>`
       : `<button class="btn small" data-chal-start="${f.id}" title="Legacy Core, Advanced Legacy or your own rules, scored from your saves">Start a challenge</button>`)
-    + (f.household && f.lot ? `<button class="btn small" data-fam-plan title="Wants and plans for this household's next turn">Plan for their next turn</button>` : "")
+    + (f.household && f.lot ? `<button class="btn small" data-fam-plan title="Wants and plans for this household's next turn">Their next turn</button>` : "")
     + (f.lot ? `<button class="btn small" data-map-lot="${f.lot}">Show on map</button>` : "")
     + `<button class="btn small" type="button" data-storybook="${f.id}" title="Their story as a book to print, saved as a PDF">Story book</button>`;
   const fpics = (data.pictures || []).filter(p => p.family === f.id);
@@ -712,7 +712,7 @@ function renderFamilyPanel() {
       + (notesFor(m.guid).length ? `<span class="count" title="Notes">${ic("note")} ${notesFor(m.guid).length}</span>` : "") + `</div>`).join("") || `<p class="hint">No members.</p>`}</div>`
       + (petsOf(f).length ? `<h3 class="sec">Pets</h3><ul class="pets">${petsOf(f).map(p => `<li>${petLine(p)}</li>`).join("")}</ul>` : "")
       + challengeLine(f) + familyPromoHtml(f) + familyBabiesHtml(members)
-      + (f.household && f.lot ? `<details class="fold" id="famPlan"><summary>Wants and plans</summary>${sessionPlanHtml(f)}${nextWantsHtml(f)}</details>` : "")
+      + (f.household && f.lot ? `<details class="fold" id="famPlan"><summary>Their next turn</summary>${sessionPlanHtml(f)}${nextWantsHtml(f)}</details>` : "")
       + `<details class="fold" id="turnFold" hidden><summary>Last turn</summary><div id="turnBox"></div></details>`
       + `<details class="fold" id="awayFold" hidden><summary>While you were away</summary><div id="awayBox"></div></details>`;
     loadAway(f);

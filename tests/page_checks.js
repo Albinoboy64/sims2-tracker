@@ -570,12 +570,18 @@
       ok(!q("#heirChk") && !/Latest note/.test(q("#dBody").textContent), "the Heir tick box or Latest note is still on Overview");
       ok(q(".d-chips")?.textContent.includes(s.age), "the life stage chip is missing");
       ok(q("#dActions [data-lookalikes]") && q("#dActions [data-act='tree']"), "Similar faces or Family tree went missing from the ⋯ menu");
-      const was = isHeir(s);
-      q("#dActions [data-heir]").click();
-      await until(() => isHeir(s) !== was, "the Heir button");
-      await until(() => q("#dActions [data-heir]")?.getAttribute("aria-pressed") === String(!was), "the Heir button pressed");
-      q("#dActions [data-heir]").click();
-      await until(() => isHeir(s) === was, "the Heir button again");
+      const was = isHeir(s), prefs = data.prefs;
+      try {
+        if (!hasLegacy()) {   // (8.37, item 14) no legacy yet: no 👑 Heir button
+          ok(!q("#dActions [data-heir]"), "👑 Heir offered without a legacy");
+          data.prefs = {...(prefs || {}), legacy_founder: s.guid}; renderPanel();
+        }
+        q("#dActions [data-heir]").click();
+        await until(() => isHeir(s) !== was, "the Heir button");
+        await until(() => q("#dActions [data-heir]")?.getAttribute("aria-pressed") === String(!was), "the Heir button pressed");
+        q("#dActions [data-heir]").click();
+        await until(() => isHeir(s) === was, "the Heir button again");
+      } finally { data.prefs = prefs; }
       eq(goalProgress({career: "Medical", level: 6}, {kind: "career_level", career: "Medical", level: 10}).pct, 60, "career level progress");
       eq(goalProgress({funds: 25000}, {kind: "funds", amount: 100000}).text, `${money(25000)} of ${money(100000)}`, "funds progress");
       eq(goalProgress({age: "Teen"}, {kind: "age", age: "Adult"}).pct, Math.round(100 * 3 / 5), "life stage progress");
@@ -4065,15 +4071,15 @@
         await until(() => q("#dBody .today-grid"), "Today drawn");
         ok(document.body.classList.contains("today-page") && q("#drawer").getAttribute("aria-modal") === "false", "Today fills the main area and isn't a dialog");
         ok(q("#drawer").getBoundingClientRect().left <= q("#rail").getBoundingClientRect().right + 1, "beside the side bar");
-        q("#dActions [data-today-arrange]").click();
+        q("#dHead [data-today-arrange]").click();
         await until(() => q("#dBody .today-grid.arranging"), "arranging");
-        eq(qa("#dBody .arranging [data-part]").map(x => x.dataset.part).slice(0, 4), ["crash", "playing", "health", "backup"], "the usual order");
+        eq(qa("#dBody .arranging [data-part]").map(x => x.dataset.part).slice(0, 4), ["crash", "playing", "up", "health"], "the usual order (8.37: Up next before health)");
         ok(q('#dBody [data-part="crash"]').textContent.includes("Can't be hidden"), "the crash card can't be hidden");
-        q('#dBody [data-today-move="health"][data-d="-1"]').click();
-        ok(todayOrder().indexOf("health") < todayOrder().indexOf("playing"), "health moved above Playing now");
-        ok(document.activeElement?.matches('[data-today-move="health"]'), "the keyboard stays on the part's button");
+        q('#dBody [data-today-move="up"][data-d="-1"]').click();
+        ok(todayOrder().indexOf("up") < todayOrder().indexOf("playing"), "Up next moved above Playing now");
+        ok(document.activeElement?.matches('[data-today-move="up"]'), "the keyboard stays on the part's button");
         document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowDown", altKey: true, bubbles: true}));
-        ok(todayOrder().indexOf("health") > todayOrder().indexOf("playing"), "Alt+↓ moves it back down");
+        ok(todayOrder().indexOf("up") > todayOrder().indexOf("playing"), "Alt+↓ moves it back down");
         q('#dBody [data-today-hide="bdays"]').click();
         ok(todayHidden().has("bdays") && q('#dBody [data-today-show="bdays"]'), "Birthdays hidden, with Show again");
         q("#dBody [data-today-usual]").click();
@@ -4093,18 +4099,56 @@
       try {
         openPanel({kind: "today"});
         await until(() => q("#todayHealth .health-strip"), "the health card with its strip");
-        eq(q("#todayHealth .health-sum b").textContent, "2 of 4 clear", "a Sim twice and files to look at; no crash; memory fine");
-        eq(qa("#todayHealth .health-part").map(b => b.className.split(" ").pop()), ["look", "look", "ok", "ok"], "each part's state");
+        ok(!/ of \d clear/.test(q("#todayHealth").textContent), "a score on the health card (item 10: no score anywhere)");
+        eq(qa("#todayHealth .health-line").map(b => b.className.split(" ").pop()), ["look", "look", "ok", "ok"], "each check's state");
+        eq(q("#todayHealth .health-line").textContent.replace(/\s+\(.*\)$/, ""), "Save check: 1 thing to look at", "one line per check, in words");
         ok(q("#todayHealth .health-strip").getAttribute("aria-label").includes("Game memory: clear at 2 of 3 saves"), "the strip in words");
         eq(qa("#todayHealth .health-strip .c.bad").length, 2, "the crash save and the memory near its limit");
-        ok(/2 of 4 clear/.test(q("#lookHead .rail-score")?.textContent) && /2 of 4 clear/.test(q("#lookHead").parentElement.getAttribute("aria-label")), "Look after's heading");
+        ok(!q("#lookHead .rail-score") && q("#lookHead").parentElement.getAttribute("aria-label") === "Look after", "a score on Look after's heading");
         ok(q("#healthBtn .rail-dot") && q("#ccBtn .rail-dot"), "a dot on the checks with something to look at");
         localStorage.setItem("s2t.healthHidden", JSON.stringify({...hidden, [hk]: ["A Sim has two records"]}));
         renderPanel();
-        await until(() => q("#todayHealth .health-sum b")?.textContent === "3 of 4 clear", "a hidden finding counts as clear");
+        await until(() => q("#todayHealth .health-line")?.classList.contains("ok"), "a hidden finding counts as clear");
+        ok(TODAY_PARTS.findIndex(x => x.id === "up") < TODAY_PARTS.findIndex(x => x.id === "health"), "Up next comes before health (item 10)");
+        ok(q("#dHead [data-today-arrange]") && !q("#dActions [data-today-arrange]"), "Arrange beside the × (item 10)");
         q('#todayHealth [data-health-open="health"]').click();
         await until(() => panel?.kind === "health", "the Save check opens from its part");
       } finally { window.api = real; localStorage.setItem("s2t.healthHidden", JSON.stringify(hidden)); delete healthLines[current]; healthRail(); closePanel(true); }
+    });
+
+    await check("8.37 interface items 11, 12, 13, 15: one Since card, no count on Rotation, quiet row buttons, Faces opens on a Sim", async () => {
+      const keepFaces = store.get("facesLast", {}), keepOffer = store.get("colsOffered", false);
+      try {
+        // 11: Since you last played holds the Sims' part and the made part; there's no Last session part any more
+        ok(!TODAY_PARTS.some(x => x.id === "last") && TODAY_PARTS.find(x => x.id === "since"), "Last session is still its own part");
+        openPanel({kind: "today"});
+        await until(() => q("#dBody .today-grid"), "Today drawn");
+        const since = q("#todaySince");
+        ok(!since || (since.querySelector("#todayLast") && since.querySelector("#todaySinceMade")), "the Since card's two parts");
+        await closeAll();
+        // 12: the birthdays count is on Rotation's Birthdays tab only
+        updateBadges();
+        eq(q("#rotBadge").textContent, "", "a number on the Rotation button");
+        // 13: a household row's ＋ buttons are hidden until pointed at or focused (where there's hover), and Rate looks
+        const add = q("#grid tr.hh .hh-add, #grid tr.hh .note-btn.add");
+        if (add && matchMedia("(hover: hover)").matches) {
+          eq(getComputedStyle(add).opacity, "0", "＋ buttons showing on every household row");
+          add.focus();
+          eq(getComputedStyle(add).opacity, "1", "a ＋ button hidden while it has the keyboard");
+          add.blur();
+        }
+        ok(qa("#grid th").some(th => /Rate looks/.test(th.textContent)) || colHidden().has("looks"), "the Looks heading says Rate looks");
+        store.set("colsOffered", false); colsOfferCheck();
+        ok(colsUsual() || $("#tablebox").scrollWidth <= $("#tablebox").clientWidth + 4 || !q("#colsOffer").hidden, "no offer of the suggested columns on a table wider than the screen");
+        q("#colsOffer [data-cols-offer=no]")?.click();
+        // 15: Faces opens on a Sim, not "Choose a Sim"
+        store.set("facesLast", {});
+        openPanel({kind: "faces"});
+        await until(() => q("#facesA"), "Faces");
+        const nx = famById(rot().up_next);
+        if (nx && nx.members.some(g => f3dAble(simsByGuid().get(g) || {}))) ok(q("#facesA").value, "Faces opened with no Sim chosen");
+        if (q("#facesA").value) eq(store.get("facesLast", {})[current], q("#facesA").value, "the Sim isn't remembered for next time");
+      } finally { store.set("facesLast", keepFaces); store.set("colsOffered", keepOffer); $("#colsOffer").hidden = true; await closeAll(); }
     });
 
     await check("Phase 7: a backup that didn't open shows in Look after", async () => {
@@ -5183,7 +5227,7 @@
         openPanel({kind: "family", id: f.id, tab: "notes"});
         (await until(() => q("#dActions [data-fam-plan]"), "Plan for their next turn")).click();
         await until(() => panel.tab === "members" && q("#famPlan")?.open, "the plan from the Notes tab");
-        eq(q("#dActions [data-fam-plan]").textContent, "Plan for their next turn", "the button's words");
+        eq(q("#dActions [data-fam-plan]").textContent, "Their next turn", "the button's words (8.37, item 14)");
         closePanel(true);
         // A20
         store.set("viewOnly", "heirs"); store.set("sortBy", {col: "age", dir: "up"});

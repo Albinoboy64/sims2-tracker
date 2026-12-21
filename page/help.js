@@ -86,16 +86,16 @@ const HELP = [
       <p>Without this, a skipped household would hold up the round for good.</p>`},
     {id: "turns", t: "How do I keep households in step?", b: `
       <p>Choose how many Sim days each household plays per round on Rotation's <span class="chip">Settings</span> tab, and change it for any one household in its ⋯ menu. Each row shows how far into its turn a household is, and <b>Up next</b> stays on a household until its turn is done.</p>
-      <p>Sims only age while their household is played, so the tracker counts the <b>Sim days</b> each household plays (from the age bars) and warns you when one gets ahead or behind, with how many days to play next time. <span class="chip">Keeping in step</span> also shows the Sim days each household played before the tracker, from old saves you kept.</p>
+      <p>Sims only age while their household is played, so the tracker counts the <b>Sim days</b> each household plays (from the age bars) and warns you when one gets ahead or behind, with how many days to play next time. <span class="chip">Days played</span> also shows the Sim days each household played before the tracker, from old saves you kept.</p>
       <p><b>Play log</b> lists every session: when, for how long in real time, and how many Sim days. The game doesn't record play time, so the tracker measures it while it's running.</p>`},
     {id: "round", t: "How do I set the round number?", b: `
       <p>On Rotation's <span class="chip">Settings</span> tab, type which round this is. Rounds are counted from the first household the tracker saw you play, so set it if you were further along.</p>
       <p><b>In the save</b> looks for “Round 12” or “Rotation 12” in the neighbourhood and household stories, photo albums and captions, and your notes. <b>In a spreadsheet</b> opens <b>Import…</b> with <b>Household order</b> and <b>Round</b> ticked, for your own rotation sheet as .xlsx or .csv. You see what was found and choose what to use. <b>Count from when the tracker started</b> goes back to the tracker's own count.</p>`},
     {id: "away", t: "What about households at university or on holiday?", b: `
       <p>Households living away from home (at a University, Downtown, a shopping district or another attached area) are labelled in the main table, for example <b>At university</b>. On Rotation's <span class="chip">Settings</span> tab, choose whether they stay in the rotation, take turns in a rotation of their own, or are left out while they're away.</p>
-      <p><b>Show ▾ → Where they live</b> lists one area at a time.</p>`},
+      <p><b>Who's listed ▾ → Where they live</b> lists one area at a time.</p>`},
     {id: "nextturn", t: "How do I remember where I left a household?", b: `
-      <p>Open the household's page (click its name). On its <span class="chip">Members</span> tab, under its Sims, are <b>Plan for their next turn</b>, <b>Last turn</b> (what happened the last time you played them) and <b>While you were away</b> (what happened to its Sims while you played other households).</p>
+      <p>Open the household's page (click its name). On its <span class="chip">Members</span> tab, under its Sims, are <b>Their next turn</b>, <b>Last turn</b> (what happened the last time you played them) and <b>While you were away</b> (what happened to its Sims while you played other households).</p>
       <p>The buttons at the top open its rotation choices, the family tree, its challenge, the plan and the map. Notes you write on the household are kept there too.</p>`},
     {id: "timeline", t: "How do I see what changed?", b: `
       <p>Open the <b>Timeline</b> (key N): promotions, birthdays, new partners, deaths, new Sims and money, newest first, grouped by the save they came from (“Saved Today 14:02 · 6 changes”).</p>
@@ -211,8 +211,8 @@ const HELP = [
       <p>Type in the search box above the table (or press <b>/</b>): it finds Sims by name, job, Lifetime Want, turn-on, talent badge, notes and more.</p>
       <p>If nobody listed matches but Sims who aren't listed do (townies, Sims who died or left the save, Family Bin households), it says how many, and <b>Show them</b> lists them.</p>`},
     {id: "views", t: "How do I choose who and what the table shows?", b: `
-      <p><b>Show ▾</b> chooses which Sims are listed (Family Bin households, townies, Sims who died, Sims who left the save) and whether faces show; <b>Columns ▾</b> has a tick for every column. <b>Views ▾</b> keeps a whole set-up: who's listed, the columns, the sort and the search.</p>
-      <p>Views has ready-made ones (My households, Single townies, Heirs, Sims who died, In a challenge, Permanent platinum) and your own. <b>Back to the usual view</b> under Show resets it, and <b>Use the suggested columns</b> under Columns gives a tidy set.</p>`},
+      <p><b>Who's listed ▾</b> chooses which Sims are listed (Family Bin households, townies, Sims who died, Sims who left the save) and whether faces show; <b>Columns ▾</b> has a tick for every column. <b>Views ▾</b> keeps a whole set-up: who's listed, the columns, the sort and the search.</p>
+      <p>Views has ready-made ones (My households, Single townies, Heirs, Sims who died, In a challenge, Permanent platinum) and your own. <b>Back to the usual view</b> under Who's listed resets it, and <b>Use the suggested columns</b> under Columns gives a tidy set.</p>`},
     {id: "sort", t: "How do I sort or move columns?", b: `
       <p>Click a column's heading to sort the Sims in each household by it: again to reverse, a third time for rotation order. Drag a heading to move the column (or select it and use <b>Alt</b> + the arrow keys).</p>
       <p>Households stay in your rotation order. Right-click a heading, or its <b>⋯</b>, to read what the column is, sort, move or hide it. <b>Columns ▾ → Put the columns back in the usual order</b> undoes moves. <b>Settings → Look &amp; comfort → Table rows</b> makes the rows 32, 40 or 48 pixels tall. A small dot marks something that changed in the last save: select it for that Sim's History.</p>`},
@@ -221,7 +221,7 @@ const HELP = [
       <p>The arrow keys move through it, Enter picks, and Esc closes it.</p>`},
     {id: "looks", t: "How do I rate Sims pretty or ugly?", b: `
       <p>Click in the <b>Looks</b> column to rate a Sim <b>💖 pretty</b> or <b>👎 ugly</b> (click again to clear). It's handy for going through townies to find ones you'd like to play with.</p>
-      <p>On a Sim's page, <b>Similar faces</b> lists everyone whose face shape is like theirs, from the 3D faces in your save, so you can rate them all at once. Townies you rated pretty are listed first, ugly ones last, and <b>Show ▾</b> can hide the ugly ones. Ratings stay in the tracker; the game never sees them.</p>`},
+      <p>On a Sim's page, <b>Similar faces</b> lists everyone whose face shape is like theirs, from the 3D faces in your save, so you can rate them all at once. Townies you rated pretty are listed first, ugly ones last, and <b>Who's listed ▾</b> can hide the ugly ones. Ratings stay in the tracker; the game never sees them.</p>`},
     {id: "notes", t: "How do I write notes on a Sim or household?", b: `
       <p>Click <b>＋ Add note</b> in the Notes column, or open the Sim's <span class="chip">Notes</span> tab: write stories, birthdays or plans for the next round, as many as you like. <b>Ctrl+Enter</b> adds the note.</p>
       <p>You can edit or delete notes any time. In a note, <b>Add photos</b> puts album pictures in it.</p>`},

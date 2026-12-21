@@ -451,7 +451,7 @@ function feedHtml(changes, withNames, limit = Infinity) {
   return html;
 }
 /* The Timeline's filters: what kind of change, and which household. */
-const FEED_KINDS = [["all", "All"], ["fam", "Households"], ["life", "Life events"], ["love", "Love"], ["money", "Money"], ["game", "Seen in the game"], ["you", "Your changes"]];
+const FEED_KINDS = [["all", "All"], ["fam", "Whole households"], ["life", "Life events"], ["love", "Love"], ["money", "Money"], ["game", "Seen in the game"], ["you", "Your changes"]];
 function feedKind(c) {
   if (c.source === "game") return "game";
   if (c.source === "you") return "you";
@@ -608,8 +608,8 @@ function updateBadges() {
   railTip("rotBtn", nx ? `Which household to play next: the ${nx.name} household` : "Which household to play next, and how long to play them");
   const soon = upcomingBirthdays().filter(x => x.b.days <= 2).length;
   $("#bdayBadge").textContent = soon || "";
-  $("#rotBadge").textContent = soon || "";
-  $("#rotBadge").title = soon ? `${soon} birthday${soon > 1 ? "s" : ""} in the next 2 days (Birthdays tab)` : "";
+  // (8.37, item 12) the count stays on Rotation's Birthdays tab: on the Rotation button it read as households waiting
+  $("#rotBadge").textContent = ""; $("#rotBadge").title = "";
   $("#bdayBtn").title = soon ? `${soon} Sim${soon > 1 ? "s" : ""} grow${soon > 1 ? "" : "s"} up in the next 2 days` : "Upcoming birthdays in this neighbourhood";
 }
 /* Findings you've said you know about ("I know, hide this"): kept on this computer, per neighbourhood or game folder. */
@@ -771,7 +771,7 @@ function ccGameModsHtml(gm) {
   if (!gm?.install) return "";
   const fix = gm.fix ? `First-Born fix: ${gm.fix === "official" ? "fixed in your game's version" : gm.fix === "manual" ? "you've said it's fixed another way" : FB_NAME[gm.fix] + " found"}`
     : "First-Born fix: not found (see Babies)";
-  return `<section class="cc-group" id="ccGm"><h3>Game mods (in the game folder) <span class="count">${gm.mod_files.length}</span></h3>`
+  return `<section class="cc-group" id="ccGm"><h3>Game mods (in the game's program folder) <span class="count">${gm.mod_files.length}</span></h3>`
     + `<p>Mods that go next to the game's program instead of in Downloads. ${esc(fix)}.</p>`
     + (gm.mod_files.length ? `<ul>${gm.mod_files.map(f => `<li><code>${esc(f.name)}</code>${gmPluginHtml(gm, f.name, "TSBin")} <small class="hint">${esc(when(f.modified))}</small></li>`).join("")}</ul>` : `<p class="hint">None found.</p>`)
     + gmModsFolderHtml(gm)
@@ -784,7 +784,7 @@ function gmPluginHtml(gm, file, where) {
   const p = (gm.plugins || []).find(x => x.file === file && x.where === where);
   if (!p) return "";
   return `: ${esc(p.name)} by ${esc(p.author)}${p.version ? ` (${esc(p.version)})` : " (another version)"}`
-    + (p.status === "other_edition" ? ` <span class="tag warn">made for another edition</span> <small class="hint">⚠ It's ${esc(p.why)} Move it out of the game folder with the game closed.</small>`
+    + (p.status === "other_edition" ? ` <span class="tag warn">made for another edition</span> <small class="hint">⚠ It's ${esc(p.why)} Move it out of the game's program folder with the game closed.</small>`
       : p.status === "extender_has" ? ` <small class="hint">${esc(p.why)}</small>` : "");
 }
 /* Known mod program files in TSBin\mods (where Sims2RPC loads them), which the list above doesn't include. */

@@ -8,7 +8,7 @@ const COLS = [
   ["last", "Last name", "", "The family name on its own (the Name column shows it too)."],
   ["role", "Role", "", "Founder, Heir, Spouse or Spare in your legacy family. Shown once you choose a founder in Family tree → Legacy."],
   ["generation", "Generation", "", "Generation in your legacy family (founder = 1). Shown once you choose a founder in Family tree → Legacy."],
-  ["looks", "Looks", "", "Your own rating of this Sim's looks (tracker only): 💖 pretty or 👎 ugly. Click to rate; click again to clear. On a Sim's page, Similar faces rates everyone with a face like theirs at once."],
+  ["looks", "Rate looks", "", "Your own rating of this Sim's looks (tracker only): 💖 pretty or 👎 ugly. Click to rate; click again to clear. On a Sim's page, Similar faces rates everyone with a face like theirs at once."],
   ["age", "Life stage", "", "From your saved game."],
   ["bday", "Grows up in", "", "Sim days until this Sim's next birthday, from their age bar. Sims only age while their household is being played."],
   ["sim_days", "Age in days", "num", "Sim days old, from the save. Blank where it can't be trusted."],
@@ -89,6 +89,23 @@ function colSuggest() {
   undoToast("Using the suggested columns", () => { store.set("colHide", was); $("#showAsp").checked = wasAsp; store.set("showAsp", wasAsp); showDot(); render(); if ($("#colMenu").open) colMenuDraw(); });
 }
 $("#colSuggest").onclick = colSuggest;
+/* (8.37, item 13) Copies from before 6.85 kept every column, so on a small screen the table needs a sideways scroll.
+   Offered the suggested columns once, when that happens. */
+function colsOfferCheck() {
+  if (store.get("colsOffered", false) || colsUsual() || !$("#colsOffer")) return;
+  const box = $("#tablebox");
+  if (!box || box.scrollWidth <= box.clientWidth + 4) return;
+  store.set("colsOffered", true);
+  $("#colsOffer").innerHTML = `<span><b>The table is wider than your screen.</b> The suggested columns fit a laptop screen; you can switch any back on under Columns.</span>`
+    + `<button class="btn small primary" type="button" data-cols-offer="yes">Use the suggested columns</button><button class="btn small" type="button" data-cols-offer="no">Keep mine</button>`;
+  $("#colsOffer").hidden = false;
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest?.("[data-cols-offer]");
+  if (!b) return;
+  $("#colsOffer").hidden = true; $("#colsOffer").innerHTML = "";
+  if (b.dataset.colsOffer === "yes") colSuggest();
+});
 document.addEventListener("click", e => { if (e.target.closest("[data-try-cols]")) colSuggest(); });
 /* Your own column order (dragged headings), kept in this browser. Columns it doesn't mention (switched
    on later) stay next to the column they usually follow. */
@@ -193,6 +210,11 @@ function moreValue(s, k) {
   return "";
 }
 const isHeir = s => mine(s, "heir") === "Yes";
+/* (8.37, item 14) 👑 Heir is offered once there's a legacy: a founder chosen, a Legacy Challenge running, or an heir
+   already marked. */
+const hasLegacy = () => !!data?.prefs?.legacy_founder || data?.sims?.some(isHeir)
+  || chalList().some(c => c.ended == null && ["core", "advanced"].includes(c.data?.preset));
+const heirOffered = s => !s.dead && !s.gone && (isHeir(s) || hasLegacy());
 /* The owner's choices of 12 Dec 2026, from the save: the aspiration meter named as Live names it (aspWord), and the
    whole age in Sim days (sims2data.sim_days: left out where the save's numbers can't be trusted). */
 const aspSaveText = s => s.asp_save == null || s.dead || s.gone ? "" : `${aspWord(s.asp_save)} (at the last save)`;
@@ -249,7 +271,7 @@ function groupsToShow() {
   return groups;
 }
 /* (Part 8, P4) When a search finds nobody in the table: the Sims it would find who aren't listed (townies, Sims who
-   have died or left the save, Family Bin households, other areas, townies rated ugly) and which Show ▾ choices list
+   have died or left the save, Family Bin households, other areas, townies rated ugly) and which Who's listed ▾ choices list
    them, so "Show them" turns on just those. Sims the "Only …" chip leaves out aren't counted: Show them can't list them. */
 const HID_WORDS = {showTownies: "townies", showDead: "Sims who have died", showGone: "Sims who left the save", showBin: "Family Bin households",
   where: "households in other areas", hideUgly: "townies you rated ugly"};
@@ -285,8 +307,8 @@ function hiddenMatches(q) {
   }
   return {n, need: Object.keys(HID_WORDS).filter(k => need.has(k))};
 }
-/* Show them changes Show ▾ for this search only: the earlier choices come back when the search is cleared (review of
-   65f6975), unless the player changes one of them in Show ▾ meanwhile. */
+/* Show them changes Who's listed ▾ for this search only: the earlier choices come back when the search is cleared (review of
+   65f6975), unless the player changes one of them in Who's listed ▾ meanwhile. */
 let searchShow = null, searchShowBusy = false;
 const showEl = k => k === "where" ? $("#whereShow") : $("#" + k);
 function showHidden(keys) {
@@ -335,7 +357,7 @@ function openRowMenu(guid, x, y) {
   m.innerHTML = `<div class="ctx-head">${faceHtml(s, "", true)}<div><b>${esc(fullName(s))}</b><small>${esc([s.age, fam?.household ? fam.name + " household" : s.playable ? "" : "townie"].filter(Boolean).join(" · "))}</small></div></div>`
     + item(`data-rm="open"`, "", `Open ${esc(s.first || "their")}'s page`)
     + Object.entries(LOOK).map(([k, [icon, word]]) => item(`data-look="${s.guid}" data-v="${k}"`, icon, v === k ? `Clear the ${word.toLowerCase()} rating` : `Rate ${word.toLowerCase()}`)).join("")
-    + (s.dead || s.gone ? "" : item(`data-heir="${s.guid}"`, "👑", isHeir(s) ? "No longer the heir" : "Mark as heir", isHeir(s) ? "" : "Their generation's heir"))
+    + (!heirOffered(s) ? "" : item(`data-heir="${s.guid}"`, "👑", isHeir(s) ? "No longer the heir" : "Mark as heir", isHeir(s) ? "" : "Their generation's heir"))
     + item(`data-rm="note"`, "＋", "Add note")
     + (fam?.household ? item(`data-rm="family" data-id="${fam.id}"`, "", `${esc(fam.name)} household`) : "");
   m.hidden = false;
@@ -430,6 +452,7 @@ function render(flashChanges) {
   const keep = focusKey();
   try {
     renderInner(flashChanges);
+    queueMicrotask(colsOfferCheck);
     if (keep && !$("#main").contains(document.activeElement)) $("#main").querySelector(keep)?.focus({preventScroll: true});
   }
   catch (e) {   // a drawing problem in the table: say so calmly, and keep the rest working
@@ -542,7 +565,7 @@ function renderInner(flashChanges) {
   $("#grid tbody").innerHTML = html || `<tr><td colspan="${C.length}"><div class="empty">`
     + (hid?.n ? `<h2>No Sims listed match “${esc(q)}”</h2><p class="hid-match">${hid.n} more among ${esc(andList(hid.need.map(k => HID_WORDS[k])))}: <button class="btn small primary" type="button" data-show-hidden="${esc(hid.need.join(" "))}">Show them</button></p>`
         + `<button class="btn small" type="button" data-clear-search>Clear search</button>`
-      : q ? `<h2>No Sims match “${esc(q)}”</h2>Try another word${$("#elsewhere") && !$("#elsewhere").hidden ? ", or see the matches in your other neighbourhoods above" : ""}. <button class="btn small" type="button" data-clear-search>Clear search</button>` : `<h2>Nobody to show</h2>Try turning on more groups under <b>Show ▾</b>.`) + `</div></td></tr>`;
+      : q ? `<h2>No Sims match “${esc(q)}”</h2>Try another word${$("#elsewhere") && !$("#elsewhere").hidden ? ", or see the matches in your other neighbourhoods above" : ""}. <button class="btn small" type="button" data-clear-search>Clear search</button>` : `<h2>Nobody to show</h2>Try turning on more groups under <b>Who's listed ▾</b>.`) + `</div></td></tr>`;
   markPlaying();
 }
 /* The household being played in the game (Live link), highlighted in the table with a Playing now tag. Changed on
@@ -773,7 +796,7 @@ function renderSimPanel() {
   $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">${esc(fullName(s))}${s.dead ? ' <span class="tag grey">died</span>' : ""}${s.gone ? ' <span class="tag grey">left the save</span>' : ""}${expectingTag(s)}${s.no_genes ? ' <span class="tag grey" title="A baby with this NPC takes all genes from the other parent">passes on no genes</span>' : ""}</h2>`
     + (sub ? `<p>${esc(sub)}</p>` : "") + (chips ? `<div class="d-chips">${chips}</div>` : "") + `</div>` + closeBtn;
   $("#dActions").innerHTML = `<span class="lk-bar" role="group" aria-label="Your rating of their looks">${looksButtons(s, true)}</span>`
-    + (s.dead || s.gone ? "" : `<button class="btn small" type="button" data-heir="${s.guid}" aria-pressed="${isHeir(s)}" title="${isHeir(s) ? "Their generation's heir. Click to unmark them" : "Mark them as their generation's heir"}">👑 Heir</button>`)
+    + (!heirOffered(s) ? "" : `<button class="btn small" type="button" data-heir="${s.guid}" aria-pressed="${isHeir(s)}" title="${isHeir(s) ? "Their generation's heir. Click to unmark them" : "Mark them as their generation's heir"}">👑 Heir</button>`)
     + (canDate(s) && !isTaken(s) ? `<button class="btn small" data-match="${s.guid}">Find a partner</button>` : "")
     + (f3dAble(s) ? `<button class="btn small" data-faces3d="${s.guid}" title="${esc(s.first)}'s face in 3D, as the game saved it">See in 3D</button>` : "")
     + (fam && fam.household ? `<button class="btn small" data-act="family" data-id="${fam.id}">${esc(fam.name)} household</button>` : "")

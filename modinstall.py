@@ -670,7 +670,7 @@ def _game_running():
 def _check_job(job):
     root, user = job.get("game_root"), job.get("user_dir")
     if not game_root_ok(root):
-        raise ValueError("The game folder in the job isn't a game folder.")
+        raise ValueError("The program folder in the job isn't the game's program folder.")
     if not os.path.isdir(user or ""):
         raise ValueError("The game's Documents folder in the job wasn't found.")
     targets = (root, user)

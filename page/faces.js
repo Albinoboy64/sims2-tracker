@@ -6,9 +6,19 @@
    Babies only, through Their children; Studio's shell.js adds Pose in Scene beside it.) */
 const F3D_AGES = ["Baby", "Toddler", "Child", "Teen", "Young Adult", "Adult", "Elder"];   // (every life stage since 7.74)
 const f3dAble = s => !s.dead && !s.gone && F3D_AGES.includes(s.age);
+/* (8.37, item 15) Faces opens on the last Sim looked at here, or the first in the household that's up next. */
+function facesFirst(sims) {
+  const last = store.get("facesLast", {})?.[current];
+  if (last && sims.has(last) && (sims.get(last).species || f3dAble(sims.get(last)))) return last;
+  const nx = famById(rot().up_next), all = simsByGuid();
+  return (nx?.members || []).map(g => all.get(g)).find(x => x && f3dAble(x))?.guid || "";
+}
 function renderFacesPanel() {
   const pets = (data.pets || []).filter(p => !p.dead && !p.gone && (p.first || p.last));   // (7.75) pets too, as saved
-  const sims = new Map([...simsByGuid(), ...pets.map(p => [p.guid, p])]), A = sims.get(panel.a || ""), B = panel.b ? sims.get(panel.b) : null;
+  const all = new Map([...simsByGuid(), ...pets.map(p => [p.guid, p])]);
+  if (!panel.a && !panel.facesChose) panel.a = facesFirst(all);
+  if (panel.a && all.has(panel.a)) store.set("facesLast", {...(store.get("facesLast", {}) || {}), [current]: panel.a});
+  const sims = all, A = sims.get(panel.a || ""), B = panel.b ? sims.get(panel.b) : null;
   // an old link to "Their children" (3D faces' second mode until Part 7): that's Babies now
   if (panel.mode === "kids" && A && B && !A.species && !B.species) return openPanel({kind: "baby", a: A.guid, b: B.guid});
   // (7.76) the Sim's whole household: everyone living in it, the Sim first (pets aren't posed)
@@ -58,7 +68,7 @@ function renderFacesPanel() {
             + `<button class="btn small" id="f3dReal" type="button" aria-pressed="${store.get("f3dReal", false)}" title="Every age at its real size, as in the game">Real sizes</button></div></div>`
             + `</div>` : "")
         + `</section><p class="hint faces-big-hint">Bigger view shows the whole body, poses and the game's animations.</p>`);
-  $("#facesA").onchange = e => { panel.a = e.target.value; if (panel.b === panel.a) panel.b = ""; keepFocus(renderPanel); };
+  $("#facesA").onchange = e => { panel.a = e.target.value; panel.facesChose = true; if (panel.b === panel.a) panel.b = ""; keepFocus(renderPanel); };
   $("#facesB") && ($("#facesB").onchange = e => { panel.b = e.target.value === panel.a ? "" : e.target.value; keepFocus(renderPanel); });
   $("#facesHH") && ($("#facesHH").onclick = () => { f3dCloseViews(); panel.hh = !household; keepFocus(renderPanel); });
   if (!A) return;

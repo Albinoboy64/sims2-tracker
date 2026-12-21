@@ -358,15 +358,14 @@ const TODAY_PARTS = [
   {id: "start", name: "Start here", what: "The first steps, on a new copy"},
   {id: "crash", name: "The game crashed", what: "Only after a crash, until you've looked", fixed: true},
   {id: "playing", name: "Playing now", what: "Who's on the lot, while the game is open"},
+  {id: "up", name: "Up next", what: "The next household in the rotation"},   // (8.37, item 10) who's next comes first
   {id: "health", name: "Neighbourhood health", what: "The four checks and how they went over the last saves", wide: true},
   {id: "backup", name: "Backups", what: "When this neighbourhood was last backed up"},
-  {id: "up", name: "Up next", what: "The next household in the rotation"},
   {id: "bdays", name: "Birthdays", what: "Birthdays in the next 2 days"},
-  {id: "since", name: "Since you last played", what: "What you made since the last session, and made items waiting for the game"},
+  {id: "since", name: "Since you last played", what: "What happened to your Sims, then what you made"},   // (8.37, item 11) with Last session
   {id: "chal", name: "Your challenge", what: "The score, with − and + for counts you keep"},
   {id: "goals", name: "Goals close to done", what: "Goals at 60% or more"},
   {id: "worth", name: "Worth a look", what: "What the save check found"},
-  {id: "last", name: "Last session", what: "What happened the last time you played"},
 ];
 const todayOrder = () => {
   const ids = TODAY_PARTS.map(p => p.id), kept = (store.get("todayOrder", []) || []).filter(id => ids.includes(id));
@@ -378,8 +377,9 @@ const todayStartShown = () => !store.get("startDone", false) && !!store.get("sta
 function renderTodayPanel() {
   const last = rot().log?.[0];
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("calendar")}</span><div class="d-title"><h2 id="dName">Today</h2>`
-    + `<p>${esc(data.name)}${last?.end ? ` · last played ${esc(dayName(last.end))}, ${esc(clock(last.end))}` : ""}</p></div>` + closeBtn;
-  $("#dActions").innerHTML = panel.arrange ? "" : `<button class="btn small" type="button" data-today-arrange title="Move or hide the parts of Today">Arrange</button>`;
+    + `<p>${esc(data.name)}${last?.end ? ` · last played ${esc(dayName(last.end))}, ${esc(clock(last.end))}` : ""}</p></div>`
+    + (panel.arrange ? "" : `<button class="btn small d-head-act" type="button" data-today-arrange title="Move or hide the parts of Today">Arrange</button>`) + closeBtn;   // (8.37, item 10) beside the ×
+  $("#dActions").innerHTML = "";
   setTabs([]);
   if (!panel.askedLast) {   // the last time on a lot, kept by the tracker (7.53): asked once when Today opens
     panel.askedLast = true;
@@ -394,8 +394,9 @@ function renderTodayPanel() {
   html.crash = `<section class="card tone-warn today-card" data-part="crash" id="todayCrash" hidden></section>`;
   html.health = `<section class="card today-card" data-part="health" id="todayHealth" hidden></section>`;
   html.backup = `<div class="today-backup" data-part="backup" id="todayBackup"></div>`;
-  html.since = `<section class="card today-card" data-part="since" id="todaySince" hidden></section>`;
-  html.last = `<section class="card today-card" data-part="last" id="todayLast" hidden></section>`;
+  // (8.37, item 11) one card: what happened to the Sims (todayExtras), then what was made (todaySince)
+  html.since = `<section class="card today-card" data-part="since" id="todaySince" hidden><h3 class="sec">Since you last played</h3>`
+    + `<div id="todayLast" hidden></div><div id="todaySinceMade" hidden></div></section>`;
   if (todayStartShown()) html.start = card("start", todayStartHtml());
   const ls = liveState();   // playing now: who's on the lot, and anyone in a bad mood, with the way into Live
   if (ls === "on" && liveNow.hood === current) {
@@ -429,7 +430,7 @@ function renderTodayPanel() {
     + near.map(({s, g, p}) => `<div class="bd-row">${faceHtml(s)}<div><button class="simlink" data-goal-sim="${s.guid}">${esc(fullName(s))}</button>`
       + `<small>${esc(g.title)} · ${esc(p.text)}</small></div><span class="goal-bar"><span class="bar"><i style="width:${p.pct}%"></i></span></span></div>`).join(""));
   const shown = todayOrder().filter(id => html[id] && (id === "crash" || !hidden.has(id)));
-  const later = ["crash", "health", "backup", "since", "last"], said = shown.filter(id => !later.includes(id)).length;
+  const later = ["crash", "health", "backup", "since"], said = shown.filter(id => !later.includes(id)).length;
   // (8.35) parts with something to say that are hidden aren't "nothing", and the save check speaks only once it has answered
   const hush = todayOrder().some(id => html[id] && !later.includes(id) && hidden.has(id)), checked = healthSummary.hoods[current] && !warn;
   $("#dBody").innerHTML = `<div class="today-grid">${shown.map(id => html[id]).join("")}</div>`
@@ -437,7 +438,7 @@ function renderTodayPanel() {
       : `<h2>Nothing needs you today</h2>No one is up next in the rotation and no birthdays are close. `)
       + (healthFailed ? `The save check couldn't run. <button class="btn small" data-today="health">Open the Save check</button> to try again.` : checked ? `The save check found nothing.` : "") + `</div>`);
   if (shown.includes("crash")) queueMicrotask(todayCrash);
-  if (shown.includes("backup") || shown.includes("last")) queueMicrotask(todayExtras);
+  if (shown.includes("backup") || shown.includes("since")) queueMicrotask(todayExtras);
   if (shown.includes("health")) queueMicrotask(todayHealth);
   if (shown.includes("since")) queueMicrotask(todaySince);
 }
@@ -475,14 +476,14 @@ $("#dBody").addEventListener("click", e => {
   if (t.dataset.todayHide) { store.set("todayHidden", [...todayHidden(), t.dataset.todayHide]); renderPanel(); return $("#dBody [data-today-done]")?.focus(); }
   if (t.dataset.todayShow) { store.set("todayHidden", [...todayHidden()].filter(x => x !== t.dataset.todayShow)); renderPanel(); return $(`#dBody [data-today-hide="${t.dataset.todayShow}"]`)?.focus(); }
   if (t.hasAttribute("data-today-usual")) { store.set("todayOrder", []); store.set("todayHidden", []); renderPanel(); return $("#dBody [data-today-done]")?.focus(); }
-  if (t.hasAttribute("data-today-done")) { panel.arrange = false; renderPanel(); return $("#dActions [data-today-arrange]")?.focus(); }
+  if (t.hasAttribute("data-today-done")) { panel.arrange = false; renderPanel(); return $("#dHead [data-today-arrange]")?.focus(); }
   if (t.hasAttribute("data-today-start-close")) { store.set("startDone", true); return renderPanel(); }
   const go = t.dataset.todayStart;
   if (go === "sims") { store.set("startLooked", true); return closePanel(); }
   if (go === "backup") return verAction({dataset: {verAct: "backup-live", key: current}}).then(() => setTimeout(() => panel?.kind === "today" && renderPanel(), 1500));
   if (go === "tour") return startTour("basics");
 });
-$("#dActions").addEventListener("click", e => {
+$("#dHead").addEventListener("click", e => {
   if (!e.target.closest("[data-today-arrange]") || panel?.kind !== "today") return;
   panel.arrange = true; renderPanel(); $("#dBody [data-today-move]:not([disabled])")?.focus();
 });
@@ -525,7 +526,7 @@ $("#dBody").addEventListener("click", e => {
     .then(() => { if (panel?.kind === "today" && !panel.arrange) { renderPanel(); refocus(want, `[data-today-count="${CSS.escape(k)}"]:not([disabled])`); } });
 });
 /* Neighbourhood health (Phase 5): the save check, the Downloads check, game stability and the game's memory, each in
-   words, "N of M clear", and a strip of how each went over the last saves. The server keeps each save's raw facts
+   words, one line each, and a strip of how each went over the last saves. The server keeps each save's raw facts
    (healthline.py); what they mean is worked out here, so findings hidden in the Save check count as clear. */
 const HEALTH_PARTS = [["save", "Save check"], ["downloads", "Downloads check"], ["crash", "Game stability"], ["memory", "Game memory"]];
 const SAVE_UNREADABLE = /^(No neighbourhood file|The neighbourhood file can't be opened|The family tree can't be read)$/;
@@ -554,7 +555,6 @@ function healthStates(snap, hood, at) {
     : {state: pct >= 90 ? "bad" : pct >= 80 ? "look" : "ok", text: `${pct}% of its limit at the peak`};
   return out;
 }
-const healthScore = st => { const checked = HEALTH_PARTS.filter(([k]) => st[k].state !== "none"); return {clear: checked.filter(([k]) => st[k].state === "ok").length, of: checked.length}; };
 const healthLines = {};   // neighbourhood -> the last answer, for the side bar's Look after heading
 async function healthLineLoad(hood = current) {
   const r = await api(`/api/hood/${encodeURIComponent(hood)}/healthline`);
@@ -562,13 +562,12 @@ async function healthLineLoad(hood = current) {
   if (hood === current) healthRail();
   return r;
 }
-function healthRail() {   // "3 of 4 clear" on the Look after heading, and a dot on any check with something to look at
+function healthRail() {   // a dot on any check with something to look at (8.37, item 10: no score on the Look after heading)
   const r = healthLines[current], head = $("#lookHead");
   if (!head) return;
-  const st = r ? healthStates(r.now, current, Date.now() / 1000) : null, sc = st && healthScore(st);
+  const st = r ? healthStates(r.now, current, Date.now() / 1000) : null;
   head.querySelector(".rail-score")?.remove();
-  head.parentElement.setAttribute("aria-label", sc?.of ? `Look after, ${sc.clear} of ${sc.of} clear` : "Look after");
-  if (sc?.of) head.insertAdjacentHTML("beforeend", `<span class="rail-score" title="Neighbourhood health: ${sc.clear} of ${sc.of} checks clear">${sc.clear} of ${sc.of} clear</span>`);
+  head.parentElement.setAttribute("aria-label", "Look after");
   const dot = (id, on) => { const b = $("#" + id); if (!b) return; b.querySelector(".rail-dot")?.remove(); if (on) b.insertAdjacentHTML("beforeend", `<span class="rail-dot" aria-hidden="true"></span>`); };
   dot("healthBtn", st && st.save.state !== "ok" && st.save.state !== "none");
   dot("ccBtn", st && (st.downloads.state === "look" || st.downloads.state === "bad"));
@@ -581,14 +580,11 @@ async function todayHealth() {
   let r;
   try { r = await healthLineLoad(hood); } catch (e) { if (still()) { box.innerHTML = errorCard("Couldn't work out the neighbourhood's health", e, () => still() && todayHealth(), true); box.hidden = false; } return; }
   if (!still()) return;
-  const now = healthStates(r.now, hood, Date.now() / 1000), sc = healthScore(now);
-  const off = HEALTH_PARTS.filter(([k]) => now[k].state !== "ok" && now[k].state !== "none").map(([k, name]) => `${name}: ${now[k].text.charAt(0).toLowerCase() + now[k].text.slice(1)}.`);
-  const unchecked = HEALTH_PARTS.filter(([k]) => now[k].state === "none").length;
+  // (8.37, item 10) one line per check, each opening it, its date said once; no "N of M clear" score anywhere
+  const now = healthStates(r.now, hood, Date.now() / 1000);
   const OPEN = {save: "health", downloads: "cc", crash: "stab", memory: "stab"};
-  let html = `<h3 class="sec">Neighbourhood health</h3><p class="health-sum"><b>${sc.of ? `${sc.clear} of ${sc.of} clear` : "Not checked yet"}</b> `
-    + `<span>${off.length ? esc(off.join(" ")) : sc.of ? "Nothing to look at." : ""}${unchecked && sc.of ? ` <span class="hint">${unchecked === 1 ? "One check hasn't" : `${unchecked} checks haven't`} run yet.</span>` : ""}</span></p>`
-    + `<div class="health-parts">${HEALTH_PARTS.map(([k, name]) => `<button type="button" class="health-part ${now[k].state}" data-health-open="${OPEN[k]}" title="Open ${name === "Game memory" ? "Game stability" : name}">`
-      + `<b>${name}</b><span>${esc(now[k].text)}</span></button>`).join("")}</div>`;
+  let html = `<h3 class="sec">Neighbourhood health</h3><ul class="health-lines">${HEALTH_PARTS.map(([k, name]) => `<li><button type="button" class="health-line ${now[k].state}" data-health-open="${OPEN[k]}" title="Open ${name === "Game memory" ? "Game stability" : name}">`
+      + `<span class="dot" aria-hidden="true"></span><b>${name}:</b> ${esc(now[k].text.charAt(0).toLowerCase() + now[k].text.slice(1))}<span class="sr">${{ok: " (clear)", look: " (worth a look)", bad: " (a problem)", none: ""}[now[k].state]}</span></button></li>`).join("")}</ul>`;
   const saves = r.saves || [];
   if (saves.length > 1) {
     const cols = saves.map(x => ({at: x.stamp, st: healthStates(x.snap, hood, x.stamp)}));
@@ -612,8 +608,15 @@ $("#dBody").addEventListener("click", e => {
 /* Since you last played (P5, P18): what the tracker put in the game, and Studio work made since the last session.
    (Phase 5, P18) Made items waiting to go in the game (from friends' shared files: anything made in Make for the game
    goes in when it's made) are listed whenever they wait, each with Put in the game. */
+/* The Since you last played card shows once either of its parts has something. */
+function sinceShow() {
+  const card = $("#todaySince");
+  if (!card) return;
+  card.hidden = $("#todayLast").hidden && $("#todaySinceMade").hidden;
+  if (!card.hidden) $("#todayEmpty")?.remove();
+}
 async function todaySince() {
-  const hood = current, box = $("#todaySince"), still = () => panel?.kind === "today" && current === hood && $("#todaySince");
+  const hood = current, box = $("#todaySinceMade"), still = () => panel?.kind === "today" && current === hood && $("#todaySinceMade");
   const since = rot().log?.[0]?.end, inst = hoods.find(h => h.id === hood)?.instance, studio = !!window.Studio;
   if (!box || (!since && !studio)) return;
   const get = url => api(url).catch(() => null);
@@ -629,11 +632,11 @@ async function todaySince() {
   for (const x of waiting.slice(0, 3)) rows.push(`<li>Waiting to go in the game: <b>${esc(x.recipe?.what || `${x.recipe?.kind || "A"} colour “${x.recipe?.name || ""}”`)}</b>`
     + `${x.from ? ` <span class="hint">from “${esc(x.from)}”</span>` : ""} <span class="since-put"><button class="btn small" type="button" data-since-put="${esc(x.id)}" title="Made from your game's files, checked, with Undo">Put in the game</button></span></li>`);
   if (waiting.length > 3) rows.push(`<li>${waiting.length - 3} more made items waiting to go in the game <button class="btn small" type="button" data-since-maker>Make for the game</button></li>`);
-  if (!rows.length) { box.hidden = true; return; }
-  box.innerHTML = `<h3 class="sec">Since you last played</h3><ul class="since-list">${rows.join("")}</ul>`
+  if (!rows.length) { box.hidden = true; sinceShow(); return; }
+  box.innerHTML = `<h4 class="since-sub">What you made</h4><ul class="since-list">${rows.join("")}</ul>`
     + ((gc?.changes || []).some(x => after(x.at)) ? `<div class="today-acts"><button class="btn small" type="button" data-since-changes>Changes to your game</button></div>` : "");
   box.hidden = false;
-  $("#todayEmpty")?.remove();
+  sinceShow();
 }
 $("#dBody").addEventListener("click", e => {
   const t = e.target.closest("[data-since-scene],[data-since-video],[data-since-photos],[data-since-maker],[data-since-changes],[data-since-put]");
@@ -740,16 +743,17 @@ async function todayExtras() {
       + `<button class="btn small" data-today-again type="button">Try again</button><button class="btn small" data-today="backup">Back up now</button>`;
   }
   const log = rot().log || [], ses = log[0], f = ses && famById(ses.fam);
-  if (!f) return;
+  if (!f || !$("#todayLast")) return;
   try {
     const {changes} = await api(`/api/hood/${encodeURIComponent(hood)}/history?limit=800`);
     if (!still() || !$("#todayLast")) return;
     const html = lastTurnHtml(f, changes, new Set(f.members.concat("family:" + f.id)));
     if (!html) return;
-    $("#todayLast").innerHTML = html.replace('<h3 class="sec">Last turn', `<h3 class="sec">Last session: the ${esc(f.name)} household`);
+    $("#todayLast").innerHTML = html.replace(/<h3 class="sec">Last turn[^<]*/, `<h4 class="since-sub">Your Sims: the ${esc(f.name)} household `).replace(/<\/h3>/, "</h4>");
     $("#todayLast").hidden = false;
+    sinceShow();
   } catch (e) {
-    if (still() && $("#todayLast")) { $("#todayLast").innerHTML = errorCard("Couldn't load the last session", e, () => still() && todayExtras(), true); $("#todayLast").hidden = false; }
+    if (still() && $("#todayLast")) { $("#todayLast").innerHTML = errorCard("Couldn't load the last session", e, () => still() && todayExtras(), true); $("#todayLast").hidden = false; sinceShow(); }
   }
 }
 $("#dBody").addEventListener("click", e => { if (e.target.closest("[data-today-again]") && panel?.kind === "today") todayExtras(); });

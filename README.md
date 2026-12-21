@@ -213,7 +213,7 @@ Areas you attach to a neighbourhood in the game (a University, Downtown, shoppin
 districts, holiday spots) are part of the same neighbourhood, so they share one
 table: Sims move between them without their history splitting. Households living
 in one get a label such as **At university**, college students show as
-**Young Adults**, and **Show ▾ → Where they live** shows one area at a
+**Young Adults**, and **Who's listed ▾ → Where they live** shows one area at a
 time. The switcher hangs the areas off their neighbourhood, under **Attached
 to**: click one to show only the households living there (click it again for
 everyone), or its **Map** button for its map. Each neighbourhood's row shows
@@ -266,11 +266,11 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
 - **Click a face** to see that Sim at every life stage.
 - **Search:** if nobody listed matches but Sims who aren't listed do (townies,
   Sims who died or left the save, Family Bin households), the table says how many
-  and **Show them** turns on just what's needed under Show ▾.
+  and **Show them** turns on just what's needed under Who's listed ▾.
 - **Views ▾** has ready-made views (My households, Single townies, Heirs, Sims
   who died) and your own: a view keeps who's listed, the columns, the sort and the
   search. **Save this view** keeps how the table looks now.
-- **Show ▾** chooses which Sims are listed (Family Bin households, townies, Sims
+- **Who's listed ▾** chooses which Sims are listed (Family Bin households, townies, Sims
   who died, Sims who left the save, and whether to hide townies you rated ugly)
   and whether faces show. **Columns ▾** has a tick for every column, in groups
   (Aspiration Reward Points, skills, personality, interests, hobbies, badges,
@@ -386,8 +386,8 @@ sent anywhere.
   saves its lot. Households are numbered in the order you play them (or drag
   them into your own order). **Up next** shows who's due, with a **Plan for the next
     session** (birthdays due, promotions, goals, wants) you can save as a picture. Choose how many Sim
-  days each household plays per turn, for everyone or one household. **Keeping
-  in step** shows when a household drifts ahead or behind in age, and the **Play
+  days each household plays per turn, for everyone or one household. **Days
+  played** shows when a household drifts ahead or behind in age, and the **Play
   log** lists every session with its real time and Sim days. Turn length, households
   living away, the automatic order, a new round and the spreadsheet are on its
   **Settings** tab.
@@ -420,7 +420,7 @@ sent anywhere.
     save times, from the files or their dates in a zip), so it can count rounds
     and suggest a round number. Lots saved within the same two seconds are the
     game saving the whole neighbourhood, not turns.
-  - **Before the tracker:** with old copies, Keeping in step also shows the Sim
+  - **Before the tracker:** with old copies, Days played also shows the Sim
     days each household played before the tracker started, from the drop in
     its Sims' age countdowns from one copy to the next (and from the last copy to the
     tracker's first reading). Saves the tracker recorded before December 2026 don't

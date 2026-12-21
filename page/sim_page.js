@@ -110,7 +110,7 @@ function nodeMenuOpen(btn, guid) {
   m.innerHTML = `<button type="button" class="menu-item" role="menuitem" data-node-open="${s.guid}">Open<small>${esc(fullName(s))}'s page</small></button>`
     + (treeMode === "legacy" || s.guid === treeFocus ? "" : `<button type="button" class="menu-item" role="menuitem" data-center="${s.guid}">Centre on ${esc(s.first)}<small>Their own family tree</small></button>`)
     + ((data.face_stages?.[s.guid] || []).length ? `<button type="button" class="menu-item" role="menuitem" data-faces="${s.guid}">Life stages<small>${esc(s.first)} at every life stage</small></button>` : "")
-    + (s.dead || s.gone ? "" : `<button type="button" class="menu-item" role="menuitem" data-heir="${s.guid}">${isHeir(s) ? "No longer heir" : "Make heir"}<small>${isHeir(s) ? "Unmark them as their generation's heir" : "Their generation's heir"}</small></button>`);
+    + (!heirOffered(s) && treeMode !== "legacy" ? "" : s.dead || s.gone ? "" : `<button type="button" class="menu-item" role="menuitem" data-heir="${s.guid}">${isHeir(s) ? "No longer heir" : "Make heir"}<small>${isHeir(s) ? "Unmark them as their generation's heir" : "Their generation's heir"}</small></button>`);
   treeEl.appendChild(m);
   const b = btn.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
   m.style.left = Math.max(8, Math.min(innerWidth - w - 8, b.right - w)) + "px";
@@ -233,7 +233,7 @@ function planItems(f) {
 }
 function sessionPlanHtml(f) {
   const items = planItems(f);
-  return `<div class="promo plan" style="margin-bottom:14px"><b>Plan for their next turn</b>`
+  return `<div class="promo plan" style="margin-bottom:14px"><b>Their next turn</b>`
     + (items.length ? `<ul>${items.map(([n, b]) => `<li><b>${esc(n)}</b>: ${esc(b.join(" · "))}</li>`).join("")}</ul>`
       : `<p class="hint" style="margin:4px 0">Nothing urgent for the ${esc(f.name)}s: no birthdays due, promotions or goals close.</p>`)
     + `<button class="btn small" data-plan-save="${f.id}" type="button">Save as a picture</button></div>`;

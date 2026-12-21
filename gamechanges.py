@@ -141,7 +141,7 @@ def _extender(installer, install, now):
             continue
         n = b.get("files") or 0
         out.append({"at": at, "source": "extender", "what": f"TS2 Extender {b.get('version') or ''}".rstrip() + " installed",
-                    "detail": f"{n} file{'s' if n != 1 else ''} in the game folder, the old ones backed up",
+                    "detail": f"{n} file{'s' if n != 1 else ''} in the game's program folder, the old ones backed up",
                     "undo": None if b.get("undone") else {"kind": "extender", "backup": b["name"]},
                     "undone": at if b.get("undone") else None})
     return out

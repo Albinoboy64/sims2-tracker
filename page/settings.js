@@ -111,7 +111,7 @@ function packsHtml(st) {
     return `<p class="hint" style="margin:4px 0 0;overflow-wrap:anywhere">${esc(i.path)}</p>`
       + `<p style="margin:4px 0 0"><b>Expansion packs</b> <span class="hint">${eps} of ${list.filter(p => p[2] === "Expansion").length}</span></p><div class="pack-ticks">${ticks(have, "Expansion")}</div>`
       + `<p style="margin:6px 0 0"><b>Stuff packs</b> <span class="hint">${sps} of ${list.filter(p => p[2] === "Stuff").length}</span></p><div class="pack-ticks">${ticks(have, "Stuff")}</div>`;
-  }).join("") + `<p class="hint">Found from the folders in your game's install folder. The tracker only reads folder names here.</p>`;
+  }).join("") + `<p class="hint">Found from the folders in the game's program folder. The tracker only reads folder names here.</p>`;
 }
 const SET_SECTIONS = [["setLook", "Appearance"], ["setComfort", "Comfort"], ["setUpd", "Updates"], ["setRemind", "Reminders"], ["setPhone", "Phone view"],
   ["setGames", "Game folders"], ["setLive", "TS2 Extender and the Live link"], ["setCopies", "Copies of the game"], ["setPacks", "Packs"], ["setData", "Your data"], ["setQuit", "Close the tracker"]];

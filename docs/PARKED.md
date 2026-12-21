@@ -30,6 +30,15 @@ Everything waiting here went out in 7.84 to 8.36 (21 Dec 2026).
 - Messages' Undo runs once on a double-click; Rotation's arrows are off at the ends; challenge points stay in range.
 - A Sim's first goal no longer starts a Custom challenge for their household: goals stay with the Sim, the household
   can still start any challenge (which shows their goals too), and finishing or deleting a challenge keeps them.
+- Today: Up next comes first; Neighbourhood health is one line per check, each opening it, with no score; Arrange
+  sits beside the ×; Since you last played is one card, your Sims first, then what you made.
+- Rotation's button no longer shows the birthdays count (it's on the Birthdays tab).
+- The table: ＋ Challenge and ＋ Household note show when you point at or tab to a household row; the Looks column
+  is called Rate looks; a table wider than the screen offers the suggested columns once.
+- Faces opens on the last Sim you looked at, or the first in the household that's up next.
+- Clearer words: Days played (was Keeping in step), Who's listed (was Show), "the tracker waits until you save",
+  Whole households in Timeline, Their next turn for the household's plan, and 👑 Heir only once there's a legacy.
+- "The game's program folder" now always means where the game is installed.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -480,7 +489,7 @@ recommendation. The owner chose all 52 as recommended. They're built in batches,
 bug) first. Choices that depend on each other are built together: 2 with 17, 30 with 36, 18 with 19, and 4 after
 1 and 7.
 
-Done: 16. Still to do: 1-15, 17-52.
+Done: 10-16, 22. Still to do: 1-9, 17-21, 23-52.
 
 Not in the list and still waiting for a choice: in the music video maker the same dancer can be cast twice (telling
 performers apart needs look-matching and tuning).

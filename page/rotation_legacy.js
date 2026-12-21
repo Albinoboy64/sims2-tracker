@@ -291,7 +291,7 @@ function renderRotationPanel() {
   const next = famById(r.up_next);
   const done = (rd.played || []).filter(id => order.some(f => f.id === id)).length;
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("arrow_repeat_all")}</span><div class="d-title"><h2 id="dName">Rotation</h2><p>Who to play next in ${esc(data.name)}</p></div>` + closeBtn;
-  $("#dActions").innerHTML = ""; setTabs([["now", "This round"], ["bdays", "Birthdays", upcomingBirthdays().filter(x => x.b.days <= 2).length || undefined], ["step", "Keeping in step"], ["log", "Play log", (r.log || []).length], ["settings", "Settings"]]);
+  $("#dActions").innerHTML = ""; setTabs([["now", "This round"], ["bdays", "Birthdays", upcomingBirthdays().filter(x => x.b.days <= 2).length || undefined], ["step", "Days played"], ["log", "Play log", (r.log || []).length], ["settings", "Settings"]]);
   if (!panel.tab || !["now", "bdays", "step", "log", "settings"].includes(panel.tab)) panel.tab = "now";
   if (panel.tab === "bdays") return birthdaysBody();
   const body = $("#dBody");

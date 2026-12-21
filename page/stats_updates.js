@@ -289,7 +289,7 @@ function gmHowHtml(st) {
   return `<ol>
     <li>Close The Sims 2.</li>
     <li>On <a href="${esc(st.fixes?.extender?.url || "https://github.com/LazyDuchess/TS2-Extender")}/releases/latest" target="_blank" rel="noopener noreferrer">TS2 Extender's releases page</a>, download <b>TS2.Extender.…${lc ? ".LC" : ".UC"}.zip</b> (${lc ? "Legacy Collection" : "Ultimate Collection"}) and unzip it.</li>
-    <li>Copy its <b>TSBin</b> and <b>TSData</b> folders into <code>${esc(st.tsbin ? st.tsbin.replace(/[\\/]TSBin$/i, "") : "the game folder")}</code>, replacing the files there.${lc ? "" : " If you already use another .asi mod, skip TSBin\\dsound.dll."}</li>
+    <li>Copy its <b>TSBin</b> and <b>TSData</b> folders into <code>${esc(st.tsbin ? st.tsbin.replace(/[\\/]TSBin$/i, "") : "the game's program folder")}</code>, replacing the files there.${lc ? "" : " If you already use another .asi mod, skip TSBin\\dsound.dll."}</li>
     <li>Copy what's inside its <b>Documents</b> folder into <code>${esc(st.location || "")}</code>.</li>
     <li>Start the game, press Ctrl+Shift+C and type <code>ts2extender</code>: it shows the version.</li></ol>
     <p class="hint">Windows may ask for permission to copy into Program Files. Antivirus tools sometimes flag the .asi file; that's expected for this kind of mod.</p>`
@@ -297,7 +297,7 @@ function gmHowHtml(st) {
 }
 const gmShort = (p, st, plan) => {
   const root = (plan?.game_root || "").toLowerCase(), docs = (plan?.user_dir || st.location || "").toLowerCase();
-  if (root && p.toLowerCase().startsWith(root)) return "Game folder" + p.slice(root.length);
+  if (root && p.toLowerCase().startsWith(root)) return "The game's program folder" + p.slice(root.length);   // (8.37, item 22)
   if (docs && p.toLowerCase().startsWith(docs)) return "Documents" + p.slice(docs.length);
   return p;
 };
@@ -424,7 +424,7 @@ async function gmDoIt() {
   const q = plan.questions.find(x => x.id === "loader");
   let loader = q?.default || "keep", addBridge = !st.warn;   // not tried with this copy: TS2 Extender on its own first
   const html = `<p>TS2 Extender <b>${esc(plan.version)}</b> for the ${plan.edition === "LC" ? "Legacy Collection" : "Ultimate Collection and disc copies"}, downloaded from its author's GitHub release and checked against GitHub's own checksum.</p>`
-    + `<p class="hint" style="word-break:break-all">Game folder: <code>${esc(plan.game_root)}</code><br>Documents: <code>${esc(plan.user_dir)}</code></p>`
+    + `<p class="hint" style="word-break:break-all">The game's program folder: <code>${esc(plan.game_root)}</code><br>Documents: <code>${esc(plan.user_dir)}</code></p>`
     + group(["add"], "Added") + group(["replace"], "Replaced (the old ones are backed up)") + group(["aside"], "Set aside (moved into the backup, not deleted)")
     + (q ? `<div class="gm-q"><p style="margin-top:0">${esc(q.text)}</p>${Object.entries(q.options).map(([k, t]) => `<label><input type="radio" name="gmLoader" value="${esc(k)}"${k === loader ? " checked" : ""}> ${esc(t)}</label>`).join(" &nbsp; ")}</div>` : "")
     + `<p><label><input type="checkbox" id="gmBridge"${addBridge ? " checked" : ""}> Also add the Live link (read-only: shows where you're playing and lets you jot notes from the cheat console)</label>`

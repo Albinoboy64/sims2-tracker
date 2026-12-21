@@ -1,7 +1,7 @@
 /* ================= the quick finder (Ctrl+K) ================= */
 const FINDER_TABS = [
   ["Birthdays", "Rotation", () => openPanel({kind: "rotation", tab: "bdays"}), "D"],
-  ["Keeping in step", "Rotation", () => openPanel({kind: "rotation", tab: "step"})],
+  ["Days played", "Rotation", () => openPanel({kind: "rotation", tab: "step"})],
   ["Legacy family", "Challenges", () => openPanel({kind: "challenge", tab: "legacy"})],
   ["Heirs", "Challenges", () => openPanel({kind: "challenge", tab: "legacy"})],
   ["Rotation settings", "Rotation", () => openPanel({kind: "rotation", tab: "settings"})],
@@ -17,7 +17,7 @@ const FINDER_TABS = [
   ["TS2 Extender and the Live link", "Live", () => openLiveGame()],
   ["Neighbourhood health", "Today", () => openPanel({kind: "today"})],
   ["Start here", "Today", () => { store.set("startNew", true); store.set("startDone", false); openPanel({kind: "today"}); }],
-  ["Arrange Today", "Today", () => { openPanel({kind: "today"}); setTimeout(() => $("#dActions [data-today-arrange]")?.click(), 0); }]];
+  ["Arrange Today", "Today", () => { openPanel({kind: "today"}); setTimeout(() => $("#dHead [data-today-arrange]")?.click(), 0); }]];
 /* Ctrl+K's Settings entries: each section of the Settings panel, by its id, plus a few other words people look for. */
 const FINDER_SETTINGS = [...SET_SECTIONS.filter(([id]) => id !== "setLive").map(([id, label]) => [label, id]), ["Look and colours", "setLook"], ["Text size", "setLook"],
   ["Shortcuts", "setShortcuts"], ["Daily copies of your data", "setData"]];
