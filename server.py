@@ -2526,7 +2526,7 @@ class Handler(BaseHTTPRequestHandler):
                 plan = mi.plans.get(str(body.get("plan") or ""))
                 answers = body.get("answers") if isinstance(body.get("answers"), dict) else {}
                 if not plan or plan["install"] != state["install"]:
-                    return self._send(400, {"error": "That install wasn't got ready. Start again."})
+                    return self._send(400, {"error": "That install wasn't prepared. Start again."})
                 res = mi.apply(plan["id"], answers)
                 if res.get("ok"):
                     self.store.set_setting(gamemods.record_key(state["install"]),

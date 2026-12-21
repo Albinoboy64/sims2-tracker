@@ -385,7 +385,7 @@ function babyFactsHtml(a, b) {
     const f = famById(x.family_id);
     if (!f) continue;
     const pets = petsOf(f).length, n = f.members.map(g => sims.get(g)).filter(m => m && !m.dead && !m.gone).length + pets;
-    facts.push(`<li data-fam-room="${x.family_id}"><b>Room in the ${esc(f.name)} household:</b> ${n} of 8${pets ? ` (${pets} pet${pets > 1 ? "s" : ""} count too)` : " Sims"}${n >= 8 ? " — it's full, so a baby or adoption isn't possible until someone moves out" : ` — room for ${8 - n} more`}</li>`);
+    facts.push(`<li data-fam-room="${x.family_id}"><b>Room in the ${esc(f.name)} household:</b> ${n} of 8${pets ? ` (${pets} pet${pets > 1 ? "s" : ""} count too)` : " Sims"}${n >= 8 ? ". It's full, so a baby or adoption isn't possible until someone moves out" : `, with room for ${8 - n} more`}</li>`);
   }
   // the game's own birth rules (decoded from its program; see the README)
   const mum = [a, b].find(x => x.gender === "Female");
@@ -396,7 +396,7 @@ function babyFactsHtml(a, b) {
     const dad = x.expecting_by && simsByGuid().get(x.expecting_by);
     facts.push(`<li><b>Already expecting:</b> ${esc(x.first)} is expecting ${esc(x.expecting)}${dad ? ` by ${esc(dad.first)}` : ""} (in your last save). The game has already decided how many; the genes are rolled at the birth.</li>`);
   }
-  facts.push(`<li><b>Twins:</b> 11% (the game's own figure)${size != null && size > 6 ? ` — <b>but not now</b>: the ${esc(fam.name)} household already has ${size} Sims, and the game only allows twins in a household of 6 or fewer` : ", as long as the mother's household has 6 Sims or fewer"}. A Family Sim with the game's "more twins" perk gets a 50% chance. Never triplets. Twins aren't identical: each gets their own genes.</li>`);
+  facts.push(`<li><b>Twins:</b> 11% (the game's own figure)${size != null && size > 6 ? `, <b>but not now</b>: the ${esc(fam.name)} household already has ${size} Sims, and the game only allows twins in a household of 6 or fewer` : ", as long as the mother's household has 6 Sims or fewer"}. A Family Sim with the game's "more twins" perk gets a 50% chance. Never triplets. Twins aren't identical: each gets their own genes.</li>`);
   facts.push(`<li><b>Boy or girl:</b> ${ch.single ? `always a ${ch.single.from.gender === "Female" ? "boy" : "girl"} (the opposite of ${esc(ch.single.from.first)}, who the baby is made from)` : "50/50, decided at the birth, separately from the genes"}.</li>`);
   facts.push(`<li><b>Personality:</b> random at birth: the game doesn't pass personality down.</li>`);
   facts.push(`<li><b>As a baby:</b> every newborn in the game has the same baby face; babies differ only in skin, eyes and (hidden under the cap) hair colour. The face parts show from toddler on.</li>`);
@@ -424,7 +424,7 @@ function firstBornHtml(A, B) {
 }
 function fbNoteHtml(st, A, B) {
   if (!st.install) return "";
-  const what = `<details class="fb-what"><summary>What's this?</summary><p class="hint">Without a fix, The Sims 2 restarts its genetics dice from the same point every time it loads.
+  const what = `<details class="fb-what"><summary>What's this?</summary><p class="hint">Without a fix, The Sims 2 restarts its random choice of genes from the same point every time it loads.
     So the first baby born in each play session repeats the couple's first child: same colours, same face parts, same personality (only boy or girl is rolled again).
     The tracker only looks for the mod's files in your game's program folder (<code>${esc(st.tsbin || "TSBin")}</code>) and changes nothing.</p></details>`;
   const tick = `<label class="fb-tick"><input type="checkbox" id="fbManual"${st.confirmed ? " checked" : ""}> I've fixed this another way</label>`;
@@ -444,7 +444,7 @@ function fbNoteHtml(st, A, B) {
       ${st.blocked ? `<p class="hint">${esc(st.blocked)}</p>` : `<p><button class="btn small" type="button" data-gm="what">What TS2 Extender fixes</button></p>`}
       <p><b>No mod?</b> Before the birth, in the same play session, press Randomize in Create-a-Sim a few times.</p>
       <p style="margin-bottom:0"><button class="btn small" id="fbAgain" type="button">Check again</button> ${tick}</p></details></div></div>` + what
-    + (kid ? `<details class="fb-what"><summary>When First-Born mode doesn't apply</summary><p class="hint">It says "probably", never "will": the copy only happens when this birth is the first thing in the play session that uses the genetics dice.
+    + (kid ? `<details class="fb-what"><summary>When First-Born mode doesn't apply</summary><p class="hint">It says "probably", never "will": the copy only happens when this birth is the first thing in the play session that makes the game choose genes at random.
       It doesn't apply if ${esc(kid.first)} wasn't the first genetics event of their own session, or if something used the dice earlier in this session: another birth,
       pressing Randomize or the pacifier in Create-a-Sim, or the game making new townies. Rolling the pacifier is exactly the workaround players use.
       Before a couple's first child, their first baby can't be predicted.</p></details>` : "");

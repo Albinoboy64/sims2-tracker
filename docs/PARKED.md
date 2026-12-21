@@ -14,6 +14,8 @@ Everything waiting here went out in 7.84 to 8.36 (21 Dec 2026).
 - Studio's Lot maker: starting From a floor plan shows its five steps again (Scale, Inside walls, Outside,
   Decorate, Furnish).
 - A few hints pointed to places that have moved or been renamed; they now point to the right ones.
+- Wording tidied across the tracker and Studio: the same name for each tool everywhere, plainer sentences and
+  consistent spelling.
 - Keys pressed in a Studio window (Scene, Lot maker, Make for the game, Videos) no longer reach the tracker behind
   it: R in the Lot maker no longer opens Rotation, and Esc or Tab stay in the window in front.
 - Lot maker: Ctrl+Z and Ctrl+Y work straight after drawing; an Undo, Clear or erase is kept when you come back;

@@ -71,17 +71,17 @@ def upload_part(folder, body):
     tok, idx, last = body.get("token"), body.get("index"), body.get("last") is True
     data = body.get("data")
     if not isinstance(idx, int) or isinstance(idx, bool) or not isinstance(data, str) or len(data) > MAX_PART * 4 // 3 + 8:
-        raise HelperError("that piece of the video isn't what the Studio sends")
+        raise HelperError("that piece of the video isn't what Studio sends")
     try:
         raw = base64.b64decode(data, validate=True)
     except ValueError:
-        raise HelperError("that piece of the video isn't what the Studio sends") from None
+        raise HelperError("that piece of the video isn't what Studio sends") from None
     with _lock:
         now = time.time()
         _sweep_uploads()
         if tok is None:
             if idx != 0:
-                raise HelperError("that piece of the video isn't what the Studio sends")
+                raise HelperError("that piece of the video isn't what Studio sends")
             _sweep_left()
             if len(_uploads) >= 2:   # (no more than two half-sent videos at once)
                 _drop(min(_uploads, key=lambda k: _uploads[k]["at"]))
@@ -201,7 +201,7 @@ def start(folder, body):
         raise HelperError("the capture helper isn't set up on this PC")
     vid = body.get("id")
     if not isinstance(vid, str) or not re.fullmatch(r"[0-9a-f]{16}", vid):
-        raise HelperError("that video isn't one the Studio kept")
+        raise HelperError("that video isn't one Studio kept")
     src = next((os.path.join(folder, vid + "." + e) for e in ("mp4", "webm") if os.path.isfile(os.path.join(folder, vid + "." + e))), None)
     if not src:
         raise HelperError("that video isn't there any more")
@@ -213,7 +213,7 @@ def start(folder, body):
     if not isinstance(picks, list) or not isinstance(cuts, list) or len(picks) > 200 or len(cuts) > 400 \
             or not all(isinstance(p, dict) and set(p) == {"t", "x", "y"} and num(p["t"], 0, ln + 0.2) and num(p["x"], 0, 1) and num(p["y"], 0, 1) for p in picks) \
             or not all(num(c, 0, ln + 0.2) for c in cuts):
-        raise HelperError("the people picked aren't what the Studio sends")
+        raise HelperError("the people picked aren't what Studio sends")
     try:
         script = _export_script(root)
     except OSError:

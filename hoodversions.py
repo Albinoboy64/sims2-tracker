@@ -236,7 +236,7 @@ class Journal:
                 try:
                     os.replace(self.path, aside)
                     log.error("The list of folder moves in progress was damaged; it's kept as %s. Check the neighbourhoods "
-                              "in Versions & Backups.", aside)
+                              "in Versions & backups.", aside)
                 except OSError:
                     log.exception("The list of folder moves in progress is damaged and couldn't be set aside")
                 items = []
@@ -268,7 +268,7 @@ class Journal:
         self(add={**item, "held": why})
         self(remove=item)
         log.error("Versions: an unfinished change was left alone, because %s. Nothing was deleted; check the "
-                  "neighbourhoods in Versions & Backups. The step: %s", why, item)
+                  "neighbourhoods in Versions & backups. The step: %s", why, item)
 
 
 def _no_journal(add=None, remove=None):
@@ -734,7 +734,7 @@ class Manager:
                 safefile.write_json(os.path.join(self.shelf(vid), "version.json"),
                                     {"name": v["name"], "neighborhood": v["home"], "made": v["created"], "from": v["made_from"],
                                      "note": "A stored neighbourhood version, kept by Sims 2 Tracker. Use the tracker's "
-                                             "Versions & Backups screen to put it back in the game."}, indent=1)
+                                             "Versions & backups screen to put it back in the game."}, indent=1)
             except OSError:
                 pass
 

@@ -342,7 +342,7 @@ def _from_level_minus_one(pkg, w, h, dep, vals, per, empty):
 
 
 def lot_levels(pkg):
-    """(width, height, levels, heights) of a lot's floor heights, or None if its file hasn't any the Studio can read;
+    """(width, height, levels, heights) of a lot's floor heights, or None if its file hasn't any Studio can read;
     its first level is -1 whichever the lot starts from (_from_level_minus_one)."""
     for e in pkg.of_type(0x2A51171B):
         if e[2] != 1:

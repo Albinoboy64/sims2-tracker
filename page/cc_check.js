@@ -776,7 +776,7 @@ function ccAffectsHtml(files) {
   const lines = used.map(x => { const u = ccUsed(x);
     return `<li><b>${esc(x)}</b>: ${esc(u.sims.slice(0, 8).map(([h, n]) => `${n} (${h})`).concat(u.lots.slice(0, 8).map(([h, l, o]) => `${o} on ${l} (${h})`)).join(", "))}`
       + (u.sims.length + u.lots.length > 16 ? " and more" : "") + `</li>`; }).join("");
-  return `<div class="cc-affects" role="note">⚠ <b>Your neighbourhoods use ${used.length === 1 ? "this file" : "some of these files"}.</b> Taking ${used.length === 1 ? "it" : "them"} out changes them in game: Sims lose that hair or clothing (the game picks something else), and its objects vanish from any lot they’re still on (the tracker can see a lot has had one, not always whether it still does). Keep ${used.length === 1 ? "it" : "them"} unless you're sure.<ul>${lines}</ul></div>`;
+  return `<div class="cc-affects" role="note">⚠ <b>Your neighbourhoods use ${used.length === 1 ? "this file" : "some of these files"}.</b> Taking ${used.length === 1 ? "it" : "them"} out changes them in game: Sims lose that hair or clothing (the game picks something else), and its objects vanish from any lot they're still on (the tracker can see a lot has had one, not always whether it still does). Keep ${used.length === 1 ? "it" : "them"} unless you're sure.<ul>${lines}</ul></div>`;
 }
 function ccEmpty(st) {
   return `<div class="banner good">✓ <div><b>No custom content in this game.</b> There's no Downloads folder in ${esc(st.game)}, so nothing to check.</div></div>`

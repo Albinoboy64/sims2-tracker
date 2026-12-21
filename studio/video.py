@@ -199,7 +199,7 @@ def check_url(url):
         p = urllib.parse.urlsplit(url)
         port = p.port
     except ValueError:
-        raise VideoError("that link isn't one the Studio can use") from None
+        raise VideoError("that link isn't one Studio can use") from None
     if p.scheme not in ("http", "https") or not p.hostname or p.username or p.password:
         raise VideoError("it needs to be a link starting with http:// or https://")
     host = p.hostname.lower().rstrip(".")
@@ -336,7 +336,7 @@ def keep(data, folder):
 def read(folder, vid):
     """(content type, bytes) of a fetched video."""
     if not isinstance(vid, str) or not re.fullmatch(r"[0-9a-f]{16}", vid):
-        raise VideoError("that video isn't one the Studio fetched")
+        raise VideoError("that video isn't one Studio fetched")
     for ext, ctype, _ in TYPES:
         p = os.path.join(folder, vid + "." + ext)
         if os.path.isfile(p):

@@ -442,7 +442,7 @@ class Installer:
         {ok, backup, files:[{path, sha256}], error, declined}."""
         plan = self.plans.pop(plan_id, None)   # a plan is carried out once: a second go would back up the new files (audit EX1)
         if not plan:
-            raise ValueError("That install wasn't got ready in this session, or it has already been done. Start again.")
+            raise ValueError("That install wasn't prepared in this session, or it's already done. Start again.")
         answers = answers or {}
         ops = []
         loader_q = next((q for q in plan["questions"] if q["id"] == "loader"), None)

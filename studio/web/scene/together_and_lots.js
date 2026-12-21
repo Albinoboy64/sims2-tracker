@@ -918,7 +918,7 @@
     const locked = [...si0.filter(i => simRec(i)?.locked).map(i => simRec(i)?.name || who(i)), ...ii0.filter(k => S.scene.items[k]?.locked).map(k => S.scene.items[k]?.label || "a piece")];
     const lockedSims = si0.some(i => simRec(i)?.locked), it = locked.length > 1 || lockedSims ? "them" : "it";
     const si = si0.filter(i => !simRec(i)?.locked), ii = ii0.filter(k => !S.scene.items[k]?.locked);
-    if (!si.length && !ii.length) return toast(`${andList(locked)} ${locked.length > 1 ? "are" : "is"} locked: unlock ${it} in In the scene to remove ${it}.`);
+    if (!si.length && !ii.length) return toast(`${andList(locked)} ${locked.length > 1 ? "are" : "is"} locked: unlock ${it} under In the scene to remove ${it}.`);
     const names = [...si.map(i => simRec(i)?.name || who(i)), ...ii.map(k => S.scene.items[k]?.label || "a piece")];
     if (!await change(["sims", "bg"], () => {
       S.scene.sims = S.scene.sims.filter((_, i) => !si.includes(i)); S.actors = S.actors.filter((_, i) => !si.includes(i));

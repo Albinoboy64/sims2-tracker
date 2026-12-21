@@ -181,7 +181,7 @@
     const was = store.get("scFix", {flips: true, smooth: "normal", still: true, floor: true, feet: true, limits: true, stay: false});
     const tick = (k, t, tip) => `<label class="sc-check"${tip ? ` title="${tip}"` : ""}><input type="checkbox" data-fix="${k}"${was[k] ? " checked" : ""}> ${t}</label>`;
     dialog(`Smooth and fix ${a.sim?.first || r.name ? esc(a.sim?.first || r.name) + "'s" : "their"} movement`,
-      tick("flips", "Undo sudden turns-around", "Where the video's hips seemed to swap sides")
+      tick("flips", "Undo sudden turns", "Where the video's hips seemed to swap sides")
       + field("Smoothing", `<select id="scFixSmooth"><option value="">None</option><option value="light"${was.smooth === "light" ? " selected" : ""}>Light</option><option value="normal"${was.smooth === "normal" ? " selected" : ""}>Normal</option><option value="strong"${was.smooth === "strong" ? " selected" : ""}>Strong</option></select>`)
       + tick("still", "Hold still where they stand still") + tick("floor", "Sit, kneel and lie on the floor, never through it")
       + tick("feet", "Keep planted feet where they are") + tick("limits", "Keep joints within a body's range")
@@ -209,7 +209,7 @@
         const sum = (xs, k) => xs.reduce((t, x) => t + x[k], 0), avg = (xs, k) => sum(xs, k) / xs.length;
         a.shown = null; posed(a); draw(); sideAndTop();
         closeDialog();
-        toast(`Fixed: jitter ${avg(before, "jitter").toFixed(1)} to ${avg(after, "jitter").toFixed(1)} mm, planted feet sliding ${avg(before, "slide").toFixed(1)} to ${avg(after, "slide").toFixed(1)} cm/s, frames under the floor ${sum(before, "under")} to ${sum(after, "under")}, turns-around ${sum(before, "flips")} to ${sum(after, "flips")}.`, false, 0, {keep: true});
+        toast(`Fixed: jitter ${avg(before, "jitter").toFixed(1)} to ${avg(after, "jitter").toFixed(1)} mm, planted feet sliding ${avg(before, "slide").toFixed(1)} to ${avg(after, "slide").toFixed(1)} cm/s, frames under the floor ${sum(before, "under")} to ${sum(after, "under")}, sudden turns ${sum(before, "flips")} to ${sum(after, "flips")}.`, false, 0, {keep: true});
       };
     });
   }
@@ -1396,7 +1396,7 @@
       + menu("scMoreMenu", "More", "The game, quality, keys and help",
           `<div class="sc-midcopy">` + mi(`data-sc-do="scRedo"${S.undone.length ? "" : " disabled"}`, "Redo", "Redo what was undone (Ctrl+Y)")
           + mi(`data-sc-do="scAnim" aria-pressed="${S.anim}"`, S.anim ? "Hide the timeline" : "Timeline", "Poses on a timeline, played back smoothly")
-          + mi(`data-studio-guide="scene"`, "Guide", "How to do each thing in Scene, in words") + `</div>`
+          + mi(`data-studio-guide="scene"`, "Guide", "How to do each thing in Scene") + `</div>`
           + `<div class="sc-tightcopy">` + mi(`data-sc-do="scCopy"`, "Dance from a video…", "A dance or move, or a whole music video, onto your Sims") + `</div>`
           + `<div class="sc-narrow"><div class="sc-mi-head">View</div>` + views + `<div class="sc-mi-head">File</div>` + file(false) + `</div>`
           + `<div class="sc-mi-head">For the game</div>`
@@ -1407,7 +1407,7 @@
           + `<div class="sc-mi-head">Quality</div>` + QUALITY.map(([k, nm]) => mi(`data-sc-quality="${k}" aria-pressed="${qual === k}"`, (qual === k ? "✓ " : "") + nm + (k === "auto" && qual === "auto" ? ` (${QUALITY.find(x => x[0] === Q.auto)[1]} now)` : ""),
             {auto: "Steps down by itself if playing can't keep up", high: "The sharpest picture, with floor shadows", balanced: "A little softer, for slower graphics", light: "Plainest and quickest: no floor shadows"}[k])).join("")
           + `<div class="sc-mi-sep"></div>` + mi(`id="scKeys"`, "Keys and help", "Every key Scene understands, and what's new (?)"))
-      + `<button type="button" class="btn small sc-midhide" data-studio-guide="scene" title="How to do each thing in Scene, in words">Guide</button>`
+      + `<button type="button" class="btn small sc-midhide" data-studio-guide="scene" title="How to do each thing in Scene">Guide</button>`
       + `<button type="button" class="x sc-close" id="scClose" aria-label="Close" title="Close Scene; the scene is kept">×</button>`;
   }
   // (Part 7) the In the scene menu: each Sim and piece, to select (Shift+click for several), hide or lock, and one
@@ -1810,7 +1810,7 @@
       const mv = isPet(a) || isKid(a) ? null : movesOf(a), camPoses = (Array.isArray(mv) ? mv : []).filter(x => x[1] === "poses");
       const camGroups = [...new Set(camPoses.map(x => x[2]))], camNow = camPoseNow(a);
       // (0.23) the Pose tab: body pose and hands, the chosen joint, Turn; the rest folded underneath
-      const tPose = a.stage ? (r.locked ? `<p class="hint">Locked: unlock them in In the scene to move or pose them.</p>` : "")
+      const tPose = a.stage ? (r.locked ? `<p class="hint">Locked: unlock them under In the scene to move or pose them.</p>` : "")
           // (round 2: Body pose and Hands one above the other, as side by side the column clipped their choices)
           + `<div class="sc-two one">` + (a.stage.stances?.length > 1 ? field("Body pose", `<select id="scStance"${dis ? " disabled" : ""}>`
             + (camNow ? "" : /^c-/.test(r.stance) ? `<option value="" selected>Couple pose</option>` : r.seat ? `<option value="" selected>On furniture</option>` : "")
@@ -1920,7 +1920,7 @@
         + (() => { const on = S.scene.sims.map((x, i) => [x, i]).filter(([x]) => x.seat?.item === k);
             return on.length ? `<div class="sc-field"><span>Who's on it</span><div class="sc-tools">${on.map(([x, i]) => `<button type="button" class="btn small" id="scOnPick-s${i}" data-sc-pick="s${i}" title="Select ${esc(who(i))}">${esc(x.name || who(i))}</button>`).join("")}</div></div>`
               : `<p class="hint">No one's on it: choose it under On furniture in a Sim's Pose tab.</p>`; })()
-        + (r.locked ? `<p class="hint">Locked: unlock it in In the scene to move it.</p>` : `<p class="hint">With Select, drag it round the floor; anyone on it goes with it.</p>`)]);
+        + (r.locked ? `<p class="hint">Locked: unlock it under In the scene to move it.</p>` : `<p class="hint">With Select, drag it round the floor; anyone on it goes with it.</p>`)]);
     } else if (si.length || ii.length) {
       head = `${si.length + ii.length} selected`;
       tabs.push(["sel", "Selected", `<p class="hint">With Select, drag in the picture to move them all together.</p>` + (si.length > 1 ? groupHtml(si, true) + copyHtml(si) : "")]);

@@ -1080,7 +1080,7 @@
       applyPending(a);
     } catch (e) {
       const w = why(e);
-      a.err = `Couldn't put ${r.name || "this photo Sim"} in the scene: ${w}.${/isn.t there any more/.test(w) ? " They were removed from My photo Sims." : " Try again."}`;
+      a.err = `Couldn't put ${r.name || "this photo Sim"} in the scene: ${w}.${/isn.t there any more/.test(w) ? " They were removed from your photo Sims." : " Try again."}`;
     }
     a.busy = false;
   }
@@ -1355,14 +1355,14 @@
         let h = hintMore("Custom content from a Mod The Sims page, put in your Downloads folder in a folder of its own.",
             "The tracker downloads only from Mod The Sims, and only what you tick. Before anything goes in, it unpacks the download, checks your Downloads folder "
             + "with it in, and looks inside every file for damage the game doesn't check. A damaged file isn't installed. Installing needs the game closed. "
-            + "The item is linked to its page, so the Custom content page can find updates for it, and its Undo takes it out again (nothing is deleted).")
+            + "The item is linked to its page, so the Downloads check can find updates for it, and its Undo takes it out again (nothing is deleted).")
           + `<ol class="sc-phsteps"><li>Find the item on Mod The Sims and copy the address of its page.</li><li>Paste it here and press Read the page.</li>`
           + `<li>Tick the downloads you want, then Get it ready.</li><li>Close The Sims 2 and press Install.</li></ol>`
           + `<div class="sc-tools">${field("Page address", `<input type="url" id="scMtsUrl" value="${esc(st.url)}" placeholder="https://modthesims.info/d/…" size="38"${run || st.busy ? " disabled" : ""}>`)}`
           + `<button type="button" class="btn small" id="scMtsRead"${run || st.busy ? " disabled" : ""}>Read the page</button></div>`;
         if (st.page && !ready && !run) {
           h += `<h4>${esc(st.page.title)}</h4>`
-            + (st.page.have.length ? `<p class="hint">Already in your Downloads from this page: ${esc(st.page.have.join(", "))}. The Custom content page's Updates keeps it up to date.</p>` : "")
+            + (st.page.have.length ? `<p class="hint">Already in your Downloads from this page: ${esc(st.page.have.join(", "))}. Updates, in the Downloads check, keeps it up to date.</p>` : "")
             + `<div class="sc-mtsfiles" role="group" aria-label="Downloads on the page">${st.page.files.map(f => `<label><input type="checkbox" data-mts-file="${f.file}"${st.pick.has(f.file) ? " checked" : ""}> ${esc(f.name)}</label>`).join("")}</div>`
             + `<div class="sc-tools"><button type="button" class="btn small primary" id="scMtsGo" title="Downloads, unpacks and checks it; nothing changes yet"${st.pick.size && !st.busy ? "" : " disabled"}>Get it ready</button></div>`;
         }
@@ -1380,7 +1380,7 @@
             + (st.warn ? `<div class="banner" role="alert">⚠ <div>${esc(st.warn)} Install it anyway?<div class="sc-tools"><button type="button" class="btn small primary" id="scMtsAnyway"${st.busy ? " disabled" : ""}>Install anyway</button><button type="button" class="btn small" id="scMtsWarnNo">Cancel</button></div></div></div>`   // (8.35: in the box, not a browser prompt)
               : `<div class="sc-tools">${j.damaged?.length ? "" : `<button type="button" class="btn small primary" id="scMtsInstall" title="Puts it in Downloads; the game must be closed"${st.busy ? " disabled" : ""}>Install</button>`}`
               + `<button type="button" class="btn small" id="scMtsCancel"${st.busy ? " disabled" : ""}>Cancel</button></div>`);
-        } else if (j?.state === "ready") h += `<p class="hint">An update from the Custom content page is waiting to be installed or cancelled there first.</p>`;
+        } else if (j?.state === "ready") h += `<p class="hint">An update from the Downloads check is waiting to be installed or cancelled there first.</p>`;
         body.innerHTML = h + `<div aria-live="polite">${st.msg}</div>`;
       };
       body.addEventListener("change", e => {
@@ -1413,7 +1413,7 @@
             st.msg = progHtml(null, "Installing"); draw();
             const got = await api("/api/ccupdate", {instance: inst, action: "install"});
             st.msg = got.errors?.length ? bad(`Couldn't install all of it: ${got.errors.join("; ")}. Try again.`)
-              : `<p class="hint">Installed: ${got.installed.length} file${got.installed.length === 1 ? "" : "s"}. It's in the game next time it starts. The Custom content page's Undo takes it out again.</p>`;
+              : `<p class="hint">Installed: ${got.installed.length} file${got.installed.length === 1 ? "" : "s"}. It's in the game next time it starts. Undo in the Downloads check takes it out again.</p>`;
             if (!got.errors?.length) done?.();
             st.page = null; st.pick.clear();
             st.job = null;

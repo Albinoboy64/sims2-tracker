@@ -111,7 +111,7 @@
   function keyEdit(fn) {
     const recs = selRecs();
     if (!recs.length) {
-      if (S.sel.length) toast(`Locked: unlock ${S.sel.length > 1 ? "them" : "it"} in In the scene to change ${S.sel.length > 1 ? "them" : "it"}.`);
+      if (S.sel.length) toast(`Locked: unlock ${S.sel.length > 1 ? "them" : "it"} under In the scene to change ${S.sel.length > 1 ? "them" : "it"}.`);
       return;
     }
     if (!dragStep && !dragStart(selParts(), "keys")) return;

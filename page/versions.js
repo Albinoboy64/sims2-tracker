@@ -815,7 +815,7 @@ function replacePage(html) {
   document.body.append(d);
 }
 async function quitTracker() {
-  if (!await sure("Close the Sims 2 Tracker?", "Start it again any time with Sims 2 Tracker.exe (or Start Tracker.bat).", "Close the tracker")) return;
+  if (!await sure("Close Sims 2 Tracker?", "Start it again any time with Sims 2 Tracker.exe (or Start Tracker.bat).", "Close the tracker")) return;
   trackerClosed = true;
   try {   // this run's token: the page can only close the tracker it came from
     const st = await api("/api/status");

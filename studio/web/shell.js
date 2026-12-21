@@ -35,7 +35,7 @@
   Studio.homePanel = () => {
     store.set("startStudio", true);   // Start here's "Try Studio" is done
     $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("sparkle")}</span><div class="d-title"><h2 id="dName">Studio</h2><p>Pictures, videos and things for the game, made from your Sims</p></div>` + closeBtn;
-    $("#dActions").innerHTML = `<button class="btn small" type="button" data-studio-tour="studio">Take the tour</button><button class="btn small" type="button" data-studio-guide="scene" title="How to do each thing in Studio, in words">Guide</button>`;
+    $("#dActions").innerHTML = `<button class="btn small" type="button" data-studio-tour="studio">Take the tour</button><button class="btn small" type="button" data-studio-guide="scene" title="How to do each thing in Studio">Guide</button>`;
     setTabs([]);
     $("#dBody").innerHTML = (store.get("studioToured", false) ? "" : `<div class="studio-new"><p><b>New to Studio?</b> The tour shows where each tool is and what it's for, in a minute.</p><button class="btn small primary" type="button" data-studio-tour="studio">Take the tour</button></div>`)
       + `<ul class="studio-home">` + HOME.filter(([id]) => $("#" + id)).map(([id, name, what]) => `<li><span><b>${esc(name)}</b><span class="hint">${esc(what)}</span></span><button class="btn small" type="button" data-studio-home="${id}" aria-label="Open ${esc(name)}">Open</button></li>`).join("") + `</ul>`
@@ -174,13 +174,13 @@
       <p>Under <b>Build with</b>, choose the walls and floor to draw with (from your game), a <b>Room size</b> such as a double bedroom or kitchen (or drag to size), a <b>Roof shape</b> and its covering; the game keeps one roof covering for the whole lot. <b>Things</b> places doors, windows and furniture copied from the game's own lots (R turns them). Ground that's too steep shows darker inside a dashed line; gentler slopes are levelled under what you build. <b>The lot so far</b> shows the build cost, a walk check, room checks and how much game memory it adds. <b>Show in 3D</b> draws it (the first time takes a few minutes): drag to turn and tilt, scroll to zoom, <b>Home</b> for the starting view.</p>`},
     {id: "lots-plan", part: "lots", t: "How do I build from a floor plan or a real building?", b: `
       <p><b>From a floor plan</b>: choose the plan picture, then follow the steps along the top (Scale, Inside walls, Outside, Decorate, Furnish). <b>Find the scale</b> reads room sizes printed on the plan, or <b>Mark a length…</b> you know; <b>Trace walls</b> puts walls on the lines.</p>
-      <p><b>From a real building</b>: type a place (a position, or a map link) and press <b>Find buildings</b>, pick one and <b>Build it</b>. Its outline and storeys come from OpenStreetMap; Find buildings sends only the position you typed. <b>Open a map file…</b> uses one you saved from openstreetmap.org instead, without going online. Up to two storeys are built. A photo of the front can place its windows and doors. <b>Scale</b> (Snug, Like the game, Roomy or Life size) sets how many tiles a metre; plans and pictures stay on this PC.</p>`},
+      <p><b>From a real building</b>: type a place (an address, a postcode, a position or a map link) and press <b>Find buildings</b>, pick one and <b>Build it</b>. Its outline and storeys come from OpenStreetMap; Find buildings sends OpenStreetMap only the place you typed. <b>Open a map file…</b> uses one you saved from openstreetmap.org instead, without going online. Up to two storeys are built. A photo of the front can place its windows and doors. <b>Scale</b> (Snug, Like the game, Roomy or Life size) sets how many tiles a metre; plans and pictures stay on this PC.</p>`},
     {id: "lots-photos", part: "lots", t: "How do I match walls and floors to a photo or scan of a room?", b: `
       <p>Choose <b>From your photos</b> and <b>Open a photo or video…</b>, pick <b>Walls</b> or <b>Floors</b>, and click the photo: the Lot maker finds the nearest of your game's walls or floors. From a video, pick a frame first.</p>
       <p><b>Open a room scan…</b> takes a room scan saved as JSON (such as an iPhone's RoomPlan); pick several rooms of one home to put them together.</p>`},
     {id: "lots-bin", part: "lots", t: "How do I put a lot in the game?", b: `
       <p>Close The Sims 2 and press <b>Put in the lot bin…</b> at the top; it's checked first. It goes in the lot bin as a new lot; place it from the bin in the neighbourhood view. It's listed under <b>In your lot bin</b>, and <b>Undo</b> is in Changes to your game.</p>
-      <p>Undo takes it out of the lot bin; a lot you've already placed in a neighbourhood stays there. Some kinds of lot wait for a test in the game before they can go in: when one does, the Lot maker says so above Check, and Check still shows what would go in. <b>Save as a Sims2Pack</b>, under <b>For another player</b>, makes a file a friend installs with the Clean Installer.</p>`},
+      <p>Undo takes it out of the lot bin; a lot you've already placed in a neighbourhood stays there. Some kinds of lot wait for a test in the game before they can go in: when one does, the Lot maker says so above Check only, and Check only still shows what would go in. <b>Save as a Sims2Pack</b>, under <b>For another player</b>, makes a file a friend installs with the Clean Installer.</p>`},
     {id: "lots-family", part: "lots", t: "How do I move a family into a lot I made?", b: `
       <p>In the builder, under <b>A family for it</b>, press <b>Choose a family…</b>, tick up to eight photo Sims and their ages, then <b>Put in with the family…</b>. The lot and the Sims go in together; if one can't go in, none does.</p>
       <p>The steps to move them in from the game's Lots and Houses and Family Bin are listed afterwards, with <b>Undo all</b>. Make photo Sims in Photo Sims first.</p>`},
@@ -566,7 +566,7 @@
     if (!selA || !selB) return false;
     for (const k of ["pa", "pb"]) if (panel[k] && !list.some(x => x.id === panel[k])) panel[k] = "";
     if (list.length) {
-      const grp = `<optgroup label="My photo Sims">${list.map(x => `<option value="p${x.id}">${esc(x.name || "A photo Sim")} · photo Sim</option>`).join("")}</optgroup>`;
+      const grp = `<optgroup label="Your photo Sims">${list.map(x => `<option value="p${x.id}">${esc(x.name || "A photo Sim")} · photo Sim</option>`).join("")}</optgroup>`;
       selA.insertAdjacentHTML("beforeend", grp); selB.insertAdjacentHTML("beforeend", grp);
     }
     const wire = (sel, slot, key) => sel.onchange = e => {

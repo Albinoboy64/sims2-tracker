@@ -225,7 +225,7 @@
     const parentOf = (g, h) => g[0] === "p" ? (x => x && {first: x.name})((PH.sims || []).find(x => x.id === g.slice(1))) : whoOf(g, h);
     const A = parentOf(k.a, ha), B = parentOf(k.b, hb);
     try {
-      if (!A || !B) { a.err = `${r.name || "Their child"} is left out of the picture: ${k.a[0] === "p" || k.b[0] === "p" ? "a parent isn't in My photo Sims or their neighbourhood" : `their parents aren't in ${across ? "their neighbourhoods" : "this neighbourhood"}`} any more.`; a.busy = false; return; }
+      if (!A || !B) { a.err = `${r.name || "Their child"} is left out of the picture: ${k.a[0] === "p" || k.b[0] === "p" ? "a parent isn't in your photo Sims or their neighbourhood" : `their parents aren't in ${across ? "their neighbourhoods" : "this neighbourhood"}`} any more.`; a.busy = false; return; }
       const q = new URLSearchParams({seed: k.seed, body: "whole", studio: "1"});
       for (const f of ["sex", "style", "outfit", "oseed", "pin", "carrier", "firstborn"]) if (k[f]) q.set(f, k[f]);
       if (k.twins) q.set("twins", "1");

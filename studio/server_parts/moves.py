@@ -1347,7 +1347,7 @@ def kids_across(h, ga, gb, qs):
         return got if got and got[1] else None
     A, B = side(ga, qs.get("ha", [""])[0]), side(gb, qs.get("hb", [""])[0])
     if not A or not B:
-        return h._send(404, {"error": "Those Sims aren't in their neighbourhoods or My photo Sims any more."})
+        return h._send(404, {"error": "Those Sims aren't in their neighbourhoods or your photo Sims any more."})
     one = lambda k, d="": qs.get(k, [d])[0]
     try:
         seed = int(one("seed", "1")) % 2_000_000_000

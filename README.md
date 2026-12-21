@@ -5,11 +5,11 @@ running while you play The Sims 2, and every time you **save in the game** it
 updates within a few seconds: households, Sims, careers, relationships,
 birthdays, your rotation and more.
 
-The tracker only **looks at** your game. There are two exceptions, both only
-when you click, with the game closed, and always undoable: **Versions &
-Backups**, which swaps neighbourhood folders in and out of the game, and **Custom
-Content**, which can put mods aside (never deleting them) and install
-updates in your Downloads folder.
+The tracker only **looks at** your game, unless you ask it to change something.
+It can swap neighbourhood folders in and out (**Versions & backups**), put mods
+aside and install updates in your Downloads folder (**Downloads check**), install
+TS2 Extender (**Live**) and add things you made in **Studio**. Each happens only
+when you click, with the game closed, and can be undone.
 
 ## Download
 
@@ -60,13 +60,12 @@ Click **More info → Run anyway**.
   it; a recent crash always shows. **Since you last played** lists new and
   removed custom content, changes the tracker made to the game, and new scenes,
   videos and photo Sims, each with a button to open it (Phase 5).
-- **How your game is doing:** Today's health card shows four checks for the last
-  two weeks, one square a day: the Save check, your Downloads, crashes and the
-  game's memory. Each square is clear, worth a look, a problem, or not checked
-  that day (dashed), and each check opens its tool. The number beside **Look
-  after** in the side bar says how many of the four are clear now, and a dot
-  marks the tool to look at. A crash counts for 30 days after it, or until a
-  session ends without one; memory counts from 80% of what the game can use.
+- **Neighbourhood health:** a part of Today with one line for each check (the Save
+  check, the Downloads check, game stability and the game's memory) saying how it is
+  now; each line opens its tool. Below them, each save adds a column whose squares are
+  clear, something to look at, a problem or not checked then. A dot in the side bar
+  marks a tool with something to look at. A crash counts for 30 days after it, or
+  until a session ends without one; memory counts from 80% of what the game can use.
 - **Live (key L):** every Sim on the lot you're playing, with their mood and
   needs, updated every few seconds. The dot beside it in the side bar shows
   whether it's on, waiting for the game, or needs setting up (it then shows the

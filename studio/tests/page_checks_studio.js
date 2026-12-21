@@ -1385,7 +1385,7 @@
       ok(/^[0-9a-f]{16}$/.test(made?.id || ""), `the photo Sim saved: ${JSON.stringify(made)}`);
       try {
         openPanel({kind: "baby", a: a.guid, b: b.guid}); await sleep(200);
-        await until(() => qa("#babyB optgroup[label='My photo Sims'] option").some(o => o.value === "p" + made.id), "the photo Sim in the second picker");
+        await until(() => qa("#babyB optgroup[label='Your photo Sims'] option").some(o => o.value === "p" + made.id), "the photo Sim in the second picker");
         const pick = q("#babyB"); pick.value = "p" + made.id; pick.dispatchEvent(new Event("change"));
         await until(() => q("#babyPhotoScene"), "the photo parents' card");
         eq(q("#babyB").value, "p" + made.id, "the photo Sim stays picked");
@@ -1411,7 +1411,7 @@
         } finally { Studio.share = realShare; }
         await closeScene();
         openPanel({kind: "baby", a: a.guid, b: b.guid}); await sleep(200);
-        await until(() => q("#babyB optgroup[label='My photo Sims']"), "the photo Sims listed");
+        await until(() => q("#babyB optgroup[label='Your photo Sims']"), "the photo Sims listed");
         q("#babyB").value = b.guid; q("#babyB").dispatchEvent(new Event("change"));
         await until(() => q("#babyColours") && !q("#babyPhotoScene"), "two Sims from the save get the full planner again");
       } finally { await api("/api/studio/photosim/delete", {id: made.id}); }
@@ -2470,10 +2470,10 @@
         S.scene.items[0].locked = true;
         drag37(200, 150, 230, 150);
         eq([p.x, p.y], [0, 0], "it doesn't move");
-        await said37(/Locked: unlock it in In the scene to move it\./);
+        await said37(/Locked: unlock it under In the scene to move it\./);
         key("Delete", q("#scCv")); await sleep(80);
         eq(S.scene.items.length, 1, "Delete leaves it");
-        await said37(/Test chair is locked: unlock it in In the scene to remove it\./);
+        await said37(/Test chair is locked: unlock it under In the scene to remove it\./);
       } finally { await tidy37(); }
     });
     await check("8.37 controls: a Sim dragged off their seat in Scene stands up", async () => {

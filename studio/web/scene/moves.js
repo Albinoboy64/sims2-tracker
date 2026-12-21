@@ -1103,7 +1103,7 @@
       + `<label class="sc-check"><input type="checkbox" id="scWardCC"> Only custom content</label>`
       + `<div id="scWardList" class="sc-sndlist"><p class="hint">Loading…</p></div>`
       + `<div class="sc-dlg-end"><button type="button" class="btn" id="scWardOwn"${r.wear ? "" : " disabled"}>Their own</button></div>`
-      + `<p class="hint">Custom content is from your Downloads folder; what the custom content checker found is shown beside it.</p>`, box => {
+      + `<p class="hint">Custom content is from your Downloads folder; what the Downloads check found is shown beside it.</p>`, box => {
       const list = box.querySelector("#scWardList");
       const draw = async () => {
         box.querySelectorAll("[data-ward-kind]").forEach(b => { const on = b.dataset.wardKind === kind; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });

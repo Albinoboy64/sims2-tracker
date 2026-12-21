@@ -682,25 +682,26 @@ next();
 README = """Sims 2 Tracker
 ==============
 
-Your Sims 2 neighborhood tracking spreadsheet, but it fills itself in.
+Your Sims 2 neighbourhood tracking spreadsheet, but it fills itself in.
 
 HOW TO START
   Double-click "Sims 2 Tracker.exe". The tracker opens in its own window.
   Keep it open while you play. Every time you SAVE in The Sims 2, it updates.
 
-  Nothing needs installing. The tracker only LOOKS at your game. The one
-  exception is the "Versions & Backups" screen, which swaps neighborhood
-  folders in and out of the game, only when you ask and with the game closed.
+  Nothing needs installing. The tracker only LOOKS at your game, unless you
+  ask it to change something: swapping neighbourhood folders, looking after
+  your Downloads folder, installing TS2 Extender, or adding things you made in
+  Studio. Each happens only when you click, with the game closed.
 
 WHERE ARE MY SAVES?
   The tracker finds The Sims 2 on this PC by itself, including the Ultimate
   Collection, the Legacy Collection (Steam / EA app), older versions, backups
   and copies on other drives.
-  If yours are somewhere unusual, use the game button (top left) and choose
-  "Add a Sims 2 folder...".
+  If yours are somewhere unusual, open the neighbourhood switcher (top left) and choose
+  "Add a Sims 2 folder…".
 
 YOUR DATA
-  Your notes, details, custom LTWs, history and Sim pictures are kept in the
+  Your notes, details, history and Sim pictures are kept in the
   "data" folder inside this folder, with a backup made every day.
   To move the tracker to another PC (or a USB stick), copy this whole folder.
 

@@ -423,7 +423,7 @@ def photo_sim_into_game(h, sc, body):
         raise Bad("bad request")
     spec = next((x for x in sc.photo_sims()["sims"] if x["id"] == sid), None)
     if spec is None:
-        raise Bad("that photo Sim isn't one the Studio knows")
+        raise Bad("that photo Sim isn't one Studio knows")
     planner = h._get_planner()
     if not h._planner_ready(planner) or planner.game_faces() is None:
         return {"error": "Couldn't put them in the game: the game's 3D files aren't read yet. Try again in a moment."}

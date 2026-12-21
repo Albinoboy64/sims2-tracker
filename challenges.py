@@ -100,7 +100,7 @@ KINDS = {
     "funds_per": {"label": "Money (household funds)", "auto": True, "opts": {"step": "int", "per_pack": "int", "max_step": "int"}},
     "family_friends": {"label": "Family friends", "auto": True, "opts": {"highest": "bool"}},
     "memory": {"label": "A memory", "auto": True, "opts": {"kinds": "strs", "once_per_sim": "bool"}},
-    "lifetime_want": {"label": "Lifetime wants come true", "auto": True, "opts": {"match_aspiration": "bool", "max_per_sim": "int"}},
+    "lifetime_want": {"label": "Lifetime Wants come true", "auto": True, "opts": {"match_aspiration": "bool", "max_per_sim": "int"}},
     "inbred_birth": {"label": "Babies of close relatives", "auto": True, "opts": {}},
     "npc_partner_types": {"label": "Kinds of NPC the family had children with", "auto": True, "opts": {}},
     "life_state": {"label": "Family Sims with a life state", "auto": True, "opts": {"states": "strs", "alien": "bool"}},

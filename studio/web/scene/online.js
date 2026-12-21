@@ -1367,7 +1367,7 @@
             const base = ph.distinctFit && sp.fit === ph.carriedFit ? ph.distinctFit : await uncarry(sp.fit, sp.sex, was ? SIMS_STYLE : null);
             sp.fit = await carryAcross(base, sp.sex, ph.sims ? SIMS_STYLE : null);
             ph.distinctFit = base; ph.carriedFit = sp.fit;
-          } catch (err) { ph.sims = was; t.checked = was; prog.textContent = `Couldn't change the face: ${why(err, "the Studio's tables didn't load")}. Try again.`; }
+          } catch (err) { ph.sims = was; t.checked = was; prog.textContent = `Couldn't change the face: ${why(err, "Studio's tables didn't load")}. Try again.`; }
           settings(); show();
         }
         if (t.id === "scPhAcc") { ph.accOn = t.checked; if (t.checked) sp.acc = ph.glasses ? {glasses: (PH.glassesLook || GLASSES_LOOK)[ph.glasses]} : {}; else delete sp.acc; settings(); show(); }
@@ -1552,7 +1552,7 @@
           let got;
           try { got = await api("/api/studio/photosim/delete", {id: ph.id}); } catch (er) { return toast(`Couldn't remove them: ${why(er)}. Try again.`, true); }
           PH.sims = null; closeDialog();
-          toast("Removed from My photo Sims", false, 0, {action: {label: "Undo", run: async () => {
+          toast("Removed from your photo Sims", false, 0, {action: {label: "Undo", run: async () => {
             try { await api("/api/studio/photosim", {sim: got.was, id: got.was.id}); PH.sims = null; S.actors.forEach(a => { if (a.rec.photo === got.was.id) { a.loaded = ""; a.err = ""; } }); kidsOfPhoto(got.was.id); await refresh(); render(); sideAndTop(); }
             catch (er) { toast(`Couldn't put them back: ${why(er)}. Try again.`, true); }
           }}});

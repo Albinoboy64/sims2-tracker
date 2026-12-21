@@ -129,7 +129,7 @@ const HELP = [
   {id: "hg2", name: "Family & love", pages: [
     {id: "tree", t: "How do I see a family tree?", b: `
       <p>Open <b>Family tree</b> (key T) for grandparents down to grandchildren. Click anyone for their details, or ⤢ to see their own tree.</p>
-      <p>Switch to <b>👑 Legacy</b> to see every generation (the founder is chosen in <b>Legacy &amp; challenges → Legacy family</b>) of their descendants. Select 👑 on a card to mark each generation's heir; Generation and Role then fill themselves in for the whole family. <b>Save as picture</b> saves the tree you're looking at to your Downloads folder.</p>`},
+      <p>Switch to <b>👑 Legacy</b> to see every generation of their descendants. Choose the founder in <b>Legacy &amp; challenges → Legacy family</b>. Select 👑 on a card to mark each generation's heir; Generation and Role then fill themselves in for the whole family. <b>Save as picture</b> saves the tree you're looking at to your Downloads folder.</p>`},
     {id: "rels", t: "How do I see who likes whom?", b: `
       <p>Open <b>Relationships</b> (key O): couples, crushes, love triangles, best friends, enemies and Sims who haven't made a friend yet.</p>
       <p>Each Sim's <span class="chip">Relationships</span> tab shows how they feel about everyone they know, and who they're best friends for life with. New crushes, best friends and enemies appear in the Timeline.</p>`},
@@ -182,7 +182,7 @@ const HELP = [
       <p>Open <b>Save check</b> (key H). It looks for the usual signs of a damaged neighbourhood, like missing or duplicate Sims, broken family trees and missing folders, and says what to do about each. It only reads your files.</p>
       <p>It runs every time you save (or, if the game is open, when you close it). What it finds is sorted into <b>Problems</b>, which the number in the side bar counts, and <b>Worth knowing</b>, for things that are normal or came with EA's own neighbourhoods. If you already know about a problem, <b>I know, hide this</b> moves it to <b>Hidden by you</b> and off the count. A <b>?</b> means the check couldn't be read.</p>`},
     {id: "cccheck", t: "How do I check my custom content?", b: `
-      <p>Open <b>Downloads check</b> (key C). It reads everything in your game's Downloads folder and lists, in plain words, what needs a look, with what to do about each. Checking only reads the files.</p>
+      <p>Open <b>Downloads check</b> (key C). It reads everything in your game's Downloads folder and lists what needs a look, with what to do about each. Checking only reads the files.</p>
       <p>It finds damaged files and files for another Sims game; .sims2pack files never installed and archives never unpacked; mods that change the same part of the game in different ways (only the one whose name comes last works); objects that share an ID; recolours whose mesh you don't have and materials whose texture is missing; exact copies; very large textures and very detailed meshes; and, for your information, which mods change the game itself. If you have more than one game, pick which one at the top.</p>
       <p>The first check takes a minute or two. After that the page opens on the last result and says when it was made; <b>Check again</b> is at the top, the tiles there filter the list, and <b>Go to</b> jumps to each part. Each file has <b>What is it?</b>, and <b>⋯</b> has Show in File Explorer, <b>Where's it from?</b> and, for files that clash, <b>Keep only this one</b>.</p>`},
     {id: "setaside", t: "How do I take out a file that's causing trouble?", b: `

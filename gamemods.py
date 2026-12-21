@@ -453,7 +453,7 @@ FIXES = {
                   "aging and other timed events breaking for good in old saves",
                   "pink flashing on 64-bit PCs",
                   "the slow make-up and accessories section in Create-a-Sim",
-                  "Open For Business uniforms messing up employees' faces",
+                  "Open for Business uniforms messing up employees' faces",
                   "the broken \"stood up\" date timer",
                   "broken wall cutaway textures",
                   "broken shadows and lighting"],

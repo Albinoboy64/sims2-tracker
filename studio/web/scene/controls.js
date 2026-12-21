@@ -37,7 +37,7 @@
     const grab = parts => {
       const recs = [...selSims().map(i => simRec(i)), ...selItems().map(k => S.scene.items[k])].filter(Boolean);
       if (recs.length && recs.every(r => r.locked)) {
-        toast(`Locked: unlock ${recs.length > 1 || selSims().length ? "them" : "it"} in In the scene to move ${recs.length > 1 || selSims().length ? "them" : "it"}.`);
+        toast(`Locked: unlock ${recs.length > 1 || selSims().length ? "them" : "it"} under In the scene to move ${recs.length > 1 || selSims().length ? "them" : "it"}.`);
         return false;
       }
       return dragStart(parts, "ptr");
@@ -593,7 +593,7 @@
       + group("Townies and other Sims", sims(able.filter(x => !x.playable)))
       + group("Sims who have died (as ghosts)", sims(gone))
       // (Phase 5, P20) each photo Sim can be shared from here too, without opening its photo window
-      + group("My photo Sims", (PH.sims || []).map(x => row(`data-sc-addphoto="${x.id}"`, x.name, "Photo Sim", S.scene.sims.some(r => r.guid === x.id))
+      + group("Your photo Sims", (PH.sims || []).map(x => row(`data-sc-addphoto="${x.id}"`, x.name, "Photo Sim", S.scene.sims.some(r => r.guid === x.id))
           .replace("</li>", `<button type="button" class="btn small subtle sc-addshare" data-sc-sharephoto="${esc(x.id)}" title="One file to send to a friend with the tracker" aria-label="Share ${esc(x.name || "this photo Sim")}">Share…</button></li>`)).join(""))
       + group("Pets", pets.map(x => row(`data-sc-addsim="${x.guid}"`, x.first, x.species || "Pet", inScene.has(x.guid))).join(""))
       + group("Furniture", furniture().map(([k, t]) => row(`data-sc-additem="${k}"`, t, "", false)).join("")
@@ -654,7 +654,7 @@
       ["P (on a hand or foot)", "Pin it while you pose the rest"], ["Alt+drag or the wheel (on a hand or foot)", "Nearer or further away"],
       ["", "The timeline"], ["Click a pose's marker", "Go to it"], ["Drag a pose's marker, or the arrow keys on it", "Move it to another moment"],
       ["", "Touch screens"], ["One finger", "Turn the view; a tap selects"], ["Two fingers", "Slide and zoom the view"]];
-    dialog("Keys and help", hintMore("Select a Sim or a piece in the picture or in In the scene, and the panel's tabs change it.",
+    dialog("Keys and help", hintMore("Select a Sim or a piece in the picture or under In the scene, and the panel's tabs change it.",
         "Add Sims, pets and furniture with Add… at the top. The panel's tabs pose them, change their faces and looks, or make them dance; Save picture or video keeps either, and File saves the scene.")
       + `<table class="sc-keys"><tbody>${rows.map(([k, w]) => k ? `<tr><th scope="row"><kbd>${esc(k)}</kbd></th><td>${esc(w)}</td></tr>` : `<tr class="sc-keyhead"><th scope="colgroup" colspan="2">${esc(w)}</th></tr>`).join("")}</tbody></table>`
       + `<details class="sc-about"><summary>About Studio${Studio.version ? " " + esc(Studio.version) : ""}</summary><div id="scDisk"></div><div id="scNews"><p class="hint">Loading…</p></div></details>`, box => {

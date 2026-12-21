@@ -160,10 +160,10 @@ document.addEventListener("keydown", e => {   // Alt + arrow keys move the focus
 const skillPts = v => Math.floor((v || 0) + 1e-6);
 /* The "School, work & love" columns (each only when a Sim in this neighbourhood has one). */
 const MORE_COLS = [["x_grade", "Grade", "", "School grade, from your save (children and teens)."],
-  ["x_major", "College Major", "", "Major at college, from your save (Young Adults at college)."],
-  ["x_perf", "Job Perf.", "", "Job performance, from your save: how close they are to a promotion or demotion."],
-  ["x_attract", "Attracted To", "", "Who this Sim is attracted to, from the game's attraction scores in your save."],
-  ["x_topics", "Favourite Topics", "", "Their strongest interests (7 or more out of 10): what they like to talk about."]];
+  ["x_major", "College major", "", "Major at college, from your save (Young Adults at college)."],
+  ["x_perf", "Job perf.", "", "Job performance, from your save: how close they are to a promotion or demotion."],
+  ["x_attract", "Attracted to", "", "Who this Sim is attracted to, from the game's attraction scores in your save."],
+  ["x_topics", "Favourite topics", "", "Their strongest interests (7 or more out of 10): what they like to talk about."]];
 const INTEREST_SHORT = {Politics: "Polit.", Environment: "Envir.", Entertainment: "Ent.", Paranormal: "Paran."};
 const HOBBY_SHORT = {"Arts & Crafts": "Arts", "Film & Literature": "Film", Tinkering: "Tinker", "Music & Dance": "Music"};
 const HOBBY_NAMES = ["Cuisine", "Arts & Crafts", "Film & Literature", "Sports", "Games", "Nature", "Tinkering", "Fitness", "Science", "Music & Dance"];
@@ -539,7 +539,7 @@ function renderInner(flashChanges) {
       + (fnotes ? ` <button class="note-btn" data-family="${fam.id}" data-tab="notes" title="Household notes">${ic("note")} <span class="count">${fnotes}</span></button>`
                 : real ? ` <button class="note-btn add" data-family="${fam.id}" data-tab="notes" title="Add a note for this household" aria-label="Add a note for the ${esc(fam.name)} household">＋ Household note</button>` : "")
       + (fundsAt >= 1 ? `</th><td class="num${fundsFlash}">${real ? money(fam.funds) : ""}</td>` + (C.length - fundsAt - 1 > 0 ? `<td colspan="${C.length - fundsAt - 1}"></td>` : "")
-                      : `${real ? ` <span class="hh-meta">· ${money(fam.funds)}</span>` : ""}</th>`) + `</tr>`;
+                      : `${real ? ` <span class="hh-meta">${money(fam.funds)}</span>` : ""}</th>`) + `</tr>`;
     for (const s of sortSims(shown)) {
       html += `<tr class="${s.dead || s.gone ? "dim" : ""}"${real ? ` data-fam="${fam.id}"` : ""}>` + C.map(([key, , kind]) => {
         if (key.startsWith("sk_")) { const v = s.skills?.[key.slice(3)]; if (v == null) return `<td class="sk"></td>`;
@@ -830,7 +830,7 @@ function renderSimPanel() {
     const partner = !s.dead ? partnerOf(s) : null;
     const group = (id, title, inner) => inner ? `<h3 class="sec" id="sec-${id}">${title}</h3><div class="facts">${inner}</div>` : "";
     const fold = (title, inner) => inner ? `<details class="fold"><summary>${title}</summary>${inner}</details>` : "";
-    const life = group("life", "Life &amp; aims", fact("Aspiration", s.aspiration) + fact("Aspiration level", aspSaveText(s)) + fact("Secondary Aspiration", s.asp2)
+    const life = group("life", "Life &amp; aims", fact("Aspiration", s.aspiration) + fact("Aspiration level", aspSaveText(s)) + fact("Secondary aspiration", s.asp2)
           + fact("Aspiration Reward Points", s.asp_points ? s.asp_points.toLocaleString() + " to spend in the Rewards catalog" : "")
           + happinessHtml(s) + fact("Benefits bought", (s.benefits || []).join(" · "), true)
           + fact("Commands", commandsText(s.commands), true) + fact("Habits", habitsText(s.habits), true)

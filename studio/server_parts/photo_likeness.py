@@ -36,7 +36,7 @@ def _photo_makeup(v):
         return {}
     table = photo_makeup()
     if not isinstance(v, dict) or len(v) > len(table) or any(k not in table or v[k] not in table[k] for k in v):
-        raise Bad("that photo Sim isn't what the Studio writes")
+        raise Bad("that photo Sim isn't what Studio writes")
     return dict(v)
 
 
@@ -65,7 +65,7 @@ def _photo_acc(v):
         return {}
     looks = photo_accessories()["looks"]
     if not isinstance(v, dict) or any(k not in looks or not isinstance(x, str) or x not in looks[k] for k, x in v.items()):
-        raise Bad("that photo Sim isn't what the Studio writes")
+        raise Bad("that photo Sim isn't what Studio writes")
     return dict(v)
 
 
@@ -275,10 +275,10 @@ def _photo_spec(v):
     v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo", "photos", "pick", "strength", "made", "id", "v", "tried", "age", "hshape", "makeup", "acc", "sims", "body", "fmt", "skin", "eyeg", "hairg", "cmk", "codes", "marks", "look", "agel", "xs"), "photo Sim")
     fit = v.get("fit") or {}
     if not isinstance(fit, dict) or len(fit) > 100 or any(not isinstance(k, str) or not (re.fullmatch(SLIDER, k) or k in TEMPLATES) for k in fit):
-        raise Bad("that photo Sim's face isn't what the Studio writes")
+        raise Bad("that photo Sim's face isn't what Studio writes")
     if v.get("sex") not in ("f", "m") or type(v.get("tone")) is not int or v.get("tone") not in (1, 2, 3, 4) or v.get("eye") not in PHOTO_EYES \
             or v.get("brow") not in PHOTO_BROWS or v.get("hair") not in PHOTO_HAIR or v.get("beard", "") not in PHOTO_BEARDS:
-        raise Bad("that photo Sim isn't what the Studio writes")
+        raise Bad("that photo Sim isn't what Studio writes")
     name = re.sub(r"[\x00-\x1f\x7f]+", " ", v.get("name") if isinstance(v.get("name"), str) else "").strip()[:60]
     return {"name": name or "A photo Sim", "sex": v["sex"], "fit": {k: _fit_value(k, x) for k, x in fit.items()},
             "tone": v["tone"], "eye": v["eye"], "brow": v["brow"], "hair": v["hair"], "beard": v.get("beard", ""),
@@ -314,7 +314,7 @@ def extra_list(s):
     v in ten-thousandths, then x, y and z in hundredths of a millimetre; short enough to go in a picture's address)
     as [[u, v, x, y, z]] (metres); Bad if it isn't one."""
     import face3d
-    bad = Bad("that photo Sim isn't what the Studio writes")
+    bad = Bad("that photo Sim isn't what Studio writes")
     try:
         raw = base64.b64decode(s.encode("ascii"), validate=True) if isinstance(s, str) and len(s) <= EXTRA_PLACES * 14 else None
     except (ValueError, UnicodeEncodeError):
@@ -361,7 +361,7 @@ def photo_extra(planner, sex, age, rows, deltas, xs=None, gain=1.0, wz=0.3, spre
     pts = []
     for v, d in zip(rows, deltas):
         if not (isinstance(v, int) and 0 <= v < len(uvs)) or not (isinstance(d, list) and len(d) == 3):
-            raise Bad("those face points aren't what the Studio sends")
+            raise Bad("those face points aren't what Studio sends")
         u, w = uvs[v]
         was = have.get(face3d._key(u, w), (0.0, 0.0, 0.0))
         step = (_num(d[0], -0.05, 0.05), wz * _num(d[1], -0.05, 0.05), _num(d[2], -0.05, 0.05))
@@ -387,11 +387,11 @@ def photo_extra(planner, sex, age, rows, deltas, xs=None, gain=1.0, wz=0.3, spre
 def _photo_more(v):
     """(13 Dec 2026) A photo Sim's other kept photos: up to five {photo: picture id, kind, yaw in radians}."""
     if not isinstance(v, list) or len(v) > 5:
-        raise Bad("that photo Sim isn't what the Studio writes")
+        raise Bad("that photo Sim isn't what Studio writes")
     out = []
     for x in v:
         if not isinstance(x, dict) or not isinstance(x.get("photo"), str) or not re.fullmatch(r"[0-9a-f]{16}", x["photo"]) or x.get("kind") not in PHOTO_ANGLES:
-            raise Bad("that photo Sim isn't what the Studio writes")
+            raise Bad("that photo Sim isn't what Studio writes")
         out.append({"photo": x["photo"], "kind": x["kind"], "yaw": round(_num(x.get("yaw", 0), -3.2, 3.2), 3)})
     return out
 
@@ -417,21 +417,21 @@ def _photo_custom(v):
         if x in (None, ""):
             continue
         if not isinstance(x, str) or not re.fullmatch(_GUID, x) or re.fullmatch(_GAME_GUID, x):
-            raise Bad("that photo Sim isn't what the Studio writes")
+            raise Bad("that photo Sim isn't what Studio writes")
         out[k] = x
     cmk = v.get("cmk")
     if cmk not in (None, {}):
         if not isinstance(cmk, dict) or len(cmk) > len(PHOTO_CUSTOM_KINDS) \
                 or any(k not in PHOTO_CUSTOM_KINDS or not isinstance(x, str) or not re.fullmatch(_GUID, x) for k, x in cmk.items()):
-            raise Bad("that photo Sim isn't what the Studio writes")
+            raise Bad("that photo Sim isn't what Studio writes")
         out["cmk"] = dict(sorted(cmk.items()))
     if out or v.get("fmt") == PHOTO_FORMAT:
         if v.get("fmt") not in (None, 1, PHOTO_FORMAT):
-            raise Bad("that photo Sim isn't what the Studio writes")
+            raise Bad("that photo Sim isn't what Studio writes")
         if out:
             out["fmt"] = PHOTO_FORMAT
     elif v.get("fmt") not in (None, 1):
-        raise Bad("that photo Sim isn't what the Studio writes")
+        raise Bad("that photo Sim isn't what Studio writes")
     return out
 
 
@@ -439,7 +439,7 @@ def _photo_codes(v):
     """(Phase 2, 2.3) The colours read from a photo Sim's photo ({"skin", "eye", "hair": "#rrggbb"}), checked: kept so
     Check for closer matches can still compare colours when the photo itself wasn't kept."""
     if not isinstance(v, dict) or not v or any(k not in ("skin", "eye", "hair") or not isinstance(x, str) or not re.fullmatch(r"#[0-9a-f]{6}", x) for k, x in v.items()):
-        raise Bad("that photo Sim isn't what the Studio writes")
+        raise Bad("that photo Sim isn't what Studio writes")
     return dict(sorted(v.items()))
 
 
@@ -463,7 +463,7 @@ def _grid_ok(g):
 
 
 def _photo_look(v):
-    bad = Bad("that photo Sim isn't what the Studio writes")
+    bad = Bad("that photo Sim isn't what Studio writes")
     if not isinstance(v, dict) or v.get("v") != 1 or set(v) - {"v", "skin", "cast", "hair"}:
         raise bad
     out = {"v": 1}
@@ -519,13 +519,13 @@ MARKS_SIZE = 512   # (the layer's side: a mole of 2 mm is 2-3 texels, as the gam
 def _photo_marks(v):
     """A photo Sim's skin marks, checked and rounded (see MARK_KINDS)."""
     if not isinstance(v, list) or len(v) > MARKS_MAX:
-        raise Bad("that photo Sim isn't what the Studio writes")
+        raise Bad("that photo Sim isn't what Studio writes")
     out = []
     for m in v:
         if not isinstance(m, dict) or set(m) - {"k", "u", "v", "r", "e", "t", "c", "a", "n", "off", "where"} or m.get("k") not in MARK_KINDS \
                 or not re.fullmatch(r"[a-z ]{0,40}", m.get("where", "")) \
                 or not isinstance(m.get("c"), str) or not re.fullmatch(r"#[0-9a-f]{6}", m["c"]) or m.get("off") not in (None, True):
-            raise Bad("that photo Sim isn't what the Studio writes")
+            raise Bad("that photo Sim isn't what Studio writes")
         x = {"k": m["k"], "u": round(_num(m.get("u"), 0, 1), 4), "v": round(_num(m.get("v"), 0, 1), 4), "r": round(_num(m.get("r"), 0.0005, 0.08), 5),
              "e": round(_num(m.get("e", 1), 1, 12), 2), "t": round(_num(m.get("t", 0), -3.1416, 3.1416), 3), "c": m["c"], "a": round(_num(m.get("a", 0.6), 0, 1), 3)}
         if m["k"] == "freckles":
@@ -589,7 +589,7 @@ def marks_layer(planner, marks, size=MARKS_SIZE):
 def _hair_shape(v):
     """(0.67, D3) A stored hair shape (hair_reshape's), checked: 1 + 2 * HAIR_SHAPE_K numbers, each -0.5..0.5."""
     if not isinstance(v, list) or len(v) != 1 + 2 * HAIR_SHAPE_K or any(type(x) not in (int, float) or not -0.5 <= x <= 0.5 for x in v):
-        raise Bad("that photo Sim isn't what the Studio writes")
+        raise Bad("that photo Sim isn't what Studio writes")
     return [round(float(x), 4) for x in v]
 
 
@@ -770,7 +770,7 @@ def photo_details_check(h, sc, body):
         raise Bad("bad request")
     spec = next((x for x in sc.photo_sims()["sims"] if x["id"] == sid), None)
     if spec is None:
-        raise Bad("that photo Sim isn't one the Studio knows")
+        raise Bad("that photo Sim isn't one Studio knows")
     got = _make_ready(h, sc, body.get("hood", ""), "check it")
     if isinstance(got, dict):
         return got
@@ -924,7 +924,7 @@ def photo_fit(planner, sex, rows, deltas, wz=0.3, strength=1.0, limit=1.0, templ
     V = len(cols[0]) // 3
     for j, (v, d) in enumerate(zip(rows, deltas)):
         if not (isinstance(v, int) and 0 <= v < V) or not (isinstance(d, list) and len(d) == 3):
-            raise Bad("those face points aren't what the Studio sends")
+            raise Bad("those face points aren't what Studio sends")
         wt = 1.0 if weights is None else weights[j]
         for i in range(3):
             A.append((3 * v + i, W[i] * wt, _num(d[i], -1, 1) * strength))
@@ -1009,7 +1009,7 @@ def photo_fit_tracker(planner, sex, rows, deltas, wz=0.3, strength=1.0, limit=1.
     V = len(cols[0]) // 3
     for v, d in zip(rows, deltas):
         if not (isinstance(v, int) and 0 <= v < V) or not (isinstance(d, list) and len(d) == 3):
-            raise Bad("those face points aren't what the Studio sends")
+            raise Bad("those face points aren't what Studio sends")
         for i in range(3):
             A.append((3 * v + i, W[i], _num(d[i], -1, 1) * strength))
     n = len(use)
