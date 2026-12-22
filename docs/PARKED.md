@@ -11,7 +11,7 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 8.47 (22 Dec 2026).
 
-## Tested on the Legacy copy, 22 Dec 2026, fourth and fifth sittings (on for the next release)
+## Tested on the Legacy copy, 22 Dec 2026, fourth and fifth sittings (out in 8.47)
 
 - **Made furniture on a lot and from sizes** (`MADE_THINGS_ON_LOTS`, `FURNITURE_SIZES_IN_GAME`): ten pieces on one lot. The first time they
   drew but couldn't be clicked, picked up or used: a mesh needs a bounding shape (`dbpf_write.click_shape`), which every made table and
@@ -39,7 +39,7 @@ paintings, furniture, roofs, fences, ground paints: nothing on a photo to match.
   From then on release.py signs each release and stops before the push if it can't. The first signed version still reaches players
   through the unsigned updater; every one after it is checked. If both copies of the key are lost, players must fetch the next version by hand.
 
-## Tested on the Legacy copy, 22 Dec 2026, third sitting (on for the next release)
+## Tested on the Legacy copy, 22 Dec 2026, third sitting (out in 8.46)
 
 - **Things from the game's newer lots** (`NEWEST_THINGS_IN_GAME`; `studio/lotversion.py`): a made lot that has one is brought up to lot
   version 216, so it can take 462 different things instead of 38 to 57. Checked first against the game's own work: 251 objects in

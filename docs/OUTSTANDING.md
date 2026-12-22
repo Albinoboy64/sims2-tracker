@@ -1,6 +1,6 @@
 # What's switched off or not built
 
-As of 22 December 2026, after 8.46: what was built since goes out with the next version. Numbers missing from the list are done. Checked against the switches in the code as well as the notes. The full
+As of 22 December 2026, after 8.47. Numbers missing from the list are done. Checked against the switches in the code as well as the notes. The full
 background to each item is in [PARKED.md](PARKED.md) and the Known issues in the [README](../README.md).
 
 Items are numbered so you can say "do 14". **Needs** says what's in the way: *you* (a decision or something only you
