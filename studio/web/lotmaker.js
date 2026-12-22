@@ -927,23 +927,27 @@
     if (!L.w) choose(r.template[0], r.template[1]);
     const b = B.made && B.made.template[0] === L.d && B.made.template[1] === L.w ? B.made : null;
     const dx = b ? b.at[0] - r.at[0] : 0, dy = b ? b.at[1] - r.at[1] : 0;   // (the same building: its rooms inside the outline)
-    if (L.things.length || r.doors.length || r.windows.length || r.objects.length) await loadThings();
-    const before = save(), g = L.up[0];
-    for (const [x, y, o] of r.walls) { const k = `${x + dx},${y + dy},${o}`; if (!g.segs.has(k)) g.segs.set(k, [L.wall, L.wall]); }
+    const storeys = [r, ...(r.up || [])].slice(0, STOREY_NAMES.length);   // (8.47: and those above it, each on its own storey)
+    if (L.things.length || storeys.some(s => s.doors.length || s.windows.length || s.objects.length)) await loadThings();
+    const before = save(), was = L.level;
+    let walls = 0, doors = 0, windows = 0, things = 0, missing = 0;
+    storeys.forEach((s, lev) => {
+    const g = (L.up[lev] ||= newStorey());
+    L.level = lev; L.sup = null;   // (okTile and held are about the storey shown)
+    for (const [x, y, o] of s.walls.filter(([x, y, o]) => !lev || okSeg(`${x + dx},${y + dy},${o}`))) { const k = `${x + dx},${y + dy},${o}`; if (!g.segs.has(k)) g.segs.set(k, [L.wall, L.wall]); walls++; }
     const {reg, outside} = regions(g.segs);
     const inRoom = (x, y) => reg.has(x + "," + y) && reg.get(x + "," + y) !== outside;
     for (let x = r.at[0] + dx; x < r.at[0] + dx + r.across[0]; x++) for (let y = r.at[1] + dy; y < r.at[1] + dy + r.across[1]; y++)
-      if (inRoom(x, y) && !g.tiles.has(x + "," + y)) g.tiles.set(x + "," + y, L.floor);
+      if (inRoom(x, y) && !g.tiles.has(x + "," + y) && (!lev || okTile(x, y))) g.tiles.set(x + "," + y, L.floor);
     const pick = (k, want) => (L.offer || []).find(r2 => r2.kind === k && r2.key === want) || (L.offer || []).find(r2 => r2.kind === k);
-    let doors = 0, windows = 0, things = 0, missing = 0;
     const onWall = (o, x, y, side) => {   // (the game's door or window on edge (x, y, side), on its tile in the room)
       const t = side === "h" ? (inRoom(x, y) ? {x, y, dir: 0} : {x, y: y - 1, dir: 4}) : (inRoom(x, y) ? {x, y, dir: 6} : {x: x - 1, y, dir: 2});
-      Object.assign(t, {key: o.key, kind: o.kind, level: 0});
-      if (!g.segs.has(wallKey(t)) || L.things.some(u => u.level === 0 && kindOf(u) !== "thing" && wallKey(u) === wallKey(t))
-          || thingTiles(t).some(([i, j]) => i < 0 || j < 0 || i >= L.w || j >= L.d - STREET || takenAt(i, j, 0))) return false;
+      Object.assign(t, {key: o.key, kind: o.kind, level: lev});
+      if (!g.segs.has(wallKey(t)) || L.things.some(u => u.level === lev && kindOf(u) !== "thing" && wallKey(u) === wallKey(t))
+          || thingTiles(t).some(([i, j]) => i < 0 || j < 0 || i >= L.w || j >= L.d - STREET || takenAt(i, j, lev))) return false;
       L.things.push(t); return true;
     };
-    for (const [kind, list] of [["door", r.doors], ["window", r.windows]]) {
+    for (const [kind, list] of [["door", s.doors], ["window", s.windows]]) {
       const o = pick(kind, F[kind]);
       for (const [x, y, side, n] of list) {
         if (!o) { missing++; continue; }
@@ -953,14 +957,16 @@
         }
       }
     }
-    for (const [x, y, word] of r.objects) {
+    for (const [x, y, word] of s.objects) {
       const o = word && (L.offer || []).find(r2 => r2.kind === "thing" && THING_WORDS[word]?.test(plainName(r2)));
       const X = x + dx, Y = y + dy;
-      if (!o || !okTile(X, Y) || takenAt(X, Y, 0)) { missing++; continue; }
-      L.things.push({key: o.key, kind: o.kind, x: X, y: Y, dir: 0, level: 0}); things++;
+      if (!o || !okTile(X, Y) || takenAt(X, Y, lev) || lev && !g.tiles.has(X + "," + Y)) { missing++; continue; }
+      L.things.push({key: o.key, kind: o.kind, x: X, y: Y, dir: 0, level: lev}); things++;
     }
-    L.scanSay = `From the scan, ${r.across[0]} × ${r.across[1]} m: ${plural(r.walls.length, "wall", "walls")}, ${plural(doors, "door", "doors")}, ${plural(windows, "window", "windows")} and ${plural(things, "thing", "things")}`
-      + `${missing ? `; ${missing} left off (not in your game's lists, or no room for it)` : ""}.${r.storeys > 1 ? " It has more storeys: the ground floor's taken." : ""}`
+    });
+    L.level = was; L.sup = null;
+    L.scanSay = `From the scan, ${r.across[0]} × ${r.across[1]} m: ${storeys.length > 1 ? `${storeys.length} storeys, ` : ""}${plural(walls, "wall", "walls")}, ${plural(doors, "door", "doors")}, ${plural(windows, "window", "windows")} and ${plural(things, "thing", "things")}`
+      + `${missing ? `; ${missing} left off (not in your game's lists, or no room for it)` : ""}.${r.storeys > storeys.length ? ` It has more storeys: ${storeys.length > 1 ? `the lowest ${storeys.length} are` : "the ground floor's"} taken.` : ""}${storeys.length > 1 ? " Add stairs with Things: a scan doesn't say how they turn." : ""}`
       + `${b ? " Put inside the building's outline." : ""} Undo takes it off.`;
     L.level = 0;
     changed(before);

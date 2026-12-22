@@ -14,7 +14,8 @@ plan() lays it on the Lot maker's grid as building.py lays an outline: turned so
 (building.lined_up), each wall's ends rounded to whole metres and straightened along the grid, in whole tiles from 0;
 doors and windows as the tile edges of their walls nearest their middles; openings leave out the edges they span
 (those under OPENING_LEAST wide aren't openings: a real scan had one of 3 cm, which took a wall tile); objects at
-their middles' tiles, with a plain word for each. Only the lowest storey is taken. Standard library only."""
+their middles' tiles, with a plain word for each. The storeys above the lowest are laid the same way, over it (8.47), up to MOST_UP of them.
+Standard library only."""
 import json
 import math
 
@@ -23,6 +24,7 @@ from studio import building
 MAX_BYTES = 10_000_000
 MOST = 500                   # surfaces and objects of each kind
 SPREAD = 100.0               # metres from the scan's start
+MOST_UP = 3                  # storeys above the lowest: as many as the Lot maker builds
 OPENING_LEAST = 0.5          # metres: narrower "openings" are left as wall
 CATEGORIES = {               # (RoomPlan's object categories, as words for the player and for finding the game's things)
     "bathtub": "bath", "bed": "bed", "chair": "chair", "dishwasher": "dishwasher", "fireplace": "fireplace",
@@ -111,22 +113,47 @@ def plan(scan, scale=1.0):
     keys: h from corner (x, y) to (x + 1, y), v from (x, y) to (x, y + 1)), "doors" and "windows": [[x, y, o, tiles]]
     the edge nearest each middle and how many tiles wide (at least 1), "objects": [[x, y, word]], "across": [w, d],
     "lined_up": degrees, "storeys": how many the scan has}. scale: tiles a metre (building.SCALES; r26: the game's
-    rooms are about 1.5 times real ones)."""
+    rooms are about 1.5 times real ones). With more storeys (8.47), "up": [{"walls", "doors", "windows", "objects"}] for each above, lowest first,
+    on the same grid, so the walls above stand where they do in the scan."""
     if scale not in building.SCALES:
         raise Bad("the Lot maker doesn't have that room size")
-    low = min(p["story"] for p in scan["walls"])
-    on = lambda k: [p for p in scan[k] if p["story"] == low]
-    walls = on("walls")
-    ends = []
-    for p in walls:
+    stories = sorted({p["story"] for p in scan["walls"]})
+    def ends_of(p):
         (x, z), (ax, az), half = p["at"], p["along"], p["size"][0] / 2
-        ends.append(((x - ax * half, z - az * half), (x + ax * half, z + az * half)))
+        return (x - ax * half, z - az * half), (x + ax * half, z + az * half)
+    ends = [ends_of(p) for p in scan["walls"] if p["story"] == stories[0]]
     flat = lambda q: (q[0], -q[1])   # (_turned puts y down for a map's north up; a scan's z is already down the plan)
     a = building.lined_up([flat(e[k]) for e in ends for k in (0, 1)])
     turn = lambda q: building._turned([(q[0] * scale, q[1] * scale)], a, 0)[0]
+    raw = [_storey({k: [p for p in scan[k] if p["story"] == st] for k in ("walls", "doors", "windows", "openings", "objects")},
+                   ends_of, lambda q: turn(flat(q)), scale) for st in stories[:1 + MOST_UP]]
+    if not raw[0]:
+        raise Bad("the scan's walls are all shorter than half a metre")
+    raw = [x for x in raw if x]
+    xs = [v for x in raw for u in x["units"] for v in (u[0], u[0] + (u[2] == "h"))]
+    ys = [v for x in raw for u in x["units"] for v in (u[1], u[1] + (u[2] == "v"))]
+    x0, y0, w, d = min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)
+    shift = lambda e: [e[0] - x0, e[1] - y0, *e[2:]]
+
+    def once(parts):   # (rooms of one house list the door between them in each: one door an edge, the widest)
+        got = {}
+        for e in map(shift, parts):
+            k = tuple(e[:3])
+            if k not in got or e[3] > got[k][3]:
+                got[k] = e
+        return list(got.values())
+    # (things kept inside: a sofa against a wall can round to the tile past it)
+    laid = [{"walls": sorted(shift(u) for u in x["units"]), "doors": once(x["doors"]), "windows": once(x["windows"]),
+             "objects": [[min(max(math.floor(a_) - x0, 0), max(w - 1, 0)), min(max(math.floor(b_) - y0, 0), max(d - 1, 0)), word] for a_, b_, word in x["objects"]]} for x in raw]
+    return {**laid[0], "across": [w, d], "lined_up": round(a, 1), "storeys": len(stories), **({"up": laid[1:]} if laid[1:] else {})}
+
+
+def _storey(on, ends_of, turn, scale):
+    """One storey's parts on the turned grid: {"units" (wall tile edges), "doors", "windows" ([x, y, o, tiles]), "objects" ([x, y, word], not
+    yet whole tiles)}, or None where its walls are all too short."""
     segs = []
-    for p, q in ends:
-        (x0, y0), (x1, y1) = turn(flat(p)), turn(flat(q))
+    for p, q in map(ends_of, on["walls"]):
+        (x0, y0), (x1, y1) = turn(p), turn(q)
         if abs(x1 - x0) >= abs(y1 - y0):
             y = round((y0 + y1) / 2)
             segs.append(("h", round(min(x0, x1)), round(max(x0, x1)), y))
@@ -138,39 +165,21 @@ def plan(scan, scale=1.0):
         for k in range(s0, s1):
             units.add((k, c, "h") if o == "h" else (c, k, "v"))
     if not units:
-        raise Bad("the scan's walls are all shorter than half a metre")
+        return None
 
     def edge(p):   # (an opening's middle and width: its wall's tile edges, the one nearest its middle and how many)
-        x, y = turn(flat(p["at"]))
+        x, y = turn(p["at"])
         best = min(units, key=lambda u: math.hypot(u[0] + (u[2] == "h") * 0.5 - x, u[1] + (u[2] == "v") * 0.5 - y))
         return [best[0], best[1], best[2], max(1, round(p["size"][0] * scale))]
-    for p in on("openings"):
+    for p in on["openings"]:
         if p["size"][0] < OPENING_LEAST:
             continue
         bx, by, o, n = edge(p)
-        x, y = turn(flat(p["at"]))
+        x, y = turn(p["at"])
         start = round((x if o == "h" else y) - n / 2)   # (the n edges along its wall centred on its middle)
         units -= {(k, by, "h") if o == "h" else (bx, k, "v") for k in range(start, start + n)}
-    xs = [u[0] for u in units] + [u[0] + (u[2] == "h") for u in units]
-    ys = [u[1] for u in units] + [u[1] + (u[2] == "v") for u in units]
-    x0, y0 = min(xs), min(ys)
-    shift = lambda e: [e[0] - x0, e[1] - y0, *e[2:]]
-    w, d = max(xs) - x0, max(ys) - y0
-    objects = []
-    for p in on("objects"):   # (kept inside: a sofa against a wall can round to the tile past it)
-        x, y = turn(flat(p["at"]))
-        objects.append([min(max(math.floor(x) - x0, 0), max(w - 1, 0)), min(max(math.floor(y) - y0, 0), max(d - 1, 0)), _word(p["category"])])
-
-    def once(parts):   # (rooms of one house list the door between them in each: one door an edge, the widest)
-        got = {}
-        for e in (shift(edge(p)) for p in parts):
-            k = tuple(e[:3])
-            if k not in got or e[3] > got[k][3]:
-                got[k] = e
-        return list(got.values())
-    return {"walls": sorted(shift(u) for u in units), "doors": once(on("doors")), "windows": once(on("windows")), "objects": objects,
-            "across": [w, d], "lined_up": round(a, 1),
-            "storeys": len({p["story"] for p in scan["walls"]})}
+    return {"units": units, "doors": [edge(p) for p in on["doors"]], "windows": [edge(p) for p in on["windows"]],
+            "objects": [[*turn(p["at"]), _word(p["category"])] for p in on["objects"]]}
 
 
 def proposal(scan, sizes, kind="home", ground=None, chosen=False, scale=1.0):
@@ -191,7 +200,7 @@ def proposal(scan, sizes, kind="home", ground=None, chosen=False, scale=1.0):
         size = fits[0]
         at = building._spot(tiles, w, d, size["depth"], size["width"], set())
     move = lambda e: [e[0] + at[0], e[1] + at[1], *e[2:]]
-    got.update({"template": [size["width"], size["depth"]], "at": list(at),
-                "walls": [move(e) for e in got["walls"]], "doors": [move(e) for e in got["doors"]],
-                "windows": [move(e) for e in got["windows"]], "objects": [move(e) for e in got["objects"]]})
+    for storey in (got, *got.get("up", ())):
+        storey.update({k: [move(e) for e in storey[k]] for k in ("walls", "doors", "windows", "objects")})
+    got.update({"template": [size["width"], size["depth"]], "at": list(at)})
     return got

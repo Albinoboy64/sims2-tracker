@@ -3633,10 +3633,20 @@
         ok(/^From the scan, 4 × 3 m: 14 walls, 1 door, 2 windows and 1 thing; 1 left off \(not in your game's lists, or no room for it\)\. It has more storeys: the ground floor's taken\. Undo takes it off\.$/.test(q("#lmScanSay").textContent), q("#lmScanSay").textContent);
         q("#lmUndoStep").click();
         eq([L.up[0].segs.size, L.things.length], [0, 0], "Undo takes it all off");
+        // (8.47) a storey above, its own walls, window and things over the ground floor's; a wall past the house is left off
+        Object.assign(scan, {up: [{walls: [...walls, [19, 15, "h"]], doors: [], windows: [[17, 14, "v", 1]], objects: [[13, 14, "fridge"]]}]});
+        await StudioLots.scanFrom(new File([JSON.stringify({walls: []})], "house.json", {type: "application/json"}));
+        eq([L.up[1].segs.size, L.up[1].tiles.size, L.level], [14, 12, 0], "upstairs' walls and floors, the ground floor still shown");
+        eq(L.things.filter(t => t.level === 1).map(t => [t.kind, t.x, t.y, t.dir].join(" ")).sort(), ["thing 13 14 0", "window 16 14 2"], "and its window and fridge");
+        ok(/2 storeys, 28 walls.* Add stairs with Things/.test(q("#lmScanSay").textContent), q("#lmScanSay").textContent);
+        q("#lmUndoStep").click();
+        eq([L.up[1].segs.size, L.things.length], [0, 0], "one Undo for both storeys");
+        delete scan.up;
+        const nSent = sent.length;
         // several rooms of one home at once: put together as one scan's rooms, in the order picked
         ok(q("#lmScanFile").multiple, "several scans can be picked");
         await StudioLots.scanFrom([new File([JSON.stringify({walls: [1], version: 2})], "kitchen.json"), new File([JSON.stringify({rooms: [{walls: [2]}, {walls: [3]}]})], "upstairs.json")]);
-        eq(atob(sent[1].file), JSON.stringify({rooms: [{walls: [1], version: 2}, {walls: [2]}, {walls: [3]}]}), "three rooms sent as one");
+        eq(atob(sent[nSent].file), JSON.stringify({rooms: [{walls: [1], version: 2}, {walls: [2]}, {walls: [3]}]}), "three rooms sent as one");
         q("#lmUndoStep").click();
         sent.length = 0;
         await StudioLots.scanFrom([new File(["{"], "broken.json"), new File(["{}"], "room.json")]);

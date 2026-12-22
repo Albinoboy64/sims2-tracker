@@ -65,7 +65,19 @@ class RoomScan(unittest.TestCase):
         two = json.loads(room())
         two["walls"] += upstairs
         got = roomscan.plan(roomscan.read(json.dumps({"rooms": [two]})))
-        self.assertEqual((got["storeys"], len(got["walls"])), (2, 13), "the lowest storey only, from a structure's rooms")
+        self.assertEqual((got["storeys"], len(got["walls"])), (2, 13), "the lowest storey, from a structure's rooms")
+        self.assertEqual({tuple(w) for w in got["up"][0]["walls"]}, {(x, y, "h") for x in range(4) for y in (0, 3)} | {(x, y, "v") for x in (0, 4) for y in range(3)},
+                         "and the one above it, over the same tiles, with no opening of its own")
+        self.assertEqual((got["up"][0]["doors"], got["across"]), ([], [4, 3]))
+        # a smaller storey above keeps its place over the ground floor, on a lot too
+        small = json.loads(room())
+        small["walls"] += [part(1, 0, 2, 0, story=1), part(1, 3, 2, 0, story=1), part(0, 1.5, 3, 90, story=1), part(2, 1.5, 3, 90, story=1)]
+        small["windows"].append(part(1, 0, 1, 0, 1.2, story=1))
+        up = roomscan.proposal(roomscan.read(json.dumps(small)), SIZES)
+        x0, y0 = up["at"]
+        self.assertEqual({w[0] - x0 for w in up["up"][0]["walls"]}, {0, 1, 2})
+        self.assertEqual(len(up["up"][0]["windows"]), 1)
+        self.assertNotIn("up", roomscan.plan(roomscan.read(room())))
 
     def test_on_a_lot(self):
         got = roomscan.proposal(roomscan.read(room()), SIZES)
