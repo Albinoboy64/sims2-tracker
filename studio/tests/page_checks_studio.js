@@ -3794,13 +3794,19 @@
       }
     });
     await check("Studio: (Phase 6 stage 5) tables from their sizes in Make for the game", async () => {
-      const info = {kinds: [{key: "endtable", label: "End table", height: 80}, {key: "lowtable", label: "Low side table", height: 50}],
+      const info = {kinds: [{key: "endtable", label: "End table", height: 80}, {key: "lowtable", label: "Low side table", height: 50},
+                            {key: "sofa", label: "Sofa", height: 100, tested: false, bases: {arms: "With arms", plain: "Without arms"}, finishes: ["Cushions", "Frame"],
+                             fields: {width: ["Width", 235, 296, 260], depth: ["Depth", 70, 90, 80], top: ["Back height", 75, 110, 90], leg: ["Arm width", 8, 25, 14]}}],
                     finishes: [["floor_ash", "Ash"], ["floor_oakdark", "Oak dark"]], bases: ["four", "pedestal", "solid"],
                     sizes: {width: [30, 98], depth: [30, 98], top: [2, 8], leg: [3, 12]}, price: [10, 5000], tested: false};
       const realFetch = window.fetch, asked = [];
       const reply = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
       window.fetch = (u, o, ...a) => {
         if (String(u).startsWith("/api/studio/tables.json")) return reply(info);
+        if (String(u) === "/api/studio/tables/shape") {
+          const b = JSON.parse(o.body), w = b.width / 200, d = b.depth / 200, n = b.kind === "sofa" ? 3 : 1, c = (n - 1) / 2;
+          return reply({tiles: n, boxes: [["frame", c - 0.05, -0.05, 0, c + 0.05, 0.05, 0.76], ["top", c - w, -d, 0.76, c + w, d, 0.8]]});
+        }
         if (String(u) === "/api/studio/tables/check") { asked.push(JSON.parse(o.body)); return reply({ok: true, problems: [], size: 30720, resources: 21, height: 80, cost: 1000, tested: false}); }
         return realFetch(u, o, ...a);
       };
@@ -3830,9 +3836,19 @@
         eq([q('[data-tb="width"]').value, StudioMaker.state.dirty], ["98", false], "the size kept");
         const b = q('[data-tb="base"]');
         b.value = "pedestal"; b.dispatchEvent(new Event("change", {bubbles: true}));
-        ok(/98 by 45 cm on one tile/.test(q("#mkTbSay").textContent), "the views' line follows the sizes");
+        await until(() => /98 by 45 cm on one tile/.test(q("#mkTbSay").textContent), "the views' line follows the sizes");
         const px = q("#mkTbTop").getContext("2d").getImageData(q("#mkTbTop").width / 2, q("#mkTbTop").height / 2, 1, 1).data;
         ok(px[3] > 0, "the table is drawn from above");
+        // (8.47) another kind has its own sizes, styles and words, and its own starting sizes
+        const kind = v => { const s = q('[data-tb="kind"]'); s.value = v; s.dispatchEvent(new Event("change", {bubbles: true})); };
+        kind("sofa");
+        eq([...document.querySelectorAll(".mk-tb-form .sc-field > span")].map(s => s.textContent).slice(1, 8).join(", "),
+           "Width (cm), Depth (cm), Back height (cm), Arm width (cm), Style, Cushions, Frame", "a sofa's own fields");
+        eq([q('[data-tb="width"]').value, q('[data-tb="base"]').value].join(" "), "260 arms", "and where they start");
+        await until(() => /260 by 80 cm on 3 tiles in a row/.test(q("#mkTbSay").textContent), "drawn on its three tiles");
+        kind("endtable");
+        eq([q('[data-tb="width"]').value, q('[data-tb="base"]').value].join(" "), "60 four", "back to a table's own");
+        for (const [f, v] of [["width", "98"], ["base", "pedestal"]]) { const e = q(`[data-tb="${f}"]`); e.value = v; e.dispatchEvent(new Event("change", {bubbles: true})); }
         q("#mkTbCheck").click();
         await until(() => /Checked: 21 parts/.test(q(".mk-tb-form").textContent), "the check's answer");
         eq(asked[0].kind + " " + asked[0].width + " " + asked[0].base + " " + asked[0].top_finish, "endtable 98 pedestal floor_oakdark", "the choices sent");

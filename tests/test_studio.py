@@ -4656,6 +4656,17 @@ class StudioRoutes(TempCase):
             self.assertTrue(got["ok"], got)
             self.assertEqual((got["height"], got["resources"]), (80, 15))
             self.assertIn("from the list", self.req("POST", "/api/studio/tables/check", dict(ask, top_finish="floor_other"))[1]["error"])
+            # (8.47) the other furniture: drawn from the server's own boxes, and held until its sitting
+            from studio import madeshapes
+            with mock.patch.dict(measured.KINDS, madeshapes.KINDS):
+                sofa = dict(ask, kind="sofa", width=260, depth=80, top=90, leg=14, base="arms")
+                got = self.req("POST", "/api/studio/tables/shape", sofa)[1]
+                self.assertEqual((got["tiles"], len(got["boxes"]), {b[0] for b in got["boxes"]}), (3, 14, {"top", "frame"}))
+                self.assertIn("back height", self.req("POST", "/api/studio/tables/shape", dict(sofa, top=10))[1]["error"])
+                self.assertEqual(self.req("POST", "/api/studio/tables/shape", dict(sofa, base="four"))[0], 400)
+                with mock.patch.object(studio, "FURNITURE_SIZES_IN_GAME", False):
+                    self.assertIn("waits for its test", self.req("POST", "/api/studio/tables/put", sofa)[1]["error"])
+            self.assertEqual(len(self.req("POST", "/api/studio/tables/shape", ask)[1]["boxes"]), 3, "a pedestal end table")
             # (stage 6) the top's finish from the player's photo: a 256 by 256 PNG
             png = "data:image/png;base64," + base64.b64encode(studio.face3d_png(*tm.picture())).decode()
             got = self.req("POST", "/api/studio/tables/check", dict(ask, top_finish="photo", top_picture=png))[1]
@@ -4675,7 +4686,7 @@ class StudioRoutes(TempCase):
             with mock.patch.object(cc_check, "AWAITING_GAME_TEST", cc_check.AWAITING_GAME_TEST | {cc_check.T["OBJD"]}):   # (held, as before 8.23)
                 self.assertIn("a made table or decor goes into the game only after", self.req("POST", "/api/studio/tables/put", ask)[1]["error"])
             got = self.req("POST", "/api/studio/tables/put", ask)[1]
-            self.assertEqual(got["file"], "Sims 2 Tracker Oak side table table.package", got)
+            self.assertEqual(got["file"], "Sims 2 Tracker Oak side table.package", got)
             self.assertEqual([r["kind"] for r in made.manifest()["made"]], ["table"])
             self.assertIn("table", studio.MADE_KINDS)
             self.assertEqual(os.listdir(os.path.join(game, "Downloads")), ["Sims 2 Tracker made"])

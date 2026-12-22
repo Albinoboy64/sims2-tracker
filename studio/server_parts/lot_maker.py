@@ -380,7 +380,7 @@ def _lot_build(h, sc, body, doing, for_game=False):
                         sums[k["fixture"]] += want[-1]["value"]
                 try:
                     lot["resources"] = lotthings.place_things([tuple(r) for r in lot["resources"]], want, MULTI_PART_THINGS_IN_GAME,
-                                                              _objd_tiles(install))
+                                                              _lot_thing_tiles(install, offered, plan["things"]))
                 except lotthings.Bad as e:
                     return {"error": "Couldn't %s: %s." % (doing, e)}
             if sets:

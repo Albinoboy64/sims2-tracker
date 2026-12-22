@@ -39,15 +39,16 @@ class MadeThings(helpers.TempCase):
         with mock.patch.dict(measured.KINDS, {"endtable": tm.KIND}, clear=True):
             self.res = tm.made()
         self.raw = dbpf_write.package_bytes(self.res["resources"])
-        self.made = lotmade.read(dbpf.Package("", self.raw))
+        self.made = dict(lotmade.read(dbpf.Package("", self.raw)), swaps={tm.GUID: self.res["guid"]})
 
     def test_reading_a_made_table(self):
         self.assertEqual((self.made["guid"], self.made["name"], self.made["cost"]), (self.res["guid"], "Oak side table", 120))
         self.assertEqual(self.made["model"], dbpf_write.PREFIX + self.res["name"])
         self.assertEqual({p for _, p in self.made["materials"]}, {"top", "frame", "groundshadow"})
         with mock.patch.dict(measured.KINDS, {"endtable": tm.KIND}, clear=True):
-            found = lotmade.sources([tm.objd(), tm.objd("Chair - Fake", 5)])
-        self.assertEqual(found, {self.made["blank"]: tm.GUID}, "the game's own that it's a copy of")
+            found = lotmade.sources([(1, tm.objd()), (2, tm.objd("Chair - Fake", 5))])
+        self.assertEqual(lotmade.swaps(self.made, found), {tm.GUID: self.made["guid"]}, "the game's own that it's a copy of")
+        self.assertEqual(lotmade.swaps(self.made, [{b"x": 1}]), {})
 
     def test_only_the_names_change(self):
         src = placed()

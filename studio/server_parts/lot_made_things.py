@@ -11,13 +11,13 @@ def _lot_made_sources(install):
     from studio import lotmade, measured
     f = measured.objects_file(install)
     if not f or not os.path.isfile(f):
-        return {}
+        return []
     key = (f, os.path.getsize(f), os.path.getmtime(f))
     with _lock:
         if _LOT_MADE_SOURCES.get("key") == key:
             return _LOT_MADE_SOURCES["got"]
     p = dbpf.Package(f)
-    got = lotmade.sources(p.data(e) for e in p.of_type(measured.T_OBJD))
+    got = lotmade.sources([(e[1], p.data(e)) for e in p.of_type(measured.T_OBJD)])
     with _lock:
         _LOT_MADE_SOURCES.clear()
         _LOT_MADE_SOURCES.update(key=key, got=got)
@@ -32,7 +32,7 @@ def _lot_made_things(install, made, offered):
     try:
         rows = [r for r in made.manifest()["made"] if r.get("kind") in ("table", "decor") and not r.get("undone") and r.get("state") == "saved"
                 and r.get("place", "downloads") == "downloads"]
-        sources = _lot_made_sources(install) if rows else {}
+        sources = _lot_made_sources(install) if rows else []
     except (dbpf_write.Refused, OSError, dbpf.Damaged):
         return {}
     out = {}
@@ -46,8 +46,8 @@ def _lot_made_things(install, made, offered):
         except (OSError, ValueError, KeyError, struct.error, dbpf.Damaged) as e:
             log.info("Studio: %s couldn't be read for the Lot maker: %s", r.get("file"), e)
             continue
-        base = sources.get(got["blank"])
-        placed = sorted((o["version"], k) for k, o in offered.items() if o["guid"] == base and o["kind"] == "thing")
+        got["swaps"] = lotmade.swaps(got, sources)
+        placed = sorted((o["version"], k) for k, o in offered.items() if o["guid"] in got["swaps"] and o["kind"] == "thing")
         if placed:
             out["made/%08x" % got["guid"]] = dict(offered[placed[0][1]], guid=got["guid"], made=got, file=r["file"])
     return out
@@ -68,6 +68,17 @@ def _lot_things_known(install, offered, keys):
         if m:
             known[m["guid"]] = {"name": m["name"], "cost": m["cost"], "fixture": False, "group": "Made by you"}
     return known
+
+
+def _lot_thing_tiles(install, offered, things):
+    """_objd_tiles with each made thing's tiles, as the game's own it's a copy of has them."""
+    tiles = _objd_tiles(install)
+    more = {}
+    for x in things:
+        for game, mine in ((offered.get(x[0]) or {}).get("made") or {"swaps": {}})["swaps"].items():
+            if game in tiles:
+                more[mine] = tiles[game]
+    return {**tiles, **more} if more else tiles
 
 
 def _lot_thing_parts(offer):

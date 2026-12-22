@@ -250,10 +250,13 @@ def _table_source(planner, install):
     return src
 
 
+FURNITURE_SIZES_IN_GAME = False   # (8.47: dining tables, a desk, chairs, sofas and a bookcase from sizes, on after a sitting; studio/madeshapes.py)
+
+
 def _table_asked(body):
     """A made table's request checked before anything is read: Bad (a 400) for anything its page never sends."""
     from studio import measured
-    if not isinstance(body, dict) or body.get("kind") not in measured.KINDS or body.get("base") not in measured.BASES \
+    if not isinstance(body, dict) or body.get("kind") not in measured.KINDS or body.get("base") not in measured.KINDS[body["kind"]].get("bases", measured.BASES) \
             or measured.KINDS[body["kind"]].get("family"):
         raise Bad("bad request")
     if not isinstance(body.get("hood", ""), str) or any(not isinstance(body.get(k), str) for k in ("top_finish", "frame_finish")):
@@ -286,7 +289,7 @@ def _table_body(planner, body):
     """The made table's choices from a request, the finishes as the game's floor textures; Bad for anything the page
     never sends, measured.MeasuredError for a choice it can't take."""
     from studio import measured
-    if body.get("kind") not in measured.KINDS or body.get("base") not in measured.BASES:
+    if body.get("kind") not in measured.KINDS or body.get("base") not in measured.KINDS[body["kind"]].get("bases", measured.BASES):
         raise Bad("bad request")
     out = {k: body.get(k) for k in ("width", "depth", "top", "leg", "base", "price")}
     floors = {n for n, _ in (room_materials(planner) or {}).get("floors", [])}
@@ -315,9 +318,24 @@ def tables_info(h, sc, qs):
     planner, install, _ = got
     heights = _table_source(planner, install).heights()
     mats = room_materials(planner) or {}
-    return {"kinds": [{"key": k, "label": v["label"], "height": round(heights[k] * 100)} for k, v in measured.KINDS.items() if k in heights],
+    more = lambda v: {"fields": {f: list(x) for f, x in v["sizes"].items()}, "bases": v["bases"], "finishes": list(v["finishes"]), "tested": FURNITURE_SIZES_IN_GAME} if v.get("sizes") else {}
+    return {"kinds": [{"key": k, "label": v["label"], "height": round(heights[k] * 100), **more(v)} for k, v in measured.KINDS.items() if k in heights],
             "finishes": mats.get("floors", []), "bases": list(measured.BASES), "sizes": measured.SIZE, "price": list(measured.PRICE),
             "tested": MEASURED_IN_GAME}
+
+
+def tables_shape(body):
+    """(8.47) {"boxes": [["top" or "frame", x0, y0, z0, x1, y1, z1]] (metres), "tiles"} for the page to draw as it's changed, or {"error"}."""
+    from studio import madeshapes, measured
+    _table_asked(body)
+    k = measured.KINDS[body["kind"]]
+    if "shape" not in k:   # (the two end tables: the same shapes, at their own heights)
+        k = dict(madeshapes.KINDS["diningsmall"], height={"lowtable": 0.5}.get(body["kind"], 0.8))
+    try:
+        tops, frame = madeshapes.boxes(k, measured.sizes_of(body, body["kind"]), body["base"], k.get("height", 0.8))
+    except measured.MeasuredError as e:
+        return {"error": "Couldn't draw it: %s." % e}
+    return {"boxes": [["top", *b] for b in tops] + [["frame", *b] for b in frame], "tiles": k.get("tiles", 1)}
 
 
 def _table_made(h, sc, body, doing):
@@ -362,6 +380,9 @@ def tables_put(h, sc, body):
     _table_asked(body)
     if not MEASURED_IN_GAME:
         return {"error": "Couldn't put it in the game: made tables wait for their test in the game first."}
+    from studio import madeshapes
+    if body["kind"] in madeshapes.KINDS and not FURNITURE_SIZES_IN_GAME:
+        return {"error": "Couldn't put it in the game: furniture from sizes waits for its test in the game first."}
     if _game_running():
         return {"error": "Couldn't put it in the game: The Sims 2 is open. Close the game, then try again."}
     got = _table_made(h, sc, body, "put it in the game")
@@ -370,11 +391,13 @@ def tables_put(h, sc, body):
     _, _, made, world, res = got
     raw = dbpf_write.package_bytes(res["resources"])
     title = _make_title(body, "tables")
-    stem, n = "Sims 2 Tracker %s table" % title, 2
+    word = madeshapes.KINDS[body["kind"]]["label"].lower() if body["kind"] in madeshapes.KINDS else "table"
+    whole = title if title.lower().endswith(word) else "%s %s" % (title, word)   # (not "Oak desk desk")
+    stem, n = "Sims 2 Tracker %s" % whole, 2
     while os.path.lexists(os.path.join(made.folder, stem + ".package")):
-        stem, n = "Sims 2 Tracker %s table %d" % (title, n), n + 1
+        stem, n = "Sims 2 Tracker %s %d" % (whole, n), n + 1
     try:
-        rec = made.save(stem, raw, world, "the table “%s”" % title, kind="table")
+        rec = made.save(stem, raw, world, "the %s “%s”" % (word, title), kind="table")
     except dbpf_write.Refused as e:
         return {"error": str(e)}
     return {"file": rec["file"], "kind": "table", "size": len(raw)}

@@ -57,6 +57,9 @@ KINDS = {
     "decor": {"label": "Decor from a photo", "source": "Sculpture - Vase Collection", "model": "sculpturevasecollection",
               "slot": None, "material": "sculpturevasecollection_flowers_lilly", "family": "decor"},
 }
+from studio import madeshapes  # noqa: E402  (8.47: dining tables, a desk, chairs, sofas and a bookcase)
+
+KINDS.update(madeshapes.KINDS)
 BODY = "body"
 DECOR_HEIGHT = 2.0   # (m: the tallest made decor; the game's Venus is 2.28)
 BASES = ("four", "pedestal", "solid")
@@ -89,20 +92,20 @@ def text_list(d):
     return d[:64].split(b"\0")[0].decode("latin1"), out
 
 
-def object_files(parts, source):
+def object_files(parts, source, objds=1, drop=()):
     """The game table's object files: {"group", "objd": (key, bytes), "files": [(type, group, instance, i2, bytes)]}
     from the objects package's parts, for the OBJD named `source`. MeasuredError if it isn't one the tracker copies
-    (one OBJD, only the kinds of file in OBJECT_TYPES)."""
+    (one OBJD, or as many as the kind says, only the kinds of file in OBJECT_TYPES). drop: kinds left out of the copy."""
     objd = [p for p in parts if p[0] == T_OBJD and p[4][:64].split(b"\0")[0].decode("latin1", "replace") == source]
     if len(objd) != 1:
         raise MeasuredError("the game's %s isn't in its objects" % source)
     g = objd[0][1]
-    files = [p for p in parts if p[1] == g]
-    if sum(p[0] == T_OBJD for p in files) != 1 or any(p[0] not in OBJECT_TYPES for p in files):
+    files = [p for p in parts if p[1] == g and p[0] not in drop]
+    if sum(p[0] == T_OBJD for p in files) != objds or any(p[0] not in OBJECT_TYPES for p in files):
         raise MeasuredError("the game's %s isn't one the tracker copies" % source)
     # (r19 Q2: 106 of the base game's 1,260 one-tile objects have code holding their own GUID, which a byte-for-byte
     # copy would go on naming; the end tables don't. Nor may anything name the group, which the copy leaves.)
-    own = (struct.pack("<I", guid_of(objd[0][4])), struct.pack("<I", g))
+    own = [struct.pack("<I", guid_of(p[4])) for p in files if p[0] == T_OBJD] + [struct.pack("<I", g)]
     if any(x in p[4] for p in files if p[0] != T_OBJD for x in own):
         raise MeasuredError("the game's %s names itself in its code, so a copy would too" % source)
     return {"group": g, "objd": objd[0], "files": files}
@@ -302,14 +305,20 @@ def shape_groups(height, width, depth, top, base, leg):
     return out
 
 
-def sizes_of(body):
+def size_limits(k):
+    """{"width", "depth", "top", "leg": (lowest, highest)} a kind takes (KINDS' row)."""
+    return {f: v[1:3] for f, v in k["sizes"].items()} if k and k.get("sizes") else SIZE
+
+
+def sizes_of(body, kind=None):
     """The player's sizes in metres, checked: (width, depth, top, leg) from {"width", "depth", "top", "leg"} in cm."""
-    out = []
+    out, limits = [], size_limits(KINDS.get(kind))
     for k in ("width", "depth", "top", "leg"):
         v = body.get(k)
-        lo, hi = SIZE[k]
+        lo, hi = limits[k]
         if type(v) not in (int, float) or isinstance(v, bool) or not math.isfinite(v) or not lo <= v <= hi:
-            raise MeasuredError("its %s must be from %d to %d cm" % (k, lo, hi))
+            word = KINDS[kind]["sizes"][k][0].lower() if kind in madeshapes.KINDS else k
+            raise MeasuredError("its %s must be from %d to %d%s" % (word, lo, hi, "" if word == "shelves" else " cm"))
         out.append(round(float(v), 1) / 100)
     return tuple(out)
 
@@ -347,10 +356,10 @@ def make(objects, scene, kind, body, label, description, taken_guids, taken_grou
         raise MeasuredError("that isn't a kind of table the tracker makes")
     if k.get("family") == "decor":
         return _make_decor(objects, scene, kind, k, body, label, description, taken_guids, taken_groups)
-    width, depth, top, leg = sizes_of(body)
+    width, depth, top, leg = sizes_of(body, kind)
     base = body.get("base")
-    if base not in BASES:
-        raise MeasuredError("its base must be four legs, a pedestal or solid")
+    if base not in k.get("bases", BASES):
+        raise MeasuredError("its base must be %s" % ("four legs, a pedestal or solid" if "bases" not in k else "one of those listed"))
     price = body.get("price")
     if type(price) is not int or not PRICE[0] <= price <= PRICE[1]:
         raise MeasuredError("its price must be from §%d to §%d" % PRICE)
@@ -365,7 +374,7 @@ def make(objects, scene, kind, body, label, description, taken_guids, taken_grou
     if not 1 <= len(label) <= 40 or not all(32 <= ord(c) < 256 for c in label):
         raise MeasuredError("give it a name of up to 40 letters")
     description = (description or "").strip()[:200]
-    obj = object_files(objects, k["source"])
+    obj = object_files(objects, k["source"], k.get("objds", 1), madeshapes.dropped(k))
     model = k["model"]
     cres, shpe = scene("cres", model + "_cres"), None
     if cres is None:
@@ -380,9 +389,9 @@ def make(objects, scene, kind, body, label, description, taken_guids, taken_grou
     if shpe is None or gmnd is None or not gmdc_name:
         raise MeasuredError("the game table's model isn't in the game's 3D files")
     nodes = _node_heights(cres)
-    if k["slot"] not in nodes:
+    if any(k.get(n) and k[n] not in nodes for n in ("slot", "hang")):
         raise MeasuredError("the game table's model has no surface slot")
-    height = nodes[k["slot"]]
+    height = nodes[k["slot"]] if k.get("slot") else top
     parts = shape_parts(shpe)
     main = next((m for g_, m in parts if "shadow" not in g_.lower() and m), None)
     shadow = next((m for g_, m in parts if g_.lower() == SHADOW), None)
@@ -395,7 +404,8 @@ def make(objects, scene, kind, body, label, description, taken_guids, taken_grou
     mtop, mframe = stem + "_" + TOP, stem + "_" + FRAME
     return _copied(obj, model, (cres, shpe, shapes[0], gmnd, gmnd_name, gmdc_name), mat, stem, kind, label, description, price,
                    [(SHADOW, shadow), (TOP, w.PREFIX + mtop), (FRAME, w.PREFIX + mframe)],
-                   shape_groups(height, width, depth, top, base, leg), [(mtop, finishes[0]), (mframe, finishes[1])],
+                   madeshapes.groups(k, (width, depth, top, leg), base, height, nodes[k["hang"]] if k.get("hang") else 0.0) if "shape" in k
+                   else shape_groups(height, width, depth, top, base, leg), [(mtop, finishes[0]), (mframe, finishes[1])],
                    height, taken_guids, taken_groups)
 
 
@@ -434,11 +444,17 @@ def _copied(obj, model, chain, mat, stem, kind, label, description, price, parts
             finish = w.PREFIX + mname
         props = [(pk, finish if pk.startswith("stdMatBase") and pk.endswith("TextureName") else pv) for pk, pv in m["props"].items()]
         res.append(w.material(mname, m["kind"], props, _textures(m["textures"], base_tex, finish), description=w.PREFIX + mname))
-    # the object files, in their own group
+    # the object files, in their own group (8.47: one object record a tile and one for the whole, each a GUID of its own)
     old_guid = guid_of(obj["objd"][4])
+    guids, taken = {obj["objd"][2]: guid}, set(taken_guids) | {guid}
+    for t, g_, i, i2, d in sorted(obj["files"], key=lambda p: p[:4]):
+        if t == T_OBJD and i not in guids:
+            guids[i] = free_guid("%s#%x" % (stem, i), taken)
+            taken.add(guids[i])
     for t, g_, i, i2, d in obj["files"]:
         if t == T_OBJD:
-            d = new_objd(d, label, guid, price)
+            main = i == obj["objd"][2]
+            d = new_objd(d, label if main else "%s - %d" % (label[:32], sorted(guids).index(i)), guids[i], price if main else _words(d)[W_PRICE])
         elif t == T_CTSS:
             title, lines = text_list(d)
             d = text_bytes(title, [(1, label, ""), (1, description or label, "")])
@@ -628,7 +644,8 @@ def check(raw, world, objects, scene):
     if len(of(T["TXMT"])) != 2:   # (a table's top and frame; decor's body and its own shadow)
         raise MeasuredError("it doesn't hold one model, shape, mesh node and mesh and its materials")
     model = k["model"]
-    obj = object_files(objects, k["source"])
+    more = kind.group(1) in madeshapes.LIMITS
+    obj = object_files(objects, k["source"], k.get("objds", 1), madeshapes.dropped(k))
     gm = _game_model(scene, model)
     keys = {}
     gmdc_name = gm["gmnd_name"][:-5] + "_gmdc"
@@ -652,7 +669,7 @@ def check(raw, world, objects, scene):
             raise MeasuredError("its %s isn't the game table's, renamed" % cc_check.WHAT[t])
     # the mesh: in its tile, its top at the slot
     nodes = _node_heights(gm["cres"])
-    height = DECOR_HEIGHT if decor else nodes.get(k["slot"])
+    height = DECOR_HEIGHT if decor else nodes.get(k["slot"]) if k.get("slot") else 0.0
     mkey = of(T["GMDC"])[0]
     if height is None or mkey[1:] != keys[(T["GMDC"], 0x1C0532FA) + ccscan.name_key(gmdc_name, T["GMDC"])[1:]][1:]:
         raise MeasuredError("its mesh isn't named after its model")
@@ -664,18 +681,22 @@ def check(raw, world, objects, scene):
         raise MeasuredError("its mesh isn't one the tracker makes")
     import face3d
     mesh = face3d.Mesh(got[mkey])
+    if more:   # (8.47: read by madeshapes.check's own numbers)
+        why = madeshapes.check(kind.group(1), madeshapes.triangles(mesh), nodes.get(k["hang"], 0.0) if k.get("hang") else 0.0)
+        if why:
+            raise MeasuredError(why)
     at, tops = 0, []
     for gname, n in zip(mesh.groups, mesh.group_sizes):
         for tri in mesh.t[at:at + n]:
             for j in tri:
                 x, y, z = mesh.v[j]
-                if abs(x) > TILE + (0.1 if gname == SHADOW else 0) or abs(y) > TILE + (0.1 if gname == SHADOW else 0) \
-                        or z < -1e-4 or z > height + 1e-4:
+                if not more and (abs(x) > TILE + (0.1 if gname == SHADOW else 0) or abs(y) > TILE + (0.1 if gname == SHADOW else 0) \
+                        or z < -1e-4 or z > height + 1e-4):
                     raise MeasuredError("its shape goes outside its tile or above its top")
                 if gname == TOP:
                     tops.append(z)
         at += n
-    if not decor and (not tops or abs(max(tops) - height) > 1e-4):
+    if not decor and not more and (not tops or abs(max(tops) - height) > 1e-4):
         raise MeasuredError("its top isn't at the height things are put on it")
     # the materials: the game table's, each with one of the game's textures
     if decor:
@@ -734,6 +755,7 @@ def check(raw, world, objects, scene):
     src = {(t, i, i2): d for t, g_, i, i2, d in obj["files"]}
     if sorted(src) != sorted((t, i, i2) for t, g_, i, i2 in files):
         raise MeasuredError("its object files aren't the game table's")
+    seen = set()
     for (t, g_, i, i2), d in files.items():
         s = src[(t, i, i2)]
         if t == T_OBJD:
@@ -743,9 +765,10 @@ def check(raw, world, objects, scene):
             if not 1 <= len(nm) <= 40 or d[:64] != nm + bytes(64 - len(nm)) or not all(32 <= c for c in nm):
                 raise MeasuredError("its object record's name isn't one the tracker writes")
             guid, price = guid_of(d), _words(d)[W_PRICE]
-            if guid in world.object_guids or guid in world.covering_guids or guid in (0, 0xFFFFFFFF) or guid == guid_of(s):
+            if guid in world.object_guids or guid in world.covering_guids or guid in (0, 0xFFFFFFFF) or guid == guid_of(s) or guid in seen:
                 raise MeasuredError("its GUID is one the game or Downloads already uses")
-            if not PRICE[0] <= price <= PRICE[1]:
+            seen.add(guid)
+            if not PRICE[0] <= price <= PRICE[1] if i == obj["objd"][2] else price != _words(s)[W_PRICE]:
                 raise MeasuredError("its price isn't one the tracker sets")
         elif t == T_CTSS:
             title, lines = text_list(d)
@@ -798,7 +821,7 @@ class GameSource:
         out = {}
         for key, k in KINDS.items():
             d = self.scene("cres", k["model"] + "_cres")
-            h = _node_heights(d).get(k["slot"]) if d else None
+            h = _node_heights(d).get(k["slot"]) if d and k.get("slot") else madeshapes.SEAT if d and k.get("seats") else 1.0 if d and k.get("shape") == "bookcase" else None
             if h:
                 out[key] = h
         return out

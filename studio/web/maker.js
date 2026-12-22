@@ -28,7 +28,7 @@
     {key: "paintings", title: "Paintings", text: "A photo of your own in one of the game's paintings, posters or tapestries.", status: "ready", as: "furniture"},
     {key: "walls", title: "Walls and floors", text: "Wallpapers and floor coverings in new colours or from a picture.", status: "ready"},
     {key: "outdoors", title: "Roofs, fences and ground", text: "Roof coverings, fences and ground paints in new colours or from a picture.", status: "ready", as: "walls"},
-    {key: "tables", title: "Tables from sizes", text: "An end table or low table to your own sizes, used by Sims like the game's.", status: "ready"},
+    {key: "tables", title: "Furniture from sizes", text: "Tables, desks, chairs, sofas and bookcases to your own sizes, used by Sims like the game's.", status: "ready"},
     {key: "decor", title: "Decor from a photo", text: "A vase, jug or ornament shaped from your photo, used by Sims like the game's sculptures.", status: "ready"},
     {key: "hairstyles", title: "Hairstyles", text: "A photo Sim's hairstyle, reshaped to their photo, as a new style for adults.", status: "ready"},
     {key: "shapes", title: "New clothes", text: "New shapes of clothes, not only colours.", status: "later"}];
@@ -1127,6 +1127,14 @@
   // A copy of one of the game's tables (so Sims use it as that table) in a shape of the player's sizes; its top stays
   // at the game table's height, where things are put on it (studio/measured.py). Checked here; Put waits for its test.
   const TB_FIELDS = [["width", "Width"], ["depth", "Depth"], ["top", "Top thickness"], ["leg", "Leg width"]];
+  const tbKind = () => M.tb.info.kinds.find(x => x.key === M.tb.kind) || M.tb.info.kinds[0];
+  const tbLimits = f => { const x = tbKind().fields?.[f]; return x ? [x[1], x[2]] : M.tb.info.sizes[f]; };   // (8.47: each kind its own sizes)
+  function tbChosen() {   // (another kind: its own starting sizes and base)
+    const T = M.tb, k = tbKind();
+    for (const [f] of TB_FIELDS) T[f] = k.fields ? k.fields[f][3] : {width: 60, depth: 45, top: 4, leg: 5}[f];
+    const bases = Object.keys(k.bases || TB_BASES);
+    if (!bases.includes(T.base)) T.base = bases[0];
+  }
   const TB_BASES = {four: "Four legs", pedestal: "Pedestal", solid: "Solid base"};
   async function loadTables(draft = null, draftId = null) {   // (draft: draftOut's, to carry on with)
     M.tb = {info: null, err: "", kind: "", width: 60, depth: 45, top: 4, leg: 5, base: "four", price: 120, top_finish: "", frame_finish: "",
@@ -1151,62 +1159,64 @@
     if (!T || (!I && !T.err)) return `<div class="mk-tables">${progHtml(null, "Reading the game's tables")}</div>`;
     if (!I) return `<div class="mk-tables">${errP(T.err)}</div>`;
     if (!I.kinds.length) return `<div class="mk-tables">${say("The game's tables to copy aren't in its files, so none can be made.")}</div>`;
-    const k = I.kinds.find(x => x.key === T.kind) || I.kinds[0];
-    const num = ([f, label]) => { const [lo, hi] = I.sizes[f]; return `<label class="sc-field"><span>${label} (cm)</span><input type="number" data-tb="${f}" min="${lo}" max="${hi}" step="1" value="${T[f]}"></label>`; };
+    const k = tbKind(), tested = k.fields ? k.tested : I.tested, finishes = k.finishes || ["Top finish", "Frame finish"];
+    const num = ([f, label]) => { const [lo, hi] = tbLimits(f), word = k.fields?.[f][0] || label; return `<label class="sc-field"><span>${word}${word === "Shelves" ? "" : " (cm)"}</span><input type="number" data-tb="${f}" min="${lo}" max="${hi}" step="1" value="${T[f]}"></label>`; };
     const fin = (f, label) => { const pic = T[f.replace("finish", "picture")]; return `<label class="sc-field"><span>${label}</span><select data-tb="${f}">`
       + (pic ? `<option value="photo"${T[f] === "photo" ? " selected" : ""}>Your photo</option>` : "")
       + `${I.finishes.map(([v, l]) => `<option value="${esc(v)}"${v === T[f] ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`; };
     const P = T.photo, mark = (k, label) => `<button type="button" class="btn small${P?.mode === k ? " primary" : ""}" data-tb-mark="${k}"${P ? "" : " disabled"}>${label}</button>`;
     const c = T.check;
     return `<div class="mk-tables"><div class="mk-tb-form">`
-      + `<p class="hint">A copy of one of the game's tables, so Sims use it the same way, in a shape of your own sizes. Its top stays at the game table's height.</p>`
-      + `<label class="sc-field"><span>Kind</span><select data-tb="kind">${I.kinds.map(x => `<option value="${x.key}"${x.key === k.key ? " selected" : ""}>${esc(x.label)} (top at ${x.height} cm)</option>`).join("")}</select></label>`
+      + `<p class="hint">A copy of one of the game's own, so Sims use it the same way, in a shape of your own sizes. Tops and seats stay at the game's height.</p>`
+      + `<label class="sc-field"><span>Kind</span><select data-tb="kind">${I.kinds.map(x => `<option value="${x.key}"${x.key === k.key ? " selected" : ""}>${esc(x.label)}${x.fields ? "" : ` (top at ${x.height} cm)`}</option>`).join("")}</select></label>`
       + TB_FIELDS.map(num).join("")
-      + `<label class="sc-field"><span>Base</span><select data-tb="base">${I.bases.map(b => `<option value="${b}"${b === T.base ? " selected" : ""}>${TB_BASES[b] || b}</option>`).join("")}</select></label>`
-      + fin("top_finish", "Top finish") + fin("frame_finish", "Frame finish")
+      + `<label class="sc-field"><span>Style</span><select data-tb="base">${Object.entries(k.bases || TB_BASES).map(([b, w]) => `<option value="${b}"${b === T.base ? " selected" : ""}>${esc(w)}</option>`).join("")}</select></label>`
+      + fin("top_finish", finishes[0]) + fin("frame_finish", finishes[1])
       + `<label class="sc-field"><span>Price (§)</span><input type="number" data-tb="price" min="${I.price[0]}" max="${I.price[1]}" step="1" value="${T.price}"></label>`
       + `<label class="sc-field"><span>Name</span><input type="text" data-tb="name" maxlength="40" value="${esc(T.name)}" placeholder="Oak side table"></label>`
       + `<label class="sc-field"><span>Description</span><input type="text" data-tb="desc" maxlength="200" value="${esc(T.desc)}"></label>`
       + `<p><button type="button" class="btn small subtle" id="mkTbCheck" title="Makes it and checks it as the game would read it"${T.busy ? " disabled" : ""}>Check only</button> `
-      + `<button type="button" class="btn small primary" id="mkTbPut" title="Saves it into Downloads; the game must be closed"${T.busy || !I.tested ? " disabled" : ""}>Put in the game…</button></p>`
-      + (I.tested ? "" : say("Made tables are made and checked here, but can't go in the game until they've passed a test in the game itself."))
-      + (T.msg || "") + (c ? (c.ok ? say(`Checked: ${c.resources} parts, ${Math.round(c.size / 1024)} KB, top at ${c.height} cm.`) : c.problems.map(errP).join("")) : "")
+      + `<button type="button" class="btn small primary" id="mkTbPut" title="Saves it into Downloads; the game must be closed"${T.busy || !tested ? " disabled" : ""}>Put in the game…</button></p>`
+      + (tested ? "" : say("These are made and checked here, but can't go in the game until they've passed a test in the game itself."))
+      + (T.msg || "") + (c ? (c.ok ? say(`Checked: ${c.resources} parts, ${Math.round(c.size / 1024)} KB.`) : c.problems.map(errP).join("")) : "")
       + `<details class="mk-tb-photo"${P ? " open" : ""}><summary>From a photo</summary>`
-      + `<p class="hint">Your photo stays on this PC. Mark something you know the length of, then the table's width and depth. Drag over a part of it to use as a finish.</p>`
+      + `<p class="hint">Your photo stays on this PC. Mark something you know the length of, then its width and depth. Drag over a part of it to use as a finish.</p>`
       + `<p><label class="btn small mk-file">${P ? "Another photo…" : "Open a photo…"}<input type="file" id="mkTbFile" accept="image/png,image/jpeg,image/webp" hidden></label></p>`
       + (P ? `<canvas id="mkTbPhoto" width="${P.view.width}" height="${P.view.height}" aria-label="Your photo, with your marks"></canvas>`
         + `<p class="mk-tb-marks">${mark("scale", "Known length")}${mark("width", "Width")}${mark("depth", "Depth")}${mark("top_picture", "Top finish")}${mark("frame_picture", "Frame finish")}</p>`
         + `<label class="sc-field"><span>Known length (cm)</span><input type="number" data-tb="known" min="1" max="1000" step="1" value="${P.known}"></label>`
         + `<p class="hint" id="mkTbPhotoSay"></p>` : "")
       + `</details>`
-      + `</div><div class="mk-tb-view"><canvas id="mkTbFront" width="320" height="220" aria-label="The table from the front"></canvas>`
-      + `<canvas id="mkTbTop" width="220" height="220" aria-label="The table from above, on its tile"></canvas>`
+      + `</div><div class="mk-tb-view"><canvas id="mkTbFront" width="320" height="220" aria-label="It from the front"></canvas>`
+      + `<canvas id="mkTbTop" width="220" height="220" aria-label="It from above, on its tiles"></canvas>`
       + `<p class="hint" id="mkTbSay"></p></div></div>`;
   }
-  // The front view and the view from above, to scale: the tile is 1 m; the top's height is the game table's.
-  function tablesDraw() {
-    const T = M.tb, I = T?.info, front = $m("#mkTbFront"), top = $m("#mkTbTop");
-    if (!I || !front || !top) return;
-    const k = I.kinds.find(x => x.key === T.kind) || I.kinds[0];
-    const css = getComputedStyle(M.box), ink = css.getPropertyValue("--ink").trim() || "#222", dim = css.getPropertyValue("--muted").trim() || "#888";
-    const W = T.width / 100, D = T.depth / 100, H = k.height / 100, th = T.top / 100, L = T.leg / 100, inset = 0.02;
-    let g = front.getContext("2d"), s = 180;   // (pixels a metre)
-    g.clearRect(0, 0, front.width, front.height);
-    const ox = front.width / 2, oy = front.height - 20, X = x => ox + x * s, Y = z => oy - z * s;
-    g.strokeStyle = dim; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(X(-0.5), oy); g.lineTo(X(-0.5), Y(1)); g.moveTo(X(0.5), oy); g.lineTo(X(0.5), Y(1)); g.stroke(); g.setLineDash([]);
-    g.beginPath(); g.moveTo(10, oy); g.lineTo(front.width - 10, oy); g.stroke();
-    g.fillStyle = ink;
-    g.fillRect(X(-W / 2), Y(H), W * s, th * s);
-    if (T.base === "four") for (const x of [-W / 2 + inset, W / 2 - inset - L]) g.fillRect(X(x), Y(H - th), L * s, (H - th) * s);
-    else if (T.base === "pedestal") { g.fillRect(X(-L / 2), Y(H - th), L * s, (H - th - 0.03) * s); g.fillRect(X(-W * 0.3), Y(0.03), W * 0.6 * s, 0.03 * s); }
-    else g.fillRect(X(-W / 2 + inset), Y(H - th), (W - 2 * inset) * s, (H - th) * s);
-    g = top.getContext("2d"); s = 180;
-    g.clearRect(0, 0, top.width, top.height);
-    const cx = top.width / 2, cy = top.height / 2;
-    g.strokeStyle = dim; g.strokeRect(cx - 0.5 * s, cy - 0.5 * s, s, s);
-    g.fillStyle = ink; g.fillRect(cx - W / 2 * s, cy - D / 2 * s, W * s, D * s);
-    $m("#mkTbSay").textContent = `${T.width} by ${T.depth} cm on one tile (the dashed lines), its top at ${k.height} cm.`;
+  // The view from the front and from above, to scale, as the server makes it (tables/shape): its tiles are 1 m, dashed.
+  let tbDrawN = 0;
+  async function tablesDraw() {
+    const T = M.tb, I = T?.info;
+    if (!I || !$m("#mkTbFront")) return;
     photoDraw();
+    const n = ++tbDrawN;
+    let got;
+    try { got = await api("/api/studio/tables/shape", {hood: M.hood, kind: T.kind, width: T.width, depth: T.depth, top: T.top, leg: T.leg, base: T.base, price: T.price, top_finish: "", frame_finish: ""}); }
+    catch (e) { got = {error: `Couldn't draw it: ${why(e)}. Try again.`}; }
+    const front = $m("#mkTbFront"), top = $m("#mkTbTop"), note = $m("#mkTbSay");
+    if (n !== tbDrawN || !front || !top || !note) return;
+    const f = front.getContext("2d"), t = top.getContext("2d");
+    f.clearRect(0, 0, front.width, front.height); t.clearRect(0, 0, top.width, top.height);
+    if (got.error) { note.textContent = got.error; return; }
+    const css = getComputedStyle(M.box), ink = css.getPropertyValue("--ink").trim() || "#222", dim = css.getPropertyValue("--muted").trim() || "#888";
+    const N = got.tiles, high = Math.max(...got.boxes.map(b => b[6])), s = Math.min((front.width - 30) / N, (front.height - 34) / Math.max(1, high)), u = Math.min((top.width - 20) / N, top.height - 20);
+    // (seen from the high y side, where a Sim comes to it: so x runs to the left)
+    const X = x => front.width / 2 - (x - (N - 1) / 2) * s, Y = z => front.height - 20 - z * s, order = [...got.boxes].sort((p, q) => p[5] - q[5]);
+    const TX = x => top.width / 2 + (x - (N - 1) / 2) * u, TY = y => top.height / 2 - y * u;
+    for (const [g, x, y, w, h] of [[f, X(N - 0.5), Y(Math.max(1, high)), N * s, Math.max(1, high) * s], [t, TX(-0.5), TY(0.5), N * u, u]]) { g.strokeStyle = dim; g.setLineDash([4, 4]); g.strokeRect(x, y, w, h); g.setLineDash([]); }
+    f.beginPath(); f.moveTo(10, Y(0)); f.lineTo(front.width - 10, Y(0)); f.stroke();
+    const box = (g, x, y, w, h, part) => { g.globalAlpha = part === "top" ? 1 : 0.55; g.fillStyle = ink; g.fillRect(x, y, w, h); g.globalAlpha = 1; g.strokeStyle = dim; g.lineWidth = 0.6; g.strokeRect(x, y, w, h); };
+    for (const [part, x0, , z0, x1, , z1] of order) box(f, X(x1), Y(z1), (x1 - x0) * s, (z1 - z0) * s, part);
+    for (const [part, x0, y0, , x1, y1] of [...got.boxes].sort((p, q) => p[6] - q[6])) box(t, TX(x0), TY(y1), (x1 - x0) * u, (y1 - y0) * u, part);
+    note.textContent = `${T.width} by ${T.depth} cm on ${N === 1 ? "one tile" : `${N} tiles in a row`} (the dashed lines), ${Math.round(high * 100)} cm high.`;
   }
   // (Phase 6 stage 6) sizes and finishes from the player's photo: two clicks on a known length set the scale, two on
   // each edge give a size; a dragged box becomes a 256 by 256 finish. Lines seen at an angle read short: the sizes stay
@@ -1240,9 +1250,9 @@
     for (const f of ["width", "depth"]) {
       const d = dist(T.photo.marks[f]);
       if (!d) continue;
-      const [lo, hi] = T.info.sizes[f], cm = Math.round(d / px);
+      const [lo, hi] = tbLimits(f), cm = Math.round(d / px);
       T[f] = Math.max(lo, Math.min(hi, cm));
-      if (cm !== T[f]) T.msg = say(`The ${f} marked is ${cm} cm; a table on one tile takes ${lo} to ${hi} cm, so it's ${T[f]}.`);
+      if (cm !== T[f]) T.msg = say(`The ${f} marked is ${cm} cm; this kind takes ${lo} to ${hi} cm, so it's ${T[f]}.`);
     }
     T.check = null;
   }
@@ -1273,11 +1283,12 @@
       const T = M.tb, v = e.target.value;
       if (f === "known") { T.photo.known = Math.max(1, Math.min(1000, Math.round(Number(v)) || 100)); e.target.value = T.photo.known; photoSizes(); return draw(); }
       if (["width", "depth", "top", "leg", "price"].includes(f)) {
-        const [lo, hi] = f === "price" ? T.info.price : T.info.sizes[f];
+        const [lo, hi] = f === "price" ? T.info.price : tbLimits(f);
         const n = Math.round(Number(v));
         T[f] = Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : T[f];
         e.target.value = T[f];
       } else T[f] = v;
+      if (f === "kind") { tbChosen(); T.check = null; T.msg = ""; M.dirty = true; return draw(); }
       T.check = null; T.msg = ""; M.dirty = true;   // (8.35: Close and All kinds ask first, as for the other kinds)
       tablesDraw();
     });
@@ -1340,7 +1351,7 @@
     if (!M.open || M.kind !== "tables") return;
     T.busy = false; T.msg = got.error ? errP(got.error) : "";
     if (!got.error && what === "check") T.check = got;
-    if (!got.error && what === "put") { M.made = null; M.dirty = false; await draftDone(); T.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Buy mode with the game's tables. Undo is in Changes to your game.`); }
+    if (!got.error && what === "put") { M.made = null; M.dirty = false; await draftDone(); T.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Buy mode with the game's own. Undo is in Changes to your game.`); }
     draw();
   }
 
@@ -1691,8 +1702,9 @@
     const I = T.info, pts = o => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => Array.isArray(v)));
     await draftPhoto(st, photoOpen);
     if (I.kinds.some(k => k.key === st.kind)) T.kind = st.kind;
-    if (I.bases.includes(st.base)) T.base = st.base;
-    for (const [f] of TB_FIELDS) T[f] = within(st[f], I.sizes[f], T[f]);
+    tbChosen();
+    if (Object.hasOwn(tbKind().bases || TB_BASES, st.base)) T.base = st.base;
+    for (const [f] of TB_FIELDS) T[f] = within(st[f], tbLimits(f), T[f]);
     T.price = within(st.price, I.price, T.price);
     if (typeof st.desc === "string") T.desc = st.desc;
     if (T.photo) Object.assign(T.photo, {marks: pts(st.marks), boxes: pts(st.boxes), known: within(st.known, [1, 1000], 100), mode: typeof st.mode === "string" ? st.mode : "scale"});

@@ -12,6 +12,8 @@ from studio import cc_check, lotthings, measured
 from studio.dbpf_write import PREFIX
 from studio.lotthings import Bad
 
+W_TILE = 0x0B      # (an object record's tile in its piece, 0xFFFF on the one for the whole)
+
 
 def _blank(objd):
     """An OBJD without what a made copy changes: its name, GUID, proxy GUID and price."""
@@ -24,29 +26,43 @@ def _blank(objd):
 
 
 def read(package):
-    """{"guid", "name", "cost", "model" (its scene name), "materials": [(material, part)], "blank"} of a made table or decor package (a
-    dbpf.Package), or Bad."""
+    """{"guid", "name", "cost", "model" (its scene name), "materials": [(material, part)], "objects": {an object record without what a copy
+    changes: its GUID}} of a made table, decor or piece of furniture (a dbpf.Package), or Bad. A piece on several tiles has a record for each
+    and one for the whole, which has its name and price."""
     objds = [package.data(e) for e in package.of_type(measured.T_OBJD)]
     shapes = [package.data(e) for e in package.of_type(cc_check.T["SHPE"])]
     lists = [package.data(e) for e in package.of_type(measured.T_STR) if e[2] == measured.MODEL_LIST]
-    if len(objds) != 1 or len(shapes) != 1 or len(lists) != 1:
-        raise Bad("it isn't a table or decor the tracker made")
-    d = objds[0]
+    bad = Bad("it isn't a table or decor the tracker made")
+    if not objds or len(shapes) != 1 or len(lists) != 1:
+        raise bad
     try:
         models = {text for _, text, _ in measured.text_list(lists[0])[1] if text.startswith(PREFIX)}   # (the game's list has unused names in it)
         materials = [(m, part) for part, m in measured.shape_parts(shapes[0])]
+        whole = [d for d in objds if len(objds) == 1 or struct.unpack_from("<H", d, 64 + 2 * W_TILE)[0] == 0xFFFF]
     except (measured.MeasuredError, struct.error, ValueError, IndexError):
-        raise Bad("it isn't a table or decor the tracker made") from None
-    if len(models) != 1 or not materials:
-        raise Bad("it isn't a table or decor the tracker made")
+        raise bad from None
+    if len(models) != 1 or not materials or len(whole) != 1:
+        raise bad
+    d = whole[0]
     return {"guid": measured.guid_of(d), "name": d[:64].split(b"\0")[0].decode("latin1"), "cost": struct.unpack_from("<H", d, 64 + 2 * measured.W_PRICE)[0],
-            "model": models.pop(), "materials": materials, "blank": _blank(d)}
+            "model": models.pop(), "materials": materials, "objects": {_blank(x): measured.guid_of(x) for x in objds}}
 
 
 def sources(objds):
-    """{an OBJD without what a copy changes: its GUID} of the game objects made ones are copied from, by name."""
+    """[{an object record without what a copy changes: its GUID}] of the game objects made ones are copied from, [(group, record)] of the game's."""
     names = {k["source"] for k in measured.KINDS.values()}
-    return {_blank(d): measured.guid_of(d) for d in objds if d[:64].split(b"\0")[0].decode("latin1", "replace") in names}
+    groups = {g for g, d in objds if d[:64].split(b"\0")[0].decode("latin1", "replace") in names}
+    out = {}
+    for g, d in objds:
+        if g in groups:
+            out.setdefault(g, {})[_blank(d)] = measured.guid_of(d)
+    return list(out.values())
+
+
+def swaps(made, games):
+    """{the game's GUID: the made one's} for each of its records, from sources; {} when it's a copy of none of them."""
+    game = next((g for g in games if set(g) == set(made["objects"])), None)
+    return {game[b]: guid for b, guid in made["objects"].items()} if game else {}
 
 
 def _s7(text):
@@ -78,19 +94,18 @@ def _object(d, made):
 
 
 def as_made(parts, lead, made):
-    """A shipped bin lot's parts with the object `lead` (the game's own) turned into the made one, for lotthings.place_things."""
-    by = lotthings._lot_records(parts)
-    index = dict(lotthings.read_objm(by[(lotthings.T_OBJM, 1)])["pairs"]).get(lead)
+    """A shipped bin lot's parts with the object `lead` (the game's own) turned into the made one, for lotthings.place_things. made: read's, with
+    "swaps"."""
     out = []
     for t, g, i, i2, d in parts:
         if t == lotthings.T_OBJT:
             ot = lotthings.read_objt(d)
             rows = []
             for guid, k, raw in ot["entries"]:
-                if k == index:
+                if guid in made["swaps"]:
                     if raw[-4:] != raw[:4]:
                         raise Bad("the lot's definitions list isn't one the tracker knows")
-                    guid = made["guid"]
+                    guid = made["swaps"][guid]
                     raw = struct.pack("<I", guid) + raw[4:-4] + struct.pack("<I", guid)
                 rows.append((guid, k, raw))
             d = lotthings.objt_bytes(dict(ot, entries=rows))

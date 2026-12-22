@@ -1214,10 +1214,14 @@
       if (th.level !== L.level) continue;
       const k = kindOf(th);
       if (k === "thing") {
-        g.fillStyle = "#8a6d4a"; g.fillRect(X(th.x) + t * .15, X(th.y) + t * .15, t * .7, t * .7);
-        const [dx, dy] = FRONT[th.dir];   // (its front: a light bar on that side)
-        g.fillStyle = "#f2efe6";
-        g.fillRect(X(th.x) + t * (dx > 0 ? .7 : .2), X(th.y) + t * (dy > 0 ? .7 : .2), t * (dx ? .1 : .6), t * (dy ? .1 : .6));
+        const on = thingTiles(th), xs = on.map(p => p[0]), ys = on.map(p => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys);
+        const w = Math.max(...xs) - x0 + 1, h = Math.max(...ys) - y0 + 1, [dx, dy] = FRONT[th.dir];   // (its front: a light bar on that side)
+        // (8.47: over every tile it takes, in one piece where they make a block)
+        for (const [x, y, a, b] of on.length === w * h ? [[x0, y0, w, h]] : on.map(p => [...p, 1, 1])) {
+          g.fillStyle = "#8a6d4a"; g.fillRect(X(x) + t * .15, X(y) + t * .15, t * (a - .3), t * (b - .3));
+          g.fillStyle = "#f2efe6";
+          g.fillRect(X(x) + t * (dx > 0 ? a - .3 : .2), X(y) + t * (dy > 0 ? b - .3 : .2), t * (dx ? .1 : a - .4), t * (dy ? .1 : b - .4));
+        }
         continue;
       }
       const [x, y, o] = wallKey(th).split(","), A = [X(+x), X(+y)], B = [X(+x + (o === "h")), X(+y + (o === "v"))];
@@ -1448,7 +1452,9 @@
     return n + Math.floor(floors / 4);
   }
   const priceText = () => L.w && anyBuilt() ? `About §${price().toLocaleString("en-GB")}` : "Nothing yet";
-  const memText = () => L.mem?.known ? `Adds nothing new: it's all the game's own. ${L.mem.line}` : "Adds nothing new: it's all the game's own.";
+  const usesMade = () => L.things.some(t => t.key.startsWith("made/"))
+    || [[L.walls, u => [...u.segs.values()].flat()], [L.floors, u => [...u.tiles.values()]]].some(([rows, used]) => { const mine = new Set((rows || []).filter(r => r.made).map(r => r.guid)); return mine.size > 0 && L.up.some(u => used(u).some(g => mine.has(g))); });
+  const memText = () => (usesMade() ? "Adds nothing new: what you made is in your Downloads already, and the rest is the game's own." : "Adds nothing new: it's all the game's own.") + (L.mem?.known ? ` ${L.mem.line}` : "");
   const builtText = n => [n.storeys > 1 ? `${n.storeys} storeys` : "", n.rooms ? plural(n.rooms, "room", "rooms") : "", n.walls ? plural(n.walls, "wall", "walls") : "",
                           n.floors ? plural(n.floors, "floor tile", "floor tiles") : "", n.roofs ? plural(n.roofs, "roof", "roofs") : ""].filter(Boolean).join(", ");
   function planOut() {
