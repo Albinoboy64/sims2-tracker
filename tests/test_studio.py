@@ -3208,8 +3208,8 @@ class StudioRoutes(TempCase):
                 self.assertNotIn((key, kind), seen)
                 seen.add((key, kind))
                 self.assertTrue(a.startswith(kinds[kind][0]) and b.startswith(kinds[kind][1]), (a, b))
-                self.assertTrue(dist in ("shared", "carried", "bed", "sofa", "baby", "crib") or (isinstance(dist, (int, float)) and 0 < dist < 1.5), dist)
-                self.assertEqual(dist == "baby", (key in studio.BABY_PLACE) != (key in studio.BABY_HUNG))   # (a baby in arms: hung from the carrier, 1.04, or placed, 0.95)
+                self.assertTrue(dist in ("shared", "carried", "bed", "sofa", "tub", "seat", "baby", "crib") or (isinstance(dist, (int, float)) and 0 < dist < 1.5), dist)
+                self.assertEqual(dist in ("baby", "seat"), (key in studio.BABY_PLACE) != (key in studio.BABY_HUNG))   # (a baby in arms: hung from the carrier, 1.04, or placed, 0.95)
                 self.assertTrue(label[:1].isupper() and len(label.split()) <= 5 and "!" not in label, label)
         self.assertEqual(studio.kid_kind(3, 1), "a2c")
         self.assertEqual(studio.kid_kind(1, 3), None)   # (the older one leads: the page swaps them)
@@ -3218,7 +3218,7 @@ class StudioRoutes(TempCase):
         self.assertEqual([studio.kid_kind(a, 5) for a in (2, 3, 4)], ["a2b"] * 3)   # (0.95: a teen or older with a baby)
         self.assertEqual([studio.kid_kind(1, 5), studio.kid_kind(5, 3), studio.kid_kind(5, 5)], [None] * 3)
         self.assertTrue(all(0 <= f < 0.5 and 0.5 < up < 2.0 for f, up in studio.BABY_PLACE.values()))
-        self.assertEqual(set(studio.BABY_HUNG.values()), {"root_grip"})   # (1.04, R5: the game's own slot bones)
+        self.assertEqual(set(studio.BABY_HUNG.values()), {"root_grip", "l_shouldertarget_surface"})   # (1.04, R5: the game's own slot bones)
         self.assertTrue(set(studio.KID_BASES) <= {p[0] for p in studio.KID_PAIRS})
         code, r = self.req("GET", "/api/studio/kidpairs.json")
         self.assertEqual(code, 200)
@@ -3238,6 +3238,14 @@ class StudioRoutes(TempCase):
                 self.assertIn(key, studio.KID_ATTACH)
                 self.assertTrue(all("target_surface" in bone for who in studio.KID_ATTACH[key].values() for bones in who.values() for bone in bones))
         self.assertTrue(set(studio.KID_ATTACH) <= {p[0] for p in studio.KID_PAIRS})
+        # (8.47) two in a hot tub: the second seat is the corner a quarter turn to the first's left, wherever the first is
+        tub = [[1.0, 1.0, 0.9, 3 * math.pi / 4], [1.0, 0.0, 0.9, math.pi / 4], [0.0, 0.0, 0.9, -math.pi / 4], [0.0, 1.0, 0.9, -3 * math.pi / 4]]
+        turn, x, y = studio._tub_seats(mock.Mock(object_stage=lambda k: {"slots": tub}))
+        self.assertEqual([round(v, 4) for v in (turn, x, y)], [1.5708, 0.7071, 0.7071])
+        self.assertIsNone(studio._tub_seats(mock.Mock(object_stage=lambda k: {"slots": tub[:2]})))
+        self.assertIsNone(studio._tub_seats(mock.Mock(object_stage=lambda k: None)))
+        seated = {p[0] for p in studio.KID_PAIRS if p[3] == "seat"}
+        self.assertTrue(len(seated) == 6 and seated <= set(studio.KID_BASES) and seated <= set(studio.KID_ATTACH))
         k3 = lambda *v: [[(0, x)] for x in v]   # noqa: E731
         moved = studio._shifted({"bones": {"root_trans": {"pos": k3(0.0, 0.0, 1.0)}, "l_handcontrol1": {"pos": k3(0.1, 0.2, 0.3)},
                                            "l_foot_ikctr": {"pos": k3(0.1, 0.0, 0.0)}}}, 0.0, -0.25, 0.0, {"root_trans": {"t": [0, 0, 1]}})

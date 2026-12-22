@@ -345,6 +345,16 @@ KID_PAIRS = [("joke", "Tell a joke", "a2c", 0.7, "a2c-insidejoke-accept-teller",
              ("boothr3", "Photo booth, romantic 3", "a2a", "shared", "a2a-photobooth-pose-romantic-03-sima", "a2a-photobooth-pose-romantic-03-simb"),
              ("boothr4", "Photo booth, romantic 4", "a2a", "shared", "a2a-photobooth-pose-romantic-04-sima", "a2a-photobooth-pose-romantic-04-simb"),
              ("bedplay", "Play in bed", "a2a", "bed", "a2a-bed-cuddler-playin-loop1", "a2a-bed-cuddlee-playin-loop1"),
+             # (8.47) two in a hot tub: each half is made from its Sim's own corner seat, the second in the next corner round
+             # (turned a quarter to the first's left). Found by trying every corner: only there do their lips meet in the kiss
+             # (heads 17 to 20 cm apart, as in the standing one; a metre or more anywhere else)
+             ("tubcuddle", "Cuddle, hot tub", "a2a", "tub", "a2a-hottub-cuddler-intense1-loop", "a2a-hottub-cuddlee-intense1-loop"),
+             ("tubclose", "Cuddle closer, hot tub", "a2a", "tub", "a2a-hottub-cuddler-intense3-loop", "a2a-hottub-cuddlee-intense3-loop"),
+             ("tubpeck", "Peck, hot tub", "a2a", "tub", "a2a-hottub-kisserpeck", "a2a-hottub-kisseepeck"),
+             ("tubkiss", "Kiss, hot tub", "a2a", "tub", "a2a-hottub-kissertenderkiss", "a2a-hottub-kisseetenderkiss"),
+             ("tubmakeout", "Make out, hot tub", "a2a", "tub", "a2a-hottub-cuddler-makeout-longkiss-loop", "a2a-hottub-cuddlee-makeout-longkiss-loop"),
+             ("tubmassage", "Massage, hot tub", "a2a", "tub", "a2a-hottub-massager-loop1", "a2a-hottub-massagee-loop1"),
+             ("tubsplash", "Splash, hot tub", "a2a", "tub", "a2a-hottub-splasher-smallsplash", "a2a-hottub-splashee-smallsplash"),
              # (0.41) the fight's loops, made on the floor and partly under it (the game hides that in its dust cloud):
              # lifted frame by frame so no one goes below the floor (KID_FLOORED); the headlock, in place of face3d's,
              # with the other Sim 25 cm nearer (KID_SHIFT), where its arms reach round them all through
@@ -358,6 +368,14 @@ KID_PAIRS = [("joke", "Tell a joke", "a2c", 0.7, "a2c-insidejoke-accept-teller",
              ("bnuzzle", "Nuzzle", "a2b", "baby", "a2b-soc-holdbaby-loopnuzzle", "b2a-soc-holdbaby-loopnuzzle"),
              ("bpat", "Pat their back", "a2b", "baby", "a2b-soc-holdbaby-looppat", "b2a-soc-holdbaby-looppat"),
              ("bplay", "Bounce in the air", "a2b", "baby", "a2b-soc-playwithbaby-loopbounce", "b2a-soc-playwithbaby-loopbounce"),
+             ("bbite", "Nibble their tummy", "a2b", "baby", "a2b-soc-playwithbaby-loopbitetummy", "b2a-soc-playwithbaby-loopbitetummy"),   # (8.47: these
+             ("bhigh", "Lift up high", "a2b", "baby", "a2b-soc-playwithbaby-loophigh", "b2a-soc-playwithbaby-loophigh"),   # and the seated ones: BABY_HUNG)
+             ("bbouncesit", "Hold and bounce, sitting", "a2b", "seat", "a2b-soc-holdbaby-loopbounce-sit", "b2a-soc-holdbaby-loopbounce-sit"),
+             ("bnuzzlesit", "Nuzzle, sitting", "a2b", "seat", "a2b-soc-holdbaby-loopnuzzle-sit", "b2a-soc-holdbaby-loopnuzzle-sit"),
+             ("bpatsit", "Pat their back, sitting", "a2b", "seat", "a2b-soc-holdbaby-looppat-sit", "b2a-soc-holdbaby-looppat-sit"),
+             ("bplaysit", "Bounce in the air, sitting", "a2b", "seat", "a2b-soc-playwithbaby-loopbounce-sit", "b2a-soc-playwithbaby-loopbounce-sit"),
+             ("bbitesit", "Nibble their tummy, sitting", "a2b", "seat", "a2b-soc-playwithbaby-loopbitetummy-sit", "b2a-soc-playwithbaby-loopbitetummy-sit"),
+             ("bhighsit", "Lift up high, sitting", "a2b", "seat", "a2b-soc-playwithbaby-loophigh-sit", "b2a-soc-playwithbaby-loophigh-sit"),
              ("bportl", "Portrait, left arm", "a2b", "shared", "a2b-portraitpose-holdleftarm", "b2a-portraitpose-holdleftarm"),
              ("bportr", "Portrait, right arm", "a2b", "shared", "a2b-portraitpose-holdrightarm", "b2a-portraitpose-holdrightarm"),
              # (1.05, Part 5, R5) at a crib: the carrier stands at its route_crib_0_n and the baby's half is in parts
@@ -378,27 +396,36 @@ _CARRY_HOLD = {"a": {"l": ("l_hiptarget_surface",), "r": ("backtarget_surface", 
 # own portrait holds, which are made in one space (0.19-0.21 m): found by trying places on every frame. The hands
 # hold the baby's bottom and back (the bones each half's hand targets name: bottomtarget_surface, spine_grip). The
 # carry is the game's own carrying idle; the portrait poses need no moving.
-BABY_PLACE = {"bcarry": (0.32, 1.14), "bplay": (0.0, 1.5)}
+BABY_PLACE = {"bcarry": (0.32, 1.14)}
 # (1.04, part D, R5) The standing holds hang from the carrier, as the game does: its containment slots hang a baby
 # from one of the Sim's bones, and the baby's half keys its root as a small offset in that bone's frame (the holds
 # start and end at "carry-root"; the crib hand-over lands within 2.4 cm this way, the research's check). Before, each
 # was moved by a fixed amount found by trying. Carrying stays as measured: hung from the belly point ("carry-belly")
 # it lay 1.23-1.36 m up, where the Legacy game shows the two-arm cradle at about 1.05-1.22 m, on the forearms at
 # elbow height (4d screenshots, 11 Dec), and the measured place gives 1.09-1.28 m.
-BABY_HUNG = {"bbounce": "root_grip", "bnuzzle": "root_grip", "bpat": "root_grip"}
+# (8.47) Playing with a baby, and everything done sitting, hangs from the carrier's left shoulder point: of every bone tried, only there is
+# the baby straight in front of the carrier all through (within 4 cm of the middle), its tummy at their mouth in the nibble (hips 16 cm from
+# the head) and over their head when lifted (1.98 m), with both hands in reach; the clip that starts it all ends there too. Sitting, it puts
+# the baby within 5 cm of where the standing holds have it. The seated clips key no legs or hips: they're laid over sitting in an armchair.
+_SHOULDER = "l_shouldertarget_surface"
+BABY_HUNG = {"bbounce": "root_grip", "bnuzzle": "root_grip", "bpat": "root_grip", "bplay": _SHOULDER, "bbite": _SHOULDER, "bhigh": _SHOULDER,
+             "bbouncesit": _SHOULDER, "bnuzzlesit": _SHOULDER, "bpatsit": _SHOULDER, "bplaysit": _SHOULDER, "bbitesit": _SHOULDER, "bhighsit": _SHOULDER}
 _BABY_HOLD = {"a": {"l": ("bottomtarget_surface",), "r": ("spine_grip",)}}
-KID_ATTACH = {"carry": _CARRY_HOLD, "snuggle": _CARRY_HOLD,
+KID_ATTACH = {"tubmassage": {"b": {"l": ("own:l_thighfronttarget_surface",), "r": ("own:r_thighfronttarget_surface",)}},   # (8.47: hands on their own knees)
+              "carry": _CARRY_HOLD, "snuggle": _CARRY_HOLD,
               "tossup": {"a": {"l": ("l_hiptarget_surface",), "r": ("r_hiptarget_surface",)}},
               "pillow": {"a": ("own:r_hand",), "b": ("own:r_hand",)},   # (0.38: the pillow in their own right hand, as face3d.PAIR_ATTACH)
               "bcarry": _BABY_HOLD, "bbounce": _BABY_HOLD, "bnuzzle": _BABY_HOLD, "bpat": _BABY_HOLD,   # (0.95)
-              "bplay": {"a": {"l": ("spine_grip",), "r": ("spine_grip",)}}}
-KID_BASES = {"bedplay": "a2o-bed-relax-loop-breathe"}   # (0.38: the pose a pair is laid over, as face3d.PAIR_BASES)
+              "bbouncesit": _BABY_HOLD, "bnuzzlesit": _BABY_HOLD, "bpatsit": _BABY_HOLD,
+              **{k: {"a": {"l": ("spine_grip",), "r": ("spine_grip",)}} for k in ("bplay", "bbite", "bhigh", "bplaysit", "bbitesit", "bhighsit")}}
+KID_BASES = {"bedplay": "a2o-bed-relax-loop-breathe",
+             **{k: "a-idle-outdoor-chairliving-deepbreath" for k in ("bbouncesit", "bnuzzlesit", "bpatsit", "bplaysit", "bbitesit", "bhighsit")}}   # (0.38: the pose a pair is laid over, as face3d.PAIR_BASES)
 KID_FLOORED = {"grapple", "tackle", "headlock"}   # (0.41: kept above the floor, frame by frame)
 # (0.41) the second Sim moved across the floor (metres, in the first's frame) before the hands are worked out: found by
 # trying places for the headlock's other Sim until the first's hands reach a bone of theirs in every frame
 KID_SHIFT = {"headlock": (0.0, -0.25)}
 KID_KINDS = {"a2a": ((2, 3, 4), (2, 3, 4)), "a2c": ((2, 3, 4), (1,)), "c2c": ((1,), (1,)), "a2p": ((2, 3, 4), (0,)), "c2p": ((1,), (0,)), "p2p": ((0,), (0,)), "a2b": ((2, 3, 4), (5,))}
-KID_PAIRS_FORMAT = 5   # (1.04, part D: 2, with the held pillow's own clips; 1.05: 3, the crib's; 4, the tosses' parts; 5, the carry)
+KID_PAIRS_FORMAT = 6   # (1.04, part D: 2, with the held pillow's own clips; 1.05: 3, the crib's; 4, the tosses' parts; 5, the carry; 8.47: 6, the hot tub's)
 # (1.05, Part 5, R5) The crib's hand-overs and tuck-in. Every crib is cribCheap_cres or templateCrib_cres, the same
 # nodes: the carrier stands at route_crib_0_n facing the crib, and the baby lies at slot_crib_0. The baby's half is
 # the game's own parts one after the other: "hand" hung from the carrier's belly point, as the game's containment slot
@@ -550,8 +577,8 @@ def _pair_of(planner, key, specs, dist, touch=None, files=None, loop=None):
         if not loc:
             return None
         base = face3d.read_anim(face3d.read_res(*loc))
-    for h in halves:
-        h[1] = face3d.over_base(face3d.scaled_pair_anim(h[1], k, h[2]), face3d.scaled_pair_anim(base, k, h[2]) if base else None)
+    for h in halves:   # (a baby's half is a whole one: only the carrier's is laid over sitting)
+        h[1] = face3d.over_base(face3d.scaled_pair_anim(h[1], k, h[2]), face3d.scaled_pair_anim(base, k, h[2]) if base and not (dist == "seat" and h is halves[1]) else None)
     crib = None
     if dist == "crib":   # (1.05: the baby's parts, the carrier at the crib's route node)
         got = _crib_baby(planner, key, files, halves, k)
@@ -570,7 +597,7 @@ def _pair_of(planner, key, specs, dist, touch=None, files=None, loop=None):
             halves[1][1] = _held_pet(halves[1][1], halves[1][0], halves[0][1], halves[0][0])
             dist = "shared"
         attach_to = {"a": {g[0]: (b,) for g, b in _hand_binds(raw[0], halves[1][0]).items()}}
-    if dist == "baby" and key in BABY_HUNG:   # (1.04: hung from the carrier's bone, frame by frame)
+    if dist in ("baby", "seat") and key in BABY_HUNG:   # (1.04: hung from the carrier's bone, frame by frame)
         hung = _hung_baby(halves[1][1], halves[1][0], halves[0][1], halves[0][0], BABY_HUNG[key])
         if hung is None:
             return None
@@ -580,6 +607,12 @@ def _pair_of(planner, key, specs, dist, touch=None, files=None, loop=None):
         fwd, up = BABY_PLACE[key]
         halves[1][1] = _shifted(halves[1][1], 0.0, fwd * k, up * k, halves[1][0])
         dist = "shared"
+    if dist == "tub":   # (8.47: from their seats, above the floor as the soaks are)
+        for h in halves:
+            h[1] = _shifted(h[1], 0.0, 0.0, _seat_lift(planner, "tub"), h[0])
+        dist = _tub_seats(planner)
+        if dist is None:
+            return None
     if dist == "carried":
         WA, WB = {}, {}
         face3d.pose_skeleton(halves[0][0], halves[0][1], 0.0, world_out=WA)
@@ -927,6 +960,23 @@ def _held_pet(pet, psk, carrier, csk, side="l"):
             pos[c].append((t, p[c]))
             rot[c].append((t, e[c]))
     return dict(pet, bones={**pet["bones"], "root_trans": {**rt, "pos": pos, "rot": rot}})
+
+
+def _tub_seats(planner):
+    """(8.47) (turn, x, y): the second of a hot tub's two seats for two in the first's frame, or None. The first is its first seat, the
+    other the next corner round, turned a quarter to its left (as the page's tubSeats)."""
+    try:
+        slots = (planner.object_stage("hottub") or {}).get("slots") or []
+    except Exception:  # noqa: BLE001 - an unreadable tub: no interactions in one
+        return None
+    if not slots:
+        return None
+    x0, y0, _, t0 = slots[0]
+    for x, y, _, t in slots[1:]:
+        if abs((t - t0 - math.pi / 2 + math.pi) % (2 * math.pi) - math.pi) < 0.01:
+            c, s = math.cos(t0), math.sin(t0)
+            return math.pi / 2, c * (x - x0) + s * (y - y0), c * (y - y0) - s * (x - x0)
+    return None
 
 
 def _shifted(anim, dx, dy, dz, sk):

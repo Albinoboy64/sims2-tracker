@@ -1,5 +1,17 @@
   // ---------------------------------------------------------------- two Sims together
-  const pieceFor = where => S.items.find(it => it.slots.length > 1 && it.use === (where === "sofa" ? "sit" : "bed") && !it.rec.hidden);
+  const pieceFor = where => S.items.find(it => it.slots.length > 1 && it.use === (where === "sofa" ? "sit" : where) && !it.rec.hidden);
+  // (8.47) somewhere to sit with a baby: the carrier's own seat, or the first free one; {k: the piece, sl: its seat} or null
+  function babySeat(a) {
+    const own = a?.rec?.seat, ok = it => it && it.use === "sit" && !it.rec.hidden;
+    if (own && ok(S.items[own.item])) return {k: own.item, sl: own.slot};
+    for (const [k, it] of S.items.entries()) {
+      const sl = ok(it) ? it.slots.findIndex((_, n) => !S.actors.some(x => x.rec?.seat?.item === k && x.rec.seat.slot === n)) : -1;
+      if (sl >= 0) return {k, sl};
+    }
+    return null;
+  }
+  // (8.47) a hot tub's two seats for two: the first, and the next corner round, turned a quarter to its left
+  const tubSeats = it => { const s0 = it.slots[0], k = it.slots.findIndex(s => Math.abs(M.wrap(s[3] - s0[3] - Math.PI / 2)) < .01); return k > 0 ? [0, k] : null; };
   // (0.36) with a child or toddler: the game's own halves for their ages (studio_server.KID_PAIRS, asked for once), the
   // older Sim leading. [key, label, dist, "ab", {kid: true, swap: the second selected leads}]; null for two teens or
   // older (their own list below), [] where there's nothing for these two.
@@ -34,7 +46,7 @@
     if (S.kidPairs === false) return [];   // (couldn't be had: said once, asked again when Scene opens again)
     if (!S.kidPairs) { loadKidPairs(); return []; }
     const kind = kidKind(x, y) || kidKind(y, x), swap = !kidKind(x, y);
-    return S.kidPairs.filter(p => p[2] === kind && (p[3] !== "crib" || cribFor(p[0], swap ? a : b) >= 0)).map(([k, lab, , d]) => [k, lab, d, "ab", {kid: true, swap}]);
+    return S.kidPairs.filter(p => p[2] === kind && (p[3] !== "crib" || cribFor(p[0], swap ? a : b) >= 0) && (p[3] !== "seat" || babySeat(swap ? b : a))).map(([k, lab, , d]) => [k, lab, d, "ab", {kid: true, swap}]);
   }
   // (1.05, Part 5, R5) the crib a hand-over or tuck-in happens at: the one the baby lies in, or for putting them in, the
   // first crib nobody lies in; -1 if there's none
@@ -47,7 +59,7 @@
     if (!a?.sim || !b?.sim || isPet(a) || isPet(b) || !(grown(ageCode(a)) && grown(ageCode(b)))) return [];
     if (S.kidPairs === false) return [];
     if (!S.kidPairs) { loadKidPairs(); return []; }
-    return S.kidPairs.filter(p => p[2] === "a2a" && (!["sofa", "bed"].includes(p[3]) || pieceFor(p[3]))).map(([k, lab, , d]) => [k, lab, d, "ab", {kid: true, swap: false}]);
+    return S.kidPairs.filter(p => p[2] === "a2a" && (!["sofa", "bed", "tub"].includes(p[3]) || pieceFor(p[3]))).map(([k, lab, , d]) => [k, lab, d, "ab", {kid: true, swap: false}]);
   }
   // (0.41: one of Studio's in place of face3d's of the same name: the headlock, kept above the floor and reaching)
   const pairsFor = (a, b) => kidPairsFor(a, b) || (ex => [...adultPairsFor(a, b).filter(p => !ex.some(e => e[0] === p[0])), ...ex])(extraPairsFor(a, b));
@@ -168,6 +180,16 @@
         // (lifting out: still in the crib until the clip ends, so Stop or a reload partway leaves them there; me.after)
         if (key !== "cribtuck") { simRec(j).with = ""; act(j).pending = null; }
         Object.assign(simRec(j).place, spot);
+      } else if (info[2] === "seat") {   // (8.47: sitting with a baby in arms, and still sitting there after)
+        const at = babySeat(A), sit = (A.stage?.object_poses || []).find(p => p[2] === "sit")?.[0] || "u-crossleg";
+        if (!at) { got = null; S.err = "Couldn't play that: there's nowhere free to sit. Try again."; return; }
+        const r = simRec(i);
+        if (r.seat?.item !== at.k || r.seat.slot !== at.sl) { r.seat = {item: at.k, slot: at.sl}; r.stance = sit; r.with = ""; A.pending = null; }
+        seatPlace(i); simRec(j).seat = null; Object.assign(simRec(j).place, simRec(i).place);
+      } else if (info[2] === "tub") {   // (8.47: each in their own seat, soaking there before and after)
+        const it = pieceFor("tub"), k = S.items.indexOf(it), two = it && tubSeats(it);
+        if (!two) { got = null; S.err = "Couldn't play that: the hot tub isn't there any more. Try again."; return; }
+        [i, j].forEach((x, n) => { Object.assign(simRec(x), {seat: {item: k, slot: two[n]}, stance: "u-tubsoak", with: ""}); act(x).pending = null; seatPlace(x); });
       } else if (info[2] === "sofa" || info[2] === "bed") {
         const it = pieceFor(info[2]), s0 = it.slots[0], s1 = it.slots[1];
         const o = info[2] === "sofa" ? s0 : [(s0[0] + s1[0]) / 2, (s0[1] + s1[1]) / 2, 0, s0[3]];
@@ -185,6 +207,7 @@
     render();
     const runs = [[A, frameReader(got.a)], [B, frameReader(got.b)]], t0 = performance.now();
     const me = S.playing = {who: [A, B], raf: 0, key, loopMs: Math.max(...runs.map(([, r]) => r.frames / r.fps)) * 1000};
+    if (info[2] === "tub" || info[2] === "seat") me.after = () => setTimeout(() => { if (S.open && !S.playing) refresh(); }, 0);   // (soaking again)
     if (info[2] === "crib") {
       // (1.05) the baby back in the crib when it stops (put in, tucked in); a hand-over played to its end leaves the
       // carrier turned as the clip does (half round, to walk away), and lifting out goes on into carrying them

@@ -3560,13 +3560,20 @@ def pair_frames(skA, anA, skB, anB, dist, fps=ANIM_FPS, attach_to=None, loop=Tru
     ("handcontrol1") whose arm the clip doesn't key goes to the first of attach_to (PAIR_ATTACH's entry, each Sim's
     bones to try) or _ATTACH_TO that keeps the target within the arm's reach all through, as before 1.04.
     dist: PAIRS' third value (a number: the second Sim stands that far in front of the first, facing them; else
-    the two share one spot). objects (Studio 1.04, part D): {"a" or "b": (the Sim's bone, the object's skeleton
+    the two share one spot; (8.47) a (turn, x, y): where the second Sim's own spot is in the first's frame, as from two
+    seats of a hot tub). objects (Studio 1.04, part D): {"a" or "b": (the Sim's bone, the object's skeleton
     (node_skeleton), its clip)} for a thing that Sim holds (PAIR_OBJECTS); a reach chain naming one of its bones
     takes it as it hangs from that bone, frame by frame."""
     if isinstance(dist, (int, float)):
         rel = ((0.0, 0.0, 1.0, 0.0), [0.0, float(dist), 0.0])   # B's frame in A's (turned half round), and A's in B's: the same
     else:
         rel = ((0.0, 0.0, 0.0, 1.0), [0.0, 0.0, 0.0])
+    rels = {"a": rel, "b": rel}   # (the other Sim's frame in each one's own)
+    if isinstance(dist, tuple):
+        turn, x, y = dist
+        c, s = math.cos(turn), math.sin(turn)
+        rels = {"a": ((0.0, 0.0, math.sin(turn / 2), math.cos(turn / 2)), [x, y, 0.0]),
+                "b": ((0.0, 0.0, -math.sin(turn / 2), math.cos(turn / 2)), [-c * x - s * y, s * x - c * y, 0.0])}
     # (Studio 1.04, R12) the second Sim's half stretched to the first's length, as the game locks the following half
     # to the leading one (the first Sim, who starts it, leads); before, both were cut to the shorter
     anB = stretched_anim(anB, anA["ticks"])
@@ -3591,8 +3598,8 @@ def pair_frames(skA, anA, skB, anB, dist, fps=ANIM_FPS, attach_to=None, loop=Tru
         if bone in first[who][0]:
             objw[who] = (bone, ws)
 
-    def placed(q, t):
-        rq, rt = rel
+    def placed(who, q, t):
+        rq, rt = rels[who]
         return _qmul(rq, q), [a + b for a, b in zip(_qrot(rq, t), rt)]
 
     def carrier(who, bone, k):
@@ -3605,7 +3612,7 @@ def pair_frames(skA, anA, skB, anB, dist, fps=ANIM_FPS, attach_to=None, loop=Tru
         if bone.startswith("own:"):
             return first[who][k].get(bone[4:])
         got = first["b" if who == "a" else "a"][k].get(bone)
-        return placed(*got) if got else None
+        return placed(who, *got) if got else None
 
     def reaches(who, an, side, goal, bone):
         """Does the target on this bone stay within the arm's reach in at least 9 in 10 of the frames it holds the
