@@ -13,6 +13,7 @@ Everything waiting here went out in 7.84 to 8.47 (22 Dec 2026).
 
 - Lot maker and Make for the game: Save as a Sims2Pack works, and so does Undo of a family and their home. A file they need was missing from the download.
 - Make smaller: a texture given a new format could come out with its red and blue swapped. If one looks blue, undo it in Changes to your game, then make it smaller again.
+- TS2 Extender: if an install goes wrong part way, every file goes back as it was, even one that came out damaged. If one can't be put back, the tracker names it, says where the original is and keeps Undo's copy.
 
 ## Tested on the Legacy copy, 22 Dec 2026, fourth and fifth sittings (out in 8.47)
 

@@ -501,6 +501,9 @@ class Installer:
     def _run(self, job, admin):
         if self.game_open is not None and self.game_open():
             return {"ok": False, "game_open": True, "error": GAME_OPEN}
+        if self._unfinished(job["game_root"]):   # (audit of 8.47) never on top of a change that's still half put back
+            return {"ok": False, "interrupted": True,
+                    "error": "An earlier TS2 Extender change to this game isn't finished. Press Finish putting it back in the Live panel first."}
         jobs = os.path.join(self.root, "jobs")
         os.makedirs(jobs, exist_ok=True)
         path = os.path.join(jobs, job["id"] + ".json")
@@ -544,6 +547,18 @@ class Installer:
                     continue
         return out
 
+    def _unfinished(self, game_root):
+        """Whether a change to this game folder is still to be finished."""
+        for job_path, _ in self.pending():
+            try:
+                with open(job_path, encoding="utf-8") as f:
+                    root = json.load(f).get("game_root")
+            except (OSError, ValueError, AttributeError):
+                continue
+            if isinstance(root, str) and os.path.normcase(os.path.abspath(root)) == os.path.normcase(os.path.abspath(game_root)):
+                return True
+        return False
+
     @_tells_game
     def recover(self):
         """At start: put back any install or undo a crash left halfway. Returns messages for the log. If the game
@@ -566,6 +581,7 @@ class Installer:
     @_tells_game
     def finish_pending(self):
         """Finish putting back interrupted jobs, with administrator rights if needed (on the owner's click)."""
+        why = None
         for job_path, _ in self.pending():
             if self.game_open is not None and self.game_open():
                 return {"ok": False, "game_open": True, "error": GAME_OPEN}
@@ -576,12 +592,18 @@ class Installer:
                 got = None
             root = got.get("game_root") if isinstance(got, dict) else None
             if isinstance(root, str) and root and _writable(os.path.join(root, "TSBin")) and _writable(root):   # no prompt needed (Part 9)
-                run_job(job_path, recover=True)
+                why = run_job(job_path, recover=True).get("error") or why
                 continue
             code = (self.elevate or run_elevated)(job_path, sha256(job_path), recover=True)
             if code == "declined":
                 return {"ok": False, "declined": True, "error": "Windows' permission prompt was declined."}
-        return {"ok": not self.pending()}
+            try:
+                with open(job_path[:-5] + ".result.json", encoding="utf-8") as f:
+                    why = json.load(f).get("error") or why
+            except (OSError, ValueError, AttributeError):
+                pass
+        ok = not self.pending()
+        return {"ok": ok} if ok or not why else {"ok": False, "error": why}
 
     def backups_list(self):
         out = []
@@ -707,6 +729,15 @@ def run_job(job_path, recover=False, job=None):
     return res
 
 
+def _to_disk(path):
+    """Ask Windows to write a file out now, so a power cut can't leave it half there. Best effort."""
+    try:
+        with open(path, "r+b") as f:
+            os.fsync(f.fileno())
+    except OSError:
+        pass
+
+
 def _entry_backup(backup, i, dst):
     return os.path.join(backup, "files", str(i), os.path.basename(dst))
 
@@ -739,6 +770,7 @@ def _back_up(backup, ops):
             e["sha_before"] = sha256(dst)
             if sha256(b + PART) != e["sha_before"]:
                 raise ValueError("A backup copy didn't match its original, so nothing was changed.")
+            _to_disk(b + PART)
             os.replace(b + PART, b)
             e["backup"] = os.path.relpath(b, backup)
         entries.append(e)
@@ -757,43 +789,55 @@ def _install(job, journal_path):
                 "made": time.time(), "entries": entries,
                 "made_dirs": _new_dirs(ops, (job["game_root"], job["user_dir"]))}
     safefile.write_json(os.path.join(backup, "manifest.json"), manifest, indent=1)
-    safefile.write_json(journal_path, {"state": "changing", "kind": "install"})
     try:
-        for o in ops:
+        for i, o in enumerate(ops):
+            # (audit of 8.47) how many of the files it has got to, this one included: only those are put back whatever
+            # they hold if it fails or the power goes, so a file it never reached is left alone
+            safefile.write_json(journal_path, {"state": "changing", "kind": "install", "touched": i + 1})
             if o["op"] == "put":
                 with open(o["src"], "rb") as f:
                     data = f.read()
                 if hashlib.sha256(data).hexdigest() != o["sha256"]:
-                    raise ValueError("A file to install changed after it was checked, so the install was stopped and put back.")
+                    raise ValueError("A file to install changed after it was checked, so the install was stopped.")
                 os.makedirs(os.path.dirname(o["dst"]), exist_ok=True)
                 with open(o["dst"] + PART, "wb") as f:
                     f.write(data)
+                    f.flush()
+                    os.fsync(f.fileno())
                 os.replace(o["dst"] + PART, o["dst"])
             else:
                 os.remove(o["dst"])
                 _drop_empty_dirs(os.path.dirname(o["dst"]), (job["game_root"], job["user_dir"]))
         bad = [o["dst"] for o in ops if o["op"] == "put" and _safe_sha(o["dst"]) != o["sha256"]]
         if bad:
-            raise ValueError("Some files didn't match after copying (" + ", ".join(map(os.path.basename, bad[:4])) + "), so the install was put back.")
+            raise ValueError("Some files didn't match after copying (" + ", ".join(map(os.path.basename, bad[:4])) + ").")
     except Exception as e:  # noqa: BLE001
         try:
-            _rollback(job, journal_path)
+            back = _rollback(job, journal_path)
         except Exception as again:  # noqa: BLE001 - the journal stays, so the tracker tries again (Part 9)
             log.warning("Couldn't put back a TS2 Extender install that failed: %s", again)
             return {"ok": False, "error": _reason(e), "rolled_back": False}
-        return {"ok": False, "error": _reason(e), "rolled_back": True}
+        if not back["ok"]:
+            log.warning("A TS2 Extender install failed and wasn't all put back: %s", back["error"])
+            return {"ok": False, "error": _reason(e) + " " + back["error"], "rolled_back": False, "left": back["left"]}
+        return {"ok": False, "error": _reason(e) + " The install was put back.", "rolled_back": True}
     os.remove(journal_path)
     return {"ok": True}
 
 
-def _restore(backup, entries, roots, made=()):
-    """Put the game back as the manifest says it was. Safe to repeat. Returns files left alone because they
-    were changed by something else since. Every path is checked first: a target outside the game folders, or a
-    backup copy outside the backup folder, stops it before anything changes (audit EX3). `made`: the folders the
-    install made, the only ones taken away when left empty (none for a manifest from before Part 9)."""
+def _check_entries(backup, entries, roots):
+    """Every path of a manifest, before anything changes: inside the game folders, and its copy inside the backup."""
     for e in entries:
         if not _inside(e["dst"], roots) or (e.get("backup") and not _inside(os.path.join(backup, e["backup"]), (backup,))):
             raise ValueError("The backup lists a file outside the game's folders, so nothing was changed.")
+
+
+def _restore(backup, entries, roots, made=()):
+    """The player's Undo: put the game back as the manifest says it was. Safe to repeat. Returns files left alone because they
+    were changed by something else since. Every path is checked first: a target outside the game folders, or a
+    backup copy outside the backup folder, stops it before anything changes (audit EX3). `made`: the folders the
+    install made, the only ones taken away when left empty (none for a manifest from before Part 9)."""
+    _check_entries(backup, entries, roots)
     left = []
     for e in reversed(entries):
         dst, cur = e["dst"], _safe_sha(e["dst"])
@@ -820,8 +864,78 @@ def _restore(backup, entries, roots, made=()):
             if sha256(part) != e["sha_before"]:
                 os.remove(part)
                 raise ValueError("A backup copy is damaged, so " + os.path.basename(dst) + " couldn't be put back.")
+            _to_disk(part)
             os.replace(part, dst)
     return left
+
+
+def _keep_found(backup, i, dst, sha):
+    """Keep a copy of what a file holds now in the backup (found/<number>), before the original goes back over it: after
+    a power cut it's nearly always the install's own damaged file, but it could have been put right by hand since."""
+    folder, n = os.path.join(backup, "found", str(i)), 1
+    kept = os.path.join(folder, os.path.basename(dst))
+    while os.path.exists(kept) and _safe_sha(kept) != sha:
+        n += 1
+        kept = os.path.join(folder, f"{n} {os.path.basename(dst)}")
+    if not os.path.exists(kept):
+        os.makedirs(folder, exist_ok=True)
+        shutil.copy2(dst, kept)
+
+
+def _put_back_one(backup, i, e, roots, made):
+    """Undo one step of an install that failed. True when the game's file is as it was before."""
+    dst, part = e["dst"], e["dst"] + PART
+    if os.path.exists(part):
+        os.remove(part)
+    there = os.path.exists(dst)
+    if not there and e["added"]:
+        _drop_empty_dirs(os.path.dirname(dst), roots, only=made)
+        return True
+    cur = sha256(dst) if there else None
+    if not e["added"] and cur == e["sha_before"]:
+        return True
+    if there and e["op"] == "aside":   # the install only takes this file away, so what's there now is somebody else's
+        return False
+    if there and cur != e.get("sha_after"):
+        _keep_found(backup, i, dst, cur)
+    if e["added"]:
+        os.remove(dst)
+        _drop_empty_dirs(os.path.dirname(dst), roots, only=made)
+        return True
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    shutil.copy2(os.path.join(backup, e["backup"]), part)
+    if sha256(part) != e["sha_before"]:
+        os.remove(part)
+        return False   # the backup copy itself is damaged
+    _to_disk(part)
+    os.replace(part, dst)
+    return _safe_sha(dst) == e["sha_before"]
+
+
+def _take_back(backup, entries, roots, made, touched):
+    """(audit of 8.47, item 3) Take back the tracker's own install that failed or was cut short: every file it got to
+    (`touched`; None for a journal from before that was kept: all of them) goes back as it was, whatever it holds
+    now, because a file that came out wrong matches neither the old copy nor the new. One that can't be put back
+    doesn't stop the others. Safe to repeat. Returns the entries still not as they were."""
+    left = []
+    for i, e in reversed(list(enumerate(entries[:touched]))):
+        try:
+            done = _put_back_one(backup, i, e, roots, made)
+        except OSError as why:
+            log.warning("Couldn't put back %s: %s", e["dst"], why)
+            done = False
+        if not done:
+            left.append((i, e))
+    return left[::-1]
+
+
+def _left_text(backup, left):
+    """Which files are left, for the player: where each original is, and which were only added."""
+    old = [f"{os.path.basename(e['dst'])} (the original is kept in {os.path.dirname(os.path.join(backup, e['backup']))})"
+           for _i, e in left if not e["added"]]
+    new = [os.path.basename(e["dst"]) for _i, e in left if e["added"]]
+    return " ".join(([f"Couldn't put back {', '.join(old)}."] if old else [])
+                    + ([f"Couldn't take out {', '.join(new)}, which the install added."] if new else []))
 
 
 def _rollback(job, journal_path):
@@ -831,12 +945,30 @@ def _rollback(job, journal_path):
     if os.path.isfile(manifest_path):
         with open(manifest_path, encoding="utf-8") as f:
             m = json.load(f)
-        _restore(job["backup"], m["entries"], (job["game_root"], job["user_dir"]), _made_dirs(m))
+        roots = (job["game_root"], job["user_dir"])
+        _check_entries(job["backup"], m["entries"], roots)
+        left = _take_back(job["backup"], m["entries"], roots, _made_dirs(m), _touched(journal_path))
+        if left:   # the journal stays and the backup isn't "undone", so Finish and the next start try again
+            return {"ok": False, "rolled_back": False, "left": [e["dst"] for _i, e in left],
+                    "error": _left_text(job["backup"], left)}
         m["undone"] = True
         safefile.write_json(manifest_path, m, indent=1)
     if os.path.exists(journal_path):
         os.remove(journal_path)
     return {"ok": True, "rolled_back": True}
+
+
+def _touched(journal_path):
+    """How many files the install had got to, from its journal: 0 while it was still backing up, None if it can't say."""
+    try:
+        with open(journal_path, encoding="utf-8") as f:
+            j = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if j.get("state") == "backing-up":
+        return 0
+    n = j.get("touched")
+    return n if isinstance(n, int) and n >= 0 else None
 
 
 def _made_dirs(m):

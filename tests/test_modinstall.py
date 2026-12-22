@@ -375,6 +375,107 @@ class InstallAndUndo(Base):
         self.assertEqual(modinstall.Installer(self.data).recover(), ["Put back an interrupted TS2 Extender change."])
         self.assertEqual(self.tree(), before)
 
+    def damaging(self, times, crash_at=None):
+        """os.replace as a failing disk would have it: the first `times` new files into the game keep their length but
+        come out as zeros. crash_at: the power goes at that file instead. Returns the names damaged."""
+        real, bad, n = os.replace, [], [0]
+        self.addCleanup(setattr, modinstall.os, "replace", real)
+
+        def replace(src, dst):
+            real(src, dst)
+            if dst.startswith((self.root, self.docs)):
+                n[0] += 1
+                if len(bad) < times:
+                    size = os.path.getsize(dst)
+                    self.write(dst, b"\0" * size)
+                    bad.append(os.path.relpath(dst, self.tmp))
+                if n[0] == crash_at:
+                    raise KeyboardInterrupt("power cut")
+        modinstall.os.replace = replace
+        return bad
+
+    def test_files_that_come_out_wrong_are_put_back(self):
+        """Audit of 8.47, item 3: they match neither the old copy nor the new, so they were left in the game's folder
+        while the tracker said "put back" and refused Undo."""
+        self.write(os.path.join(self.tsbin, "TS2Extender.ini"), b"old settings")
+        before = self.tree()
+        bad = self.damaging(99)
+        # (each file goes in wrong; the originals go back right, as they come after)
+        real_back = modinstall._take_back
+
+        def take_back(*a):
+            bad.extend([None] * 99)   # from here on nothing is damaged
+            return real_back(*a)
+        with mock.patch.object(modinstall, "_take_back", take_back):
+            inst, plan, res = self.run_install()
+        ops = {os.path.basename(c["path"]): c["op"] for c in plan["changes"]}
+        self.assertEqual((ops["TS2Extender.ini"], ops["TS2Extender.asi"]), ("replace", "add"))
+        self.assertEqual((res["ok"], res["rolled_back"], res["interrupted"]), (False, True, False), res)
+        self.assertIn("didn't match after copying", res["error"])
+        self.assertIn("put back", res["error"])
+        self.assertEqual(self.tree(), before)
+        self.assertTrue(inst.backups_list()[0]["undone"])
+        found = os.path.join(inst.backups, plan["id"], "found")
+        self.assertTrue(any(f == "TS2Extender.ini" for _d, _s, fs in os.walk(found) for f in fs), "what was there is kept")
+
+    def test_a_file_that_cant_be_put_back_is_named_and_the_backup_kept(self):
+        self.write(os.path.join(self.tsbin, "TS2Extender.ini"), b"old settings")
+        before = self.tree()
+        bad = self.damaging(99)
+        real_remove = os.remove
+
+        def busy(path):   # and the new .asi can't be taken out
+            if path.endswith("TS2Extender.asi"):
+                raise PermissionError(13, "The process cannot access the file", path)
+            return real_remove(path)
+        with mock.patch.object(modinstall.os, "remove", busy):
+            inst, plan, res = self.run_install()
+        self.assertEqual((res["ok"], res["rolled_back"], res["interrupted"]), (False, False, True), res)
+        self.assertNotIn("was put back", res["error"])
+        self.assertIn("Couldn't put back", res["error"])
+        self.assertIn("TS2Extender.ini (the original is kept in " + os.path.join(inst.backups, plan["id"], "files"), res["error"])
+        self.assertIn("Couldn't take out TS2Extender.asi, which the install added.", res["error"])
+        self.assertEqual({os.path.basename(p) for p in res["left"]} & {"TS2Extender.ini", "TS2Extender.asi"},
+                         {"TS2Extender.ini", "TS2Extender.asi"})
+        self.assertFalse(inst.backups_list()[0]["undone"], "the backup is still needed")
+        # nothing new goes on top of it, and Undo doesn't close it either
+        again = inst.undo(plan["id"], self.root, self.docs)
+        self.assertEqual((again["ok"], again["interrupted"]), (False, True))
+        self.assertIn("Finish putting it back", again["error"])
+        # Finish while the disk still fails says which files; once it's right again, everything goes back
+        res = inst.finish_pending()
+        self.assertFalse(res["ok"])
+        self.assertIn("TS2Extender.ini", res["error"])
+        bad.extend([None] * 99)
+        self.assertEqual(inst.finish_pending(), {"ok": True})
+        self.assertEqual(self.tree(), before)
+        self.assertTrue(inst.backups_list()[0]["undone"])
+
+    def test_a_power_cut_with_a_file_half_written_is_put_back_at_the_next_start(self):
+        """Through the journal: the files it had got to go back whatever they hold; one it never reached that has
+        been changed since is somebody else's, and is left alone."""
+        self.write(os.path.join(self.tsbin, "TS2Extender.ini"), b"old settings")
+        fake = Fake({"LC": make_zip(LC_FILES)})
+        inst = self.installer(fake)
+        plan = inst.prepare(self.install, self.exe, self.docs, modinstall.latest_release(fake))
+        plan["changes"].sort(key=lambda c: (not c["path"].endswith("TS2Extender.ini"), not c["path"].endswith("TS2Extender.asi"),
+                                            c["path"].endswith("ObjectScripts.package")))
+        self.assertTrue(plan["changes"][-1]["path"].endswith("ObjectScripts.package"))
+        before = self.tree()
+        real = os.replace
+        bad = self.damaging(2, crash_at=2)
+        with self.assertRaises(KeyboardInterrupt):
+            inst.apply(plan["id"])
+        modinstall.os.replace = real
+        self.assertEqual({os.path.basename(p) for p in bad}, {"TS2Extender.ini", "TS2Extender.asi"})
+        script = os.path.join(self.root, "TSData", "Res", "ObjectScripts", "ObjectScripts.package")
+        self.write(script, b"DBPF changed by the player since")
+        fresh = modinstall.Installer(self.data)
+        self.assertEqual(fresh.recover(), ["Put back an interrupted TS2 Extender change."])
+        before[os.path.relpath(script, self.tmp)] = b"DBPF changed by the player since"
+        self.assertEqual(self.tree(), before)
+        self.assertEqual(fresh.pending(), [])
+
     def test_being_offline_is_said_in_words(self):
         """Part 9: urllib's errors are OSErrors, so the page said "Windows wouldn't allow it (<urlopen error ...>)"."""
         import urllib.error
