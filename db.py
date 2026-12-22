@@ -46,7 +46,7 @@ EMPTY_IS_NEWS = {"attracted_to", "expecting"}
 LABELS = {"memory": "Memory", "first": "First name", "last": "Last name", "age": "Life stage", "aspiration": "Aspiration",
           "asp2": "Secondary Aspiration", "ltw": "Lifetime Want", "career": "Career", "level": "Level", "job": "Job",
           "hobby": "Hobby", "partner": "Partner", "expecting": "Expecting", "household": "Household", "dead": "Died",
-          "funds": "Family Funds", "gone": "Left the save", "new": "First seen",
+          "funds": "Family Funds", "home": "Home", "gone": "Left the save", "new": "First seen",
           "rotation": "Rotation", "role": "Role", "subhobby": "Sub-Hobby",
           "generation": "Generation", "notes": "Notes", "custom_ltw": "Custom goal",
           "goal": "Achieved custom goal", "edit": "Save edited (older tracker)",
@@ -217,6 +217,16 @@ def keep_copies(names, keep="auto"):
     return sorted(out)
 
 
+def _home_change(old, new, before, after):
+    """(old home, new home) by their lots' names when a household went to another lot, or into or out of the Family Bin
+    ("" is the Family Bin), or None. old and new are its lot numbers (0 or None in the Bin); before and after the
+    neighbourhood's lots at each reading."""
+    if (old or 0) == (new or 0):
+        return None
+    name = lambda lot, lots: next((x.get("name") for x in lots or [] if x.get("id") == lot), "") or "a lot"
+    return (name(old, before) if old else "", name(new, after) if new else "")
+
+
 def diff_snapshots(a, b):
     """What changed between two readings of a neighbourhood ({"sims", "families", "rels"}), as ingest logs it:
     [(subject, field, old, new)]. Used for old copies of a neighbourhood (see oldcopies.py)."""
@@ -226,6 +236,8 @@ def diff_snapshots(a, b):
         p = fams.get(f["id"])
         if f.get("household") and p is not None and p.get("funds") != f.get("funds"):
             log.append(("family:%d" % f["id"], "funds", p.get("funds"), f.get("funds")))
+        if f.get("household") and p is not None and p.get("household") and (home := _home_change(p.get("lot"), f.get("lot"), a.get("lots"), b.get("lots"))):
+            log.append(("family:%d" % f["id"], "home", *home))
     before = {s["guid"]: s for s in a.get("sims") or []}
     after = {s["guid"]: s for s in b.get("sims") or []}
     stray = lambda s: bool(s.get("species")) and not s.get("household")
@@ -814,11 +826,16 @@ class Store:
                         and rels_of(rels_before, set(members)) != rels_of(rels_now, set(members))):
                     return False
                 return True
+            r0 = c.execute("SELECT data FROM lots WHERE hood=?", (hood,)).fetchone()
+            lots_before = json.loads(r0["data"]) if r0 else None
             for f in data["families"]:
                 seen_fams.add(f["id"])
                 prev = old_fams.get(f["id"])
                 if known and f["household"] and prev is not None and prev["funds"] != f["funds"]:
                     log.append(("family:%d" % f["id"], "funds", prev["funds"], f["funds"]))
+                if (known and f["household"] and prev is not None and prev["household"] and prev["present"]   # (8.44) they moved house
+                        and (home := _home_change(prev["lot"], f["lot"], lots_before, data.get("lots") or lots_before))):
+                    log.append(("family:%d" % f["id"], "home", *home))
                 # The game saved this household's lot since last time: they were played.
                 # (Older trackers didn't store lot times: then compare with the previous save instead.)
                 since = prev["lot_saved"] if prev is not None and prev["lot_saved"] else prev_stamp

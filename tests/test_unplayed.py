@@ -70,7 +70,7 @@ class Unplayed(TempCase):
         self.save(1000.0)
         self.sims.append(sim("00000003", "Cat", 2, age="Baby"))
         self.save(2000.0, played=[1], lots={2: 30})
-        self.assertEqual(self.rows(), {("00000003", "new"): 0})
+        self.assertEqual(self.rows(), {("family:2", "home"): 0, ("00000003", "new"): 0})
         self.assertIsNone(self.seen())
 
     def test_a_household_whose_lot_file_isnt_seen_is_never_marked(self):

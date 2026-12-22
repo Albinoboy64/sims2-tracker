@@ -156,7 +156,7 @@ function livePhoneHtml() {
   if (r === undefined) { const lp = panel; lp.phone = null; api("/api/phone").then(x => { lp.phone = x; if (panel === lp) renderPanel(); }).catch(() => {}); return ""; }
   if (!r) return "";
   const at = r.on && r.links?.length ? ` open <code>${esc(r.links[0])}</code> on a phone or tablet on the same Wi-Fi.` : " turn on the phone view, then open its address on a phone or tablet on the same Wi-Fi.";
-  return `<p class="hint live-phone"><b>See it on your phone too:</b>${at} <button class="btn link small" type="button" data-live-phone>Settings → Phone view</button></p>`;
+  return `<p class="hint live-phone"><b>See it on your phone too:</b>${r.on && !r.links?.length ? " the phone view is waiting for your home network." : at} <button class="btn link small" type="button" data-live-phone>Settings → Phone view</button></p>`;
 }
 document.addEventListener("click", e => { if (e.target.closest?.("[data-live-phone]")) openPanel({kind: "settings", section: "setPhone"}); });
 /* Live (7.49): the turn so far, each Sim's aspiration meter, and what changed since the last save. */

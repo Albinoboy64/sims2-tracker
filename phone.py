@@ -8,7 +8,11 @@ Off unless switched on in Settings. It's a second web server, separate from the 
 ever answers this PC), and it can only show things: it has no way to change notes, saves, backups or settings,
 and none of the PC page's commands. Every address has a secret key in it (made on this PC, replaceable at any
 time), it only answers devices on a private home network (never the internet), and only when they ask for it
-by the PC's own network address (so a website can't reach it through a borrowed name)."""
+by the PC's own network address (so a website can't reach it through a borrowed name).
+
+(8.44) It listens only on the one network the player chose as home, known by Windows' own ID for it (homenet.py), so
+it goes quiet by itself in a café or a hotel and comes back at home. A network Windows calls private is taken as home
+when the phone view is turned on there; on one it calls public, which many homes' are, the player is asked first."""
 import hmac
 import ipaddress
 import json
@@ -22,6 +26,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlparse
 
+import homenet
 import pagefiles
 
 log = logging.getLogger("tracker")
@@ -162,6 +167,9 @@ def change_text(c, label, names, subject_name=""):
         "partner": lambda: f"Partner: {v(new)}" if new else f"No longer with {v(old)}",
         "expecting": lambda: f"Expecting {new}" if new else f"No longer expecting ({'the baby was born' if old == 'a baby' else 'born'}, or the pregnancy ended)",
     }
+    if f == "home":   # (8.44) a household's move; "" is the Family Bin
+        return (f"Moved into the Family Bin from {old}" if not new else f"Moved house: {old} → {new}" if old
+                else f"Moved into {new} from the Family Bin")
     if f in simple:
         return simple[f]()
     if f == "level":
@@ -296,9 +304,9 @@ class PhoneHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         ph = self.phone
         who = self.client_address[0]
-        if ph.server is not self.server:   # turned off (or on again) since this connection opened: a phone kept
+        if not ph.serving(self.server):   # turned off (or on again) since this connection opened: a phone kept
             self.close_connection = True   # open mustn't go on being answered (audit 20 Dec)
-            return self._send(403, {"error": "The phone view is off."})
+            return self._send(403, {"error": "The phone view is off, or this PC isn't on its home network."})
         if not home_network(who) or not self._allowed_host():
             self.close_connection = True
             return self._send(403, {"error": "forbidden"})
@@ -356,19 +364,34 @@ class PhoneHandler(BaseHTTPRequestHandler):
             return self._send(500, {"error": "Something went wrong."})
 
 
-class Phone:
-    """The phone view's server: started and stopped from Settings."""
+CHECK_EVERY = 5     # seconds between looks at which network this PC is on
+FRESH = 1           # seconds one look counts for, when a phone asks
 
-    def __init__(self, store, page=None, host="0.0.0.0", first_port=FIRST_PORT, extras=None):
+
+class Phone:
+    """The phone view's server: started and stopped from Settings, and by itself as the PC leaves and joins its home
+    network. `host` (the tests) is one fixed address, with no network asked about."""
+
+    def __init__(self, store, page=None, host=None, first_port=FIRST_PORT, extras=None, networks=None):
         self.store, self._page, self.first_port = store, page, first_port
         # (Phase 5, P11, P12, P17) extras(hood) -> {"backup", "crash", "live"}: what the PC knows beside the save
         # (server.phone_extras), added to the neighbourhood's answer
         self.extras = extras
-        self.host = host            # every network on this PC (tests use 127.0.0.1: no firewall question)
-        self.server = None
+        self.host = host
+        self.networks = networks or homenet.connected
+        self.servers = {}           # address -> its server; every one on the same port
+        self.wanted = False         # turned on, though perhaps waiting for the home network
         self.error = None
         self.lock = threading.Lock()
+        self.fitting = threading.Lock()   # one change of address at a time
+        self.wake = threading.Event()
+        self.watcher = None
+        self.seen = (0.0, None)     # when the networks were last asked for, and the answer (None: Windows couldn't say)
         self.bad = {}               # device -> (wrong keys, since)
+
+    @property
+    def server(self):
+        return next(iter(self.servers.values()), None)
 
     @property
     def key(self):
@@ -403,35 +426,137 @@ class Phone:
             n, since = self.bad.get(who, (0, time.time()))
             self.bad[who] = (n + 1, since)
 
+    # ---------- which network ----------
+    def _nets(self, fresh=0.0):
+        """The networks this PC is on ([{"id", "name", "private", "addresses"}]), or None when Windows can't say.
+        fresh: seconds an earlier answer still counts for."""
+        at, got = self.seen
+        if fresh and time.monotonic() - at < fresh:
+            return got
+        try:
+            got = [n for n in self.networks() if n["addresses"]]
+        except OSError as e:
+            if self.seen[1] is not None or not self.seen[0]:
+                log.warning("Phone view: Windows couldn't say which network this PC is on (%s)", e)
+            got = None
+        self.seen = (time.monotonic(), got)
+        return got
+
+    @property
+    def home(self):
+        got = self.store.setting("phone_home")
+        return got if isinstance(got, dict) and isinstance(got.get("id"), str) else None
+
+    def _here(self, nets):
+        """The network this PC mostly uses: the one its internet traffic leaves by, or the first."""
+        best = pc_addresses()
+        return next((n for a in best for n in nets if a in n["addresses"]), nets[0] if nets else None)
+
+    def choose_home(self):
+        """The player said the network this PC is on now is home. False if it's on none."""
+        here = self._here(self._nets() or [])
+        if not here:
+            return False
+        self.store.set_setting("phone_home", {"id": here["id"], "name": here["name"]})
+        log.info("Phone view: home network chosen")
+        return True
+
+    def where(self, fresh=0.0):
+        """(state, addresses to answer on, the network this PC is on now or None). state: "on" (at home), "away" (on
+        another network), "ask" (no home chosen, and Windows calls this network public), "none" (on no network) or
+        "unknown" (Windows can't say)."""
+        if self.host:
+            return "on", [self.host], None
+        nets = self._nets(fresh)
+        if nets is None:
+            return "unknown", [], None
+        here, home = self._here(nets), self.home
+        if not here:
+            return "none", [], None
+        if not home:
+            return "ask", [], here
+        at_home = next((n for n in nets if n["id"] == home["id"]), None)
+        return ("on", [a for a in at_home["addresses"] if home_network(a)], at_home) if at_home else ("away", [], here)
+
+    def serving(self, srv):
+        """Whether this server may still answer: on, and (looked at again now) still on the home network."""
+        address = srv.server_address[0]
+        return self.servers.get(address) is srv and address in self.where(FRESH)[1]
+
+    # ---------- on and off ----------
     def start(self):
-        with self.lock:
-            if self.server:
-                return True
+        """Turn it on. True if it's answering now, False if it's waiting for its home network or has no free port."""
+        if not self.host and not self.home:   # a network Windows calls private is home without asking
+            here = self._here(self._nets() or [])
+            if here and here["private"]:
+                self.choose_home()
+        self.wanted = True
+        self._fit()
+        if not self.host:
+            with self.lock:
+                if not self.watcher or not self.watcher.is_alive():
+                    self.wake.clear()
+                    self.watcher = threading.Thread(target=self._watch, daemon=True, name="phone-network")
+                    self.watcher.start()
+        return bool(self.servers)
+
+    def _watch(self):
+        while self.wanted:
+            if self.wake.wait(CHECK_EVERY):
+                return
+            try:
+                self._fit()
+            except Exception:  # noqa: BLE001 - the next look tries again
+                log.exception("Phone view: couldn't follow the network")
+
+    def _fit(self):
+        """Listen on the home network's addresses now, and on nothing else."""
+        with self.fitting:
+            want = self.where()[1] if self.wanted else []
+            if set(want) == set(self.servers):
+                return
+            for a in [a for a in self.servers if a not in want]:
+                self._close(self.servers.pop(a))
+            missing = [a for a in want if a not in self.servers]
+            if not missing:
+                return
             handler = type("Handler", (PhoneHandler,), {"phone": self})
-            for port in range(self.first_port, self.first_port + 20):
+            port = self.server.server_address[1] if self.servers else None
+            for port in [port] if port else range(self.first_port, self.first_port + 20):
+                made = {}
                 try:
-                    srv = PhoneServer((self.host, port), handler)
+                    for a in missing:
+                        made[a] = PhoneServer((a, port), handler)
                     break
                 except OSError:
-                    continue
+                    for srv in made.values():
+                        srv.server_close()
             else:
                 self.error = "No free network port for the phone view."
-                return False
-            self.server, self.error = srv, None
-            threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.5}, daemon=True, name="phone-view").start()
+                return
+            self.servers.update(made)
+            self.error = None
+            for srv in made.values():
+                threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.5}, daemon=True, name="phone-view").start()
             log.info("Phone view on, port %d", port)
-            return True
+
+    @staticmethod
+    def _close(srv):
+        srv.shutdown()
+        srv.server_close()
+        log.info("Phone view off")
 
     def stop(self):
-        with self.lock:
-            srv, self.server = self.server, None
-        if srv:
-            srv.shutdown()
-            srv.server_close()
-            log.info("Phone view off")
+        self.wanted = False
+        self.wake.set()
+        self._fit()
 
     def status(self):
-        srv = self.server   # read once: stop() may run meanwhile (PH4)
-        port = srv.server_address[1] if srv else None
-        return {"on": bool(srv), "port": port, "error": self.error,
-                "links": [f"http://{a}:{port}/{self.key}/" for a in pc_addresses()] if port else []}
+        state, _, here = self.where() if self.wanted else ("off", [], None)
+        servers = dict(self.servers)   # read once: stop() may run meanwhile (PH4)
+        port = next(iter(servers.values())).server_address[1] if servers else None
+        best = pc_addresses()
+        at = best if self.host else sorted(servers, key=lambda a: best.index(a) if a in best else len(best))
+        return {"on": self.wanted, "state": state, "port": port, "error": self.error, "network": here["name"] if here else "",
+                "public": bool(here and not here["private"]), "home": (self.home or {}).get("name", ""),
+                "links": [f"http://{a}:{port}/{self.key}/" for a in at] if port else []}

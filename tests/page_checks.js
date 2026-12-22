@@ -4377,6 +4377,32 @@
         eq(qa('#dBody [data-gm="doit"]').length, 1, "one install button");
       } finally { window.api = realApi; fbState[current] = keepFb; store.set("liveOffered", keepOffered); q("#modsNote").innerHTML = keepNote; closePanel(true); }
     });
+    await check("8.44: the phone view asks which network is home, and says when it's waiting for it", async () => {
+      const real = window.api, sent = [], base = {on: true, port: null, error: null, links: [], home: "", public: true, network: "Hub <1>"};
+      const homeNow = {...base, state: "on", home: "Hub <1>", links: ["http://192.168.1.5:8790/abc/"]};
+      let now = {...base, state: "ask"};
+      window.api = async (p, b) => { if (p !== "/api/phone") return real(p, b); if (b) { sent.push(b); now = b.home ? homeNow : {...base, on: false, state: "off"}; } return now; };
+      try {
+        openPanel({kind: "settings", section: "setPhone"});
+        await until(() => q("#phoneAsk"), "the question");
+        ok(q("#phoneAsk b").textContent === "Is “Hub <1>” your home network?" && !q("#phoneQr") && q("#phoneOn").checked, "asked by name, with no address yet");
+        q("#phoneAsk [data-phone-home]").click();
+        await until(() => q("#phoneQr"), "the address after yes");
+        eq(sent, [{home: true, on: true}], "home saved");
+        ok(/answers only on “Hub <1>”/.test(q("#phoneBox").textContent) && /Public networks/.test(q("#phoneBox").textContent), "says where it answers");
+        now = {...base, state: "away", home: "Hub <1>", network: "Cafe"};
+        await renderPhoneBox();
+        ok(/Waiting for your home network, “Hub <1>”\. This PC is on “Cafe”/.test(q("#phoneAway").textContent) && !q("#phoneQr"), "waiting is said: " + q("#phoneBox").textContent);
+        now = {...base, state: "ask"};
+        await renderPhoneBox();
+        q("[data-phone-no]").click();
+        await until(() => !q("#phoneOn").checked, "off after no");
+        eq(sent.at(-1), {on: false}, "turned off");
+      } finally { window.api = real; closePanel(true); }
+      eq([describe({field: "home", old: "1 A St", new: "2 B St"}), describe({field: "home", old: "", new: "2 B St"}), describe({field: "home", old: "1 A St", new: ""})],
+        ['Moved house: 1 A St<span class="arrow">→</span>2 B St', "Moved into 2 B St from the Family Bin", "Moved into the Family Bin from 1 A St"], "8.44: a household's move in words");
+      eq(feedKind({field: "home", subject: "family:1", source: "save"}), "fam", "under Whole households");
+    });
     await check("Phase 7: a backup that didn't open shows in Look after", async () => {
       const real = window.api, bad = {name: "Test 2026-12-01 10.00.zip", at: Date.now() / 1000, ok: false, why: "the file is damaged"};
       window.api = async (url, body) => /\/healthline$/.test(url) ? {now: {}, saves: [], restore_check: bad}

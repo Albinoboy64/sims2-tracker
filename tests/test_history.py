@@ -1,8 +1,11 @@
 """The change history for details read since 6.7 (grade, college major, attraction)."""
+import json
 import time
 import unittest
 
 from helpers import TempCase, sim
+
+import db
 
 
 class HistoryTests(TempCase):
@@ -13,6 +16,31 @@ class HistoryTests(TempCase):
 
     def logged(self):
         return {(r["field"], r["old"], r["new"]) for r in self.store.history(self.home)}
+
+    def test_a_household_moving_house_is_logged(self):
+        """8.44: only their money showed before; the lots' names at the time, and the Family Bin as nothing."""
+        t = time.time()
+        fam = {"id": 1, "name": "Contrary", "funds": 100, "household": True, "members": ["00000abc"], "lot_saved": None, "area": ""}
+        lots = [{"id": 11, "name": "15 Main Street", "type": 0}, {"id": 12, "name": "2 Sim Lane", "type": 0}]
+        states = []
+        for n, lot in enumerate((11, 11, 12, 0, 99, 99)):   # (lot 99 has no name in the save)
+            d = {"id": self.home, "stamp": t + 10 * n, "name": "Test Valley", "families": [dict(fam, lot=lot)], "sims": [sim()],
+                 "rels": [], "lots": lots}
+            states.append(json.loads(json.dumps(d)))
+            self.store.ingest(d)
+        want = [("15 Main Street", "2 Sim Lane"), ("2 Sim Lane", ""), ("", "a lot")]
+        got = [r for r in reversed(self.store.history(self.home)) if r["field"] == "home"]
+        self.assertEqual([(r["old"], r["new"]) for r in got], want)
+        self.assertEqual({(r["subject"], r["label"]) for r in got}, {("family:1", "Home")})
+        self.assertEqual([x for a, b in zip(states, states[1:]) for x in db.diff_snapshots(a, b)],
+                         [("family:1", "home", *w) for w in want], "old copies say the same")
+
+    def test_a_household_first_seen_isnt_a_move(self):
+        t = time.time()
+        self.save(sim(), t)
+        fam = {"id": 2, "name": "New", "lot": 12, "funds": 1, "household": True, "members": [], "lot_saved": None, "area": ""}
+        self.store.ingest({"id": self.home, "stamp": t + 10, "name": "Test Valley", "families": [fam], "sims": [sim()], "rels": []})
+        self.assertNotIn("home", {f for f, _, _ in self.logged()})
 
     def test_first_save_after_updating_logs_nothing_new(self):
         t = time.time()

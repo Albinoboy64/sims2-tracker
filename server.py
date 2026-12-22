@@ -5565,10 +5565,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"done": done, "why": why})
             if path == "/api/phone":   # switch the phone view on or off, or make a new key (old links stop working)
                 ph = self.app.phone
-                if not ph or not isinstance(body.get("on", False), bool):
+                if not ph or not isinstance(body.get("on", False), bool) or not isinstance(body.get("home", False), bool):
                     return self._send(400, {"error": "bad request"})
                 if body.get("new_key"):
                     ph.new_key()
+                if body.get("home") and not ph.choose_home():   # (8.44) this network is home
+                    return self._send(409, {"error": "This PC isn't on a network right now."})
                 if "on" in body:
                     self.store.set_setting("phone_on", body["on"])
                     if body["on"]:

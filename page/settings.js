@@ -358,6 +358,7 @@ document.addEventListener("pointerup", e => {
     fetch("/api/game/focus", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"}).catch(() => {});   // not api(): it would drop the page's cache on every click
   }, 400);
 }, true);
+const phoneNet = name => name ? `“${esc(name)}”` : "this network";
 /* The phone view: a read-only copy of the tracker for a phone or tablet on the same home network (phone.py). */
 async function renderPhoneBox(r) {
   const box = $("#phoneBox");
@@ -365,21 +366,26 @@ async function renderPhoneBox(r) {
   try { r = r || await api("/api/phone"); } catch (e) { box.innerHTML = errorCard("Couldn't check the phone view", e, () => renderPhoneBox(), true); return; }
   box.innerHTML = `<p style="margin:0 0 8px">See your households, birthdays, the Timeline and your last backup on your phone or tablet, and who's on the lot while you play. It only shows things: nothing can be changed from the phone.</p>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="phoneOn" ${r.on ? "checked" : ""}> Turn on the phone view</label>`
-    + (r.on ? (r.links.length
+    + (r.on ? (r.state === "ask" ? `<div class="banner" id="phoneAsk" style="margin:10px 0 0"><div><b>Is ${phoneNet(r.network)} your home network?</b> The phone view answers only on the one you choose. Windows marks this one as public, so check before you say yes: don't choose a café's, a hotel's or a campus's.`
+          + `<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn small primary" data-phone-home>Yes, it's my home network</button><button type="button" class="btn small" data-phone-no>No, turn it off</button></div></div></div>`
+      : r.state === "away" ? `<p class="hint" id="phoneAway">Waiting for your home network${r.home ? `, ${phoneNet(r.home)}` : ""}. This PC is on ${phoneNet(r.network)}, so nothing can reach the phone view here. <button type="button" class="btn link small" data-phone-home="move">Use this network instead</button></p>`
+      : r.state === "unknown" ? `<p class="hint">Windows can't say which network this PC is on, so the phone view is waiting. It looks again every few seconds.</p>`
+      : r.links.length
         ? `<p style="margin:10px 0 4px">On your phone, connected to the same Wi-Fi as this PC, point the camera at this code, or open the address below:</p>`
           + `<img class="phone-qr" id="phoneQr" src="/api/phone/qr.svg?i=0&t=${Date.now()}" alt="QR code of the phone view's address" width="180" height="180">`
           + r.links.map((u, i) => `<p class="phone-link"><code>${esc(u)}</code> <button class="btn link small" data-phone-copy="${esc(u)}">Copy</button>`
             + (r.links.length > 1 ? ` <button class="btn link small" data-phone-qr="${i}" aria-pressed="${i === 0}">QR code</button>` : "") + `</p>`).join("")
           + (r.links.length > 1 ? `<p class="hint" style="margin-top:2px">This PC has more than one network address; the first usually works. If it doesn't, try another one's QR code.</p>` : "")
-          + `<p class="hint">Keep this address to yourself: anyone with it on your home network can see your neighbourhoods. <button class="btn link small" data-phone-key>Make a new address</button> stops the old one working.</p>
-             <p class="hint">If the phone can't open it, Windows Firewall may be asking on this PC whether to allow Python: choose <b>Private networks</b>. The tracker must be running on the PC.</p>`
+          + `<p class="hint">Keep this address to yourself: anyone with it on your home network can see your neighbourhoods. <button class="btn link small" data-phone-key>Make a new address</button> stops the old one working.</p>`
+          + (r.home ? `<p class="hint">It answers only on ${phoneNet(r.home)}, and waits while this PC is on any other network.</p>` : "")
+          + `<p class="hint">If the phone can't open it, Windows Firewall may be asking on this PC whether to allow Python: choose <b>${r.public ? "Public networks" : "Private networks"}</b>${r.public ? ", as Windows marks this network as public" : ""}. The tracker must be running on the PC.</p>`
         : `<p class="hint">This PC doesn't seem to be on a home network right now (no Wi-Fi or network cable), so the phone has no way to reach it.</p>`)
-      : `<p class="hint">Off. When it's on, it only answers phones and tablets on your own home network, never the internet, and only with a secret address.</p>`)
+      : `<p class="hint">Off. When it's on, it only answers phones and tablets on the home network you choose, never the internet, and only with a secret address.</p>`)
     + (r.error ? `<p class="hint" style="color:var(--danger)">${esc(r.error)}</p>` : "");
 }
 document.addEventListener("change", async e => {
   if (e.target.id !== "phoneOn") return;
-  try { renderPhoneBox(await api("/api/phone", {on: e.target.checked})); toast(e.target.checked ? "Phone view on" : "Phone view off"); }
+  try { renderPhoneBox(await api("/api/phone", {on: e.target.checked})); if (!e.target.checked) toast("Phone view off"); else if ($("#phoneQr")) toast("Phone view on"); }
   catch (err) { toast(couldnt(e.target.checked ? "turn on the phone view" : "turn off the phone view", err), true); e.target.checked = !e.target.checked; }
 });
 document.addEventListener("click", async e => {
@@ -391,6 +397,16 @@ document.addEventListener("click", async e => {
   }
   const c = e.target.closest("[data-phone-copy]");
   if (c) { try { await navigator.clipboard.writeText(c.dataset.phoneCopy); toast("Copied"); } catch { toast("Couldn't copy: select the address instead", true); } return; }
+  const hb = e.target.closest("[data-phone-home]");   // (8.44) this network is home
+  if (hb) {
+    if (hb.dataset.phoneHome === "move" && !await ask({title: "Use this network instead?", html: "<p>The phone view will answer on this network and stop answering on the old one. Choose it only if it's your home network, not a café's, a hotel's or a campus's.</p>", ok: "Use this network"})) return;
+    try { renderPhoneBox(await api("/api/phone", {home: true, on: true})); toast("Home network saved"); } catch (err) { toast(couldnt("save your home network", err), true); }
+    return;
+  }
+  if (e.target.closest("[data-phone-no]")) {
+    try { renderPhoneBox(await api("/api/phone", {on: false})); toast("Phone view off"); } catch (err) { toast(couldnt("turn off the phone view", err), true); }
+    return;
+  }
   if (!e.target.closest("[data-phone-key]")) return;
   if (!await ask({title: "Make a new phone address?", html: "<p>The old address stops working straight away. Open the new one on your phone.</p>", ok: "Make a new address"})) return;
   try { renderPhoneBox(await api("/api/phone", {new_key: true})); toast("New address made"); } catch (err) { toast(couldnt("make a new address", err), true); }

@@ -1059,8 +1059,12 @@ each version and backup is kept.
   shows things (nothing can be changed from the phone, and notes stay on the PC),
   only answers devices on your own home network, never the internet, and only
   with the secret key in its address (**Make a new address** stops the old one).
-  The first time, Windows may ask whether to let Python through its firewall:
-  choose **Private networks**. After 20 wrong addresses from one device, the
+  It knows your home network by the ID Windows gives it, so on any other network
+  (a café, a hotel) it waits, and it comes back by itself at home. A network
+  Windows calls private is taken as home when you turn the phone view on; for one
+  it calls public, as many homes' are, it asks you first. **Use this network
+  instead** changes it. The first time, Windows may ask whether to let Python
+  through its firewall: choose the kind Settings names. After 20 wrong addresses from one device, the
   phone view stops answering it for an hour (the icons a phone asks for by
   itself don't count).
 
@@ -1319,9 +1323,8 @@ save made while the tracker happens to be reading can't be held up by it.
 Things the tracker can't do yet, or can only guess. Ideas left for later are in
 [docs/PARKED.md](docs/PARKED.md).
 
-- **Phone view away from home:** the phone view checks that a phone is on a
-  private network, which café, hotel and campus Wi-Fi also are, and its page isn't
-  encrypted. Turn it off before taking the PC onto a network you don't trust.
+- **Phone view isn't encrypted:** it answers only on the home network you chose, but its page is plain
+  HTTP, so someone already on that network who can watch its traffic could read it.
 
 - **Sim days from before December 2026:** until then the tracker read each life
   stage's full length instead of the age countdown, so saves it recorded before
@@ -1472,10 +1475,6 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 
 - **Custom glasses and jewellery on photo Sims:** only the game's own are offered
   for now.
-
-- **Moving house:** a household that moves to another lot, or into or out of the
-  Family Bin, shows its new lot and money, but the Timeline doesn't list the move
-  itself. A move is listed only when a Sim joins or leaves a household.
 
 - **The Live link's folder** (Documents\EA Games\<game>\TS2Tracker) is trusted for
   history: a program that writes made-up lines there could add made-up reloads, Sim

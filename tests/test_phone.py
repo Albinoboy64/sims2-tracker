@@ -1,6 +1,7 @@
 """v6.36: the phone view (phone.py). It only shows things, only with its key, only to the home network.
 These tests keep it on this PC (127.0.0.1), so Windows never asks about the firewall."""
 import http.client
+import ipaddress
 import json
 import os
 import shutil
@@ -9,9 +10,10 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from helpers import TempCase, sim
+from helpers import TempCase, sim, wait_for
 
 import phone
 import server
@@ -49,6 +51,9 @@ class WordsTests(unittest.TestCase):
         self.assertEqual(self.text("age", "Teen", "Adult"), "Grew up: Teen → Adult")
         self.assertEqual(self.text("level", "3", "4"), "Promoted to level 4")
         self.assertEqual(self.text("funds", "1000", "750"), "Family Funds §1,000 → §750 (−§250)")
+        self.assertEqual(self.text("home", "15 Main Street", "2 Sim Lane"), "Moved house: 15 Main Street → 2 Sim Lane")
+        self.assertEqual(self.text("home", "", "2 Sim Lane"), "Moved into 2 Sim Lane from the Family Bin")
+        self.assertEqual(self.text("home", "2 Sim Lane", ""), "Moved into the Family Bin from 2 Sim Lane")
         self.assertEqual(self.text("love", "", "Bella Goth"), "Fell in love with Bella Goth")
         self.assertEqual(self.text("partner", "Bella Goth", ""), "No longer with Bella Goth")
         self.assertEqual(phone.change_text({"field": "new", "old": "", "new": "Ada", "subject": "0000a001", "baby": True}, "New", {}), "New baby")
@@ -226,7 +231,102 @@ class PhoneTests(TempCase):
         self.assertTrue(st["on"])
         self.assertTrue(all(u.endswith(f":{self.port}/{self.ph.key}/") for u in st["links"]))
         self.ph.stop()
-        self.assertEqual(self.ph.status(), {"on": False, "port": None, "error": None, "links": []})
+        st = self.ph.status()
+        self.assertEqual((st["on"], st["state"], st["port"], st["error"], st["links"]), (False, "off", None, None, []))
+
+
+class HomeNetworkTests(TempCase):
+    """8.44: it listens only on the network the player chose as home. Two loopback addresses stand in for two networks."""
+    HOME, CAFE = "127.0.0.2", "127.0.0.3"
+
+    def setUp(self):
+        super().setUp()
+        self.nets = []
+        self.ph = phone.Phone(self.store, page=server.phone_page, first_port=8941, networks=lambda: self.answer())
+        self.addCleanup(self.ph.stop)
+        for name, fake in (("pc_addresses", lambda: [n["addresses"][0] for n in self.nets or [] if n["addresses"]]), ("CHECK_EVERY", 0.05), ("FRESH", 0)):
+            p = mock.patch.object(phone, name, fake)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def answer(self):
+        if self.nets is None:
+            raise OSError("no")
+        return self.nets
+
+    def net(self, name, address, private):
+        return {"id": "id of " + name, "name": name, "private": private, "addresses": [address] if address else []}
+
+    def ask(self, address, port):
+        c = http.client.HTTPConnection(address, port, timeout=5)
+        try:
+            c.request("GET", f"/{self.ph.key}/api/hoods", headers={"Host": f"{address}:{port}"})
+            return c.getresponse().status
+        except OSError:
+            return None
+        finally:
+            c.close()
+
+    def test_a_private_network_is_taken_as_home(self):
+        self.nets = [self.net("Home", self.HOME, True)]
+        self.assertTrue(self.ph.start())
+        st = self.ph.status()
+        self.assertEqual((st["state"], st["home"], st["network"], st["public"]), ("on", "Home", "Home", False))
+        self.assertEqual(st["links"], [f"http://{self.HOME}:{st['port']}/{self.ph.key}/"])
+        self.assertEqual(self.ask(self.HOME, st["port"]), 200)
+        self.assertIsNone(self.ask("127.0.0.1", st["port"]), "nothing listens on the PC's other addresses")
+
+    def test_a_public_network_is_asked_about_first(self):
+        self.nets = [self.net("Home", self.HOME, False)]
+        self.assertFalse(self.ph.start())
+        st = self.ph.status()
+        self.assertEqual((st["on"], st["state"], st["network"], st["links"], st["home"]), (True, "ask", "Home", [], ""))
+        self.assertTrue(self.ph.choose_home())
+        self.assertTrue(self.ph.start())
+        st = self.ph.status()
+        self.assertEqual((st["state"], st["public"]), ("on", True))
+        self.assertEqual(self.ask(self.HOME, st["port"]), 200)
+
+    def test_it_goes_quiet_away_from_home_and_comes_back(self):
+        home, cafe = self.net("Home", self.HOME, True), self.net("Cafe", self.CAFE, True)
+        self.nets = [home]
+        self.ph.start()
+        port = self.ph.status()["port"]
+        self.nets = [cafe]   # a private address, and even marked private: still not home
+        wait_for(lambda: not self.ph.servers, "the phone view to go quiet")
+        st = self.ph.status()
+        self.assertEqual((st["on"], st["state"], st["home"], st["network"], st["links"]), (True, "away", "Home", "Cafe", []))
+        self.assertIsNone(self.ask(self.HOME, port))
+        self.assertIsNone(self.ask(self.CAFE, port))
+        self.nets = [self.net("Home", self.CAFE, True), cafe | {"addresses": [self.HOME]}]   # home again, with another address
+        wait_for(lambda: self.ph.servers, "the phone view to come back")
+        self.assertEqual(list(self.ph.servers), [self.CAFE])
+        self.assertEqual(self.ask(self.CAFE, self.ph.status()["port"]), 200)
+
+    def test_a_request_just_after_leaving_is_refused(self):
+        """The same address on another network, before the next look: the request itself looks."""
+        self.nets = [self.net("Home", self.HOME, True)]
+        with mock.patch.object(phone, "CHECK_EVERY", 60):
+            self.ph.start()
+            port = self.ph.status()["port"]
+            self.nets = [self.net("Cafe", self.HOME, True)]
+            self.assertEqual(self.ask(self.HOME, port), 403)
+
+    def test_no_network_and_windows_not_saying(self):
+        self.assertFalse(self.ph.start())
+        self.assertEqual(self.ph.status()["state"], "none")
+        self.assertFalse(self.ph.choose_home())
+        self.nets = None
+        self.assertEqual((self.ph.status()["state"], self.ph.status()["links"]), ("unknown", []))
+
+    def test_windows_answer_has_the_right_shape(self):
+        """Windows itself, read only: nothing is opened."""
+        import homenet
+        for n in homenet.connected():
+            self.assertEqual(set(n), {"id", "name", "private", "addresses"})
+            self.assertRegex(n["id"], r"^[0-9a-f-]{36}$")
+            for a in n["addresses"]:
+                ipaddress.ip_address(a)
 
 
 class ExtrasTests(TempCase):
@@ -315,6 +415,12 @@ class SettingsRouteTests(TempCase):
         self.assertNotEqual(self.phone.key, key)
         self.assertFalse(self.req("POST", {"on": False})[1]["on"])
         self.assertEqual(self.req("POST", {"on": "yes"})[0], 400)
+        self.assertEqual(self.req("POST", {"home": 1})[0], 400)
+
+    def test_choosing_home_when_on_no_network(self):
+        self.phone.networks = lambda: []
+        self.assertEqual(self.req("POST", {"home": True, "on": True})[0], 409)
+        self.assertFalse(self.store.setting("phone_on"))
 
     def test_a_qr_code_of_the_link_only_while_on(self):
         """v6.53: the QR code is made here (the link holds the private key), and only while the phone view is on."""

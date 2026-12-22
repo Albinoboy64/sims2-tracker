@@ -359,6 +359,8 @@ function describe(c) {
     case "age": return `Grew up: ${v(c.old)}<span class="arrow">→</span>${v(c.new)}`;
     case "partner": return c.new ? `Partner: ${v(c.new)}` : `No longer with ${v(c.old)}`;
     case "expecting": return c.new ? `Expecting ${esc(c.new)}` : `No longer expecting (${c.old === "a baby" ? "the baby was born" : "born"}, or the pregnancy ended)`;
+    case "home":   // (8.44) a household's move; "" is the Family Bin
+      return !c.new ? `Moved into the Family Bin from ${esc(c.old)}` : c.old ? `Moved house: ${esc(c.old)}<span class="arrow">→</span>${esc(c.new)}` : `Moved into ${esc(c.new)} from the Family Bin`;
     case "funds": { const d = Number(c.new) - Number(c.old);
       return `Family Funds ${money(c.old)}<span class="arrow">→</span>${money(c.new)} <span class="hint">(${d >= 0 ? "+" : "−"}${money(Math.abs(d))})</span>`; }
   }

@@ -79,7 +79,6 @@ could be started now).
 
 | No. | What | Needs |
 |---|---|---|
-| 44 | **Moving house in the Timeline.** The new lot and money show, but not the move | Work |
 | 45 | **Explaining the game's object error logs.** Only the first lines are shown | A real log |
 | 46 | **Setting graphics memory or the 4 GB fix for you** | You chose plain instructions instead |
 | 47 | **Installing corruption fixes and the lot cleaner** | You: left out on 3 December |
@@ -91,7 +90,6 @@ could be started now).
 | No. | What | Why it matters |
 |---|---|---|
 | 50 | **Signed updates** | If someone took over the GitHub account, they could send out a bad update. Recommended before many people use the tracker |
-| 51 | **Phone view only on your home network** | Café, hotel and campus Wi-Fi are allowed today. Recommended. Until then, turn it off when you're out |
 | 52 | **A private key between the window and the tracker** | Would stop other programs on the PC using the tracker |
 | 53 | **Only accepting TS2 Extender versions that have been checked** | Today it takes the author's latest |
 | 54 | **Newer MediaPipe and mp4box** (1.5.0 and 2.6.0) | Could change how photo Sims and dances come out, so they need a before-and-after check |

@@ -11,6 +11,9 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 8.43 (22 Dec 2026).
 
+- The Timeline shows when a household moves house, or into or out of the Family Bin.
+- Phone view answers only on the home network you choose, and waits by itself anywhere else. If it was on, Settings may ask once which network is home.
+
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
 Approved by the owner, in five phases with a release after each. Its steps and measures are in the plan chat's plan;
@@ -209,10 +212,10 @@ For the owner to decide (each is a change in how the tracker works, so not made 
 - **Signing releases.** Updates are checked against GitHub's own SHA-256 of the zip, which comes from the same
   place as the zip, so someone who took over the GitHub account could ship an update. A signing key kept off GitHub
   (the public half in the tracker) would close that. Recommended before many players use auto-update.
-- **Phone view on other networks.** It listens on every network and only checks that the phone has a private
-  address, which café, hotel and campus Wi-Fi also give. Recommended: listen only on the chosen home network's
-  address, and only while Windows calls that network Private (turned off when it changes). The page is plain HTTP,
-  so its key can be seen by others on an open network.
+- **Phone view on other networks: done (8.44).** It listens only on the home network's own addresses (`homenet.py`,
+  Windows' ID for the network), looked at every 5 seconds and at each request. Public networks aren't refused outright,
+  as first recommended: Windows calls many homes' networks public, so the player is asked
+  instead. Still plain HTTP.
 - **A key for the page's own requests.** Any program on the PC (or another Windows account) can use the tracker's
   address. A random key in the page, required on /api/, would stop that; it touches every request the page makes.
 - **TS2 Extender pinned.** The tracker installs the latest TS2 Extender release from its author's GitHub with
@@ -905,11 +908,6 @@ pets.
   grow-up and three deaths were read back on 11 Dec, but the deaths were of hunger (the household was left at full
   speed); Dora Ottomas would have died of old age two Sim days later. An old-age death and an adult becoming an elder
   are best done with the owner at the PC, feeding the family.
-- **A household moving house isn't in the Timeline** (Part 6, item 3): moving the Ottomas household out of the
-  Family Bin onto lot 107 logged only its money (§35,642 → §5,353, the lot's §30,289 price, exactly right). The
-  tracker reads the new lot, but logs a move only when a Sim changes household. A household "moved to <lot>" row
-  (and "moved to the Family Bin") would need a new kind of change in `db.ingest` and `diff_snapshots`, and a check of
-  Rotation's "played" rule, which counts a household that moved.
 - **A single neighbourhood's first read has no percentage of its own** (Part 6, item 9): 0.1-2.8 s each on this
   PC's warm disk, longer on a slow disk (the 7.59 friend). A per-file share from `sims2data.load_neighborhood` would
   need the shared save reader changed, so it waits for a proof that Studio's output stays the same.
