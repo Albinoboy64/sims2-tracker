@@ -373,6 +373,29 @@ class ShrinkTests(unittest.TestCase):
         out, _ = self.remade(2, lambda x, y: (70, 140, 210, 255))
         self.assertTrue(near(out[:3], (70, 140, 210), 8) and out[3] == 255, out[:4])
 
+    def test_a_new_format_alone_keeps_red_and_blue_apart(self):
+        """Audit of 8.47, item 2: a texture with every size, only halved and given a new format (32-bit and DXT3 to
+        DXT5, 24-bit to DXT1), came out with its red and blue swapped. DXT1 and DXT5 keep their own bytes."""
+        import face3d
+        import texcore
+        want = (200, 40, 10, 255)
+        for fmt in (1, 2, 4, 5, 8):
+            levels = [ts._encode(fmt, 16 >> k, 16 >> k, bytes((10, 40, 200, 255)) * (16 >> k) ** 2) for k in range(4, -1, -1)]
+            src = self.write(f"c{fmt}.package", [(ts.T_TXTR, 0x1C050000, 1, txtr_bytes("c_txtr", 16, 16, fmt, levels))])
+            dst, report = self.shrink(src, 16)
+            tx = textures_in(dst)["c_txtr"]
+            self.assertEqual((tx["w"], tx["h"], report["textures"][0]["remade"]), (8, 8, fmt in (1, 2, 5)))
+            for k, lv in enumerate(tx["pictures"][0][1]):
+                side = 1 << k
+                out = face3d.dxt_decode(lv[3], side, side, tx["fmt"])
+                for q in range(0, len(out), 4):
+                    self.assertTrue(all(abs(a - b) <= 8 for a, b in zip(out[q:q + 4], want)), (fmt, side, tuple(out[q:q + 4])))
+        # and each format _encode can write reads back as it was
+        for fmt in (1, 2, 4, 5, 8):
+            data = ts._encode(fmt, 4, 4, texcore.mip_levels(4, 4, bytes(want) * 16)[-1])
+            back = ts._to_rgba(fmt, 4, 4, data)
+            self.assertTrue(all(abs(a - b) <= 8 for a, b in zip(back[:4], want)), (fmt, tuple(back[:4])))
+
     def test_remade_from_a_lifo(self):
         _, dst = self.remade(8, lambda x, y: (5, 5, 5, 255), top="##0x1c050000!r_16_lifo")
         self.assertEqual([e[0] for e in dbpf.Package(dst).entries], [ts.T_TXTR])

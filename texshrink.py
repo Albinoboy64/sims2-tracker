@@ -492,7 +492,9 @@ def _remade_levels(pkg, lifos, tx, levels, size, mode):
         out = []
         for j, lv in enumerate(levels[:keep]):
             lw, lh = max(1, nw >> (keep - 1 - j)), max(1, nh >> (keep - 1 - j))
-            out.append(_encode(nf, lw, lh, _to_rgba(fmt, lw, lh, _level_data(pkg, lifos, lv, fmt, lw, lh))))
+            px = bytearray(_to_rgba(fmt, lw, lh, _level_data(pkg, lifos, lv, fmt, lw, lh)))
+            px[0::4], px[2::4] = px[2::4], px[0::4]   # (audit of 8.47: _encode takes the game's BGRA order; red and blue were swapped)
+            out.append(_encode(nf, lw, lh, bytes(px)))
         return out
     if keep:   # (the new size is among its levels: start there, not from the biggest)
         levels, w, h = levels[:keep], nw, nh
