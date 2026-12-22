@@ -2305,8 +2305,8 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   shoulder in any frame tried, 1.05), so the arms reach out stiffly. Which frame the game keeps them in is asked of
   the research.
 - Hot tubs (1.05): only the raised tub is offered, and one taken from a lot can't be sat in (the sunken tub's seats
-  are at floor level, below a lot's floor that isn't cut for it). Two Sims together in a tub (cuddles, kisses) aren't
-  offered: where the game puts the second Sim isn't decoded.
+  are at floor level, below a lot's floor that isn't cut for it). Two Sims in one (8.47): each half of the game's pair clips is made from its own
+  corner seat, the second in the next corner round; `face3d.pair_frames` takes a (turn, x, y) for it.
 - Music videos (0.75): the song's own video cuts are kept where they are; from 1.07 they can be cross-fades instead
   (`fadeAt`: half a second, each side held at its nearest frame outside its own shot, so a Sim stands still for up to
   a quarter of a second at each end of a fade). A
@@ -2331,11 +2331,13 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 - Holding pets (0.97, 0.98): a held puppy's or kitten's place is measured from the clips, not read from the game
   (it hangs from a point on the Sim the clips don't name). A puppy or kitten can be picked up and put down (0.98). Adult dogs can't be held (the game
   has no such clips).
-- Babies, left out in 0.98: the seated holds are the carrier's upper body only, laid over a seated pose, and the
-  baby's half isn't held where the standing holds have it (matched against the carrier's chest, 23-27 cm off at
-  best), so where it goes is unknown. The tummy bite and lift up high swing the baby 30-50 cm back in its own clip,
-  so at a fixed place it passes behind the carrier's head: the game carries it on a moving point neither clip
-  names.
+- Babies (8.47): playing with a baby and every seated hold hang from the carrier's left shoulder point (`BABY_HUNG`), found by trying every
+  bone: there alone the tummy is at the carrier's mouth in the nibble and the baby overhead when lifted. Not read from the game's own slots.
+- Our own dances (8.47, `studio/web/dances.js`): each beat is the whole body (hips, back, head, feet on ball or heel, hands with an elbow
+  direction and a palm); planted feet are put down first and the hips lowered until both legs reach. `flow` beats are passed without stopping.
+- Twisting legs (8.47, `s3math.js` bendWay, toesAfterKnee): a nearly straight limb's joint is a centimetre off its line, so which way it bent was
+  chance, and a sway or a video's noise rolled the whole leg. The way the bone itself faces is kept there, and a copied foot turns out with
+  its knee. On a ballet clip the knee and toes were 25 to 28 degrees apart half the time, now 5 to 9; the joints fit the video as closely.
 
 - The bowl goes at the game's table height in front of the Sim, not on the table's own eating place, so at a table
   of another height it sits a little high or low. With no table near, only the spoon is drawn (0.93).

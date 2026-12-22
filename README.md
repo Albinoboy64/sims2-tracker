@@ -1348,8 +1348,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   sides and back and a tile back from the street, as near as the game's own lots build walls. Gentle slopes are
   levelled under what you build, as Build mode levels them. Up to three storeys can go above
   the ground floor, each over the one below, reached by the game's own straight,
-  spiral or sweeping stairs (under Things). A house can stand on a foundation 75 cm high, with a porch and porch steps; steps are two
-  tiles wide, and a porch facing the street needs two clear tiles in front for them. Stairs built step by step aren't there yet. A made house
+  spiral or sweeping stairs, or ones built step by step (under Things). A house can stand on a foundation 75 cm high, with a porch and porch steps; steps are two
+  tiles wide, and a porch facing the street needs two clear tiles in front for them. A made house
   costs a family what its land, walls, floors and things are worth. A made house shows in the neighbourhood view with its walls, roof,
   doors and windows (one without a roof has a flat top); the things on the lot show there once you've built on it in the
   game. One you placed before 8.44 shows as bare ground until you build something on it. Room sizes printed on a floor plan are read with Windows' own text reading, which needs the English
@@ -1410,13 +1410,16 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   whole tiles at the room size chosen; a room left open by a doorway with no door gets no floor until
   you close it.
 
-- **Tables from sizes in Make for the game:** only end tables and low side tables
-  so far, each on one tile, and their tops stay at the game table's height (80 cm
-  and 50 cm) so Sims can still put things on them. Their finishes are the game's
-  own floor textures or a part of your own photo. Sizes read off a photo are only
-  as good as the marks: an edge seen at an angle reads short, so check them. A made
-  table has held a lamp in the game and kept it through a save; a Sim eating at one
-  hasn't been watched yet. Shelves, counters, beds, wardrobes and sofas come later.
+- **Furniture from sizes in Make for the game:** tables, desks, chairs, sofas and
+  bookcases, each a copy of one of the game's, so its seat and top stay at the
+  heights Sims use. Finishes are the game's own floor textures or a part of your
+  own photo. Sizes read off a photo are only as good as the marks: an edge seen at
+  an angle reads short, so check them. A Sim has sat on a made sofa and used a made
+  bookcase; one eating at a made table hasn't been watched yet. The small dining
+  table can't go on a Lot maker lot, as none of the game's own lots has one.
+  Shelves, counters, beds and wardrobes aren't there.
+- **Tables and decor made before 8.47** can be placed but not clicked, moved or sold
+  in the game. They're marked under You've made: undo each and make it again.
 - **Decor from a photo in Make for the game** is a copy of the game's Vase
   Collection, shaped from your photo and wearing it. Round things work best
   without the photo-to-3D model: the outline is spun round, so a handle or spout
@@ -1567,9 +1570,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   neighbourhood can't be read (the save check lists it), the Timeline logs no relationship starting or ending there, so
   a record lost for good stops those lines until the neighbourhood reads in full again. Nothing is lost: the next full
   reading logs what changed.
-- **Videos take only MP4 and MOV files the window can read:** most phone and
-  camera videos are H.264 and work; a file in another kind (such as some newer
-  phones' HEVC videos) is refused with a note saying to save it as H.264. Each
+- **Videos the window can't read** (such as some newer phones' HEVC videos, or AVI and
+  WMV files) are converted by Windows first, once you say yes. It takes about as long
+  as the video, and Windows itself has to be able to play it. Each
   Scene clip is drawn frame by frame when you add it, which takes a moment (longer
   on a slow PC), and its working copy uses about 20 MB a minute of the data folder
   until the video is deleted.

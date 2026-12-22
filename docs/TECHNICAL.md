@@ -1088,3 +1088,12 @@ How the save files are read, how the app is built and what was checked in the ga
   them gets "made for a pack this copy doesn't have", which other mods do the
   same job, and the files it comes with. The away tokens are 0x008ED409 (Nopke)
   and 0xEC191A3C (CJH); their values aren't decoded, only that a Sim carries one.
+- Fences, ground paint and clicking (8.47, the game's own code and the Legacy copy, 22 Dec 2026). A fence on a lot is drawn from its shape, not
+  its model: FUN_00747b30 and FUN_00707930 look up `<model>_<model>` and then `<model>_fence` (the shape's `_shpe` added), where <model> is the
+  entry's rail, diagrail or post; the catalogue's picture uses the CRES, so a wrongly named one looks right there and is charged for. A
+  ground paint is drawn with `<texturetname>` and `<texturetname>_detail` (all 37 of the game's have both; the detail is the same picture, DXT3,
+  its transparency a flat 221). A texture that isn't found is drawn as its own name in blue on brown. The pointer finds an object by its
+  GMDC's bounding shape, which on the game's furniture is exactly its solid triangles; clothes and hair have none.
+- Step-by-step stairs (8.47): a full flight is 22 objects in ObjM 2: top, 14 steps, end (0.25 tiles and 0.1875 m apart), a landing above, an
+  opening over each tile of steps, a landing below turned round; 22 of the shipped lots' flights are whole.
+- A saved Sim's AGED "fitness" is read and ignored by Create-a-Sim (8.47): three otherwise identical Sims at 0, 1 and 2 all loaded slim.

@@ -1,6 +1,6 @@
 # What's switched off or not built
 
-As of version 8.45, 22 December 2026. Numbers missing from the list are done. Checked against the switches in the code as well as the notes. The full
+As of 22 December 2026, after 8.46: what was built since goes out with the next version. Numbers missing from the list are done. Checked against the switches in the code as well as the notes. The full
 background to each item is in [PARKED.md](PARKED.md) and the Known issues in the [README](../README.md).
 
 Items are numbered so you can say "do 14". **Needs** says what's in the way: *you* (a decision or something only you
@@ -17,26 +17,19 @@ could be started now).
 | 4 | **Hairstyles bent to the photo** in Scene | In your blind test nobody could tell the difference. Make for the game's Hairstyles is separate, and on | Nothing: best left off |
 | 5 | **Skin tones judged by the light in the photo** (two ways tried) | No better, or less steady, when measured | Labelled test photos |
 | 6 | **Weak extra photos counting for less** | Never measured. They only get a note on their card | Test photos |
-| 7 | **A shop's perks and reward points** from the save | Never compared with the game's own panel | A game test |
+| 7 | **A shop's perks and reward points** from the save | Never compared with the game's own panel, and no save on this PC has a business with any | A save with a business that has earned perks |
 
 ## 2. Not built: Lot maker
 
 | No. | What | Needs |
 |---|---|---|
-| 8 | **Stairs built step by step, or turning.** Straight, spiral and sweeping stairs are done | Work, then a game test |
-| 14 | **Room scans from other phones, and upstairs in a scan.** Only Apple RoomPlan ground floors are read | Work, and scans to test with |
-| 15 | **Your made tables and decor on a lot.** Your made walls and floors can go on one | Work, then a game test |
+| 14 | **Room scans from Android phones.** iPhone scans work, upstairs too. For other phones, use From a floor plan | A scan file to test with |
 
 ## 3. Not built: Make for the game
 
 | No. | What | Needs |
 |---|---|---|
-| 16 | **New clothes and hair shapes** (longer, shorter, looser), or shapes from Blender. Only hairstyles made to a photo exist | Work and many game tests: the biggest item here |
-| 17 | **New glasses and jewellery shapes.** New colours are there | Work and a game test |
-| 18 | **More furniture from sizes:** shelves, counters, beds, wardrobes, sofas | Work and game tests |
-| 19 | **Roof coverings, fences and terrain paints** | Work and game tests |
-| 20 | **Pet coats** | Research |
-| 23 | **Hold to compare** for every kind. It covers hair, clothes and furniture | Work |
+| 18 | **More furniture from sizes:** shelves, counters, beds and wardrobes. Tables, desks, chairs, sofas and bookcases are done | Work and game tests |
 | 24 | **Poses and dances the game itself can play** | You: it needs game code, which your safety rules forbid |
 
 ## 4. Not built: photo Sims
@@ -44,7 +37,7 @@ could be started now).
 | No. | What | Needs |
 |---|---|---|
 | 25 | **Custom hair colours on photo Sims kept in the game.** Built and switched off; they go in as the game's nearest | Hair in a custom colour to test with, then a game test |
-| 26 | **A fit or fat body kept in the game** | Work and a game test |
+| 26 | **A fit or fat body kept in the game.** Built and tried on 22 December: the game ignores it in a saved Sim, and Create-a-Sim's own buttons set it | Nothing known to try next |
 | 27 | **Glasses and jewellery from Downloads** | Custom content to test with |
 | 28 | **Earrings, eyeshadow and blush read from the photo** | Labelled test photos |
 | 29 | **Body shape suggested from a full-length photo** | Test photos |
@@ -55,14 +48,10 @@ could be started now).
 
 | No. | What | Needs |
 |---|---|---|
-| 32 | **Your own video on TVs in the game.** The first test showed a grey screen; you set it aside | Research and a game test |
-| 37 | **HEVC, VP9 and AV1 videos** that your PC can't play. Save them as H.264 first | Work: a large extra part |
-| 38 | **Children's own dances** | Work |
-| 39 | **Two Sims in one hot tub, sunken tubs, seated baby holds, the baby toss and tummy bite** | Research |
-| 40 | **Lamps that light the room**, and sprinklers, TVs and fires that move on a lot | Work and research |
-| 41 | **Recolouring things already on a lot**, and double doors that open | Work |
+| 39 | **Sunken hot tubs.** Two Sims in a raised one, and every baby hold, are done | Research |
+| 40 | **Sprinklers that spray on a lot.** Lamps, TVs, computers and fires are done | Research: they're particle effects |
+| 41 | **Your own video on the game's TVs.** The first test showed a grey screen. A short video in a painting works, and is done | Research |
 | 42 | **Quick sits under 1.2 seconds, and dancers crossing over**, when copying a video | Test clips and work |
-| 43 | **Performers mouthing the song** in music videos when Copy face is off | You: whether you want it |
 
 ## 6. Not built: the tracker
 
@@ -92,11 +81,11 @@ Each is on. They only need watching once, next time you play or test.
 - Age lines on an elder, and a made hat in every colour and from far away.
 - A business's takings in Live after real sales.
 - A Sims2Pack of something you've made, installed with the Clean Installer.
+- A Sim eating at a made dining table and working at a made desk. The sofa and bookcase have been used.
 - A household out visiting another lot in Live, and Live while the game is paused.
 
 There are also about 30 small faults that can't harm a save, listed in PARKED.md under Small tidy-ups.
 
 ## Where I'd start
 
-1. **Turn on signed updates (50)** before many people use the tracker: it only waits for the key.
-2. **More kinds of roof (11)** and **other stairs (8)**, the biggest gaps left in the Lot maker.
+**Signed updates (50)**, before many people use the tracker: it only waits for the key.

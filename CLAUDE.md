@@ -196,6 +196,10 @@ heading.
   keeps its own height and its flight's number in its state record, and the times its scripts next run
   (`lotsteps._wakes_ok`): without them the steps look right and no Sim will climb them. Into the game while
   `FOUNDATIONS_IN_GAME` is on (on since its Legacy test, 22 Dec 2026).
+- **Stairs built step by step** (8.47, `studio/lotflights.py`): the porch steps' way of building grown to a storey: one tile wide, twenty-two
+  objects copied whole from a shipped bin lot's flight (sixteen steps, two landings, four openings), three styles with a rail each side. The
+  storey above is open over the four tiles of steps. Put on last of all; `lotflights.strip` is the checker's own reading. On since its
+  Legacy test (`BUILT_STAIRS_IN_GAME`, 22 Dec 2026).
 - **A made lot's distance model** (8.44, `studio/lotmodel.py`): what the neighbourhood view shows, a GMDC, GMND, SHPE, CRES, TXMTs
   and TXTRs in the exact form the game writes for its own lots, in place of the template's flat one: the one exception to
   "refuses any other part". `lotmodel.strip` works the mesh out again from the lot's own walls, roofs and heights and wants
@@ -257,6 +261,13 @@ heading.
   (`lot_floor_parts`, `lot_wall_parts`) on a flat lawn, drawn by S3View with a frame sized to the lot. S3View's tilt
   looks down for values below 0. Roofs (`lot_view_roofs`, `roof_faces`) are the Lot maker's own drawing of the ROOF
   rows (45 degrees, 0.4 m eaves, gable ends as plain wall), not the game's; the sitting compares them.
+- **What the game finds by name or shape** (8.47, each learnt from a failed sitting): an object's mesh needs a bounding shape of its solid triangles
+  (`dbpf_write.click_shape`), or nothing on it can be clicked; a fence's shape must be named `<model>_fence_shpe`, or it's never drawn on a
+  lot; a ground paint needs a second picture `<texture>_detail`, the same with every point 221 of 255 solid (DXT3). The checkers want all three.
+- **Pet coats, moving paintings, new shapes, roofs, fences, ground paints, furniture from sizes** (8.47): `studio/petcoats.py`,
+  `movingpicture.py`, `reshape.py`, `outdoors.py`, `fences.py`, `madeshapes.py`, each with its own switch, all on since the 22 Dec 2026
+  sittings. Furniture from sizes follows the made tables' narrow exception: the game's code files byte for byte, only names, GUIDs, price,
+  model and mesh its own.
 - **Paintings** (Phase 6 extra): furniture colours of the game's flat paintings (`furniture.PAINTINGS`, 28 models,
   each looked at with a photo in it), so every furniture rule applies. The photo is laid on as drawn (the recipe's
   `flat`, `studio/paint.py`), in the picture's own area of its texture and turned upright (`furniture.picture_box`).

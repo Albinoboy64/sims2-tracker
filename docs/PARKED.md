@@ -9,7 +9,41 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.46 (22 Dec 2026).
+Everything before these went out in 7.84 to 8.46 (22 Dec 2026).
+
+- Make for the game: tables and decor you'd made couldn't be clicked, moved or sold in the game. New ones can. Make old ones again: they're marked under You've made.
+- Make for the game: desks, chairs, sofas, bookcases and dining tables to your own sizes.
+- Make for the game: your own roof coverings, fences and ground paints.
+- Make for the game: clothes, hair, glasses and jewellery made longer, looser or larger, or reshaped in Blender.
+- Make for the game: coat colours for dogs and cats, and a short video playing in a painting.
+- Lot maker: stairs built step by step, and your own made furniture on a lot. Room scans can have an upstairs.
+- Scene: Studio's own dances are made again, with thirteen new ones, among them the Twist, Charleston, Moonwalk and Chicken dance.
+- Scene: legs no longer twist in odd directions when a Sim dances, copied dances included. Copy a dance again to fix an old one.
+- Scene: children's and toddlers' own dances, two Sims in a hot tub, and eight more ways to hold a baby.
+- Scene: lamps on a lot light the room, TVs and fires are on, double doors open, and you can recolour a thing taken from a lot.
+- Music videos: singers can mouth the words.
+- Videos your PC can't play, such as newer phones' HEVC, can be converted by Windows first.
+- About one in ten of the game's clothes couldn't be recoloured; now they can.
+
+## Tested on the Legacy copy, 22 Dec 2026, fourth and fifth sittings (on for the next release)
+
+- **Made furniture on a lot and from sizes** (`MADE_THINGS_ON_LOTS`, `FURNITURE_SIZES_IN_GAME`): ten pieces on one lot. The first time they
+  drew but couldn't be clicked, picked up or used: a mesh needs a bounding shape (`dbpf_write.click_shape`), which every made table and
+  sculpture since 8.23 had been without. With it a Sim sat on the sofa and used the bookcase by himself, the low table was moved in Buy
+  mode, and everything came back after a save. The desk and the long table weren't used.
+- **Roofs, fences, ground paint** (`OUTDOORS_IN_GAME`): a green roof on a house, on the lot and from the neighbourhood. A fence was charged
+  for and not drawn until its shape was named `<model>_fence_shpe`; ground paint wrote its missing `<name>_detail` picture's name on the
+  ground until it had one. Both then right.
+- **New shapes** (`SHAPES_IN_GAME`): a shorter dress, a loose top, longer hair in every colour and bigger glasses, in Create-a-Sim.
+- **Pet coats** (`PETS_IN_GAME`): a blue dog and a plum cat in Create-a-Pet; the dog moved in with its family.
+- **A moving painting** (`MOVING_IN_GAME`): listed, hung and playing.
+- **Built stairs** (`BUILT_STAIRS_IN_GAME`): loft glass from a raised ground floor and balustrade above it; a Sim went up both and down, saved,
+  reopened. §13,500 to move in, as the Lot maker worked out. The black glass ones weren't used.
+- **A fit or fat photo Sim**: the game loads the AGED's fitness and ignores it, so it was taken out again.
+- **Shop perks**: no save on this PC has any to compare.
+
+**Not offered to photo matching** (the owner's rule): reshaped glasses and jewellery (matching goes by the game's own frames), pet coats, moving
+paintings, furniture, roofs, fences, ground paints: nothing on a photo to match. Reshaped clothes and hair are, from Downloads.
 
 ## Built 22 Dec 2026, waiting for something from the owner
 
@@ -70,7 +104,7 @@ Everything waiting here went out in 7.84 to 8.46 (22 Dec 2026).
   reload; saved with them upstairs, downstairs and outside with no hang and nothing new in the logs. Only one of the four
   directions was placed. The lot drew as bare ground in the neighbourhood view after play: the played, saved file
   still held the empty template's distance model, as every made lot does until something is built on it in the game (above).
-  Not built: modular stairs, a second storey up. The Lot maker's 3D view draws no things, stairs included.
+  The Lot maker's 3D view draws no things, stairs included.
 - **Custom colours and make-up on photo Sims** (`cc_check.CUSTOM_LOOKS`): a man, a woman and an elder in SleepyTabby's Imperfection
   Ebony with violet eyes, lipstick and eyeshadow loaded right in Create-a-Sim; the man moved in, saved and reloaded the same.
   Found: a beard made for brown hair and a blush made for tone 2 showed in the Sim Bin picture and were gone once the Sim (black
@@ -336,8 +370,6 @@ Run it again when that code next changes.
 
 ## Video editor: later
 
-- **Own video files the window can't read** (often HEVC, VP9 or AV1, depending on the PC) are refused with a note to
-  save them as H.264 (Studio 1.07). Taking them would need a decoder of the tracker's own.
 
 ## Phase 6: walls, floors and paintings (16 Dec 2026)
 
@@ -624,11 +656,6 @@ on its own. The medium ones were fixed then.
 - **Tired dancing without the game running:** since phase 3.3 a Sim whose Energy is under 25 in the Live link looks
   tired in rave and couples dances. With the game closed there's no Energy reading, so nobody looks tired; Scene
   has no Energy setting of its own.
-- **Music video performers mouthing the song:** the plan asked for lip sync worked out from the song so a music
-  video's Sims mouth the words. Not done: Part 5 leaves sound-driven lip sync for singers as it is (its correlation
-  with a singer's mouth was about 0), and Copy face already moves each performer's mouth from the video. Lip sync
-  from a Sim's own sound is now worked out before it plays (the same every time); the owner decides whether
-  performers should also mouth the song, with Copy face off.
 - **Dance skill:** done in phase 3.3. Each Sim dances at their own hidden dance skill from the save ("Each Sim's own,
   from the save", the default), and "N for everyone" keeps the old whole-dance setting as an override. The earlier
   note here was wrong: the tracker did read the token (`hidden.dance`), Scene just didn't use it. A Sim whose
@@ -640,9 +667,6 @@ on its own. The medium ones were fixed then.
   58 answers) came out 27 to 28 with 3 can't tell: no difference, and the owner said the pairs all looked the same.
   It stays off. The owner also found some of the closest hairstyles picked for a photo "not that accurate", so a
   better hairstyle pick (not bending the shape) is the thing to work on if hair is looked at again.
-- **Fit or fat body kept in the game:** a saved Sim's AGED fitness and the fat body are new fields written into the
-  game, so each needs its in-game test on the Legacy copy first (the game's turn was taken by other chats on 11 Dec),
-  and a fit-and-fat Sim can't be made in normal play.
 - **Skin tone for darker skin: measured on real photos, reader kept.** On 13 Dec 2026, 130 photos of the 19 people in
   Google's Monk Skin Tone Examples (research use only, deleted afterwards) were read as the photo dialog reads a photo.
   The game tone picked matched the person's tone band (Monk 1-3, 4-5, 6-7, 8-10 as tones 1-4) in 41% of well-lit
@@ -850,12 +874,7 @@ on its own. The medium ones were fixed then.
   node (research E5). The node is worked out from what saved lots show, not from the container's own SLOT resource;
   where no single node fits and the record has no fresh lot-space place, the thing is left out (on the Legacy lots:
   about one in four, nearly all inside game helpers or with no container record).
-- **Lamps lighting the room:** at Sunset and Night a lot's lamps take the game's lit pictures (1.05), but the page's
-  lights are the scene's own three or four, so a lamp doesn't brighten what's round it.
-- **Recolouring a lot's things, and the lot's own catalogue in Add furniture:** a thing's recolours are its MMATs
-  (per mesh part); a menu for a thing taken into the scene is the natural place. Not started.
-- **Two Sims in one hot tub, and the sunken tub:** the second Sim's place in the game's hot tub pair clips isn't
-  decoded; the sunken tub's seats are at floor level, under a lot floor that isn't cut for it.
+- **The sunken hot tub:** its seats are at floor level, under a lot floor that isn't cut for it.
 - **Lots' hidden things:** a busy lot draws its things up to a triangle budget (LOT_TRIS) and leaves the rest out
   (360 of 750 on 113 Wright Way); which to leave out is first come, not nearest the scene.
 
