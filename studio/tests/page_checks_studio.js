@@ -4130,6 +4130,73 @@
       const sp = {start: "fade", end: "fade", clips: [{...c("a", 0, 4), sound: true, vol: 1}, {...c("b", 0, 4, {k: "xfade", d: 1}), sound: true, vol: 0.5}]};
       eq([SV.clipGain(sp, 0, 0.25), SV.clipGain(sp, 0, 2), SV.clipGain(sp, 0, 3.5), SV.clipGain(sp, 1, 3.5)], [0.5, 1, 0.5, 0.25], "a clip's own sound at its fades");
     });
+    await check("8.45 video editor: speed, volume that changes and two pictures at once, in the one timing model and picture", async () => {
+      await veLoad();
+      const SV = StudioVideos, c = (id, inn, out, more = {}) => ({id, kind: "vid", m: "0123456789abcdef.mp4", len: 20, in: inn, out, join: {k: "cut", d: 1}, sound: true, vol: 1, ...more});
+      const L = SV.layout({clips: [c("a", 2, 6, {speed: 0.5}), c("b", 0, 8, {speed: 2}), c("d", 0, 1)]});
+      eq(L.clips.map(x => [x.start, x.len]), [[0, 8], [8, 4], [12, 1]], "half speed lasts twice as long, twice the speed half");
+      const cv = document.createElement("canvas"); cv.width = 320; cv.height = 180;
+      const g = cv.getContext("2d", {willReadFrequently: true}), asked = [], P = clips => ({start: "cut", end: "cut", clips, titles: [], sounds: []});
+      const flat = col => { const s = document.createElement("canvas"); s.width = 320; s.height = 180; const q = s.getContext("2d"); q.fillStyle = col; q.fillRect(0, 0, 320, 180); return s; };
+      const red = flat("#ff0000"), blue = flat("#0000ff"), frame = q => (asked.push([q.id]), q.id === "z" ? blue : red);
+      const seen = []; SV.drawAt(g, 320, 180, P([c("a", 2, 6, {speed: 0.5})]), 3, (q, lt) => { seen.push(lt); return red; }); eq(seen, [3.5], "3 s in at half speed: 1.5 s into its part");
+      // volume by time: a straight line between the moments, in the media's own seconds
+      const v = c("a", 2, 6, {speed: 0.5, vary: [[2, 1], [4, 0], [6, 0.5]]});
+      eq([0, 2, 4, 6].map(t => +SV.clipGain(P([v]), 0, t).toFixed(3)), [1, 0.5, 0, 0.25], "down and up again");
+      eq(+SV.soundGain({clips: [c("a", 0, 10)], end: "cut", start: "cut"}, {at: 1, in: 5, dur: 4, vary: [[5, 0.2], [9, 1]], fade: false}, 3).toFixed(3), 0.6, "a piece of music's too");
+      const pair = (place, more = {}) => P([c("a", 0, 4, {pair: {id: "z", kind: "vid", m: "fedcba9876543210.mp4", len: 9, in: 1, out: 3, sound: true, vol: 0.5, place, ...more}})]);
+      SV.drawAt(g, 320, 180, pair("right"), 1, frame); veNear(vePx(g, 60, 90), [255, 0, 0], 3, "this one on the left"); veNear(vePx(g, 260, 90), [0, 0, 255], 3, "the other on the right");
+      SV.drawAt(g, 320, 180, pair("bottom"), 1, frame); veNear(vePx(g, 160, 40), [255, 0, 0], 3, "on top"); veNear(vePx(g, 160, 140), [0, 0, 255], 3, "below");
+      SV.drawAt(g, 320, 180, pair("br"), 1, frame); veNear(vePx(g, 160, 60), [255, 0, 0], 3, "the whole picture"); veNear(vePx(g, 260, 145), [0, 0, 255], 3, "a small one over it");
+      eq([SV.pairGain(pair("br"), 0, 1), SV.pairGain(pair("br"), 0, 2.5)], [0.5, 0], "its sound, until its part runs out");
+    });
+    await check("8.45 video editor: the panel's speed, volume by time, the next clip beside this one, and several moved together", async () => {
+      const cards = [k37Card("c0000001", "pink", 2, {k: "cut", d: 0.5}), k37Card("c0000002", "blue", 2, {k: "cut", d: 0.5}), k37Card("c0000003", "green", 2, {k: "cut", d: 0.5}), k37Card("c0000004", "grey", 2, {k: "cut", d: 0.5})];
+      await k37Video(cards, async (V, root) => {
+        const K = StudioVideos.kit, ids = () => V.project.clips.map(c => c.id.slice(-1)).join(""), rows = q("#veRows"), field = f => q(`#vePanel [data-f="${f}"]`);
+        const set = (f, v) => { const el = field(f); ok(el, "the field " + f + ": " + q("#vePanel").textContent.slice(0, 300)); el.value = v; el.dispatchEvent(new Event("change", {bubbles: true})); };
+        // several clips at once: picked with Shift-click, dragged as a block
+        K.manyToggle("clip", "c0000001"); K.manyToggle("clip", "c0000002");
+        const el = q('#veRows [data-ve="clip:c0000001"]'), r = el.getBoundingClientRect(), pt = (x, type) => new PointerEvent(type, {bubbles: true, button: 0, pointerId: 1, clientX: x, clientY: r.top + 5});
+        el.dispatchEvent(pt(r.left + 12, "pointerdown")); rows.dispatchEvent(pt(r.left + 12 + 1.5 * V.pps, "pointermove")); rows.dispatchEvent(pt(r.left + 12 + 1.5 * V.pps, "pointerup"));
+        eq(ids(), "3124", "both moved past the third, still in order"); ok(V.many?.size === 2, "still chosen");
+        K.undo(); eq(ids(), "1234", "one Undo puts both back");
+        K.manyToggle("clip", "c0000002"); K.manyToggle("clip", "c0000003"); V.many = new Set(["clip:c0000002", "clip:c0000003"]); K.manyNudge(1); eq(ids(), "1423", "Alt and an arrow: one place on");
+        K.undo(); V.many = null;
+        K.change(p => { p.titles = [{id: "f0000001", at: 1, dur: 1, text: "A", text2: "", style: "mid", font: "plain", colour: "white", fade: true}, {id: "f0000002", at: 3, dur: 1, text: "B", text2: "", style: "mid", font: "plain", colour: "white", fade: true}]; });
+        V.many = new Set(["title:f0000001", "title:f0000002"]); for (let i = 0; i < 12; i++) K.manyNudge(-1);
+        eq(V.project.titles.map(t => +t.at.toFixed(2)), [0, 2], "titles together, as far as the first can go"); V.many = null;
+        // two at once
+        K.change(p => { p.clips[1] = {...p.clips[1], kind: "vid", m: "0123456789abcdef.mp4", len: 10, in: 0, out: 4, sound: true, text: undefined}; p.clips[2] = {...p.clips[2], kind: "vid", m: "fedcba9876543210.mp4", len: 10, in: 0, out: 3, sound: true}; });
+        K.select("clip", "c0000002");
+        set("c.speed", "0.5"); eq([V.project.clips[1].speed, StudioVideos.layout(V.project).clips[1].len], [0.5, 8], "half speed from the panel");
+        q('#vePanel [data-act="pairon"]').click(); eq([ids(), V.project.clips[1].pair.id.slice(-1), V.project.clips[1].pair.place], ["124", "3", "right"], "the next clip shows with it");
+        ok(/shorter than this clip/.test(q("#vePanel").textContent), "said when it's shorter");
+        set("c.place", "br"); eq(V.project.clips[1].pair.place, "br", "moved to a corner");
+        K.seek(5); K.split(); eq([V.project.clips.length, V.project.clips[1].out, V.project.clips[2].in, "pair" in V.project.clips[2]], [4, 1.5, 1.5, false], "split in slowed time; the second had ended");
+        K.undo(); K.select("clip", "c0000002");
+        // volume by time
+        K.seek(4); q('#vePanel [data-act="varyadd"]').click(); eq(V.project.clips[1].vary, [[0, 1], [1, 1], [4, 1]], "the volume at the red line, and at both ends");
+        const v1 = field("c.vary1"); v1.value = 20; v1.dispatchEvent(new Event("input", {bubbles: true})); v1.dispatchEvent(new Event("change", {bubbles: true})); eq(V.project.clips[1].vary[1], [1, 0.2], "turned down there");
+        q('#vePanel [data-act="varygo:2"]').click(); ok(Math.abs(V.t - 10) < 1e-6, "its time goes there: " + V.t);
+        const r2 = await api("/api/studio/edit/save", {id: StudioVideos.lastId, project: V.project}); ok(!r2.error, "the tracker keeps all of it: " + r2.error);
+        q('#vePanel [data-act="pairoff"]').click(); eq([ids(), "pair" in V.project.clips[1]], ["1234", false], "two clips again");
+      });
+    });
+    await check("8.45 video editor: cuts put on the beat of the music", async () => {
+      const cards = [k37Card("c0000001", "pink", 2.1, {k: "cut", d: 0.5}), k37Card("c0000002", "blue", 1.8, {k: "cut", d: 0.5}), k37Card("c0000003", "green", 3, {k: "cut", d: 0.5})];
+      await k37Video(cards, async V => {
+        const K = StudioVideos.kit, src = "own:0123456789abcdef";
+        K.change(p => { p.sounds = [{id: "50000001", row: "music", src, name: "Song", at: 0.25, in: 1, dur: 6, len: 60, vol: 0.8, fade: false}]; });
+        K.select("sound", "50000001"); ok(q('#vePanel [data-act="beatfind"]'), "offered for music");
+        V.beats = new Map([[src, {bpm: 120, beats: Array.from({length: 40}, (_, i) => i * 0.5)}]]); K.select("sound", "50000001");
+        ok(/120 beats a minute/.test(q("#vePanel").textContent) && qa("#veRows .ve-beat").length === 13, "marked on its bar: " + qa("#veRows .ve-beat").length);
+        eq(K.snapBy([1.24], "", null)?.at, 1.25, "a drag snaps to a beat");
+        q('#vePanel [data-act="beatcut"]').click();
+        eq(StudioVideos.layout(V.project).clips.map(x => +x.end.toFixed(3)).slice(0, 2), [2.25, 3.75], "each cut on its nearest beat");
+        V.beats.set(src, null); K.select("sound", "50000001"); ok(/No steady beat/.test(q("#vePanel").textContent), "said when there's none");
+      });
+    });
     let veId = "";
     await check("Studio: 1.07 video editor opens over Scene with a video kept by the tracker", async () => {
       await veLoad();

@@ -13,7 +13,8 @@
   const r3 = x => Math.round(x * 1000) / 1000;
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
   const clamp01 = x => clamp(x, 0, 1);
-  const lenOf = c => Math.max(0, (+c.out || 0) - (+c.in || 0));
+  const rateOf = c => +c.speed || 1;   // (8.45: how fast a clip's own video plays; videoedit/effects.js)
+  const lenOf = c => Math.max(0, (+c.out || 0) - (+c.in || 0)) / rateOf(c);
   const OVERLAP = new Set(["xfade", "slide"]), DIP = new Set(["black", "white"]);
 
   // Each clip's place on the video's clock. A cross-fade or slide into clip i overlaps it with clip i-1 by
@@ -56,7 +57,10 @@
   function clipGain(p, i, t, L = layout(p)) {
     const x = L.clips[i];
     if (!x || t < x.start || t >= x.end || !x.c.sound) return 0;
-    let g = x.c.vol ?? 1;
+    return volAt(x.c, mediaAt(x, t), 1) * joinGain(p, x, t, L);
+  }
+  function joinGain(p, x, t, L) {   // (what the joins and the video's fades leave of a clip's sound)
+    let g = 1;
     if (x.inO > 0) g *= clamp01((t - x.start) / x.inO);
     if (x.outO > 0) g *= clamp01((x.end - t) / x.outO);
     const d = dipAt(L.clips, x, t);
@@ -66,7 +70,7 @@
   // how loud a piece of music or a sound is at t: its volume, 1 s fades at each end if it fades, the video's fades
   function soundGain(p, s, t, total = layout(p).total) {
     if (t < s.at || t >= s.at + s.dur) return 0;
-    let g = s.vol ?? 0.8;
+    let g = volAt(s, s.in + t - s.at, 0.8);
     if (s.fade !== false) { const f = Math.min(1, s.dur / 2); g *= clamp01(Math.min((t - s.at) / f, (s.at + s.dur - t) / f)); }
     return g * fadeAll(p, total, t);
   }
@@ -119,11 +123,17 @@
   }
   // one clip drawn whole at t: its camera move over its whole span, faded to alpha, moved across by dx
   function clipAt(ctx, W, H, x, t, frameOf, alpha, dx) {
-    const c = x.c, lt = Math.min(c.out, c.in + Math.max(0, t - x.start));
+    const c = x.c, lt = mediaAt(x, t), whole = [W, H];
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.translate(dx, 0);
     ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
+    const beside = c.pair && !smallPlace(c.pair.place);   // (8.45: two at once: this one in its own part of the frame)
+    ctx.save();
+    if (beside) {
+      const [bx, by, bw, bh] = halves(c.pair.place, W, H)[0];
+      ctx.beginPath(); ctx.rect(bx, by, bw, bh); ctx.clip(); ctx.translate(bx, by); W = bw; H = bh;
+    }
     // (eased: slow in, slow out; 8.37: a split clip's halves each take their share of the move, camFrom to camTo)
     const a0 = c.camFrom ?? 0, a1 = c.camTo ?? 1, u = 0.5 - Math.cos(Math.PI * (a0 + (a1 - a0) * clamp01(x.len > 0 ? (t - x.start) / x.len : 0))) / 2;
     const cam = c.cam || "none";
@@ -137,7 +147,7 @@
       const src = frameOf ? frameOf(c, lt) : null;
       if (src && srcSize(src)[0]) {
         const [sw, sh] = srcSize(src), odd = c.kind === "vid" && Math.abs(sw / sh - W / H) > 0.1 * (W / H);
-        if (c.kind === "pic" || odd) {   // (a picture fits whole, over a blurred, darker copy filling the frame; so
+        if (!beside && (c.kind === "pic" || odd)) {   // (a picture fits whole, over a blurred, darker copy filling the frame; so
           // does a video file of another shape, such as a phone held upright, rather than losing most of it)
           ctx.filter = `blur(${Math.max(2, Math.round(H / 36))}px) brightness(0.45)`;
           ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(1.08, 1.08); ctx.translate(-W / 2, -H / 2);
@@ -148,6 +158,8 @@
         } else fitDraw(ctx, src, W, H, true);
       }
     }
+    ctx.restore();
+    if (c.pair) pairDraw(ctx, whole[0], whole[1], c, frameOf ? frameOf(c.pair, mediaAt(x, t, c.pair)) : null);
     ctx.restore();
   }
   function titleAt(ctx, W, H, ti, t) {
@@ -356,7 +368,7 @@
     editWire();
     rows.addEventListener("focusin", e => {
       const it = e.target.closest?.("[data-ve]");
-      if (it && !V.drag && !(V.many?.size > 1)) { const [k, id] = it.dataset.ve.split(":"); if (k !== "join" && (V.sel?.k !== k || V.sel.id !== id)) select(k, id, false); }   // (8.37: not while several are selected)
+      if (it && !V.refocus && !V.drag && !(V.many?.size > 1)) { const [k, id] = it.dataset.ve.split(":"); if (k !== "join" && (V.sel?.k !== k || V.sel.id !== id)) select(k, id, false); }   // (8.37: not while several are selected)
     });
     new ResizeObserver(() => { if (V.open) { sizeCanvas(); drawTl(); } }).observe($v("#veScreen"));
     document.addEventListener("fullscreenchange", () => { if (V.el) { $v("#veFull").textContent = document.fullscreenElement ? "Leave full screen" : "Full screen"; sizeCanvas(); } });
@@ -475,7 +487,7 @@
     if (p.clips.length > 200) return "A video can have up to 200 clips: remove one first.";
     if (p.titles.length > 100) return "A video can have up to 100 titles: remove one first.";
     if (p.sounds.length > 100) return "A video can have up to 100 pieces of music and sound: remove one first.";
-    if (p.clips.reduce((n, c) => n + (c.out - c.in), 0) > 600.5) return "A video can be up to 10 minutes long: remove or shorten a clip first.";
+    if (p.clips.reduce((n, c) => n + lenOf(c), 0) > 600.5) return "A video can be up to 10 minutes long: remove or shorten a clip first.";
     return "";
   }
   function change(fn, panelToo = true) {
@@ -573,15 +585,15 @@
   function syncMedia(force) {
     if (!V.project || !V.el) return;
     const p = P(), L = layout(p), t = V.t, now = performance.now(), live = new Set();
-    for (const x of L.clips) {
-      const c = x.c;
+    for (const [x, c] of L.clips.flatMap(y => y.c.pair ? [[y, y.c], [y, y.c.pair]] : [[y, y.c]])) {   // (8.45: and the one shown with it)
       if (!moving(c)) continue;
       const soon = t >= x.start - 1 && t < x.end;
       if (!soon) continue;
-      const v = (vidFor(c), M.vids.get(c.id)), el = v.el, lt = clamp(c.in + (t - x.start), c.in, c.out);
+      const v = (vidFor(c), M.vids.get(c.id)), el = v.el, lt = mediaAt(x, t, c);
       live.add(c.id);
-      if (V.playing && t >= x.start) {
-        const g = clipGain(p, x.i, t, L);
+      if (V.playing && t >= x.start && lt < c.out - 1e-3) {
+        const g = c === x.c ? clipGain(p, x.i, t, L) : pairGain(p, x.i, t, L);
+        if (el.playbackRate !== rateOf(c)) { el.preservesPitch = false; el.playbackRate = rateOf(c); }   // (its sound slower and deeper, as the finished video has it)
         el.muted = g <= 0; el.volume = clamp01(g);
         if (Math.abs(el.currentTime - lt) > 0.3 && now - v.seekAt > 900) { el.currentTime = lt; v.seekAt = now; }
         if (el.paused) el.play().catch(() => {});
@@ -667,7 +679,7 @@
     }
     if (V.sel.k === "clip") {
       const c = it, x = L.clips.find(y => y.c === c), first = x?.i === 0, isMoving = moving(c);
-      let h = `<h3 class="ve-ph">${esc2(c.name || KIND_NAME[c.kind])}</h3><p class="ve-sub">${KIND_NAME[c.kind]} · ${isMoving ? `${secs(lenOf(c))} of ${secs(c.len)}` : secs(lenOf(c))}</p>`;
+      let h = `<h3 class="ve-ph">${esc2(c.name || KIND_NAME[c.kind])}</h3><p class="ve-sub">${KIND_NAME[c.kind]} · ${isMoving ? `${secs(lenOf(c))}${rateOf(c) === 1 ? ` of ${secs(c.len)}` : ""}` : secs(lenOf(c))}</p>`;
       h += fld("Name", `<input type="text" data-f="c.name" maxlength="120" value="${esc2(c.name)}">`);
       if (c.kind === "card") {
         h += fld("Words", `<input type="text" data-f="c.text" maxlength="120" value="${esc2(c.text)}">`)
@@ -677,7 +689,7 @@
       }
       if (isMoving) {
         const th = thumbUrl(c.m);
-        h += `<div class="sc-field"><span id="veTrimL">Part used</span><div class="ve-trim" style="${th ? `background-image:url(${th})` : ""}">`
+        h += speedField(c) + `<div class="sc-field"><span id="veTrimL">Part used</span><div class="ve-trim" style="${th ? `background-image:url(${th})` : ""}">`
           + `<i class="ve-trim-off l" style="width:${(c.in / c.len) * 100}%"></i><i class="ve-trim-off r" style="width:${(1 - c.out / c.len) * 100}%"></i>`
           + `<input type="range" data-f="c.in" min="0" max="${c.len}" step="0.05" value="${c.in}" aria-label="Where the part used starts" title="Drag to start later">`
           + `<input type="range" data-f="c.out" min="0" max="${c.len}" step="0.05" value="${c.out}" aria-label="Where the part used ends" title="Drag to end sooner"></div>`
@@ -686,8 +698,9 @@
       } else h += fld("Length", `<span class="ve-num"><input type="number" data-f="c.length" min="0.5" max="60" step="0.5" value="${+lenOf(c).toFixed(2)}"> seconds</span>`);
       h += fld("Camera", `<select data-f="c.cam">${opts(CAM_NAME, c.cam)}</select>`);
       if (!first) h += fld("Into this clip", `<select data-f="c.join">${joinOpts(c.join)}</select>`);
-      if (isMoving) h += c.sound ? fld("Its own sound", `<input type="range" data-f="c.vol" min="0" max="100" step="1" value="${Math.round((c.vol ?? 1) * 100)}" aria-label="How loud its own sound is">`)
+      if (isMoving) h += c.sound ? (c.vary?.length ? volumeField(c, "c") : fld("Its own sound", `<input type="range" data-f="c.vol" min="0" max="100" step="1" value="${Math.round((c.vol ?? 1) * 100)}" aria-label="How loud its own sound is">`)) + varyBtn(c)
         : `<p class="hint">This clip has no sound of its own.</p>`;
+      h += pairField(c, x);
       h += `<div class="sc-tools ve-acts">${c.kind === "scene" ? `<button type="button" class="btn small" data-act="inscene" title="Open this clip's own copy of the scene">Change it in Scene</button>` : ""}<button type="button" class="btn small" data-act="remove">Remove</button></div>`;
       if (c.kind === "scene") h += `<p class="hint">Opens this clip's own copy of the scene; Add to my video brings it back here.</p>`;
       box.innerHTML = h;
@@ -708,9 +721,9 @@
     }
     const s = it;
     box.innerHTML = `<h3 class="ve-ph">${esc2(s.name || "Sound")}</h3><p class="ve-sub">${s.src.startsWith("own:") ? "Your own" : s.src.startsWith("radio:") ? "On the game's radio" : "The game's"} · ${secs(s.dur)} from ${tm(s.at, true)}</p>`
-      + fld("Volume", `<input type="range" data-f="s.vol" min="0" max="100" step="1" value="${Math.round((s.vol ?? 0.8) * 100)}" aria-label="How loud it is">`)
+      + (s.vary?.length ? volumeField(s, "s") : fld("Volume", `<input type="range" data-f="s.vol" min="0" max="100" step="1" value="${Math.round((s.vol ?? 0.8) * 100)}" aria-label="How loud it is">`)) + varyBtn(s)
       + `<label class="sc-check"><input type="checkbox" data-f="s.fade"${s.fade !== false ? " checked" : ""}> Fades in and out</label>`
-      + fld("Row", `<select data-f="s.row">${opts({music: "Music", sounds: "Sounds"}, s.row)}</select>`)
+      + beatField(s) + fld("Row", `<select data-f="s.row">${opts({music: "Music", sounds: "Sounds"}, s.row)}</select>`)
       + `<div class="sc-tools ve-acts"><button type="button" class="btn small" data-act="remove">Remove</button></div>`
       + `<p class="hint">Drag it along its row to move it, or its ends to use less of it.</p>`;
   }
@@ -756,6 +769,7 @@
     if (!it) return;
     if (w === "c") {
       const c = it;
+      if (effectApply(c, key, v)) return;
       if (key === "join") c.join = jn(v);
       else if (key === "vol") c.vol = clamp01(v / 100);
       else if (key === "in" || key === "inN") { c.in = r3(clamp(v, 0, c.out - 0.1)); if (el && key === "in" && +el.value !== c.in) el.value = c.in; }
@@ -766,6 +780,7 @@
       return;
     }
     if (w === "t") { if (key === "fade") it.fade = v === "1"; else it[key] = String(v); return; }
+    if (effectApply(it, key, v)) return;
     if (key === "vol") it.vol = clamp01(v / 100);
     else if (key === "fade") it.fade = !!v;
     else it[key] = String(v);
@@ -814,13 +829,15 @@
     const over = L.clips.filter(x => x.outO * pps >= 7).map(x => `<span class="ve-edge r ve-over${on("clip", x.c.id)}" data-ve="clip:${x.c.id}" data-edge="r" aria-hidden="true" style="left:${X(x.end) - 7}px"></span>`).join("");
     const joins = L.clips.slice(1).map(x => `<button type="button" class="ve-join${x.c.join?.k === "cut" ? " cut" : ""}${V.pop?.i === x.i ? " on" : ""}" data-ve="join:${x.i}" style="left:${X(x.start + x.inO / 2)}px" title="${esc2(joinText(x.c.join))}" aria-label="How ${esc2(L.clips[x.i - 1].c.name || "the clip before")} and ${esc2(x.c.name || "the next clip")} join: ${esc2(joinText(x.c.join))}"></button>`).join("");
     const sound = row => p.sounds.filter(s => s.row === row).map(s => `<div class="ve-bar ve-${row}${on("sound", s.id)}" data-ve="sound:${s.id}" tabindex="0" role="button" aria-label="${row === "music" ? "Music" : "Sound"}, ${esc2(s.name)}, from ${tm(s.at, true)}" style="left:${X(s.at)}px;width:${Math.max(8, s.dur * pps)}px">${edgesFor(s.dur)}`
-      + (s.fade !== false ? `<span class="ve-fl" style="width:${Math.min(1, s.dur / 2) * pps}px"></span><span class="ve-fr" style="width:${Math.min(1, s.dur / 2) * pps}px"></span>` : "") + `<span class="ve-bt">${esc2(s.name || "Sound")}</span></div>`).join("");
+      + (s.fade !== false ? `<span class="ve-fl" style="width:${Math.min(1, s.dur / 2) * pps}px"></span><span class="ve-fr" style="width:${Math.min(1, s.dur / 2) * pps}px"></span>` : "") + (row === "music" ? beatMarks(s) : "") + `<span class="ve-bt">${esc2(s.name || "Sound")}</span></div>`).join("");
     const a = document.activeElement, f = V.el.contains(a) ? a.closest?.("#veRows [data-ve]")?.dataset.ve : "";
     $v("#veRows").innerHTML = `<div class="ve-trk"><span class="ve-lab">Titles</span>${titles}</div>`
       + `<div class="ve-trk ve-pic"><span class="ve-lab">Picture</span>${clips}${over}${joins}${p.clips.length ? "" : `<span class="ve-none">Clips go here</span>`}</div>`
       + `<div class="ve-trk"><span class="ve-lab">Music</span>${sound("music")}</div>`
       + `<div class="ve-trk"><span class="ve-lab">Sounds</span>${sound("sounds")}</div>`;
+    V.refocus = true;   // (8.45: the focus put back isn't the player choosing that clip again)
     if (f) ($v(`#veRows [data-ve="${f}"]`) || V.el.querySelector("#veScroll") || V.el)?.focus({preventScroll: true});   // (gone: the timeline keeps the keys, not Scene)
+    V.refocus = false;
     placeHead(false);
   }
   function placeHead(follow, keepT) {
@@ -854,6 +871,7 @@
       return;
     }
     const [k, id] = it.dataset.ve.split(":");
+    if (!e.shiftKey && V.many?.size > 1 && V.many.has(`${k}:${id}`) && !t.closest(".ve-edge")) { e.preventDefault(); it.focus({preventScroll: true}); return manyDragStart(e, it, area); }   // (8.45)
     if (e.shiftKey) { e.preventDefault(); manyToggle(k, id); $v(`#veRows [data-ve="${k}:${id}"]`)?.focus({preventScroll: true}); return; }   // (8.37, item 50: several at once)
     if (V.sel?.k !== k || V.sel.id !== id || V.many) select(k, id, false);
     const item = selItem();
@@ -872,6 +890,7 @@
     const dx = e.clientX - d.x0;
     if (!d.moved && Math.abs(dx) < 4) return;
     d.moved = true;
+    if (d.kind === "many") return manyDragMove(e, d);
     const dt = dx / V.pps, o = d.orig, it = selItem();
     if (!it) return;
     if (d.kind === "clip" && !d.edge) {   // (reordered: the clip follows the pointer; a mark shows where it goes)
@@ -888,8 +907,8 @@
     if (d.kind === "clip") {
       const c = it, isMoving = moving(c);
       if (isMoving) {
-        if (d.edge === "l") c.in = r3(clamp(o.in + dt, 0, c.out - 0.1));
-        else c.out = r3(clamp(o.out + dt, c.in + 0.1, c.len));
+        if (d.edge === "l") c.in = r3(clamp(o.in + dt * rateOf(c), 0, c.out - 0.1 * Math.max(1, rateOf(c))));
+        else c.out = r3(clamp(o.out + dt * rateOf(c), c.in + 0.1 * Math.max(1, rateOf(c)), c.len));
       } else { c.in = 0; c.out = r3(clamp(o.out + (d.edge === "l" ? -dt : dt), 0.5, Math.min(60, c.len))); }
     } else if (d.kind === "title") {
       if (!d.edge) it.at = r3(clamp(o.at + dt, 0, 600 - it.dur));
@@ -911,6 +930,7 @@
     V.drag = null;
     try { d.area.releasePointerCapture(e.pointerId); } catch {}
     $v("#veDrop")?.remove(); snapShow(null);
+    if (d.kind === "many" && !d.moved) { const [k, id] = d.el.dataset.ve.split(":"); return select(k, id, false); }   // (a click on one of several: that one)
     if (d.kind === "head" || !d.moved) return;
     if (d.kind === "clip" && !d.edge) {
       const cs = P().clips, from = cs.findIndex(c => c.id === d.id);
@@ -933,6 +953,7 @@
     if (!it || !e.altKey || !/^Arrow(Left|Right)$/.test(e.key)) return;
     e.preventDefault(); e.stopPropagation();
     const [k, id] = it.dataset.ve.split(":"), dir = e.key === "ArrowLeft" ? -1 : 1;
+    if (V.many?.size > 1 && V.many.has(`${k}:${id}`)) { manyNudge(dir); $v(`#veRows [data-ve="${k}:${id}"]`)?.focus(); return; }
     if (k === "clip") {
       const cs = P().clips, i = cs.findIndex(c => c.id === id), j = i + dir;
       if (i < 0 || j < 0 || j >= cs.length) return;
@@ -1011,8 +1032,12 @@
         const f0 = c.camFrom ?? 0, f1 = c.camTo ?? 1, mid = r3(f0 + (f1 - f0) * cut / lenOf(c));
         a.camTo = mid; b.camFrom = mid;
       }
-      if (isMoving) { a.out = r3(c.in + cut); b.in = a.out; }
+      if (isMoving) { a.out = r3(c.in + cut * rateOf(c)); b.in = a.out; }
       else { b.in = 0; b.out = r3(lenOf(c) - cut); a.in = 0; a.out = cut; }
+      if (b.pair) {   // (what's shown with it carries on too)
+        const q = a.pair, at = r3(q.in + cut * rateOf(q));
+        if (moving(q) && at >= q.out - 0.1) delete b.pair; else { b.pair.id = newId(); if (moving(q)) b.pair.in = at; }
+      }
       p.clips.splice(x.i + 1, 0, b);
     });
     select("clip", b.id, false);
@@ -1021,6 +1046,7 @@
     const it = selItem();
     if (!it) return toast("Select a clip, a title or a sound first.");
     const copy = {...JSON.parse(JSON.stringify(it)), id: newId()};
+    if (copy.pair) copy.pair.id = newId();
     if (V.sel.k === "clip") {
       change(p => { p.clips.splice(p.clips.indexOf(it) + 1, 0, copy); });
     } else if (V.sel.k === "title") {
@@ -1152,11 +1178,12 @@
     const a = b.dataset.act;
     if (a !== "file" && V.menu) closeMenu();
     if (/^(jk:|jd:|jall)/.test(a)) return joinAct(a);
+    if (/^vary(go|off):/.test(a)) return varyAct(a);
     const go = {
       scene: toScene, close: () => close(), undo, redo, add: () => addDialog(), make: () => makeDialog(), help: () => tourStart(),
       file: () => (V.menu ? closeMenu() : openMenu()), new: () => fileNew(), openlist: () => openDialog(), rename: () => renameDialog(), delete: () => fileDelete(),
       home: () => seek(0), play, full: () => fullScreen(), split, dup: duplicate, remove: removeSel, inscene: () => changeInScene(),
-      whole: wholeVideo, selnone: () => select(null), mvnew: () => musicVideoNew(),
+      varyadd: varyAdd, beatfind: beatFind, beatcut: beatCut, pairon: pairOn, pairoff: pairOff, whole: wholeVideo, selnone: () => select(null), mvnew: () => musicVideoNew(),
     }[a];
     if (go && V.project) go();
   }
@@ -1708,17 +1735,19 @@
   }
 
   // ---------------------------------------------------------------- what other parts use
+// include videoedit/effects.js
+// include videoedit/beat.js
 // include videoedit/editing.js
   const StudioVideos = window.StudioVideos = {
     open, close, list, place, focus: () => V.el?.focus({preventScroll: true}),
     download: a => a.click(),   // (8.37, item 36: the made video saved at once; the page checks stand in for it)
-    layout, drawAt, mediaUrl, clipGain, soundGain, moving,
+    layout, drawAt, mediaUrl, clipGain, soundGain, pairGain, moving, lenOf, rateOf,
     replacing: null,
     get isOpen() { return !!(V.open && V.el?.isConnected && !V.el.hidden); },
     get lastId() { return store.get("veLast", "") || ""; },
     // (for the page checks)
     get state() { return V; },
     kit: {undo, redo, split, duplicate, removeSel, select, seek, play, pause, flush, addClips, newClip, change, insertIndex, addDialog, makeDialog, tourStart, openPop, joinAct, timelineCards, legacyCards,
-          follow, trimAt, zoomTo, wholeVideo, manyToggle, snapBy, splitTarget},
+          follow, trimAt, zoomTo, wholeVideo, manyToggle, manyNudge, snapBy, splitTarget, varyAdd, pairOn, pairOff, beatCut, allBeats},
   };
 })();

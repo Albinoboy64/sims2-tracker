@@ -93,7 +93,41 @@ def _join(v):
     return {"k": _pick(v.get("k"), JOINS, "join", "xfade"), "d": _num(v.get("d"), 0.1, 2, "join's length", 0.5)}
 
 
-CLIP_KEYS = ("id", "kind", "m", "name", "len", "in", "out", "join", "cam", "camFrom", "camTo", "vol", "text", "text2", "font", "colour", "bg", "sound")
+CLIP_KEYS = ("id", "kind", "m", "name", "len", "in", "out", "join", "cam", "camFrom", "camTo", "vol", "text", "text2", "font", "colour", "bg", "sound", "speed", "vary", "pair")
+PAIR_KEYS = ("id", "kind", "m", "name", "len", "in", "out", "sound", "vol", "speed", "place")
+PLACES = ("right", "left", "bottom", "tl", "tr", "bl", "br")   # (8.45: where the second of two pictures goes)
+VARY_MOST = 12
+
+
+def _speed(v):
+    """(8.45) how fast a clip's own video plays, or None for as it is."""
+    v = _num(v, 0.25, 4, "clip's speed", 1.0)
+    return None if v == 1 else v
+
+
+def clip_seconds(c):
+    """How long a checked clip lasts in the video."""
+    return (c["out"] - c["in"]) / c.get("speed", 1)
+
+
+def _vary(v, length):
+    """(8.45) a volume that changes: [[seconds into the media, 0 to 1]], in order; [] for none."""
+    if v is None:
+        return []
+    if not isinstance(v, list) or len(v) > VARY_MOST or len(v) == 1 or any(not isinstance(p, list) or len(p) != 2 for p in v):
+        _bad("the video's volume is damaged")
+    out = [[_num(m, 0, length + 0.001, "volume"), _num(g, 0, 1, "volume")] for m, g in v]
+    if any(b[0] <= a[0] for a, b in zip(out, out[1:])):
+        _bad("the video's volume is damaged")
+    return out
+
+
+def _pair(p):
+    """(8.45) the second of two pictures shown at once: a clip's file and part, and where it goes."""
+    p = _obj(p, PAIR_KEYS, "second picture")
+    kind = _pick(p.get("kind"), ("scene", "mv", "vid", "pic"), "second picture", None) or _bad("the video's second picture is damaged")
+    q = _clip({k: v for k, v in p.items() if k != "place"} | {"kind": kind})
+    return {**{k: q[k] for k in PAIR_KEYS if k in q}, "place": _pick(p.get("place"), PLACES, "second picture's place", "right")}
 
 
 def _clip(c):
@@ -119,6 +153,17 @@ def _clip(c):
         if f1 < f0:
             _bad("the video's camera move is damaged")
         out.update({"camFrom": f0, "camTo": f1})
+    speed, vary = _speed(c.get("speed")), _vary(c.get("vary"), length)
+    if speed is not None:
+        if kind in ("pic", "card") or (b - a) / speed < 0.099:
+            _bad("a clip's speed is damaged")
+        out["speed"] = speed
+    if vary:
+        out["vary"] = vary
+    if c.get("pair") is not None:
+        if kind == "card":
+            _bad("a title card can't have a second picture")
+        out["pair"] = _pair(c["pair"])
     if kind == "card":
         out.update({"text": _txt(c.get("text"), 120, "title"), "text2": _txt(c.get("text2"), 120, "title"),
                     "font": _pick(c.get("font"), FONTS, "lettering", "plain"), "colour": _ink(c.get("colour")),
@@ -136,10 +181,11 @@ def _title(t):
 
 
 def _sound(s):
-    s = _obj(s, ("id", "row", "src", "name", "at", "in", "dur", "len", "vol", "fade"), "sound")
+    s = _obj(s, ("id", "row", "src", "name", "at", "in", "dur", "len", "vol", "fade", "vary"), "sound")
     length = _num(s.get("len"), 0.1, 3600, "sound's length")
     a = _num(s.get("in"), 0, length, "sound's start", 0.0)
-    return {"id": _txt(s.get("id"), 8, "sound", CLIP_ID.pattern) or _bad("a sound in the video has no ID"),
+    vary = _vary(s.get("vary"), length)
+    return {**({"vary": vary} if vary else {}), "id": _txt(s.get("id"), 8, "sound", CLIP_ID.pattern) or _bad("a sound in the video has no ID"),
             "row": _pick(s.get("row"), ("music", "sounds"), "sound's row", "music"),
             "src": _txt(s.get("src"), 80, "sound", SOUND_SRC.pattern) or _bad("a sound in the video has nothing to play"),
             "name": _txt(s.get("name"), 120, "sound's name"), "at": _num(s.get("at"), 0, MAX_SECONDS, "sound's time"),
@@ -165,9 +211,16 @@ def check_project(p):
     for kind, items in (("clip", out["clips"]), ("title", out["titles"]), ("sound", out["sounds"])):
         if len({x["id"] for x in items}) != len(items):
             _bad(f"two {kind}s in the video have the same ID")
-    if sum(c["out"] - c["in"] for c in out["clips"]) > MAX_SECONDS + 1:
+    if len({x["id"] for c in out["clips"] for x in (c, c.get("pair")) if x}) != len(out["clips"]) + sum("pair" in c for c in out["clips"]):
+        _bad("two clips in the video have the same ID")
+    if sum(clip_seconds(c) for c in out["clips"]) > MAX_SECONDS + 1:
         _bad("the video is longer than 10 minutes")
     return out
+
+
+def media_of(p):
+    """Every clip of a checked video that has a file, the second pictures too."""
+    return [x for c in p["clips"] for x in (c, c.get("pair")) if x]
 
 
 def blank(name=""):
@@ -229,7 +282,7 @@ class Edits:
             except (EditError, OSError):
                 continue
             out.append({"id": vid, "name": p["name"], "at": int(at), "clips": len(p["clips"]),
-                        "dur": round(sum(c["out"] - c["in"] for c in p["clips"]), 1), "file": self._final(d) or ""})
+                        "dur": round(sum(clip_seconds(c) for c in p["clips"]), 1), "file": self._final(d) or ""})
         return sorted(out, key=lambda r: -r["at"])
 
     def save(self, vid, project):
@@ -249,7 +302,7 @@ class Edits:
             # (each file the plan names is marked as used now, so one taken out of the plan is kept for a day after
             # its last use, where Undo can still bring it back; see _prune)
             now = time.time()
-            for c in p["clips"]:
+            for c in media_of(p):
                 for f in ([c["m"]] + ([c["m"][:-4] + ".json"] if c["kind"] == "scene" else [])) if c["m"] else []:
                     try:
                         os.utime(os.path.join(d, "media", f), (now, now))
@@ -273,8 +326,8 @@ class Edits:
     def _prune(self, d, p, older=86400):
         """Media no clip names any more goes a day after it was last used (so Undo can still bring a clip back the
         same day); a clip's video left half-written goes too."""
-        used = {c["m"] for c in p["clips"] if c["m"]}
-        used |= {c["m"][:-4] + ".json" for c in p["clips"] if c["kind"] == "scene"}
+        used = {c["m"] for c in media_of(p) if c["m"]}
+        used |= {c["m"][:-4] + ".json" for c in media_of(p) if c["kind"] == "scene"}
         folder, now = os.path.join(d, "media"), time.time()
         try:
             names = os.listdir(folder)
@@ -548,7 +601,7 @@ class Edits:
     def _sims_of(self, d, p):
         """{(neighbourhood, Sim ID)} of the Sims in a video's clips from Scene."""
         out = set()
-        for c in p["clips"]:
+        for c in media_of(p):
             if c["kind"] != "scene" or not c["m"]:
                 continue
             try:

@@ -8,7 +8,7 @@
     const p = P(), L = layout(p), out = [0, V.t];
     for (const x of L.clips) if (x.c.id !== skip) out.push(x.start, x.end);
     for (const it of [...p.titles, ...p.sounds]) if (it.id !== skip) out.push(it.at, it.at + it.dur);
-    return out;
+    return [...out, ...allBeats()];   // (8.45: and a beat, once it's been found)
   }
   // the nearest target to any of the times given, within SNAP_PX: {by, at} (by: how far to move), or null
   function snapBy(times, skip, e) {
@@ -33,7 +33,7 @@
       hit = x && snapBy([x.end], d.id, e);
       if (hit) {
         const len = r3(x.len + hit.by);
-        if (moving(it)) it.out = r3(clamp(it.in + len, it.in + 0.1, it.len)); else it.out = r3(clamp(len, 0.5, Math.min(60, it.len)));
+        if (moving(it)) it.out = r3(clamp(it.in + len * rateOf(it), it.in + 0.1 * Math.max(1, rateOf(it)), it.len)); else it.out = r3(clamp(len, 0.5, Math.min(60, it.len)));
       }
     } else if (d.kind === "title" || d.kind === "sound") {
       if (!d.edge) { hit = snapBy([it.at, it.at + it.dur], it.id, e); if (hit) it.at = r3(Math.max(0, it.at + hit.by)); }
@@ -57,7 +57,7 @@
       const x0 = [...L0.clips].reverse().find(x => o.at >= x.start - 1e-6 && o.at < x.end - 1e-6);   // (the top clip at its start)
       const x1 = x0 && now.get(x0.c.id);
       if (!x1) continue;   // (over no clip, or its clip taken out: it stays at its time)
-      const off = moving(x1.c) ? x0.c.in + (o.at - x0.start) - x1.c.in : o.at - x0.start;   // (a moving clip: the same moment of its video)
+      const off = moving(x1.c) ? (x0.c.in + (o.at - x0.start) * rateOf(x0.c) - x1.c.in) / rateOf(x1.c) : o.at - x0.start;   // (a moving clip: the same moment of its video)
       ti.at = r3(clamp(x1.start + clamp(off, 0, Math.max(0, x1.len - 0.1)), 0, 600 - ti.dur));
     }
   }
@@ -80,7 +80,7 @@
   function manyPanel() {   // (true when the panel shows the several selected)
     if (!(V.many?.size > 1)) return false;
     const n = manyItems().length, el = $v("#vePanel");
-    el.innerHTML = `<h3>${n} selected</h3><p class="hint">Shift-click another to add it, or one of these to leave it out.</p>`
+    el.innerHTML = `<h3>${n} selected</h3><p class="hint">Shift-click another to add it, or one of these to leave it out. Drag any of them to move them all, or press Alt and an arrow.</p>`
       + `<div class="sc-tools ve-acts"><button type="button" class="btn small" data-act="remove">Remove all ${n}</button><button type="button" class="btn small" data-act="selnone">Select none</button></div>`;
     return true;
   }
@@ -113,7 +113,7 @@
     if (!moving(x.c) && (start ? lenOf(x.c) - cut : cut) < 0.5) return toast("A picture or a title card is at least half a second long.");
     const done = change(q => {
       const c = q.clips.find(y => y.id === id);
-      if (moving(c)) { if (start) c.in = r3(c.in + cut); else c.out = r3(c.in + cut); }
+      if (moving(c)) { if (start) c.in = r3(c.in + cut * rateOf(c)); else c.out = r3(c.in + cut * rateOf(c)); }
       else { c.out = r3(start ? lenOf(c) - cut : cut); c.in = 0; }
     });
     if (done && V.sel?.id !== id) select("clip", id, false);

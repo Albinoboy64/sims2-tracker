@@ -13,6 +13,8 @@ Everything waiting here went out in 7.84 to 8.44 (22 Dec 2026).
 
 - Lot maker: put a house on a foundation, with a porch and steps up to it. Choose Foundation under Build with.
 - Lot maker: things are listed by their Buy mode names, groups and prices.
+- Videos: play a clip slower or faster, show two clips side by side or one small in a corner, and change the volume within a clip or a song.
+- Videos: find a song's beat and put the cuts on it, and move several clips, titles or sounds together.
 - Lot maker: windows and doors upstairs can go where there's a floor on only one side of the wall, as in the game's own houses.
 
 ## Built 22 Dec 2026, waiting for something from the owner
@@ -434,6 +436,13 @@ Run it again when that code next changes.
 - **Sims2Pack CRC (r50).** The game reads and writes back each file's `Crc` but never checks it, and it isn't an MD5
   of the file or its parts. Nothing to change while the tracker's own packs load; noted in case a later pack check
   needs it.
+- **Spiral and sweeping stairs, and the 400 things no made lot can take (22 Dec 2026).** The shipped lots offer 461 different things, but
+  a made lot takes only 39 to 58, because the templates are versions 171 to 190 and a record never goes into an older lot (`fits`). The
+  spiral stairs (`stairradial`: 2 x 2 tiles, a part a tile on both storeys, three of the upper four open) and the two sweeping staircases (26
+  parts) are in version 216 lots only. The way in is to bring the made lot up to 216 first: ObjM 1's version and its 4 more zero bytes at the
+  end (9 to 13, from version 202), every state record the template has padded as `copy_state` pads one (`thread_pad`, `VERSION_FIELDS`, the f32
+  at 104); objt and HOUS keep versions of their own (78 to 85) and their entries are laid out the same. Next: check ObjM's reader in the
+  decomp for anything else it takes by version, then `lotthings.upgrade(parts)`, the checker's own reading of it, and a sitting.
 - **Your own made walls and floors on a lot, waiting for a sitting** (`MADE_COVERINGS_ON_LOTS`, 22 Dec 2026,
   `studio/server_parts/lot_made_coverings.py`): offered first in the Lot maker's lists, drawn in 3D, and packed with the lot's Sims2Pack.
   The sitting: a made wall and a made floor on one lot, right on the placed lot and after Undo of the covering (the game shows its own

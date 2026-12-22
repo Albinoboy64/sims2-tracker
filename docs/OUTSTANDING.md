@@ -59,10 +59,6 @@ could be started now).
 | No. | What | Needs |
 |---|---|---|
 | 32 | **Your own video on TVs in the game.** The first test showed a grey screen; you set it aside | Research and a game test |
-| 33 | **Slow motion and speeding up**, and cutting to the beat, in the video editor | Work |
-| 34 | **Two pictures at once** (split screen, picture in picture) | Work |
-| 35 | **Moving several clips together.** They can only be removed together | Work |
-| 36 | **Volume that changes within a clip** | Work |
 | 37 | **HEVC, VP9 and AV1 videos** that your PC can't play. Save them as H.264 first | Work: a large extra part |
 | 38 | **Children's own dances** | Work |
 | 39 | **Two Sims in one hot tub, sunken tubs, seated baby holds, the baby toss and tummy bite** | Research |

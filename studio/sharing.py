@@ -330,7 +330,7 @@ def _add_video(plan, sc, vid):
     base = "edits/%s/" % vid
     media = os.path.join(d, "media")
     vids, pics = {}, {}
-    for c in p["clips"]:
+    for c in videoedit.media_of(p):   # (8.45: the second of two pictures too)
         m = c.get("m")
         if not m:
             continue
@@ -351,7 +351,7 @@ def _add_video(plan, sc, vid):
     def without(kinds):
         def drop(entries):
             proj = json.loads(entries[base + "project.json"])
-            proj["clips"] = [c for c in proj["clips"] if c["kind"] not in kinds]
+            proj["clips"] = [{k: v for k, v in c.items() if k != "pair" or v["kind"] not in kinds} for c in proj["clips"] if c["kind"] not in kinds]
             entries[base + "project.json"] = _dumps(videoedit.check_project(proj))
         return drop
 

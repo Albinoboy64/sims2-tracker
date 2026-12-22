@@ -788,3 +788,6 @@ dialog.studio-guide .sg-tour { margin: 0 0 8px; }
 .lm-pick-item.on, .lm-pick-item:hover { border-color: var(--accent); }
 .lm-pick-item img { width: 44px; height: 44px; object-fit: cover; border-radius: 3px; background: var(--line); }
 .lm-pick-item small { color: var(--muted); }
+.ve-beat { position: absolute; bottom: 0; width: 1px; height: 45%; background: rgba(255, 255, 255, .55); pointer-events: none; }
+.ve-vary { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; }
+.ve-vary li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px; }

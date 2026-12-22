@@ -2258,6 +2258,9 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   the finished file arrive in pieces with the offset they go at, as music videos do; media no plan names goes a day
   after it was last used, and a deleted video is moved to `removed\edits` (Undo puts it back). The media route
   answers byte ranges, so the preview can jump about in a long clip.
+  - (8.45) A clip may have `speed` (0.25 to 4; `rateOf`, and `lenOf` is its length in the video), `vary` (`[[seconds into the media, volume]]`,
+    a sound too) and `pair` (a second clip shown with it: `videoedit/effects.js`); `media_of` lists every file a plan uses. Beats are found by
+    `musicvideo.js`'s `beatsOf` and kept only while the editor is open (`videoedit/beat.js`).
   - `videoedit.js` is the editor screen. Its `layout` (where each clip starts and how much it overlaps the one before)
     and `drawAt` (one frame of the whole video) are used by both the preview and the export, so what you see is what
     you get.

@@ -226,7 +226,7 @@
     try {
       if (!vid) vid = (await api("/api/studio/edit/save", {project: newProject()})).id;
       const P = (await api(`/api/studio/edit/project?id=${vid}`)).project;
-      const used = P.clips.reduce((n, c) => n + (c.out - c.in), 0) - (o.replace ? (P.clips.find(c => c.id === o.replace) || {out: 0, in: 0}).out - (P.clips.find(c => c.id === o.replace) || {in: 0}).in : 0);
+      const used = P.clips.reduce((n, c) => n + (c.id === o.replace ? 0 : V().lenOf(c)), 0);
       if (!o.replace && P.clips.length >= 200) throw new Error("a video can have up to 200 clips, so remove one first");
       if (used + o.secs > 600.5) throw new Error("a video can be up to 10 minutes long, so remove or shorten a clip first");
       const name = (k.sceneTitle() || "Scene").slice(0, 80), doc = k.sceneDoc();
@@ -321,6 +321,7 @@
       if (j >= 0) {
         const was = p.clips[j];
         p.clips[j] = {...was, kind: clip.kind, m: clip.m, name: clip.name, len: clip.len, in: 0, out: clip.out, sound: clip.sound};
+        delete p.clips[j].vary;   // (its moments were the old clip's)
       } else {
         if (p.clips.length >= 200) throw new Error("a video can have up to 200 clips");
         p.clips.splice(Number.isInteger(o.at) ? Math.max(0, Math.min(p.clips.length, o.at)) : p.clips.length, 0, {...clip, join: {...p.join}});
@@ -359,7 +360,7 @@
       if (!vid) vid = (await api("/api/studio/edit/save", {project: newProject()})).id;
       const P = (await api(`/api/studio/edit/project?id=${vid}`)).project, len = moving ? Math.min(MAX_CLIP, secs) : hold;
       if (P.clips.length >= 200) throw new Error("a video can have up to 200 clips, so remove one first");
-      if (P.clips.reduce((n, c) => n + (c.out - c.in), 0) + len > 600.5) throw new Error("a video can be up to 10 minutes long, so remove or shorten a clip first");
+      if (P.clips.reduce((n, c) => n + V().lenOf(c), 0) + len > 600.5) throw new Error("a video can be up to 10 minutes long, so remove or shorten a clip first");
       const out = Object.assign(document.createElement("canvas"), {width: CLIP_W, height: CLIP_H}), cx = out.getContext("2d");
       const fit = () => {
         const k = Math.min(CLIP_W / canvas.width, CLIP_H / canvas.height), w = canvas.width * k, h = canvas.height * k;
@@ -597,29 +598,33 @@
       if (!bufs.has(url)) bufs.set(url, (async () => { let r; try { r = await apiRaw(url); } catch { throw new Error("a sound couldn't be fetched"); } return dec.decodeAudioData(await r.arrayBuffer()); })());
       return bufs.get(url);
     };
-    const play = (buf, from, dur, offset, gainAt) => {
+    const play = (buf, from, dur, offset, gainAt, rate = 1) => {   // (rate: a clip slowed or sped up, its sound with it)
       if (!(dur > 0.01) || from >= total) return;
       dur = Math.min(dur, total - from);
-      const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = buf;
+      const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = buf; src.playbackRate.value = rate;
       src.connect(g); g.connect(ctx.destination);
       const steps = Math.max(2, Math.ceil(dur * RATE) + 1), curve = new Float32Array(steps);
       for (let k = 0; k < steps; k++) curve[k] = gainAt(from + Math.min(dur, k / RATE) - (k === steps - 1 ? 1e-4 : 0));
       g.gain.setValueAtTime(curve[0], from);
       g.gain.setValueCurveAtTime(curve, from, dur);
-      src.start(from, Math.max(0, offset), dur);
+      src.start(from, Math.max(0, offset), dur * rate);
       any = true;
     };
     for (const [k, it] of lay.clips.entries()) {
       const c = it.c;
       if (job.off) return null;
-      if (!V().moving(c) || !c.sound || !(c.vol > 0)) continue;
-      let buf;
-      try { buf = await bufOf(V().mediaUrl(id, c.m)); } catch { continue; }   // (a clip with no sound track)
-      play(buf, it.start, it.len, c.in, t => V().clipGain(P, k, t, lay));
+      const parts = [[c, it.len, t => V().clipGain(P, k, t, lay)]];
+      if (c.pair) parts.push([c.pair, Math.min(it.len, V().lenOf(c.pair)), t => V().pairGain(P, k, t, lay)]);   // (8.45: the one shown with it)
+      for (const [q, len, gain] of parts) {
+        if (!V().moving(q) || !q.sound || !(q.vol > 0 || q.vary?.length)) continue;
+        let buf;
+        try { buf = await bufOf(V().mediaUrl(id, q.m)); } catch { continue; }   // (a clip with no sound track)
+        play(buf, it.start, len, q.in, gain, V().rateOf(q));
+      }
     }
     for (const s of P.sounds) {
       if (job.off) return null;
-      if (s.at >= total || !(s.vol > 0)) continue;
+      if (s.at >= total || !(s.vol > 0 || s.vary?.length)) continue;
       let buf;
       try { buf = await bufOf(K().soundUrl(s.src)); } catch { continue; }
       play(buf, s.at, Math.min(s.dur, Math.max(0, buf.duration - s.in)), s.in, t => V().soundGain(P, s, t, total));
@@ -684,13 +689,14 @@
         if (job.off) break;
         const t = f / FPS, live = lay.clips.filter(it => t >= it.start - 1e-6 && t < it.end + 1e-6);
         const shown = new Map();
-        for (const it of live) {
-          await need(it.c);
-          const lt = Math.min(it.c.in + (t - it.start), it.c.out - 1e-3);
-          shown.set(it.c.id, it.c.kind === "pic" ? pics.get(it.c.m) : readers.has(it.c.id) ? await readers.get(it.c.id).frame(lt) : null);
+        for (const it of live) for (const c of it.c.pair ? [it.c, it.c.pair] : [it.c]) {
+          await need(c);
+          const lt = Math.min(c.in + Math.max(0, t - it.start) * V().rateOf(c), c.out - 1e-3);
+          shown.set(c.id, c.kind === "pic" ? pics.get(c.m) : readers.has(c.id) ? await readers.get(c.id).frame(lt) : null);
         }
-        for (const [cid, r] of readers) if (!live.some(it => it.c.id === cid) && lay.clips.find(it => it.c.id === cid)?.end < t) { r.close(); readers.delete(cid); }   // (done with)
-        for (const m of sources.keys()) if (!lay.clips.some(it => it.c.m === m && it.end >= t)) sources.delete(m);   // (a file no clip still to come uses: let go)
+        const has = (it, cid) => it.c.id === cid || it.c.pair?.id === cid;
+        for (const [cid, r] of readers) if (!live.some(it => has(it, cid)) && lay.clips.find(it => has(it, cid))?.end < t) { r.close(); readers.delete(cid); }   // (done with)
+        for (const m of sources.keys()) if (!lay.clips.some(it => (it.c.m === m || it.c.pair?.m === m) && it.end >= t)) sources.delete(m);   // (a file no clip still to come uses: let go)
         V().drawAt(ctx, W, H, P, t, c => shown.get(c.id) || null);
         await enc.add(cv, f);
         if (enc.pendBytes >= PIECE) await flush();
