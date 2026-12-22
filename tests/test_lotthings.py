@@ -21,7 +21,7 @@ def objm(version, pairs, size=None):
         table[i - 1] = 0x10000 | d
     return (bytes(64) + struct.pack("<II", 0, version) + b"MjbO" + struct.pack("<I", len(pairs))
             + b"".join(struct.pack("<II", *p) for p in pairs) + struct.pack("<I", size) + struct.pack("<%dI" % size, *table)
-            + struct.pack("<I", len(pairs)) + bytes(13))
+            + struct.pack("<I", len(pairs)) + bytes(9 if version < 196 else 13))
 
 
 def objt(entries):

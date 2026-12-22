@@ -4972,6 +4972,7 @@ class StudioRoutes(TempCase):
         what fits its version), copied in by Check, Put refused while THINGS_IN_GAME is off even with rooms on, and
         written whole once it's on; bad things refused."""
         import test_lotthings as tt
+        import test_lotversion as tv
         from studio import dbpf_write, lotthings
         game = os.path.join(self.data, "things game")
         install = os.path.join(self.data, "things install")
@@ -4980,7 +4981,7 @@ class StudioRoutes(TempCase):
         folder = os.path.join(install, "Base", "TSData", "Res", "LotTemplates")
         os.makedirs(folder)
         with open(os.path.join(folder, "CommunityLotTemplate40x30.package"), "wb") as f:
-            f.write(dbpf_write.package_bytes(tt.template()))
+            f.write(dbpf_write.package_bytes(tv.template()))
         shipped = os.path.join(install, "Base", "TSData", "Res", "UserData", "LotCatalog")
         os.makedirs(shipped)
         with open(os.path.join(shipped, "cx_00000001.package"), "wb") as f:
@@ -5011,7 +5012,14 @@ class StudioRoutes(TempCase):
             got = self.req("POST", "/api/studio/lots/check", ask)[1]
             self.assertTrue(got["ok"], got)
             self.assertEqual(got["kinds"]["THING"], 8)   # (five state records, and object records for the three leads only, r36)
-            self.assertIn("comes from a newer lot", self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(ask["plan"], things=[["Base/00000002/40", 12, 13, 0, 0]])))[1]["error"])
+            newer = dict(ask, plan=dict(ask["plan"], things=[["Base/00000002/40", 12, 13, 0, 0]]))   # (8.46: the lot's brought up to the newest version for it)
+            got = self.req("POST", "/api/studio/lots/check", newer)[1]
+            self.assertTrue(got["ok"], got)
+            with mock.patch.object(studio, "NEWEST_THINGS_IN_GAME", False):
+                self.assertIn("only after they've been tested", self.req("POST", "/api/studio/lots/put", newer)[1]["error"])
+            with mock.patch.object(studio, "NEWEST_THINGS_IN_GAME", True):
+                rows = self.req("GET", "/api/studio/lots/things.json?hood=x&kind=community&width=40&depth=30")[1]["things"]
+                self.assertEqual([r["key"].split("/")[1] for r in rows], ["00000001"] * 3, "the ones that need no newer lot come first")
             self.assertIn("isn't in your game's own lots", self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(ask["plan"], things=[["Base/00000009/40", 12, 13, 0, 0]])))[1]["error"])
             self.assertIn("isn't on a wall", self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(ask["plan"], things=[["Base/00000001/30", 13, 13, 6, 0]])))[1]["error"])
             for bad in (["Base/1/40", 12, 13, 0, 0], ["Base/00000001/40", 12, 13, 1, 0], ["Base/00000001/40", 12, 13, 0, 4], ["Base/00000001/40", 12, 13, 0],
@@ -5028,7 +5036,7 @@ class StudioRoutes(TempCase):
                     self.assertEqual(self.req("POST", "/api/studio/lots/put", ask)[1], {"ok": True, "file": "cx_00000001.package"})
             import dbpf
             p = dbpf.Package(os.path.join(game, "LotCatalog", "cx_00000001.package"))
-            self.assertEqual(sorted(e[2] for e in p.entries if e[0] in lotthings.STATES), [8, 9, 10, 11, 12])
+            self.assertEqual(sorted(e[2] for e in p.entries if e[0] in lotthings.STATES), [7, 8, 9, 10, 11, 12])   # (7: the template's own)
 
     def test_a_roof_never_goes_in_with_covering_0(self):
         """(18 Dec sitting) a roof row with covering 0 draws only its gable ends in the game, so a roof with none

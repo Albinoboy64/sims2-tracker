@@ -23,7 +23,7 @@ could be started now).
 
 | No. | What | Needs |
 |---|---|---|
-| 8 | **Other kinds of stairs** (turning, or built step by step). Straight stairs are done | Work, then a game test |
+| 8 | **Spiral and sweeping stairs, and about 400 more of the game's own things.** Built and switched off. Stairs built step by step aren't | A game test on the Legacy copy |
 | 11 | **Mansard roofs.** Built and switched off. Sheds, gables and hipped roofs are there | A game test on the Legacy copy |
 | 14 | **Room scans from other phones, and upstairs in a scan.** Only Apple RoomPlan ground floors are read | Work, and scans to test with |
 | 15 | **Your made tables and decor on a lot.** Your made walls and floors can go on one | Work, then a game test |

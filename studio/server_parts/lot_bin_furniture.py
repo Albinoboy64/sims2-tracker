@@ -50,7 +50,7 @@ FOUNDATIONS_IN_GAME = True
 LOT_MOST_STEPS = 20
 LOT_MOST_THINGS = 200
 LOT_THING_KEY = re.compile(r"([A-Za-z0-9]{1,12})/(\d{8})/(\d{1,5})")   # (pack folder / bin lot number / its set's lead)
-LOT_THING_SKIP = re.compile(r"(staircase|chimney|nullmodel|plumbob|mailbox|placeholder|fence|pool|column)")
+LOT_THING_SKIP = re.compile(r"(staircase|socialdistancemarker|newspaper|chimney|nullmodel|plumbob|mailbox|placeholder|fence|pool|column)")
 # (22 Dec 2026) a lot's value from what's on it (lottotals): switched on after the 22 Dec 2026 sitting: three made
 # houses cost to the § what the Lot maker said to move into, and a thing on one sold for its price.
 TOTALS_IN_GAME = True
@@ -64,6 +64,9 @@ SHEDS_IN_GAME = True
 # A mansard is held: the sitting showed the game leaves its top open, and its own lots close it with a floor a storey up, which the
 # Lot maker now lays (_mansard_tops). Into the game only after a sitting has seen that.
 MANSARDS_IN_GAME = False
+# (8.46) a lot brought up to the game's newest lot version (lotversion), so it can take the things only its newer lots have: ten
+# times as many, spiral stairs among them. Into the game only after a sitting; until then they aren't listed.
+NEWEST_THINGS_IN_GAME = False
      # (stage 3: the builder's plan, at most a 6 x 6 lot's worth)   # ("Paste" Paint and "Snow-Blind White" Carpet, both base game)
 
 
@@ -176,7 +179,7 @@ def _lot_offers(install):
             if o["kind"] == "stairs" or not LOT_THING_SKIP.search(o["model"]):
                 got["%s/%s/%d" % (pack, num, lead)] = {"kind": o["kind"], "model": o["model"], "guid": o["guid"],
                                                        "version": o["version"], "path": f, "lead": lead,
-                                                       "parts": o["parts"], "direction": o["direction"], "storeys": o["storeys"]}
+                                                       "parts": o["parts"], "direction": o["direction"], "storeys": o["storeys"], "stairs": o["stairs"]}
     with _lock:
         _LOT_OFFERS.clear()
         _LOT_OFFERS.update(key=key, got=got)
@@ -210,6 +213,12 @@ def _lot_steps(install, version):
         _LOT_STEPS.clear()
         _LOT_STEPS[key] = out
     return out
+
+
+def _lot_top_version(parts):
+    """The version whose things a lot made from these template parts can take: its own, or the game's newest (lotversion)."""
+    from studio import lotversion
+    return lotversion.NEWEST if NEWEST_THINGS_IN_GAME and lotversion.can_raise(parts) else _lot_version(parts)
 
 
 def _lot_version(parts):

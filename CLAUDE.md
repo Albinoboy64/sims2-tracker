@@ -181,6 +181,12 @@ heading.
   (`stair_spots`; the server drops those tiles, the plan keeps them). The checker reads it on its own terms
   (`_stairs_right`). Into the game while `STAIRS_IN_GAME` is on (on since its Legacy test, 22 Dec
   2026).
+- **The newest lot version** (8.46, `studio/lotversion.py`): a made lot is brought up to version 216 only when something on it comes from a
+  newer lot than its template: the object list's version and its last 4 zero bytes, and each live object's state record padded as the game
+  pads it on reading (field 57 to 255 below 177); nothing else, the lot's value record included. A template with two records for one
+  live object isn't raised. The checker undoes it on its own numbers and wants the template's own bytes back. Spiral and sweeping stairs
+  (`studio/lotstairs.py`) come from those lots: a table of tiles for placing, and the checker's own from other shipped lots. Into the
+  game while `NEWEST_THINGS_IN_GAME` is on (off until its Legacy test).
 - **Foundations and porch steps** (8.45, `studio/lotfoundation.py`, `studio/lotsteps.py`): a foundation is a level of its own,
   as the game keeps it: the ground stays level 0, its top is level 1 at 0.75 m, the house stands on level 1 and an upstairs on
   2. The rooms rise, with any floor that touches them; the page keeps storeys (0 and 1) and the server turns them into

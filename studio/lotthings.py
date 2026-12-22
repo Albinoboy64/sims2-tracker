@@ -48,6 +48,8 @@ import math
 import re
 import struct
 
+from studio import lots, lotstairs
+
 T_OBJM = 0x4F626A4D
 T_OBJT = 0x6F626A74
 T_OBJECT = 0xFA1C39F7
@@ -67,10 +69,8 @@ MAX_THINGS = 200
 END_WALL = re.compile(r"bathtub")   # (models that need a wall across one short end, r97: the game's two-tile baths)
 
 
-STAIRS = re.compile(r"^staircasestraight")
+STAIRS = re.compile(r"^(staircasestraight|stairradial|sweepingstaircase)")   # (lotstairs: straight, spiral and sweeping)
 STAIR_LINE = tuple((k, 0) for k in (-1, 0, 1, 2, 3)) + tuple((k, 1) for k in (1, 2, 3, 4))   # (steps up from the lead, storey)
-STAIR_HOLE = (1, 2, 3)      # (no floor over these on the storey above)
-STAIR_TOP = 4
 
 
 class Bad(ValueError):
@@ -341,17 +341,9 @@ def turn_offset(dx, dy, steps):
     return dx, dy
 
 
-def stair_up(direction):
-    """The step (dx, dy) straight stairs climb by on the lot, facing `direction`."""
-    return turn_offset(1, 0, (direction - 4) // 2)
-
-
-def stair_spots(x, y, direction):
-    """The tiles straight stairs take with their lead on (x, y): {"low": [(x, y)], "hole": [...], "top": (x, y)}, the
-    last two on the storey above."""
-    ux, uy = stair_up(direction)
-    at = lambda k: (x + k * ux, y + k * uy)
-    return {"low": [at(k) for k, up in STAIR_LINE if not up], "hole": [at(k) for k in STAIR_HOLE], "top": at(STAIR_TOP)}
+def stair_spots(x, y, direction, kind="straight"):
+    """The tiles stairs take with their lead on (x, y) (lotstairs.spots)."""
+    return lotstairs.spots(kind, x, y, direction)
 
 
 # ---------------------------------------------------------------- what a bin lot offers
@@ -394,6 +386,10 @@ def _lead_of(t, d, version, oid):
         return (_h(d, len(d) - 2) if t == T_XMTO else field(d, read_state(d, version), F_LEAD)) or oid
     except (Bad, struct.error, IndexError):
         return None
+
+
+def _most_parts(by, lead):
+    return lotstairs.MOST_PARTS if STAIRS.search(_model(by[(T_OBJECT, lead)])) else MOST_PARTS
 
 
 def offers(parts, multi=False, tiles=None):
@@ -450,7 +446,7 @@ def offers(parts, multi=False, tiles=None):
         sets.setdefault(lead, []).append(oid)
     out = {}
     for lead, ids in sets.items():
-        if lead not in states or lead in broken or broken & set(ids) or (T_OBJECT, lead) not in by or len(ids) > (MOST_PARTS if multi else 1):
+        if lead not in states or lead in broken or broken & set(ids) or (T_OBJECT, lead) not in by or len(ids) > (_most_parts(by, lead) if multi else 1):
             continue
         if states[lead][2] == T_XMTO and len(ids) == 1:   # (a multi-tile object's lead with no part read: not whole)
             continue
@@ -479,10 +475,9 @@ def offers(parts, multi=False, tiles=None):
         facing = field(d, st, F_DIRECTION)
         if facing not in DIRECTIONS:
             continue
-        stairs = bool(STAIRS.search(_model(by[(T_OBJECT, lead)])))
+        stairs = lotstairs.kind_of(_model(by[(T_OBJECT, lead)]))
         if stairs:   # (whole and in line, or not at all: a deleted staircase leaves parts behind)
-            ux, uy = stair_up(facing)
-            if sorted((a, b, up) for (a, b), up in zip(offs, storeys)) != sorted((k * ux, k * uy, up) for k, up in STAIR_LINE):
+            if sorted((a, b, up) for (a, b), up in zip(offs, storeys)) != lotstairs.parts_of(stairs, facing):
                 continue
         elif any(storeys) or len(set(offs)) != len(offs) or any(abs(a) > 4 or abs(b) > 4 for a, b in offs):
             continue
@@ -497,7 +492,7 @@ def offers(parts, multi=False, tiles=None):
         model = _model(by[(T_OBJECT, lead)])
         if model:   # (a thing with no model is one of the game's unseen helpers)
             out[lead] = {"ids": ids, "guid": defs[live[lead]], "model": model, "kind": kind, "version": om["version"],
-                         "parts": offs, "storeys": storeys, "direction": facing, "records": {i: states[i][2] for i in ids}}
+                         "parts": offs, "storeys": storeys, "stairs": stairs, "direction": facing, "records": {i: states[i][2] for i in ids}}
     return out
 
 
@@ -554,6 +549,8 @@ def copy_state(d, src_version, dst_version, ids, defs, at, direction, room, lead
     put(F_ID, ids[me])
     put(F_LEAD, lead_new)
     put(F_ROOM, room)
+    if src_version < 177 <= dst_version:   # (as the game does on reading a lot older than 177: lotversion)
+        put(57, 255)
     for k in (F_TARGET, F_NEXT, F_BACK):
         put(k, _remap(old[k], ids))
     if old[F_CONTAINER]:
@@ -669,31 +666,8 @@ def _wall_stands(floors, level, spots, raised=()):
     return all(x >= lots.STREET and not (level == 0 and (x, y) in raised) for x, y in spots) and any(_stands(floors, level, x, y, raised) for x, y in spots)
 
 
-def _stairs_stand(at, level, floors, walls):
-    """Why straight stairs can't stand on these stair_spots, in words, or "": their low tiles free to build on, no floor
-    over the steps, a floor at the top, no wall across them on either storey, and a way off at each end."""
-    from studio import lots
-    has = lambda lv, x, y: floors["cells"][_cell(floors, lv, x, y)] != bytes(len(floors["cells"][0]))
-    if any(x < lots.STREET for x, _ in at["low"] + [at["top"]]):
-        return "part of them is on the street"
-    if level and not all(has(level, x, y) for x, y in at["low"]):
-        return "part of them is off the house's floor"
-    if any(has(level + 1, x, y) for x, y in at["hole"]):
-        return "there's a floor over their steps"
-    if not has(level + 1, *at["top"]):
-        return "there's no floor upstairs at the top of them"
-
-    def shut(lv, a, b):
-        (x, y), (x2, y2) = min(a, b), max(a, b)
-        return (lv, (x2, y2), (x2 + (x2 == x), y2 + (y2 == y))) in walls
-    for lv, line in ((level, at["low"]), (level + 1, at["hole"] + [at["top"]])):
-        if any(shut(lv, a, b) for a, b in zip(line, line[1:])):
-            return "a wall crosses them"
-    for lv, (x, y), back in ((level, at["low"][0], at["low"][1]), (level + 1, at["top"], at["hole"][-1])):
-        ways = [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
-        if not any(p != back and not shut(lv, (x, y), p) and (lv == 0 or has(lv, *p)) for p in ways):
-            return "there's no way off them at the %s" % ("bottom" if lv == level else "top")
-    return ""
+def _floored(floors, level, x, y):
+    return 0 <= x < floors["w"] and 0 <= y < floors["h"] and floors["cells"][_cell(floors, level, x, y)] != bytes(len(floors["cells"][0]))
 
 
 def place_things(parts, things, multi=False, tiles=None):
@@ -749,7 +723,7 @@ def place_things(parts, things, multi=False, tiles=None):
         if o["kind"] == "stairs":
             if level < (1 if raised else 0) or cells["levels"] < level + 3:
                 raise Bad("stairs need a storey above them")
-            why = _stairs_stand(stair_spots(tx, ty, direction), level, arrays[0], walls)
+            why = lotstairs.why_not(o["stairs"], tx, ty, direction, level, lambda lv, a, b: _floored(arrays[0], lv, a, b), walls, lots.STREET)
             if why:
                 raise Bad("stairs %d can't go there: %s" % (n + 1, why))
         if o["kind"] in ("door", "window"):   # (each part on the lead's side of the wall has the wall on its edge)
@@ -933,7 +907,7 @@ def strip_things(got, src):
         if k[0] == T_XMTO and _h(d, len(d) - 2) != lead:
             raise bad("a part doesn't name its lead at its end")
         group = {j for j in ids if leads[j] == lead}
-        if len(group) > MOST_PARTS:
+        if len(group) > (MOST_PARTS if not STAIRS.search(_model(objects[lead])) else 26):
             raise bad("one has too many parts")
         if k[0] == T_XMTO:   # (r36: the six i32 before the lead start with the part's offset from it, (dy, dx, dlevel))
             ly, lx = struct.unpack_from("<ff", states[lead][1], 80)
@@ -955,7 +929,12 @@ def strip_things(got, src):
             raise bad("one isn't in the middle of a tile on the lot")
         direction = field(d, st, F_DIRECTION)
         if STAIRS.search(_model(objects[lead])):   # (looked at whole, at its lead)
-            if lead == i and not _stairs_right([states[j][1] for j in sorted(group)], d, direction, floors, edges, max(_level(d) - 1, 1 if raised else 0)):
+            home, name = max(_level(d) - 1, 1 if raised else 0), _model(objects[lead])
+            where = lambda s: (_level(s) - 1, int(struct.unpack_from("<f", s, 84)[0]), int(struct.unpack_from("<f", s, 80)[0]))
+            if lead == i and not (_stairs_right([states[j][1] for j in sorted(group)], d, direction, floors, edges, home) if name.startswith("staircasestraight")
+                                  else floors["levels"] >= home + 3 and lotstairs.right(
+                                      name, [where(d)] + [where(states[j][1]) for j in sorted(group) if j != i], direction, home,
+                                      lambda lv, a, b: _floored(floors, lv, a, b), edges, lots.STREET, (floors["w"], floors["h"]))):
                 raise bad("stairs aren't whole, clear of floors and walls, and up to a floor")
         elif lv != _level(states[lead][1]):
             raise bad("a part is on another storey than the rest")

@@ -2283,10 +2283,13 @@ def _check_lot(raw, source, rep):
     whole = {(t, g, i, i2): raw[off:off + size] for t, g, i, i2, off, size in entries}
     before = dict(whole)
     try:   # (Phase 6 stage 4: things copied from the game's bin lots, checked on their own and then set aside)
-        from studio import lotsteps
+        from studio import lotsteps, lotversion
+        same_version, src = src, lotversion.source_for(whole, src)   # (8.46: a lot brought up to the game's newest version)
         whole, steps = lotsteps.strip(whole, src)   # (8.45: a foundation's porch steps, put on last)
         whole, things = lotthings.strip_things(whole, src)
         things = things + steps
+        if src is not same_version and not things:
+            raise lotthings.Bad("it's been brought up to a newer version for nothing on it")
     except (lotthings.Bad, lots.LotError) as e:
         raise Bad(f"What's on the lot isn't as the tracker puts it there: {e}.")
     from studio import lotmodel

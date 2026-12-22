@@ -1152,7 +1152,7 @@
     return `<div class="lm-tools" role="toolbar" aria-label="Things">`
       + (L.offerErr ? errP(L.offerErr) : !L.offer ? say("Reading your game's own lots…") : !L.offer.length ? say("None of your game's own lots has things that fit this size of lot.") : sel
         + `<button type="button" class="btn small" id="lmThingTurn" title="Turn it a quarter (R)"${one && asThing(one.kind) === "thing" ? "" : " disabled"}>Turn</button>`
-        + (one && asThing(one.kind) === "thing" ? ` <span class="hint" id="lmThingFace" role="status">${({stairs: CLIMBS, steps: GOES_DOWN}[one.kind] || FACES)[L.thingDir] || ""}</span>` : ""))
+        + (one && asThing(one.kind) === "thing" ? ` <span class="hint" id="lmThingFace" role="status">${one.kind === "stairs" ? stairsFace(one, L.thingDir) : ({steps: GOES_DOWN}[one.kind] || FACES)[L.thingDir] || ""}</span>` : ""))
       + `</div>`;
   }
   async function loadThings() {
@@ -1449,7 +1449,7 @@
   }
   const priceText = () => L.w && anyBuilt() ? `About §${price().toLocaleString("en-GB")}` : "Nothing yet";
   const memText = () => L.mem?.known ? `Adds nothing new: it's all the game's own. ${L.mem.line}` : "Adds nothing new: it's all the game's own.";
-  const builtText = n => [n.storeys > 1 ? "2 storeys" : "", n.rooms ? plural(n.rooms, "room", "rooms") : "", n.walls ? plural(n.walls, "wall", "walls") : "",
+  const builtText = n => [n.storeys > 1 ? `${n.storeys} storeys` : "", n.rooms ? plural(n.rooms, "room", "rooms") : "", n.walls ? plural(n.walls, "wall", "walls") : "",
                           n.floors ? plural(n.floors, "floor tile", "floor tiles") : "", n.roofs ? plural(n.roofs, "roof", "roofs") : ""].filter(Boolean).join(", ");
   function planOut() {
     const walls = [], floors = [], up = lev => lev ? [lev] : [];   // (a last 1, 2 or 3: on that storey above the ground, r16 Q4)

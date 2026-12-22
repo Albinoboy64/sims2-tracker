@@ -19,6 +19,16 @@ Everything waiting here went out in 7.84 to 8.45 (22 Dec 2026).
   From then on release.py signs each release and stops before the push if it can't. The first signed version still reaches players
   through the unsigned updater; every one after it is checked. If both copies of the key are lost, players must fetch the next version by hand.
 
+## Built 22 Dec 2026, switched off until a sitting
+
+- **Things from the game's newer lots** (`NEWEST_THINGS_IN_GAME`; `studio/lotversion.py`, `studio/lotstairs.py`): a made lot that has one is
+  brought up to lot version 216, so it can take 462 different things instead of 38 to 57, among them two spiral and two sweeping
+  staircases. The way it's brought up was checked against the game's own: 251 objects in lots shipped at 173 and saved by the Legacy
+  copy at 216. All 462 were copied facing every way and passed the lot checker. The sitting: a lot of new furniture loads, is used
+  and saved; Sims go up and down each kind of stairs; whether a sweeping staircase's floor upstairs opens over its steps, as the
+  game's own two lots with one suggest. One size isn't raised (community, 2 x 5): its template has two records for each of two objects.
+- **Mansards' tops** go to the same sitting (below).
+
 ## Tested on the Legacy copy, 22 Dec 2026, second sitting (on for 8.45)
 
 - **Three storeys above the ground floor** (`TALL_IN_GAME`): a four-storey house on a foundation. A Sim climbed to the top and came back
@@ -442,13 +452,6 @@ Run it again when that code next changes.
 - **Sims2Pack CRC (r50).** The game reads and writes back each file's `Crc` but never checks it, and it isn't an MD5
   of the file or its parts. Nothing to change while the tracker's own packs load; noted in case a later pack check
   needs it.
-- **Spiral and sweeping stairs, and the 400 things no made lot can take (22 Dec 2026).** The shipped lots offer 461 different things, but
-  a made lot takes only 39 to 58, because the templates are versions 171 to 190 and a record never goes into an older lot (`fits`). The
-  spiral stairs (`stairradial`: 2 x 2 tiles, a part a tile on both storeys, three of the upper four open) and the two sweeping staircases (26
-  parts) are in version 216 lots only. The way in is to bring the made lot up to 216 first: ObjM 1's version and its 4 more zero bytes at the
-  end (9 to 13, from version 202), every state record the template has padded as `copy_state` pads one (`thread_pad`, `VERSION_FIELDS`, the f32
-  at 104); objt and HOUS keep versions of their own (78 to 85) and their entries are laid out the same. Next: check ObjM's reader in the
-  decomp for anything else it takes by version, then `lotthings.upgrade(parts)`, the checker's own reading of it, and a sitting.
 - **Shed roofs (r53, r57).** When the Lot maker offers a shed roof (style 1), it needs roof walls on both short sides
   and the long side through corner B (all 14 shipped sheds), on the roof's level, as `gable_ends` does for gables.
   A hipped shed (2) walls its high side only, shortened by a length r57 couldn't settle. Hipped, mansard and the

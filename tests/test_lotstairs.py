@@ -178,11 +178,11 @@ class Checked(unittest.TestCase):
 
     def test_a_wall_across_them(self):
         lot, src = house([(15, 15), (16, 15), (17, 15)], [((16, 15), (16, 16), 0)])
-        real, lt._stairs_stand = lt._stairs_stand, lambda *a: ""
+        real, lt.lotstairs.why_not = lt.lotstairs.why_not, lambda *a: ""
         try:
             out = lt.place_things(lot, [{"src": stair_lot(), "lead": 100, "x": 14, "y": 15, "direction": 4, "level": 0}], True)
         finally:
-            lt._stairs_stand = real
+            lt.lotstairs.why_not = real
         rep = check(out, src)
         self.assertFalse(rep.ok)
         self.assertIn("stairs aren't whole", rep.problems[0])
