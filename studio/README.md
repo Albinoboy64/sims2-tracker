@@ -103,7 +103,7 @@ Create parts) fill the window.
   `L.things` with the key `steps` on the page; `raised()` works out the raised tiles as `lotfoundation.raised_tiles` does.
   `built_lot(foundation=, flat=)` builds it (`flat`: the tiles steps stand and land on, levelled too), things go in after with
   their level one up on the house, then `lotsteps.place_steps`. `_lot_steps` finds a whole flight of each rail in the shipped
-  bin lots. Refused by Put, a family's home and Sims2Pack while `FOUNDATIONS_IN_GAME` is off. Tests: `tests/test_lotfoundation.py`.
+  bin lots. On since 22 Dec 2026 (`FOUNDATIONS_IN_GAME`). Tests: `tests/test_lotfoundation.py`.
 - **The Lot maker, stage 4: doors, windows and things** (Phase 6, 16 Dec; `studio/lotthings.py`, `web/lotmaker.js`):
   `lots_things` (`/api/studio/lots/things.json`) lists one of each kind of thing the game's shipped bin lots offer
   that fits the size's template (`_lot_offers`, read once per install, 2.6 s over all 69; `LOT_THING_SKIP` leaves out

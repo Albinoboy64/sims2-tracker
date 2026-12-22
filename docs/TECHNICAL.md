@@ -66,7 +66,11 @@ How the save files are read, how the app is built and what was checked in the ga
   "foundationbrick" inside; the space under it is a room. Every raised tile has a floor on level 1 and none on level 0. Array
   0x14 is 0 there and 0xFFFFFFFF elsewhere. Porch steps are flights one tile wide of seven objects (a top, two steps, an end,
   a landing each end, an opening), listed as a group in ObjM 2 and chained by data fields 80 (next down) and 81 (next up);
-  templates keep dead flights' groups there, so new ids start past every number those name.
+  templates keep dead flights' groups there, so new ids start past every number those name. A state record's f32 at 94 is a
+  step's height on the lot (0 for landings and openings; 242 of 242 match the object's own) and its i32 at 98 the flight's
+  number in ObjM 2 (374 of 374). In ObjM's table a flight's entries are 3 << 16 | the tick its script next runs, the top and
+  end 4 later than the rest. With another lot's height and number the steps draw but no Sim routes over them; with 0xFFFF
+  ("never") the game restarts their scripts on load.
   How the game writes an imposter (22 Dec 2026, 343 lots): it draws one only when something is built on the lot, never for
   playing or saving. Its names are `<any text>!imposter_gmdc` and so on, the IDs worked out from the part after the "!", so
   every lot's are the same. Walls: a rectangle for each side of each straight run a storey, facing out from that side, its

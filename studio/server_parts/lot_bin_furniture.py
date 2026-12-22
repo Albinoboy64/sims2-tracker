@@ -44,9 +44,9 @@ MULTI_PART_THINGS_IN_GAME = True   # (switched on in 8.23: the two-part door abo
 # (8.44) straight stairs from the ground floor to the storey above (lotthings.STAIRS), copied whole like any other thing:
 STAIRS_IN_GAME = True   # (switched on in 8.44: on 22 Dec, a Sim went up, down and up again after a reload, with saves
 # upstairs, downstairs and outside, no hang and no object errors)
-# (8.45) a house on a foundation (lotfoundation), with porch steps copied from the game's own (lotsteps): shown and
-# checked now, into the game only after a sitting has seen a Sim climb the steps and walk in, and the lot saved and reopened.
-FOUNDATIONS_IN_GAME = False
+# (8.45) a house on a foundation (lotfoundation), with porch steps copied from the game's own (lotsteps): switched
+# on after the 22 Dec 2026 sitting: Sims climbed the steps each of the four ways, saved on them, and one house reopened.
+FOUNDATIONS_IN_GAME = True
 LOT_MOST_STEPS = 20
 LOT_MOST_THINGS = 200
 LOT_THING_KEY = re.compile(r"([A-Za-z0-9]{1,12})/(\d{8})/(\d{1,5})")   # (pack folder / bin lot number / its set's lead)

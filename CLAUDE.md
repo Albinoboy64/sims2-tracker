@@ -186,8 +186,10 @@ heading.
   2. The rooms rise, with any floor that touches them; the page keeps storeys (0 and 1) and the server turns them into
   levels (`_lot_build`'s `level_of`). Its sides are walls of type 23, the game's brick inside. Porch steps are the game's own
   deck steps, two flights of seven objects copied whole from a shipped bin lot, never made up; `lotfoundation.problem` and
-  `lotsteps.strip` are the checker's own reading. A lot without a foundation is written byte for byte as before. Into the game
-  only while `FOUNDATIONS_IN_GAME` is on (after its Legacy sitting).
+  `lotsteps.strip` are the checker's own reading. A lot without a foundation is written byte for byte as before. Each step
+  keeps its own height and its flight's number in its state record, and the times its scripts next run
+  (`lotsteps._wakes_ok`): without them the steps look right and no Sim will climb them. Into the game while
+  `FOUNDATIONS_IN_GAME` is on (on since its Legacy test, 22 Dec 2026).
 - **A made lot's distance model** (8.44, `studio/lotmodel.py`): what the neighbourhood view shows, a GMDC, GMND, SHPE, CRES, TXMTs
   and TXTRs in the exact form the game writes for its own lots, in place of the template's flat one: the one exception to
   "refuses any other part". `lotmodel.strip` works the mesh out again from the lot's own walls, roofs and heights and wants

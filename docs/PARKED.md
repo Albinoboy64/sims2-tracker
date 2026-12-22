@@ -11,17 +11,8 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 8.44 (22 Dec 2026).
 
-Once foundations have passed their sitting (below):
 - Lot maker: put a house on a foundation, with a porch and steps up to it. Choose Foundation under Build with.
-
-## Built 22 Dec 2026, waiting for a sitting on the Legacy copy
-
-- **Foundations and porch steps in the Lot maker** (`FOUNDATIONS_IN_GAME`, `studio/lotfoundation.py`, `studio/lotsteps.py`): in the
-  plan, the 3D view, Check and Scene; Put, a family's home and Sims2Pack refuse them. The sitting: lots with steps down each
-  of the four ways, one with an upstairs and stairs, brick and covered sides. Each placed from the bin and seen from the
-  neighbourhood (the distance model draws the sides, a new form of it); a family moved in; a Sim up the steps, through the door,
-  upstairs, down and out; saved with them outside, on the porch, on the steps and indoors, reloaded; a wall and a step taken off
-  in Build mode. Not built: foundations of other heights, sloped ground under one, steps one tile wide, decks on posts.
+- Lot maker: windows and doors upstairs can go where there's a floor on only one side of the wall, as in the game's own houses.
 
 ## Built 22 Dec 2026, waiting for something from the owner
 
@@ -30,6 +21,18 @@ Once foundations have passed their sitting (below):
   `py tools\signkey.py make <that folder>`, the public key into `PUBLIC_KEYS`, a What's new line, and README's words on updates.
   From then on release.py signs each release and stops before the push if it can't. The first signed version still reaches players
   through the unsigned updater; every one after it is checked. If both copies of the key are lost, players must fetch the next version by hand.
+
+## Tested on the Legacy copy, 22 Dec 2026 (foundations, on for 8.45)
+
+- **Foundations and porch steps** (`FOUNDATIONS_IN_GAME`, `studio/lotfoundation.py`, `studio/lotsteps.py`): four houses placed in
+  Strangetown, steps down each of the four ways, two with an upstairs, two with brick and two with covered sides; each showed
+  in the neighbourhood view. A Sim went up the steps and in at every one, and upstairs and out again at the first. That one was saved with
+  her outside, indoors, in the doorway, on the steps and upstairs, reopened, and its steps used again; the others were saved once
+  each. No hang, and only the game's own sound messages in its logs. The first try looked right but no Sim would climb the steps:
+  the copies kept the shipped lot's own height and flight number in their records, and "never" for when their scripts run. Putting the
+  times right alone wasn't enough; with all three right, Sims used them. The checker now insists on all three.
+  Build mode's own steps could be removed and built on the porch (tried on the first version only; not tried again on the last).
+  Not built: foundations of other heights, steps one tile wide, decks on posts.
 
 ## Tested on the Legacy copy, 22 Dec 2026 (stairs and custom looks, both on for 8.44)
 

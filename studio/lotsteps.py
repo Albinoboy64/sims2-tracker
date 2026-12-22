@@ -21,10 +21,22 @@ GUID_TOP, GUID_STEP, GUID_END, GUID_LANDING, GUID_OPENING = 0x0C400DDF, 0x0C400D
 # from the flight's own)
 PIECES = ((GUID_TOP, 0.25, 0.5625, 1, 0), (GUID_STEP, 0.5, 0.375, 0, 0), (GUID_STEP, 0.75, 0.1875, 0, 0), (GUID_END, 1.0, 0.0, 0, 0),
           (GUID_LANDING, -0.5, 0.75, 1, 0), (GUID_OPENING, 0.75, 0.75, 1, 0), (GUID_LANDING, 1.5, 0.0, 0, 4))
+FLATS = 4                 # (PIECES from here on are flat: the landings and the opening)
 DOWN = {2: (0, 1), 6: (0, -1), 0: (-1, 0), 4: (1, 0)}
 RAILS = {"left": "staircasemodulardeckleftrailing", "right": "staircasemodulardeckrightrailing"}
 MOST = 20                 # (sets of steps a lot takes)
+HEIGHT_AT, GROUP_AT = 94, 98   # (in a state record: a step's own height on the lot, 0 for the landings and the opening, and its flight's number in ObjM 2)
+ENDS, LATER = (0, 3), 4   # (the top and end steps run a script of their own: they wake 4 ticks after the rest)
+WAKE_KIND, WAKE_MOST = 3, 20000
 Bad = lt.Bad
+
+
+def _wakes_ok(times):
+    """Whether a flight's entries in ObjM's table are the game's: when each piece's script next runs, one time for all but the
+    top and end, which are 4 ticks later (22 Dec 2026: every one of the shipped lots' flights; "never", as other copied things
+    have, makes the game start their scripts again on load)."""
+    at = times[1] & 0xFFFF
+    return at < WAKE_MOST and all(v == (WAKE_KIND << 16 | at + (LATER if k in ENDS else 0)) for k, v in enumerate(times))
 
 
 def lane_spots(x, y, direction):
@@ -140,6 +152,8 @@ def find(parts, tiles):
                     raise Bad("it isn't a whole flight")
                 o = by[(lt.T_OBJECT, i)]
                 _places(o, _first_place(o, px, py))
+            if not _wakes_ok([om["table"][i - 1] for i in ids]):
+                raise Bad("it isn't a whole flight")
             models = [lt._model(by[(lt.T_OBJECT, i)]) for i in ids]
         except (Bad, KeyError, TypeError, struct.error):
             continue
@@ -207,7 +221,8 @@ def place_steps(parts, sets, raised):
             ground = struct.unpack("<f", heights["cells"][lt._cell(heights, 0, *step)])[0]
             src, row = s[rail]
             by = lt._lot_records(src)
-            live, defs = dict(lt.read_objm(by[(lt.T_OBJM, 1)])["pairs"]), {}
+            theirs = lt.read_objm(by[(lt.T_OBJM, 1)])
+            live, defs = dict(theirs["pairs"]), {}
             entries = {i: (g, raw) for g, i, raw in lt.read_objt(next(d for (t, _), d in by.items() if t == lt.T_OBJT))["entries"]}
             ids = {old: next_id + k for k, old in enumerate(row["ids"])}
             next_id += len(ids)
@@ -234,6 +249,7 @@ def place_steps(parts, sets, raised):
                 st = lt.read_state(bytes(d), om["version"])
                 chain = {0: (new[1], -1), 1: (new[2], new[0]), 2: (new[3], new[1]), 3: (-1, new[2])}.get(k, (0, 0))
                 struct.pack_into("<hh", d, st["data"] + 2 * lt.F_NEXT, *chain)
+                struct.pack_into("<fi", d, HEIGHT_AT, p[2] if k < FLATS else 0.0, len(groups["groups"]))
                 o = by[(lt.T_OBJECT, old)]
                 sy, sx = struct.unpack_from("<ff", by[(t, old)], 80)
                 was = _first_place(o, sx, sy)
@@ -242,7 +258,7 @@ def place_steps(parts, sets, raised):
                     b[q:q + 28] = now
                 out += [(t, 0xFFFFFFFF, ids[old], 0, bytes(d)), (lt.T_OBJECT, 0xFFFFFFFF, ids[old], 0, bytes(b))]
                 om["table"] += [0] * (ids[old] - len(om["table"]))
-                om["table"][ids[old] - 1] = lt.NEW_SLOT
+                om["table"][ids[old] - 1] = theirs["table"][old - 1]
                 on = struct.unpack_from("<I", cells["cells"][c])[0]
                 cells["cells"][c] = struct.pack("<I", on + 1) + cells["cells"][c][4:] + struct.pack("<I", ids[old])
             om["pairs"].extend((i, defs[live[old]]) for old, i in sorted(ids.items(), key=lambda v: -v[1]))
@@ -279,7 +295,7 @@ def strip(got, src):
     n = len(om["pairs"]) - len(ids)
     if [p[0] for p in om["pairs"][n:]] != [i for _, g in new for i in sorted(g, reverse=True)] or any(p[0] >= min(ids) for p in om["pairs"][:n]) \
             or min(ids) <= max([i for _, g in base["groups"] for i in g], default=0) \
-            or len(om["table"]) != max(max(ids), len(theirs["table"])) or any(om["table"][i - 1] != lt.NEW_SLOT for i in ids):
+            or len(om["table"]) != max(max(ids), len(theirs["table"])) or not all(_wakes_ok([om["table"][i - 1] for i in g]) for _, g in new):
         raise bad("they aren't last in the object list")
     guid, live = {i: g for g, i, _ in ot["entries"]}, dict(om["pairs"])
     floors, heights, rooms, cells = (lotwalls.read_array(got[(lt.T_ARRAY, G, i, 0)]) for i in (0, 1, 9, 0xC))
@@ -289,7 +305,7 @@ def strip(got, src):
         raise bad(str(e)) from None
     walls = lt._wall_edges([k + (v,) for k, v in got.items()])
     want, keys, flights, taken = {}, [], [], set()
-    for _, g in new:
+    for number, g in new:
         top_state = got.get((lt.T_XMTO, G, g[0], 0))
         if top_state is None:
             raise bad("a top step has no record")
@@ -318,7 +334,8 @@ def strip(got, src):
             room = struct.unpack_from("<H", rooms["cells"][lt._cell(rooms, level, *tile)])[0]
             f = lambda n, d=d, st=lt.read_state(d, om["version"]): lt.field(d, st, n)
             if struct.unpack_from("<ffi", d, 80) != (p[1], p[0], level + 1) or (f(lt.F_ID), f(lt.F_LEAD), f(lt.F_DIRECTION), f(lt.F_ROOM)) != (i, i, facing, room) \
-                    or f(lt.F_CONTAINER) or f(lt.F_TARGET) or k == 0 and lt._h(d, len(d) - 2) != i:
+                    or f(lt.F_CONTAINER) or f(lt.F_TARGET) or k == 0 and lt._h(d, len(d) - 2) != i \
+                    or struct.unpack_from("<fi", d, HEIGHT_AT) != struct.unpack("<fi", struct.pack("<fi", p[2] if k < FLATS else 0.0, number)):
                 raise bad("a piece doesn't stand where its flight does")
             if not any(_chain_ok(d, st, k, g) and not lt._ends(d, st)
                        and all(v in (0, i) for fr in st["frames"] for v in (fr["lead"],) + lt._frame_ids(d, fr))

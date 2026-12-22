@@ -24,7 +24,6 @@ could be started now).
 | No. | What | Needs |
 |---|---|---|
 | 8 | **Other kinds of stairs** (turning, or built step by step). Straight stairs are done | Work, then a game test |
-| 9 | **Foundations**, with porch steps. Built and switched off | A game test on the Legacy copy |
 | 10 | **More than one storey above the ground floor** | Work, then a game test |
 | 11 | **Shed, half-hipped and mansard roofs.** Gable and hipped are there | Work, then a game test |
 | 12 | **The lot's true value.** Until its first save in the game, a made lot is priced from the empty lot it started as | Work, then a game test |
@@ -108,4 +107,4 @@ There are also about 30 small faults that can't harm a save, listed in PARKED.md
 ## Where I'd start
 
 1. **Turn on signed updates (50)** before many people use the tracker: it only waits for the key.
-2. **Foundations (9)**, the biggest gap left in the Lot maker.
+2. **More kinds of roof (11)** and **other stairs (8)**, the biggest gaps left in the Lot maker.

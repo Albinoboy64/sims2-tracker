@@ -40,20 +40,35 @@ def flight(rail, x, y, direction, version, first):
     return out, ids
 
 
-def steps_lot(version=171, rails=("left", "right")):
-    """A made-up bin lot with a flight of deck steps for each rail."""
+def steps_lot(version=171, rails=("left", "right"), wake=(4, 0, 0, 4, 0, 0, 0)):
+    """A made-up bin lot with a flight of deck steps for each rail. wake: when each piece's script next runs, after 1,000."""
     objs, rows = [], []
     for n, rail in enumerate(rails):
         o, ids = flight(rail, 20, 20 + 3 * n, 4, version, RAIL_IDS[rail])
         objs += o
         rows.append((n, ids))
     defs = [(g, i + 1, b"Steps") for i, g in enumerate((ls.GUID_TOP, ls.GUID_STEP, ls.GUID_END, ls.GUID_LANDING, ls.GUID_OPENING))]
-    return with_objects(tl.built_template(), version, objs, defs) + [(lt.T_OBJM, G, 2, 0, groups(rows))]
+    parts = with_objects(tl.built_template(), version, objs, defs) + [(lt.T_OBJM, G, 2, 0, groups(rows))]
+    at = next(n for n, p in enumerate(parts) if p[0] == lt.T_OBJM and p[2] == 1)
+    om = lt.read_objm(parts[at][4])
+    for _, ids in rows:
+        for i, more in zip(ids, wake):
+            om["table"][i - 1] = 0x30000 | 1000 + more
+    parts[at] = parts[at][:4] + (lt.objm_bytes(om),)
+    return parts
+
+
+GROUND = 0.1875
 
 
 def plain(version=171):
-    """The made lot's template, with a dead flight's group left in it as the game's own templates have."""
-    return template(version) + [(lt.T_OBJM, G, 2, 0, groups([(0, [137, 138, 139, 140, 141, 142, 143])]))]
+    """The made lot's template on ground a step above 0, with a dead flight's group left in it as the game's own have."""
+    parts = template(version)
+    at = next(n for n, p in enumerate(parts) if p[0] == lt.T_ARRAY and p[2] == 1)
+    a = lw.read_array(parts[at][4])
+    a["cells"] = [struct.pack("<f", struct.unpack("<f", c)[0] + GROUND) for c in a["cells"]]
+    parts[at] = parts[at][:4] + (lw.array_bytes(a),)
+    return parts + [(lt.T_OBJM, G, 2, 0, groups([(0, [137, 138, 139, 140, 141, 142, 143])]))]
 
 
 def house(porch=(20, 14, 22, 18), flat=(), upstairs=False, foundation=lf.BRICK, bare=(), over=(), path=()):
@@ -131,6 +146,7 @@ class Steps(unittest.TestCase):
         got = ls.find(steps_lot(), {})
         self.assertEqual({k: (v["ids"][0], v["direction"]) for k, v in got.items()}, {"left": (100, 4), "right": (110, 4)})
         self.assertEqual(set(ls.find(steps_lot(rails=("right",)), {})), {"right"})
+        self.assertEqual(ls.find(steps_lot(wake=(0,) * 7), {}), {}, "the top and end wake later")
         self.assertEqual(ls.find(bin_lot(), {}), {}, "a lot without steps")
 
     def test_every_way_down_passes_the_checker(self):
@@ -141,6 +157,16 @@ class Steps(unittest.TestCase):
                     rep = check(res, src)
                     self.assertTrue(rep.ok, rep.problems)
                     self.assertEqual(sum(r["kind"] == "THING" for r in rep.resources), 28)   # (two flights of seven, two records each)
+
+    def test_each_piece_says_its_height_and_its_flight(self):
+        """(22 Dec sitting: with the shipped lot's own figures the steps looked right and no Sim would climb them)"""
+        res, _ = with_steps(22, 15, 4, (20, 14, 22, 18))
+        by = lt._lot_records(res)
+        om = lt.read_objm(by[(lt.T_OBJM, 1)])
+        for number, ids in ls.read_groups(by[(lt.T_OBJM, 2)])["groups"][1:]:
+            got = [struct.unpack_from("<fi", by[(lt.T_XMTO if k == 0 else lt.T_XOBJ, i)], 94) for k, i in enumerate(ids)]
+            self.assertEqual(got, [(z + GROUND, number) for z in (0.5625, 0.375, 0.1875, 0.0)] + [(0.0, number)] * 3)
+            self.assertEqual([om["table"][i - 1] - 0x30000 for i in ids], [1004, 1000, 1000, 1004, 1000, 1000, 1000])
 
     def test_past_the_templates_dead_groups(self):
         res, _ = with_steps(22, 15, 4, (20, 14, 22, 18))
@@ -184,7 +210,19 @@ class Steps(unittest.TestCase):
         def model(res):
             p = next(p for p in res if p[0] == lt.T_OBJECT and b"railingend" in p[4])
             p[4] = p[4].replace(b"railingend", b"railingtop")
-        for change in (moved, lost, floored, model):
+        def record(at, kind, value):
+            def change(res):
+                p = max((p for p in res if p[0] == lt.T_XMTO), key=lambda p: p[2])
+                p[4] = p[4][:at] + struct.pack(kind, value) + p[4][at + 4:]
+            change.__name__ = "record at %d" % at
+            return change
+
+        def asleep(res):
+            p = next(p for p in res if p[0] == lt.T_OBJM and p[2] == 1)
+            om = lt.read_objm(p[4])
+            om["table"][max(i for i, _ in om["pairs"]) - 1] = lt.NEW_SLOT
+            p[4] = lt.objm_bytes(om)
+        for change in (moved, lost, floored, model, record(94, "<f", 0.5625), record(98, "<i", 0), asleep):
             with self.subTest(change=change.__name__):
                 self.refused(change, "porch steps")
 
