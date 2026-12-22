@@ -49,7 +49,7 @@ STAIRS_IN_GAME = True   # (switched on in 8.44: on 22 Dec, a Sim went up, down a
 FOUNDATIONS_IN_GAME = True
 LOT_MOST_STEPS = 20
 LOT_MOST_THINGS = 200
-LOT_THING_KEY = re.compile(r"([A-Za-z0-9]{1,12})/(\d{8})/(\d{1,5})")   # (pack folder / bin lot number / its set's lead)
+LOT_THING_KEY = re.compile(r"([A-Za-z0-9]{1,12})/(\d{8})/(\d{1,5})|made/[0-9a-f]{8}")   # (pack folder / bin lot number / its set's lead; or one made here, by its GUID)
 LOT_THING_SKIP = re.compile(r"(staircase|socialdistancemarker|newspaper|chimney|nullmodel|plumbob|mailbox|placeholder|fence|pool|column)")
 # (22 Dec 2026) a lot's value from what's on it (lottotals): switched on after the 22 Dec 2026 sitting: three made
 # houses cost to the § what the Lot maker said to move into, and a thing on one sold for its price.

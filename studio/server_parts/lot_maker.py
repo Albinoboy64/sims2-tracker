@@ -13,7 +13,7 @@ def lots_things(h, sc, qs):
         raise Bad("bad request") from None
     _lot_ask({"kind": one("kind"), "width": w, "depth": d})
     try:
-        _, install, _, temps = _lot_place(h, sc, one("hood"))
+        _, install, made, temps = _lot_place(h, sc, one("hood"))
     except Bad as e:
         return {"error": "Couldn't list the things: %s." % e}
     path = temps.get((one("kind"), w, d))
@@ -25,8 +25,8 @@ def lots_things(h, sc, qs):
     except (OSError, ValueError, lotthings.Bad) as e:
         return {"error": "Couldn't list the things: the game's lot template couldn't be read (%s)." % e}
     seen, rows = set(), []
-    offered = _lot_offers(install)
-    known = _object_catalogue(install, {o["guid"] for o in offered.values()})
+    offered = _lot_things_offered(install, made)
+    known = _lot_things_known(install, offered, offered)
     for key, o in sorted(offered.items(), key=lambda r: (not lotthings.fits(r[1]["version"], own), r[0])):   # (one that needs no newer lot first)
         if lotthings.fits(o["version"], version) and (o["kind"], o["guid"]) not in seen:
             seen.add((o["kind"], o["guid"]))
@@ -328,7 +328,10 @@ def _lot_build(h, sc, body, doing, for_game=False):
             why = _mansard_tops(roofs, floors, lev)
             if why:
                 return {"error": "Couldn't %s: %s." % (doing, why)}
-            offered = _lot_offers(install) if plan.get("things") else {}
+            offered = _lot_things_offered(install, made) if plan.get("things") else {}
+            mine_too = sorted({offered[x[0]]["file"] for x in plan.get("things", []) if offered.get(x[0], {}).get("made")})
+            if mine_too and for_game and not MADE_THINGS_ON_LOTS:
+                return {"error": "Couldn't %s: lots with tables or decor you've made go in the game only after they've been tested in it." % doing}
             base_parts = parts   # (8.46: brought up to the newest version only when something on it needs that)
             if any(x[0] in offered and not lotthings.fits(offered[x[0]]["version"], _lot_version(parts)) for x in plan.get("things", [])):
                 if for_game and not NEWEST_THINGS_IN_GAME:
@@ -358,8 +361,8 @@ def _lot_build(h, sc, body, doing, for_game=False):
                                      foundation=lotfoundation.BRICK if base == "brick" else base,
                                      flat=[p for s in sets for flight in lotsteps.set_tiles(s["x"], s["y"], s["direction"]) for p in flight[1:]])
             level_of = lambda x: x[4] + 1 if lot["raised"] and (x[4] or (x[1], x[2]) in lot["raised"]) else x[4]
-            lot["uneven"], lot["made_files"] = uneven, mine
-            known = _object_catalogue(install, {offered[x[0]]["guid"] for x in plan.get("things", []) if x[0] in offered}) if TOTALS_IN_GAME or not for_game else {}
+            lot["uneven"], lot["made_files"] = uneven, mine + mine_too
+            known = _lot_things_known(install, offered, {x[0] for x in plan.get("things", [])}) if TOTALS_IN_GAME or not for_game else {}
             sums = {False: 0, True: 0}   # (8.45: furnishings, and what stays with the house)
             if plan.get("things"):   # (stage 4: copied from the game's own bin lots, lotthings.place_things)
                 sources, want = {}, []
@@ -367,9 +370,10 @@ def _lot_build(h, sc, body, doing, for_game=False):
                     o = offered.get(x[0])
                     if not o:
                         return {"error": "Couldn't %s: a thing on it isn't in your game's own lots." % doing}
-                    if o["path"] not in sources:
-                        sources[o["path"]] = _lot_bin_parts(o["path"])
-                    want.append({"src": sources[o["path"]], "lead": o["lead"], "x": x[1], "y": x[2], "direction": x[3], "level": level_of(x)})
+                    src = x[0] if o.get("made") else o["path"]
+                    if src not in sources:
+                        sources[src] = _lot_thing_parts(o)
+                    want.append({"src": sources[src], "lead": o["lead"], "x": x[1], "y": x[2], "direction": x[3], "level": level_of(x)})
                     if TOTALS_IN_GAME or not for_game:
                         k = known.get(o["guid"], {"cost": 0, "fixture": False})   # (one the catalogue doesn't have is worth nothing)
                         want[-1]["value"] = lottotals.value(k["cost"])

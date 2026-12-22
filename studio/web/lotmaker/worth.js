@@ -6,7 +6,7 @@
   function thingGroups() {
     const out = THING_KINDS.slice(0, -1).map(([k, n]) => [n, L.offer.filter(r => r.kind === k)]), rest = new Map();
     for (const r of L.offer.filter(x => x.kind === "thing")) { const g = r.group || "Things"; if (!rest.has(g)) rest.set(g, []); rest.get(g).push(r); }
-    return [...out, ...[...rest].sort((a, b) => (a[0] === "Things") - (b[0] === "Things") || a[0].localeCompare(b[0]))].map(([n, rows]) => [n, [...rows].sort((a, b) => a.name.localeCompare(b.name))]);
+    return [...out, ...[...rest].sort((a, b) => (b[0] === "Made by you") - (a[0] === "Made by you") || (a[0] === "Things") - (b[0] === "Things") || a[0].localeCompare(b[0]))].map(([n, rows]) => [n, [...rows].sort((a, b) => a.name.localeCompare(b.name))]);
   }
   function coverList(rows, now) {   // (your own made walls and floors first, in a group of their own)
     const opts = list => list.map(r => `<option value="${r.guid}"${r.guid === now ? " selected" : ""}>${esc(r.name)}</option>`).join(""), mine = rows.filter(r => r.made);

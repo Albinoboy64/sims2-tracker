@@ -50,10 +50,10 @@ def _lot_made_files(cov, plan):
 
 
 def _lot_pack_files(made, names):
-    """[sims2pack.PackedFile] of made walls and floors to go in a lot's Sims2Pack, so the friend's game has them; Bad, in words, if one has
+    """[sims2pack.PackedFile] of made walls, floors, tables and decor to go in a lot's Sims2Pack, so the friend's game has them; Bad, in words, if one has
     changed or gone."""
     import sims2pack
-    out, rows = [], {r["file"]: r for r in made.manifest()["made"] if r.get("kind") == "covering" and not r.get("undone")}
+    out, rows = [], {r["file"]: r for r in made.manifest()["made"] if r.get("kind") in ("covering", "table", "decor") and not r.get("undone")}
     for n in names:
         try:
             with open(os.path.join(made.folder, n), "rb") as f:
