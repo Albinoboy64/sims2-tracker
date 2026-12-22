@@ -1,6 +1,15 @@
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["8.44", ["The Timeline shows when a household moves house, or into or out of the Family Bin.",
+            "Phone view answers only on the home network you choose, and waits by itself anywhere else. If it was on, Settings may ask once which network is home.",
+            "Lot maker: straight stairs. Place them under Things to join the ground floor to upstairs, and they go in the game with the lot.",
+            "Photo Sims go into the game wearing your custom eye colours, make-up, eyebrows, facial hair and Downloads skin tones. Anything made for another hair colour or skin tone is left off, and Studio says so.",
+            "Make for the game keeps half-finished tables, decor and hairstyles too, under Carry on.",
+            "Drafts with your own picture or painting come back with it. It was being left out.",
+            "Put it back works for everything Studio makes, photo Sims, songs and lots included.",
+            "Houses from the Lot maker show in the neighbourhood view as soon as you place them, instead of bare ground."],
+    []],
   ["8.43", ["In narrower windows, the side bar shows every tool's name in full, and panel subtitles and the status at the top are no longer cut short.",
             "Tidier spacing: household headings in the table, search boxes, Rotation's Save as a picture, Scene's settings and the Lot maker's tools.",
             "Lot maker: a new lot starts clean, without the last lot's name, floor plan picture or Undo steps, and one lot can no longer be kept over another or kept twice.",

@@ -9,16 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.43 (22 Dec 2026).
-
-- The Timeline shows when a household moves house, or into or out of the Family Bin.
-- Phone view answers only on the home network you choose, and waits by itself anywhere else. If it was on, Settings may ask once which network is home.
-- Lot maker: straight stairs. Place them under Things to join the ground floor to upstairs, and they go in the game with the lot.
-- Photo Sims go into the game wearing your custom eye colours, make-up, eyebrows, facial hair and Downloads skin tones. Anything made for another hair colour or skin tone is left off, and Studio says so.
-- Make for the game keeps half-finished tables, decor and hairstyles too, under Carry on.
-- Drafts with your own picture or painting come back with it. It was being left out.
-- Put it back works for everything Studio makes, photo Sims, songs and lots included.
-- Houses from the Lot maker show in the neighbourhood view as soon as you place them, instead of bare ground.
+Everything waiting here went out in 7.84 to 8.44 (22 Dec 2026).
 
 ## Built 22 Dec 2026, waiting for something from the owner
 
