@@ -36,6 +36,7 @@ import zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ZIP = os.path.join(ROOT, "dist", "Sims 2 Tracker.zip")
 FILE_LIST = os.path.join(ROOT, "dist", "Sims 2 Tracker files.json")   # (phase 5 step 8) for updates of changed files only
+SIGNATURE = os.path.join(ROOT, "dist", "Sims 2 Tracker signature.json")   # (8.45: signing.py, once the tracker has a key)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import build_portable  # noqa: E402
 sys.path.insert(0, ROOT)
@@ -285,10 +286,17 @@ def main():
     if listing.get("zip_sha256") != digest or listing.get("version") != ver:
         sys.exit("The file list beside the zip isn't this zip's. Nothing was pushed or published.")
     list_digest = hashlib.sha256(list_raw).hexdigest()
+    import signkey
+    signature, signed = signkey.release_signature(ver, digest, list_digest), []   # (8.45: before the push, so a missing key stops it here)
+    if signature:
+        with open(SIGNATURE, "wb") as f:
+            f.write(signature)
+        signed = [f"{SIGNATURE}#Sims-2-Tracker-signature.json"]
+        print("signed")
     run("git", "push", "-q", "origin", "main")
     print("pushed main")
     head = run("git", "rev-parse", "HEAD").stdout.strip()
-    run("gh", "release", "create", tag, f"{ZIP}#Sims-2-Tracker.zip", f"{FILE_LIST}#Sims-2-Tracker-files.json", "--notes", notes,
+    run("gh", "release", "create", tag, f"{ZIP}#Sims-2-Tracker.zip", f"{FILE_LIST}#Sims-2-Tracker-files.json", *signed, "--notes", notes,
         "--draft", "--target", head)
     rel, got, got_list = None, "", ""
     for _ in range(15):   # GitHub works the digest out a moment after the upload
@@ -305,6 +313,9 @@ def main():
     if got_list != "sha256:" + list_digest:
         sys.exit(f"The draft release's file list doesn't match the one built here ({got_list or 'no digest'}). "
                  f"Nothing was published. Delete the draft (gh release delete {tag}) and run this again.")
+    if signature and not any(re.fullmatch(r"sims[ ._-]2[ ._-]tracker[ ._-]signature\.json", a["name"].lower())
+                             and a.get("digest") == "sha256:" + hashlib.sha256(signature).hexdigest() for a in rel.get("assets", [])):
+        sys.exit(f"The draft release's signature isn't the one made here. Nothing was published. Delete the draft (gh release delete {tag}) and run this again.")
     pub = json.loads(run("gh", "api", "-X", "PATCH", f"repos/{{owner}}/{{repo}}/releases/{rel['id']}", "-F", "draft=false").stdout)
     print(f"released {tag}: {pub.get('html_url')} (GitHub's copy matches, sha256:{digest[:16]}...)")
     for line in build_portable.RETRIED:

@@ -16,14 +16,29 @@ Everything waiting here went out in 7.84 to 8.43 (22 Dec 2026).
 - Lot maker: straight stairs. Place them under Things to join the ground floor to upstairs, and they go in the game with the lot.
 - Photo Sims go into the game wearing your custom eye colours, make-up, eyebrows, facial hair and Downloads skin tones. Anything made for another hair colour or skin tone is left off, and Studio says so.
 
+## Built 22 Dec 2026, waiting for something from the owner
+
+- **Made houses seen from the neighbourhood** (`MODEL_IN_GAME`, `studio/lotmodel.py`): off until a sitting on the Legacy copy. A
+  made lot gets a distance model in the game's own form: on the two played copies of our own houses the walls and roofs come out
+  corner for corner the game's (32 of 32 and 6 of 6), and the shape, materials and picture headers byte for byte. Sitting: a
+  two-storey house with a door, windows and a hipped and a gable roof placed from the bin shows as that house from the
+  neighbourhood; so does a second one beside it (their names differ); move in, play, save, leave: still there; build a wall in Build
+  mode, save, leave: the game's own model takes over; no errors in Logs. Then switch it on, add a What's new line, and take the
+  bare-ground sentence out of README's "Building in the Lot maker" and 56 out of OUTSTANDING. Not drawn: things on the lot, and
+  windows wider than a tile show as one tile.
+- **Signed updates** (`signing.py`, `tools/signkey.py`): off until there's a key (`signing.PUBLIC_KEYS` is empty, so the updater works
+  as before). The owner's part: say yes to making the key and pick where the spare copy goes (a USB stick, not this PC). Then
+  `py tools\signkey.py make <that folder>`, the public key into `PUBLIC_KEYS`, a What's new line, and README's words on updates.
+  From then on release.py signs each release and stops before the push if it can't. The first signed version still reaches players
+  through the unsigned updater; every one after it is checked. If both copies of the key are lost, players must fetch the next version by hand.
+
 ## Tested on the Legacy copy, 22 Dec 2026 (stairs and custom looks, both on for 8.44)
 
 - **Straight stairs in the Lot maker** (`STAIRS_IN_GAME`): two homes with stairs listed in the lot bin; "Stairs two" placed
   in Strangetown, whole, with the floor open above. A one-Sim family moved in; the Sim went up, down, and up again after a
   reload; saved with them upstairs, downstairs and outside with no hang and nothing new in the logs. Only one of the four
   directions was placed. The lot drew as bare ground in the neighbourhood view after play: the played, saved file
-  still held the empty template's distance model (its GMDC 1,247 bytes; the game's own Strangetown lots 13,691 up), as
-  every made lot does. To do: write a model for the house, or find what makes the game draw one afresh.
+  still held the empty template's distance model, as every made lot does until something is built on it in the game (above).
   Not built: modular stairs, foundations, a second storey up. The Lot maker's 3D view draws no things, stairs included.
 - **Custom colours and make-up on photo Sims** (`cc_check.CUSTOM_LOOKS`): a man, a woman and an elder in SleepyTabby's Imperfection
   Ebony with violet eyes, lipstick and eyeshadow loaded right in Create-a-Sim; the man moved in, saved and reloaded the same.

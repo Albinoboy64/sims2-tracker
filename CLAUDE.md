@@ -180,6 +180,10 @@ heading.
   (`stair_spots`; the server drops those tiles, the plan keeps them). The checker reads it on its own terms
   (`_stairs_right`). Into the game while `STAIRS_IN_GAME` is on (on since its Legacy test, 22 Dec
   2026).
+- **A made lot's distance model** (8.45, `studio/lotmodel.py`): what the neighbourhood view shows, a GMDC, GMND, SHPE, CRES, TXMTs
+  and TXTRs in the exact form the game writes for its own lots, in place of the template's flat one: the one exception to
+  "refuses any other part". `lotmodel.strip` works the mesh out again from the lot's own walls, roofs and heights and wants
+  the same bytes; pictures must be plain 128 x 128. No code. Off (`MODEL_IN_GAME`) until its sitting.
 - **Custom looks on photo Sims** (8.44, the owner's yes on 22 Dec 2026 to OUTSTANDING item 25): with
   `cc_check.CUSTOM_LOOKS` on, a saved Sim may wear a face layer or skin tone from Downloads, only when that very
   texture (type, group and both IDs) is there. An overlay made for a hair colour or skin tone goes in only on a Sim who
@@ -341,6 +345,9 @@ heading.
    percentage where the tracker can tell, via `App.progress` and `withProgress` for slow requests).
 2. Commit as `git -c user.email=358524009+Albinoboy64@users.noreply.github.com -c user.name=Albinoboy64 commit`,
    the message ending with the `Co-Authored-By` line. Never put the owner's real email anywhere.
+   Once `signing.PUBLIC_KEYS` lists a key, release.py also signs each release (`tools\signkey.py`; the secret half stays in the
+   owner's Windows account and on the spare copy they keep: never print, copy, commit or send it, and never make a new one
+   without their yes).
 3. `py tools\release.py --bump` (or `--notes "What's new, in plain words."` for a version already raised by hand)
    sets this clone's commit name and email, brings in GitHub's newer commits (replaying this clone's own on top; a
    clash stops it with nothing changed), and with `--bump` raises VERSION by one, moves PARKED's waiting What's new

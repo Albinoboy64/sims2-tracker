@@ -25,6 +25,7 @@ import zlib
 from urllib.parse import urlparse
 
 import safefile
+import signing
 
 REPO = "Albinoboy64/sims2-tracker"
 REPO_URL = f"https://github.com/{REPO}"
@@ -168,6 +169,8 @@ class Updater:
                               page=rel.get("html_url") or RELEASES_URL, asset=asset, digest=digest, error=None,
                               list_asset=lst.get("browser_download_url") if lst else None,
                               list_digest=lst.get("digest") if lst else None,
+                              signature=next((a.get("browser_download_url") for a in rel.get("assets") or []
+                                              if re.fullmatch(r"sims[ ._-]2[ ._-]tracker[ ._-]signature\.json", str(a.get("name", "")).lower())), None),
                               available=bool(tag) and version_tuple(tag) > version_tuple(self.version))
         except Exception as e:  # noqa: BLE001
             self.state.update(checked=time.time(), error="Couldn't reach GitHub to check for updates. Are you online?")
@@ -283,11 +286,22 @@ class Updater:
             # What this install uses, fixed now: a check finishing meanwhile can't change it halfway.
             asset, want, latest = self.state.get("asset"), self.state.get("digest"), self.state.get("latest")
             list_asset, list_digest = self.state.get("list_asset"), self.state.get("list_digest")
+            signature = self.state.get("signature")
         try:
             want = str(want or "")
             if not re.fullmatch(r"sha256:[0-9a-fA-F]{64}", want):
                 log.warning("GitHub gave no checksum for the update, so it wasn't installed")
                 return False, "GitHub didn't say what the download should contain, so it wasn't installed. Try again later."
+            if signing.PUBLIC_KEYS:   # (8.45: before anything is downloaded; the checksums it signs are the ones used below)
+                try:
+                    signed = self._signed(signature, latest, want, list_digest)
+                except OSError as e:
+                    log.info("Update: the signature couldn't be downloaded (%s)", e)
+                    return False, "Couldn't download the update's signature, so it wasn't installed. Try again later."
+                if not signed:
+                    log.warning("Update %s isn't signed with the tracker's own key, so it wasn't installed", latest)
+                    return False, ("This update isn't signed by the tracker's maker, so it wasn't installed. Your copy is "
+                                   "fine as it is. Don't download this version by hand either.")
             got = None
             if list_asset:
                 try:
@@ -311,6 +325,18 @@ class Updater:
         finally:
             shutil.rmtree(os.path.join(os.path.dirname(self.app_dir), "app.new"), ignore_errors=True)
             self.state["busy"] = False
+
+    def _signed(self, url, latest, want, list_digest):
+        """Whether the release's signature file signs this version, zip and file list (signing.check)."""
+        if not self._trusted(url):
+            return False
+        try:
+            with self._open_checked(url) as r:
+                raw = r.read(signing.MAX_FILE + 1)
+        except (_NotThisWay, _Elsewhere):
+            return False
+        listed = str(list_digest or "").lower()
+        return len(raw) <= signing.MAX_FILE and signing.check(raw, str(latest), want[7:].lower(), listed[7:] if listed.startswith("sha256:") else None)
 
     def _open_checked(self, url, accept="application/octet-stream", headers=None):
         r = self._get(url, accept=accept, headers=headers) if headers else self._get(url, accept=accept)
