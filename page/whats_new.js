@@ -1,6 +1,16 @@
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["8.45", ["Lot maker: put a house on a foundation, with a porch and steps up to it. Choose Foundation under Build with.",
+            "Lot maker: up to three storeys above the ground floor, with stairs between them, and shed roofs.",
+            "Lot maker: use walls and floors you've made; they're packed with the lot's Sims2Pack.",
+            "Lot maker: a made house now costs a family what it's worth. Before, they paid for the land alone. The price shows as you build.",
+            "Lot maker: things are listed by their Buy mode names, groups and prices.",
+            "Videos: play a clip slower or faster, show two clips side by side or one small in a corner, and change the volume within a clip or a song.",
+            "Videos: find a song's beat and put the cuts on it, and move several clips, titles or sounds together.",
+            "Make for the game: every card has a picture now, not only hair and clothes.",
+            "Lot maker: windows and doors upstairs can go where there's a floor on only one side of the wall, as in the game's own houses."],
+    []],
   ["8.44", ["The Timeline shows when a household moves house, or into or out of the Family Bin.",
             "Phone view answers only on the home network you choose, and waits by itself anywhere else. If it was on, Settings may ask once which network is home.",
             "Lot maker: straight stairs. Place them under Things to join the ground floor to upstairs, and they go in the game with the lot.",
