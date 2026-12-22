@@ -440,7 +440,7 @@
         + k.hintMore("Choose the song's video. Then click each dancer once, and Studio finds them in every shot.",
         "A whole song takes a long time to copy, often most of an hour, and it's kept as it goes, so you can stop and carry on later. Only the last three music videos are kept. The video never leaves this PC.")
       + `<div class="sc-tools"><button type="button" class="btn small primary" id="mvFile">Choose the song's video…</button></div>`
-      + `<input type="file" id="mvFileIn" accept="video/mp4, video/webm, .mp4, .webm" hidden>`
+      + `<input type="file" id="mvFileIn" accept="video/mp4, video/webm, .mp4, .webm, .mov, .m4v, .avi, .wmv, .mkv" hidden>`
       + (kept.length ? `<h4>Carry on</h4><ul class="sc-list">${kept.map(r => `<li><span>${esc(r.name || "A music video")}${r.file ? " (made)" : r.parts ? ` (${r.parts} pieces of movement kept)` : ""}</span>`
         + `<button type="button" class="btn small" data-mv-open="${esc(r.id)}">${r.file ? "Open" : "Carry on"}</button><button type="button" class="btn small" data-mv-del="${esc(r.id)}" title="Move it to the tracker's removed folder">Remove</button></li>`).join("")}</ul>` : ""));
     if (!b) return;
@@ -461,7 +461,9 @@
   // ---- 1. the song
   async function newSong(file) {
     const k = K();
-    if (!/\.(mp4|webm)$/i.test(file.name) && !/^video\/(mp4|webm)/.test(file.type)) { toast("Couldn't use that file: it isn't an MP4 or WebM video. Try another.", true); return false; }
+    // (8.47) one this window can't read: Windows can make a copy it can
+    const convert = async why2 => { const g = await window.StudioConvert?.offer(file, `${file.name} can't be used as it is: ${why2}.`); return g ? newSong(g) : false; };
+    if (!/\.(mp4|webm)$/i.test(file.name) && !/^video\/(mp4|webm)/.test(file.type)) { if (window.StudioConvert?.could(file)) return convert("it isn't an MP4 or WebM video"); toast("Couldn't use that file: it isn't an MP4 or WebM video. Try another.", true); return false; }
     const url = URL.createObjectURL(file), v = document.createElement("video");
     v.muted = true; v.preload = "metadata"; v.src = url;
     let dur = await new Promise(ok => { v.onloadedmetadata = () => ok(v.duration); v.onerror = () => ok(0); });
@@ -470,7 +472,7 @@
     }
     const vw = v.videoWidth, vh = v.videoHeight;
     v.removeAttribute("src"); v.load();
-    if (!dur || !vw) { URL.revokeObjectURL(url); toast("Couldn't open that video: its picture couldn't be read. Try it saved as an MP4 (H.264).", true); return false; }
+    if (!dur || !vw) { URL.revokeObjectURL(url); if (window.StudioConvert?.could(file)) return convert("its picture couldn't be read"); toast("Couldn't open that video: its picture couldn't be read. Try it saved as an MP4 (H.264).", true); return false; }
     if (dur > MAX_SECONDS + 1) { URL.revokeObjectURL(url); toast("Couldn't use that video: it's over 5 minutes long. Try a shorter one.", true); return false; }
     // (8.35) a fourth one sets the oldest aside: asked first, naming it (it went quietly)
     const aside = await api("/api/studio/mv/list").then(r => (r.videos || []).filter(x => x.aside)).catch(() => []);

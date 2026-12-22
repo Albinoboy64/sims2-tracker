@@ -316,7 +316,7 @@
       + `<div class="sc-mvlink">${field("Or a link to a video file", `<input type="url" id="scCpUrl" maxlength="2000" placeholder="https://…/dance.mp4">`)}<button type="button" class="btn small" id="scCpGet">Get it</button></div></section>`
       + `<section class="sc-card" aria-labelledby="scCpH2"><h4 id="scCpH2">A whole song: a music video</h4><p class="hint">Each dancer in a song's video, copied onto a Sim here, in this scene's setting; the camera follows the video's shots.</p>`
       + `<div class="sc-tools"><button type="button" class="btn small" id="scCpSong">Choose the song's video…</button></div>`
-      + `<input type="file" id="scCpSongIn" accept="video/mp4, video/webm, .mp4, .webm" hidden>`
+      + `<input type="file" id="scCpSongIn" accept="video/mp4, video/webm, .mp4, .webm, .mov, .m4v, .avi, .wmv, .mkv" hidden>`
       + `<p class="hint">It often takes most of an hour, and you can stop and carry on later.</p></section></div>`
       + (kept.length ? `<h4>Carry on</h4><ul class="sc-list">${kept.map(r => `<li class="sc-row"><div><b>${esc(r.name || "A music video")}</b><small>${r.file ? "Made" : r.parts ? `${r.parts} pieces of movement kept` : "Started"}</small></div>`
         + `<button type="button" class="btn small" data-sc-cp-open="${esc(r.id)}">${r.file ? "Open" : "Carry on"}</button><button type="button" class="btn small" data-sc-cp-del="${esc(r.id)}" title="Move it to the tracker's removed folder">Remove</button></li>`).join("")}</ul>` : "")
@@ -357,7 +357,7 @@
     const people = () => S.actors.map((a, k) => [k, a]).filter(([, a]) => a.sk && !isPet(a));
     dialog("Copy a dance or move from a video",
       `<div class="sc-tools"><button type="button" class="btn small primary" id="scMvFile">Choose a video or photo…</button></div>`
-      + `<input type="file" id="scMvFileIn" accept="video/mp4, video/webm, video/quicktime, .mp4, .webm, .mov, .m4v, image/jpeg, image/png, image/webp, .jpg, .jpeg, .png, .webp" hidden>`
+      + `<input type="file" id="scMvFileIn" accept="video/mp4, video/webm, video/quicktime, .mp4, .webm, .mov, .m4v, image/jpeg, image/png, image/webp, .jpg, .jpeg, .png, .webp, .avi, .wmv, .mkv" hidden>`
       + `<div class="sc-mvlink">${field("Or a link to a video file", `<input type="url" id="scMvUrl" maxlength="2000" placeholder="https://…/dance.mp4">`)}<button type="button" class="btn small" id="scMvGet">Get it</button></div>`
       + hintMore("Choose a video or a photo, or drop one here.", "A photo gives each Sim the pose of the person you choose. Sites such as YouTube don't allow downloading their videos; if you have the video file, choose it. It's only looked at on this PC.")
       + `<div id="scMvBody"></div>`, box => {
@@ -375,7 +375,10 @@
         MV.cutJob = null; cuts = []; cutsDone = false; frames = null; cutSpans = []; cutsFound = false; pins = back?.pins ? back.pins.map(p => ({...p})) : []; pickMode = null;
         body.innerHTML = `<div class="sc-mvview"><video id="scMvVid" muted playsinline controls preload="auto"></video><canvas id="scMvDots" aria-hidden="true"></canvas></div><div id="scMvSet"><p class="hint">Opening the video…</p></div>`;
         const v = body.querySelector("#scMvVid");
-        const cant = why2 => { body.querySelector("#scMvSet").innerHTML = `<p class="err">Couldn't open that video: ${why2}. Try it saved as an MP4 (H.264).</p>`; };
+        const cant = why2 => { body.querySelector("#scMvSet").innerHTML = `<p class="err">Couldn't open that video: ${why2}. ${srcFile && window.StudioConvert?.could(srcFile) ? "Windows can make a copy this window reads.</p>" : "Try it saved as an MP4 (H.264).</p>"}`
+          + (srcFile && window.StudioConvert?.could(srcFile) ? `<button type="button" class="btn small" id="scMvConvert">Convert it…</button>` : "");   // (8.47)
+          const b = body.querySelector("#scMvConvert"), from2 = srcFile;
+          if (b) b.onclick = async () => { const g = await window.StudioConvert.offer(from2, `It can't be opened as it is: ${why2}.`); if (g && mine()) openFile(g); }; };
         v.onerror = () => cant(v.error?.code === 4 ? "its format can't be played here (often HEVC, from a phone)" : "it couldn't be read");
         v.onloadedmetadata = () => {
           if (!v.videoWidth) return cant("its picture couldn't be read, only its sound (often an HEVC video)");

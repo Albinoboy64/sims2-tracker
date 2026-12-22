@@ -38,7 +38,7 @@ FILES = {"shell.js": "text/javascript; charset=utf-8", "scene.js": "text/javascr
          "s3math.js": "text/javascript; charset=utf-8", "s3view.js": "text/javascript; charset=utf-8", "studio.css": "text/css; charset=utf-8",
          "bench.js": "text/javascript; charset=utf-8", "mpworker.js": "text/javascript; charset=utf-8", "musicvideo.js": "text/javascript; charset=utf-8",
          "gamedance.js": "text/javascript; charset=utf-8", "mp4write.js": "text/javascript; charset=utf-8", "videoedit.js": "text/javascript; charset=utf-8", "videomake.js": "text/javascript; charset=utf-8",
-         "maker.js": "text/javascript; charset=utf-8", "makershapes.js": "text/javascript; charset=utf-8", "lotmaker.js": "text/javascript; charset=utf-8", "lotkeep.js": "text/javascript; charset=utf-8", "colourpick.js": "text/javascript; charset=utf-8", "sliders.js": "text/javascript; charset=utf-8",
+         "maker.js": "text/javascript; charset=utf-8", "makershapes.js": "text/javascript; charset=utf-8", "videoconvert.js": "text/javascript; charset=utf-8", "lotmaker.js": "text/javascript; charset=utf-8", "lotkeep.js": "text/javascript; charset=utf-8", "colourpick.js": "text/javascript; charset=utf-8", "sliders.js": "text/javascript; charset=utf-8",
          "face_points_model.json": "application/json", "photo_average_moves.json": "application/json", "makeup.json": "application/json", "accessories.json": "application/json",
          "online_means.json": "application/json"}   # (bench.js: loaded by hand on a scratch tracker only; mpworker.js: 0.35, the pose model in workers)
 
@@ -359,7 +359,7 @@ def pet_expressions(planner):
 # ---- The rest of the server is in studio/server_parts, one file per area (split from this file in 8.30, a straight
 # move of code). Each is run here, in this order, into this module's own namespace, so every name is still
 # studio_server.<name>: the tracker, the tests and their patches see one module, as before.
-SERVER_PARTS = ("lot_reading", "lot_checks", "lot_objects", "moves", "scenes", "photo_likeness", "photo_wear", "into_the_game", "make", "make_cards", "make_worn", "sharing", "object_catalogue", "lot_bin_furniture", "lot_model", "lot_made_coverings", "lot_made_things", "lot_maker", "put_back", "maker_drafts", "shapes", "routes")
+SERVER_PARTS = ("lot_reading", "lot_checks", "lot_objects", "moves", "scenes", "photo_likeness", "photo_wear", "into_the_game", "make", "make_cards", "make_worn", "sharing", "object_catalogue", "lot_bin_furniture", "lot_model", "lot_made_coverings", "lot_made_things", "lot_maker", "put_back", "maker_drafts", "shapes", "convert", "routes")
 for _part_name in SERVER_PARTS:
     _part_path = os.path.join(HERE, "server_parts", _part_name + ".py")
     with open(_part_path, encoding="utf-8") as _part_file:

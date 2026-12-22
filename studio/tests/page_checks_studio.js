@@ -3814,6 +3814,36 @@
         Object.assign(MAP, {hood: null, area: "main", sel: null, geo: {}, story: {}, states: [], idx: 0}); $("#mapSide").innerHTML = "";
       }
     });
+    await check("Studio: (8.47) a video this window can't read, converted by Windows", async () => {
+      await until(() => window.StudioConvert, "the converter's file");
+      const realFetch = window.fetch, realAsk = window.ask, sent = [];
+      let state = {state: "busy", pct: 40, why: ""};
+      const reply = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
+      window.fetch = (u, o, ...a) => {
+        const s = String(u);
+        if (s === "/api/studio/convert") { const b = JSON.parse(o.body); sent.push(b.op); return reply(b.op === "start" ? {id: "ab", at: atob(b.data).length} : b.op === "add" ? {at: b.at + atob(b.data).length} : {ok: true}); }
+        if (s === "/api/studio/convert?id=ab") return reply(state);
+        if (s === "/api/studio/convert/file?id=ab") return Promise.resolve(new Response("new video"));
+        return realFetch(u, o, ...a);
+      };
+      window.ask = async () => true;
+      try {
+        eq([StudioConvert.could({name: "a.MOV"}), StudioConvert.could({name: "a.txt"}), await StudioConvert.offer(new File(["x"], "a.txt"), "")], [true, false, null], "only videos");
+        const going = StudioConvert.offer(new File([new Uint8Array(3e6)], "old.wmv"), "It can't be read.");
+        await until(() => /Converting the video/.test(q(".studio-convert")?.textContent || ""), "how far it's got");
+        state = {state: "done", pct: 100, why: ""};
+        const f = await going;
+        eq([f.name, await f.text(), sent.join(" ")], ["old.mp4", "new video", "start add go stop"], "sent in pieces, the new one taken, and cleared away");
+        ok(!q(".studio-convert"), "its box gone");
+        state = {state: "busy", pct: 10, why: ""}; sent.length = 0;
+        const again = StudioConvert.offer(new File(["x"], "old.wmv"), "");
+        (await until(() => /Converting/.test(q(".studio-convert")?.textContent || "") && q(".studio-convert button"), "a Stop button")).click();
+        eq([await again, sent.at(-1)], [null, "stop"], "stopped");
+        state = {state: "failed", pct: 0, why: "Windows has no reader for its kind of video"};
+        eq(await StudioConvert.offer(new File(["x"], "old.wmv"), ""), null, "one Windows can't read");
+        ok(/Couldn't convert the video: Windows has no reader/.test(document.body.textContent), "and why");
+      } finally { window.fetch = realFetch; window.ask = realAsk; }
+    });
     await check("Studio: (8.47) new shapes of clothes, hair, glasses and jewellery", async () => {
       const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a.buffer)));
       const mesh = {v: b64(new Float32Array([0, 0, 0, 0.3, 0, 0, 0, 0, 1])), t: b64(new Uint32Array([0, 1, 2])), c: b64(new Uint8Array([200, 40, 40]))};

@@ -1381,12 +1381,13 @@
       return;
     }
     if (tab === "files") {   // (1.07) a video from the PC: a phone clip or any MP4 or MOV the page can read
-      body.innerHTML = `<div class="sc-tools ve-pictools"><button type="button" class="btn small primary" id="veFileBtn">A video from this PC…</button><input type="file" id="veFileIn" accept="video/mp4, video/quicktime, .mp4, .m4v, .mov" hidden></div>`
-        + `<p class="hint">MP4 or MOV, up to ${FILE_MB} MB and ${FILE_SECS / 60} minutes. Phone videos work, held either way up.</p><div id="veFileSay" class="ve-filesay" aria-live="polite"></div>`;
+      body.innerHTML = `<div class="sc-tools ve-pictools"><button type="button" class="btn small primary" id="veFileBtn">A video from this PC…</button><input type="file" id="veFileIn" accept="video/mp4, video/quicktime, .mp4, .m4v, .mov, .avi, .wmv, .mkv" hidden></div>`
+        + `<p class="hint">MP4 or MOV, or another kind Windows can convert, up to ${FILE_MB} MB and ${FILE_SECS / 60} minutes. Phone videos work, held either way up.</p><div id="veFileSay" class="ve-filesay" aria-live="polite"></div>`;
       const say = h => { const el = body.querySelector("#veFileSay"); if (el) el.innerHTML = h; };
       body.onclick = e => { if (e.target.closest("#veFileBtn")) body.querySelector("#veFileIn").click(); };
       body.querySelector("#veFileIn").onchange = async e => {
-        const f = e.target.files[0], btn = body.querySelector("#veFileBtn");
+        let f = e.target.files[0];
+        const btn = body.querySelector("#veFileBtn");
         e.target.value = "";
         if (!f) return;
         const name = f.name.replace(/\.[^.]+$/, "").replace(/[\x00-\x1f\x7f]/g, "").slice(0, 120) || "Video";
@@ -1395,7 +1396,12 @@
         try {
           say(loadingHtml(`Reading ${name}`));
           if (!window.StudioVideoMake) await window.StudioScene?.kit?.veLoad?.();   // (Scene loads it with the editor)
-          const vm = window.StudioVideoMake, inf = await vm.fileInfo(f);
+          const vm = window.StudioVideoMake;
+          let inf = await vm.fileInfo(f);
+          if (!inf.ok && window.StudioConvert?.could(f)) {   // (8.47)
+            const g = await window.StudioConvert.offer(f, `${name} can't be added as it is: ${inf.why}.`);
+            if (g) { f = g; inf = await vm.fileInfo(f); }
+          }
           if (!inf.ok) throw new Error(inf.why);
           if (inf.secs > FILE_SECS + 0.5) throw new Error(`it's ${tm(inf.secs)} long, more than ${FILE_SECS / 60} minutes`);
           const room = 600 - P().clips.reduce((n, c) => n + (c.out - c.in), 0);

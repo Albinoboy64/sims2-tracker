@@ -793,3 +793,4 @@ dialog.studio-guide .sg-tour { margin: 0 0 8px; }
 .ve-beat { position: absolute; bottom: 0; width: 1px; height: 45%; background: rgba(255, 255, 255, .55); pointer-events: none; }
 .ve-vary { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; }
 .ve-vary li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px; }
+.studio-convert { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 1000; width: min(420px, 90vw); padding: 12px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-sm); box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }

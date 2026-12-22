@@ -463,6 +463,7 @@
   // Scene and its maths are loaded the first time Scene opens (Faces and Babies never load them)
   let loading = null;
   const script = src => new Promise((ok, fail) => document.head.appendChild(Object.assign(document.createElement("script"), {src, onload: ok, onerror: () => fail(new Error("its files didn't load"))})));
+  script("/studio/videoconvert.js").catch(() => {});   // (8.47: a video this window can't read, converted by Windows)
   script("/studio/sliders.js").then(() => window.StudioSliders.watch(document.body)).catch(() => {});   // (8.37, item 49: a number beside every Studio slider)
   // (0.45) Scene in a window of its own: the tracker's page again, opened as "?studio=1" in a window named for Studio,
   // which opens Scene by itself once the neighbourhood is read and closes when Scene does. From the tracker's window,
