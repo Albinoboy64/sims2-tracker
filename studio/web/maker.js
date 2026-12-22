@@ -25,6 +25,7 @@
     {key: "makeup", title: "Make-up, brows and beards", text: "Lipstick, eyeshadow, eyeliner, blush, eyebrows and facial hair in new colours.", status: "ready"},
     {key: "eyes", title: "Eye colours", text: "Eye colours of your own, which children can inherit.", status: "ready"},
     {key: "accessories", title: "Glasses and jewellery", text: "Glasses, earrings and bracelets in new colours.", status: "ready"},
+    {key: "pets", title: "Pet coats", text: "New coat colours for dogs and cats, for the whole coat or any marking.", status: "ready"},
     {key: "paintings", title: "Paintings", text: "A photo of your own in one of the game's paintings, posters or tapestries.", status: "ready", as: "furniture"},
     {key: "walls", title: "Walls and floors", text: "Wallpapers and floor coverings in new colours or from a picture.", status: "ready"},
     {key: "outdoors", title: "Roofs, fences and ground", text: "Roof coverings, fences and ground paints in new colours or from a picture.", status: "ready", as: "walls"},
@@ -34,7 +35,7 @@
     {key: "shapes", title: "New shapes", text: "Clothes, hair, glasses and jewellery made looser, longer or larger, or reshaped in Blender.", status: "ready"}];
   const STATUS = {ready: ["ready", "Ready"], test: ["test", "Needs a game test"], later: ["no", "Later"]};
   // (Phase 5) the start screen's groups, in the order players look for them; the Lot maker joins Homes in Phase 6
-  const GROUPS = [["A Sim's looks", ["hair", "hairstyles", "makeup", "eyes", "skins", "accessories"]], ["Clothes", ["clothes", "shapes"]],
+  const GROUPS = [["A Sim's looks", ["hair", "hairstyles", "makeup", "eyes", "skins", "accessories", "pets"]], ["Clothes", ["clothes", "shapes"]],
                   ["Homes", ["furniture", "paintings", "walls", "outdoors", "tables", "decor"]], ["Sims and sound", ["sims", "songs"]]];
   const LOOKS = new Set(GROUPS[0][1]);   // (made for a Sim's looks: Use on a photo Sim afterwards, P19)
   const STYLES = [["even", "Even"], ["streaks", "Streaks"], ["ombre", "Ombré"], ["tips", "Tips"]];
@@ -63,7 +64,7 @@
   const $m = s => M.box?.querySelector(s);
   const overlay = () => M.kind === "makeup" || M.kind === "eyes";   // (studio/makeup.py's kinds: face overlays)
   const outdoor = () => M.kind === "walls" && ["roof", "fence", "terrain"].includes(M.plan?.what);   // (8.47)
-  const laidFlat = () => M.kind === "accessories" || M.kind === "skins" || M.kind === "hairstyles" || M.kind === "walls";   // (Phase 4b: shown as their pictures, not worn; Phase 6: walls and floors tiled)
+  const laidFlat = () => M.kind === "accessories" || M.kind === "pets" || M.kind === "skins" || M.kind === "hairstyles" || M.kind === "walls";   // (Phase 4b: shown as their pictures, not worn; Phase 6: walls and floors tiled)
   const hex = c => "#" + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
   const rgb = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16));
   const why = e => errWhy(e) || "the tracker didn't answer";   // (D13: the page's own wording of a reason)
@@ -346,7 +347,7 @@
       + (many ? `<span class="mk-ages" role="group" aria-label="Ages">${c.ages.map(a => `<button type="button" class="chip-btn" data-mk-item="${esc(a.key)}" data-mk-pick="${a.at}" title="Start from the ${esc(a.age)} one">${AGE_WORDS[a.age] || esc(a.age)}</button>`).join("")}</span>` : "")
       + `</li>`;
   }
-  const CARD_KINDS = new Set(["hair", "clothes", "walls", "furniture", "makeup", "eyes", "accessories", "skins", "hairstyles"]);
+  const CARD_KINDS = new Set(["pets", "hair", "clothes", "walls", "furniture", "makeup", "eyes", "accessories", "skins", "hairstyles"]);
   let cardSeen = null;
   function cardPics() {   // (each card's picture asked for once it scrolls into view, four at a time)
     cardSeen?.disconnect();
@@ -535,6 +536,7 @@
     $m("#mkAges").hidden = ages.length < 2;
     $m("#mkHint").textContent = M.paintOn ? "Paint on the picture as the game lays it on. Your strokes go on top of the colours." : `${VIEW_HINT}. Changes show here as you make them.`;
     $m("#mkCv").hidden = M.paintOn; $m("#mkFlat").hidden = !M.paintOn;
+    if (M.kind === "pets" && !M.paintOn) { $m("#mkViews").hidden = $m("#mkAges").hidden = $m("#mkCv").hidden = true; $m("#mkHint").textContent = "The body's fur, laid flat. The face, ears and tail are painted the same way."; }
     if (M.kind === "skins") { $m("#mkViews").hidden = $m("#mkAges").hidden = $m("#mkCv").hidden = true; $m("#mkHint").textContent = "The face and the body, as the game lays them out. Changes show here as you make them."; }
     if (M.kind === "walls" && !M.paintOn) { $m("#mkViews").hidden = $m("#mkAges").hidden = $m("#mkCv").hidden = true; $m("#mkHint").textContent = outdoor() ? `${M.plan.what === "fence" ? "One of the fence's own pictures, laid flat." : "Its picture, three by three."} Changes show here as you make them.` : M.plan.what === "floor" ? "Three tiles by three, as Build mode lays them. Changes show here as you make them." : "Three wall sections side by side, as Build mode lays them. Changes show here as you make them."; }
     if (M.kind === "hairstyles") { $m("#mkViews").hidden = $m("#mkAges").hidden = $m("#mkCv").hidden = true; $m("#mkHint").textContent = "Face on and from the side: the photo's hair (cream), the game's style (blue) and the new one (dark)."; }
@@ -553,6 +555,7 @@
     if (M.kind === "walls") return `In Build mode's ${M.plan.what === "floor" ? "floor coverings" : "wall coverings"}, with the game's own ${esc(M.plan.subsort || "")}.`;
     if (M.kind === "makeup") return `In Create-a-Sim's face choices, it's one more ${esc(M.plan.what)}, listed first with a star.`;
     if (M.kind === "accessories") return `In Create-a-Sim's ${M.plan.what === "glasses" ? "glasses" : "jewellery"}, listed first with a star. Lenses keep the game's colour.`;
+    if (M.kind === "pets") return `In Create-a-Sim's pets, among the coat colours for ${esc(M.plan.from)}, for the coat or any marking.`;
     if (M.kind === "skins") return `In Create-a-Sim's skin tones, marked with a star, for every age.`;
     if (M.kind === "hairstyles") return `In Create-a-Sim's hair, a new style in each of its colours, for the age it's made for.`;
     if (M.kind === "eyes") return `In Create-a-Sim's eye colours, marked with a star. Children can inherit it: ${M.plan.genetic === 1 ? "like dark brown, it shows over weaker colours" : "like green, it gives way to stronger colours"}.`;
@@ -1682,7 +1685,7 @@
   // What's being made is kept as it's made (<data>/studio/drafts, studio_server.MakerDrafts), so closing the window,
   // All kinds or the tracker loses nothing: Carry on, on the start screen, opens it again. A draft never goes into the
   // game itself (Put in the game makes it again from the game's files).
-  const DRAFTABLE = new Set(["hair", "clothes", "furniture", "makeup", "eyes", "accessories", "skins", "walls", "hairstyles"]);
+  const DRAFTABLE = new Set(["pets", "hair", "clothes", "furniture", "makeup", "eyes", "accessories", "skins", "walls", "hairstyles"]);
   // (8.44) tables and decor: their form, what's marked on the photo, and the photo
   const FORMS = {tables: () => M.tb, decor: () => M.dc};
   const FORM_KEYS = {tables: ["kind", "width", "depth", "top", "leg", "base", "price", "top_finish", "frame_finish", "desc"],

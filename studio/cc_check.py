@@ -66,7 +66,7 @@ WAITING_WHAT = {T["XMOL"]: "a colour of glasses or jewellery", T["SKIN"]: "a ski
 # overlay kinds (MAKEUP_KINDS' "what", to the refusal's reason) the checker reads strictly but MadeFolder.save still
 # refuses (eye colours, genes passed on to children, were held here until their game test and the owner's yes to
 # rule C, both on 12 Dec 2026)
-AWAITING_OVERLAYS = {}
+AWAITING_OVERLAYS = {"pet coat": "pet coats go into the game only after they've been tested in it"}   # (8.47: until a sitting has seen one on a pet)
 BEHAVIOUR = set(ccscan.BEHAVIOUR) - {T["STR#"]}
 WATCHED = MADE | NOT_YET | {T["OBJD"], T["DIR"], T["COLL"], T["IMG"]}   # kinds whose keys a World keeps (0.77: the game's
 # catalogue collections, which a catalogue entry names but the tracker never makes; stage 2: the game's catalogue
@@ -932,6 +932,9 @@ def check_xtol(props, raw, entries, g, i, mine):
     each value one the game's items of that kind use, no creator, and a list of parts (the same ID) naming only one
     material of this package's own, as often as the game's do, with materialkeyidx inside it."""
     what = WHAT[T["XTOL"]]
+    if props.get("species") in (6, 8):   # (8.47: a dog's or cat's)
+        from studio import cc_pets
+        return cc_pets.check_overlay(props, raw, entries, g, i, mine)
     if set(props) != XTOL_FIELDS:
         raise Bad(f"The {what} doesn't have the fields the game's own have.")
     p = props
@@ -1688,6 +1691,9 @@ def _check(raw, world, rep):
     for k, props in parsed.items():
         if k[0] == T["GZPS"] and tones:
             check_skin_part(props, tones)
+    if any(k[0] == T["XTOL"] and p.get("species") != 1 for k, p in parsed.items()):
+        from studio import cc_pets
+        cc_pets.check_package(parsed, mine)
     if covers and (len(covers) > 1 or len(mine) != 4):
         raise Bad("A wall or floor's package holds something more than its entry, text list, material and texture.")
     if any(k[0] == T["IMG"] for k in mine) and not tones:

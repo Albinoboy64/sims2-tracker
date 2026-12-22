@@ -111,9 +111,9 @@ def recolour_out_of_game(h, sc, body):
 # One screen for everything Studio makes for the game (docs/CONTENT_MAKER_PROPOSAL.md, studio/web/maker.js): hair and
 # clothes colours (recolour.py) and furniture colours (furniture.py), each painted by a recipe (paint.py), shown on a
 # stand-in Sim or the piece itself, checked and put in the game through MadeFolder.save as the 0.77 recolours are.
-MAKE_KINDS = ("hair", "clothes", "furniture", "makeup", "eyes", "accessories", "skins", "hairstyles", "walls")
+MAKE_KINDS = ("hair", "clothes", "furniture", "makeup", "eyes", "accessories", "skins", "hairstyles", "walls", "pets")
 SHARED_TRIES = 9   # (phase 4.3: names a shared made item may try before it gives up rather than clash)
-MADE_KINDS = ("recolour", "furniture", "makeup", "eyes", "skin", "hairstyle", "covering", "table", "decor", "accessories", "clothes")   # (the records the made list shows and its Undo takes)
+MADE_KINDS = ("recolour", "furniture", "makeup", "eyes", "skin", "hairstyle", "covering", "table", "decor", "accessories", "clothes", "petcoat")   # (the records the made list shows and its Undo takes)
 ACCESSORIES_IN_GAME = True   # (Phase 4b: glasses and jewellery colours; switched on in 8.06 after the Legacy copy tests
 #                              of 16 Dec 2026: made glasses and a made earring listed first with a star and worn right)
 SKINS_IN_GAME = True   # (Phase 4b group 3: skin tones; on in 8.11 after the Legacy copy sittings of 17-18 Dec 2026, where
@@ -134,6 +134,7 @@ COVERINGS_IN_GAME = True   # (Phase 6 extra: walls and floors; switched on in 8.
 OUTDOORS_IN_GAME = False   # (8.47: roof coverings, fences and ground paints, on after a sitting; cc_check.AWAITING_GAME_TEST holds them too)
 OUTDOORS = {"roof": "roof covering", "fence": "fence", "terrain": "ground paint"}   # (coverings.kind_of, in words)
 COVER_KEY = re.compile(r"[0-9a-f]{8}")   # (a game wall or floor to start from: its catalogue GUID)
+PETS_IN_GAME = False   # (8.47: dogs' and cats' coat colours, on after a sitting; cc_check.AWAITING_OVERLAYS holds them too)
 FURNITURE_IN_GAME = True   # (furniture colours: their in-game test passed on 12 Dec 2026, a checked club sofa in Buy mode)
 MAKEUP_IN_GAME = True      # (stage 2: make-up, brows and facial hair passed their in-game test on 12 Dec 2026, listed in
 #                            Create-a-Sim and drawn right; switched on at the owner's yes)
@@ -300,11 +301,24 @@ designer retro hip more even shell beaded beads watch cuff band gem gems pearl p
 gem tortoiseshell tortoise jade ruby diamond lens lenses""".split()), key=len, reverse=True)
 
 
+def _pet_source(planner, install):
+    """petcoats.GameSource for this install, kept as _makeup_source keeps its own."""
+    from studio import petcoats, savedsim
+    with _lock:
+        got = getattr(planner, "_s2t_pets", None)
+        if got and got[0] is planner.install.idx and got[1] == install:
+            return got[2]
+    src = petcoats.GameSource(install, planner.tex, savedsim.bins_files(install))
+    with _lock:
+        planner._s2t_pets = (planner.install.idx, install, src)
+    return src
+
+
 def _accessory_error():
     """(Phase 4b) The errors glasses, jewellery, (group 3) skin tones and (group 4) hairstyles give, for an except
     clause."""
-    from studio import accessories, coverings, hairstyles, skins
-    return (accessories.AccessoryError, skins.SkinError, hairstyles.HairstyleError, coverings.CoveringError)
+    from studio import accessories, coverings, hairstyles, petcoats, skins
+    return (accessories.AccessoryError, skins.SkinError, hairstyles.HairstyleError, coverings.CoveringError, petcoats.PetError)
 
 
 def _hair_source(planner, install):
@@ -648,6 +662,10 @@ def make_items(h, sc, qs):
                 out.append({"key": k, "label": str(props.get("name") or props.get("material")), "who": "", "file": "",
                             "what": OUTDOORS.get(coverings.kind_of(props), coverings.kind_of(props)),
                             "name": str(props.get("material") or props.get("texturetop") or props.get("texturetname") or props.get("rail") or "")})
+        elif kind == "pets":   # (8.47)
+            for k, c in _pet_source(planner, install).coats().items():
+                out.append({"key": k, "label": re.sub(r"^(dk|lt|med|blue)", lambda m: {"dk": "dark ", "lt": "light ", "med": "medium ", "blue": "blue-"}[m.group(1)], c["name"]).capitalize(), "who": c["animal"], "file": "",
+                            "what": "coat for " + c["animal"], "name": c["name"]})
         elif kind == "accessories":   # (Phase 4b: the game's glasses and jewellery)
             from studio import accessories
             for k, (_, props, _) in _accessory_source(planner, install).makeable().items():
@@ -745,6 +763,15 @@ def make_plan(h, sc, body):
         return {"kind": kind, "what": pl["what"], "ages": [], "parts": 1, "tested": OUTDOORS_IN_GAME if pl["what"] in OUTDOORS else COVERINGS_IN_GAME,
                 "flat": pl["what"], "textures": texs, "sizes": pl["sizes"],
                 "cost": pl["cost"], "subsort": pl["subsort"], "from": pl["label"]}
+    if kind == "pets":   # (8.47)
+        from studio import petcoats
+        psrc = _pet_source(planner, install)
+        try:
+            pl = petcoats.plan(psrc, key)
+        except petcoats.PetError as e:
+            return {"error": "Couldn't start from that: %s." % e}
+        return {"kind": kind, "what": "coat", "ages": [], "textures": [{"label": "fur", "tids": [], "size": _size_of(psrc, pl["pictures"][0][4])}],
+                "parts": len(pl["pictures"]), "tested": PETS_IN_GAME, "from": pl["animal"]}
     if kind == "accessories":   # (Phase 4b)
         from studio import accessories
         asrc = _accessory_source(planner, install)
@@ -967,6 +994,9 @@ def make_preview(h, sc, body):
             extra = {"scores": scores} if scores else {}
         elif kind in OVERLAY_KINDS:
             pics, tone = makeup.previews(_makeup_source(planner, install), key, target, size), None
+        elif kind == "pets":
+            from studio import petcoats
+            pics, tone = petcoats.previews(_pet_source(planner, install), key, target, size), None
         elif kind == "accessories":
             from studio import accessories
             pics, tone = accessories.previews(_accessory_source(planner, install), key, target, size)[:1], None
@@ -1041,6 +1071,11 @@ def _make_resources(planner, install, kind, key, target, title, body, small):
         world = body.get("_world")   # (a name that clashes steps to the next free one, as walls and floors do)
         res = skins.make(ssrc, key, colour, title, _skin_genetic(body, ssrc, colour), clash=world.clash if world is not None else None)
         return res, "skin", "skin tone", "the skin tone “%s”" % title
+    if kind == "pets":   # (8.47)
+        from studio import petcoats
+        world = body.get("_world")
+        res = petcoats.make(_pet_source(planner, install), key, target, title, small=small, clash=world.clash if world is not None else None)
+        return res, "petcoat", "pet coat", "the %s “%s”" % (res["what"], title)
     if kind == "accessories":
         res = accessories.make(_accessory_source(planner, install), key, target, title, small=small)
         return res, "accessories", res["what"], "the %s colour “%s”" % (res["what"], title)
@@ -1075,7 +1110,7 @@ def _make_resources(planner, install, kind, key, target, title, body, small):
 def _make_title(body, kind):
     name = body.get("name")
     title = re.sub(r"[^A-Za-z0-9 _-]+", " ", name if isinstance(name, str) else "")
-    return re.sub(r" {2,}", " ", title).strip()[:40].strip() or {"tables": "Table", "shapes": "Shape", "decor": "Decor", "walls": "Wall or floor", "furniture": "Furniture colour", "makeup": "Make-up", "eyes": "Eye colour", "accessories": "Accessory colour", "skins": "Skin tone", "hairstyles": "Hairstyle"}.get(kind, "Recolour")
+    return re.sub(r" {2,}", " ", title).strip()[:40].strip() or {"tables": "Table", "shapes": "Shape", "pets": "Pet coat", "decor": "Decor", "walls": "Wall or floor", "furniture": "Furniture colour", "makeup": "Make-up", "eyes": "Eye colour", "accessories": "Accessory colour", "skins": "Skin tone", "hairstyles": "Hairstyle"}.get(kind, "Recolour")
 
 
 def make_check(h, sc, body):
@@ -1096,7 +1131,7 @@ def make_check(h, sc, body):
     world = _saved_sim_world(install, made.downloads)
     if kind == "walls":
         world.made_fences = _covering_source(planner, install)   # (8.47)
-    if kind in ("walls", "skins", "hairstyles"):
+    if kind in ("walls", "skins", "hairstyles", "pets"):
         body["_world"] = world   # (Phase 6: the GUIDs a made wall or floor mustn't take; free names, other ages' checks)
     try:
         res, rkind, _, _ = _make_resources(planner, install, kind, key, target, _make_title(body, kind), body, small)
@@ -1178,6 +1213,8 @@ def make_into_game(h, sc, body, shared=None):
         return {"error": "Couldn't put it in the game: eye colours aren't switched on in the tracker yet."}
     if kind == "accessories" and not ACCESSORIES_IN_GAME:
         return {"error": "Couldn't put it in the game: glasses and jewellery wait for their test in the game first."}
+    if kind == "pets" and not PETS_IN_GAME:
+        return {"error": "Couldn't put it in the game: pet coats wait for their test in the game first."}
     if kind == "skins" and not SKINS_IN_GAME:
         return {"error": "Couldn't put it in the game: skin tones wait for their test in the game first."}
     if kind == "walls" and not COVERINGS_IN_GAME:
@@ -1199,8 +1236,8 @@ def make_into_game(h, sc, body, shared=None):
     except dbpf_write.Refused as e:
         return {"error": str(e)}
     ages = kind == "hairstyles" and HAIRSTYLE_AGES_IN_GAME
-    world = _saved_sim_world(install, made.downloads) if shared is not None or kind in ("walls", "skins") or ages else None
-    if kind in ("walls", "skins") or ages:
+    world = _saved_sim_world(install, made.downloads) if shared is not None or kind in ("walls", "skins", "pets") or ages else None
+    if kind in ("walls", "skins", "pets") or ages:
         body["_world"] = world
     if kind == "walls":
         world.made_fences = _covering_source(planner, install)

@@ -817,7 +817,7 @@ def _made_switched_on(rec):
         return OUTDOORS_IN_GAME
     return {"recolour": True, "furniture": FURNITURE_IN_GAME, "makeup": MAKEUP_IN_GAME, "eyes": EYES_IN_GAME,
             "skin": SKINS_IN_GAME, "hairstyle": HAIRSTYLES_IN_GAME, "covering": COVERINGS_IN_GAME,
-            "table": MEASURED_IN_GAME, "decor": DECOR_IN_GAME, "accessories": ACCESSORIES_IN_GAME, "clothes": SHAPES_IN_GAME}.get(kind, False)
+            "table": MEASURED_IN_GAME, "decor": DECOR_IN_GAME, "accessories": ACCESSORIES_IN_GAME, "clothes": SHAPES_IN_GAME, "petcoat": PETS_IN_GAME}.get(kind, False)
 
 
 def _made_pack_type(rec, raw):

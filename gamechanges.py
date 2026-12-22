@@ -27,7 +27,7 @@ MADE_UNDO = {"downloads": "/api/studio/recolour/undo", "savedsims": "/api/studio
              "music": "/api/studio/gamesong/undo", "lotcatalog": "/api/studio/lots/undo"}
 MADE_WORDS = {"recolour": "Colour", "furniture": "Furniture colour", "makeup": "Make-up", "eyes": "Eye colour",
               "covering": "Wall or floor", "skin": "Skin tone", "hairstyle": "Hairstyle", "table": "Table",
-              "decor": "Decor", "accessories": "Glasses or jewellery", "clothes": "Clothes"}
+              "decor": "Decor", "accessories": "Glasses or jewellery", "clothes": "Clothes", "petcoat": "Pet coat"}
 VERSION_LINES = ("Put in your game", "Brand-new copy put in your game", "Put back the backup")
 
 

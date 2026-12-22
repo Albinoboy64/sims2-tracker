@@ -450,7 +450,7 @@ PLACES = ("downloads", "savedsims", "music", "lotcatalog")   # where a made file
 LOT_FILE = re.compile(r"cx_(\d{8})\.package", re.I)   # (Phase 6: a bin lot's file name, r12; never cx_Character_...)
 MAX_LOTS = 9999
 MAX_PUT_BACK = 64 * 1024 * 1024   # (8.37: the largest kept copy Put it back reads; the gate refuses more than 16 MB compressed)
-KINDS = ("recolour", "furniture", "makeup", "eyes", "skin", "hairstyle", "covering", "lot", "table", "decor", "accessories", "clothes")    # (0.77) what a made file in Downloads is, where the record says (none:
+KINDS = ("recolour", "furniture", "makeup", "eyes", "skin", "hairstyle", "covering", "lot", "table", "decor", "accessories", "clothes", "petcoat")    # (0.77) what a made file in Downloads is, where the record says (none:
 #   older records; "furniture" from stage 1 of Make for the game, "makeup" and "eyes" from stage 2, "skin" from Phase 4b
 #   group 3, which cc_check holds back until its game test); "table": a made table, Phase 6 stage 5; "decor": decor
 #   from a photo, stage 6; "hairstyle" added 16 Dec 2026 (it was in the made list's kinds but not here); "accessories"

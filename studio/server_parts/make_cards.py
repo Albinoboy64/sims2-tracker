@@ -56,6 +56,13 @@ def _card_texture(planner, install, kind, key):
         if kind in OVERLAY_KINDS:
             src = _makeup_source(planner, install)
             return _cropped(src.texture(makeup.plan(src, key)["texture"], 256))
+        if kind == "pets":   # (8.47)
+            from studio import petcoats
+            src = _pet_source(planner, install)
+            try:
+                return src.texture(petcoats.plan(src, key)["pictures"][0][4], CARD_SIZE)
+            except petcoats.PetError:
+                return None
         if kind == "accessories":
             src = _accessory_source(planner, install)
             mats = accessories.plan(src, key)["materials"]

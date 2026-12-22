@@ -5,7 +5,7 @@
 # here it's only checked to be what the page writes, within its sizes. Deleted ones go to studio/removed, for Undo.
 MAX_DRAFTS = 50
 DRAFT_KEYS = ("kind", "only", "from", "item", "name", "title", "state")
-DRAFT_KINDS = ("hair", "clothes", "furniture", "makeup", "eyes", "accessories", "skins", "walls",
+DRAFT_KINDS = ("hair", "clothes", "furniture", "makeup", "eyes", "accessories", "skins", "walls", "pets",
                "hairstyles", "tables", "decor")   # (8.44: the last three; a table or decor keeps its form, marks and photo)
 DRAFT_LIST_MAX = 1000   # (an outline drawn round a thing, a point a click)
 DRAFT_PICTURE = re.compile(r"data:image/(png|jpeg);base64,[A-Za-z0-9+/]+=*")
