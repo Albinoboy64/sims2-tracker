@@ -4,6 +4,7 @@
 # it never goes into the game itself: Put in the game makes the item again from the game's files and checks it, so
 # here it's only checked to be what the page writes, within its sizes. Deleted ones go to studio/removed, for Undo.
 MAX_DRAFTS = 50
+MAX_DRAFT = 16_000_000   # one draft with its pictures (bigger: the page keeps it without them)
 DRAFT_KEYS = ("kind", "only", "from", "item", "name", "title", "state")
 DRAFT_KINDS = ("hair", "clothes", "furniture", "makeup", "eyes", "accessories", "skins", "walls", "pets",
                "hairstyles", "tables", "decor")   # (8.44: the last three; a table or decor keeps its form, marks and photo)
@@ -71,7 +72,7 @@ class MakerDrafts:
                 continue
             path = os.path.join(self.dir, fn)
             try:
-                doc = Scenes._read(path) or {}
+                doc = Scenes._read(path, MAX_DRAFT * 2) or {}
                 d = self.check(doc.get("draft"))
                 out.append({"id": fn[:16], "kind": d["kind"], "only": d.get("only") or "", "name": d.get("name") or "",
                             "title": d.get("title") or "", "saved": _num(doc.get("saved", os.path.getmtime(path)), 0, 1e11)})
@@ -81,7 +82,7 @@ class MakerDrafts:
         return out
 
     def get(self, did):
-        doc = Scenes._read(self._path(did))
+        doc = Scenes._read(self._path(did), MAX_DRAFT * 2)
         if doc is None:
             raise Bad("that draft isn't there any more")
         return {"id": did, "saved": _num(doc.get("saved", 0), 0, 1e11), "draft": self.check(doc.get("draft"))}

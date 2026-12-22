@@ -1809,7 +1809,8 @@
       const f = Math.min(1, 4000 / Math.max(G.img.width, G.img.height)), c = document.createElement("canvas");
       c.width = Math.round(G.img.width * f); c.height = Math.round(G.img.height * f);
       const cx = c.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, c.width, c.height); cx.drawImage(G.img, 0, 0, c.width, c.height);
-      const picture = c.toDataURL("image/png").split(",")[1];
+      let picture = c.toDataURL("image/png").split(",")[1];
+      if (picture.length > 12e6) picture = c.toDataURL("image/jpeg", 0.92).split(",")[1];   // (a photo of a plan: many times smaller, and read as well)
       r = await api("/api/studio/lots/planread", {picture});
       if (r.rooms) r.rooms.forEach(x => { x.box = x.box.map(v => v / f); });
     } catch (e) { r = {error: couldnt("read the plan", e)}; }

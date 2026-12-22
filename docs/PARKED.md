@@ -20,6 +20,7 @@ Everything waiting here went out in 7.84 to 8.47 (22 Dec 2026).
 - Game stability is the one marked in the side bar when it's open, not the Downloads check.
 - Settings → Close the tracker says what in Studio isn't saved (a photo Sim, a story page, a video still being made) and lets you go back to it. Everything Studio keeps by itself is kept before the tracker stops.
 - Studio's window asks before its own X closes over a photo Sim that isn't saved.
+- Lot maker: a photo of a floor plan or a big room scan, and Make for the game with several photos in it, go to the tracker whole. Over 4 MB they were refused, and the message said the tracker wasn't answering.
 
 ## Tested on the Legacy copy, 22 Dec 2026, fourth and fifth sittings (out in 8.47)
 

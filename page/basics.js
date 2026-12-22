@@ -84,10 +84,13 @@ const memoFor = name => {
 };
 /* (8.35) The tracker's short refusals in words for the player; the tracker's own words stay in e.raw. */
 const apiWords = (status, msg) => status === 404 && msg === "no such neighbourhood" ? "this neighbourhood isn't in the tracker any more"
+  : status === 413 ? "it's too big to send"
   : status === 400 && /^bad [a-z ]+$/.test(msg || "") ? "the tracker didn't understand that (the details are in tracker.log)" : msg;
 async function api(path, body) {
   if (body !== undefined) fastMemo = null;
   const opts = body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)};
+  // (audit of 8.47, item 6) more than one request can carry was refused before it was read, which showed as "isn't answering"
+  if (opts.body?.length > 3.5e6 && path.startsWith("/api/studio/") && window.StudioBigSend) return StudioBigSend.send(path, opts.body);
   let r;
   try { r = await fetch(path, opts); } catch { throw new Error("The tracker isn't answering. Is it still open?"); }
   const j = await r.json().catch(() => ({}));

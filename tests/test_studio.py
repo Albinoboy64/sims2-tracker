@@ -5392,6 +5392,48 @@ class StudioRoutes(TempCase):
             f.write("{damaged")
         self.assertEqual(self.req("GET", "/api/studio/unsaved"), (200, {"scenes": []}))
 
+    def in_pieces(self, path, body, piece=2_000_000):
+        """A request sent as web/bigsend.js sends one over 3.5 MB."""
+        text, rid = json.dumps(body), os.urandom(8).hex()
+        for at in range(0, len(text), piece):
+            code, got = self.req("POST", "/api/studio/pieces", {"id": rid, "path": path, "at": at, "total": len(text), "text": text[at:at + piece]})
+            if code != 200:
+                break
+        return code, got
+
+    def test_a_request_over_4_mb_goes_in_pieces(self):
+        """(audit of 8.47, item 6) a floor plan photo, a room scan and a draft with pictures were refused before their
+        handlers saw them; in pieces they arrive whole, each to its own limit and no other route at all."""
+        from studio import planread
+        photo = base64.b64encode(b"\x89PNG\r\n\x1a\n" + os.urandom(6_000_000)).decode()
+        seen = []
+        with mock.patch.object(planread, "read_picture", lambda data, folder: seen.append(len(data)) or {"rooms": [], "area": None, "text": ""}):
+            self.assertEqual(self.in_pieces("/api/studio/lots/planread", {"picture": photo}), (200, {"rooms": [], "area": None, "text": ""}))
+        self.assertEqual(seen, [6_000_008])
+        scan = base64.b64encode(json.dumps({"rooms": [], "pad": "x" * 6_000_000}).encode()).decode()
+        code, got = self.in_pieces("/api/studio/lots/scan", {"hood": "", "kind": "home", "file": scan, "scale": 1.0, "size": None})
+        self.assertEqual(code, 200, got)
+        big = "data:image/png;base64," + "A" * 5_000_000
+        draft = {"kind": "furniture", "only": "", "item": {"key": "k", "label": "Sofa \u00e9 \U0001f600"}, "name": "Big", "title": "Furniture",
+                 "state": {"recipes": [], "pics": [{"img": big, "paint": None}, {"img": big, "paint": None}]}}
+        code, got = self.in_pieces("/api/studio/make/draft/keep", {"draft": draft})
+        self.assertEqual(code, 200, got)
+        self.assertEqual(self.req("POST", "/api/studio/make/draft", {"id": got["id"]})[1]["draft"], draft)
+        self.assertNotIn("error", self.req("GET", "/api/studio/make/drafts.json")[1]["drafts"][0])
+        # refused: a route that isn't on the list, more than its limit (before the rest is sent), and a piece missing
+        for path, total in (("/api/studio/scene", 5_000_000), ("/api/quit", 5_000_000), ("/api/studio/make/draft/keep", studio.MAX_DRAFT + 1),
+                            ("/api/studio/pieces", 10)):
+            code, got = self.req("POST", "/api/studio/pieces", {"id": "0" * 16, "path": path, "at": 0, "total": total, "text": "{"})
+            self.assertEqual((code, got.get("error")), (400, "it's too big to send"), path)
+        ask = {"id": "1" * 16, "path": "/api/studio/lots/scan", "total": 100}
+        self.assertEqual(self.req("POST", "/api/studio/pieces", dict(ask, at=0, text="{" * 10)), (200, {"got": 10}))
+        self.assertEqual(self.req("POST", "/api/studio/pieces", dict(ask, at=20, text="x"))[0], 400)
+        self.assertEqual(studio._big, {})
+        for bad in (dict(ask, at=-1, text="x"), dict(ask, at=0, text=""), dict(ask, at=0, text="x" * 101), dict(ask, id="../x", at=0, text="x"),
+                    dict(ask, at=0, text="x" * 100), dict(ask, at=0, total=3, text="NaN")):
+            self.assertEqual(self.req("POST", "/api/studio/pieces", bad)[0], 400, str(bad)[:80])
+        self.assertEqual(studio._big, {})
+
     def test_make_drafts_kept(self):
         """(8.37, item 26) Make for the game's drafts: kept as made, kept again under their id, listed, opened, deleted
         to studio/removed and put back; anything the page never writes is refused, and a damaged file is listed as such."""

@@ -159,6 +159,7 @@ MODEL_NAME = re.compile(r"[a-z0-9_]{1,80}_cres")
 MAKE_LIST_MAX = 400
 MAKE_SIZES = (128, 256, 512)
 DATA_PNG = "data:image/png;base64,"
+MAX_LAYER = 6_000_000   # one part's picture (1024 pixels square, as big as a PNG of it can be)
 STAND_IN = {"sex": "f", "tone": 2, "eye": "dkbrown", "brow": "combed", "hair": "brown", "fit": {}}   # (who wears it)
 CLOTHES_WORD = {4: "top", 8: "outfit", 16: "bottom"}
 CLOTHES_WORDS = sorted(set("""shirt pants jeans skirt dress top long sleeve sleeves short shorts collar vneck hooded sweatshirt
@@ -560,7 +561,7 @@ def _make_recipe(v):
                 r[c] = [int(r[c][k:k + 2], 16) for k in (1, 3, 5)]
         if r.get("layer") is not None:
             lay = r["layer"]
-            if not isinstance(lay, str) or not lay.startswith(DATA_PNG) or len(lay) > MAX_BODY:
+            if not isinstance(lay, str) or not lay.startswith(DATA_PNG) or len(lay) > MAX_LAYER:
                 raise Bad("bad request")
             try:
                 r["layer"] = base64.b64decode(lay[len(DATA_PNG):], validate=True)

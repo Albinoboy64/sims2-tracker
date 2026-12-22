@@ -4785,6 +4785,18 @@
         await closeScene();
       }
     });
+    await check("audit of 8.47, item 6: a request over 4 MB is sent in pieces, and one that's too big says so", async () => {
+      const real = window.fetch, sent = [];
+      window.fetch = (u, o) => { if (/\/api\/studio\/(pieces|lots|scene)/.test(u)) sent.push([u, o?.body?.length || 0]); return real(u, o); };
+      try {
+        const got = await api("/api/studio/lots/planread", {picture: btoa("%PDF" + "x".repeat(4_500_002))});
+        ok(/isn't a picture/.test(got.error || ""), "the plan didn't reach its reader: " + JSON.stringify(got).slice(0, 200));
+        ok(sent.length > 2 && sent.every(([u, n]) => u === "/api/studio/pieces" && n < 4e6), "not in pieces under 4 MB: " + JSON.stringify(sent));
+        let why = "";
+        try { await api("/api/studio/lots/scan", {file: "A".repeat(15e6)}); } catch (e) { why = couldnt("use the room scan", e); }
+        eq(why, "Couldn't use the room scan: it's too big to send. Try again.", "too big, in plain words");
+      } finally { window.fetch = real; }
+    });
     const rest = errors.splice(0);
     await fetch("/__page_checks", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({checks, errors: rest})});
   }
