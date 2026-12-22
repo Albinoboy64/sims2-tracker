@@ -1856,6 +1856,15 @@ LAYER = re.compile(r"[a-z]{2}face-s[1-4]|uuface-[a-z0-9\-]{1,60}")
 # made folder in Downloads (dbpf_write.FOLDER), never any other custom content
 MADE_LAYER = re.compile(r"##0x[0-9a-f]{8}!s2t_[a-z0-9_\-]{1,80}")
 MADE_DIR = "Sims 2 Tracker made"
+# (8.44, the owner's OUTSTANDING item 25) a photo Sim's custom looks in the game: eye colour, brows, facial hair,
+# make-up and skin tone from Downloads or made in Studio, by their own texture layers and families. Off,
+# only the two kinds above get through. On, a custom layer must name its group, and that very texture (type, group and
+# both IDs) must be in Downloads. Each is counted in what the Sim needs from Downloads. On only after a sitting on the Legacy
+# copy. CUSTOM_HAIR is the same for a custom hair colour (its own hairtone), with hair from Downloads in it; elders
+# stay grey. Its own switch: there's no hair in a colour of its own on this PC to try it with.
+CUSTOM_LOOKS = False
+CUSTOM_HAIR = False
+CUSTOM_LAYER = re.compile(r"##0x(?!ffffffff!)[0-9a-f]{8}![!#-;=?-{}~]{1,120}")   # (printable, no spaces, quotes, < > or |)
 
 
 def premade_part(d, group):
@@ -1972,9 +1981,10 @@ def _check_saved_sim(raw, world, rep):
     hair_tone, skin_tone = TONE.fullmatch(str(a["haircolor"])), TONE.fullmatch(str(a["skincolor"]))
     # (17 Dec 2026) a skin tone made in Studio: its family, allowed only with its face layer in a file the tracker made
     made_skin = skin_tone is None and GUID.fullmatch(str(a["skincolor"])) is not None
-    if not hair_tone or not (skin_tone or made_skin) or (skin_tone and skin_tone.group(1) == "5"):
+    own_hair = CUSTOM_LOOKS and CUSTOM_HAIR and hair_tone is None and a["age"] != 16 and GUID.fullmatch(str(a["haircolor"])) is not None
+    if not (hair_tone or own_hair) or not (skin_tone or made_skin) or (skin_tone and skin_tone.group(1) == "5"):
         raise Bad("The Sim's description has a hair or skin colour the game doesn't have.")
-    if (a["age"] == 16) != (hair_tone.group(1) == "5"):   # (r82: every game elder's hair is grey, and only theirs)
+    if not own_hair and (a["age"] == 16) != (hair_tone.group(1) == "5"):   # (r82: every game elder's hair is grey, and only theirs)
         raise Bad("The Sim's description gives them a hair colour the game doesn't give their age.")
     eye = _guid(a["eyecolor"], "Sim's eye colour")
     wear = []
@@ -2000,6 +2010,8 @@ def _check_saved_sim(raw, world, rep):
                 raise Bad("The Sim's face isn't their own skin part.")
         elif r[0] != T["GZPS"] or r[1] in (SAVED_GROUP, own) or r[3] != 0:
             raise Bad("The Sim wears a part that isn't one of the game's or Downloads' own.")
+    if own_hair and world.has(*refs[3 + kinds.index("hair")]) in (None, "game"):
+        raise Bad("The Sim's description has a hair colour of its own, but their hair isn't from Downloads.")
     for r in refs[2:]:
         if tuple(r) != (T["GZPS"], own, 1, 0):
             where = world.has(*r)
@@ -2065,7 +2077,9 @@ def _check_saved_sim(raw, world, rep):
         {f"cafOverlay{k}" for k in range(over_n)}
     if set(p) != want:
         raise Bad("The saved Sim's face material doesn't have the fields the game's own have.")
-    if not (MADE_LAYER if made_skin else LAYER).fullmatch(layers[0]) or not all(LAYER.fullmatch(x) or MADE_LAYER.fullmatch(x) for x in layers[1:]) \
+    custom = lambda x: CUSTOM_LOOKS and CUSTOM_LAYER.fullmatch(x)   # noqa: E731
+    if not (MADE_LAYER.fullmatch(layers[0]) or custom(layers[0]) if made_skin else LAYER.fullmatch(layers[0])) \
+            or not all(LAYER.fullmatch(x) or MADE_LAYER.fullmatch(x) or custom(x) for x in layers[1:]) \
             or not made_skin and (not layers[0].endswith("-s" + skin_tone.group(1)) or LAYER.fullmatch(layers[0]).group(0).startswith("uu")):
         raise Bad("The saved Sim's face material has a layer the game's own faces don't use.")
     if not all(x.endswith(",") and GUID.fullmatch(x[:-1]) for x in overlays) or overlays != sorted(set(overlays)) or eye + "," not in overlays:
@@ -2075,9 +2089,15 @@ def _check_saved_sim(raw, world, rep):
             or m["textures"] != [layers[0], p["compositeBaseTextureName"]]:
         raise Bad("The saved Sim's face material doesn't match their description.")
     for x in layers:
-        g, i, _ = ccscan.name_key(x, T["TXTR"])
+        g, i, i2 = ccscan.name_key(x, T["TXTR"])
         where = world.has(T["TXTR"], None, i)
-        if MADE_LAYER.fullmatch(x):
+        if custom(x):   # (the very texture its name says, so no other file's of the same name can stand in for it)
+            exact = world.has(T["TXTR"], g, i, i2)
+            if exact in (None, "game"):
+                rep.refuse(f"The saved Sim's face uses the texture “{x}”, which isn't in Downloads.")
+            elif not MADE_LAYER.fullmatch(x):
+                rep.needs_downloads.append((T["TXTR"], g, i, exact))
+        elif MADE_LAYER.fullmatch(x):
             if not where or where == "game" or os.path.dirname(where.replace("/", "\\")).lower() != MADE_DIR.lower():
                 rep.refuse(f"The saved Sim's face uses the texture “{x}”, which isn't in a file the tracker made.")
         elif where != "game":

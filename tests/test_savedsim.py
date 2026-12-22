@@ -421,6 +421,7 @@ class SavedSimTests(unittest.TestCase):
         """(Short sitting, 16 Dec) A photo Sim wearing face details (Make for the game's make-up, "##0x<group>!s2t_...")
         goes in when that texture is in the tracker's own made folder, and is refused when it's anywhere else or
         missing. The checker used to refuse every such layer, so no Sim with face details could go into the game."""
+        from unittest import mock
         layer, fam = "##0x7f001234!s2t_face_details_test", "5e5510a0-c0ff-ee01-0000-000000000001"
 
         def names(sp, stage):
@@ -449,7 +450,26 @@ class SavedSimTests(unittest.TestCase):
         self.refused(raw, "isn't in a file the tracker made", world_with(os.path.join("Someone's CC", "details.package")))
         self.refused(raw, "isn't in a file the tracker made", world_with(None))
         other = layer.replace("s2t_", "abc_")   # (anyone else's custom content: a layer the game's faces don't use)
-        self.refused(raw.replace(layer.encode(), other.encode()), None, world_with(os.path.join("Sims 2 Tracker made", "x.package")))
+        with mock.patch.object(cc, "CUSTOM_LOOKS", False):
+            self.refused(raw.replace(layer.encode(), other.encode()), None, world_with(os.path.join("Sims 2 Tracker made", "x.package")))
+        # (8.44) with custom looks on: taken when that very texture is in Downloads, group and all, and counted
+        with mock.patch.object(cc, "CUSTOM_LOOKS", True):
+            rep = cc.check_saved_sim(raw, world_with(os.path.join("Someone's CC", "details.package")))
+            self.assertTrue(rep.ok, rep.problems)
+            self.refused(raw, "isn't in Downloads", world_with(None))
+            elsewhere = world_with(None)
+            elsewhere.add_download((cc.T["TXTR"], 0x1C0500AA, i, i2), "another.package")   # (the same name in another group)
+            self.refused(raw, "isn't in Downloads", elsewhere)
+            theirs = ss.make(FakePlanner("%08x:%08x" % hair[1:3], "f"), LEGACY, spec("f", 2), lambda sp, st: [x if x != layer else other for x in names(sp, st)],
+                             "Adult", extra_families={other: fam})["raw"]
+            g3, j, j2 = ccscan.name_key(other, cc.T["TXTR"])
+            wld = world_for([theirs])
+            wld._game = {k for k in wld._game if not (k >> 96 == cc.T["TXTR"] and (k >> 32) & 0xFFFFFFFF == j)}
+            wld._game_ti.discard(cc._k2(cc.T["TXTR"], j))
+            wld.add_download((cc.T["TXTR"], g3, j, j2), "blush.package")
+            rep = cc.check_saved_sim(theirs, wld)
+            self.assertTrue(rep.ok, rep.problems)
+            self.assertIn("blush.package", [x[3] for x in rep.needs_downloads])
 
     def test_made_skin_tone_worn(self):
         """(17 Dec 2026, MADE_TONE_IN_GAME) a photo Sim in a skin tone made in Studio goes in wearing it: the
@@ -506,7 +526,11 @@ class SavedSimTests(unittest.TestCase):
         made = os.path.join("Sims 2 Tracker made", "Sims 2 Tracker Sitting deep skin tone.package")
         rep = cc.check_saved_sim(got["raw"], world_with(made))
         self.assertTrue(rep.ok, rep.problems)
-        self.refused(got["raw"], "isn't in a file the tracker made", world_with(os.path.join("Someone's CC", "skin.package")))
+        with mock.patch.object(cc, "CUSTOM_LOOKS", False):
+            self.refused(got["raw"], "isn't in a file the tracker made", world_with(os.path.join("Someone's CC", "skin.package")))
+        with mock.patch.object(cc, "CUSTOM_LOOKS", True):   # (8.44: a tone from Downloads)
+            rep = cc.check_saved_sim(got["raw"], world_with(os.path.join("Someone's CC", "skin.package")))
+            self.assertTrue(rep.ok, rep.problems)
         game_layer = studio_server._photo_names(spec("f", 2), 3)[0]
         self.refused(got["raw"].replace(layer.encode(), game_layer.encode()), None, world_with(made))
         with mock.patch.object(ss, "worn_part_props", lambda pl, r, cache: theirs.get(tuple(r))), \
@@ -552,6 +576,7 @@ class MadeToneTests(unittest.TestCase):
             path = self.tone_package(d, guid, [("s2t_tone_bald", 1), ("SleepyTabby_face", 2)])
             with self.assertRaisesRegex(ss.Cannot, "wasn't made in Studio"):
                 ss.made_tone_parts(self.planner(path, guid), guid, {})
+            self.assertEqual(len(ss.made_tone_parts(self.planner(path, guid), guid, {}, any_maker=True)), 2, "(8.44) anyone's, when asked")
 
     def test_on_after_the_game_test(self):
         self.assertTrue(studio_server.MADE_TONE_IN_GAME)   # (on since 18 Dec, after its Legacy copy test)
@@ -569,6 +594,38 @@ class MadeToneTests(unittest.TestCase):
                 raise ss.Cannot("their skin tone isn't in Downloads")
             with mock.patch.object(ss, "made_tone_parts", none):
                 self.assertIsNone(studio_server._made_tone(None, spec), "an undone or Downloads tone: the nearest game tone")
+
+    def test_custom_looks_kept_only_where_they_can_be_worn(self):
+        """(8.44) What goes in of a photo Sim's own colours and make-up, and what's said to have been left off."""
+        from unittest import mock
+        eye, lip, beard, brow = ("%08x-1111-2222-3333-444444444444" % n for n in range(1, 5))
+        have = {eye: ("##0x1c050001!violet", "eye", 5), lip: ("##0x1c050002!red_lips", "lipstick", 90),
+                beard: ("##0x1c050003!bristles", "beard", 60), brow: ("brows_without_a_group", "brows", 100)}
+        planner = types.SimpleNamespace(overlay_layer=lambda fam, stage, sex: have.get(fam))
+        spec = {"name": "Bea", "sex": "m", "fmt": studio_server.PHOTO_FORMAT, "eyeg": eye, "hairg": "00000009-1111-2222-3333-444444444444",
+                "skin": "00000008-1111-2222-3333-444444444444", "cmk": {"lipstick": lip, "beard": beard, "brows": brow}}
+        with mock.patch.object(cc, "CUSTOM_LOOKS", False):
+            self.assertEqual(studio_server._custom_looks(planner, spec, 3), ({"name": "Bea", "sex": "m", "fmt": spec["fmt"]}, {}))
+        with mock.patch.object(cc, "CUSTOM_LOOKS", True), mock.patch.object(cc, "CUSTOM_HAIR", False):
+            kept, layers = studio_server._custom_looks(planner, spec, 3)
+            self.assertEqual((kept["eyeg"], kept["cmk"], "hairg" in kept), (eye, {"lipstick": lip, "beard": beard}, False))
+            self.assertEqual(layers, {have[f][0]: f for f in (eye, lip, beard)})
+            self.assertEqual(studio_server._custom_left(spec, kept, "a tone", {}), ["hair colour", "eyebrows"])
+            self.assertEqual(studio_server._custom_left(spec, kept, None, {"own_hair": True}), ["skin tone", "eyebrows"])
+            self.assertNotIn("beard", studio_server._custom_looks(planner, spec, 2)[0]["cmk"], "no beard on a teen")
+
+    def test_hair_in_a_colour_of_its_own(self):
+        """(8.44) the style in the custom colour at this age and sex, or none; never for elders."""
+        tone = "00000009-1111-2222-3333-444444444444"
+        parts = [{"key": "1:%d" % n, "name": "h%d" % n, "group": g, "ages": a, "sex": s, "clone": False, "colour": "black"}
+                 for n, (g, a, s) in enumerate((("x", 8, "f"), ("x", 8, "f"), ("x", 4, "f"), ("y", 8, "f")))]
+        row = lambda t: ["", 0, "", 0, 0, 0, 0, 0, t]   # noqa: E731
+        planner = types.SimpleNamespace(_hair_db=lambda: {"parts": parts, "by_key": {p["key"]: p for p in parts}},
+                                        install=types.SimpleNamespace(idx={"gzps": {"1:0": row(""), "1:1": row(tone), "1:2": row(tone), "1:3": row(tone)}}))
+        self.assertEqual(ss.pick_own_hair(planner, "1:0", "f", 3, tone), "1:1")
+        self.assertEqual(ss.pick_own_hair(planner, "1:0", "f", 2, tone), "1:2")
+        for style, sex, stage, fam in (("1:0", "m", 3, tone), ("1:0", "f", 4, tone), ("9:9", "f", 3, tone), ("1:0", "f", 3, None)):
+            self.assertIsNone(ss.pick_own_hair(planner, style, sex, stage, fam))
 
     def test_a_tone_made_a_moment_ago_is_found(self):
         """(Sitting, 18 Dec 2026) a photo Sim put in straight after its tone was made went in wearing a game tone: the

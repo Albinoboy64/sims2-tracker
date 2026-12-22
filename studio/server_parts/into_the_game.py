@@ -398,9 +398,9 @@ MADE_TONE_IN_GAME = True   # (17 Dec 2026: a photo Sim wearing a skin tone made 
 def _made_tone(planner, spec, downloads=None):
     """The family of the Studio-made skin tone a photo Sim wears, if Put in the game should write it
     (MADE_TONE_IN_GAME), or None: the game's own tones, a Downloads tone and an undone one go in as the nearest game
-    tone, as before. (Sitting, 18 Dec) Downloads is read into the 3D index first: a tone made a moment ago isn't in it
+    tone, as before; (8.44) a Downloads tone goes in too once cc_check.CUSTOM_LOOKS is on. (Sitting, 18 Dec) Downloads is read into the 3D index first: a tone made a moment ago isn't in it
     yet, and the Sim went in wearing a game tone without a word."""
-    from studio import savedsim
+    from studio import cc_check, savedsim
     guid = str(spec.get("skin") or "").lower()
     if not MADE_TONE_IN_GAME or spec.get("fmt") != PHOTO_FORMAT or not re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", guid) \
             or re.fullmatch(r"0000000[0-6]-0000-0000-0000-000000000000", guid):
@@ -408,16 +408,50 @@ def _made_tone(planner, spec, downloads=None):
     try:
         if downloads:
             planner.install.ready(downloads)
-        savedsim.made_tone_parts(planner, guid, {})
+        savedsim.made_tone_parts(planner, guid, {}, **({"any_maker": True} if cc_check.CUSTOM_LOOKS else {}))
     except (savedsim.Cannot, OSError, ValueError):
         return None
     return guid
 
 
+def _custom_looks(planner, spec, stage):
+    """(8.44, cc_check.CUSTOM_LOOKS) What of a photo Sim's custom colours and make-up Put in the game can write, at this
+    life stage: (the spec with only those left on it, {texture layer: its family}). Each is found in the 3D index as
+    Studio draws it; one that has gone, isn't made for this age or sex, or whose texture names no group (so it couldn't
+    be told from another file's) is left off, and the game's own beside it is worn."""
+    from studio import cc_check
+    out = {k: v for k, v in spec.items() if k not in ("skin", "eyeg", "cmk", "hairg")}   # (the skin: _made_tone's, not a layer here)
+    if not cc_check.CUSTOM_LOOKS or spec.get("fmt") != PHOTO_FORMAT:
+        return out, {}
+    if spec.get("hairg") and cc_check.CUSTOM_HAIR:
+        out["hairg"] = spec["hairg"]
+    found, layers = {}, {}
+    for kind, fam in [("eye", spec.get("eyeg"))] + sorted((spec.get("cmk") or {}).items()):
+        got = planner.overlay_layer(fam, stage, spec["sex"]) if fam else None
+        if not got or not cc_check.CUSTOM_LAYER.fullmatch(got[0]) or (got[1] == "eye") != (kind == "eye") \
+                or kind in ("beard", "stubble") and (spec["sex"] != "m" or stage not in (3, 4)):
+            continue
+        layers[got[0]] = fam
+        found[kind] = fam
+    if found.pop("eye", None):
+        out["eyeg"] = spec["eyeg"]
+    if found:
+        out["cmk"] = found
+    return out, layers
+
+
+def _custom_left(asked, worn, tone, got):
+    """The custom looks in `asked` (a photo Sim's spec) that didn't go into the game, as words for the page."""
+    words = {"brows": "eyebrows", "beard": "facial hair", "stubble": "facial hair"}
+    left = [w for w, k, ok in (("skin tone", "skin", bool(tone)), ("eye colour", "eyeg", "eyeg" in worn), ("hair colour", "hairg", got.get("own_hair")))
+            if asked.get(k) and not ok]
+    return left + sorted({words.get(k, k) for k in (asked.get("cmk") or {}) if k not in (worn.get("cmk") or {})})
+
+
 def photo_sim_into_game(h, sc, body):
     """Make the photo Sim body["id"] as a saved Sim and save it into the game's SavedSims folder (the player's
     click, with the game closed: MadeFolder.save checks that, checks the package and writes it safely)."""
-    from studio import dbpf_write, savedsim
+    from studio import cc_check, dbpf_write, savedsim
     sid, age = body.get("id"), body.get("age") or None
     if not isinstance(sid, str) or not re.fullmatch(r"[0-9a-f]{16}", sid) or (age is not None and age not in savedsim.AGES):
         raise Bad("bad request")
@@ -433,7 +467,14 @@ def photo_sim_into_game(h, sc, body):
     if not EXTRA_SHAPE_IN_GAME:   # (Phase 4b, 2b: the extra shape stays in Studio until it's been tested in the game)
         spec = {k: v for k, v in spec.items() if k != "xs"}
     spec = _details_spec(spec)
-    names, extra, made_now = _photo_names, {}, None
+    asked, stage = spec, savedsim.AGES[age if age in savedsim.AGES else spec.get("age") if spec.get("age") in savedsim.AGES else "Adult"][1]
+    if cc_check.CUSTOM_LOOKS and spec.get("fmt") == PHOTO_FORMAT:
+        planner.install.ready(made.downloads)   # (something made a moment ago is in the index: as _made_tone)
+    spec, custom = _custom_looks(planner, spec, stage)
+    if spec.get("skin") is None and asked.get("skin"):
+        spec = dict(spec, skin=asked["skin"])   # (_made_tone reads it; photo_names below doesn't)
+    drawn = lambda sp, at: _photo_names({k: v for k, v in sp.items() if k != "skin"}, at, planner if custom else None)   # noqa: E731
+    names, extra, made_now = (drawn, dict(custom), None) if custom else (_photo_names, {}, None)
 
     def failed(msg):
         """(short sitting, 16 Dec) the Sim didn't go in: face details made for them just now come out again (Undo)."""
@@ -457,20 +498,29 @@ def photo_sim_into_game(h, sc, body):
             if not planner.overlay_layer(fam, 3, spec["sex"]):
                 return failed("Couldn't put them in the game: their face details were made but couldn't be found "
                               "again in Downloads. Try again in a moment.")
+            own_blush = {x for x, f in custom.items() if f == (spec.get("cmk") or {}).get("blush")}   # (their details take its place)
+
             def names(sp, stage, fam=fam):
-                out = _photo_names(sp, stage)
+                out = drawn(sp, stage)
                 got = planner.overlay_layer(fam, stage, sp["sex"]) if stage in (1, 2, 3, 4) else None
                 if not got:
                     return out
                 extra[got[0]] = fam
-                blush = set(photo_makeup().get("blush") or {})
+                blush = set(photo_makeup().get("blush") or {}) | own_blush
                 rest = [x for x in out[2:] if x not in blush]
                 return out[:2] + [got[0]] + rest
     try:
         try:
             tone = _made_tone(planner, spec, made.downloads)
-            got = savedsim.make(planner, install, spec, names, age, **({"extra_families": extra} if names is not _photo_names else {}),
-                                **({"skin_tone": tone} if tone else {}))   # (filled as the layers are named)
+            more = {**({"extra_families": extra} if names is not _photo_names else {}), **({"own_hair": spec["hairg"]} if spec.get("hairg") else {})}
+            try:   # (extra is filled as the layers are named)
+                got = savedsim.make(planner, install, spec, names, age, **more,
+                                    **({"skin_tone": tone, **({"any_maker": True} if cc_check.CUSTOM_LOOKS else {})} if tone else {}))
+            except savedsim.Cannot:
+                if not tone or not cc_check.CUSTOM_LOOKS:
+                    raise
+                tone = None   # (8.44: a tone from Downloads with no body or face for this age: the nearest game tone)
+                got = savedsim.make(planner, install, spec, names, age, **more)
         except savedsim.Cannot as e:
             return failed("Couldn't put them in the game: %s." % e)
         world = _saved_sim_world(install, made.downloads)
@@ -487,6 +537,7 @@ def photo_sim_into_game(h, sc, body):
     # (details: their face details' file, so a family put in together can take it out again with them)
     return {"file": rec["file"], "age": got["age"], "held": got["held"], "kept_clothes": got["kept_clothes"],
             "needs": len(rec.get("needs_downloads") or []), **({"made_tone": True} if tone else {}),
+            **({"left": left} if cc_check.CUSTOM_LOOKS and (left := _custom_left(asked, spec, tone, got)) else {}),
             **({"details": made_now} if made_now else {})}
 
 

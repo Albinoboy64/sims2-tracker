@@ -515,10 +515,10 @@ def _material_body(m):
     return out + struct.pack("<I", len(m["textures"])) + b"".join(s7(t) for t in m["textures"])
 
 
-def face_material(d, layers, families, stage, s01, tone, hair, skin=None):
+def face_material(d, layers, families, stage, s01, tone, hair, skin=None, own_hair=None):
     """The premade's face material with the photo Sim's layers (skin first; then eyes, make-up, facial hair and
     brows in the game's order), their overlay families, tones, stage and sex. Everything else stays. skin (17 Dec
-    2026): a made skin tone's family, written in place of the game tone `tone`."""
+    2026): a made skin tone's family, written in place of the game tone `tone`; own_hair (8.44) the same for hair."""
     from studio import cc_check
     m = cc_check.read_rcol(d, T_TXMT)["block"]
     old = dict(m)
@@ -528,7 +528,7 @@ def face_material(d, layers, families, stage, s01, tone, hair, skin=None):
         raise Cannot("a premade's face material isn't laid out as the tracker expects")
     fams = sorted({families[x.replace("-", "_")] for x in layers[1:]})
     tones = {"cafSkinTone": skin or "0000000%d-0000-0000-0000-000000000000" % tone,
-             "cafHairTone": "0000000%d-0000-0000-0000-000000000000" % hair}
+             "cafHairTone": own_hair or "0000000%d-0000-0000-0000-000000000000" % hair}
     props, done = [], set()
     for k, v in m["props"].items():
         if re.fullmatch(r"baseTexture\d+", k):
@@ -586,6 +586,20 @@ def pick_hair(planner, style, premade_key, sex, stage, colour, seed=1):
     return fits[0]["key"] if fits else None
 
 
+def pick_own_hair(planner, style, sex, stage, family):
+    """(8.44) The hair part (key) in a custom hair colour (its hairtone's GUID) for this age and sex, of the photo Sim's
+    style if it comes in that colour, or None. Never for elders: the game keeps theirs grey (r82)."""
+    if not family or stage == 4:
+        return None
+    db, idx = planner._hair_db(), planner.install.idx.get("gzps") or {}
+    bit = face3d.AGE_BITS[stage]
+    tone = lambda p: str((idx.get(p["key"]) or [""] * 9)[8] if len(idx.get(p["key"]) or ()) > 8 else "").lower()   # noqa: E731
+    p = db["by_key"].get(style or "")
+    same = sorted((q for q in db["parts"] if p and q["group"] == p["group"] and q["ages"] & bit and q["sex"] in (sex, "u")
+                   and tone(q) == family), key=lambda q: (q["clone"], q["name"]))
+    return same[0]["key"] if same else None
+
+
 def pick_clothes(planner, outfit, sex, stage):
     """[(AGED part key, part key)] for the photo Sim's everyday clothes at this age: a whole outfit, or a top with a
     bottom to go with it. None if their outfit isn't made for this age and sex (the premade's own are kept then)."""
@@ -635,9 +649,10 @@ def worn_part_props(planner, ref, cache):
     return None
 
 
-def made_tone_parts(planner, guid, cache):
+def made_tone_parts(planner, guid, cache, any_maker=False):
     """{TONE_SIG values: (group, instance)} of a skin tone made in Studio (every part named "s2t_..."), from the
-    packages the 3D index lists its faces in. Cannot if there's no such tone or a part isn't one Studio made."""
+    packages the 3D index lists its faces in. Cannot if there's no such tone or a part isn't one Studio made. any_maker
+    (8.44, cc_check.CUSTOM_LOOKS): a tone from Downloads by anyone."""
     idx = planner.install.idx
     paths = sorted({idx["pkgs"][v[1]] for v in (idx.get("skinfaces") or {}).values()
                     if len(v) > 2 and isinstance(v[1], int) and v[2] == guid})
@@ -646,7 +661,7 @@ def made_tone_parts(planner, guid, cache):
         for (g, i), pr in sorted(_package_parts(path, cache).items(), key=lambda kv: str(kv[1].get("name"))):
             if str(pr.get("skintone", "")).lower() != guid:
                 continue
-            if not str(pr.get("name", "")).startswith("s2t_"):
+            if not any_maker and not str(pr.get("name", "")).startswith("s2t_"):
                 raise Cannot("their skin tone wasn't made in Studio")
             out.setdefault(tuple(pr.get(k) for k in TONE_SIG), (g, i))
     if not out:
@@ -666,14 +681,16 @@ def file_stem(name, sha256=None):
     return "Sims 2 Tracker " + (clean or "photo Sim") + tag
 
 
-def make(planner, install, spec, photo_names, age=None, extra_families=None, skin_tone=None):
+def make(planner, install, spec, photo_names, age=None, extra_families=None, skin_tone=None, any_maker=False, own_hair=None):
     """A photo Sim (studio_server's spec) as a saved Sim package: {"raw": bytes, "file": stem, "age", "held": how many
     face values were brought within -1..1 or the dead zone, "kept_clothes": True if their chosen clothes weren't made
     for this age, "hair": the hair part used}. photo_names(spec, stage): the face's texture layers. extra_families (Phase
     4b, 2b): {layer name: family} for layers photo_names adds that aren't the game's own (a photo Sim's face details),
     filled in by photo_names itself. skin_tone (17 Dec 2026, studio_server.MADE_TONE_IN_GAME): the family of a skin tone
     made in Studio, worn in place of the premade's game tone: its face, bald head and bare body parts, the AGED's
-    skincolor, the skin part's and face material's tone. Raises Cannot."""
+    skincolor, the skin part's and face material's tone; any_maker: it may be anyone's from Downloads. own_hair (8.44):
+    a custom hair colour's GUID, worn if the Sim's style comes in it for this age ("own_hair" in the answer says so).
+    An eye layer in extra_families is their eye colour, by its family. Raises Cannot."""
     age = age if age in AGES else spec.get("age") if spec.get("age") in AGES else "Adult"
     flag, stage = AGES[age]
     sex = spec["sex"]
@@ -702,8 +719,11 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
     wear = [(int(a["lk%d" % k]), idr[a["le%d_0" % k]]) for k in range(n)]
     if any(int(a.get("ls%d" % k, 0) or 0) != 1 for k in range(n)) or idr[1] != (0, 0, 0, 0) or idr[0][0] != T_CRES:
         raise Cannot("a premade's list of parts isn't laid out as the tracker expects")
+    own_colour = own_hair
     own_hair = next(("%08x:%08x" % r[1:3] for k, r in wear if k == K_HAIR), None)
-    hair = pick_hair(planner, spec.get("style"), own_hair, sex, stage, colour)
+    hair = pick_own_hair(planner, spec.get("style"), sex, stage, own_colour)
+    if not hair:
+        own_colour, hair = None, pick_hair(planner, spec.get("style"), own_hair, sex, stage, colour)
     if hair is None:
         raise Cannot("the game has no hairstyle for this age in that colour")
     clothes = pick_clothes(planner, spec.get("outfit"), sex, stage)
@@ -721,7 +741,7 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
         out_wear[at:at] = [(k, _ref(x)) for k, x in clothes]
     if skin_tone:
         skin_tone = skin_tone.lower()
-        cache, mine, theirs = {}, made_tone_parts(planner, skin_tone, {}), str(a.get("skincolor", "")).lower()
+        cache, mine, theirs = {}, made_tone_parts(planner, skin_tone, {}, **({"any_maker": True} if any_maker else {})), str(a.get("skincolor", "")).lower()
         for n, (k, r) in enumerate(out_wear):
             pr = worn_part_props(planner, r, cache) if r[0] == T_GZPS else None
             if not pr or str(pr.get("skintone", "")).lower() != theirs:
@@ -744,10 +764,12 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
             raise Cannot("their skin tone has no face for this age")
         layers = [face_layer] + list(layers[1:])
     fams = {**fams, **{k.replace("-", "_"): v for k, v in (extra_families or {}).items()}}
+    eye = (extra_families or {}).get(layers[1], eye)
     missing = [x for x in layers[1:] if x.replace("-", "_") not in fams]
     if eye is None or missing:
         raise Cannot("the game's record for “%s” couldn't be found" % (missing[0] if missing else "uuface-eye-" + spec["eye"]))
-    changes = {"eyecolor": (STR, eye), "haircolor": (STR, "0000000%d-0000-0000-0000-000000000000" % hair_tone),
+    hair_guid = own_colour or "0000000%d-0000-0000-0000-000000000000" % hair_tone
+    changes = {"eyecolor": (STR, eye), "haircolor": (STR, hair_guid),
                "listcnt": (U32, len(out_wear))}
     if skin_tone:
         changes["skincolor"] = (STR, skin_tone)
@@ -756,7 +778,7 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
         changes["lk%d" % k] = (STR, str(key))
         changes["ls%d" % k] = (STR, "1")
     aged = with_values(one(T_AGED, 1), changes, drop=(r"le\d+_0", r"lk\d+", r"ls\d+"))
-    skin = with_values(one(T_GZPS, 1), {"hairtone": (STR, "0000000%d-0000-0000-0000-000000000000" % hair_tone),
+    skin = with_values(one(T_GZPS, 1), {"hairtone": (STR, hair_guid),
                                         **({"skintone": (STR, skin_tone)} if skin_tone else {})})
 
     res = []
@@ -788,7 +810,7 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
                 raise Cannot("a premade's face record lacks its own age")
             d = move_mesh(d, *moved[key])
         elif t == T_TXMT:
-            d = face_material(d, layers, fams, stage, s01, tone, hair_tone, skin_tone)
+            d = face_material(d, layers, fams, stage, s01, tone, hair_tone, skin_tone, own_colour)
         d = d.replace(old_text, b"0xffffffff")   # (names carry the group as text, the same length)
         res.append((t, GROUP, i, i2, d))
     from studio import dbpf_write
@@ -798,5 +820,5 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
         raw = dbpf_write.package_bytes(in_group(res, own_group(file_stem(spec.get("name")), sha)))
         sha = hashlib.sha256(raw).hexdigest()
     return {"raw": raw, "file": file_stem(spec.get("name"), sha), "age": age, "held": held,
-            "kept_clothes": clothes is None and bool(spec.get("outfit")), "hair": hair, "sha256": sha,
+            "kept_clothes": clothes is None and bool(spec.get("outfit")), "hair": hair, "sha256": sha, "own_hair": bool(own_colour),
             "base": "%08x" % base["group"]}
