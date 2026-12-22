@@ -436,7 +436,8 @@
     if (n.walls + n.floors > 0 && !L.roomsTested) return "walls or floors";
     if (L.uneven && !L.levelTested) return "walls or floors on sloping ground";   // (the server levels it: lots/preview)
     if (n.roofs && !L.roofsTested) return "roofs";
-    if (L.roofs.some(r => newRoof(r[4])) && !L.shedsTested) return "a shed or mansard roof";
+    if (L.roofs.some(r => newRoof(r[4]) && r[4] !== "mansard") && !L.shedsTested) return "a shed roof";
+    if (L.roofs.some(r => r[4] === "mansard") && !L.mansardsTested) return "a mansard roof";
     if (n.storeys > 2 && !L.tallTested) return "more than one storey upstairs";
     if ((n.storeys > 1 || L.things.some(t => t.level === 1)) && !L.upstairsTested) return "an upstairs";
     if (L.base && !L.foundationsTested) return "a foundation";
@@ -2091,7 +2092,7 @@
       else {
         L.sizes = r.sizes; L.tested = !!r.tested; L.made = r.made; L.next = r.next; L.madeErr = r.made_error || ""; L.err = "";
         L.plans = r.plans || []; L.thingsTested = !!r.things_tested; L.stairsTested = !!r.stairs_tested; L.foundationsTested = !!r.foundations_tested;
-        L.roomsTested = !!r.rooms_tested; L.roofsTested = !!r.roofs_tested; L.shedsTested = !!r.sheds_tested; L.worthTested = !!r.totals_tested; L.upstairsTested = !!r.upstairs_tested; L.tallTested = !!r.tall_tested; L.levelTested = !!r.level_tested; L.walls = r.walls || []; L.floors = r.floors || []; L.roofCovers = r.roofs || [];
+        L.roomsTested = !!r.rooms_tested; L.roofsTested = !!r.roofs_tested; L.shedsTested = !!r.sheds_tested; L.mansardsTested = !!r.mansards_tested; L.worthTested = !!r.totals_tested; L.upstairsTested = !!r.upstairs_tested; L.tallTested = !!r.tall_tested; L.levelTested = !!r.level_tested; L.walls = r.walls || []; L.floors = r.floors || []; L.roofCovers = r.roofs || [];
         L.wall ||= r.wall || ""; L.floor ||= r.floor || ""; L.roofDefault = r.roof || ""; L.roof ||= L.roofDefault;
         api("/api/memorypeak?hood=" + encodeURIComponent(L.hood)).then(m => {   // (Phase 4c's gauge: the last time played)
           L.mem = m?.gauge || null;

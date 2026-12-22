@@ -259,7 +259,7 @@ def lots_start(h, sc, qs):
         err = ""
     sizes = _lot_sizes(temps)
     cov = _lot_choices(install, made)
-    return {"sizes": sizes, "tested": LOTS_IN_GAME, "rooms_tested": ROOMS_IN_GAME, "roofs_tested": ROOFS_IN_GAME, "sheds_tested": SHEDS_IN_GAME, "totals_tested": TOTALS_IN_GAME, "upstairs_tested": UPSTAIRS_IN_GAME, "tall_tested": TALL_IN_GAME, "level_tested": LEVEL_GROUND_IN_GAME, "things_tested": THINGS_IN_GAME, "stairs_tested": STAIRS_IN_GAME, "foundations_tested": FOUNDATIONS_IN_GAME, "made": rows, "next": made.next_lot(), "plans": _lot_plans(h).list(),
+    return {"sizes": sizes, "tested": LOTS_IN_GAME, "rooms_tested": ROOMS_IN_GAME, "roofs_tested": ROOFS_IN_GAME, "sheds_tested": SHEDS_IN_GAME, "mansards_tested": MANSARDS_IN_GAME, "totals_tested": TOTALS_IN_GAME, "upstairs_tested": UPSTAIRS_IN_GAME, "tall_tested": TALL_IN_GAME, "level_tested": LEVEL_GROUND_IN_GAME, "things_tested": THINGS_IN_GAME, "stairs_tested": STAIRS_IN_GAME, "foundations_tested": FOUNDATIONS_IN_GAME, "made": rows, "next": made.next_lot(), "plans": _lot_plans(h).list(),
             "bin": os.path.isdir(made.lot_bin), "walls": cov["walls"], "floors": cov["floors"], "roofs": cov["roofs"],
             "wall": _lot_pick(cov["walls"], ROOM_WALL), "floor": _lot_pick(cov["floors"], ROOM_FLOOR), "roof": _lot_pick(cov["roofs"], ROOF_COVERING),
             **({"made_error": err} if err else {})}
@@ -319,6 +319,9 @@ def _lot_build(h, sc, body, doing, for_game=False):
                 return {"error": "Couldn't %s: two floors are on one tile." % doing}
             walls = [((x[0], x[1]), (x[2], x[3]), x[4], x[5], lev(x, 6)) for x in plan["walls"]]
             floors = {(x[0], x[1], lev(x, 3)): x[2] for x in plan["floors"]}
+            why = _mansard_tops(roofs, floors, lev)
+            if why:
+                return {"error": "Couldn't %s: %s." % (doing, why)}
             offered = _lot_offers(install) if plan.get("things") else {}
             stairs = [x for x in plan.get("things", []) if offered.get(x[0], {}).get("kind") == "stairs"]
             if stairs and for_game and not STAIRS_IN_GAME:
@@ -385,6 +388,26 @@ def _lot_build(h, sc, body, doing, for_game=False):
         return {"error": "Couldn't %s: %s." % (doing, e)}
     except (OSError, dbpf.Damaged) as e:
         return {"error": "Couldn't %s: the game's lot template couldn't be read (%s). Try again." % (doing, getattr(e, "strerror", None) or e)}
+
+
+def _mansard_tops(roofs, floors, lev):
+    """Lays the flat top of each mansard: the game draws only its steep sides, and its own lots close it with a floor two storeys over
+    the walls it stands on (8 of 10 looked at). In the plan's most used floor. Why it can't, in words, or ""."""
+    from studio import lotmodel
+    for x in roofs:
+        if x[4] != "mansard":
+            continue
+        at, i = lev(x, 5) + 2, lotmodel.FLAT_FROM
+        if at > 3:
+            return "a mansard roof goes on the ground floor or the storey over it"
+        used = list(floors.values())
+        if not used:
+            return "a mansard roof's top is laid in one of the lot's floors, so lay a floor first"
+        best = max(sorted(set(used)), key=used.count)
+        for a in range(min(x[0], x[2]) + i, max(x[0], x[2]) - i):
+            for b in range(min(x[1], x[3]) + i, max(x[1], x[3]) - i):
+                floors.setdefault((a, b, at), best)
+    return ""
 
 
 def _lot_worth(lot, cov, walls, floors, base, sums):

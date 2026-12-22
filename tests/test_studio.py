@@ -5155,7 +5155,16 @@ class StudioRoutes(TempCase):
             self.assertTrue(self.req("POST", "/api/studio/lots/check", shed)[1]["ok"])
             with mock.patch.object(studio, "SHEDS_IN_GAME", False):
                 for route in ("put", "sims2pack"):
-                    self.assertIn("shed and mansard roofs go", self.req("POST", "/api/studio/lots/" + route, shed)[1]["error"])
+                    self.assertIn("shed roofs go", self.req("POST", "/api/studio/lots/" + route, shed)[1]["error"])
+            mans = dict(ask, plan=dict(plan, walls=[], floors=[[x, y, "8d5b8978"] for x in range(14, 23) for y in range(12, 20)], roofs=[[14, 12, 23, 20, "mansard"]], roof=""))
+            built = studio._lot_build(mock.Mock(_planner_ready=lambda p: False), None, mans, "x")[0]
+            from studio import lotwalls as lw2
+            fl = lw2.read_array(next(r[4] for r in built["resources"] if r[0] == lw2.T_ARRAY and r[2] == 0))
+            n = fl["w"] * fl["h"]
+            self.assertEqual([k for k in range(n) if fl["cells"][2 * n + k] != bytes(8)], [x * fl["h"] + y for x in range(17, 20) for y in range(15, 17)], "its flat top laid, as the game's lots have it")
+            with mock.patch.object(studio, "MANSARDS_IN_GAME", False):
+                self.assertIn("mansard roofs go", self.req("POST", "/api/studio/lots/put", mans)[1]["error"])
+            self.assertIn("ground floor or the storey over it", self.req("POST", "/api/studio/lots/check", dict(mans, plan=dict(mans["plan"], roofs=[[14, 12, 23, 20, "mansard", 2]])))[1]["error"])
             self.assertIn("a roof has to cover whole tiles", self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(roofed, roofs=[[12, 11, 12, 17, "gable"]])))[1]["error"])
             for bad in (dict(roofed, roofs=[[12, 11, 16, 17, "dome"]]), dict(roofed, roofs=[[12, 11, 16, 17]]), dict(roofed, roof="0CDCC049"),
                         dict(roofed, roofs=[[12, 11, 16.5, 17, "gable"]]), {k: v for k, v in roofed.items() if k != "roof"},

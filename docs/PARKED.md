@@ -12,6 +12,9 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
 Everything waiting here went out in 7.84 to 8.44 (22 Dec 2026).
 
 - Lot maker: put a house on a foundation, with a porch and steps up to it. Choose Foundation under Build with.
+- Lot maker: up to three storeys above the ground floor, with stairs between them, and shed roofs.
+- Lot maker: use walls and floors you've made; they're packed with the lot's Sims2Pack.
+- Lot maker: a made house now costs a family what it's worth. Before, they paid for the land alone. The price shows as you build.
 - Lot maker: things are listed by their Buy mode names, groups and prices.
 - Videos: play a clip slower or faster, show two clips side by side or one small in a corner, and change the volume within a clip or a song.
 - Videos: find a song's beat and put the cuts on it, and move several clips, titles or sounds together.
@@ -25,6 +28,18 @@ Everything waiting here went out in 7.84 to 8.44 (22 Dec 2026).
   `py tools\signkey.py make <that folder>`, the public key into `PUBLIC_KEYS`, a What's new line, and README's words on updates.
   From then on release.py signs each release and stops before the push if it can't. The first signed version still reaches players
   through the unsigned updater; every one after it is checked. If both copies of the key are lost, players must fetch the next version by hand.
+
+## Tested on the Legacy copy, 22 Dec 2026, second sitting (on for 8.45)
+
+- **Three storeys above the ground floor** (`TALL_IN_GAME`): a four-storey house on a foundation. A Sim climbed to the top and came back
+  down, twice and again after a reload; saved with her on three of the stairs; a wall built on the top floor in Build mode (§210).
+- **A lot's value** (`TOTALS_IN_GAME`): the three lots cost §15,941, §11,164 and §6,111 to move into, each what the Lot maker
+  worked out; a stove sold for its §400. The saved records moved by exactly the wall's §210 and the stove's §400.
+- **Shed roofs** (`SHEDS_IN_GAME`): all four closed on every side, on the lot and from the neighbourhood.
+- **Made walls and floors on a lot** (`MADE_COVERINGS_ON_LOTS`): a green wall and a red floor, each as made. Not tried: what the lot
+  shows once one is undone, and installing such a lot's Sims2Pack.
+- **Mansards, still held** (`MANSARDS_IN_GAME`): the game draws only a mansard's sides, so its top was open. Its own lots close it with
+  a floor two storeys over the walls; `_mansard_tops` lays one now. The next sitting: that floor, from above and from the neighbourhood.
 
 ## Tested on the Legacy copy, 22 Dec 2026 (foundations, on for 8.45)
 
@@ -444,18 +459,6 @@ Run it again when that code next changes.
   end (9 to 13, from version 202), every state record the template has padded as `copy_state` pads one (`thread_pad`, `VERSION_FIELDS`, the f32
   at 104); objt and HOUS keep versions of their own (78 to 85) and their entries are laid out the same. Next: check ObjM's reader in the
   decomp for anything else it takes by version, then `lotthings.upgrade(parts)`, the checker's own reading of it, and a sitting.
-- **Your own made walls and floors on a lot, waiting for a sitting** (`MADE_COVERINGS_ON_LOTS`, 22 Dec 2026,
-  `studio/server_parts/lot_made_coverings.py`): offered first in the Lot maker's lists, drawn in 3D, and packed with the lot's Sims2Pack.
-  The sitting: a made wall and a made floor on one lot, right on the placed lot and after Undo of the covering (the game shows its own
-  blank there). Made tables and decor would need an object's state record made for them, which nothing does yet.
-- **A second and third storey upstairs, waiting for a sitting** (`TALL_IN_GAME`, 22 Dec 2026): each storey is written as the first one
-  is, stairs from any to the next, with or without a foundation (the shipped lots go as high). The sitting: a four-storey house on a
-  foundation with stairs all the way; a Sim to the top and down again; saved with them on each storey; reopened; a wall and a thing
-  added on the top one in Build mode; its picture from the neighbourhood.
-- **Sheds and mansards, waiting for a sitting** (`SHEDS_IN_GAME`, 22 Dec 2026): in the plan, Check, the 3D view and the distance
-  model; Put and Sims2Pack refuse them. The sitting: one house for each of the five shapes, both ways round, one over an upstairs;
-  each closed on every side from the lot and right from the neighbourhood, a family moved in, saved and reopened. New from the
-  shipped lots: a hipped shed's high side is closed along its whole length (r57 had it shorter), and mansards only from 7 tiles.
 - **Shed roofs (r53, r57).** When the Lot maker offers a shed roof (style 1), it needs roof walls on both short sides
   and the long side through corner B (all 14 shipped sheds), on the roof's level, as `gable_ends` does for gables.
   A hipped shed (2) walls its high side only, shortened by a length r57 couldn't settle. Hipped, mansard and the

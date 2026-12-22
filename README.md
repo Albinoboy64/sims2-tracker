@@ -1344,13 +1344,13 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   jewellery sold only in its holiday shops, which Create-a-Sim doesn't list.
 
 - **Building in the Lot maker:** ground-floor rooms, walls, floors, paint, roofs,
-  doors, windows, things and one upstairs go in the lot bin. Rooms go on ground that isn't too steep, at least 2 tiles from the lot's
+  doors, windows, things and storeys upstairs go in the lot bin. Rooms go on ground that isn't too steep, at least 2 tiles from the lot's
   sides and back and a tile back from the street, as near as the game's own lots build walls. Gentle slopes are
-  levelled under what you build, as Build mode levels them. One storey can go above
-  the ground floor, over its rooms and floors, reached by the game's own straight
+  levelled under what you build, as Build mode levels them. Up to three storeys can go above
+  the ground floor, each over the one below, reached by the game's own straight
   stairs (under Things). A house can stand on a foundation 75 cm high, with a porch and porch steps; steps are two
-  tiles wide, and a porch facing the street needs two clear tiles in front for them. Other kinds of stairs and a second storey up
-  come later. A made house shows in the neighbourhood view with its walls, roof,
+  tiles wide, and a porch facing the street needs two clear tiles in front for them. Other kinds of stairs come later. A made house
+  costs a family what its land, walls, floors and things are worth. A made house shows in the neighbourhood view with its walls, roof,
   doors and windows; the things on the lot show there once you've built on it in the
   game. One you placed before 8.44 shows as bare ground until you build something on it. Room sizes printed on a floor plan are read with Windows' own text reading, which needs the English
   language pack (installed with English Windows); without it, Find the scale asks for two clicks and a length.
@@ -1358,7 +1358,7 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   because the game's own rooms are bigger than real ones. Room checks are warnings from the game's own houses.
   Trace walls puts each wall of a floor plan on the nearest tile edge, so a room can come out a tile bigger or
   smaller than drawn; fix it with Wall and Erase.
-  Roofs come as gables (either way), hipped, sheds (with straight or sloping ends) and mansards, all in one
+  Roofs come as gables (either way), hipped, or sheds (with straight or sloping ends), all in one
   covering, as the game keeps them; Gray Slate unless you pick another. Show in 3D draws the lot in
   your game's own walls, floors and roof; it needs the game's 3D files read first,
   which takes a few minutes the first time. Its roofs are drawn by the tracker to the

@@ -51,17 +51,19 @@ LOT_MOST_STEPS = 20
 LOT_MOST_THINGS = 200
 LOT_THING_KEY = re.compile(r"([A-Za-z0-9]{1,12})/(\d{8})/(\d{1,5})")   # (pack folder / bin lot number / its set's lead)
 LOT_THING_SKIP = re.compile(r"(staircase|chimney|nullmodel|plumbob|mailbox|placeholder|fence|pool|column)")
-# (22 Dec 2026) a lot's value from what's on it (lottotals): written for Check and the page, into the game only after a sitting has
-# seen the bin card, moving in and a sale all come to it.
-TOTALS_IN_GAME = False
-# (22 Dec 2026) a second and third storey above the ground floor, each written as the first is: shown and checked now, into the game
-# only after a sitting has walked a Sim to the top, saved there and reopened it.
-TALL_IN_GAME = False
+# (22 Dec 2026) a lot's value from what's on it (lottotals): switched on after the 22 Dec 2026 sitting: three made
+# houses cost to the § what the Lot maker said to move into, and a thing on one sold for its price.
+TOTALS_IN_GAME = True
+# (22 Dec 2026) a second and third storey above the ground floor, each written as the first is: switched on after the 22 Dec
+# 2026 sitting: a Sim walked to the top of four storeys and back, saved on the stairs, reopened, and a wall built up there.
+TALL_IN_GAME = True
 LOT_ROOF_SHAPES = ("gable", "hipped", "tall", "shed", "shed2", "hipshed", "hipshed2", "mansard")   # (stage 3b: lotwalls.ROOF_SHAPES)
-LOT_SHED_SHAPES = LOT_ROOF_SHAPES[3:]
-# (22 Dec 2026) sheds, sheds with sloping ends and mansards: shown and checked now, into the game only after a sitting has seen each
-# one closed on every side, from the lot and from the neighbourhood.
-SHEDS_IN_GAME = False
+LOT_SHED_SHAPES = LOT_ROOF_SHAPES[3:7]
+# (22 Dec 2026) sheds and sheds with sloping ends: switched on after that day's sitting saw each closed on every side.
+SHEDS_IN_GAME = True
+# A mansard is held: the sitting showed the game leaves its top open, and its own lots close it with a floor a storey up, which the
+# Lot maker now lays (_mansard_tops). Into the game only after a sitting has seen that.
+MANSARDS_IN_GAME = False
      # (stage 3: the builder's plan, at most a 6 x 6 lot's worth)   # ("Paste" Paint and "Snow-Blind White" Carpet, both base game)
 
 
@@ -84,7 +86,9 @@ def _lot_held(room):
     if plan.get("roofs") and not ROOFS_IN_GAME:
         return "roofs"
     if any(x[4] in LOT_SHED_SHAPES for x in plan.get("roofs", [])) and not SHEDS_IN_GAME:
-        return "shed and mansard roofs"
+        return "shed roofs"
+    if any(x[4] == "mansard" for x in plan.get("roofs", [])) and not MANSARDS_IN_GAME:
+        return "mansard roofs"
     if not UPSTAIRS_IN_GAME and _plan_storeys(plan) > 1:
         return "upstairs rooms"
     if not TALL_IN_GAME and _plan_storeys(plan) > 2:

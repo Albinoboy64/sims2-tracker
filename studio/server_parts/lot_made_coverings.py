@@ -1,9 +1,9 @@
 # Sims 2 Tracker Studio's server: walls and floors the player made in Make for the game, on the Lot maker's lots (8.45, OUTSTANDING 15).
 # One of the files studio/studio_server.py runs into its own namespace, in the order of SERVER_PARTS.
 
-# A lot names a covering by its catalogue GUID, whoever made it, so a made one goes on as the game's own do. Offered and drawn now; into
-# the game, and packed with a Sims2Pack, only after a sitting has seen a made wall and floor on a placed lot.
-MADE_COVERINGS_ON_LOTS = False
+# A lot names a covering by its catalogue GUID, whoever made it, so a made one goes on as the game's own do. Switched on
+# after the 22 Dec 2026 sitting: a made wall and floor on a placed, played and saved lot, each as made.
+MADE_COVERINGS_ON_LOTS = True
 
 
 def _made_coverings(made):

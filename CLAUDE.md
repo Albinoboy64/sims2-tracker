@@ -216,11 +216,17 @@ heading.
   level (1), A the low corner. Shapes: gable style 4 / id 3, hipped 5 / 4, tall gable 3 / 2 (`lotwalls.ROOF_SHAPES`).
   The game keeps one covering a lot (an XROF 0xACA8EA06 entry's GUID, 0 for its own); `check_built` refuses two. Up
   to 64 roofs. A lot without roofs keeps the template's record byte for byte. Every corner under a roof must be flat.
-- **Upper storeys** (Phase 6 stage 3, r16 Q4): one storey above the ground, level 1, no foundation. The arrays grow by
+- **Later in 8.45** (22 Dec 2026, on since that day's second Legacy sitting): up to three storeys above the ground, each written as the
+  first (`lotwalls.STOREYS`, `TALL_IN_GAME`); sheds (styles 1 and 2, high on corner B's side, their attic walls in `gable_ends`;
+  `SHEDS_IN_GAME`), with mansards held (`MANSARDS_IN_GAME`); a lot's value in its SIMI record, only its totals and globals 48 and 49
+  written and each copied thing's field 41 set to its catalogue price (`studio/lottotals.py`, checked by `lottotals.check`;
+  `TOTALS_IN_GAME`); and walls and floors made in Make for the game, used by their GUID and packed in the lot's Sims2Pack only while
+  their hash still matches the record (`MADE_COVERINGS_ON_LOTS`).
+- **Upper storeys** (Phase 6 stage 3, r16 Q4): the first storey above the ground is level 1 without a foundation. The arrays grow by
   two levels (heights +3 and +6 m), the world record's top level is 2 and the graphs' level count 3. Upstairs walls are
   level-1 nodes in the same graphs, its rooms sit in maps 9/0xA/0xB at level index 1 with ids running on from the
   ground floor's (one numbering a lot), and array 0x14 stays 0xFF. A ground-floor lot is written byte for byte as
-  before. The page sends a last 1 on an upstairs wall, floor or roof (the server refuses anything but 0 or 1, booleans
+  before. The page sends a last 1 on an upstairs wall, floor or roof (8.45: 1 to 3; the server refuses anything else, booleans
   included) and lets upstairs go only over the ground floor's floors and room insides (load doesn't check support).
 - **Kept lots and Scene sets** (Phase 6): the Lot maker keeps the lot being built in `<data>/studio/lotplans/<id>.json`
   (`LotPlans`; deleted ones in `studio/removed/lot_<id>.json`) and a scene can stand on one (`S.scene.lot.made`, drawn
