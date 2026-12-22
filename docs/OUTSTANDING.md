@@ -1,6 +1,6 @@
 # What's switched off or not built
 
-As of version 8.43, 22 December 2026, updated the same day: 8, 21, 22, 44, 51 and 56 are done, and 25 all but hair colours; they will be in the next version. Checked against the switches in the code as well as the notes. The full
+As of version 8.44, 22 December 2026. Numbers missing from the list are done. Checked against the switches in the code as well as the notes. The full
 background to each item is in [PARKED.md](PARKED.md) and the Known issues in the [README](../README.md).
 
 Items are numbered so you can say "do 14". **Needs** says what's in the way: *you* (a decision or something only you
