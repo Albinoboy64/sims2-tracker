@@ -284,17 +284,21 @@ def make(src, key, target, label, small=False):
         new.append((typ, k, v))
     res.append((T["XMOL"], w.GROUP, inst, 0, recolour.cpf_bytes(new)))
     res.append((T["3IDR"], w.GROUP, inst, 0, w.part_list([swap.get(n, r) for n, r in enumerate(pl["refs"])])))
-    bitems, brefs = pl["catalogue"]
+    res += listed(pl["catalogue"], base, inst)
+    return {"resources": res, "parts": 1, "kind": "accessories", "name": base, "what": pl["kind"],
+            "family": str(uuid.uuid5(FAMILY_NS, base))}
+
+
+def listed(cat, base, inst):
+    """The catalogue entry and its list of parts for a made overlay (instance inst): the game's own (cat), naming it."""
+    bitems, brefs = cat
     bp = recolour.props_of(bitems)
     has = 0 <= bp["iconidx"] < len(brefs) and brefs[bp["iconidx"]][0] == T["IMG"]
     refs = [brefs[bp["stringsetidx"]], brefs[bp["binidx"]], (T["XMOL"], w.GROUP, inst, 0), brefs[bp["iconidx"]] if has else (0, 0, 0, 0)]
     at = {"stringsetidx": 0, "binidx": 1, "objectidx": 2, "iconidx": 3}
     bnew = [(typ, k, cc_check.ZERO_GUID if k == "creatorid" else at.get(k, v)) for typ, k, v in bitems]
     binst = zlib.crc32((base + "_binx").encode()) | 0x80000000
-    res.append((T["BINX"], w.GROUP, binst, 0, recolour.cpf_bytes(bnew)))
-    res.append((T["3IDR"], w.GROUP, binst, 0, w.part_list(refs)))
-    return {"resources": res, "parts": 1, "kind": "accessories", "name": base, "what": pl["kind"],
-            "family": str(uuid.uuid5(FAMILY_NS, base))}
+    return [(T["BINX"], w.GROUP, binst, 0, recolour.cpf_bytes(bnew)), (T["3IDR"], w.GROUP, binst, 0, w.part_list(refs))]
 
 
 def previews(src, key, target, size=256):

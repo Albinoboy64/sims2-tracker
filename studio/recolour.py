@@ -205,6 +205,21 @@ def slug_kept(text, shown):
     return "%s%04x" % (shown, zlib.crc32(whole.encode()) & 0xFFFF)
 
 
+def catalogue_parts(cat, part):
+    """(property items, list of parts) of the game's catalogue entry (GameSource.catalogue's) for a made `part`, no creator. Many of the
+    game's entries share one long list with an empty slot for each item's missing picture: those get a list of their own four (8.47; until
+    then the checker refused the empty slots, and about one in ten of the game's clothes couldn't be made in a new colour)."""
+    items, refs = cat
+    props, slots = props_of(items), ("iconidx", "stringsetidx", "binidx", "objectidx")
+    refs = list(refs[:max(props[k] for k in slots) + 1])
+    refs[props["objectidx"]] = part
+    at = {}
+    if any(tuple(r) == (0, 0, 0, 0) and n != props["iconidx"] for n, r in enumerate(refs)):
+        at = {k: n for n, k in enumerate(slots)}
+        refs = [refs[props[k]] for k in slots]
+    return [(typ, k, cc_check.ZERO_GUID if k == "creatorid" else at.get(k, v)) for typ, k, v in items], refs
+
+
 def _source_textures(mat):
     """The colour texture a game material uses (its base texture), lower case: [name] or []. Its other textures
     (a bump map) are the game's own and stay so."""
@@ -384,12 +399,8 @@ def make(src, key, target, label, small=False):
             new_items.append((typ, k, v))
         res.append((T["GZPS"], w.GROUP, inst, 0, cpf_bytes(new_items)))
         res.append((T["3IDR"], w.GROUP, inst, 0, w.part_list(new_refs)))
-        bitems, brefs = cats[n]
-        bprops = props_of(bitems)
-        brefs = list(brefs[:max(bprops[k] for k in ("binidx", "iconidx", "objectidx", "stringsetidx")) + 1])
-        brefs[bprops["objectidx"]] = (T["GZPS"], w.GROUP, inst, 0)
+        bitems, brefs = catalogue_parts(cats[n], (T["GZPS"], w.GROUP, inst, 0))
         binst = zlib.crc32((name + "_binx").encode()) | 0x80000000
-        bitems = [(typ, k, "00000000-0000-0000-0000-000000000000" if k == "creatorid" else v) for typ, k, v in bitems]
         res.append((T["BINX"], w.GROUP, binst, 0, cpf_bytes(bitems)))
         res.append((T["3IDR"], w.GROUP, binst, 0, w.part_list(brefs)))
     maps = uv_maps(src, the_plan) if any(r != "keep" and r["style"] != "even" for r in recipes) else {}

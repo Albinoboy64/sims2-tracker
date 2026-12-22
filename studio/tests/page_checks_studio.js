@@ -3793,6 +3793,46 @@
         Object.assign(MAP, {hood: null, area: "main", sel: null, geo: {}, story: {}, states: [], idx: 0}); $("#mapSide").innerHTML = "";
       }
     });
+    await check("Studio: (8.47) new shapes of clothes, hair, glasses and jewellery", async () => {
+      const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a.buffer)));
+      const mesh = {v: b64(new Float32Array([0, 0, 0, 0.3, 0, 0, 0, 0, 1])), t: b64(new Uint32Array([0, 1, 2])), c: b64(new Uint8Array([200, 40, 40]))};
+      const realFetch = window.fetch, asked = [];
+      const reply = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
+      window.fetch = (u, o, ...a) => {
+        const s = String(u);
+        if (s.includes("/api/studio/make/items.json") && s.includes("only=shapes")) return reply({items: s.includes("kind=clothes") ? [{key: "2c17b74a:00000001", label: "Long dress, black", who: "women", what: "outfit"}] : [], total: 1});
+        if (s.startsWith("/api/studio/shapes/")) {
+          const b = JSON.parse(o.body); asked.push([s.split("/").pop(), b]);
+          if (s.endsWith("/plan")) return reply({what: "clothes", part: "full outfit", colours: 1, points: 3, tested: false, with: [], mesh, sliders: [["fit", "Looser or tighter", -8, 40, "mm"], ["length", "Skirt length", -10, 40, "%"]]});
+          if (s.endsWith("/move")) return reply(b.obj === "v 9 9 9" ? {error: "Couldn't show it: a point is too far."} : {v: b64(new Float32Array([0, 0, 0, 0.4, 0, 0, 0, 0, 1]))});
+          if (s.endsWith("/check")) return reply({ok: true, problems: [], size: 30720, resources: 11, colours: 1});
+        }
+        return realFetch(u, o, ...a);
+      };
+      try {
+        if (!q("#studioMaker")) { q("#makerBtn").click(); await until(() => q("#studioMaker") && typeof StudioMaker?.open === "function", "Make for the game"); }
+        if (q("#mkHome") && !q("#mkHome").hidden) { q("#mkHome").click(); await until(() => q("#studioMaker [data-mk-kind]"), "back to the start"); }
+        q('#studioMaker [data-mk-kind="shapes"]').click();
+        (await until(() => q("#studioMaker [data-sh-item]"), "the game's clothes")).click();
+        await until(() => q("#shView"), "its shape");
+        eq([...document.querySelectorAll("#studioMaker [data-sh]")].map(e => `${e.dataset.sh} ${e.min} ${e.max}`).join(", "), "fit -8 40, length -10 40", "the sliders this piece has");
+        ok(q("#shPut").disabled && /passed a test in the game/.test(q(".mk-tb-form").textContent), "Put waits for the game test, and says so");
+        ok(!StudioMaker.state.dirty, "nothing to lose yet");
+        const fit = q('[data-sh="fit"]');
+        fit.value = "20"; fit.dispatchEvent(new Event("input", {bubbles: true}));
+        await until(() => StudioShapes.state.v?.[3] > 0.39, "the new points drawn");
+        eq(JSON.stringify(asked.at(-1)[1].sliders), '{"fit":20}', "what was asked for");
+        ok(StudioMaker.state.dirty, "a change to lose");
+        q("#shCheck").click();
+        await until(() => /Checked: 11 parts, 30 KB, in one colour/.test(q(".mk-tb-form").textContent), "the check's answer");
+        await StudioShapes.openObj(new File(["# x\nv 1 2 3\nvt 0 0\nf 1 1 1\n"], "mine.obj"));
+        await until(() => asked.at(-1)[1].obj === "v 1 2 3", "only the points of the file sent");
+        ok(/Using the shape in “mine.obj”/.test(q(".mk-tb-form").textContent) && !q("[data-sh]"), "in place of the sliders");
+        await StudioShapes.openObj(new File(["v 9 9 9"], "far.obj"));
+        await until(() => /too far/.test(q(".mk-tb-form").textContent), "a file it can't use, said");
+        ok(q("[data-sh]"), "and the sliders are back");
+      } finally { window.fetch = realFetch; StudioMaker.state.dirty = false; }
+    });
     await check("Studio: (Phase 6 stage 5) tables from their sizes in Make for the game", async () => {
       const info = {kinds: [{key: "endtable", label: "End table", height: 80}, {key: "lowtable", label: "Low side table", height: 50},
                             {key: "sofa", label: "Sofa", height: 100, tested: false, bases: {arms: "With arms", plain: "Without arms"}, finishes: ["Cushions", "Frame"],

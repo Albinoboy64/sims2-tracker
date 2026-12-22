@@ -109,7 +109,7 @@ def _links(d):
     return [struct.unpack_from("<4I", d, 8 + 16 * k) for k in range(n)]   # (group, instance, instance2, type)
 
 
-def chain(src, key):
+def chain(src, key, outfits=(1,)):
     """The game's files a hairstyle part `key` draws with: {"part": (items, refs), "cres", "shapes": [the part's, and
     the far one where the style keeps it apart], "nodes", "meshes": [one a mesh node, in order]} (each a resource's
     bytes), "base": the style's own name (the model's, without "_cres")}. The later packs' shapes list both levels of
@@ -118,15 +118,20 @@ def chain(src, key):
     if items is None:
         raise HairstyleError("the tracker can't find that hairstyle in the game")
     props = rc.props_of(items)
-    if props.get("outfit") != 1:
-        raise HairstyleError("that isn't a hairstyle")
+    if props.get("outfit") not in outfits:   # (8.47: clothes too, for reshape.py)
+        raise HairstyleError("that isn't a hairstyle" if outfits == (1,) else "that isn't a piece of clothing")
     refs = [tuple(r) for r in src.parts_list(key)]
     ci, si = props.get("resourcekeyidx"), props.get("shapekeyidx")
     if not (isinstance(ci, int) and isinstance(si, int) and 0 <= ci < len(refs) and 0 <= si < len(refs)
             and refs[ci][0] == T["CRES"] and refs[si][0] == T["SHPE"]):
         raise HairstyleError("that hairstyle's list of parts doesn't name its model and shape")
-    cres = src.scene(T["CRES"], refs[ci][2])
-    shape = src.scene(T["SHPE"], refs[si][2])
+    return dict(files_of(src, refs[ci], refs[si]), part=(items, refs))
+
+
+def files_of(src, cres_key, shape_key):
+    """chain's files (all but "part") of what's drawn with this model and shape ((type, group, instance...) keys)."""
+    cres = src.scene(T["CRES"], cres_key[2])
+    shape = src.scene(T["SHPE"], shape_key[2])
     if cres is None or shape is None:
         raise HairstyleError("that hairstyle's model or shape isn't in the game's 3D files")
     base = _rcol_name(cres)
@@ -162,7 +167,7 @@ def chain(src, key):
             nodes.append(nd); meshes.append(md)
     if any(_rcol_name(x)[:len(base)].lower() != base.lower() for x in shapes + nodes + meshes):
         raise HairstyleError("that hairstyle's files aren't named after its model, so they can't be copied")
-    return {"part": (items, refs), "cres": cres, "shapes": shapes, "nodes": nodes, "meshes": meshes, "base": base}
+    return {"cres": cres, "shapes": shapes, "nodes": nodes, "meshes": meshes, "base": base}
 
 
 def colours(src, key, the_chain):
@@ -178,7 +183,7 @@ def colours(src, key, the_chain):
             continue
         o = src.part(other)
         op = rc.props_of(o) if o else {}
-        if not o or op.get("outfit") != 1 or op.get("flags", 0) & 1:
+        if not o or op.get("outfit") != props.get("outfit") or op.get("flags", 0) & 1:
             continue
         orefs = [tuple(r) for r in src.parts_list(other)]
         ci, si = op.get("resourcekeyidx"), op.get("shapekeyidx")
@@ -354,7 +359,7 @@ def other_ages(src, key, the_chain):
     return out
 
 
-def make(src, key, move, label, tag, move_for=None, accept=None):
+def make(src, key, move, label, tag, move_for=None, accept=None, outfits=(1,)):
     """The resources of a hairstyle made from the game's part `key` (and its other colours at that age), its mesh's
     points moved by `move` (or kept, with None), named after `label`; tag: a short code for the shape (so two shapes
     of one style are two hairstyles). {"resources", "parts", "kind": "hairstyle", "name", "family", "copied": the
@@ -365,7 +370,7 @@ def make(src, key, move, label, tag, move_for=None, accept=None):
     accept(resources, copied): whether the style with that age added may go in (the server's checker run; of the
     game's 290 adult styles, ten had an age the checker refused: a teen part naming nothing, a far shape's missing
     material, a made mesh node landing on a game one's ID); an age it turns down is left out the same way."""
-    ch = chain(src, key)
+    ch = chain(src, key, outfits)
     parts = colours(src, key, ch)
     first = rc.props_of(parts[0][1]).get("name", "hair")
     stem = re.sub(r"_[a-z]+$", "", str(first).lower())
@@ -394,6 +399,13 @@ def make(src, key, move, label, tag, move_for=None, accept=None):
 def _style(src, ch, parts, move, base, family):
     """(resources, copied) of one age of a made hairstyle: the chain `ch` copied under the names `base` with its mesh's
     points moved by `move`, and each of `parts` (colours') pointing at the copies, in `family`."""
+    res, new_cres, new_shape, copied = copies(src, ch, move, base)
+    return res + _coloured(src, parts, base, family, new_cres, new_shape), copied
+
+
+def copies(src, ch, move, base):
+    """(resources, the new model's key, the new shape's key, copied) of files_of's files under the names `base`, the meshes' points moved by
+    `move` (one with a `whole` takes the mesh's bytes: reshape.Mover)."""
     old = ch["base"].lower()
 
     def new_name(text):
@@ -420,12 +432,18 @@ def _style(src, ch, parts, move, base, family):
     keys.update({(t, 0x1C0532FA, i, i2): v for (t, _g, i, i2), v in list(keys.items())})
     for t, d in pieces:
         if t == T["GMDC"] and move is not None:
-            d = moved_mesh(d, move)
+            d = move.whole(d) if hasattr(move, "whole") else moved_mesh(d, move)
         d = _renamed(d, names, keys)
         g, i, i2 = cc_check.name_key(_rcol_name(d), t)
         res.append((t, g, i, i2, d))
     new_cres = next(r[:4] for r in res if r[0] == T["CRES"])
     new_shape = next(r[:4] for r in res if r[0] == T["SHPE"])   # (the part's own shape is copied first)
+    return res, new_cres, new_shape, [d for t, d in pieces if t in (T["CRES"], T["GMND"])]
+
+
+def _coloured(src, parts, base, family, new_cres, new_shape):
+    """The Create-a-Sim part of each colour, drawn with the copied model and shape."""
+    res = []
     for n, (pkey, items, refs) in enumerate(parts):
         props = rc.props_of(items)
         refs = _mended_refs(refs) if GAME_SLIPS_IN_GAME else list(refs)
@@ -445,12 +463,8 @@ def _style(src, ch, parts, move, base, family):
         cat = src.catalogue(pkey)
         if cat is None:
             raise HairstyleError("the game has no catalogue entry for it, so Create-a-Sim wouldn't list it")
-        bitems, brefs = cat
-        bprops = rc.props_of(bitems)
-        brefs = list(brefs[:max(bprops[k] for k in ("binidx", "iconidx", "objectidx", "stringsetidx")) + 1])
-        brefs[bprops["objectidx"]] = (T["GZPS"], w.GROUP, inst, 0)
+        bitems, brefs = rc.catalogue_parts(cat, (T["GZPS"], w.GROUP, inst, 0))
         binst = zlib.crc32((name + "_binx").encode()) | 0x80000000
-        bitems = [(typ, k, "00000000-0000-0000-0000-000000000000" if k == "creatorid" else v) for typ, k, v in bitems]
         res.append((T["BINX"], w.GROUP, binst, 0, rc.cpf_bytes(bitems)))
         res.append((T["3IDR"], w.GROUP, binst, 0, w.part_list(brefs)))
-    return res, [d for t, d in pieces if t in (T["CRES"], T["GMND"])]
+    return res

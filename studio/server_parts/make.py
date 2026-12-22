@@ -113,7 +113,7 @@ def recolour_out_of_game(h, sc, body):
 # stand-in Sim or the piece itself, checked and put in the game through MadeFolder.save as the 0.77 recolours are.
 MAKE_KINDS = ("hair", "clothes", "furniture", "makeup", "eyes", "accessories", "skins", "hairstyles", "walls")
 SHARED_TRIES = 9   # (phase 4.3: names a shared made item may try before it gives up rather than clash)
-MADE_KINDS = ("recolour", "furniture", "makeup", "eyes", "skin", "hairstyle", "covering", "table", "decor", "accessories")   # (the records the made list shows and its Undo takes)
+MADE_KINDS = ("recolour", "furniture", "makeup", "eyes", "skin", "hairstyle", "covering", "table", "decor", "accessories", "clothes")   # (the records the made list shows and its Undo takes)
 ACCESSORIES_IN_GAME = True   # (Phase 4b: glasses and jewellery colours; switched on in 8.06 after the Legacy copy tests
 #                              of 16 Dec 2026: made glasses and a made earring listed first with a star and worn right)
 SKINS_IN_GAME = True   # (Phase 4b group 3: skin tones; on in 8.11 after the Legacy copy sittings of 17-18 Dec 2026, where
@@ -684,6 +684,9 @@ def make_items(h, sc, qs):
     if kind == "walls":   # (8.47: roofs, fences and ground have a card of their own)
         outside = qs.get("only", [""])[0] == "outdoors"
         pool = [x for x in pool if (x["what"] in OUTDOORS.values()) == outside]
+    if qs.get("only", [""])[0] == "shapes":   # (8.47: the game's own that Create-a-Sim lists, to change the shape of)
+        src = _hair_source(planner, install) if kind != "accessories" else _accessory_source(planner, install)
+        pool = [x for x in pool if not x["file"] and src.catalogue(x["key"])]
     # (8.37, item 47) the Age and Kind filters beside Find, applied before the list is cut short
     age, what = qs.get("age", [""])[0], qs.get("what", [""])[0][:40]
     whats = sorted({x["what"] for x in pool if x.get("what")})
@@ -1072,7 +1075,7 @@ def _make_resources(planner, install, kind, key, target, title, body, small):
 def _make_title(body, kind):
     name = body.get("name")
     title = re.sub(r"[^A-Za-z0-9 _-]+", " ", name if isinstance(name, str) else "")
-    return re.sub(r" {2,}", " ", title).strip()[:40].strip() or {"tables": "Table", "decor": "Decor", "walls": "Wall or floor", "furniture": "Furniture colour", "makeup": "Make-up", "eyes": "Eye colour", "accessories": "Accessory colour", "skins": "Skin tone", "hairstyles": "Hairstyle"}.get(kind, "Recolour")
+    return re.sub(r" {2,}", " ", title).strip()[:40].strip() or {"tables": "Table", "shapes": "Shape", "decor": "Decor", "walls": "Wall or floor", "furniture": "Furniture colour", "makeup": "Make-up", "eyes": "Eye colour", "accessories": "Accessory colour", "skins": "Skin tone", "hairstyles": "Hairstyle"}.get(kind, "Recolour")
 
 
 def make_check(h, sc, body):

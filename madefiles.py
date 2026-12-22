@@ -14,7 +14,7 @@ FOLDER = "Sims 2 Tracker made"     # (dbpf_write.FOLDER: where made packages go 
 MAX_BYTES = 8 * 1024 * 1024         # a record bigger than this isn't one the tracker wrote
 KINDS = {"recolour": "a colour", "furniture": "furniture", "makeup": "make-up", "eyes": "an eye colour",
          "covering": "a wall or floor", "skin": "a skin tone", "hairstyle": "a hairstyle", "table": "a table",
-         "decor": "decor", "accessories": "glasses or jewellery"}   # (every kind studio_server.MADE_KINDS puts in Downloads; a test keeps them in step)
+         "decor": "decor", "accessories": "glasses or jewellery", "clothes": "clothes"}   # (every kind studio_server.MADE_KINDS puts in Downloads; a test keeps them in step)
 
 
 def kind_of(r):

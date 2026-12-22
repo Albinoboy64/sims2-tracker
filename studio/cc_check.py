@@ -836,7 +836,7 @@ def check_xmol(props, raw, entries, g, i, mine):
                 or not isinstance(p["override%dsubset" % k], str):
             raise Bad(f"The {what}'s parts don't each name a material.")
         own += refs[x] in mine
-    if not own:
+    if not own and not (refs[p["resourcekeyidx"]] in mine and refs[p["shapekeyidx"]] in mine):   # (8.47: or a shape of its own, reshape.py)
         raise Bad(f"The {what} has no material of its own: it would be the game's item again.")
     return "glasses or jewellery"
 

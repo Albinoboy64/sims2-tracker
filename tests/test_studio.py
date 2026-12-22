@@ -4621,6 +4621,19 @@ class StudioRoutes(TempCase):
                     self.assertEqual(self.req("POST", "/api/studio/lots/put", ask)[1], {"ok": True, "file": "cx_00000001.package"})
             self.assertEqual(os.listdir(os.path.join(game, "LotCatalog")), ["cx_00000001.package"])
 
+    def test_new_shapes_held_and_bad_requests_refused(self):
+        """(8.47) new shapes wait for their sitting, and only the page's own requests are taken (what they make: test_reshape)."""
+        ask = {"hood": "x", "kind": "clothes", "key": "2c17b74a:00000001", "sliders": {"fit": 10}, "name": "Loose"}
+        with mock.patch.object(studio, "SHAPES_IN_GAME", False):
+            self.assertIn("wait for their test", self.req("POST", "/api/studio/shapes/put", ask)[1]["error"])
+        for bad in ({"kind": "decor"}, {"key": "../x"}, {"key": 5}):
+            self.assertEqual(self.req("POST", "/api/studio/shapes/plan", dict(ask, **bad))[0], 400, bad)
+        self.assertEqual(set(studio.SHAPE_ROUTES) - set(studio.POST_ROUTES), set())
+        note = {"kind": "clothes", "key": "2c17b74a:00000001"}
+        studio._shape_note(self.data, "ab" * 32, note)
+        self.assertEqual(studio._shape_note(self.data, "ab" * 32), note, "what it was made from, for Put it back")
+        self.assertIsNone(studio._shape_note(self.data, "cd" * 32))
+
     def test_made_table_routes(self):
         """(Phase 6 stage 5) tables from their sizes: listed with their top's height, made and checked by Check, Put
         refused while MEASURED_IN_GAME is off or the checker holds OBJD (both, before 8.23), and saved and recorded

@@ -31,7 +31,7 @@
     {key: "tables", title: "Furniture from sizes", text: "Tables, desks, chairs, sofas and bookcases to your own sizes, used by Sims like the game's.", status: "ready"},
     {key: "decor", title: "Decor from a photo", text: "A vase, jug or ornament shaped from your photo, used by Sims like the game's sculptures.", status: "ready"},
     {key: "hairstyles", title: "Hairstyles", text: "A photo Sim's hairstyle, reshaped to their photo, as a new style for adults.", status: "ready"},
-    {key: "shapes", title: "New clothes", text: "New shapes of clothes, not only colours.", status: "later"}];
+    {key: "shapes", title: "New shapes", text: "Clothes, hair, glasses and jewellery made looser, longer or larger, or reshaped in Blender.", status: "ready"}];
   const STATUS = {ready: ["ready", "Ready"], test: ["test", "Needs a game test"], later: ["no", "Later"]};
   // (Phase 5) the start screen's groups, in the order players look for them; the Lot maker joins Homes in Phase 6
   const GROUPS = [["A Sim's looks", ["hair", "hairstyles", "makeup", "eyes", "skins", "accessories"]], ["Clothes", ["clothes", "shapes"]],
@@ -206,6 +206,7 @@
     if (!M.kind) { body.innerHTML = home(); cardPics(); }
     else if (M.kind === "tables") { body.innerHTML = tablesForm(); tablesWire(); tablesDraw(); }
     else if (M.kind === "decor") { body.innerHTML = decorForm(); decorWire(); decorDraw(); }
+    else if (M.kind === "shapes") window.StudioShapes.draw(body, {M, $m, api, esc, say, errP, progHtml, why, draw, askPut});
     else if (!editing) { body.innerHTML = picker(); cardPics(); }
     else editor(body);
     paintPhoto();
@@ -871,6 +872,7 @@
         const k = KINDS.find(x => x.key === d.mkKind);
         if (k.scene) return toScene(k.scene);
         if (k.key === "tables") { M.kind = "tables"; M.only = ""; M.item = null; M.plan = null; return loadTables(); }
+        if (k.key === "shapes") return openShapes();
         if (k.key === "decor") { M.kind = "decor"; M.only = ""; M.item = null; M.plan = null; return loadDecor(); }
         M.kind = k.as || k.key; M.only = k.as ? k.key : ""; M.from = k.key === "hairstyles" ? "scene" : "game"; M.find = ""; M.item = null; M.plan = null;
         M.fAge = M.fWhat = ""; M.ages = M.whats = null;   // (8.37, item 47)
@@ -1030,6 +1032,16 @@
   // The question before Put in the game (also for a made item waiting, here and on Today: Phase 5, P18).
   // (phase 3.2) the last session came close to the game's memory limit: said with the question
   // (phase 4c) the one gate's line: the last session's peak plus what this item adds (from Check), against the limit
+  // (8.47) new shapes of clothes, hair, glasses and jewellery: makershapes.js, loaded when it's first opened
+  let shapesP = null;
+  async function openShapes() {
+    try {
+      shapesP ||= new Promise((ok, no) => document.head.appendChild(Object.assign(document.createElement("script"), {src: "/studio/makershapes.js", onload: ok, onerror: () => no(new Error("its file didn't load"))})));
+      await shapesP;
+    } catch (e) { shapesP = null; M.msg = ""; return toast(`Couldn't open New shapes: ${why(e)}. Try again.`, true); }
+    M.kind = "shapes"; M.only = ""; M.item = null; M.plan = null; M.shapesNew = true;
+    draw();
+  }
   async function askPut(hood, check = null) {
     const c = check && check.cost != null ? `&adds=${check.cost}&medium=${check.cost_medium}` : "";
     const g = (await api(`/api/memorypeak?hood=${encodeURIComponent(hood)}${c}`).catch(() => null))?.gauge;

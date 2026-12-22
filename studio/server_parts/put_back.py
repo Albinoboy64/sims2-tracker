@@ -23,6 +23,13 @@ def _put_back_world(h, install, made, rec, raw):
     from studio import hairstyles, sharing
     kind = rec.get("kind")
     world = _saved_sim_world(install, made.downloads)
+    note = _shape_note(os.path.dirname(made.home), rec.get("sha256") or "")
+    if note or kind == "clothes":   # (8.47: a new shape, checked against the game's files it copies)
+        if not note:
+            return {"error": "Couldn't put it back: the tracker has no note of what it was made from. Make it again in Make for the game."}
+        if not h._planner_ready(h._get_planner()):
+            return {"error": "Couldn't put it back: the game's 3D files aren't read yet. Try again in a moment."}
+        return _shape_world(h, install, world, note)
     if kind not in ("hairstyle", "table", "decor") and not (kind == "covering" and str(rec.get("what") or "").split("“")[0].endswith("fence ")):
         return world
     planner = h._get_planner()
