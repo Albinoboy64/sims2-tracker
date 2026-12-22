@@ -384,7 +384,7 @@
       + `<dl class="lm-facts"><dt>Built</dt><dd id="lmBuilt">${built ? builtText(n) : "Nothing yet"}</dd><dt>Things placed</dt><dd id="lmThings">${esc(thingsText())}</dd>`
       + `<dt>Lot size</dt><dd>${L.w ? `${L.w} × ${L.d} tiles` : "Choose a size"}</dd>${L.w ? `<dt>To build on</dt><dd>${L.w} × ${L.d - STREET} tiles</dd>` : ""}`
       + `<dt title="Build mode's full prices; moving in may charge less">Build cost</dt><dd id="lmPrice">${esc(priceText())}</dd>`
-      + (L.worth ? `<dt title="Land, things, and four fifths of the building, as the game prices it">To move in</dt><dd id="lmWorth">${esc(worthText())}</dd>` : "")
+      + (L.worth ? `<dt title="The land, things and building, as the game prices them">To move in</dt><dd id="lmWorth">${esc(worthText())}</dd>` : "")
       + `<dt>Walk check</dt><dd id="lmWalk">${esc(walkText())}</dd>`
       + (adriftText() ? `<dt>Upstairs</dt><dd id="lmAdrift" class="sc-err">${esc(adriftText().replace(/^./, c => c.toUpperCase()))}</dd>` : "")
       + `<dt title="From the game's own houses; a warning, never a refusal">Room checks</dt><dd id="lmRoomChecks">${checksText()}</dd>`
