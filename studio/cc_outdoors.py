@@ -17,6 +17,22 @@ OWN = {ROOF: {"texturetop": {(512, 512)}, "textureunder": {(64, 64)}, "textureed
 GAME_BUMP = re.compile(r"roof-[a-z0-9-]{1,60}-bump")
 
 
+def _blocks(d, w, h):
+    """Every colour block of a picture record's levels, smallest level first: 8 bytes each (DXT1), or 16 (DXT3)."""
+    counts = []
+    while True:
+        counts.append(((w + 3) // 4) * ((h + 3) // 4))
+        if w == h == 1:
+            break
+        w, h = max(1, w // 2), max(1, h // 2)
+    size = 8 if len(d) < 16 * sum(counts) else 16
+    o, out = len(d) - 8 - sum(5 + size * n for n in counts), []   # (the levels are last but for eight bytes, each with five before it)
+    for n in reversed(counts):
+        out += [d[o + 5 + size * k:o + 5 + size * (k + 1)] for k in range(n)]
+        o += 5 + size * n
+    return out
+
+
 def check(t, props, raw, entries, g, i, world):
     """Raises cc_check.Bad unless the entry has exactly the game's own fields with values its own use, names itself, its own text list, a GUID nothing
     has, the game's bump (which the game never draws) and textures of this package in the game's sizes, with nothing else in the package."""
@@ -60,6 +76,17 @@ def check(t, props, raw, entries, g, i, world):
         tex = c.read_rcol(raw[found[0][4]:found[0][4] + found[0][5]], c.T["TXTR"])["block"]
         if (tex["width"], tex["height"]) not in sizes or tex["format"] != 4 or tex["levels"] != max(tex["width"], tex["height"]).bit_length():
             raise bad("has a texture that isn't a size and format the game's own use")
+    if t == GROUND:   # (its other picture, which the entry doesn't name: the same size, a level more see-through, or the game writes on the ground)
+        tg, ti, ti2 = c.name_key(props["texturetname"] + "_detail_txtr", c.T["TXTR"])
+        found = [e for e in entries if e[:4] == (c.T["TXTR"], tg, ti, ti2)]
+        over = c.read_rcol(raw[found[0][4]:found[0][4] + found[0][5]], c.T["TXTR"])["block"] if len(found) == 1 else {}
+        if [over.get(k) for k in ("width", "height", "format", "levels")] != [tex["width"], tex["height"], 5, tex["levels"]]:
+            raise bad("has no detail picture to go over it")
+        whole = lambda e: _blocks(raw[e[4]:e[4] + e[5]], tex["width"], tex["height"])
+        first = next(e for e in entries if e[:4] == (c.T["TXTR"],) + tuple(c.name_key(props["texturetname"] + "_txtr", c.T["TXTR"])))
+        if whole(found[0]) != [b"\xdd" * 8 + x for x in whole(first)]:
+            raise bad("has a detail picture that isn't its own again")
+        seen.add(found[0])
     if len(entries) != 2 + len(seen):
         raise bad("shares its package with something it doesn't need")
 
@@ -153,9 +180,9 @@ def check_fence(raw, entries, world, rep):
             continue
         ck = own(p[k], T["CRES"], "_cres")
         name, a, b = _names_and_rest(c, by[ck], "model")
-        sk = own(p[k], T["SHPE"], "_shpe")
+        sk = own(p[k], T["SHPE"], "_fence_shpe")
         sname, sa, sb = _names_and_rest(c, by[sk], "shape")
-        if (name.lower(), sname.lower()) != (p[k].lower() + "_cres", p[k].lower() + "_shpe"):
+        if (name.lower(), sname.lower()) != (p[k].lower() + "_cres", p[k].lower() + "_fence_shpe"):
             raise bad("A fence's model isn't named as its entry says.")
         items = c.read_rcol(by[sk], T["SHPE"])["block"]["items"]
         if len(items) != 1 or not items[0].lower().endswith("_tslocator_gmnd") or items[0].startswith("##"):

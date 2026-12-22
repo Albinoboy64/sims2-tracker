@@ -6,7 +6,9 @@ The game keeps each as a catalogue entry that names its textures itself, with no
 - a roof (0xACA8EA06): a top (512 by 512, all 26), a bump for it (never used: mayusebump is 0 on all 26, so the game's own is named
   again), and an edge, a trim and an underside of 64 by 64, all but the bump DXT1 with every smaller size. Its price is 0, 1 or 5;
 - a ground paint (0x4DCADB7E, type terrainPaint): one texture, 256 or 512 square on 56 of 63, DXT1; a brush 3 wide, no price, and what it
-  sounds like to walk on.
+  sounds like to walk on. Beside it is another of the same name ending _detail, which the entry doesn't name: the same picture again,
+  every point 221 of 255 solid, DXT3 (all 37 have one, 22 Dec 2026). The game lays it over the ground close to, and without one writes
+  the missing name on the ground instead.
 A made one is the game's entry with its own name, description, GUID and keys, its textures painted by the recipe: a roof's small ones
 in the top's own mean colour, so a picture laid on the roof has edges to match. cc_outdoors.check refuses any other form."""
 import re
@@ -21,6 +23,7 @@ KINDS = tuple(TYPES)
 WORDS = {"roof": "roof covering", "terrain": "ground paint"}
 SIZES = {"roof": ((512, 512),), "terrain": ((256, 256), (512, 512))}
 SMALL = (64, 64)
+DETAIL, SEEN = "_detail", b"\xdd" * 8   # (a DXT3 block's sixteen transparencies, 13 of 15 each)
 SMALL_KEYS = ("textureunder", "textureedges", "texturetrim")
 MAIN = {"roof": "texturetop", "terrain": "texturetname"}
 SOUNDS = ("", "grass", "dirt", "beach", "gravel")
@@ -122,7 +125,7 @@ def make(src, key, props, target, label, taken, size=None, description="", clash
         raise CoveringError("there's nothing new to make")
     tag = "%02x%02x%02x" % tuple(target) if isinstance(target, (list, tuple)) else "r" + paint.recipe_key([r])
     parts = [MAIN[kind]] + (list(SMALL_KEYS) if kind == "roof" else [])
-    base = _free_name("s2t_%s_%s_%s%s_%d" % (recolour.slug(label), kind, key, tag, sz[0]), [""] + ["_%s" % k[7:] for k in parts[1:]], clash)
+    base = _free_name("s2t_%s_%s_%s%s_%d" % (recolour.slug(label), kind, key, tag, sz[0]), [""] + ["_%s" % k[7:] for k in parts[1:]] + ([DETAIL] if kind == "terrain" else []), clash)
     res, names, tint = [], {}, None
     for n, k in enumerate(parts):
         at = sz if not n else SMALL
@@ -135,6 +138,8 @@ def make(src, key, props, target, label, taken, size=None, description="", clash
         tname = base + ("_%s" % k[7:] if n else "")
         names[k] = w.PREFIX + tname
         res.append(w.texture(tname, *at, fmt, levels))
+        if kind == "terrain":
+            res.append(w.texture(tname + DETAIL, *at, 5, [b"".join(SEEN + lv[k:k + 8] for k in range(0, len(lv), 8)) for lv in levels]))
     guid, inst = coverings.free_guid(base, taken), coverings.entry_instance(base)
     cost = props.get("cost", 0) if kind == "roof" and props.get("cost", 0) in (0, 1, 5) else 0
     sound = str(props.get("soundsuffix", "")).lower()

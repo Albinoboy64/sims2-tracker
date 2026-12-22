@@ -8,6 +8,8 @@ few have no post). Every model has one shape, and that names one mesh node and o
 - each model (CRES) and shape (SHPE) byte for byte, but for its own name, the model's link to its shape and the shape's materials. The
   mesh node it names is the game's own, so no mesh is copied;
 - a material and texture for each picture painted, the material the game's in every way but the texture it names.
+A shape is named after its model with "_fence" on the end: the game draws a fence on a lot from its shape, looked up by that name
+(FUN_00747b30: the model's name twice, else its name and "fence"), so under any other it's listed, charged for and never seen.
 Shadows and kept pictures stay the game's materials. Half walls and greenhouse walls aren't offered: they stand in for walls.
 cc_outdoors.check_fence reads the package back against the game's own models."""
 import re
@@ -21,6 +23,7 @@ MODELS = ("rail", "diagrail", "post")
 KEYS = outdoors.COMMON + ("rail", "diagrail", "post", "height", "maywalkover", "posttilespacing", "ishalfwall", "bearsload", "noshadow", "isgreenhouse")
 FLAGS = {"maywalkover": 0, "posttilespacing": 1, "ishalfwall": 0, "bearsload": 0, "noshadow": 0, "isgreenhouse": 0}   # (as the game takes one that's missing)
 NAME = re.compile(r"[a-z0-9_-]{1,80}")
+SHAPE = "_fence_shpe"
 MARK = b"\x0bcSGResource"
 MOST_COST = 1000
 
@@ -159,7 +162,7 @@ def make(src, key, target, label, taken, description="", clash=None):
         raise _error("there's nothing new to make")
     tag = "%02x%02x%02x" % tuple(target) if isinstance(target, (list, tuple)) else "r" + paint.recipe_key(recipes)
     ends = [("TXTR", "_%d_txtr" % k) for k, r in enumerate(recipes) if r != "keep"] + [("TXMT", "_m%d_txmt" % k) for k in range(len(f["materials"]))] \
-        + [(t, "_%s_%s" % (k, t.lower())) for k in f["models"] for t in ("CRES", "SHPE")]
+        + [(t, "_%s%s" % (k, end)) for k in f["models"] for t, end in (("CRES", "_cres"), ("SHPE", SHAPE))]
     base = _free(("s2t_%s_fence_%s_%s" % (recolour.slug(label), key, tag)), ends, clash)
     res, made = [], {}
     for k, (tex, r) in enumerate(zip(f["textures"], recipes)):
@@ -187,10 +190,10 @@ def make(src, key, target, label, taken, description="", clash=None):
     names = {}
     for k, m in f["models"].items():
         names[k] = "%s_%s" % (base, k)
-        shpe = w.key(names[k] + "_shpe", T["SHPE"])
+        shpe = w.key(names[k] + SHAPE, T["SHPE"])
         cres = w.key(names[k] + "_cres", T["CRES"])
         res.append((T["CRES"], cres[1], cres[2], cres[3], renamed(m["cres"], w.PREFIX + names[k] + "_cres", (T["SHPE"],) + tuple(shpe[1:4]))))
-        body = shape_with(m["shpe"], w.PREFIX + names[k] + "_shpe", [(p, w.PREFIX + swap[str(x).lower()] if str(x).lower() in swap else x) for p, x in m["parts"]])
+        body = shape_with(m["shpe"], w.PREFIX + names[k] + SHAPE, [(p, w.PREFIX + swap[str(x).lower()] if str(x).lower() in swap else x) for p, x in m["parts"]])
         res.append((T["SHPE"], shpe[1], shpe[2], shpe[3], body))
     guid, inst = coverings.free_guid(base, taken), coverings.entry_instance(base)
     cost = props.get("cost", 0)

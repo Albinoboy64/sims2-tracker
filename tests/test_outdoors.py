@@ -77,6 +77,13 @@ class Outdoors(unittest.TestCase):
             self.assertTrue(rep.ok, rep.problems)
             p = cc.read_cpf(next(r for r in m["resources"] if r[0] == od.GROUND)[4], "entry")
             self.assertEqual((p["type"], p["soundsuffix"], p["brushwidth"], p["cost"]), ("terrainPaint", "dirt", 3, 0))
+            # (its other picture, laid over it close to: without one the game writes the missing name on the ground, 22 Dec 2026)
+            two = {b["name"][-12:]: b["block"] for b in (cc.read_rcol(r[4], r[0]) for r in m["resources"] if r[0] == cc.T["TXTR"])}
+            self.assertEqual((len(two), two["_detail_txtr"]["format"], two["_detail_txtr"]["width"]), (2, 5, (size or (512, 512))[0]))
+        gone = lambda r: None if r[0] == cc.T["TXTR"] and b"_detail_txtr" in bytes(r[4])[:200] else r
+        self.assertFalse(check(m, gone).ok)
+        other = lambda r: r[:4] + (bytes(r[4])[:-200] + bytes(8) + bytes(r[4])[-192:],) if gone(r) is None else r
+        self.assertIn("isn't its own again", check(m, other).problems[0])
         with self.assertRaises(co.CoveringError):
             made(GROUND, size=(1024, 1024))
 
@@ -98,6 +105,8 @@ class Outdoors(unittest.TestCase):
         self.assertEqual((p["cost"], p["maywalkover"], p["posttilespacing"], p["post"]), (35, 1, 0, ""))
         self.assertAlmostEqual(p["height"], 1.17, 4)
         shape = cc.read_rcol(next(r for r in m["resources"] if r[0] == cc.T["SHPE"])[4], cc.T["SHPE"])["block"]
+        names = [cc.read_rcol(r[4], r[0])["name"] for r in m["resources"] if r[0] == cc.T["SHPE"]]
+        self.assertTrue(all(n.endswith(("_rail_fence_shpe", "_diagrail_fence_shpe")) for n in names), names)   # (the only name the game draws a fence by)
         self.assertEqual(shape["items"], [MODEL + "_tslocator_gmnd"], "the game's own mesh, not a copy")
         self.assertEqual([(a, b.startswith(w.PREFIX)) for a, b in shape["parts"]], [("groundshadow", False), ("wood", True)])
 
