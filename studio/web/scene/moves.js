@@ -831,8 +831,8 @@
     return f >= 0 && f < tr.open.length ? {open: tr.open[f], wide: tr.wide[f]} : null;
   }
   const LIP = {jaw: 0.85, lips: 0.35, corner: 0.3};   // (how far each blend shape goes at a full voice: jaw + opens, lips + lifts the upper lip, - rounds it; checked by eye)
-  function withLips(face, a, at) {
-    const l = lipsOf(a, at);
+  const withLips = (face, a, at) => mouthTo(face, lipsOf(a, at));
+  function mouthTo(face, l) {   // (l: {open, wide}; also a music video's singer, musicvideo.js)
     if (!l || l.open < 0.01) return face;
     const f = {...(face || {})}, add = (k, v) => { f[k] = Math.max(-1, Math.min(1, (f[k] || 0) + v)); };
     add("zb_mouth", LIP.jaw * l.open);

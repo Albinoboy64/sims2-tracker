@@ -262,7 +262,17 @@
     if (i >= 0 && S.open) selectNew(["s" + i]);
     sideAndTop();
   }
-  const lightUp = v => { v.setLights?.(lights(), S.scene.light === "game"); v.setWeather?.(weatherNow()); };
+  // (8.47) a lot's lamps light what's round them at sunset and night: the 12 nearest the Sims (or the scene's middle)
+  const LAMP_REACH = 3.8, LAMP_COLOUR = {sunset: [0.28, 0.23, 0.15], night: [0.48, 0.39, 0.26]};   // (metres, and how bright: set by eye)
+  function lampsNow() {
+    const at = litNow() && S.scene.lot?.things && S.room?.stage?.lamps, look = LAMP_COLOUR[S.scene.light === "sunset" ? "sunset" : "night"];
+    if (!at) return [[], look];
+    const t = S.room.rec.place.turn || 0, c = Math.cos(t), s = Math.sin(t), who = shown().map(a => a.rec.place).filter(Boolean);
+    const mx = who.reduce((n, p) => n + (p.x || 0), 0) / (who.length || 1), my = who.reduce((n, p) => n + (p.y || 0), 0) / (who.length || 1);
+    const list = at.map(([x, y, z]) => [c * x - s * y, s * x + c * y, z, LAMP_REACH]);
+    return [list.sort((p, q) => Math.hypot(p[0] - mx, p[1] - my, 2 * p[2] - 3) - Math.hypot(q[0] - mx, q[1] - my, 2 * q[2] - 3)).slice(0, 12), look];   // (its own storey first)
+  }
+  const lightUp = v => { v.setLamps?.(...lampsNow()); v.setLights?.(lights(), S.scene.light === "game"); v.setWeather?.(weatherNow()); };
   // while something falls, or the game is followed, Scene keeps drawing: falling things at up to 30 frames a second
   // (Auto quality steps down if that's slow), the game's light and sky every 3 seconds
   const WX = {raf: 0, last: 0};

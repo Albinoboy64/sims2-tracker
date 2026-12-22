@@ -1767,7 +1767,7 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, 
         out += lot_floor_parts(planner, p, lv, (min(xs), max(xs), min(ys), max(ys)), lambda X, Y, Z: (sx - X, sy - Y, Z - sz))
     except Exception as e:  # noqa: BLE001 - the lot is still drawn without its floors
         log.info("Studio: a lot's floors couldn't be laid: %s", e)
-    more, things, listed, moves, flicker = list(fence_more), None, None, None, None
+    more, things, listed, moves, flicker, lamps = list(fence_more), None, None, None, None, None
     if objects:   # (0.83: the things on the lot, each the game's own model where it stands)
         try:
             got = lot_objects(planner, p, lambda X, Y, Z: (sx - X, sy - Y, Z - sz), lambda nx, ny, nz: (-nx, -ny, nz), gone, lit)
@@ -1781,6 +1781,7 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, 
             listed = got["things"]
             moves = got.get("moves")
             flicker = got.get("flicker")
+            lamps = got.get("lamps")
     info = {"w": round(max(xs) - min(xs)), "d": round(max(ys) - min(ys)), "spot": [round(sx, 3), round(sy, 3)], "level": level, "floors": floors}
     if lv and lv[2] > 2:   # (a house on a foundation anywhere on the lot: its floors are named from the foundation's)
         W, H, _, hv = lv
@@ -1789,6 +1790,6 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, 
     if things:
         info["things"] = things
     return {"body": {"parts": out}, "hair": {"more": more} if more else None, "room": True, "noshadow": True, "noframe": True, "label": "Lot", "slots": [], "use": "",
-            "lot": info, **({"things": listed} if listed else {}), **({"moves": moves} if moves else {}), **({"flicker": True} if flicker else {})}
+            "lot": info, **({"things": listed} if listed else {}), **({"moves": moves} if moves else {}), **({"flicker": True} if flicker else {}), **({"lamps": lamps} if lamps else {})}
 
 

@@ -300,6 +300,7 @@
     });
     el.addEventListener("change", async e => {
       const t = e.target, si = selSims();
+      if (t.dataset.scDress) return dressThing(selItems()[0], t.dataset.scDress, t.value);
       if (t.id === "scModel") return setModel(selItems()[0], t.value);
       if (t.id === "scFxLook" || t.dataset.scFx) {
         await change(["bg"], () => { const f = {...fxOf()}; if (t.id === "scFxLook") f.look = t.value; else f[t.dataset.scFx] = t.checked; S.scene.fx = f; });
@@ -321,11 +322,12 @@
         return scrub(S.time);
       }
       if (t.id === "scSetting") return setSetting(t.value, t);
-      if (t.id === "scLotAt" || t.id === "scLotSpin" || t.id === "scLotStuff") {   // (Part 7: the lot's place, turn and things, after choosing it)
+      if (t.id === "scLotAt" || t.id === "scLotSpin" || t.id === "scLotStuff" || t.id === "scLotOn") {   // (Part 7: the lot's place, turn and things, after choosing it)
         const l = {...S.scene.lot};
         if (t.id === "scLotAt") { l.where = t.value; delete l.at; delete l.level; }
         if (t.id === "scLotSpin") l.turn = +t.value;
         if (t.id === "scLotStuff") l.things = t.checked;
+        if (t.id === "scLotOn") l.on = t.checked || undefined;   // (8.47)
         return useLot(l);
       }
       if (t.id === "scExprAll" && t.value) {   // (Part 7: one expression for everyone selected, one step of Undo)

@@ -175,7 +175,7 @@
     set photoHairK(v) { PH.hairK = v; },
     forMaker,   // (Make for the game: Sims from photos and songs open their Scene dialogs)
     // (0.75) what the music video maker (musicvideo.js) works with
-    kit: {S, M, deg, blinkSeed, lipTrack, compose, fxOn, MOTION_FPS, MOTION_MAX, CAPTURE, act, simRec, isPet, shown, drawnItems, lights, lightUp, backdropOf, heldFollow, ghostOfActor, cam, tl, showAt, posed, express, draw, stopPlay,
+    kit: {S, M, deg, blinkSeed, lipTrack, mouthTo, compose, fxOn, MOTION_FPS, MOTION_MAX, CAPTURE, act, simRec, isPet, shown, drawnItems, lights, lightUp, backdropOf, heldFollow, ghostOfActor, cam, tl, showAt, posed, express, draw, stopPlay,
           camUsual, seekTo, boxOf, hipOf, colourOf, photoPoseOnce, faceModelOnce, faceFeatures, secondLook, facingCheck, detailPass, stillCamera, mp4box, sendVideo,
           dialog, closeDialog, field, hintMore, busy, lc, spaceFor, sceneTitle, sideAndTop, findCuts, onBeat, naturalHands, gameHands, GAME_HANDS, danceLib, danceLibFrom, gameMoves, MATCH, pairMoves, closeTogether, copyTogether,
           // (1.07) and the video editor (videoedit.js, videomake.js)

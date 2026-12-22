@@ -1915,6 +1915,7 @@
       head = esc(r.label || r.key);
       tabs.push(["piece", "Furniture", (styles?.length > 1 && !/^cc[0-9a-f]{16}$/.test(r.model || "") && !LOT_MODEL.test(r.model || "") ? field("Style", `<select id="scModel"${r.locked || playing ? " disabled" : ""}>`
           + styles.map(([m, t], n) => `<option value="${n ? esc(m) : ""}"${(n ? m : "") === (r.model || "") ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`) : "")
+        + thingColours(k)
         + turnSlider("scItemTurn", r.place.turn, `Turn the ${(r.label || "piece").toLowerCase()}`, r.locked || playing)
         // (0.35) who's on it: each a button that selects them
         + (() => { const on = S.scene.sims.map((x, i) => [x, i]).filter(([x]) => x.seat?.item === k);

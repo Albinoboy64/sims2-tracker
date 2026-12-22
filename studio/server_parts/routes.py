@@ -123,7 +123,7 @@ def handle_get(h, path, qs):
                     return h._send(200, {"error": "Couldn't draw that lot as it was: %s." % e})
             try:
                 got = lot_stage(planner, hood_dir, lid, where, objects=qs.get("things", [""])[0] == "1", at=at, level=level, gone=gone,
-                                near=qs.get("near", [""])[0] == "1", lit=qs.get("lit", [""])[0] == "1", downloads=downloads)
+                                near=qs.get("near", [""])[0] == "1", lit=(qs.get("lit", [""])[0] == "1") + 2 * (qs.get("on", [""])[0] == "1"), downloads=downloads)
             except Exception:  # noqa: BLE001 - one odd lot file shouldn't break the Studio
                 got = None
             return h._send(200, got or {"error": "That lot's file has no model Studio can draw yet (the game makes one when the lot is saved)."})
@@ -142,8 +142,15 @@ def handle_get(h, path, qs):
             planner = h._get_planner()
             if not h._planner_ready(planner):
                 return h._send(200, {"error": "The game's 3D files aren't read yet."})
+            if qs.get("colours", [""])[0] == "1":   # (8.47: what it could be recoloured in)
+                got = _make_ready(h, _scenes(h), hood, "list its colours")
+                return h._send(200, got if isinstance(got, dict) else lot_thing_colours(planner, got[1], hood_dir, lid, n))
+            pairs = [x.split(":") for x in qs.get("dress", [""])[0].split(",") if x]
+            if any(len(x) != 2 for x in pairs):
+                raise Bad("bad request")
+            dress = _item_dress(dict(pairs)).get("dress")
             try:
-                got = lot_thing(planner, hood_dir, lid, n, dz)
+                got = lot_thing(planner, hood_dir, lid, n, dz, dress)
             except Exception:  # noqa: BLE001 - one odd lot file shouldn't break the Studio
                 got = None
             return h._send(200, got or {"error": "It isn't on the lot any more (the lot may have been saved again in the game)."})

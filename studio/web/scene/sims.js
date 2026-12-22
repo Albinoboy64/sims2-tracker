@@ -364,12 +364,13 @@
     a.sk.q = p.q.map(x => x.slice()); a.sk.t = p.t.map(x => x.slice());
   }
   function syncItems() {   // the furniture's drawings follow the scene's list (each kind and style fetched once)
-    const ck = (key, model) => key + "|" + (model || ""), have = new Map(S.items.map(it => [ck(it.key, it.stage?.model), it]));
+    const ck = (key, model, dress) => `${key}|${model || ""}|${dressText(dress)}`, have = new Map(S.items.map(it => [ck(it.key, it.stage?.model, it.stage?.dress), it]));
     S.items = S.scene.items.map(r => {
-      const got = have.get(ck(r.key, r.model));
+      const got = have.get(ck(r.key, r.model, r.dress));
       return {key: r.key, rec: r, stage: got?.stage || null, use: got?.use || "", slots: got?.slots || [], label: got?.label || r.label, err: "", slot: undefined};
     });
   }
+  const dressText = d => Object.entries(d || {}).sort().map(x => x.join(":")).join(",");   // (8.47: a lot thing's chosen colours)
   const objCache = new Map();
   const OBJ_KEPT = 160;   // (Part 9: the most kept; the oldest go first)
   const keepObj = (ck, r) => { objCache.delete(ck); objCache.set(ck, r); while (objCache.size > OBJ_KEPT) objCache.delete(objCache.keys().next().value); };
@@ -378,17 +379,17 @@
       // (Part 9) a thing taken off a lot is kept by its neighbourhood and that neighbourhood's reading too: lot and
       // record numbers repeat across neighbourhoods, and a lot saved again in the game numbers its records afresh
       const model = it.rec.model || "", lm = LOT_MODEL.exec(model);
-      const ck = it.key + "|" + model + (lm ? `|${S.scene.hood}|${hoodNow(S.scene.hood)?.stamp || 0}` : "");
+      const ck = it.key + "|" + model + (lm ? `|${S.scene.hood}|${hoodNow(S.scene.hood)?.stamp || 0}|${dressText(it.rec.dress)}` : "");
       let r = objCache.get(ck);
       if (r) keepObj(ck, r);
       if (!r) {
         // (step 4b) another of the game's styles of this piece, through Studio's own route
         // (13e: lm, a thing taken off the scene's lot, with its own recolour)
-        r = await api(lm ? `/api/studio/lotthing.json?hood=${encodeURIComponent(S.scene.hood)}&id=${lm[1]}&n=${lm[2]}&dz=${(lm[3] === "m" ? -1 : 1) * lm[4] / 1000}`
+        r = await api(lm ? `/api/studio/lotthing.json?hood=${encodeURIComponent(S.scene.hood)}&id=${lm[1]}&n=${lm[2]}&dz=${(lm[3] === "m" ? -1 : 1) * lm[4] / 1000}${it.rec.dress ? `&dress=${encodeURIComponent(dressText(it.rec.dress))}` : ""}`
           : /^cc[0-9a-f]{16}$/.test(model) ? `/api/studio/ccobject.json?id=${model}`   // (0.44: a piece from Downloads)
           : model ? `/api/studio/object/${encodeURIComponent(it.key)}.json?model=${encodeURIComponent(model)}` : `/api/face3d/object/${encodeURIComponent(it.key)}.json`);
         if (r?.error || !r?.body) throw new Error(r?.error || "the tracker didn't answer");
-        if (lm) r.model = model;
+        if (lm) { r.model = model; r.dress = it.rec.dress; }
         keepObj(ck, r);
       }
       Object.assign(it, {stage: r, use: r.use, slots: r.slots || [], label: r.label});

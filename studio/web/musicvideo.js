@@ -783,6 +783,7 @@
     const b = body(`<p class="hint">${P.cast.map((c, w) => `${esc(nameOf(w))} is in ${seen[w] === 1 ? "1 shot" : seen[w] + " shots"}`).join(", ")}.</p>`
       + `<label class="sc-check"><input type="checkbox" id="mvHands"${o.hands ? " checked" : ""}> Copy their hands</label>`
       + `<label class="sc-check"><input type="checkbox" id="mvFace"${o.face ? " checked" : ""}> Copy their faces</label>`
+      + `<label class="sc-check" title="Whoever each shot is about mouths along with the song"><input type="checkbox" id="mvLips"${o.lips && !o.face ? " checked" : ""}${o.face ? " disabled" : ""}> Mouth the words, when their faces aren't copied</label>`
       + `<label class="sc-check"><input type="checkbox" id="mvGame"${o.game ? " checked" : ""}> Move like a Sims 2 animation</label>`
       + `<label class="sc-check"><input type="checkbox" id="mvFeet"${o.feet ? " checked" : ""}> Keep feet on the floor</label>`
       + `<label class="sc-check" title="Each shot's camera follows the video's"><input type="checkbox" id="mvCam"${o.camera ? " checked" : ""}> Copy the camera</label>`
@@ -792,11 +793,12 @@
       + `<div class="sc-dlg-end">${backBtn()}<button type="button" class="btn" id="mvBack">Change the cast</button><button type="button" class="btn primary" id="mvGo">Make the video</button></div>`);
     if (!b) return;
     if ($q("#mvAskBack")) $q("#mvAskBack").onclick = askBack;
+    $q("#mvFace").onchange = () => { const l = $q("#mvLips"); l.disabled = $q("#mvFace").checked; if (l.disabled) l.checked = false; };
     $q("#mvBack").onclick = async () => { if (!await okToDrop("Change the cast")) return; P.stage = "cast"; P.parts = []; await api("/api/studio/mv/drop", {id: st.id}).catch(() => {}); await save().catch(() => {}); castStep(); };
     $q("#mvGo").onclick = async () => {
       const now = {hands: $q("#mvHands").checked, face: $q("#mvFace").checked, game: $q("#mvGame").checked, feet: $q("#mvFeet").checked, camera: $q("#mvCam").checked, size: $q("#mvSize").value === "1080" ? "1080" : "720",
-                   joins: $q("#mvJoins").value === "fade" ? "fade" : "cut"};
-      // (the joins only change how it's drawn, not the movement: a half-drawn video with other joins starts again, renderAll)
+                   joins: $q("#mvJoins").value === "fade" ? "fade" : "cut", lips: $q("#mvLips").checked && !$q("#mvFace").checked};
+      // (the joins and mouthing only change how it's drawn, not the movement: a half-drawn video with other joins starts again, renderAll)
       const changed = P.opts && ["hands", "face", "game", "feet", "camera"].some(x => P.opts[x] !== now[x]);
       if (changed && !await okToDrop("Copy again with these options")) return;
       store.set("scMvHands", now.hands); store.set("scMvFace", now.face); store.set("scMvGame", now.game); store.set("scMvJoins", now.joins);
@@ -1028,6 +1030,35 @@
     const pcm = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(buf.buffer.slice(0));
     return window.StudioMp4.aacFrom(pcm);
   }
+  // (8.47) Mouthing the words with no face to copy: an estimate from the song alone. A singer is usually in the middle of a stereo
+  // recording, so what both sides share, less what differs, is taken in a voice's range (250 to 3,500 Hz), and the mouth opens as it rises
+  // above that stretch of the song's usual level. It can't tell words from an instrument that sounds like a voice.
+  const SING_FPS = 30;
+  function singTrack(buf) {
+    const sr = buf.sampleRate, L = buf.getChannelData(0), R = buf.numberOfChannels > 1 ? buf.getChannelData(1) : L, len = L.length, n = Math.max(1, Math.ceil(len / sr * SING_FPS));
+    const biquad = (type, hz) => {   // (a second-order filter, Butterworth's shape)
+      const w = 2 * Math.PI * Math.min(hz, sr * 0.45) / sr, al = Math.sin(w) / Math.SQRT2, c = Math.cos(w), b1 = type === "low" ? 1 - c : -(1 + c), b0 = Math.abs(b1) / 2, a0 = 1 + al;
+      let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+      return x => { const y = (b0 * x + b1 * x1 + b0 * x2 + 2 * c * y1 - (1 - al) * y2) / a0; x2 = x1; x1 = x; y2 = y1; y1 = y; return y; };
+    };
+    const voice = [biquad("high", 250), biquad("low", 3500)], apart = [biquad("high", 250), biquad("low", 3500)], bright = biquad("high", 1500);
+    const mid = new Float64Array(n), side = new Float64Array(n), high = new Float64Array(n);
+    for (let i = 0; i < len; i++) {
+      const f = Math.min(n - 1, Math.floor(i * SING_FPS / sr)), m = voice[1](voice[0]((L[i] + R[i]) / 2)), s = apart[1](apart[0]((L[i] - R[i]) / 2)), h = bright(m);
+      mid[f] += m * m; side[f] += s * s; high[f] += h * h;
+    }
+    const per = sr / SING_FPS, db = Float64Array.from(mid, (m, f) => 10 * Math.log10(Math.max(0, m - 1.2 * side[f]) / per + 1e-9)), top = Math.max(...db.filter((_, f) => f % 5 === 0), -90);
+    const open = new Float32Array(n), wide = new Float32Array(n), span = 3 * SING_FPS;
+    let lo = 0, hi = 0, o = 0, w = 0;
+    for (let f = 0; f < n; f++) {
+      if (f % 6 === 0) { const near = Array.from(db.subarray(Math.max(0, f - span), Math.min(n, f + span + 1))).sort((a, b) => a - b); lo = near[Math.floor(near.length * 0.4)]; hi = Math.max(near[Math.floor(near.length * 0.95)], lo + 6); }
+      const to = db[f] < top - 32 ? 0 : Math.max(0, Math.min(1, (db[f] - lo) / (hi - lo))), wd = to > 0.05 ? Math.max(-1, Math.min(1, 4 * high[f] / (mid[f] + 1e-12) - 1)) : 0;
+      o += (to - o) * (to > o ? 0.65 : 0.45); w += (wd - w) * 0.4;
+      open[f] = 0.8 * o; wide[f] = w;
+    }
+    return {open, wide};
+  }
+  const singAt = (tr, t) => { const f = Math.floor(t * SING_FPS); return f >= 0 && f < tr.open.length ? {open: tr.open[f], wide: tr.wide[f]} : null; };
   // Cross-fades between shots, when chosen: half a second, a quarter either side of the cut (shorter where a shot is
   // under a second, so two fades never meet). At time t: null away from a join, else {out, in} (the shots either side),
   // a (how far through, 0 to 1, never either end) and the times each is drawn at. Each side moves on while it's in its
@@ -1103,8 +1134,8 @@
     const got = await api(`/api/studio/mv/project?id=${encodeURIComponent(st.id)}`);
     let S0 = got.out?.state, at = got.out?.size || 0;
     // (cross-fades or cuts: a stopped video carries on only with the same joins; one stopped before there was a choice had cuts)
-    const joins = P.opts?.joins === "fade" ? "fade" : "cut";
-    const ok0 = S0 && S0.v === 1 && S0.w === W && S0.h === H && S0.codec === codec && S0.n === N && (S0.joins || "cut") === joins && S0.at <= at && S0.frames > 0;
+    const joins = P.opts?.joins === "fade" ? "fade" : "cut", lips = !!P.opts?.lips && !P.opts.face;   // (8.47: and the same mouthing)
+    const ok0 = S0 && S0.v === 1 && S0.w === W && S0.h === H && S0.codec === codec && S0.n === N && (S0.joins || "cut") === joins && !!S0.lips === lips && S0.at <= at && S0.frames > 0;
     if (!ok0 || fresh) S0 = null; else at = S0.at;
     // the scene's view of its own, as Photo makes one
     const have = k.shown(), its = k.drawnItems(), cast = P.cast.map(c => simIndex(c));
@@ -1153,7 +1184,7 @@
           await api("/api/studio/mv/out", {id: st.id, op: "add", at, data: b64(piece)});
           at += piece.length;
         }
-        S0 = {v: 1, w: W, h: H, codec, n: N, fps: OUT_FPS, joins, frames: 0, at, video0: at, sizes: [], keys: [], avcC: [], sound: aState};
+        S0 = {v: 1, w: W, h: H, codec, n: N, fps: OUT_FPS, joins, lips, frames: 0, at, video0: at, sizes: [], keys: [], avcC: [], sound: aState};
         await api("/api/studio/mv/out", {id: st.id, op: "add", at, data: "", state: S0});
       }
       const state = S0, first = state.frames;
@@ -1184,6 +1215,12 @@
         }
         at += data.length; sentFrames += n;
       };
+      let sing = null;
+      if (lips) {
+        say(0, "Listening for the words");
+        try { sing = singTrack(await new OfflineAudioContext(2, 1, 22050).decodeAudioData(await st.blob.arrayBuffer())); }
+        catch (e) { console.warn("music video: the song's sound couldn't be read for mouthing", e); }
+      }
       // each frame: its part's movement, who's in the shot, and that shot's camera
       const partOf = t => { const ps = P.parts; let q = 0; while (q < ps.length - 1 && t >= ps[q][1] - 1e-6) q++; return q; };
       // (each part's performers kept while it's drawn; with cross-fades the part before too, as a fade across a part's
@@ -1230,7 +1267,7 @@
           const px = proxies[w];
           px.rec.motion = {...part.motion, at: P.parts[n][0]};
           k.showAt(px, at, alive);
-          if (px.shown) { view.poseActor(q, px.shown.bones); view.express(px.shown.face, q); }
+          if (px.shown) { view.poseActor(q, px.shown.bones); view.express(sing && w === want ? k.mouthTo(px.shown.face, singAt(sing, at)) : px.shown.face, q); }
         });
         const c = P.opts.camera && lead >= 0 ? camAt({...ms[lead].cam, at: P.parts[n][0]}, at) : k.camUsual(view);   // (1.06 review: Create-a-Sim's camera as this view's usual lens draws it)
         view.clock = t;   // (1.06 review: a flame moves with the video's own time, however long a frame takes to make)
@@ -1349,5 +1386,5 @@
     return {asked, shots: st.p.shots};
   }
 
-  window.StudioMusicVideo = {open, stuck, findBench, answerBench, partsOf: () => partsOf(), askStep: () => askStep(), get state() { return st; }, alike, calibrate, travelCarry, turnCarry, leadOf, stature, barsOf, lineUp, beatsFrom, beatsOf, fadeAt, wavOf, toRadio};
+  window.StudioMusicVideo = {open, stuck, findBench, answerBench, partsOf: () => partsOf(), askStep: () => askStep(), get state() { return st; }, alike, calibrate, travelCarry, turnCarry, leadOf, stature, barsOf, lineUp, beatsFrom, beatsOf, fadeAt, singTrack, singAt, wavOf, toRadio};
 })();

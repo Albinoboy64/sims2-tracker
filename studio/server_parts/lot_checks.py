@@ -720,7 +720,7 @@ def _object_pieces(planner, model, mats, lit=False):
     cached per model and recolour. [] if the game hasn't got it. lit (1.05): lights switched on (_lit_material)."""
     import face3d
     cache = planner.__dict__.setdefault("_lotpieces", {})
-    ck = (model, tuple(sorted(mats.items())), bool(lit))
+    ck = (model, tuple(sorted(mats.items())), int(lit))
     pngs = getattr(planner, "pngs", None)
     if ck in cache and (pngs is None or all(p[0] in pngs for p in cache[ck])):   # (Part 9: a dropped texture: made again)
         return cache[ck]
@@ -772,6 +772,23 @@ def _lit_material(planner, mat):
     return twin if twin != mat and planner._obj_res("txmt", twin + "_txmt") else mat
 
 
+# (8.47) Things in use, when the player switches them on for a scene: a television's dark screen takes the one channel the game keeps as a
+# picture of its own (a strip of 400, 30 a second), a computer's its desktop, and a fireplace's logs their burning ones.
+ON_PARTS = ((re.compile(r"(?:tv|television)\w*?_screen(?:_screen)?_?off"), "tvscreenanimations_screen_simscommercial"),
+            (re.compile(r"(computer\w+_screen)_off"), r"\1_desktop"), (re.compile(r"(fireplace\w+_logs)_off"), r"\1_on"),
+            (re.compile(r"(fireplace\w+_logs)_logs"), r"\1_logsred"), (re.compile(r"(fireplace\w+)_logswood"), r"\1_logsred"))
+
+
+def _on_material(planner, mat):
+    """The material mat's part takes while the thing's in use, where the game has it, else mat."""
+    for rx, to in ON_PARTS:
+        m = rx.fullmatch(mat)
+        if m:
+            on = m.expand(to)
+            return on if planner._obj_res("txmt", on + "_txmt") else mat
+    return mat
+
+
 # (1.05, C) Textures that move, as the game's materials say (stdMatTextureCoordAnimMode; 172 of its materials): "tile",
 # a strip of NumTiles pictures shown TileAnimSpeed a second (candle and lamp flames, screens, the mesh's points
 # spanning the whole strip), and "transform", slid from TfAnimTransStart to TfAnimTransEnd TfAnimTransSpeed times a
@@ -811,7 +828,7 @@ def _uv_anim(md):
 def _object_meshes(planner, model, mats, lit=False):
     """(0.91) _object_pieces' meshes as read: (tid, blended, alpha_test, the whole face3d.Mesh, the corners this
     material uses in order, its triangles in the mesh's own numbering), for what needs the mesh's bone weights.
-    lit (1.05): lights switched on, each unlit part in its lit material."""
+    lit (1.05): lights switched on, each unlit part in its lit material; 2 (8.47), or 3 with the lights: things in use (_on_material)."""
     import face3d
     objs = planner._objects()
     for sname in _shapes_of(planner, objs, model):
@@ -841,7 +858,10 @@ def _object_meshes(planner, model, mats, lit=False):
             mat = mats.get(g) or groups.get(g)
             if not mat or not tris or "shadow" in g or "shadow" in mat or "opacity" in mat:
                 continue
-            if lit:
+            if lit & 2:
+                mat = _on_material(planner, mat)
+            glows = lit & 1 and _lit_material(planner, mat) != mat
+            if glows:
                 mat = _lit_material(planner, mat)
             md2 = planner._obj_res("txmt", mat + "_txmt")
             tex = face3d._txmt_texture(md2) if md2 else None
@@ -850,6 +870,8 @@ def _object_meshes(planner, model, mats, lit=False):
             tid = planner._tid("ob", tex)
             if not planner._png(tid, lambda name=tex: planner.tex._load(name, face3d.TEXTURE_SIZE, decode=False, get=lambda key: planner._obj_res("txtr", key))):
                 continue
+            if glows:   # (8.47: what a lamp lights the room from, lot_objects)
+                planner.__dict__.setdefault("_glowing", set()).add(tid)
             uva = _uv_anim(md2)
             if uva:   # (1.05: kept by texture for lot_objects, which merges by it)
                 planner.__dict__.setdefault("_uvanim", {})[tid] = uva

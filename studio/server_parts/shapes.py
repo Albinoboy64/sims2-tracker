@@ -6,13 +6,19 @@ SHAPE_KINDS = ("clothes", "hair", "accessories")
 SHAPE_SKIN = (214, 170, 140)
 
 
+def _shape_asked(body):
+    """(kind, key) of a request, Bad (a 400) for one its page never sends."""
+    kind, key = body.get("kind"), body.get("key")
+    if kind not in SHAPE_KINDS or not isinstance(key, str) or not PART_KEY.fullmatch(key):
+        raise Bad("bad request")
+    return kind, key
+
+
 def _shape_start(h, sc, body, doing):
     """What a request is about: {"planner", "install", "made", "kind", "key", "what" (reshape.SLIDERS' name), "src", "acc", "items", "props",
     "refs", "near" (the near mesh read), "pictures", "label"} or {"error"}. Bad for one its page never sends."""
     from studio import recolour, reshape
-    kind, key = body.get("kind"), body.get("key")
-    if kind not in SHAPE_KINDS or not isinstance(key, str) or not PART_KEY.fullmatch(key):
-        raise Bad("bad request")
+    kind, key = _shape_asked(body)
     got = _make_ready(h, sc, body.get("hood", ""), doing)
     if isinstance(got, dict):
         return got
@@ -172,6 +178,7 @@ def shapes_check(h, sc, body):
 def shapes_put(h, sc, body):
     """Put in the game: made, checked twice and saved into Downloads by MadeFolder.save, recorded, with Undo."""
     from studio import dbpf_write
+    _shape_asked(body)
     if not SHAPES_IN_GAME:
         return {"error": "Couldn't put it in the game: new shapes wait for their test in the game first."}
     if _game_running():

@@ -480,7 +480,7 @@
   // the room: a floor and walls in two of the game's coverings; or a lot of the neighbourhood (step 13b), its model
   // around the scene, the chosen spot in the middle
   const LOT_LIT = ["sunset", "night"];   // (1.05: the scene lights in which a lot's lamps are on, in their own lit materials)
-  const lotQuery = l => `${l.things ? "&things=1" : ""}${l.at ? `&at=${l.at.map(c => +c.toFixed(3)).join(",")}` : ""}${l.level ? `&level=${l.level}` : ""}${l.gone?.length ? `&gone=${l.gone.join(",")}` : ""}${l.things && litNow() ? "&lit=1" : ""}`;
+  const lotQuery = l => `${l.things ? "&things=1" : ""}${l.at ? `&at=${l.at.map(c => +c.toFixed(3)).join(",")}` : ""}${l.level ? `&level=${l.level}` : ""}${l.gone?.length ? `&gone=${l.gone.join(",")}` : ""}${l.things && litNow() ? "&lit=1" : ""}${l.things && l.on ? "&on=1" : ""}`;
   const litNow = () => LOT_LIT.includes(S.scene.light) || (S.scene.light === "game" && GS.to === "night");   // (phase 3.3: lamps on at the game's night)
   // (Phase 6) a lot from the Lot maker runs back from its street along x, so a quarter turn puts its street side
   // towards the camera, as "As built" does for the game's own lots
@@ -607,11 +607,44 @@
       const go = lot => { closeDialog(); return useLot(lot); };
       box.querySelector("#scLotGo")?.addEventListener("click", () => {
         const id = +box.querySelector("#scLotId").value, l = got.lots.find(x => x.id === id), was = S.scene.lot;
-        const kept = was?.id === id ? Object.fromEntries(["level", "walls", "top", "gone"].filter(k => was[k]).map(k => [k, was[k]])) : {};   // (13d: the same lot again keeps its floor, walls and things taken off)
+        const kept = was?.id === id ? Object.fromEntries(["level", "walls", "top", "gone", "on"].filter(k => was[k]).map(k => [k, was[k]])) : {};   // (13d: the same lot again keeps its floor, walls and things taken off)
         go({id, name: (l?.name || "").slice(0, 120), where: box.querySelector("#scLotWhere").value, turn: +box.querySelector("#scLotTurn").value, things: box.querySelector("#scLotThings").checked, ...kept});
       });
       box.querySelector("#scLotOff")?.addEventListener("click", () => go(null));
     });
+  }
+  // (8.47) a thing taken off a lot in another of its colours, the game's or Downloads', as Buy mode offers them: the list asked for once a
+  // thing, the first time its panel's shown
+  const THING_COLOURS = new Map();
+  function thingColours(k) {
+    const r = S.scene.items[k], lm = LOT_MODEL.exec(r.model || "");
+    if (!lm) return "";
+    const key = `${S.scene.hood}|${lm[1]}|${lm[2]}`, got = THING_COLOURS.get(key);
+    if (!got) {
+      THING_COLOURS.set(key, {wait: true});
+      api(`/api/studio/lotthing.json?hood=${encodeURIComponent(S.scene.hood)}&id=${lm[1]}&n=${lm[2]}&colours=1`).catch(e => ({error: why(e)})).then(a => {
+        THING_COLOURS.set(key, a); if (a.error) setTimeout(() => THING_COLOURS.delete(key), 5000);
+        if (S.open) sideAndTop();
+      });
+    }
+    if (!got || got.wait) return `<p class="hint">Reading its colours…</p>`;
+    if (got.error) return `<p class="hint">Couldn't list its colours: ${esc(got.error)}</p>`;
+    return (got.parts || []).map(p => field(`${esc(p.label)} colour`, `<select data-sc-dress="${esc(p.subset)}"${r.locked || S.playing ? " disabled" : ""}>`
+      + p.colours.map(([m, t]) => `<option value="${esc(m)}"${m === (r.dress?.[p.subset] || p.now) ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`)).join("");
+  }
+  async function dressThing(k, subset, material) {
+    const it = S.items[k];
+    if (!it || S.scene.items[k]?.model !== it.rec.model) return;
+    const was = {stage: it.stage, use: it.use, slots: it.slots, label: it.label}, wasDress = it.rec.dress;
+    await change(["items"], async () => {
+      it.rec.dress = {...(wasDress || {}), [subset]: material}; it.err = "";
+      busy("Fetching that colour");
+      await loadItem(it);
+      busy("");
+      if (it.err) { S.err = `Couldn't change the colour: ${it.err.replace(/^Couldn't add the [^:]*: /, "")}`; it.rec.dress = wasDress; it.err = ""; Object.assign(it, was); return; }
+      await refresh();
+    });
+    render();
   }
   async function addItem(key) {
     let it = null;
@@ -713,6 +746,7 @@
     return fold("lot", "The lot", field("Where", `<select id="scLotAt"${dis}>${WHERE.map(([k, t]) => `<option value="${k}"${k === (l.where || "front") ? " selected" : ""}>${t}</option>`).join("")}</select>`)
       + field("Turn", `<select id="scLotSpin"${dis}>${TURNS.map(([k, t]) => `<option value="${k}"${Math.abs(k - (l.turn || 0)) < 1e-6 ? " selected" : ""}>${t}</option>`).join("")}</select>`)
       + `<label class="sc-check"><input type="checkbox" id="scLotStuff"${l.things ? " checked" : ""}${dis}> Things on the lot</label>`
+      + `<label class="sc-check" title="Every television, computer and fireplace on the lot"><input type="checkbox" id="scLotOn"${l.on ? " checked" : ""}${S.playing || !l.things ? " disabled" : ""}> Televisions, computers and fires on</label>`
       + field("Walls", sel("scLotWalls", [["", "Up"], ["cut", "Cut away"], ["down", "Down"]], l.walls || ""))
       + (floors.length > 1 ? field("Stand on", sel("scLotLevel", floors.map(([L], k) => [L, names[k]]), info.level || 1))
         + field("Show up to", sel("scLotTop", [[0, l.walls ? "The floor stood on" : "The roof"], ...floors.map(([L], k) => [L, names[k]])], l.top || 0)) : "")

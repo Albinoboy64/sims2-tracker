@@ -23,6 +23,7 @@ uniform vec3 L[8]; uniform vec3 K[8]; uniform float gain;
 // mesh's bind pose and out to where the bones are now, mixed by its weights; bones not posed are left out
 in vec4 bi; in vec4 bw; uniform int skinned; uniform vec4 B[288]; uniform float H[96];
 uniform float lift;   // (8.37, item 45: a thing raised above the floor)
+uniform vec4 PL[12]; uniform vec3 PC; uniform int pn;   // (8.47) a lot's lamps: where each is and how far it reaches, and their colour
 uniform vec4 uvx;   // (1.05, C) a moving texture's place: its picture scaled by xy and moved by zw (1, 1, 0, 0: as made)
 out vec2 vt; out vec3 vc; out float wz; out float wn; out float wu;
 vec3 xf(int b, vec3 v, float w1) { vec4 r0 = B[3 * b], r1 = B[3 * b + 1], r2 = B[3 * b + 2]; return vec3(dot(r0.xyz, v) + r0.w * w1, dot(r1.xyz, v) + r1.w * w1, dot(r2.xyz, v) + r2.w * w1); }
@@ -42,7 +43,14 @@ ${ZCLIP}void main() {
   vec3 nn = vec3(place.z * N.x - place.w * N.y, place.w * N.x + place.z * N.y, N.z);
   vec3 q = turn(pp - vec3(frame.x + pan.x, pan.y, frame.y)), m = turn(nn), dif = vec3(0.0);
   for (int i = 0; i < 8; i++) dif += K[i] * max(dot(m, L[i]), 0.0);
-  vc = min(gain * dif, vec3(1.0)); vt = t * uvx.xy + uvx.zw;
+  float near = 0.0;
+  vec3 un = nn / max(length(nn), 0.0001);
+  for (int i = 0; i < pn; i++) {   // (through walls, as nothing here casts shadows; but not up through the floor above)
+    vec3 d = PL[i].xyz - pp; float r = PL[i].w, q2 = dot(d, d);
+    if (q2 >= r * r || (un.z > 0.7 && d.z < -0.6)) continue;
+    float a = 1.0 - q2 / (r * r); near += a * a * (0.3 + 0.7 * max(dot(un, d) / max(sqrt(q2), 0.001), 0.0));
+  }
+  vc = min(gain * dif + PC * min(near, 1.3), vec3(1.0)); vt = t * uvx.xy + uvx.zw;
   wz = pp.z; wn = q.y;   // (13d: its height, and how far in front of what the camera looks at)
   wu = nn.z / max(length(nn), 0.0001);   // (phase 3.3: how much it faces up, for snow lying on it)
   float depth = dist - q.y;
@@ -200,7 +208,7 @@ void main() {
     const shadows = new Map();   // actor: {tex: [a, b], fbo: [a, b], half, dirty}
     const setup = () => {
       prog = program(VS, FS);
-      loc = Object.fromEntries(["frame", "rot", "cut", "place", "pan", "blend", "dist", "L", "K", "gain", "tex", "skinned", "B", "H", "ghost", "eyeTex", "topTex", "eyes", "eyeOff", "clip", "zr", "terr", "trep", "tmap", "tdet", "uvx", "snow", "lift"].map(k => [k, gl.getUniformLocation(prog, k)]));
+      loc = Object.fromEntries(["frame", "rot", "cut", "place", "pan", "blend", "dist", "L", "K", "PL", "PC", "pn", "gain", "tex", "skinned", "B", "H", "ghost", "eyeTex", "topTex", "eyes", "eyeOff", "clip", "zr", "terr", "trep", "tmap", "tdet", "uvx", "snow", "lift"].map(k => [k, gl.getUniformLocation(prog, k)]));
       Object.assign(loc, {p: gl.getAttribLocation(prog, "p"), t: gl.getAttribLocation(prog, "t"), n: gl.getAttribLocation(prog, "n"),
                           bi: gl.getAttribLocation(prog, "bi"), bw: gl.getAttribLocation(prog, "bw")});
       bgProg = program(BG_VS, BG_FS);
@@ -337,6 +345,12 @@ void main() {
       if (use === lit && world === litWorld) return;
       lit = use; litWorld = !!world; lightL.fill(0); lightK.fill(0);
       use.slice(0, 8).forEach(([l, k], i) => { const len = Math.hypot(...l) || 1; for (let c = 0; c < 3; c++) { lightL[3 * i + c] = l[c] / len; lightK[3 * i + c] = k[c]; } });
+    };
+    // (8.47) lamps: [[x, y, z, how far it reaches]] in the scene, at most 12, all one colour
+    const lamps = {at: new Float32Array(48), colour: [0, 0, 0], n: 0};
+    const setLamps = (list, colour = [1, 0.8, 0.52]) => {
+      lamps.n = Math.min(12, list?.length || 0); lamps.at.fill(0); lamps.colour = colour;
+      for (let i = 0; i < lamps.n; i++) lamps.at.set(list[i].slice(0, 4), 4 * i);
     };
     const lightsFor = (yaw, tilt) => {   // (the shader's turn(), done once here for world lights)
       if (!litWorld) return lightL;
@@ -731,7 +745,7 @@ void main() {
     // in seconds (a video sets each frame's; null, the clock on the wall)
     const view = {yaw: 0, tilt: 0, zoom: 1, lift: 0, pan: [0, 0], usual: DIST, clock: null, range, gl, poseActor, centre, express, gaze, project, unproject, placed, places, webgl2: true,
       addStage, dropStage, swapStage,
-      frame: {s, cx, cz}, setLights, gpuSkin: gpu,
+      frame: {s, cx, cz}, setLights, setLamps, gpuSkin: gpu,
       // (0.72) the camera's distance from what it looks at (m): Create-a-Sim's face camera is 0.67 m away, against the
       // portrait camera's 3.39 m (a closer camera, so more perspective); null puts the usual one back. Things are
       // drawn bigger as the camera comes closer, so the caller sets the zoom it wants after.
@@ -750,6 +764,7 @@ void main() {
         view.camera = {cx, cz: cz + lift, px: pan[0], py: pan[1], base: [cx, cz], s: sEff, asp: canvas.width / canvas.height, dist: dEff, yaw, tilt};
         gl.uniform2f(loc.pan, pan[0], pan[1]); gl.uniform1f(loc.dist, dEff); gl.uniform1f(loc.zr, zr);
         gl.uniform3fv(loc.L, lightsFor(yaw, tilt)); gl.uniform3fv(loc.K, lightK);
+        gl.uniform4fv(loc.PL, lamps.at); gl.uniform3fv(loc.PC, lamps.colour); gl.uniform1i(loc.pn, lamps.n);
         gl.uniform4f(loc.rot, Math.cos(yaw), Math.sin(yaw), Math.cos(tilt), Math.sin(tilt));
         gl.activeTexture(gl.TEXTURE0); gl.uniform1i(loc.tex, 0);
         // (13d) a lot's walls, roofs and floors as the scene asks (opts.lot: {walls: "", "cut" or "down", top: the

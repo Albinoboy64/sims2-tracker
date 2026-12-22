@@ -6,29 +6,32 @@
 # channels are named for them: a ceiling fan's fan_rot, a door's r_door_rot). Each mesh hangs on its node (mesh_joint,
 # as on_joint draws it), so a node the clip moves carries its meshes with it. LOT_LOOPS run all the time, as the game
 # plays them on an idle lot; a door opens as a Sim stands in it and swings away from them (the game has two clips,
-# o-door-open-cw and -ccw, one for each way), then closes again. A door with two leaves keeps still: those clips key
-# only the right-hand one. Meshes with joint lists of their own (bone-weighted) are drawn still: the grandfather clock
+# o-door-open-cw and -ccw, one for each way), then closes again. Those clips key only the right-hand leaf, so (8.47) a
+# door with two has them mirrored for its left one (LEFT_LEAF): each leaf opens for whoever stands at its half. A sliding
+# door slides, by the game's own clip for those. Meshes with joint lists of their own (bone-weighted) are drawn still: the grandfather clock
 # is one (its pendulum's points are weighted to a joint by number, and nothing found names which node that is).
 LOT_LOOPS = ((re.compile(r"ceilingfan.*"), "o-ceilingfan-spinlow-loop"), (re.compile(r"windmill"), "o-windmillloopslow"))
 LOT_DOORS = ("o-door-open-cw", "o-door-open-ccw")
+LOT_SLIDING = ("o-slidingdooropen", "o-slidingdoordiagonalopen")
+LEFT_LEAF = "|left"   # (after a clip's name: played mirrored, on the left-hand leaf)
 LOT_MOVE_BONES = 255    # (moving nodes on one lot at most: the page's bone numbers are bytes; any more are drawn still)
-LOT_MOVES_FORMAT = 1
+LOT_MOVES_FORMAT = 2
 
 
 def _lot_move_files(planner):
     """{animation name: where it is} of LOT_LOOPS' and LOT_DOORS' clips (_anim_index, kept in lotmoves.json)."""
-    names = [c for _, c in LOT_LOOPS] + list(LOT_DOORS)
+    names = [c for _, c in LOT_LOOPS] + list(LOT_DOORS + LOT_SLIDING)
     return _anim_index(planner, re.compile("|".join(re.escape(n) for n in names)), "_lot_moves", "lotmoves.json", LOT_MOVES_FORMAT)
 
 
 def lot_move_kind(model, nodes):
-    """("loop", [clip]) for one of LOT_LOOPS, ("door", [clip, clip]) for a one-leaf door (its scene graph has r_door_rot
-    and no l_door_rot), or None for a piece that keeps still."""
+    """("loop", [clip]) for one of LOT_LOOPS, ("door", [clip, clip]) for a door (its scene graph has r_door_rot), one clip for a sliding one,
+    or None for a piece that keeps still. A door with an l_door_rot too has those clips mirrored for its left leaf (_lot_moving)."""
     for rx, clip in LOT_LOOPS:
         if rx.fullmatch(model):
             return "loop", [clip]
-    if model.startswith("door") and "r_door_rot" in nodes and "l_door_rot" not in nodes:
-        return "door", list(LOT_DOORS)
+    if model.startswith("door") and "r_door_rot" in nodes:
+        return "door", [LOT_SLIDING[model.endswith("diagonal")]] if model.startswith("doorsliding") else list(LOT_DOORS)
     return None
 
 
@@ -41,6 +44,11 @@ def _node_track(planner, model, clip):
         return cache[model, clip]
     out = None
     nodes = planner.object_nodes(model) if hasattr(planner, "object_nodes") else {}
+    if clip.endswith(LEFT_LEAF):
+        got = _node_track(planner, model, clip[:-len(LEFT_LEAF)])
+        out = _left_track(nodes, got) if got else None
+        cache[model, clip] = out
+        return out
     loc = _lot_move_files(planner).get(clip + "_anim") if nodes else None
     an = None
     if loc:
@@ -67,6 +75,33 @@ def _node_track(planner, model, clip):
         cache.pop(next(iter(cache)))
     cache[model, clip] = out
     return out
+
+
+def _left_track(nodes, track):
+    """(8.47) A door's right leaf's movement (_node_track's) mirrored onto its left one: across the upright plane halfway between their hinges."""
+    import face3d
+    r, l_ = nodes["r_door_rot"]["at"], nodes["l_door_rot"]["at"]
+    u = [b - a for a, b in zip(r, l_)]
+    ln = math.sqrt(sum(c * c for c in u))
+    if ln < 1e-6:
+        return None
+    u, mid = [c / ln for c in u], [(a + b) / 2 for a, b in zip(r, l_)]
+
+    def mirror(p):
+        d = 2 * sum((p[c] - mid[c]) * u[c] for c in range(3))
+        return tuple(p[c] - d * u[c] for c in range(3))
+    kept = {}
+    for n, ts in track[1].items():
+        left = "l_" + n[2:]
+        if not n.startswith("r_") or left not in nodes:
+            continue
+        kept[left] = []
+        for q, t in ts:   # (a turn's axis mirrors the other way round to a point)
+            d = 2 * sum(q[c] * u[c] for c in range(3))
+            q2 = tuple(d * u[c] - q[c] for c in range(3)) + (q[3],)
+            o = face3d._qrot(q, mirror((0.0, 0.0, 0.0)))
+            kept[left].append((q2, mirror(tuple(o[c] + t[c] for c in range(3)))))
+    return (track[0], kept) if kept else None
 
 
 def _object_node_pieces(planner, model, mats, lit=False):
@@ -134,6 +169,93 @@ def _yaw(q):
     return math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
 
 
+# (8.47) what lights the room round it when it's on: the game's lights by their own names ("lightingfloorquaint"), and candles and lanterns.
+# Ovens, clocks and signs glow too, but don't light a room.
+LAMP_MODEL = re.compile(r"light(?:ing)?|lamp|lantern|candle|chandelier|sconce|torch|tiki", re.I)
+MOST_LAMPS = 60
+
+
+def _lamp_at(planner, model, pieces):
+    """The middle of a lit lamp's glowing parts, in its own space, or None for what doesn't light a room."""
+    if not LAMP_MODEL.search(model):
+        return None
+    glowing = planner.__dict__.get("_glowing", ())
+    pts = [v for pc in pieces if pc[0] in glowing for v in pc[3]]
+    return tuple((min(p[c] for p in pts) + max(p[c] for p in pts)) / 2 for c in range(3)) if pts else None
+
+
+# (8.47) A fireplace in use burns with the game's own fire (its "firegeomfront" shape, whose picture slides up it), made small and stood
+# where the fireplace says its fire is ("slot_..._firensmoke_fx"). The game adds a fire's picture to what's behind it, so a copy whose
+# see-through follows its brightness is drawn here.
+FIRE_MODEL, FIRE_TEXTURE, FIRE_ID, FIRE_SIZE = "firegeomfront", "firegeom", "ob-s2t-fire", 0.2
+
+
+def _fire_pieces(planner, model):
+    """(where a fireplace burns in its own space, _object_pieces' piece of its flames) or None."""
+    import face3d
+    if not model.startswith("fireplace") or not hasattr(planner, "object_nodes"):
+        return None
+    at = next((n["at"] for k, n in sorted(planner.object_nodes(model).items()) if k.endswith("_firensmoke_fx")), None)
+    flames = _object_pieces(planner, FIRE_MODEL, {}) if at else None
+    if not flames:
+        return None
+
+    def picture():
+        w, h, px = planner.tex._load(FIRE_TEXTURE, 256, get=lambda key: planner._obj_res("txtr", key))
+        out = bytearray(px)
+        out[3::4] = bytes(max(out[k:k + 3]) for k in range(0, len(out), 4))
+        return w, h, 0, bytes(out)
+    if not planner._png(FIRE_ID, picture):
+        return None
+    tid, _b, _a, V, uv, T, N = flames[0]
+    uvanim = planner.__dict__.setdefault("_uvanim", {})
+    if tid in uvanim:
+        uvanim[FIRE_ID] = uvanim[tid]
+    # (its picture lights itself: every point facing up and lit in full, as a fire is)
+    return at, (FIRE_ID, True, 0, [tuple(at[c] + FIRE_SIZE * v[c] for c in range(3)) for v in V], uv, T, N)
+
+
+def _unseen_records(pkg, gone, slotted):
+    """(8.47) The record numbers of a lot's things the game doesn't show: those left behind by things since removed (lot_leftovers: 7,100 of
+    the 32,000 in the Legacy copy's lots; doors and stairs keep theirs, as there), and all but one where a thing on several tiles has a
+    record for each, saying the same thing stands in the same place: its lead's, or the first. One of those taken off the lot (gone) takes the rest."""
+    from studio import lotthings
+    recs = {}
+    for n, e in enumerate(pkg.of_type(0xFA1C39F7)):
+        rec = lot_object_record(pkg.data(e))
+        if rec:
+            recs[n] = (e[2] & 0xFFFF, rec[0], (rec[0], *(round(c, 2) for c in (*rec[2], *rec[3]))))
+    try:
+        left = lot_leftovers(pkg, {oid: model for oid, model, _ in recs.values()})
+    except (struct.error, IndexError):
+        left = set()
+    out = {n for n, (oid, model, _) in recs.items() if oid in left and not re.match(r"door|stair|gate", model)}
+    spots = {}
+    for n, (oid, _model, spot) in recs.items():
+        if n not in out and n not in slotted:
+            spots.setdefault(spot, []).append((n, oid))
+    several = [v for v in spots.values() if len(v) > 1]
+    if not several:
+        return out
+    by, version = {}, None
+    for e in pkg.entries:
+        if e[0] in lotthings.STATES:
+            by[e[0], e[2] & 0xFFFF] = pkg.data(e)
+        elif e[0] == lotthings.T_OBJM and e[2] == 1:
+            try:
+                version = lotthings.read_objm(pkg.data(e))["version"]
+            except lotthings.Bad:
+                pass
+
+    def leads(oid):
+        got = lotthings._state_of(by, oid)
+        return bool(got) and version is not None and lotthings._lead_of(*got, version, oid) == oid
+    for v in several:
+        keep = next((n for n, oid in v if leads(oid)), v[0][0])
+        out |= {n for n, _ in v if n != keep or any(m in gone for m, _ in v)}
+    return out
+
+
 def lot_objects(planner, pkg, place, turn, gone=(), lit=False):
     """The things on a lot as page parts: {"parts": solid [{mesh, tex}], "more": see-through ones, "counts": {"drawn",
     "custom", "hidden"}, "things": [[record number, model, kind (lot_thing_key), label, x, y, z, turn]]}, merged by
@@ -148,17 +270,19 @@ def lot_objects(planner, pkg, place, turn, gone=(), lit=False):
     import face3d
     have = planner._objects()["shpe"]
     known = {n.split("_", 1)[0] for n in have}
+    # lit 2 (8.47), or 3 with the lights: televisions, computers and fires on. "lamps" (8.47, the lights on): where each light shines from, [x, y, z] in the scene
     merged, counts, tris, listed = {}, {"drawn": 0, "custom": 0, "hidden": 0}, 0, []
-    moving, moves, doorways = {}, [], set()
+    moving, moves, doorways, lamps = {}, [], set(), []
     gone = set(gone)
     slotted = lot_slotted(planner, pkg)
+    unseen = _unseen_records(pkg, gone, slotted)
     for n_rec, e in enumerate(pkg.of_type(0xFA1C39F7)):
-        if n_rec in gone:
-            continue
         rec = lot_object_record(pkg.data(e))
         if not rec:
             continue
         model, mats, pos, q = rec
+        if n_rec in gone or n_rec in unseen:
+            continue
         if n_rec in slotted:   # (Phase 3.5: on its container's slot; one that can't be placed is left out)
             if slotted[n_rec] is None:
                 continue
@@ -186,11 +310,19 @@ def lot_objects(planner, pkg, place, turn, gone=(), lit=False):
         sp = place(*pos)   # (where it stands, as the page places a piece: a half turn more, for lot_stage's)
         listed.append([n_rec, model, lot_thing_key(model), _words(model)[:60] or "A thing on the lot",
                        round(sp[0], 3), round(sp[1], 3), round(sp[2], 3), round(_yaw(q) + math.pi, 4)])
+        fire = _fire_pieces(planner, model) if lit & 2 else None
+        if fire:
+            pieces = pieces + [fire[1]]
+        at = (fire[0] if fire and lit & 1 else _lamp_at(planner, model, pieces) if lit & 1 else None) if len(lamps) < MOST_LAMPS else None
+        if at:   # (8.47)
+            w = _qturn(q, at)
+            lamps.append([round(c, 2) for c in place(*(w[c] + pos[c] for c in range(3)))])
         bone_of, got = {}, _lot_moving(planner, model, mats, lit, pos, q, place, len(moves), 1 + max((b for m in moves for b in m["bones"]), default=-1))
         if got:
-            pieces, bone_of, entry = got
-            entry["n"] = n_rec
-            moves.append(entry)
+            pieces, bone_of, entries = got
+            for k, entry in enumerate(entries):
+                entry["n"] = n_rec if not k else "%d-%d" % (n_rec, k)   # (each leaf of a door opens on its own)
+                moves.append(entry)
         for node, (tid, blended, alpha, V, uv, T, N) in ((pc[7] if len(pc) > 7 else None, pc[:7]) for pc in pieces):
             bone = bone_of.get(node)
             m = (merged if bone is None else moving).setdefault((tid, blended, alpha), ([], [], [], []) if bone is None else ([], [], [], [], []))
@@ -225,7 +357,7 @@ def lot_objects(planner, pkg, place, turn, gone=(), lit=False):
     if not counts["drawn"]:
         return None
     flicker = any("uvanim" in pt["mesh"] for pt in parts + more)
-    return {"parts": parts, "more": more, "counts": counts, "things": listed, **({"moves": moves} if moves else {}), **({"flicker": True} if flicker else {})}
+    return {"parts": parts, "more": more, "counts": counts, "things": listed, **({"moves": moves} if moves else {}), **({"flicker": True} if flicker else {}), **({"lamps": lamps} if lamps else {})}
 
 
 def _doorway(planner, model, pos, q):
@@ -244,21 +376,23 @@ def _doorway(planner, model, pos, q):
 
 def _lot_moving(planner, model, mats, lit, pos, q, place, count, first_bone):
     """(1.05, C) A thing on a lot that moves (lot_move_kind), for lot_objects: (its pieces, each with the node it hangs on
-    as an eighth value, {moving node: bone number}, its "moves" entry without "n"), or None if it keeps still (it
+    as an eighth value, {moving node: bone number}, its "moves" entries without "n": one, or a door's one a leaf), or None if it keeps still (it
     doesn't move, its clips can't be read, or the lot has no bone numbers left)."""
     import face3d
     nodes = planner.object_nodes(model) if hasattr(planner, "object_nodes") else {}
     kind = lot_move_kind(model, nodes) if nodes and count < LOT_MOVE_BONES else None
     if not kind:
         return None
-    tracks = [_node_track(planner, model, c) for c in kind[1]]
-    if not all(tracks):
+    leaves = [("slot_door_0", "route_door_0_%s[ew]?", [_node_track(planner, model, c) for c in kind[1]])]
+    if kind[0] == "door" and "l_door_rot" in nodes:   # (8.47)
+        leaves.append(("slot_door_1", "route_door_1_%s[ew]?", [_node_track(planner, model, c + LEFT_LEAF) for c in kind[1]]))
+    if not all(all(tr) for *_, tr in leaves):
         return None
     by_node = _object_node_pieces(planner, model, mats, lit)
-    moved = sorted(n for n in by_node if n is not None and any(n in tr[1] for tr in tracks))
-    if not moved or first_bone + len(moved) > LOT_MOVE_BONES:
+    moving = [sorted(n for n in by_node if n is not None and any(n in tr[1] for tr in tracks)) for *_, tracks in leaves]
+    if not any(moving) or first_bone + sum(map(len, moving)) > LOT_MOVE_BONES:
         return None
-    bone_of = {n: first_bone + i for i, n in enumerate(moved)}
+    bone_of = {n: first_bone + i for i, n in enumerate(n for ns in moving for n in ns)}
     pieces = [pc + (n if n in bone_of else None,) for n, pcs in by_node.items() for pc in pcs]
     o = place(*pos)
     cols = []
@@ -273,6 +407,14 @@ def _lot_moving(planner, model, mats, lit, pos, q, place, count, first_bone):
         return None   # (mirrored or scaled: not a turn the page's bones can carry)
     qL = _quat_of(m)
     ident = ((0.0, 0.0, 0.0, 1.0), (0.0, 0.0, 0.0))
+    entries = [_leaf_moves(nodes, kind[0], slot_name, route, tracks, moved, by_node, bone_of, pos, q, place, qL, o, m, ident)
+               for (slot_name, route, tracks), moved in zip(leaves, moving) if moved]
+    return pieces, bone_of, entries
+
+
+def _leaf_moves(nodes, kind, slot_name, route, tracks, moved, by_node, bone_of, pos, q, place, qL, o, m, ident):
+    """One "moves" entry of _lot_moving's: what moves together (a fan, or one leaf of a door)."""
+    import face3d
     clips = []
     for frames, kept in tracks:
         data = []
@@ -281,12 +423,12 @@ def _lot_moving(planner, model, mats, lit, pos, q, place, count, first_bone):
             for d in per:
                 data += d[7 * f:7 * f + 7]
         clips.append({"frames": frames, "data": face3d._b64("f", data)})
-    entry = {"kind": kind[0], "bones": [bone_of[n] for n in moved], "clips": clips, "fps": face3d.ANIM_FPS}
-    if kind[0] == "door":
-        slot = nodes.get("slot_door_0") or nodes.get("root_trans") or {"at": (0.0, 0.0, 0.0)}
+    entry = {"kind": kind, "bones": [bone_of[n] for n in moved], "clips": clips, "fps": face3d.ANIM_FPS}
+    if kind == "door":
+        slot = nodes.get(slot_name) or nodes.get("root_trans") or {"at": (0.0, 0.0, 0.0)}
         at = place(*[pos[i] + _qturn(q, slot["at"])[i] for i in range(3)])
         # (its first side: from its south route spot to its north one, so a diagonal door's is diagonal too)
-        rn, rs = (next((nodes[k] for k in sorted(nodes) if re.fullmatch(r"route_door_0_%s[ew]?" % d, k)), None) for d in "ns")   # (a diagonal door's: _nw and _se)
+        rn, rs = (next((nodes[k] for k in sorted(nodes) if re.fullmatch(route % d, k)), None) for d in "ns")   # (a diagonal door's: _nw and _se)
         side = [a - b for a, b in zip(rn["at"], rs["at"])] if rn and rs else [0.0, 1.0, 0.0]
         ln = math.sqrt(side[0] ** 2 + side[1] ** 2) or 1.0
         side = [side[0] / ln, side[1] / ln, 0.0]
@@ -303,14 +445,30 @@ def _lot_moving(planner, model, mats, lit, pos, q, place, count, first_bone):
                         n_pts += 1
             swing.append(1 if n_pts and dy > 0 else -1)
         entry.update(at=[round(c, 3) for c in at], north=[round(c, 4) for c in north], swing=swing)
-    return pieces, bone_of, entry
+    return entry
 
 
-def lot_thing(planner, hood_dir, lot_id, n, dz=0.0):
+def lot_thing_colours(planner, install, hood_dir, lot_id, n):
+    """(8.47) {"parts": [{"subset", "label", "now", "colours": [[material, name]]}]}: the colours the game (and Downloads) has for each part
+    of a thing on a lot that has more than one, as Buy mode offers them."""
+    from dbpf import Package
+    from studio import furniture
+    path = _lot_files(hood_dir).get(lot_id)
+    recs = Package(path).of_type(0xFA1C39F7) if path else []
+    rec = lot_object_record(Package(path).data(recs[n])) if 0 <= n < len(recs) else None
+    if not rec:
+        return {"parts": []}
+    model, mats, _, _ = rec
+    parts = furniture.parts(_furniture_source(planner, install), model + "_cres")
+    return {"parts": [{"subset": p["subset"], "label": _words(p["subset"]), "now": mats.get(p["subset"]) or p["default"],
+                       "colours": [[c, _colour_name(c, model, p["subset"])] for c in p["colours"]]} for p in parts if len(p["colours"]) > 1]}
+
+
+def lot_thing(planner, hood_dir, lot_id, n, dz=0.0, dress=None):
     """(13e, 13f) One thing on a lot as a piece of the scene's own: the page draws, moves and turns it like the
     furniture (in its own space, its recolour on the lot kept, any tilt it has on the lot kept too; dz: its height
     above the scene's floor), with the seat or bed spots of its kind (lot_thing_key) where it's one Sims can use.
-    None if it can't be had."""
+    None if it can't be had. dress (8.47): {mesh group: material}, colours chosen in place of the lot's."""
     import face3d
     from dbpf import Package
     path = _lot_files(hood_dir).get(lot_id)
@@ -328,7 +486,7 @@ def lot_thing(planner, hood_dir, lot_id, n, dz=0.0):
     placed = lot_slotted(planner, pkg).get(n)   # (Phase 3.5: a thing in a slot turns with its container)
     if placed:
         q = placed[1]
-    pieces = _object_pieces(planner, model, mats)
+    pieces = _object_pieces(planner, model, {**mats, **(dress or {})})
     if not pieces:
         return None
     a = -_yaw(q)

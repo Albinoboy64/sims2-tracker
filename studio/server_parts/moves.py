@@ -11,6 +11,9 @@ MOVE_FAMILIES = [("poses", "Photo booth", r"a-photobooth-pose-(.+)"), ("poses", 
                  ("dances", "On the spot", r"a-dance-(?:inplace-)?(.+)"), ("dances", "Goofy", r"a-solodance-goofy-(.+)"),
                  ("dances", "Rave", r"a-solodance-rave-(.+)"), ("dances", "Slap dance", r"a-slapdance-?(.*)"),
                  ("dances", "Fire dance", r"a-firedance-perform-sim-(.+)"),
+                 # (8.47) the two line dances and tai chi, which children have too, and children's and toddlers' own dances
+                 ("dances", "Smustle", r"a-smustle-(.+)"), ("dances", "Hula", r"a-hula-(.+)"), ("moves", "Tai chi", r"a-taichi-(.+)"),
+                 ("dances", "Children's dances", r"c-solodance-(?!trans)(.+)"), ("dances", "Toddlers' dances", r"p-solodance-floor-(?!st(?:art|op)dance)(.+)"),
                  ("moves", "Cheering", r"a-react-cheer-(.+)-standing"), ("moves", "Reactions", r"a-react-(?!cheer)(.+)-standing(?:fullbody)?")]
 _SKIP_CLIP = re.compile(r"-(start|stop)\b|-trans|-(start|stop)\d|tile2tile|-turn-|learningsim|-teach")
 MOVES_FORMAT = 1
@@ -80,13 +83,16 @@ MOVE_TOKENS = {"loopbreathe": "", "breatheloop": "", "breatehloop": "", "breathe
                "fullbody": "", "beg": "easy", "med": "medium", "dif": "hard", "layonfloor": "lying on the floor",
                "sitcrossleg": "sitting cross-legged", "rawkon": "rock on", "mooseears": "moose ears", "crazyarms": "crazy arms",
                "normal": "normal", "goofy": "goofy", "romantic": "romantic", "vampire": "vampire", "werewolf": "werewolf",
-               "transatob": "", "transbtoa": "", "trans": "", "armswingdance": "arm swing", "hipshift": "hip shift"}
+               "transatob": "", "transbtoa": "", "trans": "", "armswingdance": "arm swing", "hipshift": "hip shift",
+               "mid": "medium", "loopgiddyup": "giddy up", "loopthriller": "thriller", "loopsnakebooty": "snake", "looplook": "look",
+               "sidetosidewobble": "side to side", "headbangintense": "headbang, hard", "headbanglight": "headbang, light", "doublebounce": "double bounce",
+               "turn180": "turn round", "turnleft": "turn left", "turnright": "turn right"}
 MOVE_WORDS = sorted(set("""arm arms body bounce booty clap confused cross crazy double down ears fall fist floor flow foot hand hands
 head hip hop kick lay lean leg legs moose muscle peace point pointy pump punch rock roll shake shift shoulder shoulders side
 sit slide spin step sway swing touch turn twist up weight woohoo base bob high low medium catcall raspberry thumbs sob wail
 admire annoyed sigh drop cry boo whistle wolf swoon languish hey you clear throat half above center dance hula slap
 confusion embarrassed giggle laugh point scratch sniff stretch yawn angry happy sad shocked surprised hello wave wink
-aspiration romance fist pump air guitar hips pose werewolf""".split()), key=len, reverse=True)
+aspiration romance fist pump air guitar hips pose werewolf bop wiggle jump around reach""".split()), key=len, reverse=True)
 
 
 def _move_words(tok):
@@ -113,6 +119,15 @@ def _move_words(tok):
 
 def _move_label(rest, group):
     """'goofy-01' -> 'Goofy 1', 'dif-posabodyroll' -> 'Hard: body roll': the game's name in plain words."""
+    if group in ("Smustle", "Hula", "Slap dance", "Tai chi"):   # (8.47) the ones Sims learn: how well they do each part is in its name
+        m = re.fullmatch(r"(?:(confused)loop|loop)([a-d]|[a-z]+?)(?:-(low|mid|med|high))?", rest or "")
+        if m and m.group(1):
+            return "Getting it wrong, %s" % m.group(2).upper()
+        if m:
+            part = "Part " + m.group(2).upper() if len(m.group(2)) == 1 else MOVE_TOKENS.get("loop" + m.group(2), _move_words(m.group(2))).capitalize()
+            return part + {"low": ", learning", "mid": ", fairly well", "med": ", fairly well"}.get(m.group(3), ", well")
+        if (rest or "").startswith("breathe"):
+            return "Ready to start"
     out, where = [], ""
     for tok in re.split(r"[-_]+", rest or ""):
         tok = MOVE_TOKENS.get(tok, tok)
@@ -252,7 +267,7 @@ def moves_for(planner, age, sex):
     out, seen = [], set()
     for n in sorted(files):
         base = n[:-5]
-        if not n.startswith("a-") or _SKIP_CLIP.search(base):
+        if not n.startswith(("a-", "c-solodance-", "p-solodance-")) or _SKIP_CLIP.search(base):
             continue
         for menu, group, rx in MOVE_FAMILIES:
             m = re.fullmatch(rx, base)

@@ -8,7 +8,7 @@
       const place = {...r.place, ...(spot || {})};   // (Part 9: a turn past half a circle is saved as its own within one, so it never grows out of range)
       if (Number.isFinite(place.turn) && Math.abs(place.turn) > Math.PI) place.turn = M.wrap(place.turn);
       return {...kept, ...(spot || place.turn !== r.place.turn ? {place} : {}), pose};
-    }), items: sc.items.map(it => ({key: it.key, label: it.label || "", place: it.place, hidden: !!it.hidden, locked: !!it.locked, model: it.model || ""})),
+    }), items: sc.items.map(it => ({key: it.key, label: it.label || "", place: it.place, hidden: !!it.hidden, locked: !!it.locked, model: it.model || "", ...(it.dress ? {dress: it.dress} : {})})),
       camera: {...sc.camera, pan: [...sc.camera.pan]}};
   }
   async function autosave(force) {

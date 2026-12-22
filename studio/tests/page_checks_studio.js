@@ -988,6 +988,16 @@
         ok(bt && Math.abs(bt.bpm - 128) < 1 && bt.beats.slice(1, -1).every(b => { const ph = (b - 0.3) * 128 / 60; return Math.abs(ph - Math.round(ph)) * 60 / 128 < 0.02; }), `the beat of clicks (${bt?.bpm})`);
         let seed = 5; const hiss = Float32Array.from({length: rate * 12}, () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5);
         eq(StudioMusicVideo.beatsFrom(hiss, rate), null, "no beat in hiss");
+        // (8.47) mouthing the words: a voice in the middle, on from 1 to 2 s and 3 to 4 s, over music that differs from side to side
+        const vb = new AudioBuffer({length: 5 * 22050, numberOfChannels: 2, sampleRate: 22050}), vl = vb.getChannelData(0), vr = vb.getChannelData(1);
+        for (let i = 0; i < vl.length; i++) {
+          const s = i / 22050, sung = (s >= 1 && s < 2) || (s >= 3 && s < 4) ? 0.25 * Math.sin(2 * Math.PI * 440 * s) : 0, m = 0.1 * Math.sin(2 * Math.PI * 330 * s);
+          vl[i] = sung + m; vr[i] = sung - m;
+        }
+        const sung = StudioMusicVideo.singTrack(vb), openAt = t => StudioMusicVideo.singAt(sung, t).open;
+        ok(openAt(1.5) > 0.6 && openAt(3.5) > 0.6, "the mouth opens where someone sings");
+        ok(openAt(0.6) < 0.1 && openAt(2.6) < 0.1 && openAt(4.6) < 0.1, "and not for the music alone");
+        eq(StudioMusicVideo.singAt(sung, 6), null, "nothing past the song's end");
       }
       {
         // (0.87) Sims-style poses come to rest on the nearest beat or half beat, a third of a beat at most away
@@ -1245,6 +1255,7 @@
       await until(() => q("#scLotWalls"), "the lot's walls");
       eq(q("#scSetting").value, "lot:7", "Setting names the lot in use");
       ok(q("#scLotAt") && q("#scLotSpin") && q("#scLotStuff")?.checked, "where, turn and the things on it, under the lot's controls");
+      ok(q("#scLotOn") && !q("#scLotOn").checked && !q("#scLotOn").disabled, "televisions, computers and fires, off until ticked (8.47)");
       eq(q("#scBg")?.closest(".sc-field")?.querySelector("span")?.textContent, "Sky behind the lot", "the sky, not a background, with a lot in use");
       eq([...q("#scLotWalls").options].map(o => o.textContent), ["Up", "Cut away", "Down"], "walls up, cut away or down");
       eq([...q("#scLotLevel").options].map(o => o.textContent), ["Ground floor", "First floor"], "the floors to stand on");

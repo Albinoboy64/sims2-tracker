@@ -1035,7 +1035,9 @@ class SceneFiles(TempCase):
 
     def test_poses_dances_and_moves_named_plainly(self):
         for rest, group, want in [("goofy-01", "Photo booth", "Goofy 1"), ("crazyarms-loopbreathe", "Camera poses", "Crazy arms"),
-                                  ("dif-posabodyroll", "Rave", "Hard: body roll (A)"), ("confusedloopa", "Slap dance", "Confused a"),
+                                  ("dif-posabodyroll", "Rave", "Hard: body roll (A)"), ("confusedloopa", "Slap dance", "Getting it wrong, A"),
+                                  ("loopb-mid", "Hula", "Part B, fairly well"), ("loopgiddyup-low", "Smustle", "Giddy up, learning"), ("breathe", "Tai chi", "Ready to start"),
+                                  ("posawigglehips", "Children's dances", "Wiggle hips (A)"), ("sidetosidewobble", "Toddlers' dances", "Side to side"),
                                   ("03", "Create-a-Sim", "Pose 3"), ("loop2", "Fire dance", "Part 2"), ("", "Cheering", "Cheering"),
                                   ("inplace-hipshift-armsup", "On the spot", "Hip shift arms up")]:
             with self.subTest(rest=rest):
@@ -1046,7 +1048,7 @@ class SceneFiles(TempCase):
         for menu, group, rx in studio.MOVE_FAMILIES:
             with self.subTest(group=group):
                 self.assertIn(menu, ("poses", "dances", "moves"))
-                self.assertTrue(rx.startswith("a-"), "families are named by the adults' animations")
+                self.assertTrue(rx.startswith(("a-", "c-solodance-", "p-solodance-")), "families are named by the adults' animations, but for the younger ones' own dances")
 
     def test_effects_captions_and_camera_points_in_a_scene(self):
         sc = a_scene(fx={"look": "old", "bloom": True, "vignette": False, "grain": True, "letterbox": False},
@@ -1078,6 +1080,49 @@ class SceneFiles(TempCase):
                 sc2["sims"][0]["sound"] = bad
                 with self.assertRaises(studio.Bad):
                     studio.check_scene(sc2)
+
+    def test_things_switched_on_and_what_lights_a_room(self):
+        """(8.47) a lot's lamps give light from their glowing parts, and televisions, computers and fires can be switched on."""
+        class Planner:
+            def __init__(self):
+                self._glowing = {"t-lit"}
+            def _obj_res(self, kind, name):
+                return b"x" if name != "tvcheap_none_txmt" and "missing" not in name else None
+        on = lambda m: studio._on_material(Planner(), m)
+        self.assertEqual([on(m) for m in ("tvwall_screen_off", "televisionexpensive_screen_off", "tvatomicage_screenoff")], ["tvscreenanimations_screen_simscommercial"] * 3)
+        self.assertEqual([on(m) for m in ("computercheap_screen_off", "fireplacemountain_logs_logs", "fireplaceatomicage_logs_off", "fridge_door", "computermissing_screen_off")],
+                         ["computercheap_screen_desktop", "fireplacemountain_logs_logsred", "fireplaceatomicage_logs_on", "fridge_door", "computermissing_screen_off"])
+        pieces = [("t-base", False, 0, [(0, 0, 0)], [], [], []), ("t-lit", False, 0, [(0, 0, 1.5), (0.2, 0, 1.7)], [], [], [])]
+        self.assertEqual([round(c, 3) for c in studio._lamp_at(Planner(), "lightingfloorquaint", pieces)], [0.1, 0.0, 1.6])
+        self.assertIsNone(studio._lamp_at(Planner(), "stovecheap", pieces), "an oven's glow doesn't light the room")
+        self.assertIsNone(studio._lamp_at(Planner(), "lightingfloorquaint", pieces[:1]))
+        self.assertEqual(studio.check_scene(a_scene(lot={"id": 7, "name": "", "things": True, "on": True}))["lot"]["on"], True)
+
+    def test_a_lot_things_chosen_colours_are_kept(self):
+        item = {"key": "sofa", "label": "Sofa", "place": {"x": 0, "y": 0, "turn": 0}, "model": "lot_7_4_p0"}
+        sc = a_scene(); sc["items"] = [dict(item, dress={"fabric": "sofaclub_fabric_blue"}), item]
+        for r in sc["sims"]:
+            r["seat"] = None
+        got = studio.check_scene(sc)["items"]
+        self.assertEqual((got[0]["dress"], "dress" in got[1]), ({"fabric": "sofaclub_fabric_blue"}, False))
+        for bad in ({"fabric": "../x"}, ["a"], {"fabric": 5}, {str(k): "a" for k in range(13)}):
+            sc["items"] = [dict(item, dress=bad)]
+            with self.assertRaises(studio.Bad, msg=str(bad)[:30]):
+                studio.check_scene(sc)
+
+    def test_a_lots_leftover_and_repeated_records_drawn_once(self):
+        """(8.47) one thing's records on several tiles are one thing, its lead's record kept; what's left of removed things isn't drawn."""
+        recs = {10: ("sofaclub", (1.0, 1.0, 0.0)), 11: ("sofaclub", (1.0, 1.0, 0.0)), 12: ("tvwall", (5.0, 5.0, 0.0)), 13: ("doorvalue", (7.0, 7.0, 0.0)), 14: ("vase", (2.0, 2.0, 0.0))}
+        class Pkg:
+            entries = [(0xFA1C39F7, 0, i, 0) for i in recs]
+            def of_type(self, t):
+                return [e for e in self.entries if e[0] == t]
+            def data(self, e):
+                return e[2]
+        with mock.patch.object(studio, "lot_object_record", lambda d: (recs[d][0], {}, recs[d][1], (0, 0, 0, 1))), \
+                mock.patch.object(studio, "lot_leftovers", lambda pkg, ids: {12, 13}):
+            self.assertEqual(studio._unseen_records(Pkg(), set(), {}), {1, 2}, "a door's record is kept, as the lot checks keep it")
+            self.assertEqual(studio._unseen_records(Pkg(), {0}, {}), {0, 1, 2}, "taking the sofa away takes both its records")
 
     def test_who_a_game_part_is_for_reads_as_a_player_says_it(self):
         """(8.35) Make for the game's lists said "toddler everyone" and "teen women"."""
@@ -2513,7 +2558,18 @@ class SceneFiles(TempCase):
         self.assertEqual(len(base64.b64decode(next(pt for pt in rigged if pt["tex"] == "t-fan")["mesh"]["rig"]["joints"])), 4 * 7 * 2)
         self.assertNotIn("rig", next(pt for pt in got["body"]["parts"] if pt["tex"] == "t-frame")["mesh"])
         # a two-leaf door, a piece no clip moves, and a lot out of bone numbers keep still
-        self.assertIsNone(studio.lot_move_kind("door2tilewidemedieval", {"r_door_rot": {}, "l_door_rot": {}}))
+        self.assertEqual(studio.lot_move_kind("door2tilewidemedieval", {"r_door_rot": {}, "l_door_rot": {}}), ("door", list(studio.LOT_DOORS)))
+        self.assertEqual(studio.lot_move_kind("doorsliding2tilefusumadiagonal", {"r_door_rot": {}, "l_door_rot": {}}), ("door", ["o-slidingdoordiagonalopen"]))
+        # (8.47) the left leaf: the right one's movement mirrored halfway between the hinges, its own hinge staying put
+        nodes = {"r_door_rot": {"at": (-0.3, -0.5, 0.0)}, "l_door_rot": {"at": (1.3, -0.5, 0.0)}, "l_door_n": {"at": (1.3, -0.4, 0.0)}}
+        h = math.sqrt(0.5)   # (a quarter turn about the right hinge: u -> R u + (h - R h))
+        frames, kept = studio._left_track(nodes, (1, {"r_door_rot": [((0.0, 0.0, h, h), (-0.8, -0.2, 0.0))], "r_door_n": [((0.0, 0.0, 0.0, 1.0), (0.1, 0.0, 0.0))]}))
+        import face3d
+        q, t = kept["l_door_rot"][0]
+        self.assertAlmostEqual(q[2], -h)
+        for a, b, c in zip(face3d._qrot(q, (1.3, -0.5, 0.0)), t, (1.3, -0.5, 0.0)):
+            self.assertAlmostEqual(a + b, c, places=5, msg="the hinge")
+        self.assertAlmostEqual(kept["l_door_n"][0][1][0], -0.1, places=6, msg="slid the other way")
         self.assertIsNone(studio.lot_move_kind("sofaclub", {}))
         self.assertEqual(studio.lot_move_kind("ceilingfanmoroccan", {}), ("loop", ["o-ceilingfan-spinlow-loop"]))
         with mock.patch.object(studio, "_node_track", track), mock.patch.object(studio, "_object_node_pieces", node_pieces):
@@ -5856,7 +5912,7 @@ class StudioRoutes(TempCase):
         stopped video's state saying which it was drawn with; what isn't plain data is still refused."""
         song = bytes(4) + b"ftypisom" + bytes(500)
         r = self.req("POST", "/api/studio/video/part", {"index": 0, "data": base64.b64encode(song).decode(), "last": True})[1]
-        opts = {"hands": True, "face": True, "game": False, "feet": True, "camera": True, "size": "720", "joins": "fade"}
+        opts = {"hands": True, "face": True, "game": False, "feet": True, "camera": True, "size": "720", "joins": "fade", "lips": False}
         project = {"v": 1, "name": "Vroom Vroom", "dur": 4.0, "cuts": [2.0], "cast": [], "opts": opts,
                    "shots": [{"t0": 0, "t1": 2.0}, {"t0": 2.0, "t1": 4.0}]}
         code, made = self.req("POST", "/api/studio/mv/save", {"project": project, "video": r["id"]})

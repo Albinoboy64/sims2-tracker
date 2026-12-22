@@ -3437,7 +3437,7 @@ def clip_loops(name):
     loop flag), and the clips it loops are named so: "-loop", a breathing idle, a dance. Everything else plays once
     and holds its last frame, as the game holds a one-off until the next move fades in (checked in game, 4a)."""
     n = (name or "").lower()
-    return "loop" in n or "breathe" in n or "-dance" in n
+    return "loop" in n or "breathe" in n or "-dance" in n or "-solodance-pos" in n or "-solodance-floor" in n
 
 
 def drawn_parents(sk, nums):

@@ -69,7 +69,7 @@ SIM_KEYS = ("guid", "name", "stance", "with", "expr", "hands", "seat", "place", 
 # (G3) how a Sim who died is drawn: as a ghost of this kind (scene.js GHOSTS), or as in life ("")
 GHOSTS = ("oldage", "drowning", "fire", "electrocution", "starvation", "fright", "illness", "satellite", "flies", "cowplant",
           "sunlight", "rally", "hail", "wishingwell", "murphybed")
-ITEM_KEYS = ("key", "label", "place", "hidden", "locked", "model")
+ITEM_KEYS = ("key", "label", "place", "hidden", "locked", "model", "dress")
 CAMERA_KEYS = ("yaw", "pitch", "zoom", "lift", "pan", "cas")   # (B: cas, Create-a-Sim's camera, kept with the scene's own camera only)
 
 
@@ -118,7 +118,7 @@ def check_scene(s):
         out_items.append({"key": _text(it.get("key"), 40, r"[a-z0-9_]+") or _bad("a piece of furniture has no name"),
                           "label": _text(it.get("label"), NAME_LEN), "place": _place(it.get("place")),
                           "hidden": _flag(it.get("hidden")), "locked": _flag(it.get("locked")),
-                          "model": _text(it.get("model"), 60, r"[a-z0-9_]+")})
+                          "model": _text(it.get("model"), 60, r"[a-z0-9_]+"), **_item_dress(it.get("dress"))})
     out_sims = []
     for x in sims:
         x = _dict(x, SIM_KEYS, "Sims")
@@ -454,6 +454,15 @@ def _lot_query(qs):
     return at, level, gone
 
 
+def _item_dress(v):
+    """(8.47) {"dress": {mesh group: the game's material}} of a thing from a lot given other colours, or {}."""
+    if v is None or v == {}:
+        return {}
+    if not isinstance(v, dict) or len(v) > 12 or not all(isinstance(x, str) and re.fullmatch(r"[a-z0-9_~#!.-]{1,80}", x) for kv in v.items() for x in kv):
+        raise Bad("a piece of furniture's colours are damaged")
+    return {"dress": dict(v)}
+
+
 def _lot_ref(v):
     """A scene's lot (step 13b): {"id": its lot number, "name", "where": front, inside or middle, "turn"}, or None;
     (0.83) "things": true where the things on it are drawn too (scenes saved before have none)."""
@@ -472,13 +481,15 @@ def _lot_ref(v):
         out = {"made": made, "name": _text(v.get("name"), 120), "where": v.get("where", "front"), "turn": _num(v.get("turn", 0), -100, 100)}
         walls = _text(v.get("walls"), 8, "|".join(LOT_WALLS))
         return dict(out, walls=walls) if walls else out
-    v = _dict(v, ("id", "name", "where", "turn", "things", "at", "level", "walls", "top", "gone"), "lot")
+    v = _dict(v, ("id", "name", "where", "turn", "things", "on", "at", "level", "walls", "top", "gone"), "lot")
     lid = v.get("id")
     if isinstance(lid, bool) or not isinstance(lid, int) or not 0 <= lid <= 99999 or v.get("where", "front") not in LOT_WHERE:
         raise Bad("the scene's lot is damaged")
     out = {"id": lid, "name": _text(v.get("name"), 120), "where": v.get("where", "front"), "turn": _num(v.get("turn", 0), -100, 100)}
     if _flag(v.get("things")):
         out["things"] = True
+    if _flag(v.get("on")):   # (8.47: its televisions, computers and fires in use)
+        out["on"] = True
     # (13d-13f) a spot of the player's own, the floor stood on, walls cut away or down, the floors shown, and the things
     # taken off the lot
     at = v.get("at")
