@@ -1,6 +1,20 @@
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["8.47", ["Make for the game: tables and decor you'd made couldn't be clicked, moved or sold in the game. New ones can. Make old ones again: they're marked under You've made.",
+            "Make for the game: desks, chairs, sofas, bookcases and dining tables to your own sizes.",
+            "Make for the game: your own roof coverings, fences and ground paints.",
+            "Make for the game: clothes, hair, glasses and jewellery made longer, looser or larger, or reshaped in Blender.",
+            "Make for the game: coat colours for dogs and cats, and a short video playing in a painting.",
+            "Lot maker: stairs built step by step, and your own made furniture on a lot. Room scans can have an upstairs.",
+            "Scene: Studio's own dances are made again, with thirteen new ones, among them the Twist, Charleston, Moonwalk and Chicken dance.",
+            "Scene: legs no longer twist in odd directions when a Sim dances, copied dances included. Copy a dance again to fix an old one.",
+            "Scene: children's and toddlers' own dances, two Sims in a hot tub, and eight more ways to hold a baby.",
+            "Scene: lamps on a lot light the room, TVs and fires are on, double doors open, and you can recolour a thing taken from a lot.",
+            "Music videos: singers can mouth the words.",
+            "Videos your PC can't play, such as newer phones' HEVC, can be converted by Windows first.",
+            "About one in ten of the game's clothes couldn't be recoloured; now they can."],
+    []],
   ["8.46", ["Lot maker: more than 400 more of the game's own things to put on a lot, from nearly every pack.",
             "Lot maker: spiral and sweeping stairs, under Things.",
             "Lot maker: mansard roofs, with a flat top laid for you.",

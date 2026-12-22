@@ -9,21 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything before these went out in 7.84 to 8.46 (22 Dec 2026).
-
-- Make for the game: tables and decor you'd made couldn't be clicked, moved or sold in the game. New ones can. Make old ones again: they're marked under You've made.
-- Make for the game: desks, chairs, sofas, bookcases and dining tables to your own sizes.
-- Make for the game: your own roof coverings, fences and ground paints.
-- Make for the game: clothes, hair, glasses and jewellery made longer, looser or larger, or reshaped in Blender.
-- Make for the game: coat colours for dogs and cats, and a short video playing in a painting.
-- Lot maker: stairs built step by step, and your own made furniture on a lot. Room scans can have an upstairs.
-- Scene: Studio's own dances are made again, with thirteen new ones, among them the Twist, Charleston, Moonwalk and Chicken dance.
-- Scene: legs no longer twist in odd directions when a Sim dances, copied dances included. Copy a dance again to fix an old one.
-- Scene: children's and toddlers' own dances, two Sims in a hot tub, and eight more ways to hold a baby.
-- Scene: lamps on a lot light the room, TVs and fires are on, double doors open, and you can recolour a thing taken from a lot.
-- Music videos: singers can mouth the words.
-- Videos your PC can't play, such as newer phones' HEVC, can be converted by Windows first.
-- About one in ten of the game's clothes couldn't be recoloured; now they can.
+Everything waiting here went out in 7.84 to 8.47 (22 Dec 2026).
 
 ## Tested on the Legacy copy, 22 Dec 2026, fourth and fifth sittings (on for the next release)
 
