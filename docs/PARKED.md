@@ -9,12 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything before these went out in 7.84 to 8.45 (22 Dec 2026).
-
-- Lot maker: more than 400 more of the game's own things to put on a lot, from nearly every pack.
-- Lot maker: spiral and sweeping stairs, under Things.
-- Lot maker: mansard roofs, with a flat top laid for you.
-- Lot maker: a house without a roof now shows in the neighbourhood, with a flat top.
+Everything waiting here went out in 7.84 to 8.46 (22 Dec 2026).
 
 ## Built 22 Dec 2026, waiting for something from the owner
 

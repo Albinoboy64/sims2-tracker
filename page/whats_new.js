@@ -1,6 +1,11 @@
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["8.46", ["Lot maker: more than 400 more of the game's own things to put on a lot, from nearly every pack.",
+            "Lot maker: spiral and sweeping stairs, under Things.",
+            "Lot maker: mansard roofs, with a flat top laid for you.",
+            "Lot maker: a house without a roof now shows in the neighbourhood, with a flat top."],
+    []],
   ["8.45", ["Lot maker: put a house on a foundation, with a porch and steps up to it. Choose Foundation under Build with.",
             "Lot maker: up to three storeys above the ground floor, with stairs between them, and shed roofs.",
             "Lot maker: use walls and floors you've made; they're packed with the lot's Sims2Pack.",
