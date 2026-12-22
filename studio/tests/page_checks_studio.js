@@ -3724,7 +3724,7 @@
         const w = q('[data-tb="width"]');
         w.value = "150"; w.dispatchEvent(new Event("change", {bubbles: true}));
         eq(w.value, "98", "a size past the tile is brought back to the most");
-        const carryOn = async kind => {   // (8.45) All kinds keeps it as a draft, and Carry on opens it again
+        const carryOn = async kind => {   // (8.44) All kinds keeps it as a draft, and Carry on opens it again
           q("#mkHome").click();
           const go = await until(() => q("#studioMaker [data-mk-draft]"), "the draft under Carry on");
           go.click();

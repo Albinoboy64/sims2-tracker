@@ -36,7 +36,7 @@ import zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ZIP = os.path.join(ROOT, "dist", "Sims 2 Tracker.zip")
 FILE_LIST = os.path.join(ROOT, "dist", "Sims 2 Tracker files.json")   # (phase 5 step 8) for updates of changed files only
-SIGNATURE = os.path.join(ROOT, "dist", "Sims 2 Tracker signature.json")   # (8.45: signing.py, once the tracker has a key)
+SIGNATURE = os.path.join(ROOT, "dist", "Sims 2 Tracker signature.json")   # (8.44: signing.py, once the tracker has a key)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import build_portable  # noqa: E402
 sys.path.insert(0, ROOT)
@@ -287,7 +287,7 @@ def main():
         sys.exit("The file list beside the zip isn't this zip's. Nothing was pushed or published.")
     list_digest = hashlib.sha256(list_raw).hexdigest()
     import signkey
-    signature, signed = signkey.release_signature(ver, digest, list_digest), []   # (8.45: before the push, so a missing key stops it here)
+    signature, signed = signkey.release_signature(ver, digest, list_digest), []   # (8.44: before the push, so a missing key stops it here)
     if signature:
         with open(SIGNATURE, "wb") as f:
             f.write(signature)

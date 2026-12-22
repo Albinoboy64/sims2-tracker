@@ -1,4 +1,4 @@
-"""(8.45, OUTSTANDING 50) Signed updates: whether a release was made by whoever holds the tracker's signing key.
+"""(8.44, OUTSTANDING 50) Signed updates: whether a release was made by whoever holds the tracker's signing key.
 
 The updater already checks each download against the checksum GitHub gives, which only proves GitHub sent what it holds.
 Someone who got into the GitHub account could put up a release of their own with a matching checksum. So each release also

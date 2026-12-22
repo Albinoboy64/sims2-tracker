@@ -5276,7 +5276,7 @@ class StudioRoutes(TempCase):
         self.assertTrue(os.path.isfile(os.path.join(self.data, "studio", "removed", "draft_" + did + ".json")))
         self.assertEqual(self.req("POST", "/api/studio/make/draft/unforget", {"id": did}), (200, {"ok": True}))
         self.assertEqual(self.req("POST", "/api/studio/make/draft/unforget", {"id": did})[0], 400)
-        # (8.45) a table's form with its marks, and decor drawn round with many clicks
+        # (8.44) a table's form with its marks, and decor drawn round with many clicks
         for kind, state in (("tables", {"kind": "end", "width": 60, "marks": {"scale": [[1.5, 2], [30, 40.25]]}, "photo": pic, "top_picture": pic}),
                             ("decor", {"outline": [[k, k + 0.5] for k in range(400)], "closed": True, "photo": None}), ("hairstyles", {"recipes": []})):
             code, got = self.req("POST", "/api/studio/make/draft/keep", {"draft": {"kind": kind, "item": {"key": "x"}, "name": "", "state": state}})

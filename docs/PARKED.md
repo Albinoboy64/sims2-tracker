@@ -18,17 +18,10 @@ Everything waiting here went out in 7.84 to 8.43 (22 Dec 2026).
 - Make for the game keeps half-finished tables, decor and hairstyles too, under Carry on.
 - Drafts with your own picture or painting come back with it. It was being left out.
 - Put it back works for everything Studio makes, photo Sims, songs and lots included.
+- Houses from the Lot maker show in the neighbourhood view as soon as you place them, instead of bare ground.
 
 ## Built 22 Dec 2026, waiting for something from the owner
 
-- **Made houses seen from the neighbourhood** (`MODEL_IN_GAME`, `studio/lotmodel.py`): off until a sitting on the Legacy copy. A
-  made lot gets a distance model in the game's own form: on the two played copies of our own houses the walls and roofs come out
-  corner for corner the game's (32 of 32 and 6 of 6), and the shape, materials and picture headers byte for byte. Sitting: a
-  two-storey house with a door, windows and a hipped and a gable roof placed from the bin shows as that house from the
-  neighbourhood; so does a second one beside it (their names differ); move in, play, save, leave: still there; build a wall in Build
-  mode, save, leave: the game's own model takes over; no errors in Logs. Then switch it on, add a What's new line, and take the
-  bare-ground sentence out of README's "Building in the Lot maker" and 56 out of OUTSTANDING. Not drawn: things on the lot, and
-  windows wider than a tile show as one tile.
 - **Signed updates** (`signing.py`, `tools/signkey.py`): off until there's a key (`signing.PUBLIC_KEYS` is empty, so the updater works
   as before). The owner's part: say yes to making the key and pick where the spare copy goes (a USB stick, not this PC). Then
   `py tools\signkey.py make <that folder>`, the public key into `PUBLIC_KEYS`, a What's new line, and README's words on updates.
@@ -37,6 +30,12 @@ Everything waiting here went out in 7.84 to 8.43 (22 Dec 2026).
 
 ## Tested on the Legacy copy, 22 Dec 2026 (stairs and custom looks, both on for 8.44)
 
+- **Made houses seen from the neighbourhood** (`MODEL_IN_GAME`, `studio/lotmodel.py`): a two-storey house and a cottage placed
+  in Strangetown each showed as itself; a family moved into the house, played and saved, and it still showed; a wall built in
+  Build mode, and the game drew its own over it. The first try crashed the game (0xC0000005) as the lot was picked up in the bin.
+  Swapping our records one at a time into a working lot found two mistakes: the model's root listed its child with its two
+  flag bytes the wrong way round, and the mesh had one zero too many before its click copy (and none after). The colours were then
+  matched to the game's own model of the same house. Not drawn: things on the lot; windows wider than a tile show as one tile.
 - **Straight stairs in the Lot maker** (`STAIRS_IN_GAME`): two homes with stairs listed in the lot bin; "Stairs two" placed
   in Strangetown, whole, with the floor open above. A one-Sim family moved in; the Sim went up, down, and up again after a
   reload; saved with them upstairs, downstairs and outside with no hang and nothing new in the logs. Only one of the four

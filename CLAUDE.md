@@ -95,7 +95,7 @@ heading.
   - A damaged manifest stops saving and Undo; it's never written over.
   - Undo moves a file out of Downloads (never deletes it) and leaves a changed file alone.
   - Put it back (Changes to your game) saves an undone file's kept copy again through `MadeFolder.save`, only if
-    its hash still matches the record, checked as new by its own kind's rules (`server_parts/put_back.py`; 8.45: every
+    its hash still matches the record, checked as new by its own kind's rules (`server_parts/put_back.py`; 8.44: every
     kind and place). What a check needs of the game's is worked out again from its files, never kept with the copy.
 - **Checked twice.** `studio/cc_check.py` checks every package in memory before writing and again from the disk.
   Never skip it or loosen it to make something pass.
@@ -181,10 +181,12 @@ heading.
   (`stair_spots`; the server drops those tiles, the plan keeps them). The checker reads it on its own terms
   (`_stairs_right`). Into the game while `STAIRS_IN_GAME` is on (on since its Legacy test, 22 Dec
   2026).
-- **A made lot's distance model** (8.45, `studio/lotmodel.py`): what the neighbourhood view shows, a GMDC, GMND, SHPE, CRES, TXMTs
+- **A made lot's distance model** (8.44, `studio/lotmodel.py`): what the neighbourhood view shows, a GMDC, GMND, SHPE, CRES, TXMTs
   and TXTRs in the exact form the game writes for its own lots, in place of the template's flat one: the one exception to
   "refuses any other part". `lotmodel.strip` works the mesh out again from the lot's own walls, roofs and heights and wants
-  the same bytes; pictures must be plain 128 x 128. No code. Off (`MODEL_IN_GAME`) until its sitting.
+  the same bytes; pictures must be plain 128 x 128. No code. On since its sitting (`MODEL_IN_GAME`, 22 Dec 2026).
+  Its byte layout is unforgiving (one field out crashes the game as the lot is picked up in the bin): any change to it needs
+  another sitting.
 - **Custom looks on photo Sims** (8.44, the owner's yes on 22 Dec 2026 to OUTSTANDING item 25): with
   `cc_check.CUSTOM_LOOKS` on, a saved Sim may wear a face layer or skin tone from Downloads, only when that very
   texture (type, group and both IDs) is there. An overlay made for a hair colour or skin tone goes in only on a Sim who

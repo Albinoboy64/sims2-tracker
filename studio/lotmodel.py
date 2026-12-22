@@ -1,4 +1,4 @@
-"""(8.45, OUTSTANDING 56) A made lot's distance model: the house as the neighbourhood view draws it.
+"""(8.44, OUTSTANDING 56) A made lot's distance model: the house as the neighbourhood view draws it.
 
 The game keeps a low-detail model of each lot in its lot file (its "imposter"). Its lot templates have only a flat one,
 and the game draws a new one only when something is built on the lot in Build mode, never for playing or saving (seen on
@@ -9,7 +9,10 @@ house showed as bare ground from the neighbourhood. This writes one as the game 
   roofs; and the ground, the template's own, a corner every 10 tiles. Lot tiles and metres, as the records have them.
 - pictures (TXTR, 128 by 128, plain colour): the wall sides on pages of their own ("walls_0", ...), 8 pixels a tile and
   a metre with a pixel's gap; the ground and roofs from above at 2 pixels a tile (u = x / 64, v = 1 - y / 64); and a
-  light map in the colours most of the game's own have (LIT, SHADE), fading over 3 pixels at the lot's edge.
+  light map in the colours most of the game's own have (LIT, SHADOW), fading over 3 pixels at the lot's edge.
+- light and shade, painted in as the game does, since it doesn't light the model itself: measured on the game's own
+  model of a house the tracker had just drawn (22 Dec 2026; the same to a hundredth on every wall and on two roofs). The sun is
+  on a lot's low x and low y sides whichever way it faces (51 of the game's own 60 bin lots), and shadows fall at 45 degrees.
 - the shape (SHPE), its materials (the game's ImposterWallMaterial, ImposterRoofMaterial and ImposterTerrainMaterial),
   the mesh node and a model (CRES).
 
@@ -29,9 +32,12 @@ PER = 8                     # wall picture pixels a tile, and a metre
 RUN_MOST = 15               # tiles of wall one picture holds
 PAGES_MOST = 29             # (the game's own most: walls_0 to walls_28)
 EAVE, SLOPE, DROP = 0.5, 1.0, 0.225     # (as the Lot maker's 3D view draws a roof, r33)
-LIT, SHADE = (255, 247, 231), (193, 183, 165)
+LIT, SHADOW, PLAIN = (255, 247, 231), (163, 169, 177), (193, 183, 165)
+# (a covering's own colour times these)
+SUN, SHADE, INSIDE = (0.96, 0.88, 0.78), (0.5, 0.53, 0.57), (0.28, 0.28, 0.28)
+ROOF_SUN, ROOF_SHADE, FLOOR = (0.47, 0.41, 0.35), (0.25, 0.25, 0.26), (0.83, 0.78, 0.73)
 GLASS, FRAME, WOOD = (120, 142, 156), (232, 230, 222), (112, 74, 48)
-ENDS = (221, 214, 199)      # a gable's end: the game leaves it "blank"
+ENDS = (161, 158, 161)      # a gable's end, and a wall nothing covers: the game's "blank"
 SIDES = {"wall": b"ImposterWallMaterial", "roof": b"ImposterRoofMaterial", "terrain": b"ImposterTerrainMaterial"}
 E_POS, E_NORMAL, E_UV, E_BONE = 0x5B830781, 0x3B83078B, 0xBB8307AB, 0xDB830795
 
@@ -48,7 +54,7 @@ def _types():
 # ---------------------------------------------------------------- what's on the lot, from its own records
 def read(res):
     """What the model shows, from a lot's records {(type, group, instance, instance2): bytes}: {"runs": [{"a", "b" (corner
-    tiles), "z0", "z1" (heights at a and b), "level", "right", "left" (a covering a tile)}], "roofs": [(x0, x1, y0, y1,
+    tiles), "z0", "z1" (heights at a and b), "level", "right", "left" (a covering a tile), "in right", "in left" (whether that side is in a room)}], "roofs": [(x0, x1, y0, y1,
     height, shape, covering)], "floors": {(x, y): covering}, "size": (w, d)}."""
     one = {k[:3]: v for k, v in res.items()}
     at = lambda t, i: one[(t, lots.GROUP, i)]
@@ -60,14 +66,16 @@ def read(res):
     kind = {r[0]: r[1:] for r in lotwalls.read_layer(at(lotwalls.T_LAYER, lotwalls.LAYER))["rows"]}
     names = {i: g for g, i, _ in lotwalls.read_smap(at(lotwalls.T_SMAP, lotwalls.WALLS_MAP))["rows"]}
     unit = {}
+    inside = {w[0]: (w[2] > 0, w[4] > 0) for w in lotwalls.read_graph(at(lotwalls.T_GRAPH, 7))["walls"]}
     for wid, a, _, b, _ in graph["walls"]:
         (xa, ya, lev), (xb, yb, _) = nodes[a], nodes[b]
         t, right, left = kind[wid]
         if t != lotwalls.WALL_TYPE:
             continue
+        in_right, in_left = inside.get(wid, (False, False))
         if (xb, yb) < (xa, ya):
-            (xa, ya), (xb, yb), right, left = (xb, yb), (xa, ya), left, right
-        unit[(lev, xb == xa, xa, ya)] = (names[right], names[left])
+            (xa, ya), (xb, yb), right, left, in_right, in_left = (xb, yb), (xa, ya), left, right, in_left, in_right
+        unit[(lev, xb == xa, xa, ya)] = (names[right], names[left], in_right, in_left)
     runs = []
     for lev, up, x, y in sorted(unit, key=lambda u: (u[0], u[1], u[2] if u[1] else u[3], u[3] if u[1] else u[2])):
         step = (0, 1) if up else (1, 0)
@@ -75,11 +83,10 @@ def read(res):
         if last and last["level"] == lev and last["up"] == up and last["b"] == (x, y) and len(last["right"]) < RUN_MOST:
             last["b"] = (x + step[0], y + step[1])
         else:
-            last = {"a": (x, y), "b": (x + step[0], y + step[1]), "level": lev, "up": up, "right": [], "left": []}
+            last = {"a": (x, y), "b": (x + step[0], y + step[1]), "level": lev, "up": up, "right": [], "left": [], "in right": [], "in left": []}
             runs.append(last)
-        right, left = unit[(lev, up, x, y)]
-        last["right"].append(right)
-        last["left"].append(left)
+        for k, v in zip(("right", "left", "in right", "in left"), unit[(lev, up, x, y)]):
+            last[k].append(v)
     runs.sort(key=lambda r: (r["level"], r["up"], r["a"]))
     for r in runs:
         r["z0"], r["z1"] = z(*r["a"], r["level"]), z(*r["b"], r["level"])
@@ -140,7 +147,7 @@ def layout(sight):
             p, q, top = f[0], f[1], max(c[2] for c in f)
             length = math.hypot(q[0] - p[0], q[1] - p[1])
             k = min(PER, (SIDE - 2) / length, (SIDE - 2) / (top - base))    # (a big gable's picture is drawn smaller)
-            cells.append({"end": True, "w": max(1, round(length * k)), "h": max(1, round((top - base) * k)),
+            cells.append({"end": True, "sun": min(_normal(*f[:3])[:2]) < -0.5, "w": max(1, round(length * k)), "h": max(1, round((top - base) * k)),
                           "at": [c + (math.hypot(c[0] - p[0], c[1] - p[1]) * k, (top - c[2]) * k) for c in f]})
     rows, tops = [], []                                            # (rows: [page, y, height, next free x]; tops: a page's next free y)
     for c in sorted(cells, key=lambda c: (-c["h"], -c["w"])):      # (tallest first, each into the first row with room)
@@ -167,8 +174,8 @@ def _normal(a, b, c):
 
 
 def mesh(sight, cells, corners):
-    """[(group's name, its material's name, [(place, normal or None, (u, v) or None)], [corner numbers])]: walls by page,
-    the roofs, then the ground on corners, the lot definition's heights a corner every 10 tiles."""
+    """[(group's name, its material's name, [(place, normal or None, (u, v) or None)], [corner numbers])]: the roofs, walls
+    by page, then the ground, as all but four of the game's 273 have them; the ground on corners, the lot definition's heights a corner every 10 tiles."""
     out = []
     pages = max((c["page"] for c in cells), default=-1) + 1
     for page in range(pages):
@@ -188,7 +195,7 @@ def mesh(sight, cells, corners):
                 V += [(p, n, None) for p in f]
                 T += [k + j for i in range(1, len(f) - 1) for j in (0, i, i + 1)]
     if V:
-        out.append(("rooves_0", "roofmaterial", V, T))
+        out.insert(0, ("rooves_0", "roofmaterial", V, T))
     w, d = sight["size"]
     across, deep = w // 10 + 1, d // 10 + 1
     if len(corners) != across * deep:
@@ -221,12 +228,12 @@ def _names(tag):
 
 
 def mesh_bytes(name, groups):
-    """A GMDC (version 4) of groups: one list of places, one of normals and one of picture places (twice: the light map
-    has its own), each kind of group with its own corners into them (the wall pages share one list, numbered from the
+    """A GMDC (version 4) of groups: one list of places, one of normals and one of picture places (and one for the light
+    map, the same for the ground and 0 for walls, which have none), each kind of group with its own corners into them (the wall pages share one list, numbered from the
     start, as the game's do), then the plain copy the game keeps for clicks."""
     T = _types()["GMDC"]
-    places, normals, uvs = [], [], []
-    links, parts, every = [], [], []
+    places, normals, uvs, lights = [], [], [], []
+    links, parts = {}, []
     walls, sets = [g for g in groups if g[0].startswith("walls_")], []
     if walls:
         sets.append(([v for g in walls for v in g[2]], []))
@@ -234,9 +241,13 @@ def mesh_bytes(name, groups):
         for label, _, V, tris in walls:
             sets[0][1].append((label, [at + t for t in tris]))
             at += len(V)
-    # (then the ground and last the roofs, so a corner's place and picture place have one number)
+    # (then the ground and last the roofs, so a corner's place and picture place have one number; the links and groups
+    # themselves go in the groups' own order)
     sets += [(g[2], [(g[0], g[3])]) for g in sorted((g for g in groups if g not in walls), key=lambda g: g[2][0][2] is None)]
-    for k, (V, drawn_as) in enumerate(sets):
+    first = list(dict.fromkeys("walls" if g[0].startswith("walls_") else g[0] for g in groups))
+    corners_of = {}
+    for V, drawn_as in sets:
+        k = first.index("walls" if drawn_as[0][0].startswith("walls_") else drawn_as[0][0])
         base, nb = len(places), len(normals)
         places += [v[0] for v in V]
         lit, drawn = V[0][1] is not None, V[0][2] is not None
@@ -244,15 +255,20 @@ def mesh_bytes(name, groups):
             normals += [v[1] for v in V]
         if drawn:
             uvs += [v[2] for v in V]
+            lights += [v[2] if lit else (0.0, 0.0) for v in V]
         el = [0] + ([1] if lit else []) + ([2, 3] if drawn and lit else [2] if drawn else [])
         n = len(V)
-        links.append(struct.pack("<I%dH" % len(el), len(el), *el) + struct.pack("<2I", n, len(el))
+        links[k] = (struct.pack("<I%dH" % len(el), len(el), *el) + struct.pack("<2I", n, len(el))
                      + struct.pack("<I%dH" % n, n, *range(base, base + n))
                      + (struct.pack("<I%dH" % n, n, *range(nb, nb + n)) if lit else struct.pack("<I", 0))
                      + (struct.pack("<I%dH" % n, n, *range(base, base + n)) if drawn else struct.pack("<I", 0)))
         for label, tris in drawn_as:
-            parts.append(struct.pack("<2I", 2, k) + _s(label) + struct.pack("<I%dH" % len(tris), len(tris), *tris) + struct.pack("<2I", 0xFFFFFFFF, 0))
-            every += [base + t for t in tris]
+            corners_of[label] = (k, tris, base)
+    every = []
+    for label, _, _, _ in groups:
+        k, tris, base = corners_of[label]
+        parts.append(struct.pack("<2I", 2, k) + _s(label) + struct.pack("<I%dH" % len(tris), len(tris), *tris) + struct.pack("<2I", 0xFFFFFFFF, 0))
+        every += [base + t for t in tris]
     if len(places) > 0xFFFF:
         raise lots.LotError("it has too many walls for the game's picture of it from the neighbourhood")
     def element(ident, rep, fmt, group, rows):
@@ -260,11 +276,35 @@ def mesh_bytes(name, groups):
         return struct.pack("<6I", len(rows), ident, rep, fmt, group, len(raw)) + raw + struct.pack("<I", 0)
     out = struct.pack("<4I", 0xFFFF0001, 0, 1, T) + _s("cGeometryDataContainer") + struct.pack("<2I", T, 4) + _s("cSGResource")
     out += struct.pack("<2I", 0, 2) + _s(name) + struct.pack("<I", 8)
-    out += element(E_POS, 0, 2, 0, places) + element(E_NORMAL, 0, 2, 1, normals) + element(E_UV, 0, 1, 2, uvs) + element(E_UV, 1, 1, 2, uvs)
+    out += element(E_POS, 0, 2, 0, places) + element(E_NORMAL, 0, 2, 1, normals) + element(E_UV, 0, 1, 2, uvs) + element(E_UV, 1, 1, 2, lights)
     out += element(E_UV, 2, 1, 2, []) + element(E_UV, 3, 1, 2, []) + element(E_BONE, 0, 4, 2, []) + element(E_BONE, 1, 4, 2, [])
-    out += struct.pack("<I", len(links)) + b"".join(links) + struct.pack("<I", len(parts)) + b"".join(parts)
-    return out + struct.pack("<5I", 0, 0, 0, len(places), len(every)) + b"".join(struct.pack("<3f", *p) for p in places) \
-        + struct.pack("<%dH" % len(every), *every)
+    out += struct.pack("<I", len(links)) + b"".join(links[k] for k in sorted(links)) + struct.pack("<I", len(parts)) + b"".join(parts)
+    # (no bones and no blends, then the plain copy, then no parts of it: two zeros before and one after. Three before,
+    # the same length, crashed the game: sitting, 22 Dec 2026)
+    return out + struct.pack("<4I", 0, 0, len(places), len(every)) + b"".join(struct.pack("<3f", *p) for p in places) \
+        + struct.pack("<%dH" % len(every), *every) + struct.pack("<I", 0)
+
+
+def node_bytes(name, mesh):
+    """The mesh node (GMND) as the game writes a lot's: no name in its graph block, unlike a hairstyle's."""
+    T = _types()
+    return struct.pack("<2I4I2I", 0xFFFF0001, 1, *mesh, T["GMDC"], 1, T["GMND"]) + _s("cGeometryNode") + struct.pack("<2I", T["GMND"], 12) \
+        + _s("cObjectGraphNode") + struct.pack("<3I", 0, 4, 0) + _s("") + _s("cSGResource") + struct.pack("<2I", 0, 2) + _s(name) \
+        + bytes.fromhex("00010100000000")
+
+
+def model_bytes(name, shape):
+    """The model (CRES) as the game writes a lot's, with its one child the shape, standing at the lot's corner (the
+    game's have the mailbox and the trash can beside it, which the tracker leaves out)."""
+    from studio import cc_check
+    T, ref = _types(), cc_check.MODEL_REF
+    tree = _s("cCompositionTreeNode") + struct.pack("<2I", 0, 11) + _s("cObjectGraphNode") + struct.pack("<3I", 0, 4, 0) + _s("")
+    return struct.pack("<2I4I3I", 0xFFFF0001, 1, *shape, T["SHPE"], 2, T["CRES"], ref) \
+        + _s("cResourceNode") + struct.pack("<2I", T["CRES"], 7) + b"\x01" + _s("cSGResource") + struct.pack("<2I", 0, 2) + _s(name) \
+        + tree + struct.pack("<I2BI", 1, 1, 0, 1) + b"\x00" + struct.pack("<I", 0) \
+        + _s("cShapeRefNode") + struct.pack("<2I", ref, 0x15) + _s("cRenderableNode") + struct.pack("<2I", 0, 5) \
+        + _s("cBoundedNode") + struct.pack("<2I", 0, 5) + _s("cTransformNode") + struct.pack("<2I", 0x65246462, 7) \
+        + tree + struct.pack("<I7fI", 0, 0, 0, 0, 0, 0, 0, 1, 0x7FFFFFFF) + cc_check.MODEL_TAIL
 
 
 def shape_bytes(name, node, groups, tag):
@@ -301,6 +341,45 @@ def texture_bytes(name, px):
 
 
 # ---------------------------------------------------------------- the pictures
+def _times(colour, by):
+    return tuple(min(255, round(c * k)) for c, k in zip(colour, by))
+
+
+def _roof_tops(sight):
+    """{(x, y) in half tiles: (height, whether it's in the sun, covering)} of the roofs from above, the highest of any over
+    one another, a half tile past the eaves too so an edge doesn't show."""
+    out = {}
+    for x0, x1, y0, y1, base, shape, g in sight["roofs"]:
+        slopes = []
+        for covered, f in roof_faces(x0, x1, y0, y1, base, shape):
+            if covered:
+                n = _normal(*f[:3])
+                slopes.append((f[0], n, min(n[:2]) < -0.1))
+        for i in range(max(0, 2 * x0 - 2), min(SIDE, 2 * x1 + 2)):
+            for j in range(max(0, 2 * y0 - 2), min(SIDE, 2 * y1 + 2)):
+                x, y = (i + 0.5) / 2, (j + 0.5) / 2
+                # (a roof is as high as the lowest of its slopes there)
+                z, sun = min((p[2] - (n[0] * (x - p[0]) + n[1] * (y - p[1])) / n[2], sun) for p, n, sun in slopes)
+                if (i, j) not in out or z > out[(i, j)][0]:
+                    out[(i, j)] = (z, sun, g)
+    return out
+
+
+def _shadows(sight, tops):
+    """The half tiles of ground in the shadow of the walls and roofs: the sun is over the low x and y corner, 45 degrees up
+    along each."""
+    ground = min([r["z0"] for r in sight["runs"] if not r["level"]] + [z for z, _, _ in tops.values()], default=0.0)
+    high = {k: v[0] - ground for k, v in tops.items()}
+    for r in sight["runs"]:
+        for t in range(2 * len(r["right"])):
+            k = (2 * r["a"][0], 2 * r["a"][1] + t) if r["up"] else (2 * r["a"][0] + t, 2 * r["a"][1])
+            high[k] = max(high.get(k, 0.0), r["z0"] + lotwalls.STOREY - ground)
+    out = set()
+    for (i, j), z in high.items():
+        out.update((i + s, j + s) for s in range(1, int(2 * z) + 1))
+    return out
+
+
 def _faded(colour, x, y, w, d):
     """A colour at pixel (x, y) from a lot's own corner, fading out over its first and last 3 pixels as the game's do."""
     a = min(x, y, 2 * w - 1 - x, 2 * d - 1 - y, 4) / 4
@@ -329,6 +408,7 @@ def pictures(sight, cells, paint, openings=()):
             for t in range(n):
                 k = t if c["side"] == "right" else n - 1 - t
                 got = paints("wall", sides[k]) or [[ENDS] * PER] * c["h"]
+                light = INSIDE if r["in " + c["side"]][k] else SUN if (c["side"] == "right") != r["up"] else SHADE
                 hole = holes.get((r["a"][0] + (0 if r["up"] else k), r["a"][1] + (k if r["up"] else 0), r["up"], r["level"]))
                 for y in range(c["h"]):
                     for x in range(PER):
@@ -337,31 +417,29 @@ def pictures(sight, cells, paint, openings=()):
                             col = FRAME if x in (1, PER - 2) or up == 16 else WOOD
                         elif hole == "window" and 1 <= x < PER - 1 and 7 <= up < 18:
                             col = FRAME if x in (1, PER - 2) or up in (7, 17) else GLASS
-                        pic[y][t * PER + x] = tuple(col) + (255,)
+                        pic[y][t * PER + x] = _times(col, light) + (255,)
         else:
-            pic = [[ENDS + (255,)] * c["w"]] * c["h"]
+            pic = [[_times(ENDS, SUN if c["sun"] else SHADE) + (255,)] * c["w"]] * c["h"]
         for y in range(-1, c["h"] + 1):                            # (a pixel more all round, so its edge doesn't show)
             for x in range(-1, c["w"] + 1):
                 page[c["y"] + y][c["x"] + x] = pic[min(max(y, 0), c["h"] - 1)][min(max(x, 0), c["w"] - 1)]
     w, d = sight["size"]
-    ground, light = blank(), blank()
+    ground, light, tops = blank(), blank(), _roof_tops(sight)
+    dark = _shadows(sight, tops)
     for y in range(2 * d):                                         # (from above: 2 pixels a tile, y 0 at the foot)
         for x in range(2 * w):
-            light[SIDE - 1 - y][x] = _faded(LIT, x, y, w, d)
+            light[SIDE - 1 - y][x] = _faded(SHADOW if (x, y) in dark else LIT, x, y, w, d)
     for (x, y), g in sight["floors"].items():
         col = paints("floor", g)
         if col:
             for i in (0, 1):
                 for j in (0, 1):
-                    ground[SIDE - 1 - 2 * y - j][2 * x + i] = _faded(col, 2 * x + i, 2 * y + j, w, d)
+                    ground[SIDE - 1 - 2 * y - j][2 * x + i] = _faded(_times(col, FLOOR), 2 * x + i, 2 * y + j, w, d)
     out["terrain"], out["terrainLmap"] = ground, light
     if sight["roofs"]:
         top = blank()
-        for x0, x1, y0, y1, _, _, g in sight["roofs"]:
-            col = tuple(paints("roof", g) or SHADE) + (255,)
-            for y in range(max(0, 2 * y0 - 2), min(SIDE, 2 * y1 + 2)):   # (a pixel past the eaves)
-                for x in range(max(0, 2 * x0 - 2), min(SIDE, 2 * x1 + 2)):
-                    top[SIDE - 1 - y][x] = col
+        for (x, y), (_, sun, g) in tops.items():
+            top[SIDE - 1 - y][x] = _times(paints("roof", g) or PLAIN, ROOF_SUN if sun else ROOF_SHADE) + (255,)
         out["roofs"] = top
     return out
 
@@ -380,7 +458,6 @@ def _tag(res):
 
 def _records(res, tag=None):
     """({key: bytes} of the model's records but its pictures, {picture's name: key}, sight, cells, tag)."""
-    from studio import cc_check
     T = _types()
     plain = {k: v for k, v in res.items() if k[0] not in KINDS()}
     sight = read(plain)
@@ -396,9 +473,9 @@ def _records(res, tag=None):
         out[(T[t], lots.GROUP, i, i2)] = make(full)
     gmdc, node, shape = of("imposter_gmdc", T["GMDC"]), of("imposter_gmnd", T["GMND"]), of("imposter_shpe", T["SHPE"])
     put("imposter_gmdc", "GMDC", lambda n: mesh_bytes(n, groups))
-    put("imposter_gmnd", "GMND", lambda n: cc_check.node_bytes(n, (lots.GROUP,) + gmdc[1:]))
+    put("imposter_gmnd", "GMND", lambda n: node_bytes(n, (lots.GROUP,) + gmdc[1:]))
     put("imposter_shpe", "SHPE", lambda n: shape_bytes(n, node[0], groups, tag))
-    put("imposter_cres", "CRES", lambda n: cc_check.model_bytes(n, "", (lots.GROUP,) + shape[1:]))
+    put("imposter_cres", "CRES", lambda n: model_bytes(n, (lots.GROUP,) + shape[1:]))
     for _, material, _, _ in groups:
         kind = next(k for k in SIDES if material.startswith(k))
         put(material + "_txmt", "TXMT", lambda n, m=material, k=kind: material_bytes(tag, m, k))

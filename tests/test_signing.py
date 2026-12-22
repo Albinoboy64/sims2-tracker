@@ -1,4 +1,4 @@
-"""8.45: signed updates (signing.py, tools/signkey.py): the standard's own examples, a release's signature file, the
+"""8.44: signed updates (signing.py, tools/signkey.py): the standard's own examples, a release's signature file, the
 key's two copies, and an updater that has a key refusing anything it doesn't sign. Keys made up here, in temporary
 folders; the owner's own is never touched."""
 import hashlib

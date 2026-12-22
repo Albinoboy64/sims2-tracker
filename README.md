@@ -1349,8 +1349,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   levelled under what you build, as Build mode levels them. One storey can go above
   the ground floor, over its rooms and floors, reached by the game's own straight
   stairs (under Things); other kinds of stairs, foundations and a second storey up
-  come later. Seen from the neighbourhood, a made house can show as bare ground,
-  even after it's been played and saved; it's all there when you open the lot. Room sizes printed on a floor plan are read with Windows' own text reading, which needs the English
+  come later. A made house shows in the neighbourhood view with its walls, roof,
+  doors and windows; the things on the lot show there once you've built on it in the
+  game. One you placed before 8.44 shows as bare ground until you build something on it. Room sizes printed on a floor plan are read with Windows' own text reading, which needs the English
   language pack (installed with English Windows); without it, Find the scale asks for two clicks and a length.
   Floor plans, room scans and real buildings go in at a room size, 1.5 tiles a metre unless you pick another,
   because the game's own rooms are bigger than real ones. Room checks are warnings from the game's own houses.

@@ -606,7 +606,7 @@ class MadeFolder:
         import gamegate   # (phase 4c: the one gate's rules for what the tracker writes)
         try:
             facts = gamegate.inspect_bytes(raw)
-            if lot:   # (8.45: a lot's distance model keeps each picture in one plain size, as the game's own do; the lot
+            if lot:   # (8.44: a lot's distance model keeps each picture in one plain size, as the game's own do; the lot
                 # check has just held each to exactly that, lotmodel.strip)
                 model = {(r["type"], r["group"], r["instance"], r["instance2"]) for r in rep.resources if r.get("kind") == "MODEL"}
                 facts["textures"] = [t for t in facts["textures"] if t["key"] not in model]
@@ -823,7 +823,7 @@ class MadeFolder:
                      and not r["undone"].get("back")), None)
 
     def has_undone(self, file_name, place="downloads", station=None):
-        """(8.45) Whether Undo kept a copy of this file that hasn't been put back since (one taken out by hand has none)."""
+        """(8.44) Whether Undo kept a copy of this file that hasn't been put back since (one taken out by hand has none)."""
         rec = self._undone_rec(self.manifest(), file_name, place, station) if isinstance(file_name, str) else None
         return rec is not None and os.path.isfile(os.path.join(self.home, rec["undone"]["kept"]))
 

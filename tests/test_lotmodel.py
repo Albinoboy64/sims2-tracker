@@ -1,4 +1,4 @@
-"""8.45: a made lot's distance model (studio/lotmodel.py): the house as the neighbourhood view draws it, in the game's own
+"""8.44: a made lot's distance model (studio/lotmodel.py): the house as the neighbourhood view draws it, in the game's own
 form, worked out again by the checker. Made-up templates only; the game's own form was compared byte for byte on lots the
 game wrote (docs/TECHNICAL.md)."""
 import os
@@ -75,7 +75,8 @@ class LotModel(unittest.TestCase):
                 u, v = (sum(p[1][i] for p in (a, b, c)) / 3 for i in (0, 1))
                 k = 4 * (int(v * h) * w + int(u * w))
                 outside = (n[0] * (x - 17) + n[1] * (y - 10.5)) > 0
-                self.assertEqual(tuple(px[k:k + 3]), COLOURS[OUT if outside else IN], (name, n, (x, y)))
+                light = lm.INSIDE if not outside else lm.SUN if n[0] < -0.5 or n[1] < -0.5 else lm.SHADE   # (the sun is over the low corner)
+                self.assertEqual(tuple(px[k:k + 3]), lm._times(COLOURS[OUT if outside else IN], light), (name, n, (x, y)))
                 seen.add((round(n[0]), round(n[1]), outside, round(max(p[0][2] for p in (a, b, c)))))
         self.assertEqual(len(seen), 16, "four walls, two sides, two storeys")
 
@@ -92,8 +93,11 @@ class LotModel(unittest.TestCase):
             ends = [t for k, v in mesh.items() if k.startswith("walls_") for t in v if max(p[0][2] for p in t) > 3.01]
             self.assertEqual(bool(ends), shape != "hipped", "a gable's ends are filled")
             at = lambda name, x, y: tuple(tex[name][2][4 * ((127 - 2 * y) * 128 + 2 * x):][:4])
-            self.assertEqual((at("roofs", 16, 10), at("terrain", 16, 10), at("terrain", 30, 20)), ((120, 80, 60, 255), (90, 160, 70, 255), (0, 0, 0, 0)))
-            self.assertEqual(at("terrainLmap", 16, 10), lm.LIT + (255,))
+            self.assertEqual((at("terrain", 16, 10), at("terrain", 30, 20)), (lm._times((90, 160, 70), lm.FLOOR) + (255,), (0, 0, 0, 0)))
+            for tri in mesh["rooves_0"]:   # (each slope drawn in its own light)
+                n, (x, y) = lm._normal(*(p[0] for p in tri)), (sum(p[0][i] for p in tri) / 3 for i in (0, 1))
+                self.assertEqual(at("roofs", int(x), int(y)), lm._times((120, 80, 60), lm.ROOF_SUN if min(n[:2]) < -0.5 else lm.ROOF_SHADE) + (255,), (shape, n))
+            self.assertEqual((at("terrainLmap", 12, 6), at("terrainLmap", 21, 14), at("terrainLmap", 30, 6)), (lm.LIT + (255,), lm.SHADOW + (255,), lm.LIT + (255,)))
             ground = {p[0][:2] for t in mesh["terrain"] for p in t}
             self.assertEqual(ground, {(10.0 * i, 10.0 * j) for i in range(1, 5) for j in range(4)}, "the street's strip left out")
 
@@ -111,7 +115,7 @@ class LotModel(unittest.TestCase):
         _, tex = read(res)
         px = b"".join(t[2] for n, t in tex.items() if n.startswith("walls_"))
         found = {tuple(px[k:k + 3]) for k in range(0, len(px), 4)}
-        self.assertLessEqual({lm.WOOD, lm.GLASS, lm.FRAME}, found)
+        self.assertLessEqual({lm._times(c, lm.SUN) for c in (lm.WOOD, lm.GLASS, lm.FRAME)}, found)
 
     def test_an_unreadable_covering_is_plain(self):
         res = lm.add(house(self.parts)["resources"], lambda kind, g: None)
@@ -147,7 +151,7 @@ class LotModel(unittest.TestCase):
 
     def test_a_very_big_house_says_so(self):
         cells = {"runs": [], "roofs": [], "floors": {}, "size": (60, 60)}
-        cells["runs"] = [{"a": (12, y), "b": (27, y), "z0": 0.0, "z1": 0.0, "level": 0, "up": False, "right": [OUT] * 15, "left": [IN] * 15} for y in range(70)]
+        cells["runs"] = [{"a": (12, y), "b": (27, y), "z0": 0.0, "z1": 0.0, "level": 0, "up": False, "right": [OUT] * 15, "left": [IN] * 15, "in right": [False] * 15, "in left": [True] * 15} for y in range(70)]
         with self.assertRaisesRegex(lots.LotError, "too many walls"):
             lm.layout(cells)
 
@@ -162,6 +166,22 @@ class LotModel(unittest.TestCase):
             rec = made.save(None, raw, self.parts, what="Maple Corner", place="lotcatalog", kind="lot")
             with open(os.path.join(game, "LotCatalog", rec["file"]), "rb") as f:
                 self.assertEqual(f.read(), raw)
+
+    def test_the_node_and_model_are_the_games_own_form(self):
+        """(Sitting, 22 Dec 2026) both were first written in the hairstyles' form, which has names and a list a lot's own
+        doesn't. The game's bytes, from a lot it wrote (its one shape kept of the model's three children)."""
+        node = ("0100ffff01000000ffffffff9eb81fff397ddb3a87864fac010000008c83a37b0d6347656f6d657472794e6f64658c83a37b0c00000010634f626a65637447726170684e6f"
+                "6465000000000400000000000000000b6353475265736f757263650000000002000000184e3030325f4c6f74363921696d706f737465725f676d6e6400010100000000")
+        self.assertEqual(lm.node_bytes("N002_Lot69!imposter_gmnd", (0xFFFFFFFF, 0xFF1FB89E, 0x3ADB7D39)).hex(), node)
+        got = lm.model_bytes("N002_Lot69!imposter_cres", (0xFFFFFFFF, 0xFFDAEFDD, 0xF873F50C)).hex()
+        root = ("0d635265736f757263654e6f646533c919e507000000010b6353475265736f757263650000000002000000184e3030325f4c6f74363921696d706f737465725f63726573"
+                "1463436f6d706f736974696f6e547265654e6f6465000000000b00000010634f626a65637447726170684e6f64650000000004000000000000000001000000010001000000"
+                "0000000000")
+        shape = ("0d6353686170655265664e6f646517552465150000000f6352656e64657261626c654e6f646500000000050000000c63426f756e6465644e6f64650000000005000000"
+                 "0e635472616e73666f726d4e6f646562642465070000001463436f6d706f736974696f6e547265654e6f6465000000000b00000010634f626a65637447726170684e6f"
+                 "646500000000040000000000000000000000000000000000000000000000000000000000000000000000000000803fffffff7f0100010000000950726163746963616c"
+                 "000000000101000000010100000000000000000000000000000000ffffffff")
+        self.assertEqual(got[-len(root + shape):], root + shape)
 
     def test_heights_follow_the_ground(self):
         parts = tl.built_template(bumps={(x, y): 0.5 for x in range(41) for y in range(31)}) + template()[-3:]

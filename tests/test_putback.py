@@ -1,4 +1,4 @@
-"""8.45: Put it back for everything Studio makes (studio/server_parts/put_back.py): songs, lots, photo Sims, and the made
+"""8.44: Put it back for everything Studio makes (studio/server_parts/put_back.py): songs, lots, photo Sims, and the made
 hairstyles, tables and decor whose checks need the game's own files. Temporary folders only."""
 import os
 import shutil

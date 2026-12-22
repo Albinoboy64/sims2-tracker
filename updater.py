@@ -292,7 +292,7 @@ class Updater:
             if not re.fullmatch(r"sha256:[0-9a-fA-F]{64}", want):
                 log.warning("GitHub gave no checksum for the update, so it wasn't installed")
                 return False, "GitHub didn't say what the download should contain, so it wasn't installed. Try again later."
-            if signing.PUBLIC_KEYS:   # (8.45: before anything is downloaded; the checksums it signs are the ones used below)
+            if signing.PUBLIC_KEYS:   # (8.44: before anything is downloaded; the checksums it signs are the ones used below)
                 try:
                     signed = self._signed(signature, latest, want, list_digest)
                 except OSError as e:

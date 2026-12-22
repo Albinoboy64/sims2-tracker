@@ -3929,7 +3929,7 @@
         q("#dBody [data-chg-back='8']").click();
         await until(() => sent.length, "Put it back sent from the list");
         eq([sent[0][0], sent[0][1].file, sent[0][1].place], ["/api/studio/made/putback", "b.package", undefined], "that line's file");
-        // (8.45) a song, lot or Sim says where it goes back to
+        // (8.44) a song, lot or Sim says where it goes back to
         sent.length = 0;
         await until(() => { const b = q("#dBody [data-chg-back='6']"); if (!b || b.disabled) return false; b.click(); return true; }, "Put it back on the song");   // (the list draws again after each)
         await until(() => sent.length, "the song's Put it back sent");

@@ -1,6 +1,6 @@
 # What's switched off or not built
 
-As of version 8.43, 22 December 2026, updated the same day: 8, 21, 22, 44 and 51 are done, and 25 all but hair colours; they will be in the next version. Checked against the switches in the code as well as the notes. The full
+As of version 8.43, 22 December 2026, updated the same day: 8, 21, 22, 44, 51 and 56 are done, and 25 all but hair colours; they will be in the next version. Checked against the switches in the code as well as the notes. The full
 background to each item is in [PARKED.md](PARKED.md) and the Known issues in the [README](../README.md).
 
 Items are numbered so you can say "do 14". **Needs** says what's in the way: *you* (a decision or something only you
@@ -31,7 +31,6 @@ could be started now).
 | 13 | **Things listed by their Buy mode names and groups**, not the names the game's own lots give them | Work |
 | 14 | **Room scans from other phones, and upstairs in a scan.** Only Apple RoomPlan ground floors are read | Work, and scans to test with |
 | 15 | **Your made walls, floors, tables and decor packed into a lot's Sims2Pack** | Work |
-| 56 | **Made houses seen from the neighbourhood.** They can show as bare ground there; the house is all there when you open the lot. Built and switched off | A game test, with you at the PC |
 
 ## 3. Not built: Make for the game
 
@@ -109,5 +108,4 @@ There are also about 30 small faults that can't harm a save, listed in PARKED.md
 ## Where I'd start
 
 1. **Turn on signed updates (50)** before many people use the tracker: it only waits for the key.
-2. **The game test for made houses seen from the neighbourhood (56).**
-3. **Foundations (9)**, the biggest gap left in the Lot maker.
+2. **Foundations (9)**, the biggest gap left in the Lot maker.

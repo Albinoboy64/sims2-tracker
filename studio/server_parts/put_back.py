@@ -1,7 +1,7 @@
 # Sims 2 Tracker Studio's server: Put it back, after Undo.
 # One of the files studio/studio_server.py runs into its own namespace, in the order of SERVER_PARTS.
 
-# (8.37, item 27; 8.45: every kind) What Studio made and Undo took out, saved again from the copy Undo kept, through
+# (8.37, item 27; 8.44: every kind) What Studio made and Undo took out, saved again from the copy Undo kept, through
 # MadeFolder.save as if new: the game closed, checked twice against the game and Downloads as they are now, recorded,
 # Undo. The bytes are the ones that passed before; a clash with something added since refuses it. Each kind is checked by
 # the rules it was made under, so what those need is worked out again from the game's own files, never kept with the copy.

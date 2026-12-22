@@ -1,10 +1,10 @@
 # Sims 2 Tracker Studio's server: how a made lot looks from the neighbourhood (studio/lotmodel.py).
 # One of the files studio/studio_server.py runs into its own namespace, in the order of SERVER_PARTS.
 
-# (8.45, OUTSTANDING 56) The game's templates have a flat model for the neighbourhood view and it draws a new one only
-# when something is built in Build mode, so a made house showed as bare ground. Shown and checked now; into the game only
-# after a sitting has seen a made house from the neighbourhood, placed, played, saved and built on.
-MODEL_IN_GAME = False
+# (8.44, OUTSTANDING 56) The game's templates have a flat model for the neighbourhood view and it draws a new one only
+# when something is built in Build mode, so a made house showed as bare ground.
+MODEL_IN_GAME = True   # (switched on in 8.44: on 22 Dec two made houses showed from the neighbourhood, each as itself; one was
+# moved into, played and saved and still showed, and once a wall was built there the game drew its own over it)
 
 
 def _lot_paint(planner):

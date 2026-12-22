@@ -1656,7 +1656,7 @@
   // All kinds or the tracker loses nothing: Carry on, on the start screen, opens it again. A draft never goes into the
   // game itself (Put in the game makes it again from the game's files).
   const DRAFTABLE = new Set(["hair", "clothes", "furniture", "makeup", "eyes", "accessories", "skins", "walls", "hairstyles"]);
-  // (8.45) tables and decor: their form, what's marked on the photo, and the photo
+  // (8.44) tables and decor: their form, what's marked on the photo, and the photo
   const FORMS = {tables: () => M.tb, decor: () => M.dc};
   const FORM_KEYS = {tables: ["kind", "width", "depth", "top", "leg", "base", "price", "top_finish", "frame_finish", "desc"],
                      decor: ["way", "height", "turn", "detail", "smooth", "price", "desc", "outline", "closed"]};
@@ -1708,7 +1708,7 @@
   }
   const draftSig = () => form() ? formSig(form()) : draftable() ? `${M.item.key}|${M.ver || 0}|${M.name}|${M.desc}|${M.cost}|${M.small}|${M.genetic}` : "";
   let draftT = 0, draftRun = null, draftSaid = false;
-  // (8.45) a kept picture's data address as a file. Not fetch(): the page's own security rules refuse it for data
+  // (8.44) a kept picture's data address as a file. Not fetch(): the page's own security rules refuse it for data
   // addresses, so from 8.37 a draft's photo and painting never came back.
   function dataBlob(url) {
     const [head, body] = url.split(","), bin = atob(body), out = new Uint8Array(bin.length);

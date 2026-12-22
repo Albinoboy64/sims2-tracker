@@ -2286,7 +2286,7 @@ def _check_lot(raw, source, rep):
     except (lotthings.Bad, lots.LotError) as e:
         raise Bad(f"What's on the lot isn't as the tracker puts it there: {e}.")
     from studio import lotmodel
-    try:   # (8.45: how it looks from the neighbourhood, worked out again from its walls and roofs, then set aside)
+    try:   # (8.44: how it looks from the neighbourhood, worked out again from its walls and roofs, then set aside)
         whole, model = lotmodel.strip(whole, src)
     except lots.LotError as e:
         raise Bad(f"What the lot looks like from the neighbourhood isn't as the tracker makes it: {e}.")

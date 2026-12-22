@@ -176,12 +176,12 @@ def _made(data_dir, user_dir, studio_on, now):
         if not undone and route:
             undo = {"kind": "made", "route": route, "file": r["file"]} if studio_on else {"kind": "made", "needs_studio": True}
             if studio_on and place != "downloads":
-                undo["place"] = place   # (8.45: Put it back after Undo needs it)
+                undo["place"] = place   # (8.44: Put it back after Undo needs it)
             if studio_on and place == "music" and r.get("station"):
                 undo["station"] = r["station"]
         row = {"at": r["made"], "source": "studio", "what": what, "detail": detail, "undo": undo, "undone": when}
         if undone and studio_on and route and isinstance(undone.get("kept"), str) and not undone.get("back"):
-            row["put_back"] = {"route": "/api/studio/made/putback", "file": r["file"],   # (8.37, item 27; 8.45: every place)
+            row["put_back"] = {"route": "/api/studio/made/putback", "file": r["file"],   # (8.37, item 27; 8.44: every place)
                                **({"place": place} if place != "downloads" else {}), **({"station": r["station"]} if r.get("station") else {})}
         out.append(row)
     return out
