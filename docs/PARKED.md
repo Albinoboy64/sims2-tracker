@@ -11,6 +11,8 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 8.47 (22 Dec 2026).
 
+- Lot maker and Make for the game: Save as a Sims2Pack works, and so does Undo of a family and their home. A file they need was missing from the download.
+
 ## Tested on the Legacy copy, 22 Dec 2026, fourth and fifth sittings (out in 8.47)
 
 - **Made furniture on a lot and from sizes** (`MADE_THINGS_ON_LOTS`, `FURNITURE_SIZES_IN_GAME`): ten pieces on one lot. The first time they
