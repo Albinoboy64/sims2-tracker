@@ -28,7 +28,7 @@ could be started now).
 | 11 | **Shed and mansard roofs.** Built and switched off | A game test on the Legacy copy |
 | 12 | **The lot's true value.** Until its first save in the game, a made lot is priced from the empty lot it started as. Built and switched off | A game test on the Legacy copy |
 | 14 | **Room scans from other phones, and upstairs in a scan.** Only Apple RoomPlan ground floors are read | Work, and scans to test with |
-| 15 | **Your made walls, floors, tables and decor packed into a lot's Sims2Pack** | Work |
+| 15 | **Your made walls and floors on a lot, and packed in its Sims2Pack.** Built and switched off. Made tables and decor can't be put on a lot yet | A game test on the Legacy copy |
 
 ## 3. Not built: Make for the game
 

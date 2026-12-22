@@ -434,6 +434,10 @@ Run it again when that code next changes.
 - **Sims2Pack CRC (r50).** The game reads and writes back each file's `Crc` but never checks it, and it isn't an MD5
   of the file or its parts. Nothing to change while the tracker's own packs load; noted in case a later pack check
   needs it.
+- **Your own made walls and floors on a lot, waiting for a sitting** (`MADE_COVERINGS_ON_LOTS`, 22 Dec 2026,
+  `studio/server_parts/lot_made_coverings.py`): offered first in the Lot maker's lists, drawn in 3D, and packed with the lot's Sims2Pack.
+  The sitting: a made wall and a made floor on one lot, right on the placed lot and after Undo of the covering (the game shows its own
+  blank there). Made tables and decor would need an object's state record made for them, which nothing does yet.
 - **Sheds and mansards, waiting for a sitting** (`SHEDS_IN_GAME`, 22 Dec 2026): in the plan, Check, the 3D view and the distance
   model; Put and Sims2Pack refuse them. The sitting: one house for each of the five shapes, both ways round, one over an upstairs;
   each closed on every side from the lot and right from the neighbourhood, a family moved in, saved and reopened. New from the

@@ -2,7 +2,7 @@
   // A part of lotmaker.js. The Walls and Floor lists stay (they're what a screen reader and the keyboard use); beside
   // each, Choose… opens a picker with Find, the game's own groups (wallpaper, paint, panelling, tile, brick…) and a
   // small picture of each, asked for only as it scrolls into view.
-  const GROUP_WORDS = {wallpaper: "Wallpaper", paint: "Paint", paneling: "Panelling", poured: "Poured", siding: "Siding", brick: "Brick",
+  const GROUP_WORDS = {made: "Made by you", wallpaper: "Wallpaper", paint: "Paint", paneling: "Panelling", poured: "Poured", siding: "Siding", brick: "Brick",
                        tile: "Tile", masonry: "Masonry", carpet: "Carpet", stone: "Stone", lino: "Lino", wood: "Wood", other: "Other"};
   const PK = {for: "", find: "", group: "", pics: new Map(), seen: null};
   const pickBtn = what => `<button type="button" class="btn small" data-lm-pick="${what}" title="Find one by name, group or picture">Choose…</button>`;

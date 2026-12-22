@@ -359,7 +359,7 @@ def pet_expressions(planner):
 # ---- The rest of the server is in studio/server_parts, one file per area (split from this file in 8.30, a straight
 # move of code). Each is run here, in this order, into this module's own namespace, so every name is still
 # studio_server.<name>: the tracker, the tests and their patches see one module, as before.
-SERVER_PARTS = ("lot_reading", "lot_checks", "lot_objects", "moves", "scenes", "photo_likeness", "photo_wear", "into_the_game", "make", "make_cards", "make_worn", "sharing", "object_catalogue", "lot_bin_furniture", "lot_model", "lot_maker", "put_back", "maker_drafts", "routes")
+SERVER_PARTS = ("lot_reading", "lot_checks", "lot_objects", "moves", "scenes", "photo_likeness", "photo_wear", "into_the_game", "make", "make_cards", "make_worn", "sharing", "object_catalogue", "lot_bin_furniture", "lot_model", "lot_made_coverings", "lot_maker", "put_back", "maker_drafts", "routes")
 for _part_name in SERVER_PARTS:
     _part_path = os.path.join(HERE, "server_parts", _part_name + ".py")
     with open(_part_path, encoding="utf-8") as _part_file:

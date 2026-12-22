@@ -363,8 +363,8 @@
       + `<h4>Build with</h4>`
       + `<label class="lm-field">Room size <select id="lmRoomSize"><option value="">Drag to size</option>${ROOM_SIZES.map(([n, w, d], i) => `<option value="${i}"${L.roomSize === String(i) ? " selected" : ""}>${n}, ${w} × ${d} m</option>`).join("")}<option value="own"${L.roomSize === "own" ? " selected" : ""}>Your own size</option></select></label>`
       + (L.roomSize ? `<div class="lm-size2"><label class="lm-field">Across, m <input type="number" id="lmRoomW" min="1" max="${ROOM_MOST}" value="${L.rw}"></label><label class="lm-field">Down, m <input type="number" id="lmRoomD" min="1" max="${ROOM_MOST}" value="${L.rd}"></label><button type="button" class="btn small" id="lmRoomTurn" title="Swap across and down">Turn</button></div>` : "")
-      + `<label class="lm-field">Walls <select id="lmWall">${L.walls.map(r => `<option value="${r.guid}"${r.guid === L.wall ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select>${pickBtn("wall")}</label>`
-      + `<label class="lm-field">Floor <select id="lmFloor">${L.floors.map(r => `<option value="${r.guid}"${r.guid === L.floor ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select>${pickBtn("floor")}</label>`
+      + `<label class="lm-field">Walls <select id="lmWall">${coverList(L.walls, L.wall)}</select>${pickBtn("wall")}</label>`
+      + `<label class="lm-field">Floor <select id="lmFloor">${coverList(L.floors, L.floor)}</select>${pickBtn("floor")}</label>`
       + foundationField()
       + `<label class="lm-field">Roof shape <select id="lmRoofShape">${ROOF_SHAPES.map(([k, n]) => `<option value="${k}"${k === L.roofShape ? " selected" : ""}>${n}</option>`).join("")}</select></label>`
       + `<label class="lm-field">Roof <select id="lmRoof">${L.roofCovers.map(r => `<option value="${r.guid}"${r.guid === L.roof ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`

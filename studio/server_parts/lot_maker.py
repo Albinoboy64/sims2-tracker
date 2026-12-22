@@ -258,7 +258,7 @@ def lots_start(h, sc, qs):
     else:
         err = ""
     sizes = _lot_sizes(temps)
-    cov = _lot_coverings(install)
+    cov = _lot_choices(install, made)
     return {"sizes": sizes, "tested": LOTS_IN_GAME, "rooms_tested": ROOMS_IN_GAME, "roofs_tested": ROOFS_IN_GAME, "sheds_tested": SHEDS_IN_GAME, "totals_tested": TOTALS_IN_GAME, "upstairs_tested": UPSTAIRS_IN_GAME, "level_tested": LEVEL_GROUND_IN_GAME, "things_tested": THINGS_IN_GAME, "stairs_tested": STAIRS_IN_GAME, "foundations_tested": FOUNDATIONS_IN_GAME, "made": rows, "next": made.next_lot(), "plans": _lot_plans(h).list(),
             "bin": os.path.isdir(made.lot_bin), "walls": cov["walls"], "floors": cov["floors"], "roofs": cov["roofs"],
             "wall": _lot_pick(cov["walls"], ROOM_WALL), "floor": _lot_pick(cov["floors"], ROOM_FLOOR), "roof": _lot_pick(cov["roofs"], ROOF_COVERING),
@@ -283,7 +283,7 @@ def _lot_build(h, sc, body, doing, for_game=False):
         parts = _lot_parts(path)
         if not room:
             return lots.empty_lot(parts, name, desc), parts, made
-        cov = _lot_coverings(install)
+        cov = _lot_choices(install, made)
         raw = next((p[4] for p in parts if p[0] == lotwalls.T_ARRAY and p[2] == 1), None)
         if raw is None:
             raise lotwalls.Bad("the game's lot template isn't one the tracker knows")
@@ -293,6 +293,9 @@ def _lot_build(h, sc, body, doing, for_game=False):
             walls_ok, floors_ok = {r["guid"] for r in cov["walls"]}, {r["guid"] for r in cov["floors"]}
             if any(x[4] not in walls_ok or x[5] not in walls_ok for x in plan["walls"]) or any(x[2] not in floors_ok for x in plan["floors"]):
                 return {"error": "Couldn't %s: a wall or floor isn't in your game's catalogue." % doing}
+            mine = _lot_made_files(cov, plan)
+            if mine and for_game and not MADE_COVERINGS_ON_LOTS:
+                return {"error": "Couldn't %s: lots with walls or floors you've made go in the game only after they've been tested in it." % doing}
             roofs, roof = plan.get("roofs", []), plan.get("roof", "")
             if roofs and roof and roof not in {r["guid"] for r in cov["roofs"]}:
                 return {"error": "Couldn't %s: that roof isn't in your game's catalogue." % doing}
@@ -338,7 +341,7 @@ def _lot_build(h, sc, body, doing, for_game=False):
                                      foundation=lotfoundation.BRICK if base == "brick" else base,
                                      flat=[p for s in sets for flight in lotsteps.set_tiles(s["x"], s["y"], s["direction"]) for p in flight[1:]])
             level_of = lambda x: x[4] + 1 if lot["raised"] and (x[4] or (x[1], x[2]) in lot["raised"]) else x[4]
-            lot["uneven"] = uneven
+            lot["uneven"], lot["made_files"] = uneven, mine
             known = _object_catalogue(install, {offered[x[0]]["guid"] for x in plan.get("things", []) if x[0] in offered}) if TOTALS_IN_GAME or not for_game else {}
             sums = {False: 0, True: 0}   # (8.45: furnishings, and what stays with the house)
             if plan.get("things"):   # (stage 4: copied from the game's own bin lots, lotthings.place_things)
@@ -562,6 +565,8 @@ def lots_view(h, sc, body):
     if isinstance(got, dict):
         return got
     lot = got[0]
+    if lot.get("made_files"):   # (drawn from Downloads, as a placed lot's custom coverings are)
+        planner = lot_planner(planner, os.path.dirname(got[2].folder))
     p = dbpf.Package("made lot", dbpf_write.package_bytes(lot["resources"]))
     w, d = lot["width"], lot["depth"]
     lv = lot_levels(p)
@@ -717,7 +722,7 @@ LOT_PACK_FILE = "lotSegmentForUpload.sims"   # (the name the game itself gives a
 def lots_sims2pack(h, sc, body):
     """(Phase 6 extra) The lot as a Sims2Pack for another player to install: the same package Put in the lot bin
     writes, packed as the game packs a lot (one file, LOT_PACK_FILE, type Lot; a made lot has no household or Sims),
-    in the game's own layout (sims2pack.write, r10 §4). Made in the outgoing folder for the page to save, as shared
+    in the game's own layout (sims2pack.write, r10 §4), with the walls and floors made here that it uses, as the game packs custom content (r46). Made in the outgoing folder for the page to save, as shared
     files are; nothing goes in the game. Switched off with Put in the lot bin, since another player's game would take
     what this one hasn't been seen to."""
     import sims2pack
@@ -737,10 +742,11 @@ def lots_sims2pack(h, sc, body):
     token = secrets.token_hex(16)
     folder = os.path.join(out_dir, token)
     os.makedirs(folder)
-    pack = sims2pack.Pack("Lot", [sims2pack.PackedFile(LOT_PACK_FILE, "Lot", dbpf_write.package_bytes(lot["resources"]))])
     try:
+        pack = sims2pack.Pack("Lot", [sims2pack.PackedFile(LOT_PACK_FILE, "Lot", dbpf_write.package_bytes(lot["resources"]))]
+                              + _lot_pack_files(got[2], lot.get("made_files") or ()))
         sims2pack.write(os.path.join(folder, name), pack)
-    except (ValueError, OSError) as e:
+    except (ValueError, OSError, Bad) as e:
         shutil.rmtree(folder, ignore_errors=True)
         return {"error": "Couldn't make the Sims2Pack: %s." % e}
     return {"token": token, "name": name, "size": os.path.getsize(os.path.join(folder, name))}
