@@ -2159,8 +2159,16 @@
           eq(sent[1], {hood: SL.hood, lot: "cx_00000009.package", sims: ["Sims 2 Tracker Dolma.package"]}, "the lot and the Sim taken out");
         } finally { window.fetch = realFetch2; window.ask = realAsk; [SL.tested, SL.roomsTested, SL.roofsTested, SL.upstairsTested] = keepTested; }
       }
+      // (8.47) the list being read again as a lot is deleted: the answer from before the delete doesn't put it back
+      const realFetchF = window.fetch;
+      let letGo = null, late = 0;
+      window.fetch = async (u, ...a) => {
+        const r = await realFetchF(u, ...a);
+        if (String(u).startsWith("/api/studio/lots/start.json") && !late++) await new Promise(done => { letGo = done; });
+        return r;
+      };
       q("#lmHome").click();
-      await until(() => q(`[data-lm-forget="${pid}"]`), "back to the ways to start");
+      await until(() => letGo && q(`[data-lm-forget="${pid}"]`), "back to the ways to start");
       // (Phase 6 extra) Share: the sharing window with the lot in it, as for a scene
       q(`[data-lm-share="${pid}"]`).click();
       const askBox = document.querySelector("#ask");
@@ -2170,6 +2178,11 @@
       ok(q("#studioLots"), "the Lot maker still open");
       q(`[data-lm-forget="${pid}"]`).click();
       await until(() => !q(`[data-lm-plan="${pid}"]`), "Delete takes it off the list");
+      letGo();
+      await until(() => late > 1, "the list read again after a delete");
+      await sleep(300);
+      window.fetch = realFetchF;
+      ok(!q(`[data-lm-plan="${pid}"]`), "a late answer doesn't put a deleted lot back");
       ok(sceneOpen(), "over Scene, which is still open");
       q("#lmClose").click();
       await until(() => !q("#studioLots"), "× closes the Lot maker, not Scene under it");

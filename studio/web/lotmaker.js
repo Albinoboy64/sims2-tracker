@@ -264,10 +264,13 @@
     })();
     return keepRun;
   }
+  let forgets = 0;   // (8.47: lots deleted so far: an answer from before a delete put the lot back on the list)
   async function plansAgain() {   // (Lots you're making, read again: a lot kept since the Lot maker opened is listed)
     try {
+      const was = forgets;
       const r = await api("/api/studio/lots/start.json?hood=" + encodeURIComponent(L.hood));
       if (r.error) return;
+      if (was !== forgets) return plansAgain();
       L.plans = r.plans || []; L.made = r.made; L.next = r.next;
     } catch (e) { return; }
     if (L.open && !L.start) draw();
@@ -328,6 +331,7 @@
       const r = await api("/api/studio/lots/forget", {id});
       if (r.error) return toast(r.error, true);
       const name = (L.plans || []).find(p => p.id === id)?.name;
+      forgets++;
       L.plans = (L.plans || []).filter(p => p.id !== id); draw();
       toast(`Deleted ${name ? `“${name}”` : "the lot"} from Lots you're making`, false, 0, {keep: true, action: {label: "Undo", run: async () => {   // (8.35: kept until closed)
         try { const u = await api("/api/studio/lots/unforget", {id}); if (u.error) toast(u.error, true); } catch (e) { toast(couldnt("put it back", e), true); }
