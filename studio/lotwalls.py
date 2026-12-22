@@ -86,7 +86,13 @@ class Bad(lots.LotError):
 # stands on (the walls' level + 1, the ceiling); no level above it is needed and no array marks it (Q2, exact).
 ROOF_VERSION = 3
 ROOF_PITCH = 0.5                  # (every shape's default, r16 Q1)
-ROOF_SHAPES = {"gable": (4, 3), "hipped": (5, 4), "tall": (3, 2)}   # (style, catalogue id): what the tool writes
+ROOF_SHAPES = {"gable": (4, 3), "hipped": (5, 4), "tall": (3, 2),   # (style, catalogue id): what the tool writes
+               "shed": (1, 0), "shed2": (1, 0), "hipshed": (2, 1), "hipshed2": (2, 1), "mansard": (6, 5)}
+# (22 Dec 2026, from 23 sheds, 15 hipped sheds and 32 mansards on the game's own lots) A shed slopes up across its shorter
+# side to a high edge on corner B's side, so "shed" is high at the larger x or y and "shed2", its corners swapped, at the
+# smaller. A mansard goes 3 tiles in and is flat from there, and the game makes one only 7 tiles or more each way.
+ROOF_LOW_B = ("shed2", "hipshed2")
+MANSARD_LEAST = 7
 ROOF_MOST = 64
 
 
@@ -101,18 +107,39 @@ def read_roofs(raw):
     return {"head": raw[:68], "version": ver, "rows": [raw[76 + size * i:76 + size * (i + 1)] for i in range(n)]}
 
 
+def roof_of(row):
+    """(((xa, ya), (xb, yb)) low corner first, level, shape, covering GUID, whether the row is one the tracker writes) of a version 3 row."""
+    _, xa, ya, la, xb, yb, lb, style, guid, pitch, cat = struct.unpack("<iffiffiiIfi", row)
+    swapped = xa > xb and ya > yb
+    shape = next((k for k, v in ROOF_SHAPES.items() if v[0] == style and (k in ROOF_LOW_B) == (swapped and style in (1, 2))), None)
+    ok = shape is not None and la == lb and pitch == ROOF_PITCH and ROOF_SHAPES[shape][1] == cat and all(v == int(v) for v in (xa, ya, xb, yb)) \
+        and (xa < xb and ya < yb or shape in ROOF_LOW_B and swapped)
+    if shape == "mansard" and min(abs(xb - xa), abs(yb - ya)) < MANSARD_LEAST:
+        ok = False
+    return ((min(xa, xb), min(ya, yb)), (max(xa, xb), max(ya, yb))), la, shape, guid, ok
+
+
 def gable_ends(roofs):
     """The unit walls ((x, y), (x, y), level) along the two ends of each gable in roofs [((xa, ya), (xb, yb), shape,
     storey)], on the roof's level (storey + 1), lower corner first, each once. Which two sides are its ends, as the
     game's roofs have them (115 gables in the played Legacy neighbourhoods, and r16 Q2's ridges): a gable's ridge runs
     along its longer side, along x when square, so its ends are the x sides unless it's deeper in y; a tall gable's
-    ridge runs across its longer side, so its ends are the y sides unless it's deeper in y. Hipped roofs have none."""
+    ridge runs across its longer side, so its ends are the y sides unless it's deeper in y. Hipped roofs and
+    mansards have none. A shed has its two short sides and its high side, a hipped shed its high side."""
     out = []
     for (xa, ya), (xb, yb), shape, lev in roofs:
-        if shape not in ("gable", "tall"):
+        if shape in ("hipped", "mansard"):
             continue
         x0, x1, y0, y1 = min(xa, xb), max(xa, xb), min(ya, yb), max(ya, yb)
         deeper = y1 - y0 > x1 - x0
+        if shape not in ("gable", "tall"):
+            low = shape in ROOF_LOW_B
+            high = [((x0 if low else x1, y), (x0 if low else x1, y + 1)) for y in range(y0, y1)] if deeper \
+                else [((x, y0 if low else y1), (x + 1, y0 if low else y1)) for x in range(x0, x1)]
+            short = [] if shape.startswith("hip") else [((x, y), (x + 1, y)) for y in (y0, y1) for x in range(x0, x1)] if deeper \
+                else [((x, y), (x, y + 1)) for x in (x0, x1) for y in range(y0, y1)]
+            out += [(a, b, lev + 1) for a, b in short + high if (a, b, lev + 1) not in out]
+            continue
         if (shape == "gable") != deeper:     # (the x sides: a gable not deeper in y, a tall gable deeper in y)
             segs = [((x, y), (x, y + 1)) for x in (x0, x1) for y in range(y0, y1)]
         else:
@@ -124,12 +151,14 @@ def gable_ends(roofs):
 def roofs_bytes(head, roofs, guid):
     """A version 3 ROOF record of roofs [((xa, ya), (xb, yb), shape, storey)] on the ceiling over their storey (level
     storey + 1), all in covering guid (one a lot: the game keeps only one, r14), A the low corner and B the high one
-    as the game's own mostly are."""
+    as the game's own mostly are, the other way round for the sheds high at their low corner."""
     rows = []
     for k, ((xa, ya), (xb, yb), shape, lev) in enumerate(roofs, 1):
         style, cat = ROOF_SHAPES[shape]
-        rows.append(struct.pack("<iffiffiiIfi", k, float(min(xa, xb)), float(min(ya, yb)), lev + 1,
-                                float(max(xa, xb)), float(max(ya, yb)), lev + 1, style, guid, ROOF_PITCH, cat))
+        a, b = (min(xa, xb), min(ya, yb)), (max(xa, xb), max(ya, yb))
+        if shape in ROOF_LOW_B:
+            a, b = b, a
+        rows.append(struct.pack("<iffiffiiIfi", k, float(a[0]), float(a[1]), lev + 1, float(b[0]), float(b[1]), lev + 1, style, guid, ROOF_PITCH, cat))
     return head + struct.pack("<2I", ROOF_VERSION, len(rows)) + b"".join(rows)
 
 
@@ -493,6 +522,8 @@ def built_lot(parts, name, description, walls, floors, roofs=(), roof=0, level=F
             raise near
         if shape not in ROOF_SHAPES:
             raise lots.LotError("the tracker doesn't know that roof")
+        if shape == "mansard" and min(abs(xb - xa), abs(yb - ya)) < MANSARD_LEAST:
+            raise lots.LotError("a mansard roof has to be at least %d tiles each way" % MANSARD_LEAST)
     if type(roof) is not int or not 0 <= roof <= 0xFFFFFFFF:
         raise lots.LotError("the tracker doesn't know that roof covering")
     raised, sides_ = set(), []
@@ -713,16 +744,14 @@ def check_built(got, src):
         if rt["rows"] or rf["head"] != rt["head"] or rf["version"] != ROOF_VERSION \
                 or not 0 < len(rf["rows"]) <= ROOF_MOST:
             raise Bad("the roofs aren't ones the tracker writes")
-        cats, covers = dict(ROOF_SHAPES.values()), set()
-        shapes = {style: shape for shape, (style, _) in ROOF_SHAPES.items()}
+        covers = set()
         for k_, row in enumerate(rf["rows"], 1):
-            rid, xa, ya, la, xb, yb, lb, style, guid, pitch, cat = struct.unpack("<iffiffiiIfi", row)
-            if rid != k_ or la != lb or not 1 <= la <= storeys or cats.get(style, -1) != cat or pitch != ROOF_PITCH \
-                    or any(v != int(v) for v in (xa, ya, xb, yb)) or not (xa < xb and ya < yb) \
+            ((xa, ya), (xb, yb)), la, shape, guid, fine = roof_of(row)
+            if not fine or struct.unpack_from("<i", row)[0] != k_ or not 1 <= la <= storeys \
                     or not area or not (area[0] <= xa and xb <= area[2] and area[1] <= ya and yb <= area[3]):
                 raise Bad("a roof isn't one the tracker writes")
             covers.add(guid)
-            roof_list.append(((int(xa), int(ya)), (int(xb), int(yb)), shapes[style], la - 1))
+            roof_list.append(((int(xa), int(ya)), (int(xb), int(yb)), shape, la - 1))
         if len(covers) != 1:
             raise Bad("the roofs have more than one covering")
         roofs = len(rf["rows"])

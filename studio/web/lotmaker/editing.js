@@ -173,7 +173,7 @@
       L.things.splice(s.i, 0, bad ? t : flipped);
       if (bad) { L.note = "The other side of that wall isn't free."; return draw(); }
     } else if (s.kind === "roof") {
-      const r = L.roofs[s.i], shapes = ROOF_SHAPES.map(x => x[0]);
+      const r = L.roofs[s.i], shapes = roofShapes(r);
       L.roofs[s.i] = [...r.slice(0, 4), shapes[(shapes.indexOf(r[4]) + 1) % shapes.length], r[5]];
     } else return;
     L.note = ""; changed(before);

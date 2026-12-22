@@ -429,6 +429,10 @@ Run it again when that code next changes.
 - **Sims2Pack CRC (r50).** The game reads and writes back each file's `Crc` but never checks it, and it isn't an MD5
   of the file or its parts. Nothing to change while the tracker's own packs load; noted in case a later pack check
   needs it.
+- **Sheds and mansards, waiting for a sitting** (`SHEDS_IN_GAME`, 22 Dec 2026): in the plan, Check, the 3D view and the distance
+  model; Put and Sims2Pack refuse them. The sitting: one house for each of the five shapes, both ways round, one over an upstairs;
+  each closed on every side from the lot and right from the neighbourhood, a family moved in, saved and reopened. New from the
+  shipped lots: a hipped shed's high side is closed along its whole length (r57 had it shorter), and mansards only from 7 tiles.
 - **Shed roofs (r53, r57).** When the Lot maker offers a shed roof (style 1), it needs roof walls on both short sides
   and the long side through corner B (all 14 shipped sheds), on the roof's level, as `gable_ends` does for gables.
   A hipped shed (2) walls its high side only, shortened by a length r57 couldn't settle. Hipped, mansard and the

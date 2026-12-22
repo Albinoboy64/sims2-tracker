@@ -2863,6 +2863,20 @@
       });
       await lmClose();
     });
+    await check("8.45: sheds and mansards on the plan", async () => {
+      const {L, drag, tool, note} = await lmOpen();
+      L.ground = new Set();
+      const shape = v => { const s = q("#lmRoofShape"); s.value = v; s.dispatchEvent(new Event("change", {bubbles: true})); };
+      eq(q("#lmRoofShape").options.length, 8, "eight shapes");
+      shape("mansard"); tool("roof"); drag([8.5, 4.5], [13.5, 12.5]);
+      ok(/at least 7 tiles each way/.test(note()) && !L.roofs.length, "a mansard needs 7 tiles each way: " + note());
+      drag([8.5, 4.5], [14.5, 12.5]); eq(L.roofs.map(r => r[4]), ["mansard"], "7 by 9 is enough");
+      shape("shed2"); drag([17.5, 4.5], [19.5, 12.5]);
+      eq(StudioLots.planOut().roofs[1].slice(4), ["shed2"], "a shed goes out by its name");
+      eq(StudioLots.shedLines(L.roofs[1]), [[[20, 4], [20, 13], true]], "deeper than wide: high at the right");
+      eq(StudioLots.shedLines([3, 4, 9, 6, "shed"]), [[[3, 4], [10, 4], true]], "wider than deep: high at the back");
+      await lmClose();
+    });
     await check("8.45: a house on a foundation, with its porch, porch steps, price and checks", async () => {
       const offer = {tested: true, things: [{key: "steps", kind: "steps", name: "Porch steps"}, {key: "Base/00000001/40", kind: "thing", name: "Fridge cheap"}, {key: "Base/00000001/20", kind: "door", name: "Door value"}]};
       await lmWith({"/api/studio/lots/things.json": () => offer}, async () => {

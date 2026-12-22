@@ -99,12 +99,11 @@ def read(res):
         for r in runs:
             if not r["level"] and lotfoundation.sides_raised(r["a"], (r["a"][0] + (not r["up"]), r["a"][1] + r["up"]), raised):
                 r["h"] = z(*r["a"], 1) - r["z0"]
-    shape = {s: k for k, (s, _) in lotwalls.ROOF_SHAPES.items()}
     roofs = []
     record = lotwalls.read_roofs(at(lotwalls.T_ROOF, 0))
     for row in record["rows"]:
-        _, xa, ya, la, xb, yb, _, style, guid, _, _ = struct.unpack("<iffiffiiIfi", row)
-        roofs.append((int(xa), int(xb), int(ya), int(yb), z(int(xa), int(ya), la), shape[style], guid))
+        ((xa, ya), (xb, yb)), la, shape, guid, _ = lotwalls.roof_of(row)
+        roofs.append((int(xa), int(xb), int(ya), int(yb), z(int(xa), int(ya), la), shape, guid))
     names = {i: g for g, i, _ in lotwalls.read_smap(at(lotwalls.T_SMAP, lotwalls.FLOORS_MAP))["rows"]}
     floors, tops = {}, []
     for x, y in sorted(raised):   # (each strip of one covering along y, at its own height)
@@ -131,6 +130,9 @@ def roof_faces(x0, x1, y0, y1, base, shape):
     d, low = y1 - y0, base - DROP
     ym, top, over = (y0 + y1) / 2, low + SLOPE * (d / 2 + EAVE), low + SLOPE * EAVE
     a0, a1, b0, b1 = x0 - EAVE, x1 + EAVE, y0 - EAVE, y1 + EAVE
+    if shape not in ("gable", "tall", "hipped"):
+        out = _other_faces(x0, x1, y0, y1, base, shape)
+        return out if along_x else [(c, [(y, x, z) for x, y, z in reversed(f)]) for c, f in out]
     if shape == "hipped":
         r0, r1 = x0 + d / 2, x1 - d / 2
         out = [(True, [(a0, b0, low), (a1, b0, low), (r1, ym, top), (r0, ym, top)]),
@@ -142,6 +144,40 @@ def roof_faces(x0, x1, y0, y1, base, shape):
                (False, [(x0, y1, base), (x0, y0, base), (x0, y0, over), (x0, ym, top), (x0, y1, over)]),
                (False, [(x1, y0, base), (x1, y1, base), (x1, y1, over), (x1, ym, top), (x1, y0, over)])]
     return out if along_x else [(c, [(y, x, z) for x, y, z in reversed(f)]) for c, f in out]
+
+
+FLAT_FROM = 3             # (a mansard's slopes: this many tiles in from its walls, then flat)
+
+
+def _other_faces(x0, x1, y0, y1, base, shape):
+    """roof_faces for sheds, hipped sheds (high at y1, or y0 for the 2s; their high side has no eave) and mansards."""
+    low = base - DROP
+    a0, a1, b0, d, over = x0 - EAVE, x1 + EAVE, y0 - EAVE, y1 - y0, low + SLOPE * EAVE
+    if shape == "mansard":
+        i, b1, t = FLAT_FROM, y1 + EAVE, low + SLOPE * (FLAT_FROM + EAVE)
+        A, B, C, D = (x0 + i, y0 + i, t), (x1 - i, y0 + i, t), (x1 - i, y1 - i, t), (x0 + i, y1 - i, t)
+        return [(True, [(a0, b0, low), (a1, b0, low), B, A]), (True, [(a1, b0, low), (a1, b1, low), C, B]),
+                (True, [(a1, b1, low), (a0, b1, low), D, C]), (True, [(a0, b1, low), (a0, b0, low), A, D]), (True, [A, B, C, D])]
+    if shape.startswith("shed"):
+        t = low + SLOPE * (d + EAVE)
+        out = [(True, [(a0, b0, low), (a1, b0, low), (a1, y1, t), (a0, y1, t)]),
+               (False, [(x0, y1, base), (x0, y0, base), (x0, y0, over), (x0, y1, t)]),
+               (False, [(x1, y0, base), (x1, y1, base), (x1, y1, t), (x1, y0, over)]),
+               (False, [(x1, y1, base), (x0, y1, base), (x0, y1, t), (x1, y1, t)])]
+    else:
+        up = min(d, (x1 - x0) / 2)
+        l, r, t = x0 + up, x1 - up, low + SLOPE * (up + EAVE)
+        wall = [(x1, y1, base), (x0, y1, base), (x0, y1, over), (l, y1, t)] + ([(r, y1, t)] if r > l else []) + [(x1, y1, over)]
+        if up == d:       # (long: its ridge is the high edge)
+            out = [(True, [(a0, b0, low), (a1, b0, low), (r, y1, t)] + ([(l, y1, t)] if r > l else [])), (True, [(a0, y1, low), (a0, b0, low), (l, y1, t)]),
+                   (True, [(a1, b0, low), (a1, y1, low), (r, y1, t)]), (False, wall)]
+        else:             # (short: its ends meet, along a ridge running back to the high edge)
+            top = (l, y0 + up, t)
+            out = [(True, [(a0, b0, low), (a1, b0, low), top]), (True, [(a0, y1, low), (a0, b0, low), top, (l, y1, t)]),
+                   (True, [(a1, b0, low), (a1, y1, low), (l, y1, t), top]), (False, wall)]
+    if shape in lotwalls.ROOF_LOW_B:
+        out = [(c, [(x, y0 + y1 - y, z) for x, y, z in reversed(f)]) for c, f in out]
+    return out
 
 
 # ---------------------------------------------------------------- the pictures' places, and the mesh
@@ -159,8 +195,8 @@ def layout(sight):
         for covered, f in roof_faces(x0, x1, y0, y1, base, shape):
             if covered:
                 continue
-            p, q, top = f[0], f[1], max(c[2] for c in f)
-            length = math.hypot(q[0] - p[0], q[1] - p[1])
+            p, top = f[0], max(c[2] for c in f)
+            length = max(math.hypot(c[0] - p[0], c[1] - p[1]) for c in f)   # (f[0] is at one end; f[1] isn't always the other)
             k = min(PER, (SIDE - 2) / length, (SIDE - 2) / (top - base))    # (a big gable's picture is drawn smaller)
             cells.append({"end": True, "sun": min(_normal(*f[:3])[:2]) < -0.5, "w": max(1, round(length * k)), "h": max(1, round((top - base) * k)),
                           "at": [c + (math.hypot(c[0] - p[0], c[1] - p[1]) * k, (top - c[2]) * k) for c in f]})
@@ -372,8 +408,11 @@ def _roof_tops(sight):
             if covered:
                 n = _normal(*f[:3])
                 slopes.append((f[0], n, min(n[:2]) < -0.1))
-        for i in range(max(0, 2 * x0 - 2), min(SIDE, 2 * x1 + 2)):
-            for j in range(max(0, 2 * y0 - 2), min(SIDE, 2 * y1 + 2)):
+        ends = {"x0": 2, "x1": 2, "y0": 2, "y1": 2}
+        if "shed" in shape:   # (none past its high side, which has no eave)
+            ends[("x" if y1 - y0 > x1 - x0 else "y") + ("0" if shape in lotwalls.ROOF_LOW_B else "1")] = 0
+        for i in range(max(0, 2 * x0 - ends["x0"]), min(SIDE, 2 * x1 + ends["x1"])):
+            for j in range(max(0, 2 * y0 - ends["y0"]), min(SIDE, 2 * y1 + ends["y1"])):
                 x, y = (i + 0.5) / 2, (j + 0.5) / 2
                 # (a roof is as high as the lowest of its slopes there)
                 z, sun = min((p[2] - (n[0] * (x - p[0]) + n[1] * (y - p[1])) / n[2], sun) for p, n, sun in slopes)

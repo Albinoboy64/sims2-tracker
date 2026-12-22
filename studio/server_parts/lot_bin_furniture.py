@@ -51,7 +51,12 @@ LOT_MOST_STEPS = 20
 LOT_MOST_THINGS = 200
 LOT_THING_KEY = re.compile(r"([A-Za-z0-9]{1,12})/(\d{8})/(\d{1,5})")   # (pack folder / bin lot number / its set's lead)
 LOT_THING_SKIP = re.compile(r"(staircase|chimney|nullmodel|plumbob|mailbox|placeholder|fence|pool|column)")
-LOT_ROOF_SHAPES = ("gable", "hipped", "tall")   # (stage 3b: lotwalls.ROOF_SHAPES)     # (stage 3: the builder's plan, at most a 6 x 6 lot's worth)   # ("Paste" Paint and "Snow-Blind White" Carpet, both base game)
+LOT_ROOF_SHAPES = ("gable", "hipped", "tall", "shed", "shed2", "hipshed", "hipshed2", "mansard")   # (stage 3b: lotwalls.ROOF_SHAPES)
+LOT_SHED_SHAPES = LOT_ROOF_SHAPES[3:]
+# (22 Dec 2026) sheds, sheds with sloping ends and mansards: shown and checked now, into the game only after a sitting has seen each
+# one closed on every side, from the lot and from the neighbourhood.
+SHEDS_IN_GAME = False
+     # (stage 3: the builder's plan, at most a 6 x 6 lot's worth)   # ("Paste" Paint and "Snow-Blind White" Carpet, both base game)
 
 
 def _lot_held(room):
@@ -66,6 +71,8 @@ def _lot_held(room):
     plan = room.get("plan") or {}
     if plan.get("roofs") and not ROOFS_IN_GAME:
         return "roofs"
+    if any(x[4] in LOT_SHED_SHAPES for x in plan.get("roofs", [])) and not SHEDS_IN_GAME:
+        return "shed and mansard roofs"
     if not UPSTAIRS_IN_GAME and (any(len(x) == 7 and x[6] == 1 for x in plan.get("walls", []))
                                  or any(len(x) == 4 and x[3] == 1 for x in plan.get("floors", []))
                                  or any(len(x) == 6 and x[5] == 1 for x in plan.get("roofs", []))

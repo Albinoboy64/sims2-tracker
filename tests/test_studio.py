@@ -5147,8 +5147,13 @@ class StudioRoutes(TempCase):
                           self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(roofed, roof="0cdcc04a")))[1]["error"])
             self.assertTrue(self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(roofed, roof="")))[1]["ok"])   # (the game's own)
             self.assertTrue(self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(roofed, roofs=[[18, 13, 21, 16, "gable"]])))[1]["ok"])   # (over the bump, levelled)
+            shed = dict(ask, plan=dict(roofed, roofs=[[12, 11, 16, 17, "shed2"]]))   # (8.45: sheds and mansards, held until their sitting)
+            self.assertTrue(self.req("POST", "/api/studio/lots/check", shed)[1]["ok"])
+            with mock.patch.object(studio, "SHEDS_IN_GAME", False):
+                for route in ("put", "sims2pack"):
+                    self.assertIn("shed and mansard roofs go", self.req("POST", "/api/studio/lots/" + route, shed)[1]["error"])
             self.assertIn("a roof has to cover whole tiles", self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(roofed, roofs=[[12, 11, 12, 17, "gable"]])))[1]["error"])
-            for bad in (dict(roofed, roofs=[[12, 11, 16, 17, "mansard"]]), dict(roofed, roofs=[[12, 11, 16, 17]]), dict(roofed, roof="0CDCC049"),
+            for bad in (dict(roofed, roofs=[[12, 11, 16, 17, "dome"]]), dict(roofed, roofs=[[12, 11, 16, 17]]), dict(roofed, roof="0CDCC049"),
                         dict(roofed, roofs=[[12, 11, 16.5, 17, "gable"]]), {k: v for k, v in roofed.items() if k != "roof"},
                         dict(roofed, roofs=[[12, 11, 13, 12, "gable"]] * (studio.LOT_MOST_ROOFS + 1)), dict(roofed, roofs="gable")):
                 self.assertEqual(self.req("POST", "/api/studio/lots/check", dict(ask, plan=bad))[0], 400, bad)

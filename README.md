@@ -1358,7 +1358,7 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   because the game's own rooms are bigger than real ones. Room checks are warnings from the game's own houses.
   Trace walls puts each wall of a floor plan on the nearest tile edge, so a room can come out a tile bigger or
   smaller than drawn; fix it with Wall and Erase.
-  Roofs come in three shapes (gable either way, and hipped), all in one
+  Roofs come as gables (either way), hipped, sheds (with straight or sloping ends) and mansards, all in one
   covering, as the game keeps them; Gray Slate unless you pick another. Show in 3D draws the lot in
   your game's own walls, floors and roof; it needs the game's 3D files read first,
   which takes a few minutes the first time. Its roofs are drawn by the tracker to the

@@ -25,7 +25,7 @@ could be started now).
 |---|---|---|
 | 8 | **Other kinds of stairs** (turning, or built step by step). Straight stairs are done | Work, then a game test |
 | 10 | **More than one storey above the ground floor** | Work, then a game test |
-| 11 | **Shed, half-hipped and mansard roofs.** Gable and hipped are there | Work, then a game test |
+| 11 | **Shed and mansard roofs.** Built and switched off | A game test on the Legacy copy |
 | 12 | **The lot's true value.** Until its first save in the game, a made lot is priced from the empty lot it started as | Work, then a game test |
 | 13 | **Things listed by their Buy mode names and groups**, not the names the game's own lots give them | Work |
 | 14 | **Room scans from other phones, and upstairs in a scan.** Only Apple RoomPlan ground floors are read | Work, and scans to test with |

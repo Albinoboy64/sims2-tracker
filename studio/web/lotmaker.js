@@ -434,6 +434,7 @@
     if (n.walls + n.floors > 0 && !L.roomsTested) return "walls or floors";
     if (L.uneven && !L.levelTested) return "walls or floors on sloping ground";   // (the server levels it: lots/preview)
     if (n.roofs && !L.roofsTested) return "roofs";
+    if (L.roofs.some(r => newRoof(r[4])) && !L.shedsTested) return "a shed or mansard roof";
     if ((n.storeys > 1 || L.things.some(t => t.level === 1)) && !L.upstairsTested) return "an upstairs";
     if (L.base && !L.foundationsTested) return "a foundation";
     if (L.things.length && !L.thingsTested) return "doors, windows and things";
@@ -557,6 +558,10 @@
     g.fillStyle = fill; g.fillRect(X(x0), X(y0), (x1 - x0 + 1) * t, (y1 - y0 + 1) * t);
     g.strokeStyle = line; g.lineWidth = Math.max(1, t / 6);
     g.strokeRect(X(x0) + .5, X(y0) + .5, (x1 - x0 + 1) * t - 1, (y1 - y0 + 1) * t - 1);
+    if (newRoof(shape)) {   // (lotmaker/roofs.js)
+      for (const [a, b, heavy] of shedLines(r)) { g.lineWidth = Math.max(1, t / 6) * (heavy ? 2.5 : 1); g.beginPath(); g.moveTo(X(a[0]), X(a[1])); g.lineTo(X(b[0]), X(b[1])); g.stroke(); }
+      return;
+    }
     const [p, q] = ridgeOf(r);
     g.beginPath(); g.moveTo(X(p[0]), X(p[1])); g.lineTo(X(q[0]), X(q[1]));
     if (shape === "hipped") {
@@ -1323,6 +1328,7 @@
   function addRoof([x0, y0, x1, y1]) {
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (!okTile(x, y)) return upMsg(`A roof goes over ground that isn't too steep, at least 2 tiles from the sides and back and a tile back from the street (the clear part of the plan).`,
                                                                                           "Upstairs, a roof goes over the ground floor's rooms or floors.");
+    if (!roofFits([x0, y0, x1, y1, L.roofShape])) return `A mansard roof needs at least ${MANSARD_LEAST} tiles each way. Drag further, or choose another shape.`;
     const same = L.roofs.findIndex(r => r[0] === x0 && r[1] === y0 && r[2] === x1 && r[3] === y1 && r[5] === L.level);
     if (same >= 0) { L.roofs[same] = [x0, y0, x1, y1, L.roofShape, L.level]; return ""; }
     if (L.roofs.length >= ROOFS_MOST) return `A lot can have up to ${ROOFS_MOST} roofs.`;
@@ -1838,6 +1844,7 @@
   }
   // include lotmaker/stairs.js
   // include lotmaker/foundation.js
+  // include lotmaker/roofs.js
   // include lotmaker/room_checks.js
   // include lotmaker/view3d.js
   // include lotmaker/focus.js
@@ -2077,7 +2084,7 @@
       else {
         L.sizes = r.sizes; L.tested = !!r.tested; L.made = r.made; L.next = r.next; L.madeErr = r.made_error || ""; L.err = "";
         L.plans = r.plans || []; L.thingsTested = !!r.things_tested; L.stairsTested = !!r.stairs_tested; L.foundationsTested = !!r.foundations_tested;
-        L.roomsTested = !!r.rooms_tested; L.roofsTested = !!r.roofs_tested; L.upstairsTested = !!r.upstairs_tested; L.levelTested = !!r.level_tested; L.walls = r.walls || []; L.floors = r.floors || []; L.roofCovers = r.roofs || [];
+        L.roomsTested = !!r.rooms_tested; L.roofsTested = !!r.roofs_tested; L.shedsTested = !!r.sheds_tested; L.upstairsTested = !!r.upstairs_tested; L.levelTested = !!r.level_tested; L.walls = r.walls || []; L.floors = r.floors || []; L.roofCovers = r.roofs || [];
         L.wall ||= r.wall || ""; L.floor ||= r.floor || ""; L.roofDefault = r.roof || ""; L.roof ||= L.roofDefault;
         api("/api/memorypeak?hood=" + encodeURIComponent(L.hood)).then(m => {   // (Phase 4c's gauge: the last time played)
           L.mem = m?.gauge || null;
@@ -2131,5 +2138,5 @@
   }
 // include lotmaker/editing.js
 // include lotmaker/picker.js
-  window.StudioLots = {open, close, get state() { return L; }, get guide() { return G; }, get building() { return B; }, get facade() { return F; }, get room() { return R; }, scanFrom, facadeFrom, squareToQuad, stillFrom, roomFrom: async f => { R.img = await stillFrom(f) || null; R.matches = null; R.picked = null; draw(); }, get view3d() { return V3; }, STARTS, TOOLS, planOut, fromLot, price, wallKey, thingTiles, keep, regions, guideFrom, guideScale, roomChecks, raised, planMask, measureRoom};
+  window.StudioLots = {open, close, get state() { return L; }, get guide() { return G; }, get building() { return B; }, get facade() { return F; }, get room() { return R; }, scanFrom, facadeFrom, squareToQuad, stillFrom, roomFrom: async f => { R.img = await stillFrom(f) || null; R.matches = null; R.picked = null; draw(); }, get view3d() { return V3; }, STARTS, TOOLS, planOut, fromLot, price, wallKey, thingTiles, keep, regions, guideFrom, guideScale, roomChecks, raised, shedLines, planMask, measureRoom};
 })();

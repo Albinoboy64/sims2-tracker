@@ -254,7 +254,7 @@ def lots_start(h, sc, qs):
         err = ""
     sizes = _lot_sizes(temps)
     cov = _lot_coverings(install)
-    return {"sizes": sizes, "tested": LOTS_IN_GAME, "rooms_tested": ROOMS_IN_GAME, "roofs_tested": ROOFS_IN_GAME, "upstairs_tested": UPSTAIRS_IN_GAME, "level_tested": LEVEL_GROUND_IN_GAME, "things_tested": THINGS_IN_GAME, "stairs_tested": STAIRS_IN_GAME, "foundations_tested": FOUNDATIONS_IN_GAME, "made": rows, "next": made.next_lot(), "plans": _lot_plans(h).list(),
+    return {"sizes": sizes, "tested": LOTS_IN_GAME, "rooms_tested": ROOMS_IN_GAME, "roofs_tested": ROOFS_IN_GAME, "sheds_tested": SHEDS_IN_GAME, "upstairs_tested": UPSTAIRS_IN_GAME, "level_tested": LEVEL_GROUND_IN_GAME, "things_tested": THINGS_IN_GAME, "stairs_tested": STAIRS_IN_GAME, "foundations_tested": FOUNDATIONS_IN_GAME, "made": rows, "next": made.next_lot(), "plans": _lot_plans(h).list(),
             "bin": os.path.isdir(made.lot_bin), "walls": cov["walls"], "floors": cov["floors"], "roofs": cov["roofs"],
             "wall": _lot_pick(cov["walls"], ROOM_WALL), "floor": _lot_pick(cov["floors"], ROOM_FLOOR), "roof": _lot_pick(cov["roofs"], ROOF_COVERING),
             **({"made_error": err} if err else {})}
@@ -450,7 +450,10 @@ def roof_faces(x0, x1, y0, y1, base, shape):
     ridge along the longer side, a tall gable's along the shorter (both along x when square), a hipped roof's ridge
     along the longer side with its ends sloped too. The eaves reach LOT_VIEW_EAVE past the walls on every side, their
     edge LOT_VIEW_EAVE_DROP below the walls' top, and the ridge is half the span plus the eave above that edge at
-    LOT_VIEW_SLOPE (r33: exact for the game's own roofs). A shed's high side, when sheds come, has no eave."""
+    LOT_VIEW_SLOPE (r33: exact for the game's own roofs). A shed's high side has no eave."""
+    if shape not in ("gable", "tall", "hipped"):   # (sheds and mansards: the distance model's own, 22 Dec 2026)
+        from studio import lotmodel
+        return lotmodel.roof_faces(x0, x1, y0, y1, base, shape)
     w, d = x1 - x0, y1 - y0
     along_x = w <= d if shape == "tall" else w >= d   # (r16 S8: a 6 x 10 gable's ridge along the 10, a tall one's along the 6)
     if along_x:
@@ -468,18 +471,17 @@ def lot_view_roofs(planner, pkg, lv, place, tris=None):
     from studio import lotwalls
     raw = next((pkg.data(e) for e in pkg.of_type(lotwalls.T_ROOF) if e[2] == 0), None)
     rows = lotwalls.read_roofs(raw)["rows"] if raw else []
-    shape = {s: k for k, (s, _) in lotwalls.ROOF_SHAPES.items()}
     groups = {}
     for row in rows:
-        _, xa, ya, la, xb, yb, _, style, guid, _, _ = struct.unpack("<iffiffiiIfi", row)
-        if style not in shape:
+        ((xa, ya), (xb, yb)), la, shape, guid, _ = lotwalls.roof_of(row)
+        if shape is None:
             continue
         name = roof_patterns(planner).get(guid) or _catalog_scripts(planner)["roofs"].get(guid) or _catalog_scripts(planner)["roofs"].get(0)
         tid = _roof_tex(planner, name) if name else None
         base = _level_at(lv, la + 1, (xa + xb) / 2, (ya + yb) / 2)   # (lot_levels counts from level -1)
         if base is None:
             continue
-        for covered, f in roof_faces(xa, xb, ya, yb, base, shape[style]):
+        for covered, f in roof_faces(xa, xb, ya, yb, base, shape):
             if tris is not None:
                 if not covered:
                     continue
