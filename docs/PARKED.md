@@ -11,6 +11,18 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 8.44 (22 Dec 2026).
 
+Once foundations have passed their sitting (below):
+- Lot maker: put a house on a foundation, with a porch and steps up to it. Choose Foundation under Build with.
+
+## Built 22 Dec 2026, waiting for a sitting on the Legacy copy
+
+- **Foundations and porch steps in the Lot maker** (`FOUNDATIONS_IN_GAME`, `studio/lotfoundation.py`, `studio/lotsteps.py`): in the
+  plan, the 3D view, Check and Scene; Put, a family's home and Sims2Pack refuse them. The sitting: lots with steps down each
+  of the four ways, one with an upstairs and stairs, brick and covered sides. Each placed from the bin and seen from the
+  neighbourhood (the distance model draws the sides, a new form of it); a family moved in; a Sim up the steps, through the door,
+  upstairs, down and out; saved with them outside, on the porch, on the steps and indoors, reloaded; a wall and a step taken off
+  in Build mode. Not built: foundations of other heights, sloped ground under one, steps one tile wide, decks on posts.
+
 ## Built 22 Dec 2026, waiting for something from the owner
 
 - **Signed updates** (`signing.py`, `tools/signkey.py`): off until there's a key (`signing.PUBLIC_KEYS` is empty, so the updater works
@@ -32,7 +44,7 @@ Everything waiting here went out in 7.84 to 8.44 (22 Dec 2026).
   reload; saved with them upstairs, downstairs and outside with no hang and nothing new in the logs. Only one of the four
   directions was placed. The lot drew as bare ground in the neighbourhood view after play: the played, saved file
   still held the empty template's distance model, as every made lot does until something is built on it in the game (above).
-  Not built: modular stairs, foundations, a second storey up. The Lot maker's 3D view draws no things, stairs included.
+  Not built: modular stairs, a second storey up. The Lot maker's 3D view draws no things, stairs included.
 - **Custom colours and make-up on photo Sims** (`cc_check.CUSTOM_LOOKS`): a man, a woman and an elder in SleepyTabby's Imperfection
   Ebony with violet eyes, lipstick and eyeshadow loaded right in Create-a-Sim; the man moved in, saved and reloaded the same.
   Found: a beard made for brown hair and a blush made for tone 2 showed in the Sim Bin picture and were gone once the Sim (black
@@ -334,7 +346,7 @@ Run it again when that code next changes.
   away. Open doorways and doors are left as gaps where a wall meets another; doors are added with Things.
 - **Builder, still to come (stage 3):** doors, windows and stairs are placed objects (r14 F), so they come with the
   game furniture (stage 4), stairs included, so an upstairs can't be reached until then except with the game's own
-  stairs. Roofs (3b) and one upper storey are done; foundations (a level of their own, r16 Q4) and shed roofs (style
+  stairs. Roofs (3b), one upper storey and foundations are done; shed roofs (style
   1, until the sitting shows which side the game raises) aren't offered yet. Building kept 10 tiles clear
   of every edge until r25 (17 Dec) measured the game's own lots: now 2 from the sides and back, 11 from the street
   edge (see "Edge margins and the four community sizes" below).

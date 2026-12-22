@@ -28,7 +28,7 @@
              name: "", desc: "", picture: "", check: null, busy: false, err: "", madeErr: "", returnTo: null, seq: 0,
              wall: "", floor: "", walls: [], floors: [], roomsTested: false, ground: new Set(),
              roof: "", roofDefault: "", roofShape: "gable", roofCovers: [], roofs: [], roomSize: "", rw: 4, rd: 4, roomScale: 1.5,
-             tool: "room", level: 0, up: [newStorey(), newStorey()], sup: null, hist: [], fut: [], drag: null, note: "", pt: 0};
+             tool: "room", level: 0, up: [newStorey(), newStorey()], sup: null, base: "", hist: [], fut: [], drag: null, note: "", pt: 0};
   for (const k of ["segs", "tiles"]) Object.defineProperty(L, k, {get: () => L.up[L.level][k], set: v => { L.up[L.level][k] = v; }});
   const anyBuilt = () => L.up.some(u => u.segs.size || u.tiles.size) || L.roofs.length > 0 || L.things.length > 0;
   const $l = s => L.box?.querySelector(s);
@@ -282,6 +282,8 @@
     L.roofs = (p.roofs || []).map(r => [L.w - r[1], L.d - r[0], L.w - r[3] - 1, L.d - r[2] - 1, r[4], r[5] ? 1 : 0]);
     L.things = (p.things || []).map(([key, tx, ty, dir, level]) => ({key, x: L.w - 1 - ty, y: L.d - 1 - tx, dir, level}));
     if (p.roof) L.roof = p.roof;
+    L.base = p.foundation || "";   // (8.45: lotmaker/foundation.js)
+    for (const [tx, ty, dir] of p.steps || []) L.things.push({key: "steps", kind: "steps", x: L.w - 1 - ty, y: L.d - 1 - tx, dir, level: 0});
   }
   async function carryOn(id) {
     L.busy = true; draw();
@@ -307,6 +309,7 @@
       for (const [k, v] of g.segs) if (!walls.has(v[0]) || !walls.has(v[1])) { g.segs.set(k, v.map(x => walls.has(x) ? x : L.wall)); covers++; }
       for (const [k, v] of g.tiles) if (!floors.has(v)) { g.tiles.set(k, L.floor); covers++; }
     }
+    if (L.base && L.base !== "brick" && !walls.has(L.base)) { L.base = L.wall; covers++; }
     if (L.roof && !L.roofCovers.some(r => r.guid === L.roof)) { L.roof = L.roofDefault; covers++; }
     if (L.things.length) {
       await loadThings();   // (their kinds, to draw them as doors, windows or things)
@@ -362,6 +365,7 @@
       + (L.roomSize ? `<div class="lm-size2"><label class="lm-field">Across, m <input type="number" id="lmRoomW" min="1" max="${ROOM_MOST}" value="${L.rw}"></label><label class="lm-field">Down, m <input type="number" id="lmRoomD" min="1" max="${ROOM_MOST}" value="${L.rd}"></label><button type="button" class="btn small" id="lmRoomTurn" title="Swap across and down">Turn</button></div>` : "")
       + `<label class="lm-field">Walls <select id="lmWall">${L.walls.map(r => `<option value="${r.guid}"${r.guid === L.wall ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select>${pickBtn("wall")}</label>`
       + `<label class="lm-field">Floor <select id="lmFloor">${L.floors.map(r => `<option value="${r.guid}"${r.guid === L.floor ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select>${pickBtn("floor")}</label>`
+      + foundationField()
       + `<label class="lm-field">Roof shape <select id="lmRoofShape">${ROOF_SHAPES.map(([k, n]) => `<option value="${k}"${k === L.roofShape ? " selected" : ""}>${n}</option>`).join("")}</select></label>`
       + `<label class="lm-field">Roof <select id="lmRoof">${L.roofCovers.map(r => `<option value="${r.guid}"${r.guid === L.roof ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
       + say("From your game's catalogue. New rooms, walls and floors use these, and Paint puts them on a whole room. The game keeps one roof covering for the whole lot.")
@@ -384,7 +388,7 @@
       + `<dt title="From the game's own houses; a warning, never a refusal">Room checks</dt><dd id="lmRoomChecks">${checksText()}</dd>`
       + `<dt>Game memory</dt><dd id="lmMem">${esc(memText())}</dd></dl>`
       + `<h4>In Studio</h4><p><button type="button" class="btn small" id="lmScene" title="Open Scene with this lot as the set"${L.w && anyBuilt() ? "" : " disabled"}>Use in a scene</button></p>`
-      + `<h4>The lot bin's picture</h4>${L.picture ? `<img class="lm-pic" id="lmPic" src="${L.picture}" alt="The picture the lot bin shows for this lot" width="150" height="150">` : say("Choose a size to see it.")}`
+      + `<h4>The lot bin's picture</h4>${L.picture ? `<img class="lm-pic" id="lmPic" src="${L.picture}" alt="The picture the lot bin shows for this lot" width="150" height="150">` : say(L.w ? "Drawing the picture…" : "Choose a size to see it.")}`
       + `<h4>Before it goes in</h4>`
       + say("Checked twice, listed in Changes to your game, and Undo takes it out of the lot bin. The game must be closed.")
       + (c ? (c.ok ? `<p class="hint" id="lmChecked"${c.next ? ` title="It would go in as ${esc(c.next)}"` : ""}>Checked: ${c.resources} parts, ${Math.max(1, Math.round(c.size / 1024))} KB.${ready ? " Ready for the lot bin." : ""}</p>`
@@ -431,6 +435,7 @@
     if (L.uneven && !L.levelTested) return "walls or floors on sloping ground";   // (the server levels it: lots/preview)
     if (n.roofs && !L.roofsTested) return "roofs";
     if ((n.storeys > 1 || L.things.some(t => t.level === 1)) && !L.upstairsTested) return "an upstairs";
+    if (L.base && !L.foundationsTested) return "a foundation";
     if (L.things.length && !L.thingsTested) return "doors, windows and things";
     if (L.things.some(isStairs) && !L.stairsTested) return "stairs";
     return "";
@@ -508,6 +513,7 @@
     }
     g.fillStyle = "#e2dccd";
     for (const k of L.tiles.keys()) { const [x, y] = k.split(",").map(Number); g.fillRect(t + x * t, t + y * t, t, t); }
+    foundationDraw(g, t);
     const drag = L.drag && L.drag.now ? L.drag : null;
     g.strokeStyle = "#3b3a37"; g.lineWidth = Math.max(2, t / 3); g.lineCap = "square";
     g.beginPath();
@@ -627,7 +633,7 @@
   function resize(w, d) {
     const before = L.w ? save() : null;   // (8.37, item 43: a new size can be undone)
     L.w = w; L.d = d; L.ground = new Set();
-    L.up = [newStorey(), newStorey()]; L.level = 0; L.sup = null; L.roofs = []; L.things = []; L.note = ""; L.check = null; L.sel = null; L.zoom = 1;
+    L.up = [newStorey(), newStorey()]; L.level = 0; L.sup = null; L.roofs = []; L.things = []; L.base = ""; L.note = ""; L.check = null; L.sel = null; L.zoom = 1;
     if (before && before !== save()) { L.hist.push(before); L.fut = []; } else if (!before) { L.hist = []; L.fut = []; }
     draw(); preview(); later3d();
   }
@@ -777,7 +783,7 @@
     B.made = r; B.turn = r.turn; B.again = false;
     const h0 = L.hist.length, built0 = L.w ? save() : null;   // (8.37, item 43: Build it is one Undo step)
     Object.assign(F, {corners: [], flat: null, boxes: [], say: "", drag: null});   // (a new front: its corners clicked again)
-    L.up = [newStorey(), newStorey()]; L.roofs = []; L.things = [];   // (so choose() starts it without asking again)
+    L.up = [newStorey(), newStorey()]; L.roofs = []; L.things = []; L.base = "";   // (so choose() starts it without asking again)
     choose(r.template[0], r.template[1]);
     const inside = new Set(r.tiles.map(([x, y]) => x + "," + y));
     for (let lev = 0; lev < r.storeys; lev++) {
@@ -1101,12 +1107,12 @@
   // Each is copied from one of the game's own bin lots (studio/lotthings.py). On the plan: L.things [{key, x, y (the
   // plan tile of its lead), dir (the game's direction), level}]. The game's direction 2 faces the lot's +y, which is
   // the plan's left; a door or window has its wall behind it, and a door's second part is across that wall.
-  const THING_KINDS = [["stairs", "Stairs"], ["door", "Doors"], ["window", "Windows"], ["thing", "Things"]];
+  const THING_KINDS = [["stairs", "Stairs"], ["steps", "Porch steps"], ["door", "Doors"], ["window", "Windows"], ["thing", "Things"]];
   const FRONT = {2: [-1, 0], 4: [0, -1], 6: [1, 0], 0: [0, 1]};    // (a thing's front, as a step on the plan)
   const TURN_NEXT = {4: 6, 6: 0, 0: 2, 2: 4};                      // (a quarter turn clockwise on the plan)
   const DIRECTIONS_OK = new Set([0, 2, 4, 6]);                     // (the game's four directions)
   const FACES = {0: "Faces the street", 4: "Faces the back", 2: "Faces left", 6: "Faces right"};   // (8.37: the way the next thing faces, on the plan)
-  const asThing = k => k === "stairs" ? "thing" : k;   // (stairs are placed, turned and moved as things are: lotmaker/stairs.js)
+  const asThing = k => k === "stairs" || k === "steps" ? "thing" : k;   // (both are placed, turned and moved as things are: lotmaker/stairs.js, foundation.js)
   const kindOf = t => asThing((L.offer || []).find(r => r.key === t.key)?.kind || t.kind || "thing");
   const behind = (t) => { const [dx, dy] = FRONT[t.dir]; return [-dx, -dy]; };
   function wallKey(t) {   // (the wall a door or window is on: the edge of its tile behind it)
@@ -1114,6 +1120,7 @@
     return bx ? `${t.x + (bx > 0)},${t.y},v` : `${t.x},${t.y + (by > 0)},h`;
   }
   function thingTiles(t) {   // (the tiles it takes: each part's offset from the lead in the lot's axes, turned with it, r36)
+    if (isSteps(t)) return flights(t).map(f => f.step);
     const row = (L.offer || []).find(r => r.key === t.key);
     if (row && row.parts && row.parts.length > 1 && DIRECTIONS_OK.has(row.dir)) {
       const steps = (((t.dir - row.dir) / 2) % 4 + 4) % 4;
@@ -1123,7 +1130,7 @@
     const [bx, by] = behind(t);
     return [[t.x, t.y], [t.x + bx, t.y + by]];
   }
-  const takenAt = (x, y, lev) => L.things.some(t => t.level === lev && thingTiles(t).some(([i, j]) => i === x && j === y)) || lev === 1 && stairsOver(x, y);
+  const takenAt = (x, y, lev) => L.things.some(t => t.level === lev && thingTiles(t).some(([i, j]) => i === x && j === y)) || (lev === 1 ? stairsOver(x, y) : stepsFoot(x, y));
   function thingBar() {
     const sel = L.offer ? `<label class="lm-field">Thing <select id="lmThing">${THING_KINDS.map(([k, n]) => {
       const rows = L.offer.filter(r => r.kind === k);
@@ -1133,7 +1140,7 @@
     return `<div class="lm-tools" role="toolbar" aria-label="Things">`
       + (L.offerErr ? errP(L.offerErr) : !L.offer ? say("Reading your game's own lots…") : !L.offer.length ? say("None of your game's own lots has things that fit this size of lot.") : sel
         + `<button type="button" class="btn small" id="lmThingTurn" title="Turn it a quarter (R)"${one && asThing(one.kind) === "thing" ? "" : " disabled"}>Turn</button>`
-        + (one && asThing(one.kind) === "thing" ? ` <span class="hint" id="lmThingFace" role="status">${(one.kind === "stairs" ? CLIMBS : FACES)[L.thingDir] || ""}</span>` : ""))
+        + (one && asThing(one.kind) === "thing" ? ` <span class="hint" id="lmThingFace" role="status">${({stairs: CLIMBS, steps: GOES_DOWN}[one.kind] || FACES)[L.thingDir] || ""}</span>` : ""))
       + `</div>`;
   }
   async function loadThings() {
@@ -1152,19 +1159,22 @@
     const o = (L.offer || []).find(r => r.key === L.thingKey);
     if (!o) return "Choose a door, window or thing first.";
     const [x, y] = tileOf(p);
+    if (o.kind === "steps" && L.level) return "Porch steps go on the ground floor. Choose Ground floor first.";
     if (o.kind === "stairs" && L.level) return "Stairs go on the ground floor and climb to upstairs. Choose Ground floor first.";
     if (!okTile(x, y)) return upMsg("Things go on the tiles you can build on.", "Upstairs, things go over the ground floor's rooms.");
     if (L.level && !L.tiles.has(x + "," + y)) return "Upstairs, things go on a floor.";   // (the game's lots have none in mid-air: audit 20 Dec)
     if (takenAt(x, y, L.level)) return "Something's already on that tile.";
     if (asThing(o.kind) === "thing") {   // (8.37: every tile a bigger thing takes is checked, not only the one clicked)
-      const t = {key: o.key, kind: o.kind, x, y, dir: L.thingDir, level: L.level}, tiles = thingTiles(t);
+      const t = {key: o.key, kind: o.kind, x, y, dir: L.thingDir, level: L.level};
+      if (isSteps(t)) stepsTurned(t);
+      const tiles = thingTiles(t);
       if (tiles.some(([i, j]) => !okTile(i, j) || L.level && !L.tiles.has(i + "," + j)))
         return upMsg("That doesn't fit on the tiles you can build on there. Turn it, or click further in.", "Upstairs, all of it has to go on a floor. Turn it, or click further in.");
       if (tiles.some(([i, j]) => takenAt(i, j, L.level))) return "Something's already where that would go.";
       const has = new Set(tiles.map(([i, j]) => i + "," + j));
       if (tiles.some(([i, j]) => has.has((i + 1) + "," + j) && L.segs.has(`${i + 1},${j},v`) || has.has(i + "," + (j + 1)) && L.segs.has(`${i},${j + 1},h`)))
         return "That would go across a wall. Turn it, or put it on one side of the wall.";
-      const why = stairsProblem(t);
+      const why = stairsProblem(t) || stepsProblem(t);
       if (why) return why;
       L.things.push(t); return "";
     }
@@ -1181,13 +1191,14 @@
   function thingsText() {
     if (!L.things.length) return "None";
     const n = k => L.things.filter(t => kindOf(t) === k).length;
-    const st = L.things.filter(isStairs).length;
-    return [plural(st, "staircase", "staircases"), plural(n("door"), "door", "doors"), plural(n("window"), "window", "windows"), plural(n("thing") - st, "thing", "things")].filter(s => !s.startsWith("0 ")).join(", ");
+    const st = L.things.filter(isStairs).length, ps = L.things.filter(isSteps).length;
+    return [plural(st, "staircase", "staircases"), plural(ps, "set of porch steps", "sets of porch steps"), plural(n("door"), "door", "doors"), plural(n("window"), "window", "windows"), plural(n("thing") - st - ps, "thing", "things")].filter(s => !s.startsWith("0 ")).join(", ");
   }
   function thingsDraw(g, t) {
     const X = v => t + v * t;
     for (const th of L.things) {
       if (isStairs(th)) { stairsDraw(g, t, th); continue; }
+      if (isSteps(th)) { stepsDraw(g, t, th); continue; }
       if (th.level !== L.level) continue;
       const k = kindOf(th);
       if (k === "thing") {
@@ -1239,12 +1250,12 @@
     return near.every(([i, j]) => i < a[0] || j < a[1] || i >= a[2] || j >= a[3] || !L.ground.has(i + "," + j));
   }
   // (8.37: with the storey it was on, so Undo and Redo show the storey they change)
-  const planNow = () => [L.up.map(u => [[...u.segs], [...u.tiles]]), L.roofs, L.things];
+  const planNow = () => [L.up.map(u => [[...u.segs], [...u.tiles]]), L.roofs, L.things, L.base];
   // (8.37, item 43: with the lot's size and where the floor plan picture sits, so Undo covers those too)
   const save = () => JSON.stringify([...planNow(), L.level, L.w, L.d, G.img ? [G.x, G.y, G.s, G.n] : null]);
   function restore(st) {
-    const [u, r, th, lev, w, d, gd] = JSON.parse(st);
-    L.up = u.map(([s, t]) => ({segs: new Map(s), tiles: new Map(t)})); L.roofs = r || []; L.things = th || []; L.sup = null;
+    const [u, r, th, base, lev, w, d, gd] = JSON.parse(st);
+    L.up = u.map(([s, t]) => ({segs: new Map(s), tiles: new Map(t)})); L.roofs = r || []; L.things = th || []; L.base = base || ""; L.sup = null;
     if (lev === 0 || lev === 1) L.level = lev;
     if (w && d && (w !== L.w || d !== L.d)) { L.w = w; L.d = d; L.ground = new Set(); preview(); later3d(); }
     if (gd && G.img && gd[3] === G.n) { movePicture(gd[0] - G.x, gd[1] - G.y); G.s = gd[2]; }
@@ -1398,15 +1409,16 @@
   function walkText() {
     if (!L.w || !anyBuilt()) return "Nothing to walk to yet";
     const {shut, stairs} = walkCheck(), n = shut[0] + shut[1];
-    if (!n && !stairs) return "Sims can reach everything";
+    const porch = porchText();
+    if (!n && !stairs) return porch ? porch + "." : "Sims can reach everything";
     const fix = [n ? "doors with Things" : "", stairs ? "stairs with Things, or in the game's Build mode" : ""].filter(Boolean).join(", and ");
     return [n ? `${plural(n, "room has", "rooms have")} no door yet` : "", stairs ? "upstairs has no stairs yet" : ""].filter(Boolean).join(", and ")
-      .replace(/^./, c => c.toUpperCase()) + `. Add ${fix}.`;
+      .replace(/^./, c => c.toUpperCase()) + `. Add ${fix}.${porch ? ` ${porch}.` : ""}`;
   }
   // (the build cost, research r17: §70 a wall piece on either storey, each side's covering at its catalogue cost, each
   // floor tile at its covering's cost; roofs free. It matched the game's own stored total on 20 of its 64 bin lots,
   // the rest differing by things the Lot maker doesn't build, so it's "about" until the sitting's S11)
-  const WALL_PRICE = 70;
+  const WALL_PRICE = 70, FOUNDATION_PRICE = 4;
   function price() {
     const cost = (rows, g) => rows.find(r => r.guid === g)?.cost || 0;
     let n = 0, floors = 0;
@@ -1414,6 +1426,11 @@
     for (const u of L.up) {
       for (const sides of u.segs.values()) n += WALL_PRICE + cost(L.walls, sides[0]) + cost(L.walls, sides[1]);
       for (const [k, g] of u.tiles) if (u !== L.up[1] || !open.has(k)) floors += cost(L.floors, g) * 4;   // (in quarters, rounded down once, as the game does)
+    }
+    if (L.base) {   // (r17: §4 a tile of foundation, and its sides' covering)
+      const up = raised(), side = L.base === "brick" ? 0 : cost(L.walls, L.base);
+      n += FOUNDATION_PRICE * up.size;
+      if (side) for (const k of up) { const [x, y] = k.split(",").map(Number); n += side * [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]].filter(p => !up.has(p.join(","))).length; }
     }
     return n + Math.floor(floors / 4);
   }
@@ -1428,8 +1445,9 @@
       for (const [k, g] of u.tiles) { const [x, y] = k.split(",").map(Number); floors.push([L.d - 1 - y, L.w - 1 - x, g, ...up(lev)]); }
     });
     const roofs = L.roofs.map(([x0, y0, x1, y1, s, lev]) => [...toLot(x0, y0), ...toLot(x1 + 1, y1 + 1), s, ...up(lev)]);
-    const things = L.things.map(t => [t.key, L.d - 1 - t.y, L.w - 1 - t.x, t.dir, t.level]);   // (the lead's tile in the lot's own axes)
-    return {walls, floors, roofs, roof: L.roofs.length ? L.roof : "", ...(things.length ? {things} : {})};
+    const steps = L.base ? L.things.filter(isSteps).map(t => [L.d - 1 - t.y, L.w - 1 - t.x, t.dir]) : [];
+    const things = L.things.filter(t => !isSteps(t)).map(t => [t.key, L.d - 1 - t.y, L.w - 1 - t.x, t.dir, t.level]);   // (the lead's tile in the lot's own axes)
+    return {walls, floors, roofs, roof: L.roofs.length ? L.roof : "", ...(things.length ? {things} : {}), ...(L.base ? {foundation: L.base} : {}), ...(steps.length ? {steps} : {})};
   }
   function down(e) {
     if (!L.w) return;
@@ -1819,13 +1837,14 @@
       + (s ? `A ${blocks(s.depth)} × ${blocks(s.width)} lot takes it.` : snug ? `At the Snug scale a ${blocks(snug.depth)} × ${blocks(snug.width)} lot takes it.` : "No lot in your game takes it at this scale: build part of it.");
   }
   // include lotmaker/stairs.js
+  // include lotmaker/foundation.js
   // include lotmaker/room_checks.js
   // include lotmaker/view3d.js
   // include lotmaker/focus.js
   function step(back) {
     const from = back ? L.hist : L.fut, to = back ? L.fut : L.hist;
     if (!from.length) return;
-    const st = from.pop(), lev = JSON.parse(st)[3];   // (8.37: both ways go to the storey the change was on)
+    const st = from.pop(), lev = JSON.parse(st)[4];   // (8.37: both ways go to the storey the change was on)
     if (lev === 0 || lev === 1) L.level = lev;
     to.push(save()); restore(st);
     L.check = null; L.note = ""; draw(); later(); keepSoon();   // (8.37: an undo is kept like any other change)
@@ -1929,7 +1948,7 @@
       if (t.id === "lmThingTurn") { L.thingDir = TURN_NEXT[L.thingDir]; return draw(); }   // (8.37: shown at once)
       if (t.id === "lmOpenShared") return window.Studio?.openShared?.(() => { if (L.open && !L.start) load().then(() => L.open && draw()); });
       if (t.id === "lmRoomTurn") { [L.rw, L.rd] = [L.rd, L.rw]; L.roomSize = "own"; return draw(); }
-      if (t.id === "lmClear") { const before = save(); L.up = [newStorey(), newStorey()]; L.sup = null; L.roofs = []; L.things = []; L.note = ""; return changed(before); }
+      if (t.id === "lmClear") { const before = save(); L.up = [newStorey(), newStorey()]; L.sup = null; L.roofs = []; L.things = []; L.base = ""; L.note = ""; return changed(before); }
     });
     // (8.37) the plan takes the keyboard when clicked, so Ctrl+Z, Ctrl+Y and R (turn) work straight after drawing
     box.addEventListener("pointerdown", e => { if (e.target.id === "lmPlan") { e.target.focus({preventScroll: true}); down(e); } else if (e.target.id === "lmBldMap") buildingAt(e); else if (e.target.id === "lmFacPhoto" || e.target.id === "lmFacFlat") facadeDown(e); else if (e.target.id === "lmRoomPhoto" && !R.busy) roomPick(e); });
@@ -1940,6 +1959,13 @@
     box.addEventListener("change", e => {
       const id = e.target.id;
       if (id === "lmWall" || id === "lmFloor") { L[id === "lmWall" ? "wall" : "floor"] = e.target.value; return; }
+      if (id === "lmBase") {   // (8.45) none, brick, or the walls chosen above
+        const before = save(), v = e.target.value;
+        L.base = v === "wall" ? L.wall : v;
+        if (!v) L.things = L.things.filter(t => !isSteps(t));
+        L.note = L.base && !raised().size ? "The foundation goes in under the rooms you draw." : "";
+        return changed(before);
+      }
       if (id === "lmRoofShape") { L.roofShape = e.target.value; return; }
       if (id === "lmScale") {   // (a picture already scaled keeps its metres: it grows or shrinks from its top left corner)
         const k = +e.target.value;
@@ -2050,7 +2076,7 @@
       if (r.error) { L.err = r.error; L.sizes = []; L.made = []; }
       else {
         L.sizes = r.sizes; L.tested = !!r.tested; L.made = r.made; L.next = r.next; L.madeErr = r.made_error || ""; L.err = "";
-        L.plans = r.plans || []; L.thingsTested = !!r.things_tested; L.stairsTested = !!r.stairs_tested;
+        L.plans = r.plans || []; L.thingsTested = !!r.things_tested; L.stairsTested = !!r.stairs_tested; L.foundationsTested = !!r.foundations_tested;
         L.roomsTested = !!r.rooms_tested; L.roofsTested = !!r.roofs_tested; L.upstairsTested = !!r.upstairs_tested; L.levelTested = !!r.level_tested; L.walls = r.walls || []; L.floors = r.floors || []; L.roofCovers = r.roofs || [];
         L.wall ||= r.wall || ""; L.floor ||= r.floor || ""; L.roofDefault = r.roof || ""; L.roof ||= L.roofDefault;
         api("/api/memorypeak?hood=" + encodeURIComponent(L.hood)).then(m => {   // (Phase 4c's gauge: the last time played)
@@ -2105,5 +2131,5 @@
   }
 // include lotmaker/editing.js
 // include lotmaker/picker.js
-  window.StudioLots = {open, close, get state() { return L; }, get guide() { return G; }, get building() { return B; }, get facade() { return F; }, get room() { return R; }, scanFrom, facadeFrom, squareToQuad, stillFrom, roomFrom: async f => { R.img = await stillFrom(f) || null; R.matches = null; R.picked = null; draw(); }, get view3d() { return V3; }, STARTS, TOOLS, planOut, fromLot, price, wallKey, thingTiles, keep, regions, guideFrom, guideScale, roomChecks, planMask, measureRoom};
+  window.StudioLots = {open, close, get state() { return L; }, get guide() { return G; }, get building() { return B; }, get facade() { return F; }, get room() { return R; }, scanFrom, facadeFrom, squareToQuad, stillFrom, roomFrom: async f => { R.img = await stillFrom(f) || null; R.matches = null; R.picked = null; draw(); }, get view3d() { return V3; }, STARTS, TOOLS, planOut, fromLot, price, wallKey, thingTiles, keep, regions, guideFrom, guideScale, roomChecks, raised, planMask, measureRoom};
 })();

@@ -29,7 +29,9 @@ def lots_things(h, sc, qs):
             seen.add((o["kind"], o["guid"]))
             rows.append({"key": key, "kind": o["kind"], "name": "Straight stairs, " + o["model"][len("staircasestraight"):] if o["kind"] == "stairs" else _words(o["model"]), "parts": o["parts"], "dir": o["direction"],
                          **({"storeys": o["storeys"]} if o["kind"] == "stairs" else {})})
-    rows.sort(key=lambda r: (("stairs", "door", "window", "thing").index(r["kind"]), r["name"].lower(), r["key"]))
+    if _lot_steps(install, version):   # (8.45: one kind of porch steps, for a house on a foundation: lotsteps)
+        rows.append({"key": "steps", "kind": "steps", "name": "Porch steps"})
+    rows.sort(key=lambda r: (("stairs", "steps", "door", "window", "thing").index(r["kind"]), r["name"].lower(), r["key"]))
     return {"things": rows, "tested": THINGS_IN_GAME}
 
 
@@ -58,7 +60,11 @@ def _lot_ask(body):
                        or not tile(x[1]) or not tile(x[2]) or x[3] not in (0, 2, 4, 6) or type(x[3]) is not int or x[4] not in (0, 1)
                        or type(x[4]) is not int for x in things):
             raise Bad("bad request")
-        if room is not None or not isinstance(plan, dict) or set(plan) - {"things"} not in ({"walls", "floors"}, {"walls", "floors", "roofs", "roof"}) \
+        base, steps = (plan.get("foundation"), plan.get("steps", [])) if isinstance(plan, dict) else (None, [])
+        if base is not None and base != "brick" and not hexg(base) or steps and base is None or not isinstance(steps, list) or len(steps) > LOT_MOST_STEPS \
+                or any(not isinstance(x, list) or len(x) != 3 or not tile(x[0]) or not tile(x[1]) or type(x[2]) is not int or x[2] not in (0, 2, 4, 6) for x in steps):
+            raise Bad("bad request")   # (8.45: "foundation": "brick" or its sides' covering; "steps": [x, y, way down] of each set's left flight)
+        if room is not None or not isinstance(plan, dict) or set(plan) - {"things", "foundation", "steps"} not in ({"walls", "floors"}, {"walls", "floors", "roofs", "roof"}) \
                 or not isinstance(roofs, list) or len(roofs) > LOT_MOST_ROOFS or plan.get("roof", "") != "" and not hexg(plan.get("roof")) \
                 or any(not isinstance(x, list) or len(x) not in (5, 6) or not all(tile(v) for v in x[:4]) or x[4] not in LOT_ROOF_SHAPES
                        or not storey(x[5:]) for x in roofs) \
@@ -248,7 +254,7 @@ def lots_start(h, sc, qs):
         err = ""
     sizes = _lot_sizes(temps)
     cov = _lot_coverings(install)
-    return {"sizes": sizes, "tested": LOTS_IN_GAME, "rooms_tested": ROOMS_IN_GAME, "roofs_tested": ROOFS_IN_GAME, "upstairs_tested": UPSTAIRS_IN_GAME, "level_tested": LEVEL_GROUND_IN_GAME, "things_tested": THINGS_IN_GAME, "stairs_tested": STAIRS_IN_GAME, "made": rows, "next": made.next_lot(), "plans": _lot_plans(h).list(),
+    return {"sizes": sizes, "tested": LOTS_IN_GAME, "rooms_tested": ROOMS_IN_GAME, "roofs_tested": ROOFS_IN_GAME, "upstairs_tested": UPSTAIRS_IN_GAME, "level_tested": LEVEL_GROUND_IN_GAME, "things_tested": THINGS_IN_GAME, "stairs_tested": STAIRS_IN_GAME, "foundations_tested": FOUNDATIONS_IN_GAME, "made": rows, "next": made.next_lot(), "plans": _lot_plans(h).list(),
             "bin": os.path.isdir(made.lot_bin), "walls": cov["walls"], "floors": cov["floors"], "roofs": cov["roofs"],
             "wall": _lot_pick(cov["walls"], ROOM_WALL), "floor": _lot_pick(cov["floors"], ROOM_FLOOR), "roof": _lot_pick(cov["roofs"], ROOF_COVERING),
             **({"made_error": err} if err else {})}
@@ -258,7 +264,7 @@ def _lot_build(h, sc, body, doing, for_game=False):
     """(the lot, its template's parts, MadeFolder) or {"error"}. for_game: it's going into a game, so a lot on ground
     that needed levelling is refused until LEVEL_GROUND_IN_GAME; otherwise the lot says so in "uneven"."""
     import dbpf
-    from studio import lots, lotthings
+    from studio import lotfoundation, lots, lotsteps, lotthings
     from studio import lotwalls
     kind, w, d, name, desc, room = _lot_ask(body)
     try:
@@ -312,8 +318,21 @@ def _lot_build(h, sc, body, doing, for_game=False):
             for x in stairs:   # (8.44: the floor above is left open over the steps, as the game leaves it)
                 for at in lotthings.stair_spots(x[1], x[2], x[3])["hole"]:
                     floors.pop(at + (1,), None)
+            base, steps, sets = plan.get("foundation"), plan.get("steps", []), []
+            if base is not None and for_game and not FOUNDATIONS_IN_GAME:
+                return {"error": "Couldn't %s: houses on a foundation go in the game only after they've been tested in it." % doing}
+            if base not in (None, "brick") and base not in walls_ok:
+                return {"error": "Couldn't %s: a wall or floor isn't in your game's catalogue." % doing}
+            if steps:
+                rails = _lot_steps(install, _lot_version(parts))
+                if not rails:
+                    return {"error": "Couldn't %s: your game's own lots have no porch steps to copy for a lot this size." % doing}
+                sets = [dict(rails, x=x[0], y=x[1], direction=x[2]) for x in steps]
             lot = lotwalls.built_lot(parts, name, desc, walls, floors, [((x[0], x[1]), (x[2], x[3]), x[4], lev(x, 5)) for x in roofs],
-                                     int(roof, 16) if roofs and roof else 0, level=True)
+                                     int(roof, 16) if roofs and roof else 0, level=True,
+                                     foundation=lotfoundation.BRICK if base == "brick" else base,
+                                     flat=[p for s in sets for flight in lotsteps.set_tiles(s["x"], s["y"], s["direction"]) for p in flight[1:]])
+            level_of = lambda x: x[4] + 1 if lot["raised"] and (x[4] or (x[1], x[2]) in lot["raised"]) else x[4]
             lot["uneven"] = uneven
             if plan.get("things"):   # (stage 4: copied from the game's own bin lots, lotthings.place_things)
                 sources, want = {}, []
@@ -323,14 +342,19 @@ def _lot_build(h, sc, body, doing, for_game=False):
                         return {"error": "Couldn't %s: a thing on it isn't in your game's own lots." % doing}
                     if o["path"] not in sources:
                         sources[o["path"]] = _lot_bin_parts(o["path"])
-                    want.append({"src": sources[o["path"]], "lead": o["lead"], "x": x[1], "y": x[2], "direction": x[3], "level": x[4]})
+                    want.append({"src": sources[o["path"]], "lead": o["lead"], "x": x[1], "y": x[2], "direction": x[3], "level": level_of(x)})
                 try:
                     lot["resources"] = lotthings.place_things([tuple(r) for r in lot["resources"]], want, MULTI_PART_THINGS_IN_GAME,
                                                               _objd_tiles(install))
                 except lotthings.Bad as e:
                     return {"error": "Couldn't %s: %s." % (doing, e)}
+            if sets:
+                try:
+                    lot["resources"] = lotsteps.place_steps([tuple(r) for r in lot["resources"]], sets, lot["raised"])
+                except lotthings.Bad as e:
+                    return {"error": "Couldn't %s: %s." % (doing, e)}
             if MODEL_IN_GAME or not for_game:
-                lot = _lot_with_model(h, lot, plan.get("things", []), offered)
+                lot = _lot_with_model(h, lot, [x[:4] + [level_of(x)] for x in plan.get("things", [])], offered)
             return lot, parts, made
         if not any(r["guid"] == room["wall"] for r in cov["walls"]) or not any(r["guid"] == room["floor"] for r in cov["floors"]):
             return {"error": "Couldn't %s: that wall or floor isn't in your game's catalogue." % doing}
@@ -519,12 +543,14 @@ def lots_view(h, sc, body):
         xs, ys = [v for x in ground_walls for v in (x[0], x[2])], [v for x in ground_walls for v in (x[1], x[3])]
         sy = math.floor((min(ys) + max(ys)) / 2) + 0.5
         sx = math.floor((min(xs) + max(xs)) / 2) + 0.5 if where == "inside" else max(lots.STREET + 1.5, min(xs) - 2.5)   # (front: off the street)
-    ground = _level_at(lv, 1, sx, sy) or 0.0
+    # (8.45: inside a house on a foundation the scene stands on its raised floor, a level up)
+    on = 2 if where == "inside" and (int(sx), int(sy)) in (lot.get("raised") or ()) else 1
+    ground, lawn = _level_at(lv, on, sx, sy) or 0.0, _level_at(lv, 1, sx, sy) or 0.0
     place = lambda X, Y, Z: (sx - X, sy - Y, Z - ground)
     turn = lambda nx, ny, nz: (-nx, -ny, nz)
     out = []
     planner._png("lm-lawn", lambda: (4, 4, 0, bytes(LOT_VIEW_LAWN + (255,)) * 16))
-    V = [place(X, Y, ground - 0.01) for X, Y in ((0, 0), (w, 0), (w, d), (0, d))]   # (1 cm under the floors, so they never fight)
+    V = [place(X, Y, lawn - 0.01) for X, Y in ((0, 0), (w, 0), (w, d), (0, d))]   # (1 cm under the floors, so they never fight)
     out.append({"mesh": dict(face3d.mesh_json(V, [(0, 0), (1, 0), (1, 1), (0, 1)], [(0, 1, 2), (0, 2, 3)], [(0, 0, 1)] * 4), ground=1), "tex": "lm-lawn"})
     try:
         out += lot_floor_parts(planner, p, lv, (0, w, 0, d), place)
@@ -535,7 +561,7 @@ def lots_view(h, sc, body):
     except Exception as e:  # noqa: BLE001 - one odd covering shouldn't stop the view
         log.info("Studio: the Lot maker's view couldn't draw a covering: %s", e)
         return {"error": "Couldn't draw it: a wall or floor couldn't be read from your game's files."}
-    info = {"w": w, "d": d, "spot": [round(sx, 3), round(sy, 3)], "level": 1, "floors": [[1, 0.0]]}
+    info = {"w": w, "d": d, "spot": [round(sx, 3), round(sy, 3)], "level": on, "floors": [[on, 0.0]]}
     return {"body": {"parts": out}, "room": True, "noshadow": True, "noframe": True, "label": "Lot", "slots": [], "use": "", "lot": info}
 
 def lots_check(h, sc, body):

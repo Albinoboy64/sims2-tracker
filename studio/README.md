@@ -97,6 +97,13 @@ Create parts) fill the window.
   made table waits only on that). Record kind "table" (Undo from the made list). Tests: `tests/test_measured.py`
   (made-up game table), `test_studio.test_made_table_routes`, the page check, writer prints `made_table_*`. Checked
   against the real base game too: all three bases of both kinds pass, 14 kinds of tampering are refused.
+- **The Lot maker: foundations and porch steps** (8.45; `studio/lotfoundation.py`, `studio/lotsteps.py`,
+  `web/lotmaker/foundation.js`): the plan's `foundation` is "brick" or a wall covering's GUID for its sides, and `steps` rows are
+  `[x, y, way down 0/2/4/6]`, the step tile of the left-railed flight (`lotsteps.beside` gives the other). `L.base` and
+  `L.things` with the key `steps` on the page; `raised()` works out the raised tiles as `lotfoundation.raised_tiles` does.
+  `built_lot(foundation=, flat=)` builds it (`flat`: the tiles steps stand and land on, levelled too), things go in after with
+  their level one up on the house, then `lotsteps.place_steps`. `_lot_steps` finds a whole flight of each rail in the shipped
+  bin lots. Refused by Put, a family's home and Sims2Pack while `FOUNDATIONS_IN_GAME` is off. Tests: `tests/test_lotfoundation.py`.
 - **The Lot maker, stage 4: doors, windows and things** (Phase 6, 16 Dec; `studio/lotthings.py`, `web/lotmaker.js`):
   `lots_things` (`/api/studio/lots/things.json`) lists one of each kind of thing the game's shipped bin lots offer
   that fits the size's template (`_lot_offers`, read once per install, 2.6 s over all 69; `LOT_THING_SKIP` leaves out

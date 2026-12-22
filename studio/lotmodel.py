@@ -13,6 +13,7 @@ house showed as bare ground from the neighbourhood. This writes one as the game 
 - light and shade, painted in as the game does, since it doesn't light the model itself: measured on the game's own
   model of a house the tracker had just drawn (22 Dec 2026; the same to a hundredth on every wall and on two roofs). The sun is
   on a lot's low x and low y sides whichever way it faces (51 of the game's own 60 bin lots), and shadows fall at 45 degrees.
+- a foundation's sides as walls their own height, and its floors as flat pieces among the walls', so a porch has a top.
 - the shape (SHPE), its materials (the game's ImposterWallMaterial, ImposterRoofMaterial and ImposterTerrainMaterial),
   the mesh node and a model (CRES).
 
@@ -25,7 +26,7 @@ import math
 import re
 import struct
 
-from studio import lots, lotwalls
+from studio import lotfoundation, lots, lotwalls
 
 SIDE = 128                  # pixels a page, both ways
 PER = 8                     # wall picture pixels a tile, and a metre
@@ -55,7 +56,8 @@ def _types():
 def read(res):
     """What the model shows, from a lot's records {(type, group, instance, instance2): bytes}: {"runs": [{"a", "b" (corner
     tiles), "z0", "z1" (heights at a and b), "level", "right", "left" (a covering a tile), "in right", "in left" (whether that side is in a room)}], "roofs": [(x0, x1, y0, y1,
-    height, shape, covering)], "floors": {(x, y): covering}, "size": (w, d)}."""
+    height, shape, covering)], "floors": {(x, y): covering}, "size": (w, d), "tops": [[x, y0, y1, height, covering]] (a foundation's floors)}. A run's "h"
+    is its walls' height."""
     one = {k[:3]: v for k, v in res.items()}
     at = lambda t, i: one[(t, lots.GROUP, i)]
     heights, floor = lotwalls.read_array(at(lotwalls.T_ARRAY, 1)), lotwalls.read_array(at(lotwalls.T_ARRAY, 0))
@@ -70,7 +72,7 @@ def read(res):
     for wid, a, _, b, _ in graph["walls"]:
         (xa, ya, lev), (xb, yb, _) = nodes[a], nodes[b]
         t, right, left = kind[wid]
-        if t != lotwalls.WALL_TYPE:
+        if t not in (lotwalls.WALL_TYPE, lotfoundation.WALL_TYPE):
             continue
         in_right, in_left = inside.get(wid, (False, False))
         if (xb, yb) < (xa, ya):
@@ -90,6 +92,13 @@ def read(res):
     runs.sort(key=lambda r: (r["level"], r["up"], r["a"]))
     for r in runs:
         r["z0"], r["z1"] = z(*r["a"], r["level"]), z(*r["b"], r["level"])
+        r["h"] = lotwalls.STOREY
+    between = lotwalls.read_array(at(lotwalls.T_ARRAY, lotfoundation.T_BETWEEN))
+    raised = {divmod(k, d) for k, c in enumerate(between["cells"][:w * d]) if c == lotfoundation.UNDER} if between["levels"] else set()
+    if raised:
+        for r in runs:
+            if not r["level"] and lotfoundation.sides_raised(r["a"], (r["a"][0] + (not r["up"]), r["a"][1] + r["up"]), raised):
+                r["h"] = z(*r["a"], 1) - r["z0"]
     shape = {s: k for k, (s, _) in lotwalls.ROOF_SHAPES.items()}
     roofs = []
     record = lotwalls.read_roofs(at(lotwalls.T_ROOF, 0))
@@ -97,13 +106,19 @@ def read(res):
         _, xa, ya, la, xb, yb, _, style, guid, _, _ = struct.unpack("<iffiffiiIfi", row)
         roofs.append((int(xa), int(xb), int(ya), int(yb), z(int(xa), int(ya), la), shape[style], guid))
     names = {i: g for g, i, _ in lotwalls.read_smap(at(lotwalls.T_SMAP, lotwalls.FLOORS_MAP))["rows"]}
-    floors = {}
+    floors, tops = {}, []
+    for x, y in sorted(raised):   # (each strip of one covering along y, at its own height)
+        g = names.get(struct.unpack("<4H", floor["cells"][w * d + x * d + y])[0])
+        if tops and tops[-1][0] == x and tops[-1][2] == y and tops[-1][4] == g and y - tops[-1][1] < RUN_MOST:
+            tops[-1][2] = y + 1
+        else:
+            tops.append([x, y, y + 1, z(x, y, 1), g])
     for x in range(lots.STREET, w):
         for y in range(d):
             f = struct.unpack("<4H", floor["cells"][x * d + y])[0]
             if f and f in names:
                 floors[(x, y)] = names[f]
-    return {"runs": runs, "roofs": roofs, "floors": floors, "size": (w, d)}
+    return {"runs": runs, "roofs": roofs, "floors": floors, "size": (w, d), "tops": tops}
 
 
 def roof_faces(x0, x1, y0, y1, base, shape):
@@ -135,7 +150,7 @@ def layout(sight):
     or "end": True for a gable's end}]: every wall picture, each with a pixel round it."""
     cells = []
     for r in sight["runs"]:
-        n, (xa, ya), (xb, yb), h = len(r["right"]), r["a"], r["b"], lotwalls.STOREY
+        n, (xa, ya), (xb, yb), h = len(r["right"]), r["a"], r["b"], r["h"]
         a, b = (xa, ya, r["z0"]), (xb, yb, r["z1"])
         for side, p, q in (("right", a, b), ("left", b, a)):   # (p to q: left to right as seen from that side)
             cells.append({"run": r, "side": side, "w": n * PER, "h": int(h * PER),
@@ -149,6 +164,8 @@ def layout(sight):
             k = min(PER, (SIDE - 2) / length, (SIDE - 2) / (top - base))    # (a big gable's picture is drawn smaller)
             cells.append({"end": True, "sun": min(_normal(*f[:3])[:2]) < -0.5, "w": max(1, round(length * k)), "h": max(1, round((top - base) * k)),
                           "at": [c + (math.hypot(c[0] - p[0], c[1] - p[1]) * k, (top - c[2]) * k) for c in f]})
+    for x, y0, y1, top, g in sight.get("tops", ()):
+        cells.append({"top": g, "w": 4, "h": 4, "at": [(x, y0, top, 0, 0), (x + 1, y0, top, 4, 0), (x + 1, y1, top, 4, 4), (x, y1, top, 0, 4)]})
     rows, tops = [], []                                            # (rows: [page, y, height, next free x]; tops: a page's next free y)
     for c in sorted(cells, key=lambda c: (-c["h"], -c["w"])):      # (tallest first, each into the first row with room)
         at = next((r for r in rows if r[3] + c["w"] + 1 <= SIDE and c["h"] <= r[2]), None)
@@ -373,7 +390,7 @@ def _shadows(sight, tops):
     for r in sight["runs"]:
         for t in range(2 * len(r["right"])):
             k = (2 * r["a"][0], 2 * r["a"][1] + t) if r["up"] else (2 * r["a"][0] + t, 2 * r["a"][1])
-            high[k] = max(high.get(k, 0.0), r["z0"] + lotwalls.STOREY - ground)
+            high[k] = max(high.get(k, 0.0), r["z0"] + r["h"] - ground)
     out = set()
     for (i, j), z in high.items():
         out.update((i + s, j + s) for s in range(1, int(2 * z) + 1))
@@ -408,6 +425,7 @@ def pictures(sight, cells, paint, openings=()):
             for t in range(n):
                 k = t if c["side"] == "right" else n - 1 - t
                 got = paints("wall", sides[k]) or [[ENDS] * PER] * c["h"]
+                got = got[-c["h"]:]   # (a foundation's side: the bottom of its covering)
                 light = INSIDE if r["in " + c["side"]][k] else SUN if (c["side"] == "right") != r["up"] else SHADE
                 hole = holes.get((r["a"][0] + (0 if r["up"] else k), r["a"][1] + (k if r["up"] else 0), r["up"], r["level"]))
                 for y in range(c["h"]):
@@ -418,6 +436,8 @@ def pictures(sight, cells, paint, openings=()):
                         elif hole == "window" and 1 <= x < PER - 1 and 7 <= up < 18:
                             col = FRAME if x in (1, PER - 2) or up in (7, 17) else GLASS
                         pic[y][t * PER + x] = _times(col, light) + (255,)
+        elif "top" in c:
+            pic = [[_times(paints("floor", c["top"]) or PLAIN, FLOOR) + (255,)] * c["w"]] * c["h"]
         else:
             pic = [[_times(ENDS, SUN if c["sun"] else SHADE) + (255,)] * c["w"]] * c["h"]
         for y in range(-1, c["h"] + 1):                            # (a pixel more all round, so its edge doesn't show)

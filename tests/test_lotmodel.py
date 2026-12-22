@@ -151,7 +151,7 @@ class LotModel(unittest.TestCase):
 
     def test_a_very_big_house_says_so(self):
         cells = {"runs": [], "roofs": [], "floors": {}, "size": (60, 60)}
-        cells["runs"] = [{"a": (12, y), "b": (27, y), "z0": 0.0, "z1": 0.0, "level": 0, "up": False, "right": [OUT] * 15, "left": [IN] * 15, "in right": [False] * 15, "in left": [True] * 15} for y in range(70)]
+        cells["runs"] = [{"a": (12, y), "b": (27, y), "z0": 0.0, "z1": 0.0, "level": 0, "up": False, "right": [OUT] * 15, "left": [IN] * 15, "in right": [False] * 15, "in left": [True] * 15, "h": 3.0} for y in range(70)]
         with self.assertRaisesRegex(lots.LotError, "too many walls"):
             lm.layout(cells)
 

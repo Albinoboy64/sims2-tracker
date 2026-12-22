@@ -60,6 +60,13 @@ How the save files are read, how the app is built and what was checked in the ga
   strip on the street side the lot's rotation gives; roofs have no texture
   coordinates of their own and use the ground's. Mirrored onto the map (checked
   against the game's photos of the lots).
+  A foundation (22 Dec 2026, the 28 shipped lots with one; exact on all 2,119 raised tiles and 794 edge walls of the 14 whose
+  edges are all straight): a level of its own. Level 0 is the ground, level 1 its top (0.75 m up at the raised tiles' corners
+  and one corner round them, 3 m elsewhere), the house on level 1, upstairs on 2. Edge walls are type 23 on level 0, pattern
+  "foundationbrick" inside; the space under it is a room. Every raised tile has a floor on level 1 and none on level 0. Array
+  0x14 is 0 there and 0xFFFFFFFF elsewhere. Porch steps are flights one tile wide of seven objects (a top, two steps, an end,
+  a landing each end, an opening), listed as a group in ObjM 2 and chained by data fields 80 (next down) and 81 (next up);
+  templates keep dead flights' groups there, so new ids start past every number those name.
   How the game writes an imposter (22 Dec 2026, 343 lots): it draws one only when something is built on the lot, never for
   playing or saving. Its names are `<any text>!imposter_gmdc` and so on, the IDs worked out from the part after the "!", so
   every lot's are the same. Walls: a rectangle for each side of each straight run a storey, facing out from that side, its

@@ -2282,7 +2282,10 @@ def _check_lot(raw, source, rep):
     from studio import lotthings
     whole = {(t, g, i, i2): raw[off:off + size] for t, g, i, i2, off, size in entries}
     try:   # (Phase 6 stage 4: things copied from the game's bin lots, checked on their own and then set aside)
+        from studio import lotsteps
+        whole, steps = lotsteps.strip(whole, src)   # (8.45: a foundation's porch steps, put on last)
         whole, things = lotthings.strip_things(whole, src)
+        things = things + steps
     except (lotthings.Bad, lots.LotError) as e:
         raise Bad(f"What's on the lot isn't as the tracker puts it there: {e}.")
     from studio import lotmodel

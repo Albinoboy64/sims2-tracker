@@ -44,6 +44,10 @@ MULTI_PART_THINGS_IN_GAME = True   # (switched on in 8.23: the two-part door abo
 # (8.44) straight stairs from the ground floor to the storey above (lotthings.STAIRS), copied whole like any other thing:
 STAIRS_IN_GAME = True   # (switched on in 8.44: on 22 Dec, a Sim went up, down and up again after a reload, with saves
 # upstairs, downstairs and outside, no hang and no object errors)
+# (8.45) a house on a foundation (lotfoundation), with porch steps copied from the game's own (lotsteps): shown and
+# checked now, into the game only after a sitting has seen a Sim climb the steps and walk in, and the lot saved and reopened.
+FOUNDATIONS_IN_GAME = False
+LOT_MOST_STEPS = 20
 LOT_MOST_THINGS = 200
 LOT_THING_KEY = re.compile(r"([A-Za-z0-9]{1,12})/(\d{8})/(\d{1,5})")   # (pack folder / bin lot number / its set's lead)
 LOT_THING_SKIP = re.compile(r"(staircase|chimney|nullmodel|plumbob|mailbox|placeholder|fence|pool|column)")
@@ -67,6 +71,8 @@ def _lot_held(room):
                                  or any(len(x) == 6 and x[5] == 1 for x in plan.get("roofs", []))
                                  or any(x[4] == 1 for x in plan.get("things", []))):
         return "upstairs rooms"
+    if plan.get("foundation") is not None and not FOUNDATIONS_IN_GAME:
+        return "houses on a foundation"
     if plan.get("things") and not THINGS_IN_GAME:
         return "doors, windows and things"
     return ""
@@ -158,6 +164,9 @@ def _objd_tiles(install):
     return got
 
 
+_LOT_STEPS = {}
+
+
 def _lot_offers(install):
     """{key: {"kind", "model", "guid", "version", "path", "lead"}} of the things the game's own bin lots can give
     (lotthings.offers; LOT_THING_SKIP's kinds left out: modular stairs, chimneys and the like need the
@@ -184,6 +193,35 @@ def _lot_offers(install):
         _LOT_OFFERS.clear()
         _LOT_OFFERS.update(key=key, got=got)
     return got
+
+
+def _lot_steps(install, version):
+    """{"left" and "right": (a shipped lot's parts, lotsteps.find's row)} of the porch steps a lot of this version takes, or None:
+    the first of the game's own lots (the base game's first) that has a whole flight of each, kept for the files."""
+    import dbpf
+    from studio import lotsteps, lotthings
+    files = _lot_bin_files(install)
+    key = (version,) + tuple(sorted((k, os.path.getsize(f), os.path.getmtime(f)) for k, f in files.items()))
+    with _lock:
+        if key in _LOT_STEPS:
+            return _LOT_STEPS[key]
+    tiles, got = _objd_tiles(install), {}
+    for (pack, num), f in sorted(files.items(), key=lambda v: (v[0][0].lower() != "base", v[0])):
+        try:
+            parts = _lot_bin_parts(f)
+            found = lotsteps.find(parts, tiles)
+        except (OSError, ValueError, struct.error, dbpf.Damaged):
+            continue
+        for rail, row in found.items():
+            if rail not in got and lotthings.fits(row["version"], version):
+                got[rail] = (parts, row)
+        if len(got) == 2:
+            break
+    out = got if len(got) == 2 else None
+    with _lock:
+        _LOT_STEPS.clear()
+        _LOT_STEPS[key] = out
+    return out
 
 
 def _lot_version(parts):

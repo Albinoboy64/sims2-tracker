@@ -91,7 +91,7 @@
       const t = L.things[s.i], moved = {...t, x: t.x + dx, y: t.y + dy}, tiles = thingTiles(moved);
       L.things.splice(s.i, 1);
       if (tiles.some(([i, j]) => !okTile(i, j) || takenAt(i, j, t.level) || L.level && !L.tiles.has(i + "," + j))) { L.things.splice(s.i, 0, t); return "It doesn't fit there: something's in the way, or it's off the clear part."; }
-      const why = stairsProblem(moved);
+      const why = stairsProblem(moved) || stepsProblem(moved);
       if (why) { L.things.splice(s.i, 0, t); return why; }
       L.things.splice(s.i, 0, moved); return "";
     }
@@ -163,7 +163,7 @@
       const t = L.things[s.i], turned = {...t, dir: TURN_NEXT[t.dir]};
       L.things.splice(s.i, 1);
       const tiles = thingTiles(turned);
-      const bad = tiles.some(([i, j]) => !okTile(i, j) || takenAt(i, j, t.level)), why = bad ? "" : stairsProblem(turned);
+      const bad = tiles.some(([i, j]) => !okTile(i, j) || takenAt(i, j, t.level)), why = bad ? "" : stairsProblem(turned) || stepsProblem(turned);
       L.things.splice(s.i, 0, bad || why ? t : turned);
       if (bad || why) { L.note = why || "It doesn't fit turned that way here."; return draw(); }
     } else if (s.kind === "opening") {   // (flipped: the same bit of wall, facing the other way)
@@ -257,9 +257,10 @@
         const o = (L.offer || []).find(r => r.key === L.thingKey);
         if (o && asThing(o.kind) === "thing") {
           const ghost = {key: o.key, kind: o.kind, x, y, dir: L.thingDir, level: L.level};
+          if (isSteps(ghost)) stepsTurned(ghost);
           g.fillStyle = reason ? bad : "rgba(138,109,74,.55)";
           for (const [i, j] of thingTiles(ghost)) g.fillRect(X(i) + t * .1, X(j) + t * .1, t * .8, t * .8);
-          const [fx, fy] = FRONT[L.thingDir];   // (its front, as the placed ones show it)
+          const [fx, fy] = FRONT[ghost.dir];   // (its front, as the placed ones show it)
           g.fillStyle = "#f2efe6"; g.fillRect(X(x) + t * (fx > 0 ? .7 : .2), X(y) + t * (fy > 0 ? .7 : .2), t * (fx ? .1 : .6), t * (fy ? .1 : .6));
         } else {
           const k = nearWall(p);

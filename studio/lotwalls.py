@@ -34,7 +34,7 @@ What it writes, all read from the game's own lots (Phase 6 notes; research r14 B
 Everything else stays the template's, byte for byte. Switched off with the rest of the Lot maker until its sitting."""
 import struct
 
-from studio import lots
+from studio import lotfoundation, lots
 
 T_ARRAY = 0x2A51171B
 T_GRAPH = 0x0A284D0B
@@ -69,7 +69,7 @@ FRONT = lots.STREET + 1
 EDGE_WORDS = "2 tiles from the lot's sides and back and a tile back from the street"
 NO_PATTERN = 0xFFFF
 STOREYS = (0, 1)                  # (the ground and one storey above it, no foundation: r16 Q4)
-STOREYS_MOST = (1, 2)             # (storeys a written lot has)
+STOREYS_MOST = (1, 2)             # (storeys a written lot has; on a foundation, one level more)
 CHANGED = {(T_ARRAY, i) for i in ARRAYS} | {(T_GRAPH, i) for i in GRAPHS_ROOMS + GRAPHS_PLAIN + GRAPHS_EMPTY} \
     | {(T_LAYER, LAYER), (T_SMAP, WALLS_MAP), (T_SMAP, FLOORS_MAP), (T_WORLD, 0), (lots.T_LOTDEF, 0), (T_ROOF, 0)}
 
@@ -158,9 +158,9 @@ def world_bytes(wd):
 
 def raise_world(raw, w, h, storeys=1):
     """The template's world record with its storeys' levels and the ceiling over them added (top level 0 to 1, or 2
-    with an upper storey). Bad unless it's one level, 0 to 0, the lot's size."""
+    with an upper storey, one more on a foundation). Bad unless it's one level, 0 to 0, the lot's size."""
     wd = read_world(raw)
-    if wd["fields"] != [0, 0, 0, w - 1, h - 1, 0] or storeys not in (1, 2):
+    if wd["fields"] != [0, 0, 0, w - 1, h - 1, 0] or storeys not in (1, 2, 3):
         raise Bad("the game's lot template isn't one the tracker knows")
     wd["fields"][5] = storeys
     return world_bytes(wd)
@@ -396,11 +396,11 @@ def grow(a, inst):
     (an upper storey) the ceiling grown before."""
     n = a["w"] * a["h"]
     if inst == 0x14:
-        if a["levels"] not in (0, 1) or len(a["cells"]) != n * a["levels"]:
+        if a["levels"] not in (0, 1, 2) or len(a["cells"]) != n * a["levels"]:
             raise Bad("the game's lot template isn't one the tracker knows")
         a["cells"] = a["cells"] + [b"\xff" * 16] * n
     else:
-        if a["levels"] not in (1, 2) or len(a["cells"]) != n * a["levels"]:
+        if a["levels"] not in (1, 2, 3) or len(a["cells"]) != n * a["levels"]:
             raise Bad("the game's lot template isn't one the tracker knows")
         base, top = a["cells"][:n], a["cells"][-n:]
         if inst == 1:
@@ -434,14 +434,15 @@ def walled_lot(parts, name, description, room, wall, floor):
     return lot
 
 
-def built_lot(parts, name, description, walls, floors, roofs=(), roof=0, level=False):
+def built_lot(parts, name, description, walls, floors, roofs=(), roof=0, level=False, foundation=None, flat=()):
     """A bin lot with walls and floors: lots.empty_lot's parts, then walls [((xa, ya), (xb, yb), the covering on its
     right, on its left[, storey])] (unit lengths on whole tiles, GUIDs) and floors {(x, y[, storey]): GUID}, all inside
     safe_area, and (stage 3b) roofs [((xa, ya), (xb, yb), shape[, storey])] over rectangles of whole tiles in it, on
     top of that storey, in covering roof (its catalogue GUID as a number, or 0 for the game's default). Storey 0 is
     the ground (the default), 1 the one above it. Rooms are filled in from the walls; the lot's "rooms" says how many.
-    level: the ground under them levelled first (level_ground), for templates whose ground isn't flat. Raises
-    LotError."""
+    level: the ground under them levelled first (level_ground), for templates whose ground isn't flat. foundation: the
+    covering of its sides (a GUID, or lotfoundation.BRICK) to stand the house on one; the lot's "raised" says which
+    tiles are. flat: more tiles (x, y) to level with it (where its steps stand). Raises LotError."""
     lot = lots.empty_lot(parts, name, description)
     res = {r[:4]: r[4] for r in lot["resources"]}
     keys = {k[:3]: k for k in res}
@@ -494,14 +495,25 @@ def built_lot(parts, name, description, walls, floors, roofs=(), roof=0, level=F
             raise lots.LotError("the tracker doesn't know that roof")
     if type(roof) is not int or not 0 <= roof <= 0xFFFFFFFF:
         raise lots.LotError("the tracker doesn't know that roof covering")
+    raised, sides_ = set(), []
+    if foundation is not None:   # (8.45: from here on "storey" means the lot's own level, one more under a house)
+        if foundation != lotfoundation.BRICK:
+            _guid(foundation)
+        ground = rooms_of(w_, h_, [(a, b) for a, b, _, _, lev in walls if not lev])
+        raised = lotfoundation.raised_tiles(ground, {(x, y) for x, y, lev in floors if not lev})
+        walls, floors, roofs = lotfoundation.lifted(raised, walls, floors, roofs)
+        sides_ = [(a, b, lotfoundation.BRICK, foundation, 0) for a, b in lotfoundation.edge_walls(raised)]
+        walls, storeys = sides_ + walls, storeys + 1
     if level:   # (before growing, so the levels above follow the levelled ground)
-        used = {c for (a, b, _, _, _) in walls for c in (a, b)} | {(x + i, y + j) for (x, y, _) in floors for i in (0, 1) for j in (0, 1)} \
+        used = {(x + i, y + j) for x, y in flat for i in (0, 1) for j in (0, 1)} | {c for (a, b, _, _, _) in walls for c in (a, b)} | {(x + i, y + j) for (x, y, _) in floors for i in (0, 1) for j in (0, 1)} \
             | {(x, y) for (a, b, _, _) in roofs for x in range(min(a[0], b[0]), max(a[0], b[0]) + 1) for y in range(min(a[1], b[1]), max(a[1], b[1]) + 1)}
         z = arrays[1]
         z["cells"] = level_ground(z["cells"], w_, h_, used) + z["cells"][(w_ + 1) * (h_ + 1):]
     for i, a in arrays.items():
-        for _ in range(storeys):
+        for n in range(storeys):
             grow(a, i)
+            if raised and not n:
+                lotfoundation.lift(a, i, raised)
     rooms, top = [], 0
     for lev in range(storeys):   # (one numbering for the lot: a storey's rooms run on from the one below's, r16 Q4)
         rm = rooms_of(w_, h_, [(a, b) for a, b, _, _, l in walls if l == lev])
@@ -580,7 +592,7 @@ def built_lot(parts, name, description, walls, floors, roofs=(), roof=0, level=F
             pat.setdefault(g, len(pat))
     if ends:
         pat[ROOF_WALL_PATTERN] = len(pat)
-    lay["rows"] = [(wid, WALL_TYPE, pat[r], pat[l]) for wid, (_, _, r, l, _) in zip(ids, walls)] \
+    lay["rows"] = [(wid, WALL_TYPE if n >= len(sides_) else lotfoundation.WALL_TYPE, pat[r], pat[l]) for n, (wid, (_, _, r, l, _)) in enumerate(zip(ids, walls))] \
         + [(wid, ROOF_WALL_TYPE, pat[ROOF_WALL_PATTERN], pat[ROOF_WALL_PATTERN]) for wid in end_ids]
     uses = {ROOF_WALL_PATTERN: 2 * len(ends)} if ends else {}
     for _, _, r, l, _ in walls:
@@ -618,33 +630,39 @@ def built_lot(parts, name, description, walls, floors, roofs=(), roof=0, level=F
     dk = keys[(lots.T_LOTDEF, lots.GROUP, 0)]
     d = lots.read_def(res[dk])
     res[dk] = lots.def_bytes({**d, "flags": d["flags"] | lots.FLAG_HOUSE})
-    pic = lots.plan_picture(w_, h_, floors={(x, y) for x, y, lev in floors if not lev}, walls=[(a, b) for a, b, _, _, lev in walls if not lev])
+    home = 1 if raised else 0
+    pic = lots.plan_picture(w_, h_, floors={(x, y) for x, y, lev in floors if lev <= home}, walls=[(a, b) for a, b, _, _, lev in walls if lev == home])
     for k in res:
         if k[0] == lots.T_PICTURE:
             res[k] = pic
     lot["resources"] = [k + (v,) for k, v in res.items()]
-    lot["rooms"] = len(room_ids) - 1
+    lot["rooms"] = len(room_ids) - 1 - (len({r for col in rooms[0] for r in col} - {0}) if raised else 0)
+    lot["raised"] = raised
     return lot
 
 
 # ---------------------------------------------------------------- the check (cc_check.check_lot, for a lot with walls)
 
-def _check_levelled(a, b):
+def _check_levelled(a, b, raised=()):
     """(level_ground) Raises Bad unless heights a differ from the template's grown heights b only by ground raised, by
-    STEEP at most, inside the safe area, with every level above it STOREY higher again."""
+    STEEP at most, inside the safe area (or, for a foundation's steps, up to the street), with every level above it
+    grown from that ground again, over the raised tiles too."""
     W, H, n = a["w"], a["h"], a["w"] * a["h"]
-    za = [struct.unpack("<f", c)[0] for c in a["cells"]]
-    zb = [struct.unpack("<f", c)[0] for c in b["cells"]]
+    za = [struct.unpack("<f", c)[0] for c in a["cells"][:n]]
+    zb = [struct.unpack("<f", c)[0] for c in b["cells"][:n]]
     area = safe_area(W - 1, H - 1)
     for k in range(n):
-        if za[k] == zb[k]:
-            if any(za[k + n * l] != zb[k + n * l] for l in range(1, a["levels"])):
-                raise Bad("a tile array the tracker doesn't build on has changed")
-            continue
         x, y = divmod(k, H)
-        if not area or not (area[0] <= x <= area[2] and area[1] <= y <= area[3]) or not 0 < za[k] - zb[k] <= STEEP + 1e-6 \
-                or any(za[k + n * l] != struct.unpack("<f", struct.pack("<f", za[k] + STOREY * l))[0] for l in range(1, a["levels"])):
+        if za[k] != zb[k] and (not area or not (area[0] - (1 if raised else 0) <= x <= area[2] and area[1] <= y <= area[3])
+                               or not 0 < za[k] - zb[k] <= STEEP + 1e-6):
             raise Bad("the ground isn't levelled as the tracker levels it")
+    again = {**a, "levels": 1, "cells": a["cells"][:n]}
+    for lev in range(a["levels"] - 1):
+        grow(again, 1)
+        if raised and not lev:
+            lotfoundation.lift(again, 1, raised)
+    if again["cells"] != a["cells"]:
+        raise Bad("the ground isn't levelled as the tracker levels it")
 
 
 def check_built(got, src):
@@ -660,17 +678,23 @@ def check_built(got, src):
         return got[k[0]], src[s[0]]
     arr = {}
     storeys = read_array(one(T_ARRAY, 0)[0])["levels"] - 1
-    if storeys not in STOREYS_MOST:
+    try:   # (8.45: a house on a foundation says so under its tiles, and has a level more)
+        raised = lotfoundation.read_raised(read_array(one(T_ARRAY, lotfoundation.T_BETWEEN)[0])) if storeys > 0 else set()
+    except ValueError as e:
+        raise Bad(str(e))
+    if storeys - bool(raised) not in STOREYS_MOST:
         raise Bad("a tile array isn't the template's grown by a storey and its ceiling")
     for i in ARRAYS:
         mine, theirs = one(T_ARRAY, i)
         a, b = read_array(mine), read_array(theirs)
-        for _ in range(storeys):
+        for n in range(storeys):
             grow(b, i)
+            if raised and not n:
+                lotfoundation.lift(b, i, raised)
         if (a["w"], a["h"], a["levels"], a["frame"]) != (b["w"], b["h"], b["levels"], b["frame"]):
             raise Bad("a tile array isn't the template's grown by a storey and its ceiling")
         if i == 1 and a["cells"] != b["cells"]:
-            _check_levelled(a, b)
+            _check_levelled(a, b, raised)
         elif i in (3, 0xC, 0x14, 0x15) and a["cells"] != b["cells"]:
             raise Bad("a tile array the tracker doesn't build on has changed")
         n = a["w"] * a["h"]
@@ -727,7 +751,7 @@ def check_built(got, src):
     if lay["frame"] != read_layer(theirs)["frame"] or read_layer(theirs)["rows"]:
         raise Bad("the wall layer isn't the template's")
     kinds = {r[0]: r[1] for r in lay["rows"]}
-    if len(kinds) != len(lay["rows"]) or set(kinds.values()) - {WALL_TYPE, ROOF_WALL_TYPE}:
+    if len(kinds) != len(lay["rows"]) or set(kinds.values()) - {WALL_TYPE, ROOF_WALL_TYPE} - ({lotfoundation.WALL_TYPE} if raised else set()):
         raise Bad("the wall layer doesn't list each wall once as an ordinary wall or a roof wall")
     base = graphs[5]
     nodes = {n[0]: n for n in base["nodes"]}
@@ -808,7 +832,7 @@ def check_built(got, src):
             t = {**t, **roof_walls_graph([(min(a, b), max(a, b), lev) for _, a, b, _, _, lev in ends])}
         if mine != graph_bytes(t):
             raise Bad("a wall graph isn't the template's with the ceiling level")
-    if sorted(kinds) != sorted(by_id) or any(kinds[e[0]] != WALL_TYPE for e in edges):
+    if sorted(kinds) != sorted(by_id) or any(kinds[e[0]] not in (WALL_TYPE, lotfoundation.WALL_TYPE) for e in edges):
         raise Bad("the wall layer doesn't list each wall once as an ordinary wall or a roof wall")
     hexname = lambda s: len(s) == 8 and all(c in "0123456789abcdef" for c in s) and s != "00000000"
     mine, theirs = one(T_SMAP, WALLS_MAP)
@@ -822,7 +846,7 @@ def check_built(got, src):
                 uses[p] = uses.get(p, 0) + 1
     blank = {i for n, i, _ in wm["rows"] if n == ROOF_WALL_PATTERN}
     if sorted((i, c) for _, i, c in wm["rows"]) != sorted(uses.items()) \
-            or not all(hexname(n) or n == ROOF_WALL_PATTERN and ends for n, _, _ in wm["rows"]) \
+            or not all(hexname(n) or n == ROOF_WALL_PATTERN and ends or n == lotfoundation.BRICK and raised for n, _, _ in wm["rows"]) \
             or len({n for n, _, _ in wm["rows"]}) != len(wm["rows"]) \
             or any((r[1] == ROOF_WALL_TYPE) != (r[2] in blank) or (r[1] == ROOF_WALL_TYPE) != (r[3] in blank) for r in lay["rows"]):
         raise Bad("the wall patterns aren't named as the game names them")
@@ -845,4 +869,11 @@ def check_built(got, src):
         counts[q[0]] = counts.get(q[0], 0) + 4
     if sorted(counts.items()) != sorted((i, c) for _, i, c in new):
         raise Bad("the floors' counts aren't the tiles they cover")
+    if raised:
+        why = lotfoundation.problem(raised, lambda x, y, lev: floor["cells"][lev * w * h + x * h + y] != bytes(8), edges, kinds,
+                                    {i: n for n, i, _ in wm["rows"]}, {r[0]: r[2:] for r in lay["rows"]})
+        if why:
+            raise Bad("the foundation isn't one the tracker makes: " + why)
+        if any(not lev and any((x, y) in raised for x in range(a[0], b[0]) for y in range(a[1], b[1])) for a, b, _, lev in roof_list):
+            raise Bad("a roof isn't on the level its walls reach")
     return len(edges) + sum(counts.values()) // 4 + roofs

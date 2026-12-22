@@ -2863,6 +2863,46 @@
       });
       await lmClose();
     });
+    await check("8.45: a house on a foundation, with its porch, porch steps, price and checks", async () => {
+      const offer = {tested: true, things: [{key: "steps", kind: "steps", name: "Porch steps"}, {key: "Base/00000001/40", kind: "thing", name: "Fridge cheap"}, {key: "Base/00000001/20", kind: "door", name: "Door value"}]};
+      await lmWith({"/api/studio/lots/things.json": () => offer}, async () => {
+        const {L, drag, click, tool, pick, note} = await lmOpen();
+        L.ground = new Set();
+        const base = v => { const s = q("#lmBase"); s.value = v; s.dispatchEvent(new Event("change", {bubbles: true})); };
+        base("brick");
+        ok(/under the rooms you draw/.test(note()), "nothing to raise yet: " + note());
+        tool("room"); drag([8.5, 4.5], [17.5, 11.5]);
+        const flat = (L.base = "", StudioLots.price()); L.base = "brick";
+        eq(StudioLots.price() - flat, 80 * 4, "§4 a tile, its brick sides free");
+        L.base = "2cd905d3"; eq(StudioLots.price() - flat, 80 * 4 + 36 * 5, "a wall covering's cost for each side"); L.base = "brick";
+        tool("floor"); drag([10.5, 12.5], [15.5, 13.5]); drag([3.5, 16.5], [4.5, 16.5]);
+        eq(StudioLots.raised().size, 80 + 12, "the porch rises with the house, a floor on its own doesn't");
+        ok(/no porch steps yet/.test(q("#lmWalk").textContent), "the walk check asks for steps: " + q("#lmWalk").textContent);
+        tool("things"); await until(() => q("#lmThing"), "the things list");
+        pick("steps"); eq(q("#lmThingFace").textContent, "Down to the street", "which way they go down");
+        click(12.5, 16.5); ok(/against the edge/.test(note()) && !L.things.length, "not out on the grass: " + note());
+        click(8.5, 12.5); ok(/out of a wall/.test(note()) && !L.things.length, "not out of the house's wall: " + note());
+        click(16.5, 12.5); eq(L.things.length, 0, "nor with half of them off the porch's side: " + note());
+        click(12.5, 14.5);
+        eq([L.things.length, StudioLots.thingTiles(L.things[0])], [1, [[12, 14], [13, 14]]], "two tiles wide against the porch: " + note());
+        click(12.5, 14.5); ok(/already/.test(note()) && L.things.length === 1, "not twice: " + note());
+        pick("Base/00000001/40"); click(12.5, 15.5); ok(/already/.test(note()) && L.things.length === 1, "nothing at their foot: " + note());
+        const out = StudioLots.planOut();
+        eq([out.foundation, out.steps, out.things], ["brick", [[L.d - 1 - 14, L.w - 1 - 12, 0]], undefined], "sent on their own, not as a thing");
+        eq(q("#lmThings").textContent, "1 set of porch steps", "Things placed");
+        ok(!/porch steps yet/.test(q("#lmWalk").textContent), "the walk check has its steps");
+        pick("Base/00000001/20"); click(8.2, 8.5);
+        ok(StudioLots.roomChecks().some(x => /opens off the edge of the foundation/.test(x)), "a door with no porch outside it: " + StudioLots.roomChecks().join(" "));
+        L.up[0].tiles.delete("9,6");
+        ok(StudioLots.roomChecks().some(x => /1 tile in a room has no floor/.test(x)), "a room's missing floor");
+        base(""); eq([L.base, L.things.some(t => t.key === "steps"), "foundation" in StudioLots.planOut()], ["", false, false], "None takes the steps too");
+        q("#lmUndoStep").click(); eq([L.base, L.things.filter(t => t.key === "steps").length], ["brick", 1], "Undo brings both back");
+        const kept = JSON.parse(JSON.stringify(StudioLots.planOut())), was = L.things.find(t => t.key === "steps");
+        StudioLots.fromLot(kept); const back = L.things.find(t => t.key === "steps");
+        eq([L.base, back.x, back.y, back.dir], ["brick", was.x, was.y, was.dir], "a kept lot opens with them where they were");
+      });
+      await lmClose();
+    });
     await check("8.37 controls: erasing behind a window takes the window with its wall", async () => {
       await lmWith({"/api/studio/lots/things.json": () => LM_OFFER}, async () => {
         const {L, drag, click, tool, pick} = await lmOpen();

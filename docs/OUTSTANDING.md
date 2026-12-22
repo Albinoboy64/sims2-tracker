@@ -24,7 +24,7 @@ could be started now).
 | No. | What | Needs |
 |---|---|---|
 | 8 | **Other kinds of stairs** (turning, or built step by step). Straight stairs are done | Work, then a game test |
-| 9 | **Foundations** | Work, then a game test |
+| 9 | **Foundations**, with porch steps. Built and switched off | A game test on the Legacy copy |
 | 10 | **More than one storey above the ground floor** | Work, then a game test |
 | 11 | **Shed, half-hipped and mansard roofs.** Gable and hipped are there | Work, then a game test |
 | 12 | **The lot's true value.** Until its first save in the game, a made lot is priced from the empty lot it started as | Work, then a game test |
