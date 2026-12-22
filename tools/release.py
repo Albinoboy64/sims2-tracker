@@ -182,7 +182,7 @@ def bump():
     _edit(page, lambda t: add_whats_new(t, ver, got["lines"]))
     _edit("server.py", lambda t: re.sub(r'^VERSION = "[^"]+"', f'VERSION = "{ver}"', t, count=1, flags=re.M))
     run("git", "add", "server.py", page, os.path.join("docs", "PARKED.md"))
-    run("git", "commit", "-q", "-m", f"{ver}: What's new from PARKED\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>")
+    run("git", "commit", "-q", "-m", f"{ver}: What's new from PARKED\n\nCo-Authored-By: Claude Code <noreply@anthropic.com>")
     print(f"version {ver}, {len(got['lines'])} What's new line(s)")
     return ver, got["lines"]
 
