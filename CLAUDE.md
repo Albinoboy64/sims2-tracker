@@ -175,6 +175,14 @@ heading.
   walls on level 0, each side's covering its own, several rooms, and floor tiles with or without walls, all on flat
   ground in the same area. The page sends the plan as walls `[xa, ya, xb, yb, right, left]` and floors `[x, y, guid]`;
   the room of stage 2b is a plan of one rectangle (byte for byte the same records). Same switch.
+- **Stairs** (8.44, `studio/lotthings.py`): the game's own straight staircase, copied whole like any thing from a shipped
+  bin lot: nine parts, five on the ground floor and four upstairs, where the floor is left open over three tiles
+  (`stair_spots`; the server drops those tiles, the plan keeps them). The checker reads it on its own terms
+  (`_stairs_right`). Into the game only while `STAIRS_IN_GAME` is on (off until its sitting).
+- **Custom looks on photo Sims** (8.44, the owner's yes on 22 Dec 2026 to OUTSTANDING item 25): with
+  `cc_check.CUSTOM_LOOKS` on, a saved Sim may wear a face layer or skin tone from Downloads, only when that very
+  texture (type, group and both IDs) is there; `CUSTOM_HAIR` is its own switch. Both off until their sitting: until
+  then the Saved Sims rule above stands as it is.
 - **Which way round a lot is** (Phase 6 stage 3, from the game's own files): every lot template's street floors are
   its tiles x 0 to 9 across the whole of y, so a lot runs back from the street along its arrays' first axis, and a
   template named `WxD` is D tiles along the street and W back. The Lot maker's plan and bin picture are the lot from

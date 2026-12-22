@@ -1,6 +1,6 @@
 # What's switched off or not built
 
-As of version 8.43, 22 December 2026. Checked against the switches in the code as well as the notes. The full
+As of version 8.43, 22 December 2026, updated the same day: 44 and 51 are done and will be in the next version. Checked against the switches in the code as well as the notes. The full
 background to each item is in [PARKED.md](PARKED.md) and the Known issues in the [README](../README.md).
 
 Items are numbered so you can say "do 14". **Needs** says what's in the way: *you* (a decision or something only you
@@ -23,7 +23,7 @@ could be started now).
 
 | No. | What | Needs |
 |---|---|---|
-| 8 | **Stairs.** You add them in the game's Build mode for now | Work, then a game test |
+| 8 | **Stairs.** Built and switched off. For now you add them in the game's Build mode | A game test, with you at the PC |
 | 9 | **Foundations** | Work, then a game test |
 | 10 | **More than one storey above the ground floor** | Work, then a game test |
 | 11 | **Shed, half-hipped and mansard roofs.** Gable and hipped are there | Work, then a game test |
@@ -50,7 +50,7 @@ could be started now).
 
 | No. | What | Needs |
 |---|---|---|
-| 25 | **Custom eye and hair colours, make-up and Downloads skin tones kept in the game.** They go in as the game's nearest | Work and a game test |
+| 25 | **Custom eye and hair colours, make-up and Downloads skin tones kept in the game.** They go in as the game's nearest. All but hair colours are built and switched off | A game test, with you at the PC; hair colours also need custom hair to test with |
 | 26 | **A fit or fat body kept in the game** | Work and a game test |
 | 27 | **Glasses and jewellery from Downloads** | Custom content to test with |
 | 28 | **Earrings, eyeshadow and blush read from the photo** | Labelled test photos |
@@ -109,7 +109,6 @@ There are also about 30 small faults that can't harm a save, listed in PARKED.md
 
 ## Where I'd start
 
-1. **Stairs (8):** without them you can't reach an upstairs until you've been into Build mode.
-2. **Phone view on your home network only (51):** a small job that closes a real gap.
-3. **Moving house in the Timeline (44):** small, and it fills a hole in every family's history.
-4. **Custom colours and make-up kept on photo Sims (25):** what you see in Studio would be what you get.
+1. **The game test for stairs and custom colours (8 and 25):** both are built and only wait for this.
+2. **Signed updates (50)** before many people use the tracker.
+3. **Carry on later (21) and Put it back (22)** for the kinds that don't have them yet.

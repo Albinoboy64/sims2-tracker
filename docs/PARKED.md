@@ -14,6 +14,29 @@ Everything waiting here went out in 7.84 to 8.43 (22 Dec 2026).
 - The Timeline shows when a household moves house, or into or out of the Family Bin.
 - Phone view answers only on the home network you choose, and waits by itself anywhere else. If it was on, Settings may ask once which network is home.
 
+## Waiting for one sitting on the Legacy copy (built 22 Dec 2026, both switched off)
+
+The owner asked for the first four of docs/OUTSTANDING.md's "Where I'd start". House moves and the phone view are done;
+these two write to the game, so they wait. Computer use needs the owner at the PC once (Remote Control can't approve it).
+Back up the Legacy user folder first, and put everything back after.
+
+- **Straight stairs in the Lot maker** (`STAIRS_IN_GAME`, `lotthings.STAIRS`): the game's own straight staircase, nine
+  parts copied whole. Compared part for part with the one the game placed on B2 (sit-20dec-r99): the same offsets,
+  storeys, rooms and order, and the same three tiles open upstairs. Sitting: a two-storey home with a door and stairs
+  into the lot bin; place it; the stairs and the gap over them look right; a one-Sim family moves in; the Sim goes up,
+  stands upstairs, comes down; save with them outside, downstairs and upstairs; reopen the lot; no object errors. Then
+  switch it on, add a What's new line, and change README's "Building in the Lot maker" (stairs, walk check).
+  Not built: modular stairs, foundations, a second storey up. The Lot maker's 3D view draws no things, stairs included.
+- **Custom colours and make-up on photo Sims** (`cc_check.CUSTOM_LOOKS`): eye colour, brows, facial hair, make-up and
+  skin tones from Downloads. On a scratch copy with the switch on, a man and a woman wearing SleepyTabby's Imperfection
+  Ebony, a made eye colour, lipstick, blush, eyeshadow and a beard were made at every age and passed both checks;
+  whatever isn't made for an age is left off and named. Sitting: such a Sim in the Sim Bin with the right picture, right
+  in Create-a-Sim at adult and elder, moved in, saved and reloaded; then the same with one item's file taken out of
+  Downloads (what the game shows instead: if it's broken, Set aside must warn first). Then switch it on, and change
+  CLAUDE.md's Saved Sims line and README's two known issues.
+- **Custom hair colours** (`cc_check.CUSTOM_HAIR`): built with it and off on its own: there's no hair in a colour of its
+  own (its own hairtone) on this PC to try it with.
+
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
 Approved by the owner, in five phases with a release after each. Its steps and measures are in the plan chat's plan;
