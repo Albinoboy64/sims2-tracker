@@ -432,6 +432,7 @@
     if (n.roofs && !L.roofsTested) return "roofs";
     if ((n.storeys > 1 || L.things.some(t => t.level === 1)) && !L.upstairsTested) return "an upstairs";
     if (L.things.length && !L.thingsTested) return "doors, windows and things";
+    if (L.things.some(isStairs) && !L.stairsTested) return "stairs";
     return "";
   }
   const putReady = () => L.tested && !waitsFor();
@@ -1100,12 +1101,13 @@
   // Each is copied from one of the game's own bin lots (studio/lotthings.py). On the plan: L.things [{key, x, y (the
   // plan tile of its lead), dir (the game's direction), level}]. The game's direction 2 faces the lot's +y, which is
   // the plan's left; a door or window has its wall behind it, and a door's second part is across that wall.
-  const THING_KINDS = [["door", "Doors"], ["window", "Windows"], ["thing", "Things"]];
+  const THING_KINDS = [["stairs", "Stairs"], ["door", "Doors"], ["window", "Windows"], ["thing", "Things"]];
   const FRONT = {2: [-1, 0], 4: [0, -1], 6: [1, 0], 0: [0, 1]};    // (a thing's front, as a step on the plan)
   const TURN_NEXT = {4: 6, 6: 0, 0: 2, 2: 4};                      // (a quarter turn clockwise on the plan)
   const DIRECTIONS_OK = new Set([0, 2, 4, 6]);                     // (the game's four directions)
   const FACES = {0: "Faces the street", 4: "Faces the back", 2: "Faces left", 6: "Faces right"};   // (8.37: the way the next thing faces, on the plan)
-  const kindOf = t => (L.offer || []).find(r => r.key === t.key)?.kind || t.kind || "thing";
+  const asThing = k => k === "stairs" ? "thing" : k;   // (stairs are placed, turned and moved as things are: lotmaker/stairs.js)
+  const kindOf = t => asThing((L.offer || []).find(r => r.key === t.key)?.kind || t.kind || "thing");
   const behind = (t) => { const [dx, dy] = FRONT[t.dir]; return [-dx, -dy]; };
   function wallKey(t) {   // (the wall a door or window is on: the edge of its tile behind it)
     const [bx, by] = behind(t);
@@ -1115,13 +1117,13 @@
     const row = (L.offer || []).find(r => r.key === t.key);
     if (row && row.parts && row.parts.length > 1 && DIRECTIONS_OK.has(row.dir)) {
       const steps = (((t.dir - row.dir) / 2) % 4 + 4) % 4;
-      return row.parts.map(([dx, dy]) => { for (let i = 0; i < steps; i++) [dx, dy] = [dy, -dx]; return [t.x - dy, t.y - dx]; });
+      return row.parts.filter((_, i) => !row.storeys?.[i]).map(([dx, dy]) => { for (let i = 0; i < steps; i++) [dx, dy] = [dy, -dx]; return [t.x - dy, t.y - dx]; });
     }
     if (kindOf(t) !== "door") return [[t.x, t.y]];
     const [bx, by] = behind(t);
     return [[t.x, t.y], [t.x + bx, t.y + by]];
   }
-  const takenAt = (x, y, lev) => L.things.some(t => t.level === lev && thingTiles(t).some(([i, j]) => i === x && j === y));
+  const takenAt = (x, y, lev) => L.things.some(t => t.level === lev && thingTiles(t).some(([i, j]) => i === x && j === y)) || lev === 1 && stairsOver(x, y);
   function thingBar() {
     const sel = L.offer ? `<label class="lm-field">Thing <select id="lmThing">${THING_KINDS.map(([k, n]) => {
       const rows = L.offer.filter(r => r.kind === k);
@@ -1130,8 +1132,8 @@
     const one = (L.offer || []).find(r => r.key === L.thingKey);
     return `<div class="lm-tools" role="toolbar" aria-label="Things">`
       + (L.offerErr ? errP(L.offerErr) : !L.offer ? say("Reading your game's own lots…") : !L.offer.length ? say("None of your game's own lots has things that fit this size of lot.") : sel
-        + `<button type="button" class="btn small" id="lmThingTurn" title="Turn it a quarter (R)"${one && one.kind === "thing" ? "" : " disabled"}>Turn</button>`
-        + (one && one.kind === "thing" ? ` <span class="hint" id="lmThingFace" role="status">${FACES[L.thingDir] || ""}</span>` : ""))
+        + `<button type="button" class="btn small" id="lmThingTurn" title="Turn it a quarter (R)"${one && asThing(one.kind) === "thing" ? "" : " disabled"}>Turn</button>`
+        + (one && asThing(one.kind) === "thing" ? ` <span class="hint" id="lmThingFace" role="status">${(one.kind === "stairs" ? CLIMBS : FACES)[L.thingDir] || ""}</span>` : ""))
       + `</div>`;
   }
   async function loadThings() {
@@ -1142,7 +1144,7 @@
       const r = await api(`/api/studio/lots/things.json?hood=${encodeURIComponent(L.hood)}&kind=${L.kind}&width=${L.d}&depth=${L.w}`);
       if (L.offerFor !== want) return;
       if (r.error) L.offerErr = r.error; else { L.offer = r.things; L.thingsTested = !!r.tested; }
-      if (L.offer && !L.offer.some(o => o.key === L.thingKey)) L.thingKey = L.offer[0]?.key || "";
+      if (L.offer && !L.offer.some(o => o.key === L.thingKey)) L.thingKey = (L.offer.find(o => o.kind === "door") || L.offer[0])?.key || "";
     } catch (e) { if (L.offerFor === want) L.offerErr = couldnt("read your game's own lots", e); }
     if (L.open && L.start) draw();
   }
@@ -1150,10 +1152,11 @@
     const o = (L.offer || []).find(r => r.key === L.thingKey);
     if (!o) return "Choose a door, window or thing first.";
     const [x, y] = tileOf(p);
+    if (o.kind === "stairs" && L.level) return "Stairs go on the ground floor and climb to upstairs. Choose Ground floor first.";
     if (!okTile(x, y)) return upMsg("Things go on the tiles you can build on.", "Upstairs, things go over the ground floor's rooms.");
     if (L.level && !L.tiles.has(x + "," + y)) return "Upstairs, things go on a floor.";   // (the game's lots have none in mid-air: audit 20 Dec)
     if (takenAt(x, y, L.level)) return "Something's already on that tile.";
-    if (o.kind === "thing") {   // (8.37: every tile a bigger thing takes is checked, not only the one clicked)
+    if (asThing(o.kind) === "thing") {   // (8.37: every tile a bigger thing takes is checked, not only the one clicked)
       const t = {key: o.key, kind: o.kind, x, y, dir: L.thingDir, level: L.level}, tiles = thingTiles(t);
       if (tiles.some(([i, j]) => !okTile(i, j) || L.level && !L.tiles.has(i + "," + j)))
         return upMsg("That doesn't fit on the tiles you can build on there. Turn it, or click further in.", "Upstairs, all of it has to go on a floor. Turn it, or click further in.");
@@ -1161,6 +1164,8 @@
       const has = new Set(tiles.map(([i, j]) => i + "," + j));
       if (tiles.some(([i, j]) => has.has((i + 1) + "," + j) && L.segs.has(`${i + 1},${j},v`) || has.has(i + "," + (j + 1)) && L.segs.has(`${i},${j + 1},h`)))
         return "That would go across a wall. Turn it, or put it on one side of the wall.";
+      const why = stairsProblem(t);
+      if (why) return why;
       L.things.push(t); return "";
     }
     const fx = p[0] - x, fy = p[1] - y;   // (the nearest side of the tile with a wall on it)
@@ -1176,11 +1181,13 @@
   function thingsText() {
     if (!L.things.length) return "None";
     const n = k => L.things.filter(t => kindOf(t) === k).length;
-    return [plural(n("door"), "door", "doors"), plural(n("window"), "window", "windows"), plural(n("thing"), "thing", "things")].filter(s => !s.startsWith("0 ")).join(", ");
+    const st = L.things.filter(isStairs).length;
+    return [plural(st, "staircase", "staircases"), plural(n("door"), "door", "doors"), plural(n("window"), "window", "windows"), plural(n("thing") - st, "thing", "things")].filter(s => !s.startsWith("0 ")).join(", ");
   }
   function thingsDraw(g, t) {
     const X = v => t + v * t;
     for (const th of L.things) {
+      if (isStairs(th)) { stairsDraw(g, t, th); continue; }
       if (th.level !== L.level) continue;
       const k = kindOf(th);
       if (k === "thing") {
@@ -1370,8 +1377,8 @@
     return {walls, floors, rooms, roofs: L.roofs.length, storeys: L.up[1].segs.size || L.up[1].tiles.size || L.roofs.some(r => r[5]) ? 2 : 1};
   }
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-  // (the walk check: can Sims get everywhere? A closed room needs a door in its walls, and an upstairs needs stairs.
-  // The Lot maker places neither yet (they're objects, which come with the game's furniture), so it says so.)
+  // (the walk check: can Sims get everywhere? A closed room needs a door in its walls or stairs into it, and an
+  // upstairs needs stairs)
   function walkCheck() {
     const shut = [0, 0];
     L.up.forEach((u, lev) => {
@@ -1382,17 +1389,17 @@
           const [i, j, o] = k.split(","), I = +i, J = +j;
           return [o === "h" ? reg.get(I + "," + (J - 1)) : reg.get(I + "," + J), o === "h" ? reg.get(I + "," + J) : reg.get((I - 1) + "," + J)].includes(id);
         })());
-        if (!way) shut[lev]++;
+        if (!way && !stairsInto(reg, id, lev)) shut[lev]++;
       }
     });
     const up = L.up[1].segs.size > 0 || L.up[1].tiles.size > 0;
-    return {shut, stairs: up && !L.stairs};
+    return {shut, stairs: up && !L.things.some(isStairs)};
   }
   function walkText() {
     if (!L.w || !anyBuilt()) return "Nothing to walk to yet";
     const {shut, stairs} = walkCheck(), n = shut[0] + shut[1];
     if (!n && !stairs) return "Sims can reach everything";
-    const fix = [n ? "doors with Things" : "", stairs ? "stairs in the game's Build mode" : ""].filter(Boolean).join(", and ");
+    const fix = [n ? "doors with Things" : "", stairs ? "stairs with Things, or in the game's Build mode" : ""].filter(Boolean).join(", and ");
     return [n ? `${plural(n, "room has", "rooms have")} no door yet` : "", stairs ? "upstairs has no stairs yet" : ""].filter(Boolean).join(", and ")
       .replace(/^./, c => c.toUpperCase()) + `. Add ${fix}.`;
   }
@@ -1403,9 +1410,10 @@
   function price() {
     const cost = (rows, g) => rows.find(r => r.guid === g)?.cost || 0;
     let n = 0, floors = 0;
+    const open = stairHoles();
     for (const u of L.up) {
       for (const sides of u.segs.values()) n += WALL_PRICE + cost(L.walls, sides[0]) + cost(L.walls, sides[1]);
-      for (const g of u.tiles.values()) floors += cost(L.floors, g) * 4;   // (in quarters, rounded down once, as the game does)
+      for (const [k, g] of u.tiles) if (u !== L.up[1] || !open.has(k)) floors += cost(L.floors, g) * 4;   // (in quarters, rounded down once, as the game does)
     }
     return n + Math.floor(floors / 4);
   }
@@ -1810,6 +1818,7 @@
     return `The house is about ${w} × ${d} tiles, more than this lot's ${Math.max(0, cw)} × ${Math.max(0, cd)} to build on. `
       + (s ? `A ${blocks(s.depth)} × ${blocks(s.width)} lot takes it.` : snug ? `At the Snug scale a ${blocks(snug.depth)} × ${blocks(snug.width)} lot takes it.` : "No lot in your game takes it at this scale: build part of it.");
   }
+  // include lotmaker/stairs.js
   // include lotmaker/room_checks.js
   // include lotmaker/view3d.js
   // include lotmaker/focus.js
@@ -2041,7 +2050,7 @@
       if (r.error) { L.err = r.error; L.sizes = []; L.made = []; }
       else {
         L.sizes = r.sizes; L.tested = !!r.tested; L.made = r.made; L.next = r.next; L.madeErr = r.made_error || ""; L.err = "";
-        L.plans = r.plans || []; L.thingsTested = !!r.things_tested;
+        L.plans = r.plans || []; L.thingsTested = !!r.things_tested; L.stairsTested = !!r.stairs_tested;
         L.roomsTested = !!r.rooms_tested; L.roofsTested = !!r.roofs_tested; L.upstairsTested = !!r.upstairs_tested; L.levelTested = !!r.level_tested; L.walls = r.walls || []; L.floors = r.floors || []; L.roofCovers = r.roofs || [];
         L.wall ||= r.wall || ""; L.floor ||= r.floor || ""; L.roofDefault = r.roof || ""; L.roof ||= L.roofDefault;
         api("/api/memorypeak?hood=" + encodeURIComponent(L.hood)).then(m => {   // (Phase 4c's gauge: the last time played)

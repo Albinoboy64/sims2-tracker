@@ -41,6 +41,9 @@ THINGS_IN_GAME = True   # (switched on in 8.23: on 19 Dec a copied Base door cut
 # off, only one-part things are offered.
 MULTI_PART_THINGS_IN_GAME = True   # (switched on in 8.23: the two-part door above, and a two-tile bath with a short end
 # against a wall shown, used and kept through save and reload on 19 Dec; lotthings.END_WALL keeps baths that way)
+# (8.44) straight stairs from the ground floor to the storey above (lotthings.STAIRS), copied whole like any other thing:
+# shown and checked now, into the game only after a sitting has seen a Sim climb them, and the lot saved and reopened.
+STAIRS_IN_GAME = False
 LOT_MOST_THINGS = 200
 LOT_THING_KEY = re.compile(r"([A-Za-z0-9]{1,12})/(\d{8})/(\d{1,5})")   # (pack folder / bin lot number / its set's lead)
 LOT_THING_SKIP = re.compile(r"(staircase|chimney|nullmodel|plumbob|mailbox|placeholder|fence|pool|column)")
@@ -157,7 +160,7 @@ def _objd_tiles(install):
 
 def _lot_offers(install):
     """{key: {"kind", "model", "guid", "version", "path", "lead"}} of the things the game's own bin lots can give
-    (lotthings.offers; LOT_THING_SKIP's kinds left out: stairs, chimneys and the like need more than one tile or the
+    (lotthings.offers; LOT_THING_SKIP's kinds left out: modular stairs, chimneys and the like need the
     game's own tools), kept for the files as they are. Reading all 69 takes a few seconds."""
     import dbpf
     from studio import lotthings
@@ -173,10 +176,10 @@ def _lot_offers(install):
         except (OSError, ValueError, struct.error, dbpf.Damaged, lotthings.Bad):
             continue
         for lead, o in offered.items():
-            if not LOT_THING_SKIP.search(o["model"]):
+            if o["kind"] == "stairs" or not LOT_THING_SKIP.search(o["model"]):
                 got["%s/%s/%d" % (pack, num, lead)] = {"kind": o["kind"], "model": o["model"], "guid": o["guid"],
                                                        "version": o["version"], "path": f, "lead": lead,
-                                                       "parts": o["parts"], "direction": o["direction"]}
+                                                       "parts": o["parts"], "direction": o["direction"], "storeys": o["storeys"]}
     with _lock:
         _LOT_OFFERS.clear()
         _LOT_OFFERS.update(key=key, got=got)

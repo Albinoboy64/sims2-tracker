@@ -91,6 +91,8 @@
       const t = L.things[s.i], moved = {...t, x: t.x + dx, y: t.y + dy}, tiles = thingTiles(moved);
       L.things.splice(s.i, 1);
       if (tiles.some(([i, j]) => !okTile(i, j) || takenAt(i, j, t.level) || L.level && !L.tiles.has(i + "," + j))) { L.things.splice(s.i, 0, t); return "It doesn't fit there: something's in the way, or it's off the clear part."; }
+      const why = stairsProblem(moved);
+      if (why) { L.things.splice(s.i, 0, t); return why; }
       L.things.splice(s.i, 0, moved); return "";
     }
     if (s.kind === "roof") {
@@ -161,9 +163,9 @@
       const t = L.things[s.i], turned = {...t, dir: TURN_NEXT[t.dir]};
       L.things.splice(s.i, 1);
       const tiles = thingTiles(turned);
-      const bad = tiles.some(([i, j]) => !okTile(i, j) || takenAt(i, j, t.level));
-      L.things.splice(s.i, 0, bad ? t : turned);
-      if (bad) { L.note = "It doesn't fit turned that way here."; return draw(); }
+      const bad = tiles.some(([i, j]) => !okTile(i, j) || takenAt(i, j, t.level)), why = bad ? "" : stairsProblem(turned);
+      L.things.splice(s.i, 0, bad || why ? t : turned);
+      if (bad || why) { L.note = why || "It doesn't fit turned that way here."; return draw(); }
     } else if (s.kind === "opening") {   // (flipped: the same bit of wall, facing the other way)
       const t = L.things[s.i], [bx, by] = behind(t), flipped = {...t, x: t.x + bx, y: t.y + by, dir: (t.dir + 4) % 8};
       L.things.splice(s.i, 1);
@@ -253,7 +255,7 @@
         const res = trial(() => addThing(p));
         reason = why(res);
         const o = (L.offer || []).find(r => r.key === L.thingKey);
-        if (o && o.kind === "thing") {
+        if (o && asThing(o.kind) === "thing") {
           const ghost = {key: o.key, kind: o.kind, x, y, dir: L.thingDir, level: L.level};
           g.fillStyle = reason ? bad : "rgba(138,109,74,.55)";
           for (const [i, j] of thingTiles(ghost)) g.fillRect(X(i) + t * .1, X(j) + t * .1, t * .8, t * .8);

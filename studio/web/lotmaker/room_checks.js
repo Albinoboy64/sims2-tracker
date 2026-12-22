@@ -19,6 +19,7 @@
           out.push(`The ${name.toLowerCase()}${lev ? " upstairs" : ""} has no free side for a Sim to use it from.`);
       }
     }
+    for (const t of L.things.filter(isStairs)) { const why = stairsProblem(t, true); if (why) out.push(why); }
     if (L.up[0].segs.size) {   // (rooms named on the plan, or holding a bathroom or kitchen fitting, at the smallest the game's own houses have)
       const {reg, outside} = regions(L.up[0].segs), tiles = new Map();
       for (const [k, id] of reg) if (id !== outside) { if (!tiles.has(id)) tiles.set(id, []); tiles.get(id).push(k.split(",").map(Number)); }

@@ -27,8 +27,9 @@ def lots_things(h, sc, qs):
     for key, o in sorted(_lot_offers(install).items()):
         if lotthings.fits(o["version"], version) and (o["kind"], o["guid"]) not in seen:
             seen.add((o["kind"], o["guid"]))
-            rows.append({"key": key, "kind": o["kind"], "name": _words(o["model"]), "parts": o["parts"], "dir": o["direction"]})
-    rows.sort(key=lambda r: (("door", "window", "thing").index(r["kind"]), r["name"].lower(), r["key"]))
+            rows.append({"key": key, "kind": o["kind"], "name": "Straight stairs, " + o["model"][len("staircasestraight"):] if o["kind"] == "stairs" else _words(o["model"]), "parts": o["parts"], "dir": o["direction"],
+                         **({"storeys": o["storeys"]} if o["kind"] == "stairs" else {})})
+    rows.sort(key=lambda r: (("stairs", "door", "window", "thing").index(r["kind"]), r["name"].lower(), r["key"]))
     return {"things": rows, "tested": THINGS_IN_GAME}
 
 
@@ -247,7 +248,7 @@ def lots_start(h, sc, qs):
         err = ""
     sizes = _lot_sizes(temps)
     cov = _lot_coverings(install)
-    return {"sizes": sizes, "tested": LOTS_IN_GAME, "rooms_tested": ROOMS_IN_GAME, "roofs_tested": ROOFS_IN_GAME, "upstairs_tested": UPSTAIRS_IN_GAME, "level_tested": LEVEL_GROUND_IN_GAME, "things_tested": THINGS_IN_GAME, "made": rows, "next": made.next_lot(), "plans": _lot_plans(h).list(),
+    return {"sizes": sizes, "tested": LOTS_IN_GAME, "rooms_tested": ROOMS_IN_GAME, "roofs_tested": ROOFS_IN_GAME, "upstairs_tested": UPSTAIRS_IN_GAME, "level_tested": LEVEL_GROUND_IN_GAME, "things_tested": THINGS_IN_GAME, "stairs_tested": STAIRS_IN_GAME, "made": rows, "next": made.next_lot(), "plans": _lot_plans(h).list(),
             "bin": os.path.isdir(made.lot_bin), "walls": cov["walls"], "floors": cov["floors"], "roofs": cov["roofs"],
             "wall": _lot_pick(cov["walls"], ROOM_WALL), "floor": _lot_pick(cov["floors"], ROOM_FLOOR), "roof": _lot_pick(cov["roofs"], ROOF_COVERING),
             **({"made_error": err} if err else {})}
@@ -257,7 +258,7 @@ def _lot_build(h, sc, body, doing, for_game=False):
     """(the lot, its template's parts, MadeFolder) or {"error"}. for_game: it's going into a game, so a lot on ground
     that needed levelling is refused until LEVEL_GROUND_IN_GAME; otherwise the lot says so in "uneven"."""
     import dbpf
-    from studio import lots
+    from studio import lots, lotthings
     from studio import lotwalls
     kind, w, d, name, desc, room = _lot_ask(body)
     try:
@@ -304,12 +305,18 @@ def _lot_build(h, sc, body, doing, for_game=False):
                 return {"error": "Couldn't %s: two floors are on one tile." % doing}
             walls = [((x[0], x[1]), (x[2], x[3]), x[4], x[5], lev(x, 6)) for x in plan["walls"]]
             floors = {(x[0], x[1], lev(x, 3)): x[2] for x in plan["floors"]}
+            offered = _lot_offers(install) if plan.get("things") else {}
+            stairs = [x for x in plan.get("things", []) if offered.get(x[0], {}).get("kind") == "stairs"]
+            if stairs and for_game and not STAIRS_IN_GAME:
+                return {"error": "Couldn't %s: lots with stairs go in the game only after they've been tested in it." % doing}
+            for x in stairs:   # (8.44: the floor above is left open over the steps, as the game leaves it)
+                for at in lotthings.stair_spots(x[1], x[2], x[3])["hole"]:
+                    floors.pop(at + (1,), None)
             lot = lotwalls.built_lot(parts, name, desc, walls, floors, [((x[0], x[1]), (x[2], x[3]), x[4], lev(x, 5)) for x in roofs],
                                      int(roof, 16) if roofs and roof else 0, level=True)
             lot["uneven"] = uneven
             if plan.get("things"):   # (stage 4: copied from the game's own bin lots, lotthings.place_things)
-                from studio import lotthings
-                offered, sources, want = _lot_offers(install), {}, []
+                sources, want = {}, []
                 for x in plan["things"]:
                     o = offered.get(x[0])
                     if not o:

@@ -1916,7 +1916,7 @@
       storey(1); drag([11.5, 11.5], [12.5, 12.5]);
       eq([S.level, S.segs.size, S.tiles.size, S.up[0].tiles.size], [1, 8, 4, 12], "a 2 by 2 room upstairs, over the room below");
       ok(/^2 storeys, 2 rooms, /.test(q("#lmBuilt").textContent), "the lot so far counts both storeys");
-      eq(q("#lmWalk").textContent, "2 rooms have no door yet, and upstairs has no stairs yet. Add doors with Things, and stairs in the game's Build mode.", "the walk check: no doors or stairs yet");
+      eq(q("#lmWalk").textContent, "2 rooms have no door yet, and upstairs has no stairs yet. Add doors with Things, and stairs with Things, or in the game's Build mode.", "the walk check: no doors or stairs yet");
       const out = StudioLots.planOut();
       eq([out.walls.filter(w => w.length === 7 && w[6] === 1).length, out.floors.filter(f => f.length === 4 && f[3] === 1).length], [8, 4], "upstairs sent with a last 1");
       tool("roof"); drag([11.5, 11.5], [12.5, 12.5]);
@@ -2826,6 +2826,40 @@
         ok(/across a wall/.test(note()) && L.things.length === 1, "a sofa across the wall is refused: " + note());
         click(22.5, 13.5);
         eq(L.things.length, 2, "and one clear of it goes down");
+      });
+      await lmClose();
+    });
+    await check("8.44: stairs go on the ground floor, up to a floor upstairs, and open the floor over them", async () => {
+      const line = [[0, 0, 0], [-1, 0, 0], [1, 0, 0], [2, 0, 0], [3, 0, 0], [1, 0, 1], [2, 0, 1], [3, 0, 1], [4, 0, 1]];
+      const offer = {tested: true, things: [{key: "Base/00000011/210", kind: "stairs", name: "Straight stairs, quaint", parts: line.map(p => p.slice(0, 2)), storeys: line.map(p => p[2]), dir: 4},
+                                            {key: "Base/00000001/40", kind: "thing", name: "Fridge cheap"}, {key: "Base/00000001/20", kind: "door", name: "Door value"}]};
+      await lmWith({"/api/studio/lots/things.json": () => offer}, async () => {
+        const {L, drag, click, tool, pick, note} = await lmOpen();
+        L.ground = new Set();
+        const storey = n => qa("#studioLots [data-lm-level]").find(b => +b.dataset.lmLevel === n).click();
+        tool("room"); drag([8.5, 4.5], [17.5, 13.5]);
+        tool("things"); await until(() => q("#lmThing"), "the things list");
+        eq(q("#lmThing").value, "Base/00000001/20", "a door is still the first one chosen");
+        eq(q("#lmThing optgroup").label, "Stairs", "stairs have a group of their own");
+        pick("Base/00000011/210"); L.thingDir = 0; click(12.5, 7.5);
+        ok(/need a floor upstairs/.test(note()) && !L.things.length, "no floor upstairs yet: " + note());
+        storey(1); tool("room"); drag([8.5, 4.5], [17.5, 13.5]);
+        const before = StudioLots.price();
+        tool("things"); await until(() => q("#lmThing"), "the things list upstairs"); pick("Base/00000011/210"); click(12.5, 7.5);
+        ok(/Choose Ground floor first/.test(note()) && !L.things.length, "not from upstairs: " + note());
+        storey(0); tool("things"); await until(() => q("#lmThing"), "the things list again"); L.thingDir = 0;
+        click(12.5, 11.5);
+        ok(!L.things.length, "not through the wall in front");
+        click(12.5, 7.5);
+        eq([L.things.length, StudioLots.thingTiles(L.things[0])], [1, [[12, 7], [12, 6], [12, 8], [12, 9], [12, 10]]], "five tiles on the ground floor, climbing to the street: " + note());
+        eq(q("#lmWalk").textContent, "1 room has no door yet. Add doors with Things.", "stairs reach the upstairs room, but the house still needs a door");
+        ok(StudioLots.price() <= before, "the floor over the steps isn't paid for");
+        eq(StudioLots.planOut().things, [["Base/00000011/210", L.d - 1 - 7, L.w - 1 - 12, 0, 0]], "sent as any thing");
+        storey(1); tool("things"); await until(() => q("#lmThing"), "the things list upstairs again"); pick("Base/00000001/40");
+        click(12.5, 9.5); click(12.5, 11.5);
+        ok(L.things.length === 1 && /already on that tile/.test(note()), "nothing goes over the steps or where they arrive: " + note());
+        L.up[1].tiles.delete("12,11");
+        ok(StudioLots.roomChecks().includes("The stairs have no floor upstairs to arrive on."), "and it's said if that floor goes: " + StudioLots.roomChecks().join(" "));
       });
       await lmClose();
     });
