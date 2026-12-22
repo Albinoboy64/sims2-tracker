@@ -50,7 +50,20 @@ def recolours_in_game(h, sc, hood_key):
     out = [{"file": r["file"], "what": r.get("what"), "made": r.get("made"), "state": r["state"], "kind": r["kind"], "pack": _made_switched_on(r)}
            for r in m["made"] if r.get("kind") in MADE_KINDS and r.get("place", "downloads") == "downloads" and not r.get("undone")
            and (r["state"] != "pending" or os.path.isfile(os.path.join(made.folder, r["file"])))]
+    for r in out:
+        if r["kind"] in ("table", "decor") and not _made_clickable(os.path.join(made.folder, r["file"])):
+            r["old"] = True
     return {"recolours": out}
+
+
+def _made_clickable(path):
+    """(8.47) lotmade.clickable of a made file; True when it can't be read, as that's said elsewhere."""
+    import dbpf
+    from studio import lotmade
+    try:
+        return lotmade.clickable(dbpf.Package(path))
+    except (OSError, ValueError, dbpf.Damaged):
+        return True
 
 
 def _eye_family(made, file, part="XTOL"):
@@ -131,11 +144,11 @@ OVERLAY_KINDS = ("makeup", "eyes")   # (the kinds studio/makeup.py makes: make-u
 COVERINGS_IN_GAME = True   # (Phase 6 extra: walls and floors; switched on in 8.04 after Phase 6's Sitting 1 on the
 #                            Legacy copy, 16 Dec 2026: listed in Build mode with name and price, drawn evenly, kept
 #                            after save and reload, and after Undo the game's own covering in their place)
-OUTDOORS_IN_GAME = False   # (8.47: roof coverings, fences and ground paints, on after a sitting; cc_check.AWAITING_GAME_TEST holds them too)
+OUTDOORS_IN_GAME = True   # (8.47: roof coverings, fences and ground paints: on since the 22 Dec 2026 sittings, each seen on a lot)
 OUTDOORS = {"roof": "roof covering", "fence": "fence", "terrain": "ground paint"}   # (coverings.kind_of, in words)
 COVER_KEY = re.compile(r"[0-9a-f]{8}")   # (a game wall or floor to start from: its catalogue GUID)
-MOVING_IN_GAME = False   # (8.47: a video in a painting, on after a sitting)
-PETS_IN_GAME = False   # (8.47: dogs' and cats' coat colours, on after a sitting; cc_check.AWAITING_OVERLAYS holds them too)
+MOVING_IN_GAME = True   # (8.47: a video in a painting: on since the 22 Dec 2026 sitting saw one hung and playing)
+PETS_IN_GAME = True   # (8.47: dogs' and cats' coat colours: on since the 22 Dec 2026 sitting saw both in Create-a-Pet)
 FURNITURE_IN_GAME = True   # (furniture colours: their in-game test passed on 12 Dec 2026, a checked club sofa in Buy mode)
 MAKEUP_IN_GAME = True      # (stage 2: make-up, brows and facial hair passed their in-game test on 12 Dec 2026, listed in
 #                            Create-a-Sim and drawn right; switched on at the owner's yes)

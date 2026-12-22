@@ -55,7 +55,7 @@ NOT_YET = {T["LIFO"]}   # (mesh nodes and models are made only in the one layout
 # (Phase 4b: glasses and jewellery, XMOL, passed theirs on 16 Dec 2026: listed in Create-a-Sim and worn right)
 # (Phase 4b group 3: skin tones, SKIN, wait for theirs: listed in Create-a-Sim at every age, a baby inheriting one)
 # (Phase 6: walls and floors, COVER, wait for theirs: listed in Build mode, priced, drawn, picture made, Legacy copy)
-AWAITING_GAME_TEST = {T["FACE"], T["ROOF"], T["GROUND"], T["FENCE"]}   # (8.47: roof coverings, ground paints and fences wait for their sitting)
+AWAITING_GAME_TEST = {T["FACE"]}
 #   (OBJD out in 8.23: made tables passed the 19 Dec night sitting; made decor
 #   followed in 8.24 by its own switch, studio_server.DECOR_IN_GAME. SKIN out in 8.11: made skin tones passed the 17-18 Dec sittings; COVER out in 8.04: walls and floors
 #   passed Phase 6's Sitting 1; XMOL out in 8.06: glasses and jewellery passed Sitting A and the short sitting;
@@ -66,7 +66,7 @@ WAITING_WHAT = {T["XMOL"]: "a colour of glasses or jewellery", T["SKIN"]: "a ski
 # overlay kinds (MAKEUP_KINDS' "what", to the refusal's reason) the checker reads strictly but MadeFolder.save still
 # refuses (eye colours, genes passed on to children, were held here until their game test and the owner's yes to
 # rule C, both on 12 Dec 2026)
-AWAITING_OVERLAYS = {"pet coat": "pet coats go into the game only after they've been tested in it"}   # (8.47: until a sitting has seen one on a pet)
+AWAITING_OVERLAYS = {}   # (8.47: pet coats came out after the 22 Dec 2026 sitting)
 BEHAVIOUR = set(ccscan.BEHAVIOUR) - {T["STR#"]}
 WATCHED = MADE | NOT_YET | {T["OBJD"], T["DIR"], T["COLL"], T["IMG"]}   # kinds whose keys a World keeps (0.77: the game's
 # catalogue collections, which a catalogue entry names but the tracker never makes; stage 2: the game's catalogue

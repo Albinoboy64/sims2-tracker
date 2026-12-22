@@ -114,5 +114,15 @@ class MadeThings(helpers.TempCase):
                 self.assertIn("isn't in your game's own lots", studio.lots_check(h, sc, ask)["error"], "changed since: not offered any more")
 
 
+class Clickable(unittest.TestCase):
+    def test_one_made_before_the_click_shape_is_told_apart(self):
+        """(8.47) the game finds a thing under the pointer by its mesh's own shape: without one it's never clicked, moved or sold."""
+        from studio import dbpf_write as w
+        g = {"name": "top", "pos": [(0, 0, 0), (1, 0, 0), (0, 1, 0)], "norm": [(0, 0, 1)] * 3, "uv": [(0, 0)] * 3, "faces": [0, 1, 2]}
+        for click in (True, False):
+            pk = dbpf.Package("", w.package_bytes([w.mesh("s2t_test_tslocator", [g], click=click)]))
+            self.assertEqual(lotmade.clickable(pk), click)
+
+
 if __name__ == "__main__":
     unittest.main()

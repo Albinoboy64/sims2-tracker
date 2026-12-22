@@ -1,7 +1,7 @@
 # Sims 2 Tracker Studio's server: new shapes of the game's clothes, hair, glasses and jewellery (8.47, OUTSTANDING 16 and 17; studio/reshape.py).
 # One of the files studio/studio_server.py runs into its own namespace, in the order of SERVER_PARTS.
 
-SHAPES_IN_GAME = False   # (on after a sitting has seen each kind worn)
+SHAPES_IN_GAME = True   # (on since the 22 Dec 2026 sitting: a dress, a top, hair and glasses worn in Create-a-Sim)
 SHAPE_KINDS = ("clothes", "hair", "accessories")
 SHAPE_SKIN = (214, 170, 140)
 

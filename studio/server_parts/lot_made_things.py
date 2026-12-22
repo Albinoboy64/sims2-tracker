@@ -1,7 +1,7 @@
 # Sims 2 Tracker Studio's server: tables and decor the player made, on the Lot maker's lots (8.47, OUTSTANDING 15; studio/lotmade.py).
 # One of the files studio/studio_server.py runs into its own namespace, in the order of SERVER_PARTS.
 
-MADE_THINGS_ON_LOTS = False   # (on after a sitting has seen one on a placed, played and saved lot)
+MADE_THINGS_ON_LOTS = True   # (on since the 22 Dec 2026 sitting: ten on one lot, clicked, moved, sat on, saved and reopened)
 _LOT_MADE_SOURCES = {}
 
 
@@ -42,7 +42,10 @@ def _lot_made_things(install, made, offered):
                 raw = f.read()
             if hashlib.sha256(raw).hexdigest() != r.get("sha256"):
                 continue
-            got = lotmade.read(dbpf.Package("", raw))
+            pk = dbpf.Package("", raw)
+            if not lotmade.clickable(pk):   # (made before 8.47: no one could click it on the lot)
+                continue
+            got = lotmade.read(pk)
         except (OSError, ValueError, KeyError, struct.error, dbpf.Damaged) as e:
             log.info("Studio: %s couldn't be read for the Lot maker: %s", r.get("file"), e)
             continue

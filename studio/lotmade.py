@@ -48,6 +48,15 @@ def read(package):
             "model": models.pop(), "materials": materials, "objects": {_blank(x): measured.guid_of(x) for x in objds}}
 
 
+def clickable(package):
+    """(8.47) Whether a made table, decor or piece of furniture has the shape the game finds things under the pointer by: those made before
+    8.47 have none, so they can be placed but never clicked on, moved or sold."""
+    try:
+        return all(cc_check.read_rcol(package.data(e), e[0])["block"]["shape"] for e in package.of_type(cc_check.T["GMDC"]))
+    except (cc_check.Bad, ValueError):
+        return False
+
+
 def sources(objds):
     """[{an object record without what a copy changes: its GUID}] of the game objects made ones are copied from, [(group, record)] of the game's."""
     names = {k["source"] for k in measured.KINDS.values()}

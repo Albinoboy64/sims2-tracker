@@ -68,7 +68,8 @@ MANSARDS_IN_GAME = True
 # times as many, spiral stairs among them. Switched on after the 22 Dec 2026 sitting: a house of 28 of them loaded, was used and
 # saved, and Sims went up and down two spirals and two sweeping staircases, saved and reopened on the steps of each kind.
 NEWEST_THINGS_IN_GAME = True
-BUILT_STAIRS_IN_GAME = False   # (8.47: stairs built step by step, lotflights: on after a sitting has seen a Sim climb them)
+BUILT_STAIRS_IN_GAME = True   # (8.47: stairs built step by step, lotflights: on since the 22 Dec 2026 sitting: a Sim went up two flights and back,
+                              # saved and reopened)
      # (stage 3: the builder's plan, at most a 6 x 6 lot's worth)   # ("Paste" Paint and "Snow-Blind White" Carpet, both base game)
 
 
@@ -253,7 +254,8 @@ def _table_source(planner, install):
     return src
 
 
-FURNITURE_SIZES_IN_GAME = False   # (8.47: dining tables, a desk, chairs, sofas and a bookcase from sizes, on after a sitting; studio/madeshapes.py)
+FURNITURE_SIZES_IN_GAME = True   # (8.47: dining tables, a desk, chairs, sofas and a bookcase from sizes, studio/madeshapes.py: on since the 22 Dec
+                                 # 2026 sitting: a Sim sat on the sofa and used the bookcase; the desk and dining table were placed, not used)
 
 
 def _table_asked(body):
