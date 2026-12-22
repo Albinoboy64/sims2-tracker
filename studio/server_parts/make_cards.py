@@ -4,17 +4,13 @@
 
 CARD_SIZE = 64            # the texture's level nearest this many pixels across
 CARD_KEPT = 1500          # pictures kept in memory a planner (the game's clothes and hair are about 1,300)
-CARD_KINDS = ("hair", "clothes", "walls")   # (their textures are the item; other kinds' cards show their names and colours)
 
 
 def make_card(h, sc, qs):
     """{"png": data URL} of the item's first texture, small; {"png": ""} when it has none to show; {"error"}."""
     from studio import recolour
     kind, key = qs.get("kind", [""])[0], qs.get("key", [""])[0]
-    if kind not in MAKE_KINDS or not (COVER_KEY if kind == "walls" else PART_KEY).fullmatch(key or ""):
-        raise Bad("bad request")
-    if kind not in CARD_KINDS:
-        return {"png": ""}
+    kind, key = _make_args({"kind": kind, "key": key})
     got = _make_ready(h, sc, qs.get("hood", [""])[0], "show it")
     if isinstance(got, dict):
         return got
@@ -33,6 +29,8 @@ def make_card(h, sc, qs):
             pic = src.texture(coverings._start(src, key)[2], CARD_SIZE)
         except coverings.CoveringError:
             pic = None
+    elif kind not in ("hair", "clothes"):   # (8.45: every other kind too)
+        pic = _card_texture(planner, install, kind, key)
     else:
         src = _recolour_source(planner, install)
         try:
@@ -48,3 +46,52 @@ def make_card(h, sc, qs):
         while len(cards) > CARD_KEPT:
             cards.pop(next(iter(cards)))
     return {"png": png}
+
+
+def _card_texture(planner, install, kind, key):
+    """(width, height, RGBA) of the texture that shows best what a piece of make-up, an eye colour, glasses, jewellery, furniture, a skin
+    tone or a hairstyle is, or None. Make-up is drawn on a whole face's picture, so only the part with something on it is shown."""
+    from studio import accessories, furniture, hairstyles, makeup, recolour, skins
+    try:
+        if kind in OVERLAY_KINDS:
+            src = _makeup_source(planner, install)
+            return _cropped(src.texture(makeup.plan(src, key)["texture"], 256))
+        if kind == "accessories":
+            src = _accessory_source(planner, install)
+            mats = accessories.plan(src, key)["materials"]
+            return src.texture(next(t for _, (_, names, paint_it) in sorted(mats.items()) if paint_it for t in names), CARD_SIZE)
+        if kind == "furniture":
+            src = _furniture_source(planner, install)
+            return next((p for p in (src.texture(q["texture"], CARD_SIZE) for q in furniture.plan(src, key)["parts"]) if p), None)
+        if kind == "skins":
+            src = _skin_source(planner, install)
+            return src.texture(skins.plan(src, key)["face"], CARD_SIZE)
+        if kind == "hairstyles":
+            src = _hair_source(planner, install)
+            part = hairstyles.colours(src, key, hairstyles.chain(src, key))[0][0]
+            src = _recolour_source(planner, install)
+            return next((p for p in (src.texture(n, CARD_SIZE) for n in recolour.plan(src, part)["textures"]) if p), None)
+    except (makeup.MakeupError, accessories.AccessoryError, furniture.FurnitureError, skins.SkinError, hairstyles.HairstyleError, recolour.RecolourError,
+            StopIteration, LookupError):
+        pass
+    return None
+
+
+def _cropped(pic):
+    """A picture cut to the square round what shows in it, at most CARD_SIZE across, on a light skin-like ground."""
+    if not pic:
+        return None
+    w, h, px = pic
+    on = [(i % w, i // w) for i in range(w * h) if px[4 * i + 3] > 24]
+    if not on:
+        return None
+    x0, x1, y0, y1 = min(x for x, _ in on), max(x for x, _ in on) + 1, min(y for _, y in on), max(y for _, y in on) + 1
+    side = min(max(x1 - x0, y1 - y0) + 4, w, h)
+    x0, y0 = max(0, min(w - side, (x0 + x1 - side) // 2)), max(0, min(h - side, (y0 + y1 - side) // 2))
+    n, out = min(side, CARD_SIZE), bytearray()
+    for j in range(n):
+        for i in range(n):
+            o = 4 * ((y0 + j * side // n) * w + x0 + i * side // n)
+            a = px[o + 3]
+            out += bytes((px[o + c] * a + g * (255 - a)) // 255 for c, g in enumerate((236, 205, 184))) + b"\xff"
+    return n, n, bytes(out)

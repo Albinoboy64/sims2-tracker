@@ -39,7 +39,7 @@ could be started now).
 | 18 | **More furniture from sizes:** shelves, counters, beds, wardrobes, sofas | Work and game tests |
 | 19 | **Roof coverings, fences and terrain paints** | Work and game tests |
 | 20 | **Pet coats** | Research |
-| 23 | **Pictures on every card** and **Hold to compare** for every kind. Pictures are only for hair and clothes; comparing also covers furniture | Work |
+| 23 | **Hold to compare** for every kind. It covers hair, clothes and furniture | Work |
 | 24 | **Poses and dances the game itself can play** | You: it needs game code, which your safety rules forbid |
 
 ## 4. Not built: photo Sims

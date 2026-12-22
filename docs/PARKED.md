@@ -15,6 +15,7 @@ Everything waiting here went out in 7.84 to 8.44 (22 Dec 2026).
 - Lot maker: things are listed by their Buy mode names, groups and prices.
 - Videos: play a clip slower or faster, show two clips side by side or one small in a corner, and change the volume within a clip or a song.
 - Videos: find a song's beat and put the cuts on it, and move several clips, titles or sounds together.
+- Make for the game: every card has a picture now, not only hair and clothes.
 - Lot maker: windows and doors upstairs can go where there's a floor on only one side of the wall, as in the game's own houses.
 
 ## Built 22 Dec 2026, waiting for something from the owner
