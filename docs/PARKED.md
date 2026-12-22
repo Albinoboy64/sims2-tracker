@@ -527,7 +527,7 @@ on its own. The medium ones were fixed then.
   built before the save locks; far offsets in a saved Sim are flattened when it has no LOD15 head;
   `coverings.free_name` doesn't step past a catalogue instance; `skins._made` has no lock.
 - **Lots, sharing and online:** `building.tiles_of` is slow on a huge OpenStreetMap building before the size check;
-  things aren't held to every building rule (levelling, some checker gaps); `planread.LONGEST` is unused; the helper's
+  things aren't held to every building rule (levelling, some checker gaps); the helper's
   cancel can race its finish; `check_built` can leave stray graph nodes; a shared file's `kept.json` entries and its
   `.webm` header aren't checked.
 - **Studio page:** several dialogs' Save can be pressed twice (scene Save and Save as new, pose Save, MTS Install sets
