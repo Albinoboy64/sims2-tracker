@@ -187,6 +187,22 @@ class SavedSimTests(unittest.TestCase):
             self.assertEqual(sorted(r["group"] == 0xFFFFFFFF for r in rep.resources), [False] * 7 + [True] * 7)
             self.assertEqual(len({r["group"] for r in rep.resources}), 2)
 
+    def test_a_build_kept_in_the_game(self):
+        """(8.47) a photo Sim's fit or fat build as their description's fitness, once switched on; never for a child, nor any other number."""
+        from unittest import mock
+        fitness = lambda got: next(ss.props(p.data(e))["fitness"] for p in [dbpf.Package("x", raw=got["raw"])] for e in p.entries if e[0] == ss.T_AGED)
+        with mock.patch.object(cc, "BODY_SHAPES", False):
+            self.assertEqual(fitness(_build("Adult", "f", 2, body="fat")), 0)
+        with mock.patch.object(cc, "BODY_SHAPES", True):
+            for body, want in (("fat", 1), ("fit", 2), ("", 0)):
+                got = _build("Adult", "f", 2, body=body)
+                self.assertEqual(fitness(got), want)
+                self.assertTrue(cc.check_saved_sim(got["raw"], world_for([got["raw"]])).ok)
+            self.assertEqual(fitness(_build("Child", "f", 2, body="fat")), 0)
+            fat = _build("Adult", "f", 2, body="fat")
+        with mock.patch.object(cc, "BODY_SHAPES", False):
+            self.refused(fat["raw"], "settings the game's own Sims don't", world_for([fat["raw"]]))
+
     def test_own_group_for_the_sim_bin_picture(self):
         """(research r74, OWN_GROUP_IN_GAME, on since the 18 Dec sitting) the Sim Bin keys a saved Sim's picture on
         its group, and the game numbers FFFFFFFF saved Sims by load order, so Sims took each other's pictures. With the

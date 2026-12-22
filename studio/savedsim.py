@@ -681,6 +681,11 @@ def file_stem(name, sha256=None):
     return "Sims 2 Tracker " + (clean or "photo Sim") + tag
 
 
+# (8.47) a photo Sim's build in their description's "fitness", as the game's own Sims have it (Carlos Contender, heavy, has 1; the game's bare
+# skin parts are 1 for the soft body and 2 for the toned one)
+BODIES = {"fat": 1, "fit": 2}
+
+
 def make(planner, install, spec, photo_names, age=None, extra_families=None, skin_tone=None, any_maker=False, own_hair=None):
     """A photo Sim (studio_server's spec) as a saved Sim package: {"raw": bytes, "file": stem, "age", "held": how many
     face values were brought within -1..1 or the dead zone, "kept_clothes": True if their chosen clothes weren't made
@@ -691,6 +696,7 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
     skincolor, the skin part's and face material's tone; any_maker: it may be anyone's from Downloads. own_hair (8.44):
     a custom hair colour's GUID, worn if the Sim's style comes in it for this age ("own_hair" in the answer says so).
     An eye layer in extra_families is their eye colour, by its family. Raises Cannot."""
+    from studio import cc_check
     age = age if age in AGES else spec.get("age") if spec.get("age") in AGES else "Adult"
     flag, stage = AGES[age]
     sex = spec["sex"]
@@ -773,6 +779,8 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
                "listcnt": (U32, len(out_wear))}
     if skin_tone:
         changes["skincolor"] = (STR, skin_tone)
+    if cc_check.BODY_SHAPES and spec.get("body") in BODIES and stage in (2, 3, 4):   # (8.47)
+        changes["fitness"] = (U32, BODIES[spec["body"]])
     for k, (key, _) in enumerate(out_wear):
         changes["le%d_0" % k] = (U32, 3 + k)
         changes["lk%d" % k] = (STR, str(key))

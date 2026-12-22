@@ -1875,6 +1875,7 @@ MADE_DIR = "Sims 2 Tracker made"
 # stay grey. Its own switch: there's no hair in a colour of its own on this PC to try it with.
 CUSTOM_LOOKS = True
 CUSTOM_HAIR = False
+BODY_SHAPES = False   # (8.47: a fit or fat build in a teen's to an elder's description, savedsim.BODIES; on after a sitting has seen it)
 CUSTOM_LAYER = re.compile(r"##0x(?!ffffffff!)[0-9a-f]{8}![!#-;=?-{}~]{1,120}")   # (printable, no spaces, quotes, < > or |)
 
 
@@ -1984,8 +1985,9 @@ def _check_saved_sim(raw, world, rep):
     stage = SAVED_STAGES.get(a["age"]) if type(a["age"]) is int else None
     if stage is None or a["gender"] not in (1, 2) or type(a["gender"]) is not int:
         raise Bad("The Sim's description is for an age or sex Studio doesn't make.")
+    build = a["fitness"] if BODY_SHAPES and type(a["fitness"]) is int and a["fitness"] in (1, 2) and stage in (2, 3, 4) else 0
     if (a["species"], a["activecat"], a["fitness"], a["validparts"], a["skeletonkeyidx"], a["creatorid"]) != \
-            (1, 1, 0, 65535, 2, "00000000-0000-0000-0000-000000000000") or any(type(a[k]) is not int for k in ("species", "activecat", "fitness", "validparts", "skeletonkeyidx")):
+            (1, 1, build, 65535, 2, "00000000-0000-0000-0000-000000000000") or any(type(a[k]) is not int for k in ("species", "activecat", "fitness", "validparts", "skeletonkeyidx")):
         raise Bad("The Sim's description has settings the game's own Sims don't.")
     if type(a["stretch"]) is not float or abs(a["stretch"] - (0.94 if stage == 2 else 1.0)) > 1e-6:
         raise Bad("The Sim's description has a height the game doesn't give that age.")
