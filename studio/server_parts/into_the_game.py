@@ -417,7 +417,8 @@ def _made_tone(planner, spec, downloads=None):
 def _custom_looks(planner, spec, stage):
     """(8.44, cc_check.CUSTOM_LOOKS) What of a photo Sim's custom colours and make-up Put in the game can write, at this
     life stage: (the spec with only those left on it, {texture layer: its family}). Each is found in the 3D index as
-    Studio draws it; one that has gone, isn't made for this age or sex, or whose texture names no group (so it couldn't
+    Studio draws it; one that has gone, isn't made for this age, sex, hair colour or skin tone (the game takes those off
+    again when it loads the Sim: Legacy copy, 22 Dec 2026), or whose texture names no group (so it couldn't
     be told from another file's) is left off, and the game's own beside it is worn."""
     from studio import cc_check
     out = {k: v for k, v in spec.items() if k not in ("skin", "eyeg", "cmk", "hairg")}   # (the skin: _made_tone's, not a layer here)
@@ -425,9 +426,9 @@ def _custom_looks(planner, spec, stage):
         return out, {}
     if spec.get("hairg") and cc_check.CUSTOM_HAIR:
         out["hairg"] = spec["hairg"]
-    found, layers = {}, {}
+    found, layers, worn = {}, {}, _worn_tones({k: v for k, v in spec.items() if k != "hairg" or "hairg" in out}, stage)
     for kind, fam in [("eye", spec.get("eyeg"))] + sorted((spec.get("cmk") or {}).items()):
-        got = planner.overlay_layer(fam, stage, spec["sex"]) if fam else None
+        got = planner.overlay_layer(fam, stage, spec["sex"], only=True, **worn) if fam else None
         if not got or not cc_check.CUSTOM_LAYER.fullmatch(got[0]) or (got[1] == "eye") != (kind == "eye") \
                 or kind in ("beard", "stubble") and (spec["sex"] != "m" or stage not in (3, 4)):
             continue
@@ -473,7 +474,7 @@ def photo_sim_into_game(h, sc, body):
     spec, custom = _custom_looks(planner, spec, stage)
     if spec.get("skin") is None and asked.get("skin"):
         spec = dict(spec, skin=asked["skin"])   # (_made_tone reads it; photo_names below doesn't)
-    drawn = lambda sp, at: _photo_names({k: v for k, v in sp.items() if k != "skin"}, at, planner if custom else None)   # noqa: E731
+    drawn = lambda sp, at: _photo_names({k: v for k, v in sp.items() if k != "skin"}, at, *((planner, _worn_tones(dict(sp, skin=asked.get("skin")), at)) if custom else (None,)))   # noqa: E731
     names, extra, made_now = (drawn, dict(custom), None) if custom else (_photo_names, {}, None)
 
     def failed(msg):

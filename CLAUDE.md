@@ -117,8 +117,8 @@ heading.
   `Downloads\Sims 2 Tracker made`; any other custom layer is still refused. A skin tone made in Studio (17 Dec
   2026, written only with `studio_server.MADE_TONE_IN_GAME` on, on since 18 Dec after its Legacy test): the AGED's skincolor, the skin
   part's and face material's tone may be its family, and the skin layer then must be its face texture in a file in
-  `Downloads\Sims 2 Tracker made`; its bare-skin parts are linked, never copied. Downloads tones still go in as the
-  nearest game tone.
+  `Downloads\Sims 2 Tracker made`; its bare-skin parts are linked, never copied. Other custom layers and Downloads tones:
+  see Custom looks below.
 - **Songs** (0.76): the player's own MP3 or WAV into a station's folder in the game's `Music` folder, through
   `MadeFolder.save_song` only, checked by `studio/gamemusic.check_song` before and after writing (MP3 or 16-bit WAV
   at 44.1 kHz, like the game's own), with the same record and Undo. Never into a folder the game didn't make.
@@ -178,11 +178,13 @@ heading.
 - **Stairs** (8.44, `studio/lotthings.py`): the game's own straight staircase, copied whole like any thing from a shipped
   bin lot: nine parts, five on the ground floor and four upstairs, where the floor is left open over three tiles
   (`stair_spots`; the server drops those tiles, the plan keeps them). The checker reads it on its own terms
-  (`_stairs_right`). Into the game only while `STAIRS_IN_GAME` is on (off until its sitting).
+  (`_stairs_right`). Into the game while `STAIRS_IN_GAME` is on (on since its Legacy test, 22 Dec
+  2026).
 - **Custom looks on photo Sims** (8.44, the owner's yes on 22 Dec 2026 to OUTSTANDING item 25): with
   `cc_check.CUSTOM_LOOKS` on, a saved Sim may wear a face layer or skin tone from Downloads, only when that very
-  texture (type, group and both IDs) is there; `CUSTOM_HAIR` is its own switch. Both off until their sitting: until
-  then the Saved Sims rule above stands as it is.
+  texture (type, group and both IDs) is there. An overlay made for a hair colour or skin tone goes in only on a Sim who
+  has it: the game takes any other off again as it loads the Sim. On since its Legacy test (22 Dec 2026).
+  `CUSTOM_HAIR` is its own switch, off until there's custom hair to test with.
 - **Which way round a lot is** (Phase 6 stage 3, from the game's own files): every lot template's street floors are
   its tiles x 0 to 9 across the whole of y, so a lot runs back from the street along its arrays' first axis, and a
   template named `WxD` is D tiles along the street and W back. The Lot maker's plan and bin picture are the lot from

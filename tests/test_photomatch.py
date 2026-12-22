@@ -73,6 +73,20 @@ class Index(unittest.TestCase):
             self.assertIsNone(p.skin_face("00000002-0000-0000-0000-000000000000", 3, "f"), "the game's tones are named as before")
             self.assertEqual(p.overlay_layer(LIP, 3, "f"), ("##0x1c050000!mylip", "lipstick", 90))
             self.assertIsNone(p.overlay_layer("71111111-2222-4333-8444-555555555555"))
+            # (8.44) one made for a hair colour or skin tone: the Sim's own first, any other only when `only` isn't asked
+            tone = "0000000%d-0000-0000-0000-000000000000"
+            brow = next(v for v in ov.values() if v[3] == "brows")
+            was, brow[8:] = brow[8:], [tone % 2, tone % 0]
+            self.assertTrue(p.overlay_layer(BROW, 3, "f", hair=tone % 1))
+            self.assertIsNone(p.overlay_layer(BROW, 3, "f", hair=tone % 1, only=True))
+            self.assertTrue(p.overlay_layer(BROW, 3, "f", hair=tone % 2, only=True))
+            brow[8:] = [tone % 0, tone % 2]
+            self.assertIsNone(p.overlay_layer(BROW, 3, "f", hair=tone % 2, skin=LIP, only=True))
+            brow[8:] = [tone % 2, ""]
+            other = [ov["1c050000:00000100"][0], brow[1], BROW, "brows", 80, 255, 255, 0, tone % 1, ""]
+            ov["1c050000:00000100"], lip = other, ov["1c050000:00000100"]
+            self.assertEqual([p.overlay_layer(BROW, 3, "f", hair=tone % n)[0] for n in (1, 2)], ["##0x1c050000!mylip", "##0x1c050000!mybrow"])
+            ov["1c050000:00000100"], brow[8:] = lip, was
 
             # a photo Sim wearing them: each custom layer in the game's order, the game's values beside them unused
             spec = studio._photo_spec(dict(OLD, skin=SKIN, eyeg=EYE, cmk={"lipstick": LIP, "brows": BROW}))

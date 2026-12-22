@@ -100,7 +100,7 @@ BROW_STYLES = ["combed", "bushy", "tweased"]   # the game picks one at birth; it
 # The eye colours' face textures, by the colour's name in the game's catalog.
 EYE_TEX = {"Dark Brown": "dkbrown", "Dark Blue": "dkblue", "Alien": "alien", "Light Blue": "ltblue", "Green": "green", "Grey": "gray"}
 SKIN_NUM = {"Light": 1, "Medium": 2, "Medium-Dark": 3, "Tan": 3, "Dark": 4}   # "Tan": older tracker data
-INDEX_VERSION = 13   # 13: custom make-up overlays and skin faces, hair parts' flags, category, gender and colour (photo matching); 12: pets' coat pictures (du..., fu...); 11: bottoms (outfit 16), for the whole body; 10: custom hair found by its kind, materials by name; 9: each hair group's material; 8: the genetics colour catalog; 7: names by group, geometry nodes, all outfit materials; 6: custom content; 5: outfits
+INDEX_VERSION = 14   # 14: the skin tone a custom overlay is made for; 13: custom make-up overlays and skin faces, hair parts' flags, category, gender and colour (photo matching); 12: pets' coat pictures (du..., fu...); 11: bottoms (outfit 16), for the whole body; 10: custom hair found by its kind, materials by name; 9: each hair group's material; 8: the genetics colour catalog; 7: names by group, geometry nodes, all outfit materials; 6: custom content; 5: outfits
 BASES_VERSION = 1   # raise when FaceModel.basis changes: older saved bases are then made again
 AGE_BITS = {0: 1, 1: 2, 2: 4, 3: 8 | 64, 4: 16, 5: 32}   # catalog "age" flags: toddler, child, teen, adult (+young adult), elder, baby
 # Outfit categories: the catalog's "category" bits (everyday parts carry 1, 2 and 4) and the keys of a Sim's
@@ -212,7 +212,7 @@ def overlay_kind(sub, bin_):
 
 def _overlay_item(d):
     """A custom face overlay's record for the index: [name, package (filled in later), family, kind, layer, ages,
-    gender bits, flags, hairtone], or None when it isn't a Sim's make-up, brows, facial hair or eye colour."""
+    gender bits, flags, hairtone, skintone], or None when it isn't a Sim's make-up, brows, facial hair or eye colour."""
     from ts2gen.rig import read_props
     pr = read_props(d) if d else None
     if not pr or str(pr.get("type", "")).lower() != "textureoverlay" or _int_or(pr.get("species"), 1) != 1:
@@ -222,7 +222,7 @@ def _overlay_item(d):
     if not kind or not GUID_RE.fullmatch(fam):
         return None
     return [str(pr.get("name") or "")[:80], 0, fam, kind, _int_or(pr.get("layer")), _int_or(pr.get("age")), _int_or(pr.get("gender")),
-            _int_or(pr.get("flags")), str(pr.get("hairtone") or "").strip().lower()[:36]]
+            _int_or(pr.get("flags")), str(pr.get("hairtone") or "").strip().lower()[:36], str(pr.get("skintone") or "").strip().lower()[:36]]
 
 
 def genetics_catalog(idx=None):
@@ -5465,11 +5465,17 @@ class Planner:
                     return got
         return None
 
-    def overlay_layer(self, family, age=3, sex="f"):
+    def overlay_layer(self, family, age=3, sex="f", hair="", skin="", only=False):
         """(13) A custom face overlay's texture layer by its family GUID (make-up, brows, facial hair or an eye colour
-        from Downloads or made in Studio), for this age and sex: (layer name, kind, layer number), or None."""
+        from Downloads or made in Studio), for this age and sex: (layer name, kind, layer number), or None.
+        (8.44) An item can be made for one hair colour or skin tone (brows and beards come one to a hair colour): the one
+        for the Sim's own (hair, skin: their GUIDs) is picked first, and with `only` no other will do. The game takes one
+        that isn't theirs off again when the Sim is loaded (seen on the Legacy copy, 22 Dec 2026)."""
         bit = 8 if age == 3 else AGE_BITS.get(age, 8)
-        for k, v in sorted((self.install.idx.get("overlays") or {}).items()):
+        wrong = lambda v: sum(1 for n, mine in ((8, hair), (9, skin)) if len(v) > n and v[n].strip("0-") and v[n] != mine)   # noqa: E731
+        for k, v in sorted((self.install.idx.get("overlays") or {}).items(), key=lambda kv: (wrong(kv[1]), kv[0])):
+            if only and wrong(v):
+                break
             if len(v) > 7 and v[2] == family and (not v[5] or v[5] & bit) and (not v[6] or v[6] & GENDER_BITS[sex]):
                 got = self._part_layer("overlays", k)
                 if got:

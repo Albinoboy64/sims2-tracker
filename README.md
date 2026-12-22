@@ -1347,9 +1347,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   doors, windows, things and one upstairs go in the lot bin. Rooms go on ground that isn't too steep, at least 2 tiles from the lot's
   sides and back and a tile back from the street, as near as the game's own lots build walls. Gentle slopes are
   levelled under what you build, as Build mode levels them. One storey can go above
-  the ground floor, over its rooms and floors; foundations and stairs come
-  later, so for now an upstairs can only be reached once you add stairs in the
-  game. Room sizes printed on a floor plan are read with Windows' own text reading, which needs the English
+  the ground floor, over its rooms and floors, reached by the game's own straight
+  stairs (under Things); other kinds of stairs, foundations and a second storey up
+  come later. Seen from the neighbourhood, a made house can show as bare ground,
+  even after it's been played and saved; it's all there when you open the lot. Room sizes printed on a floor plan are read with Windows' own text reading, which needs the English
   language pack (installed with English Windows); without it, Find the scale asks for two clicks and a length.
   Floor plans, room scans and real buildings go in at a room size, 1.5 tiles a metre unless you pick another,
   because the game's own rooms are bigger than real ones. Room checks are warnings from the game's own houses.
@@ -1362,7 +1363,7 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   game's own measures (eaves, slope and ridge height), in Use in a scene too. In
   the game they show and hide as its own roofs do: from the floor above with walls
   up, or with the Roof tool, and not on the ground floor. The walk check
-  counts the Lot maker's own doors; stairs still go in with the game's Build mode.
+  counts the Lot maker's own doors and stairs.
   Doors, windows and things come from your game's own ready-made lots, and only
   from lots no newer than the lot being made. Doors, windows and things that take
   more than one tile (beds, sofas, bathtubs) are copied whole, every part. A bath
@@ -1430,8 +1431,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 - **Skin tones in Make for the game:** made tones go in the game and are
   listed under Custom Skins. A photo Sim in a made tone goes in wearing it, and
   a child made from two of them in Create-a-Sim wears it too; a baby born in
-  the game hasn't been tried yet. A photo Sim in a tone from your Downloads
-  folder wears the nearest of the game's own tones.
+  the game hasn't been tried yet. The same goes for a tone from your Downloads
+  folder.
 
 - **Sim Bin pictures of photo Sims put in before 8.13** may show another
   saved Sim's picture. Put the Sim in again to give them their own.
@@ -1467,11 +1468,12 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   white or grey you click evens the hair and eyes, not the skin (it made skin
   tones worse when measured).
 
-- **Custom colours on photo Sims put in the game:** a photo Sim with a custom
-  eye or hair colour, custom make-up, or a skin tone from your Downloads folder is
-  saved into the game's `SavedSims` folder with the game's nearest own colours and
-  without the custom make-up, until each has been tried in the game. A skin tone
-  made in Studio goes in as chosen. Studio draws them all as chosen.
+- **Custom colours on photo Sims put in the game:** custom eye colours, make-up,
+  eyebrows, facial hair and skin tones go in as chosen; a custom hair colour goes in
+  as the game's nearest until it has been tried in the game. Eyebrows, facial hair and
+  some blush are made for one hair colour or skin tone, and the game takes them off a
+  Sim who has another, so those are left off and Studio says so. If you take an item's
+  file out of Downloads, the Sim goes back to the game's own colours.
 
 - **Custom glasses and jewellery on photo Sims:** only the game's own are offered
   for now.

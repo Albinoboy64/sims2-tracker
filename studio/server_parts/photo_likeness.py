@@ -593,10 +593,20 @@ def _hair_shape(v):
     return [round(float(x), 4) for x in v]
 
 
-def _photo_names(spec, age, planner=None):
+def _worn_tones(spec, age):
+    """(8.44) {"hair", "skin"}: the GUIDs of a photo Sim's hair colour (grey on elders) and skin tone at a life stage,
+    for picking the custom brows, beard or blush made for them (overlay_layer)."""
+    from studio import savedsim
+    n = 5 if age == 4 else savedsim.HAIR_TONES.index(spec["hair"]) + 1 if spec.get("hair") in savedsim.HAIR_TONES else 0
+    game = "0000000%d-0000-0000-0000-000000000000"
+    return {"hair": (spec.get("hairg") if age != 4 else None) or game % n, "skin": spec.get("skin") or game % (spec.get("tone") or 0)}
+
+
+def _photo_names(spec, age, planner=None, worn=None):
     """The face's texture layers at a life stage (skin, eyes, brows), named as Babies' children's are. planner (phase
     2): to draw format 2's custom skin, eye colour, make-up, brows and facial hair, each found through the index;
-    any it can't find is drawn as the game's value beside it (the tone, eye and the game's make-up)."""
+    any it can't find is drawn as the game's value beside it (the tone, eye and the game's make-up). worn: _worn_tones,
+    when the spec doesn't say it all."""
     import face3d
     fp = face3d.HEAD_PFX[age] if age in (0, 1, 5) else face3d.HEAD_PFX[age] + spec["sex"]
     fp = "af" if fp == "tf" else fp   # (the game has no teen-girl skin: it uses the adult one)
@@ -608,14 +618,14 @@ def _photo_names(spec, age, planner=None):
     skin, eye = "%sface-s%d" % (fp, spec["tone"]), "uuface-eye-" + spec["eye"]
     brow = "uuface-brow%s-%s" % (spec["brow"], "grey" if age == 4 else spec["hair"])
     if planner is not None and spec.get("fmt") == PHOTO_FORMAT:
-        sex = spec["sex"]
+        sex, worn = spec["sex"], worn or _worn_tones(spec, age)
         skin = (planner.skin_face(spec["skin"], age, sex) if spec.get("skin") else None) or skin
         got = planner.overlay_layer(spec["eyeg"], age, sex) if spec.get("eyeg") else None
         eye = got[0] if got and got[1] == "eye" else eye
         cmk = spec.get("cmk") or {}
         kinds = {"blush", "eyeshadow", "eyeliner", "lipstick"}
         for kind, fam in cmk.items():
-            got = planner.overlay_layer(fam, age, sex) if age in (1, 2, 3, 4) else None
+            got = planner.overlay_layer(fam, age, sex, **worn) if age in (1, 2, 3, 4) else None
             if not got:
                 continue
             if kind == "brows":

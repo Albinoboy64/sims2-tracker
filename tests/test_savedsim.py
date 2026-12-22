@@ -447,10 +447,10 @@ class SavedSimTests(unittest.TestCase):
             return wld
         rep = cc.check_saved_sim(raw, world_with(os.path.join("Sims 2 Tracker made", "Sims 2 Tracker Face details Test.package")))
         self.assertTrue(rep.ok, rep.problems)
-        self.refused(raw, "isn't in a file the tracker made", world_with(os.path.join("Someone's CC", "details.package")))
-        self.refused(raw, "isn't in a file the tracker made", world_with(None))
         other = layer.replace("s2t_", "abc_")   # (anyone else's custom content: a layer the game's faces don't use)
         with mock.patch.object(cc, "CUSTOM_LOOKS", False):
+            self.refused(raw, "isn't in a file the tracker made", world_with(os.path.join("Someone's CC", "details.package")))
+            self.refused(raw, "isn't in a file the tracker made", world_with(None))
             self.refused(raw.replace(layer.encode(), other.encode()), None, world_with(os.path.join("Sims 2 Tracker made", "x.package")))
         # (8.44) with custom looks on: taken when that very texture is in Downloads, group and all, and counted
         with mock.patch.object(cc, "CUSTOM_LOOKS", True):
@@ -493,7 +493,7 @@ class SavedSimTests(unittest.TestCase):
         planner = FakePlanner("%08x:%08x" % hair[1:3], "f")
         planner.skin_face = lambda g, stage, sex: layer if g == guid else None
         with mock.patch.object(ss, "worn_part_props", lambda pl, r, cache: theirs.get(tuple(r))), \
-                mock.patch.object(ss, "made_tone_parts", lambda pl, g, cache: mine if g == guid else {}):
+                mock.patch.object(ss, "made_tone_parts", lambda pl, g, cache, any_maker=False: mine if g == guid else {}):
             got = ss.make(planner, LEGACY, spec("f", 2), studio_server._photo_names, "Adult", skin_tone=guid.upper())
             plain = ss.make(planner, LEGACY, spec("f", 2), studio_server._photo_names, "Adult")
         self.assertEqual(plain["raw"], build()["raw"], "without a made tone, the same bytes as before")
@@ -534,12 +534,12 @@ class SavedSimTests(unittest.TestCase):
         game_layer = studio_server._photo_names(spec("f", 2), 3)[0]
         self.refused(got["raw"].replace(layer.encode(), game_layer.encode()), None, world_with(made))
         with mock.patch.object(ss, "worn_part_props", lambda pl, r, cache: theirs.get(tuple(r))), \
-                mock.patch.object(ss, "made_tone_parts", lambda pl, g, cache: {k: v for k, v in mine.items() if k[2] != 4}):
+                mock.patch.object(ss, "made_tone_parts", lambda pl, g, cache, any_maker=False: {k: v for k, v in mine.items() if k[2] != 4}):
             with self.assertRaisesRegex(ss.Cannot, "no bare body"):
                 ss.make(planner, LEGACY, spec("f", 2), studio_server._photo_names, "Adult", skin_tone=guid)
         planner.skin_face = lambda g, stage, sex: None
         with mock.patch.object(ss, "worn_part_props", lambda pl, r, cache: theirs.get(tuple(r))), \
-                mock.patch.object(ss, "made_tone_parts", lambda pl, g, cache: mine):
+                mock.patch.object(ss, "made_tone_parts", lambda pl, g, cache, any_maker=False: mine):
             with self.assertRaisesRegex(ss.Cannot, "no face"):
                 ss.make(planner, LEGACY, spec("f", 2), studio_server._photo_names, "Adult", skin_tone=guid)
 
@@ -585,12 +585,12 @@ class MadeToneTests(unittest.TestCase):
         with mock.patch.object(studio_server, "MADE_TONE_IN_GAME", False):   # (switched off: the nearest game tone, as before)
             self.assertIsNone(studio_server._made_tone(None, spec))
         with mock.patch.object(studio_server, "MADE_TONE_IN_GAME", True), \
-                mock.patch.object(ss, "made_tone_parts", lambda pl, g, cache: {(1,): (1, 2)}):
+                mock.patch.object(ss, "made_tone_parts", lambda pl, g, cache, any_maker=False: {(1,): (1, 2)}):
             self.assertEqual(studio_server._made_tone(None, spec), spec["skin"])
             self.assertIsNone(studio_server._made_tone(None, dict(spec, skin="00000002-0000-0000-0000-000000000000")), "a game tone")
             self.assertIsNone(studio_server._made_tone(None, dict(spec, fmt=1)))
         with mock.patch.object(studio_server, "MADE_TONE_IN_GAME", True):
-            def none(pl, g, cache):
+            def none(pl, g, cache, any_maker=False):
                 raise ss.Cannot("their skin tone isn't in Downloads")
             with mock.patch.object(ss, "made_tone_parts", none):
                 self.assertIsNone(studio_server._made_tone(None, spec), "an undone or Downloads tone: the nearest game tone")
@@ -601,7 +601,8 @@ class MadeToneTests(unittest.TestCase):
         eye, lip, beard, brow = ("%08x-1111-2222-3333-444444444444" % n for n in range(1, 5))
         have = {eye: ("##0x1c050001!violet", "eye", 5), lip: ("##0x1c050002!red_lips", "lipstick", 90),
                 beard: ("##0x1c050003!bristles", "beard", 60), brow: ("brows_without_a_group", "brows", 100)}
-        planner = types.SimpleNamespace(overlay_layer=lambda fam, stage, sex: have.get(fam))
+        asked = []
+        planner = types.SimpleNamespace(overlay_layer=lambda fam, stage, sex, **kw: asked.append(kw) or have.get(fam))
         spec = {"name": "Bea", "sex": "m", "fmt": studio_server.PHOTO_FORMAT, "eyeg": eye, "hairg": "00000009-1111-2222-3333-444444444444",
                 "skin": "00000008-1111-2222-3333-444444444444", "cmk": {"lipstick": lip, "beard": beard, "brows": brow}}
         with mock.patch.object(cc, "CUSTOM_LOOKS", False):
@@ -613,6 +614,13 @@ class MadeToneTests(unittest.TestCase):
             self.assertEqual(studio_server._custom_left(spec, kept, "a tone", {}), ["hair colour", "eyebrows"])
             self.assertEqual(studio_server._custom_left(spec, kept, None, {"own_hair": True}), ["skin tone", "eyebrows"])
             self.assertNotIn("beard", studio_server._custom_looks(planner, spec, 2)[0]["cmk"], "no beard on a teen")
+            asked.clear()
+            studio_server._custom_looks(planner, dict(spec, hair="brown"), 3)
+            studio_server._custom_looks(planner, dict(spec, hair="brown", skin=None, tone=2), 4)
+            self.assertEqual([asked[0], asked[-1]], [
+                {"only": True, "hair": "00000002-0000-0000-0000-000000000000", "skin": spec["skin"]},
+                {"only": True, "hair": "00000005-0000-0000-0000-000000000000", "skin": "00000002-0000-0000-0000-000000000000"}],
+                "only what's made for their hair colour (an elder's is grey, a custom one off for now) and skin tone")
 
     def test_hair_in_a_colour_of_its_own(self):
         """(8.44) the style in the custom colour at this age and sex, or none; never for elders."""
@@ -635,7 +643,7 @@ class MadeToneTests(unittest.TestCase):
         read = []
         planner = mock.Mock()
         planner.install.ready = lambda downloads=None: read.append(downloads)
-        def parts(pl, g, cache):
+        def parts(pl, g, cache, any_maker=False):
             if not read:
                 raise ss.Cannot("their skin tone isn't in Downloads")
             return {(1,): (1, 2)}

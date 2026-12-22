@@ -42,8 +42,8 @@ THINGS_IN_GAME = True   # (switched on in 8.23: on 19 Dec a copied Base door cut
 MULTI_PART_THINGS_IN_GAME = True   # (switched on in 8.23: the two-part door above, and a two-tile bath with a short end
 # against a wall shown, used and kept through save and reload on 19 Dec; lotthings.END_WALL keeps baths that way)
 # (8.44) straight stairs from the ground floor to the storey above (lotthings.STAIRS), copied whole like any other thing:
-# shown and checked now, into the game only after a sitting has seen a Sim climb them, and the lot saved and reopened.
-STAIRS_IN_GAME = False
+STAIRS_IN_GAME = True   # (switched on in 8.44: on 22 Dec, a Sim went up, down and up again after a reload, with saves
+# upstairs, downstairs and outside, no hang and no object errors)
 LOT_MOST_THINGS = 200
 LOT_THING_KEY = re.compile(r"([A-Za-z0-9]{1,12})/(\d{8})/(\d{1,5})")   # (pack folder / bin lot number / its set's lead)
 LOT_THING_SKIP = re.compile(r"(staircase|chimney|nullmodel|plumbob|mailbox|placeholder|fence|pool|column)")
