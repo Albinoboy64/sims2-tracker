@@ -678,7 +678,7 @@ $("#drawer").addEventListener("click", async e => {
     const pb = panel.changes?.[+back.dataset.chgBack]?.put_back;
     if (!pb) return;
     back.disabled = true;
-    if (await madePutBack(hood, pb.file) && panel?.kind === "changes") renderChangesPanel();
+    if (await madePutBack(hood, pb) && panel?.kind === "changes") renderChangesPanel();
     else back.disabled = false;
     return;
   }
@@ -702,7 +702,7 @@ $("#drawer").addEventListener("click", async e => {
       const body = {hood, file: u.file, ...(u.station ? {station: u.station} : {})};
       const r = await madeUndo(u.route, body);
       if (!r) { btn.disabled = false; return; }
-      madeUndoneToast(r, hood, u.file);
+      madeUndoneToast(r, hood, u);
     }
   } catch (err) { btn.disabled = false; return toast(couldnt("undo it", err), true); }
   if (panel?.kind === "changes") renderChangesPanel();
@@ -723,15 +723,15 @@ async function madeUndo(route, body) {
   return r;
 }
 /* After Undo: the message, with Put it back where the kept copy can go in again. */
-function madeUndoneToast(r, hood, file) {
+function madeUndoneToast(r, hood, it) {   // (it: {file, place, station})
   toast("Taken out of the game. A copy is kept.", false, 10000,
-    r?.put_back ? {action: {label: "Put it back", run: async () => { if (await madePutBack(hood, file) && panel?.kind === "changes") renderChangesPanel(); }}} : undefined);
+    r?.put_back ? {action: {label: "Put it back", run: async () => { if (await madePutBack(hood, it) && panel?.kind === "changes") renderChangesPanel(); }}} : undefined);
 }
-async function madePutBack(hood, file) {
+async function madePutBack(hood, it) {
   try {
-    const r = await api("/api/studio/made/putback", {hood, file});
+    const r = await api("/api/studio/made/putback", {hood, file: it.file, ...(it.place ? {place: it.place} : {}), ...(it.station ? {station: it.station} : {})});
     if (r?.error) throw new Error(r.error);
-    toast(`Put back as “${r.file.replace(/\.package$/i, "")}”`);
+    toast(it.place === "lotcatalog" ? `${r.what || "The lot"} is back in the lot bin` : `Put back as “${r.file.replace(/\.(package|mp3|wav)$/i, "")}”`);
     return true;
   } catch (err) { toast(couldnt("put it back", err), true); return false; }
 }

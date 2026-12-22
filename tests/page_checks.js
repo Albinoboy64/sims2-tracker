@@ -3875,7 +3875,7 @@
                     {at: n - 7200, source: "studio", what: "Photo Sim Ann saved for Create-a-Sim", detail: "", undo: {kind: "made", needs_studio: true}, undone: null},
                     {at: n - 9000, source: "livelink", what: "Live link put in", detail: "", undo: {kind: "livelink"}, undone: null},
                     {at: n - 9900, source: "versions", what: "Here: Put in your game: v2", detail: "", undo: {kind: "versions", hood: current}, undone: null},
-                    {at: n - 99999, source: "studio", what: "Song x added to the radio", detail: "", undo: null, undone: n - 9999},
+                    {at: n - 99999, source: "studio", what: "Song x added to the radio", detail: "", undo: null, undone: n - 9999, put_back: {route: "/api/studio/made/putback", file: "x.mp3", place: "music", station: "pop"}},
                     {at: n - 99999, source: "studio", what: "Eye colour: Sea put in the game", detail: "", undo: {kind: "made", route: "/api/studio/recolour/undo", file: "e.package"}, undone: null},
                     {at: n - 99999, source: "studio", what: "Colour: Blue put in the game", detail: "", undo: null, undone: n - 999, put_back: {route: "/api/studio/made/putback", file: "b.package"}}];
       window.api = async (p, b) => p.startsWith("/api/gamechanges?") ? {changes: list, game: false}
@@ -3928,7 +3928,12 @@
         sent.length = 0;
         q("#dBody [data-chg-back='8']").click();
         await until(() => sent.length, "Put it back sent from the list");
-        eq([sent[0][0], sent[0][1].file], ["/api/studio/made/putback", "b.package"], "that line's file");
+        eq([sent[0][0], sent[0][1].file, sent[0][1].place], ["/api/studio/made/putback", "b.package", undefined], "that line's file");
+        // (8.45) a song, lot or Sim says where it goes back to
+        sent.length = 0;
+        await until(() => { const b = q("#dBody [data-chg-back='6']"); if (!b || b.disabled) return false; b.click(); return true; }, "Put it back on the song");   // (the list draws again after each)
+        await until(() => sent.length, "the song's Put it back sent");
+        eq([sent[0][1].file, sent[0][1].place, sent[0][1].station], ["x.mp3", "music", "pop"], "its station");
       } finally { window.api = real; await closeAll(); }
     });
 

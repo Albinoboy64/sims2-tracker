@@ -1,0 +1,104 @@
+# Sims 2 Tracker Studio's server: Put it back, after Undo.
+# One of the files studio/studio_server.py runs into its own namespace, in the order of SERVER_PARTS.
+
+# (8.37, item 27; 8.45: every kind) What Studio made and Undo took out, saved again from the copy Undo kept, through
+# MadeFolder.save as if new: the game closed, checked twice against the game and Downloads as they are now, recorded,
+# Undo. The bytes are the ones that passed before; a clash with something added since refuses it. Each kind is checked by
+# the rules it was made under, so what those need is worked out again from the game's own files, never kept with the copy.
+PUT_BACK_PLACES = ("downloads", "savedsims", "music", "lotcatalog")
+
+
+def can_put_back(made, file, place="downloads", station=None):
+    """Whether Undo kept a copy of this made file that made_put_back can save again."""
+    from studio import dbpf_write
+    try:
+        return made.has_undone(file, place, station)
+    except dbpf_write.Refused:
+        return False
+
+
+def _put_back_world(h, install, made, rec, raw):
+    """(cc_check's world for a made package from Downloads, or {"error"}): with the game's own models a made hairstyle
+    copies, or the game's objects a made table or decor is a copy of."""
+    from studio import hairstyles, sharing
+    kind = rec.get("kind")
+    world = _saved_sim_world(install, made.downloads)
+    if kind not in ("hairstyle", "table", "decor"):
+        return world
+    planner = h._get_planner()
+    if not h._planner_ready(planner):
+        return {"error": "Couldn't put it back: the game's 3D files aren't read yet. Try again in a moment."}
+    if kind == "hairstyle":
+        recipe = sharing.recipe_of(os.path.dirname(made.home), rec.get("sha256") or "")
+        if not recipe or recipe.get("kind") != "hairstyles":
+            return {"error": "Couldn't put it back: the tracker has no note of which hairstyle it was made from. Make it again in Make for the game."}
+        src = _hair_source(planner, install)
+        try:
+            first = hairstyles.chain(src, recipe["key"])
+            chains = [first]
+            for _, key in hairstyles.other_ages(src, recipe["key"], first):
+                try:
+                    chains.append(hairstyles.chain(src, key))
+                except hairstyles.HairstyleError:
+                    continue   # (an age that couldn't be copied when it was made either)
+        except hairstyles.HairstyleError as e:
+            return {"error": "Couldn't put it back: %s." % e}
+        for ch in chains:
+            world.add_copied([ch["cres"]] + ch["nodes"])
+    else:
+        src = _table_source(planner, install)
+        world.allow_objects(src.objects(), src.scene)
+    return world
+
+
+def _lot_template_of(install, raw):
+    """The parts of the game's template a made lot (bytes) was made from, found by its size and kind: what check_lot
+    compares it with. None when the game has none."""
+    import dbpf
+    from studio import lots
+    p = dbpf.Package("made lot", raw)
+    d = lots.read_def(bytes(next(p.data(e) for e in p.entries if e[0] == lots.T_LOTDEF)))
+    path = lots.templates(install).get(("community" if d["type"] == 1 else "home", d["width"] * 10, d["depth"] * 10))
+    return _lot_parts(path) if path else None
+
+
+def made_put_back(h, sc, body):
+    """Put it back: body {"hood", "file"[, "place", "station"]}, as the made list and Changes to your game name it."""
+    import dbpf
+    from studio import dbpf_write, lots
+    place, station, file = body.get("place", "downloads"), body.get("station"), body.get("file")
+    if place not in PUT_BACK_PLACES or station is not None and not isinstance(station, str):
+        raise Bad("bad request")
+    _, install, made = _ingame_place(h, sc, body.get("hood", ""))   # (Bad: refused, as the other routes)
+    if _game_running():
+        return {"error": "Couldn't put it back: The Sims 2 is open. Close the game, then try again."}
+    try:
+        rec, raw = made.undone_bytes(file, place, station)
+        what, kind = rec.get("what") or "the made item", rec.get("kind")
+        folder = {"downloads": made.folder, "savedsims": made.saved_sims, "music": os.path.join(made.music, rec.get("station") or "")}.get(place)
+        if folder and os.path.lexists(os.path.join(folder, file)):   # (a lot takes the lot bin's next free number)
+            return {"error": "Couldn't put it back: a file with its name is in the game again. Try again after taking that one out."}
+        if place == "music":
+            new = made.save_song(file, raw, rec.get("station"), what)
+        elif place == "lotcatalog":
+            try:
+                parts = _lot_template_of(install, raw)
+            except (OSError, StopIteration, dbpf.Damaged, lots.LotError):
+                parts = None
+            if not parts:
+                return {"error": "Couldn't put it back: the game's own empty lot it was made from couldn't be read. Try again."}
+            new = made.save(None, raw, parts, what, place=place, kind=kind)
+        elif place == "savedsims":
+            new = made.save(file[:-len(".package")], raw, _saved_sim_world(install, made.downloads), what, place=place, tag=rec.get("tag"))
+        else:
+            if kind not in MADE_KINDS:
+                return {"error": "Couldn't put it back: the tracker doesn't know what kind of thing it is."}
+            world = _put_back_world(h, install, made, rec, raw)
+            if isinstance(world, dict):
+                return world
+            # (full colour: these are the very bytes the gate passed when they were made; a small one passes either way)
+            new = made.save(file[:-len(".package")], raw, world, what, kind=kind, full_colour=True)
+        made.note_put_back(file, new["file"], place, station)
+    except dbpf_write.Refused as e:
+        return {"error": re.sub(r"^Couldn't (?:save (.+?)|put (.+?) in the game): ", lambda m: "Couldn't put back %s: " % (m.group(1) or m.group(2)), str(e))}
+    return {"ok": True, "file": new["file"], "what": what}

@@ -1004,6 +1004,6 @@ def lots_undo(h, sc, body):
         made.undo(body.get("file"), "lotcatalog")
     except dbpf_write.Refused as e:
         return {"error": str(e)}
-    return {"ok": True}
+    return {"ok": True, "put_back": can_put_back(made, body.get("file"), "lotcatalog")}
 
 

@@ -310,7 +310,7 @@ class LotBin(unittest.TestCase):
         rows = gamechanges._made(data, self.game, True, 2e9)
         self.assertEqual([(r["what"], r["detail"], r["undo"]) for r in rows],
                          [("Lot Maple Corner put in the lot bin", "Lot maker · LotCatalog\\cx_00000001.package",
-                           {"kind": "made", "route": "/api/studio/lots/undo", "file": "cx_00000001.package"})])
+                           {"kind": "made", "route": "/api/studio/lots/undo", "file": "cx_00000001.package", "place": "lotcatalog"})])
 
 
 @unittest.skipIf(lots is None, "Studio isn't part of this copy")

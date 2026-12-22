@@ -3841,7 +3841,7 @@ class StudioRoutes(TempCase):
             self.assertIn("is open", self.req("POST", "/api/studio/photosim/ingame", {"id": sid, "hood": "x"})[1]["error"])
             self.assertIn("is open", self.req("POST", "/api/studio/photosim/ingame/undo", {"hood": "x", "file": "Sims 2 Tracker Dolma.package"})[1]["error"])
             running[0] = False
-            self.assertEqual(self.req("POST", "/api/studio/photosim/ingame/undo", {"hood": "x", "file": "Sims 2 Tracker Dolma.package"}), (200, {"ok": True}))
+            self.assertEqual(self.req("POST", "/api/studio/photosim/ingame/undo", {"hood": "x", "file": "Sims 2 Tracker Dolma.package"}), (200, {"ok": True, "put_back": True}))
             self.assertEqual(sorted(os.listdir(os.path.join(game, "SavedSims"))), ["Sims 2 Tracker Dolma 2.package"])
             self.assertIn("no record", self.req("POST", "/api/studio/photosim/ingame/undo", {"hood": "x", "file": "Sims 2 Tracker Dolma.package"})[1]["error"])
             self.assertEqual(len(self.req("GET", "/api/studio/photosim/ingame?hood=x")[1]["sims"]), 1)
@@ -3886,7 +3886,7 @@ class StudioRoutes(TempCase):
             self.assertEqual([(r["file"], r["station"], r["state"]) for r in listed], [("Sims 2 Tracker My song 1.mp3", "pop", "saved"), ("Sims 2 Tracker My song 1 2.mp3", "pop", "saved")])
             send(0, song[:417] + b"junk" + song[421:])
             self.assertIn("damaged or unusual", self.req("POST", "/api/studio/gamesong", {"hood": "x", "station": "pop", "total": len(song)})[1]["error"])
-            self.assertEqual(self.req("POST", "/api/studio/gamesong/undo", {"hood": "x", "file": "Sims 2 Tracker My song 1.mp3"}), (200, {"ok": True}))
+            self.assertEqual(self.req("POST", "/api/studio/gamesong/undo", {"hood": "x", "file": "Sims 2 Tracker My song 1.mp3"}), (200, {"ok": True, "put_back": True}))
             self.assertEqual(sorted(os.listdir(os.path.join(game, "Music", "pop"))), ["Sims 2 Tracker My song 1 2.mp3"])
             self.assertIn("no record", self.req("POST", "/api/studio/gamesong/undo", {"hood": "x", "file": "Sims 2 Tracker My song 1.mp3"})[1]["error"])
 
@@ -3958,7 +3958,7 @@ class StudioRoutes(TempCase):
             running[0] = False
             self.assertIn("no copy", self.req("POST", "/api/studio/made/putback", {"hood": "x", "file": "Sims 2 Tracker other.package"})[1]["error"])
             with mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: test_recolour.world()):
-                self.assertEqual(self.req("POST", "/api/studio/made/putback", {"hood": "x", "file": name}), (200, {"ok": True, "file": name}))
+                self.assertEqual(self.req("POST", "/api/studio/made/putback", {"hood": "x", "file": name}), (200, {"ok": True, "file": name, "what": "the hair recolour “Bea s hair”"}))
                 self.assertEqual(os.listdir(folder), [name])
                 self.assertEqual([r["file"] for r in self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"]], [name])
                 self.assertIn("no copy", self.req("POST", "/api/studio/made/putback", {"hood": "x", "file": name})[1]["error"])
@@ -4323,7 +4323,7 @@ class StudioRoutes(TempCase):
             got = self.req("GET", "/api/studio/lots/start.json?hood=x")[1]
             self.assertEqual(([r["what"] for r in got["made"]], got["next"]), (["Maple Corner"], "cx_00000003.package"))
             self.assertIn("no record", self.req("POST", "/api/studio/lots/undo", {"hood": "x", "file": "cx_00000001.package"})[1]["error"])
-            self.assertEqual(self.req("POST", "/api/studio/lots/undo", {"hood": "x", "file": "cx_00000002.package"})[1], {"ok": True})
+            self.assertEqual(self.req("POST", "/api/studio/lots/undo", {"hood": "x", "file": "cx_00000002.package"})[1], {"ok": True, "put_back": True})
             self.assertEqual(sorted(os.listdir(os.path.join(game, "LotCatalog"))), ["cx_00000001.package"])
             self.assertEqual(self.req("GET", "/api/studio/lots/start.json?hood=x")[1]["made"], [])
 
@@ -4358,7 +4358,7 @@ class StudioRoutes(TempCase):
             self.assertEqual(self.req("POST", "/api/studio/lots/put", ask)[1], {"ok": True, "file": "cx_00000001.package"})
             with open(os.path.join(game, "LotCatalog", "cx_00000001.package"), "rb") as f:
                 self.assertNotIn(b"N004_Lot4!", f.read(), "the played lot's imposter left out")
-            self.assertEqual(self.req("POST", "/api/studio/lots/undo", {"hood": "x", "file": "cx_00000001.package"})[1], {"ok": True})
+            self.assertEqual(self.req("POST", "/api/studio/lots/undo", {"hood": "x", "file": "cx_00000001.package"})[1], {"ok": True, "put_back": True})
             self.assertEqual(os.listdir(os.path.join(game, "LotCatalog")), [])
 
     def test_a_family_and_their_home(self):
@@ -5067,7 +5067,7 @@ class StudioRoutes(TempCase):
                 cov["roofs"] = roofs
                 self.assertEqual(self.req("POST", "/api/studio/lots/put", ask)[1], {"ok": True, "file": "cx_00000001.package"})
                 self.assertEqual(coverings(), {want})
-                self.assertEqual(self.req("POST", "/api/studio/lots/undo", {"hood": "x", "file": "cx_00000001.package"})[1], {"ok": True})
+                self.assertEqual(self.req("POST", "/api/studio/lots/undo", {"hood": "x", "file": "cx_00000001.package"})[1], {"ok": True, "put_back": True})
             cov["roofs"] = []
             self.assertIn("your game's catalogue has no roofs", self.req("POST", "/api/studio/lots/put", ask)[1]["error"])
             self.assertTrue(self.req("POST", "/api/studio/lots/put", dict(ask, plan=dict(plan, roofs=[])))[1]["ok"])   # (no roof, no covering needed)
@@ -5175,9 +5175,9 @@ class StudioRoutes(TempCase):
                 self.assertIn("roofs go in the game only after", self.req("POST", "/api/studio/lots/family", dict(ask, plan=roofed, sims=[{"id": "0" * 16}]))[1]["error"])
             self.assertIn("token", self.req("POST", "/api/studio/lots/sims2pack", dict(ask, plan=roofed))[1], "(8.23) roofs on")
             self.assertEqual(os.listdir(os.path.join(game, "LotCatalog")), ["cx_00000001.package"])
-            self.assertEqual(self.req("POST", "/api/studio/lots/undo", {"hood": "x", "file": "cx_00000001.package"})[1], {"ok": True})
+            self.assertEqual(self.req("POST", "/api/studio/lots/undo", {"hood": "x", "file": "cx_00000001.package"})[1], {"ok": True, "put_back": True})
             self.assertEqual(self.req("POST", "/api/studio/lots/put", dict(ask, plan=plan))[1], {"ok": True, "file": "cx_00000001.package"})
-            self.assertEqual(self.req("POST", "/api/studio/lots/undo", {"hood": "x", "file": "cx_00000001.package"})[1], {"ok": True})
+            self.assertEqual(self.req("POST", "/api/studio/lots/undo", {"hood": "x", "file": "cx_00000001.package"})[1], {"ok": True, "put_back": True})
             self.assertEqual(os.listdir(os.path.join(game, "LotCatalog")), [])
 
     def test_lot_maker_view_route(self):
@@ -5276,7 +5276,14 @@ class StudioRoutes(TempCase):
         self.assertTrue(os.path.isfile(os.path.join(self.data, "studio", "removed", "draft_" + did + ".json")))
         self.assertEqual(self.req("POST", "/api/studio/make/draft/unforget", {"id": did}), (200, {"ok": True}))
         self.assertEqual(self.req("POST", "/api/studio/make/draft/unforget", {"id": did})[0], 400)
-        for bad in (dict(draft, kind="tables"), dict(draft, extra=1), dict(draft, item="x"), dict(draft, state=[]),
+        # (8.45) a table's form with its marks, and decor drawn round with many clicks
+        for kind, state in (("tables", {"kind": "end", "width": 60, "marks": {"scale": [[1.5, 2], [30, 40.25]]}, "photo": pic, "top_picture": pic}),
+                            ("decor", {"outline": [[k, k + 0.5] for k in range(400)], "closed": True, "photo": None}), ("hairstyles", {"recipes": []})):
+            code, got = self.req("POST", "/api/studio/make/draft/keep", {"draft": {"kind": kind, "item": {"key": "x"}, "name": "", "state": state}})
+            self.assertEqual(code, 200, got)
+            self.assertEqual(self.req("POST", "/api/studio/make/draft", {"id": got["id"]})[1]["draft"]["state"], state)
+            self.req("POST", "/api/studio/make/draft/forget", {"id": got["id"]})
+        for bad in (dict(draft, kind="songs"), dict(draft, state={"outline": [[1, 2]] * 1001}), dict(draft, extra=1), dict(draft, item="x"), dict(draft, state=[]),
                     dict(draft, state={"pics": [{"img": "data:text/html;base64,PGI+"}]}), dict(draft, name="x" * 201),
                     dict(draft, state={"deep": [[[[[[[[[[1]]]]]]]]]]})):
             self.assertEqual(self.req("POST", "/api/studio/make/draft/keep", {"draft": bad})[0], 400, bad)

@@ -3724,13 +3724,15 @@
         const w = q('[data-tb="width"]');
         w.value = "150"; w.dispatchEvent(new Event("change", {bubbles: true}));
         eq(w.value, "98", "a size past the tile is brought back to the most");
-        {   // (8.35) a table changed: All kinds and Close ask first (they lost it without a word)
-          const realAsk = window.ask;
-          let said = "";
-          window.ask = async o => { said = askText(o); return false; };
-          try { q("#mkHome").click(); await until(() => said, "All kinds asks first"); await sleep(60); } finally { window.ask = realAsk; }
-          ok(StudioMaker.state.dirty && /What you've made here will be lost/.test(said) && q("#mkTbFront"), "(8.35) All kinds asks first, and No stays: " + said);
-        }
+        const carryOn = async kind => {   // (8.45) All kinds keeps it as a draft, and Carry on opens it again
+          q("#mkHome").click();
+          const go = await until(() => q("#studioMaker [data-mk-draft]"), "the draft under Carry on");
+          go.click();
+          await until(() => StudioMaker.state.kind === kind && StudioMaker.state.draftId, "the draft opened");
+        };
+        await carryOn("tables");
+        await until(() => q('[data-tb="width"]'), "the form again");
+        eq([q('[data-tb="width"]').value, StudioMaker.state.dirty], ["98", false], "the size kept");
         const b = q('[data-tb="base"]');
         b.value = "pedestal"; b.dispatchEvent(new Event("change", {bubbles: true}));
         ok(/98 by 45 cm on one tile/.test(q("#mkTbSay").textContent), "the views' line follows the sizes");
@@ -3757,6 +3759,13 @@
         click(10, 60); click(80, 60);
         click(10, 90); click(10, 130);
         eq([StudioMaker.state.tb.width, StudioMaker.state.tb.depth].join(" by "), "70 by 40", "sizes read off the photo");
+        await carryOn("tables");   // (from 8.37 a kept picture never came back: the page's own rules refuse to fetch one)
+        await until(() => q("#mkTbPhoto"), "the photo came back with the draft");
+        {
+          const T = StudioMaker.state.tb;
+          eq([T.photo.full.width, T.photo.full.height, T.photo.marks.width.length, T.photo.mode, T.width, T.msg], [400, 300, 2, "depth", 70, ""], "its marks and sizes too");
+          P.full = T.photo.full;
+        }
         q('[data-tb-mark="top_picture"]').click();
         ev("pointerdown", 210, 110); ev("pointermove", 300, 170); ev("pointerup", 300, 170);
         await until(() => q('[data-tb="top_finish"]')?.value === "photo", "the photo as the top's finish");

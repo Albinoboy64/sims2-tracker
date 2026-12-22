@@ -595,9 +595,12 @@ class PageTests(unittest.TestCase):
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         prof = tempfile.mkdtemp()
         try:
-            r = subprocess.run([EDGE, "--headless=new", "--no-first-run", "--disable-extensions", "--disable-sync", f"--user-data-dir={prof}",
-                                "--virtual-time-budget=8000", "--dump-dom", f"http://127.0.0.1:{srv.server_address[1]}/"],
-                               capture_output=True, text=True, encoding="utf-8", timeout=90, env={**os.environ, "TEMP": prof, "TMP": prof})
+            for _ in range(2):   # (once more when this server's answer came too late: seen once, in a full build's eight groups)
+                r = subprocess.run([EDGE, "--headless=new", "--no-first-run", "--disable-extensions", "--disable-sync", f"--user-data-dir={prof}",
+                                    "--virtual-time-budget=8000", "--dump-dom", f"http://127.0.0.1:{srv.server_address[1]}/"],
+                                   capture_output=True, text=True, encoding="utf-8", timeout=90, env={**os.environ, "TEMP": prof, "TMP": prof})
+                if "Couldn't reach the tracker" not in r.stdout[:r.stdout.find("<script>")]:
+                    break
         finally:
             srv.shutdown()
             srv.server_close()

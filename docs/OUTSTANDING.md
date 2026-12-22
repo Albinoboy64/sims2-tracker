@@ -1,6 +1,6 @@
 # What's switched off or not built
 
-As of version 8.43, 22 December 2026, updated the same day: 8, 44 and 51 are done, and 25 all but hair colours; they will be in the next version. Checked against the switches in the code as well as the notes. The full
+As of version 8.43, 22 December 2026, updated the same day: 8, 21, 22, 44 and 51 are done, and 25 all but hair colours; they will be in the next version. Checked against the switches in the code as well as the notes. The full
 background to each item is in [PARKED.md](PARKED.md) and the Known issues in the [README](../README.md).
 
 Items are numbered so you can say "do 14". **Needs** says what's in the way: *you* (a decision or something only you
@@ -31,7 +31,7 @@ could be started now).
 | 13 | **Things listed by their Buy mode names and groups**, not the names the game's own lots give them | Work |
 | 14 | **Room scans from other phones, and upstairs in a scan.** Only Apple RoomPlan ground floors are read | Work, and scans to test with |
 | 15 | **Your made walls, floors, tables and decor packed into a lot's Sims2Pack** | Work |
-| 56 | **Made houses seen from the neighbourhood.** They can show as bare ground there; the house is all there when you open the lot | Work, then a game test |
+| 56 | **Made houses seen from the neighbourhood.** They can show as bare ground there; the house is all there when you open the lot. Built and switched off | A game test, with you at the PC |
 
 ## 3. Not built: Make for the game
 
@@ -42,8 +42,6 @@ could be started now).
 | 18 | **More furniture from sizes:** shelves, counters, beds, wardrobes, sofas | Work and game tests |
 | 19 | **Roof coverings, fences and terrain paints** | Work and game tests |
 | 20 | **Pet coats** | Research |
-| 21 | **Carry on later** for half-finished tables, decor and hairstyles | Work |
-| 22 | **Put it back after Undo** for hairstyles, tables, decor, photo Sims, songs and lots | Work |
 | 23 | **Pictures on every card** and **Hold to compare** for every kind. Pictures are only for hair and clothes; comparing also covers furniture | Work |
 | 24 | **Poses and dances the game itself can play** | You: it needs game code, which your safety rules forbid |
 
@@ -90,7 +88,7 @@ could be started now).
 
 | No. | What | Why it matters |
 |---|---|---|
-| 50 | **Signed updates** | If someone took over the GitHub account, they could send out a bad update. Recommended before many people use the tracker |
+| 50 | **Signed updates.** Built and switched off until there's a signing key | If someone took over the GitHub account, they could send out a bad update. It needs your yes to make the key, and a USB stick or other safe place for its spare copy |
 | 52 | **A private key between the window and the tracker** | Would stop other programs on the PC using the tracker |
 | 53 | **Only accepting TS2 Extender versions that have been checked** | Today it takes the author's latest |
 | 54 | **Newer MediaPipe and mp4box** (1.5.0 and 2.6.0) | Could change how photo Sims and dances come out, so they need a before-and-after check |
@@ -110,5 +108,6 @@ There are also about 30 small faults that can't harm a save, listed in PARKED.md
 
 ## Where I'd start
 
-1. **Signed updates (50)** before many people use the tracker.
-2. **Carry on later (21) and Put it back (22)** for the kinds that don't have them yet.
+1. **Turn on signed updates (50)** before many people use the tracker: it only waits for the key.
+2. **The game test for made houses seen from the neighbourhood (56).**
+3. **Foundations (9)**, the biggest gap left in the Lot maker.

@@ -104,37 +104,7 @@ def recolour_out_of_game(h, sc, body):
         made.undo(body.get("file"), "downloads")
     except dbpf_write.Refused as e:
         return {"error": str(e)}
-    return {"ok": True, "put_back": rec.get("kind") in PUT_BACK_KINDS}
-
-
-PUT_BACK_KINDS = ("recolour", "furniture", "makeup", "eyes", "accessories", "skin", "covering")   # (8.37, item 27: the
-#   kinds Put it back saves again; a hairstyle, table or decor carries copies of the game's models only its maker
-#   can vouch for, so it's made again instead)
-
-
-def made_put_back(h, sc, body):
-    """(8.37, item 27) Put it back, after Undo: the kept copy of a made file saved again through MadeFolder.save, as if
-    new (the game closed, checked twice, against the game's and Downloads' indexes as they are now, recorded, Undo).
-    The bytes are the ones that passed before; a clash with something added since refuses it."""
-    from studio import dbpf_write
-    game, install, made = _ingame_place(h, sc, body.get("hood", ""))   # (Bad: refused, as the other routes)
-    if _game_running():
-        return {"error": "Couldn't put it back: The Sims 2 is open. Close the game, then try again."}
-    file = body.get("file")
-    try:
-        rec, raw = made.undone_bytes(file)
-        if rec.get("kind") not in PUT_BACK_KINDS:
-            return {"error": "Couldn't put it back: this kind is made again in Make for the game instead."}
-        stem = file[:-len(".package")]
-        if os.path.lexists(os.path.join(made.folder, file)):
-            return {"error": "Couldn't put it back: a file with its name is in Downloads again. Try again after taking that one out."}
-        world = _saved_sim_world(install, made.downloads)
-        # (full colour: these are the very bytes the gate passed when they were made; a small one passes either way)
-        new = made.save(stem, raw, world, rec.get("what") or "the made item", kind=rec.get("kind"), full_colour=True)
-        made.note_put_back(file, new["file"])
-    except dbpf_write.Refused as e:
-        return {"error": str(e).replace("Couldn't save ", "Couldn't put back ", 1)}
-    return {"ok": True, "file": new["file"]}
+    return {"ok": True, "put_back": can_put_back(made, body.get("file"))}
 
 
 # ---------------------------------------------------------------- Make for the game (stage 1)

@@ -28,8 +28,6 @@ MADE_UNDO = {"downloads": "/api/studio/recolour/undo", "savedsims": "/api/studio
 MADE_WORDS = {"recolour": "Colour", "furniture": "Furniture colour", "makeup": "Make-up", "eyes": "Eye colour",
               "covering": "Wall or floor", "skin": "Skin tone", "hairstyle": "Hairstyle", "table": "Table",
               "decor": "Decor", "accessories": "Glasses or jewellery"}
-PUT_BACK = ("recolour", "furniture", "makeup", "eyes", "accessories", "skin", "covering")   # (8.37, item 27: as
-#   studio_server.PUT_BACK_KINDS, the made kinds Put it back saves again)
 VERSION_LINES = ("Put in your game", "Brand-new copy put in your game", "Put back the backup")
 
 
@@ -177,12 +175,14 @@ def _made(data_dir, user_dir, studio_on, now):
         undo = None
         if not undone and route:
             undo = {"kind": "made", "route": route, "file": r["file"]} if studio_on else {"kind": "made", "needs_studio": True}
+            if studio_on and place != "downloads":
+                undo["place"] = place   # (8.45: Put it back after Undo needs it)
             if studio_on and place == "music" and r.get("station"):
                 undo["station"] = r["station"]
         row = {"at": r["made"], "source": "studio", "what": what, "detail": detail, "undo": undo, "undone": when}
-        if (undone and studio_on and place == "downloads" and madefiles.kind_of(r) in PUT_BACK and isinstance(undone.get("kept"), str)
-                and not undone.get("back")):
-            row["put_back"] = {"route": "/api/studio/made/putback", "file": r["file"]}   # (8.37, item 27)
+        if undone and studio_on and route and isinstance(undone.get("kept"), str) and not undone.get("back"):
+            row["put_back"] = {"route": "/api/studio/made/putback", "file": r["file"],   # (8.37, item 27; 8.45: every place)
+                               **({"place": place} if place != "downloads" else {}), **({"station": r["station"]} if r.get("station") else {})}
         out.append(row)
     return out
 

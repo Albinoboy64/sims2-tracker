@@ -816,19 +816,26 @@ class MadeFolder:
             self._write_manifest(m, "record the undo")
             return rec
 
-    def _undone_rec(self, m, file_name, place):
+    def _undone_rec(self, m, file_name, place, station=None):
         return next((r for r in reversed(m["made"]) if r["file"] == file_name and r.get("place", "downloads") == place
+                     and (station is None or r.get("station") == station)
                      and isinstance(r.get("undone"), dict) and isinstance(r["undone"].get("kept"), str)
                      and not r["undone"].get("back")), None)
 
-    def undone_bytes(self, file_name, place="downloads"):
+    def has_undone(self, file_name, place="downloads", station=None):
+        """(8.45) Whether Undo kept a copy of this file that hasn't been put back since (one taken out by hand has none)."""
+        rec = self._undone_rec(self.manifest(), file_name, place, station) if isinstance(file_name, str) else None
+        return rec is not None and os.path.isfile(os.path.join(self.home, rec["undone"]["kept"]))
+
+    def undone_bytes(self, file_name, place="downloads", station=None):
         """(8.37, item 27) Put it back: (a copy of the record, the bytes) of a file Undo moved into the data folder, for
         the caller to save again through save() (checked twice and against the game as if new). Raises Refused when
         there's no kept copy, or it has changed since. Nothing is moved or written here."""
-        if not isinstance(file_name, str) or not _good_name(file_name) or place != "downloads":
+        good = _good_song if place == "music" else _good_name
+        if not isinstance(file_name, str) or not good(file_name) or place not in PLACES:
             raise Refused("Couldn't put it back: the tracker has no copy of it kept.")
         with self._locked("put it back"):
-            rec = self._undone_rec(self.manifest(), file_name, place)
+            rec = self._undone_rec(self.manifest(), file_name, place, station)
             if rec is None:
                 raise Refused("Couldn't put it back: the tracker has no copy of it kept.")
             root = os.path.join(self.home, "undone")
@@ -844,11 +851,11 @@ class MadeFolder:
                 raise Refused("Couldn't put it back: its kept copy has changed since Undo, so it was left alone.")
             return dict(rec), raw
 
-    def note_put_back(self, file_name, new_file, place="downloads"):
+    def note_put_back(self, file_name, new_file, place="downloads", station=None):
         """(8.37) Note on the undone record that it was put back, as `new_file`, so it isn't offered again."""
         with self._locked("record putting it back"):
             m = self.manifest()
-            rec = self._undone_rec(m, file_name, place)
+            rec = self._undone_rec(m, file_name, place, station)
             if rec is not None:
                 rec["undone"]["back"] = {"when": round(time.time()), "file": new_file}
                 self._write_manifest(m, "record putting it back")

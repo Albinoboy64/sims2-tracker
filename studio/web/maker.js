@@ -1124,7 +1124,7 @@
   // at the game table's height, where things are put on it (studio/measured.py). Checked here; Put waits for its test.
   const TB_FIELDS = [["width", "Width"], ["depth", "Depth"], ["top", "Top thickness"], ["leg", "Leg width"]];
   const TB_BASES = {four: "Four legs", pedestal: "Pedestal", solid: "Solid base"};
-  async function loadTables() {
+  async function loadTables(draft = null, draftId = null) {   // (draft: draftOut's, to carry on with)
     M.tb = {info: null, err: "", kind: "", width: 60, depth: 45, top: 4, leg: 5, base: "four", price: 120, top_finish: "", frame_finish: "",
             name: "", desc: "", check: null, busy: false, msg: ""};
     draw();
@@ -1137,6 +1137,8 @@
       M.tb.info = got;
       M.tb.kind = got.kinds[0]?.key || "";
       M.tb.top_finish = M.tb.frame_finish = (got.finishes.find(f => /oak|wood/i.test(f[1])) || got.finishes[0] || [""])[0];
+      await formDraft(draft, draftId, tablesApply);
+      if (!M.open || M.kind !== "tables") return;
     }
     draw();
   }
@@ -1334,7 +1336,7 @@
     if (!M.open || M.kind !== "tables") return;
     T.busy = false; T.msg = got.error ? errP(got.error) : "";
     if (!got.error && what === "check") T.check = got;
-    if (!got.error && what === "put") { M.made = null; M.dirty = false; T.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Buy mode with the game's tables. Undo is in Changes to your game.`); }
+    if (!got.error && what === "put") { M.made = null; M.dirty = false; await draftDone(); T.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Buy mode with the game's tables. Undo is in Changes to your game.`); }
     draw();
   }
 
@@ -1344,7 +1346,7 @@
   // card. The server brings it to the game's detail (studio/photoshape.py) and makes a copy of the game's Vase
   // Collection wearing the photo (studio/measured.py). The photo stays in the page; only the picture of the thing and
   // its shape are sent. Checked here; Put waits for its test.
-  async function loadDecor() {
+  async function loadDecor(draft = null, draftId = null) {
     M.dc = {info: null, err: "", photo: null, outline: [], closed: false, way: "turned", height: 40, turn: 0, detail: 1200, smooth: 1,
             price: 60, name: "", desc: "", grid: null, shape: null, check: null, busy: false, msg: "", spin: 0};
     draw();
@@ -1352,7 +1354,12 @@
     try { got = await api(`/api/studio/decor.json?hood=${encodeURIComponent(M.hood)}`); }
     catch (e) { got = {error: `Couldn't start: ${why(e)}. Try again.`}; }
     if (!M.open || M.kind !== "decor") return;
-    if (got.error) M.dc.err = got.error; else M.dc.info = got;
+    if (got.error) M.dc.err = got.error;
+    else {
+      M.dc.info = got;
+      await formDraft(draft, draftId, decorApply);
+      if (!M.open || M.kind !== "decor") return;
+    }
     draw();
   }
   // (the optional model) fetched on the player's click; followed until it's here, then offered as a way to shape
@@ -1570,7 +1577,7 @@
     if (!M.open || M.kind !== "decor") return;
     D.busy = false; D.msg = got.error ? errP(got.error) : "";
     if (!got.error && what === "check") D.check = got;
-    if (!got.error && what === "put") { M.made = null; M.dirty = false; D.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Buy mode with the game's sculptures. Undo is in Changes to your game.`); }
+    if (!got.error && what === "put") { M.made = null; M.dirty = false; await draftDone(); D.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Buy mode with the game's sculptures. Undo is in Changes to your game.`); }
     draw();
   }
   async function decorPhoto(file) {
@@ -1646,12 +1653,68 @@
 
   // ---------------------------------------------------------------- (8.37, item 26) drafts
   // What's being made is kept as it's made (<data>/studio/drafts, studio_server.MakerDrafts), so closing the window,
-  // All kinds or the tracker loses nothing: Carry on, on the start screen, opens it again. Colours, walls and floors
-  // only; a draft never goes into the game itself (Put in the game makes it again from the game's files).
-  const DRAFTABLE = new Set(["hair", "clothes", "furniture", "makeup", "eyes", "accessories", "skins", "walls"]);
-  const draftable = () => DRAFTABLE.has(M.kind) && !!(M.item && M.plan);
-  const draftSig = () => draftable() ? `${M.item.key}|${M.ver || 0}|${M.name}|${M.desc}|${M.cost}|${M.small}|${M.genetic}` : "";
+  // All kinds or the tracker loses nothing: Carry on, on the start screen, opens it again. A draft never goes into the
+  // game itself (Put in the game makes it again from the game's files).
+  const DRAFTABLE = new Set(["hair", "clothes", "furniture", "makeup", "eyes", "accessories", "skins", "walls", "hairstyles"]);
+  // (8.45) tables and decor: their form, what's marked on the photo, and the photo
+  const FORMS = {tables: () => M.tb, decor: () => M.dc};
+  const FORM_KEYS = {tables: ["kind", "width", "depth", "top", "leg", "base", "price", "top_finish", "frame_finish", "desc"],
+                     decor: ["way", "height", "turn", "detail", "smooth", "price", "desc", "outline", "closed"]};
+  const form = () => { const F = FORMS[M.kind]?.(); return F?.info ? F : null; };
+  const draftable = () => DRAFTABLE.has(M.kind) && !!(M.item && M.plan) || !!form();
+  const formState = F => Object.fromEntries(FORM_KEYS[M.kind].map(k => [k, F[k]]));
+  const formSig = F => JSON.stringify([F.name, formState(F), F.photo?.full && (F.photo.no ||= ++photoNo), F.photo?.marks, F.photo?.boxes, F.photo?.known]);
+  let photoNo = 0;
+  function formOut(pictures) {
+    const F = form(), P = F.photo;
+    return {kind: M.kind, only: "", item: {key: M.kind === "tables" ? F.kind : "decor"}, name: F.name.slice(0, 200), title: KINDS.find(k => k.key === M.kind).title,
+      state: {...formState(F), photo: pictures && P ? picData(P.full) : null,
+              ...(M.kind === "tables" ? {marks: P?.marks || {}, boxes: P?.boxes || {}, mode: P?.mode || "scale", known: P?.known || 100,
+                                         top_picture: F.top_picture || null, frame_picture: F.frame_picture || null} : {})}};
+  }
+  // The form as it opens is where a draft starts from; with one to carry on, its values are put in first
+  async function formDraft(draft, id, apply) {
+    if (draft) {
+      const F = form(), st = draft.state;
+      F.name = draft.name || "";
+      try { await apply(F, st); } catch (e) { F.msg = errP(`Couldn't open all of the draft: ${why(e)}.`); }
+    }
+    M.draftId = id; M.draftSig = draftSig(); M.dirty = false;
+  }
+  const draftPhoto = async (st, open) => { if (st.photo) await open(dataBlob(st.photo)); };
+  const within = (v, [lo, hi], was) => Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : was;
+  async function tablesApply(T, st) {
+    const I = T.info, pts = o => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => Array.isArray(v)));
+    await draftPhoto(st, photoOpen);
+    if (I.kinds.some(k => k.key === st.kind)) T.kind = st.kind;
+    if (I.bases.includes(st.base)) T.base = st.base;
+    for (const [f] of TB_FIELDS) T[f] = within(st[f], I.sizes[f], T[f]);
+    T.price = within(st.price, I.price, T.price);
+    if (typeof st.desc === "string") T.desc = st.desc;
+    if (T.photo) Object.assign(T.photo, {marks: pts(st.marks), boxes: pts(st.boxes), known: within(st.known, [1, 1000], 100), mode: typeof st.mode === "string" ? st.mode : "scale"});
+    for (const f of ["top", "frame"]) {
+      if (typeof st[f + "_picture"] === "string") T[f + "_picture"] = st[f + "_picture"];
+      if (st[f + "_finish"] === "photo" ? T[f + "_picture"] : I.finishes.some(x => x[0] === st[f + "_finish"])) T[f + "_finish"] = st[f + "_finish"];
+    }
+  }
+  async function decorApply(D, st) {
+    await draftPhoto(st, decorPhoto);
+    const I = D.info;
+    for (const [f, lim] of [["height", I.height], ["turn", [-360, 360]], ["detail", I.detail], ["smooth", [0, 3]], ["price", I.price]]) D[f] = within(st[f], lim, D[f]);
+    if (typeof st.desc === "string") D.desc = st.desc;
+    D.way = st.way === "model" && I.model.here ? "model" : "turned";
+    if (D.photo && Array.isArray(st.outline)) { D.outline = st.outline.filter(p => Array.isArray(p) && p.length === 2); D.closed = !!st.closed && D.outline.length > 2; }
+    if (!st.photo && st.outline?.length) D.msg = say("The photo wasn't kept with this draft: open it again and draw round the thing.");
+  }
+  const draftSig = () => form() ? formSig(form()) : draftable() ? `${M.item.key}|${M.ver || 0}|${M.name}|${M.desc}|${M.cost}|${M.small}|${M.genetic}` : "";
   let draftT = 0, draftRun = null, draftSaid = false;
+  // (8.45) a kept picture's data address as a file. Not fetch(): the page's own security rules refuse it for data
+  // addresses, so from 8.37 a draft's photo and painting never came back.
+  function dataBlob(url) {
+    const [head, body] = url.split(","), bin = atob(body), out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return new Blob([out], {type: head.slice(5).split(";")[0]});
+  }
   function picData(src) {   // (a picture as PNG where it's see-through anywhere, else a smaller JPEG)
     const cv = canvasOf(src.width, src.height), g = cv.getContext("2d");
     g.drawImage(src, 0, 0);
@@ -1660,6 +1723,7 @@
     return cv.toDataURL("image/jpeg", 0.9);
   }
   function draftOut(pictures = true) {
+    if (form()) return formOut(pictures);
     const it = M.item, str = v => typeof v === "string" ? v.slice(0, 200) : "";
     return {kind: M.kind, only: M.only || "", item: {key: str(it.key), label: str(it.label), who: str(it.who), what: str(it.what), ...(it.sim ? {sim: str(it.sim)} : {})},
       name: str(M.name), title: str(KINDS.find(k => k.key === (M.only || M.kind))?.title),
@@ -1711,6 +1775,7 @@
     try { got = await api("/api/studio/make/draft", {id}); }
     catch (e) { M.msg = errP(`Couldn't open the draft: ${why(e)}. Try again.`); return draw(); }
     const d = got.draft;
+    if (FORMS[d.kind]) { M.kind = d.kind; M.only = ""; M.item = null; M.plan = null; return d.kind === "tables" ? loadTables(d, id) : loadDecor(d, id); }
     M.kind = d.kind; M.only = d.only || ""; M.from = "game"; M.preset = null;
     await choose(d.item, {...d.state, name: d.name}, id);
   }
@@ -1721,12 +1786,12 @@
       r.paint = null;
       if (r.picture) {
         r.picture.img = null;
-        try { if (pic.img) r.picture.img = await picture(await (await fetch(pic.img)).blob()); } catch { r.picture.img = null; }
+        try { if (pic.img) r.picture.img = await picture(dataBlob(pic.img)); } catch { r.picture.img = null; }
         if (!r.picture.img) r.picture = null;
       }
       if (pic.paint) {
         try {
-          const bm = await createImageBitmap(await (await fetch(pic.paint)).blob());
+          const bm = await createImageBitmap(dataBlob(pic.paint));
           r.paint = canvasOf(bm.width, bm.height); r.paint.getContext("2d").drawImage(bm, 0, 0); bm.close?.();
         } catch { r.paint = null; }
       }
@@ -1779,7 +1844,7 @@
       if (await keepDraft()) return true;
       return !!await window.ask({title: "Leave without keeping it?", html: "<p>A draft couldn't be kept, so what you've made here is only on this screen.</p>", ok: "Leave anyway", no: "Stay", danger: true});
     }
-    if (!M.dirty) return true;   // (tables and decor aren't kept as drafts yet: asked, as in 8.35)
+    if (!M.dirty) return true;
     return !!await window.ask({title: "Leave without putting it in the game?", html: "<p>What you've made here will be lost.</p>", ok: "Leave anyway", no: "Stay", danger: true});
   }
   async function draftDelete(id) {

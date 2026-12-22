@@ -550,7 +550,7 @@ def photo_sim_out_of_game(h, sc, body):
         made.undo(body.get("file"), "savedsims")
     except dbpf_write.Refused as e:
         return {"error": str(e)}
-    return {"ok": True}
+    return {"ok": True, "put_back": can_put_back(made, body.get("file"), "savedsims")}
 
 
 # (0.76) The player's own songs into the game's stations. The page sends a song in pieces (a request body holds at most
@@ -685,9 +685,10 @@ def game_song_out(h, sc, body):
     from studio import dbpf_write
     _, _, made = _ingame_place(h, sc, body.get("hood", ""))
     try:
-        made.undo(body.get("file"), "music", body.get("station") if isinstance(body.get("station"), str) else None)
+        station = body.get("station") if isinstance(body.get("station"), str) else None
+        made.undo(body.get("file"), "music", station)
     except dbpf_write.Refused as e:
         return {"error": str(e)}
-    return {"ok": True}
+    return {"ok": True, "put_back": can_put_back(made, body.get("file"), "music", station)}
 
 
