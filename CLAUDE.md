@@ -465,6 +465,7 @@ Before each release (end-of-work plan, phase 4; release.py takes the PC's heavy 
   - the video editor: a new file in `studio/web/videoedit/`, with a line `// include videoedit/<name>.js` in
     `studio/web/videoedit.js`;
   - anything else: a new module, added to `APP_FILES` in `tools/build_portable.py` if the player's copy needs it.
+    The build and `tests/test_shipped.py` stop on an import whose module isn't shipped (`tools/shipped_imports.py`).
 - Anything that reads the page's or Scene's text (tests, tools, the phone view) reads it put together, through
   `pagefiles.page_text()`, never `index.html` or `scene.js` alone.
 - `face3d.py` and `server.py` stay as they are (owner). The few others a little over (`db.py`, `studio/cc_check.py`,
