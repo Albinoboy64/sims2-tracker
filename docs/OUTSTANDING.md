@@ -24,7 +24,7 @@ could be started now).
 | No. | What | Needs |
 |---|---|---|
 | 8 | **Other kinds of stairs** (turning, or built step by step). Straight stairs are done | Work, then a game test |
-| 10 | **More than one storey above the ground floor** | Work, then a game test |
+| 10 | **A second and third storey upstairs.** Built and switched off | A game test on the Legacy copy |
 | 11 | **Shed and mansard roofs.** Built and switched off | A game test on the Legacy copy |
 | 12 | **The lot's true value.** Until its first save in the game, a made lot is priced from the empty lot it started as. Built and switched off | A game test on the Legacy copy |
 | 14 | **Room scans from other phones, and upstairs in a scan.** Only Apple RoomPlan ground floors are read | Work, and scans to test with |

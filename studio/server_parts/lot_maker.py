@@ -57,12 +57,12 @@ def _lot_ask(body):
     if plan is not None:   # (stage 3: the builder's walls and floors, in the template's tiles)
         hexg = lambda g: isinstance(g, str) and re.fullmatch(r"[0-9a-f]{8}", g)
         tile = lambda v: type(v) is int and 0 <= v <= 60
-        storey = lambda rest: rest in ([], [0], [1]) and all(type(v) is int for v in rest)   # (none, or 0 or 1: r16 Q4)
+        storey = lambda rest: len(rest) < 2 and all(type(v) is int and 0 <= v <= 3 for v in rest)   # (none, or 0 to 3: r16 Q4)
         roofs = plan.get("roofs", []) if isinstance(plan, dict) else None
         things = plan.get("things", []) if isinstance(plan, dict) else None   # (stage 4: [key, x, y, direction, storey])
         if not isinstance(things, list) or len(things) > LOT_MOST_THINGS \
                 or any(not isinstance(x, list) or len(x) != 5 or not isinstance(x[0], str) or not LOT_THING_KEY.fullmatch(x[0])
-                       or not tile(x[1]) or not tile(x[2]) or x[3] not in (0, 2, 4, 6) or type(x[3]) is not int or x[4] not in (0, 1)
+                       or not tile(x[1]) or not tile(x[2]) or x[3] not in (0, 2, 4, 6) or type(x[3]) is not int or x[4] not in (0, 1, 2, 3)
                        or type(x[4]) is not int for x in things):
             raise Bad("bad request")
         base, steps = (plan.get("foundation"), plan.get("steps", [])) if isinstance(plan, dict) else (None, [])
@@ -259,7 +259,7 @@ def lots_start(h, sc, qs):
         err = ""
     sizes = _lot_sizes(temps)
     cov = _lot_choices(install, made)
-    return {"sizes": sizes, "tested": LOTS_IN_GAME, "rooms_tested": ROOMS_IN_GAME, "roofs_tested": ROOFS_IN_GAME, "sheds_tested": SHEDS_IN_GAME, "totals_tested": TOTALS_IN_GAME, "upstairs_tested": UPSTAIRS_IN_GAME, "level_tested": LEVEL_GROUND_IN_GAME, "things_tested": THINGS_IN_GAME, "stairs_tested": STAIRS_IN_GAME, "foundations_tested": FOUNDATIONS_IN_GAME, "made": rows, "next": made.next_lot(), "plans": _lot_plans(h).list(),
+    return {"sizes": sizes, "tested": LOTS_IN_GAME, "rooms_tested": ROOMS_IN_GAME, "roofs_tested": ROOFS_IN_GAME, "sheds_tested": SHEDS_IN_GAME, "totals_tested": TOTALS_IN_GAME, "upstairs_tested": UPSTAIRS_IN_GAME, "tall_tested": TALL_IN_GAME, "level_tested": LEVEL_GROUND_IN_GAME, "things_tested": THINGS_IN_GAME, "stairs_tested": STAIRS_IN_GAME, "foundations_tested": FOUNDATIONS_IN_GAME, "made": rows, "next": made.next_lot(), "plans": _lot_plans(h).list(),
             "bin": os.path.isdir(made.lot_bin), "walls": cov["walls"], "floors": cov["floors"], "roofs": cov["roofs"],
             "wall": _lot_pick(cov["walls"], ROOM_WALL), "floor": _lot_pick(cov["floors"], ROOM_FLOOR), "roof": _lot_pick(cov["roofs"], ROOF_COVERING),
             **({"made_error": err} if err else {})}
@@ -325,7 +325,7 @@ def _lot_build(h, sc, body, doing, for_game=False):
                 return {"error": "Couldn't %s: lots with stairs go in the game only after they've been tested in it." % doing}
             for x in stairs:   # (8.44: the floor above is left open over the steps, as the game leaves it)
                 for at in lotthings.stair_spots(x[1], x[2], x[3])["hole"]:
-                    floors.pop(at + (1,), None)
+                    floors.pop(at + (x[4] + 1,), None)
             base, steps, sets = plan.get("foundation"), plan.get("steps", []), []
             if base is not None and for_game and not FOUNDATIONS_IN_GAME:
                 return {"error": "Couldn't %s: houses on a foundation go in the game only after they've been tested in it." % doing}

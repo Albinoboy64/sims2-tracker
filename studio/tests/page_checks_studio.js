@@ -2882,6 +2882,28 @@
       });
       await lmClose();
     });
+    await check("8.45: a second and third storey upstairs, with stairs between them", async () => {
+      const line = [[0, 0, 0], [-1, 0, 0], [1, 0, 0], [2, 0, 0], [3, 0, 0], [1, 0, 1], [2, 0, 1], [3, 0, 1], [4, 0, 1]];
+      const offer = {tested: true, things: [{key: "Base/00000011/210", kind: "stairs", name: "Straight stairs", parts: line.map(p => p.slice(0, 2)), storeys: line.map(p => p[2]), dir: 4}]};
+      await lmWith({"/api/studio/lots/things.json": () => offer}, async () => {
+        const {L, drag, click, tool, note, cv} = await lmOpen();
+        L.ground = new Set();
+        const names = () => qa("#studioLots [data-lm-level]").map(b => b.textContent), storey = n => qa("#studioLots [data-lm-level]").find(b => +b.dataset.lmLevel === n).click();
+        eq(names(), ["Ground floor", "Upstairs"], "two to start with");
+        for (const lev of [0, 1, 2, 3]) { storey(lev); tool("room"); drag([8.5, 4.5], [17.5, 13.5]); eq(L.up[lev].tiles.size, 100, "a floor on storey " + lev + ": " + note()); }
+        eq(names(), ["Ground floor", "Upstairs", "Second floor up", "Third floor up"], "each offered once there's one under it");
+        for (const [lev, x] of [[0, 9.5], [1, 11.5], [2, 9.5]]) { storey(lev); tool("things"); await until(() => q("#lmThing"), "the things list"); L.thingDir = 0; click(x, 7.5); eq(L.things.length, lev + 1, "stairs up from " + lev + ": " + note()); }
+        storey(3); tool("things"); await until(() => q("#lmThing"), "the things list"); click(14.5, 7.5); ok(/none over this one/.test(note()) && L.things.length === 3, "none from the top: " + note());
+        eq(q("#lmWalk").textContent, "1 room has no door yet. Add doors with Things.", "stairs reach all three");
+        const out = StudioLots.planOut();
+        eq([...new Set(out.floors.map(f => f[3] || 0))].sort(), [0, 1, 2, 3], "each storey sent by its number");
+        const n = L.up.map(u => u.tiles.size); StudioLots.fromLot(JSON.parse(JSON.stringify(out))); eq(L.up.map(u => u.tiles.size), n, "a kept lot opens with them");
+        cv().dispatchEvent(new KeyboardEvent("keydown", {key: "PageDown", bubbles: true})); eq(L.level, 2, "Page Down goes down one");
+        L.up[1].tiles.clear(); L.up[1].segs.clear(); drag([20.5, 4.5], [20.5, 4.5]);
+        ok(/over nothing/.test(q("#lmAdrift")?.textContent || ""), "and it's said when the one below goes");
+      });
+      await lmClose();
+    });
     await check("8.45: sheds and mansards on the plan", async () => {
       const {L, drag, tool, note} = await lmOpen();
       L.ground = new Set();

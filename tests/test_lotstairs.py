@@ -125,6 +125,29 @@ class Placed(unittest.TestCase):
             lt.place_things(lot, twice, True)
 
 
+class Higher(unittest.TestCase):
+    """(22 Dec 2026) up to three storeys above the ground, stairs from each to the next."""
+
+    def test_four_storeys_with_stairs_between(self):
+        for foundation in (None, "foundationbrick"):
+            src = template()
+            room, at = lw.room_walls(12, 12, 20, 20), ((14, 14, 4), (14, 17, 4), (14, 14, 4))
+            holes = {(p, lev + 1) for lev, (x, y, d) in enumerate(at) for p in lt.stair_spots(x, y, d)["hole"]}
+            walls = [(a, b, WALL, WALL, lev) for lev in range(4) for a, b in room]
+            floors = {(x, y, lev): FLOOR for lev in range(4) for x in range(12, 20) for y in range(12, 20) if ((x, y), lev) not in holes}
+            lot = lw.built_lot(src, "Tall", "", walls, floors, foundation=foundation)
+            up = 1 if foundation else 0
+            out = lt.place_things([tuple(r) for r in lot["resources"]],
+                                  [{"src": stair_lot(), "lead": 100, "x": x, "y": y, "direction": d, "level": lev + up} for lev, (x, y, d) in enumerate(at)], True)
+            rep = check(out, src)
+            with self.subTest(foundation=foundation):
+                self.assertTrue(rep.ok, rep.problems)
+                self.assertEqual(sum(r["kind"] == "THING" for r in rep.resources), 30)
+                self.assertEqual(lw.read_array(next(p[4] for p in out if p[0] == lt.T_ARRAY and p[2] == 0))["levels"], 5 + up)
+                with self.assertRaisesRegex(lt.Bad, "need a storey above"):
+                    lt.place_things([tuple(r) for r in lot["resources"]], [{"src": stair_lot(), "lead": 100, "x": 14, "y": 14, "direction": 4, "level": 3 + up}], True)
+
+
 class Checked(unittest.TestCase):
     """The checker reads stairs itself, so a lot changed after it was built is refused."""
 

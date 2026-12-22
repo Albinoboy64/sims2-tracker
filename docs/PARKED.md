@@ -438,6 +438,10 @@ Run it again when that code next changes.
   `studio/server_parts/lot_made_coverings.py`): offered first in the Lot maker's lists, drawn in 3D, and packed with the lot's Sims2Pack.
   The sitting: a made wall and a made floor on one lot, right on the placed lot and after Undo of the covering (the game shows its own
   blank there). Made tables and decor would need an object's state record made for them, which nothing does yet.
+- **A second and third storey upstairs, waiting for a sitting** (`TALL_IN_GAME`, 22 Dec 2026): each storey is written as the first one
+  is, stairs from any to the next, with or without a foundation (the shipped lots go as high). The sitting: a four-storey house on a
+  foundation with stairs all the way; a Sim to the top and down again; saved with them on each storey; reopened; a wall and a thing
+  added on the top one in Build mode; its picture from the neighbourhood.
 - **Sheds and mansards, waiting for a sitting** (`SHEDS_IN_GAME`, 22 Dec 2026): in the plan, Check, the 3D view and the distance
   model; Put and Sims2Pack refuse them. The sitting: one house for each of the five shapes, both ways round, one over an upstairs;
   each closed on every side from the lot and right from the neighbourhood, a family moved in, saved and reopened. New from the

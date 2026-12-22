@@ -4,7 +4,7 @@
                       [/bed/i, "bedroom", 3, 3], [/kitchen/i, "kitchen", 3, 3], [/living|lounge|sitting|reception|family/i, "living room", 4, 4]];
   function roomChecks() {
     const out = [];
-    for (const lev of [0, 1]) {
+    for (let lev = 0; lev < STOREYS; lev++) {
       const segs = L.up[lev].segs, on = L.things.filter(t => t.level === lev);
       const shut = (a, b) => b[0] === a[0] + 1 ? segs.has(`${b[0]},${a[1]},v`) : b[0] === a[0] - 1 ? segs.has(`${a[0]},${a[1]},v`) : b[1] === a[1] + 1 ? segs.has(`${a[0]},${b[1]},h`) : segs.has(`${a[0]},${a[1]},h`);
       const free = (a, b) => b[0] >= 0 && b[1] >= 0 && b[0] < L.w && b[1] < L.d - STREET && !shut(a, b) && !takenAt(b[0], b[1], lev);

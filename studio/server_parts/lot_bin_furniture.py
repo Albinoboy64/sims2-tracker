@@ -54,12 +54,21 @@ LOT_THING_SKIP = re.compile(r"(staircase|chimney|nullmodel|plumbob|mailbox|place
 # (22 Dec 2026) a lot's value from what's on it (lottotals): written for Check and the page, into the game only after a sitting has
 # seen the bin card, moving in and a sale all come to it.
 TOTALS_IN_GAME = False
+# (22 Dec 2026) a second and third storey above the ground floor, each written as the first is: shown and checked now, into the game
+# only after a sitting has walked a Sim to the top, saved there and reopened it.
+TALL_IN_GAME = False
 LOT_ROOF_SHAPES = ("gable", "hipped", "tall", "shed", "shed2", "hipshed", "hipshed2", "mansard")   # (stage 3b: lotwalls.ROOF_SHAPES)
 LOT_SHED_SHAPES = LOT_ROOF_SHAPES[3:]
 # (22 Dec 2026) sheds, sheds with sloping ends and mansards: shown and checked now, into the game only after a sitting has seen each
 # one closed on every side, from the lot and from the neighbourhood.
 SHEDS_IN_GAME = False
      # (stage 3: the builder's plan, at most a 6 x 6 lot's worth)   # ("Paste" Paint and "Snow-Blind White" Carpet, both base game)
+
+
+def _plan_storeys(plan):
+    """How many storeys a plan has, the ground floor's one included."""
+    at = [x[n] for key, n in (("walls", 6), ("floors", 3), ("roofs", 5), ("things", 4)) for x in plan.get(key, []) if len(x) > n]
+    return 1 + max(at, default=0)
 
 
 def _lot_held(room):
@@ -76,11 +85,10 @@ def _lot_held(room):
         return "roofs"
     if any(x[4] in LOT_SHED_SHAPES for x in plan.get("roofs", [])) and not SHEDS_IN_GAME:
         return "shed and mansard roofs"
-    if not UPSTAIRS_IN_GAME and (any(len(x) == 7 and x[6] == 1 for x in plan.get("walls", []))
-                                 or any(len(x) == 4 and x[3] == 1 for x in plan.get("floors", []))
-                                 or any(len(x) == 6 and x[5] == 1 for x in plan.get("roofs", []))
-                                 or any(x[4] == 1 for x in plan.get("things", []))):
+    if not UPSTAIRS_IN_GAME and _plan_storeys(plan) > 1:
         return "upstairs rooms"
+    if not TALL_IN_GAME and _plan_storeys(plan) > 2:
+        return "houses with more than one storey upstairs"
     if plan.get("foundation") is not None and not FOUNDATIONS_IN_GAME:
         return "houses on a foundation"
     if plan.get("things") and not THINGS_IN_GAME:

@@ -5014,7 +5014,7 @@ class StudioRoutes(TempCase):
             self.assertIn("comes from a newer lot", self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(ask["plan"], things=[["Base/00000002/40", 12, 13, 0, 0]])))[1]["error"])
             self.assertIn("isn't in your game's own lots", self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(ask["plan"], things=[["Base/00000009/40", 12, 13, 0, 0]])))[1]["error"])
             self.assertIn("isn't on a wall", self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(ask["plan"], things=[["Base/00000001/30", 13, 13, 6, 0]])))[1]["error"])
-            for bad in (["Base/1/40", 12, 13, 0, 0], ["Base/00000001/40", 12, 13, 1, 0], ["Base/00000001/40", 12, 13, 0, 2], ["Base/00000001/40", 12, 13, 0],
+            for bad in (["Base/1/40", 12, 13, 0, 0], ["Base/00000001/40", 12, 13, 1, 0], ["Base/00000001/40", 12, 13, 0, 4], ["Base/00000001/40", 12, 13, 0],
                         ["../x/00000001/40", 12, 13, 0, 0], ["Base/00000001/40", 12, 61, 0, 0], ["Base/00000001/40", 12, 13, True, 0]):
                 self.assertEqual(self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(ask["plan"], things=[bad])))[0], 400, bad)
             self.assertEqual(self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(ask["plan"], things=[things[2]] * 201)))[0], 400)
@@ -5134,7 +5134,7 @@ class StudioRoutes(TempCase):
             got = self.req("POST", "/api/studio/lots/check", dict(ask, plan=upstairs))[1]
             self.assertTrue(got.get("ok"), got)
             self.assertEqual(self.req("POST", "/api/studio/lots/preview", dict(ask, plan=upstairs))[1]["rooms"], 3)
-            for bad in (dict(plan, walls=[plan["walls"][0] + [2]]), dict(plan, floors=[plan["floors"][0] + [True]]),
+            for bad in (dict(plan, walls=[plan["walls"][0] + [4]]), dict(plan, floors=[plan["floors"][0] + [True]]),
                         dict(plan, floors=[plan["floors"][0] + [1, 1]])):
                 self.assertEqual(self.req("POST", "/api/studio/lots/check", dict(ask, plan=bad))[0], 400, bad)
             # (stage 3b: roofs in a covering from the catalogue; plans without them as before)
@@ -5147,6 +5147,10 @@ class StudioRoutes(TempCase):
                           self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(roofed, roof="0cdcc04a")))[1]["error"])
             self.assertTrue(self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(roofed, roof="")))[1]["ok"])   # (the game's own)
             self.assertTrue(self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(roofed, roofs=[[18, 13, 21, 16, "gable"]])))[1]["ok"])   # (over the bump, levelled)
+            tall = dict(ask, plan=dict(plan, floors=plan["floors"] + [[x, y, "acc12d01", lev] for lev in (1, 2) for x in range(12, 16) for y in range(12, 16)]))
+            self.assertTrue(self.req("POST", "/api/studio/lots/check", tall)[1]["ok"])   # (8.45: more storeys, held until their sitting)
+            with mock.patch.object(studio, "TALL_IN_GAME", False):
+                self.assertIn("more than one storey upstairs go", self.req("POST", "/api/studio/lots/put", tall)[1]["error"])
             shed = dict(ask, plan=dict(roofed, roofs=[[12, 11, 16, 17, "shed2"]]))   # (8.45: sheds and mansards, held until their sitting)
             self.assertTrue(self.req("POST", "/api/studio/lots/check", shed)[1]["ok"])
             with mock.patch.object(studio, "SHEDS_IN_GAME", False):

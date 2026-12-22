@@ -68,8 +68,8 @@ EDGE = 2
 FRONT = lots.STREET + 1
 EDGE_WORDS = "2 tiles from the lot's sides and back and a tile back from the street"
 NO_PATTERN = 0xFFFF
-STOREYS = (0, 1)                  # (the ground and one storey above it, no foundation: r16 Q4)
-STOREYS_MOST = (1, 2)             # (storeys a written lot has; on a foundation, one level more)
+STOREYS = (0, 1, 2, 3)            # (the ground and up to three storeys above it: r16 Q4, each level as the one below)
+STOREYS_MOST = (1, 2, 3, 4)             # (storeys a written lot has; on a foundation, one level more)
 CHANGED = {(T_ARRAY, i) for i in ARRAYS} | {(T_GRAPH, i) for i in GRAPHS_ROOMS + GRAPHS_PLAIN + GRAPHS_EMPTY} \
     | {(T_LAYER, LAYER), (T_SMAP, WALLS_MAP), (T_SMAP, FLOORS_MAP), (T_WORLD, 0), (lots.T_LOTDEF, 0), (T_ROOF, 0)}
 
@@ -189,7 +189,7 @@ def raise_world(raw, w, h, storeys=1):
     """The template's world record with its storeys' levels and the ceiling over them added (top level 0 to 1, or 2
     with an upper storey, one more on a foundation). Bad unless it's one level, 0 to 0, the lot's size."""
     wd = read_world(raw)
-    if wd["fields"] != [0, 0, 0, w - 1, h - 1, 0] or storeys not in (1, 2, 3):
+    if wd["fields"] != [0, 0, 0, w - 1, h - 1, 0] or storeys not in (1, 2, 3, 4, 5):
         raise Bad("the game's lot template isn't one the tracker knows")
     wd["fields"][5] = storeys
     return world_bytes(wd)
@@ -425,11 +425,11 @@ def grow(a, inst):
     (an upper storey) the ceiling grown before."""
     n = a["w"] * a["h"]
     if inst == 0x14:
-        if a["levels"] not in (0, 1, 2) or len(a["cells"]) != n * a["levels"]:
+        if a["levels"] not in (0, 1, 2, 3, 4) or len(a["cells"]) != n * a["levels"]:
             raise Bad("the game's lot template isn't one the tracker knows")
         a["cells"] = a["cells"] + [b"\xff" * 16] * n
     else:
-        if a["levels"] not in (1, 2, 3) or len(a["cells"]) != n * a["levels"]:
+        if a["levels"] not in (1, 2, 3, 4, 5) or len(a["cells"]) != n * a["levels"]:
             raise Bad("the game's lot template isn't one the tracker knows")
         base, top = a["cells"][:n], a["cells"][-n:]
         if inst == 1:
@@ -495,7 +495,7 @@ def built_lot(parts, name, description, walls, floors, roofs=(), roof=0, level=F
     roofs = [tuple(x) + (0,) if len(x) == 3 else tuple(x) for x in roofs]
     if any(x[4] not in STOREYS for x in walls) or any(k[2] not in STOREYS for k in floors) or any(x[3] not in STOREYS for x in roofs):
         raise lots.LotError("a lot can have a ground floor and one storey above it")
-    storeys = 2 if any(x[4] for x in walls) or any(k[2] for k in floors) or any(x[3] for x in roofs) else 1
+    storeys = 1 + max([x[4] for x in walls] + [k[2] for k in floors] + [x[3] for x in roofs])
     if not area:
         raise near
     seen = set()

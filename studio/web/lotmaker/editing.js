@@ -335,7 +335,7 @@
   }
   function freshLot(start) {
     Object.assign(L, {start, step: "", err: "", check: null, picture: "", planId: "", w: 0, d: 0, name: "", desc: "", note: "", tool: "room", level: 0, sup: null,
-                      up: [newStorey(), newStorey()], roofs: [], things: [], hist: [], fut: [], sel: null, cur: null, kbd: false, hover: null, drag: null, zoom: 1, run: (L.run || 0) + 1});
+                      up: newStoreys(), roofs: [], things: [], hist: [], fut: [], sel: null, cur: null, kbd: false, hover: null, drag: null, zoom: 1, run: (L.run || 0) + 1});
     noPicture();
     Object.assign(F, {img: null, corners: [], flat: null, boxes: [], say: "", drag: null});
     Object.assign(R, {img: null, mode: "wall", picked: null, matches: null, busy: false, err: ""});
@@ -371,7 +371,7 @@
     if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return false;
     const tools = TOOLS.filter(x => !x.guide || G.img);
     if (/^[1-9]$/.test(e.key) && tools[+e.key - 1]) { L.tool = tools[+e.key - 1].key; L.sel = null; L.note = ""; L.drag = null; draw(); return true; }
-    if (e.key === "PageUp" || e.key === "PageDown") { const lev = e.key === "PageUp" ? 1 : 0; if (L.level !== lev) { L.level = lev; L.sel = null; L.drag = null; draw(); } return true; }
+    if (e.key === "PageUp" || e.key === "PageDown") { const lev = L.level + (e.key === "PageUp" ? 1 : -1); if (lev >= 0 && lev < STOREYS && storeyShown(lev)) { goStorey(lev); L.sel = null; L.drag = null; draw(); } return true; }
     if (e.target.id !== "lmPlan" || !L.w) return false;
     const arrows = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]};
     if (L.tool === "select" && selOk()) {

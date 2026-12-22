@@ -747,8 +747,8 @@ def place_things(parts, things, multi=False, tiles=None):
         spots = [(tx + dx, ty + dy) for dx, dy in (turn_offset(px, py_, steps) for px, py_ in o["parts"])]
         ups = o["storeys"]
         if o["kind"] == "stairs":
-            if level != (1 if raised else 0) or cells["levels"] < level + 3:
-                raise Bad("stairs need a storey above them, and go on the ground floor")
+            if level < (1 if raised else 0) or cells["levels"] < level + 3:
+                raise Bad("stairs need a storey above them")
             why = _stairs_stand(stair_spots(tx, ty, direction), level, arrays[0], walls)
             if why:
                 raise Bad("stairs %d can't go there: %s" % (n + 1, why))
@@ -827,8 +827,8 @@ def place_things(parts, things, multi=False, tiles=None):
 def _stairs_right(parts, lead, direction, floors, edges, home=0):
     """(the checker's own reading of straight stairs, nothing here calls place_things or its helpers) Nine parts in a
     line from the ground floor to the storey above, that storey open over tiles 1 to 3 and floored at 4, with no wall
-    crossing between two of them on either storey. home: the ground floor's level, 1 on a foundation, all of whose tiles
-    under them are floored."""
+    crossing between two of them on either storey. home: the level they start on, 0 on the ground; above it every tile
+    under them is floored."""
     from studio import lots
     if direction not in DIRECTIONS or _level(lead) != home + 1 or floors["levels"] < home + 3:
         return False
@@ -955,7 +955,7 @@ def strip_things(got, src):
             raise bad("one isn't in the middle of a tile on the lot")
         direction = field(d, st, F_DIRECTION)
         if STAIRS.search(_model(objects[lead])):   # (looked at whole, at its lead)
-            if lead == i and not _stairs_right([states[j][1] for j in sorted(group)], d, direction, floors, edges, 1 if raised else 0):
+            if lead == i and not _stairs_right([states[j][1] for j in sorted(group)], d, direction, floors, edges, max(_level(d) - 1, 1 if raised else 0)):
                 raise bad("stairs aren't whole, clear of floors and walls, and up to a floor")
         elif lv != _level(states[lead][1]):
             raise bad("a part is on another storey than the rest")

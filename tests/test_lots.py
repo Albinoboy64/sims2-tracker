@@ -747,11 +747,11 @@ class LotBuilt(unittest.TestCase):
         self.assertEqual((row[3], row[6]), (2, 2))
         rep = cc_check.check_lot(w.package_bytes(lot["resources"]), self.parts)
         self.assertTrue(rep.ok, rep)
-        # (a ground-floor lot is written as before; two storeys above the ground are refused)
+        # (a ground-floor lot is written as before; more than three storeys above the ground are refused)
         self.assertEqual(lw.built_lot(self.parts, "Two rooms", "", [x + (0,) for x in self.walls],
                                       {k + (0,): g for k, g in self.floors.items()})["resources"], self.lot["resources"])
         with self.assertRaises(lots.LotError):
-            lw.built_lot(self.parts, "Bad", "", [x[:4] + (2,) for x in up_walls], {})
+            lw.built_lot(self.parts, "Bad", "", [x[:4] + (4,) for x in up_walls], {})
         # (refused by the check: an upper room with a ground room's id)
         keys = {(r[0], r[2]): r[:4] for r in lot["resources"]}
         for i in (9, 0xA, 0xB):
