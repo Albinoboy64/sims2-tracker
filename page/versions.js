@@ -826,8 +826,25 @@ function replacePage(html) {
   d.innerHTML = html;
   document.body.append(d);
 }
+let quitAsking = false;
 async function quitTracker() {
-  if (!await sure("Close Sims 2 Tracker?", "Start it again any time with Sims 2 Tracker.exe (or Start Tracker.bat).", "Close the tracker")) return;
+  if (quitAsking) return;   // (Studio's window is asked first, so a second click could come before the question)
+  quitAsking = true;
+  try { await quitAsk(); } finally { quitAsking = false; }
+}
+async function quitAsk() {
+  // (audit of 8.47, item 5) Studio's work that isn't saved, here or in Studio's own window, is named before it's lost, and
+  // what Studio keeps by itself is kept before the tracker stops: afterwards nothing can be
+  const studio = window.StudioLeaving, list = l => `<ul>${l.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
+  const lost = await studio?.all() || [];
+  if (lost.length) {
+    if (!await ask({title: "Close with unsaved work in Studio?", html: `<p>Closing the tracker now loses:</p>${list(lost)}`, ok: "Close anyway", no: "Keep working", danger: true})) return studio.show();
+  } else if (!await sure("Close Sims 2 Tracker?", "Start it again any time with Sims 2 Tracker.exe (or Start Tracker.bat).", "Close the tracker")) return;
+  if (studio) {
+    const failed = await studio.keepAll();
+    if (failed.length && !await ask({title: "Close without keeping it?", html: `<p>This couldn't be kept, so your latest changes to it are only on the screen:</p>${list(failed)}`, ok: "Close anyway", no: "Keep working", danger: true})) return studio.show();
+    await studio.closeAll();
+  }
   trackerClosed = true;
   try {   // this run's token: the page can only close the tracker it came from
     const st = await api("/api/status");

@@ -463,6 +463,7 @@
   // Scene and its maths are loaded the first time Scene opens (Faces and Babies never load them)
   let loading = null;
   const script = src => new Promise((ok, fail) => document.head.appendChild(Object.assign(document.createElement("script"), {src, onload: ok, onerror: () => fail(new Error("its files didn't load"))})));
+  script("/studio/leaving.js").catch(() => {});   // (audit of 8.47, item 5: what closing would lose, in this window and Studio's)
   script("/studio/videoconvert.js").catch(() => {});   // (8.47: a video this window can't read, converted by Windows)
   script("/studio/sliders.js").then(() => window.StudioSliders.watch(document.body)).catch(() => {});   // (8.37, item 49: a number beside every Studio slider)
   // (0.45) Scene in a window of its own: the tracker's page again, opened as "?studio=1" in a window named for Studio,
@@ -488,10 +489,6 @@
     else win.location.replace(`${location.origin}/?studio=1#${encodeURIComponent(JSON.stringify(ask))}`);
     try { win.focus(); } catch {}
     return true;
-  }
-  if (!IN_WINDOW && typeof window.quitTracker === "function") {   // (closing the tracker closes Studio's window too)
-    const quit = window.quitTracker;
-    window.quitTracker = async (...a) => { const r = await quit(...a); if (typeof trackerClosed !== "undefined" && trackerClosed) try { Studio.win?.close(); } catch {} return r; };
   }
   Studio.scene = async (opts = {}) => {
     if (!IN_WINDOW && !Studio.here && toWindow(opts)) return;

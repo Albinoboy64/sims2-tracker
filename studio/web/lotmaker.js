@@ -2163,5 +2163,8 @@
   }
 // include lotmaker/editing.js
 // include lotmaker/picker.js
-  window.StudioLots = {open, close, get state() { return L; }, get guide() { return G; }, get building() { return B; }, get facade() { return F; }, get room() { return R; }, scanFrom, facadeFrom, squareToQuad, stillFrom, roomFrom: async f => { R.img = await stillFrom(f) || null; R.matches = null; R.picked = null; draw(); }, get view3d() { return V3; }, STARTS, TOOLS, planOut, fromLot, price, wallKey, thingTiles, keep, regions, guideFrom, guideScale, roomChecks, raised, shedLines, planMask, measureRoom};
+  // (audit of 8.47, item 5) for leaving.js: a change still to be kept, and keeping it now (false if it couldn't be)
+  const waiting = () => L.open && !!(keepT || keepRun || keepErr);
+  const keepNow = async () => { if (keepT || keepErr) keep(); await keepRun; return !keepErr; };
+  window.StudioLots = {open, close, waiting, keepNow, get state() { return L; }, get guide() { return G; }, get building() { return B; }, get facade() { return F; }, get room() { return R; }, scanFrom, facadeFrom, squareToQuad, stillFrom, roomFrom: async f => { R.img = await stillFrom(f) || null; R.matches = null; R.picked = null; draw(); }, get view3d() { return V3; }, STARTS, TOOLS, planOut, fromLot, price, wallKey, thingTiles, keep, regions, guideFrom, guideScale, roomChecks, raised, shedLines, planMask, measureRoom};
 })();

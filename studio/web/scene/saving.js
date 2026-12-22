@@ -107,10 +107,12 @@
     wire?.(box.querySelector(".sc-dlg"));   // (0.19: the dialog's own box, so what it listens for goes with it when it closes)
     (box.querySelector("input, select, .btn.primary") || box.querySelector("button"))?.focus();
   };
+  // the photo Sim window open with a Sim, or changes to one, that isn't saved
+  const photoLeft = () => { const ph = PH.open; return !!($("#scDialog #scPhSteps") && ph?.spec && (!ph.id || photoUnsaved(ph))); };
   // (8.35) × and Esc on the photo Sim window ask before a Sim that isn't saved is lost
   const closeAsked = () => {
     const box = $("#scDialog"), ph = PH.open;
-    if (!box?.querySelector("#scPhSteps") || !ph?.spec || (ph.id && !photoUnsaved(ph))) return closeDialog();
+    if (!photoLeft()) return closeDialog();
     const was = box.querySelector("#scPhLeave");
     if (was) return was.querySelector("#scPhLeaveKeep")?.focus();
     const ask = document.createElement("div");

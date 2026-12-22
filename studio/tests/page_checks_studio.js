@@ -4743,6 +4743,48 @@
       } finally { window.api = real; window.ask = realAsk; store.set("todayHidden", hidden); }
       closePanel(true);
     });
+    await check("audit of 8.47, item 5: closing the tracker names Studio's unsaved work, keeps the rest first, and a window's X asks too", async () => {
+      const LV = window.StudioLeaving, real = window.api, realAsk = window.ask, realGone = window.replacePage, realClose = window.close, sent = [], asked = [];
+      let answer = null, other = null, otherSays = [], closed = 0;
+      const leave = () => { const e = new Event("beforeunload", {cancelable: true}); dispatchEvent(e); return e.defaultPrevented; };
+      ok(LV, "leaving.js didn't load");
+      try {
+        window.api = async (p, b) => { if (p === "/api/quit") { sent.push("quit"); return {ok: true}; } if (/autosave$/.test(p) && b?.scene) sent.push("scene"); return real(p, b); };
+        window.ask = async o => { asked.push(o); return answer; };
+        window.replacePage = () => {}; window.close = () => {};
+        const guid = data.sims.find(s => !s.dead && !s.gone && !s.species).guid;
+        await Studio.scene({guids: [guid]}); await until(() => sceneOpen() && StudioScene.state.scene?.sims.length === 1, "a scene");
+        await LV.keep();
+        eq([LV.unsaved(), leave()], [[], false], "a scene alone keeps itself, so nothing is asked");
+        // a photo Sim not saved yet
+        StudioScene.photoDialog({name: "Rana", sex: "f", fit: {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "black"});
+        await until(() => q("#scPhSteps"), "the photo Sim window");
+        eq(LV.unsaved(), ["A photo Sim that hasn't been saved yet"], "the photo Sim is named");
+        ok(leave(), "the window's X closes over an unsaved photo Sim");
+        await quitTracker();
+        ok(asked.length === 1 && /unsaved work in Studio/.test(asked[0].title) && /photo Sim that hasn(&#39;|')t been saved/.test(asked[0].html) && asked[0].no === "Keep working", "closing the tracker doesn't name it: " + JSON.stringify(asked));
+        ok(!sent.includes("quit") && q("#scPhSteps") && !trackerClosed, "Keep working closed something");
+        StudioScene.closeDialog();
+        // the same in Studio's own window (another page of this tracker), which keeps its work before the tracker stops
+        other = new BroadcastChannel("studio-leaving");
+        otherSays = ["The story page's 2 shots"];
+        other.onmessage = e => { const m = e.data; if (!m.ask) return; if (m.ask === "keep") sent.push("other kept"); if (m.ask === "close") closed++;
+          other.postMessage({answer: m.id, from: "other", list: m.ask === "unsaved" ? otherSays : []}); };
+        asked.length = sent.length = 0;
+        await quitTracker();
+        ok(asked.length === 1 && /The story page(&#39;|')s 2 shots/.test(asked[0].html) && !sent.includes("quit"), "the other window's work isn't named");
+        otherSays = []; asked.length = 0; answer = true;
+        StudioScene.state.lastAuto = "";   // (changed since its last copy)
+        await quitTracker();
+        ok(asked.length === 1 && asked[0].title === "Close Sims 2 Tracker?", "nothing unsaved: the usual question");
+        ok(sent.includes("scene") && sent.includes("other kept") && sent.indexOf("quit") === sent.length - 1, "the work isn't kept before the tracker stops: " + sent);
+        eq(closed, 1, "the other window was told to close");
+      } finally {
+        window.api = real; window.ask = realAsk; window.replacePage = realGone; window.close = realClose; trackerClosed = false; other?.close();
+        if (q("#scDialog") && !q("#scDialog").hidden) StudioScene.closeDialog();
+        await closeScene();
+      }
+    });
     const rest = errors.splice(0);
     await fetch("/__page_checks", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({checks, errors: rest})});
   }

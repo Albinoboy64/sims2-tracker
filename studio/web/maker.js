@@ -1913,5 +1913,8 @@
     M.box?.remove(); M.box = null;
     if (M.returnTo?.isConnected) M.returnTo.focus();
   }
-  window.StudioMaker = {open, close, get state() { return M; }, makeView, tablePhoto: async f => { await photoOpen(f); draw(); }, decorPhoto: async f => { await decorPhoto(f); draw(); }, KINDS, layerOf, drawPattern, remap, colourAt, fresh, putWaiting, checksTab, replacedLine, cards, itemCard};
+  // (audit of 8.47, item 5) for leaving.js: what closing now would lose, and whether a draft is still to be kept
+  const unsaved = () => !M.open ? [] : M.putting ? ["What's being put in the game right now"] : M.dirty && !draftable() ? ["What you're making in Make for the game"] : [];
+  const waiting = () => M.open && draftable() && draftSig() !== M.draftSig;
+  window.StudioMaker = {open, close, unsaved, waiting, keepDraft, get state() { return M; }, makeView, tablePhoto: async f => { await photoOpen(f); draw(); }, decorPhoto: async f => { await decorPhoto(f); draw(); }, KINDS, layerOf, drawPattern, remap, colourAt, fresh, putWaiting, checksTab, replacedLine, cards, itemCard};
 })();
