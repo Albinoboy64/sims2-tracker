@@ -1125,7 +1125,7 @@ def read_mesh(r, ver):
         groups.append({"name": name, "link": li, "faces": faces, "bones": bones, "opacity": opacity})
     joints = [r.floats(7) for _ in range(r.count(MAX_BONES, "bones"))]
     morphs = [(r.s7(), r.s7()) for _ in range(r.count(64, "blend shapes"))]
-    hull(r, "The mesh's bounding shape")
+    shape = hull(r, "The mesh's bounding shape")
     if r.count(MAX_BONES, "bone shapes") != len(joints):
         raise Bad("The mesh doesn't have one shape for each of its bones.")
     for _ in joints:
@@ -1140,19 +1140,22 @@ def read_mesh(r, ver):
     for q in joints:
         if not 0.98 < q[0] ** 2 + q[1] ** 2 + q[2] ** 2 + q[3] ** 2 < 1.02:
             raise Bad("A bone's turn in the mesh isn't a proper rotation.")
-    return {"groups": groups, "joints": len(joints), "morphs": morphs, "triangles": tris}
+    return {"groups": groups, "joints": len(joints), "morphs": morphs, "triangles": tris, "shape": shape}
 
 
 def hull(r, what):
-    """A bounding shape: a point count, and only if there are points, a corner count, the points, the corners."""
+    """A bounding shape: a point count, and only if there are points, a corner count, the points, the corners. Its triangles, as
+    [(point, point, point)]."""
     n = r.count(MAX_VERTICES, "bounding points")
     if not n:
-        return
+        return []
     nf = r.count(3 * MAX_TRIANGLES, "bounding corners")
-    r.floats(3 * n)
+    at = r.floats(3 * n)
     fs = [r.u16() for _ in range(nf)]
     if nf % 3 or any(f >= n for f in fs):
         raise Bad(f"{what} points at corners it hasn't got.")
+    pt = [tuple(at[3 * k:3 * k + 3]) for k in range(n)]
+    return [(pt[fs[k]], pt[fs[k + 1]], pt[fs[k + 2]]) for k in range(0, nf, 3)]
 
 
 E_BONES, E_WEIGHTS = 0xFBD70111, 0x3BD70105    # which bones move each vertex (4 bytes), and how much (floats)

@@ -433,7 +433,7 @@ def _copied(obj, model, chain, mat, stem, kind, label, description, price, parts
     sd = shape_with_parts(renamed(shpe, model, new_model, keys), parts)
     res.append(_keyed(T["SHPE"], sd))
     mesh_base = (new_model + gmdc_name[len(model):])[:-len("_gmdc")]
-    res.append(w.mesh(mesh_base, groups))
+    res.append(w.mesh(mesh_base, groups, click=True))
     m = cc_check.read_rcol(mat, T["TXMT"])["block"]
     base_tex = m["props"].get("stdMatBaseTextureName")
     if not base_tex:
@@ -681,6 +681,15 @@ def check(raw, world, objects, scene):
         raise MeasuredError("its mesh isn't one the tracker makes")
     import face3d
     mesh = face3d.Mesh(got[mkey])
+    if not b["shape"]:   # (8.47)
+        raise MeasuredError("it was made before 8.47 and can't be clicked on in the game: make it again")
+    solid, at = [], 0
+    for gname, n in zip(mesh.groups, mesh.group_sizes):
+        if gname != SHADOW:
+            solid += [tuple(tuple(mesh.v[j]) for j in tri) for tri in mesh.t[at:at + n]]
+        at += n
+    if sorted(solid) != sorted(b["shape"]):
+        raise MeasuredError("its shape for clicking on isn't the mesh's own")
     if more:   # (8.47: read by madeshapes.check's own numbers)
         why = madeshapes.check(kind.group(1), madeshapes.triangles(mesh), nodes.get(k["hang"], 0.0) if k.get("hang") else 0.0)
         if why:

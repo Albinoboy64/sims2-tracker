@@ -171,10 +171,25 @@ def text_list(lines, title=""):
     return out
 
 
-def mesh(name, groups, joints=()):
+def click_shape(groups):
+    """The bounding shape of a mesh's solid parts, as the game's own objects have it: every triangle but the shadows'. The game finds what's
+    under the pointer by it, so an object without one can be bought and placed but never clicked, picked up or sold (seen on the Legacy copy,
+    22 Dec 2026; every game table, chair and sofa looked at has exactly its solid triangles here)."""
+    pos, faces = [], []
+    for g in groups:
+        if g.get("opacity", 0xFFFFFFFF) == 0xFFFFFFFF:
+            faces += [len(pos) + k for k in g["faces"]]
+            pos += g["pos"]
+    if not pos:
+        return struct.pack("<I", 0)
+    return struct.pack("<2I", len(pos), len(faces)) + b"".join(struct.pack("<3f", *p) for p in pos) + struct.pack("<%dH" % len(faces), *faces)
+
+
+def mesh(name, groups, joints=(), click=False):
     """A GMDC (version 4). groups: [{"name", "pos": [(x,y,z)], "norm": [...], "uv": [(u,v)], "faces": [i, ...],
     "bones": [joint numbers], "assign": [(b0,b1,b2,b3)] (0xFF unused), "weights": [(w0,w1,w2)], "opacity" (the
-    game's 3 for a shadow; 0xFFFFFFFF if not given)}], one linkage each; joints: [((qx,qy,qz,qw), (tx,ty,tz))]. Every bone gets an empty shape."""
+    game's 3 for a shadow; 0xFFFFFFFF if not given)}], one linkage each; joints: [((qx,qy,qz,qw), (tx,ty,tz))]. Every bone gets an empty shape.
+    click: with click_shape's bounding shape, as every object needs (what's worn has none)."""
     els, links, gbytes = [], [], b""
 
     def element(ident, block_fmt, set_fmt, values, fmt):
@@ -196,7 +211,7 @@ def mesh(name, groups, joints=()):
     body += struct.pack("<I", len(groups)) + gbytes
     body += struct.pack("<I", len(joints)) + b"".join(struct.pack("<7f", *q, *t) for q, t in joints)
     body += struct.pack("<I", 0)                       # no blend shapes
-    body += struct.pack("<I", 0)                       # no bounding shape
+    body += click_shape(groups) if click else struct.pack("<I", 0)   # (no bounding shape)
     body += struct.pack("<I", len(joints)) + struct.pack("<I", 0) * len(joints)
     k, data = rcol(T["GMDC"], name, 4, body)
     return k + (data,)

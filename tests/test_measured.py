@@ -368,8 +368,16 @@ class Checked(unittest.TestCase):
                             (measured.shape_groups(0.7, 0.5, 0.5, 0.04, "four", 0.05), "isn't at the height"),
                             (measured.shape_groups(0.8, 0.5, 0.5, 0.04, "four", 0.05)[:2], "isn't one the tracker makes")):
             def mesh(res, groups=groups):
-                self.of(res, T["GMDC"])[4] = w.mesh(name, groups)[4]
+                self.of(res, T["GMDC"])[4] = w.mesh(name, groups, click=True)[4]
             self.assertIn(why, self.tampered(mesh).problems[0])
+        good = measured.shape_groups(0.8, 0.5, 0.5, 0.04, "four", 0.05)   # (8.47: without its own shape the game never finds it under the pointer)
+        other = w.click_shape(measured.shape_groups(0.8, 0.4, 0.4, 0.04, "four", 0.05))
+        for swap, why in ((lambda d: w.mesh(name, good)[4], "can't be clicked on"),
+                          (lambda d: d.replace(w.click_shape(good), other), "isn't the mesh's own")):
+            def mesh2(res, swap=swap):
+                r = self.of(res, T["GMDC"])
+                r[4] = swap(w.mesh(name, good, click=True)[4])
+            self.assertIn(why, self.tampered(mesh2).problems[0])
 
     def test_material_refused(self):
         def tex(res):
@@ -483,7 +491,7 @@ class Decor(unittest.TestCase):
             r = self.of(res, T["GMDC"])
             groups = [{"name": "body", "pos": [(0, 0, 0), (0.1, 0, 0), (0, 0, 2.5)], "norm": [(0, 0, 1)] * 3, "uv": [(0, 0)] * 3,
                        "faces": [0, 1, 2]}, measured._shadow_under([(0, 0, 0), (0.1, 0.1, 0)])]
-            r[4] = w.mesh(cc_check.read_rcol(r[4], T["GMDC"])["name"][len(w.PREFIX):-len("_gmdc")], groups)[4]
+            r[4] = w.mesh(cc_check.read_rcol(r[4], T["GMDC"])["name"][len(w.PREFIX):-len("_gmdc")], groups, click=True)[4]
         def game_tex(res):
             r = self.of(res, T["TXMT"])
             name = (w.PREFIX + self.got["name"] + "_body").encode()
