@@ -61,12 +61,13 @@ LOT_ROOF_SHAPES = ("gable", "hipped", "tall", "shed", "shed2", "hipshed", "hipsh
 LOT_SHED_SHAPES = LOT_ROOF_SHAPES[3:7]
 # (22 Dec 2026) sheds and sheds with sloping ends: switched on after that day's sitting saw each closed on every side.
 SHEDS_IN_GAME = True
-# A mansard is held: the sitting showed the game leaves its top open, and its own lots close it with a floor a storey up, which the
-# Lot maker now lays (_mansard_tops). Into the game only after a sitting has seen that.
-MANSARDS_IN_GAME = False
+# A mansard's top is open in the game, and its own lots close it with a floor a storey up, which the Lot maker lays
+# (_mansard_tops): switched on after the 22 Dec 2026 sitting saw two closed, on the lot and from the neighbourhood.
+MANSARDS_IN_GAME = True
 # (8.46) a lot brought up to the game's newest lot version (lotversion), so it can take the things only its newer lots have: ten
-# times as many, spiral stairs among them. Into the game only after a sitting; until then they aren't listed.
-NEWEST_THINGS_IN_GAME = False
+# times as many, spiral stairs among them. Switched on after the 22 Dec 2026 sitting: a house of 28 of them loaded, was used and
+# saved, and Sims went up and down two spirals and two sweeping staircases, saved and reopened on the steps of each kind.
+NEWEST_THINGS_IN_GAME = True
      # (stage 3: the builder's plan, at most a 6 x 6 lot's worth)   # ("Paste" Paint and "Snow-Blind White" Carpet, both base game)
 
 

@@ -7,8 +7,9 @@ are, from the shipped lots that have them (a spiral in Apartment Life's lots 1, 
 - **straight**: nine parts in a line. The three tiles over the steps are open and the next is where Sims arrive;
 - **spiral**: eight parts, four on each storey, in a 2 x 2 square. Sims step on from the lead's own tile, go round, and arrive on the
   tile straight above it, the only one of the four floored upstairs;
-- **sweeping**: twenty-six parts: two tiles wide, four at the foot, climbing five to a landing of four. The ten tiles it takes
-  upstairs all keep their floor in both of the game's own, so they do here: the game itself draws the opening."""
+- **sweeping**: twenty-six parts: two tiles wide, four at the foot, climbing five to a landing of four. The six over the steps are
+  open, as the game's own Build mode cut them when one was put down in the 22 Dec 2026 sitting. (Both shipped lots with one have a
+  floor there; a copy with it showed the steps coming up through the floor, though Sims still climbed them.)"""
 import re
 
 SPIRAL = [(0, 0), (1, 0), (1, 1), (0, 1)]
@@ -17,8 +18,8 @@ KINDS = {
                  "floor": [(0, 4)], "foot": [(0, -1)], "top": [(0, 4)]},
     "spiral": {"model": re.compile(r"^stairradial"), "low": SPIRAL, "hole": SPIRAL[1:], "floor": SPIRAL[:1], "foot": SPIRAL[:1], "top": SPIRAL[:1]},
     "sweeping": {"model": re.compile(r"^sweepingstaircase"),
-                 "low": [(x, y) for y in (-1, 0, 1) for x in (-1, 0, 1, 2)] + [(x, y) for y in (2, 3) for x in (0, 1)], "hole": [],
-                 "floor": [(x, y) for y in (1, 2, 3) for x in (0, 1)] + [(x, 4) for x in (-1, 0, 1, 2)],
+                 "low": [(x, y) for y in (-1, 0, 1) for x in (-1, 0, 1, 2)] + [(x, y) for y in (2, 3) for x in (0, 1)],
+                 "hole": [(x, y) for y in (1, 2, 3) for x in (0, 1)], "floor": [(x, 4) for x in (-1, 0, 1, 2)],
                  "foot": [(0, -1), (1, -1)], "top": [(x, 4) for x in (-1, 0, 1, 2)]},
 }
 WORDS = {"straight": "Straight stairs", "spiral": "Spiral stairs", "sweeping": "Sweeping stairs"}
@@ -83,12 +84,13 @@ def why_not(kind, x, y, direction, level, has, walls, street):
 
 
 # ---------------------------------------------------------------- the checker's side
-# (as they stand in the shipped lots facing direction 0, part by part: (dx, dy, storeys up, floored there: only told upstairs))
+# (as they stand in the shipped lots facing direction 0, part by part: (dx, dy, storeys up, floored there: only told upstairs);
+# a sweeping one's opening as Build mode cuts it)
 SEEN = {
     "stairradial": [(-1, 0, 0, None), (-1, 1, 0, None), (0, 0, 0, None), (0, 1, 0, None),
                     (-1, 0, 1, False), (-1, 1, 1, False), (0, 0, 1, True), (0, 1, 1, False)],
     "sweepingstaircase": [(a, b, 0, None) for a in (-3, -2) for b in (0, 1)] + [(a, b, 0, None) for a in (-1, 0, 1) for b in (-1, 0, 1, 2)]
-    + [(-4, b, 1, True) for b in (-1, 0, 1, 2)] + [(a, b, 1, True) for a in (-3, -2, -1) for b in (0, 1)],
+    + [(-4, b, 1, True) for b in (-1, 0, 1, 2)] + [(a, b, 1, False) for a in (-3, -2, -1) for b in (0, 1)],
 }
 
 

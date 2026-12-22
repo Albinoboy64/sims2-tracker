@@ -13,6 +13,8 @@ house showed as bare ground from the neighbourhood. This writes one as the game 
 - light and shade, painted in as the game does, since it doesn't light the model itself: measured on the game's own
   model of a house the tracker had just drawn (22 Dec 2026; the same to a hundredth on every wall and on two roofs). The sun is
   on a lot's low x and low y sides whichever way it faces (51 of the game's own 60 bin lots), and shadows fall at 45 degrees.
+- a flat top over each room and terrace no roof covers, as a piece of roof: the game doesn't draw a model with no roof piece or
+  slice page at all, only the bare lot (sitting, 22 Dec 2026: the same house with one showed, without one didn't).
 - a foundation's sides as walls their own height, and its floors as flat pieces among the walls', so a porch has a top.
 - the shape (SHPE), its materials (the game's ImposterWallMaterial, ImposterRoofMaterial and ImposterTerrainMaterial),
   the mesh node and a model (CRES).
@@ -56,7 +58,7 @@ def _types():
 def read(res):
     """What the model shows, from a lot's records {(type, group, instance, instance2): bytes}: {"runs": [{"a", "b" (corner
     tiles), "z0", "z1" (heights at a and b), "level", "right", "left" (a covering a tile), "in right", "in left" (whether that side is in a room)}], "roofs": [(x0, x1, y0, y1,
-    height, shape, covering)], "floors": {(x, y): covering}, "size": (w, d), "tops": [[x, y0, y1, height, covering]] (a foundation's floors)}. A run's "h"
+    height, shape, covering)], "floors": {(x, y): covering}, "size": (w, d), "tops": [[x, y0, y1, height, covering]] (a foundation's floors), "flat": the same of rooms and terraces with no roof over them (covering None: a room's ceiling)}. A run's "h"
     is its walls' height."""
     one = {k[:3]: v for k, v in res.items()}
     at = lambda t, i: one[(t, lots.GROUP, i)]
@@ -117,7 +119,34 @@ def read(res):
             f = struct.unpack("<4H", floor["cells"][x * d + y])[0]
             if f and f in names:
                 floors[(x, y)] = names[f]
-    return {"runs": runs, "roofs": roofs, "floors": floors, "size": (w, d), "tops": tops}
+    return {"runs": runs, "roofs": roofs, "floors": floors, "size": (w, d), "tops": tops,
+            "flat": _flat(lotwalls.read_array(at(lotwalls.T_ARRAY, 9)), floor, z, names, roofs, raised)}
+
+
+def _flat(rooms, floor, z, names, roofs, raised):
+    """read's "flat": over each tile no roof covers, the top of the highest room or upstairs floor there, in strips along y."""
+    w, d = floor["w"], floor["h"]
+    out = []
+    for x in range(lots.STREET, w):
+        for y in range(d):
+            if any(x0 <= x < x1 and y0 <= y < y1 for x0, x1, y0, y1, *_ in roofs):
+                continue
+            for lev in range(min(rooms["levels"], floor["levels"]) - 1, -1, -1):
+                k = lev * w * d + x * d + y
+                laid = struct.unpack("<4H", floor["cells"][k])[0]
+                if struct.unpack_from("<H", rooms["cells"][k])[0] and lev < floor["levels"] - 1 and not (lev == 0 and (x, y) in raised):   # (inside a foundation isn't a room to top)
+                    top, g = z(x, y, lev) + lotwalls.STOREY, None
+                elif laid and lev and not (lev == 1 and (x, y) in raised):   # (a foundation's own floor is in "tops")
+                    top, g = z(x, y, lev), names.get(laid)
+                else:
+                    continue
+                last = out[-1] if out else None
+                if last and last[0] == x and last[2] == y and last[3:] == [top, g]:
+                    last[2] = y + 1
+                else:
+                    out.append([x, y, y + 1, top, g])
+                break
+    return out
 
 
 def roof_faces(x0, x1, y0, y1, base, shape):
@@ -247,6 +276,10 @@ def mesh(sight, cells, corners):
                 k, n = len(V), _normal(*f[:3])
                 V += [(p, n, None) for p in f]
                 T += [k + j for i in range(1, len(f) - 1) for j in (0, i, i + 1)]
+    for x, y0, y1, top, _ in sight["flat"]:
+        k = len(V)
+        V += [(p, (0.0, 0.0, 1.0), None) for p in ((x, y0, top), (x + 1, y0, top), (x + 1, y1, top), (x, y1, top))]
+        T += [k, k + 1, k + 2, k, k + 2, k + 3]
     if V:
         out.insert(0, ("rooves_0", "roofmaterial", V, T))
     w, d = sight["size"]
@@ -399,7 +432,7 @@ def _times(colour, by):
 
 
 def _roof_tops(sight):
-    """{(x, y) in half tiles: (height, whether it's in the sun, covering)} of the roofs from above, the highest of any over
+    """{(x, y) in half tiles: (height, whether it's in the sun (None: flat), covering)} of the roofs from above, the highest of any over
     one another, a half tile past the eaves too so an edge doesn't show."""
     out = {}
     for x0, x1, y0, y1, base, shape, g in sight["roofs"]:
@@ -418,6 +451,11 @@ def _roof_tops(sight):
                 z, sun = min((p[2] - (n[0] * (x - p[0]) + n[1] * (y - p[1])) / n[2], sun) for p, n, sun in slopes)
                 if (i, j) not in out or z > out[(i, j)][0]:
                     out[(i, j)] = (z, sun, g)
+    for x, y0, y1, top, g in sight["flat"]:
+        for i in range(2 * x, min(SIDE, 2 * x + 2)):
+            for j in range(2 * y0, min(SIDE, 2 * y1)):
+                if (i, j) not in out or top > out[(i, j)][0]:
+                    out[(i, j)] = (top, None, g)
     return out
 
 
@@ -495,10 +533,11 @@ def pictures(sight, cells, paint, openings=()):
                 for j in (0, 1):
                     ground[SIDE - 1 - 2 * y - j][2 * x + i] = _faded(_times(col, FLOOR), 2 * x + i, 2 * y + j, w, d)
     out["terrain"], out["terrainLmap"] = ground, light
-    if sight["roofs"]:
+    if sight["roofs"] or sight["flat"]:
         top = blank()
         for (x, y), (_, sun, g) in tops.items():
-            top[SIDE - 1 - y][x] = _times(paints("roof", g) or PLAIN, ROOF_SUN if sun else ROOF_SHADE) + (255,)
+            top[SIDE - 1 - y][x] = (_times(paints("floor", g) if g and paints("floor", g) else PLAIN, FLOOR) if sun is None
+                                       else _times(paints("roof", g) or PLAIN, ROOF_SUN if sun else ROOF_SHADE)) + (255,)
         out["roofs"] = top
     return out
 
@@ -539,7 +578,7 @@ def _records(res, tag=None):
         kind = next(k for k in SIDES if material.startswith(k))
         put(material + "_txmt", "TXMT", lambda n, m=material, k=kind: material_bytes(tag, m, k))
     wanted = ["walls_%d" % n for n in range(sum(g[0].startswith("walls_") for g in groups))] + ["terrain", "terrainLmap"] \
-        + (["roofs"] if sight["roofs"] else [])
+        + (["roofs"] if sight["roofs"] or sight["flat"] else [])
     return out, {n: (T["TXTR"], lots.GROUP) + of(n + "_txtr", T["TXTR"])[1:] for n in wanted}, sight, cells, tag
 
 

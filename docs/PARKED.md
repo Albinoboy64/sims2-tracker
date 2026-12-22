@@ -9,7 +9,12 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.45 (22 Dec 2026).
+Everything before these went out in 7.84 to 8.45 (22 Dec 2026).
+
+- Lot maker: more than 400 more of the game's own things to put on a lot, from nearly every pack.
+- Lot maker: spiral and sweeping stairs, under Things.
+- Lot maker: mansard roofs, with a flat top laid for you.
+- Lot maker: a house without a roof now shows in the neighbourhood, with a flat top.
 
 ## Built 22 Dec 2026, waiting for something from the owner
 
@@ -19,15 +24,21 @@ Everything waiting here went out in 7.84 to 8.45 (22 Dec 2026).
   From then on release.py signs each release and stops before the push if it can't. The first signed version still reaches players
   through the unsigned updater; every one after it is checked. If both copies of the key are lost, players must fetch the next version by hand.
 
-## Built 22 Dec 2026, switched off until a sitting
+## Tested on the Legacy copy, 22 Dec 2026, third sitting (on for the next release)
 
-- **Things from the game's newer lots** (`NEWEST_THINGS_IN_GAME`; `studio/lotversion.py`, `studio/lotstairs.py`): a made lot that has one is
-  brought up to lot version 216, so it can take 462 different things instead of 38 to 57, among them two spiral and two sweeping
-  staircases. The way it's brought up was checked against the game's own: 251 objects in lots shipped at 173 and saved by the Legacy
-  copy at 216. All 462 were copied facing every way and passed the lot checker. The sitting: a lot of new furniture loads, is used
-  and saved; Sims go up and down each kind of stairs; whether a sweeping staircase's floor upstairs opens over its steps, as the
-  game's own two lots with one suggest. One size isn't raised (community, 2 x 5): its template has two records for each of two objects.
-- **Mansards' tops** go to the same sitting (below).
+- **Things from the game's newer lots** (`NEWEST_THINGS_IN_GAME`; `studio/lotversion.py`): a made lot that has one is brought up to lot
+  version 216, so it can take 462 different things instead of 38 to 57. Checked first against the game's own work: 251 objects in
+  lots shipped at 173 and saved by the Legacy copy at 216. In the game: a house with 28 of them loaded with every one in place; a Sim
+  practised at the piano and another studied from the bookcase; saved. The rest of the 462 passed the lot checker facing every way
+  but weren't each seen in the game. One size isn't raised (community, 2 x 5): its template has two records for each of two objects.
+- **Spiral stairs** (`studio/lotstairs.py`): up three in a four-storey house, down, saved on the steps, reopened there.
+- **Sweeping stairs**: the same on both kinds. With the floor kept over them, as in the two shipped lots, the steps came up through it;
+  put down again with Build mode the game cut six tiles, which is what the Lot maker now leaves open (seen in a second lot). Build
+  mode picked ours up as its own, at its price.
+- **Mansards** (`MANSARDS_IN_GAME`): two, one a storey up, closed at the top on the lot and from the neighbourhood.
+- **Move-in prices**: §16,741, §23,686, §38,645 and §11,927, each what the Lot maker worked out.
+- **Roofless houses** didn't show from the neighbourhood: the game draws nothing of a model with no roof piece. The same house with a
+  flat one showed, so `lotmodel._flat` adds one. The Lot maker's own (in strips, not one piece) hasn't been seen in the game yet.
 
 ## Tested on the Legacy copy, 22 Dec 2026, second sitting (on for 8.45)
 
@@ -38,8 +49,6 @@ Everything waiting here went out in 7.84 to 8.45 (22 Dec 2026).
 - **Shed roofs** (`SHEDS_IN_GAME`): all four closed on every side, on the lot and from the neighbourhood.
 - **Made walls and floors on a lot** (`MADE_COVERINGS_ON_LOTS`): a green wall and a red floor, each as made. Not tried: what the lot
   shows once one is undone, and installing such a lot's Sims2Pack.
-- **Mansards, still held** (`MANSARDS_IN_GAME`): the game draws only a mansard's sides, so its top was open. Its own lots close it with
-  a floor two storeys over the walls; `_mansard_tops` lays one now. The next sitting: that floor, from above and from the neighbourhood.
 
 ## Tested on the Legacy copy, 22 Dec 2026 (foundations, on for 8.45)
 

@@ -9,7 +9,7 @@ import helpers  # noqa: F401  (puts the repo on the path)
 import test_lots as tl
 
 import hoodmap
-from studio import cc_check, dbpf_write
+from studio import cc_check, dbpf_write, lotfoundation
 from studio import lotmodel as lm
 from studio import lots
 from studio import lotwalls as lw
@@ -100,6 +100,37 @@ class LotModel(unittest.TestCase):
             self.assertEqual((at("terrainLmap", 12, 6), at("terrainLmap", 21, 14), at("terrainLmap", 30, 6)), (lm.LIT + (255,), lm.SHADOW + (255,), lm.LIT + (255,)))
             ground = {p[0][:2] for t in mesh["terrain"] for p in t}
             self.assertEqual(ground, {(10.0 * i, 10.0 * j) for i in range(1, 5) for j in range(4)}, "the street's strip left out")
+
+    def flat(self, resources):
+        return lm.read({tuple(r[:4]): r[4] for r in resources})["flat"]
+
+    def test_a_house_without_a_roof_has_a_flat_top(self):
+        """(22 Dec 2026) the game draws nothing of a lot whose model has no roof piece, so a roofless house gets a flat one."""
+        lot = house(self.parts)
+        res = lm.add(lot["resources"], paint)
+        rep = self.check(res)
+        self.assertTrue(rep.ok, rep.problems)
+        mesh, tex = read(res)
+        self.assertIn("roofs", tex)
+        base = lm.read({tuple(r[:4]): r[4] for r in lot["resources"]})["runs"][0]["z0"]
+        self.assertEqual({round(p[0][2] - base, 3) for t in mesh["rooves_0"] for p in t}, {lw.STOREY})
+        self.assertEqual({(p[0][0], p[0][1]) for t in mesh["rooves_0"] for p in t}, {(x, y) for x in range(14, 21) for y in (8, 13)})
+        self.assertTrue(all(lm._normal(*(p[0] for p in t))[2] > 0.99 for t in mesh["rooves_0"]), "facing up")
+
+    def test_a_flat_top_only_where_no_roof_is(self):
+        self.assertEqual(self.flat(house(self.parts, 1, [((14, 8), (20, 13), "gable")])["resources"]), [])
+        half = self.flat(house(self.parts, 1, [((14, 8), (17, 13), "gable")])["resources"])
+        self.assertEqual([r[:3] for r in half], [[x, 8, 13] for x in (17, 18, 19)])
+
+    def test_a_terrace_and_a_porch(self):
+        """Upstairs floor with no room shows in its own colour; a porch on a foundation has no slab over it."""
+        walls = [(a, b, OUT, IN, 0) for a, b in lw.room_walls(14, 8, 20, 13)]
+        floors = {(x, y, lev): "8d5b8978" for lev in (0, 1) for x in range(14, 20) for y in range(8, 13)}
+        got = self.flat(lw.built_lot(self.parts, "Terrace", "", walls, floors)["resources"])
+        self.assertEqual({r[4] for r in got}, {"8d5b8978"})
+        floors = {(x, y, 0): "8d5b8978" for x in range(12, 20) for y in range(8, 13)}
+        got = self.flat(lw.built_lot(self.parts, "Porch", "", walls, floors, foundation=lotfoundation.BRICK)["resources"])
+        self.assertEqual({r[0] for r in got}, set(range(14, 20)), "the room's own top, and nothing over the porch")
 
     def test_the_roof_is_the_lot_makers_own(self):
         from studio import studio_server

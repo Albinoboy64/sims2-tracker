@@ -6,7 +6,7 @@
   const STAIR_TILES = {
     straight: {hole: [[0, 1], [0, 2], [0, 3]], floor: [[0, 4]], foot: [[0, -1]], top: [[0, 4]]},
     spiral: {hole: [[1, 0], [1, 1], [0, 1]], floor: [[0, 0]], foot: [[0, 0]], top: [[0, 0]]},
-    sweeping: {hole: [], floor: [[0, 1], [1, 1], [0, 2], [1, 2], [0, 3], [1, 3], [-1, 4], [0, 4], [1, 4], [2, 4]], foot: [[0, -1], [1, -1]],
+    sweeping: {hole: [[0, 1], [1, 1], [0, 2], [1, 2], [0, 3], [1, 3]], floor: [[-1, 4], [0, 4], [1, 4], [2, 4]], foot: [[0, -1], [1, -1]],
                top: [[-1, 4], [0, 4], [1, 4], [2, 4]]}
   };
   const CLIMBS = {4: "Climbs to the back", 0: "Climbs to the street", 2: "Climbs left", 6: "Climbs right"};
@@ -44,11 +44,11 @@
   function stairsDraw(g, t, th) {
     if (th.level !== L.level && th.level !== L.level - 1) return;
     const above = th.level === L.level - 1, shape = stairShape(th);
-    const X = v => t + v * t, {hole, floor, foot, top, way: [dx, dy]} = stairsUp(th), box = ps => {
+    const X = v => t + v * t, {hole, foot, top, way: [dx, dy]} = stairsUp(th), box = ps => {
       const xs = ps.map(p => p[0]), ys = ps.map(p => p[1]), x = Math.min(...xs), y = Math.min(...ys);
       return [X(x), X(y), (Math.max(...xs) - x + 1) * t, (Math.max(...ys) - y + 1) * t];
     };
-    const tiles = !above ? thingTiles(th) : shape === "sweeping" ? floor.filter(p => !oneOf(top, p)) : hole, [x, y, w, h] = box(tiles);
+    const tiles = above ? hole : thingTiles(th), [x, y, w, h] = box(tiles);
     g.fillStyle = above ? "rgba(0,0,0,.45)" : "#a98a5c";
     for (const p of tiles) g.fillRect(X(p[0]), X(p[1]), t, t);
     g.strokeStyle = above ? "rgba(255,255,255,.55)" : "#5d4726"; g.lineWidth = Math.max(1, t / 12); g.beginPath();

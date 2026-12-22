@@ -1347,11 +1347,11 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   doors, windows, things and storeys upstairs go in the lot bin. Rooms go on ground that isn't too steep, at least 2 tiles from the lot's
   sides and back and a tile back from the street, as near as the game's own lots build walls. Gentle slopes are
   levelled under what you build, as Build mode levels them. Up to three storeys can go above
-  the ground floor, each over the one below, reached by the game's own straight
-  stairs (under Things). A house can stand on a foundation 75 cm high, with a porch and porch steps; steps are two
-  tiles wide, and a porch facing the street needs two clear tiles in front for them. Other kinds of stairs come later. A made house
+  the ground floor, each over the one below, reached by the game's own straight,
+  spiral or sweeping stairs (under Things). A house can stand on a foundation 75 cm high, with a porch and porch steps; steps are two
+  tiles wide, and a porch facing the street needs two clear tiles in front for them. Stairs built step by step aren't there yet. A made house
   costs a family what its land, walls, floors and things are worth. A made house shows in the neighbourhood view with its walls, roof,
-  doors and windows; the things on the lot show there once you've built on it in the
+  doors and windows (one without a roof has a flat top); the things on the lot show there once you've built on it in the
   game. One you placed before 8.44 shows as bare ground until you build something on it. Room sizes printed on a floor plan are read with Windows' own text reading, which needs the English
   language pack (installed with English Windows); without it, Find the scale asks for two clicks and a length.
   Floor plans, room scans and real buildings go in at a room size, 1.5 tiles a metre unless you pick another,

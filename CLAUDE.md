@@ -186,7 +186,7 @@ heading.
   pads it on reading (field 57 to 255 below 177); nothing else, the lot's value record included. A template with two records for one
   live object isn't raised. The checker undoes it on its own numbers and wants the template's own bytes back. Spiral and sweeping stairs
   (`studio/lotstairs.py`) come from those lots: a table of tiles for placing, and the checker's own from other shipped lots. Into the
-  game while `NEWEST_THINGS_IN_GAME` is on (off until its Legacy test).
+  game while `NEWEST_THINGS_IN_GAME` is on (on since its Legacy test, 22 Dec 2026).
 - **Foundations and porch steps** (8.45, `studio/lotfoundation.py`, `studio/lotsteps.py`): a foundation is a level of its own,
   as the game keeps it: the ground stays level 0, its top is level 1 at 0.75 m, the house stands on level 1 and an upstairs on
   2. The rooms rise, with any floor that touches them; the page keeps storeys (0 and 1) and the server turns them into
@@ -200,6 +200,7 @@ heading.
   and TXTRs in the exact form the game writes for its own lots, in place of the template's flat one: the one exception to
   "refuses any other part". `lotmodel.strip` works the mesh out again from the lot's own walls, roofs and heights and wants
   the same bytes; pictures must be plain 128 x 128. No code. On since its sitting (`MODEL_IN_GAME`, 22 Dec 2026).
+  A model with no roof piece isn't drawn at all, so rooms and terraces no roof covers get a flat one (`lotmodel._flat`).
   Its byte layout is unforgiving (one field out crashes the game as the lot is picked up in the bin): any change to it needs
   another sitting.
 - **Custom looks on photo Sims** (8.44, the owner's yes on 22 Dec 2026 to OUTSTANDING item 25): with
@@ -224,7 +225,7 @@ heading.
   to 64 roofs. A lot without roofs keeps the template's record byte for byte. Every corner under a roof must be flat.
 - **Later in 8.45** (22 Dec 2026, on since that day's second Legacy sitting): up to three storeys above the ground, each written as the
   first (`lotwalls.STOREYS`, `TALL_IN_GAME`); sheds (styles 1 and 2, high on corner B's side, their attic walls in `gable_ends`;
-  `SHEDS_IN_GAME`), with mansards held (`MANSARDS_IN_GAME`); a lot's value in its SIMI record, only its totals and globals 48 and 49
+  `SHEDS_IN_GAME`), and mansards with a floor laid as their flat top (`MANSARDS_IN_GAME`); a lot's value in its SIMI record, only its totals and globals 48 and 49
   written and each copied thing's field 41 set to its catalogue price (`studio/lottotals.py`, checked by `lottotals.check`;
   `TOTALS_IN_GAME`); and walls and floors made in Make for the game, used by their GUID and packed in the lot's Sims2Pack only while
   their hash still matches the record (`MADE_COVERINGS_ON_LOTS`).

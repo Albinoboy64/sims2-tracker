@@ -107,8 +107,8 @@ Create parts) fill the window.
 - **The Lot maker: the newest lot version, spiral and sweeping stairs** (8.46; `studio/lotversion.py`, `studio/lotstairs.py`,
   `web/lotmaker/stairs.js`): `_lot_top_version` lists things up to version 216; `_lot_build` raises the template (`raised_parts`)
   only when a thing on the lot doesn't fit it, and hands the checker the game's template as it is. The checker raises it again
-  (`source_for`), takes that down to the template's bytes with numbers of its own, and compares with it. Off
-  (`NEWEST_THINGS_IN_GAME`) until its sitting. Tests: `tests/test_lotversion.py`.
+  (`source_for`), takes that down to the template's bytes with numbers of its own, and compares with it. On since
+  22 Dec 2026 (`NEWEST_THINGS_IN_GAME`). Tests: `tests/test_lotversion.py`.
 - **The Lot maker, stage 4: doors, windows and things** (Phase 6, 16 Dec; `studio/lotthings.py`, `web/lotmaker.js`):
   `lots_things` (`/api/studio/lots/things.json`) lists one of each kind of thing the game's shipped bin lots offer
   that fits the size's template (`_lot_offers`, read once per install, 2.6 s over all 69; `LOT_THING_SKIP` leaves out
