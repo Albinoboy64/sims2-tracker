@@ -26,7 +26,7 @@ def make_card(h, sc, qs):
         from studio import coverings
         try:
             src = _covering_source(planner, install)
-            pic = src.texture(coverings._start(src, key)[2], CARD_SIZE)
+            pic = src.texture(coverings.plan(src, key)["texture"], CARD_SIZE)
         except coverings.CoveringError:
             pic = None
     elif kind not in ("hair", "clothes"):   # (8.45: every other kind too)

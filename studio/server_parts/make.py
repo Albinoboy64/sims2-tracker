@@ -131,6 +131,8 @@ OVERLAY_KINDS = ("makeup", "eyes")   # (the kinds studio/makeup.py makes: make-u
 COVERINGS_IN_GAME = True   # (Phase 6 extra: walls and floors; switched on in 8.04 after Phase 6's Sitting 1 on the
 #                            Legacy copy, 16 Dec 2026: listed in Build mode with name and price, drawn evenly, kept
 #                            after save and reload, and after Undo the game's own covering in their place)
+OUTDOORS_IN_GAME = False   # (8.47: roof coverings, fences and ground paints, on after a sitting; cc_check.AWAITING_GAME_TEST holds them too)
+OUTDOORS = {"roof": "roof covering", "fence": "fence", "terrain": "ground paint"}   # (coverings.kind_of, in words)
 COVER_KEY = re.compile(r"[0-9a-f]{8}")   # (a game wall or floor to start from: its catalogue GUID)
 FURNITURE_IN_GAME = True   # (furniture colours: their in-game test passed on 12 Dec 2026, a checked club sofa in Buy mode)
 MAKEUP_IN_GAME = True      # (stage 2: make-up, brows and facial hair passed their in-game test on 12 Dec 2026, listed in
@@ -644,7 +646,8 @@ def make_items(h, sc, qs):
             from studio import coverings
             for k, props in _covering_source(planner, install).items().items():
                 out.append({"key": k, "label": str(props.get("name") or props.get("material")), "who": "", "file": "",
-                            "what": coverings.kind_of(props), "name": str(props.get("material", ""))})
+                            "what": OUTDOORS.get(coverings.kind_of(props), coverings.kind_of(props)),
+                            "name": str(props.get("material") or props.get("texturetop") or props.get("texturetname") or props.get("rail") or "")})
         elif kind == "accessories":   # (Phase 4b: the game's glasses and jewellery)
             from studio import accessories
             for k, (_, props, _) in _accessory_source(planner, install).makeable().items():
@@ -678,6 +681,9 @@ def make_items(h, sc, qs):
         from studio import furniture
         pool = sorted(({**x, "label": furniture.PAINTINGS[x["key"]][1], "what": "painting"} for x in pool
                        if x["key"] in furniture.PAINTINGS), key=lambda x: x["label"].lower())
+    if kind == "walls":   # (8.47: roofs, fences and ground have a card of their own)
+        outside = qs.get("only", [""])[0] == "outdoors"
+        pool = [x for x in pool if (x["what"] in OUTDOORS.values()) == outside]
     # (8.37, item 47) the Age and Kind filters beside Find, applied before the list is cut short
     age, what = qs.get("age", [""])[0], qs.get("what", [""])[0][:40]
     whats = sorted({x["what"] for x in pool if x.get("what")})
@@ -730,8 +736,11 @@ def make_plan(h, sc, body):
             pl = coverings.plan(_covering_source(planner, install), key, _covering_size(body))
         except coverings.CoveringError as e:
             return {"error": "Couldn't start from that: %s." % e}
-        return {"kind": kind, "what": pl["what"], "ages": [], "parts": 1, "tested": COVERINGS_IN_GAME, "flat": pl["what"],
-                "textures": [{"label": pl["what"], "tids": [], "size": pl["size"]}], "sizes": pl["sizes"],
+        csrc = _covering_source(planner, install)
+        texs = [{"label": x["label"], "tids": [], "size": _size_of(csrc, x["texture"])} for x in pl["textures"]] if pl["what"] == "fence" \
+            else [{"label": pl["what"], "tids": [], "size": pl["size"]}]
+        return {"kind": kind, "what": pl["what"], "ages": [], "parts": 1, "tested": OUTDOORS_IN_GAME if pl["what"] in OUTDOORS else COVERINGS_IN_GAME,
+                "flat": pl["what"], "textures": texs, "sizes": pl["sizes"],
                 "cost": pl["cost"], "subsort": pl["subsort"], "from": pl["label"]}
     if kind == "accessories":   # (Phase 4b)
         from studio import accessories
@@ -964,9 +973,11 @@ def make_preview(h, sc, body):
             colour = target if own else _skin_colour(target)
             pics, tone = skins.previews(ssrc, key, colour, size), None
             extra = {} if own else {"genetic": skins.genetic_on_scale(ssrc, colour)}
-        elif kind == "walls":   # (Phase 6)
-            from studio import coverings
-            pics, tone = [(0, coverings.previews(_covering_source(planner, install), key, target, _covering_size(body), size))], None
+        elif kind == "walls":   # (Phase 6; 8.47: fences too)
+            from studio import coverings, fences
+            csrc = _covering_source(planner, install)
+            pics, tone = fences.previews(csrc, key, target, size) if coverings.kind_of(csrc.items().get(key) or {}) == "fence" \
+                else [(0, coverings.previews(csrc, key, target, _covering_size(body), size))], None
         elif kind == "furniture":
             pics = [(k, pic) for k, _, pic in furniture.previews(_furniture_source(planner, install), key, target, body.get("starts") or None, size)]
             tone = None
@@ -1051,7 +1062,8 @@ def _make_resources(planner, install, kind, key, target, title, body, small):
         res = coverings.make(_covering_source(planner, install), key, target, title, taken, _covering_size(body), cost,
                              desc if isinstance(desc, str) else "", clash=world.clash if world is not None else None)
         res["parts"] = 1
-        return res, "covering", res["what"], "the %s “%s”" % (res["what"], title)
+        word = OUTDOORS.get(res["what"], res["what"])
+        return res, "covering", word, "the %s “%s”" % (word, title)
     res = recolour.make(_recolour_source(planner, install), key, target, title, small=small)
     word = RECOLOUR_KINDS.get(res["kind"], "outfit")
     return res, "recolour", word, "the %s recolour “%s”" % (word, title)
@@ -1079,6 +1091,8 @@ def make_check(h, sc, body):
         return got
     planner, install, made = got
     world = _saved_sim_world(install, made.downloads)
+    if kind == "walls":
+        world.made_fences = _covering_source(planner, install)   # (8.47)
     if kind in ("walls", "skins", "hairstyles"):
         body["_world"] = world   # (Phase 6: the GUIDs a made wall or floor mustn't take; free names, other ages' checks)
     try:
@@ -1165,6 +1179,12 @@ def make_into_game(h, sc, body, shared=None):
         return {"error": "Couldn't put it in the game: skin tones wait for their test in the game first."}
     if kind == "walls" and not COVERINGS_IN_GAME:
         return {"error": "Couldn't put it in the game: walls and floors wait for their test in the game first."}
+    if kind == "walls" and not OUTDOORS_IN_GAME:   # (8.47)
+        got = _make_ready(h, sc, body.get("hood", ""), "put it in the game")
+        if isinstance(got, dict):
+            return got
+        if (_covering_source(got[0], got[1]).items().get(key) or {}).get("type") in OUTDOORS:
+            return {"error": "Couldn't put it in the game: roofs, fences and ground wait for their test in the game first."}
     got = _make_ready(h, sc, body.get("hood", ""), "put it in the game")
     if isinstance(got, dict):
         return got
@@ -1179,6 +1199,8 @@ def make_into_game(h, sc, body, shared=None):
     world = _saved_sim_world(install, made.downloads) if shared is not None or kind in ("walls", "skins") or ages else None
     if kind in ("walls", "skins") or ages:
         body["_world"] = world
+    if kind == "walls":
+        world.made_fences = _covering_source(planner, install)
     base_title = title
     for attempt in range(1, (SHARED_TRIES if shared is not None else 1) + 1):
         if attempt > 1:

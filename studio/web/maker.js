@@ -27,6 +27,7 @@
     {key: "accessories", title: "Glasses and jewellery", text: "Glasses, earrings and bracelets in new colours.", status: "ready"},
     {key: "paintings", title: "Paintings", text: "A photo of your own in one of the game's paintings, posters or tapestries.", status: "ready", as: "furniture"},
     {key: "walls", title: "Walls and floors", text: "Wallpapers and floor coverings in new colours or from a picture.", status: "ready"},
+    {key: "outdoors", title: "Roofs, fences and ground", text: "Roof coverings, fences and ground paints in new colours or from a picture.", status: "ready", as: "walls"},
     {key: "tables", title: "Tables from sizes", text: "An end table or low table to your own sizes, used by Sims like the game's.", status: "ready"},
     {key: "decor", title: "Decor from a photo", text: "A vase, jug or ornament shaped from your photo, used by Sims like the game's sculptures.", status: "ready"},
     {key: "hairstyles", title: "Hairstyles", text: "A photo Sim's hairstyle, reshaped to their photo, as a new style for adults.", status: "ready"},
@@ -34,7 +35,7 @@
   const STATUS = {ready: ["ready", "Ready"], test: ["test", "Needs a game test"], later: ["no", "Later"]};
   // (Phase 5) the start screen's groups, in the order players look for them; the Lot maker joins Homes in Phase 6
   const GROUPS = [["A Sim's looks", ["hair", "hairstyles", "makeup", "eyes", "skins", "accessories"]], ["Clothes", ["clothes", "shapes"]],
-                  ["Homes", ["furniture", "paintings", "walls", "tables", "decor"]], ["Sims and sound", ["sims", "songs"]]];
+                  ["Homes", ["furniture", "paintings", "walls", "outdoors", "tables", "decor"]], ["Sims and sound", ["sims", "songs"]]];
   const LOOKS = new Set(GROUPS[0][1]);   // (made for a Sim's looks: Use on a photo Sim afterwards, P19)
   const STYLES = [["even", "Even"], ["streaks", "Streaks"], ["ombre", "Ombré"], ["tips", "Tips"]];
   const PATTERNS = [["none", "None"], ["stripes", "Stripes"], ["checks", "Checks"], ["dots", "Dots"]];
@@ -61,6 +62,7 @@
              err: "", preset: null, scene: null, genetic: "off", gval: null};
   const $m = s => M.box?.querySelector(s);
   const overlay = () => M.kind === "makeup" || M.kind === "eyes";   // (studio/makeup.py's kinds: face overlays)
+  const outdoor = () => M.kind === "walls" && ["roof", "fence", "terrain"].includes(M.plan?.what);   // (8.47)
   const laidFlat = () => M.kind === "accessories" || M.kind === "skins" || M.kind === "hairstyles" || M.kind === "walls";   // (Phase 4b: shown as their pictures, not worn; Phase 6: walls and floors tiled)
   const hex = c => "#" + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
   const rgb = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16));
@@ -299,7 +301,7 @@
     const list = (M.items || []).filter(x => M.from === "downloads" ? x.file : M.from === "scene" ? true : !x.file || M.from === "photo");
     return `<div class="mk-pick"><h3 class="mk-h">Start from</h3><div class="mk-seg" role="tablist">${tabs.map(([k, w]) => `<button type="button" role="tab" class="chip-btn${M.from === k ? " on" : ""}" aria-selected="${M.from === k}" data-mk-from="${k}">${w}</button>`).join("")}</div>`
       + (M.from === "photo" ? `<div class="mk-photo">${photoTool()}<p class="hint">Click the photo to take a colour from it, then choose what to colour.</p><div aria-live="polite">${M.msg}</div></div>` : "")
-      + (M.from === "scene" ? "" : `<label class="sc-field mk-find"><span>Find</span><input type="search" id="mkFind" value="${esc(M.find)}" placeholder="${M.only === "paintings" ? "Poster, tapestry, canvas…" : M.kind === "furniture" ? "Sofa, bed, chair…" : M.kind === "walls" ? "Wallpaper, carpet, wood…" : M.kind === "makeup" ? "Lipstick, brows, red…" : M.kind === "eyes" ? "Green, brown, blue…" : M.kind === "accessories" ? "Glasses, earring, gold…" : M.kind === "skins" ? "Light, dark…" : "Name or colour"}" autocomplete="off"></label>`)
+      + (M.from === "scene" ? "" : `<label class="sc-field mk-find"><span>Find</span><input type="search" id="mkFind" value="${esc(M.find)}" placeholder="${M.only === "paintings" ? "Poster, tapestry, canvas…" : M.only === "outdoors" ? "Slate, picket, grass…" : M.kind === "furniture" ? "Sofa, bed, chair…" : M.kind === "walls" ? "Wallpaper, carpet, wood…" : M.kind === "makeup" ? "Lipstick, brows, red…" : M.kind === "eyes" ? "Green, brown, blue…" : M.kind === "accessories" ? "Glasses, earring, gold…" : M.kind === "skins" ? "Light, dark…" : "Name or colour"}" autocomplete="off"></label>`)
       + (M.from === "scene" ? "" : filters())
       + (M.err ? errP(M.err) : "")
       + (M.items === null ? progHtml(null, "Reading the game's list") : list.length
@@ -478,9 +480,9 @@
       return;
     }
     if (r.keep && M.paintOn) { M.paintOn = false; views(); paint3d(); }   // (8.37: nothing to paint on a kept part)
-    const picMain = !!M.plan.painting || M.kind === "walls", moreOpen = M.paintOn || !!r.paint || r.pattern?.kind !== "none" || (!picMain && !!r.picture) || !!M.moreOpen;
+    const picMain = !!M.plan.painting || M.kind === "walls" && M.plan.what !== "fence", moreOpen = M.paintOn || !!r.paint || r.pattern?.kind !== "none" || (!picMain && !!r.picture) || !!M.moreOpen;
     const picPart = (M.plan.painting && M.at === M.plan.painting.part && !r.picture ? say("Your photo fills the painting, the right way up.") : "")
-      + (r.picture && (M.plan.painting || M.kind === "walls") ? `<label class="mk-check"><input type="checkbox" id="mkShade"${r.flat ? "" : " checked"}> Keep the game's light and shade under it</label>` : "")
+      + (r.picture && (M.plan.painting || picMain) ? `<label class="mk-check"><input type="checkbox" id="mkShade"${r.flat ? "" : " checked"}> Keep the game's light and shade under it</label>` : "")
       + (r.picture ? `<div class="mk-row"><label class="sc-field"><span>Size</span><input type="range" id="mkPicScale" min="10" max="200" step="5" value="${r.picture.scale}"></label>`
             + `<label class="sc-field"><span>See-through</span><input type="range" id="mkPicOpacity" min="0" max="90" step="5" value="${100 - r.picture.opacity}"></label></div>`
             + `<div class="mk-row"><label class="sc-field"><span>Across</span><input type="range" id="mkPicX" min="0" max="100" value="${r.picture.x}"></label><label class="sc-field"><span>Up and down</span><input type="range" id="mkPicY" min="0" max="100" value="${r.picture.y}"></label></div>`
@@ -533,7 +535,7 @@
     $m("#mkHint").textContent = M.paintOn ? "Paint on the picture as the game lays it on. Your strokes go on top of the colours." : `${VIEW_HINT}. Changes show here as you make them.`;
     $m("#mkCv").hidden = M.paintOn; $m("#mkFlat").hidden = !M.paintOn;
     if (M.kind === "skins") { $m("#mkViews").hidden = $m("#mkAges").hidden = $m("#mkCv").hidden = true; $m("#mkHint").textContent = "The face and the body, as the game lays them out. Changes show here as you make them."; }
-    if (M.kind === "walls" && !M.paintOn) { $m("#mkViews").hidden = $m("#mkAges").hidden = $m("#mkCv").hidden = true; $m("#mkHint").textContent = M.plan.what === "floor" ? "Three tiles by three, as Build mode lays them. Changes show here as you make them." : "Three wall sections side by side, as Build mode lays them. Changes show here as you make them."; }
+    if (M.kind === "walls" && !M.paintOn) { $m("#mkViews").hidden = $m("#mkAges").hidden = $m("#mkCv").hidden = true; $m("#mkHint").textContent = outdoor() ? `${M.plan.what === "fence" ? "One of the fence's own pictures, laid flat." : "Its picture, three by three."} Changes show here as you make them.` : M.plan.what === "floor" ? "Three tiles by three, as Build mode lays them. Changes show here as you make them." : "Three wall sections side by side, as Build mode lays them. Changes show here as you make them."; }
     if (M.kind === "hairstyles") { $m("#mkViews").hidden = $m("#mkAges").hidden = $m("#mkCv").hidden = true; $m("#mkHint").textContent = "Face on and from the side: the photo's hair (cream), the game's style (blue) and the new one (dark)."; }
   }
   function right() { keepPlace(rightNow); }
@@ -546,6 +548,7 @@
   function where() {
     if (M.plan.painting) return `In Buy mode, it's one more colour of this painting, listed first with a star.`;
     if (M.kind === "furniture") return `In Buy mode, it's one more colour of this piece, listed first with a star.`;
+    if (outdoor()) return `In Build mode's ${{roof: "roof coverings", fence: "fences", terrain: "ground paints"}[M.plan.what]}, with the game's own.`;
     if (M.kind === "walls") return `In Build mode's ${M.plan.what === "floor" ? "floor coverings" : "wall coverings"}, with the game's own ${esc(M.plan.subsort || "")}.`;
     if (M.kind === "makeup") return `In Create-a-Sim's face choices, it's one more ${esc(M.plan.what)}, listed first with a star.`;
     if (M.kind === "accessories") return `In Create-a-Sim's ${M.plan.what === "glasses" ? "glasses" : "jewellery"}, listed first with a star. Lenses keep the game's colour.`;
@@ -568,11 +571,12 @@
   }
   // (Phase 6) a wall or floor's size, price and description: its picture is always kept as the game keeps its own
   function coverFields() {
+    const desc = `<label class="sc-field"><span>Description</span><input type="text" id="mkDesc" maxlength="200" value="${esc(M.desc)}" autocomplete="off"></label>`;
+    if (outdoor()) return desc + `<p class="hint">${M.plan.what === "roof" ? "Its edges and underside take the roof's main colour. " : ""}It costs what the game's own does.</p>`;
     const t = M.plan.textures[0], cur = t.size.join("x");
     return `<label class="sc-field"><span>Picture size</span><select id="mkCoverSize">${(M.plan.sizes || []).map(s => `<option value="${s.join("x")}"${s.join("x") === cur ? " selected" : ""}>${s[0]} by ${s[1]}</option>`).join("")}</select></label>`
       + `<label class="sc-field"><span>Price (§ a ${M.plan.what === "floor" ? "tile" : "wall section"})</span><input type="number" id="mkCost" min="1" max="500" step="1" value="${M.cost}"></label>`
-      + `<label class="sc-field"><span>Description</span><input type="text" id="mkDesc" maxlength="200" value="${esc(M.desc)}" autocomplete="off"></label>`
-      + `<p class="hint">Its picture is kept as the game keeps its own. A larger one shows more detail and uses more of the game's memory.</p>`;
+      + desc + `<p class="hint">Its picture is kept as the game keeps its own. A larger one shows more detail and uses more of the game's memory.</p>`;
   }
   // (Phase 5, P6) a default replacement in Downloads for the same hair or clothes: the game draws that one, so the new
   // colour may not show. From the check (and the save); only said, never a reason to stop.
@@ -676,7 +680,7 @@
   // (group 3) a skin tone: the adult woman's face and body pictures side by side
   function flatAcc(pics) {
     const host = $m("#mkStage"), list = (pics || []).slice(0, M.kind === "skins" || M.kind === "hairstyles" ? 2 : 1);
-    if (M.kind === "walls" && list.length) return flatCover(host, list[0]);
+    if (M.kind === "walls" && list.length) return flatCover(host, pics.find(p => p.index === M.at) || list[0]);
     if (!host || !list.length) return;
     let c = host.querySelector("#mkAccFlat");
     if (!c) { c = document.createElement("canvas"); c.id = "mkAccFlat";
@@ -698,8 +702,8 @@
     let c = host.querySelector("#mkAccFlat");
     if (!c) { c = document.createElement("canvas"); c.id = "mkAccFlat";
       c.style.cssText = "position:absolute;inset:0;margin:auto;max-width:85%;max-height:85%;object-fit:contain;background:#808080"; host.appendChild(c); }
-    const floor = M.plan.what === "floor", nx = 3, ny = floor ? 3 : 1;
-    c.setAttribute("aria-label", floor ? "The new floor, three tiles by three" : "The new wall, three sections side by side");
+    const floor = M.plan.what === "floor" || M.plan.what === "roof" || M.plan.what === "terrain", nx = M.plan.what === "fence" ? 1 : 3, ny = floor ? 3 : 1;
+    c.setAttribute("aria-label", outdoor() ? "Its new picture, laid flat" : floor ? "The new floor, three tiles by three" : "The new wall, three sections side by side");
     c.width = p.w * nx; c.height = p.h * ny;
     const bin = atob(p.rgba), px = new Uint8ClampedArray(bin.length);
     for (let i = 0; i < bin.length; i++) px[i] = bin.charCodeAt(i);
@@ -946,7 +950,7 @@
       const t = e.target, r = M.recipes[M.at];
       if (M.sliding && t.type === "range") look();   // (8.37, item 49: the full-size look once the slider is let go)
       M.sliding = false;
-      if (t.id === "mkAt") { M.at = +t.value; tools(); if (M.paintOn) flat(); return; }
+      if (t.id === "mkAt") { M.at = +t.value; tools(); if (outdoor() && M.pics) flatAcc(M.pics); if (M.paintOn) flat(); return; }
       if (t.id === "mkStart") { remember(); r.start = t.value; return look(); }
       if (t.id === "mkKeep") { remember(); r.keep = t.checked; tools(); return look(); }
       if (t.id === "mkShade") { remember(); r.flat = !t.checked; return look(); }
@@ -962,7 +966,7 @@
         try { img = await picture(f); } catch (er) { M.msg = errP(`Couldn't use that picture: ${why(er)}. Try a PNG or JPEG.`); return right(); }
         if (t.id === "mkPhotoFile") { M.photo = img; M.taken = ""; return draw(); }
         remember(); r.picture = {img, scale: 100, opacity: 100, x: 50, y: 50};
-        if (M.kind === "walls" && r.flat === undefined) r.flat = true;   // (Phase 6: a photo on a wall or floor as it is)
+        if (M.kind === "walls" && M.plan.what !== "fence" && r.flat === undefined) r.flat = true;   // (Phase 6: a photo on a wall or floor as it is)
         tools(); return look();
       }
     });

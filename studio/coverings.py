@@ -28,6 +28,7 @@ from xml.sax.saxutils import escape
 
 from studio import cc_check
 from studio import dbpf_write as w
+from studio import fences, outdoors
 from studio import paint
 from studio import recolour
 
@@ -104,13 +105,13 @@ class GameSource:
                     pk = dbpf.Package(path)
                 except (OSError, ValueError):
                     continue
-                for e in pk.of_type(COVER):
+                for e in [e for t in (COVER, outdoors.ROOF, outdoors.GROUND, fences.FENCE) for e in pk.of_type(t)]:
                     try:
-                        props = entry_props(pk.data(e))
+                        props = entry_props(pk.data(e)) if e[0] == COVER else fences.entry_props(pk.data(e)) if e[0] == fences.FENCE else outdoors.entry_props(pk.data(e), e[0])
                     except (ValueError, struct.error):
                         continue
                     if props and props.get("showincatalog", 1) and not props.get("deprecated", 0) \
-                            and NAME.fullmatch(str(props.get("material", "")).lower()):
+                            and (e[0] != COVER or NAME.fullmatch(str(props.get("material", "")).lower())):
                         out.setdefault("%08x" % props["guid"], props)
             self._items = out
         return self._items
@@ -118,13 +119,57 @@ class GameSource:
     def material(self, name):
         return self.planner._obj_res("txmt", name.lower() + "_txmt")
 
+    def _ground(self, key):
+        """(8.47) A ground texture's bytes by its name: the game keeps them in Textures.package beside the 3D files, which the 3D faces'
+        index doesn't read."""
+        import ccscan
+        import dbpf
+        import glob
+        if self.__dict__.get("_grounds") is None:
+            found = {}
+            for res in sorted({os.path.dirname(os.path.dirname(os.path.dirname(f))) for f in self._files}):
+                for path in sorted(glob.glob(os.path.join(glob.escape(res), "*3D", "Textures.package"))):
+                    try:
+                        pk = dbpf.Package(path)
+                        found.update({(e[0], e[2], e[3]): (pk, e) for t in (T["TXTR"], T["LIFO"]) for e in pk.of_type(t)})   # (LIFO: its largest size)
+                    except (OSError, ValueError):
+                        continue
+            self._grounds = found
+        name = key.lower().encode("latin1", "replace")   # (a largest size is numbered by its name as a texture is)
+        at = self._grounds.get((T["LIFO"] if name.endswith(b"_lifo") else T["TXTR"], ccscan.crc24(name) | 0xFF000000, ccscan.crc32_mpeg2(name)))
+        try:
+            return at[0].data(at[1]) if at else None
+        except (OSError, ValueError, dbpf.Damaged):
+            return None
+
+    def model(self, name):   # (8.47: a fence's)
+        return self.planner._obj_res("cres", name.lower() + "_cres")
+
+    def linked(self, kind, key):   # (what a model's link names)
+        have = self.planner._objects()[kind]
+        got = self.__dict__.get("_by_key")
+        if got is None or got[0] is not have:
+            import ccscan
+            got = self._by_key = (have, {ccscan.name_key(n, key[0])[1:]: n for n in have})
+        name = got[1].get(tuple(key[2:]))
+        return self.planner._obj_res(kind, name) if name else None
+
     def texture(self, name, want=1024):
-        got = self.planner.tex._load(name, want, decode=True, get=lambda key: self.planner._obj_res("txtr", key))
+        got = self.planner.tex._load(name, want, decode=True, get=lambda key: self.planner._obj_res("txtr", key) or self._ground(key))
         return got if got and got[0] * got[1] * 4 == len(got[2]) else None
 
 
 def kind_of(props):
     return str(props.get("type", "")).lower()
+
+
+def _outdoors(src, key):
+    """(8.47) Whether `key` is a roof covering or a ground paint, which outdoors.py makes."""
+    return isinstance(key, str) and kind_of(src.items().get(key) or {}) in outdoors.KINDS
+
+
+def _fence(src, key):
+    return isinstance(key, str) and kind_of(src.items().get(key) or {}) == "fence"
 
 
 def _start(src, key):
@@ -182,6 +227,10 @@ def _size(kind, size):
 
 def plan(src, key, size=None):
     """What the page needs: {"what", "label", "cost", "subsort", "surface", "size", "sizes", "texture"}."""
+    if _fence(src, key):
+        return fences.plan(src, key)
+    if _outdoors(src, key):
+        return outdoors.plan(src.items()[key], size)
     props, mat, tex = _start(src, key)
     kind = kind_of(props)
     sz = _size(kind, size)
@@ -268,6 +317,10 @@ def make(src, key, target, label, taken, size=None, cost=None, description="", s
     a recipe, paint.recipe_from with one texture), named `label`. taken: the GUIDs it mustn't use; clash: the
     world's clash(type, instance), to step past a name the game or Downloads already uses (see free_name).
     {"resources", "name", "guid", "what"}; CoveringError if it can't be made."""
+    if _fence(src, key):
+        return fences.make(src, key, target, label, taken, description, clash)
+    if _outdoors(src, key):
+        return outdoors.make(src, key, src.items()[key], target, label, taken, size, description, clash)
     props, mat, tex = _start(src, key)
     kind = kind_of(props)
     sz = _size(kind, size)
@@ -341,6 +394,8 @@ def entry_instance(base):
 
 def previews(src, key, target, size=None, most=256):
     """(width, height, RGBA) of the covering painted by `target`, at most `most` on its longer side."""
+    if _outdoors(src, key):
+        return outdoors.previews(src, src.items()[key], target, size, most)
     props, mat, tex = _start(src, key)
     sz = _size(kind_of(props), size)
     f = max(1, max(sz) // most)

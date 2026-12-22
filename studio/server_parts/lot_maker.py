@@ -813,6 +813,8 @@ def _made_switched_on(rec):
         return True
     if kind == "makeup" and str(rec.get("what") or "").startswith("the face details"):
         return DETAILS_IN_GAME and MAKEUP_IN_GAME
+    if kind == "covering" and re.match(r"the (?:shared )?(?:%s) “" % "|".join(OUTDOORS.values()), str(rec.get("what") or "")):
+        return OUTDOORS_IN_GAME
     return {"recolour": True, "furniture": FURNITURE_IN_GAME, "makeup": MAKEUP_IN_GAME, "eyes": EYES_IN_GAME,
             "skin": SKINS_IN_GAME, "hairstyle": HAIRSTYLES_IN_GAME, "covering": COVERINGS_IN_GAME,
             "table": MEASURED_IN_GAME, "decor": DECOR_IN_GAME, "accessories": ACCESSORIES_IN_GAME}.get(kind, False)
@@ -826,8 +828,12 @@ def _made_pack_type(rec, raw):
         return "sim"
     kind = rec.get("kind")
     if kind == "covering":
+        from studio import fences, outdoors
         try:
             p = dbpf.Package("", raw)
+            for t, name in ((fences.FENCE, "Fence"), (outdoors.ROOF, "RoofPattern"), (outdoors.GROUND, "TerrainPaint")):   # (8.47; r13)
+                if any(e[0] == t for e in p.entries):
+                    return name
             props = next((coverings.entry_props(p.data(e)) for e in p.of_type(coverings.COVER)), None) or {}
         except (dbpf.Damaged, ValueError):
             props = {}

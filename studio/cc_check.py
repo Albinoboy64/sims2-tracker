@@ -35,31 +35,33 @@ T = {"TXTR": 0x1C4A276C, "TXMT": 0x49596978, "GMDC": 0xAC4F8687, "SHPE": 0xFC6EB
      "GZPS": 0xEBCF3E27, "MMAT": 0x4C697E5A, "BINX": 0x0C560F39, "3IDR": 0xAC506764, "STR#": 0x53545223,
      "CTSS": 0x43545353, "GMND": 0x7BA3838C, "CRES": 0xE519C933, "LIFO": 0xED534136, "DIR": 0xE86B1EEF,
      "OBJD": 0x4F424A44, "FACE": 0x8C93E35C, "COLL": 0x6C4F359D, "XTOL": 0x2C1FD8A1, "IMG": 0x856DDBAC,
-     "XMOL": 0x0C1FE246, "SKIN": 0x4C158081, "COVER": 0xCCA8E925}
+     "XMOL": 0x0C1FE246, "SKIN": 0x4C158081, "COVER": 0xCCA8E925, "ROOF": 0xACA8EA06, "GROUND": 0x4DCADB7E, "FENCE": 0x2CB230B8}
 NAMES = {v: k for k, v in T.items()}
 WHAT = {T["TXTR"]: "texture", T["TXMT"]: "material", T["GMDC"]: "mesh", T["SHPE"]: "shape", T["ANIM"]: "animation",
         T["GZPS"]: "Create-a-Sim part", T["MMAT"]: "object recolour", T["BINX"]: "catalogue entry",
         T["3IDR"]: "list of parts", T["STR#"]: "text list", T["CTSS"]: "catalogue text", T["GMND"]: "mesh node",
         T["CRES"]: "model", T["LIFO"]: "large texture", T["FACE"]: "face template", T["COLL"]: "catalogue collection",
         T["XTOL"]: "make-up", T["IMG"]: "picture", T["XMOL"]: "glasses or jewellery", T["SKIN"]: "skin tone",
-        T["COVER"]: "wall or floor entry"}
+        T["COVER"]: "wall or floor entry", T["ROOF"]: "roof covering", T["GROUND"]: "ground paint", T["FENCE"]: "fence"}
 RCOL_TYPES = {T["TXTR"]: ("cImageData", "_txtr"), T["TXMT"]: ("cMaterialDefinition", "_txmt"),
               T["GMDC"]: ("cGeometryDataContainer", "_gmdc"), T["SHPE"]: ("cShape", "_shpe"),
               T["ANIM"]: ("cAnimResourceConst", "_anim"), T["GMND"]: ("cGeometryNode", "_gmnd"),
               T["CRES"]: ("cResourceNode", "_cres")}
 MADE = set(RCOL_TYPES) | {T["GZPS"], T["MMAT"], T["BINX"], T["3IDR"], T["STR#"], T["CTSS"], T["FACE"], T["XTOL"], T["XMOL"],
-                          T["SKIN"], T["IMG"], T["COVER"]}
+                          T["SKIN"], T["IMG"], T["COVER"], T["ROOF"], T["GROUND"], T["FENCE"]}
 NOT_YET = {T["LIFO"]}   # (mesh nodes and models are made only in the one layout the game's face templates use)
 # kinds the checker reads strictly but MadeFolder.save still refuses, until their in-game test (plan 0.73, gate b)
 # (make-up, XTOL, passed its game test in the Legacy copy's Create-a-Sim on 12 Dec 2026 and is made since)
 # (Phase 4b: glasses and jewellery, XMOL, passed theirs on 16 Dec 2026: listed in Create-a-Sim and worn right)
 # (Phase 4b group 3: skin tones, SKIN, wait for theirs: listed in Create-a-Sim at every age, a baby inheriting one)
 # (Phase 6: walls and floors, COVER, wait for theirs: listed in Build mode, priced, drawn, picture made, Legacy copy)
-AWAITING_GAME_TEST = {T["FACE"]}   # (OBJD out in 8.23: made tables passed the 19 Dec night sitting; made decor
+AWAITING_GAME_TEST = {T["FACE"], T["ROOF"], T["GROUND"], T["FENCE"]}   # (8.47: roof coverings, ground paints and fences wait for their sitting)
+#   (OBJD out in 8.23: made tables passed the 19 Dec night sitting; made decor
 #   followed in 8.24 by its own switch, studio_server.DECOR_IN_GAME. SKIN out in 8.11: made skin tones passed the 17-18 Dec sittings; COVER out in 8.04: walls and floors
 #   passed Phase 6's Sitting 1; XMOL out in 8.06: glasses and jewellery passed Sitting A and the short sitting;
 #   GMND and CRES out in 8.07: made hairstyles passed Sitting B. Face templates stay held by FACE, which each has)
 WAITING_WHAT = {T["XMOL"]: "a colour of glasses or jewellery", T["SKIN"]: "a skin tone", T["COVER"]: "a wall or floor",
+                T["ROOF"]: "a roof covering", T["GROUND"]: "a ground paint", T["FENCE"]: "a fence",
                 T["OBJD"]: "a made table or decor"}   # (Phase 6 stage 5: a copy of one of the game's tables, studio/measured.py)   # (what the refusal calls a kind, for a kind held back like make-up was; otherwise face templates' pieces)
 # overlay kinds (MAKEUP_KINDS' "what", to the refusal's reason) the checker reads strictly but MadeFolder.save still
 # refuses (eye colours, genes passed on to children, were held here until their game test and the owner's yes to
@@ -173,6 +175,7 @@ class World:
         # a model or mesh node in another layout than the face templates' must be one of these exactly
         self.copied = set()
         self.made_objects = None   # (Phase 6 stage 5: allow_objects)
+        self.made_fences = None    # (8.47: coverings.GameSource, the game's own fences to check a made one against: cc_outdoors.check_fence)
 
     def allow_objects(self, objects, scene):
         """(Phase 6 stage 5) Let a made table through: the base game's objects package parts and its 3D files by name
@@ -261,7 +264,7 @@ class World:
                             if t == T["OBJD"] and size >= 0x60:
                                 d = face3d._read_from(f, off, size, comp, 0x80, total)
                                 guids.add(struct.unpack_from("<I", d, 0x5C)[0])
-                            elif t == T["COVER"] and size <= 1 << 16:
+                            elif t in (T["COVER"], T["ROOF"], T["GROUND"], T["FENCE"]) and size <= 1 << 16:
                                 # (Phase 6: catalogue entries' GUIDs, so a made wall or floor takes a GUID no one has)
                                 g_ = covering_guid(face3d._read_from(f, off, size, comp, None, total))
                                 if g_ is not None:
@@ -1570,6 +1573,9 @@ def _check(raw, world, rep):
     if any(e[0] == T["OBJD"] for e in entries) and getattr(world, "made_objects", None):
         _check_made_object(raw, world, entries, rep)   # (Phase 6 stage 5: a made table, read on its own terms)
         return
+    if any(e[0] == T["FENCE"] for e in entries):
+        from studio import cc_outdoors
+        return cc_outdoors.check_fence(raw, entries, world, rep)
     mine = {e[:4]: e for e in entries}
     mine3 = {(t, g, i) for t, g, i, i2 in mine}
     if len({(t, i) for t, g, i, i2 in mine}) != len(mine):
@@ -1662,6 +1668,11 @@ def _check(raw, world, rep):
             if i2 != 0:
                 raise Bad(f"{label(t).capitalize()} has a second instance number; the game's own have none.")
             covers.append(check_covering(read_cpf(d, WHAT[t]), raw, entries, g, i, world))
+        elif t in (T["ROOF"], T["GROUND"]):   # (8.47)
+            from studio import cc_outdoors
+            if i2 != 0:
+                raise Bad(f"{label(t).capitalize()} has a second instance number; the game's own have none.")
+            cc_outdoors.check(t, read_cpf(d, WHAT[t]), raw, entries, g, i, world)
         elif t == T["IMG"]:
             if i2 != 0:
                 raise Bad(f"{label(t).capitalize()} has a second instance number; the game's own have none.")

@@ -23,11 +23,14 @@ def _put_back_world(h, install, made, rec, raw):
     from studio import hairstyles, sharing
     kind = rec.get("kind")
     world = _saved_sim_world(install, made.downloads)
-    if kind not in ("hairstyle", "table", "decor"):
+    if kind not in ("hairstyle", "table", "decor") and not (kind == "covering" and str(rec.get("what") or "").split("“")[0].endswith("fence ")):
         return world
     planner = h._get_planner()
     if not h._planner_ready(planner):
         return {"error": "Couldn't put it back: the game's 3D files aren't read yet. Try again in a moment."}
+    if kind == "covering":   # (8.47: a fence is checked against the game's own)
+        world.made_fences = _covering_source(planner, install)
+        return world
     if kind == "hairstyle":
         recipe = sharing.recipe_of(os.path.dirname(made.home), rec.get("sha256") or "")
         if not recipe or recipe.get("kind") != "hairstyles":

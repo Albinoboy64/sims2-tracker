@@ -7,11 +7,11 @@ MADE_COVERINGS_ON_LOTS = True
 
 
 def _made_coverings(made):
-    """{"walls": [{"guid", "name", "cost", "group": "made", "made": True, "file"}], "floors": [...]} of the walls and floors made here that
+    """{"walls": [{"guid", "name", "cost", "group": "made", "made": True, "file"}], "floors": [...], "roofs": [...]} of the coverings made here that
     are still in Downloads as they were made."""
     import dbpf
-    from studio import coverings, dbpf_write
-    out = {"walls": [], "floors": []}
+    from studio import coverings, dbpf_write, outdoors
+    out = {"walls": [], "floors": [], "roofs": []}
     try:
         rows = made.manifest()["made"]
     except dbpf_write.Refused:
@@ -25,8 +25,8 @@ def _made_coverings(made):
             if hashlib.sha256(raw).hexdigest() != r.get("sha256"):
                 continue
             p = dbpf.Package("", raw)
-            for e in p.of_type(coverings.COVER):
-                props = coverings.entry_props(p.data(e))
+            for e in [e for t in (coverings.COVER, outdoors.ROOF) for e in p.of_type(t)]:
+                props = coverings.entry_props(p.data(e)) if e[0] == coverings.COVER else outdoors.entry_props(p.data(e), e[0], made=True)
                 kind = coverings.kind_of(props) if props else ""
                 if kind + "s" in out:
                     cost = props.get("cost", 0)
@@ -45,8 +45,8 @@ def _lot_choices(install, made):
 
 def _lot_made_files(cov, plan):
     """The files of the made walls and floors a plan uses, in order."""
-    used = {g for x in plan.get("walls", []) for g in x[4:6]} | {x[2] for x in plan.get("floors", [])} | {plan.get("foundation")}
-    return sorted({r["file"] for k in ("walls", "floors") for r in cov[k] if r.get("made") and r["guid"] in used})
+    used = {g for x in plan.get("walls", []) for g in x[4:6]} | {x[2] for x in plan.get("floors", [])} | {plan.get("foundation")} | ({plan.get("roof")} if plan.get("roofs") else set())
+    return sorted({r["file"] for k in ("walls", "floors", "roofs") for r in cov[k] if r.get("made") and r["guid"] in used})
 
 
 def _lot_pack_files(made, names):
