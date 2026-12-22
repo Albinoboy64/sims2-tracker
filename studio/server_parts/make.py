@@ -931,10 +931,13 @@ def _furniture_tids(planner, base):
 
 def make_preview(h, sc, body):
     """{"pictures": [{"index", "w", "h", "rgba" (base64)}], "tone"}: each of the thing's pictures painted by the recipe,
-    at most `size` wide (a kept one is the game's own)."""
-    from studio import furniture, recolour
+    at most `size` wide (a kept one is the game's own). "own": true shows all of it as the game has it (Hold to compare)."""
+    from studio import furniture, paint, recolour
     kind, key = _make_args(body)
-    target = _make_target(kind, body)
+    own = body.get("own", False)
+    if type(own) is not bool:
+        raise Bad("bad request")
+    target = paint.OWN if own else _make_target(kind, body)
     size = body.get("size", 256)
     if size not in MAKE_SIZES:
         raise Bad("bad request")
@@ -947,9 +950,9 @@ def make_preview(h, sc, body):
     try:
         if kind == "hairstyles":   # (Phase 4b group 4: its outline against the photo's hair, face on and from the side)
             sim, age, sex = _hairstyle_sim(h, body)
-            steps, scores = hairstyle_steps(planner, age, sex, key, sim, made.downloads)
+            steps, scores = ([], None) if own else hairstyle_steps(planner, age, sex, key, sim, made.downloads)
             pics, tone = hairstyle_views(planner, age, sex, key, sim, steps_move(planner, age, sex, steps), made.downloads), None
-            extra = {"scores": scores}
+            extra = {"scores": scores} if scores else {}
         elif kind in OVERLAY_KINDS:
             pics, tone = makeup.previews(_makeup_source(planner, install), key, target, size), None
         elif kind == "accessories":
@@ -958,9 +961,9 @@ def make_preview(h, sc, body):
         elif kind == "skins":   # (Phase 4b group 3: the adult woman's face and body; and the value On the scale would give)
             from studio import skins
             ssrc = _skin_source(planner, install)
-            colour = _skin_colour(target)
+            colour = target if own else _skin_colour(target)
             pics, tone = skins.previews(ssrc, key, colour, size), None
-            extra = {"genetic": skins.genetic_on_scale(ssrc, colour)}
+            extra = {} if own else {"genetic": skins.genetic_on_scale(ssrc, colour)}
         elif kind == "walls":   # (Phase 6)
             from studio import coverings
             pics, tone = [(0, coverings.previews(_covering_source(planner, install), key, target, _covering_size(body), size))], None
@@ -971,7 +974,7 @@ def make_preview(h, sc, body):
             src = _recolour_source(planner, install)
             pics = recolour.previews(src, key, target, size)
             parts = recolour.parts_for(src, key)
-            colour = target if isinstance(target, tuple) else _main_colour(target)
+            colour = None if own else target if isinstance(target, tuple) else _main_colour(target)
             tone = recolour.shown_tone(parts, recolour.nearest_hair(recolour.lab(colour))) if recolour.OUTFITS.get(recolour.props_of(parts[0][1]).get("outfit")) == "hair" and colour else None
     except (recolour.RecolourError, furniture.FurnitureError, makeup.MakeupError) + _accessory_error() as e:
         return {"error": "Couldn't show it: %s." % e}

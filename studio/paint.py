@@ -41,11 +41,16 @@ def _colour(v):
     raise PaintError("one of the colours isn't one the tracker can use")
 
 
+OWN = "own"   # (8.47: the thing as the game has it, for Hold to compare; only ever shown, never made)
+
+
 def recipe_from(obj, textures):
     """[recipe per texture] from a request's recipe for a part with `textures` textures: a colour (all of them even
     in it, as 0.77), or {"textures": [...]} with one entry each: "keep" or {"style", "colour", "second", "amount",
     "layer", "flat"}. layer: PNG bytes or None (the page's data URL is turned into bytes by the caller); flat: true
     to lay it on as drawn (Phase 6). PaintError."""
+    if obj is OWN:
+        return ["keep"] * textures
     if isinstance(obj, (list, tuple)):
         c = _colour(obj)
         return [{"style": "even", "colour": c, "second": c, "amount": 50, "layer": None}] * textures

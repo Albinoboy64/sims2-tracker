@@ -340,9 +340,8 @@ def _resources(pl, base, pictures, target, label, genetic):
 
 def previews(src, key, target, size=256):
     """[(slot, (width, height, RGBA))]: the adult woman's face and body in the new tone, at most `size` wide."""
-    target = _target(target)
-    pl = plan(src, key)
-    source, tlab = face_lab(src, key), recolour.lab(target)
+    pl, own = plan(src, key), target is paint.OWN
+    source, tlab = (None, None) if own else (face_lab(src, key), recolour.lab(_target(target)))
     body = next((pl["materials"][m][1] for n, _, p, _, m in pl["parts"] if p.get("outfit") == 4 and p.get("age") == 8
                  and p.get("gender") == 1 and p.get("fitness") == 0), None)
     out = []
@@ -350,5 +349,5 @@ def previews(src, key, target, size=256):
         got = src.texture(name, size)
         if got:
             tw, th, px = got
-            out.append((slot, (tw, th, shift(tw, th, px, source, tlab))))
+            out.append((slot, (tw, th, px if own else shift(tw, th, px, source, tlab))))
     return out

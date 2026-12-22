@@ -4036,6 +4036,8 @@ class StudioRoutes(TempCase):
             self.assertEqual((got["what"], got["parts"], got["tested"], len(got["textures"])), ("hair", 2, True, 1), got)
             self.assertEqual([t.split("-")[0] for t in got["textures"][0]["tids"]], ["t", "h", "ob"])   # (each id the 3D view may know it by)
             recipe = {"textures": [{"style": "ombre", "colour": "#2a5adc", "second": "#e0c080", "amount": 40, "layer": png}]}
+            own = self.req("POST", "/api/studio/make/preview", dict({"hood": "x", "kind": "hair", "key": "2c17b74a:00000001", "recipe": {"textures": [{"colour": "#112233"}] * 2}, "size": 128}, own=True))[1]   # (8.47: Hold to compare, every kind)
+            self.assertTrue(own.get("pictures"), own)
             got = self.req("POST", "/api/studio/make/preview", {"hood": "x", "kind": "hair", "key": "2c17b74a:00000001", "recipe": recipe, "size": 128})[1]
             pic = got["pictures"][0]
             self.assertEqual(len(base64.b64decode(pic["rgba"])), pic["w"] * pic["h"] * 4, got)
@@ -4071,6 +4073,8 @@ class StudioRoutes(TempCase):
             self.assertEqual(([t["subset"] for t in got["textures"]], got["tested"]), (["fabric", "frame"], True), got)
             self.assertEqual(got["textures"][0]["colours"], [["sofatest_fabric_red", "Red"], ["sofatest_fabric_blue", "Blue"]])
             green = {"hood": "x", "kind": "furniture", "key": "sofatest_cres", "recipe": {"textures": [{"colour": "#208040"}, "keep"]}, "starts": {"fabric": "sofatest_fabric_blue"}}
+            own = self.req("POST", "/api/studio/make/preview", dict(green, own=True))[1]   # (8.47: Hold to compare, every kind)
+            self.assertTrue(own.get("pictures"), own)
             self.assertEqual([p["index"] for p in self.req("POST", "/api/studio/make/preview", green)[1]["pictures"]], [0, 1])
             got = self.req("POST", "/api/studio/make/check", green)[1]
             self.assertTrue(got["ok"], got)
@@ -4093,6 +4097,8 @@ class StudioRoutes(TempCase):
             got = self.req("POST", "/api/studio/make/plan", {"hood": "x", "kind": "makeup", "key": test_makeup.LIP})[1]
             self.assertEqual((got["what"], got["tested"], got["ages"], len(got["textures"])), ("lipstick", True, ["Child", "Teen", "Adult", "Elder"], 1), got)
             blue = {"hood": "x", "kind": "makeup", "key": test_makeup.LIP, "recipe": "#2050d0", "name": "Blue"}
+            own = self.req("POST", "/api/studio/make/preview", dict(blue, own=True))[1]   # (8.47: Hold to compare, every kind)
+            self.assertTrue(own.get("pictures"), own)
             self.assertEqual([p["index"] for p in self.req("POST", "/api/studio/make/preview", blue)[1]["pictures"]], [0])
             got = self.req("POST", "/api/studio/make/check", blue)[1]
             self.assertTrue(got["ok"], got)
@@ -4173,6 +4179,8 @@ class StudioRoutes(TempCase):
             got = self.req("POST", "/api/studio/make/plan", {"hood": "x", "kind": "skins", "key": test_skins.MEDIUM})[1]
             self.assertEqual((got["what"], got["parts"], got["tested"], got["from"]), ("skin tone", 11, False, "Medium"), got)
             tone = {"hood": "x", "kind": "skins", "key": test_skins.MEDIUM, "recipe": "#966450", "name": "Bea"}
+            own = self.req("POST", "/api/studio/make/preview", dict(tone, own=True))[1]   # (8.47: Hold to compare, every kind)
+            self.assertTrue(own.get("pictures"), own)
             got = self.req("POST", "/api/studio/make/preview", tone)[1]
             self.assertEqual(([p["index"] for p in got["pictures"]], got["genetic"]), ([0, 1], 0.42), "the face and the body")
             for g in ("off", "scale"):
@@ -4221,6 +4229,8 @@ class StudioRoutes(TempCase):
             got = self.req("POST", "/api/studio/make/plan", {"hood": "x", "kind": "walls", "key": wall})[1]
             self.assertEqual((got["what"], got["tested"], got["sizes"], got["cost"]), ("wall", False, [[256, 512], [512, 1024]], 3), got)
             ask = {"hood": "x", "kind": "walls", "key": wall, "recipe": "#966450", "name": "Kitchen cream", "cost": 7, "description": "Warm."}
+            own = self.req("POST", "/api/studio/make/preview", dict(dict(ask, tsize=[512, 1024]), own=True))[1]   # (8.47: Hold to compare, every kind)
+            self.assertTrue(own.get("pictures"), own)
             got = self.req("POST", "/api/studio/make/preview", dict(ask, tsize=[512, 1024]))[1]
             self.assertEqual([p["index"] for p in got["pictures"]], [0], got)
             got = self.req("POST", "/api/studio/make/check", ask)[1]
@@ -5513,6 +5523,8 @@ class StudioRoutes(TempCase):
             ask = {"hood": "x", "kind": "hairstyles", "key": key, "sim": sid, "name": "Dolma bob"}
             got = self.req("POST", "/api/studio/make/plan", ask)[1]
             self.assertEqual((got["what"], got["parts"], got["views"], got["tested"], got["from"]), ("hairstyle", 2, [True, True], True, "Test bob"), got)
+            own = self.req("POST", "/api/studio/make/preview", dict(ask, own=True))[1]   # (8.47: Hold to compare, every kind)
+            self.assertTrue(own.get("pictures"), own)
             got = self.req("POST", "/api/studio/make/preview", ask)[1]
             self.assertEqual(([p["index"] for p in got["pictures"]], got["scores"]["front"]), ([0, 1], [0.5, 0.6]))
             got = self.req("POST", "/api/studio/make/check", ask)[1]

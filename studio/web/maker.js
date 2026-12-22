@@ -138,10 +138,9 @@
     else if (p.kind === "dots") for (let y = n / 2, j = 0; y < h + n; y += n, j++) for (let x = (j % 2 ? n : n / 2); x < w + n; x += n) { g.beginPath(); g.arc(x, y, n * 0.3, 0, 2 * Math.PI); g.fill(); }
   }
   // the recipe as the server takes it (studio_server._make_recipe, paint.recipe_from)
-  const COMPARE = new Set(["hair", "clothes", "furniture"]);   // (8.37, item 48: kinds whose parts can all be kept)
   function recipeOut() {
     return {textures: M.recipes.map((r, k) => {
-      if (r.keep || M.comparing) return "keep";   // (8.37, item 48: Hold to compare shows the game's own)
+      if (r.keep) return "keep";
       const lay = layerOf(r, k);
       return {style: r.style, colour: r.colour, second: r.second, amount: r.amount, ...(lay ? {layer: lay.toDataURL("image/png"), ...(r.flat ? {flat: true} : {})} : {})};
     })};
@@ -444,15 +443,16 @@
     }
     tools(); views(); right();
   }
+  const compareBtn = () => `<button type="button" class="btn small" id="mkCompare" title="Hold to see the game's own" aria-pressed="${!!M.comparing}">Hold to compare</button>`;   // (every kind since 8.47)
   function tools() { keepPlace(toolsNow); }
   function toolsNow() {
     const r = M.recipes[M.at], t = M.plan.textures[M.at], many = M.plan.textures.length > 1;
     const sw = (id, v, label) => window.StudioColour.field(id, v, label);   // (8.37, item 48: with a colour code box)
     // (8.37, item 48) the last colours used, back to the game's own and hold to compare with it
-    const own = M.plan.textures[M.at]?.own, cmp = COMPARE.has(M.kind);
+    const own = M.plan.textures[M.at]?.own;
     const colourMore = () => `<div class="mk-row mk-colmore">${window.StudioColour.swatches("mkColour")}</div>`
-      + (own || cmp ? `<div class="mk-row">${own ? `<button type="button" class="btn small" id="mkGameColour" title="The colour it came in">Back to the game's colour</button>` : ""}`
-        + (cmp ? `<button type="button" class="btn small" id="mkCompare" title="Hold to see the game's own" aria-pressed="${!!M.comparing}">Hold to compare</button>` : "") + `</div>` : "");
+      + `<div class="mk-row">${own ? `<button type="button" class="btn small" id="mkGameColour" title="The colour it came in">Back to the game's colour</button>` : ""}`
+        + `${compareBtn()}</div>`;
     if (M.kind === "hairstyles") {   // (group 4: nothing to change by hand; the shape is the photo's)
       const pct = v => Math.round(100 * v) + "%", sc = M.scores || {}, line = (w, s) => s ? `<li>${w}: ${pct(s[0])} alike before, ${pct(s[1])} after</li>` : "";
       $m("#mkTools").innerHTML = `<h3 class="mk-h">How it's made</h3>`
@@ -460,7 +460,7 @@
         + `<p class="hint">The game's hairstyle, with the hair outside the head moved in or out to the outline of the hair in ${M.plan.views[1] ? "their face-on and turned photos" : "their photo"}. Its bones and both kinds of strands stay the game's, so it moves as the game's does.</p>`
         + (M.scores ? `<ul class="hint">${line("Face on", sc.front)}${line("From the side", sc.side)}</ul>` : "")
         + (M.plan.views[1] ? "" : `<p class="hint">A turned photo of them would shape the sides and back too.</p>`)
-        + `<p class="hint">It comes in the style's ${M.plan.parts === 1 ? "one colour" : M.plan.parts + " colours"}, as the game's does.</p>`;
+        + `<div class="mk-row">${compareBtn()}</div><p class="hint">It comes in the style's ${M.plan.parts === 1 ? "one colour" : M.plan.parts + " colours"}, as the game's does.</p>`;
       return;
     }
     if (M.kind === "skins") {   // (group 3: one colour for the whole tone, and whether babies inherit it)
@@ -732,13 +732,13 @@
       const n = ++M.lookN;
       let got;
       const quick = M.sliding || M.colourMoving || !!M.placeDrag;   // (8.37, item 49: a smaller picture while something moves)
-      try { got = await api("/api/studio/make/preview", ask({size: quick ? QUICK : PREVIEW})); }
+      try { got = await api("/api/studio/make/preview", ask({size: quick ? QUICK : PREVIEW, ...(M.comparing ? {own: true} : {})})); }
       catch (e) { got = {error: `Couldn't show it: ${why(e)}. Try again.`}; }
       if (n !== M.lookN || !M.open) return;
       if (got.error) { M.msg = errP(got.error); return right(); }
       if (M.msg && /sc-err/.test(M.msg)) M.msg = "";
       M.pics = got.pictures; M.tone = got.tone || M.tone; M.gval = got.genetic ?? M.gval; M.scores = got.scores || M.scores;
-      if (M.kind === "skins" || M.kind === "hairstyles") tools();
+      if ((M.kind === "skins" || M.kind === "hairstyles") && !M.comparing) tools();   // (not while the button is held)
       show(got.pictures);
       right();
     }, 220);

@@ -349,4 +349,5 @@ def previews(src, key, target, size=None, most=256):
         recipes = paint.recipe_from(target, 1)
     except paint.PaintError as e:
         raise CoveringError(str(e)) from None
-    return tw, th, _opaque(recolour.painted(tw, th, _texture_at(src, tex, (tw, th)), recipes[0], None))
+    px = _texture_at(src, tex, (tw, th))
+    return tw, th, _opaque(px if recipes[0] == "keep" else recolour.painted(tw, th, px, recipes[0], None))
