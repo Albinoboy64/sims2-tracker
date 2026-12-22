@@ -134,6 +134,7 @@ COVERINGS_IN_GAME = True   # (Phase 6 extra: walls and floors; switched on in 8.
 OUTDOORS_IN_GAME = False   # (8.47: roof coverings, fences and ground paints, on after a sitting; cc_check.AWAITING_GAME_TEST holds them too)
 OUTDOORS = {"roof": "roof covering", "fence": "fence", "terrain": "ground paint"}   # (coverings.kind_of, in words)
 COVER_KEY = re.compile(r"[0-9a-f]{8}")   # (a game wall or floor to start from: its catalogue GUID)
+MOVING_IN_GAME = False   # (8.47: a video in a painting, on after a sitting)
 PETS_IN_GAME = False   # (8.47: dogs' and cats' coat colours, on after a sitting; cc_check.AWAITING_OVERLAYS holds them too)
 FURNITURE_IN_GAME = True   # (furniture colours: their in-game test passed on 12 Dec 2026, a checked club sofa in Buy mode)
 MAKEUP_IN_GAME = True      # (stage 2: make-up, brows and facial hair passed their in-game test on 12 Dec 2026, listed in
@@ -805,7 +806,7 @@ def make_plan(h, sc, body):
             fsrc = _furniture_source(planner, install)
             pl = furniture.plan(fsrc, key, body.get("starts") or None)
             return {"kind": kind, "what": "furniture", "tested": FURNITURE_IN_GAME,
-                    "textures": [{"label": _words(p["subset"]), "subset": p["subset"], "tids": [], "size": _size_of(fsrc, p["texture"]),
+                    "moving_tested": MOVING_IN_GAME, "textures": [{"label": _words(p["subset"]), "subset": p["subset"], "tids": [], "size": _size_of(fsrc, p["texture"]),
                                   "colours": [[c, _colour_name(c, key[:-len("_cres")], p["subset"])] for c in p["colours"]],
                                   "default": p["default"]} for p in pl["parts"]],
                     **_painting_of(fsrc, key)}
@@ -1034,6 +1035,25 @@ def _main_colour(target):
     return tuple(c) if isinstance(c, list) and len(c) == 3 and all(type(x) is int and 0 <= x <= 255 for x in c) else None
 
 
+def _moving_asked(src, key, body):
+    """furniture.make's `moving` for a request with a painting's video ("moving"), or None."""
+    from studio import furniture, movingpicture, paint
+    v = body.get("moving")
+    if v is None:
+        return None
+    if not isinstance(v, dict) or type(v.get("part")) is not int or not isinstance(v.get("sheet"), str) or not v["sheet"].startswith("data:image/png;base64,"):
+        raise Bad("bad request")
+    parts = furniture.plan(src, key, body.get("starts") or None)["parts"]
+    if not 0 <= v["part"] < len(parts):
+        raise Bad("bad request")
+    got = src.texture(parts[v["part"]]["texture"])
+    try:
+        sheet = base64.b64decode(v["sheet"].split(",", 1)[1], validate=True)
+        return dict(movingpicture.checked({**{k: x for k, x in v.items() if k != "part"}, "sheet": sheet}, *got[:2], paint.png_read), part=v["part"])
+    except (movingpicture.MovingError, paint.PaintError, ValueError, TypeError) as e:
+        raise furniture.FurnitureError(str(e) if isinstance(e, (movingpicture.MovingError, paint.PaintError)) else "the video's pictures aren't ones the tracker can use") from None
+
+
 def _make_resources(planner, install, kind, key, target, title, body, small):
     """(resources, what make gave, record kind, word for the file name, what it is in words)."""
     from studio import accessories, furniture, makeup, recolour
@@ -1087,7 +1107,10 @@ def _make_resources(planner, install, kind, key, target, title, body, small):
             return res, "eyes", "eyes", "the eye colour “%s”" % title
         return res, "makeup", res["what"], "the %s colour “%s”" % (res["what"], title)
     if kind == "furniture":
-        res = furniture.make(_furniture_source(planner, install), key, target, title, body.get("starts") or None, small=small)
+        fsrc = _furniture_source(planner, install)
+        res = furniture.make(fsrc, key, target, title, body.get("starts") or None, small=small, moving=_moving_asked(fsrc, key, body))
+        if body.get("moving"):
+            return res, "furniture", "moving painting", "the moving painting “%s”" % title
         return res, "furniture", "furniture", "the furniture colour “%s”" % title
     if kind == "walls":   # (Phase 6: always DXT1; a GUID no covering or object in the game or Downloads has)
         from studio import coverings
@@ -1207,6 +1230,8 @@ def make_into_game(h, sc, body, shared=None):
         return {"error": "Couldn't put it in the game: hairstyles for teens, children and elders wait for their test in the game first."}
     if kind == "furniture" and not FURNITURE_IN_GAME:
         return {"error": "Couldn't put it in the game: furniture colours wait for their test in the game first."}
+    if body.get("moving") and not MOVING_IN_GAME:
+        return {"error": "Couldn't put it in the game: a video in a painting waits for its test in the game first."}
     if kind == "makeup" and not MAKEUP_IN_GAME:
         return {"error": "Couldn't put it in the game: make-up waits for its test in the game first."}
     if kind == "eyes" and not EYES_IN_GAME:
@@ -1278,6 +1303,8 @@ def make_into_game(h, sc, body, shared=None):
         rec = made.save(stem, raw, world, what, kind=rkind, full_colour=not small)
     except dbpf_write.Refused as e:
         return {"error": str(e)}
+    if body.get("moving"):   # (8.47: its frames aren't kept, so it isn't one to share)
+        return {"file": rec["file"], "kind": rkind, "tone": None, "parts": res["parts"], "size": len(raw), "needs": len(rec.get("needs_downloads") or []), "family": "", "replaced_by": replaced}
     from studio import sharing   # (phase 4.3: what it was made from, so it can be shared and made again)
     sharing.keep_recipe(os.path.dirname(made.home), rec["sha256"], {"kind": kind, "key": key, "recipe": body.get("recipe"), "name": title,
                                                                     "small": small, **({"starts": body["starts"]} if body.get("starts") else {}),

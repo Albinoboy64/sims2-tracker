@@ -26,7 +26,7 @@
     {key: "eyes", title: "Eye colours", text: "Eye colours of your own, which children can inherit.", status: "ready"},
     {key: "accessories", title: "Glasses and jewellery", text: "Glasses, earrings and bracelets in new colours.", status: "ready"},
     {key: "pets", title: "Pet coats", text: "New coat colours for dogs and cats, for the whole coat or any marking.", status: "ready"},
-    {key: "paintings", title: "Paintings", text: "A photo of your own in one of the game's paintings, posters or tapestries.", status: "ready", as: "furniture"},
+    {key: "paintings", title: "Paintings", text: "A photo or short video of your own in one of the game's paintings, posters or tapestries.", status: "ready", as: "furniture"},
     {key: "walls", title: "Walls and floors", text: "Wallpapers and floor coverings in new colours or from a picture.", status: "ready"},
     {key: "outdoors", title: "Roofs, fences and ground", text: "Roof coverings, fences and ground paints in new colours or from a picture.", status: "ready", as: "walls"},
     {key: "tables", title: "Furniture from sizes", text: "Tables, desks, chairs, sofas and bookcases to your own sizes, used by Sims like the game's.", status: "ready"},
@@ -152,7 +152,7 @@
   const starts = () => M.kind === "furniture" ? Object.fromEntries(M.recipes.map((r, k) => [M.plan.textures[k].subset, r.start || M.plan.textures[k].default])) : null;
   const ask = (more = {}) => ({hood: M.hood, kind: M.kind, key: M.item.key, recipe: recipeOut(), ...(M.kind === "furniture" ? {starts: starts()} : {}),
     ...(M.kind === "skins" ? {genetic: M.genetic} : {}), ...(M.kind === "hairstyles" ? {sim: M.item.sim} : {}),
-    ...(M.kind === "walls" ? {tsize: M.plan.textures[0].size, cost: M.cost, ...(M.desc ? {description: M.desc} : {})} : {}), ...more});
+    ...(M.kind === "walls" ? {tsize: M.plan.textures[0].size, cost: M.cost, ...(M.desc ? {description: M.desc} : {})} : {}), ...(M.moving && window.StudioMoving ? window.StudioMoving.out(M) : {}), ...more});
 
   // ---------------------------------------------------------------- the screen
   function shell() {
@@ -219,7 +219,10 @@
       if (b) { b.disabled = off; b.hidden = !editing; }
     }
   }
-  const canPut = () => !!M.plan && M.plan.tested !== false;
+  const canPut = () => !!M.plan && M.plan.tested !== false && !(M.moving && !M.plan.moving_tested);
+  // (8.47) a painting's own video: makermoving.js, loaded with the first painting opened
+  const movingKit = () => ({M, $m, errP, why, toast, tools, first: img => { const r = M.recipes[M.moving.part]; r.picture = {img, scale: 100, opacity: 100, x: 50, y: 50}; r.keep = false; r.flat = true; right(); look(); }});
+  const movingTool = () => !M.plan.painting || M.at !== M.plan.painting.part ? "" : window.StudioMoving ? window.StudioMoving.html(movingKit()) : "";
 
   // (8.38) opened with a Sim or household chosen in the tracker: their own hair and clothes, to start from at once
   function wornList() {
@@ -403,6 +406,7 @@
   async function choose(item, draft = null, draftId = null) {
     if (M.draftId && draftable()) await keepDraft();   // (8.37: the one being made is kept before another starts)
     M.draftId = draftId; M.draftSig = "";
+    if (M.moving) window.StudioMoving.drop();
     M.item = item; M.plan = null; M.err = ""; M.busy = true; M.pics = null; M.check = null; M.undo = []; M.redo = []; M.dirty = false; M.placing = M.comparing = false;
     draw();
     $m("#mkBody").innerHTML = progHtml(null, "Reading how it's made");
@@ -422,6 +426,7 @@
     M.name = item.label.split(",")[0].replace(/'s (hairstyle|everyday clothes|eyes|brows|skin)$/, "").slice(0, 30);
     M.genetic = "off"; M.gval = null; M.scores = null;
     M.cost = got.cost || 5; M.desc = "";   // (Phase 6: a wall or floor's price and description, the game's to start)
+    if (got.painting && !window.StudioMoving) await new Promise(ok => document.head.appendChild(Object.assign(document.createElement("script"), {src: "/studio/makermoving.js", onload: ok, onerror: ok})));
     if (got.painting) {   // (Phase 6: a painting starts on its picture, its frame kept, a photo laid on as it is)
       M.at = got.painting.part;
       M.recipes.forEach((r, k) => { if (k !== M.at) r.keep = true; else r.flat = true; });
@@ -483,7 +488,8 @@
     }
     if (r.keep && M.paintOn) { M.paintOn = false; views(); paint3d(); }   // (8.37: nothing to paint on a kept part)
     const picMain = !!M.plan.painting || M.kind === "walls" && M.plan.what !== "fence", moreOpen = M.paintOn || !!r.paint || r.pattern?.kind !== "none" || (!picMain && !!r.picture) || !!M.moreOpen;
-    const picPart = (M.plan.painting && M.at === M.plan.painting.part && !r.picture ? say("Your photo fills the painting, the right way up.") : "")
+    const picPart = M.moving && M.at === M.moving.part ? movingTool() : (M.plan.painting && M.at === M.plan.painting.part && !r.picture ? say("Your photo or video fills the painting, the right way up.") : "")
+      + (r.picture ? "" : movingTool())
       + (r.picture && (M.plan.painting || picMain) ? `<label class="mk-check"><input type="checkbox" id="mkShade"${r.flat ? "" : " checked"}> Keep the game's light and shade under it</label>` : "")
       + (r.picture ? `<div class="mk-row"><label class="sc-field"><span>Size</span><input type="range" id="mkPicScale" min="10" max="200" step="5" value="${r.picture.scale}"></label>`
             + `<label class="sc-field"><span>See-through</span><input type="range" id="mkPicOpacity" min="0" max="90" step="5" value="${100 - r.picture.opacity}"></label></div>`
@@ -740,7 +746,7 @@
       const n = ++M.lookN;
       let got;
       const quick = M.sliding || M.colourMoving || !!M.placeDrag;   // (8.37, item 49: a smaller picture while something moves)
-      try { got = await api("/api/studio/make/preview", ask({size: quick ? QUICK : PREVIEW, ...(M.comparing ? {own: true} : {})})); }
+      try { got = await api("/api/studio/make/preview", ask({moving: undefined, size: quick ? QUICK : PREVIEW, ...(M.comparing ? {own: true} : {})})); }
       catch (e) { got = {error: `Couldn't show it: ${why(e)}. Try again.`}; }
       if (n !== M.lookN || !M.open) return;
       if (got.error) { M.msg = errP(got.error); return right(); }
@@ -908,6 +914,7 @@
       if (t.id === "mkGameColour") { const own = M.plan.textures[M.at]?.own; if (!own) return; remember(); r.colour = own; r.style = "even"; r.keep = false; tools(); return look(); }
       if (t.id === "mkPicFit" || t.id === "mkPicFill") { picFit(t.id === "mkPicFill"); tools(); if (M.paintOn) flat(); return look(); }
       if (t.id === "mkPicPlace") { M.placing = !M.placing; M.paintOn = M.placing; stopTurn(); tools(); views(); if (M.paintOn) flat(); else paint3d(); return; }
+      if (t.id === "mkMovOff") { window.StudioMoving.drop(); r.picture = null; tools(); right(); return look(); }
       if (t.id === "mkPicOff") { remember(); r.picture = null; if (M.placing) { M.placing = M.paintOn = false; views(); } tools(); return look(); }
       if (t.id === "mkPaint") { M.paintOn = !M.paintOn; M.placing = false; stopTurn(); tools(); views(); if (M.paintOn) flat(); else paint3d(); return; }
       if (t.id === "mkPaintClear") { remember(); r.paint = null; tools(); flat(); return look(); }
@@ -955,6 +962,8 @@
       const t = e.target, r = M.recipes[M.at];
       if (M.sliding && t.type === "range") look();   // (8.37, item 49: the full-size look once the slider is let go)
       M.sliding = false;
+      if (t.id === "mkMovFile") { const f = t.files?.[0]; return f && window.StudioMoving.open(f, movingKit()); }
+      if (/^mkMov/.test(t.id) && window.StudioMoving?.change(t)) return;
       if (t.id === "mkAt") { M.at = +t.value; tools(); if (outdoor() && M.pics) flatAcc(M.pics); if (M.paintOn) flat(); return; }
       if (t.id === "mkStart") { remember(); r.start = t.value; return look(); }
       if (t.id === "mkKeep") { remember(); r.keep = t.checked; tools(); return look(); }

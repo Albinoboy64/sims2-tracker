@@ -320,10 +320,11 @@ def _maps(src, model, ps, recipes):
     return paint.uv_maps(src.pieces(model[:-len("_cres")], [p["subset"] for p in ps]), len(ps))
 
 
-def make(src, model, target, label, starts=None, small=False):
+def make(src, model, target, label, starts=None, small=False, moving=None):
     """The resources of a new colour for the game's piece `model` ("sofaclub_cres"): target a colour or a recipe with
     one entry per part (plan's order; "keep" leaves a part as it is), named after `label`. {"resources", "parts",
-    "name", "objects"}; FurnitureError if it can't be made."""
+    "name", "objects"}; FurnitureError if it can't be made. moving (8.47): {"part", "across", "down", "fps", "pixels"}
+    (movingpicture.checked's, and which part), a video's frames on one of PAINTINGS."""
     ps, froms = _plan(src, model, starts)
     try:
         recipes = paint.recipe_from(target, len(ps))
@@ -332,6 +333,10 @@ def make(src, model, target, label, starts=None, small=False):
     tag = "%02x%02x%02x" % tuple(target) if isinstance(target, (list, tuple)) else "r" + paint.recipe_key(recipes)
     froms_key = "%06x" % (zlib.crc32("|".join(f[0] for f in froms).encode()) & 0xFFFFFF)
     base = "s2t_%s_%s_%s%s%s" % (recolour.slug(label), recolour.slug(model[:-len("_cres")]), tag, froms_key, "_s" if small else "")
+    if moving is not None:
+        if model not in PAINTINGS or not 0 <= moving["part"] < len(ps) or recipes[moving["part"]] == "keep":
+            raise FurnitureError("only a painting's picture can be a video")
+        base += "_v%08x" % zlib.crc32(b"%d %d %.2f" % (moving["across"], moving["down"], moving["fps"]) + moving["pixels"])
     maps = _maps(src, model, ps, recipes)
     res, guids = [], set()
     for k, (p, (start, mat, tex), recipe) in enumerate(zip(ps, froms, recipes)):
@@ -344,14 +349,21 @@ def make(src, model, target, label, starts=None, small=False):
         if tw & (tw - 1) or th & (th - 1) or max(tw, th) > cc_check.MAX_TEXTURE:
             raise FurnitureError("one of its textures is a size the tracker doesn't make")
         tname, mname = "%s_%d" % (base, k), "%s_m%d" % (base, k)
-        levels = recolour.mip_levels(tw, th, recolour.painted(tw, th, px, recipe, maps.get(k)))
-        if small:
+        plays = moving is not None and k == moving["part"]
+        if plays:
+            from studio import movingpicture
+            px = movingpicture.sheet(tw, th, px, moving)
+            tw = th = movingpicture.SIDE
+        levels = recolour.mip_levels(tw, th, px if plays else recolour.painted(tw, th, px, recipe, maps.get(k)))
+        if small or plays:
             fmt, levels = paint.dxt_levels(tw, th, levels)
             res.append(w.texture(tname, tw, th, fmt, levels))
         else:
             res.append(w.texture(tname, tw, th, 1, levels))
         props = [(key, w.PREFIX + tname if key.startswith("stdMatBase") and key.endswith("TextureName") and v.lower() == tex else v)
                  for key, v in mat["props"].items()]
+        if plays:
+            props = movingpicture.moving_props(props, moving)
         texs = [w.PREFIX + tname if x.lower() == tex else x for x in mat["textures"]]
         res.append(w.material(mname, mat["kind"], props, texs, description=w.PREFIX + mname))
         family = str(uuid.uuid5(FAMILY_NS, base + "/" + p["subset"]))

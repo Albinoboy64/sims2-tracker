@@ -4677,6 +4677,16 @@ class StudioRoutes(TempCase):
                     self.assertEqual(self.req("POST", "/api/studio/lots/put", ask)[1], {"ok": True, "file": "cx_00000001.package"})
             self.assertEqual(os.listdir(os.path.join(game, "LotCatalog")), ["cx_00000001.package"])
 
+    def test_a_video_in_a_painting_held_and_checked(self):
+        """(8.47) a painting's video waits for its sitting, and a request its page never sends is refused."""
+        ask = {"hood": "x", "kind": "furniture", "key": "paintinglargemetro_cres", "recipe": "#204060", "name": "Sea", "moving": {"part": 0, "across": 4, "down": 4, "fps": 5, "sheet": "data:image/png;base64,AAAA"}}
+        with mock.patch.object(studio, "MOVING_IN_GAME", False):
+            self.assertIn("waits for its test", self.req("POST", "/api/studio/make", ask)[1]["error"])
+        for bad in ("x", {"part": "0", "sheet": ""}, {"part": 0, "sheet": "http://x"}):
+            with self.assertRaises(studio.Bad):
+                studio._moving_asked(None, "k", {"moving": bad})
+        self.assertIsNone(studio._moving_asked(None, "k", {}))
+
     def test_new_shapes_held_and_bad_requests_refused(self):
         """(8.47) new shapes wait for their sitting, and only the page's own requests are taken (what they make: test_reshape)."""
         ask = {"hood": "x", "kind": "clothes", "key": "2c17b74a:00000001", "sliders": {"fit": 10}, "name": "Loose"}
