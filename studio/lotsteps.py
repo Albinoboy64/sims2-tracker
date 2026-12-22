@@ -186,9 +186,10 @@ def why_not(top, step, foot, raised, floors, walls, taken):
     return ""
 
 
-def place_steps(parts, sets, raised):
+def place_steps(parts, sets, raised, value=None):
     """The lot's parts (after lotthings.place_things) with sets of steps copied in: [{"left", "right": (a shipped lot's parts,
-    find's row for it), "x", "y": the left flight's step tile, "direction": the way down}]. Bad, in words, when one can't."""
+    find's row for it), "x", "y": the left flight's step tile, "direction": the way down}]. value: what each step
+    is worth, or None for what the shipped lot's was. Bad, in words, when one can't."""
     if not sets:
         return list(parts)
     if len(sets) > MOST:
@@ -249,6 +250,8 @@ def place_steps(parts, sets, raised):
                 st = lt.read_state(bytes(d), om["version"])
                 chain = {0: (new[1], -1), 1: (new[2], new[0]), 2: (new[3], new[1]), 3: (-1, new[2])}.get(k, (0, 0))
                 struct.pack_into("<hh", d, st["data"] + 2 * lt.F_NEXT, *chain)
+                if value is not None:
+                    struct.pack_into("<h", d, st["data"] + 2 * lt.F_VALUE, value if k < FLATS else 0)
                 struct.pack_into("<fi", d, HEIGHT_AT, p[2] if k < FLATS else 0.0, len(groups["groups"]))
                 o = by[(lt.T_OBJECT, old)]
                 sy, sx = struct.unpack_from("<ff", by[(t, old)], 80)

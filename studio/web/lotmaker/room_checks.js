@@ -10,13 +10,13 @@
       const free = (a, b) => b[0] >= 0 && b[1] >= 0 && b[0] < L.w && b[1] < L.d - STREET && !shut(a, b) && !takenAt(b[0], b[1], lev);
       const around = p => [[p[0] + 1, p[1]], [p[0] - 1, p[1]], [p[0], p[1] + 1], [p[0], p[1] - 1]];
       for (const t of on) {
-        const name = (L.offer || []).find(r => r.key === t.key)?.name || "";
+        const what = plainName((L.offer || []).find(r => r.key === t.key));
         if (kindOf(t) === "door") {
           const pair = thingTiles(t);
           if (pair.some(p => !around(p).some(q => !pair.some(o => o[0] === q[0] && o[1] === q[1]) && free(p, q))))
             out.push(`A door${lev ? " upstairs" : ""} has no free tile to step onto on one side.`);
-        } else if (kindOf(t) === "thing" && FITTING.test(name) && !around([t.x, t.y]).some(q => free([t.x, t.y], q)))
-          out.push(`The ${name.toLowerCase()}${lev ? " upstairs" : ""} has no free side for a Sim to use it from.`);
+        } else if (kindOf(t) === "thing" && FITTING.test(what) && !around([t.x, t.y]).some(q => free([t.x, t.y], q)))
+          out.push(`The ${what.toLowerCase()}${lev ? " upstairs" : ""} has no free side for a Sim to use it from.`);
       }
     }
     out.push(...foundationChecks());
@@ -31,7 +31,7 @@
         if (id !== undefined && id !== outside && need && !named.has(id)) named.set(id, [f.name, ...need.slice(1)]);
       }
       for (const t of L.things) if (t.level === 0 && kindOf(t) === "thing") {
-        const id = reg.get(t.x + "," + t.y), name = (L.offer || []).find(r => r.key === t.key)?.name || "";
+        const id = reg.get(t.x + "," + t.y), name = plainName((L.offer || []).find(r => r.key === t.key));
         if (id === undefined || id === outside || named.has(id)) continue;
         if (/toilet|shower|bath|tub/i.test(name)) named.set(id, ["A bathroom", "bathroom", 2, 2]);
         else if (/fridge|refrigerator|stove|cooker|oven/i.test(name)) named.set(id, ["A kitchen", "kitchen", 3, 3]);

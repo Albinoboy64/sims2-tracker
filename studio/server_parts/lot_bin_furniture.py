@@ -51,6 +51,9 @@ LOT_MOST_STEPS = 20
 LOT_MOST_THINGS = 200
 LOT_THING_KEY = re.compile(r"([A-Za-z0-9]{1,12})/(\d{8})/(\d{1,5})")   # (pack folder / bin lot number / its set's lead)
 LOT_THING_SKIP = re.compile(r"(staircase|chimney|nullmodel|plumbob|mailbox|placeholder|fence|pool|column)")
+# (22 Dec 2026) a lot's value from what's on it (lottotals): written for Check and the page, into the game only after a sitting has
+# seen the bin card, moving in and a sale all come to it.
+TOTALS_IN_GAME = False
 LOT_ROOF_SHAPES = ("gable", "hipped", "tall", "shed", "shed2", "hipshed", "hipshed2", "mansard")   # (stage 3b: lotwalls.ROOF_SHAPES)
 LOT_SHED_SHAPES = LOT_ROOF_SHAPES[3:]
 # (22 Dec 2026) sheds, sheds with sloping ends and mansards: shown and checked now, into the game only after a sitting has seen each
@@ -135,40 +138,6 @@ def _lot_bin_parts(path):
     return [(e[0], e[1], e[2], e[3], p.data(e)) for e in p.entries]
 
 
-_OBJD_TILES = {}
-
-
-def _objd_tiles(install):
-    """{GUID: lotthings.multi_tile} of the object definitions (OBJD) in every pack's objects package
-    (TSData\\Res\\Objects\\objects.package, and a stuff pack's TSData\\Res\\StuffPack\\Objects\\SPObjects.package), so
-    lotthings.offers can tell a lot's live state record from a dead object's leftover (r101). Kept for the files as
-    they are; an unreadable package is left out."""
-    import dbpf
-    from studio import lotthings, measured
-    files = []
-    for pack in sorted(os.listdir(install)) if os.path.isdir(install) else ():
-        for f in (os.path.join(install, pack, "TSData", "Res", "Objects", "objects.package"),
-                  os.path.join(install, pack, "TSData", "Res", "StuffPack", "Objects", "SPObjects.package")):
-            if re.fullmatch(r"[A-Za-z0-9]{1,12}", pack) and os.path.isfile(f):
-                files.append(f)
-    key = tuple((f, os.path.getsize(f), os.path.getmtime(f)) for f in files)
-    with _lock:
-        if _OBJD_TILES.get("key") == key:
-            return _OBJD_TILES["got"]
-    got = {}
-    for f in files:
-        try:
-            p = dbpf.Package(f)
-            for e in p.of_type(measured.T_OBJD):
-                d = p.data(e)
-                if len(d) >= 88:
-                    got.setdefault(measured.guid_of(d), lotthings.multi_tile(d))
-        except (OSError, ValueError, struct.error, dbpf.Damaged):
-            continue
-    with _lock:
-        _OBJD_TILES.clear()
-        _OBJD_TILES.update(key=key, got=got)
-    return got
 
 
 _LOT_STEPS = {}

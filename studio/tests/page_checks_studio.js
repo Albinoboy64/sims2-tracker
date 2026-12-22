@@ -2863,6 +2863,25 @@
       });
       await lmClose();
     });
+    await check("8.45: things by their Buy mode names, groups and prices, and what moving in costs", async () => {
+      const offer = {tested: true, things: [{key: "Base/00000001/20", kind: "door", name: "Slab Door", what: "Door value", cost: 80}, {key: "Base/00000001/40", kind: "thing", name: "Dialectric Range", what: "Stove cheap", group: "Appliances", cost: 1400},
+                                            {key: "Base/00000001/41", kind: "thing", name: "Club Sofa", what: "Sofa club", group: "Comfort", cost: 1450}, {key: "Base/00000001/42", kind: "thing", name: "Oddment"}]};
+      const worth = {land: 2900, building: 1000, things: 1400, move_in: 5100};
+      await lmWith({"/api/studio/lots/things.json": () => offer, "/api/studio/lots/preview": () => ({picture: "", ground: [], worth})}, async () => {
+        const {L, drag, click, tool, pick} = await lmOpen();
+        L.ground = new Set(); drag([8.5, 4.5], [11.5, 7.5]);
+        tool("things"); await until(() => q("#lmThing"), "the things list");
+        eq(qa("#lmThing optgroup").map(g => [g.label, g.children.length]), [["Doors", 1], ["Appliances", 1], ["Comfort", 1], ["Things", 1]], "Buy mode's groups, the rest last");
+        eq(q('#lmThing option[value="Base/00000001/40"]').textContent, "Dialectric Range, §1,400", "its name and price");
+        pick("Base/00000001/40"); click(9.5, 5.5); eq(L.things.length, 1, "placed");
+        await until(() => q("#lmWorth"), "what it costs to move in");
+        L.worthTested = false; drag([20.5, 4.5], [20.5, 4.5]); await until(() => /land alone/.test(q("#lmWorth")?.textContent || ""), "the land alone until it's tested");
+        ok(/^§2,900/.test(q("#lmWorth").textContent), q("#lmWorth").textContent);
+        L.worthTested = true; tool("floor"); drag([21.5, 6.5], [21.5, 6.5]);
+        await until(() => /^§5,100, §1,400 of it for things/.test(q("#lmWorth")?.textContent || ""), "then all of it: " + q("#lmWorth")?.textContent);
+      });
+      await lmClose();
+    });
     await check("8.45: sheds and mansards on the plan", async () => {
       const {L, drag, tool, note} = await lmOpen();
       L.ground = new Set();

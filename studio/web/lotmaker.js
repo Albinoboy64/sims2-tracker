@@ -383,6 +383,7 @@
       + `<dl class="lm-facts"><dt>Built</dt><dd id="lmBuilt">${built ? builtText(n) : "Nothing yet"}</dd><dt>Things placed</dt><dd id="lmThings">${esc(thingsText())}</dd>`
       + `<dt>Lot size</dt><dd>${L.w ? `${L.w} × ${L.d} tiles` : "Choose a size"}</dd>${L.w ? `<dt>To build on</dt><dd>${L.w} × ${L.d - STREET} tiles</dd>` : ""}`
       + `<dt title="Build mode's full prices; moving in may charge less">Build cost</dt><dd id="lmPrice">${esc(priceText())}</dd>`
+      + (L.worth ? `<dt title="Land, things, and four fifths of the building, as the game prices it">To move in</dt><dd id="lmWorth">${esc(worthText())}</dd>` : "")
       + `<dt>Walk check</dt><dd id="lmWalk">${esc(walkText())}</dd>`
       + (adriftText() ? `<dt>Upstairs</dt><dd id="lmAdrift" class="sc-err">${esc(adriftText().replace(/^./, c => c.toUpperCase()))}</dd>` : "")
       + `<dt title="From the game's own houses; a warning, never a refusal">Room checks</dt><dd id="lmRoomChecks">${checksText()}</dd>`
@@ -587,7 +588,7 @@
     try {
       const r = await api("/api/studio/lots/preview", ask());
       if (seq !== L.seq || !L.open) return;
-      L.err = r.error || ""; L.picture = r.picture || ""; L.uneven = !!r.uneven;
+      L.err = r.error || ""; L.picture = r.picture || ""; L.uneven = !!r.uneven; L.worth = r.worth || null;
       if (r.ground) L.ground = new Set(r.ground.map(([x, y]) => tileFromLot(x, y).join(",")));
     } catch (e) { if (seq === L.seq) L.err = couldnt("show it", e); }
     if (L.open) draw();
@@ -946,7 +947,7 @@
       }
     }
     for (const [x, y, word] of r.objects) {
-      const o = word && (L.offer || []).find(r2 => r2.kind === "thing" && THING_WORDS[word]?.test(r2.name));
+      const o = word && (L.offer || []).find(r2 => r2.kind === "thing" && THING_WORDS[word]?.test(plainName(r2)));
       const X = x + dx, Y = y + dy;
       if (!o || !okTile(X, Y) || takenAt(X, Y, 0)) { missing++; continue; }
       L.things.push({key: o.key, kind: o.kind, x: X, y: Y, dir: 0, level: 0}); things++;
@@ -1137,9 +1138,8 @@
   }
   const takenAt = (x, y, lev) => L.things.some(t => t.level === lev && thingTiles(t).some(([i, j]) => i === x && j === y)) || (lev === 1 ? stairsOver(x, y) : stepsFoot(x, y));
   function thingBar() {
-    const sel = L.offer ? `<label class="lm-field">Thing <select id="lmThing">${THING_KINDS.map(([k, n]) => {
-      const rows = L.offer.filter(r => r.kind === k);
-      return rows.length ? `<optgroup label="${n}">${rows.map(r => `<option value="${esc(r.key)}"${r.key === L.thingKey ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</optgroup>` : "";
+    const sel = L.offer ? `<label class="lm-field">Thing <select id="lmThing">${thingGroups().map(([n, rows]) => {
+      return rows.length ? `<optgroup label="${n}">${rows.map(r => `<option value="${esc(r.key)}"${r.key === L.thingKey ? " selected" : ""}>${esc(thingLabel(r))}</option>`).join("")}</optgroup>` : "";
     }).join("")}</select></label>` : "";
     const one = (L.offer || []).find(r => r.key === L.thingKey);
     return `<div class="lm-tools" role="toolbar" aria-label="Things">`
@@ -1845,6 +1845,7 @@
   // include lotmaker/stairs.js
   // include lotmaker/foundation.js
   // include lotmaker/roofs.js
+  // include lotmaker/worth.js
   // include lotmaker/room_checks.js
   // include lotmaker/view3d.js
   // include lotmaker/focus.js
@@ -2084,7 +2085,7 @@
       else {
         L.sizes = r.sizes; L.tested = !!r.tested; L.made = r.made; L.next = r.next; L.madeErr = r.made_error || ""; L.err = "";
         L.plans = r.plans || []; L.thingsTested = !!r.things_tested; L.stairsTested = !!r.stairs_tested; L.foundationsTested = !!r.foundations_tested;
-        L.roomsTested = !!r.rooms_tested; L.roofsTested = !!r.roofs_tested; L.shedsTested = !!r.sheds_tested; L.upstairsTested = !!r.upstairs_tested; L.levelTested = !!r.level_tested; L.walls = r.walls || []; L.floors = r.floors || []; L.roofCovers = r.roofs || [];
+        L.roomsTested = !!r.rooms_tested; L.roofsTested = !!r.roofs_tested; L.shedsTested = !!r.sheds_tested; L.worthTested = !!r.totals_tested; L.upstairsTested = !!r.upstairs_tested; L.levelTested = !!r.level_tested; L.walls = r.walls || []; L.floors = r.floors || []; L.roofCovers = r.roofs || [];
         L.wall ||= r.wall || ""; L.floor ||= r.floor || ""; L.roofDefault = r.roof || ""; L.roof ||= L.roofDefault;
         api("/api/memorypeak?hood=" + encodeURIComponent(L.hood)).then(m => {   // (Phase 4c's gauge: the last time played)
           L.mem = m?.gauge || null;

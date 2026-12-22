@@ -60,6 +60,7 @@ MARK = struct.pack("<h", -101)
 VERSION_FIELDS = ((177, 88), (178, 98), (181, 99), (186, 101), (187, 102), (190, 103), (191, 104), (197, 108),
                   (199, 111), (200, 112), (213, 113))
 F_DIRECTION, F_CONTAINER, F_SLOT, F_ID, F_TARGET, F_WALLS, F_LEAD, F_ROOM, F_NEXT, F_BACK = 1, 2, 3, 11, 12, 13, 19, 29, 80, 81
+F_VALUE = 41
 DIRECTIONS = (0, 2, 4, 6)
 WALL_EDGE = {2: (0, 0, 1, 0), 6: (0, 1, 1, 1), 4: (0, 0, 0, 1), 0: (1, 0, 1, 1)}   # (the wall's ends from the tile's corner)
 MAX_THINGS = 200
@@ -589,6 +590,13 @@ def copy_state(d, src_version, dst_version, ids, defs, at, direction, room, lead
     return bytes(b)
 
 
+def with_value(d, version, value):
+    """A state record with the thing's own value (data field 41: what the game gives back for it) set."""
+    b = bytearray(d)
+    struct.pack_into("<h", b, read_state(d, version)["data"] + 2 * F_VALUE, value)
+    return bytes(b)
+
+
 def copy_object(d, x, y, z, direction):
     """The OBJT record moved to (x, y, z) facing `direction`, in every copy of its place (all_places)."""
     b = bytearray(d)
@@ -790,8 +798,11 @@ def place_things(parts, things, multi=False, tiles=None):
             room = struct.unpack_from("<H", rooms["cells"][_cell(rooms, level, x, y)])[0]
             z = struct.unpack_from("<f", heights["cells"][_cell(heights, level, x, y)])[0]
             new = ids[old]
-            out.append((t, 0xFFFFFFFF, new, 0, copy_state(d, src_om["version"], version, ids, defs, (x + 0.5, y + 0.5, level),
-                                                         direction, room, ids[o["ids"][0]], t == T_XMTO, (x - tx, y - ty))))
+            state = copy_state(d, src_om["version"], version, ids, defs, (x + 0.5, y + 0.5, level),
+                               direction, room, ids[o["ids"][0]], t == T_XMTO, (x - tx, y - ty))
+            if th.get("value") is not None:   # (8.45: as new, its catalogue price on its lead and none on its other tiles, r56)
+                state = with_value(state, version, th["value"] if old == o["ids"][0] else 0)
+            out.append((t, 0xFFFFFFFF, new, 0, state))
             if old == o["ids"][0]:   # (only the lead has an object record: a part's is a dead object's leftover, r36)
                 out.append((T_OBJECT, 0xFFFFFFFF, new, 0, copy_object(by[(T_OBJECT, old)], x + 0.5, y + 0.5, z, direction)))
             mine.append((new, defs[src_live[old]]))

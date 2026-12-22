@@ -5,7 +5,7 @@
 def lots_things(h, sc, qs):
     """(Phase 6 stage 4) The things the Lot maker can copy into a lot of this kind and size: {"things": [{"key",
     "kind", "name"}], "tested"}, one a kind of thing, those whose records fit the size's template (lotthings.fits)."""
-    from studio import lotthings
+    from studio import lotthings, lottotals
     one = lambda k: qs.get(k, [""])[0]
     try:
         w, d = int(one("width")), int(one("depth"))
@@ -24,13 +24,18 @@ def lots_things(h, sc, qs):
     except (OSError, ValueError, lotthings.Bad) as e:
         return {"error": "Couldn't list the things: the game's lot template couldn't be read (%s)." % e}
     seen, rows = set(), []
-    for key, o in sorted(_lot_offers(install).items()):
+    offered = _lot_offers(install)
+    known = _object_catalogue(install, {o["guid"] for o in offered.values()})
+    for key, o in sorted(offered.items()):
         if lotthings.fits(o["version"], version) and (o["kind"], o["guid"]) not in seen:
             seen.add((o["kind"], o["guid"]))
             rows.append({"key": key, "kind": o["kind"], "name": "Straight stairs, " + o["model"][len("staircasestraight"):] if o["kind"] == "stairs" else _words(o["model"]), "parts": o["parts"], "dir": o["direction"],
                          **({"storeys": o["storeys"]} if o["kind"] == "stairs" else {})})
+            k = known.get(o["guid"])
+            if k:   # (8.45, item 13: as Buy and Build mode name it; "what" keeps the plain words, for telling a bath from a bed)
+                rows[-1].update(what=rows[-1]["name"], name=k["name"] or rows[-1]["name"], cost=k["cost"], **({"group": k["group"]} if o["kind"] == "thing" and k["group"] else {}))
     if _lot_steps(install, version):   # (8.45: one kind of porch steps, for a house on a foundation: lotsteps)
-        rows.append({"key": "steps", "kind": "steps", "name": "Porch steps"})
+        rows.append({"key": "steps", "kind": "steps", "name": "Porch steps", **({"cost": 8 * lottotals.STEP} if known else {})})
     rows.sort(key=lambda r: (("stairs", "steps", "door", "window", "thing").index(r["kind"]), r["name"].lower(), r["key"]))
     return {"things": rows, "tested": THINGS_IN_GAME}
 
@@ -254,7 +259,7 @@ def lots_start(h, sc, qs):
         err = ""
     sizes = _lot_sizes(temps)
     cov = _lot_coverings(install)
-    return {"sizes": sizes, "tested": LOTS_IN_GAME, "rooms_tested": ROOMS_IN_GAME, "roofs_tested": ROOFS_IN_GAME, "sheds_tested": SHEDS_IN_GAME, "upstairs_tested": UPSTAIRS_IN_GAME, "level_tested": LEVEL_GROUND_IN_GAME, "things_tested": THINGS_IN_GAME, "stairs_tested": STAIRS_IN_GAME, "foundations_tested": FOUNDATIONS_IN_GAME, "made": rows, "next": made.next_lot(), "plans": _lot_plans(h).list(),
+    return {"sizes": sizes, "tested": LOTS_IN_GAME, "rooms_tested": ROOMS_IN_GAME, "roofs_tested": ROOFS_IN_GAME, "sheds_tested": SHEDS_IN_GAME, "totals_tested": TOTALS_IN_GAME, "upstairs_tested": UPSTAIRS_IN_GAME, "level_tested": LEVEL_GROUND_IN_GAME, "things_tested": THINGS_IN_GAME, "stairs_tested": STAIRS_IN_GAME, "foundations_tested": FOUNDATIONS_IN_GAME, "made": rows, "next": made.next_lot(), "plans": _lot_plans(h).list(),
             "bin": os.path.isdir(made.lot_bin), "walls": cov["walls"], "floors": cov["floors"], "roofs": cov["roofs"],
             "wall": _lot_pick(cov["walls"], ROOM_WALL), "floor": _lot_pick(cov["floors"], ROOM_FLOOR), "roof": _lot_pick(cov["roofs"], ROOF_COVERING),
             **({"made_error": err} if err else {})}
@@ -264,7 +269,7 @@ def _lot_build(h, sc, body, doing, for_game=False):
     """(the lot, its template's parts, MadeFolder) or {"error"}. for_game: it's going into a game, so a lot on ground
     that needed levelling is refused until LEVEL_GROUND_IN_GAME; otherwise the lot says so in "uneven"."""
     import dbpf
-    from studio import lotfoundation, lots, lotsteps, lotthings
+    from studio import lotfoundation, lots, lotsteps, lotthings, lottotals
     from studio import lotwalls
     kind, w, d, name, desc, room = _lot_ask(body)
     try:
@@ -334,6 +339,8 @@ def _lot_build(h, sc, body, doing, for_game=False):
                                      flat=[p for s in sets for flight in lotsteps.set_tiles(s["x"], s["y"], s["direction"]) for p in flight[1:]])
             level_of = lambda x: x[4] + 1 if lot["raised"] and (x[4] or (x[1], x[2]) in lot["raised"]) else x[4]
             lot["uneven"] = uneven
+            known = _object_catalogue(install, {offered[x[0]]["guid"] for x in plan.get("things", []) if x[0] in offered}) if TOTALS_IN_GAME or not for_game else {}
+            sums = {False: 0, True: 0}   # (8.45: furnishings, and what stays with the house)
             if plan.get("things"):   # (stage 4: copied from the game's own bin lots, lotthings.place_things)
                 sources, want = {}, []
                 for x in plan["things"]:
@@ -343,6 +350,10 @@ def _lot_build(h, sc, body, doing, for_game=False):
                     if o["path"] not in sources:
                         sources[o["path"]] = _lot_bin_parts(o["path"])
                     want.append({"src": sources[o["path"]], "lead": o["lead"], "x": x[1], "y": x[2], "direction": x[3], "level": level_of(x)})
+                    if TOTALS_IN_GAME or not for_game:
+                        k = known.get(o["guid"], {"cost": 0, "fixture": False})   # (one the catalogue doesn't have is worth nothing)
+                        want[-1]["value"] = lottotals.value(k["cost"])
+                        sums[k["fixture"]] += want[-1]["value"]
                 try:
                     lot["resources"] = lotthings.place_things([tuple(r) for r in lot["resources"]], want, MULTI_PART_THINGS_IN_GAME,
                                                               _objd_tiles(install))
@@ -350,9 +361,12 @@ def _lot_build(h, sc, body, doing, for_game=False):
                     return {"error": "Couldn't %s: %s." % (doing, e)}
             if sets:
                 try:
-                    lot["resources"] = lotsteps.place_steps([tuple(r) for r in lot["resources"]], sets, lot["raised"])
+                    lot["resources"] = lotsteps.place_steps([tuple(r) for r in lot["resources"]], sets, lot["raised"], lottotals.STEP if TOTALS_IN_GAME or not for_game else None)
+                    sums[True] += len(sets) * 8 * lottotals.STEP
                 except lotthings.Bad as e:
                     return {"error": "Couldn't %s: %s." % (doing, e)}
+            if TOTALS_IN_GAME or not for_game:
+                _lot_worth(lot, cov, walls, floors, base, sums)
             if MODEL_IN_GAME or not for_game:
                 lot = _lot_with_model(h, lot, [x[:4] + [level_of(x)] for x in plan.get("things", [])], offered)
             return lot, parts, made
@@ -370,6 +384,20 @@ def _lot_build(h, sc, body, doing, for_game=False):
         return {"error": "Couldn't %s: the game's lot template couldn't be read (%s). Try again." % (doing, getattr(e, "strerror", None) or e)}
 
 
+def _lot_worth(lot, cov, walls, floors, base, sums):
+    """Writes what the lot is worth into it (lottotals) and says it in lot["worth"]: {"land", "building", "things", "move_in"}."""
+    from studio import lotfoundation, lottotals
+    cost = {r["guid"]: r.get("cost", 0) for k in ("walls", "floors") for r in cov[k]}
+    raised = lot["raised"] or set()
+    built = lottotals.building([(w[2], w[3]) for w in walls], list(floors.values()), cost, len(raised),
+                               len(lotfoundation.edge_walls(raised)) if raised else 0, cost.get(base, 0) if base and base != "brick" else 0)
+    for n, r in enumerate(lot["resources"]):
+        if tuple(r[:4]) == lottotals.KEY:
+            new = lottotals.written(r[4], sums[False], sums[True], built)
+            lot["resources"][n] = tuple(r[:4]) + (new,)
+            lot["worth"] = {"land": lottotals.read(new)["land"], "building": built, "things": sums[False] + sums[True], "move_in": lottotals.worth(new)}
+
+
 def lots_preview(h, sc, body):
     """The bin's picture of the lot, as a data URL, and its size in tiles."""
     import base64
@@ -381,7 +409,7 @@ def lots_preview(h, sc, body):
     pic = next(r[4] for r in lot["resources"] if r[0] == lots.T_PICTURE)
     return {"picture": "data:image/jpeg;base64," + base64.b64encode(pic).decode(), "tiles": [lot["width"], lot["depth"]],
             "room": list(lot.get("room") or []), "ground": _lot_ground(got[1], lot["width"], lot["depth"]),
-            "rooms": lot.get("rooms", 0), "uneven": bool(lot.get("uneven"))}
+            "rooms": lot.get("rooms", 0), "uneven": bool(lot.get("uneven")), "worth": lot.get("worth")}
 
 
 def _lot_heights(parts, w, d):

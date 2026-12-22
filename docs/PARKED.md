@@ -12,6 +12,7 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
 Everything waiting here went out in 7.84 to 8.44 (22 Dec 2026).
 
 - Lot maker: put a house on a foundation, with a porch and steps up to it. Choose Foundation under Build with.
+- Lot maker: things are listed by their Buy mode names, groups and prices.
 - Lot maker: windows and doors upstairs can go where there's a floor on only one side of the wall, as in the game's own houses.
 
 ## Built 22 Dec 2026, waiting for something from the owner
@@ -409,7 +410,11 @@ Run it again when that code next changes.
   Value. The tracker writes no SIMI, so a made lot carries its template's totals, and the bin and the move-in charge
   use them until the lot's first save. Placing doesn't recount; saving a played lot does. A leaves out trash cans,
   the inventory rack objects and controllers, and every empty community lot saves with A 550 (the phone booth).
-  To do: write A, B and architecture from the lot's own contents (r47 and r17 prices). Shipped lots' A is often far
+  **Built 22 Dec 2026** (`studio/lottotals.py`, `TOTALS_IN_GAME` off): A, B, architecture and each lead's field 41 written from the
+  lot's own contents, for lots of every version. The game's reader settles the older templates: before version 173 there's no B
+  (doors and stairs count in A). The sitting: note a made house's price on its bin card and at moving in against the Lot maker's
+  "To move in"; sell one thing and one door and see the funds rise by their prices; save and reopen. From then on a made house
+  costs a family its real price, not the land alone. Shipped lots' A is often far
   from their contents (r51), so test against the game's own recount, not the shipped files.
   r56 (exact on every lot saved in the sitting) settles how: the game sums object data field 41 (the value each placed
   object stores on its lead tile; a new object stores its catalogue price), B over objects whose main OBJD has a

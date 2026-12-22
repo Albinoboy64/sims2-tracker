@@ -2276,11 +2276,12 @@ def _check_lot(raw, source, rep):
     own = {(lots.T_TOKENS, lots.GROUP, 1, 0): lots.TOKENS, (lots.T_BINMARK, lots.GROUP, 0, 0): lots.BINMARK}
     names = (lots.T_STRINGS, lots.GROUP, lots.NAME_LIST, 0)   # (the name list: checked against the definition's name)
     pictures = {(lots.T_PICTURE, lots.GROUP, k, 0) for k in lots.PICTURES}
-    from studio import lotwalls
+    from studio import lottotals, lotwalls
     built_keys = {(t, lots.GROUP, i) for t, i in lotwalls.CHANGED}
     built = False
     from studio import lotthings
     whole = {(t, g, i, i2): raw[off:off + size] for t, g, i, i2, off, size in entries}
+    before = dict(whole)
     try:   # (Phase 6 stage 4: things copied from the game's bin lots, checked on their own and then set aside)
         from studio import lotsteps
         whole, steps = lotsteps.strip(whole, src)   # (8.45: a foundation's porch steps, put on last)
@@ -2307,6 +2308,8 @@ def _check_lot(raw, source, rep):
         if k in src and k[0] != lots.T_LOTDEF:
             if d == src[k]:
                 kind = "PART"
+            elif k == lottotals.KEY:
+                kind = "VALUE"            # (8.45: what the lot is worth, checked below with lottotals.check)
             elif k[:3] in built_keys:
                 kind = "BUILT"            # (stage 2b: walls, floors and rooms, checked below with lotwalls.check_built)
                 built = True
@@ -2347,5 +2350,16 @@ def _check_lot(raw, source, rep):
             raise Bad(f"What's built on the lot isn't as the tracker builds it: {e}.")
         if not built_on:
             raise Bad("The lot has a level added but nothing built on it.")
+    if lottotals.KEY in src and got[lottotals.KEY] != src[lottotals.KEY]:
+        try:
+            version = lotthings.read_objm(before[(lotthings.T_OBJM, lots.GROUP, 1, 0)])["version"]
+            values = [lotthings.field(before[k], lotthings.read_state(before[k], version), lotthings.F_VALUE) for k in things if k[0] in lotthings.STATES]
+            floor = lotwalls.read_array(got[(lotwalls.T_ARRAY, lots.GROUP, 0, 0)])["cells"]
+            walls = len(lotwalls.read_layer(got[(lotwalls.T_LAYER, lots.GROUP, lotwalls.LAYER, 0)])["rows"])
+            lottotals.check(got[lottotals.KEY], src[lottotals.KEY], values,
+                            sum(r[1] == lotwalls.WALL_TYPE for r in lotwalls.read_layer(got[(lotwalls.T_LAYER, lots.GROUP, lotwalls.LAYER, 0)])["rows"]),
+                            sum(c != bytes(8) for c in floor) + walls)
+        except (lots.LotError, lotthings.Bad, KeyError, struct.error) as e:
+            raise Bad(f"The lot's value isn't as the tracker works it out: {e}.")
     if got[names] != lots.name_list(mine["name"]):
         raise Bad("The lot's name list isn't its name in the form the game's own bin lots have.")
