@@ -1,0 +1,174 @@
+"""8.45: a made lot's distance model (studio/lotmodel.py): the house as the neighbourhood view draws it, in the game's own
+form, worked out again by the checker. Made-up templates only; the game's own form was compared byte for byte on lots the
+game wrote (docs/TECHNICAL.md)."""
+import os
+import tempfile
+import unittest
+
+import helpers  # noqa: F401  (puts the repo on the path)
+import test_lots as tl
+
+import hoodmap
+from studio import cc_check, dbpf_write
+from studio import lotmodel as lm
+from studio import lots
+from studio import lotwalls as lw
+
+OUT, IN = "2cc64250", "ace48517"
+COLOURS = {OUT: (200, 40, 30), IN: (30, 60, 200)}
+
+
+def template(w=40, h=30):
+    """tl.built_template with the flat model a real one has."""
+    kinds = {k: cc_check.T[k] for k in ("GMDC", "GMND", "SHPE")}
+    import ccscan
+    return tl.built_template(w, h) + [(t, tl.G) + tuple(ccscan.name_key("imposter_" + k.lower(), t)[1:]) + (b"N007_Lot15!imposter flat",) for k, t in kinds.items()]
+
+
+def house(parts, storeys=1, roofs=(), x0=14, y0=8, x1=20, y1=13):
+    """A room x0-x1 by y0-y1 on each storey, OUT outside and IN inside, with a floor."""
+    walls = []
+    for lev in range(storeys):
+        walls += [((x, y0), (x + 1, y0), OUT, IN, lev) for x in range(x0, x1)] + [((x + 1, y1), (x, y1), OUT, IN, lev) for x in range(x0, x1)]
+        walls += [((x0, y + 1), (x0, y), OUT, IN, lev) for y in range(y0, y1)] + [((x1, y), (x1, y + 1), OUT, IN, lev) for y in range(y0, y1)]
+    return lw.built_lot(parts, "Maple Corner", "", walls, {(x, y, 0): "8d5b8978" for x in range(x0, x1) for y in range(y0, y1)}, roofs, 0x2CDCC1F8 if roofs else 0)
+
+
+def paint(kind, g):
+    if kind == "wall":
+        return [[COLOURS[g]] * lm.PER for _ in range(int(lw.STOREY * lm.PER))]
+    return (90, 160, 70) if kind == "floor" else (120, 80, 60)
+
+
+def read(resources):
+    """({group: triangles}, {picture's name: (w, h, rgba)}) as the tracker's own reader of the game's models sees them."""
+    mesh, tex = None, {}
+    for t, _, _, _, d in resources:
+        if t == cc_check.T["GMDC"]:
+            mesh = hoodmap._gmdc_parts(d)
+        elif t == cc_check.T["TXTR"]:
+            tex[d[:d.find(b"_txtr")].rsplit(b"!", 1)[1].decode()] = hoodmap._texture(d)
+    return mesh, tex
+
+
+class LotModel(unittest.TestCase):
+    def setUp(self):
+        self.parts = template()
+
+    def check(self, resources):
+        return cc_check.check_lot(dbpf_write.package_bytes(resources), self.parts)
+
+    def test_each_side_of_each_wall_faces_out_in_its_own_covering(self):
+        lot = house(self.parts, 2)
+        res = lm.add(lot["resources"], paint)
+        rep = self.check(res)
+        self.assertTrue(rep.ok, rep.problems)
+        mesh, tex = read(res)
+        seen = set()
+        for name, tris in mesh.items():
+            if not name.startswith("walls_"):
+                continue
+            w, h, px = tex[name]
+            for a, b, c in tris:
+                n = lm._normal(a[0], b[0], c[0])
+                x, y = (sum(v[0][i] for v in (a, b, c)) / 3 for i in (0, 1))
+                u, v = (sum(p[1][i] for p in (a, b, c)) / 3 for i in (0, 1))
+                k = 4 * (int(v * h) * w + int(u * w))
+                outside = (n[0] * (x - 17) + n[1] * (y - 10.5)) > 0
+                self.assertEqual(tuple(px[k:k + 3]), COLOURS[OUT if outside else IN], (name, n, (x, y)))
+                seen.add((round(n[0]), round(n[1]), outside, round(max(p[0][2] for p in (a, b, c)))))
+        self.assertEqual(len(seen), 16, "four walls, two sides, two storeys")
+
+    def test_roofs_floors_and_ground(self):
+        for shape, covered in (("hipped", 6), ("gable", 4), ("tall", 4)):
+            lot = house(self.parts, 1, [((14, 8), (20, 13), shape)])
+            res = lm.add(lot["resources"], paint)
+            rep = self.check(res)
+            self.assertTrue(rep.ok, rep.problems)
+            mesh, tex = read(res)
+            self.assertEqual(len(mesh["rooves_0"]), covered, shape)
+            for tri in mesh["rooves_0"]:
+                self.assertGreater(lm._normal(*(p[0] for p in tri))[2], 0.5, "roofs face up")
+            ends = [t for k, v in mesh.items() if k.startswith("walls_") for t in v if max(p[0][2] for p in t) > 3.01]
+            self.assertEqual(bool(ends), shape != "hipped", "a gable's ends are filled")
+            at = lambda name, x, y: tuple(tex[name][2][4 * ((127 - 2 * y) * 128 + 2 * x):][:4])
+            self.assertEqual((at("roofs", 16, 10), at("terrain", 16, 10), at("terrain", 30, 20)), ((120, 80, 60, 255), (90, 160, 70, 255), (0, 0, 0, 0)))
+            self.assertEqual(at("terrainLmap", 16, 10), lm.LIT + (255,))
+            ground = {p[0][:2] for t in mesh["terrain"] for p in t}
+            self.assertEqual(ground, {(10.0 * i, 10.0 * j) for i in range(1, 5) for j in range(4)}, "the street's strip left out")
+
+    def test_the_roof_is_the_lot_makers_own(self):
+        from studio import studio_server
+        for box in ((0, 6, 0, 4), (0, 4, 0, 6), (0, 5, 0, 5)):
+            for shape in lw.ROOF_SHAPES:
+                key = lambda faces: sorted((c, sorted(tuple(round(v, 4) for v in p) for p in f)) for c, f in faces)
+                self.assertEqual(key(lm.roof_faces(*box, 3.0, shape)), key(studio_server.roof_faces(*box, 3.0, shape)), (box, shape))
+
+    def test_doors_and_windows_show(self):
+        lot = house(self.parts)
+        res = lm.add(lot["resources"], paint, [(16, 8, False, 0, "door"), (14, 10, True, 0, "window")])
+        self.assertTrue(self.check(res).ok)
+        _, tex = read(res)
+        px = b"".join(t[2] for n, t in tex.items() if n.startswith("walls_"))
+        found = {tuple(px[k:k + 3]) for k in range(0, len(px), 4)}
+        self.assertLessEqual({lm.WOOD, lm.GLASS, lm.FRAME}, found)
+
+    def test_an_unreadable_covering_is_plain(self):
+        res = lm.add(house(self.parts)["resources"], lambda kind, g: None)
+        self.assertTrue(self.check(res).ok)
+
+    def test_nothing_built_keeps_the_games_own(self):
+        lot = lots.empty_lot(self.parts, "Maple Corner")
+        self.assertEqual(lm.add(lot["resources"], paint), lot["resources"])
+
+    def test_the_same_lot_gives_the_same_bytes_and_another_a_name_of_its_own(self):
+        a, b, c = (lm.add(house(self.parts, x1=x)["resources"], paint) for x in (20, 20, 19))
+        self.assertEqual(a, b)
+        tag = lambda res: lm.TAG.search(next(r[4] for r in res if r[0] == cc_check.T["GMDC"])).group()
+        self.assertNotEqual(tag(a), tag(c))
+
+    def test_the_checker_refuses_any_other_model(self):
+        good = lm.add(house(self.parts)["resources"], paint)
+        T = cc_check.T
+
+        def swap(t, change):
+            return [r[:4] + (change(r[4]),) if r[0] == T[t] else r for r in good]
+        flip = lambda at: lambda d: d[:at] + bytes([d[at] ^ 1]) + d[at + 1:]
+        for t in ("GMDC", "GMND", "SHPE", "CRES", "TXMT"):
+            for at in (-1, 70, -30):
+                self.assertFalse(self.check(swap(t, lambda d, at=at: flip(at % len(d))(d))).ok, (t, at))
+        self.assertFalse(self.check(swap("TXTR", lambda d: d[:-9])).ok, "a picture cut short")
+        self.assertFalse(self.check(swap("TXTR", flip(40))).ok, "a picture's header")
+        self.assertFalse(self.check([r for r in good if r[0] != T["CRES"]]).ok, "a part missing")
+        self.assertFalse(self.check(good + [(T["TXTR"], tl.G, 5, 5, b"more")]).ok, "a part more")
+        other = lm.add(house(self.parts, x1=19)["resources"], paint)
+        mixed = [r for r in good if r[0] not in lm.KINDS()] + [r for r in other if r[0] in lm.KINDS()]
+        self.assertFalse(self.check(mixed).ok, "another house's model")
+
+    def test_a_very_big_house_says_so(self):
+        cells = {"runs": [], "roofs": [], "floors": {}, "size": (60, 60)}
+        cells["runs"] = [{"a": (12, y), "b": (27, y), "z0": 0.0, "z1": 0.0, "level": 0, "up": False, "right": [OUT] * 15, "left": [IN] * 15} for y in range(70)]
+        with self.assertRaisesRegex(lots.LotError, "too many walls"):
+            lm.layout(cells)
+
+    def test_it_goes_in_the_lot_bin(self):
+        """The writer's rules for pictures (small copies, DXT) hold for everything but the model's own, checked on their own."""
+        with tempfile.TemporaryDirectory() as tmp:
+            game = os.path.join(tmp, "game")
+            os.makedirs(os.path.join(game, "Downloads"))
+            os.makedirs(os.path.join(game, "LotCatalog"))
+            made = dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(tmp, "data"), lambda: False)
+            raw = dbpf_write.package_bytes(lm.add(house(self.parts)["resources"], paint))
+            rec = made.save(None, raw, self.parts, what="Maple Corner", place="lotcatalog", kind="lot")
+            with open(os.path.join(game, "LotCatalog", rec["file"]), "rb") as f:
+                self.assertEqual(f.read(), raw)
+
+    def test_heights_follow_the_ground(self):
+        parts = tl.built_template(bumps={(x, y): 0.5 for x in range(41) for y in range(31)}) + template()[-3:]
+        res = lm.add(house(parts)["resources"], paint)
+        z = [p[0][2] for k, v in read(res)[0].items() if k.startswith("walls_") for t in v for p in t]
+        self.assertEqual((min(z), max(z)), (0.5, 3.5))
+
+
+if __name__ == "__main__":
+    unittest.main()

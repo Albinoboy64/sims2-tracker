@@ -605,7 +605,12 @@ class MadeFolder:
         import dbpf
         import gamegate   # (phase 4c: the one gate's rules for what the tracker writes)
         try:
-            gate = gamegate.written_problems(gamegate.inspect_bytes(raw), full_colour)
+            facts = gamegate.inspect_bytes(raw)
+            if lot:   # (8.45: a lot's distance model keeps each picture in one plain size, as the game's own do; the lot
+                # check has just held each to exactly that, lotmodel.strip)
+                model = {(r["type"], r["group"], r["instance"], r["instance2"]) for r in rep.resources if r.get("kind") == "MODEL"}
+                facts["textures"] = [t for t in facts["textures"] if t["key"] not in model]
+            gate = gamegate.written_problems(facts, full_colour)
         except dbpf.Damaged as e:
             gate = [f"it couldn't be read back as a package ({e})"]
         if gate:

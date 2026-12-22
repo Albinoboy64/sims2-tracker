@@ -2285,12 +2285,17 @@ def _check_lot(raw, source, rep):
         whole, things = lotthings.strip_things(whole, src)
     except (lotthings.Bad, lots.LotError) as e:
         raise Bad(f"What's on the lot isn't as the tracker puts it there: {e}.")
-    for k in things:
-        rep.resources.append({"type": k[0], "group": k[1], "instance": k[2], "instance2": k[3], "name": None, "kind": "THING"})
+    from studio import lotmodel
+    try:   # (8.45: how it looks from the neighbourhood, worked out again from its walls and roofs, then set aside)
+        whole, model = lotmodel.strip(whole, src)
+    except lots.LotError as e:
+        raise Bad(f"What the lot looks like from the neighbourhood isn't as the tracker makes it: {e}.")
+    for k in sorted(things) + sorted(model):
+        rep.resources.append({"type": k[0], "group": k[1], "instance": k[2], "instance2": k[3], "name": None, "kind": "THING" if k in things else "MODEL"})
     got = {}
     for t, g, i, i2, off, size in entries:
         k = (t, g, i, i2)
-        if k in things:
+        if k in things or k in model and k not in src:
             continue
         d = whole[k]
         got[k] = d

@@ -60,6 +60,11 @@ How the save files are read, how the app is built and what was checked in the ga
   strip on the street side the lot's rotation gives; roofs have no texture
   coordinates of their own and use the ground's. Mirrored onto the map (checked
   against the game's photos of the lots).
+  How the game writes an imposter (22 Dec 2026, 343 lots): it draws one only when something is built on the lot, never for
+  playing or saving. Its names are `<any text>!imposter_gmdc` and so on, the IDs worked out from the part after the "!", so
+  every lot's are the same. Walls: a rectangle for each side of each straight run a storey, facing out from that side, its
+  picture 8 pixels a tile and a metre on 128 x 128 pages (`walls_0` up). Ground and light map from above at 2 pixels a tile;
+  corners every 10 tiles, from the lot definition's heights. `studio/lotmodel.py` writes the same form.
 - Game stability (`stability.py`, read only): the game writes `Logs\<PC name>-config-log.txt` each time it starts.
   On the Ultimate Collection and the discs it holds Graphics Rules Maker's block and a "Texture memory" line; the
   Legacy Collection writes neither and prints the card as `<<NOT FOUND IN DATABASE!>>`, which is harmless there

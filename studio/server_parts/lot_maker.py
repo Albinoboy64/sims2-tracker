@@ -329,6 +329,8 @@ def _lot_build(h, sc, body, doing, for_game=False):
                                                               _objd_tiles(install))
                 except lotthings.Bad as e:
                     return {"error": "Couldn't %s: %s." % (doing, e)}
+            if MODEL_IN_GAME or not for_game:
+                lot = _lot_with_model(h, lot, plan.get("things", []), offered)
             return lot, parts, made
         if not any(r["guid"] == room["wall"] for r in cov["walls"]) or not any(r["guid"] == room["floor"] for r in cov["floors"]):
             return {"error": "Couldn't %s: that wall or floor isn't in your game's catalogue." % doing}
@@ -336,7 +338,8 @@ def _lot_build(h, sc, body, doing, for_game=False):
         if not spot:
             return {"error": "Couldn't %s: there's no flat ground for a %d × %d room on this lot, clear of its "
                              "edges. Try a smaller room or a bigger lot." % (doing, room["width"], room["depth"])}
-        return lotwalls.walled_lot(parts, name, desc, spot, room["wall"], room["floor"]), parts, made
+        lot = lotwalls.walled_lot(parts, name, desc, spot, room["wall"], room["floor"])
+        return _lot_with_model(h, lot) if MODEL_IN_GAME or not for_game else lot, parts, made
     except lots.LotError as e:
         return {"error": "Couldn't %s: %s." % (doing, e)}
     except (OSError, dbpf.Damaged) as e:
