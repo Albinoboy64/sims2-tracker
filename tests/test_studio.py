@@ -67,7 +67,7 @@ class StudioSources(unittest.TestCase):
         """(0.24) a second function of the same name silently replaces the first (Photo once opened A Sim from a photo)."""
         import collections
         web = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web")
-        for name in ("scene.js", "shell.js", "s3math.js", "s3view.js", "musicvideo.js", "gamedance.js", "mp4write.js", "videoedit.js", "videomake.js", "maker.js"):
+        for name in ("scene.js", "shell.js", "s3math.js", "s3view.js", "musicvideo.js", "gamedance.js", "dances.js", "mp4write.js", "videoedit.js", "videomake.js", "maker.js"):
             src = pagefiles.page_text(web, name)   # (8.33: scene.js with its parts in web/scene/)
             names = re.findall(r"^\s{2}(?:async\s+)?function\s+(\w+)\s*\(", src, re.M) + re.findall(r"^\s{2}(?:const|let)\s+(\w+)\s*=", src, re.M)
             with self.subTest(file=name):
@@ -1017,7 +1017,9 @@ class SceneFiles(TempCase):
         self.assertEqual([k["at"] for k in got["sims"][0]["keys"]], [0, 2.5])   # (in time order)
         self.assertEqual(got["timeline"], {"len": 6, "loop": False, "alive": True})
         self.assertEqual(studio.check_scene(a_scene())["timeline"], {"len": 4, "loop": True, "alive": True})
-        for bad in ([dict(pose, at=61, place={})], [{"at": 1, "q": [], "t": [], "place": {}}],
+        kept = studio._keys([dict(pose, at=1, place={}, flow=True), dict(pose, at=2, place={}, flow=False)])   # (8.47: a pose a dance passes through)
+        self.assertEqual([k.get("flow") for k in kept], [True, None])
+        for bad in ([dict(pose, at=1, place={}, flow=1)], [dict(pose, at=61, place={})], [{"at": 1, "q": [], "t": [], "place": {}}],
                     [dict(pose, at=1, place={}, extra=1)], [dict(pose, at=1, place={})] * 31, "keys"):
             with self.subTest(bad=str(bad)[:60]):
                 sc2 = a_scene()

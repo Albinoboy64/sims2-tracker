@@ -177,11 +177,11 @@ def _keys(v):
         raise Bad("a Sim's poses on the timeline are damaged")
     out = []
     for k in v:
-        k = _dict(k, ("at", "q", "t", "place"), "timeline poses")
+        k = _dict(k, ("at", "q", "t", "place", "flow"), "timeline poses")
         pose = _pose({"q": k.get("q"), "t": k.get("t")})
         if pose is None:
             raise Bad("a pose on the timeline has no skeleton")
-        out.append({"at": _num(k.get("at"), 0, 60), **pose, "place": _place(k.get("place"))})
+        out.append({"at": _num(k.get("at"), 0, 60), **pose, "place": _place(k.get("place")), **({"flow": True} if _flag(k.get("flow", False)) else {})})   # (8.47: passed through without stopping)
     return sorted(out, key=lambda k: k["at"])
 
 

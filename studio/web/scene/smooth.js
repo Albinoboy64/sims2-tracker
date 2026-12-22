@@ -1085,6 +1085,8 @@
   const LENGTHS = [2, 4, 6, 8, 10, 15, 20, 30, 45, 60];
   const keysOf = i => simRec(i)?.keys || [];
   const ease = w => w * w * (3 - 2 * w);
+  // (8.47) eased out of one pose and into the next, but not stopping at one a dance only passes through (its flow): at an even speed there
+  const passing = (w, from, to) => { const a = from ? 1 : 0, b = to ? 1 : 0; return ((a + b - 2) * w + 3 - 2 * a - b) * w * w + a * w; };
   function poseAt(a, at) {
     const len = tl().len, keys = (a.rec.keys || []).filter(k => a.sk && k.q.length === a.sk.q.length && k.at <= len);   // (poses past a shortened end wait there)
     if (!keys.length) return null;
@@ -1100,7 +1102,7 @@
         w = d / Math.max(1e-6, span);
       }
     }
-    w = ease(Math.min(1, Math.max(0, w)));
+    w = passing(Math.min(1, Math.max(0, w)), k0.flow, k1.flow);
     const sk = M.copySk(a.sk);
     sk.q = k0.q.map((q, b) => M.slerp(q, k1.q[b], w));
     sk.t = k0.t.map((t, b) => t.map((c, j) => c + (k1.t[b][j] - c) * w));

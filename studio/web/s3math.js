@@ -45,8 +45,27 @@
   // bend upper and mid (shoulder and elbow, hip and knee) so that end reaches target, the joint bending the way it
   // does now, end keeping its turn (face3d._two_bone). Too far away: as far as the limb goes, pointing at it.
   // pole (optional): a point the elbow or knee bends towards; without it the joint keeps the way it bends now.
+  // (8.47) Nearly straight, the joint is a centimetre or two off the line from upper to end, and which side of it is chance: hips swayed
+  // 7 cm with the feet planted turned the whole thigh on its side, and a copied dance's straight legs rolled with the video's noise. There
+  // the way the bone itself faces is kept instead, carried round with the limb, giving way to the joint or pole as the limb bends (bendWay).
   // upper as [hip, upper] (Studio 1.04, part D: a pet's back leg, three bones above the paw): the hip swings first so
   // the line from it to the end points at the target, then upper and mid bend for the distance; the end keeps its turn
+  const off = (v, u) => sub(v, scale(u, dot(v, u)));   // (v without what lies along u)
+  const over = (x, lo, hi) => { const w = Math.max(0, Math.min(1, (x - lo) / (hi - lo))); return w * w * (3 - 2 * w); };
+  // which way the elbow or knee points for a limb now along u: Q the upper bone's turn, R, J, P its joints, pp the pole from R, or null
+  const bendWay = (Q, R, J, P, u, pp) => {
+    const la = len(sub(J, R)) || 1, was = unit(sub(P, R)), blend = (from, to, w) => { const n = add(scale(from, 1 - w), scale(to, w)); return len(n) > 0.05 ? unit(n) : w < 0.5 ? from : to; };
+    let faces = off(scale(qrot(Q, [0, 0, 1]), -1), was);   // (these bones bend about their own x, away from their own z)
+    const bent = off(sub(J, R), was), now = pp ? off(pp, u) : [0, 0, 0];
+    if (len(faces) < 1e-3) faces = len(bent) > 1e-6 ? bent : cross(was, [1, 0, 0]);
+    if (len(faces) < 1e-6) faces = cross(was, [0, 0, 1]);
+    faces = unit(faces);
+    if (len(bent) > 1e-6) faces = blend(faces, unit(bent), over(len(bent) / la, 0.05, 0.2));
+    const ax = cross(was, u), s = len(ax);
+    if (s > 1e-6) faces = qrot(axisQ(scale(ax, 1 / s), Math.atan2(s, dot(was, u))), faces);
+    faces = unit(off(faces, u));
+    return len(now) > 1e-6 ? blend(faces, unit(now), over(len(now) / la, 0.08, 0.25)) : faces;
+  };
   const reach = (a, upper, mid, end, target, pole = null) => {
     if (Array.isArray(upper)) {
       const [hip, up] = upper, H = a.at[hip], E0 = a.at[end];
@@ -64,16 +83,12 @@
     const R = W[U].t, J = W[M].t, P = W[E].t, endQ = W[E].q;
     const la = len(sub(J, R)), lb = len(sub(P, J)), to = sub(target, R);
     const dist = Math.max(Math.abs(la - lb) + 1e-4, Math.min(la + lb - 1e-4, len(to) || 1e-4)), u = unit(to);
-    const pp = sub(pole || J, R), along = dot(pp, u);
-    let v = sub(pp, scale(u, along));
-    if (len(v) < 1e-6) v = cross(u, [1, 0, 0]);
-    if (len(v) < 1e-6) v = cross(u, [0, 0, 1]);   // (pointing along x: any square direction will do)
-    v = unit(v);
+    const v = unit(off(bendWay(W[U].q, R, J, P, u, pole && sub(pole, R)), u));
     const ca = Math.max(-1, Math.min(1, (la * la + dist * dist - lb * lb) / (2 * la * dist))), sa = Math.sqrt(1 - ca * ca);
     const joint = R.map((c, k) => c + la * (ca * u[k] + sa * v[k])), goal = R.map((c, k) => c + dist * u[k]);
     const y = unit(sub(joint, R)), g = sub(goal, R), k = dot(g, y);
     let zz = sub(g, scale(y, k));
-    if (len(zz) < 1e-6) zz = sub(v, scale(y, dot(v, y)));   // (a limb straight at its full length: bent towards the pole, not nowhere)
+    if (len(zz) < 1e-6) zz = scale(sub(v, scale(y, dot(v, y))), -1);   // (a limb straight at its full length: bent towards the pole, not nowhere)
     const z = unit(zz), x = cross(y, z);
     a.q[U] = qmul(conj(W[a.parent[U]].q), fromAxes(x, y, z));
     const bend = Math.acos(Math.max(-1, Math.min(1, dot(y, unit(sub(goal, joint))))));
@@ -560,6 +575,20 @@
   // (0.27) the joint the whole body hangs from: the Sims' skeleton has the spine and the pelvis side by side under
   // root_rot, so raising, carrying or turning only the pelvis moved the legs alone and kinked the waist
   const bodyRoot = sk => sk.at.root_rot ?? sk.at.root_trans ?? sk.at.pelvis;
+  // which way a knee bends towards in the Sim's own space (its shin is square to it), and how far, from straight
+  const kneeWay = (sk, sd) => {
+    const W = world(sk), [H, K, F] = ["thigh", "calf", "foot"].map(n => W[sk.at[sd + n]]), shin = unit(sub(F.t, K.t));
+    return {way: unit(cross(shin, qrot(K.q, [1, 0, 0]))), bend: Math.acos(Math.max(-1, Math.min(1, dot(unit(sub(K.t, H.t)), shin))))};
+  };
+  // (8.47) A copied foot turned out (or in) as far as its knee is: the points say little about the foot itself, and left facing dead ahead
+  // under a knee turned to the side the whole shin looked twisted (the game's own dances keep the two within about 26 degrees).
+  const TOES = {share: 0.85, most: 70 * deg};
+  function toesAfterKnee(sk, base, sd) {
+    const now = kneeWay(sk, sd), was = kneeWay(base, sd), flat = v => Math.hypot(v[0], v[1]);
+    if (flat(now.way) < 0.3 || flat(was.way) < 0.3) return;   // (a shin lying level: its knee points up or down)
+    const yaw = wrap(Math.atan2(now.way[1], now.way[0]) - Math.atan2(was.way[1], was.way[0]));
+    turnWorld(sk, sk.at[sd + "foot"], [0, 0, 1], Math.max(-TOES.most, Math.min(TOES.most, yaw * TOES.share)) * over(now.bend, 5 * deg, 20 * deg));
+  }
   // {sk, lift}: the Sim's skeleton (base, not changed) posed as the person's points P (in bodyFrame's space).
   // opts.feet (true unless false): hips lowered or raised so the lower foot stays on the floor; opts.rest: headRest's
   function fromPoints(base, P, opts = {}) {
@@ -617,6 +646,7 @@
     limb("r_", "upperarm", "forearm", "hand", MPP.rsh, MPP.rel, MPP.rwr);
     limb("l_", "thigh", "calf", "foot", MPP.lhip, MPP.lkn, MPP.lank);
     limb("r_", "thigh", "calf", "foot", MPP.rhip, MPP.rkn, MPP.rank);
+    if (legs) for (const sd of ["l_", "r_"]) toesAfterKnee(sk, base, sd);
     return {sk, lift};
   }
 
@@ -878,6 +908,21 @@
     const low = fromPoints(man, bodyFrame(person({crouch: true})).pts, {rest}), Wl = world(low.sk);
     t(low.lift < -0.15 && Math.abs(Math.min(Wl[ix("l_foot")].t[2], Wl[ix("r_foot")].t[2]) - Wb[ix("l_foot")].t[2]) < 0.04, "crouching: the hips drop and the feet stay on the floor");
     t(Wl[ix("l_calf")].t[1] > 0.1, "crouching: the knees go forward");
+    // (8.47) hips swayed with the feet planted: a nearly straight leg keeps facing the front, however far its joint is off the line
+    const angle = (u, v) => Math.acos(Math.max(-1, Math.min(1, dot(unit(u), unit(v))))) / deg, soft = copySk(man);
+    for (const sd of ["l_", "r_"]) reach(soft, sd + "thigh", sd + "calf", sd + "foot", add(world(soft)[ix(sd + "foot")].t, [0, 0, 0.004]), [0, 1, 0.5]);
+    for (const by of [-0.12, -0.05, 0.05, 0.12]) {
+      const sway = copySk(soft), spots = world(soft);
+      sway.t[ix("pelvis")] = add(sway.t[ix("pelvis")], [by, 0, -0.02]);
+      for (const sd of ["l_", "r_"]) {
+        reach(sway, sd + "thigh", sd + "calf", sd + "foot", spots[ix(sd + "foot")].t);
+        t(angle(kneeWay(sway, sd).way, kneeWay(soft, sd).way) < 15, "hips swayed: the knee still faces the front");
+      }
+    }
+    const out = person({crouch: true}), turnedOut = 0.24;   // (a copied knee turned out: the foot goes with it)
+    out[MPP.lkn][0] = 0.1 + turnedOut; out[MPP.lkn][2] = -0.18;
+    const kn = fromPoints(soft, bodyFrame(out).pts, {rest}).sk, heading = q => { const v = qrot(qmul(q, conj(world(soft)[ix("l_foot")].q)), [0, 1, 0]); return Math.atan2(v[0], v[1]) / deg; };
+    t(heading(world(kn)[ix("l_foot")].q) < -20 && Math.abs(heading(world(kn)[ix("r_foot")].q)) < 15, "a knee turned out takes its foot with it, and only its own");
     const turned = bodyFrame(person({turn: 60 * deg}));
     t(near(wrap(turned.heading - fr.heading), 60 * deg, 1e-9), "turning round changes the heading");
     const side = person(); side[MPP.rhip] = [0.1, -0.2, 0, 1];   // (hips one above the other: the heading of the frame before)
@@ -952,5 +997,5 @@
   }
   window.S3 = {qmul, conj, qrot, add, sub, scale, dot, len, unit, cross, axisQ, deg, fromAxes, skeleton, copySk, world, bonesOf,
                FADE_MS, fadeMs, treeOf, treeOfSk, fadePose,
-               turnWorld, keepTurn, reach, wrap, slerp, LIMITS, limitOf, clampBone, clampPose, toAngles, fromAngles, boneFrame, swingTwist, fromSwingTwist, poseScore, bodyHits, bestFit, SCORE_JOINTS, softClampPose, pushOut, bodyRoot, fixDepth, leanFix, steadyTurns, steadyNumbers, keyPoses, easeBetween, gameEase, overshootMoves, exaggerate, fingerAngles, fingerPose, palmTurn, easeWrist, seatFix, FINGER_BONES, mirror, MIRRORED, MPP, bodyFrame, headRest, fromPoints, check};
+               turnWorld, keepTurn, reach, kneeWay, wrap, slerp, LIMITS, limitOf, clampBone, clampPose, toAngles, fromAngles, boneFrame, swingTwist, fromSwingTwist, poseScore, bodyHits, bestFit, SCORE_JOINTS, softClampPose, pushOut, bodyRoot, fixDepth, leanFix, steadyTurns, steadyNumbers, keyPoses, easeBetween, gameEase, overshootMoves, exaggerate, fingerAngles, fingerPose, palmTurn, easeWrist, seatFix, FINGER_BONES, mirror, MIRRORED, MPP, bodyFrame, headRest, fromPoints, check};
 })();

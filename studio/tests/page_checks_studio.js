@@ -1578,6 +1578,23 @@
     await check("Studio: dance as the game does: the game's own choosers, and a message for Sims who can't dance", async () => {   // (1.05, plan A)
       const S = StudioScene.state, G = window.GameDance;
       ok(G && G.FAMILIES.length === 12, "the twelve dances");
+      // (8.47) our own dances: whole seconds long, room for them on the timeline, and every beat a pose with its planted feet on the floor
+      const D = window.StudioDances, M = window.S3, down = M.axisQ([1, 0, 0], -Math.PI / 2), rows = [];
+      const row = (n, p, q, t) => rows.push([n, p, rows.length, ...q, ...t]), I = [0, 0, 0, 1];
+      row("root_trans", -1, I, [0, 0, 1]); row("pelvis", 0, I, [0, 0, 0]); row("spine2", 0, I, [0, 0, 0.4]); row("head", 2, I, [0, 0, 0.3]);
+      for (const [sd, x] of [["l", -1], ["r", 1]]) {
+        const u = rows.length; row(sd + "_upperarm", 2, down, [x * 0.18, 0, 0.12]); row(sd + "_forearm", u, I, [0, 0.3, 0]); row(sd + "_hand", u + 1, I, [0, 0.25, 0]);
+        const g = rows.length; row(sd + "_thigh", 1, down, [x * 0.1, 0, -0.05]); row(sd + "_calf", g, I, [0, 0.45, 0]); row(sd + "_foot", g + 1, I, [0, 0.43, 0]);
+      }
+      const man = M.skeleton(rows), floor = M.world(man), foot = (sk, sd) => M.world(sk)[sk.at[sd + "_foot"]].t[2] - floor[man.at[sd + "_foot"]].t[2];
+      ok(D && D.LIST.length === 17 && new Set(D.LIST.map(x => x[0])).size === 17, "our seventeen dances");
+      for (const [key, label] of D.LIST) {
+        const bs = D.beats(key), ps = bs.map(b => D.pose(M, man, b));
+        ok(bs.length <= 30 && [4, 6, 8].includes(D.length(bs)), `${label}: fits the timeline and goes round (${bs.length} beats, ${D.length(bs)} s)`);
+        ok(ps.every(p => p && p.q.every(q => q.every(Number.isFinite))), `${label}: every beat is a pose`);
+        ok(bs.every((b, i) => ["l", "r"].every(sd => { const f = b[sd.toUpperCase()] || {}; return f.up || (foot(ps[i], sd) > -0.005 && foot(ps[i], sd) < (f.heel || 0) * 0.0032 + 0.01); })), `${label}: planted feet stay on the floor`);
+      }
+      eq(D.beats("nothing"), null, "a dance there isn't");
       for (const f of G.FAMILIES) {
         const cs = [...G.clipsOf(f.key)];
         ok(cs.length && !cs.some(c => G.NEVER.test(c)), `${f.key}: no clip the game never picks`);
