@@ -21,8 +21,11 @@ KINDS = {
                  "low": [(x, y) for y in (-1, 0, 1) for x in (-1, 0, 1, 2)] + [(x, y) for y in (2, 3) for x in (0, 1)],
                  "hole": [(x, y) for y in (1, 2, 3) for x in (0, 1)], "floor": [(x, 4) for x in (-1, 0, 1, 2)],
                  "foot": [(0, -1), (1, -1)], "top": [(x, 4) for x in (-1, 0, 1, 2)]},
+    # (8.47: built step by step, many objects rather than one: found, copied and checked by lotflights, so no model matches here)
+    "built": {"model": re.compile(r"(?!)"), "low": [(0, k) for k in range(-1, 4)], "hole": [(0, k) for k in range(4)],
+              "floor": [(0, 4)], "foot": [(0, -1)], "top": [(0, 4)]},
 }
-WORDS = {"straight": "Straight stairs", "spiral": "Spiral stairs", "sweeping": "Sweeping stairs"}
+WORDS = {"straight": "Straight stairs", "spiral": "Spiral stairs", "sweeping": "Sweeping stairs", "built": "Stairs built step by step"}
 MOST_PARTS = 26
 
 

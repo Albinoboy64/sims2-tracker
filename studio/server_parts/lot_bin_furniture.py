@@ -68,6 +68,7 @@ MANSARDS_IN_GAME = True
 # times as many, spiral stairs among them. Switched on after the 22 Dec 2026 sitting: a house of 28 of them loaded, was used and
 # saved, and Sims went up and down two spirals and two sweeping staircases, saved and reopened on the steps of each kind.
 NEWEST_THINGS_IN_GAME = True
+BUILT_STAIRS_IN_GAME = False   # (8.47: stairs built step by step, lotflights: on after a sitting has seen a Sim climb them)
      # (stage 3: the builder's plan, at most a 6 x 6 lot's worth)   # ("Paste" Paint and "Snow-Blind White" Carpet, both base game)
 
 
@@ -161,10 +162,10 @@ _LOT_STEPS = {}
 
 def _lot_offers(install):
     """{key: {"kind", "model", "guid", "version", "path", "lead"}} of the things the game's own bin lots can give
-    (lotthings.offers; LOT_THING_SKIP's kinds left out: modular stairs, chimneys and the like need the
-    game's own tools), kept for the files as they are. Reading all 69 takes a few seconds."""
+    (lotthings.offers; LOT_THING_SKIP's kinds left out: chimneys and the like need the
+    game's own tools; stairs built step by step come from lotflights), kept for the files as they are. Reading all 69 takes a few seconds."""
     import dbpf
-    from studio import lotthings
+    from studio import lotflights, lotthings
     files = _lot_bin_files(install)
     key = (MULTI_PART_THINGS_IN_GAME,) + tuple(sorted((k, os.path.getsize(f), os.path.getmtime(f)) for k, f in files.items()))
     with _lock:
@@ -173,7 +174,8 @@ def _lot_offers(install):
     got, tiles = {}, _objd_tiles(install)
     for (pack, num), f in sorted(files.items()):
         try:
-            offered = lotthings.offers(_lot_bin_parts(f), MULTI_PART_THINGS_IN_GAME, tiles)
+            parts = _lot_bin_parts(f)
+            offered, built = lotthings.offers(parts, MULTI_PART_THINGS_IN_GAME, tiles), lotflights.offers(parts, tiles)
         except (OSError, ValueError, struct.error, dbpf.Damaged, lotthings.Bad):
             continue
         for lead, o in offered.items():
@@ -181,6 +183,7 @@ def _lot_offers(install):
                 got["%s/%s/%d" % (pack, num, lead)] = {"kind": o["kind"], "model": o["model"], "guid": o["guid"],
                                                        "version": o["version"], "path": f, "lead": lead,
                                                        "parts": o["parts"], "direction": o["direction"], "storeys": o["storeys"], "stairs": o["stairs"]}
+        got.update(("%s/%s/%d" % (pack, num, lead), dict(o, path=f)) for lead, o in built.items())   # (8.47: stairs built step by step)
     with _lock:
         _LOT_OFFERS.clear()
         _LOT_OFFERS.update(key=key, got=got)

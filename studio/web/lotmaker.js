@@ -443,6 +443,7 @@
     if (L.base && !L.foundationsTested) return "a foundation";
     if (L.things.length && !L.thingsTested) return "doors, windows and things";
     if (L.things.some(isStairs) && !L.stairsTested) return "stairs";
+    if (L.things.some(t => isStairs(t) && stairShape(t) === "built") && !L.builtTested) return "stairs built step by step";
     return "";
   }
   const putReady = () => L.tested && !waitsFor();
@@ -2103,7 +2104,7 @@
       if (r.error) { L.err = r.error; L.sizes = []; L.made = []; }
       else {
         L.sizes = r.sizes; L.tested = !!r.tested; L.made = r.made; L.next = r.next; L.madeErr = r.made_error || ""; L.err = "";
-        L.plans = r.plans || []; L.thingsTested = !!r.things_tested; L.stairsTested = !!r.stairs_tested; L.foundationsTested = !!r.foundations_tested;
+        L.plans = r.plans || []; L.thingsTested = !!r.things_tested; L.stairsTested = !!r.stairs_tested; L.builtTested = !!r.built_stairs_tested; L.foundationsTested = !!r.foundations_tested;
         L.roomsTested = !!r.rooms_tested; L.roofsTested = !!r.roofs_tested; L.shedsTested = !!r.sheds_tested; L.mansardsTested = !!r.mansards_tested; L.worthTested = !!r.totals_tested; L.upstairsTested = !!r.upstairs_tested; L.tallTested = !!r.tall_tested; L.levelTested = !!r.level_tested; L.walls = r.walls || []; L.floors = r.floors || []; L.roofCovers = r.roofs || [];
         L.wall ||= r.wall || ""; L.floor ||= r.floor || ""; L.roofDefault = r.roof || ""; L.roof ||= L.roofDefault;
         api("/api/memorypeak?hood=" + encodeURIComponent(L.hood)).then(m => {   // (Phase 4c's gauge: the last time played)

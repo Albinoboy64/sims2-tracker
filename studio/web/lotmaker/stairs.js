@@ -1,10 +1,11 @@
-  // ---------------------------------------------------------------- stairs (8.44; spiral and sweeping 8.46)
+  // ---------------------------------------------------------------- stairs (8.44; spiral and sweeping 8.46; built step by step 8.47)
   // A part of lotmaker.js. Stairs are the game's own, copied whole (studio/lotstairs.py), in L.things like any thing, on the storey
   // they climb from; thingTiles gives that storey's tiles. STAIR_TILES has the rest, as KINDS there has it: facing the game's
   // direction 2 from the lead's tile, "hole" the tiles upstairs left open over the steps, "floor" those that need a floor, "foot"
   // where Sims step on and "top" where they arrive.
   const STAIR_TILES = {
     straight: {hole: [[0, 1], [0, 2], [0, 3]], floor: [[0, 4]], foot: [[0, -1]], top: [[0, 4]]},
+    built: {hole: [[0, 0], [0, 1], [0, 2], [0, 3]], floor: [[0, 4]], foot: [[0, -1]], top: [[0, 4]]},
     spiral: {hole: [[1, 0], [1, 1], [0, 1]], floor: [[0, 0]], foot: [[0, 0]], top: [[0, 0]]},
     sweeping: {hole: [[0, 1], [1, 1], [0, 2], [1, 2], [0, 3], [1, 3]], floor: [[-1, 4], [0, 4], [1, 4], [2, 4]], foot: [[0, -1], [1, -1]],
                top: [[-1, 4], [0, 4], [1, 4], [2, 4]]}
