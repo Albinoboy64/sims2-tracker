@@ -5711,6 +5711,9 @@
 
     await check("audit of 8.47, item 4: Help, Settings, Versions & backups and Changes open with no neighbourhood", async () => {
       await closeAll();
+      // (the page's own refreshes held: one part way through filled the emptied list of games again)
+      await until(() => !polling && !hoodsPolling, "the refresh under way");
+      polling = hoodsPolling = true;
       const kept = data, loc = curLoc, games = instances, list = hoods;
       try {
         for (const nogame of [false, true]) {
@@ -5718,7 +5721,7 @@
           if (nogame) { curLoc = null; instances = []; hoods = []; verData = null; }
           for (const [kind, title] of [["help", /Help/], ["settings", /Settings/], ["versions", /Versions/], ["changes", /Changes to your game/]]) {
             const at = `${kind}${nogame ? " with no game" : ""}`;
-            openPanel({kind});
+            openPanel({kind}); pollHoods(); poll();
             await until(() => title.test(q("#dName")?.textContent || "") && q("#dBody").textContent.trim(), at + " to draw");
             await settle();
             ok(q("#dHead [data-close]")?.getClientRects().length, `${at}: no close button`);
@@ -5730,7 +5733,7 @@
         }
         openPanel({kind: "rotation"});
         ok(!overlayOpen() && qa("#toast .toast").length, "a panel that needs a neighbourhood opened blank, or didn't say why");
-      } finally { data = kept; curLoc = loc; instances = games; hoods = list; verData = null; closePanel(true); qa("#toast .toast-x").forEach(x => x.click()); }
+      } finally { data = kept; curLoc = loc; instances = games; hoods = list; verData = null; polling = hoodsPolling = false; closePanel(true); qa("#toast .toast-x").forEach(x => x.click()); }
     });
 
     await check("audit of 8.47, item 7: in a short window the page stays put and the side bar scrolls on its own", async () => {
