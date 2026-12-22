@@ -5709,6 +5709,88 @@
       qa("#toast .toast-x").forEach(x => x.click());
     });
 
+    await check("audit of 8.47, item 4: Help, Settings, Versions & backups and Changes open with no neighbourhood", async () => {
+      await closeAll();
+      const kept = data, loc = curLoc, games = instances, list = hoods;
+      try {
+        for (const nogame of [false, true]) {
+          data = null;
+          if (nogame) { curLoc = null; instances = []; hoods = []; verData = null; }
+          for (const [kind, title] of [["help", /Help/], ["settings", /Settings/], ["versions", /Versions/], ["changes", /Changes to your game/]]) {
+            const at = `${kind}${nogame ? " with no game" : ""}`;
+            openPanel({kind});
+            await until(() => title.test(q("#dName")?.textContent || "") && q("#dBody").textContent.trim(), at + " to draw");
+            await settle();
+            ok(q("#dHead [data-close]")?.getClientRects().length, `${at}: no close button`);
+            ok(!broken() && q("#dBody").textContent.trim().length > 20, `${at}: nothing in it`);
+            if (nogame && (kind === "versions" || kind === "changes")) ok(/No game folder yet/.test(q("#dBody").textContent), `${at}: doesn't say why it's empty`);
+            q("#dHead [data-close]").click();
+            await until(() => !overlayOpen(), at + " to close");
+          }
+        }
+        openPanel({kind: "rotation"});
+        ok(!overlayOpen() && qa("#toast .toast").length, "a panel that needs a neighbourhood opened blank, or didn't say why");
+      } finally { data = kept; curLoc = loc; instances = games; hoods = list; verData = null; closePanel(true); qa("#toast .toast-x").forEach(x => x.click()); }
+    });
+
+    await check("audit of 8.47, item 7: in a short window the page stays put and the side bar scrolls on its own", async () => {
+      await closeAll();
+      const doc = document.documentElement.cloneNode(true);
+      doc.querySelectorAll("script, dialog, #toast").forEach(el => el.remove());
+      const frame = document.createElement("iframe");
+      frame.style.cssText = "position:fixed;left:0;top:0;border:0;visibility:hidden";
+      frame.srcdoc = "<!doctype html>" + doc.outerHTML;
+      try {
+        for (const [w, h] of [[853, 480], [1024, 600], [800, 600], [1024, 768]]) {
+          frame.width = w; frame.height = h;
+          if (!frame.isConnected) { document.body.append(frame); await new Promise(r => { frame.onload = r; }); }
+          await sleep(150);
+          const d = frame.contentDocument, at = `${w} x ${h}`, box = s => d.querySelector(s).getBoundingClientRect();
+          const page = Math.max(d.documentElement.scrollHeight, d.body.scrollHeight);
+          ok(page <= h + 1, `${at}: the whole page scrolls, ${page} px tall`);
+          eq([Math.round(box("header").top), Math.round(box("#rail").bottom) <= h], [0, true], `${at}: the top bar at the top and the side bar inside the window`);
+          ok(/auto|scroll/.test(frame.contentWindow.getComputedStyle(d.querySelector("#rail")).overflowY), `${at}: the side bar can't scroll`);
+          const main = d.querySelector(".app-main"), notice = d.createElement("div");
+          if (h > 600) continue;
+          notice.style.cssText = "flex:none;height:500px";   // notices taller than the window
+          main.prepend(notice);
+          main.scrollTop = 1e5;
+          const t = box(".tablebox");
+          ok(t.height >= 230 && t.bottom <= h + 1, `${at}: the table can't be reached below tall notices (${Math.round(t.top)} to ${Math.round(t.bottom)})`);
+          notice.remove();
+        }
+      } finally { frame.remove(); }
+    });
+
+    await check("audit of 8.47, item 8: another tool in the side bar opens in one click while a panel is open", async () => {
+      await closeAll();
+      const hit = id => { const b = document.getElementById(id).getBoundingClientRect(); return document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest("button"); };
+      for (const kind of ["rotation", "settings"]) {
+        openPanel({kind});
+        await settle(); await sleep(350);
+        eq(hit("recentBtn")?.id, "recentBtn", `what a click on Timeline lands on with ${kind} open`);
+        hit("recentBtn").click();
+        await until(() => panel?.kind === "recent", "Timeline after one click");
+        await closeAll();
+      }
+    });
+
+    await check("audit of 8.47, item 9: Game stability lights its own button, not the Downloads check's", async () => {
+      await closeAll();
+      const lit = () => qa('#rail [aria-current="page"]').map(b => b.id);
+      try {
+        q("#stabBtn").click();
+        await until(() => ccOpen() && lit().length, "Game stability");
+        eq(lit(), ["stabBtn"], "the side bar with Game stability open");
+        q("#ccBtn").click();
+        await until(() => ccOpen() && !ccStabView, "the Downloads check");
+        await until(() => lit()[0] === "ccBtn", "the highlight to move");
+        eq(lit(), ["ccBtn"], "the side bar with the Downloads check open");
+        q("#stabBtn").click();
+        await until(() => lit()[0] === "stabBtn", "the highlight to move back");
+      } finally { await closeAll(); }
+    });
+
     // Last, because it replaces the page: what the page does after "Updated, restarting" or "The tracker is closed".
     await check("audit M3: nothing errors once the page has been replaced (closed or updated)", async () => {
       openPanel({kind: "settings"});

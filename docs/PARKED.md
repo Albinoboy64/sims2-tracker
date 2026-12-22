@@ -14,6 +14,10 @@ Everything waiting here went out in 7.84 to 8.47 (22 Dec 2026).
 - Lot maker and Make for the game: Save as a Sims2Pack works, and so does Undo of a family and their home. A file they need was missing from the download.
 - Make smaller: a texture given a new format could come out with its red and blue swapped. If one looks blue, undo it in Changes to your game, then make it smaller again.
 - TS2 Extender: if an install goes wrong part way, every file goes back as it was, even one that came out damaged. If one can't be put back, the tracker names it, says where the original is and keeps Undo's copy.
+- Help, Settings, Versions & backups and Changes to your game open before a neighbourhood has been read, and when no game is found. They used to open as an empty window with no way to close it.
+- In a short or narrow window, the top bar stays put and the side bar scrolls on its own, so the table is always in reach.
+- With a tool or Settings open, another tool in the side bar opens in one click. The first click used to only close what was open.
+- Game stability is the one marked in the side bar when it's open, not the Downloads check.
 
 ## Tested on the Legacy copy, 22 Dec 2026, fourth and fifth sittings (out in 8.47)
 

@@ -81,6 +81,7 @@ async function openCc(inst, jumpTo) {   // jumpTo: a section's id, scrolled to o
   closeTree(); closePanel(true); closeStats(); closeMap();
   if (!ccOpen()) ccReturn = document.activeElement;
   $("#ccview").classList.add("show"); $("#ccClose").focus();
+  syncRail();   // (audit of 8.47, item 9) already open, for the other of the two: the side bar's highlight moves
   ccInst = inst ?? hoods.find(h => h.id === current)?.instance ?? instances[0]?.id;
   const games = instances.filter(i => !i.hidden);
   $("#ccGame").hidden = games.length < 2;

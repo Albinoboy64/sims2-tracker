@@ -700,13 +700,15 @@ $("#main").addEventListener("click", e => {
 
 async function select(id) {
   if (panel && panelDirty && !await leaveTyping()) return;   // (8.35) a half-typed note isn't lost without asking
+  const stays = !data && panel && NO_HOOD.has(panel.kind);   // (audit of 8.47, item 4) opened while there was nothing to show: the first reading doesn't close it
   current = id; hoodGen++; store.set("hood", id); stamp = null; data = null; prevVals = new Map(); changedIds = new Set(); pendingSave = false; $("#saveWait").hidden = true;
   delete fbState[id]; chalBridgeAsked.delete(id);   // the Live link state is read again for the neighbourhood shown
   const h = hoods.find(x => x.id === id);
   if (h) { curLoc = h.instance; store.set("loc", curLoc); store.set("hoodIn" + curLoc, id); }
   // The map belongs to the old neighbourhood (its lots, households and Back), and Back's history can't be followed in
   // another one: family ids repeat between neighbourhoods, so it would open the wrong household (part 9).
-  closePanel(true); closeTree(); closeStats(); closeMap(true);
+  if (!stays) closePanel(true);
+  closeTree(); closeStats(); closeMap(true);
   navStack = []; navShow();
   renderHoods();
   $("#exportXlsx").href = `/api/export/${encodeURIComponent(id)}.xlsx`;
@@ -786,7 +788,7 @@ async function refresh(force) {
 }
 let progress = null, trackerClosed = false, gameOpen = false, pageVersion = null, welcomed = false, hoodError = false, pendingLoc = null, pendingAt = 0;
 /* (8.35) A side-bar button before the neighbourhood is read says why nothing opens yet. */
-const hasData = () => !!data || (toast(hoodError ? "This neighbourhood couldn't be read. Pick another one, or try again in a moment." : "Still reading this neighbourhood. It opens in a moment."), false);
+const hasData = () => !!data || (toast(!hoods.length && !progress?.busy ? "There's no neighbourhood to show yet." : hoodError ? "This neighbourhood couldn't be read. Pick another one, or try again in a moment." : "Still reading this neighbourhood. It opens in a moment."), false);
 /* A folder just added that turned out to have no neighbourhoods: say so once its reading is over (I-PG3). */
 function pendingEmpty(res) {
   if (!pendingLoc || res.hoods.some(h => h.instance === pendingLoc) || res.progress?.busy || Date.now() - pendingAt < 12000) return;

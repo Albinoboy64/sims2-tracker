@@ -638,10 +638,13 @@ $("#main").addEventListener("click", e => {
 
 /* ================= side panel ================= */
 let lastFocus = null;
+/* The panels that need no neighbourhood: they open with no game found, and while the first one is still being read. */
+const NO_HOOD = new Set(["help", "settings", "versions", "changes"]);
 function openPanel(p) {
   if (p.kind === "birthdays") p = {kind: "rotation", tab: "bdays"};   // Birthdays is a Rotation tab now
   if (p.kind === "famous") p = {...p, kind: "guides", tab: p.tab === "stars" ? "stars" : "legends"};   // and Iconic is in Guides
   if (p.kind === "faces" && p.mode === "kids" && p.a && p.b) p = {kind: "baby", a: p.a, b: p.b};   // (Part 7) Faces' old Their children mode is Babies
+  if (!data && !NO_HOOD.has(p.kind)) return void hasData();   // (audit of 8.47, item 4) says why it can't open yet, rather than a blank window
   if (panel && panelDirty) { leaveTyping().then(yes => { if (yes) { panelDirty = false; openPanel(p); } }); return; }
   closeMenus(); hideHover();
   if (!panel) lastFocus = document.activeElement;
@@ -741,7 +744,7 @@ $("#drawer").addEventListener("click", e => {
   if (a.dataset.act === "notes") { panel.tab = "notes"; renderPanel(); }
 });
 function renderPanel() {
-  if (!panel || !data) return;
+  if (!panel || (!data && !NO_HOOD.has(panel.kind))) return;
   const shown = panel;
   const failed = e => {
     console.error(e); clientLog(e, "panel " + shown.kind);

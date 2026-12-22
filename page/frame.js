@@ -199,6 +199,7 @@ $("#exportMenu").addEventListener("focusout", e => { if (e.relatedTarget && !e.r
 const KIND_BTN = {legacy: "chalBtn", today: "todayBtn", live: "liveBtn", rotation: "rotBtn", birthdays: "bdayBtn", recent: "recentBtn", challenge: "chalBtn", rels: "relBtn",
   baby: "babyBtn", faces: "facesBtn", match: "partnerBtn", pictures: "picsBtn", guides: "guidesBtn", lots: "mapBtn", famous: "guidesBtn",
   health: "healthBtn", versions: "verBtn", changes: "chgBtn", settings: "settingsBtn", help: "helpBtn"};
+const viewBtn = v => v === "cc" && ccStabView ? "stabBtn" : VIEW_BTN[v];   // (audit of 8.47, item 9) Game stability is the Downloads check's view, opened from its own button
 const VIEW_BTN = {map: "mapBtn", tree: "treeBtn", stats: "statsBtn", cc: "ccBtn"};
 function syncRail() {
   queueMicrotask(railMoreSync);   // (More tools' count: Studio adds its tools after the page starts)
@@ -206,7 +207,7 @@ function syncRail() {
   for (const el of document.querySelectorAll('#rail [aria-current="page"], .top-tools [aria-current="page"]')) el.removeAttribute("aria-current");
   const view = openView();
   if (!panel) {   // a full view (map, tree, Stats, Custom content), or the main screen
-    const vb = view ? document.getElementById(VIEW_BTN[view.view]) : $("#homeBtn");
+    const vb = view ? document.getElementById(viewBtn(view.view)) : $("#homeBtn");
     vb?.setAttribute("aria-current", "page");
     if (view) railMarkUsed(vb);
     return;
@@ -227,7 +228,7 @@ function syncRail() {
 function openBy(id) {
   if (panel) return KIND_BTN[panel.kind] === id && panel.kind !== "lots" ? "panel" : null;   // (Map opens the map from Lots)
   const v = openView();
-  return v && VIEW_BTN[v.view] === id ? v.view : null;
+  return v && viewBtn(v.view) === id ? v.view : null;
 }
 function goHome() { closePanel(); if (!panel) closeAllViews(); }   // (a window with unsaved typing asks first)
 $("#homeBtn").onclick = goHome;

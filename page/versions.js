@@ -148,14 +148,22 @@ function verFind(key) {
   return {};
 }
 
+/* (audit of 8.47, item 4) Versions & backups and Changes to your game before any game folder is known. */
+const noGameHtml = () => `<div class="empty"><h2>No game folder yet</h2>The tracker hasn't found your Sims 2 saves. `
+  + `<button class="btn link small" type="button" data-set-games>Settings → Game folders</button> lets you add the folder yourself.</div>`;
 async function renderVersionsPanel() {
   clearTimeout(verTimer);
+  const inst = curLoc ?? instances[0]?.id;
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("archive")}</span><div class="d-title"><h2 id="dName">Versions &amp; backups</h2><p>Every copy of your neighbourhoods, and their backups</p></div>` + closeBtn;
   $("#dActions").innerHTML = "";
   setTabs([["versions", "Versions"], ["backups", "Backups", verData ? verBkCount(verData, panel.home) : 0], ["storage", "Storage"], ["settings", "Settings"]]);
+  if (inst == null) {   // (audit of 8.47, item 4) no game found yet
+    $("#dBody").innerHTML = noGameHtml();
+    return;
+  }
   if (!verData) $("#dBody").innerHTML = loadingHtml();
   else renderVersionsBody();   // what we had last time at once, then the fresh copy (never the previous window's contents)
-  try { verData = await api(`/api/versions?inst=${curLoc}`); }
+  try { verData = await api(`/api/versions?inst=${inst}`); }
   catch (e) {
     if (panel?.kind !== "versions") return;
     const again = () => panel?.kind === "versions" && renderVersionsPanel();
@@ -637,6 +645,10 @@ async function renderChangesPanel() {
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("history")}</span><div class="d-title"><h2 id="dName">Changes to your game</h2><p>${esc(game?.label || game?.path || "")}</p></div>` + closeBtn;
   $("#dActions").innerHTML = games.length > 1 ? `<select id="chgGame" aria-label="Game">${games.map(i => `<option value="${i.id}"${i.id === inst ? " selected" : ""}>${esc(i.label || i.path)}</option>`).join("")}</select>` : "";
   setTabs([]);
+  if (inst == null) {   // (audit of 8.47, item 4) no game found yet
+    $("#dBody").innerHTML = noGameHtml();
+    return;
+  }
   $("#dBody").innerHTML = loadingHtml();
   const shown = panel;
   let r;

@@ -1221,10 +1221,12 @@ button.tile:hover { border-color: var(--accent); }
   .facts { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } html { scroll-behavior: auto; } }
-/* Small or short windows: the whole page scrolls, so the table is never pushed out of reach. */
+/* Small or short windows: the top bar and side bar stay put (the side bar scrolls on its own), and the part beside them
+   scrolls, with the table given room of its own so notices never push it out of reach. (Audit of 8.47, item 7: the whole
+   page used to scroll, as tall as the side bar, and the top bar went off the screen.) */
 @media (max-width: 800px), (max-height: 600px) {
-  body { height: auto; min-height: 100vh; overflow: auto; }
-  .tablebox { flex: none; height: max(360px, 85vh); }
+  .app-main { overflow: hidden auto; }
+  .tablebox { flex: 1 0 auto; height: max(240px, 60vh); }
 }
 .skip { position: absolute; left: 12px; top: -60px; z-index: 50; background: var(--panel); color: var(--ink); padding: 8px 14px;
   border: 2px solid var(--accent); border-radius: 8px; font-weight: 700; }
@@ -1780,7 +1782,8 @@ body.today-page.panel-open .app-main { margin-right: 0; visibility: hidden; }
 .rail-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); margin-left: auto; flex: none; }
 .treeview, .fullview { left: var(--rail-w); top: var(--top-h); }   /* (7.64) under the top bar: Settings and Help stay in reach */
 .drawer { top: var(--top-h); }   /* (7.64: on every width, not only wide screens) */
-.shade { top: var(--top-h); }
+.shade { top: var(--top-h); left: var(--rail-w); }   /* (audit of 8.47, item 8) beside the side bar too: another tool there opens in one click */
+@media (min-width: 800px) { .drawer, body.set-open .drawer { max-width: calc(100vw - var(--rail-w)); } }   /* (and Settings, the widest, never lies over it) */
 /* (Phase 5) the simple start: tools marked data-more wait under More tools until it's opened or every tool is kept */
 .rail-more { display: none; }
 :root[data-rail-simple] .rail-more { display: block; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 4px; }

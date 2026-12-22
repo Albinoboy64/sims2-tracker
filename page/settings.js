@@ -205,7 +205,7 @@ async function renderSettingsPanel() {
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("settings")}</span><div class="d-title"><h2 id="dName">Settings</h2><p>How the tracker looks, updates, reminders and your game folders</p></div>` + closeBtn;
   $("#dActions").innerHTML = ""; setTabs([]);
   let st, ver = null;
-  try { [st, ver] = await Promise.all([api("/api/status"), api(`/api/versions?inst=${curLoc}`).catch(() => null)]); }
+  try { [st, ver] = await Promise.all([api("/api/status"), (curLoc ?? instances[0]?.id) == null ? null : api(`/api/versions?inst=${curLoc ?? instances[0].id}`).catch(() => null)]); }
   catch (e) { if (panel?.kind === "settings") $("#dBody").innerHTML = errorCard("Couldn't load the settings", e, () => panel?.kind === "settings" && renderSettingsPanel()); return; }
   if (panel?.kind !== "settings") return;
   const all = st.instances;
