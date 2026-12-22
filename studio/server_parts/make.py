@@ -8,13 +8,6 @@ HEX_COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
 RECOLOUR_KINDS = {"hair": "hair", "top": "top", "bottom": "bottom", "body": "outfit"}
 
 
-def _recolour_args(body):
-    key, colour = body.get("key"), body.get("colour")
-    if not isinstance(key, str) or not PART_KEY.fullmatch(key) or not isinstance(colour, str) or not HEX_COLOUR.fullmatch(colour):
-        raise Bad("bad request")
-    return key, tuple(int(colour[k:k + 2], 16) for k in (1, 3, 5))
-
-
 def _recolour_source(planner, install):
     """recolour.InstallSource for the 3D files' index and this install's catalogue packages, kept on the planner
     (so it goes when an idle planner is let go) while its index and the install are the same."""
@@ -38,28 +31,6 @@ def _recolour_ready(h, sc, hood, doing):
     return planner, install, made
 
 
-def recolour_preview(h, sc, body):
-    """A small picture of the part's texture in the new colour: {png (data: URL), kind, tone, parts}."""
-    from studio import recolour
-    key, colour = _recolour_args(body)
-    got = _recolour_ready(h, sc, body.get("hood", ""), "show the new colour")
-    if isinstance(got, dict):
-        return got
-    planner, install, _ = got
-    src = _recolour_source(planner, install)
-    try:
-        parts = recolour.parts_for(src, key)
-        pic = recolour.preview(src, key, colour)
-    except recolour.RecolourError as e:
-        return {"error": "Couldn't show the new colour: %s." % e}
-    if pic is None:
-        return {"error": "Couldn't show the new colour: its texture can't be read from the game."}
-    kind = recolour.OUTFITS[recolour.props_of(parts[0][1])["outfit"]]
-    tone = recolour.shown_tone(parts, recolour.nearest_hair(recolour.lab(colour))) if kind == "hair" else None
-    return {"png": "data:image/png;base64," + base64.b64encode(face3d_png(*pic)).decode(), "kind": kind,
-            "tone": tone, "parts": len(parts)}
-
-
 def face3d_png(w, h, rgba):
     import face3d
     return face3d.png(w, h, rgba)
@@ -80,50 +51,6 @@ def recolours_in_game(h, sc, hood_key):
            for r in m["made"] if r.get("kind") in MADE_KINDS and r.get("place", "downloads") == "downloads" and not r.get("undone")
            and (r["state"] != "pending" or os.path.isfile(os.path.join(made.folder, r["file"])))]
     return {"recolours": out}
-
-
-def recolour_into_game(h, sc, body):
-    """Make the recolour and save it into the "Sims 2 Tracker made" folder in Downloads (the player's click, the game closed:
-    MadeFolder.save checks that, checks the package twice and writes it safely)."""
-    from studio import dbpf_write, recolour
-    key, colour = _recolour_args(body)
-    name = body.get("name")
-    title = re.sub(r"[^A-Za-z0-9 _-]+", " ", name if isinstance(name, str) else "")
-    title = re.sub(r" {2,}", " ", title).strip()[:40].strip() or "Recolour"
-    got = _recolour_ready(h, sc, body.get("hood", ""), "put the recolour in the game")
-    if isinstance(got, dict):
-        return got
-    planner, install, made = got
-    if _game_running():
-        return {"error": "Couldn't put the recolour in the game: The Sims 2 is open. Close the game, then try again."}
-    try:
-        res = recolour.make(_recolour_source(planner, install), key, colour, title)
-    except recolour.RecolourError as e:
-        return {"error": "Couldn't put the recolour in the game: %s." % e}
-    raw = dbpf_write.package_bytes(res["resources"])
-    kind = RECOLOUR_KINDS.get(res["kind"], "outfit")
-    mine = {tuple(r[:4]) for r in res["resources"]}
-    try:
-        have = made.manifest()["made"]
-    except dbpf_write.Refused as e:
-        return {"error": str(e)}
-    if any(r.get("kind") == "recolour" and not r.get("undone") and os.path.isfile(os.path.join(made.folder, r["file"]))
-           and mine & {tuple(x) for x in r.get("resources") or ()} for r in have):
-        return {"error": "Couldn't put the recolour in the game: that %s in that colour is already there. Choose another colour, "
-                         "or Undo the one in the game first." % ("hairstyle" if kind == "hair" else "outfit")}
-    stem, n = "Sims 2 Tracker %s %s" % (title, kind), 2
-    while os.path.lexists(os.path.join(made.folder, stem + ".package")):
-        stem, n = "Sims 2 Tracker %s %s %d" % (title, kind, n), n + 1
-    world = _saved_sim_world(install, made.downloads)
-    try:
-        rec = made.save(stem, raw, world, "the %s recolour “%s”" % (kind, title), kind="recolour", full_colour=True)
-    except dbpf_write.Refused as e:
-        return {"error": str(e)}
-    from studio import sharing   # (phase 4.3: as Make for the game's colour recipe, so it can be shared)
-    sharing.keep_recipe(os.path.dirname(made.home), rec["sha256"], {"kind": "hair" if res["kind"] == "hair" else "clothes", "key": key,
-                                                                    "recipe": body.get("colour"), "name": title, "small": False})
-    return {"file": rec["file"], "kind": res["kind"], "tone": res["hairtone"], "parts": res["parts"],
-            "needs": len(rec.get("needs_downloads") or [])}
 
 
 def _eye_family(made, file, part="XTOL"):
@@ -1235,7 +1162,7 @@ def _replaced_names(h, made, rep):
 
 
 def make_into_game(h, sc, body, shared=None):
-    """Make it and save it into "Sims 2 Tracker made" in Downloads, as recolour_into_game: the player's click, the game
+    """Make it and save it into "Sims 2 Tracker made" in Downloads: the player's click, the game
     closed, checked twice, recorded with Undo; refused if the same thing is there already. shared (phase 4.3): a made
     item from a shared file (shared_into_game): if its names would clash with the game, Downloads or something made
     here, it's made again under a new name (so new IDs), up to SHARED_TRIES times; the very same file already made

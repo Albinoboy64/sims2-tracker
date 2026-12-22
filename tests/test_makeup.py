@@ -530,21 +530,10 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
             self.put(crash=True, seen=seen)
         self.assertEqual(seen.get("undone"), [("Sims 2 Tracker Face details Bea.package", "downloads")])
 
-    def test_the_check_leaves_age_lines_out_too(self):
+    def test_age_lines_left_out_until_switched_on(self):
         from studio import studio_server as ss
-        seen = {}
-
-        class SC:
-            def photo_sims(self):
-                return {"sims": [dict(FaceDetailsIntoTheGame.SPEC)]}
-
-        def details(planner, src, spec):
-            seen["spec"] = spec
-        with mock.patch.object(ss, "AGE_LINES_IN_GAME", False), \
-                mock.patch.object(ss, "_make_ready", lambda h, sc, hood, doing: (None, None, None)), \
-                mock.patch.object(ss, "_makeup_source", lambda planner, install: None), mock.patch.object(ss, "face_details", details):
-            self.assertEqual(ss.photo_details_check(None, SC(), {"id": self.SPEC["id"], "hood": "x"}), {"none": True})
-        self.assertNotIn("agel", seen["spec"])
+        with mock.patch.object(ss, "AGE_LINES_IN_GAME", False):
+            self.assertEqual(ss._details_spec({"agel": 1, "marks": []}), {"marks": []})
 
 
 if __name__ == "__main__":

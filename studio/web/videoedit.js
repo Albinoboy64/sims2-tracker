@@ -242,7 +242,6 @@
   const $v = s => V.el?.querySelector(s);
   const thumbUrl = m => { const t = V.thumbs.get(m); return t && t.startsWith("data:") ? t : ""; };
   const P = () => V.project;
-  const findClip = id => P()?.clips.find(c => c.id === id) || null;
   const selItem = () => {
     const s = V.sel, p = P();
     if (!s || !p) return null;

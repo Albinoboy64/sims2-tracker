@@ -502,7 +502,6 @@ def built_lot(parts, name, description, walls, floors, roofs=(), roof=0, level=F
     for i, a in arrays.items():
         for _ in range(storeys):
             grow(a, i)
-    segs = [(a, b) for a, b, _, _, _ in walls]
     rooms, top = [], 0
     for lev in range(storeys):   # (one numbering for the lot: a storey's rooms run on from the one below's, r16 Q4)
         rm = rooms_of(w_, h_, [(a, b) for a, b, _, _, l in walls if l == lev])

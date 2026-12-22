@@ -216,23 +216,6 @@ def genetic_on_scale(src, target):
     return round(min(SCALE[1], max(SCALE[0], v)), 2)
 
 
-def nearest_tone(src, target):
-    """The game tone whose face is closest in colour to `target`: the one to start from."""
-    tl = recolour.lab(_target(target))
-    best = None
-    for fam in sorted(GAME_TONES):
-        try:
-            fl = face_lab(src, fam)
-        except SkinError:
-            continue
-        d = sum((x - y) ** 2 for x, y in zip(fl, tl))
-        if best is None or d < best[0]:
-            best = (d, fam)
-    if best is None:
-        raise SkinError("the game's tones can't be read")
-    return best[1]
-
-
 def _made_texture(src, name, source, target):
     """(width, height, format, levels) of the game's texture `name` moved to `target`, in the smaller format: kept
     (KEPT at most), as a whole tone takes about half a minute to make."""

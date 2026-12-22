@@ -17,7 +17,7 @@
   --male: #4c8bd6; --female: #d6618f; --shadow: var(--elev-flyout);
   --on-warn: #ffffff; --on-danger: #ffffff;
   --gold: #c99700; --orange: #e8590c; --yellow: #ffd43b; --grey: #c9d1cc; --card: var(--panel);
-  --scroll: #c2c2c2; --scroll-hover: #8a8a8a;
+  --scroll: #c2c2c2;
   color-scheme: light;
 }
 :root[data-theme="dark"] {
@@ -28,7 +28,7 @@
   --elev-flyout: 0 8px 16px rgba(0, 0, 0, .4), 0 0 2px rgba(0, 0, 0, .5); --elev-dialog: 0 32px 64px rgba(0, 0, 0, .56), 0 0 8px rgba(0, 0, 0, .5);
   --on-warn: #1a1205; --on-danger: #1a0505;   /* dark text on the bright dark-mode orange and red */
   --gold: #e0b42a; --orange: #ff8a4c; --yellow: #ffd43b; --grey: #5a625d;
-  --scroll: #555555; --scroll-hover: #8a8a8a;
+  --scroll: #555555;
   color-scheme: dark;
 }
 :root[data-theme="contrast"] {   /* high contrast: black, white and yellow, every edge drawn */
@@ -40,7 +40,7 @@
   --elev-flyout: 0 0 0 1px #ffffff; --elev-dialog: 0 0 0 2px #ffffff;
   --on-warn: #000000; --on-danger: #000000;
   --gold: #ffd60a; --orange: #ffa31a; --yellow: #ffd60a; --grey: #bdbdbd;
-  --scroll: #ffffff; --scroll-hover: #ffd60a;
+  --scroll: #ffffff;
   color-scheme: dark;
 }
 :root[data-cb] {   /* colour-blind safe (Okabe-Ito): boys blue, girls vermilion, with marks as well as colour */
@@ -130,12 +130,6 @@ small { font-size: max(.75rem, .85em); }   /* never smaller than 12px */
 .ver-stored-note { margin: -4px 0 8px; }
 .menu-panel .where-pick { align-items: center; }
 .menu-panel .where-pick select { margin-left: auto; }
-.area-ticks { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; padding: 2px 8px 6px; font-size: 0.8125rem; }
-.area-ticks label { display: flex; gap: 6px; align-items: flex-start; color: var(--muted); }
-.area-ticks label.on { color: var(--ink); font-weight: 600; }
-.area-ticks label.na { opacity: .55; }
-.area-ticks small { display: block; font-weight: 400; color: var(--muted); font-size: 0.75rem; }
-.area-ticks input { margin-top: 2px; accent-color: var(--accent); }
 .pack-ticks { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 3px 12px; margin: 6px 0 4px; font-size: 0.8125rem; }
 .pack-ticks label { display: flex; gap: 6px; align-items: center; color: var(--muted); }
 .pack-ticks label.on { color: var(--ink); }
@@ -796,8 +790,6 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .f3d-big canvas:active { cursor: grabbing; }
 .f3d-big canvas:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .f3d-big-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.f3d-big-sec { display: grid; gap: 8px; }
-.f3d-big-sec .f3d-glabel { min-width: 0; }
 .f3d-big-side .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .f3d-big-tools { display: flex; gap: 6px; flex-wrap: wrap; }
 /* Scene's round pose handles (studio/web/scene.js draws them over its picture) */
@@ -1731,11 +1723,6 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
 .hood-card:not([hidden]) { animation: cardin .16s ease-out; }
 @keyframes cardin { from { opacity: 0; transform: translateX(-8px) scale(.98); } }
 /* The three things easily mixed up, each with its own colour down the side: areas, backups, versions. */
-.hc-sec { margin: 6px 2px 2px; padding-left: 4px; border-left: 3px solid var(--k); border-radius: 2px; }
-.hc-sec.k-area { --k: var(--accent); } .hc-sec.k-bk { --k: var(--s1); } .hc-sec.k-ver { --k: var(--s7); }
-.hc-head { padding: 4px 8px 2px; font-size: .8125rem; font-weight: 600; }
-.hc-head small { display: block; font-weight: 400; color: var(--muted); font-size: .75rem; }
-.hc-sec .not-here { padding: 0 8px 4px; font-size: .75rem; color: var(--muted); }
 .sw-legend { margin: var(--sp2) 4px 0; padding: 8px 6px 2px; border-top: 1px solid var(--line); font-size: .75rem; color: var(--muted); display: grid; gap: 3px; }
 .sw-legend b { color: var(--ink); font-weight: 600; }
 .sw-panel .hood.stored-only { border: 1px dashed var(--line); }

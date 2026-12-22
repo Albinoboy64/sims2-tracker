@@ -82,7 +82,6 @@ UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 # Limits for what the tracker makes (the game's own items stay well inside them)
 from pkgwrite import MAX_PACKAGE, MAX_RESOURCES, MAX_RESOURCE  # noqa: E402  (phase 4c: one place for them)
 MAX_LINKS = 64
-MAX_BLOCKS = 16
 MAX_TEXT = 1024               # characters in one name or value
 MAX_TEXTURE = 1024            # pixels a side: 2048 is the usual cause of pink flashing (ccscan.BIG_TEXTURE)
 TEXTURE_FORMATS = {1: ("32-bit", 4), 2: ("24-bit", 3), 3: ("8-bit alpha", 1), 4: ("DXT1", 8), 5: ("DXT3", 16), 8: ("DXT5", 16)}   # (3: the game's ground shadows, and a made decor's own, 17 Dec)

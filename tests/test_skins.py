@@ -194,7 +194,6 @@ class Making(unittest.TestCase):
             self.assertEqual(sk.genetic_on_scale(four, (60, 40, 30)), 0.9, "darker than Dark: kept at 0.9")
             mid = sk.genetic_on_scale(four, (190, 135, 105))
             self.assertTrue(0.3 < mid < 0.6, mid)
-            self.assertEqual(sk.nearest_tone(four, (100, 62, 44)), "00000004-0000-0000-0000-000000000000")
 
     def test_refused(self):
         with self.assertRaises(sk.SkinError):

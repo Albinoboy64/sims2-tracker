@@ -380,10 +380,8 @@ class LiveTest(unittest.TestCase):
         self.assertIsNone(live.clock_text({0: 25, 5: 0}))
         self.assertIsNone(live.clock_text({}))
 
-    def test_want_pairs_and_file(self):
-        view = {"sims": {"aaaa0001": {}, "aaaa0002": {}}}
-        pairs = live.want_pairs(view, HOOD)
-        self.assertEqual(pairs, [(24, 99), (99, 1), (99, 24)])   # strongest first; not the ones between lot Sims
+    def test_the_want_file(self):
+        pairs = [(24, 99), (99, 1), (99, 24)]
         self.assertTrue(live.write_want(self.tmp, pairs))
         self.assertFalse(live.write_want(self.tmp, pairs))     # unchanged: not rewritten
         with open(os.path.join(self.tmp, "TS2Tracker", "want.txt"), encoding="ascii") as f:

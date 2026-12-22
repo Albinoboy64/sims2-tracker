@@ -215,7 +215,6 @@ def _dedupe(paths):
 # neighborhoods (health-check comparison) and career / LTW names. Covers the
 # Ultimate Collection (Origin / EA app), the Legacy Collection (Steam / EA app)
 # and older disc installs.
-SIMS2_INSTALL_NAMES = ("the sims 2", "the sims™ 2")
 # Folder names of the game in other languages, and with dots or underscores for spaces ("The.Sims.2.Legacy").
 GAME_NAMES = ("the sims 2", "the sims™ 2", "the sims2", "die sims 2", "les sims 2", "los sims 2", "de sims 2",
               "i sims 2", "the sims 2™")

@@ -34,7 +34,7 @@ APP_FILES += sorted("page/" + n for n in os.listdir(os.path.join(ROOT, "page")) 
 # (7.83) Studio goes in too, switched on: everything in studio/ the player's copy uses (its code, page, models and
 # their licences), not its tests, research notes, test-build scripts or developer notes.
 STUDIO_SKIP_DIRS = {"tests", "research", "__pycache__"}
-STUDIO_SKIP_FILES = {"run_test_build.py", "test_build.py", "STAGE_LEDGER.md", "README.md"}
+STUDIO_SKIP_FILES = {"run_test_build.py", "test_build.py", "STAGE_LEDGER.md", "README.md", "bench.js"}   # (bench.js: measuring only)
 STUDIO_ON = "studio/switched-on.txt"   # studio_server.ON_FILE: switches Studio on in the released copy
 
 

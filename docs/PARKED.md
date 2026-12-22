@@ -689,8 +689,7 @@ on its own. The medium ones were fixed then.
   link to its page isn't known.
 - **Face details in the game (Phase 4b group 2b, 15 Dec 2026):** a photo Sim's skin marks and age lines are made
   into one make-up item of their own (`face_details`: a copy of the base game's plain blush, uuface_makeup, with their
-  picture laid in place of its texture, so it shows on children to elders at the blush layer, adults included). The
-  check route (`/api/studio/photo/details/check`) passes the checker on the scratch copy. Put in the game makes it
+  picture laid in place of its texture, so it shows on children to elders at the blush layer, adults included). Put in the game makes it
   (recorded in the made folder, so Undo and sharing work) and the saved Sim wears it in place of any blush, but only
   with `DETAILS_IN_GAME` on. Legacy copy test, with the owner at the PC: a photo Sim with a mole, freckles and age
   lines put in; check Create-a-Sim lists the item with the blushes, the saved Sim wears it at adult and elder, the

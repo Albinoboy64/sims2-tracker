@@ -233,9 +233,6 @@
       load().then(draw, er => { st.msg = bad(`Couldn't load: ${why(er)}. Try again.`); draw(); });
     }
   }
-  // (0.77) A photo Sim's hairstyle or clothes in a new colour, as a recolour in the game (Create-a-Sim lists it), with
-  // Undo. preset: {key, colour "#rrggbb", name, from} (from the photo dialog: the photo's own colour)
-  const RECOLOUR_KIND = {hair: "hair", top: "top", bottom: "bottom", body: "outfit"};
   // (Make for the game, stage 1: studio/web/maker.js) the one screen for colours made for the game, over Scene; a
   // photo Sim's hairstyle or clothes start it in the photo's own colour (the 0.77 recolour dialog moved in there)
   function maker(start = null, onMade = null) {

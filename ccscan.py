@@ -163,8 +163,7 @@ def material_textures(d):
     o += 4 + 4 * nblocks
     _, o = _s7(d, o)            # "cMaterialDefinition"
     o += 4
-    ver = struct.unpack_from("<I", d, o)[0]
-    o += 4
+    o += 4                      # its version
     _, o = _s7(d, o)            # "cSGResource"
     o += 8
     _, o = _s7(d, o)            # its own name

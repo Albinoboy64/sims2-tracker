@@ -49,12 +49,6 @@ class Notices(unittest.TestCase):
         gc.collect()
         self.assertNotIn("test cache", notices.listeners(notices.MADE))
 
-    def test_concerns(self):
-        self.assertTrue(notices.concerns({}, r"C:\x"))
-        self.assertTrue(notices.concerns({"folder": r"c:/X"}, r"C:\x"))
-        self.assertFalse(notices.concerns({"folder": r"C:\y"}, r"C:\x"))
-
-
 class SharedReading(TempCase):
     def setUp(self):
         super().setUp()

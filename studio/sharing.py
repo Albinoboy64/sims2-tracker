@@ -586,7 +586,6 @@ def preview(s, have_custom=None, sc=None):
     """What opening the shared file `s` (share.Shared, already checked) would add, and what this PC lacks:
     {"kind", "title", "made_with", "made", "adds": [lines], "missing": [lines], "made_items": n, "left_out": [lines]}.
     have_custom(guid) -> bool|None says whether a custom item is on this PC (None: can't tell yet)."""
-    ss = _ss()
     adds, missing = [], []
     photos = _read_photo_sims(s)
     if photos:

@@ -1486,7 +1486,7 @@
   // graphics card; its grid of how solid each point is, sampled from its three planes here (bilinear, as PyTorch's
   // grid_sample with align_corners false), the model's front (+x) turned to the game's (+y), as bytes (128 = its
   // surface, density 25, as TripoSR's own meshes are cut).
-  const MODEL_N = 64, MODEL_R = 0.87;
+  const MODEL_N = 64;
   async function decorModel(mask) {
     const url = f => `/api/studio/decor/model?file=${encodeURIComponent(f)}`;
     const ort = await import(url("ort.webgpu.min.mjs"));

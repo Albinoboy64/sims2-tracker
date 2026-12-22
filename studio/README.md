@@ -2229,7 +2229,7 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   unchanged), and points tour steps at Studio.
 - `web/shell.js` also holds the shared face drawing (R3, `Studio.sheets`): only plain face sheets share (no options,
   nothing waiting on them being ready); the bigger view and the classic photo studio keep their own.
-- `web/bench.js`: the benchmark above; served but never loaded by the page.
+- `web/bench.js`: the benchmark above; never loaded by the page, and not in the released copy.
 - `video.py` (0.15): a video from a pasted link (public addresses only, MP4 or WebM, 200 MB at most), kept in
   `<data>\studio\videos` (the last 5). `vendor/mediapipe`: the pose model and its script, served from `/studio/mp/`
   by a fixed list.

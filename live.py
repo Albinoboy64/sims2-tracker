@@ -388,25 +388,6 @@ def home(clock):
     return out
 
 
-def want_pairs(view, h, limit=200):
-    """Relationships the bridge should follow besides those between Sims on the lot: each lot Sim's ties in the
-    save (both ways), strongest first, as neighbour-id pairs."""
-    guids = set(view["sims"])
-    if not guids or not h:
-        return []
-    inst = {s["guid"]: s.get("instance") for s in h["sims"]}
-    rows = [r for r in h.get("rels") or [] if (r[0] in guids) != (r[1] in guids)]
-    rows.sort(key=lambda r: -(abs(r[2]) + abs(r[3])))
-    out = []
-    for r in rows:
-        a, b = inst.get(r[0]), inst.get(r[1])
-        if a and b and (a, b) not in out:
-            out.append((a, b))
-        if len(out) >= limit:
-            break
-    return out
-
-
 def want_keep(view, h, limit=40):
     """Neighbour ids of the household being played, which the bridge keeps first on a lot with more than 40 Sims
     (a whole neighbourhood on one lot, such as Perfectwood or Tinywood)."""

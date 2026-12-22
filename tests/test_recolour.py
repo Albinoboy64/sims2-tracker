@@ -3,7 +3,6 @@ catalogue entries. Everything happens in memory or in a temporary folder: a stan
 read from a real install. Skipped where the studio folder isn't present (Sims 2 Tracker Classic)."""
 import os
 import shutil
-import struct
 import tempfile
 import unittest
 
@@ -220,7 +219,7 @@ class Making(unittest.TestCase):
             rc.make(g, "2c17b74a:00000001", (1, 2, 3), "x")
 
     def test_preview(self):
-        w_, h, px = rc.preview(FakeGame(), "2c17b74a:00000001", (40, 90, 220))
+        w_, h, px = rc.previews(FakeGame(), "2c17b74a:00000001", (40, 90, 220), 128)[0][1]
         self.assertEqual((w_, h, len(px)), (16, 16, 16 * 16 * 4))
 
 

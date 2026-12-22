@@ -34,7 +34,6 @@ INDEX_BYTES = 28             # what each part in Downloads costs the game's inde
 NEAR = 0.9                   # stability.NEAR_LIMIT: from 90% of the limit the game may run out
 SMALL = 1024                 # pixels: a texture this size or smaller is never shrunk by Material Detail (r9 rule 2)
 HEAD = 1024                  # bytes of a texture read for its header
-DETAIL_NAMES = {0: "High", 1: "Medium", 2: "Low"}
 # Bytes a pixel on the card, by TXTR format (r9 2a, FUN_00eab9e0; 24-bit widened to 32 on Direct3D 9 cards).
 PIXEL = {1: 4, 2: 4, 9: 4, 3: 1, 6: 1, 7: 2}
 BLOCK = {4: 8, 5: 16, 8: 16}  # DXT1, DXT3, DXT5: bytes a 4 by 4 block

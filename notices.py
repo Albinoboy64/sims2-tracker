@@ -99,12 +99,6 @@ def same_folder(a, b):
     return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
 
 
-def concerns(info, folder):
-    """True when a Downloads notice is about this folder (or names none, so it's about every folder)."""
-    f = info.get("folder")
-    return not f or same_folder(f, folder)
-
-
 # ---------------------------------------------------------------- Windows watching the Downloads folders
 
 QUIET = 2.0   # seconds without a further change before the notice goes out (an unpacked archive is one notice)
@@ -235,12 +229,3 @@ WATCH = DownloadsWatch()
 
 def watched(folder):
     return WATCH.watched(folder)
-
-
-def _reset_for_tests():
-    """Forget every listener and stamp (tests only)."""
-    with _lock:
-        for k in KINDS:
-            _stamps[k] = 0
-            _last[k] = {}
-            _listeners[k] = []

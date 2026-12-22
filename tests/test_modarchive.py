@@ -2,7 +2,6 @@
 import http.client
 import json
 import os
-import time
 import unittest
 
 from helpers import TempCase, T, bhav, package, page_html, wait_for
@@ -113,7 +112,6 @@ class BackupTests(TempCase):
 
     def test_two_backups_in_the_same_second_are_both_kept(self):
         """Audit CC8: a second mod-list backup in the same second failed and left its work folder."""
-        import time as _time
         real = modarchive.time.time
         modarchive.time.time = lambda: 1767261600.0
         try:

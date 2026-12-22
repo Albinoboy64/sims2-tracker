@@ -16,7 +16,6 @@ import discovery
 from studio import roomsizes
 
 PASSES = (2, 3)            # times the picture's size each reading is made at (r28: both together read the most)
-LONGEST = 4000             # pixels: a bigger picture is read at its own size or less, not two or three times it
 TIMEOUT = 90               # seconds for both readings
 MAX_BYTES = 40_000_000
 

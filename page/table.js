@@ -164,8 +164,6 @@ const MORE_COLS = [["x_grade", "Grade", "", "School grade, from your save (child
   ["x_perf", "Job perf.", "", "Job performance, from your save: how close they are to a promotion or demotion."],
   ["x_attract", "Attracted to", "", "Who this Sim is attracted to, from the game's attraction scores in your save."],
   ["x_topics", "Favourite topics", "", "Their strongest interests (7 or more out of 10): what they like to talk about."]];
-const INTEREST_SHORT = {Politics: "Polit.", Environment: "Envir.", Entertainment: "Ent.", Paranormal: "Paran."};
-const HOBBY_SHORT = {"Arts & Crafts": "Arts", "Film & Literature": "Film", Tinkering: "Tinker", "Music & Dance": "Music"};
 const HOBBY_NAMES = ["Cuisine", "Arts & Crafts", "Film & Literature", "Sports", "Games", "Nature", "Tinkering", "Fitness", "Science", "Music & Dance"];
 const TALENT_COLS = [["x_badges", "Badges", "", "Talent badges, from your save."],
   ["x_turnons", "Turn-ons", "", "Turn-ons, from your save (Nightlife)."], ["x_turnoff", "Turn-off", "", "Turn-off, from your save (Nightlife)."]];

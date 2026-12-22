@@ -15,9 +15,6 @@ import struct
 def f32(x):
     return struct.unpack('<f', struct.pack('<f', x))[0]
 
-def f32_bits(x):
-    return struct.unpack('<I', struct.pack('<f', x))[0]
-
 F_0_001 = f32(0.001)
 F_0_0001 = f32(0.0001)
 F_0_9 = struct.unpack('<f', struct.pack('<I', 0x3F666666))[0]
@@ -394,80 +391,6 @@ def blend_parent_faces(face1, face2, choices, rig, child):
 
 
 # ------------------------------------------------------------ FUN_008f7a50
-
-def _f32_face(face):
-    if face is None:
-        return None
-    return {'mesh': {k: [[[f32(c) for c in v] for v in grp] for grp in groups]
-                     for k, groups in face['mesh'].items()}}
-
-
-def _f32_rig(rig):
-    r = dict(rig)
-    r['masks'] = {k: {n: [f32(w) for w in m] for n, m in ms.items()} for k, ms in rig['masks'].items()}
-    r['base'] = _f32_face(rig.get('base'))
-    return r
-
-
-def expand_corners(face, rig):
-    """Per-vertex face -> the face manager's per-corner layout (SPEC 5c). Meshes already per corner,
-    and keys without rig['corners'], pass through unchanged."""
-    if face is None or not rig.get('corners'):
-        return face
-    out = {'mesh': {}}
-    for k, groups in face['mesh'].items():
-        idx = rig['corners'].get(k)
-        if idx is not None and len(groups) == 1 and len(groups[0]) != len(idx):
-            out['mesh'][k] = [[list(groups[0][i]) for i in idx]]
-        else:
-            out['mesh'][k] = groups
-    return out
-
-
-def collapse_corners(face, rig):
-    """Per-corner face -> one position per stage vertex (every corner of a vertex holds the same value)."""
-    out = {'mesh': {}}
-    for k, groups in face['mesh'].items():
-        idx = rig.get('corners', {}).get(k)
-        if idx is None or len(groups[0]) != len(idx):
-            out['mesh'][k] = groups
-            continue
-        n = max(idx) + 1
-        verts = [None] * n
-        for c, i in enumerate(idx):
-            if verts[i] is None:
-                verts[i] = groups[0][c]
-        out['mesh'][k] = [verts]
-    return out
-
-
-def make_child(seed, species, dna1, dna2, baby, face1, face2, rig, catalog, use_dominance):
-    """All float inputs are float32 in the game, so round them on entry."""
-    face1 = _f32_face(expand_corners(face1, rig))
-    face2 = _f32_face(expand_corners(face2, rig))
-    rig = _f32_rig(rig)
-    rng = Rng(seed)
-    child = {'mesh': {}}
-    base = rig.get('base')                       # FUN_010d1670 rebuilds from the stage mesh
-    if base is not None:
-        for k, groups in base['mesh'].items():
-            child['mesh'][k] = [[[f32(c) for c in v] for v in grp] for grp in groups]
-    for g in range(1, 0x10):
-        if dna1.has(g) or dna2.has(g):
-            ok, pair = inherit_gene(rng, g, dna1, dna2, baby, catalog)
-            if ok:
-                baby.set(g, pair)
-    result = {'choices': [], 'log': [], 'blendOk': False, 'faceOk': False}
-    if species == 1:
-        faceOk, choices, log, blendOk = build_descendant_face(
-            rng, face1, face2, dna1, dna2, baby, use_dominance, rig, child)
-        result.update(choices=choices, log=log, blendOk=blendOk, faceOk=faceOk)
-    result['dna'] = baby.to_json()
-    result['rngState'] = rng.seed
-    result['child'] = {k: [[[f32_bits(c) for c in v] for v in grp] for grp in groups]
-                       for k, groups in sorted(child['mesh'].items())}
-    return result
-
 
 # ------------------------------------------------------------ FUN_008fd490
 

@@ -8,7 +8,7 @@ from unittest import mock
 
 import helpers  # noqa: F401  (puts the repo on the path)
 import test_lots as tl
-from studio import cc_check, dbpf_write, lots, lotthings as lt, lotwalls as lw
+from studio import cc_check, dbpf_write, lotthings as lt, lotwalls as lw
 
 G = 0xFFFFFFFF
 DOOR, DOOR2, WINDOW, THING = 0x6C77520E, 0xEC77520D, 0x2BEC2730, 0x6C516C66

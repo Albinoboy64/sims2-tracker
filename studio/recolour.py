@@ -16,7 +16,6 @@ A hair recolour covers the picked hairstyle in its colour at every age the game 
 and hair colour), and is put in the hair colour nearest the new one, so Create-a-Sim lists it with that colour
 and the Sim's children inherit that colour (cc_formats.json "hair_binning"). Clothes cover the one part picked.
 Everything goes through dbpf_write (names, layout) and is checked by cc_check before and after saving."""
-import math
 import re
 import struct
 import uuid
@@ -432,12 +431,6 @@ def _material(d):
         return cc_check.read_rcol(d, T["TXMT"])["block"]
     except cc_check.Bad:
         raise RecolourError("one of its materials is a kind the tracker doesn't recolour") from None
-
-
-def preview(src, key, target, size=128):
-    """(width, height, RGBA) of the recoloured texture of a part's first material, at most `size` wide (0.77)."""
-    got = previews(src, key, target, size)
-    return got[0][1] if got else None
 
 
 def previews(src, key, target, size=256):

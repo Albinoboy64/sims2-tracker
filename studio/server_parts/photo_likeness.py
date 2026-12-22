@@ -761,33 +761,6 @@ def details_label(spec):
     return re.sub(r" {2,}", " ", re.sub(r"[^A-Za-z0-9 _-]+", " ", "Face details %s" % (spec.get("name") or ""))).strip()[:40].strip()
 
 
-def photo_details_check(h, sc, body):
-    """(Phase 4b, 2b) A photo Sim's face details made and checked as Put in the game would, but not saved: {"ok",
-    "problems", "size", "name", "family"}, {"none": True} when they have no marks or age lines, or {"error"}."""
-    from studio import cc_check, dbpf_write, makeup
-    sid = body.get("id")
-    if not isinstance(sid, str) or not re.fullmatch(r"[0-9a-f]{16}", sid):
-        raise Bad("bad request")
-    spec = next((x for x in sc.photo_sims()["sims"] if x["id"] == sid), None)
-    if spec is None:
-        raise Bad("that photo Sim can't be found")
-    got = _make_ready(h, sc, body.get("hood", ""), "check it")
-    if isinstance(got, dict):
-        return got
-    planner, install, made = got
-    src = _makeup_source(planner, install)
-    try:
-        det = face_details(planner, src, _details_spec(spec))
-        if det is None:
-            return {"none": True}
-        res = makeup.make(src, det[0], None, details_label(spec), small=True, pixels=det[1])
-    except makeup.MakeupError as e:
-        return {"error": "Couldn't check it: %s." % e}
-    raw = dbpf_write.package_bytes(res["resources"])
-    rep = cc_check.check(raw, _saved_sim_world(install, made.downloads))
-    return {"ok": rep.ok, "problems": rep.problems[:5], "size": len(raw), "name": res["name"], "family": res["family"]}
-
-
 def _details_into_game(planner, install, made, spec):
     """Put in the game's own step for face details: made (or the same file found already made). (family, the file
     name if it was made just now, else None), or (None, None) when there are none. Raises makeup.MakeupError or

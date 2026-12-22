@@ -80,7 +80,7 @@ MOVE_TOKENS = {"loopbreathe": "", "breatheloop": "", "breatehloop": "", "breathe
                "fullbody": "", "beg": "easy", "med": "medium", "dif": "hard", "layonfloor": "lying on the floor",
                "sitcrossleg": "sitting cross-legged", "rawkon": "rock on", "mooseears": "moose ears", "crazyarms": "crazy arms",
                "normal": "normal", "goofy": "goofy", "romantic": "romantic", "vampire": "vampire", "werewolf": "werewolf",
-               "transatob": "", "transbtoa": "", "trans": "", "armswingdance": "arm swing", "werewolf": "werewolf", "hipshift": "hip shift"}
+               "transatob": "", "transbtoa": "", "trans": "", "armswingdance": "arm swing", "hipshift": "hip shift"}
 MOVE_WORDS = sorted(set("""arm arms body bounce booty clap confused cross crazy double down ears fall fist floor flow foot hand hands
 head hip hop kick lay lean leg legs moose muscle peace point pointy pump punch rock roll shake shift shoulder shoulders side
 sit slide spin step sway swing touch turn twist up weight woohoo base bob high low medium catcall raspberry thumbs sob wail
@@ -544,7 +544,6 @@ def _pair_of(planner, key, specs, dist, touch=None, files=None, loop=None):
             return None
         halves[1][1], crib = got
         dist, loop = "shared", False
-    carried = dist == "carried"
     if key in KID_SHIFT and all(isinstance(a, int) for a, _ in specs):
         dx, dy = KID_SHIFT[key]
         halves[1][1] = _shifted(halves[1][1], dx * k, dy * k, 0.0, halves[1][0])

@@ -4,7 +4,6 @@ import os
 import struct
 import unittest
 import unittest.mock
-import zlib
 
 from helpers import TempCase, package, pixels, s7, txtr
 
