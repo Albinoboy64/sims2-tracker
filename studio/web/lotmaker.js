@@ -638,19 +638,33 @@
     }
     if (L.open) draw();
   }
-  function choose(tw, td, carried = false) {   // (a template's size: the plan is it turned, see toLot)
+  // (plan 265) Home or Community lot: the plan stays where the new kind has this size; otherwise a size it has, asked
+  // about first when something is drawn. The kind changes with the size, so No and Undo leave both as they were.
+  function chooseKind(kind) {
+    if (kind === L.kind) return;
+    const same = L.w && L.sizes.some(s => s.kind === kind && s.depth === L.w && s.width === L.d), other = L.sizes.find(s => s.kind === kind);
+    if (!same && other) return choose(other.width, other.depth, false, kind);
+    const before = save();
+    L.kind = kind; L.ground = new Set(); L.fut = []; L.check = null;
+    if (!same) { L.w = L.d = 0; return draw(); }
+    L.hist.push(before);
+    draw(); preview(); later3d();
+    if (L.planId || anyBuilt()) keepSoon();
+  }
+  function choose(tw, td, carried = false, kind = L.kind) {   // (a template's size: the plan is it turned, see toLot)
     const w = td, d = tw;
     if (!carried && anyBuilt() && (w !== L.w || d !== L.d)) {   // (8.37, item 26: the tracker's own box; nothing changes until yes)
-      window.ask({title: "Change the size?", html: "<p>A new size clears the walls and rooms drawn on this lot.</p>", ok: "Change the size", danger: true})
-        .then(yes => { if (!L.open) return; if (!yes) return draw(); resize(w, d); if (L.planId) keepSoon(); });
+      window.ask(kind === L.kind ? {title: "Change the size?", html: "<p>A new size clears the walls and rooms drawn on this lot.</p>", ok: "Change the size", danger: true}
+        : {title: kind === "home" ? "Change to a home?" : "Change to a community lot?", html: `<p>${kind === "home" ? "Homes" : "Community lots"} don't come in this size, so this clears the walls and rooms drawn on it.</p>`, ok: "Change it", danger: true})
+        .then(yes => { if (!L.open) return; if (!yes) return draw(); resize(w, d, kind); if (L.planId) keepSoon(); });
       return draw();
     }
-    resize(w, d);
+    resize(w, d, kind);
     if (L.planId && !carried) keepSoon();   // (8.37: a kept lot is kept again at its new size, cleared)
   }
-  function resize(w, d) {
+  function resize(w, d, kind = L.kind) {
     const before = L.w ? save() : null;   // (8.37, item 43: a new size can be undone)
-    L.w = w; L.d = d; L.ground = new Set();
+    L.kind = kind; L.w = w; L.d = d; L.ground = new Set();
     L.up = newStoreys(); L.level = 0; L.sup = null; L.roofs = []; L.things = []; L.base = ""; L.note = ""; L.check = null; L.sel = null; L.zoom = 1;
     if (before && before !== save()) { L.hist.push(before); L.fut = []; } else if (!before) { L.hist = []; L.fut = []; }
     draw(); preview(); later3d();
@@ -1283,12 +1297,12 @@
   // (8.37: with the storey it was on, so Undo and Redo show the storey they change)
   const planNow = () => [L.up.map(u => [[...u.segs], [...u.tiles]]), L.roofs, L.things, L.base];
   // (8.37, item 43: with the lot's size and where the floor plan picture sits, so Undo covers those too)
-  const save = () => JSON.stringify([...planNow(), L.level, L.w, L.d, G.img ? [G.x, G.y, G.s, G.n] : null]);
+  const save = () => JSON.stringify([...planNow(), L.level, L.w, L.d, G.img ? [G.x, G.y, G.s, G.n] : null, L.kind]);   // (plan 265: and which kind of lot it is)
   function restore(st) {
-    const [u, r, th, base, lev, w, d, gd] = JSON.parse(st);
+    const [u, r, th, base, lev, w, d, gd, kind] = JSON.parse(st);
     L.up = u.map(([s, t]) => ({segs: new Map(s), tiles: new Map(t)})); L.roofs = r || []; L.things = th || []; L.base = base || ""; L.sup = null;
     if (lev >= 0 && lev < STOREYS) L.level = lev;
-    if (w && d && (w !== L.w || d !== L.d)) { L.w = w; L.d = d; L.ground = new Set(); preview(); later3d(); }
+    if (w && d && (w !== L.w || d !== L.d || kind !== L.kind)) { L.kind = kind; L.w = w; L.d = d; L.ground = new Set(); preview(); later3d(); }
     if (gd && G.img && gd[3] === G.n) { movePicture(gd[0] - G.x, gd[1] - G.y); G.s = gd[2]; }
   }
   function changed(before) {
@@ -2046,11 +2060,7 @@
         rd.readAsDataURL(f);
         return;
       }
-      if (e.target.name === "lmKind") {
-        L.kind = e.target.value;
-        const same = L.sizes.find(s => s.kind === L.kind && s.depth === L.w && s.width === L.d) || L.sizes.find(s => s.kind === L.kind);
-        if (same) choose(same.width, same.depth); else { L.w = L.d = 0; draw(); }
-      }
+      if (e.target.name === "lmKind") chooseKind(e.target.value);
     });
     box.addEventListener("input", e => {
       if (e.target.id === "lmGuideAlpha") { G.alpha = +e.target.value / 100; if (L.planId) guideKeep(L.planId); return plan(); }

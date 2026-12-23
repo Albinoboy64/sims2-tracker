@@ -2338,6 +2338,39 @@
         box.remove();
       });
     });
+    await check("plan 265: Home to Community lot keeps the plan at the same size, asks at another, and Undo knows the kind", async () => {
+      const realFetch = window.fetch, realAsk = window.ask, asked = [];
+      let answer = false;
+      window.fetch = (u, ...a) => /\/api\/studio\/lots\/(preview|plans|things|view|check)/.test(String(u)) ? Promise.resolve(new Response("{}", {headers: {"Content-Type": "application/json"}})) : realFetch(u, ...a);
+      window.ask = async o => { asked.push(o); return answer; };
+      try {
+        await StudioLots.open({});
+        const S = StudioLots.state, sizes = [["home", 30], ["community", 30], ["home", 40]].map(([kind, n]) => ({kind, width: n, depth: n}));
+        await until(() => S.loaded, "the Lot maker");
+        Object.assign(S, {sizes, err: "", walls: [{guid: "2cd905d3", name: "Paint"}], floors: [{guid: "8d5b8978", name: "Carpet"}], wall: "2cd905d3", floor: "8d5b8978"});
+        q('#studioLots [data-lm-start="empty"]').click();
+        await until(() => q("#lmPlan") && S.pt, "the plan");
+        q('#studioLots [data-lm-size="30x30"]').click();
+        const build = () => { S.up[0].segs.set("12,12,h", ["2cd905d3", "2cd905d3"]); S.up[0].tiles.set("12,12", "8d5b8978"); };
+        const now = () => [S.kind, S.w, S.up[0].segs.size, S.up[0].tiles.size];
+        const pick = k => { const r = q(`[name=lmKind][value=${k}]`); r.checked = true; r.dispatchEvent(new Event("change", {bubbles: true})); };
+        const shown = () => q("[name=lmKind]:checked").value;
+        build(); pick("community");
+        eq([now(), asked.length, shown()], [["community", 30, 1, 1], 0, "community"], "the same size: the plan kept, nothing asked");
+        q("#lmUndoStep").click(); eq([now(), shown()], [["home", 30, 1, 1], "home"], "Undo puts the kind back");
+        q("#lmRedoStep").click(); eq(now(), ["community", 30, 1, 1], "and Redo changes it again");
+        q("#lmUndoStep").click();
+        q('#studioLots [data-lm-size="40x40"]').click(); await until(() => asked.length === 1, "the question about the size");
+        answer = true; q('#studioLots [data-lm-size="40x40"]').click(); await until(() => S.w === 40, "the new size");
+        build(); answer = false; pick("community");
+        await until(() => asked.length === 3, "the question, where community lots don't come in this size");
+        ok(/community/i.test(asked[2].title), "it says what changes: " + asked[2].title);
+        await sleep(30); eq([now(), shown()], [["home", 40, 1, 1], "home"], "No leaves the plan and the kind");
+        answer = true; pick("community"); await until(() => S.w === 30, "Yes");
+        eq(now(), ["community", 30, 0, 0], "a new lot of that kind");
+        q("#lmUndoStep").click(); eq([now(), shown()], [["home", 40, 1, 1], "home"], "Undo brings back the lot and its kind");
+      } finally { window.fetch = realFetch; window.ask = realAsk; StudioLots.state.planId = null; await StudioLots.close(); }
+    });
     await check("Undo: the same number of steps in every Studio tool, and a painting kept for it costs only what changed", async () => {
       eq(Studio.UNDO, 200, "steps");
       const src = async f => (await fetch("/studio/" + f)).text();
