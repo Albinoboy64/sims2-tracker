@@ -275,7 +275,7 @@ const packWords = packs => { const n = (packs || []).filter(p => p !== "BASE").l
 async function renderCopiesBox(r) {
   const box = $("#copiesBox");
   if (!box) return;
-  try { r = r || await api("/api/games"); } catch (e) { box.innerHTML = errorCard("Couldn't list the copies of the game", e, () => renderCopiesBox(), true); return; }
+  try { r = r || await api("/api/games"); } catch (e) { box.innerHTML = errorCard("Couldn't list the installed games", e, () => renderCopiesBox(), true); return; }
   if (!$("#copiesBox")) return;
   const row = g => `<div class="loc-row${g.exists ? "" : " off"}"><div class="loc-name"><b>${esc(g.name)}</b></div>
       <div class="path">${g.exists ? esc(packWords(g.packs)) + " · " : "Not found right now (a drive that isn't plugged in?) · "}${g.found === "added" ? "added by you" : "found automatically"}`

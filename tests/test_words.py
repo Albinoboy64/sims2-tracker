@@ -34,6 +34,25 @@ class PageWordsTests(unittest.TestCase):
                 self.assertNotIn(gone, self.page)
                 self.assertNotIn(gone, studio)
 
+    def test_names_changed_in_850_are_gone_everywhere(self):
+        """(plan 310) The old names, in the page, Studio, the server's own messages and the README. The finder keeps them as
+        search words (page/start.js), and What's new keeps its old wording."""
+        import glob
+        with open(os.path.join(server.HERE, "page", "start.js"), encoding="utf-8", newline="") as f:
+            words = {"the page": self.page.replace(f.read(), "")}
+        for f in [os.path.join(server.HERE, "README.md"), *glob.glob(os.path.join(server.HERE, "*.py")),
+                  *glob.glob(os.path.join(server.HERE, "studio", "**", "*.py"), recursive=True),
+                  *glob.glob(os.path.join(server.HERE, "studio", "web", "**", "*.js"), recursive=True)]:
+            if os.sep + "tests" + os.sep not in f:
+                with open(f, encoding="utf-8") as fh:
+                    words[os.path.relpath(f, server.HERE)] = fh.read()
+        for name, text in words.items():
+            text = re.sub(r"\s+", " ", re.sub(r"(?m)^\s*(#|//).*$|/\*(?:(?!\*/)[\s\S])*\*/", "", text) if not name.endswith(".md") else text)
+            for old in ("copy of your mod list", "copies of your mod list", "list the copies of the game", "Rotation's Settings tab",
+                        "are on the Settings tab", "Changes to your game", "Rotation's Play log"):
+                with self.subTest(file=name, old=old):
+                    self.assertNotIn(old, text)
+
     def test_tooltips_are_twelve_words_or_fewer(self):
         """(Phase 7) Every tooltip in the page and Studio's scripts, a ${...} part counting as one word. Two of the
         Lot maker's had 13 and 14."""

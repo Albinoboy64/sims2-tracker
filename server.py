@@ -1372,7 +1372,7 @@ def busy_with(w, reads=False):
         if any(j.get("state") in ("running", "installing") for j in list(app.updates.values())):
             return "a custom content update"
         if any(j.get("state") == "running" for j in list(app.backup_jobs.values())):
-            return "a copy of your mod list"
+            return "a saved mod list"
     if UPDATER.state.get("busy"):
         return "the update"
     if getattr(w, "compacting", False):   # cut short, SQLite rolls it back, but it would only start again
@@ -4823,7 +4823,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self._send(200, {"missing": self.app.backups.missing(inst_id, name, folder)})
                     except (OSError, ValueError) as e:
                         return self._send(404, {"error": str(e)})
-                try:   # (8.35) for "Keep a copy of your mod list?": room on the data folder's drive
+                try:   # (8.35) for "Keep a saved mod list?": room on the data folder's drive
                     free = shutil.disk_usage(self.watcher.data_dir).free
                 except OSError:
                     free = None

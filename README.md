@@ -420,13 +420,13 @@ sent anywhere.
     move it to the end, skip it this round, or leave it out.
   - **Households living away from home** (at a University, Downtown, a shopping
     district or another attached area) can stay in the rotation, have a rotation
-    of their own, or be left out: choose on Rotation's Settings tab.
+    of their own, or be left out: choose on Rotation's Rounds and turns tab.
   - Each household's **⋯** menu (in Rotation, and **Rotation ⋯** on its
     Household page) has **Skip this round** (it comes back next round), **Move
     to the end**, **Leave out** (until you choose **Add back**) and its own turn
     length. Each can be undone straight away.
   - **Round number:** rounds are counted from the first household the tracker
-    saw you play. Already further along? On Rotation's Settings tab, type which
+    saw you play. Already further along? On its Rounds and turns tab, type which
     round this is, or let the tracker find it: **In the save** looks for "Round
     12" or "Rotation 12" in the neighbourhood and household stories, photo albums
     and captions and your notes; **In a spreadsheet** opens **Import…** with
@@ -938,7 +938,7 @@ sent anywhere.
   it there (**Put back in Downloads** copies one back). The same mod kept
   from two copies of the game is stored once but listed in each copy's archive. The first time you
   open the Downloads check with mods installed, the tracker asks whether to keep a
-  **copy of your mod list**: your mod files and the list (load order, sizes and
+  **saved mod list**: your mod files and the list (load order, sizes and
   where each came from), just the list, or nothing. Copies stay until you
   delete them; **Put back what's missing** brings files back from one (and
   can be undone), and a list-only copy tells you what's missing.
@@ -1050,7 +1050,7 @@ each version and backup is kept.
   neighbourhoods still list its backups, and it's never cleared out.
 
   The backup settings (automatic backups, how many to keep, a second copy on
-  another drive or OneDrive) are on the Settings tab.
+  another drive or OneDrive) are on the Automatic backups tab.
 - Swapping, restoring and storing only work while The Sims 2 is closed.
 - A neighbourhood that's only stored in the tracker (for example right after a
   Fresh Maxis start) shows as a dashed **only stored** button next to the
@@ -1256,7 +1256,7 @@ addresses only, MP4 or WebM, up to 200 MB; the download is stopped after 5 minut
 Your notes, heirs, rotation order, challenges and goals, ratings, history and pictures
 live in the `data` folder next to **Sims 2 Tracker.exe**, along with neighbourhood
 backups and versions, mods you've put aside (until you confirm everything
-works), the Mod archive and copies of your mod list, so copying that folder copies
+works), the Mod archive and saved mod lists, so copying that folder copies
 everything. Sims who move away or are deleted from the game stay in the tracker.
 
 Since 6.98, Album photos and Sims' portraits are picture files in the `pictures`

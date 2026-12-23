@@ -398,7 +398,7 @@ function ccAskBackupHtml() {
   if (!ccArch || ccArch.choice != null || !ccLast?.report?.packages) return "";
   // (8.35) how big a copy of the mods would be, and a warning when it wouldn't leave 3 GB free
   const size = ccLast.report.size || 0, tight = ccArch.free != null && size > ccArch.free - 3e9;
-  return `<div class="banner cc-ask" role="region" aria-label="Keep a copy of your mod list?"><div><b>Keep a copy of your mod list?</b> If something goes wrong with your Downloads folder, a copy of your mods and their list brings it back. It stays in the tracker's data folder until you delete it (under Saved mod lists on this page).`
+  return `<div class="banner cc-ask" role="region" aria-label="Keep a saved mod list?"><div><b>Keep a saved mod list?</b> If something goes wrong with your Downloads folder, a copy of your mods and their list brings it back. It stays in the tracker's data folder until you delete it (under Saved mod lists on this page).`
     + (tight ? `<p class="cc-bad">⚠ A copy of your mods needs about ${mb(size)}, and the drive has ${mb(Math.max(0, ccArch.free))} free. Just the list is safer.</p>` : "")
     + `<div class="cc-change-btns"><button class="btn small primary" data-cc-bkchoice="files">Yes, my mod files and the list${size ? ` (about ${mb(size)})` : ""}</button><button class="btn small" data-cc-bkchoice="list">Just the list</button><button class="btn small" data-cc-bkchoice="no">No thanks</button></div></div></div>`;
 }
@@ -416,7 +416,7 @@ function ccArchiveHtml() {
         + ` <button class="btn link small" data-arch-restore="${esc(e.id)}" title="Copy it back into Downloads; the kept copy stays, with Undo">Put back in Downloads</button>`
         + ` <button class="btn link small" data-arch-delete="${esc(e.id)}" data-arch-name="${esc(e.name)}">Delete</button></li>`).join("") + `</ul>` : `<p class="hint">Nothing here yet.</p>`)
     + `</section><section class="cc-group cc-keep" id="ccBackups"><h3>Saved mod lists <span class="count">${b.length}</span></h3>`
-    + (job?.state === "running" ? `<div class="cc-busy">${progHtml(job.pct ?? null, job.files ? "Copying your mods and their list" : "Copying your mod list")}<button class="btn small" data-bk-stop>Stop</button></div>`
+    + (job?.state === "running" ? `<div class="cc-busy">${progHtml(job.pct ?? null, job.files ? "Copying your mods and their list" : "Saving the list of your mods")}<button class="btn small" data-bk-stop>Stop</button></div>`
        : job?.state === "error" ? `<p class="cc-bad">⚠ ${esc(job.error)}</p>` : job?.state === "stopped" ? `<p class="hint">The copy was stopped. Nothing was kept from it.</p>` : "")
     + (b.length ? `<ul class="cc-keep-list">` + b.map(x => `<li><b>${esc(when(x.made))}</b> <small class="hint">${x.count} files · ${x.with_files ? `mods and list, ${mb(x.size)}` : "the list only"}</small>`
         + ` <button class="btn link small" data-bk-restore="${esc(x.name)}" data-bk-files="${x.with_files ? 1 : ""}">${x.with_files ? "Put back what's missing" : "What's missing now?"}</button>`
@@ -457,7 +457,7 @@ async function ccArchiveClick(e) {
   }
   const bkDel = t.closest("[data-bk-delete]");
   if (bkDel) {
-    if (!await ask({title: "Delete this copy of your mod list?", danger: true, ok: "Delete", html: "<p>It goes to the Recycle Bin.</p>"})) return true;
+    if (!await ask({title: "Delete this saved mod list?", danger: true, ok: "Delete", html: "<p>It goes to the Recycle Bin.</p>"})) return true;
     try { await api("/api/ccarchive", {instance: ccInst, action: "delete_backup", name: bkDel.dataset.bkDelete}); } catch (err) { return toast(couldnt("delete it", err), true); }
     ccRefresh(false); return true;
   }

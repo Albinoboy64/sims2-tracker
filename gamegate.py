@@ -41,7 +41,7 @@ WRITE_FORMATS = (3, 4, 8)     # DXT1, DXT5: what the tracker writes (r9); 3, 8-b
 FULL_COLOUR = 1               # 32-bit: Make for the game's full-colour choice and the 0.77 colour, tested in the game
 ROUTES = {"made": "Make for the game", "shared": "a shared item", "savedsim": "a saved Sim", "song": "a song",
           "install": "the mod installer", "update": "an update", "archive": "the mod archive",
-          "copy": "a copy of your mod list", "extender": "TS2 Extender", "shrink": "smaller textures",
+          "copy": "a saved mod list", "extender": "TS2 Extender", "shrink": "smaller textures",
           "online": "an online find", "lot": "the Lot maker"}
 MAX_FILES = 2000              # packages one check looks inside (the rest are counted by size only)
 # Making a Downloads file's textures smaller (texshrink, the Downloads check's Make smaller): switched on after Sitting A

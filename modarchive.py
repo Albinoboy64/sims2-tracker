@@ -188,10 +188,10 @@ class Backups:
 
     def _folder(self, inst, name):
         if not isinstance(name, str) or not safefile.plain_relative(name):   # (before Windows looks: "\\\\pc\\share" would be asked for)
-            raise ValueError("That copy of your mod list isn't there.")
+            raise ValueError("That saved mod list isn't there.")
         folder = os.path.join(self._dir(inst), name)
         if os.path.dirname(os.path.realpath(folder)) != os.path.realpath(self._dir(inst)) or not os.path.isfile(os.path.join(folder, "list.json")):
-            raise ValueError("That copy of your mod list isn't there.")
+            raise ValueError("That saved mod list isn't there.")
         return folder
 
     def missing(self, inst, name, downloads):
