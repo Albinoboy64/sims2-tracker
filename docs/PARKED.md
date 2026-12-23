@@ -9,18 +9,7 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything up to 8.53 (23 Dec 2026) is out. Waiting for the next one:
-
-- Babies: close relatives and children are no longer told they can have a baby or offered an alien pregnancy, and the room in a household counts its pets.
-- Statistics counts each wedding once, and no longer counts a first job or a new career as a promotion.
-- A household's Last turn and While you were away are there however long ago you played them. The Timeline goes back to your first save.
-- Rotation: a turn finishes when the only Sim at home became an elder during it.
-- Rotation: a finished round stays finished, whoever moves in, moves out or is left out later. A household that moves in joins the round you're on, or the next one if it's finished.
-- Goals: one you raise is to go again until it's reached. Enter in the amount box saves, and a new life stage goal starts on the Sim's next one.
-- Challenges: a finished one can be carried on with, and its founder and number of expansion packs can be set in Edit items. The bonus for twins in the last generation counts once there is a last one, and Back no longer leads to a deleted challenge.
-- Downloads check: a message's Undo clears the notice at the top once nothing is left to undo, the notice says what kind of change it was, and Tracker's changes keeps work you did and undid for 30 days.
-- Save check: the game's own Tutorial neighbourhood isn't reported for faults it came with.
-- Map: a second household moving in to a shared lot is listed, and a lot's story leaves out what happened to a Sim before they lived there.
+Everything waiting here went out in 8.54 to 8.54 (23 Dec 2026).
 
 ## Tested on the Legacy copy, 22 Dec 2026, fourth and fifth sittings (out in 8.47)
 
