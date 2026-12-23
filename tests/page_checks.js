@@ -6227,6 +6227,9 @@
       } finally { await closeAll(); }
     });
 
+    // (stage 4) the checks for wrong figures and wrong answers, in a file of their own
+    await window.figureChecks({check, ok, eq, until, sleep, settle, q, qa, closeAll, key});
+
     // Last, because it replaces the page: what the page does after "Updated, restarting" or "The tracker is closed".
     await check("audit M3: nothing errors once the page has been replaced (closed or updated)", async () => {
       openPanel({kind: "settings"});

@@ -15,6 +15,17 @@ function closeFamily(guid) {
   fam.delete(guid);
   return fam;
 }
+/* Too closely related for the game: family in a straight line, brothers and sisters, aunts, uncles, nieces, nephews and
+   first cousins. Those are the ties the game itself marks as family between two Sims (each pair in seven real
+   neighbourhoods, 23 Dec 2026); it marks nothing for a great-aunt or a second cousin, step-family or in-laws. */
+function tooRelated(a, b) {
+  const sims = simsByGuid(), up = x => { const d = new Map([[x.guid, 0]]); let gen = [x.guid];
+    for (let i = 1; i <= 6 && gen.length; i++) { gen = gen.flatMap(g => sims.get(g)?.tree?.parents || []).filter(g => !d.has(g)); gen.forEach(g => d.set(g, i)); }
+    return d; };
+  const ua = up(a), ub = up(b);
+  return ua.has(b.guid) || ub.has(a.guid) || (a.tree?.siblings || []).includes(b.guid) || (b.tree?.siblings || []).includes(a.guid)
+    || [...ua].some(([g, d]) => d <= 2 && ub.has(g) && ub.get(g) <= 2);
+}
 /* "Are they related?": what b is to a, from the family tree ("first cousin", "half-brother", "aunt",
    "step-mother", "sister-in-law"...), or "" if the tree shows no tie. Blood ties are found through the nearest
    shared ancestor (up to 6 generations back); then marriage ties (step- and in-law). */
@@ -314,10 +325,11 @@ function facePartsHtml(a, b) {
 /* Can these two have a baby by the game's rules, children they already have, their relationship and household room. */
 function babyCan(a, b) {
   const female = [a, b].find(x => x.gender === "Female"), male = [a, b].find(x => x.gender === "Male");
-  if (!female || !male) return {k: "no", short: "Can adopt, not try for a baby", text: "Two women or two men can't try for a baby in the game, but they can adopt (call the adoption service)."};
   if ([a, b].some(x => ["Baby", "Toddler", "Child"].includes(x.age))) return {k: "no", short: "Too young for a baby", text: "Not yet: they're too young."};
   if ([a, b].some(x => x.age === "Teen")) return {k: "no", short: "Too young for a baby", text: "Not yet: teens can't try for a baby."};
-  if (female.age === "Young Adult" || male.age === "Young Adult") return {k: "no", short: "Not while at university", text: "Not yet: young adults at university can't try for a baby. They can once they're adults."};
+  if ([a, b].some(x => x.age === "Young Adult")) return {k: "no", short: "Not while at university", text: "Not yet: young adults at university can't try for a baby. They can once they're adults."};
+  if (!female || !male) return {k: "no", short: "Can adopt, not try for a baby", text: "Two women or two men can't try for a baby in the game, but they can adopt (call the adoption service)."};
+  if (tooRelated(a, b)) return {k: "no", short: "Close relatives", text: "No: they're close relatives, and the game doesn't allow romance between them."};
   if (female.age === "Elder") return {k: "no", short: "Too old for a baby", text: `No: ${esc(female.first)} is an elder, and elder women can't have babies.`};
   return {k: "yes", short: "Can try for a baby", text: `Yes: ${esc(female.first)} could have a baby with ${esc(male.first)} (“Try for Baby”).`};
 }
@@ -331,7 +343,7 @@ function babyStatusHtml(a, b) {
   for (const x of [a, b].filter(x => x.playable && x.family_id != null)) {
     const f = famById(x.family_id);
     if (!f || chips.some(c => c.includes(`data-fam="${x.family_id}"`))) continue;
-    const n = f.members.map(g => sims.get(g)).filter(m => m && !m.dead && !m.gone).length;
+    const n = f.members.map(g => sims.get(g)).filter(m => m && !m.dead && !m.gone).length + petsOf(f).length;   // (109: pets count, as below)
     chips.push(`<span class="bchip${n >= 8 ? " no" : ""}" data-fam="${x.family_id}">${esc(f.name)}: ${n >= 8 ? "full" : `room for ${8 - n}`}</span>`);
   }
   return `<div class="baby-status">${chips.join("")}</div>`;
@@ -523,7 +535,7 @@ function renderBabyPanel() {
   if (A && B && A.guid !== B.guid) {
     const kin = closeFamily(A.guid).has(B.guid);
     const looks = A.genes?.hair && B.genes?.hair ? odds(A, B, "hair").length * odds(A, B, "eyes").length : 0;
-    const ch = babyChances(A, B), men = A.gender === "Male" && B.gender === "Male";
+    const ch = babyChances(A, B), men = [A, B].every(x => x.gender === "Male" && ["Adult", "Elder"].includes(x.age));   // (224: not with a child or a teen)
     const pairKey = [A.guid, B.guid].sort().join();
     // (Part 7) their children in 3D, straight under the pair (made on a click, or by themselves once asked for
     // before: f3dAutoOn). First-Born mode (its tick box

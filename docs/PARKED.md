@@ -9,7 +9,9 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.53 to 8.53 (23 Dec 2026).
+Everything up to 8.53 (23 Dec 2026) is out. Waiting for the next one:
+
+- Babies: close relatives and children are no longer told they can have a baby or offered an alien pregnancy, and the room in a household counts its pets.
 
 ## Tested on the Legacy copy, 22 Dec 2026, fourth and fifth sittings (out in 8.47)
 
