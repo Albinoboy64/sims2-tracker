@@ -22,6 +22,7 @@ import time
 
 import notices
 import rotimport
+import dataopen
 import safefile
 from pictures import PictureStore
 
@@ -562,6 +563,10 @@ class Store:
                 pass
             return None
         olds = sorted(f for f in os.listdir(folder) if re.fullmatch(r"tracker-\d{4}-\d{2}-\d{2}\.db", f))
+        # (305) a copy of a tracker with no neighbourhoods never pushes out copies that have some
+        if not dataopen.has_hoods(dest) and any(dataopen.has_hoods(os.path.join(folder, f)) for f in olds):
+            log.warning("The tracker has no neighbourhoods now, so the older daily copies were all left as they are")
+            return dest
         for f in set(olds) - set(keep_copies(olds, keep)):
             try:
                 os.remove(os.path.join(folder, f))

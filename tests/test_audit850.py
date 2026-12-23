@@ -113,5 +113,58 @@ class CloseAfterALongRead(TempCase):
         self.assertEqual((stops, app.quitting), ([1], True))
 
 
+class EmptyData(TempCase):
+    """305: an empty tracker.db was opened as a new one without a word, and its daily copies pushed the good ones out."""
+
+    def setUp(self):
+        super().setUp()
+        self.path = os.path.join(self.tmp, "own", "tracker.db")
+        self.copies = os.path.join(self.tmp, "own", "backups")
+        os.makedirs(self.copies)
+
+    def open(self):
+        s = dataopen.open_store(self.path, self.copies, db.Store)
+        self.addCleanup(s.conn.close)
+        return s
+
+    def good_copy(self, name):
+        s = db.Store(os.path.join(self.copies, name))
+        s.ingest({"id": "1~N001", "stamp": 1.0, "name": "Pleasantview", "families": [], "sims": [], "rels": []})
+        s.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        s.conn.close()
+
+    def test_a_good_daily_copy_takes_an_empty_files_place(self):
+        self.good_copy("tracker-2026-12-20.db")
+        open(self.path, "wb").close()
+        s = self.open()
+        self.assertEqual(s.hood_summary("1~N001")["name"], "Pleasantview")
+        self.assertEqual(s.setting("data_put_back")["from"], "2026-12-20")
+
+    def test_an_empty_file_without_copies_is_a_first_start(self):
+        open(self.path, "wb").close()
+        self.assertIsNone(self.open().setting("data_put_back"))
+
+    def test_copies_of_nothing_never_push_out_good_ones(self):
+        good = [f"tracker-2026-11-{d:02d}.db" for d in range(1, 9)]
+        for n in good:
+            self.good_copy(n)
+        s = db.Store(self.path)
+        self.addCleanup(s.conn.close)
+        s.backup(self.copies)
+        self.assertTrue(set(good) <= set(os.listdir(self.copies)), sorted(os.listdir(self.copies)))
+
+    def test_only_the_newest_damaged_files_are_kept(self):
+        """311: each is as big as the tracker's data, and none was ever removed."""
+        own = os.path.dirname(self.path)
+        for d in ("01", "02", "03"):
+            open(os.path.join(own, f"tracker-damaged-2026-11-{d}-101010.db"), "wb").close()
+        self.good_copy("tracker-2026-12-20.db")
+        with open(self.path, "wb") as f:
+            f.write(b"\1" * 9000)
+        note = self.open().setting("data_put_back")
+        self.assertEqual(sorted(n for n in os.listdir(own) if "damaged" in n),
+                         ["tracker-damaged-2026-11-03-101010.db", note["kept"]])
+
+
 if __name__ == "__main__":
     unittest.main()

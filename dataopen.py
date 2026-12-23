@@ -47,6 +47,35 @@ def good(path):
             conn.close()
 
 
+def holds_nothing(path):
+    """(305) Whether the database is there but was never set up, or was wiped: no tables at all, so no neighbourhood was
+    ever read into it. SQLite opens such a file (0 bytes is a valid empty database) and the tracker started with nothing."""
+    if not os.path.isfile(path):
+        return False
+    conn = None
+    try:
+        conn = sqlite3.connect(path, timeout=5)   # (with its -wal, where a database's first tables can still be)
+        return conn.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone() is None
+    except sqlite3.Error:
+        return False   # (damaged or locked: found out as it's opened)
+    finally:
+        if conn is not None:
+            conn.close()
+
+
+def has_hoods(path):
+    """Whether a database has a neighbourhood in it."""
+    conn = None
+    try:
+        conn = sqlite3.connect(path, timeout=5)
+        return conn.execute("SELECT 1 FROM hoods LIMIT 1").fetchone() is not None
+    except sqlite3.Error:
+        return False
+    finally:
+        if conn is not None:
+            conn.close()
+
+
 def newest_good(folder):
     """(date, path) of the newest daily copy that can be used, or None."""
     try:
@@ -70,6 +99,23 @@ def _aside(path):
     return os.path.basename(stem)
 
 
+KEPT_ASIDE = 2   # damaged databases kept, newest first
+
+
+def _tidy_aside(folder):
+    """(311) Only the newest damaged databases are kept: each is as big as the tracker's data, and they were never removed."""
+    try:
+        old = sorted(n for n in os.listdir(folder) if re.fullmatch(r"tracker-damaged-\d{4}-\d{2}-\d{2}-\d{6}\.db", n))[:-KEPT_ASIDE]
+    except OSError:
+        return
+    for n in old:
+        for end in ("", "-wal", "-shm"):
+            try:
+                os.remove(os.path.join(folder, n + end))
+            except OSError:
+                pass   # (not there, or held: tried again the next time)
+
+
 def _finish(path):
     """Give a checked copy the database's name, whatever is left of the old one having been set aside."""
     kept = _aside(path)
@@ -81,13 +127,17 @@ def open_store(path, copies, make):
     """make(path) (db.Store), after putting the newest good copy in a damaged database's place if it comes to that."""
     if os.path.exists(path + READY) and not os.path.exists(path):   # a crash between the two renames
         _finish(path)
-    try:
-        return make(path)
-    except sqlite3.DatabaseError as e:
-        if not is_damage(e):
-            raise
-        log.error("The tracker's data can't be read (%s)", e)
-    found = newest_good(copies)
+    empty = holds_nothing(path) and newest_good(copies)
+    if empty:   # (with no copy it's a new tracker's first start, and goes on as one)
+        log.error("The tracker's data is empty")
+    else:
+        try:
+            return make(path)
+        except sqlite3.DatabaseError as e:
+            if not is_damage(e):
+                raise
+            log.error("The tracker's data can't be read (%s)", e)
+    found = empty or newest_good(copies)
     if not found:
         raise Damaged("the tracker's data is damaged and there's no good daily copy to use")
     date, copy = found
@@ -97,7 +147,8 @@ def open_store(path, copies, make):
         os.fsync(f.fileno())
     os.replace(tmp, path + READY)
     kept = _finish(path)
-    log.error("Using the daily copy of %s instead; the damaged file is kept as %s", date, kept)
+    log.error("Using the daily copy of %s instead; the file that was there is kept as %s", date, kept)
+    _tidy_aside(os.path.dirname(path))
     store = make(path)
     store.set_setting("data_put_back", {"from": date, "kept": kept, "at": time.time()})
     return store
