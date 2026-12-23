@@ -2317,6 +2317,27 @@
         ok(px()[0] < 200, "Ctrl+Z took the stroke off straight away");
       });
     });
+    await check("plan 276: in Make for the game, Ctrl+Z undoes a stroke wherever the keyboard is", async () => {
+      await k37Maker("walls", k37Item, k37Wall(), async M => {
+        await k37Wallpaper();
+        q("#mkPaint").click();
+        await until(() => M.paintOn && !q("#mkFlat").hidden, "the picture to paint on");
+        const cv = q("#mkFlat"), r = cv.getBoundingClientRect();
+        const pe = (type, fx) => cv.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, button: 0, pointerId: 1, clientX: r.left + fx * r.width, clientY: r.top + r.height / 2}));
+        const stroke = () => { pe("pointerdown", 0.3); pe("pointermove", 0.7); pe("pointerup", 0.7); };
+        const undoKey = () => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: "z", ctrlKey: true, bubbles: true, cancelable: true}));
+        const n = M.undo.length;
+        document.activeElement.blur();
+        stroke(); eq(M.undo.length, n + 1, "a stroke");
+        eq(document.activeElement?.id, "mkFlat", "the keyboard, after painting");
+        undoKey(); eq([M.undo.length, !!M.recipes[0].paint], [n, false], "Ctrl+Z straight after the stroke");
+        stroke(); document.activeElement.blur(); eq(document.activeElement, document.body, "nothing has the keyboard");
+        undoKey(); eq([M.undo.length, !!M.recipes[0].paint], [n, false], "Ctrl+Z with nothing in particular chosen");
+        const box = Object.assign(document.createElement("input"), {type: "text"}); M.box.append(box);
+        stroke(); box.focus(); undoKey(); eq(M.undo.length, n + 1, "in a box, Ctrl+Z is the typing's");
+        box.remove();
+      });
+    });
     await check("Undo: the same number of steps in every Studio tool, and a painting kept for it costs only what changed", async () => {
       eq(Studio.UNDO, 200, "steps");
       const src = async f => (await fetch("/studio/" + f)).text();

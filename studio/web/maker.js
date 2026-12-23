@@ -446,7 +446,7 @@
     if (!body.querySelector(".mk-edit")) {
       body.innerHTML = `<div class="mk-edit"><aside class="mk-tools" id="mkTools"></aside>`
         + `<div class="mk-stage" id="mkStage"><canvas id="mkCv" tabindex="0" aria-label="The thing you're making, in 3D. Drag to turn and tilt it, scroll to zoom."></canvas>`
-        + `<canvas id="mkFlat" hidden aria-label="Its picture, to paint on"></canvas>`
+        + `<canvas id="mkFlat" tabindex="-1" hidden aria-label="Its picture, to paint on"></canvas>`
         + `<div class="mk-float mk-views" id="mkViews"></div><div class="mk-float mk-ages" id="mkAges"></div>`
         + `<p class="mk-hintbar" id="mkHint"></p><div class="mk-wait" id="mkWait" hidden></div></div>`
         + `<aside class="sc-right mk-right" id="mkRight"></aside></div>`;
@@ -773,6 +773,7 @@
     const at = e => { const b = flatCv.getBoundingClientRect(); return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height]; };
     flatCv.addEventListener("pointerdown", e => {
       if (e.button !== 0) return;   // (8.37: the left button only; the right one opens the menu)
+      flatCv.focus({preventScroll: true});   // (plan 276: so Ctrl+Z reaches Make for the game)
       const r = M.recipes[M.at];
       if (r.keep) return kept();
       if (M.placing && r.picture?.img) {   // (8.37, item 49: drag the picture into place)
@@ -1006,9 +1007,17 @@
         else Studio.escClose(e, box.querySelector("#mkClose"), "Make for the game");
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[zy]$/i.test(e.key) && !e.target.matches?.(WORDS)) { e.preventDefault(); step(e.key.toLowerCase() === "z" && !e.shiftKey); }
+      undoKeys(e);
     });
   }
+  function undoKeys(e) {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[zy]$/i.test(e.key) && !e.target.matches?.(WORDS)) { e.preventDefault(); step(e.key.toLowerCase() === "z" && !e.shiftKey); }
+  }
+  // (plan 276) nothing has the keyboard (a button drawn again, a click between things): Undo and Redo are still the maker's
+  const outsideKeys = e => {
+    if (!M.open || !M.plan || document.querySelector("dialog:modal") || e.target !== document.body && e.target !== document.documentElement) return;
+    undoKeys(e);
+  };
   // the colour of a photo at a point: the middle of the 7 by 7 pixels round it, as light-weighted average
   function colourAt(g, x, y, w, h) {
     const x0 = Math.max(0, x - 3), y0 = Math.max(0, y - 3), x1 = Math.min(w, x + 4), y1 = Math.min(h, y + 4);
@@ -1862,6 +1871,7 @@
     draw();
     M.box.querySelector("#mkClose").focus();
     addEventListener("resize", onResize);
+    document.addEventListener("keydown", outsideKeys, true);
     M.drafts = null; M.draftId = null; M.draftSig = ""; draftSaid = false;
     clearInterval(M.draftTick); M.draftTick = setInterval(draftTick, 1500);
     if (opts.start?.kind && opts.start.key) {   // (from Scene: a photo Sim's hairstyle or clothes, in the photo's colour)
@@ -1912,6 +1922,7 @@
     M.view?.close?.(); M.view = null; M.stage = null;
     for (const id of [...F3D_TEX.keys()]) if (/^mk\d+-/.test(id)) F3D_TEX.delete(id);
     removeEventListener("resize", onResize);
+    document.removeEventListener("keydown", outsideKeys, true);
     M.box?.remove(); M.box = null;
     if (M.returnTo?.isConnected) M.returnTo.focus();
   }

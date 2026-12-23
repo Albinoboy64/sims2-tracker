@@ -756,9 +756,9 @@
   // a key pressed with the focus outside Scene (on the page behind, or nowhere): handled as Scene's, never the page's
   const outside = e => {
     if (!S.open || $("#studioScene")?.contains(e.target) || e.target.closest?.("#toast, #studioMaker, #studioLots, #studioVideos, #ask")) return;   // (Make for the game and the Lot maker, over Scene, have their own keys)
-    if ($("#studioLots")) return;   // (8.37: with the Lot maker open over Scene, a key with the keyboard nowhere is the Lot maker's)
+    if ($("#studioLots, #studioMaker")) return;   // (8.37: with the Lot maker open over Scene, a key with the keyboard nowhere is the Lot maker's; plan 276: and Make for the game's)
     e.stopPropagation();
-    if ($("#studioMaker, #studioVideos:not([hidden])")) return;   // (8.40: nor does Scene hear one from behind them)
+    if ($("#studioVideos:not([hidden])")) return;   // (8.40: nor does Scene hear one from behind them)
     if (e.key === "Tab") { e.preventDefault(); $("#scCv")?.focus(); return; }
     keys(e);
   };
