@@ -3799,6 +3799,25 @@
       } finally { box.style.maxHeight = pad; box.style.maxWidth = ""; [box.scrollTop, box.scrollLeft] = was; }
     });
 
+    await check("plan 207: the suggested columns turn every extra group off, and Undo brings them back", async () => {
+      await closeAll();
+      const sws = colGroups().map(g => g[1]).filter(Boolean), before = sws.map(id => q("#" + id).checked), hide = store.get("colHide", []);
+      const heads = () => qa("#grid thead th").map(x => x.dataset.col), tick = (id, v) => { q("#" + id).checked = v; q("#" + id).dispatchEvent(new Event("change", {bubbles: true})); };
+      try {
+        sws.forEach(id => tick(id, false)); store.set("colHide", COL_SUGGEST_HIDE); render(); await sleep(30);
+        const want = heads();
+        sws.forEach(id => tick(id, true)); await sleep(30);
+        const many = heads();
+        ok(many.length > want.length + 10, "the extra groups are on: " + many.length);
+        q("#colSuggest").click(); await sleep(30);
+        eq(heads(), want, "the columns shown");
+        eq(sws.map(id => store.get(id)), sws.map(() => false), "kept that way");
+        (await until(() => qa("#toast .toast").reverse().find(x => /suggested columns/.test(x.textContent))?.querySelector(".toast-act"), "Undo")).click();
+        await until(() => heads().length === many.length, "Undo to bring them back");
+        eq(heads(), many, "every column back");
+      } finally { sws.forEach((id, i) => tick(id, before[i])); store.set("colHide", hide); showDot(); render(); qa("#toast .toast-x").forEach(x => x.click()); }
+    });
+
     await check("plan 119: an error card's reason keeps its own question mark", async () => {
       const card = why => { const d = document.createElement("div"); d.innerHTML = errorCard("Couldn't list your versions", new Error(why), () => {}); return d.querySelector("p").textContent; };
       eq(card("The tracker isn't answering. Is it still open?"), "The tracker isn't answering. Is it still open?", "a question");

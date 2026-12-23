@@ -83,10 +83,15 @@ $("#colMenu").addEventListener("change", e => {
   } else if (e.target.id?.startsWith("show")) colMenuDraw();
 });
 function colSuggest() {
-  const was = store.get("colHide", []), wasAsp = $("#showAsp").checked;
-  store.set("colHide", COL_SUGGEST_HIDE); $("#showAsp").checked = false; store.set("showAsp", false);
-  showDot(); render(); if ($("#colMenu").open) colMenuDraw();
-  undoToast("Using the suggested columns", () => { store.set("colHide", was); $("#showAsp").checked = wasAsp; store.set("showAsp", wasAsp); showDot(); render(); if ($("#colMenu").open) colMenuDraw(); });
+  // (plan 207) every extra group of columns goes off, not only Reward points; who's listed and the order stay
+  const was = store.get("colHide", []), on = colGroups().map(g => g[1]).filter(sw => sw && $("#" + sw).checked);
+  const put = (hide, tick) => {
+    store.set("colHide", hide);
+    for (const sw of on) { $("#" + sw).checked = tick; store.set(sw, tick); }
+    showDot(); render(); if ($("#colMenu").open) colMenuDraw();
+  };
+  put(COL_SUGGEST_HIDE, false);
+  undoToast("Using the suggested columns", () => put(was, true));
 }
 $("#colSuggest").onclick = colSuggest;
 /* (8.37, item 13) Copies from before 6.85 kept every column, so on a small screen the table needs a sideways scroll.
