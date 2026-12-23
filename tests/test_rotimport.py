@@ -447,6 +447,28 @@ class RoundFindServerTests(TempCase):
         self.assertEqual([(x["n"], x["where"]) for x in got["found"]], [(9, "the Pleasant household's story")])
         self.assertEqual(self.req({"source": "elsewhere"})[0], 400)
 
+    @unittest.skipUnless(os.name == "nt", "Windows' own file window")
+    def through_the_real_picker(self, path):
+        """(plan 201) pick_file itself, with only Windows' last call stood in for: since 6.40 it failed before that call,
+        and every test swapped the whole picker, so none saw it."""
+        import ctypes
+        from unittest import mock
+        real, seen = ctypes.WinDLL, []
+
+        def choose(ofn):   # (as Windows does: writes the name into the buffer it was given)
+            o = ofn._obj
+            seen.append((o.lpstrTitle, o.lpstrFilter, o.nMaxFile))
+            ctypes.memmove(ctypes.cast(ctypes.byref(o, type(o).lpstrFile.offset), ctypes.POINTER(ctypes.c_void_p))[0],
+                           ctypes.create_unicode_buffer(path), (len(path) + 1) * ctypes.sizeof(ctypes.c_wchar))
+            return 1
+        comdlg = type("comdlg32", (), {"GetOpenFileNameW": staticmethod(choose)})
+        picker = next(f for mod, name, f in self._real_openers if name == "pick_file")
+        with mock.patch.object(ctypes, "WinDLL", lambda name, *a, **k: comdlg if name == "comdlg32" else real(name, *a, **k)), \
+                mock.patch.object(server, "pick_file", picker):
+            code, got = self.req({"source": "sheet"})
+        self.assertEqual((code, got.get("file"), got.get("round")), (200, "My rotation.csv", 21), got)
+        self.assertEqual(seen, [("Choose your rotation spreadsheet", "Spreadsheets (*.xlsx, *.csv)", 1024)])
+
     def test_a_spreadsheet_chosen_in_windows_own_picker(self):
         self.assertEqual(self.req({"source": "sheet"}), (200, {"cancelled": True}))
         self.assertEqual(self.opened, ["pick_file"], "only Windows' own picker chooses the file")
@@ -459,6 +481,7 @@ class RoundFindServerTests(TempCase):
         self.assertEqual((code, got["file"], got["round"], got["order"]), (200, "My rotation.csv", 21, [4, 2]))
         self.assertEqual(got["missing"], ["Broke", "Pleasant"])
         self.assertIsNone(self.store.hood_prefs(self.home).get("round_set"), "nothing changes until the page says so")
+        self.through_the_real_picker(path)
         with open(path, "wb") as f:
             f.write(b"PK\x03\x04 damaged")
         code, got = self.req({"source": "sheet"})

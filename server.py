@@ -1689,9 +1689,11 @@ def pick_file(title="Choose the update you downloaded (a .package, .zip, .rar or
                         ("dwReserved", wintypes.DWORD), ("FlagsEx", wintypes.DWORD)]
         comdlg, user32 = ctypes.WinDLL("comdlg32"), ctypes.WinDLL("user32")
         user32.GetForegroundWindow.restype = wintypes.HWND
+        comdlg.GetOpenFileNameW.argtypes, comdlg.GetOpenFileNameW.restype = [ctypes.POINTER(OPENFILENAMEW)], wintypes.BOOL
         buf = ctypes.create_unicode_buffer(1024)
         start = discovery.windows_downloads()   # (moved or not: the one lookup Studio uses too)
-        ofn = OPENFILENAMEW(ctypes.sizeof(OPENFILENAMEW), user32.GetForegroundWindow(), None, filt, None, 0, 1, buf, 1024,
+        ofn = OPENFILENAMEW(ctypes.sizeof(OPENFILENAMEW), user32.GetForegroundWindow(), None, filt, None, 0, 1,
+                            ctypes.cast(buf, wintypes.LPWSTR), 1024,   # (plan 201: a buffer itself is refused here)
                             None, 0, start if os.path.isdir(start) else None, title, 0x00001000 | 0x00000800 | 0x00080000 | 0x00000008,
                             0, 0, None, 0, None, None, None, 0, 0)   # file must exist, path must exist, Explorer style, keep folder
         return buf.value if comdlg.GetOpenFileNameW(ctypes.byref(ofn)) and buf.value else None
