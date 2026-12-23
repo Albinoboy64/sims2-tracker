@@ -429,17 +429,17 @@ BAR_LEAST = {"Baby": 2, "Toddler": 3, "Child": 7, "Teen": 14, "Adult": 28, "Elde
 
 
 def sim_days(d, ver):
-    """A Sim's whole age in Sim days, or None when the save's numbers can't be trusted. Each stage lasts its bar plus
-    one day (the countdown runs from the bar's length to -1), so the days lived are the earlier stages' bars, one day
-    more for each of those stages, and the days so far in this one (bar - days left). Pets, young adults (they age by
-    semesters) and any Sim whose numbers are out of range give None."""
+    """A Sim's whole age in Sim days as the game says it ("Is 54 days old" on the age bar), or None when the save's
+    numbers can't be trusted: the earlier stages' bars and the days so far in this one (bar - days left). (323) The
+    game doesn't count the extra day each stage really lasts, so it isn't added here either. Pets, young adults (they
+    age by semesters) and any Sim whose numbers are out of range give None."""
     stage = life_stage(d, ver)
     if stage not in DAYS_BEFORE or species(d, ver) or len(d) < O_AGE_BAR + 2:
         return None
     left, bar = age_countdown(d, ver)
     if _s16(d, O_DAYS_BEFORE) != DAYS_BEFORE[stage] or not bar or bar < BAR_LEAST[stage] or not -1 <= left <= bar:
         return None
-    return DAYS_BEFORE[stage] + AGE_BAR_STAGES.index(stage) + bar - left
+    return DAYS_BEFORE[stage] + bar - left
 # The aspiration meter as of the save (person data 160, -100 to 100; the Live link reads the same slot while playing).
 # Its levels are the game's "Aspiration - Get Level" (research note G2); the page names them with Live's own words.
 O_ASP_METER = 0x14C

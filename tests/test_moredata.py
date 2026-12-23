@@ -61,13 +61,15 @@ class OwnerChoicesPart9(unittest.TestCase):
 
     def test_age_in_sim_days(self):
         self.assertEqual(self.days("Baby", 0, 2, 2), 0, "a newborn")
-        self.assertEqual(self.days("Baby", 0, -1, 2), 3, "a baby due to grow up has lived 3 days")
-        self.assertEqual(self.days("Toddler", 2, 3, 3), 3, "and goes on from 3 as a toddler, not back to 2")
-        self.assertEqual(self.days("Child", 5, 7, 7), 3 + 4)
-        self.assertEqual(self.days("Teen", 12, 7, 14), 3 + 4 + 8 + 7)
-        self.assertEqual(self.days("Adult", 26, 2, 28), 3 + 4 + 8 + 15 + 26)
-        self.assertEqual(self.days("Elder", 54, 0, 20), 3 + 4 + 8 + 15 + 29 + 20)
-        self.assertEqual(self.days("Adult", 26, 30, 31), 3 + 4 + 8 + 15 + 1, "an elixir raised the bar to match")
+        # (323, 23 Dec 2026) as the game's own age bar says it: an elder with 14 of 14 days left "Is 54 days old", and 55
+        # the day after. No extra day for each stage gone by, which made the tracker say 59.
+        self.assertEqual(self.days("Elder", 54, 14, 14), 54)
+        self.assertEqual(self.days("Elder", 54, 13, 14), 55)
+        self.assertEqual(self.days("Toddler", 2, 3, 3), 2)
+        self.assertEqual(self.days("Child", 5, 7, 7), 5)
+        self.assertEqual(self.days("Teen", 12, 7, 14), 12 + 7)
+        self.assertEqual(self.days("Adult", 26, 2, 28), 26 + 26)
+        self.assertEqual(self.days("Adult", 26, 30, 31), 26 + 1, "an elixir raised the bar to match")
 
     def test_untrusted_ages_show_nothing(self):
         self.assertIsNone(self.days("Adult", 0, 20, 28), "0 days before: the game never set it")
@@ -96,7 +98,7 @@ class OwnerChoicesPart9(unittest.TestCase):
         vamp = S._extra_fields(sdsc("Adult", life=0xC), 0x36, 0, None)
         self.assertNotIn("perm_platinum", vamp, "0x4 and 0x8 are a vampire's, not permanent platinum")
         self.assertEqual(S.life_states(sdsc("Adult", life=0x2)), [], "permanent platinum isn't a life state")
-        self.assertEqual(S._extra_fields(sdsc("Adult", x0C4=("<h", 26), x0C2=("<h", 8), x144=("<H", 28)), 0x36, 0, None)["sim_days"], 50)
+        self.assertEqual(S._extra_fields(sdsc("Adult", x0C4=("<h", 26), x0C2=("<h", 8), x144=("<H", 28)), 0x36, 0, None)["sim_days"], 46)
 
 
 class Inventory(unittest.TestCase):

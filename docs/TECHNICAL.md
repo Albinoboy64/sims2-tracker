@@ -192,8 +192,9 @@ How the save files are read, how the app is built and what was checked in the ga
   (`1 << (flag - 1)` in its expression code), so not 0x4, which only the 4 vampires hold (with 0x8); read from the
   Legacy objects.package on 12 Dec 2026, not yet seen in a save. Person data 92 (SDSC 0xC4) is the days in earlier
   stages, set by the game's "Sub - Set Days in Previous Ages" (BHAV 0x1036) to the earlier stages' bar lengths (a
-  toddler 2, child 5, teen 12, adult 26, elder 54); with one more day for each of those stages and the bar less the
-  countdown that gives the whole age in Sim days. In the Legacy copies 1,874 of 2,364 Sims who age by days hold the
+  toddler 2, child 5, teen 12, adult 26, elder 54); with the bar less the countdown
+  that gives the whole age in Sim days, as the game's own age bar says it (23 Dec 2026, Legacy: an elder with 14 days
+  left "Is 54 days old", 55 the day after; the extra day each stage really lasts isn't counted, as 8.52 and earlier did). In the Legacy copies 1,874 of 2,364 Sims who age by days hold the
   game's sum; the rest (0 for many premade Sims, −100 to −190 for Strangetown's) show no age.
   Lifetime happiness (Free Time and later) is at 0x1BC (person data 216, 0 to
   30,000), the Aspiration Benefit Points it has unlocked at 0x1BE (the most reached, never
