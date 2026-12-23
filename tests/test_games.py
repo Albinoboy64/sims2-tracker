@@ -173,7 +173,7 @@ class Games(TempCase):
         os.makedirs(os.path.join(self.tmp, "nothing here"))
         code, body = post({"action": "add", "dialog": True})
         self.assertEqual(code, 400)
-        self.assertTrue(body["error"].startswith("Couldn't add this folder:") and body["error"].endswith("Try again."))
+        self.assertTrue(body["error"].startswith("Couldn't add this folder:") and body["error"].endswith("Choose the folder The Sims 2 is installed in."))
         self.opened.clear()   # the stand-in picker above was this test's own
 
     def test_a_missing_added_folder_is_kept_and_shown_not_found(self):

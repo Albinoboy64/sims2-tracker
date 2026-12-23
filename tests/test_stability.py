@@ -962,7 +962,7 @@ class Route(unittest.TestCase):
         self.assertEqual(last["known"], "broken_mesh")
         r = self.call("POST", "/api/report", {"action": "preview", "summary": "x", "instance": self.case.inst,
                                               "crash": last["file"]})[1]["report"]
-        self.assertIn("Likely: it may have come from a file that arrived in Downloads", r["crash"])
+        self.assertIn("Possible cause: a file added to Downloads", r["crash"])
         self.assertNotIn("Broken hair", r["crash"])
 
     def test_memory_in_use_while_the_game_runs(self):

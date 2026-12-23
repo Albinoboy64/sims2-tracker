@@ -836,7 +836,7 @@
     if (r.roof) L.roofs = r.roofs.map(q => [...q, r.roof, r.storeys - 1]);
     L.level = 0; L.sup = null; L.check = null;
     if (!L.name) L.name = (b.name || "").replace(/[^ -~]/g, "").trim().slice(0, 40);
-    if (!L.desc) L.desc = "Outline from OpenStreetMap: © OpenStreetMap contributors, ODbL.";
+    if (!L.desc) L.desc = "Outline from OpenStreetMap: (c) OpenStreetMap contributors, ODbL.";
     B.madeAt = JSON.stringify(planNow());
     L.hist.length = Math.min(L.hist.length, h0);
     if (built0 && built0 !== save()) { L.hist.push(built0); L.fut = []; }

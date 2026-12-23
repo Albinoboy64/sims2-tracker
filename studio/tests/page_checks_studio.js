@@ -3055,7 +3055,7 @@
         const names = () => qa("#studioLots [data-lm-level]").map(b => b.textContent), storey = n => qa("#studioLots [data-lm-level]").find(b => +b.dataset.lmLevel === n).click();
         eq(names(), ["Ground floor", "Upstairs"], "two to start with");
         for (const lev of [0, 1, 2, 3]) { storey(lev); tool("room"); drag([8.5, 4.5], [17.5, 13.5]); eq(L.up[lev].tiles.size, 100, "a floor on storey " + lev + ": " + note()); }
-        eq(names(), ["Ground floor", "Upstairs", "Second floor up", "Third floor up"], "each offered once there's one under it");
+        eq(names(), ["Ground floor", "Upstairs", "Second storey up", "Third storey up"], "each offered once there's one under it");
         for (const [lev, x] of [[0, 9.5], [1, 11.5], [2, 9.5]]) { storey(lev); tool("things"); await until(() => q("#lmThing"), "the things list"); L.thingDir = 0; click(x, 7.5); eq(L.things.length, lev + 1, "stairs up from " + lev + ": " + note()); }
         storey(3); tool("things"); await until(() => q("#lmThing"), "the things list"); click(14.5, 7.5); ok(/none over this one/.test(note()) && L.things.length === 3, "none from the top: " + note());
         eq(q("#lmWalk").textContent, "1 room has no door yet. Add doors with Things.", "stairs reach all three");
@@ -3808,7 +3808,7 @@
         q("#lmUndoStep").click();
         sent.length = 0;
         await StudioLots.scanFrom([new File(["{"], "broken.json"), new File(["{}"], "room.json")]);
-        eq([sent.length, q("#lmScanSay").textContent], [0, "Couldn't use the room scan: broken.json isn't a room scan saved as JSON. Try again."], "a broken one named, nothing sent");
+        eq([sent.length, q("#lmScanSay").textContent], [0, "Couldn't use the room scan: broken.json isn't a room scan saved as JSON. Choose another file."], "a broken one named, nothing sent");
         ok(q("#lmScanSay").classList.contains("sc-err") && q("#lmScanSay").getAttribute("role") === "alert", "(8.35) shown as an error, not a hint");
         // (Phase 6 extra) a lot from a friend's game: what this game hasn't got swapped or left off, and said
         const friends = {kind: "home", width: 30, depth: 30, name: "From Sam", description: "",
@@ -3897,7 +3897,7 @@
           await until(() => tourTarget(tour.steps[i]) || i === 0, `step ${i + 1} points at something`);
           seen.push([tour.steps[i].title, !!window.StudioLots?.state?.open]);
         }
-        eq(seen.map(([t]) => t), ["Ways to start", "Lots you're making", "In your lot bin", "Lot check and Lot history", "The guide", "From the Map"], "every step");
+        eq(seen.map(([t]) => t), ["Ways to start", "Lots you're making", "In your lot bin", "Check lots, and Lot history", "The guide", "From the Map"], "every step");
         eq(seen.map(([, o]) => o), [true, true, true, true, true, false], "the Lot maker open for its steps, closed for the Map's");
         q("#tourNext").click();
         await until(() => !q("#tourCard"), "Finish ends it");

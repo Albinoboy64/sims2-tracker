@@ -485,7 +485,7 @@ class RoundFindServerTests(TempCase):
         with open(path, "wb") as f:
             f.write(b"PK\x03\x04 damaged")
         code, got = self.req({"source": "sheet"})
-        self.assertEqual(got["error"], "Couldn't read My rotation.csv: it isn't a spreadsheet Excel can open. Try again.")
+        self.assertEqual(got["error"], "Couldn't read My rotation.csv: it isn't a spreadsheet Excel can open.")
 
 
 if __name__ == "__main__":
