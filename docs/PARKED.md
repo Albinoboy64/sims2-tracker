@@ -9,19 +9,7 @@ Last checked: 23 December 2026, after 8.48.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.49 (23 Dec 2026).
-
-- The table can sort everyone together: All Sims in one list, in a heading's ⋯ menu or under Who's listed. Views remember it.
-- What's new shows what came since you last updated, with every earlier version behind a button. The page is smaller for it.
-- Studio's window opens without the tracker's table behind it, and asks the tracker for much less while it's open.
-- Undo goes back 200 steps in every Studio tool. It was 30 in Make for the game and 100 in Videos.
-- Clearer names, one for each thing. Find anything (Ctrl+K) still finds the old ones.
-- The Timeline has a Play sessions tab, which was Rotation's Play log, and a Sim's or household's History tab is now their Timeline.
-- Changes to your game is now Tracker's changes.
-- The Graveyard has its own button under Family & love, and Guides is now Careers & Iconic Sims.
-- Rotation's Settings tab is now Rounds and turns, and the one in Versions & backups is Automatic backups.
-- The pictures beside names are called Portraits, so Faces is only the 3D tool.
-- Backups, versions and daily data copies each have one name throughout. Copies of your mod list are now Saved mod lists, and Copies of the game are Installed games.
+Everything waiting here went out in 7.84 to 8.50 (23 Dec 2026).
 
 ## Tested on the Legacy copy, 22 Dec 2026, fourth and fifth sittings (out in 8.47)
 

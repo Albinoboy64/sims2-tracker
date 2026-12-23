@@ -2,6 +2,18 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.50", ["The table can sort everyone together: All Sims in one list, in a heading's ⋯ menu or under Who's listed. Views remember it.",
+            "What's new shows what came since you last updated, with every earlier version behind a button. The page is smaller for it.",
+            "Studio's window opens without the tracker's table behind it, and asks the tracker for much less while it's open.",
+            "Undo goes back 200 steps in every Studio tool. It was 30 in Make for the game and 100 in Videos.",
+            "Clearer names, one for each thing. Find anything (Ctrl+K) still finds the old ones.",
+            "The Timeline has a Play sessions tab, which was Rotation's Play log, and a Sim's or household's History tab is now their Timeline.",
+            "Changes to your game is now Tracker's changes.",
+            "The Graveyard has its own button under Family & love, and Guides is now Careers & Iconic Sims.",
+            "Rotation's Settings tab is now Rounds and turns, and the one in Versions & backups is Automatic backups.",
+            "The pictures beside names are called Portraits, so Faces is only the 3D tool.",
+            "Backups, versions and daily data copies each have one name throughout. Copies of your mod list are now Saved mod lists, and Copies of the game are Installed games."],
+    []],
   ["8.49", ["The theme, columns, saved views and the rest of the page's settings are kept with the tracker's data, so they're in its daily copies and stay when it opens on another port.",
             "After the PC sleeps, the tracker carries on. It used to close itself on waking if its window was hidden.",
             "If the tracker's own data is damaged, it starts from the newest daily copy and says so. It used to refuse to start.",
