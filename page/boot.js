@@ -19,7 +19,7 @@ window.s2tBoot = (() => {
     if (dot) dot.className = "dot off";
     if (status) status.textContent = "The page couldn't start";
     if (!main) return;
-    main.innerHTML = `<div class="welcome" role="alert"><h2>The page couldn't start</h2><p>Your saves and notes are fine: this is a fault in the tracker's own page. It's noted in tracker.log.</p>`
+    main.innerHTML = `<div class="welcome" role="alert"><h2>The page couldn't start</h2><p>Your saves and notes are fine: this is a fault in the tracker's own page. It's noted in the tracker's log.</p>`
       + `<p>Close the tracker and open it again. If it happens again, download the tracker afresh from its page on GitHub, or ask for help with the line below.</p>`
       + `<p><code></code></p><p><button class="btn small" type="button">Try again</button></p></div>`;
     main.querySelector("code").textContent = first || "The page's script didn't run.";

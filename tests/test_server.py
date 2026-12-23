@@ -279,7 +279,7 @@ class ServerTests(TempCase):
         busy.winerror = 32
         self.assertEqual(server.friendly(busy, "make the backup"), "Couldn't make the backup: another program is using one of the files. Try again.")
         self.assertEqual(server.friendly(KeyError("with_files"), "do it"),
-                         "Couldn't do it: something unexpected went wrong (the details are in tracker.log). Try again.")
+                         "Couldn't do it: something unexpected went wrong (the details are in the tracker's log). Try again.")
         self.assertIn("damaged", server.friendly(zipfile.BadZipFile("x"), "read it"))
         self.assertEqual(server.friendly(ValueError("That backup is gone."), "x"), "That backup is gone.", "the tracker's own words stay")
         code, body = self.req("POST", f"/api/notes/{self.home}", {"action": "delete", "id": 999999})

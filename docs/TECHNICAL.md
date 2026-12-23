@@ -1121,6 +1121,8 @@ How the save files are read, how the app is built and what was checked in the ga
   to the newest mark the rounds come from the marks; after it a round needs the households in the rotation that were
   on a lot (the map's states) by the end of the turn before. The newest mark goes if a skip is undone or a play taken back
   before anyone else is played.
+- Error messages go through `couldnt(what, e, next)` (`page/basics.js`), Studio's too: `next` replaces "Try again." where that
+  can't help, and an answer with `"final": true` gets no ending added. The server's half is `friendly` and `win_reason`.
 - The game's Tutorial has no name inside it, so it's compared with the game's original by its folder's name (`health.template_for`).
 - `challenges.LTW_CAREER` covers every career want in the game's own table; the four University careers have none.
 

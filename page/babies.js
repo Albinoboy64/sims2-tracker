@@ -370,7 +370,7 @@ function persSuggestHtml(a, b) {
     + `<table class="pers-sug"><thead><tr><th>Trait</th><th>${esc(a.first)}</th><th>${esc(b.first)}</th><th>Range</th><th>Average</th></tr></thead><tbody>`
     + r.map(t => `<tr><td>${t.hi} / ${t.lo}</td><td>${persOf(a)[t.k] ?? 0}</td><td>${persOf(b)[t.k] ?? 0}</td><td>${t.min}–${t.max}</td><td>${t.avg}</td></tr>`).join("")
     + `</tbody></table><p><button class="btn small" id="persRoll" type="button">Roll one within the range</button></p><div id="persRolled" role="status" aria-live="polite"></div>`
-    + `<p class="hint">Range and Average work like the Range and Fixed modes of ModTheSims' Personality Inheritance Generator; a roll keeps the total between 25 and 35 points, as it does.</p>`;
+    + `<p class="hint">Range and Average work like the Range and Fixed modes of Mod The Sims' Personality Inheritance Generator; a roll keeps the total between 25 and 35 points, as it does.</p>`;
 }
 function persRollHtml(a, b) {
   const r = persRange(a, b);

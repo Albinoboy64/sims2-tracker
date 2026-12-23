@@ -145,7 +145,7 @@ const vDate = t => new Date(t * 1000).toLocaleDateString([], {day: "numeric", mo
 const dayMonth = t => new Date(t * 1000).toLocaleDateString([], {day: "numeric", month: "short"});
 function verMeta(sm, saved = true) {
   return [sm?.households != null ? `${sm.households} household${sm.households === 1 ? "" : "s"}` : "",
-          sm?.sims != null ? `${sm.sims} Sims` : "", saved && sm?.saved ? `last saved ${when(sm.saved)}` : ""].filter(Boolean).join(" · ");
+          sm?.sims != null ? `${sm.sims} Sim${sm.sims === 1 ? "" : "s"} in them` : "", saved && sm?.saved ? `last saved ${when(sm.saved)}` : ""].filter(Boolean).join(" · ");
 }
 function verFind(key) {
   for (const h of verData?.hoods || []) {
@@ -175,7 +175,7 @@ async function renderVersionsPanel() {
   catch (e) {
     if (panel?.kind !== "versions") return;
     const again = () => panel?.kind === "versions" && renderVersionsPanel();
-    if (verData) toast(`Couldn't refresh your versions: ${errWhy(e)}.`, true, 0, {action: {label: "Try again", run: again}});   // what's shown stays
+    if (verData) toast(couldnt("refresh your versions", e, ""), true, 0, {action: {label: "Try again", run: again}});   // what's shown stays
     else $("#dBody").innerHTML = errorCard("Couldn't load your versions", e, again);
     return;
   }
@@ -192,19 +192,19 @@ function renderVersionsBody() {
   let html = "";
   if (job.running) html += `<div class="banner" role="status" style="margin:0 0 12px"><div style="flex:1"><b>${esc(job.title)}…</b>`
     + progHtml(job.pct != null ? Number(job.pct) : null, job.message || "Working")
-    + `Please don't start The Sims 2 until this is done.</div></div>`;
+    + `Don't start The Sims 2 until this is done.</div></div>`;
   else if (verResult && Date.now() / 1000 - verResult.at < 300)
     html += `<div class="banner${verResult.ok ? " good" : ""}" role="status" style="margin:0 0 12px">${verResult.ok ? "✓" : "⚠"} <div>${esc(verResult.message)}</div></div>`;
   const keptNote = Object.values(r.last || {}).filter(x => x?.kept && Date.now() / 1000 - x.at < 86400).map(x => x.kept);
-  keptNote.forEach(m => { html += `<div class="banner" role="status" style="margin:0 0 12px">${ic("info")} <div><b>An older backup was kept, just in case.</b> ${esc(m)}</div></div>`; });
+  keptNote.forEach(m => { html += `<div class="banner" role="status" style="margin:0 0 12px">${ic("info")} <div><b>An older backup was kept.</b> ${esc(m)}</div></div>`; });
   for (const [key, c] of Object.entries(r.restore_checks || {})) {   // (Phase 7) the weekly backup check
     if (c?.ok !== false) continue;
     const name = hoods.find(h => h.id === key)?.name || "a neighbourhood";
     html += `<div class="banner" role="status" style="margin:0 0 12px" data-restore-bad="${esc(key)}">${ic("warning")} <div><b>A backup of ${esc(name)} didn't open.</b> `
-      + `Each week the tracker opens your newest backup in a folder of its own, to make sure Restore could use it. ${esc(String(c.name || "").replace(/\.zip$/i, ""))} couldn't be opened: ${esc(c.why || "it didn't read back")}. `
+      + `Each week the tracker opens your newest backup in a folder of its own, to make sure Restore could use it. It couldn't open ${esc(String(c.name || "").replace(/\.zip$/i, ""))}: ${esc(c.why || "it seems to be damaged")}. `
       + `Your neighbourhood itself isn't affected. A new backup is made after you next play, or you can back up now.</div></div>`;
   }
-  if (r.game && !job.running) html += `<div class="banner" role="status" style="margin:0 0 12px">${ic("info")} <div><b>The Sims 2 is open.</b> You can look around and rename versions. Close the game to swap, restore or store neighbourhoods.</div></div>`;
+  if (r.game && !job.running) html += `<div class="banner" role="status" style="margin:0 0 12px">${ic("info")} <div><b>The Sims 2 is open.</b> You can look around and rename versions. Close the game to switch, restore or store neighbourhoods.</div></div>`;
   const hh = panel.home && r.hoods.find(h => h.home === panel.home);
   if (hh && !verSeenHome.has(hh.home)) { verSeenHome.add(hh.home); if (hh.live?.backups.length) verOpenBk.add(hh.live.key); }
   if (panel.openBk) { verOpenBk.add(panel.openBk); panel.openBk = null; }
@@ -286,7 +286,7 @@ function verWhereHtml(r, h) {
     + (window.Studio?.share ? `<div class="space-list" id="verStudio"><h4>Studio work</h4><p class="hint">Scenes, photo Sims, videos and the record of made items. A copy (without video files) goes with each daily data copy.</p>`
       + `<div class="tidy"><button class="btn small" data-ver-studio="export" title="One file to move to another PC or keep safe">Export all my Studio work</button>`
       + `<button class="btn small" data-ver-studio="open" title="An export, or something a friend shared">Open a shared file</button></div></div>` : "")
-    + `<p class="hint" style="margin:6px 0 2px">Backups, and versions that aren't in your game, are kept in the tracker's data folder, apart from the game, so they stay safe. Leave their files as they are: use this screen to swap, restore or delete.</p></div>`;
+    + `<p class="hint" style="margin:6px 0 2px">Backups, and versions that aren't in your game, are kept in the tracker's data folder, apart from the game, so they stay safe. Leave their files as they are: use this screen to switch, restore or delete.</p></div>`;
 }
 function verHoodHtml(h, r) {
   const locked = r.job?.running || r.game;
@@ -363,14 +363,14 @@ function verSettingsHtml(r) {
   return `<div class="ver-settings"><h3 class="sec" style="margin-top:0">Automatic backups</h3>
     <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="bkAuto" ${r.auto ? "checked" : ""}> Back up automatically after you play</label>
     <p class="hint" style="margin:2px 0 10px 26px">Once the game is closed, for every neighbourhood you saved.</p>
-    <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px">Keep <select id="bkKeep" class="bk-keep">${[["auto", "the newest 3 and one a week for a month"], [1, "only the newest"], [2, "the newest 2"], [3, "the newest 3"], [5, "the newest 5"], [10, "the newest 10"]].map(([v, t]) => `<option value="${v}" ${v === r.keep ? "selected" : ""}>${t}</option>`).join("")}</select> backups of each version</label>
+    <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px">Backups to keep for each version: <select id="bkKeep" class="bk-keep">${[["auto", "the newest 3 and one a week for a month"], [1, "only the newest"], [2, "the newest 2"], [3, "the newest 3"], [5, "the newest 5"], [10, "the newest 10"]].map(([v, t]) => `<option value="${v}" ${v === r.keep ? "selected" : ""}>${t}</option>`).join("")}</select></label>
     <p class="hint" style="margin:-6px 0 10px">The usual choice lets you go back weeks if a problem isn't spotted straight away. Older backups go to the Recycle Bin.</p>
     <div class="bk-copy"><span>Second copy: <b>${r.copy_dir ? "on" : "off"}</b></span>
     <button class="btn small" id="bkCopyPick">${r.copy_dir ? "Change folder…" : "Choose a folder…"}</button>${r.copy_dir ? `<button class="btn link small danger" id="bkCopyOff">Stop copying</button>` : ""}</div>
     ${r.copy_dir ? `<p class="hint" style="margin:2px 0 0;overflow-wrap:anywhere">${esc(r.copy_dir)}</p>` : ""}
     <p class="hint" style="margin:2px 0 10px">Also keeps each new backup on another drive, a USB stick or OneDrive, in case this PC's drive ever fails.</p>
     ${last ? `<p class="hint" style="color:var(--danger)">⚠ ${esc(last.copy_error || couldnt("back up", last.message))}</p>` : ""}
-    <p class="hint" style="margin-bottom:0">Only the oldest automatic and Back up backups are cleared out. Versions are never removed by themselves. Of the backups made before a restore, and the ones kept because something went missing, the newest 3 of each stay and older ones go to the Recycle Bin.</p>
+    <p class="hint" style="margin-bottom:0">Only the oldest automatic backups, and ones you made with <b>Back up</b>, are cleared out. Versions are never removed by themselves. Of the backups made before a restore, and the ones kept because something went missing, the newest 3 of each stay and older ones go to the Recycle Bin.</p>
     <p class="hint">The tracker's own daily data copies are in <button class="btn link small" data-open-settings style="padding:0">Settings → Your data</button>.</p></div>`;
 }
 
@@ -581,7 +581,7 @@ $("#dBody").addEventListener("click", async e => {
       html: kept ? `<p>For each neighbourhood, the newest backup kept because something went missing stays. Older ones (${vSize(+td.dataset.size)}) go to the Recycle Bin.</p>`
                  : `<p>These backups belong to neighbourhoods the tracker no longer has (${vSize(+td.dataset.size)}). They go to the Recycle Bin.</p>`});
     if (!ok) return;
-    try { const res = await api("/api/versions", {action: "tidy", what: td.dataset.verTidy}); toast(`${res.moved} moved to the Recycle Bin`); renderVersionsBody(); }
+    try { const res = await api("/api/versions", {action: "tidy", what: td.dataset.verTidy}); toast(`${res.moved} backup${res.moved === 1 ? "" : "s"} moved to the Recycle Bin`); renderVersionsBody(); }
     catch (err) { toast(couldnt("tidy up", err), true); }
     return;
   }
@@ -772,7 +772,7 @@ function backupCheckHtml(r, made) {
   return `<div class="bk-result"><h4>Backup from ${esc(when(made))} compared with now</h4>`
     + (bad ? `<div class="banner" role="status">⚠ <div><b>Some things in this backup are missing now.</b> If that's not what you expected, this backup still has them: use <b>Restore…</b> to put it back, or <b>New version from this…</b> to keep it alongside.</div></div>`
            : `<div class="banner good">✓ <div><b>Nothing missing.</b> Every Sim and household in this backup is still in your neighbourhood, and their family links match.</div></div>`)
-    + `<p class="hint">In the backup: ${r.then.sims} Sims in ${r.then.households} households. Now: ${r.now.sims} Sims in ${r.now.households} households${r.new ? ` (${r.new} new since)` : ""}.</p>`
+    + `<p class="hint">In the backup: ${r.then.households} households, and ${r.then.sims} Sims with the townies. Now: ${r.now.households} households, and ${r.now.sims} Sims with the townies${r.new ? ` (${r.new} new since)` : ""}.</p>`
     + (r.missing.length ? `<h4>Sims missing now</h4>` + li(r.missing.map(x => `<b>${esc(x.name)}</b> <span class="hint">${esc([x.age, x.household && x.household + " household"].filter(Boolean).join(" · "))}</span>`)) : "")
     + (r.lost_households.length ? `<h4>Households missing now</h4>` + li(r.lost_households.map(esc)) : "")
     + (links.length ? `<h4>Family links that changed</h4>` + li(links.slice(0, 40)) : "")

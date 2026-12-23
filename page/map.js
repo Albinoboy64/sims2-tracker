@@ -364,7 +364,7 @@ function changesHtml(g) {
   const out = [];
   for (const [id, h] of st.homes) {
     const was = at(prev, id, h[0]);
-    if (!was) out.push(`The ${esc(h[1] || "")} household moved in to ${esc(lotName(id))}`);
+    if (!was) out.push(`The ${esc(h[1] || "")} household moved into ${esc(lotName(id))}`);
     else if ([...was[2]].sort().join() !== [...h[2]].sort().join()) out.push(`The ${esc(h[1] || "")} household changed (${h[2].length} living there)`);
   }
   for (const [id, h] of prev.homes) if (!at(st, id, h[0])) out.push(`The ${esc(h[1] || "")} household left ${esc(lotName(id))}`);

@@ -293,7 +293,7 @@ class Updater:
         doesn't start, the launcher puts it back. With a file list in the release, only the files that
         changed are downloaded (phase 5 step 8); otherwise, or if that fails, the whole zip."""
         if not self.portable:
-            return False, "This copy runs from source files. Download the new version from GitHub instead."
+            return False, "This copy can't update itself. Download the new version from GitHub instead."
         if not self.state.get("available") or not self._trusted(self.state.get("asset")):
             return False, "There's no update to install. Check for updates first."
         with self._busy_lock:   # two clicks at once: one install

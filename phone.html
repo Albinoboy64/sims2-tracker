@@ -221,7 +221,7 @@ function away(e) {
   if (!e) { b.hidden = true; return; }
   const said = String(e.message || "");
   const why = plain(said) || said.replace(/[.\s]*$/, "").replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase());
-  const last = data ? ` Showing what it last sent${lastOk ? ` (${dayName(lastOk / 1000).toLowerCase()} ${clock(lastOk / 1000)})` : ""}.` : "";
+  const last = data ? ` Showing what it last sent${lastOk ? ` (${midDay(lastOk / 1000)} ${clock(lastOk / 1000)})` : ""}.` : "";
   b.textContent = e.answered ? (/^(This link|Too many)/.test(said) ? said : `Couldn't load it from your PC: ${why}. It tries again by itself.`)
     : `Couldn't reach the tracker on your PC. Check it's open and this phone is on the same Wi-Fi: it tries again by itself.${last}`;
   b.hidden = false;
@@ -237,7 +237,7 @@ async function load(force) {
     const sig = JSON.stringify([d.stamp, d.backup, d.crash, !!d.live, tab === "lot" ? d.live : 0]);
     if (!force && data && sig === stamp && d.id === data.id) { data = d; return; }
     data = d; stamp = sig; render();
-    $("#foot").textContent = `Last save ${dayName(d.stamp).toLowerCase()} ${clock(d.stamp)}. Read-only: change things on your PC. This page updates by itself.`;
+    $("#foot").textContent = `Last save ${midDay(d.stamp)} ${clock(d.stamp)}. Read-only: change things on your PC. This page updates by itself.`;
   } catch (e) {   // keep showing what we have: a phone on the move loses the Wi-Fi now and then
     if (id !== $("#hood").value) return;
     if (e.status === 404 && Date.now() - listRead > 5000) { data = null; return start(); }   // that neighbourhood has gone: read the list again (audit PH3)

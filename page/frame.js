@@ -377,7 +377,7 @@ const TODAY_PARTS = [
   {id: "since", name: "Since you last played", what: "What happened to your Sims, then what you made"},   // (8.37, item 11) with Last session
   {id: "chal", name: "Your challenge", what: "The score, with − and + for counts you keep"},
   {id: "goals", name: "Goals close to done", what: "Goals at 60% or more"},
-  {id: "worth", name: "Worth a look", what: "What the save check found"},
+  {id: "worth", name: "Worth a look", what: "What the Save check found"},
 ];
 const todayOrder = () => {
   const ids = TODAY_PARTS.map(p => p.id), kept = (store.get("todayOrder", []) || []).filter(id => ids.includes(id));
@@ -435,7 +435,7 @@ function renderTodayPanel() {
   const cl = todayChalHtml();
   if (cl) html.chal = card("chal", cl);
   const warn = (healthSummary.hoods[current] || {}).warn || 0;
-  if (warn) html.worth = card("worth", `<h3 class="sec">Worth a look</h3><p>The save check found ${warn} thing${warn === 1 ? "" : "s"} in this neighbourhood's save. `
+  if (warn) html.worth = card("worth", `<h3 class="sec">Worth a look</h3><p>The Save check found ${warn} thing${warn === 1 ? "" : "s"} in this neighbourhood's save. `
     + `<button class="btn small" data-today="health">Open the Save check</button></p>`, " tone-warn");
   const near = goalsNearlyDone();
   if (near.length) html.goals = card("goals", `<h3 class="sec">Goals close to done</h3>`
@@ -448,7 +448,7 @@ function renderTodayPanel() {
   $("#dBody").innerHTML = `<div class="today-grid">${shown.map(id => html[id]).join("")}</div>`
     + (said ? "" : `<div class="empty" id="todayEmpty">` + (hush ? `<h2>Nothing else needs you today</h2>Some parts are hidden: Arrange shows them again. `
       : `<h2>Nothing needs you today</h2>No one is up next in the rotation and no birthdays are close. `)
-      + (healthFailed ? `The save check couldn't run. <button class="btn small" data-today="health">Open the Save check</button> to try again.` : checked ? `The save check found nothing.` : "") + `</div>`);
+      + (healthFailed ? `The Save check couldn't run. <button class="btn small" data-today="health">Open the Save check</button> to try again.` : checked ? `The Save check found nothing.` : "") + `</div>`);
   if (shown.includes("crash")) queueMicrotask(todayCrash);
   if (shown.includes("backup") || shown.includes("since")) queueMicrotask(todayExtras);
   if (shown.includes("health")) queueMicrotask(todayHealth);
@@ -524,7 +524,7 @@ function todayStartHtml() {
     + step(!!store.get("startBackedUp", false), "Back up this neighbourhood", b("backup", "Back up now"))
     + (window.Studio ? step(!!store.get("startStudio", false), "Try Studio", b("studio", "Studio")) : "")
     + (noLive ? "" : step(!!live, "Set up Live <span class=\"hint\">(optional)</span>", b("live", "Live")))
-    + `</ol><p class="hint">Tools you'll use less often are under More tools in the side bar. ${b("tour", "Take the tour again").replace("btn small", "btn link small")}</p>`
+    + `</ol><p class="hint">Tools you'll use less often are under More tools in the side bar. ${b("tour", "Take the tour").replace("btn small", "btn link small")}</p>`
     + `<div class="today-acts"><button class="btn link small" type="button" data-today-start-close>Close this</button></div>`;
 }
 /* Your challenge: the up-next household's challenge (or the first one running here), its score and its counts. */
@@ -693,7 +693,7 @@ async function todaySincePut(btn) {
   btn.disabled = true;
   const got = await window.Studio?.putWaiting(btn.dataset.sincePut, () => { slot.innerHTML = progHtml(null, "Making it from your game's files and checking it"); });
   if (!got) { btn.disabled = false; return btn.focus(); }   // (they said no)
-  if (got.error && !got.already) { slot.innerHTML = was; toast(got.error, true); return; }
+  if (got.error && !got.already) { slot.innerHTML = was; toast(couldnt("put it in the game", got.error), true); return; }
   toast(got.already ? got.error : `Put in the game as “${got.file}”. Undo is in Tracker's changes.`, false, 8000);
   if (panel?.kind === "today" && !panel.arrange) todaySince();
 }
@@ -736,7 +736,7 @@ function railMoreSync() {
   if (!!mb.querySelector(".rail-dot") !== needs) { mb.querySelector(".rail-dot")?.remove(); if (needs) mb.insertAdjacentHTML("beforeend", `<span class="rail-dot" aria-hidden="true"></span>`); }
   $("#moreCount").textContent = n || "";
   $("#moreBtn").setAttribute("aria-expanded", String(open));
-  $("#moreBtn").title = open ? "Put the extra tools away again" : `Show the other ${n} tools`;
+  $("#moreBtn").title = open ? "Put the extra tools away again" : `Show ${n} more tool${n === 1 ? "" : "s"}`;
   $("#moreBtn .lbl").textContent = open ? "Fewer tools" : "More tools";
   $("#railKeep").hidden = !open;
   $("#railKeepBox").checked = !simple;
@@ -763,7 +763,7 @@ async function todayCrash() {
   if (!still() || !box || (!crash && !halves)) return;
   box.innerHTML = (crash ? `<h3 class="sec">The game crashed recently</h3>`
     + `<p>It stopped ${esc(stabDay(c.t))} at ${esc(clock(c.t))}${stabWhere(c)}. ${stabWhy(c)}</p>`
-    + `<div class="today-acts"><button class="btn small primary" type="button" data-stab-open="${inst}">Open game stability</button>`
+    + `<div class="today-acts"><button class="btn small primary" type="button" data-stab-open="${inst}">Open Game stability</button>`
     + `<button class="btn small" type="button" data-stab-later="${inst}">Not now</button></div>` : "")
     + (halves ? `<p class="today-halves" id="todayHalves">${crash ? "" : `<b>Finding the problem file</b> · `}Round ${h.round + 1} is waiting: ${h.aside.toLocaleString()} of your Downloads files are set aside. Play, close the game, then say whether the problem still happens. `
       + `<button class="btn small" type="button" data-today-halves="${inst}">Open the Downloads check</button></p>` : "");

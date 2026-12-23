@@ -230,7 +230,7 @@ window.figureChecks = async ({check, ok, eq, until, sleep, settle, q, qa, closeA
     try {
       MAP.states = [{stamp: 1, lots, homes: {5: home}}, {stamp: 2, lots, homes: {5: home}, homes_more: {5: [[2, "Burb", ["b"]]]}}, {stamp: 3, lots, homes: {5: [2, "Burb", ["b"]]}}];
       MAP.idx = 1; const one = changesHtml(g); MAP.idx = 2; const two = changesHtml(g);
-      ok(/The Burb household moved in to Here/.test(one) && !/Jones/.test(one), "one moved in beside them: " + one);
+      ok(/The Burb household moved into Here/.test(one) && !/Jones/.test(one), "one moved in beside them: " + one);
       ok(/The Jones household left Here/.test(two) && !/Burb/.test(two), "the first one left: " + two);
     } finally { [MAP.states, MAP.idx] = was; }
   });

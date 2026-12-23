@@ -19,7 +19,7 @@ const FINDER_TABS = [
   ["Start here", "Today", () => { store.set("startNew", true); store.set("startDone", false); openPanel({kind: "today"}); }],
   ["Arrange Today", "Today", () => { openPanel({kind: "today"}); setTimeout(() => $("#dHead [data-today-arrange]")?.click(), 0); }]];
 /* Ctrl+K's Settings entries: each section of the Settings panel, by its id, plus a few other words people look for. */
-const FINDER_SETTINGS = [...SET_SECTIONS.filter(([id]) => id !== "setLive").map(([id, label]) => [label, id, id === "setCopies" ? "copies of the game" : ""]), ["Look and colours", "setLook"], ["Text size", "setLook"],
+const FINDER_SETTINGS = [...SET_SECTIONS.filter(([id]) => id !== "setLive").map(([id, label]) => [label, id, id === "setCopies" ? "copies of the game" : ""]), ["Colours", "setLook", "look and colours appearance"], ["Text size", "setLook"],
   ["Shortcuts", "setShortcuts"], ["Daily data copies", "setData", "daily copies of your data"]];
 function finderSettings(id) { openPanel({kind: "settings", section: id}); }
 function finderItems(text) {
@@ -251,11 +251,17 @@ $("#colCtx").addEventListener("keydown", e => {
 const VIEW_KEYS = ["showFlat", "showBin", "showTownies", "showDead", "showGone", "hideUgly", "showFaces", "showAsp", "showSkills", "showPers",
   "showMore", "showInterests", "showHobbies", "showTalents", "showHidden"];
 const ONLY = {
-  single: ["Only single townies", s => !s.playable && canDate(s) && !s.partner],
-  heirs: ["Only heirs", s => isHeir(s)],
-  dead: ["Only Sims who died", s => !!s.dead],
-  chal: ["Only households in a challenge", s => s.family_id != null && !!challengeFor(s.family_id)],
-  platinum: ["Only permanent platinum", s => !!s.perm_platinum && !s.dead]};
+  single: ["Only single townies", s => !s.playable && canDate(s) && !s.partner, "No single townies", "Every townie old enough to date has a partner."],
+  heirs: ["Only heirs", s => isHeir(s), "No heirs yet", "In a legacy family, mark each generation's heir on their page. Choose the family in <b>Legacy &amp; challenges</b>."],
+  dead: ["Only Sims who died", s => !!s.dead, "Nobody has died", "Sims who die in this neighbourhood are listed here."],
+  chal: ["Only households in a challenge", s => s.family_id != null && !!challengeFor(s.family_id), "Nobody is in a challenge", "Start one for a household in <b>Legacy &amp; challenges</b>."],
+  platinum: ["Only permanent platinum", s => !!s.perm_platinum && !s.dead, "No permanent platinum yet", "A Sim gets it when their Lifetime Want comes true."]};
+/* (215) What an empty table says: a view's own reason, and the way out of it. */
+function emptyTableHtml() {
+  const only = ONLY[viewOnly()];
+  return only ? `<h2>${only[2]}</h2>${only[3]} <button class="btn small" type="button" data-view-all>Show everyone</button>`
+    : `<h2>Nobody to show</h2>Try turning on more groups under <b>Who's listed ▾</b>.`;
+}
 const VIEW_STARTERS = [
   {id: "s-mine", name: "My households", s: {showBin: true, showTownies: false, showDead: false, showGone: false, only: null, sortBy: null, q: ""}},
   {id: "s-single", name: "Single townies", s: {showBin: false, showTownies: true, showDead: false, showGone: false, hideUgly: false, only: "single", sortBy: {col: "age", dir: "up"}, q: ""}},
@@ -304,16 +310,17 @@ function viewMenuDraw() {
     + (own ? `<button type="button" class="btn subtle small" data-view-rename="${esc(v.id)}" aria-label="Rename ${esc(v.name)}" title="Rename">✎</button><button type="button" class="btn subtle small" data-view-del="${esc(v.id)}" aria-label="Delete ${esc(v.name)}" title="Delete">✕</button>` : "") + `</div>`;
   $("#viewPanel").innerHTML = `<div class="menu-head">Ready-made</div>` + VIEW_STARTERS.map(v => row(v, false)).join("")
     + `<div class="menu-head">Your views</div>` + (mine.length ? mine.map(v => row(v, true)).join("") : `<p class="menu-note">None yet. Set the table up the way you like, then save it here.</p>`)
-    + `<div class="menu-foot"><button class="btn link small" type="button" data-view-save>＋ Save this view…</button></div>`;
+    + `<div class="menu-foot"><button class="btn link small" type="button" data-view-save>＋ Save this view…</button> <button class="btn link small" type="button" data-view-usual>Back to the usual view</button></div>`;
 }
 $("#viewMenu").addEventListener("toggle", () => { if ($("#viewMenu").open) { closeMenus("viewMenu"); viewMenuDraw(); } });
 $("#viewPanel").addEventListener("click", async e => {
   const go = e.target.closest("[data-view]"), ren = e.target.closest("[data-view-rename]"), del = e.target.closest("[data-view-del]");
   if (go) { const v = [...VIEW_STARTERS, ...myViews()].find(x => x.id === go.dataset.view); $("#viewMenu").open = false; if (v) viewApply(v); return; }
+  if (e.target.closest("[data-view-usual]")) { $("#viewMenu").open = false; $("#showReset").click(); $("#viewMenu > summary").focus(); return; }   // (216)
   if (e.target.closest("[data-view-save]")) {
     $("#viewMenu").open = false;
     const name = await ask({title: "Save this view", html: "<p>Who's listed, the columns, the sort and the search are kept under this name.</p>",
-      input: {label: "Name", placeholder: "e.g. Teens to marry off"}, ok: "Save view"});
+      input: {label: "Name", placeholder: "Such as: Teens to marry off"}, ok: "Save view"});
     if (!name) return;
     const v = {id: "v" + Date.now().toString(36), name: name.slice(0, 40), s: viewNow()};
     // (8.35) a view of the same name is replaced only when you say so, and the 21st isn't saved by dropping the oldest
@@ -341,6 +348,7 @@ $("#viewPanel").addEventListener("click", async e => {
   }
 });
 $("#viewOnly").onclick = () => { store.set("viewOnly", ""); viewShow(); render(); };
+$("#main").addEventListener("click", e => { if (e.target.closest("[data-view-all]")) { $("#viewOnly").click(); $("#viewMenu > summary").focus(); } });
 /* ================= start ================= */
 drawIcons();
 // a very wide screen (2560 px and more): offer bigger text once
@@ -432,7 +440,7 @@ function preplayShow(list) {
     if (preplaySaid.has(key)) continue;
     preplaySaid.add(key);
     const g = p.gate || {}, n = p.count;
-    const why = g.problems?.[0] ? `${g.problems[0]}.${p.advice ? " " + p.advice : ""}` : g.gauge?.near ? g.gauge.line : "";
+    const why = g.problems?.[0] ? `${String(g.problems[0]).replace(/[.\s]*$/, "")}.${p.advice ? " " + p.advice : ""}` : g.gauge?.near ? g.gauge.line : "";
     toast(`The game is starting with ${n} new file${n === 1 ? "" : "s"} in Downloads since the last time it closed without crashing. ${why} If it crashes, Game stability can find which file.`,
       true, 0, {noDetails: true, action: {label: "Game stability", run: () => $("#stabBtn")?.click()}});
   }

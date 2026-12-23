@@ -18,7 +18,7 @@ function showSpace(sp) {
   const critical = low.free < (diskSpace.reserve || 1e9) * 1.5;
   if (!critical && store.get("spaceHidden", "") === new Date().toDateString()) { setHtml(el, ""); return; }
   setHtml(el, `<div class="banner${critical ? " critical" : ""}" role="alert" style="margin:10px 20px 0">⚠ <div><b>${esc(low.drive)} is ${critical ? "almost out of space" : "nearly full"}</b>: ${gbTxt(low.free)} free on ${what}.`
-    + (critical ? " Automatic backups and version changes are paused, so there's room for The Sims 2 to save. Please free up some space." : " Backups and version changes will stop when it gets very low, so The Sims 2 always has room to save.")
+    + (critical ? " Automatic backups and version changes are paused, so there's room for The Sims 2 to save. Free up some space." : " Backups and version changes will stop when it gets very low, so The Sims 2 always has room to save.")
     + ` <button class="btn link small" data-open-versions style="padding:0">See what the tracker uses</button>`
     + (critical ? "" : ` <button class="btn link small" data-space-hide style="padding:0">Hide for today</button>`) + `</div></div>`);
 }   // neighbourhoods that are only stored in the tracker right now (none in the game)
@@ -757,7 +757,7 @@ async function refresh(force) {
       if (first || newSave) renderHoods();   // the areas under it in the switcher count its households
       if (treeFocus) renderTree();
       if (panel && !panelDirty && !$("#drawer").contains(document.activeElement)) calmPanel();
-    } catch (err) { console.error(err); toast("Couldn't show part of the page: something in this save looked unexpected. Try again, or switch neighbourhood.", true); }
+    } catch (err) { console.error(err); toast("Couldn't show part of the page: something in this save looked unexpected. The rest still works.", true); }
     if (studioWin) return;   // (the rest is the tracker window's: its checks, badges and notices)
     if (first || newSave) setTimeout(loadHealth, newSave ? 3000 : 0);
     if (first || newSave) loadChallenges();
@@ -791,7 +791,7 @@ async function refresh(force) {
 }
 let progress = null, trackerClosed = false, gameOpen = false, pageVersion = null, welcomed = false, hoodError = false, pendingLoc = null, pendingAt = 0;
 /* (8.35) A side-bar button before the neighbourhood is read says why nothing opens yet. */
-const hasData = () => !!data || (toast(!hoods.length && !progress?.busy ? "There's no neighbourhood to show yet." : hoodError ? "This neighbourhood couldn't be read. Pick another one, or try again in a moment." : "Still reading this neighbourhood. It opens in a moment."), false);
+const hasData = () => !!data || (toast(!hoods.length && !progress?.busy ? "There's no neighbourhood to show yet. Save one in the game first." : hoodError ? "This neighbourhood couldn't be read. Pick another one, or try again in a moment." : "Still reading this neighbourhood. It opens in a moment."), false);
 /* A folder just added that turned out to have no neighbourhoods: say so once its reading is over (I-PG3). */
 function pendingEmpty(res) {
   if (!pendingLoc || res.hoods.some(h => h.instance === pendingLoc) || res.progress?.busy || Date.now() - pendingAt < 12000) return;
@@ -835,7 +835,7 @@ function setStatus() {
     : ` · copy from ${esc(when(data.stamp))}`;   // the rest is in the tooltip on narrow windows
   liveRail();
   $("#status").title = !live ? "This neighbourhood isn't in your game's save folder right now, so you're seeing what the tracker remembers."
-    : gameOpen ? `The Sims 2 is open, so the tracker runs at low priority and keeps out of the game's way. Saves still show here within a few seconds; the save check and new album pictures wait until you close the game. Last save ${when(data.stamp)}.`
+    : gameOpen ? `The Sims 2 is open, so the tracker keeps out of its way. Saves still show here within a few seconds; the Save check and new Album pictures wait until you close it. Last save ${when(data.stamp)}.`
     : `Watching your game. Last save ${when(data.stamp)}. Save in The Sims 2 and this page updates within a few seconds.`;
   setHtml($("#banner"), data.online_only ? `<div class="banner" role="alert">⚠ <div><b>The tracker can't read this neighbourhood's latest save: OneDrive keeps it online only.</b> It shows the save it last read OK (${esc(when(data.stamp))}). In File Explorer, right-click the neighbourhood's folder and choose Always keep on this device.</div></div>`
     : data.warning ? `<div class="banner" role="alert">⚠ <div><b>The tracker couldn't read your latest save.</b> It keeps trying, and shows the save it last read OK (${esc(when(data.stamp))}).`

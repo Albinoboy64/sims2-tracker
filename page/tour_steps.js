@@ -19,7 +19,7 @@ const TOURS = {
   table: {icon: "table", title: "The table", about: "Views, sorting, columns, notes and rating looks", steps: [
     {at: "#grid tr.hh", title: "Households", text: "Each household starts with its name, its place in your rotation, when you last played it and its money."},
     {at: "#grid thead", title: "Columns", text: "<b>Click a heading</b> to sort, <b>drag it</b> to move the column (or Alt + arrow keys), and right-click it or use its <b>⋯</b> to read what it is or hide it."},
-    {at: "#grid .simlink", title: "A Sim's menu", text: "Right-click a Sim's row, or press <b>Shift+F10</b> on it, to open their page, rate their looks, mark the heir, add a note or open their household."},
+    {at: "#grid .simlink", title: "A Sim's menu", text: "Right-click a Sim's row, or press <b>Shift+F10</b> on it, to open their page, rate their looks, add a note or open their household."},
     {at: '#grid th[data-col="looks"]', title: "Looks", text: "Your own rating: 💖 pretty or 👎 ugly, one click (click again to clear). It stays in the tracker; the game never sees it."},
     {at: "#viewMenu", title: "Views", text: "Ready-made views (My households, Single townies, Heirs) and your own: who's listed, the columns, the sort and the search, in one click."},
     {at: "#showMenu", title: "Who's listed and Columns", text: "<b>Who's listed</b> chooses who's shown: Family Bin households, townies, Sims who died or left. <b>Columns</b> chooses what's shown, from skills to hidden abilities."}]},
@@ -63,7 +63,7 @@ const TOURS = {
     {at: "#ccview", title: "Game mods", text: "<b>Game mods</b> lists mods next to the game's program, and <b>Recommended fixes</b> links to the fixes that suit your copy of the game. TS2 Extender and the Live link are installed, updated and undone in <b>Live</b>."}]},
   extras: {icon: "settings", title: "Settings, phone & export", about: "Settings, the phone view, updates and Excel", steps: [
     {at: "#exportBtn", title: "Export", text: "Above the table: this neighbourhood as an Excel spreadsheet, or the rotation sheet in play order."},
-    {go: tourPanel({kind: "settings"}), at: ".set-toc, #dBody", title: "Settings", text: "The list on the left switches between pages, and the search box at the top finds any setting: appearance, comfort, updates, reminders, the phone view, game folders, packs and your data."},
+    {go: tourPanel({kind: "settings"}), at: ".set-toc, #dBody", title: "Settings", text: "The list on the left switches between pages, and the search box at the top finds any setting: look and comfort, updates, reminders, the phone view, game folders, packs and your data."},
     {go: tourPanel({kind: "settings", section: "setPhone"}), at: "#phoneBox", title: "Phone view", text: "See your neighbourhood on your phone over your home Wi-Fi (read-only, with a private link)."},
     {go: tourPanel({kind: "settings", section: "setUpd"}), at: "#updBox", title: "Updates", text: "The tracker checks for a new version when it starts. Your notes and history are always kept."}]},
   // (8.37, item 6) Studio's own tour: offered on the Studio page until taken, and at the top of the Studio guide
@@ -84,7 +84,7 @@ const TOURS = {
     {go: () => window.Studio.lots({}), at: "#studioLots .mk-kinds", title: "Ways to start", text: "Start from an empty lot, a floor plan picture, a real building from the map, or photos of a room. Each opens the builder, where you draw rooms, walls, floors and roofs on a plan."},
     {at: "#lmPlans", title: "Lots you're making", text: "What you build is kept as you go. Carry on with a lot later, share it with a friend who has the tracker, or delete it (with Undo)."},
     {at: "#lmMade", title: "In your lot bin", text: "Lots you've put in the game's lot bin, each with Undo. You place them from the bin in the neighbourhood view, with the game's own tool."},
-    {at: "#lmHealth", title: "Lot check and Lot history", text: "<b>Check them</b> looks at this neighbourhood's lots for missing custom content, rooms Sims can't reach, busy lots and crashes. <b>A lot's history</b> shows a lot as it was in each of your backups."},
+    {at: "#lmHealth", title: "Check lots, and Lot history", text: "<b>Check them</b> looks at this neighbourhood's lots for missing custom content, rooms Sims can't reach, busy lots and crashes. <b>Lot history</b> shows a lot as it was in each of your backups."},
     {at: '#studioLots [data-studio-guide]', title: "The guide", text: "<b>Guide</b> explains each part of the Lot maker in words. The same pages are in Help, under Studio."},
     {go: () => window.StudioLots?.close(), at: "#mapBtn", title: "From the Map", text: "On the Map, a lot's panel has <b>Check this lot</b> and <b>Lot history</b>, to go straight to one lot."}]},
 };

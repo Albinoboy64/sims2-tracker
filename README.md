@@ -127,9 +127,9 @@ Click **More info → Run anyway**.
   minimised, and the Save check, new album pictures and automatic backups wait until
   you close the game. Saves are still read straight away: reading them isn't
   slowed down too (it was, behind everything else, which made a big neighbourhood's
-  saves show up minutes late on a slower PC). tracker.log says when a save took more
+  saves show up minutes late on a slower PC). The tracker's log says when a save took more
   than 5 seconds to read, and when the game changed it mid-reading.
-- **Appearance and Comfort** (Settings): light, dark or high contrast colours, or
+- **Look & comfort** (Settings): light, dark or high contrast colours, or
   match Windows; text at 100, 115, 130 or 150%; easier reading (more space, no
   capital-letter labels); colour-blind safe colours (girls get a dashed ring,
   warning dots an "!"); how long messages at the bottom stay; and single-key
@@ -427,7 +427,7 @@ sent anywhere.
     moves out or is left out later. A household that moves in joins the round
     you're on, or the next one if it's finished (**Joins next round**).
   - **Skipping:** if you play someone else while a household is up next, the
-    tracker notices and flags it **⏭ Skipped**. You choose: keep it up next,
+    tracker notices and flags it **Passed over**. You choose: keep it up next,
     move it to the end, skip it this round, or leave it out.
   - **Households living away from home** (at a University, Downtown, a shopping
     district or another attached area) can stay in the rotation, have a rotation

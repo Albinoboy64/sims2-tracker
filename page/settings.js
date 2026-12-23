@@ -77,7 +77,7 @@ function renderCareers() {
   }
   if (!OPTS) { body.innerHTML = loadingHtml("Loading the careers"); return; }
   const all = Object.entries(OPTS?.career_reqs || {}).filter(([, c]) => !/School|Pet|Owned Business/.test(c.object || ""));
-  if (!all.length) { body.innerHTML = `<div class="empty"><h2>Careers aren't ready yet</h2>The tracker reads them from your game when it starts. Try again in a minute.</div>`; return; }
+  if (!all.length) { body.innerHTML = `<div class="empty"><h2>Careers aren't ready yet</h2>The tracker reads them from your game when it starts. They appear here by themselves in a minute.</div>`; return; }
   const teenOf = c => /Teen/.test(c.object || "");
   all.sort((a, b) => teenOf(a[1]) - teenOf(b[1]) || a[1].name.localeCompare(b[1].name));
   if (!all.some(([g]) => g === careerPick)) careerPick = all[0][0];
@@ -107,7 +107,7 @@ function renderCareers() {
 /* Every Expansion and Stuff pack, ticked when it's installed (one list per install the tracker found). */
 function packsHtml(st) {
   const installs = st.packs || [], list = st.pack_list || [];
-  if (!installs.length) return `<h3 class="sec" id="setPacks">Packs</h3><p class="hint" style="margin-top:0">The tracker couldn't find where The Sims 2 is installed, so it can't list your packs.</p>`;
+  if (!installs.length) return `<h3 class="sec" id="setPacks">Packs</h3><p class="hint" style="margin-top:0">The tracker couldn't find where The Sims 2 is installed, so it can't list your packs. Add it under Game folders.</p>`;
   const ticks = (have, kind) => list.filter(p => p[2] === kind).map(([id, name]) =>
     `<span class="${have.has(id) ? "on" : "off"}">${have.has(id) ? "✓ " : ""}${esc(name)}${have.has(id) ? "" : `<span class="sr"> (not installed)</span>`}</span>`).join("");
   return `<h3 class="sec" id="setPacks">Packs</h3>` + installs.map(i => {
@@ -117,7 +117,7 @@ function packsHtml(st) {
       + `<p style="margin:6px 0 0"><b>Stuff packs</b> <span class="hint">${sps} of ${list.filter(p => p[2] === "Stuff").length}</span></p><div class="pack-ticks">${ticks(have, "Stuff")}</div>`;
   }).join("") + `<p class="hint">Found from the folders in the game's program folder. The tracker only reads folder names here.</p>`;
 }
-const SET_SECTIONS = [["setLook", "Appearance"], ["setComfort", "Comfort"], ["setUpd", "Updates"], ["setRemind", "Reminders"], ["setPhone", "Phone view"],
+const SET_SECTIONS = [["setLook", "Look"], ["setComfort", "Comfort"], ["setUpd", "Updates"], ["setRemind", "Reminders"], ["setPhone", "Phone view"],
   ["setGames", "Game folders"], ["setLive", "TS2 Extender and the Live link"], ["setCopies", "Installed games"], ["setPacks", "Packs"], ["setData", "Your data"], ["setQuit", "Close the tracker"]];
 /* (7.66) "More about this" (CLAUDE.md: a hint is one sentence, the rest behind "More about this"): a long hint keeps
    its first sentence and folds the rest; a long Help topic keeps its first paragraph. Searching still finds folded text. */
@@ -252,7 +252,7 @@ async function renderSettingsPanel() {
     + `<p style="margin:0">Your notes, heirs, goals, history and photos are kept in:</p>
     <p class="hint" style="overflow-wrap:anywhere;margin-top:4px">${esc(st.data)}</p>
     <p><button class="btn small" data-act2="open-data">Open data folder</button> <button class="btn small" data-open-versions>Versions &amp; backups</button></p>
-    <p class="hint">If something goes wrong, tracker.log in that folder says what happened.</p>` + copies)
+    <p class="hint">If something goes wrong, the tracker's log (tracker.log in that folder) says what happened.</p>` + copies)
     + page("quit", sec("setQuit", "Close the tracker")
     + `<p style="margin:0 0 8px">The tracker uses very little power, but you can close it when you're done playing.</p>
     <button class="btn danger" data-act2="quit">Close the tracker</button>
@@ -315,8 +315,8 @@ document.addEventListener("change", async e => {
    colours and text before the first paint). */
 const LOOK_PREFS = [
   ["theme", "Colours", [["auto", "Match Windows"], ["light", "Light"], ["dark", "Dark"], ["contrast", "High contrast"]], "auto"],
-  ["textSize", "Text size", [[100, "Normal"], [115, "Larger (115%)"], [130, "Large (130%)"], [150, "Largest (150%)"]], 100],
-  ["density", "Table rows", [[40, "Comfortable (40 px)"], [32, "Compact (32 px)"], [48, "Roomy (48 px)"]], 40],
+  ["textSize", "Text size", [[100, "Normal"], [115, "Large (115%)"], [130, "Larger (130%)"], [150, "Largest (150%)"]], 100],
+  ["density", "Table rows", [[40, "Comfortable"], [32, "Compact"], [48, "Roomy"]], 40],
   ["toastLen", "Messages at the bottom stay", [[1, "The usual time"], [2, "Twice as long"], [0, "Until I close them"]], 1],
   ["keysOn", "Single-key shortcuts (/ to search, R, B, T…)", [["on", "On"], ["alt", "Only with Alt held"], ["off", "Off"]], "on"],
 ];
@@ -334,7 +334,7 @@ function lookHtml() {
     + opts.map(([v, t]) => `<option value="${esc(String(v))}"${store.get(k, d) === v ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select></label>`;
   const chk = ([k, label, hint]) => `<label class="pref-check"><input type="checkbox" data-pref="${k}"${store.get(k, false) ? " checked" : ""}> <span>${esc(label)}<small class="hint">${esc(hint)}</small></span></label>`;
   const comfort = ["toastLen", "keysOn"];
-  return `<h3 class="sec" id="setLook" style="margin-top:0">Appearance</h3><div class="prefs" id="lookBox">${LOOK_PREFS.filter(p => !comfort.includes(p[0])).map(sel).join("")}${LOOK_CHECKS.map(chk).join("")}</div>`
+  return `<h3 class="sec" id="setLook" style="margin-top:0">Look</h3><div class="prefs" id="lookBox">${LOOK_PREFS.filter(p => !comfort.includes(p[0])).map(sel).join("")}${LOOK_CHECKS.map(chk).join("")}</div>`
     + `<h3 class="sec" id="setComfort">Comfort</h3><div class="prefs">${LOOK_PREFS.filter(p => comfort.includes(p[0])).map(sel).join("")}${COMFORT_CHECKS.map(chk).join("")}</div>`
     + (prefSync.aside() ? `<p class="hint" id="setAside">Another set of settings is kept from this window: colours, columns and saved views. <button type="button" class="btn small" data-pref-swap>Use them instead</button></p>` : "");
 }
@@ -387,7 +387,7 @@ async function renderPhoneBox(r) {
           + `<p class="hint">If the phone can't open it, Windows Firewall may be asking on this PC whether to allow Python: choose <b>${r.public ? "Public networks" : "Private networks"}</b>${r.public ? ", as Windows marks this network as public" : ""}. The tracker must be running on the PC.</p>`
         : `<p class="hint">This PC doesn't seem to be on a home network right now (no Wi-Fi or network cable), so the phone has no way to reach it.</p>`)
       : `<p class="hint">Off. When it's on, it only answers phones and tablets on the home network you choose, never the internet, and only with a secret address.</p>`)
-    + (r.error ? `<p class="hint" style="color:var(--danger)">${esc(r.error)}</p>` : "");
+    + (r.error ? `<p class="hint" style="color:var(--danger)">${esc(/^(Couldn.t|The phone view)/.test(r.error) ? r.error : couldnt("start the phone view", r.error))}</p>` : "");
 }
 document.addEventListener("change", async e => {
   if (e.target.id !== "phoneOn") return;
@@ -402,7 +402,7 @@ document.addEventListener("click", async e => {
     return;
   }
   const c = e.target.closest("[data-phone-copy]");
-  if (c) { try { await navigator.clipboard.writeText(c.dataset.phoneCopy); toast("Copied"); } catch { toast("Couldn't copy: select the address instead", true); } return; }
+  if (c) { try { await navigator.clipboard.writeText(c.dataset.phoneCopy); toast("Copied"); } catch { toast("Couldn't copy the address: select it and press Ctrl+C instead.", true); } return; }
   const hb = e.target.closest("[data-phone-home]");   // (8.44) this network is home
   if (hb) {
     if (hb.dataset.phoneHome === "move" && !await ask({title: "Use this network instead?", html: "<p>The phone view will answer on this network and stop answering on the old one. Choose it only if it's your home network, not a café's, a hotel's or a campus's.</p>", ok: "Use this network"})) return;

@@ -102,7 +102,7 @@ function populationCard() {
   const old = all.filter(s => s.playable && elderLeft(s) != null && elderLeft(s) <= 5).sort((a, b) => elderLeft(a) - elderLeft(b));
   const grown = all.filter(s => ["Young Adult", "Adult"].includes(s.age)).length, elders = all.filter(s => s.age === "Elder").length;
   const warn = [];
-  if (Math.min(w, m) < 3 && w + m) warn.push(`Only ${Math.min(w, m)} single ${w < m ? "women" : "men"} are young adults or adults. New households or townies would give your Sims more choice.`);
+  if (Math.min(w, m) < 3 && w + m) warn.push(`${Math.min(w, m) ? `Only ${Math.min(w, m)}` : "No"} single ${Math.min(w, m) === 1 ? `${w < m ? "woman is a young adult or adult" : "man is a young adult or adult"}` : `${w < m ? "women" : "men"} are young adults or adults`}. New households or townies would give your Sims more choice.`);
   if (elders > grown && grown) warn.push("There are more elders than adults. The neighbourhood is getting older.");
   return `<div class="card" id="stPop"><h3>Population</h3><p class="sub">Everyone living here, townies included</p>`
     + `<table class="pop"><thead><tr><th>Life stage</th><th>Women</th><th>Men</th></tr></thead><tbody>`
@@ -198,7 +198,7 @@ async function openStats(fid) {
     + (big && !fam ? `<div class="record"><span class="face icon" aria-hidden="true">${ic("home")}</span><div><small>Biggest household</small><button class="simlink" data-family="${big.id}">${esc(big.name)}</button> <span class="hint">${big.members.length} Sims</span></div></div>` : "")
     + rec("Most skilled", skilled, skilled ? `${skillTotal(skilled)} skill points` : "")
     + rec("Most friends", social, social ? `${friendsN(social)} friend${friendsN(social) === 1 ? "" : "s"}` : "")
-    + rec("Most aspiration points", top(living, s => s.asp_points || 0), `${(top(living, s => s.asp_points || 0)?.asp_points || 0).toLocaleString()} points`)
+    + rec("Most Reward points", top(living, s => s.asp_points || 0), `${(top(living, s => s.asp_points || 0)?.asp_points || 0).toLocaleString()} points`)
     + rec("Highest career level", climber, climber ? `${climber.job} (${climber.career} ${climber.level})` : "")
     + (masters.length ? `<div class="record"><span class="face icon" aria-hidden="true">${ic("star")}</span><div><small>Skill masters (a skill at 10)</small>${masters.slice(0, 8).map(s => `<button class="simlink" data-open-sim="${s.guid}">${esc(s.first)}</button>`).join(", ")}${masters.length > 8 ? ` and ${masters.length - 8} more` : ""}</div></div>` : "")
     + `</div></div>`
@@ -352,7 +352,7 @@ function openLiveGame() {
       $("#liveGameMissing")?.remove();
       const p = document.createElement("div");
       p.className = "banner"; p.id = "liveGameMissing"; p.setAttribute("role", "alert");
-      p.innerHTML = `⚠ <div>${esc(couldnt("show TS2 Extender in Live", panel.fbErr || new Error("its state hasn't been read yet")).replace(/ Try again\.$/, ""))} ${gmLiveLink("Try again")}</div>`;
+      p.innerHTML = `⚠ <div>${esc(couldnt("show TS2 Extender in Live", panel.fbErr || new Error("the tracker hasn't checked your game yet")).replace(/ Try again\.$/, ""))} ${gmLiveLink("Try again")}</div>`;
       $("#dBody").prepend(p);
       p.querySelector("button").focus({preventScroll: true});
       return;
@@ -595,7 +595,7 @@ async function showUpdPopup() {
 $("#updChip").onclick = () => { updLater = false; renderUpdBanner(); showUpdPopup(); };
 /* Update errors in plain words: no internet is the usual reason. */
 const updErrorText = e => /reach|connect|network|offline|urlopen|timed? ?out|getaddrinfo|resolve|11001|10060|10061/i.test(String(e))
-  ? "Couldn't reach GitHub to check for a new version. Check you're online, then try again." : String(e);
+  ? "Couldn't reach GitHub. Check you're online, then try again." : String(e);
 function renderUpdBox() {
   const box = $("#updBox");
   if (!box || !UPD) return;
@@ -626,7 +626,7 @@ async function updAction(what) {
       if (updInstalling) return;   // a second click while it's already installing
       if (what === "install") return showUpdPopup();   // one dialog for updating, wherever it starts
       const d = $("#ask");
-      d.innerHTML = `<form><h2 id="askTitle">Updating to version ${esc(UPD.latest)}…</h2><div class="ask-body" id="updProg"></div><p class="hint">Please keep this window open. The tracker closes by itself when it's done.</p></form>`;
+      d.innerHTML = `<form><h2 id="askTitle">Updating to version ${esc(UPD.latest)}…</h2><div class="ask-body" id="updProg"></div><p class="hint">Keep this window open. The tracker closes by itself when it's done.</p></form>`;
       d.oncancel = e => e.preventDefault();
       if (!d.open) d.showModal();
       updInstalling = true;

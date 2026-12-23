@@ -295,7 +295,7 @@ GOAL = {"mode": "goal"}
 # Legacy Challenge (Core), as the official page has it (paraphrased in the design's appendix).
 _CORE = _numbered(_preset([
     ("generations", "Generations (max 10)", 1, {"cap": 10, "opts": {"first": 1, "last": 10}}),
-    ("funds_per", "Money: a point per $100,000, rounded up", 1, {"opts": {"step": 100_000}}),
+    ("funds_per", "Money: a point per §100,000, rounded up", 1, {"opts": {"step": 100_000}}),
     ("death", "Platinum graves on the lot", 1, {"opts": {"platinum": True}}),
     ("family_friends", "Family friends (a third each)", 1 / 3, {"round": "down"}),
     ("lifetime_want", "Impossible wants come true", 1),
@@ -322,7 +322,7 @@ _ADV = _numbered(
         ("manual_check", "Painted portrait of the founder or an heir", 0.5, GOAL),
     ], "Legacy")
     + _preset([
-        ("funds_per", "Money: $100,000 + $50,000 per expansion (max $300,000) a point", 1,
+        ("funds_per", "Money: §100,000 + §50,000 per expansion (max §300,000) a point", 1,
          {"opts": {"step": 100_000, "per_pack": 50_000, "max_step": 300_000}}),
         ("manual_count", "Points from community lots owned", 1),
     ], "Money")

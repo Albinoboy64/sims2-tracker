@@ -9,7 +9,15 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.54 to 8.54 (23 Dec 2026).
+Everything up to 8.54 (23 Dec 2026) is out. Waiting for the next one:
+
+- Clearer messages throughout, most of all in Studio: a plain reason each time, and Try again only where it can help.
+- Undo in the Downloads check says plainly when it stopped because the game was opened.
+- An empty view above the table says why, with a button to show everyone, and Views has Back to the usual view.
+- Esc in a search box empties the box first, and only then closes what's open.
+- Rotation says Passed over when you played someone else instead of the household up next, and Sitting out this round for one you skipped.
+- Text size choices read in order: Normal, Large, Larger, Largest.
+- Help has new pages on mods that clash, mods that don't go in Downloads, where backups are kept and checking one lot.
 
 ## Tested on the Legacy copy, 22 Dec 2026, fourth and fifth sittings (out in 8.47)
 

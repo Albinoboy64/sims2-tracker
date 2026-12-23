@@ -696,7 +696,7 @@ class Watcher(threading.Thread):
             result = {"ok": True, "message": made, "at": time.time()}
             if kept:
                 result["kept"] = (f"{name}: {kept[0]} from your previous backup aren't there any more, so that backup "
-                                  "has been kept as well, just in case. If you moved them out or deleted them on purpose, "
+                                  "has been kept as well. If you moved them out or deleted them on purpose, "
                                   "you can delete the kept backup.")
             copy_root = self.store.setting("backup_copy_dir")
             if copy_root:
@@ -1325,21 +1325,29 @@ WIN_REASONS = {5: "Windows refused access to a file", 32: "another program is us
                2: "a file it needed has gone", 3: "a folder it needed has gone"}
 
 
+def win_reason(e):
+    """Why Windows wouldn't do it, in words a player can use (never Windows' own text or a path)."""
+    return WIN_REASONS.get(getattr(e, "winerror", None) or 0) or WIN_REASONS.get(getattr(e, "errno", None) or 0) \
+        or {13: "Windows refused access to a file"}.get(getattr(e, "errno", None) or 0) or "Windows couldn't do it"
+
+
 def friendly(e, what):
     """An error in plain words for the page (CLAUDE.md "Messages"): "Couldn't <what>: <reason>. Try again." The
     tracker's own ValueErrors are already plain sentences and are kept as they are; the details go to the log
     (audit SV7)."""
     if isinstance(e, ValueError) and not isinstance(e, (UnicodeError, zipfile.BadZipFile)) and str(e)[:1].isupper():
         return str(e)
+    if isinstance(e, (texshrink.CantShrink, dbpf.Damaged)):   # (120) reasons that trying again won't change
+        log.warning("Couldn't %s: %r", what, e)
+        return f"Couldn't {what}: {e if isinstance(e, texshrink.CantShrink) else 'the file is damaged, so the tracker left it alone'}."
     if isinstance(e, InterruptedError) and str(e).startswith("Couldn't"):   # the game was opened meanwhile (7.57)
         return str(e)
     if isinstance(e, OSError):
-        reason = WIN_REASONS.get(getattr(e, "winerror", None) or 0) or WIN_REASONS.get(e.errno or 0) \
-                or {13: "Windows refused access to a file"}.get(e.errno or 0) or "Windows couldn't do it"
+        reason = win_reason(e)
     elif isinstance(e, zipfile.BadZipFile):
         reason = "the zip file is damaged"
     else:
-        reason = "something unexpected went wrong (the details are in tracker.log)"
+        reason = "something unexpected went wrong (the details are in the tracker's log)"
     log.warning("Couldn't %s: %r", what, e)
     return f"Couldn't {what}: {reason}. Try again."
 
@@ -2332,7 +2340,7 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return 400, {"error": str(e)}
             if not self.store.start_challenge(hood, secrets.token_hex(4), fam, json.dumps(data)):
-                return 409, {"error": "This household already has a challenge running. End it first."}
+                return 409, {"error": "This household already has a challenge running. End it first.", "final": True}
             return 200, self._challenges(hood)
         cid = body.get("id")
         if action not in ("save", "end", "resume", "delete") or not isinstance(cid, str):
@@ -2463,7 +2471,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": False, "cancelled": True})
             root, why = discovery.game_from_folder(chosen)
             if not root:
-                return self._send(400, {"error": f"Couldn't add this folder: {why}. Try again."})
+                return self._send(400, {"error": f"Couldn't add this folder: {why}. Choose the folder The Sims 2 is installed in."})
             if any(discovery.same_path(root, i) for i in discovery.cached_installs()):
                 return self._send(200, {"ok": True, "already": True, "root": root, **self._games_state()})
             added = list(self.store.setting("game_folders", []) or [])
@@ -2529,7 +2537,7 @@ class Handler(BaseHTTPRequestHandler):
         if action == "show":   # "Show me how": the unpacked files, to copy by hand
             plan = mi.plans.get(str(body.get("plan") or ""))
             if not plan:
-                return self._send(400, {"error": "Get the install ready first."})
+                return self._send(400, {"error": "Get the install ready first.", "final": True})
             show_in_explorer(os.path.join(plan["staging"], "TSBin"))
             return self._send(200, {"ok": True})
         if action == "undo_plan":   # (8.35) read only: what Undo would put back or take out, and whether Windows asks
@@ -2577,7 +2585,7 @@ class Handler(BaseHTTPRequestHandler):
                 plan = mi.plans.get(str(body.get("plan") or ""))
                 answers = body.get("answers") if isinstance(body.get("answers"), dict) else {}
                 if not plan or plan["install"] != state["install"]:
-                    return self._send(400, {"error": "That install wasn't prepared. Start again."})
+                    return self._send(400, {"error": "That install wasn't prepared. Start again.", "final": True})
                 res = mi.apply(plan["id"], answers)
                 if res.get("ok"):
                     self.store.set_setting(gamemods.record_key(state["install"]),
@@ -2600,7 +2608,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {"error": str(e)})
         except OSError as e:
             log.exception("TS2 Extender change failed")
-            return self._send(500, {"error": f"Couldn't change TS2 Extender: Windows wouldn't allow it ({e.strerror or e}). Nothing was left half-changed. Try again."})
+            return self._send(500, {"error": f"Couldn't change TS2 Extender: {win_reason(e)}. Nothing was left half-changed. Try again."})
         finally:
             self.app.mods_lock.release()
 
@@ -2910,7 +2918,7 @@ class Handler(BaseHTTPRequestHandler):
             with open(path, "rb") as f:
                 sheets = rotimport.read_sheets(f.read(), path)
         except rotimport.SheetError as e:
-            return 200, {"error": f"Couldn't read {os.path.basename(path)}: {e}. Try again."}
+            return 200, {"error": f"Couldn't read {os.path.basename(path)}: {e}."}
         except OSError:
             return 200, {"error": f"Couldn't read {os.path.basename(path)}: it may be open in another program. Close it and try again."}
         sims = {s["guid"]: s for s in data["sims"] if not s.get("dead") and not s.get("gone")}
@@ -2937,7 +2945,7 @@ class Handler(BaseHTTPRequestHandler):
                 with open(path, "rb") as f:
                     sheets = rotimport.read_sheets(f.read(), path)
             except rotimport.SheetError as e:
-                return 200, {"error": f"Couldn't read {os.path.basename(path)}: {e}. Try again."}
+                return 200, {"error": f"Couldn't read {os.path.basename(path)}: {e}."}
             except OSError:
                 return 200, {"error": f"Couldn't read {os.path.basename(path)}: it may be open in another program. Close it and try again."}
             live = {s["guid"]: s for s in data["sims"] if not s.get("dead") and not s.get("gone")}
@@ -3179,7 +3187,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(409, {"error": game_open_error()})
                 job["state"] = "installing"
             elif job.get("state") in ("running", "installing"):
-                return self._send(409, {"error": "An update is already being got ready."})
+                return self._send(409, {"error": "An update is already being prepared."})
             else:   # claimed here, under the lock: two clicks at once get one update ready
                 self._update_cleanup(inst_id)   # a ready or failed one left behind goes with its work folder (audit P9)
                 self.app.updates[inst_id] = {"state": "running", "progress": 0.0, "text": "Starting…", "started": time.time()}
@@ -3296,7 +3304,7 @@ class Handler(BaseHTTPRequestHandler):
             shutil.rmtree(work, ignore_errors=True)
         except Exception:  # noqa: BLE001
             log.exception("Getting a custom content update ready failed")
-            job.update(state="error", error="Something went wrong. The details are in tracker.log.")
+            job.update(state="error", error="Something went wrong. The details are in the tracker's log.")
             shutil.rmtree(work, ignore_errors=True)
 
     MTS_FOLDER = "Sims 2 Tracker downloads"   # (Studio 0.79) where new items from Mod The Sims go, one folder each
@@ -3411,7 +3419,7 @@ class Handler(BaseHTTPRequestHandler):
             shutil.rmtree(work, ignore_errors=True)
         except Exception:  # noqa: BLE001
             log.exception("Getting a Mod The Sims download ready failed")
-            job.update(state="error", error="Something went wrong. The details are in tracker.log.")
+            job.update(state="error", error="Something went wrong. The details are in the tracker's log.")
             shutil.rmtree(work, ignore_errors=True)
 
     @staticmethod
@@ -3708,7 +3716,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.app.sources.moved(inst_id, a["new"], a["rel"])
             if back < len(steps):
                 return self._send(409, {"error": f"{len(steps) - back} file{'' if len(steps) - back == 1 else 's'} changed since, so "
-                                                 "they were left as they are. Undo at the top of the Downloads check puts everything back.",
+                                                 f"{'it was' if len(steps) - back == 1 else 'they were'} left alone. Undo at the top of the Downloads check puts everything back.",
                                         "taken": back, **self._mods_status(inst_id)})
             return self._send(200, {"taken": back, **self._mods_status(inst_id)})
         if action == "undo":
@@ -3723,9 +3731,11 @@ class Handler(BaseHTTPRequestHandler):
                 log.warning("Undo of custom content changes stopped: %s", e)
                 msg = str(e) if str(e).startswith("Every file") else f"{e} Files already back stay back: press Undo again to finish."
                 return self._send(409, {"error": msg, **self._mods_status(inst_id)})
+            except InterruptedError as e:   # (123) the game was opened meanwhile: it says so, and what to do
+                return self._send(409, {"error": str(e), "final": True, **self._mods_status(inst_id)})
             except OSError as e:
                 log.exception("Undo of custom content changes failed")
-                return self._send(500, {"error": f"Couldn't move a file back: Windows wouldn't allow it ({e.strerror or e}). Nothing else was changed. Try again."})
+                return self._send(500, {"error": f"Couldn't move a file back: {win_reason(e)}. Nothing else was changed. Try again."})
         if action == "load_last":   # rename one file so the game reads it after the others it clashes with
             rel, others = body.get("file"), body.get("others")
             if (not isinstance(rel, str) or not isinstance(others, list) or not others or len(others) > 50
@@ -3745,7 +3755,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(409, {"error": str(e), **self._mods_status(inst_id)})
             except OSError as e:
                 log.exception("Renaming custom content failed")
-                return self._send(500, {"error": f"Couldn't rename it: Windows wouldn't allow it ({e.strerror or e}). Close anything using it and try again."})
+                return self._send(500, {"error": f"Couldn't rename it: {win_reason(e)}. Close anything using it and try again."})
             self.app.sources.moved(inst_id, rel, new)
             return self._send(200, {"renamed": rel, "to": new, **self._mods_status(inst_id)})
         if action == "load_order":   # rename what the suggested order needs, in order, as one change set
@@ -3768,9 +3778,9 @@ class Handler(BaseHTTPRequestHandler):
                         "renamed": done, **self._mods_status(inst_id)})
                 except (ValueError, OSError) as e:
                     log.warning("Load order stopped at %s: %s", rel, e)
-                    why = e.strerror if isinstance(e, OSError) and e.strerror else e
+                    why = win_reason(e) if isinstance(e, OSError) else str(e).rstrip(".")
                     return self._send(500 if isinstance(e, OSError) else 400, {
-                        "error": f"Couldn't rename {rel} ({why}). " + (f"{len(done)} other file{'s were' if len(done) > 1 else ' was'} renamed first: Undo puts {'them' if len(done) > 1 else 'it'} back." if done else "Nothing was changed."),
+                        "error": f"Couldn't rename {os.path.basename(rel)}: {why}. " + (f"{len(done)} other file{'s were' if len(done) > 1 else ' was'} renamed first: Undo puts {'them' if len(done) > 1 else 'it'} back." if done else "Nothing was changed."),
                         "renamed": done, **self._mods_status(inst_id)})
                 self.app.sources.moved(inst_id, rel, new)
                 done.append([rel, new])
@@ -3803,7 +3813,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {"error": str(e), **self._mods_status(inst_id)})
         except OSError as e:
             log.exception("Putting custom content aside failed")
-            return self._send(500, {"error": f"Couldn't move a file: Windows wouldn't allow it ({e.strerror or e}). Close anything using it and try again."})
+            return self._send(500, {"error": f"Couldn't move a file: {win_reason(e)}. Close anything using it and try again."})
         return self._send(200, {"moved": moved, **self._mods_status(inst_id)})
 
     def _game_index(self):
@@ -4114,7 +4124,7 @@ class Handler(BaseHTTPRequestHandler):
         open_set = self.app.changes.status(inst_id)
         ours = bool(state and state.get("set") and open_set and open_set.get("made") == state["set"])
         if open_set and not ours:
-            return self._send(409, {"error": "Finish your other changes to Downloads first: press Undo, or Everything works."})
+            return self._send(409, {"error": "Finish your other changes to Downloads first: press Undo or “Everything works” at the top of the Downloads check.", "final": True})
         if state and state.get("set") and not open_set and action == "answer":
             self.store.set_setting(k, None)
             return self._send(409, {"error": "The files from this round were put back meanwhile, so it can't count. "
@@ -4149,7 +4159,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {"error": str(e), **self._mods_status(inst_id)})
         except OSError as e:
             log.exception("Finding the troublemaker: a file couldn't move")
-            return self._send(500, {"error": f"Couldn't move a file: Windows wouldn't allow it ({e.strerror or e}). "
+            return self._send(500, {"error": f"Couldn't move a file: {win_reason(e)}. "
                                              "Undo puts back anything moved.", **self._mods_status(inst_id)})
 
     def _halves_start(self, inst_id, inst, folder, body, prog):
@@ -4200,7 +4210,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 got = texshrink.plan(full, odd=True)
             except (OSError, dbpf.Damaged, texshrink.CantShrink) as e:
-                return self._send(400, {"error": friendly(e, "look at this file's textures")})
+                return self._send(400, {"error": friendly(e, "look at this file's textures"), "final": not isinstance(e, OSError)})
             return self._send(200, {"plan": got, "on": gamegate.SHRINK_IN_GAME})
         if not gamegate.SHRINK_IN_GAME:
             return self._send(409, {"error": "Couldn't make the textures smaller: this waits for its test in the game. "
@@ -4234,7 +4244,7 @@ class Handler(BaseHTTPRequestHandler):
             st = self._mods_status(inst_id)   # (8.37, item 20) its message's Undo takes back only these steps
             return self._send(200, {"done": True, "plan": got, "installed": [done], "steps": len((st.get("open") or {}).get("actions") or []) - before, **st})
         except (OSError, ValueError, dbpf.Damaged, texshrink.CantShrink) as e:
-            return self._send(400, {"error": friendly(e, "make the textures smaller")})
+            return self._send(400, {"error": friendly(e, "make the textures smaller"), "final": isinstance(e, (dbpf.Damaged, texshrink.CantShrink))})
         finally:
             self.app.progress.pop(key, None)
             if work:
@@ -5119,7 +5129,7 @@ class Handler(BaseHTTPRequestHandler):
             return None
         except Exception:  # noqa: BLE001
             log.exception("GET %s failed", path)
-            return self._send(500, {"error": "Something went wrong. Details are in tracker.log."})
+            return self._send(500, {"error": "Something went wrong. The details are in the tracker's log."})
 
     def _packs(self):
         at, val = self.app.packs_cache
@@ -5450,7 +5460,7 @@ class Handler(BaseHTTPRequestHandler):
             c = next((x for x in every if isinstance(file, str) and x.get("file") == file), None)
             if c:
                 t = c.get("t")
-                when = time.strftime("%Y-%m-%d %H:%M", time.localtime(t)) if t else "an unknown time"
+                when = time.strftime("on %d %b %Y at %H:%M", time.localtime(t)) if t else "at an unknown time"
                 parts = [f"The game stopped {when}" + (f", {hide(c['where'])}" if c.get("where") else "") + "."]
                 parts.append(f"Code {c.get('code')}" + (f" ({c['code_name']})" if c.get("code_name") else "") + ".")
                 if c.get("memory"):
@@ -5459,7 +5469,7 @@ class Handler(BaseHTTPRequestHandler):
                     parts.append(f"Stopped inside {hide(c['module'])}" + (f" at {c['offset']}" if c.get("offset") else "") + ".")
                 if c.get("suspect"):   # (the file's name stays on this PC)
                     m = c["suspect"]["minutes"]
-                    parts.append(f"Likely: it may have come from a file that arrived in Downloads {m} minute{'' if m == 1 else 's'} before.")
+                    parts.append(f"Possible cause: a file added to Downloads {m} minute{'' if m == 1 else 's'} before.")
                 elif c.get("likely"):
                     parts.append(f"Likely: {c['likely']}.")
                 if c.get("same_count", 0) > 1:
@@ -5474,13 +5484,13 @@ class Handler(BaseHTTPRequestHandler):
             if not last:
                 checks["stability"] = "No crash reports"
             else:
-                day = time.strftime("%Y-%m-%d", time.localtime(last["t"])) if last.get("t") else "on an unknown day"
+                day = time.strftime("on %d %b %Y", time.localtime(last["t"])) if last.get("t") else "on an unknown day"
                 n = len(st.get("crashes") or [])
                 checks["stability"] = f"{n} crash{'' if n == 1 else 'es'} in 30 days, the last {day}"
         job = self.app.ccjobs.get(inst_id) or {}
         counts = (job.get("report") or {}).get("counts")
         if isinstance(counts, dict):
-            checks["downloads"] = f"{counts.get('problem', 0)} problems, {counts.get('note', 0)} worth a look"
+            checks["downloads"] = f"{counts.get('problem', 0)} problem{'' if counts.get('problem') == 1 else 's'}, {counts.get('note', 0)} worth a look"
         return crash, checks
 
     def do_POST(self):
@@ -5886,7 +5896,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {"error": "bad request"})
         except Exception:  # noqa: BLE001
             log.exception("POST %s failed", path)
-            return self._send(500, {"error": "Something went wrong. Details are in tracker.log."})
+            return self._send(500, {"error": "Something went wrong. The details are in the tracker's log."})
 
 
 DEFAULT_PORT = 8722

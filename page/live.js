@@ -113,7 +113,7 @@ function liveRail() {
   const att = liveAttention(fbState[current]);   // (7.62) something about TS2 Extender or the Live link needs you
   if ($("#liveBadge")) $("#liveBadge").textContent = att ? "1" : "";
   railTip("liveBtn", att ? `Live: ${/^[A-Z][a-z]/.test(att) ? att[0].toLowerCase() + att.slice(1) : att}` : {on: "Live: your Sims on the lot right now", wait: gameOpen && playingNow?.where === "lot" ? "Live: waiting for the game" : "Live: open a lot in the game to see your Sims here",
-               setup: "Live: needs setting up, click for how", off: "Live: your Sims' mood and needs while you play a lot"}[s]);
+               setup: "Live: needs setting up. Click to see how", off: "Live: your Sims' mood and needs while you play a lot"}[s]);
 }
 /* What about TS2 Extender or the Live link needs you, in a few words, or "" (7.62: the Live button's badge). */
 function liveAttention(st) {
@@ -643,7 +643,7 @@ const ICONIC = [   // [section, title, names (as in the save), bio, "game" (the 
      "Named among the game's most iconic townies."]],
   ["Townies and NPCs", "Marsha Bruenig", ["Marsha Bruenig"], "A townie girl who follows the children home from school, and then just stays.", "fans",
     ["Always there: at the door, in the kitchen, at every birthday.",
-     "Fan stories use her name for someone who simply won't leave."]],
+     "Fan stories use her name for someone who won't leave."]],
   ["Townies and NPCs", "Kaylynn Langerak", ["Kaylynn Langerak"], "The Pleasants' maid, in a secret romance with Daniel Pleasant, and with Don Lothario too.", "game",
     ["Hire her and drama comes with the cleaning.",
      "Fans' eternal question: why hasn't Mary-Sue fired her yet?"]],
@@ -693,7 +693,7 @@ function renderIconic(body) {
         + `<p>${L[4] === "game" ? "" : "<i>What fans make of them:</i> "}${esc(L[3])}</p>` + iconicMemes(L)
         + (here.get(L) ? `<div class="chips">${here.get(L).map(s => famousChip(s, s.household ? s.household + " household" : s.group || s.age)).join("")}</div>`
                        : here.size ? `<small class="hint">Not in this neighbourhood</small>` : "") + `</div>`).join("")).join("")
-    + `<p class="hint">From The Sims Wiki, TV Tropes and fan forums, in our own words. Where the game gives no story, the bio is what fans make of them; what fans only suspect is called a theory.</p>`;
+    + `<p class="hint">From The Sims Wiki, TV Tropes and fan forums, in the tracker's own words. Where the game gives no story, the bio is what fans make of them; what fans only suspect is called a theory.</p>`;
 }
 /* This neighbourhood's own stars, worked out from the save. */
 function renderLocalStars(body, sims) {
@@ -717,7 +717,7 @@ function renderLocalStars(body, sims) {
     + (rich.length ? `<h3 class="sec">Richest households</h3><div class="chips">` + rich.map(f => `<button class="who-chip" data-family="${f.id}"><span class="face icon" aria-hidden="true">${ic("home")}</span><span><b>The ${esc(f.name)} household</b><small>§${f.funds.toLocaleString()}</small></span></button>`).join("") + `</div>` : "")
     + block("At the top of their career", live.filter(s => +s.level >= 10 && !/retire/i.test(`${s.career} ${s.job}`)).map(s => [s, 1]).slice(0, 12), (v, s) => s.job || s.career || "Top of their career")
     + block("Biggest families", top(sims, s => desc.get(s.guid) || 0), v => `${v} descendant${v === 1 ? "" : "s"}`, "Founders whose children, grandchildren and beyond are in this neighbourhood.")
-    + block("Most aspiration points", top(live, s => +s.asp_points || 0), v => `${v.toLocaleString()} points`)
+    + block("Most Reward points", top(live, s => +s.asp_points || 0), v => `${v.toLocaleString()} points`)
     + `<p class="hint">Worked out from your save each time it's read.</p>`;
 }
 $("#dBody").addEventListener("click", e => {

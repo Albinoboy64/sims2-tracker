@@ -91,9 +91,12 @@ const memoFor = name => {
   return fastMemo[name] ??= new Map();
 };
 /* (8.35) The tracker's short refusals in words for the player; the tracker's own words stay in e.raw. */
-const apiWords = (status, msg) => status === 404 && msg === "no such neighbourhood" ? "this neighbourhood isn't in the tracker any more"
+const BARE = {"not found": "it isn't there any more", "no such Sim": "that Sim isn't in this neighbourhood any more", "no picture": "there's no picture of it",
+  "forbidden": "the tracker doesn't know this window. Close it and open the tracker again", "unavailable": "the tracker is still starting",
+  "unknown action": "the tracker couldn't use that"};   // (122)
+const apiWords = (status, msg) => BARE[msg] ? BARE[msg] : status === 404 && msg === "no such neighbourhood" ? "this neighbourhood isn't in the tracker any more"
   : status === 413 ? "it's too big to send"
-  : status === 400 && /^bad [a-z ]+$/.test(msg || "") ? "the tracker didn't understand that (the details are in tracker.log)" : msg;
+  : status === 400 && /^bad [a-z ]+$/.test(msg || "") ? "the tracker couldn't use that (the details are in its log)" : msg;
 const STUDIO_BODY = 4_000_000;   // the most one Studio request can carry (studio_server.py's MAX_BODY; a test keeps them the same)
 async function api(path, body) {
   if (body !== undefined) fastMemo = null;
@@ -104,7 +107,7 @@ async function api(path, body) {
   let r;
   try { r = await fetch(path, opts); } catch { throw new Error("The tracker isn't answering. Is it still open?"); }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(apiWords(r.status, j.error) || r.statusText), {status: r.status, body: j, raw: j.error});
+  if (!r.ok) throw Object.assign(new Error(apiWords(r.status, j.error) || "the tracker hit a problem"), {status: r.status, body: j, raw: j.error});
   return j;
 }
 /* (Phase 5, D14) a file from the tracker (a picture, a sound, a video, a spreadsheet), not JSON: the Response, after the
@@ -114,7 +117,7 @@ async function apiRaw(path) {
   try { r = await fetch(path); } catch { throw new Error("The tracker isn't answering. Is it still open?"); }
   if (!r.ok || (r.headers.get("Content-Type") || "").startsWith("application/json")) {
     const j = await r.clone().json().catch(() => null);
-    if (!r.ok || j?.error) throw Object.assign(new Error(apiWords(r.status, j?.error) || r.statusText || "the tracker didn't send it"), {status: r.status, body: j || {}, raw: j?.error});
+    if (!r.ok || j?.error) throw Object.assign(new Error(apiWords(r.status, j?.error) || (r.ok ? "the tracker didn't send it" : "the tracker hit a problem")), {status: r.status, body: j || {}, raw: j?.error});
   }
   return r;
 }
@@ -129,10 +132,11 @@ function errWhy(e, what = "") {
   return /^[A-Z][a-z]/.test(why) && !NAMES_START.test(why) ? why[0].toLowerCase() + why.slice(1) : why;
 }
 /* A reason that already says "Couldn't …" in other words is shown as it is (not "Couldn't X: couldn't Y"), and a
-   reason that already asks to try again doesn't get a second "Try again". */
+   reason that already asks to try again doesn't get a second "Try again". `next` is what to do instead, where trying
+   again can't help (121); an answer the server marks final (its reason won't change) gets none. */
 const CLOSE_FIRST = "Close The Sims 2 first";   // (D13: one wording for a job that waits for the game to close)
-const couldnt = (what, e) => {
-  const why = errWhy(e, what), again = /\btry again\b/i.test(why) ? "" : " Try again.";
+const couldnt = (what, e, next = "Try again.") => {
+  const why = errWhy(e, what), again = !next || e?.body?.final || /\btry again\b/i.test(why) ? "" : " " + next;
   const end = /[?!]$/.test(why) ? "" : ".";   // a reason that ends in a question keeps its own mark ("Is it still open? Try again.")
   if (/^couldn.t /i.test(why)) return `C${why.slice(1)}${end}${again}`;
   return `Couldn't ${what}${why ? ": " + why : ""}${end}${again}`;

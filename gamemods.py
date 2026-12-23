@@ -375,7 +375,7 @@ def plugins(tsbin, kind, extender=False):
             if ed in EDITION_WORDS and ed not in p["editions"]:
                 item["status"] = "other_edition"
                 item["why"] = (f"made for {' and '.join(EDITION_WORDS[e] for e in p['editions'])}, not {EDITION_WORDS[ed]}'s program, "
-                               "so it may stop the game from starting or simply do nothing."
+                               "so it may stop the game from starting or do nothing."
                                + (" TS2 Extender does this job here." if ed == "legacy" and p.get("legacy_extender") else ""))
             elif p.get("extender_has") and extender:
                 item["status"] = "extender_has"
@@ -450,7 +450,7 @@ FIXES = {
     "extender": {
         "name": "TS2 Extender", "author": "LazyDuchess", "url": LINKS["extender"],
         "fixes": ["First-Born Syndrome (the game's broken random number generator)",
-                  "aging and other timed events breaking for good in old saves",
+                  "ageing and other timed events breaking for good in old saves",
                   "pink flashing on 64-bit PCs",
                   "the slow make-up and accessories section in Create-a-Sim",
                   "Open for Business uniforms messing up employees' faces",

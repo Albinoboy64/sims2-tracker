@@ -151,7 +151,7 @@ const ruleText = r => !r ? "" : r.kind === "career_level" ? `${r.career} level $
 const ruleSaid = g => { const bare = t => t.toLowerCase().replace(/^get /, "").replace(/^grown? /, "grow "); return bare(g.title) === bare(ruleText(g.rule)); };
 const GOAL_MOST = 1e9;   // challenges.py's limit
 function goalFormHtml(s, editing) {
-  if (!OPTS) return loadingHtml("Loading the settings");
+  if (!OPTS) return loadingHtml("Loading the goals");
   const rule = editing?.rule || {kind: "career_level"};
   return `<h4 class="goal-sub">${editing ? "Change this goal" : `A new goal for ${esc(s.first || "this Sim")}`}</h4>`
     + `<p class="hint" style="margin:0 0 8px">Ready-made: ${goalPresets(s).slice(0, 4).map(([t], i) => `<button class="btn link small" data-goal-preset="${i}">${esc(t)}</button>`).join(" · ") || "none for now"}</p>`
@@ -384,7 +384,7 @@ function describe(c) {
 }
 /* The timeline: changes grouped by the save they came from, game events by the play session they happened in,
    a pair's relationship changes as one line, and memories from before the tracker folded at the end. */
-const REL_WORDS = {love: ["fell in love", "no longer in love"], crush: ["crush", "crush over"], best: ["best friends", "no longer best friends"], enemy: ["enemies", "made peace"]};
+const REL_WORDS = {love: ["fell in love", "no longer in love"], crush: ["crush", "got over a crush"], best: ["best friends", "no longer best friends"], enemy: ["enemies", "made peace"]};
 function feedGroups(changes) {
   const log = rot().log || [], groups = new Map();
   for (const c of changes) {
@@ -609,8 +609,8 @@ function birthdaysBody() {
       return items.length ? `<h3 class="sec">${label}</h3>` + items.map(({s, b, fam}) => `<div class="bd-row">${faceHtml(s)}<div><button class="simlink" data-open-sim="${s.guid}">${esc(fullName(s))}</button>`
         + `<small>${esc(s.age)} → ${esc(b.next)} · ${esc(fam.name)} household${fam.lot ? "" : " (Family Bin)"}</small></div>`
         + `<span class="bd-days">${b.days ? `${b.days}<small> day${b.days === 1 ? "" : "s"}</small>` : "now"}</span></div>`).join("") : "";
-    }).join("") : `<div class="empty"><h2>No birthdays to show</h2>The game hasn't recorded an age bar for anyone in a household here.</div>`)
-    + `<p class="hint">Days are Sim days from each Sim's age bar. ${offSeen() ? "A mod seems to age some households here while nobody plays them, so these can change between your turns." : "Sims only age while their household is being played, so family-bin households stay as they are."}</p>`;
+    }).join("") : `<div class="empty"><h2>No birthdays to show</h2>The game hasn't recorded an age bar for anyone in a household here. Play a household and save, and birthdays appear.</div>`)
+    + `<p class="hint">Days are Sim days from each Sim's age bar. ${offSeen() ? "A mod seems to age some households here while nobody plays them, so these can change between your turns." : "Sims only age while their household is being played, so Family Bin households stay as they are."}</p>`;
 }
 $("#bdayBtn").onclick = () => hasData() && openPanel({kind: "rotation", tab: "bdays"});
 
@@ -691,7 +691,7 @@ async function renderHealthPanel() {
                                           api(`/api/hood/${encodeURIComponent(hood)}/backups`).catch(() => null),
                                           api(`/api/hood/${encodeURIComponent(hood)}/firstborn`).catch(() => null)]);
         stab = hInst == null ? null : stabCache[hInst] || await stabLoad(hInst).catch(() => null); }
-  catch (e) { if (!gone()) { panel.healthOf = null; $("#dBody").innerHTML = errorCard("Couldn't run the save check", e, () => !gone() && renderHealthPanel()); } return; }
+  catch (e) { if (!gone()) { panel.healthOf = null; $("#dBody").innerHTML = errorCard("Couldn't run the Save check", e, () => !gone() && renderHealthPanel()); } return; }
   if (gone()) return;
   if (fb) fbState[current] = fb;
   const hk = "hood:" + current, lk = "loc:" + curLoc;
@@ -722,7 +722,7 @@ async function renderHealthPanel() {
     + hidden.map(([f, w]) => findingHtml(f, w, true)).join("") + `</details>`;
   html += offscreenHtml();
   html += `<p class="hint">Sims' hair, clothes or accessories missing from Downloads are checked in the Downloads check. <button class="btn link small" type="button" data-sims-cc-open>Sims' missing custom content</button></p>`;
-  html += `<details class="h-about"><summary>About the save check</summary>
+  html += `<details class="h-about"><summary>About the Save check</summary>
     <p class="hint">It looks for the usual signs of a damaged neighbourhood: missing or duplicate Sims, broken family trees and
     leftovers from Sims removed with outside tools. It only reads your files. EA's own neighbourhoods come with a few leftovers,
     so they're compared with the game's original copy and marked <i>came with the game</i>.</p>
@@ -941,9 +941,9 @@ function ccHtml(r) {
   const d = r.downloads, size = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB";
   const lines = [!d.exists ? "There's no Downloads folder, so no custom content is installed in this game."
       : `Downloads folder: ${d.files} file${d.files === 1 ? "" : "s"} (${size(d.size)}) with ${d.parts} hair, clothing and accessory parts.`];
-  if (d.unreadable) lines.push(`${d.unreadable} file${d.unreadable === 1 ? "" : "s"} in Downloads couldn't be read (damaged or not a Sims 2 package).`);
+  if (d.unreadable) lines.push(`${d.unreadable} file${d.unreadable === 1 ? "" : "s"} in Downloads couldn't be read (damaged, or not for The Sims 2).`);
   if (d.duplicates) lines.push(`${d.duplicates} part${d.duplicates === 1 ? " is" : "s are"} in more than one file, so only one copy shows in game: ${d.duplicate_files.join(", ")}`);
-  if (!r.no_game) lines.push(`${r.checked} Sims checked · ${r.sims_using_cc} use custom content.`);
+  if (!r.no_game) lines.push(`${r.checked} Sims checked, townies and service Sims too · ${r.sims_using_cc} use custom content.`);
   const miss = r.missing || [];
   return (r.no_game ? `<div class="banner" role="status">⚠ <div><b>The game wasn't found.</b> ${esc(r.note || "")}</div></div>` : miss.length ? `<div class="banner" role="status">⚠ <div><b>${miss.length} Sim${miss.length === 1 ? " uses" : "s use"} custom content that isn't in your Downloads folder.</b>
       In game they show something else (or nothing) in its place. Put the missing files back in Downloads to fix it.</div></div>`

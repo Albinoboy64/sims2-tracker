@@ -42,7 +42,7 @@ def new_id():
 def clean_name(name):
     name = re.sub(r"\s+", " ", str(name or "")).strip()[:NAME_MAX]
     if not name:
-        raise ValueError("Please give it a name.")
+        raise ValueError("Give it a name first.")
     return name
 
 
@@ -801,9 +801,9 @@ class Manager:
     # ---------- running a change ----------
     def start(self, title, fn, *args):
         if self.game_open():
-            raise ValueError("Please close The Sims 2 first. Neighbourhoods can only be swapped or put back while the game is closed.")
+            raise ValueError("Close The Sims 2 first. Neighbourhoods can only be swapped or put back while the game is closed.")
         if not self._lock.acquire(blocking=False):
-            raise ValueError("The tracker is still busy with the last change. Please wait a moment.")
+            raise ValueError("The tracker is still busy with the last change. Wait a moment, then try again.")
         self.job = {"running": True, "title": title, "started": time.time()}
 
         def run():
@@ -812,7 +812,7 @@ class Manager:
                 got_scan = self.w.scan_lock.acquire(timeout=300)
                 got_backup = self.w._backup_lock.acquire(timeout=600)
                 if not (got_scan and got_backup):
-                    raise ValueError("The tracker was busy reading or backing up. Please try again in a minute.")
+                    raise ValueError("The tracker was busy reading or backing up. Try again in a minute.")
                 if self.game_open():
                     raise ValueError("The Sims 2 was opened, so nothing was changed. Close it and try again.")
                 if self.journal.unsettled():   # a change cut short is finished first, or nothing is done (audit Part 9)
@@ -1100,7 +1100,7 @@ class Manager:
         zip_path = self._backup_file(key, backup)
         made = time.strftime("%d %b %Y, %H:%M", time.localtime(os.path.getmtime(zip_path)))
         label = (v["name"] if v else self.store.hood_summary(home)["name"]) or home.split("~", 1)[1]
-        self._step("Backing up what's there now, just in case…")
+        self._step("Backing up what's there now…")
         safety = savebackup.make_backup(path, self.data_dir, key, f"{label} (before restoring)", keep=10 ** 6, progress=self._progress)
         self._step(f"Putting back the backup from {made}…")
         # Each restore has its own work folder, listed in the journal until it's finished, so a crash
@@ -1156,11 +1156,12 @@ class Manager:
         self._step(f"Moving “{v['name']}” to the Recycle Bin…")
         recycle(self.shelf(vid))
         backups = savebackup.folder_for(self.data_dir, shelf_key(vid))
-        if os.path.isdir(backups):
+        had = os.path.isdir(backups)
+        if had:
             recycle(backups)
         self.store.delete_hood_data(shelf_key(vid))
         self.store.remove_version(vid)
-        return f"Moved “{v['name']}” and its backups to the Recycle Bin."
+        return f"Moved “{v['name']}”{' and its backups' if had else ''} to the Recycle Bin."
 
     def _backup_file(self, key, name):
         if name not in {b["name"] for b in savebackup.list_backups(self.data_dir, key)}:

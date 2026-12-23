@@ -14,7 +14,7 @@ const CC_KIND = {
   conflict: ["Mods that clash", "Two mods change the same part of the game in different ways, so only one of them works."],
   replace_conflict: ["Replacements that clash", "Two files replace the same game item, so only one shows."],
   guid: ["Objects that share an ID", "Two objects with the same ID can disappear from the catalogue or swap with each other."],
-  missing_mesh: ["Missing meshes", "Recolours and parts of something you don't have: they show invisible or not at all."],
+  missing_mesh: ["Missing meshes", "Recolours and parts of something you don't have: they're invisible, or don't show at all."],
   missing_texture: ["Possibly missing textures", "Materials whose texture wasn't found. The game itself has a few of these, so check in game first."],
   same_file: ["The same file twice", "Exact copies: one is enough."],
   same_change: ["The same change twice", "Files that make exactly the same change: one is enough."],
@@ -325,7 +325,7 @@ function ccUpdatesHtml() {
     out += ccCheck.updates.length ? `<ul class="cc-up-list">` + ccCheck.updates.map(x => `<li><b><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a></b>: ${esc(x.new.map(f => f.name).join(", "))} <button class="btn small" data-cc-update="${x.page}">Update</button></li>`).join("") + `</ul>`
         + (ccCheck.updates.length > 1 ? `<button class="btn small primary" data-cc-update-all>Update all ${ccCheck.updates.length}</button>` : "")
       : `<p>No updates: ${ccCheck.checked} page${ccCheck.checked === 1 ? "" : "s"} checked.</p>`;
-    if (ccCheck.failed?.length) out += `<p class="hint">Couldn't read: ${esc(ccCheck.failed.map(f => f.title).join(", "))}.</p>`;
+    if (ccCheck.failed?.length) out += `<p class="hint">Couldn't read these pages: ${esc(ccCheck.failed.map(f => f.title).join(", "))}. Try again later.</p>`;
   }
   // (8.35) always there, hidden when empty, so an update getting ready redraws only this part
   return `<div class="cc-updates" id="ccUpd"${out ? "" : " hidden"}>${out}</div>`;
@@ -374,7 +374,7 @@ async function ccUpdateRun(body) {
   const files = u.items.flatMap(it => it.replace.map(([rel]) => `<li>${esc(rel)} <small>(${esc(it.title)})</small></li>`).concat(it.add.map(([rel]) => `<li>${esc(rel)} <small>(new, ${esc(it.title)})</small></li>`)));
   if (!files.length) {
     await api("/api/ccupdate", {instance: ccInst, action: "cancel"}).catch(() => {});
-    return toast(u.skipped.length ? `Nothing to install: ${u.skipped.join(" · ")}` : "Nothing to install.", true, 9000);
+    return toast(u.skipped.length ? `Nothing to install: ${u.skipped.join(" · ")}` : "Nothing to install: the update has no files the game uses.", true, 9000);
   }
   const probs = u.problems.length ? `<div class="cc-affects">⚠ <b>The check found ${u.problems.length} new problem${u.problems.length === 1 ? "" : "s"} with the update in:</b><ul>${u.problems.map(f => `<li>${esc(f.detail)}</li>`).join("")}</ul></div>` : `<p>✓ The full check found no new problems with the update in.</p>`;
   const mem = u.gate ? gateHtml(u.gate) : await memWarnHtml(`instance=${ccInst}`);
@@ -1026,7 +1026,7 @@ $("#ccBody").addEventListener("click", async e => {
   if (inMenu && e.target.closest(".menu-item")) inMenu.open = false;
   if (e.target.closest("[data-sims-cc]")) return ccSimsRun();
   if (e.target.closest("[data-stab-mem]") && ccInst != null) {
-    try { ccStab = await stabLoad(ccInst); } catch (err) { return toast(`Couldn't read the game's memory: ${errWhy(err)}. Try again.`, true); }
+    try { ccStab = await stabLoad(ccInst); } catch (err) { return toast(couldnt("read the game's memory", err), true); }
     const sec = $("#ccStab");
     if (sec) { sec.outerHTML = ccStabHtml(); $("#ccStab [data-stab-mem]")?.focus(); }
     return;
@@ -1143,6 +1143,7 @@ function closeCc() {
   if (!ccOpen()) return;
   clearTimeout(ccTimer);
   $("#ccview").classList.remove("show"); navTidy();
+  ccQuery = "";   // (245) a search isn't kept from one opening to the next
   if (ccReturn?.isConnected) ccReturn.focus();
   ccReturn = null;
 }

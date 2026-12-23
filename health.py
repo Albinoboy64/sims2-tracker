@@ -10,6 +10,7 @@ Each finding: {"level": "warn" | "info", "title", "detail", "advice", "names": [
 "warn" = worth a look (keep a backup before playing on); "info" = usually harmless.
 """
 import glob
+import logging
 import os
 import threading
 
@@ -58,9 +59,10 @@ def check_neighborhood(hood_dir):
                  "advice": "If the game can't open this neighbourhood, restore it from a backup.", "names": []}]
     try:
         p = open_cached(pkg_paths[0])
-    except Exception as e:  # noqa: BLE001
+    except Exception:  # noqa: BLE001
+        logging.getLogger("tracker").warning("The Save check couldn't open a neighbourhood file", exc_info=True)
         return [{"level": "warn", "title": "The neighbourhood file can't be opened",
-                 "detail": f"The tracker couldn't read it ({e}).",
+                 "detail": "The tracker couldn't read it: it may be damaged, or another program is using it.",
                  "advice": "Don't play this neighbourhood until you've made a backup. If the game also struggles with it, restore it from a backup.",
                  "names": []}]
 
@@ -202,9 +204,9 @@ def check_neighborhood(hood_dir):
         # Not damage as such (the game may use a layout the tracker hasn't seen), but say so rather than
         # quietly showing no memories, inventories, badges or pregnancies for anyone here.
         findings.append({"level": "info", "title": "Memories and inventories can't be read",
-                         "detail": f"The tracker couldn't read this neighbourhood's memories and inventories ({e}).",
+                         "detail": f"The tracker couldn't read this neighbourhood's memories and inventories: that part of the file may be damaged.",
                          "advice": "Nothing is wrong with your game because of this, but the tracker can't show memories, "
-                                   "talent badges, secondary aspirations or pregnancies here. Please report it on the "
+                                   "talent badges, secondary aspirations or pregnancies here. Report it on the "
                                    "tracker's GitHub page so it can learn this layout.",
                          "names": []})
     if left_rel or left_wants or left_mem:
@@ -367,7 +369,7 @@ def unread_findings(unread):
         out.append({"level": "info", "title": "Some Sims or households couldn't be read",
                     "detail": f"{what} couldn't be read. The rest of the neighbourhood is fine.",
                     "advice": "This can happen with a damaged save or one changed by a mod. Playing and saving in the game "
-                              "often fixes it; if not, the tracker simply leaves those out.", "names": []})
+                              "often fixes it; if not, the tracker leaves those out.", "names": []})
     if parts:
         out.append({"level": "info", "title": "Some details couldn't be read",
                     "detail": "Left out this time: " + ", ".join(parts) + ".",

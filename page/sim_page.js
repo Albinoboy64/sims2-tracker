@@ -72,7 +72,7 @@ function renderTree() {
 }
 function hoverHtml(s) {
   const n = notesFor(s.guid).length;
-  const rows = [["Life stage", s.age], ["Birthday", bday(s) ? `${an(bday(s).next)} ${bdayIn(bday(s))}` : ""], ["Household", s.household], ["Aspiration", s.aspiration], ["Secondary Asp.", s.asp2], ["Lifetime Want", s.ltw],
+  const rows = [["Life stage", s.age], ["Birthday", bday(s) ? `${an(bday(s).next)} ${bdayIn(bday(s))}` : ""], ["Household", s.household], ["Aspiration", s.aspiration], ["Secondary aspiration", s.asp2], ["Lifetime Want", s.ltw],
     ["Job", s.job ? `${s.job}${s.career ? ` (${s.career}${s.level !== "" ? " " + s.level : ""})` : ""}` : ""], ["Hobby", s.hobby],
     ["Partner", s.partner], ["Role", autoValue(s.guid, "role")], ["Generation", autoValue(s.guid, "generation")], ["Notes", n ? `${n} note${n > 1 ? "s" : ""}` : ""],
     ["Status", s.dead ? (s.death ? "Died " + s.death : "Died") : s.gone ? "Left the save" : ""]].filter(([, v]) => v);
@@ -308,7 +308,7 @@ function bornPersonalityHtml(s) {
 /* Illness from the Sim's inventory (a disease token), and immunity after getting better. */
 function statusText(s) {
   const st = s.status || {};
-  return st.ill ? "Has an illness (the game's disease token is in their inventory)"
+  return st.ill ? "Has an illness"
     : st.immune ? "Got over an illness recently, and can't catch it again for now" : "";
 }
 /* Interests (what a Sim likes to talk about), as the game's 10-step bars: strongest first. */

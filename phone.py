@@ -567,7 +567,7 @@ class Phone:
                     for srv in made.values():
                         srv.server_close()
             else:
-                self.error = "No free network port for the phone view."
+                self.error = "The phone view couldn't start: other programs are using the network ports it needs. Restart the PC, then try again."
                 return
             self.servers.update(made)
             self.error = None

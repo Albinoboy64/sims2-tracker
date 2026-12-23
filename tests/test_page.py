@@ -146,12 +146,12 @@ class PageTests(TempCase):
                 return super().do_POST()
 
         body = pagefiles.page_bytes(server.HERE)   # (8.31: index.html with its parts in page/)
-        checks = b""
-        for name in ("page_checks_figures.js", "page_checks.js"):   # (page_checks.js runs the others' checks among its own)
+        checks, self.starts = b"", []
+        for name in ("page_checks_figures.js", "page_checks_messages.js", "page_checks.js"):   # (page_checks.js runs the others' checks among its own)
             with open(os.path.join(HERE, name), "rb") as f:
                 checks += f.read()
                 if name != "page_checks.js":
-                    self.figures = checks.count(b"\n")
+                    self.starts.append((name, checks.count(b"\n")))   # (its last line, for the line numbers below)
         self.assertNotIn(b"</script>", checks)
         at = body.index(b"<script>")
         body = body[:at] + b"<script>" + checks + b"</script>\n" + body[at:]
@@ -229,7 +229,12 @@ class PageTests(TempCase):
                 if n < self.first_line:
                     return pagefiles.where(server.HERE, n)
                 n -= self.first_line - 1
-                return f"page_checks_figures.js line {n}" if n <= self.figures else f"page_checks.js line {n - self.figures}"
+                before = 0
+                for name, last in self.starts:
+                    if n <= last:
+                        return f"{name} line {n - before}"
+                    before = last
+                return f"page_checks.js line {n - before}"
             t = re.sub(r"(?:http://)?127\.0\.0\.1:\d+/:(\d+)(?::\d+)?|\bline (\d+)", fix, str(t))
             return t.encode("ascii", "backslashreplace").decode()
         for c in r["checks"]:

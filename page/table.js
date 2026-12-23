@@ -38,7 +38,7 @@ function colGroups() {
   if (!has(x => x.asp2)) hide.add("asp2");
   return [
     ["base", null, COLS.filter(c => !hide.has(c[0]))],
-    ["asp", "showAsp", [["asp_points", "Reward points", "num", "Aspiration reward points: what the Sim can spend in the Aspiration Rewards catalog. From your save."]]
+    ["asp", "showAsp", [["asp_points", "Reward points", "num", "Reward points: what the Sim can spend in the Aspiration Rewards catalog. From your save."]]
       .concat(has(x => x.happiness) ? [["happiness", "Lifetime happiness", "num", "Lifetime happiness, 0 to 30,000 (Free Time). From your save."]] : [])],
     ["sk", "showSkills", SKILLS.map(([k, n]) => ["sk_" + k, n, "sk", `${n} skill (0–10), from your save.`])],
     ["pe", "showPers", TRAITS.map(([k, n, o]) => ["pe_" + k, n, "sk", `${n} personality points (0 = ${o}, 10 = ${n}).`])],
@@ -166,7 +166,7 @@ const skillPts = v => Math.floor((v || 0) + 1e-6);
 /* The "School, work & love" columns (each only when a Sim in this neighbourhood has one). */
 const MORE_COLS = [["x_grade", "Grade", "", "School grade, from your save (children and teens)."],
   ["x_major", "College major", "", "Major at college, from your save (Young Adults at college)."],
-  ["x_perf", "Job perf.", "", "Job performance, from your save: how close they are to a promotion or demotion."],
+  ["x_perf", "Job performance", "", "Job performance, from your save: how close they are to a promotion or demotion."],
   ["x_attract", "Attracted to", "", "Who this Sim is attracted to, from the game's attraction scores in your save."],
   ["x_topics", "Favourite topics", "", "Their strongest interests (7 or more out of 10): what they like to talk about."]];
 const HOBBY_NAMES = ["Cuisine", "Arts & Crafts", "Film & Literature", "Sports", "Games", "Nature", "Tinkering", "Fitness", "Science", "Music & Dance"];
@@ -175,8 +175,8 @@ const TALENT_COLS = [["x_badges", "Badges", "", "Talent badges, from your save."
 /* Hidden skills: [key, column, panel label, tip]. See sims2data.py for where each comes from. */
 const HIDDEN = [["fitness", "Fitness", "Fitness", "The body-shape meter on the game's Personality panel: 100 is as fit as can be (checked in game)."],
   ["dance", "Dance", "Dance skill", "How good they are at dancing, 0–10. Hidden in the game."],
-  ["influence", "Influence", "Influence", "University influence points, from the slot the game's own Influence social uses. Not compared on screen."],
-  ["reputation", "Reputation", "Reputation", "Apartment Life reputation, −100 to 100, from the slot the game's own reputation routine changes. Not compared on screen."],
+  ["influence", "Influence", "Influence", "University influence points, from your save. Not checked in the game."],
+  ["reputation", "Reputation", "Reputation", "Apartment Life reputation, −100 to 100, from your save. Not checked in the game."],
   ["painting", "Painting", "Painting practice", "Hidden painting practice: the more, the more their paintings sell for. Not checked in game."],
   ["writing", "Writing", "Writing practice", "Hidden writing practice from finished novels. Not checked in game."],
   ["meditation", "Meditate", "Meditation", "Hidden meditation practice; enough of it lets a Sim teleport. Not checked in game."],
@@ -462,7 +462,7 @@ function render(flashChanges) {
   }
   catch (e) {   // a drawing problem in the table: say so calmly, and keep the rest working
     console.error(e); clientLog(e, "table");
-    $("#main").innerHTML = `<div class="empty"><h2>The table couldn't be shown</h2>Something in this save didn't look the way the tracker expected. The panels still work. Details are in tracker.log.</div>`;
+    $("#main").innerHTML = `<div class="empty"><h2>The table couldn't be shown</h2>Something in this save didn't look the way the tracker expected. The panels still work. Try another neighbourhood; the details are in the tracker's log.</div>`;
   }
 }
 /* (8.37, interface item 3) a search that matches no Sim offers up to three tools or Help pages that match it */
@@ -491,7 +491,7 @@ function clientTrouble(e) {
   clientLog(e, e?.type === "unhandledrejection" ? "promise" : "page");
   if (trackerClosed || Date.now() - clientNoticeAt < 60e3) return;
   clientNoticeAt = Date.now();
-  toast("Something on this page didn't work. It's noted in tracker.log; the rest still works.", true, 6000);
+  toast("Something on this page didn't work. The rest still works. If it keeps happening, close the window and open it again.", true, 6000);
 }
 window.s2tBoot?.ready();   // from here errors are this file's to note, not page/boot.js's
 window.addEventListener("error", clientTrouble);
@@ -539,7 +539,7 @@ function renderInner(flashChanges) {
       + (real ? challengeBadge(fam.id) || (fam.household ? goalsBadge(fam) + `<button class="hh-add" data-chal-start="${fam.id}" title="Start a challenge for the ${esc(fam.name)} household">＋ Challenge</button>` : "") : "")
       + (real && !fam.lot ? `<span class="tag">Family Bin</span>` : "")
       + (real && AREA_TAG[areaOf(fam, members)] ? (([icon, label, tip]) => `<span class="tag" title="${tip}. Saved with the neighbourhood, so followed as usual.">${label}</span>`)(AREA_TAG[areaOf(fam, members)]) : "")
-      + (real && rot().passed?.includes(fam.id) ? `<button class="tag warn" data-rot-open="${fam.id}" title="You played another household while this one was up next">Skipped · choose…</button>` : "")
+      + (real && rot().passed?.includes(fam.id) ? `<button class="tag warn" data-rot-open="${fam.id}" title="You played another household while this one was up next">Passed over · choose…</button>` : "")
       + (real && rot().skipped?.includes(fam.id) ? `<button class="tag grey" data-rot-open="${fam.id}" title="Sitting out this round. Click to undo it in Rotation.">Sitting out this round</button>` : "")
       + (real && fam.lot && rot().fams?.[fam.id] && !rot().fams[fam.id].in ? `<button class="tag grey" data-rot-open="${fam.id}" title="Left out of the rotation until you add them back">Left out of the rotation</button>` : "")
       + `<span class="hh-meta">${shown.length} Sim${shown.length === 1 ? "" : "s"}${real && fam.household && lastPlayed(fam) ? ` · played ${ago(lastPlayed(fam).at)}${lastPlayed(fam).secs ? ` for ${dur(lastPlayed(fam).secs).replace("about ", "")}` : ""}` : ""}${real && rot().up_next === fam.id ? ` · <b>▶ up next</b>` : ""}</span>`
@@ -590,7 +590,7 @@ function renderInner(flashChanges) {
   $("#grid tbody").innerHTML = html || `<tr><td colspan="${C.length}"><div class="empty">`
     + (hid?.n ? `<h2>No Sims listed match “${esc(q)}”</h2><p class="hid-match">${hid.n} more among ${esc(andList(hid.need.map(k => HID_WORDS[k])))}: <button class="btn small primary" type="button" data-show-hidden="${esc(hid.need.join(" "))}">Show them</button></p>`
         + `<button class="btn small" type="button" data-clear-search>Clear search</button>`
-      : q ? `<h2>No Sims match “${esc(q)}”</h2>Try another word${$("#elsewhere") && !$("#elsewhere").hidden ? ", or see the matches in your other neighbourhoods above" : ""}. <button class="btn small" type="button" data-clear-search>Clear search</button>` + searchToolsHtml(q) : `<h2>Nobody to show</h2>Try turning on more groups under <b>Who's listed ▾</b>.`) + `</div></td></tr>`;
+      : q ? `<h2>No Sims match “${esc(q)}”</h2>Try another word${$("#elsewhere") && !$("#elsewhere").hidden ? ", or see the matches in your other neighbourhoods above" : ""}. <button class="btn small" type="button" data-clear-search>Clear search</button>` + searchToolsHtml(q) : emptyTableHtml()) + `</div></td></tr>`;
   markPlaying();
 }
 /* The household being played in the game (Live link), highlighted in the table with a Playing now tag. Changed on
@@ -694,6 +694,7 @@ function closePanel(force) {
   if ($("#drawer").contains(document.activeElement)) document.activeElement.blur();   // (8.35) a typed change is saved while its window is still open
   if (panel.f3d) f3dCloseViews();
   panel = null; panelDirty = false; navTidy();
+  graveQ = pickQ = "";   // (245) a search isn't kept from one opening to the next
   document.body.classList.remove("panel-open", "set-open", "today-page");
   syncRail();
   if (lastFocus?.isConnected && !lastFocus.closest?.("[hidden]")) lastFocus.focus();   // what opened it, if it's still there
@@ -763,7 +764,7 @@ function renderPanel() {
   const shown = panel;
   const failed = e => {
     console.error(e); clientLog(e, "panel " + shown.kind);
-    if (panel === shown) $("#dBody").innerHTML = `<div class="empty"><h2>This part couldn't be shown</h2>Something in your save didn't look the way the tracker expected. Everything else still works. Details are in tracker.log: <button class="btn link small" data-set-data style="padding:0">Settings → Your data</button>.</div>`;
+    if (panel === shown) $("#dBody").innerHTML = `<div class="empty"><h2>This part couldn't be shown</h2>Something in your save didn't look the way the tracker expected. Everything else still works. The details are in the tracker's log: <button class="btn link small" data-set-data style="padding:0">Settings → Your data</button>.</div>`;
   };
   try { renderPanelInner()?.catch?.(failed); }   // the slow panels draw after a wait: their errors are caught too
   catch (e) { failed(e); }
@@ -866,7 +867,7 @@ function renderSimPanel() {
           + fact("Business perks", (s.shop?.perks || []).join(" · "), true)
           + fact("Business reward points", s.shop?.points ? `${s.shop.points} to spend on perks` : "") + fact("Family Funds", money(s.funds))
           + fact("Family friends", s.family_friends != null && s.playable ? `${s.family_friends} (careers need these for some promotions)` : "")
-          + fact("Talent Badges", Object.entries(s.badges || {}).sort((a, b) => BADGE_RANK[b[1]] - BADGE_RANK[a[1]] || a[0].localeCompare(b[0]))
+          + fact("Talent badges", Object.entries(s.badges || {}).sort((a, b) => BADGE_RANK[b[1]] - BADGE_RANK[a[1]] || a[0].localeCompare(b[0]))
             .map(([k, v]) => `${k} (${v.toLowerCase()})`).join(" · "), true)) + promoHtml(s);
     const love = group("love", "Love &amp; family", fact("Partner", s.partner) + fact("Attracted to", attractText(s))
           + fact("Legacy", autoValue(s.guid, "role") ? `${autoValue(s.guid, "role")} · generation ${autoValue(s.guid, "generation")}` : "")

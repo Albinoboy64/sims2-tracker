@@ -1679,7 +1679,7 @@
       eq(notAsked, [], "Help pages that aren't a question");
       eq(qa("#dBody .help-toc [data-help-jump]").map(b => b.textContent), HELP.map(g => g.name), "the topic buttons");
       ok(qa("#dBody .help-toc [data-help-jump]").every(b => document.getElementById(b.dataset.helpJump)), "a topic button goes nowhere");
-      ok(/E<\/b> Legacy &amp; challenges/.test(q("#dBody").innerHTML) && /Ctrl \+ K/.test(q("#dBody").textContent), "the shortcuts don't come from KEYS, or Ctrl+K is missing");
+      ok(/E<\/b> Legacy &amp; challenges/.test(q("#dBody").innerHTML) && /Ctrl\+K/.test(q("#dBody").textContent), "the shortcuts don't come from KEYS, or Ctrl+K is missing");
       ok(!/round buttons|Point at anyone|Look and comfort|Health Check/.test(q("#dBody").textContent), "old or hover-only wording in Help");
       q("#helpQ").value = "live link"; q("#helpQ").dispatchEvent(new Event("input", {bubbles: true}));
       const shown = qa("#dBody .help-topic").filter(t => !t.hidden && !t.closest("[hidden]"));
@@ -3756,7 +3756,7 @@
         await until(() => /Sims missing now/.test(q("#bkCheck")?.textContent || ""), "the comparison");
         renderVersionsBody();   // the panel redrawing itself (it does on its own timer) keeps the answer
         await until(() => /Sims missing now/.test(q("#bkCheck")?.textContent || ""), "the comparison after a redraw");
-        ok(/Old Roseland/.test(q("#bkCheck").textContent) && /In the backup: 5 Sims/.test(q("#bkCheck").textContent), "what's missing: " + q("#bkCheck").textContent);
+        ok(/Old Roseland/.test(q("#bkCheck").textContent) && /In the backup: 2 households, and 5 Sims with the townies/.test(q("#bkCheck").textContent), "what's missing: " + q("#bkCheck").textContent);
         q('#dBody [data-ver-act="restore"]').click();
         await until(() => q("#ask").open && /Restore this backup/.test(q("#ask").textContent), "the restore question");
         q("#askNo").click();
@@ -4725,7 +4725,7 @@
         openPanel({kind: "versions", home: current});
         await until(() => q(`#dBody [data-restore-bad="${CSS.escape(current)}"]`), "the line in Versions & backups");
         const say = q(`#dBody [data-restore-bad="${CSS.escape(current)}"]`).textContent;
-        ok(say.includes("Test 2026-12-01 10.00 couldn't be opened: the file is damaged") && !/\.zip/.test(say), "which backup and why, in words");
+        ok(say.includes("It couldn't open Test 2026-12-01 10.00: the file is damaged") && !/\.zip/.test(say), "which backup and why, in words");
       } finally { window.api = real; delete healthLines[current]; healthRail(); closePanel(true); }
       ok(!q("#verBtn .rail-dot"), "the dot goes with the finding");
     });
@@ -6043,7 +6043,7 @@
         eq([e.message, e.raw], ["this neighbourhood isn't in the tracker any more", "no such neighbourhood"], "a 404's words");
         answer(400, "bad order");
         e = await api("/api/a22", {}).catch(x => x);
-        eq(e.message, "the tracker didn't understand that (the details are in tracker.log)", "a 400's words");
+        eq(e.message, "the tracker couldn't use that (the details are in its log)", "a 400's words");
         window.fetch = realFetch;
         // A25
         KEYS.d = "sceneBtn";
@@ -6229,6 +6229,7 @@
 
     // (stage 4) the checks for wrong figures and wrong answers, in a file of their own
     await window.figureChecks({check, ok, eq, until, sleep, settle, q, qa, closeAll, key});
+    await window.messageChecks({check, ok, eq, until, q, closeAll});   // (stage 5) and for messages
 
     // Last, because it replaces the page: what the page does after "Updated, restarting" or "The tracker is closed".
     await check("audit M3: nothing errors once the page has been replaced (closed or updated)", async () => {

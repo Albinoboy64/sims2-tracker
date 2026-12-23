@@ -104,8 +104,8 @@ function rotRow(f, r, i, n = 0, away = false) {   // n: how many rows, so ▲ an
   const played = r.round.played?.includes(f.id), next = r.up_next === f.id;
   const skipped = r.skipped?.includes(f.id), passed = r.passed?.includes(f.id);
   const short = played && info.target && !info.turn_done;
-  const status = r.joining?.includes(f.id) ? `<span class="tag grey">Joins next round</span>` : skipped ? `<span class="tag grey">Sitting out this round</span>` : (passed ? `<span class="tag warn" title="You played another household while this one was up next">Skipped</span> ` : "") + (short ? `<span class="tag">${next ? "Up next · " : ""}Turn not finished</span>` : played ? `<span class="tag">✓ Played</span>` : next ? `<span class="tag">Up next</span>` : `<span class="tag grey">Waiting</span>`);
-  const line = skipped ? `<span class="rot-note">Skipped this round. Back in the rotation when the next round starts.</span>` : played
+  const status = r.joining?.includes(f.id) ? `<span class="tag grey">Joins next round</span>` : skipped ? `<span class="tag grey">Sitting out this round</span>` : (passed ? `<span class="tag warn" title="You played another household while this one was up next">Passed over</span> ` : "") + (short ? `<span class="tag">${next ? "Up next · " : ""}Turn not finished</span>` : played ? `<span class="tag">✓ Played</span>` : next ? `<span class="tag">Up next</span>` : `<span class="tag grey">Waiting</span>`);
+  const line = skipped ? `<span class="rot-note">Back in the rotation when the next round starts.</span>` : played
     ? "This round: " + ([info.round_days != null ? daysTxt(info.round_days) : "", info.round_secs ? shortDur(info.round_secs) : ""].filter(Boolean).join(" · ") || "played")
     : lastPlayedText(f);
   const behind = driftTxt(info.drift);
@@ -327,7 +327,7 @@ function renderRotationPanel() {
       + (order.length ? `<div id="rotList">${order.map((f, i) => rotRow(f, r, i, order.length)).join("")}</div>` : `<p class="hint">No households on a lot yet.</p>`)
       + (out.length ? `<h3 class="sec">Left out of the rotation <span class="count">${out.length}</span></h3><p class="hint" style="margin-top:0">They don't count towards rounds until you add them back.</p>`
         + out.map(f => `<div class="rot left-out"><div class="who2"><button class="simlink" data-act="family" data-id="${f.id}">${esc(f.name)}</button> <span class="tag grey">Left out</span><small>${lastPlayedText(f)}</small></div><button class="btn small" data-rot-in="${f.id}" title="Put ${esc(f.name)} back in the rotation">Add back</button></div>`).join("") : "")
-      + (bin.length ? `<p class="hint">Family bin (not in the rotation until they move in): ${bin.map(f => esc(f.name)).join(", ")}.</p>` : "") + PLAY_SESSIONS;
+      + (bin.length ? `<p class="hint">Family Bin (not in the rotation until they move in): ${bin.map(f => esc(f.name)).join(", ")}.</p>` : "") + PLAY_SESSIONS;
     wireRotationDrag($("#rotList"));
   } else if (panel.tab === "settings") {
     body.innerHTML = `<h3 class="sec" style="margin-top:0">Turns</h3>` + turnBoxHtml()
@@ -337,7 +337,7 @@ function renderRotationPanel() {
         : `<p class="hint" style="margin-top:0">Households are numbered in the order you play them, until you drag one on This round.</p>`)
       + (r.tracked ? `<p class="hint"><button class="btn small" id="rotBreak">Start a new round</button> if you want to begin again before everyone has had a turn.</p>` : "")
       + roundNumberHtml(r)
-      + `<h3 class="sec">Spreadsheet</h3><p class="hint" style="margin-top:0"><a href="/api/export/${encodeURIComponent(current)}.xlsx?layout=pleasantsims" id="rotExport">Rotation spreadsheet</a>: every household in rotation order, laid out like PleasantSims' popular rotation sheet, with a cemetery tab.</p>`
+      + `<h3 class="sec">Spreadsheet</h3><p class="hint" style="margin-top:0"><a href="/api/export/${encodeURIComponent(current)}.xlsx?layout=pleasantsims" id="rotExport">Rotation spreadsheet</a>: every household in rotation order, laid out like PleasantSims' rotation sheet, with a cemetery tab.</p>`
       + `<h3 class="sec">How rounds work</h3><p class="hint" style="margin-top:0">A household counts as played when the game saves its lot. A round ends once every household has been played (or skipped), and the next one starts by itself. A household that moves in joins the round you're on, or the next one if it's finished. Finished rounds stay finished, whoever moves in or out. `
       + `If you play someone else while a household is up next, the tracker notices and asks what to do.</p>`;
   }
@@ -589,7 +589,7 @@ function renderChallengePanel() {
   const c = panel.id ? chalList().find(x => x.id === panel.id) : null;
   if (!c) return panel.tab === "legacy" ? renderLegacyFamily() : renderChallengeList();
   const d = c.data, s = c.score;
-  if (!d) { $("#dBody").innerHTML = `<p class="hint">This challenge couldn't be read.</p>`; return; }
+  if (!d) { $("#dBody").innerHTML = `<p class="hint">Couldn't read this challenge. Close this and open it again.</p>`; return; }
   const founder = d.founder ? simsByGuid().get(d.founder) : null;
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("trophy")}</span><div class="d-title"><h2 id="dName">${esc(c.family || "A household")} · ${esc(chalName(c))}</h2>`
     + `<p>${c.ended ? "Finished " + esc(when(c.ended)) + " · score kept as it was then" : "Started " + esc(when(d.started))}${founder ? " · founder " + esc(fullName(founder)) : ""}</p></div>` + closeBtn;
@@ -1057,7 +1057,7 @@ async function treePng() {
     c.globalAlpha = 1;
   }
   cv.toBlob(blob => {
-    if (!blob) return toast("Couldn't make the picture: the tree may be too big for one picture. Try again.", true);
+    if (!blob) return toast("Couldn't make the picture: the tree is too big for one. Choose fewer generations, then try again.", true);
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = ($("#treeTitle").textContent.replace(/[^\p{L}\p{N} '-]/gu, "").trim() || "Family tree") + ".png";
