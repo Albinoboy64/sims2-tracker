@@ -166,5 +166,45 @@ class EmptyData(TempCase):
                          ["tracker-damaged-2026-11-03-101010.db", note["kept"]])
 
 
+class PowerCut(VersionBase):
+    """311: a power cut as a version was stored could take back the version's record but not the folder's move."""
+
+    def test_the_version_is_on_the_disk_before_its_folder_moves(self):
+        alone, real, seen = os.path.join(self.tmp, "alone.db"), hoodversions.move_tree, []
+
+        def moving(*a, **k):
+            shutil.copyfile(self.store.path, alone)   # what a power cut leaves: the file, without the log beside it
+            conn = db.sqlite3.connect(alone)
+            seen.append(conn.execute("SELECT COUNT(*) FROM versions").fetchone()[0])
+            conn.close()
+            return real(*a, **k)
+        with mock.patch.object(hoodversions, "move_tree", moving):
+            self.vm._store_live(self.home, "Main")
+        self.assertEqual(seen[0], 1)
+
+    def test_a_moved_folder_whose_record_was_lost_is_listed_again(self):
+        vid = hoodversions.new_id()
+        stored = self.vm.stored_path({"id": vid, "home": self.home})
+        self.vm.journal(add={"kind": "store", "vid": vid, "home": self.home, "live": self.live, "stored": stored,
+                             "fp": hoodversions.fingerprint(self.live), "at": time.time()})
+        hoodversions.move_tree(self.live, stored)
+        vm = self.manager()
+        vm.recover()
+        self.assertEqual(self.store.version(vid)["state"], "stored")
+        self.assertEqual(self.families(hoodversions.shelf_key(vid)), ["Goth"], "its history went with it")
+        self.assertEqual(vm.journal(), [])
+
+
+class DamagedList(TempCase):
+    def test_it_says_the_way_out(self):
+        """311: a damaged list refused every change for good, without saying what to do."""
+        s = ccsources.Sources(self.tmp)
+        with open(s.path, "w") as f:
+            f.write("{half")
+        with self.assertRaises(ValueError) as e:
+            s.link(1, ["a.package"], "https://example.org/a")
+        self.assertIn("close the tracker and rename " + s.path, str(e.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

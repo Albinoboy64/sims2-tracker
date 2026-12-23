@@ -55,6 +55,12 @@ class Unreadable(ValueError):
     """A list of the tracker's own is there but can't be read, so it mustn't be written over."""
 
 
+def _unread_says(path, what):
+    """(311) Said each time a damaged list stops a change, so it also says the way out."""
+    return (f"The tracker can't read {what}, so nothing was changed. To start a new list, close the tracker and rename "
+            f"{path}. Your custom content stays as it is.")
+
+
 def read_list(path, empty, what):
     """(audit of 8.47, item 21) A JSON list of the tracker's own: `empty` when there's no such file yet. One that's
     there but can't be read (another program holding it for a moment, or damaged) used to count as empty, and the next
@@ -73,11 +79,9 @@ def read_list(path, empty, what):
             time.sleep(0.1 * (k + 1))
             continue
         except ValueError as e:
-            raise Unreadable(f"The tracker can't read {what} ({os.path.basename(path)}), so nothing was changed. The file "
-                             "is kept as it is, in the tracker's data folder.") from e
+            raise Unreadable(_unread_says(path, what)) from e
         if type(got) is not type(empty):
-            raise Unreadable(f"The tracker can't read {what} ({os.path.basename(path)}), so nothing was changed. The file "
-                             "is kept as it is, in the tracker's data folder.")
+            raise Unreadable(_unread_says(path, what))
         return got
     return empty
 

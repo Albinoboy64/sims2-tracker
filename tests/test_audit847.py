@@ -89,7 +89,7 @@ class VersionFaults(VersionBase):
         real = self.vm.journal.settle
         self.vm.journal.settle = lambda: (seen.append(len(self.vm.journal())), real())
         self.vm._store_live(self.home, "Main")
-        self.assertEqual(seen, [1])
+        self.assertEqual(seen, [0, 1], "and before it's noted: the version it names (311)")
         # everything saved is in the file itself now, not only in the log beside it
         alone = os.path.join(self.tmp, "alone.db")
         shutil.copyfile(self.store.path, alone)

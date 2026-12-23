@@ -224,7 +224,9 @@ class Journal:
 
     def __call__(self, add=None, remove=None):
         """The moves in progress, after adding or removing one."""
-        if remove is not None and self.settle:
+        # (311) and before a step is noted: the version it names is on the disk first, or the power cut takes that back
+        # and leaves a moved folder no version lists
+        if (remove is not None or (add or {}).get("vid")) and self.settle:
             # (audit of 8.47, item 20) what the step did to the tracker's data is on the disk first: a power cut just
             # after a change could take the data back to before it, with nothing left to say the folders had moved
             self.settle()
@@ -652,6 +654,11 @@ class Manager:
         storing it or putting it in the game. Returns what was done, or None if the folder is in neither place."""
         vid, home = item["vid"], item["home"]
         v = self.store.version(vid)
+        if not v and is_hood_folder(item["stored"]) and not is_hood_folder(item["live"]) and same_folder(item, item["stored"]):
+            # (311) the power cut also took back the version's own record (before 8.53): it's listed again, never forgotten
+            self.store.add_version(vid, home, clean_name(self.store.hood_summary(home)["name"] or home.split("~", 1)[1]),
+                                   "Found again after a change was cut short", state="live")
+            v = self.store.version(vid)
         if not v:
             return f"forgot an unfinished change of a version that's gone ({vid})"
         shelf = shelf_key(vid)
