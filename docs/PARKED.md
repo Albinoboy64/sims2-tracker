@@ -20,7 +20,7 @@ Everything waiting here went out in 7.84 to 8.48 (23 Dec 2026).
 - A stored version whose neighbourhood folder was deleted can be put back in your game.
 - Live: a Sim's page keeps your place and any selected text while their needs change.
 - If the page can't start, it says so and what to do, and tracker.log has the reason.
-- Studio: matching a face or cutting out a photo with its picture models no longer freezes the window while they work.
+- Studio: matching a face with its picture models no longer freezes the window while they work.
 - Studio: New from a photo opens on its own, without loading your last scene first, and Photo Sims shows what you've just saved.
 - Lot maker: after Put in the lot bin, the steps for the game stay on the page.
 - Put it back brings back the very file you chose, even when two were made with the same name.
