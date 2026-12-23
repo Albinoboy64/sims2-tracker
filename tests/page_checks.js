@@ -3818,6 +3818,38 @@
       } finally { sws.forEach((id, i) => tick(id, before[i])); store.set("colHide", hide); showDot(); render(); qa("#toast .toast-x").forEach(x => x.click()); }
     });
 
+    await check("plan 212: Ctrl+Z brings a deleted note back, wherever the keyboard went", async () => {
+      await closeAll();
+      const undoKey = () => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: "z", ctrlKey: true, bubbles: true, cancelable: true}));
+      const guid = data.sims.find(s => s.playable && !s.dead && !s.gone && !notesFor(s.guid).length).guid;
+      const texts = () => qa("#dBody .note").map(n => n.textContent), has = t => texts().some(x => x.includes(t));
+      const add = async t => { q("#noteText").value = t; q("#noteAdd").click(); await until(() => has(t) && !q("#noteText").value, t); };
+      const drop = async t => {
+        const li = qa("#dBody .note").find(n => n.textContent.includes(t));
+        li.querySelector("[data-note-act=delete]").click(); li.querySelector("[data-note-act=yes]").click();
+        await until(() => !has(t), t + " gone");
+        await until(() => qa("#toast .toast").some(x => /Note deleted/.test(x.textContent)), "Undo offered");
+      };
+      const quiet = async () => { qa("#toast .toast-x").forEach(x => x.click()); await until(() => !q("#toast .toast.show"), "the messages to go"); };
+      try {
+        openPanel({kind: "sim", guid, tab: "notes"});
+        await until(() => q("#noteText"), "the notes tab");
+        await add("First of two"); await add("Second of two"); await quiet();
+        await drop("Second of two");
+        ok(document.activeElement?.dataset?.noteAct === "edit", "the keyboard is on the other note: " + document.activeElement?.id);
+        undoKey(); await until(() => has("Second of two"), "Ctrl+Z to bring the note back"); await quiet();
+        await drop("First of two"); await quiet();
+        await drop("Second of two");
+        eq(document.activeElement?.id, "noteText", "the keyboard with no notes left");
+        undoKey(); await until(() => has("Second of two"), "Ctrl+Z to bring the only note back"); await quiet();
+        await drop("Second of two");
+        q("#noteText").value = "New"; q("#noteText").dispatchEvent(new Event("input", {bubbles: true}));
+        undoKey(); await sleep(150);
+        ok(!has("Second of two"), "once something is typed, Ctrl+Z is the typing's");
+        q("#noteText").value = "";
+      } finally { panelDirty = false; await quiet(); await closeAll(); }
+    });
+
     await check("plan 119: an error card's reason keeps its own question mark", async () => {
       const card = why => { const d = document.createElement("div"); d.innerHTML = errorCard("Couldn't list your versions", new Error(why), () => {}); return d.querySelector("p").textContent; };
       eq(card("The tracker isn't answering. Is it still open?"), "The tracker isn't answering. Is it still open?", "a question");

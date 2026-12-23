@@ -368,7 +368,7 @@ document.addEventListener("keydown", e => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || $("#ask").open || tour || e.defaultPrevented || keysInFront()) return;   // (8.37) not for a window in front
   const k = e.key.toLowerCase();
   if (k === "," && $("#settingsBtn")) { e.preventDefault(); $("#settingsBtn").click(); return; }
-  if (e.target.closest?.("input, textarea, select, [contenteditable]") || !data) return;
+  if (e.target.closest?.("input, textarea, select, [contenteditable]") && !(k === "z" && e.target.dataset.untouched) || !data) return;   // (untouched: sim_notes.js)
   if (k === "b") {
     e.preventDefault();
     verAction({dataset: {verAct: "backup-live", key: current}}).then(() => { if (panel?.kind === "today") setTimeout(todayExtras, 1500); });

@@ -106,7 +106,17 @@ function wireNotes(subject, famId) {
     } else if (act === "yes") {
       try { await api(`/api/journal/${encodeURIComponent(current)}`, {subject, id, delete: true}); }
       catch (e) { return toast(couldnt("delete the note", e), true); }
-      keepDraft(); panelDirty = false; await refresh(true); renderPanel(); $("#noteText")?.focus();
+      const near = (li.nextElementSibling || li.previousElementSibling)?.dataset.note;
+      keepDraft(); panelDirty = false; await refresh(true); renderPanel();
+      // (plan 212) the keyboard goes to the next note, not into the box, where Ctrl+Z would undo typing. With none
+      // left it's in the box, and Ctrl+Z still brings the note back until something is typed (start.js)
+      const next = near && $("#dBody").querySelector(`[data-note="${near}"] [data-note-act="edit"]`);
+      if (next) next.focus();
+      else if ($("#noteText")) {
+        const box = $("#noteText");
+        box.focus();
+        if (!box.value) { box.dataset.untouched = "1"; box.addEventListener("input", () => { delete box.dataset.untouched; }, {once: true}); }
+      }
       const hood = current;   // put back where it was, even after switching neighbourhood
       undoToast("Note deleted", async () => {
         await api(`/api/journal/${encodeURIComponent(hood)}`, {subject, text: note.text, pics: note.pics || [], created: note.created});
