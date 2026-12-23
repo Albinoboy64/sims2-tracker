@@ -335,8 +335,10 @@ function lookHtml() {
   const chk = ([k, label, hint]) => `<label class="pref-check"><input type="checkbox" data-pref="${k}"${store.get(k, false) ? " checked" : ""}> <span>${esc(label)}<small class="hint">${esc(hint)}</small></span></label>`;
   const comfort = ["toastLen", "keysOn"];
   return `<h3 class="sec" id="setLook" style="margin-top:0">Appearance</h3><div class="prefs" id="lookBox">${LOOK_PREFS.filter(p => !comfort.includes(p[0])).map(sel).join("")}${LOOK_CHECKS.map(chk).join("")}</div>`
-    + `<h3 class="sec" id="setComfort">Comfort</h3><div class="prefs">${LOOK_PREFS.filter(p => comfort.includes(p[0])).map(sel).join("")}${COMFORT_CHECKS.map(chk).join("")}</div>`;
+    + `<h3 class="sec" id="setComfort">Comfort</h3><div class="prefs">${LOOK_PREFS.filter(p => comfort.includes(p[0])).map(sel).join("")}${COMFORT_CHECKS.map(chk).join("")}</div>`
+    + (prefSync.aside() ? `<p class="hint" id="setAside">Another set of settings is kept from this window: colours, columns and saved views. <button type="button" class="btn small" data-pref-swap>Use them instead</button></p>` : "");
 }
+document.addEventListener("click", e => { if (e.target.closest?.("[data-pref-swap]")) prefSync.swap(); });   // (plan 303)
 document.addEventListener("change", e => {
   const el = e.target.closest?.("[data-pref]");
   if (!el) return;

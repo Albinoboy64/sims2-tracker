@@ -4682,6 +4682,61 @@
       }
     });
 
+    await check("plan 303: the player's own settings are never lost to a new window's starting values", async () => {
+      const keep = Object.keys(localStorage).filter(k => /^s2tp?\./.test(k)).map(k => [k, localStorage.getItem(k)]), again = sessionStorage.getItem("s2tp.again"), real = window.fetch;
+      const kept = async () => (await real("/api/uiprefs")).json();
+      const storage = set => {   // a window of its own: another port's, or another browser's
+        for (const k of Object.keys(localStorage)) if (/^s2tp?\./.test(k)) localStorage.removeItem(k);
+        sessionStorage.removeItem("s2tp.again");
+        for (const [k, v] of Object.entries(set)) localStorage.setItem("s2t." + k, JSON.stringify(v));
+      };
+      const mine = {toured: true, seenVersion: "8.48", theme: "contrast", views: [{name: "Heirs only"}], colHide: ["job"]};
+      const shown = () => Object.fromEntries(["theme", "views", "colHide"].map(k => [k, store.get(k, null)]));
+      const own = {theme: "contrast", views: [{name: "Heirs only"}], colHide: ["job"]};
+      let reloads = 0;
+      const start = used => prefSync.start(() => { reloads++; }, used);
+      try {
+        // the first start after the update was on another port: only starting values there
+        const now = (await kept()).rev;
+        await real("/api/uiprefs", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({set: {theme: "auto", colHide: ["last"]}, whole: true, used: false, over: now})});
+        storage(mine);
+        await start(true);
+        eq(shown(), own, "this window's settings");
+        const got = await kept();
+        eq([got.used, got.prefs.theme, got.prefs.views], [true, "contrast", own.views], "what the tracker keeps");
+        ok(!qa("#toast .toast").some(t => /different settings/.test(t.textContent)), "nothing to ask about");
+        // both used (or kept by 8.49 and 8.50, which didn't say): the tracker's are taken, and this window's kept and offered
+        storage({...mine, theme: "dark", views: [{name: "Mine"}]});
+        await start(true); await start(true);
+        eq(shown(), own, "the tracker's");
+        const say = await until(() => qa("#toast .toast").find(t => /different settings/.test(t.textContent)), "the offer");
+        await start(true);
+        eq(qa("#toast .toast").filter(t => /different settings/.test(t.textContent)).length, 1, "offered once");
+        ok(/data-pref-swap/.test(lookHtml()), "and still in Settings");
+        say.remove(); reloads = 0;
+        await prefSync.swap(() => { reloads++; });
+        eq([reloads, store.get("theme"), store.get("views")], [1, "dark", [{name: "Mine"}]], "this window's own again");
+        eq((await kept()).prefs.theme, "dark", "and the tracker's copy with them");
+        await prefSync.swap(() => { reloads++; });
+        eq(shown(), own, "and back");
+        // the tracker didn't answer the first question: a new window's starting values aren't sent as it closes
+        storage({}); store.set("theme", "light");
+        window.fetch = (u, o) => !o && u === "/api/uiprefs" ? Promise.reject(new Error("no answer")) : real(u, o);
+        await start(false);
+        dispatchEvent(new Event("pagehide")); await sleep(300);
+        window.fetch = real;
+        eq((await kept()).prefs.theme, "contrast", "after a window that couldn't ask");
+      } finally {
+        window.fetch = real;
+        for (const k of Object.keys(localStorage)) if (/^s2tp?\./.test(k)) localStorage.removeItem(k);
+        for (const [k, v] of keep) localStorage.setItem(k, v);
+        again === null ? sessionStorage.removeItem("s2tp.again") : sessionStorage.setItem("s2tp.again", again);
+        const at = (await kept()).rev, set = Object.fromEntries(Object.keys(localStorage).filter(k => k.startsWith("s2t.")).map(k => [k.slice(4), JSON.parse(localStorage.getItem(k))]));
+        const r = await (await real("/api/uiprefs", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({set, whole: true, used: true, over: at})})).json();
+        localStorage.setItem("s2tp.rev", String(r.rev)); localStorage.setItem("s2tp.unsent", "[]");
+      }
+    });
+
     await check("8.35 review: Report a problem with no report service shows Copy, not a Send that can't send", async () => {
       const real = window.api;
       try {

@@ -27,6 +27,23 @@ class UiPrefs(TempCase):
         self.assertEqual(uiprefs.change(s, {"set": {"theme": "auto"}, "whole": True}), 0)
         self.assertEqual(uiprefs.read(s)["prefs"]["theme"], "light")
 
+    def test_a_used_windows_settings_take_the_place_of_a_new_ones(self):
+        """(plan 303) what a new window sent is marked so; only the rev that was read can be written over, and it's kept."""
+        s = self.store
+        self.assertEqual(uiprefs.change(s, {"set": {"theme": "auto"}, "whole": True, "used": False}), 1)
+        self.assertEqual(uiprefs.change(s, {"set": {"rows": 32}}), 2)
+        self.assertEqual(uiprefs.read(s), {"rev": 2, "prefs": {"theme": "auto", "rows": 32}, "used": False})
+        self.assertEqual(uiprefs.change(s, {"set": {"theme": "dark"}, "whole": True, "used": True, "over": 1}), 0, "changed since it was read")
+        self.assertEqual(uiprefs.change(s, {"set": {"theme": "dark"}, "whole": True, "used": True, "over": 2}), 3)
+        self.assertEqual(uiprefs.read(s), {"rev": 3, "prefs": {"theme": "dark"}, "used": True})
+        self.assertEqual(s.setting(uiprefs.KEY_BEFORE)["prefs"], {"theme": "auto", "rows": 32})
+
+    def test_a_damaged_row_reads_as_none(self):
+        with self.store.conn:
+            self.store.conn.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (uiprefs.KEY, "{half"))
+        self.assertEqual(uiprefs.read(self.store), {"rev": 0, "prefs": {}})
+        self.assertEqual(uiprefs.change(self.store, {"set": {"a": 1}, "whole": True}), 1)
+
     def test_bad_changes_change_nothing(self):
         s = self.store
         uiprefs.change(s, {"set": {"a": 1}})
