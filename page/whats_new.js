@@ -1,6 +1,17 @@
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["8.48", ["Lot maker and Make for the game: Save as a Sims2Pack works, and so does Undo of a family and their home. A file they need was missing from the download.",
+            "Make smaller: a texture given a new format could come out with its red and blue swapped. If one looks blue, undo it in Changes to your game, then make it smaller again.",
+            "TS2 Extender: if an install goes wrong part way, every file goes back as it was, even one that came out damaged. If one can't be put back, the tracker names it, says where the original is and keeps Undo's copy.",
+            "Help, Settings, Versions & backups and Changes to your game open before a neighbourhood has been read, and when no game is found. They used to open as an empty window with no way to close it.",
+            "In a short or narrow window, the top bar stays put and the side bar scrolls on its own, so the table is always in reach.",
+            "With a tool or Settings open, another tool in the side bar opens in one click. The first click used to only close what was open.",
+            "Game stability is the one marked in the side bar when it's open, not the Downloads check.",
+            "Settings → Close the tracker says what in Studio isn't saved (a photo Sim, a story page, a video still being made) and lets you go back to it. Everything Studio keeps by itself is kept before the tracker stops.",
+            "Studio's window asks before its own X closes over a photo Sim that isn't saved.",
+            "Lot maker: a photo of a floor plan or a big room scan, and Make for the game with several photos in it, go to the tracker whole. Over 4 MB they were refused, and the message said the tracker wasn't answering."],
+    []],
   ["8.47", ["Make for the game: tables and decor you'd made couldn't be clicked, moved or sold in the game. New ones can. Make old ones again: they're marked under You've made.",
             "Make for the game: desks, chairs, sofas, bookcases and dining tables to your own sizes.",
             "Make for the game: your own roof coverings, fences and ground paints.",
