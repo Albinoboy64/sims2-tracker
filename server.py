@@ -36,6 +36,7 @@ import cc
 import ccdeps
 import ccscan
 import ccsources
+import dataopen
 import modarchive
 import oldcopies
 import qr
@@ -1281,10 +1282,18 @@ class Watcher(threading.Thread):
             self.copying_data = False
 
     def _hk_idle(self, now):
+        # (audit of 8.47, item 16) the PC slept, or its clock was changed: that isn't time without a window, so the
+        # window gets its full time again to say it's there
+        seen, self._idle_seen = getattr(self, "_idle_seen", None), now
+        if seen is not None and not 0 <= now - seen <= IDLE_GAP:
+            self.last_contact = now
         app = getattr(self, "app", None)
         if self.idle_limit and now - self.last_contact > self.idle_limit and not (app is not None and app.quitting):
             log.info("No window open for %d s; closing.", self.idle_limit)
             request_quit(app)
+
+
+IDLE_GAP = 60   # seconds between two idle checks (they come every couple of seconds) that mean the PC was asleep
 
 
 WIN_REASONS = {5: "Windows refused access to a file", 32: "another program is using one of the files",
@@ -1914,7 +1923,7 @@ class App:
                     done = self.changes.recover(inst["id"])
                     if done:
                         log.warning("Custom content: finished putting aside %s after a crash", done)
-                except (OSError, ValueError):
+                except Exception:  # noqa: BLE001 - one game folder's damaged record never keeps the others waiting
                     log.exception("Couldn't finish an interrupted custom content change")
 
 
@@ -3071,7 +3080,10 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(files, list) or not files or len(files) > 500 or not all(isinstance(f, str) for f in files):
             return self._send(400, {"error": "bad request"})
         if action == "unlink":
-            self.app.sources.unlink(inst_id, files)
+            try:
+                self.app.sources.unlink(inst_id, files)
+            except ValueError as e:   # (item 21) the list can't be read, so it isn't written over
+                return self._send(409, {"error": str(e)})
             return self._send(200, {"ok": True})
         if any(not ccscan.file_in(folder, f) for f in files):
             return self._send(400, {"error": "Some of those files aren't in the Downloads folder any more."})
@@ -3458,7 +3470,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, {"error": str(e)})
             return self._send(200, {"ok": True})
         if action == "archive_delete":
-            return self._send(200 if self.app.archive.delete(str(item or "")) else 404, {"ok": True})
+            try:
+                return self._send(200 if self.app.archive.delete(str(item or "")) else 404, {"ok": True})
+            except ValueError as e:   # (item 21) the list can't be read, so it isn't written over
+                return self._send(409, {"error": str(e)})
         if self.app.game_open(fresh=True):
             return self._send(409, {"error": game_open_error()})
         if action == "archive_restore":   # back into Downloads (the kept copy stays), through a change set
@@ -4830,7 +4845,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"sims": [{**s, "hood_name": names.get(s["hood"], "")} for s in found]})
             if path == "/api/update":
                 return self._send(200, {**UPDATER.state, "version": VERSION, "portable": PORTABLE,
-                                        "auto": self.store.setting("update_auto", True), "repo": updater.REPO_URL})
+                                        "auto": self.store.setting("update_auto", True), "repo": updater.REPO_URL,
+                                        "data_put_back": self.store.setting("data_put_back")})
             if path.startswith("/api/face3d/"):
                 return self._face3d(path, qs)
             if path.startswith("/api/lookalikes/"):
@@ -5435,9 +5451,10 @@ class Handler(BaseHTTPRequestHandler):
                     n[0] += 1
                     count = n[0]
                 if count <= 100:   # at most 100 an hour, so a fault in a loop can't fill the log
-                    clip = lambda k, m: str(body.get(k) or "")[:m].replace("\r", " ")   # noqa: E731
+                    # (audit of 8.47) one line each, so a message can't pass for a line of the tracker's own
+                    clip = lambda k, m, nl=" ": re.sub(r"[\x00-\x1f\x7f]+", lambda c: nl if "\n" in c[0] else " ", str(body.get(k) or "")[:m])   # noqa: E731
                     # (8.34) each place in the stack named by its own file (page/table.js:25:13), not the whole page's line
-                    log.warning("Page error (%s): %s\n%s", clip("where", 80), clip("message", 500), pagefiles.places(HERE, clip("stack", 2000)))
+                    log.warning("Page error (%s): %s\n%s", clip("where", 80), clip("message", 500), pagefiles.places(HERE, "    " + clip("stack", 2000, "\n    ")))
                 return self._send(200, {"ok": True})
             if path == "/api/gate":   # (phase 4c) the one gate's report for a file the page is about to put back
                 inst_id = body.get("instance")
@@ -5465,6 +5482,9 @@ class Handler(BaseHTTPRequestHandler):
                 return None
             if path == "/api/update":
                 action = body.get("action")
+                if action == "data_seen":   # (audit of 8.47, item 18) the notice about the daily copy was read
+                    self.store.set_setting("data_put_back", None)
+                    return self._send(200, {"ok": True})
                 if action == "check":
                     self.store.set_setting("update_checked", time.time())
                     return self._send(200, UPDATER.check())
@@ -5886,7 +5906,10 @@ def main():
         return 0
 
     try:
-        store = Store(os.path.join(data_dir, "tracker.db"))
+        store = dataopen.open_store(os.path.join(data_dir, "tracker.db"), os.path.join(data_dir, "backups"), Store)
+    except dataopen.Damaged as e:   # (audit of 8.47, item 18) not the new version's fault, so never a rollback
+        log.error("Couldn't start: %s. Nothing was deleted: the file is %s.", e, os.path.join(data_dir, "tracker.db"))
+        return dataopen.DAMAGED_EXIT
     except Exception:
         log.exception("Couldn't open the tracker data")
         raise
@@ -5928,6 +5951,7 @@ def main():
     finally:
         watcher.stop_event.set()
         srv.server_close()
+        face3d.end_helpers()   # (audit of 8.47, item 22) nothing left behind that would keep this process open
         log.info("Tracker stopped.")
     return 0
 

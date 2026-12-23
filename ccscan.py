@@ -1409,6 +1409,7 @@ def deep(rep, planned, progress=None, stop=None, cache=None, workers=None):
             import multiprocessing
             pool = concurrent.futures.ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn"),
                                                           initializer=face3d._lowest_priority)
+            face3d._POOLS.add(pool)
         except Exception:  # noqa: BLE001 - one core always works
             pool = None
     try:
@@ -1429,7 +1430,7 @@ def deep(rep, planned, progress=None, stop=None, cache=None, workers=None):
                 took(p, rel, st, _deep_one(p))
     finally:
         if pool:
-            pool.shutdown(wait=False, cancel_futures=True)
+            face3d._end_pool(pool)   # stopped part way: helpers still reading are ended, not waited for (item 22)
     for rel in sorted(found, key=str.lower):
         got = found[rel]
         if got:

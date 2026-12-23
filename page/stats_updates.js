@@ -499,15 +499,24 @@ async function loadUpdate() {
     box.innerHTML = `<span class="ic-slot" data-ic="warning" aria-hidden="true"></span><span><b>The new version${UPD.rolled_back !== "?" ? ` (${esc(UPD.rolled_back)})` : ""} didn't start,</b> `
       + `so the previous one was put back. Your data is safe. You can try again later from Settings.</span><button class="btn small" type="button" data-upd-seen>OK</button>`;
     drawIcons(box); box.hidden = false;
+  } else if (UPD.data_put_back && !dataBackTold && !UPD.rolled_back) {   // (audit of 8.47, item 18) tracker.db was damaged
+    dataBackTold = true;
+    const box = $("#updNote"), d = UPD.data_put_back;
+    box.innerHTML = `<span class="ic-slot" data-ic="warning" aria-hidden="true"></span><span><b>The tracker's data was damaged,</b> so its daily copy from ${esc(d.from)} is being used. `
+      + `Your saves aren't affected. Notes and history added since then are missing. If you've switched versions since then, check Versions &amp; backups. `
+      + `The damaged file is kept as ${esc(d.kept)}.</span><button class="btn small" type="button" data-upd-seen="data">OK</button>`;
+    drawIcons(box); box.hidden = false;
   }
 }
 document.addEventListener("click", e => {
-  if (!e.target.closest("[data-upd-seen]")) return;
+  const seen = e.target.closest("[data-upd-seen]");
+  if (!seen) return;
   $("#updNote").hidden = true; $("#updNote").innerHTML = "";
-  api("/api/update", {action: "rollback_seen"}).catch(() => {});
+  if (seen.dataset.updSeen === "data") UPD.data_put_back = null;
+  api("/api/update", {action: seen.dataset.updSeen === "data" ? "data_seen" : "rollback_seen"}).catch(() => {});
   renderUpdBanner();
 });
-let rollbackTold = false, updInstalling = false;
+let dataBackTold = false, rollbackTold = false, updInstalling = false;
 /* A new version: a pop-up once each time the tracker starts (or when one turns up while it runs), and
    "Update ready" in the top-right corner for as long as it's waiting. */
 let updPopped = false;

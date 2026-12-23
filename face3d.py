@@ -731,6 +731,29 @@ def free_memory_mb():
 # What one helper process needs at most (measured peaks: 29-44 MB reading the install, a little more for
 # similar faces), with room to spare; and the free memory always left for Windows and the game.
 HELPER_MB = {"index": 60, "shapes": 90}
+_POOLS = set()   # helper pools at work, so closing the tracker can end them (end_helpers)
+
+
+def _end_pool(pool):
+    """(audit of 8.47, item 22) End a pool's helper processes now, one that hangs included. Python waits for every
+    helper before it exits, so a stuck one kept the closed tracker, and its data file, open for ever. Helpers only
+    read the game's files, so nothing is lost."""
+    procs = list((getattr(pool, "_processes", None) or {}).values())
+    pool.shutdown(wait=False, cancel_futures=True)
+    for p in procs:
+        try:
+            p.terminate()
+        except Exception:  # noqa: BLE001 - it has ended already
+            pass
+    _POOLS.discard(pool)
+
+
+def end_helpers():
+    """End every helper process still at work (the tracker is closing)."""
+    for pool in list(_POOLS):
+        _end_pool(pool)
+
+
 BATCH_LIMIT = 900   # seconds one batch of the 3D index may take on a helper before it's read here instead
 SAVE_EVERY = 60     # seconds between saves of the per-package findings while the 3D index is read
 # Textures go to the page at the game's own full size (faces and hair 512, outfits and body skin 1024), at
@@ -1008,6 +1031,7 @@ class Install:
                 jobs = [j for j in (todo[k::workers * 4] for k in range(workers * 4)) if j]   # small batches, mixed sizes
                 pool = concurrent.futures.ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn"),
                                                               initializer=_lowest_priority)
+                _POOLS.add(pool)
                 try:
                     futures = [(job, pool.submit(_scan_packages, job)) for job in jobs]
                     for done, (job, fut) in enumerate(futures, 1):
@@ -1018,7 +1042,11 @@ class Install:
                             left += job
                         self.progress = done / len(jobs)
                 finally:
-                    pool.shutdown(wait=not left, cancel_futures=True)
+                    if left:
+                        _end_pool(pool)
+                    else:
+                        pool.shutdown(wait=True)
+                        _POOLS.discard(pool)
             except Exception as e:  # noqa: BLE001 - one core always works
                 log.warning("3D faces: reading the game's files on one core instead (%s)", e)
                 left = [j for j in todo if j[0] not in found]
@@ -7005,9 +7033,11 @@ def _fill_shapes_in_parallel(self, files, progress=None):
         gmdc = {k: v for k, v in idx["gmdc"].items() if HEAD_MESHES.search(k)}
         batches = [todo[k::workers * 3] for k in range(workers * 3)]
         done = 0
-        with concurrent.futures.ProcessPoolExecutor(
-                workers, mp_context=multiprocessing.get_context("spawn"), initializer=_shape_helper_start,
-                initargs=(gmdc, idx["pkgs"], idx.get("sig"), self.model.saved_path)) as pool:
+        pool = concurrent.futures.ProcessPoolExecutor(
+            workers, mp_context=multiprocessing.get_context("spawn"), initializer=_shape_helper_start,
+            initargs=(gmdc, idx["pkgs"], idx.get("sig"), self.model.saved_path))
+        _POOLS.add(pool)
+        try:
             keys = {f: key for key, f in todo}
             for result in pool.map(_shape_helper, [[f for _, f in b] for b in batches if b], timeout=900):
                 for f, shape in result:
@@ -7015,6 +7045,9 @@ def _fill_shapes_in_parallel(self, files, progress=None):
                 done += 1
                 if progress:
                     progress(0.9 * done / len(batches))
+            pool.shutdown(wait=True)
+        finally:   # (audit of 8.47, item 22) finished already, or one took too long
+            _end_pool(pool)
         self._save()
         return True
     except Exception as e:  # noqa: BLE001 - one by one always works

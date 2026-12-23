@@ -28,7 +28,7 @@ OUT = os.path.join(DIST, "Sims 2 Tracker")
 APP_FILES = ["server.py", "pictures.py", "challenges.py", "phone.py", "ccdeps.py", "modchanges.py", "loadorder.py", "ccsources.py", "modarchive.py", "oldcopies.py", "rotimport.py", "qr.py", "db.py", "sims2data.py", "dbpf.py", "face3d.py", "cc.py", "safefile.py", "hoodmap.py", "ccscan.py", "discovery.py", "health.py", "healthline.py", "knownmods.py", "xlsx.py", "build_tables.py", "updater.py", "savebackup.py", "storybook_pdf.py", "hoodversions.py",
              "gamemods.py", "stability.py", "graves.py", "madefiles.py", "notices.py", "ccfolder.py", "gamechanges.py", "helpdetails.py", "report.py", "gamefocus.py", "modinstall.py", "texcore.py", "pkgwrite.py", "texshrink.py", "gamegate.py", "playcheck.py", "halves.py", "bridge.py", "live.py", "TS2Tracker.lua", "ts2gen/__init__.py", "ts2gen/genetics.py", "ts2gen/reference.py", "ts2gen/lxnr.py",
              "ts2gen/faceinfo.py", "ts2gen/rig.py",
-             "index.html", "phone.html", "pagefiles.py", "homenet.py", "signing.py", "sims2pack.py"]   # careers.json / wants.json are built from the player's own game on first start
+             "index.html", "phone.html", "pagefiles.py", "homenet.py", "signing.py", "sims2pack.py", "dataopen.py"]   # careers.json / wants.json are built from the player's own game on first start
 # (8.31) the page's parts, which index.html includes (pagefiles.py puts them together when the page is served)
 APP_FILES += sorted("page/" + n for n in os.listdir(os.path.join(ROOT, "page")) if n.endswith((".css", ".js")))
 # (7.83) Studio goes in too, switched on: everything in studio/ the player's copy uses (its code, page, models and
@@ -310,6 +310,7 @@ static class Program
     static string Start(string py, string server, ref int port, string data, out Process srv, out string token, bool canMove)
     {
         bool busy;
+        dataDamaged = false;
         string problem = StartServer(py, server, port, data, out srv, out token, out busy);
         if (problem != null && busy)
         {
@@ -321,7 +322,8 @@ static class Program
             return problem;
         }
         if (problem != null) Log(problem.Replace("\n", " "));
-        if (problem != null && Ping(port) == null && RollBack(data))
+        // damaged data is the same for the previous version, so it's never put back for that (audit of 8.47, item 18)
+        if (problem != null && !dataDamaged && Ping(port) == null && RollBack(data))
             problem = StartServer(py, server, port, data, out srv, out token, out busy);
         return problem;
     }
@@ -354,6 +356,8 @@ static class Program
 
     static string Q(string s) { return "\"" + s + "\""; }
 
+    static bool dataDamaged;   // the tracker said its data can't be opened and no daily copy can be used
+
     // Start the tracker and wait until it answers. Returns null, or what went wrong.
     static string StartServer(string py, string server, int port, string data, out Process srv, out string token, out bool busy)
     {
@@ -372,9 +376,10 @@ static class Program
             if (srv.HasExited)
             {
                 up = Ping(port);   // another copy started at the same moment and is already answering: use that one
-                try { busy = up == null && srv.ExitCode == 3; Log("The tracker stopped while starting (exit code " + srv.ExitCode + ")"); }
+                try { busy = up == null && srv.ExitCode == 3; dataDamaged = up == null && srv.ExitCode == 4; Log("The tracker stopped while starting (exit code " + srv.ExitCode + ")"); }
                 catch (Exception e) { Log("The tracker stopped while starting: " + e.Message); }   // 3 = server.PORT_BUSY_EXIT
-                srv = null;
+                srv = null;   // 4 = dataopen.DAMAGED_EXIT
+                if (dataDamaged) return "The tracker's data (tracker.db) is damaged and there's no daily copy to use instead. Your game and saves aren't affected, and nothing was deleted.\n\nTo start afresh, rename this file and open Sims 2 Tracker again:\n" + Path.Combine(data, "tracker.db");
                 if (up == null) return "The tracker stopped while starting. Details are in:\n" + Path.Combine(data, "tracker.log");
                 break;
             }

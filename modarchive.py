@@ -11,6 +11,7 @@
   one (through a change set, so it can be undone).
 """
 import json
+import logging
 import os
 import shutil
 import threading
@@ -20,6 +21,9 @@ import zipfile
 import modchanges
 import safefile
 import savebackup
+
+
+log = logging.getLogger("tracker")
 
 
 def _same_drive(a, b):
@@ -35,10 +39,15 @@ class Archive:
         self.lock = threading.Lock()
 
     def _index(self):
+        """The list, to change it: raises when it's there but can't be read (never written over then)."""
+        return safefile.read_list(os.path.join(self.root, "index.json"), [], "the Mod Archive's list")
+
+    def _shown(self):
+        """The list, to show it."""
         try:
-            with open(os.path.join(self.root, "index.json"), encoding="utf-8") as f:
-                return json.load(f)
-        except (OSError, ValueError):
+            return self._index()
+        except safefile.Unreadable as e:
+            log.warning("%s", e)
             return []
 
     def _save(self, items):
@@ -46,7 +55,7 @@ class Archive:
         safefile.write_json(os.path.join(self.root, "index.json"), items, indent=1)
 
     def list(self, inst=None):
-        items = self._index()
+        items = self._shown()
         return [dict(e, path=self._file(e)) for e in items if inst is None or e.get("game") == inst]
 
     def _file(self, e):

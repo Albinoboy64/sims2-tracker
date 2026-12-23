@@ -329,6 +329,13 @@ class Store:
         self.path = path
         self.lock = threading.RLock()
         self.conn = sqlite3.connect(path, check_same_thread=False, timeout=10)
+        try:
+            self._open()
+        except BaseException:   # (audit of 8.47, item 18) let go of the file, so a damaged one can be set aside
+            self.conn.close()
+            raise
+
+    def _open(self):
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA journal_mode=WAL")
         self.conn.execute("PRAGMA synchronous=NORMAL")
@@ -344,7 +351,7 @@ class Store:
         self._tidy_20261204b()
         self.install_of_hood = None   # set by the server: hood -> the install that plays it (play sessions per edition)
         self._ages = {}   # hood -> (fingerprint of its stats rows, [(stamp, age bars)]): see _age_rows
-        self.pics = PictureStore(os.path.join(os.path.dirname(os.path.abspath(path)), "pictures"))
+        self.pics = PictureStore(os.path.join(os.path.dirname(os.path.abspath(self.path)), "pictures"))
         if not self.setting("faces_from_stages"):   # v6.15: current portraits came from face_stages, so drop the copies
             with self.lock, self.conn:
                 self.conn.execute("DELETE FROM faces WHERE EXISTS (SELECT 1 FROM face_stages s WHERE s.hood=faces.hood AND s.guid=faces.guid)")
@@ -406,6 +413,15 @@ class Store:
             had = had if isinstance(had, dict) else {}
             had[str(fam)] = saved
             c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (key, json.dumps(had)))
+
+    def settle(self):
+        """(audit of 8.47, item 20) Put everything saved so far on the disk itself. A normal save can still be lost to a
+        power cut in the seconds after it (synchronous=NORMAL): the data goes back to an earlier moment, whole."""
+        try:
+            with self.lock:
+                self.conn.execute("PRAGMA wal_checkpoint(FULL)").fetchone()
+        except sqlite3.Error as e:
+            log.warning("Couldn't put the tracker's data on the disk straight away: %s", e)
 
     def compact(self):
         """Give back the space of deleted rows and empty the write-ahead log (weekly, game closed). VACUUM writes a

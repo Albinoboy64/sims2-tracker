@@ -13,6 +13,7 @@ download and picture hosts, and the tracker says who it is ("Sims 2 Tracker"), n
 """
 import html
 import http.client
+import logging
 import os
 import re
 import shutil
@@ -25,6 +26,8 @@ import zipfile
 
 import safefile
 import savebackup
+
+log = logging.getLogger("tracker")
 
 FILE_NAME = "Custom Content Sources.json"
 AGENT = "Sims 2 Tracker"
@@ -140,16 +143,16 @@ class Sources:
         self.lock = threading.Lock()
 
     def _load(self):
-        try:
-            import json
-            with open(self.path, encoding="utf-8") as f:
-                return json.load(f)
-        except (OSError, ValueError):
-            return {}
+        """Every link, to change them: raises when the file is there but can't be read (never written over then)."""
+        return safefile.read_list(self.path, {}, "the list of where custom content came from")
 
     def all(self, inst):
         """{path inside Downloads: {"url", "title", "page", "known": {file: v}, "linked"}}."""
-        return self._load().get(f"game-{int(inst)}", {})
+        try:
+            return self._load().get(f"game-{int(inst)}", {})
+        except safefile.Unreadable as e:
+            log.warning("%s", e)
+            return {}
 
     def link(self, inst, rels, url, page=None):
         """Link these files to a page. A Mod The Sims page is read now, and what's on it then is taken as
@@ -163,7 +166,13 @@ class Sources:
         entry = {"url": page["url"] if page else url, "title": page["title"] if page else url, "page": number,
                  "known": {str(f["file"]): f["v"] for f in page["files"]} if page else {}, "linked": time.time()}
         with self.lock:
-            data = self._load()
+            try:
+                data = self._load()
+            except safefile.Unreadable as e:
+                if page is None:   # the player's own link: they're told
+                    raise
+                log.warning("The new files' page isn't noted: %s", e)   # (the update is in already)
+                return entry
             game = data.setdefault(f"game-{int(inst)}", {})
             for rel in rels:
                 game[rel] = entry
@@ -181,7 +190,11 @@ class Sources:
     def moved(self, inst, old_rel, new_rel):
         """Keep a link when the tracker installs an update under another name."""
         with self.lock:
-            data = self._load()
+            try:
+                data = self._load()
+            except safefile.Unreadable as e:   # (the file has moved already)
+                log.warning("The new name of %s isn't noted: %s", os.path.basename(old_rel), e)
+                return
             game = data.get(f"game-{int(inst)}", {})
             if old_rel in game:
                 game[new_rel] = game.pop(old_rel)
@@ -190,7 +203,11 @@ class Sources:
     def mark_installed(self, inst, number, page):
         """After an update from a page is installed, what's on it now is the version you have."""
         with self.lock:
-            data = self._load()
+            try:
+                data = self._load()
+            except safefile.Unreadable as e:   # (the update is in already)
+                log.warning("The update isn't noted: %s", e)
+                return
             for entry in data.get(f"game-{int(inst)}", {}).values():
                 if entry.get("page") == number:
                     entry["known"] = {str(f["file"]): f["v"] for f in page["files"]}

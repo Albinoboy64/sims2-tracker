@@ -51,6 +51,37 @@ def copy_shared(src, dst):
     return dst
 
 
+class Unreadable(ValueError):
+    """A list of the tracker's own is there but can't be read, so it mustn't be written over."""
+
+
+def read_list(path, empty, what):
+    """(audit of 8.47, item 21) A JSON list of the tracker's own: `empty` when there's no such file yet. One that's
+    there but can't be read (another program holding it for a moment, or damaged) used to count as empty, and the next
+    change then wrote a list with only that change in it. Now that stops the change (Unreadable), after a few tries."""
+    for k in range(4):
+        try:
+            got = json.loads(read_shared(path).decode("utf-8"))
+        except FileNotFoundError:
+            return empty
+        except OSError as e:
+            if not os.path.lexists(path):   # (open_shared's own error isn't always FileNotFoundError)
+                return empty
+            if k == 3:
+                raise Unreadable(f"Another program is using {what} ({os.path.basename(path)}), so nothing was changed. "
+                                 "Try again in a moment.") from e
+            time.sleep(0.1 * (k + 1))
+            continue
+        except ValueError as e:
+            raise Unreadable(f"The tracker can't read {what} ({os.path.basename(path)}), so nothing was changed. The file "
+                             "is kept as it is, in the tracker's data folder.") from e
+        if type(got) is not type(empty):
+            raise Unreadable(f"The tracker can't read {what} ({os.path.basename(path)}), so nothing was changed. The file "
+                             "is kept as it is, in the tracker's data folder.")
+        return got
+    return empty
+
+
 def write_json(path, obj, **dump_args):
     """Write a JSON file so a crash or power cut leaves the old file or the new one, never half of one."""
     write_bytes(path, json.dumps(obj, **dump_args).encode("utf-8"))

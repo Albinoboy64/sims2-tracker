@@ -217,12 +217,17 @@ class Journal:
     """The list of folder moves in progress, kept in a file (each Manager has its own:
     <data>/Neighborhood Versions/_in-progress.json)."""
 
-    def __init__(self, path):
+    def __init__(self, path, settle=None):
         self.path = path
+        self.settle = settle   # called before a step is taken off the list
         self._lock = threading.Lock()
 
     def __call__(self, add=None, remove=None):
         """The moves in progress, after adding or removing one."""
+        if remove is not None and self.settle:
+            # (audit of 8.47, item 20) what the step did to the tracker's data is on the disk first: a power cut just
+            # after a change could take the data back to before it, with nothing left to say the folders had moved
+            self.settle()
         with self._lock:
             try:
                 with open(self.path, encoding="utf-8") as f:
@@ -496,7 +501,7 @@ class Manager:
         self.job = {"running": False}
         self.recovering = False
         self._lock = threading.Lock()
-        self.journal = Journal(os.path.join(data_dir, ROOT_NAME, "_in-progress.json"))
+        self.journal = Journal(os.path.join(data_dir, ROOT_NAME, "_in-progress.json"), getattr(store, "settle", None))
         self._find_originals, self._originals = find_originals, {}
         self._originals_lock = threading.Lock()
 
@@ -874,6 +879,7 @@ class Manager:
             self.store.update_version(vid, name=clean_name(name))
         v = self.store.version(vid)
         size, _ = folder_size(path)
+        self._still_closed()
         self._step(f"Storing “{v['name']}”…")
         step = {"kind": "store", "vid": vid, "home": home, "live": path, "stored": self.stored_path(v),
                 "fp": fingerprint(path), "at": time.time()}
@@ -905,11 +911,35 @@ class Manager:
         self._write_about(vid)
         return vid
 
+    def _shelve_deleted(self, home):
+        """(audit of 8.47, item 17) The neighbourhood's folder was deleted outside the tracker (by hand, or in the
+        game), but the tracker still has its history, notes and backups under the game's key, which a stored version
+        needs. They're kept as a stored version without a folder: its backups can still be made into a version."""
+        if self.live_path(home) or not self._has_data(home):
+            return
+        row = self.store.live_version(home)
+        vid = row["id"] if row else new_id()
+        if not row:
+            self.store.add_version(vid, home, clean_name(self.store.hood_summary(home)["name"] or home.split("~", 1)[1]),
+                                   "Was in your game", state="live")
+        self.store.rekey(home, shelf_key(vid))
+        self._move_backups(home, shelf_key(vid))
+        self.store.update_version(vid, state="stored", size=0,
+                                  made_from="Its folder was deleted outside the tracker; its history and backups are kept here")
+        log.info("Versions: %s was deleted outside the tracker; its history is kept as version %s", home, vid)
+
+    def _still_closed(self):
+        """(audit of 8.47, item 19) Asked again right before folders are swapped: copying and unpacking take minutes,
+        long enough for the game to have been started meanwhile."""
+        if self.game_open():
+            raise ValueError("The Sims 2 was opened, so nothing was changed. Close it and try again.")
+
     def _put_live(self, vid):
         v = self.store.version(vid)
         target = self.game_folder(v["home"])
         if os.path.exists(target):
             raise ValueError(f"There's already a {os.path.basename(target)} folder in your game. Nothing was changed.")
+        self._shelve_deleted(v["home"])
         self._step(f"Putting “{v['name']}” in your game…")
         step = {"kind": "put", "vid": vid, "home": v["home"], "live": target, "stored": self.stored_path(v),
                 "fp": fingerprint(self.stored_path(v)), "at": time.time()}
@@ -1078,6 +1108,7 @@ class Manager:
             fresh = os.path.join(work, os.path.basename(path))
             extract_backup(zip_path, fresh, self._progress)
             os.makedirs(os.path.dirname(old))
+            self._still_closed()
             move_tree(path, old, journal=self.journal)
             try:
                 move_tree(fresh, path, journal=self.journal)
