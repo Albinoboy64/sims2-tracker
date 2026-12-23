@@ -77,12 +77,9 @@ could be started now).
 
 Each is on. They only need watching once, next time you play or test.
 
-- A made hairstyle and a made skin tone through a real birthday, and a baby born with a made tone.
-- Age lines on an elder, and a made hat in every colour and from far away.
-- A business's takings in Live after real sales.
+- A made hairstyle and a made skin tone through a real birthday (changing a Sim's age with the cheat works), and a baby born with a made tone.
+- Age lines on an elder, and made hats other than the crown.
 - A Sims2Pack of something you've made, installed with the Clean Installer.
-- A Sim eating at a made dining table and working at a made desk. The sofa and bookcase have been used.
-- A household out visiting another lot in Live, and Live while the game is paused.
 
 There are also about 30 small faults that can't harm a save, listed in PARKED.md under Small tidy-ups.
 

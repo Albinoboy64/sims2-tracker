@@ -9,7 +9,16 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.52 to 8.52 (23 Dec 2026).
+Everything up to 8.52 (23 Dec 2026) is out. Waiting for the next one:
+
+- Safer data: an empty data file no longer starts the tracker with nothing. The newest good daily copy is used, and good copies aren't pushed out by empty ones.
+- Versions & backups: a power cut as a version is stored can no longer leave its folder out of the list.
+- Custom content: a download that fails while an update goes in is offered again next time. A damaged list says how to start a new one.
+- Age in days now matches the game's own figure. It was up to 5 days too many.
+- Townies past the first 64 are counted with their group, and one odd album no longer stops Storytelling pictures being kept.
+- A Sim's page keeps selected text when the game saves, and a business's loss reads −§509.
+- Make for the game: a strongly coloured skin tone is no longer stronger on elders.
+- The tracker closes as it should when it was asked to during a long first reading.
 
 ## Tested on the Legacy copy, 22 Dec 2026, fourth and fifth sittings (out in 8.47)
 
@@ -1013,7 +1022,7 @@ From the Part 6 research (notes G1-G6) and Part 8. Proof: `tools/expected/part9-
   platinum view and filter. No Sim in the Legacy copies has it yet: an in-game check (fulfil a lifetime want in the
   Legacy copy, save, and look for 0x2) would confirm it.
 - **Age in Sim days** (person data 92 with the countdown and the bar): "52 Sim days old" on the Sim's page and an Age
-  in days column, off at first. Left out where person data 92 isn't the game's own sum for the stage (many premade
+  in days column, off at first. (Since 8.52 without a day added per stage: the game's own figure.) Left out where person data 92 isn't the game's own sum for the stage (many premade
   Sims) or the countdown is out of range.
 - **Amounts and categories in want names** (moved from "Waiting on game research"): "Buy $category at least $$int"
   holds a value such as 10045 that isn't known to be money, so the owner chose to leave such numbers out ("Buy something pricey");
