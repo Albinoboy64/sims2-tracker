@@ -716,6 +716,52 @@ void main() {
       const pl = places[actor] || {turn: 0}, c = Math.cos(pl.turn || 0), sn = Math.sin(pl.turn || 0);
       return [c * x + sn * y, -sn * x + c * y, z];
     };
+    // (plan 202) what's drawn at (px, py) of the picture, by its own shape: {actor, at: the point on it, in the scene},
+    // the nearest, or null. With nothing just there, one within a few pixels (HIT_NEAR): a wrist, a chair's leg. The
+    // room or lot behind isn't counted, nor anyone hidden or still arriving.
+    const HIT_NEAR = [[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5], [4, 4], [-4, 4], [4, -4], [-4, -4]];
+    const posedOf = pt => {
+      if (!pt.gpu || !pt.mats) return pt.out || pt.src || pt.pos;
+      const P = pt.src || pt.pos, sk = pt.skin, m = pt.mats, out = new Float32Array(P.length);   // (as the graphics card poses it)
+      for (let i = 0, k = 0; i < P.length; i += 3, k += 4) {
+        let tot = 0;
+        for (let j = 0; j < 4; j++) {
+          const w = sk.w[k + j], b = sk.idx[k + j], o = 12 * b;
+          if (!w || !pt.have[b]) continue;
+          tot += w;
+          for (let c = 0; c < 3; c++) out[i + c] += w * (m[o + 4 * c] * P[i] + m[o + 4 * c + 1] * P[i + 1] + m[o + 4 * c + 2] * P[i + 2] + m[o + 4 * c + 3]);
+        }
+        for (let c = 0; c < 3; c++) out[i + c] = tot > 0 ? out[i + c] / tot : P[i + c];
+      }
+      return out;
+    };
+    const shown = pt => !pt.under && !hiddenOf(pt.actor) && !arriving.has(pt.actor);
+    const hit = (px, py) => {
+      const best = HIT_NEAR.map(() => null), near = HIT_NEAR.map(() => 1e9);
+      if (!view.camera) return null;
+      for (const pt of parts) {
+        if (!shown(pt)) continue;
+        const P = posedOf(pt), n = P.length / 3, X = new Float32Array(n), Y = new Float32Array(n), D = new Float32Array(n);
+        for (let i = 0; i < n; i++) { const q = project([P[3 * i], P[3 * i + 1], P[3 * i + 2]], pt.actor); X[i] = q.x - px; Y[i] = q.y - py; D[i] = q.depth; }
+        for (let t = 0; t + 2 < pt.count; t += 3) {
+          const a = pt.tri[t], b = pt.tri[t + 1], c = pt.tri[t + 2];
+          if (D[a] < 0.05 || D[b] < 0.05 || D[c] < 0.05) continue;
+          if (Math.min(X[a], X[b], X[c]) > 5 || Math.max(X[a], X[b], X[c]) < -5 || Math.min(Y[a], Y[b], Y[c]) > 5 || Math.max(Y[a], Y[b], Y[c]) < -5) continue;
+          HIT_NEAR.forEach(([ox, oy], n) => {
+            if (n && best[0]) return;
+            const xa = X[a] - ox, ya = Y[a] - oy, xb = X[b] - ox, yb = Y[b] - oy, xc = X[c] - ox, yc = Y[c] - oy;
+            let wa = xb * yc - xc * yb, wb = xc * ya - xa * yc, wc = xa * yb - xb * ya;
+            const all = wa + wb + wc;
+            if (!all || wa * all < 0 || wb * all < 0 || wc * all < 0) return;
+            wa /= all * D[a]; wb /= all * D[b]; wc /= all * D[c];
+            const d = 1 / (wa + wb + wc);
+            if (d < near[n]) { near[n] = d; best[n] = {actor: pt.actor, at: placed([0, 1, 2].map(k => d * (wa * P[3 * a + k] + wb * P[3 * b + k] + wc * P[3 * c + k])), pt.actor)}; }
+          });
+        }
+      }
+      return best.find(Boolean) || null;
+    };
+    const drawnNow = actor => parts.some(pt => pt.actor === actor && shown(pt));   // (has it a shape to be clicked by?)
     // (step 4) one Sim or piece added, taken away or swapped without making the rest again: its own parts, textures
     // and blend shapes only; the framing stays as it was (the camera is the player's)
     const freeParts = list => { for (const pt of list) pt.gone = true; if (gl.isContextLost()) return; for (const pt of list) { for (const b of [pt.p, pt.t, pt.n, pt.i, pt.bi, pt.bw]) if (b) gl.deleteBuffer(b); for (const t of [pt.tex, pt.eyeTex, pt.topTex, pt.terrTex?.detail, ...(pt.terrTex?.paints || []).flat()]) if (t) gl.deleteTexture(t); } };
@@ -743,7 +789,7 @@ void main() {
     };
     // (1.06 review) usual: the usual lens's distance (lens puts it back); clock: the time moving textures are drawn at,
     // in seconds (a video sets each frame's; null, the clock on the wall)
-    const view = {yaw: 0, tilt: 0, zoom: 1, lift: 0, pan: [0, 0], usual: DIST, clock: null, range, gl, poseActor, centre, express, gaze, project, unproject, placed, places, webgl2: true,
+    const view = {yaw: 0, tilt: 0, zoom: 1, lift: 0, pan: [0, 0], usual: DIST, clock: null, range, gl, poseActor, centre, express, gaze, project, unproject, hit, drawnNow, placed, places, webgl2: true,
       addStage, dropStage, swapStage,
       frame: {s, cx, cz}, setLights, setLamps, gpuSkin: gpu,
       // (0.72) the camera's distance from what it looks at (m): Create-a-Sim's face camera is 0.67 m away, against the

@@ -47,12 +47,23 @@
     const boxes = show.map(screenBox).filter(Boolean);
     el.innerHTML = boxes.map(b => `<i style="left:${b.x0.toFixed(1)}px;top:${b.y0.toFixed(1)}px;width:${(b.x1 - b.x0).toFixed(1)}px;height:${(b.y1 - b.y0).toFixed(1)}px"></i>`).join("");
   }
-  // what's under the pointer: the nearest thing whose outline holds it, else a Sim's or piece's middle within a short
-  // reach; "" for empty floor
+  // (plan 202) the thing drawn there by its own shape, or within a few pixels of it: {ref, at: the point on it}, or null
+  function shapeAt(px, py) {
+    const h = S.view?.hit?.(px, py);
+    if (!h) return null;
+    const i = S.actors.findIndex(a => a.slot === h.actor), k = i < 0 ? S.items.findIndex(it => it.slot === h.actor) : -1;
+    return i >= 0 || k >= 0 ? {ref: i >= 0 ? "s" + i : "i" + k, at: h.at} : null;
+  }
+  // what's under the pointer: the nearest thing drawn there; else one with no shape to go by yet whose outline holds it,
+  // or a Sim's or piece's middle within a short reach; "" for empty floor
   function hitAt(px, py) {
+    const shape = shapeAt(px, py);
+    if (shape) return shape.ref;
     let best = "", bd = 1e9;
     const refs = [...S.actors.map((_, i) => "s" + i), ...S.items.map((_, k) => "i" + k)];
     for (const ref of refs) {
+      const thing = ref[0] === "s" ? S.actors[+ref.slice(1)] : S.items[+ref.slice(1)];
+      if (S.view?.drawnNow?.(thing.slot)) continue;
       const b = screenBox(ref);
       if (b && px >= b.x0 && px <= b.x1 && py >= b.y0 && py <= b.y1 && b.depth < bd) { bd = b.depth; best = ref; }
     }

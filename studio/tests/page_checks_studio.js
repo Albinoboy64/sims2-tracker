@@ -2584,6 +2584,40 @@
       await closeScene();
     };
     const said37 = re => until(() => re.test(q("#toast")?.textContent || ""), "the message " + re);
+    // (plan 202, 253) Scene with a real view on made-up shapes: a Sim with their arms out, a sofa behind and to one side
+    const sc202 = async run => {
+      const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a.buffer)));
+      const quads = list => ({pos: b64(new Float32Array(list.flatMap(([xa, xb, za, zb, y]) => [xa, y, za, xb, y, za, xb, y, zb, xa, y, zb]))), uv: b64(new Float32Array(list.length * 8)),
+        tri: b64(new Uint16Array(list.flatMap((_, i) => [0, 1, 2, 0, 2, 3].map(n => 4 * i + n))))});
+      const real = f3dTex; let cv = null, view = null;
+      f3dTex = async () => ({w: 1, h: 1, rgba: new Uint8Array([255, 255, 255, 255])});
+      try {
+        const S = await sc37(["0000a001"]), box = q("#scCv").getBoundingClientRect();
+        cv = document.body.appendChild(Object.assign(document.createElement("canvas"), {style: `position:fixed;left:0;top:0;width:${box.width}px;height:${box.height}px;opacity:0;pointer-events:none`}));
+        const sofa = {body: {parts: [{mesh: quads([[-0.4, 0.4, 0, 0.8, 0]]), tex: "t"}]}};
+        const a = S.actors[0], rec = S.scene.sims[0];
+        Object.assign(rec.place, {x: 0, y: 0, z: 0, turn: 0}); rec.look = null;
+        Object.assign(S.scene.items[0].place, {x: 0.8, y: -0.5});
+        view = S3View(cv, [{face: quads([[-0.15, 0.15, 0, 1.7, 0], [-0.9, 0.9, 1.3, 1.4, 0]]), tex: "t"}, sofa], {size: [Math.round(box.width), Math.round(box.height)], backdrop: () => [[0, "#000"], [1, "#000"]], places: [rec.place, S.scene.items[0].place]});
+        ok(view, "the view didn't start");
+        await view.whole();
+        S.view = view; a.slot = 0; a.rec = rec; Object.assign(S.items[0], {slot: 1, stage: sofa});
+        const bone = (n, p, x, z) => [n, p, p + 1, 0, 0, 0, 1, x, 0, z];
+        a.sk = S3.skeleton([bone("root_trans", -1, 0, 0), bone("pelvis", 0, 0, 0.95), bone("l_hand", 1, -0.9, 0.4), bone("r_hand", 1, 0.9, 0.4), bone("head", 1, 0, 0.7)]);
+        Object.assign(S.scene.camera, {yaw: 0, pitch: 25, zoom: 1, lift: 0, pan: [0, 0]});
+        view.draw(0, -25 * Math.PI / 180, 1, 0, [0, 0]);
+        await run(S, rec, (p, k) => view.project(p, k));
+      } finally { f3dTex = real; view?.close?.(); cv?.remove(); await tidy37(); }
+    };
+    await check("plan 202: in Scene, a click picks what's drawn there, not the Sim whose arms reach past it", async () => {
+      await sc202(async (S, rec, at) => {
+        const click = (p, k) => { S.sel = []; const c = at(p, k); drag37(c.x, c.y, c.x, c.y); return S.sel; };
+        eq(click([0, 0, 0.4], 1), ["i0"], "the sofa beside the Sim");
+        eq(click([0, 0, 0.9], 0), ["s0"], "the Sim");
+        eq(click([-0.7, 0, 1.35], 0), ["s0"], "their arm");
+        eq(click([-0.7, 0, 0.6], 0), [], "the empty floor under it");
+      });
+    });
     await check("8.37 controls: a click that wobbles a pixel or two on a piece in Scene doesn't move it", async () => {
       try {
         const S = await sc37(), p = S.scene.items[0].place;
