@@ -15,6 +15,8 @@ function startTour(name, steps) {
     + `<div class="tour-card" id="tourCard" role="dialog" aria-modal="true" aria-labelledby="tourTitle"></div>`);
   document.addEventListener("keydown", tourKeys, true);
   window.addEventListener("resize", tourPlace);
+  // (plan 211) a tour that starts on the page itself has nothing over it; what was open comes back at the end
+  if (!use[0].go && (panel || openView())) { closePanel(); closeAllViews(); }
   tourShow();
 }
 async function tourShow() {

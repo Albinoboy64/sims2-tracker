@@ -3850,6 +3850,33 @@
       } finally { panelDirty = false; await quiet(); await closeAll(); }
     });
 
+    await check("plan 211: a tour of the table isn't run over an open panel, which comes back at the end", async () => {
+      for (const name of ["table", "basics", "extras"]) {
+        openPanel({kind: "rotation", tab: "now"});
+        await settle(); await sleep(300);
+        startTour(name);
+        try {
+          const steps = TOURS[name].steps;
+          for (let i = 0; i < steps.length && !steps[i].go; i++) {
+            await until(() => q("#tourCard h2")?.textContent === steps[i].title, `${name} step ${i + 1}`);
+            await sleep(i ? 60 : 350);   // (the panel sliding away)
+            const el = tourTarget(steps[i]);
+            if (el) {
+              q("#tourBlock").style.pointerEvents = "none"; q("#tourCard").style.pointerEvents = "none";
+              const r = el.getBoundingClientRect(), x = Math.min(innerWidth - 4, Math.max(4, r.right - 6)), y = Math.min(innerHeight - 4, Math.max(4, r.top + Math.min(10, r.height / 2)));
+              ok(!document.elementFromPoint(x, y)?.closest("#drawer, #shade, .fullview"), `${name}, "${steps[i].title}": a panel is over it`);
+              ok(!panel, `${name}, "${steps[i].title}": the panel is still open`);
+              q("#tourBlock").style.pointerEvents = q("#tourCard").style.pointerEvents = "";
+            }
+            if (i < steps.length - 1) q("#tourNext").click();
+          }
+          await sleep(300);
+        } finally { endTour(true); }
+        await until(() => panel?.kind === "rotation", "the panel open before the tour");
+        await closeAll();
+      }
+    });
+
     await check("plan 119: an error card's reason keeps its own question mark", async () => {
       const card = why => { const d = document.createElement("div"); d.innerHTML = errorCard("Couldn't list your versions", new Error(why), () => {}); return d.querySelector("p").textContent; };
       eq(card("The tracker isn't answering. Is it still open?"), "The tracker isn't answering. Is it still open?", "a question");
