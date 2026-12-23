@@ -177,7 +177,7 @@ def _start(src, key):
     if not isinstance(key, str) or not re.fullmatch(r"[0-9a-f]{8}", key):
         raise CoveringError("the tracker can't find that wall or floor in the game")
     props = src.items().get(key)
-    if props is None:
+    if props is None or kind_of(props) not in MATERIAL_KINDS or not props.get("material"):   # (plan 203: items() has roofs, fences and ground paints too)
         raise CoveringError("the tracker can't find that wall or floor in the game")
     d = src.material(str(props["material"]))
     if not d:

@@ -5070,6 +5070,11 @@ class StudioRoutes(TempCase):
             floors = self.req("POST", "/api/studio/lots/colours", dict(ask, kind="floor", colours=[[1, 2, 3]]))[1]
             self.assertEqual([m["guid"] for m in floors["matches"][0]], ["%08x" % tc.FLOOR])
             self.assertEqual(len(reads), 3, "each covering's colour worked out once")
+            # (plan 203) the game's roofs, fences and ground paints are in the same list since 8.47, with no material; nor has a damaged entry
+            for k, extra in enumerate(({"type": "roof", "name": "Red tiles"}, {"type": "fence", "name": "Picket"}, {"type": "terrainpaint"}, {"type": "wall"}, {})):
+                game.entries["%08x" % (0x44440000 + k)] = dict(extra, guid=0x44440000 + k)
+            planner.c.clear()
+            self.assertEqual(self.req("POST", "/api/studio/lots/colours", ask), (200, got))
             for bad in ({"kind": "roof"}, {"colours": []}, {"colours": [[1, 2]]}, {"colours": [[1, 2, 300]]}, {"colours": [[1, 2, 3.5]]},
                         {"colours": [[1, 2, 3]] * 7}, {"hood": 5}):
                 self.assertEqual(self.req("POST", "/api/studio/lots/colours", dict(ask, **bad))[0], 400, bad)

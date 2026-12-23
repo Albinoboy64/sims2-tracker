@@ -1130,7 +1130,7 @@ def lots_colours(h, sc, body):
     if labs is None:
         labs = {}
         for k, props in src.items().items():
-            lab = coverings.colour_of(src, k)
+            lab = coverings.colour_of(src, k) if coverings.kind_of(props) in coverings.KINDS else None
             if lab is not None:
                 labs[k] = (coverings.kind_of(props), str(props.get("name") or props.get("material")), lab)
         with _lock:
