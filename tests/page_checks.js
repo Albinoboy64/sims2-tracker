@@ -2877,7 +2877,7 @@
         await sleep(100);   // after the heading takes focus
         const fold = await until(() => q("#liveGame details.more"), "More about this in Live's TS2 Extender section");
         fold.open = true; fold.querySelector("summary").focus();
-        await sleep(50);   // the toggle event, as after a click
+        await until(() => moreOpen.has(fold.dataset.moreKey), "the toggle event, as after a click");   // (a fixed 50 ms was too short once, in a full build)
         fbState[current] = {...fbState[current], bridge: {installed: true, current: true, live: {seen: now - 7200}}};   // its text changes
         liveNow = {...liveNow, clock: {text: "5:03 pm", paused: false}};
         liveChanged();
