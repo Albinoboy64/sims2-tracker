@@ -11,12 +11,15 @@
 3. Checks the zip: every app file is in it, no tests or data, and its server.py says the same version. Windows
    Defender then scans it (Phase 7 item 8): a threat, or an answer it can't read, stops the release. Without
    Defender on the PC it stops too, unless S2T_NO_AV_SCAN=1 says the zip was scanned another way.
+   A skipped test that isn't on the build's short list stops it, and the built copy is started on the last release's
+   data (release_check.check_built).
 4. Pushes main to GitHub (only now: a build or test that fails leaves nothing pushed).
 5. Uploads the zip to a draft release (no tracker sees a draft), checks GitHub's copy is byte-for-byte the one
    built here (the SHA-256 GitHub reports, which the tracker's updater also checks), and only then publishes it.
 
 6. Afterwards, tools\\release_check.py downloads the published zip, starts it on the data the previous release left
-   in a scratch folder, checks it answers with the new version, and closes it.
+   in a scratch folder, checks it answers with the new version, and closes it. If that fails, the release is marked as
+   a pre-release, which no tracker is offered.
 
 Built-in limits within 10% (the updater's largest download) are warned about before anything is pushed. A test group
 that stalled once and passed when tried again is listed at the end.
@@ -56,6 +59,12 @@ def version():
 
 
 IDENTITY = {"user.name": "Albinoboy64", "user.email": "358524009+Albinoboy64@users.noreply.github.com"}
+
+
+def use_hooks():
+    """(audit of 8.47, item 61) tools\\hooks\\pre-push in this clone: a push to main needs a build that passed."""
+    if run("git", "config", "--local", "core.hooksPath", check=False).stdout.strip() != "tools/hooks":
+        run("git", "config", "--local", "core.hooksPath", "tools/hooks")
 
 
 def set_identity():
@@ -207,7 +216,7 @@ def check_zip(ver):
         ignored = {top + "app/" + f for f in build_portable.ignored_files()}   # not in git, so not in the commit (audit Part 9)
         stray = [n for n in names if n.startswith(top + "data/") or "/tests/" in n or "__pycache__" in n or n.endswith(".pyc") and "/app/" in n
                  or n in ignored]
-        for needed in ("Sims 2 Tracker.exe", "Read me.txt"):
+        for needed in ("Sims 2 Tracker.exe", "Read me.txt", "Licence.txt", "runtime/python.exe", "runtime/pythonw.exe"):
             if top + needed not in names:
                 missing.append(needed)
         inside = re.search(rb'^VERSION = "([^"]+)"', z.read(top + "app/server.py"), re.M).group(1).decode()
@@ -249,6 +258,7 @@ def main():
     if run("git", "branch", "--show-current").stdout.strip() != "main":
         sys.exit("Release from main.")
     set_identity()
+    use_hooks()
     before = run("git", "rev-parse", "HEAD").stdout.strip()
     catch_up()
     if tools_changed(before) and not os.environ.get("S2T_RELEASE_AGAIN"):
@@ -274,8 +284,13 @@ def main():
         sys.exit(f"{tag} is already released: raise VERSION in server.py (or use --bump).")
     sys.argv = [sys.argv[0]]
     build_portable.main()
+    skipped = [f"{n} - {why}" for why, n in build_portable.SKIPPED.items() if not build_portable.skip_allowed(why)]
+    if skipped:   # (audit of 8.47, item 55)
+        sys.exit("Some tests were skipped, so nothing was pushed or published:\n  " + "\n  ".join(skipped))
     check_zip(ver)
     print(virus_scan(ZIP))
+    import release_check
+    release_check.check_built(ZIP, ver)   # (item 54) started as a player's copy before anyone can download it
     for line in near_limits(os.path.getsize(ZIP)):
         print("Warning: " + line)
     with open(ZIP, "rb") as f:
@@ -320,8 +335,15 @@ def main():
     print(f"released {tag}: {pub.get('html_url')} (GitHub's copy matches, sha256:{digest[:16]}...)")
     for line in build_portable.RETRIED:
         print("Retried test group: " + line)
-    import release_check
-    release_check.check(tag)
+    try:
+        release_check.check(tag)
+    except BaseException:
+        # (audit of 8.47, item 54) trackers only look at full releases, so this stops it being offered; nothing is deleted
+        back = run("gh", "release", "edit", tag, "--prerelease", check=False)
+        print(f"The check after the release failed. {tag} " + ("is now marked as a pre-release, so no tracker is offered it. To put it back: "
+              f"gh release edit {tag} --prerelease=false --latest" if back.returncode == 0 else
+              "is still out: couldn't mark it as a pre-release. " + (back.stderr or "").strip()))
+        raise
 
 
 if __name__ == "__main__":

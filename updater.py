@@ -18,6 +18,7 @@ import re
 import shutil
 import threading
 import struct
+import sys
 import time
 import urllib.request
 import zipfile
@@ -43,6 +44,11 @@ MAX_LIST = 5_000_000
 RANGE_GAP = 512 * 1024    # changed files closer together than this in the zip come in one request
 MAX_RANGES = 60           # more requests than this: the whole zip is simpler
 WHOLE_SHARE = 0.6         # changed files that are more than this share of the zip: the whole zip
+# (audit of 8.47, item 58) An update never replaces the copy's own Python, so an old copy keeps the one it came with.
+# OLDEST_PYTHON is the oldest this version runs on: an update that needs a newer one is refused with what to do. NEW_PYTHON
+# is what new downloads carry (build_portable.PYTHON); a copy with an older one is told so in Settings.
+OLDEST_PYTHON = (3, 14)
+NEW_PYTHON = (3, 15)
 log = logging.getLogger("tracker")
 
 
@@ -471,6 +477,16 @@ class Updater:
                  sum(isinstance(v, _Local) for v in files.values()))
         return files, launcher
 
+    @staticmethod
+    def _python_needed(files):
+        """The oldest Python the new version runs on, from its own updater.py ((0, 0) when it doesn't say)."""
+        own = files.get("updater.py", b"")
+        if isinstance(own, _Local):
+            with open(own.path, "rb") as f:
+                own = f.read()
+        m = re.search(rb"^OLDEST_PYTHON = \((\d+), (\d+)\)", own, re.M)
+        return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+
     def _apply(self, files, launcher, latest):
         """Put the new files in place (files: rel -> bytes or _Local), then swap the folders and the launcher.
         launcher: the zip (whole download), the launcher's new bytes, or None to keep it."""
@@ -485,6 +501,10 @@ class Updater:
             inside = re.search(rb'^VERSION = "([^"]+)"', top, re.M)
             if not inside or version_tuple(inside.group(1).decode()) != version_tuple(latest):
                 return False, "The download isn't the version it should be, so it wasn't installed."
+            needs = self._python_needed(files)
+            if needs > sys.version_info[:2]:
+                return False, (f"Version {latest} needs a newer copy of Python than the one that came with this download, and an update can't "
+                               "replace that. Download the tracker again from its GitHub page, unzip it, and move your data folder into it.")
             root = os.path.dirname(self.app_dir)
             free = shutil.disk_usage(root).free
             if free < 3 * sum(v.size if isinstance(v, _Local) else len(v) for v in files.values()) + 1_000_000_000:

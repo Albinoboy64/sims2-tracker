@@ -4868,6 +4868,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"sims": [{**s, "hood_name": names.get(s["hood"], "")} for s in found]})
             if path == "/api/update":
                 return self._send(200, {**UPDATER.state, "version": VERSION, "portable": PORTABLE,
+                                        "old_python": sys.version.split()[0] if PORTABLE and sys.version_info[:2] < updater.NEW_PYTHON else None,
                                         "auto": self.store.setting("update_auto", True), "repo": updater.REPO_URL,
                                         "data_put_back": self.store.setting("data_put_back")})
             if path.startswith("/api/face3d/"):

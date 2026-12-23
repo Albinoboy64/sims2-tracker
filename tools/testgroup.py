@@ -122,6 +122,12 @@ def main():
             json.dump({m: round(t, 1) for m, t in TIMES.items()}, f)
     except OSError:
         pass
+    why = {}   # (audit of 8.47, item 55) what was skipped, for the build to add up
+    for _, reason in result.skipped:
+        reason = " ".join(str(reason).split())
+        why[reason] = why.get(reason, 0) + 1
+    for reason, n in sorted(why.items()):
+        print(f"Skipped {n}: {reason}")
     for test, paths in sorted(READS.items()):
         shown = sorted(paths)
         print(f"Read the PC's real game folders: {test}: {shown[0]}" + (f" and {len(shown) - 1} more" if len(shown) > 1 else ""))

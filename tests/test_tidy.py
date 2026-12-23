@@ -208,7 +208,7 @@ class PortTests(unittest.TestCase):
                 other.server_close()
         else:
             self.fail("the next port was never claimed")
-        for body, opened in (({"home": mine}, True), ({}, True)):
+        for body, opened in (({"home": mine}, True), ({}, False)):   # (one that doesn't say whose it is: audit of 8.47, item 11)
             base = _free_ports(2)
             other = _answering(base, json.dumps({"app": "sims2-tracker", "version": "6.89", **body}).encode())
             try:

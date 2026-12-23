@@ -58,7 +58,7 @@ class ZipCheckTests(TempCase):
             for f in build_portable.APP_FILES + build_portable.studio_files() + [build_portable.STUDIO_ON]:   # (7.83: Studio too)
                 if f != drop:
                     z.writestr(top + "app/" + f, f'VERSION = "{ver}"\n' if f == "server.py" else "x")
-            for n in ("Sims 2 Tracker.exe", "Read me.txt", *extra):
+            for n in ("Sims 2 Tracker.exe", "Read me.txt", "Licence.txt", "runtime/python.exe", "runtime/pythonw.exe", *extra):
                 z.writestr(top + n, "x")
         return path
 
@@ -273,6 +273,69 @@ class RealFolderGuardTests(TempCase):
             dumps = os.path.join(self.tmp, *stability.DUMP_FOLDER)   # (the game's crash dumps, once it has some)
             os.makedirs(dumps)
             self.assertEqual(build_portable.real_game_folders()[-1], dumps)
+
+
+class BuildGuards(TempCase):
+    """Audit of 8.47, items 54, 55, 58 and 61."""
+    def test_skipped_tests_are_counted_with_why(self):
+        import subprocess
+        with open(os.path.join(self.tmp, "test_made_up.py"), "w", encoding="utf-8") as f:
+            f.write("import unittest\n@unittest.skip('no  such\\nthing')\nclass A(unittest.TestCase):\n    def test_a(self): pass\n    def test_b(self): pass\n")
+        r = subprocess.run([sys.executable, "-B", os.path.join(os.path.dirname(build_portable.__file__), "testgroup.py"), "60",
+                            os.path.join(self.tmp, "t.json"), "test_made_up"], cwd=self.tmp, capture_output=True, text=True, timeout=60)
+        self.assertIn("Skipped 2: no such thing", r.stdout)
+        self.assertFalse(build_portable.skip_allowed("Microsoft Edge isn't installed"))
+        self.assertTrue(build_portable.skip_allowed("set S2T_SIMS2PACK_SAMPLES to a folder of real packs"))
+
+    def test_the_download_and_the_updater_name_the_same_python(self):
+        import updater
+        self.assertEqual(build_portable.PYTHON, updater.NEW_PYTHON)
+
+    def test_a_push_to_main_needs_a_build_of_that_commit(self):
+        import shutil
+        import subprocess
+        def writable():   # (Git keeps its files read-only, which stops a folder being deleted)
+            for d, _, files in os.walk(self.tmp):
+                for n in files:
+                    os.chmod(os.path.join(d, n), 0o600)
+        self.addCleanup(writable)
+        repo, far = os.path.join(self.tmp, "repo"), os.path.join(self.tmp, "far.git")
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k != "S2T_PUSH_ANYWAY"}
+
+        def git(*a, **more):
+            return subprocess.run(["git", "-C", repo, "-c", "user.name=T", "-c", "user.email=t@example.invalid", *a],
+                                  capture_output=True, text=True, env={**env, **more}, timeout=60)
+        subprocess.run(["git", "init", "-q", "--bare", far], check=True, env=env)
+        subprocess.run(["git", "init", "-q", "-b", "main", repo], check=True, env=env)
+        shutil.copytree(os.path.join(os.path.dirname(build_portable.__file__), "hooks"), os.path.join(repo, "tools", "hooks"))
+        with open(os.path.join(repo, ".gitignore"), "w") as f:
+            f.write("dist/\n")
+        git("config", "core.hooksPath", "tools/hooks")
+        git("add", ".")
+        git("commit", "-q", "-m", "one")
+        r = git("push", far, "main")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("the full build hasn't passed", r.stderr)
+        self.assertEqual(git("push", far, "main:other").returncode, 0)   # another branch is free to go
+        with unittest.mock.patch.object(build_portable, "ROOT", repo):
+            self.assertIsNone(build_portable.tree_built(skip=True))
+            self.assertTrue(build_portable.tree_built())
+        self.assertEqual(git("push", far, "main").returncode, 0)
+        git("commit", "-q", "--allow-empty", "-m", "same files")
+        self.assertEqual(git("push", far, "main").returncode, 0)
+        with open(os.path.join(repo, "a.txt"), "w") as f:
+            f.write("x")
+        with unittest.mock.patch.object(build_portable, "ROOT", repo):
+            self.assertIsNone(build_portable.tree_built())   # something uncommitted
+        git("add", ".")
+        git("commit", "-q", "-m", "two")
+        self.assertNotEqual(git("push", far, "main").returncode, 0)
+        self.assertEqual(git("push", far, "main", S2T_PUSH_ANYWAY="1").returncode, 0)
+
+    def test_the_built_copy_is_started_before_anything_is_published(self):
+        with open(release.__file__, encoding="utf-8") as f:
+            src = f.read()
+        self.assertLess(src.index("release_check.check_built(ZIP, ver)"), src.index('run("git", "push", "-q", "origin", "main")'))
 
 
 if __name__ == "__main__":

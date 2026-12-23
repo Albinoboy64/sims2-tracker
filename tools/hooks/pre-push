@@ -1,0 +1,17 @@
+#!/bin/sh
+# (audit of 8.47, item 61) A push to main needs the full build to have passed on that very commit: the build writes
+# dist/last-good.json (tools/build_portable.py, tree_built). release.py switches this on in a clone; by hand:
+#   git config core.hooksPath tools/hooks
+# To push without a build (words in docs only): S2T_PUSH_ANYWAY=1 git push
+zero=0000000000000000000000000000000000000000
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$remote_ref" = "refs/heads/main" ] || continue
+  [ "$local_sha" = "$zero" ] && continue
+  [ "$S2T_PUSH_ANYWAY" = "1" ] && continue
+  tree=$(git rev-parse "$local_sha^{tree}")
+  if ! grep -q "$tree" "$(git rev-parse --show-toplevel)/dist/last-good.json" 2>/dev/null; then
+    echo "Not pushed: the full build hasn't passed for this commit. Run  py tools\\build_portable.py  first." >&2
+    exit 1
+  fi
+done
+exit 0

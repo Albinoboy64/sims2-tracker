@@ -164,6 +164,19 @@ class UpdaterTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertEqual(self.read(self.app, "index.html"), "old")
 
+    def test_an_update_that_needs_a_newer_python_is_refused_with_what_to_do(self):
+        """(audit of 8.47, item 58) an update can't replace the Python a copy came with; it would be put back every time."""
+        import sys
+        u = self.updater(release_zip(extra={"Sims 2 Tracker/app/updater.py": "import re\nOLDEST_PYTHON = (3, 99)\n"}))
+        ok, msg = u.install()
+        self.assertFalse(ok)
+        self.assertIn("Download the tracker again", msg)
+        self.assertEqual(self.read(self.app, "index.html"), "old")
+        v = sys.version_info
+        u = self.updater(release_zip(extra={"Sims 2 Tracker/app/updater.py": f"OLDEST_PYTHON = ({v[0]}, {v[1]})\n"}))
+        self.assertTrue(u.install()[0])
+        self.assertLessEqual(updater.OLDEST_PYTHON, updater.NEW_PYTHON)
+
     def test_unsafe_names_are_refused(self):
         ok, _ = self.updater(release_zip(extra={"Sims 2 Tracker/app/../evil.py": "x"})).install()
         self.assertFalse(ok)

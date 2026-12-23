@@ -572,7 +572,9 @@ function renderUpdBox() {
     + (UPD.available ? `<button class="btn primary" data-upd="pop">${UPD.portable ? "Update now" : "Download"}…</button>` : "")
     + `<button class="btn" data-upd="check">Check for updates</button><button class="btn link" data-upd="repo">The tracker's page on GitHub</button></div>`
     + `<label class="switch" style="margin-top:10px"><input type="checkbox" data-upd-auto ${UPD.auto ? "checked" : ""}> Check for new versions when the tracker starts and once a day</label>`
-    + `<p class="hint">Updating only replaces the tracker's program files. Your notes, history and photos stay exactly as they are.</p>`;
+    + `<p class="hint">Updating only replaces the tracker's program files. Your notes, history and photos stay exactly as they are.</p>`
+    // (audit of 8.47, item 58) an update can't replace the Python a copy came with
+    + (UPD.old_python ? `<p class="hint" id="updPython">This copy came with an older Python (${esc(UPD.old_python)}), which updates don't replace. It still works. For the newest, download the tracker again, close this one, and move its data folder into the new copy.</p>` : "");
 }
 async function updAction(what) {
   try {

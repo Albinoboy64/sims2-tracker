@@ -13,6 +13,9 @@
    launcher must be the same as in the new release's zip, and the updated copy must start on the same data and
    answer as the new version.
 
+Before the release, check_built starts the zip built on this PC in the same way (release.py; by hand, with
+--built "dist\\Sims 2 Tracker.zip", on an empty data folder and without GitHub).
+
 Each copy runs with its own runtime through tools\\scratch_server.py (copied in), so it never looks at the real save
 folder, never checks for updates and stays off the owner's ports. The scratch folder is deleted afterwards unless
 --keep. It stops with a plain message at the first problem.
@@ -152,7 +155,7 @@ def fetch(rel, where):
 def run_copy(top, scratch, port, want=None):
     """Start a copy on the scratch folder, wait until it answers and settles, close it. Its /api/status."""
     base = f"http://127.0.0.1:{port}"
-    py = os.path.join(top, "runtime", "python.exe")
+    py = os.path.join(top, "runtime", "pythonw.exe")   # (what the launcher uses; audit of 8.47, item 57)
     with open(os.path.join(scratch, "tracker-run.log"), "a", encoding="utf-8") as log:
         proc = subprocess.Popen([py, "-B", os.path.join(top, "app", "tools", "scratch_server.py"), scratch, "--port", str(port)],
                                 cwd=os.path.join(top, "app"), stdout=log, stderr=subprocess.STDOUT)
@@ -175,6 +178,34 @@ def run_copy(top, scratch, port, want=None):
                 proc.kill()
                 proc.wait()
     return status
+
+
+def unpack_built(zpath, folder):
+    """The zip as built here, unpacked with the scratch server added: the copy's folder."""
+    with zipfile.ZipFile(zpath) as z:
+        z.extractall(folder)
+    top = os.path.join(folder, TOP)
+    tools = os.path.join(top, "app", "tools")
+    os.makedirs(tools, exist_ok=True)
+    shutil.copy2(os.path.join(ROOT, "tools", "scratch_server.py"), tools)
+    return top
+
+
+def check_built(zpath, ver, previous=True, port=8853):
+    """(audit of 8.47, item 54) Before anything is published: the zip built here, started on the data the newest
+    release made (previous=False: on an empty folder, without GitHub), answers with its version and settles."""
+    where = tempfile.mkdtemp(prefix="release-check-")
+    try:
+        scratch = os.path.join(where, "scratch")
+        os.makedirs(os.path.join(scratch, "game", "Neighborhoods"))
+        old = next(iter(releases()), None) if previous else None
+        if old:
+            run_copy(fetch(old, where), scratch, port)
+        status = run_copy(unpack_built(zpath, os.path.join(where, "built")), scratch, port, want=ver)
+        print(f"release check: the built copy started on {old['tag'] + chr(39) + 's' if old else 'fresh'} data, answered as "
+              f"{status.get('version')} and closed")
+    finally:
+        shutil.rmtree(where, ignore_errors=True)
 
 
 def version_of(tag):
@@ -229,11 +260,18 @@ def check(tag, previous=None, port=8853, keep=False):
 
 def main():
     ap = argparse.ArgumentParser(description="Try a published release as players get it.")
-    ap.add_argument("tag")
+    ap.add_argument("tag", nargs="?")
+    ap.add_argument("--built", metavar="ZIP")
     ap.add_argument("--previous")
     ap.add_argument("--port", type=int, default=8853)
     ap.add_argument("--keep", action="store_true")
     a = ap.parse_args()
+    if a.built:
+        with zipfile.ZipFile(a.built) as z:
+            ver = re.search(rb'^VERSION = "([^"]+)"', z.read(APP + "server.py"), re.M).group(1).decode()
+        return check_built(a.built, ver, previous=False, port=a.port)
+    if not a.tag:
+        ap.error("name a release, or --built and a zip")
     check(a.tag, a.previous, a.port, a.keep)
 
 

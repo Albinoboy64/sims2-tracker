@@ -10,8 +10,10 @@ Creates  dist\\Sims 2 Tracker\\  and  dist\\Sims 2 Tracker.zip  containing:
 Nothing is downloaded: the runtime is copied from the Python already installed
 here, and the launcher is compiled with the C# compiler built into Windows.
 """
+import hashlib
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -146,11 +148,13 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Sims 2 Tracker")]
 [assembly: System.Reflection.AssemblyProduct("Sims 2 Tracker")]
-[assembly: System.Reflection.AssemblyVersion("@VERSION@")]
 
 static class Program
 {
     static string Root = AppDomain.CurrentDomain.BaseDirectory;
+
+    // SIMS2TRACKER_NO_WINDOW=1: tests\test_launcher.py runs the launcher without a window or a message box.
+    static bool NoWindow = Environment.GetEnvironmentVariable("SIMS2TRACKER_NO_WINDOW") == "1";
 
     // What /api/ping said: the tracker's version and this run's token (so a launcher only ever closes its own).
     class Running { public string Version; public string Token; }
@@ -482,6 +486,7 @@ static class Program
     static void Fail(string msg)
     {
         Log("Told the player: " + msg.Replace("\n", " "));
+        if (NoWindow) return;
         MessageBox.Show(msg, "Sims 2 Tracker", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
@@ -658,6 +663,7 @@ next();
 
     static Process OpenWindow(int port, string data, bool starting)
     {
+        if (NoWindow) return null;
         string url = "http://127.0.0.1:" + port + "/";
         string browser = FindBrowser("msedge.exe", new[] {
                 @"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe", @"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" })
@@ -684,6 +690,53 @@ next();
     }
 }
 '''
+
+# (audit of 8.47, item 59) The launcher is built only when its own source changes, and kept in tools\\launcher: it used
+# to carry the version number, so every release and every update brought a new unsigned program Windows had never seen.
+LAUNCHER_KEPT = os.path.join(ROOT, "tools", "launcher", "Sims 2 Tracker.exe")
+LAUNCHER_SOURCE = os.path.join(ROOT, "tools", "launcher", "source.txt")   # SHA-256 of the source the kept one was built from
+
+
+def launcher_source():
+    """What the kept launcher must have been built from: its code and the drawing of its icon."""
+    import inspect
+    return hashlib.sha256("\n".join([LAUNCHER_CS, inspect.getsource(_png), inspect.getsource(make_icon)]).encode("utf-8")).hexdigest()
+
+
+def compile_launcher(exe, icon):
+    cs = os.path.join(os.path.dirname(icon), "launcher.cs")
+    with open(cs, "w", encoding="utf-8") as f:
+        f.write(LAUNCHER_CS)
+    res = subprocess.run([CSC, "/nologo", "/target:winexe", "/optimize+", f"/win32icon:{icon}", f"/out:{exe}",
+                          "/r:System.Windows.Forms.dll", cs], capture_output=True, text=True)
+    if res.returncode != 0:
+        sys.exit("Launcher build failed:\n" + res.stdout + res.stderr)
+
+
+def renew_launcher():
+    """py tools\\build_portable.py --launcher: builds the kept launcher again after its source changed (then commit it)."""
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix="s2t-launcher-") as tmp:
+        icon = os.path.join(tmp, "plumbob.ico")
+        make_icon(icon)
+        os.makedirs(os.path.dirname(LAUNCHER_KEPT), exist_ok=True)
+        compile_launcher(LAUNCHER_KEPT, icon)
+    with open(LAUNCHER_SOURCE, "w", encoding="utf-8", newline="\n") as f:
+        f.write(launcher_source() + "\n")
+    print(f"launcher built: {LAUNCHER_KEPT}. Commit it with the change to its source.")
+
+
+def kept_launcher():
+    """The kept launcher's path; stops the build when it isn't from the source as it is now."""
+    try:
+        with open(LAUNCHER_SOURCE, encoding="utf-8") as f:
+            same = f.read().strip() == launcher_source()
+    except OSError:
+        same = False
+    if not same or not os.path.isfile(LAUNCHER_KEPT):
+        sys.exit("The launcher's source changed: run py tools\\build_portable.py --launcher and commit tools\\launcher.")
+    return LAUNCHER_KEPT
+
 
 README = """Sims 2 Tracker
 ==============
@@ -960,6 +1013,34 @@ def real_game_folders():
         return []
 
 
+# (audit of 8.47, item 55) {why: how many} tests the last run skipped. The build used to say "OK" whatever was skipped, so
+# all the page checks could be missing without a word. release.py stops on any reason not named here.
+SKIPPED = {}
+SKIPS_ALLOWED = ("set S2T_SIMS2PACK_SAMPLES", "needs TS2_REAL_BIRTH=1")   # (tried by hand, with real files the repo can't hold)
+LUA_TESTS = ["test_live", "test_probe"]
+
+
+def skip_allowed(why):
+    return why.startswith(SKIPS_ALLOWED)
+
+
+def lua_tests(env):
+    """The bridge's Lua checks need lupa, which may be in another of this PC's Pythons: runs them there. A line saying
+    so, or None when no Python has it. A failure stops the build."""
+    for ver in ("3.15", "3.14", "3.13"):
+        try:
+            if subprocess.run(["py", f"-{ver}", "-c", "from lupa import lua51"], capture_output=True, timeout=60).returncode:
+                continue
+        except (OSError, subprocess.SubprocessError):
+            return None
+        r = subprocess.run(["py", f"-{ver}", "-B", "-m", "unittest", *LUA_TESTS], cwd=os.path.join(ROOT, "tests"), env=env,
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+        if r.returncode:
+            sys.exit(f"The Lua checks failed (Python {ver}), so nothing was built.\n{r.stderr[-4000:]}")
+        return f"Lua checks: OK with Python {ver}, which has lupa"
+    return None
+
+
 def run_tests():
     """Every build runs the tests in tests\\ first; a failing test stops the build. They run in eight processes at
     once (deal_tests): the page test's four parts each start a group, and every other file, slowest first, joins the
@@ -1064,6 +1145,13 @@ def run_tests():
 
     runs = [start(mods) for mods in groups if mods]
     ran, failed, began, slow, stalls, times = 0, False, time.monotonic(), [], [], {}
+    SKIPPED.clear()
+
+    def note_skips(lines):
+        for line in lines:
+            m = re.match(r"Skipped (\d+): (.*)$", line)
+            if m:
+                SKIPPED[m.group(2)] = SKIPPED.get(m.group(2), 0) + int(m.group(1))
     for run in runs:
         lines, code, stalled, took_s, got = finish(run, began)
         if stalled:   # (c) a likely stall: tried once more on its own after the rest, not failed straight away
@@ -1071,6 +1159,7 @@ def run_tests():
             continue
         if took_s > SLOW_AFTER:
             slow.append((run[0], took_s))
+        note_skips(lines)
         ran += sum(int(line.split()[1]) for line in lines if line.startswith("Ran "))
         for m, t in got.items():
             times[m] = round(times.get(m, 0) + t, 1)
@@ -1083,6 +1172,7 @@ def run_tests():
         show([line for line in first if not line.startswith(("Ran ", "OK"))][-40:])
         again = time.monotonic()
         lines, code, stalled, took_s, got = finish(start(mods), again)
+        note_skips(lines)
         ran += sum(int(line.split()[1]) for line in lines if line.startswith("Ran "))
         for m, t in got.items():
             times[m] = round(times.get(m, 0) + t, 1)
@@ -1098,16 +1188,48 @@ def run_tests():
     for mods, left in leftovers:
         print(f"Left in the temp folder: {len(left)} by {', '.join(mods[:3])}{' and others' if len(mods) > 3 else ''} "
               f"({', '.join(left[:3])}{' and more' if len(left) > 3 else ''}); removed.")
+    lua = [w for w in SKIPPED if w.startswith("lupa isn't installed")]
+    if lua and not failed:   # the Lua checks, with another Python on this PC that has lupa
+        said = lua_tests(env)
+        if said:
+            print(said)
+            for w in lua:
+                del SKIPPED[w]
     if failed:
         sys.exit("Some tests failed, so nothing was built.")
     for line in RETRIED:
         print("Retried: " + line)
     for line in compare_times(times):
         print(line)
-    print(f"tests: OK - {ran} tests")
+    for why, n in sorted(SKIPPED.items()):
+        print(f"Skipped: {n} - {why}" + ("" if skip_allowed(why) else "  (a release stops on this)"))
+    print(f"tests: OK - {ran} tests, {sum(SKIPPED.values())} skipped")
+
+
+PYTHON = (3, 15)   # (audit of 8.47, item 58) the Python the download carries: another one is a decision, not an accident
+
+
+def tree_built(skip=False):
+    """(item 61) dist\\last-good.json: the commit's tree this build passed for, which tools\\hooks\\pre-push asks before a
+    push to main. Nothing is kept for a build with uncommitted changes or without its tests."""
+    def git(*a):
+        r = subprocess.run(["git", *a], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        return r.stdout.strip() if r.returncode == 0 else None
+    path = os.path.join(ROOT, "dist", "last-good.json")
+    if skip or git("status", "--porcelain") != "":
+        return None
+    tree = git("rev-parse", "HEAD^{tree}")
+    if tree:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"tree": tree, "built": time.strftime("%Y-%m-%d %H:%M")}, f)
+    return tree
 
 
 def main():
+    if not newest_embed() and sys.version_info[:2] != PYTHON:
+        sys.exit(f"The download carries Python {PYTHON[0]}.{PYTHON[1]}, and this is {sys.version.split()[0]}. Build with "
+                 f"py -{PYTHON[0]}.{PYTHON[1]}, or change PYTHON (and updater.NEW_PYTHON) on purpose.")
     check_sources()
     if "--skip-tests" not in sys.argv:
         run_tests()
@@ -1168,19 +1290,11 @@ def main():
     icon = os.path.join(build, "plumbob.ico")
     make_icon(icon)
     shutil.copy2(icon, os.path.join(OUT, "app", "plumbob.ico"))
-    cs = os.path.join(build, "launcher.cs")
-    import re as _re
     with open(os.path.join(ROOT, "server.py"), encoding="utf-8") as f:
-        app_version = _re.search(r'^VERSION = "([^"]+)"', f.read(), _re.M).group(1)
-    parts = (app_version.split(".") + ["0", "0", "0"])[:4]
-    with open(cs, "w", encoding="utf-8") as f:   # the launcher carries the app's version number
-        f.write(LAUNCHER_CS.replace("@VERSION@", ".".join(p if p.isdigit() else "0" for p in parts)))
-    exe = os.path.join(OUT, "Sims 2 Tracker.exe")
-    res = subprocess.run([CSC, "/nologo", "/target:winexe", "/optimize+", f"/win32icon:{icon}", f"/out:{exe}",
-                          "/r:System.Windows.Forms.dll", cs], capture_output=True, text=True)
-    if res.returncode != 0:
-        sys.exit("Launcher build failed:\n" + res.stdout + res.stderr)
-    print("launcher built")
+        app_version = re.search(r'^VERSION = "([^"]+)"', f.read(), re.M).group(1)
+    shutil.copyfile(kept_launcher(), os.path.join(OUT, "Sims 2 Tracker.exe"))
+    shutil.copy2(os.path.join(ROOT, "LICENSE"), os.path.join(OUT, "Licence.txt"))
+    print("launcher copied")
     with open(os.path.join(OUT, "Read me.txt"), "w", encoding="utf-8") as f:
         f.write(README)
 
@@ -1202,12 +1316,19 @@ def main():
     with open(lpath, "w", encoding="utf-8") as f:
         json.dump(updater.file_list(zpath, app_version), f, indent=0)
     folder_size = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(OUT) for f in fs)
-    shutil.rmtree(build, ignore_errors=True)   # the launcher's source and icon, only needed while building
+    shutil.rmtree(build, ignore_errors=True)   # the icon's working copy
+    tree_built("--skip-tests" in sys.argv)
     print(f"done: {OUT} ({folder_size / 1e6:.0f} MB), zip {os.path.getsize(zpath) / 1e6:.0f} MB")
 
 
 if __name__ == "__main__":
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import heavylock
-    with heavylock.heavy_run("full build", "BUILD"):   # one heavy run at a time across the PC's projects
-        main()
+    if "--launcher" in sys.argv:
+        renew_launcher()
+    else:
+        with heavylock.heavy_run("full build", "BUILD"):   # one heavy run at a time across the PC's projects
+            if "--tests-only" in sys.argv:   # (item 58) every test with this Python, nothing built: py -3.14 for older copies
+                run_tests()
+            else:
+                main()
