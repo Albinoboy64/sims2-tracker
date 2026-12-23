@@ -67,12 +67,28 @@ def keep_recipe(data_dir, sha256, recipe):
         pass
 
 
-def recipe_of(data_dir, sha256):
+def recipe_places(data_dir):
+    """(plan 204) Every folder recipes are kept in: beside each game folder's own record (<data>/studio/games/<id>/made/recipes,
+    where they're written), and the tracker's data folder, where Share alone looked, so it refused everything made here."""
+    games = os.path.join(os.path.abspath(data_dir), "studio", "games")
     try:
-        with open(os.path.join(recipes_dir(data_dir), sha256 + ".json"), encoding="utf-8") as f:
-            return check_recipe(json.load(f))
-    except (OSError, ValueError, TypeError, share.ShareError):
+        ids = sorted(os.listdir(games))
+    except OSError:
+        ids = []
+    return [recipes_dir(data_dir)] + [recipes_dir(os.path.join(games, gid)) for gid in ids]
+
+
+def recipe_of(data_dir, sha256):
+    """The recipe kept for a made item, by its file's hash, from any of recipe_places; None when there's none."""
+    if not isinstance(sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", sha256):
         return None
+    for place in recipe_places(data_dir):
+        try:
+            with open(os.path.join(place, sha256 + ".json"), encoding="utf-8") as f:
+                return check_recipe(json.load(f))
+        except (OSError, ValueError, TypeError, share.ShareError):
+            continue
+    return None
 
 
 DATA_PNG = "data:image/png;base64,"
@@ -492,11 +508,13 @@ def plan_all(sc, data_dir, media=True, daily=False):
         if len(raw) <= share.limit_of("made/manifest.json"):
             plan.add("made/manifest.json", raw)
     recipes = []
-    try:
-        names = sorted(os.listdir(recipes_dir(data_dir)))
-    except OSError:
-        names = []
-    for f in names:
+    names = set()
+    for place in recipe_places(data_dir):
+        try:
+            names |= set(os.listdir(place))
+        except OSError:
+            continue
+    for f in sorted(names):
         if re.fullmatch(r"[0-9a-f]{64}\.json", f):
             r = recipe_of(data_dir, f[:64])
             if r:

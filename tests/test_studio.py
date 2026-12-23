@@ -4038,6 +4038,29 @@ class StudioRoutes(TempCase):
                 self.assertIn("changed since", self.req("POST", "/api/studio/made/putback", {"hood": "x", "file": name})[1]["error"])
                 self.assertEqual(os.listdir(folder), [])
 
+    def test_something_just_made_can_be_shared(self):
+        """(plan 204) made, then shared, both through their own routes: the recipe was written beside the game folder's record
+        and looked for in the data folder, so Share refused everything as "from before 7.92", and Export all left it out."""
+        import madefiles
+        import test_recolour
+        from studio import dbpf_write, share
+        game = os.path.join(self.data, "share game")
+        os.makedirs(os.path.join(game, "Downloads"))
+        made = dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "studio", "games", madefiles.game_id(game)), lambda: False)
+        fake, world = test_recolour.FakeGame(), test_recolour.world()
+        with mock.patch.object(server.Handler, "_get_planner", lambda h: mock.Mock(status=lambda: "ready", game_faces=lambda: object())), \
+                mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, "install", made)), mock.patch.object(studio, "_game_of", lambda h, hood: game), \
+                mock.patch.object(studio, "_recolour_source", lambda planner, install: fake), mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: world), \
+                mock.patch.object(studio, "_game_running", lambda: False):
+            file = self.req("POST", "/api/studio/make", {"hood": "x", "key": "2c17b74a:00000001", "kind": "hair", "small": False, "recipe": "#2a5adc", "name": "Bea"})[1]["file"]
+            for ask in ({"kind": "made", "made": [file], "hood": "x"}, {"kind": "made", "made": [file]}, {"kind": "all"}):
+                plan = self.req("POST", "/api/studio/share/plan", ask)[1]
+                self.assertEqual((plan.get("error"), plan.get("left_out")), (None, []), ask)
+                got = self.req("POST", "/api/studio/share/make", ask)[1]
+                self.assertNotIn("error", got, ask)
+                with share.open_shared(os.path.join(self.data, "studio", "outgoing", got["token"], got["name"])) as s:
+                    self.assertEqual([(r["name"], r["recipe"]) for r in s.json("made/recipes.json")], [("Bea", "#2a5adc")], ask)
+
     def test_what_a_sim_wears(self):
         """(8.38) a Sim's own hair and clothes for Make for the game: at their age, each once, hair first, and nothing
         that isn't in the game or Downloads any more."""
