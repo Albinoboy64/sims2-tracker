@@ -1116,6 +1116,11 @@ How the save files are read, how the app is built and what was checked in the ga
 - `game-<n>\undone.json` in `Custom Content Changes` keeps the names of what each Undo put back (`Changes._note_undone`; 30 days, 50
   at most) for Tracker's changes, since the set's own folder goes to the Recycle Bin. A set whose last step is taken back closes.
   Rounds of finding the problem file, and an update taken out again because a part failed, aren't noted.
+- Rotation's rounds (`rounds.py`): each finished round is marked in `hood:<h>:round_marks` ({"main", "away"}: when the session that
+  finished it began, and the households it needed), before and after each save is read and whenever the rotation is worked out. Up
+  to the newest mark the rounds come from the marks; after it a round needs the households in the rotation that were
+  on a lot (the map's states) by the end of the turn before. The newest mark goes if a skip is undone or a play taken back
+  before anyone else is played.
 - The game's Tutorial has no name inside it, so it's compared with the game's original by its folder's name (`health.template_for`).
 - `challenges.LTW_CAREER` covers every career want in the game's own table; the four University careers have none.
 

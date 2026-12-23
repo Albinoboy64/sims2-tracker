@@ -423,6 +423,9 @@ sent anywhere.
   sessions** list every session with its real time and Sim days. Turn length, households
   living away, the automatic order, a new round and the spreadsheet are on its
   **Rounds and turns** tab.
+  - **Moving in and out:** a finished round stays finished, whoever moves in,
+    moves out or is left out later. A household that moves in joins the round
+    you're on, or the next one if it's finished (**Joins next round**).
   - **Skipping:** if you play someone else while a household is up next, the
     tracker notices and flags it **⏭ Skipped**. You choose: keep it up next,
     move it to the end, skip it this round, or leave it out.

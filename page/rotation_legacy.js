@@ -104,7 +104,7 @@ function rotRow(f, r, i, n = 0, away = false) {   // n: how many rows, so ▲ an
   const played = r.round.played?.includes(f.id), next = r.up_next === f.id;
   const skipped = r.skipped?.includes(f.id), passed = r.passed?.includes(f.id);
   const short = played && info.target && !info.turn_done;
-  const status = skipped ? `<span class="tag grey">Sitting out this round</span>` : (passed ? `<span class="tag warn" title="You played another household while this one was up next">Skipped</span> ` : "") + (short ? `<span class="tag">${next ? "Up next · " : ""}Turn not finished</span>` : played ? `<span class="tag">✓ Played</span>` : next ? `<span class="tag">Up next</span>` : `<span class="tag grey">Waiting</span>`);
+  const status = r.joining?.includes(f.id) ? `<span class="tag grey">Joins next round</span>` : skipped ? `<span class="tag grey">Sitting out this round</span>` : (passed ? `<span class="tag warn" title="You played another household while this one was up next">Skipped</span> ` : "") + (short ? `<span class="tag">${next ? "Up next · " : ""}Turn not finished</span>` : played ? `<span class="tag">✓ Played</span>` : next ? `<span class="tag">Up next</span>` : `<span class="tag grey">Waiting</span>`);
   const line = skipped ? `<span class="rot-note">Skipped this round. Back in the rotation when the next round starts.</span>` : played
     ? "This round: " + ([info.round_days != null ? daysTxt(info.round_days) : "", info.round_secs ? shortDur(info.round_secs) : ""].filter(Boolean).join(" · ") || "played")
     : lastPlayedText(f);
@@ -338,7 +338,7 @@ function renderRotationPanel() {
       + (r.tracked ? `<p class="hint"><button class="btn small" id="rotBreak">Start a new round</button> if you want to begin again before everyone has had a turn.</p>` : "")
       + roundNumberHtml(r)
       + `<h3 class="sec">Spreadsheet</h3><p class="hint" style="margin-top:0"><a href="/api/export/${encodeURIComponent(current)}.xlsx?layout=pleasantsims" id="rotExport">Rotation spreadsheet</a>: every household in rotation order, laid out like PleasantSims' popular rotation sheet, with a cemetery tab.</p>`
-      + `<h3 class="sec">How rounds work</h3><p class="hint" style="margin-top:0">A household counts as played when the game saves its lot. A round ends once every household has been played (or skipped), and the next one starts by itself. `
+      + `<h3 class="sec">How rounds work</h3><p class="hint" style="margin-top:0">A household counts as played when the game saves its lot. A round ends once every household has been played (or skipped), and the next one starts by itself. A household that moves in joins the round you're on, or the next one if it's finished. Finished rounds stay finished, whoever moves in or out. `
       + `If you play someone else while a household is up next, the tracker notices and asks what to do.</p>`;
   }
   if (panel.tab === "now" || panel.tab === "settings") {

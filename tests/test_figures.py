@@ -196,5 +196,96 @@ class Challenges(Figures):
         self.assertIn("another challenge", self.post({"action": "resume", "id": c["id"]}, 409)["error"])
 
 
+class RoundNumber(Figures):
+    """102: a finished round stays finished, whoever moves in, moves out or is left out later (the owner's rule, 23 Dec)."""
+
+    def setUp(self):
+        super().setUp()
+        self.day, self.people = 0, {k: sim(f"0000a00{k}", f"S{k}", last=f"F{k}", household=f"F{k}", family_id=k) for k in range(1, 8)}
+
+    def save(self, *fams, bin=()):
+        """A save with these households on lots (each on its own) and those in the Family Bin, as the Watcher reads it."""
+        self.day += 1
+        self.store.note_rounds(self.home)
+        self.ingest(T0 + self.day * 10_000, [dict(self.fam(k, f"F{k}", f"0000a00{k}"), lot=0 if k in bin else k) for k in (*fams, *bin)],
+                    [self.people[k] for k in (*fams, *bin)], lots=[{"id": k, "name": f"Lot {k}", "type": 0} for k in range(1, 8)])
+        self.store.note_rounds(self.home)
+
+    def play(self, *fams):
+        for k in fams:
+            self.day += 1
+            self.add_play(self.home, k, T0 + self.day * 10_000)
+            self.store.note_rounds(self.home)
+
+    def round(self):
+        r = self.get(f"/api/hood/{self.home}")["rotation"]
+        self.assertNotIn("round_marks", self.get(f"/api/hood/{self.home}")["prefs"])
+        return r["round"]["n"], r["round"]["complete"], r["joining"]
+
+    def three_rounds(self):
+        self.save(1, 2, 3)
+        self.play(1, 2, 3, 1, 2, 3, 1, 2, 3)
+        self.assertEqual(self.round(), (3, True, []))
+
+    def test_moving_in_during_a_round_joins_it(self):
+        self.three_rounds()
+        self.play(1)
+        self.save(1, 2, 3, 4)
+        self.assertEqual(self.round(), (4, False, []), "it went back to round 1")
+        self.play(2, 3)
+        self.assertEqual(self.round(), (4, False, []), "round 4 waits for the new household")
+        self.play(4)
+        self.assertEqual(self.round(), (4, True, []))
+        self.play(2)
+        self.assertEqual(self.round(), (5, False, []))
+
+    def test_moving_in_after_a_round_joins_the_next(self):
+        self.three_rounds()
+        self.save(1, 2, 3, 4)
+        self.assertEqual(self.round(), (3, True, [4]))
+        self.play(4)
+        self.assertEqual(self.round(), (4, False, []), "their own first turn starts it")
+        self.play(1, 2, 3)
+        self.assertEqual(self.round(), (4, True, []))
+
+    def test_moving_out_or_left_out_changes_no_finished_round(self):
+        self.three_rounds()
+        self.play(3)
+        self.save(1, 2, bin=(3,))
+        self.assertEqual(self.round()[0], 4, "to the Family Bin")
+        self.save(1, 2)
+        self.assertEqual(self.round(), (4, False, []), "gone, though round 4 had only their turn")
+        self.save(1, 2, 3)
+        self.store.set_hood_pref(self.home, "rotation_out", [3])
+        self.assertEqual(self.round()[0], 4, "left out")
+        self.store.set_hood_pref(self.home, "rotation_out", None)
+        self.assertEqual(self.round()[0], 4, "and back")
+
+    def test_undoing_a_skip_opens_the_round_again(self):
+        self.save(1, 2, 3)
+        self.play(1, 2)
+        skip = [{"fam": 3, "kind": "skip", "at": T0 + self.day * 10_000 + 5}]
+        self.store.set_hood_pref(self.home, "round_skips", skip)
+        self.assertEqual(self.round(), (1, True, []))
+        self.store.set_hood_pref(self.home, "round_skips", None)
+        self.assertEqual(self.round(), (1, False, []))
+        self.play(3, 1)
+        self.assertEqual(self.round(), (2, False, []))
+
+    def test_a_count_that_had_already_dropped_comes_back(self):
+        """Someone who moved in before this version: the map's states say when they came."""
+        self.three_rounds()
+        self.play(1)
+        self.save(1, 2, 3, 4)
+        self.store.set_setting(f"hood:{self.home}:round_marks", None)
+        self.assertEqual(self.round()[0], 4)
+
+    def test_damaged_marks_are_worked_out_again(self):
+        self.three_rounds()
+        for bad in ("x", {"main": [1, {"at": "x", "fams": []}, {"at": 5}]}, {"main": "x"}, [3]):
+            self.store.set_setting(f"hood:{self.home}:round_marks", bad)
+            self.assertEqual(self.round(), (3, True, []), bad)
+
+
 if __name__ == "__main__":
     unittest.main()

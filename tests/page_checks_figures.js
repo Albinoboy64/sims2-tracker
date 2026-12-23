@@ -234,4 +234,10 @@ window.figureChecks = async ({check, ok, eq, until, sleep, settle, q, qa, closeA
       ok(/The Jones household left Here/.test(two) && !/Burb/.test(two), "the first one left: " + two);
     } finally { [MAP.states, MAP.idx] = was; }
   });
+
+  await check("102: Rotation says a household that moved in after the round joins the next one", () => {
+    const f = famById(1), r = {...rot(), joining: [1], skipped: [], passed: []}, d = document.createElement("div");
+    d.innerHTML = rotRow(f, {...r, round: {...r.round, played: []}}, 0, 1);
+    ok(/Joins next round/.test(d.textContent) && !/Waiting/.test(d.textContent), "its row: " + d.textContent);
+  });
 };

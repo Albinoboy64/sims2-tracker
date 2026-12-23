@@ -22,6 +22,7 @@ import time
 
 import notices
 import rotimport
+import rounds as roundsplit
 import dataopen
 import safefile
 from pictures import PictureStore
@@ -374,6 +375,7 @@ class Store:
         self._tidy_20261204()
         self._tidy_20261204b()
         self.install_of_hood = None   # set by the server: hood -> the install that plays it (play sessions per edition)
+        self._came = {}   # hood -> (its map states' count and newest, rounds.arrivals of them)
         self._ages = {}   # hood -> (fingerprint of its stats rows, [(stamp, age bars)]): see _age_rows
         self.pics = PictureStore(os.path.join(os.path.dirname(os.path.abspath(self.path)), "pictures"))
         if not self.setting("faces_from_stages"):   # v6.15: current portraits came from face_stages, so drop the copies
@@ -1765,7 +1767,7 @@ class Store:
                 "grew_before": self.grew_before(hood),
                 "rels": json.loads(rr["data"]) if rr else [], "lots": json.loads(lr["data"]) if lr else [],
                 "about": info.get("about", ""), "saved_by": info.get("saved_by"),
-                "pictures": pics, "prefs": {k: v for k, v in prefs.items() if k not in ("past_told", "map_read", "offscreen_seen", "restored", "time_mods", "unplayed_saves", "copy_plays", "package_time")},   # tracker-only flags stay here
+                "pictures": pics, "prefs": {k: v for k, v in prefs.items() if k not in ("past_told", "map_read", "offscreen_seen", "restored", "time_mods", "unplayed_saves", "copy_plays", "package_time", "round_marks")},   # tracker-only flags stay here
                 "offscreen_seen": prefs.get("offscreen_seen"),   # when something besides the player was first seen changing it
                 "time_mods_seen": prefs.get("time_mods") or {},   # known time mods seen in its saves (knownmods.py)
                 "rotation": self._safe(self.rotation, hood, [s for s in sims if not s.get("species")], notes)}
@@ -2249,11 +2251,29 @@ class Store:
         rows = self._age_rows(hood)
         return [(t, w) for t, _a, w in rows] if any(w for *_x, w in rows) else []
 
+    def _arrivals(self, hood):
+        """rounds.arrivals of the map's states, read again only when one is added."""
+        with self.lock:
+            sig = tuple(self.conn.execute("SELECT COUNT(*), MAX(stamp) FROM map_states WHERE hood=?", (hood,)).fetchone())
+            if self._came.get(hood, (None,))[0] != sig:
+                self._came[hood] = (sig, roundsplit.arrivals(self.map_states(hood)))
+            return self._came[hood][1]
+
+    def note_rounds(self, hood):
+        """Mark the rounds finished so far (the Watcher asks before and after each save it reads), so a household that
+        moves out or is left out before the page next looks changes none of them."""
+        with self.lock:
+            sims = [{"guid": r["guid"], "gone": r["gone"], "dead": r["dead"]} for r in self.conn.execute(
+                "SELECT guid, gone, json_extract(data, '$.dead') AS dead FROM sims WHERE hood=?", (hood,))]
+        if sims:
+            self._safe(self.rotation, hood, sims, {})
+
     def _rotation(self, hood, sims, notes, only=None, skip=(), numbered=False):
         """Everything the Rotation view needs, worked out automatically from play sessions:
 
         - rounds: a round ends once every household in the rotation has been played; the next
-          play starts a new round (the player can also force a new round, "round_breaks").
+          play starts a new round (the player can also force a new round, "round_breaks"). A finished
+          round stays finished whoever moves in or out later (rounds.py, "round_marks").
         - each session's real time and Sim days (from age bars before and after it).
         - order: your Rotation numbers if you typed any, else the order you played last round,
           else whoever has waited longest. "Up next" is the first not yet played this round.
@@ -2302,7 +2322,8 @@ class Store:
                 i -= 1
             return rows[i - 1][1] if i > 0 else None
 
-        sessions = [x for x in self.sessions() if x["hood"] == hood and x["fam"] in fams]
+        every = [x for x in self.sessions() if x["hood"] == hood]
+        sessions = [x for x in every if x["fam"] in fams]
         ended = {}
         for ses in sessions:
             ses["secs"] = ses["end"] - ses["start"] if ses["start"] is not None else None
@@ -2310,21 +2331,14 @@ class Store:
             ended[ses["fam"]] = ses["end"]
             ses["days"] = self._days_between(b, a, fams[ses["fam"]]["members"]) if b and a else None
 
-        # rounds
-        rounds = []
-        for ses in sessions:
-            t0 = ses["start"] if ses["start"] is not None else ses["first"]
-            cur = rounds[-1] if rounds else None
-            forced = cur and any(cur["start"] < b <= t0 for b in breaks)
-            done = cur and active and set(active) <= set(cur["fams"]) | skipped_between(cur["start"], t0)
-            if not cur or forced or done:
-                start = max([b for b in breaks if b <= t0] + [t0]) if forced else t0
-                rounds.append({"n": len(rounds) + 1, "start": start, "fams": {}})
-                cur = rounds[-1]
-            cur["fams"].setdefault(ses["fam"], []).append(ses)
-            ses["round"] = cur["n"]
-        if breaks and (not rounds or breaks[-1] > rounds[-1]["start"]):   # forced a new round, nothing played yet
-            rounds.append({"n": len(rounds) + 1, "start": breaks[-1], "fams": {}})
+        # rounds (rounds.py: a finished one stays finished)
+        kept_marks, which = prefs.get("round_marks") if isinstance(prefs.get("round_marks"), dict) else {}, "away" if only is not None else "main"
+        marks = roundsplit.clean(kept_marks.get(which))
+        rounds, now_marks, complete, joining = roundsplit.split(every if only is None and not skip else sessions, active, breaks, skipped_between, self._arrivals(hood), marks)
+        for rnd in rounds:   # (the turns of a household that's gone count for the round they were in, and nothing else)
+            rnd["fams"] = {f: x for f, x in rnd["fams"].items() if f in fams}
+        if now_marks != marks:
+            self.set_setting(f"hood:{hood}:round_marks", {**kept_marks, which: now_marks})
         cur = rounds[-1] if rounds else {"n": 1, "start": None, "fams": {}}
         # Your own numbering: the round under way when you gave its number (the first round, if none had started)
         shift, rs = 0, prefs.get("round_set") if numbered else None
@@ -2332,7 +2346,6 @@ class Store:
             shift = rs["n"] - max([r["n"] for r in rounds if r["start"] is not None and r["start"] <= rs["at"]] or [1])
         skipped = {f for f in skipped_between(cur["start"], None) if f in active and f not in cur["fams"]}
         kept = {c["fam"] for c in choices if c.get("kind") == "keep" and (cur["start"] is None or c["at"] >= cur["start"])}
-        complete = bool(active) and set(active) <= set(cur["fams"]) | skipped
 
         # order
         def num(f):
@@ -2382,7 +2395,7 @@ class Store:
         passed = []
         if len(rounds) > 1 or fixed:
             for i, f in enumerate(order):
-                if f not in cur["fams"] and f not in skipped and f not in kept and any(g in cur["fams"] for g in order[i + 1:]):
+                if f not in cur["fams"] and f not in skipped and f not in kept and f not in joining and any(g in cur["fams"] for g in order[i + 1:]):
                     passed.append(f)
         order = [f for f in order if f not in skipped] + [f for f in order if f in skipped]
 
@@ -2398,7 +2411,7 @@ class Store:
             return sum(x["days"] or 0 for x in cur["fams"].get(f, []))
 
         def finished(f):
-            return f in skipped or (f in cur["fams"] and (target(f) is None or round_days(f) >= target(f)))
+            return f in skipped or f in joining or (f in cur["fams"] and (target(f) is None or round_days(f) >= target(f)))
         if complete and all(finished(f) for f in active):
             up_next = next((f for f in order if f not in skipped), order[0] if order else None)
         else:
@@ -2440,7 +2453,7 @@ class Store:
         log = [{"fam": x["fam"], "start": x["start"], "end": x["end"], "secs": x["secs"], "days": x["days"],
                 "round": x["round"] + shift if x.get("round") and x["round"] + shift > 0 else None}
                for x in sessions[-60:]][::-1]
-        return {"skipped": sorted(skipped), "passed": passed,
+        return {"skipped": sorted(skipped), "passed": passed, "joining": sorted(joining),
                 "round": {"n": max(1, cur["n"] + shift), "first": max(1, 1 + shift), "tracked": cur["n"],
                           "start": cur["start"], "complete": complete, "played": sorted(cur["fams"]),
                           "typical_days": played_days[len(played_days) // 2] if played_days else None},

@@ -860,7 +860,9 @@ class Watcher(threading.Thread):
                 data["id"], data["stamp"] = key, after
                 skipped = data.pop("skipped", 0)
                 self.unread[key] = data.pop("unread", None)
+                self.store.note_rounds(key)   # (102) rounds finished before this save stay finished, whoever it moves in or out
                 changes = self.store.ingest(data, unread=self.unread[key], skipped=skipped, visits=self._visits(key))
+                self.store.note_rounds(key)
                 self.moved.note_read(key, path)
                 notices.notify(notices.SAVE, hood=key, stamp_on_disk=after, played=key in played)   # (phase 5.4) one per hood per settled save
                 if mains.get(key) is not None:
