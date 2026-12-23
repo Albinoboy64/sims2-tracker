@@ -751,7 +751,7 @@
       const quick = M.sliding || M.colourMoving || !!M.placeDrag;   // (8.37, item 49: a smaller picture while something moves)
       try { got = await api("/api/studio/make/preview", ask({moving: undefined, size: quick ? QUICK : PREVIEW, ...(M.comparing ? {own: true} : {})})); }
       catch (e) { got = {error: `Couldn't show it: ${why(e)}. Try again.`}; }
-      if (n !== M.lookN || !M.open) return;
+      if (n !== M.lookN || !M.open || !M.item || !M.plan) return;   // (327) gone back to the list, or on to another piece, meanwhile
       if (got.error) { M.msg = errP(got.error); return right(); }
       if (M.msg && /sc-err/.test(M.msg)) M.msg = "";
       M.pics = got.pictures; M.tone = got.tone || M.tone; M.gval = got.genetic ?? M.gval; M.scores = got.scores || M.scores;
