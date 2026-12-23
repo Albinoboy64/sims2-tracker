@@ -3818,6 +3818,36 @@
       } finally { sws.forEach((id, i) => tick(id, before[i])); store.set("colHide", hide); showDot(); render(); qa("#toast .toast-x").forEach(x => x.click()); }
     });
 
+    await check("plan 226: a challenge's score changes as a box is ticked, with the keyboard still on it", async () => {
+      await closeAll();
+      const was = chal, real = window.api, sent = [];
+      const c = {id: "c0ffee26", fam_id: 1, family: "Goth", ended: null, data: {preset: "custom", started: 1700000000, founder: null, manual: {}, checks: {}, off: [], confirm: [], mini: [],
+        items: [{id: "aaaa0001", kind: "manual_check", label: "Reached the top", mode: "points", points: 5, on: true, opts: {}}]}};
+      const scored = d => ({...c, data: d, score: {total: (d.checks.aaaa0001 ? 5 : 0) + d.mini.reduce((n, m) => n + (m.kept ? m.points : 0), 0), percent: null, max: null, categories: [{name: "Other", score: 0, overflow: 0}, ...(d.mini.length ? [{name: "Mini-challenges", score: 0, overflow: 0}] : [])], overflow: 0,
+        items: [{id: "aaaa0001", kind: "manual_check", label: "Reached the top", score: d.checks.aaaa0001 ? 5 : 0, awards: [], auto: false}]}});
+      const reply = d => ({presets: {custom: "Custom"}, kinds: {}, ...was, hood: undefined, challenges: [scored(d)]});
+      window.api = async (path, body) => { if (/^\/api\/challenges\//.test(path) && body) { sent.push(body.data); return reply(body.data); } return real(path, body); };
+      const total = () => q("#dBody .chal-total b")?.textContent;
+      try {
+        setChal(reply(c.data), current);
+        openPanel({kind: "challenge", id: c.id, tab: "score"});
+        await until(() => total() === "0 points", "the score");
+        q("#miniName").value = "Half typed";
+        const tick = q("[data-chal-tick]"); tick.focus(); tick.click();
+        await until(() => total() === "5 points", "the score after the tick, the keyboard still on the box");
+        ok(document.activeElement?.dataset?.chalTick === "aaaa0001" && document.activeElement.checked, "the keyboard isn't on the box any more");
+        eq(q("#miniName").value, "Half typed", "a mini-challenge half typed");
+        q("#miniName").focus(); q("#miniName").value = "Only blue houses"; q("#miniPts").value = "2";
+        key("Enter", q("#miniName"));
+        const mini = await until(() => q("[data-chal-mini]"), "the new mini-challenge in the list");
+        await until(() => document.activeElement?.id === "miniName", "the keyboard back in the box, for the next one");
+        eq(q("#miniName").value, "", "the box, for the next one");
+        q("[data-chal-mini]").focus(); q("[data-chal-mini]").click();
+        await until(() => total() === "7 points", "the score with it kept");
+        eq(sent.length, 3, "saves");
+      } finally { window.api = real; await closeAll(); chal = was; render(); }
+    });
+
     await check("plan 212: Ctrl+Z brings a deleted note back, wherever the keyboard went", async () => {
       await closeAll();
       const undoKey = () => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: "z", ctrlKey: true, bubbles: true, cancelable: true}));

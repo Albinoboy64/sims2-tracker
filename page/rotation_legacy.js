@@ -499,8 +499,9 @@ function setChal(r, hood) {
   if (panel && ["challenge", "family"].includes(panel.kind) && !panelDirty) { if (typingInPanel()) panelStale = true; else keepFocus(renderPanel); }   // (8.35) the keyboard keeps its place
   chalBridgeCheck();
 }
-/* A box, list or tick box in the panel has the focus: redrawing now would take it away. */
-const typingInPanel = () => { const a = document.activeElement; return !!a && $("#drawer").contains(a) && a.matches("input, select, textarea, [contenteditable]"); };
+/* A box being typed in or a list in the panel has the focus: redrawing now would take it away. (plan 226: a tick box
+   isn't typing. keepFocus puts the keyboard back on it, so a challenge's score changes as it's ticked.) */
+const typingInPanel = () => { const a = document.activeElement; return !!a && $("#drawer").contains(a) && a.matches("input:not([type=checkbox]):not([type=radio]), select, textarea, [contenteditable]"); };
 let panelStale = false;   // a redraw waited for typing to finish: done when the focus leaves the box
 $("#drawer").addEventListener("focusout", e => {
   if (!panelStale || (e.relatedTarget && $("#drawer").contains(e.relatedTarget) && e.relatedTarget.matches("input, select, textarea"))) return;
@@ -643,8 +644,9 @@ function chalAwardHtml(a, d) {
     + (a.check ? ` <label class="tag warn" title="The tracker can't tell for sure: tick it if it's right"><input type="checkbox" data-chal-confirm="${esc(a.id)}" ${d.confirm.includes(a.id) ? "checked" : ""}> confirm</label>` : "") + `</li>`;
 }
 function chalMiniHtml(d) {
+  const half = $("#miniName")?.dataset.of === String(panel.id) ? $("#miniName") : null;   // (plan 226: one half typed as something else is ticked is kept)
   return d.mini.map(m => `<div class="chal-item"><div class="chal-row"><span>${esc(m.name)}</span><label><input type="checkbox" data-chal-mini="${esc(m.id)}" ${m.kept ? "checked" : ""}> kept</label><b class="chal-pts">${chalNum(m.points)}</b><button class="btn link small" data-chal-mini-del="${esc(m.id)}" aria-label="Remove ${esc(m.name)}">✕</button></div></div>`).join("")
-    + `<div class="chal-row" style="margin-top:6px"><input id="miniName" maxlength="80" placeholder="A mini-challenge you set yourself" aria-label="Mini-challenge"> <input id="miniPts" type="number" min="0" max="10" step="0.5" value="1" aria-label="Points" style="width:64px"> <button class="btn small" data-chal-mini-add>＋ Add</button></div>`;
+    + `<div class="chal-row" style="margin-top:6px"><input id="miniName" maxlength="80" placeholder="A mini-challenge you set yourself" aria-label="Mini-challenge" data-of="${esc(panel.id)}" value="${esc(half?.value || "")}"> <input id="miniPts" type="number" min="0" max="10" step="0.5" value="${esc(half && $("#miniPts")?.value || "1")}" aria-label="Points" style="width:64px"> <button class="btn small" data-chal-mini-add>＋ Add</button></div>`;
 }
 /* An item option's name in plain words ("min_level" → "Lowest level"). */
 const OPT_NAMES = {first: "From generation", last: "To generation", step: "A point per §", per_pack: "Less per expansion pack, §", max_step: "At most §",
@@ -767,7 +769,9 @@ $("#drawer").addEventListener("click", async e => {
     $("#miniName").value = "";   // a second click doesn't add it twice
     let id;
     do { id = Math.floor(Math.random() * 0xffffffff).toString(16).padStart(8, "0"); } while (c.data.mini.some(m => m.id === id));
-    return chalSave(c, d => d.mini.push({id, name, points, kept: false}));
+    $("#dBody [data-chal-mini-add]").focus({preventScroll: true});   // (plan 226: out of the box, so the list is drawn with the new one in it)
+    await chalSave(c, d => d.mini.push({id, name, points, kept: false}));
+    return $("#miniName")?.focus({preventScroll: true});
   }
 });
 /* (8.37) ＋ Add an item, one at a time: a double-click adds one item, not two. */
