@@ -4982,7 +4982,7 @@
       ok(!p.error && p.id, "the picture was refused: " + JSON.stringify(p));
       // letters outside plain English take more bytes than characters: still judged by what's sent
       const real = window.fetch, sent = [];
-      window.fetch = (u, o) => { sent.push(u); return real(u, o); };
+      window.fetch = (u, o) => { if (String(u).startsWith("/api/studio/")) sent.push(u); return real(u, o); };
       try { await api("/api/studio/lots/planread", {picture: "\u20ac".repeat(1_400_000)}).catch(() => {}); } finally { window.fetch = real; }
       ok(sent.length > 1 && sent.every(u => u === "/api/studio/pieces"), "over 4 MB in bytes wasn't sent in pieces: " + sent);
     });
