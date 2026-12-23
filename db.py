@@ -271,7 +271,7 @@ def _stats_row(data):
     """A small summary of the neighbourhood at this save, for the stats page."""
     sims = {s["guid"]: s for s in data["sims"] if not s.get("species")}   # pets aren't Sims in the stats
     pop = {a: 0 for a in AGE_KEYS}
-    funds, households, skill_pts, members, ages = {}, 0, 0.0, 0, {}
+    funds, households, skill_pts, members, ages, elder_bars = {}, 0, 0.0, 0, {}, {}
     for f in data["families"]:
         if not f["household"]:
             continue
@@ -287,6 +287,8 @@ def _stats_row(data):
             skill_pts += sum((s.get("skills") or {}).values())
             if s.get("age_days_left") is not None:
                 ages[s["guid"]] = [s["age"], s["age_days_left"]]
+                if s["age"] == "Elder" and s.get("age_bar"):   # an elder's stage has no set length: see _days_between
+                    elder_bars[s["guid"]] = s["age_bar"]
     away = sorted(s["guid"] for s in sims.values() if s.get("away"))   # out with a community-time mod (audit TM4)
     people = list(sims.values())
     townies = sum(1 for s in people if not s["playable"] and not s["dead"] and (s["first"] or s["last"]))
@@ -295,7 +297,7 @@ def _stats_row(data):
             # "ages_from": these are the game's real countdowns. Rows without it are from before December 2026, when
             # the tracker stored each stage's full length here (it never went down), so Rotation leaves them out.
             "ages": ages, "ages_from": AGES_FROM, "pets": sum(1 for s in data["sims"] if s.get("species") and s.get("playable") and not s["dead"]),
-            **({"away": away} if away else {})}
+            **({"away": away} if away else {}), **({"elder_bars": elder_bars} if elder_bars else {})}
 
 
 class AgeBars:
@@ -309,7 +311,7 @@ class AgeBars:
         self.places = shared.get(guids)
         if self.places is None:
             self.places = shared[guids] = {g: i for i, g in enumerate(ages)}
-        self.bars = tuple([shared.setdefault(b, b) for b in map(tuple, ages.values())])
+        self.bars = tuple([shared.setdefault(b, b) for b in map(tuple, ages.values())])   # (an elder's with their stage's length)
 
     def get(self, guid, default=None):
         i = self.places.get(guid)
@@ -1984,7 +1986,8 @@ class Store:
             for t in stamps:
                 r = self.conn.execute("SELECT data FROM stats WHERE hood=? AND stamp=?", (hood, t)).fetchone()
                 rows.append({"stamp": t, **json.loads(r["data"])})
-                rows[-1].pop("ages", None)   # only used by Rotation; keeps this reply small
+                rows[-1].pop("ages", None)   # only used by Rotation, with the next; keeps this reply small
+                rows[-1].pop("elder_bars", None)
             events = [dict(r) for r in self.conn.execute(
                 "SELECT subject, stamp, field, old, new FROM changes WHERE hood=? AND source='save' "
                 "AND field IN ('new','dead','age','level','partner','funds','gone','best','enemy','love','crush','job','career') "
@@ -2098,13 +2101,15 @@ class Store:
         A household only ages while it's being played, so the drop in its Sims' countdowns is
         the number of days played. Median of the members, so one odd Sim doesn't skew it.
         A Sim who grew up in between ran their old countdown down to -1 (one more 6 pm tick than the days that were
-        left), then started the new stage's at its length."""
+        left), then started the new stage's at its length. An elder's length is their own (kept with the age bar since
+        8.54); from a save without it, the days up to their birthday are counted, which is the least it can have been
+        (107: a household whose only Sim became an elder had no days, so its turn never finished)."""
         days = []
         for g in members:
             b, a = before.get(g), after.get(g)
             if not b or not a:
                 continue
-            (age0, left0), (age1, left1) = b, a
+            (age0, left0), (age1, left1) = b[:2], a[:2]
             if age1 == age0 and left0 >= left1:
                 days.append(left0 - left1)
             elif cls.NEXT_AGE.get(age0) == age1 and age1 in cls.STAGE_START and left1 <= cls.STAGE_START[age1]:
@@ -2129,6 +2134,8 @@ class Store:
             if mode == "separate":
                 r["away"] = self._rotation(hood, sims, notes, only=away)
         r["away_mode"], r["away_fams"] = mode, sorted(away)
+            elif (age0, age1) == ("Adult", "Elder"):
+                days.append(left0 + 1 + (max(a[2] - left1, 0) if len(a) > 2 else 0))
         # How you've been playing, from every lot save known (this save, old copies, what the tracker saw)
         copy_plays = self.hood_prefs(hood).get("copy_plays") or []
         events = [(t, f) for f, t in self.plays_of(hood) if t] + [(t, f) for f, t in copy_plays]
@@ -2186,7 +2193,9 @@ class Store:
             for r in new:
                 d = json.loads(r["data"])
                 if d.get("ages_from") == AGES_FROM and d.get("ages") is not None:
-                    rows.append((r["stamp"], AgeBars(d["ages"], shared), frozenset(d.get("away") or ())))
+                    bars = d.get("elder_bars") or {}
+                    ages = {g: [*a, bars[g]] if g in bars else a for g, a in d["ages"].items()} if bars else d["ages"]
+                    rows.append((r["stamp"], AgeBars(ages, shared), frozenset(d.get("away") or ())))
             self._ages[hood] = (sig, rows, shared)
             return rows
 
