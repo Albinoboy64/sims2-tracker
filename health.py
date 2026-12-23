@@ -441,7 +441,8 @@ def template_for(hood_dir, name=None):
     idx = _template_index(_own_roots(hood_dir))
     folder = os.path.basename(os.path.normpath(hood_dir)).upper()
     tpl = idx.get("id:" + folder)
-    if tpl and name and S.neighborhood_name(S.hood_file(tpl)) != name:
+    # (244: the game's Tutorial has no name of its own, so both it and the player's copy go by their folder's)
+    if tpl and name and (S.neighborhood_name(S.hood_file(tpl)) or os.path.basename(tpl)) != name:
         tpl = None  # same folder id but a different neighborhood (custom or replaced)
     if not tpl and name:   # in another folder: only if it really is that premade, not one named after it
         tpl = idx.get("name:" + name.lower())

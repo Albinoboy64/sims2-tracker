@@ -119,6 +119,18 @@ class HealthCheck(TempCase):
             self.assertFalse(f.get("shipped"), "the original has none, so it's this neighbourhood's own")
         health._baseline_cache.clear()
 
+    def test_the_games_own_tutorial_is_compared_with_the_games(self):
+        """(244) The Tutorial has no name inside, so the player's went by its folder's name, didn't match the game's
+        nameless one, and its shipped leftovers were called faults."""
+        made = {}
+        for where in ("game", "mine"):
+            made[where] = os.path.join(self.tmp, where, "Tutorial")
+            package(os.path.join(made[where], "Tutorial_Neighborhood.package"), [(S.T_SDSC, 1, 1, sdsc(0x1000), False)])
+        with mock.patch.object(health, "_template_index", lambda roots: {"id:TUTORIAL": made["game"]}), \
+                mock.patch.object(health, "_own_roots", lambda hood_dir: []):
+            self.assertEqual(health.template_for(made["mine"], "Tutorial"), made["game"])
+            self.assertIsNone(health.template_for(made["mine"], "My own Tutorial"))
+
     def test_a_neighbourhood_only_named_after_a_premade_isnt_compared_with_it(self):
         """template_for: a premade found by name in another folder counts only if most Sims living in its households
         come from it (an Uber-Megahood called "Pleasantview" with every premade's families, or a remake, isn't the
