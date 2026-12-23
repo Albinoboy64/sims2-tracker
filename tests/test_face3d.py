@@ -1157,7 +1157,7 @@ class Face3dTests(unittest.TestCase):
 
             def parent(self, *a, **k):
                 return {"sex": "f", "tex": None, "style": None, "file": None, "own": None, "fit": None,
-                        "outfits": {1: {8: "mine"}, 8: {8: "swim"}}, "outfits_by_age": {}}
+                        "outfits": {1: {8: "mine"}, 8: {8: "swim"}, 16: {8: "mine"}}, "outfits_by_age": {}}
 
             def body(self, okey, *a, **k):
                 return {"key": okey} if okey else None
@@ -1190,6 +1190,7 @@ class Face3dTests(unittest.TestCase):
             self.assertEqual(wears("formal", 0), ("mine", True, "everyday"), "nothing formal saved is said")
             self.assertEqual(wears("formal", first), ("ball1", False, None))
             self.assertEqual(wears("swimwear", 0), ("swim", True, None))
+            self.assertEqual(wears("pyjamas", 0), ("mine", True, "same"), "nor does it look as if nothing happened")
             self.assertEqual(wears("outerwear", first), ("mine", True, "no others"), "and so is a kind the game has none of")
 
     def test_index_joined_in_the_games_load_order(self):

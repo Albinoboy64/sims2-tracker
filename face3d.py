@@ -6622,8 +6622,10 @@ class Planner:
                                           shape=shape if any(shape[:2]) or shape[2] else None) if okey else None
                 if entry["body"]:
                     entry["body"]["own"] = okey in theirs
-                    if okey in theirs and "outfit_note" not in entry and not shape[1] and not (kind.get(8) or kind.get(4)):
-                        entry["outfit_note"] = "everyday"   # (nothing saved of the kind asked for)
+                    if okey in theirs and "outfit_note" not in entry and not shape[1] and outfit != "everyday":
+                        day, mine = own.get(1) or {}, kind.get(8) or kind.get(4)   # (none saved of that kind, or the same clothes)
+                        if not mine or all(kind.get(p) == day.get(p) for p in (4, 8, 16)):
+                            entry["outfit_note"] = "same" if mine else "everyday"
                     break
             own_keys = list(theirs) if others is None else []   # (Phase 5, P16) their own outfit, missing from the game and Downloads
             if own_keys and not (entry.get("body") or {}).get("own") and not any(k in self.install.idx.get("outfits", {}) for k in own_keys):

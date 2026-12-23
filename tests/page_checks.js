@@ -5261,7 +5261,7 @@
         q("#f3dOwn").click(); await n(4);
         eq(asked[3], ["everyday", 0], "Their own");
         q("#f3dOutfit").value = "outerwear"; q("#f3dOutfit").dispatchEvent(new Event("change")); await n(5);
-        ok(q("#f3dOut").textContent.includes(`${A.first} has no outerwear saved, so this is everyday wear.`), q("#f3dOut").textContent);
+        ok(q("#f3dOut").textContent.includes(`${A.first} has no outerwear saved, so these are their everyday clothes.`), q("#f3dOut").textContent);
         q("#f3dDress").click(); await n(6);
         ok(q("#f3dOut").textContent.includes(`The game has no other outerwear for ${A.first}.`), q("#f3dOut").textContent);
       } finally { closePanel(true); window.api = real; window.f3dView = realView; }

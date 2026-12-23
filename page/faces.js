@@ -168,7 +168,8 @@ const nextOutfit = n => n >= OTHER_OUTFIT && n < 2 * OTHER_OUTFIT - 1 ? n + 1 : 
 /* What couldn't be as asked, under the face: nothing saved of that kind, or no others in the game. */
 function f3dOutfitNote(x, face, kind) {
   const what = (F3D_OUTFITS.find(([k]) => k === kind)?.[1] || "").toLowerCase();
-  return face?.outfit_note === "everyday" ? `${x.first} has no ${what} saved, so this is everyday wear.`
+  return face?.outfit_note === "everyday" ? `${x.first} has no ${what} saved, so these are their everyday clothes.`
+    : face?.outfit_note === "same" ? `${x.first} wears their everyday clothes as ${what}.`
     : face?.outfit_note === "no others" ? `The game has no other ${what} for ${x.first}.` : "";
 }
 const f3dMissingLink = `<button class="btn link small" type="button" data-sims-cc-open title="In the Downloads check">Sims' missing custom content</button>`;
