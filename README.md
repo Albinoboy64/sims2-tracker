@@ -16,7 +16,11 @@ when you click, with the game closed, and can be undone.
 **[⬇ Download the latest version](https://github.com/Albinoboy64/sims2-tracker/releases/latest)**:
 get the `.zip` file under *Assets*, unzip it anywhere (Desktop, Documents, a USB
 stick) and double-click **Sims 2 Tracker.exe**. Nothing needs installing, not
-even Python. Windows only.
+even Python.
+
+**What it needs:** Windows 10 or 11 (64-bit), Microsoft Edge or Google Chrome for
+its window, and about 1.5 GB of free space for updates. It reads The Sims 2 in any
+edition: discs, the Ultimate Collection or the Legacy Collection.
 
 Windows may warn that the app is from an unknown publisher (it isn't signed).
 Click **More info → Run anyway**.
@@ -141,7 +145,7 @@ Click **More info → Run anyway**.
 - **Messages** at the bottom stay about a second per ten words (at least four
   seconds), pause while you point at them, and errors stay until you close them.
 - **Keyboard:** **/** searches, and single letters open each tool (**R** Rotation,
-  **B** Babies, **F** Faces, **T** Family tree…); **? Help** lists them all.
+  **B** Babies, **F** Faces, **T** Family tree…); **Help and tours** (the ? button) lists them all.
 - **Updates:** the tracker checks for a new version a few seconds after it
   starts (and once a day while it runs, and every 10 minutes until it can reach
   GitHub if the PC wasn't online yet). When there is one, a notice above the table says so, and
@@ -1235,7 +1239,7 @@ in the game**, and they get a new name if theirs would clash with something in
 your game or Downloads folder.
 
 A video from a link you paste is fetched only when you press **Get it** (public
-addresses only, MP4 or WebM, up to 200 MB and 5 minutes).
+addresses only, MP4 or WebM, up to 200 MB; the download is stopped after 5 minutes).
 
 ## Your data
 
@@ -1264,16 +1268,30 @@ large; at most 300 MB of these copies are kept). **Versions & backups → Storag
 Export all my Studio work** saves everything, videos included unless you untick
 them, as one file you can open on another PC with **Open a shared file**.
 
-The tracker never sends your data anywhere (the phone view, if you turn it on,
-only answers your own devices at home). By itself it only fetches the update
-check on this GitHub page (you can turn it off in Settings). Custom content
-pages on Mod The Sims are read only when you press a button (link a file, check
-for updates, show pictures, update), and then the tracker only tells Mod The
-Sims which page it wants, as "Sims 2 Tracker"; the links you make stay in your
-data folder. Studio's **Find online** reads Mod The Sims' listings, and on **Look
-in other places too** LeeFish, the Internet Archive and Around the Sims 2, only when
-you press those buttons, at the pace each site asks for; the photo is compared with
-the pictures on this PC and never leaves it.
+### What goes over the internet
+
+Your notes, saves, photos and neighbourhoods never leave this PC, and nothing counts or follows
+what you do. The phone view, if you turn it on, answers only your own devices at home. By
+itself the tracker fetches one thing:
+
+- **The update check** on this GitHub page (and TS2 Extender's latest version, when its note or
+  tool is open). GitHub sees the tracker's version. Turn the check off in Settings → Updates.
+
+Everything else happens only when you press the button for it:
+
+- **Update now:** the new version, from this project's GitHub releases.
+- **TS2 Extender:** the mod, from its author's own GitHub releases.
+- **Custom content pages** (link a file, check for updates, show pictures, update): the pages on Mod
+  The Sims, asked for as "Sims 2 Tracker". The links you make stay in your data folder.
+- **Find online** in Studio: Mod The Sims' listings and pictures, and on **Look in other places too**
+  LeeFish, the Internet Archive and Around the Sims 2, at the pace each site asks for. Your photo
+  is compared with the pictures on this PC.
+- **Two picture models too big for the download** (for Find online, and for making furniture shapes
+  from a photo): once each, from this project's GitHub releases.
+- **From a real building** in the Lot maker: the address or postcode you type goes to OpenStreetMap's
+  search (Nominatim), and the position to its map service (Overpass), which send back the
+  buildings nearby. A map file you saved is read without the internet.
+- **A video from a link you paste:** the address you gave, fetched from the site it points to.
 
 The tracker reads your saves without ever changing them. Since 7.29 it reads them
 in a way that still lets the game rename or delete a file at that moment, so a
@@ -1638,11 +1656,15 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 How the save files are read, how it's built and what was checked in the game:
 [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
+The tracker's code is written with an AI assistant, Claude Code, under the direction of its owner, who plays
+the game, chooses what's built and tests it. To help or to report a security problem, see
+[CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+
 ## Licence
 
 Free to use and change under the [MIT Licence](LICENSE). The icons are from
 Microsoft's [Fluent System Icons](https://github.com/microsoft/fluentui-system-icons)
 (MIT Licence, © Microsoft Corporation). Everything else from other people (Python, Studio's
 libraries and models, OpenStreetMap data and more) is listed with its licence in the app, under
-Help → *Whose work does the tracker use?* (`CREDITS` in `index.html`), and each vendored
+Help → *Whose work does the tracker use?* (`CREDITS` in `page/help.js`), and each vendored
 library's licence file sits beside it in `studio/vendor`. The Sims is a trademark of Electronic Arts; this is a fan-made tool and isn't made or endorsed by EA.

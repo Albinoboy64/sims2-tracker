@@ -1,6 +1,6 @@
 # What's switched off or not built
 
-As of 22 December 2026, after 8.47. Numbers missing from the list are done. Checked against the switches in the code as well as the notes. The full
+As of 23 December 2026, after 8.48. Numbers missing from the list are done. Checked against the switches in the code as well as the notes. The full
 background to each item is in [PARKED.md](PARKED.md) and the Known issues in the [README](../README.md).
 
 Items are numbered so you can say "do 14". **Needs** says what's in the way: *you* (a decision or something only you
@@ -11,7 +11,7 @@ could be started now).
 
 | No. | What | Why it's off | Needs |
 |---|---|---|---|
-| 1 | **Sending a report from the app** (Report a problem, Send this crash) | The report can be written and copied, but Send stays off until the small online service that receives reports is set up | You: set up the service |
+| 1 | **Sending a report from the app** (Report a problem, Send this crash) | The details can be copied and pasted into an issue on GitHub. The report button stays hidden until the small online service that receives reports is set up | You: set up the service |
 | 2 | **Finding skin marks in a photo** | Found 16% of real marks, with a lot of false ones. Adding marks by hand works | A better finder; none found yet |
 | 3 | **Face shape beyond the sliders** for photo Sims | Didn't make faces closer to the photo when measured | A better method, then a game test |
 | 4 | **Hairstyles bent to the photo** in Scene | In your blind test nobody could tell the difference. Make for the game's Hairstyles is separate, and on | Nothing: best left off |

@@ -4,12 +4,27 @@ Ideas that aren't being built now, and why. Known problems a player might meet a
 **Known issues** section instead. When something here is built, take it off this list in the same commit; when an
 idea is turned down, move it to "Not doing" with the reason, so it isn't suggested again.
 
-Last checked: 6 December 2026, at 7.80.
+Last checked: 23 December 2026, after 8.48.
 
 ## What's new, ready for the next release
 
-Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
+Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 8.48 (23 Dec 2026).
+
+- The theme, columns, saved views and the rest of the page's settings are kept with the tracker's data, so they're in its daily copies and stay when it opens on another port.
+- After the PC sleeps, the tracker carries on. It used to close itself on waking if its window was hidden.
+- If the tracker's own data is damaged, it starts from the newest daily copy and says so. It used to refuse to start.
+- Statistics stay quick however many times you've saved.
+- A save dated ahead of the PC's clock is read, not passed over.
+- Restoring a backup checks again that the game is closed, right before the folders change over.
+- A stored version whose neighbourhood folder was deleted can be put back in your game.
+- Live: a Sim's page keeps your place and any selected text while their needs change.
+- If the page can't start, it says so and what to do, and tracker.log has the reason.
+- Studio: matching a face or cutting out a photo with its picture models no longer freezes the window while they work.
+- Studio: New from a photo opens on its own, without loading your last scene first, and Photo Sims shows what you've just saved.
+- Lot maker: after Put in the lot bin, the steps for the game stay on the page.
+- Put it back brings back the very file you chose, even when two were made with the same name.
+- Settings → Updates says when a copy came with an older Python, which updates don't replace.
 
 ## Tested on the Legacy copy, 22 Dec 2026, fourth and fifth sittings (out in 8.47)
 
@@ -583,6 +598,12 @@ performers apart needs look-matching and tuning).
 Left from the Phase 7 audit (20 Dec 2026): each was checked against the code, and none can damage the game or a save
 on its own. The medium ones were fixed then.
 
+- **Kept with the window, not the tracker's data** (audit of 8.47, item 39): the Lot maker's floor plan pictures (IndexedDB), so on
+  another port they're missing until the tracker is back on the first one.
+- **Still on the page's own thread** (item 49): MediaPipe's face points and cut-outs. Its library needs the page's own picture elements;
+  SFace, OSNet and SigLIP run in `studio/web/ortworker.js`.
+- **The table** (item 43), measured on the megahood (993 Sims): a search redraws it in about 45 ms, and 200 ms with everyone listed
+  (260 ms with every column on).
 - **Tracker page:** Versions & backups opened during a running job doesn't follow it; the report dialog's preview can
   be a step behind on Enter or Copy; Put back in the archive can be pressed twice; Timeline photos don't open with Enter
   or Space; deleting an archived file that has gone says "not Found".
@@ -599,7 +620,7 @@ on its own. The medium ones were fixed then.
   `rmtree(ignore_errors)` leaves read-only files; the Journal reads an unreadable file as empty; `modarchive.add`
   removes the source when an archived copy exists without hashing it again; snapshots sort names in lower case.
 - **Checks and tools:** `texshrink` leaves out a LIFO named by a version 7 or 8 texture; `running_game_process`
-  says "not running" if Windows can't list the processes; `release.py` finds a failed `gh` only after the push.
+  says "not running" if Windows can't list the processes.
 - **Studio makers:** the made-files mutex is named by the folder as given, not its real path; the checker world is
   built before the save locks; far offsets in a saved Sim are flattened when it has no LOD15 head;
   `coverings.free_name` doesn't step past a catalogue instance; `skins._made` has no lock.

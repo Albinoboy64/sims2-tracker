@@ -392,11 +392,13 @@ heading.
 3. `py tools\release.py --bump` (or `--notes "What's new, in plain words."` for a version already raised by hand)
    sets this clone's commit name and email, brings in GitHub's newer commits (replaying this clone's own on top; a
    clash stops it with nothing changed), and with `--bump` raises VERSION by one, moves PARKED's waiting What's new
-   lines into `WHATS_NEW` and commits. It then builds and runs every test (a group slow after 5 minutes is reported;
+   lines into `WHATS_NEW` and commits. It also switches on `tools\hooks\pre-push` in the clone, which refuses a push to main
+   unless the full build passed for that commit (`dist\last-good.json`; `S2T_PUSH_ANYWAY=1` for words only). It then builds and runs every test (a group slow after 5 minutes is reported;
    one stuck at 30 is stopped and tried once more on its own, and a pass on that retry is listed at the end; test
    files much slower than at the last build are named, times in `dist\test-times.json`), checks the zip, has Windows
    Defender scan it (a threat or an unreadable answer stops it), warns when it's within 10% of the updater's largest
-   download, and only then pushes. It uploads the zip as a draft, checks
+   download, starts the built copy on the last release's data, and only then pushes. A test skipped for a reason not in
+   `build_portable.SKIPS_ALLOWED` stops it too. It uploads the zip as a draft, checks
    GitHub's copy matches the zip built here, and then publishes. Last, `tools\release_check.py` downloads the
    published zip, starts it in a scratch folder on data the previous release made, checks it answers with the new
    version and closes it (port 8853); then the previous release's own updater installs the new one into its copy
@@ -404,7 +406,10 @@ heading.
    both have file lists (7.96 on), leave every program file and the launcher as in the new zip, and start on the same
    data as the new version. Updates replace only `app\` and the launcher: a new Python runtime or `Read me.txt`
    reaches players only through a fresh download. A failure before the push leaves nothing pushed; a failure after it leaves
-   main pushed but nothing published; a failed after-release check means the release is out but needs looking at.
+   main pushed but nothing published; a failed after-release check marks the release as a pre-release, so no tracker is offered it, and needs looking at.
+   The launcher is built only when its source in `tools\build_portable.py` changes: `py tools\build_portable.py --launcher`, then commit
+   `tools\launcher` with it (`tests\test_launcher.py` runs it). `updater.OLDEST_PYTHON` must name the oldest Python the tests passed on
+   (`py -3.14 tools\build_portable.py --tests-only`), since updates leave a copy's own Python alone.
 
 Before each release (end-of-work plan, phase 4; release.py takes the PC's heavy run lock itself, so it waits while another full run or build holds it):
 - **Health check:** `py -B tools\health_check.py <scratch folder> --out <this.json> --compare <last release's.json>`
@@ -448,6 +453,8 @@ Before each release (end-of-work plan, phase 4; release.py takes the PC's heavy 
 
 ## Know-how
 
+- The page's settings go through `store` (`page/basics.js`), never `localStorage` alone: `page/prefs.js` keeps them in the tracker's
+  data as well (`uiprefs.py`).
 - Open work lives in the repo: known problems in the README's **Known issues**, ideas and parked work in
   `docs/PARKED.md`. Update both in the same commit as the change that adds, fixes or parks something.
 

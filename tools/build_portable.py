@@ -768,8 +768,13 @@ CLOSING
   Just close the tracker window. It stops by itself.
 
 HELP
-  Click "? Help" inside the tracker for a full guide.
+  Click the ? button (Help and tours) inside the tracker for a full guide.
   If something goes wrong, data\\tracker.log has the details.
+  The project's page: https://github.com/Albinoboy64/sims2-tracker
+
+REMOVING IT
+  Close the tracker and delete this folder (your notes and pictures are in it),
+  and any shortcuts to it on your desktop or Start menu.
 """
 
 

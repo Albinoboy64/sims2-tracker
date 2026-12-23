@@ -1420,8 +1420,8 @@ Create parts) fill the window.
     MediaPipe in a Worker (its tasks-vision code needs the page's own picture elements), and progress while a big
     group loads.
 
-- **0.32** (the capture helper in Copy movement, from the plan): where the helper is set up on this PC (GVHMR in
-  `Desktop\Claude\downloads\capture-helper`; see the For the owner notes and the helper's own SETUP.md), Copy movement
+- **0.32** (the capture helper in Copy movement, from the plan): where the helper is set up on this PC (GVHMR, in the folder
+  the `STUDIO_CAPTURE_HELPER` setting names, and nowhere else since the audit of 8.47; see the For the owner notes and the helper's own SETUP.md), Copy movement
   shows **Use the capture helper**, with "The camera stays still". The video goes to the tracker (a file chosen is
   sent in pieces of about 3 MB; one fetched from a link is already there), the helper runs Studio's export script
   (`studio/capture_helper/studio_export.py`, copied into the helper's folder when it differs) on the part being used,
