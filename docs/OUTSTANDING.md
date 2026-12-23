@@ -1,6 +1,6 @@
 # What's switched off or not built
 
-As of 23 December 2026, after 8.49. Numbers missing from the list are done. Checked against the switches in the code as well as the notes. The full
+As of 23 December 2026, after 8.50. Numbers missing from the list are done. Checked against the switches in the code as well as the notes. The full
 background to each item is in [PARKED.md](PARKED.md) and the Known issues in the [README](../README.md).
 
 Items are numbered so you can say "do 14". **Needs** says what's in the way: *you* (a decision or something only you
@@ -67,7 +67,7 @@ could be started now).
 
 | No. | What | Why it matters |
 |---|---|---|
-| 50 | **Signed updates.** Built and switched off until there's a signing key | If someone took over the GitHub account, they could send out a bad update. It needs your yes to make the key, and a USB stick or other safe place for its spare copy |
+| 50 | **Signed updates.** Built and switched off until there's a signing key | If someone took over the GitHub account, they could send out a bad update. You said yes, but later (23 December). It then needs a USB stick or other safe place for the key's spare copy |
 | 52 | **A private key between the window and the tracker** | Would stop other programs on the PC using the tracker |
 | 53 | **Only accepting TS2 Extender versions that have been checked** | Today it takes the author's latest |
 | 54 | **Newer MediaPipe and mp4box** (1.5.0 and 2.6.0) | Could change how photo Sims and dances come out, so they need a before-and-after check |
@@ -88,4 +88,4 @@ There are also about 30 small faults that can't harm a save, listed in PARKED.md
 
 ## Where I'd start
 
-**Signed updates (50)**, before many people use the tracker: it only waits for the key.
+**Signed updates (50)**, before many people use the tracker: when you're ready. You said yes, but later.

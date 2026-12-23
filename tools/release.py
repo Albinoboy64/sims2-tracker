@@ -18,8 +18,8 @@
    built here (the SHA-256 GitHub reports, which the tracker's updater also checks), and only then publishes it.
 
 6. Afterwards, tools\\release_check.py downloads the published zip, starts it on the data the previous release left
-   in a scratch folder, checks it answers with the new version, and closes it. If that fails, the release is marked as
-   a pre-release, which no tracker is offered.
+   in a scratch folder, checks it answers with the new version, and closes it. A release that is itself at fault is marked
+   as a pre-release, which no tracker is offered; a check the network or a busy PC stopped, twice, only says so.
 
 Built-in limits within 10% (the updater's largest download) are warned about before anything is pushed. A test group
 that stalled once and passed when tried again is listed at the end.

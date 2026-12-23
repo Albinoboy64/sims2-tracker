@@ -4,12 +4,20 @@ Ideas that aren't being built now, and why. Known problems a player might meet a
 **Known issues** section instead. When something here is built, take it off this list in the same commit; when an
 idea is turned down, move it to "Not doing" with the reason, so it isn't suggested again.
 
-Last checked: 23 December 2026, after 8.48.
+Last checked: 23 December 2026, after 8.50.
 
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 8.50 (23 Dec 2026).
+
+- A sound or picture between about 1 and 3 MB can be added in Studio again.
+- A scene you start without opening the last one never takes its place: the last one is kept with your unsaved scenes.
+- Your theme, columns and saved views are never lost to a new window's starting ones. If two windows had different settings, you can pick.
+- If a TS2 Extender change can't all be put back, the tracker names the files and you can leave it as it is, then install again.
+- Buttons that open a Windows file box work again.
+- From a photo of a room works again in Make for the game.
+- Something you've just made can be shared. It used to say it was from before 7.92.
 
 ## Tested on the Legacy copy, 22 Dec 2026, fourth and fifth sittings (out in 8.47)
 
@@ -34,10 +42,20 @@ paintings, furniture, roofs, fences, ground paints: nothing on a photo to match.
 ## Built 22 Dec 2026, waiting for something from the owner
 
 - **Signed updates** (`signing.py`, `tools/signkey.py`): off until there's a key (`signing.PUBLIC_KEYS` is empty, so the updater works
-  as before). The owner's part: say yes to making the key and pick where the spare copy goes (a USB stick, not this PC). Then
+  as before). The owner's answer on 23 Dec 2026: yes, but later. Their part when it's time: say yes to making the key and pick where the spare copy goes (a USB stick, not this PC). Then
   `py tools\signkey.py make <that folder>`, the public key into `PUBLIC_KEYS`, a What's new line, and README's words on updates.
   From then on release.py signs each release and stops before the push if it can't. The first signed version still reaches players
   through the unsigned updater; every one after it is checked. If both copies of the key are lost, players must fetch the next version by hand.
+
+## Left from the audit of 8.47 (as checked after 8.50)
+
+- **The second check on made packages (31):** it still shares the writer's code. `tests/test_gamebytes.py` holds lot and object records and the
+  distance model's mesh node against the game's own files, but has no case for made tables, hairstyles or CRES.
+- **What changed, in several places (36):** the Play log and History tabs are the Timeline now. Since you last played, the green dots, the
+  after-save message, Tracker's changes and What's new are still separate, by the owner's choice of plan.
+- **Undo (52):** 200 steps in every Studio tool, but what each keeps when it closes still differs.
+- **Players' own Python (58):** an update never renews it. A copy with too old a Python refuses the update and says so in Settings.
+- **GitHub's private security reports** are switched off for the repository, so a fault can only be reported in public. Not decided.
 
 ## Tested on the Legacy copy, 22 Dec 2026, third sitting (out in 8.46)
 
@@ -612,8 +630,8 @@ on its own. The medium ones were fixed then.
   `coverings.free_name` doesn't step past a catalogue instance; `skins._made` has no lock.
 - **Lots, sharing and online:** `building.tiles_of` is slow on a huge OpenStreetMap building before the size check;
   things aren't held to every building rule (levelling, some checker gaps); the helper's
-  cancel can race its finish; `check_built` can leave stray graph nodes; a shared file's `kept.json` entries and its
-  `.webm` header aren't checked.
+  cancel can race its finish; `check_built` can leave stray graph nodes; a shared file's
+  `.webm` header isn't checked.
 - **Studio page:** several dialogs' Save can be pressed twice (scene Save and Save as new, pose Save, MTS Install sets
   busy late); a song chosen while busy is wiped; Find the people's button stays off after a failure; Try on can poll
   twice; two error lines lack "Try again"; a trimmed video isn't let go when its length isn't a number; the Lot maker's
