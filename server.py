@@ -5042,16 +5042,26 @@ class Handler(BaseHTTPRequestHandler):
                         limit = 200
                     if qs.get("past", [""])[0] == "events":   # the Timeline's "Before the tracker" (H3)
                         return self._send(200, {"changes": self.store.past_events(hood)})
-                    changes = self.store.history(hood, subject, limit, past=qs.get("past", [""])[0] == "1")
+                    try:   # one household's, since a time, or the next older ones (105, 106)
+                        only = {k: f(qs[k][0]) for k, f in (("fam", int), ("since", float), ("field", str)) if qs.get(k)}
+                        if qs.get("before"):
+                            t, i = qs["before"][0].split(",")
+                            only["before"] = (float(t), int(i))
+                    except (ValueError, OverflowError):
+                        return self._send(400, {"error": "bad request"})
+                    if not 0 <= only.get("fam", 0) < 2**31 or not 0 <= only.get("before", (0, 0))[1] < 2**62:
+                        return self._send(400, {"error": "bad request"})
+                    changes, older = self.store.history_page(hood, subject, limit, past=qs.get("past", [""])[0] == "1", **only)
                     if qs.get("pics", [""])[0] == "1":   # album pictures on the timeline, on the day they were taken
+                        lo, hi = older[0] if older else float("-inf"), only["before"][0] if "before" in only else float("inf")
                         fam = subject.split(":")[1] if subject and subject.startswith("family:") else None
                         fam = int(fam) if fam is not None and fam.lstrip("-").isascii() and fam.lstrip("-").isdigit() else None
                         if subject is None or fam is not None:
                             pics = [{"subject": "family:%d" % p["family"] if p.get("family") is not None else "hood", "stamp": p["taken"],
                                      "field": "picture", "old": p["name"], "new": p.get("caption") or "", "source": "album", "label": "Picture"}
-                                    for p in self.store.pictures(hood) if p.get("taken") and (fam is None or p.get("family") == fam)]
-                            changes = sorted(changes + pics, key=lambda c: -c["stamp"])[:limit]
-                    return self._send(200, {"changes": changes})
+                                    for p in self.store.pictures(hood) if p.get("taken") and lo <= p["taken"] < hi and (fam is None or p.get("family") == fam)]
+                            changes = sorted(changes + pics, key=lambda c: -c["stamp"])
+                    return self._send(200, {"changes": changes, "older": older})
                 data = self.store.hood(hood)
                 if data is None:   # removed since the check above
                     return self._send(404, {"error": "no such neighbourhood"})

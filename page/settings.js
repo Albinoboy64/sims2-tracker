@@ -58,7 +58,7 @@ async function renderGraves(dead) {
   $("#graveQ").oninput = e => { graveQ = e.target.value; draw(died); };
   $("#graveLegacy") && ($("#graveLegacy").onchange = e => { graveLegacy = e.target.checked; draw(died); });
   try {
-    const {changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?limit=2000`);
+    const {changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?limit=2000&field=dead`);
     died = new Map(changes.filter(c => c.field === "dead" && c.new === "Yes").map(c => [c.subject, c.stamp]));
     if (panel?.kind === "graves" && $("#graveList")) draw(died);
   } catch { /* dates are a bonus */ }

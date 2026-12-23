@@ -440,7 +440,7 @@ function albumStrip(g) {
     return `<button class="pic" type="button" data-pic="${esc(c.old)}" title="${esc(who ? `${who} · ${cap}` : cap)}"><img src="/api/pic/${encodeURIComponent(current)}/${encodeURIComponent(c.old)}?thumb=1" alt="${esc(who ? `${cap}, ${who}` : cap)}" loading="lazy"></button>`;
   }).join("") + `</div></li>`;
 }
-function feedHtml(changes, withNames, limit = Infinity) {
+function feedHtml(changes, withNames, limit = Infinity, older = false) {   // older: the server has more after these (106)
   if (!changes.length) return `<div class="empty"><h2>Nothing yet</h2>Changes appear here each time you save in the game.${historyStartHtml()}</div>`;
   const sims = simsByGuid(), past = changes.filter(c => c.source === "past");
   let html = "", shown = 0, left = 0;
@@ -456,7 +456,7 @@ function feedHtml(changes, withNames, limit = Infinity) {
     shown += n;
   }
   html = html ? `<ul class="feed">${html}</ul>` : "";
-  if (left) html += `<p><button class="btn small" type="button" data-feed-more>Show more <span class="hint">(${left} older)</span></button></p>`;
+  if (left || older) html += `<p><button class="btn small" type="button" data-feed-more>Show more${left && !older ? ` <span class="hint">(${left} older)</span>` : ""}</button></p>`;
   if (past.length) html += `<details class="fold feed-past"><summary>${past.some(c => !c.stamp) ? "Already true when the tracker started" : "Already true when the tracker first saw them"} · ${past.length}</summary>`
     + `<p class="hint">From the memories the game keeps for each Sim, in the order they happened.${past.some(c => c.day) ? " A Day is the game day it happened on, counted from the neighbourhood's first day; ones without came with the game's own families." : " The game doesn't keep their dates."}</p>`
     + `<ul class="feed">${past.map(c => feedRow(c, withNames, sims, false)).join("")}</ul></details>`;
@@ -472,17 +472,29 @@ function feedKind(c) {
   if (c.subject.startsWith("family:") || ["household", "gone", "new", "rotation_order"].includes(c.field)) return "fam";
   return "life";
 }
+const feedFamSet = () => { const fam = (panel.feedFam ?? "") !== "" && famById(+panel.feedFam); return fam ? new Set(fam.members.concat("family:" + fam.id)) : null; };
+const feedList = () => { const k = panel.feedKind || "all", inFam = feedFamSet();
+  return (panel.feed || []).filter(c => (k === "all" || feedKind(c) === k) && (!inFam || inFam.has(c.subject))); };
+/* The next older changes, added to the ones already here, until there's more to show than fits (or none are left). */
+async function feedOlder() {
+  const shown = panel, hood = current, had = feedList().length, end = Date.now() + 4000;
+  while (panel === shown && current === hood && shown.feedOlder && feedList().length < Math.max(had + 1, shown.feedLimit || 120) && Date.now() < end) {
+    const r = await api(`/api/hood/${encodeURIComponent(hood)}/history?limit=1500&pics=1&before=${shown.feedOlder.join(",")}`);
+    shown.feed = shown.feed.concat(r.changes); shown.feedOlder = r.older;
+  }
+}
 function recentBody() {
-  const all = panel.feed || [], k = panel.feedKind || "all", fid = panel.feedFam ?? "";
-  const fam = fid !== "" && famById(+fid), inFam = fam ? new Set(fam.members.concat("family:" + fam.id)) : null;
-  const list = all.filter(c => (k === "all" || feedKind(c) === k) && (!inFam || inFam.has(c.subject)));
+  const k = panel.feedKind || "all", fid = panel.feedFam ?? "";
+  const fam = fid !== "" && famById(+fid), inFam = feedFamSet(), list = feedList();
   const homes = data.families.filter(f => f.household && f.members.length).sort((a, b) => a.name.localeCompare(b.name));
   $("#dBody").innerHTML = `<div class="feed-bar"><div class="chips" role="group" aria-label="Show">`
     + FEED_KINDS.map(([id, label]) => `<button type="button" class="chip-btn" data-feed-kind="${id}" aria-pressed="${id === k}">${label}</button>`).join("") + `</div>`
     + `<label class="feed-fam">Household <select id="feedFam"><option value="">Everyone</option>${homes.map(f => opt(f.id, f.name, String(f.id) === String(fid))).join("")}</select></label>`
     + `<details class="menu sim-more feed-more"><summary class="btn small" aria-label="More for the Timeline" title="More">⋯</summary><div class="menu-panel">`
     + `<button type="button" class="menu-item" data-old-copies>Add history from old saves you kept<small>Played ${esc(data.name)} before the tracker? Read the old saves you kept</small></button></div></details></div>`
-    + (list.length ? feedHtml(list, true, panel.feedLimit || 120) : `<div class="empty"><h2>Nothing to show</h2>${k === "all" && !fam ? "Nothing has changed yet." : "Nothing like that has changed yet."}${k !== "all" ? " Choose All to see every kind of change." : ""}${fam ? " Choose Everyone under Household to see every household." : ""}${historyStartHtml()}</div>`)
+    + (list.length ? feedHtml(list, true, panel.feedLimit || 120, !!panel.feedOlder)
+      : panel.feedOlder ? `<div class="empty"><h2>Nothing in the newest changes</h2>There are older ones to look through.<p><button class="btn small" type="button" data-feed-more>Look further back</button></p></div>`
+      : `<div class="empty"><h2>Nothing to show</h2>${k === "all" && !fam ? "Nothing has changed yet." : "Nothing like that has changed yet."}${k !== "all" ? " Choose All to see every kind of change." : ""}${fam ? " Choose Everyone under Household to see every household." : ""}${historyStartHtml()}</div>`)
     + (k === "all" || k === "life" || k === "love" ? beforeTrackerHtml(panel.pastFeed || [], inFam) : "");
 }
 /* The Timeline's "Before the tracker" (H3): births, deaths, marriages and moves the game remembers from before the
@@ -551,10 +563,10 @@ async function renderRecentPanel() {
   $("#dBody").innerHTML = loadingHtml();
   const shown = panel, hood = current, at = data.stamp, gone = () => panel !== shown || current !== hood;   // switched meanwhile (PG4)
   try {
-    const [{changes}, past] = await Promise.all([api(`/api/hood/${encodeURIComponent(hood)}/history?limit=1500&pics=1`),
+    const [{changes, older}, past] = await Promise.all([api(`/api/hood/${encodeURIComponent(hood)}/history?limit=1500&pics=1`),
       api(`/api/hood/${encodeURIComponent(hood)}/history?past=events`).catch(() => null)]);   // a bonus: the Timeline shows without it
     if (gone()) return;
-    panel.feed = changes; panel.pastFeed = past?.changes || []; panel.feedAt = at; if (panel.tab === "feed") recentBody();   // a new save loads it afresh
+    panel.feed = changes; panel.feedOlder = older; panel.pastFeed = past?.changes || []; panel.feedAt = at; if (panel.tab === "feed") recentBody();   // a new save loads it afresh
   } catch (e) { if (!gone() && panel.tab === "feed") $("#dBody").innerHTML = errorCard("Couldn't load the Timeline", e, () => !gone() && renderRecentPanel()); }
 }
 $("#dBody").addEventListener("click", e => {
@@ -564,7 +576,9 @@ $("#dBody").addEventListener("click", e => {
   if (e.target.closest("[data-feed-more]")) {   // (8.35) the keyboard goes on to the first row that wasn't there before
     const n = $("#dBody ul.feed")?.children.length || 0;
     panel.feedLimit = (panel.feedLimit || 120) * 2;
-    Promise.resolve(renderRecentPanel()).then(() => { const li = $("#dBody ul.feed")?.children[n]; if (li) { li.tabIndex = -1; li.focus(); } });
+    const b = e.target.closest("[data-feed-more]");
+    b.disabled = true;
+    feedOlder().catch(err => toast(couldnt("load the older changes", err), true)).then(() => panel?.kind === "recent" && renderRecentPanel()).then(() => { const li = $("#dBody ul.feed")?.children[n]; if (li) { li.tabIndex = -1; li.focus(); } });
   }
 });
 $("#dBody").addEventListener("change", e => { if (e.target.id === "feedFam" && panel?.kind === "recent") { panel.feedFam = e.target.value; panel.feedLimit = 120; Promise.resolve(renderRecentPanel()).then(() => refocus("#feedFam")); } });

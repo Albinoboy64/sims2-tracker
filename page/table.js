@@ -806,14 +806,19 @@ function hobbyHtml(s) {
 const fact = (label, value, wide) => value ? `<div class="fact${wide ? " wide" : ""}"><b>${label}</b><span>${esc(value)}</span></div>` : "";
 /* One Sim's or household's Timeline says so, and leads to everyone's. */
 const wholeTimeline = whose => `<p class="hint">Only ${esc(whose)}'s news. <button class="btn link small" type="button" data-timeline="feed">See the whole neighbourhood's</button></p>`;
-async function loadHistory(subject, check, el = $("#dBody"), noOldLink = false) {
-  el.innerHTML = loadingHtml("Loading the Timeline");
+async function loadHistory(subject, check, el = $("#dBody"), noOldLink = false, had = [], from = null) {
+  if (!from) el.innerHTML = loadingHtml("Loading the Timeline");
   try {
     const fam = subject.startsWith("family:");
-    const {changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?subject=${encodeURIComponent(subject)}&limit=600${fam ? "&pics=1" : "&past=1"}`);
-    if (check()) el.innerHTML = (fam ? wholeTimeline("this household") : "") + feedHtml(changes, false) + grewBeforeHtml(subject)
+    const r = await api(`/api/hood/${encodeURIComponent(current)}/history?subject=${encodeURIComponent(subject)}&limit=600${fam ? "&pics=1" : "&past=1"}${from ? `&before=${from.join(",")}` : ""}`);
+    const changes = had.concat(r.changes), n = el.querySelector("ul.feed")?.children.length || 0;
+    if (check()) el.innerHTML = (fam ? wholeTimeline("this household") : "") + feedHtml(changes, false, Infinity, !!r.older) + grewBeforeHtml(subject)
       + (noOldLink ? "" : `<p class="hint">Played before the tracker? <button class="btn link small" data-old-copies type="button">Add history from old saves you kept</button></p>`);
-  } catch (e) { if (check()) el.innerHTML = errorCard("Couldn't load the Timeline", e, () => check() && loadHistory(subject, check, el, noOldLink), true); }
+    const more = check() && el.querySelector("[data-feed-more]");
+    if (more) more.onclick = () => { more.disabled = true; loadHistory(subject, check, el, noOldLink, changes, r.older); };
+    const li = from && check() && el.querySelector("ul.feed")?.children[n];
+    if (li) { li.tabIndex = -1; li.focus(); }
+  } catch (e) { if (check() && from) { toast(couldnt("load the older changes", e), true); el.querySelector("[data-feed-more]")?.removeAttribute("disabled"); } else if (check()) el.innerHTML = errorCard("Couldn't load the Timeline", e, () => check() && loadHistory(subject, check, el, noOldLink), true); }
 }
 
 let lastSimGuid = null;   // the Family tree opens on them

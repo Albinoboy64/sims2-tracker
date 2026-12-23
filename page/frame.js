@@ -796,7 +796,7 @@ async function todayExtras() {
   const log = rot().log || [], ses = log[0], f = ses && famById(ses.fam);
   if (!f || !$("#todayLast")) return;
   try {
-    const {changes} = await api(`/api/hood/${encodeURIComponent(hood)}/history?limit=800`);
+    const changes = await turnChanges(f);
     if (!still() || !$("#todayLast")) return;
     const html = lastTurnHtml(f, changes, new Set(f.members.concat("family:" + f.id)));
     if (!html) return;

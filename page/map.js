@@ -738,7 +738,7 @@ async function loadAway(f) {
   if (!lp) return;
   const fid = f.id, subjects = new Set(f.members.concat("family:" + f.id));
   let changes;
-  try { ({changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?limit=800`)); } catch { return; }
+  try { changes = await turnChanges(f, lp.at); } catch { return; }
   if (panel?.kind !== "family" || panel.id !== fid || panel.tab !== "members" || !$("#awayBox")) return;
   const turn = lastTurnHtml(f, changes, subjects, true);
   if (turn) { $("#turnBox").innerHTML = turn.html; $("#turnFold summary").textContent = `Last turn · ${turn.when}`; $("#turnFold").hidden = false; }
@@ -765,12 +765,18 @@ function familyBabiesHtml(members) {
 }
 /* Last turn: what happened while you played this household last time (from its last play
    session the tracker saw), so you can pick up the story where you left off. */
+const turnFrom = ses => ses.after ?? ses.start ?? ses.end - 6 * 3600;
+/* A household's own changes since its last turn began (or since `at`), however long ago that was (105: they were picked
+   from the newest 800 of the whole neighbourhood, and only from its last 60 play sessions). */
+async function turnChanges(f, at = Infinity) {
+  const ses = rot().fams?.[f.id]?.turn, since = Math.min(at, ses ? turnFrom(ses) : at);
+  const {changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?limit=2000&fam=${f.id}${Number.isFinite(since) ? `&since=${since}` : ""}`);
+  return changes;
+}
 function lastTurnHtml(f, changes, subjects, parts) {
-  const log = rot().log || [];
-  const i = log.findIndex(x => x.fam === f.id);
-  if (i < 0) return "";
-  const ses = log[i], prevEnd = log[i + 1]?.end;
-  const lo = prevEnd ?? ses.start ?? ses.end - 6 * 3600, hi = ses.end + 90;
+  const ses = rot().fams?.[f.id]?.turn;
+  if (!ses) return "";
+  const lo = turnFrom(ses), hi = ses.end + 90;
   const inTurn = changes.filter(c => subjects.has(c.subject) && c.stamp > lo && c.stamp <= hi && c.source !== "you");
   const fund = inTurn.filter(c => c.field === "funds" && c.subject === "family:" + f.id).sort((a, b) => a.stamp - b.stamp);
   const delta = fund.length ? +fund[fund.length - 1].new - +fund[0].old : null;

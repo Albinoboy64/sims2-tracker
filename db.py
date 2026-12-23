@@ -1787,8 +1787,14 @@ class Store:
             r["label"] = LABELS.get(r["field"], r["field"])
         return rows
 
-    def history(self, hood, subject=None, limit=200, past=False):
-        """Newest first. Life stories from before the tracker (source 'past') only when asked for.
+    def history(self, hood, subject=None, limit=200, past=False, **more):
+        return self.history_page(hood, subject, limit, past, **more)[0]
+
+    def history_page(self, hood, subject=None, limit=200, past=False, fam=None, since=None, before=None, field=None):
+        """(rows, where the next older ones start: a [stamp, id] to give as `before`, or None when these are the last).
+        `fam`: only a household's and its members' changes; `since`: only later than this time; `field`: only this kind.
+
+        Newest first. Life stories from before the tracker (source 'past') only when asked for.
 
         Checked against Legacy saves (Part 6, 11 Dec 2026): when a Sim dies the game also empties their partner and
         household, so the same save logs "partner" and "household" cleared; those two rows are left out next to the
@@ -1799,10 +1805,24 @@ class Store:
         if subject:
             q += " AND subject=?"
             args.append(subject)
-        q += " ORDER BY stamp DESC, id DESC LIMIT ?"
-        args.append(limit)
+        if since is not None:
+            q += " AND stamp>?"
+            args.append(since)
+        if field:
+            q += " AND field=?"
+            args.append(field)
+        if before:
+            q += " AND (stamp<? OR (stamp=? AND id<?))"
+            args += [before[0], before[0], before[1]]
         with self.lock:
-            rows = [dict(r) for r in self.conn.execute(q, args)]
+            if fam is not None:
+                r = self.conn.execute("SELECT members FROM families WHERE hood=? AND fam_id=?", (hood, fam)).fetchone()
+                who = ["family:%d" % fam] + (json.loads(r["members"]) if r else [])
+                q += f" AND subject IN ({','.join('?' * len(who))})"
+                args += who
+            rows = [dict(r) for r in self.conn.execute(q + " ORDER BY stamp DESC, id DESC LIMIT ?", [*args, limit + 1])]
+            older = [rows[limit - 1]["stamp"], rows[limit - 1]["id"]] if len(rows) > limit else None
+            rows = rows[:limit]
             news = {r["subject"] for r in rows if r["field"] == "new"}
             babies = set()
             if news:
@@ -1822,7 +1842,7 @@ class Store:
             r["label"] = LABELS.get(r["field"], r["field"])
             if r["field"] == "new" and r["subject"] in babies:
                 r["baby"] = True
-        return rows
+        return rows, older
 
     def set_rotation_order(self, hood, fam_ids):
         """Save the play order the player arranged (fam ids, first = 1). An empty list goes
@@ -2114,6 +2134,8 @@ class Store:
                 days.append(left0 - left1)
             elif cls.NEXT_AGE.get(age0) == age1 and age1 in cls.STAGE_START and left1 <= cls.STAGE_START[age1]:
                 days.append(left0 + 1 + cls.STAGE_START[age1] - left1)   # grew up during the session
+            elif (age0, age1) == ("Adult", "Elder"):
+                days.append(left0 + 1 + (max(a[2] - left1, 0) if len(a) > 2 else 0))
         if not days:
             return None
         days.sort()
@@ -2134,8 +2156,6 @@ class Store:
             if mode == "separate":
                 r["away"] = self._rotation(hood, sims, notes, only=away)
         r["away_mode"], r["away_fams"] = mode, sorted(away)
-            elif (age0, age1) == ("Adult", "Elder"):
-                days.append(left0 + 1 + (max(a[2] - left1, 0) if len(a) > 2 else 0))
         # How you've been playing, from every lot save known (this save, old copies, what the tracker saw)
         copy_plays = self.hood_prefs(hood).get("copy_plays") or []
         events = [(t, f) for f, t in self.plays_of(hood) if t] + [(t, f) for f, t in copy_plays]
@@ -2361,6 +2381,7 @@ class Store:
             up_next = next((f for f in order if not finished(f)), None)
 
         # keeping in step
+        ended_before = {x["end"]: prev["end"] for prev, x in zip(sessions, sessions[1:])}
         info = {}
         for f in fams:
             ss = [x for x in sessions if x["fam"] == f]
@@ -2377,6 +2398,9 @@ class Store:
                 "total_days": sum(known_days),
                 "total_secs": sum(x["secs"] or 0 for x in ss),
                 "sessions": len(ss),
+                # its last turn, and when the turn before it (anyone's) ended: the log below holds only the newest 60
+                "turn": {"start": ss[-1]["start"], "end": ss[-1]["end"], "secs": ss[-1]["secs"], "days": ss[-1]["days"],
+                         "after": ended_before.get(ss[-1]["end"])} if ss else None,
                 "target": target(f),
                 "turn_done": bool(f in cur["fams"] and target(f) and round_days(f) >= target(f)),
             }

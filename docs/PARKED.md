@@ -12,6 +12,9 @@ Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner deci
 Everything up to 8.53 (23 Dec 2026) is out. Waiting for the next one:
 
 - Babies: close relatives and children are no longer told they can have a baby or offered an alien pregnancy, and the room in a household counts its pets.
+- Statistics counts each wedding once, and no longer counts a first job or a new career as a promotion.
+- A household's Last turn and While you were away are there however long ago you played them. The Timeline goes back to your first save.
+- Rotation: a turn finishes when the only Sim at home became an elder during it.
 
 ## Tested on the Legacy copy, 22 Dec 2026, fourth and fifth sittings (out in 8.47)
 
