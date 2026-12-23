@@ -4820,6 +4820,54 @@
         eq(why, "Couldn't use the room scan: it's too big to send. Try again.", "too big, in plain words");
       } finally { window.fetch = real; }
     });
+    await check("plan 302: a scene started without opening the last one never takes its place", async () => {
+      const S = StudioScene.state, was = [S.scene, S.id], other = hoods.find(h => h.id !== current).id, api0 = window.api;
+      const made = await api("/api/studio/photosim", {sim: {name: "Ines", sex: "f", fit: {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "black"}});
+      const spec = (await api("/api/studio/photosims")).sims.find(x => x.id === made.id), ids = [made.id];
+      const body = (name, hood) => ({...StudioScene.blank(), hood, name, sims: [{guid: sim("Arthur").guid, name: "Arthur", place: {x: 0, y: 0, z: 0, turn: 0}}]});
+      const last = async () => (await api("/api/studio/autosave")).scene?.name || "", aside = async () => (await api("/api/studio/unsaved")).scenes.map(x => x.scene.name);
+      const fresh = async name => { await closeScene(); S.scene = null; S.id = ""; S.keepLast = false; await api("/api/studio/autosave", {scene: body(name, name === "Theirs" ? other : current)}); };
+      try {
+        // only the photo window open: a new Sim saved in it starts no scene
+        await fresh("Mine");
+        await Studio.scene({maker: "photo"});
+        await until(() => q("#scDialog") && !q("#scDialog").hidden, "the photo window");
+        const {id, ...unsaved} = spec;
+        StudioScene.photoDialog({...unsaved, name: "Ines two"});
+        await until(() => q("#scPhSave") && !q("#scPhSave").closest("[inert]"), "its Save");
+        q("#scPhSave").click();
+        await until(() => qa("#toast .toast").some(t => /^Saved/.test(t.textContent)) || S.scene.sims.length, "saved");
+        ids.push(...(await api("/api/studio/photosims")).sims.filter(x => x.name === "Ines two").map(x => x.id));
+        eq([ids.length, S.scene.sims.length], [2, 0], "the Sim is kept, and no scene started");
+        await StudioScene.keepNow();
+        eq(await last(), "Mine", "the last scene");
+        // added to a scene there: the last one goes with the unsaved scenes, once
+        qa("#toast .toast-act").find(b => b.textContent === "Add to a new scene").click();
+        await until(() => S.scene.sims.length === 1, "the Sim in the scene");
+        await StudioScene.keepNow();
+        ok(await last() !== "Mine" && (await aside())[0] === "Mine", "the last scene was written over: " + await aside());
+        // the last scene is another neighbourhood's
+        await fresh("Theirs");
+        await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+        await StudioScene.addSims([sim("Beatrice").guid]);
+        await StudioScene.keepNow();
+        ok(await last() !== "Theirs" && (await aside())[0] === "Theirs", "another neighbourhood's scene was written over: " + await aside());
+        // when it can't be put there, it isn't written over
+        await fresh("Third");
+        window.api = async (p, b) => { if (p === "/api/studio/autosave" && b?.scene && b.aside) throw new Error("no room"); if (p === "/api/studio/autosave" && !b) throw new Error("busy"); return api0(p, b); };
+        await Studio.scene({guids: [sim("Beatrice").guid]}); await until(() => sceneOpen() && S.scene.sims.length, "Scene");
+        await StudioScene.keepNow();
+        window.api = api0;
+        eq(await last(), "Third", "the last scene that couldn't be read");
+      } finally {
+        window.api = api0;
+        q("#scDialog [data-sc-dlg-close]")?.click(); q("#scPhLeaveGo")?.click();
+        await closeScene();
+        for (const x of ids) await api("/api/studio/photosim/delete", {id: x});
+        await api("/api/studio/autosave", {clear: true}); S.keepLast = false;
+        [S.scene, S.id] = was;
+      }
+    });
     await check("plan 301: a sound and a picture that fit in one request are taken, whatever their size", async () => {
       const text = n => { let s = ""; for (let i = 0; i < n; i++) s += "xyz123"[i % 6]; return s; };
       const wav = "RIFF" + text(4) + "WAVE" + text(2_890_000), jpg = "\xff\xd8\xff" + text(2_790_000) + "\xff\xd9";

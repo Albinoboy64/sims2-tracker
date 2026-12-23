@@ -1638,6 +1638,13 @@
           }
           // (Part 7) saved and added: the box stays open on its next step, Put in the game
           ph.id = got.id; ph.game = null;   // (8.38: saved from here on, so × closes without asking)
+          if (S.onlyMaker && !S.scene.sims.length && !S.scene.items.length) {   // (plan 302) this window was opened alone: no scene is started behind it
+            if (!box.isConnected) return;
+            prog.textContent = "Saved; Put in the game is below.";
+            settings();
+            toast("Saved", false, 10000, {action: {label: "Add to a new scene", run: () => addPhoto(got.id)}});
+            return requestAnimationFrame(() => box.querySelector(".sc-phgame")?.scrollIntoView({block: "nearest", behavior: smooth()}));
+          }
           const added = await addPhoto(got.id);
           if (!box.isConnected) return;
           prog.textContent = added ? "Saved and added to the scene; Put in the game is below." : "Saved, but not added to the scene; Put in the game is below.";

@@ -45,7 +45,7 @@
     if ((opts.scene || opts.guids?.length) && !S.scene) {
       // (0.45) nothing in memory (a Studio window just opened): the last scene as it was left, so starting another
       // still offers "Back to the last one" instead of quietly overwriting it
-      try { const last = await api("/api/studio/autosave"); if (last?.scene && S.open) { S.scene = last.scene; S.id = last.id || ""; } } catch {}
+      try { const last = await api("/api/studio/autosave"); if (last?.scene && S.open) { S.scene = last.scene; S.id = last.id || ""; } else if (last?.error) S.keepLast = true; } catch { S.keepLast = true; }
       if (!S.open) return;
     }
     if (opts.scene) {   // (0.34) a kept picture's scene, from a Sim's page
@@ -106,7 +106,7 @@
       // (Part 9) the last scene is another neighbourhood's: said, with a way back, before a new one takes its place
       const other = last?.scene?.hood && last.scene.hood !== current && (last.scene.sims?.length || last.scene.items?.length) && hoods.find(x => x.id === last.scene.hood);
       if (near && S.open) await startWith(near);
-      else if (other && S.open && !S.quiet) toast(`Your last scene is in ${other.name}.`, false, 0, {action: {label: "Open it", run: () => openDoc(last.scene)}});
+      else if (other && S.open && !S.quiet) toast(`Your last scene is in ${other.name}.`, false, 0, {action: {label: "Open it", run: async () => { if (await openDoc(last.scene)) S.keepLast = false; }}});
       // (phase 3.3) a new scene while the game plays a household here starts with them, on their lot
       else if (S.open && !S.quiet) { const hh = await playedHousehold(); if (hh && S.open && !S.scene.sims.length) await bringPlayed(hh); }
     }

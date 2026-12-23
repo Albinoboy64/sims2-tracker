@@ -5419,6 +5419,29 @@ class StudioRoutes(TempCase):
             f.write("{damaged")
         self.assertEqual(self.req("GET", "/api/studio/unsaved"), (200, {"scenes": []}))
 
+    def test_the_last_scene_is_put_aside_before_a_new_one_takes_its_place(self):
+        """(plan 302) aside: the kept scene goes with the unsaved ones first, once; one that can't be read is kept as it is;
+        and when it can't be put there, it isn't written over."""
+        auto = lambda name, **k: self.req("POST", "/api/studio/autosave", dict(scene=a_scene(name=name), **k))
+        names = lambda: [x["scene"]["name"] for x in self.req("GET", "/api/studio/unsaved")[1]["scenes"]]
+        last = lambda: self.req("GET", "/api/studio/autosave")[1]["scene"]["name"]
+        auto("One"); auto("Two")
+        self.assertEqual((last(), names()), ("Two", []), "the same scene going on is kept in place")
+        auto("Three", aside=True); auto("Three", aside=True)
+        self.assertEqual((last(), names()), ("Three", ["Two"]))
+        import safefile
+        real = safefile.write_json
+        with mock.patch.object(safefile, "write_json", lambda p, *a, **k: (_ for _ in ()).throw(OSError(28, "No space")) if p.endswith("unsaved.json") else real(p, *a, **k)):
+            self.assertNotEqual(auto("Four", aside=True)[0], 200)
+        self.assertEqual((last(), names()), ("Three", ["Two"]))
+        path = os.path.join(self.data, "studio", "autosave.json")
+        with open(path, "wb") as f:
+            f.write(b"{half a scene")
+        auto("Five", aside=True)
+        self.assertEqual((last(), names()), ("Five", ["Two"]))
+        gone = os.path.join(self.data, "studio", "removed")
+        self.assertEqual([open(os.path.join(gone, f), "rb").read() for f in os.listdir(gone) if f.startswith("last_")], [b"{half a scene"])
+
     def in_pieces(self, path, body, piece=2_000_000):
         """A request sent as web/bigsend.js sends one over 3.5 MB."""
         text, rid = json.dumps(body), os.urandom(8).hex()
@@ -5448,7 +5471,7 @@ class StudioRoutes(TempCase):
         self.assertEqual(self.req("POST", "/api/studio/make/draft", {"id": got["id"]})[1]["draft"], draft)
         self.assertNotIn("error", self.req("GET", "/api/studio/make/drafts.json")[1]["drafts"][0])
         # (plan 301) the page sends in pieces only what this limit can't carry whole: both sides hold the same number
-        self.assertIn("const STUDIO_BODY = %s;" % format(studio.MAX_BODY, "_"), pagefiles.page_text())
+        self.assertIn("const STUDIO_BODY = %s;" % format(studio.MAX_BODY, "_"), pagefiles.page_text(server.HERE))
         # refused: a route that isn't on the list, more than its limit (before the rest is sent), and a piece missing
         for path, total in (("/api/studio/scene", 5_000_000), ("/api/quit", 5_000_000), ("/api/studio/make/draft/keep", studio.MAX_DRAFT + 1),
                             ("/api/studio/pieces", 10)):

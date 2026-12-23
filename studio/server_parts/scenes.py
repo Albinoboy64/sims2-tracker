@@ -627,13 +627,33 @@ class Scenes:
             os.replace(src, path)
         return {"ok": True}
 
-    def autosave(self, scene):
+    def autosave(self, scene, aside=False):
+        """The scene being worked on, kept in case the window goes. aside (plan 302): this one was started without the kept
+        one being opened, so that's put with the unsaved scenes first; if it can't be, it isn't written over."""
         sc = check_scene(scene)
+        path = os.path.join(self.root, "autosave.json")
         with _lock:
             os.makedirs(self.root, exist_ok=True)
-            safefile.write_json(os.path.join(self.root, "autosave.json"), {"saved": time.time(), "scene": sc},
-                                ensure_ascii=False, separators=(",", ":"))
+            if aside:
+                self._last_aside(path, sc)
+            safefile.write_json(path, {"saved": time.time(), "scene": sc}, ensure_ascii=False, separators=(",", ":"))
         return {"ok": True}
+
+    def _last_aside(self, path, new):
+        try:
+            doc = self._read(path)
+            old = check_scene(doc.get("scene")) if doc else None
+        except Bad:   # (one that can't be read is kept as it is, beside the deleted scenes)
+            gone = os.path.join(self.root, "removed")
+            os.makedirs(gone, exist_ok=True)
+            os.replace(path, os.path.join(gone, "last_%d.json" % (time.time() * 1000)))
+            return
+        if not old or not (old["sims"] or old["items"]) or old == check_scene(json.loads(json.dumps(new))):
+            return
+        kept = self._unsaved()
+        if not any(x["scene"] == old for x in kept):
+            safefile.write_json(os.path.join(self.root, "unsaved.json"), {"scenes": ([{"at": int(time.time() * 1000), "scene": old}] + kept)[:UNSAVED_KEPT]},
+                                ensure_ascii=False, separators=(",", ":"))
 
     def last_autosave(self):
         try:

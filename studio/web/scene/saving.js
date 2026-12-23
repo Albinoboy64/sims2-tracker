@@ -21,7 +21,8 @@
     }
     const doc = sceneDoc(), sig = JSON.stringify(doc);
     if (sig === S.lastAuto) return;
-    try { await api("/api/studio/autosave", {scene: doc}); S.lastAuto = sig; S.autoFail = 0; }
+    // (plan 302) the first copy of a scene started without opening the last one: the last one goes with the unsaved scenes first
+    try { await api("/api/studio/autosave", {scene: doc, ...(S.keepLast ? {aside: true} : {})}); S.lastAuto = sig; S.autoFail = 0; S.keepLast = false; }
     catch (e) {   // (tried again in a few seconds; said once if it keeps failing, so a crash doesn't lose the scene unannounced)
       if (++S.autoFail === 3) toast(`Couldn't keep a copy of this scene: ${(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try Save.`, true);
     }
@@ -35,7 +36,7 @@
     const doc = sceneDoc(), key = JSON.stringify(doc);
     if (key === S.asideKey) return;
     try { await api("/api/studio/unsaved", {scene: doc}); S.asideKey = key; }
-    catch (e) { toast(`Couldn't keep the scene you had open: ${e.message.replace(/\.$/, "")}. Try again.`, true); }
+    catch (e) { S.keepLast = true; toast(`Couldn't keep the scene you had open: ${e.message.replace(/\.$/, "")}. Try again.`, true); }
   }
   async function newScene() {
     if (held()) return;
@@ -62,7 +63,7 @@
     S.scene.items = S.scene.items.map(r => ({...r, place: {...r.place}}));
     S.actors = S.scene.sims.map(newActor);
     S.items = []; syncItems();
-    S.id = id; S.sel = []; S.done = []; S.undone = []; S.dirty = false; S.err = ""; S.lastAuto = keep && !S.scene.sims.length && !S.scene.items.length ? "empty" : JSON.stringify(doc); S.time = 0;
+    S.id = id; S.sel = []; S.done = []; S.undone = []; S.dirty = false; S.err = ""; S.keepLast ||= keep; S.lastAuto = S.keepLast && !S.scene.sims.length && !S.scene.items.length ? "empty" : JSON.stringify(doc); S.time = 0;
     S.viewKey = "";
     shell();
     $("#scCv")?.focus({preventScroll: true});   // (the window was rebuilt: keyboard users keep their place)

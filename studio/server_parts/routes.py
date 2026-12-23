@@ -872,7 +872,7 @@ def handle_post(h, path, body):
         if path == "/api/studio/autosave":
             if body.get("clear") is True:
                 return h._send(200, sc.clear_autosave())
-            return h._send(200, sc.autosave(body.get("scene")))
+            return h._send(200, sc.autosave(body.get("scene"), aside=body.get("aside") is True))
     except Bad as e:
         return h._send(400, {"error": str(e)})
     return h._send(404, {"error": "not found"})
