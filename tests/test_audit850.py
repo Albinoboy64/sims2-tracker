@@ -69,5 +69,31 @@ class OddAlbum(TempCase):
         self.assertEqual([r[0] for r in self.store.conn.execute("SELECT family FROM pictures ORDER BY name")], [5, 0, 0])
 
 
+class MissedDownload(test_ccsources.UpdateRouteTests):
+    """146: one installed download marked the whole page as had, so one that failed was never offered again."""
+
+    def test_a_download_that_couldnt_be_unpacked_is_offered_again(self):
+        rel, desk = os.path.join("Hacks", "sofa.package"), os.path.join("Hacks", "desk.package")
+        package(os.path.join(self.dl, desk), [(T["BHAV"], 0x7FD46CD0, 0x30, bhav("Old desk"), False)])
+        self.page = test_ccsources.page_html("Set", [(1001, 500, "Sofa.zip"), (1002, 500, "Desk.zip")])
+        self.req("POST", "/api/ccsources", {"instance": self.inst, "action": "link", "files": [rel, desk], "url": "https://modthesims.info/d/289442"})
+        self.page = test_ccsources.page_html("Set", [(1001, 900, "Sofa.zip"), (1002, 900, "Desk.zip")])
+        good = self.zip
+        ccsources._get = lambda url, limit=0: (b"half a zip" if "1002" in url else good) if "getfile.php" in url else self.page
+        self.req("POST", "/api/ccupdate", {"instance": self.inst, "action": "prepare", "pages": [289442]})
+        job = self.ready()
+        self.assertEqual((job["state"], len(job["skipped"])), ("ready", 1), job)
+        self.assertEqual(self.req("POST", "/api/ccupdate", {"instance": self.inst, "action": "install"})[1]["installed"], [rel])
+        found = self.req("POST", "/api/ccsources", {"instance": self.inst, "action": "check"})[1]["updates"]
+        self.assertEqual([u["page"] for u in found], [289442], "the desk is still to get")
+        known = self.httpd.app.sources.all(self.inst)[rel]["known"]
+        self.assertEqual(known, {"1001": 900, "1002": 500}, "and the sofa isn't offered again")
+
+
+for _name in dir(test_ccsources.UpdateRouteTests):   # (its set-up is wanted here, not its tests a second time)
+    if _name.startswith("test_"):
+        setattr(MissedDownload, _name, None)
+
+
 if __name__ == "__main__":
     unittest.main()

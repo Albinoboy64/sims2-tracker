@@ -154,9 +154,9 @@ class Sources:
             log.warning("%s", e)
             return {}
 
-    def link(self, inst, rels, url, page=None):
+    def link(self, inst, rels, url, page=None, missed=()):
         """Link these files to a page. A Mod The Sims page is read now, and what's on it then is taken as
-        the version you have."""
+        the version you have, but for the downloads in `missed` (their file numbers: see mark_installed)."""
         url = (url or "").strip()
         if not re.match(r"^https?://[^\s/$.?#][^\s]*$", url) or len(url) > 500:
             raise ValueError("That doesn't look like a web address.")
@@ -164,7 +164,8 @@ class Sources:
         if number and page is None:
             page = read_page(number, self.fetch)
         entry = {"url": page["url"] if page else url, "title": page["title"] if page else url, "page": number,
-                 "known": {str(f["file"]): f["v"] for f in page["files"]} if page else {}, "linked": time.time()}
+                 "known": {str(f["file"]): f["v"] for f in page["files"] if str(f["file"]) not in missed} if page else {},
+                 "linked": time.time()}
         with self.lock:
             try:
                 data = self._load()
@@ -200,8 +201,10 @@ class Sources:
                 game[new_rel] = game.pop(old_rel)
                 safefile.write_json(self.path, data, indent=1)
 
-    def mark_installed(self, inst, number, page):
-        """After an update from a page is installed, what's on it now is the version you have."""
+    def mark_installed(self, inst, number, page, missed=()):
+        """After an update from a page is installed, what's on it now is the version you have. (146) The downloads in
+        `missed` (their file numbers, as text) couldn't be unpacked or put in: the version you had stays noted, so the
+        next check offers them again."""
         with self.lock:
             try:
                 data = self._load()
@@ -210,7 +213,9 @@ class Sources:
                 return
             for entry in data.get(f"game-{int(inst)}", {}).values():
                 if entry.get("page") == number:
-                    entry["known"] = {str(f["file"]): f["v"] for f in page["files"]}
+                    had = entry.get("known") or {}
+                    entry["known"] = {str(f["file"]): f["v"] for f in page["files"] if str(f["file"]) not in missed}
+                    entry["known"].update({k: had[k] for k in missed if k in had})
                     entry["title"] = page["title"]
             safefile.write_json(self.path, data, indent=1)
 

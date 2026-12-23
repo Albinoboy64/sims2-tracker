@@ -3193,7 +3193,7 @@ class Handler(BaseHTTPRequestHandler):
         os.makedirs(incoming, exist_ok=True)
         work = tempfile.mkdtemp(prefix=time.strftime("%Y%m%d-%H%M%S-"), dir=incoming)   # its own folder, even in the same second
         job["_work"] = work
-        items, skipped = [], []
+        items, skipped, missed = [], [], {}
 
         def stopped():
             """Cancel was pressed: the update goes, with its work folder."""
@@ -3237,8 +3237,10 @@ class Handler(BaseHTTPRequestHandler):
                     plan = self._update_plan(page["title"], number, page, rels, pkgs)
                     if plan["replace"]:
                         items.append(plan)
+                        missed.setdefault(number, set()).add(str(f["file"]))   # (146) offered again at the next check
                     else:
                         skipped.append(f"{f['name']} ({page['title']}): none of its files are ones you have, so it isn't installed (a version you didn't choose, perhaps)")
+                    plan["_file"] = str(f["file"])
             if stopped():
                 return
             job["text"] = "Checking your custom content with the update in it…"
@@ -3258,7 +3260,7 @@ class Handler(BaseHTTPRequestHandler):
             gate = self._gate_for(inst_id, "update", list(overlay.items()),   # (phase 4c) the one gate's checks and gauge
                                   [os.path.join(folder, rel) for it in items for rel, _ in it["replace"]]) if overlay else None
             job.update(state="ready", progress=1.0, text="", items=[{k: v for k, v in it.items() if k != "_page"} for it in items],
-                       skipped=skipped, problems=problems, gate=gate, _items=items)
+                       skipped=skipped, problems=problems, gate=gate, _items=items, _missed=missed)
         except InterruptedError:   # Cancel during the check: stopped() has already tidied up
             return
         except (OSError, ValueError, zipfile.BadZipFile) as e:
@@ -3409,6 +3411,7 @@ class Handler(BaseHTTPRequestHandler):
                 savebackup.check_space(folder, sum(os.path.getsize(pkg) for it in items for _, pkg in it["replace"] + it["add"]),
                                        "putting the update into Downloads")
             except (OSError, ValueError) as e:
+            missed, went_in = {n: set(files) for n, files in (job.get("_missed") or {}).items()}, []
                 return {"installed": [], "errors": [friendly(e, "install it")], **self._mods_status(inst_id)}
             for it in items:
                 since, mine, failed = len((self.app.changes.status(inst_id) or {}).get("actions") or []), [], False
@@ -3424,15 +3427,20 @@ class Handler(BaseHTTPRequestHandler):
                         try:
                             self.app.changes.take_back(inst_id, since)
                             errors.append(f"Nothing from {it['title']} was put in; the files it would have replaced are as they were.")
+                    if it.get("_file"):
+                        missed.setdefault(it["page"], set()).add(it["_file"])
                         except (OSError, ValueError) as e:
                             errors.append(f"Part of {it['title']} went in and couldn't be taken out again ({friendly(e, 'take it out')}): Undo takes it out.")
                             done += mine
                     continue
                 done += mine
                 if it.get("page") and it.get("_page"):
-                    self.app.sources.mark_installed(inst_id, it["page"], it["_page"])
-                    if it["add"]:
-                        self.app.sources.link(inst_id, [r for r, _ in it["add"]], it["_page"]["url"], page=it["_page"])
+                    went_in.append(it)
+            for it in went_in:   # (146) once it's known which of a page's downloads went in: only those count as had
+                gone = missed.get(it["page"], ())
+                self.app.sources.mark_installed(inst_id, it["page"], it["_page"], gone)
+                if it["add"]:
+                    self.app.sources.link(inst_id, [r for r, _ in it["add"]], it["_page"]["url"], page=it["_page"], missed=gone)
         finally:
             self._update_cleanup(inst_id)
         return {"installed": done, "errors": errors, **self._mods_status(inst_id)}
