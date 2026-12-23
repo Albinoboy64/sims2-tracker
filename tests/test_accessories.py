@@ -132,7 +132,8 @@ class Making(unittest.TestCase):
     def test_switched_on_after_its_game_test(self):
         """(8.06) Made glasses (Sitting A) and a made earring (the short sitting, 16 Dec 2026) were listed first with a
         star in the Legacy copy's Create-a-Sim and worn right, so they're saved now."""
-        self.assertTrue(ac.ON)
+        from studio import studio_server as ss
+        self.assertTrue(ss.ACCESSORIES_IN_GAME)
         self.assertNotIn(cc.T["XMOL"], cc.AWAITING_GAME_TEST)
 
 

@@ -232,7 +232,7 @@ class Making(unittest.TestCase):
         """(8.07) made hairstyles passed Sitting B, so their models and mesh nodes go in; face templates stay held by FACE."""
         import os
         import tempfile
-        self.assertTrue(hs.ON)
+        self.assertTrue(ss.HAIRSTYLES_IN_GAME)
         self.assertNotIn(cc.T["CRES"], cc.AWAITING_GAME_TEST)
         self.assertNotIn(cc.T["GMND"], cc.AWAITING_GAME_TEST)
         self.assertIn(cc.T["FACE"], cc.AWAITING_GAME_TEST)

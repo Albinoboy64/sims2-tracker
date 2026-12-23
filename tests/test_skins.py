@@ -206,7 +206,8 @@ class Making(unittest.TestCase):
             sk.plan(FakeGame(), "00000009-0000-0000-0000-000000000000")
 
     def test_waits_for_its_game_test(self):
-        self.assertTrue(sk.ON)   # (on in 8.11 after the 17-18 Dec Legacy copy sittings)
+        from studio import studio_server as ss
+        self.assertTrue(ss.MADE_TONE_IN_GAME)   # (on in 8.11 after the 17-18 Dec Legacy copy sittings)
         self.assertNotIn(sk.SKIN, cc.AWAITING_GAME_TEST)
         self.assertEqual(cc.T["SKIN"], sk.SKIN)
         self.assertEqual(cc.SKIN_BIN, sk.SKIN_BIN)

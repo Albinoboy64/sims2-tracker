@@ -613,8 +613,9 @@ class ServerTests(TempCase):
         csp = r.getheader("Content-Security-Policy")
         self.assertNotIn("'unsafe-inline'", csp.split("script-src", 1)[1].split(";")[0])
         scripts = re.findall(rb"<script>(.*?)</script>", page, re.S)
-        # the main script, and the small one in <head> that applies the chosen colours before the page is drawn
-        self.assertEqual(len(scripts), 2, "two script blocks, each with its own hash")
+        # the main script, the small one in <head> that applies the chosen colours before the page is drawn, and page/boot.js,
+        # which says so when the main one can't start
+        self.assertEqual(len(scripts), 3, "three script blocks, each with its own hash")
         for s in scripts:
             text = s.replace(b"\r\n", b"\n").replace(b"\r", b"\n")   # what the browser hashes
             digest = base64.b64encode(hashlib.sha256(text).digest()).decode()

@@ -4749,14 +4749,14 @@
       closePanel(true);
     });
     await check("audit of 8.47, item 5: closing the tracker names Studio's unsaved work, keeps the rest first, and a window's X asks too", async () => {
-      const LV = window.StudioLeaving, real = window.api, realAsk = window.ask, realGone = window.replacePage, realClose = window.close, sent = [], asked = [];
+      const LV = window.StudioLeaving, real = window.api, realAsk = window.ask, realGone = window.replacePage, sent = [], asked = [];
       let answer = null, other = null, otherSays = [], closed = 0;
       const leave = () => { const e = new Event("beforeunload", {cancelable: true}); dispatchEvent(e); return e.defaultPrevented; };
       ok(LV, "leaving.js didn't load");
       try {
         window.api = async (p, b) => { if (p === "/api/quit") { sent.push("quit"); return {ok: true}; } if (/autosave$/.test(p) && b?.scene) sent.push("scene"); return real(p, b); };
         window.ask = async o => { asked.push(o); return answer; };
-        window.replacePage = () => {}; window.close = () => {};
+        window.replacePage = () => {}; window.close = () => {};   // (never put back: the page closes itself 1.5 s after "Tracker stopped", which shut the whole test window)
         const guid = data.sims.find(s => !s.dead && !s.gone && !s.species).guid;
         await Studio.scene({guids: [guid]}); await until(() => sceneOpen() && StudioScene.state.scene?.sims.length === 1, "a scene");
         await LV.keep();
@@ -4785,7 +4785,7 @@
         ok(sent.includes("scene") && sent.includes("other kept") && sent.indexOf("quit") === sent.length - 1, "the work isn't kept before the tracker stops: " + sent);
         eq(closed, 1, "the other window was told to close");
       } finally {
-        window.api = real; window.ask = realAsk; window.replacePage = realGone; window.close = realClose; trackerClosed = false; other?.close();
+        window.api = real; window.ask = realAsk; window.replacePage = realGone; trackerClosed = false; other?.close();
         if (q("#scDialog") && !q("#scDialog").hidden) StudioScene.closeDialog();
         await closeScene();
       }
@@ -4836,14 +4836,18 @@
         ok(asks.includes("/api/studio/autosave") && !StudioScene.state.onlyMaker, "Scene itself doesn't bring the last scene back");
         await closeScene();
         StudioScene.state.scene = last; StudioScene.state.id = was;
-        // a model answers from its worker
-        const warned = [], warn = console.warn; console.warn = (...a) => warned.push(a.join(" "));
+        // a model answers from its worker as it does on the page
+        const Real = window.Worker;
+        const warned = [], warn = console.warn; console.warn = (...a) => warned.push(a.join(" ")); const err = console.error;
+        console.error = (...a) => { if (!/onnxruntime/.test(a[0])) err(...a); };   // (the library's own notes about the model)
         try {
           const name = "/studio/mp/face_recognition_sface_2021dec_int8.onnx", x = () => Float32Array.from({length: 3 * 112 * 112}, (_, i) => (i * 37) % 256);
           const off = await StudioScene.kit.ortModel(name), a = await off.run(x(), [1, 3, 112, 112]);
           eq(warned.length, 0, "the worker didn't start: " + warned);
-          ok(a.length === 128 && a.some(v => v !== 0), "the face recogniser's 128 numbers from its worker");
-        } finally { console.warn = warn; }
+          window.Worker = class { constructor() { throw new Error("no workers"); } };
+          const on = await StudioScene.kit.ortModel(name), b = await on.run(x(), [1, 3, 112, 112]);
+          ok(warned.length === 1 && a.length === 128 && a.every((v, i) => v === b[i]), "the worker's answer isn't the page's");
+        } finally { window.Worker = Real; console.warn = warn; console.error = err; }
         ok(/^Couldn't draw in 3D: .*graphics acceleration/.test(Studio.no3d()), "what to try when 3D can't be drawn");
       } finally { window.api = real; box.remove(); back.remove(); closePanel(true); await closeScene(); }
     });
