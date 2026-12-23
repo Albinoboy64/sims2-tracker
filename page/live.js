@@ -55,7 +55,7 @@ function liveChanged() {
       const had = panel.live !== undefined;
       if (!had && !liveFor(panel.guid)) panel.live = k;
       else if (typingInPanel()) panelStale = true;
-      else if (!$("#dActions .sim-more[open], #dBody details.menu[open]")) { panel.live = k; keepFocus(() => panel.goalForm ? renderPanel() : calmly(["#dHead", "#dActions", "#dTabs", "#dBody"], renderPanel)); }
+      else if (!$("#dActions .sim-more[open], #dBody details.menu[open]")) { panel.live = k; keepFocus(calmPanel); }
     }
   }
   if (panel?.kind === "live") {
@@ -342,6 +342,12 @@ function calmly(sels, run) {
     morphInto(el, tpl.content);
   }});
   try { return run(); } finally { for (const el of els) delete el.innerHTML; }
+}
+/* The open window drawn again for newer figures: a Sim's page changes only what differs, at a Live reading and (324) when
+   the game saves; a page with a goal being written, and every other window, is drawn whole. */
+function calmPanel() {
+  if (panel?.kind !== "sim" || !["overview", "rels"].includes(panel.tab) || panel.goalForm) return renderPanel();
+  return calmly(["#dHead", "#dActions", "#dTabs", "#dBody"], renderPanel);
 }
 /* el's children made the same as next's, keeping every node that can stay. A form control that differs is replaced whole
    (what's typed or ticked in it isn't in its HTML), and so is anything of another kind, id or data- name. */

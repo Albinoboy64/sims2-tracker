@@ -1866,6 +1866,35 @@
       await closeAll();
     });
 
+    await check("a new reading of the save changes only what differs on a Sim's page, and keeps selected text (324)", async () => {
+      await closeAll();
+      const s = data.sims.find(x => x.playable && !x.dead && x.age === "Adult") || data.sims.find(x => x.playable && !x.dead);
+      const was = s.job, sel = getSelection();
+      try {
+        openPanel({kind: "sim", guid: s.guid, tab: "overview"});
+        await until(() => panel?.kind === "sim" && q("#dBody .fact"), "the Sim's page");
+        document.activeElement?.blur?.();
+        const line = [...document.querySelectorAll("#dBody .fact")].find(x => x.textContent.trim()), r = document.createRange();
+        r.selectNodeContents(line); sel.removeAllRanges(); sel.addRange(r);
+        const text = sel.toString();
+        await refresh(true);
+        ok(document.contains(line), "the same line is still on the page");
+        eq(sel.toString(), text, "and its text is still selected");
+      } finally { s.job = was; sel.removeAllRanges(); await closeAll(); }
+    });
+
+    await check("money below zero is written −§509, on Live too (326)", async () => {
+      eq(money(-1509), "−§1,509", "the minus comes first"); eq(money(0), "§0", "nought"); eq(money(""), "", "none");
+      await closeAll();
+      const f = data.families.find(x => x.household && x.lot && x.members.length), was = liveNow;
+      try {
+        liveNow = {hood: current, household: {id: f.id, name: f.name}, lot_id: f.lot, rels: [], unseen: [], sims: {[f.members[0]]: {needs: {hunger: 10}}}, funds: {now: 100, saved: 100}, biz: {profit: -509}};
+        openPanel({kind: "live"});
+        ok(/−§509 profit in all/.test(q("#dBody").textContent), "the business's takings");
+      } finally { liveNow = was; liveChanged(); }
+      await closeAll();
+    });
+
     await check("7.44: the household being played is highlighted in the table", async () => {
       await closeAll();
       const f = data.families.find(x => x.household && x.lot && x.members.length), was = liveNow;

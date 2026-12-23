@@ -756,7 +756,7 @@ async function refresh(force) {
       updateBadges();
       if (first || newSave) renderHoods();   // the areas under it in the switcher count its households
       if (treeFocus) renderTree();
-      if (panel && !panelDirty && !$("#drawer").contains(document.activeElement)) renderPanel();
+      if (panel && !panelDirty && !$("#drawer").contains(document.activeElement)) calmPanel();
     } catch (err) { console.error(err); toast("Couldn't show part of the page: something in this save looked unexpected. Try again, or switch neighbourhood.", true); }
     if (studioWin) return;   // (the rest is the tracker window's: its checks, badges and notices)
     if (first || newSave) setTimeout(loadHealth, newSave ? 3000 : 0);
