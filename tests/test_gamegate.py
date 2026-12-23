@@ -135,6 +135,8 @@ class CostAndGaugeTests(unittest.TestCase):
         self.assertEqual(c["stuck"], 1)
 
     def test_no_session_yet(self):
+        for peak in (None, {"mb": 1000, "limit_mb": 4096}):   # (322) it read "about under 1 MB"
+            self.assertIn("This adds under 1 MB", gg.gauge(peak, 1000)["line"])
         g = gg.gauge(None, 50 * MB)
         self.assertFalse(g["known"])
         self.assertIn("about 50 MB", g["line"])

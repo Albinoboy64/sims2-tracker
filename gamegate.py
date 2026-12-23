@@ -192,13 +192,19 @@ def _size(mb):
     return f"{max(1, round(mb))} MB" if mb >= 0.5 else "under 1 MB"
 
 
+def _adds(mb):
+    """(322) "about 5 MB", or "under 1 MB" (it read "about under 1 MB")."""
+    size = _size(mb)
+    return size if size.startswith("under") else "about " + size
+
+
 def gauge(peak, added, added_medium=None, reduction=0):
     """The breaking-point line. peak: server.memory_peak's record ({"mb", "limit_mb"}) or None; added: cost()'s
     bytes at the player's Material Detail (`reduction`); added_medium: the same at Medium, to say what it would save.
     {"line", "known", "near", "pct", "pct_before", "mb", "limit_mb", "added_mb"}."""
     add_mb = _mb(added)
     if not peak or not peak.get("mb") or not peak.get("limit_mb"):
-        line = (f"This adds about {_size(add_mb)} of memory when it's on screen. " if added else "") + \
+        line = (f"This adds {_adds(add_mb)} of memory when it's on screen. " if added else "") + \
             "Play once with the tracker open, so it can tell how close the game comes to its memory limit."
         return {"line": line, "known": False, "near": False, "added_mb": round(add_mb, 1)}
     limit = peak["limit_mb"]
@@ -208,7 +214,7 @@ def gauge(peak, added, added_medium=None, reduction=0):
     if added and pct > before:
         line = f"This would take the game to about {pct}% of its memory ({_size(after)} of {_size(limit)}), from {before}% the last time you played."
     elif added:
-        line = f"This adds about {_size(add_mb)}, which barely moves the game's memory: it was at {before}% of its limit the last time you played."
+        line = f"This adds {_adds(add_mb)}, which barely moves the game's memory: it was at {before}% of its limit the last time you played."
     else:
         line = f"The last time you played, the game reached {before}% of its memory ({_size(peak['mb'])} of {_size(limit)})."
     if added and added_medium is not None and reduction < 1 and _mb(added - added_medium) >= 8:
