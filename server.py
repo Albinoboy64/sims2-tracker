@@ -2477,7 +2477,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "That copy of the game wasn't found."})
             self.store.set_setting("game_copy", path)
             return self._send(200, {"ok": True})
-        if not hood or action not in ("latest", "prepare", "apply", "undo", "undo_plan", "bridge", "finish", "show"):
+        if not hood or action not in ("latest", "prepare", "apply", "undo", "undo_plan", "bridge", "finish", "leave", "show"):
             return self._send(400, {"error": "bad request"})
         state = self._first_born(hood)
         if not state.get("install") or not state.get("location"):
@@ -2514,7 +2514,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": str(e)})
         if action == "bridge" and not isinstance(body.get("on"), bool):
             return self._send(400, {"error": "bad request"})
-        if action in ("prepare", "apply", "undo", "finish", "bridge") and self.app.game_open(fresh=True):
+        if action in ("prepare", "apply", "undo", "finish", "leave", "bridge") and self.app.game_open(fresh=True):
             # (the Live link too: a script the game has open goes in or out only while it's closed; owner, 20 Dec)
             return self._send(409, {"error": game_open_error("the game uses these files while it runs")})
         if action in ("prepare", "apply") and state.get("blocked"):
@@ -2533,8 +2533,8 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     self._live_link(state["location"], False)
                 return self._send(200, self._first_born(hood))
-            if action == "finish":
-                res = mi.finish_pending()
+            if action in ("finish", "leave"):   # leave: the player's Leave it as it is, once Finish has failed (plan 304)
+                res = mi.finish_pending() if action == "finish" else mi.leave_pending()
                 return self._send(200, {**res, "state": self._first_born(hood)})
             if action == "prepare":
                 latest = self.store.setting("mods_latest")

@@ -394,7 +394,8 @@ async function gmAct(act, btn) {
     } else if (act === "finish") {
       const r = await api("/api/gamemods", {hood, action: "finish"});
       fbState[hood] = r.state;
-      toast(r.ok ? "Put back" : couldnt("finish putting it back", r.error || "it isn't finished yet"), !r.ok);
+      if (r.stuck) await gmStuck(hood, r);
+      else toast(r.ok ? (r.note ? `Put back. ${r.note}` : "Put back") : couldnt("finish putting it back", r.error || "it isn't finished yet"), !r.ok, 0, {keep: !!r.note});
     }
     renderModsNote();
     if (["bridge-on", "bridge-off", "undo", "finish"].includes(act)) liveLinkChanged(hood);
@@ -402,6 +403,19 @@ async function gmAct(act, btn) {
     liveRail();
     if (panel && ["live", "settings"].includes(panel.kind)) renderPanel();   // (7.62: the controls are there too)
   } catch (e) { toast(couldnt(GM_DOING[act] || "do that", e), true); }
+}
+/* (plan 304) Finish couldn't put everything back (a damaged copy in the backup, a file Windows won't let go): what's left
+   by name, then another try later or Leave it as it is, which touches no file and lets TS2 Extender be installed again. */
+async function gmStuck(hood, r) {
+  const li = f => `<li><b>${esc(f.path)}</b>${f.added ? "<br>Added by the install, and still there." : f.kept ? `<br>The original is kept at ${esc(f.kept)}` : "<br>The backup has no copy of the original."}</li>`;
+  const leave = await ask({title: "Some files couldn't be put back", ok: "Leave it as it is", no: "Try again later", html: `<p>${esc(r.error || "")}</p>
+    <ul>${r.stuck.map(li).join("")}</ul>
+    <p>If a file was in use, close other programs and press Finish putting it back again.</p>
+    <p><b>Leave it as it is</b> stops the tracker trying. It changes no files, and you can install TS2 Extender again. Steam's "Verify integrity" or the EA app's "Repair" can bring back the game's own files.</p>`});
+  if (!leave) return;
+  const got = await api("/api/gamemods", {hood, action: "leave"});
+  fbState[hood] = got.state;
+  toast(got.ok ? "Left as it is. The backup is kept." : couldnt("leave it as it is", got.error || "the game is open"), !got.ok);
 }
 /* (8.35) Undo of a TS2 Extender install, from Live or Tracker's changes: the files it puts back or takes out named
    first, Windows' permission prompt said before it comes, and a bar while it runs. The answer, or null if not asked to. */

@@ -54,7 +54,9 @@ RPC_FILES = ("Sims2RPC.exe", "Sims2RPCSettings.exe", "Sims2RPCUpdater.exe", "con
 STAGING, BACKUPS = "Game Mods", "Game Mod Backups"
 GAME_OPEN = ("Couldn't change TS2 Extender: The Sims 2 was started, and it uses these files while it runs. Nothing was "
              "changed. Close the game, then try again.")
+UNFINISHED = "An earlier TS2 Extender change to this game isn't finished. Press Finish putting it back in the Live panel first."
 PART = safefile.TEMP
+THEIRS = "theirs"   # (_put_back_one) somebody else's file is where the game's was
 
 
 def sha256(path):
@@ -306,6 +308,7 @@ class Installer:
         return out
 
     def __init__(self, data_dir, fetch=None, elevate=None, game_open=None):
+        self.stuck = set()   # (plan 304) jobs that Finish has tried and failed to put back: only these may be left as they are
         self.data_dir = data_dir
         self.root = os.path.join(data_dir, STAGING)
         self.backups = os.path.join(data_dir, BACKUPS)
@@ -440,6 +443,9 @@ class Installer:
     def apply(self, plan_id, answers=None):
         """Carry out a prepared plan. `answers`: {"loader": "keep"|"replace"}. Returns the result:
         {ok, backup, files:[{path, sha256}], error, declined}."""
+        waiting = self.plans.get(plan_id)
+        if waiting and self._unfinished(waiting["game_root"]):   # (plan 304) said before the plan is used up
+            return {"ok": False, "interrupted": True, "error": UNFINISHED}
         plan = self.plans.pop(plan_id, None)   # a plan is carried out once: a second go would back up the new files (audit EX1)
         if not plan:
             raise ValueError("That install wasn't prepared in this session, or it's already done. Start again.")
@@ -502,8 +508,7 @@ class Installer:
         if self.game_open is not None and self.game_open():
             return {"ok": False, "game_open": True, "error": GAME_OPEN}
         if self._unfinished(job["game_root"]):   # (audit of 8.47) never on top of a change that's still half put back
-            return {"ok": False, "interrupted": True,
-                    "error": "An earlier TS2 Extender change to this game isn't finished. Press Finish putting it back in the Live panel first."}
+            return {"ok": False, "interrupted": True, "error": UNFINISHED}
         jobs = os.path.join(self.root, "jobs")
         os.makedirs(jobs, exist_ok=True)
         path = os.path.join(jobs, job["id"] + ".json")
@@ -575,13 +580,13 @@ class Installer:
                 msgs.append("A TS2 Extender change was interrupted; it needs your OK (administrator) to put back.")
                 continue
             res = run_job(job_path, recover=True)
-            msgs.append("Put back an interrupted TS2 Extender change." if res.get("ok") else "Couldn't put back an interrupted TS2 Extender change: " + str(res.get("error")))
+            msgs.append(" ".join(filter(None, ("Put back an interrupted TS2 Extender change.", res.get("note")))) if res.get("ok") else "Couldn't put back an interrupted TS2 Extender change: " + str(res.get("error")))
         return msgs
 
     @_tells_game
     def finish_pending(self):
         """Finish putting back interrupted jobs, with administrator rights if needed (on the owner's click)."""
-        why = None
+        why, note, tried = None, "", set()
         for job_path, _ in self.pending():
             if self.game_open is not None and self.game_open():
                 return {"ok": False, "game_open": True, "error": GAME_OPEN}
@@ -592,18 +597,65 @@ class Installer:
                 got = None
             root = got.get("game_root") if isinstance(got, dict) else None
             if isinstance(root, str) and root and _writable(os.path.join(root, "TSBin")) and _writable(root):   # no prompt needed (Part 9)
-                why = run_job(job_path, recover=True).get("error") or why
+                res = run_job(job_path, recover=True)
+                why, note = res.get("error") or why, res.get("note") or note
+                tried.add(job_path)
                 continue
             code = (self.elevate or run_elevated)(job_path, sha256(job_path), recover=True)
             if code == "declined":
                 return {"ok": False, "declined": True, "error": "Windows' permission prompt was declined."}
             try:
                 with open(job_path[:-5] + ".result.json", encoding="utf-8") as f:
-                    why = json.load(f).get("error") or why
+                    got = json.load(f)
+                if got.get("game_open"):
+                    return {"ok": False, "game_open": True, "error": GAME_OPEN}
+                why, note = got.get("error") or why, got.get("note") or note
             except (OSError, ValueError, AttributeError):
                 pass
-        ok = not self.pending()
-        return {"ok": ok} if ok or not why else {"ok": False, "error": why}
+            if code == 1:   # it ran and couldn't; any other code: it never ran, or is still running
+                tried.add(job_path)
+        left = {p for p, _ in self.pending()}
+        self.stuck = tried & left
+        if not left:
+            return {"ok": True, **({"note": note} if note else {})}
+        return {"ok": False, **({"error": why} if why else {}), **({"stuck": self._stuck_files()} if self.stuck else {})}
+
+    def _stuck_files(self):
+        """What a stuck change leaves, for the player: [{"path", "added", "kept" (the original's copy, None if there's none)}]."""
+        out = []
+        for job_path in sorted(self.stuck):
+            try:
+                with open(job_path, encoding="utf-8") as f:
+                    job = json.load(f)
+                out += _still_changed(job)
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+        return out
+
+    @_tells_game
+    def leave_pending(self):
+        """(plan 304) The player's Leave it as it is, after Finish has failed: no game file is touched. The change is
+        closed, so TS2 Extender can be installed again; the files left are named in its backup, which is kept."""
+        if self.game_open is not None and self.game_open():
+            return {"ok": False, "game_open": True, "error": GAME_OPEN}
+        todo = [p for p, _ in self.pending() if p in self.stuck]
+        if not todo:
+            return {"ok": False, "error": "Press Finish putting it back first."}
+        left = self._stuck_files()
+        for job_path in todo:
+            with open(job_path, encoding="utf-8") as f:
+                job = json.load(f)
+            manifest = os.path.join(job["backup"], "manifest.json")
+            if _inside(manifest, (self.backups,)) and os.path.isfile(manifest):
+                with open(manifest, encoding="utf-8") as f:
+                    m = json.load(f)
+                m["left"] = _still_changed(job)
+                m["undone"] = True   # (nothing more to put back from it: its Undo isn't offered)
+                safefile.write_json(manifest, m, indent=1)
+            os.remove(job_path[:-5] + ".journal.json")
+            self.stuck.discard(job_path)
+        log.warning("A TS2 Extender change was left as it is: %s", ", ".join(e["path"] for e in left) or "no files changed")
+        return {"ok": True, "left": left}
 
     def backups_list(self):
         out = []
@@ -820,7 +872,7 @@ def _install(job, journal_path):
         if not back["ok"]:
             log.warning("A TS2 Extender install failed and wasn't all put back: %s", back["error"])
             return {"ok": False, "error": _reason(e) + " " + back["error"], "rolled_back": False, "left": back["left"]}
-        return {"ok": False, "error": _reason(e) + " The install was put back.", "rolled_back": True}
+        return {"ok": False, "error": _reason(e) + " The install was put back." + (" " + back["note"] if back.get("note") else ""), "rolled_back": True}
     os.remove(journal_path)
     return {"ok": True}
 
@@ -882,8 +934,22 @@ def _keep_found(backup, i, dst, sha):
         shutil.copy2(dst, kept)
 
 
+def _still_changed(job):
+    """The files of a job's backup that aren't as they were before the install."""
+    with open(os.path.join(job["backup"], "manifest.json"), encoding="utf-8") as f:
+        entries = json.load(f)["entries"]
+    out = []
+    for e in entries:
+        same = not os.path.exists(e["dst"]) if e["added"] else _safe_sha(e["dst"]) == e["sha_before"]
+        if not same:
+            kept = os.path.join(job["backup"], e["backup"]) if e.get("backup") else None
+            out.append({"path": e["dst"], "added": e["added"], "kept": kept if kept and os.path.isfile(kept) else None})
+    return out
+
+
 def _put_back_one(backup, i, e, roots, made):
-    """Undo one step of an install that failed. True when the game's file is as it was before."""
+    """Undo one step of an install that failed. True when the game's file is as it was before; THEIRS when somebody
+    else's file is in its place, which is left alone."""
     dst, part = e["dst"], e["dst"] + PART
     if os.path.exists(part):
         os.remove(part)
@@ -895,7 +961,7 @@ def _put_back_one(backup, i, e, roots, made):
     if not e["added"] and cur == e["sha_before"]:
         return True
     if there and e["op"] == "aside":   # the install only takes this file away, so what's there now is somebody else's
-        return False
+        return THEIRS   # (plan 304) never tried again: it would be refused every time, and nothing new could be installed
     if there and cur != e.get("sha_after"):
         _keep_found(backup, i, dst, cur)
     if e["added"]:
@@ -916,17 +982,25 @@ def _take_back(backup, entries, roots, made, touched):
     """(audit of 8.47, item 3) Take back the tracker's own install that failed or was cut short: every file it got to
     (`touched`; None for a journal from before that was kept: all of them) goes back as it was, whatever it holds
     now, because a file that came out wrong matches neither the old copy nor the new. One that can't be put back
-    doesn't stop the others. Safe to repeat. Returns the entries still not as they were."""
-    left = []
+    doesn't stop the others. Safe to repeat. Returns the entries still not as they were, and those with somebody
+    else's file in their place."""
+    left, theirs = [], []
     for i, e in reversed(list(enumerate(entries[:touched]))):
         try:
             done = _put_back_one(backup, i, e, roots, made)
         except OSError as why:
             log.warning("Couldn't put back %s: %s", e["dst"], why)
             done = False
-        if not done:
+        if done is THEIRS:
+            theirs.append((i, e))
+        elif not done:
             left.append((i, e))
-    return left[::-1]
+    return left[::-1], theirs[::-1]
+
+
+def _theirs_text(backup, theirs):
+    return "".join(f" {os.path.basename(e['dst'])} was replaced by something else since, so it was left alone (the original "
+                   f"is kept in {os.path.dirname(os.path.join(backup, e['backup']))})." for _i, e in theirs)
 
 
 def _left_text(backup, left):
@@ -939,6 +1013,7 @@ def _left_text(backup, left):
 
 
 def _rollback(job, journal_path):
+    note = ""
     manifest_path = os.path.join(job["backup"], "manifest.json")
     if job.get("kind") == "undo":
         return _undo(job, journal_path, recovering=True)
@@ -947,15 +1022,18 @@ def _rollback(job, journal_path):
             m = json.load(f)
         roots = (job["game_root"], job["user_dir"])
         _check_entries(job["backup"], m["entries"], roots)
-        left = _take_back(job["backup"], m["entries"], roots, _made_dirs(m), _touched(journal_path))
+        left, theirs = _take_back(job["backup"], m["entries"], roots, _made_dirs(m), _touched(journal_path))
         if left:   # the journal stays and the backup isn't "undone", so Finish and the next start try again
             return {"ok": False, "rolled_back": False, "left": [e["dst"] for _i, e in left],
                     "error": _left_text(job["backup"], left)}
         m["undone"] = True
+        if theirs:
+            m["left"] = _still_changed(job)
         safefile.write_json(manifest_path, m, indent=1)
+        note = _theirs_text(job["backup"], theirs)
     if os.path.exists(journal_path):
         os.remove(journal_path)
-    return {"ok": True, "rolled_back": True}
+    return {"ok": True, "rolled_back": True, **({"note": note.strip()} if note else {})}
 
 
 def _touched(journal_path):

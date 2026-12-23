@@ -451,6 +451,73 @@ class InstallAndUndo(Base):
         self.assertEqual(self.tree(), before)
         self.assertTrue(inst.backups_list()[0]["undone"])
 
+    def interrupted_at(self, name):
+        """An install whose power goes right after it has got to `name`: (the installer after a restart, the plan)."""
+        fake = Fake({"LC": make_zip(LC_FILES)})
+        inst = self.installer(fake)
+        plan = inst.prepare(self.install, self.exe, self.docs, modinstall.latest_release(fake))
+        plan["changes"].sort(key=lambda c: not c["path"].endswith(name))
+        real, orig = os.remove, os.replace
+
+        def cut(path):
+            real(path)
+            if path.endswith(name) and path.startswith(self.root):
+                raise KeyboardInterrupt("power cut")
+
+        def cut_after(src, dst):
+            orig(src, dst)
+            if dst.endswith(name) and dst.startswith(self.root):
+                raise KeyboardInterrupt("power cut")
+        with mock.patch.object(modinstall.os, "remove", cut), mock.patch.object(modinstall.os, "replace", cut_after), self.assertRaises(KeyboardInterrupt):
+            inst.apply(plan["id"])
+        return self.installer(Fake({"LC": make_zip(LC_FILES)})), plan
+
+    def install_again(self, inst):
+        plan = inst.prepare(self.install, self.exe, self.docs, modinstall.latest_release(inst.fetch))
+        return inst.apply(plan["id"])
+
+    def test_a_set_aside_file_somebody_replaced_is_left_alone_and_the_change_closed(self):
+        """(plan 304) It was tried, and refused, for good: no install or Undo could run again."""
+        old = os.path.join(self.tsbin, "LegacyFix_TS2Extender.asi")
+        self.write(old, b"asi-0.40")
+        inst, plan = self.interrupted_at("LegacyFix_TS2Extender.asi")
+        self.write(old, b"another mod's own")
+        res = inst.finish_pending()
+        self.assertTrue(res["ok"], res)
+        self.assertIn("LegacyFix_TS2Extender.asi was replaced by something else since, so it was left alone", res["note"])
+        self.assertEqual(self.read(old), b"another mod's own")
+        self.assertEqual(inst.pending(), [])
+        m = inst.backups_list()[0]
+        self.assertTrue(m["undone"])
+        self.assertEqual(self.read(os.path.join(inst.backups, plan["id"], "files", "0", "LegacyFix_TS2Extender.asi")), b"asi-0.40", "the original is still kept")
+        self.assertTrue(self.install_again(inst)["ok"])
+
+    def test_a_damaged_backup_can_be_left_as_it_is(self):
+        """(plan 304) After Finish has failed, on the player's own click: nothing in the game changes, and it's closed."""
+        ini = os.path.join(self.tsbin, "TS2Extender.ini")
+        self.write(ini, b"old settings")
+        inst, plan = self.interrupted_at("TS2Extender.ini")
+        kept = os.path.join(inst.backups, plan["id"], "files", "0", "TS2Extender.ini")
+        self.write(kept, b"damaged")
+        self.assertFalse(inst.leave_pending()["ok"], "Finish comes first")
+        res = inst.finish_pending()
+        self.assertEqual([(f["path"], f["added"], f["kept"]) for f in res["stuck"]], [(ini, False, kept)])
+        # an install made ready is refused, and still ready afterwards
+        ready = inst.prepare(self.install, self.exe, self.docs, modinstall.latest_release(inst.fetch))
+        self.assertTrue(inst.apply(ready["id"])["interrupted"])
+        before = self.tree()
+        inst.game_open = lambda: True
+        self.assertTrue(inst.leave_pending()["game_open"])
+        self.assertEqual(len(inst.pending()), 1)
+        inst.game_open = None
+        self.assertEqual([f["path"] for f in inst.leave_pending()["left"]], [ini])
+        self.assertEqual(self.tree(), before, "no game file touched")
+        self.assertEqual(inst.pending(), [])
+        with open(os.path.join(inst.backups, plan["id"], "manifest.json"), encoding="utf-8") as f:
+            m = json.load(f)
+        self.assertEqual((m["undone"], [f["path"] for f in m["left"]]), (True, [ini]))
+        self.assertTrue(inst.apply(ready["id"])["ok"])
+
     def test_a_power_cut_with_a_file_half_written_is_put_back_at_the_next_start(self):
         """Through the journal: the files it had got to go back whatever they hold; one it never reached that has
         been changed since is somebody else's, and is left alone."""

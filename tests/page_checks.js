@@ -3758,6 +3758,33 @@
       qa("#toast .toast-x").forEach(x => x.click());
     });
 
+    await check("plan 304: a TS2 Extender change that can't be put back names the files and can be left as it is", async () => {
+      const real = window.api, sent = [], st = gmState();
+      ok(st, "no TS2 Extender state for this neighbourhood");
+      window.api = async (path, body) => {
+        if (path !== "/api/gamemods") return real(path, body);
+        sent.push(body.action);
+        if (body.action === "finish") return {ok: false, state: st, error: "Couldn't put back TS2Extender.ini (the original is kept in C:\\Data\\0).",
+          stuck: [{path: "C:\\LC\\EP9\\TSBin\\TS2Extender.ini", added: false, kept: "C:\\Data\\0\\TS2Extender.ini"}]};
+        if (body.action === "leave") return {ok: true, state: st, left: []};
+        return {...st};
+      };
+      const stuck = () => until(() => q("#ask").open && /couldn't be put back/.test(q("#askTitle")?.textContent || ""), "the question");
+      try {
+        let doing = gmAct("finish", {dataset: {}});
+        await stuck();
+        ok(/TSBin\\TS2Extender\.ini/.test(q("#ask").textContent) && /C:\\Data\\0\\TS2Extender\.ini/.test(q("#ask").textContent), "the file and its original's place");
+        q("#askNo").click(); await doing;
+        ok(!sent.includes("leave"), "left without being asked to");
+        doing = gmAct("finish", {dataset: {}});
+        await stuck();
+        q("#askOk").click(); await doing;
+        ok(sent.includes("leave"), "Leave it as it is wasn't sent");
+        ok(qa("#toast .toast").some(t => /Left as it is/.test(t.textContent)), "said so");
+      } finally { window.api = real; renderModsNote(); }
+      qa("#toast .toast-x").forEach(x => x.click());
+    });
+
     await check("Part 9: a failed TS2 Extender install says the game is as it was only when it is", async () => {
       const real = window.api, st = gmState();
       ok(st, "no TS2 Extender state for this neighbourhood");
