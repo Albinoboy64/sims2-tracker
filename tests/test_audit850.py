@@ -206,5 +206,39 @@ class DamagedList(TempCase):
         self.assertIn("close the tracker and rename " + s.path, str(e.exception))
 
 
+@unittest.skipIf(skins is None, "Studio isn't part of this copy")
+class ElderTone(unittest.TestCase):
+    """325: a made skin tone far from skin came out stronger on elders than on adults."""
+
+    ELDER_FACE = (205, 168, 148)   # (less colour than SKIN_FACE, as the game's elders have)
+
+    def game(self):
+        g = test_skins.FakeGame()
+        name, got = test_skins.part("CASIE_efface_s2", 2, 16, 1, 7)
+        got[2][2] = (got[2][2][0], got[2][2][1], 0xFF200009, 0)
+        g._tones[test_skins.MEDIUM][2][name] = got
+        m = test_skins.w.material("s2t_m9", "SimStandardMaterial", [("stdMatBaseTextureName", "efface-s2")], ["efface-s2"])
+        g.mats[0xFF200009] = test_skins.cc.read_rcol(m[4], test_skins.cc.T["TXMT"])["block"]
+        plain, elder = g.texture, (16, 16, (bytes(self.ELDER_FACE) + b"\xff") * 256)
+        g.texture = lambda n, want=1024: elder if n == "efface-s2" else plain(n, want)
+        return g
+
+    def colours(self, target):
+        """The chroma of the adult's and the elder's made face."""
+        g, seen, real = self.game(), {}, skins.shift
+
+        def shift(width, height, px, *a):
+            out = real(width, height, px, *a)
+            seen["elder" if px[:3] == bytes(self.ELDER_FACE) else "adult"] = recolour.mean_lab(width, height, out)
+            return out
+        with mock.patch.object(skins, "shift", shift):
+            test_skins.make(target=target, game=g)
+        return {k: (v[1] ** 2 + v[2] ** 2) ** 0.5 for k, v in seen.items()}
+
+    def test_a_blue_is_no_stronger_on_an_elder(self):
+        got = self.colours((64, 96, 192))
+        self.assertLess(got["elder"], got["adult"], got)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -113,6 +113,9 @@ class GameSource(makeup.GameSource):
         return self.tones().get(str(key).lower())
 
 
+ELDER = 16
+
+
 def _material_of(props, refs):
     n = props.get("override0resourcekeyidx")
     if props.get("numoverrides") != 1 or type(n) is not int or not 0 <= n < len(refs) or refs[n][0] != T["TXMT"]:
@@ -190,6 +193,32 @@ def shift(width, height, rgba, source, target):
             got = memo[c] = bytes(recolour.rgb((min(100.0, L * (1 + (scale - 1) * t)), a + da * t, b + db * t))) if t else bytes(c)
         out[k:k + 3] = got
     return bytes(out)
+
+
+def elder_targets(src, pl, source, target):
+    """{texture name: target L*a*b*} for the textures only elders wear. (325) The game's elders have less colour in their
+    skin than its adults (about three quarters), and moved by the adult's change alone a strong colour far from skin came
+    out stronger on them. Their change is worked out from their own face, keeping that proportion; one change a sex, so
+    their face and body still meet. Lightness, and a tone near a natural colour, come out as before."""
+    worn, faces = {}, {}
+    for _, _, p, _, m in pl["parts"]:
+        worn.setdefault(pl["materials"][m][1], set()).add((p.get("age"), p.get("gender")))
+        if p.get("outfit") == 2 and p.get("age") == ELDER:
+            faces[p.get("gender")] = pl["materials"][m][1]
+    s, t, out = complex(*source[1:]), complex(*target[1:]), {}
+    if abs(s) < GREY[1]:
+        return out
+    for name, who in worn.items():
+        face = faces.get(min(who)[1]) or next(iter(faces.values()), None)
+        if {age for age, _ in who} != {ELDER} or face is None:
+            continue
+        got = src.texture(face, 256)
+        if got is None:
+            continue
+        e = complex(*recolour.mean_lab(*got)[1:])
+        move = t * (e / s) - e
+        out[name] = (target[0], source[1] + move.real, source[2] + move.imag)
+    return out
 
 
 def genetic_on_scale(src, target):
@@ -270,9 +299,9 @@ def make(src, key, target, label, genetic=0.0, progress=None, clash=None):
     pl = plan(src, key)
     source, tlab = face_lab(src, key), recolour.lab(target)
     first = "s2t_%s_skin_%02x%02x%02x%s" % (recolour.slug(label), *target, "_g%02d" % round(genetic * 100) if genetic else "")
-    pictures = []
+    pictures, elders = [], elder_targets(src, pl, source, tlab)
     for n, t in enumerate(pl["textures"]):
-        pictures.append(_made_texture(src, t, source, tlab))
+        pictures.append(_made_texture(src, t, source, elders.get(t, tlab)))
         if progress:
             progress((n + 1) / len(pl["textures"]))
     for n in range(1, NAME_TRIES + 1):
