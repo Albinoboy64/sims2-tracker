@@ -25,7 +25,7 @@ const petAge = p => ["Baby", "Toddler", "Child", "Teen"].includes(p.age) ? (p.sp
 const petLine = p => `<b>${esc(p.first || "A pet")}</b> <small>${esc([p.species === "Pet" ? "" : p.species, petAge(p)].filter(Boolean).join(" · "))}</small>`;
 const setHtml = (el, html) => { if (el && el._html !== html) { el.innerHTML = html; el._html = html; } };   // only when it changed
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
-const money = n => n == null || n === "" ? "" : "§" + Number(n).toLocaleString();
+const money = n => n == null || n === "" ? "" : (Number(n) < 0 ? "−" : "") + "§" + Math.abs(Number(n)).toLocaleString();   // (326) a loss as −§509
 // times from the tracker (seconds): "" for none (never 1970 or "Invalid Date")
 const okTime = t => typeof t === "number" && Number.isFinite(t) && t > 0;
 const when = t => okTime(t) ? new Date(t * 1000).toLocaleString([], {weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit"}) : "";
