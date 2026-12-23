@@ -253,7 +253,8 @@ const HELP = [
       <p>Not now? <b>Update ready</b> stays in the top-right corner until you update. You can also check in <b>Settings → Updates</b>. If it couldn't reach GitHub, it tries again every 10 minutes. If an update can't finish, the window stays open with <b>Try again</b> and <b>Download from GitHub</b>; your tracker stays as it was.</p>`},
     {id: "data", t: "Where is my data kept?", b: `
       <p>In the tracker's <b>data</b> folder, next to Sims 2 Tracker.exe, with your neighbourhood backups and versions. <b>Settings → Your data</b> shows exactly where, and opens it.</p>
-      <p>A copy of the tracker's own data is made every day; choose how many are kept in Settings → Your data. If something goes wrong, <b>tracker.log</b> in that folder says what happened. To move the tracker to another PC, copy the whole Sims 2 Tracker folder: your data comes with it.</p>`},
+      <p>A copy of the tracker's own data is made every day; choose how many are kept in Settings → Your data. If something goes wrong, <b>tracker.log</b> in that folder says what happened. To move the tracker to another PC, copy the whole Sims 2 Tracker folder: your data comes with it.</p>
+      <p>If your <b>saves</b> move (another drive, a new Documents folder, a new PC), the tracker looks for them. When the save times match it carries on by itself and says so; when it can't be sure it asks <b>Have your saves moved?</b> Both can be undone for two weeks in <b>Settings → Game folders & packs</b>.</p>`},
     {id: "phone", t: "How do I see my neighbourhood on my phone?", b: `
       <p>Turn on <b>Settings → Phone view</b> and scan the code with your phone. It works on your home Wi-Fi, read only, with a private link.</p>
       <p>In a window narrower than about 600 px, the main page has one line pointing to it; its <b>×</b> hides that line for good.</p>`},

@@ -1,0 +1,489 @@
+"""A game folder that has moved (101, 8.53): a new PC, Documents on another drive, a renamed folder. The tracker keeps a
+neighbourhood's notes, history, backups and versions under its game folder's number, so the same saves found somewhere
+else used to come up as new and empty. Here the old entry follows its saves to the new place.
+
+By itself only when it's sure (the owner's choice, 23 Dec 2026): the old folder is gone from a drive that's still there,
+exactly one other game folder has every one of its neighbourhoods with the same save times, and nothing was typed or
+made for that one. Anything less is a question, and a No is remembered. Nothing in the game's folders is touched.
+
+Either way it can be undone for KEEP_DAYS: the old entry's data is kept as it was under "was~<join>~<folder>", and what
+the new entry had under "moved~<join>~<folder>" (keys no list of neighbourhoods shows), and Undo puts both back."""
+import hashlib
+import json
+import logging
+import os
+import re
+import threading
+import time
+
+import ccsources
+import discovery
+import modchanges
+import notices
+import safefile
+import savebackup
+from db import VERSIONED_TABLES
+
+log = logging.getLogger("tracker")
+
+SETTING = "moved_saves"
+KEEP_DAYS = 14
+LOOK_EVERY = 30          # seconds between looks when nothing has changed
+SEEN_EVERY = 3600
+SIDE_BY_SIDE = 86400     # found this long before the old one was last there: two games side by side, not a move
+TIME_SLACK = 2.0         # a USB stick's file system (FAT) keeps times to 2 seconds
+OWNER_TABLES = ("notes", "goals", "journal", "challenges")
+SINCE_TABLES = ("plays", "stats", "map_states", "health_line")   # one row a save: these join without doubling anything
+
+
+def _package_times(folder):
+    return [e.stat().st_mtime for e in os.scandir(folder) if e.name.endswith(".package")]
+
+
+def same_save(folder, stamp, newest=None):
+    """True when the save in `folder` is the one read at `stamp` (server.hood_stamp then). `newest` is the newest time
+    its packages had then (kept since 8.53); without it, one of the times here has to be `stamp` itself, and no package
+    newer. Copying to another drive keeps the files' times but gives the folders new ones, so a newer folder says
+    nothing, and a `stamp` that was a folder's time can't be found again."""
+    if not stamp:
+        return False
+    try:
+        packages = _package_times(folder)
+        folders = [os.path.getmtime(p) for p in (os.path.join(folder, s) for s in ("Characters", "Storytelling")) if os.path.isdir(p)]
+    except OSError:
+        return False
+    if packages and newest:
+        return abs(max(packages) - newest) <= TIME_SLACK
+    return bool(packages) and max(packages) <= stamp + TIME_SLACK and any(abs(t - stamp) <= TIME_SLACK for t in packages + folders)
+
+
+def _hoods_in(path):
+    """{folder name in capitals: its path} of the neighbourhoods in a game folder."""
+    try:
+        return {e.name.upper(): e.path for e in os.scandir(os.path.join(path, "Neighborhoods"))
+                if e.is_dir() and discovery.has_hood_file(e.path)}
+    except OSError:
+        return {}
+
+
+def _drive_there(path):
+    drive = os.path.splitdrive(path)[0]
+    return bool(drive) and os.path.exists(drive + os.sep)
+
+
+class MovedSaves:
+    """Watches for moved game folders. look() runs inside the watcher's scan; join(), undo() and the rest take the
+    scan's lock themselves."""
+
+    def __init__(self, watcher):
+        self.w, self.store, self.data_dir = watcher, watcher.store, watcher.data_dir
+        self.asking = None       # the question on the page: {"old", "new", "label", "from", "to"}
+        self.apart = []          # answered No, and still so: Settings can join them after all
+        self._sig, self._looked, self._pruned = None, 0, 0
+
+    # ---------- what's kept
+    def _kept(self):
+        got = self.store.setting(SETTING) or {}
+        return {"seen": got.get("seen") or {}, "no": got.get("no") or [], "joined": got.get("joined") or [],
+                "searched": got.get("searched") or []}
+
+    def _keep(self, kept):
+        self.store.set_setting(SETTING, kept)
+
+    def _rows(self, sql, *args):
+        with self.store.lock:
+            return self.store.conn.execute(sql, args).fetchall()
+
+    def _hoods(self, inst):
+        a = f"{inst}~"
+        return {r["id"][len(a):]: dict(r) for r in self._rows("SELECT id, name, stamp, ingested_at FROM hoods WHERE substr(id,1,?)=?", len(a), a)}
+
+    def _any(self, tables, inst):
+        a = f"{inst}~"
+        return any(self._rows(f"SELECT 1 FROM {t} WHERE substr(hood,1,?)=? LIMIT 1", len(a), a) for t in tables)
+
+    def _made(self, inst):
+        """Versions made and custom content put aside for a game folder: work that belongs to that entry."""
+        a = f"{inst}~"
+        rows = self._rows("SELECT id, state FROM versions WHERE substr(home,1,?)=? ORDER BY id", len(a), a)
+        aside = modchanges.Changes(self.data_dir).status(inst)
+        return [[r["id"], r["state"]] for r in rows] + ([["aside", aside["made"], len(aside["actions"])]] if aside else [])
+
+    def note_read(self, key, path):
+        """A save was just read: the newest time of its packages, which a copy to another drive keeps."""
+        try:
+            times = _package_times(path)
+            if times:
+                self.store.set_setting(f"hood:{key}:package_time", max(times))
+        except OSError:
+            pass
+
+    def _newest(self, key):
+        return self.store.setting(f"hood:{key}:package_time")
+
+    def _note_all(self, insts, hood_stamp):
+        """The same for saves read before 8.53, once each, while they're still the save that was read."""
+        for i in insts:
+            if i["available"] and i["enabled"] and not i["hidden"]:
+                found = _hoods_in(i["path"])
+                for f, h in self._hoods(i["id"]).items():
+                    key, path = f"{i['id']}~{f}", found.get(f.upper())
+                    if path and self._newest(key) is None and h["stamp"] == hood_stamp(path):
+                        self.note_read(key, path)
+
+    def _print(self, key):
+        """What a neighbourhood's data is like now: its save, and everything typed for it."""
+        h = hashlib.sha256()
+        with self.store.lock:
+            row = self.store.conn.execute("SELECT stamp FROM hoods WHERE id=?", (key,)).fetchone()
+            for t in OWNER_TABLES:
+                rows = [tuple(v for k, v in dict(r).items() if not (k == "hood" or k == "id" and t == "journal"))
+                        for r in self.store.conn.execute(f"SELECT * FROM {t} WHERE hood=?", (key,))]
+                h.update(repr((t, sorted(rows, key=repr))).encode("utf-8", "replace"))
+        return [row["stamp"] if row else None, h.hexdigest()]
+
+    # ---------- looking
+    def look(self):
+        """One look, in the watcher's scan before it reads anything. Never raises: a scan goes on without it."""
+        try:
+            self._look()
+        except Exception:  # noqa: BLE001
+            log.exception("Couldn't check whether a game folder has moved")
+
+    def _look(self):
+        now, insts = time.time(), self.store.instances()
+        if now - self._pruned > SEEN_EVERY:
+            self._pruned = now
+            self._prune(now)
+            self._note_all(insts, self.w.stamp_of)
+            kept = self._kept()
+            kept["seen"].update({str(i["id"]): now for i in insts if i["available"]})
+            self._keep(kept)
+        gone = [i for i in insts if not i["available"] and i["enabled"] and not i["hidden"] and i["hood_count"]]
+        there = [i for i in insts if i["available"] and i["enabled"] and not i["hidden"]]
+        if threading.current_thread() is self.w:   # (not in tests, which would search the real PC)
+            self._search(gone, there)
+        if not gone or not there:
+            self._say(None, [])
+            self._sig = None
+            return
+        sig = [(i["id"], i["path"], i["available"], i["hood_count"]) for i in gone + there]
+        if sig == self._sig and now - self._looked < LOOK_EVERY:
+            return
+        self._sig, self._looked = sig, now
+        kept = self._kept()
+        no = {(a, b) for a, b in kept["no"]}
+        pairs = [(old, new, sure) for old in gone for new, sure in self._matches(old, there, kept)]
+        ask, apart = None, []
+        for old, new, sure in pairs:
+            q = {"old": old["id"], "new": new["id"], "label": old["label"], "from": old["path"], "to": new["path"]}
+            if (old["id"], os.path.normcase(new["path"])) in no:
+                apart.append(q)
+                continue
+            alone = sum(p[0] is old for p in pairs) == 1 and sum(p[1] is new for p in pairs) == 1
+            if sure and alone and self._quiet():
+                self._join(old, new, by_itself=True)
+                self._sig = None
+                self._say(None, [])
+                return
+            if ask is None and self._read(new):
+                ask = q
+        self._say(ask, apart)
+
+    def _search(self, gone, there):
+        """A folder that has just gone missing is looked for: the usual places at once, then every drive, once each time."""
+        kept = self._kept()
+        back = {i["id"] for i in there}
+        searched = [i for i in kept["searched"] if i not in back]
+        fresh = [i["id"] for i in gone if i["id"] not in searched]
+        if fresh:
+            self.w.find_locations()
+            self.w.start_deep_scan()
+        if fresh or searched != kept["searched"]:
+            kept["searched"] = searched + fresh
+            self._keep(kept)
+
+    def _say(self, ask, apart):
+        if (ask, apart) != (self.asking, self.apart):
+            self.asking, self.apart = ask, apart
+            notices.notify(notices.GAME_FOLDER, why="moved saves")   # the page asks for its lists again
+
+    def _quiet(self):
+        """Nothing else is changing versions or backups (a backup's folder may have to move)."""
+        return not self.w.backing_up and not (self.w.versions.job or {}).get("running") and not self.w.versions.journal.unsettled()
+
+    def _read(self, new):
+        """Every neighbourhood in the new place has been read, so the question can go by their names."""
+        return set(_hoods_in(new["path"])) <= {f.upper() for f in self._hoods(new["id"])}
+
+    def _matches(self, old, there, kept):
+        """[(game folder, sure)] that may be where `old` is now, the best first."""
+        had = self._hoods(old["id"])
+        last = max([kept["seen"].get(str(old["id"]), 0)] + [h["ingested_at"] or 0 for h in had.values()])
+        out = []
+        for new in there:
+            found, mine = _hoods_in(new["path"]), self._hoods(new["id"])
+            both = [f for f in had if f.upper() in found]
+            if not both:
+                continue
+            same = [f for f in both if same_save(found[f.upper()], had[f]["stamp"], self._newest(f"{old['id']}~{f}"))]
+            told = [f for f in same if self._tells(old["id"], f, found[f.upper()])]
+            if told and len(same) == len(had):
+                bare = not self._any(OWNER_TABLES, new["id"]) and not self._made(new["id"])
+                out.append((new, bare and _drive_there(old["path"])))
+                continue
+            if (new["found"] or 0) < last - SIDE_BY_SIDE and not told:
+                continue   # both were there for a while: two games, not a move
+            names = {f.upper(): h["name"] for f, h in mine.items()}
+            if all(f.upper() in names for f in both) and not any(names[f.upper()] == had[f]["name"] for f in both):
+                continue   # other neighbourhoods that only share a folder name
+            out.append((new, False))
+        return sorted(out, key=lambda m: not m[1])
+
+    def _tells(self, inst, folder, path):
+        """A save time says something only when the game wrote it: an untouched Pleasantview has the time of the
+        game's own copy, the same in every game folder."""
+        if self._rows("SELECT 1 FROM plays WHERE hood=? LIMIT 1", f"{inst}~{folder}"):
+            return True
+        original = self.w.versions.maxis_originals(inst).get(folder.upper())
+        if original:
+            try:
+                return abs(max(_package_times(path)) - max(_package_times(original))) > TIME_SLACK
+            except (OSError, ValueError):
+                return False
+        return not re.fullmatch(r"[A-Z]00\d", folder.upper())
+
+    # ---------- the data, in one step with the store's lock held and a transaction open
+    def _drop(self, c, key):
+        for t in VERSIONED_TABLES:
+            c.execute(f"DELETE FROM {t} WHERE hood=?", (key,))
+        c.execute("DELETE FROM hoods WHERE id=?", (key,))
+        a = f"hood:{key}:"
+        c.execute("DELETE FROM settings WHERE substr(key,1,?)=? OR key=?", (len(a), a, f"backup_stamp:{key}"))
+
+    def _move(self, c, old, new):
+        self._drop(c, new)
+        for t in VERSIONED_TABLES:
+            c.execute(f"UPDATE {t} SET hood=? WHERE hood=?", (new, old))
+        c.execute("UPDATE hoods SET id=? WHERE id=?", (new, old))
+        self.store._settings_move(old, new)
+
+    def _add(self, c, src, dst, tables=VERSIONED_TABLES, how="REPLACE", since=None):
+        for t in tables:
+            cols = [r["name"] for r in c.execute(f"PRAGMA table_info({t})") if not (r["name"] == "id" and t in ("changes", "journal"))]
+            c.execute(f"INSERT OR {how} INTO {t} ({', '.join(cols)}) SELECT {', '.join('?' if n == 'hood' else n for n in cols)} "
+                      f"FROM {t} WHERE hood=?" + (" AND stamp>?" if since is not None else ""), (dst, src) + ((since,) if since is not None else ()))
+
+    def _copy(self, c, src, dst):
+        self._drop(c, dst)
+        self._add(c, src, dst)
+        cols = [r["name"] for r in c.execute("PRAGMA table_info(hoods)")]
+        c.execute(f"INSERT INTO hoods ({', '.join(cols)}) SELECT {', '.join('?' if n == 'id' else n for n in cols)} FROM hoods WHERE id=?", (dst, src))
+        self.store._settings_move(src, dst, copy=True)
+
+    # ---------- joining
+    def _join(self, old, new, by_itself):
+        rec = {"id": int(time.time() * 1000), "at": time.time(), "old": old["id"], "label": old["label"], "from": old["path"], "to": new["path"],
+               "by_itself": by_itself, "told": not by_itself}   # (the player who said yes knows: Undo is in Settings)
+        o, n = old["id"], new["id"]
+        had, mine = self._hoods(o), self._hoods(n)
+        names = {f.upper(): f for f in had}
+        kept = self._kept()
+        rec["backups"] = {f: self._backup_names(f"{o}~{f}") for f in had}
+        store = self.store
+        with store.lock, store.conn as c:
+            for r in [r for r in kept["joined"] if r["old"] in (o, n)]:   # only the last move of a game folder can be undone
+                self._forget(c, r)
+                kept["joined"].remove(r)
+            rec["new"] = dict(c.execute("SELECT * FROM instances WHERE id=?", (n,)).fetchone())
+            for f in had:
+                self._copy(c, f"{o}~{f}", f"was~{rec['id']}~{f}")
+            for f in mine:
+                parked, key = f"moved~{rec['id']}~{f}", f"{o}~{names.get(f.upper(), f)}"
+                self._move(c, f"{n}~{f}", parked)
+                if f.upper() in names:   # what was typed and played in the new place since joins what was there
+                    self._add(c, parked, key, ("notes", "goals"))
+                    self._add(c, parked, key, ("journal", "challenges", "pictures"), "IGNORE")
+                    self._add(c, parked, key, SINCE_TABLES, "IGNORE", since=had[names[f.upper()]]["stamp"] or 0)
+                elif not by_itself:
+                    self._copy(c, parked, key)
+            for k in ("bridge_notes", "events_seen"):   # notes typed in the game are taken once
+                c.execute("UPDATE OR REPLACE settings SET key=? WHERE key=?", (f"{k}:{o}", f"{k}:{n}"))
+            c.execute("DELETE FROM instances WHERE id=?", (n,))
+            c.execute("UPDATE instances SET path=? WHERE id=?", (new["path"], o))
+            rec["hoods"] = {f: self._print(f"{o}~{f}") for f in self._hoods(o)}
+            rec["made"] = self._made(o)
+            kept["joined"].append(rec)
+            c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (SETTING, json.dumps(kept)))
+        self._downloads(o, old["path"], new["path"])
+        for f in mine:
+            self._bring_backups(f"{n}~{f}", f"{o}~{names.get(f.upper(), f)}")
+        self._links(n, o)
+        self._changed()
+        log.info("The saves of %s moved from %s to %s: %s", old["label"], old["path"], new["path"],
+                 "followed by itself (same save times)" if by_itself else "joined on the player's answer")
+
+    def _backup_names(self, key):
+        try:
+            return sorted(os.listdir(savebackup.folder_for(self.data_dir, key)))
+        except OSError:
+            return []
+
+    def _bring_backups(self, src, dst, but=()):
+        """Backups follow their neighbourhood, one rename each; never over another."""
+        a, b = (savebackup.folder_for(self.data_dir, k) for k in (src, dst))
+        for name in self._backup_names(src):
+            if name in but or os.path.exists(os.path.join(b, name)):
+                continue
+            try:
+                os.makedirs(b, exist_ok=True)
+                os.rename(os.path.join(a, name), os.path.join(b, name))
+            except OSError as e:
+                log.warning("Couldn't move the backup %s: %s", name, e)
+
+    def _downloads(self, inst, was, now):
+        """Custom content put aside remembers the Downloads folder it came from: that moved too."""
+        ch = modchanges.Changes(self.data_dir)
+        folder = ch._open_dir(inst)
+        try:
+            state = ch._state(folder) if folder else None
+            if state and os.path.normcase(state["downloads"]).startswith(os.path.normcase(was) + os.sep):
+                state["downloads"] = now + state["downloads"][len(was):]
+                ch._save(folder, state)
+        except (OSError, ValueError, KeyError) as e:
+            log.warning("Couldn't note the new Downloads folder for the files put aside: %s", e)
+
+    def _links(self, src, dst):
+        """Where custom content came from: the new entry's links join the old one's."""
+        path = os.path.join(self.data_dir, ccsources.FILE_NAME)
+        try:
+            data = safefile.read_list(path, {}, "the list of where custom content came from")
+            extra = data.get(f"game-{src}")
+            if extra:
+                data[f"game-{dst}"] = {**data.get(f"game-{dst}", {}), **extra}
+                safefile.write_json(path, data, indent=1)
+        except (OSError, ValueError) as e:
+            log.warning("Couldn't join the list of where custom content came from: %s", e)
+
+    def _changed(self):
+        for name in ("_paths_seen", "_codes", "_events_hoods"):
+            self.w.__dict__.pop(name, None)
+        self._sig = None
+        notices.notify(notices.GAME_FOLDER, why="moved saves")
+
+    # ---------- the page's side
+    def state(self):
+        """For the page: the question, the moves that can still be undone, and the pairs kept apart."""
+        return {"ask": self.asking, "apart": self.apart,
+                "joined": [{**{k: r[k] for k in ("id", "at", "old", "label", "from", "to", "by_itself", "told")}, "until": r["at"] + KEEP_DAYS * 86400}
+                           for r in self._kept()["joined"]]}
+
+    def answer(self, action, body):
+        """What the player pressed. Raises ValueError with the reason when it can't be done."""
+        if action == "seen":
+            with self.w.scan_lock:
+                kept = self._kept()
+                for r in kept["joined"]:
+                    r["told"] = r["told"] or r["id"] == body.get("id")
+                self._keep(kept)
+            return
+        doing = "undo it" if action == "undo" else "join them" if action == "yes" else "save that"
+        if not self.w.scan_lock.acquire(timeout=60):
+            raise ValueError(f"Couldn't {doing}: the tracker is still reading your saves. Try again in a minute.")
+        try:
+            if action == "undo":
+                self._busy(doing)
+                self._undo(next((r for r in self._kept()["joined"] if r["id"] == body.get("id")), None))
+                return
+            q = next((q for q in [self.asking, *self.apart] if q and q["old"] == body.get("old") and q["new"] == body.get("new")), None)
+            insts = {i["id"]: i for i in self.store.instances()}
+            old, new = insts.get(body.get("old")), insts.get(body.get("new"))
+            if not q or not old or not new or old["available"] or not new["available"]:
+                raise ValueError(f"Couldn't {doing}: the folders have changed since. Look again in Settings, under Game folders.")
+            if action == "no":
+                kept = self._kept()
+                kept["no"].append([old["id"], os.path.normcase(new["path"])])
+                self._keep(kept)
+            else:
+                self._busy(doing)
+                if self._made(new["id"]):
+                    raise ValueError("Couldn't join them: versions have been made or custom content put aside in the new folder, and those can't be joined. "
+                                     "Undo or delete them first, then try again.")
+                self._join(old, new, by_itself=False)
+            self._sig = None
+            self.asking = None
+            self._look()
+        finally:
+            self.w.scan_lock.release()
+
+    def _busy(self, doing):
+        if not self._quiet():
+            raise ValueError(f"Couldn't {doing}: the tracker is busy with a backup or a version. Try again in a minute.")
+
+    def _undo(self, rec):
+        """Both entries as they were. Whatever was read or typed since goes with the new place."""
+        if not rec:
+            raise ValueError("Couldn't undo it: that move is no longer kept.")
+        o, n = rec["old"], rec["new"]["id"]
+        if self._made(o) != rec["made"]:
+            raise ValueError("Couldn't undo it: versions or custom content have been changed since. Undo those first, then try again.")
+        back = next((i for i in self.store.instances() if os.path.normcase(i["path"]) == os.path.normcase(rec["from"])), None)
+        if back and (self._any(OWNER_TABLES, back["id"]) or self._made(back["id"])):
+            raise ValueError("Couldn't undo it: the old folder is back, with notes of its own since.")
+        kept = self._kept()
+        kept["joined"] = [r for r in kept["joined"] if r["id"] != rec["id"]]
+        kept["no"].append([o, os.path.normcase(rec["to"])])
+        now, files = self._hoods(o), _hoods_in(rec["to"])
+        store = self.store
+        with store.lock, store.conn as c:
+            if back:
+                for f in self._hoods(back["id"]):
+                    self._drop(c, f"{back['id']}~{f}")
+                c.execute("DELETE FROM instances WHERE id=?", (back["id"],))
+            for f in now:
+                if not self._as_joined(rec, f, files.get(f.upper())):   # played or typed in since
+                    self._drop(c, f"moved~{rec['id']}~{f}")
+                    self._move(c, f"{o}~{f}", f"{n}~{f}")
+                else:
+                    self._drop(c, f"{o}~{f}")
+            for kind, inst in (("was", o), ("moved", n)):
+                a = f"{kind}~{rec['id']}~"
+                for r in c.execute("SELECT id FROM hoods WHERE substr(id,1,?)=?", (len(a), a)).fetchall():
+                    self._move(c, r["id"], f"{inst}~{r['id'][len(a):]}")
+            c.execute("UPDATE instances SET path=? WHERE id=?", (rec["from"], o))
+            row = rec["new"]
+            c.execute(f"INSERT INTO instances ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
+            c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (SETTING, json.dumps(kept)))
+        self._downloads(o, rec["to"], rec["from"])
+        for f in now:
+            self._bring_backups(f"{o}~{f}", f"{n}~{f}", but=rec["backups"].get(f, ()))
+        self._changed()
+        log.info("Undone: %s is kept apart from %s again", rec["from"], rec["to"])
+
+    def _as_joined(self, rec, f, path):
+        """Nothing played or typed since the join. By the files: a copied folder's new date is read as a save."""
+        was, now = rec["hoods"].get(f), self._print(f"{rec['old']}~{f}")
+        if not was or was[1] != now[1]:
+            return False
+        if was[0] == now[0]:
+            return True
+        keys = [f"was~{rec['id']}~{f}"] + [r["id"] for r in self._rows("SELECT id FROM hoods WHERE id=? COLLATE NOCASE", f"moved~{rec['id']}~{f}")]
+        return bool(path) and any(same_save(path, h["stamp"], self._newest(k)) for k in keys for h in self._rows("SELECT stamp FROM hoods WHERE id=?", k))
+
+    def _forget(self, c, rec):
+        for kind in ("was", "moved"):
+            a = f"{kind}~{rec['id']}~"
+            for h in c.execute("SELECT id FROM hoods WHERE substr(id,1,?)=?", (len(a), a)).fetchall():
+                self._drop(c, h["id"])
+
+    def _prune(self, now):
+        """After KEEP_DAYS the kept copies go, and with them the Undo."""
+        kept = self._kept()
+        gone = [r for r in kept["joined"] if now - r["at"] > KEEP_DAYS * 86400]
+        if not gone:
+            return
+        kept["joined"] = [r for r in kept["joined"] if r not in gone]
+        with self.store.lock, self.store.conn as c:
+            for r in gone:
+                self._forget(c, r)
+            c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (SETTING, json.dumps(kept)))

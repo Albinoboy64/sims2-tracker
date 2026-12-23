@@ -180,6 +180,12 @@ whose name says it's a backup (say `TS2UC_backup_20261202`) is listed as "(a
 copy)" and hidden, so its neighbourhoods don't show up twice; show it from the
 game folder menu if you want it.
 
+If your saves move (another drive, a new Documents folder, a new PC), the tracker looks
+for them. When every neighbourhood's save time matches, it carries on by itself with your
+notes, rotation, history and backups, and says so. When it can't be sure (you've played
+since, say, or the old drive is unplugged) it asks **Have your saves moved?** Either can be
+undone for two weeks in **Settings → Game folders & packs**.
+
 Saves that OneDrive keeps online only (a cloud icon in File Explorer) can't be
 read until they're on the PC. The tracker says so on the neighbourhood and on
 its game folder in Settings, instead of treating it as a damaged save. Choose

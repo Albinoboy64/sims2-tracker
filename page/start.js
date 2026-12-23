@@ -451,7 +451,7 @@ async function pollHoods() {   // pick up neighbourhoods and game folders that a
     if (seen !== null && seen === hoodsSeen && hoods.length && Date.now() - hoodsAt < 60e3) return;
     const res = await api("/api/hoods");
     hoodsSeen = seen; hoodsAt = Date.now();
-    showSpace(res.space); packsInstalled = res.packs || packsInstalled;
+    showSpace(res.space); showMoved(res.moved); packsInstalled = res.packs || packsInstalled;
     pendingEmpty(res);
     if (!hoods.length) return res.hoods.length ? await loadHoods() : showWelcome(res.progress);   // await: a failure stays in here (PG9)
     const sig = (h, i, so) => h.map(x => x.id + x.status + x.name + x.has_image + x.version + "/" + x.backups + "/" + x.stored).join("|") + i.map(x => x.id + x.label + x.enabled + x.hidden + x.available).join("|")

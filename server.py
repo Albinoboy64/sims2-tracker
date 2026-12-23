@@ -44,6 +44,7 @@ import qr
 import rotimport
 import loadorder
 import modchanges
+import movedsaves
 import notices
 import pagefiles
 import phone
@@ -478,6 +479,7 @@ class Watcher(threading.Thread):
         self._backup_lock = threading.Lock()
         self._auto_lock = threading.Lock()
         self.compare_lock = threading.Lock()   # one backup check at a time (they share a folder)
+        self.moved = movedsaves.MovedSaves(self)   # (101) game folders that have moved
         self._auto_failed = {}     # hood key -> (save stamp, when) of the last failed automatic backup
         self.started = time.time()
         self._update_checked_this_run = False   # one update check at every start, so the page can tell the player
@@ -752,6 +754,8 @@ class Watcher(threading.Thread):
                 self._auto_failed[key] = (stamp, time.time())
                 log.info("Automatic backup of %s skipped: %s", key, msg)
 
+    stamp_of = staticmethod(hood_stamp)   # (for movedsaves.py, which can't import this module)
+
     def scan_once(self):
         with self.scan_lock:
             self._scan()
@@ -812,6 +816,7 @@ class Watcher(threading.Thread):
         return out
 
     def _scan(self):
+        self.moved.look()   # (101) before a moved folder's saves are read as new ones
         live = set()
         todo = []
         for key, folder, path in self._hood_dirs():
@@ -856,6 +861,7 @@ class Watcher(threading.Thread):
                 skipped = data.pop("skipped", 0)
                 self.unread[key] = data.pop("unread", None)
                 changes = self.store.ingest(data, unread=self.unread[key], skipped=skipped, visits=self._visits(key))
+                self.moved.note_read(key, path)
                 notices.notify(notices.SAVE, hood=key, stamp_on_disk=after, played=key in played)   # (phase 5.4) one per hood per settled save
                 if mains.get(key) is not None:
                     self._main_seen[key] = mains[key]
@@ -4720,7 +4726,7 @@ class Handler(BaseHTTPRequestHandler):
                     stored_only.append({"home": home, "instance": inst["id"], "folder": home.split("~", 1)[1], "name": name,
                                         "versions": n, "maxis": self.watcher.versions.is_maxis(inst["id"], home.split("~", 1)[1], name if name != home.split("~", 1)[1] else None)})
                 return self._send(200, {"hoods": hoods, "stored_only": stored_only, "instances": list(insts.values()),
-                                        "progress": self.watcher.progress, "space": self._drives(insts),
+                                        "moved": self.watcher.moved.state(), "progress": self.watcher.progress, "space": self._drives(insts),
                                         "packs": sorted({p for i in self._packs() for p in i["packs"]})})
             if path == "/api/health":
                 summary = {k: {"warn": sum(f["level"] == "warn" for f in v["findings"]),
@@ -5589,6 +5595,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True, "started": started})
             if path == "/api/games":
                 return self._games_action(body)
+            if path == "/api/movedsaves":   # (101) the question about moved saves answered, or a join undone
+                if body.get("action") not in ("yes", "no", "undo", "seen") or any(type(body[k]) is not int for k in ("old", "new", "id") if body.get(k) is not None):
+                    return self._send(400, {"error": "bad request"})
+                try:
+                    self.watcher.moved.answer(body["action"], body)
+                except ValueError as e:
+                    return self._send(409, {"error": str(e)})
+                if body["action"] != "seen":
+                    threading.Thread(target=self.watcher.scan_once, daemon=True).start()
+                return self._send(200, {"ok": True, "moved": self.watcher.moved.state()})
             if path == "/api/locations/add":
                 # Only Windows' own folder picker: a typed path (e.g. \\server\share) is never accepted here.
                 chosen = pick_folder() if body.get("dialog") else None

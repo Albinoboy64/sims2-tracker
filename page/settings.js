@@ -221,7 +221,7 @@ async function renderSettingsPanel() {
     + shown.map(i => `<div class="loc-row${i.enabled ? "" : " off"}" data-inst="${i.id}">
         <div class="loc-name"><label class="sr" for="ln-${i.id}">Name of this game folder</label><input class="name" id="ln-${i.id}" value="${esc(i.label)}" maxlength="80" data-inst-label="${i.id}" title="Click to rename"><span class="ic-slot" aria-hidden="true">${ic("edit")}</span></div>
         <div class="path">${esc(i.path)}<br>${(e => e ? esc(e) + " · " : "")(instances.find(x => x.id === i.id)?.edition)}${i.hood_count} neighbourhood${i.hood_count === 1 ? "" : "s"} · ${i.available ? "folder found" : "⚠ folder not found right now"} · ${i.source === "manual" ? "added by you" : "found automatically"}</div>
-        ${onlineOnlyHtml(st.online_only?.[i.id])}
+        ${onlineOnlyHtml(st.online_only?.[i.id])}${movedRowHtml(i)}
         <div class="btns"><label class="switch"><input type="checkbox" data-inst-watch="${i.id}" ${i.enabled ? "checked" : ""}> Watch for new saves</label>
         <span class="spacer"></span>${i.available ? `<button class="btn small" data-inst-open="${i.id}">Open folder</button>` : ""}
         <button class="btn small" data-inst-hide="${i.id}" title="Hide this folder from the tracker. Nothing is deleted.">Hide…</button></div></div>`).join("")

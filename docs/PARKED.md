@@ -18,6 +18,7 @@ Everything up to 8.52 (23 Dec 2026) is out. Waiting for the next one:
 - Townies past the first 64 are counted with their group, and one odd album no longer stops Storytelling pictures being kept.
 - A Sim's page keeps selected text when the game saves, and a business's loss reads −§509.
 - Make for the game: a strongly coloured skin tone is no longer stronger on elders.
+- Moved your saves, Documents or PC? The tracker finds the folder and carries on with your notes, rotation, history and backups. It asks when it can't be sure, and either way can be undone for two weeks.
 - The tracker closes as it should when it was asked to during a long first reading.
 
 ## Tested on the Legacy copy, 22 Dec 2026, fourth and fifth sittings (out in 8.47)

@@ -282,7 +282,7 @@ const newestIn = loc => {
 async function loadHoods() {
   const res = await api("/api/hoods");
   hoods = res.hoods; storedOnly = res.stored_only || []; instances = res.instances.filter(i => !i.hidden);
-  showSpace(res.space); packsInstalled = res.packs || packsInstalled;
+  showSpace(res.space); showMoved(res.moved); packsInstalled = res.packs || packsInstalled;
   if (!hoods.length) return showWelcome(res.progress);
   if (pendingLoc && hoodsIn(pendingLoc).length) {   // a folder just added: show it as soon as it has neighbourhoods
     const n = hoodsIn(pendingLoc).length, inst = instances.find(i => i.id === pendingLoc);

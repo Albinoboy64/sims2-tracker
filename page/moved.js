@@ -1,0 +1,45 @@
+/* ================= saves that have moved (101) ================= */
+// movedsaves.py finds a game folder that has moved. Here: the notice when it was followed, the question when it can't be
+// sure, and both again under Settings, Game folders.
+let MOVED = null, movedBusy = false;
+function showMoved(m) {
+  if (m) MOVED = m;
+  const box = $("#movedNote");
+  if (!box || movedBusy) return;
+  const ask = MOVED?.ask, done = (MOVED?.joined || []).filter(j => !j.told).at(-1);
+  if (!ask && !done) { box.hidden = true; box.innerHTML = ""; box.dataset.now = ""; return; }
+  const now = ask ? `ask${ask.old}/${ask.new}` : "done" + done.id;
+  if (box.dataset.now === now) return;   // (the lists come every few seconds: a button being pressed stays put)
+  box.dataset.now = now;
+  box.innerHTML = `<span class="ic-slot" data-ic="info" aria-hidden="true"></span>` + (ask
+    ? `<span><b>Have your saves moved?</b> ${esc(ask.label)} was in ${esc(ask.from)}, which isn't there now, and the same neighbourhoods are in ${esc(ask.to)}. `
+      + `Carry on with the notes, history and backups the tracker has for them?</span>`
+      + `<button class="btn small primary" type="button" data-moved="yes" data-old="${ask.old}" data-new="${ask.new}">Yes, they're the same</button>`
+      + `<button class="btn small" type="button" data-moved="no" data-old="${ask.old}" data-new="${ask.new}">No, keep them apart</button>`
+    : `<span><b>Your saves have moved,</b> so the tracker now follows them in ${esc(done.to)}. Your notes, rotation, history and backups came with them.</span>`
+      + `<button class="btn small" type="button" data-moved="undo" data-id="${done.id}">Undo</button>`
+      + `<button class="btn small" type="button" data-moved="seen" data-id="${done.id}">OK</button>`);
+  drawIcons(box); box.hidden = false;
+}
+function movedRowHtml(i) {   // a game folder's row in Settings
+  const j = (MOVED?.joined || []).filter(x => x.old === i.id).at(-1), a = (MOVED?.apart || []).find(x => x.old === i.id);
+  return (j ? `<p class="hint">Followed from ${esc(j.from)} on ${esc(when(j.at))}. <button class="btn link small" type="button" data-moved="undo" data-id="${j.id}">Undo</button> (until ${esc(when(j.until))})</p>` : "")
+    + (a ? `<p class="hint">Kept apart from ${esc(a.to)}. <button class="btn link small" type="button" data-moved="yes" data-old="${a.old}" data-new="${a.new}">They're the same saves after all</button></p>` : "");
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest?.("[data-moved]");
+  if (!b || movedBusy) return;
+  const action = b.dataset.moved, num = k => b.dataset[k] ? +b.dataset[k] : undefined;
+  movedBusy = true; b.disabled = true;
+  try {
+    const got = await api("/api/movedsaves", {action, old: num("old"), new: num("new"), id: num("id")});
+    movedBusy = false;
+    $("#movedNote").dataset.now = "";
+    showMoved(got.moved);
+    if (action === "seen") return;
+    toast({yes: "Joined: the tracker follows your saves in their new place", no: "Kept apart", undo: "Undone: the two folders are apart again"}[action]);
+    await loadHoods();
+    if (panel?.kind === "settings") renderPanel();
+  } catch (err) { toast(err.message, true); }
+  finally { movedBusy = false; b.disabled = false; }
+});

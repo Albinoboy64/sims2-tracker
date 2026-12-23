@@ -1,0 +1,318 @@
+"""A game folder that has moved (101): the tracker follows it when it's sure, asks when it isn't, and either can be
+undone. Real scans of made-up save folders in temporary places, through the watcher and the page's own requests."""
+import json
+import os
+import shutil
+import time
+import unittest
+import urllib.error
+import urllib.request
+from unittest import mock
+
+from helpers import TempCase, package  # first: it puts the tracker's folder on the path
+
+import modchanges
+import movedsaves
+import savebackup
+import server
+import sims2data
+import test_health
+import test_map
+
+
+class MovedBase(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.a, self.b = os.path.join(self.tmp, "Old", "The Sims 2"), os.path.join(self.tmp, "New", "The Sims 2")
+        for p in (mock.patch.object(sims2data, "life_stage", lambda d, ver: "Adult"),
+                  mock.patch.object(server, "SETTLE_SECONDS", 0)):
+            p.start()
+            self.addCleanup(p.stop)
+        self.save(self.a, "N011", [0x1001, 0x1002], time.time() - 9000)
+        self.save(self.a, "N012", [0x2001], time.time() - 8000)
+        self.httpd = self.start_server()
+        self.w = self.httpd.app.watcher
+        self.old = self.found(self.a)
+        self.note(self.old, "N011", "her first note")
+        self.backup(f"{self.old}~N011", "first.zip")
+
+    def save(self, game, code, sims, when):
+        folder = os.path.join(game, "Neighborhoods", code)
+        os.makedirs(os.path.join(folder, "Characters"), exist_ok=True)
+        path = os.path.join(folder, f"{code}_Neighborhood.package")
+        package(path, [(sims2data.T_FAMI, 0xFFFFFFFF, 5, test_health.fami(sims) + bytes(12), False)]
+                + [(sims2data.T_SDSC, 0xFFFFFFFF, k + 1, test_map.sdsc(g), False) for k, g in enumerate(sims)])
+        os.utime(path, (when, when))
+        os.utime(os.path.join(folder, "Characters"), (when - 50, when - 50))
+
+    def found(self, path):
+        inst, _ = self.store.add_instance(path)
+        self.w.scan_once()
+        return inst
+
+    def note(self, inst, folder, text, field="text"):
+        with self.store.lock, self.store.conn as c:
+            c.execute("INSERT OR REPLACE INTO notes VALUES (?,?,?,?)", (f"{inst}~{folder}", "sim:1", field, text))
+
+    def notes(self, inst, folder):
+        with self.store.lock:
+            return sorted(r["value"] for r in self.store.conn.execute("SELECT value FROM notes WHERE hood=?", (f"{inst}~{folder}",)))
+
+    def backup(self, key, name):
+        folder = savebackup.folder_for(self.data, key)
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, name), "w") as f:
+            f.write("zip")
+
+    def backups(self, inst, folder):
+        try:
+            return sorted(os.listdir(savebackup.folder_for(self.data, f"{inst}~{folder}")))
+        except OSError:
+            return []
+
+    def move(self, copied=False):
+        """As File Explorer: a move on one drive keeps every date, one to another drive gives folders new ones."""
+        os.makedirs(os.path.dirname(self.b), exist_ok=True)
+        if copied:
+            shutil.copytree(self.a, self.b, copy_function=shutil.copy2)
+            for code in os.listdir(os.path.join(self.b, "Neighborhoods")):
+                os.utime(os.path.join(self.b, "Neighborhoods", code, "Characters"), None)
+            shutil.rmtree(self.a)
+        else:
+            os.rename(self.a, self.b)
+
+    def ask(self, path, body=None):
+        r = urllib.request.Request(f"http://127.0.0.1:{self.httpd.server_address[1]}{path}", headers={"Content-Type": "application/json"},
+                                   data=None if body is None else json.dumps(body).encode())
+        try:
+            with urllib.request.urlopen(r, timeout=30) as got:
+                return json.load(got)
+        except urllib.error.HTTPError as e:
+            with e:
+                return {"status": e.code, **json.load(e)}
+
+    def paths(self):
+        return {i["id"]: i["path"] for i in self.store.instances() if i["path"].startswith((os.path.join(self.tmp, "Old"), os.path.join(self.tmp, "New"), os.path.join(self.tmp, "Third")))}
+
+    def keys(self):
+        return sorted(h["id"] for h in self.ask("/api/hoods")["hoods"])
+
+
+class Sure(MovedBase):
+    def test_the_notes_and_backups_come_along(self):
+        self.move()
+        self.found(self.b)
+        self.assertEqual(self.paths(), {self.old: self.b})
+        self.assertEqual(self.keys(), [f"{self.old}~N011", f"{self.old}~N012"])
+        self.assertEqual(self.notes(self.old, "N011"), ["her first note"])
+        self.assertEqual(self.backups(self.old, "N011"), ["first.zip"])
+        m = self.ask("/api/hoods")["moved"]
+        self.assertIsNone(m["ask"])
+        self.assertEqual([(j["to"], j["by_itself"], j["told"]) for j in m["joined"]], [(self.b, True, False)])
+
+    def test_a_move_to_another_drive_too(self):
+        self.move(copied=True)
+        self.found(self.b)
+        self.assertEqual(self.paths(), {self.old: self.b})
+        self.assertEqual(self.notes(self.old, "N011"), ["her first note"])
+
+    def test_another_drive_when_a_folder_was_the_newest(self):
+        """The Characters folder can be newer than every file (two of the owner's six are); a copy gives it a new date."""
+        for code in ("N011", "N012"):
+            os.utime(os.path.join(self.a, "Neighborhoods", code, "Characters"), (time.time() - 3000,) * 2)
+        self.w.scan_once()
+        self.move(copied=True)
+        self.found(self.b)
+        self.assertEqual(self.paths(), {self.old: self.b})
+
+    def test_a_missing_folder_is_looked_for_once_each_time_it_goes(self):
+        looked, searched = [], []
+        self.w.find_locations, self.w.start_deep_scan = lambda: looked.append(1), lambda: searched.append(1)
+        away = self.a + " away"
+        with mock.patch.object(movedsaves.threading, "current_thread", lambda: self.w):
+            for n in (1, 2):
+                self.w.moved.look()
+                os.rename(self.a, away)
+                self.w.moved.look()
+                self.w.moved.look()
+                self.assertEqual((len(looked), len(searched)), (n, n))
+                os.rename(away, self.a)
+
+    def test_saves_read_before_this_version_are_noted(self):
+        with self.store.lock, self.store.conn as c:
+            c.execute("DELETE FROM settings WHERE key LIKE 'hood:%:package_time'")
+        self.w.moved._pruned = 0
+        self.w.scan_once()
+        self.assertTrue(self.store.setting(f"hood:{self.old}~N011:package_time"))
+
+    def test_already_read_as_new_by_an_older_tracker(self):
+        self.move()
+        with mock.patch.object(movedsaves.MovedSaves, "look"):
+            new = self.found(self.b)
+        self.assertEqual(len(self.keys()), 4)
+        self.w.scan_once()
+        self.assertEqual(self.paths(), {self.old: self.b})
+        self.assertNotIn(f"{new}~N011", self.keys())
+
+    def test_undo_puts_them_apart_for_good(self):
+        self.move(copied=True)
+        new = self.found(self.b)
+        [j] = self.ask("/api/hoods")["moved"]["joined"]
+        self.w.scan_once()
+        got = self.ask("/api/movedsaves", {"action": "undo", "id": j["id"]})
+        self.assertTrue(got.get("ok"), got)
+        self.w.scan_once()
+        self.assertEqual(self.paths(), {self.old: self.a, new: self.b})
+        self.assertEqual(self.notes(self.old, "N011"), ["her first note"])
+        self.assertEqual(self.notes(new, "N011"), [])
+        self.assertEqual(self.backups(self.old, "N011"), ["first.zip"])
+        self.assertEqual(self.keys(), sorted(f"{i}~{f}" for i in (self.old, new) for f in ("N011", "N012")))
+        self.assertIsNone(self.ask("/api/hoods")["moved"]["ask"], "it isn't asked again")
+
+    def test_undo_keeps_what_came_since_with_the_new_folder(self):
+        self.move()
+        new = self.found(self.b)
+        self.note(self.old, "N011", "typed since", "more")
+        self.backup(f"{self.old}~N011", "since.zip")
+        self.save(self.b, "N012", [0x2001, 0x2002], time.time() - 100)
+        self.w.scan_once()
+        [j] = self.ask("/api/hoods")["moved"]["joined"]
+        self.ask("/api/movedsaves", {"action": "undo", "id": j["id"]})
+        self.assertEqual(self.notes(self.old, "N011"), ["her first note"])
+        self.assertEqual(self.notes(new, "N011"), ["her first note", "typed since"])
+        self.assertEqual((self.backups(self.old, "N011"), self.backups(new, "N011")), (["first.zip"], ["since.zip"]))
+        sims = lambda i: len(self.store.hood(f"{i}~N012")["sims"])   # noqa: E731
+        self.assertEqual((sims(self.old), sims(new)), (1, 2))
+
+    def test_custom_content_put_aside_goes_back_to_the_new_downloads(self):
+        os.makedirs(os.path.join(self.a, "Downloads"))
+        with open(os.path.join(self.a, "Downloads", "hair.package"), "w") as f:
+            f.write("hair")
+        ch = modchanges.Changes(self.data)
+        ch.put_aside(self.old, os.path.join(self.a, "Downloads"), ["hair.package"])
+        self.move()
+        self.found(self.b)
+        self.assertEqual(self.paths(), {self.old: self.b})
+        ch.undo(self.old)
+        self.assertTrue(os.path.isfile(os.path.join(self.b, "Downloads", "hair.package")))
+
+    def test_moved_twice_undoes_the_last(self):
+        self.move()
+        self.found(self.b)
+        c = os.path.join(self.tmp, "Third", "The Sims 2")
+        os.makedirs(os.path.dirname(c))
+        os.rename(self.b, c)
+        new = self.found(c)
+        [j] = self.ask("/api/hoods")["moved"]["joined"]
+        self.assertEqual((j["from"], j["to"]), (self.b, c))
+        with self.store.lock:
+            kept = [r["id"] for r in self.store.conn.execute("SELECT id FROM hoods WHERE id LIKE 'was~%'")]
+        self.assertEqual(len(kept), 2, "the first move's copies are gone")
+        self.assertTrue(self.ask("/api/movedsaves", {"action": "undo", "id": j["id"]})["ok"])
+        self.assertEqual(self.paths(), {self.old: self.b, new: c})
+        self.assertEqual(self.notes(self.old, "N011"), ["her first note"])
+
+    def test_the_kept_copies_go_in_the_end(self):
+        self.move()
+        self.found(self.b)
+        self.w.moved._prune(time.time() + 15 * 86400)
+        self.assertEqual(self.ask("/api/hoods")["moved"]["joined"], [])
+        with self.store.lock:
+            self.assertEqual([r["id"] for r in self.store.conn.execute("SELECT id FROM hoods ORDER BY id")],
+                             [f"{self.old}~N011", f"{self.old}~N012"])
+
+
+class Unsure(MovedBase):
+    def played_since(self):
+        self.move()
+        self.save(self.b, "N011", [0x1001, 0x1002, 0x1003], time.time() - 60)
+        new = self.found(self.b)
+        self.w.moved._sig = None
+        self.w.scan_once()
+        return new
+
+    def test_played_since_is_a_question(self):
+        new = self.played_since()
+        self.assertEqual(self.paths(), {self.old: self.a, new: self.b})
+        q = self.ask("/api/hoods")["moved"]["ask"]
+        self.assertEqual((q["old"], q["new"], q["from"], q["to"]), (self.old, new, self.a, self.b))
+
+    def test_yes_joins_what_was_typed_in_both(self):
+        new = self.played_since()
+        self.note(new, "N011", "typed in the new place", "more")
+        self.backup(f"{new}~N011", "later.zip")
+        got = self.ask("/api/movedsaves", {"action": "yes", "old": self.old, "new": new})
+        self.assertTrue(got.get("ok"), got)
+        self.w.scan_once()
+        self.assertEqual(self.paths(), {self.old: self.b})
+        self.assertEqual(self.notes(self.old, "N011"), ["her first note", "typed in the new place"])
+        self.assertEqual(self.backups(self.old, "N011"), ["first.zip", "later.zip"])
+        self.assertEqual(len(self.store.hood(f"{self.old}~N011")["sims"]), 3)
+        [j] = got["moved"]["joined"]
+        got = self.ask("/api/movedsaves", {"action": "undo", "id": j["id"]})   # and a wrong Yes undone
+        self.assertTrue(got.get("ok"), got)
+        self.assertEqual((self.notes(self.old, "N011"), self.notes(new, "N011")), (["her first note"], ["typed in the new place"]))
+        self.assertEqual((self.backups(self.old, "N011"), self.backups(new, "N011")), (["first.zip"], ["later.zip"]))
+        self.assertEqual(self.paths(), {self.old: self.a, new: self.b})
+
+    def test_no_is_remembered_and_can_be_changed_in_settings(self):
+        new = self.played_since()
+        self.assertTrue(self.ask("/api/movedsaves", {"action": "no", "old": self.old, "new": new})["ok"])
+        self.w.moved._sig = None
+        self.w.scan_once()
+        m = self.ask("/api/hoods")["moved"]
+        self.assertIsNone(m["ask"])
+        self.assertEqual([(q["old"], q["new"]) for q in m["apart"]], [(self.old, new)])
+        self.assertTrue(self.ask("/api/movedsaves", {"action": "yes", "old": self.old, "new": new})["ok"])
+        self.assertEqual(self.paths(), {self.old: self.b})
+
+    def test_a_drive_thats_unplugged_is_a_question(self):
+        self.move()
+        with mock.patch.object(movedsaves, "_drive_there", lambda p: False):
+            new = self.found(self.b)
+            self.w.moved._sig = None
+            self.w.scan_once()
+        self.assertEqual(self.paths(), {self.old: self.a, new: self.b})
+        self.assertEqual(self.ask("/api/hoods")["moved"]["ask"]["new"], new)
+
+    def test_two_places_are_a_question(self):
+        self.move()
+        c = os.path.join(self.tmp, "Third", "The Sims 2")
+        shutil.copytree(self.b, c, copy_function=shutil.copy2)
+        self.store.add_instance(c)
+        self.found(self.b)
+        self.w.moved._sig = None
+        self.w.scan_once()
+        self.assertEqual(len(self.paths()), 3)
+        self.assertIsNotNone(self.ask("/api/hoods")["moved"]["ask"])
+
+    def test_two_games_side_by_side_arent_a_move(self):
+        new = self.store.add_instance(self.b)[0]
+        self.save(self.b, "N011", [0x3001], time.time() - 5000)
+        with self.store.lock, self.store.conn as c:
+            c.execute("UPDATE instances SET found=? WHERE id=?", (time.time() - 9 * 86400, new))
+        self.w.scan_once()
+        shutil.rmtree(self.a)
+        self.w.scan_once()
+        m = self.ask("/api/hoods")["moved"]
+        self.assertEqual((m["ask"], m["apart"], m["joined"]), (None, [], []))
+
+    def test_an_untouched_pleasantview_says_nothing(self):
+        for d in ("N011", "N012"):
+            shutil.rmtree(os.path.join(self.a, "Neighborhoods", d))
+            self.store.delete_hood_data(f"{self.old}~{d}")
+        self.save(self.a, "N001", [0x1001], time.time() - 9000)
+        self.w.scan_once()
+        self.move()
+        new = self.found(self.b)
+        self.assertEqual(self.paths(), {self.old: self.a, new: self.b})
+
+    def test_a_wrong_request_changes_nothing(self):
+        new = self.played_since()
+        for body in ({"action": "yes", "old": self.old, "new": 999}, {"action": "undo", "id": 5}, {"action": "yes", "old": [1], "new": new}, {"action": "x"}):
+            self.assertIn(self.ask("/api/movedsaves", body)["status"], (400, 409))
+        self.assertEqual(self.paths(), {self.old: self.a, new: self.b})
+
+
+if __name__ == "__main__":
+    unittest.main()

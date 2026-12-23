@@ -194,7 +194,9 @@ How the save files are read, how the app is built and what was checked in the ga
   stages, set by the game's "Sub - Set Days in Previous Ages" (BHAV 0x1036) to the earlier stages' bar lengths (a
   toddler 2, child 5, teen 12, adult 26, elder 54); with the bar less the countdown
   that gives the whole age in Sim days, as the game's own age bar says it (23 Dec 2026, Legacy: an elder with 14 days
-  left "Is 54 days old", 55 the day after; the extra day each stage really lasts isn't counted, as 8.52 and earlier did). In the Legacy copies 1,874 of 2,364 Sims who age by days hold the
+  left "Is 54 days old", 55 the day after; the extra day each stage really lasts isn't counted, as 8.52 and earlier did).
+  Before that the game shows only the days left: the Ottomas on 23 Dec said 20 and 21 to elder, 7 to adult, 5 to teen and 3 to
+  child, each the countdown read here, and Dora "Is 60 days old". In the Legacy copies 1,874 of 2,364 Sims who age by days hold the
   game's sum; the rest (0 for many premade Sims, −100 to −190 for Strangetown's) show no age.
   Lifetime happiness (Free Time and later) is at 0x1BC (person data 216, 0 to
   30,000), the Aspiration Benefit Points it has unlocked at 0x1BE (the most reached, never
@@ -1102,3 +1104,21 @@ How the save files are read, how the app is built and what was checked in the ga
 - Step-by-step stairs (8.47): a full flight is 22 objects in ObjM 2: top, 14 steps, end (0.25 tiles and 0.1875 m apart), a landing above, an
   opening over each tile of steps, a landing below turned round; 22 of the shipped lots' flights are whole.
 - A saved Sim's AGED "fitness" is read and ignored by Create-a-Sim (8.47): three otherwise identical Sims at 0, 1 and 2 all loaded slim.
+
+## Saves that have moved (`movedsaves.py`, 8.53)
+
+Everything the tracker keeps is under `<game folder number>~<neighbourhood folder>`, so a moved game folder found under a
+new path used to be a new, empty entry. `MovedSaves.look()` runs at the start of each scan. When an entry's folder is gone,
+it's looked for once (the usual places, then every drive), and each other entry with a neighbourhood folder of the same
+name is compared.
+- **Sure:** every neighbourhood is there with the same save time; nothing typed, no version and nothing put aside in the
+  new entry; one candidate; the old drive still there. A copy to another drive keeps the files' times but gives folders
+  new ones, and `hood_stamp` can be a folder's time (two of six on the Legacy copy), so the newest package time is kept
+  too (`hood:<key>:package_time`). An untouched premade neighbourhood has the game's own times and says nothing alone.
+- **Asked:** anything less, once the new entry has been read and the names agree. Two entries that were both there for
+  more than a day are two games and never asked about. A No is kept (`moved_saves`), and Settings can join them later.
+- **Joining** keeps the old entry's number and gives it the new path. What was typed and played in the new entry is
+  added. Backups and the put-aside record follow.
+- **Undo** for 14 days, for the last move only: the old data is kept whole under `was~<id>~<folder>` and the new entry's
+  under `moved~<id>~<folder>`. Anything played or typed since goes with the new entry. Refused if versions or put-aside
+  files have changed since.

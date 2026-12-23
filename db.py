@@ -1739,7 +1739,7 @@ class Store:
                 "grew_before": self.grew_before(hood),
                 "rels": json.loads(rr["data"]) if rr else [], "lots": json.loads(lr["data"]) if lr else [],
                 "about": info.get("about", ""), "saved_by": info.get("saved_by"),
-                "pictures": pics, "prefs": {k: v for k, v in prefs.items() if k not in ("past_told", "map_read", "offscreen_seen", "restored", "time_mods", "unplayed_saves", "copy_plays")},   # tracker-only flags stay here
+                "pictures": pics, "prefs": {k: v for k, v in prefs.items() if k not in ("past_told", "map_read", "offscreen_seen", "restored", "time_mods", "unplayed_saves", "copy_plays", "package_time")},   # tracker-only flags stay here
                 "offscreen_seen": prefs.get("offscreen_seen"),   # when something besides the player was first seen changing it
                 "time_mods_seen": prefs.get("time_mods") or {},   # known time mods seen in its saves (knownmods.py)
                 "rotation": self._safe(self.rotation, hood, [s for s in sims if not s.get("species")], notes)}

@@ -1896,6 +1896,21 @@
       await closeAll();
     });
 
+    await check("saves that have moved: the notice, the question and their row in Settings (101)", async () => {
+      const was = MOVED, box = q("#movedNote"), j = {id: 5, old: 1, from: "C:\\Old", to: "D:\\New", at: 1.79e9, until: 1.8e9, by_itself: true, told: false};
+      try {
+        showMoved({ask: null, apart: [], joined: [j]});
+        ok(!box.hidden && box.textContent.includes("Your saves have moved, so the tracker now follows them in D:\\New."), "the notice");
+        eq([...box.querySelectorAll("button")].map(b => b.textContent).join("|"), "Undo|OK", "its buttons");
+        showMoved({ask: {old: 1, new: 2, label: "<b>Game", from: "C:\\Old", to: "D:\\New"}, apart: [], joined: [j]});
+        ok(box.textContent.includes("Have your saves moved? <b>Game was in C:\\Old, which isn't there now"), "the question first, its name as text");
+        eq([...box.querySelectorAll("button")].map(b => b.textContent).join("|"), "Yes, they're the same|No, keep them apart", "the answers");
+        showMoved({ask: null, apart: [{old: 1, new: 2, to: "D:\\New"}], joined: [{...j, told: true}]});
+        ok(box.hidden, "nothing left to say");
+        ok(/Followed from C:.*Undo.*Kept apart from D:/.test(movedRowHtml({id: 1})) && movedRowHtml({id: 9}) === "", "the row in Settings");
+      } finally { showMoved(was || {ask: null, apart: [], joined: []}); }
+    });
+
     await check("7.44: the household being played is highlighted in the table", async () => {
       await closeAll();
       const f = data.families.find(x => x.household && x.lot && x.members.length), was = liveNow;
