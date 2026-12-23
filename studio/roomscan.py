@@ -37,7 +37,7 @@ class Bad(ValueError):
 
 
 def _num(v):
-    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or abs(v) > 1e15 or not math.isfinite(v):   # (isfinite can't take a number hundreds of digits long)
         raise Bad("the scan's numbers aren't ones the Lot maker can read")
     return float(v)
 
@@ -164,6 +164,8 @@ def _storey(on, ends_of, turn, scale):
     for o, s0, s1, c in segs:
         for k in range(s0, s1):
             units.add((k, c, "h") if o == "h" else (c, k, "v"))
+    if len(units) * (len(on["openings"]) + len(on["doors"]) + len(on["windows"])) > 3_000_000:   # (audit of 8.47: 20 s of work)
+        raise Bad("the scan has more walls and doors than a house has")
     if not units:
         return None
 

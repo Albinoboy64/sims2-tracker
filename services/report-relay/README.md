@@ -65,6 +65,10 @@ right-click the folder, then **Open in Terminal**). Then:
 5. `npx wrangler secret put GITHUB_TOKEN`, and paste the token from step 2.
 6. `npx wrangler deploy`. At the end it prints the relay's address, something like
    `https://sims2-tracker-reports.yourname.workers.dev`. That's the address the tracker needs.
+7. On Cloudflare's site, open the Worker's domain, then **Security**, **Rate limiting rules**, if your plan shows it for
+   the address, and add a rule for `/report` of 10 requests a minute from one address. The relay has daily limits of its
+   own (5 from one tracker, 10 from one connection, 200 in all) and refuses every report without the LIMITS store; the
+   rule only stops a flood reaching it.
 
 ### 5. Checking it works
 

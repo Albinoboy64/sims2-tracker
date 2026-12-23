@@ -352,6 +352,9 @@ def _lot_build(h, sc, body, doing, for_game=False):
             for x in stairs:   # (8.44: the floor above is left open over the steps, as the game leaves it)
                 for at in lotthings.stair_spots(x[1], x[2], x[3], offered[x[0]]["stairs"])["hole"]:
                     floors.pop(at + (x[4] + 1,), None)
+            uses = {n for n, on in (("MADE_COVERINGS_ON_LOTS", mine), ("LEVEL_GROUND_IN_GAME", uneven), ("MADE_THINGS_ON_LOTS", mine_too),
+                                    ("NEWEST_THINGS_IN_GAME", base_parts is not parts), ("STAIRS_IN_GAME", stairs),
+                                    ("BUILT_STAIRS_IN_GAME", any(offered[x[0]]["stairs"] == "built" for x in stairs))) if on}
             base, steps, sets = plan.get("foundation"), plan.get("steps", []), []
             if base is not None and for_game and not FOUNDATIONS_IN_GAME:
                 return {"error": "Couldn't %s: houses on a foundation go in the game only after they've been tested in it." % doing}
@@ -408,6 +411,7 @@ def _lot_build(h, sc, body, doing, for_game=False):
                 _lot_worth(lot, cov, walls, floors, base, sums)
             if MODEL_IN_GAME or not for_game:
                 lot = _lot_with_model(h, lot, [x[:4] + [level_of(x)] for x in plan.get("things", [])], offered)
+            lot["uses"] = uses
             return lot, parts, made
         if not any(r["guid"] == room["wall"] for r in cov["walls"]) or not any(r["guid"] == room["floor"] for r in cov["floors"]):
             return {"error": "Couldn't %s: that wall or floor isn't in your game's catalogue." % doing}
@@ -685,7 +689,7 @@ def lots_put(h, sc, body):
         return got
     lot, parts, made = got
     try:
-        rec = made.save(None, dbpf_write.package_bytes(lot["resources"]), parts, what=lot["name"], place="lotcatalog", kind="lot")
+        rec = made.save(None, dbpf_write.package_bytes(lot["resources"]), parts, what=lot["name"], place="lotcatalog", kind="lot", uses=_lot_uses(room, lot))
     except dbpf_write.Refused as e:
         return {"error": str(e)}
     return {"ok": True, "file": rec["file"]}
@@ -746,7 +750,7 @@ def lots_family(h, sc, body):
             if r.get("error"):
                 return back("%s (%s)." % (r["error"].rstrip("."), known[s["id"]]["name"]))
             put.append((r["file"], r.get("details")))
-        rec = made.save(None, dbpf_write.package_bytes(lot["resources"]), parts, what=lot["name"], place="lotcatalog", kind="lot")
+        rec = made.save(None, dbpf_write.package_bytes(lot["resources"]), parts, what=lot["name"], place="lotcatalog", kind="lot", uses=_lot_uses(room, lot))
     except dbpf_write.Refused as e:
         return back(str(e))
     except BaseException:   # (anything unexpected: nothing stays in half done)
@@ -782,7 +786,7 @@ def lots_sims2pack(h, sc, body):
     files are; nothing goes in the game. Switched off with Put in the lot bin, since another player's game would take
     what this one hasn't been seen to."""
     import sims2pack
-    from studio import dbpf_write
+    from studio import cc_check, dbpf_write
     room = _lot_ask(body)[5]
     held = _lot_held(room)
     if held:
@@ -792,6 +796,13 @@ def lots_sims2pack(h, sc, body):
     if isinstance(got, dict):
         return got
     lot = got[0]
+    # (audit of 8.47, item 30) held to what Put in the lot bin is: the lot check, then the gate. The player who installs it
+    # has no tracker to check it or take it out again
+    raw = dbpf_write.package_bytes(lot["resources"])
+    rep = cc_check.check_lot(raw, got[1])
+    wrong = rep.problems[:1] if not rep.ok else dbpf_write.gate_problems(raw, rep, lot=True)[:1]
+    if wrong:
+        return {"error": "Couldn't make the Sims2Pack: %s." % wrong[0].rstrip(".")}
     name = (re.sub(r'[\\/:*?"<>|\x00-\x1f\x7f]', "", lot["name"]).strip(" .")[:80] or "My lot") + ".Sims2Pack"
     out_dir, _ = _share_dirs(sc)
     _tidy_outgoing(out_dir)
@@ -799,12 +810,15 @@ def lots_sims2pack(h, sc, body):
     folder = os.path.join(out_dir, token)
     os.makedirs(folder)
     try:
-        pack = sims2pack.Pack("Lot", [sims2pack.PackedFile(LOT_PACK_FILE, "Lot", dbpf_write.package_bytes(lot["resources"]))]
+        pack = sims2pack.Pack("Lot", [sims2pack.PackedFile(LOT_PACK_FILE, "Lot", raw)]
                               + _lot_pack_files(got[2], lot.get("made_files") or ()))
         sims2pack.write(os.path.join(folder, name), pack)
     except (ValueError, OSError, Bad) as e:
         shutil.rmtree(folder, ignore_errors=True)
         return {"error": "Couldn't make the Sims2Pack: %s." % e}
+    except dbpf_write.Refused as e:   # (the record of what's been made couldn't be read)
+        shutil.rmtree(folder, ignore_errors=True)
+        return {"error": str(e)}
     return {"token": token, "name": name, "size": os.path.getsize(os.path.join(folder, name))}
 
 
@@ -820,11 +834,15 @@ MADE_PACK_MOST = 50
 
 
 def _made_switched_on(rec):
-    """Whether a made record's kind is switched on for the player's own game, so it may go to another player's in a
-    Sims2Pack too (a friend's game takes it with no tracker to check or undo it). Saved Sims are always on; what they
-    wear that's still off is never written into them."""
+    """Whether a made record's kind is switched on for the player's own game, so Put it back may save it again, and it may
+    go to another player's in a Sims2Pack too (a friend's game takes it with no tracker to check or undo it). Saved Sims
+    and songs are always on; what a Sim wears that's still off is never written into them."""
     kind = rec.get("kind")
-    if rec.get("place") == "savedsims":
+    if rec.get("place") in ("savedsims", "music"):
+        return True
+    if not all(globals().get(n) is True for n in (rec.get("uses") or (LOT_SWITCHES if rec.get("place") == "lotcatalog" else ()))):
+        return False
+    if rec.get("place") == "lotcatalog":
         return True
     if kind == "makeup" and str(rec.get("what") or "").startswith("the face details"):
         return DETAILS_IN_GAME and MAKEUP_IN_GAME

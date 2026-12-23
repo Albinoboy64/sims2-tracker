@@ -741,7 +741,7 @@ function madeUndoneToast(r, hood, it) {   // (it: {file, place, station})
 }
 async function madePutBack(hood, it) {
   try {
-    const r = await api("/api/studio/made/putback", {hood, file: it.file, ...(it.place ? {place: it.place} : {}), ...(it.station ? {station: it.station} : {})});
+    const r = await api("/api/studio/made/putback", {hood, file: it.file, ...(it.place ? {place: it.place} : {}), ...(it.station ? {station: it.station} : {}), ...(it.sha ? {sha: it.sha} : {})});
     if (r?.error) throw new Error(r.error);
     toast(it.place === "lotcatalog" ? `${r.what || "The lot"} is back in the lot bin` : `Put back as “${r.file.replace(/\.(package|mp3|wav)$/i, "")}”`);
     return true;

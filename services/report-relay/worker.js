@@ -3,13 +3,15 @@
 // docs/report-format.md; set-up is in this folder's README.md.
 //
 // Routes: POST /report and GET /health. Secrets from the Worker's environment: GITHUB_TOKEN and REPO
-// ("owner/name"). Optional KV binding LIMITS for the five-a-day limit.
+// ("owner/name"). KV binding LIMITS for the daily limits; without it every report is refused.
 //
 // What a caller never gets back: the token, their own IP address, or GitHub's error text. Answers are always
 // {"ok": true, "id": "..."} or {"ok": false, "reason": "..."}.
 
 export const MAX_BODY = 64 * 1024;          // bytes
 export const DAILY_LIMIT = 5;               // reports per sender per UTC day
+export const IP_LIMIT = 10;                 // reports per connection per UTC day, whatever sender they say they are
+export const TOTAL_LIMIT = 200;             // reports for the whole service per UTC day
 export const FORMAT = 1;
 
 // Longest text kept per field, in characters. Longer text is cut, not refused.
@@ -324,26 +326,40 @@ export async function limitKey(clientId, ip, now) {
   return `limit:${day}:${await sha256Hex(`${clientId}|${ip}|${day}`)}`;
 }
 
+// The connection's own count (any sender) and the whole service's: a sender's id is whatever the caller says it is.
+export async function ipKey(ip, now) {
+  const day = now.toISOString().slice(0, 10);
+  return `limit:${day}:${await sha256Hex(`ip|${ip}|${day}`)}`;
+}
+
+export function totalKey(now) {
+  return `limit:${now.toISOString().slice(0, 10)}:all`;
+}
+
+// Without the store there'd be no limit at all, so reports are refused.
 async function usedToday(env, key) {
   if (!env.LIMITS) {
-    console.warn("No LIMITS binding, so the daily limit is skipped");
-    return 0;
+    console.error("No LIMITS binding, so reports are refused");
+    throw new Refusal(503, REASONS.notSetUp);
   }
   try {
     const n = Number.parseInt((await env.LIMITS.get(key)) || "0", 10);
     return Number.isFinite(n) && n > 0 ? n : 0;
   } catch (e) {
-    console.error(`The LIMITS store couldn't be read, so the daily limit is skipped: ${e && e.name}`);
-    return 0;
+    console.error(`The LIMITS store couldn't be read, so reports are refused: ${e && e.name}`);
+    throw new Refusal(503, REASONS.busy);
   }
 }
 
-async function countOne(env, key, used) {
-  if (!env.LIMITS) return;
+// Counted before the report is filed, so it counts even if two arrive together or the filing is slow; put back if it
+// wasn't filed.
+async function setCount(env, key, n) {
   try {
-    await env.LIMITS.put(key, String(used + 1), { expirationTtl: 2 * 24 * 60 * 60 });
+    await env.LIMITS.put(key, String(n), { expirationTtl: 2 * 24 * 60 * 60 });
+    return true;
   } catch (e) {
     console.error(`The LIMITS store couldn't be written: ${e && e.name}`);
+    return false;
   }
 }
 
@@ -361,15 +377,31 @@ async function report(request, env) {
 
   const now = new Date();
   const ip = request.headers.get("cf-connecting-ip") || "unknown";
-  const key = await limitKey(clean.client_id, ip, now);
-  const used = await usedToday(env, key);
-  if (used >= DAILY_LIMIT) {
-    return refuse(429, REASONS.limit, { "retry-after": String(secondsToMidnight(now)) });
+  const counts = [
+    [await limitKey(clean.client_id, ip, now), DAILY_LIMIT, 429, REASONS.limit],
+    [await ipKey(ip, now), IP_LIMIT, 429, REASONS.limit],
+    [totalKey(now), TOTAL_LIMIT, 503, REASONS.busy],
+  ];
+  const used = [];
+  for (const [key, most, status, reason] of counts) {
+    const n = await usedToday(env, key);
+    if (n >= most) {
+      if (status === 503) console.error("The whole service's daily limit is reached");
+      return refuse(status, reason, { "retry-after": String(secondsToMidnight(now)) });
+    }
+    used.push(n);
+  }
+  for (let i = 0; i < counts.length; i++) {
+    if (!(await setCount(env, counts[i][0], used[i] + 1))) throw new Refusal(503, REASONS.busy);
   }
 
   const reference = newReference();
-  await fileIssue(env, clean, reference);
-  await countOne(env, key, used);
+  try {
+    await fileIssue(env, clean, reference);
+  } catch (e) {
+    for (let i = 0; i < counts.length; i++) await setCount(env, counts[i][0], used[i]);
+    throw e;
+  }
   return json(200, { ok: true, id: reference });
 }
 

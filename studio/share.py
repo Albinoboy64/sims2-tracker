@@ -294,8 +294,14 @@ def open_shared(path, check=True):
         raise ShareError("the file couldn't be read") from None
     if head != b"PK\x03\x04":
         raise ShareError("it isn't a file shared from Sims 2 Tracker")
-    try:
+    try:   # (audit of 8.47, item 35) its list of parts is read whole on opening: a million of them took 400 MB to refuse
+        with open(path, "rb") as f:
+            end = zipfile._EndRecData(f)
+        if end and (end[zipfile._ECD_ENTRIES_TOTAL] > MAX_ENTRIES or end[zipfile._ECD_SIZE] > MAX_ENTRIES * 1024):
+            raise ShareError("the file holds more parts than a shared file can")
         z = zipfile.ZipFile(path)
+    except ShareError:
+        raise
     except (zipfile.BadZipFile, zipfile.LargeZipFile, OSError, ValueError, EOFError, NotImplementedError, OverflowError):
         raise ShareError("the file is damaged") from None
     except Exception:  # noqa: BLE001 - whatever an odd zip makes the library raise

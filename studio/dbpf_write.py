@@ -495,6 +495,22 @@ def _good_record(r):
             and (r.get("sha256_on_disk") is None or isinstance(r["sha256_on_disk"], str)))
 
 
+def gate_problems(raw, rep, lot=False, full_colour=False):
+    """The one gate's rules for what the tracker writes (gamegate.written_problems) on a package its checker has passed
+    (rep): what's wrong, in words, or []."""
+    import dbpf
+    import gamegate
+    try:
+        facts = gamegate.inspect_bytes(raw)
+        if lot:   # (8.44: a lot's distance model keeps each picture in one plain size, as the game's own do; the lot check
+            # has just held each to exactly that, lotmodel.strip)
+            model = {(r["type"], r["group"], r["instance"], r["instance2"]) for r in rep.resources if r.get("kind") == "MODEL"}
+            facts["textures"] = [t for t in facts["textures"] if t["key"] not in model]
+        return gamegate.written_problems(facts, full_colour)
+    except dbpf.Damaged as e:
+        return [f"it couldn't be read back as a package ({e})"]
+
+
 class MadeFolder:
     """Packages the tracker made for one game: written into `downloads`\\Sims 2 Tracker made, recorded in
     `data_dir`\\made\\manifest.json (with a backup of the one before), undone into `data_dir`\\made\\undone.
@@ -584,12 +600,13 @@ class MadeFolder:
         notices.notify(notices.MADE, record=path, game=os.path.dirname(self.downloads))
         notices.notify(notices.DOWNLOADS, folder=self.folder, why="made")
 
-    def save(self, file_name, raw, world, what="the item", place="downloads", tag=None, kind=None, full_colour=False):
+    def save(self, file_name, raw, world, what="the item", place="downloads", tag=None, kind=None, full_colour=False, uses=()):
         """Write a checked package as `file_name`.package. Returns its manifest record; raises Refused. What it
         wrote into Downloads is added to `world`, so a second package with the same IDs is refused. place
         "savedsims" (0.73b): a saved Sim, into the game's SavedSims folder. (phase 4c) It goes through the one gate's
         rules for written textures first (gamegate.written_problems: powers of two, every smaller size, DXT1 or DXT5,
-        nothing compressed past 16 MB); full_colour: the player chose full colour (32-bit), tested in the game."""
+        nothing compressed past 16 MB); full_colour: the player chose full colour (32-bit), tested in the game. uses: the
+        names of the in-game switches it was made with, kept in its record for Put it back to ask again."""
         doing = f"save {what}"
         if place not in ("downloads", "savedsims", "lotcatalog"):   # (songs go through save_song)
             raise Refused(f"Couldn't {doing}: the tracker only saves packages into Downloads, SavedSims or the lot bin.")
@@ -617,17 +634,7 @@ class MadeFolder:
             what = next((cc_check.WAITING_WHAT[t] for t in waiting if t in cc_check.WAITING_WHAT), None)
             raise Refused(f"Couldn't {doing}: " + (f"{what} goes into the game only after it's been tested in it." if what
                           else "face templates go into the game only after they've been tested in it."))
-        import dbpf
-        import gamegate   # (phase 4c: the one gate's rules for what the tracker writes)
-        try:
-            facts = gamegate.inspect_bytes(raw)
-            if lot:   # (8.44: a lot's distance model keeps each picture in one plain size, as the game's own do; the lot
-                # check has just held each to exactly that, lotmodel.strip)
-                model = {(r["type"], r["group"], r["instance"], r["instance2"]) for r in rep.resources if r.get("kind") == "MODEL"}
-                facts["textures"] = [t for t in facts["textures"] if t["key"] not in model]
-            gate = gamegate.written_problems(facts, full_colour)
-        except dbpf.Damaged as e:
-            gate = [f"it couldn't be read back as a package ({e})"]
+        gate = gate_problems(raw, rep, lot, full_colour)
         if gate:
             raise Refused(f"Couldn't {doing}: {_reason(gate[0])}")
         with self._locked(doing):
@@ -661,7 +668,7 @@ class MadeFolder:
                 rec = {"file": file_name + ".package", "sha256": digest, "size": len(raw), "made": round(time.time()),
                        "what": what, "state": "pending", **({"place": place} if place != "downloads" else {}),
                        **({"tag": tag} if isinstance(tag, str) and re.fullmatch(r"[0-9a-f]{16}", tag) else {}),
-                       **({"kind": kind} if kind in KINDS else {}),
+                       **({"kind": kind} if kind in KINDS else {}), **({"uses": sorted(uses)} if uses else {}),
                        "resources": [[r["type"], r["group"], r["instance"], r["instance2"]] for r in rep.resources],
                        "needs_downloads": [list(n) for n in rep.needs_downloads], "undone": None}
                 m["made"].append(rec)
@@ -694,6 +701,12 @@ class MadeFolder:
             if place == "downloads":
                 for k in rec["resources"]:
                     world.add_download(tuple(k), os.path.join(FOLDER, rec["file"]))
+                if hasattr(world, "wrote"):   # (audit of 8.47, item 34: so the kept world is brought up to date, not built again)
+                    try:
+                        st = os.stat(final)
+                        world.wrote.append((os.path.normcase(final), st.st_size, st.st_mtime_ns))
+                    except OSError:
+                        world.wrote.append((os.path.normcase(final), -1, -1))
             self._write_manifest(m, doing)
             if on_disk != digest:
                 raise Refused(f"Couldn't {doing}: the saved file doesn't match what was written. It's in “{label}”; Undo moves it out.")
@@ -831,9 +844,11 @@ class MadeFolder:
             self._write_manifest(m, "record the undo")
             return rec
 
-    def _undone_rec(self, m, file_name, place, station=None):
+    def _undone_rec(self, m, file_name, place, station=None, sha=None):
+        """The undone record of that name with a kept copy; sha says which when two share one (a lot takes the lot bin's
+        lowest free number, so the next one made after an Undo has the same name), else the newest."""
         return next((r for r in reversed(m["made"]) if r["file"] == file_name and r.get("place", "downloads") == place
-                     and (station is None or r.get("station") == station)
+                     and (station is None or r.get("station") == station) and (sha is None or r.get("sha256") == sha)
                      and isinstance(r.get("undone"), dict) and isinstance(r["undone"].get("kept"), str)
                      and not r["undone"].get("back")), None)
 
@@ -842,7 +857,7 @@ class MadeFolder:
         rec = self._undone_rec(self.manifest(), file_name, place, station) if isinstance(file_name, str) else None
         return rec is not None and os.path.isfile(os.path.join(self.home, rec["undone"]["kept"]))
 
-    def undone_bytes(self, file_name, place="downloads", station=None):
+    def undone_bytes(self, file_name, place="downloads", station=None, sha=None):
         """(8.37, item 27) Put it back: (a copy of the record, the bytes) of a file Undo moved into the data folder, for
         the caller to save again through save() (checked twice and against the game as if new). Raises Refused when
         there's no kept copy, or it has changed since. Nothing is moved or written here."""
@@ -850,7 +865,7 @@ class MadeFolder:
         if not isinstance(file_name, str) or not good(file_name) or place not in PLACES:
             raise Refused("Couldn't put it back: the tracker has no copy of it kept.")
         with self._locked("put it back"):
-            rec = self._undone_rec(self.manifest(), file_name, place, station)
+            rec = self._undone_rec(self.manifest(), file_name, place, station, sha)
             if rec is None:
                 raise Refused("Couldn't put it back: the tracker has no copy of it kept.")
             root = os.path.join(self.home, "undone")
@@ -866,11 +881,11 @@ class MadeFolder:
                 raise Refused("Couldn't put it back: its kept copy has changed since Undo, so it was left alone.")
             return dict(rec), raw
 
-    def note_put_back(self, file_name, new_file, place="downloads", station=None):
+    def note_put_back(self, file_name, new_file, place="downloads", station=None, sha=None):
         """(8.37) Note on the undone record that it was put back, as `new_file`, so it isn't offered again."""
         with self._locked("record putting it back"):
             m = self.manifest()
-            rec = self._undone_rec(m, file_name, place, station)
+            rec = self._undone_rec(m, file_name, place, station, sha)
             if rec is not None:
                 rec["undone"]["back"] = {"when": round(time.time()), "file": new_file}
                 self._write_manifest(m, "record putting it back")

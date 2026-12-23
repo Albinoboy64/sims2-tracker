@@ -79,6 +79,28 @@ def _plan_storeys(plan):
     return 1 + max(at, default=0)
 
 
+# (audit of 8.47, item 29) every switch a made lot may need. _lot_uses names the ones a lot needs, kept in its record, so
+# Put it back can ask them again; a lot recorded before that is held to all of them.
+LOT_SWITCHES = ("LOTS_IN_GAME", "ROOMS_IN_GAME", "ROOFS_IN_GAME", "SHEDS_IN_GAME", "MANSARDS_IN_GAME", "UPSTAIRS_IN_GAME", "TALL_IN_GAME",
+                "FOUNDATIONS_IN_GAME", "THINGS_IN_GAME", "MULTI_PART_THINGS_IN_GAME", "LEVEL_GROUND_IN_GAME", "NEWEST_THINGS_IN_GAME",
+                "STAIRS_IN_GAME", "BUILT_STAIRS_IN_GAME", "TOTALS_IN_GAME", "MODEL_IN_GAME", "MADE_COVERINGS_ON_LOTS", "MADE_THINGS_ON_LOTS")
+
+
+def _lot_uses(room, lot):
+    """The LOT_SWITCHES a built lot needs: from its request (as _lot_held reads it) and what _lot_build noted on it."""
+    uses = {"LOTS_IN_GAME"} | set(lot.get("uses") or ())
+    if not room:
+        return uses
+    plan = room.get("plan") or {}
+    shapes = {x[4] for x in plan.get("roofs", [])}
+    need = (("ROOMS_IN_GAME", True), ("MODEL_IN_GAME", MODEL_IN_GAME), ("TOTALS_IN_GAME", TOTALS_IN_GAME and "plan" in room),
+            ("ROOFS_IN_GAME", shapes), ("SHEDS_IN_GAME", shapes & set(LOT_SHED_SHAPES)), ("MANSARDS_IN_GAME", "mansard" in shapes),
+            ("UPSTAIRS_IN_GAME", _plan_storeys(plan) > 1), ("TALL_IN_GAME", _plan_storeys(plan) > 2),
+            ("FOUNDATIONS_IN_GAME", plan.get("foundation") is not None), ("THINGS_IN_GAME", plan.get("things")),
+            ("MULTI_PART_THINGS_IN_GAME", plan.get("things")))
+    return uses | {name for name, on in need if on}
+
+
 def _lot_held(room):
     """What in a lot request still waits for its test in the game, as the words for "... go in the game only after
     they've been tested in it", or "" if nothing does. room is _lot_ask's: None, a stage 2b room or {"plan": ...}."""

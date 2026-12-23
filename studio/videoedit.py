@@ -60,7 +60,7 @@ def _obj(v, keys, what):
 def _num(v, lo, hi, what, default=None):
     if v is None and default is not None:
         return default
-    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not lo <= v <= hi:
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or abs(v) > 1e15 or not math.isfinite(v) or not lo <= v <= hi:
         _bad(f"the video's {what} is damaged")
     return round(float(v), 3)
 

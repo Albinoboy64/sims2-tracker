@@ -226,7 +226,7 @@ def fits(kind, sex, title):
 def parse_leefish(text):
     """([{"id", "title", "page", "img"}], last page) of a LeeFish gallery listing."""
     titles = {t: re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", x))).strip()
-              for t, x in re.findall(r'<a href="showthread\.php\?tid=(\d{1,9})" class="[^"]*gallerytitle[^"]*"[^>]*>\s*<h2>(.*?)</h2>', text, re.S)}
+              for t, x in re.findall(r'<a href="showthread\.php\?tid=(\d{1,9})" class="[^"]*gallerytitle[^"]*"[^>]*>\s*<h2>(.{0,1000}?)</h2>', text, re.S)}
     out, seen = [], set()
     for t, img in re.findall(r'<a href="showthread\.php\?tid=(\d{1,9})"><img src="(xthreads_attach\.php/[^"]+)"', text):
         if t in seen or t not in titles:
@@ -266,7 +266,7 @@ def parse_ats(text, url):
     picture (150 pixels wide) and its English name, in order."""
     base = url.rsplit("/", 1)[0] + "/"
     pics = [m.group(1) for m in re.finditer(r'<img src="(img/[^"]+\.(?:jpe?g|JPE?G))"([^>]*)>', text) if 'width="150"' in m.group(2)]
-    names = [re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", x)).split("|")[0]).strip() for x in re.findall(r"<strong>(.*?)</strong>", text, re.S)]
+    names = [re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", x)).split("|")[0]).strip() for x in re.findall(r"<strong>(.{0,1000}?)</strong>", text, re.S)]
     out = []
     for k, p in enumerate(pics):
         img = base + p
@@ -735,7 +735,9 @@ class Finder:
                     if used > TRY_BYTES:
                         item["skipped"].append("%s: too big to try" % f["name"])
                         break
-                    name = re.sub(r'[\\/:*?"<>|]', "_", f["name"])[:120] or "download"
+                    name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", f["name"])[:120].strip(" .") or "download"
+                    if safefile.reserved_name(name):   # (audit of 8.47: "nul" couldn't be written, and ended the whole try)
+                        name = "_" + name
                     dest = os.path.join(home, "dl", str(f["file"]), name)
                     os.makedirs(os.path.dirname(dest), exist_ok=True)
                     safefile.write_bytes(dest, data)

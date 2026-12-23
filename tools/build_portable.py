@@ -514,10 +514,10 @@ static class Program
             {
                 string text = rd.ReadToEnd();
                 if (!text.Contains("sims2-tracker")) return null;
-                // Another copy of the tracker (another data folder) counts as not running here. One that doesn't
-                // say whose it is (from before 6.89, e.g. the one just updated from) counts as ours, as before.
+                // Another copy of the tracker (another data folder) counts as not running here, and so does anything
+                // that doesn't say whose it is (audit of 8.47, item 11: only trackers from before 6.89 don't).
                 var home = System.Text.RegularExpressions.Regex.Match(text, "\"home\":\\s*\"([0-9a-f]+)\"");
-                if (home.Success && home.Groups[1].Value != MyHome) return null;
+                if (!home.Success || home.Groups[1].Value != MyHome) return null;
                 var v = System.Text.RegularExpressions.Regex.Match(text, "\"version\":\"([^\"]*)\"");
                 var t = System.Text.RegularExpressions.Regex.Match(text, "\"instance\":\"([0-9a-f]+)\"");
                 return new Running { Version = v.Success ? v.Groups[1].Value : null, Token = t.Success ? t.Groups[1].Value : null };

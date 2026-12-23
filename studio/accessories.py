@@ -17,8 +17,7 @@ A colour made here, from one of the game's shown items:
 - a catalogue entry and its list of parts: the game's entry for the item naming the new overlay.
 cc_check.check_xmol refuses any other form. Nothing of the game's is copied over or replaced.
 
-Made items are written only when ON is True: until one has been seen in Create-a-Sim and worn right on the Legacy
-copy, Make for the game shows the colour but doesn't put it in the game."""
+Made items go in the game only while the server's ACCESSORIES_IN_GAME is on (since 8.06)."""
 import re
 import struct
 import uuid
@@ -32,7 +31,6 @@ from studio import paint
 from studio import recolour
 
 T = cc_check.T
-ON = True                 # (switched on in 8.06 after the Legacy copy tests: listed in Create-a-Sim, drawn and worn right)
 KEEP_SUBSETS = ("lens", "glass", "lenses")   # (left the game's colour: a lens is tinted glass, not the frame)
 DROP = makeup.DROP
 # (Sitting A, 16 Dec 2026) Bon Voyage's catalogue collections of things sold only in its holiday shops: Create-a-Sim

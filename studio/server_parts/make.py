@@ -1314,7 +1314,7 @@ def make_into_game(h, sc, body, shared=None):
     # before saving: the world then holds the new package too)
     replaced = _replaced_names(h, made, cc_check.check(raw, world)) if rkind == "recolour" else []
     try:
-        rec = made.save(stem, raw, world, what, kind=rkind, full_colour=not small)
+        rec = made.save(stem, raw, world, what, kind=rkind, full_colour=not small, uses=("MOVING_IN_GAME",) if body.get("moving") else ())
     except dbpf_write.Refused as e:
         return {"error": str(e)}
     if body.get("moving"):   # (8.47: its frames aren't kept, so it isn't one to share)

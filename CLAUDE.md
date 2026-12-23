@@ -97,8 +97,12 @@ heading.
   - Put it back (Changes to your game) saves an undone file's kept copy again through `MadeFolder.save`, only if
     its hash still matches the record, checked as new by its own kind's rules (`server_parts/put_back.py`; 8.44: every
     kind and place). What a check needs of the game's is worked out again from its files, never kept with the copy.
+    A kind switched off again stays out: `_made_switched_on` is asked, and a record's `uses` names the switches it was made with
+    (`_lot_uses` for lots: a new lot switch goes in `LOT_SWITCHES` and there).
 - **Checked twice.** `studio/cc_check.py` checks every package in memory before writing and again from the disk.
-  Never skip it or loosen it to make something pass.
+  Never skip it or loosen it to make something pass. For lots, made tables, hairstyles and face models it reads some records with the
+  writer's own functions, so a fault there passes both checks: `tests/test_gamebytes.py` holds those against the game's own files.
+  A new record the writer and checker share goes in there too.
 - **Layout.**
   - Header version 1.1; index version 7, type 2 (24-byte entries; "7.1" on the Mod The Sims wiki).
   - Uncompressed, so no DIR record. Dates and spare fields are 0.
@@ -146,7 +150,7 @@ heading.
   Face details (a photo Sim's marks, age lines held to half the game's strength and shadow under the eyes, as
   one copy of the game's first blush, record kind "makeup") and glasses and jewellery colours (XMOL, record
   kind "accessories", `studio/accessories.py`) passed their Legacy copy tests on 16 Dec 2026 and are on in
-  8.06 (`DETAILS_IN_GAME`, `AGE_LINES_IN_GAME`, `ACCESSORIES_IN_GAME`, `accessories.ON`; XMOL out of
+  8.06 (`DETAILS_IN_GAME`, `AGE_LINES_IN_GAME`, `ACCESSORIES_IN_GAME`; XMOL out of
   `AWAITING_GAME_TEST`).
 - **Walls and floors** (Phase 6 extra): a covering's catalogue entry (0xCCA8E925, the game's own XML layout), its
   STR# (name, description, price), a material copied from the game's covering with the new texture's name, and a
@@ -245,7 +249,8 @@ heading.
   damaged or hand-edited file is refused; neither writes to the game. A shared scene keeps its made lot.
 - **Lots as Sims2Packs** (Phase 6 extra): `lots_sims2pack` writes only to the tracker's outgoing folder, but another
   player installs what it makes, so it's refused while Put in the lot bin is (`LOTS_IN_GAME`, and `ROOMS_IN_GAME`
-  for a lot with walls or floors). It packs exactly the bytes Put would write.
+  for a lot with walls or floors). It packs exactly the bytes Put would write, held to the same check
+  and gate first.
 - **Doors, windows and things** (Phase 6 stage 4, `studio/lotthings.py`, research r16 Q5, r18): copied whole from a
   shipped bin lot (`<pack>/TSData/Res/UserData/LotCatalog/cx_*.package`) into the made lot: each object's state
   record (XOBJ, or XMTO for a door's second part), its OBJT, an objt entry by GUID, an ObjM pair and slot, and its
@@ -318,7 +323,7 @@ heading.
   face-template layout; face templates aren't saved until their in-game test (FACE stays in `AWAITING_GAME_TEST`).
   A made hairstyle's GMND and CRES (copies of one of the game's adult hairstyles, names, links and mesh points apart;
   `studio/hairstyles.py`, record kind "hairstyle") are saved since 8.07, after Sitting B on the Legacy copy
-  (`hairstyles.ON`, `HAIRSTYLES_IN_GAME`). Copies of the style's other ages (`HAIRSTYLE_AGES_IN_GAME`) are on since 18 Dec,
+  (`HAIRSTYLES_IN_GAME`). Copies of the style's other ages (`HAIRSTYLE_AGES_IN_GAME`) are on since 18 Dec,
   after their own Legacy copy test. LIFO waits for the in-game mesh study.
 - **Content checks.**
   - Every link resolves, including its second instance.

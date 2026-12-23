@@ -31,7 +31,6 @@ from studio import cc_check
 from studio import dbpf_write as w
 from studio import recolour as rc
 
-ON = True
 T = cc_check.T
 GAME_SLIPS_IN_GAME = True   # (on in 8.11: a made crown and top hat were listed and worn right on the Legacy copy, 18 Dec
 # 2026. 17 Dec 2026: the top hat and crown, whose game files have a slip each, mended in the

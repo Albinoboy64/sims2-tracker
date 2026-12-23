@@ -247,6 +247,40 @@ class PhoneServer(ThreadingHTTPServer):
     on Windows, and then answer some of the phone's requests."""
     allow_reuse_address = False
     daemon_threads = True
+    MOST = 48          # connections open at once (audit of 8.47, item 14: each holds a thread, before any key is asked for)
+    MOST_EACH = 10     # and from one device (a phone's browser opens at most six)
+
+    def __init__(self, *args, **kw):
+        self._open, self._open_lock = {}, threading.Lock()
+        super().__init__(*args, **kw)
+
+    def process_request(self, request, client_address):
+        who = client_address[0]
+        with self._open_lock:
+            full = self._open.get(who, 0) >= self.MOST_EACH or sum(self._open.values()) >= self.MOST
+            if not full:
+                self._open[who] = self._open.get(who, 0) + 1
+        if full:
+            return self.shutdown_request(request)
+        try:
+            super().process_request(request, client_address)
+        except BaseException:   # (no thread was started for it)
+            self._gone(who)
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._gone(client_address[0])
+
+    def _gone(self, who):
+        with self._open_lock:
+            n = self._open.get(who, 0) - 1
+            if n > 0:
+                self._open[who] = n
+            else:
+                self._open.pop(who, None)
 
     def server_bind(self):
         if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
@@ -258,7 +292,7 @@ class PhoneHandler(BaseHTTPRequestHandler):
     """Answers only GET requests, only with the right key, only from the home network."""
     phone = None
     protocol_version = "HTTP/1.1"
-    timeout = 20
+    timeout = 5   # for the first request to arrive; 20 s between a phone's later ones (do_GET)
     server_version = "Sims2Tracker"
     sys_version = ""
 
@@ -322,6 +356,7 @@ class PhoneHandler(BaseHTTPRequestHandler):
         if not hmac.compare_digest(parts[1], ph.key):
             ph.wrong_key(who)
             return self._send(404, {"error": "This link has changed. Ask for the new one in the tracker's Settings on your PC."})
+        self.connection.settimeout(20)
         if len(parts) == 2:   # the link typed without its last slash
             return self._send(301, b"", "text/plain", {"Location": f"/{parts[1]}/"})
         rest = "/".join(parts[2:])   # a phone looking doesn't keep the PC's tracker open (audit S9): only the PC's window does

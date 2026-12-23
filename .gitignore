@@ -15,6 +15,13 @@ dist/
 careers.json
 wants.json
 
+# Keys and tokens: never published
+.env
+*.pem
+*.key
+*.pfx
+wrangler.toml
+
 # Python leftovers
 __pycache__/
 *.pyc

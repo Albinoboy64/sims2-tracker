@@ -402,13 +402,15 @@ class Updater:
         if lst.get("format") != 1 or version_tuple(lst.get("version")) != version_tuple(latest) or "sha256:" + str(lst.get("zip_sha256", "")).lower() != want.lower():
             raise _NotThisWay("the file list is for another download")
         size = int(lst.get("zip_size") or 0)
+        if size > MAX_DOWNLOAD:
+            raise _NotThisWay("the file list didn't look right")
         files, need, launcher = {}, [], None
         launcher_rel = LAUNCHER_ZIP_NAME[len(LIST_TOP):]
         exe = os.path.join(os.path.dirname(self.app_dir), os.path.basename(LAUNCHER_ZIP_NAME))
         for f in lst.get("files") or []:
             path, sha, n = str(f.get("path", "")), str(f.get("sha256", "")).lower(), int(f.get("size", -1))
             at, csize, method = int(f.get("at", -1)), int(f.get("csize", -1)), int(f.get("method", -1))
-            if not re.fullmatch(r"[0-9a-f]{64}", sha) or n < 0 or at < 0 or csize < 0 or at + csize > size or method not in (0, 8):
+            if not re.fullmatch(r"[0-9a-f]{64}", sha) or not 0 <= n <= MAX_DOWNLOAD or at < 0 or csize < 0 or at + csize > size or method not in (0, 8):
                 raise _NotThisWay("the file list didn't look right")
             if path == launcher_rel:
                 here = exe

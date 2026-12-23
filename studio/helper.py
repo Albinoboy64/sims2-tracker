@@ -37,8 +37,11 @@ EXPORT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "capture_helpe
 
 
 def find():
-    """The helper's folder if it's set up here (its Python and GVHMR), else None."""
-    root = os.environ.get(HELPER_ENV) or os.path.join(os.path.expanduser("~"), "Desktop", "Claude", "downloads", "capture-helper")
+    """The helper's folder if it's set up here (its Python and GVHMR), else None. Only where HELPER_ENV says: it used to
+    look in a folder on the Desktop too, so anything able to write there could have had a program of its own run."""
+    root = os.environ.get(HELPER_ENV)
+    if not root:
+        return None
     need = [os.path.join(root, "venv", "Scripts", "python.exe"), os.path.join(root, "GVHMR", "tools", "demo", "demo.py")]
     return root if all(os.path.isfile(p) for p in need) else None
 
@@ -140,7 +143,7 @@ def _kill_tree(p):
         return
     try:
         if os.name == "nt":
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), timeout=20)
+            subprocess.run([os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32", "taskkill.exe"), "/T", "/F", "/PID", str(p.pid)], capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), timeout=20)
         else:
             p.kill()
     except (OSError, subprocess.SubprocessError):

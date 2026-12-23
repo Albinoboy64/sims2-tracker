@@ -135,6 +135,41 @@ def _k2(t, i):
     return (t << 32) | i
 
 
+def _read_package(path, on_entry, failed, guids, covers, more=None):
+    """One package for a World: on_entry(type, group, instance, second instance) for each part, objects' GUIDs into guids
+    and catalogue entries' into covers, and more(type, instance, size, whole) for what else is wanted (whole() reads the
+    part). True when it was read; one that can't be opened goes in failed, a damaged one is only left out."""
+    import face3d
+    try:
+        entries = face3d._package_index(path)
+        if not entries:
+            return False
+        with safefile.open_shared(path) as f:
+            total = os.fstat(f.fileno()).st_size
+            for t, g, i, i2, off, size, comp in entries:
+                on_entry(t, g, i, i2)
+
+                def whole(off=off, size=size, comp=comp):
+                    return face3d._read_from(f, off, size, comp, None, total)
+                try:
+                    if t == T["OBJD"] and size >= 0x60:
+                        d = face3d._read_from(f, off, size, comp, 0x80, total)
+                        guids.add(struct.unpack_from("<I", d, 0x5C)[0])
+                    elif t in (T["COVER"], T["ROOF"], T["GROUND"], T["FENCE"]) and size <= 1 << 16:
+                        # (Phase 6: catalogue entries' GUIDs, so a made wall or floor takes a GUID no one has)
+                        g_ = covering_guid(whole())
+                        if g_ is not None:
+                            covers.add(g_)
+                    elif more:
+                        more(t, i, size, whole)
+                except (ValueError, struct.error, Bad):
+                    pass
+        return True
+    except OSError:
+        failed.append(path)
+        return False
+
+
 class World:
     """What the checker compares against: the resource keys the game and Downloads have (for the kinds the tracker
     makes and the kinds those link to), every group the game uses, object GUIDs, and skeletons' bone names. Built
@@ -148,6 +183,7 @@ class World:
         # (0.73b) SHA-256 of each game premade's face mesh nodes, model and shape as a saved Sim carries them
         # (premade_part): a saved Sim's pieces of those kinds must be one of these exactly
         self.premade_parts = set(premade_parts)
+        self.wrote = []   # (audit of 8.47, item 34) (path, size, time) of each package MadeFolder.save put in Downloads since
         self.downloads_read = downloads is not None
         # (Part 9) files from_install found but couldn't open (OSError: online-only in OneDrive, held by another
         # program, a folder it couldn't list): a clash with them can't be ruled out, so the checker refuses
@@ -209,6 +245,16 @@ class World:
         self._dl.setdefault(_k4(t, g, i, i2), file)
         self._dl_ti.setdefault(_k2(t, i), file)
 
+    def add_files(self, paths, downloads_folder):
+        """(audit of 8.47, item 34) Packages added to Downloads since this world was made, read as from_install reads them,
+        their GUIDs too. False when one couldn't be opened (the world must then be made again)."""
+        for path in paths:
+            rel, failed = os.path.relpath(path, downloads_folder), []
+            _read_package(path, lambda t, g, i, i2: self.add_download((t, g, i, i2), rel), failed, self.object_guids, self.covering_guids)
+            if failed:
+                return False
+        return True
+
     def has(self, t, g, i, i2=0):
         """Where a linked resource is: "game", a Downloads file name, or None. A link without a group (g None, from
         a name without a prefix) matches any group and second instance, as the game matches such a name; one with
@@ -252,38 +298,16 @@ class World:
         # file's own, and the game never looks for them by number outside that file, so no clash is possible)
 
         def read(path, on_entry, failed):
-            try:
-                entries = face3d._package_index(path)
-                if not entries:
-                    return False
-                with safefile.open_shared(path) as f:
-                    total = os.fstat(f.fileno()).st_size
-                    for t, g, i, i2, off, size, comp in entries:
-                        on_entry(t, g, i, i2)
-                        try:
-                            if t == T["OBJD"] and size >= 0x60:
-                                d = face3d._read_from(f, off, size, comp, 0x80, total)
-                                guids.add(struct.unpack_from("<I", d, 0x5C)[0])
-                            elif t in (T["COVER"], T["ROOF"], T["GROUND"], T["FENCE"]) and size <= 1 << 16:
-                                # (Phase 6: catalogue entries' GUIDs, so a made wall or floor takes a GUID no one has)
-                                g_ = covering_guid(face3d._read_from(f, off, size, comp, None, total))
-                                if g_ is not None:
-                                    covers.add(g_)
-                            elif t == T["MMAT"] and on_entry is in_game and size <= 1 << 16:
-                                # (stage 1: the game's own recolours, so one the tracker makes matches a part it colours)
-                                d = face3d._read_from(f, off, size, comp, None, total)
-                                m = mmat_entry(read_cpf(d, WHAT[T["MMAT"]]))
-                                if m:
-                                    mats.add(m[0])
-                                    fams.add(m[1])
-                            elif t == T["CRES"] and i in skel_keys and skel_keys[i] not in skel_res:
-                                skel_res[skel_keys[i]] = face3d._read_from(f, off, size, comp, None, total)
-                        except (ValueError, struct.error, Bad):
-                            pass
-                return True
-            except OSError:
-                failed.append(path)
-                return False
+            def more(t, i, size, whole):
+                if t == T["MMAT"] and on_entry is in_game and size <= 1 << 16:
+                    # (stage 1: the game's own recolours, so one the tracker makes matches a part it colours)
+                    m = mmat_entry(read_cpf(whole(), WHAT[T["MMAT"]]))
+                    if m:
+                        mats.add(m[0])
+                        fams.add(m[1])
+                elif t == T["CRES"] and i in skel_keys and skel_keys[i] not in skel_res:
+                    skel_res[skel_keys[i]] = whole()
+            return _read_package(path, on_entry, failed, guids, covers, more)
 
         def in_game(t, g, i, i2):
             groups.add(g)

@@ -135,7 +135,15 @@ class MusicVideos:
             got = [f for f in os.listdir(os.path.join(d, "made")) if f.endswith(".mp4")]
         except OSError:
             return None
-        return got[0] if got else None
+        if len(got) < 2:
+            return got[0] if got else None
+
+        def made(f):   # (an old one that was being played when it was made again: the newest is the video)
+            try:
+                return os.path.getmtime(os.path.join(d, "made", f))
+            except OSError:
+                return 0
+        return max(got, key=made)
 
     def save(self, mid, project, video_id=None, videos=None, scene=None):
         """Keeps the project (a new one when mid is None, with the song's video copied from the videos the tracker
@@ -310,10 +318,13 @@ class MusicVideos:
                 name = _safe_name(body.get("name")) + ".mp4"
                 made = os.path.join(d, "made")
                 os.makedirs(made, exist_ok=True)
-                for f in os.listdir(made):   # (one made again: the old one goes only now the new one is whole)
-                    if f.endswith(".mp4") and f.lower() != name.lower():
-                        os.remove(os.path.join(made, f))
                 os.replace(p, os.path.join(made, name))
+                for f in os.listdir(made):   # (one made again: the old one goes only now the new one is in its place)
+                    if f.endswith(".mp4") and f.lower() != name.lower():
+                        try:
+                            os.remove(os.path.join(made, f))
+                        except OSError:   # (being played: it goes the next time)
+                            pass
                 try:
                     os.remove(os.path.join(d, "out.json"))
                 except OSError:

@@ -73,18 +73,25 @@ def _lot_template_of(install, raw):
 
 
 def made_put_back(h, sc, body):
-    """Put it back: body {"hood", "file"[, "place", "station"]}, as the made list and Changes to your game name it."""
+    """Put it back: body {"hood", "file"[, "place", "station", "sha"]}, as the made list and Changes to your game name it
+    (sha: which one, when two undone files share a name)."""
     import dbpf
     from studio import dbpf_write, lots
     place, station, file = body.get("place", "downloads"), body.get("station"), body.get("file")
-    if place not in PUT_BACK_PLACES or station is not None and not isinstance(station, str):
+    sha = body.get("sha")
+    if place not in PUT_BACK_PLACES or any(x is not None and not isinstance(x, str) for x in (station, sha)):
         raise Bad("bad request")
     _, install, made = _ingame_place(h, sc, body.get("hood", ""))   # (Bad: refused, as the other routes)
     if _game_running():
         return {"error": "Couldn't put it back: The Sims 2 is open. Close the game, then try again."}
     try:
-        rec, raw = made.undone_bytes(file, place, station)
+        rec, raw = made.undone_bytes(file, place, station, sha)
         what, kind = rec.get("what") or "the made item", rec.get("kind")
+        if not _made_switched_on(rec):   # (audit of 8.47, item 29: a kind switched off again since it was made)
+            return {"error": "Couldn't put it back: %s." % (
+                "the tracker doesn't know what kind of thing it is" if place == "downloads" and kind not in MADE_KINDS
+                else "it's a kind the tracker has stopped putting in the game for now")}
+        uses = rec.get("uses") or ()
         folder = {"downloads": made.folder, "savedsims": made.saved_sims, "music": os.path.join(made.music, rec.get("station") or "")}.get(place)
         if folder and os.path.lexists(os.path.join(folder, file)):   # (a lot takes the lot bin's next free number)
             return {"error": "Couldn't put it back: a file with its name is in the game again. Try again after taking that one out."}
@@ -97,18 +104,19 @@ def made_put_back(h, sc, body):
                 parts = None
             if not parts:
                 return {"error": "Couldn't put it back: the game's own empty lot it was made from couldn't be read. Try again."}
-            new = made.save(None, raw, parts, what, place=place, kind=kind)
+            new = made.save(None, raw, parts, what, place=place, kind=kind, uses=uses)
         elif place == "savedsims":
             new = made.save(file[:-len(".package")], raw, _saved_sim_world(install, made.downloads), what, place=place, tag=rec.get("tag"))
         else:
-            if kind not in MADE_KINDS:
-                return {"error": "Couldn't put it back: the tracker doesn't know what kind of thing it is."}
             world = _put_back_world(h, install, made, rec, raw)
             if isinstance(world, dict):
                 return world
             # (full colour: these are the very bytes the gate passed when they were made; a small one passes either way)
-            new = made.save(file[:-len(".package")], raw, world, what, kind=kind, full_colour=True)
-        made.note_put_back(file, new["file"], place, station)
+            new = made.save(file[:-len(".package")], raw, world, what, kind=kind, full_colour=True, uses=uses)
+        try:
+            made.note_put_back(file, new["file"], place, station, rec.get("sha256"))
+        except dbpf_write.Refused as e:   # (it's in the game all the same: only the note that it was put back is missing)
+            log.warning("Studio: %s", e)
     except dbpf_write.Refused as e:
         return {"error": re.sub(r"^Couldn't (?:save (.+?)|put (.+?) in the game): ", lambda m: "Couldn't put back %s: " % (m.group(1) or m.group(2)), str(e))}
     return {"ok": True, "file": new["file"], "what": what}

@@ -291,7 +291,7 @@ def _offer_sounds(plan, sc, ids):
             p = os.path.join(sc.root, "sounds", "%s.%s" % (i, x["ext"]))
             if os.path.isfile(p):
                 names["sounds/%s.%s" % (i, x["ext"])] = ("file", p)
-                rows.append({"id": i, "name": str(x.get("name") or "A sound")[:80], "ext": x["ext"], "made": int(x.get("made") or 0)})
+                rows.append({"id": i, "name": re.sub(r"[\x00-\x1f\x7f]", "", str(x.get("name") or ""))[:80] or "A sound", "ext": x["ext"], "made": int(x.get("made") or 0)})
     if names:
         names["sounds.json"] = _dumps(rows)
         plan.offer("sounds", "Include your own music and sounds", names)
@@ -799,6 +799,21 @@ def _new_id(taken):
             return x
 
 
+def _kept_entry(k):
+    """(audit of 8.47, item 13) One kept picture of a shared file in the form Scenes.keep writes, or None: its fields go
+    into the page of each Sim in it."""
+    guids, made = (k.get("guids"), k.get("made")) if isinstance(k, dict) else (None, None)
+    if not isinstance(guids, list) or not isinstance(k.get("id"), str) or not ID.fullmatch(k["id"]):
+        return None
+    if not 0 < len(guids) <= 64 or not all(isinstance(g, str) and re.fullmatch(r"[0-9a-f]{8}", g) for g in guids):
+        return None
+    hood, scene = k.get("hood"), k.get("scene")
+    if not isinstance(hood, str) or len(hood) > 200 or re.search(r"[\x00-\x1f]", hood):
+        return None
+    return {"id": k["id"], "guids": guids, "hood": hood, "made": made if type(made) is int and 0 <= made < 1 << 40 else 0,
+            **({"scene": scene} if isinstance(scene, str) and ID.fullmatch(scene) else {})}
+
+
 def add_to_studio(s, sc, data_dir, hood=""):
     """Everything in the shared file added to this Studio (s: share.Shared, checked, with check_contents passed):
     only what isn't there already; an ID taken by something different gets a new one, and what names it is changed to
@@ -830,7 +845,7 @@ def add_to_studio(s, sc, data_dir, hood=""):
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 if not os.path.exists(path):
                     s.copy_to(name, path)
-                new.append({"id": x["id"], "name": str(x.get("name") or "A sound")[:80], "ext": x["ext"], "made": int(time.time())})
+                new.append({"id": x["id"], "name": re.sub(r"[\x00-\x1f\x7f]", "", str(x.get("name") or ""))[:80] or "A sound", "ext": x["ext"], "made": int(time.time())})
             if new:
                 safefile.write_json(sc._sounds_path(), (new + have)[:sc.MAX_SOUNDS])
                 added.append("%d sound%s" % (len(new), "" if len(new) == 1 else "s"))
@@ -944,7 +959,7 @@ def add_to_studio(s, sc, data_dir, hood=""):
                     have = None
                 if have is not None:
                     seen = {json.dumps(k, sort_keys=True) for k in have}
-                    new = [k for k in got if isinstance(k, dict) and ID.fullmatch(str(k.get("id", "")))
+                    new = [k for k in (_kept_entry(k) for k in got) if k
                            and json.dumps(k, sort_keys=True) not in seen][:max(0, sc.MAX_KEPT - len(have))]
                     if new:
                         safefile.write_json(sc._kept_path(), have + new)

@@ -80,9 +80,9 @@ quotes. Show it to the player ("Sent. Reference 3f9a1c07be.").
 | 400 | The report was wrong (the reason names the field, or says it isn't valid JSON or isn't a known format). | A fault in the app, not the player's: log it and show the reason. |
 | 404, 405 | Wrong address or method. | A fault in the app. |
 | 413 | Over 64 KB. | Send fewer log lines. |
-| 429 | This install has sent five reports today (counted per UTC day, with the connection's IP). `Retry-After` gives the seconds until midnight UTC. | Say so; don't retry. |
+| 429 | This install has sent five reports today, or this connection ten (counted per UTC day). `Retry-After` gives the seconds until midnight UTC. | Say so; don't retry. |
 | 502 | GitHub couldn't be reached or didn't accept the report. | Offer to try again later, and Copy details as the fallback. |
-| 503 | The relay isn't set up yet, or GitHub is limiting it. | As 502. |
+| 503 | The relay isn't set up yet (its limits store included), GitHub is limiting it, or the whole service has had 200 reports today. | As 502. |
 | 500 | Something unexpected in the relay. | As 502. |
 
 Only reports that are filed count towards the five a day; refused or failed ones don't.

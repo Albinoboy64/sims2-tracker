@@ -5833,9 +5833,10 @@ def tracker_ping(port):
 
 def is_tracker(port, home=None):
     """Is the program answering on this port the tracker? With a home (home_id), only the tracker of that data
-    folder counts. One that doesn't say whose it is (from before 6.89) counts too, as it always did."""
+    folder counts. (audit of 8.47, item 11) One that doesn't say whose it is no longer does: only trackers from before
+    6.89 left it out, and any program answering on the port could be opened in the tracker's window."""
     got = tracker_ping(port)
-    return got is not None and (home is None or got.get("home") in (None, home))
+    return got is not None and (home is None or got.get("home") == home)
 
 
 PORT_BUSY = "busy"     # claim_port: the port asked for is held by a program that isn't a tracker

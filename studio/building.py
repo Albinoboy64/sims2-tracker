@@ -47,7 +47,7 @@ def _ring(pts, what):
     out = []
     for p in pts:
         if (not isinstance(p, (list, tuple)) or len(p) != 2
-                or not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and abs(v) <= SPREAD for v in p)):
+                or not all(isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) <= SPREAD and math.isfinite(v) for v in p)):
             raise Bad(f"the {what} isn't one the Lot maker can use")
         q = (float(p[0]), float(p[1]))
         if not out or q != out[-1]:

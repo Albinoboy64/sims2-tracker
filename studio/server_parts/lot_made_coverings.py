@@ -62,6 +62,8 @@ def _lot_pack_files(made, names):
             raise Bad("“%s” couldn't be read (%s)" % (n, e.strerror or e)) from None
         if n not in rows or hashlib.sha256(raw).hexdigest() != rows[n].get("sha256"):
             raise Bad("“%s” has changed since the tracker made it" % n)
+        if not _made_switched_on(rows[n]):
+            raise Bad("“%s” is a kind the tracker has stopped putting in the game for now" % n)
         what = re.sub(r"^the (?:shared )?", "", str(rows[n].get("what") or ""))
         out.append(sims2pack.PackedFile(n, _made_pack_type(rows[n], raw), raw, display_name=what[:200]))
     return out

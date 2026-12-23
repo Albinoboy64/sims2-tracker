@@ -81,11 +81,10 @@ class StudioSources(unittest.TestCase):
         with open(os.path.join(web, "maker.js"), encoding="utf-8") as f:
             js = f.read()
         badges = dict(re.findall(r'\{key: "([a-z]+)", title: "[^"]*", text: "[^"]*", status: "([a-z]+)"', js))
-        from studio import accessories, hairstyles, skins
         switches = {"furniture": studio.FURNITURE_IN_GAME, "paintings": studio.FURNITURE_IN_GAME, "makeup": studio.MAKEUP_IN_GAME,
-                    "eyes": studio.EYES_IN_GAME, "accessories": studio.ACCESSORIES_IN_GAME and accessories.ON,
-                    "walls": studio.COVERINGS_IN_GAME, "skins": studio.SKINS_IN_GAME and skins.ON,
-                    "hairstyles": studio.HAIRSTYLES_IN_GAME and hairstyles.ON, "tables": studio.MEASURED_IN_GAME,
+                    "eyes": studio.EYES_IN_GAME, "accessories": studio.ACCESSORIES_IN_GAME,
+                    "walls": studio.COVERINGS_IN_GAME, "skins": studio.SKINS_IN_GAME,
+                    "hairstyles": studio.HAIRSTYLES_IN_GAME, "tables": studio.MEASURED_IN_GAME,
                     "decor": studio.DECOR_IN_GAME}
         self.assertEqual(set(switches) - set(badges), set(), badges)
         for key, on in switches.items():
@@ -4271,7 +4270,7 @@ class StudioRoutes(TempCase):
                     self.assertEqual(seen, [(fam, ("6", "2"))])
                     self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": file, "confirm": True})[1], {"ok": True, "put_back": True})
         from studio import cc_check
-        self.assertTrue(studio.SKINS_IN_GAME and skins.ON)   # (on in 8.11 after the 17-18 Dec Legacy copy sittings)
+        self.assertTrue(studio.SKINS_IN_GAME)   # (on in 8.11 after the 17-18 Dec Legacy copy sittings)
         self.assertNotIn(cc_check.T["SKIN"], cc_check.AWAITING_GAME_TEST)
 
     def test_make_walls_routes(self):

@@ -50,6 +50,9 @@ WHOLE_TIME = 120            # seconds for one answer in all
 
 # ---- Reading the data ------------------------------------------------------------------------------------------
 
+MOST_CORNERS = 2_000   # (OpenStreetMap's own limit for one way; checking an outline takes longer by its square)
+
+
 class _Broken(ValueError):
     """One building can't be used; the message is the reason, written to follow "left out because"."""
 
@@ -115,7 +118,7 @@ def read_area(osm_bytes, centre=None):
 def _check_centre(centre):
     try:
         lat, lon = (float(v) for v in centre)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise ValueError("The centre should be a latitude and a longitude.") from None
     if not (-90 <= lat <= 90 and -180 <= lon <= 180):
         raise ValueError("The centre isn't a real latitude and longitude.")
@@ -125,7 +128,7 @@ def _check_centre(centre):
 def _coord(lat, lon, what):
     try:
         lat, lon = float(lat), float(lon)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise ValueError(f"{what} has no usable position.") from None
     if not (-90 <= lat <= 90 and -180 <= lon <= 180):   # also refuses NaN
         raise ValueError(f"{what} has a position that isn't on the Earth.")
@@ -148,7 +151,11 @@ def _ident(value, what):
 
 
 def _read_xml(data):
-    # The data never needs a DOCTYPE; refusing one keeps out entity tricks that blow up in memory.
+    # The data never needs a DOCTYPE; refusing one keeps out entity tricks that blow up in memory. OpenStreetMap's own
+    # files are UTF-8: in another encoding (UTF-16) the DOCTYPE would slip past this look at the bytes (audit of 8.47)
+    if b"\0" in data[:1000] or not re.match(rb"(?:\xef\xbb\xbf)?\s*<", data[:100]) \
+            or re.match(rb"(?:\xef\xbb\xbf)?\s*<\?xml[^>]*encoding\s*=\s*[\"'](?!utf-8[\"'])", data[:300], re.IGNORECASE):
+        raise ValueError("The map file isn't in the form OpenStreetMap's files are (UTF-8 text).")
     if re.search(rb"<!DOCTYPE|<!ENTITY", data[:100_000], re.IGNORECASE) or b"<!ENTITY" in data:
         raise ValueError("The map file has a DOCTYPE or entities, which OpenStreetMap files never need.")
     try:
@@ -361,6 +368,8 @@ def _ring_in_metres(ring, centre, clockwise):
         points.pop()
     if len(points) < 3:
         raise _Broken("its outline has fewer than three corners")
+    if len(points) > MOST_CORNERS:
+        raise _Broken("its outline has more corners than a building has")
     if _crosses_itself(points):
         raise _Broken("its outline crosses itself")
     area = _signed_area(points)

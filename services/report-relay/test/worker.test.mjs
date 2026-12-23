@@ -3,7 +3,7 @@
 
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import worker, { CAPS, DAILY_LIMIT, MAX_BODY, MAX_LOG_LINES, REASONS, scrubPaths, checkReport, issueBody, limitKey }
+import worker, { CAPS, DAILY_LIMIT, IP_LIMIT, TOTAL_LIMIT, MAX_BODY, MAX_LOG_LINES, REASONS, scrubPaths, checkReport, issueBody, limitKey, totalKey }
   from "../worker.js";
 
 const TOKEN = "github_pat_TESTONLY0123456789abcdefSECRET";
@@ -125,7 +125,7 @@ test("a good report is filed as an issue", async () => {
   assert.ok(!body.includes(IP), "the IP never goes in the issue");
   assert.ok(!body.includes("a1b2c3d4e5f6a7b8c9d0"), "the client id never goes in the issue");
 
-  assert.equal(e.LIMITS.puts.length, 1, "one report counted");
+  assert.deepEqual([...e.LIMITS.data.values()], ["1", "1", "1"], "one report counted: for the sender, the connection and the service");
   assert.ok(!e.LIMITS.puts[0].key.includes(IP) && !e.LIMITS.puts[0].key.includes("a1b2c3d4"));
   assert.ok(e.LIMITS.puts[0].options.expirationTtl >= 86400);
 });
@@ -368,7 +368,23 @@ test("refused and failed reports don't use up the limit", async () => {
   for (let i = 0; i < 10; i++) await send(goodReport(), e);
   github = () => new Response("{}", { status: 201 });
   assert.equal((await send(goodReport(), e)).status, 200);
-  assert.equal(e.LIMITS.puts.length, 1);
+  assert.deepEqual([...e.LIMITS.data.values()], ["1", "1", "1"]);
+});
+
+test(`a new sender's id each time gets no further than ${IP_LIMIT} a day from one connection`, async () => {
+  const e = env();
+  const id = (i) => `sender-number-${String(i).padStart(4, "0")}`;
+  for (let i = 0; i < IP_LIMIT; i++) assert.equal((await send(goodReport({ client_id: id(i) }), e)).status, 200);
+  assertRefused(await send(goodReport({ client_id: id(99) }), e), 429, REASONS.limit);
+  assert.equal(calls.length, IP_LIMIT);
+  assert.equal((await send(goodReport({ client_id: id(99) }), e, { headers: { "cf-connecting-ip": "198.51.100.9" } })).status, 200);
+});
+
+test(`the whole service stops at ${TOTAL_LIMIT} a day`, async () => {
+  const e = env();
+  e.LIMITS.data.set(totalKey(new Date()), String(TOTAL_LIMIT));
+  assertRefused(await send(goodReport(), e), 503, REASONS.busy);
+  assert.equal(calls.length, 0);
 });
 
 test("the limit key is a hash: no IP or client id in it", async () => {
@@ -378,17 +394,18 @@ test("the limit key is a hash: no IP or client id in it", async () => {
   assert.notEqual(key.split(":")[2], nextDay.split(":")[2]);
 });
 
-test("without the LIMITS binding the report still goes, and the log says so", async () => {
+test("without the LIMITS binding reports are refused, and the log says so", async () => {
   const e = env();
   delete e.LIMITS;
-  for (let i = 0; i < DAILY_LIMIT + 2; i++) assert.equal((await send(goodReport(), e)).status, 200);
+  assertRefused(await send(goodReport(), e), 503, REASONS.notSetUp);
+  assert.equal(calls.length, 0);
   assert.ok(logs.some((l) => l.includes("No LIMITS binding")));
 });
 
-test("a broken LIMITS store doesn't stop reports or leak", async () => {
+test("a broken LIMITS store refuses reports and leaks nothing", async () => {
   const r = await send(goodReport(), env({ LIMITS: new BrokenKV() }));
-  assert.equal(r.status, 200);
-  assertNothingSecret(r);
+  assertRefused(r, 503, REASONS.busy);
+  assert.equal(calls.length, 0);
   assert.ok(logs.some((l) => l.includes("LIMITS store couldn't be read")));
 });
 

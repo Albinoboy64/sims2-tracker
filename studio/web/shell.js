@@ -716,8 +716,8 @@
     if (!kept.length) return;
     body.insertAdjacentHTML("beforeend", `<section class="studio-kept" id="studioKept" aria-label="Studio pictures"><h3>Studio pictures</h3><div class="studio-kept-row">`
       + kept.map(k => `<figure><a href="/api/studio/picture?id=${k.id}" target="_blank" rel="noopener"><img src="/api/studio/picture?id=${k.id}" alt="A Studio picture of ${esc(s.first)}" loading="lazy"></a>`
-        + (k.scene ? `<button type="button" class="btn small" data-studio-openscene="${k.scene}" title="Open the scene this picture came from">Open the scene</button>` : "")
-        + `<button type="button" class="btn small" data-studio-unkeep="${k.id}">Remove</button></figure>`).join("") + `</div></section>`);
+        + (k.scene ? `<button type="button" class="btn small" data-studio-openscene="${esc(k.scene)}" title="Open the scene this picture came from">Open the scene</button>` : "")
+        + `<button type="button" class="btn small" data-studio-unkeep="${esc(k.id)}">Remove</button></figure>`).join("") + `</div></section>`);
     body.querySelectorAll("[data-studio-openscene]").forEach(b => b.onclick = () => Studio.scene({scene: b.dataset.studioOpenscene}));   // (0.34)
     body.querySelectorAll("[data-studio-unkeep]").forEach(b => b.onclick = async () => {
       try {
