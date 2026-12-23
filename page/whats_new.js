@@ -2,6 +2,16 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.53", ["Safer data: an empty data file no longer starts the tracker with nothing. The newest good daily copy is used, and good copies aren't pushed out by empty ones.",
+            "Versions & backups: a power cut as a version is stored can no longer leave its folder out of the list.",
+            "Custom content: a download that fails while an update goes in is offered again next time. A damaged list says how to start a new one.",
+            "Age in days now matches the game's own figure. It was up to 5 days too many.",
+            "Townies past the first 64 are counted with their group, and one odd album no longer stops Storytelling pictures being kept.",
+            "A Sim's page keeps selected text when the game saves, and a business's loss reads −§509.",
+            "Make for the game: a strongly coloured skin tone is no longer stronger on elders.",
+            "Moved your saves, Documents or PC? The tracker finds the folder and carries on with your notes, rotation, history and backups. It asks when it can't be sure, and either way can be undone for two weeks.",
+            "The tracker closes as it should when it was asked to during a long first reading."],
+    []],
   ["8.52", ["Scene: a click picks the Sim or piece you can see there, not one whose outline reaches past it, and what you drag stays under the pointer.",
             "Lot maker: changing between Home and Community lot keeps your plan, or asks first when that size doesn't come in the other kind.",
             "Faces and Scene: Other outfits shows a different outfit each time. Faces also says when a kind of outfit is the same as their everyday clothes.",

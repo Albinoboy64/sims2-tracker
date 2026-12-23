@@ -9,17 +9,7 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything up to 8.52 (23 Dec 2026) is out. Waiting for the next one:
-
-- Safer data: an empty data file no longer starts the tracker with nothing. The newest good daily copy is used, and good copies aren't pushed out by empty ones.
-- Versions & backups: a power cut as a version is stored can no longer leave its folder out of the list.
-- Custom content: a download that fails while an update goes in is offered again next time. A damaged list says how to start a new one.
-- Age in days now matches the game's own figure. It was up to 5 days too many.
-- Townies past the first 64 are counted with their group, and one odd album no longer stops Storytelling pictures being kept.
-- A Sim's page keeps selected text when the game saves, and a business's loss reads −§509.
-- Make for the game: a strongly coloured skin tone is no longer stronger on elders.
-- Moved your saves, Documents or PC? The tracker finds the folder and carries on with your notes, rotation, history and backups. It asks when it can't be sure, and either way can be undone for two weeks.
-- The tracker closes as it should when it was asked to during a long first reading.
+Everything waiting here went out in 8.53 to 8.53 (23 Dec 2026).
 
 ## Tested on the Legacy copy, 22 Dec 2026, fourth and fifth sittings (out in 8.47)
 
