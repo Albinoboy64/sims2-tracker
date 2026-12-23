@@ -58,8 +58,8 @@ async function setPref(key, value) {
   data.prefs = {...(data.prefs || {}), [key]: value};
   if (key === "legacy_founder") render();   // Role and Generation columns come and go with the founder
 }
-const dur = secs => secs == null ? "" : secs < 90 ? "about a minute" : secs < 3600 ? `about ${Math.round(secs / 60)} min`
-  : `about ${Math.floor(secs / 3600)} h ${Math.round(secs % 3600 / 60)} min`;
+const dur = secs => { const m = Math.round(secs / 60);   // (112: whole minutes first, so never "60 min")
+  return secs == null ? "" : secs < 90 ? "about a minute" : m < 60 ? `about ${m} min` : `about ${Math.floor(m / 60)} h ${m % 60} min`; };
 const shortDur = secs => dur(secs).replace("about ", "");
 const daysTxt = d => `${d} Sim day${d === 1 ? "" : "s"}`;
 const rot = () => data.rotation || {round: {}, order: [], fams: {}, log: []};

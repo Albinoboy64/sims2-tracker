@@ -356,15 +356,18 @@ function changesHtml(g) {
   if (!prev0) return "";
   const here = new Set(g.lots.map(l => String(l.id)));   // this area's lots (and its apartments)
   const only = o => Object.fromEntries(Object.entries(o).filter(([k]) => here.has(k)));
-  const st = {lots: only(st0.lots), homes: only(st0.homes)}, prev = {lots: only(prev0.lots), homes: only(prev0.homes)};
+  // every household on a lot, those sharing it too (112): [lot, household]
+  const homes = s => Object.keys({...s.homes, ...s.homes_more}).filter(k => here.has(k)).flatMap(k => [s.homes[k], ...(s.homes_more?.[k] || [])].filter(Boolean).map(h => [k, h]));
+  const st = {lots: only(st0.lots), homes: homes(st0)}, prev = {lots: only(prev0.lots), homes: homes(prev0)};
+  const at = (s, id, fam) => s.homes.find(([k, h]) => k === id && h[0] === fam)?.[1];
   const lotName = id => st.lots[id]?.[0] || prev.lots[id]?.[0] || "a lot";
   const out = [];
-  for (const [id, h] of Object.entries(st.homes)) {
-    const was = prev.homes[id];
-    if (!was || was[0] !== h[0]) out.push(`The ${esc(h[1] || "")} household moved in to ${esc(lotName(id))}`);
+  for (const [id, h] of st.homes) {
+    const was = at(prev, id, h[0]);
+    if (!was) out.push(`The ${esc(h[1] || "")} household moved in to ${esc(lotName(id))}`);
     else if ([...was[2]].sort().join() !== [...h[2]].sort().join()) out.push(`The ${esc(h[1] || "")} household changed (${h[2].length} living there)`);
   }
-  for (const [id, h] of Object.entries(prev.homes)) if (!st.homes[id] || st.homes[id][0] !== h[0]) out.push(`The ${esc(h[1] || "")} household left ${esc(lotName(id))}`);
+  for (const [id, h] of prev.homes) if (!at(st, id, h[0])) out.push(`The ${esc(h[1] || "")} household left ${esc(lotName(id))}`);
   for (const id of Object.keys(st.lots)) if (!prev.lots[id]) out.push(`${esc(st.lots[id][0] || "A lot")} appeared`);
   for (const id of Object.keys(prev.lots)) if (!st.lots[id]) out.push(`${esc(prev.lots[id][0] || "A lot")} went`);
   for (const [id, l] of Object.entries(st.lots)) if (prev.lots[id] && prev.lots[id][0] !== l[0]) out.push(`${esc(prev.lots[id][0] || "A lot")} was renamed ${esc(l[0])}`);

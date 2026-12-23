@@ -664,6 +664,24 @@ def periods(states, lot_id):
     return out
 
 
+def _living_there(states, lot_id, by_sim):
+    """{guid: [[from, to]]}: when each Sim themself lived on the lot (to None: still there). periods() lists everyone a
+    household ever had there. One who was born or first seen there lived there from that day."""
+    out, last = {}, None
+    for st in states:
+        now = {g for h in homes_on(st, lot_id) for g in h[2]}
+        for g, spans in out.items():
+            if spans[-1][1] is None and g not in now:
+                spans[-1][1] = st["stamp"]
+        for g in now:
+            spans = out.setdefault(g, [])
+            if not spans or spans[-1][1] is not None:
+                came = [r["stamp"] for r in by_sim.get(g, []) if r["field"] == "new" and (last is None or r["stamp"] > last) and r["stamp"] <= st["stamp"]]
+                spans.append([min(came, default=st["stamp"]), None])
+        last = st["stamp"]
+    return out
+
+
 def names_over_time(states, lot_id):
     """[{at, name, type}] each time the lot was named, renamed, or changed type (and when it went)."""
     out, last = [], None
@@ -694,11 +712,14 @@ def lot_story(states, lot_id, rows, sims):
     by_sim = {}
     for r in rows:
         by_sim.setdefault(r["subject"], []).append(r)
-    events = []
+    events, there = [], _living_there(states, lot_id, by_sim)
     for p in per:
         for g in p["members"]:
             for r in by_sim.get(g, []):
                 if r["stamp"] < p["from"] or (p["to"] is not None and r["stamp"] >= p["to"]):
+                    continue
+                # (112) nor from before this Sim joined the household, or after they left it (a death is seen as they go)
+                if not any(a <= r["stamp"] and (b is None or r["stamp"] < b or (r["field"] == "dead" and r["stamp"] == b)) for a, b in there.get(g, [])):
                     continue
                 s = sims.get(g) or {}
                 who = f"{s.get('first', '')} {s.get('last', '')}".strip() or "A Sim"

@@ -157,6 +157,19 @@ class HistoryTests(TempCase):
         self.assertEqual([e["text"] for e in story["events"]], ["Al Roth: partner Bea Roth", "Dee Wan was born", "Dee Wan became a toddler"])
         self.assertEqual(hoodmap.age_at(rows[:2], 355, "Toddler"), "Baby")
 
+    def test_not_what_happened_before_they_moved_in(self):
+        """(112) Cy joined the Wans at 400 and Al left the Roths at 200: their other days aren't this lot's."""
+        states = [{"stamp": 100, "lots": {}, "homes": {"5": [1, "Roth", ["a", "b"]]}},
+                  {"stamp": 200, "lots": {}, "homes": {"5": [1, "Roth", ["b"]]}},
+                  {"stamp": 400, "lots": {}, "homes": {"5": [1, "Roth", ["b", "c"]]}},
+                  {"stamp": 500, "lots": {}, "homes": {"5": [1, "Roth", ["c"]]}}]
+        rows = [{"subject": g, "stamp": t, "field": f, "old": "", "new": v} for g, t, f, v in
+                (("a", 150, "career", "Law"), ("a", 250, "career", "Music"), ("c", 150, "career", "Science"),
+                 ("c", 450, "level", "3"), ("b", 500, "dead", "Yes"))]
+        sims = {g: {"first": g.upper(), "last": "Roth"} for g in "abc"}
+        self.assertEqual([e["text"] for e in hoodmap.lot_story(states, 5, rows, sims)["events"]],
+                         ["A Roth joined the Law career", "C Roth reached level 3", "B Roth died"])
+
     def test_state_from_a_backup(self):
         folder = os.path.join(self.tmp, "N001")
         os.makedirs(folder)

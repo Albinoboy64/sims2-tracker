@@ -240,7 +240,7 @@ function sessionPlanHtml(f) {
   const items = planItems(f);
   return `<div class="promo plan" style="margin-bottom:14px"><b>Their next turn</b>`
     + (items.length ? `<ul>${items.map(([n, b]) => `<li><b>${esc(n)}</b>: ${esc(b.join(" · "))}</li>`).join("")}</ul>`
-      : `<p class="hint" style="margin:4px 0">Nothing urgent for the ${esc(f.name)}s: no birthdays due, promotions or goals close.</p>`)
+      : `<p class="hint" style="margin:4px 0">Nothing urgent for the ${esc(f.name)} household: no birthdays due, promotions or goals close.</p>`)
     + `<button class="btn small" data-plan-save="${f.id}" type="button">Save as a picture</button></div>`;
 }
 function planSave(f) {

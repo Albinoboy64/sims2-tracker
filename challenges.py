@@ -530,7 +530,7 @@ LTW_CAREER = {
     "Become a Media Magnate": "Journalism", "Become a Rock God": "Music", "Become a Space Pirate": "Adventurer",
     "Become the Education Minister": "Education", "Become a City Planner": "Architecture",
     "Become a World Class Ballet Dancer": "Dance", "Become the Hand of Poseidon": "Oceanography",
-    "Become the Head of SCIA": "Intelligence",
+    "Become the Head of SCIA": "Intelligence", "Become a Prestidigitator": "Entertainment",
 }
 
 
