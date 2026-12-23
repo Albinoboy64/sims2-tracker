@@ -446,6 +446,7 @@ function showPendingSave() {
 $("#saveWait").onclick = () => { document.activeElement?.blur(); showPendingSave(); };
 $("#main").addEventListener("focusout", () => setTimeout(showPendingSave, 0));
 function render(flashChanges) {
+  if (studioWin) return void ($("#studioWait") || ($("#main").innerHTML = `<div class="welcome" id="studioWait"><p>Opening Studio…</p></div>`));
   if (flashChanges && tableBusy()) { pendingSave = true; $("#saveWait").hidden = false; return; }
   if (flashChanges) { pendingSave = false; $("#saveWait").hidden = true; }
   const keep = focusKey();
@@ -503,18 +504,19 @@ function renderInner(flashChanges) {
   const q = $("#q").value.trim().toLowerCase();
   const faces = $("#showFaces").checked;
   const C = cols(), fundsAt = C.findIndex(c => c[0] === "funds");
-  const sb = sortNow();
+  const sb = sortNow(), flat = oneList(), hhShown = C.some(c => c[0] === "household");
   const headHtml = "<tr>" + C.map(c => {
     const dir = sb?.col === c[0] ? sb.dir : null;
     return `<th class="${c[2]}${c[0] === "first" ? " stick" : ""}${c[0] === "notes" ? " grow" : ""}${dir ? " sorted" : ""}" data-col="${c[0]}" draggable="true" scope="col" aria-sort="${dir === "up" ? "ascending" : dir === "down" ? "descending" : "none"}">`
       + `<span class="th-in"><span class="grip" aria-hidden="true" title="Drag to move this column (or Alt + arrow keys)">⠿</span>`
-      + `<button class="th-sort" type="button" data-sort="${c[0]}" title="Sort by ${esc(c[1])}${dir === "down" ? ". Click again for rotation order" : dir === "up" ? ". Click again to reverse" : ""}">${esc(c[1])}<span class="sort-ic" aria-hidden="true">${dir === "up" ? "▲" : dir === "down" ? "▼" : ""}</span></button>`
+      + `<button class="th-sort" type="button" data-sort="${c[0]}" title="Sort by ${esc(c[1])}${dir === "down" ? `. Click again for ${oneList() ? "name" : "rotation"} order` : dir === "up" ? ". Click again to reverse" : ""}">${esc(c[1])}<span class="sort-ic" aria-hidden="true">${dir === "up" ? "▲" : dir === "down" ? "▼" : ""}</span></button>`
       + `<button class="th-more" type="button" data-col-more="${c[0]}" aria-label="About ${esc(c[1])}, and its options" title="About this column, and its options">⋯</button></span></th>`;
   }).join("") + "</tr>";
-  setHtml($("#gridCap"), esc(`The Sims of ${(h => h ? hoodLabel(h) : "this neighbourhood")(hoods.find(h => h.id === current))}, by household in rotation order${sb ? `, each household sorted by ${cols().find(c => c[0] === sb.col)?.[1] || sb.col}` : ""}`));
+  setHtml($("#gridCap"), esc(`The Sims of ${(h => h ? hoodLabel(h) : "this neighbourhood")(hoods.find(h => h.id === current))}, ${flat ? `in one list sorted by ${sb ? cols().find(c => c[0] === sb.col)?.[1] || sb.col : "name"}` : `by household in rotation order${sb ? `, each household sorted by ${cols().find(c => c[0] === sb.col)?.[1] || sb.col}` : ""}`}`));
   if (headHtml !== lastHead || !$("#grid thead").firstChild) { $("#grid thead").innerHTML = headHtml; lastHead = headHtml; }
   const next = new Map();
   let html = "";
+  const everyone = [], home = new Map();   // (one list: who's shown, and each one's household)
   for (const {fam, members} of groupsToShow()) {
     const only = viewOnly() && ONLY[viewOnly()][1];
     const shown = (q ? members.filter(s => searchText(s).includes(q) || fam.name.toLowerCase().includes(q)) : members).filter(s => !only || only(s));
@@ -523,6 +525,7 @@ function renderInner(flashChanges) {
     const fnotes = real ? notesFor(fkey).length : 0;
     next.set(fkey, String(fam.funds));
     const fundsFlash = isChanged(fkey, String(fam.funds)) ? " changed" : "";
+    if (flat) { for (const s of shown) { everyone.push(s); home.set(s.guid, {fam, fundsFlash}); } continue; }
     const pos = real ? (rot().order || []).indexOf(fam.id) + 1 : 0;
     html += `<tr class="hh"${real ? ` data-fam="${fam.id}"` : ""}><th scope="rowgroup" colspan="${fundsAt >= 1 ? fundsAt : C.length}"><span class="hh-lead">`
       + (pos ? `<button class="hh-pos${rot().up_next === fam.id ? " next" : ""}${rot().fams[fam.id]?.turn_done ? " turn" : ""}" data-rot-open="${fam.id}" title="Number ${pos} in the rotation${rot().up_next === fam.id ? ", up next" : ""}${rot().fams[fam.id]?.turn_done ? ", turn done" : ""}. Opens Rotation">${pos}</button>` : "")
@@ -539,8 +542,12 @@ function renderInner(flashChanges) {
                 : real ? ` <button class="note-btn add" data-family="${fam.id}" data-tab="notes" title="Add a note for this household" aria-label="Add a note for the ${esc(fam.name)} household">＋ Household note</button>` : "")
       + (fundsAt >= 1 ? `</th><td class="num${fundsFlash}">${real ? money(fam.funds) : ""}</td>` + (C.length - fundsAt - 1 > 0 ? `<td colspan="${C.length - fundsAt - 1}"></td>` : "")
                       : `${real ? ` <span class="hh-meta">${money(fam.funds)}</span>` : ""}</th>`) + `</tr>`;
-    for (const s of sortSims(shown)) {
-      html += `<tr class="${s.dead || s.gone ? "dim" : ""}"${real ? ` data-fam="${fam.id}"` : ""}>` + C.map(([key, , kind]) => {
+    for (const s of sortSims(shown)) html += simRow(s, fam, "");
+  }
+  for (const s of sortSims(everyone)) { const h = home.get(s.guid); html += simRow(s, h.fam, h.fundsFlash); }
+  function simRow(s, fam, fundsFlash) {
+      const real = fam.id >= 0;
+      return `<tr class="${s.dead || s.gone ? "dim" : ""}"${real ? ` data-fam="${fam.id}"` : ""}>` + C.map(([key, , kind]) => {
         if (key.startsWith("sk_")) { const v = s.skills?.[key.slice(3)]; if (v == null) return `<td class="sk"></td>`;
           const p = skillPts(v); return `<td class="sk${p >= 10 ? " max" : p ? " some" : ""}" title="${esc(v)}">${p}</td>`; }
         if (key === "asp_points") return `<td class="num">${s.asp_points ? s.asp_points.toLocaleString() : ""}</td>`;
@@ -552,9 +559,10 @@ function renderInner(flashChanges) {
         if (key.startsWith("ho_")) { const v = s.hobbies?.[key.slice(3)]; return `<td class="sk${v ? " some" : ""}">${v == null ? "" : Math.round(v)}</td>`; }
         if (key.startsWith("hs_")) return `<td class="${key === "hs_learned" ? "wrapcell" : "sk"}">${esc(hiddenValue(s, key.slice(3)))}</td>`;
         if (key.startsWith("pe_")) { const v = s.personality?.[key.slice(3)]; return `<td class="sk${v ? " some" : ""}">${esc(v ?? "")}</td>`; }
-        if (key === "funds") return "<td></td>";
-        if (key === "household") return `<td>${fam.id < 0 ? esc(s.household) : ""}</td>`;
+        if (key === "funds") return flat && real ? `<td class="num${fundsFlash}">${money(fam.funds)}</td>` : "<td></td>";
+        if (key === "household") return `<td>${fam.id < 0 ? esc(s.household) : flat ? esc(fam.name) : ""}</td>`;
         if (key === "first") return `<td class="stick"><span class="sim">${faces ? faceHtml(s) : ""}<button class="simlink" data-sim="${s.guid}" title="See everything about ${esc(fullName(s))}. Right-click for more" aria-haspopup="menu" aria-keyshortcuts="Shift+F10">${esc(s.first || "—")}${s.last ? `<span class="ln"> ${esc(s.last)}</span>` : ""}</button>${isHeir(s) ? `<span class="heir" title="Heir">${srIcon("👑", "heir")}</span>` : ""}${s.life ? ` <span class="tag grey life-tag">${esc(lifeText(s.life))}</span>` : ""}`
+          + (flat && real && !hhShown && fam.name !== s.last ? `<button class="hh-in" type="button" data-family="${fam.id}" title="Open the ${esc(fam.name)} household">${esc(fam.name)}</button>` : "")
           + `${s.dead ? '<span class="tag grey">died</span>' : ""}${s.gone ? '<span class="tag grey">left</span>' : ""}</span></td>`;
         if (key === "notes") {
           const ns = notesFor(s.guid);
@@ -569,7 +577,6 @@ function renderInner(flashChanges) {
         if (key === "role" || key === "generation") return cell(s, key, autoValue(s.guid, key), flashChanges, next);
         return cell(s, key, s[key] ?? "", flashChanges, next);
       }).join("") + "</tr>";
-    }
   }
   prevVals = next;
   if (changedNow) { changedIds = changedNow; changedNow = null; }

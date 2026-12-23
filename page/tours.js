@@ -152,12 +152,12 @@ function tourMenu() {
   if (d.open) d.close();
   d.innerHTML = `<form method="dialog"><h2 id="askTitle">Tours</h2><div class="ask-body"><p class="hint" style="margin-top:0">Short tours that point at each part of the tracker. Use the arrow keys or the buttons; Esc stops.</p>`
     + `<div class="tour-list">${Object.entries(TOURS).filter(([, t]) => !t.need || t.need()).map(([k, t]) => `<button type="button" class="tour-pick" data-tour="${k}"><span class="ic-slot" aria-hidden="true">${ic(t.icon)}</span><span><b>${esc(t.title)}</b><small>${esc(t.about)}</small></span></button>`).join("")}`
-    + `<button type="button" class="tour-pick" data-tour-new><span class="ic-slot" aria-hidden="true">${ic("history")}</span><span><b>What's new in the tracker</b><small>The latest versions' new features</small></span></button></div></div>`
+    + `<button type="button" class="tour-pick" data-tour-new><span class="ic-slot" aria-hidden="true">${ic("history")}</span><span><b>What's new in the tracker</b><small>Since you last updated, and every version before</small></span></button></div></div>`
     + `<div class="ask-btns"><button class="btn" id="askNo" type="submit">Close</button></div></form>`;
   d.onclick = e => {
     const b = e.target.closest("[data-tour]");
     if (b) { d.close(); return startTour(b.dataset.tour); }
-    if (e.target.closest("[data-tour-new]")) { d.close(); whatsNew(WHATS_NEW[3]?.[0] || "0", pageVersion || WHATS_NEW[0][0], true); }
+    if (e.target.closest("[data-tour-new]")) { d.close(); newsOpen(); }
   };
   d.oncancel = null;
   d.showModal();
@@ -165,8 +165,19 @@ function tourMenu() {
 }
 /* Old entries were written with emoji in their titles and the odd exclamation mark: shown plainly now. */
 const wnPlain = t => t == null ? t : String(t).replace(/^[^\p{L}\p{N}<"“]+/u, "").replace(/!\)/g, ")").replace(/!(?=\s|$|<)/g, ".");
-/* After an update: what's new since the version this window last showed (several versions if skipped). */
+/* The list of every version is a file of its own (page/whats_new.js), fetched the first time it's needed. */
+let newsLoading = null;
+const newsLoad = () => newsLoading ||= new Promise((ok, fail) => document.head.appendChild(Object.assign(document.createElement("script"),
+  {src: "/whats_new.js", onload: ok, onerror: () => fail(new Error("the list didn't load"))}))).catch(e => { newsLoading = null; throw e; });
+/* What's new from Help, Tours or the finder: since the version you had before the last update, or this version's own. */
+async function newsOpen() {
+  try { await newsLoad(); } catch (e) { return toast(couldnt("show what's new", e), true); }
+  const now = pageVersion || WHATS_NEW[0][0], had = store.get("newsSince", null);
+  return whatsNew(had && vCmp(had, now) < 0 ? had : WHATS_NEW.find(([v]) => vCmp(v, now) < 0)?.[0] || "0", now, true);
+}
+/* After an update: what's new since the version this window last showed (several versions if skipped). since "0": every version. */
 async function whatsNew(since, now, asked) {
+  await newsLoad();
   const items = WHATS_NEW.filter(([v]) => vCmp(v, since) > 0 && vCmp(v, now) <= 0);
   if (!items.length) return;
   const d = $("#ask");
@@ -178,16 +189,17 @@ async function whatsNew(since, now, asked) {
     .sort(([, a], [, b]) => vCmp(b.version, a.version)).slice(0, 2);
   // every version skipped (newest first), in a list that scrolls on its own so the buttons stay in view
   const shown = items.slice(0, 300), more = items.length - shown.length;
-  d.innerHTML = `<form method="dialog"><h2 id="askTitle">${asked ? "What's new in the tracker" : `What's new in the tracker since version ${esc(since)}`}</h2><div class="ask-body wn-body">`
+  d.innerHTML = `<form method="dialog"><h2 id="askTitle">${since === "0" ? "Every version of the tracker" : `What's new in the tracker since version ${esc(since)}`}</h2><div class="ask-body wn-body">`
     + (!asked && items.length > 1 ? `<p class="hint" style="margin-top:0">You've updated past ${items.length} versions in one go: here's everything that's new.</p>` : "")
     + shown.map(([v, notes]) => `<h3 class="wn-ver">Version ${esc(v)}</h3><ul class="wn-list">${notes.map(n => `<li>${esc(wnPlain(n))}</li>`).join("")}</ul>`).join("")
     + (more ? `<p class="hint">And ${more} more version${more === 1 ? "" : "s"} before that: see the release notes on GitHub.</p>` : "")
-    + `</div><div class="ask-btns"><button class="btn" id="askNo" type="submit">Close</button>`
-    + (steps.length ? `<button class="btn${feats.length ? "" : " primary"}" type="button" id="wnTour">Take the tour (${steps.length} step${steps.length === 1 ? "" : "s"})</button>` : "")
-    + feats.map(([k, t], i) => `<button class="btn${i ? "" : " primary"}" type="button" data-wn-feature="${k}" title="A short tour of what's new">Tour of ${esc(t.title.replace(/^The /, "the "))}</button>`).join("")
+    + `</div><div class="ask-btns">` + (since === "0" ? "" : `<button class="btn link" type="button" id="wnAll">Every version</button>`) + `<button class="btn" id="askNo" type="submit">Close</button>`
+    + (since === "0" ? "" : steps.length ? `<button class="btn${feats.length ? "" : " primary"}" type="button" id="wnTour">Take the tour (${steps.length} step${steps.length === 1 ? "" : "s"})</button>` : "")
+    + (since === "0" ? [] : feats).map(([k, t], i) => `<button class="btn${i ? "" : " primary"}" type="button" data-wn-feature="${k}" title="A short tour of what's new">Tour of ${esc(t.title.replace(/^The /, "the "))}</button>`).join("")
     + `</div></form>`;
   d.oncancel = null;
   d.onclick = e => {
+    if (e.target.closest("#wnAll")) return whatsNew("0", now, true);
     if (e.target.closest("#wnTour")) { d.close(); startTour("whatsnew", steps); }
     const f = e.target.closest("[data-wn-feature]");
     if (f) { d.close(); startTour(f.dataset.wnFeature); }
@@ -203,7 +215,9 @@ async function whatsNewCheck(version) {
     if (!store.get("toured", false)) return;   // a new player: the basics tour instead
     seen = "6.43";                              // updated from before this window existed
   }
-  if (vCmp(seen, version) < 0) whatsNew(seen, version, false);
+  if (vCmp(seen, version) >= 0) return;
+  store.set("newsSince", seen);
+  whatsNew(seen, version, false).catch(() => store.set("seenVersion", seen));   // (it couldn't be fetched: shown at the next start)
 }
 
 /* A few seconds after each save: what changed, in one line (the full list is in the Timeline). */

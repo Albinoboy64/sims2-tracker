@@ -68,7 +68,7 @@ const HELP = [
       <p>To find Sims in the table, type in the search box above it (or press <b>/</b>). To find something in this guide, type in the box at the top of Help.</p>`},
     {id: "tours", t: "How do I take a tour?", b: `
       <p><b>Tours</b>, at the top of Help (or type "tours" in Find anything), has a short tour for each part of the tracker. Each one dims the window and points at one part at a time: use the arrow keys or the buttons, and Esc to stop. <button class="btn small" id="tourAgain" type="button">Choose a tour</button></p>
-      <p>After an update, a window shows what's new since the version you last used, even if you skipped a few, and can show you the new parts. <b>What's new</b>, at the top of Help, shows it again.</p>`},
+      <p>After an update, a window shows what's new since the version you last used, even if you skipped a few, and can show you the new parts. <b>What's new</b>, at the top of Help, shows it again, and <b>Every version</b> there lists all the earlier ones.</p>`},
     {id: "past", t: "How do I add history from before the tracker?", b: `
       <p>You don't need to do anything for most of it: the first time the tracker reads a neighbourhood, it tells each Sim's life so far from the memories the game keeps, under <b>Before the tracker started</b> in their History tab.</p>
       <p>Those memories (born to their parents, first kiss, best friends, weddings, babies, promotions, losses) come in the order they happened, but the game keeps no dates for them, and it leaves out the filler memories it gives generated townies. Ready-made families' backstories are marked as the game's own story.</p>
@@ -220,7 +220,7 @@ const HELP = [
       <p>Views has ready-made ones (My households, Single townies, Heirs, Sims who died, In a challenge, Permanent platinum) and your own. <b>Back to the usual view</b> under Who's listed resets it, and <b>Use the suggested columns</b> under Columns gives a tidy set.</p>`},
     {id: "sort", t: "How do I sort or move columns?", b: `
       <p>Click a column's heading to sort the Sims in each household by it: again to reverse, a third time for rotation order. Drag a heading to move the column (or select it and use <b>Alt</b> + the arrow keys).</p>
-      <p>Households stay in your rotation order. Right-click a heading, or its <b>⋯</b>, to read what the column is, sort, move or hide it. <b>Columns ▾ → Put the columns back in the usual order</b> undoes moves. <b>Settings → Look &amp; comfort → Table rows</b> makes the rows 32, 40 or 48 pixels tall. A small dot marks something that changed in the last save: select it for that Sim's History.</p>`},
+      <p>Households stay in your rotation order. To sort everyone together instead, choose <b>All Sims in one list</b> in a heading's <b>⋯</b> or under <b>Who's listed ▾</b>: a Sim's household is then beside their name when it isn't their surname. Right-click a heading, or its <b>⋯</b>, to read what the column is, sort, move or hide it. <b>Columns ▾ → Put the columns back in the usual order</b> undoes moves. <b>Settings → Look &amp; comfort → Table rows</b> makes the rows 32, 40 or 48 pixels tall. A small dot marks something that changed in the last save: select it for that Sim's History.</p>`},
     {id: "rowmenu", t: "Is there a quicker way to act on a Sim?", b: `
       <p>Right-click a Sim's row, or press <b>Shift+F10</b> or the menu key while it's selected, for a short menu: open their page, rate their looks, mark or unmark the heir, add a note, or open their household.</p>
       <p>The arrow keys move through it, Enter picks, and Esc closes it.</p>`},
@@ -341,7 +341,7 @@ $("#dBody").addEventListener("click", e => { if (e.target.closest("[data-help-cl
 $("#helpBtn").onclick = () => openPanel({kind: "help"});
 document.addEventListener("click", e => {
   if (e.target.closest("#dActions [data-tours]")) tourMenu();
-  else if (e.target.closest("#dActions [data-tour-new]")) whatsNew(WHATS_NEW[3]?.[0] || "0", pageVersion || WHATS_NEW[0][0], true);
+  else if (e.target.closest("#dActions [data-tour-new]")) newsOpen();
 });
 $("#dBody").addEventListener("click", e => { if (e.target.closest("#tourAgain")) { closePanel(); tourMenu(); } });
 $("#dBody").addEventListener("click", e => {

@@ -41,7 +41,8 @@
   const STYLES = [["even", "Even"], ["streaks", "Streaks"], ["ombre", "Ombré"], ["tips", "Tips"]];
   const PATTERNS = [["none", "None"], ["stripes", "Stripes"], ["checks", "Checks"], ["dots", "Dots"]];
   const VIEWS = [["Front", 0], ["Side", Math.PI / 2], ["Back", Math.PI]];
-  const PREVIEW = 256, QUICK = 128, HISTORY = 30, LAYER_MAX = 1024;
+  const PREVIEW = 256, QUICK = 128, LAYER_MAX = 1024;
+  const PAINT_BYTES = 400e6;   // (what Undo may keep of paintings: about 100 whole repaints of the largest picture; strokes take far less)
   const PARTS = {TXTR: ["picture", "pictures"], TXMT: ["material", "materials"], GZPS: ["Create-a-Sim entry", "Create-a-Sim entries"],
                  BINX: ["catalogue entry", "catalogue entries"], "3IDR": ["list of links", "lists of links"], MMAT: ["colour choice", "colour choices"],
                  XTOL: ["make-up entry", "make-up entries"], XMOL: ["glasses or jewellery entry", "glasses or jewellery entries"],
@@ -81,11 +82,11 @@
   }
   // (what Undo keeps: everything but the painting, which is kept as a copy of its pixels)
   const snap = () => JSON.stringify(M.recipes.map(r => ({...r, paint: null, picture: r.picture ? {...r.picture, img: null} : null})));
-  const paints = () => M.recipes.map(r => r.paint ? r.paint.getContext("2d").getImageData(0, 0, r.paint.width, r.paint.height) : null);
+  const paints = () => M.recipes.map(r => r.paint ? Studio.keepPicture(r.paint) : null);
   const state = () => ({s: snap(), p: paints(), imgs: M.recipes.map(r => r.picture?.img || null), sizes: M.plan?.textures?.map(t => t.size?.slice())});   // (8.37: a wall's picture size too)
   function remember() {
     M.undo.push(state());
-    if (M.undo.length > HISTORY) M.undo.shift();
+    while (M.undo.length > Studio.UNDO || M.undo.length > 1 && Studio.picturesSize(M.undo) > PAINT_BYTES) M.undo.shift();
     M.redo = []; M.dirty = true; M.check = null; M.ver = (M.ver || 0) + 1;
     topBar();
   }
@@ -93,7 +94,7 @@
     const list = JSON.parse(st.s);
     M.recipes = list.map((r, k) => {
       if (r.picture) r.picture.img = st.imgs[k];
-      if (st.p[k]) { const cv = canvasOf(st.p[k].width, st.p[k].height); cv.getContext("2d").putImageData(st.p[k], 0, 0); r.paint = cv; }
+      if (st.p[k]) { r.paint = canvasOf(st.p[k].width, st.p[k].height); Studio.putPicture(st.p[k], r.paint); }
       return r;
     });
     if (st.sizes && M.plan) M.plan.textures.forEach((t, k) => { if (st.sizes[k]) t.size = st.sizes[k].slice(); });

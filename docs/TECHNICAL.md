@@ -46,7 +46,7 @@ How the save files are read, how the app is built and what was checked in the ga
   (safe writes of the tracker's own files, and tidying up after a crash), `face3d.py` (the
   3D faces in Faces and Babies, read from the game's own 3D files) and `index.html`
   (the page). Since 8.31-8.32 the page's styles and script are in `page/`, one file per area
-  (`tracker.css`, `table.js`, `faces.js`, `whats_new.js` and so on): `index.html` has a line such as
+  (`tracker.css`, `table.js`, `faces.js` and so on): `index.html` has a line such as
   `<!-- include page/table.js -->` where each was, and `pagefiles.py` puts the page back together when
   it's served, so the browser gets the same single page, with one script, as before.
 - How the map is read (worked out on three saves and the game's 13 neighbourhood

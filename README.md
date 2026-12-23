@@ -293,7 +293,9 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
 - **Sorting:** click a column's heading to sort the Sims in each household by it
   (again to reverse, a third time for rotation order); households stay in your
   rotation order. Right-click a heading, or its ⋯, to read what it is, sort, move
-  or hide it.
+  or hide it. **All Sims in one list**, in a heading's ⋯ or under Who's listed ▾,
+  sorts everyone together instead, with a Sim's household beside their name when
+  it isn't their surname.
 - **Columns:** the usual order is name, your Looks rating, life stage, next
   birthday and partner, then aspiration and Lifetime Want, then work, hobby,
   zodiac and money. Each is as wide as what's in it; Notes gets the spare

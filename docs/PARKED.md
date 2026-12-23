@@ -11,6 +11,11 @@ Last checked: 23 December 2026, after 8.48.
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 8.49 (23 Dec 2026).
 
+- The table can sort everyone together: All Sims in one list, in a heading's ⋯ menu or under Who's listed. Views remember it.
+- What's new shows what came since you last updated, with every earlier version behind a button. The page is smaller for it.
+- Studio's window opens without the tracker's table behind it, and asks the tracker for much less while it's open.
+- Undo goes back 200 steps in every Studio tool. It was 30 in Make for the game and 100 in Videos.
+
 ## Tested on the Legacy copy, 22 Dec 2026, fourth and fifth sittings (out in 8.47)
 
 - **Made furniture on a lot and from sizes** (`MADE_THINGS_ON_LOTS`, `FURNITURE_SIZES_IN_GAME`): ten pieces on one lot. The first time they
@@ -588,7 +593,7 @@ on its own. The medium ones were fixed then.
 - **Still on the page's own thread** (item 49): MediaPipe's face points and cut-outs. Its library needs the page's own picture elements;
   SFace, OSNet and SigLIP run in `studio/web/ortworker.js`.
 - **The table** (item 43), measured on the megahood (993 Sims): a search redraws it in about 45 ms, and 200 ms with everyone listed
-  (260 ms with every column on).
+  (260 ms with every column on). Fine as it is; since then it can also be sorted as one list.
 - **Tracker page:** Versions & backups opened during a running job doesn't follow it; the report dialog's preview can
   be a step behind on Enter or Copy; Put back in the archive can be pressed twice; Timeline photos don't open with Enter
   or Space; deleting an archived file that has gone says "not Found".

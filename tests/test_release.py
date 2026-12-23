@@ -149,7 +149,7 @@ class ReleaseToolingTests(TempCase):
         self.assertTrue(release.whats_new_notes(page, top).startswith("- "), "the real list reads")
 
     def test_whats_new_lives_in_its_own_page_part(self):
-        """(8.32) --bump adds the new version's lines to page/whats_new.js, which index.html includes."""
+        """(8.32) --bump adds the new version's lines to page/whats_new.js, which the page fetches when it's opened."""
         self.assertEqual(release.whats_new_file(), "page/whats_new.js")
 
     def test_a_zip_near_the_updater_limit_is_warned_about(self):

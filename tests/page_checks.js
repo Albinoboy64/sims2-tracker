@@ -512,6 +512,42 @@
       ok(q("#colCtx").hidden, "Esc closes the column menu");
     });
 
+    await check("the table in one list: everyone sorted together, each with their household, and kept in a view", async () => {
+      const usual = viewNow(), rows = () => qa("#grid tbody tr").map(tr => tr.querySelector(".simlink")?.dataset.sim);
+      const tick = on => { q("#showFlat").checked = on; q("#showFlat").dispatchEvent(new Event("change")); };
+      try {
+        const listed = rows().filter(Boolean).sort();
+        tick(true);
+        ok(!q("#grid tr.hh") && rows().every(Boolean), "a household row is still there");
+        eq(rows().sort(), listed, "the same Sims are listed");
+        const s = data.sims.find(x => rows().includes(x.guid) && x.family_id != null && famById(x.family_id)?.household), f = famById(s.family_id);
+        const row = () => q(`#grid .simlink[data-sim="${s.guid}"]`).closest("tr");
+        eq(row().querySelector(".hh-in")?.textContent, s.last === f.name ? undefined : f.name, "the household beside a name with another surname");
+        const last = s.last; s.last = "Elsewhere"; render();
+        eq(row().querySelector(".hh-in")?.textContent, f.name, "the household beside the name");
+        s.last = last; render();
+        eq(+row().dataset.fam, f.id, "the row knows its household");
+        const by = (col, dir) => { setSort(col, dir); return rows().map(g => sortVal(simsByGuid().get(g), col)).filter(v => v != null); };
+        const up = by("age", "up"); ok(up.length > 2 && up.every((v, i) => !i || up[i - 1] <= v), "youngest first across households: " + up);
+        const down = by("age", "down"); ok(down.every((v, i) => !i || down[i - 1] >= v), "and oldest first");
+        ok(/in one list sorted by/.test(q("#gridCap").textContent), "the table says so");
+        q("#q").value = f.name; render();
+        ok(rows().includes(s.guid), "a search still finds a household by its name");
+        q("#q").value = ""; render();
+        q('#grid th[data-col="first"] .th-more').click(); q('#colCtx [data-cc="flat"]').click();
+        ok(q("#grid tr.hh") && !oneList(), "a heading's menu goes back to households");
+        q('#grid th[data-col="first"] .th-more').click(); q('#colCtx [data-cc="flat"]').click();
+        ok(oneList() && !q("#grid tr.hh"), "and to one list");
+        const mine = viewNow();
+        viewApply(VIEW_STARTERS[0]);
+        ok(q("#grid tr.hh") && !q("#showFlat").checked && q("#viewName").textContent === "My households", "a ready-made view is by household");
+        tick(true); eq(q("#viewName").textContent, "Views", "and no longer that view in one list");
+        viewApply(VIEW_STARTERS[0]); viewApply({id: "", name: "", s: mine});
+        ok(q("#showFlat").checked && !q("#grid tr.hh"), "your own view brings the one list back");
+      } finally { q("#q").value = ""; viewApply({id: "", name: "", s: usual}); store.set("viewAt", ""); await settle(); }
+      ok(q("#grid tr.hh"), "by household again");
+    });
+
     await check("v6.86: Show ▾ and Columns ▾, one Name column, a tick for each column, and the suggested set with Undo", async () => {
       const heads = () => qa("#grid thead th").map(th => th.dataset.col);
       ok(q("#grid .simlink .ln"), "the Name column doesn't show last names");
@@ -1403,6 +1439,7 @@
     });
 
     await check("audit TS7: the What's new tour's steps point at something on the page", async () => {
+      await newsLoad();
       // The steps someone updating from an old version could be offered (whatsNew takes the newest 8 of these).
       const steps = WHATS_NEW.slice(0, 60).flatMap(([v, , s]) => (s || []).map(st => [v, st])).filter(([, st]) => st.at);
       const missing = [];
@@ -1506,6 +1543,7 @@
     });
 
     await check("What's new lists every version since the one last used, and has this version", async () => {
+      await newsLoad();
       ok(WHATS_NEW.some(([v]) => v === pageVersion), `no WHATS_NEW entry for version ${pageVersion}: add one with each release`);
       ok(WHATS_NEW.every(([v], i) => !i || vCmp(WHATS_NEW[i - 1][0], v) > 0), "WHATS_NEW isn't newest first");
       // three versions skipped (whatever the newest is): all three listed, and not the one last used
@@ -1514,7 +1552,7 @@
       whatsNewCheck(pageVersion);
       await until(() => q("#ask").open, "the What's new window");
       ok(q("#ask").textContent.includes(`since version ${seen}`) && [0, 1, 2].every(i => has(WHATS_NEW[i][0])) && !has(seen), "the skipped versions aren't all listed");
-      eq(store.get("seenVersion"), pageVersion, "remembered");
+      eq([store.get("seenVersion"), store.get("newsSince")], [pageVersion, seen], "remembered");
       q("#askNo").click();   // the newest versions may have no "Show me" steps: the tour is checked on its own below
       await until(() => !q("#ask").open, "Close closes it");
       // a big jump (v6.52: the owner went from 6.43 straight to 6.51) lists every version skipped, none hidden
@@ -1524,6 +1562,17 @@
       ok(WHATS_NEW.every(([v]) => has(v)) && !/more version/.test(q("#ask").textContent), `not every version since 6.0 (to ${oldest}) is listed`);
       q("#askNo").click();
       await until(() => !q("#ask").open, "Close closes it");
+      // opened again from Help: only what came since the version before the last update, the rest behind Every version
+      await newsOpen();
+      ok(q("#ask").open && [0, 1, 2].every(i => has(WHATS_NEW[i][0])) && !has(seen), "Help's What's new isn't what came since the last update");
+      q("#wnAll").click();
+      await until(() => has(oldest), "every version, from its button");
+      ok(!q("#wnAll") && !q("#wnTour"), "the whole list offers neither itself nor a tour");
+      q("#ask").close();
+      store.set("newsSince", null);
+      await newsOpen();
+      eq(qa("#ask .wn-ver").length, 1, "never updated: this version's own lines only");
+      q("#ask").close(); store.set("newsSince", seen);
       const since = WHATS_NEW[WHATS_NEW.findIndex(([, , steps]) => steps.length) + 1][0];   // just before a version with steps
       whatsNew(since, pageVersion, true);
       await until(() => q("#wnTour"), "a what's-new window with a tour");
@@ -2681,11 +2730,11 @@
       // the source, without the old What's new entries (kept as written, shown plainly). (Part 9: Babies and the 3D
       // screens were left out too, which hid Babies' ✅ and ⛔; nothing there needs leaving out now.)
       let src = await (await fetch("/")).text();
-      ok(src.includes("const WHATS_NEW = ["), "the page's source wasn't fetched");
+      ok(src.includes("const vNum = "), "the page's source wasn't fetched");
       const end = "</" + "script>", a = src.indexOf("<script>"), b = src.indexOf(end, a);   // these checks, added to the page only here
       if (src.slice(a, b).includes("P2_OK")) src = src.slice(0, a) + src.slice(b + end.length);
-      const cut = (s, a, b) => { const i = s.indexOf(a), j = s.indexOf(b, i); ok(i >= 0 && j > i, "a marker is missing: " + a); return s.slice(0, i) + s.slice(j); };
-      let own = cut(src, "const WHATS_NEW = [", "const vNum = ");
+      ok(!src.includes("const WHATS_NEW = ["), "the What's new list is back in the page");
+      const own = src;
       const bad = own.split("\n").map((l, i) => [i + 1, p2Bad(l)]).filter(([, b]) => b.length);
       eq(bad.map(([n, b]) => `${n}: ${b.join(" ")}`), [], "decorative emoji left in the page's code");
       // and what's drawn: each window's text and tooltips

@@ -89,7 +89,7 @@ const famById = id => data.families.find(f => f.id === id);
 const notesFor = subject => data.journal?.[subject] || [];
 const mine = (s, f) => data.notes?.[s.guid]?.[f] ?? "";
 
-for (const id of ["showFaces", "showBin", "showTownies", "showDead", "showGone", "hideUgly", "showAsp", "showSkills", "showPers", "showMore", "showInterests", "showHobbies", "showTalents", "showHidden"]) {
+for (const id of ["showFaces", "showFlat", "showBin", "showTownies", "showDead", "showGone", "hideUgly", "showAsp", "showSkills", "showPers", "showMore", "showInterests", "showHobbies", "showTalents", "showHidden"]) {
   const el = $("#" + id);
   el.checked = store.get(id, el.checked);
   el.addEventListener("change", () => { store.set(id, el.checked); render(); });
@@ -111,7 +111,7 @@ if (COL_ADDED_OFF.some(k => !(store.get("colAddedOff", []) || []).includes(k))) 
 }
 const colHidden = () => new Set((store.get("colHide", []) || []).filter(k => k !== "first"));
 /* A small dot on "Who's listed" when anything other than the usual view is switched on. */
-const SHOW_DEFAULTS = {showFaces: true, showBin: true, showTownies: false, showDead: false, showGone: false, hideUgly: false, showAsp: false, showSkills: false, showPers: false, showMore: false, showInterests: false, showHobbies: false, showTalents: false, showHidden: false};
+const SHOW_DEFAULTS = {showFaces: true, showFlat: false, showBin: true, showTownies: false, showDead: false, showGone: false, hideUgly: false, showAsp: false, showSkills: false, showPers: false, showMore: false, showInterests: false, showHobbies: false, showTalents: false, showHidden: false};
 const colsMoved = () => (store.get("colOrder", null) || []).length > 0;
 const colsUsual = () => { const h = store.get("colHide", []) || []; return h.length === COL_SUGGEST_HIDE.length && COL_SUGGEST_HIDE.every(k => h.includes(k)); };
 function showDot() {
@@ -737,7 +737,7 @@ async function refresh(force) {
     const wasGame = gameOpen, wasPlaying = JSON.stringify(playingNow);
     progress = s.progress; gameOpen = !!s.game; playingNow = s.playing || null;
     if (wasPlaying !== JSON.stringify(playingNow)) setStatus();
-    if (gameOpen && !wasGame) showPacifierTip();
+    if (gameOpen && !wasGame && !studioWin) showPacifierTip();
     // (audit of 8.47) and as a long read gets further: the bar used to keep its first words until the end
     if (wasBusy !== !!(progress && progress.busy) || wasGame !== gameOpen || (progress?.busy && progOfHtml(progress) !== progSaid)) setStatus();
     progSaid = progress?.busy ? progOfHtml(progress) : "";
@@ -749,7 +749,7 @@ async function refresh(force) {
     if (stale()) return;
     const first = stamp === null, newSave = !first && d.stamp !== stamp;
     data = splitPets(d); stamp = d.stamp;
-    if (newSave) { saveSummary(d); store.set("startSaved", true); }   // (8.37) Start here's "Save in the game" is done
+    if (newSave && !studioWin) { saveSummary(d); store.set("startSaved", true); }   // (8.37) Start here's "Save in the game" is done
     try {   // a drawing problem must not look like "the tracker has stopped"
       render(newSave);
       setStatus();
@@ -758,6 +758,7 @@ async function refresh(force) {
       if (treeFocus) renderTree();
       if (panel && !panelDirty && !$("#drawer").contains(document.activeElement)) renderPanel();
     } catch (err) { console.error(err); toast("Couldn't show part of the page: something in this save looked unexpected. Try again, or switch neighbourhood.", true); }
+    if (studioWin) return;   // (the rest is the tracker window's: its checks, badges and notices)
     if (first || newSave) setTimeout(loadHealth, newSave ? 3000 : 0);
     if (first || newSave) loadChallenges();
     healthRail();   // (Phase 5) Look after's dots, asked again after each save

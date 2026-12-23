@@ -378,7 +378,7 @@ heading.
 ## Releasing (one release per request, or per item if the owner asks)
 
 1. Raise `VERSION` in `server.py`; update `README.md` for anything a player would notice. Add the version to
-   `WHATS_NEW` in `page/whats_new.js` (newest first: a few plain words per change, plus tour steps for big ones; a page
+   `WHATS_NEW` in `page/whats_new.js` (a file of its own, fetched when What's new opens, so it isn't in the page's text; newest first: a few plain words per change, plus tour steps for big ones; a page
    check fails without it), and give any new major feature a step in the right tour in `TOURS` (`page/tour_steps.js`; the page checks
    run every tour and fail if a step points at nothing), and a "how do I..." page in the player's guide (`HELP` in
    `page/help.js`, Studio's in `Studio.help` in `studio/web/shell.js`, in the buttons' own words; the page checks want
@@ -463,6 +463,11 @@ Before each release (end-of-work plan, phase 4; release.py takes the PC's heavy 
   control characters in source files.
 - Output read from Windows programs (tar, 7-Zip, PowerShell) has `\r\n` line endings: normalise it, test the parser
   with the real program's output (not only hand-written samples), and fail closed when a line can't be understood.
+
+- Studio's own window is the tracker's page again (`studioWin` in `page/basics.js`): it draws no table and leaves checks, badges, updates and
+  notices to the tracker's window. New polling or start-up work in `page/` asks `studioWin` first (`tests/test_studio_window.py`).
+- Every Studio tool with a list of Undo steps keeps `Studio.UNDO` of them (`studio/web/shell.js`); a painting is kept with
+  `Studio.keepPicture`, only the squares that changed.
 
 ## File size (owner, 18 Dec 2026; the big files were split in 8.30-8.33)
 

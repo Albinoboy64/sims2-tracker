@@ -43,7 +43,6 @@ SIGNATURE = os.path.join(ROOT, "dist", "Sims 2 Tracker signature.json")   # (8.4
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import build_portable  # noqa: E402
 sys.path.insert(0, ROOT)
-import pagefiles  # noqa: E402
 
 
 def run(*cmd, check=True):
@@ -137,11 +136,11 @@ def take_ready(parked, ver, when):
 
 
 def whats_new_file():
-    """(8.32) The file that holds the page's WHATS_NEW list: page/whats_new.js, or wherever index.html's parts put it."""
-    for rel in ["index.html"] + pagefiles.part_names(ROOT):
-        with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
-            if "const WHATS_NEW = [" in f.read():
-                return rel
+    """The file that holds the WHATS_NEW list, which the page fetches when it's opened."""
+    rel = "page/whats_new.js"
+    with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
+        if "const WHATS_NEW = [" in f.read():
+            return rel
     sys.exit("The page's What's new list (const WHATS_NEW) wasn't found, so nothing was bumped.")
 
 

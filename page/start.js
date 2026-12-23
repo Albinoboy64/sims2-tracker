@@ -40,7 +40,7 @@ function finderItems(text) {
   }
   add("Export", "Tool", () => $("#exportBtn").click(), "", "tool");
   add("Tours", "Help", () => tourMenu(), "", "tool");
-  add("What's new", "Help", () => whatsNew(WHATS_NEW[3]?.[0] || "0", pageVersion || WHATS_NEW[0][0], true), "", "tool");
+  add("What's new", "Help", () => newsOpen(), "", "tool");
   if (!q) return out.filter(x => !x.label.startsWith("Export"));
   // (8.35) D is Scene's once Studio is there (shell.js), so Birthdays shows it only while D still opens Birthdays
   for (const [label, where, run, key] of FINDER_TABS) add(label, where + " tab", run, key === "D" && KEYS.d !== "bdayBtn" ? "" : key, "tab");
@@ -139,7 +139,9 @@ for (const area of [$("#drawer"), $("#mapSide")]) {
 window.addEventListener("keydown", e => { if (e.key === "Escape" && peekFor) { peekHide(); e.stopPropagation(); } }, true);   // before anything else hears Esc
 
 /* ================= sorting, and each heading's ⋯ menu ================= */
-/* Sorted by a column: the Sims in each household (households stay in rotation order). null: rotation order. */
+/* Sorted by a column: the Sims in each household (households stay in rotation order), or everyone together with All Sims
+   in one list (Who's listed ▾). null: rotation order, or by name in one list. */
+const oneList = () => $("#showFlat").checked;
 const sortNow = () => { const v = store.get("sortBy", null); return v && typeof v === "object" && v.col && cols().some(c => c[0] === v.col) ? v : null; };
 const LOOK_RANK = {pretty: 0, "pretty-like": 1, "ugly-like": 3, ugly: 4};
 function sortVal(s, key) {
@@ -159,12 +161,13 @@ function sortVal(s, key) {
   if (key.startsWith("ho_")) return num(s.hobbies?.[key.slice(3)]);
   if (key.startsWith("hs_")) { const v = hiddenValue(s, key.slice(3)); return num(v) ?? (v || null); }
   if (key.startsWith("x_")) { const v = moreValue(s, key); return num(v) ?? (v ? String(v).toLowerCase() : null); }
+  if (key === "funds") return num(data.families.find(f => f.id === s.family_id && f.household)?.funds);
   if (key === "household") return (s.household || "").toLowerCase() || null;
   const v = s[key];
   return v === "" || v == null ? null : typeof v === "number" ? v : String(v).toLowerCase();
 }
 function sortSims(list) {
-  const sb = sortNow();
+  const sb = sortNow() || (oneList() ? {col: "first", dir: "up"} : null);
   if (!sb) return list;
   const k = sb.dir === "down" ? -1 : 1;
   return list.map((s, i) => [sortVal(s, sb.col), i, s]).sort((a, b) => {
@@ -178,7 +181,7 @@ function setSort(col, dir) {
   render();
   document.querySelector(`#grid thead th[data-col="${col}"] .th-sort`)?.focus({preventScroll: true});
   const c = cols().find(x => x[0] === col);
-  $("#saveSay").textContent = (dir ? `Sorted by ${c ? c[1] : col}, ${dir === "up" ? "lowest" : "highest"} first, within each household` : "Back in rotation order");
+  $("#saveSay").textContent = (dir ? `Sorted by ${c ? c[1] : col}, ${dir === "up" ? "lowest" : "highest"} first${oneList() ? "" : ", within each household"}` : oneList() ? "Sorted by name" : "Back in rotation order");
 }
 document.addEventListener("click", e => {
   const b = e.target.closest("#grid .th-sort");
@@ -193,7 +196,8 @@ function colCtxOpen(col, at) {
   const btn = (act, icon, label, off) => `<button type="button" role="menuitem" data-cc="${act}"${off ? " disabled" : ""}><span aria-hidden="true">${icon}</span><span>${label}</span></button>`;
   m.innerHTML = `<div class="ctx-head"><b>${esc(c[1])}</b>${c[3] ? `<small>${esc(c[3])}</small>` : ""}</div>`
     + btn("up", "▲", "Sort lowest first", sb?.col === col && sb.dir === "up") + btn("down", "▼", "Sort highest first", sb?.col === col && sb.dir === "down")
-    + (sb ? btn("none", "↺", "Rotation order") : "")
+    + (sb ? btn("none", "↺", oneList() ? "Sort by name" : "Rotation order") : "")
+    + btn("flat", "☰", oneList() ? "Household by household" : "All Sims in one list")
     + btn("left", "←", "Move left", i === 0) + btn("right", "→", "Move right", i === C.length - 1)
     + (col === "first" ? "" : btn("hide", "✕", "Hide this column"))
     + (colsMoved() ? btn("reset", "⟲", "Columns in the usual order") : "");
@@ -218,6 +222,11 @@ document.addEventListener("click", e => {
   colCtxClose(true);
   if (act === "up" || act === "down") setSort(col, act);
   else if (act === "none") setSort(col, null);
+  else if (act === "flat") {
+    $("#showFlat").click();
+    $("#saveSay").textContent = oneList() ? "All Sims in one list" : "Household by household";
+    document.querySelector(`#grid thead th[data-col="${CSS.escape(col)}"] .th-more`)?.focus({preventScroll: true});
+  }
   else if (act === "left" || act === "right") moveCol(col, i + (act === "left" ? -1 : 1));
   else if (act === "reset") $("#colReset").click();
   else if (act === "hide") {
@@ -239,7 +248,7 @@ $("#colCtx").addEventListener("keydown", e => {
 });
 
 /* ================= saved views ================= */
-const VIEW_KEYS = ["showBin", "showTownies", "showDead", "showGone", "hideUgly", "showFaces", "showAsp", "showSkills", "showPers",
+const VIEW_KEYS = ["showFlat", "showBin", "showTownies", "showDead", "showGone", "hideUgly", "showFaces", "showAsp", "showSkills", "showPers",
   "showMore", "showInterests", "showHobbies", "showTalents", "showHidden"];
 const ONLY = {
   single: ["Only single townies", s => !s.playable && canDate(s) && !s.partner],
@@ -266,6 +275,7 @@ function viewNow() {
 function viewApply(v) {
   const st = v.s;
   searchShow = null;   // a saved view wins over Show them's for-this-search choices
+  if (!("showFlat" in st)) { $("#showFlat").checked = false; store.set("showFlat", false); }   // (views from before it, and the ready-made ones: by household)
   for (const k of VIEW_KEYS) if (k in st) { $("#" + k).checked = !!st[k]; store.set(k, !!st[k]); }
   if ("whereShow" in st) { $("#whereShow").value = st.whereShow || "all"; store.set("whereShow", st.whereShow || "all"); }
   // a view saved before a column was added keeps that column unticked (Part 9 review)
@@ -281,7 +291,7 @@ function viewApply(v) {
 /* The name on the button: the view you picked, while nothing has changed since. */
 function viewShow() {
   const at = [...VIEW_STARTERS, ...myViews()].find(v => v.id === store.get("viewAt", ""));
-  const same = at && Object.entries(at.s).every(([k, v]) => JSON.stringify(viewNow()[k] ?? null) === JSON.stringify(v ?? null));
+  const same = at && Object.entries({showFlat: false, ...at.s}).every(([k, v]) => JSON.stringify(viewNow()[k] ?? null) === JSON.stringify(v ?? null));
   $("#viewName").textContent = same ? at.name : "Views";
   $("#viewMenu summary").classList.toggle("on", !!same);
   const only = viewOnly();
@@ -388,10 +398,11 @@ document.addEventListener("keydown", e => {
 })(2000);
 /* Sims 2 Tracker Studio (stage 1): only a Studio build's server says it's here, and then its own script adds it. */
 (function studioBoot(wait) {
-  api("/api/status").then(s => { reportsKnown(s); if (s.studio && !$("#studioShell")) document.head.appendChild(Object.assign(document.createElement("script"), {id: "studioShell", src: "/studio/shell.js"})); })
+  api("/api/status").then(s => { reportsKnown(s); if (studioWin && !s.studio) return location.replace("/");   // (Studio is switched off: the tracker itself)
+    if (s.studio && !$("#studioShell")) document.head.appendChild(Object.assign(document.createElement("script"), {id: "studioShell", src: "/studio/shell.js"})); })
     .catch(() => setTimeout(() => studioBoot(Math.min(wait * 2, 30000)), wait));
 })(2000);
-loadHoods().then(() => { if (store.get("startToday", false) && data && !panel) openPanel({kind: "today"}); }).catch(() => {   // (7.63) Open on Today
+loadHoods().then(() => { if (store.get("startToday", false) && !studioWin && data && !panel) openPanel({kind: "today"}); }).catch(() => {   // (7.63) Open on Today
   offline = true;
   $("#dot").className = "dot off"; $("#status").textContent = "Tracker not running";
   $("#main").innerHTML = `<div class="welcome"><h2>The tracker isn't running</h2><p>Open <b>Sims 2 Tracker</b> again. This page reconnects by itself.</p></div>`;
@@ -401,7 +412,7 @@ loadHoods().then(() => { if (store.get("startToday", false) && data && !panel) o
 let lastPoll = 0, polling = false, hoodsPolling = false;
 async function poll() {
   if (trackerClosed || polling) return;
-  if (document.hidden && Date.now() - lastPoll < 60e3) return;
+  if (Date.now() - lastPoll < (document.hidden ? 60e3 : studioWin && !offline && data ? 10e3 : 0)) return;
   polling = true; lastPoll = Date.now();
   try {
     if (current && data) await refresh(false);
@@ -426,14 +437,16 @@ function preplayShow(list) {
       true, 0, {noDetails: true, action: {label: "Game stability", run: () => $("#stabBtn")?.click()}});
   }
 }
+let hoodsAsked = 0;
 async function pollHoods() {   // pick up neighbourhoods and game folders that appear or go missing
-  if (trackerClosed || document.hidden || hoodsPolling) return;
+  if (trackerClosed || document.hidden || hoodsPolling || studioWin && hoods.length && Date.now() - hoodsAsked < 30e3) return;
+  hoodsAsked = Date.now();
   hoodsPolling = true;
   try {
     // (phase 5.4) the full list only when a save or the game folders changed (the change notices' stamps), and once a
     // minute for the rest (backups made, space); before, every 5 seconds
     const got = await api("/api/changes").catch(() => null), ch = got?.changes || null;
-    preplayShow(got?.preplay);
+    if (!studioWin || !mainOpen()) preplayShow(got?.preplay);
     const seen = ch ? ch.save + "/" + ch.game_folder : null;
     if (seen !== null && seen === hoodsSeen && hoods.length && Date.now() - hoodsAt < 60e3) return;
     const res = await api("/api/hoods");

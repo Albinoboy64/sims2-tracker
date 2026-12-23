@@ -4,6 +4,7 @@
    the game saves, the save takes over again. */
 let liveNow = null, livePolling = false, liveShown = "", lastVisits = {};   // lastVisits: hood -> last time on a lot (7.53)
 async function pollLive() {
+  if (studioWin) return;
   if (!(gameOpen && playingNow?.where === "lot") || document.hidden || trackerClosed) {
     if (liveNow) { liveNow = null; liveChanged(); }
     return;

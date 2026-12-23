@@ -1,6 +1,11 @@
 "use strict";
 /* ================= basics ================= */
 const $ = s => document.querySelector(s);
+/* Studio's own window is this page again, opened as "?studio=1" (studio/web/shell.js). Scene covers it, so it doesn't draw
+   the table and asks the tracker less often; what only the tracker's own window shows is left to that one (audit of 8.47,
+   item 44). mainOpen: the tracker's window it came from is still there. */
+const studioWin = new URLSearchParams(location.search).get("studio") === "1";
+const mainOpen = () => { try { return !!window.opener && !window.opener.closed; } catch { return false; } };
 /* Pets are stored in the save like Sims. They're shown with their household, never as Sims. */
 function splitPets(d) {
   const all = d.sims || [];

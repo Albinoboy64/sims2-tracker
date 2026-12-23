@@ -4650,6 +4650,9 @@ class Handler(BaseHTTPRequestHandler):
                 if STUDIO:   # (Studio only: its pose model runs as WebAssembly, and a chosen video plays from the page's memory)
                     csp = STUDIO.page_policy(csp)
                 return self._send(200, body, "text/html; charset=utf-8", {"Content-Security-Policy": csp})
+            if path == "/whats_new.js":   # the What's new list, fetched only when it's opened (page/tours.js)
+                with open(os.path.join(HERE, "page", "whats_new.js"), "rb") as f:
+                    return self._send(200, f.read(), "text/javascript; charset=utf-8")
             if path == "/favicon.ico":
                 return self._send(204, b"", "image/x-icon")
             if path == "/api/ping":   # instance: this run's token, so a launcher quits only its own tracker; home: whose

@@ -754,8 +754,7 @@ async function modsAnswer(works, finish) {
     else await ccUndo(p.instance, {later: true, host: $("#modsAsk"), open: p.open});
   } catch (e) { toast(couldnt("finish putting them back", e), true); } finally { modsAsking = false; askAfterPlay(); }
 }
-setTimeout(askAfterPlay, 4000);
-setInterval(askAfterPlay, 60e3);
+if (!studioWin) { setTimeout(askAfterPlay, 4000); setInterval(askAfterPlay, 60e3); }
 /* Who'd notice if a file went: Sims wearing its hair or clothes, lots with its objects (see ccdeps.py). */
 const ccUsed = x => ccLast?.report?.used_by?.[x];
 /* Made in Studio (Make for the game), from its record of what it made; "changed" when the file isn't the one it wrote. */

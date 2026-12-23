@@ -9,6 +9,42 @@
 (() => {
   if (window.Studio) return;
   const Studio = window.Studio = {version: ""};
+  // ---- Undo: every Studio tool that keeps a list of steps keeps this many (audit of 8.47, item 52)
+  Studio.UNDO = 200;
+  // A painting kept for Undo, as 64 x 64 squares: a square nothing changed in is the one the last copy kept, so a
+  // stroke costs only the squares it touched. Squares with nothing painted are null.
+  const TILE = 64;
+  const lastKept = new WeakMap();   // canvas: its last copy
+  Studio.keepPicture = cv => {
+    const w = cv.width, h = cv.height, px = new Uint32Array(cv.getContext("2d").getImageData(0, 0, w, h).data.buffer);
+    const was = lastKept.get(cv), old = was?.width === w && was.height === h ? was.tiles : null, tiles = [];
+    for (let y = 0; y < h; y += TILE) for (let x = 0; x < w; x += TILE) {
+      const tw = Math.min(TILE, w - x), th = Math.min(TILE, h - y), t = new Uint32Array(tw * th);
+      for (let j = 0; j < th; j++) t.set(px.subarray((y + j) * w + x, (y + j) * w + x + tw), j * tw);
+      const o = old?.[tiles.length];
+      tiles.push(o && o.every((v, i) => v === t[i]) ? o : t.some(v => v) ? t : null);
+    }
+    const got = {width: w, height: h, tiles};
+    lastKept.set(cv, got);
+    return got;
+  };
+  Studio.putPicture = (kept, cv) => {
+    const g = cv.getContext("2d"), w = kept.width, h = kept.height;
+    g.clearRect(0, 0, w, h);
+    let n = 0;
+    for (let y = 0; y < h; y += TILE) for (let x = 0; x < w; x += TILE) {
+      const t = kept.tiles[n++];
+      if (t) g.putImageData(new ImageData(new Uint8ClampedArray(t.buffer.slice(0)), Math.min(TILE, w - x), Math.min(TILE, h - y)), x, y);
+    }
+    lastKept.set(cv, kept);
+  };
+  Studio.picturesSize = steps => {   // (bytes the paintings in these steps take, a shared square counted once)
+    const seen = new Set();
+    for (const st of steps) for (const p of st.p || []) for (const t of p?.tiles || []) if (t) seen.add(t);
+    let n = 0;
+    for (const t of seen) n += t.byteLength;
+    return n;
+  };
   // (0.19) the Studio version these page files are; the server's own is asked for below. A test build left running while
   // it was updated serves new page files from an old program, and things such as picked videos and photos then fail.
   const PAGE_VERSION = "1.07";
@@ -559,7 +595,10 @@
     });
     let sizeT = 0;
     addEventListener("resize", () => { clearTimeout(sizeT); sizeT = setTimeout(() => store.set("studioWin", {w: outerWidth, h: outerHeight}), 400); });
-    Studio.closed = () => window.close();
+    Studio.closed = () => {
+      window.close();
+      setTimeout(() => { const p = document.querySelector("#studioWait p"); if (p) p.textContent = "Studio is closed. You can close this window."; }, 500);   // (a window the browser won't let a page close)
+    };
     // (Faces and Babies from here: in the tracker's window, which comes to the front)
     Studio.elsewhere = (part, opts) => {
       const main = window.opener && !window.opener.closed && window.opener.Studio ? window.opener : null;

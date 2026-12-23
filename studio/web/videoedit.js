@@ -470,7 +470,7 @@
   // ---------------------------------------------------------------- changes and Undo
   function before() {
     V.undo.push(JSON.stringify(V.project));
-    if (V.undo.length > 100) V.undo.shift();
+    if (V.undo.length > Studio.UNDO) V.undo.shift();
     V.redo = [];
   }
   function changed(panelToo = true, focusF = "") {
@@ -497,7 +497,7 @@
     const why = overLimit(V.project);
     if (why) { V.project = JSON.parse(was); toast(why, true); changed(panelToo); return false; }
     V.undo.push(was);
-    if (V.undo.length > 100) V.undo.shift();
+    if (V.undo.length > Studio.UNDO) V.undo.shift();
     V.redo = [];
     changed(panelToo);
     return true;
@@ -756,7 +756,7 @@
     follow(JSON.parse(was));
     const why = overLimit(V.project);
     if (why) { V.project = JSON.parse(was); toast(why, true); changed(true, f); return; }
-    V.undo.push(was); if (V.undo.length > 100) V.undo.shift(); V.redo = [];
+    V.undo.push(was); if (V.undo.length > Studio.UNDO) V.undo.shift(); V.redo = [];
     changed(true, f);
   }
   function apply(f, v, el) {
@@ -943,7 +943,7 @@
     const why = overLimit(P());
     if (why) { V.project = JSON.parse(d.snap); toast(why, true); changed(true); return; }   // (a picture dragged longer than the video can be)
     V.undo.push(d.snap);
-    if (V.undo.length > 100) V.undo.shift();
+    if (V.undo.length > Studio.UNDO) V.undo.shift();
     V.redo = [];
     changed(true);
   }

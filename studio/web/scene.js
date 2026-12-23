@@ -117,7 +117,7 @@
                  ["cas", "Create-a-Sim", "The face as Create-a-Sim's camera shows it"],
                  ["portrait", "Game portrait", "Framed as the game's saved portraits are"],
                  ["fit", "Fit", "Fit everyone in (F)"]];
-  const ZOOM = [0.3, 12], ZOOM_LOT = 0.045, GAP = 0.7, UNDO_MAX = 200, AUTOSAVE_MS = 5000;
+  const ZOOM = [0.3, 12], ZOOM_LOT = 0.045, GAP = 0.7, UNDO_MAX = Studio.UNDO, AUTOSAVE_MS = 5000;
 
 // include scene/sims.js
 // include scene/picture.js

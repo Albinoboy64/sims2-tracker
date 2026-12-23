@@ -629,9 +629,11 @@ async function waitForNewVersion(old, reload = () => location.reload(), tries = 
 }
 document.addEventListener("click", e => { const b = e.target.closest("[data-upd]"); if (b) updAction(b.dataset.upd); });
 document.addEventListener("change", e => { const c = e.target.closest?.("[data-upd-auto]"); if (c) api("/api/update", {action: "auto", value: c.checked}).then(() => { UPD.auto = c.checked; toast(c.checked ? "Will check for updates daily" : "Won't check for updates automatically"); }).catch(err => toast(couldnt("save", err), true)); });
+if (!studioWin) {
 setTimeout(loadUpdate, 1500);
 setTimeout(loadUpdate, 8 * 1000);    // (7.69) the tracker looks for a new version about 3 seconds after it starts
 setTimeout(loadUpdate, 30 * 1000);   // (and a slow connection may take a while to answer)
 setTimeout(loadUpdate, 75 * 1000);
 setInterval(() => { if (!trackerClosed) loadUpdate(); }, 10 * 60 * 1000);
+}
 

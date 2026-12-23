@@ -14,19 +14,12 @@ class PageWordsTests(unittest.TestCase):
 
     def setUp(self):
         page = pagefiles.page_text(server.HERE)   # (8.31: index.html with its parts in page/)
-        # (8.34) What's new is left out exactly: it's page/whats_new.js. Before, the cut ran from the list to the first
-        # line starting "];", but the list ends "]]];", so about 1,000 lines after it went unchecked.
-        with open(os.path.join(server.HERE, "page", "whats_new.js"), encoding="utf-8", newline="") as f:
-            whats_new = f.read()
-        self.assertEqual(page.count(whats_new), 1)
-        self.page = page.replace(whats_new, "")
+        self.page = page   # (What's new isn't in it: page/whats_new.js is a file of its own, fetched when it's opened)
 
     def test_everything_but_whats_new_is_checked(self):
         """(8.34) The checks read every part of the page but What's new: the tours, the start of the table and the rest."""
         self.assertNotIn("const WHATS_NEW = [", self.page)
         for rel in pagefiles.part_names(server.HERE):
-            if rel == "page/whats_new.js":
-                continue
             with open(os.path.join(server.HERE, rel), encoding="utf-8", newline="") as f:
                 with self.subTest(part=rel):
                     self.assertIn(f.read(), self.page)

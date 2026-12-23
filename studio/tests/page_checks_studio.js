@@ -2317,6 +2317,24 @@
         ok(px()[0] < 200, "Ctrl+Z took the stroke off straight away");
       });
     });
+    await check("Undo: the same number of steps in every Studio tool, and a painting kept for it costs only what changed", async () => {
+      eq(Studio.UNDO, 200, "steps");
+      const src = async f => (await fetch("/studio/" + f)).text();
+      for (const f of ["scene.js", "maker.js", "lotmaker.js", "videoedit.js"]) {
+        const t = await src(f);
+        ok(t.includes("Studio.UNDO") && !/(undo|hist|done)\.length > \d\d/.test(t), `${f} keeps a number of its own`);
+      }
+      const cv = Object.assign(document.createElement("canvas"), {width: 1024, height: 700}), g = cv.getContext("2d");
+      const px = c => [...c.getContext("2d").getImageData(0, 0, c.width, c.height).data].reduce((h, v) => Math.imul(h ^ v, 16777619) >>> 0, 7);
+      g.fillStyle = "#c04020"; g.fillRect(0, 0, 1024, 700);
+      const steps = [{p: [Studio.keepPicture(cv)]}], want = [px(cv)];
+      const whole = Studio.picturesSize(steps);
+      eq(whole, 1024 * 700 * 4, "the first copy is the whole picture");
+      for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(${i * 6}, 90, 200, .7)`; g.fillRect(i * 20, i * 12, 30, 30); steps.push({p: [Studio.keepPicture(cv)]}); want.push(px(cv)); }
+      ok(Studio.picturesSize(steps) < whole * 2, "40 strokes cost less than one more picture: " + Studio.picturesSize(steps));
+      const back = Object.assign(document.createElement("canvas"), {width: 1024, height: 700});
+      for (const i of [40, 17, 0, 33]) { Studio.putPicture(steps[i].p[0], back); eq(px(back), want[i], `step ${i} comes back as it was`); }
+    });
     await check("8.37 controls: in Make for the game, the paint view closes on a part that keeps the game's colours", async () => {
       await k37Maker("walls", k37Item, k37Wall(), async M => {
         await k37Wallpaper();

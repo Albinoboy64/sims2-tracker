@@ -1,5 +1,6 @@
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
-   After an update, everything since the version you last used is shown, however many you skipped. */
+   After an update, everything since the version you last used is shown, however many you skipped.
+   Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
   ["8.49", ["The theme, columns, saved views and the rest of the page's settings are kept with the tracker's data, so they're in its daily copies and stay when it opens on another port.",
             "After the PC sleeps, the tracker carries on. It used to close itself on waking if its window was hidden.",

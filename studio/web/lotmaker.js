@@ -1293,7 +1293,7 @@
   }
   function changed(before) {
     if (before === save()) return;
-    L.hist.push(before); if (L.hist.length > 200) L.hist.shift();
+    L.hist.push(before); if (L.hist.length > Studio.UNDO) L.hist.shift();
     L.sup = null;
     L.fut = []; L.check = null;
     draw(); later(); keepSoon();
