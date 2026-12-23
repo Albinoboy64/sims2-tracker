@@ -705,7 +705,7 @@ function renderFamilyPanel() {
     + (f.lot ? `<button class="btn small" data-map-lot="${f.lot}">Show on map</button>` : "")
     + `<button class="btn small" type="button" data-storybook="${f.id}" title="Their story as a book to print, saved as a PDF">Story book</button>`;
   const fpics = (data.pictures || []).filter(p => p.family === f.id);
-  setTabs([["members", "Members"], ["pics", "Album", fpics.length], ["notes", "Notes", notesFor(fkey).length], ["history", "History"]]);
+  setTabs([["members", "Members"], ["pics", "Album", fpics.length], ["notes", "Notes", notesFor(fkey).length], ["history", "Timeline"]]);
   const body = $("#dBody");
   if (panel.tab === "members") {
     const rpos = (rot().order || []).indexOf(f.id) + 1;
@@ -744,7 +744,7 @@ async function loadAway(f) {
   if (turn) { $("#turnBox").innerHTML = turn.html; $("#turnFold summary").textContent = `Last turn · ${turn.when}`; $("#turnFold").hidden = false; }
   const away = changes.filter(c => subjects.has(c.subject) && c.stamp > lp.at + 90 && c.source !== "you" && c.field !== "funds");
   $("#awayBox").innerHTML = away.length
-    ? feedHtml(away.slice(0, 20), true) + (away.length > 20 ? `<p class="hint">And ${away.length - 20} more in their History tab.</p>` : "")
+    ? feedHtml(away.slice(0, 20), true) + (away.length > 20 ? `<p class="hint">And ${away.length - 20} more in their Timeline tab.</p>` : "")
     : `<p class="hint" style="margin-top:0">Nothing has changed for them since you last played them ${esc(ago(lp.at))}.</p>`;
   $("#awayFold summary").textContent = `While you were away · ${away.length ? `${away.length} change${away.length === 1 ? "" : "s"}` : "nothing new"}`;
   $("#awayFold").hidden = false;
@@ -778,7 +778,7 @@ function lastTurnHtml(f, changes, subjects, parts) {
   const bits = [ses.days != null ? daysTxt(ses.days) : "", ses.secs ? `${Math.round(ses.secs / 60)} minutes of real time` : "",
     delta ? `${delta > 0 ? "earned" : "spent"} ${money(Math.abs(delta))}` : ""].filter(Boolean);
   const body = (bits.length ? `<p class="hint" style="margin-top:0">${esc(bits.join(" · "))}</p>` : "")
-    + (events.length ? feedHtml(events.slice(0, 15), true) + (events.length > 15 ? `<p class="hint">And ${events.length - 15} more in their History tab.</p>` : "")
+    + (events.length ? feedHtml(events.slice(0, 15), true) + (events.length > 15 ? `<p class="hint">And ${events.length - 15} more in their Timeline tab.</p>` : "")
                      : `<p class="hint" style="margin-top:0">No big life events last turn.</p>`);
   return parts ? {html: body, when: when(ses.end)} : `<h3 class="sec">Last turn <small class="hint" style="font-weight:400">${esc(when(ses.end))}</small></h3>` + body;
 }

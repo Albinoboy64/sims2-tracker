@@ -403,7 +403,7 @@ async function gmAct(act, btn) {
     if (panel && ["live", "settings"].includes(panel.kind)) renderPanel();   // (7.62: the controls are there too)
   } catch (e) { toast(couldnt(GM_DOING[act] || "do that", e), true); }
 }
-/* (8.35) Undo of a TS2 Extender install, from Live or Changes to your game: the files it puts back or takes out named
+/* (8.35) Undo of a TS2 Extender install, from Live or Tracker's changes: the files it puts back or takes out named
    first, Windows' permission prompt said before it comes, and a bar while it runs. The answer, or null if not asked to. */
 async function gmUndo(hood, backup) {
   const p = await api("/api/gamemods", {hood, action: "undo_plan", backup}), files = p.files || [];
@@ -502,7 +502,7 @@ async function loadUpdate() {
   } else if (UPD.data_put_back && !dataBackTold && !UPD.rolled_back) {   // (audit of 8.47, item 18) tracker.db was damaged
     dataBackTold = true;
     const box = $("#updNote"), d = UPD.data_put_back;
-    box.innerHTML = `<span class="ic-slot" data-ic="warning" aria-hidden="true"></span><span><b>The tracker's data was damaged,</b> so its daily copy from ${esc(d.from)} is being used. `
+    box.innerHTML = `<span class="ic-slot" data-ic="warning" aria-hidden="true"></span><span><b>The tracker's data was damaged,</b> so its daily data copy from ${esc(d.from)} is being used. `
       + `Your saves aren't affected. Notes and history added since then are missing. If you've switched versions since then, check Versions &amp; backups. `
       + `The damaged file is kept as ${esc(d.kept)}.</span><button class="btn small" type="button" data-upd-seen="data">OK</button>`;
     drawIcons(box); box.hidden = false;

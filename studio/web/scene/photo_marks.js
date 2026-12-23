@@ -1135,7 +1135,7 @@
       + (g.extra && ph.spec?.xs ? `<p class="hint">Their face has shape beyond the game's sliders. In Create-a-Sim, moving a slider keeps it, but picking a face template blends it away.</p>` : "")
       + (g.err ? `<p class="hint sc-err" role="alert">${esc(g.err)}</p>` : "")
       + (g.recs?.length ? `<p class="hint">In the game as ${g.recs.map(r => `“${esc(r.file.replace(/\.package$/i, ""))}”${r.state === "saved" ? "" : " (not saved properly: Undo takes it out)"}`).join(", ")}.`
-        + ` To take them out again, use Changes to your game in the tracker.</p>` : "")
+        + ` To take them out again, use Tracker's changes in the tracker.</p>` : "")
       + (g.ask
         ? `<p class="hint">Put ${name} in the game as ${/^[AE]/.test(age) ? "an" : "a"} ${ageWord}? Make sure The Sims 2 is closed.</p>`
           + `<div class="sc-tools"><button type="button" class="btn small primary" id="scPhGameYes"${g.busy ? " disabled" : ""}>Put them in</button>`
@@ -1222,7 +1222,7 @@
       maker({kind: "clothes", key: ph.spec.outfit, colour: "#" + c.map(v => v.toString(16).padStart(2, "0")).join(""), label: `${ph.spec.name}'s everyday clothes`});
       return true;
     }
-    const yes = e.target.closest("#scPhGameYes");   // (8.37, item 27: Undo is in Changes to your game)
+    const yes = e.target.closest("#scPhGameYes");   // (8.37, item 27: Undo is in Tracker's changes)
     if (!yes) return false;
     g.busy = true; g.msg = progHtml(null, "Making them for the game"); redraw();
     let got;
@@ -1271,13 +1271,13 @@
           + `<button type="button" class="btn small primary" id="scSongGo" title="Copies it into that station; the game must be closed"${st.file && st.stations.length && !st.busy ? "" : " disabled"}>Put in the game</button></div></div>`
           + `<div id="scSongMsg" aria-live="polite">${st.msg}</div>`
           + (st.list?.length ? `<h4>In the game</h4><ul class="sc-songs">${st.list.map((r, i) => `<li>“${esc(r.file.replace(/\.(mp3|wav)$/i, "").replace(/^Sims 2 Tracker /, ""))}” on ${esc(r.station_name)}`
-              + `${r.state === "saved" ? "" : " (not saved properly: Undo takes it out)"}</li>`).join("")}</ul><p class="hint">To take one out again, use Changes to your game in the tracker.</p>` : "");
+              + `${r.state === "saved" ? "" : " (not saved properly: Undo takes it out)"}</li>`).join("")}</ul><p class="hint">To take one out again, use Tracker's changes in the tracker.</p>` : "");
       };
       body.addEventListener("click", async e => {
         if (e.target.closest("#scSongStop")) { st.stop = true; return; }   // (8.35)
         if (st.busy) return;
         if (e.target.closest("#scSongFile")) return body.querySelector("#scSongIn").click();
-        const go = e.target.closest("#scSongGo");   // (8.37, item 27: Undo is in Changes to your game)
+        const go = e.target.closest("#scSongGo");   // (8.37, item 27: Undo is in Tracker's changes)
         if (!go) return;
         {   // (8.35) asked first, and the game checked closed before the song is sent
           const sname = st.stations.find(x => x.key === body.querySelector("#scSongStation").value)?.name || "the radio";
@@ -1332,7 +1332,7 @@
       load().then(() => { if (body.isConnected) draw(); });
     });
   }
-  // (Phase 5, P21) What the tracker put in the game: one list, Changes to your game (photo Sims in the Sim Bin, songs
+  // (Phase 5, P21) What the tracker put in the game: one list, Tracker's changes (photo Sims in the Sim Bin, songs
   // on the radio and recolours, each with the same Undo). Scene is kept as it was, and D brings it back.
   async function changesList() {
     const main = window.Studio?.closed && window.opener && !window.opener.closed && window.opener.openPanel ? window.opener : null;

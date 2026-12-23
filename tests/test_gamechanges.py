@@ -1,4 +1,4 @@
-"""Changes to your game (phase 3.1): one list read from each part's own record. Records are made up in temporary
+"""Tracker's changes (phase 3.1): one list read from each part's own record. Records are made up in temporary
 folders; nothing here changes a game."""
 import http.client
 import json

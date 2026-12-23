@@ -73,7 +73,7 @@ class MadeFiles(unittest.TestCase):
 
     def test_every_kind_studio_puts_in_downloads_is_named_with_undo(self):
         """(16 Dec) skin tones, hairstyles, tables and decor were missing here, so once switched on the crash
-        explanation wouldn't have named them and Changes to your game wouldn't have offered their Undo."""
+        explanation wouldn't have named them and Tracker's changes wouldn't have offered their Undo."""
         import gamechanges
         from studio import studio_server
         self.assertEqual(set(studio_server.MADE_KINDS) - set(madefiles.KINDS), set())

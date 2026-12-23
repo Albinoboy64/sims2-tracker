@@ -607,7 +607,7 @@ function cell(s, key, v, flashChanges, next) {
   next.set(id, String(v));
   const changed = isChanged(id, String(v));
   const cls = [key === "ltw" ? "wrapcell" : "", key === "level" ? "num" : "", changed ? "changed" : ""].filter(Boolean).join(" ");
-  const dot = changed ? `<button class="chg" data-sim="${s.guid}" data-tab="history" title="Changed in the last save (was ${esc(changedWas(id))}). Select to see their History."><span class="sr">Changed in the last save, was ${esc(changedWas(id))}. Open their History</span></button>` : "";
+  const dot = changed ? `<button class="chg" data-sim="${s.guid}" data-tab="history" title="Changed in the last save (was ${esc(changedWas(id))}). Select to see their Timeline."><span class="sr">Changed in the last save, was ${esc(changedWas(id))}. Open their Timeline</span></button>` : "";
   return `<td class="${cls}">${dot}${key === "ltw" && v ? `<span class="clip" title="${esc(v)}">${esc(v)}</span>` : esc(v)}</td>`;
 }
 const changedFrom = new Map();
@@ -650,7 +650,9 @@ let lastFocus = null;
 const NO_HOOD = new Set(["help", "settings", "versions", "changes"]);
 function openPanel(p) {
   if (p.kind === "birthdays") p = {kind: "rotation", tab: "bdays"};   // Birthdays is a Rotation tab now
-  if (p.kind === "famous") p = {...p, kind: "guides", tab: p.tab === "stars" ? "stars" : "legends"};   // and Iconic is in Guides
+  if (p.kind === "rotation" && p.tab === "log") p = {kind: "recent", tab: "log"};   // the Play log is the Timeline's Play sessions (8.50)
+  if (p.kind === "guides" && p.tab === "graves") p = {kind: "graves"};   // and the Graveyard has its own button
+  if (p.kind === "famous") p = {...p, kind: "guides", tab: p.tab === "stars" ? "stars" : "legends"};   // and Iconic is in Careers & Iconic Sims
   if (p.kind === "faces" && p.mode === "kids" && p.a && p.b) p = {kind: "baby", a: p.a, b: p.b};   // (Part 7) Faces' old Their children mode is Babies
   if (!data && !NO_HOOD.has(p.kind)) return void hasData();   // (audit of 8.47, item 4) says why it can't open yet, rather than a blank window
   if (panel && panelDirty) { leaveTyping().then(yes => { if (yes) { panelDirty = false; openPanel(p); } }); return; }
@@ -769,7 +771,7 @@ $("#dHead").addEventListener("mouseover", e => {
 function renderPanelInner() {
   return ({sim: renderSimPanel, family: renderFamilyPanel, recent: renderRecentPanel, help: renderHelpPanel, settings: renderSettingsPanel,
     health: renderHealthPanel, rels: renderRelsPanel, rotation: renderRotationPanel,
-    pictures: renderPicturesPanel, match: renderMatchPanel, guides: renderGuidesPanel, baby: renderBabyPanel, faces: renderFacesPanel,
+    pictures: renderPicturesPanel, match: renderMatchPanel, guides: renderGuidesPanel, graves: renderGravesPanel, baby: renderBabyPanel, faces: renderFacesPanel,
     versions: renderVersionsPanel, changes: renderChangesPanel, lots: renderLotsPanel, challenge: renderChallengePanel, today: renderTodayPanel, legacy: () => { panel.kind = "challenge"; panel.tab = "legacy"; renderChallengePanel(); }, live: renderLivePanel,
     photos: () => window.Studio?.photosPanel ? Studio.photosPanel() : closePanel(),
     studio: () => window.Studio?.homePanel ? Studio.homePanel() : closePanel()})[panel.kind]();
@@ -797,14 +799,16 @@ function hobbyHtml(s) {
     + `</span></div>`;
 }
 const fact = (label, value, wide) => value ? `<div class="fact${wide ? " wide" : ""}"><b>${label}</b><span>${esc(value)}</span></div>` : "";
+/* One Sim's or household's Timeline says so, and leads to everyone's. */
+const wholeTimeline = whose => `<p class="hint">Only ${esc(whose)}'s news. <button class="btn link small" type="button" data-timeline="feed">See the whole neighbourhood's</button></p>`;
 async function loadHistory(subject, check, el = $("#dBody"), noOldLink = false) {
-  el.innerHTML = loadingHtml("Loading the history");
+  el.innerHTML = loadingHtml("Loading the Timeline");
   try {
     const fam = subject.startsWith("family:");
     const {changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?subject=${encodeURIComponent(subject)}&limit=600${fam ? "&pics=1" : "&past=1"}`);
-    if (check()) el.innerHTML = feedHtml(changes, false) + grewBeforeHtml(subject)
+    if (check()) el.innerHTML = (fam ? wholeTimeline("this household") : "") + feedHtml(changes, false) + grewBeforeHtml(subject)
       + (noOldLink ? "" : `<p class="hint">Played before the tracker? <button class="btn link small" data-old-copies type="button">Add history from old saves you kept</button></p>`);
-  } catch (e) { if (check()) el.innerHTML = errorCard("Couldn't load the history", e, () => check() && loadHistory(subject, check, el, noOldLink), true); }
+  } catch (e) { if (check()) el.innerHTML = errorCard("Couldn't load the Timeline", e, () => check() && loadHistory(subject, check, el, noOldLink), true); }
 }
 
 let lastSimGuid = null;   // the Family tree opens on them
@@ -813,7 +817,7 @@ function renderSimPanel() {
   if (!s) return closePanel(true);
   lastSimGuid = s.guid;
   if (panel.tab === "goal") { panel.tab = "overview"; panel.goalAt = true; }      // old links: the goal card is on Overview now
-  if (panel.tab === "story") { panel.tab = "history"; panel.storyView = true; }   // and the story is a view of History
+  if (panel.tab === "story") { panel.tab = "history"; panel.storyView = true; }   // and the story is a view of their Timeline
   const fam = s.family_id != null ? famById(s.family_id) : null;
   const sub = [s.zodiac, whereText(s), liveFor(s.guid) ? "● live from the game" : ""].filter(Boolean).join(" · ");
   const b = !s.dead && bday(s), goal = simGoals(s.guid).find(g => !g.achieved_at);
@@ -832,7 +836,7 @@ function renderSimPanel() {
     + `<details class="menu sim-more"><summary class="btn small" aria-label="More for ${esc(s.first || "this Sim")}" title="More">⋯</summary><div class="menu-panel">`
     + `<button type="button" class="menu-item" data-lookalikes="${s.guid}">Similar faces<small>Sims with a face like ${esc(s.first)}'s, to rate them all at once</small></button>`
     + `<button type="button" class="menu-item" data-sims-cc-open>Missing custom content<small>In the Downloads check: hair or clothes not in Downloads</small></button></div></details>`;
-  setTabs([["overview", "Overview"], ["rels", "Relationships"], ["notes", "Notes", notesFor(s.guid).length], ["history", "History"]]);
+  setTabs([["overview", "Overview"], ["rels", "Relationships"], ["notes", "Notes", notesFor(s.guid).length], ["history", "Timeline"]]);
   const body = $("#dBody");
   if (panel.tab === "overview") {
     const career = s.career ? `${s.career}${s.level !== "" ? " · level " + s.level : ""}` : "";
@@ -894,10 +898,10 @@ function renderSimPanel() {
     wireNotes(s.guid, s.family_id);
   } else {
     const story = !!panel.storyView;
-    body.innerHTML = `<div class="hist-bar"><div class="seg" role="group" aria-label="How to show their history">`
+    body.innerHTML = `<div class="hist-bar"><div class="seg" role="group" aria-label="How to show their Timeline">`
       + `<button type="button" class="seg-b" data-story-view="0" aria-pressed="${!story}">Everything that happened</button>`
       + `<button type="button" class="seg-b" data-story-view="1" aria-pressed="${story}">Story view</button></div></div>`
-      + `<div id="histBody"></div>`
+      + wholeTimeline(s.first || "this Sim") + `<div id="histBody"></div>`
       // (Part 8, P6) a plain link under the list, instead of a ⋯ menu that held only this
       + `<p class="hint hist-old">Played before the tracker? <button class="btn link small" data-old-copies type="button" title="Kept copies of your neighbourhood fill in what happened before">Add history from old saves you kept</button></p>`;
     const el = $("#histBody");

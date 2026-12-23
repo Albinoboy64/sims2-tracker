@@ -5,7 +5,7 @@
 # ---------------------------------------------------------------- (Phase 6) the Lot maker
 # Stage 2: an empty lot of any size the game has a template for, into the game's lot bin (studio/lots.py), through
 # MadeFolder.save's place "lotcatalog": the game closed, checked twice against the template it was made from, the
-# lowest free cx_ number, recorded, Undo, Changes to your game. Shown and checked now; saved only after Phase 6's first
+# lowest free cx_ number, recorded, Undo, Tracker's changes. Shown and checked now; saved only after Phase 6's first
 # sitting (S1) has shown the bin lists it, places it and the lot loads.
 LOTS_IN_GAME = True   # (switched on in 8.05: Sitting 1 part C, 16 Dec, the bin listed six made lots, placed and loaded)
 # Stage 2b: one room of ordinary walls with a floor (studio/lotwalls.py), on flat ground clear of the edges (lotwalls.safe_area). Its

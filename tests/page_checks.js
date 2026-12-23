@@ -139,7 +139,7 @@
       ok(cols() === before && !qa("#grid .simlink").some(b => b.firstChild.textContent === "Tina"), "Back to the usual view didn't reset");
     });
 
-    const tools = ["liveBtn", "chalBtn", "rotBtn", "recentBtn", "bdayBtn", "treeBtn", "relBtn", "facesBtn", "babyBtn", "partnerBtn", "picsBtn", "statsBtn",
+    const tools = ["liveBtn", "chalBtn", "rotBtn", "recentBtn", "bdayBtn", "treeBtn", "relBtn", "facesBtn", "babyBtn", "partnerBtn", "picsBtn", "statsBtn", "gravesBtn",
                    "guidesBtn", "lotsBtn", "mapBtn", "famousBtn", "ccBtn", "healthBtn", "verBtn", "settingsBtn", "helpBtn"];
     for (const id of tools) {
       await check(`${(q("#" + id).getAttribute("aria-label") || (q("#" + id).querySelector(".lbl") || q("#" + id).childNodes[0]).textContent).replace(/[^ -~]/g, "").trim()} opens, shows every tab and closes`, async () => {
@@ -200,7 +200,7 @@
       await until(() => panel?.kind === "guides", "Guides");
       openPanel({kind: "lots"});
       await until(() => panel?.kind === "lots", "Lots");
-      ok(!q("#dNav").hidden && /Guides/.test(q("#dBackTo").textContent), "no Back to Guides on Lots");
+      ok(!q("#dNav").hidden && /Careers & Iconic Sims/.test(q("#dBackTo").textContent), "no Back to Careers on Lots");
       q("#lotsMap").click();
       await until(() => q("#mapview").classList.contains("show"), "the map from Lots");
       const back = q("#mapview [data-nav-back]");
@@ -683,10 +683,10 @@
       await refresh(true);
     });
 
-    await check("v6.87: Rotation has a Settings tab and a menu on each row; the Household page lists Sims first with its turn folded", async () => {
+    await check("v6.87: Rotation has a Rounds and turns tab and a menu on each row; the Household page lists Sims first with its turn folded", async () => {
       openPanel({kind: "rotation", tab: "now"});
       await until(() => q("#rotList .rot-more"), "a ⋯ menu on Rotation's rows");
-      eq(qa("#dTabs .tab").map(t => t.dataset.tab), ["now", "bdays", "step", "log", "settings"], "Rotation's tabs");
+      eq(qa("#dTabs .tab").map(t => t.dataset.tab), ["now", "bdays", "step", "settings"], "Rotation's tabs");
       ok(!q("#dBody #turnDays") && !q("#dBody #rotBreak"), "turn length or New round is still on This round");
       const row = q("#rotList [data-rot-fam]"), fid = +row.dataset.rotFam;
       ok(row.querySelector(".grip") && row.querySelector("[data-rot-move]") && row.querySelector(".rot-more [data-rot-out]") && row.querySelector(".rot-more [data-turn-fam]"), "a row is missing its grip, arrows or menu items");
@@ -1641,7 +1641,7 @@
     await check("R6b: Versions & backups has four tabs, and the data copies are in Settings, which has sections", async () => {
       openPanel({kind: "versions", home: current});
       await until(() => qa("#dTabs .tab").length === 4 && !q("#dBody .prog.loading"), "the four tabs");
-      eq(qa("#dTabs .tab").map(t => t.textContent.replace(/\d+/g, "").trim()), ["Versions", "Backups", "Storage", "Settings"], "the tabs");
+      eq(qa("#dTabs .tab").map(t => t.textContent.replace(/\d+/g, "").trim()), ["Versions", "Backups", "Storage", "Automatic backups"], "the tabs");
       ok(q("#dBody .ver-card.live") && !q("#dBody [data-ver-act=delbk]"), "the Versions tab leads with the card in your game, without the backup list");
       q('#dTabs [data-tab="settings"]').click();
       await until(() => q("#dBody #bkAuto"), "the Settings tab");
@@ -1712,10 +1712,30 @@
       await closeAll();
     });
 
-    await check("R6b: Guides has three tabs, Album filters by household, and the viewers go with ← and →", async () => {
+    await check("R6b: Careers & Iconic Sims has two tabs, the Graveyard and Play sessions their own places, Album filters by household, and the viewers go with ← and →", async () => {
       openPanel({kind: "guides", tab: "stars"});
       await until(() => qa("#dTabs .tab").length, "Guides");
-      eq(qa("#dTabs .tab").map(t => t.textContent.replace(/\d+/g, "").trim()), ["Graveyard", "Careers", "Iconic"], "the tabs");
+      eq(qa("#dTabs .tab").map(t => t.textContent.replace(/\d+/g, "").trim()), ["Careers", "Iconic"], "the tabs");
+      openPanel({kind: "guides", tab: "graves"});   // an old link
+      await until(() => panel?.kind === "graves" && q("#dName").textContent === "Graveyard", "the Graveyard from an old link");
+      ok(q("#gravesBtn").closest(".rail-group").contains(q("#treeBtn")) && q("#gravesBtn").getAttribute("aria-current") === "page", "its button is under Family & love");
+      openPanel({kind: "rotation", tab: "now"});
+      q('#dBody [data-timeline="log"]').click();
+      await until(() => panel?.kind === "recent" && panel.tab === "log", "Rotation's link to Play sessions");
+      eq(qa("#dTabs .tab").map(t => t.dataset.tab), ["feed", "log"], "the Timeline's tabs");
+      ok(rot().log?.length ? qa("#dBody ul.feed li .when").length === rot().log.length : /No play sessions yet/.test(q("#dBody").textContent), "every session is listed");
+      q('#dTabs [data-tab="feed"]').click(); q('#dTabs [data-tab="log"]').click();   // the news arriving late must not cover the sessions
+      await sleep(600);
+      ok(!q("#dBody .feed-bar"), "the Sims' news was drawn over Play sessions");
+      openPanel({kind: "rotation", tab: "log"});   // an old link
+      eq([panel.kind, panel.tab], ["recent", "log"], "an old link to the Play log");
+      const one = data.sims.find(x => x.household);
+      openPanel({kind: "sim", guid: one.guid, tab: "history"});
+      ok(/^Only .+'s news\./.test(q("#dBody [data-timeline]").parentElement.textContent), "a Sim's Timeline says it's only theirs");
+      q("#dBody [data-timeline]").click();
+      await until(() => panel?.kind === "recent" && panel.tab === "feed" && q("#dBody .feed-bar"), "the whole neighbourhood's Timeline from a Sim's");
+      openPanel({kind: "guides", tab: "stars"});
+      await until(() => panel?.kind === "guides", "Local stars");
       ok(q('#dTabs [data-tab="legends"]').getAttribute("aria-selected") === "true" && q("#gStars") && q("#gIconic"), "Local stars isn't part of Iconic");
       openPanel({kind: "pictures"});
       await settle();
@@ -2572,7 +2592,7 @@
       live.hidden = true;
       try { ok(!finderItems("").some(x => x.label === live.querySelector(".lbl")?.textContent.trim()), "a hidden tool isn't offered"); }
       finally { live.hidden = wasHidden; }
-      ok(finderItems("what").some(x => x.label === "What's new"), "What's new is in Find anything");
+      ok(finderItems("what").some(x => x.label === "What's new in the tracker"), "What's new is in Find anything");
       // 98: old What's new entries are shown without emoji or exclamation marks
       eq(wnPlain("🤰 Pregnancies"), "Pregnancies", "no emoji on old tour titles");
       eq(wnPlain("A baby (or twins!) is on the way"), "A baby (or twins) is on the way", "no exclamation marks");
@@ -2605,7 +2625,10 @@
       ok(finderItems("health").some(x => x.label === "Save check"), "'health' doesn't find the Save check");
       ok(finderItems("custom content").some(x => x.label === "Downloads check"), "'custom content' doesn't find the Downloads check");
       ok(finderItems("missing custom").some(x => x.label === "Sims' missing custom content"), "the Sims check isn't in Find anything");
-      ok(finderItems("copies of your mod").some(x => x.label === "Copies of your mod list"), "Copies of your mod list isn't in Find anything");
+      // (8.50) one name for each thing, and the old names still find them
+      for (const [old, now] of [["copies of your mod list", "Saved mod lists"], ["play log", "Play sessions"], ["history", "Timeline"], ["guides", "Careers & Iconic Sims"], ["guides", "Graveyard"],
+        ["changes to your game", "Tracker's changes"], ["rotation settings", "Rounds and turns"], ["backup settings", "Automatic backups"], ["copies of the game", "Installed games"], ["daily copies of your data", "Daily data copies"]])
+        ok(finderItems(old).some(x => x.label === now), `“${old}” doesn't find ${now}: ` + finderItems(old).map(x => x.label));
       // P1: one sentence (two for the TS2 Extender note) and More about this for the rest
       eq(sentences("One here. Two there. Three, with Mod The Sims. Four"), ["One here.", "Two there.", "Three, with Mod The Sims.", "Four"], "sentences");
       const sh = shortMoreHtml("First one. Second one. Third one. Fourth one.");
@@ -2840,7 +2863,8 @@
       await closeAll();
       // 1: an opened More about this in Live stays open, with the keyboard on it, when Live draws itself again
       const was = [fbState[current], liveNow, gameOpen, playingNow, data.status], real = window.api, now = Date.now() / 1000;
-      window.api = async (path, body) => /\/firstborn$/.test(path) ? fbState[current] : real(path, body);
+      // (the page's own 2-second question to Live gets these made-up readings back, not an empty answer that ends them)
+      window.api = async (path, body) => /\/firstborn$/.test(path) ? fbState[current] : path === "/api/live" ? {live: liveNow} : real(path, body);
       try {
         const warn = "When TS2 Extender 1.0.0 was tried on this copy, the game didn't start. That was one try. The tracker tells you more before it changes anything. Undo takes it out again.";
         fbState[current] = {install: "x", location: "y", extender: true, warn, note: {installed: "1.0.0", file_check: "latest"}, latest: {version: "1.0.0", checked: now},
@@ -3921,7 +3945,7 @@
         ok(!/<img/.test(describe(c)), "unescaped in " + c.field + ": " + describe(c));
     });
 
-    await check("phase 3.1: Changes to your game lists each part's changes, with their own Undo", async () => {
+    await check("phase 3.1: Tracker's changes lists each part's changes, with their own Undo", async () => {
       await closeAll();
       const real = window.api, inst = hoods.find(h => h.id === current).instance, sent = [], n = Date.now() / 1000, bad = `<img src=x onerror="window.__pwned=1">`;
       const list = [{at: n - 60, source: "downloads", what: "Set aside " + bad, detail: "", undo: null, undone: null, group: "open"},
@@ -4751,7 +4775,7 @@
       } finally { window.api = real; ccSrc = {sources: {}, update: {state: "idle"}}; ccCheck = wasCheck; closeCc(); qa("#toast .toast-x").forEach(x => x.click()); }
     });
 
-    await check("8.35 review C3, C4, C5: the notice's No and Changes to your game name the files and ask first", async () => {
+    await check("8.35 review C3, C4, C5: the notice's No and Tracker's changes name the files and ask first", async () => {
       await closeAll();
       const real = window.api, inst = hoods.find(h => h.id === current).instance, sent = [], n = Date.now() / 1000;
       const open = {made: n - 600, folder: "x", actions: [{kind: "aside", rel: "Hair\\a.package"}, {kind: "install", rel: "Hair\\b.package"}]};
@@ -5821,7 +5845,7 @@
         for (const nogame of [false, true]) {
           data = null;
           if (nogame) { curLoc = null; instances = []; hoods = []; verData = null; }
-          for (const [kind, title] of [["help", /Help/], ["settings", /Settings/], ["versions", /Versions/], ["changes", /Changes to your game/]]) {
+          for (const [kind, title] of [["help", /Help/], ["settings", /Settings/], ["versions", /Versions/], ["changes", /Tracker's changes/]]) {
             const at = `${kind}${nogame ? " with no game" : ""}`;
             openPanel({kind}); pollHoods(); poll();
             await until(() => title.test(q("#dName")?.textContent || "") && q("#dBody").textContent.trim(), at + " to draw");

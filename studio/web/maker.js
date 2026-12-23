@@ -271,7 +271,7 @@
           + (k.key === "recolours" ? ` <button type="button" class="btn small" data-mk-share="${i}" title="One file to send to a friend with the tracker">Share</button>` : "")
           + ((k.key === "recolours" && r.pack || k.key === "sims") && r.state === "saved" ? ` <button type="button" class="btn small" data-mk-pack="${k.key}:${i}" title="The game's own file, for a friend without the tracker"${M.busy ? " disabled" : ""}>Sims2Pack</button>` : "") + `</li>`).join("")}</ul>`).join("")
         : say("Nothing yet. What you put in the game is listed here."))
-      + (all.length ? `<p class="hint">To take one out again, use Changes to your game: Undo is there for everything the tracker put in. <button type="button" class="btn small" data-studio-changes>Changes to your game</button></p>` : "")
+      + (all.length ? `<p class="hint">To take one out again, use Tracker's changes: Undo is there for everything the tracker put in. <button type="button" class="btn small" data-studio-changes>Tracker's changes</button></p>` : "")
       + sharedList()
       + `<div aria-live="polite">${M.msg}</div></div>`;
   }
@@ -1077,7 +1077,7 @@
       M.dirty = false; M.made = null; draftDone();
       if (got.tone) M.tone = got.tone;
       if (M.onMade && M.item?.key === M.onMadeKey) { try { M.onMade(got); } catch (e) { console.warn("made:", e); } }   // (13 Dec 2026: the photo Sim it was started for wears it; Phase 4b: by the item's key, as the start colour is let go once used)
-      M.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, ${where().replace(/^In /, "in ")}${got.needs ? ` It uses ${got.needs === 1 ? "an item" : got.needs + " items"} from Downloads, which must stay there.` : ""} Undo is in Changes to your game.`)
+      M.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, ${where().replace(/^In /, "in ")}${got.needs ? ` It uses ${got.needs === 1 ? "an item" : got.needs + " items"} from Downloads, which must stay there.` : ""} Undo is in Tracker's changes.`)
         + replacedLine(got.replaced_by) + (LOOKS.has(M.kind) && !M.onMade ? `<p><button type="button" class="btn small" id="mkOnPhoto" title="Open a photo Sim's window, where it's listed">Use on a photo Sim…</button></p>` : "");
     }
     if (M.open) draw();
@@ -1130,7 +1130,7 @@
     if (M.busy || !await askPut(M.hood) || M.busy) return;
     M.busy = true; M.msg = progHtml(null, "Making it from your game's files and checking it"); draw();
     const got = await sharedPut(id, M.hood);
-    M.msg = got.already ? say(got.error) : got.error ? errP(got.error) : say(`Put in the game as “${got.file}”. Undo is in the list above, and in Changes to your game.`);
+    M.msg = got.already ? say(got.error) : got.error ? errP(got.error) : say(`Put in the game as “${got.file}”. Undo is in the list above, and in Tracker's changes.`);
     M.busy = false;
     await loadMade();
     if (M.open) draw();
@@ -1378,7 +1378,7 @@
     if (!M.open || M.kind !== "tables") return;
     T.busy = false; T.msg = got.error ? errP(got.error) : "";
     if (!got.error && what === "check") T.check = got;
-    if (!got.error && what === "put") { M.made = null; M.dirty = false; await draftDone(); T.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Buy mode with the game's own. Undo is in Changes to your game.`); }
+    if (!got.error && what === "put") { M.made = null; M.dirty = false; await draftDone(); T.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Buy mode with the game's own. Undo is in Tracker's changes.`); }
     draw();
   }
 
@@ -1619,7 +1619,7 @@
     if (!M.open || M.kind !== "decor") return;
     D.busy = false; D.msg = got.error ? errP(got.error) : "";
     if (!got.error && what === "check") D.check = got;
-    if (!got.error && what === "put") { M.made = null; M.dirty = false; await draftDone(); D.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Buy mode with the game's sculptures. Undo is in Changes to your game.`); }
+    if (!got.error && what === "put") { M.made = null; M.dirty = false; await draftDone(); D.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Buy mode with the game's sculptures. Undo is in Tracker's changes.`); }
     draw();
   }
   async function decorPhoto(file) {

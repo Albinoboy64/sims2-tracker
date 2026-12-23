@@ -2,7 +2,7 @@
 goes: Make for the game, shared items, saved Sims, songs, the mod installer and updates, files put back from the mod
 archive or a copy of the mod list, TS2 Extender, and later online finds and Lot maker lots.
 
-Each route keeps its own record and Undo (they're listed together in Changes to your game, gamechanges.gather, which
+Each route keeps its own record and Undo (they're listed together in Tracker's changes, gamechanges.gather, which
 the crash explanation also reads for "added before this crash"). What they share is here:
 
 - inspect(): what a package holds that matters to the game's memory and loading, read by seeking (a file is never

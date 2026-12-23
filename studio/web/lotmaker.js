@@ -349,7 +349,7 @@
     return `<div id="lmMade"><ul class="sc-songs">${L.made.map((r, i) => `<li>${esc(r.what)} <span class="hint">${esc(r.made ? vDate(r.made) : "")}</span>`
       + `${r.state === "saved" ? "" : ` <span class="hint">(not saved properly: Undo takes it out)</span>`}`
       + `</li>`).join("")}</ul>`
-      + `<p class="hint">To take one out of the lot bin, use Changes to your game, where Undo is for everything the tracker put in. Lots you've already placed in a neighbourhood stay there. <button type="button" class="btn small" data-studio-changes>Changes to your game</button></p></div>`;
+      + `<p class="hint">To take one out of the lot bin, use Tracker's changes, where Undo is for everything the tracker put in. Lots you've already placed in a neighbourhood stay there. <button type="button" class="btn small" data-studio-changes>Tracker's changes</button></p></div>`;
   }
 
   // ---------------------------------------------------------------- the main screen
@@ -400,7 +400,7 @@
       + `<h4>In Studio</h4><p><button type="button" class="btn small" id="lmScene" title="Open Scene with this lot as the set"${L.w && anyBuilt() ? "" : " disabled"}>Use in a scene</button></p>`
       + `<h4>The lot bin's picture</h4>${L.picture ? `<img class="lm-pic" id="lmPic" src="${L.picture}" alt="The picture the lot bin shows for this lot" width="150" height="150">` : say(L.w ? "Drawing the picture…" : "Choose a size to see it.")}`
       + `<h4>Before it goes in</h4>`
-      + say("Checked twice, listed in Changes to your game, and Undo takes it out of the lot bin. The game must be closed.")
+      + say("Checked twice, listed in Tracker's changes, and Undo takes it out of the lot bin. The game must be closed.")
       + (c ? (c.ok ? `<p class="hint" id="lmChecked"${c.next ? ` title="It would go in as ${esc(c.next)}"` : ""}>Checked: ${c.resources} parts, ${Math.max(1, Math.round(c.size / 1024))} KB.${ready ? " Ready for the lot bin." : ""}</p>`
                    : errP("Not ready: " + (c.problems[0] || "it didn't pass"))) : "")
       + (L.err ? errP(L.err) : "") + put
@@ -615,7 +615,7 @@
     if (L.open) draw();
   }
   async function put() {
-    if (!await window.ask({title: "Put it in the lot bin?", html: `<p>“${esc(L.name.trim() || "My lot")}” goes in the lot bin. The Sims 2 must be closed. Undo in Changes to your game takes it out again.</p>`, ok: "Put in the lot bin"})) return;
+    if (!await window.ask({title: "Put it in the lot bin?", html: `<p>“${esc(L.name.trim() || "My lot")}” goes in the lot bin. The Sims 2 must be closed. Undo in Tracker's changes takes it out again.</p>`, ok: "Put in the lot bin"})) return;
     L.busy = true; L.err = ""; draw();
     try {
       const r = await api("/api/studio/lots/put", ask());

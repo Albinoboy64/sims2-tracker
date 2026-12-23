@@ -1,12 +1,10 @@
-/* ================= guides: graveyard, careers, Iconic Sims ================= */
+/* ================= careers and Iconic Sims, and the graveyard ================= */
 function renderGuidesPanel() {
-  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("book")}</span><div class="d-title"><h2 id="dName">Guides</h2><p>Graveyard, careers and Iconic Sims</p></div>` + closeBtn;
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("book")}</span><div class="d-title"><h2 id="dName">Careers &amp; Iconic Sims</h2><p>Every job in your game, and the Sims fans love</p></div>` + closeBtn;
   $("#dActions").innerHTML = "";
-  const dead = data.sims.filter(x => x.dead && (x.first || x.last));
   if (panel.tab === "stars") panel.tab = "legends";   // Local stars is part of the Iconic tab now
-  setTabs([["graves", "Graveyard", dead.length], ["careers", "Careers"], ["legends", "Iconic"]]);
-  if (panel.tab === "graves") renderGraves(dead);
-  else if (panel.tab === "careers") renderCareers();
+  setTabs([["careers", "Careers"], ["legends", "Iconic"]]);
+  if (panel.tab === "careers") renderCareers();
   else {   // this neighbourhood's own stars first, then the fan favourites from the game's neighbourhoods
     $("#dBody").innerHTML = `<h3 class="sec" style="margin-top:0">Stars of ${esc(data.name)}</h3><div id="gStars"></div><h3 class="sec">Iconic Sims</h3><div id="gIconic"></div>`;
     renderLocalStars($("#gStars"), data.sims.filter(s => !s.species));
@@ -14,6 +12,12 @@ function renderGuidesPanel() {
   }
 }
 
+function renderGravesPanel() {
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("headstone")}</span><div class="d-title"><h2 id="dName">Graveyard</h2><p>The Sims who have died in ${esc(data.name)}</p></div>` + closeBtn;
+  $("#dActions").innerHTML = "";
+  setTabs([]);
+  renderGraves(data.sims.filter(x => x.dead && (x.first || x.last)));
+}
 /* Graveyard & lineage: every Sim who has died, with their family branch, grouped by family name. */
 let graveQ = "", graveLegacy = false;
 async function renderGraves(dead) {
@@ -56,7 +60,7 @@ async function renderGraves(dead) {
   try {
     const {changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?limit=2000`);
     died = new Map(changes.filter(c => c.field === "dead" && c.new === "Yes").map(c => [c.subject, c.stamp]));
-    if (panel?.kind === "guides" && panel.tab === "graves" && $("#graveList")) draw(died);
+    if (panel?.kind === "graves" && $("#graveList")) draw(died);
   } catch { /* dates are a bonus */ }
 }
 
@@ -114,7 +118,7 @@ function packsHtml(st) {
   }).join("") + `<p class="hint">Found from the folders in the game's program folder. The tracker only reads folder names here.</p>`;
 }
 const SET_SECTIONS = [["setLook", "Appearance"], ["setComfort", "Comfort"], ["setUpd", "Updates"], ["setRemind", "Reminders"], ["setPhone", "Phone view"],
-  ["setGames", "Game folders"], ["setLive", "TS2 Extender and the Live link"], ["setCopies", "Copies of the game"], ["setPacks", "Packs"], ["setData", "Your data"], ["setQuit", "Close the tracker"]];
+  ["setGames", "Game folders"], ["setLive", "TS2 Extender and the Live link"], ["setCopies", "Installed games"], ["setPacks", "Packs"], ["setData", "Your data"], ["setQuit", "Close the tracker"]];
 /* (7.66) "More about this" (CLAUDE.md: a hint is one sentence, the rest behind "More about this"): a long hint keeps
    its first sentence and folds the rest; a long Help topic keeps its first paragraph. Searching still finds folded text. */
 function foldMore(root, maxChars = 170) {
@@ -226,7 +230,7 @@ async function renderSettingsPanel() {
     + `<div class="btns" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act2="add-loc">Add a Sims 2 folder…</button>
        <button class="btn" data-act2="rescan" ${deep.running ? "disabled" : ""}>${deep.running ? "Searching this PC…" : "Search this PC again"}</button></div>${deep.running ? progHtml(null, "Searching this PC's drives for Sims 2 saves (a minute or two)") : ""}
        <p class="hint">${deep.last ? "Last full search: " + when(deep.last) + ". " : ""}The tracker searches your drives about once a week, reading folder names only.</p>`;
-  const copies = ver ? `<label class="pref stack"><span>Daily copies of the tracker's data</span><select id="dataCopies">${[["auto", "3 days, then weekly for a month (best)"], [3, "The last 3 days"], [7, "The last 7 days"], [14, "The last 14 days"]].map(([v, t]) => `<option value="${v}" ${String(v) === String(ver.data_copies || "auto") ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+  const copies = ver ? `<label class="pref stack"><span>Daily data copies</span><select id="dataCopies">${[["auto", "3 days, then weekly for a month (best)"], [3, "The last 3 days"], [7, "The last 7 days"], [14, "The last 14 days"]].map(([v, t]) => `<option value="${v}" ${String(v) === String(ver.data_copies || "auto") ? "selected" : ""}>${t}</option>`).join("")}</select></label>
     <p class="hint">Your notes, goals and history are copied once a day (<span title="In the backups folder in the tracker's data folder">data copies</span>) in case the data is ever damaged or you delete something by mistake. A mistake may only be noticed weeks later, so the recommended choice keeps a month with at most 7 copies (each often 20 to 50 MB).</p>` : "";
   const page = (key, html) => `<section class="set-page" data-page="${key}" aria-label="${esc(SET_PAGES.find(p => p[0] === key)[1])}">${html}</section>`;
   $("#dBody").innerHTML = `<div class="set-search"><label class="sr" for="setQ">Search settings</label><input type="search" id="setQ" placeholder="Search settings…" autocomplete="off"></div>`
@@ -242,7 +246,7 @@ async function renderSettingsPanel() {
     + page("live", sec("setLive", "TS2 Extender and the Live link")
     + (gmState()?.install ? gmStatusHtml(gmState())
        : `<p class="hint" style="margin-top:0">The tracker hasn't found the game that plays this neighbourhood yet. <button class="btn link small" data-open-live>Open Live</button></p>`))
-    + page("games", gamesHtml + sec("setCopies", "Copies of the game") + `<div id="copiesBox">${loadingHtml("Checking")}</div>` + packsHtml(st))
+    + page("games", gamesHtml + sec("setCopies", "Installed games") + `<div id="copiesBox">${loadingHtml("Checking")}</div>` + packsHtml(st))
     + page("phone", sec("setPhone", "Phone view") + `<div id="phoneBox">${loadingHtml("Checking")}</div>`)
     + page("data", sec("setData", "Your data")
     + `<p style="margin:0">Your notes, heirs, goals, history and photos are kept in:</p>
@@ -263,7 +267,7 @@ async function renderSettingsPanel() {
   if (panel.section) { const t = $("#" + panel.section); panel.section = null; t?.scrollIntoView({block: "start"}); }
 }
 $("#dBody").addEventListener("click", e => { const b = e.target.closest("[data-set-page]"); if (b && panel?.kind === "settings") setShowPage(b.dataset.setPage); });
-/* Settings → Copies of the game: each installed copy (found by the tracker or added by you), when it was last seen
+/* Settings → Installed games: each installed copy (found by the tracker or added by you), when it was last seen
    running, and which copy plays a save folder when more than one could. Adding uses Windows' folder picker only;
    removing only takes a copy off the list. Nothing here touches the game's files. */
 const packWords = packs => { const n = (packs || []).filter(p => p !== "BASE").length;

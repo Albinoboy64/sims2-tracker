@@ -129,7 +129,7 @@
     setTabs([]);
     $("#dBody").innerHTML = (store.get("studioToured", false) ? "" : `<div class="studio-new"><p><b>New to Studio?</b> The tour shows where each tool is and what it's for, in a minute.</p><button class="btn small primary" type="button" data-studio-tour="studio">Take the tour</button></div>`)
       + `<ul class="studio-home">` + HOME.filter(([id]) => $("#" + id)).map(([id, name, what]) => `<li><span><b>${esc(name)}</b><span class="hint">${esc(what)}</span></span><button class="btn small" type="button" data-studio-home="${id}" aria-label="Open ${esc(name)}">Open</button></li>`).join("") + `</ul>`
-      + `<p class="hint">Nothing here changes your game until you choose to put something in it, with the game closed, and each thing put in has Undo in Changes to your game.</p>`;
+      + `<p class="hint">Nothing here changes your game until you choose to put something in it, with the game closed, and each thing put in has Undo in Tracker's changes.</p>`;
   };
   document.addEventListener("click", e => {
     const h = e.target.closest?.("[data-studio-home]");
@@ -182,7 +182,7 @@
     await window.StudioLots.open({hood: current, ...opts});
   };
   // (Phase 5, P18) a made item from a shared file put in the game from Today: Make for the game's own question and way
-  // in (its record and Undo, in Changes to your game); null when the player says no
+  // in (its record and Undo, in Tracker's changes); null when the player says no
   Studio.putWaiting = async (id, onBusy) => {
     try {
       makerP ||= script("/studio/colourpick.js").then(() => script("/studio/maker.js"));   // (8.37, item 48: one colour picker)
@@ -233,7 +233,7 @@
       <p><b>Find online…</b> lists Mod The Sims' newest hair or clothes, closest to the photo first. It reads the site only when you press <b>Look on Mod The Sims</b>, and compares each cover picture with the photo on this PC, which needs a picture-matching model fetched once from the tracker's own GitHub page (<b>Get the model</b>). <b>Try the closest on them</b> puts a few on your Sim without touching the game, and <b>Add</b> checks one and puts it in your Downloads, with the game closed and with Undo. <b>Look in other places too</b> adds links to a few other sites, which open in your browser. Make for the game can also make a hairstyle to the photo (see <b>How do I make new colours for the game?</b>).</p>`},
     {id: "photo-game", part: "photo", t: "How do I put a photo Sim in the game?", b: `
       <p>Close The Sims 2, open the Sim's window (<b>Change…</b> in Photo Sims) and press <b>Put in the game</b> under <b>In the game</b>, then <b>Put them in</b>. They go into the game's Sim Bin, ready to move into a household from Create-a-Family.</p>
-      <p>The window lists the steps in the game. Choose their <b>Age in the game</b> first; <b>Eyes in the photo's colour…</b>, <b>Hair in the photo's colour…</b> and the others make those colours for the game too, through Make for the game. A body shape of fit or fat isn't carried. <b>Undo</b> in Changes to your game takes them out of the Sim Bin again (a Sim already in a household stays there).</p>`},
+      <p>The window lists the steps in the game. Choose their <b>Age in the game</b> first; <b>Eyes in the photo's colour…</b>, <b>Hair in the photo's colour…</b> and the others make those colours for the game too, through Make for the game. A body shape of fit or fat isn't carried. <b>Undo</b> in Tracker's changes takes them out of the Sim Bin again (a Sim already in a household stays there).</p>`},
     {id: "photo-list", part: "photo", t: "Where are all my photo Sims?", b: `
       <p>In <b>Photo Sims</b>, in the side bar: every Sim you've made from a photo, with whether they're in the game. Each has <b>Change…</b>, <b>Put in the game…</b>, <b>Share…</b> and <b>Pose in Scene</b>.</p>
       <p>Teens and older also have <b>Find a partner</b>, the single Sims in this neighbourhood who could suit them, and <b>See their children</b>, which opens Babies with them as a parent.</p>`},
@@ -248,10 +248,10 @@
       <p><b>Paint by hand</b> → <b>Paint on its picture</b> lets you paint straight onto the texture with a brush, with <b>Rub out</b> and <b>Clear the painting</b>. Walls and floors can keep the game's light and shade under your picture.</p>`},
     {id: "maker-game", part: "maker", t: "How do I put what I made in the game, and take it out again?", b: `
       <p>Close The Sims 2 and press <b>Put in the game…</b>. It's checked twice, saved into your Downloads folder, and listed under <b>You've made</b> on Make for the game's first screen.</p>
-      <p>To take something out again, open <b>Changes to your game</b> (under Look after, or the button under You've made) and press its <b>Undo</b>. Undo moves the file out of the game into the tracker's data folder; nothing is deleted, and <b>Put it back</b>, in the message after it and on its line, saves the copy into the game again. Undoing an eye colour or a skin tone first names the Sims who have it, since children inherit them.</p>
+      <p>To take something out again, open <b>Tracker's changes</b> (under Look after, or the button under You've made) and press its <b>Undo</b>. Undo moves the file out of the game into the tracker's data folder; nothing is deleted, and <b>Put it back</b>, in the message after it and on its line, saves the copy into the game again. Undoing an eye colour or a skin tone first names the Sims who have it, since children inherit them.</p>
       <p><b>Put in the game…</b> checks it and saves it; <b>Check only</b> makes the file and checks it as Put in the game would, without saving anything. Tick <b>Smaller file</b> for a file about a quarter of the size.</p>`},
     {id: "maker-song", part: "maker", t: "How do I put a song on the game's radio?", b: `
-      <p>In Scene, open <b>More → Put a song in the game…</b>, choose the song (MP3 or WAV) and a station, then <b>Put in the game</b> with the game closed. <b>Undo</b> in Changes to your game takes it off again.</p>
+      <p>In Scene, open <b>More → Put a song in the game…</b>, choose the song (MP3 or WAV) and a station, then <b>Put in the game</b> with the game closed. <b>Undo</b> in Tracker's changes takes it off again.</p>
       <p>It's listed under <b>Songs on the radio</b> in Make for the game. A music video you make can put its song on the radio too.</p>`},
     {id: "maker-friend", part: "maker", t: "How do I give a friend something I made?", b: `
       <p>For a friend who has the tracker, press <b>Share</b> beside it under <b>You've made</b>: their tracker makes it again from their own game's files, so it fits their game. For anyone else, <b>Sims2Pack</b> saves a file they install with the game's Clean Installer.</p>
@@ -270,7 +270,7 @@
       <p>Choose <b>From your photos</b> and <b>Open a photo or video…</b>, pick <b>Walls</b> or <b>Floors</b>, and click the photo: the Lot maker finds the nearest of your game's walls or floors. From a video, pick a frame first.</p>
       <p><b>Open a room scan…</b> takes a room scan saved as JSON (such as an iPhone's RoomPlan); pick several rooms of one home to put them together, upstairs rooms too.</p>`},
     {id: "lots-bin", part: "lots", t: "How do I put a lot in the game?", b: `
-      <p>Close The Sims 2 and press <b>Put in the lot bin…</b> at the top; it's checked first. It goes in the lot bin as a new lot; place it from the bin in the neighbourhood view. It's listed under <b>In your lot bin</b>, and <b>Undo</b> is in Changes to your game.</p>
+      <p>Close The Sims 2 and press <b>Put in the lot bin…</b> at the top; it's checked first. It goes in the lot bin as a new lot; place it from the bin in the neighbourhood view. It's listed under <b>In your lot bin</b>, and <b>Undo</b> is in Tracker's changes.</p>
       <p>Undo takes it out of the lot bin; a lot you've already placed in a neighbourhood stays there. Some kinds of lot wait for a test in the game before they can go in: when one does, the Lot maker says so above Check only, and Check only still shows what would go in. <b>Save as a Sims2Pack</b>, under <b>For another player</b>, makes a file a friend installs with the Clean Installer.</p>`},
     {id: "lots-family", part: "lots", t: "How do I move a family into a lot I made?", b: `
       <p>In the builder, under <b>A family for it</b>, press <b>Choose a family…</b>, tick up to eight photo Sims and their ages, then <b>Put in with the family…</b>. The lot and the Sims go in together; if one can't go in, none does.</p>
@@ -460,7 +460,7 @@
         const mine = recs.filter(r => r.tag === x.id), last = mine[mine.length - 1];
         return `<div class="ph-row" data-ph="${esc(x.id)}"><div class="ph-who"><b>${esc(x.name || "A photo Sim")}</b>`
           + `<small>${esc(PHOTO_AGES_WORDS[x.age] || x.age || "Adult")}${x.made ? ` · made ${esc(when(x.made))}` : ""}</small>`
-          + `<small>${last ? `In the game${last.state === "pending" ? " (waiting for the game to read it)" : ""} <button class="btn link small" type="button" data-studio-changes title="Undo for everything the tracker put in the game">Undo in Changes to your game</button>` : "Not in the game"}</small></div>`
+          + `<small>${last ? `In the game${last.state === "pending" ? " (waiting for the game to read it)" : ""} <button class="btn link small" type="button" data-studio-changes title="Undo for everything the tracker put in the game">Undo in Tracker's changes</button>` : "Not in the game"}</small></div>`
           + `<div class="ph-acts"><button class="btn small" type="button" data-ph-edit>Change…</button>`
           + (last ? "" : `<button class="btn small" type="button" data-ph-game>Put in the game…</button>`)
           + `<button class="btn small" type="button" data-ph-share>Share…</button><button class="btn small" type="button" data-ph-pose>Pose in Scene</button>`
@@ -503,7 +503,7 @@
         + (pool.length > LIMIT ? `<p class="hint">And ${pool.length - LIMIT} more.</p>` : "")
         : `<div class="empty"><h2>Nobody to show</h2>There are no single ${teen ? "teens" : "adults"} in this neighbourhood.</div>`);
   }
-  // (8.37, item 27) Changes to your game is the one place with Undo for what Studio made; Studio's lists link to it.
+  // (8.37, item 27) Tracker's changes is the one place with Undo for what Studio made; Studio's lists link to it.
   // Make for the game and the Lot maker keep their work (drafts, kept lots), so they close first.
   document.addEventListener("click", async e => {
     if (!e.target.closest?.("[data-studio-changes]")) return;

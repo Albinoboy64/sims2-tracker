@@ -156,7 +156,7 @@ function verFind(key) {
   return {};
 }
 
-/* (audit of 8.47, item 4) Versions & backups and Changes to your game before any game folder is known. */
+/* (audit of 8.47, item 4) Versions & backups and Tracker's changes before any game folder is known. */
 const noGameHtml = () => `<div class="empty"><h2>No game folder yet</h2>The tracker hasn't found your Sims 2 saves. `
   + `<button class="btn link small" type="button" data-set-games>Settings → Game folders</button> lets you add the folder yourself.</div>`;
 async function renderVersionsPanel() {
@@ -164,7 +164,7 @@ async function renderVersionsPanel() {
   const inst = curLoc ?? instances[0]?.id;
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("archive")}</span><div class="d-title"><h2 id="dName">Versions &amp; backups</h2><p>Every copy of your neighbourhoods, and their backups</p></div>` + closeBtn;
   $("#dActions").innerHTML = "";
-  setTabs([["versions", "Versions"], ["backups", "Backups", verData ? verBkCount(verData, panel.home) : 0], ["storage", "Storage"], ["settings", "Settings"]]);
+  setTabs([["versions", "Versions"], ["backups", "Backups", verData ? verBkCount(verData, panel.home) : 0], ["storage", "Storage"], ["settings", "Automatic backups"]]);
   if (inst == null) {   // (audit of 8.47, item 4) no game found yet
     $("#dBody").innerHTML = noGameHtml();
     return;
@@ -242,7 +242,7 @@ function verListHtml(r, forBackups) {
       const pic = live?.has_image ? `<img class="ver-thumb" src="/api/hood/${encodeURIComponent(h.home)}/image.png?v=${live.stamp}" alt="">` : `<span class="face icon" aria-hidden="true">${ic("home")}</span>`;
       const nBk = (h.live?.backups.length || 0) + h.stored.reduce((n, v) => n + v.backups.length, 0);
       const bits = [h.live ? `In your game: ${h.live.name}` : "Not in your game right now",
-                    h.stored.length ? `${h.stored.length} stored version${h.stored.length === 1 ? "" : "s"}` : "",
+                    h.stored.length ? `${h.stored.length} version${h.stored.length === 1 ? "" : "s"} stored` : "",
                     `${nBk} backup${nBk === 1 ? "" : "s"}`].filter(Boolean);
       const names = h.stored.length ? `<small>Stored: ${esc(h.stored.map(v => v.name).join(", "))}</small>` : "";
       return `<button class="pick-row" data-ver-home="${esc(h.home)}">${pic}<span><b>${esc(h.hood)}</b><small>${esc(bits.join(" · "))}</small>${names}</span><span class="go">Open ›</span></button>`;
@@ -254,7 +254,7 @@ function verHowHtml(h) {
   const first = !store.get("verHowSeen", false);
   if (first) queueMicrotask(() => store.set("verHowSeen", true));
   return `<details class="ver-how-box"${first ? " open" : ""}><summary>Backups, versions, attached areas and fresh starts: what's the difference?</summary><dl class="ver-how">
-    <dt>Backup</dt><dd>A safety copy. You can't play it directly: you <b>restore</b> it to go back in time, or make a new version from it.</dd>
+    <dt>Backup</dt><dd>A copy to go back to. You can't play it directly: you <b>restore</b> it to go back in time, or make a new version from it.</dd>
     <dt>Version</dt><dd>A whole, separate copy of ${nm}, with its own Sims, notes, history and backups. Your game holds one version at a time; the others wait here until you swap one in.</dd>
     <dt>Attached area</dt><dd>A University, Downtown, shopping district or holiday spot you attached to ${nm} in the game. It's part of ${nm}, not a copy: backups and versions always include it.</dd>
     <dt>Fresh Maxis start</dt><dd>A brand-new copy of ${nm}, as it came with the game. The version you're playing is stored as a version first.</dd>
@@ -264,7 +264,7 @@ function verHowHtml(h) {
 /* What's using space in the tracker's data folder, with tidy-ups that only ever use the Recycle Bin. */
 function spaceHtml(sp) {
   const rows = [["", "Backups", sp.backups, [sp.kept && `${vSize(sp.kept)} kept because something went missing`, sp.safety && `${vSize(sp.safety)} made before a restore`].filter(Boolean).join(", ")],
-    ["", "Stored versions", sp.versions, ""], ["", "Your notes, history and pictures", sp.db, sp.daily ? `plus ${vSize(sp.daily)} of daily safety copies` : ""],
+    ["", "Versions", sp.versions, ""], ["", "Your notes, history and pictures", sp.db, sp.daily ? `plus ${vSize(sp.daily)} of daily data copies` : ""],
     ["", "The tracker window's browser files", sp.window, ""], ["", "Faces and Babies index", sp.f3d, ""]];
   const tidy = [sp.kept_extra > 0 && `<button class="btn small" data-ver-tidy="kept" data-size="${Number(sp.kept_extra)}">Clear older kept backups (${vSize(sp.kept_extra)})</button>`,
     sp.orphans > 0 && `<button class="btn small" data-ver-tidy="orphans" data-size="${Number(sp.orphans)}">Clear backups of neighbourhoods that are gone (${vSize(sp.orphans)})</button>`].filter(Boolean);
@@ -279,14 +279,14 @@ function verWhereHtml(r, h) {
   const gh = h?.home || r.hoods.find(x => x.live)?.home;
   return `<div class="ver-where"><h3>Where everything is kept</h3>`
     + (r.game_folder && gh ? row(ic("games"), h ? `${esc(h.hood)} in your game` : "Your game's neighbourhoods", h ? `${r.game_folder}\\${h.folder}` : r.game_folder, "game", {home: gh}) : "")
-    + row(ic("copy"), "Stored versions", r.folder, "versions")
+    + row(ic("copy"), "Versions", r.folder, "versions")
     + row(ic("save"), "Backups", r.backups_folder, "backups")
     + (r.space ? spaceHtml(r.space)
-      + (r.space.free != null && r.space.free < 3e9 ? `<div class="banner" role="status" style="margin:8px 0 0">⚠ <div><b>This drive is nearly full.</b> New backups need room: delete backups or stored versions you don't need, or free up space on the drive.</div></div>` : "") : "")
+      + (r.space.free != null && r.space.free < 3e9 ? `<div class="banner" role="status" style="margin:8px 0 0">⚠ <div><b>This drive is nearly full.</b> New backups need room: delete backups or versions you don't need, or free up space on the drive.</div></div>` : "") : "")
     + (window.Studio?.share ? `<div class="space-list" id="verStudio"><h4>Studio work</h4><p class="hint">Scenes, photo Sims, videos and the record of made items. A copy (without video files) goes with each daily data copy.</p>`
       + `<div class="tidy"><button class="btn small" data-ver-studio="export" title="One file to move to another PC or keep safe">Export all my Studio work</button>`
       + `<button class="btn small" data-ver-studio="open" title="An export, or something a friend shared">Open a shared file</button></div></div>` : "")
-    + `<p class="hint" style="margin:6px 0 2px">Stored versions and backups are kept in the tracker's data folder, apart from the game, so they stay safe. Leave their files as they are: use this screen to swap, restore or delete.</p></div>`;
+    + `<p class="hint" style="margin:6px 0 2px">Backups, and versions that aren't in your game, are kept in the tracker's data folder, apart from the game, so they stay safe. Leave their files as they are: use this screen to swap, restore or delete.</p></div>`;
 }
 function verHoodHtml(h, r) {
   const locked = r.job?.running || r.game;
@@ -296,10 +296,10 @@ function verHoodHtml(h, r) {
     + `<h3 class="sec">In your game now</h3>`;
   html += h.live ? verCard(h, h.live, true, locked)
     : `<div class="ver-card gone-card"><b>Nothing in your game right now.</b><p class="hint">${h.maxis
-        ? `Get a brand-new ${esc(h.hood)}, as it came with the game, or put a stored version back below.`
-        : "Put a stored version back below to play it again."}</p>`
+        ? `Get a brand-new ${esc(h.hood)}, as it came with the game, or put a version back below.`
+        : "Put a version back below to play it again."}</p>`
       + (h.maxis ? `<div class="kind-grid">${kindHtml("maxis", `data-ver-act="maxis-fresh" data-home="${esc(h.home)}"`, {why: locked ? (r.game ? CLOSE_FIRST : "Another change is running") : "",
-          what: "Copies a brand-new one into your game, as it came with the game.", game: "Your stored versions aren't changed", fx: "ok"})}</div>` : "") + `</div>`;
+          what: "Copies a brand-new one into your game, as it came with the game.", game: "Your other versions aren't changed", fx: "ok"})}</div>` : "") + `</div>`;
   html += `<h3 class="sec">Stored in the tracker <span class="count">${h.stored.length}</span></h3>`;
   html += h.stored.length ? `<p class="hint ver-stored-note">Waiting safely in the tracker. Choose <b>▶ Switch to…</b> to play one; the version in your game is stored in its place.</p>` + h.stored.map(v => verCard(h, v, false, locked)).join("")
     : `<p class="hint" style="margin-top:0">None yet. Choose <b>New version</b> above to make one${h.maxis ? `. <b>Fresh Maxis start</b> also stores the one you're playing here` : ""}.</p>`;
@@ -327,7 +327,7 @@ function verBkList(h, v, live, locked) {
         + `<button type="button" class="menu-item" data-ver-act="frombk" data-key="${esc(v.key)}" data-backup="${esc(b.name)}"${r_jobRunning() ? " disabled" : ""}>New version from this…<small>${esc(v.name)} isn't changed</small></button>`
         + `<button type="button" class="menu-item danger" data-ver-act="delbk" data-key="${esc(v.key)}" data-backup="${esc(b.name)}"${r_jobRunning() ? " disabled" : ""}>Delete this backup<small>It goes to the Recycle Bin</small></button></div></details></div></li>`).join("")}</ul>`
       + (canCheck ? `<div id="bkCheck">${verChecked?.hood === current ? verChecked.html : ""}</div>` : "")
-    : `<p class="hint" style="margin:4px 0 0">No backups of this version yet.${live ? " Back up now, or turn on automatic backups in the Settings tab." : ""}</p>`;
+    : `<p class="hint" style="margin:4px 0 0">No backups of this version yet.${live ? " Back up now, or turn on automatic backups in the Automatic backups tab." : ""}</p>`;
 }
 let verRenamed = null;   // {key, at}: "Saved" next to a name just changed
 let verChecked = null;   // {hood, html}: a backup Check's answer, kept when the Versions panel redraws itself
@@ -343,7 +343,7 @@ function verCard(h, v, live, locked) {
           {why: k === "restore" ? (v.backups?.length ? "" : "No backups yet") : why(k), name: k === "backup" && v.busy ? "Backing up…" : null})).join("") + `</div>`
       + (v.busy ? backupProgHtml(v.key, verData?.backup_progress?.[v.key]) : "")
     : `<button class="btn small primary" data-ver-act="switch" data-key="${esc(v.key)}"${dis || (v.present ? "" : " disabled")} title="Play this version; the one there now is stored first">▶ Switch to…</button>`
-      + `<button class="btn small" data-ver-act="backup-stored" data-key="${esc(v.key)}"${dis || (v.present ? "" : " disabled")} title="A safety copy of this stored version. Nothing is changed.">Back up</button>`
+      + `<button class="btn small" data-ver-act="backup-stored" data-key="${esc(v.key)}"${dis || (v.present ? "" : " disabled")} title="Backs up this version. Nothing is changed.">Back up</button>`
       + `<span class="spacer" style="flex:1"></span><details class="menu bk-more"><summary class="btn small" aria-label="More for ${esc(v.name)}" title="More">⋯</summary><div class="menu-panel">`
       + `<button type="button" class="menu-item danger" data-ver-act="delete" data-key="${esc(v.key)}"${r_jobRunning() ? " disabled" : ""}>Delete this version…<small>You'll be asked to type its name</small></button></div></details>`;
   return `<div class="ver-card${live ? " live" : ""}" data-ver-card="${esc(v.key)}">
@@ -360,7 +360,7 @@ function verCard(h, v, live, locked) {
 const r_jobRunning = () => !!verData?.job?.running;
 function verSettingsHtml(r) {
   const last = Object.values(r.last || {}).filter(x => x && Date.now() / 1000 - x.at < 3600 && (!x.ok || x.copy_error)).pop();
-  return `<div class="ver-settings"><h3 class="sec" style="margin-top:0">Backup settings</h3>
+  return `<div class="ver-settings"><h3 class="sec" style="margin-top:0">Automatic backups</h3>
     <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="bkAuto" ${r.auto ? "checked" : ""}> Back up automatically after you play</label>
     <p class="hint" style="margin:2px 0 10px 26px">Once the game is closed, for every neighbourhood you saved.</p>
     <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px">Keep <select id="bkKeep" class="bk-keep">${[["auto", "the newest 3 and one a week for a month"], [1, "only the newest"], [2, "the newest 2"], [3, "the newest 3"], [5, "the newest 5"], [10, "the newest 10"]].map(([v, t]) => `<option value="${v}" ${v === r.keep ? "selected" : ""}>${t}</option>`).join("")}</select> backups of each version</label>
@@ -370,7 +370,7 @@ function verSettingsHtml(r) {
     ${r.copy_dir ? `<p class="hint" style="margin:2px 0 0;overflow-wrap:anywhere">${esc(r.copy_dir)}</p>` : ""}
     <p class="hint" style="margin:2px 0 10px">Also keeps each new backup on another drive, a USB stick or OneDrive, in case this PC's drive ever fails.</p>
     ${last ? `<p class="hint" style="color:var(--danger)">⚠ ${esc(last.copy_error || couldnt("back up", last.message))}</p>` : ""}
-    <p class="hint" style="margin-bottom:0">Only the oldest automatic and Back up backups are cleared out. Stored versions are never removed by themselves. Of the backups made before a restore, and the ones kept because something went missing, the newest 3 of each stay and older ones go to the Recycle Bin.</p>
+    <p class="hint" style="margin-bottom:0">Only the oldest automatic and Back up backups are cleared out. Versions are never removed by themselves. Of the backups made before a restore, and the ones kept because something went missing, the newest 3 of each stay and older ones go to the Recycle Bin.</p>
     <p class="hint">The tracker's own daily data copies are in <button class="btn link small" data-open-settings style="padding:0">Settings → Your data</button>.</p></div>`;
 }
 
@@ -512,8 +512,8 @@ async function verAction(btn) {
       html: `<p>This gives you a brand-new ${hoodName}, exactly as it came with the game. What happens:</p>
              <ol style="margin:0 0 10px;padding-left:20px"><li><b>${esc(v.name)}</b> is taken out of your game and stored here as a version, with its notes, history and backups. <b>It isn't deleted.</b></li>
              <li>A brand-new ${hoodName} is copied into your game from the game's own original files.</li>
-             <li>To go back, choose <b>▶ Switch to…</b> on the stored version.</li></ol>
-             <p class="warnbox" style="margin-bottom:0">This swaps the neighbourhood in your game. If you only want a safety copy, cancel and choose Back up; to keep a copy alongside, choose New version.</p>`,
+             <li>To go back, choose <b>▶ Switch to…</b> on the version you stored.</li></ol>
+             <p class="warnbox" style="margin-bottom:0">This swaps the neighbourhood in your game. If you only want a backup, cancel and choose Back up; to keep a copy alongside, choose New version.</p>`,
       input: {label: "Name for the version being stored", value: v.name === h.hood ? `${v.name} (my game, ${today})` : v.name}});
     if (name) verRun({action: "maxis", home: key, store_as: name});
     return;
@@ -529,7 +529,7 @@ async function verAction(btn) {
   }
   if (act === "delete") {
     const ok = await ask({title: `Delete “${v.name}”?`, ok: "Delete", danger: true,
-      html: `<p class="warnbox">This deletes the stored version <b>${esc(v.name)}</b> of ${hoodName}${v.backups.length ? `, its ${v.backups.length} backup${v.backups.length === 1 ? "" : "s"},` : ""} and its notes and history in the tracker. The files go to the Recycle Bin.</p>
+      html: `<p class="warnbox">This deletes the version <b>${esc(v.name)}</b> of ${hoodName}${v.backups.length ? `, its ${v.backups.length} backup${v.backups.length === 1 ? "" : "s"},` : ""} and its notes and history in the tracker. The files go to the Recycle Bin.</p>
              <p>To be sure, type the name of this neighbourhood version: <b>${esc(v.name)}</b></p>`,
       input: {label: "Name", value: "", placeholder: v.name}, mustType: v.name});
     if (ok) verRun({action: "delete", id: v.id, confirm: ok});
@@ -629,7 +629,7 @@ $("#dBody").addEventListener("click", async e => {
   }
 });
 $("#verBtn").onclick = () => openPanel({kind: "versions", home: current});
-/* Changes to your game (phase 3.1): one list, newest first, of what the tracker changed in a game's folders, read
+/* Tracker's changes (phase 3.1): one list, newest first, of what the tracker changed in a game's folders, read
    from each part's own record. Each line's Undo is that part's own (Downloads' open set is undone as a whole). */
 $("#chgBtn").onclick = () => openPanel({kind: "changes"});
 const CHG_SRC = {downloads: "Downloads check", extender: "TS2 Extender", livelink: "Live link", studio: "Studio", versions: "Versions & backups"};
@@ -650,7 +650,7 @@ async function renderChangesPanel() {
   const inst = panel.inst ?? hoods.find(h => h.id === current)?.instance ?? games[0]?.id;
   panel.inst = inst;
   const game = instances.find(i => i.id === inst);
-  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("history")}</span><div class="d-title"><h2 id="dName">Changes to your game</h2><p>${esc(game?.label || game?.path || "")}</p></div>` + closeBtn;
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("history")}</span><div class="d-title"><h2 id="dName">Tracker's changes</h2><p>${esc(game?.label || game?.path || "")}</p></div>` + closeBtn;
   $("#dActions").innerHTML = games.length > 1 ? `<select id="chgGame" aria-label="Game">${games.map(i => `<option value="${i.id}"${i.id === inst ? " selected" : ""}>${esc(i.label || i.path)}</option>`).join("")}</select>` : "";
   setTabs([]);
   if (inst == null) {   // (audit of 8.47, item 4) no game found yet
@@ -821,7 +821,7 @@ $("#dBody").addEventListener("click", e => { const j = e.target.closest("[data-s
 $("#dBody").addEventListener("change", e => {
   if (panel?.kind !== "settings" || e.target.id !== "dataCopies") return;
   const t = e.target;
-  api("/api/backup-settings", {data_copies: t.value === "auto" ? "auto" : +t.value}).then(() => toast("Saved. Older copies go at the next daily copy")).catch(err => toast(couldnt("save", err), true));
+  api("/api/backup-settings", {data_copies: t.value === "auto" ? "auto" : +t.value}).then(() => toast("Saved. Older ones go at the next daily data copy")).catch(err => toast(couldnt("save", err), true));
 });
 /* The tracker has closed or is restarting: show a message instead of the page. The page is hidden, not removed,
    so a timer, observer or late reply that still runs finds what it looks for (removing it made each one error). */

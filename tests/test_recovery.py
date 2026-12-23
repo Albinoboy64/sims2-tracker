@@ -166,7 +166,7 @@ class QuitTests(TempCase):
         self.assertIsNone(server.busy_with(w, reads=True))
         w.copying_data = True
         self.assertIsNone(server.busy_with(w), "only reads: never blocks an update")
-        self.assertEqual(server.busy_with(w, reads=True), "the daily copy of the tracker's data")
+        self.assertEqual(server.busy_with(w, reads=True), "the daily data copy")
         w.copying_data = False
         w.app.ccjobs["1"] = {"state": "running"}
         self.assertEqual(server.busy_with(w, reads=True), "a custom content check")

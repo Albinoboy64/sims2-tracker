@@ -691,7 +691,7 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
         game = None
         add("no_game", "note", [], "The tracker couldn't find where The Sims 2 is installed, so it can't tell which parts are missing "
             "or which of the game's own items a mod replaces.",
-            "If the game is installed somewhere the tracker doesn't look, add it in Settings under Copies of the game, then check again.")
+            "If the game is installed somewhere the tracker doesn't look, add it in Settings under Installed games, then check again.")
 
     pairs = pl["pairs"]
     paths = [p for p, _ in pairs]

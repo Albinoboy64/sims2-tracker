@@ -125,7 +125,7 @@ How the save files are read, how the app is built and what was checked in the ga
   Game stability add what arrived since the measured session. Material Detail comes from `optionMaterialDetail` in
   the user folder's `Config\userProps.xml` (1 Low, 2 Medium, 3 High, as the game's `Graphics Rules.sgr` names them;
   research r9b); a file without the line counts as High, and an unreadable one as High with a note. The crash
-  explanation also lists what the tracker changed by any route in the day before a crash (Changes to your game's
+  explanation also lists what the tracker changed by any route in the day before a crash (Tracker's changes's
   records), not only new files in Downloads.
   **A check before you play (phase 4c):** a session that ends without a crash report (or, on the Legacy Collection,
   a crash dump written after it started, looked for 30 seconds after the game closes) is kept as the last good one.

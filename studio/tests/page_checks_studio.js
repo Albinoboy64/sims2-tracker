@@ -1079,11 +1079,11 @@
       await until(() => q("#scMtsUrl") && q("#scMtsRead"), "the Add from Mod The Sims box");
       ok(!q("#scMtsGo") && !q("#scMtsInstall"), "nothing to get ready before a page is read");
       q("#scDialog [data-sc-dlg-close]").click();
-      // (Phase 5, P21) What the tracker put in the game is Changes to your game: Scene steps aside for it, D brings it back
+      // (Phase 5, P21) What the tracker put in the game is Tracker's changes: Scene steps aside for it, D brings it back
       q("#scMoreMenu").click();
-      ok(/Changes to your game/.test(q("#scMade").textContent), "More has Changes to your game");
+      ok(/Tracker's changes/.test(q("#scMade").textContent), "More has Tracker's changes");
       q("#scMade").click();
-      await until(() => !sceneOpen() && panel?.kind === "changes", "Changes to your game, with Scene put away");
+      await until(() => !sceneOpen() && panel?.kind === "changes", "Tracker's changes, with Scene put away");
       closePanel(true);
       await Studio.scene({});
       await until(() => sceneOpen() && q("#scAnim"), "Scene again, as it was");
@@ -4063,7 +4063,7 @@
         ok(q("#studioMaker"), "and Esc doesn't close it");
         done();
         await until(() => /Saved as “Sims 2 Tracker End table”/.test(q(".mk-tb-form").textContent), "saved");
-        ok(/Undo is in Changes to your game\./.test(q(".mk-tb-form").textContent), "where Undo is");
+        ok(/Undo is in Tracker's changes\./.test(q(".mk-tb-form").textContent), "where Undo is");
         ok(!q("#mkClose").disabled && q("#mkClose").title === "Close Make for the game" && !StudioMaker.state.dirty, "Close back, nothing left to lose");
       } finally {
         window.fetch = realFetch; window.ask = realAsk;
@@ -4758,7 +4758,7 @@
         await until(() => put.length, "Put in the game");
         eq(put[0], {id: "a1b2c3d4", hood: current}, "what was put in");
         await until(() => !q("[data-since-put]"), "the list again, without it");
-        ok(/Put in the game as “Sims 2 Tracker sky\.package”\. Undo is in Changes to your game\./.test(q("#toast").textContent), "no word on where Undo is: " + q("#toast").textContent);
+        ok(/Put in the game as “Sims 2 Tracker sky\.package”\. Undo is in Tracker's changes\./.test(q("#toast").textContent), "no word on where Undo is: " + q("#toast").textContent);
         // Arrange: hidden, the part isn't drawn
         put.length = 0;
         store.set("todayHidden", ["since"]); renderPanel(); await sleep(200);

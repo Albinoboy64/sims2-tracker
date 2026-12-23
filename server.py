@@ -1380,7 +1380,7 @@ def busy_with(w, reads=False):
     if not reads:
         return None
     if getattr(w, "copying_data", False):
-        return "the daily copy of the tracker's data"
+        return "the daily data copy"
     if app is not None:
         if any(j.get("state") == "running" for j in list(app.ccjobs.values())) or app.cc_lock.locked():
             return "a custom content check"   # the clothes-and-hair check runs in its request (S2)
@@ -3990,7 +3990,7 @@ class Handler(BaseHTTPRequestHandler):
                      "seen": self.store.setting(f"stability_seen:{inst_id}")}
 
     def _live_link(self, user_dir, on):
-        """(Phase 3.1) Put the Live link in (on) or take it out, noting a real change for Changes to your game (an
+        """(Phase 3.1) Put the Live link in (on) or take it out, noting a real change for Tracker's changes (an
         update of a script already there isn't one). bridge.install's answer: False if a foreign file blocks it."""
         was = bridge.installed(user_dir)
         ok = bridge.install(user_dir) if on else bridge.remove(user_dir)
@@ -4848,7 +4848,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(400, {"error": "bad request"})
                 code, body = self._cc_status(inst_id)
                 return self._send(code, body)
-            if path == "/api/gamechanges":   # (phase 3.1) Changes to your game, from each part's own record
+            if path == "/api/gamechanges":   # (phase 3.1) Tracker's changes, from each part's own record
                 code, body = self._game_changes(qs)
                 return self._send(code, body)
             if path == "/api/memorypeak":   # (phase 3.2) the last session's memory peak, for the warnings
@@ -5279,7 +5279,7 @@ class Handler(BaseHTTPRequestHandler):
             elif action == "backup":
                 if not key.startswith("shelf~"):
                     return self._send(400, {"error": "bad request"})
-                vm.start("Back up a stored version", vm.backup_stored, key)
+                vm.start("Back up a version", vm.backup_stored, key)
         except ValueError as e:
             return self._send(400, {"error": str(e)})
         return self._send(200, {"ok": True, "started": True})

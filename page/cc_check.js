@@ -390,7 +390,7 @@ async function ccUpdateRun(body) {
   await ccRecheck(ccInst);
 }
 /* Mods kept for good (they can't be downloaded again) and copies of the mod list (modarchive.py). Part 8 (P13):
-   "backup" means only a neighbourhood's zip, so these are "Copies of your mod list". */
+   "backup" means only a neighbourhood's zip, so these are "Saved mod lists". */
 let ccArch = null;
 const mb = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB";
 /* Asked once, in the page: keep a copy of your mod list (and the mods)? */
@@ -398,13 +398,13 @@ function ccAskBackupHtml() {
   if (!ccArch || ccArch.choice != null || !ccLast?.report?.packages) return "";
   // (8.35) how big a copy of the mods would be, and a warning when it wouldn't leave 3 GB free
   const size = ccLast.report.size || 0, tight = ccArch.free != null && size > ccArch.free - 3e9;
-  return `<div class="banner cc-ask" role="region" aria-label="Keep a copy of your mod list?"><div><b>Keep a copy of your mod list?</b> If something goes wrong with your Downloads folder, a copy of your mods and their list brings it back. It stays in the tracker's data folder until you delete it (under Copies of your mod list on this page).`
+  return `<div class="banner cc-ask" role="region" aria-label="Keep a copy of your mod list?"><div><b>Keep a copy of your mod list?</b> If something goes wrong with your Downloads folder, a copy of your mods and their list brings it back. It stays in the tracker's data folder until you delete it (under Saved mod lists on this page).`
     + (tight ? `<p class="cc-bad">⚠ A copy of your mods needs about ${mb(size)}, and the drive has ${mb(Math.max(0, ccArch.free))} free. Just the list is safer.</p>` : "")
     + `<div class="cc-change-btns"><button class="btn small primary" data-cc-bkchoice="files">Yes, my mod files and the list${size ? ` (about ${mb(size)})` : ""}</button><button class="btn small" data-cc-bkchoice="list">Just the list</button><button class="btn small" data-cc-bkchoice="no">No thanks</button></div></div></div>`;
 }
 async function ccBackupChoice(v) {
   try { await api("/api/ccarchive", {instance: ccInst, action: "choice", value: v}); } catch (e) { return toast(couldnt("save your choice", e), true); }
-  toast(v === "files" ? "Copying your mods and their list" : v === "list" ? "Saving the list of your mods" : "No copy. You can make one under Copies of your mod list at any time");
+  toast(v === "files" ? "Copying your mods and their list" : v === "list" ? "Saving the list of your mods" : "No copy. You can make one under Saved mod lists at any time");
   setTimeout(() => ccRefresh(false), v === "no" ? 0 : 1500);
 }
 function ccArchiveHtml() {
@@ -415,7 +415,7 @@ function ccArchiveHtml() {
     + (a.length ? `<ul class="cc-keep-list">` + a.map(e => `<li><b>${esc(e.name)}</b> <small class="hint">${esc(e.source ? e.source.title : "where it came from isn't known")} · kept ${esc(when(e.at))}${e.reason ? ` · ${esc(e.reason)}` : ""}</small>`
         + ` <button class="btn link small" data-arch-restore="${esc(e.id)}" title="Copy it back into Downloads; the kept copy stays, with Undo">Put back in Downloads</button>`
         + ` <button class="btn link small" data-arch-delete="${esc(e.id)}" data-arch-name="${esc(e.name)}">Delete</button></li>`).join("") + `</ul>` : `<p class="hint">Nothing here yet.</p>`)
-    + `</section><section class="cc-group cc-keep" id="ccBackups"><h3>Copies of your mod list <span class="count">${b.length}</span></h3>`
+    + `</section><section class="cc-group cc-keep" id="ccBackups"><h3>Saved mod lists <span class="count">${b.length}</span></h3>`
     + (job?.state === "running" ? `<div class="cc-busy">${progHtml(job.pct ?? null, job.files ? "Copying your mods and their list" : "Copying your mod list")}<button class="btn small" data-bk-stop>Stop</button></div>`
        : job?.state === "error" ? `<p class="cc-bad">⚠ ${esc(job.error)}</p>` : job?.state === "stopped" ? `<p class="hint">The copy was stopped. Nothing was kept from it.</p>` : "")
     + (b.length ? `<ul class="cc-keep-list">` + b.map(x => `<li><b>${esc(when(x.made))}</b> <small class="hint">${x.count} files · ${x.with_files ? `mods and list, ${mb(x.size)}` : "the list only"}</small>`
@@ -492,7 +492,7 @@ function ccFixHtml(f) {
 }
 /* While set aside or Undo runs (the first change records every file in Downloads, which takes a while in a big
    folder): a bar at the top of the report, and for set aside a Stop that works until the first file moves. */
-async function ccBusy(first, promise, stoppable, inst = ccInst, host = $("#ccBody")) {   // host: (8.35) Changes to your game or the notice
+async function ccBusy(first, promise, stoppable, inst = ccInst, host = $("#ccBody")) {   // host: (8.35) Tracker's changes or the notice
   const box = document.createElement("div"), bar = document.createElement("div");
   box.className = "cc-busy";
   box.append(bar);
@@ -638,7 +638,7 @@ function ccUndoLines(actions) {
     return a.kind === "install" ? `${name(a.rel)}: taken out of Downloads` : `${name(a.rel)}: back into Downloads`;
   });
 }
-/* Undo of one game folder's open change set, from the Downloads check, Changes to your game or the notice after play
+/* Undo of one game folder's open change set, from the Downloads check, Tracker's changes or the notice after play
    (8.35: one confirm, one progress bar and one message for all three). later: "Ask me after next time" instead of
    Cancel; open: the set when it's known already. Returns true once it's undone. */
 async function ccUndo(inst = ccInst, {host, later, open} = {}) {
@@ -659,7 +659,7 @@ async function ccUndo(inst = ccInst, {host, later, open} = {}) {
   return true;
 }
 /* "Everything works": the open set closes (the set-aside folder emptied), asked first wherever it's pressed (8.35:
-   the notice after play and Changes to your game asked nothing). Returns true once it's done. */
+   the notice after play and Tracker's changes asked nothing). Returns true once it's done. */
 async function ccWorks(inst = ccInst, open = null) {
   let o = open || (inst === ccInst && ccOpen() ? ccMods?.open : null);
   if (!o) try { o = (await api(`/api/mods?instance=${inst}`)).open; } catch (e) { return toast(couldnt("clear them", e), true); }
@@ -694,7 +694,7 @@ function renderOffNote() {
   if (!box) return;
   if (!data?.offscreen_seen || store.get("offTold:" + current, false)) { box.hidden = true; box.innerHTML = ""; return; }
   box.innerHTML = `<span><b>Some households in ${esc(data.name)} changed while nobody was playing them</b>, so a mod such as story progression may be doing this. `
-    + `The tracker labels these changes in History and leaves births like that out of challenge scores.</span>`
+    + `The tracker labels these changes in the Timeline and leaves births like that out of challenge scores.</span>`
     + `<button class="btn small primary" type="button" data-off="ok">Got it</button><button class="btn small" type="button" data-off="more">More about this</button>`;
   box.hidden = false;
 }
@@ -710,7 +710,7 @@ function offscreenHtml() {
   const on = data.prefs?.offscreen_changes !== "off";
   return `<h3 class="sec">Changes while nobody was playing</h3><p style="margin-top:0">On ${esc(when(data.offscreen_seen))} the tracker first saw a household in ${esc(data.name)} have a baby or grow up while nobody was playing it. The game doesn't do that by itself, so a mod (such as story progression) is probably changing your neighbourhood.${data.time_mods?.names?.length ? ` This game has ${esc(data.time_mods.names.join(" and "))}, which can do it too.` : ""}</p>`
     + `<label class="switch"><input type="checkbox" data-offscreen-switch ${on ? "checked" : ""}> Leave births in households nobody was playing out of challenge scores</label>`
-    + `<p class="hint">Either way, History labels changes that happened while a household wasn't being played.</p>`;
+    + `<p class="hint">Either way, the Timeline labels changes that happened while a household wasn't being played.</p>`;
 }
 document.addEventListener("change", async e => {
   const el = e.target.closest?.("[data-offscreen-switch]");
@@ -902,7 +902,7 @@ function stabCrashHtml(s, running) {
   if (!c.complete) html += `<p class="hint">The report is incomplete, so some details may be missing.</p>`;
   const a = c.added;
   if (a?.count) {
-    html += `<p>${a.count.toLocaleString()} file${a.count === 1 ? "" : "s"} (${stabSize(a.bytes)}) arrived in your Downloads folder in the day before${a.folder ? `, most in <code>${esc(a.folder)}</code>` : ""}. New files are the first thing to check.${a.made?.length ? ` ${a.made.length === a.count ? (a.count === 1 ? "It was" : "All of them were") : `${a.made.length.toLocaleString()} of them ${a.made.length === 1 ? "was" : "were"}`} made in Studio, and Undo in Changes to your game takes ${a.made.length === 1 ? "it" : "them"} out again.` : ""}</p>`
+    html += `<p>${a.count.toLocaleString()} file${a.count === 1 ? "" : "s"} (${stabSize(a.bytes)}) arrived in your Downloads folder in the day before${a.folder ? `, most in <code>${esc(a.folder)}</code>` : ""}. New files are the first thing to check.${a.made?.length ? ` ${a.made.length === a.count ? (a.count === 1 ? "It was" : "All of them were") : `${a.made.length.toLocaleString()} of them ${a.made.length === 1 ? "was" : "were"}`} made in Studio, and Undo in Tracker's changes takes ${a.made.length === 1 ? "it" : "them"} out again.` : ""}</p>`
       + `<details class="stab-files"><summary>Which files</summary><ul class="ask-list">${a.files.slice(0, 50).map(f => `<li>${esc(f)}${(a.made || []).includes(f) ? ` <small class="hint">made in Studio</small>` : ""}</li>`).join("")}</ul>`
       + (a.count > 50 ? `<p class="hint">…and ${(a.count - 50).toLocaleString()} more.</p>` : "") + (a.partial ? `<p class="hint">Your Downloads folder is very big, so only part of it was looked at.</p>` : "") + `</details>`
       // (8.35) only the newest 500 are listed: said so, with what covers the rest
@@ -911,7 +911,7 @@ function stabCrashHtml(s, running) {
   if (c.changes?.length)   // (phase 4c) everything the tracker put in or changed, by any route, in the day before
     html += `<p>The tracker changed your game ${c.changes.length === 1 ? "once" : `${c.changes.length} times`} in the day before:</p><ul class="ask-list">`
       + c.changes.map(x => `<li>${esc(x.what)} <small class="hint">${esc(clock(x.at))}${x.undone ? " · undone since" : ""}</small></li>`).join("")
-      + `</ul><p class="hint">Changes to your game, under Look after, has Undo for each.</p>`;
+      + `</ul><p class="hint">Tracker's changes, under Look after, has Undo for each.</p>`;
   const hood = stabHoodOf(c);
   if (hood) {   // (Phase 5, P2) what the Save check found there; (P1) the backup from before the crash, once looked up
     const n = hoodProblemCount(hood.id);
@@ -968,7 +968,7 @@ function renderCc() {
   // the rest under ⋯. Undo is in the change banner below, which shows whenever there's something to undo.
   const upd = Object.values(ccSrc.sources).some(e => e.page) || ccCheck;
   const jumps = [ccStab && ["ccStab", "Game stability"], ["ccFind", "Findings"], upd && ["ccUpd", "Updates"], ccSimsShown() && ["ccSims", "Sims' missing custom content"], st.game_mods?.install && ["ccGm", "Game mods"],
-    ccArch && ["ccArchive", "Mod archive"], ccArch && ["ccBackups", "Copies of your mod list"]].filter(Boolean);
+    ccArch && ["ccArchive", "Mod archive"], ccArch && ["ccBackups", "Saved mod lists"]].filter(Boolean);
   const more = [st.deep_available && `<button type="button" class="menu-item" data-cc="deep">Look inside every file<small>Reads every texture, mesh and animation; slower the first time</small></button>`,
     `<button type="button" class="menu-item" data-cc-tour>Take the Downloads check tour</button>`].filter(Boolean);
   let html = `<div class="cc-sub" role="toolbar" aria-label="Downloads check">`

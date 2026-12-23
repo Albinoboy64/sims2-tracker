@@ -632,7 +632,7 @@ class Manager:
         move_tree(replaced, dst, journal=self.journal)
         self.store.update_version(vid, size=folder_size(dst)[0])
         self._write_about(vid)
-        return f"kept {replaced} as the stored version “{name}” (a restore was cut short and {item['path']} was there too)"
+        return f"kept {replaced} as the version “{name}” (a restore was cut short and {item['path']} was there too)"
 
     def _has_data(self, key):
         with self.store.lock:

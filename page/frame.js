@@ -197,7 +197,7 @@ $("#exportMenu").addEventListener("focusout", e => { if (e.relatedTarget && !e.r
 
 /* The open window's tabs, listed under its place in the rail as well. */
 const KIND_BTN = {legacy: "chalBtn", today: "todayBtn", live: "liveBtn", rotation: "rotBtn", birthdays: "bdayBtn", recent: "recentBtn", challenge: "chalBtn", rels: "relBtn",
-  baby: "babyBtn", faces: "facesBtn", match: "partnerBtn", pictures: "picsBtn", guides: "guidesBtn", lots: "mapBtn", famous: "guidesBtn",
+  baby: "babyBtn", faces: "facesBtn", match: "partnerBtn", pictures: "picsBtn", guides: "guidesBtn", graves: "gravesBtn", lots: "mapBtn", famous: "guidesBtn",
   health: "healthBtn", versions: "verBtn", changes: "chgBtn", settings: "settingsBtn", help: "helpBtn"};
 const viewBtn = v => v === "cc" && ccStabView ? "stabBtn" : VIEW_BTN[v];   // (audit of 8.47, item 9) Game stability is the Downloads check's view, opened from its own button
 const VIEW_BTN = {map: "mapBtn", tree: "treeBtn", stats: "statsBtn", cc: "ccBtn"};
@@ -268,7 +268,7 @@ new MutationObserver(noticesUpdate).observe($("#notices"), {childList: true, sub
 let navStack = [], navBack = false;
 const NAV_NAME = {legacy: "Legacy", sim: "the Sim", family: "the household", today: "Today", rotation: "Rotation", recent: "the Timeline",
   challenge: "the challenge", rels: "Relationships", baby: "Babies", faces: "Faces", match: "Find a partner", pictures: "the Album",
-  guides: "Guides", lots: "Lots", health: "the Save check", versions: "Versions & backups", changes: "Changes to your game", settings: "Settings", help: "Help",
+  guides: "Careers & Iconic Sims", graves: "the Graveyard", lots: "Lots", health: "the Save check", versions: "Versions & backups", changes: "Tracker's changes", settings: "Settings", help: "Help",
   map: "the map", tree: "the family tree", stats: "Stats", cc: "the Downloads check"};
 function navName(p) {
   const k = p.panel ? p.panel.kind : p.view, pn = p.panel || {};
@@ -589,7 +589,7 @@ function healthRail() {   // a dot on any check with something to look at (8.37,
   chgRail();
   queueMicrotask(railMoreSync);
 }
-/* (8.37, item 2) a dot on Changes to your game while something changed in the last week can still be undone */
+/* (8.37, item 2) a dot on Tracker's changes while something changed in the last week can still be undone */
 let chgRailAt = 0;
 async function chgRail() {
   const inst = hoods.find(h => h.id === current)?.instance, b = $("#chgBtn");
@@ -662,7 +662,7 @@ async function todaySince() {
   if (waiting.length > 3) rows.push(`<li>${waiting.length - 3} more made items waiting to go in the game <button class="btn small" type="button" data-since-maker>Make for the game</button></li>`);
   if (!rows.length) { box.hidden = true; sinceShow(); return; }
   box.innerHTML = `<h4 class="since-sub">What you made</h4><ul class="since-list">${rows.join("")}</ul>`
-    + ((gc?.changes || []).some(x => after(x.at)) ? `<div class="today-acts"><button class="btn small" type="button" data-since-changes>Changes to your game</button></div>` : "");
+    + ((gc?.changes || []).some(x => after(x.at)) ? `<div class="today-acts"><button class="btn small" type="button" data-since-changes>Tracker's changes</button></div>` : "");
   box.hidden = false;
   sinceShow();
 }
@@ -678,14 +678,14 @@ $("#dBody").addEventListener("click", e => {
   if (t.hasAttribute("data-since-changes")) return $("#chgBtn")?.click();
 });
 /* (Phase 5, P18) Put in the game on a waiting made item: Make for the game's own question and way in, then the list
-   again (what went in is under Changes to your game, with Undo). */
+   again (what went in is under Tracker's changes, with Undo). */
 async function todaySincePut(btn) {
   const slot = btn.closest(".since-put"), was = slot.innerHTML;
   btn.disabled = true;
   const got = await window.Studio?.putWaiting(btn.dataset.sincePut, () => { slot.innerHTML = progHtml(null, "Making it from your game's files and checking it"); });
   if (!got) { btn.disabled = false; return btn.focus(); }   // (they said no)
   if (got.error && !got.already) { slot.innerHTML = was; toast(got.error, true); return; }
-  toast(got.already ? got.error : `Put in the game as “${got.file}”. Undo is in Changes to your game.`, false, 8000);
+  toast(got.already ? got.error : `Put in the game as “${got.file}”. Undo is in Tracker's changes.`, false, 8000);
   if (panel?.kind === "today" && !panel.arrange) todaySince();
 }
 /* Goals at 60% or more that haven't come true yet, closest first (at most 5). */

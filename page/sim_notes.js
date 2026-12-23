@@ -517,10 +517,26 @@ function beforeLivesHtml(rows) {
              : `The game doesn't keep their dates, so each Sim's are in the order they happened.</p>`)
     + `<ul class="feed">${html}</ul></details>`;
 }
+/* The Timeline's Play sessions tab (Rotation's Play log until 8.50): each session, newest first. */
+function playSessionsBody() {
+  const r = rot(), body = $("#dBody");
+  const log = r.log || [];
+  let day = "";
+  body.innerHTML = log.length ? `<ul class="feed">` + log.map(x => {
+    const f = famById(x.fam), d = dayName(x.end), head = d !== day ? `<li class="day">${d}</li>` : "";
+    day = d;
+    return head + `<li><span class="face icon" aria-hidden="true" style="font-size:18px">${ic("home")}</span><div class="what"><button class="who" data-act="family" data-id="${x.fam}">${esc(f?.name || "A household")}</button>`
+      + ` · ${[x.days != null ? daysTxt(x.days) : "", x.secs ? shortDur(x.secs) : ""].filter(Boolean).join(" · ") || "played"}`
+      + `<div class="when">${x.start ? `${clock(x.start)} – ` : "saved "}${clock(x.end)}${x.round ? ` · round ${x.round}` : ""}</div></div></li>`;
+  }).join("") + `</ul>` : `<div class="empty"><h2>No play sessions yet</h2>Each time you play a household and save, it's listed here: when, for how long, and how many Sim days.${historyStartHtml()}</div>`;
+}
+const PLAY_SESSIONS = `<p class="hint">When you played, and for how long: <button class="btn link small" type="button" data-timeline="log">Play sessions</button>, in the Timeline.</p>`;
+document.addEventListener("click", e => { const b = e.target.closest("[data-timeline]"); if (b) openPanel({kind: "recent", tab: b.dataset.timeline}); });
 async function renderRecentPanel() {
-  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("history")}</span><div class="d-title"><h2 id="dName">Timeline</h2><p>Everything that changed in ${esc(data.name)}, newest first</p></div>` + closeBtn;
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("history")}</span><div class="d-title"><h2 id="dName">Timeline</h2><p>${panel.tab === "log" ? "When you played" : "Everything that changed in"} ${esc(data.name)}, newest first</p></div>` + closeBtn;
   $("#dActions").innerHTML = "";
-  setTabs([]);
+  setTabs([["feed", "Your Sims"], ["log", "Play sessions", (rot().log || []).length]]);
+  if (panel.tab === "log") return playSessionsBody();
   if (panel.feed && panel.feedAt === data.stamp) return recentBody();
   $("#dBody").innerHTML = loadingHtml();
   const shown = panel, hood = current, at = data.stamp, gone = () => panel !== shown || current !== hood;   // switched meanwhile (PG4)
@@ -528,8 +544,8 @@ async function renderRecentPanel() {
     const [{changes}, past] = await Promise.all([api(`/api/hood/${encodeURIComponent(hood)}/history?limit=1500&pics=1`),
       api(`/api/hood/${encodeURIComponent(hood)}/history?past=events`).catch(() => null)]);   // a bonus: the Timeline shows without it
     if (gone()) return;
-    panel.feed = changes; panel.pastFeed = past?.changes || []; panel.feedAt = at; recentBody();   // a new save loads it afresh
-  } catch (e) { if (!gone()) $("#dBody").innerHTML = errorCard("Couldn't load the Timeline", e, () => !gone() && renderRecentPanel()); }
+    panel.feed = changes; panel.pastFeed = past?.changes || []; panel.feedAt = at; if (panel.tab === "feed") recentBody();   // a new save loads it afresh
+  } catch (e) { if (!gone() && panel.tab === "feed") $("#dBody").innerHTML = errorCard("Couldn't load the Timeline", e, () => !gone() && renderRecentPanel()); }
 }
 $("#dBody").addEventListener("click", e => {
   if (panel?.kind !== "recent") return;
@@ -910,7 +926,8 @@ function ccHtml(r) {
 }
 $("#drawer").addEventListener("click", e => { if (e.target.closest("#ccAll") && panel?.kind === "health") openCc(); });
 document.addEventListener("click", e => { if (e.target.closest("[data-sims-cc-open]") && data) openCc(undefined, "ccSims"); });
-$("#guidesBtn").onclick = () => hasData() && openPanel({kind: "guides", tab: "graves"});
+$("#guidesBtn").onclick = () => hasData() && openPanel({kind: "guides", tab: "careers"});
+$("#gravesBtn").onclick = () => hasData() && openPanel({kind: "graves"});
 $("#partnerBtn").onclick = () => hasData() && openPanel({kind: "match", ...lookSingle()});
 document.addEventListener("click", e => { if (e.target.closest?.("[data-stats-partner]") && data) openPanel({kind: "match"}); });
 $("#babyBtn").onclick = () => hasData() && openPanel({kind: "baby", ...lookPair()});

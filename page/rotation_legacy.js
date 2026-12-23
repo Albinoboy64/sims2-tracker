@@ -298,8 +298,8 @@ function renderRotationPanel() {
   const next = famById(r.up_next);
   const done = (rd.played || []).filter(id => order.some(f => f.id === id)).length;
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("arrow_repeat_all")}</span><div class="d-title"><h2 id="dName">Rotation</h2><p>Who to play next in ${esc(data.name)}</p></div>` + closeBtn;
-  $("#dActions").innerHTML = ""; setTabs([["now", "This round"], ["bdays", "Birthdays", upcomingBirthdays().filter(x => x.b.days <= 2).length || undefined], ["step", "Days played"], ["log", "Play log", (r.log || []).length], ["settings", "Settings"]]);
-  if (!panel.tab || !["now", "bdays", "step", "log", "settings"].includes(panel.tab)) panel.tab = "now";
+  $("#dActions").innerHTML = ""; setTabs([["now", "This round"], ["bdays", "Birthdays", upcomingBirthdays().filter(x => x.b.days <= 2).length || undefined], ["step", "Days played"], ["settings", "Rounds and turns"]]);
+  if (!panel.tab || !["now", "bdays", "step", "settings"].includes(panel.tab)) panel.tab = "now";
   if (panel.tab === "bdays") return birthdaysBody();
   const body = $("#dBody");
   if (panel.tab === "now") {
@@ -323,11 +323,11 @@ function renderRotationPanel() {
         + sessionPlanHtml(next) + nextWantsHtml(next) + `</div>` : "")
       + awayChoiceHtml(r, true)
       + (order.length > 1 ? `<div class="draghint"><span><b>Drag households</b> by the ⠿ grip to put them in the order you want to play.`
-        + (r.fixed?.length ? ` You're using your own order. Settings can go back to the automatic one.` : ` Until you do, they're numbered in the order you played them.`) + `</span></div>` : "")
+        + (r.fixed?.length ? ` You're using your own order. Rounds and turns can go back to the automatic one.` : ` Until you do, they're numbered in the order you played them.`) + `</span></div>` : "")
       + (order.length ? `<div id="rotList">${order.map((f, i) => rotRow(f, r, i, order.length)).join("")}</div>` : `<p class="hint">No households on a lot yet.</p>`)
       + (out.length ? `<h3 class="sec">Left out of the rotation <span class="count">${out.length}</span></h3><p class="hint" style="margin-top:0">They don't count towards rounds until you add them back.</p>`
         + out.map(f => `<div class="rot left-out"><div class="who2"><button class="simlink" data-act="family" data-id="${f.id}">${esc(f.name)}</button> <span class="tag grey">Left out</span><small>${lastPlayedText(f)}</small></div><button class="btn small" data-rot-in="${f.id}" title="Put ${esc(f.name)} back in the rotation">Add back</button></div>`).join("") : "")
-      + (bin.length ? `<p class="hint">Family bin (not in the rotation until they move in): ${bin.map(f => esc(f.name)).join(", ")}.</p>` : "");
+      + (bin.length ? `<p class="hint">Family bin (not in the rotation until they move in): ${bin.map(f => esc(f.name)).join(", ")}.</p>` : "") + PLAY_SESSIONS;
     wireRotationDrag($("#rotList"));
   } else if (panel.tab === "settings") {
     body.innerHTML = `<h3 class="sec" style="margin-top:0">Turns</h3>` + turnBoxHtml()
@@ -380,17 +380,7 @@ function renderRotationPanel() {
       + `<h3 class="sec">Real time played</h3>` + `<div class="bars" style="grid-template-columns:max-content 1fr max-content">`
       + list.map(({f, i}) => `<span class="lbl">${esc(f.name)}</span><span class="bar"><i style="width:${(i.total_secs || 0) / Math.max(1, ...list.map(x => x.i.total_secs || 0)) * 100}%;background:var(--s7)"></i></span><span class="val">${i.total_secs ? shortDur(i.total_secs) : "–"}</span>`).join("") + `</div>`
       + `<p class="hint">Sim days come from each household's age bars before and after you play them. Real time is measured while the tracker is running: from when the game opened, or from when you last saved another household, to this household's save. It includes loading screens.</p>`
-      + daysBeforeHtml(r, list);
-  } else if (panel.tab === "log") {
-    const log = r.log || [];
-    let day = "";
-    body.innerHTML = log.length ? `<ul class="feed">` + log.map(x => {
-      const f = famById(x.fam), d = dayName(x.end), head = d !== day ? `<li class="day">${d}</li>` : "";
-      day = d;
-      return head + `<li><span class="face icon" aria-hidden="true" style="font-size:18px">${ic("home")}</span><div class="what"><button class="who" data-act="family" data-id="${x.fam}">${esc(f?.name || "A household")}</button>`
-        + ` · ${[x.days != null ? daysTxt(x.days) : "", x.secs ? shortDur(x.secs) : ""].filter(Boolean).join(" · ") || "played"}`
-        + `<div class="when">${x.start ? `${clock(x.start)} – ` : "saved "}${clock(x.end)}${x.round ? ` · round ${x.round}` : ""}</div></div></li>`;
-    }).join("") + `</ul>` : `<div class="empty"><h2>No play sessions yet</h2>Each time you play a household and save, it's logged here: when, for how long, and how many Sim days.${historyStartHtml()}</div>`;
+      + PLAY_SESSIONS + daysBeforeHtml(r, list);
   }
 }
 /* Which round you're on: counted from the first play the tracker saw, unless you say otherwise. You can type it,

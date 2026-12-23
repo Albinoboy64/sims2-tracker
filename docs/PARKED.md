@@ -15,6 +15,13 @@ Everything waiting here went out in 7.84 to 8.49 (23 Dec 2026).
 - What's new shows what came since you last updated, with every earlier version behind a button. The page is smaller for it.
 - Studio's window opens without the tracker's table behind it, and asks the tracker for much less while it's open.
 - Undo goes back 200 steps in every Studio tool. It was 30 in Make for the game and 100 in Videos.
+- Clearer names, one for each thing. Find anything (Ctrl+K) still finds the old ones.
+- The Timeline has a Play sessions tab, which was Rotation's Play log, and a Sim's or household's History tab is now their Timeline.
+- Changes to your game is now Tracker's changes.
+- The Graveyard has its own button under Family & love, and Guides is now Careers & Iconic Sims.
+- Rotation's Settings tab is now Rounds and turns, and the one in Versions & backups is Automatic backups.
+- The pictures beside names are called Portraits, so Faces is only the 3D tool.
+- Backups, versions and daily data copies each have one name throughout. Copies of your mod list are now Saved mod lists, and Copies of the game are Installed games.
 
 ## Tested on the Legacy copy, 22 Dec 2026, fourth and fifth sittings (out in 8.47)
 
@@ -593,7 +600,6 @@ on its own. The medium ones were fixed then.
 - **Still on the page's own thread** (item 49): MediaPipe's face points and cut-outs. Its library needs the page's own picture elements;
   SFace, OSNet and SigLIP run in `studio/web/ortworker.js`.
 - **The download's size** (item 64): left as it is (owner, 23 Dec 2026).
-- **Names and layout** (items 36 and 37): a plan of nine changes waits for the owner's answer; nothing is changed yet.
 - **The table** (item 43), measured on the megahood (993 Sims): a search redraws it in about 45 ms, and 200 ms with everyone listed
   (260 ms with every column on). Fine as it is; since then it can also be sorted as one list.
 - **Tracker page:** Versions & backups opened during a running job doesn't follow it; the report dialog's preview can

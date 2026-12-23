@@ -11,6 +11,14 @@ aside and install updates in your Downloads folder (**Downloads check**), instal
 TS2 Extender (**Live**) and add things you made in **Studio**. Each happens only
 when you click, with the game closed, and can be undone.
 
+![The table: every household with its Sims, their life stage, partner, aspiration and Lifetime Want](docs/pictures/table.jpg)
+
+| A Sim's page | A family tree | The map |
+|---|---|---|
+| ![Mortimer Goth's page beside the table](docs/pictures/sim-page.jpg) | ![Mortimer Goth's parents, grandparents, wife and children](docs/pictures/family-tree.jpg) | ![Pleasantview drawn from above, with who lives where](docs/pictures/map.jpg) |
+
+*Pictures from a downloaded neighbourhood, the Uber-Megahood.*
+
 ## Download
 
 **[⬇ Download the latest version](https://github.com/Albinoboy64/sims2-tracker/releases/latest)**:
@@ -258,7 +266,7 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
 
 - **Click a Sim's name** for everything about them, in tabs: *Overview* (their
   goals first, then everything from the save, with links to jump to each part),
-  *Relationships*, *Notes* and *History*. History's *Story view* shows every
+  *Relationships*, *Notes* and *Timeline*. The Timeline's *Story view* shows every
   life-stage portrait, their family, the game's own memories and milestones,
   which you can save as a picture. The header has 💖/👎 Looks, 👑 Heir, Find a
   partner, their household and **Family tree**; ⋯ has Similar faces
@@ -307,7 +315,7 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
   through its Sims. Its rotation number opens Rotation with that household lit
   up, and its 🏆 chip shows the challenge and its score (or offers ＋ Challenge or
   goal). A small dot marks something that changed in the last save: select it for
-  that Sim's History.
+  that Sim's Timeline.
 - **💖 Looks:** rate any Sim 💖 pretty or 👎 ugly with one click in the Looks
   column or on their page (click again to clear), handy for going through townies
   to find ones to play with. On a Sim's page, **Similar faces** lists everyone
@@ -365,14 +373,14 @@ sent anywhere.
   parents, first kiss, best friends, falling in love, engagements and weddings,
   babies, learning to walk and talk, growing up, promotions, losses and their own
   death, in the order they happened, under **Before the tracker started** in
-  their History tab. Where the game kept the day a memory was made, it's shown as
+  their Timeline tab. Where the game kept the day a memory was made, it's shown as
   **Day N** (counted in Sim days from the neighbourhood's first day); about a third
   of memories have no day, and those are listed first.
   It also gives generated townies filler memories with a Sim who doesn't exist
   (dated 15 June 1997); those are left out, and the ready-made families' backstories
   are marked as the game's own story. The Timeline ends with **Before the
   tracker**: births, deaths, marriages and moves, by household, in day order.
-- **Growing up:** a Sim's History says roughly how long before the tracker they
+- **Growing up:** a Sim's Timeline says roughly how long before the tracker they
   grew up, worked out from their age, the days left in their life stage and the
   game's usual stage lengths ("about 12 Sim days before the tracker"). Young adults,
   elders and Sims who don't age aren't counted, and grow-ups already in the game's
@@ -384,15 +392,15 @@ sent anywhere.
   listed, because they can't be told apart from the families expansion packs add.
 - **Old copies:** if you kept copies of a neighbourhood (a copied neighbourhood
   or Neighborhoods folder, or a zip), **Add history from old saves you kept** (at
-  the bottom of the Timeline and every History tab) reads them. Choose the folder
+  the bottom of the Timeline, and of each Sim's or household's own) reads them. Choose the folder
   they're in (it looks inside for folders and zips) or a single zip. Each copy is
   dated by when it was made, and copies from after the tracker started are left
   out. The tracker compares each copy with the one before (and the last with the
-  neighbourhood as it first saw it), so History gets real dates, the Stats charts
+  neighbourhood as it first saw it), so the Timeline gets real dates, the Stats charts
   get earlier points and the map's time slider earlier steps. Copies are only
   read, never changed; reading again replaces what was read before, and **Take
   this history out** removes it.
-- **Album pictures** appear in the Timeline and each household's History on the day
+- **Album pictures** appear in the Timeline and each household's own on the day
   they were taken, each day's as one row of small pictures you can scroll sideways
   (click one to see it bigger), so the rest of the day stays near the top.
 
@@ -403,10 +411,10 @@ sent anywhere.
   them into your own order). **Up next** shows who's due, with a **Plan for the next
     session** (birthdays due, promotions, goals, wants) you can save as a picture. Choose how many Sim
   days each household plays per turn, for everyone or one household. **Days
-  played** shows when a household drifts ahead or behind in age, and the **Play
-  log** lists every session with its real time and Sim days. Turn length, households
+  played** shows when a household drifts ahead or behind in age, and the Timeline's **Play
+  sessions** list every session with its real time and Sim days. Turn length, households
   living away, the automatic order, a new round and the spreadsheet are on its
-  **Settings** tab.
+  **Rounds and turns** tab.
   - **Skipping:** if you play someone else while a household is up next, the
     tracker notices and flags it **⏭ Skipped**. You choose: keep it up next,
     move it to the end, skip it this round, or leave it out.
@@ -514,7 +522,7 @@ sent anywhere.
   categories out of 10, the Overflow and the final percentage, with your own
   mini-challenges. As the official rules say, Advanced money always gives at
   least 1 point.
-- **History** lists each new memory a Sim gets.
+- Their **Timeline** lists each new memory a Sim gets.
 
 ### Family & love
 
@@ -796,8 +804,8 @@ sent anywhere.
 - **Stats:** Family Funds over time, life events each week, population by
   life stage, singles to marry and neighbourhood records, for everyone or for one
   household.
-- **Guides:** a **Graveyard** of every Sim who has died with their family;
-  **Careers** from your own game with pay, hours and what each promotion needs;
+- **Graveyard**, under Family & love: every Sim who has died, with their family.
+- **Careers & Iconic Sims:** **Careers** from your own game with pay, hours and what each promotion needs;
   and the **Iconic Sims** and this neighbourhood's **Local stars**.
 - **Lots:** every lot in the neighbourhood and its areas (homes, apartments,
   community and hobby lots), who lives where, and each lot's description.
@@ -846,14 +854,14 @@ sent anywhere.
   the tracker had. If a household has a baby or grows up while nobody was playing it
   (only a mod such as story progression does that), the Save check says so,
   with a switch for whether those births count in challenge scores (they don't,
-  unless you turn it off). History labels any change that happened "while their
+  unless you turn it off). The Timeline labels any change that happened "while their
   household wasn't being played", and a notice says so once per neighbourhood.
   Time mods (7.16): Community Time by Nopke or CJH puts a token on Sims while
   they're out on a community lot, and the tracker reads it from the save. A
   household with that token in a save, or the save before, counts as played, so
   ageing or a baby while out isn't put down to a story mod, and the time out
   counts towards its next session's Sim days. A visit to its own lot while it
-  was out isn't counted as a reload. With TimeSync by LD, History adds that a
+  was out isn't counted as a reload. With TimeSync by LD, the Timeline adds that a
   lost job or a jump in money while the household wasn't being played may be
   TimeSync's doing. The Downloads check names these mods (from what's
   inside the files, not their names), warns when two that do the same job are
@@ -948,9 +956,9 @@ sent anywhere.
   file you downloaded yourself. Updates are part of the same change, so **↩
   Undo** and the question after playing cover them too.
 
-### Changes to your game
+### Tracker's changes
 
-**Changes to your game** (under Look after) lists, newest first, everything the
+**Tracker's changes** (under Look after) lists, newest first, everything the
 tracker changed in a game's folders: the Downloads check's open change set (set
 aside, Load last, installs and updates, undone together as one set), TS2
 Extender installs, the Live link going in or out, what Studio put in the game
@@ -979,11 +987,11 @@ each version and backup is kept.
   its backups. Click a version's name to rename it (for example "Legacy
   challenge" or "Fresh start"). Each version keeps its own notes, history and
   backups.
-  - **▶ Switch to…** puts a stored version in your game. The one that was there is
+  - **▶ Switch to…** puts a version in your game. The one that was there is
     stored first, so nothing is lost.
   - The three choices are named the same everywhere, each with what it does
     to your game:
-    - **Back up:** a safety snapshot. Your game isn't changed.
+    - **Back up:** a copy to go back to. Your game isn't changed.
     - **New version:** a second, separate copy you can swap in and play,
       made from now or from a backup. Your game isn't changed.
     - **Fresh Maxis start:** swaps the one in your game for a brand-new copy.
@@ -993,7 +1001,7 @@ each version and backup is kept.
     game from the game's own original files, just as it came. (The game itself
     only does this when the whole Neighborhoods folder is new, not for one
     neighbourhood, so the tracker does it for you.)
-  - **Delete…** (under a stored version's **⋯**) is only for stored versions, and only once you type the
+  - **Delete…** (under a version's **⋯**) is only for versions that aren't in your game, and only once you type the
     version's name. It goes to the Recycle Bin, with its backups.
 - **Backups:** after you play (once the game is closed), the tracker saves a
   zip copy of every neighbourhood you played, keeping the newest 3 of each and one a week for the month before
@@ -1028,7 +1036,7 @@ each version and backup is kept.
   game closed), and clears away any half-made copies of its own files. Since
   7.01 that includes its records of which version is where, so a version stored
   or swapped when the PC stopped is listed in the right place with its history.
-  **What's using space** lists backups, stored versions, the tracker's
+  **What's using space** lists backups, versions, the tracker's
   own data and more, with tidy-up buttons for older kept backups and backups of
   neighbourhoods that are gone (to the Recycle Bin).
 
@@ -1247,7 +1255,7 @@ addresses only, MP4 or WebM, up to 200 MB; the download is stopped after 5 minut
 
 Your notes, heirs, rotation order, challenges and goals, ratings, history and pictures
 live in the `data` folder next to **Sims 2 Tracker.exe**, along with neighbourhood
-backups and stored versions, mods you've put aside (until you confirm everything
+backups and versions, mods you've put aside (until you confirm everything
 works), the Mod archive and copies of your mod list, so copying that folder copies
 everything. Sims who move away or are deleted from the game stay in the tracker.
 
@@ -1314,7 +1322,7 @@ save made while the tracker happens to be reading can't be held up by it.
 - **Lots and apartment buildings with a lot of Sims:** the Live link follows up to
   40 Sims on a lot. Since 7.32 the household you're playing always comes first.
 - **Story Progression and other mods that change households you aren't playing:**
-  History marks those changes, and the Save check has a switch for leaving such
+  The Timeline marks those changes, and the Save check has a switch for leaving such
   births out of challenge scores.
 - **Community Time** (Nopke's or CJH's) and **TimeSync** are recognised by their
   contents, so time Sims spend out on a community lot counts towards their own
@@ -1604,7 +1612,7 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   the still poses are drawn without bones. In Studio's Scene, Stop
   fades back.
 
-- **Changes to your game** starts the Live link's own record with this version: a Live link put in before it is
+- **Tracker's changes** starts the Live link's own record with this version: a Live link put in before it is
   listed from the date of its file, and one taken out before it isn't listed. Downloads change sets you closed
   with "Everything works" aren't listed, as they can no longer be undone.
 

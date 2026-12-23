@@ -55,7 +55,7 @@ KNOWN = [
                  (BHAV, 0x7F2DCBC6, 0x1001): "", (BHAV, 0x7F647BAD, 0x1001): "", (BHAV, 0x7FD46CD0, 0x0634): ""},
      "needs": ["cj_ep_check"],
      "what": "Keeps the time, date, season and weather the same on every lot. Sims who miss work while you play another household are paid or docked, can take time off, and can be fired.",
-     "tracker": "A job lost or a jump in money while the household wasn't being played may be TimeSync's doing: History says so."},
+     "tracker": "A job lost or a jump in money while the household wasn't being played may be TimeSync's doing: the Timeline says so."},
     {"id": "ld_timesync_season", "name": "TimeSync's season sync token", "kind": "time mod part", "part_of": "ld_timesync",
      "guids": {0x98E62FA5},
      "what": "Keeps seasons in step between lots, for TimeSync.", "tracker": "Nothing to do."},

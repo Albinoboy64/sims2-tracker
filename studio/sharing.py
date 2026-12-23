@@ -11,7 +11,7 @@ name (a premade Sim such as Don Lothario has the same ID in everyone's copy of t
 
 Safety: made items travel as recipes only. The friend's tracker makes them again from its own game's files, on the
 friend's click, through studio_server.shared_into_game: the same checks (cc_check), the clash check against the game
-and Downloads (a new name, so new IDs, if it would clash), the made-items record, Undo, and Changes to your game.
+and Downloads (a new name, so new IDs, if it would clash), the made-items record, Undo, and Tracker's changes.
 
 Opening adds to Studio only what isn't there already, giving a new ID to anything whose ID is taken by something
 different; nothing of the player's own is written over."""

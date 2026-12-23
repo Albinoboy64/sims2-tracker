@@ -4,23 +4,23 @@ const FINDER_TABS = [
   ["Days played", "Rotation", () => openPanel({kind: "rotation", tab: "step"})],
   ["Legacy family", "Legacy & challenges", () => openPanel({kind: "challenge", tab: "legacy"})],
   ["Heirs", "Legacy & challenges", () => openPanel({kind: "challenge", tab: "legacy"})],
-  ["Rotation settings", "Rotation", () => openPanel({kind: "rotation", tab: "settings"})],
-  ["Play log", "Rotation", () => openPanel({kind: "rotation", tab: "log"})],
-  ["Graveyard", "Guides", () => openPanel({kind: "guides", tab: "graves"})],
-  ["Careers", "Guides", () => openPanel({kind: "guides", tab: "careers"})],
-  ["Iconic Sims", "Guides", () => openPanel({kind: "guides", tab: "legends"}), "I"],
-  ["Local stars", "Guides", () => openPanel({kind: "guides", tab: "legends"})],
+  ["Rounds and turns", "Rotation", () => openPanel({kind: "rotation", tab: "settings"}), "", "rotation settings"],
+  ["Play sessions", "Timeline", () => openPanel({kind: "recent", tab: "log"}), "", "play log"],
+  ["Automatic backups", "Versions & backups", () => openPanel({kind: "versions", home: current, tab: "settings"}), "", "backup settings"],
+  ["Careers", "Careers & Iconic Sims", () => openPanel({kind: "guides", tab: "careers"})],
+  ["Iconic Sims", "Careers & Iconic Sims", () => openPanel({kind: "guides", tab: "legends"}), "I"],
+  ["Local stars", "Careers & Iconic Sims", () => openPanel({kind: "guides", tab: "legends"})],
   ["Lots", "Map", () => openPanel({kind: "lots"})],
   ["Sims' missing custom content", "Downloads check", () => openCc(undefined, "ccSims")],
-  ["Copies of your mod list", "Downloads check", () => openCc(undefined, "ccBackups")],
+  ["Saved mod lists", "Downloads check", () => openCc(undefined, "ccBackups"), "", "copies of your mod list"],
   ["Mod archive", "Downloads check", () => openCc(undefined, "ccArchive")],
   ["TS2 Extender and the Live link", "Live", () => openLiveGame()],
   ["Neighbourhood health", "Today", () => openPanel({kind: "today"})],
   ["Start here", "Today", () => { store.set("startNew", true); store.set("startDone", false); openPanel({kind: "today"}); }],
   ["Arrange Today", "Today", () => { openPanel({kind: "today"}); setTimeout(() => $("#dHead [data-today-arrange]")?.click(), 0); }]];
 /* Ctrl+K's Settings entries: each section of the Settings panel, by its id, plus a few other words people look for. */
-const FINDER_SETTINGS = [...SET_SECTIONS.filter(([id]) => id !== "setLive").map(([id, label]) => [label, id]), ["Look and colours", "setLook"], ["Text size", "setLook"],
-  ["Shortcuts", "setShortcuts"], ["Daily copies of your data", "setData"]];
+const FINDER_SETTINGS = [...SET_SECTIONS.filter(([id]) => id !== "setLive").map(([id, label]) => [label, id, id === "setCopies" ? "copies of the game" : ""]), ["Look and colours", "setLook"], ["Text size", "setLook"],
+  ["Shortcuts", "setShortcuts"], ["Daily data copies", "setData", "daily copies of your data"]];
 function finderSettings(id) { openPanel({kind: "settings", section: id}); }
 function finderItems(text) {
   const q = text.trim().toLowerCase(), out = [];
@@ -40,11 +40,11 @@ function finderItems(text) {
   }
   add("Export", "Tool", () => $("#exportBtn").click(), "", "tool");
   add("Tours", "Help", () => tourMenu(), "", "tool");
-  add("What's new", "Help", () => newsOpen(), "", "tool");
+  add("What's new in the tracker", "Help", () => newsOpen(), "", "tool");
   if (!q) return out.filter(x => !x.label.startsWith("Export"));
   // (8.35) D is Scene's once Studio is there (shell.js), so Birthdays shows it only while D still opens Birthdays
-  for (const [label, where, run, key] of FINDER_TABS) add(label, where + " tab", run, key === "D" && KEYS.d !== "bdayBtn" ? "" : key, "tab");
-  for (const [label, id] of FINDER_SETTINGS) add(label, "Settings", () => finderSettings(id), "", "setting");
+  for (const [label, where, run, key, also] of FINDER_TABS) add(label, where + " tab", run, key === "D" && KEYS.d !== "bdayBtn" ? "" : key, "tab", also);
+  for (const [label, id, also] of FINDER_SETTINGS) add(label, "Settings", () => finderSettings(id), "", "setting", also);
   // (8.37, interface item 3) Help's pages, found by their question or any word on them
   if (typeof helpGroups === "function") for (const g of helpGroups()) for (const p of g.pages) {
     const words = (p.t + " " + String(p.b || "").replace(/<[^>]+>/g, " ")).toLowerCase();

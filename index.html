@@ -77,7 +77,7 @@
       <button class="rail-item" id="liveBtn" type="button" title="Live: your Sims' mood and needs while you play a lot (L)"><span class="ic-slot" data-ic="live" aria-hidden="true"></span><span class="lbl">Live</span><span class="live-state" aria-hidden="true"></span><span class="badge" id="liveBadge"></span><kbd aria-hidden="true">L</kbd></button>
       <button class="rail-item" id="rotBtn" type="button" data-also="next household turn order round days played" title="Which household to play next, and how long to play them"><span class="ic-slot" data-ic="arrow_repeat_all" aria-hidden="true"></span><span class="lbl">Rotation</span><span class="nextchip" id="rotNext"></span><span class="badge soft" id="rotBadge"></span><kbd aria-hidden="true">R</kbd></button>
       <button class="rail-item" id="bdayBtn" type="button" hidden title="Who grows up next"><span class="ic-slot" data-ic="gift" aria-hidden="true"></span><span class="lbl">Birthdays</span><span class="badge soft" id="bdayBadge"></span></button>
-      <button class="rail-item" id="recentBtn" type="button" title="Everything that has changed in this neighbourhood, newest first"><span class="ic-slot" data-ic="history" aria-hidden="true"></span><span class="lbl">Timeline</span><kbd aria-hidden="true">N</kbd></button>
+      <button class="rail-item" id="recentBtn" type="button" data-also="history play log play sessions what changed" title="Everything that has changed, and when you played"><span class="ic-slot" data-ic="history" aria-hidden="true"></span><span class="lbl">Timeline</span><kbd aria-hidden="true">N</kbd></button>
       <button class="rail-item" id="chalBtn" type="button" data-more data-also="legacy goal goals founder heir heirs score points" title="Your legacy family and challenges, scored from your saves"><span class="ic-slot" data-ic="trophy" aria-hidden="true"></span><span class="lbl">Legacy &amp; challenges</span><kbd aria-hidden="true">E</kbd></button>
     </div>
     <div class="rail-group" role="group" aria-label="Family &amp; love"><div class="rail-head" aria-hidden="true">Family &amp; love</div>
@@ -85,6 +85,7 @@
       <button class="rail-item" id="relBtn" type="button" title="Couples, crushes, best friends and enemies"><span class="ic-slot" data-ic="people" aria-hidden="true"></span><span class="lbl">Relationships</span><kbd aria-hidden="true">O</kbd></button>
       <button class="rail-item" id="partnerBtn" type="button" data-more title="A partner for a single Sim, with turn-on matches"><span class="ic-slot" data-ic="heart" aria-hidden="true"></span><span class="lbl">Find a partner</span><kbd aria-hidden="true">P</kbd></button>
       <button class="rail-item" id="babyBtn" type="button" title="What two Sims' children could look like"><span class="ic-slot" data-ic="person" aria-hidden="true"></span><span class="lbl">Babies</span><kbd aria-hidden="true">B</kbd></button>
+      <button class="rail-item" id="gravesBtn" type="button" data-more data-also="died dead death graves guides" title="Every Sim who has died, with their family"><span class="ic-slot" data-ic="headstone" aria-hidden="true"></span><span class="lbl">Graveyard</span></button>
       <button class="rail-item" id="facesBtn" type="button" title="Any Sim or pet in 3D, as the game saved them"><span class="ic-slot" data-ic="eye" aria-hidden="true"></span><span class="lbl">Faces</span><kbd aria-hidden="true">F</kbd></button>
     </div>
     <!-- (8.37, item 1) Faces is in Family & love; a Studio build moves it here and adds Scene and the rest (shell.js) -->
@@ -95,14 +96,14 @@
       <button class="rail-item" id="lotsBtn" type="button" hidden title="Every lot: who lives where, community lots, apartments and more"><span class="ic-slot" data-ic="building" aria-hidden="true"></span><span class="lbl">Lots</span></button>
       <button class="rail-item" id="picsBtn" type="button" title="Snapshots from Storytelling mode and family albums"><span class="ic-slot" data-ic="image" aria-hidden="true"></span><span class="lbl">Album</span><kbd aria-hidden="true">A</kbd></button>
       <button class="rail-item" id="statsBtn" type="button" data-more title="Charts and records: money, population, life events and more"><span class="ic-slot" data-ic="data_bar_vertical" aria-hidden="true"></span><span class="lbl">Stats</span><kbd aria-hidden="true">S</kbd></button>
-      <button class="rail-item" id="guidesBtn" type="button" data-more title="Graveyard, careers and Iconic Sims"><span class="ic-slot" data-ic="book" aria-hidden="true"></span><span class="lbl">Guides</span><kbd aria-hidden="true">G</kbd></button>
+      <button class="rail-item" id="guidesBtn" type="button" data-more data-also="guides jobs pay" title="Every career, and the Iconic Sims"><span class="ic-slot" data-ic="book" aria-hidden="true"></span><span class="lbl">Careers &amp; Iconic Sims</span><kbd aria-hidden="true">G</kbd></button>
       <button class="rail-item" id="famousBtn" type="button" data-more hidden title="Iconic Sims: fan favourites and this neighbourhood's own stars (I)"><span class="ic-slot" data-ic="star" aria-hidden="true"></span><span class="lbl">Iconic</span><kbd aria-hidden="true">I</kbd></button>
     </div>
     <div class="rail-group" role="group" aria-label="Look after"><div class="rail-head" id="lookHead" aria-hidden="true">Look after</div>
       <button class="rail-item" id="healthBtn" type="button" data-also="health check damage" title="Looks for damage in this neighbourhood's save, without changing anything"><span class="ic-slot" data-ic="shield_checkmark" aria-hidden="true"></span><span class="lbl">Save check</span><span class="badge" id="healthBadge"></span><kbd aria-hidden="true">H</kbd></button>
       <button class="rail-item" id="ccBtn" type="button" data-also="custom content mods cc load order troublemaker problem file find the problem set aside downloads" title="Check, tidy and update your custom content, with Undo"><span class="ic-slot" data-ic="puzzle_piece" aria-hidden="true"></span><span class="lbl">Downloads check</span><kbd aria-hidden="true">C</kbd></button>
       <button class="rail-item" id="stabBtn" type="button" data-more data-also="crash crashes pink soup unstable graphics memory texture" title="Why the game crashed, pink soup and graphics memory"><span class="ic-slot" data-ic="heart_pulse" aria-hidden="true"></span><span class="lbl">Game stability</span></button>
-      <button class="rail-item" id="chgBtn" type="button" data-more data-also="undo changes installed mods live link made" title="Everything the tracker changed in your game, with Undo"><span class="ic-slot" data-ic="arrow_undo" aria-hidden="true"></span><span class="lbl">Changes to your game</span></button>
+      <button class="rail-item" id="chgBtn" type="button" data-more data-also="changes to your game undo installed mods live link made" title="Everything the tracker changed in your game, with Undo"><span class="ic-slot" data-ic="arrow_undo" aria-hidden="true"></span><span class="lbl">Tracker's changes</span></button>
       <button class="rail-item" id="verBtn" type="button" data-also="backup backups restore go back undo a save copy" title="Back up, switch to another version, or restore a backup"><span class="ic-slot" data-ic="archive" aria-hidden="true"></span><span class="lbl">Versions &amp; backups</span><kbd aria-hidden="true">V</kbd></button>
       <button class="rail-item" id="helpDetBtn" type="button" data-more data-also="support log details" title="Details to paste when asking for help, names hidden"><span class="ic-slot" data-ic="copy" aria-hidden="true"></span><span class="lbl">Copy details for help</span></button>
       <button class="rail-item" id="reportBtn" type="button" hidden data-more data-also="report problem bug send" title="Tell the tracker's maker what went wrong, names hidden"><span class="ic-slot" data-ic="chat_warning" aria-hidden="true"></span><span class="lbl">Report a problem</span></button>
@@ -161,7 +162,7 @@
         </div>
         <div class="menu-head">Display</div>
         <label><input type="checkbox" id="showFlat"><span>All Sims in one list<small>Sorts everyone together, not household by household.</small></span></label>
-        <label><input type="checkbox" id="showFaces" checked><span>Faces<small>Each Sim's portrait next to their name.</small></span></label>
+        <label><input type="checkbox" id="showFaces" checked><span>Portraits<small>Each Sim's portrait next to their name.</small></span></label>
         <div class="menu-foot"><button class="btn link small" id="showReset" type="button">Back to the usual view</button></div>
       </div>
     </details>
@@ -231,7 +232,7 @@
     <div class="tv-modes" role="group" aria-label="View"><button id="modeFamily" aria-pressed="true" title="Parents, grandparents, children and grandchildren of one Sim">Parents and children</button><button id="modeLegacy" aria-pressed="false" title="Every generation of a founder's descendants, with heirs">👑 Legacy</button></div>
     <label class="sr" for="treePick" id="treePickLbl">Show the family of</label>
     <select id="treePick"></select>
-    <label><input type="checkbox" id="treeFaces" checked> Faces</label>
+    <label><input type="checkbox" id="treeFaces" checked> Portraits</label>
     <button class="btn" id="treeBack" title="The tree you saw before this one">‹ Previous tree</button>
     <button class="btn" id="treePng" title="Save this tree as a picture in your Downloads folder">Save as picture</button>
     <button class="x" type="button" id="treeClose" aria-label="Close" title="Close (Esc)">×</button>

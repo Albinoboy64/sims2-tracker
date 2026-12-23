@@ -227,7 +227,7 @@ Create parts) fill the window.
   template's: 0x02 means "has a house" (r14), so it waits for a lot with walls. The game's templates hold only the
   mailbox, the trash can and six street portals, so the game itself starts lots without the global controllers. Checked against the template
   (`cc_check.check_lot`) and saved by `MadeFolder.save` into `LotCatalog` as the lowest free `cx_` number, with the
-  record, Undo and Changes to your game; Put in the lot bin waits for the sitting (`LOTS_IN_GAME`).
+  record, Undo and Tracker's changes; Put in the lot bin waits for the sitting (`LOTS_IN_GAME`).
 
 - **Walls, floors and paintings** (Phase 6 extra, 16 Dec; `studio/coverings.py`, `studio/furniture.py`):
   - **Walls and floors:** a new wallpaper or floor covering from any of the game's, in new colours, a pattern or a
@@ -2215,7 +2215,7 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   recipe, kept beside the made-items record (`<data>\made\recipes`) when it's made. On the friend's PC it waits in
   Make for the game under From shared files; only their Put in the game makes it, from their own game's files,
   through `make_into_game` and `MadeFolder.save` like anything made there (game closed, checked twice, recorded,
-  Undo, Changes to your game, each kind's own in-game switch). A name that would clash with the game, Downloads or
+  Undo, Tracker's changes, each kind's own in-game switch). A name that would clash with the game, Downloads or
   something already made gets a new name and so new instances (up to 9 tries); the very same file already made is
   left as it is. The reader takes only the names and sizes it expects (at most 5,000 entries, 8 GB in all, a
   1,000:1 packing ratio), checks every file's SHA-256 against the manifest, and refuses anything else plainly;

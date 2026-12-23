@@ -462,7 +462,7 @@ async function openHoodMenu(id, x, y) {
 /* The three things that are easy to mix up, named and explained the same way in every menu, button
    and pop-up: what each one makes, and what it does to the neighbourhood in your game. */
 const KINDS = {
-  backup: {icon: "save", name: "Back up", what: "A safety copy of how it is now, to go back to if something goes wrong.", game: "Your game isn't changed", fx: "ok"},
+  backup: {icon: "save", name: "Back up", what: "A copy of how it is now, to go back to if something goes wrong.", game: "Your game isn't changed", fx: "ok"},
   version: {icon: "copy", name: "New version", what: "A second, separate copy you can switch to and play, made from now or from a backup.", game: "Your game isn't changed", fx: "ok"},
   maxis: {icon: "home", name: "Fresh Maxis start", what: "A brand-new copy, as it came with the game. Yours is stored as a version first.", game: "Swaps the one in your game", fx: "swap"},
   // (8.37, item 23) the fourth choice: opens the Backups tab at the newest, where Restore… asks before anything changes
@@ -487,7 +487,7 @@ async function hoodFresh(home) {
   const x = storedOnly.find(s => s.home === home) || {}, nm = esc(x.name || "this neighbourhood");
   const ok = await ask({title: `Fresh Maxis start for ${x.name || "this neighbourhood"}`, ok: "Copy in a fresh one",
     html: `<p>The tracker copies a brand-new ${nm} into your game from the game's own original files, exactly as it came with the game.</p>
-           <p class="safe-note">✓ Your stored versions aren't changed. You can put one back any time.</p>`});
+           <p class="safe-note">✓ Your other versions aren't changed. You can put one back any time.</p>`});
   if (ok) verRun({action: "maxis", home});
 }
 /* Do one of the three for a neighbourhood from the strip (hover card or right-click menu). */
@@ -535,7 +535,7 @@ function showStoredCard(pill) {
   hoodCardFor = x.home;
   c.innerHTML = `<div class="ctx-head"><div><b title="Folder ${esc(x.folder)}">${esc(x.name)}</b><small>Not in your game right now</small></div></div>`
     + `<ul class="hc-counts"><li><b>${x.versions} version${x.versions === 1 ? "" : "s"}</b> stored in the tracker</li></ul>` + hcOpenBtn
-    + `<p class="ctx-note">Put a stored version back to play it again${x.maxis ? ", or start fresh from Maxis" : ""} in Versions &amp; backups.</p>`;
+    + `<p class="ctx-note">Put a version back to play it again${x.maxis ? ", or start fresh from Maxis" : ""} in Versions &amp; backups.</p>`;
   c.hidden = false;
   placeHoodCard(c, pill);
 }

@@ -94,7 +94,7 @@ heading.
   - The record before each change is kept as `manifest.json.bak`.
   - A damaged manifest stops saving and Undo; it's never written over.
   - Undo moves a file out of Downloads (never deletes it) and leaves a changed file alone.
-  - Put it back (Changes to your game) saves an undone file's kept copy again through `MadeFolder.save`, only if
+  - Put it back (Tracker's changes) saves an undone file's kept copy again through `MadeFolder.save`, only if
     its hash still matches the record, checked as new by its own kind's rules (`server_parts/put_back.py`; 8.44: every
     kind and place). What a check needs of the game's is worked out again from its files, never kept with the copy.
     A kind switched off again stays out: `_made_switched_on` is asked, and a record's `uses` names the switches it was made with
@@ -287,7 +287,7 @@ heading.
   was made from and how it was painted), which is checked as the maker checks its own (`sharing.check_recipe`). It
   goes into the game only when the friend presses Put in the game in Make for the game, never on opening the file:
   `studio_server.shared_into_game` makes it again from their own game files through `make_into_game`, so it gets
-  the same rules as anything made here (game closed, `cc_check` twice, the record, Undo, Changes to your game, and
+  the same rules as anything made here (game closed, `cc_check` twice, the record, Undo, Tracker's changes, and
   the kind's own in-game switch). If its names would clash with the game, Downloads or something already made, it's
   made under a new name, so its instances are new (up to `SHARED_TRIES`); if the very same file is already made,
   nothing is written. Items made before 7.92 have no recipe and can't be shared. The reader refuses anything outside
@@ -500,7 +500,8 @@ Before each release (end-of-work plan, phase 4; release.py takes the PC's heavy 
 - **One word for each thing:** Sim's page / household page · backup (a zip of a neighbourhood) · version (a playable
   copy) · data copies (the tracker's own daily copies) · old saves you kept · set aside (custom content moved out) ·
   Restore (backup) / Switch to (version) / Undo (CC and Extender) · game folder · townies · photos in the Album ·
-  Timeline (the change list) · Live link (the tracker bridge).
+  Timeline (the change list, a Sim's or household's own too; its Play sessions) · Tracker's changes (what the tracker did, with Undo) ·
+  Graveyard · Careers & Iconic Sims · Portraits (the little pictures beside names; Faces is the 3D tool) · Settings (the tracker's only) · Live link (the tracker bridge).
 - **Length:** tooltips of 12 words or fewer, and never the only place help lives. Hints are one sentence, with "More
   about this" for the rest.
 - **Jargon:** "Reward points", "the Sim carrying the baby"; mesh and ID details go behind Details; folder codes only

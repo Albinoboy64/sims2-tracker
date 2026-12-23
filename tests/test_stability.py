@@ -785,7 +785,7 @@ class Route(unittest.TestCase):
 
     def test_every_route_is_listed_before_a_crash(self):
         """(phase 4c) The crash explanation lists what the tracker changed by any route in the day before (here the
-        Live link, which leaves nothing in Downloads), from Changes to your game's records; older changes aren't."""
+        Live link, which leaves nothing in Downloads), from Tracker's changes's records; older changes aren't."""
         import time
         import gamechanges
         now = time.time()

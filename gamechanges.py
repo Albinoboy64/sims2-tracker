@@ -1,4 +1,4 @@
-"""Changes to your game (end-of-work plan, phase 3.1): one list of everything the tracker changed in a game, read
+"""Tracker's changes (end-of-work plan, phase 3.1): one list of everything the tracker changed in a game, read
 from each part's own record. Nothing here changes anything, and each part keeps its own Undo:
 
 - Downloads (modchanges.Changes): the open change set (set aside, Load last, installs and updates) as one group,

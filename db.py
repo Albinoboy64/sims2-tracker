@@ -525,7 +525,7 @@ class Store:
         import savebackup
         log = logging.getLogger("tracker")
         try:
-            savebackup.check_space(folder, os.path.getsize(self.path), "the daily copy of the tracker's data")
+            savebackup.check_space(folder, os.path.getsize(self.path), "the daily data copy")
         except (ValueError, OSError) as e:
             log.warning("Daily data copy skipped: %s", e)
             return None

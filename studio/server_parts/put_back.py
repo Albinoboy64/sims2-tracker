@@ -73,7 +73,7 @@ def _lot_template_of(install, raw):
 
 
 def made_put_back(h, sc, body):
-    """Put it back: body {"hood", "file"[, "place", "station", "sha"]}, as the made list and Changes to your game name it
+    """Put it back: body {"hood", "file"[, "place", "station", "sha"]}, as the made list and Tracker's changes name it
     (sha: which one, when two undone files share a name)."""
     import dbpf
     from studio import dbpf_write, lots
