@@ -145,7 +145,7 @@ function errorCard(title, e, retry, small = false) {
   if (RETRY.size > 40) RETRY.delete(RETRY.keys().next().value);
   RETRY.set(id, retry);
   const why = String(e?.message || e || "").replace(/[.\s]*$/, "");
-  return `<div class="empty err-card${small ? " small" : ""}" role="alert"><h2>${esc(title)}</h2>${why ? `<p>${esc(why)}.</p>` : ""}`
+  return `<div class="empty err-card${small ? " small" : ""}" role="alert"><h2>${esc(title)}</h2>${why ? `<p>${esc(why)}${/[?!]$/.test(why) ? "" : "."}</p>` : ""}`
     + `<button class="btn small" type="button" data-retry="${id}">Try again</button> <button class="btn small link" type="button" data-help-details="${esc(title + (why ? ": " + why : ""))}">Copy details</button></div>`;
 }
 document.addEventListener("click", e => {

@@ -3758,6 +3758,12 @@
       qa("#toast .toast-x").forEach(x => x.click());
     });
 
+    await check("plan 119: an error card's reason keeps its own question mark", async () => {
+      const card = why => { const d = document.createElement("div"); d.innerHTML = errorCard("Couldn't list your versions", new Error(why), () => {}); return d.querySelector("p").textContent; };
+      eq(card("The tracker isn't answering. Is it still open?"), "The tracker isn't answering. Is it still open?", "a question");
+      eq(card("The folder is gone."), "The folder is gone.", "a full stop, once");
+    });
+
     await check("plan 304: a TS2 Extender change that can't be put back names the files and can be left as it is", async () => {
       const real = window.api, sent = [], st = gmState();
       ok(st, "no TS2 Extender state for this neighbourhood");

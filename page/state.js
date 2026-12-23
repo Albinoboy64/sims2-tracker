@@ -779,7 +779,7 @@ async function refresh(force) {
     if (e.status) {   // the tracker answered but couldn't read this neighbourhood: it hasn't stopped, and the
       if (offline) { offline = false; setStopped(false); }   // switcher stays usable so another one can be picked (PG2)
       hoodError = true;
-      setHtml($("#banner"), `<div class="banner" role="alert">⚠ <div><b>Couldn't read this neighbourhood${errWhy(e) ? ":" : "."}</b> ${esc(errWhy(e))}${errWhy(e) ? "." : ""} Try again in a moment, or pick another neighbourhood.</div></div>`);
+      setHtml($("#banner"), `<div class="banner" role="alert">⚠ <div><b>Couldn't read this neighbourhood${errWhy(e) ? ":" : "."}</b> ${esc(errWhy(e))}${errWhy(e) && !/[?!]$/.test(errWhy(e)) ? "." : ""} Try again in a moment, or pick another neighbourhood.</div></div>`);
       return;
     }
     offline = true;
