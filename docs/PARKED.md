@@ -592,6 +592,8 @@ on its own. The medium ones were fixed then.
   another port they're missing until the tracker is back on the first one.
 - **Still on the page's own thread** (item 49): MediaPipe's face points and cut-outs. Its library needs the page's own picture elements;
   SFace, OSNet and SigLIP run in `studio/web/ortworker.js`.
+- **The download's size** (item 64): left as it is (owner, 23 Dec 2026).
+- **Names and layout** (items 36 and 37): a plan of nine changes waits for the owner's answer; nothing is changed yet.
 - **The table** (item 43), measured on the megahood (993 Sims): a search redraws it in about 45 ms, and 200 ms with everyone listed
   (260 ms with every column on). Fine as it is; since then it can also be sorted as one list.
 - **Tracker page:** Versions & backups opened during a running job doesn't follow it; the report dialog's preview can
