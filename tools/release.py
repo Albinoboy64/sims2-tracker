@@ -334,15 +334,25 @@ def main():
     print(f"released {tag}: {pub.get('html_url')} (GitHub's copy matches, sha256:{digest[:16]}...)")
     for line in build_portable.RETRIED:
         print("Retried test group: " + line)
-    try:
-        release_check.check(tag)
-    except BaseException:
-        # (audit of 8.47, item 54) trackers only look at full releases, so this stops it being offered; nothing is deleted
-        back = run("gh", "release", "edit", tag, "--prerelease", check=False)
-        print(f"The check after the release failed. {tag} " + ("is now marked as a pre-release, so no tracker is offered it. To put it back: "
-              f"gh release edit {tag} --prerelease=false --latest" if back.returncode == 0 else
-              "is still out: couldn't mark it as a pre-release. " + (back.stderr or "").strip()))
-        raise
+    after_check(tag)
+
+
+def after_check(tag):
+    """The published release tried as players get it. (audit of 8.47, item 54; plan 306) One whose own copy is at fault is
+    marked as a pre-release: trackers only look at full releases, so it stops being offered; nothing is deleted. A check that
+    couldn't be finished (the network, a busy PC) leaves the release out and says so."""
+    import release_check
+    failed = release_check.check_twice(tag)
+    if not failed:
+        return
+    at_fault, why = failed
+    if not at_fault:
+        sys.exit(f"The check after the release couldn't be finished, twice: {why}\n{tag} is out and wasn't taken back, since nothing "
+                 f"showed the release itself is wrong. Try the check again: py -B tools\\release_check.py {tag}")
+    back = run("gh", "release", "edit", tag, "--prerelease", check=False)
+    sys.exit(f"The check after the release failed: {why}\n{tag} " + ("is now marked as a pre-release, so no tracker is offered it. To put it back: "
+             f"gh release edit {tag} --prerelease=false --latest" if back.returncode == 0 else
+             "is still out: couldn't mark it as a pre-release. " + (back.stderr or "").strip()))
 
 
 if __name__ == "__main__":

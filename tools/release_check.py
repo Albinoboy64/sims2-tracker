@@ -42,6 +42,18 @@ KEEP = ("careers.json", "wants.json")   # made on each PC: carried across by the
 LISTS_FROM = (7, 96)   # the first release whose updater fetches only the changed files
 
 
+class AtFault(SystemExit):
+    """(plan 306) The published copy itself is wrong: the only kind of failure that takes a release back at once."""
+
+
+class DidntStart(SystemExit):
+    """The new copy stopped or didn't answer. On a busy PC that can happen once to a good one, so it's tried again."""
+
+
+# what the updater says when the release itself is wrong (updater.py), rather than the network or this PC
+RELEASE_WRONG = ("didn't offer", "isn't signed", "didn't look right", "unexpectedly large")
+
+
 def _gh(*args):
     r = subprocess.run(["gh", *args], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode:
@@ -127,7 +139,8 @@ def update_with_old(old, scratch, tag, previous):
     except (IndexError, ValueError):
         sys.exit(f"{previous}'s updater stopped without an answer (exit {r.returncode}): {(r.stderr or r.stdout).strip()[-500:]}")
     if not got.get("ok"):
-        sys.exit(f"{previous}'s updater couldn't install {tag}: {got.get('message')}")
+        said = str(got.get("message") or "")
+        raise (AtFault if any(w in said for w in RELEASE_WRONG) else SystemExit)(f"{previous}'s updater couldn't install {tag}: {said}")
     return got
 
 
@@ -153,7 +166,8 @@ def fetch(rel, where):
 
 
 def run_copy(top, scratch, port, want=None):
-    """Start a copy on the scratch folder, wait until it answers and settles, close it. Its /api/status."""
+    """Start a copy on the scratch folder, wait until it answers and settles, close it. Its /api/status.
+    want: the version it must answer as, given for the new copy only."""
     base = f"http://127.0.0.1:{port}"
     py = os.path.join(top, "runtime", "pythonw.exe")   # (what the launcher uses; audit of 8.47, item 57)
     with open(os.path.join(scratch, "tracker-run.log"), "a", encoding="utf-8") as log:
@@ -166,7 +180,11 @@ def run_copy(top, scratch, port, want=None):
             _until("it to settle", lambda: not _get(base, "/api/status", 10)["progress"].get("busy"), 0.5)
             status = _get(base, "/api/status", 10)
             if want and status.get("version") != want:
-                sys.exit(f"The copy answered as {status.get('version')}, not {want}.")
+                raise AtFault(f"The copy answered as {status.get('version')}, not {want}.")
+        except AtFault:
+            raise
+        except (SystemExit, OSError) as e:
+            raise (DidntStart if want else SystemExit)(str(e)) from None
         finally:
             try:
                 _post(base, "/api/quit", {"instance": _get(base, "/api/status", 10)["instance"]}, 10)
@@ -243,7 +261,7 @@ def check(tag, previous=None, port=8853, keep=False):
                          f"{': ' + why if why else ''}).")
             diff = differences(manifests[tag], copy_manifest(old))
             if diff:
-                sys.exit(f"After {previous}'s updater installed {tag}, the copy isn't the same as {tag}'s zip:\n  " + "\n  ".join(diff))
+                raise AtFault(f"After {previous}'s updater installed {tag}, the copy isn't the same as {tag}'s zip:\n  " + "\n  ".join(diff))
             os.makedirs(os.path.join(old, "app", "tools"), exist_ok=True)   # (the zip has no tools folder)
             shutil.copy2(os.path.join(ROOT, "tools", "scratch_server.py"), os.path.join(old, "app", "tools"))
             status = run_copy(old, scratch, port, want=tag.lstrip("v"))
@@ -256,6 +274,27 @@ def check(tag, previous=None, port=8853, keep=False):
             print(f"kept {where}")
         else:
             shutil.rmtree(where, ignore_errors=True)
+
+
+def check_twice(tag, one=None):
+    """(plan 306) check(), and once more if it fails for a reason that may be the network or a busy PC. Returns None when it
+    passed, or (at_fault, why): at_fault only when the published copy itself is wrong, or didn't start either time."""
+    one = one or check
+    first = None
+    for go in (1, 2):
+        try:
+            one(tag)
+            return None
+        except AtFault as e:
+            return True, str(e)
+        except Exception as e:  # noqa: BLE001
+            now = e
+        except SystemExit as e:
+            now = e
+        if go == 1:
+            first = now
+            print(f"The check after the release stopped: {now}\nTrying it once more.")
+    return isinstance(first, DidntStart) and isinstance(now, DidntStart), str(now)
 
 
 def main():

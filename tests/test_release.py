@@ -1,4 +1,6 @@
 """Audit M8: the release tool's zip check (the rest talks to GitHub, so it's checked by hand at each release)."""
+import io
+import json
 import os
 import re
 import sys
@@ -172,6 +174,61 @@ class ReleaseToolingTests(TempCase):
         self.assertIsNone(release_check.previous_of("v7.93", rels))
         with self.assertRaises(SystemExit):
             release_check.previous_of("v9.99", rels)
+
+    def test_only_a_release_at_fault_is_taken_back(self):
+        """(plan 306) Any failure of the after-check took the release back, a lost connection or a busy PC included."""
+        import contextlib
+        from unittest import mock
+        import release_check as rc
+
+        def outcome(*tries):
+            calls, left = [], list(tries)
+
+            def check(tag, *a, **k):
+                got = left.pop(0) if len(left) > 1 else left[0]
+                if got:
+                    raise got
+            out = io.StringIO()
+            with mock.patch.object(rc, "check", check), contextlib.redirect_stdout(out), \
+                    mock.patch.object(release, "run", lambda *c, **k: calls.append(c) or mock.Mock(returncode=0, stderr="")):
+                try:
+                    release.after_check("v8.51")
+                    said = ""
+                except SystemExit as e:
+                    said = str(e)
+            return any("--prerelease" in c for c in calls), said
+        offline = SystemExit("gh api failed: error connecting to api.github.com")
+        self.assertEqual(outcome(offline, None), (False, ""), "right the second time")
+        back, said = outcome(offline)
+        self.assertFalse(back)
+        self.assertIn("is out and wasn't taken back", said)
+        self.assertFalse(outcome(OSError("timed out"))[0])
+        self.assertFalse(outcome(rc.DidntStart("Gave up waiting for the tracker to answer."), offline)[0])
+        self.assertTrue(outcome(rc.DidntStart("Gave up waiting for the tracker to answer."))[0], "it never started")
+        back, said = outcome(rc.AtFault("The copy answered as 8.50, not 8.51."))
+        self.assertTrue(back)
+        self.assertIn("not 8.51", said)
+
+    def test_what_the_after_check_blames(self):
+        """(plan 306) The updater's own words, and a copy that stops: the new one's fault or not."""
+        from unittest import mock
+        import release_check as rc
+        old = os.path.join(self.tmp, "old")
+        os.makedirs(os.path.join(old, "app", "tools"))
+        for said, wrong in (("Couldn't reach GitHub to check for updates. Are you online?", False),
+                            ("Couldn't install the update: Windows wouldn't let the tracker write or replace its files, so nothing was changed.", False),
+                            ("8.50's updater didn't offer v8.51 as an update.", True),
+                            ("This update isn't signed by the tracker's maker, so it wasn't installed.", True)):
+            out = json.dumps({"ok": False, "message": said})
+            with mock.patch.object(rc.subprocess, "run", lambda *a, **k: mock.Mock(stdout=out, returncode=0)), self.assertRaises(SystemExit) as got:
+                rc.update_with_old(old, self.tmp, "v8.51", "v8.50")
+            self.assertEqual(isinstance(got.exception, rc.AtFault), wrong, said)
+        proc = mock.Mock(returncode=1, poll=lambda: 1)
+        for want, kind in ((None, False), ("8.51", True)):
+            with mock.patch.object(rc.subprocess, "Popen", lambda *a, **k: proc), mock.patch.object(rc, "_get", mock.Mock(side_effect=OSError)), \
+                    self.assertRaises(SystemExit) as got:
+                rc.run_copy(old, self.tmp, 8853, want=want)
+            self.assertEqual(isinstance(got.exception, rc.DidntStart), kind)
 
     def test_an_update_by_the_previous_updater_is_checked_file_by_file(self):
         """(Phase 5 step 8 follow-up) step 5 compares what an update replaces (app\\ and the launcher) in the new zip
