@@ -105,7 +105,7 @@ function people(f) { return f.members.filter(s => !s.species && !s.dead && !s.go
 function faceHtml(s, hood) {
   const sex = s.gender === "Female" ? " f" : s.gender === "Male" ? " m" : "";
   // (8.35) ?v=: a new save shows its new portraits, not the hour-long kept copy
-  if (s.face) return `<img class="face${sex}" alt="" src="face/${encodeURIComponent(hood)}/${esc(s.guid)}.jpg?v=${encodeURIComponent(data?.stamp ?? "")}">`;
+  if (s.face) return `<img class="face${sex}" alt="" loading="lazy" src="face/${encodeURIComponent(hood)}/${esc(s.guid)}.jpg?v=${encodeURIComponent(data?.stamp ?? "")}">`;
   const ini = (([...(s.first || "?")][0]) + ([...(s.last || " ")][0])).trim().toUpperCase();   // whole characters, as on the PC
   return `<span class="face${sex}" aria-hidden="true">${esc(ini)}</span>`;
 }
@@ -232,8 +232,10 @@ async function load(force) {
     const d = await get(`api/hood/${encodeURIComponent(id)}`);
     if (id !== $("#hood").value) return;   // another neighbourhood was picked meanwhile: its own answer draws it (part 9)
     lastOk = Date.now(); away(null);
-    const sig = JSON.stringify([d.stamp, d.backup, d.crash, d.live]);   // (Phase 5: Live, backups and crashes change between saves)
-    if (!force && data && sig === stamp && d.id === data.id) return;
+    // (Phase 5: Live, backups and crashes change between saves; audit of 8.47: the reading from the lot redraws only the
+    // tab that shows it, so a long list doesn't jump every few seconds while the game is played)
+    const sig = JSON.stringify([d.stamp, d.backup, d.crash, !!d.live, tab === "lot" ? d.live : 0]);
+    if (!force && data && sig === stamp && d.id === data.id) { data = d; return; }
     data = d; stamp = sig; render();
     $("#foot").textContent = `Last save ${dayName(d.stamp).toLowerCase()} ${clock(d.stamp)}. Read-only: change things on your PC. This page updates by itself.`;
   } catch (e) {   // keep showing what we have: a phone on the move loses the Wi-Fi now and then

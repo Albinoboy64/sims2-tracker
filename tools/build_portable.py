@@ -28,7 +28,7 @@ OUT = os.path.join(DIST, "Sims 2 Tracker")
 APP_FILES = ["server.py", "pictures.py", "challenges.py", "phone.py", "ccdeps.py", "modchanges.py", "loadorder.py", "ccsources.py", "modarchive.py", "oldcopies.py", "rotimport.py", "qr.py", "db.py", "sims2data.py", "dbpf.py", "face3d.py", "cc.py", "safefile.py", "hoodmap.py", "ccscan.py", "discovery.py", "health.py", "healthline.py", "knownmods.py", "xlsx.py", "build_tables.py", "updater.py", "savebackup.py", "storybook_pdf.py", "hoodversions.py",
              "gamemods.py", "stability.py", "graves.py", "madefiles.py", "notices.py", "ccfolder.py", "gamechanges.py", "helpdetails.py", "report.py", "gamefocus.py", "modinstall.py", "texcore.py", "pkgwrite.py", "texshrink.py", "gamegate.py", "playcheck.py", "halves.py", "bridge.py", "live.py", "TS2Tracker.lua", "ts2gen/__init__.py", "ts2gen/genetics.py", "ts2gen/reference.py", "ts2gen/lxnr.py",
              "ts2gen/faceinfo.py", "ts2gen/rig.py",
-             "index.html", "phone.html", "pagefiles.py", "homenet.py", "signing.py", "sims2pack.py", "dataopen.py"]   # careers.json / wants.json are built from the player's own game on first start
+             "index.html", "phone.html", "pagefiles.py", "homenet.py", "signing.py", "sims2pack.py", "dataopen.py", "uiprefs.py"]   # careers.json / wants.json are built from the player's own game on first start
 # (8.31) the page's parts, which index.html includes (pagefiles.py puts them together when the page is served)
 APP_FILES += sorted("page/" + n for n in os.listdir(os.path.join(ROOT, "page")) if n.endswith((".css", ".js")))
 # (7.83) Studio goes in too, switched on: everything in studio/ the player's copy uses (its code, page, models and

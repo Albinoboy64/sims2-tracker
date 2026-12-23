@@ -3368,7 +3368,12 @@
         eq([q("#lmChecked").textContent, q("#lmChecked").title], ["Checked: 12 parts, 20 KB. Ready for the lot bin.", "It would go in as cx_00012.package"], "the check in words, its file name only in the tooltip");
         q("#lmPut").click();
         const pt = await until(() => toastOf(/is in the lot bin/), "put in the lot bin");
-        eq(pt.querySelector("span").textContent, "“My lot” is in the lot bin. In the game: neighbourhood view, Lots and Houses, then place it.", "the lot named, not its file");
+        eq(pt.querySelector("span").textContent, "“My lot” is in the lot bin", "the lot named, not its file");
+        // (audit of 8.47, item 51) what to do in the game stays on the first screen until it's closed
+        const nx = await until(() => q("#lmNext"), "what to do next in the game");
+        ok(/pick “My lot” from the lot bin and place it/.test(nx.textContent), "the steps: " + nx.textContent);
+        q("#lmNextDone").click();
+        ok(!q("#lmNext") && q("#studioLots [data-lm-start]"), "Done takes the steps away");
         q("#lmClose").click();
         await until(() => !q("#studioLots"), "closed without asking once kept");
         eq(asked.length, 2, "nothing more asked than Put's question");
@@ -4796,6 +4801,51 @@
         try { await api("/api/studio/lots/scan", {file: "A".repeat(15e6)}); } catch (e) { why = couldnt("use the room scan", e); }
         eq(why, "Couldn't use the room scan: it's too big to send. Try again.", "too big, in plain words");
       } finally { window.fetch = real; }
+    });
+    await check("audit of 8.47, items 46 to 50: a photo Sim alone, the list read again, Tab kept in, models off the page, one 3D message", async () => {
+      const real = window.api, box = document.createElement("div"), back = document.createElement("button");
+      let list = 0;
+      try {
+        // Tab goes round a window's own controls
+        box.innerHTML = `<button id="tA">a</button><button disabled>x</button><input id="tB"><div hidden><button>h</button></div><details><summary id="tC">s</summary><button>in a closed fold</button></details>`;
+        document.body.append(box, back);
+        const tab = (shift = false) => { const e = new KeyboardEvent("keydown", {key: "Tab", shiftKey: shift, bubbles: true, cancelable: true}); Studio.trapTab(box, e); ok(e.defaultPrevented, "Tab left to the browser"); return document.activeElement.id; };
+        q("#tA").focus();
+        eq([tab(), tab(), tab(), tab(true), tab(true)], ["tB", "tC", "tA", "tC", "tB"], "the way round");
+        // Photo Sims read again when Studio's window may have changed them
+        window.api = async (p, b) => { if (p === "/api/studio/photosims") { list++; return {sims: []}; } return real(p, b); };
+        openPanel({kind: "photos"});
+        await until(() => list === 1 && /No photo Sims yet/.test(q("#dBody").textContent), "Photo Sims");
+        dispatchEvent(new Event("focus"));
+        await until(() => list === 2, "the list read again on coming back");
+        closePanel(true);
+        // a photo Sim's window on its own: the last scene isn't read first, and is still there for Scene
+        const last = StudioScene.state.scene, was = StudioScene.state.id, asks = [];
+        StudioScene.state.scene = null;
+        window.api = async (p, b) => { asks.push(p + (b?.clear ? " clear" : "")); return p === "/api/studio/photosims" ? {sims: []} : real(p, b); };
+        await Studio.scene({maker: "photo"});
+        await until(() => q("#scDialog") && !q("#scDialog").hidden, "the photo window");
+        ok(!asks.includes("/api/studio/autosave"), "the last scene was read first: " + asks);
+        ok(StudioScene.state.onlyMaker && !StudioScene.state.scene.sims.length, "an empty scene behind it");
+        q("#scDialog [data-sc-dlg-close]").click();
+        await sleep(100);
+        ok(!asks.includes("/api/studio/autosave clear"), "the last scene's copy was cleared");
+        await closeScene();
+        asks.length = 0;
+        await Studio.scene({});
+        ok(asks.includes("/api/studio/autosave") && !StudioScene.state.onlyMaker, "Scene itself doesn't bring the last scene back");
+        await closeScene();
+        StudioScene.state.scene = last; StudioScene.state.id = was;
+        // a model answers from its worker
+        const warned = [], warn = console.warn; console.warn = (...a) => warned.push(a.join(" "));
+        try {
+          const name = "/studio/mp/face_recognition_sface_2021dec_int8.onnx", x = () => Float32Array.from({length: 3 * 112 * 112}, (_, i) => (i * 37) % 256);
+          const off = await StudioScene.kit.ortModel(name), a = await off.run(x(), [1, 3, 112, 112]);
+          eq(warned.length, 0, "the worker didn't start: " + warned);
+          ok(a.length === 128 && a.some(v => v !== 0), "the face recogniser's 128 numbers from its worker");
+        } finally { console.warn = warn; }
+        ok(/^Couldn't draw in 3D: .*graphics acceleration/.test(Studio.no3d()), "what to try when 3D can't be drawn");
+      } finally { window.api = real; box.remove(); back.remove(); closePanel(true); await closeScene(); }
     });
     const rest = errors.splice(0);
     await fetch("/__page_checks", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({checks, errors: rest})});

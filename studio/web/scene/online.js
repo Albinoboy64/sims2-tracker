@@ -20,13 +20,9 @@
     ["Tumblr", "", "left out: too many posts link elsewhere or need a login"]];
   let sigP = null;
   const sigModel = () => (sigP ||= (async () => {
-    const ort = await import("/studio/mp/ort.wasm.min.mjs");
-    ort.env.wasm.numThreads = 1; ort.env.wasm.proxy = false;
-    ort.env.wasm.wasmPaths = {mjs: "/studio/mp/ort-wasm-simd-threaded.mjs", wasm: "/studio/mp/ort-wasm-simd-threaded.wasm"};
-    const [r, m] = await Promise.all([fetch("/api/studio/online/model"), fetch("/studio/online_means.json")]);
-    if (!r.ok || !m.ok) throw new Error("the picture-matching model isn't here");
-    const session = await ort.InferenceSession.create(new Uint8Array(await r.arrayBuffer()), {executionProviders: ["wasm"]});
-    return {ort, session, means: await m.json()};
+    const m = await fetch("/studio/online_means.json");
+    if (!m.ok) throw new Error("the picture-matching model isn't here");
+    return {...await ortModel("/api/studio/online/model"), means: await m.json()};
   })().catch(e => { sigP = null; throw e; }));
   // a picture (canvas or image) as SigLIP 2 takes it: padded square with grey (nothing cut off), 224 pixels, -1 to 1
   function sigInput(src, box = null) {
@@ -42,9 +38,7 @@
     return out;
   }
   async function sigEmbed(src, box, mean) {
-    const {ort, session} = await sigModel();
-    const got = await session.run({[session.inputNames[0]]: new ort.Tensor("float32", sigInput(src, box), [1, 3, 224, 224])});
-    const v = Array.from(got[session.outputNames[0]].data);
+    const v = Array.from(await (await sigModel()).run(sigInput(src, box), [1, 3, 224, 224]));
     let n = 0;
     for (const x of v) n += x * x;
     n = Math.sqrt(n) || 1;
@@ -286,7 +280,7 @@
         if ((k === "face" || k === "wear") && ph.spec && ph.tab !== k) { ph.tab = k; settings(); }   // (13 Dec 2026: its tab opened)
         const to = {photo: "#scPhPhotoBox:not([hidden]), #scPhSimBox", face: "[data-ph-grp], #scPhName", wear: "#scPhStyle", save: "#scPhSave", game: ".sc-phgame, #scPhSave"}[k];
         const el = to && box.querySelector(to);
-        if (el) { el.scrollIntoView({block: "nearest", behavior: "smooth"}); (el.matches("button, select, input") ? el : el.querySelector("button, select, input"))?.focus({preventScroll: true}); }
+        if (el) { el.scrollIntoView({block: "nearest", behavior: smooth()}); (el.matches("button, select, input") ? el : el.querySelector("button, select, input"))?.focus({preventScroll: true}); }
       });
       // (8.38) their Sim drawn again after a change: one drawing at a time, and changes made meanwhile are drawn once it's
       // done (each used to be asked for in full, one behind the other). A bar over the Sim when it takes a moment.
@@ -1648,7 +1642,7 @@
           if (!box.isConnected) return;
           prog.textContent = added ? "Saved and added to the scene; Put in the game is below." : "Saved, but not added to the scene; Put in the game is below.";
           settings();
-          requestAnimationFrame(() => box.querySelector(".sc-phgame")?.scrollIntoView({block: "nearest", behavior: "smooth"}));
+          requestAnimationFrame(() => box.querySelector(".sc-phgame")?.scrollIntoView({block: "nearest", behavior: smooth()}));
           } finally { ph.saving = false; }
         }
       });

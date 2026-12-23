@@ -3325,20 +3325,26 @@
       const live = n => { liveNow = {hood: current, sims: {[s.guid]: {needs: {hunger: n, fun: n}, mood: n}}}; liveChanged(); };
       try {
         live(10);
-        const more = q("#dActions .sim-more > summary");
+        const more = q("#dActions .sim-more > summary"), needs = () => qa("#dBody .bar.need").map(b => b.title).join();
+        const quiet = q("#dBody .fold > summary"), sel = getSelection(), saw = needs();
+        sel.selectAllChildren(q("#dName"));   // (audit of 8.47, item 40: only what changed is drawn again)
         more.focus(); live(20);
-        ok(!more.isConnected, "the page wasn't redrawn for a new Live reading");
+        ok(needs() !== saw && /^20 on/.test(q("#dBody .bar.need").title), "the page wasn't redrawn for a new Live reading: " + needs());
+        ok(more.isConnected && quiet.isConnected, "parts that hadn't changed were drawn again");
+        ok(!document.body.contains(sel.anchorNode) || String(sel) === q("#dName").textContent, "selected text was lost at a Live reading: " + sel);
+        sel.removeAllRanges();
         ok(document.activeElement === q("#dActions .sim-more > summary"), "the ⋯ button lost the keyboard: now " + (document.activeElement?.id || document.activeElement?.tagName));
         const btn = qa("#dActions button").find(b => b.offsetParent);
         btn.focus(); live(25);
-        ok(!btn.isConnected, "the page wasn't redrawn, so the button check proved nothing");
+        ok(/^25 on/.test(q("#dBody .bar.need").title), "the page wasn't redrawn, so the button check proved nothing");
         eq(document.activeElement?.textContent, btn.textContent, "a button on the Sim's page lost the keyboard");
         q("#dActions .sim-more").open = true;
         const menu = q("#dActions .sim-more");
         live(30);
         ok(menu.isConnected && menu.open, "the ⋯ menu shut at a Live reading");
+        ok(/^25 on/.test(q("#dBody .bar.need").title), "the page was redrawn under an open menu");
         menu.open = false; live(35);
-        ok(!menu.isConnected, "a closed menu held the redraw back");
+        ok(/^35 on/.test(q("#dBody .bar.need").title), "a closed menu held the redraw back");
         panel.goalForm = true; renderPanel();
         const box = q("#gTitle");
         ok(box, "the goal form's title box");
@@ -4554,6 +4560,53 @@
         await pollHoods();
         await until(() => asked && /Backed up/.test(q("#todayBackup").textContent), "Backed up, without reopening Today");
       } finally { window.api = real; closeCc(); closePanel(true); }
+    });
+
+    await check("audit of 8.47: a redraw that changes only what differs; an error's own question mark; the start's error note; reports hidden", async () => {
+      const box = document.createElement("div");
+      box.innerHTML = `<p>a <b>1</b></p><details open><summary>s</summary>x</details><input value="1"><p data-k="1">one</p><p data-k="2">two</p>`;
+      const [p, d, i, one, two] = box.children;
+      i.value = "typed";
+      const t = document.createElement("template");
+      t.innerHTML = `<p class="n">a <b>2</b></p><details><summary>s</summary>y</details><input value="1"><p data-k="2">two!</p><p data-k="3">three</p>`;
+      const want = t.innerHTML;
+      morphInto(box, t.content);
+      eq(box.innerHTML, want.replace("<details>", '<details open="">'), "the new HTML, with a fold left as it was");
+      ok(box.contains(p) && box.contains(d) && box.contains(i) && box.contains(two) && !box.contains(one), "nodes that could stay didn't");
+      eq(i.value, "typed", "a box that didn't change");
+      for (const [e, w] of [["The tracker isn't answering. Is it still open?", "Couldn't save: the tracker isn't answering. Is it still open? Try again."], ["it's busy.", "Couldn't save: it's busy. Try again."]]) eq(couldnt("save", new Error(e)), w, "the message");
+      ok(window.s2tBoot && q("#reportBtn").hidden && !q("#helpDetBtn").hidden, "one way to get help while reports can't be sent");
+      const main = q("#main"), was = [...main.childNodes], status = q("#status").textContent, dot = q("#dot").className;
+      s2tBoot.check();
+      ok(!/couldn't start/.test(main.textContent), "said it couldn't start when it had");
+      eq([q("#status").textContent, q("#dot").className, main.childNodes.length], [status, dot, was.length], "the page after a good start");
+    });
+
+    await check("audit of 8.47: the page's settings are kept with the tracker's data and come back to a new window", async () => {
+      const keep = Object.keys(localStorage).filter(k => /^s2tp?\./.test(k)).map(k => [k, localStorage.getItem(k)]), again = sessionStorage.getItem("s2tp.again");
+      try {
+        store.set("auditTry", {a: 1}); await prefSync.send();
+        await until(async () => 1, "the send");
+        await until(() => JSON.parse(localStorage.getItem("s2tp.unsent") || "[]").length === 0, "nothing left to send");
+        const kept = await (await fetch("/api/uiprefs")).json();
+        eq(kept.prefs.auditTry, {a: 1}, "the setting in the tracker's data");
+        ok(kept.rev > 0 && "railAll" in kept.prefs, "everything this window had");
+        // a window on another port: storage of its own, with only the page's starting values
+        for (const [k] of keep) localStorage.removeItem(k);
+        localStorage.removeItem("s2t.auditTry"); localStorage.setItem("s2t.railAll", "false"); localStorage.setItem("s2t.startNew", "true");
+        sessionStorage.removeItem("s2tp.again");
+        let reloads = 0;
+        await prefSync.start(() => { reloads++; });
+        eq(reloads, 1, "drawn again with them once");
+        eq(store.get("auditTry", null), {a: 1}, "the setting came back");
+        eq(store.get("railAll", null), kept.prefs.railAll, "the starting value gave way");
+        await prefSync.start(() => { reloads++; });
+        eq(reloads, 1, "no second reload");
+      } finally {
+        for (const k of Object.keys(localStorage)) if (/^s2tp?\./.test(k)) localStorage.removeItem(k);
+        for (const [k, v] of keep) localStorage.setItem(k, v);
+        again === null ? sessionStorage.removeItem("s2tp.again") : sessionStorage.setItem("s2tp.again", again);
+      }
     });
 
     await check("8.35 review: Report a problem with no report service shows Copy, not a Send that can't send", async () => {

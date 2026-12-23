@@ -77,6 +77,7 @@ import halves
 import playcheck
 import report
 import texshrink
+import uiprefs
 import helpdetails
 import updater
 from db import AGE_ORDER, RULES, Store
@@ -4656,6 +4657,8 @@ class Handler(BaseHTTPRequestHandler):
                                         "home": HOME})
             if path == "/api/changes":   # (phase 5.4) the change notices' stamps: the page reloads only what they say changed
                 return self._send(200, {"changes": notices.stamps(), "preplay": self.app.preplay_warnings()})
+            if path == "/api/uiprefs":   # the page's own settings, kept with the tracker's data (uiprefs.py)
+                return self._send(200, uiprefs.read(self.store))
             if path == "/api/progress":   # how far a slow request has got (see App.progress)
                 return self._send(200, {"progress": self.app.progress.get(qs.get("key", [""])[0][:80])})
             if path == "/api/status":
@@ -4663,7 +4666,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"progress": w.progress, "deep": w.deep, "version": VERSION, "portable": PORTABLE, "instance": INSTANCE,
                                         "data": os.path.abspath(self.store.path), "instances": self.store.instances(),
                                         "packs": self._packs(), "pack_list": discovery.PACKS, "playing": self._playing(),
-                                        "online_only": self._online_only(), "studio": STUDIO.VERSION if STUDIO else None})
+                                        "online_only": self._online_only(), "studio": STUDIO.VERSION if STUDIO else None,
+                                        "reports": bool(report.RELAY_URL), "issues": report.ISSUES_URL})
             if path == "/api/live":   # the Sims on the lot being played, read through the tracker bridge (live.py)
                 return self._send(200, {"live": self._live(), "last": self.app.last_visit})
             if path == "/api/hoods":
@@ -5462,6 +5466,9 @@ class Handler(BaseHTTPRequestHandler):
                 return STUDIO.handle_post(self, path, body)
 
             # ----- app-level actions -----
+            if path == "/api/uiprefs":
+                rev = uiprefs.change(self.store, body)
+                return self._send(200, {"rev": rev}) if rev is not None else self._send(400, {"error": "bad settings"})
             if path == "/api/clientlog":   # the page's safety net: an error nobody caught, written to tracker.log
                 with self.app.cache_lock:   # counted under a lock: two errors at once count as two (S5)
                     n = self.app.client_logged

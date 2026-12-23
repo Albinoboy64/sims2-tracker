@@ -388,7 +388,7 @@ document.addEventListener("keydown", e => {
 })(2000);
 /* Sims 2 Tracker Studio (stage 1): only a Studio build's server says it's here, and then its own script adds it. */
 (function studioBoot(wait) {
-  api("/api/status").then(s => { if (s.studio && !$("#studioShell")) document.head.appendChild(Object.assign(document.createElement("script"), {id: "studioShell", src: "/studio/shell.js"})); })
+  api("/api/status").then(s => { reportsKnown(s); if (s.studio && !$("#studioShell")) document.head.appendChild(Object.assign(document.createElement("script"), {id: "studioShell", src: "/studio/shell.js"})); })
     .catch(() => setTimeout(() => studioBoot(Math.min(wait * 2, 30000)), wait));
 })(2000);
 loadHoods().then(() => { if (store.get("startToday", false) && data && !panel) openPanel({kind: "today"}); }).catch(() => {   // (7.63) Open on Today
@@ -453,3 +453,4 @@ async function pollHoods() {   // pick up neighbourhoods and game folders that a
     if (panel?.kind === "settings" && !$("#drawer").contains(document.activeElement)) renderPanel();
   } catch {} finally { hoodsPolling = false; }
 }
+window.s2tBoot?.started();   // the whole script has run (page/boot.js)

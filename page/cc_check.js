@@ -896,7 +896,7 @@ function stabCrashHtml(s, running) {
   let html = `<div class="stab-crash${c.recent ? " recent" : ""}" id="ccStabCrash"><h4>The last crash</h4>`
     + `<p>The game stopped ${esc(stabDay(c.t))} at ${esc(clock(c.t))}${stabWhere(c)}.${mem} ${stabWhy(c)}</p>`;
   if (c.near_limit) html += `<p class="hint">Fewer large custom content items, a lower texture memory setting${c.limit_gb === 2 ? ", or a fix that lets the game use 4 GB" : ""} can help.</p>`;
-  if (c.recent && !running) html += `<p class="cc-fix"><button class="btn small" type="button" data-report-crash="${esc(c.file)}" title="Shows the whole report first; nothing is sent without Send">Send this crash</button></p>`;
+  if (c.recent && !running) html += `<p class="cc-fix"><button class="btn small" type="button" data-report-crash="${esc(c.file)}" title="${reportsOn ? "Shows the whole report first; nothing is sent without Send" : "Shows the whole report, ready to copy"}">${reportsOn ? "Send" : "Report"} this crash</button></p>`;
   if (c.suspect) html += `<p><b>${esc(c.suspect.file.split(/[\\/]/).pop())}</b> arrived in your Downloads folder ${c.suspect.minutes} minute${c.suspect.minutes === 1 ? "" : "s"} before, and the game hadn't stopped at this place before, so that file is the first to check.</p>`;
   if (c.same_count > 1) html += `<p class="hint">It has stopped at this same place ${c.same_count} times, so the same thing keeps causing it.</p>`;
   else if (c.same_before) html += `<p class="hint">The crash before it stopped in the same place.</p>`;
@@ -1039,7 +1039,7 @@ $("#ccBody").addEventListener("click", async e => {
                                                                             then: {verAct: "restore", key: d.key, backup: d.backup}}); }
   const os = e.target.closest("[data-open-sim]"); if (os) return openPanel({kind: "sim", guid: os.dataset.openSim, tab: "overview"});
   const f = e.target.closest("[data-ccf]"); if (f) { ccFilter = ccFilter === f.dataset.ccf ? "all" : f.dataset.ccf; return renderCc(); }
-  const jump = e.target.closest("[data-cc-jump]"); if (jump) { $("#" + jump.dataset.ccJump)?.scrollIntoView({block: "start", behavior: "smooth"}); return; }
+  const jump = e.target.closest("[data-cc-jump]"); if (jump) { $("#" + jump.dataset.ccJump)?.scrollIntoView({block: "start", behavior: smooth()}); return; }
   const bc = e.target.closest("[data-cc-bkchoice]"); if (bc) return ccBackupChoice(bc.dataset.ccBkchoice);
   if (e.target.closest("[data-arch-restore], [data-arch-delete], [data-bk-new], [data-bk-delete], [data-bk-restore], [data-bk-stop]")) return ccArchiveClick(e);
   const srcBtn = e.target.closest("[data-cc-src]");

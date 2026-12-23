@@ -94,13 +94,17 @@
     const card = s => `<button type="button" class="mk-kind${s.ready ? "" : " dim"}" data-lm-start="${s.key}"${s.ready ? "" : " disabled"}>`
       + `<b>${esc(s.title)}</b><span>${esc(s.text)}</span>${s.ready ? "" : `<span class="mk-status no">Later</span>`}</button>`;
     return `<div class="mk-home"><p class="hint">Make a lot, then put it in the game's lot bin. You place it from the bin in the neighbourhood view, with the game's own tool.</p>`
-      + (L.err ? errP(L.err) : "") + focusCard()
+      + (L.err ? errP(L.err) : "") + nextCard() + focusCard()
       + `<h3 class="mk-h">Start a lot</h3><div class="mk-kinds lm-starts">${STARTS.map(card).join("")}</div>`
       + `<p><button type="button" class="btn small" id="lmOpenShared" title="A friend's shared file; their lot joins Lots you're making">Open a friend's lot…</button></p>`
       + `<h3 class="mk-h">Lots you're making</h3>${plansList()}`
       + `<h3 class="mk-h">In your lot bin</h3>${madeList()}`
       + `<h3 class="mk-h">Lots in this neighbourhood</h3>${healthList()}</div>`;
   }
+  // (audit of 8.47, item 51) what to do in the game with the lot just put in the bin: stays until it's closed
+  const nextCard = () => !L.binned ? "" : `<section class="card lm-next" id="lmNext" role="status"><b>“${esc(L.binned)}” is in the lot bin. Next, in the game:</b>`
+    + `<ol class="lm-steps"><li>Start the game and open the neighbourhood.</li><li>In the neighbourhood view, open Lots and Houses, pick “${esc(L.binned)}” from the lot bin and place it.</li></ol>`
+    + `<button type="button" class="btn small" id="lmNextDone">Done</button></section>`;
   // (Phase 6 extra) Lot check: missing custom content, busy lots and crashes on each of this neighbourhood's lots
   function healthList() {
     const H = L.health;
@@ -186,7 +190,7 @@
     const done = new Promise(ok => { ready = ok; });
     HI.view = window.S3View(HI.cv, [got], {size: [w * dpr | 0, h * dpr | 0], places: [{x: 0, y: 0, turn: 0}], shadows: () => false,
       frame: {s: 2 * D / span, cx: 0, cz: 0, dist: D}, wide: () => true, lot: () => ({walls: "", top: null}), onReady: () => { HI.view?.draw(Math.PI / 2, -0.75, 1, 0); ready(); }});
-    if (!HI.view) { sayHist("Couldn't draw it: this computer's graphics can't draw in 3D here."); return null; }
+    if (!HI.view) { sayHist(Studio.no3d()); return null; }
     HI.cv.style.width = w + "px"; HI.cv.style.height = h + "px";
     HI.view.draw(Math.PI / 2, -0.75, 1, 0);
     await Promise.race([done, new Promise(ok => setTimeout(ok, 8000))]);
@@ -616,7 +620,7 @@
     try {
       const r = await api("/api/studio/lots/put", ask());
       if (r.error) L.err = r.error;
-      else { toast(`“${L.name.trim() || "My lot"}” is in the lot bin. In the game: neighbourhood view, Lots and Houses, then place it.`); await load(); L.start = null; }   // (8.35: not its file name)
+      else { L.binned = L.name.trim() || "My lot"; toast(`“${L.binned}” is in the lot bin`); await load(); L.start = null; }   // (8.35: not its file name)
     } catch (e) { L.err = couldnt("put it in the lot bin", e); }
     L.busy = false;
     if (L.open) draw();
@@ -1906,6 +1910,7 @@
       if (t.id === "lmFamLoad") return familyLoad();
       if (t.id === "lmFamPut") return familyPut();
       if (t.id === "lmFamUndo") return familyUndo();
+      if (t.id === "lmNextDone") { L.binned = ""; return draw(); }
       if (t.id === "lmFamDone") { FAM.done = null; FAM.err = ""; return draw(); }
       if (t.id === "lmPack") return pack();
       if (ds.lmStart === "building") {

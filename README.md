@@ -1626,14 +1626,12 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   `<Sim 2>` or `<file 1>.package` (the game's own folder and file names stay, as
   they help). Nothing is copied until you press **Copy**, and nothing is sent
   anywhere.
-- **Reporting a problem:** **Report a problem** (under Look after, and **Report
-  it** in Copy details on every error message) shows the whole report, with the
-  same stand-ins, plus a line you write about what went wrong. **Send this
-  crash** in Game stability does the same for a recent crash, with its
-  explanation. Nothing is sent until you press **Send**; it goes to a small
-  report service that files it for the tracker's maker, with a reference you
-  can quote. The report service isn't set up yet, so for now the tracker offers
-  **Copy** and a link to the project's issues page instead.
+- **Reporting a problem:** the same window links to the project's issues page:
+  paste the copied details into a new issue there (it needs a GitHub account).
+  **Report this crash** in Game stability makes the same kind of report for a
+  recent crash, with its explanation. The tracker can also send a report itself
+  (**Report a problem**), but only once its small report service is set up; it
+  isn't yet, so that button stays hidden.
 
 ## Technical details
 

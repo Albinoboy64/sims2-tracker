@@ -109,10 +109,15 @@
   };
   // the photo Sim window open with a Sim, or changes to one, that isn't saved
   const photoLeft = () => { const ph = PH.open; return !!($("#scDialog #scPhSteps") && ph?.spec && (!ph.id || photoUnsaved(ph))); };
+  // (audit of 8.47, item 46) a window opened only for a photo Sim or a song closes with it, rather than leaving an empty Scene
+  const shut = () => {
+    closeDialog();
+    if (S.onlyMaker && window.Studio?.inWindow && !S.scene?.sims.length && !S.scene?.items.length) close();
+  };
   // (8.35) × and Esc on the photo Sim window ask before a Sim that isn't saved is lost
   const closeAsked = () => {
     const box = $("#scDialog"), ph = PH.open;
-    if (!photoLeft()) return closeDialog();
+    if (!photoLeft()) return shut();
     const was = box.querySelector("#scPhLeave");
     if (was) return was.querySelector("#scPhLeaveKeep")?.focus();
     const ask = document.createElement("div");
@@ -120,7 +125,7 @@
     ask.innerHTML = `⚠ <div><b>Close without saving?</b> ${ph.id ? "Your latest changes aren't saved." : "This Sim isn't saved yet."}<div class="sc-tools"><button type="button" class="btn small primary" id="scPhLeaveKeep">Keep working</button><button type="button" class="btn small" id="scPhLeaveGo">Close</button></div></div>`;
     box.querySelector(".sc-dlg-head").after(ask);
     ask.querySelector("#scPhLeaveKeep").onclick = () => { ask.remove(); box.querySelector("[data-sc-dlg-close]")?.focus(); };
-    ask.querySelector("#scPhLeaveGo").onclick = () => closeDialog();
+    ask.querySelector("#scPhLeaveGo").onclick = () => shut();
     ask.querySelector("#scPhLeaveKeep").focus();
   };
   const closeDialog = () => {
@@ -306,7 +311,7 @@
       const v2 = S3View(big, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: [w, h], onReady: () => done(), frame: S.view.frame, shadows: () => !S.scene.noshadows,
                         ghost: k => k < have.length ? ghostOfActor(have[k]) : null,   // (this view numbers them in order, not by the scene view's slots)
                         places: [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)]});
-      if (!v2) throw new Error("3D isn't available");
+      if (!v2) throw new Error("this window can't use the PC's graphics");
       heldFollow(v2, k => { const j = have[k] ? its.indexOf(have[k].held) : -1; return j >= 0 ? have.length + j : undefined; });
       try {
       await Promise.race([ready, new Promise(r => setTimeout(r, 4000))]);

@@ -1,7 +1,7 @@
 /* Sims 2 Tracker Studio: one colour picker for Make for the game and the video editor's titles (8.37, item 48).
    A colour box with a colour code box beside it, and the last eight colours chosen as swatches. The page that uses it
    keeps its own Undo and preview: it gives `wire` what to do while a colour moves and once it's chosen.
-   Nothing here talks to the tracker; the last colours are kept in this browser only. */
+   Nothing here talks to the tracker; the last colours are kept with the page's settings. */
 (function () {
   "use strict";
   if (window.StudioColour) return;
@@ -9,13 +9,14 @@
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   const tidy = v => { v = String(v || "").trim().toLowerCase(); if (/^[0-9a-f]{6}$/.test(v)) v = "#" + v; if (/^#[0-9a-f]{3}$/.test(v)) v = "#" + [...v.slice(1)].map(c => c + c).join(""); return HEX.test(v) ? v : ""; };
   function recent() {
-    try { const got = JSON.parse(localStorage.getItem(KEY) || "[]"); return Array.isArray(got) ? got.filter(c => HEX.test(c)).slice(0, MOST) : []; }
+    // (audit of 8.47, item 39: with the page's other settings, which the tracker keeps; the old place read once more)
+    try { const got = store.get("studioColours", null) || JSON.parse(localStorage.getItem(KEY) || "[]"); return Array.isArray(got) ? got.filter(c => HEX.test(c)).slice(0, MOST) : []; }
     catch (_) { return []; }
   }
   function keep(c) {
     c = tidy(c);
     if (!c) return;
-    try { localStorage.setItem(KEY, JSON.stringify([c, ...recent().filter(x => x !== c)].slice(0, MOST))); } catch (_) {}
+    store.set("studioColours", [c, ...recent().filter(x => x !== c)].slice(0, MOST));
   }
   // A colour box and its code box; `id` is the colour box's id, the code box is found by data-colour-code
   // (attrs: more attributes for the colour box, written by the caller)

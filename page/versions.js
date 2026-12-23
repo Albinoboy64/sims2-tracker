@@ -15,14 +15,22 @@ const undoToast = (msg, run) => { const hoodThen = current, nameThen = data?.nam
 /* (phase 4.1) Copy details for help: the report the tracker makes, names and folders already swapped for stand-ins,
    shown in full and copied only on Copy. err: the message the player was looking at, if any. */
 let helpDetErr = "", helpDetFrom = null;
+/* (audit of 8.47, item 42) Until reports can be sent there's one way to get help, Copy details: Report a problem and
+   Report it wait for the report service (/api/status says when it's there). */
+let reportsOn = false, issuesUrl = "https://github.com/Albinoboy64/sims2-tracker/issues";
+function reportsKnown(s) {
+  reportsOn = !!s?.reports; issuesUrl = s?.issues || issuesUrl;
+  $("#reportBtn").hidden = !reportsOn;
+}
 async function helpDetails(err = "") {
   const d = $("#helpDet");
   helpDetErr = String(err || "").slice(0, 2000);
   d.innerHTML = `<form><h2 id="helpDetTitle">Details for help</h2><div class="ask-body">`
     + `<p>This is what will be copied. Names and folders are swapped for stand-ins like &lt;user&gt;, &lt;Sim 2&gt; and &lt;neighbourhood 1&gt;. Read it through before you share it.</p>`
+    + (reportsOn ? "" : `<p>Paste it into a message to whoever is helping you, or, with a GitHub account, into a new issue on <a href="${esc(issuesUrl)}" target="_blank" rel="noopener">the project's issues page</a>. Say what went wrong and what you were doing.</p>`)
     + `<textarea id="helpDetText" readonly aria-label="The details that will be copied" spellcheck="false">Getting the details…</textarea>`
     + `<label class="chk"><input type="checkbox" id="helpDetLog" checked> Include recent log lines</label></div>`
-    + `<div class="ask-btns"><button type="button" class="btn" id="helpDetNo">Close</button><button type="button" class="btn" id="helpDetReport">Report it</button><button type="submit" class="btn primary" id="helpDetOk" disabled>Copy</button></div></form>`;
+    + `<div class="ask-btns"><button type="button" class="btn" id="helpDetNo">Close</button><button type="button" class="btn" id="helpDetReport"${reportsOn ? "" : " hidden"}>Report it</button><button type="submit" class="btn primary" id="helpDetOk" disabled>Copy</button></div></form>`;
   const ta = $("#helpDetText"), okb = $("#helpDetOk");
   $("#helpDetReport").onclick = () => reportProblem({error: helpDetErr});
   const load = async () => {
@@ -53,12 +61,12 @@ $("#helpDetBtn").onclick = () => helpDetails();
    link to the project's issues page stand in. Nothing is sent without the click. */
 async function reportProblem({error = "", crash = null, inst = null} = {}) {
   const d = $("#helpDet");
-  const title = crash ? "Send this crash" : "Report a problem";
+  const title = crash ? (reportsOn ? "Send this crash" : "Report this crash") : "Report a problem";
   d.innerHTML = `<form><h2 id="helpDetTitle">${title}</h2><div class="ask-body">`
-    + `<p>This is everything that will be sent. Names and folders are swapped for stand-ins like &lt;user&gt;, &lt;Sim 2&gt; and &lt;neighbourhood 1&gt;.</p>`
+    + `<p>This is ${reportsOn ? "everything that will be sent" : "the whole report"}. Names and folders are swapped for stand-ins like &lt;user&gt;, &lt;Sim 2&gt; and &lt;neighbourhood 1&gt;.</p>`
     + `<label class="ask-field">What went wrong, in a line<input id="repSum" maxlength="300" autocomplete="off" value="${esc(crash ? "The game crashed" : String(error || "").slice(0, 300))}"></label>`
     + `<label class="ask-field">Anything to add (optional)<textarea id="repMore" maxlength="2000" rows="2"></textarea></label>`
-    + `<textarea id="helpDetText" class="rep" readonly aria-label="The report that will be sent" spellcheck="false">Getting the details…</textarea>`
+    + `<textarea id="helpDetText" class="rep" readonly aria-label="The report" spellcheck="false">Getting the details…</textarea>`
     + `<label class="chk"><input type="checkbox" id="helpDetLog" checked> Include recent log lines</label>`
     + `<p class="hint" id="repSaid" role="status"></p></div>`
     + `<div class="ask-btns"><button type="button" class="btn" id="helpDetNo">Close</button><button type="button" class="btn" id="repCopy" disabled>Copy</button><button type="submit" class="btn primary" id="helpDetOk" disabled>Send</button></div></form>`;
@@ -809,7 +817,7 @@ $("#dBody").addEventListener("click", async e => {
   } catch (err) { toast(couldnt("do that", err), true); }
 });
 $("#settingsBtn").onclick = () => openPanel({kind: "settings"});
-$("#dBody").addEventListener("click", e => { const j = e.target.closest("[data-set-jump]"); if (j) { setShowPage(setPageOf(j.dataset.setJump)); $("#" + j.dataset.setJump)?.scrollIntoView({block: "start", behavior: "smooth"}); } });
+$("#dBody").addEventListener("click", e => { const j = e.target.closest("[data-set-jump]"); if (j) { setShowPage(setPageOf(j.dataset.setJump)); $("#" + j.dataset.setJump)?.scrollIntoView({block: "start", behavior: smooth()}); } });
 $("#dBody").addEventListener("change", e => {
   if (panel?.kind !== "settings" || e.target.id !== "dataCopies") return;
   const t = e.target;

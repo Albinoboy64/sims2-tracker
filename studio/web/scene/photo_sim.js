@@ -337,16 +337,30 @@
   // vendored in vendor/onnx and served from /studio/mp/ like MediaPipe's. How alike two faces look, as a number: the
   // cosine of their 128 features (OpenCV calls 0.36 and above the same person). Each face is laid on SFace's own
   // 112-pixel template by its eyes, nose tip and mouth corners (MediaPipe's points, as OpenCV lays YuNet's), RGB 0-255.
-  let sfP = null;
-  const sfaceModel = () => (sfP ||= (async () => {
+  // (audit of 8.47, item 49) an ONNX model run in a worker (ortworker.js), or here if no worker can start, as before.
+  // Gives run(data, dims) => its first output. data is handed over: the caller makes a new one each time.
+  async function ortModel(model) {
+    let w = null;
+    try {
+      const pend = new Map();
+      let n = 0;
+      w = new Worker("/studio/ortworker.js", {type: "module"});
+      const ask = (msg, move = []) => new Promise((ok, fail) => { pend.set(++n, [ok, fail]); w.postMessage({id: n, ...msg}, move); });
+      w.onmessage = e => { const p = pend.get(e.data?.id); pend.delete(e.data?.id); if (p) e.data.err ? p[1](new Error(e.data.err)) : p[0](e.data); };
+      w.onerror = e => { e.preventDefault?.(); for (const p of pend.values()) p[1](new Error("the picture model stopped")); pend.clear(); };
+      await ask({op: "init", model});
+      return {run: async (data, dims) => (await ask({op: "run", data, dims}, [data.buffer])).out};
+    } catch (e) { w?.terminate(); console.warn("the picture model runs on the page:", e.message || e); }
     const ort = await import("/studio/mp/ort.wasm.min.mjs");
-    ort.env.wasm.numThreads = 1; ort.env.wasm.proxy = false;   // (no workers: the page's policy allows none)
+    ort.env.wasm.numThreads = 1; ort.env.wasm.proxy = false;
     ort.env.wasm.wasmPaths = {mjs: "/studio/mp/ort-wasm-simd-threaded.mjs", wasm: "/studio/mp/ort-wasm-simd-threaded.wasm"};
-    const r = await fetch("/studio/mp/face_recognition_sface_2021dec_int8.onnx");
-    if (!r.ok) throw new Error("the face recogniser's files are missing or changed");
+    const r = await fetch(model);
+    if (!r.ok) throw new Error("the model's files are missing or changed");
     const session = await ort.InferenceSession.create(new Uint8Array(await r.arrayBuffer()), {executionProviders: ["wasm"]});
-    return {ort, session};
-  })().catch(e => { sfP = null; throw e; }));
+    return {run: async (data, dims) => (await session.run({[session.inputNames[0]]: new ort.Tensor("float32", data, dims)}))[session.outputNames[0]].data};
+  }
+  let sfP = null;
+  const sfaceModel = () => (sfP ||= ortModel("/studio/mp/face_recognition_sface_2021dec_int8.onnx").catch(e => { sfP = null; throw e; }));
   // (13 Dec 2026) Sex guessed from a photo: a straight-line rule on SFace's 128 features (SEX_W, the last number the
   // offset; the features made unit length first), fitted on 600 FairFace photos (CC BY 4.0, Karkkainen and Joo 2021) and
   // tested on 539 others: right 81% of the time on every photo, 99% (80 of 81) when 90% sure, which it is for 1 photo
@@ -374,7 +388,7 @@
   const FACE_OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109];
   async function faceFeatures(src, L, opts = {}) {
     if (!L || L.length < 474) return null;
-    const {ort, session} = await sfaceModel(), W = src.width, H = src.height, pt = k => [L[k].x * W, L[k].y * H];
+    const model = await sfaceModel(), W = src.width, H = src.height, pt = k => [L[k].x * W, L[k].y * H];
     let e1 = pt(468), e2 = pt(473), m1 = pt(61), m2 = pt(291);
     if (e1[0] > e2[0]) [e1, e2] = [e2, e1];
     if (m1[0] > m2[0]) [m1, m2] = [m2, m1];
@@ -395,8 +409,7 @@
         if (opts.grey) r = gg = b = 0.299 * r + 0.587 * gg + 0.114 * b;
         x[q] = r; x[112 * 112 + q] = gg; x[2 * 112 * 112 + q] = b;
       }
-      const out = await session.run({[session.inputNames[0]]: new ort.Tensor("float32", x, [1, 3, 112, 112])});
-      const f = out[session.outputNames[0]].data, n = Math.hypot(...f) || 1;
+      const f = await model.run(x, [1, 3, 112, 112]), n = Math.hypot(...f) || 1;
       for (let q = 0; q < 128; q++) sum[q] += f[q] / n;
     }
     const n = Math.hypot(...sum) || 1;

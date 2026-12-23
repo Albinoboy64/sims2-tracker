@@ -75,7 +75,10 @@ const store = {
       return got;
     } catch { return d; }
   },
-  set(k, v) { try { localStorage.setItem("s2t." + k, JSON.stringify(v)); } catch {} },
+  set(k, v) {
+    try { localStorage.setItem("s2t." + k, JSON.stringify(v)); } catch { return; }
+    this.changed?.(k);   // (item 39) and kept with the tracker's data: prefs.js
+  },
 };
 let fastMemo = null;   // search text and last-played, per data load; any change sent to the tracker clears it
 const memoFor = name => {
@@ -123,8 +126,9 @@ function errWhy(e, what = "") {
 const CLOSE_FIRST = "Close The Sims 2 first";   // (D13: one wording for a job that waits for the game to close)
 const couldnt = (what, e) => {
   const why = errWhy(e, what), again = /\btry again\b/i.test(why) ? "" : " Try again.";
-  if (/^couldn.t /i.test(why)) return `C${why.slice(1)}.${again}`;
-  return `Couldn't ${what}${why ? ": " + why : ""}.${again}`;
+  const end = /[?!]$/.test(why) ? "" : ".";   // a reason that ends in a question keeps its own mark ("Is it still open? Try again.")
+  if (/^couldn.t /i.test(why)) return `C${why.slice(1)}${end}${again}`;
+  return `Couldn't ${what}${why ? ": " + why : ""}${end}${again}`;
 };
 /* What couldn't load, in its place, with Try again (I-PG1). retry runs only from its own button, once. */
 const RETRY = new Map();
@@ -160,7 +164,7 @@ function toast(msg, bad, ms, opts = {}) {
   const t = document.createElement("div");
   t.className = "toast show" + (bad ? " bad" : "");
   t.dataset.msg = String(msg);
-  t.setAttribute("role", bad ? "alert" : "status");
+  if (bad) t.setAttribute("role", "alert");   // (the others are read once, by the box they're in: a status inside a status was read twice)
   const text = document.createElement("span");
   text.textContent = msg;
   t.append(text);

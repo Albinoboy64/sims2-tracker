@@ -38,6 +38,19 @@
   // going starts again, and a key held down never counts as the second press.
   let escAsked = null;   // {close, msg}
   const escForget = () => { const was = escAsked; escAsked = null; if (was?.msg.isConnected) was.msg.querySelector(".toast-x")?.click(); };
+  // (audit of 8.47, item 48) Tab goes round a Studio window, never into the tracker's page hidden behind it. The move is
+  // made here each time: left to the browser, a control the list doesn't count (a colour box) could let Tab out.
+  Studio.trapTab = (box, e) => {
+    const all = [...box.querySelectorAll("button, select, input, textarea, summary, a[href], canvas[tabindex='0'], [tabindex='0']")]
+      .filter(x => !x.disabled && x.tabIndex >= 0 && x.getClientRects().length && !x.closest("[inert], [hidden]") && (x.checkVisibility ? x.checkVisibility({visibilityProperty: true}) : true))
+      .filter((x, _, list) => x.type !== "radio" || !x.name || (x.checked || !list.some(y => y.type === "radio" && y.name === x.name && y.checked) && list.find(y => y.type === "radio" && y.name === x.name) === x));
+    if (!all.length) return;
+    e.preventDefault();
+    const at = all.indexOf(document.activeElement);
+    all[at < 0 ? (e.shiftKey ? all.length - 1 : 0) : (at + (e.shiftKey ? -1 : 1) + all.length) % all.length].focus();
+  };
+  // (item 50) one message for a window that can't draw in 3D, with what to try
+  Studio.no3d = (what = "draw in 3D") => `Couldn't ${what}: this window can't use the PC's graphics. Turn on graphics acceleration in Edge's settings (System and performance), or update the graphics driver, then open the tracker again.`;
   Studio.escClose = (e, close, name) => {
     if (e.repeat || !close) return;
     const again = escAsked?.close === close.id + name && escAsked.msg.isConnected && escAsked.msg.classList.contains("show");
@@ -418,6 +431,8 @@
           + (PARENT_AGES.test(x.age || "Adult") ? `<button class="btn small" type="button" data-ph-partner title="Single Sims here who could be their partner">Find a partner</button><button class="btn small" type="button" data-ph-kids title="Their possible children, in Babies">See their children</button>` : "") + `</div></div>`;
       }).join("") + `</div>`;
   };
+  // (audit of 8.47, item 47) back from Studio's window, which may have made, renamed or put one in the game: read again
+  addEventListener("focus", () => { if (panel?.kind === "photos" && !panel.partner && !$("#ask").open) keepFocus(() => Studio.photosPanel()); });
   document.addEventListener("click", async e => {
     if (panel?.kind !== "photos") return;
     const t = e.target.closest("[data-ph-new],[data-ph-edit],[data-ph-game],[data-ph-share],[data-ph-pose],[data-ph-partner],[data-ph-kids],[data-ph-all],[data-ph-with]");

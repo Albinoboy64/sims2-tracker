@@ -21,6 +21,14 @@
     }
     closePanel(true);
     const first = !S.open;
+    // (audit of 8.47, item 46) opened only for a photo Sim or a song: its window alone, without the last scene read
+    // and drawn first. The last scene stays as it was kept, and comes back when Scene itself is asked for
+    if (opts.maker && first && !S.scene) {
+      S.onlyMaker = true; S.quiet = true;
+      try { await open({}); } finally { S.quiet = false; }
+      return;
+    }
+    if (S.onlyMaker && !opts.maker && !S.quiet) { S.onlyMaker = false; if (S.scene && !S.scene.sims.length && !S.scene.items.length) S.scene = null; }
     S.returnTo = first ? document.activeElement : S.returnTo;
     S.open = true;
     S.lotList = null;   // (the lots read again each visit: one saved in the game meanwhile is listed)
@@ -85,6 +93,7 @@
       if (S.open && away()) return S.scene.sims.length || S.scene.items.length || S.scene.lot || S.scene.room ? offer() : startWith(near);
       return;
     }
+    if (S.onlyMaker && S.quiet) { await openDoc(blank(), "", true); return; }   // (true: the last scene's kept copy left alone)
     // the last scene, as it was left (kept every few seconds, so it survives a crash too)
     let last = null;
     try { last = await api("/api/studio/autosave"); } catch {}
@@ -183,7 +192,7 @@
     forMaker,   // (Make for the game: Sims from photos and songs open their Scene dialogs)
     // (0.75) what the music video maker (musicvideo.js) works with
     kit: {S, M, deg, blinkSeed, lipTrack, mouthTo, compose, fxOn, MOTION_FPS, MOTION_MAX, CAPTURE, act, simRec, isPet, shown, drawnItems, lights, lightUp, backdropOf, heldFollow, ghostOfActor, cam, tl, showAt, posed, express, draw, stopPlay,
-          camUsual, seekTo, boxOf, hipOf, colourOf, photoPoseOnce, faceModelOnce, faceFeatures, secondLook, facingCheck, detailPass, stillCamera, mp4box, sendVideo,
+          camUsual, seekTo, boxOf, hipOf, colourOf, photoPoseOnce, faceModelOnce, faceFeatures, ortModel, secondLook, facingCheck, detailPass, stillCamera, mp4box, sendVideo,
           dialog, closeDialog, field, hintMore, busy, lc, spaceFor, sceneTitle, sideAndTop, findCuts, onBeat, naturalHands, gameHands, GAME_HANDS, danceLib, danceLibFrom, gameMoves, MATCH, pairMoves, closeTogether, copyTogether,
           // (1.07) and the video editor (videoedit.js, videomake.js)
           veLoad, camAt, lensDraw, lotView, lotWide: () => !!lotInfo(), ghostAt, playTimeline, soundsReady, soundUrl, audioCtx, isKid, sceneDoc, openDoc, held, refresh: () => render(), place,

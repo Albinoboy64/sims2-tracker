@@ -487,6 +487,7 @@ function clientTrouble(e) {
   clientNoticeAt = Date.now();
   toast("Something on this page didn't work. It's noted in tracker.log; the rest still works.", true, 6000);
 }
+window.s2tBoot?.ready();   // from here errors are this file's to note, not page/boot.js's
 window.addEventListener("error", clientTrouble);
 window.addEventListener("unhandledrejection", clientTrouble);
 function renderInner(flashChanges) {
@@ -726,7 +727,7 @@ $("#drawer").addEventListener("click", e => {
   if (e.target.closest("[data-set-games]")) return openPanel({kind: "settings", section: "setGames"});   // (8.35) Faces and Babies: no game found
   if (e.target.closest("[data-fam-plan]")) {   // (8.35) from any tab: the plan is on Members
     if (panel.tab !== "members") { panel.tab = "members"; renderPanel(); }
-    const d = $("#famPlan"); if (d) { d.open = true; d.scrollIntoView({block: "start", behavior: "smooth"}); d.querySelector("summary").focus({preventScroll: true}); }
+    const d = $("#famPlan"); if (d) { d.open = true; d.scrollIntoView({block: "start", behavior: smooth()}); d.querySelector("summary").focus({preventScroll: true}); }
     return;
   }
   if (e.target.closest("[data-open-versions]")) return openPanel({kind: "versions", home: current});

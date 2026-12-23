@@ -36,7 +36,7 @@ const HELP = [
     {id: "crash", t: "Why did my game crash?", b: `
       <p>Open <b>Game stability</b>: it shows straight away, with <b>The last crash</b> at the top. It says when the game stopped, how much memory it was using, and why, read from the game's own logs, with how sure it is. It names a file that arrived in Downloads just before, if there was one.</p>
       <p>It also lists the files that arrived the day before (with <b>Set aside</b>, and <b>Find which one…</b>, which sets half aside at a time until a few games find the file), the tracker's own changes then, and offers <b>Open the Save check</b>, a check of the lot the game was on and <b>Restore the backup from before the crash</b>. <b>Other crashes in the last 30 days</b> is folded below it.</p>
-      <p>Game stability also shows the game's memory limit, pink soup and graphics memory for your copy of the game; <b>Check Downloads</b> goes on to the full Downloads check. When the game starts with new files in Downloads, a message says so; if it then crashes, Game stability can find which file. <b>Send this crash</b> shows the whole report first, and nothing is sent until you press Send.</p>`},
+      <p>Game stability also shows the game's memory limit, pink soup and graphics memory for your copy of the game; <b>Check Downloads</b> goes on to the full Downloads check. When the game starts with new files in Downloads, a message says so; if it then crashes, Game stability can find which file. <b>Report this crash</b> shows a report of it with names hidden, ready to copy for whoever is helping you.</p>`},
     {id: "missingcc", t: "How do I find a Sim's missing custom content?", b: `
       <p>Near the end of the Downloads check, <b>Sims' missing custom content</b> lists Sims in this neighbourhood whose hair, clothes or accessories aren't in Downloads. A Sim's page links to it from its <b>⋯</b> menu.</p>`},
     {id: "restore", t: "How do I put a backup back?", b: `
@@ -47,7 +47,7 @@ const HELP = [
       <p>It lists files set aside or updated in the Downloads check, TS2 Extender and the Live link, restores and switches in Versions &amp; backups, and everything Studio put in the game. Undone lines stay for 30 days.</p>`},
     {id: "error", t: "What do I do about an error message?", b: `
       <p>An error says what couldn't be done and why, and stays until you close it. Most go away if you press <b>Try again</b>, or do the same thing again in a moment: the game may have been saving, or a file was busy.</p>
-      <p>If it keeps happening, <b>Copy details</b> on the message copies what someone helping you needs, and <b>Report a problem</b>, under Look after, sends a report to the tracker's maker after you've seen it. Nothing in your game is changed by an error: the tracker stops before writing anything it couldn't check.</p>`}]},
+      <p>If it keeps happening, <b>Copy details</b> on the message copies what someone helping you needs. Nothing in your game is changed by an error: the tracker stops before writing anything it couldn't check.</p>`}]},
   {id: "hg0", name: "Getting started", pages: [
     {id: "start", t: "How do I get started?", b: `
       <p>Open the tracker and keep its window open while you play. Each time you <b>save in The Sims 2</b>, this page updates within a few seconds, and anything that changed glows yellow for a moment.</p>
@@ -205,7 +205,7 @@ const HELP = [
       <p><b>Fresh Maxis start</b> (for neighbourhoods that came with the game, like Pleasantview) stores the version you're playing, then copies a brand-new one into your game from the game's own files. <b>⋯ → Delete this version…</b> is only for stored versions, after you type the version's name; it goes to the Recycle Bin with its backups. All of these work only while The Sims 2 is closed.</p>`},
     {id: "askhelp", t: "How do I get help with a problem?", b: `
       <p><b>Copy details for help</b>, under Look after, shows what someone helping you needs to know, ready to copy into a forum post or message: the tracker's version, Windows, the editions of the game it found, whether Studio is on, the last error and recent lines from its log. Names of people, Sims, neighbourhoods, files and folders are swapped for numbered stand-ins.</p>
-      <p><b>Report a problem</b> writes a report for the tracker's maker: what went wrong in a line, anything else you'd like to add, and, if you tick it, recent log lines. You see the whole report first. If the tracker can't send it, <b>Copy</b> it and paste it into a new issue on the project's issues page, as the window says. Error messages have <b>Copy details</b> too.</p>`}]},
+      <p>You see it all first, and nothing is copied until you press <b>Copy</b>. Paste it into your message or, to tell the tracker's maker, into a new issue on the project's issues page (the window links to it; it needs a GitHub account). Error messages have <b>Copy details</b> too, and a recent crash in Game stability has <b>Report this crash</b>.</p>`}]},
 
   {id: "hg5", name: "The table and Sims' pages", pages: [
     {id: "simpage", t: "How do I see everything about one Sim?", b: `
@@ -276,7 +276,7 @@ const HELP_OPEN = {games: "switchBtn", today: "todayBtn", live: "liveBtn", livel
   legacy: "chalBtn", birthdays: "bdayBtn", tree: "treeBtn", rels: "relBtn", babies: "babyBtn", genes: "babyBtn", partner: "partnerBtn",
   faces: "facesBtn", map: "mapBtn", "past-map": "mapBtn", lotlist: "lotsBtn", album: "picsBtn", stats: "statsBtn", guides: "guidesBtn",
   iconic: "famousBtn", savecheck: "healthBtn", cccheck: "ccBtn", setaside: "ccBtn", ccupdate: "ccBtn", smaller: "ccBtn", missingcc: "ccBtn",
-  crash: "stabBtn", changes: "chgBtn", backups: "verBtn", restore: "verBtn", versions: "verBtn", askhelp: "reportBtn", error: "reportBtn",
+  crash: "stabBtn", changes: "chgBtn", backups: "verBtn", restore: "verBtn", versions: "verBtn", askhelp: "helpDetBtn", error: "helpDetBtn",
   scene: "sceneBtn", "scene-pose": "sceneBtn", "scene-save": "sceneBtn", photo: "photosBtn", "photo-game": "photosBtn", maker: "makerBtn",
   "maker-game": "makerBtn", lots: "lotMakerBtn", "lots-bin": "lotMakerBtn", "lots-check": "lotMakerBtn", videos: "videosBtn",
   comfort: ["Settings", null], keys: ["Settings", null], reminders: ["Settings", "setRemind"], updates: ["Settings", "setUpd"],

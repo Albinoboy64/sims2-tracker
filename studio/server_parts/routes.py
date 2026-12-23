@@ -25,7 +25,7 @@ def handle_get(h, path, qs):
         # (0.35) a worker takes its rules from its own script's reply, not the page's: the same "talk only to this
         # tracker" rule (connect-src 'self'), so MediaPipe's usage log can't reach Google from there either, plus
         # 'wasm-unsafe-eval' for the model's WebAssembly
-        return h._send(200, data, FILES[name], {"Content-Security-Policy": WORKER_POLICY} if name == "mpworker.js" else None)
+        return h._send(200, data, FILES[name], {"Content-Security-Policy": WORKER_POLICY} if name in ("mpworker.js", "ortworker.js") else None)
     m = re.fullmatch(r"/api/studio/sim/([^/]{1,80})/([0-9a-fA-F]{1,16})[.]json", path)
     if m:
         return sim_at_age(h, m.group(1), m.group(2), qs)

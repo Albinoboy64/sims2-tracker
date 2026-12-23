@@ -157,7 +157,7 @@
   // ---------------------------------------------------------------- the screen
   function shell() {
     const box = document.createElement("div");
-    box.id = "studioMaker"; box.className = "studio-maker"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Make for the game");
+    box.id = "studioMaker"; box.className = "studio-maker"; box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.setAttribute("aria-label", "Make for the game");
     box.innerHTML = `<div class="sc-top mk-top"><div class="mk-title"><b>Make for the game</b> <small id="mkWhat"></small></div><span class="sc-gap"></span>`
       + `<button type="button" class="btn small" id="mkHome" title="Choose something else to make">All kinds</button>`
       + `<button type="button" class="btn small" id="mkUndo" title="Undo (Ctrl+Z)">Undo</button><button type="button" class="btn small" id="mkRedo" title="Redo (Ctrl+Y)">Redo</button>`
@@ -648,7 +648,7 @@
     const r = host.getBoundingClientRect(), w = Math.max(320, Math.round(r.width)), h = Math.max(320, Math.round(r.height));
     M.view = window.S3View(cv, [M.stage], {size: [w * (devicePixelRatio || 1) | 0, h * (devicePixelRatio || 1) | 0], places: [{x: 0, y: 0, turn: 0}], shadows: () => true,
       onReady: () => { stand(); paint3d(); }});
-    if (!M.view) { wait(errP("Couldn't draw it: this computer's graphics can't draw in 3D here.")); return; }
+    if (!M.view) { wait(errP(Studio.no3d())); return; }
     cv.style.width = w + "px"; cv.style.height = h + "px";
     stand(); paint3d();
   }
@@ -997,6 +997,7 @@
       } else { store.set("mkColour", c); M.taken = c; M.preset = null; M.msg = say(`Colour ${c} taken. Now choose what to colour.`); draw(); }
     });
     box.addEventListener("keydown", e => {
+      if (e.key === "Tab") return Studio.trapTab(box, e);   // (audit of 8.47, item 48: the page behind is hidden)
       if (e.key === "Escape") {
         e.preventDefault();
         if (M.paintOn) { M.paintOn = false; tools(); views(); paint3d(); }

@@ -694,7 +694,7 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
   // Opaque (alpha: false), so hair edges softened by alpha-to-coverage never show the page through;
   // preserveDrawingBuffer so "Save as a picture" can copy it.
   const gl = canvas.getContext("webgl", {antialias: true, alpha: false, preserveDrawingBuffer: true});
-  if (!gl) { canvas.replaceWith(Object.assign(document.createElement("p"), {className: "hint", textContent: "3D isn't available in this window."})); return null; }
+  if (!gl) { canvas.replaceWith(Object.assign(document.createElement("p"), {className: "hint", textContent: "Couldn't draw in 3D: this window can't use the PC's graphics. Turn on graphics acceleration in Edge's settings, or update the graphics driver, then open the tracker again."})); return null; }
   const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
   // (7.80) the programs, made again if the graphics card is reset (see webglcontextrestored below)
   let prog, loc;

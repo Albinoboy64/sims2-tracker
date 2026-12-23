@@ -105,7 +105,7 @@
       <button class="rail-item" id="chgBtn" type="button" data-more data-also="undo changes installed mods live link made" title="Everything the tracker changed in your game, with Undo"><span class="ic-slot" data-ic="arrow_undo" aria-hidden="true"></span><span class="lbl">Changes to your game</span></button>
       <button class="rail-item" id="verBtn" type="button" data-also="backup backups restore go back undo a save copy" title="Back up, switch to another version, or restore a backup"><span class="ic-slot" data-ic="archive" aria-hidden="true"></span><span class="lbl">Versions &amp; backups</span><kbd aria-hidden="true">V</kbd></button>
       <button class="rail-item" id="helpDetBtn" type="button" data-more data-also="support log details" title="Details to paste when asking for help, names hidden"><span class="ic-slot" data-ic="copy" aria-hidden="true"></span><span class="lbl">Copy details for help</span></button>
-      <button class="rail-item" id="reportBtn" type="button" data-more data-also="report problem bug send" title="Tell the tracker's maker what went wrong, names hidden"><span class="ic-slot" data-ic="chat_warning" aria-hidden="true"></span><span class="lbl">Report a problem</span></button>
+      <button class="rail-item" id="reportBtn" type="button" hidden data-more data-also="report problem bug send" title="Tell the tracker's maker what went wrong, names hidden"><span class="ic-slot" data-ic="chat_warning" aria-hidden="true"></span><span class="lbl">Report a problem</span></button>
     </div>
     <!-- (Phase 5) the simple start: the tools marked data-more show here when More tools is open -->
     <div class="rail-more" id="railMore">
@@ -283,7 +283,11 @@
 <dialog class="ask help-det" id="helpDet" aria-labelledby="helpDetTitle"></dialog>
 
 <script>
+<!-- include page/boot.js -->
+</script>
+<script>
 <!-- include page/basics.js -->
+<!-- include page/prefs.js -->
 <!-- include page/tour_steps.js -->
 <!-- include page/whats_new.js -->
 <!-- include page/tours.js -->

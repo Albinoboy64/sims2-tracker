@@ -54,7 +54,7 @@ function liveChanged() {
       const had = panel.live !== undefined;
       if (!had && !liveFor(panel.guid)) panel.live = k;
       else if (typingInPanel()) panelStale = true;
-      else if (!$("#dActions .sim-more[open], #dBody details.menu[open]")) { panel.live = k; keepFocus(renderPanel); }
+      else if (!$("#dActions .sim-more[open], #dBody details.menu[open]")) { panel.live = k; keepFocus(() => panel.goalForm ? renderPanel() : calmly(["#dHead", "#dActions", "#dTabs", "#dBody"], renderPanel)); }
     }
   }
   if (panel?.kind === "live") {
@@ -329,6 +329,42 @@ function morphHtml(el, html) {
   const next = [...tpl.content.childNodes], old = [...el.childNodes];
   if (old.length !== next.length) return el.replaceChildren(...next);
   next.forEach((n, i) => { if (!old[i].isEqualNode(n)) old[i].replaceWith(n); });
+}
+/* (audit of 8.47, item 40) Run a redraw, but where it writes these elements' HTML whole, change only what differs, down
+   to a single number: a screen reader's place, selected text and an open tooltip stay put (a Sim's page is drawn again at
+   every Live reading, about every 2 s). The redraw itself doesn't change. */
+function calmly(sels, run) {
+  const els = sels.map(s => $(s)).filter(Boolean), html = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
+  for (const el of els) Object.defineProperty(el, "innerHTML", {configurable: true, get: () => html.get.call(el), set(v) {
+    const tpl = document.createElement("template"); tpl.innerHTML = v;
+    foldMore(tpl.content);
+    morphInto(el, tpl.content);
+  }});
+  try { return run(); } finally { for (const el of els) delete el.innerHTML; }
+}
+/* el's children made the same as next's, keeping every node that can stay. A form control that differs is replaced whole
+   (what's typed or ticked in it isn't in its HTML), and so is anything of another kind, id or data- name. */
+function morphInto(el, next) {
+  const kind = n => n.nodeType !== 1 ? n.nodeType : [n.tagName, n.id, ...[...n.attributes].filter(a => a.name.startsWith("data-")).map(a => a.name + "=" + a.value)].join("|");
+  let at = el.firstChild;
+  for (const want of [...next.childNodes]) {
+    // the next old one of this kind, when something was added or taken away in between
+    let have = at;
+    if (have && kind(have) !== kind(want)) {
+      const k = kind(want);
+      while (have && kind(have) !== k) have = have.nextSibling;
+      if (have) while (at !== have) { const gone = at; at = at.nextSibling; gone.remove(); }
+    }
+    if (!have) { el.insertBefore(want, at); continue; }
+    at = have.nextSibling;
+    if (have.isEqualNode(want)) continue;
+    if (have.nodeType !== 1) { have.data = want.data; continue; }
+    if (have.matches("input, select, textarea, canvas, svg") || have._html !== undefined) { have.replaceWith(want); continue; }
+    for (const a of [...have.attributes]) if (!want.hasAttribute(a.name) && !(a.name === "open" && have.matches("details"))) have.removeAttribute(a.name);
+    for (const a of want.attributes) if (have.getAttribute(a.name) !== a.value) have.setAttribute(a.name, a.value);
+    morphInto(have, want);
+  }
+  while (at) { const gone = at; at = at.nextSibling; gone.remove(); }
 }
 /* Run a redraw of the open window; if it took away the focused control, focus the same control again. (8.35) Also in
    the bigger view, after a redraw that waits (run may be async), and a button whose words changed (Show / Hide the

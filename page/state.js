@@ -738,7 +738,9 @@ async function refresh(force) {
     progress = s.progress; gameOpen = !!s.game; playingNow = s.playing || null;
     if (wasPlaying !== JSON.stringify(playingNow)) setStatus();
     if (gameOpen && !wasGame) showPacifierTip();
-    if (wasBusy !== !!(progress && progress.busy) || wasGame !== gameOpen) setStatus();
+    // (audit of 8.47) and as a long read gets further: the bar used to keep its first words until the end
+    if (wasBusy !== !!(progress && progress.busy) || wasGame !== gameOpen || (progress?.busy && progOfHtml(progress) !== progSaid)) setStatus();
+    progSaid = progress?.busy ? progOfHtml(progress) : "";
     if (offline) { offline = false; force = true; setStopped(false); setHtml($("#banner"), ""); toast("Reconnected"); }
     if (hoodError) { hoodError = false; setHtml($("#banner"), ""); }
     if (!force && s.stamp === stamp) return;
@@ -814,6 +816,7 @@ function showPacifierTip() {
   $("#tipOk").onclick = () => { $("#tipBanner").innerHTML = ""; };
   $("#tipOff").onclick = () => { store.set("pacifierOff", true); $("#tipBanner").innerHTML = ""; toast("Pacifier reminder off. Turn it back on in Settings."); };
 }
+let progSaid = "";
 function setStatus() {
   if (!data) return;
   const live = data.status === "live";

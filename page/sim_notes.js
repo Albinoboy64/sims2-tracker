@@ -615,13 +615,13 @@ function updateBadges() {
   $("#bdayBtn").title = soon ? `${soon} Sim${soon > 1 ? "s" : ""} grow${soon > 1 ? "" : "s"} up in the next 2 days` : "Upcoming birthdays in this neighbourhood";
 }
 /* Findings you've said you know about ("I know, hide this"): kept on this computer, per neighbourhood or game folder. */
-const healthHidden = () => { try { return JSON.parse(localStorage.getItem("s2t.healthHidden") || "{}"); } catch { return {}; } };
+const healthHidden = () => store.get("healthHidden", {});
 const isHidden = (where, title) => (healthHidden()[where] || []).includes(title);
 function setHidden(where, title, hide) {
   const h = healthHidden(), list = new Set(h[where] || []);
   hide ? list.add(title) : list.delete(title);
   h[where] = [...list];
-  try { localStorage.setItem("s2t.healthHidden", JSON.stringify(h)); } catch {}   // storage full or turned off: not worth an error (P2)
+  store.set("healthHidden", h);
 }
 function findingHtml(f, where, hidden) {
   const btn = f.level === "warn" && where

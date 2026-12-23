@@ -49,7 +49,7 @@
     const span = Math.max(L.w, L.d - STREET) + 4, D = 1.3 * span;
     V3.view = window.S3View(V3.cv, [got], {size: [w * dpr | 0, h * dpr | 0], places: [{x: 0, y: 0, turn: 0}], shadows: () => false,
       frame: {s: 2 * D / span, cx: 0, cz: 0, dist: D}, wide: () => true, lot: () => ({walls: "", top: null}), onReady: () => paint3dLot()});
-    if (!V3.view) return say3d("Couldn't show it in 3D: this computer's graphics can't draw in 3D here.");
+    if (!V3.view) return say3d(Studio.no3d("show it in 3D"));
     V3.cv.style.width = w + "px"; V3.cv.style.height = h + "px";
     say3d("");
     paint3dLot();
