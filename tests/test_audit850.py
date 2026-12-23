@@ -95,5 +95,23 @@ for _name in dir(test_ccsources.UpdateRouteTests):   # (its set-up is wanted her
         setattr(MissedDownload, _name, None)
 
 
+class CloseAfterALongRead(TempCase):
+    """307: a long first reading looked like the PC sleeping, which counted as a window's request and called off the close."""
+
+    def test_it_still_closes(self):
+        import test_recovery
+        setup = next(c.quit_setup for c in vars(test_recovery).values() if hasattr(c, "quit_setup"))
+        w, app, stops = setup(self)
+        w.idle_limit, w.last_contact = 300, time.time() - 400
+        w._hk_idle(time.time() - 100)      # no window for 300 seconds: it asks to close
+        self.assertTrue(app.quitting)
+        w.backing_up = self.home           # and waits for this
+        time.sleep(1.2)
+        w._hk_idle(time.time() + 2)        # the next look is late: the reading took all that time
+        w.backing_up = None
+        wait_for(lambda: stops or not app.quitting, "the tracker to close")
+        self.assertEqual((stops, app.quitting), ([1], True))
+
+
 if __name__ == "__main__":
     unittest.main()

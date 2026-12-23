@@ -1295,12 +1295,16 @@ class Watcher(threading.Thread):
 
     def _hk_idle(self, now):
         # (audit of 8.47, item 16) the PC slept, or its clock was changed: that isn't time without a window, so the
-        # window gets its full time again to say it's there
+        # window gets its full time again to say it's there. (307) Kept apart from last_contact: a long first reading
+        # leaves the same gap, and counted as a window's own request it called off a close already asked for.
         seen, self._idle_seen = getattr(self, "_idle_seen", None), now
         if seen is not None and not 0 <= now - seen <= IDLE_GAP:
-            self.last_contact = now
+            self._idle_from = (now, self.last_contact)
         app = getattr(self, "app", None)
-        if self.idle_limit and now - self.last_contact > self.idle_limit and not (app is not None and app.quitting):
+        start, contact = getattr(self, "_idle_from", (0, None))
+        if contact != self.last_contact:   # (a window has asked for something since)
+            start = self.last_contact
+        if self.idle_limit and now - start > self.idle_limit and not (app is not None and app.quitting):
             log.info("No window open for %d s; closing.", self.idle_limit)
             request_quit(app)
 
@@ -3233,14 +3237,14 @@ class Handler(BaseHTTPRequestHandler):
                         pkgs = ccsources.unpack(dest, os.path.join(work, "x", str(number), str(f["file"])))
                     except (ValueError, OSError, zipfile.BadZipFile) as e:
                         skipped.append(f"{f['name']} ({page['title']}): {e}")
+                        missed.setdefault(number, set()).add(str(f["file"]))   # (146) offered again at the next check
                         continue
                     plan = self._update_plan(page["title"], number, page, rels, pkgs)
+                    plan["_file"] = str(f["file"])
                     if plan["replace"]:
                         items.append(plan)
-                        missed.setdefault(number, set()).add(str(f["file"]))   # (146) offered again at the next check
                     else:
                         skipped.append(f"{f['name']} ({page['title']}): none of its files are ones you have, so it isn't installed (a version you didn't choose, perhaps)")
-                    plan["_file"] = str(f["file"])
             if stopped():
                 return
             job["text"] = "Checking your custom content with the update in it…"
@@ -3407,11 +3411,11 @@ class Handler(BaseHTTPRequestHandler):
         done, errors = [], []
         try:
             items = job.get("_items", [])
+            missed, went_in = {n: set(files) for n, files in (job.get("_missed") or {}).items()}, []
             try:   # (Phase 7 item 9) room for all of it first, so a full disk stops it before anything goes in
                 savebackup.check_space(folder, sum(os.path.getsize(pkg) for it in items for _, pkg in it["replace"] + it["add"]),
                                        "putting the update into Downloads")
             except (OSError, ValueError) as e:
-            missed, went_in = {n: set(files) for n, files in (job.get("_missed") or {}).items()}, []
                 return {"installed": [], "errors": [friendly(e, "install it")], **self._mods_status(inst_id)}
             for it in items:
                 since, mine, failed = len((self.app.changes.status(inst_id) or {}).get("actions") or []), [], False
@@ -3423,12 +3427,12 @@ class Handler(BaseHTTPRequestHandler):
                         failed = True
                         break
                 if failed:   # all of one download or none of it: the game never gets half a mod (item 9)
+                    if it.get("_file"):
+                        missed.setdefault(it["page"], set()).add(it["_file"])
                     if mine:
                         try:
                             self.app.changes.take_back(inst_id, since)
                             errors.append(f"Nothing from {it['title']} was put in; the files it would have replaced are as they were.")
-                    if it.get("_file"):
-                        missed.setdefault(it["page"], set()).add(it["_file"])
                         except (OSError, ValueError) as e:
                             errors.append(f"Part of {it['title']} went in and couldn't be taken out again ({friendly(e, 'take it out')}): Undo takes it out.")
                             done += mine
