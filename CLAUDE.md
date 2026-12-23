@@ -56,7 +56,7 @@ touches their real game or their own copy of the tracker.
   the owner opens its note or presses a button) and, only when the owner presses a custom content button, Mod The
   Sims' own domains (`ccsources.mts_host`). Studio only (owner approved, 6 Dec 2026): a video from a link the player
   pastes, only on their Get it button (`studio/video.py`: public addresses only, checked on the connection itself;
-  MP4 or WebM; 200 MB and 5 minutes at most). Studio's Find online (Phase 4b, 2c; `studio/online.py`, on since 15 Dec
+  MP4 or WebM; 200 MB at most, and at most 5 minutes to fetch, however long the video plays). Studio's Find online (Phase 4b, 2c; `studio/online.py`, on since 15 Dec
   2026, `ONLINE_ON` switches it off): Mod The Sims' Sims 2 listing pages and cover pictures, through `ccsources._get`, only on the player's
   click; robots.txt read first each time, 31 s between listing pages, 2 s between pictures, never `/search.php`;
   on Look in other places too, LeeFish's gallery listings, the Internet Archive's search API and Around the Sims 2's
@@ -101,7 +101,8 @@ heading.
     (`_lot_uses` for lots: a new lot switch goes in `LOT_SWITCHES` and there).
 - **Checked twice.** `studio/cc_check.py` checks every package in memory before writing and again from the disk.
   Never skip it or loosen it to make something pass. For lots, made tables, hairstyles and face models it reads some records with the
-  writer's own functions, so a fault there passes both checks: `tests/test_gamebytes.py` holds those against the game's own files.
+  writer's own functions, so a fault there passes both checks: `tests/test_gamebytes.py` holds lot and object records and
+  the distance model's mesh node against the game's own files. Made tables, hairstyles and CRES have no case there yet.
   A new record the writer and checker share goes in there too.
 - **Layout.**
   - Header version 1.1; index version 7, type 2 (24-byte entries; "7.1" on the Mod The Sims wiki).
@@ -399,14 +400,15 @@ heading.
    Defender scan it (a threat or an unreadable answer stops it), warns when it's within 10% of the updater's largest
    download, starts the built copy on the last release's data, and only then pushes. A test skipped for a reason not in
    `build_portable.SKIPS_ALLOWED` stops it too. It uploads the zip as a draft, checks
-   GitHub's copy matches the zip built here, and then publishes. Last, `tools\release_check.py` downloads the
+   GitHub's copy matches the zip built here, and then publishes it as a trial version (a GitHub pre-release: only trackers with Try new
+   versions first are offered it). `py tools\release.py --everyone vX` gives it to everyone, only on the owner's own word. Last, `tools\release_check.py` downloads the
    published zip, starts it in a scratch folder on data the previous release made, checks it answers with the new
    version and closes it (port 8853); then the previous release's own updater installs the new one into its copy
    (`tools\update_drive.py`, from GitHub, as a player's Update button), which must take only the changed files when
    both have file lists (7.96 on), leave every program file and the launcher as in the new zip, and start on the same
    data as the new version. Updates replace only `app\` and the launcher: a new Python runtime or `Read me.txt`
    reaches players only through a fresh download. A failure before the push leaves nothing pushed; a failure after it leaves
-   main pushed but nothing published; a failed after-release check marks the release as a pre-release, so no tracker is offered it, and needs looking at.
+   main pushed but nothing published; an after-release check is tried twice, and a release that is itself at fault goes back to a draft, so no tracker is offered it.
    The launcher is built only when its source in `tools\build_portable.py` changes: `py tools\build_portable.py --launcher`, then commit
    `tools\launcher` with it (`tests\test_launcher.py` runs it). `updater.OLDEST_PYTHON` must name the oldest Python the tests passed on
    (`py -3.14 tools\build_portable.py --tests-only`), since updates leave a copy's own Python alone.
