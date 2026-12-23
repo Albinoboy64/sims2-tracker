@@ -724,7 +724,8 @@ sent anywhere.
   game. **Faces** (key F, in the side bar's Studio group, or **See in 3D** on a Sim's page) shows any
   Sim, baby to elder, townies and the Social Bunny included; choose a second Sim under **Beside them** to see them
   side by side, or **Whole household** for everyone in the Sim's household. With two Sims, **Their children** opens
-  Babies with them (it waits, saying why, until there's a second Sim). Beside the faces are **Clothes**,
+  Babies with them (it waits, saying why, until there's a second Sim). Beside the faces are **Clothes**
+  (**Other outfits** shows the next of the game's, **Their own** goes back),
   **Expression**, **Head**, **Bigger view**, **Save picture** and, under **More**, **Create-a-Sim view** and **Real
   sizes**. Pets are there too: dogs, cats,
   puppies and kittens, with their own coat, ears and tail as the game saved them; in Whole body they can stand,
