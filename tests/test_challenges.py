@@ -146,6 +146,13 @@ class ScoringTests(unittest.TestCase):
         self.assertEqual([(a["sim"], a["when"]) for a in aw], [(B, 150)])
         self.assertEqual(r["total"], 1)
 
+    def test_every_career_want_the_game_has_is_known(self):
+        """(112) Prestidigitator was missing, so a Sim at the top of Entertainment was a "check it"."""
+        self.ctx.sims[B].update(ltw="Become a Prestidigitator", memories=[["Career - Top - Entertainment", ""]])
+        self.ctx.changes = [r for r in self.ctx.changes if r["field"] != "memory"]
+        [a] = scored(self.ctx, item("lifetime_want"))["items"][0]["awards"]
+        self.assertEqual((a["sim"], a["check"]), (B, False))
+
     def test_moved_out_doesnt_count(self):
         r = scored(self.ctx, item("memory", points=-1, opts={"kinds": ["Family - Social Worker"]}))
         self.assertEqual(r["items"][0]["awards"], [])
@@ -160,10 +167,20 @@ class ScoringTests(unittest.TestCase):
         self.assertEqual(r["total"], -2)
 
     def test_twins_final_gen(self):
-        self.assertEqual(scored(self.ctx, item("twins_final_gen", points=2))["total"], 0)   # Fay came alone
+        """(111) Only the last generation: it went to the youngest so far, and was lost at the next birth."""
+        twins, gens = item("twins_final_gen", points=2), lambda n: item("generations", points=0, opts={"first": 1, "last": n})
+        self.assertEqual(scored(self.ctx, twins, ended=500.0)["total"], 0)   # Fay came alone
         del self.ctx.sims[F]
         self.ctx.sims[D]["tree"]["children"] = []
-        self.assertEqual(scored(self.ctx, item("twins_final_gen", points=2))["total"], 2)   # Dan and Eve
+        self.assertEqual(scored(self.ctx, twins)["total"], 0, "generation 3 of 10")
+        self.assertEqual(scored(self.ctx, twins, ended=500.0)["total"], 2, "finished: Dan and Eve were the last")
+        self.assertEqual(scored(self.ctx, twins, gens(3))["total"], 2, "a challenge of three generations")
+        rules = [i for i in ch.PRESETS["advanced"] if i["kind"] == "generations"]
+        self.assertEqual(ch.last_generation(challenge(*rules)), 10, "the Advanced rules count generations in three items")
+
+    def test_the_last_generation_keeps_its_twins_when_an_eleventh_comes(self):
+        twins, gens = item("twins_final_gen", points=2), item("generations", points=0, opts={"first": 1, "last": 3})
+        self.assertEqual(scored(self.ctx, twins, gens)["total"], 2, "Dan and Eve, though Fay is a fourth")
 
     def test_npc_partner_types(self):
         r = scored(self.ctx, item("npc_partner_types"))

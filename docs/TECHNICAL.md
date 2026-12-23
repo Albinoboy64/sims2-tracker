@@ -1105,6 +1105,20 @@ How the save files are read, how the app is built and what was checked in the ga
   opening over each tile of steps, a landing below turned round; 22 of the shipped lots' flights are whole.
 - A saved Sim's AGED "fitness" is read and ignored by Create-a-Sim (8.47): three otherwise identical Sims at 0, 1 and 2 all loaded slim.
 
+## Changes, turns and undone work since 8.53
+
+- `/api/hood/<h>/history` takes `fam`, `since`, `field` and `before=<stamp>,<id>`, and answers `older` (true if there are
+  more before the last row), so a household's last turn and the Timeline never depend on the newest rows alone.
+- A `stats` row keeps `elder_bars`: an elder's own bar, so a turn in which an adult became an elder counts its days
+  (`Store._days_between`).
+- Close relatives in Babies are those the game marks as family: parents, children, siblings, grandparents, aunts,
+  uncles, nieces, nephews and first cousins (checked in 7 real neighbourhoods; not great-aunts or second cousins).
+- `game-<n>\undone.json` in `Custom Content Changes` keeps the names of what each Undo put back (`Changes._note_undone`; 30 days, 50
+  at most) for Tracker's changes, since the set's own folder goes to the Recycle Bin. A set whose last step is taken back closes.
+  Rounds of finding the problem file, and an update taken out again because a part failed, aren't noted.
+- The game's Tutorial has no name inside it, so it's compared with the game's original by its folder's name (`health.template_for`).
+- `challenges.LTW_CAREER` covers every career want in the game's own table; the four University careers have none.
+
 ## Saves that have moved (`movedsaves.py`, 8.53)
 
 Everything the tracker keeps is under `<game folder number>~<neighbourhood folder>`, so a moved game folder found under a

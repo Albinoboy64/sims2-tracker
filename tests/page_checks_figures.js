@@ -132,4 +132,106 @@ window.figureChecks = async ({check, ok, eq, until, sleep, settle, q, qa, closeA
       await until(() => q("#dBody ul.feed"), "the older money change");
     });
   });
+
+  await check("108, 214: a goal's form and row: Enter saves, sums in plain words, the next life stage, the name said once, and raised it's to go again", async () => {
+    const A = simOf("Arthur"), rows = () => qa("#goalCard .goal-row");
+    const form = async kind => { q("[data-goal-new]").click(); const k = await until(() => q("#gKind"), "the goal form"); k.value = kind; k.dispatchEvent(new Event("change")); };
+    const enter = () => key("Enter", q("#gAmount"));
+    openPanel({kind: "sim", guid: A.guid, tab: "overview"});
+    try {
+      await until(() => q("[data-goal-new]"), "Goals");
+      await form("age");
+      eq(q("#gAge").value, "Elder", "an adult's next life stage");
+      q("#gCancel").click();
+      await form("funds");
+      q("#gTitle").value = "Rich"; q("#gAmount").value = "0"; enter(); await sleep(200);
+      ok(q("#gAmount") && !simGoals(A.guid).length, "a goal of nothing was added");
+      q("#gAmount").value = "5000000000"; enter(); await sleep(200);
+      ok(q("#gAmount") && !/e\+/.test(q("#toast").textContent) && q("#toast").textContent.includes(money(1e9)), "too much says " + q("#toast").textContent);
+      q("#gTitle").value = `Family Funds of ${money(900000)}`; q("#gAmount").value = "900000"; enter();
+      await until(() => rows().length === 1 && !q("#gAmount"), "Enter in the amount to save it");
+      eq(rows()[0].querySelector(".goal-t").textContent.split("Family Funds").length - 1, 1, "times the name is said in: " + rows()[0].textContent);
+      await form("career_level");
+      q("#gTitle").value = "Climb"; q("#gLevel").value = "2"; q("#gSave").click();
+      const climb = () => rows().find(r => /Climb/.test(r.textContent));
+      await until(() => climb() && !q("#gLevel"), "the career goal");
+      ok(climb().classList.contains("done"), "level 2 is already there");
+      climb().querySelector("[data-goal-edit]").click(); await until(() => q("#gLevel"), "its form");
+      q("#gLevel").value = "10"; q("#gSave").click();
+      await until(() => climb() && !q("#gLevel"), "the raised goal");
+      ok(!climb().classList.contains("done"), "still reached after it was raised to level 10");
+    } finally {
+      panelDirty = false;
+      for (const g of simGoals(A.guid)) await api(`/api/goal/${encodeURIComponent(current)}`, {guid: A.guid, title: "", rule: g.rule, item: g.item});
+      await refresh(true); await closeAll();
+    }
+  });
+
+  await check("110, 111, 227, 228: a real challenge: its founder and packs in Edit items, wording, finish, carry on, and Back after Delete", async () => {
+    const back = () => q("#dNav").hidden ? "" : q("#dBackTo").textContent;
+    const mine = () => chalList().find(c => c.fam_id === 1);
+    const pref = data.prefs?.legacy_founder;
+    try {
+      openPanel({kind: "challenge"});
+      (await until(() => q('[data-chal-start="1"]'), "Start one")).click();
+      await until(() => q("#chalFounder"), "the start page");
+      q("#chalPreset").value = "advanced"; q("#chalFounder").value = "0000a002"; q("[data-chal-go]").click();
+      await until(() => panel?.id && q(".chal-total"), "the new challenge");
+      eq(back(), "Back to Challenges", "Back from a new challenge");
+      q("#dBackTo").closest("button, #dNav").click(); await sleep(150);
+      ok(panel?.kind === "challenge" && panel.start == null, "Back reopens the start page of a challenge already started");
+      q('#dBody [data-chal]').click(); await until(() => q(".chal-total"), "the challenge again");
+      const ticks = qa("#dBody .chal-item").filter(x => x.querySelector("[data-chal-tick]"));
+      ok(ticks.length && ticks.every(x => /You tick/.test(x.textContent) && /worth [\d.]+/.test(x.querySelector(".chal-pts").textContent)), "a tick box item reads " + ticks[0]?.textContent);
+      ok(/Counted once generation 10 is born/.test(chalItemHtml({kind: "twins_final_gen", awards: [], auto: true, id: "0000000a", label: "Twins", score: 0}, {mode: "points"}, mine().data)), "nothing says when the last generation's twins count");
+      qa("#dTabs .tab").find(t => t.dataset.tab === "edit").click();
+      const pick = await until(() => q("#chalFounderSet"), "the founder in Edit items");
+      eq(pick.value, "0000a002", "who it's counted from");
+      pick.value = "0000a001"; pick.dispatchEvent(new Event("change", {bubbles: true}));
+      await until(() => mine().data.founder === "0000a001", "the founder changed");
+      await until(() => q("#chalPacks"), "Expansion packs");
+      ok(/The tracker found \d+ in your game/.test(q("#dBody .chal-set").textContent), "the pack count isn't said");
+      q("#chalPacks").value = "3"; q("#chalPacks").dispatchEvent(new Event("change", {bubbles: true}));
+      await until(() => mine().data.packs === 3, "the pack count set");
+      const yes = async re => { await until(() => q("#ask").open && re.test(q("#ask").textContent), "the question " + re); q("#askOk").click(); };
+      q("[data-chal-end]").click(); await yes(/carry on with this one later/); await until(() => mine().ended != null, "finished");
+      await until(() => q("#dBody [data-chal-resume]"), "Carry on in Edit items");
+      ok(!q("#dBody [data-item]"), "a finished challenge can still be edited");
+      q("#dBody [data-chal-resume]").click(); await until(() => mine().ended == null && q("#dBody [data-item]"), "carried on");
+      q("[data-chal-delete]").click(); await yes(/Delete/); await until(() => !mine() && panel?.id == null, "deleted");
+      await sleep(100);
+      ok(!/Challenges|Roseland/.test(back()), `after Delete there's "${back()}" on Challenges itself`);
+    } finally {
+      const c = mine(); if (c) await api(chalUrl(), {action: "delete", id: c.id});
+      if ((data.prefs?.legacy_founder ?? null) !== (pref ?? null)) await setPref("legacy_founder", pref ?? null).catch(() => {});
+      await closeAll();
+    }
+  });
+
+  await check("241, 242: the Downloads check says what kind of change it was, and nothing once every step is taken back", () => {
+    const was = ccMods, said = (...kinds) => {
+      ccMods = {played: true, open: {made: 1700000000, folder: "C:\\kept", actions: kinds.map((kind, i) => ({kind, rel: `f${i}.package`, new: `z${i}.package`}))}};
+      const d = document.createElement("div"); d.innerHTML = ccModsHtml(); return d.textContent;
+    };
+    try {
+      eq(said(), "", "an empty set");
+      const put = said("install");
+      ok(/Undo takes the new file out again/.test(put) && /Everything works: keep the new file/.test(put) && !/name|set-aside/.test(put), "a file put in: " + put);
+      ok(/keep the new names/.test(said("rename", "rename")), "renames: " + said("rename", "rename"));
+      ok(/empty the set-aside folder/.test(said("aside", "install")), "set aside: " + said("aside", "install"));
+    } finally { ccMods = was; }
+  });
+
+  await check("112: times in whole minutes, a household's name, and a second household moving in to a shared lot", () => {
+    eq([dur(3590), dur(7190), dur(3700), dur(600)], ["about 1 h 0 min", "about 2 h 0 min", "about 1 h 2 min", "about 10 min"], "times");
+    const f = famById(1);
+    ok(!/Roselands/.test(sessionPlanHtml(f)), "a plural made by adding s: " + sessionPlanHtml(f));
+    const was = [MAP.states, MAP.idx], g = {lots: [{id: 5, type: 0, name: "Here"}]}, lots = {5: ["Here", 0]}, home = [1, "Jones", ["a"]];
+    try {
+      MAP.states = [{stamp: 1, lots, homes: {5: home}}, {stamp: 2, lots, homes: {5: home}, homes_more: {5: [[2, "Burb", ["b"]]]}}, {stamp: 3, lots, homes: {5: [2, "Burb", ["b"]]}}];
+      MAP.idx = 1; const one = changesHtml(g); MAP.idx = 2; const two = changesHtml(g);
+      ok(/The Burb household moved in to Here/.test(one) && !/Jones/.test(one), "one moved in beside them: " + one);
+      ok(/The Jones household left Here/.test(two) && !/Burb/.test(two), "the first one left: " + two);
+    } finally { [MAP.states, MAP.idx] = was; }
+  });
 };

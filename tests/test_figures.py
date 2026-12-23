@@ -112,5 +112,89 @@ class TurnDays(Figures):
         self.assertEqual((f["round_days"], f["turn_done"]), (5, True))
 
 
+class RaisedGoal(Figures):
+    """108: a goal changed to something not yet reached."""
+
+    def goal(self, level, item=None, title="Top scientist"):
+        self.assertIsNone(self.store.set_goal(self.home, "0000a001", title, {"kind": "career_level", "career": "Science", "level": level}, item))
+        [g] = self.store.goals(self.home)["0000a001"]
+        return g
+
+    def test_raised_past_where_they_are_its_to_go_again(self):
+        self.ingest(T0, [self.fam(1, "Alto", "0000a001")], [sim("0000a001", "Ada", career="Science", level=5, job="Tester")])
+        g = self.goal(5)
+        came = g["achieved_at"]
+        self.assertIsNotNone(came)
+        self.assertEqual(self.goal(4, g["item"])["achieved_at"], came, "lowered: still the day it came true")
+        self.assertEqual(self.goal(4, g["item"], "A new name")["achieved_at"], came, "only renamed")
+        self.assertIsNone(self.goal(10, g["item"])["achieved_at"])
+        self.ingest(T0 + 100, [self.fam(1, "Alto", "0000a001")], [sim("0000a001", "Ada", career="Science", level=10, job="Mad Scientist")])
+        self.assertEqual(self.store.goals(self.home)["0000a001"][0]["achieved_at"], T0 + 100)
+
+
+class Challenges(Figures):
+    """110, 111, 228: a challenge's founder and pack count can be changed, and a finished one is locked until it's carried on."""
+
+    def post(self, body, code=200):
+        self.get(f"/api/challenges/{self.home}")
+        req = urllib.request.Request(f"http://127.0.0.1:{self.port}/api/challenges/{self.home}", json.dumps(body).encode(),
+                                     {"Content-Type": "application/json", "X-Sims-Tracker": "1"})
+        try:
+            with urllib.request.urlopen(req) as r:
+                self.assertEqual(r.status, code)
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            with e:
+                self.assertEqual(e.code, code, body)
+                return json.load(e)
+
+    def start(self, preset="advanced", founder="0000a002"):
+        kin = lambda parents=(), children=(): {"parents": list(parents), "children": list(children), "spouses": [], "siblings": []}
+        self.ingest(T0, [self.fam(1, "Alto", "0000a001", "0000a002", "0000a003")],
+                    [sim("0000a001", "Ada", tree=kin(["0000a009"], ["0000a003"])), sim("0000a002", "Cy", tree=kin([], ["0000a003"])),
+                     sim("0000a003", "Dee", tree=kin(["0000a001", "0000a002"])), sim("0000a009", "Old", dead=True, tree=kin([], ["0000a001"]))])
+        [c] = self.post({"action": "create", "fam": 1, "preset": preset, "founder": founder})["challenges"]
+        return c
+
+    def generations(self, c):
+        return sum(len(i["awards"]) for i in c["score"]["items"] if i["kind"] == "generations")
+
+    def test_the_founder_can_be_changed(self):
+        c = self.start()
+        self.assertEqual(self.generations(c), 2, "counted from the spouse")
+        [c] = self.post({"action": "save", "id": c["id"], "data": dict(c["data"], founder="0000a009")})["challenges"]
+        self.assertEqual((c["data"]["founder"], self.generations(c)), ("0000a009", 3))
+        self.post({"action": "save", "id": c["id"], "data": dict(c["data"], founder="deadbeef")}, 400)
+
+    def test_the_pack_count_is_shown_and_can_be_set(self):
+        c = self.start()
+        self.assertEqual(self.get(f"/api/challenges/{self.home}")["packs_found"], 0, "no game here")
+        [c] = self.post({"action": "save", "id": c["id"], "data": dict(c["data"], packs=4)})["challenges"]
+        [money] = [i for i in c["score"]["items"] if i["kind"] == "funds_per"]
+        self.assertIn("$300,000 a point", money["awards"][0]["text"])
+        self.assertEqual(self.get(f"/api/challenges/{self.home}")["packs_found"], 0, "still said beside the player's own number")
+
+    def test_a_finished_one_is_locked_until_carried_on(self):
+        c = self.start("core")
+        self.store.set_goal(self.home, "0000a001", "Paint", {"kind": "manual"})
+        self.post({"action": "end", "id": c["id"]})
+        [c] = [x for x in self.get(f"/api/challenges/{self.home}")["challenges"] if x["data"]["preset"] == "core"]
+        d = json.loads(json.dumps(c["data"]))
+        d["items"][0]["points"], d["founder"], d["off"] = 50, "0000a009", ["00000001:g1"]
+        [got] = [x for x in self.post({"action": "save", "id": c["id"], "data": d})["challenges"] if x["id"] == c["id"]]
+        self.assertEqual((got["data"]["items"], got["data"]["founder"], got["data"]["off"]), (c["data"]["items"], "0000a002", ["00000001:g1"]))
+        left = self.post({"action": "resume", "id": c["id"]})["challenges"]
+        [got] = left
+        self.assertEqual((got["ended"], got["data"]["ended"], got["data"]["frozen"]), (None, None, None))
+        self.assertIn("Paint", [i["label"] for i in got["data"]["items"]], "the household's goals are in it again")
+        self.assertEqual(self.store.goals(self.home)["0000a001"][0]["title"], "Paint")
+
+    def test_not_while_another_runs(self):
+        c = self.start("core")
+        self.post({"action": "end", "id": c["id"]})
+        self.post({"action": "create", "fam": 1, "preset": "custom", "founder": None})
+        self.assertIn("another challenge", self.post({"action": "resume", "id": c["id"]}, 409)["error"])
+
+
 if __name__ == "__main__":
     unittest.main()
