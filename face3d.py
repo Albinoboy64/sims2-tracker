@@ -3094,6 +3094,9 @@ def pose_mesh(mesh, V, N, bones, weld=None):
 
 
 
+OTHER_OUTFIT = 1_000_000_000   # (plan 254) an outfit number from here up: Other outfits was pressed (faces.js nextOutfit)
+
+
 def _drop_private(out):
     """A reply without the faces' private notes (keys starting "_")."""
     for lst in (out.get("parents") or [], out.get("stages") or [], (out.get("twin") or {}).get("stages") or [], [out.get("face")]):
@@ -5751,7 +5754,8 @@ class Planner:
                 P = self.parent(charfile, rig, need_adult=age in (None, 3, 4) and not other_age)   # (Studio, 0.56: an elder drawn younger has no saved adult face)
                 outfit = outfit if outfit in OUTFIT_CATS else "everyday"
                 self.job = {"pct": 70, "text": "Making the face"}
-                face = self._parent_face(P, genes, 1, outfit, random.Random(oseed or 1), rig, age, other_age=other_age)
+                face = self._parent_face(P, genes, 1, outfit, random.Random(oseed or 1), rig, age, other_age=other_age,
+                                         others=oseed - OTHER_OUTFIT if oseed >= OTHER_OUTFIT else None)
                 if not face:
                     raise ValueError("The tracker couldn't make a 3D face for this Sim.")
                 out = {"face": face, "outfit": outfit, "expressions": self.expressions(), "poses": sorted(self.head_poses()),
@@ -6498,10 +6502,12 @@ class Planner:
                 log.info("3D faces: %s: a piece on the face isn't drawn: %s", os.path.basename(charfile), e)
         return out
 
-    def _parent_face(self, P, genes, seed, outfit="everyday", orng=None, rig=None, age=None, other_age=False):
+    def _parent_face(self, P, genes, seed, outfit="everyday", orng=None, rig=None, age=None, other_age=False, others=None):
         """A parent's own face as the game stored it for their age (an elder's elder face), skin, eyes, brows and
         hairstyle, to show beside the children. None if it can't be made. age (the 3D faces view, 7.74): the Sim's
-        own life stage (0 toddler ... 4 elder, 5 baby), drawn from their stored face shapes and saved face for it."""
+        own life stage (0 toddler ... 4 elder, 5 baby), drawn from their stored face shapes and saved face for it.
+        others (plan 254, Other outfits): how many times it's been pressed. The game's outfits of that kind in turn, then
+        their own again. Without it their own saved outfit comes first. "outfit_note" says what couldn't be as asked."""
         try:
             sex = P["sex"]
             if other_age and age in (0, 1, 2, 3, 4, 5):   # (Studio) their own colouring at an age the game hasn't saved a face for
@@ -6594,11 +6600,19 @@ class Planner:
             shape = body_shape((genes or {}).get("body") if not other_age else 0)   # (only at the age they are; see body_flags)
             if shape[1] and (own.get(MATERNITY) or {}).get(8):   # showing: the maternity outfit the game puts them in
                 tries = [own[MATERNITY]] + tries
-            keys = [t.get(8) or t.get(4) for t in tries if t]
-            n_own = len(keys)   # (0.72c: their own outfits, the maternity one included, before any made-up choice)
+            keys = [t.get(8) or t.get(4) for t in tries if t]   # (0.72c: their own outfits, the maternity one included, before any made-up choice)
+            theirs, kind = {k for k in keys if k}, own.get(OUTFIT_CATS.get(outfit, 1), {})
             choices = self.outfit_choices(age, sex, outfit) or self.outfit_choices(age, sex, "everyday")
             rng = orng or random.Random(seed)
             keys += [choices[rng.randrange(len(choices))]] if choices else []
+            if others is not None:
+                pool = [k for k in self.outfit_choices(age, sex, outfit) if k not in theirs]
+                random.Random(len(pool)).shuffle(pool)   # (the same order each time, not every colour of one outfit in a row)
+                at = others % (len(pool) + (1 if theirs else 0)) if pool else 0
+                if at < len(pool):
+                    keys = (pool[at:] + pool[:at])[:8] + keys
+                if not pool:
+                    entry["outfit_note"] = "no others"
             if age == 5 and self.__dict__.get("_studio"):   # (Studio 0.95) a baby's body: the game's one baby body, hidden from Create-a-Sim
                 keys += [k for k, v in self.install.idx.get("outfits", {}).items() if v[0].startswith(BABY_BODY)][:1]
             for okey in keys:
@@ -6607,9 +6621,11 @@ class Planner:
                 entry["body"] = self.body(okey, age, sex, tone, href, P.get("skin_guid", ""), bottom=low,
                                           shape=shape if any(shape[:2]) or shape[2] else None) if okey else None
                 if entry["body"]:
-                    entry["body"]["own"] = okey in keys[:n_own]
+                    entry["body"]["own"] = okey in theirs
+                    if okey in theirs and "outfit_note" not in entry and not shape[1] and not (kind.get(8) or kind.get(4)):
+                        entry["outfit_note"] = "everyday"   # (nothing saved of the kind asked for)
                     break
-            own_keys = [k for k in keys[:n_own] if k]   # (Phase 5, P16) their own outfit, missing from the game and Downloads
+            own_keys = list(theirs) if others is None else []   # (Phase 5, P16) their own outfit, missing from the game and Downloads
             if own_keys and not (entry.get("body") or {}).get("own") and not any(k in self.install.idx.get("outfits", {}) for k in own_keys):
                 missing.append("clothes")
             if missing:

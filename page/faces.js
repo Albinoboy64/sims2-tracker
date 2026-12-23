@@ -58,7 +58,7 @@ function renderFacesPanel() {
       : `<section class="f3d-hero faces-card" aria-label="Faces">`
         + `<div class="faces-pics"><div id="f3dOut">${st.msg ? f3dErrHtml(people.length > 1 ? "make the faces" : "make the face", st.msg, "facesAgain") : ""}</div><div id="f3dProg"></div></div>`
         + (d ? `<div class="faces-tools">`
-            + (sims3 ? field("Clothes", `<span class="f3d-outfit">${f3dOutfitSel(st)}<button class="btn small" id="f3dDress" type="button" title="Other outfits of the same kind, or their own saved one">Other outfits</button></span>`)
+            + (sims3 ? field("Clothes", `<span class="f3d-outfit">${f3dOutfitSel(st)}<button class="btn small" id="f3dDress" type="button" title="Other outfits of the same kind, then their own again">Other outfits</button>${st.oseed ? `<button class="btn small" id="f3dOwn" type="button" title="The outfit saved in the game">Their own</button>` : ""}</span>`)
               + field("Expression", f3dExprSel(st)) + field("Head", f3dPoseSel(st)) : "")
             + `<div class="faces-btns"><button class="btn small" type="button" id="f3dBig" data-f3d-big="p0" title="One face big: whole body, poses and animations">Bigger view</button>`
             + `<button class="btn small" type="button" id="f3dSave" title="Save these faces as one picture in your Downloads folder">Save picture</button>`
@@ -80,7 +80,8 @@ function renderFacesPanel() {
   });
   if (d) {
     $("#f3dOutfit") && ($("#f3dOutfit").onchange = e => { st.outfit = e.target.value; st.oseed = 0; facesLoad(people); });
-    $("#f3dDress") && ($("#f3dDress").onclick = () => { st.oseed = 1 + Math.floor(Math.random() * 1e9); facesLoad(people); });
+    $("#f3dDress") && ($("#f3dDress").onclick = () => { st.oseed = nextOutfit(st.oseed); facesLoad(people); });
+    $("#f3dOwn") && ($("#f3dOwn").onclick = () => { st.oseed = 0; facesLoad(people); });
     $("#f3dPose") && ($("#f3dPose").onchange = e => { st.pose = e.target.value; facesLoad(people); });
     $("#f3dExpr") && ($("#f3dExpr").onchange = e => { st.expr = e.target.value; f3dExpress(); });
     $("#f3dReal").onclick = () => { store.set("f3dReal", !store.get("f3dReal", false)); renderPanel(); };
@@ -160,6 +161,16 @@ function f3dMissingText(x, face, name = false) {
   const what = m.length > 1 ? "hair and clothes" : m[0], theirs = x.gender === "Female" ? "hers" : x.gender === "Male" ? "his" : "theirs";
   return `${name ? `${x.first} is drawn` : "Drawn"} with the game's own ${what}: ${theirs} ${what === "hair" ? "is" : "are"} missing from Downloads.`;
 }
+/* (plan 254) Other outfits goes through the game's outfits of that kind one at a time, then their own again. The numbers
+   start past the ones an older version kept in scenes, so those Sims keep the clothes they were saved in. */
+const OTHER_OUTFIT = 1e9;
+const nextOutfit = n => n >= OTHER_OUTFIT && n < 2 * OTHER_OUTFIT - 1 ? n + 1 : OTHER_OUTFIT;
+/* What couldn't be as asked, under the face: nothing saved of that kind, or no others in the game. */
+function f3dOutfitNote(x, face, kind) {
+  const what = (F3D_OUTFITS.find(([k]) => k === kind)?.[1] || "").toLowerCase();
+  return face?.outfit_note === "everyday" ? `${x.first} has no ${what} saved, so this is everyday wear.`
+    : face?.outfit_note === "no others" ? `The game has no other ${what} for ${x.first}.` : "";
+}
 const f3dMissingLink = `<button class="btn link small" type="button" data-sims-cc-open title="In the Downloads check">Sims' missing custom content</button>`;
 function facesShow(d, who) {
   F3D_LOOK = d.portrait?.lights?.length ? d.portrait : F3D_GAME_LOOK;
@@ -170,6 +181,7 @@ function facesShow(d, who) {
       + `<button type="button" class="f3d-zoom" data-f3d-big="p${i}" title="Bigger view" aria-label="Bigger view of ${esc(x.first)}">⤢</button>`
       + `<figcaption><b>${esc(fullName(x))}</b><br>${esc(words(x))}`
       + (f3dMissingText(x, d.parents[i]) ? `<span class="f3d-miss hint">${esc(f3dMissingText(x, d.parents[i]))} ${f3dMissingLink}</span>` : "")
+      + (f3dOutfitNote(x, d.parents[i], d.outfit) ? `<span class="f3d-miss hint">${esc(f3dOutfitNote(x, d.parents[i], d.outfit))}</span>` : "")
       + `</figcaption></figure>`).join("") + `</div></div>`;
   const ref = f3dRef(d);
   for (const v of f3dViews) try { v.close(); } catch {}

@@ -5242,6 +5242,31 @@
       } finally { closePanel(true); window.api = real; window.f3dView = realView; }
     });
 
+    await check("plan 254: Other outfits asks for another each time, Their own goes back, and a kind not saved is said", async () => {
+      const A = simsByGuid().get("0000a001"), real = window.api, realView = window.f3dView, asked = [];
+      window.api = async (path, body) => {
+        if (path.startsWith("/api/face3d/status")) return {state: "ready"};
+        if (!path.startsWith("/api/face3d/")) return real(path, body);
+        const p = new URLSearchParams(path.split("?")[1]); asked.push([p.get("outfit"), +p.get("oseed")]);
+        const note = p.get("outfit") === "everyday" ? {} : {outfit_note: +p.get("oseed") ? "no others" : "everyday"};
+        return {face: note, expressions: {}, poses: [], outfit: p.get("outfit")};
+      };
+      window.f3dView = () => ({draw() {}, close() {}, express() {}});
+      const n = async k => { await until(() => asked.length === k && q("#f3dDress") && !panel.f3d.busy, "face " + k); await sleep(20); };
+      try {
+        openPanel({kind: "faces", a: A.guid}); await n(1);
+        ok(!q("#f3dOwn") && !/saved, so|no other/.test(q("#f3dOut").textContent), "their own outfit, with nothing to say");
+        q("#f3dDress").click(); await n(2); q("#f3dDress").click(); await n(3);
+        eq(asked.map(a => a[1]), [0, 1e9, 1e9 + 1], "the next outfit each time");
+        q("#f3dOwn").click(); await n(4);
+        eq(asked[3], ["everyday", 0], "Their own");
+        q("#f3dOutfit").value = "outerwear"; q("#f3dOutfit").dispatchEvent(new Event("change")); await n(5);
+        ok(q("#f3dOut").textContent.includes(`${A.first} has no outerwear saved, so this is everyday wear.`), q("#f3dOut").textContent);
+        q("#f3dDress").click(); await n(6);
+        ok(q("#f3dOut").textContent.includes(`The game has no other outerwear for ${A.first}.`), q("#f3dOut").textContent);
+      } finally { closePanel(true); window.api = real; window.f3dView = realView; }
+    });
+
     await check("8.35 B6, B7: 3D errors aren't said twice, and a game that can't be found leads to Settings' game folders", async () => {
       const A = simsByGuid().get("0000a001"), B = simsByGuid().get("0000a002"), real = window.api;
       const noGame = "The tracker can't find where The Sims 2 is installed. Check Settings → Game folders & packs.";

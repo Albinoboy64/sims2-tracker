@@ -1138,6 +1138,60 @@ class Face3dTests(unittest.TestCase):
             dressed = dict(P, outfits={1: {1: "cc:2", 4: "cc:top"}})   # their own top, also gone from Downloads
             self.assertEqual(Fake({"game:1"})._parent_face(dressed, {"hair": ["Black"]}, 1)["missing_cc"], ["hair", "clothes"])
 
+    def test_other_outfits_shows_another_one_each_time(self):
+        """(plan 254) The Sim's saved outfit always came first, so Other outfits changed nothing."""
+        from unittest import mock
+
+        class Head:
+            v, uv, t = [(0, 0, 0)], [(0, 0)], []
+
+        class Fake(face3d.Planner):
+            CHOICES = {"everyday": ["day1", "day2", "mine"], "formal": ["ball1"], "outerwear": []}
+
+            def __init__(self):
+                self.install = type("I", (), {"idx": {"gzps": {}, "outfits": {}}, "ready": lambda self, d: None})()
+                self.model = type("M", (), {"head": staticmethod(lambda age, sex: Head())})()
+
+            def rig(self, game):
+                return {}, ""
+
+            def parent(self, *a, **k):
+                return {"sex": "f", "tex": None, "style": None, "file": None, "own": None, "fit": None,
+                        "outfits": {1: {8: "mine"}, 8: {8: "swim"}}, "outfits_by_age": {}}
+
+            def body(self, okey, *a, **k):
+                return {"key": okey} if okey else None
+
+            def outfit_choices(self, age, sex, cat):
+                return self.CHOICES.get(cat, [])
+
+            def hair_plan(self, *a):
+                return {}
+
+            def portrait(self, game):
+                return None
+
+            _layers = lambda self, names, size=0: []   # noqa: E731
+            _keep_normals = lambda self, rig, age, sex: None   # noqa: E731
+            head_poses = expressions = lambda self: {}   # noqa: E731
+        first = 1_000_000_000   # (faces.js nextOutfit: the first press, then one more each time)
+        with mock.patch.object(face3d, "face_normals", lambda *a: [(0, 0, 1)]), \
+                mock.patch.object(face3d, "turn_head", lambda h, V, N, t: (V, N)), \
+                mock.patch.object(face3d, "face_morphs", lambda *a: None), \
+                mock.patch.object(face3d.discovery, "downloads_of", lambda g: None):
+            def wears(kind, oseed):
+                f = Fake().sim_face(os.path.join("g", "n", "h", "c", "x.package"), {}, kind, oseed)["face"]
+                return f["body"]["key"], f["body"]["own"], f.get("outfit_note")
+            self.assertEqual(wears("everyday", 0), ("mine", True, None))
+            got = [wears("everyday", first + n) for n in range(4)]
+            self.assertEqual(sorted(g[0] for g in got[:2]), ["day1", "day2"], "each of the game's in turn")
+            self.assertEqual(got[2:], [("mine", True, None), got[0]], "then their own, then round again")
+            self.assertEqual(wears("everyday", 1234), ("mine", True, None), "a scene kept by an older version stays as it was")
+            self.assertEqual(wears("formal", 0), ("mine", True, "everyday"), "nothing formal saved is said")
+            self.assertEqual(wears("formal", first), ("ball1", False, None))
+            self.assertEqual(wears("swimwear", 0), ("swim", True, None))
+            self.assertEqual(wears("outerwear", first), ("mine", True, "no others"), "and so is a kind the game has none of")
+
     def test_index_joined_in_the_games_load_order(self):
         def found(mesh_off, hair, idr=None):
             return {"gmdc": {"head": [0, mesh_off, 5, 0]}, "tex": {}, "gzps": {"g:1": [hair, 0, "", 1]}, "tgi": {},
