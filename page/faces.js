@@ -22,7 +22,7 @@ function renderFacesPanel() {
   // an old link to "Their children" (3D faces' second mode until Part 7): that's Babies now
   if (panel.mode === "kids" && A && B && !A.species && !B.species) return openPanel({kind: "baby", a: A.guid, b: B.guid});
   // (7.76) the Sim's whole household: everyone living in it, the Sim first (pets aren't posed)
-  const family = A && !A.species && A.family_id ? data.sims.filter(x => x.family_id === A.family_id && f3dAble(x)) : [];
+  const family = A && !A.species && A.playable && A.family_id ? data.sims.filter(x => x.family_id === A.family_id && f3dAble(x)) : [];
   const household = panel.hh && family.length > 1 ? [A, ...family.filter(x => x.guid !== A.guid)] : null;
   const people = household || [A, B].filter(Boolean);
   const key = household ? "hh:" + people.map(x => x.guid).join() : [A?.guid || "", B?.guid || ""].join();

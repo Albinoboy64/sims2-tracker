@@ -1586,7 +1586,9 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
             funds = _u32(d, o + 4)
             friends = _u32(d, o + 8)
             count = _u32(d, o + 16)
-            members = [_u32(d, o + 20 + 4 * k) for k in range(min(count, 64))]
+            # (145) every member there's room for in the record: the game's townie pools hold 100 to 200, and a limit of 64
+            # left the rest without a household
+            members = [_u32(d, o + 20 + 4 * k) for k in range(max(0, min(count, (len(d) - o - 20) // 4)))]
             # Instance 0 is a placeholder; 0x7000+ are the game's townie / NPC pools.
             household = 0 < e[2] < 0x7000
             fname, fdesc = family_text(e[2])

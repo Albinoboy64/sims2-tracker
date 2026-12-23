@@ -390,7 +390,7 @@ function babyFactsHtml(a, b) {
   // the game's own birth rules (decoded from its program; see docs/TECHNICAL.md)
   const mum = [a, b].find(x => x.gender === "Female");
   const fam = mum && mum.family_id != null ? famById(mum.family_id) : null;
-  const size = fam ? fam.members.map(g => sims.get(g)).filter(m => m && !m.dead && !m.gone).length : null;   // (pets aren't in the Sims list)
+  const size = fam?.household ? fam.members.map(g => sims.get(g)).filter(m => m && !m.dead && !m.gone).length : null;   // (pets aren't in the Sims list)
   const ch = babyChances(a, b);
   for (const x of [a, b].filter(x => x.expecting)) {
     const dad = x.expecting_by && simsByGuid().get(x.expecting_by);
