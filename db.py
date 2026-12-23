@@ -1987,7 +1987,7 @@ class Store:
                 rows[-1].pop("ages", None)   # only used by Rotation; keeps this reply small
             events = [dict(r) for r in self.conn.execute(
                 "SELECT subject, stamp, field, old, new FROM changes WHERE hood=? AND source='save' "
-                "AND field IN ('new','dead','age','level','partner','funds','gone','best','enemy','love','crush','job') "
+                "AND field IN ('new','dead','age','level','partner','funds','gone','best','enemy','love','crush','job','career') "
                 "ORDER BY stamp", (hood,))]
         return {"rows": rows, "events": events}
 

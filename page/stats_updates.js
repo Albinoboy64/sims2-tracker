@@ -45,9 +45,32 @@ function barList(items, fmt = v => v.toLocaleString(), color = SERIES[0]) {
   return `<div class="bars" style="grid-template-columns:max-content 1fr max-content">` + items.map(([label, v]) =>
     `<span class="lbl">${esc(label)}</span><span class="bar" title="${esc(label)}: ${fmt(v)}"><i style="width:${v / max * 100}%;background:${color}"></i></span><span class="val">${fmt(v)}</span>`).join("") + `</div>`;
 }
+/* Weddings, each once: both of a couple have a "partner" change in the save after it (103). A partner whose surname
+   changed later isn't a wedding. */
+function weddingsOf(events) {
+  const sims = simsByGuid(), bySave = new Map(), out = [];
+  for (const e of events) {
+    if (e.field !== "partner" || !e.new || e.new.includes("(")) continue;
+    if (e.old && !e.old.includes("(") && e.old.split(" ")[0] === e.new.split(" ")[0]) continue;
+    const seen = bySave.get(e.stamp) || bySave.set(e.stamp, []).get(e.stamp), me = sims.get(e.subject);
+    const other = x => { const s = sims.get(x.subject);
+      return (me && x.new === fullName(me)) || (s && e.new === fullName(s)) || (me?.tree?.spouses || []).includes(x.subject); };
+    const i = seen.findIndex(x => x.subject !== e.subject && other(x));
+    if (i >= 0) { seen.splice(i, 1); continue; }   // the other half of one already counted
+    seen.push(e);
+    out.push(e);
+  }
+  return out;
+}
+/* Promotions: a higher level in the same career. A first job, or a new career that starts higher, isn't one (104). */
+function promotionsOf(events) {
+  const moved = new Set(events.filter(e => e.field === "career").map(e => e.subject + "|" + e.stamp));
+  return events.filter(e => e.field === "level" && +e.old > 0 && +e.new > +e.old && !moved.has(e.subject + "|" + e.stamp));
+}
 function stackedWeeks(events) {
-  const cats = [["New Sims", e => e.field === "new"], ["Birthdays", e => e.field === "age"], ["Promotions", e => e.field === "level" && +e.new > +e.old],
-    ["Weddings", e => e.field === "partner" && e.new && !e.new.includes("(")], ["Deaths", e => e.field === "dead" && e.new === "Yes"]];
+  const wed = new Set(weddingsOf(events)), promoted = new Set(promotionsOf(events));
+  const cats = [["New Sims", e => e.field === "new"], ["Birthdays", e => e.field === "age"], ["Promotions", e => promoted.has(e)],
+    ["Weddings", e => wed.has(e)], ["Deaths", e => e.field === "dead" && e.new === "Yes"]];
   const wk = t => { const d = new Date(t * 1000); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime() / 1000; };
   const weeks = new Map();
   for (const e of events) for (let i = 0; i < cats.length; i++) if (cats[i][1](e)) { const k = wk(e.stamp); if (!weeks.has(k)) weeks.set(k, cats.map(() => 0)); weeks.get(k)[i]++; }
@@ -116,8 +139,8 @@ async function openStats(fid) {
   const tiles = [["Households", hh.length, ""], ["Sims in households", living.length, ""], ["Townies & other Sims", data.sims.filter(s => !s.playable && !s.dead && !s.gone && (s.first || s.last)).length, ""],
     ["Pets in households", (data.pets || []).filter(p => p.playable && !p.dead && !p.gone).length, `${(data.pets || []).filter(p => !p.playable && !p.dead && !p.gone).length} for sale, up for adoption or stray`],
     ["Total Family Funds", money(hh.reduce((a, f) => a + (f.funds || 0), 0)), ""],
-    ["Births & new Sims", count(e => e.field === "new"), "since tracking began"], ["Weddings", count(e => e.field === "partner" && e.new && !e.new.includes("(")), "since tracking began"],
-    ["Promotions", count(e => e.field === "level" && +e.new > +e.old), "since tracking began"], ["Deaths", count(e => e.field === "dead" && e.new === "Yes"), "since tracking began"]];
+    ["Births & new Sims", count(e => e.field === "new"), "since tracking began"], ["Weddings", weddingsOf(ev).length, "since tracking began"],
+    ["Promotions", promotionsOf(ev).length, "since tracking began"], ["Deaths", count(e => e.field === "dead" && e.new === "Yes"), "since tracking began"]];
   // household wealth: from logged bank-account changes plus each save's summary
   const fundsPts = new Map();
   const addPt = (id, t, v) => { if (!fundsPts.has(id)) fundsPts.set(id, []); fundsPts.get(id).push([t, +v]); };
