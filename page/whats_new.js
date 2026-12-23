@@ -2,6 +2,14 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.52", ["Scene: a click picks the Sim or piece you can see there, not one whose outline reaches past it, and what you drag stays under the pointer.",
+            "Lot maker: changing between Home and Community lot keeps your plan, or asks first when that size doesn't come in the other kind.",
+            "Faces and Scene: Other outfits shows a different outfit each time. Faces also says when a kind of outfit is the same as their everyday clothes.",
+            "Table: household names stay clear of the first Sim's name as you scroll, and Use the suggested columns turns the other groups off.",
+            "Challenges: the score changes as you tick a box.",
+            "Ctrl+Z brings back a deleted note, and undoes a stroke in Make for the game, wherever the keyboard is.",
+            "A tour of the table closes an open panel first. A moving painting no longer offers a Share that can't work."],
+    []],
   ["8.51", ["A sound or picture between about 1 and 3 MB can be added in Studio again.",
             "A scene you start without opening the last one never takes its place: the last one is kept with your unsaved scenes.",
             "Your theme, columns and saved views are never lost to a new window's starting ones. If two windows had different settings, you can pick.",

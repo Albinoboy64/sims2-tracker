@@ -9,15 +9,7 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything up to 8.51 (23 Dec 2026) is out. Waiting for the next one:
-
-- Scene: a click picks the Sim or piece you can see there, not one whose outline reaches past it, and what you drag stays under the pointer.
-- Lot maker: changing between Home and Community lot keeps your plan, or asks first when that size doesn't come in the other kind.
-- Faces and Scene: Other outfits shows a different outfit each time. Faces also says when a kind of outfit is the same as their everyday clothes.
-- Table: household names stay clear of the first Sim's name as you scroll, and Use the suggested columns turns the other groups off.
-- Challenges: the score changes as you tick a box.
-- Ctrl+Z brings back a deleted note, and undoes a stroke in Make for the game, wherever the keyboard is.
-- A tour of the table closes an open panel first. A moving painting no longer offers a Share that can't work.
+Everything waiting here went out in 8.52 to 8.52 (23 Dec 2026).
 
 ## Tested on the Legacy copy, 22 Dec 2026, fourth and fifth sittings (out in 8.47)
 
