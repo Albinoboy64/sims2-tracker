@@ -9,16 +9,7 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.50 (23 Dec 2026).
-
-- A sound or picture between about 1 and 3 MB can be added in Studio again.
-- A scene you start without opening the last one never takes its place: the last one is kept with your unsaved scenes.
-- Your theme, columns and saved views are never lost to a new window's starting ones. If two windows had different settings, you can pick.
-- If a TS2 Extender change can't all be put back, the tracker names the files and you can leave it as it is, then install again.
-- Buttons that open a Windows file box work again.
-- From a photo of a room works again in Make for the game.
-- New versions are tried out before everyone gets them. To help, tick Try new versions first in Settings, under Updates.
-- Something you've just made can be shared. It used to say it was from before 7.92.
+Everything waiting here went out in 7.84 to 8.51 (23 Dec 2026).
 
 ## Tested on the Legacy copy, 22 Dec 2026, fourth and fifth sittings (out in 8.47)
 

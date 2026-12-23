@@ -2,6 +2,15 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.51", ["A sound or picture between about 1 and 3 MB can be added in Studio again.",
+            "A scene you start without opening the last one never takes its place: the last one is kept with your unsaved scenes.",
+            "Your theme, columns and saved views are never lost to a new window's starting ones. If two windows had different settings, you can pick.",
+            "If a TS2 Extender change can't all be put back, the tracker names the files and you can leave it as it is, then install again.",
+            "Buttons that open a Windows file box work again.",
+            "From a photo of a room works again in Make for the game.",
+            "New versions are tried out before everyone gets them. To help, tick Try new versions first in Settings, under Updates.",
+            "Something you've just made can be shared. It used to say it was from before 7.92."],
+    []],
   ["8.50", ["The table can sort everyone together: All Sims in one list, in a heading's ⋯ menu or under Who's listed. Views remember it.",
             "What's new shows what came since you last updated, with every earlier version behind a button. The page is smaller for it.",
             "Studio's window opens without the tracker's table behind it, and asks the tracker for much less while it's open.",
