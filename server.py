@@ -2285,7 +2285,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not data["friends_max"] or now > data["friends_max"]["n"]:
                         data["friends_max"] = {"n": now, "since": time.time()}
                         data = self._challenge_keep(hood, r["id"], data) or data
-                if data["packs"] is None and any(i["opts"].get("per_pack") for i in data["items"]):
+                if any(i["opts"].get("per_pack") for i in data["items"]):   # (found even with a number typed: the page shows it)
                     packs = self._pack_count() if packs is None else packs
                 ctx.packs = data["packs"] if data["packs"] is not None else (packs or 0)
                 if data["ended"] is not None and data["frozen"] is None:   # finished: its awards are kept as they were
@@ -2297,7 +2297,7 @@ class Handler(BaseHTTPRequestHandler):
                 data, sc = None, None
             out.append({"id": r["id"], "fam_id": r["fam_id"], "family": names.get(r["fam_id"], ""), "ended": r["ended"],
                         "created": r["created"], "data": data, "score": sc})
-        return {"challenges": out, "presets": challenges.PRESET_NAMES, "rules_url": challenges.RULES_URL,
+        return {"challenges": out, "packs_found": packs, "presets": challenges.PRESET_NAMES, "rules_url": challenges.RULES_URL,
                 "kinds": {k: {"label": v["label"], "auto": v["auto"], "opts": v["opts"]} for k, v in challenges.KINDS.items()}}
 
     def _challenge_keep(self, hood, cid, data):
@@ -2333,7 +2333,7 @@ class Handler(BaseHTTPRequestHandler):
                 return 409, {"error": "This household already has a challenge running. End it first."}
             return 200, self._challenges(hood)
         cid = body.get("id")
-        if action not in ("save", "end", "delete") or not isinstance(cid, str):
+        if action not in ("save", "end", "resume", "delete") or not isinstance(cid, str):
             return 400, {"error": "bad request"}
         r = rows.get(cid)
         if not r:
@@ -2348,6 +2348,13 @@ class Handler(BaseHTTPRequestHandler):
             self.store.delete_challenge(hood, cid)
         elif action == "end":
             self.store.end_challenge(hood, cid, time.time())
+        elif action == "resume":
+            try:
+                why = self.store.resume_challenge(hood, cid)
+            except ValueError as e:
+                why = str(e)
+            if why:
+                return 409, {"error": why}
         else:
             try:
                 data = challenges.validate(body.get("data"))
@@ -2355,11 +2362,19 @@ class Handler(BaseHTTPRequestHandler):
                 return 400, {"error": str(e)}
             if data["fam"] != r["fam_id"]:
                 return 400, {"error": "A challenge stays with its household."}
+            try:
+                was = json.loads(r["data"]).get("founder")
+            except (ValueError, AttributeError):
+                was = None
+            if data["founder"] not in (None, was) and data["founder"] not in self._challenge_ctx(hood).sims:
+                return 400, {"error": "The founder isn't a Sim in this neighbourhood."}
 
             def change(cur, ended):
                 """The page's edit onto the challenge as stored now (one step, Part 9): its end, frozen result and
                 goals met stay the server's (the page's copy can be older than a save that met one)."""
                 new = dict(data, ended=ended, frozen=(cur or {}).get("frozen") if ended is not None else None)
+                if ended is not None and cur:   # (228) a finished challenge's rules stay as they were: Carry on opens them again
+                    new.update({k: cur.get(k) for k in ("items", "founder", "packs", "preset")})
                 ids = {i["id"] for i in new["items"]}
                 new["met"] = {k: v for k, v in ((cur or {}).get("met") or {}).items() if k in ids}
                 kept = (cur or {}).get("friends_max")   # never lower the most family friends seen

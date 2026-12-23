@@ -774,6 +774,11 @@ def wants_friends_max(c):
     return c.get("ended") is None and any(i["kind"] == "family_friends" and i["opts"].get("highest") for i in c["items"])
 
 
+def last_generation(c):
+    """The generation a challenge counts to, by its Generations items (10 in the Legacy rules)."""
+    return max((i["opts"].get("last") or 10 for i in c["items"] if i["kind"] == "generations" and i["on"]), default=10)
+
+
 class _Run:
     """One scoring pass: the challenge, who lived there when, and the family tree."""
     def __init__(self, ctx, c):
@@ -939,7 +944,11 @@ class _Run:
         kids = [(n, g) for g, (role, n) in self.roles.items() if role != "Spouse"]
         if len(kids) < 2:
             return []
-        last = max(n for n, _ in kids)
+        # (111) only once there is a last one: the generation the challenge counts to (10), or the youngest when it's
+        # finished. Until then the youngest so far earned it, and lost it at the next birth.
+        last = min(max(n for n, _ in kids), last_generation(self.c))
+        if last < last_generation(self.c) and self.c["ended"] is None:
+            return []
         gen = sorted(g for n, g in kids if n == last)
         for i, a in enumerate(gen):
             for b in gen[i + 1:]:

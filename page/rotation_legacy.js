@@ -597,11 +597,14 @@ function renderChallengePanel() {
   $("#dActions").innerHTML = `<button class="btn small" data-chal-list title="Every challenge in this neighbourhood">‹ Back</button>`
     + (rules ? `<a class="btn small" href="${esc(rules)}" target="_blank" rel="noopener noreferrer">The official rules</a>` : "")
     + `<details class="menu sim-more"><summary class="btn small" aria-label="More for this challenge" title="More">⋯</summary><div class="menu-panel">`
-    + (c.ended ? "" : `<button type="button" class="menu-item" data-chal-end>Finish challenge<small>Its score stays here, and the household can start another</small></button>`)
+    + (c.ended ? `<button type="button" class="menu-item" data-chal-resume>Carry on with it<small>Scored from your saves again, from when it started</small></button>` : `<button type="button" class="menu-item" data-chal-end>Finish challenge<small>Its score stays here, and the household can start another</small></button>`)
     + `<button type="button" class="menu-item danger" data-chal-delete>Delete<small>The challenge, your counts and ticks go</small></button></div></details>`;
   setTabs([["score", "Score"], ["edit", "Edit items"]]);
   const body = $("#dBody");
-  if (panel.tab === "edit") { body.innerHTML = chalEditHtml(c); return; }
+  if (panel.tab === "edit") {
+    body.innerHTML = c.ended ? `<p>This challenge is finished, so its items stay as they were.</p><p><button class="btn small" type="button" data-chal-resume>Carry on with it</button></p>` : chalEditHtml(c);
+    return;
+  }
   if (!s) { body.innerHTML = `<p class="hint">This challenge couldn't be scored. Try Edit items, or start it again.</p>`; return; }
   let html = `<div class="banner good chal-total">🏆 <div><b style="font-size:18px">${s.percent != null ? chalNum(s.percent) + "%" : chalNum(s.total) + " points"}</b>`
     + (s.max != null ? ` · ${chalNum(s.total)} of ${chalNum(s.max)} points` : "") + `</div></div>`
@@ -622,7 +625,7 @@ function renderChallengePanel() {
   body.innerHTML = html;
 }
 function chalItemHtml(it, x, d) {
-  const pts = x.mode === "goal" ? (it.done ? `✓ ${chalNum(it.score)}` : `goal: ${chalNum(x.points)}`) : chalNum(it.score);
+  const pts = x.mode === "goal" ? (it.done ? `✓ ${chalNum(it.score)}` : `worth ${chalNum(x.points)}`) : chalNum(it.score);
   let ctl = "", note = "";
   if (it.kind === "manual_count" || it.kind === "game_event") ctl = `<span class="chal-count"><button class="btn small" data-chal-count="${it.id}" data-d="-1" aria-label="One less: ${esc(it.label)}"${(d.manual[it.id] || 0) > 0 ? "" : " disabled"}>−</button> <b>${chalNum(d.manual[it.id] || 0)}</b> <button class="btn small" data-chal-count="${it.id}" data-d="1" aria-label="One more: ${esc(it.label)}">+</button></span>`;
   if (it.kind === "manual_check") ctl = `<label><input type="checkbox" data-chal-tick="${it.id}" ${d.checks[it.id] ? "checked" : ""}> done</label>`;
@@ -635,7 +638,8 @@ function chalItemHtml(it, x, d) {
   }
   if (it.kind === "manual_count" && /kaching|motherlode/i.test(it.label)) note = `<small class="hint">The tracker can't see money change while you play (only at a save), so you keep this count.</small>`;
   const aws = it.auto ? (it.awards.length ? `<details><summary>${counted} ${from}${mine ? ", and your count" : ""}</summary><ul class="chal-awards">${it.awards.map(a => chalAwardHtml(a, d)).join("")}</ul></details>` : `<small class="hint">Nothing ${game ? "seen in the game" : "in your saves"} yet</small>`) : "";
-  const src = it.kind === "manual_count" || it.kind === "manual_check" ? "You count" : game ? (mine ? "Seen in the game · your count" : "Seen in the game") : "From your saves";
+  if (it.kind === "twins_final_gen" && !it.awards.length) note = `<small class="hint">Counted once generation ${Math.max(0, ...d.items.filter(i => i.kind === "generations" && i.on).map(i => i.opts.last || 10)) || 10} is born, or when you finish the challenge.</small>`;
+  const src = it.kind === "manual_count" ? "You count" : it.kind === "manual_check" ? "You tick" : game ? (mine ? "Seen in the game · your count" : "Seen in the game") : "From your saves";
   return `<div class="chal-item${x.on === false ? " off" : ""}"><div class="chal-row"><span>${esc(it.label)}${x.on === false ? " (switched off)" : ""} <span class="chal-src">${src}</span></span>${ctl}<b class="chal-pts">${pts}</b></div>${note}${aws}</div>`;
 }
 function chalAwardHtml(a, d) {
@@ -670,6 +674,8 @@ function chalEditHtml(c) {
     return `<label>${nm} <input data-o="${name}" value="${esc(v ?? "")}"></label>`;
   };
   return `<p class="hint">Change the points (a minus number takes points off), make an item a goal (its points once, when it happens), cap it, or switch it off. Changes save by themselves. <span id="chalSaved" class="chal-saved" role="status">${Date.now() - (panel.chalSavedAt || 0) < 4000 ? "Saved" : ""}</span></p>`
+    + `<p class="chal-set"><label>Founder ${chalFounderPick("chalFounderSet", c.fam_id, d.founder)}</label>`
+    + (d.items.some(i => i.opts?.per_pack) ? ` <label>Expansion packs <input id="chalPacks" type="number" min="0" max="50" step="1" style="width:64px" value="${d.packs ?? ""}" placeholder="${chal.packs_found ?? 0}"></label> <span class="hint">The money score uses them. The tracker found ${chal.packs_found ?? 0} in your game; leave the box empty to use that.</span>` : "") + `</p>`
     + `<div class="chal-edit chal-edit-head" aria-hidden="true"><span class="h-name">Name</span><span class="h-mode">Counts as</span><span class="h-num">Points</span><span class="h-num">Cap</span>${adv ? `<span class="h-cat">Category</span>` : ""}<span>On</span><span class="h-x"></span></div>`
     + d.items.map(it => `<div class="chal-edit" data-item="${it.id}"><input data-f="label" maxlength="80" value="${esc(it.label)}" aria-label="Item name">`
       + `<select data-f="mode" aria-label="Points or goal: ${esc(it.label)}"><option value="points"${it.mode === "points" ? " selected" : ""}>points each</option><option value="goal"${it.mode === "goal" ? " selected" : ""}>a goal</option></select>`
@@ -695,6 +701,12 @@ function renderChallengeList() {
     + (homes.length ? `<h3 class="sec">Start one</h3><div class="chips">${homes.map(f => `<button class="btn small" data-chal-start="${f.id}">🏆 ${esc(f.name)}</button>`).join("")}</div>` : "")
     + (ended.length ? `<h3 class="sec">Finished</h3>` + ended.map(row).join("") : "");
 }
+/* The Sim a challenge's generations count from: anyone in the household, those who died included, or the one it has. */
+function chalFounderPick(id, famId, chosen) {
+  const sims = simsByGuid(), list = (famById(famId)?.members || []).map(g => sims.get(g)).filter(x => x && !x.species);
+  if (chosen && sims.has(chosen) && !list.some(x => x.guid === chosen)) list.unshift(sims.get(chosen));
+  return `<select id="${id}"><option value="">No founder</option>${list.map(x => `<option value="${x.guid}"${x.guid === chosen ? " selected" : ""}>${esc(fullName(x))}${x.dead ? " (died)" : ""}</option>`).join("")}</select>`;
+}
 function renderChallengeStart() {
   const f = famById(panel.start);
   if (!f) return closePanel(true);
@@ -703,13 +715,12 @@ function renderChallengeStart() {
   const lf = data.prefs?.legacy_founder;
   const pick = f.members.includes(lf) ? lf
     : (members.slice().sort((a, b) => AGE_ORDER_JS.indexOf(b.age) - AGE_ORDER_JS.indexOf(a.age))[0] || {}).guid;
-  const everyone = f.members.map(g => sims.get(g)).filter(x => x && !x.species);
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("trophy")}</span><div class="d-title"><h2 id="dName">A challenge for the ${esc(f.name)} household</h2><p>Scored from your saves, counting from the family's first day</p></div>` + closeBtn;
   $("#dActions").innerHTML = panel.fromList ? `<button class="btn small" data-chal-list title="Every challenge in this neighbourhood">‹ Back</button>` : ""; setTabs([]);
   const presets = chal?.presets || {custom: "Custom challenge", core: "Legacy Challenge (Core)", advanced: "Advanced Legacy Challenge"};
   $("#dBody").innerHTML = `<p><label>Which challenge <select id="chalPreset">${Object.entries(presets).map(([k, v]) => `<option value="${k}"${k === "core" ? " selected" : ""}>${esc(v)}</option>`).join("")}</select></label></p>`
-    + `<p><label>Founder <select id="chalFounder"><option value="">No founder</option>${everyone.map(x => `<option value="${x.guid}"${x.guid === pick ? " selected" : ""}>${esc(fullName(x))}${x.dead ? " (died)" : ""}</option>`).join("")}</select></label></p>`
-    + `<p class="hint">The Legacy presets bring every rule from the official pages; you can change any of them afterwards. A Custom challenge starts empty for your own rules. Generations count from the founder.</p>`
+    + `<p><label>Founder ${chalFounderPick("chalFounder", f.id, pick)}</label></p>`
+    + `<p class="hint">The Legacy presets bring every rule from the official pages; you can change any of them afterwards. A Custom challenge starts empty for your own rules. Generations count from the founder; you can change who that is later, in Edit items.</p>`
     + `<p class="hint">For one Sim's goal, open their page: Goals is at the top.</p>`
     + `<p><button class="btn primary" data-chal-go>🏆 Start</button></p>`;
 }
@@ -733,7 +744,7 @@ $("#drawer").addEventListener("click", async e => {
     if (!await chalPost({action: "create", fam, preset, founder}, "start the challenge")) { go.disabled = false; return; }
     if (founder && preset !== "custom" && !data.prefs?.legacy_founder) setPref("legacy_founder", founder).catch(() => {});
     const c = challengeFor(fam);
-    return c ? openPanel({kind: "challenge", id: c.id, tab: "score"}) : openPanel({kind: "challenge"});
+    return openInstead(c ? {kind: "challenge", id: c.id, tab: "score"} : {kind: "challenge"}, p => p.kind === "challenge" && p.start != null);
   }
   const c = panel.id ? chalList().find(x => x.id === panel.id) : null;
   if (!c || !c.data) return;
@@ -742,10 +753,11 @@ $("#drawer").addEventListener("click", async e => {
     const want = `[data-chal-count="${CSS.escape(cnt.dataset.chalCount)}"][data-d="${cnt.dataset.d}"]`;
     return chalSave(c, d => { const k = cnt.dataset.chalCount; d.manual[k] = Math.max(0, (d.manual[k] || 0) + +cnt.dataset.d); if (!d.manual[k]) delete d.manual[k]; }).then(() => refocus(want, `[data-chal-count="${CSS.escape(cnt.dataset.chalCount)}"]:not([disabled])`));   // (8.35) never below 0
   }
-  if (t.closest("[data-chal-end]")) return (await sure("Finish this challenge?", "Its score stays here, and the household can start another.", "Finish challenge")) && chalPost({action: "end", id: c.id}, "finish the challenge");
+  if (t.closest("[data-chal-end]")) return (await sure("Finish this challenge?", "Its score stays as it is now, and the household can start another. You can carry on with this one later, unless they have.", "Finish challenge")) && chalPost({action: "end", id: c.id}, "finish the challenge");
+  if (t.closest("[data-chal-resume]")) return chalPost({action: "resume", id: c.id}, "carry on with the challenge");
   if (t.closest("[data-chal-delete]")) {
     if (!await sure("Delete this challenge?", "Your counts and ticks go too. This can't be undone.", "Delete challenge", true)) return;
-    if (await chalPost({action: "delete", id: c.id}, "delete the challenge")) openPanel({kind: "challenge"});
+    if (await chalPost({action: "delete", id: c.id}, "delete the challenge")) openInstead({kind: "challenge"}, p => p.kind === "challenge" && (p.id === c.id || p.start != null));
     return;
   }
   const del = t.closest("[data-chal-del]");
@@ -808,6 +820,15 @@ $("#drawer").addEventListener("change", e => {
   if (t.dataset.chalConfirm) return chalSave(c, d => { d.confirm = d.confirm.filter(x => x !== t.dataset.chalConfirm); if (t.checked) d.confirm.push(t.dataset.chalConfirm); });
   if (t.dataset.chalTick) return chalSave(c, d => { if (t.checked) d.checks[t.dataset.chalTick] = true; else delete d.checks[t.dataset.chalTick]; });
   if (t.dataset.chalMini) return chalSave(c, d => { const m = d.mini.find(x => x.id === t.dataset.chalMini); if (m) m.kept = t.checked; });
+  if (t.id === "chalFounderSet") {   // the Legacy tree follows, if it showed the one this challenge had
+    const was = c.data.founder, now = t.value || null;
+    return chalSave(c, d => { d.founder = now; }).then(ok => { if (ok && now && was && data.prefs?.legacy_founder === was) setPref("legacy_founder", now).catch(() => {}); });
+  }
+  if (t.id === "chalPacks") {
+    const v = t.value === "" || !Number.isFinite(+t.value) ? null : Math.min(50, Math.max(0, Math.round(+t.value)));
+    t.value = v ?? "";
+    return chalSave(c, d => { d.packs = v; });
+  }
   const row = t.closest("[data-item]");
   if (!row) return;
   if (!chalInRange(c, row, t)) return;

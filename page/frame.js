@@ -337,6 +337,15 @@ function goBack() {
   navShow();
   return true;
 }
+/* Opens a panel in place of one that's gone (a deleted challenge, the page one was started from): Back never leads
+   there, nor to the panel itself (227). gone(panel) says which. */
+function openInstead(p, gone) {
+  navStack = navStack.filter(x => !(x.panel && gone(x.panel)));
+  navBack = true;
+  try { openPanel(p); } finally { navBack = false; }
+  while (navSame(navHere(), navStack[navStack.length - 1])) navStack.pop();
+  navShow();
+}
 function closeAllViews() { closeMap(); closeTree(); closeStats(); closeCc(); }
 function openViewAgain(v) {
   if (v.view === "map") openMap();

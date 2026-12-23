@@ -519,12 +519,20 @@ sent anywhere.
   Live link trims its old records or the household moves house.
 - **Finish challenge** keeps the score as it was that day: later play doesn't
   change it. You can still untick or confirm points, and change the counts you
-  keep by hand. Challenges finished before 7.00 are kept from the first time
-  you open them after updating, leaving out anything dated after they ended.
+  keep by hand; its items and founder stay as they were. **Carry on with it**
+  (⋯) opens it again, scored from your saves from its first day, unless the
+  household has started another. Challenges finished before 7.00 are kept from
+  the first time you open them after updating, leaving out anything dated after
+  they ended.
 - **You keep track** of what neither the saves nor the game show (Kaching and
   Motherlode, since the tracker can't see money change while you play; ghost
   colours…) with − and + or a tick. **Edit items** changes the
-  points, makes an item a goal, caps it, switches it off or adds your own.
+  points, makes an item a goal, caps it, switches it off or adds your own. It
+  also changes the founder the generations count from, and the number of
+  expansion packs the money score uses (the tracker counts yours by itself).
+- The bonus for twins in the last generation counts once there is a last one:
+  the generation the challenge runs to (the 10th in the official rules), or the
+  youngest when you finish it.
 - The presets are your own copies of the official rules (linked from the
   challenge), so change them as you like. Advanced Legacy shows its
   categories out of 10, the Overflow and the final percentage, with your own

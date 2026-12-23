@@ -1337,6 +1337,24 @@ class Store:
             data["ended"] = now
             self.conn.execute("UPDATE challenges SET ended=?, data=? WHERE hood=? AND id=?", (now, json.dumps(data), hood, cid))
 
+    def resume_challenge(self, hood, cid):
+        """Carry on with a finished challenge (228): it's scored from the saves again, and takes the household's goals back
+        in. Why it can't, or None."""
+        with self.lock, self.conn:
+            r = self.conn.execute("SELECT fam_id, ended, data FROM challenges WHERE hood=? AND id=?", (hood, cid)).fetchone()
+            if not r or r["ended"] is None:
+                return None
+            data = dict(json.loads(r["data"]), ended=None, frozen=None)
+            now = self.conn.execute("SELECT id, data FROM challenges WHERE hood=? AND fam_id=? AND ended IS NULL", (hood, r["fam_id"])).fetchone()
+            if now:
+                holder = json.loads(now["data"])
+                if holder.get("preset") != _chal.GOALS:
+                    return "This household has started another challenge. Finish that one first."
+                data = _chal.take_goals(data, holder)
+                self.conn.execute("DELETE FROM challenges WHERE hood=? AND id=?", (hood, now["id"]))
+            self.conn.execute("UPDATE challenges SET ended=NULL, data=? WHERE hood=? AND id=?", (json.dumps(_chal.validate(data)), hood, cid))
+        return None
+
     def _goals_holders(self):
         """8.37 (interface item 16): before, a Sim's first goal started a Custom challenge for their household. Each
         one that holds nothing but goals becomes a goals holder, so the household can start a real challenge (which
@@ -1389,6 +1407,12 @@ class Store:
                 data["items"] = [i for i in data["items"] if i.get("id") != item]
                 data.get("met", {}).pop(item, None)
             elif old:
+                was, now = (old.get("opts") or {}).get("rule"), self.conn.execute("SELECT data FROM sims WHERE hood=? AND guid=?", (hood, guid)).fetchone()
+                try:   # (108) raised past where they are: to go again. One that's still met keeps the day it came true
+                    if was != _chal._rule(rule, "A goal") and not (now and rule_met(rule, json.loads(now["data"]))):
+                        data.get("met", {}).pop(item, None)
+                except ValueError as e:
+                    return str(e)
                 old["label"], old["opts"] = title, {"sim": guid, "rule": rule}
                 if rule.get("kind") == "manual" and not rule.get("done"):
                     data.get("met", {}).pop(item, None)
@@ -1407,12 +1431,6 @@ class Store:
         return None
 
     def _migrate_goals(self):
-                was, now = (old.get("opts") or {}).get("rule"), self.conn.execute("SELECT data FROM sims WHERE hood=? AND guid=?", (hood, guid)).fetchone()
-                try:   # (108) raised past where they are: to go again. One that's still met keeps the day it came true
-                    if was != _chal._rule(rule, "A goal") and not (now and rule_met(rule, json.loads(now["data"]))):
-                        data.get("met", {}).pop(item, None)
-                except ValueError as e:
-                    return str(e)
         """v6.85: each custom goal becomes a goal item in its Sim's household's challenge (a Custom challenge is started
         if none is running), keeping its words, rule and the time it came true. A Sim with no household gets the goal
         as a note instead. Runs once; the old goals table stays, unread, so the previous version still has it."""
