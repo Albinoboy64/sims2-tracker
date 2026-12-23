@@ -1876,6 +1876,7 @@
         document.activeElement?.blur?.();
         const line = [...document.querySelectorAll("#dBody .fact")].find(x => x.textContent.trim()), r = document.createRange();
         r.selectNodeContents(line); sel.removeAllRanges(); sel.addRange(r);
+        await until(() => sel.toString().trim(), "the text to be selected");   // (nothing while the panel is still opening)
         const text = sel.toString();
         await refresh(true);
         ok(document.contains(line), "the same line is still on the page");
