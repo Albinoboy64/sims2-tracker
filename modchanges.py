@@ -29,6 +29,7 @@ import notices
 import safefile
 
 ROOT_NAME = "Custom Content Changes"
+UNDONE_NOTES, UNDONE_KEPT, UNDONE_MOST = "undone.json", 30 * 86400, 50   # (243) what was undone, for Tracker's changes
 
 
 def sha256(path):
@@ -201,7 +202,8 @@ class Changes:
     def undone_sets(self, inst, since=0):
         """(Phase 3.1) The states of this game's change sets undone since then and kept on disk (folders renamed
         " (undone)": a set the Recycle Bin took isn't there to read), each with "undone_at" (its folder's date)."""
-        out = []
+        out = [dict(x) for x in self._undone_notes(inst) if x["undone_at"] >= since]   # (243: the bin took most sets)
+        noted = {x.get("made") for x in out if not x.get("part")}
         try:
             found = [e for e in os.scandir(self._game_dir(inst)) if e.is_dir() and e.name.endswith(" (undone)")]
         except OSError:
@@ -214,9 +216,30 @@ class Changes:
                 st = self._state(e.path)
             except (OSError, ValueError):
                 continue
-            if isinstance(st, dict):
+            if isinstance(st, dict) and st.get("made") not in noted:
                 out.append(dict(st, undone_at=at))
         return out
+
+    def _undone_notes(self, inst):
+        try:
+            with open(os.path.join(self._game_dir(inst), UNDONE_NOTES), encoding="utf-8") as f:
+                got = json.load(f)
+        except (OSError, ValueError):
+            return []
+        return [x for x in got if isinstance(x, dict) and isinstance(x.get("undone_at"), (int, float)) and isinstance(x.get("actions"), list)] if isinstance(got, list) else []
+
+    def _note_undone(self, inst, made, actions, part=False):
+        """(243) Keep what was undone (names only) for Tracker's changes: the set's own record goes to the Recycle Bin."""
+        if not actions:
+            return
+        now = time.time()
+        kept = [x for x in self._undone_notes(inst) if now - x["undone_at"] <= UNDONE_KEPT][-(UNDONE_MOST - 1):]
+        kept.append({"made": made, "undone_at": now, "actions": [{k: a[k] for k in ("kind", "rel", "new", "reason", "at") if k in a} for a in actions],
+                     **({"part": True} if part else {})})
+        try:
+            safefile.write_json(os.path.join(self._game_dir(inst), UNDONE_NOTES), kept)
+        except OSError:   # a line in a list: never the reason an Undo fails
+            pass
 
     # ---------- changes
     def _start(self, inst, downloads, progress=None, stop=None):
@@ -363,18 +386,18 @@ class Changes:
             return rel
 
     @_tells
-    def take_back(self, inst, since):
+    def take_back(self, inst, since, note=True):
         """(Phase 7 item 9) Take back the open set's steps from number `since` on, newest first: an update with
         several files that couldn't all go in leaves none of them, and the files they replaced back where they were.
         (8.37, item 20) Also a message's Undo, which takes back only its own steps, renames included.
-        A file changed since is left as it is (and its step kept, so Undo still sees it). Returns how many were taken
-        back."""
+        A file changed since is left as it is (and its step kept, so Undo still sees it). With no step left the set
+        closes, as Undo closes it (241). `note`: list it in Tracker's changes as undone. Returns how many were taken back."""
         with self.lock:
             folder = self._open_dir(inst)
             if not folder:
                 return 0
             state = self._state(folder)
-            downloads, back = state["downloads"], 0
+            downloads, back, taken = state["downloads"], 0, []
             while len(state["actions"]) > max(0, since):
                 n = len(state["actions"]) - 1
                 entry = state["actions"][n]
@@ -396,9 +419,16 @@ class Changes:
                     _move_checked(now, target)
                 else:
                     break
-                state["actions"].pop()
+                taken.insert(0, state["actions"].pop())
                 self._save(folder, state)
                 back += 1
+            if note and taken:
+                self._note_undone(inst, taken[0].get("at") or state.get("made"), taken, part=True)
+            if back and not state["actions"]:
+                try:
+                    self._drop(folder, state)
+                except ValueError:   # its folder is open in a window: everything is back, and the page shows no empty set
+                    pass
             return back
 
     @_tells
@@ -429,12 +459,23 @@ class Changes:
             self._save(folder, state)
             return new_rel
 
+    def _drop(self, folder, state):
+        """A set with everything back closes: its folder to the Recycle Bin, or kept as " (undone)" if that can't be.
+        Returns True if the bin took it."""
+        import hoodversions
+        try:
+            hoodversions.recycle(folder)
+            return True
+        except ValueError:   # in use, or no Recycle Bin: every file is back, so the set closes anyway (audit P9)
+            self._close_undone(folder, state)
+            return False
+
     @_tells
-    def undo(self, inst, progress=None):
+    def undo(self, inst, progress=None, note=True):
         """Put back everything the open set moved, then compare Downloads with its record.
         Returns {"restored": n, "differences": [...]} and closes the set (its folder goes to the Recycle Bin).
-        `progress(fraction, text)`. There's no Stop: halfway, Downloads would be neither as it was nor as it is."""
-        import hoodversions
+        `progress(fraction, text)`. There's no Stop: halfway, Downloads would be neither as it was nor as it is.
+        `note`: list it in Tracker's changes as undone (not a round of finding the troublemaker)."""
         with self.lock:
             folder = self._open_dir(inst)
             if not folder:
@@ -486,13 +527,11 @@ class Changes:
             if os.path.isdir(os.path.join(folder, "replaced on undo")):
                 diffs.append("Files that were in the way are kept in " + os.path.join(folder + " (undone)", "replaced on undo"))
                 self._close_undone(folder, state)
-            else:
-                try:
-                    hoodversions.recycle(folder)
-                except ValueError:   # in use, or no Recycle Bin: every file is back, so the set closes anyway (audit P9)
-                    self._close_undone(folder, state)
-                    diffs.append("The change set's folder couldn't go to the Recycle Bin, so it's kept in "
-                                 + folder + " (undone). You can delete it yourself.")
+            elif not self._drop(folder, state):
+                diffs.append("The change set's folder couldn't go to the Recycle Bin, so it's kept in "
+                             + folder + " (undone). You can delete it yourself.")
+            if note:
+                self._note_undone(inst, state.get("made"), state["actions"])
             return {"restored": restored, "differences": diffs}
 
     def _close_undone(self, folder, state):

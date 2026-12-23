@@ -397,6 +397,22 @@ class ModsRouteTests(TempCase):
         code, r = self.req("POST", "/api/mods", {"instance": self.inst, "action": "take_back", "since": 0, "upto": 1})
         self.assertEqual((code, r["taken"]), (200, 1))
         self.assertTrue(os.path.exists(os.path.join(self.dl, "hack.package")))
+        self.assertIsNone(r["open"], "(241) with every step taken back the set closes")
+
+    def test_undone_work_stays_in_the_list_of_changes(self):
+        """(243) The Recycle Bin takes an undone set, so Tracker's changes said nothing had happened."""
+        def listed():
+            code, r = self.req("GET", f"/api/gamechanges?instance={self.inst}")
+            self.assertEqual(code, 200)
+            return [(e["what"], e["detail"]) for e in r["changes"] if e["source"] == "downloads" and e["undone"]]
+        self.assertEqual(listed(), [])
+        self.req("POST", "/api/mods", {"instance": self.inst, "action": "aside", "files": ["hack.package"]})
+        self.req("POST", "/api/mods", {"instance": self.inst, "action": "undo"})
+        self.assertEqual(listed(), [("Downloads: set aside hack.package", "A change set, undone")])
+        self.req("POST", "/api/mods", {"instance": self.inst, "action": "load_last", "file": "worn hair.package", "others": ["hack.package"]})
+        self.req("POST", "/api/mods", {"instance": self.inst, "action": "take_back", "since": 0, "upto": 1})
+        self.assertEqual(sorted(listed()), [("Downloads: renamed worn hair.package", "Undone from its message"),
+                                            ("Downloads: set aside hack.package", "A change set, undone")])
 
     def test_load_last_through_the_server(self):
         code, r = self.req("POST", "/api/mods", {"instance": self.inst, "action": "load_last", "file": "hack.package", "others": ["worn hair.package"]})

@@ -867,7 +867,7 @@
 
     await check("v6.84: 'did everything work?' is a notice, not a pop-up, and peek cards show in windows", async () => {
       const realFetch = window.fetch, sent = [];
-      const pending = {pending: [{instance: "x", game: "Game", open: {made: 1700000000, actions: [{}, {}]}}]};
+      const pending = {pending: [{instance: "x", game: "Game", open: {made: 1700000000, actions: [{kind: "aside", rel: "a.package"}, {kind: "aside", rel: "b.package"}]}}]};
       window.fetch = async (url, opts) => {
         if (/\/api\/mods\/pending/.test(url)) return new Response(JSON.stringify(pending), {status: 200});
         if (/\/api\/mods$/.test(url)) { sent.push(JSON.parse(opts.body)); pending.pending = []; return new Response(JSON.stringify({kept: 0}), {status: 200}); }

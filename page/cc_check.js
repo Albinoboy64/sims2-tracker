@@ -556,17 +556,20 @@ async function ccShrink(file) {
 }
 /* The open change set, at the top of the report: what was set aside, Undo, and "It works". */
 let ccMods = null;
+/* (242) What a set with nothing set aside keeps, by its kinds of change. */
+const ccKept = (added, ren) => added && ren ? "the changes" : added ? `the new file${added === 1 ? "" : "s"}` : `the new name${ren === 1 ? "" : "s"}`;
 function ccModsHtml() {
   const o = ccMods?.open;
-  if (!o || ccMods.searching) return "";   // (a round of finding the troublemaker has its own box)
+  if (!o || !o.actions.length || ccMods.searching) return "";   // (241) every step taken back: nothing to say   // (a round of finding the troublemaker has its own box)
   const n = o.actions.filter(a => a.kind === "aside").length, added = o.actions.filter(a => a.kind === "install").length,
     ren = o.actions.filter(a => a.kind === "rename").length;
   const did = [ren ? `set ${ren} file${ren === 1 ? "" : "s"} to load last` : "", added ? `installed ${added} file${added === 1 ? "" : "s"}` : "",
     n ? `set aside ${n} file${n === 1 ? "" : "s"}` : ""].filter(Boolean);
-  return `<div class="banner cc-changes" role="status">${ic("info")} <div><b>You ${did.length > 1 ? did.slice(0, -1).join(", ") + " and " + did.at(-1) : did[0] || "changed nothing yet"} on ${esc(when(o.made))}.</b> `
-    + (n ? `${n === 1 ? "The file set aside is" : "Files set aside are"} kept in <code>${esc(o.folder)}</code>, so nothing is lost.` : "Undo puts every name back.")
-    + ` ${ccMods.played ? (n || added ? "You've played since: if everything looked right, empty the set-aside folder." : "You've played since: if everything looked right, keep the new names.") : "Play a little to check everything looks right, then come back here (the tracker asks when the game closes)."}`
-    + `<div class="cc-change-btns"><button class="btn small" data-cc-undo>Undo: put everything back</button><button class="btn small primary" data-cc-works>${n || added ? "Everything works: empty the set-aside folder" : "Everything works: keep the new names"}</button></div></div></div>`;
+  return `<div class="banner cc-changes" role="status">${ic("info")} <div><b>You ${did.length > 1 ? did.slice(0, -1).join(", ") + " and " + did.at(-1) : did[0]} on ${esc(when(o.made))}.</b> `
+    + (n ? `${n === 1 ? "The file set aside is" : "Files set aside are"} kept in <code>${esc(o.folder)}</code>, so nothing is lost.`
+      : added ? `Undo takes ${added === 1 ? "the new file" : "the new files"} out again${ren ? " and puts every name back" : ""}.` : "Undo puts every name back.")
+    + ` ${ccMods.played ? `You've played since: if everything looked right, ${n ? "empty the set-aside folder" : `keep ${ccKept(added, ren)}`}.` : "Play a little to check everything looks right, then come back here (the tracker asks when the game closes)."}`
+    + `<div class="cc-change-btns"><button class="btn small" data-cc-undo>Undo: put everything back</button><button class="btn small primary" data-cc-works>Everything works: ${n ? "empty the set-aside folder" : `keep ${ccKept(added, ren)}`}</button></div></div></div>`;
 }
 /* (phase 4c) Find the troublemaker by halves: half the suspects set aside each round through the change set, the
    player plays and says whether the problem still happens; everything goes back at the end or on Stop. */
@@ -663,11 +666,11 @@ async function ccUndo(inst = ccInst, {host, later, open} = {}) {
 async function ccWorks(inst = ccInst, open = null) {
   let o = open || (inst === ccInst && ccOpen() ? ccMods?.open : null);
   if (!o) try { o = (await api(`/api/mods?instance=${inst}`)).open; } catch (e) { return toast(couldnt("clear them", e), true); }
-  const onlyNames = (o?.actions || []).every(a => a.kind === "rename");
-  if (onlyNames) {   // nothing was moved out, so there's nothing to clear: the set just closes, keeping the new names
-    if (!await ask({title: "Keep the new names?", ok: "Keep them", html: "<p>The renamed files stay as they are, and this change can no longer be undone. You can still rename them yourself at any time.</p>"})) return;
-    try { await api("/api/mods", {instance: inst, action: "confirm"}); } catch (e) { return toast(couldnt("keep the new names", e), true); }
-    toast("Kept the new names", false, 6000);
+  const kinds = k => (o?.actions || []).filter(a => a.kind === k).length, kept = ccKept(kinds("install"), kinds("rename"));
+  if (!kinds("aside")) {   // nothing was moved out, so there's nothing to clear: the set just closes, keeping the new names
+    if (!await ask({title: `Keep ${kept}?`, ok: "Keep", html: `<p>Everything stays as it is now, and this can no longer be undone here. You can still ${kinds("install") ? "set files aside" : "rename files yourself"} at any time.</p>`})) return;
+    try { await api("/api/mods", {instance: inst, action: "confirm"}); } catch (e) { return toast(couldnt(`keep ${kept}`, e), true); }
+    toast(`Kept ${kept}`, false, 6000);
     ccRefresh(false);
     return true;
   }
@@ -728,13 +731,13 @@ async function askAfterPlay() {
   modsPending = (!gameOpen && res.pending?.[0]) || null;
   const box = $("#modsAsk");
   if (!modsPending) { box.hidden = true; box.innerHTML = ""; box._asked = ""; return; }
-  const n = modsPending.open.actions.length;
+  const n = modsPending.open.actions.length, of = k => modsPending.open.actions.filter(a => a.kind === k).length;
   const html = modsPending.undoing ? `<span class="ic-slot" data-ic="question_circle" aria-hidden="true"></span><span><b>Putting your custom content back didn't finish.</b> `
     + `The tracker stopped partway${instances.length > 1 ? ` in ${esc(modsPending.game)}` : ""}, so some files may still be set aside.</span>`
     + `<button class="btn small primary" type="button" data-mods-ask="finish">Finish putting them back</button>`
     : `<span class="ic-slot" data-ic="question_circle" aria-hidden="true"></span><span><b>Did everything work in the game?</b> `
     + `You changed ${n} custom content file${n === 1 ? "" : "s"} on ${esc(when(modsPending.open.made))}${instances.length > 1 ? ` in ${esc(modsPending.game)}` : ""}, and you've played since.</span>`
-    + `<button class="btn small primary" type="button" data-mods-ask="yes">${modsPending.open.actions.every(a => a.kind === "rename") ? "Yes, keep the new names" : "Yes, empty the set-aside folder"}</button><button class="btn small" type="button" data-mods-ask="no">No, or not sure…</button>`;
+    + `<button class="btn small primary" type="button" data-mods-ask="yes">${of("aside") ? "Yes, empty the set-aside folder" : `Yes, keep ${ccKept(of("install"), of("rename"))}`}</button><button class="btn small" type="button" data-mods-ask="no">No, or not sure…</button>`;
   if (box._asked !== html) { box.innerHTML = html; box._asked = html; drawIcons(box); }   // drawIcons changes innerHTML (PG6)
   box.hidden = false;
 }

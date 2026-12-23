@@ -2,7 +2,7 @@
 from each part's own record. Nothing here changes anything, and each part keeps its own Undo:
 
 - Downloads (modchanges.Changes): the open change set (set aside, Load last, installs and updates) as one group,
-  undone as a whole; sets undone in the last 30 days, greyed.
+  undone as a whole; sets undone in the last 30 days, greyed (243: from the notes modchanges keeps of each Undo).
 - TS2 Extender (modinstall.Installer): each backup's manifest is one install, with its own Undo.
 - The Live link (bridge.py): it had no record, so its adds and removes are noted here (note_live_link), in the
   tracker's settings. Before the first note, an installed script is listed from the file's own date.
@@ -82,7 +82,7 @@ def _downloads(changes, inst_id, now):
         n = len(state.get("actions") or [])
         if n:
             out.append({"at": state.get("made") or 0, "source": "downloads", "what": _undone_what(state["actions"]),
-                        "detail": "A change set, undone", "undo": None, "undone": state.get("undone_at") or state.get("made")})
+                        "detail": "Undone from its message" if state.get("part") else "A change set, undone", "undo": None, "undone": state.get("undone_at") or state.get("made")})
     return out
 
 

@@ -3452,7 +3452,7 @@ class Handler(BaseHTTPRequestHandler):
                         missed.setdefault(it["page"], set()).add(it["_file"])
                     if mine:
                         try:
-                            self.app.changes.take_back(inst_id, since)
+                            self.app.changes.take_back(inst_id, since, note=False)
                             errors.append(f"Nothing from {it['title']} was put in; the files it would have replaced are as they were.")
                         except (OSError, ValueError) as e:
                             errors.append(f"Part of {it['title']} went in and couldn't be taken out again ({friendly(e, 'take it out')}): Undo takes it out.")
@@ -4119,7 +4119,7 @@ class Handler(BaseHTTPRequestHandler):
                                              "Start again when you're ready.", "halves": None})
         try:
             if ours:   # the last round's half back first (or everything, to stop or once it's over)
-                self.app.changes.undo(inst_id, prog)
+                self.app.changes.undo(inst_id, prog, note=False)
                 state["set"] = None
                 self.store.set_setting(k, state)
             if action == "stop":
