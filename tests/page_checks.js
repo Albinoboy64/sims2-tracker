@@ -3778,6 +3778,27 @@
       } finally { window.api = real; UPD = was; renderUpdBanner(); await closeAll(); qa("#toast .toast-x").forEach(x => x.click()); }
     });
 
+    await check("plan 206: a household's name stays over the Sims' names as the table scrolls, and under the headings", async () => {
+      await closeAll();
+      let box = q("#grid"); while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+      const was = [box.scrollTop, box.scrollLeft], pad = box.style.maxHeight, rows = qa("#grid tr.hh");
+      const hh = rows.find(r => r.nextElementSibling?.querySelector("td.stick"));
+      ok(hh, "a household with a Sim listed");
+      try {
+        box.style.maxHeight = "130px"; box.style.maxWidth = "560px"; box.scrollLeft = 1e4; await sleep(30);   // (sideways too: both names are pinned at the left)
+        const sim = hh.nextElementSibling, name = hh.querySelector(".hh-name") || hh.querySelector(".hh-lead");
+        box.scrollTop += hh.getBoundingClientRect().top - box.getBoundingClientRect().top;
+        await sleep(30);
+        const lap = sim.getBoundingClientRect().top - name.getBoundingClientRect().top;
+        box.scrollTop += lap; await sleep(30);
+        const b = name.getBoundingClientRect(), s = sim.querySelector("td.stick").getBoundingClientRect(), x = b.left + 6, y = b.top + b.height / 2;
+        ok(s.top < y && s.bottom > y && s.left < x && s.right > x, "the Sim's name isn't under the household's: " + JSON.stringify([x, y, s.left, s.right, s.top, s.bottom]));
+        ok(document.elementFromPoint(x, y)?.closest("tr") === hh, "what's on top: " + document.elementFromPoint(x, y)?.closest("tr")?.textContent.slice(0, 40));
+        const h = q("#grid thead th.stick").getBoundingClientRect();
+        for (const X of [h.left + 24, h.right + 20]) ok(document.elementFromPoint(X, h.top + h.height / 2)?.closest("thead"), "the headings are covered");
+      } finally { box.style.maxHeight = pad; box.style.maxWidth = ""; [box.scrollTop, box.scrollLeft] = was; }
+    });
+
     await check("plan 119: an error card's reason keeps its own question mark", async () => {
       const card = why => { const d = document.createElement("div"); d.innerHTML = errorCard("Couldn't list your versions", new Error(why), () => {}); return d.querySelector("p").textContent; };
       eq(card("The tracker isn't answering. Is it still open?"), "The tracker isn't answering. Is it still open?", "a question");

@@ -69,11 +69,11 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: .875rem/1.45 v
 .edge.r { background: linear-gradient(to right, transparent, color-mix(in srgb, var(--ink) 14%, transparent)); }
 .edge.l { left: 0; background: linear-gradient(to left, transparent, color-mix(in srgb, var(--ink) 14%, transparent)); }
 .edge.on { opacity: 1; }
-.morecols { position: absolute; bottom: 22px; z-index: 4; border-radius: 999px; padding: 8px 14px; border: 0; font-weight: 700;
+.morecols { position: absolute; bottom: 22px; z-index: 5; border-radius: 999px; padding: 8px 14px; border: 0; font-weight: 700;
   background: var(--accent); color: var(--accent-ink); box-shadow: var(--shadow); }
 .morecols:hover { background: var(--accent-strong); }
 th.stick, td.stick { position: sticky; left: calc(-1 * var(--padx)); z-index: 1; background: var(--panel); }
-thead th.stick { z-index: 3; }
+thead th.stick { z-index: 4; }
 tbody tr:not(.hh):hover td.stick { background: color-mix(in srgb, var(--accent-soft) 45%, var(--panel)); }
 .wrap.scrolled-x td.stick, .wrap.scrolled-x th.stick { box-shadow: 6px 0 8px -6px color-mix(in srgb, var(--ink) 30%, transparent); }
 .morecols.l { left: 24px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); }
@@ -381,7 +381,7 @@ details.menu > summary::-webkit-details-marker { display: none; }
 .wrap > table { margin-top: 14px; }
 table { border-collapse: separate; border-spacing: 0; width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
 th, td { padding: 7px 9px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; vertical-align: middle; }
-thead th { position: sticky; top: 0; z-index: 2; box-shadow: 0 1px 0 var(--line); background: var(--panel); font-size: 0.75rem; color: var(--muted); font-weight: 700; cursor: help; }
+thead th { position: sticky; top: 0; z-index: 3; box-shadow: 0 1px 0 var(--line); background: var(--panel); font-size: 0.75rem; color: var(--muted); font-weight: 700; cursor: help; }
 thead th:first-child { border-top-left-radius: var(--radius); }
 thead th:last-child { border-top-right-radius: var(--radius); }
 
@@ -1484,7 +1484,7 @@ details.fold[open] > summary { margin-bottom: 8px; }
 :root[data-density="32"] #grid .face { border-width: 1px; }
 tbody tr:not(.hh):hover td { background: color-mix(in srgb, var(--ink) 4%, transparent); }
 #grid td.sk, #grid td.num, #grid th.sk, #grid th.num { text-align: right; }
-#grid tr.hh > * { position: sticky; top: var(--headh, 40px); z-index: 1; height: 40px; padding-block: 0; }
+#grid tr.hh > * { position: sticky; top: var(--headh, 40px); z-index: 2; height: 40px; padding-block: 0; }   /* (plan 206: over the names pinned at the left, under the headings) */
 .hh-name { letter-spacing: .02em; font-variant-caps: small-caps; font-size: .9375rem; }
 :root[data-read-easy] .hh-name { font-variant-caps: normal; }
 .hh-pos { width: 24px; height: 24px; }
