@@ -75,13 +75,13 @@
     return "";
   }
   // the point on a level floor (height z) under the pointer, or null when the view is too flat to tell
-  function planeAt(px, py, z = 0) {
+  function planeAt(px, py, z = 0, steep = 0) {   // (steep: the least the pointer must look down)
     const cv = $("#scCv"), k = S.view?.camera;
     if (!cv || !k || !Number.isFinite(k.tilt) || !S.view.unproject) return null;
     const U = S.view.unproject(px - cv.clientWidth / 2, py - cv.clientHeight / 2, 1, -1);
     const ct = Math.cos(k.tilt), st = Math.sin(k.tilt), F = [ct * Math.sin(k.yaw), ct * Math.cos(k.yaw), -st], T = [k.cx + k.px, k.py, k.cz];
     const den = U[2] - F[2], d = den ? (z - T[2] - k.dist * F[2]) / den : -1;
-    if (!(d > 0) || d > 400 || Math.abs(den) < 0.02) return null;
+    if (!(d > 0) || d > 400 || Math.abs(den) < 0.02 || (steep && den > -steep)) return null;
     const p = [0, 1, 2].map(c => T[c] + d * U[c] + (k.dist - d) * F[c]);
     return p.every(Number.isFinite) ? p : null;
   }
@@ -100,19 +100,21 @@
       S.scene.sims.forEach((s, i) => { if (s.seat?.item === k) seatPlace(i); });
     }
   }
-  // a pointer drag's start, so the floor stays under the pointer as it moves
+  // a pointer drag's start, so what was grabbed stays under the pointer as it moves: at the height it was grabbed (plan
+  // 253: at floor height, a Sim held by the waist ran ahead). Held level with the eye there's no height to follow, so
+  // the drag then goes the plain way (moveSel), all through.
   let floorDrag = null;
   function floorDragStart(px, py) {
     const first = selRecs()[0]?.[0];
     if (!first) { floorDrag = null; return; }
-    const z = first.place.z || 0, at = planeAt(px, py, z);
+    const held = shapeAt(px, py), z = held ? held.at[2] : first.place.z || 0, at = planeAt(px, py, z, held ? 0.06 : 0);
     floorDrag = at ? {at, first, x: first.place.x, y: first.place.y, z} : null;
   }
   // true when the drag was followed on the floor (otherwise the caller moves it the old way)
   function floorDragTo(px, py, free) {
     if (!floorDrag) return false;
     const now = planeAt(px, py, floorDrag.z);
-    if (!now) return false;
+    if (!now) return true;   // (past the horizon: it waits where it is)
     let x = floorDrag.x + now[0] - floorDrag.at[0], y = floorDrag.y + now[1] - floorDrag.at[1];
     if (snapsHere() && !free) { x = snapTo(x); y = snapTo(y); }
     moveBy(x - floorDrag.first.place.x, y - floorDrag.first.place.y);

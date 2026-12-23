@@ -2618,6 +2618,21 @@
         eq(click([-0.7, 0, 0.6], 0), [], "the empty floor under it");
       });
     });
+    await check("plan 253: a Sim dragged by the waist stays under the pointer", async () => {
+      await sc202(async (S, rec, at) => {
+        const waist = [0, 0, 0.9], c = at(waist, 0);
+        drag37(c.x, c.y, c.x + 60, c.y + 30);
+        ok(rec.place.x || rec.place.y, "the Sim moved");
+        S.view.places[0] = rec.place;
+        const now = at(waist, 0), off = Math.hypot(now.x - c.x - 60, now.y - c.y - 30);
+        ok(off < 2, `the waist is ${off.toFixed(1)} pixels from the pointer`);
+        // (looking level at them: the point grabbed is at eye height, where a floor can't be followed; still a calm move)
+        Object.assign(rec.place, {x: 0, y: 0}); S.scene.camera.pitch = 0; S.view.draw(0, 0, 1, 0, [0, 0]); S.view.places[0] = rec.place;
+        const z = S.view.camera.cz, e = at([0, 0, z], 0);
+        drag37(e.x, e.y, e.x + 40, e.y - 30);
+        ok(Math.hypot(rec.place.x, rec.place.y) < 1.5, `a small drag moved them ${Math.hypot(rec.place.x, rec.place.y).toFixed(1)} m`);
+      });
+    });
     await check("8.37 controls: a click that wobbles a pixel or two on a piece in Scene doesn't move it", async () => {
       try {
         const S = await sc37(), p = S.scene.items[0].place;
