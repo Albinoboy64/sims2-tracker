@@ -4820,6 +4820,19 @@
         eq(why, "Couldn't use the room scan: it's too big to send. Try again.", "too big, in plain words");
       } finally { window.fetch = real; }
     });
+    await check("plan 301: a sound and a picture that fit in one request are taken, whatever their size", async () => {
+      const text = n => { let s = ""; for (let i = 0; i < n; i++) s += "xyz123"[i % 6]; return s; };
+      const wav = "RIFF" + text(4) + "WAVE" + text(2_890_000), jpg = "\xff\xd8\xff" + text(2_790_000) + "\xff\xd9";
+      const s = await api("/api/studio/mysound", {data: btoa(wav), name: "A long sound"});
+      ok(!s.error && s.id, "the sound was refused: " + JSON.stringify(s));
+      const p = await api("/api/studio/picture", {data: btoa(jpg)});
+      ok(!p.error && p.id, "the picture was refused: " + JSON.stringify(p));
+      // letters outside plain English take more bytes than characters: still judged by what's sent
+      const real = window.fetch, sent = [];
+      window.fetch = (u, o) => { sent.push(u); return real(u, o); };
+      try { await api("/api/studio/lots/planread", {picture: "\u20ac".repeat(1_400_000)}).catch(() => {}); } finally { window.fetch = real; }
+      ok(sent.length > 1 && sent.every(u => u === "/api/studio/pieces"), "over 4 MB in bytes wasn't sent in pieces: " + sent);
+    });
     await check("audit of 8.47, items 46 to 50: a photo Sim alone, the list read again, Tab kept in, models off the page, one 3D message", async () => {
       const real = window.api, box = document.createElement("div"), back = document.createElement("button");
       let list = 0;

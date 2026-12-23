@@ -5447,6 +5447,8 @@ class StudioRoutes(TempCase):
         self.assertEqual(code, 200, got)
         self.assertEqual(self.req("POST", "/api/studio/make/draft", {"id": got["id"]})[1]["draft"], draft)
         self.assertNotIn("error", self.req("GET", "/api/studio/make/drafts.json")[1]["drafts"][0])
+        # (plan 301) the page sends in pieces only what this limit can't carry whole: both sides hold the same number
+        self.assertIn("const STUDIO_BODY = %s;" % format(studio.MAX_BODY, "_"), pagefiles.page_text())
         # refused: a route that isn't on the list, more than its limit (before the rest is sent), and a piece missing
         for path, total in (("/api/studio/scene", 5_000_000), ("/api/quit", 5_000_000), ("/api/studio/make/draft/keep", studio.MAX_DRAFT + 1),
                             ("/api/studio/pieces", 10)):

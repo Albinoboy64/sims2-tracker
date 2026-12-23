@@ -94,11 +94,13 @@ const memoFor = name => {
 const apiWords = (status, msg) => status === 404 && msg === "no such neighbourhood" ? "this neighbourhood isn't in the tracker any more"
   : status === 413 ? "it's too big to send"
   : status === 400 && /^bad [a-z ]+$/.test(msg || "") ? "the tracker didn't understand that (the details are in tracker.log)" : msg;
+const STUDIO_BODY = 4_000_000;   // the most one Studio request can carry (studio_server.py's MAX_BODY; a test keeps them the same)
 async function api(path, body) {
   if (body !== undefined) fastMemo = null;
   const opts = body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)};
   // (audit of 8.47, item 6) more than one request can carry was refused before it was read, which showed as "isn't answering"
-  if (opts.body?.length > 3.5e6 && path.startsWith("/api/studio/") && window.StudioBigSend) return StudioBigSend.send(path, opts.body);
+  // (plan 301) only what truly doesn't fit, by its size in bytes: the server takes just a few requests in pieces
+  if (opts.body?.length * 3 > STUDIO_BODY && path.startsWith("/api/studio/") && window.StudioBigSend && new Blob([opts.body]).size > STUDIO_BODY) return StudioBigSend.send(path, opts.body);
   let r;
   try { r = await fetch(path, opts); } catch { throw new Error("The tracker isn't answering. Is it still open?"); }
   const j = await r.json().catch(() => ({}));
