@@ -947,7 +947,7 @@ function goalCardHtml(s) {
   const row = g => {
     const p = g.achieved_at ? null : goalProgress(s, g.rule);
     return `<div class="goal-row${g.achieved_at ? " done" : ""}"><div class="goal-top"><span class="goal-t">${g.achieved_at ? "✓ " : ""}<b>${esc(g.title)}</b>`
-      + `<small> · ${esc(ruleText(g.rule))}${g.achieved_at ? ` · came true ${esc(when(g.achieved_at))}` : ""}</small></span>`
+      + `<small>${ruleSaid(g) ? "" : ` · ${esc(ruleText(g.rule))}`}${g.achieved_at ? ` · came true ${esc(when(g.achieved_at))}` : ""}</small></span>`
       + `<span class="goal-acts"><button class="btn small subtle" data-goal-edit="${g.item}">Change</button><button class="btn small subtle" data-goal-del="${g.item}">Remove</button></span></div>`
       + (p?.pct != null ? `<div class="goal-bar"><span class="bar"><i style="width:${p.pct}%"></i></span><small>${esc(p.text)}</small></div>` : p?.text ? `<small class="hint">${esc(p.text)}</small>` : "")
       + `</div>`;

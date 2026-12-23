@@ -147,6 +147,9 @@ const simGoals = guid => (data.goals?.[guid] || []).filter(g => g.ended == null)
 const AGE_ORDER_JS = ["Baby", "Toddler", "Child", "Teen", "Young Adult", "Adult", "Elder"];
 const ruleText = r => !r ? "" : r.kind === "career_level" ? `${r.career} level ${r.level}` : r.kind === "funds" ? `Family Funds of ${money(r.amount)}`
   : r.kind === "married" ? "Married" : r.kind === "age" ? `Grown up to ${r.age === "Elder" ? "an elder" : r.age.toLowerCase()}` : r.kind === "aspiration" ? `${r.aspiration} aspiration` : "You tick it";
+/* A ready-made goal's name is what counts as done, so it isn't said again beside it (214). */
+const ruleSaid = g => { const bare = t => t.toLowerCase().replace(/^get /, "").replace(/^grown? /, "grow "); return bare(g.title) === bare(ruleText(g.rule)); };
+const GOAL_MOST = 1e9;   // challenges.py's limit
 function goalFormHtml(s, editing) {
   if (!OPTS) return loadingHtml("Loading the settings");
   const rule = editing?.rule || {kind: "career_level"};
@@ -157,8 +160,8 @@ function goalFormHtml(s, editing) {
     + `<label for="gKind">Done when</label><select id="gKind">${Object.entries(OPTS.rules).map(([k, v]) => opt(k, v, k === rule.kind)).join("")}</select>`
     + `<label class="gp gp-career_level" for="gCareer">Career</label><div class="row2 gp gp-career_level"><select id="gCareer">${OPTS.careers.map(n => opt(n, n, n === (rule.career || s.career))).join("")}</select>`
     + `<select id="gLevel" aria-label="Level" style="max-width:110px">${[...Array(10)].map((_, i) => opt(i + 1, "Level " + (i + 1), i + 1 === (rule.level || 10))).join("")}</select></div>`
-    + `<label class="gp gp-funds" for="gAmount">At least §</label><input class="gp gp-funds" id="gAmount" type="number" min="0" step="1000" value="${Number.isFinite(Number(rule.amount ?? NaN)) ? Number(rule.amount) : 100000}">`
-    + `<label class="gp gp-age" for="gAge">Life stage</label><select class="gp gp-age" id="gAge">${OPTS.ages.map(a => opt(a, a, a === rule.age)).join("")}</select>`
+    + `<label class="gp gp-funds" for="gAmount">At least §</label><input class="gp gp-funds" id="gAmount" type="number" min="1" max="${GOAL_MOST}" step="any" value="${Number.isFinite(Number(rule.amount ?? NaN)) ? Number(rule.amount) : 100000}">`
+    + `<label class="gp gp-age" for="gAge">Life stage</label><select class="gp gp-age" id="gAge">${OPTS.ages.map(a => opt(a, a, a === (rule.age || NEXT_STAGE[s.age] || s.age))).join("")}</select>`
     + `<label class="gp gp-aspiration" for="gAsp">Aspiration</label><select class="gp gp-aspiration" id="gAsp">${OPTS.aspirations.map(a => opt(a, a, a === rule.aspiration)).join("")}</select>`
     + `<label class="gp gp-manual" for="gDone">Done?</label><label class="gp gp-manual" style="color:inherit"><input id="gDone" type="checkbox" ${rule.done ? "checked" : ""} style="width:auto"> Tick when it happens</label>`
     + `</div><div class="d-actions" style="padding:12px 0 0"><button class="btn primary small" id="gSave">${editing ? "Save changes" : "Add goal"}</button>`
@@ -200,7 +203,7 @@ function wireGoalForm(s, send) {
   const show = () => document.querySelectorAll("#dBody .gp").forEach(el => { el.style.display = el.classList.contains("gp-" + kind.value) ? "" : "none"; });
   kind.onchange = show; show();
   $("#dBody").querySelectorAll("input, select").forEach(el => el.addEventListener("input", () => { panelDirty = true; }));
-  $("#gTitle").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("#gSave").click(); } });   // (8.35)
+  ["#gTitle", "#gAmount"].forEach(x => $(x).addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("#gSave").click(); } }));   // (8.35, 214)
   $("#gSave").onclick = () => {
     const title = $("#gTitle").value.trim();
     if (!title) { $("#gTitle").focus(); return toast("Give the goal a name", false); }
@@ -209,7 +212,8 @@ function wireGoalForm(s, send) {
     if (k === "funds") {
       const n = Number($("#gAmount").value.trim() || NaN);
       if (!Number.isFinite(n)) { $("#gAmount").focus(); return toast("Type an amount, such as 100000", false); }
-      rule.amount = Math.max(0, Math.round(n));
+      rule.amount = Math.round(n);
+      if (rule.amount < 1 || rule.amount > GOAL_MOST) { $("#gAmount").focus(); return toast(`Type an amount from ${money(1)} to ${money(GOAL_MOST)}`, false); }
     }
     if (k === "age") rule.age = $("#gAge").value;
     if (k === "aspiration") rule.aspiration = $("#gAsp").value;

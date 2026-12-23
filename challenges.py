@@ -120,7 +120,7 @@ KINDS = {
 
 def _num(x, lo, hi, what):
     if isinstance(x, bool) or not isinstance(x, (int, float)) or x != x or not lo <= x <= hi:
-        raise ValueError(f"{what} must be a number from {lo:g} to {hi:g}.")
+        raise ValueError(f"{what} must be a number from {lo:,.15g} to {hi:,.15g}.")
     return x
 
 

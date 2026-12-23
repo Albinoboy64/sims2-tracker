@@ -1407,6 +1407,12 @@ class Store:
         return None
 
     def _migrate_goals(self):
+                was, now = (old.get("opts") or {}).get("rule"), self.conn.execute("SELECT data FROM sims WHERE hood=? AND guid=?", (hood, guid)).fetchone()
+                try:   # (108) raised past where they are: to go again. One that's still met keeps the day it came true
+                    if was != _chal._rule(rule, "A goal") and not (now and rule_met(rule, json.loads(now["data"]))):
+                        data.get("met", {}).pop(item, None)
+                except ValueError as e:
+                    return str(e)
         """v6.85: each custom goal becomes a goal item in its Sim's household's challenge (a Custom challenge is started
         if none is running), keeping its words, rule and the time it came true. A Sim with no household gets the goal
         as a note instead. Runs once; the old goals table stays, unread, so the previous version still has it."""
