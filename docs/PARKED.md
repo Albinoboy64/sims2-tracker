@@ -9,22 +9,7 @@ Last checked: 23 December 2026, after 8.48.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.48 (23 Dec 2026).
-
-- The theme, columns, saved views and the rest of the page's settings are kept with the tracker's data, so they're in its daily copies and stay when it opens on another port.
-- After the PC sleeps, the tracker carries on. It used to close itself on waking if its window was hidden.
-- If the tracker's own data is damaged, it starts from the newest daily copy and says so. It used to refuse to start.
-- Statistics stay quick however many times you've saved.
-- A save dated ahead of the PC's clock is read, not passed over.
-- Restoring a backup checks again that the game is closed, right before the folders change over.
-- A stored version whose neighbourhood folder was deleted can be put back in your game.
-- Live: a Sim's page keeps your place and any selected text while their needs change.
-- If the page can't start, it says so and what to do, and tracker.log has the reason.
-- Studio: matching a face with its picture models no longer freezes the window while they work.
-- Studio: New from a photo opens on its own, without loading your last scene first, and Photo Sims shows what you've just saved.
-- Lot maker: after Put in the lot bin, the steps for the game stay on the page.
-- Put it back brings back the very file you chose, even when two were made with the same name.
-- Settings → Updates says when a copy came with an older Python, which updates don't replace.
+Everything waiting here went out in 7.84 to 8.49 (23 Dec 2026).
 
 ## Tested on the Legacy copy, 22 Dec 2026, fourth and fifth sittings (out in 8.47)
 
