@@ -1746,7 +1746,7 @@
         const url = String(u);
         if (url.startsWith("/api/studio/recolours?")) return reply({recolours: [{file: "Sims 2 Tracker Cream wall.package", what: "the wall “Cream”", state: "saved", kind: "covering", pack: true},
                                                                           {file: "Sims 2 Tracker Bad.package", what: "the table “Bad”", state: "damaged", kind: "table", pack: true},
-                                                                          {file: "Sims 2 Tracker Low.package", what: "the table “Low”", state: "saved", kind: "table", pack: false}]});
+                                                                          {file: "Sims 2 Tracker Low.package", what: "the table “Low”", state: "saved", kind: "table", pack: false, noshare: "moving"}]});
         if (url.startsWith("/api/studio/photosim/ingame?")) return reply({sims: [{file: "Anna Photo.package", what: "the saved Sim “Anna”", state: "saved"}]});
         if (url === "/api/studio/made/sims2pack") {
           asked.push(JSON.parse(o.body));
@@ -1760,6 +1760,8 @@
         q("#makerBtn").click();
         await until(() => qa("#studioMaker [data-mk-pack]").length, "the made list with Sims2Pack buttons");
         eq(qa("#studioMaker [data-mk-pack]").map(b => b.dataset.mkPack), ["recolours:0", "sims:0"], "one for each made file saved properly and switched on (not the damaged one, nor the table still off)");
+        eq(qa("#studioMaker [data-mk-share]").map(b => b.dataset.mkShare), ["0", "1"], "(plan 321) no Share button where it can't be shared");
+        ok(/“Low”.*can't be shared: a moving painting's pictures aren't kept/.test(q("#mkMade").textContent), "and it says why");
         q('#studioMaker [data-mk-pack="sims:0"]').click();
         await until(() => saved.length, "the pack saved");
         eq([asked[0].files, asked[0].sims, saved[0]], [[], ["Anna Photo.package"], ["/api/studio/share/file?token=" + "a".repeat(32), "saved Sim Anna.Sims2Pack"]], "the saved Sim asked for and its pack saved");

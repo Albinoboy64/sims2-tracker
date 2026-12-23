@@ -52,6 +52,20 @@ class Switches(unittest.TestCase):
         with mock.patch.object(ss, "MOVING_IN_GAME", False):
             self.assertFalse(ss._made_switched_on(moving))
 
+    def test_what_cant_be_shared_is_said_in_the_list(self):
+        """(plan 321) A moving painting's pictures aren't kept, so it had a Share button that always refused."""
+        os.makedirs(self.made.folder)
+        shas = {"plain": "a" * 64, "sea": "b" * 64, "early": "c" * 64}
+        with self.made._locked("test"):
+            m = self.made.manifest()
+            for name, sha in shas.items():
+                m["made"].append({"file": name + ".package", "sha256": sha, "what": name, "made": 1, "state": "saved", "kind": "furniture",
+                                  "uses": ["MOVING_IN_GAME"] if name == "sea" else []})
+            self.made._write_manifest(m, "test")
+        sharing.keep_recipe(self.tmp, shas["plain"], {"kind": "hair", "key": "0000000a:0000000b", "recipe": "#aa3300", "name": "Red", "small": True})
+        listed = ss.recolours_in_game(self.h, types.SimpleNamespace(root=os.path.join(self.tmp, "studio")), "x")["recolours"]
+        self.assertEqual({r["what"]: r["noshare"] for r in listed}, {"plain": "", "sea": "moving", "early": "old"})
+
     def test_put_it_back_asks_the_switch(self):
         os.makedirs(self.made.folder)
         with open(os.path.join(self.made.folder, "x.package"), "wb") as f:

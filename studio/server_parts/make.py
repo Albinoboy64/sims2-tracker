@@ -39,7 +39,7 @@ def face3d_png(w, h, rgba):
 def recolours_in_game(h, sc, hood_key):
     """The recolours the tracker put into this neighbourhood's game (not undone): hair and clothes, and (stage 1)
     furniture colours, each with its kind."""
-    from studio import dbpf_write
+    from studio import dbpf_write, sharing
     try:
         _, _, made = _ingame_place(h, sc, hood_key)
         m = made.manifest()
@@ -47,7 +47,9 @@ def recolours_in_game(h, sc, hood_key):
         return {"recolours": [], "error": str(e)}
     except Bad:
         return {"recolours": []}
-    out = [{"file": r["file"], "what": r.get("what"), "made": r.get("made"), "state": r["state"], "kind": r["kind"], "pack": _made_switched_on(r)}
+    out = [{"file": r["file"], "what": r.get("what"), "made": r.get("made"), "state": r["state"], "kind": r["kind"], "pack": _made_switched_on(r),
+            # (plan 321) Share needs how it was made: a moving painting's pictures are never kept, nor was anything before 7.92
+            "noshare": "" if sharing.recipe_of(os.path.dirname(sc.root), r.get("sha256")) else "moving" if "MOVING_IN_GAME" in (r.get("uses") or ()) else "old"}
            for r in m["made"] if r.get("kind") in MADE_KINDS and r.get("place", "downloads") == "downloads" and not r.get("undone")
            and (r["state"] != "pending" or os.path.isfile(os.path.join(made.folder, r["file"])))]
     for r in out:
