@@ -1469,7 +1469,9 @@ def storytelling(hood_dir):
             continue
         for album in root.iter("Album"):
             fam = (album.findtext("FamilyId") or "0").strip()
-            info = {"family": int(fam) if fam.isdigit() else 0, "album": (album.findtext("Title") or "").strip(),
+            # (147) a number no household can have (too long for the tracker's data, or not plain digits) is no household:
+            # one such album used to lose every picture
+            info = {"family": int(fam) if re.fullmatch(r"[0-9]{1,9}", fam) else 0, "album": (album.findtext("Title") or "").strip(),
                     "lot": (album.findtext("LotName") or "").strip()}
             for ent in album.iter("Entry"):
                 snap = (ent.findtext("Snapshot") or "").strip()

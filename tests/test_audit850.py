@@ -53,5 +53,21 @@ class BigPools(TempCase):
         self.assertEqual(len(got["sims"]), 3)
 
 
+class OddAlbum(TempCase):
+    """147: one album whose household number the tracker's data can't hold lost every picture."""
+
+    def test_the_others_pictures_are_kept(self):
+        folder = os.path.join(self.tmp, "N001", "Storytelling")
+        os.makedirs(folder)
+        for n, fam in enumerate(("5", "99999999999999999999999", "\u00b2")):
+            with open(os.path.join(folder, f"snapshot_0000000{n}_00000001.jpg"), "wb") as f:
+                f.write(b"\xff\xd8\xff")
+            with open(os.path.join(folder, f"webentry_{n}.xml"), "w", encoding="utf-8") as f:
+                f.write(f"<Albums><Album><FamilyId>{fam}</FamilyId><Entry><Snapshot>snapshot_0000000{n}_00000001.jpg</Snapshot></Entry></Album></Albums>")
+        pics = sims2data.storytelling(os.path.dirname(folder))
+        self.assertEqual(self.store.add_pictures(self.home, pics), 3)
+        self.assertEqual([r[0] for r in self.store.conn.execute("SELECT family FROM pictures ORDER BY name")], [5, 0, 0])
+
+
 if __name__ == "__main__":
     unittest.main()
