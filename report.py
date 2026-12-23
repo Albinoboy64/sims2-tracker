@@ -91,7 +91,8 @@ def checked(r, client, version):
     try:
         got = build(client, version, r.get("windows"), r.get("editions"), r.get("studio"), r.get("summary"),
                     r.get("details"), r.get("last_error"), r.get("log"), r.get("crash"), r.get("checks"))
-    except (TypeError, ValueError):
+        json.dumps(got, ensure_ascii=False).encode("utf-8")
+    except (TypeError, ValueError, AttributeError):   # (a letter that can't be sent as text is a ValueError)
         return None
     if not got["summary"] or not all(isinstance(x, str) for x in (r.get("log") or [])):
         return None

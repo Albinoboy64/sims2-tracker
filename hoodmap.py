@@ -333,7 +333,7 @@ def _texture(d):
         size = _u32(d, i + 1)
         data = d[i + 5:i + 5 + size]
         i += 5 + size
-    if data is None or w * h > 512 * 512:
+    if data is None or not 0 < w * h <= 512 * 512:
         return None
     if fmt in (4, 5, 8):
         return w, h, face3d.dxt_decode(data, w, h, fmt)
@@ -531,9 +531,12 @@ def _state_from_package(p, area_pkgs):
     # Only members who still have a Sim record count, as when the save itself is read (load_neighborhood).
     named = set()
     for (e, d) in fams:
-        ver = _u32(d, 4)
-        o = 0x10 + (4 if ver >= 0x4F else 0) + (4 if ver >= 0x55 else 0)
-        named.update(_u32(d, o + 20 + 4 * k) for k in range(min(_u32(d, o + 16), 64)))
+        try:
+            ver = _u32(d, 4)
+            o = 0x10 + (4 if ver >= 0x4F else 0) + (4 if ver >= 0x55 else 0)
+            named.update([_u32(d, o + 20 + 4 * k) for k in range(min(_u32(d, o + 16), 64))])
+        except struct.error:   # (audit of 8.47, item 28) one record cut short is left out, not the whole backup, for good
+            continue
     present = set()
     for e in p.of_type(T_SDSC):
         try:

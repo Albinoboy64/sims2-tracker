@@ -158,7 +158,7 @@ def _read_xlsx(blob):
                         continue
                     t, v = c.get("t"), c.find(_NS + "v")
                     if t == "s":   # a shared string; one past the table is damage, not a number
-                        if v is None or not (v.text or "").isascii() or not (v.text or "").isdigit() or int(v.text) >= len(strings):
+                        if v is None or not (v.text or "").isascii() or not (v.text or "").isdigit() or len(v.text) > 9 or int(v.text) >= len(strings):
                             continue
                         val = strings[int(v.text)]
                     elif t == "inlineStr":

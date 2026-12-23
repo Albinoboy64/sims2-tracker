@@ -37,7 +37,7 @@ def _sheet_xml(rows, widths, bold_rows):
     for r, row in enumerate(rows):
         cells = []
         for c, v in enumerate(row):
-            if v is None or v == "":
+            if v is None or v == "" or v != v or v in (float("inf"), float("-inf")):   # (Excel calls a file with these damaged)
                 continue
             ref = f"{_col(c)}{r + 1}"
             style = ' s="1"' if r in bold_rows else ""

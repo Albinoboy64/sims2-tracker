@@ -74,7 +74,7 @@ def config_logs(user_dir, pc=None):
 
 
 def _num(s):
-    m = re.match(r"\s*(\d+)", s or "")
+    m = re.match(r"\s*([0-9]{1,18})", s or "")   # (a damaged log's endless number: Python refuses to read one)
     return int(m.group(1)) if m else None
 
 
@@ -99,11 +99,11 @@ def read_config_log(path):
             elif section == "Graphics Rules Maker Configuration":
                 out["grm"] = {}
             continue
-        m = re.fullmatch(r"Device (\d+)\s*", line)
+        m = re.fullmatch(r"Device ([0-9]{1,9})\s*", line)
         if m:
             prop_dev = int(m.group(1))
             continue
-        m = re.fullmatch(r"\s*(?:uint|int|sint)Prop\s+(\w+)\s+(-?\d+)\s*", line)
+        m = re.fullmatch(r"\s*(?:uint|int|sint)Prop\s+(\w+)\s+(-?[0-9]{1,20})\s*", line)
         if m:
             if m.group(1) == "deviceLocalVideoMemorySizeDefault" and prop_dev is not None:
                 video.append((prop_dev, int(m.group(2))))

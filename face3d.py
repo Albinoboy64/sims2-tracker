@@ -583,15 +583,19 @@ def _scan_packages(jobs, owner=None, total=None, keep=None):
                 if objects_only and t not in GENETIC_TYPES:
                     continue
                 if t in GENETIC_TYPES:
-                    try:
-                        item = _genetic_item(t, _read_from(fh, off, size, comp, total=file_size) if size < 65536 else b"")
+                    try:   # (audit of 8.47, item 24) read once for both uses, and never one that unpacks to more than any real one
+                        body = _read_from(fh, off, size, comp, total=file_size) if size < 65536 and (comp or 0) < 65536 else b""
                     except Exception:  # noqa: BLE001 - one damaged record is skipped
+                        body = None
+                    try:
+                        item = _genetic_item(t, body) if body is not None else None
+                    except Exception:  # noqa: BLE001
                         item = None
                     if item:
                         genetics.setdefault(item[0], item[1:])   # [kind, name, genetic, subtype]
-                    if cc and t == T_OVERLAY and size < 65536:   # (13: custom make-up, brows, beards and eyes, for photo Sims)
+                    if cc and t == T_OVERLAY and body:   # (13: custom make-up, brows, beards and eyes, for photo Sims)
                         try:
-                            ov = _overlay_item(_read_from(fh, off, size, comp, total=file_size))
+                            ov = _overlay_item(body)
                         except Exception:  # noqa: BLE001 - one damaged record is skipped
                             ov = None
                         if ov:
@@ -923,8 +927,11 @@ class Install:
                 self.building = True
                 self.progress = 0.0
                 idx = self._refresh(pkgs, cc, sig)
-                safefile.write_json(self.cache, idx)
-                self.idx, self.downloads = idx, folder
+                self.idx, self.downloads = idx, folder   # used even if it can't be kept: it was made again at every request
+                try:
+                    safefile.write_json(self.cache, idx)
+                except OSError as e:
+                    log.warning("3D faces: couldn't keep the index: %s", e)
                 self._keep_catalog(folder)
                 self._tell_new()
                 return self.idx
@@ -4542,6 +4549,26 @@ class Planner:
             cache = getattr(getattr(self, "tex", None), "cache", None)
             if hasattr(cache, "clear"):
                 cache.clear()   # (a custom texture changed under the same name)
+            # (audit of 8.47, item 26) nor the pictures made ready for the page. One whose file has changed under the same
+            # name gets a new id (_tid), or the page would go on showing the copy it holds
+            stamps = [{x[0]: tuple(x[1:]) for x in i.get("sig") or [] if len(x) == 3} for i in (self._made_from, idx)]
+
+            def where(i, loc, stamp):
+                """Where a custom part is, and its file's size and time (None for the game's own)."""
+                if not loc or loc[0] < i.get("cc_from", 0):
+                    return None
+                path = i["pkgs"][loc[0]]
+                return (path, *loc[1:], *stamp.get(path, ()))
+            was, now = self._made_from.get("tex") or {}, idx.get("tex") or {}
+            again = dict(self.__dict__.get("_tex_again") or {})
+            for key, loc in was.items():
+                a, b = where(self._made_from, loc, stamps[0]), where(idx, now.get(key), stamps[1])
+                if a != b and (a or b):
+                    again[key] = zlib.crc32(repr(b).encode("utf-8", "replace"))
+            if again:
+                self._tex_again = again
+                self._tid = self._tid_again
+            self.pngs, self._png_bytes = {}, 0
             # (17 Dec 2026) the head models' meshes: one looked for and not found (a custom mesh added since), or found
             # somewhere else now (changed or moved under the same name), is read again when next asked for; the rest
             # are kept, so the game's own heads aren't read again for every new download
@@ -5154,6 +5181,11 @@ class Planner:
         else:
             tid = "%s-%s-%08x" % (kind, re.sub(r"[^a-z0-9_\-]+", "_", name.lower())[:100], zlib.crc32(name.encode("utf-8", "replace")))
         return tid if size == TEXTURE_SIZE else "%s-%d" % (tid, size)
+
+    def _tid_again(self, kind, name, size=TEXTURE_SIZE):
+        """_tid, with a mark for a custom texture that has changed since the tracker started (see _index_changed)."""
+        tid, n = Planner._tid(kind, name, size), self._tex_again.get(bare(name) + "_txtr")
+        return tid if n is None else "%s-%08x" % (tid, n)
 
     # -- outfits (necks and shoulders)
     def outfit_choices(self, age, sex, cat):

@@ -221,3 +221,95 @@ class StuckHelper(TempCase):
             p.join(20)
             self.assertFalse(p.is_alive())
         self.assertNotIn(pool, face3d._POOLS)
+
+
+class CoreFaults(TempCase):
+    """Items 23 to 28."""
+
+    def stats_row(self, stamp, days, extra=None):
+        d = {"pop": {}, "households": 1, "ages": {f"{g:08x}": ["adult", days] for g in range(150)}, "ages_from": db.AGES_FROM, **(extra or {})}
+        with self.store.lock, self.store.conn:
+            self.store.conn.execute("INSERT OR REPLACE INTO stats VALUES (?,?,?)", ("1~N001", stamp, json.dumps(d)))
+
+    def test_after_a_save_only_its_own_row_is_read(self):
+        """Item 23: every row was read again after every save."""
+        for n in range(500):
+            self.stats_row(1000 + n, 29 - n % 28)
+        first = self.store._age_rows("1~N001")
+        self.assertEqual(first[3][1].get("00000001"), ("adult", 26))
+        self.assertIsNone(first[3][1].get("nobody"))
+        self.stats_row(2000, 5)
+        real, read = json.loads, []
+        with mock.patch.object(db.json, "loads", lambda s, *a, **k: (read.append(1), real(s, *a, **k))[1]):
+            rows = self.store._age_rows("1~N001")
+        self.assertEqual((len(rows), len(read)), (501, 1))
+        self.assertIs(rows[0], first[0])
+        self.assertEqual(self.store._days_between(rows[0][1], rows[2][1], ["00000001"]), 2)
+        # an earlier row put in or changed (old copies read): everything is read again
+        self.stats_row(500, 29)
+        self.assertEqual([r[0] for r in self.store._age_rows("1~N001")][:2], [500, 1000])
+        self.stats_row(1000, 12, {"skills": 1})
+        self.assertEqual(self.store._age_rows("1~N001")[1][1].get("00000001"), ("adult", 12))
+
+    def test_the_chart_reads_only_the_rows_it_shows(self):
+        for n in range(1000):
+            self.stats_row(1000 + n, 5)
+        real, read = json.loads, []
+        with mock.patch.object(db.json, "loads", lambda s, *a, **k: (read.append(1), real(s, *a, **k))[1]):
+            rows = self.store.stats("1~N001")["rows"]
+        self.assertEqual((len(rows), len(read)), (401, 401))
+        self.assertEqual((rows[0]["stamp"], rows[-1]["stamp"], "ages" in rows[0]), (1000, 1999, False))
+
+    def test_a_part_that_claims_more_than_it_can_hold_is_refused(self):
+        """Item 24: each made room for 16 MB first."""
+        import dbpf
+        block = b"\x0c\x00\x00\x00\x10\xfb\xff\xff\xff\xe0abcd"
+        with mock.patch.object(dbpf, "bytearray", side_effect=AssertionError("room was made for it"), create=True):
+            with self.assertRaisesRegex(dbpf.Damaged, "can't hold"):
+                dbpf.qfs_decompress(block)
+
+    def test_a_file_dated_ahead_doesnt_stop_the_reading(self):
+        """Item 25."""
+        hood = make_hood(self.tmp, "N009")
+        now = time.time()
+        os.utime(os.path.join(hood, "N009_Neighborhood.package"), (now - 500, now - 500))
+        os.utime(os.path.join(hood, "Characters"), (now - 400, now - 400))
+        extra = os.path.join(hood, "N009_University001.package")
+        with open(extra, "wb") as f:
+            f.write(b"x")
+        os.utime(extra, (now + 9e6, now + 9e6))
+        self.assertAlmostEqual(server.hood_stamp(hood), now - 400, delta=2)
+        os.utime(os.path.join(hood, "N009_Neighborhood.package"), (now, now))   # the game saves: it's seen
+        self.assertAlmostEqual(server.hood_stamp(hood), now, delta=2)
+
+    def test_a_recolour_made_again_gets_a_new_id(self):
+        """Item 26."""
+        p = face3d.Planner(self.tmp)
+        made = os.path.join(self.tmp, "made.package")
+
+        def index(mtime):
+            return {"pkgs": ["game.package", made], "cc_from": 1, "sig": [["game.package", 5, 5], [made, 100, mtime], ["", 0, 0]],
+                    "tex": {"afhair_txtr": [0, 1, 2, None], "red_txtr": [1, 1, 2, None]}}
+        first = index(10)
+        p.install.idx = first
+        p._index_changed(first)
+        game, red = p._tid("h", "afhair"), p._tid("h", "red")
+        p._png(red, lambda: (4, 4, 0, b"\1" * 64))
+        same = index(10)
+        p._index_changed(same)
+        self.assertEqual(p._tid("h", "red"), red, "nothing changed: the same id")
+        p._index_changed(index(20))
+        self.assertNotEqual(p._tid("h", "##0x1c050000!red"), face3d.Planner._tid("h", "##0x1c050000!red"))
+        self.assertNotEqual(p._tid("h", "red"), red)
+        self.assertRegex(p._tid("h", "red"), r"^[a-z0-9_\-]{1,160}$")
+        self.assertEqual(p._tid("h", "afhair"), game)
+        self.assertIsNone(p.texture(red))
+
+    def test_numbers_no_file_should_hold(self):
+        """Item 28: Python refuses to read a number of thousands of digits, and that got out as an error page."""
+        import sims2pack
+        import stability
+        self.assertEqual(stability._num(" 512 MB"), 512)
+        self.assertLess(stability._num("9" * 5000), 10 ** 18)
+        with self.assertRaises(sims2pack.Damaged):
+            sims2pack.parse_manifest(b'<Sims2Package type="Lot">' + b"<a>" * 5000 + b"</a>" * 5000 + b"</Sims2Package>")

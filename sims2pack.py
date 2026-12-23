@@ -124,7 +124,7 @@ def _text(el, tag, required=False, what="the pack"):
 
 def _number(el, tag, what):
     value = _text(el, tag, True, what).strip()
-    if not value.isdigit() or len(value) > 10:
+    if not (value.isascii() and value.isdigit()) or len(value) > 10:
         raise Damaged(f"{what}'s {tag} isn't a number")
     return int(value)
 
@@ -136,6 +136,13 @@ KNOWN_FILE = {"Name", "Length", "Type", "Identifiers", "Crc", "Guid", "Version",
 
 def parse_manifest(raw):
     """A Pack (with each file's length and offset, no bytes) from the manifest's bytes, or Damaged."""
+    try:
+        return _parse_manifest(raw)
+    except RecursionError:   # (audit of 8.47) thousands of tags inside one another
+        raise Damaged("its description isn't one a Sims2Pack could have") from None
+
+
+def _parse_manifest(raw):
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:

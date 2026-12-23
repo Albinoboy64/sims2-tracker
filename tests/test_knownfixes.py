@@ -276,7 +276,8 @@ class FromTheServer(TempCase):
             json.dump({"report": {"known": [{"id": "nopke_shadow", "files": ["s.package"]}, {"id": "nopke_ct", "files": ["c.package"]},
                                             "junk"]}}, f)
         stub = mock.Mock(store=self.store, _cc_saved=lambda i: saved)
-        self.addCleanup(server._DOWNLOADS_KNOWN.clear)
+        stub._cc_kept = lambda i: server.Handler._cc_kept(stub, i)
+        self.addCleanup(server._CC_KEPT.clear)
         self.assertEqual(server.Handler._downloads_known(stub, inst["path"]), {"shadow": ["s.package"]})
         self.assertEqual(server.Handler._downloads_known(stub, os.path.join(self.tmp, "elsewhere")), {})
         root = os.path.join(self.tmp, "steamapps", "common", "The Sims 2 Legacy Collection")

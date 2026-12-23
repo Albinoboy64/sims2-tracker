@@ -28,6 +28,7 @@ import threading
 import time
 import webbrowser
 import zipfile
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
@@ -108,7 +109,7 @@ SUBJECT_RE = re.compile(r"(family:\d+|[0-9a-f]{8})")
 HOOD_KEY_RE = re.compile(r"\d+~(?![. ])[^/\\:*?\"<>|]{1,80}(?<![. ])")
 VERSION_ID_RE = re.compile(r"\d{8}-\d{6}-[0-9a-f]{4}")
 log = logging.getLogger("tracker")
-_DOWNLOADS_KNOWN = {}   # kept Downloads check -> ((mtime_ns, size), {recommended fix id: [files]}) (Handler._downloads_known)
+_CC_KEPT = {}   # kept Downloads check -> ((mtime_ns, size), the small parts of it) (Handler._cc_kept)
 HEADLESS = sys.stdout is None  # started with pythonw (the portable app): no console window
 PORTABLE = os.path.isdir(os.path.join(os.path.dirname(HERE), "runtime"))
 UPDATER = updater.Updater(VERSION, HERE, PORTABLE)
@@ -409,18 +410,21 @@ def played_saves(mains, seen, managers=None):
 
 
 def hood_stamp(hood_dir):
-    """Changes whenever the game writes the neighbourhood or its characters."""
-    stamp = 0.0
+    """Changes whenever the game writes the neighbourhood or its characters. (Audit of 8.47, item 25) A file dated ahead
+    of the PC's clock (saved on another PC, or the clock was put back) is left out while any other isn't: with it, the
+    newest time stayed the same however often the game saved, and the tracker stopped updating without a word."""
+    times = []
     for name in os.listdir(hood_dir):
         # the main file, and the files of attached areas (University, Downtown, ...): the game rewrites
         # the main one whenever it saves anywhere in the neighborhood, but watching both costs nothing
         if name.endswith(".package"):
-            stamp = max(stamp, os.path.getmtime(os.path.join(hood_dir, name)))
+            times.append(os.path.getmtime(os.path.join(hood_dir, name)))
     for sub in ("Characters", "Storytelling"):
         folder = os.path.join(hood_dir, sub)
         if os.path.isdir(folder):
-            stamp = max(stamp, os.path.getmtime(folder))
-    return stamp
+            times.append(os.path.getmtime(folder))
+    ahead = time.time() + 60
+    return max([t for t in times if t <= ahead] or times or [0.0])
 
 
 # (7.67) Windows marks a cloud placeholder (OneDrive's "online only", or another sync app's) with these: OFFLINE,
@@ -455,6 +459,7 @@ class Watcher(threading.Thread):
         self.deep = {"running": False, "last": store.setting("deep_scan_last", 0), "found": 0}
         self._deep_lock = threading.Lock()
         self.idle_limit = None
+        self._ahead = {}   # hood -> the save time ahead of the clock that was noted
         self.last_contact = time.time()
         self.stop_event = threading.Event()
         self._last_backup_check = 0
@@ -825,8 +830,14 @@ class Watcher(threading.Thread):
         mains = {key: main_package_time(path) for key, _folder, path, _stamp in todo}
         played = played_saves(mains, self._main_seen, {key: manager_time(path) for key, _folder, path, _stamp in todo})
         for n, (key, folder, path, stamp) in enumerate(todo, 1):
-            if time.time() - stamp < SETTLE_SECONDS:
+            if abs(time.time() - stamp) < SETTLE_SECONDS:
                 continue  # the game is probably still writing; catch it next round
+            if stamp - time.time() > 60 and stamp != self._ahead.get(key):
+                # (audit of 8.47, item 25) a file dated ahead of the PC's clock (saved on another PC, or the clock was put
+                # back): it used to be skipped as "still being written" until the clock got there, and nothing said so
+                self._ahead[key] = stamp
+                log.warning("%s has a file dated ahead of this PC's clock (%s): read as it is", folder,
+                            time.strftime("%d %b %Y, %H:%M", time.localtime(stamp)))
             first_time = self.store.stamp(key) is None
             if first_time or len(todo) > 1:
                 self.progress = {"busy": True, "message": f"Reading {folder} ({n} of {len(todo)})…" if len(todo) > 1 else f"Reading {folder}…",
@@ -2597,7 +2608,13 @@ class Handler(BaseHTTPRequestHandler):
                 data = STUDIO.trial_texture(self, m.group(1))
             if not data:
                 return self._send(404, {"error": "no picture"})
-            return self._send(200, data, "application/octet-stream", {"Cache-Control": "private, max-age=86400"})
+            # (audit of 8.47, item 26) asked about each time: a recolour made again under the same name kept its old picture
+            # in the window for a day
+            tag = '"%08x-%x"' % (zlib.crc32(data), len(data))
+            head = {"Cache-Control": "private, no-cache", "ETag": tag}
+            if self.headers.get("If-None-Match") == tag:
+                return self._send(304, b"", "application/octet-stream", head)
+            return self._send(200, data, "application/octet-stream", head)
         m = re.fullmatch(r"/api/face3d/([^/]+)/([0-9a-f]{8})\.json", path)
         if m:
             return self._face3d_one(planner, m.group(1), m.group(2), qs)
@@ -3814,13 +3831,31 @@ class Handler(BaseHTTPRequestHandler):
                 log.warning("Couldn't keep the custom content check's cache: %s", e)
         return save
 
+    def _cc_kept(self, inst_id):
+        """(audit of 8.47, item 27) The few small things other parts of the page want from the kept Downloads report:
+        {"custom_names", "known", "started", "finished"}. The whole report was read from the disk for each of them,
+        several times a reply; now once, and again only when the file changes."""
+        path = self._cc_saved(inst_id)
+        none = {"custom_names": None, "known": None, "started": None, "finished": None}
+        try:
+            st = os.stat(path)
+            key = (st.st_mtime_ns, st.st_size)
+            hit = _CC_KEPT.get(path)
+            if hit and hit[0] == key:
+                return hit[1]
+            with open(path, encoding="utf-8") as f:
+                whole = json.load(f)
+            rep = whole.get("report") or {}
+            out = {"custom_names": rep.get("custom_names"), "known": rep.get("known"),
+                   "started": whole.get("started"), "finished": whole.get("finished")}
+        except (OSError, ValueError, AttributeError):
+            return none
+        _CC_KEPT[path] = (key, out)
+        return out
+
     def _custom_names(self, inst_id):
         """{GUID hex: name} of careers and majors from this copy's custom content, from its last check (audit WC8)."""
-        try:
-            with open(self._cc_saved(inst_id), encoding="utf-8") as f:
-                names = (json.load(f).get("report") or {}).get("custom_names") or {}
-        except (OSError, ValueError, AttributeError):
-            return {}
+        names = self._cc_kept(inst_id)["custom_names"] or {}
         return {k: v for k, v in names.items() if isinstance(k, str) and isinstance(v, str)} if isinstance(names, dict) else {}
 
     def _game_copy(self, location):
@@ -3844,25 +3879,14 @@ class Handler(BaseHTTPRequestHandler):
         inst = next((i for i in self.store.instances() if location and discovery.same_path(i["path"], location)), None)
         if not inst:
             return {}
-        path = self._cc_saved(inst["id"])
-        try:
-            st = os.stat(path)
-        except OSError:
-            return {}
-        key = (st.st_mtime_ns, st.st_size)
-        hit = _DOWNLOADS_KNOWN.get(path)
-        if hit and hit[0] == key:
-            return hit[1]
         out = {}
         try:
-            with open(path, encoding="utf-8") as f:
-                for e in (json.load(f).get("report") or {}).get("known") or []:
-                    rid = knownmods.BY_ID.get(e.get("id"), {}).get("recommended") if isinstance(e, dict) else None
-                    if rid:
-                        out.setdefault(rid, []).extend(str(x) for x in (e.get("files") or [])[:20])
-        except (OSError, ValueError, AttributeError, TypeError):
+            for e in self._cc_kept(inst["id"])["known"] or []:
+                rid = knownmods.BY_ID.get(e.get("id"), {}).get("recommended") if isinstance(e, dict) else None
+                if rid:
+                    out.setdefault(rid, []).extend(str(x) for x in (e.get("files") or [])[:20])
+        except (AttributeError, TypeError):
             return {}
-        _DOWNLOADS_KNOWN[path] = (key, out)
         return out
 
     def _time_mods(self, inst_id, hood=None):
@@ -3871,9 +3895,8 @@ class Handler(BaseHTTPRequestHandler):
         "timesync"}: empty for a copy without any."""
         ids = set()
         try:
-            with open(self._cc_saved(inst_id), encoding="utf-8") as f:
-                ids |= {e.get("id") for e in (json.load(f).get("report") or {}).get("known") or [] if isinstance(e, dict)}
-        except (OSError, ValueError, AttributeError):
+            ids |= {e.get("id") for e in self._cc_kept(inst_id)["known"] or [] if isinstance(e, dict)}
+        except (AttributeError, TypeError):
             pass
         hoods = [hood] if hood else [h["id"] for h in self.store.hoods() if h.get("instance") == inst_id]
         for h in hoods:
@@ -3887,11 +3910,7 @@ class Handler(BaseHTTPRequestHandler):
     def _cc_last_took(self, inst_id, job):
         """Seconds the last finished check took (for the time-left estimate while the next one runs), or None."""
         if not (job and job.get("state") == "done"):
-            try:
-                with open(self._cc_saved(inst_id), encoding="utf-8") as f:
-                    job = json.load(f)
-            except (OSError, ValueError):
-                return None
+            job = self._cc_kept(inst_id)
         try:
             took = float(job["finished"]) - float(job["started"])
         except (KeyError, TypeError, ValueError):

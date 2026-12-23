@@ -247,6 +247,10 @@ def qfs_decompress(data, limit=None, size=None):
     out_len, i = qfs_size(data)
     if size is not None and out_len != size:
         raise Damaged(f"compressed block holds {out_len} bytes, but the package lists {size}", "part")
+    # (audit of 8.47, item 24) the densest command gives 1,028 bytes for 4: a block that claims more than its bytes can
+    # hold is refused before room is made for it (thousands of twelve-byte parts claiming 16 MB each took hours)
+    if out_len > (len(data) - i) * 257 + 3 and not limit:
+        raise Damaged(f"compressed block can't hold the {out_len} bytes it says", "part")
     stop = min(out_len, limit + 64) if limit else out_len   # a little past the limit: the last command may run over it
     out = bytearray(stop)
     o = 0

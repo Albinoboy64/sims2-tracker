@@ -146,7 +146,7 @@ def read(user_dir, now=None):
             biz["now"] = dict(zip(("income", "expenses", "hours"), (int(x) for x in n)))
     pets = {}
     for nid, cmds in (d.get("pets") if isinstance(d.get("pets"), dict) else {}).items():
-        nid = _int(int(nid) if isinstance(nid, str) and nid.isascii() and nid.isdigit() else None, 1, 65535)
+        nid = _int(int(nid) if isinstance(nid, str) and nid.isascii() and nid.isdigit() and len(nid) < 9 else None, 1, 65535)
         if nid and isinstance(cmds, dict):
             got = {PET_COMMANDS[k]: max(-1000, min(1000, int(v))) for k, v in cmds.items()
                    if k in PET_COMMANDS and _int(v, -100_000, 100_000) is not None}

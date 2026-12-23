@@ -297,6 +297,27 @@ def _stats_row(data):
             **({"away": away} if away else {})}
 
 
+class AgeBars:
+    """(audit of 8.47, item 23) One save's age bars, read like the {guid: [age, days left]} they're kept as. Saves of one
+    neighbourhood mostly hold the same Sims and the same few hundred pairs, so both are shared between them: a year's
+    saves of a big neighbourhood took 93 MB as plain dicts."""
+    __slots__ = ("places", "bars")
+
+    def __init__(self, ages, shared):
+        guids = ("sims",) + tuple(ages)
+        self.places = shared.get(guids)
+        if self.places is None:
+            self.places = shared[guids] = {g: i for i, g in enumerate(ages)}
+        self.bars = tuple([shared.setdefault(b, b) for b in map(tuple, ages.values())])
+
+    def get(self, guid, default=None):
+        i = self.places.get(guid)
+        return default if i is None else self.bars[i]
+
+    def __len__(self):
+        return len(self.bars)
+
+
 def looks_like_copy(path):
     """True for a save folder whose own name says it's a backup ("TS2UC_backup_20261202_075847", "Backup of
     The Sims 2"): a copy of a game's saves rather than a game the owner plays."""
@@ -1950,14 +1971,15 @@ class Store:
     # ---------- stats over time ----------
     def stats(self, hood):
         with self.lock:
-            rows = [{"stamp": r["stamp"], **json.loads(r["data"])}
-                    for r in self.conn.execute("SELECT stamp, data FROM stats WHERE hood=? ORDER BY stamp", (hood,))]
-        for r in rows:
-            r.pop("ages", None)          # only used by Rotation; keeps this reply small
-        if len(rows) > 400:              # plenty of points for a chart
-            step = len(rows) / 400
-            rows = [rows[int(i * step)] for i in range(400)] + [rows[-1]]
-        with self.lock:
+            stamps = [r["stamp"] for r in self.conn.execute("SELECT stamp FROM stats WHERE hood=? ORDER BY stamp", (hood,))]
+            if len(stamps) > 400:            # plenty of points for a chart, chosen before any is read (audit of 8.47, item 23)
+                step = len(stamps) / 400
+                stamps = [stamps[int(i * step)] for i in range(400)] + [stamps[-1]]
+            rows = []
+            for t in stamps:
+                r = self.conn.execute("SELECT data FROM stats WHERE hood=? AND stamp=?", (hood, t)).fetchone()
+                rows.append({"stamp": t, **json.loads(r["data"])})
+                rows[-1].pop("ages", None)   # only used by Rotation; keeps this reply small
             events = [dict(r) for r in self.conn.execute(
                 "SELECT subject, stamp, field, old, new FROM changes WHERE hood=? AND source='save' "
                 "AND field IN ('new','dead','age','level','partner','funds','gone','best','enemy','love','crush','job') "
@@ -2137,17 +2159,30 @@ class Store:
     def _age_rows(self, hood):
         """[(stamp, age bars, Sims away from home)] of every save, oldest first, for the rotation. Read again only when the stats
         rows change (checked by a cheap fingerprint), not on every refresh: a keen player saves thousands of
-        times a year, and re-reading every row each time added up."""
+        times a year, and re-reading every row each time added up. After a save only its own row is read (audit of
+        8.47, item 23), as long as the rows before it are the ones already read."""
         with self.lock:
             sig = tuple(self.conn.execute("SELECT COUNT(*), MAX(stamp), TOTAL(LENGTH(data)) FROM stats WHERE hood=?", (hood,)).fetchone())
             hit = self._ages.get(hood)
             if hit and hit[0] == sig:
                 return hit[1]
-            rows = [(r["stamp"], d.get("ages") if d.get("ages_from") == AGES_FROM else None, frozenset(d.get("away") or ()))
-                    for r in self.conn.execute("SELECT stamp, data FROM stats WHERE hood=? ORDER BY stamp", (hood,))
-                    for d in (json.loads(r["data"]),)]
-            rows = [(t, a, w) for t, a, w in rows if a is not None]
-            self._ages[hood] = (sig, rows)
+            old, new = [], None
+            shared = hit[2] if hit else {}
+            if hit and hit[0][0] and sig[0] > hit[0][0]:
+                new = self.conn.execute("SELECT stamp, data, LENGTH(data) AS n FROM stats WHERE hood=? AND stamp>? ORDER BY stamp",
+                                        (hood, hit[0][1])).fetchall()
+                if len(new) == sig[0] - hit[0][0] and sum(r["n"] for r in new) == sig[2] - hit[0][2]:
+                    old = hit[1]
+                else:
+                    new = None
+            if new is None:
+                new, shared = self.conn.execute("SELECT stamp, data FROM stats WHERE hood=? ORDER BY stamp", (hood,)), {}
+            rows = list(old)
+            for r in new:
+                d = json.loads(r["data"])
+                if d.get("ages_from") == AGES_FROM and d.get("ages") is not None:
+                    rows.append((r["stamp"], AgeBars(d["ages"], shared), frozenset(d.get("away") or ())))
+            self._ages[hood] = (sig, rows, shared)
             return rows
 
     def away_saves(self, hood):
