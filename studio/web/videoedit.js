@@ -1205,7 +1205,7 @@
   }
   function fullScreen() {
     if (document.fullscreenElement) return document.exitFullscreen().catch(() => {});
-    $v("#veView").requestFullscreen?.().catch(() => toast("Couldn't show it on the whole screen: this window doesn't allow it. Try again.", true));
+    $v("#veView").requestFullscreen?.().catch(() => toast("Couldn't show it on the whole screen: this window doesn't allow it.", true));
   }
   function openMenu() {
     V.menu = true;
@@ -1548,7 +1548,7 @@
       change(p => { p.sounds.push(s); });
       select("sound", s.id);
     };
-    const listen = src => { stopHear(); hear = new Audio(soundSrcUrl(src)); hear.play().catch(() => toast("Couldn't play that sound: this window can't play it. Try again.", true)); };
+    const listen = src => { stopHear(); hear = new Audio(soundSrcUrl(src)); hear.play().catch(() => toast("Couldn't play that sound: this window can't play that kind of file.", true)); };
     sb.onclick = e => {
       const h = e.target.closest("[data-ve-hear]"), u = e.target.closest("[data-ve-use]");
       if (h) listen(h.dataset.veHear);

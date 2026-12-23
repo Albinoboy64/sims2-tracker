@@ -579,7 +579,7 @@ class Scenes:
                             "saved": _num(doc.get("saved", os.path.getmtime(path)), 0, 1e11), "sims": len(sc["sims"]),
                             "who": [x["name"] for x in sc["sims"] if x["name"]][:6], "items": len(sc["items"])})
             except (Bad, OSError, OverflowError, TypeError, ValueError) as e:   # one damaged file is listed as such; the rest carry on
-                out.append({"id": fn[:16], "name": "", "error": f"Couldn't read this scene: {e}. Try again."})
+                out.append({"id": fn[:16], "name": "", "error": f"Couldn't read this scene: {e if isinstance(e, Bad) else 'its file may be damaged'}."})
         out.sort(key=lambda r: -r.get("saved", 0))
         return out
 

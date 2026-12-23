@@ -407,7 +407,7 @@
       + `<details class="lm-fold" id="lmMoreFold"${L.moreOpen || FAM.sims || FAM.done ? " open" : ""}><summary>More: a family and a Sims2Pack</summary>`
       + `<h4>A family for it</h4><div id="lmFam">${familyBox(ready)}</div>`
       + `<h4>For another player</h4><p class="hint">A Sims2Pack they install with the Clean Installer. Lots made by the tracker hold no Sims. On the Legacy Collection, the Clean Installer can put files in the wrong folder until the ${BSI_LINK} has been run once.</p>`
-      + `<p><button type="button" class="btn small" id="lmPack" title="Saves the lot as a Sims2Pack to your downloads"${L.busy || !L.w || !ready ? " disabled" : ""}>Save as a Sims2Pack</button></p></details>`
+      + `<p><button type="button" class="btn small" id="lmPack" title="Saves the lot as a Sims2Pack to your PC's Downloads folder"${L.busy || !L.w || !ready ? " disabled" : ""}>Save as a Sims2Pack</button></p></details>`
       + `</aside></div>`;
   }
   // ---------------------------------------------------------------- a family and their home (Phase 6 extra)
@@ -708,7 +708,7 @@
       + `${L.step === x.key ? ' aria-current="step"' : ""}${x.later ? " disabled" : ""} title="${esc(x.hint)}">${i + 1}. ${x.label}</button></li>`).join("")}</ol>`;
   }
   const STOREY_NAMES = [["Ground floor", "Build on the ground floor"], ["Upstairs", "Build the storey above, over the ground floor's rooms"],
-                        ["Second floor up", "Build over the rooms upstairs"], ["Third floor up", "Build over the second floor up"]];
+                        ["Second storey up", "Build over the rooms upstairs"], ["Third storey up", "Build over the second storey"]];
   const inUse = i => L.up[i].segs.size > 0 || L.up[i].tiles.size > 0;
   const storeyShown = i => i < 2 || inUse(i - 1) || inUse(i) || L.level === i;   // (the higher ones once there's a storey for them to stand on)
   function goStorey(i) { L.level = i; L.sup = null; }
@@ -752,7 +752,7 @@
       + `<div class="lm-go"><label class="lm-field">Place <input type="text" id="lmBldPlace" value="${esc(B.place)}" placeholder="An address, a postcode, 52.2022, 0.1334 or a map link" autocomplete="off"></label>`
       + `<button type="button" class="btn small primary" id="lmBldFind"${B.busy ? " disabled" : ""}>Find buildings</button>`
       + `<button type="button" class="btn small" id="lmBldOpen"${B.busy ? " disabled" : ""}>Open a map file…</button><input type="file" id="lmBldFile" accept=".osm,.json,.xml" hidden></div>`
-      + say("Find buildings sends the address or position to OpenStreetMap's search and map service. A map file is one saved from openstreetmap.org with Export; it stays on this computer.")
+      + say("Find buildings sends the address or position to OpenStreetMap's search and map service. A map file is one saved from openstreetmap.org with Export; it stays on this PC.")
       + (B.found && B.list ? `<p class="hint" role="status" id="lmBldFound">Found: ${esc(B.found)}</p>` : "")
       + (B.busy ? `<p class="hint" role="status">Reading the map. The map service can take up to a minute.</p>` : "") + (B.err ? errP(B.err) : "") + list + `</div>`;
   }
@@ -836,7 +836,7 @@
     if (r.roof) L.roofs = r.roofs.map(q => [...q, r.roof, r.storeys - 1]);
     L.level = 0; L.sup = null; L.check = null;
     if (!L.name) L.name = (b.name || "").replace(/[^ -~]/g, "").trim().slice(0, 40);
-    if (!L.desc) L.desc = "Outline from OpenStreetMap: (c) OpenStreetMap contributors, ODbL.";
+    if (!L.desc) L.desc = "Outline from OpenStreetMap: © OpenStreetMap contributors, ODbL.";
     B.madeAt = JSON.stringify(planNow());
     L.hist.length = Math.min(L.hist.length, h0);
     if (built0 && built0 !== save()) { L.hist.push(built0); L.fut = []; }
@@ -883,7 +883,7 @@
   const R = {img: null, mode: "wall", picked: null, matches: null, busy: false, err: ""};
   function roomBox() {
     if (!R.img) return `<button type="button" class="btn small" id="lmRoomOpen" title="Find your game's walls and floors like the ones in a photo">Open a photo or video…</button><input type="file" id="lmRoomFile" accept="image/*,video/*" hidden>`
-      + (R.err ? errP(R.err) : "") + say("Click a wall or floor in it to find your game's nearest. It stays on this computer.");
+      + (R.err ? errP(R.err) : "") + say("Click a wall or floor in it to find your game's nearest. It stays on this PC.");
     const list = L[R.mode === "wall" ? "walls" : "floors"], have = new Set(list.map(r => r.guid));
     const found = (R.matches || []).filter(m => have.has(m.guid));
     return `<div class="lm-go" role="group" aria-label="Match"><button type="button" class="chip-btn${R.mode === "wall" ? " on" : ""}" data-lm-room="wall" aria-pressed="${R.mode === "wall"}">Walls</button>`
@@ -933,7 +933,7 @@
       const rooms = [];
       for (const x of f) {
         let j;
-        try { j = JSON.parse(await x.text()); } catch (e) { return bad(`Couldn't use the room scan: ${x.name} isn't a room scan saved as JSON. Try again.`); }
+        try { j = JSON.parse(await x.text()); } catch (e) { return bad(`Couldn't use the room scan: ${x.name} isn't a room scan saved as JSON. Choose another file.`); }
         if (j && Array.isArray(j.rooms)) rooms.push(...j.rooms); else rooms.push(j);
       }
       f = new File([JSON.stringify({rooms})], "rooms.json", {type: "application/json"});
@@ -1013,7 +1013,7 @@
     if (!fr) return "";
     const head = `<h4>Windows and doors from your photo</h4>`;
     if (!F.img) return head + `<div class="lm-go"><button type="button" class="btn small" id="lmFacOpen">Open a photo or video of the front…</button><input type="file" id="lmFacFile" accept="image/*,video/*" hidden></div>`
-      + say("A photo of the side facing the street, taken from in front. It stays on this computer.");
+      + say("A photo of the side facing the street, taken from in front. It stays on this PC.");
     if (F.corners.length < 4) return head + `<canvas id="lmFacPhoto" aria-label="Your photo: click the front wall's corners"></canvas>`
       + `<p class="hint" role="status" id="lmFacSay">Click the front wall's ${CORNER_NAMES[F.corners.length]} corner${F.corners.length ? "" : ", at the ground"}.</p>`
       + `<div class="lm-go"><button type="button" class="btn small" id="lmFacAgain">Start again</button></div>`;
@@ -1562,7 +1562,7 @@
   function guideText() {
     if (!G.img) return `<button type="button" class="btn small" id="lmGuideAdd" title="Show a floor plan picture under the plan">Choose a picture…</button>`
       + `<input type="file" id="lmGuideFile" accept="image/*" hidden>`
-      + say("A floor plan from a house listing, or a drawing. It stays on this computer.");
+      + say("A floor plan from a house listing, or a drawing. It stays on this PC.");
     if (G.picks && G.picks.length === 2)
       return `<p class="hint">${esc(G.name)}</p><div class="lm-go"><label class="lm-field">That length is <input type="number" id="lmGuideMetres" min="0.5" max="200" step="0.1" placeholder="metres"></label></div>`
         + `<div class="lm-go"><button type="button" class="btn small primary" id="lmGuideSet">Set the scale</button><button type="button" class="btn small" id="lmGuideCancel">Cancel</button>${movePictureButton()}</div>`
@@ -1622,7 +1622,7 @@
     let img = src;
     if (src instanceof Blob) {
       if (src.size > 40e6) { L.note = "That picture is too big. Choose one under 40 MB."; return draw(); }
-      try { img = await createImageBitmap(src); } catch (_) { L.note = "That file isn't a picture this page can show."; return draw(); }
+      try { img = await createImageBitmap(src); } catch (_) { L.note = "Couldn't open that file: it isn't a picture this page can show. Try a JPEG or PNG."; return draw(); }
     }
     noPicture();   // (8.43: nothing read from the picture before it)
     G.img = img; G.name = name || src.name || "Floor plan"; G.blob = src instanceof Blob ? src : null; G.keptSig = "";
@@ -1859,7 +1859,7 @@
     }
     if (!perM) {
       G.picks = [];
-      G.said = r.none ? "This PC can't read the text on the plan (Windows has no English text reading here). Click both ends of a length you know instead."
+      G.said = r.none ? "This PC can't read the text on the plan (Windows' English text reading isn't installed). Click both ends of a length you know instead."
         : (r.rooms || []).length ? "The room sizes read on the plan didn't agree well enough. Click both ends of a length you know instead."
           : "No room sizes were found on the plan. Click both ends of a length you know instead.";
       return draw();
@@ -1958,7 +1958,7 @@
         const first = L.sizes.find(s => s.kind === L.kind && s.width === 30 && s.depth === 30) || L.sizes.find(s => s.kind === L.kind);
         L.step = pick ? "scale" : "";
         if (first) { choose(first.width, first.depth); if (pick) $l("#lmGuideFile")?.click(); if (ds.lmStart === "photos") { $l("#lmRoomOpen")?.scrollIntoView({block: "center"}); $l("#lmRoomOpen")?.focus(); } return; }
-        L.err = "Your game has no lot templates to start from."; return draw();
+        L.err = "Couldn't start: the empty lots that come with the game weren't found. Check the game's folder in Settings."; return draw();
       }
       if (ds.lmSize) { const [w, d] = ds.lmSize.split("x").map(Number); return choose(w, d); }
       if (ds.lmPlan) return carryOn(ds.lmPlan);

@@ -165,7 +165,7 @@
     try {
       makerP ||= script("/studio/colourpick.js").then(() => script("/studio/maker.js"));   // (8.37, item 48: one colour picker)
       await makerP;
-    } catch (e) { makerP = null; return toast(`Couldn't open Make for the game: ${e.message}. Try again.`, true); }
+    } catch (e) { makerP = null; return toast(couldnt("open Make for the game", e.message), true); }
     await window.StudioMaker.open({hood: current, ...opts});
   };
   // (Phase 6) the Lot maker: lots for the game's lot bin, opened in this page (lotmaker.js)
@@ -178,7 +178,7 @@
     try {
       lotsP ||= script("/studio/lotkeep.js").then(() => script("/studio/lotmaker.js"));   // (8.37, item 35: the floor plan picture kept with each lot)
       await lotsP;
-    } catch (e) { lotsP = null; return toast(`Couldn't open the Lot maker: ${e.message}. Try again.`, true); }
+    } catch (e) { lotsP = null; return toast(couldnt("open the Lot maker", e.message), true); }
     await window.StudioLots.open({hood: current, ...opts});
   };
   // (Phase 5, P18) a made item from a shared file put in the game from Today: Make for the game's own question and way
@@ -187,7 +187,7 @@
     try {
       makerP ||= script("/studio/colourpick.js").then(() => script("/studio/maker.js"));   // (8.37, item 48: one colour picker)
       await makerP;
-    } catch (e) { makerP = null; return {error: `Couldn't put it in the game: ${e.message}. Try again.`}; }
+    } catch (e) { makerP = null; return {error: couldnt("put it in the game", e.message)}; }
     return window.StudioMaker.putWaiting(id, current, onBusy);
   };
 
@@ -219,7 +219,7 @@
       <p>A picture can be the window's size, 1080p, 4K or another height, as PNG or JPG, and kept on the pages of the Sims in it. <b>Add to a story page</b> and <b>Add to my video</b> (for the video editor) are in the same window. To frame the shot first, choose a <b>Frame</b> (square, 4:5, 16:9 or 9:16) and the rule-of-thirds grid on the Scene tab: Save picture then keeps what's inside the frame.</p>
       <p>For a video with moves, open <b>Timeline</b> in the top bar: put moments on it (<b>Put it on the timeline</b> in the Moves tab, <b>Camera point here</b> for the camera), then <b>Record a clip</b>.</p>`},
     {id: "scene-file", part: "scene", t: "How do I save a scene and come back to it?", b: `
-      <p>Press <b>File → Save scene</b> (Ctrl+S). <b>File → Open or start a scene</b> lists your saved scenes, with <b>Open</b>, <b>Share</b> and <b>New empty scene</b>.</p>
+      <p>Press <b>File → Save scene</b> (Ctrl+S). <b>File → Open or start a scene</b> lists your saved scenes, with <b>Open</b>, <b>Share</b> and <b>New scene</b>.</p>
       <p>Scene keeps a copy as you go, so closing the window doesn't lose your work. <b>Save as a new scene</b> keeps the one you started from as it was.</p>`},
 
     {id: "photo", part: "photo", t: "How do I make a Sim from a photo?", b: `
@@ -352,7 +352,7 @@
   const shDate = d => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(String(d)); return m ? vDate(new Date(+m[1], +m[2] - 1, +m[3]).getTime() / 1000) : String(d); };
   Studio.share = async (kind, ids = [], made = [], hood = "") => {
     let plan;
-    try { plan = await api("/api/studio/share/plan", {kind, ids, made, ...(hood ? {hood} : {})}); } catch (e) { return toast(`Couldn't get it ready to share: ${shWhy(e)}. Try again.`, true); }
+    try { plan = await api("/api/studio/share/plan", {kind, ids, made, ...(hood ? {hood} : {})}); } catch (e) { return toast(couldnt("get it ready to share", e), true); }
     if (plan.error) return toast(plan.error, true);
     const ticks = plan.private.map((p, i) => `<label class="sh-tick"><input type="checkbox" data-sh-key="${esc(p.key)}"${p.ticked ? " checked" : ""}> <span>${esc(p.label)}${p.size ? ` <span class="hint">(${shSize(p.size)})</span>` : ""}</span></label>`).join("");
     const html = `<p>${SH_WHAT[kind] || ""}</p>` + shList("In the file", plan.lines) + shList("Left out", plan.left_out)
@@ -370,7 +370,7 @@
     if (!await asked) return;
     const note = toast("Making the file…", false, 60000);
     let got;
-    try { got = await api("/api/studio/share/make", {kind, ids, made, include, ...(hood ? {hood} : {})}); } catch (e) { got = {error: `Couldn't make the file: ${shWhy(e)}. Try again.`}; }
+    try { got = await api("/api/studio/share/make", {kind, ids, made, include, ...(hood ? {hood} : {})}); } catch (e) { got = {error: couldnt("make the file", e)}; }
     note?.remove();
     if (got.error) return toast(got.error, true);
     const a = Object.assign(document.createElement("a"), {href: `/api/studio/share/file?token=${got.token}`, download: got.name});
@@ -415,7 +415,7 @@
         if (got.error) return toast(got.error, true);
         toast(got.added.length ? `Added ${got.added.join(", ")}.` : "Everything in it was here already.", false, 10000);
         onDone?.(got);
-      } catch (e) { fail(`Couldn't open the file: ${shWhy(e)}. Try again.`); }
+      } catch (e) { fail(couldnt("open the file", e)); }
     };
     inp.click();
   };
@@ -550,7 +550,7 @@
     try {
       loading ||= script("/studio/s3math.js").then(() => script("/studio/s3view.js")).then(() => script("/studio/gamedance.js")).then(() => script("/studio/dances.js")).then(() => script("/studio/scene.js"));
       await loading;
-    } catch (e) { loading = null; return toast(`Couldn't open Scene: ${e.message}. Try again.`, true); }
+    } catch (e) { loading = null; return toast(couldnt("open Scene", e.message), true); }
     await window.StudioScene.open(opts);
     if (opts.maker) window.StudioScene.forMaker(opts.maker);   // (from Make for the game: Sims from photos, songs)
   }
@@ -782,9 +782,9 @@
         if (!body.querySelector("#studioKept figure")) $("#studioKept")?.remove();
         toast("Removed from their page", false, 0, {action: {label: "Undo", run: async () => {
           try { await api("/api/studio/kept/restore", {was: got.was}); keptForget(); if (panel?.guid === s.guid) renderPanel(); }
-          catch (e) { toast(`Couldn't put the picture back: ${(e.message || "the tracker didn't answer").replace(/[.?!]$/, "")}. Try again.`, true); }
+          catch (e) { toast(couldnt("put the picture back", e.message || "the tracker didn't answer"), true); }
         }}});
-      } catch (e) { toast(`Couldn't remove the picture: ${(e.message || "the tracker didn't answer").replace(/[.?!]$/, "")}. Try again.`, true); }
+      } catch (e) { toast(couldnt("remove the picture", e.message || "the tracker didn't answer"), true); }
     });
   }
   // (Phase 5, P10) videos made in the video editor with this Sim in a clip from Scene: beside their Studio pictures,
@@ -827,9 +827,9 @@
         if (!body.querySelector("#studioMade figure")) $("#studioMade")?.remove();
         toast("Removed from their page", false, 0, {action: {label: "Undo", run: async () => {
           try { await api("/api/studio/edit/onpage", {was: got.was}); madeForget(); if (panel?.guid === s.guid) renderPanel(); }
-          catch (e) { toast(`Couldn't put the video back: ${(e.message || "the tracker didn't answer").replace(/[.?!]$/, "")}. Try again.`, true); }
+          catch (e) { toast(couldnt("put the video back", e.message || "the tracker didn't answer"), true); }
         }}});
-      } catch (e) { toast(`Couldn't remove the video: ${(e.message || "the tracker didn't answer").replace(/[.?!]$/, "")}. Try again.`, true); }
+      } catch (e) { toast(couldnt("remove the video", e.message || "the tracker didn't answer"), true); }
     });
   }
   const familyPanel = renderFamilyPanel;

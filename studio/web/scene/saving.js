@@ -36,7 +36,7 @@
     const doc = sceneDoc(), key = JSON.stringify(doc);
     if (key === S.asideKey) return;
     try { await api("/api/studio/unsaved", {scene: doc}); S.asideKey = key; }
-    catch (e) { S.keepLast = true; toast(`Couldn't keep the scene you had open: ${e.message.replace(/\.$/, "")}. Try again.`, true); }
+    catch (e) { S.keepLast = true; toast(couldnt("keep the scene you had open", e.message), true); }
   }
   async function newScene() {
     if (held()) return;
@@ -52,7 +52,7 @@
       const note = toast(`Opening ${h.name}…`);
       await select(doc.hood);
       note?.remove();
-      if (current !== doc.hood || !data) { toast(`Couldn't open ${h.name}: the message at the top says why. Try again.`, true); return false; }
+      if (current !== doc.hood || !data) { toast(`Couldn't open ${h.name}. The message at the top of the tracker says why.`, true); return false; }
     }
     if (!S.open || held()) return false;   // (closed, or a change started, while it was opening)
     stopPlay();
@@ -159,7 +159,7 @@
   function sceneSaveErr(e) {
     const m = (e.message || "the tracker didn't answer").replace(/\.$/, "");
     if (/isn't there any more/.test(m)) { S.id = ""; sideAndTop(); return toast("Couldn't save the scene: its saved copy was deleted. Press Save scene to keep it as a new one.", true); }
-    toast(/try again$/i.test(m) ? `Couldn't save the scene: ${m}.` : `Couldn't save the scene: ${m}. Try again.`, true);
+    toast(couldnt("save the scene", m), true);
   }
   function saveDialog(asNew = false) {
     if (!S.scene.sims.length && !S.scene.items.length) return toast("Add a Sim or a piece of furniture first.");
@@ -212,7 +212,7 @@
   async function openDialog() {
     let list = [], aside = [];
     try { [list, aside] = await Promise.all([api("/api/studio/scenes").then(r => r.scenes), api("/api/studio/unsaved").then(r => r.scenes || []).catch(() => [])]); }
-    catch (e) { return toast(`Couldn't list the saved scenes: ${e.message.replace(/\.$/, "")}. Try again.`, true); }
+    catch (e) { return toast(couldnt("list the saved scenes", e.message), true); }
     const hoodName = id => hoods.find(h => h.id === id)?.name || "another neighbourhood";
     const when = t => `${dayMonth(t)}, ${clock(t)}`;   // (D15: as the tracker writes dates and times)
     const asideHtml = aside.length ? `<ul class="sc-list sc-aside">` + aside.map(x => {   // (8.37, item 25: unsaved ones first)
@@ -240,7 +240,7 @@
       });
       box.querySelectorAll("[data-sc-asidedel]").forEach(b => b.onclick = async () => {
         try { await api("/api/studio/unsaved", {forget: +b.dataset.scAsidedel}); openDialog(); }
-        catch (e) { toast(`Couldn't forget it: ${e.message.replace(/\.$/, "")}. Try again.`, true); }
+        catch (e) { toast(couldnt("forget it", e.message), true); }
       });
       box.querySelector("#scOpenShared").onclick = () => window.Studio?.openShared(() => { PH.sims = null; if ($("#scDialog")?.hidden === false) openDialog(); });
       box.querySelectorAll("[data-sc-open]").forEach(b => b.onclick = async () => {
@@ -249,7 +249,7 @@
           const prev = S.scene && (S.scene.sims.length || S.scene.items.length) ? {doc: sceneDoc(), id: S.id} : null;
           closeDialog();
           if (await openDoc(r.scene, r.id) && prev && prev.id !== r.id) toast(`Opened ${r.scene.name}.`, false, 0, {action: {label: "Back to the last one", run: () => openDoc(prev.doc, prev.id)}});
-        } catch (e) { toast(`Couldn't open the scene: ${e.message.replace(/\.$/, "")}. Try again.`, true); }
+        } catch (e) { toast(couldnt("open the scene", e.message), true); }
       });
       box.querySelectorAll("[data-sc-del]").forEach(b => b.onclick = async () => {
         const id = b.dataset.scDel;
@@ -258,8 +258,8 @@
           const wasOpen = S.id === id;
           if (wasOpen) S.id = "";
           openDialog();
-          toast("Deleted", false, 0, {action: {label: "Undo", run: () => api("/api/studio/scene/restore", {id}).then(() => { if (wasOpen && !S.id) S.id = id; if ($("#scDialog")?.hidden === false) openDialog(); }).catch(e => toast(`Couldn't put it back: ${e.message.replace(/\.$/, "")}. Try again.`, true))}});
-        } catch (e) { toast(`Couldn't delete the scene: ${e.message.replace(/\.$/, "")}. Try again.`, true); }
+          toast("Deleted", false, 0, {action: {label: "Undo", run: () => api("/api/studio/scene/restore", {id}).then(() => { if (wasOpen && !S.id) S.id = id; if ($("#scDialog")?.hidden === false) openDialog(); }).catch(e => toast(couldnt("put it back", e.message), true))}});
+        } catch (e) { toast(couldnt("delete the scene", e.message), true); }
       });
       box.querySelector("#scNew").onclick = () => {
         const prev = S.scene.sims.length || S.scene.items.length ? {doc: sceneDoc(), id: S.id} : null;
@@ -346,11 +346,11 @@
       document.body.appendChild(l); l.click(); l.remove();
       setTimeout(() => URL.revokeObjectURL(l.href), 4000);
       toast(savingNote(l.download));
-    } catch (e) { toast(`Couldn't save the picture: ${(e.message || "").replace(/\.$/, "")}. Try again.`, true); }
+    } catch (e) { toast(couldnt("save the picture", e.message || ""), true); }
     busy("");
     if (keepOut) {
       try { if (await keepPicture(keepOut, have)) toast("Kept on their pages too."); }
-      catch (e) { toast(`Couldn't keep the picture on their pages: ${lc(e.message || "the tracker didn't answer").replace(/[.?!]$/, "")}. Try again.`, true); }
+      catch (e) { toast(couldnt("keep the picture on their pages", e.message || "the tracker didn't answer"), true); }
     }
   }
 
@@ -549,7 +549,7 @@
       // (1.07) a clip of the player's video, drawn frame by frame (videomake.js)
       const toVideo = kind => async () => {
         closeDialog();
-        try { await veLoad(); } catch (e) { return toast(`Couldn't open the video editor: ${lc(e.message)}. Try again.`, true); }
+        try { await veLoad(); } catch (e) { return toast(couldnt("open the video editor", e.message), true); }
         window.StudioVideoMake.addDialog(kind);
       };
       box.querySelector("#scPVe").onclick = toVideo("still");
@@ -633,7 +633,7 @@
       document.body.appendChild(l); l.click(); l.remove();
       setTimeout(() => URL.revokeObjectURL(l.href), 4000);
       toast(savingNote(l.download));
-    } catch (e) { toast(`Couldn't save the story page: ${(e.message || "").replace(/\.$/, "")}. Try again.`, true); }
+    } catch (e) { toast(couldnt("save the story page", e.message || ""), true); }
     busy("");
   }
   // Recording (step 8): whatever plays (an interaction, a pose or dance, the timeline), from the picture with its
@@ -661,7 +661,7 @@
       rec.start();
       if (ms) setTimeout(() => { if (rec.state !== "inactive") rec.stop(); }, ms);
       return rec;
-    } catch (e) { S.err = `Couldn't record a video: ${lc(e.message || "the recording didn't start").replace(/\.$/, "")}. Try again.`; sideAndTop(); return null; }
+    } catch (e) { S.err = couldnt("record a video", e.message || "the recording didn't start"); sideAndTop(); return null; }
   }
   async function recordLoop() {
     const p = S.playing;

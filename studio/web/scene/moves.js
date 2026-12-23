@@ -53,7 +53,7 @@
     const here = got.filter(([i, a]) => act(i) === a && a.slot !== undefined);
     if (!here.length) return;
     const ok = here.filter(([, , , g]) => g?.anim);
-    if (!ok.length) { stopPlay(); S.err = `Couldn't play that: ${lc(here.map(x => x[3]?.error).find(Boolean) || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; return sideAndTop(); }
+    if (!ok.length) { stopPlay(); S.err = couldnt("play that", here.map(x => x[3]?.error).find(Boolean) || "the tracker didn't answer"); return sideAndTop(); }
     for (const [, , ck, g] of ok) { moveFrames.delete(ck); moveFrames.set(ck, g); }
     while (moveFrames.size > Math.max(6, ok.length * 2)) moveFrames.delete(moveFrames.keys().next().value);
     if (!S.view) return stopPlay();
@@ -98,7 +98,7 @@
       try { return [i, await api(moveQuery(a, `name=${encodeURIComponent(m.key)}&tick=${at.get(i).toFixed(1)}`))]; } catch (e) { return [i, {error: e.message}]; }
     }));
     const bad = got.find(([, g]) => !g?.studio);
-    if (bad) { S.err = `Couldn't keep that pose: ${lc(bad[1]?.error || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; return sideAndTop(); }
+    if (bad) { S.err = couldnt("keep that pose", bad[1]?.error || "the tracker didn't answer"); return sideAndTop(); }
     const sks = got.map(([i, g]) => [i, M.skeleton(g.studio)]).filter(([i, sk]) => act(i) === was.get(i) && act(i).sk && sk.q.length === act(i).sk.q.length);
     if (!sks.length) return;
     await change(sks.map(([i]) => "s" + i), () => { for (const [i, sk] of sks) { const a = act(i); a.sk.q = sk.q; a.sk.t = sk.t; simRec(i).hands = ""; } });
@@ -157,7 +157,7 @@
     let got;
     try { got = await api(moveQuery(a, `name=${encodeURIComponent(key)}&tick=0`)); } catch (e) { got = {error: e.message}; }
     busy("");
-    if (!got?.studio) { S.err = `Couldn't use that pose: ${lc(got?.error || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; return sideAndTop(); }
+    if (!got?.studio) { S.err = couldnt("use that pose", got?.error || "the tracker didn't answer"); return sideAndTop(); }
     const sk = M.skeleton(got.studio);
     if (act(i) !== a || !a.sk || sk.q.length !== a.sk.q.length || simRec(i).locked) return sideAndTop();
     const rest = poseRest(sk), seat = rest === "seat" ? seatFor(i) : null;
@@ -245,7 +245,7 @@
         }
         poses.set(i, list);
       }
-    } catch (e) { busy(""); S.err = `Couldn't put it on the timeline: ${lc(e.message).replace(/\.$/, "")}. Try again.`; return sideAndTop(); }
+    } catch (e) { busy(""); S.err = couldnt("put it on the timeline", e.message); return sideAndTop(); }
     busy("");
     if (plan.some(([i, a]) => act(i) !== a || !a.sk || poses.get(i).some(([, sk]) => sk.q.length !== a.sk.q.length))) return;
     const round = v => Math.round(v * 1e5) / 1e5;
@@ -410,7 +410,7 @@
     const mv = gdPick(u, units);
     if (!mv) { u.next = null; return; }
     const p = u.next = {mv, ready: null, err: null};
-    gdLoad(u, mv).then(x => { p.ready = x; }).catch(e => { p.err = e; if (S.playing === me && u.next === p) { u.done = true; u.next = null; S.err = `Couldn't play that dance: ${lc(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; sideAndTop(); } });
+    gdLoad(u, mv).then(x => { p.ready = x; }).catch(e => { p.err = e; if (S.playing === me && u.next === p) { u.done = true; u.next = null; S.err = couldnt("play that dance", e.message || "the tracker didn't answer"); sideAndTop(); } });
   }
   async function gameDance() {
     const f = gdFam(), si = selSims(), ok = si.filter(i => { const a = act(i); return a?.sk && a.slot !== undefined && a.sim && !isPet(a) && !isKid(a) && grown(ageCode(a)) && !a.rec.locked && !a.busy; });
@@ -436,7 +436,7 @@
       let dd = 0.7;
       if (m0) {
         busy(`Getting ${A.sim.first} and ${B.sim.first} ready`);
-        try { dd = (await gdPairClip(A, B, m0.a, m0.b)).dist; } catch (e) { busy(""); return no(`Couldn't play that dance: ${lc(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`); }
+        try { dd = (await gdPairClip(A, B, m0.a, m0.b)).dist; } catch (e) { busy(""); return no(couldnt("play that dance", e.message || "the tracker didn't answer")); }
         busy("");
       }
       // (1.06 review) the scene can change while the first move loads (an Undo takes away a Sim before these two, so
@@ -676,7 +676,7 @@
     if (was) { try { was.node.stop(); } catch {} hearing(was.btn, false); if (was.src === src && was.btn === btn) return; }
     const ctx = audioCtx(); ctx.resume?.();
     let buf;
-    try { buf = await soundBuf(src); } catch (e) { return n === SND.hearN && toast(`Couldn't play that sound: ${lc(e.message)}. Try again.`, true); }
+    try { buf = await soundBuf(src); } catch (e) { return n === SND.hearN && toast(couldnt("play that sound", e.message), true); }
     if (n !== SND.hearN || !S.open) return;   // (another was asked for meanwhile, or Scene closed)
     const node = ctx.createBufferSource(); node.buffer = buf; node.connect(ctx.destination);
     const me = SND.hear = {src, btn, node};
@@ -831,7 +831,7 @@
   async function soundDialog(i) {
     const music = i === "music", r = music ? {name: "the scene"} : simRec(i), want = store.get(music ? "scMusTab" : "scSndTab", music ? "game" : "voice");
     let sets;
-    try { sets = await soundSets(); } catch (e) { return toast(`Couldn't list the game's sounds: ${lc(e.message)}. Try again.`, true); }
+    try { sets = await soundSets(); } catch (e) { return toast(couldnt("list the game's sounds", e.message), true); }
     const choose = async (src, name) => { closeDialog(); await setSound(i, {src, at: music ? 0 : S.time >= tl().len - 0.05 ? 0 : Math.round(S.time * 10) / 10, ...(music ? {} : {lips: !isPet(act(i))}), name: name.slice(0, 120)}); };
     dialog(music ? "Music for the scene" : `A sound for ${esc(act(i)?.sim?.first || r.name || "this Sim")}`,
       (music ? `<div id="scRadio"></div>` : "") + `<div class="sc-seg" role="group" aria-label="Where the sound comes from">${music ? "" : `<button type="button" class="chip-btn" data-snd-tab="voice">Their voice</button>`}<button type="button" class="chip-btn" data-snd-tab="game">The game's</button><button type="button" class="chip-btn" data-snd-tab="own">Your own</button></div>`
@@ -844,7 +844,7 @@
         if (which === "voice") return voiceTab();
         body.innerHTML = loadingHtml("Loading your sounds");
         let own;
-        try { own = await ownSounds(); } catch (e) { body.innerHTML = `<p class="err">Couldn't list your sounds: ${esc(lc(e.message))}. Try again.</p>`; return; }
+        try { own = await ownSounds(); } catch (e) { body.innerHTML = `<p class="err">${esc(couldnt("list your sounds", e.message))}</p>`; return; }
         body.innerHTML = `<div class="sc-sndlist">${own.length ? own.map(x => `<div class="sc-sndrow"><button type="button" class="btn small" data-snd-hear="own:${x.id}">Play</button><span>${esc(x.name)}</span><button type="button" class="btn small primary" data-snd-use="own:${x.id}" data-snd-name="${esc(x.name)}">Use</button></div>`).join("") : `<p class="hint">None yet.</p>`}</div>`
           + `<div class="sc-tools"><button type="button" class="btn small" id="scSndFile">Add a sound file…</button><button type="button" class="btn small${SND.rec ? " on" : ""}" id="scSndMic">${SND.rec ? "Stop recording" : "Record with the microphone"}</button></div>`
           + `<p class="hint">Up to 30 seconds. Closing this box throws the recording away.</p>`
@@ -857,9 +857,9 @@
       };
       const upload = async (blob, name) => {
         if (blob.size > 2_900_000) return toast("Couldn't add that sound: it's bigger than about 3 MB. Try a shorter one.", true);
-        const data = await new Promise((ok, no) => { const rd = new FileReader(); rd.onload = () => ok(String(rd.result).split(",")[1] || ""); rd.onerror = () => no(new Error("the file couldn't be read")); rd.readAsDataURL(blob); }).catch(e => { toast(`Couldn't add that sound: ${lc(e.message)}. Try again.`, true); return null; });
+        const data = await new Promise((ok, no) => { const rd = new FileReader(); rd.onload = () => ok(String(rd.result).split(",")[1] || ""); rd.onerror = () => no(new Error("the file couldn't be read")); rd.readAsDataURL(blob); }).catch(e => { toast(couldnt("add that sound", e.message), true); return null; });
         if (data === null) return;
-        try { await api("/api/studio/mysound", {data, name}); } catch (e) { return toast(`Couldn't add that sound: ${lc(e.message)}. Try again.`, true); }
+        try { await api("/api/studio/mysound", {data, name}); } catch (e) { return toast(couldnt("add that sound", e.message), true); }
         SND.own = null; toast("Added"); tab("own");
       };
       // the microphone: up to 30 seconds, stopped by the same button
@@ -867,7 +867,7 @@
         if (SND.rec) { SND.rec.keep = true; SND.rec.stop(); return; }
         if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") return toast("Couldn't record: this window can't use a microphone. Try a sound file.", true);
         let stream;
-        try { stream = await navigator.mediaDevices.getUserMedia({audio: true}); } catch { return toast("Couldn't record: the microphone wasn't allowed or isn't there. Try again.", true); }
+        try { stream = await navigator.mediaDevices.getUserMedia({audio: true}); } catch { return toast("Couldn't record: the microphone wasn't allowed or isn't there. Allow it, or plug one in, then try again.", true); }
         const chunks = [], rec = SND.rec = new MediaRecorder(stream);
         rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
         rec.onstop = () => {
@@ -887,7 +887,7 @@
       const voiceTab = async (code = store.get("scVoSpk:" + (r.guid || ""), "") || speakerOf(act(i), r), moodKey = store.get("scVoMood", "talk"), page = 0) => {
         body.innerHTML = progHtml(null, "Naming the game's voices. The first time takes about half a minute");
         let got;
-        try { got = await voiceLines(code); } catch (e) { got = {error: `Couldn't list the voices: ${lc(e.message).replace(/\.$/, "")}. Try again.`}; }
+        try { got = await voiceLines(code); } catch (e) { got = {error: couldnt("list the voices", e.message)}; }
         if (!body.isConnected || box.querySelector("[data-snd-tab=voice]:not(.on)")) return;
         if (got.error) { body.innerHTML = `<p class="err">${esc(got.error)}</p>`; return; }
         const own = speakerOf(act(i), r), moods = got.moods || [];
@@ -936,7 +936,7 @@
         let got = set.clips;
         if (!got) {
           try { const j = await api(`/api/studio/sounds/${set.key}.json`); if (j.error) throw new Error(j.error); got = set.clips = j.clips || []; }
-          catch (e) { el.innerHTML = `<p class="err">Couldn't list those sounds: ${esc(lc(e.message).replace(/\.$/, ""))}. Try again.</p>`; return; }
+          catch (e) { el.innerHTML = `<p class="err">${esc(couldnt("list those sounds", e.message))}</p>`; return; }
         }
         if (!body.querySelector("#scSndClips")) return;
         const pages = Math.max(1, Math.ceil(got.length / PAGE)), pg = Math.max(0, Math.min(pages - 1, page));
@@ -1010,7 +1010,7 @@
     try {
       for (const src of want) {
         try { bufs.set(src, await soundBuf(src)); }
-        catch (e) { toast(`Couldn't play ${src === S.scene.music?.src ? "the scene's music" : "a Sim's sound"}: ${lc(e.message)}. Try again.`, true); }
+        catch (e) { toast(couldnt(`play ${src === S.scene.music?.src ? "the scene's music" : "a Sim's sound"}`, e.message), true); }
       }
     } finally { busy(""); }
     return bufs;
@@ -1057,7 +1057,7 @@
         let items = WARD.lists.get(lk);
         if (!items) {
           try { const got = await api(`/api/studio/wardrobe.json?hood=${encodeURIComponent(S.scene.hood)}&age=${encodeURIComponent(age)}&sex=${sex}&kind=${kind}`); if (got.error) throw new Error(got.error); items = got.items || []; WARD.lists.set(lk, items); }
-          catch (e) { list.innerHTML = `<p class="err">Couldn't list them: ${esc(why(e))}. Try again.</p>`; return; }
+          catch (e) { list.innerHTML = `<p class="err">${esc(couldnt("list them", e))}</p>`; return; }
         }
         const cc = await ccFindings(), f = find.toLowerCase(), cur = kind === "outfit" ? r.wear?.outfit : r.wear?.hair;
         const shown = items.filter(([, name, file]) => (!only || file) && (!f || wearName(name).toLowerCase().includes(f) || name.toLowerCase().includes(f) || file.toLowerCase().includes(f))).slice(0, 300);

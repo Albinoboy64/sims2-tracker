@@ -28,7 +28,7 @@
   function loadKidPairs() {   // (the lists of interactions with children, toddlers and pets, asked for once)
     S.kidPairs = []; S.kidPairsErr = "";
     api("/api/studio/kidpairs.json").then(r => { if (!r?.pairs) throw new Error(r?.error || "the tracker didn't send them"); S.kidPairs = r.pairs; S.petPairs = r.pets || []; })
-      .catch(e => { S.kidPairs = false; S.kidPairsErr = `Couldn't get the interactions for children and pets: ${lc(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; })
+      .catch(e => { S.kidPairs = false; S.kidPairsErr = couldnt("get the interactions for children and pets", e.message || "the tracker didn't answer"); })
       .finally(() => { if (S.open) sideAndTop(); });
   }
   function kidPairsFor(a, b) {
@@ -154,7 +154,7 @@
           : ha === hb ? `/api/face3d/${encodeURIComponent(ha)}/pair.json?pair=${encodeURIComponent(key)}&a=${A.sim.guid}&b=${B.sim.guid}`
           : `/api/studio/pair.json?${new URLSearchParams({pair: key, a: A.sim.guid, ha, b: B.sim.guid, hb})}`);
         if (got?.error || !got?.a || !got?.b) throw new Error(got?.error || "the animation couldn't be read");
-      } catch (e) { got = null; S.err = `Couldn't play that: ${(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; return; }
+      } catch (e) { got = null; S.err = couldnt("play that", e.message || "the tracker didn't answer"); return; }
       finally { busy(""); }
       if (act(i) !== A || act(j) !== B) { got = null; return; }   // (the scene changed meanwhile)
       S.scene.pair = key;
@@ -172,7 +172,7 @@
       const pa = simRec(i).place, t = pa.turn || 0;
       if (info[2] === "crib") {   // (1.05: the carrier at the crib's route node, facing it; the baby's half is in the carrier's frame)
         const k = cribFor(key, B), it = S.items[k], o = got.crib;
-        if (!it || !o) { got = null; S.err = "Couldn't play that: the crib isn't there any more. Try again."; return; }
+        if (!it || !o) { got = null; S.err = "Couldn't play that: the crib isn't there any more. Add one under On furniture."; return; }
         const p = it.rec.place, tt = p.turn || 0, c = Math.cos(tt), sn = Math.sin(tt);
         const spot = {x: p.x + c * o[0] - sn * o[1], y: p.y + sn * o[0] + c * o[1], turn: tt + o[3]};
         simRec(i).seat = null; Object.assign(simRec(i).place, spot);
@@ -182,13 +182,13 @@
         Object.assign(simRec(j).place, spot);
       } else if (info[2] === "seat") {   // (8.47: sitting with a baby in arms, and still sitting there after)
         const at = babySeat(A), sit = (A.stage?.object_poses || []).find(p => p[2] === "sit")?.[0] || "u-crossleg";
-        if (!at) { got = null; S.err = "Couldn't play that: there's nowhere free to sit. Try again."; return; }
+        if (!at) { got = null; S.err = "Couldn't play that: there's nowhere free to sit. Add a seat under On furniture."; return; }
         const r = simRec(i);
         if (r.seat?.item !== at.k || r.seat.slot !== at.sl) { r.seat = {item: at.k, slot: at.sl}; r.stance = sit; r.with = ""; A.pending = null; }
         seatPlace(i); simRec(j).seat = null; Object.assign(simRec(j).place, simRec(i).place);
       } else if (info[2] === "tub") {   // (8.47: each in their own seat, soaking there before and after)
         const it = pieceFor("tub"), k = S.items.indexOf(it), two = it && tubSeats(it);
-        if (!two) { got = null; S.err = "Couldn't play that: the hot tub isn't there any more. Try again."; return; }
+        if (!two) { got = null; S.err = "Couldn't play that: the hot tub isn't there any more. Add one under On furniture."; return; }
         [i, j].forEach((x, n) => { Object.assign(simRec(x), {seat: {item: k, slot: two[n]}, stance: "u-tubsoak", with: ""}); act(x).pending = null; seatPlace(x); });
       } else if (info[2] === "sofa" || info[2] === "bed") {
         const it = pieceFor(info[2]), s0 = it.slots[0], s1 = it.slots[1];
@@ -285,7 +285,7 @@
   }
   async function addSims(guids, hood = S.scene.hood) {
     hood ||= S.scene.hood;
-    try { await hoodData(hood); } catch (e) { return toast(`Couldn't open ${hoodLabel(hood)}: ${(e.message || "it didn't answer").replace(/\.$/, "")}. Try again.`, true); }
+    try { await hoodData(hood); } catch (e) { return toast(couldnt(`open ${hoodLabel(hood)}`, e.message || "it didn't answer"), true); }
     const fresh = guids.filter(g => !S.scene.sims.some(r => sameSim(r, g, hood)));
     if (!fresh.length) return toast(guids.length > 1 ? "They're all in the scene already." : "They're in the scene already.");
     if (S.scene.sims.length + fresh.length > 64) return toast("Couldn't add them: a scene holds up to 64 Sims. Remove one and try again.", true);
@@ -426,7 +426,7 @@
     if (!it || (it.rec.model || "") === model) return;
     const was = {stage: it.stage, use: it.use, slots: it.slots, label: it.label}, wasModel = it.rec.model || "";
     if (!await change(["items", "sims"], async () => {
-      try { await ready3d(); } catch (e) { if (e.message) S.err = `Couldn't change the style: ${e.message}. Try again.`; return; }
+      try { await ready3d(); } catch (e) { if (e.message) S.err = couldnt("change the style", e.message); return; }
       it.rec.model = model; it.err = "";
       busy("Fetching that style");
       await loadItem(it);
@@ -454,7 +454,7 @@
   async function addSectional(kind = "diner") {
     if (S.scene.items.length + 4 > MAX_PIECES) return toast(`A scene holds up to ${MAX_PIECES} pieces of furniture.`, true);
     if (!await change(["items"], async () => {
-      try { await ready3d(); } catch (e) { if (e.message) S.err = `Couldn't add the sectional sofa: ${lc(e.message).replace(/\.$/, "")}. Try again.`; return; }   // (its styles come from the game's files)
+      try { await ready3d(); } catch (e) { if (e.message) S.err = couldnt("add the sectional sofa", e.message); return; }   // (its styles come from the game's files)
       const parts = ["endleft", "connector", "connector", "endright"], made = [];
       for (const p of parts) {
         const it = await newItem("sofa", `sofasectional${kind}${p}`);
@@ -582,14 +582,14 @@
       if (r?.error || !r?.body) throw new Error(r?.error || "the tracker didn't answer");
       keepObj("room|" + id, r);
       S.room = {id, key: "room", rec: {place: {x: 0, y: 0, turn: 0}}, stage: r, slot: undefined};
-    } catch (e) { S.room = null; if (S.scene.room === want) S.scene.room = null; S.err = `Couldn't make the room: ${(e.message || "").replace(/\.$/, "")}. Try again.`; }
+    } catch (e) { S.room = null; if (S.scene.room === want) S.scene.room = null; S.err = couldnt("make the room", e.message || ""); }
   }
   async function roomDialog() {
     busy("Reading the game's floors and walls");
     let m = null;
     try { m = await api("/api/studio/rooms"); } catch {}
     busy("");
-    if (!m || m.error) { S.err = `Couldn't list the game's floors and walls: ${((m && m.error) || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; return render(); }
+    if (!m || m.error) { S.err = couldnt("list the game's floors and walls", (m && m.error) || "the tracker didn't answer"); return render(); }
     const now = S.scene.room || {floor: m.floors[0]?.[0], wall: m.walls[0]?.[0]};
     const sel = (id, list, v) => `<select id="${id}">${list.map(([k, t]) => `<option value="${esc(k)}"${k === v ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
     dialog("A room", field("Floor", sel("scRoomFloor", m.floors, now.floor)) + field("Walls", sel("scRoomWall", m.walls, now.wall))
@@ -617,7 +617,7 @@
   async function lotSceneDialog() {
     let got = null;
     try { got = await api(`/api/studio/lots.json?hood=${encodeURIComponent(S.scene.hood)}`); } catch {}
-    if (!got?.lots) { S.err = `Couldn't list the neighbourhood's lots: ${why({message: got?.error})}. Try again.`; return render(); }
+    if (!got?.lots) { S.err = couldnt("list the neighbourhood's lots", {message: got?.error}); return render(); }
     const now = S.scene.lot || {id: got.lots[0]?.id, where: "front", turn: 0, things: true};
     if (S.lotList?.hood === S.scene.hood) S.lotList.lots = got.lots;
     dialog("A lot", got.lots.length ? field("Lot", `<select id="scLotId">${got.lots.map(l => `<option value="${l.id}"${l.id === now.id ? " selected" : ""}>${esc(l.name)} · ${esc(l.kind)}${l.size ? " · " + esc(l.size) : ""}</option>`).join("")}</select>`)
@@ -705,7 +705,7 @@
       const r = await api("/api/studio/picture", {data: await blobB64(blob)});
       busy("");
       await setBackdrop("pic:" + r.id);
-    } catch (e) { busy(""); toast(`Couldn't keep that picture: ${(e.message || "").replace(/\.$/, "")}. Try again.`, true); }
+    } catch (e) { busy(""); toast(couldnt("keep that picture", e.message || ""), true); }
   }
   // (Phase 5, P13) a photo from the neighbourhood's Album (the game's own snapshots the tracker keeps) behind the scene:
   // fetched from the tracker and kept as the player's own picture would be, so the Album's copy is never changed
@@ -713,7 +713,7 @@
     const h = S.scene.hood || current;
     let pics;
     try { pics = ((await hoodData(h)).pictures || []).slice().sort((a, b) => (b.taken || 0) - (a.taken || 0)); }
-    catch (e) { return toast(`Couldn't list the Album's photos: ${lc(e.message).replace(/\.$/, "")}. Try again.`, true); }
+    catch (e) { return toast(couldnt("list the Album's photos", e.message), true); }
     const url = (n, thumb) => `/api/pic/${encodeURIComponent(h)}/${encodeURIComponent(n)}${thumb ? "?thumb=1" : ""}`;
     dialog("A photo from the Album", pics.length ? `<p class="hint">The game's snapshots of this neighbourhood, as in the Album.${pics.length > 200 ? " The newest 200." : ""}</p><div class="sc-albumpick">`
         + pics.slice(0, 200).map((p, k) => `<button type="button" class="sc-albumpic" data-sc-album="${k}" title="${esc(p.caption || p.name)}"><img src="${esc(url(p.name, true))}" alt="${esc(p.caption || "A photo")}" loading="lazy"></button>`).join("") + `</div>`
@@ -724,7 +724,7 @@
         closeDialog();
         let blob;
         try { blob = await apiRaw(url(pics[+b.dataset.scAlbum].name)).then(r => r.blob()); }
-        catch (er) { return toast(`Couldn't use that photo: ${lc(er.message).replace(/\.$/, "")}. Try again.`, true); }
+        catch (er) { return toast(couldnt("use that photo", er.message), true); }
         await ownPicture(blob);
       });
     });

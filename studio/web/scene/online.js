@@ -102,7 +102,7 @@
             if (i % 5 === 4) { st.msg = progHtml(100 * (i + 1) / st.items.length, "Comparing the pictures with the photo"); draw(); }
           }
           st.ranked = out.sort((a, b) => b.score - a.score); st.msg = "";
-        } catch (er) { st.msg = bad(`Couldn't compare the pictures: ${why(er)}. Try again.`); }
+        } catch (er) { st.msg = bad(couldnt("compare the pictures", er)); }
         draw();
       };
       const draw = () => {
@@ -162,7 +162,7 @@
       };
       const tryPoll = async () => {
         let got;
-        try { got = await api(`/api/studio/online/try?hood=${encodeURIComponent(S.scene.hood)}`); } catch (er) { st.msg = bad(`Couldn't follow the download: ${why(er)}. Try again.`); return draw(); }
+        try { got = await api(`/api/studio/online/try?hood=${encodeURIComponent(S.scene.hood)}`); } catch (er) { st.msg = bad(couldnt("follow the download", er)); return draw(); }
         st.tr = got.job; st.meshless = got.meshless || {}; st.installed = new Set(got.installed || []); st.keyed = new Set(Object.values(got.keys || {}).map(v => v[1]));
         if (got.job.state === "running") { setTimeout(() => body.isConnected && tryPoll(), 1500); return draw(); }
         if (got.job.state === "ready" && !st.tried) {
@@ -193,7 +193,7 @@
         if (e.target.closest("#scOnTry")) {
           endTry(false); st.tried = null;
           try { const got = await api("/api/studio/online/try", {kind, numbers: mtsOnly().slice(0, TRY_COUNT).map(x => x.n), who: ({Child: "c", Teen: "t", Elder: "e"}[ph.age] || "a") + sex}); if (got.error) { st.msg = bad(got.error); return draw(); } st.tr = got.job; }
-          catch (er) { st.msg = bad(`Couldn't start: ${why(er)}. Try again.`); return draw(); }
+          catch (er) { st.msg = bad(couldnt("start", er)); return draw(); }
           return tryPoll();
         }
         const wear = e.target.closest("[data-on-wear]");
@@ -214,17 +214,17 @@
         if (e.target.closest("#scOnRead") || e.target.closest("#scOnElse")) {
           const places = !!e.target.closest("#scOnElse");
           try { const got = await api("/api/studio/online/find", places ? {kind, sex, places, age} : {kind, sex}); if (got.error) { st.msg = bad(got.error); return draw(); } st.ranked = null; ranking++; st.msg = ""; }   // (a ranking under way stops: it'd miss the new ones)
-          catch (er) { st.msg = bad(`Couldn't start: ${why(er)}. Try again.`); return draw(); }
+          catch (er) { st.msg = bad(couldnt("start", er)); return draw(); }
           await load(); draw();
         } else if (e.target.closest("#scOnModel")) {
           try { const got = await api("/api/studio/online/model/get", {}); if (got.error) { st.msg = bad(got.error); return draw(); } }
-          catch (er) { st.msg = bad(`Couldn't start the download: ${why(er)}. Try again.`); return draw(); }
+          catch (er) { st.msg = bad(couldnt("start the download", er)); return draw(); }
           st.msg = ""; await load(); draw();
         } else if (e.target.closest("#scOnStop")) { await api("/api/studio/online/stop", {}).catch(() => null); await load(); draw(); }
         else { const b = e.target.closest("[data-on-add]"); if (b) { mtsPanel(host.querySelector("#scOnAdd"), b.dataset.onAdd); host.querySelector("#scOnAdd").scrollIntoView?.({block: "nearest"}); } }
       });
       body.innerHTML = progHtml(null, "Looking at what's been read");
-      load().then(draw, er => { st.msg = bad(`Couldn't load: ${why(er)}. Try again.`); draw(); });
+      load().then(draw, er => { st.msg = bad(couldnt("load", er)); draw(); });
     }
   }
   // (Make for the game, stage 1: studio/web/maker.js) the one screen for colours made for the game, over Scene; a
@@ -304,7 +304,7 @@
           await view3(got);
           if (/^Couldn't draw their Sim/.test(prog.textContent)) prog.textContent = "";
           if (PH.flat && !drawAgain) await flatPicture(ask);
-        } catch (e) { if (box.isConnected && e.message) prog.textContent = `Couldn't draw their Sim: ${lc(String(e.message)).replace(/\.$/, "").replace(/^couldn't draw that photo sim: /, "")}. Try again.`; }
+        } catch (e) { if (box.isConnected && e.message) prog.textContent = couldnt("draw their Sim", errWhy(e, "draw that photo Sim")); }
       };
       const flatPicture = async ask => {   // (the bench's: the fitted face front on, as the likeness is measured)
         const got = await api(`/api/studio/photo/face.json?view=face&${ask}`);
@@ -348,7 +348,7 @@
           shown();
         };
         v = S3View(fresh, [got.face], {size: [w * dpr | 0, h * dpr | 0], places: [{x: 0, y: 0, turn: 0}], shadows: () => true, onReady: () => setTimeout(swap)});
-        if (!v) { clearTimeout(slow); prog.textContent = "Couldn't draw their Sim: this window can't show 3D. Try again."; return shown(); }
+        if (!v) { clearTimeout(slow); prog.textContent = "Couldn't draw their Sim: this window can't show 3D. Close other 3D windows, then try again."; return shown(); }
         late = setTimeout(swap, 8000);   // (a texture that never comes doesn't keep the Sim away)
       });
       const setView = k => {
@@ -1111,7 +1111,7 @@
                : "Made. If you have a photo from the side, add it now. Then choose their hair and clothes, and Save.");
           settings(); show();
         } catch (e) {
-          if (n === ph.run) { ph.spec = null; set.innerHTML = ""; set.inert = false; prog.textContent = `Couldn't make the face: ${why(e, "the face model didn't start")}. Try again.`; }   // (0.74: a half-made face can't be saved)
+          if (n === ph.run) { ph.spec = null; set.innerHTML = ""; set.inert = false; prog.textContent = couldnt("make the face", errWhy(e) || "the face model didn't start"); }   // (0.74: a half-made face can't be saved)
           console.warn("photo Sim:", e);
         } finally { if (ph.making === n) { ph.making = 0; set.inert = false; } }   // (a newer run keeps it till it ends)
       };
@@ -1298,7 +1298,7 @@
             if (ph.spec !== sp) return;
             if (!m) { settings(); return toast("Couldn't add a mark there: it isn't on the face. Click on the face's skin.", true); }
             sp.marks = [...(sp.marks || []), m].slice(0, 40); show(); settings();
-          }, er => { console.warn("add a mark:", er); settings(); toast(`Couldn't add the mark: ${why(er)}. Try again.`, true); });
+          }, er => { console.warn("add a mark:", er); settings(); toast(couldnt("add the mark", er), true); });
           return;
         }
         if (ph.refPick && ph.src && x >= 0 && y >= 0 && x <= 1 && y <= 1) {   // (Phase 4b, item 21: the white or grey they clicked, a small patch's mean)
@@ -1325,7 +1325,7 @@
           for (const k of ["skin", "eyeg", "hairg"]) delete sp[k];
           Object.assign(sp, {tone: col.tone, eye: col.eye, hair: col.hair}, col.custom);
           settings(); show();
-        } catch (er) { console.warn("photo colours:", er); toast(`Couldn't read the colours again: ${why(er, "the photo couldn't be read")}. Try again.`, true); }
+        } catch (er) { console.warn("photo colours:", er); toast(couldnt("read the colours again", errWhy(er) || "the photo couldn't be read"), true); }
       };
       // (Phase 4b, item 22) the photo the colours are read from: the best lit of those showing the face (see colourLead)
       const colourLead = () => {
@@ -1393,7 +1393,7 @@
             const base = ph.distinctFit && sp.fit === ph.carriedFit ? ph.distinctFit : await uncarry(sp.fit, sp.sex, was ? SIMS_STYLE : null);
             sp.fit = await carryAcross(base, sp.sex, ph.sims ? SIMS_STYLE : null);
             ph.distinctFit = base; ph.carriedFit = sp.fit;
-          } catch (err) { ph.sims = was; t.checked = was; prog.textContent = `Couldn't change the face: ${why(err, "Studio's tables didn't load")}. Try again.`; }
+          } catch (err) { ph.sims = was; t.checked = was; prog.textContent = couldnt("change the face", errWhy(err) || "Studio's tables didn't load"); }
           settings(); show();
         }
         if (t.id === "scPhAcc") { ph.accOn = t.checked; if (t.checked) sp.acc = ph.glasses ? {glasses: (PH.glassesLook || GLASSES_LOOK)[ph.glasses]} : {}; else delete sp.acc; settings(); show(); }
@@ -1402,7 +1402,7 @@
         if (t.id.startsWith("scPhMark-")) { const m = sp.marks?.[+t.id.slice(9)]; if (m) { if (t.checked) delete m.off; else m.off = true; show(); } }
         if (t.id === "scPhUeOn" || t.id === "scPhUeL") {   // (16 Dec 2026: the shadow under the eyes)
           const lv = t.id === "scPhUeL" ? t.value : t.checked ? set.querySelector("#scPhUeL")?.value || String(UE_LOOK[1][0]) : null;
-          try { await setUnderEye(ph, lv); } catch (er) { toast(`Couldn't change the shadow under the eyes: ${why(er)}. Try again.`, true); }
+          try { await setUnderEye(ph, lv); } catch (er) { toast(couldnt("change the shadow under the eyes", er), true); }
           show(); settings(); if (ph.hand) refreshHand();
           return;
         }
@@ -1421,7 +1421,7 @@
         if (t.id === "scPhStrength") {   // (audit 20 Dec: not saved or moved while it fits, as a new photo isn't)
           ph.strength = +t.value / 100; const n = ++ph.run; ph.making = n; set.inert = true; waitText(prog, "Fitting the game's face sliders…");
           try { await fitNow(n); if (n !== ph.run) return; ph.making = 0; prog.textContent = "Done."; settings(); show(); }
-          catch (er) { if (n === ph.run) prog.textContent = `Couldn't fit the face: ${why(er)}. Try again.`; }
+          catch (er) { if (n === ph.run) prog.textContent = couldnt("fit the face", er); }
           finally { if (ph.making === n) { ph.making = 0; set.inert = false; } }
         }
       });
@@ -1436,7 +1436,7 @@
           if (ph.handSay === "Drawing their face…") ph.handSay = "";
           const kb = document.activeElement?.id === "scPhHandCv";
           if (kb) paintHand(set, ph); else settings();
-        } catch (er) { if (n === ph.handN && box.isConnected) { ph.handSay = `Couldn't draw their face: ${why(er)}. Try again.`; settings(); } }
+        } catch (er) { if (n === ph.handN && box.isConnected) { ph.handSay = couldnt("draw their face", er); settings(); } }
       };
       const placeHand = (x, y) => {
         const v = ph.handView, sp = ph.spec;
@@ -1484,7 +1484,7 @@
             if (mk.length) ph.spec.marks = mk; else delete ph.spec.marks;
             prog.textContent = mk.length ? `Found ${mk.length === 1 ? "one skin mark" : mk.length + " skin marks"}; untick any to leave it off.` : "No skin marks found in the photo.";
             show();
-          } catch (er) { if (still()) prog.textContent = `Couldn't look for skin marks: ${why(er, "the photo model didn't start")}. Try again.`; console.warn("skin marks:", er); }
+          } catch (er) { if (still()) prog.textContent = couldnt("look for skin marks", errWhy(er) || "the photo model didn't start"); console.warn("skin marks:", er); }
           finally { ph.finding = false; if (box.isConnected) settings(); }
           return;
         }
@@ -1498,7 +1498,7 @@
               : ph.L ? "Nothing closer: what they have is still the nearest of everything there is now."
               : ph.spec.codes ? "Nothing closer for their colours. Their photo wasn't kept, so the hairstyle and clothes can't be checked."
               : "Their photo wasn't kept and no colours from it were stored, so there's nothing to compare.";
-          } catch (er) { if (still()) prog.textContent = `Couldn't check for closer matches: ${why(er, "the photo model didn't start")}. Try again.`; console.warn("closer matches:", er); }
+          } catch (er) { if (still()) prog.textContent = couldnt("check for closer matches", errWhy(er) || "the photo model didn't start"); console.warn("closer matches:", er); }
           finally { ph.finding = false; if (box.isConnected) settings(); }
           return;
         }
@@ -1530,8 +1530,8 @@
             if (!still()) return;
             ph.outfits = got.slice(0, 5);
             if (ph.outfits.length) { ph.spec.outfit = ph.outfits[0][0]; ph.spec.oname = ph.outfits[0][1].slice(0, 120); setView("body"); show(); }
-            prog.textContent = ph.outfits.length ? "The closest is on them; the others are under Clothes." : "Couldn't find an outfit to compare: none could be read. Try again.";
-          } catch (er) { if (still()) prog.textContent = `Couldn't find the closest outfits: ${why(er, "the photo model didn't start")}. Try again.`; console.warn("outfits:", er); }
+            prog.textContent = ph.outfits.length ? "The closest is on them; the others are under Clothes." : "Couldn't find an outfit to compare: none of them could be read.";
+          } catch (er) { if (still()) prog.textContent = couldnt("find the closest outfits", errWhy(er) || "the photo model didn't start"); console.warn("outfits:", er); }
           finally { ph.finding = false; if (box.isConnected) settings(); }
           return;
         }
@@ -1547,7 +1547,7 @@
             else if (ph.spec.fit !== was) prog.textContent = "Stopped: a slider was moved meanwhile, so that change is kept. Try again to look further.";
             else if (ph.likeness[1] > ph.likeness[0]) { ph.spec.fit = fit; show(); prog.textContent = "Found a closer likeness. Undo it by moving How closely to follow the photo."; }
             else prog.textContent = "Couldn't find a closer likeness: none of the changes looked more like the photo.";
-          } catch (er) { if (still()) prog.textContent = `Couldn't look for a closer likeness: ${why(er, "the face recogniser didn't start")}. Try again.`; console.warn("likeness:", er); }
+          } catch (er) { if (still()) prog.textContent = couldnt("look for a closer likeness", errWhy(er) || "the face recogniser didn't start"); console.warn("likeness:", er); }
           finally { ph.finding = false; if (box.isConnected) settings(); }
           return;
         }
@@ -1567,8 +1567,8 @@
               if (!still()) return;
               show();
             }
-            prog.textContent = ph.styles.length ? "The closest is on them; the others are under Hairstyle." : "Couldn't find a hairstyle to compare: none could be read. Try again.";
-          } catch (er) { if (still()) prog.textContent = `Couldn't find the closest hairstyles: ${why(er, "the photo model didn't start")}. Try again.`; console.warn("hairstyles:", er); }
+            prog.textContent = ph.styles.length ? "The closest is on them; the others are under Hairstyle." : "Couldn't find a hairstyle to compare: none of them could be read.";
+          } catch (er) { if (still()) prog.textContent = couldnt("find the closest hairstyles", errWhy(er) || "the photo model didn't start"); console.warn("hairstyles:", er); }
           finally { ph.finding = false; if (box.isConnected) settings(); }
           return;
         }
@@ -1576,11 +1576,11 @@
         if (e.target.closest("#scPhShare")) return window.Studio?.share("photo", [ph.id]);   // (phase 4.3)
         if (e.target.closest("#scPhDel")) {
           let got;
-          try { got = await api("/api/studio/photosim/delete", {id: ph.id}); } catch (er) { return toast(`Couldn't remove them: ${why(er)}. Try again.`, true); }
+          try { got = await api("/api/studio/photosim/delete", {id: ph.id}); } catch (er) { return toast(couldnt("remove them", er), true); }
           PH.sims = null; closeDialog();
           toast("Removed from your photo Sims", false, 0, {action: {label: "Undo", run: async () => {
             try { await api("/api/studio/photosim", {sim: got.was, id: got.was.id}); PH.sims = null; S.actors.forEach(a => { if (a.rec.photo === got.was.id) { a.loaded = ""; a.err = ""; } }); kidsOfPhoto(got.was.id); await refresh(); render(); sideAndTop(); }
-            catch (er) { toast(`Couldn't put them back: ${why(er)}. Try again.`, true); }
+            catch (er) { toast(couldnt("put them back", er), true); }
           }}});
           for (const k of [...stageCache.keys()]) if (k.startsWith("photo|")) stageCache.delete(k);
           S.actors.forEach(a => { if (a.rec.photo === ph.id) { a.loaded = ""; a.stage = null; a.sk = null; } });
@@ -1624,7 +1624,7 @@
           let got;
           const sent = photoKey(ph);   // (8.38: what's being saved; anything changed while it's on its way is still unsaved)
           try { got = await api("/api/studio/photosim", {sim: photoSent(ph), id: ph.id}); }   // (Phase 2: custom skin, colours and make-up; the photo's colours)   // (0.70c: glasses and jewellery, when ticked; 0.72: the body shape)
-          catch (er) { return toast(`Couldn't save them: ${why(er)}. Try again.`, true); }
+          catch (er) { return toast(couldnt("save them", er), true); }
           ph.saved = sent; ph.savedKeep = keep;
           box.querySelector("#scPhLeave")?.remove();   // (Close without saving? is answered)
           await photoSims(true);

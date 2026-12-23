@@ -1048,7 +1048,7 @@
   }
   async function addPhoto(id) {
     const ps = (await photoSims()).find(x => x.id === id) || (await photoSims(true)).find(x => x.id === id);   // (B: one made since the list was read, e.g. from Babies)
-    if (!ps) { toast("Couldn't add that photo Sim: it isn't there any more. Try again.", true); return false; }   // (Part 7 review: true only when they were added)
+    if (!ps) { toast("Couldn't add that photo Sim: it isn't there any more.", true); return false; }   // (Part 7 review: true only when they were added)
     if (S.scene.sims.length >= 64) { toast("Couldn't add them: a scene holds up to 64 Sims. Remove one and try again.", true); return false; }
     if (!await change(["sims"], async () => {
       const rec = {guid: id, name: ps.name, stance: "", with: "", expr: "", hands: "", seat: null, place: freeSpot(), pose: null, hidden: false, locked: false, photo: id};   // (0.74: drawn at their own age, the photo's: loadPhoto)
@@ -1089,7 +1089,7 @@
   async function photoGameState(ph) {
     let got = {};
     try { got = await api(`/api/studio/photosim/ingame?hood=${encodeURIComponent(S.scene.hood || "")}`); }
-    catch (er) { got = {error: `Couldn't check what's in the game: ${why(er)}. Try again.`}; }
+    catch (er) { got = {error: couldnt("check what's in the game", er)}; }
     ph.game = {...(ph.game || {}), recs: (got.sims || []).filter(r => r.tag === ph.id), err: got.error || "", extra: !!got.extra};
   }
   // what Save sends
@@ -1166,9 +1166,9 @@
       try {
         const got = await api(`/api/studio/make/items.json?hood=${encodeURIComponent(S.scene?.hood || current || "")}&kind=eyes&find=`);
         key = (got.items || []).find(x => x.name === "uuface_eye_" + sp.eye)?.key || (got.items || [])[0]?.key || null;
-      } catch (er) { g.msg = `<p class="hint sc-err" role="alert">Couldn't start the eye colour: ${esc(why(er))}. Try again.</p>`; }
+      } catch (er) { g.msg = `<p class="hint sc-err" role="alert">${esc(couldnt("start the eye colour", er))}</p>`; }
       g.busy = false;
-      if (!key) { if (!g.msg) g.msg = `<p class="hint sc-err" role="alert">Couldn't start the eye colour: the game's eye colours weren't found. Try again.</p>`; redraw(); return true; }
+      if (!key) { if (!g.msg) g.msg = `<p class="hint sc-err" role="alert">Couldn't start the eye colour: the game's eye colours weren't found. Check the game's folder in Settings.</p>`; redraw(); return true; }
       g.msg = ""; redraw();
       maker({kind: "eyes", key, colour: ph.codes.eye.toLowerCase(), label: `${sp.name}'s eyes`}, got => {
         if (!got?.family || ph.spec !== sp) return;
@@ -1187,9 +1187,9 @@
         const got = await api(`/api/studio/make/items.json?hood=${encodeURIComponent(S.scene?.hood || current || "")}&kind=makeup&find=${encodeURIComponent("uuface_brow" + sp.brow)}`);
         const its = (got.items || []).filter(x => x.what === "eyebrows");
         key = (its.find(x => x.name === `uuface_brow${sp.brow}_${sp.hair}`) || its[0])?.key || null;
-      } catch (er) { g.msg = `<p class="hint sc-err" role="alert">Couldn't start the brows: ${esc(why(er))}. Try again.</p>`; }
+      } catch (er) { g.msg = `<p class="hint sc-err" role="alert">${esc(couldnt("start the brows", er))}</p>`; }
       g.busy = false;
-      if (!key) { if (!g.msg) g.msg = `<p class="hint sc-err" role="alert">Couldn't start the brows: the game's brows weren't found. Try again.</p>`; redraw(); return true; }
+      if (!key) { if (!g.msg) g.msg = `<p class="hint sc-err" role="alert">Couldn't start the brows: the game's brows weren't found. Check the game's folder in Settings.</p>`; redraw(); return true; }
       g.msg = ""; redraw();
       maker({kind: "makeup", key, colour: "#" + rgb.map(v => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, "0")).join(""), label: `${sp.name}'s brows`}, got => {
         if (!got?.family || ph.spec !== sp) return;
@@ -1214,7 +1214,7 @@
     if (e.target.closest("#scPhRecCloth")) {   // (the clothes' colour where the photo shows them: the top, else the legs)
       g.busy = true; g.msg = progHtml(null, "Reading the clothes' colour in the photo"); redraw();
       let me = null;
-      try { me = await photoLook(ph); } catch (er) { g.msg = `<p class="hint sc-err" role="alert">Couldn't read the clothes' colour: ${esc(why(er))}. Try again.</p>`; }
+      try { me = await photoLook(ph); } catch (er) { g.msg = `<p class="hint sc-err" role="alert">${esc(couldnt("read the clothes' colour", er))}</p>`; }
       g.busy = false;
       const c = me && (me.top || me.low);
       if (!c) { if (me) g.msg = `<p class="hint sc-err" role="alert">Couldn't read the clothes' colour: they weren't clear in the photo. Choose a colour in More, Make for the game, instead.</p>`; redraw(); return true; }
@@ -1227,7 +1227,7 @@
     g.busy = true; g.msg = progHtml(null, "Making them for the game"); redraw();
     let got;
     try { got = await api("/api/studio/photosim/ingame", {id: ph.id, hood: S.scene.hood || "", age: g.age || "Adult"}); }
-    catch (er) { got = {error: `Couldn't put them in the game: ${why(er)}. Try again.`}; }
+    catch (er) { got = {error: couldnt("put them in the game", er)}; }
     g.busy = false; g.ask = false;
     if (got?.error) g.msg = `<p class="hint sc-err" role="alert">${esc(got.error)}</p>`;
     else {
@@ -1250,7 +1250,7 @@
     const load = async () => {
       let got;
       try { got = await api(`/api/studio/gamesongs?hood=${encodeURIComponent(hood())}`); }
-      catch (er) { got = {error: `Couldn't check the game's music: ${why(er)}. Try again.`}; }
+      catch (er) { got = {error: couldnt("check the game's music", er)}; }
       st.list = got.songs || []; st.stations = got.stations || []; st.err = got.error || "";
     };
     dialog("Put a song in the game", `<div id="scSongBody"></div>`, box => {
@@ -1314,7 +1314,7 @@
               st.file = null;
             }
           }
-        } catch (er) { got = {error: `Couldn't put it in the game: ${why(er)}. Try again.`}; }
+        } catch (er) { got = {error: couldnt("put it in the game", er)}; }
         st.busy = false;
         if (got?.error) st.msg = `<p class="hint sc-err" role="alert">${esc(got.error)}</p>`;
         await load(); draw();
@@ -1357,7 +1357,7 @@
         clearTimeout(timer);
         if (!body.isConnected) return;
         let got;
-        try { got = (await api(`/api/ccsources?instance=${inst}`)).update; } catch (er) { st.msg = bad(`Couldn't follow the download: ${why(er)}. Try again.`); return draw(); }
+        try { got = (await api(`/api/ccsources?instance=${inst}`)).update; } catch (er) { st.msg = bad(couldnt("follow the download", er)); return draw(); }
         st.job = got;
         if (got.state === "running") timer = setTimeout(poll, 800);
         draw();
@@ -1425,7 +1425,7 @@
           } else if (inst_) {
             st.msg = progHtml(null, "Installing"); draw();
             const got = await api("/api/ccupdate", {instance: inst, action: "install"});
-            st.msg = got.errors?.length ? bad(`Couldn't install all of it: ${got.errors.join("; ")}. Try again.`)
+            st.msg = got.errors?.length ? bad(couldnt("install all of it", got.errors.join("; ")))
               : `<p class="hint">Installed: ${got.installed.length} file${got.installed.length === 1 ? "" : "s"}. It's in the game next time it starts. Undo in the Downloads check takes it out again.</p>`;
             if (!got.errors?.length) done?.();
             st.page = null; st.pick.clear();
@@ -1437,7 +1437,7 @@
           }
         } catch (er) {
           st.msg = bad(/^(Couldn't|Close) /.test(er?.message || "") ? er.message
-            : `Couldn't ${read ? "read the page" : inst_ ? "install it" : go ? "get it ready" : "cancel it"}: ${why(er)}. Try again.`);
+            : couldnt(`${read ? "read the page" : inst_ ? "install it" : go ? "get it ready" : "cancel it"}`, er));
         }
         st.busy = false; draw();
       });

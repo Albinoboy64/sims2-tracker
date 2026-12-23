@@ -205,7 +205,7 @@ class LotPlans:
                 out.append({"id": fn[:16], "name": lot["name"] or "My lot", "kind": lot["kind"], "width": lot["width"], "depth": lot["depth"],
                             "saved": _num(doc.get("saved", os.path.getmtime(path)), 0, 1e11), "walls": len(lot["plan"]["walls"])})
             except (Bad, OSError, OverflowError, TypeError, ValueError) as e:   # (one damaged file is listed as such)
-                out.append({"id": fn[:16], "name": "", "error": f"Couldn't read this lot: {e}."})
+                out.append({"id": fn[:16], "name": "", "error": f"Couldn't read this lot: {e if isinstance(e, Bad) else 'its file may be damaged'}."})
         out.sort(key=lambda r: -r.get("saved", 0))
         return out
 

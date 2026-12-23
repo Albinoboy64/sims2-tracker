@@ -247,7 +247,7 @@
       await face3dReady(here, s => { if (here()) { N.pct = s.progress?.pct || 1; if (!M.kind) draw(); } });
       N.pct = null;
       got = await api(`/api/studio/make/worn.json?hood=${encodeURIComponent(M.hood)}&guid=${w.guid}`);
-    } catch (e) { got = {error: `Couldn't read what ${w.name} wears: ${why(e)}. Try again.`}; }
+    } catch (e) { got = {error: couldnt(`read what ${w.name} wears`, e)}; }
     if (!here()) return;
     N.got[w.guid] = got.error ? {error: got.error} : {worn: got.worn || []};
     if (!M.kind) draw();
@@ -296,10 +296,10 @@
         const r = await api(`${k.list}?hood=${encodeURIComponent(M.hood)}`);
         got[k.key] = r[k.key] || [];
         if (r.error) M.madeErr.push(r.error);
-      } catch (e) { got[k.key] = []; M.madeErr.push(`Couldn't list ${k.title.toLowerCase()}: ${why(e)}. Try again.`); }
+      } catch (e) { got[k.key] = []; M.madeErr.push(couldnt(`list ${k.title.toLowerCase()}`, e)); }
     }));
     M.made = got;
-    try { M.shared = (await api("/api/studio/share/made")).items || []; } catch (e) { M.shared = []; M.madeErr.push(`Couldn't list the made items from shared files: ${why(e)}. Try again.`); }
+    try { M.shared = (await api("/api/studio/share/made")).items || []; } catch (e) { M.shared = []; M.madeErr.push(couldnt("list the made items from shared files", e)); }
   }
 
   // (Start from: the game's own, Downloads', a photo Sim's in Scene, or the game's with a photo's colours)
@@ -398,7 +398,7 @@
         got.total = got.items.length;
       } else got = await api(`/api/studio/make/items.json?hood=${encodeURIComponent(M.hood)}&kind=${M.kind}${M.only ? "&only=" + M.only : ""}&find=${encodeURIComponent(M.find)}`
         + `${M.fAge ? "&age=" + M.fAge : ""}${M.fWhat ? "&what=" + encodeURIComponent(M.fWhat) : ""}`);
-    } catch (e) { got = {error: `Couldn't read the list: ${why(e)}. Try again.`}; }
+    } catch (e) { got = {error: couldnt("read the list", e)}; }
     if (n !== M.gen || !M.open) return;
     M.items = got.items || []; M.total = got.total || 0; M.err = got.error || "";
     if (got.ages) M.ages = got.ages;
@@ -415,7 +415,7 @@
     $m("#mkBody").innerHTML = progHtml(null, "Reading how it's made");
     let got;
     try { got = await api("/api/studio/make/plan", {hood: M.hood, kind: M.kind, key: item.key, ...(M.kind === "hairstyles" ? {sim: item.sim} : {})}); }
-    catch (e) { got = {error: `Couldn't start from that: ${why(e)}. Try again.`}; }
+    catch (e) { got = {error: couldnt("start from that", e)}; }
     M.busy = false;
     if (!M.open || M.item !== item) return;
     if (got.error) { M.item = null; M.err = got.error; return draw(); }
@@ -629,7 +629,7 @@
     try {
       await scripts(); await ready3d();
       got = await api(`/api/studio/make/view.json?hood=${encodeURIComponent(M.hood)}&kind=${M.kind}&key=${encodeURIComponent(M.item.key)}&age=${encodeURIComponent(M.age)}`);
-    } catch (e) { got = {error: e.message ? `Couldn't draw it: ${why(e)}. Try again.` : ""}; }
+    } catch (e) { got = {error: e.message ? couldnt("draw it", e) : ""}; }
     if (n !== M.gen || !M.open) return;
     if (got.error !== undefined) { wait(got.error ? errP(got.error) : ""); return; }
     M.stage = got.face || got; M.subsets = got.subsets || {}; M.fit = fitOf(M.stage);
@@ -750,7 +750,7 @@
       let got;
       const quick = M.sliding || M.colourMoving || !!M.placeDrag;   // (8.37, item 49: a smaller picture while something moves)
       try { got = await api("/api/studio/make/preview", ask({moving: undefined, size: quick ? QUICK : PREVIEW, ...(M.comparing ? {own: true} : {})})); }
-      catch (e) { got = {error: `Couldn't show it: ${why(e)}. Try again.`}; }
+      catch (e) { got = {error: couldnt("show it", e)}; }
       if (n !== M.lookN || !M.open || !M.item || !M.plan) return;   // (327) gone back to the list, or on to another piece, meanwhile
       if (got.error) { M.msg = errP(got.error); return right(); }
       if (M.msg && /sc-err/.test(M.msg)) M.msg = "";
@@ -900,7 +900,7 @@
       if (d.mkPack) return packMade(d.mkPack);
       if (d.mkShare !== undefined) { const r0 = M.made.recolours?.[+d.mkShare]; return r0 && window.Studio?.share("made", [], [r0.file], M.hood); }
       if (d.mkShput) return putShared(d.mkShput);
-      if (d.mkShdel) { try { const g = await api("/api/studio/share/made/remove", {id: d.mkShdel}); if (g.error) toast(g.error, true); } catch (er) { toast(`Couldn't remove it: ${why(er)}. Try again.`, true); } await loadMade(); return M.open && draw(); }
+      if (d.mkShdel) { try { const g = await api("/api/studio/share/made/remove", {id: d.mkShdel}); if (g.error) toast(g.error, true); } catch (er) { toast(couldnt("remove it", er), true); } await loadMade(); return M.open && draw(); }
       if (t.id === "mkOnPhoto") return onPhotoSim();
       if (t.id === "mkOpenShared") return window.Studio?.openShared(async () => { await loadMade(); if (M.open && !M.kind) draw(); });
       if (d.mkFrom) { M.from = d.mkFrom; M.find = M.from === "scene" ? "" : M.find; M.msg = ""; draw(); return loadItems(); }
@@ -1049,7 +1049,7 @@
     const ver = M.ver, small = M.small;
     let got;
     try { got = await api("/api/studio/make/check", ask({small, name: M.name})); }
-    catch (e) { got = {error: `Couldn't check it: ${why(e)}. Try again.`}; }
+    catch (e) { got = {error: couldnt("check it", e)}; }
     M.busy = false; M.msg = "";
     M.check = ver === M.ver && small === M.small ? got : null;   // (changed while it was checked: not this one's answer)
     if (M.open) draw();
@@ -1063,7 +1063,7 @@
     try {
       shapesP ||= new Promise((ok, no) => document.head.appendChild(Object.assign(document.createElement("script"), {src: "/studio/makershapes.js", onload: ok, onerror: () => no(new Error("its file didn't load"))})));
       await shapesP;
-    } catch (e) { shapesP = null; M.msg = ""; return toast(`Couldn't open New shapes: ${why(e)}. Try again.`, true); }
+    } catch (e) { shapesP = null; M.msg = ""; return toast(couldnt("open New shapes", e), true); }
     M.kind = "shapes"; M.only = ""; M.item = null; M.plan = null; M.shapesNew = true;
     draw();
   }
@@ -1080,7 +1080,7 @@
     M.busy = M.putting = true; M.tab = "game"; M.msg = progHtml(null, "Making it, checking it and saving it"); draw();
     let got;
     try { got = await api("/api/studio/make", ask({small: M.small, name: M.name})); }
-    catch (e) { got = {error: `Couldn't put it in the game: ${why(e)}. Try again.`}; }
+    catch (e) { got = {error: couldnt("put it in the game", e)}; }
     M.busy = M.putting = false;
     if (got.error) M.msg = errP(got.error);
     else {
@@ -1095,7 +1095,7 @@
   // (Phase 5, P19) after a look is made: pick a photo Sim, whose window (in Scene) lists it with their own choices
   async function onPhotoSim() {
     let sims = [];
-    try { sims = (await api("/api/studio/photosims")).sims || []; } catch (e) { return toast(`Couldn't list your photo Sims: ${why(e)}. Try again.`, true); }
+    try { sims = (await api("/api/studio/photosims")).sims || []; } catch (e) { return toast(couldnt("list your photo Sims", e), true); }
     if (!sims.length) return toast("You haven't made a photo Sim yet. Sims from photos, under Sims and sound, starts one.", false, 8000);
     let pick = sims[0].id;
     const html = `<label class="ask-field"><span>Photo Sim</span><select id="mkPhotoPick">${sims.map(x => `<option value="${esc(x.id)}">${esc(x.name || "A photo Sim")}</option>`).join("")}</select></label>`
@@ -1114,7 +1114,7 @@
     M.busy = true; M.msg = progHtml(null, "Making the Sims2Pack"); draw();
     let got;
     try { got = await api("/api/studio/made/sims2pack", {hood: M.hood, files: key === "sims" ? [] : [r.file], sims: key === "sims" ? [r.file] : []}); }
-    catch (e) { got = {error: `Couldn't make the Sims2Pack: ${why(e)}. Try again.`}; }
+    catch (e) { got = {error: couldnt("make the Sims2Pack", e)}; }
     M.busy = false;
     if (got.error) M.msg = errP(got.error);
     else {
@@ -1129,7 +1129,7 @@
   }
   // a made item from a shared file, waiting: made again from this game's own files and put in (the server's checks,
   // record and Undo); {file} or {error} (with "already" when the very same file is there)
-  const sharedPut = (id, hood) => api("/api/studio/share/made/put", {id, hood}).catch(e => ({error: `Couldn't put it in the game: ${why(e)}. Try again.`}));
+  const sharedPut = (id, hood) => api("/api/studio/share/made/put", {id, hood}).catch(e => ({error: couldnt("put it in the game", e)}));
   // (Phase 5, P18) the same from Today: asked first, as here; null when the player says no (onBusy: after the yes)
   async function putWaiting(id, hood, onBusy = null) {
     if (!await askPut(hood)) return null;
@@ -1179,7 +1179,7 @@
     draw();
     let got;
     try { got = await api(`/api/studio/tables.json?hood=${encodeURIComponent(M.hood)}`); }
-    catch (e) { got = {error: `Couldn't list the tables: ${why(e)}. Try again.`}; }
+    catch (e) { got = {error: couldnt("list the tables", e)}; }
     if (!M.open || M.kind !== "tables") return;
     if (got.error) M.tb.err = got.error;
     else {
@@ -1237,7 +1237,7 @@
     const n = ++tbDrawN;
     let got;
     try { got = await api("/api/studio/tables/shape", {hood: M.hood, kind: T.kind, width: T.width, depth: T.depth, top: T.top, leg: T.leg, base: T.base, price: T.price, top_finish: "", frame_finish: ""}); }
-    catch (e) { got = {error: `Couldn't draw it: ${why(e)}. Try again.`}; }
+    catch (e) { got = {error: couldnt("draw it", e)}; }
     const front = $m("#mkTbFront"), top = $m("#mkTbTop"), note = $m("#mkTbSay");
     if (n !== tbDrawN || !front || !top || !note) return;
     const f = front.getContext("2d"), t = top.getContext("2d");
@@ -1383,7 +1383,7 @@
                   ...(T.top_finish === "photo" ? {top_picture: T.top_picture} : {}), ...(T.frame_finish === "photo" ? {frame_picture: T.frame_picture} : {})};
     let got;
     try { got = await api(`/api/studio/tables/${what}`, body); }
-    catch (e) { got = {error: `Couldn't ${what === "put" ? "put it in the game" : "check it"}: ${why(e)}. Try again.`}; }
+    catch (e) { got = {error: couldnt(`${what === "put" ? "put it in the game" : "check it"}`, e)}; }
     M.putting = false;
     if (!M.open || M.kind !== "tables") return;
     T.busy = false; T.msg = got.error ? errP(got.error) : "";
@@ -1404,7 +1404,7 @@
     draw();
     let got;
     try { got = await api(`/api/studio/decor.json?hood=${encodeURIComponent(M.hood)}`); }
-    catch (e) { got = {error: `Couldn't start: ${why(e)}. Try again.`}; }
+    catch (e) { got = {error: couldnt("start", e)}; }
     if (!M.open || M.kind !== "decor") return;
     if (got.error) M.dc.err = got.error;
     else {
@@ -1419,7 +1419,7 @@
   async function decorModelGet() {
     const D = M.dc;
     let got;
-    try { got = await api("/api/studio/decor/model/get", {}); } catch (e) { got = {error: `Couldn't start the download: ${why(e)}. Try again.`}; }
+    try { got = await api("/api/studio/decor/model/get", {}); } catch (e) { got = {error: couldnt("start the download", e)}; }
     if (!M.open || M.dc !== D) return;
     if (got.error) { D.info.model.job = {state: "error", error: got.error}; return draw(); }
     D.info.model.job = got.job;
@@ -1624,7 +1624,7 @@
     const body = {...decorBody(), hood: M.hood, price: D.price, picture: D.mask.picture, name: D.name, description: D.desc};
     let got;
     try { got = await api(`/api/studio/decor/${what}`, body); }
-    catch (e) { got = {error: `Couldn't ${what === "put" ? "put it in the game" : "check it"}: ${why(e)}. Try again.`}; }
+    catch (e) { got = {error: couldnt(`${what === "put" ? "put it in the game" : "check it"}`, e)}; }
     M.putting = false;
     if (!M.open || M.kind !== "decor") return;
     D.busy = false; D.msg = got.error ? errP(got.error) : "";
@@ -1814,7 +1814,7 @@
   }
   async function loadDrafts() {
     try { M.drafts = (await api("/api/studio/make/drafts.json")).drafts || []; M.draftsErr = ""; }
-    catch (e) { M.drafts = []; M.draftsErr = `Couldn't list your drafts: ${why(e)}. Try again.`; }
+    catch (e) { M.drafts = []; M.draftsErr = couldnt("list your drafts", e); }
   }
   function draftsList() {
     if (!M.drafts?.length && !M.draftsErr) return "";
@@ -1826,7 +1826,7 @@
     if (M.busy) return;
     let got;
     try { got = await api("/api/studio/make/draft", {id}); }
-    catch (e) { M.msg = errP(`Couldn't open the draft: ${why(e)}. Try again.`); return draw(); }
+    catch (e) { M.msg = errP(couldnt("open the draft", e)); return draw(); }
     const d = got.draft;
     if (FORMS[d.kind]) { M.kind = d.kind; M.only = ""; M.item = null; M.plan = null; return d.kind === "tables" ? loadTables(d, id) : loadDecor(d, id); }
     M.kind = d.kind; M.only = d.only || ""; M.from = "game"; M.preset = null;

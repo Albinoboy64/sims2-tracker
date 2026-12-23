@@ -77,7 +77,7 @@ class MakerDrafts:
                 out.append({"id": fn[:16], "kind": d["kind"], "only": d.get("only") or "", "name": d.get("name") or "",
                             "title": d.get("title") or "", "saved": _num(doc.get("saved", os.path.getmtime(path)), 0, 1e11)})
             except (Bad, OSError, OverflowError, TypeError, ValueError) as e:   # (one damaged file is listed as such)
-                out.append({"id": fn[:16], "name": "", "error": f"Couldn't read this draft: {e}."})
+                out.append({"id": fn[:16], "name": "", "error": f"Couldn't read this draft: {e if isinstance(e, Bad) else 'its file may be damaged'}."})
         out.sort(key=lambda r: -r.get("saved", 0))
         return out
 

@@ -221,7 +221,7 @@
     const r = a.rec, k = r.kid, ha = k.ha || S.scene.hood, hb = k.hb || S.scene.hood;
     const across = ha !== S.scene.hood || hb !== S.scene.hood || k.a[0] === "p" || k.b[0] === "p";   // (0.68: a photo Sim parent: Studio's own route)
     try { await Promise.all([hoodData(ha), hoodData(hb), k.a[0] === "p" || k.b[0] === "p" ? photoSims() : null]); }
-    catch (e) { a.busy = false; a.err = `Couldn't open their parents' neighbourhood: ${(e.message || "it didn't answer").replace(/\.$/, "")}. Try again.`; return; }
+    catch (e) { a.busy = false; a.err = couldnt("open their parents' neighbourhood", e.message || "it didn't answer"); return; }
     const parentOf = (g, h) => g[0] === "p" ? (x => x && {first: x.name})((PH.sims || []).find(x => x.id === g.slice(1))) : whoOf(g, h);
     const A = parentOf(k.a, ha), B = parentOf(k.b, hb);
     try {
@@ -256,7 +256,7 @@
       }
       a.stage = st; a.start = start; a.sk = M.skeleton(a.start); a.start0 = M.skeleton(a.start); a.loaded = loadKey(r);
       applyPending(a);
-    } catch (e) { a.err = `Couldn't put ${r.name || "their child"} in the scene: ${(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; }
+    } catch (e) { a.err = couldnt(`put ${r.name || "their child"} in the scene`, e.message || "the tracker didn't answer"); }
     a.busy = false;
   }
   async function loadActor(a) {
@@ -266,7 +266,7 @@
     if (r.photo) return loadPhoto(a);
     const hood = hoodOf(r);
     if (!a.sim) {
-      try { await hoodData(hood); } catch (e) { a.busy = false; a.err = `Couldn't open ${hoodLabel(hood)}: ${(e.message || "it didn't answer").replace(/\.$/, "")}. Try again.`; return; }
+      try { await hoodData(hood); } catch (e) { a.busy = false; a.err = couldnt(`open ${hoodLabel(hood)}`, e.message || "it didn't answer"); return; }
       a.sim = whoOf(r.guid, hood);
     }
     if (!a.sim || !sceneAble(a.sim)) {
@@ -312,7 +312,7 @@
       a.read = readOf(hood, a.sim);   // (Part 9: see freshen)
       if (isPet(a)) loadPetFaces();
       applyPending(a);
-    } catch (e) { a.err = `Couldn't put ${a.sim.first || r.name || "this Sim"} in the scene: ${(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; }
+    } catch (e) { a.err = couldnt(`put ${a.sim.first || r.name || "this Sim"} in the scene`, e.message || "the tracker didn't answer"); }
     a.busy = false;
   }
   // a saved pose (or one put back by Undo) on a skeleton that has the same bones
@@ -394,7 +394,7 @@
       }
       Object.assign(it, {stage: r, use: r.use, slots: r.slots || [], label: r.label});
       it.rec.label = r.label;
-    } catch (e) { it.err = `Couldn't add the ${(it.label || "piece").toLowerCase()}: ${(e.message || "").replace(/\.$/, "")}. Try again.`; }
+    } catch (e) { it.err = couldnt(`add the ${(it.label || "piece").toLowerCase()}`, e.message || ""); }
   }
   // (13e) a thing from the scene's lot: lot_<lot>_<record>_<p or m><its height above the floor, mm>
   const LOT_MODEL = /^lot_(\d{1,5})_(\d{1,5})_([pm])(\d{1,6})$/;
@@ -502,7 +502,7 @@
         S.heldStages.set(item, null); a.held = null;
         const what = S.heldList?.find(h => h[0] === item)?.[1] || "it", name = what === "it" ? "it" : "the " + (/^[A-Z]{2}/.test(what) ? what : what[0].toLowerCase() + what.slice(1));
         const why = (r?.error || "the tracker didn't answer").replace(/\.$/, "").replace(/^The /, "the ");
-        S.err = `Couldn't give ${who(S.actors.indexOf(a))} ${name}: ${why}. Try again.`;
+        S.err = couldnt(`give ${who(S.actors.indexOf(a))} ${name}`, why);
         return;
       }
       S.heldStages.set(item, r);
@@ -525,7 +525,7 @@
     if (!roomId()) S.room = null;
     else if (S.room && S.scene.lot && S.room.id === roomId()) S.room.rec.place.turn = lotTurn(S.scene.lot);   // (only turned: nothing fetched)
     if (need.length || needItems.length || needRoom) {
-      try { await ready3d(); } catch (e) { if (S.open && e.message) S.err = `Couldn't read the game's 3D files: ${e.message}. Try again.`; busy(""); draw(); return; }
+      try { await ready3d(); } catch (e) { if (S.open && e.message) S.err = couldnt("read the game's 3D files", e.message); busy(""); draw(); return; }
       if (needRoom) await loadRoom();
       let k = 0;
       const total = need.length + needItems.length;

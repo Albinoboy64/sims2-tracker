@@ -21,7 +21,7 @@
       got = await StudioMusicVideo.beatsOf(soundSrcUrl(s.src));
     } catch (e) { why = String(e?.message || e).replace(/\.$/, ""); }
     V.beating = false;
-    if (why) toast(`Couldn't find the beat: ${why}. Try again.`, true); else beatsOn().set(s.src, got?.beats?.length ? got : null);
+    if (why) toast(couldnt("find the beat", why), true); else beatsOn().set(s.src, got?.beats?.length ? got : null);
     if (V.open) { drawTl(); panel(); }
   }
   // each cut under the music moved to the beat nearest it, by the clip before it lasting a little longer or less; one whose clip

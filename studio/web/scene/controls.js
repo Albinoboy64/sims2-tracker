@@ -253,7 +253,7 @@
         scMusHear: () => { const m = S.scene.music; if (m) hear(m.src, t.closest("button")); },
         scMvOpen: () => motionDialog(selSims()[0]),
         scWard: () => wardrobeDialog(selSims()[0]),
-        scPhEdit: async () => { const r = simRec(selSims()[0]), ps = (await photoSims()).find(x => x.id === r?.photo); if (ps) photoDialog(ps); else toast("Couldn't open that photo Sim: it isn't there any more. Try again.", true); },
+        scPhEdit: async () => { const r = simRec(selSims()[0]), ps = (await photoSims()).find(x => x.id === r?.photo); if (ps) photoDialog(ps); else toast("Couldn't open that photo Sim: it isn't there any more.", true); },
         scMvFix: () => fixDialog(selSims()[0]),
         scMvOff: async () => { const i = selSims()[0]; MOTION_REPORTS.delete(simRec(i)?.guid || ""); await change(["s" + i], () => { simRec(i).motion = null; delete simRec(i).more; }); const a = act(i); if (a) { a.shown = null; posed(a); } draw(); sideAndTop(); },
         scSndOff: () => { hush(); setSound(selSims()[0], null); },
@@ -523,7 +523,7 @@
     if (typeof hoods === "undefined" || !hoods.some(x => x.id === hood)) hood = S.scene.hood;
     const tok = ++addTok;
     let d = hoodNow(hood);   // (the open neighbourhood, or one already fetched: the box opens at once)
-    if (!d) try { d = await hoodData(hood); } catch (e) { store.set("scAddHood", ""); if (tok !== addTok || !S.open) return; toast(`Couldn't open ${hoodLabel(hood)}: ${(e.message || "it didn't answer").replace(/\.$/, "")}. Try again.`, true); hood = S.scene.hood; d = data; }
+    if (!d) try { d = await hoodData(hood); } catch (e) { store.set("scAddHood", ""); if (tok !== addTok || !S.open) return; toast(couldnt(`open ${hoodLabel(hood)}`, e.message || "it didn't answer"), true); hood = S.scene.hood; d = data; }
     // (fetched meanwhile: only the latest choice counts, and only while Scene, and the box it came from, are open)
     if (tok !== addTok || !S.open || (fromList && $("#scDialog").hidden)) return;
     const byGuid = new Map(d.sims.map(x => [x.guid, x]));
@@ -681,7 +681,7 @@
           let keep = [];
           if (what === "pictures") { await autosave(true); keep = [...new Set(JSON.stringify([S.scene, S.done, S.undone]).match(/[0-9a-f]{16}/g) || [])]; }
           try { const r = await api("/api/studio/clear", {what, keep}); disk(r.usage); toast(r.gone ? "Cleared" : "Nothing to clear"); }
-          catch (e) { b.disabled = false; toast(`Couldn't clear them: ${(e.message.replace(/\.$/, ""))}. Try again.`, true); }
+          catch (e) { b.disabled = false; toast(couldnt("clear them", e.message), true); }
         });
       };
       box.querySelector(".sc-about").addEventListener("toggle", async () => {
@@ -689,7 +689,7 @@
           const r = await api("/api/studio/info");
           disk(r.usage);
           box.querySelector("#scNews").innerHTML = r.whats_new.slice().reverse().map(([v, lines]) => `<h4>${esc(v)}</h4><ul>${lines.map(l => `<li>${esc(l)}</li>`).join("")}</ul>`).join("");
-        } catch (e) { box.querySelector("#scNews").innerHTML = `<p class="hint">Couldn't load what's new: ${esc(e.message.replace(/\.$/, ""))}. Try again.</p>`; }
+        } catch (e) { box.querySelector("#scNews").innerHTML = `<p class="hint">${esc(couldnt("load what's new", e.message))}</p>`; }
       }, {once: true});
     });
   }

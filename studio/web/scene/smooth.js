@@ -290,7 +290,7 @@
     try {
       await mvLoad();
       window.StudioMusicVideo.open(opts);
-    } catch (e) { toast(`Couldn't open the music video maker: ${lc(e.message || "it didn't load").replace(/\.$/, "")}. Try again.`, true); }
+    } catch (e) { toast(couldnt("open the music video maker", e.message || "it didn't load"), true); }
   }
   // (Part 7) Dance from a video: one box with two choices, a dance or a move (motionDialog) or a whole song as a
   // music video (musicvideo.js), and the music videos to carry on
@@ -340,9 +340,9 @@
         const id = b.dataset.scCpDel, name = kept.find(r => r.id === id)?.name || "this music video";
         // (8.37, item 51: it can be undone, so no question first: Undo on the message)
         try { await api("/api/studio/mv/delete", {id}); }
-        catch (e) { return toast(`Couldn't remove it: ${why(e)}. Try again.`, true); }
+        catch (e) { return toast(couldnt("remove it", e), true); }
         const again = () => { if (S.open && $("#scCpH1")) copyDialog(); };
-        toast(`Removed “${name}”.`, false, 0, {action: {label: "Undo", run: () => api("/api/studio/mv/restore", {id}).then(again).catch(e => toast(`Couldn't put it back: ${why(e)}. Try again.`, true))}});
+        toast(`Removed “${name}”.`, false, 0, {action: {label: "Undo", run: () => api("/api/studio/mv/restore", {id}).then(again).catch(e => toast(couldnt("put it back", e), true))}});
         again();
       });
     });
@@ -571,8 +571,8 @@
         try { got = await bodyPoints(v, f0, n, step, job, cutFrames, cutsFound || cutSpans.some(([a, b]) => a <= f0 && b >= to), partPins); }
         catch (e) {
           console.warn("pose model:", e);
-          if (job.bg) { MV.bgJob = null; MV.bgProg = ""; hint(); URL.revokeObjectURL(job.url); toast(`Couldn't find the people: ${job.going ? "a frame of the video couldn't be read" : "the pose model didn't start"}. Try again.`, true); return; }
-          if (MV.job === job && mine()) { prog.textContent = ""; btn.disabled = false; if (bgBtn) bgBtn.hidden = true; toast(`Couldn't find the people: ${job.going ? "a frame of the video couldn't be read" : "the pose model didn't start"}. Try again.`, true); }
+          if (job.bg) { MV.bgJob = null; MV.bgProg = ""; hint(); URL.revokeObjectURL(job.url); toast(couldnt("find the people", job.going ? "a frame of the video couldn't be read" : "the pose model didn't start"), true); return; }
+          if (MV.job === job && mine()) { prog.textContent = ""; btn.disabled = false; if (bgBtn) bgBtn.hidden = true; toast(couldnt("find the people", job.going ? "a frame of the video couldn't be read" : "the pose model didn't start"), true); }
           return;
         }
         if (job.bg && !mine()) {   // (found in the background: kept until it's shown)
@@ -734,7 +734,7 @@
       const usePose = async (made, picks, lightT = null) => {
         if (S.playing) return toast("Stop the timeline first, then use the pose.", true);
         made = made.filter(([j]) => { const a = act(j); return a?.sk && !a.rec.locked && !a.busy; });
-        if (!made.length) return toast("Couldn't use the pose: those Sims are locked or still loading. Try again.", true);
+        if (!made.length) return toast("Couldn't use the pose: those Sims are locked or still loading. Unlock them under In the scene, or wait a moment.", true);
         const keys = made.map(([j]) => "s" + j), where = layoutFrom(picks.filter(([, j]) => made.some(([m]) => m === j)));
         for (const [j] of made) { const a = act(j); if (a) a.pins = null; }
         await change(lightT ? [...keys, "bg"] : keys, () => {
@@ -906,7 +906,7 @@
           try {
             for (const [k] of picks) { const d = await detailPass(vid, use.get(k), from, step, {hands: wantHands, face: wantFace}, job); if (!d) return; details.set(k, d); }
           } catch (e) {
-            if (mine()) toast(`Couldn't look closely at the hands and face: ${(e.message || "the model didn't start").replace(/\.$/, "")}. Try again.`, true);
+            if (mine()) toast(couldnt("look closely at the hands and face", e.message || "the model didn't start"), true);
             return;   // (the dialog stays open, so it can be tried again or the boxes unticked)
           } finally { if (ub) ub.disabled = false; if (vid && !isPhoto) vid.controls = true; if (prog) prog.textContent = ""; if (MV.job === job) MV.job = null; }
           if (job.off || !mine()) return;
@@ -1220,7 +1220,7 @@
           toast(me.at < len - 0.05 ? savingNote(a.download, `the first ${me.at.toFixed(1)} s`) : savingNote(a.download));   // (8.35: stopped early)
         };
         rec.start(); me.record = rec;
-      } catch (e) { S.playing = null; me.dest = null; S.err = typeof MediaRecorder === "undefined" ? "Couldn't record a video: this window can't record one. Save picture still works." : `Couldn't record a video: ${(e.message || "the recording didn't start").replace(/\.$/, "")}. Try again.`; return sideAndTop(); }
+      } catch (e) { S.playing = null; me.dest = null; S.err = typeof MediaRecorder === "undefined" ? "Couldn't record a video: this window can't record one. Save picture still works." : couldnt("record a video", e.message || "the recording didn't start"); return sideAndTop(); }
     }
     const start = performance.now() - (record ? 0 : S.time * 1000);
     let turn = -1;
@@ -1482,7 +1482,7 @@
           const round = x => x.map(c => Math.round(c * 1e5) / 1e5);
           await api("/api/studio/pose", {pose: {name, bones: a.sk.names, pose: {q: a.sk.q.map(round), t: a.sk.t.map(round)}}});
           savedPoses = null; closeDialog(); toast("Saved"); sideAndTop();
-        } catch (e) { toast(`Couldn't save the pose: ${e.message.replace(/\.$/, "")}. Try again.`, true); }
+        } catch (e) { toast(couldnt("save the pose", e.message), true); }
         saveBusy(box, false);
       };
       box.querySelector("#scPoseGo").onclick = go;
@@ -1510,8 +1510,8 @@
           savedPoses = (savedPoses || []).filter(p => p.id !== b.dataset.scPoseDel);
           posesDialog(); sideAndTop();
           toast("Deleted", false, 0, {action: {label: "Undo", run: () => api("/api/studio/pose", {pose: {name: r.pose.name, bones: r.pose.bones, pose: r.pose.pose}})
-            .then(() => { savedPoses = null; sideAndTop(); }).catch(e => toast(`Couldn't put it back: ${e.message.replace(/\.$/, "")}. Try again.`, true))}});
-        } catch (e) { toast(`Couldn't delete the pose: ${e.message.replace(/\.$/, "")}. Try again.`, true); }
+            .then(() => { savedPoses = null; sideAndTop(); }).catch(e => toast(couldnt("put it back", e.message), true))}});
+        } catch (e) { toast(couldnt("delete the pose", e.message), true); }
       });
     });
   }
@@ -1559,7 +1559,7 @@
   }
   function posesHtml(a, dis) {
     if (!a.sk) return "";
-    if (savedPoses === null) { savedPoses = []; api("/api/studio/poses").then(r => { savedPoses = r.poses || []; if (r.error) { S.err = r.error.replace(/\.$/, "") + ". Try again."; } if (S.open) sideAndTop(); }).catch(() => { savedPoses = null; }); }
+    if (savedPoses === null) { savedPoses = []; api("/api/studio/poses").then(r => { savedPoses = r.poses || []; if (r.error) { S.err = couldnt("read the saved poses", r.error); } if (S.open) sideAndTop(); }).catch(() => { savedPoses = null; }); }
     const sig = a.sk.names.join(), fit = savedPoses.filter(p => p.bones.join() === sig);
     return field("Saved poses", `<select id="scPoseUse"${dis ? " disabled" : ""}><option value="">${fit.length ? "Choose a saved pose…" : "None saved for this age yet"}</option>`
       + fit.map(p => `<option value="${p.id}"${p.id === a.poseUsed ? " selected" : ""}>${esc(p.name)}</option>`).join("") + `</select>`)

@@ -212,7 +212,7 @@
   async function addNow(o) {
     const k = K(), S = k.S, job = {off: false};
     if (!S.view) return toast("Couldn't add it to your video: Scene isn't drawing. Try again.", true);
-    if (o.what !== "still" && (typeof VideoEncoder === "undefined" || !await X().h264(CLIP_W, CLIP_H, FPS))) return toast("Couldn't add it to your video: this window can't make video. A still picture still works.", true);
+    if (o.what !== "still" && (typeof VideoEncoder === "undefined" || !await X().h264(CLIP_W, CLIP_H, FPS))) return toast("Couldn't add it to your video: this window can't make video. A picture works.", true);
     if (o.what !== "still" && !await k.spaceFor(Math.ceil(o.secs * 2) + 20, "this clip")) return;
     // the busy box: progress and Stop
     const box = document.createElement("div");
@@ -333,7 +333,7 @@
       return {id: vid, m};
     } catch (e) {
       if (m && o.what !== "still") await api("/api/studio/edit/media", {id: vid, op: "drop", m}).catch(() => {});
-      toast(`Couldn't add it to your video: ${errText(e)}. Try again.`, true);
+      toast(couldnt("add it to your video", e), true);
       return null;
     } finally {
       if (clock) clock.restore();
@@ -430,7 +430,7 @@
     try {
       doc = await api(`/api/studio/scene?id=${encodeURIComponent(sceneId)}`);
       doc = doc.scene || doc;
-    } catch (e) { toast(`Couldn't open that scene: ${errText(e)}. Try again.`, true); return V().open({id}); }
+    } catch (e) { toast(couldnt("open that scene", e), true); return V().open({id}); }
     const S = k.S, prev = S.scene && (S.scene.sims.length || S.scene.items.length) ? {doc: k.sceneDoc(), id: S.id} : null;   // (put back afterwards)
     if (!await k.openDoc(doc, sceneId)) return V().open({id});
     // its Sims drawn first

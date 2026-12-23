@@ -17,7 +17,7 @@
     const z = Z, pick = z.pick;
     let got;
     try { got = await K.api(`/api/studio/make/items.json?hood=${encodeURIComponent(K.M.hood)}&kind=${pick}&only=shapes&find=${encodeURIComponent(z.find)}`); }
-    catch (e) { got = {error: `Couldn't list them: ${K.why(e)}. Try again.`}; }
+    catch (e) { got = {error: couldnt("list them", e)}; }
     if (z !== Z || pick !== z.pick || !here() || z.item) return;
     z.items = got.items || []; z.total = got.total || 0; z.err = got.error || "";
     drawList();
@@ -62,7 +62,7 @@
     z.item = item; z.plan = null; z.sliders = {}; z.obj = null; z.v = null; z.check = null; z.msg = ""; z.name = item.label.split(",")[0].slice(0, 30);
     K.draw();
     let got;
-    try { got = await K.api("/api/studio/shapes/plan", ask()); } catch (e) { got = {error: `Couldn't start from that: ${K.why(e)}. Try again.`}; }
+    try { got = await K.api("/api/studio/shapes/plan", ask()); } catch (e) { got = {error: couldnt("start from that", e)}; }
     if (z !== Z || z.item !== item || !here()) return;
     if (got.error) z.msg = K.errP(got.error);
     else { z.plan = got; z.mesh = mesh(got.mesh); z.with = got.with.map(mesh); z.yaw = z.pick === "clothes" ? 0.4 : 0.6; }
@@ -77,7 +77,7 @@
     moveT = setTimeout(async () => {
       const n = ++moveN;
       let got;
-      try { got = await K.api("/api/studio/shapes/move", ask()); } catch (e) { got = {error: `Couldn't show it: ${K.why(e)}. Try again.`}; }
+      try { got = await K.api("/api/studio/shapes/move", ask()); } catch (e) { got = {error: couldnt("show it", e)}; }
       if (n !== moveN || z !== Z || !here()) return;
       const was = z.msg;
       z.msg = got.error ? K.errP(got.error) : "";
@@ -92,7 +92,7 @@
     z.busy = true; K.M.putting = what === "put"; z.msg = K.progHtml(null, what === "put" ? "Making it, checking it and saving it" : "Making it and checking it"); K.draw();
     let got;
     try { got = await K.api(`/api/studio/shapes/${what}`, ask()); }
-    catch (e) { got = {error: `Couldn't ${what === "put" ? "put it in the game" : "check it"}: ${K.why(e)}. Try again.`}; }
+    catch (e) { got = {error: couldnt(`${what === "put" ? "put it in the game" : "check it"}`, e)}; }
     K.M.putting = false; z.busy = false;
     z.msg = got.error ? K.errP(got.error) : "";
     if (!got.error && what === "check") z.check = got;
@@ -101,7 +101,7 @@
   }
   async function saveObj() {
     let got;
-    try { got = await K.api("/api/studio/shapes/obj", ask()); } catch (e) { got = {error: `Couldn't save its shape: ${K.why(e)}. Try again.`}; }
+    try { got = await K.api("/api/studio/shapes/obj", ask()); } catch (e) { got = {error: couldnt("save its shape", e)}; }
     if (got.error) { Z.msg = K.errP(got.error); return K.draw(); }
     const a = Object.assign(document.createElement("a"), {href: URL.createObjectURL(new Blob([got.text], {type: "text/plain"})), download: got.name});
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);

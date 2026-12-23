@@ -161,7 +161,7 @@ def _read_xml(data):
     try:
         root = ET.fromstring(data)
     except ET.ParseError as e:
-        raise ValueError(f"The map file is damaged ({e}).") from None
+        raise ValueError("The map file is damaged.") from None
     if root.tag != "osm":
         raise ValueError("This XML isn't an OpenStreetMap file (it should start with <osm>).")
     nodes, ways, relations = {}, [], []
@@ -190,7 +190,7 @@ def _read_json(data):
     try:
         doc = json.loads(bytes(data).decode("utf-8-sig"))
     except (UnicodeDecodeError, json.JSONDecodeError) as e:
-        raise ValueError(f"The map data is damaged ({e}).") from None
+        raise ValueError("The map data is damaged.") from None
     except RecursionError:
         raise ValueError("The map data is nested too deeply to be map data.") from None
     if not isinstance(doc, dict) or not isinstance(doc.get("elements"), list):

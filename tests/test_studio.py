@@ -6275,7 +6275,7 @@ class SceneUxRoutes(TempCase):
             with self.assertRaises(studio.Bad) as e:
                 sc.save(a_scene())
         self.assertEqual(str(e.exception), "there are already 1 saved scenes. Delete some in Open a scene, then try again")
-        self.assertIn("/try again$/i.test(m) ? `Couldn't save the scene: ${m}.`", page)   # (no second Try again)
+        self.assertIn('toast(couldnt("save the scene", m), true)', page)   # (no second Try again)
 
 
 @unittest.skipUnless(studio, "the studio folder isn't here")
@@ -6357,8 +6357,8 @@ class SceneUxPage(unittest.TestCase):
                     "Couldn't follow it:", "confirm(`⚠", "Add… in In the scene."):
             self.assertNotIn(old, self.scene)
         for new in ("Choose a colour in More, Make for the game, instead.", "Save picture still works.",
-                    "Add a shot first with Save picture or video, Add to a story page.", "Couldn't follow the download: ${why(er)}. Try again.",
-                    "Couldn't compare the pictures: ${why(er)}. Try again.", ">Install anyway</button>",
+                    "Add a shot first with Save picture or video, Add to a story page.", 'couldnt("follow the download", er)',
+                    'couldnt("compare the pictures", er)', ">Install anyway</button>",
                     "Add… at the top.", "the 3D view isn't ready yet. Try again in a moment.", " The newest 200."):
             self.assertIn(new, self.scene)
 

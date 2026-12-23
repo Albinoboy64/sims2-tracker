@@ -11,7 +11,7 @@
       // (8.37, item 36) the editor first, at once and with its own Close; Scene opens quietly behind it (it draws the
       // clips from Scene), with no "Your last scene" over the editor
       const {videos, ...rest} = opts, back = document.activeElement;
-      try { await veLoad(); } catch (e) { return toast(`Couldn't open the video editor: ${lc(e.message)}. Try again.`, true); }
+      try { await veLoad(); } catch (e) { return toast(couldnt("open the video editor", e.message), true); }
       const ve = window.StudioVideos.open(typeof videos === "string" ? {id: videos} : {});
       S.quiet = true;
       try { await open(rest); } finally { S.quiet = false; }
@@ -57,7 +57,7 @@
         if (prev) toast("Opened the picture's scene.", false, 0, {action: {label: "Back to the last one", run: () => openDoc(prev.doc, prev.id)}});
         return;
       }
-      if (!got?.scene) toast(`Couldn't open that picture's scene: ${lc(got?.error || "it isn't saved any more").replace(/\.$/, "")}. Try again.`, true);
+      if (!got?.scene) toast(couldnt("open that picture's scene", got?.error || "it isn't saved any more"), true);
       if (S.scene?.hood === current) { shell(); S.viewKey = ""; await freshen(); return refresh(); }
       await openDoc(blank(), "", true);
       return;
@@ -141,10 +141,10 @@
     else if (what?.photo) {   // (Phase 5, P20) a photo Sim from the Photo Sims page: its window, at Put in the game if asked
       photoSims(true).then(l => {
         const ps = l.find(x => x.id === what.photo);
-        if (!ps) return toast("Couldn't open that photo Sim: it isn't there any more. Try again.", true);
+        if (!ps) return toast("Couldn't open that photo Sim: it isn't there any more.", true);
         PH.goGame = !!what.game;   // (8.35: taken there once In the game is drawn, not after a guessed 400 ms)
         photoDialog(ps);
-      }).catch(er => toast(`Couldn't open that photo Sim: ${why(er)}. Try again.`, true));
+      }).catch(er => toast(couldnt("open that photo Sim", er), true));
     }
   }
   async function close() {
