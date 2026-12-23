@@ -3758,6 +3758,26 @@
       qa("#toast .toast-x").forEach(x => x.click());
     });
 
+    await check("item 56: trial versions are asked for in Settings, under Updates", async () => {
+      const real = window.api, was = UPD, sent = [];
+      let early = false;
+      window.api = async (path, body) => {
+        if (path !== "/api/update") return real(path, body);
+        if (body) { sent.push(body); early = body.value; return {}; }
+        return {...was, version: "8.51", latest: early ? "8.52" : "8.51", available: early, trial: early, early, checked: 1, error: null, notes: "", rolled_back: null, data_put_back: null};
+      };
+      try {
+        openPanel({kind: "settings"}); await loadUpdate();
+        const box = await until(() => q("[data-upd-early]"), "the tick box");
+        ok(!box.checked, "ticked before it was chosen");
+        updPopped = true;   // (no pop-up over the check)
+        box.checked = true; box.dispatchEvent(new Event("change", {bubbles: true}));
+        await until(() => /8\.52 is available to try/.test(q("#updBox").textContent), "the trial version");
+        eq(sent, [{action: "early", value: true}], "what was sent");
+        ok(q("[data-upd-early]").checked, "still ticked");
+      } finally { window.api = real; UPD = was; renderUpdBanner(); await closeAll(); qa("#toast .toast-x").forEach(x => x.click()); }
+    });
+
     await check("plan 119: an error card's reason keeps its own question mark", async () => {
       const card = why => { const d = document.createElement("div"); d.innerHTML = errorCard("Couldn't list your versions", new Error(why), () => {}); return d.querySelector("p").textContent; };
       eq(card("The tracker isn't answering. Is it still open?"), "The tracker isn't answering. Is it still open?", "a question");

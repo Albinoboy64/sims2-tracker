@@ -1,5 +1,9 @@
 """Release the committed version in one step:  py tools\\release.py --notes "What's new, in plain words."
                                           or:  py tools\\release.py --bump [--notes "..."]
+                                          or:  py tools\\release.py --everyone v8.51
+
+A release goes out as a trial version (a GitHub pre-release): only trackers with Try new versions first (Settings,
+Updates) are offered it. --everyone gives it to every tracker, once the owner says so.
 
 1. Checks nothing is left uncommitted and the branch is main, sets this clone's commit name and email once, and
    brings in anything GitHub's main has that this one lacks (another session may have pushed), replaying this
@@ -18,8 +22,8 @@
    built here (the SHA-256 GitHub reports, which the tracker's updater also checks), and only then publishes it.
 
 6. Afterwards, tools\\release_check.py downloads the published zip, starts it on the data the previous release left
-   in a scratch folder, checks it answers with the new version, and closes it. A release that is itself at fault is marked
-   as a pre-release, which no tracker is offered; a check the network or a busy PC stopped, twice, only says so.
+   in a scratch folder, checks it answers with the new version, and closes it. A release that is itself at fault goes back
+   to a draft, which no tracker is offered; a check the network or a busy PC stopped, twice, only says so.
 
 Built-in limits within 10% (the updater's largest download) are warned about before anything is pushed. A test group
 that stalled once and passed when tried again is listed at the end.
@@ -248,6 +252,8 @@ def virus_scan(path, exe=None, runner=subprocess.run):
 
 
 def main():
+    if "--everyone" in sys.argv:
+        return everyone((sys.argv + [""])[sys.argv.index("--everyone") + 1])
     has_notes = "--notes" in sys.argv and sys.argv.index("--notes") + 1 < len(sys.argv)
     if not has_notes and "--bump" not in sys.argv:
         sys.exit(__doc__)
@@ -330,7 +336,7 @@ def main():
     if signature and not any(re.fullmatch(r"sims[ ._-]2[ ._-]tracker[ ._-]signature\.json", a["name"].lower())
                              and a.get("digest") == "sha256:" + hashlib.sha256(signature).hexdigest() for a in rel.get("assets", [])):
         sys.exit(f"The draft release's signature isn't the one made here. Nothing was published. Delete the draft (gh release delete {tag}) and run this again.")
-    pub = json.loads(run("gh", "api", "-X", "PATCH", f"repos/{{owner}}/{{repo}}/releases/{rel['id']}", "-F", "draft=false").stdout)
+    pub = json.loads(run("gh", "api", "-X", "PATCH", f"repos/{{owner}}/{{repo}}/releases/{rel['id']}", "-F", "draft=false", "-F", "prerelease=true").stdout)   # (item 56: a trial version until the owner says so)
     print(f"released {tag}: {pub.get('html_url')} (GitHub's copy matches, sha256:{digest[:16]}...)")
     for line in build_portable.RETRIED:
         print("Retried test group: " + line)
@@ -338,21 +344,34 @@ def main():
 
 
 def after_check(tag):
-    """The published release tried as players get it. (audit of 8.47, item 54; plan 306) One whose own copy is at fault is
-    marked as a pre-release: trackers only look at full releases, so it stops being offered; nothing is deleted. A check that
-    couldn't be finished (the network, a busy PC) leaves the release out and says so."""
+    """The published trial version tried as players get it. (audit of 8.47, item 54; plan 306) One whose own copy is at fault
+    goes back to a draft, which no tracker sees; nothing is deleted. A check that couldn't be finished (the network, a busy
+    PC) leaves it out and says so."""
     import release_check
     failed = release_check.check_twice(tag)
     if not failed:
+        print(f"{tag} is out as a trial version: only trackers with Try new versions first are offered it. "
+              f"When the owner says so: py tools\\release.py --everyone {tag}")
         return
     at_fault, why = failed
     if not at_fault:
-        sys.exit(f"The check after the release couldn't be finished, twice: {why}\n{tag} is out and wasn't taken back, since nothing "
-                 f"showed the release itself is wrong. Try the check again: py -B tools\\release_check.py {tag}")
-    back = run("gh", "release", "edit", tag, "--prerelease", check=False)
-    sys.exit(f"The check after the release failed: {why}\n{tag} " + ("is now marked as a pre-release, so no tracker is offered it. To put it back: "
-             f"gh release edit {tag} --prerelease=false --latest" if back.returncode == 0 else
-             "is still out: couldn't mark it as a pre-release. " + (back.stderr or "").strip()))
+        sys.exit(f"The check after the release couldn't be finished, twice: {why}\n{tag} is out as a trial version and wasn't taken back, since "
+                 f"nothing showed the release itself is wrong. Try the check again: py -B tools\\release_check.py {tag}")
+    back = run("gh", "release", "edit", tag, "--draft=true", check=False)
+    sys.exit(f"The check after the release failed: {why}\n{tag} " + ("is a draft again, so no tracker is offered it. To put it back: "
+             f"gh release edit {tag} --draft=false" if back.returncode == 0 else
+             "is still out as a trial version: couldn't make it a draft again. " + (back.stderr or "").strip()))
+
+
+def everyone(tag):
+    """(item 56) A trial version to everyone, only on the owner's own word: GitHub's latest release from now on."""
+    if not re.fullmatch(r"v\d+\.\d+", tag):
+        sys.exit("Name the version, such as: py tools\\release.py --everyone v8.51")
+    rel = json.loads(run("gh", "release", "view", tag, "--json", "isDraft,isPrerelease").stdout)
+    if rel.get("isDraft") or not rel.get("isPrerelease"):
+        sys.exit(f"{tag} isn't a trial version ({'a draft' if rel.get('isDraft') else 'everyone has it already'}). Nothing was changed.")
+    run("gh", "release", "edit", tag, "--prerelease=false", "--latest")
+    print(f"{tag} is out to everyone.")
 
 
 if __name__ == "__main__":

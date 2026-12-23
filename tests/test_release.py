@@ -196,18 +196,40 @@ class ReleaseToolingTests(TempCase):
                     said = ""
                 except SystemExit as e:
                     said = str(e)
-            return any("--prerelease" in c for c in calls), said
+            return any("--draft=true" in c for c in calls), said
         offline = SystemExit("gh api failed: error connecting to api.github.com")
         self.assertEqual(outcome(offline, None), (False, ""), "right the second time")
         back, said = outcome(offline)
         self.assertFalse(back)
-        self.assertIn("is out and wasn't taken back", said)
+        self.assertIn("wasn't taken back", said)
         self.assertFalse(outcome(OSError("timed out"))[0])
         self.assertFalse(outcome(rc.DidntStart("Gave up waiting for the tracker to answer."), offline)[0])
         self.assertTrue(outcome(rc.DidntStart("Gave up waiting for the tracker to answer."))[0], "it never started")
         back, said = outcome(rc.AtFault("The copy answered as 8.50, not 8.51."))
         self.assertTrue(back)
         self.assertIn("not 8.51", said)
+
+    def test_a_trial_version_goes_to_everyone_only_when_told(self):
+        """(item 56) released as a pre-release; --everyone makes it GitHub's latest, and nothing else does."""
+        from unittest import mock
+        import release_check as rc
+        with open(release.__file__, encoding="utf-8") as f:
+            self.assertIn('"draft=false", "-F", "prerelease=true"', f.read())
+        for state, changed in (({"isDraft": False, "isPrerelease": True}, True), ({"isDraft": False, "isPrerelease": False}, False), ({"isDraft": True, "isPrerelease": True}, False)):
+            calls = []
+            with mock.patch.object(release, "run", lambda *c, **k: calls.append(c) or mock.Mock(stdout=json.dumps(state))):
+                if changed:
+                    release.everyone("v8.51")
+                else:
+                    self.assertRaises(SystemExit, release.everyone, "v8.51")
+            self.assertEqual(("gh", "release", "edit", "v8.51", "--prerelease=false", "--latest") in calls, changed)
+        self.assertRaises(SystemExit, release.everyone, "")
+        zips = [{"name": "Sims.2.Tracker.zip", "digest": "sha256:ab"}]
+        rels = [{"tag_name": "v8.52", "prerelease": True, "assets": zips}, {"tag_name": "v8.51", "prerelease": True, "assets": zips},
+                {"tag_name": "models-1", "prerelease": True, "assets": zips}, {"tag_name": "v8.50", "assets": zips}]
+        with mock.patch.object(rc, "_gh", lambda *a: json.dumps(rels)):
+            self.assertEqual([r["tag"] for r in rc.releases()], ["v8.50"])
+            self.assertEqual(rc.previous_of("v8.52", rc.releases("v8.52")), "v8.50", "updated from what players have")
 
     def test_what_the_after_check_blames(self):
         """(plan 306) The updater's own words, and a copy that stops: the new one's fault or not."""

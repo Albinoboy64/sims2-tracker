@@ -32,6 +32,7 @@ REPO = "Albinoboy64/sims2-tracker"
 REPO_URL = f"https://github.com/{REPO}"
 RELEASES_URL = f"{REPO_URL}/releases/latest"
 API_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
+API_ALL = f"https://api.github.com/repos/{REPO}/releases?per_page=20"   # (trial versions too, for a copy that asks for them)
 APP_PREFIX = "Sims 2 Tracker/app/"       # where the program files sit inside the release zip
 LAUNCHER_ZIP_NAME = "Sims 2 Tracker/Sims 2 Tracker.exe"
 MAX_DOWNLOAD = 300_000_000   # (7.82) raised from 80 MB before Studio's models (about 120 MB) join the zip
@@ -150,6 +151,17 @@ class Updater:
         self.state = {"checked": None, "latest": None, "available": False, "notes": "", "page": RELEASES_URL,
                       "asset": None, "error": None, "busy": False, "installed": None, "rolled_back": None}
         self._busy_lock = threading.Lock()
+        self.early = lambda: False   # (item 56) whether this copy takes trial versions: Settings, off unless the player ticks it
+
+    def _newest(self):
+        """The release to offer. Each one goes out as a trial first (a GitHub pre-release), which GitHub's own "latest" leaves
+        out, so only a copy with Try new versions first is offered it before it goes to everyone."""
+        if not self.early():
+            with self._get(API_LATEST) as r:
+                return json.load(r)
+        with self._get(API_ALL) as r:
+            rels = [x for x in json.load(r) if not x.get("draft") and re.fullmatch(r"v\d+\.\d+", str(x.get("tag_name") or ""))]
+        return max(rels, key=lambda x: version_tuple(x["tag_name"]))   # (by version: other releases, Studio's models, are passed over)
 
     def _get(self, url, accept="application/vnd.github+json", headers=None):
         req = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": f"Sims2Tracker/{self.version}", **(headers or {})})
@@ -158,8 +170,7 @@ class Updater:
     def check(self):
         """Ask GitHub for the latest release. Never raises; problems end up in state["error"]."""
         try:
-            with self._get(API_LATEST) as r:
-                rel = json.load(r)
+            rel = self._newest()
             tag = str(rel.get("tag_name") or "")
             zips = [a for a in rel.get("assets") or [] if str(a.get("name", "")).lower().endswith(".zip")]
             # the tracker's own zip by name ("Sims 2 Tracker.zip", which GitHub shows as Sims.2.Tracker.zip), so
@@ -171,7 +182,7 @@ class Updater:
             # (phase 5 step 8) the file list, by name: GitHub shows "Sims 2 Tracker files.json" with dots for spaces
             lst = next((a for a in rel.get("assets") or []
                         if re.fullmatch(r"sims[ ._-]2[ ._-]tracker[ ._-]files\.json", str(a.get("name", "")).lower())), None)
-            self.state.update(checked=time.time(), latest=tag.lstrip("vV") or None, notes=str(rel.get("body") or "")[:5000],
+            self.state.update(checked=time.time(), trial=bool(rel.get("prerelease")), latest=tag.lstrip("vV") or None, notes=str(rel.get("body") or "")[:5000],
                               page=rel.get("html_url") or RELEASES_URL, asset=asset, digest=digest, error=None,
                               list_asset=lst.get("browser_download_url") if lst else None,
                               list_digest=lst.get("digest") if lst else None,

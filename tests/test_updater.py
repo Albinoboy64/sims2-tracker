@@ -281,6 +281,21 @@ class UpdaterTests(unittest.TestCase):
         st = u.check()
         self.assertEqual((st["available"], st["digest"]), (True, "sha256:ab"))
 
+    def test_a_trial_version_is_offered_only_to_a_copy_that_asks(self):
+        """(item 56) GitHub's latest leaves pre-releases out; Try new versions first reads the whole list."""
+        import json
+        zips = [{"name": "Sims.2.Tracker.zip", "browser_download_url": ASSET, "digest": "sha256:ab"}]
+        full = {"tag_name": "v9.9", "assets": zips}
+        rels = [{"tag_name": "models-1", "prerelease": True, "assets": []}, {"tag_name": "v10.1", "draft": True, "assets": zips}, full,
+                {"tag_name": "v10.0", "prerelease": True, "assets": zips}]
+        u, asked = updater.Updater("6.15", self.app, True, self.data), []
+        u._get = lambda url, accept=None: asked.append(url) or FakeResponse(json.dumps(full if url.endswith("/latest") else rels).encode())
+        self.assertEqual((u.check()["latest"], u.state["trial"], asked), ("9.9", False, [updater.API_LATEST]))
+        u.early = lambda: True
+        self.assertEqual((u.check()["latest"], u.state["trial"], u.state["available"]), ("10.0", True, True))
+        u.early = lambda: False
+        self.assertEqual((u.check()["latest"], u.state["trial"]), ("9.9", False))
+
     def test_the_check_takes_the_trackers_own_zip(self):
         """Audit LN5: the first zip in the release was taken, whatever it was."""
         import json

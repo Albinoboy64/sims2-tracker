@@ -4874,7 +4874,8 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/update":
                 return self._send(200, {**UPDATER.state, "version": VERSION, "portable": PORTABLE,
                                         "old_python": sys.version.split()[0] if PORTABLE and sys.version_info[:2] < updater.NEW_PYTHON else None,
-                                        "auto": self.store.setting("update_auto", True), "repo": updater.REPO_URL,
+                                        "auto": self.store.setting("update_auto", True),
+                                        "early": self.store.setting("update_early", False) is True, "repo": updater.REPO_URL,
                                         "data_put_back": self.store.setting("data_put_back")})
             if path.startswith("/api/face3d/"):
                 return self._face3d(path, qs)
@@ -5520,6 +5521,10 @@ class Handler(BaseHTTPRequestHandler):
                 if action == "check":
                     self.store.set_setting("update_checked", time.time())
                     return self._send(200, UPDATER.check())
+                if action == "early":   # (item 56) trial versions too, or not: looked for again at once
+                    self.store.set_setting("update_early", body.get("value") is True)
+                    self.store.set_setting("update_checked", time.time())
+                    return self._send(200, UPDATER.check())
                 if action == "auto":
                     self.store.set_setting("update_auto", bool(body.get("value")))
                     return self._send(200, {"ok": True})
@@ -5955,6 +5960,7 @@ def main():
     for path in safefile.tidy_leftovers(data_dir, HERE):
         log.warning("Removed a half-made file left by a crash: %s", path)
     UPDATER.data_dir = data_dir
+    UPDATER.early = lambda: store.setting("update_early", False) is True
     if PORTABLE:
         UPDATER.cleanup()   # this version started: tidy up after the last update
     watcher = Watcher(store, data_dir, args.folders)

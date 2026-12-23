@@ -17,6 +17,7 @@ Everything waiting here went out in 7.84 to 8.50 (23 Dec 2026).
 - If a TS2 Extender change can't all be put back, the tracker names the files and you can leave it as it is, then install again.
 - Buttons that open a Windows file box work again.
 - From a photo of a room works again in Make for the game.
+- New versions are tried out before everyone gets them. To help, tick Try new versions first in Settings, under Updates.
 - Something you've just made can be shared. It used to say it was from before 7.92.
 
 ## Tested on the Legacy copy, 22 Dec 2026, fourth and fifth sittings (out in 8.47)
@@ -42,7 +43,7 @@ paintings, furniture, roofs, fences, ground paints: nothing on a photo to match.
 ## Built 22 Dec 2026, waiting for something from the owner
 
 - **Signed updates** (`signing.py`, `tools/signkey.py`): off until there's a key (`signing.PUBLIC_KEYS` is empty, so the updater works
-  as before). The owner's answer on 23 Dec 2026: yes, but later. Their part when it's time: say yes to making the key and pick where the spare copy goes (a USB stick, not this PC). Then
+  as before). The owner's answer on 23 Dec 2026: still later; ask again after the master plan's later stages. Their part when it's time: say yes to making the key and pick where the spare copy goes (a USB stick, not this PC). Then
   `py tools\signkey.py make <that folder>`, the public key into `PUBLIC_KEYS`, a What's new line, and README's words on updates.
   From then on release.py signs each release and stops before the push if it can't. The first signed version still reaches players
   through the unsigned updater; every one after it is checked. If both copies of the key are lost, players must fetch the next version by hand.
@@ -55,7 +56,10 @@ paintings, furniture, roofs, fences, ground paints: nothing on a photo to match.
   after-save message, Tracker's changes and What's new are still separate, by the owner's choice of plan.
 - **Undo (52):** 200 steps in every Studio tool, but what each keeps when it closes still differs.
 - **Players' own Python (58):** an update never renews it. A copy with too old a Python refuses the update and says so in Settings.
-- **GitHub's private security reports** are switched off for the repository, so a fault can only be reported in public. Not decided.
+- **GitHub's private security reports** stay switched off (owner, 23 Dec 2026): `SECURITY.md` points to the issues page.
+- **Trial versions (56):** built for the release after 8.50. Each goes out as a GitHub pre-release and to everyone only when the owner says so
+  (`tools\release.py --everyone vX`).
+- **The look** (plan 279 to 287): the owner wants before-and-after pictures of a few screens to pick from first. Nothing is built until they choose.
 
 ## Tested on the Legacy copy, 22 Dec 2026, third sitting (out in 8.46)
 

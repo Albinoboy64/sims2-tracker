@@ -162,6 +162,8 @@ Click **More info → Run anyway**.
   then restarts by itself and the page comes back on the new version. If a new
   version ever fails to start, the one before is put back and the tracker says
   so once. Not now? **Update ready** stays at the top right until you update.
+  Each new version is tried out before it goes to everyone. To help, tick **Try
+  new versions first** in Settings, under Updates; it's off unless you choose it.
   It only installs a download that matches the checksum GitHub publishes for it.
   It downloads only the files that changed, checked one by one against a
   list of files GitHub also has a checksum for, and the whole update if anything

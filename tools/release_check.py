@@ -61,11 +61,12 @@ def _gh(*args):
     return r.stdout
 
 
-def releases():
-    """Published, non-pre-release versions, newest first: [{"tag", "zip": {"name", "digest"}}]."""
+def releases(trial=None):
+    """Published versions that everyone is offered, newest first, and the trial version `trial` if it's named:
+    [{"tag", "zip": {"name", "digest"}}]."""
     out = []
     for rel in json.loads(_gh("api", "repos/{owner}/{repo}/releases?per_page=30")):
-        if rel.get("draft") or rel.get("prerelease") or not str(rel.get("tag_name", "")).startswith("v"):
+        if rel.get("draft") or rel.get("prerelease") and rel.get("tag_name") != trial or not str(rel.get("tag_name", "")).startswith("v"):
             continue
         z = next((a for a in rel.get("assets", []) if a["name"].lower().endswith(".zip")), None)
         if z:
@@ -236,7 +237,7 @@ manifests = {}   # tag -> zip_manifest of its zip, kept by fetch
 def check(tag, previous=None, port=8853, keep=False):
     if 8722 <= port < 8800:
         sys.exit("Ports 8722 to 8799 are kept for the owner's tracker: use another one.")
-    rels = releases()
+    rels = releases(tag)
     previous = previous or previous_of(tag, rels)
     by_tag = {r["tag"]: r for r in rels}
     where = tempfile.mkdtemp(prefix="release-check-")

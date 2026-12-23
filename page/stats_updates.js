@@ -576,7 +576,7 @@ const updErrorText = e => /reach|connect|network|offline|urlopen|timed? ?out|get
 function renderUpdBox() {
   const box = $("#updBox");
   if (!box || !UPD) return;
-  const status = UPD.available ? `<b>Version ${esc(UPD.latest)} is available.</b> You have ${esc(UPD.version)}.`
+  const status = UPD.available ? `<b>Version ${esc(UPD.latest)} is available${UPD.trial ? " to try" : ""}.</b> You have ${esc(UPD.version)}.`
     : UPD.error ? esc(updErrorText(UPD.error))
     : UPD.checked ? `You have the latest version (${esc(UPD.version)}).`
     : `You have version ${esc(UPD.version)}.`;
@@ -586,6 +586,8 @@ function renderUpdBox() {
     + (UPD.available ? `<button class="btn primary" data-upd="pop">${UPD.portable ? "Update now" : "Download"}…</button>` : "")
     + `<button class="btn" data-upd="check">Check for updates</button><button class="btn link" data-upd="repo">The tracker's page on GitHub</button></div>`
     + `<label class="switch" style="margin-top:10px"><input type="checkbox" data-upd-auto ${UPD.auto ? "checked" : ""}> Check for new versions when the tracker starts and once a day</label>`
+    + `<label class="switch" style="margin-top:6px"><input type="checkbox" data-upd-early ${UPD.early ? "checked" : ""}> Try new versions first</label>`
+    + `<p class="hint" style="margin-top:2px">Each new version is tried out before it goes to everyone. A trial version may have faults nobody has found yet.</p>`
     + `<p class="hint">Updating only replaces the tracker's program files. Your notes, history and photos stay exactly as they are.</p>`
     // (audit of 8.47, item 58) an update can't replace the Python a copy came with
     + (UPD.old_python ? `<p class="hint" id="updPython">This copy came with an older Python (${esc(UPD.old_python)}), which updates don't replace. It still works. For the newest, download the tracker again, close this one, and move its data folder into the new copy.</p>` : "");
@@ -642,6 +644,13 @@ async function waitForNewVersion(old, reload = () => location.reload(), tries = 
   if (p) p.textContent = "It's taking longer than usual. Close this window and open Sims 2 Tracker again.";
 }
 document.addEventListener("click", e => { const b = e.target.closest("[data-upd]"); if (b) updAction(b.dataset.upd); });
+document.addEventListener("change", async e => {   // (item 56) trial versions: looked for at once
+  const c = e.target.closest?.("[data-upd-early]");
+  if (!c) return;
+  const on = c.checked;
+  try { await api("/api/update", {action: "early", value: on}); await loadUpdate(); toast(on ? "You'll be offered new versions first" : "You'll be offered a new version once it's for everyone"); }
+  catch (err) { toast(couldnt("save", err), true); renderUpdBox(); }
+});
 document.addEventListener("change", e => { const c = e.target.closest?.("[data-upd-auto]"); if (c) api("/api/update", {action: "auto", value: c.checked}).then(() => { UPD.auto = c.checked; toast(c.checked ? "Will check for updates daily" : "Won't check for updates automatically"); }).catch(err => toast(couldnt("save", err), true)); });
 if (!studioWin) {
 setTimeout(loadUpdate, 1500);
