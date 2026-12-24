@@ -9,13 +9,29 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.60 to 8.60 (24 Dec 2026).
+Everything before these went out in 8.60 (24 Dec 2026).
+
+- Lot maker: the storeys and tools keep their places, and Things opens a list with pictures, groups and a search box, over the plan. Kinds of thing have their own colours on the plan.
+- Lot maker: choosing another lot size keeps what you've built if it fits. With stairs in hand, the plan shows where they come out upstairs.
+- Lot maker: the plan shows what a click will do before you click, and the middle mouse button moves a zoomed plan. Neither had been working.
+- Lot maker: Check's answer comes up in view, a floor plan's tools come first when you start from one, and a letter the game can't show in a name is pointed out as you type.
+- Lot maker: before a lot goes in the lot bin, it says if a room has no door or upstairs has no stairs. Check this lot opens on that lot's answer.
+- Lot maker: a real building's outline is asked for again after two weeks, so newly mapped buildings turn up.
+- Make for the game: furniture from sizes shows in 3D with its finishes as you change it, and a dining chair starts without arms, which it was too narrow for.
+- Make for the game: your own picture comes out sharper, and moving or zooming it is smooth and no longer jumps.
+- Make for the game: curly quotes and long dashes in a name or description no longer turn into question marks.
 
 ## Left from the plan's stage 8 (24 Dec 2026)
 
 - **Reading a photo can still hold the window up (49):** the face, cut-out and hand models (MediaPipe) run in the page's own thread, and what
   calls them expects an answer at once. The picture-matching models already run in a worker (`ortworker.js`). Moving the rest is a job of its own.
 - **Checking which animations fit two Sims (258)** still takes about 20 seconds the first time; it shows how far it is and is kept afterwards.
+
+## Left from the plan's stage 9 (24 Dec 2026)
+
+- **A big house of three or four full storeys (128)** is still refused: the model that stands for it in the neighbourhood view has a fixed number
+  of picture pages. The game crashes if one field of that model is out, so raising it needs a sitting in the game of its own.
+- **Pictures in the Things list:** porch steps have none, and stairs built step by step show one of their parts.
 
 ## Tested on the Legacy copy, 22 Dec 2026, fourth and fifth sittings (out in 8.47)
 
@@ -47,8 +63,8 @@ paintings, furniture, roofs, fences, ground paints: nothing on a photo to match.
 
 ## Left from the audit of 8.47 (as checked after 8.50)
 
-- **The second check on made packages (31):** it still shares the writer's code. `tests/test_gamebytes.py` holds lot and object records and the
-  distance model's mesh node against the game's own files, but has no case for made tables, hairstyles or CRES.
+- **The second check on made packages (31):** it still shares the writer's code. `tests/test_gamebytes.py` holds what they share against the game's own files: lot and
+  object records and the distance model's mesh node, and since 8.61 made tables' records and shapes, face models and hairstyles' models too.
 - **What changed, in several places (36):** the Play log and History tabs are the Timeline now. Since you last played, the green dots, the
   after-save message, Tracker's changes and What's new are still separate, by the owner's choice of plan.
 - **Undo (52):** 200 steps in every Studio tool, but what each keeps when it closes still differs.

@@ -1407,7 +1407,7 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   doors, windows, things and storeys upstairs go in the lot bin. Rooms go on ground that isn't too steep, at least 2 tiles from the lot's
   sides and back and a tile back from the street, as near as the game's own lots build walls. Gentle slopes are
   levelled under what you build, as Build mode levels them. Up to three storeys can go above
-  the ground floor, each over the one below, reached by the game's own straight,
+  the ground floor (a very big house of three or four full storeys is refused, as its model for the neighbourhood view has only so much room), each over the one below, reached by the game's own straight,
   spiral or sweeping stairs, or ones built step by step (under Things). A house can stand on a foundation 75 cm high, with a porch and porch steps; steps are two
   tiles wide, and a porch facing the street needs two clear tiles in front for them. A made house
   costs a family what its land, walls, floors and things are worth. A made house shows in the neighbourhood view with its walls, roof,

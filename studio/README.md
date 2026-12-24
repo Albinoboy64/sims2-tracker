@@ -97,6 +97,11 @@ Create parts) fill the window.
   made table waits only on that). Record kind "table" (Undo from the made list). Tests: `tests/test_measured.py`
   (made-up game table), `test_studio.test_made_table_routes`, the page check, writer prints `made_table_*`. Checked
   against the real base game too: all three bases of both kinds pass, 14 kinds of tampering are refused.
+- **The Lot maker, 8.61** (plan 240, 266 to 274, 278): `web/lotmaker/things.js` (the Things tool's bar, its colours on the plan), `sizes.js`
+  (a size's change keeps the plan if it fits: `shiftFor`, `shiftPlan`, then `thingsFit` against the new size's things) and `answers.js` (Check's answer,
+  the names the game can't show). `picker.js` lies over the plan and takes things too; their pictures come from `/api/studio/lots/thingpic.json`
+  (`server_parts/thing_pics.py`: the game's mesh with its small texture level, drawn on the server in about 0.05 s and kept in memory).
+- **Furniture from sizes in 3D** (8.61, plan 277): `web/makersizes.js` draws the server's own boxes (`tables/shape`) with the chosen finishes on a 2D canvas.
 - **The Lot maker: foundations and porch steps** (8.45; `studio/lotfoundation.py`, `studio/lotsteps.py`,
   `web/lotmaker/foundation.js`): the plan's `foundation` is "brick" or a wall covering's GUID for its sides, and `steps` rows are
   `[x, y, way down 0/2/4/6]`, the step tile of the left-railed flight (`lotsteps.beside` gives the other). `L.base` and

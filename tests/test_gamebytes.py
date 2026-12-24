@@ -1,7 +1,8 @@
 """The writers' own readings held against the game's files (audit of 8.47, item 31). For lots, made tables and hairstyles
 the checker reads a record with the same functions the writer builds it with, so a fault there would pass both checks.
-Here every such record in the game's own shipped lots is read and written back, and must come out as the game wrote it:
-the one judge that isn't the tracker's own code. Read only; skipped without the Legacy copy."""
+Here every such record in the game's own shipped lots, and a good many in its object and 3D files (8.61, plan 309), is
+read and written back, and must come out as the game wrote it: the one judge that isn't the tracker's own code. Read
+only; skipped without the Legacy copy."""
 import os
 import struct
 import unittest
@@ -13,7 +14,7 @@ GAME = r"C:\Program Files (x86)\Steam\steamapps\common\The Sims 2 Legacy Collect
 LOTS = os.path.join(GAME, "Base", "TSData", "Res", "UserData", "LotCatalog")
 
 try:
-    from studio import cc_check, lotmodel, lots, lotsteps, lotthings, lotwalls
+    from studio import cc_check, hairstyles, lotmodel, lots, lotsteps, lotthings, lotwalls, measured
 except ImportError:   # (a copy without the Studio)
     lots = None
 
@@ -68,6 +69,74 @@ class ReadAndWrittenBack(unittest.TestCase):
             self.assertEqual(lotmodel.node_bytes(name, (g, i, i2)), raw, lot)
             n += 1
         self.assertGreaterEqual(n, 5)
+
+
+@unittest.skipUnless(lots and os.path.isdir(os.path.join(GAME, "Base", "TSData", "Res", "Sims3D")), "the Legacy copy isn't installed here")
+class MadeItemsFiles(unittest.TestCase):
+    """(plan 309) What made tables, hairstyles and face models share between their writer and the checker."""
+    REAL_GAME = "the game's own object and 3D files, read only; skipped without the Legacy copy"   # (tools/testgroup.py)
+
+    def read(self, *path, kinds, step=1):
+        """[(type, bytes)] of every step-th resource of the kinds asked for in one of the base game's packages."""
+        p = dbpf.Package(os.path.join(GAME, "Base", "TSData", "Res", *path))
+        return [(e[0], bytes(p.data(e))) for e in [e for e in p.entries if e[0] in kinds][::step]]
+
+    def test_a_made_tables_records(self):
+        n = 0
+        for _, d in self.read("Objects", "objects.package", kinds=(measured.T_OBJD,)):
+            name, price = d[:64].split(b"\0")[0].decode("latin1"), struct.unpack_from("<H", d, 64 + 2 * measured.W_PRICE)[0]
+            self.assertEqual(measured.new_objd(d, name, measured.guid_of(d), price), d, name)   # (given its own name, GUID and price)
+            n += 1
+        self.assertGreater(n, 3000)
+        n = 0
+        for _, d in self.read("Objects", "objects.package", kinds=(measured.T_STR, measured.T_CTSS), step=10):
+            try:
+                got = measured.text_list(d)
+            except measured.MeasuredError:   # (a form the tracker refuses, never one it would write)
+                continue
+            self.assertEqual(measured.text_bytes(*got), d, got[0])
+            n += 1
+        self.assertGreater(n, 800)
+
+    def test_shapes(self):
+        n = 0
+        for _, d in self.read("Sims3D", "Objects06.package", kinds=(cc_check.T["SHPE"],), step=3):
+            parts = measured.shape_parts(d)
+            if not parts:   # (nothing drawn: refused as a table to copy)
+                continue
+            self.assertEqual(measured.shape_with_parts(d, parts), d)
+            n += 1
+        self.assertGreater(n, 800)
+
+    def test_face_models_and_mesh_nodes(self):
+        """The plain models and mesh nodes the tracker writes itself are the game's own for its faces, byte for byte."""
+        n = {"CRES": 0, "GMND": 0}
+        for t, d in self.read("Sims3D", "CASFace.package", kinds=(cc_check.T["CRES"], cc_check.T["GMND"])):
+            try:
+                cc_check.NODE_READERS[t](d)   # (it reads the names and links, writes the whole again and wants the same bytes)
+            except cc_check.Bad:   # (a fuller one, which the tracker doesn't write)
+                continue
+            n[cc_check.NAMES[t]] += 1
+        self.assertTrue(n["CRES"] > 400 and n["GMND"] > 600, n)
+
+    def test_a_hairstyles_copied_models(self):
+        """Renamed for a copy and named back, a Sim's models and mesh nodes are the game's again, with the same digest throughout."""
+        for kind, package in (("CRES", "Sims06.package"), ("GMND", "Sims04.package")):
+            n = 0
+            for _, d in self.read("Sims3D", package, kinds=(cc_check.T[kind],), step=4):
+                names = list(dict.fromkeys(x[2] for x in cc_check.scene_names(d)))
+                if not names or len({x.lower() for x in names}) < len(names):   # (one name in two cases can't be put back)
+                    continue
+                new = {x.lower(): "s2t_test%d%s" % (k, cc_check.SG_NAME_END.search(x.encode("latin1")).group(0).decode("latin1")) for k, x in enumerate(names)}
+                links = [(t, g, i, i2) for g, i, i2, t in hairstyles._links(d)]
+                keys = {x: (x[0], 0x1C050000, 0xFF000000 + k, k) for k, x in enumerate(dict.fromkeys(links))}
+                copy = hairstyles._renamed(d, new, keys)
+                self.assertNotEqual(copy, d, names[0])
+                self.assertEqual(cc_check.copied_digest(copy), cc_check.copied_digest(d), names[0])
+                back = hairstyles._renamed(copy, {v.lower(): next(x for x in names if x.lower() == k) for k, v in new.items()}, {v: k for k, v in keys.items()})
+                self.assertEqual(back, d, names[0])
+                n += 1
+            self.assertGreater(n, 200, kind)
 
 
 if __name__ == "__main__":
