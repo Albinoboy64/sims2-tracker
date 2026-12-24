@@ -1150,7 +1150,8 @@ name is compared.
   more than a day are never joined unasked, and only asked about when their saves are the same. A No is kept (`moved_saves`), and Settings can join them later.
 - **Joining** keeps the old entry's number and gives it the new path. What was typed and played in the new entry is
   added, its Timeline too: the next reading then leaves out what those lines already say (`hood:<key>:joined`, once). Written notes from
-  both are kept; a rating, heir or goal given in both is the new place's, whichever was given last (no time is kept with them), and
+  both are kept with their photos (8.60 dropped them, also from the copies kept for Undo: 8.61's `_photos_back` puts right each join it made, once);
+  a rating given in both is the new place's, whichever was given last (no time is kept with them); an heir or a goal from each place stays, so there can be two; and
   who's left out, the round and the neighbourhood's other settings are the old place's (504). Rotation numbers become one order: the
   new place's first, then the households only the old one had numbered (508). Backups and the put-aside record follow.
 - **Undo** for 14 days, for the last move only: the old data is kept whole under `was~<id>~<folder>` and the new entry's

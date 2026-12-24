@@ -155,6 +155,7 @@ class MovedSaves:
         now, insts = time.time(), self.store.instances()
         if now - self._pruned > SEEN_EVERY:
             self._pruned = now
+            self._photos_back()
             self._prune(now)
             self._note_all(insts, self.w.stamp_of)
             kept = self._kept()
@@ -290,13 +291,35 @@ class MovedSaves:
 
     def _add(self, c, src, dst, tables=VERSIONED_TABLES, how="REPLACE", since=None):
         for t in tables:
-            if t == "journal":   # (509) a note both places have, from a join undone since, comes once
-                c.execute("INSERT INTO journal (hood, subject, text, created, updated) SELECT ?, subject, text, created, updated FROM journal a WHERE hood=? AND NOT EXISTS "
+            cols = [r["name"] for r in c.execute(f"PRAGMA table_info({t})") if not (r["name"] == "id" and t in ("changes", "journal"))]
+            if t == "journal":   # (509) a note both places have, from a join undone since, comes once (530: with its photos, a column added since)
+                c.execute(f"INSERT INTO journal ({', '.join(cols)}) SELECT {', '.join('?' if n == 'hood' else n for n in cols)} FROM journal a WHERE hood=? AND NOT EXISTS "
                           "(SELECT 1 FROM journal b WHERE b.hood=? AND b.subject=a.subject AND b.text IS a.text AND b.created IS a.created) ORDER BY id", (dst, src, dst))
                 continue
-            cols = [r["name"] for r in c.execute(f"PRAGMA table_info({t})") if not (r["name"] == "id" and t in ("changes", "journal"))]
             c.execute(f"INSERT OR {how} INTO {t} ({', '.join(cols)}) SELECT {', '.join('?' if n == 'hood' else n for n in cols)} "
                       f"FROM {t} WHERE hood=?" + (" AND stamp>?" if since is not None else ""), (dst, src) + ((since,) if since is not None else ()))
+
+    def _photos_back(self):
+        """(530) 8.60 left the photos off written notes as it joined two folders, and off the copies kept for Undo. Both still
+        have what the other lost, so each such join is put right once: only notes that haven't been changed since."""
+        kept = self._kept()
+        todo = [r for r in kept["joined"] if not r.get("photos")]
+        if not todo:
+            return
+        same = "a.subject=journal.subject AND a.text IS journal.text AND a.created IS journal.created AND a.updated IS journal.updated AND a.pics IS NOT NULL"
+        with self.store.lock, self.store.conn as c:
+            for rec in todo:
+                for f in self._hoods(rec["old"]):
+                    live = f"{rec['old']}~{f}"
+                    untouched = f in rec["hoods"] and rec["hoods"][f] == self._print(live)
+                    at = {kind: [r["id"] for r in self._rows("SELECT id FROM hoods WHERE id=? COLLATE NOCASE", f"{kind}~{rec['id']}~{f}")] for kind in ("was", "moved")}
+                    for src, dst in [(m, live) for m in at["moved"]] + [(live, w) for w in at["was"]]:
+                        c.execute(f"UPDATE journal SET pics=(SELECT a.pics FROM journal a WHERE a.hood=? AND {same}) WHERE hood=? AND pics IS NULL "
+                                  f"AND EXISTS (SELECT 1 FROM journal a WHERE a.hood=? AND {same})", (src, dst, src))
+                    if untouched:
+                        rec["hoods"][f] = self._print(live)   # (Undo goes by it: this isn't something typed since)
+                rec["photos"] = True
+            c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (SETTING, json.dumps(kept)))
 
     @staticmethod
     def _order(c, key):
@@ -331,7 +354,7 @@ class MovedSaves:
     # ---------- joining
     def _join(self, old, new, by_itself):
         rec = {"id": int(time.time() * 1000), "at": time.time(), "old": old["id"], "label": old["label"], "from": old["path"], "to": new["path"],
-               "by_itself": by_itself, "told": not by_itself}   # (the player who said yes knows: Undo is in Settings)
+               "by_itself": by_itself, "photos": True, "told": not by_itself}   # (the player who said yes knows: Undo is in Settings)
         o, n = old["id"], new["id"]
         had, mine = self._hoods(o), self._hoods(n)
         names = {f.upper(): f for f in had}

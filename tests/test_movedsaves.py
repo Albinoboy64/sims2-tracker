@@ -387,6 +387,47 @@ class Unsure(MovedBase):
         self.assertEqual(sorted(n["text"] for n in self.store.journal(key)["00001001"]), ["wants to be a chef", "wants to be a mayor"])
         self.assertEqual(self.store.notes(key)["00001001"]["looks"], "pretty")
 
+    PHOTO = "a" * 24 + ".png"
+
+    def photos(self, inst):
+        return {n["text"]: n["pics"] for ns in self.store.journal(f"{inst}~N011").values() for n in ns}
+
+    def test_a_notes_photos_come_along_and_back(self):
+        """530: 8.60 dropped them, from the new place's notes as it joined and from the old one's at Undo."""
+        new = self.played_since()
+        self.store.add_note(f"{self.old}~N011", "00001001", "from before", [self.PHOTO])
+        self.store.add_note(f"{new}~N011", "00001001", "from since", ["b" + self.PHOTO[1:]])
+        self.assertTrue(self.ask("/api/movedsaves", {"action": "yes", "old": self.old, "new": new}).get("ok"))
+        both = {"from before": [self.PHOTO], "from since": ["b" + self.PHOTO[1:]]}
+        self.assertEqual(self.photos(self.old), both)
+        self.assertTrue(self.ask("/api/movedsaves", {"action": "undo", "id": self.ask("/api/hoods")["moved"]["joined"][0]["id"]}).get("ok"))
+        self.assertEqual((self.photos(self.old), self.photos(new)), ({"from before": both["from before"]}, {"from since": both["from since"]}))
+
+    def test_photos_8_60_left_off_are_put_back_once(self):
+        """530: what a join by 8.60 left: the new place's notes and the kept copies without photos."""
+        new = self.played_since()
+        for text in ("from before", "changed since"):
+            self.store.add_note(f"{self.old}~N011", "00001001", text, [self.PHOTO])
+        self.store.add_note(f"{new}~N011", "00001001", "from since", [self.PHOTO])
+        self.assertTrue(self.ask("/api/movedsaves", {"action": "yes", "old": self.old, "new": new}).get("ok"))
+        moved = self.w.moved
+        kept = moved._kept()
+        rec = kept["joined"][0]
+        del rec["photos"]
+        with self.store.lock, self.store.conn as c:
+            c.execute("UPDATE journal SET pics=NULL WHERE hood=? OR hood=? AND text='from since'", (f"was~{rec['id']}~N011", f"{self.old}~N011"))
+        rec["hoods"]["N011"] = moved._print(f"{self.old}~N011")
+        moved._keep(kept)
+        moved._photos_back()
+        rec = moved._kept()["joined"][0]
+        self.assertEqual(self.photos(self.old), {t: [self.PHOTO] for t in ("from before", "changed since", "from since")})
+        self.assertEqual((rec["photos"], rec["hoods"]["N011"]), (True, moved._print(f"{self.old}~N011")), "not taken for something typed since")
+        note = next(n for n in self.store.journal(f"{self.old}~N011")["00001001"] if n["text"] == "from since")
+        self.store.edit_note(f"{self.old}~N011", note["id"], "from since", [])
+        moved._photos_back()
+        self.assertEqual(self.photos(self.old)["from since"], [], "one taken off by the player stays off")
+        self.assertEqual(sorted(p for p, in self.store.conn.execute("SELECT pics FROM journal WHERE hood=?", (f"was~{rec['id']}~N011",))), [f'["{self.PHOTO}"]'] * 2)
+
     def test_two_copies_side_by_side_are_a_question_when_one_goes(self):
         """405: the same saves in two game folders for months, nothing typed in the second."""
         shutil.copytree(self.a, self.b, copy_function=shutil.copy2)
