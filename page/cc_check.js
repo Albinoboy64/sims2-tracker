@@ -206,7 +206,7 @@ function ccFilesHtml(f) {
       + ccUsedChip(x) + ccMadeChip(x) + (ccSrc.sources[x] ? ccSourceChip(x) : "")
       + `<span class="cc-acts"><button class="btn small" data-cc-what="${esc(x)}" aria-expanded="false" title="A picture from the file, and what kind of item it is">What is it?</button>`
       + ccFixOrderHtml(f, files, x, k)
-      + `<button class="btn small" data-cc-aside="${esc(x)}" title="Move it out of Downloads into the tracker's folder, with Undo">Set aside</button>`
+      + (f.kind === "unread" ? "" : `<button class="btn small" data-cc-aside="${esc(x)}" title="Move it out of Downloads into the tracker's folder, with Undo">Set aside</button>`)   // (714) it may be a good file
       + `<details class="menu cc-more"><summary class="btn small" aria-label="More for ${esc(x)}" title="More">⋯</summary><div class="menu-panel">`
       + `<button type="button" class="menu-item" data-cc-show="${esc(x)}">Show in File Explorer</button>`
       + (ccSrc.sources[x] ? "" : `<button type="button" class="menu-item" data-cc-src="${esc(x)}" aria-expanded="false">Where's it from?<small>Link it to its page, to check for updates</small></button>`)
@@ -1006,7 +1006,7 @@ function renderCc() {
     const list = groups[k];
     return `<section class="cc-group"><h3>${title} <span class="count">${list.length}</span> <span class="lvl ${list[0].level}">${CC_LEVEL[list[0].level]}</span></h3>${about ? `<p>${about}</p>` : ""}`
       + list.slice(0, 50).map(f => `<div class="cc-item ${f.level}">`
-        + ccFilesHtml(f) + (f.files.length && !asideSaid && (asideSaid = true) ? `<p class="hint cc-aside-what">Set aside moves a file out of Downloads into the tracker's folder: nothing is deleted, and Undo puts it back.</p>` : "")
+        + ccFilesHtml(f) + (f.files.length && f.kind !== "unread" && !asideSaid && (asideSaid = true) ? `<p class="hint cc-aside-what">Set aside moves a file out of Downloads into the tracker's folder: nothing is deleted, and Undo puts it back.</p>` : "")
         + `<p>${esc(f.detail)}</p>`
         + (f.why ? `<details class="cc-why"><summary>Why that one wins</summary><p>${esc(f.why)}</p><p>${esc(f.how)}</p><p><button class="btn small" data-cc-order>Pick winners for every clash</button></p></details>` : "")
         + `<p class="what">${esc(f.what)}</p>`

@@ -9,13 +9,21 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.64 to 8.64 (24 Dec 2026).
+- A made item's name in Make for the game keeps its apostrophe, and é, ç and the like become their plain letter: "Nan's café" is "Nan's cafe".
+- After joining two game folders, the tracker says when the old folder's running challenge is listed as ended.
+- Settings, Game folders: They're the same saves after all asks first, and says what's kept from each folder.
+- Downloads check: a file Windows couldn't read no longer has Set aside, as it may be a good file.
 
 ## A photo Sim's chosen bottom in the game (O2, 24 Dec 2026)
 
 Built and tested, but switched off (`BOTTOM_IN_GAME` in `studio/server_parts/into_the_game.py`) until it's been looked at in Create-a-Sim on
 the Legacy copy: a photo Sim with a top and a chosen bottom, put in the Sim Bin, picked and moved in. Meanwhile the window says the game gets
 a picked one. Not built from the same report: matching the bottom to the photo by itself (O3), Faces and Babies (O4), other kinds of wear (O5).
+
+## Accents in the game's text (24 Dec 2026)
+
+What the player types for a made item goes into the game in plain letters (`studio/plaintext.py`). The game keeps its own text as UTF-8, so
+real accents, "€" and other alphabets could go in as they are, once a made item with them has been looked at in Buy mode on the Legacy copy.
 
 ## Left from the plan's stage 8 (24 Dec 2026)
 

@@ -411,7 +411,7 @@ def tables_check(h, sc, body):
 
 def tables_put(h, sc, body):
     """Put the made table in Downloads, as make_into_game: the game closed, checked twice, recorded with Undo."""
-    from studio import dbpf_write
+    from studio import dbpf_write, plaintext
     _table_asked(body)
     if not MEASURED_IN_GAME:
         return {"error": "Couldn't put it in the game: made tables wait for their test in the game first."}
@@ -427,7 +427,8 @@ def tables_put(h, sc, body):
     raw = dbpf_write.package_bytes(res["resources"])
     title = _make_title(body, "tables")
     word = madeshapes.KINDS[body["kind"]]["label"].lower() if body["kind"] in madeshapes.KINDS else "table"
-    whole = title if title.lower().endswith(word) else "%s %s" % (title, word)   # (not "Oak desk desk")
+    words = plaintext.file_words(title)
+    whole = words if words.lower().endswith(word) else "%s %s" % (words, word)   # (not "Oak desk desk")
     stem, n = "Sims 2 Tracker %s" % whole, 2
     while os.path.lexists(os.path.join(made.folder, stem + ".package")):
         stem, n = "Sims 2 Tracker %s %d" % (whole, n), n + 1
@@ -623,7 +624,7 @@ def decor_check(h, sc, body):
 
 def decor_put(h, sc, body):
     """Put the made decor in Downloads, as tables_put."""
-    from studio import dbpf_write
+    from studio import dbpf_write, plaintext
     _decor_asked(body, True)
     if not DECOR_IN_GAME:
         return {"error": "Couldn't put it in the game: made decor waits for its test in the game first."}
@@ -635,9 +636,10 @@ def decor_put(h, sc, body):
     _, _, made, world, res = got
     raw = dbpf_write.package_bytes(res["resources"])
     title = _make_title(body, "decor")
-    stem, n = "Sims 2 Tracker %s decor" % title, 2
+    words = plaintext.file_words(title)
+    stem, n = "Sims 2 Tracker %s decor" % words, 2
     while os.path.lexists(os.path.join(made.folder, stem + ".package")):
-        stem, n = "Sims 2 Tracker %s decor %d" % (title, n), n + 1
+        stem, n = "Sims 2 Tracker %s decor %d" % (words, n), n + 1
     try:
         rec = made.save(stem, raw, world, "the decor “%s”" % title, kind="decor")
     except dbpf_write.Refused as e:

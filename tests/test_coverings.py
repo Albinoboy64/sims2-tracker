@@ -125,7 +125,7 @@ class Making(unittest.TestCase):
             made(clash=lambda t, i: "game")
 
     def test_bad_requests(self):
-        for kw in ({"label": ""}, {"label": "Café"}, {"cost": 0}, {"cost": 501}, {"subsort": "carpet"}):
+        for kw in ({"label": ""}, {"label": "\u0416"}, {"cost": 0}, {"cost": 501}, {"subsort": "carpet"}):
             with self.assertRaises(co.CoveringError, msg=kw):
                 made(**kw)
         with self.assertRaises(co.CoveringError):

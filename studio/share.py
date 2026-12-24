@@ -28,6 +28,7 @@ import time
 import zipfile
 
 import safefile
+from studio.plaintext import file_words
 
 FORMAT = "sims2-tracker-share"
 VERSION = 1
@@ -106,8 +107,7 @@ def allowed_in(kind, name):
 def file_name(title):
     """A plain file name for the share: the title's letters, digits and spaces, and the ending (never a name Windows
     keeps for a device, such as a scene called "Con": readiness review)."""
-    t = re.sub(r"[^A-Za-z0-9 _-]+", " ", title if isinstance(title, str) else "")
-    t = re.sub(r" {2,}", " ", t).strip()[:60].strip() or "Studio share"
+    t = file_words(title, 60) or "Studio share"
     return ("Studio share " + t if safefile.reserved_name(t) else t) + EXT
 
 

@@ -106,6 +106,11 @@ class MovedSaves:
         a = f"{inst}~"
         return any(self._rows(f"SELECT 1 FROM {t} WHERE substr(hood,1,?)=? LIMIT 1", len(a), a) for t in tables)
 
+    def _set_there(self, inst):
+        """(709) Anything the player sets for a neighbourhood there: who's left out, the founder, turn days."""
+        a = f"hood:{inst}~"
+        return any(r["key"].rsplit(":", 1)[1] in Store.HOOD_PREFS for r in self._rows("SELECT key FROM settings WHERE substr(key,1,?)=?", len(a), a))
+
     def _made(self, inst):
         """Versions made and custom content put aside for a game folder: work that belongs to that entry."""
         a = f"{inst}~"
@@ -197,7 +202,7 @@ class MovedSaves:
         for old, new, sure, found in pairs:
             q = {"old": old["id"], "new": new["id"], "label": old["label"], "from": old["path"], "to": new["path"],
                  **found, "of": len(self._hoods(old["id"])),
-                 "typed": self._any(OWNER_TABLES, new["id"])}
+                 "typed": self._any(OWNER_TABLES, new["id"]) or self._set_there(new["id"])}
             if (old["id"], os.path.normcase(new["path"])) in no:
                 apart.append(q)
                 continue
@@ -472,9 +477,9 @@ class MovedSaves:
             c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (f"hood:{dst}:{name}", json.dumps(new)))
         return clash
 
-    def _join_goals(self, c, src, dst):
+    def _join_goals(self, c, src, dst, rec):
         """Challenges and goals. A Sim's goal with the same name in both is the new place's, and a household has one set of goals, not
-        two. Its running challenge is the new place's too; the old one's is finished, not lost."""
+        two. Its running challenge is the new place's too; the old one's is finished, not lost, and counted in `rec` so the player is told (707)."""
         clash, now = False, time.time()
         same = lambda i: ((i.get("opts") or {}).get("sim"), (i.get("label") or "").strip().casefold())   # noqa: E731
         for r in c.execute("SELECT * FROM challenges WHERE hood=? ORDER BY created", (src,)).fetchall():
@@ -509,6 +514,7 @@ class MovedSaves:
                     continue
                 c.execute("UPDATE challenges SET data=? WHERE hood=? AND id=?", (json.dumps(data), dst, stay))
                 if left:
+                    rec["ended"] = rec.get("ended", 0) + 1
                     c.execute("UPDATE challenges SET ended=?, data=? WHERE hood=? AND id=?", (now, json.dumps(left), dst, go))
                 else:
                     c.execute("DELETE FROM challenges WHERE hood=? AND id=?", (dst, go))
@@ -573,7 +579,7 @@ class MovedSaves:
                                                    "WHERE a.hood=? AND a.field<>'rotation' LIMIT 1", (parked, key)).fetchone())
                     self._add(c, parked, key, ("notes", "goals"))   # (ratings: the new place's, as nothing says when they were given; written notes are the journal's, all kept)
                     self._one_order(c, key, was, self._order(c, parked))
-                    for clash in (self._join_prefs(c, parked, key), self._one_heir(c, key, parked, heirs, self._heirs(c, parked)), self._join_goals(c, parked, key)):   # (603)
+                    for clash in (self._join_prefs(c, parked, key), self._one_heir(c, key, parked, heirs, self._heirs(c, parked)), self._join_goals(c, parked, key, rec)):   # (603)
                         rec["clash"] |= clash
                     self._add(c, parked, key, ("journal", "pictures", "face_stages"), "IGNORE")
                     self._add(c, parked, key, SINCE_TABLES, "IGNORE", since=since)
@@ -677,7 +683,7 @@ class MovedSaves:
     def state(self):
         """For the page: the question, the moves that can still be undone, and the pairs kept apart."""
         return {"ask": self.asking, "apart": self.apart,
-                "joined": [{**{k: r[k] for k in ("id", "at", "old", "label", "from", "to", "by_itself", "told")}, "clash": r.get("clash", False), "until": r["at"] + KEEP_DAYS * 86400}
+                "joined": [{**{k: r[k] for k in ("id", "at", "old", "label", "from", "to", "by_itself", "told")}, "clash": r.get("clash", False), "ended": r.get("ended", 0), "until": r["at"] + KEEP_DAYS * 86400}
                            for r in self._kept()["joined"]]}
 
     def answer(self, action, body):

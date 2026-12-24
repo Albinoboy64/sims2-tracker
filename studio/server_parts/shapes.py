@@ -177,7 +177,7 @@ def shapes_check(h, sc, body):
 
 def shapes_put(h, sc, body):
     """Put in the game: made, checked twice and saved into Downloads by MadeFolder.save, recorded, with Undo."""
-    from studio import dbpf_write
+    from studio import dbpf_write, plaintext
     _shape_asked(body)
     if not SHAPES_IN_GAME:
         return {"error": "Couldn't put it in the game: new shapes wait for their test in the game first."}
@@ -188,7 +188,8 @@ def shapes_put(h, sc, body):
         return out
     got, res, title, word = out
     made, raw, mine = got["made"], dbpf_write.package_bytes(res["resources"]), {tuple(r[:4]) for r in res["resources"]}
-    whole = title if title.lower().endswith(word) else "%s %s" % (title, word)
+    words = plaintext.file_words(title)
+    whole = words if words.lower().endswith(word) else "%s %s" % (words, word)
     stem, n = "Sims 2 Tracker %s" % whole, 2
     while os.path.lexists(os.path.join(made.folder, stem + ".package")):
         stem, n = "Sims 2 Tracker %s %d" % (whole, n), n + 1

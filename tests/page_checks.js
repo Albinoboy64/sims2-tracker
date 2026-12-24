@@ -1911,6 +1911,17 @@
         showMoved({ask: null, apart: [{old: 1, new: 2, to: "D:\\New"}], joined: [{...j, told: true}]});
         ok(box.hidden, "nothing left to say");
         ok(/Followed from C:.*Undo.*Kept apart from D:/.test(movedRowHtml({id: 1})) && movedRowHtml({id: 9}) === "", "the row in Settings");
+        showMoved({ask: null, apart: [{old: 1, new: 2, from: "C:\\<i>Old", to: "D:\\New"}], joined: [{...j, told: true, ended: 1}]});
+        ok(movedRowHtml({id: 1}).includes("The challenge running in the old folder is listed as ended"), "(707) a challenge the join finished is named there");
+        const row = document.createElement("div"); row.innerHTML = movedRowHtml({id: 1}); document.body.append(row);
+        try {
+          row.querySelector('[data-moved="yes"]').click();
+          await until(() => q("#ask").open, "(708) joining from Settings asks first");
+          ok(/C:.<i>Old go with D:.New/.test(q("#ask").textContent) && /the new folder's is kept/.test(q("#ask").textContent), "saying what's kept");
+          q("#askNo").click();
+          await until(() => !q("#ask").open, "Cancel");
+          ok(!movedBusy, "which joins nothing");
+        } finally { row.remove(); }
       } finally { showMoved(was || {ask: null, apart: [], joined: []}); }
     });
 
@@ -4617,7 +4628,7 @@
       const real = window.api, inst = instances[0].id, sent = [];
       const base = await real(`/api/ccscan?instance=${inst}`);
       const finding = files => ({kind: "same_file", level: "note", files, detail: "Exact copies.", what: "Keep one."});
-      const st = {...base, state: "done", started: 1, finished: 2, report: {exists: true, packages: 4, files: 4, size: 1e6, counts: {note: 2}, findings: [finding(["a.package", "b.package"]), finding(["c.package", "d.package"])], folder: "F"}};
+      const st = {...base, state: "done", started: 1, finished: 2, report: {exists: true, packages: 4, files: 4, size: 1e6, counts: {note: 2}, findings: [finding(["a.package", "b.package"]), finding(["c.package", "d.package"]), {...finding(["locked.package"]), kind: "unread"}], folder: "F"}};
       window.api = async (p, b) => {
         if (b && p === "/api/mods") sent.push(b);
         if (p.startsWith("/api/ccscan?")) return st;
@@ -4637,6 +4648,7 @@
         ok(at("#ccFind") >= 0 && at(".cc-ask") > at("#ccFind") && at(".cc-halves-start") > at("#ccFind"), "results come before the keep-a-copy question and Find the problem file");
         ok(!q("#ccStab") || at("#ccStab") > at("#ccFind"), "and before Game stability");
         eq(qa("#ccBody .cc-aside-what").length, 1, "one line under the first Set aside");
+        eq(qa("#ccBody [data-cc-aside]").map(b => b.dataset.ccAside).join(), "a.package,b.package,c.package,d.package", "(714) none on a file Windows couldn't read, which may be fine");
         ok(/nothing is deleted/.test(q("#ccBody .cc-aside-what").textContent), "saying what it does");
         await ccStepUndo({open: {actions: [1, 2, 3]}}, 2)();
         const tb = sent.find(x => x.action === "take_back");

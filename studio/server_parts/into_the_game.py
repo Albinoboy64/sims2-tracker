@@ -681,8 +681,8 @@ def game_song_in(h, sc, body):
         kind, seconds = gamemusic.check_song(raw)
     except gamemusic.SongError as e:
         return {"error": "Couldn't put it in the game: %s." % e}
-    title = re.sub(r"[^A-Za-z0-9 _-]+", " ", name if isinstance(name, str) else "")
-    title = re.sub(r" {2,}", " ", title).strip()[:50].strip() or "A song"
+    from studio.plaintext import file_words
+    title = file_words(name, 50) or "A song"
     stem, n = "Sims 2 Tracker " + title, 2
     while os.path.lexists(os.path.join(made.music, station, "%s.%s" % (stem, kind))):
         stem, n = "Sims 2 Tracker %s %d" % (title, n), n + 1

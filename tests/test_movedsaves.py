@@ -443,6 +443,16 @@ class Unsure(MovedBase):
         with self.store.lock:
             rows = {r["id"]: (r["ended"] is None, sum(i["kind"] == "sim_goal" for i in json.loads(r["data"])["items"])) for r in self.store.conn.execute("SELECT * FROM challenges WHERE hood=?", (o,))}
         self.assertEqual(rows, {"aa": (False, 0), "bb": (True, 1), "cc": (True, 1)})
+        self.assertEqual(self.ask("/api/hoods")["moved"]["joined"][0]["ended"], 1, "(707) and the player is told")
+
+    def test_the_question_says_whose_answers_are_kept_for_settings_too(self):
+        """709: it was said only when the new place had notes or goals, not with an heir's founder or households left out."""
+        new = self.played_since()
+        for expected in (False, True):
+            self.w.moved._sig = None
+            self.w.moved.look()
+            self.assertEqual(self.ask("/api/hoods")["moved"]["ask"]["typed"], expected)
+            self.store.set_hood_pref(f"{new}~N011", "rotation_out", [9])
 
     def test_looking_at_a_challenge_isnt_something_typed(self):
         """701: the page writes a finished challenge's result as it's looked at, and Undo then left the old place's data with the new."""

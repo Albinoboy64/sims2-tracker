@@ -34,6 +34,7 @@ import zlib
 import ccscan
 from studio import cc_check
 from studio import dbpf_write as w
+from studio.plaintext import file_words, plain_marks
 from winwords import why
 
 T = cc_check.T
@@ -136,16 +137,6 @@ def new_objd(d, name, guid, price):
     struct.pack_into("<HH", b, 64 + 2 * W_GUID, guid & 0xFFFF, guid >> 16)
     struct.pack_into("<H", b, 64 + 2 * W_PRICE, price)
     return bytes(b)
-
-
-def plain_marks(text):
-    """The player's own words with the marks a phone or a word processor puts in turned into the ones the game's text keeps: curly quotes and
-    long dashes came out as "?" in Buy mode (plan 139). A letter the game's own code page has no place for still does."""
-    return text.translate(_PLAIN)
-
-
-_PLAIN = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201a": ",", "\u201b": "'", "\u201c": '"', "\u201d": '"', "\u201e": '"', "\u2010": "-", "\u2011": "-",
-                        "\u2012": "-", "\u2013": "-", "\u2014": "-", "\u2015": "-", "\u2026": "...", "\u2022": "-", "\u00a0": " ", "\u202f": " ", "\u2009": " "})
 
 
 def text_bytes(title, lines):
@@ -465,7 +456,7 @@ def _copied(obj, model, chain, mat, stem, kind, label, description, price, parts
     for t, g_, i, i2, d in obj["files"]:
         if t == T_OBJD:
             main = i == obj["objd"][2]
-            d = new_objd(d, label if main else "%s - %d" % (label[:32], sorted(guids).index(i)), guids[i], price if main else _words(d)[W_PRICE])
+            d = new_objd(d, file_words(label) if main else "%s - %d" % (file_words(label)[:32], sorted(guids).index(i)), guids[i], price if main else _words(d)[W_PRICE])
         elif t == T_CTSS:
             title, lines = text_list(d)
             d = text_bytes(title, [(1, label, ""), (1, description or label, "")])

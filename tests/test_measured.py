@@ -269,6 +269,20 @@ class FromAPhoto(unittest.TestCase):
         said = "Mum\u2019s \u201cgood\u201d table \u2013 oak\u2026"
         self.assertEqual(measured.plain_marks(said), 'Mum\'s "good" table - oak...')
         self.assertEqual(coverings._text(said, "description"), 'Mum\'s "good" table - oak...')
+        self.assertEqual(measured.plain_marks("C\u0153ur, Ma\u00eftre & \u017b\u00f3\u0142w\u2122 \U0001f600\u20ac5"), "Coeur, Maitre & Zolw(TM) EUR5")
+
+    def test_a_made_items_name(self):
+        """(724) A name lost its apostrophe and its accented letters, though its description kept them; its file's name has neither."""
+        from studio import plaintext, studio_server as ss
+        for said, name, file in (("Nan\u2019s caf\u00e9 table", "Nan's cafe table", "Nans cafe table"), ("St. Ives, blue & white", "St. Ives, blue & white", "St Ives blue white"),
+                                 ("\u041e\u0436!", "Table", "Table"), ("  a \u2026 b  ", "a ... b", "a b"), (None, "Table", "Table")):
+            got = ss._make_title({"name": said}, "tables")
+            self.assertEqual((got, plaintext.file_words(got)), (name, file))
+            self.assertEqual(ss._make_title({"name": got}, "tables"), got, "a shared one keeps its name")
+        res = made(label="Nan's cafe table")["resources"]
+        self.assertTrue(checked(res).ok, checked(res).problems)
+        self.assertEqual(next(r[4] for r in res if r[0] == measured.T_OBJD)[:64].split(b"\0")[0], b"Nans cafe table", "the object's own name in plain letters")
+        self.assertIn(b"Nan's cafe table\0", next(r[4] for r in res if r[0] == measured.T_CTSS))
 
     def test_photo_finish_refused(self):
         for bad in ((128, 128, bytes(128 * 128 * 4)), (256, 256, b"x"), (256, 256)):
