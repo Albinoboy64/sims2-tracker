@@ -9,17 +9,7 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything up to 8.55 (24 Dec 2026) is out. Waiting for the next one:
-
-- The tracker opens on the neighbourhood you played last the first time, not the first one by name.
-- A new copy backs up only the neighbourhood you played last by itself, and offers to back up the others, with their size.
-- While this PC is still being searched for the game, the tracker says so instead of saying none was found. If your only game folder is hidden, it says that too.
-- The tracker says when its own folder is inside OneDrive, and where to move it.
-- An Ultimate Collection installed in an unusual place counts as one game, and picking one pack's folder finds the whole game.
-- A game the tracker hadn't found is added to the list when you play it.
-- Refreshing the page opens what you had open again.
-- Start here on Today can be brought back from Arrange.
-- The switcher's Game list opens in view, and Manage game folders opens the right page of Settings.
+Everything waiting here went out in 8.56 to 8.56 (24 Dec 2026).
 
 ## Tested on the Legacy copy, 22 Dec 2026, fourth and fifth sittings (out in 8.47)
 

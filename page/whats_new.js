@@ -2,6 +2,16 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.56", ["The tracker opens on the neighbourhood you played last the first time, not the first one by name.",
+            "A new copy backs up only the neighbourhood you played last by itself, and offers to back up the others, with their size.",
+            "While this PC is still being searched for the game, the tracker says so instead of saying none was found. If your only game folder is hidden, it says that too.",
+            "The tracker says when its own folder is inside OneDrive, and where to move it.",
+            "An Ultimate Collection installed in an unusual place counts as one game, and picking one pack's folder finds the whole game.",
+            "A game the tracker hadn't found is added to the list when you play it.",
+            "Refreshing the page opens what you had open again.",
+            "Start here on Today can be brought back from Arrange.",
+            "The switcher's Game list opens in view, and Manage game folders opens the right page of Settings."],
+    []],
   ["8.55", ["Clearer messages throughout, most of all in Studio: a plain reason each time, and Try again only where it can help.",
             "Undo in the Downloads check says plainly when it stopped because the game was opened.",
             "An empty view above the table says why, with a button to show everyone, and Views has Back to the usual view.",
