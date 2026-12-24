@@ -2,6 +2,16 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.59", ["After your saves have moved to another folder, Undo puts everything back as it was and shows the folder that's still there, with Settings left open. An unplugged USB drive no longer starts a search of every drive.",
+            "On a small screen, notes and names are cut short only when the table wouldn't fit otherwise.",
+            "Right-click words you've selected in the table to copy them.",
+            "An empty view says when Who's listed is what leaves the Sims out, and can open the view again.",
+            "A changed goal says it was changed, and what it was before. A second marriage to someone with the same first name counts in Statistics.",
+            "Babies says \"Not close\" instead of \"Haven't met\", which the save can't tell.",
+            "One file Windows can't read no longer stops the whole Downloads check (it did in 8.58): it's listed, with what to do.",
+            "Reasons for a problem are in plain words in more places: a full or read-only drive, a path that's too long, a file your antivirus stopped.",
+            "Many small wording fixes, and Help's Storage page opens the Storage tab."],
+    []],
   ["8.58", ["Long lists of Sims (Faces, Babies, the family tree, the legacy's founder) have a box above them to find one by name.",
             "Scene's Add box can list only Sims, only pets or only furniture. Long captions are broken into lines and stay inside the picture.",
             "Videos: open it from Scene's File menu, add a sound file of your own, stop copying a video file in, and carry on a video you stopped. An untouched empty video is used again instead of another being made, and deleted videos can be cleared where you open one.",
