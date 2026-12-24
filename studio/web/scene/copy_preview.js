@@ -1,0 +1,185 @@
+  // ---------------------------------------------------------------- the copy box's preview, and Smooth and fix (plan 630)
+  // A movement played on its Sims in a view of its own, beside the video where there is one: nothing in the scene or
+  // in Undo changes until it's added. Used by Copy a dance or a move (copy_box.js) and by Smooth and fix (below).
+  const FIX_TICKS = [["feet", "Keep feet on the floor", "Planted feet stay where they are, and no one sinks in"], ["still", "Hold still where they stand still", ""],
+                     ["flips", "Undo sudden turns", "Where the video's hips seemed to swap sides"]];
+  const FIX_MORE = [["limits", "Keep joints within a body's range", ""], ["stay", "Stay on the spot", "They don't travel across the floor"]];
+  // the fixes as last chosen: one Keep feet on the floor, for how it's copied and for the fixes
+  const FIX_FIRST = {flips: true, smooth: "normal", still: true, limits: true, stay: false, feet: true};
+  const fixChoices = () => ({...FIX_FIRST, ...store.get("scFix", {}), feet: store.get("scMvFeet", true)});
+  const fixKeep = o => { const {feet, floor, ...rest} = o; store.set("scFix", rest); store.set("scMvFeet", feet); };
+  const fixAny = o => !!(o.smooth || o.still || o.flips || o.feet || o.limits || o.stay);
+  const fixed = (a, m, o) => { if (!fixAny(o)) return m; const got = smoothFix(a, m, {...o, floor: o.feet}); FIXED.add(got); return got; };
+  const fixFields = o => {
+    const tick = ([k, t, tip]) => `<label class="sc-check"${tip ? ` title="${tip}"` : ""}><input type="checkbox" data-fix="${k}"${o[k] ? " checked" : ""}> ${t}</label>`;
+    return field("Smoothing", `<select id="scFixSmooth">${[["", "None"], ["light", "Light"], ["normal", "Normal"], ["strong", "Strong"]].map(([k, t]) => `<option value="${k}"${(o.smooth || "") === k ? " selected" : ""}>${t}</option>`).join("")}</select>`)
+      + FIX_TICKS.map(tick).join("") + fold("mvfixes", "More fixes", FIX_MORE.map(tick).join(""), false);
+  };
+  const fixRead = el => ({smooth: el.querySelector("#scFixSmooth").value, ...Object.fromEntries([...el.querySelectorAll("[data-fix]")].map(c => [c.dataset.fix, c.checked]))});
+  // what the fixes did, in words: before and after are fixMetrics' figures, one for each Sim (names)
+  function fixWords(names, before, after, strong) {
+    const which = (test) => names.filter((_, k) => test(before[k], after[k])), out = [];
+    const say = (hit, left, what, tip) => {
+      const all = which((b, x) => hit(b)), still = which((b, x) => hit(b) && left(x));
+      if (all.length) out.push(`${andList(all)} ${what} in places${still.length ? (still.length < all.length ? `, and still ${still.length === 1 ? andList(still) + " does" : "some do"}` : "") + `: ${tip}` : ", and that's mended"}.`);
+    };
+    say(b => b.under > 2, x => x.under > 2, "went through the floor", "Keep feet on the floor mends that");
+    say(b => b.over > 0.5, x => x.over > 0.5, "floated above the floor", "Keep feet on the floor mends that");
+    say(b => b.flips > 0, x => x.flips > 0, "turned round suddenly", "Undo sudden turns mends that");
+    if (!strong && which((b, x) => x.jitter > 45).length) out.push("It shakes in places: more smoothing steadies it.");
+    return out;
+  }
+  const fixFigures = (b, x, first = "as copied") => {
+    const slide = m => m.planted ? `${m.slide.toFixed(1)} cm a second` : "no feet planted";
+    return `Shaking: ${b.jitter.toFixed(1)} mm ${first}, ${x.jitter.toFixed(1)} mm with your choices. Planted feet sliding: ${slide(b)}, then ${slide(x)}. `
+      + `Frames under the floor: ${b.under}, then ${x.under}. Sudden turns: ${b.flips}, then ${x.flips}.`;
+  };
+  const playerHtml = (names, first = "As copied") => `<div class="sc-cp-play"><button type="button" class="btn small" id="scCpPlay">Play</button><input type="range" id="scCpAt" data-no-number min="0" max="1" step="0.01" value="0" aria-label="Where in the movement"><output id="scCpTime"></output></div>`
+    + `<div class="sc-tools"><div class="sc-seg" role="group" aria-label="Which to see"><button type="button" class="chip-btn" data-cp-mode="was" aria-pressed="false">${first}</button><button type="button" class="chip-btn on" data-cp-mode="now" aria-pressed="true">With your choices</button></div>`
+    + `<span class="hint">Drag to see ${esc(names)} from another side.</span></div><div id="scCpSay" role="status"></div>`;
+  // The player. o: simBox (where the Sims are drawn), bar (holds playerHtml), sims: [{a, x, y}] (metres apart, seen
+  // from the front), vid: the video beside them or null, and from and speed: where in it the movement starts; onShow:
+  // told at each drawing; onSize: when its box has changed size.
+  // set({was, now, dur}): the movements to play, a list for each Sim, as they are and with the choices.
+  function copyPlayer(o) {
+    const P = {t: 0, on: false, yaw: 0, mode: "now", lists: null, dur: 1, dead: false}, bar = o.bar, slide = bar.querySelector("#scCpAt"), time = bar.querySelector("#scCpTime"), playB = bar.querySelector("#scCpPlay");
+    let raf = 0, last = 0, cv = null, sought = 0, path = {}, watch = null;
+    const recOf = L => ({rec: {motion: L[0], more: L.slice(1)}});
+    // the middle of them all as they travel, over about two seconds: the camera follows that, not each step or shake
+    const pathOf = lists => {
+      const n = Math.max(2, Math.ceil(P.dur * 10) + 1), raw = Array.from({length: n}, (_, f) => {
+        const at = f / 10, sum = [0, 0];
+        lists.forEach((L, k) => {
+          let q = L.length - 1; while (q > 0 && at < L[q].at) q--;
+          const m = L[q], g = Math.max(0, Math.min(m.lift.length - 1, Math.round((at - m.at) * m.fps)));
+          sum[0] += o.sims[k].x + (m.x?.[g] || 0) / 1000; sum[1] += o.sims[k].y + (m.y?.[g] || 0) / 1000;
+        });
+        return sum.map(v => v / Math.max(1, lists.length));
+      });
+      return raw.map((_, f) => { const w = raw.slice(Math.max(0, f - 10), f + 11); return [0, 1].map(c => w.reduce((s, v) => s + v[c], 0) / w.length); });
+    };
+    const show = () => {
+      if (P.dead) return;
+      slide.value = P.t; slide.setAttribute("aria-valuetext", `${P.t.toFixed(1)} seconds`);
+      time.textContent = `${P.t.toFixed(1)} of ${P.dur.toFixed(1)} s`;
+      const v = P.view, L = P.lists?.[P.mode];
+      if (!v || !L) return;
+      o.sims.forEach(({a}, k) => {
+        if (!a.sk) return;
+        const one = recOf(L[k]), sk = moved(one, M.copySk(a.sk), P.t), w = {...(faceWeights(a) || {}), ...(movedFace(one, P.t) || {})};
+        v.poseActor(k, M.bonesOf(sk, M.world(sk)));
+        v.gaze?.(k, w.look_x || 0, w.look_y || 0); delete w.look_x; delete w.look_y;
+        v.express(Object.keys(w).length ? w : null, k);
+      });
+      const pt = path[P.mode] ||= pathOf(L), mid = o.sims.reduce((t, q) => t + q.x, 0) / o.sims.length, c = pt[Math.min(pt.length - 1, Math.round(P.t * 10))];
+      v.draw(P.yaw, 0.06, 1, 0, [c[0] - mid, c[1]]);
+      o.onShow?.();
+    };
+    const toVideo = () => { if (o.vid) { sought = performance.now(); o.vid.currentTime = o.from + P.t * o.speed; } };
+    const tick = now => {
+      if (!P.on || P.dead) return;
+      let dt = Math.min(0.1, (now - last) / 1000); last = now;
+      const v = o.vid;
+      if (v?.seeking && now - sought < 1000) dt = 0;   // (the two start each turn together)
+      P.t += dt;
+      if (v && dt) {   // (the video keeps the time while it plays, so they stay in step)
+        if (v.paused) v.play().catch(() => {});
+        else if (v.readyState >= 3) { const d = (v.currentTime - o.from) / o.speed - P.t; if (Math.abs(d) < 0.4) P.t += d * 0.15; else if (P.t + d >= 0 && P.t + d < P.dur) P.t += d; }
+      }
+      if (P.t >= P.dur) { P.t = 0; toVideo(); }
+      P.t = Math.max(0, P.t);
+      show(); raf = requestAnimationFrame(tick);
+    };
+    P.play = on => {
+      if (P.dead || P.on === on) return;
+      P.on = on; playB.textContent = on ? "Pause" : "Play"; cancelAnimationFrame(raf);
+      if (on) { if (P.t >= P.dur - 0.05) P.t = 0; toVideo(); if (o.vid) { o.vid.playbackRate = o.speed; o.vid.play().catch(() => {}); } last = performance.now(); raf = requestAnimationFrame(tick); }
+      else o.vid?.pause();
+    };
+    P.seek = t => { P.t = Math.max(0, Math.min(P.dur, t)); toVideo(); show(); };
+    P.set = x => { P.lists = {was: x.was, now: x.now}; path = {}; if (x.dur) { P.dur = x.dur; slide.max = x.dur; P.t = Math.min(P.t, x.dur); } show(); };
+    P.see = mode => { P.mode = mode; bar.querySelectorAll("[data-cp-mode]").forEach(b => { const on = b.dataset.cpMode === mode; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }); show(); };
+    P.video = (vid, from, speed) => { if (o.vid && o.vid !== vid) o.vid.pause(); o.vid = vid; o.from = from; o.speed = speed; if (vid) { vid.playbackRate = speed; toVideo(); } };
+    P.end = () => { if (P.dead) return; P.play(false); P.dead = true; watch?.disconnect(); if (PH.dlgView === P.view) PH.dlgView = null; P.view?.close?.(); P.view = null; cv?.remove(); };
+    playB.onclick = () => P.play(!P.on);
+    slide.oninput = () => { P.play(false); P.seek(+slide.value); };
+    bar.querySelectorAll("[data-cp-mode]").forEach(b => { b.onclick = () => P.see(b.dataset.cpMode); });
+    // their own picture, made again when its box changes size (the video beside it comes or goes, or the window changes)
+    const names = andList(o.sims.map(q => q.a.sim?.first || q.a.rec.name || "The Sim")), sizeOf = () => [o.simBox.clientWidth, o.simBox.clientHeight];
+    let drag = null, size = null, sizeT = 0;
+    const make = () => {
+      const [w, h] = size = sizeOf(), dpr = Math.min(2, devicePixelRatio || 1), focus = cv && document.activeElement === cv;
+      if (PH.dlgView === P.view) PH.dlgView = null;
+      P.view?.close?.(); cv?.remove(); drag = null;
+      cv = document.createElement("canvas");
+      cv.tabIndex = 0; cv.setAttribute("role", "img"); cv.setAttribute("aria-label", `${names}, moving. The left and right arrow keys turn the view.`);
+      o.simBox.appendChild(cv);
+      P.view = PH.dlgView = S3View(cv, o.sims.map(q => q.a.stage), {size: [Math.max(200, w) * dpr | 0, Math.max(200, h) * dpr | 0], places: o.sims.map(q => ({x: q.x, y: q.y, turn: 0})), shadows: () => true, onReady: () => setTimeout(show)});   // (dlgView: closed with the box, as the photo window's is)
+      if (focus) cv.focus({preventScroll: true});
+      cv.addEventListener("pointerdown", e => { drag = {x: e.clientX, yaw: P.yaw}; cv.setPointerCapture(e.pointerId); });
+      cv.addEventListener("pointermove", e => { if (drag) { P.yaw = drag.yaw + (e.clientX - drag.x) * 0.012; show(); } });
+      for (const k of ["pointerup", "pointercancel"]) cv.addEventListener(k, () => { drag = null; });
+      cv.addEventListener("keydown", e => { const d = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (d) { e.preventDefault(); P.yaw += d * Math.PI / 12; show(); } else if (e.key === "Home") { e.preventDefault(); P.yaw = 0; show(); } });
+    };
+    P.fit = () => { if (P.dead || !P.view || String(sizeOf()) === String(size) || !sizeOf()[0]) return; make(); o.onSize?.(); show(); };
+    if (S3View.able()) { make(); watch = new ResizeObserver(() => { clearTimeout(sizeT); sizeT = setTimeout(P.fit, 150); }); watch.observe(o.simBox); }
+    else o.simBox.insertAdjacentHTML("beforeend", `<p class="err">${esc(Studio.no3d())}</p>`);
+    return P;
+  }
+  const stillMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;   // (the preview then waits for Play)
+
+  // Smooth and fix, on a movement a Sim already has (the Moves tab): the same preview and the same choices; with
+  // several joined, one of them or all
+  function fixDialog(i) {
+    const a = act(i), r = simRec(i), list = copiedMoves(r);
+    if (!a?.sk || !list.length) return;
+    const first = esc(a.sim?.first || r.name || "this Sim"), R = S.refVideo, last = fixChoices(), start = last.smooth || last.still || last.flips || last.feet ? last : FIX_FIRST;   // (nothing chosen last time, on a copy: the usual fixes, as it's opened to use them)
+    dialog(`Smooth and fix ${a.sim?.first || r.name ? first + "'s" : "their"} movement`,
+      `<div class="sc-cp" data-step="3"><div class="sc-cp-left"><div class="sc-cp-panes"><div class="sc-cp-pane" id="scFixVidBox" hidden><b class="sc-cp-tag">The video</b><video muted playsinline preload="auto" id="scFixVid" aria-hidden="true"></video></div>`
+      + `<div class="sc-cp-pane sc-cp-sims" id="scFixSim"><b class="sc-cp-tag">${first}</b></div></div>${playerHtml(a.sim?.first || r.name || "them", "As it is now")}</div>`
+      + `<div class="sc-cp-set">${list.length > 1 ? field("Which movement", `<select id="scFixWhich"><option value="">All ${list.length}</option>${list.map((m, k) => `<option value="${k}">${k + 1}: ${esc(m.name || "Copied from a video")}</option>`).join("")}</select>`) : ""}`
+      + `<h4>Smooth and fix</h4><div id="scFixSet">${fixFields(start)}</div></div></div>`
+      + `<div class="sc-cp-end"><p class="hint" id="scFixSay" role="status"></p><button type="button" class="btn" id="scFixNo">Cancel</button><button type="button" class="btn primary" id="scFixGo">Fix it</button></div>`, box => {
+      box.classList.add("sc-cpdlg");
+      const vid = box.querySelector("#scFixVid"), set = box.querySelector("#scFixSet"), say = box.querySelector("#scFixSay"), go = box.querySelector("#scFixGo");
+      let made = null, P = null, timer = 0;
+      const which = () => { const w = box.querySelector("#scFixWhich")?.value; return w ? [+w] : list.map((_, k) => k); };
+      const work = () => {
+        const ks = which(), o = fixRead(set), t0 = list[ks[0]].at, at0 = m => ({...m, at: m.at - t0});
+        try {
+          made = new Map(ks.map(k => [k, fixed(a, list[k], o)]));
+          const was = ks.map(k => list[k]), now = ks.map(k => made.get(k)), sum = xs => { const m = xs.map(x => fixMetrics(a, x)), mean = q => m.reduce((t, x) => t + x[q], 0) / m.length, all = q => m.reduce((t, x) => t + x[q], 0); return {jitter: mean("jitter"), slide: mean("slide"), planted: all("planted"), over: mean("over"), under: all("under"), flips: all("flips")}; };
+          P.set({was: [was.map(at0)], now: [now.map(at0)], dur: Math.max(...was.map(moveEnd)) - t0});
+          const b = sum(was), x = sum(now), words = fixWords([a.sim?.first || r.name || "They"], [b], [x], o.smooth === "strong");
+          box.querySelector("#scCpSay").innerHTML = hintMore(esc(words.join(" ") || "Nothing went through the floor or turned round suddenly."), esc(fixFigures(b, x, "as it is now")));
+          say.textContent = ""; go.disabled = false;
+        } catch (e) { made = null; go.disabled = true; say.textContent = `Couldn't fix the movement: ${lc(e.message || "a step went wrong")}. Try other choices.`; console.warn("smooth and fix:", e); }
+      };
+      // (the video beside it, when it's here and is this movement's)
+      const beside = () => {
+        const ks = which(), m = list[ks[0]], ok = ks.length === 1 && R?.url && R.at !== undefined && R.who.includes(r.guid) && Math.abs(R.at - m.at) < 0.02;
+        box.querySelector("#scFixVidBox").hidden = !ok;
+        if (ok && !vid.src) vid.src = R.url;
+        P.fit(); P.video(ok ? vid : null, ok ? R.from : 0, ok ? R.speed || 1 : 1);
+      };
+      MV.end = () => { clearTimeout(timer); P?.end(); vid.removeAttribute("src"); };
+      P = copyPlayer({simBox: box.querySelector("#scFixSim"), bar: box.querySelector(".sc-cp-left"), sims: [{a, x: 0, y: 0}], vid: null, from: 0, speed: 1});
+      beside(); work();
+      if (!stillMotion()) P.play(true);
+      set.addEventListener("change", () => { clearTimeout(timer); P.see("now"); timer = setTimeout(work, 30); });
+      const wh = box.querySelector("#scFixWhich");
+      if (wh) wh.onchange = () => { P.t = 0; beside(); work(); };
+      box.querySelector("#scFixNo").onclick = () => closeDialog();
+      go.onclick = async () => {
+        clearTimeout(timer); work();
+        if (!made) return;
+        fixKeep(fixRead(set)); go.disabled = true;
+        const next = list.map((m, k) => made.get(k) || m), n = made.size;
+        closeDialog();
+        if (!await change(["s" + i], () => { const rr = simRec(i); rr.motion = next[0]; if (next.length > 1) rr.more = next.slice(1); })) return toast("Couldn't fix the movement: the scene is busy. Try again.", true);
+        MOTION_REPORTS.delete(r.guid || "");   // (the figures from copying it no longer apply)
+        a.shown = null; posed(a); draw(); sideAndTop();
+        toast(n > 1 ? `${n} movements fixed.` : "Movement fixed.");
+      };
+    });
+  }

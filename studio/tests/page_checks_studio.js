@@ -716,6 +716,15 @@
       ok(!st.x && !st.y, "Stay on the spot takes the travel out");
       const dip = {...m0, lift: Array.from({length: n}, (_, f) => f === 15 || f === 16 ? -50 : 0), turn: Array(n).fill(0)};   // (5 cm through the floor for two frames)
       eq(StudioScene.fixMetrics(a, StudioScene.smoothFix(a, dip, {floor: true, smooth: "normal"})).under, 0, "a short dip through the floor lifted out too");
+      // (8.64) the smoothing works shot by shot: what changes at a cut changes there, not over the frames either side
+      const shot = f => +(f >= 20), cutM = {...m0, cuts: [20], lift: m0.lift.map((_, f) => 200 * shot(f)), turn: Array(n).fill(0), x: m0.x.map((_, f) => 500 * shot(f)),
+        q: m0.q.map((_, k) => { const f = Math.floor(k / (4 * B)), head = Math.floor(k / 4) % B === names.indexOf("head"); return [0, head ? Math.round(5000 * shot(f)) : 0, 0, head && shot(f) ? 8660 : 10000][k % 4]; })};
+      const cs = StudioScene.smoothFix(a, cutM, {smooth: "normal"}), hq = f => cs.q[(f * B + names.indexOf("head")) * 4 + 1];
+      eq([cs.lift[19], cs.lift[20], cs.x[19], cs.x[20], hq(19), hq(20)], [0, 200, 0, 500, 0, 5000], "smoothing doesn't run across a cut");
+      const wordsOf = (b, x, strong) => StudioScene.fixWords(["Loki", "Circe"], b, x, strong).join(" "), calm = {under: 0, over: 0, flips: 0, jitter: 10}, sunk = {...calm, under: 9};
+      eq(wordsOf([sunk, calm], [calm, calm]), "Loki went through the floor in places, and that's mended.", "what the fixes mended, in words");
+      eq(wordsOf([sunk, calm], [sunk, calm]), "Loki went through the floor in places: Keep feet on the floor mends that.", "and what would mend the rest");
+      eq([wordsOf([calm, calm], [calm, {...calm, jitter: 60}]).includes("more smoothing"), wordsOf([calm, calm], [calm, {...calm, jitter: 60}], true)], [true, ""], "more smoothing suggested only while there's more to have");
       const small = {...sk, t: sk.t.map(v => v.map(c => c * 0.6))}, ms = StudioScene.smoothFix({sk: small, start0: small}, m0, {floor: true, smooth: "normal"});
       eq([Math.min(...ms.lift), Math.max(...ms.lift)].map(v => Math.abs(v) <= 2), [true, true], "a child-sized body stands on the floor too (" + Math.min(...ms.lift) + ")");
       await closeScene();
@@ -778,6 +787,25 @@
       StudioScene.motionDialog(0);
       await until(() => q("#scMvFile") && q("#scMvUrl") && q("#scMvGet"), "Choose a video, a link and Get it");
       ok(/YouTube/.test(q("#scDialog").textContent), "says to save videos from sites that forbid downloading");
+      // (plan 630, 8.64) one box in steps: nothing but the choosing at first, then the photo or video with one main button
+      const seen = s => { const el = q(s); return !!el && el.offsetParent !== null; };
+      eq([seen("#scMvSteps"), seen("#scMvBody"), seen("#scMvFind"), seen("#scMvUse")], [false, false, false, false], "nothing to press before there's a video");
+      const plain = document.createElement("canvas"); plain.width = plain.height = 64; plain.getContext("2d").fillRect(0, 0, 64, 64);
+      const dt = new DataTransfer(); dt.items.add(new File([await new Promise(r => plain.toBlob(r, "image/png"))], "A plain photo.png", {type: "image/png"}));
+      q("#scMvFileIn").files = dt.files; q("#scMvFileIn").dispatchEvent(new Event("change"));
+      await until(() => seen("#scMvFind") && !q("#scMvFind").disabled, "the photo open");
+      eq([q("#scMvSteps").children.length, q("#scMvSteps [aria-current]").textContent, seen("#scMvMake"), seen("#scMvUse"), seen("#scMvBack"), seen("#scMvDiscard"), q("#scMvName").textContent], [2, "1The photo", false, false, false, false, "A plain photo"], "a photo has two steps, with one main button");
+      const before = JSON.stringify(StudioScene.state.scene), done = StudioScene.state.done.length;
+      q("#scMvFind").click();
+      await until(() => /No one was found in the photo/.test(q("#scMvProg").textContent), "says no one is in it");
+      ok(seen("#scMvFind") && !q("#scMvFind").disabled && q("#scMvBody").dataset.step === "1", "and stays there, to try another");
+      q("#scDialog [data-sc-dlg-close]").click();
+      eq([q("#scDialog").hidden, JSON.stringify(StudioScene.state.scene) === before, StudioScene.state.done.length - done], [true, true, 0], "closed, with the scene as it was");
+      StudioScene.motionDialog(0);
+      // hands and face read apart are put together, the head's turn with the face
+      const hands = Object.assign([{l: 1, r: 2, face: null, head: 3, lSeen: true}], {handsSeen: [1, 1]}), face = Object.assign([{l: null, r: null, face: 5, head: 6}], {faceSeen: 1});
+      eq([{...StudioScene.detailWith(hands, null)[0]}, {...StudioScene.detailWith(null, face)[0]}, {...StudioScene.detailWith(hands, face)[0]}, StudioScene.detailWith(null, null)],
+        [{l: 1, r: 2, face: null, lSeen: true}, {l: null, r: null, face: 5, head: 6}, {l: 1, r: 2, face: 5, lSeen: true, head: 6}, null], "hands or face alone, or both");
       const lm = await StudioScene.poseModel();   // (WebAssembly allowed by the page's policy, the model file served)
       ok(lm && typeof lm.detectForVideo === "function", "the pose model is ready");
       lm.close();

@@ -17,6 +17,26 @@ Create parts) fill the window.
 
 ## What's new
 
+- **The copy box in three steps, with a preview** (plan 630 and 631, 24 Dec 2026, for the release after 8.63):
+  - `web/scene/copy_box.js` (`motionDialog`, moved out of smooth.js): The video, Who's dancing, Preview, each with one main button
+    (Find the people, Make the copy, Add to the scene). The page is built once a video and the steps are shown and hidden (`go`), so
+    the one `<video>` stays. Closed at step 2 or 3, the people stay (`MV.end`, called by `mvStop`, keeps them as `MV.bgDone`);
+    Discard lets them go. The closer looks (second look, facing, hands, face) are kept a person (`looked`), so Back, the preview's
+    ticks and Make the copy again don't look at the video twice; hands and faces read apart are put together by `detailWith`.
+  - In a video over 40 seconds (`TRIM_WHOLE`) the strip shows the stretch round the part, at least 20 seconds of it, and a bar under it
+    moves the part along the whole video.
+  - `web/scene/copy_preview.js`: `copyPlayer` plays the movements on the chosen Sims in a 3D view of its own (`PH.dlgView`), kept in
+    step with the video, which leads while it plays. Nothing in the scene, Undo or `MOTION_REPORTS` changes before Add (`motionFrom`
+    is asked not to keep its report). "As copied" is with feet off and no fixes. When the camera went round them, that now holds with
+    or without Copy the camera's moves.
+  - Smooth and fix (`fixDialog`) uses the same player, choices and words (`fixWords`), on one joined movement or all. One Keep feet on
+    the floor (`scMvFeet`) covers both the copy and the fix. New copies start with the usual fixes (`FIX_FIRST`); Move like a Sims 2 animation
+    starts unsmoothed, as its poses are meant to stop and start.
+  - `smoothFix` smooths the body's height, travel and every bone shot by shot, not only the turn: a cut used to blur over the frames
+    either side. `fixMetrics` also counts planted feet and the share of frames clear of the floor.
+  - Tried on the You da One practice clip (40 to 48 s, two of six people): people found in about 50 s, the closer look in about 60 s,
+    which the box said as "About a minute"; a tick in the preview answers in under 0.1 s, Move like a Sims 2 animation in 15 s the first time.
+
 - **A top and a bottom chosen apart, and clothes found by themselves** (24 Dec 2026, for the release after 8.63):
   - **Try on** (`wardrobePanel`, `wornWith` in `web/scene/moves.js`) lists Tops, Bottoms, Full outfits and Hair.
     `studio_bottoms` lists part 16 by the rules `bottom_for` has, custom content by its fields; `wardrobe.json` takes
@@ -32,7 +52,7 @@ Create parts) fill the window.
     clothes when the pose model sees both shoulders and both hips. Put on only while nothing has been chosen, saved or tried
     on meanwhile, else only listed; it stops when the window closes or another photo is read. Not in the measuring runs
     (`photoFlat`), which press the buttons. On a drawn Sim: hair after about 7 seconds, clothes at 17, the first time.
-  - **Remembered:** Their face too starts ticked in Scene and in music videos, under one new setting (`scCopyFace`: the old one
+  - **Remembered:** Their face starts ticked in Scene and in music videos, under one new setting (`scCopyFace`: the old one
     held whichever was opened first); Keep feet on the floor and the camera are remembered, in each apart.
 
 - **From a photo, stage 6 (part 1, no model)** (Phase 6, 16 Dec; `web/maker.js`'s tables form, "From a photo"):

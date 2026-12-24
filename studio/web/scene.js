@@ -131,6 +131,8 @@
 // include scene/copy_video.js
 // include scene/game_style.js
 // include scene/smooth.js
+// include scene/copy_preview.js
+// include scene/copy_box.js
 // include scene/editing.js
 // include scene/controls.js
 // include scene/open_close.js

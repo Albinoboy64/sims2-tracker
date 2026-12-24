@@ -138,7 +138,7 @@
   const MOTION_BONES = ["pelvis", "spine0", "spine1", "spine2", "neck", "head", "l_upperarm", "l_forearm", "l_hand", "r_upperarm", "r_forearm", "r_hand",
                         "l_thigh", "l_calf", "l_foot", "r_thigh", "r_calf", "r_foot"];
   const SPEEDS = [[0.5, "Half speed"], [1, "As filmed"], [1.5, "One and a half times"], [2, "Twice as fast"]];
-  const MV = {job: null, url: "", used: false, token: null};
+  const MV = {job: null, url: "", used: false, token: null, end: null};   // (end: the open copy box's own closing: copy_box.js)
   // (0.19) thresholds of 0.3, as MediaPipe's own guidance suggests for small or unusual poses; the picture model for
   // close looks at a small person is a second one, in IMAGE mode
   // (0.27) how the analysis runs (the measuring harness switches these to compare)

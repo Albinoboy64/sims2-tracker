@@ -777,12 +777,12 @@
     const k = K(), P = st.p, o = P.opts || {hands: store.get("scMvHands", true), face: store.get("scCopyFace", true), game: store.get("scMvGame", false), feet: store.get("mvFeet", true), camera: store.get("mvCam", true), size: "720", joins: store.get("scMvJoins", "cut")};
     const seen = P.cast.map((_, w) => P.shots.filter(sh => (sh.who?.[w]?.i ?? -1) >= 0).length);
     const b = body(`<p class="hint">${P.cast.map((c, w) => `${esc(nameOf(w))} is in ${seen[w] === 1 ? "1 shot" : seen[w] + " shots"}`).join(", ")}.</p>`
-      + `<label class="sc-check"><input type="checkbox" id="mvHands"${o.hands ? " checked" : ""}> Copy their hands</label>`
-      + `<label class="sc-check"><input type="checkbox" id="mvFace"${o.face ? " checked" : ""}> Copy their faces</label>`
+      + `<h4>How they're copied</h4><label class="sc-check"><input type="checkbox" id="mvHands"${o.hands ? " checked" : ""}> Their hands</label>`
+      + `<label class="sc-check"><input type="checkbox" id="mvFace"${o.face ? " checked" : ""}> Their faces</label>`
       + `<label class="sc-check" title="Whoever each shot is about mouths along with the song"><input type="checkbox" id="mvLips"${o.lips && !o.face ? " checked" : ""}${o.face ? " disabled" : ""}> Mouth the words, when their faces aren't copied</label>`
-      + `<label class="sc-check"><input type="checkbox" id="mvGame"${o.game ? " checked" : ""}> Move like a Sims 2 animation</label>`
+      + `<label class="sc-check" title="Pose to pose, as the game's own animations move"><input type="checkbox" id="mvGame"${o.game ? " checked" : ""}> Move like a Sims 2 animation</label>`
       + `<label class="sc-check"><input type="checkbox" id="mvFeet"${o.feet ? " checked" : ""}> Keep feet on the floor</label>`
-      + `<label class="sc-check" title="Each shot's camera follows the video's"><input type="checkbox" id="mvCam"${o.camera ? " checked" : ""}> Copy the camera</label>`
+      + `<label class="sc-check" title="Each shot's camera follows the video's"><input type="checkbox" id="mvCam"${o.camera ? " checked" : ""}> Copy the camera's moves</label>`
       + k.field("Size", `<select id="mvSize"><option value="720"${o.size === "720" ? " selected" : ""}>720 lines (1280 by 720)</option><option value="1080"${o.size === "1080" ? " selected" : ""}>1080 lines (1920 by 1080)</option></select>`)
       + joinsField(o.joins)
       + k.hintMore("The Sims perform where they stand in the scene, with its background or lot behind them.", "Set up the scene's camera as you'd like the video's usual shot: closer shots in the video come closer from there. Cross-fades blend each shot into the next over half a second instead of cutting straight to it. Copying the movement takes a long time, often most of an hour for a whole song; it's kept as it goes, so you can stop and carry on later.")
