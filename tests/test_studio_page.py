@@ -28,10 +28,10 @@ class StudioPage(test_page.PageTests):
         server.STUDIO = studio
         body = pagefiles.page_bytes(server.HERE)   # (8.31: index.html with its parts in page/)
         with open(os.path.join(server.HERE, "studio", "tests", "page_checks_studio.js"), "rb") as f:
-            checks = f.read()
+            checks = f.read().replace(b"\r\n", b"\n")   # (529: a clone may have Windows line endings)
         if self._testMethodName == "test_studio_page_2":   # (the second file's checks in place of the first's, after its helpers and first check)
             with open(os.path.join(server.HERE, "studio", "tests", "page_checks_studio_2.js"), "rb") as f:
-                more = f.read()
+                more = f.read().replace(b"\r\n", b"\n")
             head, tail = checks.index(b"\n    });\n", checks.index(b"  async function run() {")) + len(b"\n    });\n"), checks.rindex(b"    const rest = errors.splice(0);")
             checks = checks[:head] + more + checks[tail:]
         self.assertNotIn(b"</script>", checks)

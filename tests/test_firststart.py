@@ -153,6 +153,31 @@ class Hoods(TempCase):
             self.w._auto_backup()
         self.assertEqual(sorted(self.names(made)), ["N001", "N002"])
 
+    def test_a_neighbourhood_that_goes_meanwhile_isnt_waited_for(self):
+        """506: "Backing up all 3... 2 done", with no OK, until the tracker was restarted."""
+        self.backing(fail=("N002",))
+        self.w.scan_once()
+        self.w._auto_backup()
+        gone = self.get("/api/hoods")[1]["first"]["backup"]
+        self.assertEqual((gone["count"], gone["done"], gone["failed"]), (3, 2, 1))
+        self.w._auto_failed.clear()   # (its half hour is up: being made again)
+        dirs = [d for d in self.w._hood_dirs() if not d[0].endswith("~N002")]
+        with mock.patch.object(self.w, "_hood_dirs", lambda: dirs):
+            said = self.get("/api/hoods")[1]["first"]["backup"]
+        self.assertEqual((said["count"], said["done"], said["failed"]), (2, 2, 0))
+
+    def test_ok_with_some_not_backed_up_yet_is_the_last_of_it(self):
+        """507: it came back at each look."""
+        made = self.backing(fail=("N001", "N002"))
+        self.w.scan_once()
+        self.w._auto_backup()
+        self.get("/api/backup-settings", {"first": "ok"})
+        self.assertIsNone(self.get("/api/hoods")[1]["first"]["backup"])
+        made.clear()
+        with mock.patch.object(server.time, "time", lambda t=time.time(): t + 1900):
+            self.w._auto_backup()
+        self.assertEqual(sorted(self.names(made)), ["N001", "N002"], "still tried again by themselves")
+
     def test_a_copy_that_already_backs_up_carries_on(self):
         """114: a neighbourhood with a backup is still backed up after each save."""
         self.w.scan_once()

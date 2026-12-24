@@ -376,7 +376,7 @@ class Unsure(MovedBase):
         self.assertEqual(self.changes(self.old, "N013", "gone"), was)
 
     def test_written_notes_from_both_places_are_kept(self):
-        """406: and a rating given in both is the newer one."""
+        """406: and a rating given in both is the new place's."""
         new = self.played_since()
         self.store.add_note(f"{self.old}~N011", "00001001", "wants to be a chef")
         self.store.add_note(f"{new}~N011", "00001001", "wants to be a mayor")
@@ -429,6 +429,48 @@ class Unsure(MovedBase):
         self.w.scan_once()
         self.assertEqual(len(self.paths()), 3)
         self.assertIsNotNone(self.ask("/api/hoods")["moved"]["ask"])
+
+    def test_the_place_with_the_most_of_them_is_asked_about_first(self):
+        """503: another game folder with one of the two neighbourhoods was named, as it came first in the list."""
+        self.move()
+        c = os.path.join(self.tmp, "Third", "The Sims 2")
+        shutil.copytree(os.path.join(self.b, "Neighborhoods", "N011"), os.path.join(c, "Neighborhoods", "N011"), copy_function=shutil.copy2)
+        part = self.found(c)
+        self.w.moved._sig = None
+        with mock.patch.object(self.w.moved, "_read", lambda n: n["id"] == part):   # the whole one is still being read
+            self.store.add_instance(self.b)
+            self.w.moved._look()
+            self.assertIsNone(self.w.moved.asking, "asked before the likeliest place was read")
+        full = self.found(self.b)
+        self.w.moved._sig = None
+        self.w.scan_once()
+        q = self.ask("/api/hoods")["moved"]["ask"]
+        self.assertEqual((q["new"], q["here"], q["of"]), (full, 2, 2))
+        self.ask("/api/movedsaves", {"action": "no", "old": self.old, "new": full})
+        q = self.ask("/api/hoods")["moved"]["ask"]
+        self.assertEqual((q["new"], q["here"], q["of"]), (part, 1, 2))
+
+    def test_two_arranged_orders_become_one(self):
+        """508: numbers joined household by household gave two households the same one."""
+        new = self.played_since()
+        self.store.set_rotation_order(f"{self.old}~N011", [1, 2, 3])
+        self.store.set_rotation_order(f"{new}~N011", [3, 1])
+        self.assertTrue(self.ask("/api/movedsaves", {"action": "yes", "old": self.old, "new": new}).get("ok"))
+        got = {k: v["rotation"] for k, v in self.store.notes(f"{self.old}~N011").items() if "rotation" in v}
+        self.assertEqual(got, {"family:3": "1", "family:1": "2", "family:2": "3"})
+
+    def test_joining_again_after_undo_doubles_nothing(self):
+        """509."""
+        new, key = self.played_since(), f"{self.old}~N011"
+        self.store.add_note(key, "00001001", "from before")
+        ask = {"action": "yes", "old": self.old, "new": new}
+        [j] = self.ask("/api/movedsaves", ask)["moved"]["joined"]
+        self.store.add_note(key, "00001001", "after the join")
+        self.assertTrue(self.ask("/api/movedsaves", {"action": "undo", "id": j["id"]}).get("ok"))
+        self.assertTrue(self.ask("/api/movedsaves", ask).get("ok"))
+        self.assertEqual(sorted(n["text"] for n in self.store.journal(key)["00001001"]), ["after the join", "from before"])
+        rows = [tuple(r) for r in self.store.conn.execute("SELECT subject, stamp, field, old, new FROM changes WHERE hood=?", (key,))]
+        self.assertEqual(len(rows), len(set(rows)))
 
     def test_two_games_side_by_side_arent_a_move(self):
         new = self.store.add_instance(self.b)[0]

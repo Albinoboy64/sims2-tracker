@@ -20,11 +20,12 @@ function showFirst(f) {
 const firstBackupText = b => {
   const left = `${b.failed} couldn't be backed up yet, and will be tried again in half an hour.`;
   if (b.wait) return `<b>${b.count - b.done} neighbourhoods have no backup yet.</b> They're backed up once you close the game, and take up to ${gbTxt(b.bytes)} in the tracker's folder.`;
-  if (b.done + b.failed < b.count) return `<b>Backing up all ${b.count} neighbourhoods for the first time:</b> ${b.done} done. They take up to ${gbTxt(b.bytes)} in the tracker's folder.`;
+  if (b.more) return `<b>Backing up your neighbourhoods for the first time:</b> ${b.done} done so far, while the rest are read.`;   // (514) "all 4" was said with 7 there
+  if (b.done + b.failed < b.count) return `<b>Backing up ${b.count === 2 ? "both" : `all ${b.count}`} neighbourhoods for the first time:</b> ${b.done} done. They take up to ${gbTxt(b.bytes)} in the tracker's folder.`;
   return b.failed ? `<b>${b.done} of ${b.count} neighbourhoods are backed up.</b> ${left}`
-    : `<b>All ${b.count} neighbourhoods are backed up.</b> The backups take ${gbTxt(b.bytes)} in the tracker's folder.`;
+    : `<b>${b.count === 2 ? "Both" : `All ${b.count}`} neighbourhoods are backed up.</b> The backups take ${gbTxt(b.bytes)} in the tracker's folder.`;
 };
-const firstBackupsGoing = () => !!FIRST?.backup && !FIRST.backup.wait && FIRST.backup.done + FIRST.backup.failed < FIRST.backup.count;
+const firstBackupsGoing = () => !!FIRST?.backup && !FIRST.backup.wait && (FIRST.backup.more || FIRST.backup.done + FIRST.backup.failed < FIRST.backup.count);
 document.addEventListener("click", async e => {
   const b = e.target.closest?.("[data-first]");
   if (!b) return;

@@ -292,6 +292,21 @@ class RoundNumber(Figures):
         self.store.set_hood_pref(self.home, "rotation_out", [5, 4])
         self.assertEqual(self.round(), (1, False, []))
 
+    def test_a_round_opened_again_still_needs_the_others_who_had_left(self):
+        """515: 3 left out and 4 to the bin, 3 back, 3 out again, 4 back: 4 was told to join the next round."""
+        self.save(1, 2, 3, 4)
+        self.play(1, 2)
+        self.assertEqual(self.round(), (1, False, []))
+        self.store.set_hood_pref(self.home, "rotation_out", [3])
+        self.save(1, 2, 3, bin=(4,))
+        self.assertEqual(self.round(), (1, True, []))
+        self.store.set_hood_pref(self.home, "rotation_out", None)
+        self.assertEqual(self.round(), (1, False, []))
+        self.store.set_hood_pref(self.home, "rotation_out", [3])
+        self.assertEqual(self.round(), (1, True, []))
+        self.save(1, 2, 3, 4)
+        self.assertEqual(self.round(), (1, False, []))
+
     def test_moving_in_is_first_seen_in_the_save_that_ends_the_round(self):
         """408: the game writes the lot a moment before the neighbourhood, so the move-in looked later than the turn."""
         self.save(1, 2)

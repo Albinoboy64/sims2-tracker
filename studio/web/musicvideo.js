@@ -445,7 +445,8 @@
       try { await api("/api/studio/mv/delete", {id}); }
       catch (e) { return toast(couldnt("remove it", e), true); }
       const again = () => { if ($q("#mvFile")) listKept(); };
-      toast(`Removed “${name}”.`, false, 0, {action: {label: "Undo", run: () => api("/api/studio/mv/restore", {id}).then(again).catch(e => toast(couldnt("put it back", e), true))}});
+      const said = toast(`Removed “${name}”.`, false, 0, {action: {label: "Undo", run: () => api("/api/studio/mv/restore", {id}).then(again).catch(e => toast(couldnt("put it back", e), true))}});
+      addEventListener("studio-removed-cleared", () => said.remove(), {once: true});   // (521)
       again();
     });
   }

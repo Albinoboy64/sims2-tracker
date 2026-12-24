@@ -41,22 +41,27 @@ def _first_backups(watcher):
     if not store.setting("backup_auto", True):
         first.clear()
         return None
-    failed = 0
+    seen_now, unread = set(), False
     for key, _, path in watcher._hood_dirs():
         stamp = store.stamp(key)
         if stamp is None:
+            unread = unread or not (key in watcher._read_failed or key in watcher.online_only)
             continue
+        seen_now.add(key)
         made = store.setting("backup_stamp:" + key) is not None
         if key not in first and not made and not savebackup.list_backups(watcher.data_dir, key):
             first[key] = {"size": folder_size(path)[0], "done": False}
         if key in first:
             if made and not first[key]["done"]:
-                first[key] = {"size": sum(b["size"] for b in savebackup.list_backups(watcher.data_dir, key)), "done": True}
-            failed += not first[key]["done"] and watcher._auto_failed.get(key, (None,))[0] == stamp
+                first[key] = {**first[key], "size": sum(b["size"] for b in savebackup.list_backups(watcher.data_dir, key)), "done": True}
+    for key in [k for k, f in list(first.items()) if not f["done"] and k not in seen_now]:
+        first.pop(key, None)   # (506) deleted, hidden or unplugged meanwhile: nothing to wait for
+    first = {k: f for k, f in list(first.items()) if not f.get("told")}
+    failed = sum(not f["done"] and watcher._auto_failed.get(k, (None,))[0] == store.stamp(k) for k, f in first.items())
     if len(first) < 2:   # one new neighbourhood is backed up within a minute: nothing to say
         return None
     done = sum(f["done"] for f in first.values())
-    return {"count": len(first), "done": done, "failed": failed, "bytes": sum(f["size"] for f in first.values()),
+    return {"count": len(first), "more": unread, "done": done, "failed": failed, "bytes": sum(f["size"] for f in first.values()),
             "wait": bool(watcher.game_running) and done < len(first)}
 
 
@@ -66,9 +71,13 @@ def state(watcher):
 
 
 def seen(watcher):
-    """OK pressed on the notice: the finished ones aren't mentioned again."""
-    for key in [k for k, f in watcher.first_backups.items() if f["done"]]:
-        del watcher.first_backups[key]
+    """OK pressed on the notice: those aren't mentioned again, nor the ones that couldn't be backed up yet, which are
+    tried again by themselves (507)."""
+    for key, f in list(watcher.first_backups.items()):
+        if f["done"]:
+            watcher.first_backups.pop(key, None)
+        else:
+            f["told"] = True
     return {"ok": True}
 
 

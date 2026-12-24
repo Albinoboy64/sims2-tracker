@@ -85,6 +85,7 @@ def split(sessions, active, breaks, skipped, came, marks, opened=None):
     own = [m for m in keep if m["at"] >= began and not set(_ids(m.get("left"))) & set(active)]
     opened = _open(opened)
     needed = set(_ids(opened["fams"])) if opened["at"] == prev["first"] else set()
+    needed |= {f for m in keep if m["at"] >= began and m not in own for f in _ids(m.get("left"))}   # (515) opened again: it still needs the others who had left
     keep = [m for m in keep if m["at"] < began]
     need = next((n for n in [set(m["fams"]) & set(active) for m in own] + [here(prev["end"])] if over(cur, n, None)), None)
     if need is None:

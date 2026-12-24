@@ -326,10 +326,10 @@ function facePartsHtml(a, b) {
 /* Can these two have a baby by the game's rules, children they already have, their relationship and household room. */
 function babyCan(a, b) {
   const female = [a, b].find(x => x.gender === "Female"), male = [a, b].find(x => x.gender === "Male");
+  if (tooRelated(a, b)) return {k: "no", short: "Close relatives", text: "No: they're close relatives, and the game doesn't allow romance between them."};   // (517) before their ages: growing up won't change it
   if ([a, b].some(x => ["Baby", "Toddler", "Child"].includes(x.age))) return {k: "no", short: "Too young for a baby", text: "Not yet: they're too young."};
   if ([a, b].some(x => x.age === "Teen")) return {k: "no", short: "Too young for a baby", text: "Not yet: teens can't try for a baby."};
   if ([a, b].some(x => x.age === "Young Adult")) return {k: "no", short: "Not while at university", text: "Not yet: young adults at university can't try for a baby. They can once they're adults."};
-  if (tooRelated(a, b)) return {k: "no", short: "Close relatives", text: "No: they're close relatives, and the game doesn't allow romance between them."};
   if (!female || !male) return {k: "no", short: "Can adopt, not try for a baby", text: "Two women or two men can't try for a baby in the game, but they can adopt (call the adoption service)."};
   if (female.age === "Elder") return {k: "no", short: "Too old for a baby", text: `No: ${esc(female.first)} is an elder, and elder women can't have babies.`};
   return {k: "yes", short: "Can try for a baby", text: `Yes: ${esc(female.first)} could have a baby with ${esc(male.first)} (“Try for Baby”).`};
@@ -409,7 +409,7 @@ function babyFactsHtml(a, b) {
   const ch = babyChances(a, b);
   for (const x of [a, b].filter(x => x.expecting)) {
     const dad = x.expecting_by && simsByGuid().get(x.expecting_by);
-    facts.push(`<li><b>Already expecting:</b> ${esc(x.first)} is expecting ${esc(x.expecting)}${dad ? ` by ${esc(dad.first)}` : ""} (in your last save). The game has already decided how many; the genes are rolled at the birth.</li>`);
+    facts.push(`<li><b>Already expecting:</b> ${esc(x.first)} is expecting ${esc(x.expecting)}${dad && fullName(dad).trim() ? ` by ${esc(dad.first || fullName(dad).trim())}` : ""} (in your last save). The game has already decided how many; the genes are rolled at the birth.</li>`);
   }
   facts.push(`<li><b>Twins:</b> 11% (the game's own figure)${size != null && size > 6 ? `, <b>but not now</b>: the ${esc(fam.name)} household already has ${size} Sims, and the game only allows twins in a household of 6 or fewer` : ", as long as the mother's household has 6 Sims or fewer"}. A Family Sim with the game's "more twins" perk gets a 50% chance. Never triplets. Twins aren't identical: each gets their own genes.</li>`);
   facts.push(`<li><b>Boy or girl:</b> ${ch.single ? `always a ${ch.single.from.gender === "Female" ? "boy" : "girl"} (the opposite of ${esc(ch.single.from.first)}, who the baby is made from)` : "50/50, decided at the birth, separately from the genes"}.</li>`);

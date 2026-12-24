@@ -529,11 +529,11 @@
   }
   const captionsHtml = () => capsOf().map((c, n) => `<div class="sc-capedit" data-sc-capid="${c.id}">`
       + field(n ? `${CAPTION_KINDS.find(k => k[0] === c.kind)?.[1] || "Caption"} ${n + 1}` : (CAPTION_KINDS.find(k => k[0] === c.kind)?.[1] || "Caption"),
-              `<textarea rows="2" maxlength="200" id="scCapText-${esc(c.id)}" data-sc-captext="${c.id}" aria-label="Its words">${esc(S.capDraft?.id === c.id ? S.capDraft.text : c.text)}</textarea>`)
+              `<textarea rows="2" maxlength="200" id="scCapText-${esc(c.id)}" data-sc-captext="${c.id}" aria-label="Its words" aria-describedby="scCapMost">${esc(S.capDraft?.id === c.id ? S.capDraft.text : c.text)}</textarea>`)
       + (c.kind !== "caption" ? field("Pointing at", `<select data-sc-capwho="${c.id}"><option value="">No one</option>${S.scene.sims.map((r, j) => `<option value="${esc(r.guid)}"${r.guid === c.who ? " selected" : ""}>${esc(who(j))}</option>`).join("")}</select>`) : "")
       + `<button type="button" class="btn small" data-sc-capdel="${c.id}">Remove</button></div>`).join("")
     + `<div class="sc-tools">${CAPTION_KINDS.map(([k, t]) => `<button type="button" class="btn small" data-sc-capadd="${k}">Add a ${t.toLowerCase()}</button>`).join("")}</div>`
-    + `<p class="hint">Drag one on the picture to move it; saved pictures and videos show them as they are.</p>`;
+    + `<p class="hint">Drag one on the picture to move it; saved pictures and videos show them as they are.${capsOf().length ? ` <span id="scCapMost">Each can be up to 200 characters.</span>` : ""}</p>`;
   const effectsHtml = () => { const f = fxOf(); return field("Look", `<select id="scFxLook">${LOOKS.map(([k, t]) => `<option value="${k}"${(f.look || "") === k ? " selected" : ""}>${t}</option>`).join("")}</select>`)
     + [["bloom", "Bloom"], ["vignette", "Vignette"], ["grain", "Film grain"], ["letterbox", "Letterbox"]].map(([k, t]) => `<label class="sc-check"><input type="checkbox" data-sc-fx="${k}"${f[k] ? " checked" : ""}> ${t}</label>`).join("")
     + `<p class="hint">As the game's cinematic camera has them; the amounts are ours.</p>`; };

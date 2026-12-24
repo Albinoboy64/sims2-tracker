@@ -15,7 +15,9 @@ function simFinder(sel, label = "Find a Sim") {
   box.setAttribute("aria-label", label);
   const named = sel.closest("label")?.firstChild?.textContent.trim();
   if (named && !sel.hasAttribute("aria-label")) sel.setAttribute("aria-label", named);   // (the label's own control is now the box)
-  const back = () => { if (!all) return; sel.size = 0; sel.replaceChildren(...all); sel.value = chosen; all = null; };
+  let tall = 0;
+  const fold = () => { sel.size = 0; sel.style.marginBottom = ""; sel.classList.remove("sim-find-open"); tall = 0; };
+  const back = () => { if (!all) return; fold(); sel.replaceChildren(...all); sel.value = chosen; all = null; };
   const show = () => {
     const words = searchWords(box.value);
     if (!words.length) return back();
@@ -24,7 +26,7 @@ function simFinder(sel, label = "Find a Sim") {
     let n = 0;
     for (const g of all) {
       if (g.tagName !== "OPTGROUP") continue;   // ("Nobody" and "Choose a Sim" aren't Sims)
-      const home = foldText(g.label), hits = [...g.children].filter(o => hitsAll(foldText(o.textContent) + " " + home, words));
+      const home = foldText(g.label.replace(/ household$/i, "")), hits = [...g.children].filter(o => hitsAll(foldText(o.textContent) + " " + home, words));
       if (!hits.length) continue;
       const g2 = g.cloneNode(false);
       g2.append(...hits.map(o => { const c = o.cloneNode(true); c.removeAttribute("selected"); return c; }));
@@ -32,7 +34,10 @@ function simFinder(sel, label = "Find a Sim") {
     }
     if (!n) { const o = document.createElement("option"); o.disabled = true; o.textContent = "No Sim here matches"; out.push(o); }
     sel.replaceChildren(...out);
+    const h0 = tall || (tall = sel.offsetHeight);
     sel.size = Math.max(2, Math.min(9, n));
+    sel.style.marginBottom = `${h0 - sel.offsetHeight}px`;   // (525) open over what's below, which stays where it is
+    sel.classList.add("sim-find-open");
     const first = [...sel.options].findIndex(o => !o.disabled);
     sel.selectedIndex = first;
   };
@@ -46,7 +51,9 @@ function simFinder(sel, label = "Find a Sim") {
     } else if (e.key === "Enter" && sel.value) { e.preventDefault(); choose(); }
   });
   // (the box marks the first match, so a click on that very one changes nothing for the browser to tell of)
-  const choose = () => { const v = sel.value; box.value = ""; sel.size = 0; sel.replaceChildren(...all); all = null; sel.value = v; sel.focus({preventScroll: true}); sel.dispatchEvent(new Event("change", {bubbles: true})); };
+  const choose = () => { const v = sel.value; box.value = ""; fold(); sel.replaceChildren(...all); all = null; sel.value = v; sel.focus({preventScroll: true}); sel.dispatchEvent(new Event("change", {bubbles: true}));
+    // (525) what was chosen draws the panel again: the keyboard goes to the new list, not to the top of the page
+    setTimeout(() => { if (sel.id && (!document.activeElement || document.activeElement === document.body)) document.getElementById(sel.id)?.focus({preventScroll: true}); }, 400); };
   sel.addEventListener("click", e => { if (sel.size > 1 && e.target.tagName === "OPTION" && !e.target.disabled) { sel.value = e.target.value; choose(); } });
   sel.addEventListener("change", e => { if (sel.size > 1) e.stopImmediatePropagation(); }, true);   // (while it's a list of matches, only choose() chooses)
   sel.addEventListener("keydown", e => { if (sel.size > 1 && e.key === "Enter" && sel.value) { e.preventDefault(); choose(); } });

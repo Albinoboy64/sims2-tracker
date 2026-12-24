@@ -18,6 +18,20 @@ window.messageChecks = async ({check, ok, eq, until, q, closeAll}) => {
     eq(couldnt("save it", "it's locked", "Unlock it first."), "Couldn't save it: it's locked. Unlock it first.");
   });
 
+  await check("503, 510 to 512, 514: moved saves by number, every pair kept apart, and first backups in words", async () => {
+    const was = MOVED, wasV = verResult, inst = {id: 7001};
+    try {
+      const pair = n => ({old: 7001, new: n, label: "Old", from: "C:\\Old", to: "C:\\New" + n, here: 2, of: 8});
+      MOVED = {ask: null, joined: [], apart: [pair(1), pair(2)]};
+      eq((movedRowHtml(inst).match(/same saves after all/g) || []).length, 2, "both pairs can be joined after all");
+      MOVED = {ask: pair(1), joined: [], apart: []}; showMoved();
+      ok(/2 of its 8 neighbourhoods are in C:/.test(q("#movedNote").textContent), q("#movedNote").textContent);
+      const b = {count: 2, done: 0, failed: 0, bytes: 1e8, wait: false, more: false};
+      ok(/^<b>Backing up both neighbourhoods/.test(firstBackupText(b)) && /^<b>Both neighbourhoods are/.test(firstBackupText({...b, done: 2})), "two are both");
+      ok(/done so far/.test(firstBackupText({...b, count: 4, more: true})), "no number while the rest are read");
+    } finally { MOVED = was; verResult = wasV; showMoved(); }
+  });
+
   await check("124: the text sizes read in order", () => {
     eq(LOOK_PREFS.find(p => p[0] === "textSize")[2].map(x => x[1].replace(/ \(.*/, "")).join(), "Normal,Large,Larger,Largest");
   });

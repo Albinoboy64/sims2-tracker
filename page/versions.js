@@ -193,7 +193,7 @@ function renderVersionsBody() {
   if (job.running) html += `<div class="banner" role="status" style="margin:0 0 12px"><div style="flex:1"><b>${esc(job.title)}…</b>`
     + progHtml(job.pct != null ? Number(job.pct) : null, job.message || "Working")
     + `Don't start The Sims 2 until this is done.</div></div>`;
-  else if (verResult && Date.now() / 1000 - verResult.at < 300)
+  else if (verResult && verResult.loc === curLoc && Date.now() / 1000 - verResult.at < 300)
     html += `<div class="banner${verResult.ok ? " good" : ""}" role="status" style="margin:0 0 12px">${verResult.ok ? "✓" : "⚠"} <div>${esc(verResult.message)}</div></div>`;
   const keptNote = Object.values(r.last || {}).filter(x => x?.kept && Date.now() / 1000 - x.at < 86400).map(x => x.kept);
   keptNote.forEach(m => { html += `<div class="banner" role="status" style="margin:0 0 12px">${ic("info")} <div><b>An older backup was kept.</b> ${esc(m)}</div></div>`; });
@@ -430,7 +430,7 @@ async function watchVersionJob() {
   if (panel?.kind === "versions") { verData = r; renderVersionsBody(); }
   if (r.job?.running) { verJobTimer = setTimeout(watchVersionJob, 800); return; }
   // A tracker that restarted has no record of the job: the Versions screen shows how things stand.
-  verResult = r.job?.message ? r.job : null;
+  verResult = r.job?.message ? {...r.job, loc: curLoc} : null;   // (512) said in that game folder only
   if (verResult) toast((verResult.ok ? "✓ " : "⚠ ") + verResult.message, !verResult.ok);
   // The neighbourhood strip and table follow the change (the one shown may have left the game).
   try {

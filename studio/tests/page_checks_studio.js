@@ -4603,10 +4603,10 @@
         q("#veMkGo").click();
         await until(() => finish, "making it");
         const x = q("#veDialog [data-ve-x]");
-        ok(x.disabled && x.title === "Stop it first", "× waits, and says why");
+        ok(x.getAttribute("aria-disabled") === "true" && x.title === "Stop it first", "× waits, and says why");
         finish("My video.mp4");
         await until(() => q("#veMkSave"), "made");
-        ok(!x.disabled && !x.title, "× back once it's made");
+        ok(x.getAttribute("aria-disabled") !== "true" && !x.title, "× back once it's made");
         eq(saved.map(l => l.download), ["My video.mp4"], "(8.37, item 36) saved as soon as it's made");
         ok(/Made and saved My video\.mp4 where your browser keeps downloads\./.test(q("#veDialog").textContent), "and says so");
         eq(q("#veMkSave").textContent, "Save another copy…", "not \"to your Downloads folder\": it goes where the browser keeps downloads");

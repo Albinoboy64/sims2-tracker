@@ -23,6 +23,7 @@ window.figureChecks = async ({check, ok, eq, until, sleep, settle, q, qa, closeA
       ok(/Can they have a baby\? No: they're close relatives/.test(q("#bf-facts").textContent), "Good to know says " + q("#bf-facts").textContent.slice(0, 160));
       await babies(C, A);
       eq(verdict(), "Close relatives", "the two the other way round");
+      eq(babyCan(A, C).short, "Close relatives", "517: a father and his child, too young as well: growing up won't change it");
       await babies(A, B);
       eq(verdict(), "Can try for a baby", "a married couple");
       await babies(A, T);
@@ -64,7 +65,8 @@ window.figureChecks = async ({check, ok, eq, until, sleep, settle, q, qa, closeA
 
   await check("224: Babies offers no alien pregnancy with a child, and says they're too young", async () => {
     const A = simOf("Arthur"), C = simOf("Clara"), T = simOf("Tina");
-    await changed([[C, {gender: "Male"}], [T, {gender: "Male"}]], async () => {
+    const none = {parents: [], siblings: [], spouses: [], children: []};
+    await changed([[A, {tree: none}], [C, {gender: "Male", tree: none}], [T, {gender: "Male"}]], async () => {   // (not father and child here: 517)
       await babies(A, C);
       eq(verdict(), "Too young for a baby", "a man and a boy");
       ok(!q("#babyCarrier"), "an alien pregnancy is offered with a child");

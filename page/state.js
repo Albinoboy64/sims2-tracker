@@ -486,9 +486,9 @@ function kindWhy(k, {live, maxis, busy}) {
 }
 /* A Fresh Maxis start for a neighbourhood that's only stored (nothing in the game to store first). */
 async function hoodFresh(home) {
-  const x = storedOnly.find(s => s.home === home) || {}, nm = esc(x.name || "this neighbourhood");
+  const x = storedOnly.find(s => s.home === home) || {}, nm = x.name ? `a brand-new ${esc(x.name)}` : "a brand-new copy of this neighbourhood";
   const ok = await ask({title: `Fresh Maxis start for ${x.name || "this neighbourhood"}`, ok: "Copy in a fresh one",
-    html: `<p>The tracker copies a brand-new ${nm} into your game from the game's own original files, exactly as it came with the game.</p>
+    html: `<p>The tracker copies ${nm} into your game from the game's own original files, exactly as it came with the game.</p>
            <p class="safe-note">✓ Your other versions aren't changed. You can put one back any time.</p>`});
   if (ok) verRun({action: "maxis", home});
 }

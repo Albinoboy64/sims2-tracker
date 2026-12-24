@@ -240,7 +240,8 @@
   const secs = s => `${+(+s).toFixed(1)} s`;
   const joinText = j => !j || j.k === "cut" ? "Cut" : `${JOIN_NAME[j.k] || "Cross-fade"}, ${LEN_NAME[j.d] || secs(j.d)}`;
   const why = (e, what) => errWhy(e, what);   // (D13: the page's own wording of a reason)
-  const couldntDo = (what, e) => `Couldn't ${what}: ${why(e, what) || "the tracker didn't say why"}. Try again.`;
+  const couldntDo = (what, e) => `Couldn't ${what}: ${why(e, what) || "the tracker didn't say why"}.${e?.body?.final ? "" : " Try again."}`;
+  const never = text => Object.assign(new Error(text), {body: {final: true}});   // (519) a reason trying again won't change
   const esc2 = s => (typeof esc === "function" ? esc(s) : String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`));
   const hex8 = () => [...crypto.getRandomValues(new Uint8Array(4))].map(b => b.toString(16).padStart(2, "0")).join("");
   const blankProject = name => ({v: 1, name, join: {k: "xfade", d: 0.5}, start: "fade", end: "fade", size: "1080", clips: [], titles: [], sounds: []});
@@ -1249,7 +1250,7 @@
   function closeDlg() {
     const box = $v("#veDialog");
     if (!box || box.hidden) return;
-    if (V.job && !V.job.done) return;   // (while a video is being made, the box stays: Stop is in it)
+    if (V.job && !V.job.done) return void toast("The video is still being made. Press Stop first.");   // (the box stays: Stop is in it; 522: said)
     box.hidden = true; box.innerHTML = "";
     const f = dlgFrom; dlgFrom = null;
     (f?.isConnected && f.offsetParent !== null ? f : V.el)?.focus({preventScroll: true});
@@ -1305,10 +1306,11 @@
       const left = (await list()).filter(v => v.id !== id);
       await load(left[0]?.id || await newVideo());
     } catch (e) { toast(couldntDo("open another video", e), true); }
-    toast(`Deleted ${name}`, false, 0, {keep: true, action: {label: "Undo", run: async () => {
+    const said = toast(`Deleted ${name}`, false, 0, {keep: true, action: {label: "Undo", run: async () => {
       try { await api("/api/studio/edit/restore", {id}); if (!await flush()) return; await load(id); toast("Put back"); }
       catch (e) { toast(couldntDo("put the video back", e), true); }
     }}});
+    addEventListener("studio-removed-cleared", () => said.remove(), {once: true});   // (521) no Undo once the kept copy has gone
   }
 
   // ---------------------------------------------------------------- Add
@@ -1417,12 +1419,13 @@
           let inf = await vm.fileInfo(f);
           if (!inf.ok && window.StudioConvert?.could(f)) {   // (8.47)
             const g = await window.StudioConvert.offer(f, `${name} can't be added as it is: ${inf.why}.`);
-            if (g) { f = g; inf = await vm.fileInfo(f); }
+            if (!g) return say(`<p class="hint">${esc2(name)} wasn't added.</p>`);   // (519: said once; the converter says what went wrong)
+            f = g; inf = await vm.fileInfo(f);
           }
-          if (!inf.ok) throw new Error(inf.why);
-          if (inf.secs > FILE_SECS + 0.5) throw new Error(`it's ${tm(inf.secs)} long, more than ${FILE_SECS / 60} minutes`);
+          if (!inf.ok) throw never(inf.why);
+          if (inf.secs > FILE_SECS + 0.5) throw never(`it's ${tm(inf.secs)} long, more than ${FILE_SECS / 60} minutes`);
           const room = roomLeft();
-          if (room < 0.5) throw new Error("the video is already 10 minutes long");
+          if (room < 0.5) throw never("the video is already 10 minutes long");
           // (plan 131, 138) Stop ends the copy; leaving.js knows one is under way
           say(`<div id="veFileProg"></div><div class="sc-tools"><button type="button" class="btn small" id="veFileStop">Stop</button></div>`);
           const job = V.copying = {off: false}, bar = share => { const el = body.querySelector("#veFileProg"); if (el) el.innerHTML = progHtml(share * 100, `Copying ${name} into the video`); };
@@ -1643,15 +1646,15 @@
       const to = setTimeout(() => { end(); no(new Error("its length couldn't be read")); }, 15000);
       el.preload = "metadata";
       el.onloadedmetadata = () => { clearTimeout(to); const d = el.duration; end(); if (Number.isFinite(d) && d > 0) ok(Math.min(3600, d)); else no(new Error("its length couldn't be read")); };
-      el.onerror = () => { clearTimeout(to); end(); no(new Error("this window can't read it")); };
+      el.onerror = () => { clearTimeout(to); end(); no(never("this window can't read it")); };
       el.src = url;
     });
   }
   // a picture from the PC: at most 2,560 pixels across, as a JPEG small enough to send in one piece
   async function pictureData(file) {
-    if (file.size > 60e6) throw new Error("it's bigger than 60 MB");
+    if (file.size > 60e6) throw never("it's bigger than 60 MB");
     let bmp;
-    try { bmp = await createImageBitmap(file); } catch { throw new Error("it isn't a picture this window can read"); }
+    try { bmp = await createImageBitmap(file); } catch { throw never("it isn't a picture this window can read"); }
     try {
       for (const [side, q] of [[2560, 0.9], [2048, 0.85], [1600, 0.8]]) {
         const k = Math.min(1, side / Math.max(bmp.width, bmp.height)), cv = document.createElement("canvas");
@@ -1690,7 +1693,7 @@
     const size = box.querySelector("#veMkSize").value, name = box.querySelector("#veMkName").value.replace(/[\x00-\x1f\x7f]/g, "").trim() || P().name || "My video";
     if (size !== P().size || name !== P().name) change(p => { p.size = size; p.name = name; });
     const body = box.querySelector("#veMkBody"), end = box.querySelector("#veMkEnd");
-    const xBtn = box.querySelector("[data-ve-x]"), lockX = on => { if (xBtn) { xBtn.disabled = on; xBtn.title = on ? "Stop it first" : ""; } };   // (8.35: × did nothing while it made)
+    const xBtn = box.querySelector("[data-ve-x]"), lockX = on => { if (xBtn) { xBtn.setAttribute("aria-disabled", on); xBtn.title = on ? "Stop it first" : ""; } };   // (8.35: × did nothing while it made)
     const bad = e => { V.job = null; lockX(false); body.innerHTML = `<p class="sc-err">${esc2(couldntDo("make the video", e))}</p>`; end.innerHTML = `<button type="button" class="btn" data-ve-cancel>Close</button><button type="button" class="btn primary" id="veMkGo">Make the video</button>`; wireEnd(); };
     const wireEnd = () => { end.querySelector("[data-ve-cancel]").onclick = () => closeDlg(); end.querySelector("#veMkGo").onclick = () => makeRun(box); };
     const vm = window.StudioVideoMake;

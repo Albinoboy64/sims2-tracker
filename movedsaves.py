@@ -175,9 +175,10 @@ class MovedSaves:
         kept = self._kept()
         no = {(a, b) for a, b in kept["no"]}
         pairs = [(old, new, sure) for old in gone for new, sure in self._matches(old, there, kept)]
-        ask, apart = None, []
+        ask, apart, waiting = None, [], set()
         for old, new, sure in pairs:
-            q = {"old": old["id"], "new": new["id"], "label": old["label"], "from": old["path"], "to": new["path"]}
+            q = {"old": old["id"], "new": new["id"], "label": old["label"], "from": old["path"], "to": new["path"],
+                 "here": len(set(_hoods_in(new["path"])) & {f.upper() for f in self._hoods(old["id"])}), "of": len(self._hoods(old["id"]))}
             if (old["id"], os.path.normcase(new["path"])) in no:
                 apart.append(q)
                 continue
@@ -187,8 +188,11 @@ class MovedSaves:
                 self._sig = None
                 self._say(None, [])
                 return
-            if ask is None and self._read(new):
-                ask = q
+            if ask is None and old["id"] not in waiting:
+                if self._read(new):
+                    ask = q
+                elif not self._unreadable(new):   # (503) the likeliest place is still being read: no asking about another meanwhile
+                    waiting.add(old["id"])
         self._say(ask, apart)
 
     def _search(self, gone, there):
@@ -219,8 +223,14 @@ class MovedSaves:
         """Every neighbourhood in the new place has been read, so the question can go by their names."""
         return set(_hoods_in(new["path"])) <= {f.upper() for f in self._hoods(new["id"])}
 
+    def _unreadable(self, new):
+        """What hasn't been read there can't be for now (damaged, or stored online only)."""
+        left = set(_hoods_in(new["path"])) - {f.upper() for f in self._hoods(new["id"])}
+        return left <= {k.split("~", 1)[1].upper() for k in (*self.w._read_failed, *self.w.online_only) if k.startswith(f"{new['id']}~")}
+
     def _matches(self, old, there, kept):
-        """[(game folder, sure)] that may be where `old` is now, the best first."""
+        """[(game folder, sure)] that may be where `old` is now, the best first: sure ones, then by how many of the
+        neighbourhoods are there with the same save, then by how many are there at all (503)."""
         had = self._hoods(old["id"])
         last = max([kept["seen"].get(str(old["id"]), 0)] + [h["ingested_at"] or 0 for h in had.values()])
         beside = lambda new: (new["found"] or 0) < last - SIDE_BY_SIDE   # noqa: E731   (both were there for a while)
@@ -234,15 +244,15 @@ class MovedSaves:
             told = [f for f in same if self._tells(old["id"], f, found[f.upper()])]
             if told and len(same) == len(had):
                 bare = not self._any(OWNER_TABLES, new["id"]) and not self._made(new["id"])
-                out.append((new, bare and _drive_there(old["path"]) and not beside(new)))   # (405) two copies kept side by side: asked
+                out.append((new, bare and _drive_there(old["path"]) and not beside(new), len(told), len(both)))   # (405) two copies kept side by side: asked
                 continue
             if beside(new) and not told:
                 continue   # two games, not a move
             names = {f.upper(): h["name"] for f, h in mine.items()}
             if all(f.upper() in names for f in both) and not any(names[f.upper()] == had[f]["name"] for f in both):
                 continue   # other neighbourhoods that only share a folder name
-            out.append((new, False))
-        return sorted(out, key=lambda m: not m[1])
+            out.append((new, False, len(told), len(both)))
+        return [m[:2] for m in sorted(out, key=lambda m: m[1:], reverse=True)]
 
     def _tells(self, inst, folder, path):
         """A save time says something only when the game wrote it: an untouched Pleasantview has the time of the
@@ -280,16 +290,34 @@ class MovedSaves:
 
     def _add(self, c, src, dst, tables=VERSIONED_TABLES, how="REPLACE", since=None):
         for t in tables:
+            if t == "journal":   # (509) a note both places have, from a join undone since, comes once
+                c.execute("INSERT INTO journal (hood, subject, text, created, updated) SELECT ?, subject, text, created, updated FROM journal a WHERE hood=? AND NOT EXISTS "
+                          "(SELECT 1 FROM journal b WHERE b.hood=? AND b.subject=a.subject AND b.text IS a.text AND b.created IS a.created) ORDER BY id", (dst, src, dst))
+                continue
             cols = [r["name"] for r in c.execute(f"PRAGMA table_info({t})") if not (r["name"] == "id" and t in ("changes", "journal"))]
             c.execute(f"INSERT OR {how} INTO {t} ({', '.join(cols)}) SELECT {', '.join('?' if n == 'hood' else n for n in cols)} "
                       f"FROM {t} WHERE hood=?" + (" AND stamp>?" if since is not None else ""), (dst, src) + ((since,) if since is not None else ()))
+
+    @staticmethod
+    def _order(c, key):
+        """The rotation order the player arranged, first to last (Store.set_rotation_order), or []."""
+        rows = c.execute("SELECT key, value FROM notes WHERE hood=? AND field='rotation' AND key LIKE 'family:%'", (key,)).fetchall()
+        return [r["key"] for r in sorted(rows, key=lambda r: (int(r["value"]) if str(r["value"]).isdigit() else 10 ** 6, r["key"]))]
+
+    def _one_order(self, c, key, was, new):
+        """(508) Two arranged orders made one: the new place's, then the households only the old one had. Adding the numbers
+        household by household gave two the same."""
+        if new:
+            for n, k in enumerate(new + [k for k in was if k not in new], 1):
+                c.execute("INSERT OR REPLACE INTO notes VALUES (?,?,'rotation',?)", (key, k, str(n)))
 
     def _add_timeline(self, c, src, dst, since):
         """(404) The new place's Timeline since the save the old one stopped at. The next reading compares that same old
         save with today's, so it's told (`joined`) to leave out what these lines already say."""
         cols = [r["name"] for r in c.execute("PRAGMA table_info(changes)") if r["name"] not in ("id", "hood")]
-        n = c.execute(f"INSERT INTO changes (hood, {', '.join(cols)}) SELECT ?, {', '.join(cols)} FROM changes WHERE hood=? AND stamp>? "
-                      "AND source NOT IN ('past', 'template', 'copy') ORDER BY id", (dst, src, since)).rowcount
+        n = c.execute(f"INSERT INTO changes (hood, {', '.join(cols)}) SELECT ?, {', '.join(cols)} FROM changes a WHERE hood=? AND stamp>? "
+                      "AND source NOT IN ('past', 'template', 'copy') AND NOT EXISTS (SELECT 1 FROM changes b WHERE b.hood=? AND b.stamp=a.stamp AND b.subject IS a.subject "
+                      "AND b.field IS a.field AND b.old IS a.old AND b.new IS a.new) ORDER BY id", (dst, src, since, dst)).rowcount   # (509)
         if n > 0:
             c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (f"hood:{dst}:joined", json.dumps(since)))
 
@@ -326,7 +354,9 @@ class MovedSaves:
                 self._move(c, f"{n}~{f}", parked)
                 if f.upper() in names:   # what was typed and played in the new place since joins what was there
                     since = had[names[f.upper()]]["stamp"] or 0
-                    self._add(c, parked, key, ("notes", "goals"))   # (ratings, heirs and rotation numbers: the newer one; written notes are the journal's, all kept)
+                    was = self._order(c, key)
+                    self._add(c, parked, key, ("notes", "goals"))   # (ratings and heirs: the new place's, as nothing says when they were given; written notes are the journal's, all kept)
+                    self._one_order(c, key, was, self._order(c, parked))
                     self._add(c, parked, key, ("journal", "challenges", "pictures", "face_stages"), "IGNORE")
                     self._add(c, parked, key, SINCE_TABLES, "IGNORE", since=since)
                     self._add_timeline(c, parked, key, since)

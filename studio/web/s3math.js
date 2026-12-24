@@ -632,7 +632,10 @@
     // (8.58, item 136) The Sim's limbs start hanging down. Carried from there to straight up, a limb can go round by any side, and
     // which one was chance: arms held overhead rolled to and fro with the video's noise. So one going well past level is first turned
     // out and forwards a little, more the higher it goes, and carried on from there, as a person raises an arm.
-    const ways = has("l_upperarm") && has("r_upperarm") ? sub(T("r_upperarm"), T("l_upperarm")) : [1, 0, 0], rightward = unit([ways[0], ways[1], 0]), front = cross([0, 0, 1], rightward);
+    // (520) out and forwards by their own chest and hips, not the room: leaning far over, lying down or in a handstand too
+    const ways = has("l_upperarm") && has("r_upperarm") ? sub(T("r_upperarm"), T("l_upperarm")) : [1, 0, 0];
+    const chest = torso ? (opts.lean ? qmul(opts.lean, chestOf(P)) : chestOf(P)) : frameOf([0, 0, 1], ways);
+    const rightward = qrot(chest, [1, 0, 0]), front = qrot(chest, [0, 1, 0]);
     const wayRound = (sd, a, A, C, to) => {
       const was = unit(sub(C, A)), w = over(Math.acos(Math.max(-1, Math.min(1, dot(was, unit(to))))), 100 * deg, 150 * deg);
       if (!w) return;
@@ -944,6 +947,13 @@
         const q = rolls(lean, sd), most = Math.max(...q.flatMap(a => q.map(b => angleOfQ(qmul(conj(a), b))))) / deg;
         t(most < 20, `arms held up (leaning ${lean}) keep their roll: ${sd} turned ${most.toFixed(0)} degrees`);
       }
+      // (520) a cartwheel: the same pose tipped over sideways, the shoulder line passing upright. The arm turns with the body and no more
+      const tipped = a => { const c = Math.cos(a), s = Math.sin(a); return up(0.01, 0.004).map(([x, y, z, v]) => [c * x - s * y, s * x + c * y, z, v]); };
+      const against = a => { const w = world(fromPoints(man, bodyFrame(tipped(a), 0).pts, {feet: false}).sk), f = w[ix("spine2")].q;
+        return ["l_", "r_"].map(sd => qmul(conj(f), w[ix(sd + "upperarm")].q)); };
+      const level = against(0);
+      for (const a of [60, 80, 88, 92, 100, 130]) against(a * deg).forEach((x, k) => { const d = angleOfQ(qmul(conj(level[k]), x)) / deg;
+        t(d < 15, `a cartwheel at ${a} degrees: the ${k ? "right" : "left"} arm turned ${d.toFixed(0)} degrees against the chest`); });
     }
     const turned = bodyFrame(person({turn: 60 * deg}));
     t(near(wrap(turned.heading - fr.heading), 60 * deg, 1e-9), "turning round changes the heading");

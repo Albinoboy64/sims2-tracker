@@ -205,7 +205,7 @@
     if (b) b.onclick = async e => {
       e.stopPropagation();
       if (!await ask({title: "Clear deleted videos?", html: "<p>Every video and music video you've deleted goes for good. They can't be put back.</p>", ok: "Clear for good", danger: true})) return;
-      try { await api("/api/studio/clear", {what: "removedvideos"}); el.innerHTML = ""; toast("Cleared"); } catch (x) { toast(couldnt("clear them", x), true); }
+      try { await api("/api/studio/clear", {what: "removedvideos"}); el.innerHTML = ""; dispatchEvent(new Event("studio-removed-cleared")); toast("Cleared"); } catch (x) { toast(couldnt("clear them", x), true); }
     };
   };
   // (plan 264) why a picture couldn't be opened: a JPEG or PNG that won't open is damaged, not the wrong kind
@@ -354,7 +354,7 @@
     foldMore(d);
     if (!d.open) d.showModal();
     const page = at && d.querySelector(`[data-page="${at}"]`);
-    if (page) { page.querySelectorAll("details.more").forEach(x => { x.open = true; }); page.scrollIntoView({block: "start"}); }
+    if (page && at !== Studio.help[0].id) { page.querySelectorAll("details.more").forEach(x => { x.open = true; }); page.scrollIntoView({block: "start"}); }
     else d.querySelector("#sgQ").focus();
   };
   // a part's own Guide button (Scene's More menu, the Lot maker, Make for the game, Videos, Photo Sims): before the

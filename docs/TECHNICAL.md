@@ -1140,6 +1140,8 @@ Everything the tracker keeps is under `<game folder number>~<neighbourhood folde
 new path used to be a new, empty entry. `MovedSaves.look()` runs at the start of each scan. When an entry's folder is gone,
 it's looked for once (the usual places, then every drive unless its own drive is gone too), and each other entry with a neighbourhood folder of the same
 name is compared.
+- **Which place (503):** sure ones first, then the place with the most neighbourhoods holding the same save, then the most
+  there at all. Nothing is asked while the likeliest place is still being read. The question says how many of them it has.
 - **Sure:** every neighbourhood is there with the same save time; nothing typed, no version and nothing put aside in the
   new entry; one candidate; the old drive still there. A copy to another drive keeps the files' times but gives folders
   new ones, and `hood_stamp` can be a folder's time (two of six on the Legacy copy), so the newest package time is kept
@@ -1148,10 +1150,12 @@ name is compared.
   more than a day are never joined unasked, and only asked about when their saves are the same. A No is kept (`moved_saves`), and Settings can join them later.
 - **Joining** keeps the old entry's number and gives it the new path. What was typed and played in the new entry is
   added, its Timeline too: the next reading then leaves out what those lines already say (`hood:<key>:joined`, once). Written notes from
-  both are kept; a rating, heir or rotation number given in both is the newer place's. Backups and the put-aside record follow.
+  both are kept; a rating, heir or goal given in both is the new place's, whichever was given last (no time is kept with them), and
+  who's left out, the round and the neighbourhood's other settings are the old place's (504). Rotation numbers become one order: the
+  new place's first, then the households only the old one had numbered (508). Backups and the put-aside record follow.
 - **Undo** for 14 days, for the last move only: the old data is kept whole under `was~<id>~<folder>` and the new entry's
   under `moved~<id>~<folder>`. Anything played or typed since goes with the new entry. Refused if versions or put-aside
-  files have changed since. Each entry gets back its own label, custom content links and how far the notes typed in the game had
+  files have changed since. Joining again after Undo adds only the lines that aren't there yet (509). Each entry gets back its own label, custom content links and how far the notes typed in the game had
   been read; the new one keeps what was read since. The kept copies are left out of `Store.sessions()`.
 
 ## Finding Sims (`page/finding.js`, since 8.56)

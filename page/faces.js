@@ -460,7 +460,7 @@ function f3dSave(out, d, A, B) {
 function expectingTag(s) {
   if (!s?.expecting || s.dead) return "";
   const dad = s.expecting_by && simsByGuid().get(s.expecting_by);
-  return ` <span class="tag" title="${dad ? `By ${esc(fullName(dad))}. ` : ""}Read from your last save">Expecting ${esc(s.expecting)}</span>`;
+  return ` <span class="tag" title="${dad && fullName(dad).trim() ? `By ${esc(fullName(dad))}. ` : ""}Read from your last save">Expecting ${esc(s.expecting)}</span>`;
 }
 /* "a toddler", "an adult", "an elder" */
 function aAge(age) { const w = String(age).toLowerCase(); return (/^[aeiou]/.test(w) ? "an " : "a ") + w; }

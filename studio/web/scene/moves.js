@@ -829,7 +829,7 @@
   }
   // one of the player's own sounds sent to the tracker (plan 261: the video editor adds them too)
   async function keepSound(blob, name) {
-    if (blob.size > 2_900_000) throw new Error("it's bigger than about 3 MB, so it needs to be shorter");
+    if (blob.size > 2_900_000) throw Object.assign(new Error("it's bigger than about 3 MB, so it needs to be shorter"), {body: {final: true}});
     const data = await new Promise((ok, no) => { const rd = new FileReader(); rd.onload = () => ok(String(rd.result).split(",")[1] || ""); rd.onerror = () => no(new Error("the file couldn't be read")); rd.readAsDataURL(blob); });
     await api("/api/studio/mysound", {data, name});
     SND.own = null;
@@ -864,7 +864,7 @@
         body.querySelector("#scSndMic").onclick = e => mic(e.currentTarget);
       };
       const upload = async (blob, name) => {
-        try { await keepSound(blob, name); } catch (e) { return toast(couldnt("add that sound", e.message), true); }
+        try { await keepSound(blob, name); } catch (e) { return toast(couldnt("add that sound", e), true); }
         toast("Added"); tab("own");
       };
       // the microphone: up to 30 seconds, stopped by the same button

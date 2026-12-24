@@ -93,14 +93,16 @@
       try {
         simFinder(q("#short8")); simFinder(q("#long8"));
         eq(box.querySelectorAll("input[type=search]").length, 1, "one search box, above the long list");
-        const f = box.querySelector("input"), sel = q("#long8"), told = [];
+        const f = box.querySelector("input"), sel = q("#long8"), told = [], shut = sel.offsetHeight;
         sel.value = "g3"; sel.onchange = () => told.push(sel.value);
         const type = v => { f.value = v; f.dispatchEvent(new Event("input", {bubbles: true})); };
         type("goth person1");
         eq([...sel.options].map(o => o.value), ["g1", "g11", "g13", "g15", "g17", "g19"], "only the Sims with every word");
         ok(sel.size > 1, "shown as a list");
+        ok(Math.abs(sel.offsetHeight + parseFloat(getComputedStyle(sel).marginBottom) - shut) < 2, "525: what's below stays where it is");
         key("ArrowDown", f); key("Enter", f);
         eq([told.join(), sel.value, sel.options.length, sel.size, f.value], ["g11", "g11", 61, 0, ""], "the arrows and Enter choose, and the whole list is back");
+        sel.options[1].parentElement.label = "Goth household"; type("household"); eq([...sel.options].filter(o => !o.disabled).length, 0, "525: the word household isn't a name");
         type("nobody at all"); eq([...sel.options].filter(o => !o.disabled).length, 0, "no match");
         ok(/No Sim here matches/.test(sel.textContent), "said");
         let through = 0; const hear = e => { if (e.key === "Escape") through++; };
@@ -111,6 +113,16 @@
         eq(box.querySelectorAll("input[type=search]").length, 1, "a list filled again keeps its one box");
         type("person7"); eq([...sel.options].map(o => o.value), ["g7"], "and it looks in the new list");
       } finally { box.remove(); }
+    });
+
+    await check("524: the guide over Scene starts at its search box, and its keys aren't Scene's", async () => {
+      await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+      try {
+        Studio.guide(Studio.help[0].id); const g = q("#studioGuide");
+        eq([g.open, g.scrollTop, document.activeElement?.id], [true, 0, "sgQ"], "at the top, ready to search");
+        const e = new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}); q("#sgQ").dispatchEvent(e);
+        ok(!e.defaultPrevented, "Esc is left to the guide"); ok(sceneOpen(), "and Scene stays open");
+      } finally { q("#studioGuide")?.close(); await closeScene(); }
     });
 
     await check("plan 257: Scene's Add box lists Sims, pets or furniture on their own", async () => {
@@ -125,6 +137,9 @@
         ok(shown().length && shown().every(t => /^Furniture/.test(t)), "only furniture: " + shown());
         press8("#scDialog", /^Sims$/);
         ok(shown().length && !shown().some(t => /^Furniture|^Pets/.test(t)), "only Sims: " + shown());
+        const find = q("#scAddFind"); find.value = "bed"; find.oninput();
+        press8("#scAddNone", /^Look in everything$/); ok(shown().some(t => /^Furniture/.test(t)), "528: found under another button: " + shown());
+        find.value = ""; find.oninput();
         press8("#scDialog", /^Everything$/); eq(shown(), all, "and all of it again");
       } finally { S8().addKind = ""; q("#scDialog [data-sc-dlg-close]")?.click(); await closeScene(); }
     });
@@ -241,6 +256,7 @@
         q("#veMake").click(); await until(() => q("#veMkGo"), "the box"); q("#veMkGo").click();
         await until(() => q("#veMkStop"), "Stop");
         ok(StudioLeaving.unsaved().some(t => /video/i.test(t)), "plan 131: closing the window meanwhile names it");
+        q("#veDialog [data-ve-x]").click(); await until(() => /still being made\. Press Stop first/.test(q("#toast").textContent), "522: × says why it stays");
         q("#veMkStop").click();
         await until(() => q("#veMkGo"), "stopped");
         ok(/kept \(40%\)/.test(q("#veDialog").textContent) && !/Nothing was made/.test(q("#veDialog").textContent), "the part made is kept: " + q("#veMkBody").textContent);
@@ -282,7 +298,8 @@
         press8("#studioVideos", /^Open a video/);
         const b = await until(() => qa("#veDialog button").find(x => /^Clear them/.test(x.textContent)), "Clear them…");
         ok(/still kept: (4\.8|5)/.test(q("#veDialog").textContent), "how much: " + q("#veDialog").textContent);
-        b.click(); await until(() => asked.length === 2, "cleared");
+        let told = 0; addEventListener("studio-removed-cleared", () => told++, {once: true});
+        b.click(); await until(() => asked.length === 2, "cleared"); await until(() => told, "521: messages with Undo are told");
         eq(asked, ["Clear deleted videos?", "removedvideos"], "asked first, then only the deleted videos");
         await until(() => !/still kept/.test(q("#veDialog").textContent), "and the line goes");
       } finally { window.api = realApi; window.ask = realAsk; if (!q("#veDialog").hidden) key("Escape", q("#veDialog")); await StudioVideos.close(); await sleep(200); await closeScene(); }

@@ -1589,7 +1589,7 @@
         }
         if (e.target.closest("#scPhSave")) {
           if (ph.saving) return;
-          if (set.inert) { ph.thenShut = false; return; }   // (audit 20 Dec: a second click made a second photo Sim; none while a fit is made)
+          if (set.inert) { if (ph.thenShut) toast("Their face is still being worked out. Save once it's done, or press Close.", true, 0, {noDetails: true}); ph.thenShut = false; return; }   // (audit 20 Dec: a second click made a second photo Sim; none while a fit is made)
           ph.saving = true;
           try {
           if (PH.onlineUnkept?.()) { prog.textContent = "They're trying on something not installed. Keep it, or choose another, before saving."; return; }   // (Phase 4b, 2c)

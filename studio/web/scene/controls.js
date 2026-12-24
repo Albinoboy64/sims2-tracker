@@ -347,8 +347,10 @@
       if (t.id === "scStance" && t.value.startsWith("move:")) return cameraPose(si[0], t.value.slice(5), t);
       if (t.id === "scStance") {
         const i = si[0];
-        await change(["s" + i], async () => { const r = simRec(i); r.stance = t.value === "stand" ? "" : t.value; r.with = ""; r.seat = null; act(i).pending = null; await refresh(); });
-        return sideAndTop();
+        await change(["s" + i], async () => { const r = simRec(i), a = act(i), to = t.value === "stand" ? "" : t.value;
+          if (camPoseNow(a) && to === (r.stance || "") && !r.seat) { a.sk = M.skeleton(a.start); r.hands = ""; posed(a); }   // (528) out of a game pose, back to the way of standing it was laid over
+          r.stance = to; r.with = ""; r.seat = null; act(i).pending = null; await refresh(); });
+        draw(); return sideAndTop();
       }
       if (t.id === "scSeat" && t.value.startsWith("+add|")) return addAndSit(si[0], ...t.value.split("|").slice(1));
       if (t.id === "scSeat") {
@@ -627,7 +629,10 @@
           g.querySelectorAll(".sc-addrow").forEach(b => { const on = !q || b.dataset.find.includes(q) || g.querySelector("h4").textContent.toLowerCase().includes(q); b.parentElement.hidden = !on; if (on) n++; });
           g.hidden = !n || !!only && g.dataset.kind !== only; any ||= !g.hidden;
         });
-        box.querySelector("#scAddNone").hidden = any;
+        const none = box.querySelector("#scAddNone");
+        none.hidden = any;
+        none.innerHTML = `Nothing here matches.${only && q ? ` <button type="button" class="btn link small" id="scAddAll">Look in everything</button>` : ""}`;   // (528)
+        none.querySelector("#scAddAll")?.addEventListener("click", () => { S.addKind = ""; find.oninput(); find.focus(); });
       };
       box.querySelectorAll("[data-sc-kind]").forEach(b => b.onclick = () => { S.addKind = b.dataset.scKind; find.oninput(); box.querySelector("#scAddList").scrollTop = 0; });
       find.oninput();
@@ -693,7 +698,7 @@
           // (pictures: the scene as it is now is kept first, and anything the scene or its Undo names stays)
           let keep = [];
           if (what === "pictures") { await autosave(true); keep = [...new Set(JSON.stringify([S.scene, S.done, S.undone]).match(/[0-9a-f]{16}/g) || [])]; }
-          try { const r = await api("/api/studio/clear", {what, keep}); disk(r.usage); toast(r.gone ? "Cleared" : "Nothing to clear"); }
+          try { const r = await api("/api/studio/clear", {what, keep}); disk(r.usage); if (what === "removedvideos") dispatchEvent(new Event("studio-removed-cleared")); toast(r.gone ? "Cleared" : "Nothing to clear"); }
           catch (e) { b.disabled = false; toast(couldnt("clear them", e.message), true); }
         });
       };
@@ -768,6 +773,7 @@
   };
   // a key pressed with the focus outside Scene (on the page behind, or nowhere): handled as Scene's, never the page's
   const outside = e => {
+    if (e.target.closest?.("dialog:modal")) return;   // (524: the guide, or any box of the browser's own, over Scene: its keys are its own)
     if (!S.open || $("#studioScene")?.contains(e.target) || e.target.closest?.("#toast, #studioMaker, #studioLots, #studioVideos, #ask")) return;   // (Make for the game and the Lot maker, over Scene, have their own keys)
     if ($("#studioLots, #studioMaker")) return;   // (8.37: with the Lot maker open over Scene, a key with the keyboard nowhere is the Lot maker's; plan 276: and Make for the game's)
     e.stopPropagation();

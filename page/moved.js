@@ -12,7 +12,7 @@ function showMoved(m) {
   if (box.dataset.now === now) return;   // (the lists come every few seconds: a button being pressed stays put)
   box.dataset.now = now;
   box.innerHTML = `<span class="ic-slot" data-ic="info" aria-hidden="true"></span>` + (ask
-    ? `<span><b>Have your saves moved?</b> ${esc(ask.label)} was in ${esc(ask.from)}, which isn't there now, and the same neighbourhoods are in ${esc(ask.to)}. `
+    ? `<span><b>Have your saves moved?</b> ${esc(ask.label)} was in ${esc(ask.from)}, which isn't there now, and ${ask.here < ask.of ? `${ask.here} of its ${ask.of} neighbourhoods are` : "the same neighbourhoods are"} in ${esc(ask.to)}. `
       + `Carry on with the notes, history and backups the tracker has for them?</span>`
       + `<button class="btn small primary" type="button" data-moved="yes" data-old="${ask.old}" data-new="${ask.new}">Yes, they're the same</button>`
       + `<button class="btn small" type="button" data-moved="no" data-old="${ask.old}" data-new="${ask.new}">No, keep them apart</button>`
@@ -22,9 +22,9 @@ function showMoved(m) {
   drawIcons(box); box.hidden = false;
 }
 function movedRowHtml(i) {   // a game folder's row in Settings
-  const j = (MOVED?.joined || []).filter(x => x.old === i.id).at(-1), a = (MOVED?.apart || []).find(x => x.old === i.id);
+  const j = (MOVED?.joined || []).filter(x => x.old === i.id).at(-1), apart = (MOVED?.apart || []).filter(x => x.old === i.id);   // (510) every pair, not only the first
   return (j ? `<p class="hint">Followed from ${esc(j.from)} on ${esc(when(j.at))}. <button class="btn link small" type="button" data-moved="undo" data-id="${j.id}">Undo</button> (until ${esc(when(j.until))})</p>` : "")
-    + (a ? `<p class="hint">Kept apart from ${esc(a.to)}. <button class="btn link small" type="button" data-moved="yes" data-old="${a.old}" data-new="${a.new}">They're the same saves after all</button></p>` : "");
+    + apart.map(a => `<p class="hint">Kept apart from ${esc(a.to)}. <button class="btn link small" type="button" data-moved="yes" data-old="${a.old}" data-new="${a.new}">They're the same saves after all</button></p>`).join("");
 }
 document.addEventListener("click", async e => {
   const b = e.target.closest?.("[data-moved]");
