@@ -184,8 +184,9 @@ game folder menu if you want it.
 If your saves move (another drive, a new Documents folder, a new PC), the tracker looks
 for them. When every neighbourhood's save time matches, it carries on by itself with your
 notes, rotation, history and backups, and says so. When it can't be sure (you've played
-since, say, or the old drive is unplugged) it asks **Have your saves moved?** Either can be
-undone for two weeks in **Settings → Game folders & packs**.
+since, say, or the old drive is unplugged) it asks **Have your saves moved?** If you say yes, notes
+from both places are kept, and where you gave an answer in both (a rating, an heir, a goal, who's left
+out), the new folder's is kept. Either can be undone for two weeks in **Settings → Game folders & packs**.
 
 Saves that OneDrive keeps online only (a cloud icon in File Explorer) can't be
 read until they're on the PC. The tracker says so on the neighbourhood and on

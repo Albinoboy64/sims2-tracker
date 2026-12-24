@@ -220,7 +220,7 @@ def keep_backups(backups, keep=KEEP_DEFAULT):
     return out + list(weeks.values())[:4]
 
 
-def _trim_safety(data_dir, key):
+def _trim_safety(data_dir, key, spare=()):
     from hoodversions import recycle
     dest = folder_for(data_dir, key)
     if is_shared(dest):   # another neighbourhood's backups are in here too (before 7.15): never cleared out
@@ -228,6 +228,8 @@ def _trim_safety(data_dir, key):
     for kind in (is_kept, lambda n: "(before restoring)" in n):
         extra = [b for b in list_backups(data_dir, key, own_only=True) if kind(b["name"])][SAFETY_KEEP:]
         for b in extra:
+            if b["name"] in spare:
+                continue
             try:
                 recycle(os.path.join(dest, b["name"]))
             except Exception:  # noqa: BLE001 - tidying never stops a backup
@@ -242,13 +244,15 @@ def percent(done, total):
     return max(0, min(99, int(done * 100 / total)))
 
 
-def make_backup(hood_path, data_dir, key, hood_name, keep=KEEP_DEFAULT, check=None, progress=None, should_stop=None):
+def make_backup(hood_path, data_dir, key, hood_name, keep=KEEP_DEFAULT, check=None, progress=None, should_stop=None, spare=()):
     """Zip the neighbourhood folder. Returns the backup's file name. Raises ValueError with a
     friendly message if it can't be done (e.g. the game saved while copying).
 
     check(previous_zip_path) -> a reason, or None: asked before older backups are cleared out.
     If the new backup has lost something the one before it had (Sims, households), that one is
     kept, renamed with "(kept)", so a save that went wrong can't push out the last good copy.
+
+    spare: names of backups that aren't cleared out, whatever `keep` says.
 
     progress(bytes done, bytes in all) is called after each file is read into the zip (only read: the save's files
     are opened shared and never written)."""
@@ -317,7 +321,7 @@ def make_backup(hood_path, data_dir, key, hood_name, keep=KEEP_DEFAULT, check=No
     # Only the usual backups are cleared out; one made just before a restore stays until you delete it.
     usual = [b for b in list_backups(data_dir, key, own_only=True) if not is_safety(b["name"])]
     kept_names = {b["name"] for b in keep_backups(usual, keep)}
-    doomed = [b for b in usual if b["name"] not in kept_names and b["name"] != name]   # never the one just made
+    doomed = [b for b in usual if b["name"] not in kept_names and b["name"] != name and b["name"] not in spare]   # never the one just made
     if is_shared(dest):   # another neighbourhood's backups are in here too (before 7.15): never cleared out
         doomed = []
     if doomed and check and len(usual) > 1 and usual[0]["name"] == name and usual[1] in doomed:
@@ -346,7 +350,7 @@ def make_backup(hood_path, data_dir, key, hood_name, keep=KEEP_DEFAULT, check=No
                 os.remove(p)
             except OSError:
                 pass
-    _trim_safety(data_dir, key)
+    _trim_safety(data_dir, key, spare)
     return name
 
 

@@ -17,12 +17,13 @@ import threading
 import time
 
 import ccsources
+import challenges
 import discovery
 import modchanges
 import notices
 import safefile
 import savebackup
-from db import VERSIONED_TABLES, folder_label
+from db import Store, VERSIONED_TABLES, folder_label
 
 log = logging.getLogger("tracker")
 
@@ -179,7 +180,8 @@ class MovedSaves:
         ask, apart, waiting = None, [], set()
         for old, new, sure in pairs:
             q = {"old": old["id"], "new": new["id"], "label": old["label"], "from": old["path"], "to": new["path"],
-                 "here": len(set(_hoods_in(new["path"])) & {f.upper() for f in self._hoods(old["id"])}), "of": len(self._hoods(old["id"]))}
+                 "here": len(set(_hoods_in(new["path"])) & {f.upper() for f in self._hoods(old["id"])}), "of": len(self._hoods(old["id"])),
+                 "typed": self._any(OWNER_TABLES, new["id"])}
             if (old["id"], os.path.normcase(new["path"])) in no:
                 apart.append(q)
                 continue
@@ -334,6 +336,97 @@ class MovedSaves:
             for n, k in enumerate(new + [k for k in was if k not in new], 1):
                 c.execute("INSERT OR REPLACE INTO notes VALUES (?,?,'rotation',?)", (key, k, str(n)))
 
+    # ---------- (603) both places with an answer: the new one's is kept (the owner's choice, 24 Dec 2026)
+    @staticmethod
+    def _heirs(c, key):
+        return {r["key"] for r in c.execute("SELECT key FROM notes WHERE hood=? AND field='heir' AND value='Yes'", (key,))}
+
+    def _one_heir(self, c, key, parked, was, new):
+        """A generation the new place has an heir in loses the one marked in the old. Sims of one generation: the same step
+        from the founder, or, with no founder, a parent in common. Returns whether any went."""
+        if not new or not was - new:
+            return False
+        sims = {r["guid"]: {"tree": json.loads(r["data"]).get("tree") or {}} for r in c.execute("SELECT guid, data FROM sims WHERE hood IN (?,?) ORDER BY hood=?", (key, parked, parked))}
+        founder = c.execute("SELECT value FROM settings WHERE key=?", (f"hood:{key}:legacy_founder",)).fetchone()
+        step = {g: n for g, (_, n) in challenges.legacy_roles(sims, json.loads(founder["value"]), {}).items()} if founder else {}
+        parents = lambda g: set((sims.get(g) or {"tree": {}})["tree"].get("parents") or [])   # noqa: E731
+        gone = [g for g in was - new if any(step[g] == step[n] if g in step and n in step else parents(g) & parents(n) for n in new)]
+        c.executemany("DELETE FROM notes WHERE hood=? AND key=? AND field='heir'", [(key, g) for g in gone])
+        return bool(gone)
+
+    def _join_prefs(self, c, src, dst):
+        """Who's left out, the founder, turn days and the rest the player sets for a neighbourhood. Kept item by item where a setting
+        has several (a household's turn days, a round's start), so nothing only the old place had is lost."""
+        clash = False
+        for name in Store.HOOD_PREFS:
+            rows = [c.execute("SELECT value FROM settings WHERE key=?", (f"hood:{k}:{name}",)).fetchone() for k in (dst, src)]
+            if not rows[1]:
+                continue
+            new = json.loads(rows[1]["value"])
+            if rows[0]:
+                old = json.loads(rows[0]["value"])
+                if name == "round_breaks":
+                    new = sorted({*old, *new})
+                elif name == "round_skips":
+                    new = sorted({(v["fam"], v["at"]): v for v in old + new}.values(), key=lambda v: v["at"])[-500:]
+                elif name in ("turn_days_fam", "checklist"):
+                    clash |= any(old[k] != new[k] for k in old if k in new)
+                    new = {**old, **new}
+                else:
+                    clash |= old != new
+            c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (f"hood:{dst}:{name}", json.dumps(new)))
+        return clash
+
+    def _join_goals(self, c, src, dst):
+        """Challenges and goals. A Sim's goal with the same name in both is the new place's, and a household has one set of goals, not
+        two. Its running challenge is the new place's too; the old one's is finished, not lost."""
+        clash, now = False, time.time()
+        same = lambda i: ((i.get("opts") or {}).get("sim"), (i.get("label") or "").strip().casefold())   # noqa: E731
+        for r in c.execute("SELECT * FROM challenges WHERE hood=? ORDER BY created", (src,)).fetchall():
+            c.execute("INSERT OR REPLACE INTO challenges VALUES (?,?,?,?,?,?)", (dst, r["id"], r["fam_id"], r["created"], r["ended"], r["data"]))   # (the same one in both, after an Undo: the later copy)
+            if r["ended"] is not None:
+                continue
+            for o in c.execute("SELECT id, data FROM challenges WHERE hood=? AND fam_id=? AND ended IS NULL AND id<>?", (dst, r["fam_id"], r["id"])).fetchall():
+                try:
+                    mine, was = json.loads(c.execute("SELECT data FROM challenges WHERE hood=? AND id=?", (dst, r["id"])).fetchone()["data"]), json.loads(o["data"])
+                    named = {same(i): i for i in mine["items"] if i.get("kind") == "sim_goal"}
+                    twice = [i for i in was["items"] if i.get("kind") == "sim_goal" and same(i) in named]
+                    for i in twice:
+                        n, met = named[same(i)], (was.get("met") or {}).pop(i["id"], None)
+                        if n["opts"].get("rule") != i["opts"].get("rule"):
+                            clash = True
+                        elif met is not None:   # (the same goal: the day it came true first)
+                            mine.setdefault("met", {})[n["id"]] = min(met, (mine.get("met") or {}).get(n["id"]) or met)
+                    was["items"] = [i for i in was["items"] if i not in twice]
+                    holds = [x.get("preset") == challenges.GOALS for x in (was, mine)]
+                    if holds[1] and not holds[0]:   # a real challenge there, only goals here: they go into it
+                        stay, go, data = o["id"], r["id"], challenges.take_goals(was, mine)
+                    else:
+                        stay, go, data = r["id"], o["id"], challenges.take_goals(mine, was)
+                    left = None
+                    if not any(holds):
+                        clash = True
+                        moved = {i["id"] for i in was["items"] if i.get("kind") == "sim_goal"}
+                        left = challenges.validate({**was, "ended": now, "items": [i for i in was["items"] if i["id"] not in moved],
+                                                    "met": {k: v for k, v in (was.get("met") or {}).items() if k not in moved}})
+                except (ValueError, TypeError, KeyError, AttributeError) as e:   # (too many for one, or one that can't be read: both stay)
+                    log.warning("Two sets of goals for a household couldn't be made one: %r", e)
+                    continue
+                c.execute("UPDATE challenges SET data=? WHERE hood=? AND id=?", (json.dumps(data), dst, stay))
+                if left:
+                    c.execute("UPDATE challenges SET ended=?, data=? WHERE hood=? AND id=?", (now, json.dumps(left), dst, go))
+                else:
+                    c.execute("DELETE FROM challenges WHERE hood=? AND id=?", (dst, go))
+                if stay != r["id"]:
+                    break
+        return clash
+
+    def spared(self, key):
+        """(602) Backups of a neighbourhood that Undo of a join would give back: none is cleared out while it can be undone."""
+        inst, _, f = key.partition("~")
+        return {b for r in self._kept()["joined"] if str(r["old"]) == inst for had in (r["backups"], r.get("theirs") or {}) for x, names in had.items()
+                if x.upper() == f.upper() for b in names}
+
     def _add_timeline(self, c, src, dst, since):
         """(404) The new place's Timeline since the save the old one stopped at. The next reading compares that same old
         save with today's, so it's told (`joined`) to leave out what these lines already say."""
@@ -361,6 +454,7 @@ class MovedSaves:
         here = {k: os.path.basename(p) for k, p in _hoods_in(new["path"]).items()}
         kept = self._kept()
         rec["backups"] = {f: self._backup_names(f"{o}~{f}") for f in had}
+        rec["theirs"], rec["clash"] = {f: self._backup_names(f"{n}~{f}") for f in mine}, False
         rec["links"] = [self._links_of(o), self._links_of(n)]
         if old["label"] in (folder_label(old["path"]), folder_label(old["path"]) + " (a copy)"):   # (420) the old folder's name, not one the player gave it
             rec["called"] = folder_label(new["path"])
@@ -372,19 +466,25 @@ class MovedSaves:
             rec["new"] = dict(c.execute("SELECT * FROM instances WHERE id=?", (n,)).fetchone())
             for f in had:
                 self._copy(c, f"{o}~{f}", f"was~{rec['id']}~{f}")
+                c.execute("INSERT OR REPLACE INTO settings SELECT ?, value FROM settings WHERE key=?", (f"backup_stamp:was~{rec['id']}~{f}", f"backup_stamp:{o}~{f}"))
             for f in mine:
                 parked, key = f"moved~{rec['id']}~{f}", f"{o}~{names.get(f.upper(), f)}"
                 self._move(c, f"{n}~{f}", parked)
                 if f.upper() in names:   # what was typed and played in the new place since joins what was there
                     since = had[names[f.upper()]]["stamp"] or 0
-                    was = self._order(c, key)
-                    self._add(c, parked, key, ("notes", "goals"))   # (ratings and heirs: the new place's, as nothing says when they were given; written notes are the journal's, all kept)
+                    was, heirs = self._order(c, key), self._heirs(c, key)
+                    rec["clash"] |= bool(c.execute("SELECT 1 FROM notes a JOIN notes b ON b.hood=? AND b.key=a.key AND b.field=a.field AND b.value<>a.value "
+                                                   "WHERE a.hood=? AND a.field<>'rotation' LIMIT 1", (parked, key)).fetchone())
+                    self._add(c, parked, key, ("notes", "goals"))   # (ratings: the new place's, as nothing says when they were given; written notes are the journal's, all kept)
                     self._one_order(c, key, was, self._order(c, parked))
-                    self._add(c, parked, key, ("journal", "challenges", "pictures", "face_stages"), "IGNORE")
+                    for clash in (self._join_prefs(c, parked, key), self._one_heir(c, key, parked, heirs, self._heirs(c, parked)), self._join_goals(c, parked, key)):   # (603)
+                        rec["clash"] |= clash
+                    self._add(c, parked, key, ("journal", "pictures", "face_stages"), "IGNORE")
                     self._add(c, parked, key, SINCE_TABLES, "IGNORE", since=since)
                     self._add_timeline(c, parked, key, since)
                 else:
                     self._copy(c, parked, key)
+                c.execute("INSERT OR REPLACE INTO settings SELECT ?, value FROM settings WHERE key=?", (f"backup_stamp:{key}", f"backup_stamp:{parked}"))   # (602) that save has its backup already
             said = {r["key"]: r["value"] for r in c.execute("SELECT key, value FROM settings WHERE key IN (?,?,?,?)", [f"{k}:{i}" for k in GAME_NOTES for i in (o, n)])}
             rec["said"] = {k: [said.get(f"{k}:{o}"), said.get(f"{k}:{n}")] for k in GAME_NOTES}
             for f in had:   # (419) a folder whose name has other capitals now: one entry, under the name it has there
@@ -481,7 +581,7 @@ class MovedSaves:
     def state(self):
         """For the page: the question, the moves that can still be undone, and the pairs kept apart."""
         return {"ask": self.asking, "apart": self.apart,
-                "joined": [{**{k: r[k] for k in ("id", "at", "old", "label", "from", "to", "by_itself", "told")}, "until": r["at"] + KEEP_DAYS * 86400}
+                "joined": [{**{k: r[k] for k in ("id", "at", "old", "label", "from", "to", "by_itself", "told")}, "clash": r.get("clash", False), "until": r["at"] + KEEP_DAYS * 86400}
                            for r in self._kept()["joined"]]}
 
     def answer(self, action, body):

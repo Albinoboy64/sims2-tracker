@@ -12,6 +12,7 @@ from unittest import mock
 from helpers import TempCase, package  # first: it puts the tracker's folder on the path
 
 import ccsources
+import firststart
 import modchanges
 import movedsaves
 import savebackup
@@ -386,6 +387,89 @@ class Unsure(MovedBase):
         key = f"{self.old}~N011"
         self.assertEqual(sorted(n["text"] for n in self.store.journal(key)["00001001"]), ["wants to be a chef", "wants to be a mayor"])
         self.assertEqual(self.store.notes(key)["00001001"]["looks"], "pretty")
+
+    def test_where_both_have_an_answer_the_new_places_is_kept(self):
+        """603: two heirs in one generation, a goal twice, and the old place's left-out households winning."""
+        new = self.played_since()
+        o, n = f"{self.old}~N011", f"{new}~N011"
+        family = {"00001001": ("00001002", "00001003"), "00001003": ("00001004",)}   # (the founder's two children, and a grandchild)
+        with self.store.lock, self.store.conn as c:
+            for hood in (o, n):
+                for g in ("00001001", "00001002", "00001003", "00001004"):
+                    tree = {"parents": [p for p, kids in family.items() if g in kids], "children": list(family.get(g, ())), "spouses": [], "siblings": []}
+                    c.execute("INSERT OR REPLACE INTO sims (hood, guid, data, first_seen, last_seen) VALUES (?,?,?,1,1)", (hood, g, json.dumps({"tree": tree, "family_id": 5})))
+                c.execute("INSERT OR REPLACE INTO families (hood, fam_id, household, present, members) VALUES (?,5,1,1,'[]')", (hood,))
+        rule = lambda v: {"kind": "funds", "value": v}   # noqa: E731
+        for hood, heirs, goals, out in ((o, ("00001002", "00001004"), ("Save up", "Learn piano"), [7, 8]), (n, ("00001003",), ("save up ", "See the world"), [9])):
+            for g in heirs:
+                self.store.set_note(hood, g, "heir", "Yes")
+            for t in goals:
+                self.assertIsNone(self.store.set_goal(hood, "00001001", t, {"kind": "manual", "done": hood == n and t == "save up "}))
+            self.store.set_hood_pref(hood, "rotation_out", out)
+        self.store.set_hood_pref(o, "legacy_founder", "00001001")
+        self.store.set_hood_pref(o, "turn_days_fam", {"5": 3, "6": 4})
+        self.store.set_hood_pref(n, "turn_days_fam", {"5": 7})
+        self.store.set_hood_pref(o, "round_breaks", [100, 200])
+        self.store.set_hood_pref(n, "round_breaks", [300])
+        self.w.moved._sig = None
+        self.w.moved.look()
+        self.assertTrue(self.ask("/api/hoods")["moved"]["ask"]["typed"], "the question says whose answers are kept")
+        before = [json.dumps([self.store.notes(h), self.store.goals(h), {k: v for k, v in self.store.hood_prefs(h).items() if k in self.store.HOOD_PREFS}], sort_keys=True) for h in (o, n)]
+        got = self.ask("/api/movedsaves", {"action": "yes", "old": self.old, "new": new})
+        self.assertTrue(got["moved"]["joined"][0]["clash"], got)
+        self.assertEqual({g for g, v in self.store.notes(o).items() if v.get("heir")}, {"00001003", "00001004"}, "one heir a generation: the new place's, and the one only the old had")
+        self.assertEqual(sorted(g["title"] for g in self.store.goals(o)["00001001"]), ["Learn piano", "See the world", "save up "])
+        with self.store.lock:
+            self.assertEqual(self.store.conn.execute("SELECT COUNT(*) AS n FROM challenges WHERE hood=? AND ended IS NULL", (o,)).fetchone()["n"], 1, "one set of goals for the household")
+        prefs = self.store.hood_prefs(o)
+        self.assertEqual([prefs[k] for k in ("rotation_out", "legacy_founder", "turn_days_fam", "round_breaks")], [[9], "00001001", {"5": 7, "6": 4}, [100, 200, 300]])
+        self.assertTrue(self.ask("/api/movedsaves", {"action": "undo", "id": got["moved"]["joined"][0]["id"]}).get("ok"))
+        self.assertEqual([json.dumps([self.store.notes(h), self.store.goals(h), {k: v for k, v in self.store.hood_prefs(h).items() if k in self.store.HOOD_PREFS}], sort_keys=True)
+                          for h in (o, n)], before, "Undo gives each its own back")
+
+    def test_two_running_challenges_leave_the_new_places_running(self):
+        """603: the old one is finished, not lost, and its goals go with the household; a goals list goes into a challenge."""
+        import challenges
+        new = self.played_since()
+        o, n = f"{self.old}~N011", f"{new}~N011"
+        goal = challenges.sim_goal_item("abcdef01", "00001001", "Learn piano", {"kind": "manual"})
+        mine, was = (challenges.new_challenge(5, challenges.PRESET_KEYS[1], "00001001", t) for t in (200, 100))
+        was = challenges.validate(dict(was, items=was["items"] + [goal]))
+        holder = challenges.validate(dict(challenges.new_goals(6, 100), items=[goal]))
+        with self.store.lock, self.store.conn as c:
+            for hood, cid, fam, d in ((o, "aa", 5, was), (n, "bb", 5, mine), (o, "cc", 6, dict(was, fam=6)), (n, "dd", 6, holder)):
+                c.execute("INSERT INTO challenges VALUES (?,?,?,?,?,?)", (hood, cid, fam, 100, None, json.dumps(d)))
+        self.assertTrue(self.ask("/api/movedsaves", {"action": "yes", "old": self.old, "new": new}).get("ok"))
+        with self.store.lock:
+            rows = {r["id"]: (r["ended"] is None, sum(i["kind"] == "sim_goal" for i in json.loads(r["data"])["items"])) for r in self.store.conn.execute("SELECT * FROM challenges WHERE hood=?", (o,))}
+        self.assertEqual(rows, {"aa": (False, 0), "bb": (True, 1), "cc": (True, 1)})
+
+    def test_a_join_costs_no_backups(self):
+        """602: the new place's save had its backup, yet each neighbourhood got another, and three of the old place's went to the Recycle Bin."""
+        new = self.played_since()
+        o, n = f"{self.old}~N011", f"{new}~N011"
+        for k in range(4):
+            name = f"old {k}.zip"
+            self.backup(o, name)
+            os.utime(os.path.join(savebackup.folder_for(self.data, o), name), (time.time() - 3000 - k, time.time() - 3000 - k))
+        self.assertTrue(self.w.backup_hood(n)[0])
+        had, theirs = self.backups(self.old, "N011"), self.backups(new, "N011")
+        self.assertEqual((len(had), len(theirs)), (5, 1))
+        got = self.ask("/api/movedsaves", {"action": "yes", "old": self.old, "new": new})
+        self.w.scan_once()
+        self.assertNotIn(o, [k for k, *_ in firststart.due(self.w)], "that save has its backup")
+        with mock.patch("hoodversions.recycle", lambda p, warn=True: os.remove(p)):
+            for k in range(5):   # (played on: the usual tidying goes on round them)
+                self.save(self.b, "N011", [0x1001, 0x1002, 0x1003], time.time() - 50 + k)
+                self.w.scan_once()
+                with mock.patch.object(savebackup.time, "strftime", lambda *a, k=k, real=time.strftime: real(*a) + f" {k}"):
+                    self.assertTrue(self.w.backup_hood(o)[0])
+            now = self.backups(self.old, "N011")
+            self.assertLessEqual({*had, *theirs}, set(now))
+            self.assertTrue(self.ask("/api/movedsaves", {"action": "undo", "id": got["moved"]["joined"][0]["id"]}).get("ok"))
+            self.assertEqual(self.backups(self.old, "N011"), had, "Undo gives back every one")
+            self.assertLessEqual(set(theirs), set(self.backups(new, "N011")))
+        self.assertEqual(self.w.moved.spared(o), set(), "and nothing is held back after it")
 
     PHOTO = "a" * 24 + ".png"
 

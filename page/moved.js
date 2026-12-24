@@ -13,7 +13,7 @@ function showMoved(m) {
   box.dataset.now = now;
   box.innerHTML = `<span class="ic-slot" data-ic="info" aria-hidden="true"></span>` + (ask
     ? `<span><b>Have your saves moved?</b> ${esc(ask.label)} was in ${esc(ask.from)}, which isn't there now, and ${ask.here < ask.of ? `${ask.here} of its ${ask.of} neighbourhoods are` : "the same neighbourhoods are"} in ${esc(ask.to)}. `
-      + `Carry on with the notes, history and backups the tracker has for them?</span>`
+      + `Carry on with the notes, history and backups the tracker has for them?${ask.typed ? " Where you've given an answer in both, the new folder's is kept." : ""}</span>`
       + `<button class="btn small primary" type="button" data-moved="yes" data-old="${ask.old}" data-new="${ask.new}">Yes, they're the same</button>`
       + `<button class="btn small" type="button" data-moved="no" data-old="${ask.old}" data-new="${ask.new}">No, keep them apart</button>`
     : `<span><b>Your saves have moved,</b> so the tracker now follows them in ${esc(done.to)}. Your notes, rotation, history and backups came with them.</span>`
@@ -43,7 +43,8 @@ document.addEventListener("click", async e => {
     $("#movedNote").dataset.now = "";
     showMoved(got.moved);
     if (action === "seen") return;
-    toast({yes: "Joined: the tracker follows your saves in their new place", no: "Kept apart", undo: "Undone: the two folders are apart again"}[action]);
+    const joined = action === "yes" && (got.moved.joined || []).filter(x => x.old === num("old")).at(-1);
+    toast({yes: "Joined: the tracker follows your saves in their new place" + (joined?.clash ? ". Where the two folders disagreed, the new one's answers were kept" : ""), no: "Kept apart", undo: "Undone: the two folders are apart again"}[action]);
     const set = panel?.kind === "settings";
     await loadHoods(there || undefined);
     if (set) openPanel({kind: "settings", section: "setGames"});   // (421) loading them closes the panel

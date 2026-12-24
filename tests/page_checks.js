@@ -1904,6 +1904,9 @@
         eq([...box.querySelectorAll("button")].map(b => b.textContent).join("|"), "Undo|OK", "its buttons");
         showMoved({ask: {old: 1, new: 2, label: "<b>Game", from: "C:\\Old", to: "D:\\New"}, apart: [], joined: [j]});
         ok(box.textContent.includes("Have your saves moved? <b>Game was in C:\\Old, which isn't there now"), "the question first, its name as text");
+        ok(!/in both/.test(box.textContent), "nothing typed in the new folder: nothing to choose between"); box.dataset.now = "";
+        showMoved({ask: {old: 1, new: 2, label: "Game", from: "C:\\Old", to: "D:\\New", typed: true}, apart: [], joined: []});
+        ok(/Where you've given an answer in both, the new folder's is kept\./.test(box.textContent), "(603) whose answers are kept, before Yes");
         eq([...box.querySelectorAll("button")].map(b => b.textContent).join("|"), "Yes, they're the same|No, keep them apart", "the answers");
         showMoved({ask: null, apart: [{old: 1, new: 2, to: "D:\\New"}], joined: [{...j, told: true}]});
         ok(box.hidden, "nothing left to say");

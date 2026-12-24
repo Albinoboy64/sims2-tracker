@@ -696,7 +696,7 @@ class Watcher(threading.Thread):
             self.backup_progress[key] = 0
             made = savebackup.make_backup(path, self.data_dir, key, name, keep=keep, check=check,
                                           progress=lambda done, total: self.backup_progress.__setitem__(key, savebackup.percent(done, total)),
-                                          should_stop=self.game_started if auto else None)
+                                          should_stop=self.game_started if auto else None, spare=self.moved.spared(key))
             self.store.set_setting("backup_stamp:" + key, stamp)
             log.info("Neighbourhood backup made: %s", made)
             result = {"ok": True, "message": made, "at": time.time()}

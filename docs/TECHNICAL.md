@@ -1151,9 +1151,11 @@ name is compared.
 - **Joining** keeps the old entry's number and gives it the new path. What was typed and played in the new entry is
   added, its Timeline too: the next reading then leaves out what those lines already say (`hood:<key>:joined`, once). Written notes from
   both are kept with their photos (8.60 dropped them, also from the copies kept for Undo: 8.61's `_photos_back` puts right each join it made, once);
-  a rating given in both is the new place's, whichever was given last (no time is kept with them); an heir or a goal from each place stays, so there can be two; and
-  who's left out, the round and the neighbourhood's other settings are the old place's (504). Rotation numbers become one order: the
-  new place's first, then the households only the old one had numbered (508). Backups and the put-aside record follow.
+  where both have an answer the new place's is kept, whichever was given last (no time is kept with them; the owner's choice, 24 Dec 2026, 603, and the message says
+  so): a rating, the heir of a generation (`_one_heir`), a Sim's goal with the same name, a household's running challenge (`_join_goals`: the old one is finished, not
+  lost), and what's set for the neighbourhood, such as who's left out, the founder and turn days (`_join_prefs`; the times rounds began are added together). Rotation
+  numbers become one order: the new place's first, then the households only the old one had numbered (508). Backups and the put-aside record follow; none that was there
+  at the join is cleared out while it can be undone, and a save the new place had backed up isn't backed up again (`spared`, 602).
 - **Undo** for 14 days, for the last move only: the old data is kept whole under `was~<id>~<folder>` and the new entry's
   under `moved~<id>~<folder>`. Anything played or typed since goes with the new entry. Refused if versions or put-aside
   files have changed since. Joining again after Undo adds only the lines that aren't there yet (509). Each entry gets back its own label, custom content links and how far the notes typed in the game had

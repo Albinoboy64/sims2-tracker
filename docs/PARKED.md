@@ -11,6 +11,8 @@ Last checked: 23 December 2026, after 8.50.
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
 Everything before these went out in 8.60 (24 Dec 2026).
 
+- When two game folders are joined and you gave an answer in both (an heir, a goal, who's left out), the new folder's is kept, and the tracker says so. Before, you could get two heirs or the same goal twice.
+- Joining folders no longer makes backups it already has, or clears out older ones while the join can be undone.
 - Joining two game folders, and undoing it, keeps the photos on your written notes. 8.60 left them off; the ones it left off are put back.
 - Lot maker: the storeys and tools keep their places, and Things opens a list with pictures, groups and a search box, over the plan. Kinds of thing have their own colours on the plan.
 - Lot maker: choosing another lot size keeps what you've built if it fits. With stairs in hand, the plan shows where they come out upstairs.
