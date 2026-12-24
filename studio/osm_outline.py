@@ -48,6 +48,8 @@ _fetch_lock = threading.Lock()
 _last_fetch = [0.0]
 _memory_cache = {}           # the latest answers, newest last (at most MEMORY_KEPT)
 MEMORY_KEPT = 20
+ASK_AGAIN = 14 * 86400      # seconds an answer is used for before asking again: a building mapped since then shows up (plan 140)
+_asked_at = {}              # {an answer's key, or "place_" and a place's: when it was asked for}, for the ones in memory
 WHOLE_TIME = 120            # seconds for one answer in all
 
 
@@ -473,6 +475,31 @@ def _query(lat, lon, radius_m):
             f"out body;>;out skel qt;")
 
 
+def _still_new(when):
+    """Whether an answer asked for at `when` (time.time(), or None) can still be used without asking again."""
+    return when is not None and 0 <= time.time() - when < ASK_AGAIN
+
+
+def _kept(path, most):
+    """(the answer kept in a file while it's still new, when it was asked for, the answer kept however old), None for what there isn't."""
+    try:
+        if not path or os.path.getsize(path) > most:
+            return None, None, None
+        when = os.path.getmtime(path)
+        with open(path, "rb") as f:
+            data = f.read()
+    except OSError:
+        return None, None, None
+    return (data, when, data) if _still_new(when) else (None, None, data)
+
+
+def _keep(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".part", "wb") as f:
+        f.write(data)
+    os.replace(path + ".part", path)
+
+
 def _cache_key(lat, lon, radius_m):
     """Rounded to 4 decimal places (about 11 m), so a nudge of the map pin reuses the same answer."""
     return f"{lat:.4f}_{lon:.4f}_{int(radius_m)}"
@@ -503,6 +530,25 @@ def _open_search(request, timeout):
     return urllib.request.build_opener(_SearchHops).open(request, timeout=timeout)
 
 
+def _ask_search(text):
+    """Nominatim's answer to a place typed in (bytes)."""
+    url = SEARCH_URL + "?" + urllib.parse.urlencode({"q": text, "format": "jsonv2", "limit": 1})
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    try:
+        with _open_search(request, 30) as answer:
+            data = _read_within(answer, SEARCH_BYTES, 40)
+    except urllib.error.HTTPError as e:
+        raise ValueError(f"Couldn't find that place: OpenStreetMap's search said no (error {e.code}). Try again.") from None
+    except (urllib.error.URLError, OSError) as e:
+        log.info("OpenStreetMap's search didn't answer: %r", e)
+        raise ValueError("Couldn't find that place: OpenStreetMap's search didn't answer. Try again.") from None
+    finally:
+        _last_search[0] = time.monotonic()
+    if len(data) > SEARCH_BYTES:
+        raise ValueError("Couldn't find that place: the answer was too big. Try again.")
+    return data
+
+
 def find_place(text, cache_dir=None):
     """(lat, lon, label) for an address or postcode, or None when OpenStreetMap's search knows no such place.
     Problems give a ValueError with a plain message."""
@@ -512,30 +558,19 @@ def find_place(text, cache_dir=None):
     key = hashlib.sha256(text.lower().encode("utf-8")).hexdigest()[:24]
     path = os.path.join(cache_dir, f"place_{key}.json") if cache_dir else None
     with _search_lock:
-        if key in _search_cache:
+        if key in _search_cache and _still_new(_asked_at.get("place_" + key)):
             return _search_cache[key]
-        data = None
-        if path and os.path.isfile(path) and os.path.getsize(path) <= SEARCH_BYTES:
-            with open(path, "rb") as f:
-                data = f.read()
+        (data, when, old), asked = _kept(path, SEARCH_BYTES), False
         if data is None:
-            wait = _last_search[0] + SEARCH_GAP - time.monotonic()
+            when, wait = time.time(), _last_search[0] + SEARCH_GAP - time.monotonic()
             if wait > 0:
                 time.sleep(wait)
-            url = SEARCH_URL + "?" + urllib.parse.urlencode({"q": text, "format": "jsonv2", "limit": 1})
-            request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
             try:
-                with _open_search(request, 30) as answer:
-                    data = _read_within(answer, SEARCH_BYTES, 40)
-            except urllib.error.HTTPError as e:
-                raise ValueError(f"Couldn't find that place: OpenStreetMap's search said no (error {e.code}). Try again.") from None
-            except (urllib.error.URLError, OSError) as e:
-                log.info("OpenStreetMap's search didn't answer: %r", e)
-                raise ValueError("Couldn't find that place: OpenStreetMap's search didn't answer. Try again.") from None
-            finally:
-                _last_search[0] = time.monotonic()
-            if len(data) > SEARCH_BYTES:
-                raise ValueError("Couldn't find that place: the answer was too big. Try again.")
+                data, asked = _ask_search(text), True
+            except ValueError:
+                if old is None:
+                    raise
+                data, when = old, None   # (no answer today: the one kept before, and asked again next time)
         try:
             rows = json.loads(data.decode("utf-8"))
             if not isinstance(rows, list):
@@ -547,14 +582,13 @@ def find_place(text, cache_dir=None):
                 got = (lat, lon, str(r.get("display_name") or text)[:200])
         except (ValueError, KeyError, TypeError, UnicodeDecodeError):
             raise ValueError("Couldn't find that place: OpenStreetMap's search sent something unexpected. Try again.") from None
-        _search_cache[key] = got
+        _search_cache[key], _asked_at["place_" + key] = got, when
         while len(_search_cache) > MEMORY_KEPT:
-            _search_cache.pop(next(iter(_search_cache)))
-        if path:
-            os.makedirs(cache_dir, exist_ok=True)
-            with open(path + ".part", "wb") as f:
-                f.write(data)
-            os.replace(path + ".part", path)
+            gone = next(iter(_search_cache))
+            _search_cache.pop(gone)
+            _asked_at.pop("place_" + gone, None)
+        if path and asked:
+            _keep(path, data)
         return got
 
 
@@ -587,12 +621,36 @@ def _read_within(answer, limit, seconds, clock=time.monotonic):
     return b"".join(chunks)
 
 
-def _remember(key, data):
+def _remember(key, data, when):
     """Kept in memory, the oldest let go past MEMORY_KEPT (a long session of moving the pin grew without end)."""
     _memory_cache.pop(key, None)
-    _memory_cache[key] = data
+    _memory_cache[key], _asked_at[key] = data, when
     while len(_memory_cache) > MEMORY_KEPT:
-        _memory_cache.pop(next(iter(_memory_cache)))
+        gone = next(iter(_memory_cache))
+        _memory_cache.pop(gone)
+        _asked_at.pop(gone, None)
+
+
+def _ask_overpass(lat, lon, radius_m):
+    """Overpass's answer (bytes), checked to be usable map data."""
+    body = urllib.parse.urlencode({"data": _query(round(lat, 6), round(lon, 6), radius_m)}).encode("ascii")
+    request = urllib.request.Request(OVERPASS_URL, data=body, headers={"User-Agent": USER_AGENT})
+    try:
+        with _open(request, TIMEOUT) as answer:
+            data = _read_within(answer, MAX_BYTES, WHOLE_TIME)
+    except urllib.error.HTTPError as e:
+        if e.code in (429, 502, 503, 504):   # Overpass answers these when it's overloaded
+            raise ValueError("Couldn't get the map: OpenStreetMap's map service is busy. Try again in a minute.") from None
+        raise ValueError(f"Couldn't get the map: OpenStreetMap's map service said no (error {e.code}). Try again.") from None
+    except (urllib.error.URLError, OSError) as e:
+        log.info("OpenStreetMap's map service didn't answer: %r", e)
+        raise ValueError("Couldn't get the map: OpenStreetMap's map service didn't answer. Try again.") from None
+    finally:
+        _last_fetch[0] = time.monotonic()
+    if len(data) > MAX_BYTES:
+        raise ValueError("Couldn't get the map: the answer was too big. Try a smaller distance.")
+    outlines(data)   # checks it's usable map data before keeping it
+    return data
 
 
 def fetch_area(lat, lon, radius_m=60, cache_dir=None):
@@ -600,7 +658,8 @@ def fetch_area(lat, lon, radius_m=60, cache_dir=None):
     outlines(). Generic User-Agent naming the app only (no personal details), one request at a time, a
     timeout, results cached by rounded position, and Overpass's usage policy followed. Never called by tests.
 
-    Answers are kept in memory, and in cache_dir as well when one is given. Problems (no connection, Overpass busy,
+    Answers are kept in memory, and in cache_dir as well when one is given, and asked for again after ASK_AGAIN;
+    if the service doesn't answer then, the kept one is used. Problems (no connection, Overpass busy,
     an answer that isn't map data) give a ValueError with a plain message."""
     lat, lon = _check_centre((lat, lon))
     try:
@@ -610,38 +669,22 @@ def fetch_area(lat, lon, radius_m=60, cache_dir=None):
     key = _cache_key(lat, lon, radius_m)
     path = os.path.join(cache_dir, f"osm_{key}.json") if cache_dir else None
     with _fetch_lock:   # one request at a time, from every caller
-        if key in _memory_cache:
+        if key in _memory_cache and _still_new(_asked_at.get(key)):
             return _memory_cache[key]
-        if path and os.path.isfile(path) and os.path.getsize(path) <= MAX_BYTES:
-            with open(path, "rb") as f:
-                data = f.read()
-            _remember(key, data)
+        data, when, old = _kept(path, MAX_BYTES)
+        if data is not None:
+            _remember(key, data, when)
             return data
         wait = _last_fetch[0] + GAP - time.monotonic()
         if wait > 0:
             time.sleep(wait)
-        body = urllib.parse.urlencode({"data": _query(round(lat, 6), round(lon, 6), radius_m)}).encode("ascii")
-        request = urllib.request.Request(OVERPASS_URL, data=body, headers={"User-Agent": USER_AGENT})
         try:
-            with _open(request, TIMEOUT) as answer:
-                data = _read_within(answer, MAX_BYTES, WHOLE_TIME)
-        except urllib.error.HTTPError as e:
-            if e.code in (429, 502, 503, 504):   # Overpass answers these when it's overloaded
-                raise ValueError("Couldn't get the map: OpenStreetMap's map service is busy. Try again in a minute.") from None
-            raise ValueError(f"Couldn't get the map: OpenStreetMap's map service said no (error {e.code}). Try again.") from None
-        except (urllib.error.URLError, OSError) as e:
-            log.info("OpenStreetMap's map service didn't answer: %r", e)
-            raise ValueError("Couldn't get the map: OpenStreetMap's map service didn't answer. Try again.") from None
-        finally:
-            _last_fetch[0] = time.monotonic()
-        if len(data) > MAX_BYTES:
-            raise ValueError("Couldn't get the map: the answer was too big. Try a smaller distance.")
-        outlines(data)   # checks it's usable map data before keeping it
-        _remember(key, data)
+            data = _ask_overpass(lat, lon, radius_m)
+        except ValueError:
+            if old is None:
+                raise
+            return old   # (no answer today: the one kept before, and asked again next time)
+        _remember(key, data, time.time())
         if path:
-            os.makedirs(cache_dir, exist_ok=True)
-            part = path + ".part"
-            with open(part, "wb") as f:
-                f.write(data)
-            os.replace(part, path)
+            _keep(path, data)
         return data

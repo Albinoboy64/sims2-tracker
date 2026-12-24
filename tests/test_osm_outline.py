@@ -12,6 +12,7 @@ Tracker Classic)."""
 import os
 import time
 import unittest
+from unittest import mock
 
 import helpers  # noqa: F401  (puts the repo on the path)
 
@@ -320,6 +321,45 @@ class Fetching(unittest.TestCase):
             osm._open, osm.GAP = real[0], real[1]
             osm._memory_cache.clear()
             osm._memory_cache.update(real[2])
+
+    def test_a_kept_answer_is_asked_for_again_in_time(self):
+        """(plan 140) A building mapped after an area was first looked at never showed up: the kept answer was used for good."""
+        import io as _io
+        import tempfile
+        import urllib.error
+
+        class Answer(_io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+        area, asked, down = sample("detached_with_garage.json"), [], []
+        place = b'[{"lat": "52.1995", "lon": "0.10967", "display_name": "The Old Lodge"}]'
+
+        def opener(data):
+            def ask(request, timeout):
+                asked.append(request)
+                if down:
+                    raise urllib.error.URLError("no connection")
+                return Answer(data)
+            return ask
+        with tempfile.TemporaryDirectory() as d, mock.patch.multiple(osm, _open=opener(area), _open_search=opener(place), GAP=0, SEARCH_GAP=0,
+                                                                     _memory_cache={}, _search_cache={}, _asked_at={}):
+            for look, forget in ((lambda: osm.fetch_area(52.0, -1.0, 60, d), osm._memory_cache.clear), (lambda: osm.find_place("The Old Lodge", d), osm._search_cache.clear)):
+                asked.clear()
+                first = look()
+                forget()
+                self.assertEqual((look(), len(asked)), (first, 1), "a new answer is used again")
+                later = osm.time.time() + osm.ASK_AGAIN + 60
+                with mock.patch.object(osm.time, "time", lambda: later):
+                    down.append(1)
+                    self.assertEqual((look(), len(asked)), (first, 2), "an old one is asked for again, and used if there's no answer")
+                    self.assertEqual((look(), len(asked)), (first, 3), "and still asked for the next time")
+                    down.clear()
+                    self.assertEqual((look(), len(asked)), (first, 4))
+                    self.assertEqual((look(), len(asked)), (first, 4), "the new answer is used from then on")
+                forget()
 
     def test_an_address_found_by_openstreetmaps_search(self):
         """(8.37, item 35) An address or postcode becomes a position through Nominatim: the text only, the app's own
