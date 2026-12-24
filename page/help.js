@@ -264,6 +264,7 @@ const HELP = [
       <p>In <b>Settings → Look &amp; comfort</b>, under Reminders. One, for example, comes up when the game opens and someone is expecting or a couple lives together: it suggests rolling the pacifier in Create-a-Sim so new babies don't copy an older sibling's looks.</p>`},
     {id: "updates", t: "How do I update the tracker?", b: `
       <p>You don't need to look: the tracker checks its GitHub page each time it starts and once a day while it runs. When there's a new version, a window shows what's new; press <b>Update now</b> and it updates itself, keeping all your notes and history.</p>
+      <p>Something in a new version isn't right for you? <b>Settings → Updates → Go back to version…</b> opens the one you had before, with your notes and history as they are.</p>
       <p>Not now? <b>Update ready</b> stays in the top-right corner until you update. You can also check in <b>Settings → Updates</b>. If it couldn't reach GitHub, it tries again every 10 minutes. If an update can't finish, the window stays open with <b>Try again</b> and <b>Download from GitHub</b>; your tracker stays as it was.</p>`},
     {id: "data", t: "Where is my data kept?", b: `
       <p>In the tracker's <b>data</b> folder, next to Sims 2 Tracker.exe, with your neighbourhood backups and versions. <b>Settings → Your data</b> shows exactly where, and opens it.</p>

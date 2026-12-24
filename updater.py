@@ -287,6 +287,82 @@ class Updater:
                 pass
         shutil.rmtree(os.path.join(os.path.dirname(self.app_dir), "app.failed"), ignore_errors=True)
 
+    # ---------- the version before (stage 10, item 144) ----------
+    def previous(self):
+        """The version kept as app.previous, if it can be gone back to: a whole one, another version than this, that reads
+        the tracker's data as this one keeps it (db.SCHEMA_VERSION) on this copy's Python. None otherwise."""
+        if not self.portable:
+            return None
+        prev = os.path.join(os.path.dirname(self.app_dir), "app.previous")
+
+        def number(folder, name, pattern):
+            with open(os.path.join(folder, name), encoding="utf-8") as f:
+                m = re.search(pattern, f.read(), re.M)
+            return m.group(1) if m else None
+        try:
+            if not os.path.isfile(os.path.join(prev, "index.html")) or not os.path.isfile(os.path.join(prev, "updater.py")):
+                return None
+            version = number(prev, "server.py", r'^VERSION = "(\d+\.\d+(?:\.\d+)?)"')
+            keeps, reads = (number(d, "db.py", r"^SCHEMA_VERSION = (\d+)") for d in (self.app_dir, prev))
+            needs = number(prev, "updater.py", r"^OLDEST_PYTHON = (\(\d+, \d+\))")
+        except (OSError, UnicodeError):
+            return None
+        if not version or version_tuple(version) == version_tuple(self.version) or not keeps or not reads or int(reads) < int(keeps):
+            return None
+        if needs and tuple(int(x) for x in re.findall(r"\d+", needs)) > sys.version_info[:2]:
+            return None
+        return version
+
+    def go_back(self):
+        """Swap this version and the one before it (app and app.previous), so the one before starts next and this one is kept
+        in its place. (ok, message). The mark an update leaves is left too: the launcher then starts the other version by
+        itself, and puts this one back if it won't start. Cut short, app.new is what the launcher finishes with."""
+        with self._busy_lock:
+            if self.state.get("busy") or self.state.get("installed"):
+                return False, "An update is being installed. Try again when it's finished."
+            self.state["busy"] = True
+        try:
+            version = self.previous()
+            if not version:
+                return False, "There's no earlier version here to go back to."
+            root = os.path.dirname(self.app_dir)
+            new, prev = os.path.join(root, "app.new"), os.path.join(root, "app.previous")
+            shutil.rmtree(new, ignore_errors=True)
+            os.rename(prev, new)
+            mark = os.path.join(self.data_dir, PENDING)
+            try:
+                safefile.write_bytes(mark, version.encode("utf-8"))
+                os.rename(self.app_dir, prev)
+                try:
+                    os.rename(new, self.app_dir)
+                except OSError:
+                    os.rename(prev, self.app_dir)
+                    raise
+            except OSError:
+                try:
+                    os.remove(mark)
+                except OSError:
+                    pass
+                os.rename(new, prev)
+                raise
+            for keep in KEEP_FILES:   # (made on this PC, perhaps since that version was last used)
+                here, there = os.path.join(prev, keep), os.path.join(self.app_dir, keep)
+                try:
+                    if os.path.isfile(here) and not os.path.isfile(there):
+                        shutil.copy2(here, there)
+                except OSError as e:
+                    log.info("Couldn't bring %s along: %s", keep, e)
+            self.state.update(installed=version, available=False)
+            log.info("Changed from version %s to %s, kept from before.", self.version, version)
+            return True, f"Changed to version {version}."
+        except Exception as e:  # noqa: BLE001
+            log.exception("Couldn't change to the version before")
+            why = ("Windows wouldn't let the tracker move its files" if isinstance(e, OSError)
+                   else "something unexpected went wrong (the details are in the tracker's log)")
+            return False, f"Couldn't change versions: {why}, so nothing was changed. Try again."
+        finally:
+            self.state["busy"] = False
+
     def install(self, progress=None):
         """Download the latest release, check it, and swap the whole app folder for the new one.
         Returns (ok, message). The previous app folder is kept as app.previous; if the new version

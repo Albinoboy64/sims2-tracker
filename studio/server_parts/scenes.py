@@ -1139,10 +1139,13 @@ class Scenes:
         return {"ok": True, "pose": next(p for p in have if p["id"] == pid)}
 
     # (0.25) what Help's About Studio lists: each part of the Studio's data folder
-    USAGE_PARTS = (("scenes", "Saved scenes"), ("removed", "Deleted scenes kept for Undo"), ("autosave.json", "The scene kept as you left it"),
+    USAGE_PARTS = (("scenes", "Saved scenes"), ("removed", "Things you deleted, kept for Undo"), ("autosave.json", "The scene kept as you left it"),
                    ("pictures", "Pictures (backgrounds and kept pictures)"), ("sounds", "Your sounds"), ("videos", "Videos from links and copied movements"),
                    ("musicvideos", "Music videos (their song, movement and finished video)"),
-                   ("edits", "Videos from the video editor (their clips and finished video)"))
+                   ("edits", "Videos from the video editor (their clips and finished video)"),
+                   ("lotplans", "Lots from the Lot maker"), ("drafts", "Drafts in Make for the game"),
+                   ("games", "Made items: their record, and copies of undone ones"),
+                   ("models", "Models for photos and movement"), ("online", "Pictures from Find online"))
 
     def usage(self):
         """{"total": bytes, "parts": [[key, label, bytes], ...]} the Studio keeps in the data folder; anything else
@@ -1176,7 +1179,7 @@ class Scenes:
         return n
 
     def clear(self, what, keep=()):
-        """(0.25) Help's Clear buttons: "removed" (deleted scenes kept for Undo), "autosave", "pictures" (those nothing
+        """(0.25) Help's Clear buttons: "removed" (whatever was deleted in Studio and kept for Undo), "autosave", "pictures" (those nothing
         names any more), "videos" (fetched from links) or (plan 130) "removedvideos" (deleted videos and music videos alone). Only ever inside <data>/studio. How many files went."""
         if what not in ("removed", "autosave", "pictures", "videos", "removedvideos"):
             raise Bad("that isn't something Studio can clear")
@@ -1192,7 +1195,7 @@ class Scenes:
                 gone = self._prune_pictures(os.path.join(self.root, "pictures"), ids, spare=0, at_least=0, newer=3600)
             else:
                 folder = os.path.join(self.root, "removed" if what == "removedvideos" else what)
-                pat = r"[0-9a-f]{16}\.json" if what == "removed" else r"[0-9a-f]{16}\.(mp4|webm)"
+                pat = r"\w+\.json" if what == "removed" else r"[0-9a-f]{16}\.(mp4|webm)"
                 for sub in ("musicvideos", "edits"):   # (0.75: music videos moved aside; 1.07: videos deleted in the editor)
                     if what in ("removed", "removedvideos") and os.path.isdir(os.path.join(folder, sub)):
                         for f in os.listdir(os.path.join(folder, sub)):

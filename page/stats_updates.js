@@ -576,13 +576,15 @@ let dataBackTold = false, rollbackTold = false, updInstalling = false;
 let updPopped = false;
 function renderUpdBanner() {
   const chip = $("#updChip");
-  chip.hidden = !UPD?.available;
+  // (stage 10) a version you went back from isn't put in front of you again; Settings still offers it
+  const offer = !!UPD?.available && UPD.latest !== UPD.left;
+  chip.hidden = !offer;
   if (UPD?.available) chip.title = `Version ${UPD.latest} is ready (you have ${UPD.version}). Click to update`;
   const note = $("#updNote");
   if (!note.querySelector("[data-upd-seen]")) {   // the "didn't start" notice comes first
     // (7.64) a banner that's always shown above the table, never folded behind "N more notices", with the update
     // one click away; Later hides it until the tracker next starts
-    const show = !!UPD?.available && !updLater;
+    const show = offer && !updLater;
     note.hidden = !show;
     note.classList.toggle("upd-bar", show);
     note.innerHTML = show ? `<span class="ic-slot" data-ic="download" aria-hidden="true"></span><span><b>Version ${esc(UPD.latest)} of the tracker is ready.</b> You have ${esc(UPD.version)}.</span>`
@@ -591,7 +593,7 @@ function renderUpdBanner() {
       + `<button class="btn link small" type="button" data-upd-later title="Hide this until the tracker next starts">Later</button>` : "";
     drawIcons(note);
   }
-  if (UPD?.available && !updPopped && calm()) { updPopped = true; showUpdPopup(); }
+  if (offer && !updPopped && calm()) { updPopped = true; showUpdPopup(); }
 }
 let updLater = false;   // "Later" on the update banner: hidden until the tracker next starts (7.64)
 $("#updNote").addEventListener("click", e => {
@@ -629,11 +631,32 @@ function renderUpdBox() {
     + `<label class="switch" style="margin-top:6px"><input type="checkbox" data-upd-early ${UPD.early ? "checked" : ""}> Try new versions first</label>`
     + `<p class="hint" style="margin-top:2px">Each new version is tried out before it goes to everyone. A trial version may have faults nobody has found yet.</p>`
     + `<p class="hint">Updating only replaces the tracker's program files. Your notes, history and photos stay exactly as they are.</p>`
+    + (UPD.previous ? `<p style="margin:8px 0 0"><button class="btn small" data-upd="back">${updOlder() ? "Go back" : "Change"} to version ${esc(UPD.previous)}…</button> <span class="hint">${updOlder() ? "If something in this version isn't right for you." : "The version you went back from."}</span></p>` : "")
     // (audit of 8.47, item 58) an update can't replace the Python a copy came with
     + (UPD.old_python ? `<p class="hint" id="updPython">This copy came with an older Python (${esc(UPD.old_python)}), which updates don't replace. It still works. For the newest, download the tracker again, close this one, and move its data folder into the new copy.</p>` : "");
 }
+/* Whether the version kept beside this one is an earlier one (it's the later one once you've gone back). */
+const updOlder = () => { const [a, b] = [UPD.previous, UPD.version].map(v => String(v).split(".").map(Number)); return a[0] !== b[0] ? a[0] < b[0] : (a[1] || 0) < (b[1] || 0); };
+/* (stage 10) The version before this one, kept since the update: the two change places, and the tracker restarts. */
+async function updBack() {
+  const to = UPD.previous, older = updOlder(), title = `${older ? "Go back" : "Change"} to version ${to}?`;
+  if (!await ask({title, ok: `${older ? "Go back" : "Change"} to ${to}`,
+    html: `<p>The tracker closes and opens again as version ${esc(to)}. Your notes, history and backups stay as they are.</p>`
+      + `<p class="hint">Version ${esc(UPD.version)} is kept here, so you can change back in the same place${older ? ". You won't be reminded about it again until a newer one is out" : ""}.</p>`})) return;
+  let r;
+  try { r = await api("/api/update", {action: "back"}); } catch (e) { return toast(couldnt("change versions", e), true); }
+  if (!r.ok) return toast(r.message, !r.waiting, 8000);
+  updDone(`Changed to version ${esc(to)}`, r.restart);
+}
+/* The other version is in place and the tracker is closing: say so, and load the page again once it answers. */
+function updDone(title, restart) {
+  trackerClosed = true; closePanel(true);
+  replacePage(`<h2>${title}</h2><p>${restart ? "Sims 2 Tracker restarts by itself. This takes a few seconds." : "Close this window and open <b>Sims 2 Tracker</b> again."} Your notes and history are all still there.</p>`);
+  if (restart) waitForNewVersion(UPD.version);
+}
 async function updAction(what) {
   try {
+    if (what === "back") return updBack();
     if (what === "later") { renderUpdBanner(); return; }
     if (what === "pop") { showUpdPopup(); return; }
     if (what === "notes") { openPanel({kind: "settings"}); return; }
@@ -663,12 +686,7 @@ async function updAction(what) {
         return;
       }
       if (d.open) d.close();
-      trackerClosed = true; closePanel(true);
-      if (r.restart) {   // the launcher starts the new version by itself: reload once it answers
-        replacePage(`<h2>Updated to version ${esc(UPD.latest)}</h2><p>Sims 2 Tracker restarts by itself. This takes a few seconds. Your notes and history are all still there.</p>`);
-        waitForNewVersion(UPD.version);
-      } else
-        replacePage(`<h2>Updated to version ${esc(UPD.latest)}</h2><p>Close this window and open <b>Sims 2 Tracker</b> again to start the new version. Your notes and history are all still there.</p>`);
+      updDone(`Updated to version ${esc(UPD.latest)}`, r.restart);   // (the launcher starts the new version by itself, if it can)
     }
   } catch (e) { toast(couldnt(what === "check" ? "check for updates" : what === "page" || what === "repo" ? "open GitHub" : "update", e), true); }
 }

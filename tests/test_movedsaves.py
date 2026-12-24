@@ -617,6 +617,30 @@ class Unsure(MovedBase):
         new = self.played_since()
         self.assertEqual((self.ask("/api/hoods")["moved"]["ask"] or {}).get("new"), new)
 
+    def test_one_that_cant_be_read_there_doesnt_stop_the_question(self):
+        """627: with a neighbourhood damaged in the new place, or stored online only, nothing was ever asked."""
+        self.move()
+        self.save(self.b, "N011", [0x1001, 0x1002, 0x1003], time.time() - 60)
+        with open(os.path.join(self.b, "Neighborhoods", "N012", "N012_Neighborhood.package"), "wb") as f:
+            f.write(b"DBPF damaged")
+        new = self.found(self.b)
+        self.w.moved._sig = None
+        self.w.scan_once()
+        self.assertIn(f"{new}~N012", self.w._read_failed)
+        self.assertEqual((self.ask("/api/hoods")["moved"]["ask"] or {}).get("new"), new)
+
+    def test_nothing_is_asked_when_none_of_whats_read_is_theirs(self):
+        """627: a folder that can't be read is no sign by itself that it's the same neighbourhood."""
+        shutil.rmtree(self.a)
+        self.save(self.b, "N011", [0x7001, 0x7002], time.time() - 60)
+        os.makedirs(os.path.join(self.b, "Neighborhoods", "N012"))
+        with open(os.path.join(self.b, "Neighborhoods", "N012", "N012_Neighborhood.package"), "wb") as f:
+            f.write(b"DBPF damaged")
+        self.found(self.b)
+        self.w.moved._sig = None
+        self.w.scan_once()
+        self.assertIsNone(self.ask("/api/hoods")["moved"]["ask"])
+
     def test_a_note_edited_after_a_join_comes_once(self):
         """606: edited, undone and joined again, it was there twice."""
         new, key = self.played_since(), f"{self.old}~N011"

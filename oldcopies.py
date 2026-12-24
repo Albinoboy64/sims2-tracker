@@ -29,10 +29,16 @@ def _code_re(code):
     return re.compile(r"(^|/)" + re.escape(code) + r"_Neighborhood\.package$", re.I)
 
 
-def find_copies(root, code):
+class Stopped(Exception):
+    """The player pressed Stop while old copies were being looked for or read."""
+
+
+def find_copies(root, code, stop=lambda: False, looked=None):
     """Every copy of neighbourhood `code` (e.g. "E001") in a folder or zip: [{"kind": "folder"|"zip", "path",
-    "entry" (zip: the neighbourhood file's path inside it), "date", "label"}], oldest first."""
-    want, out = _code_re(code), []
+    "entry" (zip: the neighbourhood file's path inside it), "date", "label"}], oldest first. A whole drive can take
+    minutes: `stop()` is asked before each folder and zip (then Stopped), and `looked(folders, copies)` told about
+    three times a second."""
+    want, out, folders, told = _code_re(code), [], 0, time.monotonic()
 
     def from_zip(path):
         try:
@@ -53,12 +59,20 @@ def find_copies(root, code):
             if os.path.realpath(dp).count(os.sep) - base >= MAX_DEPTH:
                 dirs[:] = []
             dirs[:] = [d for d in dirs if d.lower() not in SKIP_DIRS]
+            folders += 1
+            if stop():
+                raise Stopped
+            if looked and time.monotonic() - told > 0.3:
+                told = time.monotonic()
+                looked(folders, len(out))
             for f in files:
                 full = os.path.join(dp, f)
                 if want.search(f):
                     out.append({"kind": "folder", "path": dp, "entry": f, "date": os.path.getmtime(full),
                                 "label": os.path.relpath(dp, root) if dp != root else os.path.basename(dp)})
                 elif f.lower().endswith(".zip"):
+                    if stop():
+                        raise Stopped
                     from_zip(full)
             if len(out) > MAX_COPIES:
                 break

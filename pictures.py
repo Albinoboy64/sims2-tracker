@@ -5,7 +5,7 @@ repeated all of them. Now each image is a file in data\pictures\, named by the S
 database keeps only that name. The same image is stored once however many versions of a neighbourhood use it,
 and a file never changes once written, so a daily copy of the database still finds its pictures.
 
-Nothing here deletes a picture: a file nobody refers to any more just stays (they're small)."""
+A picture no database names any more goes to the Recycle Bin after a month (upkeep.py, stage 10)."""
 import hashlib
 import os
 import re
@@ -19,6 +19,7 @@ NAME_RE = re.compile(r"[0-9a-f]{64}\.jpg")
 class PictureStore:
     def __init__(self, folder):
         self.folder = folder
+        self._put = set()    # names stored since the tracker started: never taken for one nothing uses
         self._made = set()   # sub-folders known to exist (skips a makedirs per picture)
         self._locks = [threading.Lock() for _ in range(64)]
 
@@ -37,7 +38,17 @@ class PictureStore:
         # rename, or one read the file back while the other was replacing it (seen in 7.33's testing).
         with self._locks[int(name[:2], 16) % len(self._locks)]:
             self._write(path, name, data)
+            self._put.add(name)
         return name
+
+    def take(self, name, dest):
+        """Move a picture nothing names any more to `dest`. False if it was stored again since the tracker started."""
+        path = self.path(name)
+        with self._locks[int(name[:2], 16) % len(self._locks)]:
+            if name in self._put:
+                return False
+            os.rename(path, dest)
+        return True
 
     def _write(self, path, name, data):
         if not self._matches(path, name):

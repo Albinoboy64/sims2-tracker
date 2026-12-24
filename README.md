@@ -413,7 +413,8 @@ sent anywhere.
   neighbourhood as it first saw it), so the Timeline gets real dates, the Stats charts
   get earlier points and the map's time slider earlier steps. Copies are only
   read, never changed; reading again replaces what was read before, and **Take
-  this history out** removes it.
+  this history out** removes it. A whole drive can take minutes: it says how many
+  folders it has looked in, and **Stop** ends it with nothing changed.
 - **Album pictures** appear in the Timeline and each household's own on the day
   they were taken, each day's as one row of small pictures you can scroll sideways
   (click one to see it bigger), so the rest of the day stays near the top.
@@ -1063,9 +1064,13 @@ each version and backup is kept.
   game closed), and clears away any half-made copies of its own files. Since
   7.01 that includes its records of which version is where, so a version stored
   or swapped when the PC stopped is listed in the right place with its history.
-  **What's using space** lists backups, versions, the tracker's
-  own data and more, with tidy-up buttons for older kept backups and backups of
-  neighbourhoods that are gone (to the Recycle Bin).
+  **What's using space** (the Storage tab) lists every part of the tracker's data
+  folder, the tracker itself and the version before it, with what clears each. It
+  has buttons for older kept backups, backups of neighbourhoods that are gone,
+  things you deleted in Studio and copies of made items you undid. Everything
+  cleared goes to the Recycle Bin. Once a week, with the game closed, the tracker
+  clears the last two by itself once they've been there 30 days, and photos and
+  portraits that neither its data nor any daily copy of it has used for as long.
 
   Each neighbourhood has its own backup folder. Before 7.15, two neighbourhood
   folders whose names differed only in letters other than plain A to Z, digits,
@@ -1673,6 +1678,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 - **"The previous version was put back":** an update didn't start properly, so
   the tracker went back to the version before. Nothing is lost; you can try the
   update again later.
+- **An update works, but something in it isn't right for you:** **Settings →
+  Updates → Go back to version …** opens the version you had before. Your notes
+  and history stay, and you can change back in the same place. It's there when the
+  tracker still has that version and it can read your data as it's kept now.
 - **A neighbourhood is missing:** open it in the game and save once.
 - **A neighbourhood button is greyed out:** it isn't in your game's save folder
   right now, so the tracker shows what it remembers.

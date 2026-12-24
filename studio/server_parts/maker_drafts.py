@@ -63,21 +63,59 @@ class MakerDrafts:
         _draft_strings(d)
         return {k: d[k] for k in DRAFT_KEYS if k in d}
 
+    # (plan 312) What the list shows of each draft, kept beside them with its file's size and time: a draft holds its
+    # pictures (up to 16 MB), and each was read whole for its name. One whose file has changed since is read again.
+    @property
+    def _known_path(self):
+        return os.path.join(self.root, "drafts-list.json")
+
+    @staticmethod
+    def _row(did, d, saved):
+        return {"id": did, "kind": d["kind"], "only": d.get("only") or "", "name": d.get("name") or "",
+                "title": d.get("title") or "", "saved": saved}
+
+    @staticmethod
+    def _stamp(path):
+        s = os.stat(path)
+        return [s.st_size, s.st_mtime_ns]
+
+    def _known(self):
+        try:
+            got = Scenes._read(self._known_path)
+        except Bad:
+            return {}
+        return {k: v for k, v in (got.items() if isinstance(got, dict) else ())
+                if isinstance(v, dict) and isinstance(v.get("row"), dict) and v["row"].get("id") == k}
+
+    def _note(self, known):
+        try:
+            safefile.write_json(self._known_path, known, ensure_ascii=False, separators=(",", ":"))
+        except OSError:
+            pass   # (only a quicker way to the same list)
+
     def list(self):
         out = []
         if not os.path.isdir(self.dir):
             return out
+        known, now = self._known(), {}
         for fn in os.listdir(self.dir):
             if not re.fullmatch(r"[0-9a-f]{16}\.json", fn):
                 continue
             path = os.path.join(self.dir, fn)
             try:
-                doc = Scenes._read(path, MAX_DRAFT * 2) or {}
-                d = self.check(doc.get("draft"))
-                out.append({"id": fn[:16], "kind": d["kind"], "only": d.get("only") or "", "name": d.get("name") or "",
-                            "title": d.get("title") or "", "saved": _num(doc.get("saved", os.path.getmtime(path)), 0, 1e11)})
+                stamp, had = self._stamp(path), known.get(fn[:16])
+                if had and had.get("file") == stamp:
+                    row = had["row"]
+                else:
+                    doc = Scenes._read(path, MAX_DRAFT * 2) or {}
+                    row = self._row(fn[:16], self.check(doc.get("draft")), _num(doc.get("saved", os.path.getmtime(path)), 0, 1e11))
+                now[fn[:16]] = {"file": stamp, "row": row}
+                out.append(row)
             except (Bad, OSError, OverflowError, TypeError, ValueError) as e:   # (one damaged file is listed as such)
                 out.append({"id": fn[:16], "name": "", "error": f"Couldn't read this draft: {e if isinstance(e, Bad) else 'its file may be damaged'}."})
+        if now != known:
+            with _lock:
+                self._note(now)
         out.sort(key=lambda r: -r.get("saved", 0))
         return out
 
@@ -99,6 +137,10 @@ class MakerDrafts:
                 did = secrets.token_hex(8)
             now = time.time()
             safefile.write_json(self._path(did), {"saved": now, "draft": d}, ensure_ascii=False, separators=(",", ":"))
+            try:
+                self._note({**self._known(), did: {"file": self._stamp(self._path(did)), "row": self._row(did, d, now)}})
+            except OSError:
+                pass
         return {"id": did, "saved": now}
 
     def forget(self, did):

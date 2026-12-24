@@ -690,7 +690,7 @@
         el.querySelectorAll("[data-sc-clear]").forEach(b => b.onclick = async () => {
           const what = b.dataset.scClear;
           // (8.37, item 51: none of these can be undone, so each asks first, saying what goes for good)
-          const Q = {removed: ["Clear what you removed?", "Removed scenes, poses, Sims and music videos go for good. They can't be put back."],
+          const Q = {removed: ["Clear what you removed?", "Removed scenes, lots, drafts and videos go for good. They can't be put back."],
                      pictures: ["Clear unused pictures?", "Pictures no scene, Undo or kept picture uses go for good. They can't be put back."],
                      videos: ["Clear downloaded videos?", "Videos fetched for copying dances go for good. Copied moves stay. They can't be put back."]}[what];
           if (Q && !await ask({title: Q[0], html: `<p>${Q[1]}</p>`, ok: "Clear for good", danger: true})) return;

@@ -261,15 +261,32 @@ function verHowHtml(h) {
     <dt>Nothing is lost</dt><dd>Making a backup or a version never changes or deletes anything. A version is only deleted if you choose Delete and type its name.</dd></dl></details>`;
 }
 /* Where everything is kept on this PC, with buttons to look. */
-/* What's using space in the tracker's data folder, with tidy-ups that only ever use the Recycle Bin. */
+/* What's using space in the tracker's data folder (every part of it: stage 10), with tidy-ups that only ever use the
+   Recycle Bin. A row's last part, when it has one, is its clear button: [what, its words]. */
 function spaceHtml(sp) {
   const rows = [["", "Backups", sp.backups, [sp.kept && `${vSize(sp.kept)} kept because something went missing`, sp.safety && `${vSize(sp.safety)} made before a restore`].filter(Boolean).join(", ")],
-    ["", "Versions", sp.versions, ""], ["", "Your notes, history and pictures", sp.db, sp.daily ? `plus ${vSize(sp.daily)} of daily data copies` : ""],
-    ["", "The tracker window's browser files", sp.window, ""], ["", "Faces and Babies index", sp.f3d, ""]];
+    ["", "Versions", sp.versions, ""],
+    ["", "Your notes and history", sp.db, sp.damaged ? `plus ${vSize(sp.damaged)} of damaged copies, kept for a look` : ""],
+    ["", "Daily copies of them", sp.daily, "How many are kept is in Settings"],
+    ["", "Photos and portraits", sp.pictures, "Any that nothing uses go to the Recycle Bin after 30 days"],
+    ["", "Studio's scenes, videos and lots", sp.studio, "Clear videos and pictures in Studio, under Keys and help"],
+    ["", "Studio's models", sp.models, "Fetched again if they're needed"],
+    ["", "Things you deleted in Studio", sp.removed, "Go to the Recycle Bin after 30 days", ["removed", "Clear"]],
+    ["", "Copies of made items you undid", sp.undone, "Go to the Recycle Bin after 30 days", ["undone", "Clear"]],
+    ["", "Custom content set aside", sp.aside, "Empty it in the Downloads check"],
+    ["", "Custom content archive and backups", sp.archive, "Delete them in the Downloads check"],
+    ["", "Game mods", sp.mods, "TS2 Extender's downloads, and what it replaced"],
+    ["", "The tracker window's browser files", sp.window, ""],
+    ["", "Indexes of your game", sp.working, "Made again when they're needed"],
+    ["", "Logs", sp.logs, ""], ["", "Everything else", sp.other, ""],
+    ["", "The tracker itself", sp.program, ""],
+    ["", "The version before this one", sp.previous, "Kept so you can go back to it, in Settings"]];
   const tidy = [sp.kept_extra > 0 && `<button class="btn small" data-ver-tidy="kept" data-size="${Number(sp.kept_extra)}">Clear older kept backups (${vSize(sp.kept_extra)})</button>`,
     sp.orphans > 0 && `<button class="btn small" data-ver-tidy="orphans" data-size="${Number(sp.orphans)}">Clear backups of neighbourhoods that are gone (${vSize(sp.orphans)})</button>`].filter(Boolean);
-  return `<div class="space-list"><h4>What's using space</h4>${rows.filter(r => r[2]).map(([, t, n, note]) =>
-      `<div class="row"><span>${t}${note ? `<small>${esc(note)}</small>` : ""}</span><b>${vSize(n)}</b></div>`).join("")}`
+  return `<div class="space-list"><h4>What's using space</h4>${rows.filter(r => r[2]).map(([, t, n, note, clear]) =>
+      `<div class="row"><span>${t}${note ? `<small>${esc(note)}</small>` : ""}</span>`
+      + (clear ? `<button class="btn small" data-ver-tidy="${clear[0]}" data-size="${Number(n)}" aria-label="Clear ${esc(t.toLowerCase())}">${clear[1]}…</button>` : "")
+      + `<b>${vSize(n)}</b></div>`).join("")}`
     + (sp.free != null ? `<div class="row"><span>Free on this drive</span><b>${vSize(sp.free)}</b></div>` : "")
     + (tidy.length ? `<div class="tidy">${tidy.join("")}</div><p class="hint">Tidying moves files to the Recycle Bin, so you can get them back.</p>` : "") + `</div>`;
 }
@@ -580,12 +597,18 @@ $("#dBody").addEventListener("click", async e => {
   if (btn && !btn.disabled) return verAction(btn);
   const td = e.target.closest("[data-ver-tidy]");
   if (td) {
-    const kept = td.dataset.verTidy === "kept";
-    const ok = await ask({title: kept ? "Clear older kept backups" : "Clear backups of neighbourhoods that are gone", ok: "Move to the Recycle Bin",
-      html: kept ? `<p>For each neighbourhood, the newest backup kept because something went missing stays. Older ones (${vSize(+td.dataset.size)}) go to the Recycle Bin.</p>`
-                 : `<p>These backups belong to neighbourhoods the tracker no longer has (${vSize(+td.dataset.size)}). They go to the Recycle Bin.</p>`});
-    if (!ok) return;
-    try { const res = await api("/api/versions", {action: "tidy", what: td.dataset.verTidy}); toast(`${res.moved} backup${res.moved === 1 ? "" : "s"} moved to the Recycle Bin`); renderVersionsBody(); }
+    const size = vSize(+td.dataset.size), what = td.dataset.verTidy;
+    const [title, text, one] = {
+      kept: ["Clear older kept backups", `For each neighbourhood, the newest backup kept because something went missing stays. Older ones (${size}) go to the Recycle Bin.`, "backup"],
+      orphans: ["Clear backups of neighbourhoods that are gone", `These backups belong to neighbourhoods the tracker no longer has (${size}). They go to the Recycle Bin.`, "backup"],
+      removed: ["Clear what you deleted in Studio", `Scenes, lots, drafts and videos you deleted in Studio (${size}) go to the Recycle Bin. Undo in Studio can't bring them back after that.`, "thing"],
+      undone: ["Clear copies of made items you undid", `The kept copies of made items you took out of the game (${size}) go to the Recycle Bin. Put it back, in Tracker's changes, won't work for them after that.`, "copy"]}[what];
+    if (!await ask({title, ok: "Move to the Recycle Bin", html: `<p>${text}</p>`})) return;
+    try {
+      const res = await api("/api/versions", {action: "tidy", what});
+      if (what === "removed") dispatchEvent(new Event("studio-removed-cleared"));
+      toast(res.error || `${res.moved} ${res.moved === 1 ? one : one === "copy" ? "copies" : one + "s"} moved to the Recycle Bin`, !!res.error); renderVersionsBody();
+    }
     catch (err) { toast(couldnt("tidy up", err), true); }
     return;
   }

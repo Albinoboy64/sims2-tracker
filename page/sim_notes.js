@@ -306,12 +306,22 @@ async function oldCopies() {
   let stopped = false;
   d.addEventListener("close", () => { stopped = true; }, {once: true});
   const own = $("#copiesFolder"), still = () => !stopped && d.open && own.isConnected;
+  // (plan 148) a whole drive can take minutes: Stop, beside the bar for as long as it looks and reads
+  const hood = current, prog = $("#copiesProg");
+  prog.innerHTML = `<div class="copies-bar"></div><button class="btn small" type="button" hidden>Stop</button>`;
+  const [bar, halt] = prog.children;
+  halt.onclick = async () => {
+    halt.disabled = true; halt.textContent = "Stopping…";
+    try { await api("/api/oldcopies", {hood, action: "stop"}); } catch (e) { halt.disabled = false; halt.textContent = "Stop"; toast(couldnt("stop it", e), true); }
+  };
+  const busy = () => { d.querySelectorAll(".ask-btns button[type=button], #copiesBk").forEach(b => b.disabled = true); halt.hidden = false; };
   const run = async (action, ids) => {
-    d.querySelectorAll(".ask-btns button, #copiesBk").forEach(b => b.disabled = true);
+    busy();
     try {
-      const r = await withProgress("copies:" + current, $("#copiesProg"), ids ? "Reading the backups" : "Waiting for you to choose",
-                                   api("/api/oldcopies", {hood: current, action, ...(ids ? {ids} : {})}));
-      if (r.cancelled) return still() ? oldCopies() : undefined;
+      const r = await withProgress("copies:" + hood, bar, ids ? "Reading the backups" : "Waiting for you to choose",
+                                   api("/api/oldcopies", {hood, action, ...(ids ? {ids} : {})}));
+      if (r.stopped) toast("Stopped. Nothing was changed.");
+      if (r.cancelled || r.stopped) return still() ? oldCopies() : undefined;
       if (still()) d.close();
       if (r.message) return toast(couldnt("read the old saves", r.message), true);
       toast(`${r.copies} old save${r.copies === 1 ? "" : "s"} read (${fmt(r.from)} to ${fmt(r.to)}): ${r.added.toLocaleString()} changes added to the Timeline`);
@@ -334,7 +344,12 @@ async function oldCopies() {
     catch (e) { toast(couldnt("take the history out", e), true); }
   });
   d.showModal();
-  $("#copiesFolder").focus();
+  if (st.running) {   // (this window was closed while it looked, and opened again)
+    busy();
+    withProgress("copies:" + hood, bar, "Looking for copies of this neighbourhood", (async () => {
+      while (still() && (await api("/api/oldcopies", {hood, action: "status"})).running) await new Promise(r => setTimeout(r, 800));
+    })()).catch(() => {}).finally(() => { if (still()) oldCopies(); });
+  } else $("#copiesFolder").focus();
 }
 document.addEventListener("click", e => { if (e.target.closest("[data-old-copies]")) oldCopies(); });
 

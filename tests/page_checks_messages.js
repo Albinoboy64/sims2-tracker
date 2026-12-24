@@ -179,6 +179,69 @@ window.messageChecks = async ({check, ok, eq, until, q, closeAll}) => {
       ok(q(".set-page[data-page=games]").getClientRects().length > 0, "Settings opened on another page");
     } finally { p.style.maxHeight = ""; await closeAll(); }
   });
+  await check("stage 10: what's using space lists every part, each with what clears it", async () => {
+    const box = document.createElement("div");
+    box.innerHTML = spaceHtml({backups: 6e9, kept: 0, kept_extra: 0, safety: 0, orphans: 0, versions: 0, db: 2e7, daily: 1e8, pictures: 4.5e7, studio: 3e7, models: 1e8,
+      removed: 5e4, undone: 2e6, aside: 3e8, window: 1e8, working: 3e7, logs: 1e5, other: 900, program: 2e8, previous: 1.3e8, free: 1e11});
+    const rows = [...box.querySelectorAll(".row")].map(r => r.querySelector("span").firstChild.textContent);
+    for (const t of ["Photos and portraits", "Studio's models", "Things you deleted in Studio", "Copies of made items you undid", "Custom content set aside", "The version before this one"])
+      ok(rows.includes(t), t + " isn't there: " + rows);
+    ok(!rows.includes("Versions"), "an empty one is listed");
+    eq([...box.querySelectorAll("[data-ver-tidy]")].map(b => b.dataset.verTidy), ["removed", "undone"], "the clear buttons");
+  });
+  await check("stage 10: going back to the version before, and no reminder about the one left", async () => {
+    const real = window.api, was = [UPD, updPopped, updLater], sent = [];
+    window.api = async (p, b) => p === "/api/update" && b?.action === "back" ? (sent.push(b), {ok: false, waiting: true, message: "Wait for a backup to finish, then change versions."}) : real(p, b);
+    try {
+      updPopped = true; updLater = false;
+      UPD = {...UPD, version: "8.63", latest: "8.63", available: false, portable: true, previous: "8.62", left: null};
+      openPanel({kind: "settings"});
+      await until(() => q("#updBox"), "Settings");
+      renderUpdBox();
+      eq(q("[data-upd=back]").textContent, "Go back to version 8.62…", "the button");
+      const doing = updAction("back");
+      await until(() => q("#ask").open, "the question");
+      ok(/closes and opens again as version 8\.62/.test(q("#ask").textContent), q("#ask").textContent);
+      q("#askOk").click(); await doing;
+      eq(sent.length, 1, "asked once");
+      ok(/Wait for a backup/.test(q("#toast").textContent), "why it waits isn't said");
+      UPD = {...UPD, version: "8.62", latest: "8.63", available: true, previous: "8.63", left: "8.63"};
+      renderUpdBox(); renderUpdBanner();
+      eq(q("[data-upd=back]").textContent, "Change to version 8.63…", "the way forward again");
+      ok(q("#updNote").hidden && q("#updChip").hidden, "reminded of the version just left");
+      UPD = {...UPD, latest: "8.64"};
+      renderUpdBanner();
+      ok(!q("#updNote").hidden && !q("#updChip").hidden, "a newer one isn't offered");
+    } finally { window.api = real; [UPD, updPopped, updLater] = was; if (q("#ask").open) q("#ask").close(); renderUpdBanner(); document.querySelectorAll("#toast .toast").forEach(x => x.remove()); await closeAll(); }
+  });
+  await check("148: looking for old copies has a Stop, also after the window was closed and opened again", async () => {
+    const real = window.api, sent = []; let give, running = false;
+    window.api = async (p, b) => {
+      if (p.startsWith("/api/progress")) return {progress: {pct: null, text: "Looking for copies: 1,204 folders looked in, 0 found"}};
+      if (p !== "/api/oldcopies") return real(p, b);
+      sent.push(b.action);
+      if (b.action === "status") return {copies: [], running};
+      if (b.action === "stop") { running = false; give?.({stopped: true}); return {ok: true}; }
+      return new Promise(r => { give = r; });
+    };
+    try {
+      oldCopies();
+      await until(() => q("#ask").open && q("#copiesFolder"), "the dialog");
+      ok(q("#copiesProg button").hidden, "Stop with nothing to stop");
+      q("#copiesFolder").click();
+      await until(() => /1,204 folders/.test(q("#copiesProg").textContent), "how far it has got");
+      q("#copiesProg button").click();
+      await until(() => /Stopped\. Nothing was changed/.test(q("#toast").textContent), "said");
+      await until(() => q("#copiesFolder") && !q("#copiesFolder").disabled, "ready again");
+      q("#ask").close(); await new Promise(r => setTimeout(r, 60)); running = true;
+      oldCopies();
+      await until(() => q("#ask").open && q("#copiesProg button") && !q("#copiesProg button").hidden, "Stop again");
+      ok(q("#copiesFolder").disabled, "a second search could be started");
+      q("#copiesProg button").click();
+      await until(() => q("#copiesFolder") && !q("#copiesFolder").disabled, "ready once it stopped");
+      eq(sent.filter(x => x === "stop").length, 2, "Stop sent");
+    } finally { window.api = real; if (q("#ask").open) q("#ask").close(); document.querySelectorAll("#toast .toast").forEach(x => x.remove()); await closeAll(); }
+  });
   await check("235: Start here comes back from Arrange", async () => {
     const was = [store.get("startNew", false), store.get("startDone", false)];
     store.set("startNew", true); store.set("startDone", true);

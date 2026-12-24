@@ -5551,6 +5551,16 @@ class StudioRoutes(TempCase):
         self.assertTrue(os.path.isfile(os.path.join(self.data, "studio", "removed", "draft_" + did + ".json")))
         self.assertEqual(self.req("POST", "/api/studio/make/draft/unforget", {"id": did}), (200, {"ok": True}))
         self.assertEqual(self.req("POST", "/api/studio/make/draft/unforget", {"id": did})[0], 400)
+        # (plan 312) listed again without reading them whole; one whose file has changed since is read again
+        path = os.path.join(self.data, "studio", "drafts", did + ".json")
+        self.req("GET", "/api/studio/make/drafts.json")   # (put back since the last list: read once)
+        with mock.patch.object(server._studio_mod.MakerDrafts, "check", side_effect=AssertionError("read whole")):
+            self.assertEqual([d["name"] for d in self.req("GET", "/api/studio/make/drafts.json")[1]["drafts"]], ["Kept again"])
+        with open(path, encoding="utf-8") as f:
+            doc = json.load(f)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(dict(doc, draft=dict(doc["draft"], name="From another PC")), f)
+        self.assertEqual([d["name"] for d in self.req("GET", "/api/studio/make/drafts.json")[1]["drafts"]], ["From another PC"])
         # (8.44) a table's form with its marks, and decor drawn round with many clicks
         for kind, state in (("tables", {"kind": "end", "width": 60, "marks": {"scale": [[1.5, 2], [30, 40.25]]}, "photo": pic, "top_picture": pic}),
                             ("decor", {"outline": [[k, k + 0.5] for k in range(400)], "closed": True, "photo": None}), ("hairstyles", {"recipes": []})):

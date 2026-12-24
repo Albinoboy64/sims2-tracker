@@ -83,6 +83,7 @@ import texshrink
 import uiprefs
 import helpdetails
 import updater
+import upkeep
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
@@ -1207,6 +1208,11 @@ class Watcher(threading.Thread):
     def _compact(self):
         """The weekly compaction: give back the space of deleted rows. It holds the database for its whole run (the
         tracker has one connection), measured at 0.1 s for a 14 MB tracker.db and 0.6 s for 94 MB on an NVMe drive."""
+        try:   # (stage 10) first what nothing needs any more, so its room is given back too
+            upkeep.weekly(self.store, self.data_dir)
+            upkeep.thin_stats(self.store)
+        except Exception:  # noqa: BLE001
+            log.exception("Couldn't clear out what nothing uses any more")
         try:
             t = time.monotonic()
             if self.store.compact():
@@ -1767,6 +1773,7 @@ class App:
         self.challenge_hoods = {}   # hood -> ((save stamp, last game event), (sims, families, History rows)) for challenges
         self.client_logged = [0, time.time()]   # page errors written to the log this hour (at most 100)
         self.cache_lock = threading.Lock()
+        self.old_copies_job = None   # (plan 148) {"hood", "stop"} while that's going on: Stop sets "stop"
         self.old_copies_lock = threading.Lock()   # reading old copies of a neighbourhood (one work folder)   # the two above: one request reads a neighbourhood, others wait for it (S5)
         # where custom content came from, and update downloads (only when the player asks; see ccsources.py)
         self.sources = ccsources.Sources(watcher.data_dir) if watcher is not None else None
@@ -2815,23 +2822,32 @@ class Handler(BaseHTTPRequestHandler):
         path is never accepted) into its history, or take that history out again."""
         hood = self._hood(str(body.get("hood") or ""))
         action = body.get("action")
-        if not hood or action not in ("status", "folder", "zip", "forget", "backups"):
+        if not hood or action not in ("status", "folder", "zip", "forget", "backups", "stop"):
             return self._send(400, {"error": "bad request"})
         ids = body.get("ids")
         if action == "backups" and (not isinstance(ids, list) or not ids or len(ids) > 200
                                     or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids)):
             return self._send(400, {"error": "bad request"})
+        job = self.app.old_copies_job   # (plan 148) {"hood", "stop"} while copies are looked for or read
+        if action == "stop":
+            if job and job["hood"] == hood:
+                job["stop"] = True
+            return self._send(200, {"ok": True, "stopping": bool(job and job["hood"] == hood)})
         if action == "status":
             start = self.store.tracking_start(hood)
-            return self._send(200, {"copies": [{k: v for k, v in c.items() if k != "src"} for c in self.store.hood_prefs(hood).get("old_copies") or []],
+            return self._send(200, {"running": bool(job and job["hood"] == hood), "copies": [{k: v for k, v in c.items() if k != "src"} for c in self.store.hood_prefs(hood).get("old_copies") or []],
                                     "start": start, "backups": [{k: b[k] for k in ("id", "label", "date")} for b in self._game_backups(hood, start)]})
         if action == "forget":
             return self._send(200, {"removed": self.store.forget_copies(hood)})
         if not self.app.old_copies_lock.acquire(blocking=False):   # one import at a time: they share a work folder (SV6)
             return self._send(409, {"error": "Old copies are already being read. Try again when that's finished."})
+        job = self.app.old_copies_job = {"hood": hood, "stop": False}
         try:
-            return self._old_copies_read(hood, action, ids)
+            return self._old_copies_read(hood, action, ids, lambda: job["stop"])
+        except oldcopies.Stopped:
+            return self._send(200, {"stopped": True})
         finally:
+            self.app.old_copies_job = None
             self.app.old_copies_lock.release()
 
     def _game_backups(self, hood, start):
@@ -2839,7 +2855,7 @@ class Handler(BaseHTTPRequestHandler):
         start = start or time.time()
         return [b for b in oldcopies.game_backups(self.store.instances(), hood.split("~", 1)[1]) if b["date"] < start - 60]
 
-    def _old_copies_read(self, hood, action, ids=None):
+    def _old_copies_read(self, hood, action, ids=None, stop=lambda: False):
         code = hood.split("~", 1)[1]
         if action == "backups":
             root = None
@@ -2852,12 +2868,13 @@ class Handler(BaseHTTPRequestHandler):
         prog = lambda pct, text: self.app.progress.__setitem__(key, {"pct": pct, "text": text})
         try:
             prog(None, "Looking for copies of this neighbourhood")
+            looked = lambda n, k: prog(None, f"Looking for copies of this neighbourhood: {n:,} folder{'' if n == 1 else 's'} looked in, {k} found")
             name = (self.store.hood(hood) or {}).get("name", "")
             start = self.store.tracking_start(hood) or time.time()
             if action == "backups":
                 found = [b["copy"] for b in self._game_backups(hood, start) if b["id"] in ids]
             else:
-                found = [c for c in oldcopies.find_copies(root, code) if c["date"] < start - 60]
+                found = [c for c in oldcopies.find_copies(root, code, stop, looked) if c["date"] < start - 60]
             if not found:
                 return self._send(200, {"added": 0, "copies": 0, "message": f"No copies of {name} from before the tracker started were found there."})
             # copies read before are read again with these, so adding more never drops them (H2)
@@ -2870,6 +2887,9 @@ class Handler(BaseHTTPRequestHandler):
             work = os.path.join(self.watcher.data_dir, "_old copies")
             snaps, other, broken, dates, sources = [], 0, 0, set(), {}
             for k, copy in enumerate(found):
+                if stop():
+                    shutil.rmtree(work, ignore_errors=True)
+                    raise oldcopies.Stopped
                 prog(round(90 * k / len(found)), f"Reading copy {k + 1} of {len(found)} ({time.strftime('%d %b %Y', time.localtime(copy['date']))})")
                 try:
                     d = oldcopies.read_copy(copy, work)
@@ -2888,6 +2908,8 @@ class Handler(BaseHTTPRequestHandler):
             shutil.rmtree(work, ignore_errors=True)
             if not snaps:
                 return self._send(200, {"added": 0, "copies": 0, "message": f"Copies were found, but none of them is {name}." if other else "The copies found couldn't be read."})
+            if stop():
+                raise oldcopies.Stopped
             prog(95, "Comparing the copies")
             now = self.store.hood(hood) or {}
             now = {"sims": [s for s in now.get("sims", []) if not s.get("gone")], "families": now.get("families", []), "rels": now.get("rels")}
@@ -4920,7 +4942,8 @@ class Handler(BaseHTTPRequestHandler):
                                         "old_python": sys.version.split()[0] if PORTABLE and sys.version_info[:2] < updater.NEW_PYTHON else None,
                                         "auto": self.store.setting("update_auto", True),
                                         "early": self.store.setting("update_early", False) is True, "repo": updater.REPO_URL,
-                                        "data_put_back": self.store.setting("data_put_back")})
+                                        "data_put_back": self.store.setting("data_put_back"),
+                                        "previous": UPDATER.previous(), "left": self.store.setting("update_left")})
             if path.startswith("/api/face3d/"):
                 return self._face3d(path, qs)
             if path.startswith("/api/lookalikes/"):
@@ -5176,17 +5199,7 @@ class Handler(BaseHTTPRequestHandler):
             return val
         d = self.watcher.data_dir
 
-        def size_of(path):
-            if os.path.isfile(path):
-                return os.path.getsize(path)
-            total = 0
-            for dirpath, _, files in os.walk(path):
-                for f in files:
-                    try:
-                        total += os.path.getsize(os.path.join(dirpath, f))
-                    except OSError:
-                        pass
-            return total
+        size_of = upkeep.size_of
         known = self._known_backup_dirs()
         backups = kept = kept_extra = safety = orphans = 0
         root = os.path.join(d, savebackup.ROOT_NAME)
@@ -5206,19 +5219,23 @@ class Handler(BaseHTTPRequestHandler):
             free = shutil.disk_usage(d).free
         except OSError:
             free = None
-        val = {"backups": backups, "kept": kept, "kept_extra": kept_extra, "safety": safety, "orphans": orphans,
-               "versions": sum(v["size"] or 0 for v in self.store.versions() if v["state"] == "stored"),
-               "db": sum(size_of(self.store.path + x) for x in ("", "-wal", "-shm") if os.path.exists(self.store.path + x)),
-               "daily": size_of(os.path.join(d, "backups")), "window": size_of(os.path.join(d, "window")),
-               "f3d": size_of(os.path.join(d, "face3d_index.json")) if os.path.exists(os.path.join(d, "face3d_index.json")) else 0,
-               "free": free}
+        # (stage 10) every other part of the data folder too, each under its own heading (upkeep.HEADINGS)
+        val = {**upkeep.sizes(d, HERE if PORTABLE else None), "backups": backups, "kept": kept, "kept_extra": kept_extra,
+               "safety": safety, "orphans": orphans, "free": free}
         self.app.space_cache = (time.time(), val)
         return val
 
     def _tidy(self, what):
         """Clear out copies nobody needs, to the Recycle Bin: older "kept" backups (the newest of each
-        neighbourhood stays), or backup folders of neighbourhoods the tracker no longer has."""
+        neighbourhood stays), or backup folders of neighbourhoods the tracker no longer has. (stage 10) Or what was
+        deleted in Studio ("removed"), or the kept copies of undone made items ("undone")."""
         w = self.watcher
+        if what in ("removed", "undone"):
+            moved, failed = upkeep.clear(w.data_dir, getattr(upkeep, what)(w.data_dir))
+            log.info("Cleared %d %s to the Recycle Bin (%d couldn't be moved)", moved, what, failed)
+            self._space(fresh=True)
+            return self._send(200, {"ok": True, "moved": moved, "failed": failed, **({"error": f"{failed} couldn't be cleared "
+                              "(open in another program, perhaps). The rest were."} if failed else {})})
         if not w._backup_lock.acquire(blocking=False):
             return self._send(400, {"error": "A backup is being made right now. Try again in a moment."})
         try:
@@ -5265,7 +5282,7 @@ class Handler(BaseHTTPRequestHandler):
         need = {"rename": "key", "switch": "id", "maxis": "home", "copy": "home", "from_backup": "key",
                 "restore": "key", "backup": "key", "delete": "id", "delete_backup": "key"}.get(action)
         if action == "tidy":
-            if body.get("what") not in ("kept", "orphans"):
+            if body.get("what") not in ("kept", "orphans", "removed", "undone"):
                 return self._send(400, {"error": "bad request"})
             return self._tidy(body["what"])
         if action == "open":   # show one of the tracker's (or the game's) folders in File Explorer
@@ -5591,19 +5608,25 @@ class Handler(BaseHTTPRequestHandler):
                 if action == "rollback_seen":   # the page said "the previous version was put back"
                     UPDATER.rollback_seen()
                     return self._send(200, {"ok": True})
-                if action == "install":
+                if action in ("install", "back"):   # (stage 10) "back": the version before this one, kept since the update
                     busy = busy_with(self.watcher)
                     if busy:
                         return self._send(200, {"ok": False, "waiting": True,   # (8.35) not a failure: the page says so
-                                                "message": f"Wait for {busy} to finish, then install the update."})
+                                                "message": f"Wait for {busy} to finish, then "
+                                                           + ("install the update." if action == "install" else "change versions.")})
                     try:
-                        ok, message = UPDATER.install(lambda pct, text: self.app.progress.__setitem__("update", {"pct": pct, "text": text}))
+                        if action == "back":
+                            ok, message = UPDATER.go_back()
+                            if ok:   # the version left isn't offered by a notice (Settings still has it)
+                                self.store.set_setting("update_left", VERSION)
+                        else:
+                            ok, message = UPDATER.install(lambda pct, text: self.app.progress.__setitem__("update", {"pct": pct, "text": text}))
                     finally:
                         self.app.progress.pop("update", None)
                     again = ok and LAUNCHER >= 2 and firststart.has_window_browser()   # (118) the launcher waits only with its own window
                     self._send(200, {"ok": ok, "message": message, "restart": again})
                     if ok:
-                        log.info("Closing so the new version starts%s.", " (the launcher starts it)" if again else " next time")
+                        log.info("Closing so the other version starts%s.", " (the launcher starts it)" if again else " next time")
                         request_quit(self.app, must=True)
                     return None
                 return self._send(400, {"error": "unknown action"})

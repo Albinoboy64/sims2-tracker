@@ -1143,7 +1143,8 @@ name is compared.
 - **Which place (503, 604):** sure ones first, then the place with the most neighbourhoods holding the same save or one played on
   from it, then the share of their households' Sims it has (a new game folder has the same folder names), then the most there at
   all. Only household Sims count: the game puts the same strangers in every neighbourhood. Under half of them is another neighbourhood.
-  Nothing is asked while the likeliest place is still being read. The question says how many neighbourhoods and Sims it has. The
+  Nothing is asked while the likeliest place is still being read. If part of it can't be (damaged, or stored online only), it's asked
+  by the rest, once at least one neighbourhood there is known to be the old one's (`_some_same`, 627). The question says how many neighbourhoods and Sims it has. The
   tracker's own half-moved folders (`HALF_DONE`) aren't waited for (607).
 - **Sure:** every neighbourhood is there with the same save time; nothing typed, no version and nothing put aside in the
   new entry; one candidate; the old drive still there. A copy to another drive keeps the files' times but gives folders
@@ -1167,6 +1168,29 @@ name is compared.
 - **The watch on Downloads (`notices.DownloadsWatch`, 613)** listens on the folder the game folder is in, not on Downloads itself: Windows
   won't rename or move a folder while anything inside it is watched, so nobody could move their saves with the tracker open. Changes
   elsewhere under that folder are passed over.
+
+## What the tracker keeps, and clearing it out (`upkeep.py`, since 8.63)
+
+- **The list (141, 143):** `sizes()` puts every entry of the data folder under one heading (`HEADINGS`, first match; anything
+  unknown is "other"), so it always adds up to the folder. A new file or folder in the data folder needs a pattern there.
+  `server._space` adds the backup details; `spaceHtml` in `page/versions.js` has each row's words and clear button.
+- **The weekly clear-out (142)** runs before the weekly VACUUM, with the game closed: what's in `studio\removed`, the undone copies in
+  `studio\games\<id>\made\undone`, and pictures no database names. `upkeep.json` holds when each was first seen; it goes 30 days later
+  (a file's own date says when it was saved, not deleted). Everything is moved into `_clearing` and sent to the Recycle Bin as one folder.
+- **A picture** is kept while tracker.db or any copy in the data folder or `backups` names it. If a daily copy can't be read, no picture
+  goes that week. One stored again since the tracker started never goes (`PictureStore.take`).
+- **Statistics rows (23)** keep every charted figure for good. The age bars, about three quarters of a row, stay only in the rows next to
+  a lot save, up to the first reading, and for the last 60 days (`thin_stats`); Rotation reads no others. Nothing is thinned where a
+  community-time mod had Sims out. On the owner's data (256 rows) it halves them, and Rotation, Stats and grow-ups came out the same.
+- **Drafts (312):** `studio\drafts-list.json` holds what the list shows of each draft with its file's size and time, so 50 drafts of up to 16 MB
+  aren't read whole for their names. A file that has changed since is read.
+
+## Going back to the version before (`Updater.go_back`, since 8.63)
+
+An update keeps the version it replaces as `app.previous`. Settings offers it when it's whole, another version, runs on this copy's Python and
+has a `SCHEMA_VERSION` no lower than this one's: **raise `SCHEMA_VERSION` whenever an older version couldn't read the data**. The two folders
+change places through `app.new`, with the update's own pending mark, so any launcher since 6.78 starts it by itself, finishes a swap that was cut short, and puts
+this version back if the other won't start. `update_left` is the version gone back from: no notice offers it again, Settings does.
 
 ## Finding Sims (`page/finding.js`, since 8.56)
 

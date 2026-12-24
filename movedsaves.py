@@ -179,7 +179,7 @@ class MovedSaves:
         kept = self._kept()
         no = {(a, b) for a, b in kept["no"]}
         pairs = [(old, new, sure, found) for old in gone for new, sure, found in self._matches(old, there, kept)]
-        ask, apart, waiting = None, [], set()
+        ask, apart, waiting, spare = None, [], set(), None
         for old, new, sure, found in pairs:
             q = {"old": old["id"], "new": new["id"], "label": old["label"], "from": old["path"], "to": new["path"],
                  **found, "of": len(self._hoods(old["id"])),
@@ -198,6 +198,10 @@ class MovedSaves:
                     ask = q
                 elif not self._unreadable(new):   # (503) the likeliest place is still being read: no asking about another meanwhile
                     waiting.add(old["id"])
+                elif spare is None and self._some_same(old, new):   # (627) what can't be read there never will be: asked by the rest,
+                    spare = q                                       # if nowhere that can all be read is as good
+        if ask is None and spare and spare["old"] not in waiting:
+            ask = spare
         self._say(ask, apart)
 
     def _search(self, gone, there):
@@ -232,6 +236,20 @@ class MovedSaves:
         """What hasn't been read there can't be for now (damaged, or stored online only)."""
         left = set(_hoods_in(new["path"])) - {f.upper() for f in self._hoods(new["id"])}
         return left <= {k.split("~", 1)[1].upper() for k in (*self.w._read_failed, *self.w.online_only) if k.startswith(f"{new['id']}~")}
+
+    def _some_same(self, old, new):
+        """Whether at least one neighbourhood there is known to be the old one's: read, and with most of its Sims, or a save
+        with the same time. (What hasn't been read is only taken as the same by _matches.)"""
+        found, mine = _hoods_in(new["path"]), {f.upper(): f for f in self._hoods(new["id"])}
+        for f, had in self._hoods(old["id"]).items():
+            if f.upper() in mine:
+                homes = self._housed(f"{old['id']}~{f}")
+                if homes and len(homes & self._sims(f"{new['id']}~{mine[f.upper()]}")) >= len(homes) / 2:
+                    return True
+            elif f.upper() in found and same_save(found[f.upper()], had["stamp"], self._newest(f"{old['id']}~{f}")) \
+                    and self._tells(old["id"], f, found[f.upper()]):
+                return True
+        return False
 
     def _matches(self, old, there, kept):
         """[(game folder, sure, {"here", "sims"})] that may be where `old` is now, the best first: sure ones, then by how many of

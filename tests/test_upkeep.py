@@ -1,0 +1,346 @@
+"""Stage 10: what the tracker keeps on the disk, its weekly clear-out, and going back to the version before."""
+import json
+import os
+import random
+import re
+import shutil
+import sqlite3
+import tempfile
+import time
+import unittest
+from unittest import mock
+
+import helpers  # noqa: F401 (puts the app folder on the import path)
+import db
+import oldcopies
+import server
+import updater
+import upkeep
+from helpers import TempCase
+
+DAY = 86400
+
+
+def write(path, data=b"x" * 10):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(data)
+
+
+class Sizes(TempCase):
+    def test_every_part_is_counted_once(self):
+        for rel in ("Neighborhood Backups/a/b.zip", "pictures/ab/x.jpg", "studio/scenes/1.json", "studio/models/m.onnx", "studio/removed/lot_1.json",
+                    "studio/games/g/made/manifest.json", "studio/games/g/made/undone/2026-12-01 10.00.00.abc/s2t.package", "face3d_index.json",
+                    "Custom Content Changes/1/x.package", "Game Mods/downloads/x.zip", "Game Mod Backups/x/y.dll", "something new.txt", "tracker.log.1"):
+            write(os.path.join(self.data, *rel.split("/")))
+        app = os.path.join(self.tmp, "app")
+        write(os.path.join(app, "server.py")); write(os.path.join(self.tmp, "app.previous", "server.py")); write(os.path.join(self.tmp, "runtime", "p.exe"))
+        got = upkeep.sizes(self.data, app)
+        self.assertEqual({k: v for k, v in got.items() if v and k != "db"},
+                         {"backups": 10, "pictures": 10, "studio": 20, "models": 10, "removed": 10, "undone": 10, "working": 10, "aside": 10, "mods": 20,
+                          "other": 10, "logs": 10, "previous": 10, "program": 20})
+        self.assertEqual(sum(v for k, v in got.items() if k not in ("previous", "program")), upkeep.size_of(self.data))
+
+    def test_the_page_gets_them(self):
+        write(os.path.join(self.data, "pictures", "ab", "x.jpg"))
+        h = object.__new__(server.Handler)
+        h.server = mock.Mock(app=mock.Mock(space_cache=(0, None)), store=self.store)
+        with mock.patch.object(server.Handler, "app", h.server.app, create=True), mock.patch.object(server.Handler, "store", self.store, create=True), \
+                mock.patch.object(server.Handler, "watcher", mock.Mock(data_dir=self.data), create=True), \
+                mock.patch.object(server.Handler, "_known_backup_dirs", lambda s: set()):
+            got = h._space()
+        self.assertEqual(got["pictures"], 10)
+        self.assertEqual((got["backups"], got["orphans"]), (0, 0))
+        self.assertIn("free", got)
+
+
+class Weekly(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.gone = []
+
+    def run_it(self, now):
+        def recycle(p):
+            for folder, _, files in os.walk(p):
+                self.gone += [os.path.relpath(os.path.join(folder, f), p).replace("\\", "/") for f in files]
+            shutil.rmtree(p)
+        return upkeep.weekly(self.store, self.data, now, recycle)
+
+    def test_deleted_and_undone_things_go_after_a_month(self):
+        old = ["studio/removed/0123456789abcdef.json", "studio/removed/lot_0123456789abcdef.json", "studio/removed/draft_0123456789abcdef.json",
+               "studio/removed/edits/0123456789abcdef/project.json", "studio/games/g/made/undone/2026-01-01 10.00.00.abc/s2t.package"]
+        stay = ["studio/scenes/0123456789abcdef.json", "studio/games/g/made/manifest.json"]
+        for rel in old + stay:
+            write(os.path.join(self.data, *rel.split("/")))
+            os.utime(os.path.join(self.data, *rel.split("/")), (1, 1))   # (a file's own date says when it was saved, not deleted)
+        now = time.time()
+        self.run_it(now)
+        self.run_it(now + 29 * DAY)
+        self.assertEqual(self.gone, [], "not before they've been seen for a month")
+        late = "studio/removed/fedcba9876543210.json"
+        write(os.path.join(self.data, *late.split("/")))
+        self.run_it(now + 29.5 * DAY)
+        self.assertEqual(self.run_it(now + 31 * DAY), {"deleted": 4, "undone": 1, "pictures": 0})
+        self.assertEqual(sorted(self.gone), sorted(old))
+        for rel in [late] + stay:
+            self.assertTrue(os.path.exists(os.path.join(self.data, *rel.split("/"))), rel)
+        self.assertFalse(os.path.exists(os.path.join(self.data, upkeep.CLEARING)))
+
+    def test_a_picture_any_copy_names_stays(self):
+        used, daily, loose = (self.store.pics.put(b"\xff\xd8" + n) for n in (b"1", b"2", b"3"))
+        with self.store.conn as c:
+            c.execute("INSERT INTO pictures (hood, name, img_ref) VALUES ('h','a',?)", (daily,))
+        os.makedirs(os.path.join(self.data, "backups"))
+        copy = sqlite3.connect(os.path.join(self.data, "backups", "tracker-2026-12-01.db"))
+        self.store.conn.backup(copy)
+        copy.close()
+        with self.store.conn as c:
+            c.execute("UPDATE pictures SET img_ref=NULL, thumb_ref=?", (used,))
+        self.assertEqual(upkeep.loose_pictures(self.store, self.data), [loose])
+        now = time.time()
+        self.run_it(now)
+        self.run_it(now + 40 * DAY)
+        self.assertEqual(self.gone, [], "stored since the tracker started: it may be about to be named")
+        self.store.pics._put.clear()
+        self.run_it(now + 41 * DAY)
+        self.assertEqual(self.gone, [f"pictures/{loose[:2]}/{loose}"])
+        self.assertTrue(self.store.pics.get(used) and self.store.pics.get(daily))
+
+    def test_a_copy_that_cant_be_read_keeps_every_picture(self):
+        name = self.store.pics.put(b"\xff\xd8loose")
+        self.store.pics._put.clear()
+        now = time.time()
+        self.run_it(now)
+        write(os.path.join(self.data, "backups", "tracker-2026-12-01.db"), b"not a database" * 200)
+        self.assertIsNone(upkeep.loose_pictures(self.store, self.data))
+        self.run_it(now + 40 * DAY)
+        self.assertEqual(self.gone, [])
+        os.remove(os.path.join(self.data, "backups", "tracker-2026-12-01.db"))
+        write(os.path.join(self.data, "tracker-damaged-2026-12-01-101010.db"), b"not a database" * 200)   # (only kept for a look)
+        self.run_it(now + 41 * DAY)
+        self.assertEqual(self.gone, [f"pictures/{name[:2]}/{name}"])
+
+    def test_what_the_bin_refuses_is_tried_again(self):
+        write(os.path.join(self.data, "studio", "removed", "lot_1.json"))
+
+        def refuse(p):
+            raise ValueError("Windows couldn't move it")
+        self.assertEqual(upkeep.clear(self.data, upkeep.removed(self.data), refuse), (1, 0))
+        self.assertTrue(os.listdir(os.path.join(self.data, upkeep.CLEARING)))
+        self.run_it(time.time())
+        self.assertEqual(self.gone, ["studio/removed/lot_1.json"])
+
+    def test_the_buttons_clear_at_once(self):
+        httpd = self.start_server()
+        write(os.path.join(self.data, "studio", "removed", "lot_0123456789abcdef.json"))
+        write(os.path.join(self.data, "studio", "games", "g", "made", "undone", "2026", "a.package"))
+        import http.client
+        port = httpd.server_address[1]
+
+        def req(body):
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            c.request("POST", "/api/versions", body=json.dumps(body), headers={"Host": f"127.0.0.1:{port}", "Content-Type": "application/json"})
+            r = c.getresponse()
+            got = json.loads(r.read())
+            c.close()
+            return r.status, got
+        for what in ("removed", "undone"):
+            self.assertEqual(req({"action": "tidy", "what": what}), (200, {"ok": True, "moved": 1, "failed": 0}))
+            self.assertEqual(getattr(upkeep, what)(self.data), [])
+        self.assertEqual(req({"action": "tidy", "what": "pictures"})[0], 400)
+
+
+class Stats(TempCase):
+    def fill(self, seed):
+        """A year of saves: some with a household's lot (a play), most without, the first few from old copies."""
+        rnd, t = random.Random(seed), 1_700_000_000.0
+        ages = {f"{g:08x}": ["Adult", 29] for g in range(6)}
+        fams = [(1, ["00000000", "00000001"]), (2, ["00000002", "00000003"]), (3, ["00000004", "00000005"])]
+        with self.store.conn as c:
+            c.execute("INSERT INTO hoods (id, name, stamp) VALUES (?,?,?)", (self.home, "Test", t))
+            for f, members in fams:
+                c.execute("INSERT INTO families (hood, fam_id, name, lot, members, household, present) VALUES (?,?,?,?,?,1,1)", (self.home, f, f"F{f}", f, json.dumps(members)))
+            for n in range(300):
+                t += rnd.choice((40, 600, 9000, 90000))
+                if rnd.random() < 0.3:
+                    f, members = rnd.choice(fams)
+                    for g in members:
+                        ages[g] = ["Adult", ages[g][1] - rnd.choice((0, 1, 2))]
+                    c.execute("INSERT OR REPLACE INTO plays (hood, fam_id, stamp) VALUES (?,?,?)", (self.home, f, t))
+                    if rnd.random() < 0.5:
+                        c.execute("INSERT OR IGNORE INTO game_runs (start, seen) VALUES (?,?)", (t - 300, t + 700))
+                c.execute("INSERT INTO stats VALUES (?,?,?)", (self.home, t, json.dumps({"pop": {"Adult": 6}, "ages": ages, "ages_from": db.AGES_FROM,
+                                                                                          "elder_bars": {"00000009": 12}})))
+        return t
+
+    def told(self):
+        self.store._ages.clear()
+        sims = [{"guid": f"{g:08x}", "dead": False, "gone": False} for g in range(6)]
+        return json.dumps([self.store.rotation(self.home, sims, {}), self.store.stats(self.home), self.store.grew_before(self.home)], sort_keys=True, default=str)
+
+    def test_rotation_and_the_charts_say_the_same(self):
+        for seed in range(6):
+            with self.subTest(seed=seed):
+                with self.store.conn as c:
+                    for table in ("stats", "plays", "game_runs", "families", "hoods", "settings"):
+                        c.execute(f"DELETE FROM {table}")
+                end = self.fill(seed)
+                before = self.told()
+                self.assertIn('"days": ', before)
+                self.assertGreater(upkeep.thin_stats(self.store, end + 90 * DAY), 60)
+                self.assertEqual(self.told(), before)
+                self.assertEqual(upkeep.thin_stats(self.store, end + 90 * DAY), 0, "nothing left to do")
+
+    def test_recent_rows_and_community_time_are_left_whole(self):
+        end = self.fill(1)
+        self.assertEqual(upkeep.thin_stats(self.store, self.store.tracking_start(self.home) + 30 * DAY), 0)
+        with self.store.conn as c:
+            c.execute("UPDATE stats SET data=? WHERE hood=? AND stamp=(SELECT MAX(stamp) FROM stats)",
+                      (json.dumps({"ages": {}, "ages_from": db.AGES_FROM, "away": ["00000001"]}), self.home))
+        self.assertEqual(upkeep.thin_stats(self.store, end + 90 * DAY), 0)
+
+
+class GoBack(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="s2t-back-")
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.data = os.path.join(self.root, "data")
+        os.makedirs(self.data)
+        self.version("app", "8.63")
+        self.version("app.previous", "8.62")
+        self.up = updater.Updater("8.63", os.path.join(self.root, "app"), True, self.data)
+
+    def version(self, folder, number, schema=2, python="(3, 14)"):
+        for name, text in (("server.py", f'VERSION = "{number}"\n'), ("index.html", "<html>"), ("db.py", f"SCHEMA_VERSION = {schema}   # x\n"),
+                           ("updater.py", f"OLDEST_PYTHON = {python}\n")):
+            write(os.path.join(self.root, folder, name), text.encode())
+
+    def now(self, folder="app"):
+        with open(os.path.join(self.root, folder, "server.py"), encoding="utf-8") as f:
+            return re.search(r'"(.*)"', f.read()).group(1)
+
+    def test_the_two_change_places_and_back(self):
+        write(os.path.join(self.root, "app", "careers.json"), b"{}")
+        self.assertEqual(self.up.previous(), "8.62")
+        self.assertEqual(self.up.go_back(), (True, "Changed to version 8.62."))
+        self.assertEqual((self.now(), self.now("app.previous")), ("8.62", "8.63"))
+        self.assertTrue(os.path.isfile(os.path.join(self.root, "app", "careers.json")))
+        with open(os.path.join(self.data, updater.PENDING), encoding="utf-8") as f:   # the launcher starts it by itself, or puts this one back
+            self.assertEqual(f.read(), "8.62")
+        self.assertFalse(self.up.go_back()[0], "once: the tracker is closing")
+        again = updater.Updater("8.62", os.path.join(self.root, "app"), True, self.data)
+        self.assertEqual(again.previous(), "8.63")
+        self.assertTrue(again.go_back()[0])
+        self.assertEqual(self.now(), "8.63")
+
+    def test_only_one_that_can_be_used_is_offered(self):
+        self.version("app.previous", "8.62", schema=1)
+        self.assertIsNone(self.up.previous(), "it can't read the data as it's kept now")
+        self.version("app.previous", "8.62", python="(9, 1)")
+        self.assertIsNone(self.up.previous())
+        self.version("app.previous", "8.63")
+        self.assertIsNone(self.up.previous(), "the same version")
+        self.version("app.previous", "8.62")
+        os.remove(os.path.join(self.root, "app.previous", "index.html"))
+        self.assertIsNone(self.up.previous(), "not a whole one")
+        self.assertFalse(self.up.go_back()[0])
+        self.assertIsNone(updater.Updater("8.63", os.path.join(self.root, "app"), False, self.data).previous())
+
+    def test_a_rename_windows_refuses_leaves_everything_as_it_was(self):
+        real = os.rename
+        for refused in range(3):
+            calls = []
+
+            def rename(a, b):
+                calls.append(a)
+                if len(calls) == refused + 1:
+                    raise PermissionError(13, "in use")
+                return real(a, b)
+            with mock.patch.object(updater.os, "rename", rename), self.assertLogs("tracker", "ERROR"):
+                ok, why = self.up.go_back()
+            self.assertFalse(ok)
+            self.assertIn("nothing was changed", why)
+            self.assertEqual((self.now(), self.now("app.previous")), ("8.63", "8.62"), refused)
+            self.assertFalse(os.path.exists(os.path.join(self.data, updater.PENDING)))
+            self.assertFalse(self.up.state["busy"])
+
+
+class GoBackAsked(TempCase):
+    def test_the_page_can_ask_and_isnt_reminded(self):
+        import http.client
+        httpd = self.start_server()
+        port = httpd.server_address[1]
+
+        def req(method, body=None):
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            c.request(method, "/api/update", body=body and json.dumps(body), headers={"Host": f"127.0.0.1:{port}", "Content-Type": "application/json"})
+            r = c.getresponse()
+            got = json.loads(r.read())
+            c.close()
+            return got
+        quits = []
+        with mock.patch.object(server.UPDATER, "previous", lambda: "8.10"), mock.patch.object(server, "request_quit", lambda *a, **k: quits.append(1)):
+            self.assertEqual((req("GET")["previous"], req("GET")["left"]), ("8.10", None))
+            with mock.patch.object(server.UPDATER, "go_back", lambda: (False, "Couldn't change versions")):
+                self.assertFalse(req("POST", {"action": "back"})["ok"])
+            self.assertEqual((quits, req("GET")["left"]), ([], None))
+            with mock.patch.object(server, "busy_with", lambda w, *a: "a backup"):
+                got = req("POST", {"action": "back"})
+                self.assertEqual((got["waiting"], got["message"]), (True, "Wait for a backup to finish, then change versions."))
+            with mock.patch.object(server.UPDATER, "go_back", lambda: (True, "Changed to version 8.10.")):
+                self.assertTrue(req("POST", {"action": "back"})["ok"])
+            self.assertEqual((quits, req("GET")["left"]), ([1], server.VERSION))
+
+
+class StopLooking(TempCase):
+    """148: looking for old copies on a whole drive had no Stop."""
+
+    def test_the_walk_stops_and_says_how_far(self):
+        for n in range(5):
+            write(os.path.join(self.tmp, "old", str(n), "N001_Neighborhood.package"))
+        told = []
+        with mock.patch.object(oldcopies.time, "monotonic", mock.Mock(side_effect=range(100))):
+            got = oldcopies.find_copies(os.path.join(self.tmp, "old"), "N001", looked=lambda n, k: told.append((n, k)))
+        self.assertEqual((len(got), told[0], told[-1]), (5, (1, 0), (6, 4)))
+        with self.assertRaises(oldcopies.Stopped):
+            oldcopies.find_copies(os.path.join(self.tmp, "old"), "N001", stop=lambda: len(told) > 0)
+
+    def test_stop_from_the_page_changes_nothing(self):
+        import http.client
+        import threading
+        httpd = self.start_server()
+        port = httpd.server_address[1]
+        self.store.ingest({"id": self.home, "stamp": time.time(), "name": "Test", "families": [], "sims": [], "rels": []})
+
+        def req(action):
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+            c.request("POST", "/api/oldcopies", body=json.dumps({"hood": self.home, "action": action}), headers={"Host": f"127.0.0.1:{port}", "Content-Type": "application/json"})
+            r = c.getresponse()
+            got = json.loads(r.read())
+            c.close()
+            return got
+        started = threading.Event()
+
+        def walk(root, code, stop, looked):
+            started.set()
+            end = time.monotonic() + 10
+            while not stop():
+                self.assertLess(time.monotonic(), end)
+                time.sleep(0.01)
+            raise oldcopies.Stopped
+        self.assertFalse(req("status")["running"])
+        with mock.patch.object(server, "pick_folder", lambda t: self.tmp), mock.patch.object(oldcopies, "find_copies", walk):
+            got = []
+            t = threading.Thread(target=lambda: got.append(req("folder")))
+            t.start()
+            started.wait(10)
+            self.assertTrue(req("status")["running"])
+            self.assertTrue(req("stop")["stopping"])
+            t.join(10)
+        self.assertEqual(got, [{"stopped": True}])
+        self.assertFalse(req("status")["running"])
+        self.assertFalse(req("stop")["stopping"])
+
+
+if __name__ == "__main__":
+    unittest.main()
