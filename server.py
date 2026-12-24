@@ -5220,21 +5220,22 @@ class Handler(BaseHTTPRequestHandler):
             free = None
         # (stage 10) every other part of the data folder too, each under its own heading (upkeep.HEADINGS)
         val = {**upkeep.sizes(d, HERE if PORTABLE else None), "backups": backups, "kept": kept, "kept_extra": kept_extra,
-               "safety": safety, "orphans": orphans, "free": free}
+               "safety": safety, "orphans": orphans, "free": free, "bin_room": hoodversions.bin_room(d)}
         self.app.space_cache = (time.time(), val)
         return val
 
-    def _tidy(self, what):
+    def _tidy(self, what, for_good=False):
         """Clear out copies nobody needs, to the Recycle Bin: older "kept" backups (the newest of each
         neighbourhood stays), or backup folders of neighbourhoods the tracker no longer has. (stage 10) Or what was
-        deleted in Studio ("removed"), or the kept copies of undone made items ("undone")."""
+        deleted in Studio ("removed"), or the kept copies of undone made items ("undone"). for_good (802): the player was told
+        this drive's Recycle Bin can't take them, and chose to delete them."""
         w = self.watcher
         if what in ("removed", "undone"):
-            moved, failed = upkeep.clear(w.data_dir, getattr(upkeep, what)(w.data_dir))
-            log.info("Cleared %d %s to the Recycle Bin (%d couldn't be moved)", moved, what, failed)
+            moved, failed = upkeep.clear(w.data_dir, getattr(upkeep, what)(w.data_dir), upkeep.delete if for_good else upkeep._bin)
+            log.info("Cleared %d %s %s (%d couldn't be)", moved, what, "for good" if for_good else "to the Recycle Bin", failed)
             self._space(fresh=True)
             return self._send(200, {"ok": True, "moved": moved, "failed": failed, **({"error": f"{failed} couldn't be cleared "
-                              "(open in another program, perhaps). The rest were."} if failed else {})})
+                              f"(open in another program, or refused by the Recycle Bin), so {'it was' if failed == 1 else 'they were'} kept."} if failed else {})})
         if not w._backup_lock.acquire(blocking=False):
             return self._send(400, {"error": "A backup is being made right now. Try again in a moment."})
         try:
@@ -5246,7 +5247,10 @@ class Handler(BaseHTTPRequestHandler):
             def recycle(p):   # one file that can't be moved doesn't stop the rest (audit SV12)
                 nonlocal moved, failed
                 try:
-                    hoodversions.recycle(p)
+                    if for_good:
+                        upkeep.delete(p)
+                    else:
+                        hoodversions.recycle(p)
                     moved += 1
                 except (OSError, ValueError) as e:   # ValueError: the Recycle Bin refused it (audit Part 9)
                     failed += 1
@@ -5283,7 +5287,7 @@ class Handler(BaseHTTPRequestHandler):
         if action == "tidy":
             if body.get("what") not in ("kept", "orphans", "removed", "undone"):
                 return self._send(400, {"error": "bad request"})
-            return self._tidy(body["what"])
+            return self._tidy(body["what"], body.get("for_good") is True)
         if action == "open":   # show one of the tracker's (or the game's) folders in File Explorer
             what = body.get("what") or "versions"
             folder = None

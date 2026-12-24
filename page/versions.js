@@ -261,18 +261,19 @@ function verHowHtml(h) {
     <dt>Nothing is lost</dt><dd>Making a backup or a version never changes or deletes anything. A version is only deleted if you choose Delete and type its name.</dd></dl></details>`;
 }
 /* Where everything is kept on this PC, with buttons to look. */
-/* What's using space in the tracker's data folder (every part of it: stage 10), with tidy-ups that only ever use the
-   Recycle Bin. A row's last part, when it has one, is its clear button: [what, its words]. */
+/* What's using space in the tracker's data folder (every part of it: stage 10), with tidy-ups that use the
+   Recycle Bin, or say first that this drive has none (802). A row's last part, when it has one, is its clear button: [what, its words]. */
 function spaceHtml(sp) {
+  const noBin = sp.bin_room === 0, later = noBin ? "Stay until you clear them, as this drive has no Recycle Bin" : "Go to the Recycle Bin after 30 days";
   const rows = [["", "Backups", sp.backups, [sp.kept && `${vSize(sp.kept)} kept because something went missing`, sp.safety && `${vSize(sp.safety)} made before a restore`].filter(Boolean).join(", ")],
     ["", "Versions", sp.versions, ""],
     ["", "Your notes and history", sp.db, sp.damaged ? `plus ${vSize(sp.damaged)} of damaged copies, kept for a look` : ""],
     ["", "Daily copies of them", sp.daily, "How many are kept is in Settings"],
-    ["", "Photos and portraits", sp.pictures, "Any that nothing uses go to the Recycle Bin after 30 days"],
+    ["", "Photos and portraits", sp.pictures, noBin ? "" : "Any that nothing uses go to the Recycle Bin after 30 days"],
     ["", "Studio's scenes, videos and lots", sp.studio, "Clear videos and pictures in Studio, under Keys and help"],
     ["", "Studio's models", sp.models, "Fetched again if they're needed"],
-    ["", "Things you deleted in Studio", sp.removed, "Go to the Recycle Bin after 30 days", ["removed", "Clear"]],
-    ["", "Copies of made items you undid", sp.undone, "Go to the Recycle Bin after 30 days", ["undone", "Clear"]],
+    ["", "Things you deleted in Studio", sp.removed, later, ["removed", "Clear"]],
+    ["", "Copies of made items you undid", sp.undone, later, ["undone", "Clear"]],
     ["", "Custom content set aside", sp.aside, "Empty it in the Downloads check"],
     ["", "Custom content archive and backups", sp.archive, "Delete them in the Downloads check"],
     ["", "Game mods", sp.mods, "TS2 Extender's downloads, and what it replaced"],
@@ -288,7 +289,7 @@ function spaceHtml(sp) {
       + (clear ? `<button class="btn small" data-ver-tidy="${clear[0]}" data-size="${Number(n)}" aria-label="Clear ${esc(t.toLowerCase())}">${clear[1]}…</button>` : "")
       + `<b>${vSize(n)}</b></div>`).join("")}`
     + (sp.free != null ? `<div class="row"><span>Free on this drive</span><b>${vSize(sp.free)}</b></div>` : "")
-    + (tidy.length ? `<div class="tidy">${tidy.join("")}</div><p class="hint">Tidying moves files to the Recycle Bin, so you can get them back.</p>` : "") + `</div>`;
+    + (tidy.length ? `<div class="tidy">${tidy.join("")}</div><p class="hint">${noBin ? "This drive has no Recycle Bin, so what you clear is deleted for good." : "Tidying moves files to the Recycle Bin, so you can get them back."}</p>` : "") + `</div>`;
 }
 function verWhereHtml(r, h) {
   const row = (icon, title, path, what, extra = {}) => `<div class="row"><span>${icon} <b>${title}</b><small>${esc(path || "")}</small></span>`
@@ -597,17 +598,20 @@ $("#dBody").addEventListener("click", async e => {
   if (btn && !btn.disabled) return verAction(btn);
   const td = e.target.closest("[data-ver-tidy]");
   if (td) {
-    const size = vSize(+td.dataset.size), what = td.dataset.verTidy;
+    const size = vSize(+td.dataset.size), what = td.dataset.verTidy, room = verData?.space?.bin_room ?? Infinity;
+    // (802) Windows deletes for good what its Recycle Bin can't take, so that's said first (the older backups go one by one)
+    const gone = room === 0 ? "this drive has no Recycle Bin" : (what === "removed" || what === "undone") && +td.dataset.size > room ? "it's more than the Recycle Bin takes" : "";
+    const go = gone ? `are deleted for good, as ${gone}` : "go to the Recycle Bin";
     const [title, text, one] = {
-      kept: ["Clear older kept backups", `For each neighbourhood, the newest backup kept because something went missing stays. Older ones (${size}) go to the Recycle Bin.`, "backup"],
-      orphans: ["Clear backups of neighbourhoods that are gone", `These backups belong to neighbourhoods the tracker no longer has (${size}). They go to the Recycle Bin.`, "backup"],
-      removed: ["Clear what you deleted in Studio", `Scenes, lots, drafts and videos you deleted in Studio (${size}) go to the Recycle Bin. Undo in Studio can't bring them back after that.`, "thing"],
-      undone: ["Clear copies of made items you undid", `The kept copies of made items you took out of the game (${size}) go to the Recycle Bin. Put it back, in Tracker's changes, won't work for them after that.`, "copy"]}[what];
-    if (!await ask({title, ok: "Move to the Recycle Bin", html: `<p>${text}</p>`})) return;
+      kept: ["Clear older kept backups", `For each neighbourhood, the newest backup kept because something went missing stays. Older ones (${size}) ${go}.`, "backup"],
+      orphans: ["Clear backups of neighbourhoods that are gone", `These backups belong to neighbourhoods the tracker no longer has (${size}). They ${go}.`, "backup"],
+      removed: ["Clear what you deleted in Studio", `Scenes, lots, drafts and videos you deleted in Studio (${size}) ${go}. Undo in Studio can't bring them back after that.`, "thing"],
+      undone: ["Clear copies of made items you undid", `The kept copies of made items you took out of the game (${size}) ${go}. Put it back, in Tracker's changes, won't work for them after that.`, "copy"]}[what];
+    if (!await ask({title, ok: gone ? "Delete for good" : "Move to the Recycle Bin", danger: !!gone, html: `<p>${text}</p>`})) return;
     try {
-      const res = await api("/api/versions", {action: "tidy", what});
+      const res = await api("/api/versions", {action: "tidy", what, for_good: !!gone});
       if (what === "removed") dispatchEvent(new Event("studio-removed-cleared"));
-      toast(res.error || `${res.moved} ${res.moved === 1 ? one : one === "copy" ? "copies" : one + "s"} moved to the Recycle Bin`, !!res.error); renderVersionsBody();
+      toast(res.error || `${res.moved} ${res.moved === 1 ? one : one === "copy" ? "copies" : one + "s"} ${gone ? "deleted" : "moved to the Recycle Bin"}`, !!res.error); renderVersionsPanel();
     }
     catch (err) { toast(couldnt("tidy up", err), true); }
     return;

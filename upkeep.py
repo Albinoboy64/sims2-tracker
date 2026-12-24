@@ -5,7 +5,8 @@ r"""What the tracker keeps on the disk, and the weekly clear-out of what nothing
   always adds up to the whole folder.
 - weekly(): things the player deleted in Studio, the kept copies of undone made items, and pictures no database names
   any more go to the Recycle Bin once they've been seen like that for KEEP_DAYS. <data>\upkeep.json remembers when each
-  was first seen, so nothing goes sooner whatever its file's own date says.
+  was first seen, so nothing goes sooner whatever its file's own date says. Where the drive has no Recycle Bin they
+  stay until the player clears them (802).
 - thin_stats(): age bars no turn is worked out from come out of old statistics rows (the charts' figures stay)."""
 import bisect
 import json
@@ -150,18 +151,29 @@ def loose_pictures(store, data_dir):
 
 # ---------------------------------------------------------------- clearing
 def _bin(path):
+    """To the Recycle Bin, or a ValueError: never deleted for good instead (802)."""
     import hoodversions
+    if size_of(path) > hoodversions.bin_room(path):
+        raise ValueError("it's more than this drive's Recycle Bin takes")
     hoodversions.recycle(path, warn=False)
+
+
+def delete(path):
+    """For good: only for the Clear buttons, where the player was told so first."""
+    if os.path.isdir(path):
+        shutil.rmtree(path)
+    else:
+        os.remove(path)
 
 
 def clear(data_dir, rels, recycle=_bin, pics=None):
     """Send these (relative to the data folder, with /) to the Recycle Bin as one folder. (how many went, how many
-    couldn't be moved: open in another program, perhaps)."""
+    couldn't: open in another program, or refused by the Bin; those are back where they were)."""
     if not rels:
         return 0, 0
     top = os.path.join(data_dir, CLEARING)
     folder = os.path.join(top, time.strftime("Cleared %Y-%m-%d %H.%M.%S"))
-    moved = failed = 0
+    moved, failed = [], 0
     for rel in rels:
         src, dest = os.path.join(data_dir, *rel.split("/")), os.path.join(folder, *rel.split("/"))
         try:
@@ -171,18 +183,36 @@ def clear(data_dir, rels, recycle=_bin, pics=None):
                     continue   # (stored again since it was found: wanted after all)
             else:
                 os.rename(src, dest)
-            moved += 1
+            moved.append(rel)
         except FileNotFoundError:
             continue
         except OSError as e:
             failed += 1
             log.info("Couldn't clear %s: %s", rel, e)
     _empty(top, recycle)
-    return moved, failed
+    back = sum(1 for rel in moved if os.path.exists(os.path.join(data_dir, *rel.split("/"))))
+    return len(moved) - back, failed + back
+
+
+def _put_back(folder, data_dir):
+    """What the Recycle Bin wouldn't take goes back where it was, so Undo and Put it back still find it. Something new in its
+    place stays, and the old one waits here for the next time."""
+    for here, dirs, files in os.walk(folder):
+        there = os.path.join(data_dir, os.path.relpath(here, folder))
+        os.makedirs(there, exist_ok=True)
+        for n in list(dirs):   # (a whole folder at once where nothing has taken its place)
+            if not os.path.exists(os.path.join(there, n)):
+                os.rename(os.path.join(here, n), os.path.join(there, n))
+                dirs.remove(n)
+        for n in files:
+            if not os.path.exists(os.path.join(there, n)):
+                os.rename(os.path.join(here, n), os.path.join(there, n))
+    if not any(files for _, _, files in os.walk(folder)):
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 def _empty(top, recycle):
-    """What's in the clearing folder goes to the Recycle Bin; what can't yet is tried again the next time."""
+    """What's in the clearing folder goes to the Recycle Bin, or back where it was if that can't be."""
     for n in _entries(top):
         path = os.path.join(top, n)
         try:
@@ -191,7 +221,11 @@ def _empty(top, recycle):
             else:
                 shutil.rmtree(path, ignore_errors=True)
         except (OSError, ValueError) as e:
-            log.warning("Couldn't move %s to the Recycle Bin: %s", path, e)
+            log.warning("Couldn't move %s to the Recycle Bin, so it's put back: %s", path, e)
+            try:
+                _put_back(path, os.path.dirname(top))
+            except OSError as e2:
+                log.warning("Couldn't put all of %s back: %s", path, e2)
     try:
         os.rmdir(top)
     except OSError:
@@ -201,6 +235,10 @@ def _empty(top, recycle):
 def weekly(store, data_dir, now=None, recycle=_bin):
     """The weekly clear-out. {"deleted", "undone", "pictures": how many of each went}."""
     now = time.time() if now is None else now
+    if recycle is _bin:
+        import hoodversions
+        if not hoodversions.bin_room(data_dir):   # (no Recycle Bin here: everything stays until the player clears it)
+            return {"deleted": 0, "undone": 0, "pictures": 0}
     path = os.path.join(data_dir, LEDGER)
     try:
         with open(path, encoding="utf-8") as f:
@@ -213,14 +251,16 @@ def weekly(store, data_dir, now=None, recycle=_bin):
     if loose is None:   # (not known this week: those seen before keep their dates)
         kinds["pictures"] = [k for k in seen if k.startswith("pictures/")]
     first = {rel: min(seen.get(rel, now), now) for rels in kinds.values() for rel in rels}
-    out, due = {}, []
+    old_of, due = {}, []
     for kind, rels in kinds.items():
         old = [r for r in rels if now - first[r] >= KEEP_DAYS * 86400 and not (kind == "pictures" and loose is None)]
-        out[kind] = len(old)
+        old_of[kind] = old
         due += old
     _empty(os.path.join(data_dir, CLEARING), recycle)
     if due:
         moved, failed = clear(data_dir, due, recycle, store.pics)
+    out = {kind: sum(1 for r in old if not os.path.exists(os.path.join(data_dir, *r.split("/")))) for kind, old in old_of.items()}
+    if due:
         log.info("Cleared out to the Recycle Bin: %d things deleted in Studio, %d undone made items and %d pictures nothing uses (%d moved, %d left)",
                  out["deleted"], out["undone"], out["pictures"], moved, failed)
         first = {r: t for r, t in first.items() if os.path.exists(os.path.join(data_dir, *r.split("/")))}

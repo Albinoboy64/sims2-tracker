@@ -120,15 +120,51 @@ class Weekly(TempCase):
         self.run_it(now + 41 * DAY)
         self.assertEqual(self.gone, [f"pictures/{name[:2]}/{name}"])
 
-    def test_what_the_bin_refuses_is_tried_again(self):
-        write(os.path.join(self.data, "studio", "removed", "lot_1.json"))
+    def test_what_the_bin_refuses_goes_back_and_isnt_counted(self):
+        """(802) It was counted as cleared, though Undo and Put it back could no longer find it."""
+        rels = ["studio/removed/lot_1.json", "studio/removed/edits/0123456789abcdef/project.json",
+                "studio/games/g/made/undone/2026-01-01 10.00.00.abc/s2t.package"]
+        for rel in rels:
+            write(os.path.join(self.data, *rel.split("/")))
 
         def refuse(p):
             raise ValueError("Windows couldn't move it")
-        self.assertEqual(upkeep.clear(self.data, upkeep.removed(self.data), refuse), (1, 0))
-        self.assertTrue(os.listdir(os.path.join(self.data, upkeep.CLEARING)))
-        self.run_it(time.time())
-        self.assertEqual(self.gone, ["studio/removed/lot_1.json"])
+
+        def all_there():
+            return all(os.path.isfile(os.path.join(self.data, *r.split("/"))) for r in rels) and not os.path.exists(os.path.join(self.data, upkeep.CLEARING))
+        self.assertEqual(upkeep.clear(self.data, upkeep.removed(self.data) + upkeep.undone(self.data), refuse), (0, 3))
+        self.assertTrue(all_there())
+        now = time.time()
+        upkeep.weekly(self.store, self.data, now, refuse)
+        self.assertEqual(upkeep.weekly(self.store, self.data, now + 31 * DAY, refuse), {"deleted": 0, "undone": 0, "pictures": 0})
+        self.assertTrue(all_there())
+        self.assertEqual(self.run_it(now + 32 * DAY), {"deleted": 2, "undone": 1, "pictures": 0}, "tried again the next week")
+        self.assertEqual(sorted(self.gone), sorted(rels))
+
+    def test_nothing_is_deleted_for_good_unasked(self):
+        """(802) On a drive with no Recycle Bin, or one too small, Windows deletes for good instead."""
+        import hoodversions
+        lot = os.path.join(self.data, "studio", "removed", "lot_1.json")
+        now = time.time()
+        upkeep.weekly(self.store, self.data, now)
+        write(lot)
+        upkeep.weekly(self.store, self.data, now)
+        for room in (0, 1):
+            hoodversions.bin_room = lambda p, room=room: room
+            self.assertEqual(upkeep.weekly(self.store, self.data, now + 40 * DAY), {"deleted": 0, "undone": 0, "pictures": 0})
+            self.assertEqual(upkeep.clear(self.data, upkeep.removed(self.data)), (0, 1))
+            self.assertTrue(os.path.isfile(lot), room)
+        self.assertEqual(upkeep.clear(self.data, upkeep.removed(self.data), upkeep.delete), (1, 0), "the Clear button, once they've been told")
+        self.assertFalse(os.path.exists(lot))
+
+    @unittest.skipUnless(os.name == "nt", "Windows only")
+    def test_a_drive_with_no_recycle_bin(self):
+        room = self._bin_room   # (the real one; it only reads)
+        self.assertEqual(room(r"\\no-such-pc\share\tracker"), 0)
+        with mock.patch("winreg.QueryValueEx", lambda k, n: (1 if n == "NukeOnDelete" else 0, 4)):
+            self.assertEqual(room(self.data), 0, "switched off in the Bin's Properties")
+        with mock.patch("winreg.QueryValueEx", lambda k, n: ({"MaxCapacity": 500}.get(n, 0), 4)):
+            self.assertIn(room(self.data), (0, 500_000_000))   # (0 where the temporary folder is on a drive of another kind)
 
     def test_the_buttons_clear_at_once(self):
         httpd = self.start_server()
@@ -148,6 +184,15 @@ class Weekly(TempCase):
             self.assertEqual(req({"action": "tidy", "what": what}), (200, {"ok": True, "moved": 1, "failed": 0}))
             self.assertEqual(getattr(upkeep, what)(self.data), [])
         self.assertEqual(req({"action": "tidy", "what": "pictures"})[0], 400)
+        import hoodversions
+        lot = os.path.join(self.data, "studio", "removed", "lot_0123456789abcdef.json")
+        write(lot)
+        hoodversions.bin_room = lambda p: 0
+        got = req({"action": "tidy", "what": "removed"})[1]
+        self.assertEqual((got["moved"], got["failed"], os.path.exists(lot)), (0, 1, True), got)
+        self.assertIn("so it was kept", got["error"])
+        self.assertEqual(req({"action": "tidy", "what": "removed", "for_good": True}), (200, {"ok": True, "moved": 1, "failed": 0}))
+        self.assertFalse(os.path.exists(lot))
 
 
 class Stats(TempCase):

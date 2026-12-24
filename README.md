@@ -1071,6 +1071,8 @@ each version and backup is kept.
   cleared goes to the Recycle Bin. Once a week, with the game closed, the tracker
   clears the last two by itself once they've been there 30 days, and photos and
   portraits that neither its data nor any daily copy of it has used for as long.
+  On a drive with no Recycle Bin (a network or removable one) nothing goes by
+  itself, and the buttons say first that they delete for good.
 
   Each neighbourhood has its own backup folder. Before 7.15, two neighbourhood
   folders whose names differed only in letters other than plain A to Z, digits,

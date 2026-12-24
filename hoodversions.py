@@ -465,6 +465,42 @@ def extract_backup(zip_path, dst, progress=None):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+def bin_room(path):
+    """How many bytes the Recycle Bin of this path's drive takes at once: 0 where Windows would delete for good instead
+    (a network or removable drive, the Bin switched off in its Properties, or a drive that can't be told)."""
+    if os.name != "nt":
+        return 0
+    try:
+        import ctypes
+        import winreg
+        k32, buf = ctypes.windll.kernel32, ctypes.create_unicode_buffer(1024)
+        if not k32.GetVolumePathNameW(os.path.abspath(path), buf, 1024):
+            return 0
+        top = buf.value
+        if k32.GetDriveTypeW(top) != 3 or not k32.GetVolumeNameForVolumeMountPointW(top, buf, 1024):   # (3: a fixed drive)
+            return 0
+        guid = re.search(r"\{[0-9a-fA-F-]+\}", buf.value).group(0)
+
+        def value(hive, key, name):
+            try:
+                with winreg.OpenKey(hive, key) as k:
+                    return int(winreg.QueryValueEx(k, name)[0])
+            except (OSError, TypeError, ValueError):
+                return None
+        explorer = r"Software\Microsoft\Windows\CurrentVersion\%sExplorer"
+        for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):   # (switched off for the whole PC, by a policy)
+            if value(hive, explorer % "Policies\\", "NoRecycleFiles"):
+                return 0
+        own = explorer % "" + r"\BitBucket\Volume" + "\\" + guid
+        if value(winreg.HKEY_CURRENT_USER, own, "NukeOnDelete"):
+            return 0
+        most = value(winreg.HKEY_CURRENT_USER, own, "MaxCapacity")   # (in MB)
+        return most * 1_000_000 if most is not None else shutil.disk_usage(top).total // 25   # (no size kept yet: Windows starts at about 5%)
+    except Exception:  # noqa: BLE001 - can't be told: as if there were none, so nothing is deleted for good unasked
+        log.exception("Couldn't tell whether this drive has a Recycle Bin")
+        return 0
+
+
 def recycle(path, warn=True):
     """Send a folder to the Recycle Bin (Windows), so even a deleted version can be got back. `warn=False` (old
     backups cleared out in the background, 7.56): no Windows question if it can't go to the Bin (too big for it, or a

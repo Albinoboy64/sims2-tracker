@@ -188,6 +188,10 @@ window.messageChecks = async ({check, ok, eq, until, q, closeAll}) => {
       ok(rows.includes(t), t + " isn't there: " + rows);
     ok(!rows.includes("Versions"), "an empty one is listed");
     eq([...box.querySelectorAll("[data-ver-tidy]")].map(b => b.dataset.verTidy), ["removed", "undone"], "the clear buttons");
+    ok(!/no Recycle Bin/.test(box.textContent), "said where the drive has one");
+    box.innerHTML = spaceHtml({backups: 6e9, kept_extra: 2e6, pictures: 4.5e7, removed: 5e4, undone: 2e6, free: 1e11, bin_room: 0});   // (802)
+    eq((box.textContent.match(/no Recycle Bin/g) || []).length, 3, "said on both rows, and under the older backups' button");
+    ok(!/30 days|get them back/.test(box.textContent), "nothing goes by itself there");
   });
   await check("stage 10: going back to the version before, and no reminder about the one left", async () => {
     const real = window.api, was = [UPD, updPopped, updLater], sent = [];

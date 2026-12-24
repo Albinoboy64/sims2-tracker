@@ -97,6 +97,7 @@ class TempCase(unittest.TestCase):
         import healthline   # (the "Downloads changed since this check" stamps are per run of the tracker: one test's
         with healthline._lock:   # notice mustn't show in the next; the shuffled run found it, 16 Dec)
             healthline._changed.clear()
+        self._bin_room, hoodversions.bin_room = hoodversions.bin_room, lambda p: 10 ** 12   # (as a PC's own drive)
         hoodversions.recycle = lambda p, **k: shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
         # Nothing a test does may open a window on the screen (a folder picker, File Explorer, a web page) or
         # make desktop shortcuts: those are swapped for stand-ins that note the attempt, and the test fails.
@@ -112,7 +113,7 @@ class TempCase(unittest.TestCase):
     def tearDown(self):
         for mod, name, real in self._real_openers:
             setattr(mod, name, real)
-        hoodversions.recycle = self._recycle
+        hoodversions.recycle, hoodversions.bin_room = self._recycle, self._bin_room
         self.assertEqual(self.opened, [], "a test tried to open a window on the screen")
 
     def _close_store(self):
