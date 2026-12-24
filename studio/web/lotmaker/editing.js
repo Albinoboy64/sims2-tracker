@@ -14,6 +14,7 @@
     const bits = [];
     if (L.tool === "paint") bits.push(`<label class="lm-field">Paint <select id="lmPaintWhat">${PAINT_WHAT.map(([k, n]) => `<option value="${k}"${(L.paintWhat || "both") === k ? " selected" : ""}>${n}</option>`).join("")}</select></label>`);
     if (L.tool === "select") bits.push(`<span class="hint" id="lmSelSay" role="status">${esc(selText())}</span>`);
+    if (L.tool === "things") { loadThings(); bits.push(thingBar()); }   // (loadThings: again only for another kind or size)
     bits.push(`<span class="sc-gap"></span><button type="button" class="btn small" id="lmZoomOut" title="Zoom out (or the mouse wheel)"${(L.zoom || 1) > 1 ? "" : " disabled"}>−</button>`
       + `<button type="button" class="btn small" id="lmZoomIn" title="Zoom in (or the mouse wheel)"${(L.zoom || 1) < ZOOM_MOST ? "" : " disabled"}>+</button>`
       + `<button type="button" class="btn small" id="lmFit" title="The whole lot in view"${(L.zoom || 1) > 1 ? "" : " disabled"}>Fit</button>`);
@@ -49,7 +50,7 @@
   function selText() {
     const s = L.sel;
     if (!s) return "Click something on the plan to pick it up.";
-    const what = s.kind === "opening" ? (kindOf(L.things[s.i]) === "door" ? "A door" : "A window") : "A " + selWords[s.kind];
+    const what = thingName(s) || (s.kind === "opening" ? (kindOf(L.things[s.i]) === "door" ? "A door" : "A window") : "A " + selWords[s.kind]);
     return `${what}: drag it, ${s.kind === "thing" || s.kind === "opening" ? "R turns it, " : s.kind === "roof" ? "R changes its shape, " : ""}Delete removes it.`;
   }
   const selOk = () => {   // (the selection still names something, after Undo or another change)
@@ -260,6 +261,7 @@
           if (isSteps(ghost)) stepsTurned(ghost);
           g.fillStyle = reason ? bad : "rgba(138,109,74,.55)";
           for (const [i, j] of thingTiles(ghost)) g.fillRect(X(i) + t * .1, X(j) + t * .1, t * .8, t * .8);
+          if (isStairs(ghost)) stairsLanding(g, t, ghost);
           const [fx, fy] = FRONT[ghost.dir];   // (its front, as the placed ones show it)
           g.fillStyle = "#f2efe6"; g.fillRect(X(x) + t * (fx > 0 ? .7 : .2), X(y) + t * (fy > 0 ? .7 : .2), t * (fx ? .1 : .6), t * (fy ? .1 : .6));
         } else {
@@ -279,6 +281,7 @@
           else if (s.kind === "floor") { const [i, j] = s.k.split(",").map(Number); g.strokeRect(X(i), X(j), t, t); }
           else { const k = s.kind === "opening" ? wallKey(L.things[s.i]) : s.k, [i, j, oo] = k.split(","); g.lineWidth = Math.max(2, t / 3); g.beginPath(); g.moveTo(X(+i), X(+j)); g.lineTo(X(+i + (oo === "h")), X(+j + (oo === "v"))); g.stroke(); }
           g.restore();
+          if (thingName(s)) label(g, t, thingName(s), X(x) + t / 2, X(y) - t * .6);
         }
       }
     }
@@ -334,7 +337,7 @@
     Object.assign(G, {img: null, blob: null, keptSig: "", name: "", picks: null, found: null, said: "", box: null, err: "", busy: false, n: (G.n || 0) + 1});
   }
   function freshLot(start) {
-    Object.assign(L, {start, step: "", err: "", check: null, picture: "", planId: "", w: 0, d: 0, name: "", desc: "", note: "", tool: "room", level: 0, sup: null,
+    Object.assign(L, {start, step: "", err: "", check: null, picture: "", planId: "", w: 0, d: 0, name: "", desc: "", worth: null, note: "", tool: "room", level: 0, sup: null,
                       up: newStoreys(), roofs: [], things: [], hist: [], fut: [], sel: null, cur: null, kbd: false, hover: null, drag: null, zoom: 1, run: (L.run || 0) + 1});
     noPicture();
     Object.assign(F, {img: null, corners: [], flat: null, boxes: [], say: "", drag: null});

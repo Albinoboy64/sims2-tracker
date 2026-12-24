@@ -1,24 +1,30 @@
   // ---------------------------------------------------------------- choosing walls and floors (8.37, item 42)
+  // (8.61: over the plan, where there's room for it, and for Things too, plan 267 and 268.)
   // A part of lotmaker.js. The Walls and Floor lists stay (they're what a screen reader and the keyboard use); beside
   // each, Choose… opens a picker with Find, the game's own groups (wallpaper, paint, panelling, tile, brick…) and a
   // small picture of each, asked for only as it scrolls into view.
   const GROUP_WORDS = {made: "Made by you", wallpaper: "Wallpaper", paint: "Paint", paneling: "Panelling", poured: "Poured", siding: "Siding", brick: "Brick",
                        tile: "Tile", masonry: "Masonry", carpet: "Carpet", stone: "Stone", lino: "Lino", wood: "Wood", other: "Other"};
   const PK = {for: "", find: "", group: "", pics: new Map(), seen: null};
+  const PICKS = {wall: {of: "walls", list: "#lmWall", eg: "Stripes, brick, blue…"}, floor: {of: "a floor", list: "#lmFloor", eg: "Oak, marble, carpet…"}, thing: {of: "a thing", list: "#lmThing", eg: "Sofa, lamp, bath…"}};
+  // The rows to choose from, each {guid, name, what, cost, group}: a thing's are the Thing list's, in its order, by key
+  const pickRows = () => PK.for === "thing" ? (L.offer ? thingGroups().flatMap(([n, rows]) => rows.map(r => ({guid: r.key, name: r.name, what: r.what || "", cost: r.cost, group: n}))) : [])
+    : PK.for === "wall" ? L.walls : L.floors;
   const pickBtn = what => `<button type="button" class="btn small" data-lm-pick="${what}" title="Find one by name, group or picture">Choose…</button>`;
+  const PICK_MOST = 500;
   function pickerHtml() {
-    const rows = PK.for === "wall" ? L.walls : L.floors, now = PK.for === "wall" ? L.wall : L.floor;
+    const rows = pickRows(), now = {wall: L.wall, floor: L.floor, thing: L.thingKey}[PK.for], P = PICKS[PK.for];
     const groups = [...new Set(rows.map(r => r.group).filter(Boolean))];
     const find = PK.find.trim().toLowerCase();
-    const shown = rows.filter(r => (!PK.group || r.group === PK.group) && (!find || r.name.toLowerCase().includes(find)));
-    return `<div class="lm-picker" id="lmPicker" role="dialog" aria-label="Choose ${PK.for === "wall" ? "walls" : "a floor"}">`
-      + `<div class="lm-pick-top"><label class="sc-field"><span>Find</span><input type="search" id="lmPickFind" value="${esc(PK.find)}" placeholder="${PK.for === "wall" ? "Stripes, brick, blue…" : "Oak, marble, carpet…"}" autocomplete="off"></label>`
+    const shown = rows.filter(r => (!PK.group || r.group === PK.group) && (!find || `${r.name} ${r.what || ""}`.toLowerCase().includes(find)));
+    return `<div class="lm-picker" id="lmPicker" role="dialog" aria-label="Choose ${P.of}">`
+      + `<div class="lm-pick-top"><label class="sc-field"><span>Find</span><input type="search" id="lmPickFind" value="${esc(PK.find)}" placeholder="${P.eg}" autocomplete="off"></label>`
       + `<button type="button" class="btn small" id="lmPickClose">Close</button></div>`
       + (groups.length > 1 ? `<div class="lm-pick-groups" role="group" aria-label="Groups"><button type="button" class="chip-btn${PK.group ? "" : " on"}" data-lm-pgroup="" aria-pressed="${!PK.group}">All</button>`
-        + groups.map(g => `<button type="button" class="chip-btn${PK.group === g ? " on" : ""}" data-lm-pgroup="${esc(g)}" aria-pressed="${PK.group === g}">${esc(GROUP_WORDS[g] || g)}</button>`).join("") + `</div>` : "")
-      + (shown.length ? `<ul class="lm-pick-list">${shown.slice(0, 400).map(r => `<li><button type="button" class="lm-pick-item${r.guid === now ? " on" : ""}" data-lm-pguid="${r.guid}" aria-pressed="${r.guid === now}">`
-          + `<img alt="" width="44" height="44" data-lm-ppic="${r.guid}"${PK.pics.get(r.guid) ? ` src="${PK.pics.get(r.guid)}"` : ""}><span>${esc(r.name)}</span>${r.cost != null ? `<small>§${r.cost}</small>` : ""}</button></li>`).join("")}</ul>`
-          + (shown.length > 400 ? say(`Showing 400 of ${shown.length}. Type to find others.`) : "")
+        + groups.map(g => `<button type="button" class="chip-btn${PK.group === g ? " on" : ""}" data-lm-pgroup="${esc(g)}" aria-pressed="${PK.group === g}">${PK.for === "thing" && THING_COLOURS[g] ? `<i class="lm-dot" style="background:${THING_COLOURS[g]}"></i>` : ""}${esc(GROUP_WORDS[g] || g)}</button>`).join("") + `</div>` : "")
+      + (shown.length ? `<ul class="lm-pick-list${PK.for === "thing" ? " lm-pick-things" : ""}">${shown.slice(0, PICK_MOST).map(r => `<li><button type="button" class="lm-pick-item${r.guid === now ? " on" : ""}" data-lm-pguid="${esc(r.guid)}" aria-pressed="${r.guid === now}">`
+          + `<img alt="" width="44" height="44" data-lm-ppic="${esc(r.guid)}"${PK.pics.get(r.guid) ? ` src="${PK.pics.get(r.guid)}"` : ""}><span>${esc(r.name)}</span>${r.cost != null ? `<small>§${r.cost.toLocaleString("en-GB")}</small>` : ""}</button></li>`).join("")}</ul>`
+          + (shown.length > PICK_MOST ? say(`Showing ${PICK_MOST} of ${shown.length}. Type to find others.`) : "")
         : say("Nothing matches."))
       + `</div>`;
   }
@@ -28,11 +34,13 @@
     $l("#lmPickFind")?.focus();
   }
   function pickerDraw() {
+    const top = $l("#lmPicker .lm-pick-list")?.scrollTop || 0, find = PK.shownFor;
     $l("#lmPicker")?.remove();
     if (!PK.for || !L.box) return;
-    const host = $l(PK.for === "wall" ? "#lmWall" : "#lmFloor")?.closest(".lm-field");
-    if (!host) return;
-    host.insertAdjacentHTML("afterend", pickerHtml());
+    if (!$l(PICKS[PK.for].list)) { PK.for = ""; PK.seen?.disconnect(); return; }   // (another tool, or another lot, since it opened)
+    $l(".lm-main").insertAdjacentHTML("beforeend", pickerHtml());
+    PK.shownFor = [PK.for, PK.find, PK.group].join("|");
+    if (find === PK.shownFor) $l("#lmPicker .lm-pick-list")?.scrollTo(0, top);
     pickerPics();
   }
   function pickerClose(back = true) {
@@ -51,7 +59,7 @@
         const img = queue.shift(), g = img.dataset.lmPpic;
         if (PK.pics.has(g)) { if (PK.pics.get(g)) img.src = PK.pics.get(g); continue; }
         running++;
-        api(`/api/studio/make/card.json?hood=${encodeURIComponent(L.hood)}&kind=walls&key=${g}`)
+        api((PK.for === "thing" ? "/api/studio/lots/thingpic.json?" : "/api/studio/make/card.json?kind=walls&") + `hood=${encodeURIComponent(L.hood)}&key=${encodeURIComponent(g)}`)
           .then(r => { if (!r.error) PK.pics.set(g, r.png || ""); if (r.png && img.isConnected) img.src = r.png; })
           .catch(() => {}).finally(() => { running--; next(); });
       }
@@ -70,7 +78,7 @@
       if (b.id === "lmPickClose") return pickerClose();
       if (b.dataset.lmPgroup !== undefined) { PK.group = b.dataset.lmPgroup; return pickerDraw(); }
       if (b.dataset.lmPguid) {   // (told to the list as a change, so it's chosen the way the list chooses)
-        const sel = $l(PK.for === "wall" ? "#lmWall" : "#lmFloor");
+        const sel = $l(PICKS[PK.for].list);
         if (sel) { sel.value = b.dataset.lmPguid; sel.dispatchEvent(new Event("change", {bubbles: true})); }
         pickerClose();
       }

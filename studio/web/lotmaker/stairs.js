@@ -40,6 +40,18 @@
     if (!foot.some(a => round(a).some(p => !oneOf(low, p) && !here.segs.has(between(a, p)) && (!t.level || here.tiles.has(p.join(",")))))) return "Sims can't reach the bottom of the stairs: leave a side open.";
     return "";
   }
+  // (plan 271) while they're being placed: the floor above they open, and where Sims come out on it
+  function stairsLanding(g, t, th) {
+    const {hole, top} = stairsUp(th), X = v => t + v * t;
+    g.save(); g.lineWidth = Math.max(1.5, t / 8);
+    g.setLineDash([4, 3]); g.strokeStyle = "rgba(20,20,22,.85)"; g.fillStyle = "rgba(20,20,22,.22)";
+    for (const [i, j] of hole) { g.fillRect(X(i), X(j), t, t); g.strokeRect(X(i) + 1, X(j) + 1, t - 2, t - 2); }
+    g.setLineDash([]); g.strokeStyle = "#2f7fd0"; g.fillStyle = "rgba(47,127,208,.3)";
+    for (const [i, j] of top) { g.fillRect(X(i), X(j), t, t); g.strokeRect(X(i) + 1, X(j) + 1, t - 2, t - 2); }
+    g.restore();
+    const xs = top.map(p => p[0]), y = Math.min(...top.map(p => p[1])), h = Math.max(...top.map(p => p[1])) - y + 1, mid = X((Math.min(...xs) + Math.max(...xs) + 1) / 2);
+    label(g, t, "Comes out here", mid, th.dir === 0 ? X(y + h) + t * .7 : X(y) - t * .6);
+  }
   // Whether stairs lead into this room: only upstairs, as a ground-floor room still needs a door for anyone to get in.
   const stairsInto = (reg, id, lev) => lev > 0 && L.things.some(t => isStairs(t) && t.level === lev - 1 && stairsUp(t).top.some(p => reg.get(p.join(",")) === id));
   function stairsDraw(g, t, th) {

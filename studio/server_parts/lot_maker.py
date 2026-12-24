@@ -40,6 +40,13 @@ def lots_things(h, sc, qs):
     if _lot_steps(install, version):   # (8.45: one kind of porch steps, for a house on a foundation: lotsteps)
         rows.append({"key": "steps", "kind": "steps", "name": "Porch steps", **({"cost": 8 * lottotals.STEP} if known else {})})
     rows.sort(key=lambda r: (("stairs", "steps", "door", "window", "thing").index(r["kind"]), r["name"].lower(), r["key"]))
+    said = {}   # (plan 267: a few pieces share the game's name, five of them mansard roofing: numbered, to tell them apart)
+    for r in rows:
+        said.setdefault((r["kind"], r["name"]), []).append(r)
+    for same in said.values():
+        for n, r in enumerate(same, 1):
+            if len(same) > 1:
+                r["name"] = "%s (%d of %d)" % (r["name"], n, len(same))
     return {"things": rows, "tested": THINGS_IN_GAME}
 
 

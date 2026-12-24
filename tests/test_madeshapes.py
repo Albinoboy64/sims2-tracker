@@ -66,6 +66,12 @@ class MadeShapes(unittest.TestCase):
                 rep = check(kind, make(kind, ask)["resources"])
                 self.assertTrue(rep.ok, (kind, base, rep.problems))
 
+    def test_every_kind_can_be_made_as_it_starts(self):
+        for kind, k in madeshapes.KINDS.items():   # (8.61: a dining chair started with arms, too narrow for them)
+            sizes = [v[3] / (1 if (kind, f) == ("bookcase", "leg") else 100) for f, v in k["sizes"].items()]
+            tops, frame = madeshapes.boxes(k, sizes, next(iter(k["bases"])), 0.8)
+            self.assertTrue(tops and frame, kind)
+
     def test_a_guid_of_its_own_for_every_tile(self):
         got = make("sofa", body("sofa"))
         mine = {i: d for t, g, i, i2, d in got["resources"] if t == measured.T_OBJD}

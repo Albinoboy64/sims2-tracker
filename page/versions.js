@@ -706,7 +706,8 @@ $("#drawer").addEventListener("click", async e => {
   if (!btn) return;
   const c = panel.changes?.[+btn.dataset.chgUndo], u = c?.undo;
   if (!u) return;
-  if (u.kind !== "extender" && !await ask({title: "Undo this change?", ok: "Undo", html: `<p>The tracker puts back ${esc(`“${c.what}”`)}. The game must be closed.</p>`})) return;
+  if (u.kind !== "extender" && !await ask({title: "Undo this change?", ok: "Undo", html: `<p>${u.kind === "livelink" ? "The tracker takes the Live link out of the game again."
+    : `The tracker takes this out of the game again, and keeps a copy: ${esc(c.what)}.`} The game must be closed.</p>`})) return;   // (plan 278f: it said "puts back" of things it takes out)
   btn.disabled = true;
   try {
     if (u.kind === "livelink") {

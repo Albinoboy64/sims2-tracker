@@ -27,6 +27,7 @@ KINDS = {
     "desk": dict(_TOPS, label="Desk", source="Desk - Value", model="deskvalue", objds=3, tiles=2, slot="slot_desk_std_0", sizes=dict(_table(120, 198, 170), depth=("Depth", 50, 90, 70)),
                  bases={"four": "Four legs", "panel": "Side panels"}),
     "diningchair": dict(_SEATS, label="Dining chair", source="Chair - Dining - Value1", model="chairdiningvalue1", shape="chair", seats=(0.0,), hang="chairdining_rot",
+                        bases={"plain": "Without arms", "arms": "With arms"},   # (without first: at its starting width there's no room for arms)
                         sizes={"width": ("Width", 40, 60, 46), "depth": ("Seat depth", 38, 48, 44), "top": ("Back height", 75, 120, 95), "leg": ("Leg width", 3, 7, 4)}),
     "armchair": dict(_SEATS, label="Armchair", source="Chair - Living - Quaint", model="chairlivingquaint", shape="sofa", seats=(0.0,), sizes=_sofa(70, 98, 85)),
     "loveseat": dict(_SEATS, label="Loveseat", source="Sofa - Loveseat - Value", model="loveseatvalue", objds=3, tiles=2, shape="sofa", seats=(0.09, 0.9), sizes=_sofa(155, 198, 175)),

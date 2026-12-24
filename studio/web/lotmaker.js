@@ -93,13 +93,14 @@
   function home() {
     const card = s => `<button type="button" class="mk-kind${s.ready ? "" : " dim"}" data-lm-start="${s.key}"${s.ready ? "" : " disabled"}>`
       + `<b>${esc(s.title)}</b><span>${esc(s.text)}</span>${s.ready ? "" : `<span class="mk-status no">Later</span>`}</button>`;
+    const lots = `<h3 class="mk-h">Lots in this neighbourhood</h3>${healthList()}`, chosen = L.focus && L.health;   // (plan 240: what was asked for comes first)
     return `<div class="mk-home"><p class="hint">Make a lot, then put it in the game's lot bin. You place it from the bin in the neighbourhood view, with the game's own tool.</p>`
-      + (L.err ? errP(L.err) : "") + nextCard() + focusCard()
+      + (L.err ? errP(L.err) : "") + nextCard() + focusCard() + (chosen ? lots : "")
       + `<h3 class="mk-h">Start a lot</h3><div class="mk-kinds lm-starts">${STARTS.map(card).join("")}</div>`
       + `<p><button type="button" class="btn small" id="lmOpenShared" title="A friend's shared file; their lot joins Lots you're making">Open a friend's lot…</button></p>`
       + `<h3 class="mk-h">Lots you're making</h3>${plansList()}`
       + `<h3 class="mk-h">In your lot bin</h3>${madeList()}`
-      + `<h3 class="mk-h">Lots in this neighbourhood</h3>${healthList()}</div>`;
+      + (chosen ? "" : lots) + `</div>`;
   }
   // (audit of 8.47, item 51) what to do in the game with the lot just put in the bin: stays until it's closed
   const nextCard = () => !L.binned ? "" : `<section class="card lm-next" id="lmNext" role="status"><b>“${esc(L.binned)}” is in the lot bin. Next, in the game:</b>`
@@ -355,20 +356,20 @@
   // ---------------------------------------------------------------- the main screen
   function sizeButtons() {
     const mine = L.sizes.filter(s => s.kind === L.kind);
-    return `<div class="lm-sizes" role="group" aria-label="Lot size">${mine.map(s => `<button type="button" class="chip-btn${s.width === L.w && s.depth === L.d ? " on" : ""}" `
+    return `<div class="lm-sizes" role="group" aria-label="Lot size">${mine.map(s => `<button type="button" class="chip-btn${s.depth === L.w && s.width === L.d ? " on" : ""}" `
       + `data-lm-size="${s.width}x${s.depth}" aria-pressed="${s.depth === L.w && s.width === L.d}">${blocks(s.depth)} × ${blocks(s.width)}</button>`).join("")}</div>`;
   }
   function main() {
-    const c = L.check, n = counts(), built = n.walls + n.floors > 0;
+    const n = counts(), built = n.walls + n.floors > 0;
     const why = waitsFor(), ready = L.tested && !why;
     const put = !L.tested ? say("Lots go in the lot bin once they've been tested in the game. Until then, Check only shows what would go in.")
       : why ? say(`Lots with ${why} go in once they've been tested in the game. Until then, Check only shows what would go in.`) : "";
     return `<div class="lm-main">`
-      + `<aside class="lm-side"><h4>Lot</h4>`
+      + `<aside class="lm-side">${bringFirst() ? bringIn() : ""}<h4>Lot</h4>`
       + `<div class="lm-kind" role="group" aria-label="Kind of lot">${["home", "community"].map(k => `<label><input type="radio" name="lmKind" value="${k}"${L.kind === k ? " checked" : ""}> ${k === "home" ? "Home" : "Community lot"}</label>`).join("")}</div>`
       + `<h4>Size</h4>${sizeButtons()}<p class="hint">In 10-tile blocks, along the street by back from it. The street takes the front 10 tiles of every lot.</p>`
-      + `<label class="lm-field">Name <input type="text" id="lmName" maxlength="40" value="${esc(L.name)}" placeholder="My lot" autocomplete="off"></label>`
-      + `<label class="lm-field">Description <textarea id="lmDesc" maxlength="300" rows="3">${esc(L.desc)}</textarea></label>`
+      + `<label class="lm-field">Name <input type="text" id="lmName" maxlength="40" value="${esc(L.name)}" placeholder="My lot" autocomplete="off"></label>${wordsBox("lmNameSay", nameSay(L.name))}`
+      + `<label class="lm-field">Description <textarea id="lmDesc" maxlength="300" rows="3">${esc(L.desc)}</textarea></label>${wordsBox("lmDescSay", descSay(L.desc))}`
       + `<h4>Build with</h4>`
       + `<label class="lm-field">Room size <select id="lmRoomSize"><option value="">Drag to size</option>${ROOM_SIZES.map(([n, w, d], i) => `<option value="${i}"${L.roomSize === String(i) ? " selected" : ""}>${n}, ${w} × ${d} m</option>`).join("")}<option value="own"${L.roomSize === "own" ? " selected" : ""}>Your own size</option></select></label>`
       + (L.roomSize ? `<div class="lm-size2"><label class="lm-field">Across, m <input type="number" id="lmRoomW" min="1" max="${ROOM_MOST}" value="${L.rw}"></label><label class="lm-field">Down, m <input type="number" id="lmRoomD" min="1" max="${ROOM_MOST}" value="${L.rd}"></label><button type="button" class="btn small" id="lmRoomTurn" title="Swap across and down">Turn</button></div>` : "")
@@ -378,17 +379,10 @@
       + `<label class="lm-field">Roof shape <select id="lmRoofShape">${ROOF_SHAPES.map(([k, n]) => `<option value="${k}"${k === L.roofShape ? " selected" : ""}>${n}</option>`).join("")}</select></label>`
       + `<label class="lm-field">Roof <select id="lmRoof">${L.roofCovers.map(r => `<option value="${r.guid}"${r.guid === L.roof ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
       + say("From your game's catalogue. New rooms, walls and floors use these, and Paint puts them on a whole room. The game keeps one roof covering for the whole lot.")
-      + `<details class="lm-fold" id="lmBringFold"${L.bringOpen || G.img || L.scanSay || L.start === "plan" ? " open" : ""}><summary>Bring in a plan, photo or scan</summary>`
-      + `<h4>From a photo of a room</h4><div id="lmRoomPick">${roomBox()}</div>`
-      + `<h4>For plans and scans</h4>${scaleBox()}`
-      + `<h4>From a room scan</h4><div id="lmScan"><button type="button" class="btn small" id="lmScanOpen"${L.busy ? " disabled" : ""}>Open a room scan…</button><input type="file" id="lmScanFile" accept=".json,application/json" multiple hidden>`
-      + (L.scanSay ? `<p class="hint${L.scanBad ? " sc-err" : ""}" role="${L.scanBad ? "alert" : "status"}" id="lmScanSay">${esc(L.scanSay)}</p>` : say("A room scanned with a phone, such as an iPhone's RoomPlan scan saved as JSON. Its walls, doors and windows go on the ground floor. Pick several rooms of one home to put them together."))
-      + `</div>`
-      + `<h4>Floor plan picture</h4><div id="lmGuide">${guideText()}</div>`
-      + `</details></aside>`
+      + (bringFirst() ? "" : bringIn()) + `</aside>`
       + `<section class="lm-plan">${steps()}${L.start === "building" ? buildingBox() : ""}${tools()}${optionBar()}<div class="lm-planwrap" id="lmPlanWrap"><canvas id="lmPlan"${L.tool === "move" ? ' class="lm-grab"' : ""} tabindex="0" aria-label="Plan of the lot. Arrow keys and Enter draw; number keys choose tools"></canvas></div>`
       + `<p class="hint${L.note ? " sc-err" : ""}" id="lmPlanNote"${L.note ? ' role="alert"' : ""}>${esc(L.note || (L.w ? `${L.w} × ${L.d} tiles with the street. ${planHint()}` : ""))}</p>${L.w ? view3dText() : ""}</section>`
-      + `<aside class="lm-side lm-right"><h4>The lot so far</h4>`
+      + `<aside class="lm-side lm-right">${answerBox(ready)}<h4>The lot so far</h4>`
       + `<dl class="lm-facts"><dt>Built</dt><dd id="lmBuilt">${built ? builtText(n) : "Nothing yet"}</dd><dt>Things placed</dt><dd id="lmThings">${esc(thingsText())}</dd>`
       + `<dt>Lot size</dt><dd>${L.w ? `${L.w} × ${L.d} tiles` : "Choose a size"}</dd>${L.w ? `<dt>To build on</dt><dd>${L.w} × ${L.d - STREET} tiles</dd>` : ""}`
       + `<dt title="Build mode's full prices; moving in may charge less">Build cost</dt><dd id="lmPrice">${esc(priceText())}</dd>`
@@ -401,14 +395,23 @@
       + `<h4>The lot bin's picture</h4>${L.picture ? `<img class="lm-pic" id="lmPic" src="${L.picture}" alt="The picture the lot bin shows for this lot" width="150" height="150">` : say(L.w ? "Drawing the picture…" : "Choose a size to see it.")}`
       + `<h4>Before it goes in</h4>`
       + say("Checked twice, listed in Tracker's changes, and Undo takes it out of the lot bin. The game must be closed.")
-      + (c ? (c.ok ? `<p class="hint" id="lmChecked"${c.next ? ` title="It would go in as ${esc(c.next)}"` : ""}>Checked: ${c.resources} parts, ${Math.max(1, Math.round(c.size / 1024))} KB.${ready ? " Ready for the lot bin." : ""}</p>`
-                   : errP("Not ready: " + (c.problems[0] || "it didn't pass"))) : "")
-      + (L.err ? errP(L.err) : "") + put
+      + put
       + `<details class="lm-fold" id="lmMoreFold"${L.moreOpen || FAM.sims || FAM.done ? " open" : ""}><summary>More: a family and a Sims2Pack</summary>`
       + `<h4>A family for it</h4><div id="lmFam">${familyBox(ready)}</div>`
       + `<h4>For another player</h4><p class="hint">A Sims2Pack they install with the Clean Installer. Lots made by the tracker hold no Sims. On the Legacy Collection, the Clean Installer can put files in the wrong folder until the ${BSI_LINK} has been run once.</p>`
       + `<p><button type="button" class="btn small" id="lmPack" title="Saves the lot as a Sims2Pack to your PC's Downloads folder"${L.busy || !L.w || !ready ? " disabled" : ""}>Save as a Sims2Pack</button></p></details>`
       + `</aside></div>`;
+  }
+  // Bringing in a plan, a photo or a scan: at the top of the column for a lot started from one (plan 270: it was the last
+  // thing in it, a long way down), the floor plan's own tools first where that's the start.
+  const bringFirst = () => L.start === "plan" || L.start === "photos";
+  function bringIn() {
+    const room = `<h4>From a photo of a room</h4><div id="lmRoomPick">${roomBox()}</div>`, picture = `<h4>Floor plan picture</h4><div id="lmGuide">${guideText()}</div>`;
+    return `<details class="lm-fold" id="lmBringFold"${L.bringOpen || G.img || L.scanSay || L.start === "plan" ? " open" : ""}><summary>Bring in a plan, photo or scan</summary>`
+      + (L.start === "plan" ? picture : room) + `<h4>For plans and scans</h4>${scaleBox()}`
+      + `<h4>From a room scan</h4><div id="lmScan"><button type="button" class="btn small" id="lmScanOpen"${L.busy ? " disabled" : ""}>Open a room scan…</button><input type="file" id="lmScanFile" accept=".json,application/json" multiple hidden>`
+      + (L.scanSay ? `<p class="hint${L.scanBad ? " sc-err" : ""}" role="${L.scanBad ? "alert" : "status"}" id="lmScanSay">${esc(L.scanSay)}</p>` : say("A room scanned with a phone, such as an iPhone's RoomPlan scan saved as JSON. Its walls, doors and windows go on the ground floor. Pick several rooms of one home to put them together."))
+      + `</div>${L.start === "plan" ? room : picture}</details>`;
   }
   // ---------------------------------------------------------------- a family and their home (Phase 6 extra)
   // Photo Sims put in with the lot, all at once (the lot bin and SavedSims, all or nothing, one Undo for all); the
@@ -464,7 +467,7 @@
   }
   async function familyPut() {
     const sims = Object.entries(FAM.pick).map(([id, age]) => ({id, age}));
-    if (!await window.ask({title: "Put the lot and family in the game?", html: `<p>“${esc(L.name.trim() || "My lot")}” goes in the lot bin and ${plural(sims.length, "photo Sim", "photo Sims")} in the game. The Sims 2 must be closed. Undo all takes them out again.</p>`, ok: "Put them in the game"})) return;   // (8.37, item 26: the tracker's own box)
+    if (!await window.ask({title: "Put the lot and family in the game?", html: `<p>“${esc(L.name.trim() || "My lot")}” goes in the lot bin and ${plural(sims.length, "photo Sim", "photo Sims")} in the game. The Sims 2 must be closed. Undo all takes them out again.</p>${walkLeft()}`, ok: "Put them in the game"})) return;   // (8.37, item 26: the tracker's own box)
     FAM.busy = L.busy = true; FAM.err = ""; draw();
     let r;
     try { r = await api("/api/studio/lots/family", {...ask(), sims}); } catch (e) { r = {error: couldnt("put them in the game", e)}; }
@@ -612,10 +615,10 @@
       L.check = r.error ? null : r; L.err = r.error || "";
     } catch (e) { L.err = couldnt("check it", e); }
     L.busy = false;
-    if (L.open) draw();
+    if (L.open) { draw(); seeAnswer(); }
   }
   async function put() {
-    if (!await window.ask({title: "Put it in the lot bin?", html: `<p>“${esc(L.name.trim() || "My lot")}” goes in the lot bin. The Sims 2 must be closed. Undo in Tracker's changes takes it out again.</p>`, ok: "Put in the lot bin"})) return;
+    if (!await window.ask({title: "Put it in the lot bin?", html: `<p>“${esc(L.name.trim() || "My lot")}” goes in the lot bin. The Sims 2 must be closed. Undo in Tracker's changes takes it out again.</p>${walkLeft()}`, ok: "Put in the lot bin"})) return;
     L.busy = true; L.err = ""; draw();
     try {
       const r = await api("/api/studio/lots/put", ask());
@@ -623,7 +626,7 @@
       else { L.binned = L.name.trim() || "My lot"; toast(`“${L.binned}” is in the lot bin`); await load(); L.start = null; }   // (8.35: not its file name)
     } catch (e) { L.err = couldnt("put it in the lot bin", e); }
     L.busy = false;
-    if (L.open) draw();
+    if (L.open) { draw(); seeAnswer(); }
   }
   async function pack() {   // (made by the tracker in its outgoing folder, then saved by the browser like a shared file)
     L.busy = true; L.err = ""; draw();
@@ -636,40 +639,8 @@
       document.body.append(a); a.click(); a.remove();
       toast(`Saving “${r.name}” where your browser keeps downloads.`, false, 8000);
     }
-    if (L.open) draw();
+    if (L.open) { draw(); seeAnswer(); }
   }
-  // (plan 265) Home or Community lot: the plan stays where the new kind has this size; otherwise a size it has, asked
-  // about first when something is drawn. The kind changes with the size, so No and Undo leave both as they were.
-  function chooseKind(kind) {
-    if (kind === L.kind) return;
-    const same = L.w && L.sizes.some(s => s.kind === kind && s.depth === L.w && s.width === L.d), other = L.sizes.find(s => s.kind === kind);
-    if (!same && other) return choose(other.width, other.depth, false, kind);
-    const before = save();
-    L.kind = kind; L.ground = new Set(); L.fut = []; L.check = null;
-    if (!same) { L.w = L.d = 0; return draw(); }
-    L.hist.push(before);
-    draw(); preview(); later3d();
-    if (L.planId || anyBuilt()) keepSoon();
-  }
-  function choose(tw, td, carried = false, kind = L.kind) {   // (a template's size: the plan is it turned, see toLot)
-    const w = td, d = tw;
-    if (!carried && anyBuilt() && (w !== L.w || d !== L.d)) {   // (8.37, item 26: the tracker's own box; nothing changes until yes)
-      window.ask(kind === L.kind ? {title: "Change the size?", html: "<p>A new size clears the walls and rooms drawn on this lot.</p>", ok: "Change the size", danger: true}
-        : {title: kind === "home" ? "Change to a home?" : "Change to a community lot?", html: `<p>${kind === "home" ? "Homes" : "Community lots"} don't come in this size, so this clears the walls and rooms drawn on it.</p>`, ok: "Change it", danger: true})
-        .then(yes => { if (!L.open) return; if (!yes) return draw(); resize(w, d, kind); if (L.planId) keepSoon(); });
-      return draw();
-    }
-    resize(w, d, kind);
-    if (L.planId && !carried) keepSoon();   // (8.37: a kept lot is kept again at its new size, cleared)
-  }
-  function resize(w, d, kind = L.kind) {
-    const before = L.w ? save() : null;   // (8.37, item 43: a new size can be undone)
-    L.kind = kind; L.w = w; L.d = d; L.ground = new Set();
-    L.up = newStoreys(); L.level = 0; L.sup = null; L.roofs = []; L.things = []; L.base = ""; L.note = ""; L.check = null; L.sel = null; L.zoom = 1;
-    if (before && before !== save()) { L.hist.push(before); L.fut = []; } else if (!before) { L.hist = []; L.fut = []; }
-    draw(); preview(); later3d();
-  }
-
   // ---------------------------------------------------------------- the builder (stage 3)
   // Walls are whole-tile edges: "x,y,h" runs from corner (x, y) to (x + 1, y), "x,y,v" from (x, y) to (x, y + 1). Each
   // holds [covering on its right, on its left] going that way, as the game stores them: an h wall's right is the tile
@@ -712,15 +683,15 @@
   const inUse = i => L.up[i].segs.size > 0 || L.up[i].tiles.size > 0;
   const storeyShown = i => i < 2 || inUse(i - 1) || inUse(i) || L.level === i;   // (the higher ones once there's a storey for them to stand on)
   function goStorey(i) { L.level = i; L.sup = null; }
+  // (plan 266: the storeys and Undo in a row of their own, so a new storey never moves the tools along)
   function tools() {
-    return `<div class="lm-tools" role="toolbar" aria-label="Build">`
+    return `<div class="lm-tools" role="toolbar" aria-label="Storeys and Undo">`
       + STOREY_NAMES.map(([n, tip], i) => !storeyShown(i) ? "" : `<button type="button" class="chip-btn${L.level === i ? " on" : ""}" data-lm-level="${i}" aria-pressed="${L.level === i}" aria-keyshortcuts="${i > L.level ? "PageUp" : "PageDown"}" title="${tip} (${i > L.level || i && i === L.level ? "Page Up" : "Page Down"})">${n}</button>`).join("")
-      + `<span class="sc-gap"></span>${TOOLS.filter(x => !x.guide || G.img).map((x, i) => `<button type="button" class="chip-btn${L.tool === x.key ? " on" : ""}" `
-      + `data-lm-tool="${x.key}" aria-pressed="${L.tool === x.key}" aria-keyshortcuts="${i + 1}" title="${esc(x.hint)} (${i + 1})">${x.label}</button>`).join("")}<span class="sc-gap"></span>`
-      + `<button type="button" class="btn small" id="lmUndoStep" title="Undo the last change to the plan"${L.hist.length ? "" : " disabled"}>Undo</button>`
+      + `<span class="sc-gap"></span><button type="button" class="btn small" id="lmUndoStep" title="Undo the last change to the plan"${L.hist.length ? "" : " disabled"}>Undo</button>`
       + `<button type="button" class="btn small" id="lmRedoStep" title="Redo it"${L.fut.length ? "" : " disabled"}>Redo</button>`
       + `<button type="button" class="btn small" id="lmClear" title="Take everything off the plan"${anyBuilt() ? "" : " disabled"}>Clear</button></div>`
-      + (L.tool === "things" ? (loadThings(), thingBar()) : "");   // (loadThings: again only for another kind or size)
+      + `<div class="lm-tools" role="toolbar" aria-label="Build">${TOOLS.filter(x => !x.guide || G.img).map((x, i) => `<button type="button" class="chip-btn${L.tool === x.key ? " on" : ""}" `
+      + `data-lm-tool="${x.key}" aria-pressed="${L.tool === x.key}" aria-keyshortcuts="${i + 1}" title="${esc(x.hint)} (${i + 1})">${x.label}</button>`).join("")}</div>`;
   }
   // ---------------------------------------------------------------- from a real building (stage 7)
   // B.list: the buildings near the place (in metres round it, x east and y north), nearest first; B.pick the one
@@ -1173,29 +1144,6 @@
     return [[t.x, t.y], [t.x + bx, t.y + by]];
   }
   const takenAt = (x, y, lev) => L.things.some(t => t.level === lev && thingTiles(t).some(([i, j]) => i === x && j === y)) || (lev ? stairsOver(x, y, lev) : stepsFoot(x, y));
-  function thingBar() {
-    const sel = L.offer ? `<label class="lm-field">Thing <select id="lmThing">${thingGroups().map(([n, rows]) => {
-      return rows.length ? `<optgroup label="${n}">${rows.map(r => `<option value="${esc(r.key)}"${r.key === L.thingKey ? " selected" : ""}>${esc(thingLabel(r))}</option>`).join("")}</optgroup>` : "";
-    }).join("")}</select></label>` : "";
-    const one = (L.offer || []).find(r => r.key === L.thingKey);
-    return `<div class="lm-tools" role="toolbar" aria-label="Things">`
-      + (L.offerErr ? errP(L.offerErr) : !L.offer ? say("Reading your game's own lots…") : !L.offer.length ? say("None of your game's own lots has things that fit this size of lot.") : sel
-        + `<button type="button" class="btn small" id="lmThingTurn" title="Turn it a quarter (R)"${one && asThing(one.kind) === "thing" ? "" : " disabled"}>Turn</button>`
-        + (one && asThing(one.kind) === "thing" ? ` <span class="hint" id="lmThingFace" role="status">${one.kind === "stairs" ? stairsFace(one, L.thingDir) : ({steps: GOES_DOWN}[one.kind] || FACES)[L.thingDir] || ""}</span>` : ""))
-      + `</div>`;
-  }
-  async function loadThings() {
-    const want = `${L.kind}/${L.d}/${L.w}`;
-    if (L.offerFor === want) return;
-    L.offerFor = want; L.offer = null; L.offerErr = "";
-    try {
-      const r = await api(`/api/studio/lots/things.json?hood=${encodeURIComponent(L.hood)}&kind=${L.kind}&width=${L.d}&depth=${L.w}`);
-      if (L.offerFor !== want) return;
-      if (r.error) L.offerErr = r.error; else { L.offer = r.things; L.thingsTested = !!r.tested; }
-      if (L.offer && !L.offer.some(o => o.key === L.thingKey)) L.thingKey = (L.offer.find(o => o.kind === "door") || L.offer[0])?.key || "";
-    } catch (e) { if (L.offerFor === want) L.offerErr = couldnt("read your game's own lots", e); }
-    if (L.open && L.start) draw();
-  }
   function addThing(p) {
     const o = (L.offer || []).find(r => r.key === L.thingKey);
     if (!o) return "Choose a door, window or thing first.";
@@ -1234,29 +1182,6 @@
     const n = k => L.things.filter(t => kindOf(t) === k).length;
     const st = L.things.filter(isStairs).length, ps = L.things.filter(isSteps).length;
     return [plural(st, "staircase", "staircases"), plural(ps, "set of porch steps", "sets of porch steps"), plural(n("door"), "door", "doors"), plural(n("window"), "window", "windows"), plural(n("thing") - st - ps, "thing", "things")].filter(s => !s.startsWith("0 ")).join(", ");
-  }
-  function thingsDraw(g, t) {
-    const X = v => t + v * t;
-    for (const th of L.things) {
-      if (isStairs(th)) { stairsDraw(g, t, th); continue; }
-      if (isSteps(th)) { stepsDraw(g, t, th); continue; }
-      if (th.level !== L.level) continue;
-      const k = kindOf(th);
-      if (k === "thing") {
-        const on = thingTiles(th), xs = on.map(p => p[0]), ys = on.map(p => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys);
-        const w = Math.max(...xs) - x0 + 1, h = Math.max(...ys) - y0 + 1, [dx, dy] = FRONT[th.dir];   // (its front: a light bar on that side)
-        // (8.47: over every tile it takes, in one piece where they make a block)
-        for (const [x, y, a, b] of on.length === w * h ? [[x0, y0, w, h]] : on.map(p => [...p, 1, 1])) {
-          g.fillStyle = "#8a6d4a"; g.fillRect(X(x) + t * .15, X(y) + t * .15, t * (a - .3), t * (b - .3));
-          g.fillStyle = "#f2efe6";
-          g.fillRect(X(x) + t * (dx > 0 ? a - .3 : .2), X(y) + t * (dy > 0 ? b - .3 : .2), t * (dx ? .1 : a - .4), t * (dy ? .1 : b - .4));
-        }
-        continue;
-      }
-      const [x, y, o] = wallKey(th).split(","), A = [X(+x), X(+y)], B = [X(+x + (o === "h")), X(+y + (o === "v"))];
-      g.strokeStyle = k === "door" ? "#b07a3e" : "#8ec3e6"; g.lineWidth = Math.max(2, t / 3);
-      g.beginPath(); g.moveTo(A[0] + (B[0] - A[0]) * .15, A[1] + (B[1] - A[1]) * .15); g.lineTo(A[0] + (B[0] - A[0]) * .85, A[1] + (B[1] - A[1]) * .85); g.stroke();
-    }
   }
   const CLEAR_EDGE = 2, CLEAR_STREET = STREET + 1;   // (lotwalls.EDGE and FRONT: clear of the sides and back, and of the street edge)
   const area = () => L.w - 2 * CLEAR_EDGE < 2 || L.d - CLEAR_EDGE - CLEAR_STREET < 2 ? null : [CLEAR_EDGE, CLEAR_EDGE, L.w - CLEAR_EDGE, L.d - CLEAR_STREET];
@@ -1302,7 +1227,7 @@
     const [u, r, th, base, lev, w, d, gd, kind] = JSON.parse(st);
     L.up = u.map(([s, t]) => ({segs: new Map(s), tiles: new Map(t)})); L.roofs = r || []; L.things = th || []; L.base = base || ""; L.sup = null;
     if (lev >= 0 && lev < STOREYS) L.level = lev;
-    if (w && d && (w !== L.w || d !== L.d || kind !== L.kind)) { L.kind = kind; L.w = w; L.d = d; L.ground = new Set(); preview(); later3d(); }
+    if (w && d && (w !== L.w || d !== L.d || kind !== L.kind)) { L.kind = kind; L.w = w; L.d = d; L.ground = new Set(); if (L.things.length) loadThings(); preview(); later3d(); }
     if (gd && G.img && gd[3] === G.n) { movePicture(gd[0] - G.x, gd[1] - G.y); G.s = gd[2]; }
   }
   function changed(before) {
@@ -1517,6 +1442,7 @@
     return false;
   }
   function move(e) {
+    if (L.pan && e.pointerType === "mouse" && e.buttons === 0) L.pan = null;   // (let go outside the window)
     if (L.pan) return void panMove(e);
     if (!L.drag) return hoverAt(at(e));   // (8.37, item 40: what a click would do, as the pointer moves)
     if (e.pointerType === "mouse" && e.buttons === 0) { L.drag = null; return plan(); }   // (8.37: let go outside the window: the drag ends)
@@ -1566,15 +1492,15 @@
     if (G.picks && G.picks.length === 2)
       return `<p class="hint">${esc(G.name)}</p><div class="lm-go"><label class="lm-field">That length is <input type="number" id="lmGuideMetres" min="0.5" max="200" step="0.1" placeholder="metres"></label></div>`
         + `<div class="lm-go"><button type="button" class="btn small primary" id="lmGuideSet">Set the scale</button><button type="button" class="btn small" id="lmGuideCancel">Cancel</button>${movePictureButton()}</div>`
-        + (G.err ? errP(G.err) : "") + say(`In metres. At this scale a metre is ${L.roomScale} tiles.`);
+        + (G.err ? errP(G.err) : "") + say(`In metres. At this scale a metre is ${L.roomScale} ${L.roomScale === 1 ? "tile" : "tiles"}.`);
     const picking = G.picks && L.tool !== "move" ? (G.picks.length ? "Now click the other end." : "Click one end of a length you know.") : "";
     return `<p class="hint">${esc(G.name)}, ${Math.round(G.img.width * G.s / L.roomScale)} × ${Math.round(G.img.height * G.s / L.roomScale)} m as set.</p>`
       + `<div class="lm-go"><button type="button" class="btn small primary" id="lmGuideFind" title="Read the plan's room sizes and measure the rooms from them"${G.busy ? " disabled" : ""}>${G.busy ? "Reading the plan…" : "Find the scale"}</button>`
       + `<button type="button" class="btn small${G.picks && L.tool !== "move" ? " on" : ""}" id="lmGuideScale" title="Click both ends of a length you know">Mark a length…</button>`
       + `<button type="button" class="btn small" id="lmGuideTrace" title="Draw walls along the picture's dark lines">Trace walls</button>${movePictureButton()}</div>`
+      + (G.said ? `<p class="hint" role="status" id="lmGuideSaid">${esc(G.said)}</p>` : "") + foundList()
       + `<label class="lm-field">Show it <input type="range" id="lmGuideAlpha" min="10" max="100" value="${Math.round(G.alpha * 100)}"></label>`
       + `<div class="lm-go"><button type="button" class="btn small" id="lmGuideRemove" title="Take the picture away">Remove the picture</button></div>`
-      + (G.said ? `<p class="hint" role="status" id="lmGuideSaid">${esc(G.said)}</p>` : "") + foundList()
       + (picking ? `<p class="hint" role="status">${picking}</p>` : say("Press Move picture, then drag it or use the arrow keys. Traced walls are a start: check each one against the picture."));
   }
   function foundList() {   // (each room size read on the plan: used for the scale, or left out and why)
@@ -1635,7 +1561,7 @@
     const [p, q] = G.picks, d = Math.hypot(q[0] - p[0], q[1] - p[1]);
     // (8.35) no length typed: said, and the two ends kept to type it
     if (!(metres > 0)) { G.err = "Couldn't set the scale: type the length in metres, such as 3.5. Try again."; return; }
-    G.picks = null; G.err = "";
+    G.picks = null; G.err = ""; G.said = "";   // (278e: what Find the scale said is out of date now)
     if (d < 0.05) return;
     const k = metres * L.roomScale / d, px = (p[0] - G.x) / G.s, py = (p[1] - G.y) / G.s;
     G.s *= k; G.x = p[0] - px * G.s; G.y = p[1] - py * G.s;
@@ -1733,7 +1659,7 @@
   // own text reading, studio/planread.py) and measures the room round each label on the picture's walls.
   const SCALES = [[1.2, "Snug"], [1.5, "Like the game"], [2, "Roomy"], [1, "Life size"]];
   function scaleBox() {
-    return `<label class="lm-field">Scale <select id="lmScale">${SCALES.map(([v, n]) => `<option value="${v}"${v === L.roomScale ? " selected" : ""}>${n}, ${v} tiles a metre</option>`).join("")}</select></label>`
+    return `<label class="lm-field">Scale <select id="lmScale">${SCALES.map(([v, n]) => `<option value="${v}"${v === L.roomScale ? " selected" : ""}>${n}, ${v} ${v === 1 ? "tile" : "tiles"} a metre</option>`).join("")}</select></label>`
       + say("How big rooms come out: Sims' rooms are bigger than real ones, about one and a half times in the game's own houses. Used for floor plans, room scans and real buildings.");
   }
   function planMask(img) {   // (the picture's walls: dark, at least half a wall thick, gaps for doors and windows bridged)
@@ -1835,7 +1761,7 @@
     if (n !== G.n) return;   // (8.43: another picture, or another lot, by the time this one was read)
     G.busy = false;
     if (!L.open || !G.img) return;
-    if (r.error) { G.said = r.error; G.picks = []; return draw(); }
+    if (r.error) { G.said = r.error; G.picks = []; draw(); return seeGuide(); }
     const M = planMask(G.img), est = [];
     G.found = (r.rooms || []).map(x => {
       const got = measureRoom(M, (x.box[0] + x.box[2]) / 2 * M.m, (x.box[1] + x.box[3]) / 2 * M.m), one = {...x, kept: false, why: "no closed room round it"};
@@ -1848,6 +1774,7 @@
     const mid = median(est), near = est.filter(v => Math.abs(v / mid - 1) <= 0.15);
     let perM = 0, how = "";
     for (const x of G.found) if (x.est) { x.kept = x.est.every(v => Math.abs(v / mid - 1) <= 0.15); if (!x.kept) x.why = "its walls don't match the others (an open-plan or L-shaped room?)"; }
+    if (G.found.filter(x => x.kept).length === 1) for (const x of G.found) if (x.kept) Object.assign(x, {kept: false, why: "no other room to check it against"});   // (278e: it said "used")
     if (G.found.filter(x => x.kept).length >= 2) { perM = median(near); how = `from ${plural(G.found.filter(x => x.kept).length, "room", "rooms")} on the plan`; }
     else if (r.area) {   // (the total area: inside the outside walls, to about 5%)
       const {wall, W, H} = M, out = new Uint8Array(W * H), todo = [];
@@ -1860,9 +1787,10 @@
     if (!perM) {
       G.picks = [];
       G.said = r.none ? "This PC can't read the text on the plan (Windows' English text reading isn't installed). Click both ends of a length you know instead."
+        : (r.rooms || []).length === 1 ? "Only one room size was read on the plan, and it takes two that agree. Click both ends of a length you know instead."
         : (r.rooms || []).length ? "The room sizes read on the plan didn't agree well enough. Click both ends of a length you know instead."
           : "No room sizes were found on the plan. Click both ends of a length you know instead.";
-      return draw();
+      draw(); return seeGuide();
     }
     const {wall, W, H, m} = M;   // (the house's outside: the walls' bounding box, in picture pixels)
     let x0 = W, y0 = H, x1 = -1, y1 = -1;
@@ -1873,7 +1801,7 @@
     const half = M.k / m / 2;   // (the outside walls' middles on the area's corner, so Trace walls puts them on its edges)
     if (G.box) { G.x = a[0] - (G.box[0] + half) * G.s; G.y = a[1] - (G.box[1] + half) * G.s; }
     G.said = `Scale found ${how}: ${(perM / m).toFixed(1)} pixels a metre. ` + fitNote();
-    draw();
+    draw(); seeGuide();
   }
   function fitNote() {   // (whether the house fits this lot at the room size chosen, and the smallest lot that takes it)
     if (!G.box) return "";
@@ -1892,6 +1820,9 @@
   // include lotmaker/room_checks.js
   // include lotmaker/view3d.js
   // include lotmaker/focus.js
+  // include lotmaker/things.js
+  // include lotmaker/sizes.js
+  // include lotmaker/answers.js
   function step(back) {
     const from = back ? L.hist : L.fut, to = back ? L.fut : L.hist;
     if (!from.length) return;
@@ -2004,9 +1935,9 @@
     });
     // (8.37) the plan takes the keyboard when clicked, so Ctrl+Z, Ctrl+Y and R (turn) work straight after drawing
     box.addEventListener("pointerdown", e => { if (e.target.id === "lmPlan") { e.target.focus({preventScroll: true}); down(e); } else if (e.target.id === "lmBldMap") buildingAt(e); else if (e.target.id === "lmFacPhoto" || e.target.id === "lmFacFlat") facadeDown(e); else if (e.target.id === "lmRoomPhoto" && !R.busy) roomPick(e); });
-    box.addEventListener("pointermove", e => { if (L.drag) move(e); else if (F.drag) facadeMove(e); });
-    box.addEventListener("pointerup", e => { if (L.drag) up(e); else if (F.drag) facadeUp(e); });
-    box.addEventListener("pointercancel", () => { if (L.drag) { if (L.drag.tool === "move" && L.drag.before) restore(L.drag.before); L.drag = null; plan(); } });
+    box.addEventListener("pointermove", e => { if (F.drag) facadeMove(e); else if (L.drag || L.pan || e.target.id === "lmPlan") move(e); });   // (8.61: with nothing held too, for the preview of a click; it only ever ran mid-drag, and the middle button never panned)
+    box.addEventListener("pointerup", e => { if (L.drag || L.pan) up(e); else if (F.drag) facadeUp(e); });
+    box.addEventListener("pointercancel", () => { L.pan = null; if (L.drag) { if (L.drag.tool === "move" && L.drag.before) restore(L.drag.before); L.drag = null; plan(); } });
     box.addEventListener("toggle", e => { if (e.target.id === "lmBringFold") L.bringOpen = e.target.open; else if (e.target.id === "lmMoreFold") L.moreOpen = e.target.open; }, true);   // (8.37, item 35)
     box.addEventListener("change", e => {
       const id = e.target.id;
@@ -2072,8 +2003,8 @@
         return;
       }
       if (e.target.id === "lmBldPlace") { B.place = e.target.value; return; }
-      if (e.target.id === "lmName") { L.name = e.target.value; L.check = null; $l("#lmWhat").textContent = L.name || "A new lot"; keepSoon(); }
-      if (e.target.id === "lmDesc") { L.desc = e.target.value; L.check = null; keepSoon(); }
+      if (e.target.id === "lmName") { L.name = e.target.value; L.check = null; $l("#lmWhat").textContent = L.name || "A new lot"; wordsSay("lmNameSay", nameSay(L.name)); keepSoon(); }
+      if (e.target.id === "lmDesc") { L.desc = e.target.value; L.check = null; wordsSay("lmDescSay", descSay(L.desc)); keepSoon(); }
     });
     box.addEventListener("keydown", keys);
   }

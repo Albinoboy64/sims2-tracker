@@ -222,7 +222,6 @@ body.studio-scene-open { overflow: hidden; }
 .sc-top > .sc-title { flex: 0 1 auto; max-width: 18em; }
 .sc-grp { display: inline-flex; gap: 4px; align-items: center; padding-left: 8px; border-left: 1px solid var(--line); flex: none; }
 .sc-gap { flex: 1 1 0; }
-.lm-tools [data-lm-level] + .sc-gap { flex: 0 0 8px; }   /* (8.43) storeys then tools; only Undo and the rest go to the right */
 .sc-setbtns { margin-bottom: 8px; }
 .sc-close { margin-left: 0; }
 .sc-menu { position: relative; display: inline-flex; }
@@ -471,7 +470,12 @@ body.studio-scene-open { overflow: hidden; }
 .mk-title small { color: var(--muted); font-weight: 400; font-size: .8125rem; margin-left: 6px; }
 .studio-maker .btn[hidden] { display: none; }
 /* (Phase 6) the Lot maker: the lot on the left, the plan in the middle, what it adds up to on the right */
-.lm-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px 1fr 260px; }
+.lm-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px minmax(0, 1fr) 260px; }
+.lm-main > * { grid-row: 1; min-height: 0; }
+.lm-main > .lm-side { grid-column: 1; }
+.lm-main > .lm-plan { grid-column: 2; }
+.lm-main > .lm-right { grid-column: 3; }
+@media (max-width: 1150px) { .lm-main { grid-template-columns: 196px minmax(0, 1fr) 204px; } .lm-main > .lm-side { padding: 10px; } }   /* (plan 278a: the plan gets the room) */
 .lm-side { overflow: auto; padding: 12px 14px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
 .lm-right { border-right: 0; border-left: 1px solid var(--line); }
 .lm-side h4 { margin: 8px 0 2px; font-size: .8125rem; }
@@ -530,7 +534,7 @@ body.studio-scene-open { overflow: hidden; }
 .lm-steps { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 0; padding: 0; align-self: stretch; }
 .lm-steps .on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
 .lm-go .btn.on { border-color: var(--accent); color: var(--accent-strong); }
-@media (max-width: 900px) { .lm-main { grid-template-columns: 1fr; } .lm-side { border: 0; } }
+@media (max-width: 900px) { .lm-main { grid-template-columns: minmax(0, 1fr); } .lm-main > .lm-side, .lm-main > .lm-plan, .lm-main > .lm-right { grid-column: 1; grid-row: auto; } .lm-side { border: 0; } }
 /* ---- (1.07) the video editor: a full-window screen over Scene (videoedit.js) */
 .studio-videos { position: fixed; inset: 0; z-index: 19; display: grid; grid-template-rows: auto minmax(0, 1fr) 262px; background: var(--bg); color: var(--ink); outline: none; }
 .studio-videos[hidden] { display: none; }
@@ -782,19 +786,29 @@ dialog.studio-guide .sg-tour { margin: 0 0 8px; }
 /* (8.37, item 49) a number beside every slider */
 .sl-num { display: inline-block; min-width: 2.6em; margin-left: 4px; font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
 /* (8.37, items 39-43) the Lot maker's plan: its own scroll box for zooming, the tool's choices in a bar that keeps its height */
-.lm-planwrap { align-self: stretch; overflow: auto; max-height: calc(100vh - 200px); text-align: center; line-height: 0; }
+.lm-planwrap { flex: none; align-self: stretch; overflow: auto; max-height: calc(100vh - 200px); text-align: center; line-height: 0; }
 .lm-planwrap #lmPlan { display: inline-block; }
-.lm-optbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 2.1rem; align-self: stretch; }
-.lm-optbar .lm-field { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
+.lm-optbar { flex: none; display: flex; align-items: center; gap: 6px; min-height: 2.1rem; align-self: stretch; }
+.lm-optbar .lm-field { display: inline-flex; flex-direction: row; align-items: center; gap: 4px; margin: 0; }
 /* (8.37, item 42) the Lot maker's picker for walls and floors */
-.lm-picker { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: 8px; margin: 4px 0 8px; display: flex; flex-direction: column; gap: 6px; }
+.lm-picker { grid-column: 2; z-index: 5; margin: 8px; min-width: 0; min-height: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: 10px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 8px 30px rgba(0,0,0,.35); }   /* (plan 268: over the plan) */
+@media (max-width: 900px) { .lm-main > .lm-picker { position: fixed; inset: 56px 8px 8px; margin: 0; } }
+.lm-dot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; }
+.lm-optbar > .hint { min-width: 0; margin: 0; }
+.lm-optbar > .btn { flex: none; }
+.lm-optbar .lm-thing { flex: 0 1 21em; min-width: 0; }
+.lm-thing select { flex: 1; width: 0; min-width: 5em; }
 .lm-pick-top { display: flex; gap: 6px; align-items: end; }
 .lm-pick-top .sc-field { flex: 1; }
 .lm-pick-groups { display: flex; flex-wrap: wrap; gap: 3px; }
-.lm-pick-list { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 4px; }
+.lm-pick-list { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow: auto; align-content: start; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 4px; }
 .lm-pick-item { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--ink); font: inherit; font-size: .75rem; cursor: pointer; text-align: center; }
 .lm-pick-item.on, .lm-pick-item:hover { border-color: var(--accent); }
 .lm-pick-item img { width: 44px; height: 44px; object-fit: cover; border-radius: 3px; background: var(--line); }
+.lm-pick-things { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+.lm-pick-things .lm-pick-item img { width: 72px; height: 72px; object-fit: contain; background: none; }
+.lm-pick-things .lm-pick-item img:not([src]) { visibility: hidden; }
+.lm-pick-things .lm-pick-item span { overflow-wrap: anywhere; }
 .lm-pick-item small { color: var(--muted); }
 .ve-beat { position: absolute; bottom: 0; width: 1px; height: 45%; background: rgba(255, 255, 255, .55); pointer-events: none; }
 .ve-vary { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; }

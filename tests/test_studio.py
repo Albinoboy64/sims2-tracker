@@ -5119,6 +5119,26 @@ class StudioRoutes(TempCase):
         with mock.patch.object(studio, "_make_ready", lambda h, sc, hood, doing: {"error": "Couldn't %s: the game's 3D files aren't read yet. Try again in a moment." % doing}):
             self.assertIn("Couldn't match the colours: the game's 3D files", self.req("POST", "/api/studio/lots/colours", ask)[1]["error"])
 
+    def thing_pictures(self, install, made):
+        """(plan 267) the picker's picture of a thing, drawn from the game's mesh and texture, once."""
+        route = "/api/studio/lots/thingpic.json?hood=x&key="
+        self.assertEqual(self.req("GET", route + "..%2Fx")[0], 400)
+        drawn = []
+        box = lambda planner, model: drawn.append(model) or [([(0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)], [(0, 0), (1, 0), (1, 1), (0, 1)],
+                                                              [(0, 1, 2), (0, 2, 3)], (1, 1, bytes([200, 40, 40, 255])))]
+        planner = mock.Mock(spec=["install"])
+        with mock.patch.object(studio, "_make_ready", lambda h, sc, hood, doing: {"error": "Couldn't %s: not read yet." % doing}):
+            self.assertIn("Couldn't show it", self.req("GET", route + "Base/00000001/40")[1]["error"])
+        with mock.patch.object(studio, "_make_ready", lambda h, sc, hood, doing: (planner, install, made)), mock.patch.object(studio, "_thing_pieces", box):
+            got = self.req("GET", route + "Base/00000001/40")[1]["png"]
+            self.assertTrue(got.startswith("data:image/png;base64,"), got[:40])
+            self.assertEqual((self.req("GET", route + "Base/00000001/40")[1]["png"], len(drawn)), (got, 1), "drawn once, then kept")
+            self.assertEqual(self.req("GET", route + "steps")[1], {"png": ""})
+        front = studio.thing_picture(box(None, "m"), 40, 0.0)
+        at = lambda x, y: front[4 * (40 * y + x):4 * (40 * y + x) + 4]
+        self.assertEqual((at(20, 20)[3], at(0, 0)[3], at(20, 20)[0] > 3 * at(20, 20)[1]), (255, 0, True), "solid and red in the middle, clear at the edge")
+        self.assertIsNone(studio.thing_picture([], 40, 0.0))
+
     def test_lot_maker_things_routes(self):
         """(Phase 6 stage 4) things from the game's own bin lots: listed for the size's template (one a kind, only
         what fits its version), copied in by Check, Put refused while THINGS_IN_GAME is off even with rooms on, and
@@ -5160,6 +5180,12 @@ class StudioRoutes(TempCase):
                                               {"key": "Base/00000001/30", "kind": "window", "name": studio._words("windowdoublehung"), "parts": [[0, 0], [0, 1]], "dir": 6},
                                               {"key": "Base/00000001/40", "kind": "thing", "name": studio._words("fridgecheap"), "parts": [[0, 0]], "dir": 0}], "tested": True})
             self.assertEqual(self.req("GET", "/api/studio/lots/things.json?hood=x&kind=community&width=60&depth=60")[1]["things"], [])
+            with mock.patch.object(studio, "_words", lambda m: "Roofing"):   # (plan 267: things the game calls the same are told apart)
+                offers = {k: dict(o, kind="thing") for k, o in studio._lot_things_offered(install, made).items()}
+                with mock.patch.object(studio, "_lot_things_offered", lambda i, m: offers):
+                    rows = self.req("GET", "/api/studio/lots/things.json?hood=x&kind=community&width=40&depth=30")[1]["things"]
+                    self.assertEqual(sorted(r["name"] for r in rows), ["Roofing (%d of %d)" % (n + 1, len(rows)) for n in range(len(rows))])
+            self.thing_pictures(install, made)
             self.assertEqual(self.req("GET", "/api/studio/lots/things.json?hood=x&kind=castle&width=40&depth=30")[0], 400)
             got = self.req("POST", "/api/studio/lots/check", ask)[1]
             self.assertTrue(got["ok"], got)

@@ -415,3 +415,114 @@
         });
       } finally { delete navigator.gpu; if (had) Object.defineProperty(navigator, "gpu", had); }
     });
+
+    // The Lot maker with an empty 3 x 3 home lot open, its requests answered by routes (more: {path start: answer or function})
+    const OFFER9 = {tested: true, things: [{key: "Base/00000001/20", kind: "door", name: "Plain Door", cost: 100}, {key: "Base/00000001/21", kind: "stairs", name: "Straight Stairs", stairs: "straight", cost: 900, parts: [[0, 0], [0, 1]], dir: 2},
+      {key: "Base/00000001/40", kind: "thing", name: "Dialectric Range", what: "Stove value", cost: 1400, group: "Appliances"}, {key: "Base/00000001/50", kind: "thing", name: "Comfy Sofa", group: "Comfort", cost: 1500}]};
+    async function lots9(routes, run, opts = {}) {
+      const realFetch = window.fetch, realAsk = window.ask, asked = [], got = [];
+      const all = {"/api/studio/lots/things.json": OFFER9, "/api/studio/lots/thingpic.json": {png: ""}, "/api/studio/lots/preview": {picture: "", ground: []}, "/api/studio/lots/keep": {id: "0123456789abcdef"}, ...routes};
+      window.fetch = (u, o, ...a) => { const k = Object.keys(all).find(x => String(u).startsWith(x)); if (!k) return realFetch(u, o, ...a); got.push(String(u)); const r = all[k]; return answer9(typeof r === "function" ? r(o?.body ? JSON.parse(o.body) : null) : r); };
+      window.ask = async o => { asked.push(o); return false; };
+      try {
+        await Studio.lots({}); await until(() => window.StudioLots?.state.loaded, "the Lot maker");
+        const L = StudioLots.state;
+        Object.assign(L, {sizes: [["home", 30, 30], ["home", 40, 40], ["home", 20, 30]].map(([kind, width, depth]) => ({kind, width, depth})), err: "", tested: true, roomsTested: true, upstairsTested: true, thingsTested: true,
+          walls: [{guid: "2cd905d3", name: "Paint"}], floors: [{guid: "8d5b8978", name: "Carpet"}], wall: "2cd905d3", floor: "8d5b8978"});
+        if (!opts.home) {
+          q(`#studioLots [data-lm-start="${opts.start || "empty"}"]`).click(); await until(() => q("#lmPlan"), "the plan");
+          q('#studioLots [data-lm-size="30x30"]').click(); await until(() => L.pt, "drawn");
+        }
+        await run(L, asked, got);
+      } finally { window.ask = realAsk; if (window.StudioLots) { StudioLots.state.planId = null; await StudioLots.close(); } window.fetch = realFetch; }
+    }
+    const room9 = (L, lev, x0, y0, x1, y1) => {   // (a walled room on tiles x0..x1, y0..y1)
+      const u = L.up[lev], W = [L.wall, L.wall];
+      for (let x = x0; x <= x1; x++) { u.segs.set(`${x},${y0},h`, W); u.segs.set(`${x},${y1 + 1},h`, W); for (let y = y0; y <= y1; y++) u.tiles.set(`${x},${y}`, L.floor); }
+      for (let y = y0; y <= y1; y++) { u.segs.set(`${x0},${y},v`, W); u.segs.set(`${x1 + 1},${y},v`, W); }
+    };
+
+    await check("plan 266, 267, 268: the tools keep their places, and Things is chosen from pictures by name or group, over the plan", async () => {
+      await lots9({"/api/studio/lots/thingpic.json": {png: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}}, async (L, asked, got) => {
+        const at = s => { const r = q(s).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)]; };
+        const tool = '#studioLots [data-lm-tool="room"]', was = [at(tool), at("#lmPlan")];
+        room9(L, 0, 12, 6, 17, 13); room9(L, 1, 12, 6, 17, 13); room9(L, 2, 12, 6, 17, 13);
+        q('#studioLots [data-lm-tool="things"]').click(); await until(() => q("#lmThing"), "the things");
+        eq(qa("#studioLots [data-lm-level]").length, 4, "four storeys to choose from");
+        eq([at(tool), at("#lmPlan")], was, "the tools and the plan are where they were");
+        q('[data-lm-pick="thing"]').click(); await until(() => q("#lmPicker"), "the picker");
+        const box = q("#lmPicker").getBoundingClientRect(), plan = q(".lm-plan").getBoundingClientRect();
+        ok(box.width > plan.width * 0.8 && Math.abs(q(".lm-plan").getBoundingClientRect().left - plan.left) < 1, `as wide as the plan (${Math.round(box.width)} of ${Math.round(plan.width)})`);
+        eq(qa("#lmPicker [data-lm-pgroup]").map(b => b.textContent), ["All", "Stairs", "Doors", "Appliances", "Comfort"], "its groups");
+        await until(() => qa("#lmPicker img[src]").length === 4, "a picture of each");
+        ok(got.some(u => /thingpic\.json\?.*key=Base%2F00000001%2F40/.test(u)), "asked for by the thing's key");
+        const f = q("#lmPickFind"); f.value = "stove"; f.dispatchEvent(new Event("input", {bubbles: true}));
+        eq(qa("#lmPicker [data-lm-pguid]").map(b => b.dataset.lmPguid), ["Base/00000001/40"], "found by what it is, as well as its name");
+        q("#lmPicker [data-lm-pguid]").click();
+        eq([L.thingKey, q("#lmThing").value, !!q("#lmPicker")], ["Base/00000001/40", "Base/00000001/40", false], "a click chooses it");
+        const px = t => { L.things = [{key: t, kind: "thing", x: 13, y: 8, dir: 4, level: 0}]; L.hover = null; dispatchEvent(new Event("resize")); };
+        const mid = () => { const cv = q("#lmPlan"), d = devicePixelRatio || 1; return [...cv.getContext("2d").getImageData((L.pt * 14.5) * d | 0, (L.pt * 9.5) * d | 0, 1, 1).data].slice(0, 3).join(); };
+        px("Base/00000001/40"); await sleep(250); const stove = mid(); px("Base/00000001/50"); await sleep(250);
+        ok(stove !== mid(), "a stove and a sofa aren't the same colour on the plan: " + stove);
+      });
+    });
+
+    await check("plan 269, 270, 240: answers and the floor plan's tools are where they're seen", async () => {
+      await lots9({"/api/studio/lots/check": {ok: true, problems: [], resources: 12, size: 20480}}, async L => {
+        room9(L, 0, 12, 6, 17, 13); q(".lm-right").scrollTop = 9999; q("#lmCheck").click();
+        await until(() => q("#lmChecked"), "the check's answer");
+        const side = q(".lm-right").getBoundingClientRect(), a = q("#lmChecked").getBoundingClientRect();
+        ok(a.top >= side.top && a.bottom <= side.bottom + 1, `in view (${Math.round(a.top)} in ${Math.round(side.top)} to ${Math.round(side.bottom)})`);
+        ok(q("#lmBringFold").compareDocumentPosition(q("#lmName")) & Node.DOCUMENT_POSITION_PRECEDING, "an empty lot has its size and name first");
+      });
+      await lots9({}, async () => {
+        eq(q(".lm-side").firstElementChild.id, "lmBringFold", "from a floor plan, its tools come first");
+        eq(q("#lmBringFold h4").textContent, "Floor plan picture", "the picture before the rest");
+      }, {start: "plan"});
+      await lots9({"/api/studio/lots/health.json": {lots: [{id: 1, name: "10 Oak Street", missing: [], things: 5, reach: {judged: true, shut: []}}], middle: 5}}, async L => {
+        await StudioLots.close(); await StudioLots.open({lot: {id: 1, name: "10 Oak Street"}, check: true});
+        await until(() => /Nothing found on 10 Oak Street/.test(q("#lmHealth")?.textContent || ""), "the lot checked");
+        ok(q("#lmHealth").compareDocumentPosition(q(".lm-starts")) & Node.DOCUMENT_POSITION_FOLLOWING, "opened to check a lot, that comes before Start a lot");
+      }, {home: true});
+    });
+
+    await check("plan 271, 272, 274: where stairs come out, what Walk check still says, and names the game can't show", async () => {
+      await lots9({}, async (L, asked) => {
+        room9(L, 0, 10, 4, 17, 13); room9(L, 1, 10, 4, 17, 13);
+        q('#studioLots [data-lm-tool="things"]').click(); await until(() => q("#lmThing"), "the things");
+        L.thingDir = 4; change9(q("#lmThing"), "Base/00000001/21");
+        const cv = q("#lmPlan"), r = cv.getBoundingClientRect(), d = devicePixelRatio || 1;
+        const look = (x, y) => [...q("#lmPlan").getContext("2d").getImageData((L.pt * (x + 1.5)) * d | 0, (L.pt * (y + 1.5)) * d | 0, 1, 1).data].slice(0, 3);
+        const was = look(13, 6);
+        cv.dispatchEvent(new PointerEvent("pointermove", {bubbles: true, clientX: r.left + L.pt * 14.5, clientY: r.top + L.pt * 11.5}));
+        const now = look(13, 6);
+        ok(now[2] > now[0] && String(now) !== String(was), `the tile upstairs they come out on is marked (${was} then ${now})`);
+        q("#lmPut").click(); await until(() => asked.length === 1, "the question");
+        ok(/Walk check: 2 rooms have no door yet, and upstairs has no stairs yet/.test(asked[0].html), asked[0].html);
+        const n = q("#lmName"), type = v => { n.value = v; n.dispatchEvent(new Event("input", {bubbles: true})); return q("#lmNameSay").hidden ? "" : q("#lmNameSay").textContent; };
+        q("#lmZoomIn").click(); q("#lmZoomIn").click(); q("#lmZoomIn").click(); q("#lmZoomIn").click();
+        const wrap = q("#lmPlanWrap"), press = (ty, x, y, btn, held) => q("#lmPlan").dispatchEvent(new PointerEvent(ty, {bubbles: true, cancelable: true, pointerId: 1, pointerType: "mouse", button: btn, buttons: held, clientX: x, clientY: y}));
+        wrap.scrollLeft = wrap.scrollTop = 100; press("pointerdown", 500, 400, 1, 4); press("pointermove", 460, 370, -1, 4);
+        eq([wrap.scrollLeft, wrap.scrollTop], [140, 130], "the middle button pans the plan"); press("pointerup", 460, 370, 1, 0);
+        press("pointermove", 400, 300, -1, 0); eq([wrap.scrollLeft, wrap.scrollTop], [140, 130], "until it's let go");
+        ok(/can't show “é”/.test(type("Café")), "an accent is said as it's typed"); eq(type("Cafe"), "", "and gone without it");
+        ok(/Start the name/.test(type("(Home)")), "how a name can start");
+        const e = q("#lmDesc"); e.value = "It’s ours"; e.dispatchEvent(new Event("input", {bubbles: true}));
+        ok(!q("#lmDescSay").hidden && /“’”/.test(q("#lmDescSay").textContent), "the description too");
+      });
+    });
+
+    await check("plan 273, 278: a new size keeps a plan that fits with its roofs and things, and a new lot starts without the last one's price", async () => {
+      await lots9({"/api/studio/lots/things.json": () => StudioLots.state.w === 40 ? {tested: true, things: OFFER9.things.slice(0, 3)} : OFFER9}, async (L, asked) => {
+        q('#studioLots [data-lm-tool="things"]').click(); await until(() => L.offer, "the things");
+        room9(L, 0, 4, 4, 9, 9); L.roofs = [[4, 4, 9, 9, "gable", 0]]; L.things = [{key: "Base/00000001/40", kind: "thing", x: 5, y: 5, dir: 4, level: 0}, {key: "Base/00000001/50", kind: "thing", x: 7, y: 7, dir: 4, level: 0}];
+        q('#studioLots [data-lm-size="40x40"]').click(); await until(() => L.things.length === 1, "the sofa left off");
+        eq([L.w, L.roofs[0].slice(0, 4), L.things[0].x, L.things[0].y, L.up[0].tiles.has("9,14"), asked.length], [40, [9, 14, 14, 19], 10, 15, true, 0], "all of it moved together, nothing asked");
+        ok(/1 door, window or thing isn't offered for this size of lot/.test(q("#lmPlanNote").textContent), q("#lmPlanNote").textContent);
+        eq(qa("#studioLots [data-lm-size].on").map(b => b.getAttribute("aria-pressed")), ["true"], "one size lit, the one it is");
+        q("#lmUndoStep").click(); eq([L.w, L.roofs[0].slice(0, 4), L.things.length], [30, [4, 4, 9, 9], 2], "Undo puts the size, the plan and the sofa back");
+        L.worth = {move_in: 1, land: 1, things: 0}; q("#lmHome").click(); await until(() => q('[data-lm-start="empty"]'), "the start");
+        L.sizes = [{kind: "home", width: 30, depth: 30}]; q('[data-lm-start="empty"]').click(); eq(L.worth, null, "no price from the lot before");
+        ok(qa("#lmScale option").some(o => /1 tile a metre/.test(o.textContent)), "one tile, not 1 tiles");
+      });
+    });

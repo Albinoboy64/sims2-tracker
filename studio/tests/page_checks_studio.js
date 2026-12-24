@@ -2362,15 +2362,20 @@
         q("#lmUndoStep").click(); eq([now(), shown()], [["home", 30, 1, 1], "home"], "Undo puts the kind back");
         q("#lmRedoStep").click(); eq(now(), ["community", 30, 1, 1], "and Redo changes it again");
         q("#lmUndoStep").click();
-        q('#studioLots [data-lm-size="40x40"]').click(); await until(() => asked.length === 1, "the question about the size");
-        answer = true; q('#studioLots [data-lm-size="40x40"]').click(); await until(() => S.w === 40, "the new size");
-        build(); answer = false; pick("community");
-        await until(() => asked.length === 3, "the question, where community lots don't come in this size");
-        ok(/community/i.test(asked[2].title), "it says what changes: " + asked[2].title);
-        await sleep(30); eq([now(), shown()], [["home", 40, 1, 1], "home"], "No leaves the plan and the kind");
+        q('#studioLots [data-lm-size="40x40"]').click(); await until(() => S.w === 40, "a bigger size, the plan kept (plan 273)");
+        eq([now(), asked.length, [...S.up[0].tiles.keys()]], [["home", 40, 1, 1], 0, ["17,22"]], "moved with it, as far from the street, nothing asked");
+        q("#lmUndoStep").click(); eq([now(), [...S.up[0].tiles.keys()]], [["home", 30, 1, 1], ["12,12"]], "Undo puts the size and the plan back");
+        q('#studioLots [data-lm-size="40x40"]').click(); await until(() => S.w === 40, "bigger again");
+        S.up[0].tiles.set("3,20", "8d5b8978"); S.up[0].tiles.set("36,20", "8d5b8978");   // (too wide for 30 tiles)
+        q('#studioLots [data-lm-size="30x30"]').click(); await until(() => asked.length === 1, "the question about a size it doesn't fit");
+        ok(/doesn't fit/.test(asked[0].html), asked[0].html); eq(now(), ["home", 40, 1, 3], "No keeps it");
+        pick("community");
+        await until(() => asked.length === 2, "the question, where community lots don't come in this size");
+        ok(/community/i.test(asked[1].title), "it says what changes: " + asked[1].title);
+        await sleep(30); eq([now(), shown()], [["home", 40, 1, 3], "home"], "No leaves the plan and the kind");
         answer = true; pick("community"); await until(() => S.w === 30, "Yes");
         eq(now(), ["community", 30, 0, 0], "a new lot of that kind");
-        q("#lmUndoStep").click(); eq([now(), shown()], [["home", 40, 1, 1], "home"], "Undo brings back the lot and its kind");
+        q("#lmUndoStep").click(); eq([now(), shown()], [["home", 40, 1, 3], "home"], "Undo brings back the lot and its kind");
       } finally { window.fetch = realFetch; window.ask = realAsk; StudioLots.state.planId = null; await StudioLots.close(); }
     });
     await check("Undo: the same number of steps in every Studio tool, and a painting kept for it costs only what changed", async () => {
