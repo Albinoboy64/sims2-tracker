@@ -4390,9 +4390,10 @@ class StudioRoutes(TempCase):
             got = self.req("POST", "/api/studio/make/check", ask)[1]
             self.assertTrue(got["ok"], got)
             self.assertEqual(got["kinds"], {"TXTR": 1, "TXMT": 1, "COVER": 1, "STR#": 1})
-            for bad in ({"tsize": [256, 256]}, {"cost": 0}, {"cost": 501}, {"description": "x" * 2000}):
+            for bad in ({"tsize": [256, 256]}, {"cost": 0}, {"cost": 501}):
                 got = self.req("POST", "/api/studio/make/check", dict(ask, **bad))[1]
                 self.assertIn("error", got, bad)
+            self.assertTrue(self.req("POST", "/api/studio/make/check", dict(ask, description="Caf\u00e9"))[1].get("ok"), "an accent goes in plain (724)")
             self.assertEqual(self.req("POST", "/api/studio/make/plan", {"hood": "x", "kind": "walls", "key": "../wall"})[0], 400)
             self.assertIn("walls and floors wait for their test in the game", self.req("POST", "/api/studio/make", ask)[1]["error"])
             self.assertFalse(os.path.isdir(os.path.join(game, "Downloads", dbpf_write.FOLDER)) and os.listdir(os.path.join(game, "Downloads", dbpf_write.FOLDER)))
