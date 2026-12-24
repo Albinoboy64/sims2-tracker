@@ -1404,12 +1404,13 @@ function babyHtml(a, b) {
   const line = babyLine(a, b);
   return line ? `<div class="baby"><b>Their children's chances:</b> ${esc(line)} <button class="btn link small" data-baby-open="${a.guid},${b.guid}" style="padding:0">Their children ›</button></div>` : "";
 }
-let pickQ = "";
+let pickQ = "", matchFor = null;
 function renderMatchPicker() {
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("heart")}</span><div class="d-title"><h2 id="dName">Find a partner</h2><p>Choose who needs a partner</p></div>` + closeBtn;
   $("#dActions").innerHTML = ""; setTabs([]);
+  matchFor = null;
   const singles = data.sims.filter(x => canDate(x) && !isTaken(x) && (x.first || x.last));
-  const row = x => `<button class="pick-row" data-match="${x.guid}" data-name="${esc(fullName(x).toLowerCase())}">${faceHtml(x)}<span><b>${esc(fullName(x))}</b> ${whereTag(x)}<small>${esc([x.age, isHeir(x) ? "👑 heir" : "", x.turn_ons?.length ? "turn-ons: " + x.turn_ons.join(", ") : ""].filter(Boolean).join(" · "))}</small></span><span class="go">Find ›</span></button>`;
+  const row = x => `<button class="pick-row" data-match="${x.guid}" data-name="${esc(foldText(fullName(x)))}">${faceHtml(x)}<span><b>${esc(fullName(x))}</b> ${whereTag(x)}<small>${esc([x.age, isHeir(x) ? "👑 heir" : "", x.turn_ons?.length ? "turn-ons: " + x.turn_ons.join(", ") : ""].filter(Boolean).join(" · "))}</small></span><span class="go">Find ›</span></button>`;
   const groups = new Map();
   for (const x of singles) {
     const k = whereKind(x) === "town" ? "~town" : (x.family_bin ? "~bin " : "") + x.household;
@@ -1427,11 +1428,11 @@ function renderMatchPicker() {
     : data.sims.some(x => canDate(x) && (x.first || x.last)) ? `<div class="empty"><h2>Everyone's taken</h2>Every teen and adult in this neighbourhood already has a partner.</div>`
     : `<div class="empty"><h2>No teens or adults yet</h2>Once your Sims grow up to teens, they appear here.</div>`;   // (8.35)
   const filter = () => {
-    const q = pickQ.trim().toLowerCase();
+    const words = searchWords(pickQ);
     let all = 0;
     $("#dBody").querySelectorAll(".pick-group").forEach(g => {
       let n = 0;
-      g.querySelectorAll(".pick-row").forEach(r => { const on = !q || r.dataset.name.includes(q); r.hidden = !on; n += on; });
+      g.querySelectorAll(".pick-row").forEach(r => { const on = hitsAll(r.dataset.name, words); r.hidden = !on; n += on; });
       g.hidden = !n; all += n;
     });
     const none = $("#pickNone");
@@ -1464,6 +1465,8 @@ function renderMatchPanel() {
   $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">A partner for ${esc(s.first || fullName(s))}</h2><p>${esc(whereText(s))} · single Sims ${esc(s.first)} could date or marry</p></div>` + closeBtn;
   $("#dActions").innerHTML = `<button class="btn small" data-open-sim="${s.guid}">${esc(s.first || "This Sim")}'s details</button><button class="btn small" data-match-pick>Choose someone else</button>`;
   setTabs([]);
+  // (231) who's shown starts afresh for each Sim: the last one's choices could leave nobody
+  if (matchFor !== s.guid) { matchFor = s.guid; matchPrefs = {sort: matchPrefs.sort, gender: "any", where: "all", turnOns: false}; }
   if (!canDate(s)) { $("#dBody").innerHTML = `<div class="empty"><h2>Not old enough yet</h2>Teens can date teens, and young adults and older can date each other.</div>`; return; }
   const kin = closeFamily(s.guid);
   const teen = s.age === "Teen";
@@ -1516,7 +1519,10 @@ function renderMatchPanel() {
           + babyHtml(s, o) + `</details></div>`
           + (r ? `<div class="meters">${meterHtml("Daily", r[2])}${meterHtml("Lifetime", r[3])}</div>` : `<div class="meters hint" style="margin:0">Haven't met</div>`) + `</div>`;
       }).join("") + (scored.length > LIMIT ? `<p class="hint">And ${scored.length - LIMIT} more. Narrow it down with the choices above.</p>` : "")
-      : `<div class="empty"><h2>Nobody to show</h2>Try showing everyone, the whole neighbourhood, or switch off Only turn-on matches. You can also make new Sims in the game, or move one in.</div>`);
+      : `<div class="empty"><h2>Nobody to show</h2>${pool.length ? `${pool.length === 1 ? "One single Sim is" : `${pool.length} single Sims are`} hidden by the choices above. <button class="btn small" type="button" data-match-all>Show everyone</button>`
+        : "There's no single Sim of the right age here. You can make new Sims in the game, or move one in."}</div>`);
+  const all = $("#dBody [data-match-all]");
+  if (all) all.onclick = () => { matchFor = null; renderPanel(); $("#mGender")?.focus(); };
   const save = () => { store.set("matchPrefs", matchPrefs); keepFocus(renderPanel); };
   $("#mSort").onchange = e => { matchPrefs.sort = e.target.value; save(); };
   $("#mTurnOns").onchange = e => { matchPrefs.turnOns = e.target.checked; save(); };

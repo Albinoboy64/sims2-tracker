@@ -33,7 +33,8 @@ const TRAITS = [["neat", "Neat", "Sloppy"], ["outgoing", "Outgoing", "Shy"], ["a
 function colGroups() {
   const has = f => !!data?.sims?.some(f);
   const hide = new Set();
-  if (!$("#showTownies").checked && !$("#showGone").checked) hide.add("household");
+  // (217) only when someone it's for has one: townies often have no household, and the column was empty
+  if (!has(x => x.household && (x.gone ? $("#showGone").checked : !x.playable && $("#showTownies").checked))) hide.add("household");
   if (!legacyAuto().size) { hide.add("role"); hide.add("generation"); }
   if (!has(x => x.asp2)) hide.add("asp2");
   return [
@@ -98,7 +99,7 @@ $("#colSuggest").onclick = colSuggest;
    Offered the suggested columns once, when that happens. */
 function colsOfferCheck() {
   if (store.get("colsOffered", false) || colsUsual() || !$("#colsOffer")) return;
-  const box = $("#tablebox");
+  const box = $("#main");   // (208: it's this that scrolls; the table's box never did, so this was never offered)
   if (!box || box.scrollWidth <= box.clientWidth + 4) return;
   store.set("colsOffered", true);
   $("#colsOffer").innerHTML = `<span><b>The table is wider than your screen.</b> The suggested columns fit a laptop screen; you can switch any back on under Columns.</span>`
@@ -179,16 +180,16 @@ const HIDDEN = [["fitness", "Fitness", "Fitness", "The body-shape meter on the g
   ["reputation", "Reputation", "Reputation", "Apartment Life reputation, −100 to 100, from your save. Not checked in the game."],
   ["painting", "Painting", "Painting practice", "Hidden painting practice: the more, the more their paintings sell for. Not checked in game."],
   ["writing", "Writing", "Writing practice", "Hidden writing practice from finished novels. Not checked in game."],
-  ["meditation", "Meditate", "Meditation", "Hidden meditation practice; enough of it lets a Sim teleport. Not checked in game."],
-  ["study", "Study", "Homework practice", "Hidden homework practice. Not checked in game."],
+  ["meditation", "Meditation", "Meditation", "Hidden meditation practice; enough of it lets a Sim teleport. Not checked in game."],
+  ["study", "Homework", "Homework practice", "Hidden homework practice. Not checked in game."],
   ["pool", "Pool", "Pool skill", "Hidden pool (billiards) skill. Not checked in game."],
   ["abductions", "Abducted", "Alien abductions", "How many times aliens have abducted them. Not checked in game."],
   ["grilled_cheese", "Grilled Cheese", "Grilled cheese eaten", "How much grilled cheese they've eaten (Free Time's Grilled Cheese aspiration). Not checked in game."],
   ["tai_chi", "Tai Chi", "Tai Chi", "Tai Chi (Bon Voyage). Not checked in game."],
   ["breakdance", "Breakdance", "Breakdancing", "Breakdancing (Apartment Life). Not checked in game."],
   ["fire_dance", "Fire Dance", "Fire dance", "Fire dancing (Bon Voyage). Not checked in game."],
-  ["witch", "Witch", "Witch magic", "Good or evil magic, from the witch's own token. Not checked in game."],
-  ["learned", "Learned", "Has learned", "Things they've learned, from their memories: walking, talking, teleporting and so on."]];
+  ["witch", "Witch magic", "Witch magic", "Good or evil magic, from the witch's own token. Not checked in game."],
+  ["learned", "Has learned", "Has learned", "Things they've learned, from their memories: walking, talking, teleporting and so on."]];
 const HIDDEN_COLS = HIDDEN.map(([k, col, , tip]) => ["hs_" + k, col, k === "learned" ? "" : "sk", tip]);
 function hiddenValue(s, k) {
   if (k === "fitness") return s.fitness ?? "";
@@ -245,10 +246,10 @@ function searchText(s) {
 }
 function searchTextOf(s) {
   const n = data.notes?.[s.guid] || {}, gl = simGoals(s.guid);
-  return SEARCH_FIELDS.map(f => s[f] ?? "").concat(Object.values(n), gl.map(g => g.title), notesFor(s.guid).map(x => x.text),
+  const all = SEARCH_FIELDS.map(f => s[f] ?? "").concat(Object.values(n), gl.map(g => g.title), notesFor(s.guid).map(x => x.text),
     s.turn_ons || [], s.turn_offs || [], Object.keys(s.badges || {}), Object.keys(s.hobbies || {}), s.learned || [],
-    s.witch_alignment == null ? [] : [witchWord(s.witch_alignment) + " witch"], s.witch_title || [], s.benefits || [])
-    .join(" ").toLowerCase();
+    s.witch_alignment == null ? [] : [witchWord(s.witch_alignment) + " witch"], s.witch_title || [], s.benefits || []);
+  return foldText(all.join(" "));
 }
 function groupsToShow() {
   const on = id => $("#" + id).checked;
@@ -286,12 +287,12 @@ function hiddenMatches(q) {
   const home = new Map();
   for (const f of data.families) if (f.household) for (const g of f.members) home.set(g, f);
   const rank = s => ({pretty: 0, "pretty-like": 1, "ugly-like": 3, ugly: 4})[mine(s, "looks")] ?? 2;
-  const need = new Set();
+  const need = new Set(), words = searchWords(q);
   let n = 0;
   for (const s of data.sims) {
     if (!(s.first || s.last)) continue;
     const fam = home.get(s.guid);
-    if (!searchText(s).includes(q) && !(fam && fam.name.toLowerCase().includes(q))) continue;
+    if (!hitsAll(searchText(s) + (fam ? " " + foldText(fam.name) : ""), words)) continue;
     if (only && !only(s)) continue;
     const why = [];
     if (s.gone) why.push("showGone");
@@ -329,7 +330,7 @@ function showHidden(keys) {
   requestAnimationFrame(() => ($("#grid .simlink") || $("#q")).focus());
 }
 /* (Part 8, P5) A menu on each Sim's row: right-click it, or press Shift+F10 or the menu key with the keyboard on the
-   row. Open, Rate, Heir, Add note and their household. Elsewhere (household rows, the rest of the page) the browser's
+   row. Open, Rate, Heir, Add note and their household; a household's row has its own (221). Elsewhere the browser's
    own menu is left alone. Arrow keys move, Enter picks, Esc or Tab closes and goes back to the row. */
 let rowMenuFor = null, rowMenuAt = 0;
 function restoreShown() {
@@ -349,7 +350,7 @@ function closeRowMenu(back) {
   if (m.hidden) return;
   m.hidden = true;
   const g = rowMenuFor; rowMenuFor = null;
-  if (back) $(`#grid .simlink[data-sim="${CSS.escape(g || "")}"]`)?.focus({preventScroll: true});
+  if (back) $(g?.startsWith("family:") ? `#grid tr.hh[data-fam="${CSS.escape(g.slice(7))}"] .hh-name` : `#grid .simlink[data-sim="${CSS.escape(g || "")}"]`)?.focus({preventScroll: true});
 }
 function openRowMenu(guid, x, y) {
   const s = simsByGuid().get(guid);
@@ -364,14 +365,18 @@ function openRowMenu(guid, x, y) {
     + (!heirOffered(s) ? "" : item(`data-heir="${s.guid}"`, "👑", isHeir(s) ? "No longer the heir" : "Mark as heir", isHeir(s) ? "" : "Their generation's heir"))
     + item(`data-rm="note"`, "＋", "Add note")
     + (fam?.household ? item(`data-rm="family" data-id="${fam.id}"`, "", `${esc(fam.name)} household`) : "");
+  showRowMenu(m, guid, x, y);
+}
+function showRowMenu(m, key, x, y) {
   m.hidden = false;
   const w = m.offsetWidth, h = m.offsetHeight;
   m.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) + "px";
   m.style.top = Math.max(8, Math.min(y, innerHeight - h - 8)) + "px";
-  rowMenuFor = guid; rowMenuAt = Date.now();
+  rowMenuFor = key; rowMenuAt = Date.now();
   m.querySelector("button")?.focus();
 }
-const rowOf = el => el?.closest?.("#grid tbody tr")?.querySelector(".simlink[data-sim]");
+const rowOf = el => el?.closest?.("#grid tbody tr")?.querySelector(".simlink[data-sim], button.hh-name[data-family]");
+const openMenuOf = (link, x, y) => link.dataset.sim ? openRowMenu(link.dataset.sim, x, y) : openFamMenu(+link.dataset.family, x, y);   // (221) a household's row has one too
 document.addEventListener("contextmenu", e => { if (e.target.closest?.("#rowMenu, #hoodMenu, #colCtx")) e.preventDefault(); }, true);
 $("#main").addEventListener("contextmenu", e => {
   if (!$("#rowMenu").hidden && Date.now() - rowMenuAt < 500) return e.preventDefault();   // the key already opened it
@@ -379,7 +384,7 @@ $("#main").addEventListener("contextmenu", e => {
   if (!link || e.target.closest("input, textarea, a[href]")) return;   // not a Sim's row: the browser's own menu
   e.preventDefault();
   const r = (e.clientX || e.clientY) ? null : link.getBoundingClientRect();   // from the keyboard: under the name
-  openRowMenu(link.dataset.sim, r ? r.left : e.clientX, r ? r.bottom + 4 : e.clientY);
+  openMenuOf(link, r ? r.left : e.clientX, r ? r.bottom + 4 : e.clientY);
 });
 $("#main").addEventListener("keydown", e => {
   if (!(e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey))) return;
@@ -387,7 +392,7 @@ $("#main").addEventListener("keydown", e => {
   if (!link) return;
   e.preventDefault();
   const r = link.getBoundingClientRect();
-  openRowMenu(link.dataset.sim, r.left, r.bottom + 4);
+  openMenuOf(link, r.left, r.bottom + 4);
 });
 $("#rowMenu").addEventListener("click", e => {
   const b = e.target.closest("button[role=menuitem]");
@@ -398,6 +403,9 @@ $("#rowMenu").addEventListener("click", e => {
   if (kind === "open") openPanel({kind: "sim", guid, tab: "overview"});
   if (kind === "note") openPanel({kind: "sim", guid, tab: "notes", focusNote: true});
   if (kind === "family") openPanel({kind: "family", id: +b.dataset.id, tab: "members"});
+  if (kind === "famnote") openPanel({kind: "family", id: +b.dataset.id, tab: "notes", focusNote: true});
+  if (kind === "rot") rotOpenAt(+b.dataset.id);
+  if (kind === "stats") openStats(+b.dataset.id);
 });
 $("#rowMenu").addEventListener("keydown", e => {
   const items = [...$("#rowMenu").querySelectorAll("button")], i = items.indexOf(document.activeElement);
@@ -506,7 +514,8 @@ function renderInner(flashChanges) {
     showDot();
   }
   if (!$("#grid")) $("#main").innerHTML = `<table id="grid"><caption class="sr" id="gridCap"></caption><thead></thead><tbody></tbody></table>`;
-  const q = $("#q").value.trim().toLowerCase();
+  const q = $("#q").value.trim(), words = searchWords(q), kept = [];
+  tableKept = null;
   const faces = $("#showFaces").checked;
   const C = cols(), fundsAt = C.findIndex(c => c[0] === "funds");
   const sb = sortNow(), flat = oneList(), hhShown = C.some(c => c[0] === "household");
@@ -524,13 +533,15 @@ function renderInner(flashChanges) {
   const everyone = [], home = new Map();   // (one list: who's shown, and each one's household)
   for (const {fam, members} of groupsToShow()) {
     const only = viewOnly() && ONLY[viewOnly()][1];
-    const shown = (q ? members.filter(s => searchText(s).includes(q) || fam.name.toLowerCase().includes(q)) : members).filter(s => !only || only(s));
+    const famWords = " " + foldText(fam.name), textOf = s => () => searchText(s) + famWords;
+    const shown = (words.length ? members.filter(s => hitsAll(searchText(s) + famWords, words)) : members).filter(s => !only || only(s));
     if (!shown.length) continue;
     const real = fam.id >= 0, fkey = "family:" + fam.id;
     const fnotes = real ? notesFor(fkey).length : 0;
     next.set(fkey, String(fam.funds));
     const fundsFlash = isChanged(fkey, String(fam.funds)) ? " changed" : "";
-    if (flat) { for (const s of shown) { everyone.push(s); home.set(s.guid, {fam, fundsFlash}); } continue; }
+    if (flat) { for (const s of shown) { everyone.push(s); home.set(s.guid, {fam, fundsFlash, fnotes, text: textOf(s)}); } continue; }
+    kept.push({head: true});
     const pos = real ? (rot().order || []).indexOf(fam.id) + 1 : 0;
     html += `<tr class="hh"${real ? ` data-fam="${fam.id}"` : ""}><th scope="rowgroup" colspan="${fundsAt >= 1 ? fundsAt : C.length}"><span class="hh-lead">`
       + (pos ? `<button class="hh-pos${rot().up_next === fam.id ? " next" : ""}${rot().fams[fam.id]?.turn_done ? " turn" : ""}" data-rot-open="${fam.id}" title="Number ${pos} in the rotation${rot().up_next === fam.id ? ", up next" : ""}${rot().fams[fam.id]?.turn_done ? ", turn done" : ""}. Opens Rotation">${pos}</button>` : "")
@@ -542,16 +553,18 @@ function renderInner(flashChanges) {
       + (real && rot().passed?.includes(fam.id) ? `<button class="tag warn" data-rot-open="${fam.id}" title="You played another household while this one was up next">Passed over · choose…</button>` : "")
       + (real && rot().skipped?.includes(fam.id) ? `<button class="tag grey" data-rot-open="${fam.id}" title="Sitting out this round. Click to undo it in Rotation.">Sitting out this round</button>` : "")
       + (real && fam.lot && rot().fams?.[fam.id] && !rot().fams[fam.id].in ? `<button class="tag grey" data-rot-open="${fam.id}" title="Left out of the rotation until you add them back">Left out of the rotation</button>` : "")
-      + `<span class="hh-meta">${shown.length} Sim${shown.length === 1 ? "" : "s"}${real && fam.household && lastPlayed(fam) ? ` · played ${ago(lastPlayed(fam).at)}${lastPlayed(fam).secs ? ` for ${dur(lastPlayed(fam).secs).replace("about ", "")}` : ""}` : ""}${real && rot().up_next === fam.id ? ` · <b>▶ up next</b>` : ""}</span>`
+      + `<span class="hh-meta"><span class="hh-n">${simsCount(shown.length)}</span>${real && fam.household && lastPlayed(fam) ? ` · played ${ago(lastPlayed(fam).at)}${lastPlayed(fam).secs ? ` for ${dur(lastPlayed(fam).secs).replace("about ", "")}` : ""}` : ""}${real && rot().up_next === fam.id ? ` · <b>▶ up next</b>` : ""}</span>`
       + (fnotes ? ` <button class="note-btn" data-family="${fam.id}" data-tab="notes" title="Household notes">${ic("note")} <span class="count">${fnotes}</span></button>`
                 : real ? ` <button class="note-btn add" data-family="${fam.id}" data-tab="notes" title="Add a note for this household" aria-label="Add a note for the ${esc(fam.name)} household">＋ Household note</button>` : "")
       + (fundsAt >= 1 ? `</th><td class="num${fundsFlash}">${real ? money(fam.funds) : ""}</td>` + (C.length - fundsAt - 1 > 0 ? `<td colspan="${C.length - fundsAt - 1}"></td>` : "")
                       : `${real ? ` <span class="hh-meta">${money(fam.funds)}</span>` : ""}</th>`) + `</tr>`;
-    for (const s of sortSims(shown)) html += simRow(s, fam, "");
+    for (const s of sortSims(shown)) { html += simRow(s, fam, ""); kept.push({text: textOf(s)}); }
   }
-  for (const s of sortSims(everyone)) { const h = home.get(s.guid); html += simRow(s, h.fam, h.fundsFlash); }
-  function simRow(s, fam, fundsFlash) {
+  for (const s of sortSims(everyone)) { const h = home.get(s.guid); html += simRow(s, h.fam, h.fundsFlash, h.fnotes); kept.push({text: h.text}); }
+  function simRow(s, fam, fundsFlash, fnotes = 0) {
       const real = fam.id >= 0;
+      // (315) in one list there's no household row: its number in the rotation and its notes are on its Sims' rows
+      const pos = flat && real ? (rot().order || []).indexOf(fam.id) + 1 : 0;
       return `<tr class="${s.dead || s.gone ? "dim" : ""}"${real ? ` data-fam="${fam.id}"` : ""}>` + C.map(([key, , kind]) => {
         if (key.startsWith("sk_")) { const v = s.skills?.[key.slice(3)]; if (v == null) return `<td class="sk"></td>`;
           const p = skillPts(v); return `<td class="sk${p >= 10 ? " max" : p ? " some" : ""}" title="${esc(v)}">${p}</td>`; }
@@ -568,12 +581,14 @@ function renderInner(flashChanges) {
         if (key === "household") return `<td>${fam.id < 0 ? esc(s.household) : flat ? esc(fam.name) : ""}</td>`;
         if (key === "first") return `<td class="stick"><span class="sim">${faces ? faceHtml(s) : ""}<button class="simlink" data-sim="${s.guid}" title="See everything about ${esc(fullName(s))}. Right-click for more" aria-haspopup="menu" aria-keyshortcuts="Shift+F10">${esc(s.first || "—")}${s.last ? `<span class="ln"> ${esc(s.last)}</span>` : ""}</button>${isHeir(s) ? `<span class="heir" title="Heir">${srIcon("👑", "heir")}</span>` : ""}${s.life ? ` <span class="tag grey life-tag">${esc(lifeText(s.life))}</span>` : ""}`
           + (flat && real && !hhShown && fam.name !== s.last ? `<button class="hh-in" type="button" data-family="${fam.id}" title="Open the ${esc(fam.name)} household">${esc(fam.name)}</button>` : "")
+          + (pos ? `<button class="hh-pos in-row${rot().up_next === fam.id ? " next" : ""}" type="button" data-rot-open="${fam.id}" title="The ${esc(fam.name)} household is number ${pos} in the rotation${rot().up_next === fam.id ? ", up next" : ""}">${pos}</button>` : "")
           + `${s.dead ? '<span class="tag grey">died</span>' : ""}${s.gone ? '<span class="tag grey">left</span>' : ""}</span></td>`;
         if (key === "notes") {
           const ns = notesFor(s.guid);
+          const famBtn = fnotes ? ` <button class="note-btn" data-family="${fam.id}" data-tab="notes" title="The ${esc(fam.name)} household's notes" aria-label="The ${esc(fam.name)} household's notes: ${fnotes}">${ic("home")} <span class="count">${fnotes}</span></button>` : "";
           return `<td class="grow">${ns.length
             ? `<button class="note-btn" data-sim="${s.guid}" data-tab="notes" title="${esc(ns[0].text)}">${ic("note")} <span class="note-snip">${esc(ns[0].text.split("\n")[0])}</span>${ns.length > 1 ? `<span class="count">${ns.length}</span>` : ""}</button>`
-            : `<button class="note-btn add" data-sim="${s.guid}" data-tab="notes" aria-label="Add a note for ${esc(fullName(s))}">＋ Add note</button>`}</td>`;
+            : `<button class="note-btn add" data-sim="${s.guid}" data-tab="notes" aria-label="Add a note for ${esc(fullName(s))}">＋ Add note</button>`}${famBtn}</td>`;
         }
         if (key === "bday") {
           const b = bday(s);
@@ -591,6 +606,7 @@ function renderInner(flashChanges) {
     + (hid?.n ? `<h2>No Sims listed match “${esc(q)}”</h2><p class="hid-match">${hid.n} more among ${esc(andList(hid.need.map(k => HID_WORDS[k])))}: <button class="btn small primary" type="button" data-show-hidden="${esc(hid.need.join(" "))}">Show them</button></p>`
         + `<button class="btn small" type="button" data-clear-search>Clear search</button>`
       : q ? `<h2>No Sims match “${esc(q)}”</h2>Try another word${$("#elsewhere") && !$("#elsewhere").hidden ? ", or see the matches in your other neighbourhoods above" : ""}. <button class="btn small" type="button" data-clear-search>Clear search</button>` + searchToolsHtml(q) : emptyTableHtml()) + `</div></td></tr>`;
+  if (html && !words.length) keepRows(kept);
   markPlaying();
 }
 /* The household being played in the game (Live link), highlighted in the table with a Playing now tag. Changed on
@@ -611,9 +627,9 @@ function cell(s, key, v, flashChanges, next) {
   const id = s.guid + ":" + key;
   next.set(id, String(v));
   const changed = isChanged(id, String(v));
-  const cls = [key === "ltw" ? "wrapcell" : "", key === "level" ? "num" : "", changed ? "changed" : ""].filter(Boolean).join(" ");
+  const cls = [key === "ltw" ? "wrapcell" : key === "partner" ? "wrap-sm" : key === "career" ? "wrap-sm job" : "", key === "level" ? "num" : "", changed ? "changed" : ""].filter(Boolean).join(" ");
   const dot = changed ? `<button class="chg" data-sim="${s.guid}" data-tab="history" title="Changed in the last save (was ${esc(changedWas(id))}). Select to see their Timeline."><span class="sr">Changed in the last save, was ${esc(changedWas(id))}. Open their Timeline</span></button>` : "";
-  return `<td class="${cls}">${dot}${key === "ltw" && v ? `<span class="clip" title="${esc(v)}">${esc(v)}</span>` : esc(v)}</td>`;
+  return `<td class="${cls}">${dot}${["ltw", "partner", "career"].includes(key) && v ? `<span class="clip" title="${esc(v)}">${esc(v)}</span>` : esc(v)}</td>`;
 }
 const changedFrom = new Map();
 /* Changed in the last save: worked out when a save arrives, and kept (as a dot) until the next one. */
@@ -813,7 +829,7 @@ async function loadHistory(subject, check, el = $("#dBody"), noOldLink = false, 
     const fam = subject.startsWith("family:");
     const r = await api(`/api/hood/${encodeURIComponent(current)}/history?subject=${encodeURIComponent(subject)}&limit=600${fam ? "&pics=1" : "&past=1"}${from ? `&before=${from.join(",")}` : ""}`);
     const changes = had.concat(r.changes), n = el.querySelector("ul.feed")?.children.length || 0;
-    if (check()) el.innerHTML = (fam ? wholeTimeline("this household") : "") + feedHtml(changes, false, Infinity, !!r.older) + grewBeforeHtml(subject)
+    if (check()) el.innerHTML = (fam ? wholeTimeline("this household") : "") + feedHtml(changes.filter(c => !ownLine(c)), false, Infinity, !!r.older) + ownLinesHtml(changes) + grewBeforeHtml(subject)
       + (noOldLink ? "" : `<p class="hint">Played before the tracker? <button class="btn link small" data-old-copies type="button">Add history from old saves you kept</button></p>`);
     const more = check() && el.querySelector("[data-feed-more]");
     if (more) more.onclick = () => { more.disabled = true; loadHistory(subject, check, el, noOldLink, changes, r.older); };
@@ -846,7 +862,7 @@ function renderSimPanel() {
     + `<button class="btn small" type="button" data-act="tree" title="${esc(s.first || "Them")} in the family tree">Family tree</button>`   // (Phase 5, J17: out of the ⋯ menu)
     + `<details class="menu sim-more"><summary class="btn small" aria-label="More for ${esc(s.first || "this Sim")}" title="More">⋯</summary><div class="menu-panel">`
     + `<button type="button" class="menu-item" data-lookalikes="${s.guid}">Similar faces<small>Sims with a face like ${esc(s.first)}'s, to rate them all at once</small></button>`
-    + `<button type="button" class="menu-item" data-sims-cc-open>Missing custom content<small>In the Downloads check: hair or clothes not in Downloads</small></button></div></details>`;
+    + `<button type="button" class="menu-item" data-sim-cc>Missing custom content<small>Hair or clothes that aren't in Downloads</small></button></div></details>`;
   setTabs([["overview", "Overview"], ["rels", "Relationships"], ["notes", "Notes", notesFor(s.guid).length], ["history", "Timeline"]]);
   const body = $("#dBody");
   if (panel.tab === "overview") {
@@ -862,11 +878,11 @@ function renderSimPanel() {
           + fact("Zodiac", s.zodiac) + fact("Hobby they were born to love", s.hobby) + fact("Hobby club", s.status?.club ? `Member of the ${s.status.club} club` : "")
           + fact("Lifetime Want", s.ltw ? s.ltw + (s.ltw_points ? ` (${aspPts(s.ltw_points)} points)` : "") + (s.perm_platinum ? " · Permanent platinum" : "") : s.perm_platinum ? "Permanent platinum" : "", true)
           + hobbyHtml(s));
-    const work = group("work", "Work &amp; money", fact("Career", career) + fact("Job", s.job) + perfHtml(s) + fact("Vacation days", daysOffText(s.days_off))
+    const work = group("work", "Work &amp; money", fact("Career", career) + fact("Job", s.job) + perfHtml(s) + fact("Vacation days", s.dead ? "" : daysOffText(s.days_off))
           + fact("Pension", s.pension ? `${money(s.pension)} a day, paid at 2 pm` : "")
           + fact("Business perks", (s.shop?.perks || []).join(" · "), true)
           + fact("Business reward points", s.shop?.points ? `${s.shop.points} to spend on perks` : "") + fact("Family Funds", money(s.funds))
-          + fact("Family friends", s.family_friends != null && s.playable ? `${s.family_friends} (careers need these for some promotions)` : "")
+          + fact("Family friends", s.family_friends != null && s.playable && !s.dead && (s.family_friends || !["Baby", "Toddler"].includes(s.age)) ? `${s.family_friends} (careers need these for some promotions)` : "")
           + fact("Talent badges", Object.entries(s.badges || {}).sort((a, b) => BADGE_RANK[b[1]] - BADGE_RANK[a[1]] || a[0].localeCompare(b[0]))
             .map(([k, v]) => `${k} (${v.toLowerCase()})`).join(" · "), true)) + promoHtml(s);
     const love = group("love", "Love &amp; family", fact("Partner", s.partner) + fact("Attracted to", attractText(s))
@@ -885,7 +901,8 @@ function renderSimPanel() {
       ["wants", "Wants & fears", wants], ["hidden", "Hidden skills", hidden]].filter(x => x[2]);
     const school = fact("School", s.school ? `${s.school} school` : "") + fact("School grade", s.grade ? `${s.grade}${GRADE_WORD[s.grade] ? " · " + GRADE_WORD[s.grade] : ""}` : "")
           + (s.college ? fact("College", [s.college.major ? s.college.major + " major" : "", s.college.semester ? `${YEARS[Math.ceil(s.college.semester / 2) - 1] || "College"} year, semester ${s.college.semester} of 8` : ""].filter(Boolean).join(" · "), true) : "");
-    body.innerHTML = lookalikeHtml(s) + goalCardHtml(s) + liveHtml(s) + `<div class="facts">`
+    body.innerHTML = lookalikeHtml(s) + simCcHtml(s) + goalCardHtml(s) + liveHtml(s) + `<div class="facts">`
+      + diedHtml(s)
       + iconicFact(s)
       + fact("About", s.bio, true)
       + fact("Health", statusText(s), true)
@@ -901,6 +918,7 @@ function renderSimPanel() {
       + fold("Interests", interestsHtml(s))
       + fold("Tracker info", `<div class="facts">${fact("First seen", when(s.first_seen))}${fact(s.gone ? "Last seen" : "Status", s.gone ? when(s.last_seen) : "In your latest save")}</div>`);
     wireGoal(s);
+    if (s.dead) diedWhen(s);
     if (panel.goalAt) { panel.goalAt = false; requestAnimationFrame(() => $("#goalCard")?.scrollIntoView({block: "start"})); }
   } else if (panel.tab === "rels") {
     body.innerHTML = simRelsHtml(s);

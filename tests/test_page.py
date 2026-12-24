@@ -147,7 +147,7 @@ class PageTests(TempCase):
 
         body = pagefiles.page_bytes(server.HERE)   # (8.31: index.html with its parts in page/)
         checks, self.starts = b"", []
-        for name in ("page_checks_figures.js", "page_checks_messages.js", "page_checks.js"):   # (page_checks.js runs the others' checks among its own)
+        for name in ("page_checks_figures.js", "page_checks_messages.js", "page_checks_finding.js", "page_checks.js"):   # (page_checks.js runs the others' checks among its own)
             with open(os.path.join(HERE, name), "rb") as f:
                 checks += f.read()
                 if name != "page_checks.js":

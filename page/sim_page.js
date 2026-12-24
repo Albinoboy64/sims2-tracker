@@ -65,9 +65,8 @@ function renderTree() {
   html += gen("Children", r.children.length ? r.children.map(c => nodeHtml(c, gw(c, "Son", "Daughter", "Child"))).join("") : none("No children yet"));
   if (gc) html += gen("Grandchildren", gc);
   $("#tree").innerHTML = html;
-  const all = data.sims.filter(x => x.first || x.last)
-    .sort((a, b) => (a.playable === b.playable ? 0 : a.playable ? -1 : 1) || (a.last + a.first).localeCompare(b.last + b.first));
-  $("#treePick").innerHTML = all.map(x => opt(x.guid, fullName(x) + (x.playable ? "" : " (townie)"), x.guid === s.guid)).join("");
+  const all = data.sims.filter(x => x.first || x.last);
+  $("#treePick").innerHTML = simChoices(all, s.guid);
   $("#treePick").disabled = false;   // (the legacy view only shows its founder)
 }
 function hoverHtml(s) {
@@ -196,7 +195,7 @@ function famFriends(f) {
 function promoHtml(s) {
   const n = nextReq(s);
   if (!n) return "";
-  if (n.top) return `<h3 class="sec">Career</h3><div class="promo"><b>Top of the ${esc(s.career)} career.</b> Nothing more to reach here.</div>`;
+  if (n.top) return `<h3 class="sec">Top of their career</h3><div class="promo"><b>Top of the ${esc(s.career)} career.</b> Nothing more to reach here.</div>`;
   const fam = s.family_id != null ? famById(s.family_id) : null;
   const rows = Object.entries(n.req).map(([k, need]) => {
     const have = k === "friends" ? famFriends(fam) : skillPts(s.skills?.[k]);
@@ -328,6 +327,7 @@ function sharedInterests(a, b) {
 }
 function attractText(s) {
   if (!["Teen", "Young Adult", "Adult", "Elder"].includes(s.age) || s.attracted_to == null) return "";
+  if (!s.attracted_to && (s.dead || s.gone)) return "";   // (218) it never will be now
   return s.attracted_to || "Not settled yet (the game decides as they flirt and date)";
 }
 /* Does a likes b by the game's attraction scores? null when it isn't settled. */
@@ -488,8 +488,9 @@ function relTags(r, back, s, o) {
 function meterHtml(label, v) {
   v = Math.max(-100, Math.min(100, v || 0));
   const w = Math.abs(v) / 2;
-  return `<div class="meter" title="${label}: ${v}"><span>${label}</span><span class="track"><i class="${v < 0 ? "neg" : ""}" style="${v < 0 ? `right:50%;width:${w}%` : `left:50%;width:${w}%`}"></i></span></div>`;
+  return `<div class="meter" title="${label}: ${v}"><span>${label}</span><span class="track"><i class="${v < 0 ? "neg" : ""}" style="${v < 0 ? `right:50%;width:${w}%` : `left:50%;width:${w}%`}"></i></span><span class="meter-n">${v < 0 ? "−" : ""}${Math.abs(Math.round(v))}</span></div>`;   // (219)
 }
+const upFirst = t => t ? t.charAt(0).toUpperCase() + t.slice(1) : "";
 function simRelsHtml(s) {
   const sims = simsByGuid();
   const mineRels = (data.rels || []).filter(r => r[0] === s.guid || r[1] === s.guid);
@@ -503,7 +504,7 @@ function simRelsHtml(s) {
   }).sort((a, b) => b.score - a.score);
   const group = (title, list) => list.length ? `<h3 class="sec">${title}</h3>` + list.map(({o, r, back}) => `<div class="rel-row">${faceHtml(o)}<div class="who2">`
       + `<button class="simlink" data-open-sim="${o.guid}">${esc(fullName(o))}</button>${o.dead ? ' <span class="tag grey">died</span>' : ""}`
-      + `<small>${relTags(r, back, s, o).join(" · ") || esc([o.age, o.household || (o.playable ? "" : "Townie")].filter(Boolean).join(" · "))}</small></div>`
+      + `<small>${[upFirst(kinship(s, o)), ...relTags(r, back, s, o).filter(t => t !== "Married" || !/^(wife|husband)$/i.test(kinship(s, o)))].filter(Boolean).join(" · ") || esc([o.age, o.household || (o.playable ? "" : "Townie")].filter(Boolean).join(" · "))}</small></div>`
       + `<div class="meters">${meterHtml("Daily", r?.[2])}${meterHtml("Lifetime", r?.[3])}</div></div>`).join("") : "";
   const used = new Set();
   const take = test => rows.filter(x => !used.has(x.o.guid) && test(x)).map(x => (used.add(x.o.guid), x));
@@ -539,7 +540,7 @@ function renderRelsPanel() {
   }
   const lonely = data.sims.filter(s => s.playable && !s.dead && !s.gone && ["Child", "Teen", "Young Adult", "Adult", "Elder"].includes(s.age)
     && !rels.some(r => r[0] === s.guid && r[4] & (REL.friend | REL.best)));
-  const nm = g => { const x = sims.get(g); return x ? `<button class="simlink" data-open-sim="${g}">${esc(fullName(x))}</button>` : "?"; };
+  const nm = g => { const x = sims.get(g); return x ? `<button class="simlink" data-open-sim="${g}">${esc(fullName(x))}</button>${simWhich(x) ? ` <span class="hint">(${esc(simWhich(x))})</span>` : ""}` : "?"; };
   const face = g => sims.get(g) ? faceHtml(sims.get(g)) : "";
   // one household's Sims only, if one is picked
   const fid = panel.relFam ?? "", fam = fid !== "" && famById(+fid), mem = fam ? new Set(fam.members) : null;
@@ -565,7 +566,7 @@ function renderRelsPanel() {
   $("#dActions").innerHTML = `<button class="btn small" data-match-pick>Find a partner</button>`;
   $("#dBody").innerHTML = `<div class="feed-bar"><nav class="chips" aria-label="Jump to">`
       + sections.filter(([, , , l]) => l.length && !none).map(([id, t, , l]) => `<button type="button" class="chip-btn" data-jump="rel-${id}">${esc(t.replace(/^\P{L}+/u, ""))} <b>${l.length}</b></button>`).join("") + `</nav>`
-      + `<label class="feed-fam">Household <select id="relFam"><option value="">Everyone</option>${homes.map(f => opt(f.id, f.name, String(f.id) === String(fid))).join("")}</select></label></div>`
+      + `<label class="feed-fam">Household <select id="relFam"><option value="">Everyone</option>${homes.map(f => opt(f.id, famLabel(f), String(f.id) === String(fid))).join("")}</select></label></div>`
     + (none ? `<div class="empty"><h2>No relationships yet</h2>Couples, friends and crushes appear here once your Sims meet in the game.</div>` : "")   // (8.35)
     + sections.filter(([, , , l]) => !none && (l.length || showEmpty)).map(([id, title, hint, list]) => `<h3 class="sec" id="rel-${id}">${title} <span class="count">${list.length}</span></h3>`
       + (list.length ? list.join("") : `<p class="hint" style="margin-top:0">${hint}</p>`)).join("")

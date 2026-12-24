@@ -30,7 +30,7 @@ async function tourShow() {
   if (!tour) return;
   tour.left = tourHere();   // (8.35) what this step left open, so ending the tour only tidies away what it opened itself
   const card = $("#tourCard");
-  card.innerHTML = `<div class="tour-count">${esc(tour.title)} · ${tour.i + 1} of ${n}</div><h2 id="tourTitle">${esc(st.title)}</h2><p>${st.text}</p>`
+  card.innerHTML = `<div class="tour-count">${esc(tour.title)} · ${tour.i + 1} of ${n}</div><h2 id="tourTitle">${esc(st.title)}</h2><p>${typeof st.text === "function" ? st.text() : st.text}</p>`
     + `<div class="tour-btns"><button class="btn link small" id="tourEnd" type="button">${last ? "Close" : "End the tour"}</button><span class="spacer"></span>`
     + (tour.i ? `<button class="btn small" id="tourBack" type="button">‹ Back</button>` : "")
     + (last ? `<button class="btn small" id="tourMore" type="button">More tours</button><button class="btn small primary" id="tourNext" type="button">Finish</button>`

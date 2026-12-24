@@ -157,7 +157,7 @@ function areaOf(fam, members) {
 }
 showDot();
 let searchTimer;
-$("#q").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { if (!$("#q").value.trim()) restoreShown(); render(); searchElsewhere(); }, 120); });
+$("#q").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { if (!$("#q").value.trim()) restoreShown(); renderSearch(); searchElsewhere(); }, 120); });
 /* While searching: Sims with that name in your other neighbourhoods, one click away. */
 let elsewhereFor = "";
 async function searchElsewhere() {
@@ -212,7 +212,7 @@ function openStages(guid) {
   const missing = st => STAGES.indexOf(st) < nowIdx || nowIdx < 0 ? "Before the tracker started" : st === s.age ? "No picture yet" : "Not yet";
   const early = new Set(data.stages_before?.[guid] || []);   // already in the save when the tracker first saw them (H4)
   const tile = (st, big) => `<div class="stage${st === s.age ? " now" : ""}${big ? " big" : ""}">`
-    + (have.has(st) ? `<img src="${url(st)}" alt="${esc(s.first)} as a ${st.toLowerCase()}">` : `<div class="missing">${missing(st)}</div>`)
+    + (have.has(st) ? `<img src="${url(st)}" alt="${esc(s.first)} as ${aAge(st)}">` : `<div class="missing">${missing(st)}</div>`)
     + `<div class="lbl">${st}${have.has(st) && early.has(st) ? ` <small class="before">before the tracker</small>` : ""}</div></div>`;
   const draw = i => {
     $("#lbStages").innerHTML = lbArrows(i, show.length, tile(show[i], true))
@@ -703,7 +703,7 @@ function showWelcome(progress) {
   if (m._welcome !== html || !m.querySelector(":scope > .welcome")) { m.innerHTML = html; m._welcome = html; }
 }
 $("#main").addEventListener("click", e => {
-  if (e.target.closest("[data-clear-search]")) { $("#q").value = ""; restoreShown(); render(); searchElsewhere(); $("#q").focus(); return; }
+  if (e.target.closest("[data-clear-search]")) { $("#q").value = ""; restoreShown(); renderSearch(); searchElsewhere(); $("#q").focus(); return; }
   const sh = e.target.closest("[data-show-hidden]");
   if (sh) return showHidden(sh.dataset.showHidden.split(" "));
   const a = e.target.closest("[data-act]"); if (!a) return;

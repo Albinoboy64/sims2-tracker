@@ -23,11 +23,11 @@ const FINDER_SETTINGS = [...SET_SECTIONS.filter(([id]) => id !== "setLive").map(
   ["Shortcuts", "setShortcuts"], ["Daily data copies", "setData", "daily copies of your data"]];
 function finderSettings(id) { openPanel({kind: "settings", section: id}); }
 function finderItems(text) {
-  const q = text.trim().toLowerCase(), out = [];
+  const q = foldText(text), words = searchWords(text), out = [];
   const keyOf = id => (Object.entries(KEYS).find(([, v]) => v === id) || [])[0];
   const add = (label, where, run, key, kind, also = "") => {   // also: other words it's found by (an old name: Part 8, P15)
-    const l = label.toLowerCase(), i = l.indexOf(q);
-    if (q && i < 0 && !(where || "").toLowerCase().includes(q) && !also.includes(q)) return;
+    const l = foldText(label), i = l.indexOf(q);
+    if (q && i < 0 && !hitsAll(`${l} ${foldText(where)} ${also}`, words)) return;
     out.push({label, where, run, key, kind, rank: !q ? 0 : i === 0 ? 0 : l.includes(" " + q) ? 1 : i >= 0 ? 2 : 3});
   };
   for (const b of document.querySelectorAll("#rail .rail-item, .top-tools .rail-icon")) {
@@ -47,16 +47,27 @@ function finderItems(text) {
   for (const [label, id, also] of FINDER_SETTINGS) add(label, "Settings", () => finderSettings(id), "", "setting", also);
   // (8.37, interface item 3) Help's pages, found by their question or any word on them
   if (typeof helpGroups === "function") for (const g of helpGroups()) for (const p of g.pages) {
-    const words = (p.t + " " + String(p.b || "").replace(/<[^>]+>/g, " ")).toLowerCase();
-    if (q.split(/\s+/).every(w => words.includes(w))) out.push({label: p.t, where: "Help", run: () => openPanel({kind: "help", page: p.id}), key: "", kind: "help", rank: p.t.toLowerCase().includes(q) ? 2 : 3});
+    const page = foldText(p.t + " " + String(p.b || "").replace(/<[^>]+>/g, " "));
+    if (hitsAll(page, words)) out.push({label: p.t, where: "Help", run: () => openPanel({kind: "help", page: p.id}), key: "", kind: "help", rank: foldText(p.t).includes(q) ? 2 : 3});
   }
   if (data) {
-    for (const x of data.sims) if (!x.species && (x.first || x.last))
-      add(fullName(x), x.dead ? "Sim · died" : x.household ? `Sim · ${x.household}` : "Sim", () => openPanel({kind: "sim", guid: x.guid, tab: "overview"}), "", "sim");
-    for (const f of data.families) if (f.household && f.name) add(`The ${f.name} household`, "Household", () => openPanel({kind: "family", id: f.id, tab: "members"}), "", "family");
+    let found = 0;
+    for (const x of data.sims) if (!x.species && (x.first || x.last)) {
+      const was = out.length, twin = simWhich(x);
+      add(fullName(x), twin ? `Sim · ${twin}` : x.dead ? "Sim · died" : x.household ? `Sim · ${x.household}` : "Sim", () => openPanel({kind: "sim", guid: x.guid, tab: "overview"}), "", "sim");
+      // (210) a job, Lifetime Want or note, as the search box above the table finds; said beside the name
+      const why = out.length === was && q.length > 2 && found < 12 ? simFinds(x, words) : null;
+      if (why) { found++; out.push({label: fullName(x), where: `${why.what}: ${why.text}`, run: () => openPanel({kind: "sim", guid: x.guid, tab: why.what === "Note" ? "notes" : "overview"}), key: "", kind: "about", rank: 3}); }
+    }
+    for (const f of data.families) if (f.household && f.name) {
+      const was = out.length, open = tab => () => openPanel({kind: "family", id: f.id, tab});
+      add(`The ${famLabel(f)} household`, "Household", open("members"), "", "family");
+      const note = out.length === was && q.length > 2 && notesFor("family:" + f.id).find(n => hitsAll(foldText(n.text), words));
+      if (note) out.push({label: `The ${famLabel(f)} household`, where: `Note: ${snipAt(note.text, words)}`, run: open("notes"), key: "", kind: "about", rank: 3});
+    }
     for (const l of data.lots || []) if (l.name) add(l.name, "Lot", () => openMap(l.id), "", "lot");
   }
-  const order = {tool: 0, tab: 1, setting: 2, family: 3, sim: 4, lot: 5, help: 6};
+  const order = {tool: 0, tab: 1, setting: 2, family: 3, sim: 4, lot: 5, about: 6, help: 7};
   return out.sort((a, b) => a.rank - b.rank || order[a.kind] - order[b.kind] || a.label.localeCompare(b.label)).slice(0, 40);
 }
 let finderList = [], finderAt = 0;

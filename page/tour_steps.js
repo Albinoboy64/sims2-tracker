@@ -17,7 +17,8 @@ const TOURS = {
     {at: "#rail", title: "The side bar", text: "Everything the tracker does, in groups: <b>Playing</b>, <b>Family &amp; love</b>, <b>Neighbourhood</b> and <b>Look after</b>, and <b>Studio</b> when it's on. Tools you use less often wait under <b>More tools</b>, and show themselves when they have something to tell you. Single-key shortcuts can be turned on in Settings."},
     {at: "#helpBtn", title: "Help and tours", text: "<b>Help</b> answers \"how do I…\" questions about every part, with a search box, and its <b>Tours</b> button has a short tour for each part of the tracker."}]},
   table: {icon: "table", title: "The table", about: "Views, sorting, columns, notes and rating looks", steps: [
-    {at: "#grid tr.hh", title: "Households", text: "Each household starts with its name, its place in your rotation, when you last played it and its money."},
+    {at: "#grid tr.hh, #showMenu", title: "Households", text: () => oneList() ? "Your Sims are in one list now, each with their household's number in your rotation. To see them household by household, open <b>Who's listed ▾</b> and untick All Sims in one list."
+      : "Each household starts with its name, its place in your rotation, when you last played it and its money. Right-click it for its own menu."},
     {at: "#grid thead", title: "Columns", text: "<b>Click a heading</b> to sort, <b>drag it</b> to move the column (or Alt + arrow keys), and right-click it or use its <b>⋯</b> to read what it is or hide it."},
     {at: "#grid .simlink", title: "A Sim's menu", text: "Right-click a Sim's row, or press <b>Shift+F10</b> on it, to open their page, rate their looks, add a note or open their household."},
     {at: '#grid th[data-col="looks"]', title: "Looks", text: "Your own rating: 💖 pretty or 👎 ugly, one click (click again to clear). It stays in the tracker; the game never sees it."},

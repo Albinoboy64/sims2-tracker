@@ -25,5 +25,6 @@ window.addEventListener("keydown", e => {
   delete t.dataset.escWas;
   const home = t.closest("#studioScene") ? document.querySelector("#scCv") : t.closest("#studioLots, #studioMaker, #studioVideos");
   t.blur();
+  t.closest("#dBody [data-note]")?.querySelector('[data-note-act="cancel"]')?.click();   // (plan 221) a note's edit is left too, as Cancel does
   home?.focus?.({preventScroll: true});   // (a Studio window keeps the keyboard, so its keys still work)
 }, true);

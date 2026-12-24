@@ -1146,3 +1146,14 @@ name is compared.
 - **Undo** for 14 days, for the last move only: the old data is kept whole under `was~<id>~<folder>` and the new entry's
   under `moved~<id>~<folder>`. Anything played or typed since goes with the new entry. Refused if versions or put-aside
   files have changed since.
+
+## Finding Sims (`page/finding.js`, since 8.56)
+
+- **One rule for searching:** `foldText` (small letters, accents off, one space) and `searchWords` (any order, "quotes" kept
+  together), used by the table, Find anything, the Graveyard, Find a partner and the Timeline; `db.fold_text` and
+  `db.search_words` are the same for `/api/search`. Change both together.
+- **Typing doesn't build the table again:** `render()` with no search keeps its rows (`keepRows`), and `renderSearch` shows those
+  that match. Any other `render()` keeps a fresh set. The megahood, 993 Sims, a keystroke with the page laid out:
+  21-32 ms to 10-15 (households), 106-156 ms to 48-69 (everyone), 24 Dec 2026.
+- **Same names:** `famLabel` and `simWhich` add the lot, or the household and life stage, only when two share a name. New lists of
+  households use `famLabel`; new lists of every Sim use `simChoices` (grouped).

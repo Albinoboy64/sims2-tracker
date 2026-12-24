@@ -147,7 +147,7 @@ async function openStats(fid) {
   for (const e of ev) if (e.field === "funds" && e.subject.startsWith("family:")) { const id = +e.subject.slice(7); if (!fundsPts.has(id) && e.old !== "") addPt(id, e.stamp - 1, e.old); addPt(id, e.stamp, e.new); }
   for (const r of rows) for (const [id, v] of Object.entries(r.funds || {})) addPt(+id, r.stamp, v);
   const richest = hh.slice().sort((a, b) => b.funds - a.funds).slice(0, 6);
-  const wealth = richest.map((f, i) => ({name: f.name, color: SERIES[i], points: (fundsPts.get(f.id) || []).concat([[data.stamp, f.funds]])}));
+  const wealth = richest.map((f, i) => ({name: famLabel(f), color: SERIES[i], points: (fundsPts.get(f.id) || []).concat([[data.stamp, f.funds]])}));
   const popSeries = [{name: "Sims in households", color: SERIES[0], points: rows.map(r => [r.stamp, r.members])}];
   const ages = ["Baby", "Toddler", "Child", "Teen", "Young Adult", "Adult", "Elder"].map(a => [a, living.filter(s => s.age === a).length]).filter(x => x[1]);
   const careers = Object.entries(living.reduce((m, s) => { if (s.career && s.job !== "Retired") m[s.career] = (m[s.career] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 10);
@@ -185,7 +185,7 @@ async function openStats(fid) {
   }).join("");
   const jumps = [["stHead", "Headlines"], ["stFunds", "Family Funds"], ["stEvents", "Life events"], ["stSims", "Sims in households"], ["stRecords", "Records"], ["stStages", "Life stages"], ["stPop", "Population"], ["stCareers", "Careers"]]
     .filter(([id]) => !fam || (id !== "stSims" && id !== "stPop")).map(([id, t]) => [id, fam && id === "stRecords" ? "Who stands out" : t]);
-  $("#statsBody").innerHTML = `<label class="feed-fam st-fam">Household <select id="statsFam"><option value="">Everyone</option>${homes.slice().sort((a, b) => a.name.localeCompare(b.name)).map(f => opt(f.id, f.name, f === fam)).join("")}</select></label>`
+  $("#statsBody").innerHTML = `<label class="feed-fam st-fam">Household <select id="statsFam"><option value="">Everyone</option>${homes.slice().sort((a, b) => a.name.localeCompare(b.name)).map(f => opt(f.id, famLabel(f), f === fam)).join("")}</select></label>`
     + `<nav class="help-toc st-jumps" aria-label="Jump to">${jumps.map(([id, t]) => `<button class="chip-btn" data-st-jump="${id}">${t}</button>`).join("")}</nav>`
     + `<div class="tiles" id="stHead">${headHtml}</div>`
     + `<h3 class="sec">Since the tracker started</h3><div class="tiles st-small">${tiles.filter(([b]) => !["Households", "Sims in households", "Total Family Funds", ...(fam ? ["Townies & other Sims", "Pets in households"] : [])].includes(b)).map(([b, v, sm]) => `<div class="tile"><b>${b}</b><span>${typeof v === "number" ? v.toLocaleString() : v}</span>${sm ? `<small>${sm}</small>` : ""}</div>`).join("")}</div>`

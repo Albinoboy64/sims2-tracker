@@ -112,7 +112,7 @@ function rotRow(f, r, i, n = 0, away = false) {   // n: how many rows, so ▲ an
   return `<div class="rot${next ? " next" : ""}${played ? " done" : ""}${skipped ? " skipped" : ""}"${away ? "" : ` draggable="true"`} data-rot-fam="${f.id}">`
     + (away ? "" : `<span class="grip" title="Drag to change the order" aria-hidden="true">⠿</span>`)
     + `<span class="rot-n" title="Number ${i + 1} in the rotation">${i + 1}</span>`
-    + `<div class="who2"><button class="simlink" data-act="family" data-id="${f.id}">${esc(f.name)}</button> ${status}`
+    + `<div class="who2"><button class="simlink" data-act="family" data-id="${f.id}">${esc(famLabel(f))}</button> ${status}`
     + `<small>${line}</small>` + (info.target ? `<small>${turnHtml(f, info)}</small>` : "")
     + `<small>${bd ? `Next birthday in ${bd.days} day${bd.days === 1 ? "" : "s"}` : ""}${behind ? (bd ? behind : behind.replace(/^ · /, "")) : ""}</small></div>`
     + `<span class="faces">${members.slice(0, 6).map(m => faceHtml(m)).join("")}</span>`
@@ -326,8 +326,8 @@ function renderRotationPanel() {
         + (r.fixed?.length ? ` You're using your own order. Rounds and turns can go back to the automatic one.` : ` Until you do, they're numbered in the order you played them.`) + `</span></div>` : "")
       + (order.length ? `<div id="rotList">${order.map((f, i) => rotRow(f, r, i, order.length)).join("")}</div>` : `<p class="hint">No households on a lot yet.</p>`)
       + (out.length ? `<h3 class="sec">Left out of the rotation <span class="count">${out.length}</span></h3><p class="hint" style="margin-top:0">They don't count towards rounds until you add them back.</p>`
-        + out.map(f => `<div class="rot left-out"><div class="who2"><button class="simlink" data-act="family" data-id="${f.id}">${esc(f.name)}</button> <span class="tag grey">Left out</span><small>${lastPlayedText(f)}</small></div><button class="btn small" data-rot-in="${f.id}" title="Put ${esc(f.name)} back in the rotation">Add back</button></div>`).join("") : "")
-      + (bin.length ? `<p class="hint">Family Bin (not in the rotation until they move in): ${bin.map(f => esc(f.name)).join(", ")}.</p>` : "") + PLAY_SESSIONS;
+        + out.map(f => `<div class="rot left-out"><div class="who2"><button class="simlink" data-act="family" data-id="${f.id}">${esc(famLabel(f))}</button> <span class="tag grey">Left out</span><small>${lastPlayedText(f)}</small></div><button class="btn small" data-rot-in="${f.id}" title="Put ${esc(f.name)} back in the rotation">Add back</button></div>`).join("") : "")
+      + (bin.length ? `<p class="hint">Family Bin (not in the rotation until they move in): ${bin.map(f => esc(famLabel(f))).join(", ")}.</p>` : "") + PLAY_SESSIONS;
     wireRotationDrag($("#rotList"));
   } else if (panel.tab === "settings") {
     body.innerHTML = `<h3 class="sec" style="margin-top:0">Turns</h3>` + turnBoxHtml()
@@ -371,14 +371,14 @@ function renderRotationPanel() {
     const max = Math.max(1, ...list.map(x => x.i.total_days || 0));
     body.innerHTML = `<p style="margin-top:0">${offSeen() ? "Here Sims can also age while nobody plays them (a mod is changing this neighbourhood), but played households still drift apart in age." : "Sims only age while their household is being played, so households drift apart in age."} Here's how many <b>Sim days</b> each household has played since the tracker started watching.</p>`
       + `<div class="bars" style="grid-template-columns:max-content 1fr max-content">` + list.map(({f, i}) =>
-        `<span class="lbl">${esc(f.name)}</span><span class="bar" title="${esc(f.name)}: ${daysTxt(i.total_days || 0)}"><i style="width:${(i.total_days || 0) / max * 100}%"></i></span>`
+        `<span class="lbl">${esc(famLabel(f))}</span><span class="bar" title="${esc(famLabel(f))}: ${daysTxt(i.total_days || 0)}"><i style="width:${(i.total_days || 0) / max * 100}%"></i></span>`
         + `<span class="val">${i.total_days || 0}</span>`).join("") + `</div>`
       + `<h3 class="sec">Out of step</h3>` + (list.some(x => x.i.drift)
         ? `<ul class="hint" style="color:var(--ink)">${list.filter(x => x.i.drift).sort((a, b) => a.i.drift - b.i.drift).map(({f, i}) => `<li><b>${esc(f.name)}</b>: ${i.drift < 0 ? `${daysTxt(-i.drift)} behind. Play them ${daysTxt(-i.drift)} longer next time` : `${daysTxt(i.drift)} ahead. Play them ${daysTxt(i.drift)} less next time`}</li>`).join("")}</ul>`
         + `<p class="hint">Compared over finished rounds with a typical household, so a household still waiting for its turn this round doesn't count as behind.</p>`
         : `<p class="hint" style="margin-top:0">${r.round?.tracked > 1 ? "Everyone is in step." : "This compares households once a round has been finished."}</p>`)
       + `<h3 class="sec">Real time played</h3>` + `<div class="bars" style="grid-template-columns:max-content 1fr max-content">`
-      + list.map(({f, i}) => `<span class="lbl">${esc(f.name)}</span><span class="bar"><i style="width:${(i.total_secs || 0) / Math.max(1, ...list.map(x => x.i.total_secs || 0)) * 100}%;background:var(--s7)"></i></span><span class="val">${i.total_secs ? shortDur(i.total_secs) : "–"}</span>`).join("") + `</div>`
+      + list.map(({f, i}) => `<span class="lbl">${esc(famLabel(f))}</span><span class="bar"><i style="width:${(i.total_secs || 0) / Math.max(1, ...list.map(x => x.i.total_secs || 0)) * 100}%;background:var(--s7)"></i></span><span class="val">${i.total_secs ? shortDur(i.total_secs) : "–"}</span>`).join("") + `</div>`
       + `<p class="hint">Sim days come from each household's age bars before and after you play them. Real time is measured while the tracker is running: from when the game opened, or from when you last saved another household, to this household's save. It includes loading screens.</p>`
       + PLAY_SESSIONS + daysBeforeHtml(r, list);
   }
@@ -698,7 +698,7 @@ function renderChallengeList() {
   const running = list.filter(c => c.ended == null), ended = list.filter(c => c.ended != null);
   const homes = data.families.filter(f => f.household && f.lot && !challengeFor(f.id));
   $("#dBody").innerHTML = (running.length ? running.map(row).join("") : `<div class="empty"><h2>No challenges yet</h2>Start the Legacy Challenge or your own for a household, and the tracker keeps the score from your saves.</div>`)
-    + (homes.length ? `<h3 class="sec">Start one</h3><div class="chips">${homes.map(f => `<button class="btn small" data-chal-start="${f.id}">🏆 ${esc(f.name)}</button>`).join("")}</div>` : "")
+    + (homes.length ? `<h3 class="sec">Start one</h3><div class="chips">${homes.map(f => `<button class="btn small" data-chal-start="${f.id}">🏆 ${esc(famLabel(f))}</button>`).join("")}</div>` : "")
     + (ended.length ? `<h3 class="sec">Finished</h3>` + ended.map(row).join("") : "");
 }
 /* The Sim a challenge's generations count from: anyone in the household, those who died included, or the one it has. */
@@ -947,10 +947,10 @@ function renderLegacyFamily() {
   setTabs(CHAL_TABS);
   const body = $("#dBody");
   if (picking) {
-    const all = data.sims.filter(x => (x.first || x.last) && !x.species).sort((a, b) => (a.playable === b.playable ? 0 : a.playable ? -1 : 1) || (a.last + a.first).localeCompare(b.last + b.first));
+    const all = data.sims.filter(x => (x.first || x.last) && !x.species);
     body.innerHTML = (founder ? `<p class="hint">Choose the new founder. ${esc(fullName(founder))} stays the founder until you do.</p>`
       : `<div class="empty"><h2>No legacy family yet</h2>Choose the <b>founder</b>, the Sim who started the family. The tracker follows their descendants, and you mark each generation's heir. Starting a Legacy Challenge sets the founder too.</div>`)
-      + `<p><label for="legacyPick">Founder</label> <select id="legacyPick">${opt("", "Choose a Sim…", true)}${all.map(x => opt(x.guid, fullName(x) + (x.playable ? "" : " (townie)"), false)).join("")}</select>`
+      + `<p><label for="legacyPick">Founder</label> <select id="legacyPick">${opt("", "Choose a Sim…", true)}${simChoices(all)}</select>`
       + ` <button class="btn small primary" type="button" id="legacyMake" disabled>Make founder</button></p>`;
     // (8.35) only the button chooses: the list asked "Make … the founder?" at every arrow key
     $("#legacyPick").onchange = e => { $("#legacyMake").disabled = !e.target.value; };

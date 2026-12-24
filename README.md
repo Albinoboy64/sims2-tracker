@@ -284,7 +284,8 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
 - **A Sim's menu in the table:** right-click a Sim's row, or press Shift+F10 (or
   the menu key) on it, to open their page, rate their looks, mark or unmark the
   heir, add a note or open their household. Arrow keys move through it and Esc
-  closes it; household rows keep the browser's own menu.
+  closes it. A household's row has its own: open it, add a note, show it in
+  Rotation or see its Stats.
 - **Goals:** press **＋ Goal for …** on the goal card at the top of a Sim's
   Overview (top of their career, next promotion, get married, grow up, Family
   Funds of §100,000…, or your own words). Goals stay with the Sim: a household
@@ -313,7 +314,7 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
   rotation order. Right-click a heading, or its ⋯, to read what it is, sort, move
   or hide it. **All Sims in one list**, in a heading's ⋯ or under Who's listed ▾,
   sorts everyone together instead, with a Sim's household beside their name when
-  it isn't their surname.
+  it isn't their surname, its number in the rotation, and its notes.
 - **Columns:** the usual order is name, your Looks rating, life stage, next
   birthday and partner, then aspiration and Lifetime Want, then work, hobby,
   zodiac and money. Each is as wide as what's in it; Notes gets the spare
@@ -337,7 +338,9 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
   time, comparing faces takes about 15 seconds for 350 Sims; after that only new
   or changed Sims are worked out again (kept in `face_shapes.json` in the data
   folder).
-- **Search** finds Sims by name, job, Lifetime Want, turn-on, talent badge or note.
+- **Search** finds Sims by name, household, job, Lifetime Want, turn-on, talent badge or
+  note: the words in any order, with or without accents ("quotes" for an exact phrase).
+  **Find anything** finds jobs, Lifetime Wants and notes as well.
   Sims with that name in your other neighbourhoods show just above the table: click one
   to jump there.
 
@@ -466,7 +469,7 @@ sent anywhere.
 - A household's panel lists its Sims first, with **Plan**, **Last turn** (what
   happened the last time you played them) and **While you were away** (what
   happened to them since) folded below.
-- **Timeline:** promotions, birthdays, new partners, deaths, money and
+- **Timeline** (with a **Find** box for a Sim or a word): promotions, birthdays, new partners, deaths, money and
   your own notes, newest first, grouped by the save they came from (game events
   by the play session they happened in). A couple's changes in one save make one
   line. Chips filter by kind of change, and a list picks one household.

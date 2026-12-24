@@ -19,6 +19,7 @@ import shutil
 import sqlite3
 import threading
 import time
+import unicodedata
 
 import notices
 import rotimport
@@ -136,6 +137,17 @@ TIMED = {"changes": "stamp", "stats": "stamp", "plays": "stamp", "journal": "cre
 # ---------- goals for one Sim: since v6.85 they're goal items in the household's challenge (see challenges.py) ----------
 from challenges import AGE_ORDER, RULES, rule_met  # noqa: E402  (kept importable from here)
 import challenges as _chal  # noqa: E402
+
+
+def fold_text(text):
+    """Text as it's searched: small letters, accents off, one space between words (page/finding.js foldText)."""
+    text = "".join(c for c in unicodedata.normalize("NFD", str(text or "")) if not unicodedata.category(c).startswith("M"))
+    return re.sub(r"\s+", " ", text.lower().replace("\u2019", "'").replace("\u2018", "'")).strip()
+
+
+def search_words(text):
+    """The words to look for, in any order; "words in quotes" stay together."""
+    return [w for w in ((a or b).strip() for a, b in re.findall(r'"([^"]+)"|([^\s"]+)', fold_text(text))) if w]
 
 
 def _same_path(a, b):
@@ -1783,19 +1795,26 @@ class Store:
             return None
 
     def search(self, text, hoods, limit=30):
-        """Sims (not pets) whose name contains `text`, in the given neighbourhoods: [{hood, guid, first, last, age, household, gone}]."""
-        like = "%" + text.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"   # "!" escapes LIKE wildcards
+        """Sims (not pets) whose name has every word of `text`, in the given neighbourhoods: [{hood, guid, first, last, age, household, gone}].
+        Accents, capitals and the words' order don't matter; "words in quotes" stay together, as in the page's foldText and searchWords."""
+        words = search_words(text)
         marks = ",".join("?" * len(hoods))
-        if not hoods:
+        if not hoods or not words:
             return []
         with self.lock:
             rows = self.conn.execute(
                 "SELECT hood, guid, gone, json_extract(data, '$.first') AS first, json_extract(data, '$.last') AS last, "
                 "json_extract(data, '$.age') AS age, json_extract(data, '$.household') AS household, json_extract(data, '$.dead') AS dead FROM sims "
                 f"WHERE hood IN ({marks}) AND coalesce(json_extract(data, '$.species'), '') = '' "
-                "AND (coalesce(json_extract(data, '$.first'), '') || ' ' || coalesce(json_extract(data, '$.last'), '')) LIKE ? ESCAPE '!' "
-                "ORDER BY gone, first, last LIMIT ?", (*hoods, like, limit)).fetchall()
-        return [{**dict(r), "gone": bool(r["gone"])} for r in rows]
+                "ORDER BY gone, first, last", tuple(hoods)).fetchall()
+        found = []
+        for r in rows:
+            name = fold_text(f"{r['first'] or ''} {r['last'] or ''}")
+            if all(w in name for w in words):
+                found.append({**dict(r), "gone": bool(r["gone"])})
+                if len(found) == limit:
+                    break
+        return found
 
     # the big moments of a life before the tracker, for the neighbourhood's Timeline (H3)
     LIFE_EVENTS = ("Born", "Died", "Family - Marriage - Success", "Family - Adopt Child", "Reputation - Move In",

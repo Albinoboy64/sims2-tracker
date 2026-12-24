@@ -1,0 +1,170 @@
+/* ================= finding Sims (master plan, stage 7) ================= */
+/* (209) Text as it's searched: small letters, accents off, one space between words. "café" and "Cafe" are the same. */
+function foldText(t) { return String(t ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, " ").trim(); }
+/* A search is its words, in any order; "words in quotes" stay together. */
+function searchWords(q) { return [...foldText(q).matchAll(/"([^"]+)"|[^\s"]+/g)].map(m => (m[1] || m[0]).trim()).filter(Boolean); }
+function hitsAll(folded, words) { return words.every(w => folded.includes(w)); }
+function searchHit(text, q) { return hitsAll(foldText(text), searchWords(q)); }
+/* (210) Why Find anything lists a Sim whose name doesn't match: the first thing about them with every word in it. */
+function simFinds(s, words) {
+  const rows = [["Job", s.job], ["Career", s.career], ["Lifetime Want", s.ltw], ...notesFor(s.guid).map(n => ["Note", n.text]), ...simGoals(s.guid).map(g => ["Goal", g.title]),
+    ["Aspiration", s.aspiration], ["Hobby", s.hobby], ["Badges", Object.keys(s.badges || {}).join(", ")], ["Turn-ons", (s.turn_ons || []).join(", ")]];
+  const hit = rows.find(([, v]) => v && hitsAll(foldText(v), words));
+  return hit && {what: hit[0], text: hit[0] === "Note" ? snipAt(hit[1], words) : String(hit[1])};
+}
+/* A long note cut to the part that matched. */
+function snipAt(text, words) {
+  const t = String(text).replace(/\s+/g, " ").trim();
+  if (t.length <= 60) return t;
+  const at = Math.max(0, t.toLowerCase().indexOf(words[0]) - 20), end = at + 60;
+  return (at ? "…" : "") + t.slice(at, end).trim() + (end < t.length ? "…" : "");
+}
+/* (237) Two households, or two Sims, with the same name are told apart: by the lot, and by household and life stage. */
+function twiceNamed(kind, list, name) {
+  const m = memoFor("twice:" + kind);
+  if (!m.has("set")) {
+    const n = new Map();
+    for (const x of list()) n.set(name(x), (n.get(name(x)) || 0) + 1);
+    m.set("set", new Set([...n].filter(([, c]) => c > 1).map(([k]) => k)));
+  }
+  return m.get("set");
+}
+const famTwice = f => !!f && twiceNamed("fam", () => data.families.filter(x => x.household), x => x.name).has(f.name);
+function famWhere(f) {
+  const lot = f.lot ? (data.lots || []).find(l => l.id === f.lot)?.name : "Family Bin";
+  const first = simsByGuid().get(f.members[0])?.first;
+  // two of them in the same place (or on a lot with no name): someone who lives there says which
+  return lot && !data.families.some(x => x !== f && x.household && x.name === f.name && (x.lot ? (data.lots || []).find(l => l.id === x.lot)?.name : "Family Bin") === lot) ? lot : first ? `${first}'s` : lot || "";
+}
+function famLabel(f) { const w = famTwice(f) && famWhere(f); return w ? `${f.name} (${w})` : f?.name || ""; }
+function simWhich(s) {
+  if (!twiceNamed("sim", () => data.sims.filter(x => x.first || x.last), fullName).has(fullName(s))) return "";
+  return [s.household ? s.household + " household" : s.playable ? "" : "townie", s.age, s.dead ? "died" : s.gone ? "left the save" : ""].filter(Boolean).join(", ");
+}
+/* (233) A long list of Sims to choose from, by household, then those who've died, then townies. */
+function simChoices(list, sel) {
+  const homes = new Map(), dead = [], town = [], gone = [];
+  for (const s of list) {
+    if (s.dead) dead.push(s);
+    else if (s.gone) gone.push(s);
+    else if (!s.playable) town.push(s);
+    else { const f = famById(s.family_id), k = f?.household ? famLabel(f) : s.household || "Others"; if (!homes.has(k)) homes.set(k, []); homes.get(k).push(s); }
+  }
+  const by = (a, b) => (a.last + a.first).localeCompare(b.last + b.first);
+  const line = s => opt(s.guid, fullName(s) + (simWhich(s) && (s.dead || !s.playable) ? ` (${s.age})` : ""), s.guid === sel);
+  const group = (t, l) => l.length ? `<optgroup label="${esc(t)}">${l.map(line).join("")}</optgroup>` : "";
+  return [...homes.keys()].sort((a, b) => a.localeCompare(b)).map(k => group(k + " household", homes.get(k))).join("")
+    + group("Sims who have died", dead.sort(by)) + group("Townies & other Sims", town.sort(by)) + group("Left the save", gone.sort(by));
+}
+
+/* ================= typing in the search box ================= */
+/* (43) The rows of the last full table are kept, so each letter only shows the ones that match instead of building them
+   all again: rows[i] is {tr, text} for a Sim, or {tr, fam: its words} for a household's heading with its Sims after it. */
+let tableKept = null;
+function keepRows(rows) {
+  const trs = $("#grid tbody").children;
+  tableKept = rows && rows.length === trs.length ? {data, rows: rows.map((r, i) => ({...r, tr: trs[i]}))} : null;
+}
+function renderSearch() {
+  const kept = tableKept, words = searchWords($("#q").value), body = $("#grid tbody");
+  if (!kept || kept.data !== data || !body || studioWin || pendingSave) return render();
+  const out = [];
+  let head = null, n = 0;
+  const done = () => { if (head && n) { const el = head.tr.querySelector(".hh-n"); if (el) el.textContent = simsCount(n); } else if (head) out.splice(out.indexOf(head.tr), 1); };
+  for (const r of kept.rows) {
+    if (r.head) { done(); head = r; n = 0; out.push(r.tr); continue; }
+    if (words.length && !hitsAll(r.text(), words)) continue;
+    n++; out.push(r.tr);
+  }
+  done();
+  if (!out.length) { render(); tableKept = kept; return; }   // nobody: the full drawing has the words for that
+  body.replaceChildren(...out);
+  markPlaying();
+  requestAnimationFrame(() => updateEdges());
+}
+const simsCount = n => `${n} Sim${n === 1 ? "" : "s"}`;
+
+/* ================= one Sim's missing custom content ================= */
+/* (220) On the Sim's own page. It used to open the whole Downloads check, which didn't mention them. */
+async function simCcRun(guid, again) {
+  const hood = current, p = panel;
+  const here = () => panel === p && current === hood ? $("#simCc .sim-cc-say") : null;
+  if (!again && ccSims?.hood === hood) return;
+  ccSims = null;
+  try {
+    const r = await withProgress("cc:" + hood, here, "Checking their hair, clothes and accessories", api(`/api/cc/${encodeURIComponent(hood)}`));
+    ccSims = {hood, r};
+    if (here()) keepFocus(renderPanel);
+  } catch (e) { const b = here(); if (b) b.innerHTML = `<span role="alert">${esc(couldnt("check for missing custom content", e))}</span>`; }
+}
+function simCcHtml(s) {
+  if (panel.cc !== s.guid) return "";
+  const r = ccSims?.hood === current ? ccSims.r : null, m = r?.missing?.find(x => x.guid === s.guid), who = esc(s.first || "This Sim");
+  const n = m?.parts?.length || 0;
+  return `<section class="goal-card" id="simCc" aria-labelledby="simCcHead"><div class="goal-head"><h3 id="simCcHead">Missing custom content</h3><button class="btn link small" type="button" data-sim-cc-close>Close</button></div>`
+    + `<div class="sim-cc-say" role="status">${!r ? "" : r.no_game ? `<b>The game wasn't found</b>, so the tracker can't tell what's missing.`
+      : m ? `<b>${n} of ${who}'s hair, clothing or accessory parts ${n === 1 ? "isn't" : "aren't"} in your Downloads folder.</b> In game they show something else, or nothing, there. Put the missing files back in Downloads to fix it.`
+      : `✓ Nothing is missing. Everything ${who} wears is in the game or your Downloads folder.`}</div>`
+    + (r ? `<p style="margin:8px 0 0"><button class="btn small" type="button" data-sim-cc-again>Check again</button> <button class="btn link small" type="button" data-sims-cc-open>Everyone in ${esc(data.name)}</button></p>` : "") + `</section>`;
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest?.("[data-sim-cc], [data-sim-cc-close], [data-sim-cc-again]");
+  if (!b || panel?.kind !== "sim") return;
+  if ("simCcClose" in b.dataset) { panel.cc = null; renderPanel(); return $("#dName")?.focus(); }
+  if ("simCc" in b.dataset) { panel.cc = panel.guid; panel.tab = "overview"; renderPanel(); $("#dBody").scrollTop = 0; }
+  simCcRun(panel.guid, "simCcAgain" in b.dataset);
+});
+
+/* ================= a Sim who has died ================= */
+/* (218) How they died (when their grave says so) and when the tracker saw it, or the game day they remember. */
+function diedHtml(s) {
+  if (!s.dead) return "";
+  const how = upFirst([s.death, s.age ? "as " + aAge(s.age) : ""].filter(Boolean).join(", ")) || "Yes";
+  return `<div class="fact wide" id="diedFact"><b>Died</b><span>${esc(how)}<i id="diedWhen"></i></span></div>`;
+}
+async function diedWhen(s) {
+  const hood = current, p = panel;
+  let text = "";
+  try {
+    const {changes} = await api(`/api/hood/${encodeURIComponent(hood)}/history?subject=${encodeURIComponent(s.guid)}&limit=600&past=1`);
+    const seen = changes.find(c => c.field === "dead" && c.new === "Yes"), past = changes.find(c => c.source === "past" && /^\*?Died$/.test(c.old || ""));
+    text = seen ? ` · ${seen.source === "copy" ? "by" : "seen"} ${when(seen.stamp)}` : past?.day ? ` · on day ${past.day} of the neighbourhood, before the tracker` : " · before the tracker started";
+  } catch { /* how they died still shows */ }
+  if (panel === p && current === hood && $("#diedWhen")) $("#diedWhen").textContent = text;
+}
+
+/* ================= a Timeline's own lines ================= */
+/* (213) Your own notes, goals and ratings aren't things that happened to a Sim: they're folded under their Timeline. */
+const OWN_LINES = new Set(["note_added", "note_edited", "note_deleted", "custom_ltw", "looks"]);
+const ownLine = c => c.source === "you" && OWN_LINES.has(c.field);
+function ownLinesHtml(changes) {
+  const own = changes.filter(ownLine);
+  return own.length ? `<details class="fold feed-own"><summary>Your notes, goals and ratings · ${own.length}</summary><ul class="feed">${own.map(c => feedRow(c, false, simsByGuid(), false)).join("")}</ul></details>` : "";
+}
+/* (234) What a line of the Timeline says, for its search box. */
+const feedWords = new WeakMap();
+function feedHit(c, words) {
+  if (!words.length) return true;
+  let t = feedWords.get(c);
+  if (t === undefined) feedWords.set(c, t = foldText(`${subjectName(c.subject)} ${describe(c).replace(/<[^>]*>/g, " ")}`));
+  return hitsAll(t, words);
+}
+/* What a memory from before the tracker is about, as the Timeline's filters have it. */
+function pastKind(c) {
+  return /Marriage|Break Up|Engage/.test(c.old || "") ? "love" : /Move (In|Out)/.test(c.old || "") ? "fam" : "life";
+}
+
+/* ================= a household row's menu ================= */
+/* (221) Right-click a household's row, as a Sim's. */
+function openFamMenu(id, x, y) {
+  const f = famById(id);
+  if (!f) return;
+  closeHoodMenu(); closeMenus();
+  const m = $("#rowMenu"), item = (attrs, icon, label) => `<button type="button" role="menuitem" ${attrs}><span aria-hidden="true">${icon}</span><span>${label}</span></button>`;
+  m.setAttribute("aria-label", `For the ${f.name} household`);
+  m.innerHTML = `<div class="ctx-head"><div><b>${esc(famLabel(f))}</b><small>${esc([simsCount(f.members.filter(g => { const s = simsByGuid().get(g); return s && !s.dead && !s.gone; }).length), money(f.funds)].join(" · "))}</small></div></div>`
+    + item(`data-rm="family" data-id="${id}"`, "", "Open the household") + item(`data-rm="famnote" data-id="${id}"`, "＋", "Add note")
+    + (f.household && f.lot ? item(`data-rm="rot" data-id="${id}"`, "", "Show in Rotation") : "")
+    + (f.household ? item(`data-rm="stats" data-id="${id}"`, "", "Their Stats") : "");
+  showRowMenu(m, "family:" + id, x, y);
+}

@@ -2778,7 +2778,7 @@
       // P15: the check moved to the Downloads check, with a way there from the Save check and a Sim's page
       const s = data.sims.find(x => x.first && !x.species);
       openPanel({kind: "sim", guid: s.guid, tab: "overview"});
-      await until(() => q("#dActions [data-sims-cc-open]"), "Missing custom content under ⋯ on a Sim's page");
+      await until(() => q("#dActions [data-sim-cc]"), "Missing custom content under ⋯ on a Sim's page");
       openCc(undefined, "ccSims");
       await until(() => ccOpen() && q("#ccBody .cc-group, #ccBody .banner, #ccBody .empty"), "the Downloads check", 15000);
       if (ccSimsShown()) {
@@ -5470,9 +5470,10 @@
     await check("8.35 B17: Find a partner's count follows Only turn-on matches", async () => {
       const was = {...matchPrefs};
       try {
-        Object.assign(matchPrefs, {gender: "any", where: "all", turnOns: true});
         openPanel({kind: "match", guid: "0000a001"});
         await until(() => q("#mTurnOns"), "Find a partner");
+        q("#mTurnOns").click();   // (plan 231) it starts off for each Sim
+        await until(() => q("#mTurnOns")?.checked && /share a turn-on/.test(q("#dBody .match-filters + .hint")?.textContent), "the box ticked");
         const line = q("#dBody .match-filters + .hint").textContent;
         ok(new RegExp(`^${qa("#dBody .rel-row").length} of \\d+ single Sims share a turn-on`).test(line), "the count: " + line);
       } finally { Object.assign(matchPrefs, was); store.set("matchPrefs", matchPrefs); closePanel(true); }
@@ -6231,6 +6232,7 @@
     // (stage 4) the checks for wrong figures and wrong answers, in a file of their own
     await window.figureChecks({check, ok, eq, until, sleep, settle, q, qa, closeAll, key});
     await window.messageChecks({check, ok, eq, until, q, closeAll});   // (stage 5) and for messages
+    await window.findingChecks({check, ok, eq, until, sleep, q, qa, closeAll});   // (stage 7) and for finding Sims
 
     // Last, because it replaces the page: what the page does after "Updated, restarting" or "The tracker is closed".
     await check("audit M3: nothing errors once the page has been replaced (closed or updated)", async () => {

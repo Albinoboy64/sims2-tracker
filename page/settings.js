@@ -29,8 +29,8 @@ async function renderGraves(dead) {
   const gen = new Map();
   if (founder) legacyGens(founder, sims).forEach((g, i) => g.forEach(x => gen.set(x.guid, i + 1)));
   const draw = died => {
-    const q = graveQ.trim().toLowerCase();
-    const shown = dead.filter(x => (!q || fullName(x).toLowerCase().includes(q) || (x.household || "").toLowerCase().includes(q)) && (!graveLegacy || !founder || gen.has(x.guid)));
+    const q = graveQ.trim();
+    const shown = dead.filter(x => searchHit(`${fullName(x)} ${x.household || ""}`, q) && (!graveLegacy || !founder || gen.has(x.guid)));
     const groups = new Map();
     for (const x of shown.sort((a, b) => (died.get(b.guid) || 0) - (died.get(a.guid) || 0) || fullName(a).localeCompare(fullName(b)))) {
       const k = x.last || "No family name";

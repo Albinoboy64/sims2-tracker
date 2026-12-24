@@ -4,10 +4,9 @@ function notesHtml(subject, who, famId) {
   const anyPics = (data.pictures || []).length;
   return `<div class="note-new"><label class="sr" for="noteText">New note</label>`
     + `<textarea id="noteText" maxlength="20000" placeholder="Write a note about ${esc(who)}… stories, birthdays, plans, anything you like"></textarea>`
-    + `<div class="pics" id="notePicked" style="margin-top:8px"></div>`
     + `<div class="row"><span class="hint" style="margin:0">Tip: press Ctrl + Enter to add it.</span><span class="spacer"></span>`
     + (anyPics ? `<button class="btn" id="notePicsBtn" title="Add photos from Storytelling mode and family albums">Add photos</button>` : "")
-    + `<button class="btn primary" id="noteAdd">Add note</button></div><div id="notePicker"></div></div>`
+    + `<button class="btn primary" id="noteAdd">Add note</button></div><div id="notePicker"></div><div class="pics" id="notePicked" style="margin-top:8px"></div></div>`
     + (list.length ? `<ul class="notes">${list.map(noteItem).join("")}</ul>`
                    : `<div class="empty" style="padding:30px 10px">No notes yet.<br>Notes are kept in the tracker, never in your game.</div>`);
 }
@@ -470,6 +469,7 @@ function feedHtml(changes, withNames, limit = Infinity, older = false) {   // ol
 const FEED_KINDS = [["all", "All"], ["fam", "Whole households"], ["life", "Life events"], ["love", "Love"], ["money", "Money"], ["game", "Seen in the game"], ["you", "Your changes"]];
 function feedKind(c) {
   if (c.source === "game") return "game";
+  if (c.source === "past") return pastKind(c);
   if (c.source === "you") return "you";
   if (c.field === "funds") return "money";
   if (REL_WORDS[c.field] || c.field === "partner") return "love";
@@ -477,8 +477,9 @@ function feedKind(c) {
   return "life";
 }
 const feedFamSet = () => { const fam = (panel.feedFam ?? "") !== "" && famById(+panel.feedFam); return fam ? new Set(fam.members.concat("family:" + fam.id)) : null; };
-const feedList = () => { const k = panel.feedKind || "all", inFam = feedFamSet();
-  return (panel.feed || []).filter(c => (k === "all" || feedKind(c) === k) && (!inFam || inFam.has(c.subject))); };
+const feedKeep = () => { const k = panel.feedKind || "all", inFam = feedFamSet(), words = searchWords(panel.feedQ || "");
+  return c => (k === "all" || feedKind(c) === k) && (!inFam || inFam.has(c.subject)) && feedHit(c, words); };
+const feedList = () => (panel.feed || []).filter(feedKeep());
 /* The next older changes, added to the ones already here, until there's more to show than fits (or none are left). */
 async function feedOlder() {
   const shown = panel, hood = current, had = feedList().length, end = Date.now() + 4000;
@@ -489,22 +490,28 @@ async function feedOlder() {
 }
 function recentBody() {
   const k = panel.feedKind || "all", fid = panel.feedFam ?? "";
-  const fam = fid !== "" && famById(+fid), inFam = feedFamSet(), list = feedList();
   const homes = data.families.filter(f => f.household && f.members.length).sort((a, b) => a.name.localeCompare(b.name));
   $("#dBody").innerHTML = `<div class="feed-bar"><div class="chips" role="group" aria-label="Show">`
     + FEED_KINDS.map(([id, label]) => `<button type="button" class="chip-btn" data-feed-kind="${id}" aria-pressed="${id === k}">${label}</button>`).join("") + `</div>`
-    + `<label class="feed-fam">Household <select id="feedFam"><option value="">Everyone</option>${homes.map(f => opt(f.id, f.name, String(f.id) === String(fid))).join("")}</select></label>`
+    + `<label class="feed-fam">Household <select id="feedFam"><option value="">Everyone</option>${homes.map(f => opt(f.id, famLabel(f), String(f.id) === String(fid))).join("")}</select></label>`
+    + `<label class="feed-fam">Find <input type="search" id="feedQ" placeholder="A name or a word" value="${esc(panel.feedQ || "")}"></label>`
     + `<details class="menu sim-more feed-more"><summary class="btn small" aria-label="More for the Timeline" title="More">⋯</summary><div class="menu-panel">`
-    + `<button type="button" class="menu-item" data-old-copies>Add history from old saves you kept<small>Played ${esc(data.name)} before the tracker? Read the old saves you kept</small></button></div></details></div>`
-    + (list.length ? feedHtml(list, true, panel.feedLimit || 120, !!panel.feedOlder)
+    + `<button type="button" class="menu-item" data-old-copies>Add history from old saves you kept<small>Played ${esc(data.name)} before the tracker? Read the old saves you kept</small></button></div></details></div><div id="feedList">${feedListHtml()}</div>`;
+}
+/* The list under the filters: drawn on its own while a search is typed, so the box keeps the keyboard. */
+function feedListHtml() {
+  const k = panel.feedKind || "all", fid = panel.feedFam ?? "", q = (panel.feedQ || "").trim();
+  const fam = fid !== "" && famById(+fid), list = feedList();
+  const before = (panel.pastFeed || []).filter(feedKeep());   // (234) the same choices hold for what's from before the tracker
+  return (list.length ? feedHtml(list, true, panel.feedLimit || 120, !!panel.feedOlder)
       : panel.feedOlder ? `<div class="empty"><h2>Nothing in the newest changes</h2>There are older ones to look through.<p><button class="btn small" type="button" data-feed-more>Look further back</button></p></div>`
-      : `<div class="empty"><h2>Nothing to show</h2>${k === "all" && !fam ? "Nothing has changed yet." : "Nothing like that has changed yet."}${k !== "all" ? " Choose All to see every kind of change." : ""}${fam ? " Choose Everyone under Household to see every household." : ""}${historyStartHtml()}</div>`)
-    + (k === "all" || k === "life" || k === "love" ? beforeTrackerHtml(panel.pastFeed || [], inFam) : "");
+      : before.length ? `<div class="empty"><h2>Nothing since the tracker started</h2>What your Sims remember from before is below.</div>`
+      : `<div class="empty"><h2>Nothing to show</h2>${q ? `Nothing in the Timeline matches “${esc(q)}”.` : k === "all" && !fam ? "Nothing has changed yet." : "Nothing like that has changed yet."}${k !== "all" ? " Choose All to see every kind of change." : ""}${fam ? " Choose Everyone under Household to see every household." : ""}${historyStartHtml()}</div>`)
+    + beforeTrackerHtml(before);
 }
 /* The Timeline's "Before the tracker" (H3): births, deaths, marriages and moves the game remembers from before the
    tracker started, by household, parents before their children, each Sim's in the game's own order. */
-function beforeTrackerHtml(rows, inFam) {
-  rows = rows.filter(c => !inFam || inFam.has(c.subject));
+function beforeTrackerHtml(rows) {
   const fromTpl = rows.filter(c => c.source === "template");
   rows = rows.filter(c => c.source !== "template");
   return beforeLivesHtml(rows) + (fromTpl.length ? `<details class="fold feed-past feed-tpl"><summary>Since ${esc(data.name)} was new · ${fromTpl.length}</summary>`
@@ -586,6 +593,13 @@ $("#dBody").addEventListener("click", e => {
   }
 });
 $("#dBody").addEventListener("change", e => { if (e.target.id === "feedFam" && panel?.kind === "recent") { panel.feedFam = e.target.value; panel.feedLimit = 120; Promise.resolve(renderRecentPanel()).then(() => refocus("#feedFam")); } });
+let feedTimer = 0;
+$("#dBody").addEventListener("input", e => {
+  if (e.target.id !== "feedQ" || panel?.kind !== "recent") return;
+  panel.feedQ = e.target.value; panel.feedLimit = 120;
+  clearTimeout(feedTimer);
+  feedTimer = setTimeout(() => { if (panel?.kind === "recent" && $("#feedList")) $("#feedList").innerHTML = feedListHtml(); }, 150);
+});
 $("#recentBtn").onclick = () => hasData() && openPanel({kind: "recent", feedFam: lookFam()});
 
 /* ---------- birthdays ---------- */
