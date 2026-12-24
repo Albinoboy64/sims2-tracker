@@ -9,7 +9,13 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.58 to 8.58 (24 Dec 2026).
+Everything up to 8.58 (24 Dec 2026) is out.
+
+## Left from the plan's stage 8 (24 Dec 2026)
+
+- **Reading a photo can still hold the window up (49):** the face, cut-out and hand models (MediaPipe) run in the page's own thread, and what
+  calls them expects an answer at once. The picture-matching models already run in a worker (`ortworker.js`). Moving the rest is a job of its own.
+- **Checking which animations fit two Sims (258)** still takes about 20 seconds the first time; it shows how far it is and is kept afterwards.
 
 ## Tested on the Legacy copy, 22 Dec 2026, fourth and fifth sittings (out in 8.47)
 
