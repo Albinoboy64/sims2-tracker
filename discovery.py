@@ -349,6 +349,7 @@ def _found_installs(extra_steam_libraries=()):
                 out.append(c)
         except OSError:
             pass
+    out = _dedupe_dirs([whole_game(p) or p for p in out])   # (117) one registry entry a pack: still one game
     # Drop folders inside another install (the registry sometimes points at a sub-folder).
     keys = [os.path.normcase(p) + os.sep for p in out]
     out = [p for p, k in zip(out, keys) if not any(k != o and k.startswith(o) for o in keys)]
@@ -712,6 +713,38 @@ def game_exe(root):
     return None
 
 
+def _is_collection(root, holding):
+    """Whether a folder is one game kept as several bundles (the Ultimate Collection's "Double Deluxe\\Base", "Seasons"),
+    with `holding` among them: the base game once, no pack twice, from two folders or more, none of them a disc pack's
+    own folder ("The Sims 2 University"), so games that only happen to be side by side never count."""
+    if os.path.dirname(root) == root:
+        return False
+    packs, kids = [], set()
+    for k in _safe_scandir(root):
+        for f in ([k.path] if _own_tsdata(k.path) else [e.path for e in _safe_scandir(k.path) if e.is_dir() and _own_tsdata(e.path)]):
+            pid = folder_pack(f)
+            if _game_name(os.path.basename(f)):
+                return False
+            if pid:
+                packs.append(pid)
+                kids.add(os.path.normcase(k.path))
+    return len(kids) > 1 and packs.count("BASE") == 1 and len(set(packs)) == len(packs) and os.path.normcase(holding) in kids
+
+
+def whole_game(path):
+    """The game a pack's folder, or a bundle of packs, is part of, or None when it isn't a part of one (117, 118)."""
+    path = os.path.normpath(path)
+    up = os.path.dirname(path)
+    if _own_tsdata(path):
+        if _game_name(os.path.basename(path)):
+            return None   # a disc pack: its packs are beside it (_group_disc_folders)
+        if _is_collection(os.path.dirname(up), up):
+            return os.path.dirname(up)
+        if _is_collection(up, path):
+            return up
+    return up if _is_collection(up, path) else None
+
+
 def normalise_root(picked):
     """The game folder for a folder the owner picked: the folder itself, the one folder inside it that holds the
     game ("The.Sims.2.Legacy.Collection\\game"), or, for one pack folder of the Legacy layout ("...\\EP9"), the
@@ -723,6 +756,9 @@ def normalise_root(picked):
     def holds(p):
         g = game_from_root(p)
         return bool(g.folders)
+    whole = whole_game(picked)
+    if whole:
+        return whole
     if _own_tsdata(picked):
         parent = os.path.dirname(picked)
         if re.fullmatch(r"ep\d|sp\d", _words(os.path.basename(picked))) and os.path.isdir(os.path.join(parent, "Base", "TSData")):

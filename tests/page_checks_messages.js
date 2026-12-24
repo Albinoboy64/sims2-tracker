@@ -68,4 +68,80 @@ window.messageChecks = async ({check, ok, eq, until, q, closeAll}) => {
     eq(graveQ, "", "the Graveyard's search was kept");
     await closeAll();
   });
+
+  // (stage 6) a new copy's first minutes
+  const listed = async (list, run) => {   // the welcome screen from a made-up list, then everything as it was
+    const was = [window.fetch, hoods, instances, current, curLoc, data, stamp];
+    const status = list.deep?.running ? {deep: list.deep} : {};
+    window.fetch = async u => new Response(JSON.stringify(String(u).includes("/api/hoods") ? list : String(u).includes("/api/status") ? status : {}), {status: 200});
+    try { await loadHoods(); await run(); } finally {
+      deepWatching = false; welcomeDeep = null;
+      [window.fetch, hoods, instances, current, curLoc, data, stamp] = was;
+      await loadHoods(); await until(() => data && q("#grid tbody tr"), "the table to come back");
+    }
+  };
+  const none = {hoods: [], stored_only: [], instances: [], progress: {busy: false}, space: null, moved: null, packs: []};
+  await check("115: the welcome screen says the PC is still being searched", async () => {
+    await listed({...none, deep: {running: true, last: 0}}, () => {
+      const t = q("#main .welcome").textContent;
+      ok(/Still looking for The Sims 2/.test(t) && !/No Sims 2 game was found/.test(t), t);
+      hoods = [{id: "x"}];   // (so the watch on the search ends)
+    });
+  });
+  await check("247: only hidden game folders: says so, and leads to them", async () => {
+    await listed({...none, instances: [{id: 1, label: "Mine", path: "C:\\x", hidden: true, available: true}], deep: {running: false, last: 1}}, async () => {
+      const t = q("#main .welcome").textContent;
+      ok(/hidden from the tracker/.test(t) && !/No Sims 2 game was found/.test(t), t);
+      ok(q("#main .welcome [data-act=games]"), "no way to them");
+    });
+  });
+  await check("247: the switcher's Game list comes into view, and Manage game folders opens that page", async () => {
+    q("#swBtn, #hoodBtn, [aria-controls=swPanel]").click();
+    await until(() => !q("#swPanel").hidden, "the switcher");
+    const p = q("#swPanel"); p.style.maxHeight = "160px"; p.scrollTop = 0;
+    try {
+      q("#locMenu").open = true;
+      await until(() => p.scrollTop > 0, "the list to come into view");
+      q("#locPanel [data-act=settings]").click();
+      await until(() => q("#setGames"), "Settings");
+      ok(q(".set-page[data-page=games]").getClientRects().length > 0, "Settings opened on another page");
+    } finally { p.style.maxHeight = ""; await closeAll(); }
+  });
+  await check("235: Start here comes back from Arrange", async () => {
+    const was = [store.get("startNew", false), store.get("startDone", false)];
+    store.set("startNew", true); store.set("startDone", true);
+    try {
+      openPanel({kind: "today", arrange: true});
+      const b = await until(() => q("#dBody [data-today-show=start]"), "Start here under Hidden");
+      b.click(); q("#dBody [data-today-done]").click();
+      ok(q("#todayStart"), "it didn't come back");
+    } finally { store.set("startNew", was[0]); store.set("startDone", was[1]); await closeAll(); }
+  });
+  await check("236: a refresh opens what was open again", async () => {
+    const s = data.sims.find(x => x.playable && !x.dead);
+    openPanel({kind: "sim", guid: s.guid, tab: "notes"});
+    dispatchEvent(new Event("pagehide"));
+    closePanel(true);
+    ok(typeof openKept === "function" && openKept() && panel?.kind === "sim" && panel.guid === s.guid && panel.tab === "notes", "not the same page");
+    closePanel(true);
+    dispatchEvent(new Event("pagehide"));
+    ok(!openKept() && !panel, "with nothing open, nothing opens");
+    await closeAll();
+  });
+  await check("114, 116: the first backups are offered with their size, and OneDrive is mentioned once", async () => {
+    const was = FIRST, realFetch = window.fetch, sent = [], hid = store.get("syncHidden", false);
+    window.fetch = async (u, o) => { if (o?.body) sent.push(JSON.parse(o.body)); return new Response(JSON.stringify({ok: true}), {status: 200}); };
+    try {
+      store.set("syncHidden", false);
+      showFirst({backup: {count: 9, bytes: 5.9e9, later: false}, synced: "OneDrive"});
+      ok(/9 neighbourhoods haven't been backed up yet \(about 5.9 GB\)/.test(q("#firstBackup").textContent), q("#firstBackup").textContent);
+      ok(/inside OneDrive/.test(q("#firstSync").textContent), "OneDrive");
+      q("#firstSync [data-first=sync]").click();
+      ok(q("#firstSync").hidden, "OK didn't put it away");
+      q("#firstBackup [data-first=later]").click();
+      await until(() => q("#firstBackup").hidden, "Not now");
+      ok(/Back them up now/.test(firstBackupRow()), "the offer on the Automatic backups tab");
+      eq(sent.filter(x => x.first).map(x => x.first), ["later"]);
+    } finally { window.fetch = realFetch; store.set("syncHidden", hid); FIRST = was; showFirst({backup: null, synced: null}); await closeAll(); }
+  });
 };

@@ -3188,6 +3188,7 @@
     });
 
     await check("v6.81: no visible control is invisible, forced colours have rules, and messages last long enough to read", async () => {
+      await until(() => qa(".toast").every(t => !t.offsetParent || getComputedStyle(t).opacity !== "0"), "an earlier check's message to finish fading");
       const hidden = qa("button, a[href], input, select, textarea, [tabindex='0']").filter(el => el.offsetParent && el.getClientRects().length
         && [el, ...(function* up(n) { while ((n = n.parentElement)) yield n; })(el)].some(n => getComputedStyle(n).opacity === "0"));
       // (8.37, item 13) a household row's ＋ Challenge and ＋ Household note wait for pointing or the keyboard: each shows once focused
@@ -5142,7 +5143,7 @@
         instances = [];
         welcomeDeep = {running: true};
         showWelcome(null);
-        ok(q('#main [data-act="rescan"]').disabled && q("#main .prog"), "the search's bar, its button off");
+        ok(!q('#main [data-act="rescan"]') && q("#main .prog"), "the search's bar, with no button to start another");
         welcomeDeep = {running: false, last: Date.now() / 1000 - 5};
         showWelcome(null);
         ok(/Searched this PC .*: no Sims 2 saves found/.test(q("#main").textContent), "what the search found: " + q("#main").textContent);

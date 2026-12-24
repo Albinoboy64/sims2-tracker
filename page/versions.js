@@ -362,7 +362,7 @@ function verSettingsHtml(r) {
   const last = Object.values(r.last || {}).filter(x => x && Date.now() / 1000 - x.at < 3600 && (!x.ok || x.copy_error)).pop();
   return `<div class="ver-settings"><h3 class="sec" style="margin-top:0">Automatic backups</h3>
     <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="bkAuto" ${r.auto ? "checked" : ""}> Back up automatically after you play</label>
-    <p class="hint" style="margin:2px 0 10px 26px">Once the game is closed, for every neighbourhood you saved.</p>
+    <p class="hint" style="margin:2px 0 10px 26px">Once the game is closed, for every neighbourhood you saved.</p>${firstBackupRow()}
     <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px">Backups to keep for each version: <select id="bkKeep" class="bk-keep">${[["auto", "the newest 3 and one a week for a month"], [1, "only the newest"], [2, "the newest 2"], [3, "the newest 3"], [5, "the newest 5"], [10, "the newest 10"]].map(([v, t]) => `<option value="${v}" ${v === r.keep ? "selected" : ""}>${t}</option>`).join("")}</select></label>
     <p class="hint" style="margin:-6px 0 10px">The usual choice lets you go back weeks if a problem isn't spotted straight away. Older backups go to the Recycle Bin.</p>
     <div class="bk-copy"><span>Second copy: <b>${r.copy_dir ? "on" : "off"}</b></span>

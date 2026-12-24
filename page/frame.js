@@ -457,7 +457,7 @@ function renderTodayPanel() {
 /* Arrange: every part (also those with nothing to say now) with ↑, ↓ and Hide; hidden ones at the end. */
 function renderTodayArrange() {
   const hidden = todayHidden(), order = todayOrder().filter(id => id !== "start" || todayStartShown());
-  const on = order.filter(id => !hidden.has(id)), off = order.filter(id => hidden.has(id)), part = id => TODAY_PARTS.find(p => p.id === id);
+  const on = order.filter(id => !hidden.has(id)), off = [...order.filter(id => hidden.has(id)), ...(todayStartShown() ? [] : ["start"])], part = id => TODAY_PARTS.find(p => p.id === id);
   $("#dBody").innerHTML = `<p class="hint">Move a part with ↑ and ↓ (or Alt+↑ and Alt+↓), or hide it. Parts only show when they have something to say.</p>`
     + `<div class="today-grid arranging">` + on.map((id, i) => { const p = part(id);
       return `<section class="card today-card${p.wide ? " today-wide" : ""}" data-part="${id}"><h3 class="sec">${esc(p.name)}</h3><p class="hint">${esc(p.what)}</p>`
@@ -486,6 +486,7 @@ $("#dBody").addEventListener("click", e => {
   if (!t) return;
   if (t.dataset.todayMove) return todayMove(t.dataset.todayMove, +t.dataset.d);
   if (t.dataset.todayHide) { store.set("todayHidden", [...todayHidden(), t.dataset.todayHide]); renderPanel(); return $("#dBody [data-today-done]")?.focus(); }
+  if (t.dataset.todayShow === "start") { store.set("startNew", true); store.set("startDone", false); }   // (235) closed with Close this, or never shown
   if (t.dataset.todayShow) { store.set("todayHidden", [...todayHidden()].filter(x => x !== t.dataset.todayShow)); renderPanel(); return $(`#dBody [data-today-hide="${t.dataset.todayShow}"]`)?.focus(); }
   if (t.hasAttribute("data-today-usual")) { store.set("todayOrder", []); store.set("todayHidden", []); renderPanel(); return $("#dBody [data-today-done]")?.focus(); }
   if (t.hasAttribute("data-today-done")) { panel.arrange = false; renderPanel(); return $("#dHead [data-today-arrange]")?.focus(); }

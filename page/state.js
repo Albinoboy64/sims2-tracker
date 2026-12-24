@@ -282,8 +282,8 @@ const newestIn = loc => {
 async function loadHoods() {
   const res = await api("/api/hoods");
   hoods = res.hoods; storedOnly = res.stored_only || []; instances = res.instances.filter(i => !i.hidden);
-  showSpace(res.space); showMoved(res.moved); packsInstalled = res.packs || packsInstalled;
-  if (!hoods.length) return showWelcome(res.progress);
+  showSpace(res.space); showMoved(res.moved); showFirst(res.first); packsInstalled = res.packs || packsInstalled;
+  if (!hoods.length) return welcomeFrom(res);
   if (pendingLoc && hoodsIn(pendingLoc).length) {   // a folder just added: show it as soon as it has neighbourhoods
     const n = hoodsIn(pendingLoc).length, inst = instances.find(i => i.id === pendingLoc);
     curLoc = pendingLoc; store.set("loc", curLoc); current = newestIn(curLoc); pendingLoc = null;
@@ -292,7 +292,8 @@ async function loadHoods() {
   const cur = hoods.find(h => h.id === current);
   if (cur) curLoc = cur.instance;
   if (!hoodsIn(curLoc).length)
-    curLoc = (instances.find(i => i.enabled && hoodsIn(i.id).some(h => h.status === "live")) || instances.find(i => hoodsIn(i.id).length) || {}).id;
+    curLoc = (hoods.filter(h => h.status === "live" && instances.some(i => i.id === h.instance && i.enabled)).sort((a, b) => b.stamp - a.stamp)[0]   // (113) the game played last
+      || hoods.find(h => instances.some(i => i.id === h.instance)) || {}).instance;
   if (!cur || cur.instance !== curLoc) current = newestIn(curLoc);
   renderHoods();
   await select(current);
@@ -618,12 +619,13 @@ $("#locPanel").onclick = e => {
   const b = e.target.closest(".loc-item"); if (!b) return;
   $("#locMenu").open = false;
   if (b.dataset.act === "add-loc") return addLocation();
-  if (b.dataset.act === "settings") return openPanel({kind: "settings"});
+  if (b.dataset.act === "settings") return openPanel({kind: "settings", section: "setGames"});   // (247) the page it names
   const loc = +b.dataset.loc;
   if (loc === curLoc) return;
   curLoc = loc; store.set("loc", loc);
   select(newestIn(loc));
 };
+$("#locMenu").addEventListener("toggle", () => { if ($("#locMenu").open) $("#locPanel").scrollIntoView({block: "nearest"}); });   // (247) it opens at the foot of the switcher, out of sight
 document.addEventListener("click", e => { const m = $("#locMenu"); if (m.open && !m.contains(e.target)) m.open = false; });
 
 async function addLocation() {
@@ -664,6 +666,15 @@ async function watchDeep() {
   } finally { deepWatching = false; }
 }
 
+/* (115, 247) The welcome screen from the list of neighbourhoods: with the PC search it started by itself, and whether
+   the only game folders are ones the player hid. */
+let welcomeHidden = 0;
+function welcomeFrom(res) {
+  welcomeHidden = res.instances.some(i => !i.hidden) ? 0 : res.instances.length;
+  if (!deepWatching && res.deep) welcomeDeep = {...welcomeDeep, ...res.deep};
+  showWelcome(res.progress);
+  if (res.deep?.running) watchDeep();
+}
 function showWelcome(progress) {
   welcomeProg = progress;
   if ($("#hoods").innerHTML) $("#hoods").innerHTML = "";
@@ -678,12 +689,15 @@ function showWelcome(progress) {
     : games.length ? `<p>Found your game. The tracker is watching:</p><ul class="welcome-where">${where}</ul>
       <p>There are no saved neighbourhoods there yet. Start The Sims 2, open a neighbourhood (Pleasantview, for example), play for a moment and <b>save</b>. It appears here a few seconds after the game finishes saving.</p>
       <p class="hint">Saves somewhere else? <button class="btn small" data-act="add-loc">Add a Sims 2 folder…</button></p>`
+    : welcomeHidden ? `<p><b>${welcomeHidden === 1 ? "Your game folder is" : `Your ${welcomeHidden} game folders are`} hidden from the tracker.</b> Nothing was deleted: show ${welcomeHidden === 1 ? "it" : "one"} again in Settings.</p>
+      <p><button class="btn primary" data-act="games">Game folders</button></p>`
+    : welcomeDeep?.running ? `<p><b>Still looking for The Sims 2 on this PC.</b> It isn't in the usual places, so the tracker is searching your drives. It only reads folder names.</p>`
+      + progHtml(null, "Searching this PC's drives (a minute or two)") + `<p>Know where it is? <button class="btn small" data-act="add-loc">Add a Sims 2 folder…</button></p>`
     : `<p><b>No Sims 2 game was found on this PC yet.</b> The tracker looks in the usual places: Documents\\EA Games\\The Sims 2 (and the Ultimate and Legacy Collection folders).</p>
       <ol><li>If the game is installed but has never been started, start it once and save a neighbourhood.</li>
       <li>If your saves are somewhere unusual: <button class="btn small" data-act="add-loc">Add a Sims 2 folder…</button></li>
-      <li>Or <button class="btn small" data-act="rescan"${welcomeDeep?.running ? " disabled" : ""}>${welcomeDeep?.running ? "Searching this PC…" : "Search this PC again"}</button> (a minute or two; it only reads folder names).`
-      + (welcomeDeep?.running ? progHtml(null, "Searching this PC's drives (a minute or two)") : "") + `</li></ol>`
-      + (welcomeDeep && !welcomeDeep.running && welcomeDeep.last ? `<p role="status">Searched this PC ${esc(when(welcomeDeep.last))}: no Sims 2 saves found. <button class="btn small" data-act="add-loc">Add a Sims 2 folder…</button> if they're somewhere unusual.</p>` : ""))
+      <li>Or <button class="btn small" data-act="rescan">Search this PC again</button> (a minute or two; it only reads folder names).</li></ol>`
+      + (welcomeDeep?.last ? `<p role="status">Searched this PC ${esc(when(welcomeDeep.last))}: no Sims 2 saves found. <button class="btn small" data-act="add-loc">Add a Sims 2 folder…</button> if they're somewhere unusual.</p>` : ""))
     + `<p><button class="btn" data-act="tour">Take the tour</button></p></div>`;
   // redrawn only when it changes: the 5-second check kept rebuilding it, losing the keyboard's place (PG5)
   if (m._welcome !== html || !m.querySelector(":scope > .welcome")) { m.innerHTML = html; m._welcome = html; }
@@ -695,6 +709,7 @@ $("#main").addEventListener("click", e => {
   const a = e.target.closest("[data-act]"); if (!a) return;
   if (a.dataset.act === "add-loc") addLocation();
   if (a.dataset.act === "rescan") rescan();
+  if (a.dataset.act === "games") openPanel({kind: "settings", section: "setGames"});
   if (a.dataset.act === "tour") startTour("basics");
 });
 

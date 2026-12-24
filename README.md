@@ -22,8 +22,9 @@ when you click, with the game closed, and can be undone.
 ## Download
 
 **[⬇ Download the latest version](https://github.com/Albinoboy64/sims2-tracker/releases/latest)**:
-get the `.zip` file under *Assets*, unzip it anywhere (Desktop, Documents, a USB
-stick) and double-click **Sims 2 Tracker.exe**. Nothing needs installing, not
+get the `.zip` file under *Assets*, unzip it somewhere OneDrive doesn't look after (such as
+`C:\Sims 2 Tracker` or a USB stick; Windows often puts the Desktop and Documents
+inside OneDrive) and double-click **Sims 2 Tracker.exe**. Nothing needs installing, not
 even Python.
 
 **What it needs:** Windows 10 or 11 (64-bit), Microsoft Edge or Google Chrome for
@@ -219,7 +220,8 @@ added in **Settings → Game folders & packs → Add a copy of the game…** wit
 folder picker (it needs the base game's files and a `Sims2*.exe` program); a
 typed path is never accepted, and **Remove from the list** never touches its
 files. That section lists every copy with its packs, whether it was found
-automatically or added by you, and when the tracker last saw it running. It also
+automatically, while you played it or by you, and when the tracker last saw it
+running. It also
 says when a copy has no save folder yet (the game makes one the first time it
 starts), when a Legacy Collection has no IKEA Home Stuff (EA leaves it out; the
 tracker tells by the pack's own files, not its folder number; the Downloads check,
@@ -1071,6 +1073,10 @@ each version and backup is kept.
 
   The backup settings (automatic backups, how many to keep, a second copy on
   another drive or OneDrive) are on the Automatic backups tab.
+
+  A new copy backs up only the neighbourhood you played last by itself. It says
+  how many others have no backup yet and how big they are, with a button to back
+  them all up; without it, each is backed up after you next play it.
 - Swapping, restoring and storing only work while The Sims 2 is closed.
 - A neighbourhood that's only stored in the tracker (for example right after a
   Fresh Maxis start) shows as a dashed **only stored** button next to the

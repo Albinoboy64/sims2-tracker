@@ -1,0 +1,214 @@
+"""The first ten minutes with a new copy (master plan, stage 6). The page's half is in page_checks_messages.js."""
+import http.client
+import json
+import os
+import shutil
+import tempfile
+import time
+import unittest
+from unittest import mock
+
+from helpers import TempCase
+
+import discovery
+import server
+
+
+def touch(*parts, data=b"MZ"):
+    p = os.path.join(*parts)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "wb") as f:
+        f.write(data)
+
+
+class Hoods(TempCase):
+    """Three neighbourhoods; the one played last isn't the first by name."""
+
+    def setUp(self):
+        super().setUp()
+        self.t = time.time() - 5000
+        for n, code in enumerate(("E001", "N001", "N002")):
+            touch(self.hoods_dir, code, f"{code}_Neighborhood.package", data=b"x" * 1000)
+            when = self.t + (3000 if code == "N001" else n)
+            os.utime(os.path.join(self.hoods_dir, code, f"{code}_Neighborhood.package"), (when, when))
+        self.httpd = self.start_server()
+        self.w = self.httpd.app.watcher
+        self.read, self.said = [], []
+
+        def load(path, **_):
+            self.read.append(os.path.basename(path))
+            self.said.append(self.w.progress.get("message"))
+            return {"name": "Name of " + os.path.basename(path), "sims": [], "families": []}
+        p = mock.patch.object(server.sims2data, "load_neighborhood", load)
+        q = mock.patch.object(server.sims2data, "neighborhood_name", lambda f: "Name of " + os.path.basename(f)[:4])
+        g = mock.patch.object(server, "running_game", lambda: None)
+        for x in (p, q, g):
+            x.start()
+            self.addCleanup(x.stop)
+        self.stamps = {}
+        ing = mock.patch.object(self.store, "ingest", lambda data, **k: self.stamps.__setitem__(data["id"], data["stamp"]) or [])
+        st = mock.patch.object(self.store, "stamp", self.stamps.get)
+        for x in (ing, st, mock.patch.object(self.store, "outdated", lambda k: False), mock.patch.object(self.store, "note_rounds", lambda k: None, create=True)):
+            x.start()
+            self.addCleanup(x.stop)
+
+    def get(self, path, body=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.httpd.server_address[1], timeout=20)
+        c.request("POST" if body is not None else "GET", path, json.dumps(body) if body is not None else None, {"Content-Type": "application/json"})
+        r = c.getresponse()
+        out = (r.status, json.loads(r.read()))
+        c.close()
+        return out
+
+    def test_the_one_played_last_is_read_first_and_named(self):
+        """113, 118."""
+        self.w.scan_once()
+        self.assertEqual(self.read[0], "N001")
+        self.assertEqual(self.said[0], "Reading Name of N001 (1 of 3)…")
+
+    def test_a_first_start_backs_up_only_the_one_played_last_and_offers_the_rest(self):
+        """114."""
+        made = []
+
+        def backup(key, path=None, auto=False):
+            made.append(key.split("~")[1])
+            self.store.set_setting("backup_stamp:" + key, self.stamps[key])
+            return True, "ok"
+        self.w.backup_hood = backup
+        self.w.scan_once()
+        self.w._auto_backup()
+        self.assertEqual(made, ["N001"])
+        self.w._auto_backup()
+        self.assertEqual(made, ["N001"], "the rest wait")
+        offer = self.get("/api/hoods")[1]["first"]["backup"]
+        self.assertEqual((offer["count"], offer["bytes"], offer["later"]), (2, 2000, False))
+        self.assertEqual(self.get("/api/backup-settings", {"first": "later"})[0], 200)
+        self.assertTrue(self.get("/api/hoods")[1]["first"]["backup"]["later"])
+        self.stamps[f"{self.inst}~E001"] += 60   # played since: backed up without being asked, as ever
+        self.w._auto_backup()
+        self.assertEqual(made, ["N001", "E001"])
+        self.assertEqual(self.get("/api/backup-settings", {"first": "all"})[0], 200)
+        self.w._auto_backup()
+        self.assertEqual(made, ["N001", "E001", "N002"])
+        self.assertIsNone(self.get("/api/hoods")[1]["first"]["backup"])
+
+    def test_a_copy_that_already_backs_up_carries_on(self):
+        """114: a neighbourhood with a backup is still backed up after each save."""
+        self.w.scan_once()
+        for key, stamp in self.stamps.items():
+            self.store.set_setting("backup_stamp:" + key, stamp - 60)
+        made = []
+        self.w.backup_hood = lambda key, path=None, auto=False: (made.append(key.split("~")[1]), (True, "ok"))[1]
+        self.w._auto_backup()
+        self.assertEqual(sorted(made), ["E001", "N001", "N002"])
+
+    def test_the_list_says_whether_the_pc_is_still_being_searched(self):
+        """115."""
+        self.w.deep["running"] = True
+        self.assertTrue(self.get("/api/hoods")[1]["deep"]["running"])
+
+    def test_the_tracker_s_folder_inside_onedrive_is_said(self):
+        """116."""
+        with mock.patch.dict(os.environ, {"OneDrive": self.tmp}):
+            self.assertEqual(self.get("/api/hoods")[1]["first"]["synced"], "OneDrive")
+        with mock.patch.dict(os.environ, {"OneDrive": self.data + "-elsewhere", "OneDriveConsumer": "", "OneDriveCommercial": ""}):
+            self.assertIsNone(self.get("/api/hoods")[1]["first"]["synced"])
+
+    def test_a_game_in_an_unusual_place_is_learnt_from_the_one_being_played(self):
+        """118: and not again once it's taken off the list."""
+        root = os.path.join(self.tmp, "odd", "S2")
+        for d, exe in (("Base", "Sims2.exe"), ("EP9", "Sims2EP9.exe")):
+            os.makedirs(os.path.join(root, d, "TSData", "Res"))
+            touch(root, d, "TSBin", exe)
+        was = discovery.added_folders
+        self.addCleanup(setattr, discovery, "added_folders", was)
+        discovery.added_folders = lambda: list(self.store.setting("game_folders", []) or [])
+        with mock.patch.object(server, "running_game", lambda: (time.time(), os.path.join(root, "EP9", "TSBin", "Sims2EP9.exe"))), \
+                mock.patch.object(self.httpd.app, "before_play", lambda *a: None):
+            self.w._last_game_check = 0
+            self.w._hk_game(time.time())
+            discovery._installs_cache = (None, 0.0, [])
+            got = self.get("/api/games")[1]["games"]
+            self.assertEqual([(os.path.normcase(g["root"]), g["found"]) for g in got], [(os.path.normcase(root), "learnt")])
+            self.assertEqual(self.get("/api/games", {"action": "remove", "root": got[0]["root"]})[0], 200)
+            discovery._installs_cache = (None, 0.0, [])
+            self.w.game_running, self.w._last_game_check = False, 0
+            self.w._hk_game(time.time())
+            discovery._installs_cache = (None, 0.0, [])
+            self.assertEqual(self.get("/api/games")[1]["games"], [])
+
+
+class WholeGame(unittest.TestCase):
+    """117, 118: a pack's folder, or a bundle of packs, is part of one game."""
+    LAYOUT = (("Double Deluxe", "Base", "Sims2.exe"), ("Double Deluxe", "EP2", "Sims2EP2.exe"), ("University Life", "EP1", "Sims2EP1.exe"),
+              ("Fun with Pets", "SP9", "Sims2EP9.exe"), ("Seasons", "", "Sims2EP5.exe"), ("Apartment Life", "", "Sims2EP8.exe"))
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="s2t-test-")
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+
+    def pack(self, *parts):
+        *folder, exe = parts
+        d = os.path.join(self.tmp, *folder)
+        os.makedirs(os.path.join(d, "TSData", "Res"), exist_ok=True)
+        touch(d, "TSBin", exe)
+        return os.path.normpath(d)
+
+    def installs(self, listed):
+        with mock.patch.object(discovery, "_registry_installs", lambda: list(listed)), mock.patch.object(discovery, "_steam_libraries", lambda: []), \
+                mock.patch.object(discovery, "_epic_installs", lambda: []), mock.patch.object(discovery, "_plain_game_places", lambda: []), \
+                mock.patch.dict(os.environ, {"ProgramFiles": "", "ProgramFiles(x86)": ""}), \
+                mock.patch.object(discovery.os, "scandir", self.scandir):
+            return discovery._found_installs()
+
+    def scandir(self, p="."):
+        if not os.path.normcase(str(p)).startswith(os.path.normcase(self.tmp)):
+            raise OSError("not in tests")
+        return self._real(p)
+    _real = staticmethod(os.scandir)
+
+    def test_an_ultimate_collection_listed_pack_by_pack_is_one_game(self):
+        folders = [self.pack("UC", *(x for x in p if x)) for p in self.LAYOUT]
+        got = self.installs(folders)
+        self.assertEqual([os.path.normcase(p) for p in got], [os.path.normcase(os.path.join(self.tmp, "UC"))])
+        self.assertEqual(sorted(discovery.game_from_root(got[0]).folders), ["BASE", "EP1", "EP2", "EP5", "EP8", "SP9"])
+
+    def test_picking_a_pack_or_a_bundle_finds_the_whole_game(self):
+        folders = [self.pack("UC", *(x for x in p if x)) for p in self.LAYOUT]
+        for f in folders + [os.path.join(self.tmp, "UC", "Double Deluxe"), os.path.join(self.tmp, "UC")]:
+            with self.subTest(os.path.relpath(f, self.tmp)):
+                self.assertEqual(os.path.normcase(discovery.game_from_folder(f)[0] or ""), os.path.normcase(os.path.join(self.tmp, "UC")))
+        for d, exe in (("Base", "Sims2.exe"), ("EP1", "Sims2EP1.exe"), ("EP9", "Sims2EP9.exe")):
+            f = self.pack("L", "Legacy", d, exe)
+        for d in ("Base", "EP1", "EP9", ""):
+            with self.subTest("Legacy " + d):
+                self.assertEqual(os.path.normcase(discovery.game_from_folder(os.path.join(self.tmp, "L", "Legacy", d))[0] or ""),
+                                 os.path.normcase(os.path.join(self.tmp, "L", "Legacy")))
+
+    def test_games_side_by_side_stay_apart(self):
+        """Two whole games in one folder, and disc packs beside each other, are never taken for one collection."""
+        a = [self.pack("G", "One", d, x) for d, x in (("Base", "Sims2.exe"), ("EP9", "Sims2EP9.exe"))]
+        b = [self.pack("G", "Two", d, x) for d, x in (("Base", "Sims2.exe"), ("EP9", "Sims2EP9.exe"))]
+        self.assertEqual({os.path.normcase(p) for p in self.installs([os.path.dirname(a[0]), os.path.dirname(b[0])])},
+                         {os.path.normcase(os.path.join(self.tmp, "G", x)) for x in ("One", "Two")})
+        disc = [self.pack("EA", "Games", n, x) for n, x in (("The Sims 2", "Sims2.exe"), ("The Sims 2 University", "Sims2EP1.exe"))]
+        self.assertEqual([os.path.normcase(p) for p in self.installs(disc)], [os.path.normcase(disc[0])])
+
+
+class AfterAnUpdate(TempCase):
+    def test_restarts_by_itself_only_with_a_window_of_its_own(self):
+        """118: without Edge or Chrome the launcher has already ended, so nothing starts the new version."""
+        httpd = self.start_server()
+
+        def install():
+            c = http.client.HTTPConnection("127.0.0.1", httpd.server_address[1], timeout=20)
+            c.request("POST", "/api/update", json.dumps({"action": "install"}), {"Content-Type": "application/json"})
+            got = json.loads(c.getresponse().read())
+            c.close()
+            return got["restart"]
+        import firststart
+        with mock.patch.object(server.UPDATER, "install", lambda p: (True, "ok")), mock.patch.object(server, "request_quit", lambda *a, **k: None), \
+                mock.patch.object(server, "LAUNCHER", 2):
+            for has in (True, False):
+                with mock.patch.object(firststart, "has_window_browser", lambda has=has: has):
+                    self.assertEqual(install(), has)

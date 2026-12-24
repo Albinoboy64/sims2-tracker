@@ -1557,7 +1557,7 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
 .notice-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; margin: 6px 0; border: 1px solid var(--line);
   border-left: 3px solid var(--accent); border-radius: var(--radius); background: var(--panel-2); font-size: .8125rem; }
 .notice-line[hidden] { display: none; }
-#movedNote > span:nth-child(2) { overflow-wrap: anywhere; }   /* (101) long folder paths */
+#movedNote > span:nth-child(2), #firstSync > span:nth-child(2) { overflow-wrap: anywhere; }   /* (101) long folder paths */
 .notice-line.upd-bar { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }   /* (7.64) */
 .notice-line > span:nth-child(2) { flex: 1; min-width: 200px; }
 .notice-line .ic { color: var(--accent-strong); }

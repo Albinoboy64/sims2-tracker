@@ -410,7 +410,7 @@ document.addEventListener("keydown", e => {
     if (s.studio && !$("#studioShell")) document.head.appendChild(Object.assign(document.createElement("script"), {id: "studioShell", src: "/studio/shell.js"})); })
     .catch(() => setTimeout(() => studioBoot(Math.min(wait * 2, 30000)), wait));
 })(2000);
-loadHoods().then(() => { if (store.get("startToday", false) && !studioWin && data && !panel) openPanel({kind: "today"}); }).catch(() => {   // (7.63) Open on Today
+loadHoods().then(() => { if (!studioWin && openKept()) return; if (store.get("startToday", false) && !studioWin && data && !panel) openPanel({kind: "today"}); }).catch(() => {   // (7.63) Open on Today
   offline = true;
   $("#dot").className = "dot off"; $("#status").textContent = "Tracker not running";
   $("#main").innerHTML = `<div class="welcome"><h2>The tracker isn't running</h2><p>Open <b>Sims 2 Tracker</b> again. This page reconnects by itself.</p></div>`;
@@ -459,9 +459,9 @@ async function pollHoods() {   // pick up neighbourhoods and game folders that a
     if (seen !== null && seen === hoodsSeen && hoods.length && Date.now() - hoodsAt < 60e3) return;
     const res = await api("/api/hoods");
     hoodsSeen = seen; hoodsAt = Date.now();
-    showSpace(res.space); showMoved(res.moved); packsInstalled = res.packs || packsInstalled;
+    showSpace(res.space); showMoved(res.moved); showFirst(res.first); packsInstalled = res.packs || packsInstalled;
     pendingEmpty(res);
-    if (!hoods.length) return res.hoods.length ? await loadHoods() : showWelcome(res.progress);   // await: a failure stays in here (PG9)
+    if (!hoods.length) return res.hoods.length ? await loadHoods() : welcomeFrom(res);   // await: a failure stays in here (PG9)
     const sig = (h, i, so) => h.map(x => x.id + x.status + x.name + x.has_image + x.version + "/" + x.backups + "/" + x.stored).join("|") + i.map(x => x.id + x.label + x.enabled + x.hidden + x.available).join("|")
       + (so || []).map(x => x.home + x.versions + x.name).join("|");
     if (sig(res.hoods, res.instances.filter(i => !i.hidden), res.stored_only) === sig(hoods, instances, storedOnly)) return;

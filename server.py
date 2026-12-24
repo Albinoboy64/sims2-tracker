@@ -49,6 +49,7 @@ import notices
 import pagefiles
 import phone
 import face3d
+import firststart
 try:   # Sims 2 Tracker Studio, stage 1: only in Studio work copies and test builds, never in the released zip
     from studio import studio_server as _studio_mod
 except Exception:  # noqa: BLE001 - a broken Studio work copy mustn't stop the tracker starting without it
@@ -339,12 +340,14 @@ def games_list(store):
         g = discovery.game_from_root(root)
         edition = discovery.edition_of(root)
         item = {"root": root, "name": gamemods.edition_name(root), "edition": edition,
-                "packs": sorted(g.folders), "folders": sorted(set(g.folders.values())), "found": "added" if is_added else "auto",
+                "packs": sorted(g.folders), "folders": sorted(set(g.folders.values())), "found": "learnt" if is_added and firststart.learnt(store, root) else "added" if is_added else "auto",
                 "exists": True, "exe": discovery.game_exe(root), "last_seen": store.game_last_seen(root),
                 # a save folder this copy plays (none until the game has been started once; audit GH9)
                 "saves": any(root in discovery.same_edition(loc, installs) for loc in locations)}
         if edition == "legacy":   # EA's Legacy Collection has no IKEA Home Stuff (audit GH6)
             item["ikea"] = discovery.has_ikea(root)
+        if item["found"] == "learnt":
+            item["name"] = item["name"].replace("added by you", "found while you played it")
         listed = discovery.registry_packs(root, edition, not is_added, reg_lists)
         if listed is not None:   # the installer's own list of packs against the folders (audit GH10)
             here = set(g.folders) - {"BASE", "STORE"}
@@ -480,6 +483,7 @@ class Watcher(threading.Thread):
         self._auto_lock = threading.Lock()
         self.compare_lock = threading.Lock()   # one backup check at a time (they share a folder)
         self.moved = movedsaves.MovedSaves(self)   # (101) game folders that have moved
+        self.first_waiting = []    # (114) neighbourhoods waiting for a first backup: {id, stamp, size} (firststart.py)
         self._auto_failed = {}     # hood key -> (save stamp, when) of the last failed automatic backup
         self.started = time.time()
         self._update_checked_this_run = False   # one update check at every start, so the page can tell the player
@@ -717,7 +721,7 @@ class Watcher(threading.Thread):
         except Exception:  # noqa: BLE001
             log.exception("Neighbourhood backup failed for %s", key)
             self.backup_result[key] = {"ok": False, "message": "Couldn't back up: something unexpected went wrong (the details are in "
-                                                      "tracker.log). Try again.", "at": time.time()}
+                                                      "the tracker's log). Try again.", "at": time.time()}
             return False, self.backup_result[key]["message"]
         finally:
             self.backing_up = None
@@ -736,10 +740,7 @@ class Watcher(threading.Thread):
             self._auto_lock.release()
 
     def _auto_backup_all(self):
-        for key, _, path in self._hood_dirs():
-            stamp = self.store.stamp(key)
-            if stamp is None or self.store.setting("backup_stamp:" + key) == stamp:
-                continue
+        for key, path, stamp in firststart.due(self):
             failed = self._auto_failed.get(key)
             if failed and failed[0] == stamp and time.time() - failed[1] < 1800:
                 continue   # it didn't work a moment ago; try again in half an hour (or after the next save)
@@ -831,6 +832,8 @@ class Watcher(threading.Thread):
                 continue   # couldn't read this save a moment ago: try again in 5 minutes or after the next save
             if self.store.stamp(key) != stamp or self.store.outdated(key):
                 todo.append((key, folder, path, stamp))
+        todo.sort(key=lambda t: -t[3])   # (113) the one played last is read, and shown, first
+        known = {h["id"]: h["name"] for h in self.store.hoods()} if todo else {}
         for key in [k for k in self.online_only if k not in live]:   # gone, hidden or no longer watched
             self.online_only.pop(key, None)
         mains = {key: main_package_time(path) for key, _folder, path, _stamp in todo}
@@ -846,7 +849,7 @@ class Watcher(threading.Thread):
                             time.strftime("%d %b %Y, %H:%M", time.localtime(stamp)))
             first_time = self.store.stamp(key) is None
             if first_time or len(todo) > 1:
-                self.progress = {"busy": True, "message": f"Reading {folder} ({n} of {len(todo)})…" if len(todo) > 1 else f"Reading {folder}…",
+                self.progress = {"busy": True, "message": firststart.reading_text(folder, path, known.get(key), n, len(todo)),
                                  "pct": round(100 * (n - 1) / len(todo))}
             try:
                 since = 0.0 if (first_time or self.store.outdated(key)) else (self.store.stamp(key) or 0.0)
@@ -1144,6 +1147,8 @@ class Watcher(threading.Thread):
         try:
             got = running_game()
             self.game_running = got is not None
+            if got and not was_running and firststart.learn_game(self.store, got[1]):
+                notices.notify(notices.GAME_FOLDER, why="game learnt")
             if got:
                 self.store.game_seen(got[0], discovery.install_of(got[1], discovery.cached_installs()))
         except Exception:  # noqa: BLE001
@@ -2476,6 +2481,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True, "already": True, "root": root, **self._games_state()})
             added = list(self.store.setting("game_folders", []) or [])
             self.store.set_setting("game_folders", added + [root])
+            firststart.note_added(self.store, root)
             notices.notify(notices.GAME_FOLDER, why="game copy added")   # (phase 5.4: was forget_game_caches here; the App listens)
             log.info("Game folder added by the owner: %s", root)
             return self._send(200, {"ok": True, "root": root, **self._games_state()})
@@ -2486,6 +2492,7 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(root, str) or len(keep) == len(added):
                 return self._send(400, {"error": "Only game folders you added can be removed."})
             self.store.set_setting("game_folders", keep)
+            firststart.note_removed(self.store, root)
             notices.notify(notices.GAME_FOLDER, why="game copy removed")   # (phase 5.4: was forget_game_caches here; the App listens)
             log.info("Game folder removed from the list (no files touched): %s", root)
             return self._send(200, {"ok": True, **self._games_state()})
@@ -4753,7 +4760,8 @@ class Handler(BaseHTTPRequestHandler):
                     stored_only.append({"home": home, "instance": inst["id"], "folder": home.split("~", 1)[1], "name": name,
                                         "versions": n, "maxis": self.watcher.versions.is_maxis(inst["id"], home.split("~", 1)[1], name if name != home.split("~", 1)[1] else None)})
                 return self._send(200, {"hoods": hoods, "stored_only": stored_only, "instances": list(insts.values()),
-                                        "moved": self.watcher.moved.state(), "progress": self.watcher.progress, "space": self._drives(insts),
+                                        "moved": self.watcher.moved.state(), "first": firststart.state(self.watcher),
+                                        "deep": {k: self.watcher.deep[k] for k in ("running", "last")}, "progress": self.watcher.progress, "space": self._drives(insts),
                                         "packs": sorted({p for i in self._packs() for p in i["packs"]})})
             if path == "/api/health":
                 summary = {k: {"warn": sum(f["level"] == "warn" for f in v["findings"]),
@@ -5601,9 +5609,10 @@ class Handler(BaseHTTPRequestHandler):
                         ok, message = UPDATER.install(lambda pct, text: self.app.progress.__setitem__("update", {"pct": pct, "text": text}))
                     finally:
                         self.app.progress.pop("update", None)
-                    self._send(200, {"ok": ok, "message": message, "restart": ok and LAUNCHER >= 2})
+                    again = ok and LAUNCHER >= 2 and firststart.has_window_browser()   # (118) the launcher waits only with its own window
+                    self._send(200, {"ok": ok, "message": message, "restart": again})
                     if ok:
-                        log.info("Closing so the new version starts%s.", " (the launcher starts it)" if LAUNCHER >= 2 else " next time")
+                        log.info("Closing so the new version starts%s.", " (the launcher starts it)" if again else " next time")
                         request_quit(self.app, must=True)
                     return None
                 return self._send(400, {"error": "unknown action"})
@@ -5753,6 +5762,8 @@ class Handler(BaseHTTPRequestHandler):
 
             # ----- per-neighborhood actions -----
             if path == "/api/backup-settings":
+                if body.get("first") in ("all", "later"):   # (114) the neighbourhoods waiting for a first backup
+                    return self._send(200, firststart.answer(self.watcher, body["first"]))
                 k = body.get("keep", "auto")   # "auto" (the newest 3 and one a week for a month, 7.56) or how many
                 if k != "auto" and not (isinstance(k, int) and not isinstance(k, bool) and 1 <= k <= 20):
                     return self._send(400, {"error": "bad request"})   # (checked before anything is saved)

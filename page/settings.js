@@ -278,15 +278,15 @@ async function renderCopiesBox(r) {
   try { r = r || await api("/api/games"); } catch (e) { box.innerHTML = errorCard("Couldn't list the installed games", e, () => renderCopiesBox(), true); return; }
   if (!$("#copiesBox")) return;
   const row = g => `<div class="loc-row${g.exists ? "" : " off"}"><div class="loc-name"><b>${esc(g.name)}</b></div>
-      <div class="path">${g.exists ? esc(packWords(g.packs)) + " · " : "Not found right now (a drive that isn't plugged in?) · "}${g.found === "added" ? "added by you" : "found automatically"}`
+      <div class="path">${g.exists ? esc(packWords(g.packs)) + " · " : "Not found right now (a drive that isn't plugged in?) · "}${g.found === "added" ? "added by you" : g.found === "learnt" ? "found while you played it" : "found automatically"}`
       + ` · ${g.last_seen ? "seen running " + esc(when(g.last_seen)) : "not seen running yet"}`
       + (g.exists && g.saves === false ? " · no save folder yet (the game makes it the first time it starts)" : "") + `<br>${esc(g.root)}</div>`
       + (g.ikea === false ? `<p class="hint" style="margin:4px 0 0">IKEA Home Stuff isn't in this copy. EA leaves it out of the Legacy Collection. The Legacy Collection Fixer can put it back: see TS2 Extender and the Live link in the Live panel.</p>` : "")
       + (g.registry?.missing?.length ? `<p class="hint" style="margin:4px 0 0">Windows' record of this copy lists ${esc(g.registry.missing.join(", "))}, but the tracker can't find ${g.registry.missing.length === 1 ? "its folder" : "their folders"}.</p>` : "")
       + (g.registry?.not_listed?.length ? `<p class="hint" style="margin:4px 0 0">${esc(g.registry.not_listed.join(", "))} ${g.registry.not_listed.length === 1 ? "is" : "are"} here but not in Windows' record of this copy's packs.</p>` : "")
       + (g.folders?.length > 1 ? `<details><summary class="hint" style="cursor:pointer">${g.folders.length} folders</summary>${g.folders.map(f => `<div class="path">${esc(f)}</div>`).join("")}</details>` : "")
-      + (g.found === "added" ? `<p class="hint" style="margin:4px 0 0">TS2 Extender hasn't been tried with copies you add. The Live panel can install it, with a warning first.</p>` : "")
-      + (g.found === "added" ? `<div class="btns"><span class="spacer"></span><button class="btn small" type="button" data-copy-remove="${esc(g.root)}" title="Takes it off this list. No files are touched.">Remove from the list</button></div>` : "")
+      + (g.found !== "auto" ? `<p class="hint" style="margin:4px 0 0">TS2 Extender hasn't been tried with copies in unusual places. The Live panel can install it, with a warning first.</p>` : "")
+      + (g.found !== "auto" ? `<div class="btns"><span class="spacer"></span><button class="btn small" type="button" data-copy-remove="${esc(g.root)}" title="Takes it off this list. No files are touched.">Remove from the list</button></div>` : "")
       + `</div>`;
   const pick = l => `<label class="pref stack"><span>Game used for ${esc(l.label || l.path)}</span><select data-copy-for="${esc(l.path)}">`
       + `<option value="">Pick automatically</option>` + l.choices.map(c => `<option value="${esc(c.root)}"${l.picked === c.root ? " selected" : ""}>${esc(c.name)}</option>`).join("") + `</select></label>`;
