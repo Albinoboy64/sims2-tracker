@@ -73,7 +73,7 @@ window.messageChecks = async ({check, ok, eq, until, q, closeAll}) => {
   const listed = async (list, run) => {   // the welcome screen from a made-up list, then everything as it was
     const was = [window.fetch, hoods, instances, current, curLoc, data, stamp];
     const status = list.deep?.running ? {deep: list.deep} : {};
-    window.fetch = async u => new Response(JSON.stringify(String(u).includes("/api/hoods") ? list : String(u).includes("/api/status") ? status : {}), {status: 200});
+    window.fetch = async (u, o) => /\/api\/(hoods|status)/.test(String(u)) ? new Response(JSON.stringify(String(u).includes("/api/hoods") ? list : status), {status: 200}) : was[0](u, o);
     try { await loadHoods(); await run(); } finally {
       deepWatching = false; welcomeDeep = null;
       [window.fetch, hoods, instances, current, curLoc, data, stamp] = was;
@@ -130,7 +130,8 @@ window.messageChecks = async ({check, ok, eq, until, q, closeAll}) => {
   });
   await check("114, 116: the first backups are offered with their size, and OneDrive is mentioned once", async () => {
     const was = FIRST, realFetch = window.fetch, sent = [], hid = store.get("syncHidden", false);
-    window.fetch = async (u, o) => { if (o?.body) sent.push(JSON.parse(o.body)); return new Response(JSON.stringify({ok: true}), {status: 200}); };
+    // (only what's pressed is answered here: the page's own background reading still gets the real answers)
+    window.fetch = async (u, o) => { if (!String(u).includes("/api/backup-settings")) return realFetch(u, o); sent.push(JSON.parse(o.body)); return new Response(JSON.stringify({ok: true}), {status: 200}); };
     try {
       store.set("syncHidden", false);
       showFirst({backup: {count: 9, bytes: 5.9e9, later: false}, synced: "OneDrive"});
