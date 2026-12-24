@@ -82,7 +82,7 @@ def _downloads(changes, inst_id, now):
         n = len(state.get("actions") or [])
         if n:
             out.append({"at": state.get("made") or 0, "source": "downloads", "what": _undone_what(state["actions"]),
-                        "detail": "Undone from its message" if state.get("part") else "A change set, undone", "undo": None, "undone": state.get("undone_at") or state.get("made")})
+                        "detail": "Undone from its message" if state.get("part") else "A group of changes, undone", "undo": None, "undone": state.get("undone_at") or state.get("made")})
     return out
 
 

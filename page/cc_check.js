@@ -5,24 +5,24 @@ const CC_KIND = {
   no_game: ["The game wasn't found", ""],   // (Part 9) the missing-part checks were skipped; detail says why
   broken: ["Damaged files", "The game won't open these files, or can't read some parts of them."],
   unread: ["Files Windows couldn't read", "They weren't checked, and may be fine."],
-  damaged_inside: ["Damaged inside", "Found by looking inside every file: a texture, mesh or animation that doesn't add up."],
+  damaged_inside: ["Damaged inside", "Found by looking inside every file: a picture, 3D shape or animation that doesn't add up."],
   wrong_game: ["Made for another Sims game", "Packages for The Sims 3 or 4 don't work in The Sims 2."],
   too_big: ["Too big to check", "Files too big for the tracker to look inside, so they weren't checked."],
   sims2pack: ["Not installed", "A .sims2pack file has to be installed; the game doesn't read it from Downloads."],
   archive: ["Still packed", "Zip and rar files have to be unpacked: the game can't read inside them."],
-  program: ["Program files in Downloads", "Game fixes and programs don't work from Downloads."],
+  program: ["Programs in Downloads", "Game fixes and programs don't work from Downloads."],
   same_job: ["Two mods doing the same job", "Mods the tracker knows that do the same thing: keep one."],
   conflict: ["Mods that clash", "Two mods change the same part of the game in different ways, so only one of them works."],
   replace_conflict: ["Replacements that clash", "Two files replace the same game item, so only one shows."],
   guid: ["Objects that share an ID", "Two objects with the same ID can disappear from the catalogue or swap with each other."],
-  missing_mesh: ["Missing meshes", "Recolours and parts of something you don't have: they're invisible, or don't show at all."],
+  missing_mesh: ["Missing meshes", "Recolours and parts whose 3D shape you don't have: they're invisible, or don't show at all."],
   missing_texture: ["Possibly missing textures", "Materials whose texture wasn't found. The game itself has a few of these, so check in game first."],
   same_file: ["The same file twice", "Exact copies: one is enough."],
   same_change: ["The same change twice", "Files that make exactly the same change: one is enough."],
   same_item: ["The same item in two files", "Loaded more than once; often one file is an older copy."],
   two_versions: ["Two versions of one item", "Only one is used."],
   big_texture: ["Very large textures", "Large textures use a lot of graphics memory."],
-  big_mesh: ["Very detailed meshes", "Very detailed meshes slow the game down."],
+  big_mesh: ["Very detailed meshes", "Very detailed 3D shapes slow the game down."],
   long_path: ["Very long file paths", "Old Windows programs can skip files with very long paths."],
   twice_inside: ["Parts listed twice in one file", "The game uses only one copy of each."],
   unsorted_drive: ["Load order on this drive", "Windows doesn't list this kind of drive in name order."],
@@ -474,7 +474,7 @@ async function ccArchiveClick(e) {
     }
     if (!await ask({title: `Put back ${miss.length} file${miss.length === 1 ? "" : "s"}?`, ok: "Put back",
         html: `<ul class="ask-list">${list}</ul><p>From the copy of ${esc(bkRes.dataset.bkRestore)}. A file there now with the same name is set aside first, so <b>Undo</b> reverses this too. The game must be closed.</p>${await memWarnHtml(`instance=${ccInst}`)}`})) return true;
-    try { const r = await api("/api/ccarchive", {instance: ccInst, action: "restore_backup", name: bkRes.dataset.bkRestore}); toast(`Put back ${r.installed.length} file${r.installed.length === 1 ? "" : "s"}.${r.not_put_back?.length ? ` ${r.not_put_back.length} that ${r.not_put_back.length === 1 ? "isn't a package was" : "aren't packages were"} left out.` : ""}`, false, 9000, {action: {label: "Undo", run: ccUndo}}); }
+    try { const r = await api("/api/ccarchive", {instance: ccInst, action: "restore_backup", name: bkRes.dataset.bkRestore}); toast(`Put back ${r.installed.length} file${r.installed.length === 1 ? "" : "s"}.${r.not_put_back?.length ? ` ${r.not_put_back.length} other file${r.not_put_back.length === 1 ? " was" : "s were"} left out.` : ""}`, false, 9000, {action: {label: "Undo", run: ccUndo}}); }
     catch (err) { return toast(couldnt("put the files back", err), true); }
     await ccRecheck(ccInst); return true;
   }
@@ -613,9 +613,9 @@ function ccStepUndo(j, added) {
   if (!added || since < 0) return () => ccUndo(inst);
   return async () => {
     let r;
-    try { r = await ccBusy("Taking it back…", api("/api/mods", {instance: inst, action: "take_back", since, upto}), false, inst); }
+    try { r = await ccBusy("Undoing…", api("/api/mods", {instance: inst, action: "take_back", since, upto}), false, inst); }
     catch (e) { toast(couldnt("take it back", e), true); await ccRecheck(inst); return; }
-    toast(r.taken === 1 ? "Taken back" : `Taken back: ${r.taken} files`);
+    toast(r.taken === 1 ? "Undone" : `Undone: ${r.taken} files`);
     await ccRecheck(inst);
   };
 }
@@ -784,7 +784,7 @@ function ccAffectsHtml(files) {
 }
 function ccEmpty(st) {
   return `<div class="banner good">✓ <div><b>No custom content in this game.</b> There's no Downloads folder in ${esc(st.game)}, so nothing to check.</div></div>`
-    + `<p class="hint">Custom content (.package files, often downloaded as .zip or .rar) goes in a folder called <b title="${esc(st.folder)}">Downloads</b>, next to this game's <i>Neighborhoods</i> folder. Once there's some, this page checks it all, says what each file is, and helps you tidy and update it safely.</p>`
+    + `<p class="hint">Custom content (.package files, often downloaded as .zip or .rar) goes in a folder called <b title="${esc(st.folder)}">Downloads</b>, next to this game's <i>Neighborhoods</i> folder. Once there's some, this page checks it all, says what each file is, and lets you tidy and update it, with Undo.</p>`
     + `<p><button class="btn small" type="button" data-cc-tour>Take the Downloads check tour</button></p>`
     + ccSimsHtml() + gmStatusHtml(st.game_mods) + ccGameModsHtml(st.game_mods);   // mods next to the game's program are there with or without a Downloads folder
 }
@@ -835,7 +835,7 @@ function stabPeakHtml(p, since) {
   return stabRowHtml({id: "memory_peak", level: near ? "problem" : "ok", sure: "sure",
     title: `Last session: the most was ${stabGb(p.mb * 2 ** 20)} of ${p.limit_mb / 1024} GB`,
     detail: (span ? `Played ${span}. ` : "")
-      + (g ? `Since then, ${since.count} package${since.count === 1 ? " was" : "s were"} added to Downloads. ${g.line}` : "Make for the game and mod installs add what they'd bring to this figure, to show how close the game would come to its limit."),
+      + (g ? `Since then, ${since.count} file${since.count === 1 ? " was" : "s were"} added to Downloads. ${g.line}` : "Make for the game and mod installs add what they'd bring to this figure, to show how close the game would come to its limit."),
     advice: near ? (p.warn || "").replace(/^.*?crash\. /, "") || "Take out large custom textures, or set Material Detail to Medium in the game's Options." : ""});
 }
 /* Object error logs (written only with testingcheats on): how many, and each one's first lines as text. */
@@ -846,7 +846,7 @@ function stabObjHtml(list) {
     + (o.lines.length ? `<pre class="stab-log">${esc(o.lines.join("\n"))}</pre>` : "") + `</li>`).join("");
   return `<div class="stab-row" data-stab-row="object_errors"><span class="lvl info">${STAB_LVL.info}</span><div>`
     + `<b>${n === 1 ? "An object error" : `${n >= 10 ? "10 or more" : n} object errors`} in the last 30 days</b>`
-    + `<p>An object's script stopped with an error and the game wrote it down (it only does this with cheats on). The game usually carries on. The same object coming up again and again is worth a look.</p>`
+    + `<p>An object ran into an error and the game wrote it down (it only does this with cheats on). The game usually carries on. The same object coming up again and again is worth a look.</p>`
     + `<details><summary>The logs</summary><ul class="stab-logs">${items}</ul></details>`
     + `</div><small class="stab-sure" title="How sure the tracker is">${STAB_SURE.sure}</small></div>`;
 }
@@ -894,7 +894,7 @@ function stabBkHtml(hood, t) {
 }
 function stabCrashHtml(s, running) {
   const c = s.last;
-  if (!c) return `<div class="stab-row"><span class="lvl ok">Fine</span><div><b>No crash reports</b><p>The game hasn't left a crash report${s.edition === "legacy" ? " or crash dump" : " in its Logs folder"}.</p></div></div>`;
+  if (!c) return `<div class="stab-row"><span class="lvl ok">Fine</span><div><b>No crash reports</b><p>The game hasn't left a crash report${s.edition === "legacy" ? "" : " in its Logs folder"}.</p></div></div>`;
   const mem = c.memory ? (c.maybe_near ? ` It was using ${stabGb(c.memory)}.` : ` It was using ${stabGb(c.memory)} of the ${c.limit_gb} GB it could use then.`) : "";
   let html = `<div class="stab-crash${c.recent ? " recent" : ""}" id="ccStabCrash"><h4>The last crash</h4>`
     + `<p>The game stopped ${esc(stabDay(c.t))} at ${esc(clock(c.t))}${stabWhere(c)}.${mem} ${stabWhy(c)}</p>`;
@@ -991,7 +991,7 @@ function renderCc() {
   // (8.37, item 20) results first: a change waiting to be checked and a search under way stay at the top; game
   // stability, the keep-a-copy question and Find the problem file come after the findings
   html += ccModsHtml() + (ccHalves ? ccHalvesHtml() : "") + ccUpdatesHtml() + `<div class="tiles" id="ccFind" role="group" aria-label="Show">`
-    + `<button type="button" class="tile" data-ccf="all" aria-pressed="${ccFilter === "all"}"><b>Files in Downloads</b><span>${r.packages.toLocaleString()}</span><small>packages · ${size(r.size)}${r.files > r.packages ? ` · ${r.files - r.packages} other files` : ""}</small></button>`
+    + `<button type="button" class="tile" data-ccf="all" aria-pressed="${ccFilter === "all"}"><b>Files in Downloads</b><span>${r.packages.toLocaleString()}</span><small>custom content · ${size(r.size)}${r.files > r.packages ? ` · ${r.files - r.packages} other files` : ""}</small></button>`
     + `<button type="button" class="tile" data-ccf="problem" aria-pressed="${ccFilter === "problem"}"><b>Problems</b><span>${c.problem || 0}</span><small>stop things working</small></button>`
     + `<button type="button" class="tile" data-ccf="note" aria-pressed="${ccFilter === "note"}"><b>Worth a look</b><span>${c.note || 0}</span><small>may slow the game or look odd</small></button>`
     + `<button type="button" class="tile" data-ccf="info" aria-pressed="${ccFilter === "info"}"><b>For your information</b><span>${c.info || 0}</span><small>mods that change the game</small></button></div>`;

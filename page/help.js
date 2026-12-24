@@ -55,13 +55,13 @@ const HELP = [
     {id: "games", t: "How do I switch to another neighbourhood or game?", b: `
       <p>Click the neighbourhood's picture at the top of the side bar and pick another one, or another Sims 2 game folder.</p>
       <p>The tracker finds The Sims 2 on your PC by itself, including the Ultimate Collection, the Legacy Collection (Steam or EA app), older versions, backups and copies on other drives. Custom neighbourhoods and copies are picked up too. If two have the same name, their folder name (like N004) is shown as well. A greyed-out one isn't in your game folder right now, but the tracker still remembers it.</p>
-      <p>Saves somewhere unusual? Choose <b>Add a Sims 2 folder…</b> at the bottom of that list and pick the folder that has a <i>Neighborhoods</i> folder inside. <b>Settings → Game folders &amp; packs</b> lists every game folder the tracker knows.</p>`},
+      <p>Saves somewhere unusual? Choose <b>Add a game folder…</b> at the bottom of that list and pick the folder that has a <i>Neighborhoods</i> folder inside. <b>Settings → Game folders &amp; packs</b> lists every game folder the tracker knows.</p>`},
     {id: "files", t: "Does the tracker change my game?", b: () => `
       <p>Only when you press a button that says so, and each one asks first. Reading your saves, the Save check and the Downloads check never change anything.</p>
       <ul><li><b>Restore…</b>, <b>Switch to…</b> and <b>Fresh Maxis start</b> in Versions &amp; backups change a neighbourhood folder (what was there is backed up or stored first).</li>
         <li><b>Set aside</b>, <b>Update</b>, <b>Make smaller</b> and <b>Put back</b> in the Downloads check change files in your Downloads folder (nothing is deleted, and Undo puts them back).</li>
         <li><b>Install</b>, <b>Update</b> or <b>Undo</b> for TS2 Extender, and turning the <b>Live link</b> on or off, change files next to the game's program (backed up first).</li>${window.Studio ? `
-        <li>In Studio, <b>Put in the game</b> saves what you made into your Downloads folder, the lot bin, the Sim Bin or the game's music folders, and <b>Install</b> in Find online puts a download in Downloads.</li>` : ""}</ul>
+        <li>In Studio, <b>Put in the game</b> saves what you made into your Downloads folder, the lot bin, the Sim Bin or the game's music folders, and <b>Add</b> or <b>Keep</b> in Find online puts a download in Downloads.</li>` : ""}</ul>
       <p>These only work while The Sims 2 is closed. <b>Tracker's changes</b>, under Look after, lists every one of them, newest first, with a way to undo each.</p>`},
     {id: "find", t: "How do I find a tool, Sim or setting?", b: `
       <p>Press <b>Ctrl+K</b> for <b>Find anything</b>: type part of a tool, tab, setting, Sim, household or lot and press Enter. It also finds tools by what they do, such as "backup" or "crash".</p>
@@ -158,7 +158,7 @@ const HELP = [
   {id: "hg3", name: "Neighbourhood", pages: [
     {id: "map", t: "How do I see the neighbourhood map?", b: `
       <p>Open <b>Map</b> (key M): the neighbourhood drawn from your save, with its land, water, roads, bridges, trees and every lot, the way the game's camera sees it. Drag or use the arrow keys to move around, scroll or use <b>+</b> and <b>−</b> to zoom, and <b>Home</b> or <b>F</b> shows the whole map again.</p>
-      <p>Areas attached to it (University, Downtown, shopping districts, holiday spots, the secret society, the magic realm) have their own tabs. Click a lot for the game's own picture of it, who lives there, and its whole history: every household that lived there and what happened while they did.</p>`},
+      <p>Areas attached to it (University, Downtown, shopping districts, holiday destinations, the secret society, the magic realm) have their own tabs. Click a lot for the game's own picture of it, who lives there, and its whole history: every household that lived there and what happened while they did.</p>`},
     {id: "past-map", t: "How do I see who lived where in the past?", b: `
       <p>Use the <b>time slider</b> at the bottom of the Map. It goes back through each save that moved someone in or out (and your backups, for earlier ones), showing who lived where then; <b>▶ Play</b> runs through it like a film.</p>
       <p>Earlier lot pictures come from your backups.</p>`},
@@ -265,14 +265,14 @@ const HELP = [
     {id: "updates", t: "How do I update the tracker?", b: `
       <p>You don't need to look: the tracker checks its GitHub page each time it starts and once a day while it runs. When there's a new version, a window shows what's new; press <b>Update now</b> and it updates itself, keeping all your notes and history.</p>
       <p>Something in a new version isn't right for you? <b>Settings → Updates → Go back to version…</b> opens the one you had before, with your notes and history as they are.</p>
-      <p>Not now? <b>Update ready</b> stays in the top-right corner until you update. You can also check in <b>Settings → Updates</b>. If it couldn't reach GitHub, it tries again every 10 minutes. If an update can't finish, the window stays open with <b>Try again</b> and <b>Download from GitHub</b>; your tracker stays as it was.</p>`},
+      <p>Not now? <b>Update ready</b> stays at the top right until you update. You can also check in <b>Settings → Updates</b>. If it couldn't reach GitHub, it tries again every 10 minutes. If an update can't finish, the window stays open with <b>Try again</b> and <b>Download from GitHub</b>; your tracker stays as it was.</p>`},
     {id: "data", t: "Where is my data kept?", b: `
       <p>In the tracker's <b>data</b> folder, next to Sims 2 Tracker.exe, with your neighbourhood backups and versions. <b>Settings → Your data</b> shows exactly where, and opens it.</p>
       <p>A copy of the tracker's own data is made every day; choose how many are kept in Settings → Your data. If something goes wrong, the tracker's log (<b>tracker.log</b> in that folder) says what happened. To move the tracker to another PC, copy the whole Sims 2 Tracker folder: your data comes with it.</p>
       <p>If your <b>saves</b> move (another drive, a new Documents folder, a new PC), the tracker looks for them. When the save times match it carries on by itself and says so; when it can't be sure it asks <b>Have your saves moved?</b> Say yes and notes from both places are kept; where you gave an answer in both (a rating, an heir, a goal, who's left out), the new folder's is kept. Both can be undone for two weeks in <b>Settings → Game folders & packs</b>.</p>`},
     {id: "phone", t: "How do I see my neighbourhood on my phone?", b: `
       <p>Turn on <b>Settings → Phone view</b> and scan the code with your phone. It works on your home Wi-Fi, read only, with a private link.</p>
-      <p>In a window narrower than about 600 px, the main page has one line pointing to it; its <b>×</b> hides that line for good.</p>`},
+      <p>In a very narrow window, the main page has one line pointing to it; its <b>×</b> hides that line for good.</p>`},
     {id: "excel", t: "How do I get my neighbourhood into Excel, or bring a spreadsheet in?", b: `
       <p><b>Export</b>, above the table, saves the neighbourhood as an Excel spreadsheet in the layout of the original tracking spreadsheet, notes included, or the rotation sheet in play order. <b>Import…</b> brings in notes and your rotation from a tracking spreadsheet (.xlsx or .csv).</p>
       <p>Import shows what it found and lets you choose what to use before anything changes.</p>`},

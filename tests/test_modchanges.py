@@ -408,11 +408,11 @@ class ModsRouteTests(TempCase):
         self.assertEqual(listed(), [])
         self.req("POST", "/api/mods", {"instance": self.inst, "action": "aside", "files": ["hack.package"]})
         self.req("POST", "/api/mods", {"instance": self.inst, "action": "undo"})
-        self.assertEqual(listed(), [("Downloads: set aside hack.package", "A change set, undone")])
+        self.assertEqual(listed(), [("Downloads: set aside hack.package", "A group of changes, undone")])
         self.req("POST", "/api/mods", {"instance": self.inst, "action": "load_last", "file": "worn hair.package", "others": ["hack.package"]})
         self.req("POST", "/api/mods", {"instance": self.inst, "action": "take_back", "since": 0, "upto": 1})
         self.assertEqual(sorted(listed()), [("Downloads: renamed worn hair.package", "Undone from its message"),
-                                            ("Downloads: set aside hack.package", "A change set, undone")])
+                                            ("Downloads: set aside hack.package", "A group of changes, undone")])
 
     def test_load_last_through_the_server(self):
         code, r = self.req("POST", "/api/mods", {"instance": self.inst, "action": "load_last", "file": "hack.package", "others": ["worn hair.package"]})

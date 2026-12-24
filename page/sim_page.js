@@ -113,7 +113,7 @@ function nodeMenuOpen(btn, guid) {
   m.innerHTML = `<button type="button" class="menu-item" role="menuitem" data-node-open="${s.guid}">Open<small>${esc(fullName(s))}'s page</small></button>`
     + (treeMode === "legacy" || s.guid === treeFocus ? "" : `<button type="button" class="menu-item" role="menuitem" data-center="${s.guid}">Centre on ${esc(s.first)}<small>Their own family tree</small></button>`)
     + ((data.face_stages?.[s.guid] || []).length ? `<button type="button" class="menu-item" role="menuitem" data-faces="${s.guid}">Life stages<small>${esc(s.first)} at every life stage</small></button>` : "")
-    + (!heirOffered(s) && treeMode !== "legacy" ? "" : s.dead || s.gone ? "" : `<button type="button" class="menu-item" role="menuitem" data-heir="${s.guid}">${isHeir(s) ? "No longer heir" : "Make heir"}<small>${isHeir(s) ? "Unmark them as their generation's heir" : "Their generation's heir"}</small></button>`);
+    + (!heirOffered(s) && treeMode !== "legacy" ? "" : s.dead || s.gone ? "" : `<button type="button" class="menu-item" role="menuitem" data-heir="${s.guid}">${isHeir(s) ? "No longer the heir" : "Mark as heir"}<small>${isHeir(s) ? "Unmark them as their generation's heir" : "Their generation's heir"}</small></button>`);
   treeEl.appendChild(m);
   const b = btn.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
   m.style.left = Math.max(8, Math.min(innerWidth - w - 8, b.right - w)) + "px";
@@ -241,7 +241,7 @@ function sessionPlanHtml(f) {
   return `<div class="promo plan" style="margin-bottom:14px"><b>Their next turn</b>`
     + (items.length ? `<ul>${items.map(([n, b]) => `<li><b>${esc(n)}</b>: ${esc(b.join(" · "))}</li>`).join("")}</ul>`
       : `<p class="hint" style="margin:4px 0">Nothing urgent for the ${esc(f.name)} household: no birthdays due, promotions or goals close.</p>`)
-    + `<button class="btn small" data-plan-save="${f.id}" type="button">Save as a picture</button></div>`;
+    + `<button class="btn small" data-plan-save="${f.id}" type="button">Save as picture</button></div>`;
 }
 function planSave(f) {
   const items = planItems(f), W = 860, pad = 24, lines = [];
@@ -345,7 +345,7 @@ function perfHtml(s) {
   if (s.performance == null || !s.career) return "";
   const v = s.performance, pct = Math.round((v + 100) / 2);
   const word = perfWord(v).toLowerCase() + (v >= 45 ? ", due a promotion" : v > 15 ? ", may be promoted" : "");
-  return `<div class="fact"><b>Job performance</b><span title="${v} from -100 to 100; half their mood is added each shift"><span class="perf-bar"><i style="width:${pct}%"></i></span> ${word}</span></div>`;
+  return `<div class="fact"><b>Job performance</b><span title="${String(v).replace("-", "−")}, from −100 to 100; half their mood is added each shift"><span class="perf-bar"><i style="width:${pct}%"></i></span> ${word}</span></div>`;
 }
 /* Lifetime happiness (Free Time): the game's Lifetime Aspiration Meter, 0 to 30,000, and the Aspiration Benefit Points
    it has unlocked. benefit_next is [happiness needed, benefit points then], from sims2data.next_benefit. */
@@ -396,7 +396,7 @@ function wantsHtml(s) {
 }
 async function setHeir(guid, on) {
   try { await api(`/api/notes/${encodeURIComponent(current)}`, {key: guid, field: "heir", value: on ? "Yes" : ""});
-    (data.notes[guid] = data.notes[guid] || {}).heir = on ? "Yes" : ""; toast(on ? "👑 Marked as heir" : "No longer an heir"); render(); if (panel && ["sim", "challenge"].includes(panel.kind)) keepFocus(renderPanel); if (treeFocus) renderTree(); }
+    (data.notes[guid] = data.notes[guid] || {}).heir = on ? "Yes" : ""; toast(on ? "👑 Marked as heir" : "No longer the heir"); render(); if (panel && ["sim", "challenge"].includes(panel.kind)) keepFocus(renderPanel); if (treeFocus) renderTree(); }
   catch (e) { toast(couldnt(on ? "mark the heir" : "unmark the heir", e), true); }   // (8.35) not just "save"
 }
 

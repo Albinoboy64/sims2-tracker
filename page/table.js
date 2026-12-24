@@ -6,15 +6,15 @@ const COLS = [
   ["household", "Household", "", "The household this Sim lives in."],
   ["first", "Name", "", "Select a name to see everything about this Sim."],
   ["last", "Last name", "", "The family name on its own (the Name column shows it too)."],
-  ["role", "Role", "", "Founder, Heir, Spouse or Spare in your legacy family. Shown once you choose a founder in Legacy & challenges → Legacy family."],
-  ["generation", "Generation", "", "Generation in your legacy family (founder = 1). Shown once you choose a founder in Legacy & challenges → Legacy family."],
-  ["looks", "Rate looks", "", "Your own rating of this Sim's looks (tracker only): 💖 pretty or 👎 ugly. Click to rate; click again to clear. On a Sim's page, Similar faces rates everyone with a face like theirs at once."],
+  ["role", "Role", "", "Founder, Heir, Spouse or Spare in your legacy family."],
+  ["generation", "Generation", "", "Generation in your legacy family. The founder is 1."],
+  ["looks", "Rate looks", "", "Your rating: 💖 pretty or 👎 ugly. Click again to clear it."],
   ["age", "Life stage", "", "From your saved game."],
-  ["bday", "Grows up in", "", "Sim days until this Sim's next birthday, from their age bar. Sims only age while their household is being played."],
+  ["bday", "Grows up in", "", "Sim days until their next birthday, from their age bar."],
   ["sim_days", "Age in days", "num", "Sim days old, from the save. Blank where it can't be trusted."],
   ["partner", "Partner", "", "Spouse, fiancé(e) or steady partner, from your saved game."],
   ["aspiration", "Aspiration", "", "From your saved game."],
-  ["asp2", "2nd aspiration", "", "Secondary aspiration (Free Time), from your saved game. Shown when a Sim in this neighbourhood has one."],
+  ["asp2", "2nd aspiration", "", "Secondary aspiration (Free Time), from your saved game."],
   ["ltw", "Lifetime Want", "", "From your saved game."],
   ["career", "Career", "", "From your saved game."],
   ["level", "Level", "", "Career level."],
@@ -179,17 +179,17 @@ const HIDDEN = [["fitness", "Fitness", "Fitness", "The body-shape meter on the g
   ["dance", "Dance", "Dance skill", "How good they are at dancing, 0–10. Hidden in the game."],
   ["influence", "Influence", "Influence", "University influence points, from your save. Not checked in the game."],
   ["reputation", "Reputation", "Reputation", "Apartment Life reputation, −100 to 100, from your save. Not checked in the game."],
-  ["painting", "Painting", "Painting practice", "Hidden painting practice: the more, the more their paintings sell for. Not checked in game."],
-  ["writing", "Writing", "Writing practice", "Hidden writing practice from finished novels. Not checked in game."],
-  ["meditation", "Meditation", "Meditation", "Hidden meditation practice; enough of it lets a Sim teleport. Not checked in game."],
-  ["study", "Homework", "Homework practice", "Hidden homework practice. Not checked in game."],
-  ["pool", "Pool", "Pool skill", "Hidden pool (billiards) skill. Not checked in game."],
-  ["abductions", "Abducted", "Alien abductions", "How many times aliens have abducted them. Not checked in game."],
-  ["grilled_cheese", "Grilled Cheese", "Grilled cheese eaten", "How much grilled cheese they've eaten (Free Time's Grilled Cheese aspiration). Not checked in game."],
-  ["tai_chi", "Tai Chi", "Tai Chi", "Tai Chi (Bon Voyage). Not checked in game."],
-  ["breakdance", "Breakdance", "Breakdancing", "Breakdancing (Apartment Life). Not checked in game."],
-  ["fire_dance", "Fire Dance", "Fire dance", "Fire dancing (Bon Voyage). Not checked in game."],
-  ["witch", "Witch magic", "Witch magic", "Good or evil magic, from the witch's own token. Not checked in game."],
+  ["painting", "Painting", "Painting practice", "Hidden painting practice: the more, the more their paintings sell for. Not yet compared with the game."],
+  ["writing", "Writing", "Writing practice", "Hidden writing practice from finished novels. Not yet compared with the game."],
+  ["meditation", "Meditation", "Meditation", "Hidden meditation practice; enough of it lets a Sim teleport. Not yet compared with the game."],
+  ["study", "Homework", "Homework practice", "Hidden homework practice. Not yet compared with the game."],
+  ["pool", "Pool", "Pool skill", "Hidden pool (billiards) skill. Not yet compared with the game."],
+  ["abductions", "Abducted", "Alien abductions", "How many times aliens have abducted them. Not yet compared with the game."],
+  ["grilled_cheese", "Grilled cheese", "Grilled cheese eaten", "How much grilled cheese they've eaten (Free Time's Grilled Cheese aspiration). Not yet compared with the game."],
+  ["tai_chi", "Tai Chi", "Tai Chi", "Tai Chi (Bon Voyage). Not yet compared with the game."],
+  ["breakdance", "Breakdance", "Breakdancing", "Breakdancing (Apartment Life). Not yet compared with the game."],
+  ["fire_dance", "Fire dance", "Fire dance", "Fire dancing (Bon Voyage). Not yet compared with the game."],
+  ["witch", "Witch magic", "Witch magic", "Good or evil magic, from your save. Not yet compared with the game."],
   ["learned", "Has learned", "Has learned", "Things they've learned, from their memories: walking, talking, teleporting and so on."]];
 const HIDDEN_COLS = HIDDEN.map(([k, col, , tip]) => ["hs_" + k, col, k === "learned" ? "" : "sk", tip]);
 function hiddenValue(s, k) {
@@ -502,7 +502,7 @@ function clientTrouble(e) {
   clientLog(e, e?.type === "unhandledrejection" ? "promise" : "page");
   if (trackerClosed || Date.now() - clientNoticeAt < 60e3) return;
   clientNoticeAt = Date.now();
-  toast("Something on this page didn't work. The rest still works. If it keeps happening, close the window and open it again.", true, 6000);
+  toast("Part of this page didn't work. The rest still works. If it keeps happening, close the window and open it again.", true, 6000);
 }
 window.s2tBoot?.ready();   // from here errors are this file's to note, not page/boot.js's
 window.addEventListener("error", clientTrouble);
@@ -552,7 +552,7 @@ function renderInner(flashChanges) {
                                      : `<span class="hh-name">${esc(fam.name)}</span>`) + `</span>`
       + (real ? challengeBadge(fam.id) || (fam.household ? goalsBadge(fam) + `<button class="hh-add" data-chal-start="${fam.id}" title="Start a challenge for the ${esc(fam.name)} household">＋ Challenge</button>` : "") : "")
       + (real && !fam.lot ? `<span class="tag">Family Bin</span>` : "")
-      + (real && AREA_TAG[areaOf(fam, members)] ? (([icon, label, tip]) => `<span class="tag" title="${tip}. Saved with the neighbourhood, so followed as usual.">${label}</span>`)(AREA_TAG[areaOf(fam, members)]) : "")
+      + (real && AREA_TAG[areaOf(fam, members)] ? (([icon, label, tip]) => `<span class="tag" title="${tip}. Tracked like any other household.">${label}</span>`)(AREA_TAG[areaOf(fam, members)]) : "")
       + (real && rot().passed?.includes(fam.id) ? `<button class="tag warn" data-rot-open="${fam.id}" title="You played another household while this one was up next">Passed over · choose…</button>` : "")
       + (real && rot().skipped?.includes(fam.id) ? `<button class="tag grey" data-rot-open="${fam.id}" title="Sitting out this round. Click to undo it in Rotation.">Sitting out this round</button>` : "")
       + (real && fam.lot && rot().fams?.[fam.id] && !rot().fams[fam.id].in ? `<button class="tag grey" data-rot-open="${fam.id}" title="Left out of the rotation until you add them back">Left out of the rotation</button>` : "")
@@ -855,7 +855,7 @@ function renderSimPanel() {
     b ? `<span class="chip" title="${b.cake ? "From their age bar. A birthday cake works now" : "From their age bar"}">${esc(b.next)} ${bdayIn(b)}</span>` : "",
     isHeir(s) ? `<span class="chip">👑 Heir</span>` : "",
     goal ? `<button class="chip chip-btn" type="button" data-goal-jump title="Their goal: see it on their Overview">${esc(goal.title)}</button>` : ""].join("");
-  $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">${esc(fullName(s))}${s.dead ? ' <span class="tag grey">died</span>' : ""}${s.gone ? ' <span class="tag grey">left the save</span>' : ""}${expectingTag(s)}${s.no_genes ? ' <span class="tag grey" title="A baby with this NPC takes all genes from the other parent">passes on no genes</span>' : ""}</h2>`
+  $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">${esc(fullName(s))}${s.dead ? ' <span class="tag grey">died</span>' : ""}${s.gone ? ' <span class="tag grey">left the save</span>' : ""}${expectingTag(s)}${s.no_genes ? ' <span class="tag grey" title="A baby with this Sim gets all its looks from the other parent">passes on no genes</span>' : ""}</h2>`
     + (sub ? `<p>${esc(sub)}</p>` : "") + (chips ? `<div class="d-chips">${chips}</div>` : "") + `</div>` + closeBtn;
   $("#dActions").innerHTML = `<span class="lk-bar" role="group" aria-label="Your rating of their looks">${looksButtons(s, true)}</span>`
     + (!heirOffered(s) ? "" : `<button class="btn small" type="button" data-heir="${s.guid}" aria-pressed="${isHeir(s)}" title="${isHeir(s) ? "Their generation's heir. Click to unmark them" : "Mark them as their generation's heir"}">👑 Heir</button>`)

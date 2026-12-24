@@ -761,7 +761,7 @@ WHERE ARE MY SAVES?
   Collection, the Legacy Collection (Steam / EA app), older versions, backups
   and copies on other drives.
   If yours are somewhere unusual, open the neighbourhood switcher (top left) and choose
-  "Add a Sims 2 folder…".
+  "Add a game folder…".
 
 YOUR DATA
   Your notes, details, history and Sim pictures are kept in the

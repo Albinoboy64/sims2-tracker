@@ -80,7 +80,7 @@
   function manyPanel() {   // (true when the panel shows the several selected)
     if (!(V.many?.size > 1)) return false;
     const n = manyItems().length, el = $v("#vePanel");
-    el.innerHTML = `<h3>${n} selected</h3><p class="hint">Shift-click another to add it, or one of these to leave it out. Drag any of them to move them all, or press Alt and an arrow.</p>`
+    el.innerHTML = `<h3>${n} selected</h3><p class="hint">Shift+click another to add it, or one of these to leave it out. Drag any of them to move them all, or press Alt and an arrow.</p>`
       + `<div class="sc-tools ve-acts"><button type="button" class="btn small" data-act="remove">Remove all ${n}</button><button type="button" class="btn small" data-act="selnone">Select none</button></div>`;
     return true;
   }

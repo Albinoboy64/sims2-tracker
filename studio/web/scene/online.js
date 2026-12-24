@@ -118,7 +118,7 @@
           + `<details class="sc-more"><summary>Other places, not searched here</summary><ul>${ONLINE_ELSEWHERE.map(([n, u, w]) => `<li>${u ? `<a href="${u}" target="_blank" rel="noopener noreferrer">${n}</a>` : n}: ${w}.</li>`).join("")}</ul></details>`;
         if (!st.model) {
           const mrun = st.mjob?.state === "running";
-          h += `<p class="hint">Comparing pictures needs a picture-matching model on this PC (SigLIP 2 by Google, Apache 2.0; ${st.mb || 107} MB, from the tracker's own GitHub, once).</p>`
+          h += `<p class="hint">Comparing pictures needs a picture-matching model on this PC (${st.mb || 107} MB, downloaded once from the tracker's GitHub page).</p>`
             + `<div class="sc-tools"><button type="button" class="btn small" id="scOnModel"${mrun ? " disabled" : ""}>Get the model</button></div>`
             + (mrun ? progOfHtml(st.mjob.progress, "Downloading the picture-matching model", true) : "")
             + (st.mjob?.state === "error" ? bad(st.mjob.error) : "");
@@ -151,7 +151,7 @@
         const out = (j.items || []).map(it => {
           const best = (st.tried || []).filter(x => x.n === it.n).sort((a, b) => b.score - a.score)[0];
           const why = !it.packages.length ? (it.damaged.length ? "Left out: the check found damage." : "Nothing in it could be tried on.")
-            : !best && st.tried && st.meshless?.[it.n] && !st.keyed?.has(it.n) ? "Needs a mesh from another download. Its page says which."
+            : !best && st.tried && st.meshless?.[it.n] && !st.keyed?.has(it.n) ? "Needs another download for its 3D shape (mesh). Its page says which."
             : !best && st.tried && kind === "clothes" ? "No everyday clothes for this Sim's age and sex in it."
             : !best ? (st.tried ? "Not a style for this Sim's age or sex." : "Reading it…") : best.score < 0 ? "Not compared" : `${Math.round(best.score * 100)}% alike on them`;
           const on = best && ph.spec[field_[0]] === best.key;

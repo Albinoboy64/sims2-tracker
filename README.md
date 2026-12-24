@@ -6,7 +6,7 @@ updates within a few seconds: households, Sims, careers, relationships,
 birthdays, your rotation and more.
 
 The tracker only **looks at** your game, unless you ask it to change something.
-It can swap neighbourhood folders in and out (**Versions & backups**), put mods
+It can swap neighbourhood folders in and out (**Versions & backups**), set custom content
 aside and install updates in your Downloads folder (**Downloads check**), install
 TS2 Extender (**Live**) and add things you made in **Studio**. Each happens only
 when you click, with the game closed, and can be undone.
@@ -98,7 +98,7 @@ Click **More info → Run anyway**.
   shown once when the page first opens after an update, and the basics tour the
   very first time you open the tracker. Rest the mouse on a Sim's or
   household's name in a window for a short card about them.
-- **Shortcuts:** **Settings → Shortcuts** adds it to your desktop and Start menu.
+- **Shortcuts:** **Settings → Look & comfort → Desktop and Start menu** adds it to your desktop and Start menu.
 - **New to the tracker?** A new copy starts simpler: the welcome tour ends on Today,
   where **Start here** lists the first steps (save in the game, open a Sim's page, see
   who's next, back up, try Studio and, if you like, set up Live), each ticked only
@@ -234,7 +234,7 @@ Switch neighbourhoods from the neighbourhood switcher at the top of the side
 bar; the **Game** menu in it picks the game folder.
 
 Areas you attach to a neighbourhood in the game (a University, Downtown, shopping
-districts, holiday spots) are part of the same neighbourhood, so they share one
+districts, holiday destinations) are part of the same neighbourhood, so they share one
 table: Sims move between them without their history splitting. Households living
 in one get a label such as **At university**, college students show as
 **Young Adults**, and **Who's listed ▾ → Where they live** shows one area at a
@@ -487,7 +487,7 @@ sent anywhere.
 - **Wants before a turn:** the household up next in Rotation lists each
   Sim's wants and fears from their last save. **Rotation spreadsheet** (at
   the bottom of Rotation) downloads every household laid out like
-  PleasantSims' popular rotation sheet, with a cemetery tab.
+  PleasantSims' rotation sheet, with a tab for the Sims who have died.
 
 ### Legacy & challenges
 
@@ -580,7 +580,7 @@ sent anywhere.
   so on, from the family tree; Find a partner marks relatives the same way).
   **A personality like theirs** suggests a baby's personality from the
   parents': the game itself rolls a random one, so this is for players who set
-  inherited personalities by hand (like ModTheSims' Personality Inheritance
+  inherited personalities by hand (like Mod The Sims' Personality Inheritance
   Generator: a range between the parents, or their average).
   **First-Born fix check:** without a fix, the game restarts its genetics dice
   every time it loads, so the first baby born in each play session copies the
@@ -625,7 +625,7 @@ sent anywhere.
   Live link never ran), so **Check for the latest version** also fetches the latest
   release's own file (from the author's GitHub release, checked against GitHub's
   checksum) and compares it with the installed one: Live then says "the latest
-  release" or "an older or different build", with Update. Until it has checked, it
+  release" or "not the latest release", with Update. Until it has checked, it
   says "its file says 1.0" rather than stating it. If the Live link is in but didn't
   start the last time the game ran, Live and the line at the top of
   the Downloads check say so: usually an older TS2 Extender, or one that isn't loading.
@@ -661,7 +661,7 @@ sent anywhere.
   you save, the save takes over). Household Sims the Live link can't see on the
   lot (at work or school, or not found yet) are listed under **Not seen on the
   lot**, and everyone outside the household is marked as visiting.
-  Since 7.49 Live also shows **This turn**: the Sim days played this round against
+  Since 7.49 Live also shows **This turn**: the Sim days played this turn against
   your turn length, counting those since the last save from how far the Sims' age
   countdowns have dropped (the way Rotation counts; Live link 19 and later, as older
   ones read the stage's length instead), and how long you've been on the lot.
@@ -868,7 +868,7 @@ sent anywhere.
   tracker's own history of who joined and left each household), showing who lived where then, with the lot's
   picture from your backups. **▶ Play** runs through it. **Save as picture**
   saves the map.
-- **Save check** (called Health check before Part 8): looks for the usual signs of a damaged neighbourhood
+- **Save check:** looks for the usual signs of a damaged neighbourhood
   (missing or duplicate Sims, broken family trees and more) every time you save.
   It only looks and never changes anything. It also says which game last saved
   the neighbourhood, warns if neighbourhoods in one game folder were last saved by
@@ -1038,7 +1038,7 @@ each version and backup is kept.
   newest. Open a
   version's backups to:
   - **Restore…** a backup in place of that version. The tracker backs up what's
-    there first, just in case.
+    there first.
   - **New version from this…**, which keeps the backup as a separate version.
   - **Check** whether anything in it is missing now.
   - **Delete this backup** (it goes to the Recycle Bin).
@@ -1241,7 +1241,7 @@ to trim them, and pick how each one joins the last (a cross-fade by default, or 
 cut, a fade through black or white, or a slide). Pictures can drift or zoom
 slowly, titles go over the picture, and the music fades in and out. Ends snap to
 the red line and to other clips (Alt places freely), titles stay with the clip
-under them as clips are trimmed or moved, Shift-click selects several, **[** and
+under them as clips are trimmed or moved, Shift+click selects several, **[** and
 **]** trim to the red line, Ctrl and the mouse wheel zoom (**Whole video** fits it
 all), and **Split** names the clip it will cut. **Make the video** makes one MP4 in
 the page and saves it straight away; a long one can be stopped and carried on

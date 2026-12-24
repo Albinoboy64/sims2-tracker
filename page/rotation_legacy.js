@@ -95,7 +95,7 @@ function turnBoxHtml() {
 function turnHtml(f, info) {
   if (!info.target) return "";
   const got = info.round_days || 0, pct = Math.min(100, got / info.target * 100);
-  return `<span class="turn-prog" title="Sim days played this round">${info.turn_done ? "✓ " : ""}${got} of ${daysTxt(info.target)}<span class="turn-bar"><i style="width:${pct}%"></i></span></span>`;
+  return `<span class="turn-prog" title="Sim days played this turn">${info.turn_done ? "✓ " : ""}${got} of ${daysTxt(info.target)}<span class="turn-bar"><i style="width:${pct}%"></i></span></span>`;
 }
 function rotRow(f, r, i, n = 0, away = false) {   // n: how many rows, so ▲ and ▼ are off at the ends (8.37); away: the away-from-home list, which has no drag or arrows
   const info = r.fams[f.id] || {}, sims = simsByGuid();
@@ -337,7 +337,7 @@ function renderRotationPanel() {
         : `<p class="hint" style="margin-top:0">Households are numbered in the order you play them, until you drag one on This round.</p>`)
       + (r.tracked ? `<p class="hint"><button class="btn small" id="rotBreak">Start a new round</button> if you want to begin again before everyone has had a turn.</p>` : "")
       + roundNumberHtml(r)
-      + `<h3 class="sec">Spreadsheet</h3><p class="hint" style="margin-top:0"><a href="/api/export/${encodeURIComponent(current)}.xlsx?layout=pleasantsims" id="rotExport">Rotation spreadsheet</a>: every household in rotation order, laid out like PleasantSims' rotation sheet, with a cemetery tab.</p>`
+      + `<h3 class="sec">Spreadsheet</h3><p class="hint" style="margin-top:0"><a href="/api/export/${encodeURIComponent(current)}.xlsx?layout=pleasantsims" id="rotExport">Rotation spreadsheet</a>: every household in rotation order, laid out like PleasantSims' rotation sheet, with a tab for the Sims who have died.</p>`
       + `<h3 class="sec">How rounds work</h3><p class="hint" style="margin-top:0">A household counts as played when the game saves its lot. A round ends once every household has been played (or skipped), and the next one starts by itself. A household that moves in joins the round you're on, or the next one if it's finished. Finished rounds stay finished, whoever moves in or out. `
       + `If you play someone else while a household is up next, the tracker notices and asks what to do.</p>`;
   }
@@ -415,7 +415,7 @@ function roundNumberHtml(r) {
    the drop in its Sims' age bars from one copy to the next. The game keeps no real play time, so there's none. */
 function daysBeforeHtml(r, list) {
   const b = r.before, more = `<button class="btn link small" data-old-copies type="button">Add old saves you kept</button>`;
-  if (!b) return `<h3 class="sec">Before the tracker</h3><p class="hint" style="margin-top:0">The game doesn't keep how long you play, so time before the tracker can't be read from a save. Sim days can, from copies you kept: ${more}.</p>`;
+  if (!b) return `<h3 class="sec">Before the tracker</h3><p class="hint" style="margin-top:0">The game doesn't keep how long you play, so time before the tracker can't be read from a save. Sim days can, from old saves you kept: ${more}.</p>`;
   const rows = list.map(({f}) => ({f, x: b.fams[f.id] || {days: 0, turns: 0}}));
   const max = Math.max(1, ...rows.map(y => y.x.days));
   return `<h3 class="sec">Before the tracker</h3><p class="hint" style="margin-top:0">Sim days played from ${esc(vDate(b.from))} to ${esc(vDate(b.to))}, from ${b.copies} old save${b.copies === 1 ? "" : "s"} you kept.</p>`
@@ -590,7 +590,7 @@ function renderChallengePanel() {
   const c = panel.id ? chalList().find(x => x.id === panel.id) : null;
   if (!c) return panel.tab === "legacy" ? renderLegacyFamily() : renderChallengeList();
   const d = c.data, s = c.score;
-  if (!d) { $("#dBody").innerHTML = `<p class="hint">Couldn't read this challenge. Close this and open it again.</p>`; return; }
+  if (!d) { $("#dBody").innerHTML = `<p class="hint">Couldn't read this challenge. Close this panel and open it again.</p>`; return; }
   const founder = d.founder ? simsByGuid().get(d.founder) : null;
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("trophy")}</span><div class="d-title"><h2 id="dName">${esc(c.family || "A household")} · ${esc(chalName(c))}</h2>`
     + `<p>${c.ended ? "Finished " + esc(when(c.ended)) + " · later play doesn't change its score" : "Started " + esc(when(d.started))}${founder ? " · founder " + esc(fullName(founder)) : ""}</p></div>` + closeBtn;
@@ -900,7 +900,7 @@ function renderLegacy() {
     }).join("");
     return `<div class="gen"><p class="gen-label">${genName(i)}</p><div class="gen-row">${inner}</div></div>`;
   }).join("");
-  html += `<p class="legacy-sum" style="margin-top:22px"><button class="btn link" id="clearFounder">Choose a different founder</button><br>`
+  html += `<p class="legacy-sum" style="margin-top:22px"><button class="btn link" id="clearFounder">Change founder</button><br>`
     + `<small>Select 👑 on a card to make that Sim their generation's heir. Spouses who married in are shown next to their partner.<br>`
     + `Generation and Role are filled in for everyone in this family automatically.</small></p>`;
   $("#tree").innerHTML = chalBar + html;
@@ -1029,7 +1029,7 @@ async function treePng() {
   }
   for (const e of root.querySelectorAll(".legacy-sum")) {
     const b = box(e); c.fillStyle = css("--muted"); c.font = "13px Segoe UI, system-ui, sans-serif"; c.textAlign = "center";
-    const lines = e.innerText.split("\n").filter(l => !/Select 👑|Generation and Role|different founder/i.test(l));
+    const lines = e.innerText.split("\n").filter(l => !/Select 👑|Generation and Role|Change founder/i.test(l));
     lines.forEach((l, i) => c.fillText(l, X(b.x + b.w / 2), Y(b.y) + 16 + i * 18)); c.textAlign = "left";
   }
   for (const n of root.querySelectorAll(".node")) {

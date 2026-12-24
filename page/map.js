@@ -579,7 +579,7 @@ async function loadStory(s, body = $("#dBody")) {
         + s.memories.map(([m, o]) => `<li>${esc(m.replace(" - ", " · "))}${o && nm(o) && o !== s.guid ? ` <span>with ${esc(nm(o))}</span>` : ""}</li>`).join("") + `</ol>` : "")
     + `<h3 class="sec">Milestones</h3>` + (miles.length ? `<ol class="story-miles">${panel.story.miles.map(([d, l]) => `<li><span>${esc(d)}</span> ${esc(l)}</li>`).join("")}</ol>`
       : `<p class="hint">Milestones appear here as you play: birthdays, promotions, partners and more, from each save the tracker sees.</p>`)
-    + `<p><button class="btn small" id="storySave" type="button">Save as a picture</button></p></div>`;
+    + `<p><button class="btn small" id="storySave" type="button">Save as picture</button></p></div>`;
   $("#storySave").onclick = () => storySave(panel.story);
 }
 function storySave(st) {

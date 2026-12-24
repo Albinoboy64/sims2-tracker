@@ -36,8 +36,7 @@ class GateServer(ServerCase):
     def test_material_detail_advice_corrected(self):
         """r9: only textures with smaller sizes and power-of-two sides shrink at Medium; the old words said all."""
         w = server.memory_warning(3800, 4096)
-        self.assertIn("power-of-two sides", w)
-        self.assertIn("keep full size", w)
+        self.assertIn("some custom textures keep full size", w)
         self.assertNotIn("(textures then take about a quarter", w)
 
     def test_peak_keeps_the_measured_reading(self):

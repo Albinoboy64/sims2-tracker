@@ -635,7 +635,7 @@ def _check(out, resources, changed, repacked=None):
         if compressed.get(key) != size:
             raise CantShrink("the copy's list of compressed parts didn't read back the same")
     if any(size >= dbpf.QFS_MAX for size in compressed.values()):   # (the game refuses one: gamegate's rules)
-        raise CantShrink("a compressed part in it unpacks to 16 MB or more, which the game refuses")
+        raise CantShrink("a part of it is 16 MB or more unpacked, which the game refuses")
     for key in changed:
         try:
             data = got[key]

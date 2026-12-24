@@ -145,7 +145,7 @@ function liveSetupHtml(st) {   // what's missing for Live on this copy of the ga
   if (!st || !st.install) return `<p>Live needs TS2 Extender and the tracker's Live link in the game. The tracker hasn't found this neighbourhood's game yet.</p>`;
   if (st.blocked) return `<p>Live needs TS2 Extender, which can't be installed on this copy of the game: ${esc(st.blocked)}</p>`;
   if (!st.extender) return `<p><b>To turn it on:</b> install TS2 Extender (a free game fix) with the Live link. The tracker can do it for you, with the game closed, and Undo takes it out again.</p>`
-    + `<p><button class="btn small primary" type="button" data-gm="doit"${gmBusy ? " disabled" : ""}>${st.rpc ? "Switch to TS2 Extender…" : "Install it for me…"}</button> <button class="btn small" type="button" data-gm="what">What it fixes</button></p>`;   // (8.37, item 8) the button itself, not "just below"
+    + `<p><button class="btn small primary" type="button" data-gm="doit"${gmBusy ? " disabled" : ""}>${st.rpc ? "Use TS2 Extender instead…" : "Install it for me…"}</button> <button class="btn small" type="button" data-gm="what">What it fixes</button></p>`;   // (8.37, item 8) the button itself, not "just below"
   if (!br?.installed) return `<p><b>To turn it on:</b> close the game if it's open, add the Live link, then start the game. The game only loads the Live link when it starts.</p><p><button class="btn small primary" data-gm="bridge-on">Add the Live link</button></p>`;
   if (br.current === false) return `<p><b>A newer Live link is ready.</b> Close the game, update it, then start the game again: the game only loads the Live link when it starts.</p><p><button class="btn small primary" data-gm="bridge-on">Update the Live link</button></p>`;
   if (br.silent) return gmSilentHtml(br);
@@ -166,7 +166,7 @@ function liveTurnHtml(l) {
   let out = "";
   if (rf?.in !== false && rf?.target) {   // Rotation's turn length: this round's saved days plus those since the save
     const got = (rf.round_days || 0) + (since || 0), pct = Math.min(100, Math.round(got / rf.target * 100));
-    out += `<div class="fact"><b>This turn</b><span class="turn-prog" title="Sim days played this round, counting those since the last save">${got >= rf.target ? "✓ " : ""}${got} of ${daysTxt(rf.target)}<span class="turn-bar"><i style="width:${pct}%"></i></span></span></div>`;
+    out += `<div class="fact"><b>This turn</b><span class="turn-prog" title="Sim days played this turn, counting those since the last save">${got >= rf.target ? "✓ " : ""}${got} of ${daysTxt(rf.target)}<span class="turn-bar"><i style="width:${pct}%"></i></span></span></div>`;
   } else if (since != null) out += `<div class="fact"><b>Since the last save</b><span>${daysTxt(since)}</span></div>`;
   else if (l.old_ages) out += `<div class="fact"><b>Since the last save</b><span class="hint">Update the Live link to count Sim days here</span></div>`;
   if (l.lot_since) out += `<div class="fact"><b>Time on the lot</b><span>${esc(dur(Math.max(0, Date.now() / 1000 - l.lot_since)).replace("about ", ""))}</span></div>`;
@@ -433,8 +433,8 @@ function renderLotsPanel() {
     return list.length ? `<h3 class="sec">${title} <span class="count">${list.length}</span></h3><ul class="lot-list">` + list.map(l => `<li><b>${esc(l.name || "A lot")}</b>`
       + ` <small>${esc([l.kind, areaName(l.area)].filter(Boolean).join(" · "))}</small>`
       + (who(l).length ? `<div>${who(l).map(f => `<button class="simlink" data-act="family" data-id="${f.id}">${esc(f.name)}</button>`).join(", ")}</div>` : "")
-      + (l.desc ? `<div class="hint">${esc(l.desc)}</div>` : "") + (l.type !== 9 ? ` <button class="simlink" data-map-lot="${l.id}">On the map</button>` : "") + `</li>`).join("") + `</ul>` : "";
-  }).join("") + `<p class="hint">Read from your save (lot names, types and descriptions). Lot values aren't stored in the save, so they can't be shown.</p>`;
+      + (l.desc ? `<div class="hint">${esc(l.desc)}</div>` : "") + (l.type !== 9 ? ` <button class="simlink" data-map-lot="${l.id}">Show on map</button>` : "") + `</li>`).join("") + `</ul>` : "";
+  }).join("") + `<p class="hint">Lot names, types and descriptions, from your save. A lot's value shows here while you're playing on it.</p>`;
 }
 /* ================= Looks: your own pretty / ugly rating ================= */
 /* Kept in the tracker only (never in the game). "pretty-like" / "ugly-like" were rated along with a Sim

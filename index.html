@@ -59,7 +59,7 @@
       <button class="btn small" id="saveWait" type="button" hidden title="A new save arrived while you were busy in the table">New save · show</button></div>
 <div class="sr" id="saveSay" role="status" aria-live="polite"></div>
   <button class="btn small jump-play" id="jumpPlay" type="button" hidden><span class="live-dot" aria-hidden="true"></span><span id="jumpTxt">Playing</span></button>
-  <button class="btn small upd-chip" id="updChip" type="button" hidden title="A new version is ready: see what's new and update">Update ready</button>
+  <button class="btn small upd-chip" id="updChip" type="button" hidden title="A tracker update is ready: see what's new and update">Update ready</button>
   <div class="top-tools">
     <button class="rail-icon" id="settingsBtn" type="button" title="Settings: game folders, your data, and closing the tracker" aria-label="Settings"><span class="ic-slot" data-ic="settings" aria-hidden="true"></span></button>
     <button class="rail-icon" id="helpBtn" type="button" title="Help and tours (?)" aria-label="Help"><span class="ic-slot" data-ic="question_circle" aria-hidden="true"></span></button>
@@ -94,7 +94,7 @@
     <div class="rail-group" role="group" aria-label="Neighbourhood"><div class="rail-head" aria-hidden="true">Neighbourhood</div>
       <button class="rail-item" id="mapBtn" type="button" title="The neighbourhood map, with who lived where over time"><span class="ic-slot" data-ic="map" aria-hidden="true"></span><span class="lbl">Map</span><kbd aria-hidden="true">M</kbd></button>
       <button class="rail-item" id="lotsBtn" type="button" hidden title="Every lot: who lives where, community lots, apartments and more"><span class="ic-slot" data-ic="building" aria-hidden="true"></span><span class="lbl">Lots</span></button>
-      <button class="rail-item" id="picsBtn" type="button" title="Snapshots from Storytelling mode and family albums"><span class="ic-slot" data-ic="image" aria-hidden="true"></span><span class="lbl">Album</span><kbd aria-hidden="true">A</kbd></button>
+      <button class="rail-item" id="picsBtn" type="button" title="Photos from Storytelling mode and family albums"><span class="ic-slot" data-ic="image" aria-hidden="true"></span><span class="lbl">Album</span><kbd aria-hidden="true">A</kbd></button>
       <button class="rail-item" id="statsBtn" type="button" data-more title="Charts and records: money, population, life events and more"><span class="ic-slot" data-ic="data_bar_vertical" aria-hidden="true"></span><span class="lbl">Stats</span><kbd aria-hidden="true">S</kbd></button>
       <button class="rail-item" id="guidesBtn" type="button" data-more data-also="guides jobs pay" title="Every career, and the Iconic Sims"><span class="ic-slot" data-ic="book" aria-hidden="true"></span><span class="lbl">Careers &amp; Iconic Sims</span><kbd aria-hidden="true">G</kbd></button>
       <button class="rail-item" id="famousBtn" type="button" data-more hidden title="Iconic Sims: fan favourites and this neighbourhood's own stars (I)"><span class="ic-slot" data-ic="star" aria-hidden="true"></span><span class="lbl">Iconic</span><kbd aria-hidden="true">I</kbd></button>
@@ -125,7 +125,7 @@
     <div class="sw-legend" id="swLegend"><span><b>Attached areas</b> (University, Downtown…) are part of the neighbourhood above them: same save, same Sims.</span>
       <span><b>Backups</b> are copies of a neighbourhood, to go back to.</span><span><b>Versions</b> are separate copies you can switch to and play.</span></div>
     <details class="menu" id="locMenu" hidden>
-      <summary class="btn loc-btn" title="Switch between your Sims 2 games and save folders"><span class="loc-lbl">Game</span> <span id="locName">Game</span> <span class="sw-chev" aria-hidden="true">▾</span></summary>
+      <summary class="btn loc-btn" title="Switch to another game folder"><span class="loc-lbl">Game</span> <span id="locName">Game</span> <span class="sw-chev" aria-hidden="true">▾</span></summary>
       <div class="menu-panel loc-panel" id="locPanel"></div>
     </details>
   </div>
@@ -151,13 +151,13 @@
         <label><input type="checkbox" id="showTownies"><span>Townies &amp; other Sims<small>Everyone who doesn't live in one of your households: townies, service Sims and so on.</small></span></label>
         <label><input type="checkbox" id="showDead"><span>Sims who have died</span></label>
         <label><input type="checkbox" id="showGone"><span>Sims who left the save<small>Moved away, deleted or merged. The tracker still remembers them.</small></span></label>
-        <label id="hideUglyRow"><input type="checkbox" id="hideUgly"><span>Hide townies you rated 👎 ugly<small>Rate looks in the Looks column or on a Sim's page. Townies you rated 💖 pretty are listed first.</small></span></label>
+        <label id="hideUglyRow"><input type="checkbox" id="hideUgly"><span>Hide townies you rated 👎 ugly<small>Rate them in the Rate looks column or on a Sim's page. Townies you rated 💖 pretty are listed first.</small></span></label>
         <div id="whereBox" hidden>
           <div class="menu-head">Where they live</div>
           <label class="where-pick"><span>Households living<small>Areas attached to the neighbourhood, like a University or Downtown.</small></span>
             <select id="whereShow"><option value="all">everywhere</option><option value="home">in the home neighbourhood</option>
               <option value="university">at university</option><option value="downtown">downtown</option>
-              <option value="vacation">at a holiday spot</option><option value="shopping">in a shopping district</option>
+              <option value="vacation">at a holiday destination</option><option value="shopping">in a shopping district</option>
               <option value="hidden">in a hidden area</option></select></label>
         </div>
         <div class="menu-head">Display</div>

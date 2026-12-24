@@ -1231,7 +1231,7 @@
       ok(!/Legacy Collection Fixer/.test(gmManageHtml(lc)), "Live no longer leads with the Fixer");
       ok(!/Legacy Collection Fixer/.test(gmods({...lc, legacy: false})), "the Fixer only for the Legacy Collection");
       const fx = {...lc, fixer: true, note: {kind: "fixer", loaders: ["dsound.dll", "d3d9.dll"]}};
-      ok(/data-gm="doit"/.test(gmManageHtml(fx)) && /two loaders/.test(gmManageHtml(fx)), "Live puts TS2 Extender right after the Fixer");
+      ok(/data-gm="doit"/.test(gmManageHtml(fx)) && /two files that start mods/.test(gmManageHtml(fx)), "Live fixes TS2 Extender after the Fixer");
       ok(!/data-gm="doit"/.test(gmods(fx)) && /data-gm="manage"/.test(gmods(fx)), "the Downloads check sends that to Live");
       const rec = (id, status, why) => ({id, name: id + " fix", author: "someone", url: "https://example.org/" + id, what: "does a thing", note: "a note", status, why});
       const box = document.createElement("div");
@@ -1242,7 +1242,7 @@
       ok(/Not for this copy: bodyshop fix \(its page warns/.test(box.textContent), "another edition's, with why");
       ok([...box.querySelectorAll("a")].every(a => a.target === "_blank" && /noopener/.test(a.rel)), "links open outside");
       eq(gmRecommendedHtml({}), "", "nothing to list");
-      ok(/Put TS2 Extender right/.test(gmManageHtml({...lc, fixer: true, note: {kind: "fixer", loaders: ["wininet.dll", "winmm.dll"]}})), "after the Fixer: put TS2 Extender right");
+      ok(/Fix TS2 Extender/.test(gmManageHtml({...lc, fixer: true, note: {kind: "fixer", loaders: ["wininet.dll", "winmm.dll"]}})), "after the Fixer: Fix TS2 Extender");
       fbState[current] = {...base, fix: "extender", extender: true, note: {kind: "fixer", loaders: ["wininet.dll", "winmm.dll"]}}; renderModsNote();
       ok(/second loader/.test(q("#modsNote").textContent), "the main-screen note after the Fixer");
       fbState[current] = {...base, fix: null, note: {kind: "install"}, snoozed: true}; renderModsNote();
@@ -1362,7 +1362,7 @@
       const shrink = describe({field: "event", old: "shrink", new: "165 Sim Lane", subject: "family:1", label: "In the game"}).replace(/<[^>]*>/g, "");
       ok(/Sim Shrink visit/.test(shrink) && /165 Sim Lane/.test(shrink), "shrink row: " + shrink);
       const asp = describe({field: "event", old: "aspiration", new: "Knowledge → Fortune", subject: "0000a001", label: "In the game"}).replace(/<[^>]*>/g, "");
-      ok(/Re-Nu-You\? Knowledge → Fortune/.test(asp), "aspiration row: " + asp);
+      ok(/Aspiration changed: Knowledge → Fortune/.test(asp), "aspiration row: " + asp);
       const odd = describe({field: "event", old: "<img src=x>", new: "", subject: "family:1", label: "In the game"});
       ok(!/<img/.test(odd), "an unknown kind is shown as text: " + odd);
     });
@@ -2140,7 +2140,7 @@
 
     await check("7.60: TS2 Extender's version says how sure it is, and a Live link that didn't start is flagged", async () => {
       ok(/the latest release/.test(gmVersionHtml({file_check: "latest", installed: "1.0.0"})), "checked: the latest release");
-      ok(/older or different build/.test(gmVersionHtml({file_check: "different", installed: "1.0.0"})), "checked: another build, whatever its file says");
+      ok(/not the latest release/.test(gmVersionHtml({file_check: "different", installed: "1.0.0"})), "checked: another build, whatever its file says");
       ok(/its file says version <b>1\.0\.0<\/b>/.test(gmVersionHtml({installed: "1.0.0", version_from: "file"})), "not checked: said as the file's number");
       const base = {install: "x", extender: true, note: {installed: "1.0.0", version_from: "file"}, bridge: {installed: true, live: {seen: Date.now() / 1000 - 60}}};
       const good = gmStatusHtml(base);
@@ -4653,7 +4653,7 @@
         await ccStepUndo({open: {actions: [1, 2, 3]}}, 2)();
         const tb = sent.find(x => x.action === "take_back");
         eq(tb && [tb.since, tb.upto], [1, 3], "a message's Undo takes back only its own steps");
-        ok([...qa("#toast .toast")].some(t => /Taken back: 2 files/.test(t.textContent)), "and says so");
+        ok([...qa("#toast .toast")].some(t => /Undone: 2 files/.test(t.textContent)), "and says so");
       } finally { window.api = real; qa("#toast .toast").forEach(x => x.remove()); await closeAll(); }
       // item 23: the fourth choice opens the Backups tab
       openPanel({kind: "versions", home: current});

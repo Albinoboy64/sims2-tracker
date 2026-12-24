@@ -218,9 +218,8 @@ def memory_warning(mb, limit_mb):
     research E10, where textures are the biggest use of memory and Material Detail at Medium halves each side, and
     (phase 4c) r9: only textures with power-of-two sides and smaller sizes shrink; others keep full size."""
     return (f"Last time you played, the game reached {_gb(mb)} of its {_gb(limit_mb)} GB. More custom content can make "
-            "it crash. What usually helps: set Material Detail to Medium in the game's Options (textures with smaller "
-            "sizes and power-of-two sides then take about a quarter of the memory; custom textures of odd sizes or "
-            "without smaller sizes keep full size), or take out large custom textures.")
+            "it crash. What usually helps: set Material Detail to Medium in the game's Options (some custom textures "
+            "keep full size), or take out large custom textures.")
 
 
 def running_game_process():
@@ -3562,7 +3561,7 @@ class Handler(BaseHTTPRequestHandler):
         if action == "archive_restore":   # back into Downloads (the kept copy stays), through a change set
             entry = self.app.archive.get(str(item or ""))
             if not entry or entry.get("game") != inst_id:
-                return self._send(404, {"error": "That mod isn't in the archive."})
+                return self._send(404, {"error": "That mod isn't in the Mod archive."})
             try:
                 rel = self.app.changes.install(inst_id, folder, entry["path"], entry["rel"], "put back from the Mod Archive")
             except (OSError, ValueError) as e:
@@ -5566,7 +5565,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(400, {"error": "bad request"})
                 entry = self.app.archive.get(body["id"])
                 if not entry or entry.get("game") != inst_id:
-                    return self._send(404, {"error": "That mod isn't in the archive."})
+                    return self._send(404, {"error": "That mod isn't in the Mod archive."})
                 return self._send(200, self._gate_for(inst_id, "archive", [(entry["rel"], entry["path"])]))
             if path == "/api/shrink":   # (phase 4c item 3) a Downloads file's textures made smaller: plan, or go
                 return self._shrink(body)

@@ -226,7 +226,7 @@
       return `<li class="sc-row"><div><b>Unsaved scene, ${esc(when(x.at / 1000))}</b><small>${esc(who.slice(0, 4).join(", ") || "No Sims")}${who.length > 4 ? ` and ${who.length - 4} more` : ""}`
         + `${x.scene.items.length ? ` · ${x.scene.items.length} piece${x.scene.items.length === 1 ? "" : "s"} of furniture` : ""}${x.scene.hood === current ? "" : " · " + esc(hoodName(x.scene.hood))}</small></div>`
         + `<button type="button" class="btn small primary" data-sc-aside="${x.at}">Open</button>`
-        + `<button type="button" class="btn small sq" data-sc-asidedel="${x.at}" aria-label="Forget this unsaved scene" title="Forget this unsaved scene">✕</button></li>`;
+        + `<button type="button" class="btn small sq" data-sc-asidedel="${x.at}" aria-label="Delete this unsaved scene" title="Delete this unsaved scene">✕</button></li>`;
     }).join("") + `</ul>` : "";
     dialog("Open a scene", asideHtml + (list.length ? `<ul class="sc-list">` + list.map(s => s.error
         ? `<li class="sc-row bad"><span>${esc(s.error)}</span></li>`
@@ -264,7 +264,7 @@
           const wasOpen = S.id === id;
           if (wasOpen) S.id = "";
           openDialog();
-          toast("Deleted", false, 0, {action: {label: "Undo", run: () => api("/api/studio/scene/restore", {id}).then(() => { if (wasOpen && !S.id) S.id = id; if ($("#scDialog")?.hidden === false) openDialog(); }).catch(e => toast(couldnt("put it back", e.message), true))}});
+          toast("Scene deleted", false, 0, {action: {label: "Undo", run: () => api("/api/studio/scene/restore", {id}).then(() => { if (wasOpen && !S.id) S.id = id; if ($("#scDialog")?.hidden === false) openDialog(); }).catch(e => toast(couldnt("put it back", e.message), true))}});
         } catch (e) { toast(couldnt("delete the scene", e.message), true); }
       });
       box.querySelector("#scNew").onclick = () => {
@@ -675,13 +675,13 @@
   function startRecording(ms, onDone) {
     errOff();
     const src = recordFrom();
-    if (typeof MediaRecorder === "undefined" || !src?.captureStream) { S.err = "Couldn't record a video: this window can't record one. Save picture still works."; sideAndTop(); return null; }
+    if (typeof MediaRecorder === "undefined" || !src?.captureStream) { S.err = "Couldn't record the clip: this window can't record one. Save picture still works."; sideAndTop(); return null; }
     try {
       const chunks = [], rt = recType(false);
       const rec = new MediaRecorder(src.captureStream(30), {mimeType: rt.mime});
       rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
       rec.onstop = () => {
-        if (!chunks.length) { S.err = "Couldn't record a video: the browser stopped the recording. Try again."; sideAndTop(); onDone?.(); return; }   // (0.33)
+        if (!chunks.length) { S.err = "Couldn't record the clip: the browser stopped the recording. Try again."; sideAndTop(); onDone?.(); return; }   // (0.33)
         const a = document.createElement("a");
         a.href = URL.createObjectURL(new Blob(chunks, {type: rt.type}));
         a.download = `${(sceneTitle() || "Scene").replace(/[^\p{L}\p{N} .'-]/gu, "")} video.${rt.ext}`;
@@ -693,7 +693,7 @@
       rec.start();
       if (ms) setTimeout(() => { if (rec.state !== "inactive") rec.stop(); }, ms);
       return rec;
-    } catch (e) { S.err = couldnt("record a video", e.message || "the recording didn't start"); sideAndTop(); return null; }
+    } catch (e) { S.err = couldnt("record the clip", e.message || "the recording didn't start"); sideAndTop(); return null; }
   }
   async function recordLoop() {
     const p = S.playing;

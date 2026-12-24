@@ -1451,7 +1451,7 @@ function renderMatchPicker() {
 function matchLegend(s) {   // (Part 8, P10) what the Sim is attracted to and their turn-ons are here, not above the list
   return (s.attracted_to ? `<p class="hint" data-match-attract>${esc(s.first)} is attracted to <b>${esc(s.attracted_to.toLowerCase())}</b>, from the game's attraction scores in your save. Sims who wouldn't be attracted are moved down the list.</p>` : "")
     + (s.turn_ons?.length ? `<p class="hint" data-match-turnons>${esc(s.first)}'s turn-ons: <b>${esc(s.turn_ons.join(", "))}</b>${s.turn_offs?.length ? ` · turn-off: <b>${esc(s.turn_offs.join(", "))}</b>` : ""}.</p>` : "")
-    + `<p class="hint">Married and engaged Sims are left out. Bars show how ${esc(s.first)} feels about each Sim. Hair matches use each Sim's natural hair colour, so dyed hair isn't counted; skills count from 5 up. <b>Chemistry in your game</b> is the game's own figure, read from your save, for pairs it has worked out (it shows as lightning bolts in the game's Relationships panel); for everyone else, the ✓ and ✗ lines show the game's attraction rules (signs, aspirations, personality) and the turn-on matches the tracker can see. Outfits, make-up and scent count in the game too, but aren't in the save. Baby estimates use the genes in your save and how hair and eye colours have passed down in your neighbourhoods. From your latest save.</p>`;
+    + `<p class="hint">Married and engaged Sims are left out. Bars show how ${esc(s.first)} feels about each Sim. Hair matches use each Sim's natural hair colour, so dyed hair isn't counted; skills count from 5 up.</p><details class="more"><summary>More about this</summary><p class="hint"><b>Chemistry in your game</b> is the game's own figure, read from your save, for pairs it has worked out (it shows as lightning bolts in the game's Relationships panel); for everyone else, the ✓ and ✗ lines show the game's attraction rules (signs, aspirations, personality) and the turn-on matches the tracker can see. Outfits, make-up and scent count in the game too, but aren't in the save. Baby estimates use the genes in your save and how hair and eye colours have passed down in your neighbourhoods. From your latest save.</p></details>`;
 }
 /* One line on why they'd match (or not), shown before Details. */
 function matchSummary(s, o, hits, offs, theirs, like, likeBack, shared) {
@@ -1470,7 +1470,7 @@ function renderMatchPanel() {
   const s = simsByGuid().get(panel.guid);
   if (!s) return closePanel(true);
   $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">A partner for ${esc(s.first || fullName(s))}</h2><p>${esc(whereText(s))} · single Sims ${esc(s.first)} could date or marry</p></div>` + closeBtn;
-  $("#dActions").innerHTML = `<button class="btn small" data-open-sim="${s.guid}">${esc(s.first || "This Sim")}'s details</button><button class="btn small" data-match-pick>Choose someone else</button>`;
+  $("#dActions").innerHTML = `<button class="btn small" data-open-sim="${s.guid}">${esc(s.first || "This Sim")}'s page</button><button class="btn small" data-match-pick>Choose someone else</button>`;
   setTabs([]);
   // (231, 448) who's shown, and in what order, starts afresh for each Sim: the last one's choices could leave nobody
   if (matchFor !== s.guid) { matchFor = s.guid; matchPrefs = {sort: "best", gender: "any", where: "all", turnOns: false}; }

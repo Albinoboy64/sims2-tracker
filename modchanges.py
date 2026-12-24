@@ -280,7 +280,7 @@ class Changes:
                         self._aside(folder, state, full, os.path.relpath(full, os.path.realpath(downloads)), reason)
                     except ValueError as e:   # not enough space for a copy to another drive (7.56)
                         if moved:
-                            raise ValueError(f"{e} {moved} file{'s were' if moved > 1 else ' was'} put aside first: Undo puts {'them' if moved > 1 else 'it'} back.") from None
+                            raise ValueError(f"{e} {moved} file{'s were' if moved > 1 else ' was'} set aside first: Undo puts {'them' if moved > 1 else 'it'} back.") from None
                         raise
                     moved += 1
             return moved
@@ -436,13 +436,13 @@ class Changes:
     def rename(self, inst, downloads, rel, new_rel, reason=""):
         """Give a file in Downloads a new name (Load last). Undo gives it its old name back. Returns the new path."""
         if not (safefile.plain_relative(rel) and safefile.plain_relative(new_rel)):
-            raise ValueError("That isn't a package inside Downloads.")
+            raise ValueError("That isn't a custom content file in Downloads.")
         root = os.path.realpath(downloads)
         src = os.path.realpath(os.path.join(root, rel))
         dst = os.path.realpath(os.path.join(root, new_rel))
         for p in (src, dst):
             if os.path.commonpath([root, p]) != root or p == root or not p.lower().endswith(".package"):
-                raise ValueError("That isn't a package inside Downloads.")
+                raise ValueError("That isn't a custom content file in Downloads.")
         if not os.path.isfile(src) or os.path.exists(dst):
             raise ValueError("That file has moved, or the new name is taken. Check again first.")
         rel, new_rel = os.path.relpath(src, root), os.path.relpath(dst, root)

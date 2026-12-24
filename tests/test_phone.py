@@ -41,7 +41,7 @@ class WordsTests(unittest.TestCase):
 
     def test_the_pc_words(self):
         self.assertEqual(self.text("event", "shrink", "165 Sim Lane"), "Sim Shrink visit at 165 Sim Lane (seen in the game)")
-        self.assertEqual(self.text("event", "aspiration", "Knowledge → Fortune"), "Re-Nu-You? Knowledge → Fortune (aspiration changed in the game)")
+        self.assertEqual(self.text("event", "aspiration", "Knowledge → Fortune"), "Aspiration changed: Knowledge → Fortune (perhaps with Re-Nu-You)")
         # Part 8, 90: leaving a lot without saving reads as on the PC, not "reload: 2 hours"
         self.assertEqual(self.text("event", "reload", "2 hours"), "Left the lot without saving after 2 hours (seen in the game)")
         self.assertEqual(self.text("event", "reload", ""), "Left the lot without saving (seen in the game)")
@@ -147,7 +147,7 @@ class PhoneTests(TempCase):
         self.store.add_game_events(self.home, [("0000a001", t + 20 + i, "aspiration", f"Knowledge → Fortune {i}") for i in range(250)])
         d = json.loads(self.get(f"/{k}/api/hood/{self.home.replace('~', '%7E')}")[1])
         self.assertEqual(len(d["changes"]), phone.HISTORY)
-        self.assertEqual(d["changes"][0]["text"], "Re-Nu-You? Knowledge → Fortune 249 (aspiration changed in the game)")
+        self.assertEqual(d["changes"][0]["text"], "Aspiration changed: Knowledge → Fortune 249 (perhaps with Re-Nu-You)")
 
     def test_what_the_pc_knows_beside_the_save_comes_with_it(self):
         """(Phase 5, P11, P12, P17) the last backup, Today's crash card and the Live link's reading come with the

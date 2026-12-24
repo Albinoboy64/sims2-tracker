@@ -42,7 +42,7 @@ typing.
 **Always on screen (0 clicks).** Search (O), Find anything (S), "New save · show" (O), the Playing jump (O), Update
 ready (R), Settings (R), Help (S). The neighbourhood switcher at the top of the side bar (O) has a filter, a row per
 neighbourhood (switch; a backup-only one opens Versions), a right-click menu (back up, new version, fresh Maxis start,
-backups by date, other versions) (S), areas and their maps (S), game folders, "Add a Sims 2 folder…" and "Manage game
+backups by date, other versions) (S), areas and their maps (S), game folders, "Add a game folder…" and "Manage game
 folders" (R), and the fold button (R).
 
 **Side bar** (1 click each; key in brackets). Playing: Main screen, Today (Y), Live (L), Rotation (R), Timeline (N),

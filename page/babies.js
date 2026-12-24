@@ -353,7 +353,7 @@ function babyStatusHtml(a, b) {
   return `<div class="baby-status">${chips.join("")}</div>`;
 }
 /* Personality suggestion for a newborn. The game gives babies random personality points: it doesn't inherit them.
-   Players who want inheritance set it by hand (SimPE and similar tools), often with ModTheSims' "Personality
+   Players who want inheritance set it by hand (SimPE and similar tools), often with Mod The Sims' "Personality
    Inheritance Generator": its Range mode picks each trait between the parents' scores (widened by 1), Fixed mode
    uses their average, and the total is kept between 25 and 35 points. This shows both, from each parent's
    genetic personality (the one the game stores for passing on) where the save has it. Only a suggestion: the

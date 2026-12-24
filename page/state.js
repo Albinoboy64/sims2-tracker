@@ -146,7 +146,7 @@ $("#whereShow").value = store.get("whereShow", "all");
 $("#whereShow").addEventListener("change", e => { store.set("whereShow", e.target.value); showDot(); render(); renderHoods(); });
 /* Where a household lives: "" for the home neighbourhood, else the attached area its lot is in. */
 const AREA_TAG = {university: ["", "At university", "Lives at the neighbourhood's University"],
-  downtown: ["", "Downtown", "Lives Downtown"], vacation: ["", "Holiday spot", "Lives at a holiday spot"],
+  downtown: ["", "Downtown", "Lives Downtown"], vacation: ["", "Holiday destination", "Lives at a holiday destination"],
   shopping: ["", "Shopping district", "Lives in a shopping district"], secret: ["", "Secret society", "Lives in the secret society area"],
   magic: ["", "Magic realm", "Lives in the magic realm"],
   other: ["", "Other area", "Lives in another area attached to the neighbourhood"]};
@@ -314,7 +314,7 @@ function renderHoods() {
   $("#locPanel").innerHTML = instances.filter(i => hoodsIn(i.id).length).map(i => `<button class="loc-item${i.id === curLoc ? " on" : ""}" data-loc="${esc(i.id)}">`
       + `<span aria-hidden="true">${ic(i.available ? "games" : "archive")}</span><span><b>${esc(locLabel(i))}</b><small>${hoodsIn(i.id).length} neighbourhood${hoodsIn(i.id).length === 1 ? "" : "s"}`
       + `${i.available ? "" : " · folder not found, showing what the tracker remembers"}${i.enabled ? "" : " · not being watched"}</small><small>${esc(i.path)}</small></span></button>`).join("")
-    + `<hr class="loc-sep"><button class="loc-item" data-act="add-loc"><span aria-hidden="true">${ic("add")}</span><span><b>Add a Sims 2 folder…</b><small>For a game or backup the tracker didn't find by itself</small></span></button>`
+    + `<hr class="loc-sep"><button class="loc-item" data-act="add-loc"><span aria-hidden="true">${ic("add")}</span><span><b>Add a game folder…</b><small>For a game or backup the tracker didn't find by itself</small></span></button>`
     + `<button class="loc-item" data-act="settings"><span aria-hidden="true">${ic("settings")}</span><span><b>Manage game folders</b></span></button>`;
   $("#hoods").innerHTML = hoodsIn(curLoc).map(h => `<button class="hood${h.id === current ? " on" : ""}${h.status === "missing" ? " missing" : ""}" data-id="${esc(h.id)}"`
     + (h.id === current ? ` aria-current="page"` : "")
@@ -514,7 +514,7 @@ function showHoodCard(pill) {
     as.length ? `<b>${as.length} attached area${as.length === 1 ? "" : "s"}</b>: ${esc(as.map(a => a.name || areaKindName(a.kind)).join(", "))}` : "No attached areas",
     b ? `<b>${b} backup${b === 1 ? "" : "s"}</b>${h.last_backup ? `, last ${esc(ago(h.last_backup))}` : ""}` : "No backups yet",
     v ? `<b>${v} other version${v === 1 ? "" : "s"}</b> stored in the tracker` : "No other versions"];
-  c.innerHTML = `<div class="ctx-head"><div><b title="Folder ${esc(h.folder)}">${esc(hoodLabel(h))}</b><small>${h.status === "missing" ? "Not in your game's save folder right now. Showing what the tracker remembers." : id === current ? "Showing now" : "Click to show it"}</small>${h.version && h.version !== h.name ? `<small>Version in your game: <b>${esc(h.version)}</b></small>` : ""}</div></div>`
+  c.innerHTML = `<div class="ctx-head"><div><b title="Folder ${esc(h.folder)}">${esc(hoodLabel(h))}</b><small>${h.status === "missing" ? "Not in your game right now. Showing what the tracker remembers." : id === current ? "Showing now" : "Click to show it"}</small>${h.version && h.version !== h.name ? `<small>Version in your game: <b>${esc(h.version)}</b></small>` : ""}</div></div>`
     + `<ul class="hc-counts">${lines.map(l => `<li>${l}</li>`).join("")}</ul>` + hcOpenBtn
     + `<p class="ctx-note">Right-click (or Shift+F10) for Back up, New version and the rest.</p>`;
   c.hidden = false;
@@ -630,7 +630,7 @@ $("#locMenu").addEventListener("toggle", () => { if ($("#locMenu").open) $("#loc
 document.addEventListener("click", e => { const m = $("#locMenu"); if (m.open && !m.contains(e.target)) m.open = false; });
 
 async function addLocation() {
-  toast("Choose your Sims 2 folder in the window that opens…");
+  toast("Choose the game folder in the window that opens…");
   try {
     const r = await api("/api/locations/add", {dialog: true});
     if (r.cancelled) return toast("No folder chosen");
@@ -689,16 +689,16 @@ function showWelcome(progress) {
     + (busy ? progOfHtml(progress, "Looking for your Sims 2 games…") + `<p>The first time takes a moment for each neighbourhood.</p>`
     : games.length ? `<p>Found your game. The tracker is watching:</p><ul class="welcome-where">${where}</ul>
       <p>There are no saved neighbourhoods there yet. Start The Sims 2, open a neighbourhood (Pleasantview, for example), play for a moment and <b>save</b>. It appears here a few seconds after the game finishes saving.</p>
-      <p class="hint">Saves somewhere else? <button class="btn small" data-act="add-loc">Add a Sims 2 folder…</button></p>`
+      <p class="hint">Saves somewhere else? <button class="btn small" data-act="add-loc">Add a game folder…</button></p>`
     : welcomeHidden ? `<p><b>${welcomeHidden === 1 ? "Your game folder is" : `Your ${welcomeHidden} game folders are`} hidden from the tracker.</b> Nothing was deleted: show ${welcomeHidden === 1 ? "it" : "one"} again in Settings.</p>
       <p><button class="btn primary" data-act="games">Game folders</button></p>`
     : welcomeDeep?.running ? `<p><b>Still looking for The Sims 2 on this PC.</b> It isn't in the usual places, so the tracker is searching your drives. It only reads folder names.</p>`
-      + progHtml(null, "Searching this PC's drives (a minute or two)") + `<p>Know where it is? <button class="btn small" data-act="add-loc">Add a Sims 2 folder…</button></p>`
+      + progHtml(null, "Searching this PC's drives (a minute or two)") + `<p>Know where it is? <button class="btn small" data-act="add-loc">Add a game folder…</button></p>`
     : `<p><b>No Sims 2 game was found on this PC yet.</b> The tracker looks in the usual places: Documents\\EA Games\\The Sims 2 (and the Ultimate and Legacy Collection folders).</p>
       <ol><li>If the game is installed but has never been started, start it once and save a neighbourhood.</li>
-      <li>If your saves are somewhere unusual: <button class="btn small" data-act="add-loc">Add a Sims 2 folder…</button></li>
+      <li>If your saves are somewhere unusual: <button class="btn small" data-act="add-loc">Add a game folder…</button></li>
       <li>Or <button class="btn small" data-act="rescan">Search this PC again</button> (a minute or two; it only reads folder names).</li></ol>`
-      + (welcomeDeep?.last ? `<p role="status">Searched this PC ${esc(when(welcomeDeep.last))}: no Sims 2 saves found. <button class="btn small" data-act="add-loc">Add a Sims 2 folder…</button> if they're somewhere unusual.</p>` : ""))
+      + (welcomeDeep?.last ? `<p role="status">Searched this PC ${esc(when(welcomeDeep.last))}: no Sims 2 saves found. <button class="btn small" data-act="add-loc">Add a game folder…</button> if they're somewhere unusual.</p>` : ""))
     + `<p><button class="btn" data-act="tour">Take the tour</button></p></div>`;
   // redrawn only when it changes: the 5-second check kept rebuilding it, losing the keyboard's place (PG5)
   if (m._welcome !== html || !m.querySelector(":scope > .welcome")) { m.innerHTML = html; m._welcome = html; }
@@ -807,7 +807,7 @@ async function refresh(force) {
 }
 let progress = null, trackerClosed = false, gameOpen = false, pageVersion = null, welcomed = false, hoodError = false, pendingLoc = null, pendingAt = 0;
 /* (8.35) A side-bar button before the neighbourhood is read says why nothing opens yet. */
-const hasData = () => !!data || (toast(!hoods.length && !progress?.busy ? "There's no neighbourhood to show yet. Save one in the game first." : hoodError ? "This neighbourhood couldn't be read. Pick another one, or try again in a moment." : "Still reading this neighbourhood. It opens in a moment."), false);
+const hasData = () => !!data || (toast(!hoods.length && !progress?.busy ? "There's no neighbourhood to show yet. Play one in the game and save, and it appears here." : hoodError ? "This neighbourhood couldn't be read. Pick another one, or try again in a moment." : "Still reading this neighbourhood. It opens in a moment."), false);
 /* A folder just added that turned out to have no neighbourhoods: say so once its reading is over (I-PG3). */
 function pendingEmpty(res) {
   if (!pendingLoc || res.hoods.some(h => h.instance === pendingLoc) || res.progress?.busy || Date.now() - pendingAt < 12000) return;

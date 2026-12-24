@@ -136,7 +136,7 @@ def change_text(c, label, names, subject_name=""):
         text = text[:1].upper() + text[1:]
         return text + (" (the game's own story)" if ea else "")
     if f == "picture":
-        return f"New picture: {new}" if new else "A new picture in the album"
+        return f"New photo: {new}" if new else "A new photo in the Album"
     if f == "new":
         return "New baby" if c.get("baby") else "Appeared in your save"
     if f == "gone":
@@ -147,7 +147,7 @@ def change_text(c, label, names, subject_name=""):
         if old == "shrink":
             return f"Sim Shrink visit{' at ' + new if new else ''} (seen in the game)"
         if old == "aspiration":
-            return f"Re-Nu-You? {new} (aspiration changed in the game)"
+            return f"Aspiration changed: {new} (perhaps with Re-Nu-You)"
         if old == "aspiration_free":
             return f"Aspiration changed: {new} (University's free sophomore change)"
         if old == "reload":   # as the PC says it (8.35: 802 min as 13 h 22 min)
@@ -567,7 +567,7 @@ class Phone:
                     for srv in made.values():
                         srv.server_close()
             else:
-                self.error = "The phone view couldn't start: other programs are using the network ports it needs. Restart the PC, then try again."
+                self.error = "The phone view couldn't start: other programs are using the network ports it needs. Close them or restart the PC, then turn it on again."
                 return
             self.servers.update(made)
             self.error = None

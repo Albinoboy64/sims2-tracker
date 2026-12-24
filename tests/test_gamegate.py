@@ -107,7 +107,7 @@ class WrittenRulesTests(unittest.TestCase):
         self.assertEqual(gg.written_problems(facts(tex("a_txtr", 256, 128, 4), tex("b_txtr", 64, 64, 8, inst=2))), [])
 
     def test_each_rule(self):
-        self.assertIn("powers of two", gg.written_problems(facts(tex("odd_txtr", 100, 64, 8)))[0])
+        self.assertIn("sides such as 256", gg.written_problems(facts(tex("odd_txtr", 100, 64, 8)))[0])
         self.assertIn("1 of its 9 sizes", gg.written_problems(facts(tex("flat_txtr", 256, 256, 8, count=1)))[0])
         self.assertIn("DXT1 or DXT5", gg.written_problems(facts(tex("raw_txtr", 64, 64, 1)))[0])
         self.assertIn("DXT1 or DXT5", gg.written_problems(facts(tex("dxt3_txtr", 64, 64, 5)))[0])

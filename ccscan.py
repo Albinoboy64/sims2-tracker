@@ -739,7 +739,7 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
             size = st.st_size
             rep["size"] += size
             if len(path) >= LONG_PATH:
-                add("long_path", "note", [rel], f"The whole path is {len(path)} characters long.",
+                add("long_path", "note", [rel], f"Its name with its folders is {len(path)} characters long.",
                     "Windows programs as old as The Sims 2 may skip files with very long paths. Move it to a shorter folder or give it a shorter name.")
             if low.endswith(".sims2pack"):
                 add("sims2pack", "problem", [rel], "A .sims2pack file is an installer package: the game doesn't read it from Downloads.",
@@ -1025,11 +1025,11 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
         add("unsorted_drive", "note", [], f"Your Downloads folder is on a {rep['drive']} drive (a memory stick or some external "
             "drives). Windows lists files there in about the order they were copied, not by name, so when two mods clash the "
             "game may use a different one from the one shown here, and Load last may not change it.",
-            "Nothing to do unless mods clash. If they do, keep only the one you want, or move the game's user folder to a "
+            "Nothing to do unless mods clash. If they do, keep only the one you want, or move the game's folder in Documents to a "
             "drive formatted as NTFS, such as your main drive.")
     if rep["packages"] > 8000 or rep["size"] > 6e9:
-        add("many", "note", [], f"{rep['packages']:,} packages, {rep['size'] / 1e9:.1f} GB.",
-            "A big Downloads folder makes the game slow to load and uses more memory. Removing what you don't use helps; merging files (with a CC merger) loads faster.")
+        add("many", "note", [], f"{rep['packages']:,} files, {rep['size'] / 1e9:.1f} GB.",
+            "A big Downloads folder makes the game slow to load and uses more memory. Removing what you don't use helps; merged files load faster.")
     rank = {"problem": 0, "note": 1, "info": 2}
     find.sort(key=lambda x: (rank[x["level"]], x["kind"], x["files"][0].lower() if x["files"] else ""))
     rep["counts"] = {lv: sum(1 for x in find if x["level"] == lv) for lv in rank}

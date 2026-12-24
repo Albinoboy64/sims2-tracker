@@ -553,7 +553,7 @@
     const beats = StudioDances.beats(kind);
     let t = at0;
     const ats = beats.map(b => { const was = Math.round(t * 100) / 100; t += b.s; return was; }), end = Math.round((at0 + StudioDances.length(beats)) * 100) / 100;
-    if (end > 60) return "Move the playhead earlier so the dance fits in the 60 seconds.";
+    if (end > 60) return "Start earlier on the timeline so the dance fits in the 60 seconds.";
     const poses = beats.map(b => { const sk = StudioDances.pose(M, a.sk, b); if (sk) limit({...a, sk}); return sk; });
     return poses.every(Boolean) ? {poses, ats, end, flow: beats.map(b => !!b.flow), head: true} : "";
   }
@@ -622,7 +622,7 @@
       + `<div class="sc-tools"><button type="button" class="btn small" id="scMovePlay" title="Plays the one chosen; so do Enter and a double-click"${dis || !shown.length ? " disabled" : ""}>Play</button>`
       + `<button type="button" class="btn small" id="scMoveStop"${playing || S.playing?.gd ? "" : " disabled"}>Stop</button>`
       + `<button type="button" class="btn small primary" id="scMoveHold"${mine ? "" : " disabled"} title="Keep the pose they're in now, to change by hand">Hold this moment</button>`
-      + `<button type="button" class="btn small" id="scMoveKeys" title="Its poses as timeline poses, from the playhead on"${mine ? "" : " disabled"}>Put it on the timeline</button></div>`
+      + `<button type="button" class="btn small" id="scMoveKeys" title="Its poses as timeline poses, from the current time on"${mine ? "" : " disabled"}>Put it on the timeline</button></div>`
       + (several ? "" : `<p class="hint">The game's own animations, and any in your Downloads; Play, Enter or a double-click plays one.</p>`);
   }
 

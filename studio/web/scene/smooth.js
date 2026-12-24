@@ -493,7 +493,7 @@
         const rec = new MediaRecorder(stream, {mimeType: rt.mime});
         rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
         rec.onstop = () => {
-          if (!chunks.length) { S.err = "Couldn't record a video: the browser stopped the recording. Try again."; sideAndTop(); return; }   // (0.33)
+          if (!chunks.length) { S.err = "Couldn't record the clip: the browser stopped the recording. Try again."; sideAndTop(); return; }   // (0.33)
           const a = document.createElement("a");
           a.href = URL.createObjectURL(new Blob(chunks, {type: rt.type}));
           a.download = `${(sceneTitle() || "Scene").replace(/[^\p{L}\p{N} .'-]/gu, "")} video.${rt.ext}`;   // (8.35: one name, as recordLoop's)
@@ -502,7 +502,7 @@
           toast(me.at < len - 0.05 ? savingNote(a.download, `the first ${me.at.toFixed(1)} s`) : savingNote(a.download));   // (8.35: stopped early)
         };
         rec.start(); me.record = rec;
-      } catch (e) { S.playing = null; me.dest = null; S.err = typeof MediaRecorder === "undefined" ? "Couldn't record a video: this window can't record one. Save picture still works." : couldnt("record a video", e.message || "the recording didn't start"); return sideAndTop(); }
+      } catch (e) { S.playing = null; me.dest = null; S.err = typeof MediaRecorder === "undefined" ? "Couldn't record the clip: this window can't record one. Save picture still works." : couldnt("record the clip", e.message || "the recording didn't start"); return sideAndTop(); }
     }
     const start = performance.now() - (record ? 0 : S.time * 1000);
     let turn = -1;
@@ -792,7 +792,7 @@
           const r = await api("/api/studio/pose/delete", {id: b.dataset.scPoseDel});
           savedPoses = (savedPoses || []).filter(p => p.id !== b.dataset.scPoseDel);
           posesDialog(); sideAndTop();
-          toast("Deleted", false, 0, {action: {label: "Undo", run: () => api("/api/studio/pose", {pose: {name: r.pose.name, bones: r.pose.bones, pose: r.pose.pose}})
+          toast("Pose deleted", false, 0, {action: {label: "Undo", run: () => api("/api/studio/pose", {pose: {name: r.pose.name, bones: r.pose.bones, pose: r.pose.pose}})
             .then(() => { savedPoses = null; sideAndTop(); }).catch(e => toast(couldnt("put it back", e.message), true))}});
         } catch (e) { toast(couldnt("delete the pose", e.message), true); }
       });
@@ -1006,7 +1006,7 @@
     const sb = (v, t) => `<button type="button" class="btn small" data-sc-setting="${v}">${t}</button>`;
     const chooseRow = `<div class="sc-tools sc-setbtns" role="group" aria-label="Other settings">` + sb("+pic", now === "own" ? "Another picture of your own…" : "Your own picture…")
       + sb("+album", "A photo from the Album…") + sb("+lotpic", "A lot's picture…")
-      + (now === "room" ? "" : sb("+room", "A room with the game's floors and walls…")) + sb("+lots", "A lot, choosing where and turn…") + `</div>`;
+      + (now === "room" ? "" : sb("+room", "A room with the game's floors and walls…")) + sb("+lots", "A lot, choosing where and which way round…") + `</div>`;
     const colour = now === "plain" ? field("Colour", `<select id="scBg">${F3D_BACKDROPS.filter(([k]) => PLAIN.includes(k)).map(([k, t]) => `<option value="${k}"${k === bg ? " selected" : ""}>${t}</option>`).join("")}</select>`)
       : now === "picture" ? field("Picture", `<select id="scBg">${pics.map(([k, t]) => `<option value="${k}"${k === bg ? " selected" : ""}>${t}</option>`).join("")}</select>`)
       : now === "own" || now === "lotpic" ? `<div class="sc-tools"><button type="button" class="btn small" id="${now === "own" ? "scPicAgain" : "scLotPicAgain"}">Choose another…</button></div>`

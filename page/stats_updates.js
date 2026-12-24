@@ -426,7 +426,7 @@ async function gmAct(act, btn) {
       if (act === "bridge-off" && !await sure("Turn the Live link off?", "The Live link is taken out of the game, so Playing now and live details stop until you add it again.", "Turn it off")) return;
       // (owner, 20 Dec: in or out only while the game is closed; the tracker says so if it's open, as the other routes do)
       fbState[hood] = await api("/api/gamemods", {hood, action: "bridge", on: act === "bridge-on"});
-      toast(act === "bridge-on" ? "Live link added or updated. It starts the next time you start the game." : "Live link taken away. The game stops using it the next time you start the game.");
+      toast(act === "bridge-on" ? "Live link added or updated. It starts the next time you start the game." : "Live link taken out. The game stops using it the next time you start the game.");
     } else if (act === "undo") {
       const r = await gmUndo(hood, btn.dataset.backup);
       if (!r) return;
@@ -497,17 +497,17 @@ async function gmDoIt() {
   try { plan = await api("/api/gamemods", {hood, action: "prepare"}); }
   catch (e) { done(); return toast(couldnt("get TS2 Extender ready", e), true); }
   gmPlan = plan;
-  const verb = st.rpc ? "Switch" : plan.update_from || st.extender ? "Update" : "Install";
+  const verb = st.rpc ? "Use" : plan.update_from || st.extender ? "Update" : "Install";
   const group = (ops, label) => { const xs = plan.changes.filter(c => ops.includes(c.op)); return xs.length ? `<p><b>${label}</b> (${xs.length})</p><ul class="gm-list">${xs.map(c => `<li><code>${esc(gmShort(c.path, st, plan))}</code>${c.why ? ` <small class="hint">${esc(c.why)}</small>` : ""}</li>`).join("")}</ul>` : ""; };
   const q = plan.questions.find(x => x.id === "loader");
   let loader = q?.default || "keep", addBridge = !st.warn;   // not tried with this copy: TS2 Extender on its own first
-  const html = `<p>TS2 Extender <b>${esc(plan.version)}</b> for the ${plan.edition === "LC" ? "Legacy Collection" : "Ultimate Collection and disc copies"}, downloaded from its author's GitHub release and checked against GitHub's own checksum.</p>`
+  const html = `<p>TS2 Extender <b>${esc(plan.version)}</b> for the ${plan.edition === "LC" ? "Legacy Collection" : "Ultimate Collection and disc copies"}, downloaded from its author's GitHub release and checked to be exactly the file they released.</p>`
     + `<p class="hint" style="word-break:break-all">The game's program folder: <code>${esc(plan.game_root)}</code><br>Documents: <code>${esc(plan.user_dir)}</code></p>`
     + group(["add"], "Added") + group(["replace"], "Replaced (the old ones are backed up)") + group(["aside"], "Set aside (moved into the backup, not deleted)")
     + (q ? `<div class="gm-q"><p style="margin-top:0">${esc(q.text)}</p>${Object.entries(q.options).map(([k, t]) => `<label><input type="radio" name="gmLoader" value="${esc(k)}"${k === loader ? " checked" : ""}> ${esc(t)}</label>`).join(" &nbsp; ")}</div>` : "")
     + `<p><label><input type="checkbox" id="gmBridge"${addBridge ? " checked" : ""}> Also add the Live link (read-only: shows where you're playing and lets you jot notes from the cheat console)</label>`
     + (st.warn ? `<br><small class="hint">Left off for a copy TS2 Extender hasn't been tried with, so you know which one to blame if the game won't start. Add it later from the Live panel.</small>` : "") + `</p>`
-    + (plan.needs_admin ? `<p>The game is in a protected folder, so <b>Windows will ask for permission</b>. The prompt names Python, the program the tracker runs on.</p>` : "")
+    + (plan.needs_admin ? `<p>The game is in a protected folder, so <b>Windows will ask for permission</b>. It asks about Python, the program the tracker runs on.</p>` : "")
     + (plan.rpc ? `<p>From now on, start the game the normal way (EA app, Steam or its shortcut), not with Sims2RPC.exe.</p>` : "")
     + `<p class="hint">Everything replaced or set aside is backed up first, and Undo in the Live panel takes it all out. Keep the game closed until it's done.</p>`
     + await memWarnHtml(`hood=${encodeURIComponent(hood)}`);
@@ -599,7 +599,7 @@ let updLater = false;   // "Later" on the update banner: hidden until the tracke
 $("#updNote").addEventListener("click", e => {
   if (e.target.closest("[data-upd-pop]")) showUpdPopup();
   if (e.target.closest("[data-upd-now]")) updAction(UPD?.portable ? "install-now" : "page");
-  if (e.target.closest("[data-upd-later]")) { updLater = true; renderUpdBanner(); toast("The Update ready button in the top bar brings it back."); }
+  if (e.target.closest("[data-upd-later]")) { updLater = true; renderUpdBanner(); toast("The Update ready button at the top right brings it back."); }
 });
 setTimeout(() => UPD && renderUpdBanner(), 125e3);   // the first calm moment after the tracker starts
 async function showUpdPopup() {
@@ -607,7 +607,7 @@ async function showUpdPopup() {
   const yes = await ask({title: `Version ${UPD.latest} of the tracker is ready`,
     html: `<p>You have version ${esc(UPD.version)}.${UPD.portable ? " Updating takes a moment: the tracker downloads the new version from GitHub, then closes so it can start fresh. Your notes and history are kept." : ""}</p>`
       + (UPD.notes ? `<div class="relnotes">${esc(UPD.notes)}</div>` : "")
-      + `<p class="hint">Not now? The Update ready button in the top-right corner brings this back.</p>`,
+      + `<p class="hint">Not now? The Update ready button at the top right brings this back.</p>`,
     ok: UPD.portable ? "Update now" : "Download", no: "Not now"});
   if (yes) updAction(UPD.portable ? "install-now" : "page");
 }
@@ -633,7 +633,7 @@ function renderUpdBox() {
     + `<p class="hint">Updating only replaces the tracker's program files. Your notes, history and photos stay exactly as they are.</p>`
     + (UPD.previous ? `<p style="margin:8px 0 0"><button class="btn small" data-upd="back">${updOlder() ? "Go back" : "Change"} to version ${esc(UPD.previous)}…</button> <span class="hint">${updOlder() ? "If something in this version isn't right for you." : "The version you went back from."}</span></p>` : "")
     // (audit of 8.47, item 58) an update can't replace the Python a copy came with
-    + (UPD.old_python ? `<p class="hint" id="updPython">This copy came with an older Python (${esc(UPD.old_python)}), which updates don't replace. It still works. For the newest, download the tracker again, close this one, and move its data folder into the new copy.</p>` : "");
+    + (UPD.old_python ? `<p class="hint" id="updPython">This copy runs on Python ${esc(UPD.old_python)}, older than new downloads come with, and updates don't replace it. It still works. For the newest, download the tracker again, close this one, and move its data folder into the new copy.</p>` : "");
 }
 /* Whether the version kept beside this one is an earlier one (it's the later one once you've gone back). */
 const updOlder = () => { const [a, b] = [UPD.previous, UPD.version].map(v => String(v).split(".").map(Number)); return a[0] !== b[0] ? a[0] < b[0] : (a[1] || 0) < (b[1] || 0); };

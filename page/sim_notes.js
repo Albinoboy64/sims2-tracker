@@ -4,7 +4,7 @@ function notesHtml(subject, who, famId) {
   const anyPics = (data.pictures || []).length;
   return `<div class="note-new"><label class="sr" for="noteText">New note</label>`
     + `<textarea id="noteText" maxlength="20000" placeholder="Write a note about ${esc(who)}… stories, birthdays, plans, anything you like"></textarea>`
-    + `<div class="row"><span class="hint" style="margin:0">Tip: press Ctrl + Enter to add it.</span><span class="spacer"></span>`
+    + `<div class="row"><span class="hint" style="margin:0">Tip: press Ctrl+Enter to add it.</span><span class="spacer"></span>`
     + (anyPics ? `<button class="btn" id="notePicsBtn" title="Add photos from Storytelling mode and family albums">Add photos</button>` : "")
     + `<button class="btn primary" id="noteAdd">Add note</button></div><div id="notePicker"></div><div class="pics" id="notePicked" style="margin-top:8px"></div></div>`
     + (list.length ? `<ul class="notes">${list.map(noteItem).join("")}</ul>`
@@ -358,7 +358,7 @@ function describe(c) {
   if (c.field === "career" || c.field === "ltw") c = {...c, old: customName(c.old), new: customName(c.new)};
   switch (c.field) {
     case "past": case "memory": return pastText(c);
-    case "picture": return `${c.new ? esc(c.new) : "A picture"}<br><img class="feed-pic" src="/api/pic/${encodeURIComponent(current)}/${encodeURIComponent(c.old)}?thumb=1" alt="${esc(c.new || "A picture from the album")}" loading="lazy" data-pic="${esc(c.old)}" role="button" tabindex="0">`;
+    case "picture": return `${c.new ? esc(c.new) : "A photo"}<br><img class="feed-pic" src="/api/pic/${encodeURIComponent(current)}/${encodeURIComponent(c.old)}?thumb=1" alt="${esc(c.new || "A photo from the Album")}" loading="lazy" data-pic="${esc(c.old)}" role="button" tabindex="0">`;
     case "new": return c.baby ? "New baby" : "Appeared in your save";
     case "gone": return c.new ? "Left the save (moved away, deleted or merged)" : "Came back to the save";
     case "dead": return c.new === "Yes" ? diedWords(simsByGuid().get(c.subject)) : "Came back to life";
@@ -368,7 +368,7 @@ function describe(c) {
         return `Left the lot without saving${after ? ` after ${esc(after)}` : ""} <span class="hint">(seen in the game)</span>`;
       }
       if (c.old === "shrink") return `Sim Shrink visit${c.new ? ` at ${esc(c.new)}` : ""} <span class="hint">(seen in the game)</span>`;
-      if (c.old === "aspiration") return `Re-Nu-You? ${esc(c.new)} <span class="hint">(aspiration changed in the game)</span>`;
+      if (c.old === "aspiration") return `Aspiration changed: ${esc(c.new)} <span class="hint">(perhaps with Re-Nu-You)</span>`;
       if (c.old === "aspiration_free") return `Aspiration changed: ${esc(c.new)} <span class="hint">(University's free sophomore change)</span>`;
       return `${esc(c.old)}${c.new ? ": " + esc(c.new) : ""} <span class="hint">(seen in the game)</span>`;
     case "sophomore": return "Sophomore year: University's free aspiration change";
@@ -378,7 +378,7 @@ function describe(c) {
     case "crush": return c.new ? `Has a crush on ${esc(c.new)}` : `Got over their crush on ${esc(c.old)}`;
     case "love": return c.new ? `Fell in love with ${esc(c.new)}` : `No longer in love with ${esc(c.old)}`;
     case "enemy": return c.new ? `Became enemies with ${esc(c.new)}` : `Made peace with ${esc(c.old)}`;
-    case "heir": return c.new ? "👑 Marked as heir" : "No longer marked as heir";
+    case "heir": return c.new ? "👑 Marked as heir" : "No longer the heir";
     case "rotation_order": return c.new === "automatic order" ? "Rotation back to the automatic order" : "Rotation order changed";
     case "note_added": return `Note added: “${esc(c.new)}”`;
     case "note_edited": return `Note edited: “${esc(c.new)}”`;
@@ -756,7 +756,7 @@ async function renderHealthPanel() {
     <p class="hint">It looks for the usual signs of a damaged neighbourhood: missing or duplicate Sims, broken family trees and
     leftovers from Sims removed with outside tools. It only reads your files. EA's own neighbourhoods come with a few leftovers,
     so they're compared with the game's original copy and marked <i>came with the game</i>.</p>
-    <p class="hint">Before fixing anything yourself, close the game and back up. If a save goes wrong, Versions &amp; backups can put a backup back.</p></details>`;
+    <p class="hint">Before fixing anything yourself, close the game and back up. If a save goes wrong, you can go back to a backup in Versions &amp; backups.</p></details>`;
   $("#dBody").innerHTML = html;
   panel.healthOf = hood;
   if (bk?.busy) {   // a backup still running after a redraw: its bar again, and no second Back up now (review of 8617a8e)
@@ -872,7 +872,7 @@ function gmModsFolderHtml(gm) {
    also says 1.0, so the number alone misled; checking the file against the latest release's settles it). */
 function gmVersionHtml(n) {
   if (n.file_check === "latest") return `Installed: version <b>${esc(n.installed)}</b>, the latest release.`;
-  if (n.file_check === "different") return `<b>Installed: an older or different build.</b> ${n.installed ? `Its file says ${esc(n.installed)}, but it` : "It"} isn't the latest release's file.`;
+  if (n.file_check === "different") return `<b>Installed, but not the latest release.</b> ${n.installed ? `Its file says ${esc(n.installed)}, but it` : "It"} isn't the latest release's file.`;
   if (!n.installed) return "Installed (the tracker can't tell which version).";
   if (n.version_from === "tracker") return `Installed: version <b>${esc(n.installed)}</b> (installed by the tracker).`;
   return `Installed: its file says version <b>${esc(n.installed)}</b>. Check for the latest version to be sure it's that release.`;
@@ -894,7 +894,7 @@ function gmStatusHtml(gm) {
   const n = gm.note || {}, br = gm.bridge || {};
   const ext = !gm.extender ? "TS2 Extender: not installed"
     : n.file_check === "latest" ? `TS2 Extender ${esc(n.installed)} (latest)`
-    : n.file_check === "different" ? "TS2 Extender: an older or different build"
+    : n.file_check === "different" ? "TS2 Extender: not the latest release"
     : n.installed ? `TS2 Extender: its file says ${esc(n.installed)}` : "TS2 Extender: version unknown";
   const live = !gm.extender ? "" : !br.installed ? " · Live link off"
     : br.silent ? " · Live link didn't start last time"
@@ -931,13 +931,13 @@ function gmManageHtml(gm, setupShown) {   // setupShown: Live's set-up card abov
   } else if (setupShown) {   // (8.37, item 8) Live's set-up card above has the Install button
     h += `<p>${gm.rpc ? "You're using Sims2RPC, which the Live link can't use." : "Not installed."}</p>`;
   } else {
-    h += `<p>${gm.rpc ? "You're using Sims2RPC. Its author now recommends TS2 Extender, which works without a launcher." : "Not installed."}${gm.warn ? ` ${gmTried(gm.warn) ? "It stopped this copy of the game starting once" : "It hasn't been tried with this copy of the game"}: the tracker tells you more before it changes anything.` : ""} ${b("doit", gm.rpc ? "Switch to TS2 Extender…" : "Install it for me…")} ${b("what", "What it fixes")}</p>`;
+    h += `<p>${gm.rpc ? "You're using Sims2RPC. Its author now recommends TS2 Extender, which works without a launcher." : "Not installed."}${gm.warn ? ` ${gmTried(gm.warn) ? "It stopped this copy of the game starting once" : "It hasn't been tried with this copy of the game"}: the tracker tells you more before it changes anything.` : ""} ${b("doit", gm.rpc ? "Use TS2 Extender instead…" : "Install it for me…")} ${b("what", "What it fixes")}</p>`;
   }
   const undo = (gm.backups || []).filter(x => !x.undone);
   if (undo.length) h += `<p>${undo.map(x => b("undo", `Undo the install of ${esc(x.version || "TS2 Extender")} (${esc(when(gmTime(x.name)))})…`, ` data-backup="${esc(x.name)}"`)).join(" ")}</p>`;
   // (8.37, item 8) the Legacy Collection Fixer's advice is in the Downloads check's Game mods; only putting TS2
   // Extender right after it stays here, with the rest of TS2 Extender's changes
-  if (gm.fixer && n.kind === "fixer") h += `<p>The Legacy Collection Fixer put in its own, older TS2 Extender${(n.loaders || []).length > 1 ? `, and your game now has two loaders (${n.loaders.map(esc).join(" and ")}), so TS2 Extender may load twice` : ""}. ${b("doit", "Put TS2 Extender right…")}</p>`;
+  if (gm.fixer && n.kind === "fixer") h += `<p>The Legacy Collection Fixer put in its own, older TS2 Extender${(n.loaders || []).length > 1 ? `, and your game now has two files that start mods (${n.loaders.map(esc).join(" and ")}), so TS2 Extender may start twice` : ""}. ${b("doit", "Fix TS2 Extender…")}</p>`;
   return h;
 }
 /* Recommended fixes for this copy's edition: links only (the tracker installs none of them but TS2 Extender). */

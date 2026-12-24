@@ -520,7 +520,7 @@
         room9(L, 0, 4, 4, 9, 9); L.roofs = [[4, 4, 9, 9, "gable", 0]]; L.things = [{key: "Base/00000001/40", kind: "thing", x: 5, y: 5, dir: 4, level: 0}, {key: "Base/00000001/50", kind: "thing", x: 7, y: 7, dir: 4, level: 0}];
         q('#studioLots [data-lm-size="40x40"]').click(); await until(() => L.things.length === 1, "the sofa left off");
         eq([L.w, L.roofs[0].slice(0, 4), L.things[0].x, L.things[0].y, L.up[0].tiles.has("9,14"), asked.length], [40, [9, 14, 14, 19], 10, 15, true, 0], "all of it moved together, nothing asked");
-        ok(/1 door, window or thing isn't offered for this size of lot/.test(q("#lmPlanNote").textContent), q("#lmPlanNote").textContent);
+        ok(/1 door, window or thing can't go on a lot of this size, so it was left off/.test(q("#lmPlanNote").textContent), q("#lmPlanNote").textContent);
         eq(qa("#studioLots [data-lm-size].on").map(b => b.getAttribute("aria-pressed")), ["true"], "one size lit, the one it is");
         q("#lmUndoStep").click(); eq([L.w, L.roofs[0].slice(0, 4), L.things.length], [30, [4, 4, 9, 9], 2], "Undo puts the size, the plan and the sofa back");
         L.worth = {move_in: 1, land: 1, things: 0}; q("#lmHome").click(); await until(() => q('[data-lm-start="empty"]'), "the start");

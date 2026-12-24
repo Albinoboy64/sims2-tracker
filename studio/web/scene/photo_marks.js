@@ -1172,7 +1172,7 @@
         key = (got.items || []).find(x => x.name === "uuface_eye_" + sp.eye)?.key || (got.items || [])[0]?.key || null;
       } catch (er) { g.msg = `<p class="hint sc-err" role="alert">${esc(couldnt("start the eye colour", er))}</p>`; }
       g.busy = false;
-      if (!key) { if (!g.msg) g.msg = `<p class="hint sc-err" role="alert">Couldn't start the eye colour: the game's eye colours weren't found. Check the game's folder in Settings.</p>`; redraw(); return true; }
+      if (!key) { if (!g.msg) g.msg = `<p class="hint sc-err" role="alert">Couldn't start the eye colour: the game's eye colours weren't found. Check Settings → Game folders &amp; packs.</p>`; redraw(); return true; }
       g.msg = ""; redraw();
       maker({kind: "eyes", key, colour: ph.codes.eye.toLowerCase(), label: `${sp.name}'s eyes`}, got => {
         if (!got?.family || ph.spec !== sp) return;
@@ -1193,7 +1193,7 @@
         key = (its.find(x => x.name === `uuface_brow${sp.brow}_${sp.hair}`) || its[0])?.key || null;
       } catch (er) { g.msg = `<p class="hint sc-err" role="alert">${esc(couldnt("start the brows", er))}</p>`; }
       g.busy = false;
-      if (!key) { if (!g.msg) g.msg = `<p class="hint sc-err" role="alert">Couldn't start the brows: the game's brows weren't found. Check the game's folder in Settings.</p>`; redraw(); return true; }
+      if (!key) { if (!g.msg) g.msg = `<p class="hint sc-err" role="alert">Couldn't start the brows: the game's brows weren't found. Check Settings → Game folders &amp; packs.</p>`; redraw(); return true; }
       g.msg = ""; redraw();
       maker({kind: "makeup", key, colour: "#" + rgb.map(v => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, "0")).join(""), label: `${sp.name}'s brows`}, got => {
         if (!got?.family || ph.spec !== sp) return;

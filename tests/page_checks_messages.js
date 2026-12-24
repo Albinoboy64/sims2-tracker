@@ -11,8 +11,8 @@ window.messageChecks = async ({check, ok, eq, until, q, closeAll}) => {
       window.fetch = async () => new Response(typeof body === "string" ? body : JSON.stringify(body), {status, statusText: "Internal Server Error"});
       try { await api("/api/x"); } catch (e) { return say(e); } finally { window.fetch = was; }
     };
-    eq(await from(404, {error: "not found"}), "Couldn't save it: it isn't there any more. Try again.");
-    eq(await from(403, {error: "forbidden"}), "Couldn't save it: the tracker doesn't know this window. Close it and open the tracker again. Try again.");
+    eq(await from(404, {error: "not found"}), "Couldn't save it: it isn't there any more.");
+    eq(await from(403, {error: "forbidden"}), "Couldn't save it: this window is out of date. Close it and open the tracker again.");
     eq(await from(500, "oops"), "Couldn't save it: the tracker hit a problem. Try again.");
     eq(await from(400, {error: "Couldn't save it: the file is damaged.", final: true}), "Couldn't save it: the file is damaged.");
     eq(couldnt("save it", "it's locked", "Unlock it first."), "Couldn't save it: it's locked. Unlock it first.");

@@ -397,8 +397,8 @@ class Installer:
         already = bundled_loader and bundled_loader.lower() in have and not any(c.get("loader") for c in changes)
         if foreign and already:   # TS2 Extender's own loader is there already, beside another one (the Legacy Collection Fixer adds winmm.dll)
             questions.append({"id": "loader", "existing": foreign, "bundled": bundled_loader,
-                              "text": f"Your game has two loaders: TS2 Extender's {have[bundled_loader.lower()]} and {', '.join(foreign)}, "
-                                      f"so TS2 Extender may load twice. Set {', '.join(foreign)} aside (it's kept in the backup, and Undo puts it back), or keep both?",
+                              "text": f"Your game has two files that start mods: TS2 Extender's {have[bundled_loader.lower()]} and {', '.join(foreign)}, "
+                                      f"so TS2 Extender may start twice. Set {', '.join(foreign)} aside (it's kept in the backup, and Undo puts it back), or keep both?",
                               "options": {"replace": "Set it aside", "keep": "Keep both"}, "default": "replace"})
         elif foreign and bundled_loader:
             questions.append({"id": "loader", "existing": foreign, "bundled": bundled_loader,

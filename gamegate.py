@@ -143,13 +143,13 @@ def written_problems(facts, full_colour=False):
     """Why a package the tracker writes or rewrites breaks r9's rules, in plain words ([] when it doesn't)."""
     out = []
     if facts["over"]:
-        out.append("a compressed part unpacks to 16 MB or more, which the game refuses")
+        out.append("a part of it is 16 MB or more unpacked, which the game refuses")
     if facts["unread"]:
         out.append("a texture in it couldn't be read")
     for t in facts["textures"]:
         name = t["name"].rsplit("!", 1)[-1] or "a texture"
         if not (_pow2(t["w"]) and _pow2(t["h"])):
-            out.append(f"the texture {name} is {t['w']} by {t['h']}, and its sides must be powers of two")
+            out.append(f"the texture {name} is {t['w']} by {t['h']}, and the game needs sides such as 256, 512 or 1,024")
             continue
         full = max(t["w"], t["h"]).bit_length()
         if t["levels"] != full:
@@ -275,7 +275,7 @@ def check(route, facts_list, peak=None, reduction=None, written=False, full_colo
             problems += [f"{name}: {p}" for p in written_problems(f, full_colour)]
             continue
         if f["over"]:
-            problems.append(f"{name} has a compressed part that unpacks to 16 MB or more, which the game refuses: "
+            problems.append(f"{name} has a part that is 16 MB or more unpacked, which the game refuses: "
                             "whatever uses it shows blank or pink")
         odd = [t for t in f["textures"] if t["w"] * t["h"] > SMALL and (not shrinkable(t) or max(t["w"], t["h"]) >= 2048)]
         if odd:

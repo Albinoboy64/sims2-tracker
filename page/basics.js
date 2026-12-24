@@ -92,8 +92,8 @@ const memoFor = name => {
 };
 /* (8.35) The tracker's short refusals in words for the player; the tracker's own words stay in e.raw. */
 const BARE = {"not found": "it isn't there any more", "no such Sim": "that Sim isn't in this neighbourhood any more", "no picture": "there's no picture of it",
-  "forbidden": "the tracker doesn't know this window. Close it and open the tracker again", "unavailable": "the tracker is still starting",
-  "unknown action": "the tracker couldn't use that"};   // (122)
+  "forbidden": "this window is out of date. Close it and open the tracker again", "unavailable": "the tracker is still starting",
+  "unknown action": "the tracker didn't recognise that request"};   // (122)
 const apiWords = (status, msg) => BARE[msg] ? BARE[msg] : status === 404 && msg === "no such neighbourhood" ? "this neighbourhood isn't in the tracker any more"
   : status === 413 ? "it's too big to send"
   : status === 400 && /^bad [a-z ]+$/.test(msg || "") ? "the tracker couldn't use that (the details are in its log)" : msg;
@@ -135,8 +135,9 @@ function errWhy(e, what = "") {
    reason that already asks to try again doesn't get a second "Try again". `next` is what to do instead, where trying
    again can't help (121); an answer the server marks final (its reason won't change) gets none. */
 const CLOSE_FIRST = "Close The Sims 2 first";   // (D13: one wording for a job that waits for the game to close)
+const NO_RETRY = new Set(["not found", "no such Sim", "no picture", "forbidden", "unknown action"]);   // (BARE's, where asking again can't help)
 const couldnt = (what, e, next = "Try again.") => {
-  const why = errWhy(e, what), again = !next || e?.body?.final || /\btry again\b/i.test(why) ? "" : " " + next;
+  const why = errWhy(e, what), again = !next || e?.body?.final || (next === "Try again." && NO_RETRY.has(e?.raw)) || /\btry again\b/i.test(why) ? "" : " " + next;
   const end = /[?!]$/.test(why) ? "" : ".";   // a reason that ends in a question keeps its own mark ("Is it still open? Try again.")
   if (/^couldn.t /i.test(why)) return `C${why.slice(1)}${end}${again}`;
   return `Couldn't ${what}${why ? ": " + why : ""}${end}${again}`;

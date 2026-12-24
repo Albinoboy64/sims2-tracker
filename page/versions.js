@@ -256,7 +256,7 @@ function verHowHtml(h) {
   return `<details class="ver-how-box"${first ? " open" : ""}><summary>Backups, versions, attached areas and fresh starts: what's the difference?</summary><dl class="ver-how">
     <dt>Backup</dt><dd>A copy to go back to. You can't play it directly: you <b>restore</b> it to go back in time, or make a new version from it.</dd>
     <dt>Version</dt><dd>A whole, separate copy of ${nm}, with its own Sims, notes, history and backups. Your game holds one version at a time; the others wait here until you swap one in.</dd>
-    <dt>Attached area</dt><dd>A University, Downtown, shopping district or holiday spot you attached to ${nm} in the game. It's part of ${nm}, not a copy: backups and versions always include it.</dd>
+    <dt>Attached area</dt><dd>A University, Downtown, shopping district or holiday destination you attached to ${nm} in the game. It's part of ${nm}, not a copy: backups and versions always include it.</dd>
     <dt>Fresh Maxis start</dt><dd>A brand-new copy of ${nm}, as it came with the game. The version you're playing is stored as a version first.</dd>
     <dt>Nothing is lost</dt><dd>Making a backup or a version never changes or deletes anything. A version is only deleted if you choose Delete and type its name.</dd></dl></details>`;
 }
@@ -276,7 +276,7 @@ function spaceHtml(sp) {
     ["", "Custom content set aside", sp.aside, "Empty it in the Downloads check"],
     ["", "Custom content archive and backups", sp.archive, "Delete them in the Downloads check"],
     ["", "Game mods", sp.mods, "TS2 Extender's downloads, and what it replaced"],
-    ["", "The tracker window's browser files", sp.window, ""],
+    ["", "Files the tracker's window keeps", sp.window, ""],
     ["", "Indexes of your game", sp.working, "Made again when they're needed"],
     ["", "Logs", sp.logs, ""], ["", "Everything else", sp.other, ""],
     ["", "The tracker itself", sp.program, ""],
@@ -696,7 +696,7 @@ async function renderChangesPanel() {
   if (r.game) html += `<div class="banner" role="status">⚠ <div>The game is open. Close it before undoing anything.</div></div>`;
   if (open.length) {
     const first = Math.min(...open.map(([c]) => c.at));
-    html += `<section class="chg-set"><div class="chg-set-head"><b>Downloads: open change set, started ${esc(when(first))}</b>`
+    html += `<section class="chg-set"><div class="chg-set-head"><b>Downloads: changes not confirmed yet, started ${esc(when(first))}</b>`
       + `<span class="chg-do"><button class="btn small" type="button" data-chg-cc>Everything works</button> <button class="btn small" type="button" data-chg-setundo>Undo all ${open.length}</button></span></div>`
       + `<ul class="chg-list">${open.map(([c, i]) => chgRow(c, i)).join("")}</ul></section>`;
   }
@@ -734,7 +734,7 @@ $("#drawer").addEventListener("click", async e => {
   const c = panel.changes?.[+btn.dataset.chgUndo], u = c?.undo;
   if (!u) return;
   if (u.kind !== "extender" && !await ask({title: "Undo this change?", ok: "Undo", html: `<p>${u.kind === "livelink" ? "The tracker takes the Live link out of the game again."
-    : `The tracker takes this out of the game again, and keeps a copy: ${esc(c.what)}.`} The game must be closed.</p>`})) return;   // (plan 278f: it said "puts back" of things it takes out)
+    : `<b>${esc(c.what)}.</b> The tracker takes it out of the game again and keeps a copy.`} The game must be closed.</p>`})) return;   // (plan 278f: it said "puts back" of things it takes out)
   btn.disabled = true;
   try {
     if (u.kind === "livelink") {

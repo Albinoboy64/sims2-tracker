@@ -1248,7 +1248,7 @@
       ok(["+pic", "+lotpic", "+room"].every(v => btns.includes(v)), "your own, a lot's picture and a room as buttons under it: " + btns.join(" "));
       const lotsGot = (await api(`/api/studio/lots.json?hood=${encodeURIComponent(StudioScene.state.scene.hood)}`)).lots || [];
       eq(vals.filter(v => /^lot:/.test(v)).length, lotsGot.length, "every lot of the neighbourhood listed");
-      ok(btns.includes("+lots"), "A lot, choosing where and turn… always offered");
+      ok(btns.includes("+lots"), "A lot, choosing where and which way round… always offered");
       // (Phase 5, P13) a photo from the Album, beside your own picture, kept as a picture of the scene's own
       eq(btns[btns.indexOf("+pic") + 1], "+album", "A photo from the Album… beside Your own picture…");
       eq(q("#scRight [data-sc-setting='+album']").textContent, "A photo from the Album…", "its words");
@@ -3550,7 +3550,7 @@
         eq(pt.querySelector("span").textContent, "“My lot” is in the lot bin", "the lot named, not its file");
         // (audit of 8.47, item 51) what to do in the game stays on the first screen until it's closed
         const nx = await until(() => q("#lmNext"), "what to do next in the game");
-        ok(/pick “My lot” from the lot bin and place it/.test(nx.textContent), "the steps: " + nx.textContent);
+        ok(/pick “My lot” and place it/.test(nx.textContent), "the steps: " + nx.textContent);
         q("#lmNextDone").click();
         ok(!q("#lmNext") && q("#studioLots [data-lm-start]"), "Done takes the steps away");
         q("#lmClose").click();

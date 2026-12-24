@@ -341,8 +341,8 @@ def data_copy_finding(when):
     """Health check: the tracker's last daily copy of its own data failed SQLite's check (I-DB1)."""
     return {"level": "warn", "title": "A daily data copy failed its check",
             "count": 1, "when": when,
-            "detail": "The newest daily data copy of the tracker's data (tracker.db) didn't pass SQLite's own check, so it "
-                      "was kept aside as a damaged copy and the older copies were left in place.",
+            "detail": "The newest daily copy of the tracker's data turned out to be damaged, so it "
+                      "was set aside and the older copies were left in place.",
             "advice": "Your saves aren't affected. If this shows again tomorrow, the tracker's data itself may be "
                       "damaged: in Settings, put back one of the older daily data copies.",
             "names": []}

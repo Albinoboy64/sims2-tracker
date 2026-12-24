@@ -70,6 +70,6 @@
     const have = new Set(L.offer.map(o => o.key)), n = L.things.length;
     L.things = L.things.filter(t => have.has(t.key));
     if (L.things.length === n) return;
-    L.note = `${plural(n - L.things.length, "door, window or thing isn't", "doors, windows and things aren't")} offered for this size of lot, so they were left off. Undo goes back to the size before.`;
+    L.note = `${plural(n - L.things.length, "door, window or thing", "doors, windows and things")} can't go on a lot of this size, so ${n - L.things.length === 1 ? "it was" : "they were"} left off. Undo goes back to the size before.`;
     draw(); preview(); keepSoon();
   }

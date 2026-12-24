@@ -104,7 +104,7 @@
   }
   // (audit of 8.47, item 51) what to do in the game with the lot just put in the bin: stays until it's closed
   const nextCard = () => !L.binned ? "" : `<section class="card lm-next" id="lmNext" role="status"><b>“${esc(L.binned)}” is in the lot bin. Next, in the game:</b>`
-    + `<ol class="lm-steps"><li>Start the game and open the neighbourhood.</li><li>In the neighbourhood view, open Lots and Houses, pick “${esc(L.binned)}” from the lot bin and place it.</li></ol>`
+    + `<ol class="lm-steps"><li>Start the game and open the neighbourhood.</li><li>In the neighbourhood view, open Lots and Houses, pick “${esc(L.binned)}” and place it.</li></ol>`
     + `<button type="button" class="btn small" id="lmNextDone">Done</button></section>`;
   // (Phase 6 extra) Lot check: missing custom content, busy lots and crashes on each of this neighbourhood's lots
   function healthList() {
@@ -391,7 +391,7 @@
       + (adriftText() ? `<dt>Upstairs</dt><dd id="lmAdrift" class="sc-err">${esc(adriftText().replace(/^./, c => c.toUpperCase()))}</dd>` : "")
       + `<dt title="From the game's own houses; a warning, never a refusal">Room checks</dt><dd id="lmRoomChecks">${checksText()}</dd>`
       + `<dt>Game memory</dt><dd id="lmMem">${esc(memText())}</dd></dl>`
-      + `<h4>In Studio</h4><p><button type="button" class="btn small" id="lmScene" title="Open Scene with this lot as the set"${L.w && anyBuilt() ? "" : " disabled"}>Use in a scene</button></p>`
+      + `<h4>In Studio</h4><p><button type="button" class="btn small" id="lmScene" title="Open Scene on this lot"${L.w && anyBuilt() ? "" : " disabled"}>Use in a scene</button></p>`
       + `<h4>The lot bin's picture</h4>${L.picture ? `<img class="lm-pic" id="lmPic" src="${L.picture}" alt="The picture the lot bin shows for this lot" width="150" height="150">` : say(L.w ? "Drawing the picture…" : "Choose a size to see it.")}`
       + `<h4>Before it goes in</h4>`
       + say("Checked twice, listed in Tracker's changes, and Undo takes it out of the lot bin. The game must be closed.")
@@ -422,7 +422,7 @@
     if (FAM.done) {
       const d = FAM.done, lot = `“${esc(d.name)}”`;
       return `<p class="hint" role="status">In the game: ${lot} in the lot bin and ${plural(d.sims.length, "Sim", "Sims")} saved for the Sim Bin.${(d.off || []).map(x => ` ${esc(x.name)} went without their ${x.off.map(k => ({style: "own hairstyle", blush: "blush", acc: "glasses and jewellery"})[k] || k).join(", ")}.`).join("")}</p>`
-        + `<ol class="lm-steps"><li>In the neighbourhood view, open Lots and Houses, pick ${lot} from the lot bin and place it.</li>`
+        + `<ol class="lm-steps"><li>In the neighbourhood view, open Lots and Houses, pick ${lot} and place it.</li>`
         + `<li>Open Create-a-Family. For each Sim, add a Sim of their age and sex, press the Sim Bin button and pick them: a star marks them.</li>`
         + `<li>Save the family, then pick them in the Family Bin and click ${lot} to move them in.</li></ol>`
         + (FAM.err ? errP(FAM.err) : "")
@@ -679,7 +679,7 @@
       + `${L.step === x.key ? ' aria-current="step"' : ""}${x.later ? " disabled" : ""} title="${esc(x.hint)}">${i + 1}. ${x.label}</button></li>`).join("")}</ol>`;
   }
   const STOREY_NAMES = [["Ground floor", "Build on the ground floor"], ["Upstairs", "Build the storey above, over the ground floor's rooms"],
-                        ["Second storey up", "Build over the rooms upstairs"], ["Third storey up", "Build over the second storey"]];
+                        ["Second storey up", "Build over the rooms upstairs"], ["Third storey up", "Build over the second storey up"]];
   const inUse = i => L.up[i].segs.size > 0 || L.up[i].tiles.size > 0;
   const storeyShown = i => i < 2 || inUse(i - 1) || inUse(i) || L.level === i;   // (the higher ones once there's a storey for them to stand on)
   function goStorey(i) { L.level = i; L.sup = null; }
@@ -1889,7 +1889,7 @@
         const first = L.sizes.find(s => s.kind === L.kind && s.width === 30 && s.depth === 30) || L.sizes.find(s => s.kind === L.kind);
         L.step = pick ? "scale" : "";
         if (first) { choose(first.width, first.depth); if (pick) $l("#lmGuideFile")?.click(); if (ds.lmStart === "photos") { $l("#lmRoomOpen")?.scrollIntoView({block: "center"}); $l("#lmRoomOpen")?.focus(); } return; }
-        L.err = "Couldn't start: the empty lots that come with the game weren't found. Check the game's folder in Settings."; return draw();
+        L.err = "Couldn't start: the empty lots that come with the game weren't found. Check Settings → Game folders & packs."; return draw();
       }
       if (ds.lmSize) { const [w, d] = ds.lmSize.split("x").map(Number); return choose(w, d); }
       if (ds.lmPlan) return carryOn(ds.lmPlan);

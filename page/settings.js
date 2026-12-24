@@ -49,7 +49,7 @@ async function renderGraves(dead) {
       }).join("")).join("") : `<p class="hint">${q ? "Nobody matches that search." : graveLegacy ? "Nobody in the legacy family has died." : ""}</p>`;
   };
   if (!dead.length) { body.innerHTML = `<div class="empty"><h2>No graves yet</h2>Sims who die in ${esc(data.name)} are listed here with their family, so you always know who they were.</div>`; return; }
-  body.innerHTML = `<div class="search" style="margin-bottom:8px"><label class="sr" for="graveQ">Search the graveyard</label><input type="search" id="graveQ" placeholder="Search by name or household…" value="${esc(graveQ)}"></div>`
+  body.innerHTML = `<div class="search" style="margin-bottom:8px"><label class="sr" for="graveQ">Search the Graveyard</label><input type="search" id="graveQ" placeholder="Search by name or household…" value="${esc(graveQ)}"></div>`
     + (founder ? `<label class="switch" style="margin-bottom:8px"><input type="checkbox" id="graveLegacy"${graveLegacy ? " checked" : ""}> This legacy only <small class="hint">(the ${esc(founder.last || fullName(founder))} family)</small></label>` : "")
     + `<p class="hint" style="margin-top:0">${dead.length} Sim${dead.length === 1 ? "" : "s"} who have died, grouped by family name, newest first. Select a name for their full story and family tree.</p><div id="graveList"></div>`
     + `<p class="hint">Where a grave or urn sits isn't stored in a way the tracker can read yet, so jot it in a Sim's Notes if you like.</p>`;
@@ -233,7 +233,7 @@ async function renderSettingsPanel() {
         <button class="btn small" data-inst-hide="${i.id}" title="Hide this folder from the tracker. Nothing is deleted.">Hide…</button></div></div>`).join("")
     + (hidden.length ? `<details style="margin:4px 0 12px"><summary class="hint" style="cursor:pointer">${hidden.length} hidden folder${hidden.length > 1 ? "s" : ""}</summary>`
         + hidden.map(i => `<div class="loc-row off"><b>${esc(i.label)}</b><div class="path">${esc(i.path)}</div><button class="btn small" data-inst-unhide="${i.id}">Show again</button></div>`).join("") + `</details>` : "")
-    + `<div class="btns" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act2="add-loc">Add a Sims 2 folder…</button>
+    + `<div class="btns" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act2="add-loc">Add a game folder…</button>
        <button class="btn" data-act2="rescan" ${deep.running ? "disabled" : ""}>${deep.running ? "Searching this PC…" : "Search this PC again"}</button></div>${deep.running ? progHtml(null, "Searching this PC's drives for Sims 2 saves (a minute or two)") : ""}
        <p class="hint">${deep.last ? "Last full search: " + when(deep.last) + ". " : ""}The tracker searches your drives about once a week, reading folder names only.</p>`;
   const copies = ver ? `<label class="pref stack"><span>Daily data copies</span><select id="dataCopies">${[["auto", "3 days, then weekly for a month (best)"], [3, "The last 3 days"], [7, "The last 7 days"], [14, "The last 14 days"]].map(([v, t]) => `<option value="${v}" ${String(v) === String(ver.data_copies || "auto") ? "selected" : ""}>${t}</option>`).join("")}</select></label>
@@ -246,7 +246,7 @@ async function renderSettingsPanel() {
     + sec("setRemind", "Reminders")
     + `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="pacifierChk" ${store.get("pacifierOff", false) ? "" : "checked"}> Remind me to roll the pacifier when the game opens</label>
     <p class="hint" style="margin:2px 0 0 26px">Only when someone is expecting or a couple lives together, so a new baby gets their own looks instead of copying an older sibling.</p>`
-    + (st.portable ? `<h3 class="sec" id="setShortcuts">Shortcuts</h3><p style="margin:0 0 8px">Start the tracker from your desktop or the Start menu.</p>
+    + (st.portable ? `<h3 class="sec" id="setShortcuts">Desktop and Start menu</h3><p style="margin:0 0 8px">Start the tracker from your desktop or the Start menu.</p>
     <button class="btn" data-act2="shortcuts">Add desktop and Start menu shortcuts</button>` : ""))
     + page("upd", sec("setUpd", "Updates") + `<div id="updBox">${loadingHtml("Checking")}</div>`)
     + page("live", sec("setLive", "TS2 Extender and the Live link")
@@ -299,7 +299,7 @@ async function renderCopiesBox(r) {
   box.innerHTML = (r.games.length ? r.games.map(row).join("") : `<p class="hint" style="margin-top:0">The tracker hasn't found The Sims 2 installed on this PC.</p>`)
     + (r.locations?.length ? `<p style="margin:10px 0 4px">More than one copy could play these save folders. Pick the one you play, so mods, the Live link and the Save check use the right game.</p>` + r.locations.map(pick).join("") : "")
     + `<div class="btns" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" type="button" data-copy-add>Add a copy of the game…</button></div>`
-    + `<p class="hint">For a copy the tracker didn't find by itself: pick the folder The Sims 2 is installed in (it needs the base game and a Sims2 program). The tracker only reads it.</p>`;
+    + `<p class="hint">For a copy the tracker didn't find by itself: pick the folder The Sims 2 is installed in (with the base game and the game's own program in it). The tracker only reads it.</p>`;
 }
 document.addEventListener("click", async e => {
   const add = e.target.closest?.("[data-copy-add]"), rm = e.target.closest?.("[data-copy-remove]");
@@ -390,7 +390,7 @@ async function renderPhoneBox(r) {
           + (r.links.length > 1 ? `<p class="hint" style="margin-top:2px">This PC has more than one network address; the first usually works. If it doesn't, try another one's QR code.</p>` : "")
           + `<p class="hint">Keep this address to yourself: anyone with it on your home network can see your neighbourhoods. <button class="btn link small" data-phone-key>Make a new address</button> stops the old one working.</p>`
           + (r.home ? `<p class="hint">It answers only on ${phoneNet(r.home)}, and waits while this PC is on any other network.</p>` : "")
-          + `<p class="hint">If the phone can't open it, Windows Firewall may be asking on this PC whether to allow Python: choose <b>${r.public ? "Public networks" : "Private networks"}</b>${r.public ? ", as Windows marks this network as public" : ""}. The tracker must be running on the PC.</p>`
+          + `<p class="hint">If the phone can't open it, Windows Firewall may be asking on this PC whether to allow the tracker, which it calls Python: choose <b>${r.public ? "Public networks" : "Private networks"}</b>${r.public ? ", as Windows marks this network as public" : ""}. The tracker must be running on the PC.</p>`
         : `<p class="hint">This PC doesn't seem to be on a home network right now (no Wi-Fi or network cable), so the phone has no way to reach it.</p>`)
       : `<p class="hint">Off. When it's on, it only answers phones and tablets on the home network you choose, never the internet, and only with a secret address.</p>`)
     + (r.error ? `<p class="hint" style="color:var(--danger)">${esc(/^(Couldn.t|The phone view)/.test(r.error) ? r.error : couldnt("start the phone view", r.error))}</p>` : "");

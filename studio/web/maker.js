@@ -334,7 +334,7 @@
       + (M.items === null ? progHtml(null, "Reading the game's list") : list.length
         ? `<ul class="mk-items">${cards(list).map(itemCard).join("")}</ul>`
           + (M.total > list.length && M.from !== "scene" ? say(`Showing ${list.length} of ${M.total}. Type to find others.`) : "")
-        : say(M.from === "downloads" ? "Nothing from Downloads matches." : M.from === "scene" ? (M.kind === "hairstyles" ? "No photo Sim has their photo's hair outline kept yet. In Scene, open a photo Sim's photo window and choose Find the closest hairstyle; a turned photo gives the side too." : M.kind === "skins" ? "No photo Sim has a skin colour read from their photo yet. Make one in Scene with A Sim from a photo." : "No photo Sim has a hairstyle or clothes chosen yet. Make one in Scene with A Sim from a photo.") : "Nothing matches."))
+        : say(M.from === "downloads" ? "Nothing from Downloads matches." : M.from === "scene" ? (M.kind === "hairstyles" ? "No photo Sim has their photo's hair outline kept yet. In Scene, open a photo Sim's photo window and press Find the closest to the photo; a turned photo gives the side too." : M.kind === "skins" ? "No photo Sim has a skin colour read from their photo yet. Make one in Scene with A Sim from a photo." : "No photo Sim has a hairstyle or clothes chosen yet. Make one in Scene with A Sim from a photo.") : "Nothing matches."))
       + `</div>`;
   }
   // (8.37, item 47) one card an item, its ages inside it, a picture where the game has one, and Age and Kind filters
@@ -1500,7 +1500,7 @@
         + `<p class="hint" id="mkDcPhotoSay">${D.closed ? "Outline done. Pick how to shape it below." : D.outline.length < 3 ? "Click round the edge of the thing, then click the first point again to close it."
           : "Keep clicking round its edge; click the first point again to close it."}</p>` : "")
       + `<label class="sc-field"><span>Shape</span><select data-dc="way"><option value="turned"${D.way === "turned" ? " selected" : ""}>Turned from the outline (round things)</option>${model}</select></label>`
-      + (D.gpu === false && (I.model.here || I.model.offered) ? `<p class="hint" id="mkDcNoModel">The photo-to-3D model can't run in this window: it needs WebGPU, which this browser or graphics card doesn't offer. Shapes are turned from the outline.</p>`
+      + (D.gpu === false && (I.model.here || I.model.offered) ? `<p class="hint" id="mkDcNoModel">The photo-to-3D model can't run here: this browser or graphics card can't do what it needs. Shapes are turned from the outline.</p>`
         : I.model.here ? "" : !I.model.offered ? say("The photo-to-3D model isn't offered yet, so shapes are turned from the outline.")
         : `<div id="mkDcModelBox">${say(`A photo-to-3D model can shape things that aren't round. It's ${I.model.mb} MB, downloaded once from the tracker's GitHub, and stays on this PC.`)}`
           + `<details class="mk-more"><summary>More about this</summary>${say("The model is TripoSR (Stability AI and Tripo AI, MIT licence), with the DINO picture reader inside it (Apache 2.0), run on your graphics card by ONNX Runtime Web (Microsoft, MIT). It comes from the tracker's own GitHub release models-2.")}</details>`

@@ -20,7 +20,7 @@ const FINDER_TABS = [
   ["Arrange Today", "Today", () => { openPanel({kind: "today"}); setTimeout(() => $("#dHead [data-today-arrange]")?.click(), 0); }]];
 /* Ctrl+K's Settings entries: each section of the Settings panel, by its id, plus a few other words people look for. */
 const FINDER_SETTINGS = [...SET_SECTIONS.filter(([id]) => id !== "setLive").map(([id, label]) => [label, id, id === "setCopies" ? "copies of the game" : ""]), ["Colours", "setLook", "look and colours appearance"], ["Text size", "setLook"],
-  ["Shortcuts", "setShortcuts"], ["Daily data copies", "setData", "daily copies of your data"]];
+  ["Desktop and Start menu", "setShortcuts", "shortcuts icon"], ["Daily data copies", "setData", "daily copies of your data"]];
 function finderSettings(id) { openPanel({kind: "settings", section: id}); }
 function finderItems(text) {
   const words = searchWords(text), q = words.length ? foldText(text) : "", out = [];
@@ -262,11 +262,11 @@ $("#colCtx").addEventListener("keydown", e => {
 const VIEW_KEYS = ["showFlat", "showBin", "showTownies", "showDead", "showGone", "hideUgly", "showFaces", "showAsp", "showSkills", "showPers",
   "showMore", "showInterests", "showHobbies", "showTalents", "showHidden"];
 const ONLY = {
-  single: ["Only single townies", s => !s.playable && canDate(s) && !s.partner, "No single townies", "Every townie old enough to date has a partner."],
+  single: ["Only single townies", s => !s.playable && canDate(s) && !s.partner, "No single townies", "There are no single townies old enough to date."],
   heirs: ["Only heirs", s => isHeir(s), "No heirs yet", "In a legacy family, mark each generation's heir on their page. Choose the family in <b>Legacy &amp; challenges</b>."],
   dead: ["Only Sims who died", s => !!s.dead, "Nobody has died", "Sims who die in this neighbourhood are listed here."],
   chal: ["Only households in a challenge", s => s.family_id != null && !!challengeFor(s.family_id), "Nobody is in a challenge", "Start one for a household in <b>Legacy &amp; challenges</b>."],
-  platinum: ["Only permanent platinum", s => !!s.perm_platinum && !s.dead, "No permanent platinum yet", "A Sim gets it when their Lifetime Want comes true."]};
+  platinum: ["Only permanent platinum", s => !!s.perm_platinum && !s.dead, "No permanent platinum yet", "Sims get it by fulfilling their Lifetime Want."]};
 /* (215) What an empty table says: a view's own reason, and the way out of it. */
 function emptyTableHtml() {
   const only = ONLY[viewOnly()], fit = only && data.sims.filter(s => !s.species && only[1](s)).length;

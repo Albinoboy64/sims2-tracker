@@ -368,7 +368,7 @@ const panelWide = () => matchMedia(document.body.classList.contains("set-open") 
    it's closed. Order and hidden parts are kept per copy (todayOrder, todayHidden). */
 const TODAY_PARTS = [
   {id: "start", name: "Start here", what: "The first steps, on a new copy"},
-  {id: "crash", name: "The game crashed", what: "Only after a crash, until you've looked", fixed: true},
+  {id: "crash", name: "The game crashed recently", what: "Only after a crash, until you've looked", fixed: true},
   {id: "playing", name: "Playing now", what: "Who's on the lot, while the game is open"},
   {id: "up", name: "Up next", what: "The next household in the rotation"},   // (8.37, item 10) who's next comes first
   {id: "health", name: "Neighbourhood health", what: "The four checks and how they went over the last saves", wide: true},
