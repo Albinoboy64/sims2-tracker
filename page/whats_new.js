@@ -2,6 +2,14 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.63", ["See what the tracker uses lists everything the tracker keeps, not mostly backups, with what clears each part.",
+            "Things you deleted in Studio, copies of made items you undid, and photos nothing uses go to the Recycle Bin after 30 days.",
+            "If an update isn't right for you, Settings → Updates can go back to the version you had before. Your notes and history stay.",
+            "Looking for old saves on a whole drive says how far it has got, and has a Stop button.",
+            "Make for the game lists your drafts without reading every picture in them first.",
+            "After you move your saves, the tracker asks about joining them even if one neighbourhood there can't be read.",
+            "Old statistics take less room, with the same charts and rotation."],
+    []],
   ["8.62", ["You can rename or move your game folder with the tracker open, once it has finished reading it. Before, Windows refused.",
             "When your saves have moved, the tracker compares the Sims, so a new game folder with the same neighbourhoods isn't taken for the old one.",
             "After folders are joined or a join is undone, the page stays on your neighbourhood and says where it is now. A note you've edited isn't there twice.",

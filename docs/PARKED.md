@@ -9,14 +9,7 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-
-- See what the tracker uses lists everything the tracker keeps, not mostly backups, with what clears each part.
-- Things you deleted in Studio, copies of made items you undid, and photos nothing uses go to the Recycle Bin after 30 days.
-- If an update isn't right for you, Settings → Updates can go back to the version you had before. Your notes and history stay.
-- Looking for old saves on a whole drive says how far it has got, and has a Stop button.
-- Make for the game lists your drafts without reading every picture in them first.
-- After you move your saves, the tracker asks about joining them even if one neighbourhood there can't be read.
-- Old statistics take less room, with the same charts and rotation.
+Everything waiting here went out in 8.63 to 8.63 (24 Dec 2026).
 
 ## Left from the plan's stage 8 (24 Dec 2026)
 
