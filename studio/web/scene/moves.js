@@ -54,6 +54,7 @@
     if (!here.length) return;
     const ok = here.filter(([, , , g]) => g?.anim);
     if (!ok.length) { stopPlay(); S.err = couldnt("play that", here.map(x => x[3]?.error).find(Boolean) || "the tracker didn't answer"); return sideAndTop(); }
+    errOff();
     for (const [, , ck, g] of ok) { moveFrames.delete(ck); moveFrames.set(ck, g); }
     while (moveFrames.size > Math.max(6, ok.length * 2)) moveFrames.delete(moveFrames.keys().next().value);
     if (!S.view) return stopPlay();
@@ -826,6 +827,13 @@
       + `<button type="button" class="btn small" id="scSndOff"${dis ? " disabled" : ""}>Remove</button></div>`
       + (S.anim ? "" : `<p class="hint">It plays with the timeline: choose Timeline at the top.</p>`);
   }
+  // one of the player's own sounds sent to the tracker (plan 261: the video editor adds them too)
+  async function keepSound(blob, name) {
+    if (blob.size > 2_900_000) throw new Error("it's bigger than about 3 MB, so it needs to be shorter");
+    const data = await new Promise((ok, no) => { const rd = new FileReader(); rd.onload = () => ok(String(rd.result).split(",")[1] || ""); rd.onerror = () => no(new Error("the file couldn't be read")); rd.readAsDataURL(blob); });
+    await api("/api/studio/mysound", {data, name});
+    SND.own = null;
+  }
   // the sound picker: the game's sounds by set, or the player's own
   const PAGE = 40;
   async function soundDialog(i) {
@@ -856,11 +864,8 @@
         body.querySelector("#scSndMic").onclick = e => mic(e.currentTarget);
       };
       const upload = async (blob, name) => {
-        if (blob.size > 2_900_000) return toast("Couldn't add that sound: it's bigger than about 3 MB. Try a shorter one.", true);
-        const data = await new Promise((ok, no) => { const rd = new FileReader(); rd.onload = () => ok(String(rd.result).split(",")[1] || ""); rd.onerror = () => no(new Error("the file couldn't be read")); rd.readAsDataURL(blob); }).catch(e => { toast(couldnt("add that sound", e.message), true); return null; });
-        if (data === null) return;
-        try { await api("/api/studio/mysound", {data, name}); } catch (e) { return toast(couldnt("add that sound", e.message), true); }
-        SND.own = null; toast("Added"); tab("own");
+        try { await keepSound(blob, name); } catch (e) { return toast(couldnt("add that sound", e.message), true); }
+        toast("Added"); tab("own");
       };
       // the microphone: up to 30 seconds, stopped by the same button
       const mic = async btn => {

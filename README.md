@@ -744,7 +744,8 @@ sent anywhere.
   animations over and over: natural blinking and swallowing, happy, sad, a laugh,
   a wink, anger and more. A Sim's face moves with a body animation too, as in the
   game. **Faces** (key F, in the side bar's Studio group, or **See in 3D** on a Sim's page) shows any
-  Sim, baby to elder, townies and the Social Bunny included; choose a second Sim under **Beside them** to see them
+  Sim, baby to elder, townies and the Social Bunny included (a baby as a head only; Scene draws the whole baby). Type in
+  the box above a long list of Sims to find one. Choose a second Sim under **Beside them** to see them
   side by side, or **Whole household** for everyone in the Sim's household. With two Sims, **Their children** opens
   Babies with them (it waits, saying why, until there's a second Sim). Beside the faces are **Clothes**
   (**Other outfits** shows the next of the game's, **Their own** goes back),
@@ -1199,7 +1200,7 @@ expression are fine: each is read with its own expression, and the face is fitte
 to every photo that shows it. Hair and clothes can be taken from any of them.
 Studio sets Sex from the face when it's clear (change it if it's wrong), and an
 extra photo that is blurred, dim, small or smiling says so on its card, as it
-helps less. A hair colour made with **Hair in the photo's colour**, or an eye
+helps less. Closing with something unsaved offers **Save and close**. A hair colour made with **Hair in the photo's colour**, or an eye
 colour made with **Eyes in the photo's colour**, is worn by their Sim as soon as
 it's made (eye colours are genes, so their children can inherit it). Brows are
 chosen by their shape in the photo, and **Brows in the photo's colour** makes
@@ -1219,7 +1220,8 @@ Scene, **Save picture or video** then **Add to my video** turns the timeline, wh
 playing (a dance, a move, an interaction) or a still picture into a clip. In
 Videos, **Add…** brings in saved scenes, music videos, your own MP4 and MOV
 videos (phone videos either way up; up to 400 MB and 10 minutes each), pictures,
-titles, the game's music and your own songs. **From the Timeline** turns a Sim's
+titles, the game's music and your own songs and sound files (**Music and sound**, **Your own**, **Add a sound
+file…**; about 3 MB at most). **From the Timeline** turns a Sim's
 or household's events (or a legacy's heirs) into title cards. Drag clips to put them in order, drag their ends
 to trim them, and pick how each one joins the last (a cross-fade by default, or a
 cut, a fade through black or white, or a slide). Pictures can drift or zoom
@@ -1229,7 +1231,8 @@ under them as clips are trimmed or moved, Shift-click selects several, **[** and
 **]** trim to the red line, Ctrl and the mouse wheel zoom (**Whole video** fits it
 all), and **Split** names the clip it will cut. **Make the video** makes one MP4 in
 the page and saves it straight away; a long one can be stopped and carried on
-later. Videos opens straight into the editor (Scene loads quietly behind it, as it
+later, and so can copying a video file in be stopped. A video you delete is kept until you press **Clear them…**
+under **Open a video**. In Scene, **File → Videos…** opens the editor. Videos opens straight into the editor (Scene loads quietly behind it, as it
 draws the Scene clips), and the top bar says when the video is kept. **Make a
 music video…** (in File, or Add's Music videos) opens Scene's music video maker,
 which says up front who dances, where, and how the camera follows the song; a

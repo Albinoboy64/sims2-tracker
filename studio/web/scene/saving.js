@@ -123,10 +123,16 @@
     if (was) return was.querySelector("#scPhLeaveKeep")?.focus();
     const ask = document.createElement("div");
     ask.className = "banner"; ask.id = "scPhLeave"; ask.setAttribute("role", "alert");
-    ask.innerHTML = `⚠ <div><b>Close without saving?</b> ${ph.id ? "Your latest changes aren't saved." : "This Sim isn't saved yet."}<div class="sc-tools"><button type="button" class="btn small primary" id="scPhLeaveKeep">Keep working</button><button type="button" class="btn small" id="scPhLeaveGo">Close</button></div></div>`;
+    ask.innerHTML = `⚠ <div><b>Close without saving?</b> ${ph.id ? "Your latest changes aren't saved." : "This Sim isn't saved yet."}<div class="sc-tools"><button type="button" class="btn small primary" id="scPhLeaveKeep">Keep working</button><button type="button" class="btn small" id="scPhLeaveSave">Save and close</button><button type="button" class="btn small" id="scPhLeaveGo">Close</button></div></div>`;
     box.querySelector(".sc-dlg-head").after(ask);
     ask.querySelector("#scPhLeaveKeep").onclick = () => { ask.remove(); box.querySelector("[data-sc-dlg-close]")?.focus(); };
     ask.querySelector("#scPhLeaveGo").onclick = () => shut();
+    // (plan 264) saved as Save does, then closed; anything that stops the save is said and the window stays
+    ask.querySelector("#scPhLeaveSave").onclick = () => {
+      ph.thenShut = true;   // (read and cleared by the Save button's own work, which may not start at once: scene/online.js)
+      const save = box.querySelector("#scPhSave");
+      if (save) save.click(); else ph.thenShut = false;
+    };
     ask.querySelector("#scPhLeaveKeep").focus();
   };
   const closeDialog = () => {
@@ -425,6 +431,25 @@
     const p = S.view.project([t[0], t[1], t[2] + 0.12], a.slot);
     return p && p.depth > 0.01 ? p : null;   // (Part 9: a head behind the camera has no place on the picture)
   }
+  // (plan 259) a caption's lines as typed, each broken where it would run off the picture (a long word, wherever it must)
+  function capLines(ctx, text, most) {
+    const out = [];
+    for (const typed of String(text || "").split("\n").slice(0, 4)) {
+      let line = "";
+      for (let word of typed.split(" ")) {
+        if (line && ctx.measureText(line + " " + word).width > most) { out.push(line); line = ""; }
+        while (ctx.measureText(word).width > most && word.length > 1) {
+          let k = word.length - 1;
+          while (k > 1 && ctx.measureText(word.slice(0, k)).width > most) k--;
+          out.push(word.slice(0, k)); word = word.slice(k);
+        }
+        line = line ? line + " " + word : word;
+      }
+      out.push(line);
+    }
+    return out;
+  }
+  const CAP_AT = new Map();
   function drawCaptions(ctx, w, h, opts = {}) {
     const list = capsOf();
     if (!list.length) return;
@@ -435,9 +460,13 @@
     ctx.font = `600 ${font}px "Segoe UI", system-ui, sans-serif`; ctx.textBaseline = "middle"; ctx.textAlign = "center";
     for (const c0 of list) {
       const c = S.capDraft?.id === c0.id ? {...c0, text: S.capDraft.text} : c0;
-      const lines = String(c.text || "").split("\n").slice(0, 4), tw = Math.max(...lines.map(l => ctx.measureText(l).width), font * 2);
+      const lines = capLines(ctx, c.text, w * 0.86 - font * 1.4), tw = Math.max(...lines.map(l => ctx.measureText(l).width), font * 2);
       const bw = tw + font * 1.4, bh = lines.length * font * 1.3 + font * 0.8;
-      const x = (c.x * cw - fr.x) * sx, y = (c.y * ch - fr.y) * sy;
+      // (plan 259: a wide one is kept inside the picture; one placed off this frame altogether stays off it)
+      const x0 = (c.x * cw - fr.x) * sx, y0 = (c.y * ch - fr.y) * sy, wide = c.kind === "thought" ? bw * 0.6 : bw / 2, high = c.kind === "thought" ? bh * 0.75 : bh / 2;
+      const inside = (v, half, most) => v < 0 || v > most ? v : 2 * half >= most ? most / 2 : Math.max(half, Math.min(most - half, v));
+      const x = inside(x0, wide, w), y = inside(y0, high, h);
+      if (!opts.frame && !opts.headShare) CAP_AT.set(c.id, [x / w, y / h]);   // (its handle goes where it's drawn: placeCaptions)
       if (c.kind === "caption") {
         ctx.fillStyle = "rgba(0,0,0,0.55)"; roundRect(ctx, x - bw / 2, y - bh / 2, bw, bh, font * 0.3); ctx.fill();
         ctx.fillStyle = "#fff";
@@ -485,7 +514,8 @@
     }
     for (const b of box.children) {
       const c = list.find(x => x.id === b.dataset.scCap); if (!c) continue;
-      b.style.left = (c.x * 100) + "%"; b.style.top = (c.y * 100) + "%";
+      const at = CAP_AT.get(c.id) || [c.x, c.y];
+      b.style.left = (at[0] * 100) + "%"; b.style.top = (at[1] * 100) + "%";
     }
   }
   async function addCaption(kind) {
@@ -641,7 +671,9 @@
   // (8.35) one wording for a file the browser saves: "Downloads" in this app is the game's folder
   function savingNote(name, part = "") { return `Saving ${part || `“${name}”`} where your browser keeps downloads.`; }
   function recordFrom() { return fxOn() ? $("#scFx") : $("#scCv"); }
+  const errOff = () => { if (S.err) { S.err = ""; sideAndTop(); } };   // (plan 252: something played or recorded: the last message goes)
   function startRecording(ms, onDone) {
+    errOff();
     const src = recordFrom();
     if (typeof MediaRecorder === "undefined" || !src?.captureStream) { S.err = "Couldn't record a video: this window can't record one. Save picture still works."; sideAndTop(); return null; }
     try {
@@ -697,7 +729,8 @@
 
   // ---------------------------------------------------------------- the window
   const sceneTitle = () => {
-    const n = S.scene.sims.map(r => (r.name || "").split(" ")[0]).filter(Boolean);
+    // (plan 264: each name once, and at most three of them)
+    const all = [...new Set(S.scene.sims.map(r => (r.name || "").split(" ")[0]).filter(Boolean))], n = all.length > 4 ? [...all.slice(0, 3), `${all.length - 3} others`] : all;
     return S.scene.name || (n.length ? (n.length > 2 ? `${n.slice(0, -1).join(", ")} and ${n.at(-1)}` : n.join(" and ")) : "New scene");
   };
   // (the empty scene's card hidden; the focus on its Add… goes to the picture rather than nowhere)

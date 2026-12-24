@@ -96,10 +96,12 @@
     if (held()) return false;
     settle();
     stopPlay();
+    const said = S.err; S.err = "";   // (plan 252: what went wrong last time goes as soon as something else is done)
     const before = parts.map(take), doc = S.docN;
     let r = fn();
     if (r?.then) { S.held = true; try { r = await r; } finally { S.held = false; } }
     if (!S.open || !S.scene || S.docN !== doc) return false;   // (0.74: another scene was opened meanwhile: not its step)
+    if (said && !S.err) sideAndTop();
     const after = parts.map(take);
     if (JSON.stringify(before) === JSON.stringify(after)) return true;
     S.done.push({parts, before, after});

@@ -404,7 +404,7 @@
     if (opts.id) return reopen(opts.id);
     listKept();
   }
-  const listKept = () => api("/api/studio/mv/list").then(r => start(r.videos || [])).catch(() => start([]));
+  const listKept = () => api("/api/studio/mv/list").then(r => start(r.videos || [], r.removed || 0)).catch(() => start([]));
   function release() {
     if (st.job) st.job.off = true;
     if (st.url) URL.revokeObjectURL(st.url);
@@ -421,7 +421,7 @@
     if ($q("#mvToCast")) $q("#mvToCast").onclick = () => castStep();
     if ($q("#mvRetry")) $q("#mvRetry").onclick = () => again();
   }
-  function start(kept) {
+  function start(kept, gone = 0) {
     const k = K();
     const b = body(`<ul class="mv-what"><li><b>Dancers:</b> up to six people in the song's video, each played by a Sim in this scene you choose.</li>`
         + `<li><b>Setting:</b> this scene, as it is now: its lot or background, light and furniture. It's kept with the music video.</li>`
@@ -432,8 +432,9 @@
       + `<div class="sc-tools"><button type="button" class="btn small primary" id="mvFile">Choose the song's video…</button></div>`
       + `<input type="file" id="mvFileIn" accept="video/mp4, video/webm, .mp4, .webm, .mov, .m4v, .avi, .wmv, .mkv" hidden>`
       + (kept.length ? `<h4>Carry on</h4><ul class="sc-list">${kept.map(r => `<li><span>${esc(r.name || "A music video")}${r.file ? " (made)" : r.parts ? ` (${r.parts} pieces of movement kept)` : ""}</span>`
-        + `<button type="button" class="btn small" data-mv-open="${esc(r.id)}">${r.file ? "Open" : "Carry on"}</button><button type="button" class="btn small" data-mv-del="${esc(r.id)}" title="Move it to the tracker's removed folder">Remove</button></li>`).join("")}</ul>` : ""));
+        + `<button type="button" class="btn small" data-mv-open="${esc(r.id)}">${r.file ? "Open" : "Carry on"}</button><button type="button" class="btn small" data-mv-del="${esc(r.id)}" title="Move it to the tracker's removed folder">Remove</button></li>`).join("")}</ul>` : "") + `<div id="mvGone"></div>`);
     if (!b) return;
+    window.Studio?.removedVideos?.($q("#mvGone"), gone);
     const fin = $q("#mvFileIn");
     $q("#mvFile").onclick = () => fin.click();
     fin.onchange = () => { const f = fin.files[0]; fin.value = ""; if (f) newSong(f).then(used => used || listKept()); };
@@ -618,7 +619,7 @@
   }
   // ---- 2. cast once
   function castStep() {
-    const k = K(), P = st.p;
+    const k = K(), P = st.p, at = $q("#mvVid")?.currentTime || 0;
     st.answered = [];   // (8.37: answers about another cast aren't taken back)
     // (Part 7) each dancer's row says who plays them, to change there
     const sims = people(), taken = new Set(P.cast.map(c => c.sim));
@@ -632,6 +633,8 @@
       + `<div class="sc-dlg-end"><button type="button" class="btn primary" id="mvFind"${P.cast.length ? "" : " disabled"}>Find them in every shot</button></div>`);
     if (!b) return;
     const v = $q("#mvVid"), dots = $q("#mvDots");
+    // (plan 132) drawn again after each dancer: the song stays at the moment they were clicked
+    if (at > 0) v.addEventListener("loadedmetadata", () => { v.currentTime = Math.min(at, v.duration || at); }, {once: true});
     v.src = st.url;
     b.querySelectorAll("[data-mv-uncast]").forEach(x => x.onclick = async () => {
       if (!await okToDrop(`Remove ${nameOf(+x.dataset.mvUncast)}`)) return;
@@ -654,7 +657,7 @@
     $q("#mvFind").onclick = () => findStep();
     // a click on the picture: the person there (as the photo pose model finds them), then whose Sim plays them
     v.addEventListener("click", async e => {
-      if (P.cast.length >= MAX_CAST) return toast(`Up to ${MAX_CAST} dancers.`, true);
+      if (P.cast.length >= MAX_CAST) return toast(`Up to ${MAX_CAST} dancers.`);
       e.preventDefault();
       v.pause();
       const r = v.getBoundingClientRect(), sc = Math.min(r.width / v.videoWidth, r.height / v.videoHeight), ox = (r.width - v.videoWidth * sc) / 2, oy = (r.height - v.videoHeight * sc) / 2;
@@ -1378,5 +1381,5 @@
     return {asked, shots: st.p.shots};
   }
 
-  window.StudioMusicVideo = {open, stuck, findBench, answerBench, partsOf: () => partsOf(), askStep: () => askStep(), get state() { return st; }, alike, calibrate, travelCarry, turnCarry, leadOf, stature, barsOf, lineUp, beatsFrom, beatsOf, fadeAt, singTrack, singAt, wavOf, toRadio};
+  window.StudioMusicVideo = {open, stuck, castStep: () => castStep(), findBench, answerBench, partsOf: () => partsOf(), askStep: () => askStep(), get state() { return st; }, alike, calibrate, travelCarry, turnCarry, leadOf, stature, barsOf, lineUp, beatsFrom, beatsOf, fadeAt, singTrack, singAt, wavOf, toRadio};
 })();

@@ -153,7 +153,7 @@
     if (S.kidPairs === false) S.kidPairs = null;   // (0.37: the interaction lists asked for again next time)
     if (!S.open) return;
     stopPlay(); soundStop(); mvStopAll(); faceModelClose();
-    S.capDraft = null;
+    S.capDraft = null; S.err = "";   // (plan 252: a message about this visit doesn't wait for the next)
     if (S.refVideo) { URL.revokeObjectURL(S.refVideo.url); S.refVideo = null; }
     S.open = false;
     HOODS.clear();   // (other neighbourhoods' Sims fetched again next time: their newest saves)
@@ -196,5 +196,5 @@
           dialog, closeDialog, field, hintMore, busy, lc, spaceFor, sceneTitle, sideAndTop, findCuts, onBeat, naturalHands, gameHands, GAME_HANDS, danceLib, danceLibFrom, gameMoves, MATCH, pairMoves, closeTogether, copyTogether,
           // (1.07) and the video editor (videoedit.js, videomake.js)
           veLoad, camAt, lensDraw, lotView, lotWide: () => !!lotInfo(), ghostAt, playTimeline, soundsReady, soundUrl, audioCtx, isKid, sceneDoc, openDoc, held, refresh: () => render(), place,
-          songDialog, radioSongs}};   // (Phase 5, P9: a music video's song onto the radio; the radio's songs in Music)
+          songDialog, radioSongs, keepSound}};   // (Phase 5, P9: a music video's song onto the radio; the radio's songs in Music)
 })();

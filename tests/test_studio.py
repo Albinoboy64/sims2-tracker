@@ -2997,6 +2997,17 @@ class SceneFiles(TempCase):
         self.assertEqual(self.sc.clear("pictures", [pid])["gone"], 0)   # (named by the open scene or its Undo: kept)
         self.assertEqual(self.sc.clear("pictures")["gone"], 1)
         self.assertFalse(os.path.exists(os.path.join(self.sc.root, "pictures", pid + ".jpg")))
+        # (plan 130) deleted videos on their own: how much they take, and cleared without the deleted scenes
+        self.sc.delete(self.sc.save(a_scene())["id"])
+        for sub in ("musicvideos", "edits"):
+            d = os.path.join(self.sc.root, "removed", sub, "0123456789abcdef")
+            os.makedirs(d)
+            with open(os.path.join(d, "made.mp4"), "wb") as f:
+                f.write(bytes(300))
+        self.assertEqual(self.sc.removed_videos(), 600)
+        self.assertEqual(self.sc.clear("removedvideos")["gone"], 2)
+        self.assertEqual(self.sc.removed_videos(), 0)
+        self.assertEqual(self.sc.clear("removed")["gone"], 1)   # (the deleted scene was left alone)
         self.assertEqual(self.sc.clear("videos")["gone"], 1)
         with self.assertRaises(studio.Bad):
             self.sc.clear("../scenes")

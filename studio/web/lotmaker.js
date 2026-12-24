@@ -1622,7 +1622,7 @@
     let img = src;
     if (src instanceof Blob) {
       if (src.size > 40e6) { L.note = "That picture is too big. Choose one under 40 MB."; return draw(); }
-      try { img = await createImageBitmap(src); } catch (_) { L.note = "Couldn't open that file: it isn't a picture this page can show. Try a JPEG or PNG."; return draw(); }
+      try { img = await createImageBitmap(src); } catch (_) { L.note = `Couldn't open that file: ${Studio.badPicture(src)}`; return draw(); }
     }
     noPicture();   // (8.43: nothing read from the picture before it)
     G.img = img; G.name = name || src.name || "Floor plan"; G.blob = src instanceof Blob ? src : null; G.keptSig = "";

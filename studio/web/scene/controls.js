@@ -217,7 +217,7 @@
       if (pts) { S.scene.points = pts.dataset.scPoints; return sideAndTop(); }
       const b0 = t.closest("button"), id = b0?.dataset.scDo || b0?.id;   // (data-sc-do: More's copies of the wide window's buttons)
       const acts = {
-        scUndo: () => step(true), scRedo: () => step(false), scPhoto: pictureDialog, scSave: saveDialog, scSaveNew: () => saveDialog(true), scOpen: openDialog, scNewScene: newScene, scCopy: copyDialog, scGameSong: songDialog, scRecolour: () => maker(), scMts: mtsDialog, scMade: changesList, scKeys: keysCard, scClose: close,
+        scUndo: () => step(true), scRedo: () => step(false), scPhoto: pictureDialog, scSave: saveDialog, scSaveNew: () => saveDialog(true), scOpen: openDialog, scVideos: openVideos, scNewScene: newScene, scCopy: copyDialog, scGameSong: songDialog, scRecolour: () => maker(), scMts: mtsDialog, scMade: changesList, scKeys: keysCard, scClose: close,
         scPicAgain: () => $("#scPicFile").click(), scLotPicAgain: () => lotDialog(),
         scRemove: removeSel, scErrX: () => { S.err = ""; S.actors.forEach(a => { if (a.sim || a.rec.kid) a.err = ""; }); S.items.forEach(it => { it.err = ""; }); sideAndTop(); retryPictures(); refresh(); draw(); },
         scPlay: () => S.scene.pair && playPair(S.scene.pair), scStop: () => { stopPlay(true); sideAndTop(); },
@@ -514,6 +514,12 @@
       const f = store.get("scFolds", {}); f[d.dataset.scFold] = d.open; store.set("scFolds", f);
     }, true);
   }
+  // (plan 261) the video editor, over Scene as it is
+  async function openVideos() {
+    try { await veLoad(); } catch (e) { return toast(couldnt("open the video editor", e.message), true); }
+    stopPlay();
+    await window.StudioVideos.open({});
+  }
   // (0.22) Add a Sim and Add a household from any neighbourhood: its Sims are fetched once when it's chosen
   const hoodPick = h => (typeof hoods !== "undefined" && hoods.length > 1)
     ? field("Neighbourhood", `<select id="scAddHood">${hoods.map(x => `<option value="${esc(x.id)}"${x.id === h ? " selected" : ""}>${esc(x.name)}${x.id === S.scene.hood ? " (this scene's)" : ""}</option>`).join("")}</select>`) : "";
@@ -584,12 +590,16 @@
     const gone = d.sims.filter(x => x.dead && sceneAble(x)).sort((x, y) => fullName(x).localeCompare(fullName(y)));
     const pets = (d.pets || []).filter(sceneAble).sort((x, y) => x.first.localeCompare(y.first));
     const row = (attr, name, sub, off) => `<li><button type="button" class="sc-addrow" ${attr}${off ? " disabled" : ""} data-find="${esc((name + " " + sub).toLowerCase())}"><b>${esc(name)}</b><small>${esc(sub)}${off ? " · in the scene" : ""}</small></button></li>`;
-    const group = (title, rows) => rows ? `<div class="sc-addgrp"><h4>${title}</h4><ul class="sc-addlist">${rows}</ul></div>` : "";
+    // (plan 257) the furniture was below every Sim there is: what to list is chosen at the top, and stays so while Scene is open
+    const KINDS = [["", "Everything"], ["sim", "Sims"], ["pet", "Pets"], ["thing", "Furniture"]];
+    const kindOf = title => /^Furniture/.test(title) ? "thing" : title === "Pets" ? "pet" : "sim";
+    const group = (title, rows) => rows ? `<div class="sc-addgrp" data-kind="${kindOf(title)}"><h4>${title}</h4><ul class="sc-addlist">${rows}</ul></div>` : "";
     const sims = list => list.map(x => row(`data-sc-addsim="${x.guid}"`, fullName(x), x.age || "", inScene.has(x.guid))).join("");
     const cc = ccPieces();
     const body = hoodPick(hood)
       + `<div class="sc-tools"><button type="button" class="btn small" id="scAddFam">A household…</button><button type="button" class="btn small" id="scAddPhoto">A Sim from a photo…</button></div>`
       + `<label class="sc-field"><span class="sr">Find</span><input type="search" id="scAddFind" placeholder="Find a Sim, pet or piece of furniture" aria-label="Find a Sim, pet or piece of furniture"></label>`
+      + `<div class="sc-seg sc-addkinds" role="group" aria-label="What to list">${KINDS.map(([k, t]) => `<button type="button" class="chip-btn" data-sc-kind="${k}">${t}</button>`).join("")}</div>`
       + `<div class="sc-addbox" id="scAddList">`
       + group("In your households", sims(able.filter(x => x.playable)))
       + group("Townies and other Sims", sims(able.filter(x => !x.playable)))
@@ -609,15 +619,18 @@
       box.querySelector("#scAddPhoto").onclick = () => photoDialog();
       const find = box.querySelector("#scAddFind");
       find.oninput = () => {
-        const q = find.value.trim().toLowerCase();
+        const q = find.value.trim().toLowerCase(), only = S.addKind || "";
         let any = false;
+        box.querySelectorAll("[data-sc-kind]").forEach(b => { const on = b.dataset.scKind === only; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
         box.querySelectorAll(".sc-addgrp").forEach(g => {
           let n = 0;
           g.querySelectorAll(".sc-addrow").forEach(b => { const on = !q || b.dataset.find.includes(q) || g.querySelector("h4").textContent.toLowerCase().includes(q); b.parentElement.hidden = !on; if (on) n++; });
-          g.hidden = !n; any ||= !!n;
+          g.hidden = !n || !!only && g.dataset.kind !== only; any ||= !g.hidden;
         });
         box.querySelector("#scAddNone").hidden = any;
       };
+      box.querySelectorAll("[data-sc-kind]").forEach(b => b.onclick = () => { S.addKind = b.dataset.scKind; find.oninput(); box.querySelector("#scAddList").scrollTop = 0; });
+      find.oninput();
       box.querySelectorAll("[data-sc-addsim]").forEach(b => b.onclick = () => { closeDialog(); addSims([b.dataset.scAddsim], hood); });
       box.querySelectorAll("[data-sc-addphoto]").forEach(b => b.onclick = () => { closeDialog(); addPhoto(b.dataset.scAddphoto); });
       box.querySelectorAll("[data-sc-sharephoto]").forEach(b => b.onclick = () => { closeDialog(); Studio.share("photo", [b.dataset.scSharephoto]); });
@@ -630,7 +643,7 @@
         const at = box.querySelector("#scAddCC"); if (!at || !box.isConnected) return;
         at.innerHTML = group("Furniture from your Downloads", (S.ccPieces || []).map(p => row(`data-sc-additem="+cc-${p.id}"`, p.label, "", false)).join(""));
         wireItems(at);
-        if (find.value.trim()) find.oninput();
+        find.oninput();
       };
       requestAnimationFrame(() => find.isConnected && find.focus());
     });

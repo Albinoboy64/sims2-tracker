@@ -694,7 +694,7 @@
   async function ownPicture(f) {
     if (f.size > 25e6) return toast("Couldn't use that picture: it's bigger than 25 MB. Try a smaller one.", true);
     let img;
-    try { img = await createImageBitmap(f); } catch { return toast("Couldn't use that picture: it isn't a picture this window can read. Try a JPEG or PNG file.", true); }
+    try { img = await createImageBitmap(f); } catch { return toast(`Couldn't use that picture: ${Studio.badPicture(f)}`, true); }
     busy("Keeping the picture");
     try {
       const k = Math.min(1, 2048 / Math.max(img.width, img.height)), c = document.createElement("canvas");

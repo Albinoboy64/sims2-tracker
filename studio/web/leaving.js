@@ -13,6 +13,9 @@
   function unsaved() {
     const S = window.StudioScene?.state, out = [...(S?.open ? window.StudioScene.unsaved() : [])];
     if (S?.veDrawing) out.push("A video that's still being made");
+    const V = window.StudioVideos?.state;   // (plan 131)
+    if (V?.job && !V.job.done) out.push("A video that's being made (what's finished so far is kept)");
+    if (V?.copying) out.push("A video file that's still being copied in");
     if (document.querySelector("#mvProg")) out.push("A music video that's still being worked on (what's finished so far is kept)");
     out.push(...(window.StudioMaker?.unsaved() || []));
     return out;

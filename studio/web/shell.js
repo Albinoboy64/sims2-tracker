@@ -194,8 +194,23 @@
   // ---- (Phase 7) the Studio guide: plain "how do I..." pages, in Help's Studio group and in Studio's own guide
   // (Studio.guide, from Scene's More menu and the Guide button in each Studio part). Each page: {id, part, t, b}, as
   // index.html's HELP. KEEP UP TO DATE with the buttons' own words.
-  const GUIDE_PARTS = [["scene", "Scene"], ["photo", "Photo Sims"], ["maker", "Make for the game"], ["lots", "Lot maker"],
+  const GUIDE_PARTS = [["scene", "Scene"], ["faces", "Faces"], ["photo", "Photo Sims"], ["maker", "Make for the game"], ["lots", "Lot maker"],
                        ["moves", "Dances and music videos"], ["videos", "Videos"], ["share", "Sharing"]];
+  // (plan 130) deleted videos are kept for Undo until they're cleared: what they take and a way to clear them, in the lists
+  // they're deleted from (it was only in Scene's Keys and help). `el` gets the line; nothing when there's nothing kept
+  Studio.removedVideos = (el, bytes) => {
+    if (!el) return;
+    el.innerHTML = bytes > 0 ? `<p class="hint">Videos you've deleted are still kept: ${shSize(bytes)}. <button type="button" class="btn link small" data-gone-clear>Clear them…</button></p>` : "";
+    const b = el.querySelector("[data-gone-clear]");
+    if (b) b.onclick = async e => {
+      e.stopPropagation();
+      if (!await ask({title: "Clear deleted videos?", html: "<p>Every video and music video you've deleted goes for good. They can't be put back.</p>", ok: "Clear for good", danger: true})) return;
+      try { await api("/api/studio/clear", {what: "removedvideos"}); el.innerHTML = ""; toast("Cleared"); } catch (x) { toast(couldnt("clear them", x), true); }
+    };
+  };
+  // (plan 264) why a picture couldn't be opened: a JPEG or PNG that won't open is damaged, not the wrong kind
+  Studio.badPicture = f => /^image\/(jpeg|png|webp)$/.test(f?.type || "") || /\.(jpe?g|png|webp)$/i.test(f?.name || "")
+    ? "the file looks damaged. Try another copy of it, or another picture." : "it isn't a kind of picture this window can open. Try a JPEG or PNG.";
   Studio.help = [
     {id: "scene", part: "scene", t: "How do I pose Sims together?", b: `
       <p>Open <b>Scene</b> (key D) in the side bar, or press <b>Pose in Scene</b> on Faces, Babies, a Sim's page, a household page or the family tree. Scene opens in a window of its own; add Sims, pets and furniture with <b>Add…</b> under <b>In the scene</b>.</p>
@@ -221,6 +236,14 @@
     {id: "scene-file", part: "scene", t: "How do I save a scene and come back to it?", b: `
       <p>Press <b>File → Save scene</b> (Ctrl+S). <b>File → Open or start a scene</b> lists your saved scenes, with <b>Open</b>, <b>Share</b> and <b>New scene</b>.</p>
       <p>Scene keeps a copy as you go, so closing the window doesn't lose your work. <b>Save as a new scene</b> keeps the one you started from as it was.</p>`},
+
+    {id: "faces-look", part: "faces", t: "How do I look at a Sim's face up close?", b: `
+      <p>Open <b>Faces</b> in the side bar and choose a <b>Sim</b>; type part of a name in the box above the list to find them. They're drawn in 3D from the save, with their own hair and clothes. Drag a face to turn it.</p>
+      <p>Choose someone under <b>Beside them</b> to see two together, or press <b>Whole household</b> for everyone they live with. <b>Clothes</b>, <b>Expression</b> and <b>Head</b> change how they're shown here; nothing in your game changes.</p>
+      <p>Pets are in the list too. A baby is shown as a head only: add them to a scene to see them whole.</p>`},
+    {id: "faces-big", part: "faces", t: "How do I see a Sim head to toe, or moving?", b: `
+      <p>In Faces, press <b>Bigger view</b>, or double-click a face. <b>Whole body</b> shows them head to toe; then choose a <b>Body pose</b> or an <b>Animation</b>. <b>Turn slowly</b> turns them by itself.</p>
+      <p><b>Save picture</b> keeps the view where your browser keeps downloads, and <b>Add to my video</b> puts it in one of your videos.</p>`},
 
     {id: "photo", part: "photo", t: "How do I make a Sim from a photo?", b: `
       <p>Open <b>Photo Sims</b> in the side bar and press <b>New from a photo…</b> (or <b>A Sim from a photo…</b> in Scene's Add…). Choose a photo, their sex and age, and Studio makes a Sim whose face, colours, hair and clothes follow it.</p>
@@ -290,8 +313,8 @@
       <p>Where Studio isn't sure who's who, it asks. Choose whether to copy their hands, faces and the camera, the size (720 or 1080 lines) and cuts or cross-fades between shots. When it's done, <b>Save the video…</b> saves the MP4 where your browser keeps downloads, and <b>Put this song on the radio…</b> puts the song in the game. <b>Carry on</b> picks up one you started, and opens the scene it was made in if its Sims aren't in this one. Your Sims dance in the scene's setting, and the camera follows the song's own shots. It uses the whole song: to use part of it, add it to a video in <b>Videos</b> and trim it there.</p>`},
 
     {id: "videos", part: "videos", t: "How do I put clips together into a video?", b: `
-      <p>Open <b>Videos</b> in the side bar and press <b>Add…</b>: saved scenes, music videos, video files from this PC, pictures, titles, title cards from the Timeline, and music or sounds. Each goes in at the red line. When it's ready, <b>Make the video</b> makes one MP4 and saves it straight away.</p>
-      <p>The video is kept as you work, so there's no Save button; <b>File</b> has New video, Open a video, Rename and Delete. From Scene, <b>Save picture or video → Add to my video</b> adds a clip. Videos with a Scene clip of a Sim show on that Sim's page, under <b>Studio videos</b>. <b>Help</b> in the video editor gives a short tour.</p>`},
+      <p>Open <b>Videos</b> in the side bar and press <b>Add…</b>: saved scenes, music videos, video files from this PC, pictures, titles, title cards from the Timeline, and music or sounds, your own files too. Each goes in at the red line. When it's ready, <b>Make the video</b> makes one MP4 and saves it straight away.</p>
+      <p>The video is kept as you work, so there's no Save button; <b>File</b> has New video, Open a video, Rename and Delete. A video you delete is kept until you press <b>Clear them</b> under Open a video. From Scene, <b>File → Videos</b> opens the editor, and <b>Save picture or video → Add to my video</b> adds a clip. Videos with a Scene clip of a Sim show on that Sim's page, under <b>Studio videos</b>. <b>Help</b> in the video editor gives a short tour.</p>`},
     {id: "videos-edit", part: "videos", t: "How do I trim clips and add cross-fades?", b: `
       <p>Drag a clip's ends to trim it, or drag the clip to move it (Alt and the arrow keys too); ends snap to the red line and to other clips' ends (hold Alt to place freely), and titles stay with the clip under them. <b>[</b> and <b>]</b> trim the selected clip to start or end at the red line, and <b>Split</b> (S) cuts it there, naming the clip it will cut. Shift-click selects several to remove together; Ctrl and the mouse wheel zoom, and <b>Whole video</b> fits it all in view. To change how two clips join, click the small square between them: cut, cross-fade, through black or white, or slide, and how long.</p>
       <p>Select a clip for its panel: the part used, its length, a slow camera move, how it joins the clip before, and its own sound. <b>Use for every join</b> sets all the joins at once. With nothing selected, the panel sets the video's size (720p or 1080p) and the joins new clips get.</p>`},
@@ -325,7 +348,7 @@
     d.innerHTML = `<h2 id="sgTitle">The Studio guide</h2><p class="sg-tour"><button class="btn small" type="button" data-studio-tour="${tour[0]}">${tour[1]}</button> <span class="hint">where each part is, in a minute</span></p><div class="help">`
       + `<div class="help-search"><label class="sr" for="sgQ">Search the Studio guide</label><input type="search" id="sgQ" placeholder="Search the guide…" autocomplete="off"></div>`
       + `<nav class="help-toc" aria-label="Guide topics">${GUIDE_PARTS.map(([k, n]) => `<button class="chip-btn" type="button" data-sg-jump="${Studio.help.find(p => p.part === k).id}">${esc(n)}</button>`).join("")}</nav>`
-      + `<p class="hint help-none" hidden>Nothing in the guide matches that. <button class="btn link small" data-help-clear type="button">Clear search</button></p>`
+      + `<p class="hint help-none" hidden>Nothing in the guide matches that. Try one word, such as “picture” or “roof”. <button class="btn link small" data-help-clear type="button">Clear search</button></p>`
       + GUIDE_PARTS.map(([k, n]) => `<section class="help-sec"><h3 class="help-group">${esc(n)}</h3>${Studio.help.filter(p => p.part === k).map(helpPageHtml).join("")}</section>`).join("")
       + `</div><div class="ask-btns"><button class="btn" type="button" data-sg-close>Close</button></div>`;
     foldMore(d);

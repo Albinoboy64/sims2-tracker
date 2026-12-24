@@ -267,7 +267,7 @@
       const stepNow = () => !ph.spec ? "photo" : !ph.id ? (ph.spec.style || ph.spec.outfit ? "wear" : "face") : photoUnsaved(ph) ? "save" : "game";
       const steps = () => {
         const on = stepNow(), at = STEPS.findIndex(x => x[0] === on);
-        box.querySelectorAll("[data-ph-step]").forEach((b, n) => { b.classList.toggle("on", n === at); b.classList.toggle("done", n < at); if (n === at) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current"); });
+        box.querySelectorAll("[data-ph-step]").forEach((b, n) => { b.classList.toggle("on", n === at); b.classList.toggle("done", n < at); b.disabled = n > 0 && !ph.spec; if (n === at) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current"); });
       };
       steps();
       box.querySelector("#scPhKeep").addEventListener("change", e => {
@@ -428,7 +428,7 @@
           + `${field("Brows", `<select id="scPhBrow">${opt(BROWS, cmk.brows ? "" : sp.brow)}${copt(cu?.makeup?.brows, cmk.brows)}</select>`)}`
           + (sp.sex === "m" ? field("Facial hair", `<select id="scPhBeard">${opt(BEARDS, beardC ? null : sp.beard || "")}${copt([...(cu?.makeup?.beard || []), ...(cu?.makeup?.stubble || [])], beardC)}</select>`) : "") + `</div>`
           + (ph.codes && ph.L ? `<p class="hint" title="Colours read from the photo, before the game's nearest were picked">From the photo: `
-             + [["skin", "Skin"], ["eye", "eyes"], ["hair", "hair"]].filter(([k]) => ph.codes[k]).map(([k, t]) => `${t} <span style="display:inline-block;width:0.9em;height:0.9em;border-radius:2px;border:1px solid rgba(0,0,0,0.25);vertical-align:-0.1em;background:${ph.codes[k]}"></span> ${ph.codes[k].toUpperCase()}`).join(", ")
+             + [["skin", "Skin"], ["eye", "eyes"], ["hair", "hair"]].filter(([k]) => ph.codes[k]).map(([k, t]) => `${t} <span style="display:inline-block;width:0.9em;height:0.9em;border-radius:2px;border:1px solid rgba(0,0,0,0.25);vertical-align:-0.1em;background:${ph.codes[k]}"></span>`).join(", ")
              + (ph.codes.ref ? " (hair and eyes evened by the white or grey you clicked)" : ph.codes.evened ? " (light evened by the whites of the eyes)" : "")
              + (ph.leadName ? `. Read from ${esc(ph.leadName)}, the best-lit photo` : "") + `.</p>` + colourCheckHtml(ph, sp, cu) : "")
           + (MAKEUP ? `<div class="sc-mvrow">` + MAKEUP_KINDS.map(([k, t]) => field(t, `<select id="scPhMk-${k}"><option value="">None</option>`
@@ -1129,7 +1129,7 @@
         if (f.size > 25e6) return toast("Couldn't use that photo: it's bigger than 25 MB. Try a smaller one.", true);
         if (/\.(heic|heif)$/i.test(f.name) || /hei[cf]/i.test(f.type)) return toast("Couldn't use that photo: HEIC photos (from iPhones) can't be opened here. Save it as a JPEG and try again.", true);
         let bmp;
-        try { bmp = await createImageBitmap(f, {imageOrientation: "from-image"}); } catch { return toast("Couldn't use that photo: this window can't open it. Try a JPEG or PNG.", true); }
+        try { bmp = await createImageBitmap(f, {imageOrientation: "from-image"}); } catch { return toast(`Couldn't use that photo: ${Studio.badPicture(f)}`, true); }
         const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height)), cv = box.querySelector("#scPhPhoto"), src = document.createElement("canvas");
         src.width = cv.width = Math.round(bmp.width * k); src.height = cv.height = Math.round(bmp.height * k);
         src.getContext("2d").drawImage(bmp, 0, 0, src.width, src.height); bmp.close?.();
@@ -1209,7 +1209,7 @@
         for (const f of [...files].slice(0, room)) {
           if (f.size > 25e6 || /\.(heic|heif)$/i.test(f.name) || /hei[cf]/i.test(f.type)) { toast(`Couldn't use ${f.name}: try a JPEG or PNG under 25 MB.`, true); continue; }
           let bmp;
-          try { bmp = await createImageBitmap(f, {imageOrientation: "from-image"}); } catch { toast(`Couldn't open ${f.name}. Try a JPEG or PNG.`, true); continue; }
+          try { bmp = await createImageBitmap(f, {imageOrientation: "from-image"}); } catch { toast(`Couldn't open ${f.name}: ${Studio.badPicture(f)}`, true); continue; }
           const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height)), src = document.createElement("canvas");
           src.width = Math.round(bmp.width * k); src.height = Math.round(bmp.height * k);
           src.getContext("2d").drawImage(bmp, 0, 0, src.width, src.height); bmp.close?.();
@@ -1588,7 +1588,8 @@
           await refresh(); render(); return sideAndTop();
         }
         if (e.target.closest("#scPhSave")) {
-          if (ph.saving || set.inert) return;   // (audit 20 Dec: a second click made a second photo Sim; none while a fit is made)
+          if (ph.saving) return;
+          if (set.inert) { ph.thenShut = false; return; }   // (audit 20 Dec: a second click made a second photo Sim; none while a fit is made)
           ph.saving = true;
           try {
           if (PH.onlineUnkept?.()) { prog.textContent = "They're trying on something not installed. Keep it, or choose another, before saving."; return; }   // (Phase 4b, 2c)
@@ -1650,7 +1651,10 @@
           prog.textContent = added ? "Saved and added to the scene; Put in the game is below." : "Saved, but not added to the scene; Put in the game is below.";
           settings();
           requestAnimationFrame(() => box.querySelector(".sc-phgame")?.scrollIntoView({block: "nearest", behavior: smooth()}));
-          } finally { ph.saving = false; }
+          } finally {
+            ph.saving = false;
+            if (ph.thenShut) { ph.thenShut = false; if (box.isConnected && PH.open === ph && !photoLeft()) shut(); }   // (plan 264: Save and close; not saved, the window stays)
+          }
         }
       });
       // a changed Sim's photo, on show again: its face found, and their other photos (0.49; its own function from 8.41)
@@ -1687,7 +1691,7 @@
         if (!f) return;
         if (f.size > 25e6) return toast("Couldn't use that photo: it's bigger than 25 MB. Try a smaller one.", true);
         let bmp;
-        try { bmp = await createImageBitmap(f, {imageOrientation: "from-image"}); } catch { return toast("Couldn't use that photo: this window can't open it. Try a JPEG or PNG.", true); }
+        try { bmp = await createImageBitmap(f, {imageOrientation: "from-image"}); } catch { return toast(`Couldn't use that photo: ${Studio.badPicture(f)}`, true); }
         if (!box.isConnected) return bmp.close?.();
         const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height)), cv = box.querySelector("#scPhPhoto"), src = document.createElement("canvas");
         src.width = cv.width = Math.round(bmp.width * k); src.height = cv.height = Math.round(bmp.height * k);

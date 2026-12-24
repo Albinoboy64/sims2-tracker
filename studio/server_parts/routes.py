@@ -304,7 +304,7 @@ def handle_get(h, path, qs):
             q = lambda k: qs.get(k, [""])[0]   # noqa: E731
             try:
                 if path == "/api/studio/mv/list":
-                    return h._send(200, {"videos": mvs.list()})
+                    return h._send(200, {"videos": mvs.list(), "removed": _scenes(h).removed_videos()})
                 if path == "/api/studio/mv/project":
                     got = mvs.get(q("id"))
                     if got.get("scene") is not None:   # (8.37: read back through the scene's own checker; a hand-edited one is left out)
@@ -331,7 +331,7 @@ def handle_get(h, path, qs):
             q = lambda k: qs.get(k, [""])[0]   # noqa: E731
             try:
                 if path == "/api/studio/edit/list":
-                    return h._send(200, {"videos": eds.list()})
+                    return h._send(200, {"videos": eds.list(), "removed": _scenes(h).removed_videos()})
                 if path == "/api/studio/edit/project":
                     return h._send(200, eds.get(q("id")))
                 if path == "/api/studio/edit/media":

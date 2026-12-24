@@ -397,8 +397,19 @@
     try { names = (await list()).map(v => v.name); } catch {}
     for (let n = 1; ; n++) { const name = n === 1 ? "My video" : `My video ${n}`; if (!names.includes(name)) return name; }
   }
+  // (plan 260) a new video that nothing was ever put in is used again, rather than another empty one made beside it
+  async function blankOne() {
+    try {
+      for (const v of await list()) {
+        if (v.clips || v.file || !/^My video( \d+)?$/.test(v.name)) continue;
+        const p = (await api(`/api/studio/edit/project?id=${encodeURIComponent(v.id)}`)).project;
+        if (p && !p.clips.length && !p.titles?.length && !p.sounds?.length) return v.id;
+      }
+    } catch {}
+    return "";
+  }
   async function newVideo() {
-    return (await api("/api/studio/edit/save", {project: blankProject(await freeName())})).id;
+    return await blankOne() || (await api("/api/studio/edit/save", {project: blankProject(await freeName())})).id;
   }
   async function load(id) {
     const n = ++V.loadN;
@@ -422,7 +433,8 @@
       let vid = id || "";
       if (!vid) {
         const last = store.get("veLast", "");
-        if (last) { try { if ((await list()).some(v => v.id === last)) vid = last; } catch {} }
+        // (plan 260: the last one worked on, else the newest there is; a new one only when there are none)
+        try { const all = await list(); vid = (all.find(v => v.id === last) || all.find(v => v.clips) || all[0])?.id || ""; } catch {}
       }
       if (!vid) vid = await newVideo();
       await load(vid);
@@ -545,7 +557,8 @@
   function draw() {
     const cv = $v("#veCv");
     if (!cv || !V.project) return;
-    drawAt(cv.getContext("2d"), cv.width, cv.height, P(), V.t, previewFrame);
+    // (plan 264: standing at the very start, the fade in from black would show nothing at all: the picture instead)
+    drawAt(cv.getContext("2d"), cv.width, cv.height, V.t < 0.01 && !V.playing && P().start !== "cut" ? {...P(), start: "cut"} : P(), V.t, previewFrame);
     $v("#veTime").textContent = `${tm(V.t, true)} of ${tm(layout(P()).total, true)}`;   // (8.37: both in tenths, so the end reads as the end)
   }
 
@@ -1001,6 +1014,8 @@
 
   // ---------------------------------------------------------------- clips: in, split, copied, out
   // where a new clip goes: before the clip under the red line if the line is in its first half, else after it
+  // (plan 138) how much more fits, in seconds: each clip as long as it plays, so a slowed one counts for all of it
+  const roomLeft = () => FILE_SECS - P().clips.reduce((n, c) => n + lenOf(c), 0);
   function insertIndex(t) {
     for (const x of layout(P()).clips) if (t < x.start + x.len / 2) return x.i;
     return P().clips.length;
@@ -1008,7 +1023,7 @@
   // (end plan 1.4) `forVid`: the video the clips' files went into. Another video opened meanwhile doesn't get them.
   function addClips(list, forVid) {
     if (!list.length) return;
-    if (forVid && forVid !== V.id) { toast("The video it was added to isn't open any more, so it wasn't added here.", true); return; }
+    if (forVid && forVid !== V.id) { toast("The video it was added to isn't open any more, so it wasn't added here."); return; }
     let i = insertIndex(V.t);
     change(p => { for (const c of list) p.clips.splice(i++, 0, c); });
     const x = layout(P()).clips.find(y => y.c === list[0]);
@@ -1244,7 +1259,7 @@
       + `<div class="sc-dlg-end"><button type="button" class="btn" data-ve-cancel>Cancel</button><button type="button" class="btn primary" id="veRenameGo">Rename</button></div>`, box => {
       const go = () => {
         const name = box.querySelector("#veRenameIn").value.replace(/[\x00-\x1f\x7f]/g, "").trim();
-        if (!name) { box.querySelector("#veRenameIn").focus(); return toast("Give the video a name.", true); }
+        if (!name) { box.querySelector("#veRenameIn").focus(); return toast("Give the video a name."); }
         if (name !== P().name) { change(p => { p.name = name; }); toast("Renamed"); }
         closeDlg();
       };
@@ -1261,12 +1276,14 @@
   }
   async function openDialog() {
     let vids;
-    try { vids = await list(); } catch (e) { return toast(couldntDo("list your videos", e), true); }
+    let gone = 0;
+    try { const got = await api("/api/studio/edit/list"); vids = got.videos || []; gone = got.removed || 0; } catch (e) { return toast(couldntDo("list your videos", e), true); }
     const when = at => at ? dayMonth(at) : "";
     dlg("Open a video", (vids.length ? `<ul class="sc-list ve-vlist">${vids.map(v => `<li class="sc-row"><div><b>${esc2(v.name || "Untitled video")}</b><small>${v.clips === 1 ? "1 clip" : `${v.clips} clips`} · ${tm(v.dur)} · ${when(v.at)}${v.file ? " · made" : ""}</small></div>`
       + (v.id === V.id ? `<span class="hint">Open now</span>` : `<button type="button" class="btn small" data-ve-open="${v.id}">Open</button>`)
       + `<button type="button" class="btn small" data-ve-share="${v.id}" title="One file to send to a friend with the tracker">Share</button></li>`).join("")}</ul>` : `<p class="hint">No videos yet.</p>`)
-      + `<div class="sc-dlg-end"><button type="button" class="btn" id="veOpenShared" title="A video, scene or photo Sim a friend shared">Open a shared file</button></div>`, box => {
+      + `<div id="veGone"></div><div class="sc-dlg-end"><button type="button" class="btn" id="veOpenShared" title="A video, scene or photo Sim a friend shared">Open a shared file</button></div>`, box => {
+      window.Studio?.removedVideos?.(box.querySelector("#veGone"), gone);
       box.onclick = async e => {
         const sh = e.target.closest("[data-ve-share]");   // (phase 4.3)
         if (sh) { if (sh.dataset.veShare !== V.id || await flush()) window.Studio?.share("video", [sh.dataset.veShare]); return; }
@@ -1404,10 +1421,18 @@
           }
           if (!inf.ok) throw new Error(inf.why);
           if (inf.secs > FILE_SECS + 0.5) throw new Error(`it's ${tm(inf.secs)} long, more than ${FILE_SECS / 60} minutes`);
-          const room = 600 - P().clips.reduce((n, c) => n + (c.out - c.in), 0);
+          const room = roomLeft();
           if (room < 0.5) throw new Error("the video is already 10 minutes long");
-          say(progHtml ? progHtml(0, `Copying ${name} into the video`) : `<p class="hint">Copying ${esc2(name)}…</p>`);
-          const vid = V.id, m = await vm.uploadFile(vid, f, share => { if (body.isConnected) say(progHtml ? progHtml(share * 100, `Copying ${name} into the video`) : `<p class="hint">Copying ${esc2(name)}: ${Math.round(share * 100)}%</p>`); });
+          // (plan 131, 138) Stop ends the copy; leaving.js knows one is under way
+          say(`<div id="veFileProg"></div><div class="sc-tools"><button type="button" class="btn small" id="veFileStop">Stop</button></div>`);
+          const job = V.copying = {off: false}, bar = share => { const el = body.querySelector("#veFileProg"); if (el) el.innerHTML = progHtml(share * 100, `Copying ${name} into the video`); };
+          bar(0);
+          body.querySelector("#veFileStop").onclick = x => { job.off = true; x.currentTarget.disabled = true; };
+          const vid = V.id;
+          let m;
+          try { m = await vm.uploadFile(vid, f, bar, job); }
+          catch (err) { if (job.off) return say(`<p class="hint">Stopped. ${esc2(name)} wasn't added.</p>`); throw err; }
+          finally { V.copying = null; }
           const len = r3(inf.secs);
           closeDlg();
           addClips([newClip("vid", {m, name, len, out: r3(Math.min(len, room)), sound: inf.sound})], vid);
@@ -1468,16 +1493,18 @@
     }
     if (tab === "title") {
       body.innerHTML = fld("Words", `<input type="text" id="veTitleIn" maxlength="120" value="" placeholder="The Baldwins at home">`)
+        + `<p class="hint" id="veTitleNone" role="status" hidden>Type the words first.</p>`
         + `<div class="ve-titlekinds"><button type="button" class="ve-tkind" data-ve-title="over"><b>Over the picture</b><small>Words over the clips at the red line, for 3 seconds</small></button>`
         + `<button type="button" class="ve-tkind" data-ve-title="card"><b>A title card</b><small>Words on a plain background, a clip of its own of 4 seconds</small></button></div>`;
       body.onclick = e => {
         const b = e.target.closest("[data-ve-title]");
         if (!b) return;
         const text = body.querySelector("#veTitleIn").value.replace(/[\x00-\x1f\x7f]/g, "").trim().slice(0, 120);
+        if (!text) { body.querySelector("#veTitleNone").hidden = false; return body.querySelector("#veTitleIn").focus(); }   // (plan 264: "Your words" went into the video)
         closeDlg();
-        if (b.dataset.veTitle === "card") return addClips([newClip("card", {name: text || "Title card", text: text || "Your title", text2: "", font: "plain", colour: "white", bg: "black"})]);
+        if (b.dataset.veTitle === "card") return addClips([newClip("card", {name: text, text, text2: "", font: "plain", colour: "white", bg: "black"})]);
         const at = r3(clamp(V.t, 0, 597));
-        const ti = {id: newId(), at, dur: 3, text: text || "Your words", text2: "", style: "low", font: "plain", colour: "white", fade: true};
+        const ti = {id: newId(), at, dur: 3, text, text2: "", style: "low", font: "plain", colour: "white", fade: true};
         change(p => { p.titles.push(ti); });
         select("title", ti.id);
       };
@@ -1522,7 +1549,7 @@
       who.onchange = show;
       body.querySelector("#veTlFrom").onchange = show; body.querySelector("#veTlTo").onchange = show;
       go.onclick = () => {
-        const room = Math.floor((600 - P().clips.reduce((t, c) => t + (c.out - c.in), 0)) / 4);   // (a video is 10 minutes at most)
+        const room = Math.floor(roomLeft() / 4);   // (a video is 10 minutes at most)
         if (!cards.length) return;
         if (room < cards.length) return toast(room > 0 ? `Couldn't add ${cards.length} title cards: only ${room} more fit in a video of up to 10 minutes. Try a shorter stretch of time.` : "Couldn't add the cards: the video is already 10 minutes long. Try taking a clip out.", true);
         closeDlg();
@@ -1562,14 +1589,27 @@
         let own;
         try { own = (await api("/api/studio/mysounds")).sounds || []; } catch (e) { sb.innerHTML = `<p class="sc-err">${esc2(couldntDo("list your sounds", e))}</p>`; return; }
         sb.innerHTML = own.length ? `<div class="sc-sndlist">${own.map(x => `<div class="sc-sndrow"><button type="button" class="btn small" data-ve-hear="own:${x.id}">Play</button><span>${esc2(x.name)}</span><button type="button" class="btn small primary" data-ve-use="own:${x.id}" data-name="${esc2(x.name)}" data-row="music">Use</button></div>`).join("")}</div>`
-          : `<p class="hint">None yet. Add a sound file in Scene's Music, Your own.</p>`;
+          : `<p class="hint">None yet.</p>`;
+        // (plan 261) added here as well as in Scene; they're the same list
+        sb.insertAdjacentHTML("beforeend", `<div class="sc-tools"><button type="button" class="btn small" id="veOwnBtn">Add a sound file…</button><input type="file" id="veOwnIn" accept="audio/wav, audio/mpeg, audio/ogg, audio/mp4, audio/webm, .wav, .mp3, .ogg, .m4a, .webm" hidden></div>`
+          + `<p class="hint">WAV, MP3, OGG or M4A, about 3 MB at most.</p>`);
+        const own1 = sb.querySelector("#veOwnIn"), btn = sb.querySelector("#veOwnBtn");
+        btn.onclick = () => own1.click();
+        own1.onchange = async () => {
+          const f = own1.files[0]; own1.value = "";
+          if (!f) return;
+          btn.disabled = true;
+          try { await window.StudioScene.kit.keepSound(f, f.name.replace(/\.[^.]+$/, "")); toast("Added"); if (btn.isConnected) sndTab("own"); }
+          catch (e) { btn.disabled = false; toast(couldntDo("add that sound", e), true); }
+        };
         return;
       }
       let sets;
       try { sets = (await api("/api/studio/sounds")).sets || []; } catch (e) { sb.innerHTML = `<p class="sc-err">${esc2(couldntDo("list the game's sounds", e))}</p>`; return; }
       if (!sets.length) { sb.innerHTML = `<p class="hint">The tracker didn't find the game's sound files.</p>`; return; }
       const pick = store.get("veSndSet", ""), cur = sets.find(x => x.key === pick) || sets.find(x => x.group === "music") || sets[0];
-      sb.innerHTML = fld("Sounds", `<select id="veSndSet">${sets.map(x => `<option value="${esc2(x.key)}"${x === cur ? " selected" : ""}>${esc2(x.label)}: ${Number(x.count || 0).toLocaleString("en-GB")}</option>`).join("")}</select>`)
+      sb.innerHTML = fld("Sounds", `<select id="veSndSet">${[["music", "Music"], ["sfx", "Sound effects"], ["other", "Other"], ["voice", "Voices"]].map(([k, t]) => [t, sets.filter(x => (x.group || "other") === k)]).filter(g => g[1].length)   // (plan 264: the music first, under its own heading)
+        .map(([t, l]) => `<optgroup label="${t}">${l.map(x => `<option value="${esc2(x.key)}"${x === cur ? " selected" : ""}>${esc2(x.label)}: ${Number(x.count || 0).toLocaleString("en-GB")}</option>`).join("")}</optgroup>`).join("")}</select>`)
         + `<div id="veSndClips" class="sc-sndlist"></div><p class="hint">The game doesn't name its sounds, so they're numbered; play a few to find one.</p>`;
       const clipsOf = async (set, page) => {
         const el = sb.querySelector("#veSndClips");
@@ -1678,9 +1718,10 @@
       StudioVideos.download(a);
       return toast(`Made and saved ${file} where your browser keeps downloads.`);
     }
-    if (!file) {
-      body.innerHTML = `<p class="hint">Stopped. Nothing was made.</p>`;
-      end.innerHTML = `<button type="button" class="btn" data-ve-cancel>Close</button><button type="button" class="btn primary" id="veMkGo">Make it again</button>`;
+    if (!file) {   // (plan 137: what's done is kept, and an unchanged video carries on from it)
+      const part = job.kept > 0;
+      body.innerHTML = `<p class="hint">${part ? `Stopped. The part already made is kept (${Math.max(1, Math.floor(100 * job.kept))}%): carry on any time, unless you change the video first.` : "Stopped before anything was made."}</p>`;
+      end.innerHTML = `<button type="button" class="btn" data-ve-cancel>Close</button><button type="button" class="btn primary" id="veMkGo">${part ? "Carry on" : "Make the video"}</button>`;
       box.querySelectorAll("#veMkSize, #veMkName").forEach(x => { x.disabled = false; });
       return wireEnd();
     }

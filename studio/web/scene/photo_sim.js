@@ -118,8 +118,22 @@
     "fwd", "roll", "down", "chin", "ears", "only", "eyes", "face", "short", "long", "small", "nose", "thin", "flat", "turn", "jaw", "lip", "big", "fat", "out", "tip",
     "rot", "in", "up", "z", "y", "l", "u"];
   const WORD_SAY = {chkbones: "cheekbones", fwd: "forward", narr: "narrow", z: "depth", y: "height", l: "lower", u: "upper", rot: "turn", rosebud: "rosebud"};
+  // (plan 262) each of the game's sliders in words. Named for what it changes, not which way: the game's own names give
+  // both ends run together ("noseconcaveconvex"). One a pack adds is still spelled out from its name (sliderLabel).
+  const SLIDER_SAY = {browarchstraight: "Brow arch", browbackfwd: "Brow depth", broworbitshape: "Brow bone shape", browrolloutin: "Brow tilt", browupdown: "Brow height", browzscale: "Brow thickness",
+    cheeksthinfat: "Cheek fullness", chkbonesfwdback: "Cheekbone depth", chkbonesupdown: "Cheekbone height", chkbonesweakstrong: "Cheekbone strength",
+    chinbackfwd: "Chin depth", chinpointflat: "Chin point", chintaperflare: "Chin width", chinupdown: "Chin length", earsbigsmall: "Ear size",
+    eyelashbigsmall: "Eyelash length", eyesbackfwd: "Eye depth", eyesbroadnarr: "Eye width", eyesinout: "Space between the eyes", eyesmoonshape: "Eye curve", eyesorbitupdown: "Eye socket height",
+    eyesrolloutin: "Eye tilt", eyessmallbig: "Eye size", eyessquintwide: "Eye opening", eyesupdown: "Eye height",
+    facelnarrwide: "Lower face width", faceunarrwide: "Upper face width", faceshortlong: "Face length", foreheadinout: "Forehead depth",
+    jawbackfwd: "Jaw depth", jawnarrwide: "Jaw width", jawsquareangle: "Jaw squareness", lipzscale: "Lip height",
+    mouthcornersdownup: "Mouth corner height", mouthcornersfwdback: "Mouth corner depth", mouthinout: "Mouth depth", mouthliprosebudl: "Lower lip shape", mouthliprosebudu: "Upper lip shape",
+    mouthlipthickthinl: "Lower lip fullness", mouthlipthickthinu: "Upper lip fullness", mouthupdown: "Mouth height", mouthwidth: "Mouth width",
+    nosearchscaley: "Nose arch", nosebackfwd: "Nose depth", nosebridgenarrwide: "Nose bridge width", noseconcaveconvex: "Nose bridge curve", noselongshort: "Nose length", nosenarrwide: "Nose width",
+    nosenostrilsnarrwide: "Nostril width", nosesmallbig: "Nose size", nosetiprot: "Nose tip turn", nosetipturnupdown: "Nose tip tilt", nosetipupdown: "Nose tip height", noseupdown: "Nose height"};
   function sliderLabel(name) {
     let s = name.replace(/^uumod/, ""), out = [];
+    if (SLIDER_SAY[s]) return SLIDER_SAY[s];
     while (s) {
       const w = SLIDER_WORDS.find(x => s.startsWith(x));
       if (!w) { out.push(s); break; }

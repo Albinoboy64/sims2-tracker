@@ -348,7 +348,9 @@ function helpFilterIn(root, q) {
     }
     sec.hidden = !n; any ||= n > 0;
   }
-  root.querySelector(".help-none").hidden = any;
+  const none = root.querySelector(".help-none");
+  none.hidden = any;
+  if (!any) none.scrollIntoView?.({block: "nearest"});   // (plan 263: scrolled down, a search with no match looked like a blank page)
   root.querySelector(".help-toc").hidden = words.length > 0;
   return words;
 }

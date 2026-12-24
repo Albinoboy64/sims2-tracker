@@ -9,7 +9,24 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.57 to 8.57 (24 Dec 2026).
+Everything up to 8.57 (24 Dec 2026) is out. Waiting for the next one:
+
+- Long lists of Sims (Faces, Babies, the family tree, the legacy's founder) have a box above them to find one by name.
+- Scene's Add box can list only Sims, only pets or only furniture. Long captions are broken into lines and stay inside the picture.
+- Videos: open it from Scene's File menu, add a sound file of your own, stop copying a video file in, and carry on a video you stopped.
+  An untouched empty video is used again instead of another being made, and deleted videos can be cleared where you open one.
+- Photo Sims: every face slider has a plain name, and closing with something unsaved offers Save and close.
+- A Sim upstairs on a lot has their shadow on the floor they stand on, elbows and knees no longer have a dark band, and raised arms in a
+  copied dance no longer roll to and fro.
+- Faces says why a baby is only a head, and the Studio guide has a part for Faces.
+- Messages in Scene about something that went wrong go once you do something else, and closing the window while a video is being made or copied in asks first.
+- Casting a music video, the song stays where you clicked a dancer.
+
+Left from the plan's stage 8 (24 Dec 2026):
+
+- **Reading a photo can still hold the window up (49):** the face, cut-out and hand models (MediaPipe) run in the page's own thread, and what
+  calls them expects an answer at once. The picture-matching models already run in a worker (`ortworker.js`). Moving the rest is a job of its own.
+- **Checking which animations fit two Sims (258)** still takes about 20 seconds the first time; it shows how far it is and is kept afterwards.
 
 ## Tested on the Legacy copy, 22 Dec 2026, fourth and fifth sittings (out in 8.47)
 

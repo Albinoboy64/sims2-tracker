@@ -406,7 +406,7 @@
         const img = body.querySelector("#scMvImg");
         let bm;
         try { bm = await createImageBitmap(file); }   // (drawn straight from the file: the page's own pictures only come from the tracker)
-        catch { if (mine()) body.querySelector("#scMvSet").innerHTML = `<p class="err">Couldn't open that photo: it couldn't be read. Try a JPEG or PNG.</p>`; return; }
+        catch { if (mine()) body.querySelector("#scMvSet").innerHTML = `<p class="err">Couldn't open that photo: ${esc(Studio.badPicture(file))}</p>`; return; }
         if (!mine() || !img.isConnected) return bm.close();
         const k = Math.min(1, 2048 / Math.max(bm.width, bm.height));   // (a very big photo drawn at most 2048 across)
         img.width = img.videoWidth = Math.round(bm.width * k); img.height = img.videoHeight = Math.round(bm.height * k);
@@ -1196,6 +1196,7 @@
     try { bufs = await soundsReady(S.actors.filter(a => a.slot !== undefined && a.sk)); } finally { S.soundWait = null; }
     if (wait.off || !S.view || S.playing || !S.open) return;
     const who = S.actors.filter(a => a.slot !== undefined && a.sk);
+    errOff();
     const len = tl().len, alive = tl().alive;
     const me = S.playing = {who, raf: 0, timeline: true, record: null, bufs, nodes: [], lips: new Map(), dest: null, at: 0};
     if (!record && !tl().loop && S.time >= len - 0.01) S.time = 0;   // (played to the end: from the start again)
@@ -1386,7 +1387,8 @@
     const file = (ids = true) => mi(ids ? `id="scSave"` : `data-sc-do="scSave"`, "Save scene", "Keep this scene to open again later (Ctrl+S)")
       + mi(`${ids ? `id="scSaveNew"` : `data-sc-do="scSaveNew"`}${S.id ? "" : " disabled"}`, "Save as a new scene", "Keep a copy under another name; this one stays")
       + mi(ids ? `id="scNewScene"` : `data-sc-do="scNewScene"`, "New scene", "An empty scene; this one is kept if it isn't saved")
-      + mi(ids ? `id="scOpen"` : `data-sc-do="scOpen"`, "Open or start a scene", "Open a saved scene, or start a new one");
+      + mi(ids ? `id="scOpen"` : `data-sc-do="scOpen"`, "Open or start a scene", "Open a saved scene, or start a new one")
+      + mi(ids ? `id="scVideos"` : `data-sc-do="scVideos"`, "Videos…", "Put clips, pictures and music together into a video");
     t.innerHTML = `<h2 class="sc-title" id="scTitle">${esc(sceneTitle())}${S.dirty && S.id ? ` <small>changed</small>` : ""}</h2>`
       + btn("scAddTop", "Add…", "Add a Sim, household, photo Sim, pet or furniture", ` data-sc-add="any"`)   // (8.37, item 25: a button of its own)
       + menu("scListMenu", `In the scene (${n})`, "The Sims and furniture in this scene", sceneList())

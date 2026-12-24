@@ -29,6 +29,11 @@ class StudioPage(test_page.PageTests):
         body = pagefiles.page_bytes(server.HERE)   # (8.31: index.html with its parts in page/)
         with open(os.path.join(server.HERE, "studio", "tests", "page_checks_studio.js"), "rb") as f:
             checks = f.read()
+        if self._testMethodName == "test_studio_page_2":   # (the second file's checks in place of the first's, after its helpers and first check)
+            with open(os.path.join(server.HERE, "studio", "tests", "page_checks_studio_2.js"), "rb") as f:
+                more = f.read()
+            head, tail = checks.index(b"\n    });\n", checks.index(b"  async function run() {")) + len(b"\n    });\n"), checks.rindex(b"    const rest = errors.splice(0);")
+            checks = checks[:head] + more + checks[tail:]
         self.assertNotIn(b"</script>", checks)
         at = body.index(b"<script>")
         body = body[:at] + b"<script>" + checks + b"</script>\n" + body[at:]
@@ -46,6 +51,9 @@ class StudioPage(test_page.PageTests):
         super().tearDown()
 
     def test_studio_page(self):
+        self.run_part(1)
+
+    def test_studio_page_2(self):
         self.run_part(1)
 
 

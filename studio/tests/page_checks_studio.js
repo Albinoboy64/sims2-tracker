@@ -1120,7 +1120,7 @@
       eq([...q("#scPhAge").options].map(o => o.value), ["Child", "Teen", "Adult", "Elder"], "Age offers the ages a photo can show");   // (0.67, B11)
       eq(q("#scPhAge").value, "Adult", "Age starts at Adult");
       eq([StudioScene.sliderLabel("uumodnosesmallbig"), StudioScene.sliderLabel("uumodchkbonesupdown"), StudioScene.sliderLabel("uumodmouthlipthickthinu")],
-         ["Nose small big", "Cheekbones up down", "Mouth lip thick thin upper"], "slider names in words");
+         ["Nose size", "Cheekbone height", "Upper lip fullness"], "slider names in words");
       // points turned, moved and made bigger are laid back where they were
       const R = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 1]], c = Math.cos(0.5), s = Math.sin(0.5);
       const Q = R.map(([x, y, z]) => [2 * (c * x - s * y) + 5, 2 * (s * x + c * y) - 3, 2 * z + 1]);
@@ -4533,7 +4533,7 @@
       await until(() => q('[data-ve-tab="title"]'), "the Add box");
       q('[data-ve-tab="title"]').click();
       await until(() => q('[data-ve-title="over"]'), "the title tab");
-      q('[data-ve-title="over"]').click();
+      q('#veTitleIn').value = "Hello"; q('[data-ve-title="over"]').click();   // (8.58: an empty title adds nothing)
       await until(() => V.project.titles.length === 1, "a title");
       const words = q('#vePanel [data-f="t.text"]');
       words.value = "At home"; words.dispatchEvent(new Event("input", {bubbles: true}));

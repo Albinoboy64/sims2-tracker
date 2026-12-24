@@ -1163,10 +1163,22 @@ class Scenes:
         parts.append(["other", "Poses, photo Sims and lists", max(0, total - sum(p[2] for p in parts))])
         return {"total": total, "parts": parts}
 
+    def removed_videos(self):
+        """(plan 130) How much the deleted videos and music videos take, for the lists that delete them."""
+        n = 0
+        for sub in ("musicvideos", "edits"):
+            for d, _, fs in os.walk(os.path.join(self.root, "removed", sub)):
+                for f in fs:
+                    try:
+                        n += os.path.getsize(os.path.join(d, f))
+                    except OSError:
+                        pass
+        return n
+
     def clear(self, what, keep=()):
         """(0.25) Help's Clear buttons: "removed" (deleted scenes kept for Undo), "autosave", "pictures" (those nothing
-        names any more) or "videos" (fetched from links). Only ever inside <data>/studio. How many files went."""
-        if what not in ("removed", "autosave", "pictures", "videos"):
+        names any more), "videos" (fetched from links) or (plan 130) "removedvideos" (deleted videos and music videos alone). Only ever inside <data>/studio. How many files went."""
+        if what not in ("removed", "autosave", "pictures", "videos", "removedvideos"):
             raise Bad("that isn't something Studio can clear")
         gone = 0
         with _lock:
@@ -1179,15 +1191,15 @@ class Scenes:
                 ids = {k for k in (keep if isinstance(keep, list) else []) if isinstance(k, str) and re.fullmatch(r"[0-9a-f]{16}", k)}
                 gone = self._prune_pictures(os.path.join(self.root, "pictures"), ids, spare=0, at_least=0, newer=3600)
             else:
-                folder = os.path.join(self.root, what)
+                folder = os.path.join(self.root, "removed" if what == "removedvideos" else what)
                 pat = r"[0-9a-f]{16}\.json" if what == "removed" else r"[0-9a-f]{16}\.(mp4|webm)"
                 for sub in ("musicvideos", "edits"):   # (0.75: music videos moved aside; 1.07: videos deleted in the editor)
-                    if what == "removed" and os.path.isdir(os.path.join(folder, sub)):
+                    if what in ("removed", "removedvideos") and os.path.isdir(os.path.join(folder, sub)):
                         for f in os.listdir(os.path.join(folder, sub)):
                             if re.fullmatch(r"[0-9a-f]{16}", f):
                                 shutil.rmtree(os.path.join(folder, sub, f), ignore_errors=True)
                                 gone += 1
-                for f in (os.listdir(folder) if os.path.isdir(folder) else []):
+                for f in (os.listdir(folder) if what != "removedvideos" and os.path.isdir(folder) else []):
                     if re.fullmatch(pat, f):
                         try:
                             os.remove(os.path.join(folder, f))

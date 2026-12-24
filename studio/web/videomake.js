@@ -205,7 +205,7 @@
   // goes in the video's list of clips; the end when not given)}
   let drawing = false;   // (one at a time: a second run would take the first one's clock and view for Scene's own)
   async function addFromScene(o) {
-    if (drawing) { toast("Wait a moment: a clip is still being drawn.", true); return null; }
+    if (drawing) { toast("Wait a moment: a clip is still being drawn."); return null; }
     drawing = true;
     try { return await addNow(o); } finally { drawing = false; }
   }
@@ -665,13 +665,13 @@
     const state = S0, first = state.frames;
     const enc = encoder(cfg, first);
     enc.sizes.push(...state.sizes); enc.keys.push(...state.keys); if (state.avcC.length) enc.avcC = Uint8Array.from(state.avcC);
-    let sent = first;
+    let sent = first; job.kept = first / N;
     const flush = async () => {
       if (!enc.pend.length) return;
       const n = enc.pend.length, data = enc.take();
       const s2 = {...state, frames: sent + n, at: at + data.length, sizes: enc.sizes.slice(0, sent + n), keys: enc.keys.filter(x => x <= sent + n), avcC: Array.from(enc.avcC || [])};
       at = await sendBytes(send, data, at, {state: s2});
-      sent += n;
+      sent += n; job.kept = sent / N;   // (plan 137: how much a stopped one can carry on from)
     };
     // what each clip shows: its video's frames, its picture, or nothing (a card is drawn by drawAt)
     const readers = new Map(), pics = new Map(), sources = new Map();   // (sources: each video file's one reading, by its media id)
