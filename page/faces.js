@@ -907,7 +907,7 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
         nz += w * (mats[o + 8] * a + mats[o + 9] * bb + mats[o + 10] * c);
         tot += w;
       }
-      if (tot > 0) { out[3 * v] = px / tot; out[3 * v + 1] = py / tot; out[3 * v + 2] = pz / tot; nout[3 * v] = nx; nout[3 * v + 1] = ny; nout[3 * v + 2] = nz; }
+      if (tot > 0) { out[3 * v] = px / tot; out[3 * v + 1] = py / tot; out[3 * v + 2] = pz / tot; const l = Math.hypot(nx, ny, nz), k = l > 1e-4 ? Math.hypot(a, bb, c) / l : 0; nout[3 * v] = k ? nx * k : a; nout[3 * v + 1] = k ? ny * k : bb; nout[3 * v + 2] = k ? nz * k : c; }   // (8.58, item 136: at its own length, or a bent joint is drawn darker)
       else { out[3 * v] = x; out[3 * v + 1] = y; out[3 * v + 2] = z; nout[3 * v] = a; nout[3 * v + 1] = bb; nout[3 * v + 2] = c; }
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, pt.p); gl.bufferSubData(gl.ARRAY_BUFFER, 0, out);

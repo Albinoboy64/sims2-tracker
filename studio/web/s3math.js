@@ -629,9 +629,21 @@
     // (thigh) points, the hand (foot) where the forearm (calf) points from there. Before, the whole shoulder-to-wrist
     // line was stretched by one factor from the person's arm length, so an arm the model saw short (pointing at the
     // camera) threw the hand far past where it was: a hand on the chest ended up beyond the other shoulder.
+    // (8.58, item 136) The Sim's limbs start hanging down. Carried from there to straight up, a limb can go round by any side, and
+    // which one was chance: arms held overhead rolled to and fro with the video's noise. So one going well past level is first turned
+    // out and forwards a little, more the higher it goes, and carried on from there, as a person raises an arm.
+    const ways = has("l_upperarm") && has("r_upperarm") ? sub(T("r_upperarm"), T("l_upperarm")) : [1, 0, 0], rightward = unit([ways[0], ways[1], 0]), front = cross([0, 0, 1], rightward);
+    const wayRound = (sd, a, A, C, to) => {
+      const was = unit(sub(C, A)), w = over(Math.acos(Math.max(-1, Math.min(1, dot(was, unit(to))))), 100 * deg, 150 * deg);
+      if (!w) return;
+      const m = unit(add(scale(rightward, sd === "r_" ? 1 : -1), front)), ax = cross(was, m), s = len(ax);
+      if (s > 1e-6) { turnWorld(sk, at(sd + a), scale(ax, 1 / s), w * Math.atan2(s, dot(was, m))); W = world(sk); }
+    };
     const limb = (sd, a, b, c, pa, pb, pc) => {
-      const A = T(sd + a), B = T(sd + b), C = T(sd + c);
-      if (!A || !B || !C) return;
+      const A = T(sd + a);
+      if (!A || !T(sd + b) || !T(sd + c)) return;
+      if (!opts.chain) wayRound(sd, a, A, T(sd + c), sub(P[pc], P[pa]));
+      const B = T(sd + b), C = T(sd + c);
       const u1 = sub(P[pb], P[pa]), u2 = sub(P[pc], P[pb]);
       if (opts.chain || len(u1) < 1e-6 || len(u2) < 1e-6) {   // (as before 0.29, kept for comparing)
         const k = (len(sub(B, A)) + len(sub(C, B))) / Math.max(0.05, len(u1) + len(u2));
@@ -923,6 +935,16 @@
     out[MPP.lkn][0] = 0.1 + turnedOut; out[MPP.lkn][2] = -0.18;
     const kn = fromPoints(soft, bodyFrame(out).pts, {rest}).sk, heading = q => { const v = qrot(qmul(q, conj(world(soft)[ix("l_foot")].q)), [0, 1, 0]); return Math.atan2(v[0], v[1]) / deg; };
     t(heading(world(kn)[ix("l_foot")].q) < -20 && Math.abs(heading(world(kn)[ix("r_foot")].q)) < 15, "a knee turned out takes its foot with it, and only its own");
+    {   // (8.58, item 136) arms held straight up, the video's points a centimetre out from frame to frame: the arm keeps its roll
+      const up = (dx, dz, lean = 0) => { const p = person(); for (const [s, e, w, sg] of [[MPP.lsh, MPP.lel, MPP.lwr, 1], [MPP.rsh, MPP.rel, MPP.rwr, -1]]) {
+        const L = Math.hypot(...sub(p[e], p[s]).slice(0, 3)), F = Math.hypot(...sub(p[w], p[e]).slice(0, 3));
+        p[e] = [p[s][0] + dx + sg * lean * L, p[s][1] - L, p[s][2] + dz, 1]; p[w] = [p[e][0] - dx + sg * lean * F, p[e][1] - F, p[e][2] - dz, 1]; } return p; };
+      const rolls = (lean, sd) => [[0.01, 0], [-0.01, 0.004], [0, -0.01], [0.004, 0.01], [-0.008, -0.008]].map(([x, z]) => { const s = fromPoints(man, bodyFrame(up(x, z, lean)).pts, {}).sk; return world(s)[ix(sd + "upperarm")].q; });
+      for (const lean of [0, 0.15, -0.1]) for (const sd of ["l_", "r_"]) {
+        const q = rolls(lean, sd), most = Math.max(...q.flatMap(a => q.map(b => angleOfQ(qmul(conj(a), b))))) / deg;
+        t(most < 20, `arms held up (leaning ${lean}) keep their roll: ${sd} turned ${most.toFixed(0)} degrees`);
+      }
+    }
     const turned = bodyFrame(person({turn: 60 * deg}));
     t(near(wrap(turned.heading - fr.heading), 60 * deg, 1e-9), "turning round changes the heading");
     const side = person(); side[MPP.rhip] = [0.1, -0.2, 0, 1];   // (hips one above the other: the heading of the frame before)

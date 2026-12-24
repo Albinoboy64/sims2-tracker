@@ -37,7 +37,7 @@ ${ZCLIP}void main() {
       if (w <= 0.0 || b >= 96 || H[b] < 0.5) continue;
       sp += w * xf(b, p, 1.0); sn += w * xf(b, n, 0.0); tot += w;
     }
-    if (tot > 0.0) { P = sp / tot; N = sn; }
+    if (tot > 0.0) { P = sp / tot; N = length(sn) > 0.0001 ? sn * (length(n) / length(sn)) : n; }   // (8.58, item 136: at its own length: turns averaged across a bent joint shorten it, and drew it darker)
   }
   vec3 pp = vec3(place.z * P.x - place.w * P.y + place.x, place.w * P.x + place.z * P.y + place.y, P.z + lift);
   vec3 nn = vec3(place.z * N.x - place.w * N.y, place.w * N.x + place.z * N.y, N.z);
@@ -147,15 +147,17 @@ void main() {
   o = vec4(0.0, 0.0, 0.0, a);
 }`;
   const FLOOR_VS = `#version 300 es
-in vec2 q; uniform float hsz; uniform vec4 frame; uniform vec4 rot; uniform float dist; uniform vec4 place; uniform vec2 pan; uniform float zr; out vec2 uv;
+in vec2 q; uniform float hsz; uniform vec4 frame; uniform vec4 rot; uniform float dist; uniform vec4 place; uniform vec3 lies; uniform float over; uniform vec2 pan; uniform float zr; out vec2 uv;
 vec3 turn(vec3 v) { float x = v.x * rot.x - v.y * rot.y, y = v.x * rot.y + v.y * rot.x; return vec3(x, y * rot.z - v.z * rot.w, y * rot.w + v.z * rot.z); }
 ${ZCLIP}void main() {
   uv = 0.5 + 0.5 * q;
   vec3 p = vec3(q * hsz, 0.003);
   vec3 pp = vec3(place.z * p.x - place.w * p.y + place.x, place.w * p.x + place.z * p.y + place.y, p.z);
+  pp.z += lies.x + lies.y * (pp.x - place.x) + lies.z * (pp.y - place.y);   // (8.58: on the floor of a lot they stand over, sloping as it does)
   vec3 v = turn(pp - vec3(frame.x + pan.x, pan.y, frame.y));
   float depth = dist - v.y;
   gl_Position = vec4(-v.x * frame.z, v.z * frame.z * frame.w, zclip(depth, dist, zr), depth);
+  gl_Position.z = zclip(depth - over, dist, zr) * depth / max(depth - over, 0.01);   // (in front of its own floor by that much, never of another)
 }`;
   const FLOOR_FS = `#version 300 es
 precision mediump float; uniform sampler2D img; uniform float strength; in vec2 uv; out vec4 o;
@@ -218,7 +220,7 @@ void main() {
       const U = (pr, names) => Object.fromEntries(names.map(k => [k, gl.getUniformLocation(pr, k)]));
       shLoc = {...U(shProg, ["hsz", "skinned", "B", "H"]), p: gl.getAttribLocation(shProg, "p"), bi: gl.getAttribLocation(shProg, "bi"), bw: gl.getAttribLocation(shProg, "bw")};
       blurLoc = {...U(blurProg, ["img", "dir"]), q: gl.getAttribLocation(blurProg, "q")};
-      floorLoc = {...U(floorProg, ["hsz", "frame", "rot", "dist", "place", "pan", "img", "strength", "zr"]), q: gl.getAttribLocation(floorProg, "q")};
+      floorLoc = {...U(floorProg, ["hsz", "frame", "rot", "dist", "place", "lies", "over", "pan", "img", "strength", "zr"]), q: gl.getAttribLocation(floorProg, "q")};
       wxProg = program(WX_VS, WX_FS);
       wxLoc = {...U(wxProg, ["ps", "col", "round_"]), q: gl.getAttribLocation(wxProg, "q")};
       wxBuf = gl.createBuffer();
@@ -288,7 +290,7 @@ void main() {
       }
       const skin = m.rig ? {idx: new Uint8Array(bytes(m.rig.idx)), w: new Float32Array(bytes(m.rig.w)), joints: new Float32Array(bytes(m.rig.joints))} : null;
       return toCard({pos, uv, nor, tri, count: tri.length, tex: null, solid: m.solid, tested: m.tested, layers: m.layers, morph: m.morph,
-                     light: m.light || 0.4, uvanim: m.uvanim || null, oneside: !!m.oneside, skinBase: !!m.skin, ground: !!m.ground, wall: !!m.wall, roof: !!m.roof, repeat: !!m.repeat, terr: m.terr || null, cutAt: +m.cut || 0, type: m.tri32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size: m.tri32 ? 4 : 2, skin});
+                     light: m.light || 0.4, uvanim: m.uvanim || null, oneside: !!m.oneside, skinBase: !!m.skin, ground: !!m.ground, floor: !!m.floor, wall: !!m.wall, roof: !!m.roof, repeat: !!m.repeat, terr: m.terr || null, cutAt: +m.cut || 0, type: m.tri32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size: m.tri32 ? 4 : 2, skin});
     };
     // every stage's parts: outfit, face, then hair (a piece of furniture: its "body" parts and see-through "hair")
     let parts = [];
@@ -583,7 +585,7 @@ void main() {
           nz += w * (mats[o + 8] * a + mats[o + 9] * bb + mats[o + 10] * c);
           tot += w;
         }
-        if (tot > 0) { out[3 * v] = px / tot; out[3 * v + 1] = py / tot; out[3 * v + 2] = pz / tot; nout[3 * v] = nx; nout[3 * v + 1] = ny; nout[3 * v + 2] = nz; }
+        if (tot > 0) { out[3 * v] = px / tot; out[3 * v + 1] = py / tot; out[3 * v + 2] = pz / tot; const l = Math.hypot(nx, ny, nz), k = l > 1e-4 ? Math.hypot(a, bb, c) / l : 0; nout[3 * v] = k ? nx * k : a; nout[3 * v + 1] = k ? ny * k : bb; nout[3 * v + 2] = k ? nz * k : c; }   // (as the shader's)
         else { out[3 * v] = x; out[3 * v + 1] = y; out[3 * v + 2] = z; nout[3 * v] = a; nout[3 * v + 1] = bb; nout[3 * v + 2] = c; }
       }
       if (gl.isContextLost()) return;
@@ -658,6 +660,36 @@ void main() {
     // performer who isn't in the shot)
     const hiddenOf = k => !!opts.hidden?.(k);
     const freeShadow = k => { const sh = shadows.get(k); if (!sh) return; if (!gl.isContextLost()) { sh.tex.forEach(t => gl.deleteTexture(t)); sh.fbo.forEach(f => gl.deleteFramebuffer(f)); } shadows.delete(k); };
+    // (8.58, item 129) where an actor's shadow lies on a lot: on the highest ground or floor tile under their feet, as [height in
+    // their middle, its slope along x and y]. Before, every shadow lay at height 0, whichever storey they were raised to
+    const SHADOW_STEP = 0.3;   // (m a floor may be above their feet and still be the one they stand on)
+    const lotParts = () => parts.filter(pt => pt.under && (pt.ground || pt.floor));
+    const shadowLies = (k, top = 1e9) => {
+      const under = lotParts(), pl = places[k] || {};
+      if (!under.length) return null;
+      const lot = places[under[0].actor] || {}, x = (pl.x || 0) - (lot.x || 0), y = (pl.y || 0) - (lot.y || 0), feet = pl.z || 0;
+      const key = [x, y, feet, lot.turn || 0, top].join("|"), sh = shadows.get(k);
+      if (sh?.lies && sh.liesAt === key && sh.liesOn === under[0]) return sh.lies;
+      const c = Math.cos(lot.turn || 0), sn = Math.sin(lot.turn || 0), X = c * x + sn * y, Y = c * y - sn * x;
+      let best = null;
+      for (const pt of under) {
+        const P = pt.pos, T = pt.tri;
+        for (let i = 0; i < T.length; i += 3) {
+          const a = 3 * T[i], b = 3 * T[i + 1], d = 3 * T[i + 2];
+          const bx = P[b] - P[a], by = P[b + 1] - P[a + 1], dx = P[d] - P[a], dy = P[d + 1] - P[a + 1], den = bx * dy - by * dx;
+          if (Math.abs(den) < 1e-9) continue;   // (standing on its edge)
+          const u = ((X - P[a]) * dy - (Y - P[a + 1]) * dx) / den, w = (bx * (Y - P[a + 1]) - by * (X - P[a])) / den;
+          if (u < -1e-4 || w < -1e-4 || u + w > 1.0002) continue;
+          const bz = P[b + 2] - P[a + 2], dz = P[d + 2] - P[a + 2], z = P[a + 2] + u * bz + w * dz;
+          if (z > feet + SHADOW_STEP || (!pt.ground && z > top) || (best && z <= best[0])) continue;
+          const gx = (bz * dy - dz * by) / den, gy = (bx * dz - dx * bz) / den;
+          best = [z, c * gx - sn * gy, sn * gx + c * gy];
+        }
+      }
+      best = best || [0, 0, 0];
+      if (sh) Object.assign(sh, {lies: best, liesAt: key, liesOn: under[0]});
+      return best;
+    };
     const drawShadows = (cam) => {
       const ks = [...new Set(parts.filter(pt => pt.tex && !pt.under && !arriving.has(pt.actor) && !ghostOf(pt.actor) && !hiddenOf(pt.actor)).map(pt => pt.actor))];   // (ghosts and rooms cast none)
       if (!ks.length || opts.shadows?.() === false) return;
@@ -668,8 +700,13 @@ void main() {
       gl.bindBuffer(gl.ARRAY_BUFFER, bgBuf); gl.enableVertexAttribArray(floorLoc.q); gl.vertexAttribPointer(floorLoc.q, 2, gl.FLOAT, false, 0, 0);
       // (only the background and a room's floor are drawn before them: laid straight on top, as a floor's depth so
       // close to theirs can't be told apart; a room's walls come after and cover any shadow behind them)
-      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.disable(gl.DEPTH_TEST);
+      // (8.58, item 129) a lot's other storeys, walls and things are drawn by now, and hide a shadow behind them: it's tested
+      // against them there, drawn 3 cm nearer than the floor it lies on
+      const onLot = lotParts().length > 0, top = opts.lot?.()?.top ?? 1e9;
+      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); if (!onLot) gl.disable(gl.DEPTH_TEST);
+      gl.uniform1f(floorLoc.over, onLot ? 0.03 : 0);
       for (const [k, sh] of made) {
+        gl.uniform3f(floorLoc.lies, ...(onLot && shadowLies(k, top) || [0, 0, 0]));
         const pl = places[k] || {x: 0, y: 0, turn: 0};
         gl.uniform4f(floorLoc.place, pl.x || 0, pl.y || 0, Math.cos(pl.turn || 0), Math.sin(pl.turn || 0));
         gl.uniform1f(floorLoc.hsz, sh.half); gl.bindTexture(gl.TEXTURE_2D, sh.tex[0]);

@@ -512,7 +512,8 @@ How the save files are read, how the app is built and what was checked in the ga
   joint, as the game builds it, and adult clips on teens scale as the game's do (the hips'
   height, and the hands' height and forward reach; the feet and the travel across the floor
   stay as they are). A fat or pregnant body is lit by the outfit's own normal changes
-  for those shapes. Outfits are made in the T pose (arms straight out); the tracker lowers
+  for those shapes. A normal moved by several bones keeps its own length (8.58): their average is shorter where a
+  joint bends, and drew elbows and knees darker. Outfits are made in the T pose (arms straight out); the tracker lowers
   the arms straight down by the sides (fitted to the game's saved portraits:
   better than 78 degrees for 30 of 48 Sims, worse for 5), elbows slightly bent, moving each point of the outfit
   by the game's own bone weights (up to 4 bones a point) about the skeleton's
