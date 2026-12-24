@@ -2,6 +2,14 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.55", ["Clearer messages throughout, most of all in Studio: a plain reason each time, and Try again only where it can help.",
+            "Undo in the Downloads check says plainly when it stopped because the game was opened.",
+            "An empty view above the table says why, with a button to show everyone, and Views has Back to the usual view.",
+            "Esc in a search box empties the box first, and only then closes what's open.",
+            "Rotation says Passed over when you played someone else instead of the household up next, and Sitting out this round for one you skipped.",
+            "Text size choices read in order: Normal, Large, Larger, Largest.",
+            "Help has new pages on mods that clash, mods that don't go in Downloads, where backups are kept and checking one lot."],
+    []],
   ["8.54", ["Babies: close relatives and children are no longer told they can have a baby or offered an alien pregnancy, and the room in a household counts its pets.",
             "Statistics counts each wedding once, and no longer counts a first job or a new career as a promotion.",
             "A household's Last turn and While you were away are there however long ago you played them. The Timeline goes back to your first save.",
