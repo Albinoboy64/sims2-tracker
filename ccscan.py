@@ -708,7 +708,7 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
     guids = {}                              # object GUID -> [(file, name)]
     needs = []                              # (file, type, group, instance, instance2, label)
     big_tex, big_mesh = [], []
-    broken, wrong_game, too_big = [], [], []
+    broken, unread, wrong_game, too_big = [], [], [], []
     twice = []                              # (file, parts it lists more than once)
     pkgs = []
     cache = cache if isinstance(cache, dict) else {}
@@ -771,7 +771,7 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
             if rec is None:
                 got, raw_rec = (reading.pop(path).result() if path in reading else _read(path))
                 if got == "oserror":         # locked or gone for now: not cached, so the next check tries again
-                    broken.append((rel, f"Windows couldn't read it ({why(raw_rec)}).", FIX_LOCKED))
+                    unread.append((rel, why(raw_rec).replace("one of the files", "it").replace("access to a file", "access to it")))
                     continue
                 rec = _record(raw_rec)
                 if mine:
@@ -823,6 +823,8 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
     # ---- files the game can't use
     for rel, fault, fix in broken:
         add("broken", "problem", [rel], fault, fix)
+    for rel, reason in unread:   # (621) it may be a good file: not damaged, and nothing to set aside
+        add("unread", "note", [rel], f"Windows couldn't read it ({reason}), so it wasn't checked.", FIX_LOCKED)
     for rel in wrong_game:
         add("wrong_game", "problem", [rel], "This package was made for The Sims 3 or The Sims 4, so The Sims 2 can't use it.", "Remove it.")
     for rel in too_big:
@@ -1376,7 +1378,7 @@ def deep(rep, planned, progress=None, stop=None, cache=None, workers=None):
     the normal check already found broken, for another game or too big are left out."""
     from studio import cc_deep  # noqa: F401  (only offered where it's there)
     cache = cache if isinstance(cache, dict) else {}
-    skip = {f for x in rep["findings"] if x["kind"] in ("broken", "wrong_game", "too_big") for f in x["files"]}
+    skip = {f for x in rep["findings"] if x["kind"] in ("broken", "unread", "wrong_game", "too_big") for f in x["files"]}
     todo, kept, found = [], {}, {}
     for path, rel in planned["pairs"]:
         st = planned["stats"].get(path)

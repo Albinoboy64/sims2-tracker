@@ -26,6 +26,14 @@ window.messageChecks = async ({check, ok, eq, until, q, closeAll}) => {
       eq((movedRowHtml(inst).match(/same saves after all/g) || []).length, 2, "both pairs can be joined after all");
       MOVED = {ask: pair(1), joined: [], apart: []}; showMoved();
       ok(/2 of its 8 neighbourhoods are in C:/.test(q("#movedNote").textContent), q("#movedNote").textContent);
+      for (const [extra, says] of [[{here: 8, sims: [40, 52]}, /all 8 of its neighbourhoods are in C:.New1, with 40 of the 52 Sims in the households\./],   // (604)
+                                   [{here: 1, sims: [52, 52]}, /1 of its 8 neighbourhoods is in C:.New1, with every Sim in the households\./]]) {
+        q("#movedNote").dataset.now = ""; MOVED = {ask: {...pair(1), ...extra}, joined: [], apart: []}; showMoved();
+        ok(says.test(q("#movedNote").textContent), q("#movedNote").textContent);
+      }
+      const gone = {home: "9~N1", hood: "Old Town", folder: "N1", live: null, stored: [], kept: {key: "9~N1", name: "Old Town", backups: [{name: "a.zip", made: 1.79e9, size: 5}]}};   // (605)
+      ok(/Not in your game right now · 1 backup</.test(verListHtml({hoods: [gone]}, true)) && /data-bk-row="a.zip"/.test(verBackupsHtml(gone, {})), "its backups are counted and shown");
+      ok(!/New version/.test(verHoodHtml(gone, {})), "no New version button to point at");
       const b = {count: 2, done: 0, failed: 0, bytes: 1e8, wait: false, more: false};
       ok(/^<b>Backing up both neighbourhoods/.test(firstBackupText(b)) && /^<b>Both neighbourhoods are/.test(firstBackupText({...b, done: 2})), "two are both");
       ok(/done so far/.test(firstBackupText({...b, count: 4, more: true})), "no number while the rest are read");
@@ -112,6 +120,11 @@ window.messageChecks = async ({check, ok, eq, until, q, closeAll}) => {
       openPanel({kind: "settings", section: "setGames"});
       const b = document.createElement("button"); Object.assign(b.dataset, {moved: "undo", id: "5"}); q("#main").append(b); b.click(); b.remove();
       await until(() => current === id && panel?.kind === "settings", `the new folder's neighbourhood with Settings (${current}, ${panel?.kind})`);
+      await until(() => /apart again\. The page now shows .+ in D:\\New/.test(q("#toast").textContent), "(609) and it says so: " + q("#toast").textContent);
+      // (608) joined from the new folder's neighbourhood: the same one under the entry that stays, not another folder's
+      window.api = async (p, b) => p === "/api/movedsaves" ? {ok: true, moved: {ask: null, apart: [], joined: []}} : real(p, b);
+      const y = document.createElement("button"); Object.assign(y.dataset, {moved: "yes", old: String(h.instance), new: "9001"}); q("#main").append(y); y.click(); y.remove();
+      await until(() => current === h.id && panel?.kind === "settings", `the same neighbourhood after a join (${current})`);
     } finally { window.api = real; MOVED = was.moved; await closeAll(); await loadHoods(() => was.current); q("#movedNote").hidden = true; document.querySelectorAll("#toast .toast-x").forEach(x => x.click()); }
   });
 

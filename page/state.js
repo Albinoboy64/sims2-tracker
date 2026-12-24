@@ -454,7 +454,7 @@ async function openHoodMenu(id, x, y) {
   const stored = vh?.stored || [];
   html += `<div class="menu-head">Other versions · ${stored.length}</div>` + (stored.length ? `<p class="menu-note">Stored safely in the tracker. Pick one to see it or put it in your game.</p>` : "");
   html += stored.length ? stored.map(v => `<button role="menuitem" data-hm="ver" data-key="${esc(v.key)}"><span>${ic("copy")}</span><span>${esc(v.name)}<small>${esc([verMeta(v.summary, false), v.backups.length ? `${v.backups.length} backup${v.backups.length === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ") || v.made_from || "")}</small></span></button>`).join("")
-    : `<p class="hint" style="margin:2px 8px 4px">None yet. Choose New version above to make one.</p>`;
+    : `<p class="hint" style="margin:2px 8px 4px">None yet.${live ? " Choose New version above to make one." : ""}</p>`;
   if (r.game) html += `<p class="ctx-note">The Sims 2 is open, so versions can't be swapped right now.</p>`;
   else html += `<p class="ctx-note">Making a new version never deletes or changes the old one.</p>`;
   m.innerHTML = html;

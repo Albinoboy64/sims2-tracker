@@ -3670,6 +3670,7 @@ class StudioRoutes(TempCase):
         self.assertEqual(self.req("GET", f"/api/studio/mysound?id={got['id']}"), (200, wav))
         self.assertEqual(self.req("GET", "/api/studio/mysound?id=../x")[0], 400)
         self.assertEqual(self.req("POST", "/api/studio/mysound", {"data": base64.b64encode(b"<script>").decode(), "name": "x"})[0], 400)
+        self.assertTrue(self.req("POST", "/api/studio/mysound", {"data": base64.b64encode(b"only some words here").decode(), "name": "x"})[1]["final"], "(620) no Try again")
 
     def test_the_pose_model_files_and_the_page_policy(self):
         for name, ctype in studio.MP_FILES.items():

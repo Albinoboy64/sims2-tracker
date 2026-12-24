@@ -793,8 +793,10 @@ class Manager:
                         "summary": summary, "backups": savebackup.list_backups(self.data_dir, home),
                         "busy": self.w.backing_up == home, "path": live_path, "size": live_size(live_path, self.store.stamp(home)),
                         "history": self.store.version_history(home)}
+            # (605) a neighbourhood that isn't in the game now may still have backups here
+            kept = None if live else savebackup.list_backups(self.data_dir, home)
             out.append({"home": home, "folder": folder, "hood": hood_name, "maxis": self.is_maxis(inst_id, folder, hood_name if hood_name != folder else None),
-                        "live": live, "stored": sorted(stored, key=lambda s: -s["created"])})
+                        "live": live, "kept": {"key": home, "name": hood_name, "backups": kept} if kept else None, "stored": sorted(stored, key=lambda s: -s["created"])})
         out.sort(key=lambda h: (h["live"] is None and not h["stored"], h["hood"].lower()))
         return out
 

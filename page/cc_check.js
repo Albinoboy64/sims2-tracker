@@ -4,6 +4,7 @@
 const CC_KIND = {
   no_game: ["The game wasn't found", ""],   // (Part 9) the missing-part checks were skipped; detail says why
   broken: ["Damaged files", "The game won't open these files, or can't read some parts of them."],
+  unread: ["Files Windows couldn't read", "They weren't checked, and may be fine."],
   damaged_inside: ["Damaged inside", "Found by looking inside every file: a texture, mesh or animation that doesn't add up."],
   wrong_game: ["Made for another Sims game", "Packages for The Sims 3 or 4 don't work in The Sims 2."],
   too_big: ["Too big to check", "Files too big for the tracker to look inside, so they weren't checked."],

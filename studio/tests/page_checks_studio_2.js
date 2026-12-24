@@ -93,16 +93,18 @@
       try {
         simFinder(q("#short8")); simFinder(q("#long8"));
         eq(box.querySelectorAll("input[type=search]").length, 1, "one search box, above the long list");
-        const f = box.querySelector("input"), sel = q("#long8"), told = [], shut = sel.offsetHeight;
+        const f = box.querySelector("input"), sel = q("#long8"), told = [], shut = sel.offsetHeight, wide = sel.offsetWidth;
         sel.value = "g3"; sel.onchange = () => told.push(sel.value);
         const type = v => { f.value = v; f.dispatchEvent(new Event("input", {bubbles: true})); };
         type("goth person1");
         eq([...sel.options].map(o => o.value), ["g1", "g11", "g13", "g15", "g17", "g19"], "only the Sims with every word");
         ok(sel.size > 1, "shown as a list");
         ok(Math.abs(sel.offsetHeight + parseFloat(getComputedStyle(sel).marginBottom) - shut) < 2, "525: what's below stays where it is");
+        eq(sel.offsetWidth, wide, "624: and what's beside it");
         key("ArrowDown", f); key("Enter", f);
         eq([told.join(), sel.value, sel.options.length, sel.size, f.value], ["g11", "g11", 61, 0, ""], "the arrows and Enter choose, and the whole list is back");
         sel.options[1].parentElement.label = "Goth household"; type("household"); eq([...sel.options].filter(o => !o.disabled).length, 0, "525: the word household isn't a name");
+        type(""); sel.options[1].parentElement.label = "In your households"; type("househ"); eq([...sel.options].filter(o => !o.disabled).length, 0, "624: nor is a heading");
         type("nobody at all"); eq([...sel.options].filter(o => !o.disabled).length, 0, "no match");
         ok(/No Sim here matches/.test(sel.textContent), "said");
         let through = 0; const hear = e => { if (e.key === "Escape") through++; };

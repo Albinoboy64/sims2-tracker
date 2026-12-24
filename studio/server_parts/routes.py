@@ -573,7 +573,10 @@ def handle_post(h, path, body):
         if path == "/api/studio/pose/delete":
             return h._send(200, sc.delete_pose(body.get("id")))
         if path == "/api/studio/mysound":
-            return h._send(200, sc.save_sound(body.get("data"), body.get("name")))
+            try:
+                return h._send(200, sc.save_sound(body.get("data"), body.get("name")))
+            except Bad as e:   # (620) about the file itself: trying again won't help
+                return h._send(400, {"error": str(e), "final": True})
         if path == "/api/studio/photosim":
             return h._send(200, sc.save_photo_sim(body.get("sim"), body.get("id")))
         if path == "/api/studio/photosim/delete":

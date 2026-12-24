@@ -5,7 +5,7 @@ added or undone) and a Live link session (a lot loaded or left). Each has one no
 change calls notify(kind, ...); every cache and view that depends on it listens, or compares stamp(kind) with the stamp
 it last saw. The page asks /api/changes for the stamps, so it reloads only what changed.
 
-Downloads folders are watched by Windows itself (FindFirstChangeNotification on a thread of its own): a file added,
+Downloads folders are watched by Windows itself (ReadDirectoryChangesW on a thread of its own): a file added,
 removed, renamed or rewritten anywhere inside one gives a "downloads" notice a moment after the last change, with no
 reading of the folder in between. Where Windows can't watch a folder, watched() says so and the readers fall back to
 reading it again after a while, as before.
@@ -106,6 +106,28 @@ BACKSTOP = 600   # seconds: even a watched folder is looked at again after this,
                  # place only once its cache is written out, so a notice can come late
 
 
+class _Watched:
+    """One Downloads folder being watched, from the folder its game folder is in (613: Windows won't let a folder be renamed or
+    moved while something inside it is watched, and the player couldn't move their saves with the tracker open)."""
+
+    def __init__(self, folder):
+        full = os.path.abspath(folder)
+        above = os.path.dirname(os.path.dirname(full))
+        if os.path.dirname(above) == above or len(os.path.dirname(full)) <= len(above):   # (a whole drive would be too much to listen to)
+            above = full
+        self.folder, self.base = folder, above
+        self.inside = os.path.normcase(os.path.relpath(full, above)) + os.sep if above != full else ""
+        self.handle = self.event = self.over = self.buf = None
+        self.ready = threading.Event()   # its first read is on its way, so nothing after this is missed
+
+    def ours(self, name, action):
+        """Whether a change to `name` (under the folder watched) is one in Downloads, or of a folder it's in."""
+        if not self.inside or "~" in name:   # (Windows may give a short name, DOWNLO~1)
+            return True
+        n = os.path.normcase(name)
+        return (n + os.sep).startswith(self.inside) or action != 3 and self.inside.startswith(n + os.sep)   # (3: only its date)
+
+
 class DownloadsWatch:
     """Windows' own change watch on each Downloads folder and everything inside it. One thread waits on all of them;
     nothing reads the folders. A folder that can't be watched (missing, a network drive that refuses, or not
@@ -113,7 +135,8 @@ class DownloadsWatch:
 
     def __init__(self):
         self._lock = threading.Lock()
-        self._handles = {}      # normcased folder -> (handle, folder as given)
+        self._handles = {}      # normcased folder -> _Watched
+        self._drop = []         # no longer wanted: closed by the thread that waits on them
         self._thread = None
         self._stop = threading.Event()
         self._wake = None
@@ -122,20 +145,23 @@ class DownloadsWatch:
             try:
                 import ctypes
                 from ctypes import wintypes
+
+                class Overlapped(ctypes.Structure):
+                    _fields_ = [("a", ctypes.c_void_p), ("b", ctypes.c_void_p), ("offset", ctypes.c_uint64), ("event", wintypes.HANDLE)]
                 k = ctypes.WinDLL("kernel32", use_last_error=True)
-                k.FindFirstChangeNotificationW.argtypes = [wintypes.LPCWSTR, wintypes.BOOL, wintypes.DWORD]
-                k.FindFirstChangeNotificationW.restype = wintypes.HANDLE
-                k.FindNextChangeNotification.argtypes = [wintypes.HANDLE]
-                k.FindNextChangeNotification.restype = wintypes.BOOL
-                k.FindCloseChangeNotification.argtypes = [wintypes.HANDLE]
-                k.FindCloseChangeNotification.restype = wintypes.BOOL
+                k.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+                k.CreateFileW.restype = wintypes.HANDLE
+                k.ReadDirectoryChangesW.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD, wintypes.BOOL, wintypes.DWORD, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p]
+                k.ReadDirectoryChangesW.restype = wintypes.BOOL
+                k.GetOverlappedResult.argtypes = [wintypes.HANDLE, ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD), wintypes.BOOL]
+                k.GetOverlappedResult.restype = wintypes.BOOL
+                k.CancelIoEx.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
                 k.WaitForMultipleObjects.argtypes = [wintypes.DWORD, ctypes.c_void_p, wintypes.BOOL, wintypes.DWORD]
                 k.WaitForMultipleObjects.restype = wintypes.DWORD
                 k.CreateEventW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.BOOL, wintypes.LPCWSTR]
                 k.CreateEventW.restype = wintypes.HANDLE
-                k.SetEvent.argtypes = [wintypes.HANDLE]
-                k.CloseHandle.argtypes = [wintypes.HANDLE]
-                self._k, self._ct = k, ctypes
+                k.SetEvent.argtypes = k.ResetEvent.argtypes = k.CloseHandle.argtypes = [wintypes.HANDLE]
+                self._k, self._ct, self._over, self._dword = k, ctypes, Overlapped, wintypes.DWORD
                 self._wake = k.CreateEventW(None, False, False, None)
             except (OSError, AttributeError):
                 self._k = None
@@ -151,24 +177,29 @@ class DownloadsWatch:
         added = []
         with self._lock:
             for key in [k for k in self._handles if k not in wanted]:
-                h, _ = self._handles.pop(key)
-                self._k.FindCloseChangeNotification(h)
+                self._drop.append(self._handles.pop(key))
             for key, f in wanted.items():
                 if key in self._handles or len(self._handles) >= 60:   # (WaitForMultipleObjects takes 64 at most)
                     continue
-                h = self._k.FindFirstChangeNotificationW(f, True, self.FLAGS)
-                if not h or h == self._ct.c_void_p(-1).value:   # (INVALID_HANDLE_VALUE)
+                w = _Watched(f)
+                # list the folder; reading, writing and deleting shared; it's a folder, and asked without waiting
+                w.handle = self._k.CreateFileW(w.base, 0x1, 0x1 | 0x2 | 0x4, None, 3, 0x02000000 | 0x40000000, None)
+                if not w.handle or w.handle == self._ct.c_void_p(-1).value:   # (INVALID_HANDLE_VALUE)
                     continue
-                self._handles[key] = (h, f)
-                added.append(f)
+                w.event = self._k.CreateEventW(None, True, False, None)
+                w.over, w.buf = self._over(event=w.event), self._ct.create_string_buffer(65536)
+                self._handles[key] = w
+                added.append(w)
             if self._handles and (self._thread is None or not self._thread.is_alive()):
                 self._stop.clear()
                 self._thread = threading.Thread(target=self._run, daemon=True, name="downloads-watch")
                 self._thread.start()
         if self._wake:
             self._k.SetEvent(self._wake)   # wait on the new list
-        for f in added:   # anything read before the watch began may be out of date
-            notify(DOWNLOADS, folder=f, why="watching")
+        for w in added:   # anything read before the watch began may be out of date
+            if threading.current_thread() is not self._thread:
+                w.ready.wait(5)
+            notify(DOWNLOADS, folder=w.folder, why="watching")
 
     def watched(self, folder):
         """True while Windows is watching this folder for us."""
@@ -178,7 +209,7 @@ class DownloadsWatch:
         with self._lock:
             if self._thread is None or not self._thread.is_alive():
                 return False
-            return any(key == k or key.startswith(k.rstrip(os.sep) + os.sep) for k in self._handles)   # (or inside one)
+            return any(w.ready.is_set() and (key == k or key.startswith(k.rstrip(os.sep) + os.sep)) for k, w in self._handles.items())   # (or inside one)
 
     def stop(self):
         self._stop.set()
@@ -188,33 +219,73 @@ class DownloadsWatch:
         if t is not None and t is not threading.current_thread():
             t.join(5)
         with self._lock:
-            for h, _ in self._handles.values():
-                self._k.FindCloseChangeNotification(h)
-            self._handles = {}
+            for w in [*self._handles.values(), *self._drop]:
+                self._close(w)
+            self._handles, self._drop = {}, []
+
+    def _ask(self, w):
+        """Asks Windows for the next changes. In the waiting thread only: Windows forgets it when the thread that asked ends."""
+        self._k.ResetEvent(w.event)
+        ok = self._k.ReadDirectoryChangesW(w.handle, w.buf, len(w.buf), True, self.FLAGS, None, self._ct.byref(w.over), None)
+        w.ready.set()
+        return bool(ok)
+
+    def _close(self, w):
+        if w.handle is None:
+            return
+        if w.ready.is_set():
+            self._k.CancelIoEx(w.handle, None)
+            self._k.GetOverlappedResult(w.handle, self._ct.byref(w.over), self._ct.byref(self._dword()), True)   # (Windows is done with the buffer)
+        self._k.CloseHandle(w.handle)
+        self._k.CloseHandle(w.event)
+        w.handle = None
+
+    def _changed(self, w):
+        """(whether Downloads changed, whether it can still be watched), once Windows has said something."""
+        n = self._dword()
+        if not self._k.GetOverlappedResult(w.handle, self._ct.byref(w.over), self._ct.byref(n), False):
+            return True, False
+        raw, at, ours = w.buf.raw[:n.value], 0, not n.value   # (nothing said: more changes than it could list)
+        while raw and not ours:
+            step, action, size = (int.from_bytes(raw[at + k:at + k + 4], "little") for k in (0, 4, 8))
+            ours = w.ours(raw[at + 12:at + 12 + size].decode("utf-16-le", "replace"), action)
+            if not step:
+                break
+            at += step
+        return ours, self._ask(w)
 
     def _run(self):
         pending = {}   # folder -> time of its latest change
         while not self._stop.is_set():
             with self._lock:
-                items = list(self._handles.values())
-            arr = (self._ct.c_void_p * (len(items) + 1))(*([h for h, _ in items] + [self._wake]))
-            wait = 250 if pending else 0xFFFFFFFF
+                items, drop, self._drop = list(self._handles.values()), self._drop, []
+            for w in drop:
+                self._close(w)
+            gone = [w for w in items if not w.ready.is_set() and not self._ask(w)]
+            items = [w for w in items if w not in gone]
+            arr = (self._ct.c_void_p * (len(items) + 1))(*([w.event for w in items] + [self._wake]))
+            wait = 0 if gone else 250 if pending else 0xFFFFFFFF
             got = self._k.WaitForMultipleObjects(len(items) + 1, arr, False, wait)
             now = time.monotonic()
             if got < len(items):
-                h, folder = items[got]
-                pending[folder] = now
-                if not self._k.FindNextChangeNotification(h):
-                    with self._lock:   # (the folder went away: stop watching it; the readers read it again instead)
-                        for key, (hh, _) in list(self._handles.items()):
-                            if hh == h:
-                                self._handles.pop(key)
-                                self._k.FindCloseChangeNotification(h)
-                    notify(DOWNLOADS, folder=folder, why="gone")
-                    pending.pop(folder, None)
+                w = items[got]
+                ours, on = self._changed(w)
+                if ours:
+                    pending[w.folder] = now
+                if not on:
+                    gone.append(w)
             elif got == 0xFFFFFFFF:   # WAIT_FAILED: give up watching; readers fall back to looking again after a while
                 log.warning("Windows stopped watching the Downloads folders; they'll be checked now and then instead.")
                 break
+            for w in gone:   # (the folder went away: stop watching it; the readers read it again instead)
+                with self._lock:
+                    for key in [k for k, x in self._handles.items() if x is w]:
+                        self._handles.pop(key)
+                    if w in self._drop:
+                        self._drop.remove(w)
+                self._close(w)
+                notify(DOWNLOADS, folder=w.folder, why="gone")
+                pending.pop(w.folder, None)
             for folder, t in list(pending.items()):
                 if now - t >= QUIET:
                     pending.pop(folder)

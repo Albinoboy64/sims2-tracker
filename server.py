@@ -359,7 +359,7 @@ def games_list(store):
                                 "missing": [discovery.PACK_NAMES.get(p, p) for p in sorted(listed - here)]}
         out.append(item)
     for p in added:
-        if not any(gamemods.added(o["root"]) and discovery.same_path(discovery.normalise_root(p) or p, o["root"]) for o in out):
+        if not any(gamemods.added(o["root"]) and discovery.same_path(discovery.added_root(p) or p, o["root"]) for o in out):
             out.append({"root": p, "name": "The Sims 2 · added by you", "edition": None, "packs": [], "folders": [],
                         "found": "added", "exists": False, "exe": None, "last_seen": None, "picked": p})
     return out

@@ -340,7 +340,8 @@ const acquainted = (a, b) => !!(relOf(a.guid, b.guid) || relOf(b.guid, a.guid)) 
 function babyStatusHtml(a, b) {
   const sims = simsByGuid(), can = babyCan(a, b), chips = [`<span class="bchip ${can.k}"><span aria-hidden="true">${can.k === "yes" ? "✓" : "✗"}</span> ${esc(can.short)}</span>`];
   const r = relOf(a.guid, b.guid), back = relOf(b.guid, a.guid), tags = r || back ? relTags(r, back, a, b) : [];
-  chips.push(`<span class="bchip">${tags[0] || (acquainted(a, b) ? "Know each other" : "Not close")}</span>`);
+  const near = tags[0] || (acquainted(a, b) ? "Know each other" : tooRelated(a, b) ? "" : "Not close");   // (617: "Not close" beside "Close relatives")
+  if (near) chips.push(`<span class="bchip">${near}</span>`);
   const kids = (a.tree?.children || []).filter(g => (b.tree?.children || []).includes(g)).length;
   if (kids) chips.push(`<span class="bchip">${kids} child${kids > 1 ? "ren" : ""} together</span>`);
   for (const x of [a, b].filter(x => x.playable && x.family_id != null)) {
@@ -536,7 +537,7 @@ function renderBabyPanel() {
   const fold = (id, title, sub, html) => html ? `<details class="bfold" id="bf-${id}" data-fold="${id}"${folds[id] ? " open" : ""}><summary>${title}${sub ? ` <span class="sub">${sub}</span>` : ""}</summary><div>${html}</div></details>` : "";
   let result = "";
   if (A && B && A.guid !== B.guid) {
-    const kin = closeFamily(A.guid).has(B.guid);
+    const kin = tooRelated(A, B), tie = !kin && (closeFamily(A.guid).has(B.guid) || closeFamily(B.guid).has(A.guid)) ? kinship(A, B) : "";   // (617) the same rule as the answer below
     const looks = A.genes?.hair && B.genes?.hair ? odds(A, B, "hair").length * odds(A, B, "eyes").length : 0;
     const ch = babyChances(A, B), men = [A, B].every(x => x.gender === "Male" && ["Adult", "Elder"].includes(x.age)) && !tooRelated(A, B);   // (224, 409: not with a child, a teen or a brother)
     const pairKey = [A.guid, B.guid].sort().join();
@@ -548,7 +549,8 @@ function renderBabyPanel() {
     const fb = fbState[current], fbKid = fb && !fb.fix ? fbEldest(A, B) : null;
     const fbWant = fbKid && f3dFb[pairKey] === fbKid.guid ? fbKid.guid : "";
     if (panel.f3d.firstborn !== fbWant) { panel.f3d.firstborn = fbWant; panel.f3d.data = null; panel.f3d.msg = ""; }
-    result = (kin || ch.single ? `<div class="baby-warn">` + (kin ? `<div class="banner" role="status">⚠ <div>${esc(A.first)} and ${esc(B.first)} are close family.</div></div>` : "")
+    result = (kin || tie || ch.single ? `<div class="baby-warn">` + (kin ? `<div class="banner" role="status">⚠ <div>${esc(A.first)} and ${esc(B.first)} are close family.</div></div>` : "")
+      + (tie ? `<div class="banner" role="status"><div>${esc(B.first)} is ${esc(A.first)}'s ${esc(tie)}. The game doesn't count that as family.</div></div>` : "")
       + (ch.single ? `<div class="banner" role="status"><div>${esc(ch.single.gone.first)} passes on no genes (in the game only the Unsavory Charlatans do), so a baby with ${gw(ch.single.gone, "him", "her", "them")} is made from ${esc(ch.single.from.first)} alone: every colour and face part comes from ${gw(ch.single.from, "him", "her", "them")}, and the baby is always a ${ch.single.from.gender === "Female" ? "boy" : "girl"}.</div></div>` : "") + `</div>` : "")
       + f3dHtml(A, B)
       + `<div class="baby-card">`

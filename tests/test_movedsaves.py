@@ -575,6 +575,72 @@ class Unsure(MovedBase):
         q = self.ask("/api/hoods")["moved"]["ask"]
         self.assertEqual((q["new"], q["here"], q["of"]), (part, 1, 2))
 
+    def test_the_sims_decide_not_the_folder_names(self):
+        """604: a new game folder with every folder name beat the real place, played on since with fewer of them."""
+        for d in ("N011", "N012"):
+            shutil.rmtree(os.path.join(self.a, "Neighborhoods", d))
+            self.store.delete_hood_data(f"{self.old}~{d}")
+        made = {"N001": [0x1001, 0x1002, 0x1003, 0x1004], "N002": [0x2001], "N003": [0x3001]}
+        for k, (code, sims) in enumerate(made.items()):
+            self.save(self.a, code, sims, time.time() - 7000 - k)
+        with mock.patch.object(self.w.versions, "maxis_originals", lambda inst: {}):   # (N001 and the rest came with the game)
+            self.w.scan_once()
+            with self.store.lock, self.store.conn as c:
+                c.execute("INSERT INTO plays (hood, fam_id, stamp) VALUES (?,5,?)", (f"{self.old}~N001", time.time() - 7000))
+            shutil.rmtree(self.a)
+            third = os.path.join(self.tmp, "Third", "The Sims 2")
+            for code, sims in (("N001", [0x1001]), ("N002", [0x2001]), ("N003", [0x3001])):   # as it came with the game
+                self.save(third, code, sims, time.time() - 500)
+            self.save(self.b, "N001", made["N001"] + [0x1005], time.time() - 400)
+            with mock.patch.object(movedsaves.MovedSaves, "look"):
+                fresh, new = self.found(third), self.found(self.b)
+            self.w.moved._sig = None
+            self.w.scan_once()
+            q = self.ask("/api/hoods")["moved"]["ask"]
+            self.assertEqual((q["new"], q["here"], q["of"], q["sims"]), (new, 1, 3, [4, 4]))
+            self.ask("/api/movedsaves", {"action": "no", "old": self.old, "new": new})
+            q = self.ask("/api/hoods")["moved"]["ask"]
+            self.assertEqual((q["new"], q["here"], q["of"], q["sims"]), (fresh, 2, 3, [3, 6]), "the others are asked about after, with what's there")
+
+    def test_other_sims_under_the_same_folder_name_arent_asked_about(self):
+        """604: whatever the neighbourhood is called."""
+        shutil.rmtree(self.a)
+        self.save(self.b, "N011", [0x7001, 0x7002], time.time() - 60)
+        self.found(self.b)
+        self.w.moved._sig = None
+        self.w.scan_once()
+        self.assertIsNone(self.ask("/api/hoods")["moved"]["ask"])
+
+    def test_a_half_moved_neighbourhood_doesnt_stop_the_question(self):
+        """607: the tracker's own half-done folder is never read, so nothing waits for it."""
+        shutil.copytree(os.path.join(self.a, "Neighborhoods", "N012"), os.path.join(self.a, "Neighborhoods", "N013.moving"))
+        new = self.played_since()
+        self.assertEqual((self.ask("/api/hoods")["moved"]["ask"] or {}).get("new"), new)
+
+    def test_a_note_edited_after_a_join_comes_once(self):
+        """606: edited, undone and joined again, it was there twice."""
+        new, key = self.played_since(), f"{self.old}~N011"
+        first = self.store.add_note(key, "00001001", "from before")
+        self.store.add_note(key, "00001001", "another")
+        ask = {"action": "yes", "old": self.old, "new": new}
+        [j] = self.ask("/api/movedsaves", ask)["moved"]["joined"]
+        self.store.edit_note(key, next(n["id"] for n in self.store.journal(key)["00001001"] if n["text"] == "from before"), "put right")
+        self.assertTrue(first and self.ask("/api/movedsaves", {"action": "undo", "id": j["id"]}).get("ok"))
+        self.assertTrue(self.ask("/api/movedsaves", ask).get("ok"))
+        self.assertEqual(sorted(n["text"] for n in self.store.journal(key)["00001001"]), ["another", "put right"])
+
+    def test_the_old_places_backups_are_counted_after_undo(self):
+        """605: "0 backups", with one there."""
+        new = self.played_since()
+        [j] = self.ask("/api/movedsaves", {"action": "yes", "old": self.old, "new": new})["moved"]["joined"]
+        self.assertNotIn("links", movedsaves.json.dumps(self.store.setting("moved_saves")))   # (611)
+        self.assertTrue(self.store.setting(f"moved_links:{j['id']}"))
+        self.assertTrue(self.ask("/api/movedsaves", {"action": "undo", "id": j["id"]}).get("ok"))
+        self.assertIsNone(self.store.setting(f"moved_links:{j['id']}"))
+        got = {h["home"]: h for h in self.ask(f"/api/versions?inst={self.old}")["hoods"]}
+        self.assertEqual([b["name"] for b in got[f"{self.old}~N011"]["kept"]["backups"]], ["first.zip"])
+        self.assertIsNone(got[f"{self.old}~N012"]["kept"])
+
     def test_two_arranged_orders_become_one(self):
         """508: numbers joined household by household gave two households the same one."""
         new = self.played_since()

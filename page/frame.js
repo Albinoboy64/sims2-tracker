@@ -252,8 +252,8 @@ $("#rail").addEventListener("click", e => {
 function noticesUpdate() {
   const box = $("#notices"), more = $("#noticeMore");
   // (7.64) the update banner is always shown, never folded behind "N more notices"
-  // nor are the "drive nearly full" alert and the other neighbourhoods' search matches the empty table points to
-  const live = [...box.children].filter(el => el !== more && !["updNote", "spaceBanner", "elsewhere"].includes(el.id) && !el.hidden && el.innerHTML.trim());
+  // nor are the first backups being made (612), the "drive nearly full" alert and the other neighbourhoods' search matches the empty table points to
+  const live = [...box.children].filter(el => el !== more && !["updNote", "spaceBanner", "elsewhere", "firstBackup"].includes(el.id) && !el.hidden && el.innerHTML.trim());
   const all = box.classList.contains("all");
   live.forEach((el, i) => el.classList.toggle("n-later", i > 0 && !all));
   const n = live.length - 1;

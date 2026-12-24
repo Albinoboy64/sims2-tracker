@@ -233,14 +233,14 @@ function renderVersionsBody() {
   const busyBackup = r.hoods.some(h => h.live?.busy);
   if (busyBackup && !job.running) verTimer = setTimeout(() => { if (panel?.kind === "versions") keepFocus(renderVersionsPanel); }, 2000);
 }
-const verBkCount = (r, home) => r.hoods.filter(h => !home || h.home === home).reduce((n, h) => n + (h.live?.backups.length || 0) + h.stored.reduce((m, v) => m + v.backups.length, 0), 0);
+const verBkCount = (r, home) => r.hoods.filter(h => !home || h.home === home).reduce((n, h) => n + ((h.live || h.kept)?.backups.length || 0) + h.stored.reduce((m, v) => m + v.backups.length, 0), 0);
 function verListHtml(r, forBackups) {
   if (!r.hoods.length) return `<div class="empty"><h2>No neighbourhoods</h2>This game folder has no neighbourhoods yet. Make one in the game and save it, and it shows here.</div>`;
   return `<p class="ver-intro">Choose a neighbourhood to see its ${forBackups ? "backups" : "versions and backups"}.</p>` + (forBackups ? "" : verHowHtml())
     + r.hoods.map(h => {
       const live = hoods.find(x => x.id === h.home);
       const pic = live?.has_image ? `<img class="ver-thumb" src="/api/hood/${encodeURIComponent(h.home)}/image.png?v=${live.stamp}" alt="">` : `<span class="face icon" aria-hidden="true">${ic("home")}</span>`;
-      const nBk = (h.live?.backups.length || 0) + h.stored.reduce((n, v) => n + v.backups.length, 0);
+      const nBk = ((h.live || h.kept)?.backups.length || 0) + h.stored.reduce((n, v) => n + v.backups.length, 0);
       const bits = [h.live ? `In your game: ${h.live.name}` : "Not in your game right now",
                     h.stored.length ? `${h.stored.length} version${h.stored.length === 1 ? "" : "s"} stored` : "",
                     `${nBk} backup${nBk === 1 ? "" : "s"}`].filter(Boolean);
@@ -302,7 +302,7 @@ function verHoodHtml(h, r) {
           what: "Copies a brand-new one into your game, as it came with the game.", game: "Your other versions aren't changed", fx: "ok"})}</div>` : "") + `</div>`;
   html += `<h3 class="sec">Stored in the tracker <span class="count">${h.stored.length}</span></h3>`;
   html += h.stored.length ? `<p class="hint ver-stored-note">Waiting safely in the tracker. Choose <b>▶ Switch to…</b> to play one; the version in your game is stored in its place.</p>` + h.stored.map(v => verCard(h, v, false, locked)).join("")
-    : `<p class="hint" style="margin-top:0">None yet. Choose <b>New version</b> above to make one${h.maxis ? `. <b>Fresh Maxis start</b> also stores the one you're playing here` : ""}.</p>`;
+    : `<p class="hint" style="margin-top:0">None yet.${h.live ? ` Choose <b>New version</b> above to make one${h.maxis ? `. <b>Fresh Maxis start</b> also stores the one you're playing here` : ""}.` : ""}</p>`;
   return html;
 }
 /* The Backups tab: every version's backups, the one in your game first. */
@@ -314,7 +314,11 @@ function verBackupsHtml(h, r) {
       + (live ? `<button class="btn small" style="margin-left:auto" data-ver-act="backup-live" data-key="${esc(v.key)}"${v.busy || r_jobRunning() ? " disabled" : ""}>${v.busy ? "Backing up…" : "Back up now"}</button>` : "") + `</div>`
       + (live && v.busy ? backupProgHtml(v.key, r.backup_progress?.[v.key]) : "")
       + verBkList(h, v, live, locked)
-      + `<div class="ver-btns" style="margin-top:6px"><button class="btn link small" data-ver-open="backups" data-key="${esc(v.key)}" title="Show this version's backups folder in File Explorer">Backups folder</button></div></div>`).join("");
+      + `<div class="ver-btns" style="margin-top:6px"><button class="btn link small" data-ver-open="backups" data-key="${esc(v.key)}" title="Show this version's backups folder in File Explorer">Backups folder</button></div></div>`).join("")
+    + (h.kept ? `<div class="ver-card" data-ver-card="${esc(h.kept.key)}"><div class="ver-head"><span class="ver-badge">Not in your game</span><b>${esc(h.kept.name)}</b></div>`   // (605)
+      + `<p class="hint">Kept from when it was in this game folder. Restore works again once the neighbourhood is back there.</p>`
+      + `<ul class="bk-list">${h.kept.backups.map(b => `<li data-bk-row="${esc(b.name)}"><div class="bk-top"><b>${esc(when(b.made))}</b><span class="hint" style="margin:0 0 0 auto">${vSize(b.size)}</span></div></li>`).join("")}</ul>`
+      + `<div class="ver-btns" style="margin-top:6px"><button class="btn link small" data-ver-open="backups" data-key="${esc(h.kept.key)}" title="Show these backups in File Explorer">Backups folder</button></div></div>` : "");
 }
 function verBkList(h, v, live, locked) {
   const dis = locked ? " disabled" : "", canCheck = live && h.home === current;

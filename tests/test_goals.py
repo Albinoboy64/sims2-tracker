@@ -112,6 +112,16 @@ class GoalTests(TempCase):
         self.store.set_goal(self.home, RICK, "Paint more", {"kind": "funds", "amount": 5000}, item)
         self.assertEqual(told()[1:], [("Paint", "Paint more")])
 
+    def test_ticking_a_goal_done_isnt_a_change_to_it(self):
+        """(618) "Custom goal changed" came just before "Reached their goal"."""
+        self.save()
+        self.store.set_goal(self.home, RICK, "Be happy", {"kind": "manual"})
+        item = json.loads(self.store.conn.execute("SELECT data FROM challenges").fetchone()["data"])["items"][-1]["id"]
+        self.store.set_goal(self.home, RICK, "Be happy", {"kind": "manual", "done": True}, item)
+        fields = [r["field"] for r in self.store.conn.execute("SELECT field FROM changes WHERE subject=? ORDER BY id", (RICK,))]
+        self.assertEqual(fields.count("custom_ltw"), 1, fields)
+        self.assertTrue(self.store.goals(self.home)[RICK][-1]["achieved_at"])
+
     def test_no_household_no_goal(self):
         self.save()
         err = self.store.set_goal(self.home, TOWNIE, "Find love", {"kind": "married"})

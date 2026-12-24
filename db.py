@@ -1450,7 +1450,8 @@ class Store:
             except ValueError as e:
                 return str(e)
             self.conn.execute("UPDATE challenges SET data=? WHERE hood=? AND id=?", (json.dumps(data), hood, cid))
-            if not (before and title and before == (title, _chal._rule(rule, "A goal"))):   # (427) saved with nothing changed: nothing to tell
+            same = lambda r: {k: v for k, v in (r or {}).items() if not (k == "done" and r.get("kind") == "manual")}   # noqa: E731   (618: a tick isn't a change; "Reached their goal" says it)
+            if not (before and title and before[0] == title and same(before[1]) == same(_chal._rule(rule, "A goal"))):   # (427) saved with nothing changed: nothing to tell
                 self.conn.execute("INSERT INTO changes (hood, subject, stamp, field, old, new, source) VALUES (?,?,?,?,?,?,?)",
                                   (hood, guid, time.time(), "custom_ltw", before[0] if before else "", title, "you"))
             row = self.conn.execute("SELECT data FROM sims WHERE hood=? AND guid=?", (hood, guid)).fetchone()

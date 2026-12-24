@@ -131,6 +131,8 @@ class Games(TempCase):
                 mock.patch.object(discovery, "normalise_root", lambda p: asked.append(p) or real(p)):
             first = discovery.game_installs()
             self.assertEqual((len(first), discovery.game_installs(), len(asked)), (1, first, 1))
+            self.assertTrue(gamemods.added(first[0]))
+            self.assertEqual(len(asked), 1, "(619) nor to name it")
             os.rename(top, top + " gone")
             self.assertEqual(discovery.game_installs(), [])
 

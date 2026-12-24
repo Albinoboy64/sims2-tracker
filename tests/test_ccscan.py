@@ -157,9 +157,10 @@ class ScanTests(TempCase):
             return real(path, *a, **k)
         with mock.patch.object(ccscan, "read_package", read):
             rep = ccscan.scan(self.dl, FakeGame())
-        [broken] = [f for f in rep["findings"] if f["kind"] == "broken"]
+        self.assertEqual([f for f in rep["findings"] if f["kind"] == "broken"], [], "(621) it may be a good file")
+        [broken] = [f for f in rep["findings"] if f["kind"] == "unread"]
         self.assertEqual(broken["files"], ["locked.package"])
-        self.assertIn("Windows couldn't read it (Windows refused access to a file)", json.dumps(broken))
+        self.assertIn("Windows couldn't read it (Windows refused access to it), so it wasn't checked.", json.dumps(broken))
         self.assertEqual(rep["packages"], 3)
 
     def test_mods_that_clash_and_which_wins(self):

@@ -318,13 +318,19 @@ def game_installs(extra_steam_libraries=()):
             _found_cache = (key, time.time(), got)
     out = list(got)
     for p in (added_folders() if added_folders else []):
-        t, root = _added_roots.get(p, (0.0, None))
-        if not root or not 0 <= time.time() - t < FOUND_FOR or not os.path.isdir(root) or not os.path.isdir(p):
-            root = normalise_root(p)
-            _added_roots[p] = (time.time(), root)
+        root = added_root(p)
         if root and not any(same_path(root, o) for o in out):
             out.append(root)
     return out
+
+
+def added_root(p):
+    """normalise_root of a folder added by hand, kept for a while (436; 619: naming each game folder asked afresh too)."""
+    t, root = _added_roots.get(p, (0.0, None))
+    if not root or not 0 <= time.time() - t < FOUND_FOR or not os.path.isdir(root) or not os.path.isdir(p):
+        root = normalise_root(p)
+        _added_roots[p] = (time.time(), root)
+    return root
 
 
 def _found_installs(extra_steam_libraries=()):

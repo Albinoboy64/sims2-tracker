@@ -12,7 +12,8 @@ function showMoved(m) {
   if (box.dataset.now === now) return;   // (the lists come every few seconds: a button being pressed stays put)
   box.dataset.now = now;
   box.innerHTML = `<span class="ic-slot" data-ic="info" aria-hidden="true"></span>` + (ask
-    ? `<span><b>Have your saves moved?</b> ${esc(ask.label)} was in ${esc(ask.from)}, which isn't there now, and ${ask.here < ask.of ? `${ask.here} of its ${ask.of} neighbourhoods are` : "the same neighbourhoods are"} in ${esc(ask.to)}. `
+    ? `<span><b>Have your saves moved?</b> ${esc(ask.label)} was in ${esc(ask.from)}, which isn't there now, and ${ask.here < ask.of ? `${ask.here} of its ${ask.of} neighbourhoods ${ask.here === 1 ? "is" : "are"}` : ask.of === 1 ? "its neighbourhood is" : `all ${ask.of} of its neighbourhoods are`} in ${esc(ask.to)}${
+        !ask.sims?.[1] ? "" : ask.sims[0] === ask.sims[1] ? ", with every Sim in the households" : `, with ${ask.sims[0]} of the ${ask.sims[1]} Sims in the households`}. `
       + `Carry on with the notes, history and backups the tracker has for them?${ask.typed ? " Where you've given an answer in both, the new folder's is kept." : ""}</span>`
       + `<button class="btn small primary" type="button" data-moved="yes" data-old="${ask.old}" data-new="${ask.new}">Yes, they're the same</button>`
       + `<button class="btn small" type="button" data-moved="no" data-old="${ask.old}" data-new="${ask.new}">No, keep them apart</button>`
@@ -30,12 +31,15 @@ document.addEventListener("click", async e => {
   const b = e.target.closest?.("[data-moved]");
   if (!b || movedBusy) return;
   const action = b.dataset.moved, num = k => b.dataset[k] ? +b.dataset[k] : undefined;
-  // (417) after Undo, the neighbourhood shown is the one in the folder that's still there, not the one that's gone
+  // (417) after Undo, the neighbourhood shown is the one in the folder that's still there, not the one that's gone; (608) after
+  // a join, the same one under the entry that stays
   const j = action === "undo" && (MOVED?.joined || []).find(x => x.id === num("id")), h = hoods.find(x => x.id === current);
   const there = j && h?.instance === j.old && (() => {
     const i = instances.find(x => x.path === j.to), f = h.id.split("~")[1].toUpperCase();
     return i && hoodsIn(i.id).find(x => x.id.split("~")[1].toUpperCase() === f)?.id;
   });
+  const joinedTo = action === "yes" && h && [num("old"), num("new")].includes(h.instance)
+    && (() => hoodsIn(num("old")).find(x => x.id.split("~")[1].toUpperCase() === h.id.split("~")[1].toUpperCase())?.id);
   movedBusy = true; b.disabled = true;
   try {
     const got = await api("/api/movedsaves", {action, old: num("old"), new: num("new"), id: num("id")});
@@ -44,9 +48,10 @@ document.addEventListener("click", async e => {
     showMoved(got.moved);
     if (action === "seen") return;
     const joined = action === "yes" && (got.moved.joined || []).filter(x => x.old === num("old")).at(-1);
-    toast({yes: "Joined: the tracker follows your saves in their new place" + (joined?.clash ? ". Where the two folders disagreed, the new one's answers were kept" : ""), no: "Kept apart", undo: "Undone: the two folders are apart again"}[action]);
+    if (action !== "undo") toast({yes: "Joined: the tracker follows your saves in their new place" + (joined?.clash ? ". Where the two folders disagreed, the new one's answers were kept" : ""), no: "Kept apart"}[action]);
     const set = panel?.kind === "settings";
-    await loadHoods(there || undefined);
+    await loadHoods(there || joinedTo || undefined);
+    if (action === "undo") toast("Undone: the two folders are apart again" + (there && current !== h.id ? `. The page now shows ${hoods.find(x => x.id === current)?.name || "the neighbourhood"} in ${j.to}` : ""));   // (609)
     if (set) openPanel({kind: "settings", section: "setGames"});   // (421) loading them closes the panel
   } catch (err) { toast(err.message, true); }
   finally { movedBusy = false; b.disabled = false; }

@@ -72,25 +72,35 @@ class Messages(TempCase):
         return [os.path.relpath(os.path.join(d, f), HERE) for top in ("", "studio", os.path.join("studio", "server_parts"))
                 for d in [os.path.join(HERE, top)] for f in sorted(os.listdir(d)) if f.endswith(".py")]
 
-    def test_the_reason_helper_s_name_isnt_a_variable_where_its_called(self):
-        """8.58: a variable called why in the same function made why(e) an error of its own."""
-        bad = []
-        for f in self.sources():
-            with open(os.path.join(HERE, f), encoding="utf-8") as fh:
-                tree = ast.parse(fh.read())
-            for fn in ast.walk(tree):
-                if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                    todo, names = list(ast.iter_child_nodes(fn)), []
-                    while todo:   # (this function's own lines, not those of one inside it)
-                        x = todo.pop()
-                        if isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
-                            continue
-                        names.append(x)
-                        todo += ast.iter_child_nodes(x)
-                    for name in ("why", "said_why", "win_reason"):
-                        set_here = any(isinstance(x, ast.Name) and x.id == name and isinstance(x.ctx, ast.Store) or isinstance(x, ast.arg) and x.arg == name for x in names)
-                        if set_here and any(isinstance(x, ast.Call) and isinstance(x.func, ast.Name) and x.func.id == name for x in names):
-                            bad.append(f"{f}: {fn.name}")
+    def test_a_helper_s_name_isnt_a_variable_where_its_called(self):
+        """8.58: a variable called why in the same function made why(e) an error of its own. (626) Every Python file, and every
+        function it has of its own or takes from another."""
+        def own(fn):   # (this function's own lines, not those of one inside it)
+            todo = list(ast.iter_child_nodes(fn))
+            while todo:
+                x = todo.pop()
+                yield x
+                if not isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+                    todo += ast.iter_child_nodes(x)
+        bad, files = [], 0
+        for d, dirs, names in os.walk(HERE):
+            dirs[:] = [x for x in dirs if x not in ("dist", ".git", "__pycache__")]
+            for f in names:
+                if not f.endswith(".py"):
+                    continue
+                files += 1
+                with open(os.path.join(d, f), encoding="utf-8") as fh:
+                    tree = ast.parse(fh.read())
+                helpers = {a.asname or a.name for x in ast.walk(tree) if isinstance(x, ast.ImportFrom) for a in x.names} | {x.name for x in tree.body if isinstance(x, ast.FunctionDef)}
+                for fn in ast.walk(tree):
+                    if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        xs = list(own(fn))
+                        called = {x.func.id for x in xs if isinstance(x, ast.Call) and isinstance(x.func, ast.Name)} & helpers
+                        if called:
+                            made = {t.id for x in xs if isinstance(x, ast.Assign) and isinstance(x.value, ast.Lambda) for t in x.targets if isinstance(t, ast.Name)}   # (a small function of its own by that name)
+                            put = {x.id for x in xs if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store)} | {x.arg for x in xs if isinstance(x, ast.arg)}
+                            bad += [f"{os.path.relpath(os.path.join(d, f), HERE)}: {fn.name}: {n}" for n in sorted((called & put) - made)]
+        self.assertGreater(files, 100)
         self.assertEqual(bad, [])
 
     def test_windows_own_text_never_goes_in_a_message(self):
@@ -124,6 +134,19 @@ class Messages(TempCase):
         self.assertEqual(bad, [])
         self.assertEqual(winwords.why(OSError(22, "Invalid argument", "C:\\Users\\me\\x.package")), "Windows couldn't do it")
         self.assertEqual(winwords.why(PermissionError(13, "Permission denied", "C:\\x")), "Windows refused access to a file")
+        long = OSError(2, "No such file or directory", "C:\\" + "a" * 300)   # (623)
+        self.assertEqual(winwords.why(long), "the file's path is too long for Windows")
+        kept = os.path.join(self.game, "read only.txt")
+        with open(kept, "w") as f:
+            f.write("x")
+        os.chmod(kept, 0o444)
+        with self.assertLogs("tracker", "WARNING") as said:
+            try:
+                open(kept, "w")
+            except OSError as e:
+                self.assertEqual(winwords.why(e), "a file is read-only")
+        self.assertIn("read only.txt", said.output[0])   # (622)
+        os.chmod(kept, 0o666)
         self.assertEqual(winwords.why(ValueError("it has no walls.")), "it has no walls")
         self.assertEqual(winwords.why(KeyError("0x1c")), "the file is damaged")
 

@@ -20,6 +20,7 @@ window.figureChecks = async ({check, ok, eq, until, sleep, settle, q, qa, closeA
     await changed([[C, {age: "Adult"}]], async () => {
       await babies(A, C);
       eq(verdict(), "Close relatives", "a father and his grown daughter");
+      ok(/are close family/.test(q(".baby-warn").textContent) && !/Not close/.test(q(".baby-status").textContent), "(617) and nothing that says otherwise");
       ok(/Can they have a baby\? No: they're close relatives/.test(q("#bf-facts").textContent), "Good to know says " + q("#bf-facts").textContent.slice(0, 160));
       await babies(C, A);
       eq(verdict(), "Close relatives", "the two the other way round");
@@ -38,6 +39,10 @@ window.figureChecks = async ({check, ok, eq, until, sleep, settle, q, qa, closeA
         eq(babyCan(A, T).short, "Close relatives", "first cousins");
         add("p1", ["g1"]); add("g1", ["gp"]);
         eq(babyCan(A, T).short, "Can try for a baby", "a first cousin once removed");
+        for (const [g, kids] of [["gp", ["g1", "p2"]], ["g1", ["p1"]], ["p1", [A.guid]]]) m.get(g).tree.children = kids;
+        await babies(A, T);
+        const said = q(".baby-warn")?.textContent || "";
+        ok(!/close family/.test(said) && /first cousin once removed\. The game doesn't count that as family\./.test(said), "(617) the note above agrees with the answer: " + said);
       } finally { ["p1", "p2", "gp", "g1"].forEach(g => m.delete(g)); }
     });
   });

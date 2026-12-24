@@ -21,6 +21,8 @@ def reading_text(folder, path, known, n, total):
 
 
 # ---------- the first backups (114) ----------
+TOLD = "first_backups_told"   # neighbourhoods still without one when OK was pressed
+
 def due(watcher):
     """[(key, path, stamp)] to back up now, the one saved last first: every neighbourhood saved since its last backup, and
     every one that has none, however it came to be without (the owner's rule, 24 Dec 2026: all of them straight away)."""
@@ -50,7 +52,7 @@ def _first_backups(watcher):
         seen_now.add(key)
         made = store.setting("backup_stamp:" + key) is not None
         if key not in first and not made and not savebackup.list_backups(watcher.data_dir, key):
-            first[key] = {"size": folder_size(path)[0], "done": False}
+            first[key] = {"size": folder_size(path)[0], "done": False, "told": key in (store.setting(TOLD) or [])}
         if key in first:
             if made and not first[key]["done"]:
                 first[key] = {**first[key], "size": sum(b["size"] for b in savebackup.list_backups(watcher.data_dir, key)), "done": True}
@@ -78,6 +80,9 @@ def seen(watcher):
             watcher.first_backups.pop(key, None)
         else:
             f["told"] = True
+    left = [k for k, f in watcher.first_backups.items() if f.get("told") and not f["done"]]
+    if left != (watcher.store.setting(TOLD) or []):   # (612) after a restart too
+        watcher.store.set_setting(TOLD, left)
     return {"ok": True}
 
 

@@ -151,6 +151,31 @@ class SharedReading(TempCase):
         w.stop()
         self.assertFalse(w.watched(self.dl))
 
+    def test_the_game_folder_can_be_moved_while_its_watched(self):
+        """613: the watch on Downloads kept Windows from renaming the game folder. Its other files don't count as Downloads' changes."""
+        if os.name != "nt":
+            self.skipTest("Windows only")
+        told = []
+        notices.listen(notices.DOWNLOADS, lambda i: told.append(i["why"]), "test move")
+        w, game, inside = notices.DownloadsWatch(), os.path.dirname(self.dl), os.path.join(self.dl, "Hair", "new.package")
+        self.addCleanup(w.stop)
+        with mock.patch.object(notices, "QUIET", 0.1):
+            w.watch([self.dl])
+            told.clear()
+            for n in range(3):
+                with open(os.path.join(game, "save.package"), "wb") as f:
+                    f.write(b"x" * n)
+            time.sleep(0.6)
+            self.assertEqual(told, [], "a save isn't a change in Downloads")
+            os.rename(game, game + " away")
+            wait_for(lambda: "changed" in told, "a notice that it went")
+            os.rename(game + " away", game)
+            time.sleep(0.4)
+            told.clear()
+            with open(inside, "wb") as f:
+                f.write(b"new")
+            wait_for(lambda: "changed" in told, "still watched when it's back")
+
 
 class Changes(TempCase):
     """Each change gives its notice, and each listener reacts."""

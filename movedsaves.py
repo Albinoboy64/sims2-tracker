@@ -32,8 +32,10 @@ KEEP_DAYS = 14
 LOOK_EVERY = 30          # seconds between looks when nothing has changed
 SEEN_EVERY = 3600
 SIDE_BY_SIDE = 86400     # found this long before the old one was last there: two games side by side, not a move
+HALF_DONE = (".moving", ".tracker-part")   # the tracker's own half-done folders, never read (607: so never waited for)
 TIME_SLACK = 2.0         # a USB stick's file system (FAT) keeps times to 2 seconds
 OWNER_TABLES = ("notes", "goals", "journal", "challenges")
+SAME_SIMS = 0.9          # of the Sims in a neighbourhood's households: played on, a few may have gone
 GAME_NOTES = ("bridge_notes", "events_seen")   # how far the notes typed in the game have been taken, a setting for each game folder
 SINCE_TABLES = ("plays", "stats", "map_states", "health_line")   # one row a save: these join without doubling anything
 
@@ -63,7 +65,7 @@ def _hoods_in(path):
     """{folder name in capitals: its path} of the neighbourhoods in a game folder."""
     try:
         return {e.name.upper(): e.path for e in os.scandir(os.path.join(path, "Neighborhoods"))
-                if e.is_dir() and discovery.has_hood_file(e.path)}
+                if e.is_dir() and not e.name.lower().endswith(HALF_DONE) and discovery.has_hood_file(e.path)}
     except OSError:
         return {}
 
@@ -176,11 +178,11 @@ class MovedSaves:
         self._sig, self._looked = sig, now
         kept = self._kept()
         no = {(a, b) for a, b in kept["no"]}
-        pairs = [(old, new, sure) for old in gone for new, sure in self._matches(old, there, kept)]
+        pairs = [(old, new, sure, found) for old in gone for new, sure, found in self._matches(old, there, kept)]
         ask, apart, waiting = None, [], set()
-        for old, new, sure in pairs:
+        for old, new, sure, found in pairs:
             q = {"old": old["id"], "new": new["id"], "label": old["label"], "from": old["path"], "to": new["path"],
-                 "here": len(set(_hoods_in(new["path"])) & {f.upper() for f in self._hoods(old["id"])}), "of": len(self._hoods(old["id"])),
+                 **found, "of": len(self._hoods(old["id"])),
                  "typed": self._any(OWNER_TABLES, new["id"])}
             if (old["id"], os.path.normcase(new["path"])) in no:
                 apart.append(q)
@@ -232,9 +234,11 @@ class MovedSaves:
         return left <= {k.split("~", 1)[1].upper() for k in (*self.w._read_failed, *self.w.online_only) if k.startswith(f"{new['id']}~")}
 
     def _matches(self, old, there, kept):
-        """[(game folder, sure)] that may be where `old` is now, the best first: sure ones, then by how many of the
-        neighbourhoods are there with the same save, then by how many are there at all (503)."""
+        """[(game folder, sure, {"here", "sims"})] that may be where `old` is now, the best first: sure ones, then by how many of
+        the neighbourhoods are there with the same save or played on from it, then by their Sims (604: a new game folder has
+        the same folder names, and with all of them beat the real place), then by how many are there at all (503)."""
         had = self._hoods(old["id"])
+        homes = {f: self._housed(f"{old['id']}~{f}") for f in had}
         last = max([kept["seen"].get(str(old["id"]), 0)] + [h["ingested_at"] or 0 for h in had.values()])
         beside = lambda new: (new["found"] or 0) < last - SIDE_BY_SIDE   # noqa: E731   (both were there for a while)
         out = []
@@ -245,17 +249,59 @@ class MovedSaves:
                 continue
             same = [f for f in both if same_save(found[f.upper()], had[f]["stamp"], self._newest(f"{old['id']}~{f}"))]
             told = [f for f in same if self._tells(old["id"], f, found[f.upper()])]
+            names = {f.upper(): h["name"] for f, h in mine.items()}
+            share, there_now, on = {}, 0, []
+            for f in both:
+                if f.upper() in names and f not in same:
+                    left = homes[f] & self._sims(f"{new['id']}~{next(m for m in mine if m.upper() == f.upper())}")
+                    share[f] = len(left) / len(homes[f]) if homes[f] else float(names[f.upper()] == had[f]["name"])
+                    there_now += len(left)
+                else:   # (the same save, or not read yet: taken as the same until it is, and nothing is asked before then)
+                    share[f] = 1.0
+                    there_now += len(homes[f])
+                if f not in told and share[f] >= SAME_SIMS and self._played_on(old["id"], f, had[f], found[f.upper()]):
+                    on.append(f)
+            is_it = [f for f in both if share[f] >= 0.5]
+            count = {"here": len(is_it), "sims": [there_now, sum(len(homes[f]) for f in both)]}
+            rank = (len(told) + len(on), len(told), sum(share[f] for f in both if f in told or self._played(old["id"], f, had[f])), len(both))
             if told and len(same) == len(had):
                 bare = not self._any(OWNER_TABLES, new["id"]) and not self._made(new["id"])
-                out.append((new, bare and _drive_there(old["path"]) and not beside(new), len(told), len(both)))   # (405) two copies kept side by side: asked
+                out.append((new, bare and _drive_there(old["path"]) and not beside(new), count, *rank))   # (405) two copies kept side by side: asked
                 continue
             if beside(new) and not told:
                 continue   # two games, not a move
-            names = {f.upper(): h["name"] for f, h in mine.items()}
-            if all(f.upper() in names for f in both) and not any(names[f.upper()] == had[f]["name"] for f in both):
+            if not is_it:
                 continue   # other neighbourhoods that only share a folder name
-            out.append((new, False, len(told), len(both)))
-        return [m[:2] for m in sorted(out, key=lambda m: m[1:], reverse=True)]
+            out.append((new, False, count, *rank))
+        return [m[:3] for m in sorted(out, key=lambda m: (m[1], *m[3:]), reverse=True)]
+
+    def _sims(self, key):
+        return {r["guid"] for r in self._rows("SELECT guid FROM sims WHERE hood=? AND gone=0", key)}
+
+    def _housed(self, key):
+        """The Sims in its households. The rest may be in every neighbourhood: the game puts the same strangers in them all."""
+        rows = self._rows("SELECT members FROM families WHERE hood=? AND household=1 AND present=1", key)
+        return {g for r in rows for g in json.loads(r["members"] or "[]")} & self._sims(key)
+
+    def _played(self, inst, folder, had):
+        """Whether the old entry's save was one the game had written, not its own untouched copy."""
+        key = f"{inst}~{folder}"
+        if self._rows("SELECT 1 FROM plays WHERE hood=? LIMIT 1", key):
+            return True
+        original = self.w.versions.maxis_originals(inst).get(folder.upper())
+        if original:
+            try:
+                return abs((self._newest(key) or had["stamp"] or 0) - max(_package_times(original))) > TIME_SLACK
+            except (OSError, ValueError):
+                return False
+        return not re.fullmatch(r"[A-Z]00\d", folder.upper())
+
+    def _played_on(self, inst, folder, had, path):
+        """A save here that can have come from the old entry's: that one was played, and this isn't older."""
+        try:
+            return self._played(inst, folder, had) and max(_package_times(path)) >= (self._newest(f"{inst}~{folder}") or had["stamp"] or 0) - TIME_SLACK
+        except (OSError, ValueError):
+            return False
 
     def _tells(self, inst, folder, path):
         """A save time says something only when the game wrote it: an untouched Pleasantview has the time of the
@@ -294,12 +340,29 @@ class MovedSaves:
     def _add(self, c, src, dst, tables=VERSIONED_TABLES, how="REPLACE", since=None):
         for t in tables:
             cols = [r["name"] for r in c.execute(f"PRAGMA table_info({t})") if not (r["name"] == "id" and t in ("changes", "journal"))]
-            if t == "journal":   # (509) a note both places have, from a join undone since, comes once (530: with its photos, a column added since)
-                c.execute(f"INSERT INTO journal ({', '.join(cols)}) SELECT {', '.join('?' if n == 'hood' else n for n in cols)} FROM journal a WHERE hood=? AND NOT EXISTS "
-                          "(SELECT 1 FROM journal b WHERE b.hood=? AND b.subject=a.subject AND b.text IS a.text AND b.created IS a.created) ORDER BY id", (dst, src, dst))
+            if t == "journal":
+                self._add_notes(c, src, dst, cols)
                 continue
             c.execute(f"INSERT OR {how} INTO {t} ({', '.join(cols)}) SELECT {', '.join('?' if n == 'hood' else n for n in cols)} "
                       f"FROM {t} WHERE hood=?" + (" AND stamp>?" if since is not None else ""), (dst, src) + ((since,) if since is not None else ()))
+
+    @staticmethod
+    def _add_notes(c, src, dst, cols):
+        """(509) A note both places have, from a join undone since, comes once (530: with its photos, a column added since). One
+        edited in either place is still that note, and the later wording stays (606)."""
+        have = {}
+        for b in c.execute("SELECT * FROM journal WHERE hood=? ORDER BY id", (dst,)).fetchall():
+            have.setdefault((b["subject"], b["created"]), []).append(b)
+        edited = lambda n: (n["updated"] or 0) != (n["created"] or 0)   # noqa: E731
+        for a in c.execute("SELECT * FROM journal WHERE hood=? ORDER BY id", (src,)).fetchall():
+            twins = have.get((a["subject"], a["created"]), [])
+            b = next((b for b in twins if b["text"] == a["text"]), None) or next((b for b in twins if edited(a) or edited(b)), None)
+            if b is None:
+                c.execute(f"INSERT INTO journal ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})", [dst if n == "hood" else a[n] for n in cols])
+            else:
+                twins.remove(b)   # (two notes written at the same moment, one edited: one each)
+                if (a["updated"] or 0) > (b["updated"] or 0):
+                    c.execute("UPDATE journal SET text=?, updated=?, pics=? WHERE id=?", (a["text"], a["updated"], a["pics"], b["id"]))
 
     def _photos_back(self):
         """(530) 8.60 left the photos off written notes as it joined two folders, and off the copies kept for Undo. Both still
@@ -455,7 +518,7 @@ class MovedSaves:
         kept = self._kept()
         rec["backups"] = {f: self._backup_names(f"{o}~{f}") for f in had}
         rec["theirs"], rec["clash"] = {f: self._backup_names(f"{n}~{f}") for f in mine}, False
-        rec["links"] = [self._links_of(o), self._links_of(n)]
+        links = [self._links_of(o), self._links_of(n)]   # (611) in a setting of their own: a long list, and only Undo wants it
         if old["label"] in (folder_label(old["path"]), folder_label(old["path"]) + " (a copy)"):   # (420) the old folder's name, not one the player gave it
             rec["called"] = folder_label(new["path"])
         store = self.store
@@ -463,6 +526,7 @@ class MovedSaves:
             for r in [r for r in kept["joined"] if r["old"] in (o, n)]:   # only the last move of a game folder can be undone
                 self._forget(c, r)
                 kept["joined"].remove(r)
+            c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (f"moved_links:{rec['id']}", json.dumps(links)))
             rec["new"] = dict(c.execute("SELECT * FROM instances WHERE id=?", (n,)).fetchone())
             for f in had:
                 self._copy(c, f"{o}~{f}", f"was~{rec['id']}~{f}")
@@ -639,6 +703,7 @@ class MovedSaves:
         kept = self._kept()
         kept["joined"] = [r for r in kept["joined"] if r["id"] != rec["id"]]
         kept["no"].append([o, os.path.normcase(rec["to"])])
+        links = rec.get("links") or self.store.setting(f"moved_links:{rec['id']}")
         now, files = self._hoods(o), _hoods_in(rec["to"])
         returned = self._hoods(back["id"]) if back else {}
         parked = {r["id"].split("~", 2)[2].upper(): r["id"] for r in self._rows("SELECT id FROM hoods WHERE id LIKE ?", f"moved~{rec['id']}~%")}   # (419) the folder's name may differ in its capitals
@@ -664,6 +729,7 @@ class MovedSaves:
                 c.execute("UPDATE versions SET home=? WHERE home=?", (f"{o}~{before}", f"{o}~{f}"))
             c.execute("UPDATE instances SET path=?, label=CASE WHEN label=? THEN ? ELSE label END WHERE id=?", (rec["from"], rec.get("called"), rec["label"], o))   # (420) a name given since stays
             row = rec["new"]
+            c.execute("DELETE FROM settings WHERE key=?", (f"moved_links:{rec['id']}",))
             for k, (mine, _) in rec.get("said", {}).items():   # (419) the new place has read this far; the old one stops where it had got to
                 c.execute("UPDATE OR REPLACE settings SET key=? WHERE key=?", (f"{k}:{n}", f"{k}:{o}"))
                 if mine is not None:
@@ -675,8 +741,8 @@ class MovedSaves:
             self._bring_backups(f"{o}~{f}", f"{n}~{theirs[f]}", but=next((b for x, b in rec["backups"].items() if x.upper() == f.upper()), ()))
         for f in returned:   # (419) made while the old folder was back, under a number that's gone now
             self._bring_backups(f"{back['id']}~{f}", f"{o}~{next((x for x in rec['backups'] if x.upper() == f.upper()), f)}")
-        if "links" in rec:
-            self._links_apart(o, n, rec["links"])
+        if links:
+            self._links_apart(o, n, links)
         self._changed()
         log.info("Undone: %s is kept apart from %s again", rec["from"], rec["to"])
 
@@ -691,6 +757,7 @@ class MovedSaves:
         return bool(path) and any(same_save(path, h["stamp"], self._newest(k)) for k in keys for h in self._rows("SELECT stamp FROM hoods WHERE id=?", k))
 
     def _forget(self, c, rec):
+        c.execute("DELETE FROM settings WHERE key=?", (f"moved_links:{rec['id']}",))
         for kind in ("was", "moved"):
             a = f"{kind}~{rec['id']}~"
             for h in c.execute("SELECT id FROM hoods WHERE substr(id,1,?)=?", (len(a), a)).fetchall():

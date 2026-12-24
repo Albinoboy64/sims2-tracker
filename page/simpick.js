@@ -16,17 +16,18 @@ function simFinder(sel, label = "Find a Sim") {
   const named = sel.closest("label")?.firstChild?.textContent.trim();
   if (named && !sel.hasAttribute("aria-label")) sel.setAttribute("aria-label", named);   // (the label's own control is now the box)
   let tall = 0;
-  const fold = () => { sel.size = 0; sel.style.marginBottom = ""; sel.classList.remove("sim-find-open"); tall = 0; };
+  const fold = () => { sel.size = 0; sel.style.marginBottom = sel.style.width = ""; sel.classList.remove("sim-find-open"); tall = 0; };
   const back = () => { if (!all) return; fold(); sel.replaceChildren(...all); sel.value = chosen; all = null; };
   const show = () => {
     const words = searchWords(box.value);
     if (!words.length) return back();
-    if (!all) { all = [...sel.children]; chosen = sel.value; }
+    if (!all) { all = [...sel.children]; chosen = sel.value; sel.style.width = `${sel.offsetWidth}px`; }   // (624) as wide as it was, or what's beside it moves
     const out = [];
     let n = 0;
     for (const g of all) {
       if (g.tagName !== "OPTGROUP") continue;   // ("Nobody" and "Choose a Sim" aren't Sims)
-      const home = foldText(g.label.replace(/ household$/i, "")), hits = [...g.children].filter(o => hitsAll(foldText(o.textContent) + " " + home, words));
+      // (525, 624) the household's name is searched, not the word itself, nor headings such as "In your households"
+      const home = / household$/i.test(g.label) ? foldText(g.label.replace(/ household$/i, "")) : "", hits = [...g.children].filter(o => hitsAll(foldText(o.textContent) + " " + home, words));
       if (!hits.length) continue;
       const g2 = g.cloneNode(false);
       g2.append(...hits.map(o => { const c = o.cloneNode(true); c.removeAttribute("selected"); return c; }));

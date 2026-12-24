@@ -257,13 +257,20 @@ $("#statsBody").addEventListener("change", async e => { if (e.target.id === "sta
 $("#statsClose").onclick = closeStats;
 
 /* ================= more columns than fit ================= */
-/* (443) On a laptop's screen (under 1,500 px) long words wrap and notes are cut shorter, only when the table wouldn't fit without. */
+/* (443) On a laptop's screen (under 1,500 px) long words wrap and notes are cut shorter, only when the table wouldn't fit without.
+   (614) Still too wide, notes become their mark alone; (616) and when even that isn't enough, it scrolls sideways with everything
+   at its usual size. Each try lays the whole table out, so what fitted is kept while the columns, rows and window are the same. */
 const narrowScreen = matchMedia("(max-width: 1500px)");
-function fitCols() {
+let fitted = "";
+function fitCols(again) {
   const m = $("#main"), g = $("#grid");
   if (!g || trackerClosed) return;
-  g.classList.remove("tight");
-  if (narrowScreen.matches && m.scrollWidth > m.clientWidth + 1) g.classList.add("tight");
+  const put = n => { g.classList.toggle("tight", n > 0); g.classList.toggle("tighter", n > 1); }, over = () => m.scrollWidth > m.clientWidth + 1;
+  const now = [m.clientWidth, narrowScreen.matches, document.documentElement.dataset.density, document.documentElement.style.cssText, g.tHead?.textContent, g.tBodies[0]?.rows.length].join("|");
+  if (now === fitted && !again && !(over() && !g.dataset.wide)) return;
+  fitted = now; delete g.dataset.wide;
+  for (const n of narrowScreen.matches ? [0, 1, 2] : [0]) { put(n); if (!over()) return; }
+  put(0); g.dataset.wide = "1";
 }
 function updateEdges() {
   if (trackerClosed || !$("#main")) return;   // the page was replaced by "closed" or "updated"
@@ -281,7 +288,7 @@ function updateEdges() {
 }
 $("#main").addEventListener("scroll", updateEdges, {passive: true});
 addEventListener("resize", () => { fitCols(); updateEdges(); });
-new ResizeObserver(() => { updateEdges(); requestAnimationFrame(fitCols); }).observe($("#main"));
+new ResizeObserver(() => { updateEdges(); requestAnimationFrame(() => fitCols()); }).observe($("#main"));
 const smooth = () => matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 $("#moreL").onclick = () => $("#main").scrollTo({left: 0, behavior: smooth()});
 

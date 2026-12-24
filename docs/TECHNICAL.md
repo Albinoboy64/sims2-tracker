@@ -1140,8 +1140,11 @@ Everything the tracker keeps is under `<game folder number>~<neighbourhood folde
 new path used to be a new, empty entry. `MovedSaves.look()` runs at the start of each scan. When an entry's folder is gone,
 it's looked for once (the usual places, then every drive unless its own drive is gone too), and each other entry with a neighbourhood folder of the same
 name is compared.
-- **Which place (503):** sure ones first, then the place with the most neighbourhoods holding the same save, then the most
-  there at all. Nothing is asked while the likeliest place is still being read. The question says how many of them it has.
+- **Which place (503, 604):** sure ones first, then the place with the most neighbourhoods holding the same save or one played on
+  from it, then the share of their households' Sims it has (a new game folder has the same folder names), then the most there at
+  all. Only household Sims count: the game puts the same strangers in every neighbourhood. Under half of them is another neighbourhood.
+  Nothing is asked while the likeliest place is still being read. The question says how many neighbourhoods and Sims it has. The
+  tracker's own half-moved folders (`HALF_DONE`) aren't waited for (607).
 - **Sure:** every neighbourhood is there with the same save time; nothing typed, no version and nothing put aside in the
   new entry; one candidate; the old drive still there. A copy to another drive keeps the files' times but gives folders
   new ones, and `hood_stamp` can be a folder's time (two of six on the Legacy copy), so the newest package time is kept
@@ -1150,7 +1153,7 @@ name is compared.
   more than a day are never joined unasked, and only asked about when their saves are the same. A No is kept (`moved_saves`), and Settings can join them later.
 - **Joining** keeps the old entry's number and gives it the new path. What was typed and played in the new entry is
   added, its Timeline too: the next reading then leaves out what those lines already say (`hood:<key>:joined`, once). Written notes from
-  both are kept with their photos (8.60 dropped them, also from the copies kept for Undo: 8.61's `_photos_back` puts right each join it made, once);
+  both are kept with their photos, one edited since counting as the same note, with its later wording (606; 8.60 dropped them, also from the copies kept for Undo: 8.61's `_photos_back` puts right each join it made, once);
   where both have an answer the new place's is kept, whichever was given last (no time is kept with them; the owner's choice, 24 Dec 2026, 603, and the message says
   so): a rating, the heir of a generation (`_one_heir`), a Sim's goal with the same name, a household's running challenge (`_join_goals`: the old one is finished, not
   lost), and what's set for the neighbourhood, such as who's left out, the founder and turn days (`_join_prefs`; the times rounds began are added together). Rotation
@@ -1160,6 +1163,10 @@ name is compared.
   under `moved~<id>~<folder>`. Anything played or typed since goes with the new entry. Refused if versions or put-aside
   files have changed since. Joining again after Undo adds only the lines that aren't there yet (509). Each entry gets back its own label, custom content links and how far the notes typed in the game had
   been read; the new one keeps what was read since. The kept copies are left out of `Store.sessions()`.
+  Both entries' custom content links wait in a setting of their own, `moved_links:<id>`, gone with Undo or after its 14 days (611).
+- **The watch on Downloads (`notices.DownloadsWatch`, 613)** listens on the folder the game folder is in, not on Downloads itself: Windows
+  won't rename or move a folder while anything inside it is watched, so nobody could move their saves with the tracker open. Changes
+  elsewhere under that folder are passed over.
 
 ## Finding Sims (`page/finding.js`, since 8.56)
 

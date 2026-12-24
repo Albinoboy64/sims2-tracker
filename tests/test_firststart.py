@@ -173,6 +173,8 @@ class Hoods(TempCase):
         self.w._auto_backup()
         self.get("/api/backup-settings", {"first": "ok"})
         self.assertIsNone(self.get("/api/hoods")[1]["first"]["backup"])
+        self.w.first_backups.clear()   # (612) as after a restart
+        self.assertIsNone(self.get("/api/hoods")[1]["first"]["backup"])
         made.clear()
         with mock.patch.object(server.time, "time", lambda t=time.time(): t + 1900):
             self.w._auto_backup()

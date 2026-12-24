@@ -73,7 +73,7 @@ def fixer_found(install):
 def added(install):
     """Whether the owner added this copy of the game by hand (not found through Steam, the EA app or the registry)."""
     try:
-        return bool(install) and any(discovery.same_path(discovery.normalise_root(p) or p, install)
+        return bool(install) and any(discovery.same_path(discovery.added_root(p) or p, install)
                                      for p in (discovery.added_folders() if discovery.added_folders else []))
     except Exception:  # noqa: BLE001
         return False

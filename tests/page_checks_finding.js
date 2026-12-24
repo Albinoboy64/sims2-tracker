@@ -90,10 +90,12 @@ window.findingChecks = async ({check, ok, eq, until, sleep, q, qa, closeAll}) =>
     sel.selectAllChildren(name); await sleep(520);
     ok(!click(), "the browser's menu on selected words");
     sel.removeAllRanges();
-    fitCols();
-    const m = q("#main"), narrow = matchMedia("(max-width: 1500px)").matches, was = g.classList.contains("tight");
-    g.classList.remove("tight");
-    eq(was, narrow && m.scrollWidth > m.clientWidth + 1, "short cells only when the table doesn't fit"); fitCols();
+    fitCols(true);
+    const m = q("#main"), narrow = matchMedia("(max-width: 1500px)").matches, was = g.classList.contains("tight"), wide = g.dataset.wide === "1";
+    if (wide) ok(!was, "(616) too wide whatever is done: nothing is cut short for it");
+    g.classList.remove("tight", "tighter");
+    eq(was || wide && narrow, narrow && m.scrollWidth > m.clientWidth + 1, "short cells only when the table doesn't fit"); fitCols(true);
+    const before = g.className; g.classList.add("tight"); fitCols(); ok(g.classList.contains("tight"), "(616) nothing is laid out again while nothing has changed"); g.className = before;
     const box = q("#q"), rows = () => qa("#grid tbody tr:not(.hh)").length, all = rows();
     try {
       viewApply(VIEW_STARTERS.find(v => v.id === "s-mine"));
