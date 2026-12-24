@@ -726,7 +726,9 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .babies { margin: 0 0 6px; padding-left: 20px; font-size: 0.8125rem; }
 .babies li { margin: 3px 0; }
 .baby-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
-.baby-pick label { display: grid; gap: 4px; font-size: 0.75rem; color: var(--muted); font-weight: 600; }
+.baby-pick label { display: grid; align-content: start; gap: 4px; font-size: 0.75rem; color: var(--muted); font-weight: 600; }
+.sim-find { width: 100%; min-width: 0; box-sizing: border-box; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; font-weight: 400; }   /* (plan 256) above a long list of Sims */
+p > .sim-find, label + .sim-find { width: 11rem; }
 .baby-pick select { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px; font: inherit; font-weight: 400; width: 100%; }
 .chips { margin-bottom: 12px; }
 .chip-btn { background: var(--panel); color: var(--ink); font: inherit; cursor: pointer; }

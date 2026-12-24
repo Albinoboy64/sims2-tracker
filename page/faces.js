@@ -68,6 +68,7 @@ function renderFacesPanel() {
             + `<button class="btn small" id="f3dReal" type="button" aria-pressed="${store.get("f3dReal", false)}" title="Every age at its real size, as in the game">Real sizes</button></div></div>`
             + `</div>` : "")
         + `</section><p class="hint faces-big-hint">Bigger view shows the whole body, poses and the game's animations.</p>`);
+  simFinder($("#facesA")); simFinder($("#facesB"));
   $("#facesA").onchange = e => { panel.a = e.target.value; panel.facesChose = true; if (panel.b === panel.a) panel.b = ""; keepFocus(renderPanel); };
   $("#facesB") && ($("#facesB").onchange = e => { panel.b = e.target.value === panel.a ? "" : e.target.value; keepFocus(renderPanel); });
   $("#facesHH") && ($("#facesHH").onclick = () => { f3dCloseViews(); panel.hh = !household; keepFocus(renderPanel); });
@@ -156,7 +157,7 @@ async function facesLoad(who) {   // who: the Sims (or pets) shown, in order
 /* (Phase 5, P16) A face drawn without the Sim's own custom hair or clothes because the part isn't in the game or
    Downloads (face3d's missing_cc): in words, for under the face. With name, a sentence about that Sim (Babies). */
 function f3dMissingText(x, face, name = false) {
-  const m = face?.missing_cc || [];
+  const m = isBaby(x) ? [] : face?.missing_cc || [];   // (a baby's clothes aren't drawn at all: BABY_HEAD)
   if (!m.length || !x || x.species) return "";
   const what = m.length > 1 ? "hair and clothes" : m[0], theirs = x.gender === "Female" ? "hers" : x.gender === "Male" ? "his" : "theirs";
   return `${name ? `${x.first} is drawn` : "Drawn"} with the game's own ${what}: ${theirs} ${what === "hair" ? "is" : "are"} missing from Downloads.`;
@@ -172,6 +173,9 @@ function f3dOutfitNote(x, face, kind) {
     : face?.outfit_note === "same" ? `${x.first} wears their everyday clothes as ${what}.`
     : face?.outfit_note === "no others" ? `The game has no other ${what} for ${x.first}.` : "";
 }
+/* (plan 255) A baby is drawn as a head only on this page; Scene has their whole body. */
+const isBaby = x => x?.age === "Baby" && !x.species;
+const BABY_HEAD = "Only a baby's head is drawn here. Add them to a scene to see them whole.";
 const f3dMissingLink = `<button class="btn link small" type="button" data-sims-cc-open title="In the Downloads check">Sims' missing custom content</button>`;
 function facesShow(d, who) {
   F3D_LOOK = d.portrait?.lights?.length ? d.portrait : F3D_GAME_LOOK;
@@ -182,6 +186,7 @@ function facesShow(d, who) {
       + `<button type="button" class="f3d-zoom" data-f3d-big="p${i}" title="Bigger view" aria-label="Bigger view of ${esc(x.first)}">⤢</button>`
       + `<figcaption><b>${esc(fullName(x))}</b><br>${esc(words(x))}`
       + (f3dMissingText(x, d.parents[i]) ? `<span class="f3d-miss hint">${esc(f3dMissingText(x, d.parents[i]))} ${f3dMissingLink}</span>` : "")
+      + (isBaby(x) ? `<span class="f3d-miss hint">${BABY_HEAD}</span>` : "")
       + (f3dOutfitNote(x, d.parents[i], d.outfit) ? `<span class="f3d-miss hint">${esc(f3dOutfitNote(x, d.parents[i], d.outfit))}</span>` : "")
       + `</figcaption></figure>`).join("") + `</div></div>`;
   const ref = f3dRef(d);
@@ -1172,7 +1177,8 @@ function f3dBig(d, A, B, key) {
     // in Whole body, a bottom half the tracker picked to go with a parent's own top (a child's whole outfit is picked anyway)
     whole && it.key[0] === "p" && stageOf(it)?.body?.bottom && !stageOf(it).body.own_bottom ? "The bottom half is one picked from the game's to go with the top" : ""].filter(Boolean).join(". ");
   const show = () => {
-    const it = items[cur];
+    const it = items[cur], baby = it.key[0] === "p" && isBaby(people[+it.key.slice(1)]);
+    if (baby && whole) { whole = false; animKey = ""; lift = 0; }   // (plan 255: there's no whole body to show)
     $("#lbTitle").textContent = it.title;
     // (Studio 1.04) the moment of the animation on screen, for the next one of this Sim's to fade in from
     const fadeFrom = f3dBigView && bigShownKey === it.key ? f3dBigView.shown?.() : null;
@@ -1194,7 +1200,8 @@ function f3dBig(d, A, B, key) {
       + (colours(it) ? `<p class="f3d-big-looks">${esc(colours(it))}</p>` : "") + `</section>`
       + `<section class="f3d-sec" aria-labelledby="f3dBigTurn"><h4 class="f3d-glabel" id="f3dBigTurn">View</h4>`
       + `<div class="f3d-seg" role="group" aria-label="How much to show"><button type="button" class="chip-btn${whole ? "" : " on"}" data-f3d-show="face" aria-pressed="${!whole}">Head and shoulders</button>`
-      + (d.fetchWhole ? `<button type="button" class="chip-btn${whole ? " on" : ""}" id="f3dWhole" data-f3d-show="whole" aria-pressed="${whole}" title="Show the whole Sim, head to toe"${wholeBusy ? " disabled" : ""}>Whole body</button>` : "") + `</div>`
+      + (d.fetchWhole ? `<button type="button" class="chip-btn${whole ? " on" : ""}" id="f3dWhole" data-f3d-show="whole" aria-pressed="${whole}" title="${baby ? "Only a baby's head is drawn here" : "Show the whole Sim, head to toe"}"${wholeBusy || baby ? " disabled" : ""}>Whole body</button>` : "") + `</div>`
+      + (baby ? `<p class="hint">${BABY_HEAD}</p>` : "")
       + `<div class="f3d-big-tools"><button type="button" class="btn small sq" data-f3d-zoom="1" aria-label="Zoom in" title="Zoom in (or press +)">＋</button><button type="button" class="btn small sq" data-f3d-zoom="-1" aria-label="Zoom out" title="Zoom out (or press −)">－</button>`
       + `<button type="button" class="btn small" id="f3dBigReset" title="Back to the front, at the starting size">Starting view</button>`
       + `<button type="button" class="btn small" id="f3dSpin" aria-pressed="false" title="Turn the face slowly from side to side, as in Create-a-Sim">Turn slowly</button></div>`
@@ -1208,7 +1215,7 @@ function f3dBig(d, A, B, key) {
           + (animKey && stage?.anim?.loop === false ? `<button type="button" class="btn small" id="f3dAnimAgain" title="Play the animation again from the start">Play again</button>` : "") : "")
         + (stage?.pet ? "" : `<label class="f3d-field"><span>Face animation</span><select id="f3dFaceAnim"><option value="">Still</option>`
           + F3D_FACE_ANIMS.map(([k, t]) => `<option value="${k}"${k === faceKey ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select></label>`)
-        + (!whole && d.fetchWhole ? `<p class="hint">Body poses and animations are in Whole body.</p>` : "")
+        + (!whole && d.fetchWhole && !baby ? `<p class="hint">Body poses and animations are in Whole body.</p>` : "")
         + (faceErr ? `<p class="hint" role="alert">${esc(faceErr)}</p>` : "") + `</section>` : "")
       + (wholeErr ? `<p class="hint" role="alert" style="margin:0">${esc(wholeErr)}</p>` : "")
       + `<div class="f3d-big-end">` + (ref ? `<p class="hint" style="margin:0">Real sizes is on: every face is drawn to the same scale.</p>` : "")

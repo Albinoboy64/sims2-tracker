@@ -68,6 +68,7 @@ function renderTree() {
   const all = data.sims.filter(x => x.first || x.last);
   $("#treePick").innerHTML = simChoices(all, s.guid);
   $("#treePick").disabled = false;   // (the legacy view only shows its founder)
+  simFinder($("#treePick"));
 }
 function hoverHtml(s) {
   const n = notesFor(s.guid).length;

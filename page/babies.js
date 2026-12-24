@@ -575,6 +575,7 @@ function renderBabyPanel() {
     + result;
   $("#dBody").querySelectorAll("details.bfold").forEach(d => d.ontoggle = () => { const f = store.get("babyFolds", {}); f[d.dataset.fold] = d.open; store.set("babyFolds", f); });
   $("#babyA").value = panel.a; $("#babyB").value = panel.b;
+  simFinder($("#babyA")); simFinder($("#babyB"));
   $("#babyA").onchange = e => { panel.a = e.target.value; keepFocus(renderPanel); };
   $("#babyB").onchange = e => { panel.b = e.target.value; keepFocus(renderPanel); };
   $("#babyCarrier") && ($("#babyCarrier").onchange = e => { babyCarrier[[panel.a, panel.b].sort().join()] = e.target.value; if (panel.f3d) panel.f3d.data = null; keepFocus(renderPanel); });

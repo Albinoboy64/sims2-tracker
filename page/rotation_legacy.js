@@ -872,6 +872,7 @@ function renderLegacy() {
   // (8.37, item 17) the founder is chosen in one place, Legacy & challenges → Legacy family: here the list only shows them
   $("#treePick").innerHTML = founder ? opt(founder.guid, fullName(founder), true) : opt("", "No founder yet", true);
   $("#treePick").disabled = true;
+  simFinder($("#treePick"));
   $("#treeBack").hidden = true;
   $("#treePickLbl").textContent = "Founder";
   const chalBar = chalFounderBar(fg);
@@ -952,6 +953,7 @@ function renderLegacyFamily() {
       : `<div class="empty"><h2>No legacy family yet</h2>Choose the <b>founder</b>, the Sim who started the family. The tracker follows their descendants, and you mark each generation's heir. Starting a Legacy Challenge sets the founder too.</div>`)
       + `<p><label for="legacyPick">Founder</label> <select id="legacyPick">${opt("", "Choose a Sim…", true)}${simChoices(all)}</select>`
       + ` <button class="btn small primary" type="button" id="legacyMake" disabled>Make founder</button></p>`;
+    simFinder($("#legacyPick"));
     // (8.35) only the button chooses: the list asked "Make … the founder?" at every arrow key
     $("#legacyPick").onchange = e => { $("#legacyMake").disabled = !e.target.value; };
     $("#legacyMake").onclick = () => $("#legacyPick").value && setFounder($("#legacyPick").value);
