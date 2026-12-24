@@ -211,14 +211,14 @@ class PageTests(TempCase):
                                  f"--user-data-dir={self.profile}", f"http://127.0.0.1:{self.port}/#part={part}/{self.PARTS}"],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={**os.environ, "TEMP": tmp, "TMP": tmp})
         try:
-            finished = self.got.wait(120)
+            finished = self.got.wait(240)   # (Studio's page takes 80 s alone: 120 was too close on a busy PC)
         finally:
             edge.terminate()
             try:
                 edge.wait(15)
             except subprocess.TimeoutExpired:
                 edge.kill()
-        self.assertTrue(finished, "the page checks didn't finish within 2 minutes")
+        self.assertTrue(finished, "the page checks didn't finish within 4 minutes")
         r = self.results
         self.assertGreater(len(r.get("checks", [])), 10, "too few page checks ran")
         def plain(t):   # with index.html's (or page_checks.js's) line numbers, in text any console can show
