@@ -74,7 +74,7 @@ footer { text-align: center; color: var(--muted); font-size: .8125rem; padding: 
 "use strict";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
-const money = n => n == null ? "" : "§" + Number(n).toLocaleString("en-GB");
+const money = n => n == null ? "" : (Number(n) < 0 ? "−" : "") + "§" + Math.abs(Number(n)).toLocaleString("en-GB");   // (326) a loss as −§509, as on the PC
 const clock = t => new Date(t * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
 const midDay = t => { const d = dayName(t); return d === "Today" || d === "Yesterday" ? d.toLowerCase() : d; };   // inside a sentence
 function dayName(t) {   // as on the PC: Today, Yesterday, or the date
@@ -215,7 +215,7 @@ function render() {
 }
 // the server's short answers, in words (a changed link and too many wrong links are already worded for people)
 const plain = said => /^no such /.test(said) ? "that neighbourhood isn't in the tracker any more" : /^not found$/.test(said) ? "the phone view doesn't have that page"
-  : /^Something went wrong/.test(said) ? "something went wrong on your PC (the details are in tracker.log)" : "";
+  : /^Something went wrong/.test(said) ? "something went wrong on your PC (the details are in the tracker's log)" : "";
 function away(e) {
   const b = $("#away");
   if (!e) { b.hidden = true; return; }

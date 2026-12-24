@@ -74,7 +74,7 @@ def share_make(h, sc, body):
     except share.ShareError as e:
         return {"error": "Couldn't make the file: %s. Try again." % e}
     except OSError as e:
-        return {"error": "Couldn't make the file: %s. Try again." % (e.strerror or e)}
+        return {"error": "Couldn't make the file: %s. Try again." % why(e)}
     return {"token": token, "name": got["name"], "size": got["size"], "left_out": got["left_out"]}
 
 
@@ -187,7 +187,7 @@ def share_add(h, sc, body):
     except Bad as e:
         return {"error": "Couldn't add it: %s." % e}
     except OSError as e:
-        return {"error": "Couldn't add it: %s. Try again." % (e.strerror or e)}
+        return {"error": "Couldn't add it: %s. Try again." % why(e)}
     inc.drop(body.get("token"))
     return got
 

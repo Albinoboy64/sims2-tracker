@@ -59,7 +59,7 @@ def _lot_pack_files(made, names):
             with open(os.path.join(made.folder, n), "rb") as f:
                 raw = f.read()
         except OSError as e:
-            raise Bad("“%s” couldn't be read (%s)" % (n, e.strerror or e)) from None
+            raise Bad("“%s” couldn't be read (%s)" % (n, why(e))) from None
         if n not in rows or hashlib.sha256(raw).hexdigest() != rows[n].get("sha256"):
             raise Bad("“%s” has changed since the tracker made it" % n)
         if not _made_switched_on(rows[n]):

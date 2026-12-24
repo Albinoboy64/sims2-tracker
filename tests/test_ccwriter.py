@@ -810,7 +810,7 @@ class ReviewFixTests(unittest.TestCase):
         import modchanges
         self.made.save("Blue top", self.raw, world())
         with mock.patch.object(w, "sha256", side_effect=PermissionError(13, "Permission denied")):
-            with self.assertRaisesRegex(w.Refused, r"^Couldn't undo it: “Blue top\.package” couldn't be read \(Permission denied\)\. Try again\.$"):
+            with self.assertRaisesRegex(w.Refused, r"^Couldn't undo it: “Blue top\.package” couldn't be read \(Windows refused access to a file\)\. Try again\.$"):
                 self.made.undo("Blue top.package")
         with mock.patch.object(modchanges, "_move_checked", side_effect=ValueError("There isn't enough free disk space for moving that file.")):
             with self.assertRaisesRegex(w.Refused, r"^Couldn't undo it: there isn't enough free disk space for moving that file\.$"):

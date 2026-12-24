@@ -38,6 +38,7 @@ import zipfile
 import safefile
 
 import ccsources
+from winwords import why
 
 log = logging.getLogger("tracker")
 
@@ -517,7 +518,7 @@ class Finder:
             j.update(state="stopped", text="")
         except Exception as e:   # (anything else ends the search, so the next can start: audit 20 Dec)
             log.exception("Studio: the search elsewhere stopped")
-            j.update(state="error", error="Couldn't finish the search: %s. Try again." % (e.strerror if isinstance(e, OSError) and e.strerror else "something went wrong; details are in tracker.log"))
+            j.update(state="error", error="Couldn't finish the search: %s. Try again." % (why(e) if isinstance(e, OSError) else "something went wrong; the details are in the tracker's log"))
 
     def _pictures(self, d, names, gaps=None):
         """The cover pictures of these kept items (each site at its own pace, or slower if its robots.txt asks: gaps,
@@ -675,7 +676,7 @@ class Finder:
             j.update(state="error", error="Couldn't read Mod The Sims: %s" % e)
         except Exception:   # (anything else ends the search, so the next can start: audit 20 Dec)
             log.exception("Studio: the Mod The Sims search stopped")
-            j.update(state="error", error="Couldn't finish the search: something went wrong; details are in tracker.log. Try again.")
+            j.update(state="error", error="Couldn't finish the search: something went wrong; the details are in the tracker's log. Try again.")
 
     # ---- trying items on
     def try_start(self, kind, numbers, who="af"):
@@ -766,7 +767,7 @@ class Finder:
             t.update(state="error", error="Couldn't get it to try: %s" % e)
         except Exception:   # (anything else ends the try, so the next can start: audit 20 Dec)
             log.exception("Studio: the try-on stopped")
-            t.update(state="error", error="Couldn't get it to try: something went wrong; details are in tracker.log. Try again.")
+            t.update(state="error", error="Couldn't get it to try: something went wrong; the details are in the tracker's log. Try again.")
 
     def _prune(self, d):
         have = sorted(((it.get("at", 0), n) for n, it in d["items"].items() if it.get("pic")), reverse=True)

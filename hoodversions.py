@@ -843,7 +843,7 @@ class Manager:
                 log.exception("Versions: %s failed", title)
                 self.job = {"running": False, "ok": False, "title": title, "at": time.time(),
                             "message": "Couldn't finish the change: something unexpected went wrong (the details are in "
-                                       "tracker.log). Your neighbourhoods weren't lost, and anything left in the "
+                                       "the tracker's log). Your neighbourhoods weren't lost, and anything left in the "
                                        "Neighborhood Versions folder is kept. Try again."}
             finally:
                 if got_backup:

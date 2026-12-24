@@ -288,7 +288,7 @@ class Elsewhere(unittest.TestCase):
                 self.assertLogs("tracker", "ERROR"):
             job = self.fd.run_places("clothes", "f", "a")
         self.assertEqual(job["state"], "error")
-        self.assertIn("not enough space", job["error"])
+        self.assertIn("the drive is full", job["error"])
 
     def test_no_robots_file(self):
         import urllib.error

@@ -328,8 +328,8 @@ function babyCan(a, b) {
   if ([a, b].some(x => ["Baby", "Toddler", "Child"].includes(x.age))) return {k: "no", short: "Too young for a baby", text: "Not yet: they're too young."};
   if ([a, b].some(x => x.age === "Teen")) return {k: "no", short: "Too young for a baby", text: "Not yet: teens can't try for a baby."};
   if ([a, b].some(x => x.age === "Young Adult")) return {k: "no", short: "Not while at university", text: "Not yet: young adults at university can't try for a baby. They can once they're adults."};
-  if (!female || !male) return {k: "no", short: "Can adopt, not try for a baby", text: "Two women or two men can't try for a baby in the game, but they can adopt (call the adoption service)."};
   if (tooRelated(a, b)) return {k: "no", short: "Close relatives", text: "No: they're close relatives, and the game doesn't allow romance between them."};
+  if (!female || !male) return {k: "no", short: "Can adopt, not try for a baby", text: "Two women or two men can't try for a baby in the game, but they can adopt (call the adoption service)."};
   if (female.age === "Elder") return {k: "no", short: "Too old for a baby", text: `No: ${esc(female.first)} is an elder, and elder women can't have babies.`};
   return {k: "yes", short: "Can try for a baby", text: `Yes: ${esc(female.first)} could have a baby with ${esc(male.first)} (“Try for Baby”).`};
 }
@@ -535,7 +535,7 @@ function renderBabyPanel() {
   if (A && B && A.guid !== B.guid) {
     const kin = closeFamily(A.guid).has(B.guid);
     const looks = A.genes?.hair && B.genes?.hair ? odds(A, B, "hair").length * odds(A, B, "eyes").length : 0;
-    const ch = babyChances(A, B), men = [A, B].every(x => x.gender === "Male" && ["Adult", "Elder"].includes(x.age));   // (224: not with a child or a teen)
+    const ch = babyChances(A, B), men = [A, B].every(x => x.gender === "Male" && ["Adult", "Elder"].includes(x.age)) && !tooRelated(A, B);   // (224, 409: not with a child, a teen or a brother)
     const pairKey = [A.guid, B.guid].sort().join();
     // (Part 7) their children in 3D, straight under the pair (made on a click, or by themselves once asked for
     // before: f3dAutoOn). First-Born mode (its tick box

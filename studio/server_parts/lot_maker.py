@@ -23,7 +23,7 @@ def lots_things(h, sc, qs):
         temp = _lot_parts(path)
         version, own = _lot_top_version(temp), _lot_version(temp)
     except (OSError, ValueError, lotthings.Bad) as e:
-        return {"error": "Couldn't list the things: the game's lot template couldn't be read (%s)." % e}
+        return {"error": "Couldn't list the things: the game's lot template couldn't be read (%s)." % why(e)}
     seen, rows = set(), []
     offered = _lot_things_offered(install, made)
     known = _lot_things_known(install, offered, offered)
@@ -424,7 +424,7 @@ def _lot_build(h, sc, body, doing, for_game=False):
     except lots.LotError as e:
         return {"error": "Couldn't %s: %s." % (doing, e)}
     except (OSError, dbpf.Damaged) as e:
-        return {"error": "Couldn't %s: the game's lot template couldn't be read (%s). Try again." % (doing, getattr(e, "strerror", None) or e)}
+        return {"error": "Couldn't %s: the game's lot template couldn't be read (%s). Try again." % (doing, why(e))}
 
 
 def _mansard_tops(roofs, floors, lev):
@@ -815,7 +815,7 @@ def lots_sims2pack(h, sc, body):
         sims2pack.write(os.path.join(folder, name), pack)
     except (ValueError, OSError, Bad) as e:
         shutil.rmtree(folder, ignore_errors=True)
-        return {"error": "Couldn't make the Sims2Pack: %s." % e}
+        return {"error": "Couldn't make the Sims2Pack: %s." % why(e)}
     except dbpf_write.Refused as e:   # (the record of what's been made couldn't be read)
         shutil.rmtree(folder, ignore_errors=True)
         return {"error": str(e)}
@@ -924,7 +924,7 @@ def made_sims2pack(h, sc, body):
             with open(path, "rb") as f:
                 raw = f.read(cc_check.MAX_PACKAGE + 1)
         except OSError as e:
-            return {"error": "Couldn't %s: “%s” couldn't be read (%s)." % (doing, key[1], e.strerror or e)}
+            return {"error": "Couldn't %s: “%s” couldn't be read (%s)." % (doing, key[1], why(e))}
         if hashlib.sha256(raw).hexdigest() != rec["sha256"]:
             return {"error": "Couldn't %s: “%s” has changed since the tracker made it, so it isn't packed." % (doing, key[1])}
         what = re.sub(r"^the (?:shared )?", "", str(rec.get("what") or ""))
@@ -949,7 +949,7 @@ def made_sims2pack(h, sc, body):
         sims2pack.write(os.path.join(folder, name), sims2pack.Pack(kind, packed))
     except (ValueError, OSError) as e:
         shutil.rmtree(folder, ignore_errors=True)
-        return {"error": "Couldn't %s: %s." % (doing, e)}
+        return {"error": "Couldn't %s: %s." % (doing, why(e))}
     return {"token": token, "name": name, "size": os.path.getsize(os.path.join(folder, name)), "files": [p.name for p in packed],
             "needs": needs[:40]}
 

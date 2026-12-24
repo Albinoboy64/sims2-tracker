@@ -15,6 +15,7 @@ import atexit
 import base64
 import hashlib
 import json
+import logging
 import os
 import re
 import subprocess
@@ -23,6 +24,7 @@ import threading
 import time
 
 from studio import video as _video
+from winwords import why
 
 HELPER_ENV = "STUDIO_CAPTURE_HELPER"   # (tests point this at a folder of their own)
 TIMEOUT = 20 * 60
@@ -270,7 +272,7 @@ def _run(job, cmd, root):
         timer.cancel()
         ok = p.returncode == 0 and not err and not (_job.get("job") == job and _job.get("error"))
     except OSError as ex:
-        ok, err = False, f"the helper couldn't start ({ex.strerror or ex})"
+        ok, err = False, f"the helper couldn't start ({why(ex)})"
     finally:
         if _proc["p"] is p:
             _proc["p"] = None
@@ -302,7 +304,8 @@ def status(job):
                 res = json.load(f)
             out["result"] = _check(res)
         except Exception as e:  # noqa: BLE001 - anything odd in its answer is said plainly, and the job forgotten
-            out.update(state="error", error=f"its answer couldn't be read ({e})"[:200])
+            logging.getLogger("tracker").warning("Studio: the helper's answer couldn't be read: %r", e)
+            out.update(state="error", error="its answer couldn't be read")
     if out["state"] in ("done", "error"):
         _forget_out()
         _job.clear()

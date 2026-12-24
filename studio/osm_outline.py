@@ -18,6 +18,7 @@ maker, not here. Standard library only.
 """
 import hashlib
 import json
+import logging
 import math
 import os
 import re
@@ -27,6 +28,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+
+log = logging.getLogger("tracker")
 
 ATTRIBUTION = "Map data © OpenStreetMap contributors, ODbL"
 
@@ -527,7 +530,8 @@ def find_place(text, cache_dir=None):
             except urllib.error.HTTPError as e:
                 raise ValueError(f"Couldn't find that place: OpenStreetMap's search said no (error {e.code}). Try again.") from None
             except (urllib.error.URLError, OSError) as e:
-                raise ValueError(f"Couldn't find that place: OpenStreetMap's search didn't answer ({e}). Try again.") from None
+                log.info("OpenStreetMap's search didn't answer: %r", e)
+                raise ValueError("Couldn't find that place: OpenStreetMap's search didn't answer. Try again.") from None
             finally:
                 _last_search[0] = time.monotonic()
             if len(data) > SEARCH_BYTES:
@@ -626,7 +630,8 @@ def fetch_area(lat, lon, radius_m=60, cache_dir=None):
                 raise ValueError("Couldn't get the map: OpenStreetMap's map service is busy. Try again in a minute.") from None
             raise ValueError(f"Couldn't get the map: OpenStreetMap's map service said no (error {e.code}). Try again.") from None
         except (urllib.error.URLError, OSError) as e:
-            raise ValueError(f"Couldn't get the map: OpenStreetMap's map service didn't answer ({e}). Try again.") from None
+            log.info("OpenStreetMap's map service didn't answer: %r", e)
+            raise ValueError("Couldn't get the map: OpenStreetMap's map service didn't answer. Try again.") from None
         finally:
             _last_fetch[0] = time.monotonic()
         if len(data) > MAX_BYTES:

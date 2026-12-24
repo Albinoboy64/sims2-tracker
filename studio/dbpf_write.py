@@ -24,6 +24,7 @@ import time
 
 import safefile
 from studio import cc_check
+from winwords import why
 
 GROUP = cc_check.GROUP
 PREFIX = cc_check.PREFIX
@@ -368,7 +369,7 @@ _PART = re.compile(r".+\.(?:package|mp3|wav)\.(\d{1,10})\.[0-9a-f]{8}" + re.esca
 def _reason(text):
     """A checker's sentence as the reason in "Couldn't X: reason." (its first letter small, except The Sims 2)."""
     text = str(text).strip()
-    if not text.startswith("The Sims 2"):
+    if not text.startswith(("The Sims 2", "Windows")):
         text = text[:1].lower() + text[1:]
     return text if text.endswith(".") else text + "."
 
@@ -553,7 +554,7 @@ class MadeFolder:
                 os.makedirs(self.home, exist_ok=True)
                 f = open(os.path.join(self.home, "made.lock"), "a+b")
             except OSError as e:
-                raise Refused(f"Couldn't {what}: {_reason(e.strerror or e)} Try again.") from None
+                raise Refused(f"Couldn't {what}: {_reason(why(e))} Try again.") from None
             try:
                 end = time.monotonic() + LOCK_WAIT
                 while True:
@@ -595,7 +596,7 @@ class MadeFolder:
                     safefile.write_bytes(path + ".bak", f.read())
             safefile.write_json(path, m, indent=1)
         except OSError as e:
-            raise Refused(f"Couldn't {what}: the record of made files couldn't be written ({e.strerror or e}).") from None
+            raise Refused(f"Couldn't {what}: the record of made files couldn't be written ({why(e)}).") from None
         import notices   # (phase 5.4: a made item added or undone; the record changes before and after each file moves)
         notices.notify(notices.MADE, record=path, game=os.path.dirname(self.downloads))
         notices.notify(notices.DOWNLOADS, folder=self.folder, why="made")
@@ -678,7 +679,7 @@ class MadeFolder:
             except FileExistsError:
                 raise Refused(f"Couldn't {doing}: a file with that name appeared meanwhile, so nothing was replaced.") from None
             except OSError as e:
-                raise Refused(f"Couldn't {doing}: {_reason(e.strerror or e)} Try again.") from None
+                raise Refused(f"Couldn't {doing}: {_reason(why(e))} Try again.") from None
             finally:
                 if os.path.exists(tmp):
                     try:
@@ -694,7 +695,7 @@ class MadeFolder:
             try:
                 on_disk = sha256(final)
             except OSError as e:   # (placed but not read back: kept pending, so Undo still finds it)
-                raise Refused(f"Couldn't {doing}: the saved file couldn't be read back ({e.strerror or e}). It's in “{label}”; Undo moves it out.") from None
+                raise Refused(f"Couldn't {doing}: the saved file couldn't be read back ({why(e)}). It's in “{label}”; Undo moves it out.") from None
             rec["state"] = "saved" if on_disk == digest else "damaged"
             if on_disk != digest:
                 rec["sha256_on_disk"] = on_disk
@@ -773,7 +774,7 @@ class MadeFolder:
             except FileExistsError:
                 raise Refused(f"Couldn't {doing}: a file with that name appeared meanwhile, so nothing was replaced.") from None
             except OSError as e:
-                raise Refused(f"Couldn't {doing}: {_reason(e.strerror or e)} Try again.") from None
+                raise Refused(f"Couldn't {doing}: {_reason(why(e))} Try again.") from None
             finally:
                 if os.path.exists(tmp):
                     try:
@@ -789,7 +790,7 @@ class MadeFolder:
             try:
                 on_disk = sha256(final)
             except OSError as e:
-                raise Refused(f"Couldn't {doing}: the saved file couldn't be read back ({e.strerror or e}). It's in “{label}”; Undo moves it out.") from None
+                raise Refused(f"Couldn't {doing}: the saved file couldn't be read back ({why(e)}). It's in “{label}”; Undo moves it out.") from None
             rec["state"] = "saved" if on_disk == digest else "damaged"
             if on_disk != digest:
                 rec["sha256_on_disk"] = on_disk
@@ -823,7 +824,7 @@ class MadeFolder:
             try:
                 now = sha256(src)
             except OSError as e:   # (Part 9: said plainly, not "Something went wrong")
-                raise Refused(f"Couldn't undo it: “{file_name}” couldn't be read ({e.strerror or e}). Try again.") from None
+                raise Refused(f"Couldn't undo it: “{file_name}” couldn't be read ({why(e)}). Try again.") from None
             if now not in {rec["sha256"], rec.get("sha256_on_disk")}:
                 raise Refused(f"Couldn't undo it: “{file_name}” has changed since the tracker made it, so it was left alone.")
             dest_dir = os.path.join(self.home, "undone", time.strftime("%Y-%m-%d %H.%M.%S") + "." + secrets.token_hex(3))
@@ -838,7 +839,7 @@ class MadeFolder:
                 except OSError:
                     pass
                 if isinstance(e, OSError):
-                    raise Refused(f"Couldn't undo it: {_reason(e.strerror or e)} Try again.") from None
+                    raise Refused(f"Couldn't undo it: {_reason(why(e))} Try again.") from None
                 raise Refused(f"Couldn't undo it: {_reason(e)}") from None
             rec["undone"] = {"when": round(time.time()), "kept": os.path.relpath(dest, self.home)}
             self._write_manifest(m, "record the undo")
@@ -876,7 +877,7 @@ class MadeFolder:
                 with open(path, "rb") as f:
                     raw = f.read(MAX_PUT_BACK + 1)
             except OSError as e:
-                raise Refused(f"Couldn't put it back: its kept copy couldn't be read ({e.strerror or e}). Try again.") from None
+                raise Refused(f"Couldn't put it back: its kept copy couldn't be read ({why(e)}). Try again.") from None
             if len(raw) > MAX_PUT_BACK or hashlib.sha256(raw).hexdigest() not in {rec["sha256"], rec.get("sha256_on_disk")}:
                 raise Refused("Couldn't put it back: its kept copy has changed since Undo, so it was left alone.")
             return dict(rec), raw

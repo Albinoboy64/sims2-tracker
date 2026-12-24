@@ -27,6 +27,7 @@ import zlib
 import ccscan
 import dbpf
 import safefile
+from winwords import why
 
 GROUP = 0x1C050000            # the group Body Shop and SimPE give custom content; the game's own files never use it
 PREFIX = "##0x1c050000!"      # the same group as a name prefix, which the game reads when one resource names another
@@ -1573,7 +1574,7 @@ def check_file(path, world):
         with open(path, "rb") as f:
             raw = f.read(MAX_PACKAGE + 1)
     except OSError as e:
-        rep.refuse(f"The file couldn't be read: {e.strerror or e}.")
+        rep.refuse(f"The file couldn't be read: {why(e)}.")
         return rep
     return check(raw, world)
 
@@ -1936,7 +1937,7 @@ def check_saved_sim_file(path, world):
         with open(path, "rb") as f:
             raw = f.read(MAX_PACKAGE + 1)
     except OSError as e:
-        rep.refuse(f"The file couldn't be read: {e.strerror or e}.")
+        rep.refuse(f"The file couldn't be read: {why(e)}.")
         return rep
     return check_saved_sim(raw, world)
 
@@ -2296,7 +2297,7 @@ def check_lot_file(path, source):
         with open(path, "rb") as f:
             raw = f.read(MAX_PACKAGE + 1)
     except OSError as e:
-        rep.refuse(f"The file couldn't be read: {e.strerror or e}.")
+        rep.refuse(f"The file couldn't be read: {why(e)}.")
         return rep
     return check_lot(raw, source)
 

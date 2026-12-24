@@ -63,6 +63,9 @@ window.findingChecks = async ({check, ok, eq, until, sleep, q, qa, closeAll}) =>
       const find = t => finderItems(t).filter(i => i.kind === "about").map(i => `${i.label} · ${i.where}`);
       eq(find("mad scientist"), ["Arthur Roseland · Job: Mad Scientist"]);
       eq(find("prestidigi"), ["Beatrice Roseland · Lifetime Want: Become a Prestidigitator"]);
+      eq(find("roseland scientist"), ["Arthur Roseland · Job: Mad Scientist"], "415: a name and a job");
+      eq(find("science mad"), ["Arthur Roseland · Job: Mad Scientist · Career: Science"], "415: words from two things");
+      ok(!find("roseland zebra").length, "a word nobody has");
       const note = find("lab garden");
       ok(note.length === 1 && /^Arthur Roseland · Note: /.test(note[0]), "a note: " + note);
       finderItems("lab garden").find(i => i.kind === "about").run();

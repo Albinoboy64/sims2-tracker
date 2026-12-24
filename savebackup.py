@@ -11,6 +11,7 @@ import time
 import zipfile
 
 import safefile
+from winwords import why
 
 ROOT_NAME = "Neighborhood Backups"
 
@@ -481,7 +482,7 @@ def restore_check(zip_path, work_root):
             return False, "no Sims could be read from it"
         return True, ""
     except OSError as e:
-        return None, f"Windows couldn't unpack it just now ({e.strerror or e})"
+        return None, f"Windows couldn't unpack it just now ({why(e)})"
     finally:
         sims2data.CHARACTERS.forget(work)
         shutil.rmtree(work, ignore_errors=True)

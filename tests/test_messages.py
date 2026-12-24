@@ -11,6 +11,7 @@ import dbpf
 import hoodversions
 import server
 import texshrink
+import winwords
 
 HERE = server.HERE
 
@@ -60,9 +61,32 @@ class Messages(TempCase):
         self.assertEqual(bad, [])
 
     def test_the_log_is_named_in_words(self):
-        """126: "tracker.log" in messages; it's named only where its folder is."""
-        with open(os.path.join(HERE, "server.py"), encoding="utf-8") as f:
-            self.assertNotRegex(f.read(), r'etails are in tracker\.log')
+        """126, 412: "tracker.log" in messages, a string split over two lines too; it's named only where its folder is."""
+        for f in self.sources() + ["phone.html"]:
+            with open(os.path.join(HERE, f), encoding="utf-8") as fh:
+                self.assertNotRegex(re.sub(r'"\s*\n\s*f?"', "", fh.read()), r"etails are in tracker\.log", f)
+
+    @staticmethod
+    def sources():
+        return [os.path.relpath(os.path.join(d, f), HERE) for top in ("", "studio", os.path.join("studio", "server_parts"))
+                for d in [os.path.join(HERE, top)] for f in sorted(os.listdir(d)) if f.endswith(".py")]
+
+    def test_windows_own_text_never_goes_in_a_message(self):
+        """411: "{e.strerror or e}" printed Windows' sentence, or the whole error with its path."""
+        bad = []
+        for f in self.sources():
+            with open(os.path.join(HERE, f), encoding="utf-8") as fh:
+                bad += [f"{f}:{n}" for n, line in enumerate(fh, 1) if re.search(r"strerror\b.{0,12} or \(?(?:e|ex|raw_rec)\b|didn't answer \(\{e", line)]
+        self.assertEqual(bad, [])
+        self.assertEqual(winwords.why(OSError(22, "Invalid argument", "C:\\Users\\me\\x.package")), "Windows couldn't do it")
+        self.assertEqual(winwords.why(PermissionError(13, "Permission denied", "C:\\x")), "Windows refused access to a file")
+        self.assertEqual(winwords.why(ValueError("it has no walls.")), "it has no walls")
+        self.assertEqual(winwords.why(KeyError("0x1c")), "the file is damaged")
+
+    def test_the_phone_writes_a_loss_as_the_pc_does(self):
+        """413: §-509."""
+        with open(os.path.join(HERE, "phone.html"), encoding="utf-8") as f:
+            self.assertIn('(Number(n) < 0 ? "−" : "") + "§" + Math.abs(', f.read())
 
     def test_phone_page_keeps_a_day_s_capital(self):
         """126: "Last save tuesday 22 december"."""

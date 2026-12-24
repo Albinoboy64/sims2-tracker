@@ -5,18 +5,25 @@ function foldText(t) { return String(t ?? "").normalize("NFD").replace(/\p{M}/gu
 function searchWords(q) { return [...foldText(q).matchAll(/"([^"]+)"|[^\s"]+/g)].map(m => (m[1] || m[0]).trim()).filter(Boolean); }
 function hitsAll(folded, words) { return words.every(w => folded.includes(w)); }
 function searchHit(text, q) { return hitsAll(foldText(text), searchWords(q)); }
-/* (210) Why Find anything lists a Sim whose name doesn't match: the first thing about them with every word in it. */
+/* (210, 415) Why Find anything lists a Sim whose name doesn't match: what about them has the words, those of their name
+   aside. One thing with all of them if there is one, else the few that have them between them ("goth scientist"). */
 function simFinds(s, words) {
   const rows = [["Job", s.job], ["Career", s.career], ["Lifetime Want", s.ltw], ...notesFor(s.guid).map(n => ["Note", n.text]), ...simGoals(s.guid).map(g => ["Goal", g.title]),
     ["Aspiration", s.aspiration], ["Hobby", s.hobby], ["Badges", Object.keys(s.badges || {}).join(", ")], ["Turn-ons", (s.turn_ons || []).join(", ")]];
-  const hit = rows.find(([, v]) => v && hitsAll(foldText(v), words));
-  return hit && {what: hit[0], text: hit[0] === "Note" ? snipAt(hit[1], words) : String(hit[1])};
+  const said = ([what, v]) => what === "Note" ? snipAt(v, words) : String(v), has = rows.filter(([, v]) => v).map(r => [r, foldText(r[1])]);
+  const hit = has.find(([, t]) => hitsAll(t, words));
+  if (hit) return {what: hit[0][0], text: said(hit[0])};
+  const name = foldText(`${fullName(s)} ${s.household || ""}`);
+  let left = words.filter(w => !name.includes(w));
+  const got = [];
+  for (const [r, t] of has) { const now = left.filter(w => !t.includes(w)); if (now.length < left.length) { got.push(r); left = now; } }
+  return got.length && !left.length ? {what: got[0][0], text: said(got[0]) + got.slice(1).map(r => ` · ${r[0]}: ${said(r)}`).join("")} : null;
 }
 /* A long note cut to the part that matched. */
 function snipAt(text, words) {
   const t = String(text).replace(/\s+/g, " ").trim();
   if (t.length <= 60) return t;
-  const at = Math.max(0, t.toLowerCase().indexOf(words[0]) - 20), end = at + 60;
+  const at = Math.max(0, t.toLowerCase().indexOf(words.find(w => t.toLowerCase().includes(w)) || words[0]) - 20), end = at + 60;
   return (at ? "…" : "") + t.slice(at, end).trim() + (end < t.length ? "…" : "");
 }
 /* (237) Two households, or two Sims, with the same name are told apart: by the lot, and by household and life stage. */

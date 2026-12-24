@@ -512,7 +512,7 @@ def decor_model_get(h):
             _shape_job.update(state="error", error="GitHub couldn't be reached. Check the internet connection and try again.")
         except Exception:  # noqa: BLE001
             log.exception("Studio: getting the photo-to-3D model failed")
-            _shape_job.update(state="error", error="Couldn't make the shape: something unexpected stopped it (the details are in tracker.log). Try again.")
+            _shape_job.update(state="error", error="Couldn't make the shape: something unexpected stopped it (the details are in the tracker's log). Try again.")
     threading.Thread(target=run, name="shape-model", daemon=True).start()
     return {"job": dict(_shape_job)}
 

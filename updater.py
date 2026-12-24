@@ -336,7 +336,7 @@ class Updater:
         except Exception as e:  # noqa: BLE001
             log.exception("Update failed")   # the kind of problem goes in the log only (audit Part 9)
             why = ("Windows wouldn't let the tracker write or replace its files" if isinstance(e, OSError)
-                   else "something unexpected went wrong (the details are in tracker.log)")
+                   else "something unexpected went wrong (the details are in the tracker's log)")
             return False, (f"Couldn't install the update: {why}, so nothing was changed. Try again, or download it "
                            "from GitHub instead.")
         finally:

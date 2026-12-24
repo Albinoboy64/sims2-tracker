@@ -27,6 +27,7 @@ import ccfolder
 import loadorder
 import notices
 import safefile
+from winwords import why
 
 ROOT_NAME = "Custom Content Changes"
 UNDONE_NOTES, UNDONE_KEPT, UNDONE_MOST = "undone.json", 30 * 86400, 50   # (243) what was undone, for Tracker's changes
@@ -377,7 +378,7 @@ class Changes:
                     raise ValueError(f"Couldn't put the new {os.path.basename(target)} in: Windows wouldn't allow it. The old "
                                      "one was set aside first: Undo brings it back.") from e
                 if replaced and isinstance(e, OSError):
-                    raise ValueError(f"Couldn't put the new {os.path.basename(target)} in: {str(e.strerror or e).rstrip('.')}. "
+                    raise ValueError(f"Couldn't put the new {os.path.basename(target)} in: {why(e)}. "
                                      "The old one is still there, as it was.") from e
                 raise
             state["actions"].append(entry)

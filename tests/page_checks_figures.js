@@ -51,6 +51,15 @@ window.figureChecks = async ({check, ok, eq, until, sleep, settle, q, qa, closeA
       eq(verdict(), "Can adopt, not try for a baby", "two men");
       ok(q("#babyCarrier"), "two men have no alien pregnancy choice");
     });
+    const one = {parents: ["p1"], siblings: [], spouses: [], children: []};
+    await changed([[A, {tree: one}], [T, {gender: "Male", tree: one}]], async () => {
+      simsByGuid().set("p1", {guid: "p1", tree: {parents: [], siblings: [], spouses: [], children: []}});
+      try {
+        await babies(A, T);
+        eq(verdict(), "Close relatives", "409: two grown brothers");
+        ok(!q("#babyCarrier"), "409: an alien pregnancy is offered for two brothers");
+      } finally { simsByGuid().delete("p1"); }
+    });
   });
 
   await check("109: Babies' room chip counts pets, as the line below it does", async () => {

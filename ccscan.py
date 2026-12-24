@@ -34,6 +34,7 @@ from dbpf import qfs_decompress
 import face3d
 import knownmods
 import loadorder
+from winwords import why
 import safefile
 
 T = {"BHAV": 0x42484156, "BCON": 0x42434F4E, "TTAB": 0x54544142, "TTAs": 0x54544173, "TRCN": 0x5452434E,
@@ -770,7 +771,7 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
             if rec is None:
                 got, raw_rec = (reading.pop(path).result() if path in reading else _read(path))
                 if got == "oserror":         # locked or gone for now: not cached, so the next check tries again
-                    broken.append((rel, f"Windows couldn't read it ({raw_rec.strerror or raw_rec}).", FIX_LOCKED))
+                    broken.append((rel, f"Windows couldn't read it ({why(raw_rec)}).", FIX_LOCKED))
                     continue
                 rec = _record(raw_rec)
                 if mine:

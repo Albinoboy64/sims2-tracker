@@ -29,6 +29,7 @@ import time
 import discovery
 import pagefiles
 import safefile
+from winwords import why
 
 VERSION = "1.07"
 HERE = os.path.dirname(os.path.abspath(__file__))

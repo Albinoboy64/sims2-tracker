@@ -36,6 +36,7 @@ import zlib
 import ccsources
 import notices
 import safefile
+from winwords import why
 
 log = logging.getLogger("tracker")
 
@@ -692,8 +693,7 @@ def _reason(e):
         if isinstance(e, PermissionError) or getattr(e, "winerror", None) in (5, 32, 33):
             return (f"Couldn't change {name}: it was in use (antivirus or the game may have it open), or Windows "
                     "wouldn't allow it. Try again.")
-        why = (e.strerror or "Windows wouldn't allow it").rstrip(".")
-        return f"Couldn't change {name}: {why}. Try again."
+        return f"Couldn't change {name}: {why(e)}. Try again."
     return str(e)
 
 

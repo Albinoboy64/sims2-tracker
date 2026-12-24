@@ -40,7 +40,7 @@ def voice_lines(h, code):
     try:
         idx = voices.index(sets, _scenes(h).root)
     except (OSError, ValueError, struct.error) as e:
-        return {"error": "Couldn't name the game's voices: %s. Try again." % (getattr(e, "strerror", None) or e)}
+        return {"error": "Couldn't name the game's voices: %s. Try again." % why(e)}
     got = voices.lines_for(idx, code)
     count = {}
     for l in got:
@@ -294,7 +294,7 @@ def model_get(h):
             _model_job.update(state="error", error="GitHub couldn't be reached. Check the internet connection and try again.")
         except Exception:  # noqa: BLE001
             log.exception("Studio: getting the picture-matching model failed")
-            _model_job.update(state="error", error="Couldn't get the model: something unexpected stopped it (the details are in tracker.log). Try again.")
+            _model_job.update(state="error", error="Couldn't get the model: something unexpected stopped it (the details are in the tracker's log). Try again.")
     threading.Thread(target=run, name="online-model", daemon=True).start()
     return {"model_job": dict(_model_job)}
 

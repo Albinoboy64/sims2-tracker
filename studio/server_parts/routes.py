@@ -804,7 +804,7 @@ def handle_post(h, path, body):
             except Exception as e:  # noqa: BLE001 - a full disk or a file in use: said plainly
                 if not isinstance(e, OSError):
                     raise
-                raise Bad("the tracker couldn't write it (" + (e.strerror or "the disk said no").lower() + ")") from None
+                raise Bad("the tracker couldn't write it (" + why(e) + ")") from None
             return h._send(404, {"error": "not found"})
         if path.startswith("/api/studio/edit/"):   # (1.07) the video editor's videos
             from studio import videoedit
@@ -834,7 +834,7 @@ def handle_post(h, path, body):
             except videoedit.EditError as e:
                 raise Bad(str(e)) from None
             except OSError as e:   # (a full disk or a file in use: said plainly)
-                raise Bad("the tracker couldn't write it (" + (e.strerror or "the disk said no").lower() + ")") from None
+                raise Bad("the tracker couldn't write it (" + why(e) + ")") from None
             return h._send(404, {"error": "not found"})
         if path == "/api/studio/keep":
             return h._send(200, sc.keep(body.get("data"), body.get("guids"), body.get("hood"), body.get("scene")))

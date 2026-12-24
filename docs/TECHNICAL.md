@@ -1128,7 +1128,8 @@ How the save files are read, how the app is built and what was checked in the ga
   `watcher.first_backups` is only for the notice. `discovery.whole_game`
   turns a pack's folder into its game's; a game running from an unknown place is added (`game_folders_learnt`).
 - Error messages go through `couldnt(what, e, next)` (`page/basics.js`), Studio's too: `next` replaces "Try again." where that
-  can't help, and an answer with `"final": true` gets no ending added. The server's half is `friendly` and `win_reason`.
+  can't help, and an answer with `"final": true` gets no ending added. The server's half is `friendly`, with
+  Windows' errors put in words by `winwords.py` (`why`), which Studio's messages use too; Windows' own text goes in the log only.
 - The game's Tutorial has no name inside it, so it's compared with the game's original by its folder's name (`health.template_for`).
 - `challenges.LTW_CAREER` covers every career want in the game's own table; the four University careers have none.
 

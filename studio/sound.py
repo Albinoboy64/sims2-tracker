@@ -24,6 +24,7 @@ import threading
 import wave
 
 import safefile
+from winwords import why
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPEEX_DLL = os.path.join(HERE, "vendor", "libspeex-1.dll")
@@ -123,7 +124,7 @@ def _lib():
                 lib.speex_decode_int.restype = ctypes.c_int
                 _speex["lib"] = lib
             except OSError as e:
-                _speex["why"] = "the Speex library couldn't be loaded (%s)" % e.strerror if getattr(e, "strerror", None) else "the Speex library couldn't be loaded"
+                _speex["why"] = "the Speex library couldn't be loaded (%s)" % why(e)
     return _speex["lib"]
 
 

@@ -34,6 +34,7 @@ import zlib
 import ccscan
 from studio import cc_check
 from studio import dbpf_write as w
+from winwords import why
 
 T = cc_check.T
 T_OBJD, T_OBJF, T_STR, T_CTSS = 0x4F424A44, 0x4F424A66, 0x53545223, 0x43545353
@@ -817,7 +818,7 @@ class GameSource:
                 pk = dbpf.Package(self.path)
                 self._parts = [(e[0], e[1], e[2], e[3], pk.data(e)) for e in pk.entries if e[0] in OBJECT_TYPES]
             except (OSError, ValueError) as e:
-                raise MeasuredError("the game's objects couldn't be read (%s)" % e) from None
+                raise MeasuredError("the game's objects couldn't be read (%s)" % why(e)) from None
         return self._parts
 
     def scene(self, kind, name):

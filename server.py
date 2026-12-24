@@ -50,6 +50,7 @@ import pagefiles
 import phone
 import face3d
 import firststart
+from winwords import win_reason
 try:   # Sims 2 Tracker Studio, stage 1: only in Studio work copies and test builds, never in the released zip
     from studio import studio_server as _studio_mod
 except Exception:  # noqa: BLE001 - a broken Studio work copy mustn't stop the tracker starting without it
@@ -1323,17 +1324,6 @@ class Watcher(threading.Thread):
 
 
 IDLE_GAP = 60   # seconds between two idle checks (they come every couple of seconds) that mean the PC was asleep
-
-
-WIN_REASONS = {5: "Windows refused access to a file", 32: "another program is using one of the files",
-               33: "another program is using one of the files", 28: "the drive is full", 112: "the drive is full",
-               2: "a file it needed has gone", 3: "a folder it needed has gone"}
-
-
-def win_reason(e):
-    """Why Windows wouldn't do it, in words a player can use (never Windows' own text or a path)."""
-    return WIN_REASONS.get(getattr(e, "winerror", None) or 0) or WIN_REASONS.get(getattr(e, "errno", None) or 0) \
-        or {13: "Windows refused access to a file"}.get(getattr(e, "errno", None) or 0) or "Windows couldn't do it"
 
 
 def friendly(e, what):
@@ -3117,7 +3107,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:  # noqa: BLE001
             log.exception("Custom content check failed")
             job["state"], job["error"] = "error", ("Couldn't finish the check: something unexpected went wrong (the details "
-                                                   "are in tracker.log). Try again.")
+                                                   "are in the tracker's log). Try again.")
         finally:
             job["progress"] = 1.0
             job.setdefault("finished", time.time())

@@ -592,7 +592,7 @@ function renderChallengePanel() {
   if (!d) { $("#dBody").innerHTML = `<p class="hint">Couldn't read this challenge. Close this and open it again.</p>`; return; }
   const founder = d.founder ? simsByGuid().get(d.founder) : null;
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("trophy")}</span><div class="d-title"><h2 id="dName">${esc(c.family || "A household")} · ${esc(chalName(c))}</h2>`
-    + `<p>${c.ended ? "Finished " + esc(when(c.ended)) + " · score kept as it was then" : "Started " + esc(when(d.started))}${founder ? " · founder " + esc(fullName(founder)) : ""}</p></div>` + closeBtn;
+    + `<p>${c.ended ? "Finished " + esc(when(c.ended)) + " · later play doesn't change its score" : "Started " + esc(when(d.started))}${founder ? " · founder " + esc(fullName(founder)) : ""}</p></div>` + closeBtn;
   const rules = chal.rules_url?.[d.preset];
   $("#dActions").innerHTML = `<button class="btn small" data-chal-list title="Every challenge in this neighbourhood">‹ Back</button>`
     + (rules ? `<a class="btn small" href="${esc(rules)}" target="_blank" rel="noopener noreferrer">The official rules</a>` : "")
@@ -608,6 +608,7 @@ function renderChallengePanel() {
   if (!s) { body.innerHTML = `<p class="hint">This challenge couldn't be scored. Try Edit items, or start it again.</p>`; return; }
   let html = `<div class="banner good chal-total">🏆 <div><b style="font-size:18px">${s.percent != null ? chalNum(s.percent) + "%" : chalNum(s.total) + " points"}</b>`
     + (s.max != null ? ` · ${chalNum(s.total)} of ${chalNum(s.max)} points` : "") + `</div></div>`
+    + (c.ended ? `<p class="hint">This challenge is finished, so playing on doesn't change its score. What you count, tick or confirm here still does.</p>` : "")
     + `<p class="hint">Untick a point to leave it out. Ones marked <b>confirm</b> count once you tick them. “Before the tracker” means the game kept no date, so check it happened during this challenge.</p>`;
   const items = s.items.map(it => [it, d.items.find(x => x.id === it.id) || {}]);
   if (s.categories) {

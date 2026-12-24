@@ -255,6 +255,25 @@ class WholeGame(unittest.TestCase):
         self.assertEqual([os.path.normcase(p) for p in self.installs(disc)], [os.path.normcase(disc[0])])
 
 
+    def test_double_deluxe_with_later_discs_is_one_game(self):
+        """414: its three packs are in one folder, and Seasons and Apartment Life in their own beside it."""
+        dd = [self.pack("EA GAMES", "The Sims 2 Double Deluxe", d, x) for d, x in (("Base", "Sims2.exe"), ("EP2", "Sims2EP2.exe"), ("SP4", "Sims2SP4.exe"))]
+        later = [self.pack("EA GAMES", n, x) for n, x in (("The Sims 2 Seasons", "Sims2EP5.exe"), ("The Sims 2 Apartment Life", "Sims2EP8.exe"))]
+        root = os.path.dirname(dd[0])
+        for listed in ([root, *later], [*later, root], later):
+            self.assertEqual([os.path.normcase(p) for p in self.installs(listed)], [os.path.normcase(root)])
+        g = discovery.game_from_root(root)
+        self.assertEqual((sorted(g.folders), g.edition), (["BASE", "EP2", "EP5", "EP8", "SP4"], "disc"))
+        self.assertEqual(os.path.basename(discovery.game_exe(root)), "Sims2EP8.exe")
+        for f in [root, *later]:
+            with self.subTest(os.path.basename(f)):
+                self.assertEqual(os.path.normcase(discovery.game_from_folder(f)[0] or ""), os.path.normcase(root))
+        # a whole collection beside a disc pack it already has is another game
+        whole = [self.pack("X", "The Sims 2 Legacy Collection", d, x) for d, x in (("Base", "Sims2.exe"), ("EP5", "Sims2EP5.exe"))]
+        old = self.pack("X", "The Sims 2 Seasons", "Sims2EP5.exe")
+        self.assertEqual(len(self.installs([os.path.dirname(whole[0]), old])), 2)
+
+
 class AfterAnUpdate(TempCase):
     def test_restarts_by_itself_only_with_a_window_of_its_own(self):
         """118: without Edge or Chrome the launcher has already ended, so nothing starts the new version."""

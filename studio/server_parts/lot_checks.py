@@ -376,7 +376,7 @@ def lot_health(planner, hood_dir, crash_paths=None, walk_over=None):
                 log.info("Studio: a lot's rooms couldn't be followed: %s", e)
                 row["reach"] = {"judged": False, "why": "its room map doesn't read"}
         except (OSError, ValueError, KeyError, struct.error) as e:
-            row["error"] = "Couldn't read this lot's file: %s." % (getattr(e, "strerror", None) or e)
+            row["error"] = "Couldn't read this lot's file: %s." % why(e)
         row["crashes"], row["near_limit"] = crashes.get(lot["name"].strip().lower(), (0, 0))
         rows.append(row)
     counts = sorted(r["things"] for r in rows if "error" not in r)
@@ -496,7 +496,7 @@ def _lot_from_backup(data_dir, hood_key, name, prefix, root, dest, lot_file, lot
                 shutil.rmtree(dest, ignore_errors=True)
                 os.replace(tmp, dest)
         except (OSError, zipfile.BadZipFile) as e:
-            raise Bad("that backup couldn't be read (%s)" % (getattr(e, "strerror", None) or e)) from None
+            raise Bad("that backup couldn't be read (%s)" % why(e)) from None
         try:   # (only the last few kept)
             kept = sorted((os.path.getmtime(os.path.join(root, d)), d) for d in os.listdir(root) if re.fullmatch(r"[0-9a-f]{16}", d))
             for _, d in kept[:-LOT_HISTORY_KEEP]:

@@ -426,18 +426,34 @@ def _own_tsdata(folder):
 
 def _group_disc_folders(paths):
     """A CD/DVD install puts each pack in its own folder side by side ("The Sims 2", "The Sims 2 University"...),
-    each with its own TSData: one game, kept under its base game's folder (or the first, without one)."""
-    out, groups = [], {}
+    each with its own TSData: one game, kept under its base game's folder (or the first, without one). Double Deluxe
+    keeps its three packs in one folder, and later discs go beside that (414): then the bundle's folder is the game's."""
+    out, groups, order = [], {}, {os.path.normcase(p): i for i, p in enumerate(paths)}
     for p in paths:
         if _own_tsdata(p):
             groups.setdefault(os.path.normcase(os.path.dirname(os.path.normpath(p))), []).append(p)
         else:
             out.append(p)
     for members in groups.values():
-        base = next((m for m in members if folder_pack(m) == "BASE"), members[0])
-        out.append(base)
-    order = {os.path.normcase(p): i for i, p in enumerate(paths)}
+        base = next((m for m in members if folder_pack(m) == "BASE"), None) or _disc_bundle(members) or members[0]
+        if not any(same_path(base, o) for o in out):
+            out.append(base)
+        order.setdefault(os.path.normcase(base), order[os.path.normcase(members[0])])
     return sorted(out, key=lambda p: order.get(os.path.normcase(p), 0))
+
+
+def _bundled(folder):
+    """{pack: its folder} straight inside a folder without TSData of its own."""
+    return {} if _own_tsdata(folder) else {pid: e.path for e in _safe_scandir(folder) if e.is_dir() and _own_tsdata(e.path) and (pid := folder_pack(e.path))}
+
+
+def _disc_bundle(members):
+    """The one bundle with the base game ("The Sims 2 Double Deluxe") beside these disc packs, if none of them is in it
+    too (a whole collection beside old disc folders is another game)."""
+    packs = {folder_pack(m) for m in members}
+    found = [e.path for e in _safe_scandir(os.path.dirname(os.path.normpath(members[0])))
+             if e.is_dir() and _game_name(e.name) and "BASE" in (inside := _bundled(e.path)) and not packs & set(inside)]
+    return found[0] if len(found) == 1 else None
 
 
 # Expansion and Stuff packs. Every edition keeps each pack in a folder with its own TSData:
@@ -571,6 +587,13 @@ def _read_root(root):
     except OSError:
         return g
     g.folders = {**grandkids, **kids}
+    if "BASE" in kids and not grandkids and _game_name(os.path.basename(os.path.normpath(root))):   # (414) Double Deluxe: later discs are beside it
+        beside = [e.path for e in _safe_scandir(os.path.dirname(os.path.normpath(root)))
+                  if e.is_dir() and not same_path(e.path, root) and _game_name(e.name) and _own_tsdata(e.path) and folder_pack(e.path)]
+        if beside and same_path(_disc_bundle(beside) or "", root):
+            g.folders.update({folder_pack(p): p for p in beside})
+            g.edition = "disc"
+            return g
     names = [_words(os.path.basename(p)) for p in kids.values()]
     if grandkids:
         g.edition = "ultimate"   # bundles ("Double Deluxe\\Base", "Fun with Pets\\SP9")
