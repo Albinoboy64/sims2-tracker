@@ -13,12 +13,23 @@ Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner deci
 - After joining two game folders, the tracker says when the old folder's running challenge is listed as ended.
 - Settings, Game folders: They're the same saves after all asks first, and says what's kept from each folder.
 - Downloads check: a file Windows couldn't read no longer has Set aside, as it may be a good file.
+- Photo Sims: hair made with Hair in the photo's colour is now worn by the Sim here, as the message always said.
+- Photo Sims: putting one in the game says what's left out: a made hairstyle, glasses and jewellery, or blush.
+- Photo Sims: the first photo says if it's dim, blurred, tilted or lit from one side, and changing an extra photo's angle works.
+- Copying a dance: a Sim no longer lies on the floor when the video loses sight of the dancer.
+- Copying a dance: where the capture helper is set up, it's chosen first.
 
 ## A photo Sim's chosen bottom in the game (O2, 24 Dec 2026)
 
 Built and tested, but switched off (`BOTTOM_IN_GAME` in `studio/server_parts/into_the_game.py`) until it's been looked at in Create-a-Sim on
 the Legacy copy: a photo Sim with a top and a chosen bottom, put in the Sim Bin, picked and moved in. Meanwhile the window says the game gets
 a picked one. Not built from the same report: matching the bottom to the photo by itself (O3), Faces and Babies (O4), other kinds of wear (O5).
+
+## A photo Sim's made hairstyle in the game (657 and 661, 24 Dec 2026)
+
+Built and tested, but switched off (`MADE_HAIR_IN_GAME` in `studio/server_parts/into_the_game.py`) until a sitting on the Legacy copy: a photo
+Sim in a hairstyle made in Make for the game, put in the Sim Bin and picked, moved in, saved and loaded, aged to elder (grey) and a baby.
+Meanwhile they wear one of the game's, and the window says so. Their glasses and jewellery (668) need finding out how a game Sim's are kept first.
 
 ## Accents in the game's text (24 Dec 2026)
 

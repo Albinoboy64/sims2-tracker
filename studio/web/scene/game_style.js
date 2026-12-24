@@ -755,7 +755,7 @@
   // and filled from either side like a frame where they weren't seen. The Golden run measured this (README 0.58).
   const LIMB2D = [[11, 13], [13, 15], [12, 14], [14, 16], [23, 25], [25, 27], [24, 26], [26, 28]];
   const BODY12 = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
-  // the frames that can't be right, and why ("collapsed", "limb", "leap", "gap"), with what the second look needs
+  // the frames that can't be right, and why ("collapsed", "alone", "limb", "leap", "gap"), with what the second look needs
   // (W, H: the picture's size in pixels)
   function suspectFrames(tr, W, H, step = 1 / MOTION_FPS) {
     const n = tr.f.length, px = (p, i) => [p.img[i][0] * W, p.img[i][1] * H];
@@ -777,12 +777,25 @@
     const sz = new Map([...byShot].map(([k, fs]) => { const z = sizes(fs); return [k, z.n >= 6 && z.T ? z : all]; }));
     const mT = f => sz.get(shot[f]).T;
     const good = new Array(n).fill(false), why = new Array(n).fill("");
+    // (634) found for a frame or two with nobody for a third of a second either side: usually the model's guess at something
+    // else. One such frame, lying flat, had the JumpStyle Sim on the floor for the rest of the clip; it's looked at again,
+    // and doesn't count as finding them for the frames round it
+    const LONE = 5, alone = new Array(n).fill(false);
+    for (let f = 0; f < n; f++) {
+      if (!tr.f[f] || (f && tr.f[f - 1] && shot[f - 1] === shot[f])) continue;
+      let e = f;
+      while (e + 1 < n && tr.f[e + 1] && shot[e + 1] === shot[f]) e++;
+      const none = (a, b) => { let k = 0; for (let g = a; g >= 0 && g < n && shot[g] === shot[f] && !tr.f[g]; g += b) k++; return k; };
+      if (e - f < 2 && none(f - 1, -1) >= LONE && none(e + 1, 1) >= LONE) for (let g = f; g <= e; g++) alone[g] = true;
+    }
     for (let f = 0; f < n; f++) {
       const p = tr.f[f];
       if (!p?.img || p.img.length !== 33) continue;
       // (a bow or a crouch shrinks the torso, so collapsed means the whole body shrank too)
       const z = sz.get(shot[f]), medT = z.T;
-      if (T[f] < 0.45 * medT && tall(p) < 0.6 * z.tall) { why[f] = "collapsed"; continue; }
+      // (634: nor does anyone shrink to under two fifths of their size, whatever the torso says)
+      if ((T[f] < 0.45 * medT && tall(p) < 0.6 * z.tall) || tall(p) < 0.4 * z.tall) { why[f] = "collapsed"; continue; }
+      if (alone[f]) { why[f] = "alone"; continue; }
       if (LIMB2D.some(([a, b], j) => z.top[j] > 0 && limbLen(p, a, b) > 1.35 * z.top[j])) { why[f] = "limb"; continue; }
       // (a leap: a joint far from both frames either side while they agree with each other: out and straight back, not
       // a fast arm swinging through)
@@ -797,9 +810,10 @@
       if (why[f]) todo.push(f);
       else if (!tr.f[f]) {   // (not found: a short gap inside the shot, with them found on both sides)
         let a = f - 1, b = f + 1;
-        while (a >= 0 && !tr.f[a] && shot[a] === shot[f]) a--;
-        while (b < n && !tr.f[b] && shot[b] === shot[f]) b++;
-        const inA = a >= 0 && tr.f[a] && shot[a] === shot[f], inB = b < n && tr.f[b] && shot[b] === shot[f];
+        const has = g => tr.f[g] && !alone[g];
+        while (a >= 0 && !has(a) && shot[a] === shot[f]) a--;
+        while (b < n && !has(b) && shot[b] === shot[f]) b++;
+        const inA = a >= 0 && has(a) && shot[a] === shot[f], inB = b < n && has(b) && shot[b] === shot[f];
         if (inA && inB && (b - a) * step <= 1.5) { why[f] = "gap"; todo.push(f); }
         // (lost at the start or end of a shot: looked for up to 2 s from where they were last seen, frame by frame, so
         // the Sim only eases to a relaxed stance if they've really gone)

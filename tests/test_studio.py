@@ -4607,6 +4607,10 @@ class StudioRoutes(TempCase):
                         mock.patch.object(made, "undo", lambda f, place, *a, **k: undone.append((f, place))):
                     self.assertIn("Nothing was put in", self.req("POST", "/api/studio/lots/family", ask)[1]["error"])
                 self.assertEqual(undone, [("a.package", "savedsims"), ("a details.package", "downloads")])
+                with mock.patch.object(studio, "photo_sim_into_game", lambda h, sc, b: {"file": b["id"] + ".package", **({"off": ["acc"]} if b["id"] == ids[1] else {})}):
+                    got = self.req("POST", "/api/studio/lots/family", ask)[1]   # (668: said for each Sim)
+                self.assertEqual(got["off"], [{"name": "Tenzin", "off": ["acc"]}])
+                made.undo(got["lot"], "lotcatalog")
                 got = self.req("POST", "/api/studio/lots/family", ask)[1]
                 self.assertEqual(got, {"ok": True, "lot": "cx_00000001.package", "sims": ["Sims 2 Tracker Dolma.package", "Sims 2 Tracker Tenzin.package"], "name": "Maple Corner"})
                 self.assertEqual((listing("LotCatalog"), listing("SavedSims")), (["cx_00000001.package"], got["sims"]))

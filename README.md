@@ -1210,10 +1210,13 @@ marked with its angle. Photos taken on other days, in other light or with anothe
 expression are fine: each is read with its own expression, and the face is fitted
 to every photo that shows it. Hair and clothes can be taken from any of them.
 Studio sets Sex from the face when it's clear (change it if it's wrong), and an
-extra photo that is blurred, dim, small or smiling says so on its card, as it
-helps less. Closing with something unsaved offers **Save and close**. A hair colour made with **Hair in the photo's colour**, or an eye
+photo that is blurred, dim, lit from one side, small, tilted or smiling says so, as it
+helps less. If an extra photo's angle was read wrongly, choose the right one on its card.
+Closing with something unsaved offers **Save and close**. Hair made with **Hair in the photo's colour**, or an eye
 colour made with **Eyes in the photo's colour**, is worn by their Sim as soon as
-it's made (eye colours are genes, so their children can inherit it). Brows are
+it's made (eye colours are genes, so their children can inherit it). In the game they get one of the game's own
+hairstyles for now, with the one you made in Create-a-Sim's list to pick; glasses and jewellery, and blush under face
+details, are left off there too, and the window says so. Brows are
 chosen by their shape in the photo, and **Brows in the photo's colour** makes
 their brows in the photo's own brow colour. Under **Extras**, a mole, freckles, a
 scar or a birthmark can be added by choosing it and clicking it in the photo (or with

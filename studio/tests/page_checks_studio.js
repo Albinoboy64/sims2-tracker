@@ -768,6 +768,11 @@
       }));
       const sf = StudioScene.suspectFrames({f: fr, cuts: new Set()}, 1000, 1000);
       eq(sf.todo.map(f => [f, sf.why[f]]), [[10, "collapsed"], [15, "limb"], [20, "leap"], [25, "gap"]], "collapsed, too long, a leap and a gap; not the steady swing");
+      // (634) someone lost, then one lone frame lying flat and another a body's own size: both looked at again, and neither
+      // counts as finding them, so the frames after the last real one are looked for one by one from there
+      const lone = Array.from({length: 40}, (_, f) => f < 15 ? img(f) : f === 24 ? img(f, P => { for (const q of P) q[1] = 0.5 + (q[1] - 0.5) * 0.1; }) : f === 34 ? img(f) : null);
+      const sl = StudioScene.suspectFrames({f: lone, cuts: new Set()}, 1000, 1000);
+      eq([sl.why[24], sl.why[34], sl.good[34], sl.why[15], sl.why[23], sl.dir[15]], ["collapsed", "alone", false, "tail", "tail", 1], "a lone find isn't someone found");
       const zoomed = Array.from({length: 30}, (_, f) => img(f, P => { if (f >= 15) for (const q of P) { q[0] = 0.5 + (q[0] - 0.5) * 2.2; q[1] = 0.5 + (q[1] - 0.5) * 2.2; } }));   // (a cut to a close-up)
       eq(StudioScene.suspectFrames({f: zoomed, cuts: new Set([15])}, 1000, 1000).todo, [], "a close-up after a cut isn't a body too big: sizes go shot by shot");
       // (0.59) upright at full length in the picture, the torso can't lean far back: depth the model added is taken off

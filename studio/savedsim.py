@@ -682,7 +682,7 @@ def file_stem(name, sha256=None):
     return "Sims 2 Tracker " + (clean or "photo Sim") + tag
 
 
-def make(planner, install, spec, photo_names, age=None, extra_families=None, skin_tone=None, any_maker=False, own_hair=None):
+def make(planner, install, spec, photo_names, age=None, extra_families=None, skin_tone=None, any_maker=False, own_hair=None, hair_part=None):
     """A photo Sim (studio_server's spec) as a saved Sim package: {"raw": bytes, "file": stem, "age", "held": how many
     face values were brought within -1..1 or the dead zone, "kept_clothes": True if their chosen clothes weren't made
     for this age, "hair": the hair part used}. photo_names(spec, stage): the face's texture layers. extra_families (Phase
@@ -723,8 +723,8 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
     own_colour = own_hair
     own_hair = next(("%08x:%08x" % r[1:3] for k, r in wear if k == K_HAIR), None)
     hair = pick_own_hair(planner, spec.get("style"), sex, stage, own_colour)
-    if not hair:
-        own_colour, hair = None, pick_hair(planner, spec.get("style"), own_hair, sex, stage, colour)
+    if not hair:   # (hair_part, 657: a hairstyle made in Studio, which pick_hair's list doesn't have; studio_server._made_hair)
+        own_colour, hair = None, hair_part or pick_hair(planner, spec.get("style"), own_hair, sex, stage, colour)
     if hair is None:
         raise Cannot("the game has no hairstyle for this age in that colour")
     clothes = pick_clothes(planner, spec.get("outfit"), sex, stage, spec.get("bottom"))

@@ -1052,7 +1052,7 @@
           if (n !== ph.run) return;
           if (!ph.faces.length) { ph.spec = null; set.innerHTML = ""; set.inert = false; drawFaces(); prog.textContent = "Couldn't find a face in that photo: none is clear enough. Try another where the face can be seen."; return; }
           ph.L = ph.faces[ph.pick].L;
-          if (ph.qFor !== ph.L) { ph.qFor = ph.L; ph.q = await photoQuality({src: ph.src, L: ph.L}).catch(() => null); if (n !== ph.run) return; }   // (Phase 4b: for the best-lit photo's colours)
+          if (ph.qFor !== ph.L) { ph.qFor = ph.L; ph.q = await photoQuality({src: ph.src, L: ph.L}).catch(() => null); if (n !== ph.run) return; photosHtml(); }   // (Phase 4b: for the best-lit photo's colours)
           drawFaces();
           if (!ph.sexTouched && ph.sexFor !== ph.L) {   // (13 Dec 2026: Sex guessed from the face, until they choose it)
             ph.sexFor = ph.L;
@@ -1151,7 +1151,9 @@
         const more = ph.more || [];
         if (!ph.src) { moreBox.innerHTML = ""; return; }
         if (ph.hairFrom && !more.some(m => m.key === ph.hairFrom && m.L)) ph.hairFrom = "";
-        moreBox.innerHTML = `<div class="sc-phmore"><p class="sc-phmore-h">Other angles</p>`
+        // (662) the first photo's own note, worked out all along but never shown
+        const own = ph.qFor === ph.L && ph.q?.why?.length ? ph.q.why.join(", ").replace(/^./, c => c.toUpperCase()) : "";
+        moreBox.innerHTML = (own ? `<p class="hint" id="scPhQ">${own}. A photo without that may give a closer likeness.</p>` : "") + `<div class="sc-phmore"><p class="sc-phmore-h">Other angles</p>`
           + more.map(m => `<div class="sc-phmcard"><canvas data-ph-thumb="${m.key}" width="64" height="64" aria-hidden="true"></canvas><div>`
             + `<label class="sc-field"><span>${esc(m.name || "Photo")}</span><select data-ph-kind="${m.key}" title="Which way the face is turned">${ANGLE_KINDS.map(([k, t]) => `<option value="${k}"${k === m.kind ? " selected" : ""}${k !== "back" && !m.L ? " disabled" : ""}>${t}</option>`).join("")}</select></label>`
             + (m.L ? "" : `<small class="hint">No face found, so it's kept but not used.</small>`)
@@ -1180,17 +1182,20 @@
         if (e.target.id === "scPhMoreIn") { const f = [...(e.target.files || [])]; e.target.value = ""; if (f.length) addMore(f); return; }
         if (e.target.id === "scPhHairFrom") { stopLooking(); ph.hairFrom = e.target.value; ph.styles = null; ph.outfits = null; if (ph.spec) settings(); return; }
         const k = e.target.dataset.phKind, m = k && (ph.more || []).find(x => x.key === k);
-        if (m) { m.kind = e.target.value; refit(); }
+        if (m) { m.kind = e.target.value; m.yaw = yawAs(m.kind, m.read); refit(); }
       });
       // (13 Dec 2026) more photos of the same person, from other angles: each one's face found and its angle read
       // (face on, angled or side; no face: the back of the head), then the face made again from all of them
       const ANGLE_KINDS = [["front", "Face on"], ["angled", "Angled"], ["side", "Side"], ["back", "Back"]];
       const kindOf = yaw => Math.abs(yaw) < 0.26 ? "front" : Math.abs(yaw) < 0.87 ? "angled" : "side";   // (15 and 50 degrees)
+      // (666) the turn a photo is read at: the face's own where it agrees with the angle they chose, else that angle's usual
+      // one, the same way round (only Back made a difference before: the choice was kept, but the reading was used)
+      const yawAs = (kind, read) => !read || kind === "back" || kind === kindOf(read) ? read || 0 : Math.sign(read) * {front: 0, angled: 0.56, side: 1.2}[kind];
       // (13 Dec 2026) how good another photo is for the face: its face's brightness (mean luma of the face's points,
       // 0-255), sharpness (the face crop's edge strength against its size), size (eye span in pixels) and expression
       // (the largest smile or open mouth from its blend shapes). Shown on its card; PH.moreQ weighs it in the fit.
       const PHOTO_MORE_Q = false;   // (13 Dec 2026: weak extra photos counting for less; not measured, so they only get the note)
-      const PHOTO_DIM = 70, PHOTO_BLUR = 6, PHOTO_SMALL = 40, PHOTO_SMILE = 0.45;
+      const PHOTO_DIM = 70, PHOTO_BLUR = 6, PHOTO_SMALL = 40, PHOTO_SMILE = 0.45, PHOTO_LOP = 0.75, PHOTO_TILT = 0.35;   // (0.35 is 20 degrees; both set by eye on the 34 sample portraits, 24 Dec)
       const photoQuality = async m => {
         if (!m.L) return null;
         const W = m.src.width, H = m.src.height, g = m.src.getContext("2d"), px = g.getImageData(0, 0, W, H).data;
@@ -1205,8 +1210,12 @@
         }
         const sharp = k ? e / k : 0, bs = await photoShapes(m).catch(() => null);
         const smile = bs ? Math.max(bs.mouthSmileLeft || 0, bs.mouthSmileRight || 0, bs.jawOpen || 0) : 0;
-        const why = [light < PHOTO_DIM && "dim", sharp < PHOTO_BLUR && "blurred", span < PHOTO_SMALL && "the face is small", smile > PHOTO_SMILE && "smiling or talking"].filter(Boolean);
-        return {light: +light.toFixed(1), sharp: +sharp.toFixed(2), span: +span.toFixed(1), smile: +smile.toFixed(3), why};
+        // (662) the head tilted up, down or to one side (the chin and forehead's places), and one cheek much brighter than the other
+        const v = (a, b) => [(m.L[b].x - m.L[a].x) * W, (m.L[b].y - m.L[a].y) * H, (m.L[b].z - m.L[a].z) * W], face = v(10, 152), eyes = v(33, 263), yaw = Math.abs(faceYaw(m.L));
+        const nod = Math.abs(Math.atan2(face[2], Math.hypot(face[0], face[1]))), roll = Math.abs(Math.atan2(eyes[1], Math.abs(eyes[0]))), side = ids => ids.reduce((t, i) => t + at(m.L[i].x * W, m.L[i].y * H), 0) / ids.length;
+        const cheeks = [side([50, 205, 187, 147, 104, 69]), side([280, 425, 411, 376, 333, 299])], lop = Math.abs(cheeks[0] - cheeks[1]) / Math.max(1, (cheeks[0] + cheeks[1]) / 2);
+        const why = [light < PHOTO_DIM && "dim", yaw < 0.5 && lop > PHOTO_LOP && "lit from one side", yaw < 0.9 && (nod > PHOTO_TILT || roll > PHOTO_TILT) && "the head is tilted", sharp < PHOTO_BLUR && "blurred", span < PHOTO_SMALL && "the face is small", smile > PHOTO_SMILE && "smiling or talking"].filter(Boolean);
+        return {light: +light.toFixed(1), sharp: +sharp.toFixed(2), span: +span.toFixed(1), smile: +smile.toFixed(3), lop: +lop.toFixed(2), nod: +nod.toFixed(2), roll: +roll.toFixed(2), why};
       };
       const addMore = async files => {
         const room = 5 - (ph.more || []).length;
@@ -1222,7 +1231,7 @@
           let L = null;
           try { L = (await findFaces(src))[0]?.L || null; } catch (e) { console.warn("photo Sim: another photo's face couldn't be looked for", e); }
           const yaw = L ? faceYaw(L) : 0;
-          const m = {key: `m${++ph.moreN}`, src, name: f.name.replace(/\.[^.]+$/, "").slice(0, 60), L, yaw, kind: L ? kindOf(yaw) : "back", blob: f};
+          const m = {key: `m${++ph.moreN}`, src, name: f.name.replace(/\.[^.]+$/, "").slice(0, 60), L, yaw, read: yaw, kind: L ? kindOf(yaw) : "back", blob: f};
           m.q = await photoQuality(m).catch(() => null);
           (ph.more ||= []).push(m);
           added++;
@@ -1660,7 +1669,7 @@
           finally { ph.finding = false; if (box.isConnected) settings(); }
           return;
         }
-        if (ph.game && await photoGameClick(ph, e, () => { if (box.isConnected) settings(); })) return;
+        if (ph.game && await photoGameClick(ph, e, drawn => { if (!box.isConnected) return; settings(); if (drawn) show(); })) return;
         if (e.target.closest("#scPhShare")) return window.Studio?.share("photo", [ph.id]);   // (phase 4.3)
         if (e.target.closest("#scPhDel")) {
           let got;
@@ -1762,7 +1771,7 @@
               const bm = await createImageBitmap(await r2.blob()), c2 = document.createElement("canvas");
               c2.width = bm.width; c2.height = bm.height; c2.getContext("2d").drawImage(bm, 0, 0); bm.close?.();
               const L2 = k.kind === "back" ? null : (await findFaces(c2))[0]?.L || null;
-              const m2 = {key: `m${++ph.moreN}`, src: c2, name: `${ANGLE_KINDS.find(a => a[0] === k.kind)?.[1] || "Other"} photo`, L: L2, yaw: L2 ? faceYaw(L2) : 0, kind: L2 || k.kind === "back" ? k.kind : "back", pic: k.photo};
+              const read2 = L2 ? faceYaw(L2) : 0, m2 = {key: `m${++ph.moreN}`, src: c2, name: `${ANGLE_KINDS.find(a => a[0] === k.kind)?.[1] || "Other"} photo`, L: L2, yaw: yawAs(k.kind, read2), read: read2, kind: L2 || k.kind === "back" ? k.kind : "back", pic: k.photo};
               m2.q = await photoQuality(m2).catch(() => null);
               ph.more.push(m2);
             } catch {}

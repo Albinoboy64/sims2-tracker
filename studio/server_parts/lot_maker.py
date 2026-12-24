@@ -729,6 +729,7 @@ def lots_family(h, sc, body):
     if isinstance(got, dict):
         return got
     lot, parts, made = got
+    off = []
     put = []   # [(saved Sim's file, its face details' file or None)]
 
     def back(why):
@@ -757,13 +758,15 @@ def lots_family(h, sc, body):
             if r.get("error"):
                 return back("%s (%s)." % (r["error"].rstrip("."), known[s["id"]]["name"]))
             put.append((r["file"], r.get("details")))
+            if r.get("off"):   # (661: what they had here that the game's copy hasn't, said for each)
+                off.append({"name": known[s["id"]]["name"], "off": r["off"]})
         rec = made.save(None, dbpf_write.package_bytes(lot["resources"]), parts, what=lot["name"], place="lotcatalog", kind="lot", uses=_lot_uses(room, lot))
     except dbpf_write.Refused as e:
         return back(str(e))
     except BaseException:   # (anything unexpected: nothing stays in half done)
         back("")
         raise
-    return {"ok": True, "lot": rec["file"], "sims": [f for f, _ in put], "name": lot["name"]}
+    return {"ok": True, "lot": rec["file"], "sims": [f for f, _ in put], "name": lot["name"], **({"off": off} if off else {})}
 
 
 def lots_family_undo(h, sc, body):

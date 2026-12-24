@@ -403,7 +403,7 @@ def photo_sims_in_game(h, sc, hood_key):
             "needs": len(r.get("needs_downloads") or [])}
            for r in m["made"] if r.get("place") == "savedsims" and not r.get("undone")
            and (r["state"] != "pending" or os.path.isfile(os.path.join(made.saved_sims, r["file"])))]
-    return {"sims": out, "extra": EXTRA_SHAPE_IN_GAME, "bottom": BOTTOM_IN_GAME}   # (Phase 4b, 2b: whether an extra face shape goes in, for the page's warning)
+    return {"sims": out, "extra": EXTRA_SHAPE_IN_GAME, "bottom": BOTTOM_IN_GAME, "hair": MADE_HAIR_IN_GAME}   # (Phase 4b, 2b: whether an extra face shape goes in, for the page's warning)
 
 
 MADE_TONE_IN_GAME = True   # (17 Dec 2026: a photo Sim wearing a skin tone made in Studio goes in wearing it, not
@@ -428,6 +428,36 @@ def _made_tone(planner, spec, downloads=None):
     except (savedsim.Cannot, OSError, ValueError):
         return None
     return guid
+
+
+MADE_HAIR_IN_GAME = False   # (657, 661: a photo Sim in a hairstyle or hair colour made in Studio, or one from Downloads that only photo
+# Sims' list knows, goes in wearing it. Off until a sitting on the Legacy copy: worn in the Sim Bin, moved in, saved and loaded, aged to elder,
+# a baby. Until then they wear one of the game's, and are said to)
+
+
+def _made_hair(planner, spec, stage):
+    """The hair part (key) of a photo Sim's own hairstyle for this age where savedsim.pick_hair can't know it (its list is the Baby planner's, by the
+    game's names): in their hair colour if it comes in it, else the very part chosen. None for elders (the game keeps theirs grey) or if
+    it isn't made for them."""
+    import face3d
+    db = photo_hair_db(planner)
+    p = db["by_key"].get(spec.get("style") or "")
+    if not MADE_HAIR_IN_GAME or not p or stage == 4 or p["key"] in planner._hair_db()["by_key"]:
+        return None
+    fits = [q for q in db["parts"] if q["fam"] == p["fam"] and q["ages"] & face3d.AGE_BITS[stage] and q["sex"] in (spec["sex"], "u")]
+    fits.sort(key=lambda q: (q["colour"] != spec.get("hair"), q["key"] != p["key"], q["name"]))
+    return fits[0]["key"] if fits else None
+
+
+def _wears_style(planner, style, worn):
+    """(661) Whether the hair part a photo Sim went in wearing is the hairstyle chosen for them, in any colour or age of it."""
+    if not style or not worn or style == worn:
+        return True
+    for db in (planner._hair_db(), photo_hair_db(planner)):
+        a, b = db["by_key"].get(style), db["by_key"].get(worn)
+        if a and b:
+            return a.get("group", a.get("fam")) == b.get("group", b.get("fam"))
+    return False
 
 
 def _custom_looks(planner, spec, stage):
@@ -532,6 +562,8 @@ def photo_sim_into_game(h, sc, body):
         try:
             tone = _made_tone(planner, spec, made.downloads)
             more = {**({"extra_families": extra} if names is not _photo_names else {}), **({"own_hair": spec["hairg"]} if spec.get("hairg") else {})}
+            if part := _made_hair(planner, spec, stage) if MADE_HAIR_IN_GAME else None:
+                more["hair_part"] = part
             try:   # (extra is filled as the layers are named)
                 got = savedsim.make(planner, install, spec, names, age, **more,
                                     **({"skin_tone": tone, **({"any_maker": True} if cc_check.CUSTOM_LOOKS else {})} if tone else {}))
@@ -553,11 +585,15 @@ def photo_sim_into_game(h, sc, body):
     except BaseException:   # (anything unexpected: their face details don't stay behind either; audit 20 Dec)
         failed("")
         raise
+    # (660, 661, 668) what the Sim has here and hasn't in the game, never left out without a word
+    off = [k for k, gone in (("style", not _wears_style(planner, asked.get("style"), got.get("hair"))),
+                             ("blush", extra and extra != custom and ((asked.get("makeup") or {}).get("blush") or (asked.get("cmk") or {}).get("blush"))),
+                             ("acc", asked.get("acc"))) if gone]
     # (details: their face details' file, so a family put in together can take it out again with them)
     return {"file": rec["file"], "age": got["age"], "held": got["held"], "kept_clothes": got["kept_clothes"],
             "needs": len(rec.get("needs_downloads") or []), **({"made_tone": True} if tone else {}),
             **({"left": left} if cc_check.CUSTOM_LOOKS and (left := _custom_left(asked, spec, tone, got)) else {}),
-            **({"details": made_now} if made_now else {})}
+            **({"off": off} if off else {}), **({"details": made_now} if made_now else {})}
 
 
 def photo_sim_out_of_game(h, sc, body):

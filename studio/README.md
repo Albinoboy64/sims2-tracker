@@ -17,6 +17,17 @@ Create parts) fill the window.
 
 ## What's new
 
+- **Studio's small faults from the outfits and matching report** (plan 634 to 636, 657, 660 to 662, 666, 668; 24 Dec 2026, for the release after 8.64):
+  - **Hair in the photo's colour** is worn (657): the photo Sim's `style` becomes the made part itself (`make_into_game` answers `worn`), where
+    only its family was kept (`hairg`), which nothing drew. For the game, `into_the_game._made_hair` picks it from `photo_hair_db`, behind
+    `MADE_HAIR_IN_GAME`, off until a Legacy sitting; with it on, the checker passes an adult and a teen, and an elder goes grey.
+  - Put in the game answers `off`: `style`, `blush` (face details take blush's place) and `acc`, each said in the window, and for a family too.
+  - **A lone wrong find** (634): on JumpStyle one frame in a long absence, lying flat, laid the Sim on the floor for the rest of the clip.
+    `suspectFrames` now calls a body under two fifths of its usual size collapsed, and a frame or two found with nobody for five frames either
+    side "alone"; neither guides the frames round it. Joints 15.3 cm off before, 10.9 after; the hips' drop there 0.74 m before, 0.2 after.
+  - The first photo's note (dim, blurred, small, smiling) shows, with head tilt (20 degrees) and side light added; the limits were set by eye on
+    the 34 sample portraits. An extra photo's angle, changed in its menu, is the one it's read at.
+  - The capture helper is the first choice where it's set up (`scMvHelper` remembers another), and can be gone back to like the page's own finds.
 - **The copy box in three steps, with a preview** (plan 630 and 631, 24 Dec 2026, for the release after 8.63):
   - `web/scene/copy_box.js` (`motionDialog`, moved out of smooth.js): The video, Who's dancing, Preview, each with one main button
     (Find the people, Make the copy, Add to the scene). The page is built once a video and the steps are shown and hidden (`go`), so

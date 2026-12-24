@@ -47,12 +47,23 @@
       // Back and the preview's ticks don't look again; raws: the movements made, by the choices they were made with)
       let foundAs = "", findPace = 0.4, looked = new Map(), picks = [], raws = new Map(), player = null, finals = null, workN = 0, stripV = null, stripN = 0, letGo = false;
       // the choices, remembered from one copy to the next
-      const C = {hands: store.get("scMvHands", true), face: store.get("scCopyFace", true), game: store.get("scMvGame", false), cam: store.get("scMvCam", false), light: store.get("scMvLight", false), orbit: false};
-      const remember = () => { store.set("scMvHands", C.hands); store.set("scCopyFace", C.face); store.set("scMvGame", C.game); store.set("scMvCam", C.cam); store.set("scMvLight", C.light); };
+      const C = {hands: store.get("scMvHands", true), face: store.get("scCopyFace", true), game: store.get("scMvGame", false), cam: store.get("scMvCam", false), light: store.get("scMvLight", false), orbit: false,
+        helper: store.get("scMvHelper", true)};   // (635: the capture helper first where it's set up: it was better or level on every clip measured, by far on the hardest)
+      const remember = () => { store.set("scMvHands", C.hands); store.set("scCopyFace", C.face); store.set("scMvGame", C.game); store.set("scMvCam", C.cam); store.set("scMvLight", C.light); store.set("scMvHelper", C.helper); };
       let fixAll = fixChoices(), smoothWas = null;   // (smoothWas: the smoothing to go back to after Move like a Sims 2 animation)
       const rememberAll = () => { remember(); fixKeep(smoothWas !== null && !fixAll.smooth ? {...fixAll, smooth: smoothWas} : fixAll); };
       const fixOf = new Map(), fixFor = j => fixOf.get(j) || fixAll;   // (fixOf: a Sim's own fixes, where they were set apart)
-      api("/api/studio/helper").then(r => { helperReady = !!r.ready; const b = $b("#scMvHelpBox"); if (b && helperReady && !isPhoto) b.hidden = false; }).catch(() => {});
+      api("/api/studio/helper").then(r => { helperReady = !!r.ready; how(); }).catch(() => {});
+      // (635) how they're found: the capture helper follows one person, so with two or more picked it's this window
+      const manyPicked = () => new Set(pins.map(p => p.who)).size > 1, byHelper = () => helperReady && !isPhoto && C.helper && !manyPicked();
+      const how = () => {
+        const b = $b("#scMvHelpBox"), on = byHelper();
+        if (!b) return;
+        b.hidden = !helperReady; $b("#scMvStillRow").hidden = !on;
+        for (const r of b.querySelectorAll("[name=scMvHow]")) { r.checked = (r.value === "helper") === on; if (r.value === "helper") r.disabled = manyPicked(); }
+        $b("#scMvHowSay").textContent = manyPicked() ? "You picked more than one person, and the helper follows one." : on ? "It takes a minute or two, and gives a steadier copy." : "";
+        $b("#scMvFollow").textContent = on ? "The clearest person in view is followed. In a crowd, click the one you want first." : "Everyone in view is looked for, up to 6 people. In a crowd, click the ones you want first.";
+      };
       const fmt = x => x.toFixed(1) + " s", nameOf = j => act(j)?.sim?.first || simRec(j)?.name || "The Sim", names = () => picks.map(([, j]) => nameOf(j));
       const vid = () => $b("#scMvVid"), pic = () => $b("#scMvVid, #scMvImg"), busy = () => !!MV.job && !MV.job.bg && !MV.job.off;
       const wait = t => { if (prog.isConnected) waitText(prog, t); }, said = t => { if (prog.isConnected) prog.textContent = t; };
@@ -76,6 +87,7 @@
         $b("#scMvUse").textContent = isPhoto ? "Use the pose" : "Add to the scene"; $b("#scMvUse").disabled = n === 3;
         $b("#scMvBack").hidden = n < 2; $b("#scMvDiscard").hidden = n !== 3;
         if (v) { v.controls = n !== 3; if (n !== 3) { v.playbackRate = 1; v.style.cssText = ""; } }
+        if (n === 1) how();
         if (n === 2) takes();
         if (n !== was) { said(""); if (was) $b("#scMvSteps .on")?.focus({preventScroll: true}); }
         if (pic()) dots(pic());
@@ -156,12 +168,13 @@
           + `<input type="range" id="scTrimA" data-no-number step="0.05" aria-label="Start of the part to copy"><input type="range" id="scTrimB" data-no-number step="0.05" aria-label="End of the part to copy"></div>`
           + (dur > TRIM_WHOLE ? `<input type="range" class="sc-trimat" id="scTrimAt" data-no-number min="0" step="0.1" aria-label="Where in the video the part is" title="Move the part along the video">` : "")
           + `<output id="scTrimSay" aria-live="polite"></output><div class="sc-mvrow sc-trimrow"><button type="button" class="btn small" id="scTrimIn" title="Start the part here (I)">Set start here</button><button type="button" class="btn small" id="scTrimOut" title="End the part here (O)">Set end here</button><p class="hint" id="scTrimMax"></p></div>`
-          + `<h4>Who to follow</h4><p class="hint">Everyone in view is looked for, up to 6 people. In a crowd, click the ones you want first.</p><div class="sc-tools"><button type="button" class="btn small" id="scMvPick" title="Click the person to follow in each shot">Pick who to follow…</button></div>`
+          + `<h4>Who to follow</h4><p class="hint" id="scMvFollow"></p><div class="sc-tools"><button type="button" class="btn small" id="scMvPick" title="Click the person to follow in each shot">Pick who to follow…</button></div>`
+          + `<div id="scMvHelpBox" role="radiogroup" aria-labelledby="scMvHowHead" hidden><h4 id="scMvHowHead">How to find them</h4><label class="sc-check"><input type="radio" name="scMvHow" value="helper"> With the capture helper: closest, for one person</label>`
+          + `<label class="sc-check"><input type="radio" name="scMvHow" value="page"> In this window: up to 6 people</label><label class="sc-check" id="scMvStillRow"><input type="checkbox" id="scMvStill" checked> The camera stays still</label><p class="hint" id="scMvHowSay"></p></div>`
           // (8.37, item 31) the usual choices shown; cuts and speed under More choices
           + fold("mvcuts", "More choices: cuts and speed", `<div class="sc-mvrow sc-trimrow"><output id="scMvCutSay" aria-live="polite">Looking for cuts…</output><button type="button" class="btn small" id="scCutAdd" title="Mark a cut where the video is (C)">Add a cut here</button></div><div class="sc-cutlist" id="scMvCutList"></div>`
-          + field("Speed", `<select id="scMvSpeed">${SPEEDS.map(([k, t]) => `<option value="${k}"${k === (back?.speed ?? 1) ? " selected" : ""}>${t}</option>`).join("")}</select>`), false)
-          + `<div id="scMvHelpBox"${helperReady ? "" : " hidden"}><h4>The capture helper</h4><p class="hint">More accurate, for one person: it uses this PC's graphics card.</p><label class="sc-check"><input type="checkbox" id="scMvStill" checked> The camera stays still</label>`
-          + `<div class="sc-tools"><button type="button" class="btn small" id="scMvHelp">Use the capture helper</button></div></div>`;
+          + field("Speed", `<select id="scMvSpeed">${SPEEDS.map(([k, t]) => `<option value="${k}"${k === (back?.speed ?? 1) ? " selected" : ""}>${t}</option>`).join("")}</select>`), false);
+        how(); $b("#scMvHelpBox").onchange = e => { if (e.target.name === "scMvHow") { C.helper = e.target.value === "helper"; store.set("scMvHelper", C.helper); how(); } };
         const A = $b("#scTrimA"), B = $b("#scTrimB"), At = $b("#scTrimAt"), span = $b("#scTrimSpan"), bar = $b(".sc-trim");
         const show = () => {
           const [w0, w1] = trim.win, pc = t => Math.max(0, Math.min(100, 100 * (t - w0) / (w1 - w0))), len = trim.to - trim.from;
@@ -226,7 +239,6 @@
         around(); if (dur <= TRIM_WHOLE) strip(v);
         if (trim.from >= (trim.win[0] + trim.win[1]) / 2) front(A);
         $b("#scMvPick").onclick = () => startPick(v, "shots");
-        $b("#scMvHelp").onclick = () => { endPick(v); helperFind(v, dur); };
         // (0.29) the cuts: looked for at once, in the background, from a copy of the video of their own; added and
         // taken away by hand too
         $b("#scCutAdd").onclick = () => addCut(v.currentTime);
@@ -305,7 +317,7 @@
         return {f0, to, speed};
       };
       const lookedForCuts = (a, b) => cutsFound || cutSpans.some(([p, q]) => p <= a && q >= b);
-      const foundKey = () => JSON.stringify([trim?.from, trim?.to, $b("#scMvSpeed")?.value, cuts.filter(c => trim && c > trim.from && c < trim.to), pins]);
+      const foundKey = () => JSON.stringify([trim?.from, trim?.to, $b("#scMvSpeed")?.value, cuts.filter(c => trim && c > trim.from && c < trim.to), pins, ...(byHelper() ? ["helper", !!$b("#scMvStill")?.checked] : [])]);
       const find = async (v, dur) => {
         if (tracks?.length && !isPhoto && foundAs === foundKey()) return go(2);   // (back from there with nothing changed: they're found already)
         const {f0, to, speed} = partOf(dur);
@@ -370,8 +382,9 @@
       // (0.32) the capture helper: GVHMR on this PC's graphics card fits a body to the part being used (one person, the
       // one it finds most), more accurate than the page's own look, above all in depth. Its answer becomes the person.
       const helperFind = async (v, dur) => {
-        const {f0, to, speed} = partOf(dur), still = !!$b("#scMvStill")?.checked, job = MV.job = {off: false};
-        busyWith(true); v.pause();
+        if (tracks?.length && foundAs === foundKey()) return go(2);   // (back from there with nothing changed)
+        const {f0, to, speed} = partOf(dur), still = !!$b("#scMvStill")?.checked, job = MV.job = {off: false}, key = foundKey();
+        endPick(v); busyWith(true); v.pause(); tracks = null; foundAs = "";
         const done = msg => { if (MV.job === job) MV.job = null; if (mine() && !job.off) { busyWith(false); said(msg || ""); } };
         try {
           if (!srcId) {   // (the file chosen, to the tracker in pieces of about 3 MB)
@@ -389,7 +402,7 @@
           catch (e) { if (srcFile && /isn't there any more/.test(e.message || "")) srcId = ""; throw e; }   // (the tracker no longer keeps it: sent again next time)
           let res;   // (the box closed, or another search began: the helper stops too)
           try { res = await helperWait(st.job, () => !job.off && mine(), s2 => { wait(`The capture helper: ${s2.progress}%, ${s2.what}`); }); }
-          catch (e) { if (e.helper) return done(`Couldn't use the capture helper: ${lc(e.message).replace(/\.$/, "")}. Try again, or use Find the people.`); throw e; }
+          catch (e) { if (e.helper) return done(`Couldn't use the capture helper: ${lc(e.message).replace(/\.$/, "")}. Try again, or choose In this window.`); throw e; }
           if (!res || job.off || !mine()) return done();
           // (its frames, one per frame of the video, read at Studio's own rate and speed)
           step = speed / MOTION_FPS; from = f0;
@@ -399,10 +412,10 @@
           const inPart = new Set(cuts.filter(c => c > f0 && c < f0 + (n - 1) * step).map(c => Math.ceil((c - f0) / step - 1e-6)).filter(k => k > 0 && k < n));   // (0.51: the cuts in its part, as frames)
           const tr = {f, seen: 1, aspect: v.videoWidth / v.videoHeight, cuts: inPart, stillCamera: still, metric: true, helper: true, ...(helperPick >= 0 ? {pick: helperPick} : {}),
                       root: Array.from({length: n}, (_, k) => pick(k).root)};
-          done(); looked = new Map(); foundAs = "";   // (Find the people looks for itself, whatever the helper found)
-          showPeople(null, n, [tr]);
+          done(); looked = new Map();
+          if (showPeople(null, n, [tr])) foundAs = key;
         } catch (e) {
-          done(`Couldn't use the capture helper: ${lc(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again, or use Find the people.`);
+          done(`Couldn't use the capture helper: ${lc(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again, or choose In this window.`);
         }
       };
       // ---- step 2: who was found, and which Sim copies each
@@ -450,7 +463,8 @@
           tracks = given || follow(frames);
           if (!given) tracks.forEach(t => { t.aspect = frames.vw / frames.vh; t.cuts = frames.cuts; t.stillCamera = stillCamera(frames, t); });   // (0.29: for anchoring the points to the picture, and each shot on its own; 0.31: whether the camera stood still)
         }
-        if (!tracks.length) { said(isPhoto ? "No one was found in the photo. Try one where a whole person is in view." : "No one was found in that part of the video. Try a part where a whole person is in view."); tracks = null; return false; }
+        if (!tracks.length) { said(isPhoto ? "No one was found in the photo. It may be too dark, out of focus or too far away. Try one where a whole person shows clearly."
+          : "No one was found in that part of the video. It may be too dark, out of focus or too far away there. Try a part where a whole person shows clearly."); tracks = null; return false; }
         C.orbit = C.orbitGuess = !helper && !isPhoto && (() => { try { return orbitLikely(frames, tracks[0].f, motionFrom(act(i) || people()[0]?.[1], cleanTrack(tracks[0]), true, false, true)); } catch { return false; } })();
         const who = people(), unsure = helper ? [] : unsureMoments(), leadK = Math.max(0, tracks.findIndex(t => t.pick !== undefined));   // (0.52: the first person picked gets this Sim)
         // (the Sim it was opened for to the first person; the others to who's left, in order)
@@ -768,7 +782,7 @@
         pickMode = {kind, stops, whos, at: 0, who: pickMode?.who ?? 0};
         goStop(v, 0); dots(v);
       };
-      const endPick = v => { if (!pickMode) return; pickMode = null; pickBar(v); dots(v); };
+      const endPick = v => { if (!pickMode) return; pickMode = null; pickBar(v); dots(v); how(); };
       body.addEventListener("click", e => {
         const v = body.querySelector("#scMvVid");
         if (!pickMode || !v) return;
@@ -922,7 +936,7 @@
         S.anim = true; S.time = at1; sideAndTop(); render(); scrub(at1);   // (drawn again with the timeline there, then as the movement has them)
         toast(made.length > 1 ? "Their movement is on the timeline. Press Play to watch it." : "The movement is on the timeline. Press Play to watch it.");   // (8.37, item 29)
       };
-      $b("#scMvFind").onclick = () => { const v = pic(); if (v && (isPhoto || trim)) find(v, isPhoto ? 0.2 : long); };
+      $b("#scMvFind").onclick = () => { const v = pic(); if (v && (isPhoto || trim)) (byHelper() ? helperFind : find)(v, isPhoto ? 0.2 : long); };
       $b("#scMvMake").onclick = () => make();
       $b("#scMvUse").onclick = () => isPhoto ? useThePose() : add();
       $b("#scMvBack").onclick = () => go(at - 1);

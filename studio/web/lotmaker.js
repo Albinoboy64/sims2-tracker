@@ -421,7 +421,7 @@
   function familyBox(ready) {
     if (FAM.done) {
       const d = FAM.done, lot = `“${esc(d.name)}”`;
-      return `<p class="hint" role="status">In the game: ${lot} in the lot bin and ${plural(d.sims.length, "Sim", "Sims")} saved for the Sim Bin.</p>`
+      return `<p class="hint" role="status">In the game: ${lot} in the lot bin and ${plural(d.sims.length, "Sim", "Sims")} saved for the Sim Bin.${(d.off || []).map(x => ` ${esc(x.name)} went without their ${x.off.map(k => ({style: "own hairstyle", blush: "blush", acc: "glasses and jewellery"})[k] || k).join(", ")}.`).join("")}</p>`
         + `<ol class="lm-steps"><li>In the neighbourhood view, open Lots and Houses, pick ${lot} from the lot bin and place it.</li>`
         + `<li>Open Create-a-Family. For each Sim, add a Sim of their age and sex, press the Sim Bin button and pick them: a star marks them.</li>`
         + `<li>Save the family, then pick them in the Family Bin and click ${lot} to move them in.</li></ol>`

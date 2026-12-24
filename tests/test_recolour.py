@@ -160,6 +160,8 @@ class Making(unittest.TestCase):
         got = rc.make(g, "2c17b74a:00000001", (40, 90, 220), "Bea's hair")
         self.assertEqual((got["parts"], got["kind"], got["hairtone"]), (2, "hair", "black"))   # (not the black, hidden or elder ones)
         res = got["resources"]
+        # (657) the part a photo Sim then wears: the first of its own new parts, by the key the 3D index gives it
+        self.assertEqual(got["worn"], next("%08x:%08x" % (r[1], r[2]) for r in res if r[0] == cc.T["GZPS"]))
         k = self.kinds(res)
         self.assertEqual((k.count(cc.T["GZPS"]), k.count(cc.T["BINX"]), k.count(cc.T["3IDR"]), k.count(cc.T["TXMT"]), k.count(cc.T["TXTR"])), (2, 2, 4, 1, 1))
         raw = w.package_bytes(res)

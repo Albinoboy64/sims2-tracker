@@ -1334,7 +1334,7 @@ def make_into_game(h, sc, body, shared=None):
                                                                     "small": small, **({"starts": body["starts"]} if body.get("starts") else {}),
                                                                     **{k: body[k] for k in ("tsize", "cost", "description") if kind == "walls" and body.get(k) is not None}})
     return {"file": rec["file"], "kind": rkind, "tone": res.get("hairtone"), "parts": res["parts"], "size": len(raw),
-            "needs": len(rec.get("needs_downloads") or []), "family": res.get("family", ""),   # (13 Dec 2026: a photo Sim can then wear it)
+            "needs": len(rec.get("needs_downloads") or []), "family": res.get("family", ""), "worn": res.get("worn", ""),   # (13 Dec 2026: a photo Sim can then wear it)
             "replaced_by": replaced}
 
 

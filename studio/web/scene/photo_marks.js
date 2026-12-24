@@ -1090,7 +1090,7 @@
     let got = {};
     try { got = await api(`/api/studio/photosim/ingame?hood=${encodeURIComponent(S.scene.hood || "")}`); }
     catch (er) { got = {error: couldnt("check what's in the game", er)}; }
-    ph.game = {...(ph.game || {}), recs: (got.sims || []).filter(r => r.tag === ph.id), err: got.error || "", extra: !!got.extra, bottom: !!got.bottom};
+    ph.game = {...(ph.game || {}), recs: (got.sims || []).filter(r => r.tag === ph.id), err: got.error || "", extra: !!got.extra, bottom: !!got.bottom, hair: !!got.hair};
   }
   // what Save sends
   const photoSent = ph => {
@@ -1110,6 +1110,7 @@
     return JSON.stringify(PHOTO_KEEP_KEYS.map(k => tidy(sent[k]) ?? null).map(v => v === "" || (v && typeof v === "object" && !Object.keys(v).length) ? null : v));
   };
   const photoUnsaved = ph => !!ph.id && !!ph.spec && (ph.saved !== photoKey(ph) || ph.keep !== ph.savedKeep);   // (8.41: Keep the photos changed counts too)
+  const madeHair = key => /^1c050000:/i.test(key || "");   // (the group everything made in Studio goes in)
   function photoGameHtml(ph) {
     const g = ph.game;
     if (!g) return "";
@@ -1134,6 +1135,8 @@
       // (Phase 4b, 2b, research R1: a face template picked in Create-a-Sim blends the extra shape away; sliders keep it)
       + (g.extra && ph.spec?.xs ? `<p class="hint">Their face has shape beyond the game's sliders. In Create-a-Sim, moving a slider keeps it, but picking a face template blends it away.</p>` : "")
       + (!g.bottom && ph.spec?.outfit && ph.spec.bottom ? `<p class="hint">In the game their top comes with a bottom picked to go with it, not the one you chose here.</p>` : "")   // (O2, BOTTOM_IN_GAME)
+      + (!g.hair && madeHair(ph.spec?.style) ? `<p class="hint">In the game they get one of the game's own hairstyles for now, not the one you made. It's in Create-a-Sim's hair list to pick.</p>` : "")   // (657, 661: MADE_HAIR_IN_GAME)
+      + (ph.accOn && Object.keys(ph.spec?.acc || {}).length ? `<p class="hint">Their glasses and jewellery don't go into the game with them.</p>` : "")   // (668)
       + (g.err ? `<p class="hint sc-err" role="alert">${esc(g.err)}</p>` : "")
       + (g.recs?.length ? `<p class="hint">In the game as ${g.recs.map(r => `“${esc(r.file.replace(/\.package$/i, ""))}”${r.state === "saved" ? "" : " (not saved properly: Undo takes it out)"}`).join(", ")}.`
         + ` To take them out again, use Tracker's changes in the tracker.</p>` : "")
@@ -1204,11 +1207,13 @@
     if (e.target.closest("#scPhRecHair")) {   // (0.77: a recolour in the photo's hair colour)
       const sp = ph.spec;
       maker({kind: "hair", key: sp.style, colour: ph.codes.hair.toLowerCase(), label: `${sp.name}'s hairstyle`}, got => {   // (13 Dec 2026: and they wear it)
-        if (!got?.family || ph.spec !== sp) return;
-        sp.hairg = got.family; if (got.tone && HAIRS.some(h => h[0] === got.tone)) sp.hair = got.tone;
-        CUSTOM.clear();   // (the new colour is listed from now on)
-        g.msg = `<p class="hint">${esc(sp.name || "They")} now ${sp.name ? "wears" : "wear"} the new hair colour. Save to keep it.</p>`;
-        redraw();
+        if (!got?.worn || ph.spec !== sp) return;
+        // (657) the new hairstyle itself is worn, over the game colour nearest it: only the colour's number was kept, which nothing drew
+        sp.style = got.worn; sp.sname = `${sp.name || "Their"}${sp.name ? "'s" : ""} hair in the photo's colour`.slice(0, 120);
+        delete sp.hairg; if (got.tone && HAIRS.some(h => h[0] === got.tone)) sp.hair = got.tone;
+        CUSTOM.clear();
+        g.msg = `<p class="hint">${esc(sp.name || "They")} now ${sp.name ? "wears" : "wear"} it here. Save to keep it.</p>`;
+        redraw(true);
       });
       return true;
     }
@@ -1235,6 +1240,8 @@
       const notes = [got.held ? `${got.held} face ${got.held === 1 ? "value was" : "values were"} brought within the game's range.` : "",
         got.kept_clothes ? "Their own clothes aren't made for that age, so they wear the game's." : "",
         got.left?.length ? `Their ${got.left.length > 1 ? got.left.slice(0, -1).join(", ") + " and " + got.left.at(-1) : got.left[0]} couldn't go in, so they wear the game's nearest. It may be made for another age, hair colour or skin tone.` : "",
+        ...(got.off || []).map(k => ({style: "Their hairstyle couldn't go in, so they wear another. It may be one you made, or not made for that age.",
+          blush: "Their blush was left off, as their face details take its place in the game.", acc: "Their glasses and jewellery were left off."})[k] || ""),
         got.needs ? `They use ${got.needs} ${got.needs === 1 ? "item" : "items"} from Downloads, which the game needs to show them.` : ""].filter(Boolean);
       g.msg = `<p class="hint">Saved. Next, start the game and follow steps 3 to 5 above to find them in the Sim Bin.${notes.length ? " " + esc(notes.join(" ")) : ""}</p>`;
     }
