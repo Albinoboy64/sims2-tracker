@@ -1845,7 +1845,7 @@ class SceneFiles(TempCase):
                          {"key": "00000005:00000005", "name": "afhairmine_red", "sex": "f", "ages": 8 | 64}]
                 return {"parts": parts, "by_key": {p["key"]: p for p in parts}}
         got = studio.wardrobe(Planner(), 3, "f", "outfit", dl)
-        self.assertEqual(got, [["00000002:00000002", "afbodymytop_red", "Tops\\MyTop.package"], ["00000001:00000001", "afbodyjeans_blue", ""]])
+        self.assertEqual(got, [["00000002:00000002", "afbodymytop_red", "Tops\\MyTop.package", 8, 1], ["00000001:00000001", "afbodyjeans_blue", "", 8, 1]])
         self.assertEqual([x[0] for x in studio.wardrobe(Planner(), 3, "f", "hair")], ["00000005:00000005", "00000004:00000004"])
         self.assertEqual(studio.wardrobe(Planner(), 3, "f", "outfit")[0][2], "MyTop.package")   # (no Downloads folder given: its name alone)
         self.assertEqual(studio.wardrobe(Planner(), 1, "f", "hair"), [])   # (adult hair isn't for children)
@@ -1872,12 +1872,66 @@ class SceneFiles(TempCase):
         self.assertEqual(studio.check_scene(sc)["sims"][0]["wear"]["outfit"], "2c17b74a:52aeb41a")
         sc["sims"][0]["wear"] = {}
         self.assertIsNone(studio.check_scene(sc)["sims"][0]["wear"])
-        for bad in ({"outfit": "../x"}, {"hair": "2c17b74a"}, {"outfit": "2c17b74a:52aeb41a", "colour": "red"}, "2c17b74a:52aeb41a"):
+        # (O1) a chosen bottom goes with an outfit, and a scene without one is written as before
+        sc["sims"][0]["wear"] = {"outfit": "2c17b74a:52aeb41a", "bottom": "2c17b74a:00000009", "bname": "afbottomskirt_red"}
+        got = studio.check_scene(sc)["sims"][0]["wear"]
+        self.assertEqual((got["bottom"], got["bname"]), ("2c17b74a:00000009", "afbottomskirt_red"))
+        sc["sims"][0]["wear"] = {"hair": "2c17b74a:52aeb41a", "bottom": "2c17b74a:00000009"}
+        self.assertNotIn("bottom", studio.check_scene(sc)["sims"][0]["wear"])
+        for bad in ({"outfit": "../x"}, {"hair": "2c17b74a"}, {"outfit": "2c17b74a:52aeb41a", "bottom": "../x"}, {"outfit": "2c17b74a:52aeb41a", "colour": "red"}, "2c17b74a:52aeb41a"):
             with self.subTest(bad=bad):
                 sc2 = a_scene()
                 sc2["sims"][0]["wear"] = bad
                 with self.assertRaises(studio.Bad):
                     studio.check_scene(sc2)
+
+    def test_bottoms_listed_and_worn(self):
+        """(O1) the bottoms a Sim can wear: the game's by its own rules, custom content whatever its name, none of the
+        hidden or costume ones; one asked for goes with a top, and must be a bottom made for them."""
+        outfits = {"a:1": ["aftopshirt_blue", 0, 8, 1, 7, 4, 0], "a:2": ["afbottomjeans_blue", 0, 8, 1, 7, 16, 0], "a:3": ["afbottomgown_black", 0, 8, 1, 32, 16, 0],
+                   "a:4": ["afbottomnpcthing_red", 0, 8, 1, 7, 16, 1], "a:5": ["ambottomjeans_blue", 0, 8, 2, 7, 16, 0], "a:6": ["cubottomjeans_blue", 0, 2, 0, 7, 16, 0],
+                   "a:7": ["afbottommaidx_black", 0, 8, 1, 7, 16, 0], "m:8": ["My new skirt", 1, 8, 1, 7, 16, 0], "a:9": ["cfbottomodd_blue", 0, 8, 1, 7, 16, 0]}
+
+        class Planner:
+            install = mock.Mock(idx={"pkgs": ["Skins.package", "Skirt.package"], "cc_from": 1, "outfits": outfits, "gzps": {}})
+
+            def outfit_choices(self, age, sex, cat):
+                return ["a:1"] if (age, sex, cat) == (3, "f", "everyday") else []
+        p = Planner()
+        self.assertEqual(studio.studio_bottoms(p, 3, "f"), ["m:8", "a:3", "a:2"])
+        self.assertEqual(studio.studio_bottoms(p, 3, "m"), ["a:5"])
+        self.assertEqual(studio.studio_bottoms(p, 1, "m"), ["a:6"])
+        self.assertEqual(studio.wardrobe(p, 3, "f", "bottom")[0], ["m:8", "My new skirt", "Skirt.package", 16, 7], "custom content first")
+        self.assertEqual(studio.wardrobe(p, 3, "f", "outfit"), [["a:1", "aftopshirt_blue", "", 4, 7]])
+        for outfit, low in ((None, "a:2"), ("a:1", "a:5"), ("a:1", "a:1"), ("a:1", "z:9")):
+            with self.subTest(outfit=outfit, low=low), self.assertRaises(studio.Bad):
+                studio.wear_on(p, "", {"face": {"tex": ["t-afface-s2"]}}, 3, "f", "", outfit, None, bottom=low)
+        k = "2c17b74a:0000000%d"
+        self.assertEqual(studio._wear_args({"wear": [k % 1], "wbottom": [k % 2]}), (k % 1, None, k % 2))
+        self.assertEqual(studio._wear_args({}), (None, None, None))
+        for bad in ({"wbottom": [k % 2]}, {"wear": [k % 1], "wbottom": ["../x"]}):
+            with self.subTest(bad=bad), self.assertRaises(studio.Bad):
+                studio._wear_args(bad)
+
+    def test_a_photo_sims_bottom_is_kept_and_a_newer_versions_extras_do_not_hide_them(self):
+        """(O2) the chosen bottom is saved only with an outfit; and a photo Sim saved by a newer version with something
+        this one doesn't know is listed without it (the file keeps it)."""
+        base = {"name": "Pema", "sex": "f", "fit": {}, "tone": 3, "eye": "dkbrown", "brow": "combed", "hair": "black"}
+        top, low = "1a2b3c4d:00000002", "1a2b3c4d:00000003"
+        self.assertEqual(studio._photo_spec(dict(base, outfit=top, bottom=low, bname="Skirt"))["bottom"], low)
+        self.assertNotIn("bottom", studio._photo_spec(dict(base, outfit=top)))
+        self.assertNotIn("bottom", studio._photo_spec(dict(base, bottom=low)))
+        with self.assertRaises(studio.Bad):
+            studio._photo_spec(dict(base, outfit=top, bottom="../x"))
+        sc = studio.Scenes(self.data)
+        sc.save_photo_sim(dict(base, outfit=top, bottom=low), "0123456789abcdef")
+        path = os.path.join(sc.root, "photosims.json")
+        with open(path, encoding="utf-8") as f:
+            have = json.load(f)
+        have[0]["shoes"] = "from a newer version"
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(have, f)
+        self.assertEqual([(x["name"], x["outfit"], x["bottom"]) for x in sc.photo_sims()["sims"]], [("Pema", top, low)])
 
     def test_lot_check(self):
         """(Phase 6 extra) Lot check: a neighbourhood's lots with the things they need that the game hasn't got, the
@@ -5723,17 +5777,19 @@ class StudioRoutes(TempCase):
         dl = os.path.join(self.data, "wear game", "Downloads")
         hair, outfit = "2c17b74a:00000001", "1a2b3c4d:00000002"
         planner = mock.Mock(status=lambda: "ready")
-        planner.install.idx = {"gzps": {hair: ("bob", os.path.join(dl, "Hair", "bob.package"))},
-                               "outfits": {outfit: ("dress", os.path.join(dl, "dress.package"))}}
+        skirt = "1a2b3c4d:00000003"
+        planner.install.idx = {"pkgs": ["game.package", os.path.join(dl, "Hair", "bob.package"), os.path.join(dl, "dress.package"), os.path.join(dl, "skirt.package")],
+                               "gzps": {hair: ("bob", 1)}, "outfits": {outfit: ("dress", 2), skirt: ("skirt", 3)}}   # (628: the index keeps each part's package by number)
         base = {"sex": "f", "fit": {}, "tone": 3, "eye": "dkbrown", "brow": "combed", "hair": "black"}
         self.req("POST", "/api/studio/photosim", {"sim": dict(base, name="Wendy", style=hair, sname="Bob")})
-        self.req("POST", "/api/studio/photosim", {"sim": dict(base, name="Pema", outfit=outfit, oname="Dress")})
+        self.req("POST", "/api/studio/photosim", {"sim": dict(base, name="Pema", outfit=outfit, oname="Dress", bottom=skirt, bname="Skirt")})
         self.req("POST", "/api/studio/photosim", {"sim": dict(base, name="Lin")})
-        ask = {"folder": dl, "files": ["Hair\\bob.package", "dress.package", "other.package"]}
+        ask = {"folder": dl, "files": ["Hair\\bob.package", "dress.package", "skirt.package", "other.package"]}
         with mock.patch.object(server.Handler, "_get_planner", lambda h: planner):
             got = self.req("POST", "/api/studio/photosims/wearing", ask)[1]
             self.assertEqual(got, {"wearing": {"Hair\\bob.package": [{"name": "Wendy", "what": "hair"}],
-                                               "dress.package": [{"name": "Pema", "what": "clothes"}]}})
+                                               "dress.package": [{"name": "Pema", "what": "clothes"}],
+                                               "skirt.package": [{"name": "Pema", "what": "clothes"}]}})
             self.assertEqual(self.req("POST", "/api/studio/photosims/wearing", {"folder": dl, "files": "x"})[0], 400)
         cold = mock.Mock(status=lambda: "cold")
         with mock.patch.object(server.Handler, "_get_planner", lambda h: cold):
@@ -6383,6 +6439,18 @@ class SceneUxPage(unittest.TestCase):
         self.assertIn("savingNote(a.download, `the first ${me.at.toFixed(1)} s`)", self.scene)
         self.assertNotIn(" animation.${rt.ext}", self.scene)
 
+    def test_copying_choices_are_remembered(self):
+        """(D3, D4) the face tick is one setting for Scene and music videos, ticked at first; the feet and the camera are
+        remembered too, in each apart. (D5) the photo box no longer says half a minute."""
+        for page in (self.scene, self.mv):
+            self.assertIn('store.get("scCopyFace", true)', page)
+            self.assertIn('store.set("scCopyFace", ', page)
+            self.assertNotIn('"scMvFace",', page, "the old setting held whichever was opened first")
+        for key, first, page in (("scMvFeet", "true", self.scene), ("scMvCam", "false", self.scene), ("mvFeet", "true", self.mv), ("mvCam", "true", self.mv)):
+            self.assertIn('store.get("%s", %s)' % (key, first), page)
+            self.assertIn('store.set("%s", ' % key, page)
+        self.assertIn("It's made from the photo in a few seconds.", self.scene)
+
     def test_focus_and_controls(self):
         """D10, D11, D12, D13, D15, D16, D17, D18, D25, D29, D30, D31, D33, D35."""
         for idp in ('id="scTool-${k}"', 'id="scLay-${k}"', 'id="scGrp-${k}"', 'id="scPts-${k}"', 'id="scPick-s${i}"', 'id="scList-${ref}"'):
@@ -6398,7 +6466,7 @@ class SceneUxPage(unittest.TestCase):
         self.assertNotIn('data-ward-kind="hair" role="tab"', self.scene)
         self.assertIn('storyDialog(`[data-sc-drop="${Math.min(i, STORY.shots.length - 1)}"]`)', self.scene)
         self.assertIn("toast(`Removed ${andList(names)}.${locked.length ? ` ${andList(locked)}", self.scene)   # (8.37: and which locked ones stayed)
-        self.assertIn('w.textContent = "Putting it on…";', self.scene)
+        self.assertIn('}, w, "Putting it on…");', self.scene)
         self.assertGreaterEqual(self.scene.count("if (saveBusy(box)) return;"), 3, "Save scene, Save as new and Save pose")
         self.assertNotIn('setTimeout(() => document.querySelector("#scPhGameGo")', self.scene)
         self.assertIn('ok: "Clear for good", danger: true', self.scene, "(8.37, item 51) Clear can't be undone, so it asks")

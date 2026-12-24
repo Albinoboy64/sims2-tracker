@@ -5635,6 +5635,8 @@ class Planner:
             if under:
                 out["bottom"] = self.install.idx["outfits"][under][0]
                 out["own_bottom"] = under == bottom
+            if self.__dict__.get("_studio"):   # (Studio: which parts these are, so a top or a bottom can be changed alone)
+                out["keys"], out["part"] = [okey, under or ""], v[5]
         return out
 
     def _body_mesh(self, v, okey, cut, turns=None, head=None, shape=None):

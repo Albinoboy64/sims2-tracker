@@ -600,19 +600,20 @@ def pick_own_hair(planner, style, sex, stage, family):
     return same[0]["key"] if same else None
 
 
-def pick_clothes(planner, outfit, sex, stage):
+def pick_clothes(planner, outfit, sex, stage, bottom=None):
     """[(AGED part key, part key)] for the photo Sim's everyday clothes at this age: a whole outfit, or a top with a
-    bottom to go with it. None if their outfit isn't made for this age and sex (the premade's own are kept then)."""
-    v = planner.install.idx.get("outfits", {}).get(outfit or "")
-    if not v:
+    bottom to go with it (`bottom`, the one chosen for them, where it's made for this age and sex; else one picked).
+    None if their outfit isn't made for this age and sex (the premade's own are kept then)."""
+    outfits = planner.install.idx.get("outfits", {})
+    v = outfits.get(outfit or "")
+    fits = lambda p: (p[2] or 0) & (8 if stage == 3 else face3d.AGE_BITS[stage]) and (not p[3] or p[3] & face3d.GENDER_BITS[sex])   # noqa: E731
+    if not v or not fits(v):
         return None
-    ages, gender, part = v[2] or 0, v[3] or 0, v[5]
-    if not ages & (8 if stage == 3 else face3d.AGE_BITS[stage]) or (gender and not gender & face3d.GENDER_BITS[sex]):
-        return None
+    part, low = v[5], outfits.get(bottom or "")
     if part == 8:
         return [(K_BODY, outfit)]
     if part == 4:
-        bottom = planner.bottom_for(outfit, stage, sex)
+        bottom = bottom if low and low[5] == 16 and fits(low) else planner.bottom_for(outfit, stage, sex)
         return [(K_TOP, outfit), (K_BOTTOM, bottom)] if bottom else None
     return None
 
@@ -726,7 +727,7 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
         own_colour, hair = None, pick_hair(planner, spec.get("style"), own_hair, sex, stage, colour)
     if hair is None:
         raise Cannot("the game has no hairstyle for this age in that colour")
-    clothes = pick_clothes(planner, spec.get("outfit"), sex, stage)
+    clothes = pick_clothes(planner, spec.get("outfit"), sex, stage, spec.get("bottom"))
     out_wear = []
     for k, r in wear:
         if k == K_HAIR:

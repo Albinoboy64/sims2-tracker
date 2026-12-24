@@ -9,7 +9,19 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.63 to 8.63 (24 Dec 2026).
+
+- In Scene, Try on lists tops, bottoms, full outfits and hair apart, so you can choose a top and a bottom to go together.
+- A photo Sim's top and bottom can be chosen apart too, under Hair and clothes. In the game they get a bottom picked to go with the top for now.
+- After a photo is read, the closest hairstyle is found and put on by itself, and the closest clothes too if the photo shows them.
+- Adding a side photo to a Sim you've saved keeps their hairstyle and clothes. Before, both went back to the game's choice.
+- Their face too is ticked to begin with in Scene, as in music videos. Keep feet on the floor and copying the camera are remembered.
+- Downloads check: Set aside names any photo Sim wearing a file's hair or clothes. It was meant to before, but never did.
+
+## A photo Sim's chosen bottom in the game (O2, 24 Dec 2026)
+
+Built and tested, but switched off (`BOTTOM_IN_GAME` in `studio/server_parts/into_the_game.py`) until it's been looked at in Create-a-Sim on
+the Legacy copy: a photo Sim with a top and a chosen bottom, put in the Sim Bin, picked and moved in. Meanwhile the window says the game gets
+a picked one. Not built from the same report: matching the bottom to the photo by itself (O3), Faces and Babies (O4), other kinds of wear (O5).
 
 ## Left from the plan's stage 8 (24 Dec 2026)
 

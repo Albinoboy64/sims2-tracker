@@ -56,6 +56,30 @@ def studio_outfits(planner, age, sex, cat):
     return cache[key]
 
 
+def studio_bottoms(planner, age, sex):
+    """(O1) The bottoms (trousers, skirts; their shoes are part of them) to choose for a Sim of this age and sex, by
+    the rules studio_outfits has for tops: the game's as Create-a-Sim would offer them (face3d.Planner.bottom_for),
+    custom content and made recolours whatever their names. The game itself puts any bottom with any top."""
+    import face3d
+    idx = planner.install.idx
+    cache = _cache(planner).setdefault("_studio_bottoms", {})
+    if cache.get("idx") is not idx:
+        cache.clear(); cache["idx"] = idx
+    if (age, sex) not in cache:
+        out, cc_from, cats = [], idx.get("cc_from", 1 << 30), sum(face3d.OUTFIT_CATS.values())
+        for k, v in idx.get("outfits", {}).items():
+            if len(v) < 7 or v[5] != 16:
+                continue
+            name, ages, gender, category, flags = v[0] or "", v[2] or 0, v[3] or 0, v[4] or 0, v[6] or 0
+            cc = isinstance(v[1], int) and v[1] >= cc_from
+            if (ages & (8 if age == 3 else face3d.AGE_BITS.get(age, 0)) and (not gender or gender & face3d.GENDER_BITS[sex]) and category & cats
+                    and not flags & 1 and not name.startswith("casie_") and not face3d.OUTFIT_BAD.search(name)
+                    and (cc or name[:1] == "pctaeb"[age])):
+                out.append((name, k))
+        cache[(age, sex)] = [k for _, k in sorted(out)]
+    return cache[(age, sex)]
+
+
 _HAT_SUBSETS = re.compile(r"hat|mask|earmuff|bandana")
 _HAT_NAMES = re.compile(r"bandana|hatsafari")   # (research E1's gaps: head coverings without the hat flag or a hat subset)
 _HAIR_COLOURS = {"0000000%d-0000-0000-0000-000000000000" % n: c for n, c in enumerate(("black", "brown", "blond", "red", "grey"), 1)}
@@ -111,7 +135,8 @@ def photo_hair_db(planner):
 
 def wardrobe(planner, age, sex, kind, downloads=None):
     """[[key, name, file]] of what a Sim of this age and sex can wear: kind "outfit" (whole outfits and tops, every
-    category, as Create-a-Sim offers them) or "hair". file: the custom content file it's in ("" for the game's)."""
+    category, as Create-a-Sim offers them), "bottom" or "hair". file: the custom content file it's in ("" for the
+    game's). Clothes also have which part they are (4 top, 8 whole, 16 bottom) and their categories (OUTFIT_CATS' bits)."""
     import face3d
     idx = planner.install.idx
     out = []
@@ -122,7 +147,11 @@ def wardrobe(planner, age, sex, kind, downloads=None):
                 if k not in seen:
                     seen.add(k)
                     v = idx["outfits"][k]
-                    out.append([k, v[0], _cc_file(planner, v[1], downloads)])
+                    out.append([k, v[0], _cc_file(planner, v[1], downloads), v[5], v[4] or 0])
+    elif kind == "bottom":
+        for k in studio_bottoms(planner, age, sex):
+            v = idx["outfits"][k]
+            out.append([k, v[0], _cc_file(planner, v[1], downloads), v[5], v[4] or 0])
     else:
         bit = face3d.AGE_BITS.get(age, 8)
         for p in photo_hair_db(planner)["parts"]:   # (Phase 2: by the parts' fields; the Baby planner keeps _hair_db)
@@ -740,7 +769,7 @@ def outfit_looks(planner, age, sex, start=0, count=25, downloads=None, only=None
             cache.clear(); cache["idx"] = planner.install.idx
         head = planner.model.head(age, sex)
     out = []
-    for key, name, file in items[start:start + count]:
+    for key, name, file in (x[:3] for x in items[start:start + count]):
         if (key, age, sex) not in cache:
             with work:
                 try:
@@ -757,8 +786,8 @@ def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=N
     """The Sim in out (sim_face's or photo_face's) wearing this outfit or hairstyle instead (keys from wardrobe).
     tone, skin_guid: their skin, as sim_face had it (a custom skin's body under the clothes). hshape (0.67, D3): the
     hairstyle made to a photo (hair_reshape's shape). shape (0.72): face3d.body_shape's, for a fat or fit Sim.
-    bottom (Make for the game): the bottom worn under a top outfit instead of its own (a bottom being recoloured);
-    without one, nothing changes."""
+    bottom: the bottom worn with a top outfit (chosen in Try on, or one being recoloured in Make for the game);
+    without one, the tracker picks it (bottom_for)."""
     import face3d
     face = out.get("face") or {}
     if tone is None:
@@ -766,12 +795,14 @@ def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=N
         tone = int(m.group(1)) if m else 2
     bit = face3d.AGE_BITS.get(age, 8)
     with planner.__dict__.setdefault("_work", threading.Lock()):
-        if outfit and not any(outfit in studio_outfits(planner, age, sex, c) for c in face3d.OUTFIT_CATS):
+        def made_for(key, part):
+            v = planner.install.idx.get("outfits", {}).get(key)
+            return bool(v and v[5] == part and (v[2] or 0) & (8 if age == 3 else bit) and (not v[3] or v[3] & face3d.GENDER_BITS[sex]))
+        if outfit and not any(outfit in studio_outfits(planner, age, sex, c) for c in face3d.OUTFIT_CATS) \
+                and not (bottom and made_for(outfit, 4)):   # (O1: the top they came in, which Create-a-Sim may not list, as Bella Goth's)
             raise Bad("it isn't made for their age and sex")
-        if bottom:
-            bv = planner.install.idx.get("outfits", {}).get(bottom)
-            if not outfit or not bv or bv[5] != 16 or not (bv[2] or 0) & (8 if age == 3 else bit) or (bv[3] and not bv[3] & face3d.GENDER_BITS[sex]):
-                raise Bad("it isn't made for their age and sex")
+        if bottom and not (outfit and made_for(bottom, 16)):
+            raise Bad("it isn't made for their age and sex")
         if hair:
             p = photo_hair_db(planner)["by_key"].get(hair) or planner._hair_db()["by_key"].get(hair)   # (Phase 2: either list's)
             if not p or p["sex"] not in (sex, "u") or not p["ages"] & bit or (p["name"].startswith("casie_") and not p.get("cc")):
@@ -806,11 +837,10 @@ def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=N
 
 
 def _wear_args(qs):
-    """(outfit key or None, hair key or None) from a request; Bad if they aren't keys."""
-    o, hk = qs.get("wear", [""])[0], qs.get("whair", [""])[0]
-    for k in (o, hk):
-        if k and not re.fullmatch(WEAR_KEY, k):
-            raise Bad("bad request")
-    return o or None, hk or None
+    """(outfit key or None, hair key or None, bottom key or None) from a request; Bad if they aren't keys."""
+    o, hk, low = (qs.get(k, [""])[0] for k in ("wear", "whair", "wbottom"))
+    if any(k and not re.fullmatch(WEAR_KEY, k) for k in (o, hk, low)) or low and not o:
+        raise Bad("bad request")
+    return o or None, hk or None, low or None
 
 

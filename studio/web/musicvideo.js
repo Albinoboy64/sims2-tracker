@@ -774,7 +774,7 @@
   const joinsField = joins => K().field("Joins between shots", `<select id="mvJoins" title="Cross-fades blend each shot into the next over half a second">`
     + `<option value="cut"${joins === "fade" ? "" : " selected"}>Cuts</option><option value="fade"${joins === "fade" ? " selected" : ""}>Cross-fades</option></select>`);
   function optionsStep() {
-    const k = K(), P = st.p, o = P.opts || {hands: store.get("scMvHands", true), face: store.get("scMvFace", true), game: store.get("scMvGame", false), feet: true, camera: true, size: "720", joins: store.get("scMvJoins", "cut")};
+    const k = K(), P = st.p, o = P.opts || {hands: store.get("scMvHands", true), face: store.get("scCopyFace", true), game: store.get("scMvGame", false), feet: store.get("mvFeet", true), camera: store.get("mvCam", true), size: "720", joins: store.get("scMvJoins", "cut")};
     const seen = P.cast.map((_, w) => P.shots.filter(sh => (sh.who?.[w]?.i ?? -1) >= 0).length);
     const b = body(`<p class="hint">${P.cast.map((c, w) => `${esc(nameOf(w))} is in ${seen[w] === 1 ? "1 shot" : seen[w] + " shots"}`).join(", ")}.</p>`
       + `<label class="sc-check"><input type="checkbox" id="mvHands"${o.hands ? " checked" : ""}> Copy their hands</label>`
@@ -797,7 +797,7 @@
       // (the joins and mouthing only change how it's drawn, not the movement: a half-drawn video with other joins starts again, renderAll)
       const changed = P.opts && ["hands", "face", "game", "feet", "camera"].some(x => P.opts[x] !== now[x]);
       if (changed && !await okToDrop("Copy again with these options")) return;
-      store.set("scMvHands", now.hands); store.set("scMvFace", now.face); store.set("scMvGame", now.game); store.set("scMvJoins", now.joins);
+      store.set("scMvHands", now.hands); store.set("scCopyFace", now.face); store.set("mvFeet", now.feet); store.set("mvCam", now.camera); store.set("scMvGame", now.game); store.set("scMvJoins", now.joins);
       if (changed) await api("/api/studio/mv/drop", {id: st.id}).catch(() => {});
       P.opts = now; P.parts = partsOf(); P.stage = "make";
       try { await save(true); } catch (e) { return toast(couldnt("keep the choices", e), true); }

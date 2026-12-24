@@ -1354,7 +1354,7 @@ def sim_at_age(h, hood_key, guid, qs):
         return h._send(200, {"error": "The game hasn't saved a 3D face for this Sim yet."})
     own = AGES.get("Adult" if sim.get("age") == "Young Adult" else sim.get("age"))
     try:
-        wear, whair = _wear_args(qs)
+        wear, whair, low = _wear_args(qs)
     except Bad:
         return h._send(400, {"error": "bad request"})
     try:
@@ -1365,7 +1365,7 @@ def sim_at_age(h, hood_key, guid, qs):
             m = re.search(r"face-s(\d)", ((out.get("face") or {}).get("tex") or [""])[0] or "")
             tone = int(m.group(1)) if m else face3d.SKIN_NUM.get(((sim.get("genes") or {}).get("skin") or ["Medium"])[0], 2)
             out = wear_on(planner, discovery.user_dir_of(hood_dir), out, age, sex, stance, wear, whair,
-                          tone=tone, skin_guid=face3d.character_info(f).get("skin_guid", ""), shape=face3d.body_shape(face3d.body_flags(sim)) if age == own else None)
+                          tone=tone, skin_guid=face3d.character_info(f).get("skin_guid", ""), shape=face3d.body_shape(face3d.body_flags(sim)) if age == own else None, bottom=low)
     except Bad as e:
         return h._send(200, {"error": "Couldn't put that on them: %s. Try another." % e})
     except ValueError as e:

@@ -229,7 +229,7 @@
       try {
         say?.("Comparing the outfits…");
         const os = await closestOutfits(ph, pct => say?.(`Comparing the outfits: ${pct}%`)), top = os[0];
-        if (top && top[0] !== sp.outfit && (!sp.outfit || os.findIndex(x => x[0] === sp.outfit) !== 0)) { ph.outfits = os.slice(0, 5); out.push({what: "Clothes", before: sp.oname || "The game's", after: top[1], apply: s => { s.outfit = top[0]; s.oname = top[1].slice(0, 120); }}); }
+        if (top && top[0] !== sp.outfit && (!sp.outfit || os.findIndex(x => x[0] === sp.outfit) !== 0)) { ph.outfits = os.slice(0, 5); out.push({what: "Clothes", before: sp.oname || "The game's", after: top[1], apply: s => { s.outfit = top[0]; s.oname = top[1].slice(0, 120); delete s.bottom; delete s.bname; }}); }
       } catch (er) { console.warn("closer matches, clothes:", er); }
     }
     return out;
@@ -1090,12 +1090,12 @@
     let got = {};
     try { got = await api(`/api/studio/photosim/ingame?hood=${encodeURIComponent(S.scene.hood || "")}`); }
     catch (er) { got = {error: couldnt("check what's in the game", er)}; }
-    ph.game = {...(ph.game || {}), recs: (got.sims || []).filter(r => r.tag === ph.id), err: got.error || "", extra: !!got.extra};
+    ph.game = {...(ph.game || {}), recs: (got.sims || []).filter(r => r.tag === ph.id), err: got.error || "", extra: !!got.extra, bottom: !!got.bottom};
   }
   // what Save sends
   const photoSent = ph => {
     const sp = ph.spec;
-    return {name: sp.name, sex: sp.sex, fit: sp.fit, tone: sp.tone, eye: sp.eye, brow: sp.brow, hair: sp.hair, beard: sp.beard || "", style: sp.style || "", sname: sp.sname || "", outfit: sp.outfit || "", oname: sp.oname || "", photo: sp.photo || "", pick: Math.max(0, Math.min(9, ph.pick || 0)), strength: ph.strength, v: sp.v === 2 ? 2 : 1, ...(ph.age !== "Adult" ? {age: ph.age} : {}),
+    return {name: sp.name, sex: sp.sex, fit: sp.fit, tone: sp.tone, eye: sp.eye, brow: sp.brow, hair: sp.hair, beard: sp.beard || "", style: sp.style || "", sname: sp.sname || "", outfit: sp.outfit || "", oname: sp.oname || "", ...(sp.outfit && sp.bottom ? {bottom: sp.bottom, bname: sp.bname || ""} : {}), photo: sp.photo || "", pick: Math.max(0, Math.min(9, ph.pick || 0)), strength: ph.strength, v: sp.v === 2 ? 2 : 1, ...(ph.age !== "Adult" ? {age: ph.age} : {}),
             ...(sp.hshape && sp.style ? {hshape: sp.hshape} : {}), ...(Object.keys(sp.makeup || {}).length ? {makeup: sp.makeup} : {}),   // (0.70: make-up kept too)
             ...(ph.accOn && Object.keys(sp.acc || {}).length ? {acc: sp.acc} : {}), ...(ph.sims && photoFitAge(ph) === "Adult" ? {sims: true} : {}), ...(sp.body && photoFitAge(ph) !== "Child" ? {body: sp.body} : {}), ...(sp.agel ? {agel: sp.agel} : {}), ...(sp.xs ? {xs: sp.xs} : {}),
             ...photoCustomOf(sp), ...photoCodesOf(ph, sp), ...photoLookOf(ph, sp), ...(sp.marks?.length ? {marks: sp.marks} : {}), ...(sp.photos?.length ? {photos: sp.photos} : {})};
@@ -1103,7 +1103,7 @@
   // (8.38) unsaved: what Save would send isn't what was last saved (or opened). It used to be compared with the tracker's
   // own copy, which is tidied as it's saved, so a Sim just saved could still count as changed; and a change of body, skin
   // or marks didn't count at all. Not the photos and what was read from them: those change by themselves.
-  const PHOTO_KEEP_KEYS = ["name", "sex", "age", "fit", "xs", "tone", "eye", "brow", "hair", "beard", "style", "hshape", "outfit", "body", "agel", "makeup", "acc", "skin", "eyeg", "hairg", "cmk", "marks"];
+  const PHOTO_KEEP_KEYS = ["name", "sex", "age", "fit", "xs", "tone", "eye", "brow", "hair", "beard", "style", "hshape", "outfit", "bottom", "body", "agel", "makeup", "acc", "skin", "eyeg", "hairg", "cmk", "marks"];
   const photoKey = ph => {
     const tidy = v => Array.isArray(v) ? v.map(tidy) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, tidy(v[k])]).filter(([, x]) => x != null && x !== "" && x !== 0)) : v;
     const sent = photoSent(ph);
@@ -1133,6 +1133,7 @@
       + (photoUnsaved(ph) ? `<p class="hint sc-err">You've changed them since the last Save: press Save first, or the game gets them as they were.</p>` : "")
       // (Phase 4b, 2b, research R1: a face template picked in Create-a-Sim blends the extra shape away; sliders keep it)
       + (g.extra && ph.spec?.xs ? `<p class="hint">Their face has shape beyond the game's sliders. In Create-a-Sim, moving a slider keeps it, but picking a face template blends it away.</p>` : "")
+      + (!g.bottom && ph.spec?.outfit && ph.spec.bottom ? `<p class="hint">In the game their top comes with a bottom picked to go with it, not the one you chose here.</p>` : "")   // (O2, BOTTOM_IN_GAME)
       + (g.err ? `<p class="hint sc-err" role="alert">${esc(g.err)}</p>` : "")
       + (g.recs?.length ? `<p class="hint">In the game as ${g.recs.map(r => `“${esc(r.file.replace(/\.package$/i, ""))}”${r.state === "saved" ? "" : " (not saved properly: Undo takes it out)"}`).join(", ")}.`
         + ` To take them out again, use Tracker's changes in the tracker.</p>` : "")

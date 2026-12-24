@@ -956,7 +956,7 @@ sent anywhere.
   exactly as it was and checks it. Since 8.28 Undo always asks first and names each
   file it puts back, the Undo in a message too: that one undoes every change made
   since the record, which can be more than the change the message was about. Files your neighbourhoods use need a second,
-  clear yes, and Set aside names any photo Sim wearing a file's hair or clothes.
+  clear yes, and Set aside names any photo Sim wearing a file's hair or clothes (a chosen bottom counts).
   If Downloads changes after a check, the check says so, with **Check again**. When you close the game after a change, the tracker asks whether
   everything worked: yes empties the set-aside folder, no puts everything back (or it
   asks again next time). Emptying it only sends a file to the Recycle Bin if its
@@ -1198,6 +1198,11 @@ through the usual Add from Mod The Sims checks, with Undo. One already in your
 Downloads folder from Mod The Sims says Installed instead. **Look in other places
 too** adds LeeFish, the Internet Archive and, for clothes, Around the Sims 2; those
 open in your browser.
+Once the photo is read, Studio looks for the closest hairstyle by itself and puts it on, and the closest clothes too when the
+photo shows them from the shoulders to the hips (up to half a minute the first time). Anything you choose meanwhile is kept.
+**Choose a top, bottom or outfit…** lists every everyday top, bottom and full outfit you have, so a top and a
+bottom can be chosen apart; **Try on…** does the same for any Sim in Scene, for every kind of wear. In the game a photo
+Sim's top still comes with a bottom picked to go with it.
 The photo window shows their Sim in 3D: drag to turn them all the way round, or
 switch to the whole body. **Add photos from other angles** takes up to five more
 photos of the same person (turned to the side, at an angle, or from the back), each

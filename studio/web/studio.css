@@ -276,6 +276,7 @@ body.studio-scene-open { overflow: hidden; }
 .sc-songpick .sc-tools { align-items: flex-end; gap: 8px; }
 .sc-mtsfiles { display: grid; gap: 4px; margin: 6px 0; max-height: 220px; overflow: auto; }
 /* (Phase 4b, 2c) custom content found online, in the photo window */
+.sc-ph2-set > .hint { margin-bottom: 8px; }
 .sc-onpanel { margin-top: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .sc-onpanel[hidden] { display: none; }
 .sc-onpanel .sc-dlg-head h4 { margin: 0; }

@@ -17,6 +17,24 @@ Create parts) fill the window.
 
 ## What's new
 
+- **A top and a bottom chosen apart, and clothes found by themselves** (24 Dec 2026, for the release after 8.63):
+  - **Try on** (`wardrobePanel`, `wornWith` in `web/scene/moves.js`) lists Tops, Bottoms, Full outfits and Hair.
+    `studio_bottoms` lists part 16 by the rules `bottom_for` has, custom content by its fields; `wardrobe.json` takes
+    `kind=bottom`, and its clothes carry their part and categories. `wear_on` takes the bottom (`wbottom`). `face3d.body` sends
+    `keys` and `part` to Studio only, so the page knows what's on. A new top keeps the chosen bottom, or their own when it's for
+    the same kind of wear; a new bottom keeps their top, even one Create-a-Sim doesn't list (Bella Goth's), and from a full
+    outfit a top is picked and named. A scene stores `wear.bottom` and `bname` only when one is chosen, so other scenes open
+    in older versions as before; **one with a chosen bottom doesn't open in 8.63 or earlier**.
+  - **Photo Sims** keep `bottom` and `bname` beside `outfit`, chosen in the same panel (everyday clothes only). 8.63 and earlier
+    don't list a photo Sim saved with one, though it stays in the file. From this version `photo_sims` leaves out what it
+    doesn't know (`PHOTO_KEYS`) instead. Into the game: `BOTTOM_IN_GAME`, off until it's been seen on the Legacy copy.
+  - **Found by themselves** (`lookForWear` in `web/scene/online.js`): after the fit, the closest hairstyle, then the closest
+    clothes when the pose model sees both shoulders and both hips. Put on only while nothing has been chosen, saved or tried
+    on meanwhile, else only listed; it stops when the window closes or another photo is read. Not in the measuring runs
+    (`photoFlat`), which press the buttons. On a drawn Sim: hair after about 7 seconds, clothes at 17, the first time.
+  - **Remembered:** Their face too starts ticked in Scene and in music videos, under one new setting (`scCopyFace`: the old one
+    held whichever was opened first); Keep feet on the floor and the camera are remembered, in each apart.
+
 - **From a photo, stage 6 (part 1, no model)** (Phase 6, 16 Dec; `web/maker.js`'s tables form, "From a photo"):
   the photo is read in the page only (`photoOpen`, at most 1,600 across). Two clicks on a known length set the scale
   (`photoScale`), two on each edge give the width and depth (`photoSizes`, clamped to `measured.SIZE`), and a dragged box

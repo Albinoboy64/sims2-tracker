@@ -1025,7 +1025,7 @@
   // Every outfit and hairstyle installed for the Sim's age and sex, the game's and your Downloads folder's (custom
   // content first, with what the custom content checker found in its file); one tried on is kept with the scene.
   const WARD = {lists: new Map(), cc: null};
-  const wearQuery = r => r.wear ? `${r.wear.outfit ? "&wear=" + r.wear.outfit : ""}${r.wear.hair ? "&whair=" + r.wear.hair : ""}` : "";
+  const wearQuery = r => r.wear ? `${r.wear.outfit ? "&wear=" + r.wear.outfit + (r.wear.bottom ? "&wbottom=" + r.wear.bottom : "") : ""}${r.wear.hair ? "&whair=" + r.wear.hair : ""}` : "";
   // the game's part names a little plainer: "afbodydressformallong_whitewedding" -> "Dressformallong, whitewedding"
   const wearName = n => {
     const m = String(n).replace(/^casie_/, "").replace(/_clone$/, "").match(/^[a-z][mfu](?:body|top|bottom|hair)?(.*?)(?:_([a-z0-9]+))?$/);
@@ -1043,66 +1043,117 @@
     } catch {}
     return (WARD.cc = by);
   }
+  // The kinds listed: a top and a bottom are chosen apart (O1), as in the game, or a full outfit instead of both.
+  const WARD_KINDS = [["top", "Tops", 4], ["bottom", "Bottoms", 16], ["full", "Full outfits", 8], ["hair", "Hair", 0]];
+  async function wardItems(age, sex, kind, hood = S.scene.hood) {   // ([key, name, file, part, categories]..., read once)
+    const ask = kind === "hair" || kind === "bottom" ? kind : "outfit", lk = `${hood}|${age}|${sex}|${ask}`;
+    let items = WARD.lists.get(lk);
+    if (!items) {
+      const got = await api(`/api/studio/wardrobe.json?hood=${encodeURIComponent(hood)}&age=${encodeURIComponent(age)}&sex=${sex}&kind=${ask}`);
+      if (got.error) throw new Error(got.error);
+      items = got.items || []; WARD.lists.set(lk, items);
+    }
+    const part = WARD_KINDS.find(k => k[0] === kind)?.[2];
+    return ask === "outfit" && part ? items.filter(x => x[3] === part) : items;
+  }
+  // What they wear once this is put on (O1). was: what was put on them before ({outfit, bottom, hair...}); body: what
+  // they're drawn in ({keys: [top or outfit, bottom], part, own_bottom}); item null: the bottom picked by the tracker.
+  // A new top keeps the bottom chosen for them, or their own when it's for the same kind of wear; a new bottom keeps the
+  // top they have on, and somebody in a full outfit gets a top to go with it (picked: true).
+  function wornWith(was, kind, item, body, tops, bottoms) {
+    const w = {...was}, cut = s => String(s).slice(0, 120), keys = body?.keys || [], bare = () => { delete w.bottom; delete w.bname; };
+    if (kind === "hair") { w.hair = item[0]; w.hname = cut(item[1]); return {wear: w}; }
+    if (kind === "full") { w.outfit = item[0]; w.oname = cut(item[1]); bare(); return {wear: w}; }
+    if (kind === "top") {
+      const own = !w.bottom && body?.part === 4 && body.own_bottom ? bottoms.find(x => x[0] === keys[1] && x[4] & item[4]) : null;
+      w.outfit = item[0]; w.oname = cut(item[1]);
+      if (own) { w.bottom = own[0]; w.bname = cut(own[1]); }
+      return {wear: w};
+    }
+    let top = body?.part === 4 ? tops.find(x => x[0] === keys[0]) || [keys[0], body.outfit] : null, picked = false;   // (a townie's own top may not be one Create-a-Sim lists)
+    if (!top) {
+      if (!item) return {wear: w};
+      const colour = /_([a-z0-9]+)$/.exec(item[1])?.[1], can = tops.filter(x => x[4] & item[4]), plain = can.filter(x => !x[2]);
+      top = plain.find(x => colour && x[1].endsWith("_" + colour)) || plain[0] || can[0] || tops[0]; picked = true;
+      if (!top) return null;
+    }
+    w.outfit = top[0]; w.oname = cut(top[1]);
+    if (item) { w.bottom = item[0]; w.bname = cut(item[1]); } else bare();   // (null: only offered for a top the lists have)
+    return {wear: w, picked};
+  }
+  // The lists themselves, for Try on and the photo window. o: {age, sex, kinds, everyday (only everyday clothes),
+  // wear(): what's put on them, body(): what they're drawn in, put(wear): puts it on, own: the text of the button that
+  // takes it all off}
+  function wardrobePanel(host, o) {
+    const kinds = WARD_KINDS.filter(k => o.kinds.includes(k[0]));
+    let kind = store.get("scWardKind", ""), only = false, find = "", drawn = 0;
+    if (!kinds.some(k => k[0] === kind)) kind = kinds[0][0];
+    host.innerHTML = `<div class="sc-seg" role="group" aria-label="What to try on">${kinds.map(([k, t]) => `<button type="button" class="chip-btn" data-ward-kind="${k}">${t}</button>`).join("")}</div>`
+      + `<div class="sc-mvrow">${field("Find", `<input type="search" id="scWardFind" maxlength="60" placeholder="Part of a name">`)}</div>`
+      + `<label class="sc-check"><input type="checkbox" id="scWardCC"> Only custom content</label>`
+      + `<div id="scWardList" class="sc-sndlist">${loadingHtml()}</div>`
+      + `<p class="hint" id="scWardSay" role="status"></p>`
+      + `<div class="sc-dlg-end"><button type="button" class="btn" id="scWardOwn">${esc(o.own)}</button></div>`
+      + `<p class="hint">Custom content is from your Downloads folder; what the Downloads check found is shown beside it.</p>`;
+    const list = host.querySelector("#scWardList"), say = host.querySelector("#scWardSay");
+    const draw = async () => {
+      const n = ++drawn, name = kinds.find(k => k[0] === kind)[1].toLowerCase();
+      host.querySelectorAll("[data-ward-kind]").forEach(b => { const on = b.dataset.wardKind === kind; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+      host.querySelector("#scWardOwn").disabled = !!host.dataset.wearing || !o.wears();
+      let items, cc, tops;
+      try { items = await wardItems(o.age, o.sex, kind); tops = kind === "bottom" ? await wardItems(o.age, o.sex, "top") : []; cc = await ccFindings(); }
+      catch (e) { if (n === drawn) list.innerHTML = `<p class="err">${esc(couldnt("list them", e))}</p>`; return; }
+      if (n !== drawn || !host.isConnected) return;   // (another list was asked for meanwhile)
+      if (o.everyday && kind !== "hair") items = items.filter(x => x[4] & 1);
+      const f = find.toLowerCase(), w = o.wear(), body = o.body() || {};
+      const own = body.part === 4 && !w.bottom && body.own_bottom, picks = kind === "bottom" && body.part === 4 && !only && !f && tops.some(x => x[0] === body.keys?.[0]);
+      const cur = kind === "hair" ? w.hair : kind === "bottom" ? w.bottom || (own ? body.keys?.[1] : "") : w.outfit || body.keys?.[0];
+      const shown = items.filter(([, nm, file]) => (!only || file) && (!f || wearName(nm).toLowerCase().includes(f) || nm.toLowerCase().includes(f) || file.toLowerCase().includes(f)));
+      const row = (key, nm, text, file, on) => {
+        const finds = file ? cc[file.toLowerCase()] || [] : [];
+        const said = finds.slice(0, 2).map(x => `${x.level === "problem" ? "Problem" : "Note"}: ${esc(String(x.detail || "").slice(0, 160))}`).join("; ");
+        return `<div class="sc-sndrow${on ? " on" : ""}"><span${nm ? ` title="${esc(nm)}"` : ""}>${esc(text)}${file ? `<small class="sc-wardfile">${esc(file)}${said ? " · " + said : WARD.checked ? " · nothing found in the last check" : ""}</small>` : ""}</span>`
+          + `<button type="button" class="btn small${on ? "" : " primary"}" data-ward-wear="${esc(key)}"${on ? " disabled" : ""}>${on ? "Wearing" : "Wear"}</button></div>`;
+      };
+      list.innerHTML = (picks ? row("", "", "Picked to go with the top", "", !cur) : "")
+        + (shown.length ? shown.slice(0, 300).map(([key, nm, file]) => row(key, nm, wearName(nm), file, key === cur)).join("")
+           + (shown.length > 300 ? `<p class="hint">The first 300 shown; type part of a name to find others.</p>` : "")
+          : `<p class="hint">${f && items.length ? "Nothing matches." : only ? "No custom content for this age and sex." : `There are no ${name} for this age and sex.`}</p>`);
+    };
+    const putOn = async (fn, b, text) => {   // (8.35: one at a time, said on the button until it's on)
+      if (host.dataset.wearing) return;
+      host.dataset.wearing = "1"; say.textContent = "";
+      if (text) b.textContent = text;
+      host.querySelectorAll("[data-ward-wear], #scWardOwn").forEach(x => { x.disabled = true; });
+      try { await fn(); } catch (e) { toast(couldnt("put that on them", e), true); } finally { host.dataset.wearing = ""; }
+      if (host.isConnected) draw();
+    };
+    host.onclick = e => {
+      const k = e.target.closest("[data-ward-kind]");
+      if (k) { kind = k.dataset.wardKind; store.set("scWardKind", kind); say.textContent = ""; return draw(); }
+      const w = e.target.closest("[data-ward-wear]");
+      if (w) return putOn(async () => {
+        const key = w.dataset.wardWear, k0 = kind;
+        const [tops, bottoms] = k0 === "top" || k0 === "bottom" ? await Promise.all([wardItems(o.age, o.sex, "top"), wardItems(o.age, o.sex, "bottom")]) : [[], []];
+        const item = key ? (await wardItems(o.age, o.sex, k0)).find(x => x[0] === key) : null;
+        const got = wornWith(o.wear(), k0, item, o.body(), o.everyday ? tops.filter(x => x[4] & 1) : tops, bottoms);
+        if (!got) throw new Error("there's no top for this age and sex to go with it");
+        await o.put(got.wear, k0);
+        if (got.picked) say.textContent = `They were in a full outfit, so a top was picked to go with it (${wearName(got.wear.oname)}). Choose another under Tops.`;
+      }, w, "Putting it on…");
+      if (e.target.closest("#scWardOwn")) return putOn(() => o.put(null, ""), e.target);
+    };
+    let ft = 0;
+    host.querySelector("#scWardFind").addEventListener("input", e => { find = e.target.value.trim(); clearTimeout(ft); ft = setTimeout(draw, 200); });
+    host.querySelector("#scWardCC").addEventListener("change", e => { only = e.target.checked; draw(); });
+    draw();
+  }
   function wardrobeDialog(i) {
     const a = act(i), r = simRec(i);
     if (!a?.sim) return;
     const age = r.age || (a.sim.age === "Young Adult" ? "Adult" : a.sim.age), sex = a.sim.gender === "Male" ? "m" : "f";
-    let kind = store.get("scWardKind", "outfit"), only = false, find = "";
-    dialog(`Try on: ${esc(a.sim.first || r.name || "this Sim")}`,
-      `<div class="sc-seg" role="group" aria-label="What to try on"><button type="button" class="chip-btn" data-ward-kind="outfit">Clothes</button><button type="button" class="chip-btn" data-ward-kind="hair">Hair</button></div>`
-      + `<div class="sc-mvrow">${field("Find", `<input type="search" id="scWardFind" maxlength="60" placeholder="Part of a name">`)}</div>`
-      + `<label class="sc-check"><input type="checkbox" id="scWardCC"> Only custom content</label>`
-      + `<div id="scWardList" class="sc-sndlist">${loadingHtml()}</div>`
-      + `<div class="sc-dlg-end"><button type="button" class="btn" id="scWardOwn"${r.wear ? "" : " disabled"}>Their own</button></div>`
-      + `<p class="hint">Custom content is from your Downloads folder; what the Downloads check found is shown beside it.</p>`, box => {
-      const list = box.querySelector("#scWardList");
-      const draw = async () => {
-        box.querySelectorAll("[data-ward-kind]").forEach(b => { const on = b.dataset.wardKind === kind; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
-        const lk = `${S.scene.hood}|${age}|${sex}|${kind}`;
-        let items = WARD.lists.get(lk);
-        if (!items) {
-          try { const got = await api(`/api/studio/wardrobe.json?hood=${encodeURIComponent(S.scene.hood)}&age=${encodeURIComponent(age)}&sex=${sex}&kind=${kind}`); if (got.error) throw new Error(got.error); items = got.items || []; WARD.lists.set(lk, items); }
-          catch (e) { list.innerHTML = `<p class="err">${esc(couldnt("list them", e))}</p>`; return; }
-        }
-        const cc = await ccFindings(), f = find.toLowerCase(), cur = kind === "outfit" ? r.wear?.outfit : r.wear?.hair;
-        const shown = items.filter(([, name, file]) => (!only || file) && (!f || wearName(name).toLowerCase().includes(f) || name.toLowerCase().includes(f) || file.toLowerCase().includes(f))).slice(0, 300);
-        list.innerHTML = shown.length ? shown.map(([key, name, file]) => {
-          const finds = file ? cc[file.toLowerCase()] || [] : [];
-          const said = finds.slice(0, 2).map(x => `${x.level === "problem" ? "Problem" : "Note"}: ${esc(String(x.detail || "").slice(0, 160))}`).join("; ");
-          return `<div class="sc-sndrow${key === cur ? " on" : ""}"><span title="${esc(name)}">${esc(wearName(name))}${file ? `<small class="sc-wardfile">${esc(file)}${said ? " · " + said : WARD.checked ? " · nothing found in the last check" : ""}</small>` : ""}</span>`
-            + `<button type="button" class="btn small${key === cur ? "" : " primary"}" data-ward-wear="${key}" data-ward-name="${esc(name)}"${key === cur ? " disabled" : ""}>${key === cur ? "Wearing" : "Wear"}</button></div>`;
-        }).join("") + (items.length > 300 && shown.length === 300 ? `<p class="hint">The first 300 shown; type part of a name to find others.</p>` : "")
-          : `<p class="hint">${only ? "No custom content for this age and sex." : "Nothing matches."}</p>`;
-      };
-      box.addEventListener("click", async e => {
-        const k = e.target.closest("[data-ward-kind]");
-        if (k) { kind = k.dataset.wardKind; store.set("scWardKind", kind); return draw(); }
-        const w = e.target.closest("[data-ward-wear]");
-        if (w) {
-          if (box.dataset.wearing) return;   // (8.35: one at a time, said on the button until it's on)
-          const key = w.dataset.wardWear, name = w.dataset.wardName;
-          box.dataset.wearing = "1"; w.disabled = true; w.textContent = "Putting it on…";
-          box.querySelectorAll("[data-ward-wear], #scWardOwn").forEach(b => { b.disabled = true; });
-          try {
-            await change(["s" + i], async () => {
-              const was = r.wear || {};
-              r.wear = kind === "outfit" ? {...was, outfit: key, oname: name.slice(0, 120)} : {...was, hair: key, hname: name.slice(0, 120)};
-              a.pending = null; await refresh();
-            });
-          } finally { box.dataset.wearing = ""; }
-          sideAndTop(); box.querySelector("#scWardOwn").disabled = !r.wear; return draw();
-        }
-        if (e.target.closest("#scWardOwn")) {
-          if (box.dataset.wearing) return;
-          box.dataset.wearing = "1"; e.target.closest("#scWardOwn").disabled = true;
-          try { await change(["s" + i], async () => { r.wear = null; a.pending = null; await refresh(); }); } finally { box.dataset.wearing = ""; }
-          sideAndTop(); box.querySelector("#scWardOwn").disabled = true; return draw();
-        }
-      });
-      let ft = 0;
-      box.querySelector("#scWardFind").addEventListener("input", e => { find = e.target.value.trim(); clearTimeout(ft); ft = setTimeout(draw, 200); });
-      box.querySelector("#scWardCC").addEventListener("change", e => { only = e.target.checked; draw(); });
-      draw();
-    });
+    dialog(`Try on: ${esc(a.sim.first || r.name || "this Sim")}`, `<div id="scWard"></div>`, box => wardrobePanel(box.querySelector("#scWard"), {
+      age, sex, kinds: ["top", "bottom", "full", "hair"], own: "Their own", wears: () => !!r.wear, wear: () => r.wear || {}, body: () => a.stage?.body,
+      put: async w => { await change(["s" + i], async () => { r.wear = w; a.pending = null; await refresh(); }); sideAndTop(); }}));
   }
 

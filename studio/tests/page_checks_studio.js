@@ -1175,12 +1175,30 @@
       await Studio.scene({guids: [sim("Arthur").guid]});
       await until(() => sceneOpen() && StudioScene.state.scene.sims.length === 1, "Arthur in the scene");
       StudioScene.wardrobeDialog(0);
-      await until(() => q("[data-ward-kind=outfit]") && q("[data-ward-kind=hair]") && q("#scWardCC"), "Clothes, Hair and Only custom content");
-      await until(() => /Couldn.t list them|Wear|Nothing matches|No custom/.test(q("#scWardList").textContent), "a list or why not", 15000);
+      await until(() => q("[data-ward-kind=top]") && q("[data-ward-kind=hair]") && q("#scWardCC"), "Tops, Hair and Only custom content");
+      eq(qa("[data-ward-kind]").map(b => b.textContent), ["Tops", "Bottoms", "Full outfits", "Hair"], "a top and a bottom are listed apart (O1)");
+      await until(() => /Couldn.t list them|Wear|Nothing matches|No custom|There are no/.test(q("#scWardList").textContent), "a list or why not", 15000);
       q("[data-ward-kind=hair]").click();
       await until(() => q("[data-ward-kind=hair]").classList.contains("on"), "Hair chosen");
       q("#scDialog [data-sc-dlg-close]").click();
       await closeScene();
+    });
+
+    await check("Studio: a top and a bottom are chosen apart", async () => {
+      const W = StudioScene.wornWith, sorted = o => Object.fromEntries(Object.entries(o).sort());
+      const top = ["t:1", "aftopshirt_red", "", 4, 7], swim = ["t:2", "aftopbikini_red", "", 4, 8], tee = ["t:3", "aftoptee_blue", "", 4, 7], tops = [top, swim, tee];
+      const jeans = ["b:1", "afbottomjeans_blue", "", 16, 7], skirt = ["b:2", "afbottomskirt_red", "", 16, 7], bottoms = [jeans, skirt], full = ["f:1", "afbodydress_red", "", 8, 7];
+      const own = {keys: ["t:1", "b:1"], part: 4, own_bottom: true}, picked = {...own, own_bottom: false}, dressed = {keys: ["f:1", ""], part: 8};
+      eq(W({}, "top", tee, own, tops, bottoms).wear, {outfit: "t:3", oname: tee[1], bottom: "b:1", bname: jeans[1]}, "a new top keeps their own bottom");
+      eq(W({}, "top", swim, own, tops, bottoms).wear, {outfit: "t:2", oname: swim[1]}, "but not everyday trousers with a swimming top");
+      eq(W({}, "top", tee, picked, tops, bottoms).wear, {outfit: "t:3", oname: tee[1]}, "a bottom that was only picked is picked again");
+      eq(sorted(W({outfit: "t:1", bottom: "b:2", bname: skirt[1], hair: "h:1"}, "top", tee, own, tops, bottoms).wear), {bname: skirt[1], bottom: "b:2", hair: "h:1", oname: tee[1], outfit: "t:3"}, "and the one chosen stays");
+      eq(W({}, "bottom", skirt, own, tops, bottoms), {wear: {outfit: "t:1", oname: top[1], bottom: "b:2", bname: skirt[1]}, picked: false}, "a new bottom keeps the top they have on");
+      eq(W({}, "bottom", skirt, {keys: ["t:9", "b:1"], part: 4, own_bottom: true, outfit: "aftopnaked_darkred"}, tops, bottoms).wear, {outfit: "t:9", oname: "aftopnaked_darkred", bottom: "b:2", bname: skirt[1]}, "also one Create-a-Sim doesn't list");
+      eq(W({outfit: "f:1"}, "bottom", jeans, dressed, tops, bottoms), {wear: {outfit: "t:3", oname: tee[1], bottom: "b:1", bname: jeans[1]}, picked: true}, "from a full outfit: a top in its colour");
+      eq(W({outfit: "t:1", bottom: "b:2", bname: "x"}, "bottom", null, own, tops, bottoms).wear, {outfit: "t:1", oname: top[1]}, "Picked to go with the top");
+      eq(W({outfit: "t:1", bottom: "b:2", bname: "x"}, "full", full, own, tops, bottoms).wear, {outfit: "f:1", oname: full[1]}, "a full outfit takes the bottom's place");
+      eq(W({}, "bottom", jeans, dressed, [], bottoms), null, "no top to go with it");
     });
 
     await check("Studio: a lot from the neighbourhood is offered as the backdrop", async () => {

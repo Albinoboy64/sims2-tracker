@@ -384,6 +384,10 @@ def _saved_sim_world(install, downloads):
     return world
 
 
+BOTTOM_IN_GAME = False   # (O2: a photo Sim's chosen bottom written with their top. The saved Sim's layout is the same as with
+#                           the one the tracker picks; on only after a look in Create-a-Sim on the Legacy copy)
+
+
 def photo_sims_in_game(h, sc, hood_key):
     """The photo Sims the tracker put into this neighbourhood's game (not undone): [{file, tag, what, made, needs}]."""
     from studio import dbpf_write
@@ -399,7 +403,7 @@ def photo_sims_in_game(h, sc, hood_key):
             "needs": len(r.get("needs_downloads") or [])}
            for r in m["made"] if r.get("place") == "savedsims" and not r.get("undone")
            and (r["state"] != "pending" or os.path.isfile(os.path.join(made.saved_sims, r["file"])))]
-    return {"sims": out, "extra": EXTRA_SHAPE_IN_GAME}   # (Phase 4b, 2b: whether an extra face shape goes in, for the page's warning)
+    return {"sims": out, "extra": EXTRA_SHAPE_IN_GAME, "bottom": BOTTOM_IN_GAME}   # (Phase 4b, 2b: whether an extra face shape goes in, for the page's warning)
 
 
 MADE_TONE_IN_GAME = True   # (17 Dec 2026: a photo Sim wearing a skin tone made in Studio goes in wearing it, not
@@ -479,6 +483,8 @@ def photo_sim_into_game(h, sc, body):
         return {"error": "Couldn't put them in the game: The Sims 2 is open. Close the game, then try again."}
     if not EXTRA_SHAPE_IN_GAME:   # (Phase 4b, 2b: the extra shape stays in Studio until it's been tested in the game)
         spec = {k: v for k, v in spec.items() if k != "xs"}
+    if not BOTTOM_IN_GAME:
+        spec = {k: v for k, v in spec.items() if k not in ("bottom", "bname")}
     spec = _details_spec(spec)
     asked, stage = spec, savedsim.AGES[age if age in savedsim.AGES else spec.get("age") if spec.get("age") in savedsim.AGES else "Adult"][1]
     if cc_check.CUSTOM_LOOKS and spec.get("fmt") == PHOTO_FORMAT:

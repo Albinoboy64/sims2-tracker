@@ -45,6 +45,20 @@ class FakeFaces:
         return 1.0
 
 
+class PickClothes(unittest.TestCase):
+    def test_the_chosen_bottom_goes_with_the_top(self):
+        """(O2) the one chosen for them where it's a bottom made for that age and sex, else the one picked, as before"""
+        outfits = {"a:1": ["aftopshirt_blue", 0, 8, 1, 7, 4, 0], "a:2": ["afbottomjeans_blue", 0, 8, 1, 7, 16, 0], "a:3": ["afbottomskirt_red", 0, 8, 1, 7, 16, 0],
+                   "a:4": ["ambottomjeans_blue", 0, 8, 2, 7, 16, 0], "a:5": ["afbodydress_red", 0, 8, 1, 7, 8, 0]}
+        p = types.SimpleNamespace(install=types.SimpleNamespace(idx={"outfits": outfits}), bottom_for=lambda top, age, sex: "a:2")
+        low = lambda got: [k for _, k in got]
+        self.assertEqual(low(ss.pick_clothes(p, "a:1", "f", 3)), ["a:1", "a:2"])
+        self.assertEqual(low(ss.pick_clothes(p, "a:1", "f", 3, "a:3")), ["a:1", "a:3"])
+        for odd in ("a:4", "a:5", "a:9"):
+            self.assertEqual(low(ss.pick_clothes(p, "a:1", "f", 3, odd)), ["a:1", "a:2"], odd)
+        self.assertEqual(low(ss.pick_clothes(p, "a:5", "f", 3, "a:3")), ["a:5"], "a full outfit has none")
+
+
 class FakePlanner:
     """Enough of face3d.Planner for savedsim.make: the faces above, no far-detail meshes, one hairstyle (the
     premade's own, in every colour) and no outfits (so the premade's own clothes are kept)."""

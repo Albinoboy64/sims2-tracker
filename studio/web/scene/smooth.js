@@ -682,17 +682,17 @@
         const unsure = given ? [] : unsureMoments(), leadK = Math.max(0, tracks.findIndex(t => t.pick !== undefined));   // (0.52: the first person picked gets this Sim)
         body.querySelector("#scMvWho").innerHTML = (unsure.length ? `<div class="sc-mvrow"><p class="hint">Not sure of ${unsure.length === 1 ? "one moment" : unsure.length + " moments"} for the people you picked.</p><button type="button" class="btn small" id="scMvUnsure">Check them</button></div>` : "")
           + tracks.map((tr, k) => field(`Person ${k + 1}${tr.pick !== undefined ? " (picked)" : ""} (in ${Math.round(tr.seen * 100)}% of it)`, sel(k, k === leadK ? i : k === 0 && leadK !== 0 ? (who[leadK]?.[0] ?? -1) : (who[k]?.[0] ?? -1)))).join("")
-          + `<label class="sc-check"><input type="checkbox" id="scMvFeet" checked> Keep feet on the floor</label>`
+          + `<label class="sc-check"><input type="checkbox" id="scMvFeet"${store.get("scMvFeet", true) ? " checked" : ""}> Keep feet on the floor</label>`
           + `<label class="sc-check"><input type="checkbox" id="scMvHands"${store.get("scMvHands", true) ? " checked" : ""}> Hands and fingers too</label>`
           + (isPhoto ? "" : field("Starts at (seconds on the timeline)", `<input type="number" id="scMvStart" min="0" max="59" step="0.1" value="${(Math.round(S.time * 10) / 10).toFixed(1)}">`))
           + (orbitGuess && !isPhoto ? field("When they turn", `<select id="scMvOrbit"><option value="">They turn</option><option value="1" selected>The camera goes round them</option></select>`)
             + `<p class="hint">The background slides as they turn, so the camera probably went round them.</p>` : "")
           // (8.37, item 31) the rarer choices under More choices
-          + fold("mvmore", "More choices", `<label class="sc-check"><input type="checkbox" id="scMvFace"${store.get("scMvFace", false) ? " checked" : ""}> Their face too</label>`
+          + fold("mvmore", "More choices", `<label class="sc-check"><input type="checkbox" id="scMvFace"${store.get("scCopyFace", true) ? " checked" : ""}> Their face too</label>`
           + (frames?.light?.some(Boolean) ? `<label class="sc-check"><input type="checkbox" id="scMvLight"${store.get("scMvLight", false) ? " checked" : ""}> Copy the lighting too</label>` : "")
           + (isPhoto ? "" : `<label class="sc-check"><input type="checkbox" id="scMvGame"${store.get("scMvGame", false) ? " checked" : ""}> Move like a Sims 2 animation</label>`
           + hintMore("Pose to pose, as the game's own animations move.", "The upper body eases from one pose to the next where the person pauses, a little bigger, and the hands take the game's own shapes. The legs stay as copied, so the feet don't slide.")
-          + (given ? `<p class="hint">Fitted by the capture helper.</p>` : `<label class="sc-check"><input type="checkbox" id="scMvCam"> Copy the camera's moves too (zoom, framing)</label>`)
+          + (given ? `<p class="hint">Fitted by the capture helper.</p>` : `<label class="sc-check"><input type="checkbox" id="scMvCam"${store.get("scMvCam", false) ? " checked" : ""}> Copy the camera's moves too (zoom, framing)</label>`)
           + (given || orbitGuess ? "" : field("When they turn", `<select id="scMvOrbit"><option value="">They turn</option><option value="1">The camera goes round them</option></select>`))
           + (people().some(([, a]) => a.rec.motion) ? field("With movement they already have", `<select id="scMvAfter"><option value="1">Put this after it, joined smoothly</option><option value="">Replace it</option></select>`) : ""))
           // (0.29) the backup when the numbers still jump from one person to another: swapped from where it happens
@@ -875,7 +875,7 @@
         const game = !!body.querySelector("#scMvGame")?.checked, copyLight = !!body.querySelector("#scMvLight")?.checked;
         if (body.querySelector("#scMvLight")) store.set("scMvLight", copyLight);
         const lightT = copyLight ? lightTrack(frames.light, n, frames.cuts) : null;   // (0.32)
-        store.set("scMvHands", wantHands); store.set("scMvFace", wantFace); if (body.querySelector("#scMvGame")) store.set("scMvGame", game);
+        store.set("scMvHands", wantHands); store.set("scCopyFace", wantFace); store.set("scMvFeet", feet); if (body.querySelector("#scMvCam")) store.set("scMvCam", body.querySelector("#scMvCam").checked); if (body.querySelector("#scMvGame")) store.set("scMvGame", game);
         const details = new Map();
         // (0.58) a second, harder look at each chosen person's frames that can't be right, on a copy of their track (so
         // using it again starts from what was found), before hands, the face and their movement

@@ -829,6 +829,12 @@ class Face3dTests(unittest.TestCase):
             self.assertEqual(picked["bottom"], p.install.idx["outfits"][p.bottom_for("a:1", 3, "f")][0])
             self.assertFalse(picked["own_bottom"])
             self.assertNotIn("bottom", p.body("a:6", 3, "f", 2, Head()), "a whole outfit needs no bottom")
+            self.assertNotIn("keys", full, "which parts they are: for the Studio only")
+            p._studio = True
+            both = p.body("a:1", 3, "f", 2, Head(), bottom="a:3")
+            self.assertEqual((both["keys"], both["part"]), (["a:1", "a:3"], 4))
+            self.assertEqual(p.body("a:6", 3, "f", 2, Head())["keys"], ["a:6", ""])
+            p._studio = False
 
     def test_neck_ring_stays_put(self):
         class Head:   # a tube: an open ring at the bottom (z 0) and one at the top (z 1)

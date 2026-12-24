@@ -508,7 +508,7 @@
       for (let u = 0.2; u <= 0.81; u += 0.1) { const x = a[0] + (b[0] - a[0]) * u, y = Math.min(H - 1, (a[1] + b[1]) / 2 + dy); if (kind(x, y) === 4) add(cloth, x, y); }
     }
     const mean = acc => acc[3] >= 3 ? [0, 1, 2].map(i => Math.round(acc[i] / acc[3])) : null;
-    return {top: mean(cloth), low: mean(low) || mean(shin), cover};
+    return {body: q.every(Boolean), top: mean(cloth), low: mean(low) || mean(shin), cover};
   }
   // (Phase 2, 2.4) top colour, lower colour, each part covered, and colours compared as the eye sees them (Lab) rather
   // than as red, green and blue: from the clothes exam's tuning half, then on its held-back half right first 8 to 20 of
@@ -526,8 +526,10 @@
     me.cover.forEach((c, i) => { const oc = o.cover?.[i] ?? -1; if (c < 0) return; w += wc; d += wc * (oc < 0 ? 0.5 : Math.abs(c - oc)); });
     return w ? Math.max(0, 1 - 2.5 * d / w) : 0;   // (spread out: most outfits are within a few per cent of each other otherwise)
   }
-  async function closestOutfits(ph, say, q = "") {   // (q, Phase 4b 2c: "&trial=1", only the outfits being tried on)
+  // (bodyOnly, D2: null unless the photo shows them from the shoulders to the hips)
+  async function closestOutfits(ph, say, q = "", bodyOnly = false) {   // (q, Phase 4b 2c: "&trial=1", only the outfits being tried on)
     const me = await photoLook(ph);
+    if (bodyOnly && !(me.body && me.top)) return null;
     if (!me.top && me.cover.every(c => c < 0)) throw new Error("their clothes couldn't be seen clearly in the photo");
     const all = [];
     let from = 0, total = 1;

@@ -306,12 +306,16 @@ def _motion(v):
 
 
 def _wear(v):
-    """What a Sim was given to wear in Scene (step 12a): {outfit, hair}, each a key of the game's index, or None."""
+    """What a Sim was given to wear in Scene (step 12a): {outfit, hair}, each a key of the game's index, or None. bottom
+    (O1): the one chosen to go with a top; without it the tracker picks one."""
     if v is None:
         return None
-    v = _dict(v, ("outfit", "hair", "oname", "hname"), "clothes")
+    v = _dict(v, ("outfit", "hair", "oname", "hname", "bottom", "bname"), "clothes")
     out = {"outfit": _text(v.get("outfit"), 17, WEAR_KEY), "hair": _text(v.get("hair"), 17, WEAR_KEY),
            "oname": _text(v.get("oname"), 120), "hname": _text(v.get("hname"), 120)}
+    low = _text(v.get("bottom"), 17, WEAR_KEY)
+    if low and out["outfit"]:   # (only when there is one: a scene without opens in older versions)
+        out.update(bottom=low, bname=_text(v.get("bname"), 120))
     return out if out["outfit"] or out["hair"] else None
 
 
@@ -961,7 +965,7 @@ class Scenes:
         for x in got if isinstance(got, list) else []:
             if not (isinstance(x, dict) and re.fullmatch(r"[0-9a-f]{16}", str(x.get("id", "")))):
                 continue
-            for y in (x, {k: v for k, v in x.items() if k not in PHOTO_OPTIONAL}):   # (0.72c: an extra the tables no longer know, e.g. a renamed make-up item: the Sim listed without it)
+            for y in (x, {k: v for k, v in x.items() if k in PHOTO_KEYS and k not in PHOTO_OPTIONAL}):   # (0.72c: an extra the tables no longer know, e.g. a renamed make-up item: the Sim listed without it)
                 try:
                     out.append(dict(_photo_spec(y), id=x["id"], made=int(x.get("made") or 0)))
                     break

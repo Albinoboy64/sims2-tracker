@@ -592,10 +592,11 @@ def photo_sims_wearing(h, sc, body):
     idx = planner.install.idx
     out = {}
     for sim in sc.photo_sims()["sims"]:
-        for field, table, what in (("style", "gzps", "hair"), ("outfit", "outfits", "clothes")):
+        for field, table, what in (("style", "gzps", "hair"), ("outfit", "outfits", "clothes"), ("bottom", "outfits", "clothes")):
             v = idx.get(table, {}).get(sim.get(field) or "")
-            f = want.get(os.path.normcase(os.path.abspath(v[1]))) if v and v[1] else None
-            if f:
+            pkgs = idx.get("pkgs") or []
+            f = want.get(os.path.normcase(os.path.abspath(pkgs[v[1]]))) if v and isinstance(v[1], int) and 0 <= v[1] < len(pkgs) else None   # (628)
+            if f and {"name": sim.get("name") or "A photo Sim", "what": what} not in out.get(f, []):
                 out.setdefault(f, []).append({"name": sim.get("name") or "A photo Sim", "what": what})
     return {"wearing": out}
 

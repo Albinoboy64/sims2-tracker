@@ -281,6 +281,8 @@ class ExtraShape(unittest.TestCase):
         self.assertIn("...(sp.xs ? {xs: sp.xs} : {}),", js)
         self.assertIn("picking a face template blends it away", js)
         self.assertFalse(studio.EXTRA_SHAPE_IN_GAME, "not written to the game before its test there")
+        self.assertFalse(studio.BOTTOM_IN_GAME, "(O2) nor a photo Sim's chosen bottom")
+        self.assertIn("not the one you chose here", js)
 
 
 if __name__ == "__main__":
