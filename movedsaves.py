@@ -135,13 +135,27 @@ class MovedSaves:
                     if path and self._newest(key) is None and h["stamp"] == hood_stamp(path):
                         self.note_read(key, path)
 
-    def _print(self, key):
+    @staticmethod
+    def _typed(data):
+        """(701) A challenge without what the tracker works out itself as it's looked at or a save is read (the most family
+        friends, the goals met, a finished one's kept result): written after a join, those were taken for something typed since."""
+        try:
+            c = challenges.validate(challenges.upgrade(challenges.validate(json.loads(data))))
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return data
+        return json.dumps({k: v for k, v in c.items() if k not in ("friends_max", "met", "frozen")}, sort_keys=True)
+
+    def _untouched(self, was, key):
+        """Whether what was typed for it is as it was then (`was`: from _print, which before 8.64 took a challenge whole)."""
+        return was[1] in (self._print(key)[1], self._print(key, whole=True)[1])
+
+    def _print(self, key, whole=False):
         """What a neighbourhood's data is like now: its save, and everything typed for it."""
         h = hashlib.sha256()
         with self.store.lock:
             row = self.store.conn.execute("SELECT stamp FROM hoods WHERE id=?", (key,)).fetchone()
             for t in OWNER_TABLES:
-                rows = [tuple(v for k, v in dict(r).items() if not (k == "hood" or k == "id" and t == "journal"))
+                rows = [tuple(self._typed(v) if (t, k) == ("challenges", "data") and not whole else v for k, v in dict(r).items() if not (k == "hood" or k == "id" and t == "journal"))
                         for r in self.store.conn.execute(f"SELECT * FROM {t} WHERE hood=?", (key,))]
                 h.update(repr((t, sorted(rows, key=repr))).encode("utf-8", "replace"))
         return [row["stamp"] if row else None, h.hexdigest()]
@@ -394,7 +408,7 @@ class MovedSaves:
             for rec in todo:
                 for f in self._hoods(rec["old"]):
                     live = f"{rec['old']}~{f}"
-                    untouched = f in rec["hoods"] and rec["hoods"][f] == self._print(live)
+                    untouched = f in rec["hoods"] and rec["hoods"][f][0] == self._print(live)[0] and self._untouched(rec["hoods"][f], live)
                     at = {kind: [r["id"] for r in self._rows("SELECT id FROM hoods WHERE id=? COLLATE NOCASE", f"{kind}~{rec['id']}~{f}")] for kind in ("was", "moved")}
                     for src, dst in [(m, live) for m in at["moved"]] + [(live, w) for w in at["was"]]:
                         c.execute(f"UPDATE journal SET pics=(SELECT a.pics FROM journal a WHERE a.hood=? AND {same}) WHERE hood=? AND pics IS NULL "
@@ -767,7 +781,7 @@ class MovedSaves:
     def _as_joined(self, rec, f, path):
         """Nothing played or typed since the join. By the files: a copied folder's new date is read as a save."""
         was, now = rec["hoods"].get(f), self._print(f"{rec['old']}~{f}")
-        if not was or was[1] != now[1]:
+        if not was or not self._untouched(was, f"{rec['old']}~{f}"):
             return False
         if was[0] == now[0]:
             return True

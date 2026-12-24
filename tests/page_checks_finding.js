@@ -115,6 +115,13 @@ window.findingChecks = async ({check, ok, eq, until, sleep, q, qa, closeAll}) =>
   await check("221: a column's menu button is 24 px, and its menu headings say what they are", () => {
     const b = q("#grid .th-more").getBoundingClientRect();
     ok(b.width >= 24 && b.height >= 24, `${b.width} by ${b.height}`);
+    // (702) in the tightest fit it's over the heading's end: shown when the heading is pointed at or reached by keyboard, and no click lands on it unseen
+    if (matchMedia("(max-width: 1500px) and (hover: hover)").matches) {
+      const g = q("#grid"), had = g.className, more = q('#grid th[data-col="age"] .th-more'), at = document.activeElement, look = () => { const s = getComputedStyle(more); return [s.opacity, s.pointerEvents]; };
+      g.classList.add("tight", "tighter");
+      try { at?.blur?.(); eq(look(), ["0", "none"], "unseen, a click goes to the heading"); more.focus(); eq(look(), ["1", "auto"], "seen on the heading"); }
+      finally { g.className = had; at?.focus?.({preventScroll: true}); }
+    }
     const label = k => HIDDEN.find(h => h[0] === k)?.[1];
     eq([label("witch"), label("learned"), label("study")], ["Witch magic", "Has learned", "Homework"]);
   });

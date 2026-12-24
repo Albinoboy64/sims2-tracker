@@ -444,6 +444,31 @@ class Unsure(MovedBase):
             rows = {r["id"]: (r["ended"] is None, sum(i["kind"] == "sim_goal" for i in json.loads(r["data"])["items"])) for r in self.store.conn.execute("SELECT * FROM challenges WHERE hood=?", (o,))}
         self.assertEqual(rows, {"aa": (False, 0), "bb": (True, 1), "cc": (True, 1)})
 
+    def test_looking_at_a_challenge_isnt_something_typed(self):
+        """701: the page writes a finished challenge's result as it's looked at, and Undo then left the old place's data with the new."""
+        import challenges
+        for ticked in (False, True):
+            with self.subTest(ticked=ticked):
+                if ticked:
+                    self.tearDown(); self.doCleanups(); self.setUp()
+                new = self.played_since()
+                o, n = f"{self.old}~N011", f"{new}~N011"
+                was, mine = (challenges.validate(challenges.new_challenge(5, challenges.PRESET_KEYS[1], "00001001", t)) for t in (100, 200))
+                with self.store.lock, self.store.conn as c:
+                    for hood, cid, d in ((o, "aa", was), (n, "bb", mine)):
+                        c.execute("INSERT INTO challenges VALUES (?,?,?,?,?,?)", (hood, cid, 5, 100, None, json.dumps(d)))
+                self.assertTrue(self.ask("/api/movedsaves", {"action": "yes", "old": self.old, "new": new}).get("ok"))
+                kept = lambda h: {r["id"]: json.loads(r["data"]) for r in self.store.challenges(h)}   # noqa: E731
+                before = kept(o)
+                self.ask(f"/api/challenges/{o}")
+                self.assertNotEqual(kept(o), before, "looking at them wrote something: what this test is for")
+                if ticked:   # (a real change is still one)
+                    self.store.update_challenge(o, "bb", lambda cur, ended: dict(cur, packs=7))
+                [j] = self.ask("/api/hoods")["moved"]["joined"]
+                self.assertTrue(self.ask("/api/movedsaves", {"action": "undo", "id": j["id"]}).get("ok"))
+                self.assertEqual((sorted(kept(o)), sorted(kept(n))), (["aa"], ["aa", "bb"] if ticked else ["bb"]))
+                self.assertEqual("her first note" in self.notes(new, "N011"), ticked)
+
     def test_a_join_costs_no_backups(self):
         """602: the new place's save had its backup, yet each neighbourhood got another, and three of the old place's went to the Recycle Bin."""
         new = self.played_since()

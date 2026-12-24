@@ -16,6 +16,8 @@ Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner deci
 - Adding a side photo to a Sim you've saved keeps their hairstyle and clothes. Before, both went back to the game's choice.
 - Their face too is ticked to begin with in Scene, as in music videos. Keep feet on the floor and copying the camera are remembered.
 - Downloads check: Set aside names any photo Sim wearing a file's hair or clothes. It was meant to before, but never did.
+- After joining two game folders, Undo puts each one's notes, goals and challenges back exactly, with a challenge running too.
+- On a smaller screen, a column's ⋯ shows again when you point at its heading, and clicking the end of the heading sorts.
 
 ## A photo Sim's chosen bottom in the game (O2, 24 Dec 2026)
 
