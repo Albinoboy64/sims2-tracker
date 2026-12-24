@@ -8,11 +8,16 @@ A round is finished once every household in the rotation has been played or skip
 nothing about last month, so two things are kept:
 - when each household was first seen on a lot (`arrivals`, from the map's states over time);
 - a mark for each finished round (the tracker's own record, Store.rotation's "round_marks"):
-  {"at": when the session that finished it began, "fams": the households it needed}.
+  {"at": when the session that finished it began, "fams": the households it needed, "left": those it stopped needing
+  because they were left out or moved out, if that's what finished it}.
 Rounds up to the newest mark are read from the marks alone; the rule above is applied only after it. The newest mark
-stands only while nothing has been played since: undoing a skip, or a play taken back, opens that round again."""
+stands only while nothing has been played since: undoing a skip, or a play taken back, opens that round again, and so
+does a household coming back whose leaving had finished it (407: Leave out, then Undo). For that, whom the unfinished
+round needs is kept too ("open": {"at", "fams"})."""
 
 MOST = 1000   # marks kept
+SAME_SAVE = 15   # seconds: the game writes a lot, then the neighbourhood, so someone first seen that soon after a turn
+                 # was there before it ended (408)
 
 
 def arrivals(states):
@@ -35,14 +40,20 @@ def clean(marks):
     return sorted(ok, key=lambda m: m["at"])
 
 
-def split(sessions, active, breaks, skipped, came, marks):
+def _open(got):
+    ok = isinstance(got, dict) and isinstance(got.get("at"), (int, float)) and isinstance(got.get("fams"), list)
+    return got if ok else {"at": None, "fams": []}
+
+
+def split(sessions, active, breaks, skipped, came, marks, opened=None):
     """Puts each session in its round. sessions: oldest first, each {"fam", "start", "first", "end"}; active: the
     households in the rotation now; breaks: when the player started a new round by hand; skipped(t0, t1): the households
-    sitting out between two times; came: arrivals(); marks: clean().
-    Returns (rounds, marks to keep, is the last one finished, households that join at the next round). A round is
+    sitting out between two times; came: arrivals(); marks: clean(); opened: what the last call returned for it.
+    Returns (rounds, marks to keep, is the last one finished, households that join at the next round, whom the round
+    needs while it isn't finished: {"at", "fams"} or None). A round is
     {"n", "start", "fams": {household: [its sessions]}}; each session gets "round"."""
     def here(t):
-        return {f for f in active if came.get(f, t) <= t}
+        return {f for f in active if came.get(f, t) <= t + SAME_SAVE}
 
     def over(cur, need, t):
         return bool(need) and need <= set(cur["fams"]) | skipped(cur["start"], t)
@@ -69,15 +80,22 @@ def split(sessions, active, breaks, skipped, came, marks):
         rounds.append({"n": len(rounds) + 1, "start": breaks[-1], "fams": {}})
     cur = rounds[-1] if rounds else {"n": 1, "start": None, "fams": {}}
     if not cur["fams"]:   # nothing played in it: finished only if everyone sits it out
-        return rounds, _kept(keep, prev), over(cur, set(active), None), set()
+        return rounds, _kept(keep, prev), over(cur, set(active), None), set(), None
     # the round now: the mark it has, if what it needed still holds, or finished just now
-    own = [m for m in keep if m["at"] >= began]
+    own = [m for m in keep if m["at"] >= began and not set(_ids(m.get("left"))) & set(active)]
+    opened = _open(opened)
+    needed = set(_ids(opened["fams"])) if opened["at"] == prev["first"] else set()
     keep = [m for m in keep if m["at"] < began]
     need = next((n for n in [set(m["fams"]) & set(active) for m in own] + [here(prev["end"])] if over(cur, n, None)), None)
     if need is None:
-        return rounds, _kept(keep, prev), False, set()
-    keep.append({"at": prev["first"], "fams": sorted(need)})
-    return rounds, _kept(keep, prev), True, set(active) - need - set(cur["fams"]) - skipped(cur["start"], None)
+        return rounds, _kept(keep, prev), False, set(), {"at": prev["first"], "fams": sorted(needed | here(prev["end"]))}
+    left = {f for m in own for f in _ids(m.get("left"))} | needed - need - set(active)
+    keep.append({"at": prev["first"], "fams": sorted(need), **({"left": sorted(left)} if left else {})})
+    return rounds, _kept(keep, prev), True, set(active) - need - set(cur["fams"]) - skipped(cur["start"], None), None
+
+
+def _ids(got):
+    return [f for f in got if isinstance(f, int)] if isinstance(got, list) else []
 
 
 def _kept(marks, last):

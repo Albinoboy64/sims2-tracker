@@ -1078,9 +1078,9 @@ each version and backup is kept.
   The backup settings (automatic backups, how many to keep, a second copy on
   another drive or OneDrive) are on the Automatic backups tab.
 
-  A new copy backs up only the neighbourhood you played last by itself. It says
-  how many others have no backup yet and how big they are, with a button to back
-  them all up; without it, each is backed up after you next play it.
+  A neighbourhood with no backup yet gets one straight away, once the game is
+  closed. A new copy backs up every neighbourhood this way, the one you played
+  last first, and says how many there are and how much space they take.
 - Swapping, restoring and storing only work while The Sims 2 is closed.
 - A neighbourhood that's only stored in the tracker (for example right after a
   Fresh Maxis start) shows as a dashed **only stored** button next to the

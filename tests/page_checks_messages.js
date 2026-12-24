@@ -128,21 +128,25 @@ window.messageChecks = async ({check, ok, eq, until, q, closeAll}) => {
     ok(!openKept() && !panel, "with nothing open, nothing opens");
     await closeAll();
   });
-  await check("114, 116: the first backups are offered with their size, and OneDrive is mentioned once", async () => {
+  await check("114, 116: the first backups are said with their size, and OneDrive is mentioned once", async () => {
     const was = FIRST, realFetch = window.fetch, sent = [], hid = store.get("syncHidden", false);
     // (only what's pressed is answered here: the page's own background reading still gets the real answers)
     window.fetch = async (u, o) => { if (!String(u).includes("/api/backup-settings")) return realFetch(u, o); sent.push(JSON.parse(o.body)); return new Response(JSON.stringify({ok: true}), {status: 200}); };
     try {
       store.set("syncHidden", false);
-      showFirst({backup: {count: 9, bytes: 5.9e9, later: false}, synced: "OneDrive"});
-      ok(/9 neighbourhoods haven't been backed up yet \(about 5.9 GB\)/.test(q("#firstBackup").textContent), q("#firstBackup").textContent);
+      const b = {count: 9, done: 3, failed: 0, bytes: 5.9e9, wait: false}, says = (more, re) => { showFirst({backup: {...b, ...more}, synced: "OneDrive"}); ok(re.test(q("#firstBackup").textContent), q("#firstBackup").textContent); };
+      says({wait: true, done: 0}, /9 neighbourhoods have no backup yet\. They're backed up once you close the game, and take up to 5.9 GB/);
+      says({}, /Backing up all 9 neighbourhoods for the first time: 3 done\. They take up to 5.9 GB/);
+      ok(firstBackupsGoing() && !q("#firstBackup button"), "nothing to press while they're being made");
+      says({done: 7, failed: 2}, /7 of 9 neighbourhoods are backed up\. 2 couldn't/);
+      says({done: 9, bytes: 2.1e9}, /All 9 neighbourhoods are backed up\. The backups take 2.1 GB/);
+      ok(!firstBackupsGoing(), "still going");
       ok(/inside OneDrive/.test(q("#firstSync").textContent), "OneDrive");
       q("#firstSync [data-first=sync]").click();
       ok(q("#firstSync").hidden, "OK didn't put it away");
-      q("#firstBackup [data-first=later]").click();
-      await until(() => q("#firstBackup").hidden, "Not now");
-      ok(/Back them up now/.test(firstBackupRow()), "the offer on the Automatic backups tab");
-      eq(sent.filter(x => x.first).map(x => x.first), ["later"]);
+      q("#firstBackup [data-first=ok]").click();
+      await until(() => q("#firstBackup").hidden, "OK");
+      eq(sent.filter(x => x.first).map(x => x.first), ["ok"]);
     } finally { window.fetch = realFetch; store.set("syncHidden", hid); FIRST = was; showFirst({backup: null, synced: null}); await closeAll(); }
   });
 };

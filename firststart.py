@@ -22,61 +22,54 @@ def reading_text(folder, path, known, n, total):
 
 # ---------- the first backups (114) ----------
 def due(watcher):
-    """[(key, path, stamp)] to back up now. A neighbourhood saved since its last backup always is. One that has never
-    had a backup is only once it has been saved while the tracker watched, except the most recently played one on a
-    new copy; the rest wait (watcher.first_waiting) and are offered with their size, since copying every
-    neighbourhood found took gigabytes nobody had been told about."""
+    """[(key, path, stamp)] to back up now, the one saved last first: every neighbourhood saved since its last backup, and
+    every one that has none, however it came to be without (the owner's rule, 24 Dec 2026: all of them straight away)."""
     store, rows = watcher.store, []
+    _first_backups(watcher)   # (noted before they're made, so the page can say how many there were)
     for key, _, path in watcher._hood_dirs():
         stamp = store.stamp(key)
-        if stamp is not None:
-            rows.append((key, path, stamp, store.setting("backup_stamp:" + key)))
-    fresh = all(done is None for *_, done in rows)
-    newest = max(rows, key=lambda r: r[2])[0] if rows else None
-    now, waiting = [], []
-    for key, path, stamp, done in rows:
-        if done == stamp:
-            continue
-        if done is None and not savebackup.list_backups(watcher.data_dir, key):
-            seen = store.setting("backup_seen:" + key)
-            if seen is None:
-                store.set_setting("backup_seen:" + key, stamp)
-                seen = stamp
-            if seen == stamp and not store.setting("backup_ok:" + key) and not (fresh and key == newest):
-                waiting.append((key, path, stamp))
-                continue
-        now.append((key, path, stamp))
-    watcher.first_waiting = [_sized(watcher, *w) for w in waiting]
-    return now
+        if stamp is not None and store.setting("backup_stamp:" + key) != stamp:
+            rows.append((key, path, stamp))
+    return sorted(rows, key=lambda r: -r[2])
 
 
-def _sized(watcher, key, path, stamp):
+def _first_backups(watcher):
+    """What the page says while several neighbourhoods get their first backup, and once they have it, until the player
+    presses OK: how many, how many are done, and the space they take (before: their folders, the most it can be)."""
     from hoodversions import folder_size
-    had = next((w for w in watcher.first_waiting if w["id"] == key and w["stamp"] == stamp), None)
-    return had or {"id": key, "stamp": stamp, "size": folder_size(path)[0]}
+    store, first = watcher.store, watcher.first_backups
+    if not store.setting("backup_auto", True):
+        first.clear()
+        return None
+    failed = 0
+    for key, _, path in watcher._hood_dirs():
+        stamp = store.stamp(key)
+        if stamp is None:
+            continue
+        made = store.setting("backup_stamp:" + key) is not None
+        if key not in first and not made and not savebackup.list_backups(watcher.data_dir, key):
+            first[key] = {"size": folder_size(path)[0], "done": False}
+        if key in first:
+            if made and not first[key]["done"]:
+                first[key] = {"size": sum(b["size"] for b in savebackup.list_backups(watcher.data_dir, key)), "done": True}
+            failed += not first[key]["done"] and watcher._auto_failed.get(key, (None,))[0] == stamp
+    if len(first) < 2:   # one new neighbourhood is backed up within a minute: nothing to say
+        return None
+    done = sum(f["done"] for f in first.values())
+    return {"count": len(first), "done": done, "failed": failed, "bytes": sum(f["size"] for f in first.values()),
+            "wait": bool(watcher.game_running) and done < len(first)}
 
 
 def state(watcher):
     """What the page's first-start notices need, sent with the list of neighbourhoods."""
-    store, waiting = watcher.store, watcher.first_waiting
-    later = set(store.setting("backup_later", []) or [])
-    return {"backup": {"count": len(waiting), "bytes": sum(w["size"] for w in waiting),
-                       "later": all(w["id"] in later for w in waiting)}
-            if waiting and store.setting("backup_auto", True) else None,
-            "synced": synced_folder(watcher.data_dir)}
+    return {"backup": _first_backups(watcher), "synced": synced_folder(watcher.data_dir)}
 
 
-def answer(watcher, what):
-    """The player's answer to the offer: back up the waiting ones ("all"), or leave them until they're played ("later")."""
-    waiting = [w["id"] for w in watcher.first_waiting]
-    if what == "all":
-        for key in waiting:
-            watcher.store.set_setting("backup_ok:" + key, True)
-        watcher.first_waiting = []
-        watcher._last_save_backup = 0   # at the next look, not a minute later
-    else:
-        watcher.store.set_setting("backup_later", sorted(set(watcher.store.setting("backup_later", []) or []) | set(waiting)))
-    return {"ok": True, "game": bool(watcher.game_running)}
+def seen(watcher):
+    """OK pressed on the notice: the finished ones aren't mentioned again."""
+    for key in [k for k, f in watcher.first_backups.items() if f["done"]]:
+        del watcher.first_backups[key]
+    return {"ok": True}
 
 
 # ---------- the tracker's own folder (116) ----------

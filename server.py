@@ -483,7 +483,7 @@ class Watcher(threading.Thread):
         self._auto_lock = threading.Lock()
         self.compare_lock = threading.Lock()   # one backup check at a time (they share a folder)
         self.moved = movedsaves.MovedSaves(self)   # (101) game folders that have moved
-        self.first_waiting = []    # (114) neighbourhoods waiting for a first backup: {id, stamp, size} (firststart.py)
+        self.first_backups = {}    # (114) neighbourhoods getting their first backup: key -> {size, done} (firststart.py)
         self._auto_failed = {}     # hood key -> (save stamp, when) of the last failed automatic backup
         self.started = time.time()
         self._update_checked_this_run = False   # one update check at every start, so the page can tell the player
@@ -5762,8 +5762,8 @@ class Handler(BaseHTTPRequestHandler):
 
             # ----- per-neighborhood actions -----
             if path == "/api/backup-settings":
-                if body.get("first") in ("all", "later"):   # (114) the neighbourhoods waiting for a first backup
-                    return self._send(200, firststart.answer(self.watcher, body["first"]))
+                if body.get("first") == "ok":   # (114) the notice about the first backups was read
+                    return self._send(200, firststart.seen(self.watcher))
                 k = body.get("keep", "auto")   # "auto" (the newest 3 and one a week for a month, 7.56) or how many
                 if k != "auto" and not (isinstance(k, int) and not isinstance(k, bool) and 1 <= k <= 20):
                     return self._send(400, {"error": "bad request"})   # (checked before anything is saved)

@@ -1121,9 +1121,11 @@ How the save files are read, how the app is built and what was checked in the ga
   finished it began, and the households it needed), before and after each save is read and whenever the rotation is worked out. Up
   to the newest mark the rounds come from the marks; after it a round needs the households in the rotation that were
   on a lot (the map's states) by the end of the turn before. The newest mark goes if a skip is undone or a play taken back
-  before anyone else is played.
-- First start (`firststart.py`, `page/firststart.js`): neighbourhoods are read newest save first. One that has never had a backup waits
-  (`watcher.first_waiting`) until it's saved again or the player says yes; on a new copy the newest doesn't wait. `discovery.whole_game`
+  before anyone else is played, or if a household whose leaving finished the round comes back (`<which>_open`: whom the unfinished
+  round needed; the mark's `left`). A move-in seen up to 15 seconds after a turn's lot was saved counts as before it: one save writes both.
+- First start (`firststart.py`, `page/firststart.js`): neighbourhoods are read newest save first. One without a backup is backed up at
+  the next look (`firststart.due`; the owner's rule, 24 Dec 2026, after 8.56 made them wait), and tried again after half an hour if that fails;
+  `watcher.first_backups` is only for the notice. `discovery.whole_game`
   turns a pack's folder into its game's; a game running from an unknown place is added (`game_folders_learnt`).
 - Error messages go through `couldnt(what, e, next)` (`page/basics.js`), Studio's too: `next` replaces "Try again." where that
   can't help, and an answer with `"final": true` gets no ending added. The server's half is `friendly` and `win_reason`.
@@ -1141,9 +1143,10 @@ name is compared.
   new ones, and `hood_stamp` can be a folder's time (two of six on the Legacy copy), so the newest package time is kept
   too (`hood:<key>:package_time`). An untouched premade neighbourhood has the game's own times and says nothing alone.
 - **Asked:** anything less, once the new entry has been read and the names agree. Two entries that were both there for
-  more than a day are two games and never asked about. A No is kept (`moved_saves`), and Settings can join them later.
+  more than a day are never joined unasked, and only asked about when their saves are the same. A No is kept (`moved_saves`), and Settings can join them later.
 - **Joining** keeps the old entry's number and gives it the new path. What was typed and played in the new entry is
-  added. Backups and the put-aside record follow.
+  added, its Timeline too: the next reading then leaves out what those lines already say (`hood:<key>:joined`, once). Written notes from
+  both are kept; a rating, heir or rotation number given in both is the newer place's. Backups and the put-aside record follow.
 - **Undo** for 14 days, for the last move only: the old data is kept whole under `was~<id>~<folder>` and the new entry's
   under `moved~<id>~<folder>`. Anything played or typed since goes with the new entry. Refused if versions or put-aside
   files have changed since.

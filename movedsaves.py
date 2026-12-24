@@ -220,6 +220,7 @@ class MovedSaves:
         """[(game folder, sure)] that may be where `old` is now, the best first."""
         had = self._hoods(old["id"])
         last = max([kept["seen"].get(str(old["id"]), 0)] + [h["ingested_at"] or 0 for h in had.values()])
+        beside = lambda new: (new["found"] or 0) < last - SIDE_BY_SIDE   # noqa: E731   (both were there for a while)
         out = []
         for new in there:
             found, mine = _hoods_in(new["path"]), self._hoods(new["id"])
@@ -230,10 +231,10 @@ class MovedSaves:
             told = [f for f in same if self._tells(old["id"], f, found[f.upper()])]
             if told and len(same) == len(had):
                 bare = not self._any(OWNER_TABLES, new["id"]) and not self._made(new["id"])
-                out.append((new, bare and _drive_there(old["path"])))
+                out.append((new, bare and _drive_there(old["path"]) and not beside(new)))   # (405) two copies kept side by side: asked
                 continue
-            if (new["found"] or 0) < last - SIDE_BY_SIDE and not told:
-                continue   # both were there for a while: two games, not a move
+            if beside(new) and not told:
+                continue   # two games, not a move
             names = {f.upper(): h["name"] for f, h in mine.items()}
             if all(f.upper() in names for f in both) and not any(names[f.upper()] == had[f]["name"] for f in both):
                 continue   # other neighbourhoods that only share a folder name
@@ -274,6 +275,15 @@ class MovedSaves:
             c.execute(f"INSERT OR {how} INTO {t} ({', '.join(cols)}) SELECT {', '.join('?' if n == 'hood' else n for n in cols)} "
                       f"FROM {t} WHERE hood=?" + (" AND stamp>?" if since is not None else ""), (dst, src) + ((since,) if since is not None else ()))
 
+    def _add_timeline(self, c, src, dst, since):
+        """(404) The new place's Timeline since the save the old one stopped at. The next reading compares that same old
+        save with today's, so it's told (`joined`) to leave out what these lines already say."""
+        cols = [r["name"] for r in c.execute("PRAGMA table_info(changes)") if r["name"] not in ("id", "hood")]
+        n = c.execute(f"INSERT INTO changes (hood, {', '.join(cols)}) SELECT ?, {', '.join(cols)} FROM changes WHERE hood=? AND stamp>? "
+                      "AND source NOT IN ('past', 'template', 'copy') ORDER BY id", (dst, src, since)).rowcount
+        if n > 0:
+            c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (f"hood:{dst}:joined", json.dumps(since)))
+
     def _copy(self, c, src, dst):
         self._drop(c, dst)
         self._add(c, src, dst)
@@ -302,10 +312,12 @@ class MovedSaves:
                 parked, key = f"moved~{rec['id']}~{f}", f"{o}~{names.get(f.upper(), f)}"
                 self._move(c, f"{n}~{f}", parked)
                 if f.upper() in names:   # what was typed and played in the new place since joins what was there
-                    self._add(c, parked, key, ("notes", "goals"))
-                    self._add(c, parked, key, ("journal", "challenges", "pictures"), "IGNORE")
-                    self._add(c, parked, key, SINCE_TABLES, "IGNORE", since=had[names[f.upper()]]["stamp"] or 0)
-                elif not by_itself:
+                    since = had[names[f.upper()]]["stamp"] or 0
+                    self._add(c, parked, key, ("notes", "goals"))   # (ratings, heirs and rotation numbers: the newer one; written notes are the journal's, all kept)
+                    self._add(c, parked, key, ("journal", "challenges", "pictures", "face_stages"), "IGNORE")
+                    self._add(c, parked, key, SINCE_TABLES, "IGNORE", since=since)
+                    self._add_timeline(c, parked, key, since)
+                else:
                     self._copy(c, parked, key)
             for k in ("bridge_notes", "events_seen"):   # notes typed in the game are taken once
                 c.execute("UPDATE OR REPLACE settings SET key=? WHERE key=?", (f"{k}:{o}", f"{k}:{n}"))

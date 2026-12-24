@@ -467,7 +467,7 @@ async function pollHoods() {   // pick up neighbourhoods and game folders that a
     const got = await api("/api/changes").catch(() => null), ch = got?.changes || null;
     if (!studioWin || !mainOpen()) preplayShow(got?.preplay);
     const seen = ch ? ch.save + "/" + ch.game_folder : null;
-    if (seen !== null && seen === hoodsSeen && hoods.length && Date.now() - hoodsAt < 60e3) return;
+    if (seen !== null && seen === hoodsSeen && hoods.length && Date.now() - hoodsAt < 60e3 && !firstBackupsGoing()) return;
     const res = await api("/api/hoods");
     hoodsSeen = seen; hoodsAt = Date.now();
     showSpace(res.space); showMoved(res.moved); showFirst(res.first); packsInstalled = res.packs || packsInstalled;

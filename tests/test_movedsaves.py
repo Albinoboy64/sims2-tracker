@@ -255,6 +255,74 @@ class Unsure(MovedBase):
         self.assertEqual((self.backups(self.old, "N011"), self.backups(new, "N011")), (["first.zip"], ["later.zip"]))
         self.assertEqual(self.paths(), {self.old: self.a, new: self.b})
 
+    def changes(self, inst, folder, *fields):
+        with self.store.lock:
+            return [(r["subject"], r["field"], r["old"], r["new"]) for r in self.store.conn.execute(
+                "SELECT * FROM changes WHERE hood=? ORDER BY stamp, id", (f"{inst}~{folder}",)) if r["field"] in fields]
+
+    def test_the_new_places_timeline_comes_along_once(self):
+        """404: moved before the tracker followed moves, and played on for weeks as a new entry."""
+        self.save(self.a, "N011", [0x1001, 0x1002, 0x1003, 0x1004], time.time() - 7000)
+        self.w.scan_once()
+        self.move()
+        with mock.patch.object(movedsaves.MovedSaves, "look"):
+            new = self.found(self.b)
+            for k, sims in enumerate(([0x1001, 0x1002, 0x1003], [0x1001, 0x1002])):
+                self.save(self.b, "N011", sims, time.time() - 600 + 200 * k)
+                self.w.scan_once()
+        was = self.changes(new, "N011", "gone")
+        self.assertEqual(len(was), 2)
+        self.store.set_note(f"{new}~N011", "00001001", "looks", "pretty")
+        self.w.moved._sig = None
+        self.w.scan_once()
+        self.assertTrue(self.ask("/api/movedsaves", {"action": "yes", "old": self.old, "new": new}).get("ok"))
+        self.w.scan_once()
+        self.assertEqual(self.changes(self.old, "N011", "gone"), was, "there, and not again from reading the save after the join")
+        self.assertEqual(len(self.changes(self.old, "N011", "looks")), 1)
+        self.save(self.b, "N011", [0x1001], time.time() - 20)
+        self.w.scan_once()
+        self.assertEqual(len(self.changes(self.old, "N011", "gone")), 3, "and the next save is read as ever")
+
+    def test_a_neighbourhood_only_the_new_place_has_keeps_its_timeline(self):
+        """404: when it joined by itself, it was read afresh and its Timeline went."""
+        self.move()
+        self.save(self.b, "N013", [0x4001, 0x4002], time.time() - 700)
+        with mock.patch.object(movedsaves.MovedSaves, "look"):
+            new = self.found(self.b)
+            self.save(self.b, "N013", [0x4001], time.time() - 300)
+            self.w.scan_once()
+        was = self.changes(new, "N013", "gone")
+        self.assertEqual(len(was), 1)
+        self.w.moved._sig = None
+        self.w.scan_once()
+        self.assertEqual(self.paths(), {self.old: self.b})
+        self.w.scan_once()
+        self.assertEqual(self.changes(self.old, "N013", "gone"), was)
+
+    def test_written_notes_from_both_places_are_kept(self):
+        """406: and a rating given in both is the newer one."""
+        new = self.played_since()
+        self.store.add_note(f"{self.old}~N011", "00001001", "wants to be a chef")
+        self.store.add_note(f"{new}~N011", "00001001", "wants to be a mayor")
+        self.store.set_note(f"{self.old}~N011", "00001001", "looks", "ugly")
+        self.store.set_note(f"{new}~N011", "00001001", "looks", "pretty")
+        self.assertTrue(self.ask("/api/movedsaves", {"action": "yes", "old": self.old, "new": new}).get("ok"))
+        key = f"{self.old}~N011"
+        self.assertEqual(sorted(n["text"] for n in self.store.journal(key)["00001001"]), ["wants to be a chef", "wants to be a mayor"])
+        self.assertEqual(self.store.notes(key)["00001001"]["looks"], "pretty")
+
+    def test_two_copies_side_by_side_are_a_question_when_one_goes(self):
+        """405: the same saves in two game folders for months, nothing typed in the second."""
+        shutil.copytree(self.a, self.b, copy_function=shutil.copy2)
+        new = self.found(self.b)
+        with self.store.lock, self.store.conn as c:
+            c.execute("UPDATE instances SET found=? WHERE id=?", (time.time() - 90 * 86400, new))
+        shutil.rmtree(self.a)
+        self.w.moved._sig = None
+        self.w.scan_once()
+        self.assertEqual(self.paths(), {self.old: self.a, new: self.b}, "joined by itself")
+        self.assertEqual(self.ask("/api/hoods")["moved"]["ask"]["new"], new)
+
     def test_no_is_remembered_and_can_be_changed_in_settings(self):
         new = self.played_since()
         self.assertTrue(self.ask("/api/movedsaves", {"action": "no", "old": self.old, "new": new})["ok"])

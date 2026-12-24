@@ -261,6 +261,49 @@ class RoundNumber(Figures):
         self.store.set_hood_pref(self.home, "rotation_out", None)
         self.assertEqual(self.round()[0], 4, "and back")
 
+    def test_leaving_someone_out_by_mistake_doesnt_end_the_round(self):
+        """407: Leave out, then Undo; and a trip through the Family Bin."""
+        self.save(1, 2, 3)
+        self.play(1, 2)
+        self.assertEqual(self.round(), (1, False, []))
+        self.store.set_hood_pref(self.home, "rotation_out", [3])
+        self.assertEqual(self.round(), (1, True, []))
+        self.store.set_hood_pref(self.home, "rotation_out", None)
+        self.assertEqual(self.round(), (1, False, []), "Undo")
+        self.save(1, 2, bin=(3,))
+        self.assertEqual(self.round(), (1, True, []))
+        self.save(1, 2, 3)
+        self.assertEqual(self.round(), (1, False, []), "back from the Family Bin")
+        self.play(3)
+        self.assertEqual(self.round(), (1, True, []))
+
+    def test_two_left_out_and_one_put_back(self):
+        """407: and one left out long before doesn't open a finished round."""
+        self.save(1, 2, 3, 4, 5)
+        self.store.set_hood_pref(self.home, "rotation_out", [5])
+        self.play(1, 2)
+        self.assertEqual(self.round(), (1, False, []))
+        self.store.set_hood_pref(self.home, "rotation_out", [5, 3])
+        self.assertEqual(self.round(), (1, False, []))
+        self.store.set_hood_pref(self.home, "rotation_out", [5, 3, 4])
+        self.assertEqual(self.round(), (1, True, []))
+        self.store.set_hood_pref(self.home, "rotation_out", [3, 4])
+        self.assertEqual(self.round(), (1, True, [5]), "left out before the round's last turn")
+        self.store.set_hood_pref(self.home, "rotation_out", [5, 4])
+        self.assertEqual(self.round(), (1, False, []))
+
+    def test_moving_in_is_first_seen_in_the_save_that_ends_the_round(self):
+        """408: the game writes the lot a moment before the neighbourhood, so the move-in looked later than the turn."""
+        self.save(1, 2)
+        self.play(1)
+        self.day += 1
+        t = T0 + self.day * 10_000
+        self.add_play(self.home, 2, t - 2)
+        self.ingest(t, [dict(self.fam(k, f"F{k}", f"0000a00{k}"), lot=k) for k in (1, 2, 3)], [self.people[k] for k in (1, 2, 3)],
+                    lots=[{"id": k, "name": f"Lot {k}", "type": 0} for k in range(1, 8)])
+        self.store.note_rounds(self.home)
+        self.assertEqual(self.round(), (1, False, []))
+
     def test_undoing_a_skip_opens_the_round_again(self):
         self.save(1, 2, 3)
         self.play(1, 2)

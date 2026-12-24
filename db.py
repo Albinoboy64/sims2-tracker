@@ -1014,6 +1014,13 @@ class Store:
             if restored:   # older than what was stored: no changes, plays or off-screen marks from this reading
                 log = []
                 c.execute("DELETE FROM settings WHERE key=?", (f"hood:{hood}:restored",))
+            r = c.execute("SELECT value FROM settings WHERE key=?", (f"hood:{hood}:joined",)).fetchone()
+            if r:   # (404) saves joined since: their Timeline already tells part of what this reading finds (movedsaves.py)
+                told = [tuple(x) for x in c.execute("SELECT subject, field, old, new FROM changes WHERE hood=? AND stamp>? AND source='save'", (hood, json.loads(r["value"])))]
+                now = {(s, f, b) for s, f, a, b in told if a and b and f != "memory"}   # a value that changed in steps: told already if it ended here
+                log = [x for x in log if (x[0], x[1], _fmt(x[2]), _fmt(x[3])) not in told
+                       and not (_fmt(x[2]) and (x[0], x[1], _fmt(x[3])) in now)]
+                c.execute("DELETE FROM settings WHERE key=?", (f"hood:{hood}:joined",))
             # A household whose Sims were out with a community-time mod in this save or the one before was being
             # played, though its own lot wasn't saved: their ageing or a baby while out isn't someone else's doing.
             away_fams = {f["id"] for f in data["families"] if away & set(f["members"])}
@@ -2353,11 +2360,13 @@ class Store:
         # rounds (rounds.py: a finished one stays finished)
         kept_marks, which = prefs.get("round_marks") if isinstance(prefs.get("round_marks"), dict) else {}, "away" if only is not None else "main"
         marks = roundsplit.clean(kept_marks.get(which))
-        rounds, now_marks, complete, joining = roundsplit.split(every if only is None and not skip else sessions, active, breaks, skipped_between, self._arrivals(hood), marks)
+        opened = kept_marks.get(which + "_open")
+        rounds, now_marks, complete, joining, now_open = roundsplit.split(every if only is None and not skip else sessions, active, breaks, skipped_between,
+                                                                          self._arrivals(hood), marks, opened)
         for rnd in rounds:   # (the turns of a household that's gone count for the round they were in, and nothing else)
             rnd["fams"] = {f: x for f, x in rnd["fams"].items() if f in fams}
-        if now_marks != marks:
-            self.set_setting(f"hood:{hood}:round_marks", {**kept_marks, which: now_marks})
+        if now_marks != marks or now_open != opened:
+            self.set_setting(f"hood:{hood}:round_marks", {**kept_marks, which: now_marks, which + "_open": now_open})
         cur = rounds[-1] if rounds else {"n": 1, "start": None, "fams": {}}
         # Your own numbering: the round under way when you gave its number (the first round, if none had started)
         shift, rs = 0, prefs.get("round_set") if numbered else None

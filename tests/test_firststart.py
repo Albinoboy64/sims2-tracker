@@ -11,14 +11,17 @@ from unittest import mock
 from helpers import TempCase
 
 import discovery
+import savebackup
 import server
 
 
-def touch(*parts, data=b"MZ"):
+def touch(*parts, data=b"MZ", ago=0):
     p = os.path.join(*parts)
     os.makedirs(os.path.dirname(p), exist_ok=True)
     with open(p, "wb") as f:
         f.write(data)
+    if ago:
+        os.utime(p, (time.time() - ago,) * 2)
 
 
 class Hoods(TempCase):
@@ -66,31 +69,88 @@ class Hoods(TempCase):
         self.assertEqual(self.read[0], "N001")
         self.assertEqual(self.said[0], "Reading Name of N001 (1 of 3)…")
 
-    def test_a_first_start_backs_up_only_the_one_played_last_and_offers_the_rest(self):
-        """114."""
+    def backing(self, fail=()):
+        """Backups that are only noted: (the neighbourhoods in order, those in `fail` don't work)."""
         made = []
 
         def backup(key, path=None, auto=False):
-            made.append(key.split("~")[1])
+            made.append(key)
+            if key.split("~")[1] in fail:
+                return False, "no room"
             self.store.set_setting("backup_stamp:" + key, self.stamps[key])
+            touch(savebackup.folder_for(self.data, key), "2026-12-24 10-00-00.zip", data=b"z" * 400)
             return True, "ok"
         self.w.backup_hood = backup
+        return made
+
+    def names(self, made):
+        return [k.split("~")[1] for k in made]
+
+    def test_a_first_start_backs_up_every_neighbourhood_and_says_so(self):
+        """114, 401 to 403: the one played last first, with the number and the space on the page."""
+        made = self.backing()
+        self.assertIsNone(self.get("/api/hoods")[1]["first"]["backup"], "nothing read yet")
+        self.w.scan_once()
+        said = self.get("/api/hoods")[1]["first"]["backup"]   # in the first 30 seconds too, before any backup
+        self.assertEqual((said["count"], said["done"], said["bytes"], said["wait"]), (3, 0, 3000, False))
+        self.w.game_running = True
+        self.assertTrue(self.get("/api/hoods")[1]["first"]["backup"]["wait"], "they start once the game is closed")
+        self.w.game_running = False
+        self.w._auto_backup()
+        self.assertEqual((self.names(made)[0], sorted(self.names(made))), ("N001", ["E001", "N001", "N002"]))
+        said = self.get("/api/hoods")[1]["first"]["backup"]
+        self.assertEqual((said["count"], said["done"], said["bytes"]), (3, 3, 1200), "what the backups really take")
+        self.assertEqual(self.get("/api/backup-settings", {"first": "ok"})[0], 200)
+        self.assertIsNone(self.get("/api/hoods")[1]["first"]["backup"])
+
+    def test_nothing_is_said_with_automatic_backups_off(self):
+        self.w.scan_once()
+        self.store.set_setting("backup_auto", False)
+        self.assertIsNone(self.get("/api/hoods")[1]["first"]["backup"])
+
+    def test_a_neighbourhood_with_no_backup_never_waits_to_be_played(self):
+        """401: on a tracker that already has backups, whichever way it came to have none."""
+        made = self.backing()
         self.w.scan_once()
         self.w._auto_backup()
-        self.assertEqual(made, ["N001"])
+        with self.subTest("a neighbourhood newly made in the game"):
+            touch(self.hoods_dir, "N003", "N003_Neighborhood.package", data=b"x" * 1000, ago=60)
+            self.w.scan_once()
+            made.clear()
+            self.w._auto_backup()
+            self.assertEqual(self.names(made), ["N003"])
+        with self.subTest("a second game folder"):
+            other = os.path.join(self.tmp, "second", "The Sims 2")
+            touch(other, "Neighborhoods", "G001", "G001_Neighborhood.package", data=b"x" * 1000, ago=60)
+            inst, _ = self.store.add_instance(other)
+            self.w.scan_once()
+            made.clear()
+            self.w._auto_backup()
+            self.assertEqual(made, [f"{inst}~G001"])
+        with self.subTest("a version never backed up, put in the game by Switch to or Fresh Maxis start"):
+            key = f"{self.inst}~E001"   # the switch brings the version's own settings and backups folder: none
+            self.store.set_setting("backup_stamp:" + key, None)
+            shutil.rmtree(savebackup.folder_for(self.data, key), ignore_errors=True)
+            self.w._auto_backup()   # 8.56 noted its save time here and waited for another
+            made.clear()
+            self.store.set_setting("backup_stamp:" + key, None)
+            shutil.rmtree(savebackup.folder_for(self.data, key), ignore_errors=True)
+            self.w._auto_backup()
+            self.assertEqual(made, [key])
+
+    def test_a_first_backup_that_failed_is_tried_again_in_half_an_hour(self):
+        """401: and the page doesn't say it's still being made."""
+        made = self.backing(fail=("N001", "N002"))
+        self.w.scan_once()
         self.w._auto_backup()
-        self.assertEqual(made, ["N001"], "the rest wait")
-        offer = self.get("/api/hoods")[1]["first"]["backup"]
-        self.assertEqual((offer["count"], offer["bytes"], offer["later"]), (2, 2000, False))
-        self.assertEqual(self.get("/api/backup-settings", {"first": "later"})[0], 200)
-        self.assertTrue(self.get("/api/hoods")[1]["first"]["backup"]["later"])
-        self.stamps[f"{self.inst}~E001"] += 60   # played since: backed up without being asked, as ever
         self.w._auto_backup()
-        self.assertEqual(made, ["N001", "E001"])
-        self.assertEqual(self.get("/api/backup-settings", {"first": "all"})[0], 200)
-        self.w._auto_backup()
-        self.assertEqual(made, ["N001", "E001", "N002"])
-        self.assertIsNone(self.get("/api/hoods")[1]["first"]["backup"])
+        self.assertEqual(sorted(self.names(made)), ["E001", "N001", "N002"], "not again at once")
+        said = self.get("/api/hoods")[1]["first"]["backup"]
+        self.assertEqual((said["count"], said["done"], said["failed"]), (3, 1, 2))
+        made.clear()
+        with mock.patch.object(server.time, "time", lambda t=time.time(): t + 1900):
+            self.w._auto_backup()
+        self.assertEqual(sorted(self.names(made)), ["N001", "N002"])
 
     def test_a_copy_that_already_backs_up_carries_on(self):
         """114: a neighbourhood with a backup is still backed up after each save."""
