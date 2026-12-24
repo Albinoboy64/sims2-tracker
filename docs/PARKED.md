@@ -9,15 +9,7 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything up to 8.59 is out (24 Dec 2026).
-
-- When your saves have moved, the tracker asks about the folder with the most of your neighbourhoods in it, and says how many.
-- Joining two folders gives one rotation order with no number twice, and joining again after Undo no longer doubles notes.
-- The first-backups message no longer gets stuck, and stays away once you've pressed OK.
-- A Sim's arms no longer twist when a copied dance has a cartwheel, a handstand or someone lying down.
-- Find a Sim opens over the page instead of pushing it down, and keeps the keyboard.
-- Scene: a Sim goes straight from a pose such as Moose ears to Standing, and Esc closes the guide.
-- Studio says why a window stays open while a video is made or a face is worked out.
+Everything waiting here went out in 8.60 to 8.60 (24 Dec 2026).
 
 ## Left from the plan's stage 8 (24 Dec 2026)
 

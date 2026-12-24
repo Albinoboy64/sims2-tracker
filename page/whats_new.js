@@ -2,6 +2,14 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.60", ["When your saves have moved, the tracker asks about the folder with the most of your neighbourhoods in it, and says how many.",
+            "Joining two folders gives one rotation order with no number twice, and joining again after Undo no longer doubles notes.",
+            "The first-backups message no longer gets stuck, and stays away once you've pressed OK.",
+            "A Sim's arms no longer twist when a copied dance has a cartwheel, a handstand or someone lying down.",
+            "Find a Sim opens over the page instead of pushing it down, and keeps the keyboard.",
+            "Scene: a Sim goes straight from a pose such as Moose ears to Standing, and Esc closes the guide.",
+            "Studio says why a window stays open while a video is made or a face is worked out."],
+    []],
   ["8.59", ["After your saves have moved to another folder, Undo puts everything back as it was and shows the folder that's still there, with Settings left open. An unplugged USB drive no longer starts a search of every drive.",
             "On a small screen, notes and names are cut short only when the table wouldn't fit otherwise.",
             "Right-click words you've selected in the table to copy them.",
