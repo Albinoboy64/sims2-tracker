@@ -2,6 +2,16 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.62", ["You can rename or move your game folder with the tracker open, once it has finished reading it. Before, Windows refused.",
+            "When your saves have moved, the tracker compares the Sims, so a new game folder with the same neighbourhoods isn't taken for the old one.",
+            "After folders are joined or a join is undone, the page stays on your neighbourhood and says where it is now. A note you've edited isn't there twice.",
+            "Versions & Backups lists backups of neighbourhoods that aren't in the game now.",
+            "On a laptop screen the table fits with Role and Generation showing. If it can't fit, your notes are no longer cut short.",
+            "Babies no longer warns that two Sims are close family when the game lets them have a baby.",
+            "Downloads check: a file Windows couldn't read is no longer called damaged, or offered to be set aside.",
+            "Error messages say when a file is read-only or its path is too long for Windows.",
+            "Ticking a goal as reached no longer adds \"Custom goal changed\" to the Timeline."],
+    []],
   ["8.61", ["When two game folders are joined and you gave an answer in both (an heir, a goal, who's left out), the new folder's is kept, and the tracker says so. Before, you could get two heirs or the same goal twice.",
             "Joining folders no longer makes backups it already has, or clears out older ones while the join can be undone.",
             "Joining two game folders, and undoing it, keeps the photos on your written notes. 8.60 left them off; the ones it left off are put back.",

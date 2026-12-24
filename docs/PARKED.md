@@ -9,17 +9,7 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything up to 8.61 has gone out (24 Dec 2026).
-
-- You can rename or move your game folder with the tracker open, once it has finished reading it. Before, Windows refused.
-- When your saves have moved, the tracker compares the Sims, so a new game folder with the same neighbourhoods isn't taken for the old one.
-- After folders are joined or a join is undone, the page stays on your neighbourhood and says where it is now. A note you've edited isn't there twice.
-- Versions & Backups lists backups of neighbourhoods that aren't in the game now.
-- On a laptop screen the table fits with Role and Generation showing. If it can't fit, your notes are no longer cut short.
-- Babies no longer warns that two Sims are close family when the game lets them have a baby.
-- Downloads check: a file Windows couldn't read is no longer called damaged, or offered to be set aside.
-- Error messages say when a file is read-only or its path is too long for Windows.
-- Ticking a goal as reached no longer adds "Custom goal changed" to the Timeline.
+Everything waiting here went out in 8.62 to 8.62 (24 Dec 2026).
 
 ## Left from the plan's stage 8 (24 Dec 2026)
 
