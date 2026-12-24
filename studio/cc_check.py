@@ -2386,7 +2386,7 @@ def _check_lot(raw, source, rep):
         mine, theirs = lots.read_def(got[src_defs[0]]), lots.read_def(src[src_defs[0]])
         lots.check_words(mine["name"].decode("ascii"), mine["description"].decode("ascii"))
     except (lots.LotError, UnicodeDecodeError) as e:
-        raise Bad(f"The lot's definition isn't one the tracker writes ({e}).")
+        raise Bad(f"The lot's definition isn't one the tracker writes ({why(e)}).")
     if lots.def_bytes(mine) != got[src_defs[0]]:
         raise Bad("The lot's definition has bytes after its last field.")
     same = {k: v for k, v in theirs.items() if k not in ("name", "description", "flags")}
@@ -2409,6 +2409,6 @@ def _check_lot(raw, source, rep):
                             sum(r[1] == lotwalls.WALL_TYPE for r in lotwalls.read_layer(got[(lotwalls.T_LAYER, lots.GROUP, lotwalls.LAYER, 0)])["rows"]),
                             sum(c != bytes(8) for c in floor) + walls)
         except (lots.LotError, lotthings.Bad, KeyError, struct.error) as e:
-            raise Bad(f"The lot's value isn't as the tracker works it out: {e}.")
+            raise Bad(f"The lot's value isn't as the tracker works it out: {why(e)}.")
     if got[names] != lots.name_list(mine["name"]):
         raise Bad("The lot's name list isn't its name in the form the game's own bin lots have.")

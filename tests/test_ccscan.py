@@ -6,6 +6,7 @@ import os
 import struct
 import time
 import unittest
+from unittest import mock
 
 from helpers import TempCase, T, bhav, objd, package, wait_for
 
@@ -143,6 +144,23 @@ class ScanTests(TempCase):
         self.assertTrue({"sims2pack", "archive", "program", "off", "wrong_game", "broken"} <= k)
         self.assertEqual(sorted(f["files"][0] for f in rep["findings"] if f["kind"] == "broken"), ["cut.package", "empty.package", "junk.package"])
         self.assertEqual(rep["counts"]["problem"], 7)
+
+    def test_a_file_windows_cant_read_is_listed_and_the_rest_checked(self):
+        """In 8.58 one locked file ended the whole check: `why` was both the helper's name and a variable's in scan()."""
+        for f in ("a.package", "locked.package", "z.package"):
+            self.put(f, [(T["BHAV"], 0x7FD46CD0, 0x1001, bhav("Fix"), False)])
+        real = ccscan.read_package
+
+        def read(path, *a, **k):
+            if os.path.basename(path) == "locked.package":
+                raise PermissionError(13, "Permission denied", path)
+            return real(path, *a, **k)
+        with mock.patch.object(ccscan, "read_package", read):
+            rep = ccscan.scan(self.dl, FakeGame())
+        [broken] = [f for f in rep["findings"] if f["kind"] == "broken"]
+        self.assertEqual(broken["files"], ["locked.package"])
+        self.assertIn("Windows couldn't read it (Windows refused access to a file)", json.dumps(broken))
+        self.assertEqual(rep["packages"], 3)
 
     def test_mods_that_clash_and_which_wins(self):
         self.put("a\\faster school.package", [(T["BHAV"], 0x7F17E3A4, 0x202C, bhav("Wants Satisfy"), False),

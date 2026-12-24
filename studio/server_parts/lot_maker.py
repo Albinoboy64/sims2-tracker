@@ -329,9 +329,9 @@ def _lot_build(h, sc, body, doing, for_game=False):
                 return {"error": "Couldn't %s: two floors are on one tile." % doing}
             walls = [((x[0], x[1]), (x[2], x[3]), x[4], x[5], lev(x, 6)) for x in plan["walls"]]
             floors = {(x[0], x[1], lev(x, 3)): x[2] for x in plan["floors"]}
-            why = _mansard_tops(roofs, floors, lev)
-            if why:
-                return {"error": "Couldn't %s: %s." % (doing, why)}
+            refused = _mansard_tops(roofs, floors, lev)
+            if refused:
+                return {"error": "Couldn't %s: %s." % (doing, refused)}
             offered = _lot_things_offered(install, made) if plan.get("things") else {}
             mine_too = sorted({offered[x[0]]["file"] for x in plan.get("things", []) if offered.get(x[0], {}).get("made")})
             if mine_too and for_game and not MADE_THINGS_ON_LOTS:

@@ -50,7 +50,7 @@ import pagefiles
 import phone
 import face3d
 import firststart
-from winwords import win_reason
+from winwords import why as said_why, win_reason
 try:   # Sims 2 Tracker Studio, stage 1: only in Studio work copies and test builds, never in the released zip
     from studio import studio_server as _studio_mod
 except Exception:  # noqa: BLE001 - a broken Studio work copy mustn't stop the tracker starting without it
@@ -3265,7 +3265,7 @@ class Handler(BaseHTTPRequestHandler):
                     try:
                         pkgs = ccsources.unpack(dest, os.path.join(work, "x", str(number), str(f["file"])))
                     except (ValueError, OSError, zipfile.BadZipFile) as e:
-                        skipped.append(f"{f['name']} ({page['title']}): {e}")
+                        skipped.append(f"{f['name']} ({page['title']}): {said_why(e)}")
                         missed.setdefault(number, set()).add(str(f["file"]))   # (146) offered again at the next check
                         continue
                     plan = self._update_plan(page["title"], number, page, rels, pkgs)
@@ -3368,7 +3368,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     pkgs = ccsources.unpack(dest, os.path.join(work, "x", str(f["file"])))
                 except (ValueError, OSError, zipfile.BadZipFile) as e:
-                    skipped.append(f"{f['name']}: {e}")
+                    skipped.append(f"{f['name']}: {said_why(e)}")
                     continue
                 for p in sorted(pkgs, key=lambda p: os.path.basename(p).lower()):
                     base = os.path.basename(p)
@@ -3776,7 +3776,7 @@ class Handler(BaseHTTPRequestHandler):
                         "renamed": done, **self._mods_status(inst_id)})
                 except (ValueError, OSError) as e:
                     log.warning("Load order stopped at %s: %s", rel, e)
-                    why = win_reason(e) if isinstance(e, OSError) else str(e).rstrip(".")
+                    why = said_why(e)
                     return self._send(500 if isinstance(e, OSError) else 400, {
                         "error": f"Couldn't rename {os.path.basename(rel)}: {why}. " + (f"{len(done)} other file{'s were' if len(done) > 1 else ' was'} renamed first: Undo puts {'them' if len(done) > 1 else 'it'} back." if done else "Nothing was changed."),
                         "renamed": done, **self._mods_status(inst_id)})
@@ -4866,7 +4866,7 @@ class Handler(BaseHTTPRequestHandler):
                     try:
                         return self._send(200, {"missing": self.app.backups.missing(inst_id, name, folder)})
                     except (OSError, ValueError) as e:
-                        return self._send(404, {"error": str(e)})
+                        return self._send(404, {"error": said_why(e)})
                 try:   # (8.35) for "Keep a saved mod list?": room on the data folder's drive
                     free = shutil.disk_usage(self.watcher.data_dir).free
                 except OSError:
@@ -5812,7 +5812,7 @@ class Handler(BaseHTTPRequestHandler):
                             old = savebackup.read_backup(savebackup.backup_path(self.watcher.data_dir, hood, name),
                                                          self.watcher.data_dir)
                     except (ValueError, zipfile.BadZipFile) as e:
-                        return self._send(400, {"error": str(e) if isinstance(e, ValueError) else "That backup file is damaged."})
+                        return self._send(400, {"error": "That backup file is damaged." if isinstance(e, zipfile.BadZipFile) else said_why(e) + "."})
                     now = self.store.hood(hood)
                     if now is None:
                         return self._send(404, {"error": "no such neighbourhood"})

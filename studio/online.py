@@ -745,7 +745,7 @@ class Finder:
                     try:
                         pkgs = ccsources.unpack(dest, os.path.join(home, "x", str(f["file"])))
                     except (ValueError, OSError, zipfile.BadZipFile) as e:
-                        item["skipped"].append("%s: %s" % (f["name"], e))
+                        item["skipped"].append("%s: %s" % (f["name"], why(e)))
                         continue
                     for p in sorted(pkgs):
                         found = []

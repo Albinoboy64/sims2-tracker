@@ -778,11 +778,11 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
                     kept[rel] = {"size": size, "mtime": st.st_mtime_ns, "rec": raw_rec}
             elif mine:
                 kept[rel] = old
-            state, why, digest, r = rec
+            state, fault, digest, r = rec
             if digest:
                 digests.setdefault(digest, []).append(rel)
             if state in ("broken", "crash"):
-                broken.append((rel, why, FIX_CRASH if state == "crash" else FIX_REFUSED))
+                broken.append((rel, fault, FIX_CRASH if state == "crash" else FIX_REFUSED))
                 continue
             if state == "wrong_game":
                 wrong_game.append(rel)
@@ -809,10 +809,10 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
             if r["twice"]:
                 twice.append((rel, r["twice"]))
             if r["bad"] or r["cut"]:
-                why = " ".join(x for x in (
+                fault = " ".join(x for x in (
                     f"{r['cut']} of its parts run past the end of the file (it's cut short)." if r["cut"] else "",
                     f"{r['bad']} of its parts can't be read." if r["bad"] else "") if x)
-                broken.append((rel, why, FIX_PARTS))
+                broken.append((rel, fault, FIX_PARTS))
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
     if save:
@@ -821,8 +821,8 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
     if progress:
         progress(min(1.0, done / total))
     # ---- files the game can't use
-    for rel, why, fix in broken:
-        add("broken", "problem", [rel], why, fix)
+    for rel, fault, fix in broken:
+        add("broken", "problem", [rel], fault, fix)
     for rel in wrong_game:
         add("wrong_game", "problem", [rel], "This package was made for The Sims 3 or The Sims 4, so The Sims 2 can't use it.", "Remove it.")
     for rel in too_big:

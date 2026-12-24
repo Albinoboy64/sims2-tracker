@@ -17,6 +17,8 @@ Everything up to 8.58 (24 Dec 2026) is out.
 - An empty view says when Who's listed is what leaves the Sims out, and can open the view again.
 - A changed goal says it was changed, and what it was before. A second marriage to someone with the same first name counts in Statistics.
 - Babies says "Not close" instead of "Haven't met", which the save can't tell.
+- One file Windows can't read no longer stops the whole Downloads check (it did in 8.58): it's listed, with what to do.
+- Reasons for a problem are in plain words in more places: a full or read-only drive, a path that's too long, a file your antivirus stopped.
 - Many small wording fixes, and Help's Storage page opens the Storage tab.
 
 ## Left from the plan's stage 8 (24 Dec 2026)

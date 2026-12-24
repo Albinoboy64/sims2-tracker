@@ -5314,6 +5314,9 @@ class StudioRoutes(TempCase):
                     self.assertIn("shed roofs go", self.req("POST", "/api/studio/lots/" + route, shed)[1]["error"])
             mans = dict(ask, plan=dict(plan, walls=[], floors=[[x, y, "8d5b8978"] for x in range(14, 23) for y in range(12, 20)], roofs=[[14, 12, 23, 20, "mansard"]], roof=""))
             built = studio._lot_build(mock.Mock(_planner_ready=lambda p: False), None, mans, "x")[0]
+            with mock.patch.object(studio, "_lot_parts", side_effect=PermissionError(13, "Permission denied", "C:\\x")):   # (8.58: crashed instead of saying so)
+                self.assertEqual(studio._lot_build(mock.Mock(_planner_ready=lambda p: False), None, mans, "check it"),
+                                 {"error": "Couldn't check it: the game's lot template couldn't be read (Windows refused access to a file). Try again."})
             from studio import lotwalls as lw2
             fl = lw2.read_array(next(r[4] for r in built["resources"] if r[0] == lw2.T_ARRAY and r[2] == 0))
             n = fl["w"] * fl["h"]

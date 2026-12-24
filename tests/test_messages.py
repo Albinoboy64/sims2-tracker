@@ -1,4 +1,5 @@
 """Messages and wording the server sends (master plan, stage 5). The page's own are in page_checks_messages.js."""
+import ast
 import http.client
 import json
 import os
@@ -71,8 +72,51 @@ class Messages(TempCase):
         return [os.path.relpath(os.path.join(d, f), HERE) for top in ("", "studio", os.path.join("studio", "server_parts"))
                 for d in [os.path.join(HERE, top)] for f in sorted(os.listdir(d)) if f.endswith(".py")]
 
+    def test_the_reason_helper_s_name_isnt_a_variable_where_its_called(self):
+        """8.58: a variable called why in the same function made why(e) an error of its own."""
+        bad = []
+        for f in self.sources():
+            with open(os.path.join(HERE, f), encoding="utf-8") as fh:
+                tree = ast.parse(fh.read())
+            for fn in ast.walk(tree):
+                if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    todo, names = list(ast.iter_child_nodes(fn)), []
+                    while todo:   # (this function's own lines, not those of one inside it)
+                        x = todo.pop()
+                        if isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+                            continue
+                        names.append(x)
+                        todo += ast.iter_child_nodes(x)
+                    for name in ("why", "said_why", "win_reason"):
+                        set_here = any(isinstance(x, ast.Name) and x.id == name and isinstance(x.ctx, ast.Store) or isinstance(x, ast.arg) and x.arg == name for x in names)
+                        if set_here and any(isinstance(x, ast.Call) and isinstance(x.func, ast.Name) and x.func.id == name for x in names):
+                            bad.append(f"{f}: {fn.name}")
+        self.assertEqual(bad, [])
+
     def test_windows_own_text_never_goes_in_a_message(self):
-        """411: "{e.strerror or e}" printed Windows' sentence, or the whole error with its path."""
+        """411: "{e.strerror or e}" printed Windows' sentence, or the whole error with its path. A plain {e} or str(e) does too
+        when what's caught can be Windows' or Python's own."""
+        own = {"OSError", "PermissionError", "FileNotFoundError", "KeyError", "UnicodeDecodeError", "UnicodeError", "zipfile.BadZipFile", "struct.error"}
+
+        def raw(node, name):
+            """str(e), "%s" % e or {e}, in a message (not a log line)."""
+            for x in ast.iter_child_nodes(node):
+                if isinstance(x, ast.Call) and ast.unparse(x.func).startswith(("log.", "logging.", "log_once", "print")):
+                    continue
+                if isinstance(x, ast.FormattedValue) and isinstance(x.value, ast.Name) and x.value.id == name \
+                        or isinstance(x, ast.Call) and ast.unparse(x) == f"str({name})":
+                    yield x.lineno
+                yield from raw(x, name)
+        found = []
+        for f in ("server.py", *(x for x in self.sources() if x.startswith("studio"))):
+            with open(os.path.join(HERE, f), encoding="utf-8") as fh:
+                tree = ast.parse(fh.read())
+            for h in ast.walk(tree):
+                if isinstance(h, ast.ExceptHandler) and h.name and h.type is not None:
+                    kinds = {ast.unparse(t) for t in (h.type.elts if isinstance(h.type, ast.Tuple) else [h.type])}
+                    if kinds & own:
+                        found += [f"{f}:{n} {sorted(kinds & own)}" for b in h.body for n in raw(ast.Module([b], []), h.name)]
+        self.assertEqual(found, [])
         bad = []
         for f in self.sources():
             with open(os.path.join(HERE, f), encoding="utf-8") as fh:
