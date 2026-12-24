@@ -62,7 +62,7 @@
     const mtsOnly = () => (st.ranked || []).filter(x => !x.site);   // (only Mod The Sims' can be tried on and added)
     const field_ = kind === "hair" ? ["style", "sname"] : ["outfit", "oname"];
     const before = {[field_[0]]: ph.spec[field_[0]], [field_[1]]: ph.spec[field_[1]], hshape: ph.spec.hshape, ...(kind === "clothes" ? {bottom: ph.spec.bottom, bname: ph.spec.bname} : {})};
-    const alone = () => { delete ph.spec.hshape; if (kind === "clothes") { delete ph.spec.bottom; delete ph.spec.bname; } };   // (O2: tried on as it was compared, with a bottom picked for it)
+    const putOn = x => { if (kind === "clothes") return wearFound(ph.spec, x.key, x.name, x.part); ph.spec.style = x.key; ph.spec.sname = x.name.slice(0, 120); delete ph.spec.hshape; };
     // (block B) the try ends with the panel: the earlier choice back unless one was kept, the holding folder emptied
     const unkept = () => (st.tried || []).some(x => x.key === ph.spec[field_[0]] && !st.kept.has(x.n) && !st.installed.has(x.n));   // (wearing one not installed)
     const endTry = (clear = true) => {   // (a new try empties the holding folder itself, so it sends no clear that could arrive after it)
@@ -173,7 +173,7 @@
             let list;
             if (kind === "hair") { ph.hairAge = ph.age || "Adult"; list = await closestHair(win.hairPh?.() || ph, await headMap(ph.spec.sex, ph.hairAge), say, q); }
             else list = await closestOutfits(ph, say, q);
-            st.tried = list.filter(x => keys[x[0]]).map(x => ({key: x[0], name: x[1], score: x[3], n: keys[x[0]][1]}));
+            st.tried = list.filter(x => keys[x[0]]).map(x => ({key: x[0], name: x[1], score: x[3], part: x[4], n: keys[x[0]][1]}));
             st.msg = "";
           } catch (er) {   // (not compared with the photo: still there to wear, in the listing's order)
             st.msg = `<p class="hint">Couldn't compare them with the photo: ${esc(why(er))}. Wear each to see.</p>`;
@@ -185,7 +185,7 @@
                 if (!(page.items || []).length) break;
               }
             } catch { fits.length = 0; }
-            st.tried = fits.filter(x => keys[x[0]]).map(x => ({key: x[0], name: x[1], score: -1, n: keys[x[0]][1]}));
+            st.tried = fits.filter(x => keys[x[0]]).map(x => ({key: x[0], name: x[1], score: -1, part: x[4], n: keys[x[0]][1]}));
           }
         }
         draw();
@@ -200,7 +200,7 @@
         const wear = e.target.closest("[data-on-wear]");
         if (wear) {
           const x = st.tried.find(t => t.key === wear.dataset.onWear);
-          ph.spec[field_[0]] = x.key; ph.spec[field_[1]] = x.name.slice(0, 120); alone();
+          putOn(x);
           redraw(); return draw();
         }
         const keep = e.target.closest("[data-on-keep]");
@@ -208,7 +208,7 @@
           const add = host.querySelector("#scOnAdd");
           const best = st.tried.filter(x => x.n === +keep.dataset.onN).sort((a, b) => b.score - a.score)[0];
           mtsPanel(add, keep.dataset.onKeep, () => {   // (installed: worn, and staying when the try ends)
-            st.kept.add(best.n); ph.spec[field_[0]] = best.key; ph.spec[field_[1]] = best.name.slice(0, 120); alone(); redraw(); draw();
+            st.kept.add(best.n); putOn(best); redraw(); draw();
           });
           return add.scrollIntoView?.({block: "nearest"});
         }
@@ -390,7 +390,7 @@
           + `<div class="sc-tools"><button type="button" class="btn small" id="scPhWardOpen" title="Any installed everyday clothes, custom content too">Choose a top, bottom or outfit…</button></div>`
           // (0.72, B6) the game's three body shapes: fit and fat change the bare skin, and fat the clothes too
           + (photoFitAge(ph) !== "Child" ? field("Body", `<select id="scPhBody" title="Their build, as the game's fitness and weight show it">${[["", "Normal"], ["fit", "Fit"], ["fat", "Fat"]].map(([k, t]) => `<option value="${k}"${k === (sp.body || "") ? " selected" : ""}>${t}</option>`).join("")}</select>`) : "")
-          + `</div>` + (sp.outfit && sp.bottom ? `<p class="hint" id="scPhWornWith">Worn with ${esc(wearName(sp.bname || "a bottom chosen before"))}, chosen for them.</p>` : "") + `</div>`;
+          + `</div>` + (sp.outfit && sp.bottom ? `<p class="hint" id="scPhWornWith">Worn with ${esc(wearName(sp.bname || "a bottom"))}, which you chose.</p>` : "") + `</div>`;
       };
       const hairStyleHtml = sp => {
         const list = [...(ph.styles || [])];
@@ -1507,7 +1507,7 @@
         if (t.id === "scPhAgeOn") { if (t.checked) sp.agel = +(set.querySelector("#scPhAgeL")?.value || 1); else delete sp.agel; show(); settings(); }   // (Phase 4b, item 12)
         if (t.id === "scPhAgeL") { sp.agel = +t.value; show(); }
         if (t.id === "scPhBody") { if (t.value === "fit" || t.value === "fat") sp.body = t.value; else delete sp.body; setView("body"); show(); }   // (8.38: clothes and build are drawn at once, full length)
-        if (t.id === "scPhOutfit") { const x = (ph.outfits || []).find(s => s[0] === t.value); sp.outfit = t.value; sp.oname = t.value ? (x ? x[1].slice(0, 120) : sp.oname || "") : ""; delete sp.bottom; delete sp.bname; set.querySelector("#scPhWornWith")?.remove(); setView("body"); show(); }
+        if (t.id === "scPhOutfit") { const x = (ph.outfits || []).find(s => s[0] === t.value); wearFound(sp, t.value, t.value ? (x ? x[1] : sp.oname || "") : "", x?.[4]); if (!sp.bottom) set.querySelector("#scPhWornWith")?.remove(); setView("body"); show(); }
         if (t.id === "scPhStyle") {
           const x = [...(ph.styles || [])].find(s => s[0] === t.value); sp.style = t.value; sp.sname = t.value ? (x ? x[1].slice(0, 120) : sp.sname || "") : "";
           await hairShape(ph, sp.style).catch(er => console.warn("hair shape:", er));   // (0.67, D3: made to the photo too, or none)
@@ -1626,8 +1626,8 @@
             const got = await closestOutfits(hairPh(), pct => { if (still()) waitText(prog, `Comparing the outfits${ph.outfits ? "" : " (slower the first time)"}: ${pct}%`); });
             if (!still()) return;
             ph.outfits = got.slice(0, 5);
-            if (ph.outfits.length) { ph.spec.outfit = ph.outfits[0][0]; ph.spec.oname = ph.outfits[0][1].slice(0, 120); delete ph.spec.bottom; delete ph.spec.bname; setView("body"); show(); }
-            prog.textContent = ph.outfits.length ? "The closest is on them; the others are under Clothes." : "Couldn't find an outfit to compare: none of them could be read.";
+            if (ph.outfits.length) { const [k, nm, , , part] = ph.outfits[0]; wearFound(ph.spec, k, nm, part); setView("body"); show(); }
+            prog.textContent = ph.outfits.length ? `The closest is on them${ph.spec.bottom ? ", with the bottom you chose" : ""}; the others are under Clothes.` : "Couldn't find an outfit to compare: none of them could be read.";
           } catch (er) { if (still()) prog.textContent = couldnt("find the closest outfits", errWhy(er) || "the photo model didn't start"); console.warn("outfits:", er); }
           finally { ph.finding = false; if (box.isConnected) settings(); }
           return;

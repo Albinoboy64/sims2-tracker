@@ -754,7 +754,7 @@ def outfit_look(planner, okey, head):
 
 
 def outfit_looks(planner, age, sex, start=0, count=25, downloads=None, only=None):
-    """(0.50) {"total", "items": [[key, name, file, look (outfit_look's, or None)], ...]} for the everyday outfits a
+    """(0.50) {"total", "items": [[key, name, file, look (outfit_look's, or None), 4 a top or 8 a full outfit], ...]} for the everyday outfits a
     Sim of this age and sex can wear (wardrobe's, as a photo Sim's own clothes are their everyday ones), count of them
     from start; each worked out once per reading of the install. The lock is let go between outfits, so Sims waiting
     to be drawn don't wait for the whole batch."""
@@ -769,7 +769,7 @@ def outfit_looks(planner, age, sex, start=0, count=25, downloads=None, only=None
             cache.clear(); cache["idx"] = planner.install.idx
         head = planner.model.head(age, sex)
     out = []
-    for key, name, file in (x[:3] for x in items[start:start + count]):
+    for key, name, file, part in (x[:4] for x in items[start:start + count]):
         if (key, age, sex) not in cache:
             with work:
                 try:
@@ -778,7 +778,7 @@ def outfit_looks(planner, age, sex, start=0, count=25, downloads=None, only=None
                     log.info("Studio: the look of outfit %s couldn't be read: %s", key, e)
                     look = None
             cache[(key, age, sex)] = look
-        out.append([key, name, file, cache[(key, age, sex)]])
+        out.append([key, name, file, cache[(key, age, sex)], part])
     return {"total": len(items), "items": out}
 
 

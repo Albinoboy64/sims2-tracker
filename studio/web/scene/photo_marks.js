@@ -229,7 +229,7 @@
       try {
         say?.("Comparing the outfits…");
         const os = await closestOutfits(ph, pct => say?.(`Comparing the outfits: ${pct}%`)), top = os[0];
-        if (top && top[0] !== sp.outfit && (!sp.outfit || os.findIndex(x => x[0] === sp.outfit) !== 0)) { ph.outfits = os.slice(0, 5); out.push({what: "Clothes", before: sp.oname || "The game's", after: top[1], apply: s => { s.outfit = top[0]; s.oname = top[1].slice(0, 120); delete s.bottom; delete s.bname; }}); }
+        if (top && top[0] !== sp.outfit && (!sp.outfit || os.findIndex(x => x[0] === sp.outfit) !== 0)) { ph.outfits = os.slice(0, 5); out.push({what: "Clothes", before: sp.oname || "The game's", after: top[1], apply: s => wearFound(s, top[0], top[1], top[4])}); }
       } catch (er) { console.warn("closer matches, clothes:", er); }
     }
     return out;

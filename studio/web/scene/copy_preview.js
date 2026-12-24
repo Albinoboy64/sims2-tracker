@@ -1,19 +1,22 @@
   // ---------------------------------------------------------------- the copy box's preview, and Smooth and fix (plan 630)
   // A movement played on its Sims in a view of its own, beside the video where there is one: nothing in the scene or
   // in Undo changes until it's added. Used by Copy a dance or a move (copy_box.js) and by Smooth and fix (below).
-  const FIX_TICKS = [["feet", "Keep feet on the floor", "Planted feet stay where they are, and no one sinks in"], ["still", "Hold still where they stand still", ""],
+  const FIX_COPY = ["carry", "Keep feet on the floor", "As it's copied: the foot that's down carries them"];
+  const FIX_TICKS = [["floor", "Never through the floor", "They sit, kneel and lie on it"], ["feet", "Keep planted feet where they are", "A foot that's down doesn't slide"], ["still", "Hold still where they stand still", ""],
                      ["flips", "Undo sudden turns", "Where the video's hips seemed to swap sides"]];
   const FIX_MORE = [["limits", "Keep joints within a body's range", ""], ["stay", "Stay on the spot", "They don't travel across the floor"]];
-  // the fixes as last chosen: one Keep feet on the floor, for how it's copied and for the fixes
-  const FIX_FIRST = {flips: true, smooth: "normal", still: true, limits: true, stay: false, feet: true};
-  const fixChoices = () => ({...FIX_FIRST, ...store.get("scFix", {}), feet: store.get("scMvFeet", true)});
-  const fixKeep = o => { const {feet, floor, ...rest} = o; store.set("scFix", rest); store.set("scMvFeet", feet); };
-  const fixAny = o => !!(o.smooth || o.still || o.flips || o.feet || o.limits || o.stay);
-  const fixed = (a, m, o) => { if (!fixAny(o)) return m; const got = smoothFix(a, m, {...o, floor: o.feet}); FIXED.add(got); return got; };
-  const fixFields = o => {
+  // The fixes as last chosen. carry is how it's copied, not a fix: with it on and every fix off, a copy is what 8.63 made
+  // to begin with (801: 8.64 had it, floor and feet as one tick, so that couldn't be made).
+  const FIX_FIRST = {flips: true, smooth: "normal", still: true, floor: true, feet: true, limits: true, stay: false};
+  const fixChoices = () => ({...FIX_FIRST, ...store.get("scFix", {}), carry: store.get("scMvFeet", true)});
+  const fixStart = () => ({...fixChoices(), smooth: FIX_FIRST.smooth});   // (805: each new copy starts on Normal, whatever the last one had)
+  const fixKeep = o => { const {carry, ...rest} = o; store.set("scFix", rest); if (carry !== undefined) store.set("scMvFeet", carry); };
+  const fixAny = o => !!(o.smooth || o.still || o.flips || o.floor || o.feet || o.limits || o.stay);
+  const fixed = (a, m, o) => { if (!fixAny(o)) return m; const got = smoothFix(a, m, o); FIXED.add(got); return got; };
+  const fixFields = (o, copying = false) => {   // (copying: in the copy box, where how it's copied can still change)
     const tick = ([k, t, tip]) => `<label class="sc-check"${tip ? ` title="${tip}"` : ""}><input type="checkbox" data-fix="${k}"${o[k] ? " checked" : ""}> ${t}</label>`;
     return field("Smoothing", `<select id="scFixSmooth">${[["", "None"], ["light", "Light"], ["normal", "Normal"], ["strong", "Strong"]].map(([k, t]) => `<option value="${k}"${(o.smooth || "") === k ? " selected" : ""}>${t}</option>`).join("")}</select>`)
-      + FIX_TICKS.map(tick).join("") + fold("mvfixes", "More fixes", FIX_MORE.map(tick).join(""), false);
+      + (copying ? [FIX_COPY, ...FIX_TICKS] : FIX_TICKS).map(tick).join("") + fold("mvfixes", "More fixes", FIX_MORE.map(tick).join(""), false);
   };
   const fixRead = el => ({smooth: el.querySelector("#scFixSmooth").value, ...Object.fromEntries([...el.querySelectorAll("[data-fix]")].map(c => [c.dataset.fix, c.checked]))});
   // what the fixes did, in words: before and after are fixMetrics' figures, one for each Sim (names)
@@ -23,8 +26,8 @@
       const all = which((b, x) => hit(b)), still = which((b, x) => hit(b) && left(x));
       if (all.length) out.push(`${andList(all)} ${what} in places${still.length ? (still.length < all.length ? `, and still ${still.length === 1 ? andList(still) + " does" : "some do"}` : "") + `: ${tip}` : ", and that's mended"}.`);
     };
-    say(b => b.under > 2, x => x.under > 2, "went through the floor", "Keep feet on the floor mends that");
-    say(b => b.over > 0.5, x => x.over > 0.5, "floated above the floor", "Keep feet on the floor mends that");
+    say(b => b.under > 2, x => x.under > 2, "went through the floor", "Never through the floor mends that");
+    say(b => b.over > 0.5, x => x.over > 0.5, "floated above the floor", "Never through the floor mends that");
     say(b => b.flips > 0, x => x.flips > 0, "turned round suddenly", "Undo sudden turns mends that");
     if (!strong && which((b, x) => x.jitter > 45).length) out.push("It shakes in places: more smoothing steadies it.");
     return out;
@@ -133,7 +136,7 @@
   function fixDialog(i) {
     const a = act(i), r = simRec(i), list = copiedMoves(r);
     if (!a?.sk || !list.length) return;
-    const first = esc(a.sim?.first || r.name || "this Sim"), R = S.refVideo, last = fixChoices(), start = last.smooth || last.still || last.flips || last.feet ? last : FIX_FIRST;   // (nothing chosen last time, on a copy: the usual fixes, as it's opened to use them)
+    const first = esc(a.sim?.first || r.name || "this Sim"), R = S.refVideo, last = fixChoices(), start = last.smooth || last.still || last.flips || last.floor || last.feet ? last : FIX_FIRST;   // (nothing chosen last time, on a copy: the usual fixes, as it's opened to use them)
     dialog(`Smooth and fix ${a.sim?.first || r.name ? first + "'s" : "their"} movement`,
       `<div class="sc-cp" data-step="3"><div class="sc-cp-left"><div class="sc-cp-panes"><div class="sc-cp-pane" id="scFixVidBox" hidden><b class="sc-cp-tag">The video</b><video muted playsinline preload="auto" id="scFixVid" aria-hidden="true"></video></div>`
       + `<div class="sc-cp-pane sc-cp-sims" id="scFixSim"><b class="sc-cp-tag">${first}</b></div></div>${playerHtml(a.sim?.first || r.name || "them", "As it is now")}</div>`

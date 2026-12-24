@@ -18,6 +18,11 @@ Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner deci
 - Photo Sims: the first photo says if it's dim, blurred, tilted or lit from one side, and changing an extra photo's angle works.
 - Copying a dance: a Sim no longer lies on the floor when the video loses sight of the dancer.
 - Copying a dance: where the capture helper is set up, it's chosen first.
+- Copying a dance: Never through the floor and Keep planted feet where they are have their own ticks again, beside Keep feet on the floor.
+- Copying a dance: each new copy starts on Normal smoothing, whatever you used last.
+- On a drive with no Recycle Bin, the weekly clear-out now leaves things alone, and the Clear buttons say first that they delete for good.
+- Photo Sims: Find the closest, trying clothes from Find online and Check for closer matches keep the bottom you chose.
+- Scene: a Sim whose chosen bottom is gone, or isn't made for their age, is still drawn, and Scene says so.
 - Clearer wording in about 130 places: one name for each thing, shorter hints and plainer messages.
 
 ## A photo Sim's chosen bottom in the game (O2, 24 Dec 2026)

@@ -540,7 +540,12 @@
       say?.(Math.round(100 * Math.min(from, total) / Math.max(1, total)));
       if (!(got.items || []).length) break;
     }
-    return all.filter(x => x[3]).map(([k, nm, f, look]) => [k, nm, f, lookScore(me, look)]).sort((a, b) => b[3] - a[3]);
+    return all.filter(x => x[3]).map(([k, nm, f, look, part]) => [k, nm, f, lookScore(me, look), part]).sort((a, b) => b[3] - a[3]);
+  }
+  // clothes found for them put on: a top keeps the bottom the player chose, a full outfit takes its place (803)
+  function wearFound(sp, key, name, part) {
+    sp.outfit = key; sp.oname = String(name).slice(0, 120);
+    if (part !== 4) { delete sp.bottom; delete sp.bname; }
   }
   // the hairstyles a Sim of this sex can wear, best first: [[key, name, file, score 0-1, colours], ...] (say: how far,
   // 0-100). One a style: its colours (the same outline) are grouped, as [[key, name, file], ...]

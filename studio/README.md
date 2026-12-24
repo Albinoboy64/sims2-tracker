@@ -40,8 +40,9 @@ Create parts) fill the window.
     step with the video, which leads while it plays. Nothing in the scene, Undo or `MOTION_REPORTS` changes before Add (`motionFrom`
     is asked not to keep its report). "As copied" is with feet off and no fixes. When the camera went round them, that now holds with
     or without Copy the camera's moves.
-  - Smooth and fix (`fixDialog`) uses the same player, choices and words (`fixWords`), on one joined movement or all. One Keep feet on
-    the floor (`scMvFeet`) covers both the copy and the fix. New copies start with the usual fixes (`FIX_FIRST`); Move like a Sims 2 animation
+  - Smooth and fix (`fixDialog`) uses the same player, choices and words (`fixWords`), on one joined movement or all. Keep feet on
+    the floor (`scMvFeet`) is how it's copied, and only in the copy box; Never through the floor and Keep planted feet where they are are
+    fixes (one tick in 8.64, apart again since). A new copy starts on Normal smoothing (`fixStart`), its ticks as last left; Move like a Sims 2 animation
     starts unsmoothed, as its poses are meant to stop and start.
   - `smoothFix` smooths the body's height, travel and every bone shot by shot, not only the turn: a cut used to blur over the frames
     either side. `fixMetrics` also counts planted feet and the share of frames clear of the floor.

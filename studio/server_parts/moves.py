@@ -1364,8 +1364,18 @@ def sim_at_age(h, hood_key, guid, qs):
             sex = {"Female": "f", "Male": "m"}.get(sim.get("gender"), "f")
             m = re.search(r"face-s(\d)", ((out.get("face") or {}).get("tex") or [""])[0] or "")
             tone = int(m.group(1)) if m else face3d.SKIN_NUM.get(((sim.get("genes") or {}).get("skin") or ["Medium"])[0], 2)
-            out = wear_on(planner, discovery.user_dir_of(hood_dir), out, age, sex, stance, wear, whair,
-                          tone=tone, skin_guid=face3d.character_info(f).get("skin_guid", ""), shape=face3d.body_shape(face3d.body_flags(sim)) if age == own else None, bottom=low)
+            # (809) a chosen bottom that's gone, or isn't made for this age: their top with one picked for it, or their own clothes
+            # where that top is only known with its bottom (O1); the page says so
+            for o, lo in [(wear, low)] + ([(wear, None), (None, None)] if low else []):
+                try:
+                    got = wear_on(planner, discovery.user_dir_of(hood_dir), out, age, sex, stance, o, whair,
+                                  tone=tone, skin_guid=face3d.character_info(f).get("skin_guid", ""), shape=face3d.body_shape(face3d.body_flags(sim)) if age == own else None, bottom=lo)
+                except Bad:
+                    if not low or o is None:
+                        raise
+                    continue
+                out = dict(got, lost_bottom=True) if low and lo is None else got
+                break
     except Bad as e:
         return h._send(200, {"error": "Couldn't put that on them: %s. Try another." % e})
     except ValueError as e:

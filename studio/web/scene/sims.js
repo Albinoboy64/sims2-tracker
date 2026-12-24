@@ -312,6 +312,10 @@
       }
       a.stage = got.face; a.start = start; a.sk = M.skeleton(a.start); a.start0 = M.skeleton(a.start); a.loaded = loadKey(r);
       a.read = readOf(hood, a.sim);   // (Part 9: see freshen)
+      if (got.lost_bottom && a.lostLow !== `${r.wear?.bottom}|${r.age || ""}`) {   // (809: said once; it's kept with the scene, so it's worn again if it comes back)
+        a.lostLow = `${r.wear?.bottom}|${r.age || ""}`;
+        S.err = `The bottom chosen for ${a.sim.first || r.name || "this Sim"} is gone, or isn't made for their age, so they're wearing something else. Press Try on… to choose another.`;
+      }
       if (isPet(a)) loadPetFaces();
       applyPending(a);
     } catch (e) { a.err = couldnt(`put ${a.sim.first || r.name || "this Sim"} in the scene`, e.message || "the tracker didn't answer"); }

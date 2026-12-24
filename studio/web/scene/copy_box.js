@@ -50,7 +50,7 @@
       const C = {hands: store.get("scMvHands", true), face: store.get("scCopyFace", true), game: store.get("scMvGame", false), cam: store.get("scMvCam", false), light: store.get("scMvLight", false), orbit: false,
         helper: store.get("scMvHelper", true)};   // (635: the capture helper first where it's set up: it was better or level on every clip measured, by far on the hardest)
       const remember = () => { store.set("scMvHands", C.hands); store.set("scCopyFace", C.face); store.set("scMvGame", C.game); store.set("scMvCam", C.cam); store.set("scMvLight", C.light); store.set("scMvHelper", C.helper); };
-      let fixAll = fixChoices(), smoothWas = null;   // (smoothWas: the smoothing to go back to after Move like a Sims 2 animation)
+      let fixAll = fixStart(), smoothWas = null;   // (smoothWas: the smoothing to go back to after Move like a Sims 2 animation)
       const rememberAll = () => { remember(); fixKeep(smoothWas !== null && !fixAll.smooth ? {...fixAll, smooth: smoothWas} : fixAll); };
       const fixOf = new Map(), fixFor = j => fixOf.get(j) || fixAll;   // (fixOf: a Sim's own fixes, where they were set apart)
       api("/api/studio/helper").then(r => { helperReady = !!r.ready; how(); }).catch(() => {});
@@ -99,7 +99,7 @@
         endPreview(); endStrip();
         if (letGo || isPhoto || !tracks?.length || !S.open || MV.used) return;
         if (MV.bgDone) URL.revokeObjectURL(MV.bgDone.url);
-        MV.bgDone = {url: MV.url, name, trim: {from: trim.from, to: trim.to}, cuts: cuts.slice(), speed: step * MOTION_FPS, from, step, n: tracks[0].f.length, frames, tracks, looked, srcFile, srcId, foundAs, findPace, pins: pins.map(p => ({...p})), gave: new Map([...box.querySelectorAll("[data-mv-who]")].map(s2 => [+s2.dataset.mvWho, s2.value === "" ? -1 : +s2.value]))};
+        MV.bgDone = {url: MV.url, name, trim: {from: trim.from, to: trim.to}, cuts: cuts.slice(), speed: step * MOTION_FPS, from, step, n: tracks[0].f.length, frames, tracks, looked, srcFile, srcId, foundAs, findPace, pins: pins.map(p => ({...p})), fix: fixAll, smoothWas, gave: new Map([...box.querySelectorAll("[data-mv-who]")].map(s2 => [+s2.dataset.mvWho, s2.value === "" ? -1 : +s2.value]))};
         MV.used = true;   // (its video stays open)
         rememberAll(); setTimeout(hint);
       };
@@ -110,12 +110,13 @@
         if (MV.cutJob) MV.cutJob.off = true;   // (0.29: the last video's cuts, and its search for them, go with it)
         endPreview(); endStrip(); box.onkeydown = null;   // (the last video's I, O and C keys)
         MV.url = ""; MV.used = false; MV.cutJob = null; name = nm; tracks = null; trim = null; cuts = []; cutsDone = false; frames = null; cutSpans = []; cutsFound = false; pins = []; pickMode = null;
-        foundAs = ""; looked = new Map(); raws = new Map(); picks = []; fixOf.clear(); busyWith(false); said("");
+        foundAs = ""; looked = new Map(); raws = new Map(); picks = []; fixAll = fixStart(); smoothWas = null; fixOf.clear(); busyWith(false); said("");
         $b("#scMvPickBar").hidden = $b("#scMvBg").hidden = true; $b("#scMvPickBar").dataset.key = ""; $b("#scMvName").innerHTML = `<b>${esc(nm)}</b>`; $b("#scMvWho").innerHTML = $b("#scMvChoose").innerHTML = "";
       };
       const open = (url, nm, back = null) => {
         if (!mine()) { URL.revokeObjectURL(url); return; }
         fresh(nm); isPhoto = false; MV.url = url;
+        if (back?.fix) { fixAll = back.fix; smoothWas = back.smoothWas; }   // (the same copy, carried on with: as it was left)
         if (back) { pins = (back.pins || []).map(p => ({...p})); srcFile = back.srcFile || null; srcId = back.srcId || ""; }
         panes(`<video id="scMvVid" muted playsinline controls preload="auto"></video>`);
         $b("#scMvSet").innerHTML = `<p class="hint">Opening the video…</p>`; go(1); $b("#scMvFind").disabled = true;
@@ -480,10 +481,10 @@
           + (tracks.length > 1 && !isPhoto ? `<details class="sc-more"><summary>Did two people swap numbers partway?</summary><p class="hint">Stop the video where it happens and swap them. The swap runs from that moment to the next cut, or to the end.</p>`
             + `<div class="sc-mvrow sc-swaprow">${field("Swap", `<select id="scSwA">${tracks.map((_, k) => `<option value="${k}">Person ${k + 1}</option>`).join("")}</select>`)}${field("with", `<select id="scSwB">${tracks.map((_, k) => `<option value="${k}"${k === 1 ? " selected" : ""}>Person ${k + 1}</option>`).join("")}</select>`)}<button type="button" class="btn small" id="scSwap">Swap from here</button></div></details>` : "")
           + `<h4>Look closely at</h4><label class="sc-check"><input type="checkbox" id="scMvHands"${C.hands ? " checked" : ""}> Their hands</label><label class="sc-check"><input type="checkbox" id="scMvFace"${C.face ? " checked" : ""}> Their face</label>`
-          + (isPhoto ? `<label class="sc-check"><input type="checkbox" id="scMvFeet"${fixAll.feet ? " checked" : ""}> Keep feet on the floor</label>` + (frames?.light?.some(Boolean) ? `<label class="sc-check"><input type="checkbox" id="scMvLight"${C.light ? " checked" : ""}> Copy the lighting</label>` : "") : `<p class="hint" id="scMvTakes"></p>`);
+          + (isPhoto ? `<label class="sc-check"><input type="checkbox" id="scMvFeet"${fixAll.carry ? " checked" : ""}> Keep feet on the floor</label>` + (frames?.light?.some(Boolean) ? `<label class="sc-check"><input type="checkbox" id="scMvLight"${C.light ? " checked" : ""}> Copy the lighting</label>` : "") : `<p class="hint" id="scMvTakes"></p>`);
         $b("#scMvClick").textContent = tracks.length > 1 ? `Click someone on the ${isPhoto ? "photo" : "video"} to give them to ${act(i)?.sim?.first || "this Sim"}.` : "";
         for (const [id, k] of [["#scMvHands", "hands"], ["#scMvFace", "face"], ["#scMvLight", "light"]]) { const el = $b(id); if (el) el.onchange = () => { C[k] = el.checked; takes(); }; }
-        if ($b("#scMvFeet")) $b("#scMvFeet").onchange = e => { fixAll = {...fixAll, feet: e.target.checked}; };
+        if ($b("#scMvFeet")) $b("#scMvFeet").onchange = e => { fixAll = {...fixAll, carry: e.target.checked}; };
         box.querySelectorAll("[data-mv-who]").forEach(s2 => { s2.onchange = takes; });
         const un = $b("#scMvUnsure");
         if (un) un.onclick = () => { go(1); startPick(v, "unsure", unsure.map(m => m.t), unsure.map(m => m.who)); toast("Click them at each moment, then Find the people again."); };
@@ -605,7 +606,7 @@
         const how = (k, t, tip = "") => `<label class="sc-check"${tip ? ` title="${tip}"` : ""}><input type="checkbox" data-how="${k}"${C[k] ? " checked" : ""}> ${t}</label>`;
         $b("#scMvChoose").innerHTML = `<h4>Smooth and fix</h4>`
           + (several ? `<div class="sc-seg" role="group" aria-label="Whose movement to fix"><button type="button" class="chip-btn on" data-fix-who="" aria-pressed="true">Everyone</button>${picks.map(([, j]) => `<button type="button" class="chip-btn" data-fix-who="${j}" aria-pressed="false">${esc(nameOf(j))}</button>`).join("")}</div>` : "")
-          + `<div id="scMvFix">${fixFields(fixAll)}</div>`
+          + `<div id="scMvFix">${fixFields(fixAll, true)}</div>`
           + `<h4>How it's copied</h4>` + how("hands", "Their hands") + how("face", "Their face") + how("game", "Move like a Sims 2 animation", "Pose to pose, as the game's own animations move")
           + field("When they turn", `<select id="scMvOrbit"><option value="">They turn</option><option value="1"${C.orbit ? " selected" : ""}>The camera goes round them</option></select>`)
           + (C.orbitGuess ? `<p class="hint">The background slides as they turn, so the camera probably went round them.</p>` : "")
@@ -627,12 +628,12 @@
         box.querySelectorAll("[data-fix-who]").forEach(b => { b.onclick = () => {
           whose = b.dataset.fixWho;
           box.querySelectorAll("[data-fix-who]").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); });
-          fixEl.innerHTML = fixFields(whose === "" ? fixAll : fixFor(+whose));
+          fixEl.innerHTML = fixFields(whose === "" ? fixAll : fixFor(+whose), true);
         }; });
         box.querySelectorAll("[data-how]").forEach(c => { c.onchange = async () => {
           const k = c.dataset.how; C[k] = c.checked;
           if (k === "cam" || k === "light") return;
-          if (k === "game") { gameSmooth(); if (whose === "") fixEl.innerHTML = fixFields(fixAll); }
+          if (k === "game") { gameSmooth(); if (whose === "") fixEl.innerHTML = fixFields(fixAll, true); }
           if (C[k] && (k === "hands" || k === "face") && picks.some(([q]) => !looked.get(tracks[q])[k])) {   // (not read yet: the video is looked at again)
             player.play(false);
             const got = await lookAt();
@@ -685,7 +686,7 @@
         const slow = setTimeout(() => { if (me === workN && mine()) wait("Making the movement…"); }, 400);
         let bad = "";
         try {
-          const wantFeet = q => fixFor(picks[q][1]).feet, some = picks.some((_, q) => wantFeet(q));
+          const wantFeet = q => fixFor(picks[q][1]).carry, some = picks.some((_, q) => wantFeet(q));
           const plain = await rawOf(false), feet = plain && some ? await rawOf(true) : plain;
           if (me !== workN || !mine() || !plain || !feet) return false;
           // (0.20) when the camera went round them, the turning of the one this was opened for (else the first) is the
@@ -855,10 +856,10 @@
       const useThePose = async () => {
         const p = chosen();
         if (!p || busy()) return;
-        picks = p; C.game = false; store.set("scMvHands", C.hands); store.set("scCopyFace", C.face); store.set("scMvFeet", fixAll.feet);   // (one pose has nothing to ease between)
+        picks = p; C.game = false; store.set("scMvHands", C.hands); store.set("scCopyFace", C.face); store.set("scMvFeet", fixAll.carry);   // (one pose has nothing to ease between)
         if ($b("#scMvLight")) store.set("scMvLight", C.light);
         if (!await lookAt()) return;
-        const got = await rawOf(!!fixAll.feet);
+        const got = await rawOf(!!fixAll.carry);
         if (got) usePose(picks.map(([, j], q) => { const {report, ...mo} = got[q]; return [j, {...mo, at: 0}]; }), picks, C.light && frames?.light?.some(Boolean) ? lightTrack(frames.light, 2, frames.cuts) : null);
       };
       // ---- into the scene, in one step of Undo

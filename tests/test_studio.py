@@ -15,6 +15,7 @@ import shutil
 import tempfile
 import threading
 import time
+import types
 import unittest
 from unittest import mock
 import urllib.error
@@ -1912,6 +1913,35 @@ class SceneFiles(TempCase):
         for bad in ({"wbottom": [k % 2]}, {"wear": [k % 1], "wbottom": ["../x"]}):
             with self.subTest(bad=bad), self.assertRaises(studio.Bad):
                 studio._wear_args(bad)
+
+    def test_a_sim_whose_chosen_bottom_has_gone_is_still_drawn(self):
+        """(809) They weren't drawn at all. Their top with a bottom picked for it, or their own clothes where that top is only known
+        with its bottom; without a chosen bottom, clothes that can't be worn are still said to be."""
+        import face3d
+        k = "2c17b74a:0000000%d"
+        h = mock.Mock()
+        h._planner_ready.return_value = True
+        h._hood.return_value = "hood"
+        h.store.hood.return_value = {"sims": [{"guid": "00000001", "age": "Adult", "gender": "Female", "genes": {"skin": ["Medium"]}}]}
+        planner = h._get_planner.return_value
+        planner.sim_face.side_effect = lambda *a, **q: {"face": {"tex": ["t-afface-s2"], "body": "their own"}}
+
+        def drawn(can, **qs):
+            def wear_on(p, game, out, age, sex, stance, outfit=None, hair=None, bottom=None, **q):
+                if (outfit, bottom) not in can:
+                    raise studio.Bad("it isn't made for their age and sex")
+                return {"face": dict(out["face"], body=(outfit, bottom))} if outfit else out
+            with mock.patch.object(studio, "wear_on", wear_on), mock.patch.object(face3d, "character_file", return_value="f"), \
+                    mock.patch.object(face3d, "character_info", return_value={}), mock.patch.object(face3d, "body_flags", return_value=0), \
+                    mock.patch.object(face3d, "body_shape", return_value=None), mock.patch.object(studio.discovery, "user_dir_of", return_value="game"):
+                studio.sim_at_age(h, "hood", "00000001", {"age": ["Adult"], **{q: [v] for q, v in qs.items()}})
+            return h._send.call_args[0]
+        top, low = k % 1, k % 2
+        ask = {"wear": top, "wbottom": low}
+        self.assertEqual(drawn({(top, low)}, **ask), (200, {"face": {"tex": ["t-afface-s2"], "body": (top, low)}}))
+        self.assertEqual(drawn({(top, None)}, **ask), (200, {"face": {"tex": ["t-afface-s2"], "body": (top, None)}, "lost_bottom": True}))
+        self.assertEqual(drawn({(None, None)}, **ask), (200, {"face": {"tex": ["t-afface-s2"], "body": "their own"}, "lost_bottom": True}))
+        self.assertIn("isn't made for", drawn({(None, None)}, wear=top)[1]["error"])
 
     def test_a_photo_sims_bottom_is_kept_and_a_newer_versions_extras_do_not_hide_them(self):
         """(O2) the chosen bottom is saved only with an outfit; and a photo Sim saved by a newer version with something
@@ -6443,6 +6473,24 @@ class SceneUxPage(unittest.TestCase):
         self.assertIn("Recording the timeline: ${S.time.toFixed(1)} of", self.scene)
         self.assertIn("savingNote(a.download, `the first ${me.at.toFixed(1)} s`)", self.scene)
         self.assertNotIn(" animation.${rt.ext}", self.scene)
+
+    def test_found_clothes_keep_a_chosen_bottom(self):
+        """(803) Find the closest, Find online's try and Check for closer matches dropped it, even for a top."""
+        self.assertEqual(self.scene.count("delete sp.bottom; delete sp.bname; }"), 2, "only where clothes are put on (wearFound), and by hand")
+        for part in ("wearFound(ph.spec, k, nm, part)", "wearFound(ph.spec, x.key, x.name, x.part)", "wearFound(s, top[0], top[1], top[4])", "if (part !== 4) {"):
+            self.assertIn(part, self.scene)
+        items = [["a:1", "aftop_blue", "", 4, 7], ["a:2", "afbody_red", "", 8, 7]]
+        with mock.patch.object(studio, "studio_outfits", return_value=["a:1", "a:2"]), mock.patch.object(studio, "wardrobe", return_value=items), \
+                mock.patch.object(studio, "outfit_look", return_value=None):
+            got = studio.outfit_looks(types.SimpleNamespace(install=mock.Mock(), model=mock.Mock()), 3, "f")["items"]
+        self.assertEqual([(x[0], x[4]) for x in got], [("a:1", 4), ("a:2", 8)], "which are tops is sent")
+
+    def test_the_feet_and_floor_fixes_are_apart(self):
+        """(801) 8.64 had how it's copied and two fixes as one tick. (805) A new copy starts on Normal smoothing."""
+        for part in ('const FIX_COPY = ["carry", "Keep feet on the floor"', '["floor", "Never through the floor"', '["feet", "Keep planted feet where they are"',
+                     "smoothFix(a, m, o)", "const wantFeet = q => fixFor(picks[q][1]).carry", "let fixAll = fixStart()"):
+            self.assertIn(part, self.scene)
+        self.assertNotIn("floor: o.feet", self.scene)
 
     def test_copying_choices_are_remembered(self):
         """(D3, D4) the face tick is one setting for Scene and music videos, ticked at first; the feet and the camera are
