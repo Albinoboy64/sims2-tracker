@@ -9,20 +9,7 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-
-- In Scene, Try on lists tops, bottoms, full outfits and hair apart, so you can choose a top and a bottom to go together.
-- A photo Sim's top and bottom can be chosen apart too, under Hair and clothes. In the game they get a bottom picked to go with the top for now.
-- After a photo is read, the closest hairstyle is found and put on by itself, and the closest clothes too if the photo shows them.
-- Adding a side photo to a Sim you've saved keeps their hairstyle and clothes. Before, both went back to the game's choice.
-- Their face is ticked to begin with in Scene, as in music videos. Keep feet on the floor and copying the camera are remembered.
-- Downloads check: Set aside names any photo Sim wearing a file's hair or clothes. It was meant to before, but never did.
-- Copying a dance or a move from a video is now one box in three steps: the video, who's dancing, and a preview.
-- The preview plays your Sims beside the video, with smoothing and every other choice at hand. Nothing changes in the scene until you add it.
-- New copies are smoothed and tidied to begin with. Untick what you don't want, or press As copied to see the difference.
-- Smooth and fix in the Moves tab has the same preview, and asks which movement when a Sim has several.
-- Closing the copy box after the people are found keeps them, so you can carry on from there.
-- After joining two game folders, Undo puts each one's notes, goals and challenges back exactly, with a challenge running too.
-- On a smaller screen, a column's ⋯ shows again when you point at its heading.
+Everything waiting here went out in 8.64 to 8.64 (24 Dec 2026).
 
 ## A photo Sim's chosen bottom in the game (O2, 24 Dec 2026)
 
