@@ -855,7 +855,7 @@ function renderSimPanel() {
     b ? `<span class="chip" title="${b.cake ? "From their age bar. A birthday cake works now" : "From their age bar"}">${esc(b.next)} ${bdayIn(b)}</span>` : "",
     isHeir(s) ? `<span class="chip">👑 Heir</span>` : "",
     goal ? `<button class="chip chip-btn" type="button" data-goal-jump title="Their goal: see it on their Overview">${esc(goal.title)}</button>` : ""].join("");
-  $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">${esc(fullName(s))}${s.dead ? ' <span class="tag grey">died</span>' : ""}${s.gone ? ' <span class="tag grey">left the save</span>' : ""}${expectingTag(s)}${s.no_genes ? ' <span class="tag grey" title="A baby with this Sim gets all its looks from the other parent">passes on no genes</span>' : ""}</h2>`
+  $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">${esc(fullName(s))}${s.dead ? ' <span class="tag grey">died</span>' : ""}${s.gone ? ' <span class="tag grey">left the save</span>' : ""}${expectingTag(s)}${s.no_genes ? ' <span class="tag grey" title="A baby of theirs gets all its looks from the other parent">passes on no genes</span>' : ""}</h2>`
     + (sub ? `<p>${esc(sub)}</p>` : "") + (chips ? `<div class="d-chips">${chips}</div>` : "") + `</div>` + closeBtn;
   $("#dActions").innerHTML = `<span class="lk-bar" role="group" aria-label="Your rating of their looks">${looksButtons(s, true)}</span>`
     + (!heirOffered(s) ? "" : `<button class="btn small" type="button" data-heir="${s.guid}" aria-pressed="${isHeir(s)}" title="${isHeir(s) ? "Their generation's heir. Click to unmark them" : "Mark them as their generation's heir"}">👑 Heir</button>`)

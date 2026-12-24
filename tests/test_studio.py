@@ -4069,27 +4069,27 @@ class StudioRoutes(TempCase):
             self.assertIn("is open", self.req("POST", "/api/studio/make", {"hood": "x", "key": "2c17b74a:00000001", "kind": "hair", "small": False, "recipe": "#2a5adc", "name": "Bea hair"})[1]["error"])
             running[0] = False
             code, got = self.req("POST", "/api/studio/make", {"hood": "x", "key": "2c17b74a:00000001", "kind": "hair", "small": False, "recipe": "#2a5adc", "name": "Bea's <hair>"})
-            self.assertEqual((code, got.get("file"), got.get("tone"), got.get("parts")), (200, "Sims 2 Tracker Bea s hair hair.package", "black", 2), got)
+            self.assertEqual((code, got.get("file"), got.get("tone"), got.get("parts")), (200, "Sims 2 Tracker Beas hair hair.package", "black", 2), got)
             folder = os.path.join(game, "Downloads", dbpf_write.FOLDER)
-            self.assertEqual(os.listdir(folder), ["Sims 2 Tracker Bea s hair hair.package"])
+            self.assertEqual(os.listdir(folder), ["Sims 2 Tracker Beas hair hair.package"])
             got = self.req("POST", "/api/studio/make", {"hood": "x", "key": "2c17b74a:00000001", "kind": "hair", "small": False, "recipe": "#2a5adc", "name": "Bea's <hair>"})[1]
             self.assertIn("already there", got.get("error", ""), got)     # (the same recolour again)
             self.assertEqual(len(os.listdir(folder)), 1)
             listed = self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"]
-            self.assertEqual([(r["file"], r["state"]) for r in listed], [("Sims 2 Tracker Bea s hair hair.package", "saved")])
+            self.assertEqual([(r["file"], r["state"]) for r in listed], [("Sims 2 Tracker Beas hair hair.package", "saved")])
             self.assertIn("no record", self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": "Sims 2 Tracker other.package"})[1]["error"])
-            self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": "Sims 2 Tracker Bea s hair hair.package"}), (200, {"ok": True, "put_back": True}))
+            self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": "Sims 2 Tracker Beas hair hair.package"}), (200, {"ok": True, "put_back": True}))
             self.assertEqual(os.listdir(folder), [])
             self.assertEqual(self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"], [])
             # (8.37, item 27) Put it back: the kept copy saved again through MadeFolder.save, checked against the game as it
             # is now (a fresh world: the old one holds the file as written), and not offered twice; a changed copy refused
-            name = "Sims 2 Tracker Bea s hair hair.package"
+            name = "Sims 2 Tracker Beas hair hair.package"
             running[0] = True
             self.assertIn("is open", self.req("POST", "/api/studio/made/putback", {"hood": "x", "file": name})[1]["error"])
             running[0] = False
             self.assertIn("no copy", self.req("POST", "/api/studio/made/putback", {"hood": "x", "file": "Sims 2 Tracker other.package"})[1]["error"])
             with mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: test_recolour.world()):
-                self.assertEqual(self.req("POST", "/api/studio/made/putback", {"hood": "x", "file": name}), (200, {"ok": True, "file": name, "what": "the hair recolour “Bea s hair”"}))
+                self.assertEqual(self.req("POST", "/api/studio/made/putback", {"hood": "x", "file": name}), (200, {"ok": True, "file": name, "what": "the hair recolour “Bea's hair”"}))
                 self.assertEqual(os.listdir(folder), [name])
                 self.assertEqual([r["file"] for r in self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"]], [name])
                 self.assertIn("no copy", self.req("POST", "/api/studio/made/putback", {"hood": "x", "file": name})[1]["error"])
@@ -4390,7 +4390,7 @@ class StudioRoutes(TempCase):
             got = self.req("POST", "/api/studio/make/check", ask)[1]
             self.assertTrue(got["ok"], got)
             self.assertEqual(got["kinds"], {"TXTR": 1, "TXMT": 1, "COVER": 1, "STR#": 1})
-            for bad in ({"tsize": [256, 256]}, {"cost": 0}, {"cost": 501}, {"description": "Caf\u00e9"}):
+            for bad in ({"tsize": [256, 256]}, {"cost": 0}, {"cost": 501}, {"description": "x" * 2000}):
                 got = self.req("POST", "/api/studio/make/check", dict(ask, **bad))[1]
                 self.assertIn("error", got, bad)
             self.assertEqual(self.req("POST", "/api/studio/make/plan", {"hood": "x", "kind": "walls", "key": "../wall"})[0], 400)

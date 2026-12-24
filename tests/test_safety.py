@@ -16,7 +16,7 @@ class SafetyTests(TempCase):
         with mock.patch.object(savebackup, "free_space", return_value=savebackup.RESERVE + 10):
             with self.assertRaises(ValueError) as e:
                 savebackup.make_backup(hood, self.data, self.home, "Pleasantview")
-        self.assertIn("leaves at least", str(e.exception))
+        self.assertIn("also leaves", str(e.exception))
         self.assertEqual(savebackup.list_backups(self.data, self.home), [], "nothing half-written is left behind")
 
     def test_version_copy_refused_when_it_would_eat_the_reserve(self):
