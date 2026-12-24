@@ -716,6 +716,11 @@
       ok(!st.x && !st.y, "Stay on the spot takes the travel out");
       const dip = {...m0, lift: Array.from({length: n}, (_, f) => f === 15 || f === 16 ? -50 : 0), turn: Array(n).fill(0)};   // (5 cm through the floor for two frames)
       eq(StudioScene.fixMetrics(a, StudioScene.smoothFix(a, dip, {floor: true, smooth: "normal"})).under, 0, "a short dip through the floor lifted out too");
+      // (801) each tick by itself: none changes nothing, and the floor alone leaves the legs as copied
+      const off = {smooth: "", still: false, flips: false, floor: false, feet: false, limits: false, stay: false}, flat = {...dip, lift: Array(n).fill(-30)};
+      const none = StudioScene.smoothFix(a, flat, off), low = StudioScene.smoothFix(a, flat, {...off, floor: true});
+      eq([JSON.stringify(none.q) === JSON.stringify(flat.q), JSON.stringify(none.lift) === JSON.stringify(flat.lift)], [true, true], "no ticks, the copy as it was");
+      eq([StudioScene.fixMetrics(a, low).under, JSON.stringify(low.q) === JSON.stringify(flat.q)], [0, true], "Never through the floor moves them up, and nothing else");
       // (8.64) the smoothing works shot by shot: what changes at a cut changes there, not over the frames either side
       const shot = f => +(f >= 20), cutM = {...m0, cuts: [20], lift: m0.lift.map((_, f) => 200 * shot(f)), turn: Array(n).fill(0), x: m0.x.map((_, f) => 500 * shot(f)),
         q: m0.q.map((_, k) => { const f = Math.floor(k / (4 * B)), head = Math.floor(k / 4) % B === names.indexOf("head"); return [0, head ? Math.round(5000 * shot(f)) : 0, 0, head && shot(f) ? 8660 : 10000][k % 4]; })};
@@ -723,7 +728,7 @@
       eq([cs.lift[19], cs.lift[20], cs.x[19], cs.x[20], hq(19), hq(20)], [0, 200, 0, 500, 0, 5000], "smoothing doesn't run across a cut");
       const wordsOf = (b, x, strong) => StudioScene.fixWords(["Loki", "Circe"], b, x, strong).join(" "), calm = {under: 0, over: 0, flips: 0, jitter: 10}, sunk = {...calm, under: 9};
       eq(wordsOf([sunk, calm], [calm, calm]), "Loki went through the floor in places, and that's mended.", "what the fixes mended, in words");
-      eq(wordsOf([sunk, calm], [sunk, calm]), "Loki went through the floor in places: Keep feet on the floor mends that.", "and what would mend the rest");
+      eq(wordsOf([sunk, calm], [sunk, calm]), "Loki went through the floor in places: Never through the floor mends that.", "and what would mend the rest");
       eq([wordsOf([calm, calm], [calm, {...calm, jitter: 60}]).includes("more smoothing"), wordsOf([calm, calm], [calm, {...calm, jitter: 60}], true)], [true, ""], "more smoothing suggested only while there's more to have");
       const small = {...sk, t: sk.t.map(v => v.map(c => c * 0.6))}, ms = StudioScene.smoothFix({sk: small, start0: small}, m0, {floor: true, smooth: "normal"});
       eq([Math.min(...ms.lift), Math.max(...ms.lift)].map(v => Math.abs(v) <= 2), [true, true], "a child-sized body stands on the floor too (" + Math.min(...ms.lift) + ")");
