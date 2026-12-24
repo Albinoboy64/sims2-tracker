@@ -34,7 +34,12 @@ from speed_check import _get, _post, _until  # noqa: E402
 def gather(base):
     """{"lines": [what the player sees, one per line]} from the running tracker."""
     lines = []
-    _until("every neighbourhood to be read", lambda: not _get(base, "/api/status", 10)["progress"].get("busy"), 0.5)
+    idle = [0]
+
+    def settled():   # quiet for 2 s: since 8.56 the first neighbourhood is read on its own, with a pause before the rest
+        idle[0] = 0 if _get(base, "/api/status", 10)["progress"].get("busy") else idle[0] + 1
+        return idle[0] >= 5
+    _until("every neighbourhood to be read", settled, 0.5)
     hoods = _get(base, "/api/hoods", 30).get("hoods", [])
     for h in sorted(hoods, key=lambda x: str(x.get("folder"))):
         got = _get(base, "/api/hood/%s/health" % urllib.parse.quote(str(h["id"])), 60) or {}
