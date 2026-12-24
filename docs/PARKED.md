@@ -9,16 +9,7 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything up to 8.56 (24 Dec 2026) is out. Waiting for the next one:
-
-- Search finds the words in any order, with or without accents. Put words in "quotes" for an exact phrase.
-- Find anything also finds jobs, Lifetime Wants and notes, and says which it found.
-- The usual columns fit a laptop's screen, and searching a big neighbourhood is about twice as quick.
-- All Sims in one list shows each household's number in your rotation and its notes. Right-click a household for a menu of its own.
-- A Sim's page: how and when they died, relationship scores in figures, who's family, and Missing custom content answered right there.
-- A Sim's Timeline keeps your notes, goals and ratings folded at the end. The neighbourhood's Timeline has a Find box.
-- Find a partner starts afresh for each Sim, and long lists of Sims are grouped by household.
-- Two households or Sims with the same name are told apart.
+Everything waiting here went out in 8.57 to 8.57 (24 Dec 2026).
 
 ## Tested on the Legacy copy, 22 Dec 2026, fourth and fifth sittings (out in 8.47)
 

@@ -2,6 +2,15 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.57", ["Search finds the words in any order, with or without accents. Put words in \"quotes\" for an exact phrase.",
+            "Find anything also finds jobs, Lifetime Wants and notes, and says which it found.",
+            "The usual columns fit a laptop's screen, and searching a big neighbourhood is about twice as quick.",
+            "All Sims in one list shows each household's number in your rotation and its notes. Right-click a household for a menu of its own.",
+            "A Sim's page: how and when they died, relationship scores in figures, who's family, and Missing custom content answered right there.",
+            "A Sim's Timeline keeps your notes, goals and ratings folded at the end. The neighbourhood's Timeline has a Find box.",
+            "Find a partner starts afresh for each Sim, and long lists of Sims are grouped by household.",
+            "Two households or Sims with the same name are told apart."],
+    []],
   ["8.56", ["The tracker opens on the neighbourhood you played last the first time, not the first one by name.",
             "A new copy backs up only the neighbourhood you played last by itself, and offers to back up the others, with their size.",
             "While this PC is still being searched for the game, the tracker says so instead of saying none was found. If your only game folder is hidden, it says that too.",
