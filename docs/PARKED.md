@@ -9,20 +9,7 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything before these went out in 8.60 (24 Dec 2026).
-
-- When two game folders are joined and you gave an answer in both (an heir, a goal, who's left out), the new folder's is kept, and the tracker says so. Before, you could get two heirs or the same goal twice.
-- Joining folders no longer makes backups it already has, or clears out older ones while the join can be undone.
-- Joining two game folders, and undoing it, keeps the photos on your written notes. 8.60 left them off; the ones it left off are put back.
-- Lot maker: the storeys and tools keep their places, and Things opens a list with pictures, groups and a search box, over the plan. Kinds of thing have their own colours on the plan.
-- Lot maker: choosing another lot size keeps what you've built if it fits. With stairs in hand, the plan shows where they come out upstairs.
-- Lot maker: the plan shows what a click will do before you click, and the middle mouse button moves a zoomed plan. Neither had been working.
-- Lot maker: Check's answer comes up in view, a floor plan's tools come first when you start from one, and a letter the game can't show in a name is pointed out as you type.
-- Lot maker: before a lot goes in the lot bin, it says if a room has no door or upstairs has no stairs. Check this lot opens on that lot's answer.
-- Lot maker: a real building's outline is asked for again after two weeks, so newly mapped buildings turn up.
-- Make for the game: furniture from sizes shows in 3D with its finishes as you change it, and a dining chair starts without arms, which it was too narrow for.
-- Make for the game: your own picture comes out sharper, and moving or zooming it is smooth and no longer jumps.
-- Make for the game: curly quotes and long dashes in a name or description no longer turn into question marks.
+Everything waiting here went out in 8.61 to 8.61 (24 Dec 2026).
 
 ## Left from the plan's stage 8 (24 Dec 2026)
 

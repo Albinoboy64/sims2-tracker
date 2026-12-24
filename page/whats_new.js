@@ -2,6 +2,19 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.61", ["When two game folders are joined and you gave an answer in both (an heir, a goal, who's left out), the new folder's is kept, and the tracker says so. Before, you could get two heirs or the same goal twice.",
+            "Joining folders no longer makes backups it already has, or clears out older ones while the join can be undone.",
+            "Joining two game folders, and undoing it, keeps the photos on your written notes. 8.60 left them off; the ones it left off are put back.",
+            "Lot maker: the storeys and tools keep their places, and Things opens a list with pictures, groups and a search box, over the plan. Kinds of thing have their own colours on the plan.",
+            "Lot maker: choosing another lot size keeps what you've built if it fits. With stairs in hand, the plan shows where they come out upstairs.",
+            "Lot maker: the plan shows what a click will do before you click, and the middle mouse button moves a zoomed plan. Neither had been working.",
+            "Lot maker: Check's answer comes up in view, a floor plan's tools come first when you start from one, and a letter the game can't show in a name is pointed out as you type.",
+            "Lot maker: before a lot goes in the lot bin, it says if a room has no door or upstairs has no stairs. Check this lot opens on that lot's answer.",
+            "Lot maker: a real building's outline is asked for again after two weeks, so newly mapped buildings turn up.",
+            "Make for the game: furniture from sizes shows in 3D with its finishes as you change it, and a dining chair starts without arms, which it was too narrow for.",
+            "Make for the game: your own picture comes out sharper, and moving or zooming it is smooth and no longer jumps.",
+            "Make for the game: curly quotes and long dashes in a name or description no longer turn into question marks."],
+    []],
   ["8.60", ["When your saves have moved, the tracker asks about the folder with the most of your neighbourhoods in it, and says how many.",
             "Joining two folders gives one rotation order with no number twice, and joining again after Undo no longer doubles notes.",
             "The first-backups message no longer gets stuck, and stays away once you've pressed OK.",
