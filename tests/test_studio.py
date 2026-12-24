@@ -4789,6 +4789,10 @@ class StudioRoutes(TempCase):
                 with mock.patch.object(studio, "FURNITURE_SIZES_IN_GAME", False):
                     self.assertIn("waits for its test", self.req("POST", "/api/studio/tables/put", sofa)[1]["error"])
             self.assertEqual(len(self.req("POST", "/api/studio/tables/shape", ask)[1]["boxes"]), 3, "a pedestal end table")
+            # (plan 277) with the picture each finish wears, for the page's 3D view; none for a photo or a finish not in the list
+            with mock.patch.object(studio, "_material_tex", lambda planner, name: "tex " + name):
+                got = studio.tables_shape(dict(ask, frame_finish="photo"), object())
+                self.assertEqual(got["looks"], {"top": "tex floor_fakewood", "frame": None})
             # (stage 6) the top's finish from the player's photo: a 256 by 256 PNG
             png = "data:image/png;base64," + base64.b64encode(studio.face3d_png(*tm.picture())).decode()
             got = self.req("POST", "/api/studio/tables/check", dict(ask, top_finish="photo", top_picture=png))[1]

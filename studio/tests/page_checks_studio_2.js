@@ -323,3 +323,95 @@
         await until(() => Math.abs(q("#mvVid").currentTime - 4) < 0.1, "still at 4 seconds", 3000);
       } finally { host.remove(); qa("#mvBodyWas").forEach(e => { e.id = "mvBody"; }); if (st) [st.box, st.url, st.p] = was; q("#scDialog [data-sc-dlg-close]")?.click(); await closeScene(); }
     });
+
+    // ---- stage 9 (8.61): Make for the game
+    const answer9 = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
+    async function maker9(kind, routes, run) {   // (Make for the game at one kind, its requests answered by routes: {path: answer or function of the request})
+      const realFetch = window.fetch, realCap = Element.prototype.setPointerCapture;
+      window.fetch = (u, o, ...a) => { const path = String(u).split("?")[0]; if (!(path in routes)) return realFetch(u, o, ...a); const r = routes[path]; return answer9(typeof r === "function" ? r(o?.body ? JSON.parse(o.body) : null) : r); };
+      Element.prototype.setPointerCapture = function () {};   // (made-up pointers can't be held)
+      try {
+        q("#makerBtn").click(); await until(() => q("#studioMaker") && typeof StudioMaker?.open === "function" && q(`#studioMaker [data-mk-kind="${kind}"]`), "Make for the game");
+        q(`#studioMaker [data-mk-kind="${kind}"]`).click();
+        await run(StudioMaker.state);
+      } finally {
+        window.fetch = realFetch; Element.prototype.setPointerCapture = realCap;
+        if (window.StudioMaker) { StudioMaker.state.paintOn = false; StudioMaker.state.dirty = false; }
+        if (q("#mkClose")) { q("#mkClose").click(); await until(() => !q("#studioMaker"), "closed"); }
+      }
+    }
+    const change9 = (el, v, ...types) => { el.value = v; for (const t of types.length ? types : ["change"]) el.dispatchEvent(new Event(t, {bubbles: true})); };
+    await check("plan 127, 133, 134: the picture laid on an item is used whole, moved without re-reading it, and let go of after the wheel", async () => {
+      const grey = btoa(String.fromCharCode(...new Uint8Array(16 * 16 * 4).fill(128))), sent = [];
+      await maker9("walls", {"/api/studio/make/items.json": {items: [{key: "w1", label: "Blue wallpaper", who: "", file: "", what: "wall"}], total: 1},
+        "/api/studio/make/plan": {textures: [{label: "wall", size: [512, 1024], tids: []}], sizes: [[512, 1024]], what: "wall", ages: [], tested: true, cost: 5, from: "the game"},
+        "/api/studio/make/preview": b => { sent.push(b.recipe.textures[0].layer); return {pictures: [{index: 0, w: 16, h: 16, rgba: grey}]}; }}, async M => {
+        (await until(() => q('[data-mk-item="w1"]'), "the wallpaper")).click();
+        await until(() => M.plan && M.pics && q("#mkTools .mk-sect"), "the editor");
+        // a picture kept small for the screen, with the whole one beside it: the whole one is what's laid on
+        const one = c => { const v = Object.assign(document.createElement("canvas"), {width: 8, height: 8}), g = v.getContext("2d"); g.fillStyle = c; g.fillRect(0, 0, 8, 8); return v; };
+        const small = one("#ff0000"); small.full = one("#0000ff");
+        M.recipes[0].picture = {img: small, x: 50, y: 50, scale: 100, opacity: 100};
+        const lay = StudioMaker.layerOf(M.recipes[0], 0), px = lay.getContext("2d").getImageData(lay.width / 2, lay.height / 2, 1, 1).data;
+        ok(px[2] > 200 && px[0] < 50, "127: the whole picture, not the small one");
+        const real = HTMLCanvasElement.prototype.toDataURL; let made = 0;
+        HTMLCanvasElement.prototype.toDataURL = function (...a) { made++; return real.apply(this, a); };
+        try {
+          const a = StudioMaker.recipeOut().textures[0]; M.recipes[0].colour = "#123456"; const b = StudioMaker.recipeOut().textures[0];
+          eq([made, a.layer === b.layer, b.colour], [1, true, "#123456"], "134: a new colour doesn't make the layer's picture again");
+          M.recipes[0].picture.scale = 60;
+          const c = StudioMaker.recipeOut(true).textures[0].layer, im = new Image(); im.src = c; await im.decode();
+          eq([im.naturalWidth, im.naturalHeight], [64, 128], "134: sent small while something moves");
+          im.src = StudioMaker.recipeOut().textures[0].layer; await im.decode();
+          ok(im.naturalHeight > 128 && made === 3, "and whole once it's still");
+        } finally { HTMLCanvasElement.prototype.toDataURL = real; }
+        M.placing = true; const flat = q("#mkFlat"), where = () => [M.recipes[0].picture.x, M.recipes[0].picture.y], was = where();
+        flat.dispatchEvent(new WheelEvent("wheel", {bubbles: true, cancelable: true, deltaY: -100}));
+        ok(M.recipes[0].picture.scale > 60, "the wheel sizes it");
+        flat.dispatchEvent(new PointerEvent("pointermove", {bubbles: true, clientX: 500, clientY: 300}));
+        eq(where(), was, "133: the mouse moved after the wheel leaves it where it is");
+        await until(() => !M.wheeling, "the wheel done"); M.placing = false;
+      });
+    });
+
+    await check("plan 269, 277: furniture from sizes shows its finishes in 3D, says a size was changed, and keeps its place", async () => {
+      const real = window.f3dTex, asked = [];
+      window.f3dTex = id => Promise.resolve({w: 1, h: 1, rgba: new Uint8Array(id === "tex-ash" ? [20, 200, 20, 255] : [200, 20, 20, 255])});
+      const info = {kinds: [{key: "endtable", label: "End table", height: 80}], finishes: [["floor_ash", "Ash"], ["floor_oakdark", "Oak dark"]], bases: ["four", "pedestal", "solid"],
+                    sizes: {width: [30, 98], depth: [30, 98], top: [2, 8], leg: [3, 12]}, price: [10, 5000], tested: true};
+      try {
+        await maker9("tables", {"/api/studio/tables.json": info,
+          "/api/studio/tables/shape": b => { asked.push(b); return {tiles: 1, boxes: [["frame", -0.1, -0.1, 0, 0.1, 0.1, 0.76], ["top", -0.4, -0.4, 0.76, 0.4, 0.4, 0.8]], looks: {top: b.top_finish === "floor_ash" ? "tex-ash" : "tex-oak", frame: "tex-oak"}}; },
+          "/api/studio/tables/check": {ok: true, problems: [], size: 30720, resources: 21, height: 80, cost: 1000, tested: true}}, async M => {
+          await until(() => q("#mkTb3d"), "the 3D view");
+          change9(q('[data-tb="top_finish"]'), "floor_ash");
+          const at = (cv, x, y) => [...cv.getContext("2d").getImageData(x, y, 1, 1).data];
+          await until(() => { const p = at(q('[data-look="top_finish"]'), 12, 12); return p[1] > 150 && p[0] < 60; }, "the finish beside its list");
+          ok(asked.some(b => b.top_finish === "floor_ash"), "the finish asked for by name");
+          const cv = q("#mkTb3d"), px = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; let green = 0;
+          for (let i = 0; i < px.length; i += 4) if (px[i + 1] > 150 && px[i] < 60) green++;
+          ok(green > 3000, `the top wears it in 3D (${green} points)`);
+          const yaw = M.tb.yaw; key("ArrowRight", cv); ok(M.tb.yaw > yaw, "the arrow keys turn it");
+          change9(q('[data-tb="width"]'), "150");
+          eq(q("#mkTbFit").textContent, "Width takes 30 to 98 cm, so it's 98.", "a size it can't take is said");
+          change9(q('[data-tb="width"]'), "60"); eq(q("#mkTbFit").textContent, "", "and gone with a size it can");
+          const pane = q(".mk-tables"); pane.style.height = "160px"; pane.style.overflow = "auto"; pane.scrollTop = 120;
+          let shown = null; const scroll = Element.prototype.scrollIntoView; Element.prototype.scrollIntoView = function () { shown = this.textContent; };
+          try { q("#mkTbCheck").click(); await until(() => /Checked: 21 parts/.test(q(".mk-tb-form").textContent), "the check's answer"); await until(() => shown, "the answer brought into view"); }
+          finally { Element.prototype.scrollIntoView = scroll; }
+          ok(/Checked: 21 parts/.test(shown), "the answer is what's shown: " + shown);
+        });
+      } finally { window.f3dTex = real; }
+    });
+
+    await check("plan 135: the photo-to-3D model isn't offered where it can't run", async () => {
+      const info = {height: [5, 200], detail: [200, 2000], width: [2, 100], price: [10, 5000], tested: false, model: {here: false, offered: true, mb: 514, job: {state: "idle"}}};
+      const had = Object.getOwnPropertyDescriptor(navigator, "gpu");
+      Object.defineProperty(navigator, "gpu", {configurable: true, value: {requestAdapter: async () => null}});
+      try {
+        await maker9("decor", {"/api/studio/decor.json": info}, async () => {
+          await until(() => q("#mkDcNoModel"), "said why not");
+          ok(!q("#mkDcModel") && !qa('[data-dc="way"] option').some(o => o.value === "model"), "no download and no choice of it");
+        });
+      } finally { delete navigator.gpu; if (had) Object.defineProperty(navigator, "gpu", had); }
+    });

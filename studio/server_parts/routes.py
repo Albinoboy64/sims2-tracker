@@ -627,7 +627,7 @@ def handle_post(h, path, body):
         if path in SHAPE_ROUTES:   # (8.47: new shapes of clothes, hair, glasses and jewellery)
             return h._send(200, SHAPE_ROUTES[path](h, sc, body))
         if path == "/api/studio/tables/shape":   # (8.47)
-            return h._send(200, tables_shape(body))
+            return h._send(200, tables_shape(body, h._get_planner()))
         if path == "/api/studio/tables/check":   # (Phase 6 stage 5)
             return h._send(200, tables_check(h, sc, body))
         if path == "/api/studio/tables/put":

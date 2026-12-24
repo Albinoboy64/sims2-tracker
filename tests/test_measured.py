@@ -263,6 +263,13 @@ class FromAPhoto(unittest.TestCase):
         self.assertEqual(len([r for r in both if r[0] == T["TXTR"]]), 2)
         self.assertTrue(checked(both).ok)
 
+    def test_marks_from_a_phone_or_word_processor(self):
+        """(plan 139) curly quotes and long dashes in a description are put as the plain marks the game's text has, never "?"."""
+        from studio import coverings
+        said = "Mum\u2019s \u201cgood\u201d table \u2013 oak\u2026"
+        self.assertEqual(measured.plain_marks(said), 'Mum\'s "good" table - oak...')
+        self.assertEqual(coverings._text(said, "description"), 'Mum\'s "good" table - oak...')
+
     def test_photo_finish_refused(self):
         for bad in ((128, 128, bytes(128 * 128 * 4)), (256, 256, b"x"), (256, 256)):
             with self.assertRaisesRegex(measured.MeasuredError, "finish"):

@@ -844,6 +844,8 @@ def _made_switched_on(rec):
         return False
     if rec.get("place") == "lotcatalog":
         return True
+    if kind == "table" and not rec.get("uses") and not str(rec.get("what") or "").startswith("the table "):
+        return MEASURED_IN_GAME and FURNITURE_SIZES_IN_GAME   # (furniture from sizes put in before its switch was kept with it: 8.61)
     if kind == "makeup" and str(rec.get("what") or "").startswith("the face details"):
         return DETAILS_IN_GAME and MAKEUP_IN_GAME
     if kind == "covering" and re.match(r"the (?:shared )?(?:%s) “" % "|".join(OUTDOORS.values()), str(rec.get("what") or "")):

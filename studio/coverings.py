@@ -277,7 +277,8 @@ def _opaque(px):
 def _text(v, what, empty=False):
     if not isinstance(v, str):
         raise CoveringError("its %s isn't text" % what)
-    v = re.sub(r"\s+", " ", v).strip()[:TEXT_MAX]
+    from studio import measured
+    v = re.sub(r"\s+", " ", measured.plain_marks(v)).strip()[:TEXT_MAX]
     if not v and not empty:
         raise CoveringError("it needs a %s" % what)
     if any(not 32 <= ord(c) < 127 for c in v):

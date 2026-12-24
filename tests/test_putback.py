@@ -141,6 +141,23 @@ class PutBack(unittest.TestCase):
             self.assertIn("no note of which hairstyle", self.back("Sims 2 Tracker hair 2.package")["error"])
         self.assertEqual(len(calls), 1)
 
+    def test_a_switch_turned_off_again_keeps_it_out(self):
+        """(plan 308) what a thing was made with is in its record, so Put it back asks that switch as well as its kind's."""
+        rows = ((["clothes"], ("SHAPES_IN_GAME",), "SHAPES_IN_GAME"), (["table"], ("FURNITURE_SIZES_IN_GAME",), "FURNITURE_SIZES_IN_GAME"),
+                (["hairstyle"], ("HAIRSTYLE_AGES_IN_GAME",), "HAIRSTYLE_AGES_IN_GAME"), (["makeup"], ("AGE_LINES_IN_GAME",), "AGE_LINES_IN_GAME"))
+        for (kind,), uses, switch in rows:
+            rec = {"kind": kind, "what": "the table “x”" if kind == "table" else "the thing", "uses": list(uses)}
+            with mock.patch.object(ss, switch, True):
+                self.assertTrue(ss._made_switched_on(rec), kind)
+            with mock.patch.object(ss, switch, False):
+                self.assertFalse(ss._made_switched_on(rec), kind)
+        with mock.patch.object(ss, "FURNITURE_SIZES_IN_GAME", False):   # (records from before 8.61 hold no switch: told by their words)
+            self.assertFalse(ss._made_switched_on({"kind": "table", "what": "the sofa “x”"}))
+            self.assertTrue(ss._made_switched_on({"kind": "table", "what": "the table “x”"}))
+        ages = lambda *a: ss._make_uses({}, {"kind": "hairstyle", "ages": list(a)})   # noqa: E731
+        self.assertEqual([ages(72), ages(72, 4), ages(4), ss._make_uses({"moving": True}, {"kind": "recolour", "ages": [4]})],
+                         [(), ("HAIRSTYLE_AGES_IN_GAME",), ("HAIRSTYLE_AGES_IN_GAME",), ("MOVING_IN_GAME",)])
+
     def test_what_isnt_put_back(self):
         self.record("Sims 2 Tracker x.package", "recolour")
         self.open = True

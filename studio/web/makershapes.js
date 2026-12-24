@@ -97,7 +97,7 @@
     z.msg = got.error ? K.errP(got.error) : "";
     if (!got.error && what === "check") z.check = got;
     if (!got.error && what === "put") { K.M.made = null; K.M.dirty = false; z.msg = K.say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Create-a-Sim, marked with a star. Undo is in Tracker's changes.`); }
-    if (z === Z && here()) K.draw();
+    if (z === Z && here()) { K.draw(); K.seeAnswer("#shPut"); }
   }
   async function saveObj() {
     let got;

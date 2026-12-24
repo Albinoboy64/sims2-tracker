@@ -351,8 +351,9 @@ def tables_info(h, sc, qs):
             "tested": MEASURED_IN_GAME}
 
 
-def tables_shape(body):
-    """(8.47) {"boxes": [["top" or "frame", x0, y0, z0, x1, y1, z1]] (metres), "tiles"} for the page to draw as it's changed, or {"error"}."""
+def tables_shape(body, planner=None):
+    """(8.47) {"boxes": [["top" or "frame", x0, y0, z0, x1, y1, z1]] (metres), "tiles"} for the page to draw as it's changed, or {"error"}. With the
+    game's 3D files read, "looks" too (8.61, plan 277): {"top", "frame"} the picture each finish wears, by the 3D views' names."""
     from studio import madeshapes, measured
     _table_asked(body)
     k = measured.KINDS[body["kind"]]
@@ -362,7 +363,14 @@ def tables_shape(body):
         tops, frame = madeshapes.boxes(k, measured.sizes_of(body, body["kind"]), body["base"], k.get("height", 0.8))
     except measured.MeasuredError as e:
         return {"error": "Couldn't draw it: %s." % e}
-    return {"boxes": [["top", *b] for b in tops] + [["frame", *b] for b in frame], "tiles": k.get("tiles", 1)}
+    return {"boxes": [["top", *b] for b in tops] + [["frame", *b] for b in frame], "tiles": k.get("tiles", 1),
+            "looks": _finish_looks(planner, body)}
+
+
+def _finish_looks(planner, body):
+    """{"top", "frame"}: the picture of each finish picked from the list (None for the player's photo, which the page has)."""
+    floors = {n for n, _ in (room_materials(planner) or {}).get("floors", [])} if planner is not None else set()
+    return {part: _material_tex(planner, body[part + "_finish"]) if body[part + "_finish"] in floors else None for part in ("top", "frame")}
 
 
 def _table_made(h, sc, body, doing):
@@ -424,7 +432,8 @@ def tables_put(h, sc, body):
     while os.path.lexists(os.path.join(made.folder, stem + ".package")):
         stem, n = "Sims 2 Tracker %s %d" % (whole, n), n + 1
     try:
-        rec = made.save(stem, raw, world, "the %s “%s”" % (word, title), kind="table")
+        rec = made.save(stem, raw, world, "the %s “%s”" % (word, title), kind="table",
+                        uses=("FURNITURE_SIZES_IN_GAME",) if body["kind"] in madeshapes.KINDS else ())
     except dbpf_write.Refused as e:
         return {"error": str(e)}
     return {"file": rec["file"], "kind": "table", "size": len(raw)}

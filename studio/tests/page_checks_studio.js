@@ -4267,6 +4267,7 @@
       try {
         if (!q("#studioMaker")) { q("#makerBtn").click(); await until(() => q("#studioMaker") && typeof StudioMaker?.open === "function", "Make for the game"); }
         if (q("#mkHome") && !q("#mkHome").hidden) { q("#mkHome").click(); await until(() => q("#studioMaker [data-mk-kind]"), "back to the start"); }
+        Object.defineProperty(navigator, "gpu", {configurable: true, value: {requestAdapter: async () => ({})}});   // (a graphics card, which the test window hasn't)
         q('#studioMaker [data-mk-kind="decor"]').click();
         await until(() => q("#mkDcModel"), "the model's question");
         const words = q("#mkDcModelBox").textContent;
@@ -4281,7 +4282,7 @@
         await until(() => q('[data-dc="way"] option[value="model"]'), "offered once it's here", 8000);
         ok(!q("#mkDcModelBox"), "the question gone");
       } finally {
-        window.fetch = realFetch;
+        window.fetch = realFetch; delete navigator.gpu;
         if (q("#mkClose")) { q("#mkClose").click(); await until(() => !q("#studioMaker"), "closed"); }
       }
     });

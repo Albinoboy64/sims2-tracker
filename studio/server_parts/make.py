@@ -1146,6 +1146,12 @@ def _make_resources(planner, install, kind, key, target, title, body, small):
     return res, "recolour", word, "the %s recolour “%s”" % (word, title)
 
 
+def _make_uses(body, res):
+    """The in-game switches beyond its kind's own that a made item needs, kept in its record so Put it back asks them again (plan 308)."""
+    ages = res.get("ages") or () if res.get("kind") == "hairstyle" else ()   # (more than one, or not the adults')
+    return tuple(name for name, on in (("MOVING_IN_GAME", body.get("moving")), ("HAIRSTYLE_AGES_IN_GAME", len(ages) > 1 or any(not a & 8 for a in ages))) if on)
+
+
 def _make_title(body, kind):
     name = body.get("name")
     title = re.sub(r"[^A-Za-z0-9 _-]+", " ", name if isinstance(name, str) else "")
@@ -1316,7 +1322,7 @@ def make_into_game(h, sc, body, shared=None):
     # before saving: the world then holds the new package too)
     replaced = _replaced_names(h, made, cc_check.check(raw, world)) if rkind == "recolour" else []
     try:
-        rec = made.save(stem, raw, world, what, kind=rkind, full_colour=not small, uses=("MOVING_IN_GAME",) if body.get("moving") else ())
+        rec = made.save(stem, raw, world, what, kind=rkind, full_colour=not small, uses=_make_uses(body, res))
     except dbpf_write.Refused as e:
         return {"error": str(e)}
     if body.get("moving"):   # (8.47: its frames aren't kept, so it isn't one to share)

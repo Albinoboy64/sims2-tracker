@@ -121,7 +121,7 @@
       const pt = M.plan?.painting?.part === k ? M.plan.painting : {box: [0, 0, 1, 1], turn: 0, mirror: false};
       const b = pt.box, bx = b[0] * w, by = b[1] * h, bw = (b[2] - b[0]) * w, bh = (b[3] - b[1]) * h;
       const side = pt.turn % 180 ? [bh, bw] : [bw, bh];   // (the area as the photo sees it)
-      const im = r.picture.img, s = r.picture.scale / 100 * Math.max(side[0] / im.width, side[1] / im.height);
+      const im = r.picture.img.full || r.picture.img, s = r.picture.scale / 100 * Math.max(side[0] / im.width, side[1] / im.height);
       g.save(); g.beginPath(); g.rect(bx, by, bw, bh); g.clip();
       g.globalAlpha = r.picture.opacity / 100;
       g.translate(bx + bw / 2, by + bh / 2); g.rotate(pt.turn * Math.PI / 180);
@@ -141,17 +141,35 @@
     else if (p.kind === "checks") { for (let y = 0, j = 0; y < h; y += n, j++) for (let x = (j % 2) * n; x < w; x += 2 * n) g.fillRect(x, y, n, n); }
     else if (p.kind === "dots") for (let y = n / 2, j = 0; y < h + n; y += n, j++) for (let x = (j % 2 ? n : n / 2); x < w + n; x += n) { g.beginPath(); g.arc(x, y, n * 0.3, 0, 2 * Math.PI); g.fill(); }
   }
+  // (plan 134) a layer is made into a picture file only when something on it has changed, so a colour or a slider costs
+  // nothing; while something moves it's sent small. A canvas's number is taken off it when it's painted on (dab).
+  const ids = new WeakMap(), LAYS = [];
+  let idN = 0;
+  const idOf = o => o ? ids.get(o) || (ids.set(o, ++idN), idN) : 0;
+  const moving = () => !!(M.sliding || M.colourMoving || M.placeDrag || M.wheeling);   // (8.37, item 49: a smaller picture while something moves)
+  function layerUrl(r, k, quick) {
+    const key = JSON.stringify([r.pattern, r.picture ? {...r.picture, img: idOf(r.picture.img)} : 0, idOf(r.paint), sizeOf(k), M.plan?.painting || 0]);
+    const kept = LAYS[k]?.key === key ? LAYS[k] : LAYS[k] = {key, full: undefined, quick: undefined};
+    if (kept.full !== undefined || !quick) return kept.full !== undefined ? kept.full : kept.full = layerOf(r, k)?.toDataURL("image/png") || null;
+    if (kept.quick === undefined) {
+      const lay = layerOf(r, k), f = lay ? 2 ** Math.max(0, Math.ceil(Math.log2(Math.max(lay.width, lay.height) / QUICK))) : 1;
+      const small = lay && f > 1 ? canvasOf(Math.max(1, lay.width / f), Math.max(1, lay.height / f)) : lay;
+      if (small !== lay) small.getContext("2d").drawImage(lay, 0, 0, small.width, small.height);
+      kept.quick = small?.toDataURL("image/png") || null;
+    }
+    return kept.quick;
+  }
   // the recipe as the server takes it (studio_server._make_recipe, paint.recipe_from)
-  function recipeOut() {
+  function recipeOut(quick = false) {
     return {textures: M.recipes.map((r, k) => {
       if (r.keep) return "keep";
-      const lay = layerOf(r, k);
-      return {style: r.style, colour: r.colour, second: r.second, amount: r.amount, ...(lay ? {layer: lay.toDataURL("image/png"), ...(r.flat ? {flat: true} : {})} : {})};
+      const lay = layerUrl(r, k, quick);
+      return {style: r.style, colour: r.colour, second: r.second, amount: r.amount, ...(lay ? {layer: lay, ...(r.flat ? {flat: true} : {})} : {})};
     })};
   }
   // (furniture: each part's game colour to start from, by its mesh group, as furniture.plan takes them)
   const starts = () => M.kind === "furniture" ? Object.fromEntries(M.recipes.map((r, k) => [M.plan.textures[k].subset, r.start || M.plan.textures[k].default])) : null;
-  const ask = (more = {}) => ({hood: M.hood, kind: M.kind, key: M.item.key, recipe: recipeOut(), ...(M.kind === "furniture" ? {starts: starts()} : {}),
+  const ask = (more = {}) => ({hood: M.hood, kind: M.kind, key: M.item.key, ...(more.recipe ? {} : {recipe: recipeOut()}), ...(M.kind === "furniture" ? {starts: starts()} : {}),
     ...(M.kind === "skins" ? {genetic: M.genetic} : {}), ...(M.kind === "hairstyles" ? {sim: M.item.sim} : {}),
     ...(M.kind === "walls" ? {tsize: M.plan.textures[0].size, cost: M.cost, ...(M.desc ? {description: M.desc} : {})} : {}), ...(M.moving && window.StudioMoving ? window.StudioMoving.out(M) : {}), ...more});
 
@@ -176,17 +194,18 @@
   function mkFocusKey(a) {
     if (!a || !M.box?.contains(a) || a === M.box) return null;
     if (a.id) return {sel: "#" + CSS.escape(a.id), a};
-    const k = [...a.attributes].find(x => x.name.startsWith("data-mk-"));
-    if (k) return {sel: `[${k.name}="${CSS.escape(k.value)}"]`, a};
+    const k = [...a.attributes].find(x => x.name.startsWith("data-mk-") || x.name === "data-tb" || x.name === "data-dc");
+    if (k) return {sel: `[${k.name}="${CSS.escape(k.value)}"]`, a};   // (data-tb, data-dc: the sizes and decor forms' boxes)
     return a.name ? {sel: `[name="${CSS.escape(a.name)}"][value="${CSS.escape(a.value)}"]`, a} : null;
   }
   function keepPlace(fn) {
     if (!M.box) return fn();
     const was = mkFocusKey(document.activeElement), caret = was && typeof was.a.selectionStart === "number" ? [was.a.selectionStart, was.a.selectionEnd] : null;
-    const scrolls = [...M.box.querySelectorAll(".mk-tools, .mk-home, .mk-right")].map(el => [el.id || el.className, el.scrollTop]);
+    const PANELS = ".mk-tools, .mk-home, .mk-right, .mk-tables, .mk-decor, .mk-shapes-pick";   // (plan 269: the forms too)
+    const scrolls = [...M.box.querySelectorAll(PANELS)].map(el => [el.id || el.className, el.scrollTop]);
     fn();
     if (!M.box) return;
-    for (const [k, top] of scrolls) { const el = [...M.box.querySelectorAll(".mk-tools, .mk-home, .mk-right")].find(x => (x.id || x.className) === k); if (el && el.scrollTop !== top) el.scrollTop = top; }
+    for (const [k, top] of scrolls) { const el = [...M.box.querySelectorAll(PANELS)].find(x => (x.id || x.className) === k); if (el && el.scrollTop !== top) el.scrollTop = top; }
     if (was && !was.a.isConnected) {
       const el = M.box.querySelector(was.sel);
       if (el && !el.disabled && !el.closest("[hidden]")) {
@@ -208,7 +227,7 @@
     if (!M.kind) { body.innerHTML = home(); cardPics(); }
     else if (M.kind === "tables") { body.innerHTML = tablesForm(); tablesWire(); tablesDraw(); }
     else if (M.kind === "decor") { body.innerHTML = decorForm(); decorWire(); decorDraw(); }
-    else if (M.kind === "shapes") window.StudioShapes.draw(body, {M, $m, api, esc, say, errP, progHtml, why, draw, askPut});
+    else if (M.kind === "shapes") window.StudioShapes.draw(body, {M, $m, api, esc, say, errP, progHtml, why, draw, askPut, seeAnswer});
     else if (!editing) { body.innerHTML = picker(); cardPics(); }
     else editor(body);
     paintPhoto();
@@ -748,8 +767,8 @@
       if (!M.item || !M.plan) return;
       const n = ++M.lookN;
       let got;
-      const quick = M.sliding || M.colourMoving || !!M.placeDrag;   // (8.37, item 49: a smaller picture while something moves)
-      try { got = await api("/api/studio/make/preview", ask({moving: undefined, size: quick ? QUICK : PREVIEW, ...(M.comparing ? {own: true} : {})})); }
+      const quick = moving();
+      try { got = await api("/api/studio/make/preview", ask({moving: undefined, recipe: recipeOut(quick), size: quick ? QUICK : PREVIEW, ...(M.comparing ? {own: true} : {})})); }
       catch (e) { got = {error: couldnt("show it", e)}; }
       if (n !== M.lookN || !M.open || !M.item || !M.plan) return;   // (327) gone back to the list, or on to another piece, meanwhile
       if (got.error) { M.msg = errP(got.error); return right(); }
@@ -799,9 +818,9 @@
       if (!M.placing || !r.picture?.img) return;
       e.preventDefault();
       if (!wheelT) remember();
-      clearTimeout(wheelT); wheelT = setTimeout(() => { wheelT = 0; M.placeDrag = null; tools(); look(); }, 400);
+      clearTimeout(wheelT); wheelT = setTimeout(() => { wheelT = 0; M.wheeling = false; tools(); look(); }, 400);
       r.picture.scale = Math.max(10, Math.min(200, Math.round(r.picture.scale * (e.deltaY < 0 ? 1.08 : 1 / 1.08))));
-      M.placeDrag = M.placeDrag || {last: [0, 0], wheel: true}; flat();
+      M.wheeling = true; flat();   // (plan 133: not a drag, so moving the mouse after it leaves the picture where it is)
     }, {passive: false});
   }
   // (8.37) a click on a part that keeps the game's colours says why nothing changed
@@ -812,6 +831,7 @@
     g.strokeStyle = M.brush.colour; g.lineCap = "round"; g.lineWidth = M.brush.size * Math.max(w, h) / 512;
     g.beginPath(); g.moveTo(a[0] * w, a[1] * h); g.lineTo(b[0] * w, b[1] * h); g.stroke();
     g.globalCompositeOperation = "source-over";
+    ids.delete(r.paint);
     flat();
   }
   // (painting: the picture flat, as the server painted it, with the strokes over it at once)
@@ -831,7 +851,7 @@
       g.drawImage(tmp, 0, 0, w, h);
     }
     const r = M.recipes[M.at];
-    if (M.placing && M.placeDrag && r.picture?.img) {   // (8.37, item 49: drawn here while it moves; the game's look follows on letting go)
+    if (M.placing && (M.placeDrag || M.wheeling) && r.picture?.img) {   // (8.37, item 49: drawn here while it moves; the game's look follows on letting go)
       g.fillStyle = "rgba(29,33,40,.6)"; g.fillRect(0, 0, w, h);
       const lay = layerOf(r, M.at);
       if (lay) g.drawImage(lay, 0, 0, w, h);
@@ -1198,7 +1218,7 @@
     if (!I.kinds.length) return `<div class="mk-tables">${say("The game's tables to copy aren't in its files, so none can be made.")}</div>`;
     const k = tbKind(), tested = k.fields ? k.tested : I.tested, finishes = k.finishes || ["Top finish", "Frame finish"];
     const num = ([f, label]) => { const [lo, hi] = tbLimits(f), word = k.fields?.[f][0] || label; return `<label class="sc-field"><span>${word}${word === "Shelves" ? "" : " (cm)"}</span><input type="number" data-tb="${f}" min="${lo}" max="${hi}" step="1" value="${T[f]}"></label>`; };
-    const fin = (f, label) => { const pic = T[f.replace("finish", "picture")]; return `<label class="sc-field"><span>${label}</span><select data-tb="${f}">`
+    const fin = (f, label) => { const pic = T[f.replace("finish", "picture")]; return `<label class="sc-field"><span>${label}</span><canvas class="mk-tb-look" width="24" height="24" data-look="${f}" aria-hidden="true"></canvas><select data-tb="${f}">`
       + (pic ? `<option value="photo"${T[f] === "photo" ? " selected" : ""}>Your photo</option>` : "")
       + `${I.finishes.map(([v, l]) => `<option value="${esc(v)}"${v === T[f] ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`; };
     const P = T.photo, mark = (k, label) => `<button type="button" class="btn small${P?.mode === k ? " primary" : ""}" data-tb-mark="${k}"${P ? "" : " disabled"}>${label}</button>`;
@@ -1206,7 +1226,7 @@
     return `<div class="mk-tables"><div class="mk-tb-form">`
       + `<p class="hint">A copy of one of the game's own, so Sims use it the same way, in a shape of your own sizes. Tops and seats stay at the game's height.</p>`
       + `<label class="sc-field"><span>Kind</span><select data-tb="kind">${I.kinds.map(x => `<option value="${x.key}"${x.key === k.key ? " selected" : ""}>${esc(x.label)}${x.fields ? "" : ` (top at ${x.height} cm)`}</option>`).join("")}</select></label>`
-      + TB_FIELDS.map(num).join("")
+      + TB_FIELDS.map(num).join("") + `<p class="hint" id="mkTbFit" role="status">${esc(T.fit || "")}</p>`
       + `<label class="sc-field"><span>Style</span><select data-tb="base">${Object.entries(k.bases || TB_BASES).map(([b, w]) => `<option value="${b}"${b === T.base ? " selected" : ""}>${esc(w)}</option>`).join("")}</select></label>`
       + fin("top_finish", finishes[0]) + fin("frame_finish", finishes[1])
       + `<label class="sc-field"><span>Price (§)</span><input type="number" data-tb="price" min="${I.price[0]}" max="${I.price[1]}" step="1" value="${T.price}"></label>`
@@ -1224,8 +1244,9 @@
         + `<label class="sc-field"><span>Known length (cm)</span><input type="number" data-tb="known" min="1" max="1000" step="1" value="${P.known}"></label>`
         + `<p class="hint" id="mkTbPhotoSay"></p>` : "")
       + `</details>`
-      + `</div><div class="mk-tb-view"><canvas id="mkTbFront" width="320" height="220" aria-label="It from the front"></canvas>`
-      + `<canvas id="mkTbTop" width="220" height="220" aria-label="It from above, on its tiles"></canvas>`
+      + `</div><div class="mk-tb-view"><canvas id="mkTb3d" width="400" height="280" tabindex="0" aria-label="It in 3D with its finishes. Drag or use the arrow keys to turn it."></canvas>`
+      + `<div class="mk-tb-two"><canvas id="mkTbFront" width="320" height="220" aria-label="It from the front"></canvas>`
+      + `<canvas id="mkTbTop" width="220" height="220" aria-label="It from above, on its tiles"></canvas></div>`
       + `<p class="hint" id="mkTbSay"></p></div></div>`;
   }
   // The view from the front and from above, to scale, as the server makes it (tables/shape): its tiles are 1 m, dashed.
@@ -1236,12 +1257,13 @@
     photoDraw();
     const n = ++tbDrawN;
     let got;
-    try { got = await api("/api/studio/tables/shape", {hood: M.hood, kind: T.kind, width: T.width, depth: T.depth, top: T.top, leg: T.leg, base: T.base, price: T.price, top_finish: "", frame_finish: ""}); }
+    try { got = await api("/api/studio/tables/shape", {hood: M.hood, kind: T.kind, width: T.width, depth: T.depth, top: T.top, leg: T.leg, base: T.base, price: T.price, top_finish: T.top_finish, frame_finish: T.frame_finish}); }
     catch (e) { got = {error: couldnt("draw it", e)}; }
     const front = $m("#mkTbFront"), top = $m("#mkTbTop"), note = $m("#mkTbSay");
     if (n !== tbDrawN || !front || !top || !note) return;
     const f = front.getContext("2d"), t = top.getContext("2d");
     f.clearRect(0, 0, front.width, front.height); t.clearRect(0, 0, top.width, top.height);
+    tables3d(got, n);
     if (got.error) { note.textContent = got.error; return; }
     const css = getComputedStyle(M.box), ink = css.getPropertyValue("--ink").trim() || "#222", dim = css.getPropertyValue("--muted").trim() || "#888";
     const N = got.tiles, high = Math.max(...got.boxes.map(b => b[6])), s = Math.min((front.width - 30) / N, (front.height - 34) / Math.max(1, high)), u = Math.min((top.width - 20) / N, top.height - 20);
@@ -1254,6 +1276,16 @@
     for (const [part, x0, , z0, x1, , z1] of order) box(f, X(x1), Y(z1), (x1 - x0) * s, (z1 - z0) * s, part);
     for (const [part, x0, y0, , x1, y1] of [...got.boxes].sort((p, q) => p[6] - q[6])) box(t, TX(x0), TY(y1), (x1 - x0) * u, (y1 - y0) * u, part);
     note.textContent = `${T.width} by ${T.depth} cm on ${N === 1 ? "one tile" : `${N} tiles in a row`} (the dashed lines), ${Math.round(high * 100)} cm high.`;
+  }
+  // (plan 277: the same boxes in 3D, wearing the finishes picked; makersizes.js, loaded with the form)
+  let sizesP = null;
+  async function tables3d(got, n) {
+    const T = M.tb;
+    if (!window.StudioSizes) {
+      sizesP ||= new Promise((ok, no) => document.head.appendChild(Object.assign(document.createElement("script"), {src: "/studio/makersizes.js", onload: ok, onerror: () => { sizesP = null; no(); }})));
+      try { await sizesP; } catch { return; }
+    }
+    window.StudioSizes.show(M.box, T, got, () => n === tbDrawN && T === M.tb);
   }
   // (Phase 6 stage 6) sizes and finishes from the player's photo: two clicks on a known length set the scale, two on
   // each edge give a size; a dragged box becomes a 256 by 256 finish. Lines seen at an angle read short: the sizes stay
@@ -1321,11 +1353,15 @@
       if (f === "known") { T.photo.known = Math.max(1, Math.min(1000, Math.round(Number(v)) || 100)); e.target.value = T.photo.known; photoSizes(); return draw(); }
       if (["width", "depth", "top", "leg", "price"].includes(f)) {
         const [lo, hi] = f === "price" ? T.info.price : tbLimits(f);
-        const n = Math.round(Number(v));
-        T[f] = Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : T[f];
+        const n = Math.round(Number(v)), given = v.trim() !== "" && Number.isFinite(n);
+        T[f] = given ? Math.max(lo, Math.min(hi, n)) : T[f];
         e.target.value = T[f];
+        // (plan 277: a size brought into what the kind takes says so)
+        const name = f === "price" ? "Price" : tbKind().fields?.[f][0] || TB_FIELDS.find(x => x[0] === f)[1], unit = f === "price" || name === "Shelves" ? "" : " cm";
+        T.fit = given && n !== T[f] ? `${name} takes ${lo} to ${hi}${unit}, so it's ${T[f]}.` : "";
+        $m("#mkTbFit").textContent = T.fit;
       } else T[f] = v;
-      if (f === "kind") { tbChosen(); T.check = null; T.msg = ""; M.dirty = true; return draw(); }
+      if (f === "kind") { tbChosen(); T.check = null; T.msg = T.fit = ""; M.dirty = true; return draw(); }
       T.check = null; T.msg = ""; M.dirty = true;   // (8.35: Close and All kinds ask first, as for the other kinds)
       tablesDraw();
     });
@@ -1389,8 +1425,10 @@
     T.busy = false; T.msg = got.error ? errP(got.error) : "";
     if (!got.error && what === "check") T.check = got;
     if (!got.error && what === "put") { M.made = null; M.dirty = false; await draftDone(); T.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Buy mode with the game's own. Undo is in Tracker's changes.`); }
-    draw();
+    draw(); seeAnswer("#mkTbPut");
   }
+  // (plan 269: what a form's Check or Put said, brought into view if it's below the fold)
+  function seeAnswer(button) { $m(button)?.closest("p").nextElementSibling?.scrollIntoView({block: "nearest"}); }
 
   // ---------------------------------------------------------------- (Phase 6 stage 6) decor from a photo
   // The player draws round the thing in their photo. Its shape is either that outline spun round (a vase, a jug, a
@@ -1409,10 +1447,18 @@
     if (got.error) M.dc.err = got.error;
     else {
       M.dc.info = got;
+      M.dc.gpu = await canRunModel();
+      if (!M.open || M.kind !== "decor" || !M.dc) return;
       await formDraft(draft, draftId, decorApply);
       if (!M.open || M.kind !== "decor") return;
     }
     draw();
+  }
+  // (plan 135) the model runs on the graphics card through WebGPU: asked for before 500 MB are offered. False only when the window
+  // says no; an answer that never comes leaves it offered, as before.
+  async function canRunModel() {
+    if (!navigator.gpu) return false;
+    try { return await Promise.race([navigator.gpu.requestAdapter().then(a => !!a), new Promise(ok => setTimeout(() => ok(true), 3000))]); } catch { return false; }
   }
   // (the optional model) fetched on the player's click; followed until it's here, then offered as a way to shape
   let modelTimer = 0;
@@ -1443,7 +1489,7 @@
     if (!D || (!I && !D.err)) return `<div class="mk-decor">${progHtml(null, "Starting")}</div>`;
     if (!I) return `<div class="mk-decor">${errP(D.err)}</div>`;
     const P = D.photo, c = D.check, num = (f, label, [lo, hi], step = 1) => `<label class="sc-field"><span>${label}</span><input type="number" data-dc="${f}" min="${lo}" max="${hi}" step="${step}" value="${D[f]}"></label>`;
-    const model = I.model.here ? `<option value="model"${D.way === "model" ? " selected" : ""}>From the photo-to-3D model</option>`
+    const model = I.model.here && D.gpu !== false ? `<option value="model"${D.way === "model" ? " selected" : ""}>From the photo-to-3D model</option>`
       : "";
     return `<div class="mk-decor"><div class="mk-tb-form">`
       + `<p class="hint">A copy of the game's Vase Collection, so Sims treat it the same way, shaped from your photo and wearing it. Your photo stays on this PC.</p>`
@@ -1454,7 +1500,8 @@
         + `<p class="hint" id="mkDcPhotoSay">${D.closed ? "Outline done. Pick how to shape it below." : D.outline.length < 3 ? "Click round the edge of the thing, then click the first point again to close it."
           : "Keep clicking round its edge; click the first point again to close it."}</p>` : "")
       + `<label class="sc-field"><span>Shape</span><select data-dc="way"><option value="turned"${D.way === "turned" ? " selected" : ""}>Turned from the outline (round things)</option>${model}</select></label>`
-      + (I.model.here ? "" : !I.model.offered ? say("The photo-to-3D model isn't offered yet, so shapes are turned from the outline.")
+      + (D.gpu === false && (I.model.here || I.model.offered) ? `<p class="hint" id="mkDcNoModel">The photo-to-3D model can't run in this window: it needs WebGPU, which this browser or graphics card doesn't offer. Shapes are turned from the outline.</p>`
+        : I.model.here ? "" : !I.model.offered ? say("The photo-to-3D model isn't offered yet, so shapes are turned from the outline.")
         : `<div id="mkDcModelBox">${say(`A photo-to-3D model can shape things that aren't round. It's ${I.model.mb} MB, downloaded once from the tracker's GitHub, and stays on this PC.`)}`
           + `<details class="mk-more"><summary>More about this</summary>${say("The model is TripoSR (Stability AI and Tripo AI, MIT licence), with the DINO picture reader inside it (Apache 2.0), run on your graphics card by ONNX Runtime Web (Microsoft, MIT). It comes from the tracker's own GitHub release models-2.")}</details>`
           + (I.model.job?.state === "running" ? progHtml(Math.round((I.model.job.progress || 0) * 100), "Downloading the photo-to-3D model")
@@ -1478,11 +1525,14 @@
       const g = cv.getContext("2d"), k = D.photo.view.width / D.photo.full.width;
       g.drawImage(D.photo.full, 0, 0, cv.width, cv.height);
       if (D.outline.length) {
-        g.strokeStyle = g.fillStyle = "#c2410c"; g.lineWidth = 2; g.beginPath();
-        D.outline.forEach(([x, y], i) => i ? g.lineTo(x * k, y * k) : g.moveTo(x * k, y * k));
-        if (D.closed) g.closePath();
-        g.stroke();
-        D.outline.forEach(([x, y], i) => { g.beginPath(); g.arc(x * k, y * k, i ? 3 : 5, 0, 7); g.fill(); });
+        // (plan 278: a dark line inside a white one, so it shows on a photo of any colour)
+        for (const [colour, more] of [["#ffffff", 2], ["#1d2128", 0]]) {
+          g.strokeStyle = g.fillStyle = colour; g.lineWidth = 2 + more; g.beginPath();
+          D.outline.forEach(([x, y], i) => i ? g.lineTo(x * k, y * k) : g.moveTo(x * k, y * k));
+          if (D.closed) g.closePath();
+          g.stroke();
+          D.outline.forEach(([x, y], i) => { g.beginPath(); g.arc(x * k, y * k, (i ? 3 : 5) + more / 2, 0, 7); g.fill(); });
+        }
       }
     }
     const v = $m("#mkDcView");
@@ -1630,7 +1680,7 @@
     D.busy = false; D.msg = got.error ? errP(got.error) : "";
     if (!got.error && what === "check") D.check = got;
     if (!got.error && what === "put") { M.made = null; M.dirty = false; await draftDone(); D.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Buy mode with the game's sculptures. Undo is in Tracker's changes.`); }
-    draw();
+    draw(); seeAnswer("#mkDcPut");
   }
   async function decorPhoto(file) {
     if (file.size > 30e6) throw new Error("it's over 30 MB");
@@ -1755,7 +1805,7 @@
     const I = D.info;
     for (const [f, lim] of [["height", I.height], ["turn", [-360, 360]], ["detail", I.detail], ["smooth", [0, 3]], ["price", I.price]]) D[f] = within(st[f], lim, D[f]);
     if (typeof st.desc === "string") D.desc = st.desc;
-    D.way = st.way === "model" && I.model.here ? "model" : "turned";
+    D.way = st.way === "model" && I.model.here && D.gpu !== false ? "model" : "turned";
     if (D.photo && Array.isArray(st.outline)) { D.outline = st.outline.filter(p => Array.isArray(p) && p.length === 2); D.closed = !!st.closed && D.outline.length > 2; }
     if (!st.photo && st.outline?.length) D.msg = say("The photo wasn't kept with this draft: open it again and draw round the thing.");
   }
@@ -1930,5 +1980,5 @@
   // (audit of 8.47, item 5) for leaving.js: what closing now would lose, and whether a draft is still to be kept
   const unsaved = () => !M.open ? [] : M.putting ? ["What's being put in the game right now"] : M.dirty && !draftable() ? ["What you're making in Make for the game"] : [];
   const waiting = () => M.open && draftable() && draftSig() !== M.draftSig;
-  window.StudioMaker = {open, close, unsaved, waiting, keepDraft, get state() { return M; }, makeView, tablePhoto: async f => { await photoOpen(f); draw(); }, decorPhoto: async f => { await decorPhoto(f); draw(); }, KINDS, layerOf, drawPattern, remap, colourAt, fresh, putWaiting, checksTab, replacedLine, cards, itemCard};
+  window.StudioMaker = {open, close, unsaved, waiting, keepDraft, get state() { return M; }, makeView, recipeOut, tablePhoto: async f => { await photoOpen(f); draw(); }, decorPhoto: async f => { await decorPhoto(f); draw(); }, KINDS, layerOf, drawPattern, remap, colourAt, fresh, putWaiting, checksTab, replacedLine, cards, itemCard};
 })();

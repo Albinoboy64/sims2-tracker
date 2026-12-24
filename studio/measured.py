@@ -138,6 +138,16 @@ def new_objd(d, name, guid, price):
     return bytes(b)
 
 
+def plain_marks(text):
+    """The player's own words with the marks a phone or a word processor puts in turned into the ones the game's text keeps: curly quotes and
+    long dashes came out as "?" in Buy mode (plan 139). A letter the game's own code page has no place for still does."""
+    return text.translate(_PLAIN)
+
+
+_PLAIN = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201a": ",", "\u201b": "'", "\u201c": '"', "\u201d": '"', "\u201e": '"', "\u2010": "-", "\u2011": "-",
+                        "\u2012": "-", "\u2013": "-", "\u2014": "-", "\u2015": "-", "\u2026": "...", "\u2022": "-", "\u00a0": " ", "\u202f": " ", "\u2009": " "})
+
+
 def text_bytes(title, lines):
     out = title.encode("latin1")[:63].ljust(64, b"\0") + struct.pack("<2H", 0xFFFD, len(lines))
     for lang, text, note in lines:
@@ -374,7 +384,7 @@ def make(objects, scene, kind, body, label, description, taken_guids, taken_grou
     label = (label or "").strip()
     if not 1 <= len(label) <= 40 or not all(32 <= ord(c) < 256 for c in label):
         raise MeasuredError("give it a name of up to 40 letters")
-    description = (description or "").strip()[:200]
+    description = plain_marks(description or "").strip()[:200]
     obj = object_files(objects, k["source"], k.get("objds", 1), madeshapes.dropped(k))
     model = k["model"]
     cres, shpe = scene("cres", model + "_cres"), None
@@ -488,7 +498,7 @@ def _make_decor(objects, scene, kind, k, body, label, description, taken_guids, 
     label = (label or "").strip()
     if not 1 <= len(label) <= 40 or not all(32 <= ord(c) < 256 for c in label):
         raise MeasuredError("give it a name of up to 40 letters")
-    description = (description or "").strip()[:200]
+    description = plain_marks(description or "").strip()[:200]
     pos = shape["pos"]
     height = max(p[2] for p in pos)
     if min(p[2] for p in pos) < -1e-6 or height > DECOR_HEIGHT or max(max(abs(p[0]), abs(p[1])) for p in pos) > TILE:

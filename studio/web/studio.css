@@ -393,6 +393,12 @@ body.studio-scene-open { overflow: hidden; }
 .mk-decor { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; overflow: auto; padding: 14px 20px 24px; max-width: 1100px; width: 100%; margin: 0 auto; box-sizing: border-box; }
 .mk-tb-form { flex: 1 1 300px; max-width: 420px; display: flex; flex-direction: column; gap: 6px; }
 .mk-tb-view { display: flex; flex-direction: column; gap: 6px; }
+.mk-tb-view { max-width: 100%; }
+#mkTb3d { width: 400px; max-width: 100%; cursor: grab; touch-action: none; }
+.mk-tb-two { display: flex; gap: 6px; width: 400px; max-width: 100%; }
+.mk-tb-two #mkTbFront { width: 58%; }
+.mk-tb-two #mkTbTop { width: 40%; }
+.mk-tb-look { width: 24px; height: 24px; flex: none; border: 1px solid var(--line); border-radius: var(--r-sm); }
 .mk-tb-view canvas { border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel-2); }
 #shView { width: 420px; max-width: 100%; height: auto; cursor: grab; touch-action: none; }
 .mk-shapes-pick { overflow: auto; padding: 14px 20px 24px; max-width: 1100px; width: 100%; margin: 0 auto; box-sizing: border-box; }

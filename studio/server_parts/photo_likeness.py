@@ -792,7 +792,8 @@ def _details_into_game(planner, install, made, spec):
         stem, n = "Sims 2 Tracker %s" % title, 2
         while os.path.lexists(os.path.join(made.folder, stem + ".package")):
             stem, n = "Sims 2 Tracker %s %d" % (title, n), n + 1
-        new = made.save(stem, raw, _saved_sim_world(install, made.downloads), "the face details “%s”" % title, kind="makeup", full_colour=False)["file"]
+        new = made.save(stem, raw, _saved_sim_world(install, made.downloads), "the face details “%s”" % title, kind="makeup", full_colour=False,
+                        uses=("AGE_LINES_IN_GAME",) if spec.get("agel") in PHOTO_AGE_LINES else ())["file"]
     return res["family"], new
 
 

@@ -620,7 +620,9 @@ class MadeFolder:
         if lot and not os.path.isdir(self.lot_bin):
             raise Refused(f"Couldn't {doing}: the game's lot bin folder (LotCatalog) isn't there. Start the game once, then try again.")
         if not os.path.isdir(self.downloads if place == "downloads" else os.path.dirname(self.downloads)):
-            raise Refused(f"Couldn't {doing}: the game's {'Downloads' if place == 'downloads' else 'user'} folder isn't there.")
+            # (plan 275: a new install has no Downloads folder, and the game doesn't make one either)
+            raise Refused(f"Couldn't {doing}: the game's Downloads folder isn't there. Make a folder called Downloads in {os.path.dirname(self.downloads)}, then try again."
+                          if place == "downloads" else f"Couldn't {doing}: the game's user folder isn't there.")
         self._closed(doing, place)
         rep = check(raw, world)
         if not rep.ok:   # (Part 9: as "Couldn't X: reason.", with "Try again." where a file couldn't be read)

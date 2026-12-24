@@ -196,7 +196,7 @@ def shapes_put(h, sc, body):
         if any(mine & {tuple(x) for x in r.get("resources") or ()} for r in made.manifest()["made"]
                if not r.get("undone") and os.path.isfile(os.path.join(made.folder, r["file"]))):
             return {"error": "Couldn't put it in the game: the same thing is already there. Change it a little, or Undo the one in the game first."}
-        rec = made.save(stem, raw, got["world"], "the %s “%s”" % (word, title), kind=res["kind"])
+        rec = made.save(stem, raw, got["world"], "the %s “%s”" % (word, title), kind=res["kind"], uses=("SHAPES_IN_GAME",))
     except dbpf_write.Refused as e:
         return {"error": str(e)}
     _shape_note(os.path.dirname(made.home), rec["sha256"], {"kind": got["kind"], "key": got["key"]})
