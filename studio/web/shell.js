@@ -382,7 +382,7 @@
       + (ticks ? `<h3 class="sh-h">${kind === "all" ? "Your own photos and video" : "Photos and video of real people"}</h3>${ticks}`
         + `<p class="hint">${kind === "all" ? "This file is for you. It can hold your own photos, so use Share to send things to others." : `Left out unless you tick them. ${esc(plan.hint)}`}</p>` : "")
       + `<p class="hint" id="shSize">About ${shSize(plan.size + plan.private.reduce((n, p) => n + (p.ticked ? p.size : 0), 0))}.</p>`;
-    const asked = ask({title: kind === "all" ? "Export all my Studio work" : `Share “${plan.title}”`, html, ok: "Save the file"});
+    const asked = ask({title: kind === "all" ? "Export all my Studio work" : `Share ${/“/.test(plan.title) ? plan.title : `“${plan.title}”`}`, html, ok: "Save the file"});
     const box = $("#ask"), on = () => [...box.querySelectorAll("[data-sh-key]")].filter(x => x.checked).map(x => x.dataset.shKey);
     let include = on();
     box.querySelectorAll("[data-sh-key]").forEach(x => x.onchange = () => {

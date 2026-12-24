@@ -2,6 +2,7 @@
 and wrapper folders, copies the owner adds by hand, and which game plays a save folder. All fake folders."""
 import json
 import os
+from unittest import mock
 
 from helpers import TempCase
 
@@ -121,6 +122,18 @@ class Games(TempCase):
         self.same(discovery.normalise_root(os.path.join(top, "game", "EP9")), os.path.join(top, "game"),
                   "one pack folder of the Legacy layout: the folder above it, and no higher")
 
+    def test_an_added_folder_isnt_worked_out_again_each_time(self):
+        """(436) It looks through the folders beside it, and the list of games is asked for with every page."""
+        top = os.path.join(self.tmp, "added")
+        touch(top, "Base", "TSData", "x"); touch(top, "EP9", "TSBin", "Sims2EP9.exe", data=b"MZ"); touch(top, "EP9", "TSData", "x")
+        asked, real = [], discovery.normalise_root
+        with mock.patch.object(discovery, "added_folders", lambda: [top]), mock.patch.object(discovery, "_found_installs", lambda *a: []), \
+                mock.patch.object(discovery, "normalise_root", lambda p: asked.append(p) or real(p)):
+            first = discovery.game_installs()
+            self.assertEqual((len(first), discovery.game_installs(), len(asked)), (1, first, 1))
+            os.rename(top, top + " gone")
+            self.assertEqual(discovery.game_installs(), [])
+
     def test_folders_that_arent_the_game_are_refused(self):
         os.makedirs(os.path.join(self.tmp, "Photos", "Holiday"))
         self.assertEqual(discovery.game_from_folder(os.path.join(self.tmp, "Photos")), (None, "it doesn't look like a Sims 2 game folder"))
@@ -173,6 +186,7 @@ class Games(TempCase):
         os.makedirs(os.path.join(self.tmp, "nothing here"))
         code, body = post({"action": "add", "dialog": True})
         self.assertEqual(code, 400)
+        self.assertTrue(body["final"], "no Try again after it: it says what to do")
         self.assertTrue(body["error"].startswith("Couldn't add this folder:") and body["error"].endswith("Choose the folder The Sims 2 is installed in."))
         self.opened.clear()   # the stand-in picker above was this test's own
 

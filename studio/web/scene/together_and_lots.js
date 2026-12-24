@@ -188,7 +188,7 @@
         seatPlace(i); simRec(j).seat = null; Object.assign(simRec(j).place, simRec(i).place);
       } else if (info[2] === "tub") {   // (8.47: each in their own seat, soaking there before and after)
         const it = pieceFor("tub"), k = S.items.indexOf(it), two = it && tubSeats(it);
-        if (!two) { got = null; S.err = "Couldn't play that: the hot tub isn't there any more. Add one under On furniture."; return; }
+        if (!two) { got = null; S.err = "Couldn't play that: the hot tub isn't there any more. Put one in with Add…, under Furniture."; return; }
         [i, j].forEach((x, n) => { Object.assign(simRec(x), {seat: {item: k, slot: two[n]}, stance: "u-tubsoak", with: ""}); act(x).pending = null; seatPlace(x); });
       } else if (info[2] === "sofa" || info[2] === "bed") {
         const it = pieceFor(info[2]), s0 = it.slots[0], s1 = it.slots[1];

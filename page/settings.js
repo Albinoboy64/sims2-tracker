@@ -67,6 +67,7 @@ async function renderGraves(dead) {
 /* Careers, read from your own game: pay, hours and what each promotion needs. */
 let careerPick = store.get("careerPick", "");
 const hourTxt = h => { h = ((h % 24) + 24) % 24; return h === 0 ? "midnight" : h === 12 ? "noon" : h < 12 ? `${h} am` : `${h - 12} pm`; };
+let careersWait = 0;
 let optsErr = null;   // (8.35) why /api/options last failed, until it loads: Careers says so instead of waiting for ever
 function renderCareers() {
   const body = $("#dBody");
@@ -77,7 +78,12 @@ function renderCareers() {
   }
   if (!OPTS) { body.innerHTML = loadingHtml("Loading the careers"); return; }
   const all = Object.entries(OPTS?.career_reqs || {}).filter(([, c]) => !/School|Pet|Owned Business/.test(c.object || ""));
-  if (!all.length) { body.innerHTML = `<div class="empty"><h2>Careers aren't ready yet</h2>The tracker reads them from your game when it starts. They appear here by themselves in a minute.</div>`; return; }
+  if (!all.length) {
+    body.innerHTML = `<div class="empty"><h2>Careers aren't ready yet</h2>The tracker reads them from your game's own files. If it has just started, they appear here by themselves. If they don't, check it has found your game under <b>Settings → Game folders</b>.</div>`;
+    clearTimeout(careersWait);   // (428) looked for again while this shows
+    careersWait = setTimeout(() => { if (panel?.kind === "guides" && panel.tab === "careers") api("/api/options").then(o => { OPTS = o; }, () => {}).finally(again); }, 5000);
+    return;
+  }
   const teenOf = c => /Teen/.test(c.object || "");
   all.sort((a, b) => teenOf(a[1]) - teenOf(b[1]) || a[1].name.localeCompare(b[1].name));
   if (!all.some(([g]) => g === careerPick)) careerPick = all[0][0];

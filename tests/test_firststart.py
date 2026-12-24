@@ -11,6 +11,7 @@ from unittest import mock
 from helpers import TempCase
 
 import discovery
+import firststart
 import savebackup
 import server
 
@@ -173,6 +174,25 @@ class Hoods(TempCase):
             self.assertEqual(self.get("/api/hoods")[1]["first"]["synced"], "OneDrive")
         with mock.patch.dict(os.environ, {"OneDrive": self.data + "-elsewhere", "OneDriveConsumer": "", "OneDriveCommercial": ""}):
             self.assertIsNone(self.get("/api/hoods")[1]["first"]["synced"])
+
+    def test_other_online_folders_are_known_by_name(self):
+        for path, name in ((r"C:\Users\x\Dropbox\Sims 2 Tracker\data", "Dropbox"), (r"C:\Users\x\Dropbox (Home)\data", "Dropbox"),
+                           (r"C:\Users\x\iCloudDrive\t", "iCloudDrive"), (r"C:\My Dropbox notes\t", None)):
+            self.assertEqual(firststart.synced_folder(path), name, path)
+
+    def test_the_same_game_by_another_path_isnt_learnt_again(self):
+        """(437) A drive letter given to a folder, or a link to it, made it a second game at each start."""
+        root = os.path.join(self.tmp, "odd", "S2")
+        for d, exe in (("Base", "Sims2.exe"), ("EP9", "Sims2EP9.exe")):
+            os.makedirs(os.path.join(root, d, "TSData", "Res"))
+            touch(root, d, "TSBin", exe)
+        other = os.path.join(self.tmp, "Link", "S2")
+        exe = os.path.join(root, "EP9", "TSBin", "Sims2EP9.exe")
+        real = discovery.real_case
+        with mock.patch.object(discovery, "game_installs", lambda *a: [other]), \
+                mock.patch.object(discovery, "real_case", lambda p: real(p.replace(os.path.join(self.tmp, "Link"), os.path.join(self.tmp, "odd")))):
+            self.assertIsNone(firststart.learn_game(self.store, exe))
+        self.assertEqual(self.store.setting("game_folders", []), [])
 
     def test_a_game_in_an_unusual_place_is_learnt_from_the_one_being_played(self):
         """118: and not again once it's taken off the list."""

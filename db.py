@@ -361,6 +361,11 @@ def _offscreen(log, data, unplayed):
             out.add(k)
     return out
 
+def folder_label(path):
+    """The name a game folder starts with: its own, as Windows shows it."""
+    return os.path.basename(os.path.normpath(path)).replace("™", "").replace("  ", " ").strip() or path
+
+
 class Store:
     def __init__(self, path=DB_PATH):
         self.path = path
@@ -479,7 +484,7 @@ class Store:
         r = self.conn.execute("SELECT id, hidden FROM instances WHERE path=?", (path,)).fetchone()
         if r:
             return r["id"]
-        label = os.path.basename(os.path.normpath(path)).replace("™", "").replace("  ", " ").strip() or path
+        label = folder_label(path)
         # A save folder found by itself whose name says it's a backup (e.g. "TS2UC_backup_20261202") is a copy of
         # a game's saves, not a game: kept hidden so its neighborhoods don't show twice (the owner can show it).
         copy = source != "manual" and looks_like_copy(path)
@@ -1424,6 +1429,7 @@ class Store:
                     return "Goals belong to a household, and this Sim doesn't live in one. Write a note instead."
                 cid, data = self._goal_challenge(hood, fam)
             old = next((i for i in data["items"] if i.get("id") == item), None)
+            before = old and (old["label"], (old.get("opts") or {}).get("rule"))
             if item and not title:
                 data["items"] = [i for i in data["items"] if i.get("id") != item]
                 data.get("met", {}).pop(item, None)
@@ -1444,8 +1450,9 @@ class Store:
             except ValueError as e:
                 return str(e)
             self.conn.execute("UPDATE challenges SET data=? WHERE hood=? AND id=?", (json.dumps(data), hood, cid))
-            self.conn.execute("INSERT INTO changes (hood, subject, stamp, field, old, new, source) VALUES (?,?,?,?,?,?,?)",
-                              (hood, guid, time.time(), "custom_ltw", old["label"] if old else "", title, "you"))
+            if not (before and title and before == (title, _chal._rule(rule, "A goal"))):   # (427) saved with nothing changed: nothing to tell
+                self.conn.execute("INSERT INTO changes (hood, subject, stamp, field, old, new, source) VALUES (?,?,?,?,?,?,?)",
+                                  (hood, guid, time.time(), "custom_ltw", before[0] if before else "", title, "you"))
             row = self.conn.execute("SELECT data FROM sims WHERE hood=? AND guid=?", (hood, guid)).fetchone()
             if title and row:   # it may already be met by the current save
                 self._check_goals(hood, {guid: json.loads(row["data"])}, time.time())
@@ -2114,7 +2121,8 @@ class Store:
         run (whichever is later), to its own last save before switching. Start is None
         when the tracker didn't see the game running then (length unknown)."""
         with self.lock:
-            events = self.conn.execute("SELECT hood, fam_id, stamp FROM plays ORDER BY stamp").fetchall()
+            # (416) not the copies kept for Undo after a game folder moved (movedsaves.py): each turn would count twice
+            events = self.conn.execute("SELECT hood, fam_id, stamp FROM plays WHERE hood NOT LIKE 'was~%' AND hood NOT LIKE 'moved~%' ORDER BY stamp").fetchall()
             runs = self.conn.execute("SELECT start, seen, install FROM game_runs ORDER BY start").fetchall()
         installs = {}
 

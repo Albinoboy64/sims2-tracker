@@ -56,6 +56,51 @@ window.messageChecks = async ({check, ok, eq, until, q, closeAll}) => {
     } finally { data.sims.forEach((s, i) => { s.perm_platinum = was[i]; }); render(); }
   });
 
+  await check("432: an empty view says when Who's listed is what leaves them out", () => {
+    const s = data.sims.find(x => x.playable && !x.dead), was = s.dead;
+    s.dead = 1;
+    try {
+      viewApply(VIEW_STARTERS.find(v => v.id === "s-dead"));
+      $("#showDead").checked = false; store.set("showDead", false); render();
+      const cell = q("#grid tbody .empty");
+      ok(/None of them are listed/.test(cell?.textContent) && !/Nobody has died/.test(cell.textContent), cell?.textContent || "no empty message");
+      cell.querySelector("[data-view-again]").click();
+      ok(!q("#grid tbody .empty") && $("#showDead").checked, "Open the view again");
+    } finally { s.dead = was; viewApply({id: "", s: {...VIEW_STARTERS[0].s, showBin: true}}); render(); }
+  });
+
+  await check("428, 434, 435: Careers keeps looking, Help's Storage page opens that tab, and one point is one point", async () => {
+    eq([chalPts(1), chalPts(2), chalPts(0)], ["1 point", "2 points", "0 points"], "points");
+    const real = window.api, was = OPTS;
+    try {
+      OPTS = {career_reqs: {}}; let asked = 0;
+      window.api = async (p, b) => p === "/api/options" ? (asked++, was) : real(p, b);
+      openPanel({kind: "guides", tab: "careers"});
+      ok(/Careers aren't ready yet/.test(q("#dBody").textContent), "not ready");
+      await until(() => asked && !/aren't ready/.test(q("#dBody").textContent), "asked again by itself");
+    } finally { window.api = real; OPTS = was; await closeAll(); }
+    openPanel({kind: "help", page: "storage"});
+    (await until(() => q('[data-help-open="storage"]'), "its button")).click();
+    await until(() => panel?.kind === "versions" && panel.tab === "storage", "the Storage tab");
+    await closeAll();
+  });
+
+  await check("417, 421: Undo of a move shows the folder that's there, with Settings still open", async () => {
+    const real = window.api, was = {hoods, instances, current, moved: MOVED, curLoc}, h = hoods.find(x => x.id === current), code = h.id.split("~")[1];
+    const inst = instances.find(i => i.id === h.instance), next = {...inst, id: 9001, path: "D:\\New"}, id = `9001~${code}`, asked = [];
+    try {
+      window.api = async (p, b) => {
+        if (p === "/api/movedsaves") return {ok: true, moved: {ask: null, apart: [], joined: []}};
+        if (p === "/api/hoods") return {...await real(p), hoods: [...was.hoods, {...h, id, instance: 9001}], instances: [...was.instances, next]};
+        return real(p.replace(encodeURIComponent(id), encodeURIComponent(h.id)), b);
+      };
+      MOVED = {ask: null, apart: [], joined: [{id: 5, old: h.instance, from: "C:\\Old", to: "D:\\New", at: 1.79e9, until: 1.8e9, by_itself: true, told: true}]};
+      openPanel({kind: "settings", section: "setGames"});
+      const b = document.createElement("button"); Object.assign(b.dataset, {moved: "undo", id: "5"}); q("#main").append(b); b.click(); b.remove();
+      await until(() => current === id && panel?.kind === "settings", `the new folder's neighbourhood with Settings (${current}, ${panel?.kind})`);
+    } finally { window.api = real; MOVED = was.moved; await closeAll(); await loadHoods(() => was.current); q("#movedNote").hidden = true; document.querySelectorAll("#toast .toast-x").forEach(x => x.click()); }
+  });
+
   await check("245: Esc empties a search box first, then closes; a search isn't kept for next time", async () => {
     openPanel({kind: "settings"});
     await until(() => q("#setQ"), "the settings search");

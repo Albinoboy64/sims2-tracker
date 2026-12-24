@@ -201,10 +201,11 @@ def check_neighborhood(hood_dir):
         if ng:
             left_mem = sum(1 for inst in S._sim_tokens(p.data(ng[0])) if inst not in sims)
     except Exception as e:  # noqa: BLE001
+        logging.getLogger("tracker").warning("Couldn't read the memories and inventories for the Save check: %s: %s", type(e).__name__, e)
         # Not damage as such (the game may use a layout the tracker hasn't seen), but say so rather than
         # quietly showing no memories, inventories, badges or pregnancies for anyone here.
         findings.append({"level": "info", "title": "Memories and inventories can't be read",
-                         "detail": f"The tracker couldn't read this neighbourhood's memories and inventories: that part of the file may be damaged.",
+                         "detail": "They're laid out in a way the tracker hasn't seen before.",
                          "advice": "Nothing is wrong with your game because of this, but the tracker can't show memories, "
                                    "talent badges, secondary aspirations or pregnancies here. Report it on the "
                                    "tracker's GitHub page so it can learn this layout.",

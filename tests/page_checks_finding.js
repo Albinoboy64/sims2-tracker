@@ -81,6 +81,35 @@ window.findingChecks = async ({check, ok, eq, until, sleep, q, qa, closeAll}) =>
     ok(q("#grid td.wrap-sm"), "no column wraps");
   });
 
+  await check("442, 443, 446, 447: the browser's Copy, room for wide cells, the view's name and a lone quotation mark", async () => {
+    await closeAll();
+    const g = q("#grid"), name = q("#grid tbody tr:not(.hh) .simlink"), r = name.getBoundingClientRect(), sel = getSelection();
+    const click = () => { const e = new MouseEvent("contextmenu", {bubbles: true, cancelable: true, clientX: r.left + 2, clientY: r.top + 2}); name.dispatchEvent(e); $("#rowMenu").hidden = true; return e.defaultPrevented; };
+    await sleep(520);
+    ok(click(), "the tracker's own menu with nothing selected");
+    sel.selectAllChildren(name); await sleep(520);
+    ok(!click(), "the browser's menu on selected words");
+    sel.removeAllRanges();
+    fitCols();
+    const m = q("#main"), narrow = matchMedia("(max-width: 1500px)").matches, was = g.classList.contains("tight");
+    g.classList.remove("tight");
+    eq(was, narrow && m.scrollWidth > m.clientWidth + 1, "short cells only when the table doesn't fit"); fitCols();
+    const box = q("#q"), rows = () => qa("#grid tbody tr:not(.hh)").length, all = rows();
+    try {
+      viewApply(VIEW_STARTERS.find(v => v.id === "s-mine"));
+      const mine = rows();
+      eq(q("#viewName").textContent, "My households", "the view picked");
+      box.value = '"'; render(); eq(rows(), mine, "a quotation mark on its own is no search");
+      ok(finderItems('"').length === finderItems("").length, "nor in Find anything");
+      box.value = "a"; renderSearch(); eq(q("#viewName").textContent, "Views", "the name while searching");
+    } finally { box.value = ""; store.set("viewAt", ""); render(); viewShow(); }
+  });
+
+  await check("445: a Timeline of only your own notes can still look further back", () => {
+    ok(/Look further back/.test(feedHtml([], false, Infinity, true)) && !/Nothing yet/.test(feedHtml([], false, Infinity, true)), "no way to the older ones");
+    ok(/Nothing yet/.test(feedHtml([], false)), "nothing at all");
+  });
+
   await check("221: a column's menu button is 24 px, and its menu headings say what they are", () => {
     const b = q("#grid .th-more").getBoundingClientRect();
     ok(b.width >= 24 && b.height >= 24, `${b.width} by ${b.height}`);
@@ -191,12 +220,13 @@ window.findingChecks = async ({check, ok, eq, until, sleep, q, qa, closeAll}) =>
     try {
       openPanel({kind: "match", guid: A});
       await until(() => q("#mGender"), "Find a partner");
-      Object.assign(matchPrefs, {gender: "Male", where: "hh", turnOns: true}); renderPanel();
+      Object.assign(matchPrefs, {gender: "Male", where: "hh", turnOns: true, sort: "name"}); renderPanel();
       eq(q("#mGender").value, "Male", "your choice is kept while you're on this Sim");
       if (q("#dBody [data-match-all]")) { q("#dBody [data-match-all]").click(); eq(q("#mGender").value, "any", "Show everyone"); Object.assign(matchPrefs, {gender: "Male"}); }
       openPanel({kind: "match", guid: B});
       await until(() => panel.guid === B && q("#mGender"), "the next Sim");
       eq([q("#mGender").value, q("#mWhere").value, q("#mTurnOns").checked], ["any", "all", false], "the last Sim's choices");
+      eq(matchPrefs.sort, "best", "(448) and their order");
     } finally { Object.assign(matchPrefs, was); store.set("matchPrefs", matchPrefs); await closeAll(); }
   });
 

@@ -1113,7 +1113,8 @@ How the save files are read, how the app is built and what was checked in the ga
 - A `stats` row keeps `elder_bars`: an elder's own bar, so a turn in which an adult became an elder counts its days
   (`Store._days_between`).
 - Close relatives in Babies are those the game marks as family: parents, children, siblings, grandparents, aunts,
-  uncles, nieces, nephews and first cousins (checked in 7 real neighbourhoods; not great-aunts or second cousins).
+  uncles, nieces, nephews and first cousins (checked in 7 real neighbourhoods; not second cousins). Great-grandparents carry the tie in some saves only; Babies counts the
+  whole straight line, up to 6 generations.
 - `game-<n>\undone.json` in `Custom Content Changes` keeps the names of what each Undo put back (`Changes._note_undone`; 30 days, 50
   at most) for Tracker's changes, since the set's own folder goes to the Recycle Bin. A set whose last step is taken back closes.
   Rounds of finding the problem file, and an update taken out again because a part failed, aren't noted.
@@ -1137,7 +1138,7 @@ How the save files are read, how the app is built and what was checked in the ga
 
 Everything the tracker keeps is under `<game folder number>~<neighbourhood folder>`, so a moved game folder found under a
 new path used to be a new, empty entry. `MovedSaves.look()` runs at the start of each scan. When an entry's folder is gone,
-it's looked for once (the usual places, then every drive), and each other entry with a neighbourhood folder of the same
+it's looked for once (the usual places, then every drive unless its own drive is gone too), and each other entry with a neighbourhood folder of the same
 name is compared.
 - **Sure:** every neighbourhood is there with the same save time; nothing typed, no version and nothing put aside in the
   new entry; one candidate; the old drive still there. A copy to another drive keeps the files' times but gives folders
@@ -1150,7 +1151,8 @@ name is compared.
   both are kept; a rating, heir or rotation number given in both is the newer place's. Backups and the put-aside record follow.
 - **Undo** for 14 days, for the last move only: the old data is kept whole under `was~<id>~<folder>` and the new entry's
   under `moved~<id>~<folder>`. Anything played or typed since goes with the new entry. Refused if versions or put-aside
-  files have changed since.
+  files have changed since. Each entry gets back its own label, custom content links and how far the notes typed in the game had
+  been read; the new one keeps what was read since. The kept copies are left out of `Store.sessions()`.
 
 ## Finding Sims (`page/finding.js`, since 8.56)
 

@@ -279,7 +279,7 @@ const newestIn = loc => {
   const inLoc = hoodsIn(loc), remembered = store.get("hoodIn" + loc, null);
   return (inLoc.find(h => h.id === remembered) || inLoc.slice().sort((a, b) => b.stamp - a.stamp)[0] || {}).id;
 };
-async function loadHoods() {
+async function loadHoods(go) {   // go: finds the neighbourhood to show, in the new lists
   const res = await api("/api/hoods");
   hoods = res.hoods; storedOnly = res.stored_only || []; instances = res.instances.filter(i => !i.hidden);
   showSpace(res.space); showMoved(res.moved); showFirst(res.first); packsInstalled = res.packs || packsInstalled;
@@ -289,6 +289,7 @@ async function loadHoods() {
     curLoc = pendingLoc; store.set("loc", curLoc); current = newestIn(curLoc); pendingLoc = null;
     if (inst) toast(`${locLabel(inst)}: ${n} neighbourhood${n === 1 ? "" : "s"} found`);
   }
+  current = go?.() || current;
   const cur = hoods.find(h => h.id === current);
   if (cur) curLoc = cur.instance;
   if (!hoodsIn(curLoc).length)
@@ -619,7 +620,7 @@ $("#locPanel").onclick = e => {
   const b = e.target.closest(".loc-item"); if (!b) return;
   $("#locMenu").open = false;
   if (b.dataset.act === "add-loc") return addLocation();
-  if (b.dataset.act === "settings") return openPanel({kind: "settings", section: "setGames"});   // (247) the page it names
+  if (b.dataset.act === "settings") return swOpen(false), openPanel({kind: "settings", section: "setGames"});   // (247) the page it names
   const loc = +b.dataset.loc;
   if (loc === curLoc) return;
   curLoc = loc; store.set("loc", loc);

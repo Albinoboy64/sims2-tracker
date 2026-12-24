@@ -380,7 +380,7 @@
       + say("From your game's catalogue. New rooms, walls and floors use these, and Paint puts them on a whole room. The game keeps one roof covering for the whole lot.")
       + `<details class="lm-fold" id="lmBringFold"${L.bringOpen || G.img || L.scanSay || L.start === "plan" ? " open" : ""}><summary>Bring in a plan, photo or scan</summary>`
       + `<h4>From a photo of a room</h4><div id="lmRoomPick">${roomBox()}</div>`
-      + `<h4>Scale</h4>${scaleBox()}`
+      + `<h4>For plans and scans</h4>${scaleBox()}`
       + `<h4>From a room scan</h4><div id="lmScan"><button type="button" class="btn small" id="lmScanOpen"${L.busy ? " disabled" : ""}>Open a room scan…</button><input type="file" id="lmScanFile" accept=".json,application/json" multiple hidden>`
       + (L.scanSay ? `<p class="hint${L.scanBad ? " sc-err" : ""}" role="${L.scanBad ? "alert" : "status"}" id="lmScanSay">${esc(L.scanSay)}</p>` : say("A room scanned with a phone, such as an iPhone's RoomPlan scan saved as JSON. Its walls, doors and windows go on the ground floor. Pick several rooms of one home to put them together."))
       + `</div>`

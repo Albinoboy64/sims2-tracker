@@ -299,12 +299,14 @@ def _registry_installs():
 FOUND_FOR = 30
 _found_cache = (None, 0.0, [])   # (key, when, the installs found by themselves)
 _found_lock = __import__("threading").Lock()
+_added_roots = {}   # {a folder added by hand: (when, its game folder)}: working it out looks through the folders beside it (436)
 
 
 def game_installs(extra_steam_libraries=()):
     """Folders where The Sims 2 is installed (any edition): the ones found by themselves, then the ones the owner
     added by hand (Health Check > Add a game folder). The search of the registry and the drives is remembered for
-    FOUND_FOR seconds (it took ~70 ms, and a 3D face asked twice); the folders added by hand are always current."""
+    FOUND_FOR seconds (it took ~70 ms, and a 3D face asked twice), and so is each added folder's game folder while it's there; the list
+    of added folders is always current."""
     global _found_cache
     key = (_found_installs, tuple(extra_steam_libraries))
     with _found_lock:
@@ -316,7 +318,10 @@ def game_installs(extra_steam_libraries=()):
             _found_cache = (key, time.time(), got)
     out = list(got)
     for p in (added_folders() if added_folders else []):
-        root = normalise_root(p)
+        t, root = _added_roots.get(p, (0.0, None))
+        if not root or not 0 <= time.time() - t < FOUND_FOR or not os.path.isdir(root) or not os.path.isdir(p):
+            root = normalise_root(p)
+            _added_roots[p] = (time.time(), root)
         if root and not any(same_path(root, o) for o in out):
             out.append(root)
     return out

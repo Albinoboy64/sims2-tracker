@@ -308,6 +308,7 @@ def forget_game_caches(app=None):
     """After a game folder is added or removed: everything that remembers the list of games looks again."""
     discovery._installs_cache = (None, 0.0, [])
     discovery._found_cache = (None, 0.0, [])
+    discovery._added_roots.clear()
     health._templates.clear()
     health._baseline_cache.clear()   # audit GH3
     gamemods._cache.clear()
@@ -2466,7 +2467,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": False, "cancelled": True})
             root, why = discovery.game_from_folder(chosen)
             if not root:
-                return self._send(400, {"error": f"Couldn't add this folder: {why}. Choose the folder The Sims 2 is installed in."})
+                return self._send(400, {"error": f"Couldn't add this folder: {why}. Choose the folder The Sims 2 is installed in.", "final": True})
             if any(discovery.same_path(root, i) for i in discovery.cached_installs()):
                 return self._send(200, {"ok": True, "already": True, "root": root, **self._games_state()})
             added = list(self.store.setting("game_folders", []) or [])

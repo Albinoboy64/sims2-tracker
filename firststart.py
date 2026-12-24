@@ -74,13 +74,15 @@ def seen(watcher):
 
 # ---------- the tracker's own folder (116) ----------
 def synced_folder(path):
-    """"OneDrive" when a folder is inside OneDrive (its Desktop and Documents often are), else None."""
+    """The online folder a folder is inside: OneDrive by where Windows says it is (its Desktop and Documents often are),
+    the others by their folders' usual names (438). None if it's in none of them."""
     p = os.path.normcase(os.path.realpath(path))
     for env in ("OneDrive", "OneDriveConsumer", "OneDriveCommercial"):
         root = os.environ.get(env)
         if root and (p + os.sep).startswith(os.path.normcase(os.path.realpath(root)).rstrip(os.sep) + os.sep):
             return "OneDrive"
-    return None
+    return next((name for part in p.split(os.sep) for name in ("Dropbox", "Google Drive", "iCloudDrive", "Nextcloud")
+                 if part == name.lower() or part.startswith(name.lower() + " (")), None)
 
 
 # ---------- a game in an unusual place (118) ----------
@@ -93,7 +95,8 @@ def learn_game(store, program):
     if not root:
         log.info("The game being played wasn't added to the installed games: %s", why)
         return None
-    if any(discovery.same_path(root, p) for p in store.setting("game_folders_off", []) or []):
+    real = discovery.real_case(root)   # (437) the same folder by another path, such as a drive letter given to it or a link
+    if any(discovery.same_path(real, discovery.real_case(p)) for p in [*(store.setting("game_folders_off", []) or []), *(store.setting("game_folders", []) or []), *discovery.game_installs()]):
         return None
     store.set_setting("game_folders", list(store.setting("game_folders", []) or []) + [root])
     store.set_setting("game_folders_learnt", list(store.setting("game_folders_learnt", []) or []) + [root])

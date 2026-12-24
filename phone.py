@@ -156,7 +156,7 @@ def change_text(c, label, names, subject_name=""):
     simple = {
         "sophomore": lambda: "Sophomore year: University's free aspiration change",
         "goal": lambda: f"Reached their goal: {new}",
-        "custom_ltw": lambda: f"Custom goal set: {new}" if new else f"Custom goal removed (was {old})",
+        "custom_ltw": lambda: (f"Custom goal changed: {new}" + (f" (was {old})" if old != new else "") if old else f"Custom goal set: {new}") if new else f"Custom goal removed (was {old})",
         "best": lambda: f"Became best friends with {new}" if new else f"No longer best friends with {old}",
         "crush": lambda: f"Has a crush on {new}" if new else f"Got over their crush on {old}",
         "love": lambda: f"Fell in love with {new}" if new else f"No longer in love with {old}",

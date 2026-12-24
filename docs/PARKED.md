@@ -11,6 +11,14 @@ Last checked: 23 December 2026, after 8.50.
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
 Everything up to 8.58 (24 Dec 2026) is out.
 
+- After your saves have moved to another folder, Undo puts everything back as it was and shows the folder that's still there, with Settings left open. An unplugged USB drive no longer starts a search of every drive.
+- On a small screen, notes and names are cut short only when the table wouldn't fit otherwise.
+- Right-click words you've selected in the table to copy them.
+- An empty view says when Who's listed is what leaves the Sims out, and can open the view again.
+- A changed goal says it was changed, and what it was before. A second marriage to someone with the same first name counts in Statistics.
+- Babies says "Not close" instead of "Haven't met", which the save can't tell.
+- Many small wording fixes, and Help's Storage page opens the Storage tab.
+
 ## Left from the plan's stage 8 (24 Dec 2026)
 
 - **Reading a photo can still hold the window up (49):** the face, cut-out and hand models (MediaPipe) run in the page's own thread, and what

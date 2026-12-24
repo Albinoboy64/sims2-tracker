@@ -30,6 +30,12 @@ document.addEventListener("click", async e => {
   const b = e.target.closest?.("[data-moved]");
   if (!b || movedBusy) return;
   const action = b.dataset.moved, num = k => b.dataset[k] ? +b.dataset[k] : undefined;
+  // (417) after Undo, the neighbourhood shown is the one in the folder that's still there, not the one that's gone
+  const j = action === "undo" && (MOVED?.joined || []).find(x => x.id === num("id")), h = hoods.find(x => x.id === current);
+  const there = j && h?.instance === j.old && (() => {
+    const i = instances.find(x => x.path === j.to), f = h.id.split("~")[1].toUpperCase();
+    return i && hoodsIn(i.id).find(x => x.id.split("~")[1].toUpperCase() === f)?.id;
+  });
   movedBusy = true; b.disabled = true;
   try {
     const got = await api("/api/movedsaves", {action, old: num("old"), new: num("new"), id: num("id")});
@@ -38,8 +44,9 @@ document.addEventListener("click", async e => {
     showMoved(got.moved);
     if (action === "seen") return;
     toast({yes: "Joined: the tracker follows your saves in their new place", no: "Kept apart", undo: "Undone: the two folders are apart again"}[action]);
-    await loadHoods();
-    if (panel?.kind === "settings") renderPanel();
+    const set = panel?.kind === "settings";
+    await loadHoods(there || undefined);
+    if (set) openPanel({kind: "settings", section: "setGames"});   // (421) loading them closes the panel
   } catch (err) { toast(err.message, true); }
   finally { movedBusy = false; b.disabled = false; }
 });

@@ -17,7 +17,8 @@ function closeFamily(guid) {
 }
 /* Too closely related for the game: family in a straight line, brothers and sisters, aunts, uncles, nieces, nephews and
    first cousins. Those are the ties the game itself marks as family between two Sims (each pair in seven real
-   neighbourhoods, 23 Dec 2026); it marks nothing for a great-aunt or a second cousin, step-family or in-laws. */
+   neighbourhoods, 23 Dec 2026); it marks nothing for a second cousin, step-family or in-laws. Great-grandparents are marked in
+   some saves and not in others (423), and so is the odd great-aunt: the straight line counts here all the way up, a great-aunt doesn't. */
 function tooRelated(a, b) {
   const sims = simsByGuid(), up = x => { const d = new Map([[x.guid, 0]]); let gen = [x.guid];
     for (let i = 1; i <= 6 && gen.length; i++) { gen = gen.flatMap(g => sims.get(g)?.tree?.parents || []).filter(g => !d.has(g)); gen.forEach(g => d.set(g, i)); }
@@ -333,11 +334,13 @@ function babyCan(a, b) {
   if (female.age === "Elder") return {k: "no", short: "Too old for a baby", text: `No: ${esc(female.first)} is an elder, and elder women can't have babies.`};
   return {k: "yes", short: "Can try for a baby", text: `Yes: ${esc(female.first)} could have a baby with ${esc(male.first)} (“Try for Baby”).`};
 }
+/* (424) The save's list has only ties that stand out, so a pair missing from it may well have met. */
+const acquainted = (a, b) => !!(relOf(a.guid, b.guid) || relOf(b.guid, a.guid)) || (a.family_id != null && a.family_id === b.family_id);
 /* One line of the facts that matter most, shown under the parents; the full list is in "Good to know". */
 function babyStatusHtml(a, b) {
   const sims = simsByGuid(), can = babyCan(a, b), chips = [`<span class="bchip ${can.k}"><span aria-hidden="true">${can.k === "yes" ? "✓" : "✗"}</span> ${esc(can.short)}</span>`];
   const r = relOf(a.guid, b.guid), back = relOf(b.guid, a.guid), tags = r || back ? relTags(r, back, a, b) : [];
-  chips.push(`<span class="bchip">${tags[0] || (r ? "Know each other" : "Haven't met")}</span>`);
+  chips.push(`<span class="bchip">${tags[0] || (acquainted(a, b) ? "Know each other" : "Not close")}</span>`);
   const kids = (a.tree?.children || []).filter(g => (b.tree?.children || []).includes(g)).length;
   if (kids) chips.push(`<span class="bchip">${kids} child${kids > 1 ? "ren" : ""} together</span>`);
   for (const x of [a, b].filter(x => x.playable && x.family_id != null)) {
@@ -389,7 +392,7 @@ function babyFactsHtml(a, b) {
   const tags = r || back ? relTags(r, back, a, b) : [];
   const kin = kinship(a, b);
   facts.push(`<li><b>Related?</b> ${kin ? `Yes: ${esc(kinshipText(a, b))}.` : "Not that the family tree shows."}</li>`);
-  facts.push(`<li><b>Together:</b> ${tags.length ? tags.join(" · ") : r ? "they know each other" : "they haven't met yet"}${r ? ` (Daily ${esc(r[2])}, Lifetime ${esc(r[3])})` : ""}</li>`);
+  facts.push(`<li><b>Together:</b> ${tags.length ? tags.join(" · ") : acquainted(a, b) ? "they know each other" : "nothing between them that stands out yet"}${r ? ` (Daily ${esc(r[2])}, Lifetime ${esc(r[3])})` : ""}</li>`);
   const kids = (a.tree?.children || []).filter(g => (b.tree?.children || []).includes(g)).map(g => sims.get(g)).filter(Boolean);
   if (kids.length) facts.push(`<li><b>Children together:</b> ${kids.map(k => `<button class="simlink" data-open-sim="${k.guid}">${esc(k.first)}</button>${k.genes?.hair ? ` <span class="hint">(${esc(k.genes.hair[0].toLowerCase())} hair, ${esc((k.genes.eyes?.[0] || "?").toLowerCase())} eyes)</span>` : ""}`).join(", ")}</li>`);
   for (const x of [a, b].filter(x => x.playable && x.family_id != null)) {

@@ -64,7 +64,7 @@ def hide_the_pcs_game(test):
     for name, value in (("_registry_installs", lambda *a, **k: []), ("_steam_libraries", lambda *a, **k: []),
                         ("_plain_game_places", lambda *a, **k: []),
                         ("_epic_installs", lambda folder=None: real_epic(folder) if folder else []),
-                        ("_found_cache", (None, 0.0, [])), ("_installs_cache", (None, 0.0, []))):
+                        ("_found_cache", (None, 0.0, [])), ("_added_roots", {}), ("_installs_cache", (None, 0.0, []))):
         test.addCleanup(setattr, discovery, name, getattr(discovery, name))
         setattr(discovery, name, value)
     import stability   # (and the Legacy Collection's real crash dumps in the PC's temp folder, unless a test names one)

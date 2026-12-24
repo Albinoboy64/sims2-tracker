@@ -46,12 +46,14 @@ function barList(items, fmt = v => v.toLocaleString(), color = SERIES[0]) {
     `<span class="lbl">${esc(label)}</span><span class="bar" title="${esc(label)}: ${fmt(v)}"><i style="width:${v / max * 100}%;background:${color}"></i></span><span class="val">${fmt(v)}</span>`).join("") + `</div>`;
 }
 /* Weddings, each once: both of a couple have a "partner" change in the save after it (103). A partner whose surname
-   changed later isn't a wedding. */
+   changed later isn't a wedding; a new one with the same first name is (426: they have a change of their own then). */
 function weddingsOf(events) {
   const sims = simsByGuid(), bySave = new Map(), out = [];
   for (const e of events) {
     if (e.field !== "partner" || !e.new || e.new.includes("(")) continue;
-    if (e.old && !e.old.includes("(") && e.old.split(" ")[0] === e.new.split(" ")[0]) continue;
+    if (e.old && !e.old.includes("(") && e.old.split(" ")[0] === e.new.split(" ")[0] && !events.some(x => {
+      const s = x.field === "partner" && x.stamp === e.stamp && x.subject !== e.subject && x.new && sims.get(x.subject), me = sims.get(e.subject);
+      return s && me && e.new === fullName(s) && x.new === fullName(me) && (x.old || "").split(" ")[0] !== x.new.split(" ")[0]; })) continue;
     const seen = bySave.get(e.stamp) || bySave.set(e.stamp, []).get(e.stamp), me = sims.get(e.subject);
     const other = x => { const s = sims.get(x.subject);
       return (me && x.new === fullName(me)) || (s && e.new === fullName(s)) || (me?.tree?.spouses || []).includes(x.subject); };
@@ -255,6 +257,14 @@ $("#statsBody").addEventListener("change", async e => { if (e.target.id === "sta
 $("#statsClose").onclick = closeStats;
 
 /* ================= more columns than fit ================= */
+/* (443) On a laptop's screen (under 1,500 px) long words wrap and notes are cut shorter, only when the table wouldn't fit without. */
+const narrowScreen = matchMedia("(max-width: 1500px)");
+function fitCols() {
+  const m = $("#main"), g = $("#grid");
+  if (!g || trackerClosed) return;
+  g.classList.remove("tight");
+  if (narrowScreen.matches && m.scrollWidth > m.clientWidth + 1) g.classList.add("tight");
+}
 function updateEdges() {
   if (trackerClosed || !$("#main")) return;   // the page was replaced by "closed" or "updated"
   const m = $("#main"), over = m.scrollWidth - m.clientWidth, x = m.scrollLeft;
@@ -270,8 +280,8 @@ function updateEdges() {
   m.classList.toggle("scrolled-x", left);
 }
 $("#main").addEventListener("scroll", updateEdges, {passive: true});
-addEventListener("resize", updateEdges);
-new ResizeObserver(updateEdges).observe($("#main"));
+addEventListener("resize", () => { fitCols(); updateEdges(); });
+new ResizeObserver(() => { updateEdges(); requestAnimationFrame(fitCols); }).observe($("#main"));
 const smooth = () => matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 $("#moreL").onclick = () => $("#main").scrollTo({left: 0, behavior: smooth()});
 
@@ -539,7 +549,7 @@ async function loadUpdate() {
   } else if (UPD.data_put_back && !dataBackTold && !UPD.rolled_back) {   // (audit of 8.47, item 18) tracker.db was damaged
     dataBackTold = true;
     const box = $("#updNote"), d = UPD.data_put_back;
-    box.innerHTML = `<span class="ic-slot" data-ic="warning" aria-hidden="true"></span><span><b>The tracker's data was damaged,</b> so its daily data copy from ${esc(d.from)} is being used. `
+    box.innerHTML = `<span class="ic-slot" data-ic="warning" aria-hidden="true"></span><span><b>The tracker's data was damaged,</b> so its daily data copy from ${esc(/^\d{4}-\d\d-\d\d$/.test(d.from) ? vDate(new Date(d.from + "T12:00").getTime() / 1000) : d.from)} is being used. `
       + `Your saves aren't affected. Notes and history added since then are missing. If you've switched versions since then, check Versions &amp; backups. `
       + `The damaged file is kept as ${esc(d.kept)}.</span><button class="btn small" type="button" data-upd-seen="data">OK</button>`;
     drawIcons(box); box.hidden = false;

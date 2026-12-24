@@ -358,7 +358,7 @@ function describe(c) {
       return `${esc(c.old)}${c.new ? ": " + esc(c.new) : ""} <span class="hint">(seen in the game)</span>`;
     case "sophomore": return "Sophomore year: University's free aspiration change";
     case "goal": return `🎯 Reached their goal: <b>${esc(c.new)}</b>`;
-    case "custom_ltw": return c.new ? `🎯 Custom goal set: ${esc(c.new)}` : `Custom goal removed (was ${esc(c.old)})`;
+    case "custom_ltw": return c.new ? `🎯 Custom goal ${c.old ? "changed" : "set"}: ${esc(c.new)}${c.old && c.old !== c.new ? ` (was ${esc(c.old)})` : ""}` : `Custom goal removed (was ${esc(c.old)})`;
     case "best": return c.new ? `Became best friends with ${esc(c.new)}` : `No longer best friends with ${esc(c.old)}`;
     case "crush": return c.new ? `Has a crush on ${esc(c.new)}` : `Got over their crush on ${esc(c.old)}`;
     case "love": return c.new ? `Fell in love with ${esc(c.new)}` : `No longer in love with ${esc(c.old)}`;
@@ -444,6 +444,7 @@ function albumStrip(g) {
   }).join("") + `</div></li>`;
 }
 function feedHtml(changes, withNames, limit = Infinity, older = false) {   // older: the server has more after these (106)
+  if (!changes.length && older) return `<p class="hint">Nothing else in the newest changes.</p><p><button class="btn small" type="button" data-feed-more>Look further back</button></p>`;   // (445) only your own notes and goals so far
   if (!changes.length) return `<div class="empty"><h2>Nothing yet</h2>Changes appear here each time you save in the game.${historyStartHtml()}</div>`;
   const sims = simsByGuid(), past = changes.filter(c => c.source === "past");
   let html = "", shown = 0, left = 0;

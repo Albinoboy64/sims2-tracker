@@ -22,7 +22,7 @@ import modchanges
 import notices
 import safefile
 import savebackup
-from db import VERSIONED_TABLES
+from db import VERSIONED_TABLES, folder_label
 
 log = logging.getLogger("tracker")
 
@@ -33,6 +33,7 @@ SEEN_EVERY = 3600
 SIDE_BY_SIDE = 86400     # found this long before the old one was last there: two games side by side, not a move
 TIME_SLACK = 2.0         # a USB stick's file system (FAT) keeps times to 2 seconds
 OWNER_TABLES = ("notes", "goals", "journal", "challenges")
+GAME_NOTES = ("bridge_notes", "events_seen")   # how far the notes typed in the game have been taken, a setting for each game folder
 SINCE_TABLES = ("plays", "stats", "map_states", "health_line")   # one row a save: these join without doubling anything
 
 
@@ -191,16 +192,18 @@ class MovedSaves:
         self._say(ask, apart)
 
     def _search(self, gone, there):
-        """A folder that has just gone missing is looked for: the usual places at once, then every drive, once each time."""
+        """A folder that has just gone missing is looked for once each time: the usual places at once, then every drive,
+        unless its own drive is gone too (418: an unplugged USB drive, not a move)."""
         kept = self._kept()
         back = {i["id"] for i in there}
         searched = [i for i in kept["searched"] if i not in back]
-        fresh = [i["id"] for i in gone if i["id"] not in searched]
+        fresh = {i["id"]: i["path"] for i in gone if i["id"] not in searched}
         if fresh:
             self.w.find_locations()
-            self.w.start_deep_scan()
+            if any(_drive_there(p) for p in fresh.values()):
+                self.w.start_deep_scan()
         if fresh or searched != kept["searched"]:
-            kept["searched"] = searched + fresh
+            kept["searched"] = searched + list(fresh)
             self._keep(kept)
 
     def _say(self, ask, apart):
@@ -269,6 +272,12 @@ class MovedSaves:
         c.execute("UPDATE hoods SET id=? WHERE id=?", (new, old))
         self.store._settings_move(old, new)
 
+    def _called(self, c, inst, was, now):
+        """A neighbourhood's folder name with other capitals (Windows takes them as one)."""
+        if was != now:
+            self._move(c, f"{inst}~{was}", f"{inst}~{now}")
+            c.execute("UPDATE versions SET home=? WHERE home=?", (f"{inst}~{now}", f"{inst}~{was}"))
+
     def _add(self, c, src, dst, tables=VERSIONED_TABLES, how="REPLACE", since=None):
         for t in tables:
             cols = [r["name"] for r in c.execute(f"PRAGMA table_info({t})") if not (r["name"] == "id" and t in ("changes", "journal"))]
@@ -298,8 +307,12 @@ class MovedSaves:
         o, n = old["id"], new["id"]
         had, mine = self._hoods(o), self._hoods(n)
         names = {f.upper(): f for f in had}
+        here = {k: os.path.basename(p) for k, p in _hoods_in(new["path"]).items()}
         kept = self._kept()
         rec["backups"] = {f: self._backup_names(f"{o}~{f}") for f in had}
+        rec["links"] = [self._links_of(o), self._links_of(n)]
+        if old["label"] in (folder_label(old["path"]), folder_label(old["path"]) + " (a copy)"):   # (420) the old folder's name, not one the player gave it
+            rec["called"] = folder_label(new["path"])
         store = self.store
         with store.lock, store.conn as c:
             for r in [r for r in kept["joined"] if r["old"] in (o, n)]:   # only the last move of a game folder can be undone
@@ -319,10 +332,14 @@ class MovedSaves:
                     self._add_timeline(c, parked, key, since)
                 else:
                     self._copy(c, parked, key)
-            for k in ("bridge_notes", "events_seen"):   # notes typed in the game are taken once
+            said = {r["key"]: r["value"] for r in c.execute("SELECT key, value FROM settings WHERE key IN (?,?,?,?)", [f"{k}:{i}" for k in GAME_NOTES for i in (o, n)])}
+            rec["said"] = {k: [said.get(f"{k}:{o}"), said.get(f"{k}:{n}")] for k in GAME_NOTES}
+            for f in had:   # (419) a folder whose name has other capitals now: one entry, under the name it has there
+                self._called(c, o, f, here.get(f.upper(), f))
+            for k in GAME_NOTES:   # notes typed in the game are taken once
                 c.execute("UPDATE OR REPLACE settings SET key=? WHERE key=?", (f"{k}:{o}", f"{k}:{n}"))
             c.execute("DELETE FROM instances WHERE id=?", (n,))
-            c.execute("UPDATE instances SET path=? WHERE id=?", (new["path"], o))
+            c.execute("UPDATE instances SET path=?, label=? WHERE id=?", (new["path"], rec.get("called", old["label"]), o))
             rec["hoods"] = {f: self._print(f"{o}~{f}") for f in self._hoods(o)}
             rec["made"] = self._made(o)
             kept["joined"].append(rec)
@@ -364,6 +381,30 @@ class MovedSaves:
                 ch._save(folder, state)
         except (OSError, ValueError, KeyError) as e:
             log.warning("Couldn't note the new Downloads folder for the files put aside: %s", e)
+
+    def _links_of(self, inst):
+        try:
+            return safefile.read_list(os.path.join(self.data_dir, ccsources.FILE_NAME), {}, "the list of where custom content came from").get(f"game-{inst}")
+        except (OSError, ValueError):
+            return None
+
+    def _links_apart(self, o, n, was):
+        """(419) Undo: each entry's links as they were, and those made since with the new place."""
+        path = os.path.join(self.data_dir, ccsources.FILE_NAME)
+        try:
+            data = safefile.read_list(path, {}, "the list of where custom content came from")
+            before = dict(data)
+            both = {**(was[0] or {}), **(was[1] or {})}
+            since = {k: v for k, v in (data.get(f"game-{o}") or {}).items() if both.get(k) != v}
+            for i, links in ((o, was[0]), (n, {**(was[1] or {}), **since} or None)):
+                if links is None:
+                    data.pop(f"game-{i}", None)
+                else:
+                    data[f"game-{i}"] = links
+            if data != before:
+                safefile.write_json(path, data, indent=1)
+        except (OSError, ValueError) as e:
+            log.warning("Couldn't put back the list of where custom content came from: %s", e)
 
     def _links(self, src, dst):
         """Where custom content came from: the new entry's links join the old one's."""
@@ -446,6 +487,9 @@ class MovedSaves:
         kept["joined"] = [r for r in kept["joined"] if r["id"] != rec["id"]]
         kept["no"].append([o, os.path.normcase(rec["to"])])
         now, files = self._hoods(o), _hoods_in(rec["to"])
+        returned = self._hoods(back["id"]) if back else {}
+        parked = {r["id"].split("~", 2)[2].upper(): r["id"] for r in self._rows("SELECT id FROM hoods WHERE id LIKE ?", f"moved~{rec['id']}~%")}   # (419) the folder's name may differ in its capitals
+        theirs = {f: parked[f.upper()].split("~", 2)[2] if f.upper() in parked else os.path.basename(files.get(f.upper(), f)) for f in now}
         store = self.store
         with store.lock, store.conn as c:
             if back:
@@ -454,21 +498,32 @@ class MovedSaves:
                 c.execute("DELETE FROM instances WHERE id=?", (back["id"],))
             for f in now:
                 if not self._as_joined(rec, f, files.get(f.upper())):   # played or typed in since
-                    self._drop(c, f"moved~{rec['id']}~{f}")
-                    self._move(c, f"{o}~{f}", f"{n}~{f}")
+                    self._drop(c, f"moved~{rec['id']}~{theirs[f]}")
+                    self._move(c, f"{o}~{f}", f"{n}~{theirs[f]}")
                 else:
                     self._drop(c, f"{o}~{f}")
             for kind, inst in (("was", o), ("moved", n)):
                 a = f"{kind}~{rec['id']}~"
                 for r in c.execute("SELECT id FROM hoods WHERE substr(id,1,?)=?", (len(a), a)).fetchall():
                     self._move(c, r["id"], f"{inst}~{r['id'][len(a):]}")
-            c.execute("UPDATE instances SET path=? WHERE id=?", (rec["from"], o))
+            for f in now:
+                before = next((x for x in rec["backups"] if x.upper() == f.upper()), f)
+                c.execute("UPDATE versions SET home=? WHERE home=?", (f"{o}~{before}", f"{o}~{f}"))
+            c.execute("UPDATE instances SET path=?, label=CASE WHEN label=? THEN ? ELSE label END WHERE id=?", (rec["from"], rec.get("called"), rec["label"], o))   # (420) a name given since stays
             row = rec["new"]
+            for k, (mine, _) in rec.get("said", {}).items():   # (419) the new place has read this far; the old one stops where it had got to
+                c.execute("UPDATE OR REPLACE settings SET key=? WHERE key=?", (f"{k}:{n}", f"{k}:{o}"))
+                if mine is not None:
+                    c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (f"{k}:{o}", mine))
             c.execute(f"INSERT INTO instances ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
             c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (SETTING, json.dumps(kept)))
         self._downloads(o, rec["to"], rec["from"])
         for f in now:
-            self._bring_backups(f"{o}~{f}", f"{n}~{f}", but=rec["backups"].get(f, ()))
+            self._bring_backups(f"{o}~{f}", f"{n}~{theirs[f]}", but=next((b for x, b in rec["backups"].items() if x.upper() == f.upper()), ()))
+        for f in returned:   # (419) made while the old folder was back, under a number that's gone now
+            self._bring_backups(f"{back['id']}~{f}", f"{o}~{next((x for x in rec['backups'] if x.upper() == f.upper()), f)}")
+        if "links" in rec:
+            self._links_apart(o, n, rec["links"])
         self._changed()
         log.info("Undone: %s is kept apart from %s again", rec["from"], rec["to"])
 
@@ -479,7 +534,7 @@ class MovedSaves:
             return False
         if was[0] == now[0]:
             return True
-        keys = [f"was~{rec['id']}~{f}"] + [r["id"] for r in self._rows("SELECT id FROM hoods WHERE id=? COLLATE NOCASE", f"moved~{rec['id']}~{f}")]
+        keys = [r["id"] for kind in ("was", "moved") for r in self._rows("SELECT id FROM hoods WHERE id=? COLLATE NOCASE", f"{kind}~{rec['id']}~{f}")]
         return bool(path) and any(same_save(path, h["stamp"], self._newest(k)) for k in keys for h in self._rows("SELECT stamp FROM hoods WHERE id=?", k))
 
     def _forget(self, c, rec):

@@ -513,6 +513,7 @@ const isGoalsHolder = c => c?.data?.preset === "goals";
 const chalList = () => chal && chal.hood === current ? (chal.challenges || []).filter(c => !isGoalsHolder(c)) : [];
 const challengeFor = famId => chalList().find(c => c.fam_id === famId && c.ended == null && c.data) || null;
 const chalNum = n => (Math.round((n || 0) * 100) / 100).toLocaleString();
+const chalPts = n => `${chalNum(n)} point${chalNum(n) === "1" ? "" : "s"}`;
 const chalScore = c => !c || !c.score ? "?" : c.score.percent != null ? `${chalNum(c.score.percent)}%` : chalNum(c.score.total);
 const chalName = c => chal?.presets?.[c?.data?.preset] || "Challenge";
 const chalShort = c => ({core: "Legacy Core", advanced: "Advanced Legacy", custom: "Custom"})[c?.data?.preset] || "Challenge";
@@ -606,8 +607,8 @@ function renderChallengePanel() {
     return;
   }
   if (!s) { body.innerHTML = `<p class="hint">This challenge couldn't be scored. Try Edit items, or start it again.</p>`; return; }
-  let html = `<div class="banner good chal-total">🏆 <div><b style="font-size:18px">${s.percent != null ? chalNum(s.percent) + "%" : chalNum(s.total) + " points"}</b>`
-    + (s.max != null ? ` · ${chalNum(s.total)} of ${chalNum(s.max)} points` : "") + `</div></div>`
+  let html = `<div class="banner good chal-total">🏆 <div><b style="font-size:18px">${s.percent != null ? chalNum(s.percent) + "%" : chalPts(s.total)}</b>`
+    + (s.max != null ? ` · ${chalNum(s.total)} of ${chalPts(s.max)}` : "") + `</div></div>`
     + (c.ended ? `<p class="hint">This challenge is finished, so playing on doesn't change its score. What you count, tick or confirm here still does.</p>` : "")
     + `<p class="hint">Untick a point to leave it out. Ones marked <b>confirm</b> count once you tick them. “Before the tracker” means the game kept no date, so check it happened during this challenge.</p>`;
   const items = s.items.map(it => [it, d.items.find(x => x.id === it.id) || {}]);
@@ -698,7 +699,7 @@ function renderChallengeList() {
   const list = chalList(), row = c => `<div class="chal-item"><div class="chal-row"><span><button class="simlink" data-chal="${c.id}">${esc(c.family || "A household that's gone")}</button> · ${esc(chalName(c))}${c.ended ? ' <span class="tag grey">finished</span>' : ""}</span><b class="chal-pts">🏆 ${chalScore(c)}</b></div></div>`;
   const running = list.filter(c => c.ended == null), ended = list.filter(c => c.ended != null);
   const homes = data.families.filter(f => f.household && f.lot && !challengeFor(f.id));
-  $("#dBody").innerHTML = (running.length ? running.map(row).join("") : `<div class="empty"><h2>No challenges yet</h2>Start the Legacy Challenge or your own for a household, and the tracker keeps the score from your saves.</div>`)
+  $("#dBody").innerHTML = (running.length ? running.map(row).join("") : `<div class="empty"><h2>${ended.length ? "No challenge running" : "No challenges yet"}</h2>Start the Legacy Challenge or your own for a household, and the tracker keeps the score from your saves.</div>`)
     + (homes.length ? `<h3 class="sec">Start one</h3><div class="chips">${homes.map(f => `<button class="btn small" data-chal-start="${f.id}">🏆 ${esc(famLabel(f))}</button>`).join("")}</div>` : "")
     + (ended.length ? `<h3 class="sec">Finished</h3>` + ended.map(row).join("") : "");
 }
@@ -754,7 +755,7 @@ $("#drawer").addEventListener("click", async e => {
     const want = `[data-chal-count="${CSS.escape(cnt.dataset.chalCount)}"][data-d="${cnt.dataset.d}"]`;
     return chalSave(c, d => { const k = cnt.dataset.chalCount; d.manual[k] = Math.max(0, (d.manual[k] || 0) + +cnt.dataset.d); if (!d.manual[k]) delete d.manual[k]; }).then(() => refocus(want, `[data-chal-count="${CSS.escape(cnt.dataset.chalCount)}"]:not([disabled])`));   // (8.35) never below 0
   }
-  if (t.closest("[data-chal-end]")) return (await sure("Finish this challenge?", "Its score stays as it is now, and the household can start another. You can carry on with this one later, unless they have.", "Finish challenge")) && chalPost({action: "end", id: c.id}, "finish the challenge");
+  if (t.closest("[data-chal-end]")) return (await sure("Finish this challenge?", "Its score stays as it is now, and the household can start another. You can carry on with this one later, as long as the household hasn't started another.", "Finish challenge")) && chalPost({action: "end", id: c.id}, "finish the challenge");
   if (t.closest("[data-chal-resume]")) return chalPost({action: "resume", id: c.id}, "carry on with the challenge");
   if (t.closest("[data-chal-delete]")) {
     if (!await sure("Delete this challenge?", "Your counts and ticks go too. This can't be undone.", "Delete challenge", true)) return;
@@ -967,7 +968,7 @@ function renderLegacyFamily() {
     + `<small>${esc([m.age, isHeir(m) ? "heir" : "", m.dead ? "died" : m.gone ? "left the save" : ""].filter(Boolean).join(" · "))}</small></div>${btn || ""}</div>`;
   body.innerHTML = `<div class="facts"><div class="fact"><b>Generations</b><span>${gens.length}</span></div><div class="fact"><b>Still alive</b><span>${alive} of ${flat.length}</span></div>`
     + `<div class="fact"><b>Heirs chosen</b><span>${heirs.slice(1).filter(Boolean).length} of ${Math.max(0, gens.length - 1)}</span></div>`
-    + `<div class="fact"><b>Score</b><span>${c ? `<button class="btn link small" data-chal="${c.id}">${esc(chalScore(c))}${c.score?.percent != null ? "" : " points"}</button>`
+    + `<div class="fact"><b>Score</b><span>${c ? `<button class="btn link small" data-chal="${c.id}">${esc(c.score?.percent != null || c.score?.total == null ? chalScore(c) : chalPts(c.score.total))}</button>`
       : home ? `<button class="btn link small" data-chal-start="${home.id}">Start a challenge</button>` : "None"}</span></div></div>`
     + gens.map((g, i) => {
       const h = heirs[i], can = !h && i > 0 ? g.filter(m => !m.dead && !m.gone) : [];
@@ -1060,7 +1061,7 @@ async function treePng() {
     c.globalAlpha = 1;
   }
   cv.toBlob(blob => {
-    if (!blob) return toast("Couldn't make the picture: the tree is too big for one. Choose fewer generations, then try again.", true);
+    if (!blob) return toast("Couldn't make the picture: the tree is too big for one. Open it from a Sim in a younger or smaller part of the family, then try again.", true);
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = ($("#treeTitle").textContent.replace(/[^\p{L}\p{N} '-]/gu, "").trim() || "Family tree") + ".png";

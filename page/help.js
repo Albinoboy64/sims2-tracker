@@ -286,13 +286,13 @@ const HELP = [
     {id: "close", t: "How do I close the tracker?", b: `
       <p>Close the tracker window: it stops by itself shortly after. <b>Settings → Close the tracker</b> does it too.</p>`}]},
 ];
-/* (8.37, item 4) Each page's Open button: the side bar button it opens (its own label names it), or a Settings page.
+/* (8.37, item 4) Each page's Open button: the side bar button it opens (its own label names it), or a Settings page, or [its name, null, the panel to open].
    Studio's pages open by their part. */
 const HELP_OPEN = {games: "switchBtn", today: "todayBtn", live: "liveBtn", livelink: "liveBtn", rotation: "rotBtn", order: "rotBtn",
   skipped: "rotBtn", turns: "rotBtn", round: "rotBtn", away: "rotBtn", nextturn: "rotBtn", timeline: "recentBtn", challenges: "chalBtn",
   legacy: "chalBtn", birthdays: "bdayBtn", tree: "treeBtn", rels: "relBtn", babies: "babyBtn", genes: "babyBtn", partner: "partnerBtn",
   faces: "facesBtn", map: "mapBtn", "past-map": "mapBtn", lotlist: "lotsBtn", album: "picsBtn", stats: "statsBtn", guides: "guidesBtn", graves: "gravesBtn",
-  iconic: "famousBtn", savecheck: "healthBtn", cccheck: "ccBtn", setaside: "ccBtn", clash: "ccBtn", gamemods: "ccBtn", storage: "verBtn", lotcheck: "mapBtn", ccupdate: "ccBtn", smaller: "ccBtn", missingcc: "ccBtn",
+  iconic: "famousBtn", savecheck: "healthBtn", cccheck: "ccBtn", setaside: "ccBtn", clash: "ccBtn", gamemods: "ccBtn", storage: ["Storage", null, {kind: "versions", tab: "storage"}], lotcheck: "mapBtn", ccupdate: "ccBtn", smaller: "ccBtn", missingcc: "ccBtn",
   crash: "stabBtn", changes: "chgBtn", backups: "verBtn", restore: "verBtn", versions: "verBtn", askhelp: "helpDetBtn", error: "helpDetBtn",
   scene: "sceneBtn", "scene-pose": "sceneBtn", "scene-save": "sceneBtn", photo: "photosBtn", "photo-game": "photosBtn", maker: "makerBtn",
   "maker-game": "makerBtn", lots: "lotMakerBtn", "lots-bin": "lotMakerBtn", "lots-check": "lotMakerBtn", videos: "videosBtn",
@@ -311,7 +311,7 @@ document.addEventListener("click", e => {
   const b = e.target.closest?.("[data-help-open]"), o = b && HELP_OPEN[b.dataset.helpOpen];
   if (!o) return;
   $("#studioGuide")?.open && $("#studioGuide").close();
-  if (Array.isArray(o)) return openPanel({kind: "settings", ...(o[1] ? {section: o[1]} : {})});
+  if (Array.isArray(o)) return openPanel(o[2] ? {home: current, ...o[2]} : {kind: "settings", ...(o[1] ? {section: o[1]} : {})});
   if (panel?.kind === "help") closePanel(true);
   document.getElementById(o)?.click();
 });

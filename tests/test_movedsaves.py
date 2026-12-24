@@ -11,6 +11,7 @@ from unittest import mock
 
 from helpers import TempCase, package  # first: it puts the tracker's folder on the path
 
+import ccsources
 import modchanges
 import movedsaves
 import savebackup
@@ -195,6 +196,81 @@ class Sure(MovedBase):
         self.assertEqual(self.paths(), {self.old: self.b})
         ch.undo(self.old)
         self.assertTrue(os.path.isfile(os.path.join(self.b, "Downloads", "hair.package")))
+
+    def test_a_turn_isnt_counted_twice_while_undo_is_kept(self):
+        with self.store.lock, self.store.conn as c:
+            c.execute("INSERT INTO plays (hood, fam_id, stamp) VALUES (?,?,?)", (f"{self.old}~N011", 5, time.time() - 9000))
+        self.move()
+        self.found(self.b)
+        self.assertEqual([x["hood"] for x in self.store.sessions()], [f"{self.old}~N011"])
+
+    def test_undo_puts_back_where_the_game_notes_and_links_had_got_to(self):
+        """(419) Else a note typed in the game before the move came in a second time, or the old folder kept the new one's links."""
+        links = os.path.join(self.data, ccsources.FILE_NAME)
+        with open(links, "w", encoding="utf-8") as f:
+            json.dump({f"game-{self.old}": {"a.package": {"page": "1"}}}, f)
+        self.store.set_setting(f"events_seen:{self.old}", 100)
+        self.store.set_setting(f"bridge_notes:{self.old}", {"t": 90, "texts": ["hi"]})
+        self.move(copied=True)
+        new = self.found(self.b)
+        [j] = self.ask("/api/hoods")["moved"]["joined"]
+        self.store.set_setting(f"events_seen:{self.old}", 200)
+        with open(links, "w", encoding="utf-8") as f:
+            json.dump({f"game-{self.old}": {"a.package": {"page": "1"}, "b.package": {"page": "2"}}}, f)
+        self.assertTrue(self.ask("/api/movedsaves", {"action": "undo", "id": j["id"]})["ok"])
+        self.assertEqual([self.store.setting(f"events_seen:{i}") for i in (self.old, new)], [100, 200])
+        self.assertEqual([self.store.setting(f"bridge_notes:{i}") for i in (self.old, new)], [{"t": 90, "texts": ["hi"]}] * 2)
+        with open(links, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), {f"game-{self.old}": {"a.package": {"page": "1"}}, f"game-{new}": {"b.package": {"page": "2"}}})
+
+    def test_undo_when_the_old_folder_is_back_keeps_its_backups_and_one_of_each(self):
+        self.move(copied=True)
+        new = self.found(self.b)
+        [j] = self.ask("/api/hoods")["moved"]["joined"]
+        shutil.copytree(self.b, self.a, copy_function=shutil.copy2)
+        back = self.found(self.a)
+        self.assertNotIn(back, (self.old, new))
+        self.backup(f"{back}~N011", "back.zip")
+        self.assertTrue(self.ask("/api/movedsaves", {"action": "undo", "id": j["id"]})["ok"])
+        self.assertEqual(self.backups(self.old, "N011"), ["back.zip", "first.zip"])
+        self.assertEqual(self.backups(back, "N011"), [])
+
+    def test_a_folder_name_in_other_capitals_is_one_neighbourhood_after_undo(self):
+        self.move()
+        os.rename(os.path.join(self.b, "Neighborhoods", "N011"), os.path.join(self.b, "Neighborhoods", "x"))
+        os.rename(os.path.join(self.b, "Neighborhoods", "x"), os.path.join(self.b, "Neighborhoods", "n011"))
+        new = self.found(self.b)
+        self.note(self.old, "n011", "typed since", "more")
+        [j] = self.ask("/api/hoods")["moved"]["joined"]
+        self.assertTrue(self.ask("/api/movedsaves", {"action": "undo", "id": j["id"]})["ok"])
+        self.w.scan_once()
+        self.assertEqual([k.split("~")[1] for k in self.keys() if k.startswith(f"{new}~")], ["N012", "n011"])
+        self.assertEqual(self.notes(new, "n011"), ["her first note", "typed since"])
+
+    def test_the_entry_is_called_what_its_folder_is(self):
+        self.b = os.path.join(self.tmp, "New", "My Sims 2")
+        self.move()
+        self.found(self.b)
+        label = lambda: next(i["label"] for i in self.store.instances() if i["id"] == self.old)   # noqa: E731
+        self.assertEqual(label(), "My Sims 2")
+        [j] = self.ask("/api/hoods")["moved"]["joined"]
+        self.ask("/api/movedsaves", {"action": "undo", "id": j["id"]})
+        self.assertEqual(label(), "The Sims 2")
+
+    def test_a_name_the_player_gave_stays(self):
+        with self.store.lock, self.store.conn as c:
+            c.execute("UPDATE instances SET label='Main game' WHERE id=?", (self.old,))
+        self.b = os.path.join(self.tmp, "New", "My Sims 2")
+        self.move()
+        self.found(self.b)
+        self.assertEqual([i["label"] for i in self.store.instances() if i["id"] == self.old], ["Main game"])
+
+    def test_an_unplugged_drive_doesnt_start_a_search_of_every_drive(self):
+        looked, searched = [], []
+        self.w.find_locations, self.w.start_deep_scan = lambda: looked.append(1), lambda: searched.append(1)
+        with mock.patch.object(movedsaves, "_drive_there", lambda p: False):
+            self.w.moved._search([{"id": self.old, "path": self.a}], [])
+        self.assertEqual((len(looked), len(searched)), (1, 0))
 
     def test_moved_twice_undoes_the_last(self):
         self.move()

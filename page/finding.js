@@ -73,6 +73,7 @@ function keepRows(rows) {
   tableKept = rows && rows.length === trs.length ? {data, rows: rows.map((r, i) => ({...r, tr: trs[i]}))} : null;
 }
 function renderSearch() {
+  viewShow();   // (446) a search is a change to the view picked
   const kept = tableKept, words = searchWords($("#q").value), body = $("#grid tbody");
   if (!kept || kept.data !== data || !body || studioWin || pendingSave) return render();
   const out = [];

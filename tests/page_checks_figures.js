@@ -41,6 +41,27 @@ window.figureChecks = async ({check, ok, eq, until, sleep, settle, q, qa, closeA
     });
   });
 
+  await check("424: Babies doesn't say two Sims haven't met when they live together or one of them knows the other", async () => {
+    const A = simOf("Arthur"), T = simOf("Tina"), chips = () => qa(".baby-status .bchip").map(x => x.textContent);
+    const keep = data.rels;
+    try {
+      data.rels = (data.rels || []).filter(r => !(r[0] === A.guid && r[1] === T.guid || r[1] === A.guid && r[0] === T.guid)); relCache = {stamp: null, map: null};
+      await babies(A, T); eq(chips()[1], "Not close", "nothing between them in the save's list");
+      await closeAll();
+      data.rels = [...data.rels, [T.guid, A.guid, 30, 5, 0, 0]]; relCache = {stamp: null, map: null};
+      await babies(A, T); eq(chips()[1], "Know each other", "only one of them has a tie");
+    } finally { data.rels = keep; relCache = {stamp: null, map: null}; await closeAll(); }
+  });
+
+  await check("426, 427: a second marriage to someone with the same first name counts, and an edited goal is changed, not set again", () => {
+    const A = simOf("Arthur"), T = simOf("Tina"), t = data.stamp - 50, nt = fullName(T);
+    const ev = (who, old, now) => ({subject: who.guid, stamp: t, field: "partner", old, new: now});
+    eq(weddingsOf([ev(A, "Tina Other", nt), ev(T, "", fullName(A))]).length, 1, "a new Tina");
+    eq(weddingsOf([ev(A, "Tina Other", nt)]).length, 0, "the same Tina with another surname");
+    const said = (old, now) => { const d = document.createElement("div"); d.innerHTML = describe({field: "custom_ltw", old, new: now}); return d.textContent.trim(); };
+    eq([said("", "Rich"), said("Rich", "Richer"), said("Rich", "Rich")], ["🎯 Custom goal set: Rich", "🎯 Custom goal changed: Richer (was Rich)", "🎯 Custom goal changed: Rich"], "the Timeline's words");
+  });
+
   await check("224: Babies offers no alien pregnancy with a child, and says they're too young", async () => {
     const A = simOf("Arthur"), C = simOf("Clara"), T = simOf("Tina");
     await changed([[C, {gender: "Male"}], [T, {gender: "Male"}]], async () => {

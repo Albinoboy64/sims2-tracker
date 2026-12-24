@@ -100,6 +100,7 @@ $("#colSuggest").onclick = colSuggest;
 function colsOfferCheck() {
   if (store.get("colsOffered", false) || colsUsual() || !$("#colsOffer")) return;
   const box = $("#main");   // (208: it's this that scrolls; the table's box never did, so this was never offered)
+  if (typeof fitCols === "function") fitCols();
   if (!box || box.scrollWidth <= box.clientWidth + 4) return;
   store.set("colsOffered", true);
   $("#colsOffer").innerHTML = `<span><b>The table is wider than your screen.</b> The suggested columns fit a laptop screen; you can switch any back on under Columns.</span>`
@@ -382,6 +383,8 @@ $("#main").addEventListener("contextmenu", e => {
   if (!$("#rowMenu").hidden && Date.now() - rowMenuAt < 500) return e.preventDefault();   // the key already opened it
   const link = rowOf(e.target);
   if (!link || e.target.closest("input, textarea, a[href]")) return;   // not a Sim's row: the browser's own menu
+  const sel = getSelection();
+  if ((e.clientX || e.clientY) && !sel.isCollapsed && sel.toString().trim() && sel.containsNode(e.target, true)) return;   // (442) on words you've selected: its Copy
   e.preventDefault();
   const r = (e.clientX || e.clientY) ? null : link.getBoundingClientRect();   // from the keyboard: under the name
   openMenuOf(link, r ? r.left : e.clientX, r ? r.bottom + 4 : e.clientY);
@@ -514,7 +517,7 @@ function renderInner(flashChanges) {
     showDot();
   }
   if (!$("#grid")) $("#main").innerHTML = `<table id="grid"><caption class="sr" id="gridCap"></caption><thead></thead><tbody></tbody></table>`;
-  const q = $("#q").value.trim(), words = searchWords(q), kept = [];
+  const words = searchWords($("#q").value), q = words.length ? $("#q").value.trim() : "", kept = [];   // (447) a lone quotation mark isn't a search
   tableKept = null;
   const faces = $("#showFaces").checked;
   const C = cols(), fundsAt = C.findIndex(c => c[0] === "funds");
@@ -588,7 +591,7 @@ function renderInner(flashChanges) {
           const famBtn = fnotes ? ` <button class="note-btn" data-family="${fam.id}" data-tab="notes" title="The ${esc(fam.name)} household's notes" aria-label="The ${esc(fam.name)} household's notes: ${fnotes}">${ic("home")} <span class="count">${fnotes}</span></button>` : "";
           return `<td class="grow">${ns.length
             ? `<button class="note-btn" data-sim="${s.guid}" data-tab="notes" title="${esc(ns[0].text)}">${ic("note")} <span class="note-snip">${esc(ns[0].text.split("\n")[0])}</span>${ns.length > 1 ? `<span class="count">${ns.length}</span>` : ""}</button>`
-            : `<button class="note-btn add" data-sim="${s.guid}" data-tab="notes" aria-label="Add a note for ${esc(fullName(s))}">＋ Add note</button>`}${famBtn}</td>`;
+            : `<button class="note-btn add" data-sim="${s.guid}" data-tab="notes" aria-label="Add a note for ${esc(fullName(s))}">＋ ${famBtn ? '<span class="note-snip">Note</span>' : "Add note"}</button>`}${famBtn}</td>`;
         }
         if (key === "bday") {
           const b = bday(s);
@@ -600,7 +603,7 @@ function renderInner(flashChanges) {
   }
   prevVals = next;
   if (changedNow) { changedIds = changedNow; changedNow = null; }
-  requestAnimationFrame(() => typeof updateEdges === "function" && updateEdges());
+  requestAnimationFrame(() => typeof updateEdges === "function" && (fitCols(), updateEdges()));
   const hid = !html && q ? hiddenMatches(q) : null;
   $("#grid tbody").innerHTML = html || `<tr><td colspan="${C.length}"><div class="empty">`
     + (hid?.n ? `<h2>No Sims listed match “${esc(q)}”</h2><p class="hid-match">${hid.n} more among ${esc(andList(hid.need.map(k => HID_WORDS[k])))}: <button class="btn small primary" type="button" data-show-hidden="${esc(hid.need.join(" "))}">Show them</button></p>`
@@ -828,12 +831,12 @@ async function loadHistory(subject, check, el = $("#dBody"), noOldLink = false, 
   try {
     const fam = subject.startsWith("family:");
     const r = await api(`/api/hood/${encodeURIComponent(current)}/history?subject=${encodeURIComponent(subject)}&limit=600${fam ? "&pics=1" : "&past=1"}${from ? `&before=${from.join(",")}` : ""}`);
-    const changes = had.concat(r.changes), n = el.querySelector("ul.feed")?.children.length || 0;
+    const changes = had.concat(r.changes), n = el.querySelector(":scope > ul.feed")?.children.length || 0;
     if (check()) el.innerHTML = (fam ? wholeTimeline("this household") : "") + feedHtml(changes.filter(c => !ownLine(c)), false, Infinity, !!r.older) + ownLinesHtml(changes) + grewBeforeHtml(subject)
       + (noOldLink ? "" : `<p class="hint">Played before the tracker? <button class="btn link small" data-old-copies type="button">Add history from old saves you kept</button></p>`);
     const more = check() && el.querySelector("[data-feed-more]");
     if (more) more.onclick = () => { more.disabled = true; loadHistory(subject, check, el, noOldLink, changes, r.older); };
-    const li = from && check() && el.querySelector("ul.feed")?.children[n];
+    const li = from && check() && el.querySelector(":scope > ul.feed")?.children[n];
     if (li) { li.tabIndex = -1; li.focus(); }
   } catch (e) { if (check() && from) { toast(couldnt("load the older changes", e), true); el.querySelector("[data-feed-more]")?.removeAttribute("disabled"); } else if (check()) el.innerHTML = errorCard("Couldn't load the Timeline", e, () => check() && loadHistory(subject, check, el, noOldLink), true); }
 }

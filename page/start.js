@@ -23,7 +23,7 @@ const FINDER_SETTINGS = [...SET_SECTIONS.filter(([id]) => id !== "setLive").map(
   ["Shortcuts", "setShortcuts"], ["Daily data copies", "setData", "daily copies of your data"]];
 function finderSettings(id) { openPanel({kind: "settings", section: id}); }
 function finderItems(text) {
-  const q = foldText(text), words = searchWords(text), out = [];
+  const words = searchWords(text), q = words.length ? foldText(text) : "", out = [];
   const keyOf = id => (Object.entries(KEYS).find(([, v]) => v === id) || [])[0];
   const add = (label, where, run, key, kind, also = "") => {   // also: other words it's found by (an old name: Part 8, P15)
     const l = foldText(label), i = l.indexOf(q);
@@ -269,7 +269,10 @@ const ONLY = {
   platinum: ["Only permanent platinum", s => !!s.perm_platinum && !s.dead, "No permanent platinum yet", "A Sim gets it when their Lifetime Want comes true."]};
 /* (215) What an empty table says: a view's own reason, and the way out of it. */
 function emptyTableHtml() {
-  const only = ONLY[viewOnly()];
+  const only = ONLY[viewOnly()], fit = only && data.sims.filter(s => !s.species && only[1](s)).length;
+  // (432) the Sims are there, but Who's listed leaves them out
+  if (fit) return `<h2>None of them are listed</h2>${fit === 1 ? "One Sim fits" : `${fit} Sims fit`} this view, but <b>Who's listed ▾</b> leaves ${fit === 1 ? "them" : "them all"} out. <button class="btn small" type="button" data-view-again>Open the view again</button> <button class="btn small" type="button" data-view-all>Show everyone</button>`;
+  if (only === ONLY.single && !data.sims.some(s => !s.species && !s.playable && !s.dead && !s.gone)) return `<h2>No townies</h2>This neighbourhood has none. <button class="btn small" type="button" data-view-all>Show everyone</button>`;
   return only ? `<h2>${only[2]}</h2>${only[3]} <button class="btn small" type="button" data-view-all>Show everyone</button>`
     : `<h2>Nobody to show</h2>Try turning on more groups under <b>Who's listed ▾</b>.`;
 }
@@ -359,6 +362,7 @@ $("#viewPanel").addEventListener("click", async e => {
   }
 });
 $("#viewOnly").onclick = () => { store.set("viewOnly", ""); viewShow(); render(); };
+$("#main").addEventListener("click", e => { const v = e.target.closest("[data-view-again]") && VIEW_STARTERS.find(x => x.s.only === viewOnly()); if (v) { viewApply({...v, s: {...v.s, whereShow: "all"}}); $("#viewMenu > summary").focus(); } });
 $("#main").addEventListener("click", e => { if (e.target.closest("[data-view-all]")) { $("#viewOnly").click(); $("#viewMenu > summary").focus(); } });
 /* ================= start ================= */
 drawIcons();

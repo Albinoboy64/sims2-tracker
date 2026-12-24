@@ -1483,17 +1483,17 @@ details.fold[open] > summary { margin-bottom: 8px; }
 #grid th, #grid td { width: 1px; padding-block: 0; height: var(--row); border-bottom-color: color-mix(in srgb, var(--line) 65%, transparent); }
 #grid th.grow, #grid td.grow { width: auto; }
 #grid td.wrapcell { min-width: 200px; white-space: normal; }
-/* (208) on a laptop screen the usual columns fit: long words go onto a second line instead of widening the table */
+/* (208) on a laptop screen the usual columns fit: long words go onto a second line instead of widening the table. Only when they don't (443): fitCols sets .tight */
 @media (max-width: 1500px) {
-  #grid td.wrapcell { min-width: 150px; }
-  :root:not([data-density="32"]) #grid td.wrap-sm .clip { max-width: 10ch; white-space: normal; overflow-wrap: anywhere; }   /* the smallest rows keep to one line */
-  :root:not([data-density="32"]) #grid td.wrap-sm.job .clip { max-width: 12ch; }   /* "Entertainment", "Oceanography" whole */
-  :root:not([data-density="32"]) #grid td.wrapcell .clip { max-width: 19ch; }
-  #grid td, #grid thead th { padding-inline: 5px; }
+  #grid.tight td.wrapcell { min-width: 150px; }
+  :root:not([data-density="32"]) #grid.tight td.wrap-sm .clip { max-width: 10ch; white-space: normal; overflow-wrap: anywhere; }   /* the smallest rows keep to one line */
+  :root:not([data-density="32"]) #grid.tight td.wrap-sm.job .clip { max-width: 12ch; }   /* "Entertainment", "Oceanography" whole */
+  :root:not([data-density="32"]) #grid.tight td.wrapcell .clip { max-width: 19ch; }
+  #grid.tight td, #grid.tight thead th { padding-inline: 5px; }
 }
 #grid .clip { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--clamp); overflow: hidden; width: max-content; max-width: 36ch; line-height: 1.3; }
 #grid .note-btn { max-width: 40ch; }
-@media (max-width: 1500px) { #grid .note-btn { max-width: 14ch; } }
+@media (max-width: 1500px) { #grid.tight .note-btn { max-width: 14ch; } #grid.tight .note-btn:has(+ .note-btn) .note-snip { display: none; } }   /* (444) a Sim's note as its mark alone, so the household's mark beside it stays in sight */
 #grid .face { width: calc(var(--row) - 10px); height: calc(var(--row) - 10px); }
 :root[data-density="32"] #grid .face { border-width: 1px; }
 tbody tr:not(.hh):hover td { background: color-mix(in srgb, var(--ink) 4%, transparent); }

@@ -101,6 +101,17 @@ class GoalTests(TempCase):
         self.assertNotIn(RICK, self.store.goals(self.home))
         self.assertEqual(self.store.set_goal(self.home, RICK, "", {"kind": "manual"}, item), "That goal isn't there any more.")
 
+    def test_a_goal_saved_unchanged_is_not_told_again(self):
+        """(427) An edit is one line with what it was; pressing Save on the same goal is none."""
+        self.save()
+        self.store.set_goal(self.home, RICK, "Paint", {"kind": "funds", "amount": 5000})
+        item = json.loads(self.store.conn.execute("SELECT data FROM challenges").fetchone()["data"])["items"][-1]["id"]
+        told = lambda: [(r["old"], r["new"]) for r in self.store.conn.execute("SELECT old, new FROM changes WHERE field='custom_ltw' ORDER BY id")]   # noqa: E731
+        self.store.set_goal(self.home, RICK, "Paint", {"kind": "funds", "amount": 5000}, item)
+        self.assertEqual(told(), [("", "Paint")])
+        self.store.set_goal(self.home, RICK, "Paint more", {"kind": "funds", "amount": 5000}, item)
+        self.assertEqual(told()[1:], [("Paint", "Paint more")])
+
     def test_no_household_no_goal(self):
         self.save()
         err = self.store.set_goal(self.home, TOWNIE, "Find love", {"kind": "married"})
