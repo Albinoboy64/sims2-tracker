@@ -9,14 +9,7 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything before these went out in 8.65 (25 Dec 2026).
-
-- A photo Sim wearing "Hair in the photo's colour" goes into the game in the hairstyle it was made from, in the nearest of the game's colours. In 8.65 they got a different hairstyle.
-- Make for the game says so when a name or description loses letters the game's files can't hold.
-- Copying a dance: blurry lights are no longer taken for a dancer and copied as a Sim bent double, and Studio says when a dancer was hard to make out. A dancer seen only now and then, or far off for a while, gets a second look before being left out.
-- Copying a dance: the note about floating names a fix that isn't on yet, and a feet tick you turned off in 8.64 stays off.
-- Scene now says which has gone, the top or the bottom, when clothes you chose for a Sim are missing.
-- Sharing a photo Sim lists the hair and clothes you made for them, so your friend knows what's missing.
+Everything waiting here went out in 8.66 to 8.66 (25 Dec 2026).
 
 ## A photo Sim's chosen bottom in the game (O2, 24 Dec 2026)
 
