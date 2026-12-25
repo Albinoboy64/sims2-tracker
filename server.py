@@ -5230,6 +5230,10 @@ class Handler(BaseHTTPRequestHandler):
         deleted in Studio ("removed"), or the kept copies of undone made items ("undone"). for_good (802): the player was told
         this drive's Recycle Bin can't take them, and chose to delete them."""
         w = self.watcher
+        if for_good:   # (903: the drive looked at again, by the page's own rule: nothing the Bin would take is deleted for good)
+            sp = self._space(fresh=True)
+            if not (sp["bin_room"] == 0 or what in ("removed", "undone") and sp[what] > sp["bin_room"]):
+                return self._send(200, {"ok": False, "moved": 0, "failed": 0, "error": "Nothing was deleted: this drive's Recycle Bin can take them now. Press the button again."})
         if what in ("removed", "undone"):
             moved, failed = upkeep.clear(w.data_dir, getattr(upkeep, what)(w.data_dir), upkeep.delete if for_good else upkeep._bin)
             log.info("Cleared %d %s %s (%d couldn't be)", moved, what, "for good" if for_good else "to the Recycle Bin", failed)

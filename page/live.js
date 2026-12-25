@@ -434,7 +434,7 @@ function renderLotsPanel() {
       + ` <small>${esc([l.kind, areaName(l.area)].filter(Boolean).join(" · "))}</small>`
       + (who(l).length ? `<div>${who(l).map(f => `<button class="simlink" data-act="family" data-id="${f.id}">${esc(f.name)}</button>`).join(", ")}</div>` : "")
       + (l.desc ? `<div class="hint">${esc(l.desc)}</div>` : "") + (l.type !== 9 ? ` <button class="simlink" data-map-lot="${l.id}">Show on map</button>` : "") + `</li>`).join("") + `</ul>` : "";
-  }).join("") + `<p class="hint">Lot names, types and descriptions, from your save. A lot's value shows here while you're playing on it.</p>`;
+  }).join("") + `<p class="hint">Lot names, types and descriptions, from your save. Live shows a lot's value while you're playing on it.</p>`;
 }
 /* ================= Looks: your own pretty / ugly rating ================= */
 /* Kept in the tracker only (never in the game). "pretty-like" / "ugly-like" were rated along with a Sim

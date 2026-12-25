@@ -194,6 +194,41 @@ class Weekly(TempCase):
         self.assertEqual(req({"action": "tidy", "what": "removed", "for_good": True}), (200, {"ok": True, "moved": 1, "failed": 0}))
         self.assertFalse(os.path.exists(lot))
 
+    def test_for_good_only_where_the_bin_cant_take_them(self):
+        """(903) "Delete for good" was taken at its word: the drive is looked at again, for every kind."""
+        import hoodversions
+        import savebackup
+        from http.client import HTTPConnection
+        port = self.start_server().server_address[1]
+
+        def tidy(what):
+            c = HTTPConnection("127.0.0.1", port, timeout=10)
+            c.request("POST", "/api/versions", body=json.dumps({"action": "tidy", "what": what, "for_good": True}), headers={"Host": f"127.0.0.1:{port}", "Content-Type": "application/json"})
+            got = json.loads(c.getresponse().read())
+            c.close()
+            return got
+        backups = os.path.join(self.data, savebackup.ROOT_NAME)
+        lot = os.path.join(self.data, "studio", "removed", "lot_0123456789abcdef.json")
+        undone = os.path.join(self.data, "studio", "games", "g", "made", "undone", "2026", "a.package")
+        gone = os.path.join(backups, "N999", "2026-01-01 10.00.00.zip")
+        kept = [os.path.join(backups, "N998", f"2026-01-0{d} 10.00.00 (kept).zip") for d in (1, 2)]
+        for p in (lot, undone, gone, *kept):
+            write(p)
+        with mock.patch.object(savebackup, "is_kept", lambda n: "(kept)" in n):
+            for what in ("removed", "undone", "kept", "orphans"):
+                with self.subTest(what=what):
+                    got = tidy(what)
+                    self.assertEqual((got["ok"], got["moved"]), (False, 0), got)
+                    self.assertIn("Nothing was deleted", got["error"])
+            self.assertTrue(all(os.path.isfile(p) for p in (lot, undone, gone, *kept)))
+            hoodversions.bin_room = lambda p: 1   # (a Bin smaller than what's there: only what goes as one folder is too big for it)
+            self.assertEqual((tidy("removed")["moved"], tidy("undone")["moved"], tidy("kept")["moved"], tidy("orphans")["moved"]), (1, 1, 0, 0))
+            hoodversions.bin_room = lambda p: 0
+            self.assertEqual(tidy("kept")["moved"], 1)
+            self.assertEqual([os.path.isfile(p) for p in kept], [False, True], "the newest kept one stays")
+            self.assertGreaterEqual(tidy("orphans")["moved"], 1)
+        self.assertFalse(os.path.exists(gone))
+
 
 class Stats(TempCase):
     def fill(self, seed):
