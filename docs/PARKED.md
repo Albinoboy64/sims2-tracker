@@ -9,7 +9,9 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.69 to 8.69 (25 Dec 2026).
+Everything up to 8.69 (25 Dec 2026) has gone out.
+
+- "Copying a dance: legs no longer twitch as feet land and lift. This helps most with the capture helper."
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 

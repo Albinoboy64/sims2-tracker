@@ -59,6 +59,32 @@
     for (let f = 1; f < n; f++) if (Math.abs(m.turn[f] - m.turn[f - 1]) > 2000 && !m.cuts?.includes(f)) flips++;   // (0.55: a cut to a new angle may turn them)
     return {jitter: jn ? 1000 * jit / jn : 0, slide: sn ? 100 * slide / sn : 0, planted: sn, under, over: over / Math.max(1, n), flips};
   }
+  // (671) how far each planted foot is moved onto its spot ([x, y, z] a frame, null when it isn't planted), eased: `spot`
+  // says which spot it's on. In the air it comes to the next spot, and leaves the last, over about a quarter of a second;
+  // from one spot straight to another, half the way before and half after. A foot on its spot otherwise stays exactly there.
+  const PIN_EASE = 4;
+  function easePins(off, spot, cuts = null) {
+    const n = off.length, out = off.map(d => d && d.slice()), w = k => { const x = 1 - k / (PIN_EASE + 1); return x * x * (3 - 2 * x); }, air = {};
+    if (!CAPTURE.easePins) return out;
+    const cut = f => cuts && (cuts.has ? cuts.has(f) : cuts.includes(f));
+    for (let f = 1; f < n; f++) {
+      const a = off[f - 1], b = off[f];
+      if (spot[f - 1] === spot[f] || !a && !b || cut(f)) continue;
+      if (a && b) {
+        for (let k = 0; k < PIN_EASE; k++) {
+          const t = (PIN_EASE - k - 0.5) / (2 * PIN_EASE), h = t * t * (3 - 2 * t), l = f - 1 - k, r = f + k;
+          if (l >= 0 && spot[l] === spot[f - 1] && off[l]) out[l] = out[l].map((v, c) => v + h * (b[c] - a[c])); else break;
+          if (r < n && spot[r] === spot[f] && off[r]) out[r] = out[r].map((v, c) => v - h * (b[c] - a[c]));
+        }
+      } else for (let k = 1; k <= PIN_EASE; k++) {
+        const g = a ? f - 1 + k : f - k;
+        if (g < 0 || g >= n || off[g] || cut(a ? g : g + 1)) break;
+        (air[g] ||= []).push([w(k), a || b]);
+      }
+    }
+    for (const [g, xs] of Object.entries(air)) { const t = Math.max(1, xs.reduce((s, x) => s + x[0], 0)); out[g] = xs[0][1].map((_, c) => xs.reduce((s, x) => s + x[0] * x[1][c], 0) / t); }
+    return out;
+  }
   function smoothFix(a, m0, o) {
     const n = m0.lift.length, B = m0.bones.length, fps = m0.fps, base = a.start0 || a.sk;
     const m = {...m0, q: m0.q.slice(), lift: m0.lift.slice(), turn: m0.turn.slice(), ...(m0.x ? {x: m0.x.slice(), y: m0.y.slice()} : {})};
@@ -133,7 +159,7 @@
       // is carried round it)
       const onBody = (P, f, p) => { const h = -m.turn[f] / 1000, c = Math.cos(h), sn = Math.sin(h), d = M.sub(p, P.pelvis?.[0] || [0, 0, 0]); return [c * d[0] - sn * d[1], sn * d[0] + c * d[1]]; };
       let ox = 0, oy = 0;
-      const anchor = {}, pins = [], prev = {};
+      const anchor = {}, pins = [], prev = {}, x0 = o.stay ? null : [m.x.slice(), m.y.slice()];
       for (let f = 0; f < n; f++) {
         if (!o.stay) { m.x[f] += ox * 1000; m.y[f] += oy * 1000; }
         const P = posAt(f), planted = [];
@@ -155,15 +181,28 @@
           ox += dx; oy += dy; m.x[f] += dx * 1000; m.y[f] += dy * 1000;
         }
       }
-      if (!o.stay) { m.x = smoothSeries(m.x, 1); m.y = smoothSeries(m.y, 1); }   // (only a lone jolt taken out: smoothing it more slid the feet more)
+      if (!o.stay) {
+        // (671: how far the body is carried, eased over about half a second: it jumped up to 5 cm in a frame as the other foot landed or
+        // lifted. The feet are bent back onto their spots below, so they don't slide for it)
+        const E = CAPTURE.easePins ? 3 : 0, shot = new Array(n).fill(0);
+        for (let f = 1; f < n; f++) shot[f] = shot[f - 1] + (m.cuts?.includes(f) ? 1 : 0);
+        ["x", "y"].forEach((c, j) => {
+          const by = m[c].map((v, f) => v - x0[j][f]);
+          m[c] = smoothSeries(m[c].map((v, f) => { let t = 0, w = 0; for (let k = -E; k <= E; k++) if (shot[f + k] === shot[f]) { t += (E + 1 - Math.abs(k)) * by[f + k]; w += E + 1 - Math.abs(k); } return x0[j][f] + t / w; }), 1);
+        });
+      }
       // (then each planted foot bent onto its spot: the travel can only carry the body, not two feet apart)
       const at = Object.fromEntries(m.bones.map((nm, b) => [nm, b]));
-      for (let f = 0; f < n; f++) for (const [b, A] of Object.entries(pins[f])) {
-        if (LIMBS[b].some(nm => at[nm] === undefined)) continue;
-        const sk = movedOne({...m, at: 0}, M.copySk(base), f / fps), W = M.world(sk), p = W[sk.at[b]].t, ti = sk.at[toeOf(b)], tp = ti !== undefined ? W[ti].t : p;
-        if (Math.hypot(tp[0] - A[0], tp[1] - A[1]) < 0.004) continue;
-        if (!M.reach(sk, ...LIMBS[b], [A[0] + p[0] - tp[0], A[1] + p[1] - tp[1], p[2]])) continue;
-        for (const nm of LIMBS[b]) { const i = sk.at[nm], k = (f * B + at[nm]) * 4; for (let c = 0; c < 4; c++) m.q[k + c] = sk.q[i][c] * 1e4; }
+      for (const b of FEET) {
+        if (LIMBS[b].some(nm => at[nm] === undefined) || !pins.some(p => p[b])) continue;
+        const ball = f => { const sk = movedOne({...m, at: 0}, M.copySk(base), f / fps), W = M.world(sk), ti = sk.at[toeOf(b)]; return {sk, p: W[sk.at[b]].t, tp: ti !== undefined ? W[ti].t : W[sk.at[b]].t}; };
+        const off = easePins(pins.map((p, f) => { if (!p[b]) return null; const {tp} = ball(f); return [p[b][0] - tp[0], p[b][1] - tp[1], 0]; }), pins.map(p => p[b]), m.cuts);   // (671)
+        for (let f = 0; f < n; f++) {
+          if (!off[f] || Math.hypot(off[f][0], off[f][1]) < 0.004) continue;
+          const {sk, p} = ball(f);
+          if (!M.reach(sk, ...LIMBS[b], M.add(p, off[f]))) continue;
+          for (const nm of LIMBS[b]) { const i = sk.at[nm], k = (f * B + at[nm]) * 4; for (let c = 0; c < 4; c++) m.q[k + c] = sk.q[i][c] * 1e4; }
+        }
       }
     }
     const ints = (arr, lim) => arr.map(v => Math.max(-lim, Math.min(lim, Math.round(v))));

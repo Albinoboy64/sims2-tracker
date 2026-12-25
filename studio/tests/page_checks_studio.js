@@ -805,6 +805,13 @@
       eq(K.clearOnes([lights, dancer, head, clicked, waistUp]).map(t => [lights, dancer, head, clicked, waistUp].indexOf(t)), [1, 2, 3, 4], "stage lights are left out; someone found on and off, a clicked one and someone waist-up stay");
       eq([dancer.clear, head.clear, waistUp.clear, lights.clear], [0.8, 0, 1, 0], "how much of it they're clearly there for");
       eq([{seen: 0.25, clear: 0.24}, {seen: 0.9, clear: 0.2}, {seen: 0.9, clear: 0.2, helper: true}, {seen: 0.9}].map(K.hardToSee), [false, true, false, false], "there for a short while but clear all of it isn't hard to make out (946)");
+      // (671) a planted foot goes onto its spot and off it over a few frames in the air, stays exactly on it meanwhile, changes from one spot
+      // straight to another in even steps, and nothing carries over a cut
+      const pin = (from, to, x, spot) => ({from, to, x, spot}), run = (n, ps, cuts) => { const off = new Array(n).fill(null), at = new Array(n).fill(undefined);
+        for (const p of ps) for (let f = p.from; f < p.to; f++) { off[f] = [p.x, 0, -0.02]; at[f] = p.spot; } return K.easePins(off, at, cuts).map(v => v && v[0]); };
+      const step = xs => Math.max(...xs.slice(1).map((v, f) => Math.abs((v || 0) - (xs[f] || 0)))), one = run(24, [pin(8, 16, 0.1, {})]), two = run(24, [pin(2, 12, 0.1, {}), pin(12, 22, -0.05, {})]);
+      eq([one.slice(8, 16).every(v => v === 0.1), one[3], one[20], step(one) < 0.04, two[6] === 0.1, two[17] === -0.05, step(two) < 0.04], [true, null, null, true, true, true, true], "eased in the air, still on the floor");
+      eq(run(24, [pin(8, 16, 0.1, {})], new Set([8, 16])).filter(Boolean).length, 8, "not across a cut");
       const zoomed = Array.from({length: 30}, (_, f) => img(f, P => { if (f >= 15) for (const q of P) { q[0] = 0.5 + (q[0] - 0.5) * 2.2; q[1] = 0.5 + (q[1] - 0.5) * 2.2; } }));   // (a cut to a close-up)
       eq(StudioScene.suspectFrames({f: zoomed, cuts: new Set([15])}, 1000, 1000).todo, [], "a close-up after a cut isn't a body too big: sizes go shot by shot");
       // (0.59) upright at full length in the picture, the torso can't lean far back: depth the model added is taken off

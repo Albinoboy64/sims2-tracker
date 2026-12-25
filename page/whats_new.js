@@ -3,7 +3,7 @@
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
   ["8.69", ["Make for the game opens on three more of the game's hairstyles: Caesar bald, the sweep and the updo. Its preview no longer shows the last hairstyle under a thin one.",
-            "Putting a photo Sim in the game: the window says first when their hair isn't made for that age, or when the bottom you chose is gone.",
+            "Putting a photo Sim in the game: the window says first when their hair isn't made for that age, and afterwards if the bottom you chose is gone.",
             "A long name with a few Russian letters no longer stops furniture or decor being made, and older furniture and decor can be put back after Undo.",
             "Made items keep # : ; and other everyday marks in their names, and the message under the name says if it was cut for being too long. Ukrainian letters become the nearest ones the game shows.",
             "Copying a dance: a dancer who's only there for part of the video is no longer called hard to make out. The note under the preview fits on smaller screens, and the time guess allows for the second look.",

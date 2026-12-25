@@ -616,6 +616,10 @@
       const zs = P.flatMap(p => FEET.map(n => footAt(p, n)[2])).sort((x, y) => x - y), floor = zs[Math.floor(zs.length * 0.1)];
       const low = P.map(p => FEET.map(n => footAt(p, n)[2] < floor + 0.035));
       const down = low.map((row, f) => row.map((v, k) => v && ((low[f - 1]?.[k]) || (low[f + 1]?.[k]))));
+      // (671: how fast each foot goes over the floor, m a second, as far as the picture's path can say: one dragged along isn't planted.
+      // It stuck, let go after 18 cm and stuck again, a few times a second)
+      const over = FEET.map(n => { const at = path && CAPTURE.easePins ? P.map((p, f) => { const v = footAt(p, n); return [v[0] + path[f][0], across ? 0 : v[1] + path[f][1]]; }) : null;
+        return P.map((_, f) => { if (!at) return 0; const a = Math.max(0, f - 1), b = Math.min(P.length - 1, f + 1); return pts.cuts?.has(f) || pts.cuts?.has(b) ? 0 : Math.hypot(at[b][0] - at[a][0], at[b][1] - at[a][1]) / Math.max(1, b - a) * MOTION_FPS; }); });
       const lock = {};
       let cur = [0, 0];
       P.forEach((p, f) => {
@@ -627,7 +631,7 @@
           // (0.86, pts.fresh, a music video's: a foot out of view isn't planted, so it goes with the body. Held at
           // standing, it sat on the floor and was planted, and the hips' path, from hips the model only guessed in a
           // waist-up close-up, bent the leg out to keep it there: Vroom Vroom's singer splayed her legs)
-          if (!down[f][k] || (pts.fresh && footSeen[n] && footSeen[n][f] < 0.5)) { delete lock[n]; return; }
+          if (!down[f][k] || over[k][f] > (lock[n] ? 0.9 : 0.5) || (pts.fresh && footSeen[n] && footSeen[n][f] < 0.5)) { delete lock[n]; return; }
           // (a foot that slides more than 10 cm from its spot, as in a shuffle, lets go and plants again where it is;
           // following the picture's path, 18 cm: a longer hold crossed the legs of someone swaying on the spot)
           if (lock[n] && Math.hypot(at[0] + cur[0] - lock[n][0], at[1] + cur[1] - lock[n][1]) > (path ? 0.18 : 0.10)) delete lock[n];
@@ -639,13 +643,15 @@
       });
       // (the travel smoothed a little so a change of planted foot doesn't jolt; each planted foot then bent onto its spot)
       const Ts = P.map((_, f) => { let sx = 0, sy = 0, sw = 0; for (let k = -2; k <= 2; k++) { const o = P[f + k]; if (!o) continue; const w = 3 - Math.abs(k); sx += w * o.T[0]; sy += w * o.T[1]; sw += w; } return [sx / sw, sy / sw]; });
-      P.forEach((p, f) => {
-        p.T = Ts[f];
-        for (const [n, L] of Object.entries(p.locks || {})) {
-          const target = unturned(p, [L[0] - p.T[0], L[1] - p.T[1], L[2]]);
-          if (M.len(M.sub(M.world(p.sk)[base.at[n]].t, target)) > 0.004) M.reach(p.sk, ...LIMBS[n], target);
-        }
-      });
+      P.forEach((p, f) => { p.T = Ts[f]; p.bent = {}; });
+      for (const n of FEET) {   // (671: eased onto its spot while it's still in the air, and off it again: it used to jump there and back in one frame)
+        const off = easePins(P.map(p => { const L = p.locks?.[n]; if (!L) return null; const at = footAt(p, n); return [L[0] - p.T[0] - at[0], L[1] - p.T[1] - at[1], L[2] - at[2]]; }), P.map(p => p.locks?.[n]), pts.cuts);
+        P.forEach((p, f) => {
+          if (!off[f]) return;
+          p.bent[n] = true;
+          if (M.len(off[f]) > 0.004) M.reach(p.sk, ...LIMBS[n], unturned(p, M.add(footAt(p, n), off[f])));
+        });
+      }
     }
     // (0.27) hands brought back out of the chest; then, for every frame, any joint a reach bent past its limit is put
     // back at it (a hard stop only for those: joints already within their range aren't touched again)
@@ -673,7 +679,7 @@
         const i = base.at[n];
         if (i === undefined) continue;
         const st = M.steadyTurns(P.map(p => p.sk.q[i]), /^[lr]_hand$/.test(n) ? 1.0 : 0), leg = /^([lr])_(thigh|calf|foot|toe)/.exec(n);
-        P.forEach((p, f) => { if (!leg || !p.locks?.[leg[1] + "_foot"]) p.sk.q[i] = st[f]; });   // (a leg bent onto a planted foot stays as it is)
+        P.forEach((p, f) => { if (!leg || !p.bent?.[leg[1] + "_foot"]) p.sk.q[i] = st[f]; });   // (a leg bent onto a planted foot stays as it is)
       }
     }
     // (0.26) how close it comes, frame by frame, on the pose the Sim plays: joint distance after the best fit (3D and
