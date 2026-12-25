@@ -148,9 +148,19 @@ def _extender(installer, install, now):
     return out
 
 
+def _worn_by(r, made):
+    """(957) The names of the saved Sims in the Sim Bin that use something in made item `r` (hair, clothes, a skin tone): undone, it's missing on them."""
+    try:
+        mine = {tuple(x[:3]) for x in r.get("resources") or ()}
+        return sorted({str(s.get("what") or s["file"]).removeprefix("the saved Sim ") for s in made if mine and s.get("place") == "savedsims"
+                       and s.get("state") == "saved" and not s.get("undone") and any(tuple(n[:3]) in mine for n in s.get("needs_downloads") or ())})
+    except (KeyError, TypeError):
+        return []
+
+
 def _made(data_dir, user_dir, studio_on, now):
-    out = []
-    for r in madefiles.all_made(data_dir, user_dir):
+    out, made = [], list(madefiles.all_made(data_dir, user_dir))
+    for r in made:
         if r.get("state") == "pending" or not isinstance(r.get("made"), (int, float)):
             continue
         undone = r.get("undone") if isinstance(r.get("undone"), dict) else None
@@ -160,7 +170,7 @@ def _made(data_dir, user_dir, studio_on, now):
         place = r.get("place", "downloads")
         name = r.get("what") or r.get("file")
         if place == "savedsims":
-            what, detail = f"Photo Sim {name.replace('Sims 2 Tracker ', '')} saved for Create-a-Sim", "Create-a-Sim's saved Sims"
+            what, detail = f"Photo Sim: {name.replace('Sims 2 Tracker ', '').removeprefix('the saved Sim ')}, saved for Create-a-Sim", "Create-a-Sim's saved Sims"
         elif place == "lotcatalog":   # (Phase 6: a lot from the Lot maker)
             what, detail = f"Lot {name} put in the lot bin", "Lot maker · LotCatalog\\" + r["file"]
         elif place == "music":
@@ -180,6 +190,8 @@ def _made(data_dir, user_dir, studio_on, now):
             if studio_on and place == "music" and r.get("station"):
                 undo["station"] = r["station"]
         row = {"at": r["made"], "source": "studio", "what": what, "detail": detail, "undo": undo, "undone": when}
+        if undo and place == "downloads" and (worn := _worn_by(r, made)):
+            row["worn_by"] = worn
         if undone and studio_on and route and isinstance(undone.get("kept"), str) and not undone.get("back"):
             row["put_back"] = {"route": "/api/studio/made/putback", "file": r["file"], "sha": r.get("sha256"),   # (8.37, item 27; 8.44: every place)
                                **({"place": place} if place != "downloads" else {}), **({"station": r["station"]} if r.get("station") else {})}

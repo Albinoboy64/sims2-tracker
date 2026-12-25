@@ -602,20 +602,21 @@ $("#dBody").addEventListener("click", async e => {
   if (btn && !btn.disabled) return verAction(btn);
   const td = e.target.closest("[data-ver-tidy]");
   if (td) {
-    const size = vSize(+td.dataset.size), what = td.dataset.verTidy, room = verData?.space?.bin_room ?? Infinity;
+    const size = vSize(+td.dataset.size), what = td.dataset.verTidy, room = verData?.space?.bin_room ?? Infinity, most = verData?.space?.most?.[what] ?? 0;
     // (802) Windows deletes for good what its Recycle Bin can't take, so that's said first (the older backups go one by one)
     const gone = room === 0 ? "this drive has no Recycle Bin" : (what === "removed" || what === "undone") && +td.dataset.size > room ? "it's more than the Recycle Bin takes" : "";
-    const go = gone ? `are deleted for good, as ${gone}` : "go to the Recycle Bin";
+    const some = !gone && most > room;   // (951: these go one by one, so only one bigger than the Bin is deleted)
+    const go = gone ? `are deleted for good, as ${gone}` : some ? `go to the Recycle Bin, except any bigger than it takes (the biggest is ${vSize(most)}), which are deleted for good` : "go to the Recycle Bin";
     const [title, text, one] = {
       kept: ["Clear older kept backups", `For each neighbourhood, the newest backup kept because something went missing stays. Older ones (${size}) ${go}.`, "backup"],
       orphans: ["Clear backups of neighbourhoods that are gone", `These backups belong to neighbourhoods the tracker no longer has (${size}). They ${go}.`, "backup"],
       removed: ["Clear what you deleted in Studio", `Scenes, lots, drafts and videos you deleted in Studio (${size}) ${go}. Undo in Studio can't bring them back after that.`, "thing"],
       undone: ["Clear copies of made items you undid", `The kept copies of made items you took out of the game (${size}) ${go}. Put it back, in Tracker's changes, won't work for them after that.`, "copy"]}[what];
-    if (!await ask({title, ok: gone ? "Delete for good" : "Move to the Recycle Bin", danger: !!gone, html: `<p>${text}</p>`})) return;
+    if (!await ask({title, ok: gone ? "Delete for good" : some ? "Clear them" : "Move to the Recycle Bin", danger: !!(gone || some), html: `<p>${text}</p>`})) return;
     try {
-      const res = await api("/api/versions", {action: "tidy", what, for_good: !!gone});
+      const res = await api("/api/versions", {action: "tidy", what, for_good: !!(gone || some)});
       if (what === "removed") dispatchEvent(new Event("studio-removed-cleared"));
-      toast(res.error || `${res.moved} ${res.moved === 1 ? one : one === "copy" ? "copies" : one + "s"} ${gone ? "deleted" : "moved to the Recycle Bin"}`, !!res.error); renderVersionsPanel();
+      toast(res.error || `${res.moved} ${res.moved === 1 ? one : one === "copy" ? "copies" : one + "s"} ${gone ? "deleted" : some ? "cleared" : "moved to the Recycle Bin"}`, !!res.error); renderVersionsPanel();
     }
     catch (err) { toast(couldnt("tidy up", err), true); }
     return;
@@ -742,7 +743,7 @@ $("#drawer").addEventListener("click", async e => {
   const c = panel.changes?.[+btn.dataset.chgUndo], u = c?.undo;
   if (!u) return;
   if (u.kind !== "extender" && !await ask({title: "Undo this change?", ok: "Undo", html: `<p>${u.kind === "livelink" ? "The tracker takes the Live link out of the game again."
-    : `<b>${esc(c.what)}.</b> The tracker takes it out of the game again and keeps a copy.`} The game must be closed.</p>`})) return;   // (plan 278f: it said "puts back" of things it takes out)
+    : `<b>${esc(c.what)}.</b> The tracker takes it out of the game again and keeps a copy.${c.worn_by?.length ? ` ${esc(c.worn_by.length > 3 ? `${c.worn_by.slice(0, 3).join(", ")} and ${c.worn_by.length - 3} more` : c.worn_by.join(", "))} in the Sim Bin ${c.worn_by.length === 1 ? "uses" : "use"} it, so put them in the game again afterwards.` : ""}`} The game must be closed.</p>`})) return;   // (plan 278f: it said "puts back" of things it takes out)
   btn.disabled = true;
   try {
     if (u.kind === "livelink") {

@@ -5206,6 +5206,7 @@ class Handler(BaseHTTPRequestHandler):
         size_of = upkeep.size_of
         known = self._known_backup_dirs()
         backups = kept = kept_extra = safety = orphans = 0
+        most = {"kept": 0, "orphans": 0}   # (951: the biggest single thing each tidy-up moves: the Recycle Bin takes them one by one)
         root = os.path.join(d, savebackup.ROOT_NAME)
         for e in (os.scandir(root) if os.path.isdir(root) else []):
             if not e.is_dir() or e.name.startswith("_"):
@@ -5214,10 +5215,12 @@ class Handler(BaseHTTPRequestHandler):
             backups += n
             if e.name not in known:
                 orphans += n
+                most["orphans"] = max(most["orphans"], n)
             zips = sorted((z for z in os.scandir(e.path) if z.name.endswith(".zip")), key=lambda z: savebackup._made(z.name, 0), reverse=True)
             kz = [z for z in zips if savebackup.is_kept(z.name)]
             kept += sum(z.stat().st_size for z in kz)
             kept_extra += sum(z.stat().st_size for z in kz[1:])
+            most["kept"] = max([most["kept"], *(z.stat().st_size for z in kz[1:])])
             safety += sum(z.stat().st_size for z in zips if "(before restoring)" in z.name)
         try:
             free = shutil.disk_usage(d).free
@@ -5225,7 +5228,7 @@ class Handler(BaseHTTPRequestHandler):
             free = None
         # (stage 10) every other part of the data folder too, each under its own heading (upkeep.HEADINGS)
         val = {**upkeep.sizes(d, HERE if PORTABLE else None), "backups": backups, "kept": kept, "kept_extra": kept_extra,
-               "safety": safety, "orphans": orphans, "free": free, "bin_room": hoodversions.bin_room(d)}
+               "safety": safety, "orphans": orphans, "most": most, "free": free, "bin_room": hoodversions.bin_room(d)}
         self.app.space_cache = (time.time(), val)
         return val
 
@@ -5237,7 +5240,7 @@ class Handler(BaseHTTPRequestHandler):
         w = self.watcher
         if for_good:   # (903: the drive looked at again, by the page's own rule: nothing the Bin would take is deleted for good)
             sp = self._space(fresh=True)
-            if not (sp["bin_room"] == 0 or what in ("removed", "undone") and sp[what] > sp["bin_room"]):
+            if not (sp["bin_room"] == 0 or (sp[what] if what in ("removed", "undone") else sp["most"][what]) > sp["bin_room"]):
                 return self._send(200, {"ok": False, "moved": 0, "failed": 0, "error": "Nothing was deleted: this drive's Recycle Bin can take them now. Press the button again."})
         if what in ("removed", "undone"):
             moved, failed = upkeep.clear(w.data_dir, getattr(upkeep, what)(w.data_dir), upkeep.delete if for_good else upkeep._bin)
@@ -5255,11 +5258,11 @@ class Handler(BaseHTTPRequestHandler):
 
             def recycle(p):   # one file that can't be moved doesn't stop the rest (audit SV12)
                 nonlocal moved, failed
-                try:
-                    if for_good:
+                try:   # (951: only what the Bin can't take goes for good, and only once the player was told)
+                    if for_good and upkeep.size_of(p) > hoodversions.bin_room(p):
                         upkeep.delete(p)
                     else:
-                        hoodversions.recycle(p)
+                        upkeep._bin(p)
                     moved += 1
                 except (OSError, ValueError) as e:   # ValueError: the Recycle Bin refused it (audit Part 9)
                     failed += 1

@@ -479,7 +479,7 @@ class ServerTests(TempCase):
                 z.writestr("x", "y")
         calls = []
 
-        def recycle(p):
+        def recycle(p, warn=True):
             calls.append(p)
             if len(calls) == 1:
                 raise PermissionError(32, "in use")

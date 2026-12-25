@@ -77,7 +77,7 @@ class GameChanges(TempCase):
         whats = [e["what"] for e in got]
         self.assertEqual(whats[:7], ["Renamed a.package to zzz_a.package", "Installed pose box.package from Mod The Sims (Pose box 3)",
                                      "Set aside better hair.package", "TS2 Extender 0.9.1 installed", "Make-up: Rosy blush put in the game",
-                                     "Photo Sim Grace saved for Create-a-Sim", "Song Night drive added to the radio"])
+                                     "Photo Sim: Grace, saved for Create-a-Sim", "Song Night drive added to the radio"])
         self.assertIn("Live link put in", whats)
         self.assertIn("Downloads: 2 changes", whats)
         self.assertEqual(len([w for w in whats if w.startswith("Downloads:")]), 1, "a set undone over 30 days ago isn't listed")
@@ -89,12 +89,25 @@ class GameChanges(TempCase):
         self.assertIsNone(by["Set aside better hair.package"]["undo"], "the open set is undone as a whole")
         self.assertEqual(by["TS2 Extender 0.9.1 installed"]["undo"], {"kind": "extender", "backup": stamp})
         self.assertEqual(by["Make-up: Rosy blush put in the game"]["undo"]["route"], "/api/studio/recolour/undo")
-        self.assertEqual(by["Photo Sim Grace saved for Create-a-Sim"]["undo"]["route"], "/api/studio/photosim/ingame/undo")
+        self.assertEqual(by["Photo Sim: Grace, saved for Create-a-Sim"]["undo"]["route"], "/api/studio/photosim/ingame/undo")
         self.assertIsNone(by["Song Night drive added to the radio"]["undo"])
         self.assertEqual(by["Song Night drive added to the radio"]["undone"], n - 350)
         self.assertEqual(by["Live link put in"]["undo"], {"kind": "livelink"})
         off = gamechanges.gather(self.store, self.data, self.inst, self.game, install, changes, installer, studio_on=False, now=n)
         self.assertEqual({e["what"]: e for e in off}["Make-up: Rosy blush put in the game"]["undo"], {"kind": "made", "needs_studio": True})
+
+    def test_a_made_item_a_saved_sim_uses(self):
+        """(957) Undoing made hair said nothing of the saved Sim in the Sim Bin who wears it."""
+        n, hair = self.NOW, [0xEBCF3E27, 0x1C050000, 1, 0]
+        sim = lambda k, **more: {"file": f"{k}.package", "what": f"the saved Sim “{k}” as a teen", "place": "savedsims", "made": n - 10, "state": "saved",
+                                 "resources": [[1, 2, 3, 0]], "needs_downloads": [[*hair[:3], "the saved Sim's parts"]], **more}
+        self.made([{"file": "h.package", "what": "Red hair", "kind": "recolour", "made": n - 20, "state": "saved", "resources": [hair]},
+                   {"file": "o.package", "what": "Other", "kind": "recolour", "made": n - 21, "state": "saved", "resources": [[0xEBCF3E27, 0x1C050000, 2, 0]]},
+                   sim("Bea"), sim("Al", undone={"when": n - 5, "kept": "k"}), sim("Cy", needs_downloads=[])])
+        got = {e["what"]: e for e in gamechanges.gather(self.store, self.data, self.inst, self.game, None, now=n)}
+        rows = [e for k, e in got.items() if "Red hair" in k or "Other" in k]
+        self.assertEqual(sorted(str(e.get("worn_by")) for e in rows), ["None", "['“Bea” as a teen']"])
+        self.assertIn("Photo Sim: “Bea” as a teen, saved for Create-a-Sim", got)
 
     def test_the_live_link_before_its_record_began(self):
         self.live_script()
