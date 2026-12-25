@@ -778,6 +778,8 @@ def handle_post(h, path, body):
                 raise Bad(str(e)) from None
         if path == "/api/studio/video/drop":   # (810) a copy discarded: the tracker's copy of its video, unless something saved has it
             from studio import video
+            if not isinstance(body.get("id"), str) or not re.fullmatch(r"[0-9a-f]{16}", body["id"]):
+                raise Bad("bad request")
             return h._send(200, {"gone": video.drop(os.path.join(sc.root, "videos"), body.get("id"), sc.root)})
         if path == "/api/studio/helper/cancel":
             from studio import helper

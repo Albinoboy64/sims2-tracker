@@ -5085,14 +5085,15 @@ class StudioRoutes(TempCase):
             data = f.read()
         asked = []
 
-        def fetch(lat, lon, radius_m=60, cache_dir=None):
+        def fetch(lat, lon, radius_m=60, cache_dir=None, told=None):
             asked.append((lat, lon, radius_m, cache_dir))
+            told["kept"] = 5.0
             return data
         with mock.patch.object(osm_outline, "fetch_area", fetch):
             got = self.req("POST", "/api/studio/lots/area", {"place": "https://www.openstreetmap.org/#map=19/52.19950/0.10967"})[1]
             self.assertEqual(asked, [(52.1995, 0.10967, studio.AREA_RADIUS, os.path.join(self.data, "studio", "osm"))])
             self.assertEqual(got["credit"], "Map data © OpenStreetMap contributors, ODbL")
-            self.assertEqual(got["centre"], [52.1995, 0.10967])
+            self.assertEqual((got["centre"], got["kept"]), ([52.1995, 0.10967], 5.0), "with when it's from, if the service didn't answer (722)")
             self.assertEqual(got["buildings"][0]["id"], "way/160958920", "the garage at the place given comes first")
             first = got["buildings"][0]
             self.assertEqual((first["kind"], first["roof"], first["levels"]), ("garage", "", None))

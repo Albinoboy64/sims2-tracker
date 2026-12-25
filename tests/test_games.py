@@ -138,7 +138,7 @@ class Games(TempCase):
 
     def test_folders_that_arent_the_game_are_refused(self):
         os.makedirs(os.path.join(self.tmp, "Photos", "Holiday"))
-        self.assertEqual(discovery.game_from_folder(os.path.join(self.tmp, "Photos")), (None, "it doesn't look like a Sims 2 game folder"))
+        self.assertEqual(discovery.game_from_folder(os.path.join(self.tmp, "Photos")), (None, "The Sims 2 isn't in it"))
         lonely = os.path.join(self.tmp, "Nightlife only", "The Sims 2 Nightlife")
         os.makedirs(os.path.join(lonely, "TSData"))
         touch(lonely, "TSBin", "Sims2EP2.exe", data=b"MZ")
