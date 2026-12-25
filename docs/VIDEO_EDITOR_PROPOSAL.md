@@ -3,8 +3,8 @@
 Your request: "Can we give the ability to make videos easily (like Final Cut etc) where you put animations and
 anything else together in a smooth custom video?"
 
-This is the design only. Nothing in the app has changed. The editor gets built only once you've seen this and said
-yes, or asked for changes.
+**Built**, as Studio's Videos. This is the design as it was agreed, kept for its reasons; what's true now is in
+[studio/README.md](../studio/README.md).
 
 - Surveyed on branch `video-editor`, cut from main at 38d5eef (12 Dec 2026).
 - The pictures are mock-ups. They're static pages drawn in the app's own colours and controls, at 1280 by 800, with

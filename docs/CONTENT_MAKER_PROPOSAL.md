@@ -4,8 +4,8 @@ Your request: "A new project ... is the editor, where we can design literally an
 will cover all bases for designing whatever the user desires, and links in to everything we've worked on. All the
 outputs will be stable and perfect."
 
-This is the design only. Nothing in the app has changed. It gets built only after you've read this and said yes, or
-asked for changes, and then one stage at a time.
+**Built, from 7.85 on**, as Studio's Make for the game. This is the design as it was agreed, kept for its reasons; what's
+true now is in [studio/README.md](../studio/README.md).
 
 - Surveyed on branch `asset-editor`, cut from main at 38d5eef (12 Dec 2026).
 - The pictures are mock-ups: static pages in the app's own colours and controls, at 1280 by 800, with real Studio

@@ -1,6 +1,6 @@
 # What's switched off or not built
 
-As of 23 December 2026, after 8.50. Numbers missing from the list are done. Checked against the switches in the code as well as the notes. The full
+As of 25 December 2026, after 8.73 (a trial version: everyone else is on 8.52). Numbers missing from the list are done. Checked against the switches in the code as well as the notes. The full
 background to each item is in [PARKED.md](PARKED.md) and the Known issues in the [README](../README.md).
 
 Items are numbered so you can say "do 14". **Needs** says what's in the way: *you* (a decision or something only you
@@ -36,9 +36,9 @@ could be started now).
 
 | No. | What | Needs |
 |---|---|---|
-| 25 | **Custom hair colours on photo Sims kept in the game.** Built and switched off; they go in as the game's nearest | Hair in a custom colour to test with, then a game test |
-| 26 | **A fit or fat body kept in the game.** Built and tried on 22 December: the game ignores it in a saved Sim, and Create-a-Sim's own buttons set it | Nothing known to try next |
-| 27 | **Glasses and jewellery from Downloads** | Custom content to test with |
+| 25 | **Hair in a custom colour from Downloads on photo Sims.** Built and switched off; they go in as the game's nearest. Hair colours made in Studio are done | Hair in a custom colour to test with, then a game test |
+| 26 | **A fit or fat body kept in the game.** Built and tried on 22 December: the game ignores it in a saved Sim, and Create-a-Sim's own buttons set it | Nothing known to try next. Lowest priority (25 December) |
+| 27 | **Glasses and jewellery from Downloads.** The game's own go in, since 8.73; jewellery with everyday clothes only | Custom content to test with |
 | 28 | **Earrings, eyeshadow and blush read from the photo** | Labelled test photos |
 | 29 | **Body shape suggested from a full-length photo** | Test photos |
 | 30 | **A better hairstyle match**, mainly for buns, braids and short men's styles | A new method |
@@ -48,9 +48,9 @@ could be started now).
 
 | No. | What | Needs |
 |---|---|---|
-| 39 | **Sunken hot tubs.** Two Sims in a raised one, and every baby hold, are done | Research |
-| 40 | **Sprinklers that spray on a lot.** Lamps, TVs, computers and fires are done | Research: they're particle effects |
-| 41 | **Your own video on the game's TVs.** The first test showed a grey screen. A short video in a painting works, and is done | Research |
+| 39 | **Sunken hot tubs.** Two Sims in a raised one, and every baby hold, are done | Research. Lowest priority (25 December) |
+| 40 | **Sprinklers that spray on a lot.** Lamps, TVs, computers and fires are done | Research: they're particle effects. Lowest priority (25 December) |
+| 41 | **Your own video on the game's TVs.** The first test showed a grey screen. A short video in a painting works, and is done | Research. Lowest priority (25 December) |
 | 42 | **Quick sits under 1.2 seconds, and dancers crossing over**, when copying a video | Test clips and work |
 
 ## 6. Not built: the tracker
@@ -70,7 +70,8 @@ could be started now).
 | 50 | **Signed updates.** Built and switched off until there's a signing key | If someone took over the GitHub account, they could send out a bad update. You said still later (23 December). It then needs a USB stick or other safe place for the key's spare copy |
 | 52 | **A private key between the window and the tracker** | Would stop other programs on the PC using the tracker |
 | 53 | **Only accepting TS2 Extender versions that have been checked** | Today it takes the author's latest |
-| 54 | **Newer MediaPipe and mp4box** (1.5.0 and 2.6.0) | Could change how photo Sims and dances come out, so they need a before-and-after check |
+| 54 | **Newer MediaPipe and mp4box** (1.5.0 and 2.6.0) | Could change how photo Sims and dances come out, so they need a before-and-after check. You said yes to trying them (25 December); they're a download, so you'll be asked first |
+| 58 | **Players' own Python.** An update never renews it, so an old copy keeps old security fixes | A way is worked out (PARKED.md); it changes how updates are put in place |
 | 55 | **Automatic checks on GitHub** each time code is sent there | Left for now on 3 December |
 
 ## 8. Works, but never fully seen in the game

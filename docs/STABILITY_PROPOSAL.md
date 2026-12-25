@@ -3,7 +3,7 @@
 Your request: "warn users when their game is unstable, and give clear reasons for crashes or pink soup, without
 affecting performance or stability, tied into the mod checker."
 
-This is a design for you to approve. Nothing in the app has changed yet. Mock-ups are in
+**Built and released in 7.85.** This is the design as it was agreed, kept for its reasons. Mock-ups are in
 `docs/stability-proposal/mockups.html` (and `all.png`).
 
 ## In short

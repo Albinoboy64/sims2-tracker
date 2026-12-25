@@ -313,13 +313,8 @@ def _bare_mesh(d):
     return hashlib.sha256(bytes(out[:a - 1] + out[b:])).hexdigest()
 
 
-def _bare_node(d):
-    a, b = _name(d)
-    return hashlib.sha256(d[:8] + bytes(12) + d[20:a - 1] + d[b:]).hexdigest()
-
-
 def bare_model(d):
-    """A model's digest with its name and its link's address taken out."""
+    """A model's, or a mesh node's, digest with its name and its link's address taken out."""
     a, b = _name(d)
     return hashlib.sha256(d[:8] + bytes(12) + d[20:a - 1] + d[b:]).hexdigest()
 
@@ -327,7 +322,7 @@ def bare_model(d):
 def note(got):
     """What check() needs of one of the game's items (item()'s answer, read from the game's files)."""
     return {"key": tuple(got["key"]), "family": got["family"], "category": got["category"], "jewellery": bool(got["jewellery"]),
-            "node": _bare_node(got["node"]), "mesh": _bare_mesh(got["mesh"]), "points": points(got["mesh"]),
+            "node": bare_model(got["node"]), "mesh": _bare_mesh(got["mesh"]), "points": points(got["mesh"]),
             "parts": [(g, m.lower()) for g, m in got["parts"]]}
 
 
@@ -358,7 +353,7 @@ def check(data, k, stage, world, skin):
             raise cc_check.Bad("The part for the Sim's glasses or jewellery has settings the game's own don't.")
         if data.get((T_IDR, k + 1, 0)) != savedsim.part_list([(T_CRES, GROUP) + at[T_CRES], (0, 0, 0, 0)]):
             raise cc_check.Bad("The part for the Sim's glasses or jewellery doesn't name its own model.")
-        bn, bm, pts = _bare_node(node), _bare_mesh(mesh), points(mesh)
+        bn, bm, pts = bare_model(node), _bare_mesh(mesh), points(mesh)
     except (Cannot, struct.error, IndexError):
         raise cc_check.Bad("The Sim's glasses or jewellery aren't laid out as the game's own are.") from None
     if not all(math.isfinite(x) for p in pts for x in p):

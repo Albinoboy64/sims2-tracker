@@ -11,6 +11,7 @@ import math
 import os
 import re
 import struct
+import sys
 import shutil
 import tempfile
 import threading
@@ -1532,16 +1533,16 @@ class SceneFiles(TempCase):
                 with self.assertRaises(studio.Bad):
                     self.sc.save_photo_sim(dict(good, fit=fit))
 
-    def test_the_test_build_has_every_studio_model_file(self):
-        """(0.48) every MediaPipe file the Studio serves is copied into the test build (one was missed once)."""
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("studio_test_build", os.path.join(os.path.dirname(studio.__file__), "test_build.py"))
-        tb = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(tb)
+    def test_a_release_has_every_studio_model_file(self):
+        """(0.48) every MediaPipe file the Studio serves is in the download (one was missed once)."""
+        sys.path.insert(0, os.path.join(server.HERE, "tools"))
+        self.addCleanup(sys.path.remove, os.path.join(server.HERE, "tools"))
+        import build_portable
+        files = build_portable.studio_files()
         for name in studio.MP_FILES:
             with self.subTest(name=name):
                 folder = os.path.basename(studio.MP_HOME.get(name, studio.MP))
-                self.assertIn("studio/vendor/%s/%s" % (folder, name), tb.STUDIO_FILES)
+                self.assertIn("studio/vendor/%s/%s" % (folder, name), files)
 
     def test_a_photo_sims_hairstyle(self):
         """(0.48) a photo Sim keeps a hairstyle by its key (older ones have none); hairstyles' outlines are cells a

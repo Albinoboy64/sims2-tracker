@@ -16,6 +16,7 @@ import struct
 import time
 
 import discovery
+from modinstall import version_tuple
 
 # Install kind -> the first game version (a, b, c, d) whose own code fixes First-Born Syndrome. Empty: no official
 # version fixes it (checked 2026-12-02: none of the Legacy Collection's 8 patches mentions it, and EA's own forum
@@ -513,10 +514,6 @@ def installed_asi(state):
     return out
 
 
-def _vt(v):
-    return tuple(int(x) for x in re.findall(r"\d+", str(v or ""))[:4]) or (0,)
-
-
 def note(state, record=None, bridge_version=None, latest=None):
     """The main-screen note for one install (B6.2): {"kind": "install" | "switch" | "update" | None,
     "installed": version or None, "version_from": "tracker" | "file" | "bridge" | None, "latest": version or None}.
@@ -537,7 +534,7 @@ def note(state, record=None, bridge_version=None, latest=None):
             if ver:
                 out["installed"], out["version_from"] = ver, src
                 break
-        if out["installed"] and out["latest"] and _vt(out["latest"]) > _vt(out["installed"]):
+        if out["installed"] and out["latest"] and version_tuple(out["latest"]) > version_tuple(out["installed"]):
             out["kind"] = "update"
         # 7.60: is the installed file the latest release's? (Its version number alone can't tell builds apart.)
         want = ((latest or {}).get("asi") or {}).get(extender_zip(state.get("kind") or "") or "")

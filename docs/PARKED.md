@@ -99,6 +99,11 @@ paintings, furniture, roofs, fences, ground paints: nothing on a photo to match.
   after-save message, Tracker's changes and What's new are still separate, by the owner's choice of plan.
 - **Undo (52):** 200 steps in every Studio tool, but what each keeps when it closes still differs.
 - **Players' own Python (58):** an update never renews it. A copy with too old a Python refuses the update and says so in Settings.
+  Worked out on 25 Dec 2026, not built: the tracker runs from `runtime\`, so it can't replace that folder itself, but the launcher can.
+  The release's file list would name the runtime's files too; when any differ, the updater puts a whole checked copy in `runtime.new\` and
+  starts it once to see that it works. The launcher swaps the two folders before it starts the tracker, keeps the old one as
+  `runtime.previous\`, and puts it back together with the old `app\` if the new version doesn't start. It takes two releases: the first
+  brings a launcher that knows how, the next can bring a Python. A launcher from before ignores the new folder and carries on as now.
 - **GitHub's private security reports** stay switched off (owner, 23 Dec 2026): `SECURITY.md` points to the issues page.
 - **Trial versions (56):** built for the release after 8.50. Each goes out as a GitHub pre-release and to everyone only when the owner says so
   (`tools\release.py --everyone vX`).
@@ -657,7 +662,7 @@ on its own. The medium ones were fixed then.
   (260 ms with every column on). Fine as it is; since then it can also be sorted as one list.
 - **Tracker page:** Versions & backups opened during a running job doesn't follow it; the report dialog's preview can
   be a step behind on Enter or Copy; Put back in the archive can be pressed twice; Timeline photos don't open with Enter
-  or Space; deleting an archived file that has gone says "not Found".
+  or Space.
 - **Server:** `?studio=1#...` from another site opens Scene with that site's scene text (nothing is saved or
   written); the notices watch can close its handle mid-wait; an update can't rename `app\` while the Speex sound file
   is loaded (it fails safe and says so).
@@ -668,7 +673,7 @@ on its own. The medium ones were fixed then.
 - **CC and game writes:** a read-only
   file moved across drives can't be removed after the copy; a refused Recycle Bin move after archiving skips Undo;
   a version moved across drives is checked by size and count only before the original goes; a restore's
-  `rmtree(ignore_errors)` leaves read-only files; the Journal reads an unreadable file as empty; `modarchive.add`
+  `rmtree(ignore_errors)` leaves read-only files; `modarchive.add`
   removes the source when an archived copy exists without hashing it again; snapshots sort names in lower case.
 - **Checks and tools:** `texshrink` leaves out a LIFO named by a version 7 or 8 texture; `running_game_process`
   says "not running" if Windows can't list the processes.

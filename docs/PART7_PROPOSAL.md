@@ -1,8 +1,8 @@
 # Part 7: the 3D screens, surveyed and a proposed layout
 
 Steps 1 to 3 of Part 7 of the 3D plan: what's on the 3D screens today, how long the common jobs take, and a proposed
-layout shown as mock-ups. Nothing in the app has changed. The new layout gets built only once the owner has seen this
-and said yes.
+layout shown as mock-ups. **Built, 12 Dec 2026**, as the owner decided the day before. It's kept for its reasons; what's true
+now is in [studio/README.md](../studio/README.md).
 
 - Surveyed on `plan-7-screens`, cut from main at 710051f (11 Dec 2026), Studio 1.04.
 - The main journeys were run on a scratch copy of the saves (Studio switched on, port 8833) in a 1024 by 768 window.

@@ -419,11 +419,6 @@ def _to_rgba(fmt, w, h, data):
     return bytes(out)
 
 
-def _565(v):
-    r, g, b = v >> 11 & 31, v >> 5 & 63, v & 31
-    return (r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2)
-
-
 def _blocks_alpha(w, h, bgra):
     """Each 4 by 4 block's 16 alpha values, in block order (edges repeat their last texel, as paint.dxt does)."""
     for by in range(0, h, 4):
@@ -441,7 +436,7 @@ def _dxt1_cutouts(w, h, bgra, blocks):
         c0, c1 = struct.unpack_from("<HH", out, o)
         if c0 > c1:
             c0, c1 = c1, c0
-        a, z = _565(c0), _565(c1)
+        a, z = texcore._from565(c0), texcore._from565(c1)
         pal = [a, z, tuple((x + y) // 2 for x, y in zip(a, z))]
         by, bx = divmod(b, (w + 3) // 4)
         bits = 0

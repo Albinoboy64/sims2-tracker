@@ -6,10 +6,6 @@ Create parts) fill the window.
 
 ## Trying it
 
-- **Test build:** `py studio\test_build.py --seed-from "<your tracker's data folder>"` makes
-  `Desktop\Claude\Sims 2 Tracker Studio (test)`. Double-click **Start Studio (test).bat** in it. It has its own
-  data folder (a copy of yours, made once; automatic neighbourhood backups switched off there, because they'd only
-  repeat yours), its own port (8850) and no update check. A new build keeps its data folder.
 - **Scratch tracker:** `py tools\scratch_server.py <scratch folder> --copy-saves --studio --port 8811`.
 - Studio is on when this folder is present and either the copy is a release (the build writes
   `studio\switched-on.txt`; `tools\build_portable.py`, `studio_files()`) or the tracker is started with `--studio`
