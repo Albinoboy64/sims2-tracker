@@ -354,6 +354,10 @@ class Fetching(unittest.TestCase):
                 later = osm.time.time() + osm.ASK_AGAIN + 60
                 with mock.patch.object(osm.time, "time", lambda: later):
                     down.append(1)
+                    told = {}
+                    self.assertEqual((osm.fetch_area(52.0, -1.0, 60, d, told), abs(told["kept"] - osm.time.time() + osm.ASK_AGAIN + 60) < 60), (area, True), "and says when it's from (722)")
+                    asked.clear()
+                    asked.append(None)
                     self.assertEqual((look(), len(asked)), (first, 2), "an old one is asked for again, and used if there's no answer")
                     self.assertEqual((look(), len(asked)), (first, 3), "and still asked for the next time")
                     down.clear()

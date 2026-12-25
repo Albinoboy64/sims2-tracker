@@ -521,13 +521,7 @@
       g.strokeStyle = "rgba(255,255,255,.8)"; g.lineWidth = 1; g.setLineDash([4, 3]);
       g.strokeRect(t + a[0] * t + .5, t + a[1] * t + .5, (a[2] - a[0]) * t - 1, (a[3] - a[1]) * t - 1); g.setLineDash([]);
     }
-    if (L.level) {   // (upstairs: the storey below faded under it)
-      g.fillStyle = "rgba(226,220,205,.35)";
-      for (const k of L.up[L.level - 1].tiles.keys()) { const [x, y] = k.split(",").map(Number); g.fillRect(t + x * t, t + y * t, t, t); }
-      g.strokeStyle = "rgba(59,58,55,.35)"; g.lineWidth = Math.max(1, t / 5); g.beginPath();
-      for (const k of L.up[L.level - 1].segs.keys()) { const [x, y, o] = k.split(","); g.moveTo(t + x * t, t + y * t); g.lineTo(t + (+x + (o === "h")) * t, t + (+y + (o === "v")) * t); }
-      g.stroke();
-    }
+    if (L.level) belowDraw(g, t);   // (upstairs: the storey below faded under it: lotmaker/stairs.js)
     g.fillStyle = "#e2dccd";
     for (const k of L.tiles.keys()) { const [x, y] = k.split(",").map(Number); g.fillRect(t + x * t, t + y * t, t, t); }
     foundationDraw(g, t);
@@ -540,6 +534,7 @@
     }
     g.stroke();
     thingsDraw(g, t);
+    if (L.tool === "things") aboveDraw(g, t);   // (715: what's upstairs, for placing stairs)
     if (L.level) {   // (8.37: what's upstairs over nothing, in red)
       const {tiles, walls} = adrift();
       g.fillStyle = "rgba(190,60,50,.45)";
@@ -599,13 +594,13 @@
                       ...(anyBuilt() ? {plan: planOut()} : {})});
   async function preview() {
     const seq = ++L.seq;
-    L.picture = ""; L.check = null;
+    L.picture = ""; L.check = null; worthStale();
     try {
       const r = await api("/api/studio/lots/preview", ask());
       if (seq !== L.seq || !L.open) return;
-      L.err = r.error || ""; L.picture = r.picture || ""; L.uneven = !!r.uneven; L.worth = r.worth || null;
-      if (r.ground) L.ground = new Set(r.ground.map(([x, y]) => tileFromLot(x, y).join(",")));
-    } catch (e) { if (seq === L.seq) L.err = couldnt("show it", e); }
+      L.err = r.error || ""; L.picture = r.picture || ""; L.uneven = !!r.uneven; L.worth = r.worth || null; L.worthWait = false;
+      if (r.ground) { L.ground = new Set(r.ground.map(([x, y]) => tileFromLot(x, y).join(","))); steepSay(); }
+    } catch (e) { if (seq === L.seq) { L.err = couldnt("show it", e); L.worth = null; } }
     if (L.open) draw();
   }
   async function runCheck() {
@@ -725,6 +720,7 @@
       + `<button type="button" class="btn small" id="lmBldOpen"${B.busy ? " disabled" : ""}>Open a map file…</button><input type="file" id="lmBldFile" accept=".osm,.json,.xml" hidden></div>`
       + say("Find buildings sends the address or position to OpenStreetMap's search and map service. A map file is one saved from openstreetmap.org with Export; it stays on this PC.")
       + (B.found && B.list ? `<p class="hint" role="status" id="lmBldFound">Found: ${esc(B.found)}</p>` : "")
+      + (B.kept && B.list ? `<p class="hint" role="status" id="lmBldKept">OpenStreetMap isn't answering, so this is its map as it was on ${esc(new Date(B.kept * 1000).toLocaleDateString("en-GB", {day: "numeric", month: "long", year: "numeric"}))}.</p>` : "")
       + (B.busy ? `<p class="hint" role="status">Reading the map. The map service can take up to a minute.</p>` : "") + (B.err ? errP(B.err) : "") + list + `</div>`;
   }
   function buildingMap() {   // (the outlines found, north up, the picked one filled)
@@ -768,7 +764,7 @@
     B.busy = false;
     if (!L.open) return;
     if (r.error) { B.err = r.error; return draw(); }
-    B.list = r.buildings; B.credit = r.credit; B.found = r.found || "";
+    B.list = r.buildings; B.credit = r.credit; B.found = r.found || ""; B.kept = r.kept || 0;
     const inside = r.centre ? r.buildings.find(b => insideRing(b.outline, 0, 0)) : null;   // (the place given is the map's middle)
     B.pick = (inside || r.buildings[0])?.id || "";
     draw();
@@ -1238,7 +1234,7 @@
     draw(); later(); keepSoon();
   }
   let laterT = 0;
-  const later = () => { clearTimeout(laterT); laterT = setTimeout(preview, 300); later3d(); };
+  const later = () => { clearTimeout(laterT); laterT = setTimeout(preview, 300); later3d(); worthStale(); };
 
   function at(e) {   // (the pointer in tiles, on the plan)
     const r = $l("#lmPlan").getBoundingClientRect(), t = L.pt || 1;

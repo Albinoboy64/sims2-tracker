@@ -653,13 +653,13 @@ def _ask_overpass(lat, lon, radius_m):
     return data
 
 
-def fetch_area(lat, lon, radius_m=60, cache_dir=None):
+def fetch_area(lat, lon, radius_m=60, cache_dir=None, told=None):
     """Ask the public Overpass API for buildings within radius_m (capped at 150 m). Returns raw bytes for
     outlines(). Generic User-Agent naming the app only (no personal details), one request at a time, a
     timeout, results cached by rounded position, and Overpass's usage policy followed. Never called by tests.
 
     Answers are kept in memory, and in cache_dir as well when one is given, and asked for again after ASK_AGAIN;
-    if the service doesn't answer then, the kept one is used. Problems (no connection, Overpass busy,
+    if the service doesn't answer then, the kept one is used, and told["kept"] is when it was got (722). Problems (no connection, Overpass busy,
     an answer that isn't map data) give a ValueError with a plain message."""
     lat, lon = _check_centre((lat, lon))
     try:
@@ -683,6 +683,8 @@ def fetch_area(lat, lon, radius_m=60, cache_dir=None):
         except ValueError:
             if old is None:
                 raise
+            if told is not None:
+                told["kept"] = os.path.getmtime(path)
             return old   # (no answer today: the one kept before, and asked again next time)
         _remember(key, data, time.time())
         if path:

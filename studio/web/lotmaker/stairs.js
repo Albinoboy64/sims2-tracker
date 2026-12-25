@@ -22,6 +22,18 @@
     u.over = [...u.hole, ...u.floor];
     return u;
   }
+  const wallLines = (g, t, segs) => { g.beginPath(); for (const k of segs.keys()) { const [x, y, o] = k.split(","); g.moveTo(t + x * t, t + y * t); g.lineTo(t + (+x + (o === "h")) * t, t + (+y + (o === "v")) * t); } g.stroke(); };
+  function belowDraw(g, t) {   // (the storey below, faded)
+    const u = L.up[L.level - 1];
+    g.fillStyle = "rgba(226,220,205,.35)";
+    for (const k of u.tiles.keys()) { const [x, y] = k.split(",").map(Number); g.fillRect(t + x * t, t + y * t, t, t); }
+    g.strokeStyle = "rgba(59,58,55,.35)"; g.lineWidth = Math.max(1, t / 5); wallLines(g, t, u.segs);
+  }
+  function aboveDraw(g, t) {   // (715) the walls of the storey above, dashed, while things are placed: stairs come up among them
+    const u = L.up[L.level + 1];
+    if (!u?.segs.size) return;
+    g.save(); g.lineCap = "butt"; g.setLineDash([Math.max(3, t * .4), Math.max(2, t * .3)]); g.strokeStyle = "rgba(70,110,170,.75)"; g.lineWidth = Math.max(1.5, t / 6); wallLines(g, t, u.segs); g.restore();
+  }
   const oneOf = (ps, [x, y]) => ps.some(p => p[0] === x && p[1] === y);
   const stairsOver = (x, y, lev) => L.things.some(t => isStairs(t) && t.level === lev - 1 && oneOf(stairsUp(t).over, [x, y]));
   const stairHoles = () => new Set(L.things.filter(isStairs).flatMap(t => stairsUp(t).hole.map(p => `${p.join(",")}@${t.level + 1}`)));   // ("x,y@storey")

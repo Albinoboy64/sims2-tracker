@@ -59,6 +59,7 @@ body.studio-scene-open { overflow: hidden; }
           border: 1px solid var(--line); border-radius: var(--r-lg); padding: 14px 16px; box-shadow: var(--elev-flyout); }
 .sc-dlg-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 #scPhLeave { margin: 0 0 10px; }
+#scPhLeave .sc-tools { margin-left: 10px; }
 .sc-dlg-head h3 { margin: 0; flex: 1; font-size: 1rem; }
 .sc-dlg-end { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .sc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -773,7 +774,7 @@ body.studio-videos-open { overflow: hidden; }
 .sc-ph2-photos, .sc-ph2-view, .sc-ph2-set { min-width: 0; }
 .sc-ph2-view { position: sticky; top: 0; }
 /* (821, 913) Save in sight on every tab, and a chosen style's or outfit's whole name above its buttons */
-#scPhSet > .sc-dlg-end { position: sticky; bottom: -14px; z-index: 2; flex-wrap: wrap; margin-top: 4px; padding: 8px 0 14px; background: var(--panel); }
+#scPhSet > .sc-dlg-end { position: sticky; bottom: -14px; z-index: 2; flex-wrap: wrap; margin-top: 4px; padding: 8px 0 14px; background: var(--panel); border-top: 1px solid var(--line); }
 .sc-ph2-set :is(#scPhClothesBox, #scPhHairBox) .sc-mvrow > .sc-field { flex-basis: 100%; }
 .sc-ph2 .sc-phbox { max-width: none; }
 .sc-ph2-photos .sc-phbox { min-height: 160px; }

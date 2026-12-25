@@ -804,6 +804,26 @@ class SceneFiles(TempCase):
                 with self.assertRaises(studio.Bad):
                     studio.check_scene(sc)
 
+    def test_finishes_have_the_catalogues_names(self):
+        """726: a finish was listed by its file's name, "Deckred wood 2 b"."""
+        names = {"floor_deck": '"KwikGro" Deck Flooring', "floor_deck2": '"KwikGro" Deck Flooring', "wall_paint": "Paint"}
+        self.assertEqual(studio._catalogue_named([["floor_odd", "Odd"], ["floor_deck2", "Deck 2"], ["floor_deck", "Deck"], ["wall_paint_base", "Paint base"]], names),
+                         [["floor_deck", '"KwikGro" Deck Flooring'], ["floor_deck2", '"KwikGro" Deck Flooring 2'], ["floor_odd", "Odd"], ["wall_paint_base", "Paint"]])
+
+    def test_a_things_picture_is_drawn_from_its_mesh_and_texture(self):
+        """723: the route's test puts its own mesh in place of this."""
+        import struct as st
+        square = ([(0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)], [(0, 0), (1, 0), (1, 1), (0, 1)], [(0, 1, 2), (0, 2, 3)])
+        planner = mock.Mock(spec=["tex", "pngs"])
+        planner.tex._load = lambda name, size, get: (1, 1, bytes([30, 200, 40, 255])) if name == "small" else None
+        planner.pngs = {"ob-big": b"S2TX" + st.pack("<3I", 1, 1, 0) + bytes([200, 40, 40, 255])}
+        pieces = lambda planner, model, mats: [(t, False, False, *square, []) for t in ("ob-small", "ob-big", "ob-none")]
+        with mock.patch.object(studio, "_object_pieces", pieces):
+            got = studio._thing_pieces(planner, "m")
+        self.assertEqual([p[3] for p in got], [(1, 1, bytes([30, 200, 40, 255])), (1, 1, bytes([200, 40, 40, 255]))], "its small texture, else the big one; none without")
+        pic = studio.thing_picture(got[:1], 40, 0.0)
+        self.assertGreater(pic[4 * (40 * 20 + 20) + 1], 3 * pic[4 * (40 * 20 + 20)], "green in the middle")
+
     def test_the_games_names_in_plain_words(self):
         for name, want in [("expensivecamelback", "Expensive camel back"), ("sectionalluxuryendleft", "Sectional luxury end left"),
                            ("colonial2worn", "Colonial 2 worn"), ("artnouveaubrowndk01", "Art nouveau brown dark 01"), ("", ""),

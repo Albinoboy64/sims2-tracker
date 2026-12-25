@@ -3122,10 +3122,12 @@
         const {L, drag, click, tool, pick} = await lmOpen();
         L.ground = new Set(); drag([8.5, 4.5], [11.5, 7.5]);
         tool("things"); await until(() => q("#lmThing"), "the things list");
-        eq(qa("#lmThing optgroup").map(g => [g.label, g.children.length]), [["Doors", 1], ["Appliances", 1], ["Comfort", 1], ["Things", 1]], "Buy mode's groups, the rest last");
+        eq(qa("#lmThing optgroup").map(g => [g.label, g.children.length]), [["Doors", 1], ["Appliances", 1], ["Comfort", 1], ["Everything else", 1]], "Buy mode's groups, the rest last");
         eq(q('#lmThing option[value="Base/00000001/40"]').textContent, "Dialectric Range, §1,400", "its name and price");
         pick("Base/00000001/40"); click(9.5, 5.5); eq(L.things.length, 1, "placed");
         await until(() => q("#lmWorth"), "what it costs to move in");
+        L.worth = {move_in: 9, land: 9, things: 0}; q("#lmUndoStep").click(); await sleep(20);
+        eq(q("#lmWorth")?.textContent, "Working it out…", "not the old figure after Undo (721)"); q("#lmRedoStep").click(); await until(() => /§/.test(q("#lmWorth")?.textContent || ""), "the new one");
         L.worthTested = false; drag([20.5, 4.5], [20.5, 4.5]); await until(() => /land alone/.test(q("#lmWorth")?.textContent || ""), "the land alone until it's tested");
         ok(/^§2,900/.test(q("#lmWorth").textContent), q("#lmWorth").textContent);
         L.worthTested = true; tool("floor"); drag([21.5, 6.5], [21.5, 6.5]);
@@ -3389,6 +3391,12 @@
       eq(qa("#lmPicker [data-lm-pgroup]").map(b => b.textContent).join(","), "All,Wallpaper,Brick", "the game's own groups");
       const f = q("#lmPickFind"); f.value = "brick"; f.dispatchEvent(new Event("input", {bubbles: true}));
       eq(qa("#lmPicker [data-lm-pguid]").map(b => b.dataset.lmPguid).join(), "aaaa0002", "Find narrows it");
+      f.value = "brick red"; f.dispatchEvent(new Event("input", {bubbles: true}));
+      eq(qa("#lmPicker [data-lm-pguid]").length, 1, "the words in any order (718)");
+      q('#lmPicker [data-lm-pgroup="wallpaper"]').click();
+      ok(/1 match in the other groups/.test(q("#lmPicker").textContent), "a group with none says there's one elsewhere");
+      [...qa('#lmPicker [data-lm-pgroup=""]')].at(-1).click();
+      eq(qa("#lmPicker [data-lm-pguid]").length, 1, "and shows it");
       q('#lmPicker [data-lm-pguid="aaaa0002"]').click();
       eq([L.wall, !!q("#lmPicker")], ["aaaa0002", false], "a click chooses it and closes the picker");
       await lmClose();
@@ -3575,7 +3583,7 @@
         await until(() => !toastOf(/Couldn't keep this lot/) && L.planId === "cccccccccccccccc", "kept with Keep it now, the error gone");
         q("#lmCheck").click();
         await until(() => q("#lmChecked"), "the check's answer");
-        eq([q("#lmChecked").textContent, q("#lmChecked").title], ["Checked: 12 parts, 20 KB. Ready for the lot bin.", "It would go in as cx_00012.package"], "the check in words, its file name only in the tooltip");
+        eq([q("#lmChecked").textContent, q("#lmChecked").title], ["Checked: 12 parts, 20 KB. It can go in the lot bin, but 1 room has no door yet. Add doors with Things.", "It would go in as cx_00012.package"], "the check in words, its file name only in the tooltip");
         q("#lmPut").click();
         const pt = await until(() => toastOf(/is in the lot bin/), "put in the lot bin");
         eq(pt.querySelector("span").textContent, "“My lot” is in the lot bin", "the lot named, not its file");
@@ -3625,7 +3633,7 @@
         q('#studioLots [data-lm-tool="things"]').click();
         await until(() => q("#lmThing"), "the things the game's own lots offer");
         ok(asked[0].includes("kind=home&width=30&depth=30"), "asked for this kind and size of lot: " + asked[0]);
-        eq([...q("#lmThing").querySelectorAll("optgroup")].map(g => g.label), ["Doors", "Windows", "Things"], "one list a kind");
+        eq([...q("#lmThing").querySelectorAll("optgroup")].map(g => g.label), ["Doors", "Windows", "Everything else"], "one list a kind");
         pick("Base/00000001/20");
         ok(q("#lmThingTurn").disabled, "doors and windows turn to their wall, not with Turn");
         click(13.5, 13.5);

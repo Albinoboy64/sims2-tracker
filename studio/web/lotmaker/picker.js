@@ -12,11 +12,13 @@
     : PK.for === "wall" ? L.walls : L.floors;
   const pickBtn = what => `<button type="button" class="btn small" data-lm-pick="${what}" title="Find one by name, group or picture">Choose…</button>`;
   const PICK_MOST = 500;
+  // (719) porch steps are built here, so the game has no picture of them
+  PK.pics.set("steps", "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44"><path d="M6 36h32V12H28v8h-8v8h-8v8z" fill="#b9ad97" stroke="#6b6354" stroke-width="1.5"/></svg>`));
   function pickerHtml() {
     const rows = pickRows(), now = {wall: L.wall, floor: L.floor, thing: L.thingKey}[PK.for], P = PICKS[PK.for];
     const groups = [...new Set(rows.map(r => r.group).filter(Boolean))];
-    const find = PK.find.trim().toLowerCase();
-    const shown = rows.filter(r => (!PK.group || r.group === PK.group) && (!find || `${r.name} ${r.what || ""}`.toLowerCase().includes(find)));
+    const words = PK.find.toLowerCase().split(/\s+/).filter(Boolean), hit = r => { const t = `${r.name} ${r.what || ""}`.toLowerCase(); return words.every(w => t.includes(w)); };   // (718: the words in any order, apart or together)
+    const shown = rows.filter(r => (!PK.group || r.group === PK.group) && hit(r)), others = PK.group && !shown.length ? rows.filter(hit).length : 0;
     return `<div class="lm-picker" id="lmPicker" role="dialog" aria-label="Choose ${P.of}">`
       + `<div class="lm-pick-top"><label class="sc-field"><span>Find</span><input type="search" id="lmPickFind" value="${esc(PK.find)}" placeholder="${P.eg}" autocomplete="off"></label>`
       + `<button type="button" class="btn small" id="lmPickClose">Close</button></div>`
@@ -25,7 +27,8 @@
       + (shown.length ? `<ul class="lm-pick-list${PK.for === "thing" ? " lm-pick-things" : ""}">${shown.slice(0, PICK_MOST).map(r => `<li><button type="button" class="lm-pick-item${r.guid === now ? " on" : ""}" data-lm-pguid="${esc(r.guid)}" aria-pressed="${r.guid === now}">`
           + `<img alt="" width="44" height="44" data-lm-ppic="${esc(r.guid)}"${PK.pics.get(r.guid) ? ` src="${PK.pics.get(r.guid)}"` : ""}><span>${esc(r.name)}</span>${r.cost != null ? `<small>§${r.cost.toLocaleString("en-GB")}</small>` : ""}</button></li>`).join("")}</ul>`
           + (shown.length > PICK_MOST ? say(`Showing ${PICK_MOST} of ${shown.length}. Type to find others.`) : "")
-        : say("Nothing matches."))
+        : say(PK.group ? `Nothing in ${esc(GROUP_WORDS[PK.group] || PK.group)} matches.${others ? ` ${plural(others, "match", "matches")} in the other groups.` : ""}` : "Nothing matches.")
+          + (others ? `<button type="button" class="btn small" data-lm-pgroup="">Look in every group</button>` : ""))
       + `</div>`;
   }
   function pickerOpen(what) {

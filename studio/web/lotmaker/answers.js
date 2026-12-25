@@ -4,7 +4,7 @@
   function answerBox(ready) {
     const c = L.check;
     if (!c && !L.err) return "";
-    return `<div id="lmAnswer">` + (c ? (c.ok ? `<p class="hint" role="status" id="lmChecked"${c.next ? ` title="It would go in as ${esc(c.next)}"` : ""}>Checked: ${c.resources} parts, ${Math.max(1, Math.round(c.size / 1024))} KB.${ready ? " Ready for the lot bin." : ""}</p>`
+    return `<div id="lmAnswer">` + (c ? (c.ok ? `<p class="hint" role="status" id="lmChecked"${c.next ? ` title="It would go in as ${esc(c.next)}"` : ""}>Checked: ${c.resources} parts, ${Math.max(1, Math.round(c.size / 1024))} KB.${ready ? walkLeft() ? ` It can go in the lot bin, but ${esc(walkText().replace(/^./, x => x.toLowerCase()))}` : " Ready for the lot bin." : ""}</p>`
       : errP("Not ready: " + (c.problems[0] || "it didn't pass"))) : "") + (L.err ? errP(L.err) : "") + `</div>`;
   }
   const seeAnswer = () => $l("#lmAnswer")?.scrollIntoView({block: "nearest"});

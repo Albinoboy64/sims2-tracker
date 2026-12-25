@@ -38,7 +38,15 @@
     L.sup = null; L.note = ""; L.check = null; L.sel = null; L.zoom = 1;
     if (before && before !== save()) { L.hist.push(before); L.fut = []; } else if (!before) { L.hist = []; L.fut = []; }
     draw(); preview(); later3d();
+    L.moved = !!by;
     if (by) { if (L.things.length) thingsFit(); keepSoon(); }
+  }
+  // (717) the ground of a new size is known once it answers: what was kept may now be on a slope, which only Check said
+  function steepSay() {
+    if (!L.moved) return;
+    L.moved = false;
+    const steep = new Set([...L.up[0].tiles.keys()].filter(k => L.ground.has(k)));
+    if (steep.size && !L.note) L.note = `${plural(steep.size, "tile", "tiles")} of the ground floor ${steep.size === 1 ? "is" : "are"} now on ground too steep to build on. Move the plan with Select, or Undo to go back to the size before.`;
   }
   // (plan 273) How far the plan moves to sit on a lot of w x d tiles, [across, down], or null if it doesn't fit there. It keeps its
   // distance from the street and its place across the lot where it can.

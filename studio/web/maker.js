@@ -1321,12 +1321,13 @@
   function photoSizes() {   // (the marked sizes, brought into the sizes the game takes)
     const T = M.tb, px = photoScale();
     if (!px) return;
+    T.msg = T.fit = "";
     for (const f of ["width", "depth"]) {
       const d = dist(T.photo.marks[f]);
       if (!d) continue;
       const [lo, hi] = tbLimits(f), cm = Math.round(d / px);
       T[f] = Math.max(lo, Math.min(hi, cm));
-      if (cm !== T[f]) T.msg = say(`The ${f} marked is ${cm} cm; this kind takes ${lo} to ${hi} cm, so it's ${T[f]}.`);
+      if (cm !== T[f]) T.msg += say(`The ${f} marked is ${cm} cm; this kind takes ${lo} to ${hi} cm, so it's ${T[f]}.`);
     }
     T.check = null;
   }

@@ -562,6 +562,23 @@
       });
     });
 
+    await check("715, 717, 720: upstairs shows while things are placed, a door on its way to a wall isn't wrong yet, and a new size on a slope says so", async () => {
+      const steep = [...Array(1600)].map((_, i) => [i % 40, i / 40 | 0]);
+      await lots9({"/api/studio/lots/preview": () => ({picture: "", ground: StudioLots.state.w === 40 ? steep : []})}, async L => {
+        q('#studioLots [data-lm-tool="things"]').click(); await until(() => L.offer, "the things");
+        room9(L, 0, 4, 4, 9, 9); change9(q("#lmThing"), "Base/00000001/20");
+        const over = () => {   // (the dashed lines drawn as the pointer moves over the middle of the room)
+          const cv = q("#lmPlan"), r = cv.getBoundingClientRect(), g = cv.getContext("2d"), was = g.setLineDash; let n = 0;
+          g.setLineDash = function (d) { n += d.length > 0; return was.call(this, d); };
+          cv.dispatchEvent(new PointerEvent("pointermove", {bubbles: true, clientX: r.left + L.pt * 7.5, clientY: r.top + L.pt * 7.5}));
+          delete g.setLineDash; return n;
+        };
+        const none = over(); ok(!q("#lmPlanNote").classList.contains("sc-err"), "no red message on the way to a wall");
+        room9(L, 1, 5, 5, 7, 7); eq(over() - none, 1, "the walls upstairs, dashed"); L.up[1].segs.clear(); L.up[1].tiles.clear();
+        q('#studioLots [data-lm-size="40x40"]').click(); await until(() => /too steep/.test(q("#lmPlanNote").textContent), "the slope said");
+        ok(/36 tiles of the ground floor are now on ground too steep to build on/.test(q("#lmPlanNote").textContent), q("#lmPlanNote").textContent);
+      });
+    });
     await check("plan 273, 278: a new size keeps a plan that fits with its roofs and things, and a new lot starts without the last one's price", async () => {
       await lots9({"/api/studio/lots/things.json": () => StudioLots.state.w === 40 ? {tested: true, things: OFFER9.things.slice(0, 3)} : OFFER9}, async (L, asked) => {
         q('#studioLots [data-lm-tool="things"]').click(); await until(() => L.offer, "the things");

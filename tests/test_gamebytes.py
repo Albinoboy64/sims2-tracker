@@ -98,6 +98,21 @@ class MadeItemsFiles(unittest.TestCase):
             n += 1
         self.assertGreater(n, 800)
 
+    def test_a_made_tables_price_is_where_the_game_reads_it(self):
+        """(703) By place, not by the tracker's own reader: byte 0x5C is the GUID and 0x64 the price, as Buy mode shows it for
+        three of the game's tables; a made one has its own there, and nothing else is changed but the name and proxy GUID."""
+        known = {"Table - Coffee - Moroccan": 225, "Table - Coffee - Pine": 90, "Table - End - Club": 250}
+        found = {}
+        for _, d in self.read("Objects", "objects.package", kinds=(measured.T_OBJD,)):
+            name = d[:64].split(b"\0")[0].decode("latin1")
+            if name in known:
+                found[name] = struct.unpack_from("<H", d, 0x64)[0]
+                new = measured.new_objd(d, "My table", 0x12345678, 321)
+                self.assertEqual((new[:9], struct.unpack_from("<I", new, 0x5C)[0], struct.unpack_from("<H", new, 0x64)[0]), (b"My table\0", 0x12345678, 321))
+                self.assertEqual(len(new), len(d))
+                self.assertLessEqual({i for i in range(64, len(d)) if new[i] != d[i]}, {*range(0x5C, 0x60), 0x64, 0x65, *range(0x7A, 0x7E)}, name)
+        self.assertEqual(found, known)
+
     def test_shapes(self):
         n = 0
         for _, d in self.read("Sims3D", "Objects06.package", kinds=(cc_check.T["SHPE"],), step=3):

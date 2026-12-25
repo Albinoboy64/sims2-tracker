@@ -999,6 +999,7 @@ def lots_area(h, body):
     if not isinstance(body, dict) or not (isinstance(body.get("place"), str) ^ isinstance(body.get("file"), str)):
         raise Bad("bad request")
     centre = data = found = None
+    told = {}
     if isinstance(body.get("file"), str):
         if len(body["file"]) > osm_outline.MAX_BYTES * 4 // 3 + 8:
             return {"error": "Couldn't read the map file: it's too big. Export a smaller area."}
@@ -1017,7 +1018,7 @@ def lots_area(h, body):
                 if hit is None:
                     return {"error": "Couldn't find that place: OpenStreetMap's search doesn't know it. Type the full address, or its position, then try again."}
                 centre, found = (hit[0], hit[1]), hit[2]
-            data = osm_outline.fetch_area(centre[0], centre[1], AREA_RADIUS, cache_dir=_osm_cache(h))
+            data = osm_outline.fetch_area(centre[0], centre[1], AREA_RADIUS, cache_dir=_osm_cache(h), told=told)
         got = osm_outline.read_area(data, centre)
     except ValueError as e:
         if isinstance(body.get("file"), str) and not str(e).startswith("Couldn't"):   # (8.35: a file the player saved; its fault is too technical to say)
@@ -1035,6 +1036,8 @@ def lots_area(h, body):
            "centre": list(centre) if centre else None}
     if found:
         out["found"] = found
+    if told:   # (722: the service didn't answer)
+        out["kept"] = told["kept"]
     return out
 
 

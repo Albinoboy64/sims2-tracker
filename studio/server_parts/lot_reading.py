@@ -182,8 +182,39 @@ def room_materials(planner):
         got = {"floors": pick("floor_"), "walls": pick("wall_")}
         if not got["floors"] or not got["walls"]:
             return got
+        got = {k: _catalogue_named(v, _cover_names(planner)) for k, v in got.items()}
         _models["_room"] = got
     return _models["_room"]
+
+
+def _cover_names(planner):
+    """{a floor or wall covering's material: its name in Build mode} from the game's catalogue (726: "Deckred wood 2 b" was the file's)."""
+    from dbpf import Package
+    from studio import coverings
+    out = {}
+    for path in _game_catalogue_files(planner)[0]:
+        try:
+            pk = Package(path)
+            for e in pk.of_type(coverings.COVER):
+                p = coverings.entry_props(pk.data(e)) or {}
+                name = str(p.get("name") or "").strip()
+                if name and p.get("material") and p.get("showincatalog", 1) and not p.get("deprecated", 0):
+                    out.setdefault(str(p["material"]).lower(), name)
+        except (OSError, ValueError, struct.error):   # (a file that can't be read: those keep the name made from the file's)
+            continue
+    return out
+
+
+def _catalogue_named(rows, names):
+    """[[material, label]] with the catalogue's names, by name; one name for several colours is numbered, as _lot_coverings has it."""
+    rows = sorted(([m, names.get(m) or names.get(m[:-5] if m.endswith("_base") else m + "_base") or label] for m, label in rows),
+                  key=lambda r: (r[1].lower().lstrip('"'), r[0]))
+    seen = {}
+    for r in rows:
+        seen[r[1]] = seen.get(r[1], 0) + 1
+        if seen[r[1]] > 1:
+            r[1] = "%s %d" % (r[1], seen[r[1]])
+    return rows
 
 
 def _cover_texture(planner, name):

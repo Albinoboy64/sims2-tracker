@@ -254,8 +254,8 @@
         label(g, t, `${L.rw} × ${L.rd} tiles`, X(x) + L.rw * t / 2, X(y) - t * .6);
       } else if (L.tool === "things" && L.thingKey) {
         const res = trial(() => addThing(p));
-        reason = why(res);
         const o = (L.offer || []).find(r => r.key === L.thingKey);
+        reason = o && asThing(o.kind) !== "thing" && !nearWall(p) ? "" : why(res);   // (720: on the way to a wall, nothing's wrong yet; a click there still says)
         if (o && asThing(o.kind) === "thing") {
           const ghost = {key: o.key, kind: o.kind, x, y, dir: L.thingDir, level: L.level};
           if (isSteps(ghost)) stepsTurned(ghost);

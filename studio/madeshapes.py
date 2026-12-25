@@ -32,7 +32,7 @@ KINDS = {
     "armchair": dict(_SEATS, label="Armchair", source="Chair - Living - Quaint", model="chairlivingquaint", shape="sofa", seats=(0.0,), sizes=_sofa(70, 98, 85)),
     "loveseat": dict(_SEATS, label="Loveseat", source="Sofa - Loveseat - Value", model="loveseatvalue", objds=3, tiles=2, shape="sofa", seats=(0.09, 0.9), sizes=_sofa(155, 198, 175)),
     "sofa": dict(_SEATS, label="Sofa", source="Sofa - Value1", model="sofavalue1", objds=4, tiles=3, shape="sofa", seats=(0.2, 1.0, 1.8), sizes=_sofa(235, 296, 260)),
-    "bookcase": {"label": "Bookcase", "source": "Bookcase - Cheap", "model": "bookcasecheap", "shape": "bookcase", "finishes": ("Shelves", "Case"),
+    "bookcase": {"label": "Bookcase", "source": "Bookcase - Cheap", "model": "bookcasecheap", "shape": "bookcase", "finishes": ("Shelf finish", "Case finish"),
                  "bases": {"back": "With a back", "open": "Open at the back"}, "drop": (0x44475250, 0x53505232, 0x50414C54, 0x424D505F),
                  "sizes": {"width": ("Width", 50, 98, 80), "depth": ("Depth", 25, 45, 32), "top": ("Height", 90, 215, 190), "leg": ("Shelves", 2, 8, 5)}},
 }
