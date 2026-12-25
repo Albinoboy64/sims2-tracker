@@ -208,7 +208,7 @@
       try {
         await Studio.scene({}); await until(() => sceneOpen(), "Scene");
         StudioScene.photoDialog({...(await api("/api/studio/photosims")).sims.find(v => v.id === made.id), v: 2});
-        await until(() => q("#scPhBody") && q("#scPhSave") && q(".sc-phgame"), "the window, its In the game part read (its clicks wait for that first)");
+        await until(() => q("#scPhBody") && q("#scPhSave") && q(".sc-phgame"), "the window, its In the game part read (its clicks wait for that first)", 40000);   // (the face sliders are worked out from nothing here: 4 s, or 11 on a busy PC; players do it once)
         const body = q("#scPhBody"); body.value = "fit"; body.dispatchEvent(new Event("change", {bubbles: true}));
         q("#scDialog [data-sc-dlg-close]").click();
         await until(() => q("#scPhLeave"), "the question");
