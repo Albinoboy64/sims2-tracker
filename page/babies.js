@@ -17,7 +17,8 @@ function closeFamily(guid) {
 }
 /* Too closely related for the game: family in a straight line, brothers and sisters, aunts, uncles, nieces, nephews and
    first cousins. Those are the ties the game itself marks as family between two Sims (each pair in seven real
-   neighbourhoods, 23 Dec 2026); it marks nothing for a second cousin, step-family or in-laws. Great-grandparents are marked in
+   neighbourhoods, 23 Dec 2026), and its dating list leaves a first cousin out and offers one once removed (Legacy copy, 25 Dec); it marks nothing
+   for a second cousin, step-family or in-laws. Great-grandparents are marked in
    some saves and not in others (423), and so is the odd great-aunt: the straight line counts here all the way up, a great-aunt doesn't. */
 function tooRelated(a, b) {
   const sims = simsByGuid(), up = x => { const d = new Map([[x.guid, 0]]); let gen = [x.guid];

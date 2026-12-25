@@ -436,17 +436,20 @@ MADE_HAIR_IN_GAME = False   # (657, 661: a photo Sim in a hairstyle or hair colo
 
 
 def _made_hair(planner, spec, stage):
-    """The hair part (key) of a photo Sim's own hairstyle for this age where savedsim.pick_hair can't know it (its list is the Baby planner's, by the
-    game's names): in their hair colour if it comes in it, else the very part chosen. None for elders (the game keeps theirs grey) or if
-    it isn't made for them."""
+    """(the hair part (key) of a photo Sim's own hairstyle for this age where savedsim.pick_hair can't know it (its list is the Baby planner's, by
+    the game's names), the spec with that part's hair colour): in their hair colour if it comes in it, else the very part chosen. (934) The game
+    takes off hair that isn't in a Sim's own colour as it loads them (Legacy copy, 25 Dec 2026: purple pigtails kept under brown became a blonde's
+    bun), so they're given its colour. (None, spec) for elders (the game keeps theirs grey) or if it isn't made for them."""
+    if not MADE_HAIR_IN_GAME or not spec.get("style") or stage == 4:
+        return None, spec
     import face3d
     db = photo_hair_db(planner)
-    p = db["by_key"].get(spec.get("style") or "")
-    if not MADE_HAIR_IN_GAME or not p or stage == 4 or p["key"] in planner._hair_db()["by_key"]:
-        return None
-    fits = [q for q in db["parts"] if q["fam"] == p["fam"] and q["ages"] & face3d.AGE_BITS[stage] and q["sex"] in (spec["sex"], "u")]
+    p = db["by_key"].get(spec["style"])
+    if not p or p["key"] in planner._hair_db()["by_key"]:
+        return None, spec
+    fits = [q for q in db["parts"] if q["fam"] == p["fam"] and q["ages"] & face3d.AGE_BITS[stage] and q["sex"] in (spec["sex"], "u") and q["colour"] in PHOTO_HAIR]
     fits.sort(key=lambda q: (q["colour"] != spec.get("hair"), q["key"] != p["key"], q["name"]))
-    return fits[0]["key"] if fits else None
+    return (fits[0]["key"], {**{k: v for k, v in spec.items() if k != "hairg"}, "hair": fits[0]["colour"]}) if fits else (None, spec)
 
 
 def _style_made_from(made, style):
@@ -537,8 +540,11 @@ def photo_sim_into_game(h, sc, body):
         spec = {k: v for k, v in spec.items() if k not in ("bottom", "bname")}
     spec = _details_spec(spec)
     asked, stage = spec, savedsim.AGES[age if age in savedsim.AGES else spec.get("age") if spec.get("age") in savedsim.AGES else "Adult"][1]
-    if cc_check.CUSTOM_LOOKS and spec.get("fmt") == PHOTO_FORMAT:
-        planner.install.ready(made.downloads)   # (something made a moment ago is in the index: as _made_tone)
+    if cc_check.CUSTOM_LOOKS and spec.get("fmt") == PHOTO_FORMAT or any(re.match(r"(?i)1c050000:", spec.get(k) or "") for k in ("style", "outfit", "bottom")):
+        planner.install.ready(made.downloads)   # (something made a moment ago is in the index: as _made_tone; 933: made hair and clothes too)
+    part, spec = _made_hair(planner, spec, stage)   # (934: their hair colour is the made hair's own, before their brows and beard are named)
+    if part:
+        asked = {k: v for k, v in asked.items() if k != "hairg"}   # (the made hair is worn in its place, so it isn't said to be left out)
     spec, custom = _custom_looks(planner, spec, stage)
     if spec.get("skin") is None and asked.get("skin"):
         spec = dict(spec, skin=asked["skin"])   # (_made_tone reads it; photo_names below doesn't)
@@ -582,7 +588,7 @@ def photo_sim_into_game(h, sc, body):
         try:
             tone = _made_tone(planner, spec, made.downloads)
             more = {**({"extra_families": extra} if names is not _photo_names else {}), **({"own_hair": spec["hairg"]} if spec.get("hairg") else {})}
-            if part := _made_hair(planner, spec, stage) if MADE_HAIR_IN_GAME else None:
+            if part:
                 more["hair_part"] = part
             base = _style_made_from(made, spec.get("style"))   # (901: till made hair goes in, the style it was made from, not one picked for them)
             if base != (spec.get("style") or ""):

@@ -31,7 +31,7 @@ Create parts) fill the window.
 - **Studio's small faults from the outfits and matching report** (plan 634 to 636, 657, 660 to 662, 666, 668; 24 Dec 2026, for the release after 8.64):
   - **Hair in the photo's colour** is worn (657): the photo Sim's `style` becomes the made part itself (`make_into_game` answers `worn`), where
     only its family was kept (`hairg`), which nothing drew. For the game, `into_the_game._made_hair` picks it from `photo_hair_db`, behind
-    `MADE_HAIR_IN_GAME`, off until a Legacy sitting; with it on, the checker passes an adult and a teen, and an elder goes grey.
+    `MADE_HAIR_IN_GAME` (passed on the Legacy copy, 25 Dec; off until the owner's yes), and gives the Sim the made hair's own colour, or the game takes it off.
   - Put in the game answers `off`: `style`, `blush` (face details take blush's place) and `acc`, each said in the window, and for a family too.
   - **A lone wrong find** (634): on JumpStyle one frame in a long absence, lying flat, laid the Sim on the floor for the rest of the clip.
     `suspectFrames` now calls a body under two fifths of its usual size collapsed, and a frame or two found with nobody for five frames either
@@ -70,7 +70,7 @@ Create parts) fill the window.
     in older versions as before; **one with a chosen bottom doesn't open in 8.63 or earlier**.
   - **Photo Sims** keep `bottom` and `bname` beside `outfit`, chosen in the same panel (everyday clothes only). 8.63 and earlier
     don't list a photo Sim saved with one, though it stays in the file. From this version `photo_sims` leaves out what it
-    doesn't know (`PHOTO_KEYS`) instead. Into the game: `BOTTOM_IN_GAME`, off until it's been seen on the Legacy copy.
+    doesn't know (`PHOTO_KEYS`) instead. Into the game: `BOTTOM_IN_GAME` (passed on the Legacy copy, 25 Dec; off until the owner's yes).
   - **Found by themselves** (`lookForWear` in `web/scene/online.js`): after the fit, the closest hairstyle, then the closest
     clothes when the pose model sees both shoulders and both hips. Put on only while nothing has been chosen, saved or tried
     on meanwhile, else only listed; it stops when the window closes or another photo is read. Not in the measuring runs

@@ -505,10 +505,33 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
         spec = {"style": "m:black", "sex": "f", "hair": "brown"}
         with mock.patch.object(ss, "photo_hair_db", lambda p: db):
             self.assertFalse(ss.MADE_HAIR_IN_GAME, "off until its Legacy sitting")
-            self.assertIsNone(ss._made_hair(planner, spec, 3))
+            self.assertEqual(ss._made_hair(planner, spec, 3), (None, spec))
             with mock.patch.object(ss, "MADE_HAIR_IN_GAME", True):
-                self.assertEqual([ss._made_hair(planner, spec, st) for st in (3, 2, 1, 4)], ["m:adult", "m:teen", None, None])
-                self.assertIsNone(ss._made_hair(planner, dict(spec, style="g:1"), 3), "the game's own: savedsim.pick_hair's")
+                self.assertEqual([ss._made_hair(planner, spec, st) for st in (3, 2, 1, 4)], [("m:adult", spec), ("m:teen", spec), (None, spec), (None, spec)])
+                self.assertEqual(ss._made_hair(planner, dict(spec, style="g:1"), 3), (None, dict(spec, style="g:1")), "the game's own: savedsim.pick_hair's")
+                blond = dict(spec, hair="blond", hairg="own")
+                self.assertEqual(ss._made_hair(planner, blond, 3), ("m:black", dict(spec, hair="black")), "(934) given the made hair's own colour")
+                self.assertEqual(blond["hair"], "blond", "the photo Sim kept in Studio isn't changed")
+
+    def test_made_hair_put_in_at_once(self):
+        """(933) Hair made a moment ago wasn't in the list yet, so they went in wearing the style it was made from. (934) And in a colour the made
+        hair isn't listed under, the game took it off again."""
+        from studio import studio_server as ss
+        style = {"style": "1c050000:00000001", "hair": "brown"}
+        part = {"key": style["style"], "fam": "made", "sex": "u", "ages": 0xFFFF, "colour": "blond", "name": "x"}
+        seen = {}
+        def db(planner):
+            return {"parts": [part], "by_key": {part["key"]: part}} if seen["ready"] else {"parts": [], "by_key": {}}
+        with mock.patch.object(ss, "MADE_HAIR_IN_GAME", True), mock.patch.object(ss, "photo_hair_db", db), \
+                mock.patch.object(ss, "_style_made_from", lambda made, s: s):
+            got, _ = self.put(more=style, seen=seen, hair=part["key"])
+        self.assertEqual((seen["kw"]["hair_part"], seen["spec"]["hair"]), (part["key"], "blond"))
+        self.assertNotIn("off", got)
+        for key in ("outfit", "bottom"):
+            seen = {}
+            with mock.patch.object(ss, "BOTTOM_IN_GAME", True):
+                self.put(more={key: "1c050000:00000002"}, seen=seen)
+            self.assertEqual(seen["ready"], ["DL", "DL"], "made clothes too: once before anything is looked up, once after the details")
 
     def put(self, found_after_ready=True, more=None, refuse=False, new="Sims 2 Tracker Face details Bea.package", crash=False, seen=None, hair=None, hairs=None):
         from studio import dbpf_write, savedsim
@@ -561,7 +584,7 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
             return "fam-guid", new
 
         def make(planner, install, spec, names, age, **kw):
-            seen["names"], seen["spec"] = names(spec, 3), spec
+            seen["names"], seen["spec"], seen["kw"] = names(spec, 3), spec, kw
             return {"file": "Sims 2 Tracker Bea", "raw": b"x", "age": "Adult", "held": 0, "kept_clothes": False, **({"hair": hair} if hair else {})}
         with mock.patch.object(ss, "DETAILS_IN_GAME", True), mock.patch.object(ss, "AGE_LINES_IN_GAME", False), \
                 mock.patch.object(ss, "_ingame_place", lambda h, sc, hood: ("game", "install", Made())), \

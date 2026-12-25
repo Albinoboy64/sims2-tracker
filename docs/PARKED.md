@@ -13,20 +13,21 @@ Everything waiting here went out in 8.66 to 8.66 (25 Dec 2026).
 
 ## A photo Sim's chosen bottom in the game (O2, 24 Dec 2026)
 
-Built and tested, but switched off (`BOTTOM_IN_GAME` in `studio/server_parts/into_the_game.py`) until it's been looked at in Create-a-Sim on
-the Legacy copy: a photo Sim with a top and a chosen bottom, put in the Sim Bin, picked and moved in. Meanwhile the window says the game gets
+Built, tested and passed on the Legacy copy (25 Dec, below), but still switched off (`BOTTOM_IN_GAME` in
+`studio/server_parts/into_the_game.py`) until the owner says yes. Meanwhile the window says the game gets
 a picked one. Not built from the same report: matching the bottom to the photo by itself (O3), Faces and Babies (O4), other kinds of wear (O5).
 
 ## A photo Sim's made hairstyle in the game (657 and 661, 24 Dec 2026)
 
-Built and tested, but switched off (`MADE_HAIR_IN_GAME` in `studio/server_parts/into_the_game.py`) until a sitting on the Legacy copy: a photo
-Sim in a hairstyle made in Make for the game, put in the Sim Bin and picked, moved in, saved and loaded, aged to elder (grey) and a baby.
-Meanwhile they wear the hairstyle it was made from (`_style_made_from`, by the record kept with each made item; 901), and the window says so. Their glasses and jewellery (668) need finding out how a game Sim's are kept first.
+Built, tested and passed on the Legacy copy for a made hair colour (25 Dec, below), but still switched off (`MADE_HAIR_IN_GAME` in
+`studio/server_parts/into_the_game.py`) until the owner says yes. A made shape of hair on a photo Sim wasn't looked at there. When it goes on, say
+that children get an ordinary colour and elders one of the game's grey styles (the colour made has no grey version). Meanwhile they wear the hairstyle it was made from (`_style_made_from`, by the record kept with each made item; 901), and the window says so. Their glasses and jewellery (668) need finding out how a game Sim's are kept first.
 
 ## Accents in the game's text (24 Dec 2026)
 
 What the player types for a made item goes into the game in plain letters (`studio/plaintext.py`). The game keeps its own text as UTF-8, so
-real accents, "€" and other alphabets could go in as they are, once a made item with them has been looked at in Buy mode on the Legacy copy.
+real accents and "€" can go in as they are: seen in Buy and Build mode on the Legacy copy (25 Dec, below). Not built yet: `plaintext.py` and the
+checks in `coverings.py` and `measured.py` must let them through, and still leave out Greek, Chinese, Japanese and Korean, which the game draws as nothing.
 
 ## Left from the plan's stage 8 (24 Dec 2026)
 
@@ -39,6 +40,19 @@ real accents, "€" and other alphabets could go in as they are, once a made ite
 - **A big house of three or four full storeys (128)** is still refused: the model that stands for it in the neighbourhood view has a fixed number
   of picture pages. The game crashes if one field of that model is out, so raising it needs a sitting in the game of its own.
 - **Pictures in the Things list:** porch steps have none, and stairs built step by step show one of their parts.
+
+## Tested on the Legacy copy, 25 Dec 2026 (with 8.66, the switches on in a test copy only)
+
+- **A photo Sim's chosen bottom:** right in the Sim Bin, in Create-a-Sim, on the lot, and after saving and loading (a man's and a woman's).
+- **Made hair colours on a photo Sim:** right in the same places, and as a teen. Hair is lost if the Sim's own hair colour isn't the one the made hair
+  is listed under: the game dressed a brown-haired Sim in another style, so `_made_hair` gives them the made hair's colour (934). Hair made a
+  moment before was missed until Downloads was read again (933). A child made from two such Sims had the game's ordinary brown hair. Aged to elder,
+  the game picks another style (a grey one in play; in Create-a-Sim it picked a made hat), and it stays if they're made an adult again.
+- **Text:** é, æ, ø, ñ, €, œ, Polish, Turkish and Cyrillic letters, curly quotes and long dashes all show, in names and descriptions of a table and a
+  wall. Greek, Chinese, Japanese and Korean show as nothing. Curly marks typed today go in plain and read right.
+- **A recoloured painting** is the right way round, in the right colours, its one-pixel lines sharp. **A dining chair without arms** is sat on properly.
+- **Who may date** (423): Natasha Una's "Ask Out on Date" offered her first cousin once removed and two unrelated friends, not her first cousin, though
+  she knew him better than one of those offered. `tooRelated` in `page/babies.js` says the same. No save has a living great-grandparent to try.
 
 ## Tested on the Legacy copy, 22 Dec 2026, fourth and fifth sittings (out in 8.47)
 
