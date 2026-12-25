@@ -2,6 +2,20 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.68", ["A finished challenge keeps the score it finished with. A round you marked finished stays finished when you add a household back.",
+            "Settings can go back to your last version only if its kept copy is whole, and your notes are copied first.",
+            "Settings, under Game folders, now lists another folder with some of the same Sims, so you can join the two yourself.",
+            "Stop now works while old saves are being compared, and Clear says first when something will be deleted for good.",
+            "Faces remembers how you sort.",
+            "Scene: a message about something that went wrong stays at the top of the panel until you close it.",
+            "Copying a dance: the last step says where the picture cuts, time guesses learn from your PC, and Discard leaves nothing behind.",
+            "Photo Sims: Save stays in sight on every tab.",
+            "Lot maker: the walls upstairs show, dashed, while you place things on the floor below, so stairs are easier to place.",
+            "Lot maker: a new size says if part of your house is now on ground too steep to build on, and Check says what's still missing.",
+            "Lot maker: Choose finds words in any order and looks in every group. An old map from OpenStreetMap says its date.",
+            "A file open in another program is no longer called read-only, and a missing file is no longer called too long.",
+            "Clearer wording in about 40 more places."],
+    []],
   ["8.67", ["A photo Sim you put in the game now wears the bottom you chose for them, not one picked to go with their top.",
             "A photo Sim wearing hair made in the photo's colour keeps that colour in the game. An elder gets one of the game's own styles, and children they have get one of the game's own hair colours.",
             "Make for the game keeps accents in names and descriptions: \"Zoë's café\" stays \"Zoë's café\" in Buy and Build mode. Polish, Czech, Hungarian, Turkish and Russian letters, € and curly quotes work too."],

@@ -9,21 +9,7 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything before these went out in 8.67 (25 Dec 2026).
-
-- "A finished challenge keeps the score it finished with. A round you marked finished stays finished when you add a household back."
-- "Settings can go back to your last version only if its kept copy is whole, and your notes are copied first."
-- "Settings, under Game folders, now lists another folder with some of the same Sims, so you can join the two yourself."
-- "Stop now works while old saves are being compared, and Clear says first when something will be deleted for good."
-- "Faces remembers how you sort."
-- "Scene: a message about something that went wrong stays at the top of the panel until you close it."
-- "Copying a dance: the last step says where the picture cuts, time guesses learn from your PC, and Discard leaves nothing behind."
-- "Photo Sims: Save stays in sight on every tab."
-- "Lot maker: the walls upstairs show, dashed, while you place things on the floor below, so stairs are easier to place."
-- "Lot maker: a new size says if part of your house is now on ground too steep to build on, and Check says what's still missing."
-- "Lot maker: Choose finds words in any order and looks in every group. An old map from OpenStreetMap says its date."
-- "A file open in another program is no longer called read-only, and a missing file is no longer called too long."
-- "Clearer wording in about 40 more places."
+Everything waiting here went out in 8.68 to 8.68 (25 Dec 2026).
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
