@@ -69,6 +69,8 @@
   const hex = c => "#" + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
   const rgb = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16));
   const why = e => errWhy(e) || "the tracker didn't answer";   // (D13: the page's own wording of a reason)
+  // (989) a name to start from, as much as the box takes (40 letters), never cut in the middle of a word
+  const nameFits = s => s.length <= 40 ? s : s.slice(0, 41).replace(/\s+\S*$/, "").slice(0, 40);
   const errP = t => `<p class="hint sc-err" role="alert">${esc(t)}</p>`;
   const say = t => `<p class="hint">${esc(t)}</p>`;
   const TYPING = "input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=file]), textarea";   // (8.35: Esc leaves these)
@@ -227,7 +229,7 @@
     if (!M.kind) { body.innerHTML = home(); cardPics(); }
     else if (M.kind === "tables") { body.innerHTML = tablesForm(); tablesWire(); tablesDraw(); }
     else if (M.kind === "decor") { body.innerHTML = decorForm(); decorWire(); decorDraw(); }
-    else if (M.kind === "shapes") window.StudioShapes.draw(body, {M, $m, api, esc, say, errP, progHtml, why, draw, askPut, seeAnswer, plainLine});
+    else if (M.kind === "shapes") window.StudioShapes.draw(body, {M, $m, api, esc, say, errP, progHtml, why, draw, askPut, seeAnswer, plainLine, nameFits});
     else if (!editing) { body.innerHTML = picker(); cardPics(); }
     else editor(body);
     paintPhoto();
@@ -445,7 +447,8 @@
     const presetOn = M.preset?.key === item.key && M.preset.colour || M.from === "photo" && M.taken || item.colour;   // (8.37, item 48: else each picture opens on its own colour)
     M.recipes = got.textures.map((t, k) => Object.assign(fresh(presetOn ? start : t.own || start), M.kind === "furniture" ? {start: t.default} : {},
       /hat/i.test(t.label) && k > 0 ? {keep: true} : {}));
-    M.name = item.label.split(",")[0].replace(/'s (hairstyle|everyday clothes|eyes|brows|skin)$/, "").slice(0, 30);
+    M.name = item.label.split(",")[0].replace(/'s (hairstyle|everyday clothes|eyes|brows|skin)$/, "");
+    M.name = nameFits(M.name);
     M.genetic = "off"; M.gval = null; M.scores = null;
     M.cost = got.cost || 5; M.desc = "";   // (Phase 6: a wall or floor's price and description, the game's to start)
     if (got.painting && !window.StudioMoving) await new Promise(ok => document.head.appendChild(Object.assign(document.createElement("script"), {src: "/studio/makermoving.js", onload: ok, onerror: ok})));
@@ -1006,7 +1009,7 @@
         const f = t.files?.[0];
         if (!f) return;
         let img;
-        try { img = await picture(f); } catch (er) { M.msg = errP(`Couldn't use that picture: ${why(er)}. Try a PNG or JPEG.`); return right(); }
+        try { img = await picture(f); } catch (er) { M.msg = errP(`Couldn't use that picture: ${stopped(why(er))} Try a PNG or JPEG.`); return right(); }
         if (t.id === "mkPhotoFile") { M.photo = img; M.taken = ""; return draw(); }
         remember(); r.picture = {img, scale: 100, opacity: 100, x: 50, y: 50};
         if (M.kind === "walls" && M.plan.what !== "fence" && r.flat === undefined) r.flat = true;   // (Phase 6: a photo on a wall or floor as it is)
@@ -1210,7 +1213,7 @@
     else {
       M.tb.info = got;
       M.tb.kind = got.kinds[0]?.key || "";
-      M.tb.top_finish = M.tb.frame_finish = (got.finishes.find(f => /oak|wood/i.test(f[1])) || got.finishes[0] || [""])[0];
+      M.tb.top_finish = M.tb.frame_finish = (got.finishes.find(f => /oak/i.test(f[0])) || got.finishes.find(f => /wood/i.test(f[0])) || got.finishes[0] || [""])[0];   // (991: plain oak by its material; the names are the catalogue's, which seldom say what it's made of)
       await formDraft(draft, draftId, tablesApply);
       if (!M.open || M.kind !== "tables") return;
     }
@@ -1374,7 +1377,7 @@
     box.addEventListener("change", async e => {
       if (e.target.id !== "mkTbFile" || !e.target.files?.[0]) return;
       try { await photoOpen(e.target.files[0]); M.tb.msg = ""; M.dirty = true; }
-      catch (er) { M.tb.msg = errP(`Couldn't open the photo: ${why(er)}.`); }
+      catch (er) { M.tb.msg = errP(`Couldn't open the photo: ${stopped(why(er))}`); }
       draw();
     });
     const at = e => { const cv = $m("#mkTbPhoto"), r = cv.getBoundingClientRect(), P = M.tb.photo, k = P.full.width / r.width;
@@ -1665,7 +1668,7 @@
     try {
       if (D.way === "model" && !D.grid) D.grid = await decorModel(D.mask);
       got = await api("/api/studio/decor/shape", decorBody());
-    } catch (e) { got = {error: `Couldn't make its shape: ${why(e)}.`}; }
+    } catch (e) { got = {error: `Couldn't make its shape: ${stopped(why(e))}`}; }
     if (!M.open || M.kind !== "decor") return;
     D.busy = D.shaping = false; D.msg = got.error ? errP(got.error) : ""; D.shape = got.error ? null : got;
     if (D.again && !got.error) { D.again = false; D.shape = null; return decorShape(); }   // (8.37: changed while it was made)
@@ -1714,7 +1717,7 @@
     box.addEventListener("change", async e => {
       const D = M.dc;
       if (e.target.id === "mkDcFile" && e.target.files?.[0]) {
-        try { await decorPhoto(e.target.files[0]); M.dirty = true; } catch (er) { D.msg = errP(`Couldn't open the photo: ${why(er)}.`); }
+        try { await decorPhoto(e.target.files[0]); M.dirty = true; } catch (er) { D.msg = errP(`Couldn't open the photo: ${stopped(why(er))}`); }
         return draw();
       }
       const f = e.target.dataset.dc;
@@ -1785,7 +1788,7 @@
     if (draft) {
       const F = form(), st = draft.state;
       F.name = draft.name || "";
-      try { await apply(F, st); } catch (e) { F.msg = errP(`Couldn't open all of the draft: ${why(e)}.`); }
+      try { await apply(F, st); } catch (e) { F.msg = errP(`Couldn't open all of the draft: ${stopped(why(e))}`); }
     }
     M.draftId = id; M.draftSig = draftSig(); M.dirty = false;
   }
@@ -1858,7 +1861,7 @@
       M.draftId = got.id; M.draftSig = sig; M.drafts = null;
     })();
     try { await draftRun; return true; }
-    catch (e) { if (!draftSaid) { draftSaid = true; toast(`Couldn't keep a draft: ${why(e)}. What you've made is only on this screen. Try again.`, true); } return false; }
+    catch (e) { if (!draftSaid) { draftSaid = true; toast(`Couldn't keep a draft: ${stopped(why(e))} What you've made is only on this screen. Try again.`, true); } return false; }
     finally { draftRun = null; }
   }
   const draftSoon = () => { clearTimeout(draftT); if (draftable() && draftSig() !== M.draftSig) draftT = setTimeout(keepDraft, 2000); };

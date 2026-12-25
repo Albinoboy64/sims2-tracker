@@ -240,7 +240,7 @@
   const secs = s => `${+(+s).toFixed(1)} s`;
   const joinText = j => !j || j.k === "cut" ? "Cut" : `${JOIN_NAME[j.k] || "Cross-fade"}, ${LEN_NAME[j.d] || secs(j.d)}`;
   const why = (e, what) => errWhy(e, what);   // (D13: the page's own wording of a reason)
-  const couldntDo = (what, e) => `Couldn't ${what}: ${why(e, what) || "the tracker didn't say why"}.${e?.body?.final ? "" : " Try again."}`;
+  const couldntDo = (what, e) => `Couldn't ${what}: ${stopped(why(e, what) || "the tracker didn't say why")}${e?.body?.final ? "" : " Try again."}`;
   const never = text => Object.assign(new Error(text), {body: {final: true}});   // (519) a reason trying again won't change
   const esc2 = s => (typeof esc === "function" ? esc(s) : String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`));
   const hex8 = () => [...crypto.getRandomValues(new Uint8Array(4))].map(b => b.toString(16).padStart(2, "0")).join("");

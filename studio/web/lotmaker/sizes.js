@@ -42,11 +42,14 @@
     if (by) { if (L.things.length) thingsFit(); keepSoon(); }
   }
   // (717) the ground of a new size is known once it answers: what was kept may now be on a slope, which only Check said
-  function steepSay() {
-    if (!L.moved) return;
+  // (975) with other words there already (what was left off), it's said after them. True when it was said
+  function steepSay(slope) {   // (slope: refused for its ground, though no one tile may be too steep by itself)
+    const n = [...L.up[0].tiles.keys()].filter(k => L.ground.has(k)).length;
+    L.steep = slope || n > 0;
+    if (!L.moved || !L.steep) return L.moved = false;
     L.moved = false;
-    const steep = new Set([...L.up[0].tiles.keys()].filter(k => L.ground.has(k)));
-    if (steep.size && !L.note) L.note = `${plural(steep.size, "tile", "tiles")} of the ground floor ${steep.size === 1 ? "is" : "are"} now on ground too steep to build on. Move the plan with Select, or Undo to go back to the size before.`;
+    L.note = (L.note ? L.note + " " : "") + `${n ? `${plural(n, "tile", "tiles")} of the ground floor ${n === 1 ? "is" : "are"}` : "Some of the ground floor is"} now on ground too steep to build on. Move the plan with Select, or Undo to go back to the size before.`;
+    return true;
   }
   // (plan 273) How far the plan moves to sit on a lot of w x d tiles, [across, down], or null if it doesn't fit there. It keeps its
   // distance from the street and its place across the lot where it can.
@@ -79,5 +82,6 @@
     L.things = L.things.filter(t => have.has(t.key));
     if (L.things.length === n) return;
     L.note = `${plural(n - L.things.length, "door, window or thing", "doors, windows and things")} can't go on a lot of this size, so ${n - L.things.length === 1 ? "it was" : "they were"} left off. Undo goes back to the size before.`;
+    L.moved = true;   // (975: this took the place of the steep ground's words, which are said again after it)
     draw(); preview(); keepSoon();
   }

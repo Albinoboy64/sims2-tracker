@@ -3,7 +3,7 @@
 
 THING_PIC = 72           # pixels across
 THING_PICS_KEPT = 600    # kept in memory a planner (the game's own lots offer about 470)
-THING_PIC_TRIS = 12000   # a mesh with more is thinned: the picture is only THING_PIC across
+THING_PIC_TRIS = 12000   # a mesh with more is made simpler first (_simpler): the picture is only THING_PIC across
 
 
 def lot_thing_pic(h, sc, qs):
@@ -69,10 +69,12 @@ def thing_picture(pieces, size, yaw, tilt=0.42):
     k = (size - 4) / max(x1 - x0, y1 - y0, 1e-6)
     ox, oy = size / 2 - k * (x0 + x1) / 2, size / 2 + k * (y0 + y1) / 2
     out, depth = bytearray(4 * size * size), [-1e9] * (size * size)
-    step = max(1, -(-sum(len(t) for _, _, t, _ in placed) // THING_PIC_TRIS))
+    fine = sum(len(t) for _, _, t, _ in placed) > THING_PIC_TRIS
     for pts, uv, tris, (tw, th, px) in placed:
+        if fine:
+            pts, tris = _simpler(pts, tris, 0.75 / k)
         scr = [(ox + k * p[0], oy - k * p[1], p[2]) for p in pts]
-        for a, b, c in tris[::step]:
+        for a, b, c in tris:
             (ax, ay, az), (bx, by, bz), (cx, cy, cz) = scr[a], scr[b], scr[c]
             area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
             if abs(area) < 1e-9:
@@ -100,6 +102,21 @@ def thing_picture(pieces, size, yaw, tilt=0.42):
                     depth[at] = z
                     out[4 * at:4 * at + 4] = bytes((int(px[o] * light), int(px[o + 1] * light), int(px[o + 2] * light), 255))
     return bytes(out) if any(out) else None
+
+
+def _simpler(pts, tris, cell):
+    """A mesh with its points moved to the first one in each cell of a grid, and the triangles that closes up left out. Neighbours move
+    together, so nothing opens between them (972: every so many triangles used to be left out, which left holes)."""
+    first, seen, out = {}, set(), []
+    near = [first.setdefault((int(x // cell), int(y // cell), int(z // cell)), i) for i, (x, y, z) in enumerate(pts)]
+    for t in tris:
+        a, b, c = near[t[0]], near[t[1]], near[t[2]]
+        if a != b and b != c and a != c:
+            key = tuple(sorted((a, b, c)))
+            if key not in seen:
+                seen.add(key)
+                out.append(t)
+    return [pts[i] for i in near], out
 
 
 def _cross3(a, b):

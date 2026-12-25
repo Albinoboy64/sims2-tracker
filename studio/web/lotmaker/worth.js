@@ -15,5 +15,5 @@
   }
   const thingLabel = r => r.name + (r.cost ? `, ${money(r.cost)}` : "");
   function worthStale() { L.worthWait = true; const w = $l("#lmWorth"); if (w) w.textContent = worthText(); }   // (721: the plan has changed, and the old figure isn't its)
-  const worthText = () => L.worthWait ? "Working it out…" : L.worthTested ? `${money(L.worth.move_in)}${L.worth.things ? `, ${money(L.worth.things)} of it for things` : ""}`
+  const worthText = () => L.worthWait ? "Working it out…" : !L.worth ? "Worked out once nothing's on ground too steep" : L.worthTested ? `${money(L.worth.move_in)}${L.worth.things ? `, ${money(L.worth.things)} of it for things` : ""}`
     : `${money(L.worth.land)}, the land alone: the game doesn't charge for what's built here yet`;

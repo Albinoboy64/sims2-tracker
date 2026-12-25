@@ -640,6 +640,19 @@ def make_items(h, sc, qs):
             for (sex, stem, colour, file), (_, p, _f) in best.items():
                 out.append({"key": p["key"], "label": "%s, %s" % (_words(stem), colour), "who": {"f": "women", "m": "men"}.get(sex, "everyone"),
                             "file": file, "what": "hair", "name": p["name"]})
+            # (941: and those of the game's that list leaves out by how they're named, Caesar bald among them; a bare head has no hair to colour)
+            more, listed = {}, {re.sub(r"^.", "", p["name"]) for _, p, _f in best.values()}
+            for p in photo_hair_db(planner)["parts"]:
+                m = re.match(r"[a-z]([mfu])hair(?!.*_clone$|bald_bare)([a-z]+(?:_[a-z]+)*?)(?:_ep\d+)?_([a-z]+)$", p["name"])
+                if m and not p["cc"] and p["name"][1:] not in listed and not HAT_HAIR.match(p["name"]):   # (hats have entries of their own, below)
+                    rank, k = (bool(p["ages"] & 8), p["ages"]), m.groups()
+                    if k not in more or rank > more[k][0]:
+                        more[k] = (rank, p)
+            for (sex, stem, colour), (_, p) in more.items():
+                if (sex, stem.replace("_", ""), colour, "") in best:
+                    continue
+                out.append({"key": p["key"], "label": "%s, %s" % (" ".join(_words(stem.replace("_", " ")).split()), colour), "who": {"f": "women", "m": "men"}.get(sex, "everyone"),
+                            "file": "", "what": "hair", "name": p["name"]})
             # (hat hairstyles, which 3D faces' hair list leaves out: one entry a name, the hat's colour and the hair's)
             hats = {}
             for k, v in planner.install.idx["gzps"].items():

@@ -564,7 +564,7 @@
 
     await check("715, 717, 720: upstairs shows while things are placed, a door on its way to a wall isn't wrong yet, and a new size on a slope says so", async () => {
       const steep = [...Array(1600)].map((_, i) => [i % 40, i / 40 | 0]);
-      await lots9({"/api/studio/lots/preview": () => ({picture: "", ground: StudioLots.state.w === 40 ? steep : []})}, async L => {
+      await lots9({"/api/studio/lots/preview": () => StudioLots.state.w === 40 ? {error: "Couldn't show it: the ground under some of it rises more than about a metre, too steep to level. Build on a flatter part of the lot.", ground: steep} : {picture: "", ground: []}}, async L => {
         q('#studioLots [data-lm-tool="things"]').click(); await until(() => L.offer, "the things");
         room9(L, 0, 4, 4, 9, 9); change9(q("#lmThing"), "Base/00000001/20");
         const over = () => {   // (the dashed lines drawn as the pointer moves over the middle of the room)
@@ -577,6 +577,7 @@
         room9(L, 1, 5, 5, 7, 7); eq(over() - none, 1, "the walls upstairs, dashed"); L.up[1].segs.clear(); L.up[1].tiles.clear();
         q('#studioLots [data-lm-size="40x40"]').click(); await until(() => /too steep/.test(q("#lmPlanNote").textContent), "the slope said");
         ok(/36 tiles of the ground floor are now on ground too steep to build on/.test(q("#lmPlanNote").textContent), q("#lmPlanNote").textContent);
+        eq([L.err, L.ground.size, q("#lmWorth")?.textContent], ["", 1600, "Worked out once nothing's on ground too steep"], "(975) said once, with the ground dark and To move in still there");
       });
     });
     await check("plan 273, 278: a new size keeps a plan that fits with its roofs and things, and a new lot starts without the last one's price", async () => {

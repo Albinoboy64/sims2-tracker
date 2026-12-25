@@ -239,7 +239,7 @@
   const keepSoon = () => { clearTimeout(keepT); keepT = setTimeout(keep, 1500); };
   function keepFailed(e) {
     keepErr?.remove?.();
-    keepErr = toast(`Couldn't keep this lot: ${errWhy(e, "keep this lot") || "the tracker didn't say why"}. Your changes are only on this screen until it's kept. Try again.`,
+    keepErr = toast(`Couldn't keep this lot: ${stopped(errWhy(e, "keep this lot") || "the tracker didn't say why")} Your changes are only on this screen until it's kept. Try again.`,
                     true, 0, {action: {label: "Keep it now", run: keep}});
   }
   function keep() {   // (resolves once every change asked for so far is kept)
@@ -386,7 +386,7 @@
       + `<dl class="lm-facts"><dt>Built</dt><dd id="lmBuilt">${built ? builtText(n) : "Nothing yet"}</dd><dt>Things placed</dt><dd id="lmThings">${esc(thingsText())}</dd>`
       + `<dt>Lot size</dt><dd>${L.w ? `${L.w} × ${L.d} tiles` : "Choose a size"}</dd>${L.w ? `<dt>To build on</dt><dd>${L.w} × ${L.d - STREET} tiles</dd>` : ""}`
       + `<dt title="Build mode's full prices; moving in may charge less">Build cost</dt><dd id="lmPrice">${esc(priceText())}</dd>`
-      + (L.worth ? `<dt title="The land, things and building, as the game prices them">To move in</dt><dd id="lmWorth">${esc(worthText())}</dd>` : "")
+      + (L.worth || L.steep ? `<dt title="The land, things and building, as the game prices them">To move in</dt><dd id="lmWorth">${esc(worthText())}</dd>` : "")
       + `<dt>Walk check</dt><dd id="lmWalk">${esc(walkText())}</dd>`
       + (adriftText() ? `<dt>Upstairs</dt><dd id="lmAdrift" class="sc-err">${esc(adriftText().replace(/^./, c => c.toUpperCase()))}</dd>` : "")
       + `<dt title="From the game's own houses; a warning, never a refusal">Room checks</dt><dd id="lmRoomChecks">${checksText()}</dd>`
@@ -599,7 +599,7 @@
       const r = await api("/api/studio/lots/preview", ask());
       if (seq !== L.seq || !L.open) return;
       L.err = r.error || ""; L.picture = r.picture || ""; L.uneven = !!r.uneven; L.worth = r.worth || null; L.worthWait = false;
-      if (r.ground) { L.ground = new Set(r.ground.map(([x, y]) => tileFromLot(x, y).join(","))); steepSay(); }
+      if (r.ground) { L.ground = new Set(r.ground.map(([x, y]) => tileFromLot(x, y).join(","))); if (steepSay(/too steep/.test(L.err))) L.err = ""; }   // (975: said once, with what to do)
     } catch (e) { if (seq === L.seq) { L.err = couldnt("show it", e); L.worth = null; } }
     if (L.open) draw();
   }

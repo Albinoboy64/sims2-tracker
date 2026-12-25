@@ -782,6 +782,14 @@ def outfit_looks(planner, age, sex, start=0, count=25, downloads=None, only=None
     return {"total": len(items), "items": out}
 
 
+def hat_hair(planner, key):
+    """(974) A hairstyle with a hat, which neither hair list has, as they'd have it: Make for the game lists these too. None for any other."""
+    v = planner.install.idx.get("gzps", {}).get(key)
+    m = HAT_HAIR.match(v[0] or "") if v else None
+    ages = m and (v[3] or {"p": 1, "c": 2, "t": 4, "y": 64, "a": 8 | 64, "e": 16}.get(m.group(1), 0))
+    return {"sex": m.group(2), "ages": ages, "name": v[0], "cc": True} if ages else None
+
+
 def part_made_for(planner, key, part, age, sex):
     """Whether the game or Downloads has this top (4) or bottom (16), made for this age and sex."""
     import face3d
@@ -810,7 +818,7 @@ def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=N
         if bottom and not (outfit and made_for(bottom, 16)):
             raise Bad("it isn't made for their age and sex")
         if hair:
-            p = photo_hair_db(planner)["by_key"].get(hair) or planner._hair_db()["by_key"].get(hair)   # (Phase 2: either list's)
+            p = photo_hair_db(planner)["by_key"].get(hair) or planner._hair_db()["by_key"].get(hair) or hat_hair(planner, hair)   # (Phase 2: either list's)
             if not p or p["sex"] not in (sex, "u") or not p["ages"] & bit or (p["name"].startswith("casie_") and not p.get("cc")):
                 raise Bad("it isn't made for their age and sex")
         try:

@@ -60,7 +60,7 @@
         f.getContext("2d").drawImage(V.v, (f.width - V.v.videoWidth * s) / 2, (f.height - V.v.videoHeight * s) / 2, V.v.videoWidth * s, V.v.videoHeight * s);
         frames.push(f);
       }
-    } catch (e) { V.busy = false; V.err = `Couldn't read the video: ${K.why(e)}. Try another part of it.`; return K.tools(); }
+    } catch (e) { V.busy = false; V.err = `Couldn't read the video: ${stopped(K.why(e))} Try another part of it.`; return K.tools(); }
     const sheet = canvasOf(SIDE, SIDE), g = sheet.getContext("2d");
     frames.forEach((f, i) => {
       g.save();

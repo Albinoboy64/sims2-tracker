@@ -154,8 +154,10 @@ def text_now(raw):
         d = bytes(raw[off:off + size])
         if t == T_CTSS:
             title, lines = text_list(d)
-            new = [(lang, game_text(tx.encode("utf-8", "surrogateescape").decode("latin1")).strip()[:200] if re.search(r"[\udc80-\udcff]", tx) else tx, note)
-                   for lang, tx, note in lines]
+            now = lambda tx: re.sub(r"  +", " ", game_text(tx.encode("utf-8", "surrogateescape").decode("latin1"))).strip()[:200]
+            new = [(lang, now(tx) if re.search(r"[\udc80-\udcff]", tx) else tx, note) for lang, tx, note in lines]
+            # (990: a description with nothing left in it is the name again, as one is when it's made)
+            new = [(lang, tx or next((n[1] for n in new if n[1]), "Made in Studio"), note) if was[1] else (lang, tx, note) for (lang, tx, note), was in zip(new, lines)]
             if new != lines:
                 d, old = text_bytes(title, new), True
         out.append((t, g, i, i2, d))

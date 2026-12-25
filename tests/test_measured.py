@@ -302,6 +302,12 @@ class FromAPhoto(unittest.TestCase):
         got = next(now[off:off + size] for t, _, _, _, off, size in cc_check.read_header(now) if t == measured.T_CTSS)
         self.assertEqual([x[1] for x in measured.text_list(got)[1]], ["Oak table", "Caf\u00e9, GBP5"])
         self.assertTrue(checked([(t, g, i, i2, now[off:off + size]) for t, g, i, i2, off, size in cc_check.read_header(now)]).ok)
+        for typed, want in ((b"\xb6\xac", "Oak table"), (b"A \xb6 table", "A table")):   # (990: nothing left of it is the name again, and no gap is left)
+            odd = [(*r[:4], r[4].replace(b"A small oak table.", typed)) if r[0] == measured.T_CTSS else r for r in res]
+            now = measured.text_now(w.package_bytes(odd))
+            parts = [(t, g, i, i2, now[off:off + size]) for t, g, i, i2, off, size in cc_check.read_header(now)]
+            self.assertEqual([x[1] for x in measured.text_list(next(p[4] for p in parts if p[0] == measured.T_CTSS))[1]], ["Oak table", want])
+            self.assertTrue(checked(parts).ok, checked(parts).problems)
         raw = w.package_bytes(res)
         self.assertIs(measured.text_now(raw), raw, "one made today is put back as it is")
 

@@ -59,7 +59,7 @@
 
   async function choose(item) {
     const z = Z;
-    z.item = item; z.plan = null; z.sliders = {}; z.obj = null; z.v = null; z.check = null; z.msg = ""; z.name = item.label.split(",")[0].slice(0, 30);
+    z.item = item; z.plan = null; z.sliders = {}; z.obj = null; z.v = null; z.check = null; z.msg = ""; z.name = K.nameFits(item.label.split(",")[0]);
     K.draw();
     let got;
     try { got = await K.api("/api/studio/shapes/plan", ask()); } catch (e) { got = {error: couldnt("start from that", e)}; }
