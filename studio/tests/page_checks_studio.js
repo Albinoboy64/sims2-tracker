@@ -730,6 +730,15 @@
       eq(wordsOf([sunk, calm], [calm, calm]), "Loki went through the floor in places, and that's mended.", "what the fixes mended, in words");
       eq(wordsOf([sunk, calm], [sunk, calm]), "Loki went through the floor in places: Never through the floor mends that.", "and what would mend the rest");
       eq([wordsOf([calm, calm], [calm, {...calm, jitter: 60}]).includes("more smoothing"), wordsOf([calm, calm], [calm, {...calm, jitter: 60}], true)], [true, ""], "more smoothing suggested only while there's more to have");
+      const up = {...calm, over: 0.9}, tipOf = (...on) => StudioScene.fixWords(on.map((_, k) => ["Loki", "Circe"][k]), on.map(() => up), on.map(() => up), false, on).join(" ").split(": ")[1];
+      eq([tipOf({floor: false, carry: false}), tipOf({floor: true, carry: false}), tipOf({floor: true, carry: true}), tipOf({floor: true}), tipOf({floor: true, carry: false}, {floor: false, carry: true})],
+        ["Never through the floor mends that.", "Keep feet on the floor mends that.", "it may be a jump, so it's left.", "it may be a jump, so it's left.", "Never through the floor mends that."], "(907) the note names a fix that isn't on yet");
+      const keptFix = [store.get("scFix", null), store.get("scMvFeet", null)], begin = (fix, feet) => { store.set("scFix", fix); store.set("scMvFeet", feet); const {floor, feet: planted, carry} = StudioScene.fixChoices(); return [floor, planted, carry]; };
+      eq([begin({flips: true, smooth: "normal"}, false), begin({flips: true, smooth: "normal"}, true), begin({floor: true, feet: false}, false), begin({}, false)],
+        [[false, false, false], [true, true, true], [true, false, false], [true, true, false]], "(910) 8.64's one feet tick, unticked, is carried over to both fixes");
+      begin({flips: true}, false); store.set("scMvFeet", true);
+      eq([StudioScene.fixChoices().floor, StudioScene.fixChoices().carry], [false, true], "and only once: the ticks are apart after that");
+      ["scFix", "scMvFeet"].forEach((k, q) => keptFix[q] === null ? localStorage.removeItem("s2t." + k) : store.set(k, keptFix[q]));
       const small = {...sk, t: sk.t.map(v => v.map(c => c * 0.6))}, ms = StudioScene.smoothFix({sk: small, start0: small}, m0, {floor: true, smooth: "normal"});
       eq([Math.min(...ms.lift), Math.max(...ms.lift)].map(v => Math.abs(v) <= 2), [true, true], "a child-sized body stands on the floor too (" + Math.min(...ms.lift) + ")");
       await closeScene();

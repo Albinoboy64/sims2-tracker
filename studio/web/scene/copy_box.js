@@ -699,7 +699,7 @@
           $b("#scMvUse").disabled = false;
           const b = picks.map(([, j], q) => fixMetrics(act(j), A[q])), x = picks.map(([, j], q) => fixMetrics(act(j), now[q])), seen = Math.min(...picks.map(([k]) => tracks[k].seen)), many = picks.length > 1;
           const followed = `The dancer${many ? "s were" : " was"} followed ${seen >= 0.97 ? "all the way through" : seen >= 0.85 ? "nearly all the way through" : `for ${Math.round(seen * 100)}% of it, and the rest is filled in`}.`;
-          $b("#scCpSay").innerHTML = hintMore(esc([followed, ...fixWords(names(), b, x, picks.every(([, j]) => fixFor(j).smooth === "strong"))].join(" ")),
+          $b("#scCpSay").innerHTML = hintMore(esc([followed, ...fixWords(names(), b, x, picks.every(([, j]) => fixFor(j).smooth === "strong"), picks.map(([, j]) => fixFor(j)))].join(" ")),
             picks.map((_, q) => (many ? `<b>${esc(names()[q])}:</b> ` : "") + esc(`${reports[q] ? `${reportHead(reports[q])} ${reportLine(reports[q], S.scene.free)} ` : ""}${fixFigures(b[q], x[q])}`)).join("</p><p>"));
           return true;
         } catch (e) {

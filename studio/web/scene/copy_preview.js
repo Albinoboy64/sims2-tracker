@@ -8,7 +8,13 @@
   // The fixes as last chosen. carry is how it's copied, not a fix: with it on and every fix off, a copy is what 8.63 made
   // to begin with (801: 8.64 had it, floor and feet as one tick, so that couldn't be made).
   const FIX_FIRST = {flips: true, smooth: "normal", still: true, floor: true, feet: true, limits: true, stay: false};
-  const fixChoices = () => ({...FIX_FIRST, ...store.get("scFix", {}), carry: store.get("scMvFeet", true)});
+  // (910) 8.64's one feet tick was kept as carry alone: whoever unticked it there has floor and feet off too, carried over once
+  const fixChoices = () => {
+    let kept = store.get("scFix", {});
+    const carry = store.get("scMvFeet", true);
+    if (Object.keys(kept).length && kept.floor === undefined && kept.feet === undefined) store.set("scFix", kept = {...kept, floor: carry, feet: carry});
+    return {...FIX_FIRST, ...kept, carry};
+  };
   const fixStart = () => ({...fixChoices(), smooth: FIX_FIRST.smooth});   // (805: each new copy starts on Normal, whatever the last one had)
   const fixKeep = o => { const {carry, ...rest} = o; store.set("scFix", rest); if (carry !== undefined) store.set("scMvFeet", carry); };
   const fixAny = o => !!(o.smooth || o.still || o.flips || o.floor || o.feet || o.limits || o.stay);
@@ -19,15 +25,18 @@
       + (copying ? [FIX_COPY, ...FIX_TICKS] : FIX_TICKS).map(tick).join("") + fold("mvfixes", "More fixes", FIX_MORE.map(tick).join(""), false);
   };
   const fixRead = el => ({smooth: el.querySelector("#scFixSmooth").value, ...Object.fromEntries([...el.querySelectorAll("[data-fix]")].map(c => [c.dataset.fix, c.checked]))});
-  // what the fixes did, in words: before and after are fixMetrics' figures, one for each Sim (names)
-  function fixWords(names, before, after, strong) {
+  // what the fixes did, in words: before and after are fixMetrics' figures, one for each Sim (names), and on their choices
+  function fixWords(names, before, after, strong, on = []) {
+    // (907: what's left to tick for whoever still floats; the fixes leave what looks like a jump alone)
+    const floating = on.filter((o, k) => o && after[k].over > 0.5), up = floating.some(o => !o.floor) || !floating.length ? "Never through the floor mends that"
+      : floating.some(o => o.carry === false) ? "Keep feet on the floor mends that" : "it may be a jump, so it's left";
     const which = (test) => names.filter((_, k) => test(before[k], after[k])), out = [];
     const say = (hit, left, what, tip) => {
       const all = which((b, x) => hit(b)), still = which((b, x) => hit(b) && left(x));
       if (all.length) out.push(`${andList(all)} ${what} in places${still.length ? (still.length < all.length ? `, and still ${still.length === 1 ? andList(still) + " does" : "some do"}` : "") + `: ${tip}` : ", and that's mended"}.`);
     };
     say(b => b.under > 2, x => x.under > 2, "went through the floor", "Never through the floor mends that");
-    say(b => b.over > 0.5, x => x.over > 0.5, "floated above the floor", "Never through the floor mends that");
+    say(b => b.over > 0.5, x => x.over > 0.5, "floated above the floor", up);
     say(b => b.flips > 0, x => x.flips > 0, "turned round suddenly", "Undo sudden turns mends that");
     if (!strong && which((b, x) => x.jitter > 45).length) out.push("It shakes in places: more smoothing steadies it.");
     return out;
@@ -153,7 +162,7 @@
           made = new Map(ks.map(k => [k, fixed(a, list[k], o)]));
           const was = ks.map(k => list[k]), now = ks.map(k => made.get(k)), sum = xs => { const m = xs.map(x => fixMetrics(a, x)), mean = q => m.reduce((t, x) => t + x[q], 0) / m.length, all = q => m.reduce((t, x) => t + x[q], 0); return {jitter: mean("jitter"), slide: mean("slide"), planted: all("planted"), over: mean("over"), under: all("under"), flips: all("flips")}; };
           P.set({was: [was.map(at0)], now: [now.map(at0)], dur: Math.max(...was.map(moveEnd)) - t0});
-          const b = sum(was), x = sum(now), words = fixWords([a.sim?.first || r.name || "They"], [b], [x], o.smooth === "strong");
+          const b = sum(was), x = sum(now), words = fixWords([a.sim?.first || r.name || "They"], [b], [x], o.smooth === "strong", [o]);
           box.querySelector("#scCpSay").innerHTML = hintMore(esc(words.join(" ") || "Nothing went through the floor or turned round suddenly."), esc(fixFigures(b, x, "as it is now")));
           say.textContent = ""; go.disabled = false;
         } catch (e) { made = null; go.disabled = true; say.textContent = `Couldn't fix the movement: ${lc(e.message || "a step went wrong")}. Try other choices.`; console.warn("smooth and fix:", e); }
