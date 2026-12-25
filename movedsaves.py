@@ -432,8 +432,11 @@ class MovedSaves:
                     for src, dst, fields in [(m, live, alike) for m in at["moved"]] + [(live, w, by) for w in at["was"] for by in (alike, ("subject", "created"))]:
                         had, want = lined_up(c, src, fields), lined_up(c, dst, fields)
                         for k, rows in want.items():
-                            if len(had.get(k, ())) == len(rows):
-                                for a, b in zip(had[k], rows):
+                            from_ = had.get(k, [])
+                            if len(from_) != len(rows) and len({a["pics"] for a in from_}) == 1:   # (not one for one, but all with the same photos)
+                                from_ = from_[:1] * len(rows)
+                            if len(from_) == len(rows):
+                                for a, b in zip(from_, rows):
                                     if a["pics"] is not None and b["pics"] is None:
                                         c.execute("UPDATE journal SET pics=? WHERE id=?", (a["pics"], b["id"]))
                     if untouched:
