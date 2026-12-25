@@ -24,6 +24,8 @@ window.messageChecks = async ({check, ok, eq, until, q, closeAll}) => {
       const pair = n => ({old: 7001, new: n, label: "Old", from: "C:\\Old", to: "C:\\New" + n, here: 2, of: 8});
       MOVED = {ask: null, joined: [], apart: [pair(1), pair(2)]};
       eq((movedRowHtml(inst).match(/same saves after all/g) || []).length, 2, "both pairs can be joined after all");
+      MOVED = {ask: null, joined: [], apart: [{...pair(1), sims: [1, 3], maybe: true}]};
+      ok(/have 1 of its 3 household Sims/.test(movedRowHtml(inst)) && /data-moved="yes"/.test(movedRowHtml(inst)), "one too different to ask about can be joined here (706)");
       MOVED = {ask: pair(1), joined: [], apart: []}; showMoved();
       ok(/2 of its 8 neighbourhoods are in C:/.test(q("#movedNote").textContent), q("#movedNote").textContent);
       for (const [extra, says] of [[{here: 8, sims: [40, 52]}, /all 8 of its neighbourhoods are in C:.New1, with 40 of the 52 Sims in the households\./],   // (604)

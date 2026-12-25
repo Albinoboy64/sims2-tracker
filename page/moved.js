@@ -27,8 +27,9 @@ const movedEnded = n => n === 1 ? "The challenge running in the old folder is li
 function movedRowHtml(i) {   // a game folder's row in Settings
   const j = (MOVED?.joined || []).filter(x => x.old === i.id).at(-1), apart = (MOVED?.apart || []).filter(x => x.old === i.id);   // (510) every pair, not only the first
   return (j ? `<p class="hint">Followed from ${esc(j.from)} on ${esc(when(j.at))}. <button class="btn link small" type="button" data-moved="undo" data-id="${j.id}">Undo</button> (until ${esc(when(j.until))})</p>` : "")
+    + (j?.backups ? `<p class="hint">Until then every backup from both folders is kept. After that, the next backup clears out the extra ones, into the Recycle Bin.</p>` : "")
     + (j?.ended ? `<p class="hint">${movedEnded(j.ended)}</p>` : "")
-    + apart.map(a => `<p class="hint">Kept apart from ${esc(a.to)}. <button class="btn link small" type="button" data-moved="yes" data-old="${a.old}" data-new="${a.new}">They're the same saves after all</button></p>`).join("");
+    + apart.map(a => `<p class="hint">${a.maybe ? `The saves in ${esc(a.to)} have ${a.sims[0]} of its ${a.sims[1]} household Sims, so the tracker takes them for different ones.` : `Kept apart from ${esc(a.to)}.`} <button class="btn link small" type="button" data-moved="yes" data-old="${a.old}" data-new="${a.new}">They're the same saves after all</button></p>`).join("");
 }
 document.addEventListener("click", async e => {
   const b = e.target.closest?.("[data-moved]");

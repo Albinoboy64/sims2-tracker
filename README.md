@@ -186,7 +186,8 @@ for them. When every neighbourhood's save time matches, it carries on by itself 
 notes, rotation, history and backups, and says so. When it can't be sure (you've played
 since, say, or the old drive is unplugged) it asks **Have your saves moved?** If you say yes, notes
 from both places are kept, and where you gave an answer in both (a rating, an heir, a goal, who's left
-out), the new folder's is kept. Either can be undone for two weeks in **Settings → Game folders & packs**.
+out), the new folder's is kept. Either can be undone for two weeks in **Settings → Game folders & packs**, and every backup from both folders is kept until then. A folder
+with only a few of the same Sims isn't asked about, but is listed there, so you can still join the two.
 
 Saves that OneDrive keeps online only (a cloud icon in File Explorer) can't be
 read until they're on the PC. The tracker says so on the neighbourhood and on
@@ -1425,7 +1426,7 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   doors, windows, things and storeys upstairs go in the lot bin. Rooms go on ground that isn't too steep, at least 2 tiles from the lot's
   sides and back and a tile back from the street, as near as the game's own lots build walls. Gentle slopes are
   levelled under what you build, as Build mode levels them. Up to three storeys can go above
-  the ground floor (a very big house of three or four full storeys is refused, as its model for the neighbourhood view has only so much room), each over the one below, reached by the game's own straight,
+  the ground floor, and its walls show dashed while you place things below it (a very big house of three or four full storeys is refused, as its model for the neighbourhood view has only so much room), each over the one below, reached by the game's own straight,
   spiral or sweeping stairs, or ones built step by step (under Things). A house can stand on a foundation 75 cm high, with a porch and porch steps; steps are two
   tiles wide, and a porch facing the street needs two clear tiles in front for them. A made house
   costs a family what its land, walls, floors and things are worth. A made house shows in the neighbourhood view with its walls, roof,
@@ -1476,7 +1477,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   or part of the building may fit. Finding buildings by position asks OpenStreetMap's map
   service, which can take up to a minute (an address or postcode is looked up first with
   OpenStreetMap's search, which sends it what you typed); a map file saved from
-  openstreetmap.org works without it. Windows and doors from a photo of the
+  openstreetmap.org works without it. Its answers are kept for two weeks; if it isn't answering
+  after that, the last one is used, with its date. Windows and doors from a photo of the
   front go only on the side facing the street, one game window a tile of the
   box you drag and one door a box, and doors only on the ground floor; a photo
   taken from far to one side is made flat less well.

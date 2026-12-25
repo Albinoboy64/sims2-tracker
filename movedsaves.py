@@ -199,6 +199,7 @@ class MovedSaves:
         no = {(a, b) for a, b in kept["no"]}
         pairs = [(old, new, sure, found) for old in gone for new, sure, found in self._matches(old, there, kept)]
         ask, apart, waiting, spare = None, [], set(), None
+        likely = [p for p in pairs if p[2] is not None]
         for old, new, sure, found in pairs:
             q = {"old": old["id"], "new": new["id"], "label": old["label"], "from": old["path"], "to": new["path"],
                  **found, "of": len(self._hoods(old["id"])),
@@ -206,7 +207,11 @@ class MovedSaves:
             if (old["id"], os.path.normcase(new["path"])) in no:
                 apart.append(q)
                 continue
-            alone = sum(p[0] is old for p in pairs) == 1 and sum(p[1] is new for p in pairs) == 1
+            if sure is None:   # (706: too different to ask about, but the player may know better: offered in Settings)
+                if self._read(new):
+                    apart.append({**q, "maybe": True})
+                continue
+            alone = sum(p[0] is old for p in likely) == 1 and sum(p[1] is new for p in likely) == 1
             if sure and alone and self._quiet():
                 self._join(old, new, by_itself=True)
                 self._sig = None
@@ -307,10 +312,12 @@ class MovedSaves:
                 continue
             if beside(new) and not told:
                 continue   # two games, not a move
-            if not is_it:
-                continue   # other neighbourhoods that only share a folder name
+            if not is_it:   # other neighbourhoods that only share a folder name; with some of the same Sims, perhaps the same ones much changed
+                if there_now:
+                    out.append((new, None, {"here": len(both), "sims": count["sims"]}, *rank))
+                continue
             out.append((new, False, count, *rank))
-        return [m[:3] for m in sorted(out, key=lambda m: (m[1], *m[3:]), reverse=True)]
+        return [m[:3] for m in sorted(out, key=lambda m: (m[1] is not None, bool(m[1]), *m[3:]), reverse=True)]
 
     def _sims(self, key):
         return {r["guid"] for r in self._rows("SELECT guid FROM sims WHERE hood=? AND gone=0", key)}
@@ -403,21 +410,32 @@ class MovedSaves:
 
     def _photos_back(self):
         """(530) 8.60 left the photos off written notes as it joined two folders, and off the copies kept for Undo. Both still
-        have what the other lost, so each such join is put right once: only notes that haven't been changed since."""
+        have what the other lost, so each such join is put right once. The player's own notes only if they haven't been changed
+        since; the kept copy of one that has (710) by who it's on and when it was written. Notes alike in every way go in order (711)."""
         kept = self._kept()
         todo = [r for r in kept["joined"] if not r.get("photos")]
         if not todo:
             return
-        same = "a.subject=journal.subject AND a.text IS journal.text AND a.created IS journal.created AND a.updated IS journal.updated AND a.pics IS NOT NULL"
+
+        def lined_up(c, hood, fields):
+            out = {}
+            for r in c.execute("SELECT id, subject, text, created, updated, pics FROM journal WHERE hood=? ORDER BY id", (hood,)):
+                out.setdefault(tuple(r[f] for f in fields), []).append(r)
+            return out
+        alike = ("subject", "text", "created", "updated")
         with self.store.lock, self.store.conn as c:
             for rec in todo:
                 for f in self._hoods(rec["old"]):
                     live = f"{rec['old']}~{f}"
                     untouched = f in rec["hoods"] and rec["hoods"][f][0] == self._print(live)[0] and self._untouched(rec["hoods"][f], live)
                     at = {kind: [r["id"] for r in self._rows("SELECT id FROM hoods WHERE id=? COLLATE NOCASE", f"{kind}~{rec['id']}~{f}")] for kind in ("was", "moved")}
-                    for src, dst in [(m, live) for m in at["moved"]] + [(live, w) for w in at["was"]]:
-                        c.execute(f"UPDATE journal SET pics=(SELECT a.pics FROM journal a WHERE a.hood=? AND {same}) WHERE hood=? AND pics IS NULL "
-                                  f"AND EXISTS (SELECT 1 FROM journal a WHERE a.hood=? AND {same})", (src, dst, src))
+                    for src, dst, fields in [(m, live, alike) for m in at["moved"]] + [(live, w, by) for w in at["was"] for by in (alike, ("subject", "created"))]:
+                        had, want = lined_up(c, src, fields), lined_up(c, dst, fields)
+                        for k, rows in want.items():
+                            if len(had.get(k, ())) == len(rows):
+                                for a, b in zip(had[k], rows):
+                                    if a["pics"] is not None and b["pics"] is None:
+                                        c.execute("UPDATE journal SET pics=? WHERE id=?", (a["pics"], b["id"]))
                     if untouched:
                         rec["hoods"][f] = self._print(live)   # (Undo goes by it: this isn't something typed since)
                 rec["photos"] = True
@@ -683,7 +701,7 @@ class MovedSaves:
     def state(self):
         """For the page: the question, the moves that can still be undone, and the pairs kept apart."""
         return {"ask": self.asking, "apart": self.apart,
-                "joined": [{**{k: r[k] for k in ("id", "at", "old", "label", "from", "to", "by_itself", "told")}, "clash": r.get("clash", False), "ended": r.get("ended", 0), "until": r["at"] + KEEP_DAYS * 86400}
+                "joined": [{**{k: r[k] for k in ("id", "at", "old", "label", "from", "to", "by_itself", "told")}, "clash": r.get("clash", False), "backups": any(names for had in (r["backups"], r.get("theirs") or {}) for names in had.values()), "ended": r.get("ended", 0), "until": r["at"] + KEEP_DAYS * 86400}
                            for r in self._kept()["joined"]]}
 
     def answer(self, action, body):

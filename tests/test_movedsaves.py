@@ -547,6 +547,29 @@ class Unsure(MovedBase):
         self.assertEqual(self.photos(self.old)["from since"], [], "one taken off by the player stays off")
         self.assertEqual(sorted(p for p, in self.store.conn.execute("SELECT pics FROM journal WHERE hood=?", (f"was~{rec['id']}~N011",))), [f'["{self.PHOTO}"]'] * 2)
 
+    def test_photos_put_back_on_an_edited_note_and_on_two_alike(self):
+        """710, 711: the kept copy of a note edited since got none, and two notes alike in every way both got the first one's."""
+        new = self.played_since()
+        other = "b" + self.PHOTO[1:]
+        for text, pic in (("edited", self.PHOTO), ("alike", self.PHOTO), ("alike", other)):
+            self.store.add_note(f"{self.old}~N011", "00001001", text, [pic])
+        live = f"{self.old}~N011"
+        with self.store.lock, self.store.conn as c:
+            c.execute("UPDATE journal SET created=5, updated=5 WHERE hood=? AND text='alike'", (live,))
+        self.assertTrue(self.ask("/api/movedsaves", {"action": "yes", "old": self.old, "new": new}).get("ok"))
+        moved = self.w.moved
+        kept = moved._kept()
+        rec = kept["joined"][0]
+        del rec["photos"]
+        was = f"was~{rec['id']}~N011"
+        with self.store.lock, self.store.conn as c:
+            c.execute("UPDATE journal SET pics=NULL WHERE hood=?", (was,))
+            c.execute("UPDATE journal SET text='edited since', updated=updated+60 WHERE hood=? AND text='edited'", (live,))
+        moved._keep(kept)
+        moved._photos_back()
+        got = [tuple(r) for r in self.store.conn.execute("SELECT text, pics FROM journal WHERE hood=? ORDER BY id", (was,))]
+        self.assertEqual(got, [(t, f'["{p}"]') for t, p in (("edited", self.PHOTO), ("alike", self.PHOTO), ("alike", other))])
+
     def test_two_copies_side_by_side_are_a_question_when_one_goes(self):
         """405: the same saves in two game folders for months, nothing typed in the second."""
         shutil.copytree(self.a, self.b, copy_function=shutil.copy2)
@@ -645,6 +668,22 @@ class Unsure(MovedBase):
         self.w.moved._sig = None
         self.w.scan_once()
         self.assertIsNone(self.ask("/api/hoods")["moved"]["ask"])
+
+    def test_too_different_to_ask_about_can_still_be_joined_in_settings(self):
+        """706: with fewer than half the household Sims there, the two could never be joined."""
+        shutil.rmtree(os.path.join(self.a, "Neighborhoods", "N012"))
+        self.store.delete_hood_data(f"{self.old}~N012")
+        self.save(self.a, "N011", [0x1001, 0x1002, 0x1003], time.time() - 7000)
+        self.w.scan_once()
+        shutil.rmtree(self.a)
+        self.save(self.b, "N011", [0x1001, 0x7002, 0x7003], time.time() - 60)
+        new = self.found(self.b)
+        self.w.moved._sig = None
+        self.w.scan_once()
+        m = self.ask("/api/hoods")["moved"]
+        self.assertEqual((m["ask"], [(q["new"], q["sims"], q["maybe"]) for q in m["apart"]]), (None, [(new, [1, 3], True)]))
+        self.assertTrue(self.ask("/api/movedsaves", {"action": "yes", "old": self.old, "new": new})["ok"])
+        self.assertEqual((self.paths(), self.notes(self.old, "N011")), ({self.old: self.b}, ["her first note"]))
 
     def test_a_half_moved_neighbourhood_doesnt_stop_the_question(self):
         """607: the tracker's own half-done folder is never read, so nothing waits for it."""

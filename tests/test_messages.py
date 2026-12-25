@@ -135,7 +135,12 @@ class Messages(TempCase):
         self.assertEqual(winwords.why(OSError(22, "Invalid argument", "C:\\Users\\me\\x.package")), "Windows couldn't do it")
         self.assertEqual(winwords.why(PermissionError(13, "Permission denied", "C:\\x")), "Windows refused access to a file")
         long = OSError(2, "No such file or directory", "C:\\" + "a" * 300)   # (623)
-        self.assertEqual(winwords.why(long), "the file's path is too long for Windows")
+        with mock.patch.object(winwords, "_long_paths_on", lambda: False):   # (712: only where the length is what stopped it)
+            deep = OSError(2, "No such file or directory", os.path.join(self.game, "a" * 250))
+            self.assertEqual([winwords.why(deep), winwords.why(long)], ["the file's path is too long for Windows", "the file's path is too long for Windows"])
+            self.assertEqual(winwords.why(OSError(2, "No such file or directory", os.path.join(self.game, "gone", "a" * 250))), "a file it needed has gone")
+        with mock.patch.object(winwords, "_long_paths_on", lambda: True):
+            self.assertEqual(winwords.why(deep), "a file it needed has gone")
         kept = os.path.join(self.game, "read only.txt")
         with open(kept, "w") as f:
             f.write("x")
@@ -146,6 +151,8 @@ class Messages(TempCase):
             except OSError as e:
                 self.assertEqual(winwords.why(e), "a file is read-only")
         self.assertIn("read only.txt", said.output[0])   # (622)
+        busy = PermissionError(13, "Sharing violation", kept, 32)   # (712: open in another program, whatever else it is)
+        self.assertNotEqual(winwords.why(busy), "a file is read-only")
         os.chmod(kept, 0o666)
         self.assertEqual(winwords.why(ValueError("it has no walls.")), "it has no walls")
         self.assertEqual(winwords.why(KeyError("0x1c")), "the file is damaged")

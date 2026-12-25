@@ -23,6 +23,7 @@ const WHATS_NEW = [
             "Copying a dance: a Sim no longer lies on the floor when the video loses sight of the dancer.",
             "Copying a dance: where the capture helper is set up, it's chosen first.",
             "Copying a dance: Never through the floor and Keep planted feet where they are have their own ticks again, beside Keep feet on the floor.",
+            "Copying a dance: every fix starts ticked except Stay on the spot, then stays as you last left it.",
             "Copying a dance: each new copy starts on Normal smoothing, whatever you used last.",
             "On a drive with no Recycle Bin, the weekly clear-out now leaves things alone, and the Clear buttons say first that they delete for good.",
             "Photo Sims: Find the closest, trying clothes from Find online and Check for closer matches keep the bottom you chose.",

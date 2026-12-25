@@ -9,7 +9,21 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.67 to 8.67 (25 Dec 2026).
+Everything before these went out in 8.67 (25 Dec 2026).
+
+- "A finished challenge keeps the score it finished with. A round you marked finished stays finished when you add a household back."
+- "Settings can go back to your last version only if its kept copy is whole, and your notes are copied first."
+- "Settings, under Game folders, now lists another folder with some of the same Sims, so you can join the two yourself."
+- "Stop now works while old saves are being compared, and Clear says first when something will be deleted for good."
+- "Faces remembers how you sort."
+- "Scene: a message about something that went wrong stays at the top of the panel until you close it."
+- "Copying a dance: the last step says where the picture cuts, time guesses learn from your PC, and Discard leaves nothing behind."
+- "Photo Sims: Save stays in sight on every tab."
+- "Lot maker: the walls upstairs show, dashed, while you place things on the floor below, so stairs are easier to place."
+- "Lot maker: a new size says if part of your house is now on ground too steep to build on, and Check says what's still missing."
+- "Lot maker: Choose finds words in any order and looks in every group. An old map from OpenStreetMap says its date."
+- "A file open in another program is no longer called read-only, and a missing file is no longer called too long."
+- "Clearer wording in about 40 more places."
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
@@ -20,6 +34,7 @@ copy, below). Still to do:
   colours through: with a new shape they wear the style it was made from, and the window says so. The same for hair from Downloads that only
   photo Sims' list knows.
 - **Grey hair for elders** (935): the colour made has no grey version, so an elder gets another of the game's styles, and keeps it.
+- **Pictures of tops and bottoms** (819): neither list has any, as the game keeps none. They'd have to be drawn on a Sim. For later, with Studio.
 - **Their glasses and jewellery** (668): find out how a game Sim's are kept first.
 - Not built from the bottoms report: matching the bottom to the photo by itself (O3), Faces and Babies (O4), other kinds of wear (O5).
 - **Letters not tried in the game's text:** £ (goes in as GBP), ð and þ, Romanian, Ukrainian and Greek ones, and accents in a skin tone's name, which
@@ -35,7 +50,7 @@ copy, below). Still to do:
 
 - **A big house of three or four full storeys (128)** is still refused: the model that stands for it in the neighbourhood view has a fixed number
   of picture pages. The game crashes if one field of that model is out, so raising it needs a sitting in the game of its own.
-- **Pictures in the Things list:** porch steps have none, and stairs built step by step show one of their parts.
+- **Pictures in the Things list:** stairs built step by step show one of their parts.
 
 ## Tested on the Legacy copy, 25 Dec 2026 (with 8.66, the switches on in a test copy only)
 
