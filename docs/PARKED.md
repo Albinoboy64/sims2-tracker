@@ -9,15 +9,7 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything up to 8.68 (25 Dec 2026) has gone out.
-
-- "Make for the game opens on three more of the game's hairstyles: Caesar bald, the sweep and the updo. Its preview no longer shows the last hairstyle under a thin one."
-- "Putting a photo Sim in the game: the window says first when their hair isn't made for that age, or when the bottom you chose is gone."
-- "A long name with a few Russian letters no longer stops furniture or decor being made, and older furniture and decor can be put back after Undo."
-- "Made items keep # : ; and other everyday marks in their names, and the message under the name says if it was cut for being too long. Ukrainian letters become the nearest ones the game shows."
-- "Copying a dance: a dancer who's only there for part of the video is no longer called hard to make out. The note under the preview fits on smaller screens, and the time guess allows for the second look."
-- "Clearing out old backups says which are too big for the Recycle Bin. Those are deleted for good, and the rest go to the Bin."
-- "Undoing hair or clothes you made says first which saved Sims are wearing them."
+Everything waiting here went out in 8.69 to 8.69 (25 Dec 2026).
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
