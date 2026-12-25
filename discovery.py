@@ -821,8 +821,14 @@ def game_from_folder(picked):
     """A copy of the game the owner picked by hand: (root, None), or (None, why not). It must have the base game's
     data and a game program (Sims2*.exe); the tracker never checks anything else about the copy."""
     root = normalise_root(picked)
-    if not root:
-        return None, "it doesn't look like a Sims 2 game folder"
+    if not root:   # (926: what's wrong with it, not one message for them all)
+        try:
+            empty = not os.listdir(picked)
+        except FileNotFoundError:
+            return None, "it isn't there any more"
+        except OSError:
+            return None, "Windows wouldn't let the tracker look in it"
+        return None, "it's empty" if empty else "The Sims 2 isn't in it"
     g = game_from_root(root)
     if "BASE" not in g.folders:
         return None, "the base game's files aren't in it"

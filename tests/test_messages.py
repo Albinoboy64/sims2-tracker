@@ -162,8 +162,8 @@ class Messages(TempCase):
 
     def test_deleting_a_version_names_backups_only_if_it_had_any(self):
         """246."""
-        for had in (False, True):
-            with self.subTest(had):
+        for had, room in ((False, 1 << 40), (True, 1 << 40), (True, 0)):
+            with self.subTest(had=had, room=room):
                 vm = mock.Mock()
                 vm.store.version.return_value = {"state": "stored", "name": "Old"}
                 vm.data_dir = self.root if hasattr(self, "root") else self.game
@@ -171,6 +171,8 @@ class Messages(TempCase):
                 if had:
                     os.makedirs(folder, exist_ok=True)
                 cls = next(c for c in vars(hoodversions).values() if isinstance(c, type) and hasattr(c, "backup_stored"))
-                with mock.patch.object(hoodversions, "recycle"), mock.patch.object(hoodversions.savebackup, "folder_for", return_value=folder):
+                vm.shelf.return_value = os.path.join(vm.data_dir, "shelf")
+                with mock.patch.object(hoodversions, "recycle"), mock.patch.object(hoodversions, "bin_room", lambda p: room - 1), mock.patch.object(hoodversions.savebackup, "folder_for", return_value=folder):
                     msg = cls.delete(vm, "1")
-                self.assertEqual(msg, "Moved “Old”%s to the Recycle Bin." % (" and its backups" if had else ""))
+                both = "“Old”" + " and its backups" * had
+                self.assertEqual(msg, f"Moved {both} to the Recycle Bin." if room else f"Deleted {both} for good.", "(920) as Windows does where the Bin can't take it")

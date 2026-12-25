@@ -39,6 +39,7 @@ MAX_DOWNLOAD = 300_000_000   # (7.82) raised from 80 MB before Studio's models (
 KEEP_FILES = ("careers.json", "wants.json")   # made on each PC from the player's own game
 PENDING = "update-pending.txt"                # in the data folder until the new version has served its page once
 ROLLED_BACK = "rolled-back.txt"               # written by the launcher when it put the previous version back
+KEPT_LIST = "kept-version.json"                # in the data folder: what the version kept beside this one holds (807)
 LIST_NAME = "Sims 2 Tracker files.json"     # the file list, built beside the zip and released as its own asset
 LIST_TOP = "Sims 2 Tracker/"                  # the list's paths are inside this folder of the zip
 MAX_LIST = 5_000_000
@@ -77,6 +78,31 @@ class _Hops(urllib.request.HTTPRedirectHandler):
 
 class _Elsewhere(ValueError):
     pass
+
+
+def _files(folder):
+    """The version's own files in a folder, as paths inside it with /: not what Python or this PC makes there."""
+    for at, dirs, names in os.walk(folder):
+        dirs[:] = [d for d in dirs if d != "__pycache__"]
+        for name in names:
+            rel = os.path.relpath(os.path.join(at, name), folder).replace(os.sep, "/")
+            if rel not in KEEP_FILES:
+                yield rel
+
+
+def _sums(folder):
+    return {rel: _sha_file(os.path.join(folder, rel)) for rel in _files(folder)}
+
+
+def _reads(path):
+    """Whether a program file is whole enough to be read as Python (one cut short usually isn't)."""
+    with open(path, "rb") as f:
+        raw = f.read()
+    try:
+        compile(raw, path, "exec", dont_inherit=True)
+        return bool(raw.strip()) or os.path.basename(path) == "__init__.py"
+    except (SyntaxError, ValueError):
+        return False
 
 
 def file_list(zpath, version):
@@ -313,6 +339,37 @@ class Updater:
             return None
         return version
 
+    def _note_kept(self, folder, version):
+        """Keep what the version now in app.previous holds (each file's checksum), so going back to it can tell whether it's
+        still whole (807)."""
+        if not self.data_dir:
+            return
+        try:
+            safefile.write_json(os.path.join(self.data_dir, KEPT_LIST), {"version": str(version), "files": _sums(folder)})
+        except OSError as e:
+            log.info("Couldn't note what version %s holds: %s", version, e)
+
+    def kept_whole(self, version):
+        """Whether app.previous still holds what it held when it was kept. One kept before 8.68 has no list: its program
+        files are read instead, and each has to make sense to the end."""
+        prev = os.path.join(os.path.dirname(self.app_dir), "app.previous")
+        try:
+            with open(os.path.join(self.data_dir, KEPT_LIST), encoding="utf-8") as f:
+                kept = json.load(f)
+        except (OSError, ValueError, TypeError):
+            kept = {}
+        try:
+            if isinstance(kept, dict) and kept.get("version") == version and isinstance(kept.get("files"), dict):
+                now = _sums(prev)
+                bad = [rel for rel, s in kept["files"].items() if now.get(rel) != s]
+            else:
+                bad = [rel for rel in _files(prev) if rel.endswith(".py") and not _reads(os.path.join(prev, rel))]
+        except OSError as e:
+            bad = [str(e)]
+        if bad:
+            log.warning("The version kept before this one (%s) isn't whole: %s", version, ", ".join(bad[:5]))
+        return not bad
+
     def go_back(self):
         """Swap this version and the one before it (app and app.previous), so the one before starts next and this one is kept
         in its place. (ok, message). The mark an update leaves is left too: the launcher then starts the other version by
@@ -325,6 +382,9 @@ class Updater:
             version = self.previous()
             if not version:
                 return False, "There's no earlier version here to go back to."
+            if not self.kept_whole(version):
+                return False, (f"The copy of version {version} kept here is damaged, so nothing was changed. "
+                               "You can download that version from the tracker's GitHub page instead.")
             root = os.path.dirname(self.app_dir)
             new, prev = os.path.join(root, "app.new"), os.path.join(root, "app.previous")
             shutil.rmtree(new, ignore_errors=True)
@@ -352,6 +412,7 @@ class Updater:
                         shutil.copy2(here, there)
                 except OSError as e:
                     log.info("Couldn't bring %s along: %s", keep, e)
+            self._note_kept(prev, self.version)
             self.state.update(installed=version, available=False)
             log.info("Changed from version %s to %s, kept from before.", self.version, version)
             return True, f"Changed to version {version}."
@@ -641,6 +702,7 @@ class Updater:
                         pass
                 raise
             swapped = True
+            self._note_kept(prev, self.version)
             # 3. The launcher last: once the app folder is new, the new launcher matches it.
             if isinstance(launcher, (bytes, bytearray)):
                 self._put_launcher(launcher)

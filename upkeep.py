@@ -22,6 +22,7 @@ import safefile
 log = logging.getLogger("tracker")
 
 KEEP_DAYS = 30
+MOST_BETWEEN = 14        # days counted between two clear-outs at most: a PC clock set wrong for a while doesn't make things old (822)
 STATS_DAYS = 60          # statistics rows newer than this are left whole (a join of moved saves can be undone for 14 days)
 LEDGER = "upkeep.json"
 CLEARING = "_clearing"   # what's on its way to the Recycle Bin, moved here first so it goes as one folder
@@ -194,6 +195,18 @@ def clear(data_dir, rels, recycle=_bin, pics=None):
     return len(moved) - back, failed + back
 
 
+def back_in_studio(studio, name):
+    """(823) Something deleted in Studio was put back (its name in the "removed" folder): deleted again, its month starts afresh."""
+    path = os.path.join(os.path.dirname(studio), LEDGER)
+    try:
+        with open(path, encoding="utf-8") as f:
+            kept = json.load(f)
+        if kept["seen"].pop("studio/removed/" + name, None) is not None:
+            safefile.write_json(path, kept)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass   # (nothing noted yet, or it can't be read: the next clear-out starts its own)
+
+
 def _put_back(folder, data_dir):
     """What the Recycle Bin wouldn't take goes back where it was, so Undo and Put it back still find it. Something new in its
     place stays, and the old one waits here for the next time."""
@@ -242,15 +255,18 @@ def weekly(store, data_dir, now=None, recycle=_bin):
     path = os.path.join(data_dir, LEDGER)
     try:
         with open(path, encoding="utf-8") as f:
-            seen = json.load(f)["seen"]
-        seen = {k: float(v) for k, v in seen.items()}
+            kept = json.load(f)
+        ran, seen = kept.get("ran"), {k: float(v) for k, v in kept["seen"].items()}
+        gap = now - ran if isinstance(ran, (int, float)) else 0
+        skew = min(gap, 0) + max(gap - MOST_BETWEEN * 86400, 0)
+        aged = {k: v + skew for k, v in seen.items()}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        seen = {}
+        seen, aged = {}, {}
     loose = loose_pictures(store, data_dir)
     kinds = {"deleted": removed(data_dir), "undone": undone(data_dir), "pictures": [f"pictures/{n[:2]}/{n}" for n in loose or []]}
     if loose is None:   # (not known this week: those seen before keep their dates)
         kinds["pictures"] = [k for k in seen if k.startswith("pictures/")]
-    first = {rel: min(seen.get(rel, now), now) for rels in kinds.values() for rel in rels}
+    first = {rel: min(aged.get(rel, now), now) for rels in kinds.values() for rel in rels}
     old_of, due = {}, []
     for kind, rels in kinds.items():
         old = [r for r in rels if now - first[r] >= KEEP_DAYS * 86400 and not (kind == "pictures" and loose is None)]
@@ -264,9 +280,9 @@ def weekly(store, data_dir, now=None, recycle=_bin):
         log.info("Cleared out to the Recycle Bin: %d things deleted in Studio, %d undone made items and %d pictures nothing uses (%d moved, %d left)",
                  out["deleted"], out["undone"], out["pictures"], moved, failed)
         first = {r: t for r, t in first.items() if os.path.exists(os.path.join(data_dir, *r.split("/")))}
-    if first != seen:
+    if first or seen:
         try:
-            safefile.write_json(path, {"seen": first})
+            safefile.write_json(path, {"seen": first, "ran": now})
         except OSError as e:
             log.warning("Couldn't note what's waiting to be cleared: %s", e)
     return out

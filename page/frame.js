@@ -178,7 +178,7 @@ async function downloadFile(url, what) {
     const a = Object.assign(document.createElement("a"), {href: URL.createObjectURL(blob), download: name});
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    toast("Saved to your Downloads folder");
+    toast("Saved to Windows' Downloads folder");
   } catch (e) { toast(couldnt(what, e), true); }
 }
 document.addEventListener("click", e => {

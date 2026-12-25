@@ -147,7 +147,7 @@ const HELP = [
       <p><b>Chemistry in your game</b> is the game's own chemistry figure from your save, the lightning bolts in its Relationships panel (<b>✗ Negative chemistry</b> is the crossed-out bolt). For everyone else, the ✓ and ✗ lines show the game's attraction rules: zodiac signs, aspirations and personalities. The game also counts outfits, make-up and scent, which aren't in the save, so treat them as a guide.</p>`},
     {id: "storybook", t: "How do I make a story book of a family?", b: `
       <p>Open the household's page and press <b>Story book</b>. It makes the family's story as a PDF to print: a page for each Sim with portraits, family, milestones and memories, their Studio pictures and the album.</p>
-      <p>It's made on your PC and saved to your Downloads folder; nothing leaves the PC.</p>`}]},
+      <p>It's made on your PC and saved to Windows' Downloads folder; nothing leaves the PC.</p>`}]},
 
   {id: "hgStudio", name: "Studio", pages: [
     {id: "faces", t: "How do I see a Sim in 3D?", b: `

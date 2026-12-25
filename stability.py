@@ -593,7 +593,7 @@ def graphics_findings(edition, gfx, laa, fix):
                              f"Version {fix['extender_version']} is installed. The fix for pink flashing came in 0.8.0.",
                              "Update TS2 Extender: Live can do it for you.", ("extender",)))
         elif fix.get("extender_unknown"):
-            rows.append(_row("pink_fix", "note", "possible", "TS2 Extender is installed, version not known",
+            rows.append(_row("pink_fix", "note", "possible", "TS2 Extender is installed, version unknown",
                              "Versions from 0.8.0 fix pink flashing on 64-bit Windows. The tracker can't tell which "
                              "version this is.", "Check for the latest version in Live.", ("extender",)))
         else:

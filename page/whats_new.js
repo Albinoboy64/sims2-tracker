@@ -15,7 +15,7 @@ const WHATS_NEW = [
     []],
   ["8.65", ["A made item's name in Make for the game keeps its apostrophe, and é, ç and the like become their plain letter: \"Nan's café\" is \"Nan's cafe\".",
             "After joining two game folders, the tracker says when the old folder's running challenge is listed as ended.",
-            "Settings, Game folders: They're the same saves after all asks first, and says what's kept from each folder.",
+            "In Settings, under Game folders, \"They're the same saves after all\" now asks first, and says what's kept from each folder.",
             "Downloads check: a file Windows couldn't read no longer has Set aside, as it may be a good file.",
             "Photo Sims: hair made with Hair in the photo's colour is now worn by the Sim here, as the message always said.",
             "Photo Sims: putting one in the game says what's left out: a made hairstyle, glasses and jewellery, or blush.",

@@ -628,7 +628,7 @@ function f3dHtml(A, B) {
         + `</div><div class="f3d-bar f3d-group" role="group" aria-labelledby="f3dGView"><span class="f3d-glabel" id="f3dGView">View</span>`
         + f3dExprSel(st)
         + `<button class="btn small" id="f3dBig" type="button" data-f3d-big="k3" title="One face big: whole body, poses and animations">Bigger view</button>`
-        + `<button class="btn small" id="f3dSave" type="button" title="Save these faces as one picture in your Downloads folder">Save picture</button>`
+        + `<button class="btn small" id="f3dSave" type="button" title="Save these faces as one picture in Windows' Downloads folder">Save picture</button>`
         + `<button class="btn small f3d-more-btn" id="f3dMoreBtn" type="button" aria-expanded="${more}" aria-controls="f3dMoreBox">More <span aria-hidden="true">▾</span></button></div>`
         // the rarer controls, under More (whether it's open is remembered)
         + `<div class="f3d-more" id="f3dMoreBox"${more ? "" : " hidden"}>`

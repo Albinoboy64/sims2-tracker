@@ -982,7 +982,7 @@ function renderLegacyFamily() {
       const h = heirs[i], can = !h && i > 0 ? g.filter(m => !m.dead && !m.gone) : [];
       return `<section class="heir-gen"><h3 class="sec">${i === 0 ? "Founder" : `Generation ${i + 1}`}${i > 0 && !h && can.length ? ` <span class="count">pick an heir</span>` : ""}</h3><div class="members">`
         + g.map(m => who(m, i === 0 ? "" : m === h ? `<button class="btn small" data-heir="${m.guid}" aria-pressed="true" title="No longer the heir">Heir ✓</button>`
-          : can.includes(m) ? `<button class="btn small" data-heir="${m.guid}" aria-pressed="false">Make heir</button>` : "")).join("") + `</div></section>`;
+          : can.includes(m) ? `<button class="btn small" data-heir="${m.guid}" aria-pressed="false">Mark as heir</button>` : "")).join("") + `</div></section>`;
     }).join("")
     + (gens.length < 2 ? `<p class="hint">Heirs are chosen from the founder's children, grandchildren and so on, once they're born.</p>` : "");
 }
@@ -1075,7 +1075,7 @@ async function treePng() {
     a.download = ($("#treeTitle").textContent.replace(/[^\p{L}\p{N} '-]/gu, "").trim() || "Family tree") + ".png";
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    toast("Saved to your Downloads folder");
+    toast("Saved to Windows' Downloads folder");
   }, "image/png");
 }
 $("#treePng").onclick = treePng;

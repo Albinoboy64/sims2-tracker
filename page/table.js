@@ -168,29 +168,29 @@ const skillPts = v => Math.floor((v || 0) + 1e-6);
 /* The "School, work & love" columns (each only when a Sim in this neighbourhood has one). */
 const MORE_COLS = [["x_grade", "Grade", "", "School grade, from your save (children and teens)."],
   ["x_major", "College major", "", "Major at college, from your save (Young Adults at college)."],
-  ["x_perf", "Job performance", "", "Job performance, from your save: how close they are to a promotion or demotion."],
-  ["x_attract", "Attracted to", "", "Who this Sim is attracted to, from the game's attraction scores in your save."],
-  ["x_topics", "Favourite topics", "", "Their strongest interests (7 or more out of 10): what they like to talk about."]];
+  ["x_perf", "Job performance", "", "How close they are to a promotion or demotion, from your save."],
+  ["x_attract", "Attracted to", "", "Who they're attracted to, from the scores in your save."],
+  ["x_topics", "Favourite topics", "", "Interests of 7 or more out of 10, their strongest first."]];
 const HOBBY_NAMES = ["Cuisine", "Arts & Crafts", "Film & Literature", "Sports", "Games", "Nature", "Tinkering", "Fitness", "Science", "Music & Dance"];
 const TALENT_COLS = [["x_badges", "Badges", "", "Talent badges, from your save."],
   ["x_turnons", "Turn-ons", "", "Turn-ons, from your save (Nightlife)."], ["x_turnoff", "Turn-off", "", "Turn-off, from your save (Nightlife)."]];
 /* Hidden skills: [key, column, panel label, tip]. See sims2data.py for where each comes from. */
-const HIDDEN = [["fitness", "Fitness", "Fitness", "The body-shape meter on the game's Personality panel: 100 is as fit as can be (checked in game)."],
+const HIDDEN = [["fitness", "Fitness", "Fitness", "The game's body-shape meter: 100 is as fit as can be."],
   ["dance", "Dance", "Dance skill", "How good they are at dancing, 0–10. Hidden in the game."],
   ["influence", "Influence", "Influence", "University influence points, from your save. Not checked in the game."],
-  ["reputation", "Reputation", "Reputation", "Apartment Life reputation, −100 to 100, from your save. Not checked in the game."],
-  ["painting", "Painting", "Painting practice", "Hidden painting practice: the more, the more their paintings sell for. Not yet compared with the game."],
-  ["writing", "Writing", "Writing practice", "Hidden writing practice from finished novels. Not yet compared with the game."],
-  ["meditation", "Meditation", "Meditation", "Hidden meditation practice; enough of it lets a Sim teleport. Not yet compared with the game."],
-  ["study", "Homework", "Homework practice", "Hidden homework practice. Not yet compared with the game."],
-  ["pool", "Pool", "Pool skill", "Hidden pool (billiards) skill. Not yet compared with the game."],
-  ["abductions", "Abducted", "Alien abductions", "How many times aliens have abducted them. Not yet compared with the game."],
-  ["grilled_cheese", "Grilled cheese", "Grilled cheese eaten", "How much grilled cheese they've eaten (Free Time's Grilled Cheese aspiration). Not yet compared with the game."],
-  ["tai_chi", "Tai Chi", "Tai Chi", "Tai Chi (Bon Voyage). Not yet compared with the game."],
-  ["breakdance", "Breakdance", "Breakdancing", "Breakdancing (Apartment Life). Not yet compared with the game."],
-  ["fire_dance", "Fire dance", "Fire dance", "Fire dancing (Bon Voyage). Not yet compared with the game."],
-  ["witch", "Witch magic", "Witch magic", "Good or evil magic, from your save. Not yet compared with the game."],
-  ["learned", "Has learned", "Has learned", "Things they've learned, from their memories: walking, talking, teleporting and so on."]];
+  ["reputation", "Reputation", "Reputation", "Apartment Life reputation, −100 to 100. Not checked in the game."],
+  ["painting", "Painting", "Painting practice", "Hidden practice: more makes paintings sell higher. Not checked in the game."],
+  ["writing", "Writing", "Writing practice", "Hidden practice from finished novels. Not checked in the game."],
+  ["meditation", "Meditation", "Meditation", "Hidden: enough lets a Sim teleport. Not checked in the game."],
+  ["study", "Homework", "Homework practice", "Hidden homework practice. Not checked in the game."],
+  ["pool", "Pool", "Pool skill", "Hidden pool (billiards) skill. Not checked in the game."],
+  ["abductions", "Abducted", "Alien abductions", "Times aliens have abducted them. Not checked in the game."],
+  ["grilled_cheese", "Grilled cheese", "Grilled cheese eaten", "Grilled cheese sandwiches they've eaten (FreeTime). Not checked in the game."],
+  ["tai_chi", "Tai Chi", "Tai Chi", "Tai Chi (Bon Voyage). Not checked in the game."],
+  ["breakdance", "Breakdance", "Breakdancing", "Breakdancing (Apartment Life). Not checked in the game."],
+  ["fire_dance", "Fire dance", "Fire dance", "Fire dancing (Bon Voyage). Not checked in the game."],
+  ["witch", "Witch magic", "Witch magic", "Good or evil magic, from your save. Not checked in the game."],
+  ["learned", "Has learned", "Has learned", "From their memories: walking, talking, teleporting and so on."]];
 const HIDDEN_COLS = HIDDEN.map(([k, col, , tip]) => ["hs_" + k, col, k === "learned" ? "" : "sk", tip]);
 function hiddenValue(s, k) {
   if (k === "fitness") return s.fitness ?? "";

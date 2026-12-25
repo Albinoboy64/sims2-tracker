@@ -64,7 +64,44 @@ class Weekly(TempCase):
             for folder, _, files in os.walk(p):
                 self.gone += [os.path.relpath(os.path.join(folder, f), p).replace("\\", "/") for f in files]
             shutil.rmtree(p)
-        return upkeep.weekly(self.store, self.data, now, recycle)
+        return self.weeks(now, recycle)
+
+    def weeks(self, now, *recycle):
+        """The clear-out as it runs over time: every ten days from the last one, then at `now`."""
+        at = getattr(self, "last", now)
+        while now - at > 10 * DAY:
+            at += 10 * DAY
+            upkeep.weekly(self.store, self.data, at, *recycle)
+        self.last = now
+        return upkeep.weekly(self.store, self.data, now, *recycle)
+
+    def test_a_wrong_clock_doesnt_make_things_old(self):
+        """822: a PC clock a year ahead for a day, or set back again, isn't a month gone by."""
+        rel = "studio/removed/lot_0123456789abcdef.json"
+        write(os.path.join(self.data, *rel.split("/")))
+        now = time.time()
+        for day in (0, 365, 366, 1, 8, 15):
+            upkeep.weekly(self.store, self.data, now + day * DAY, lambda p: self.gone.append(p) or shutil.rmtree(p))
+            self.assertEqual(self.gone, [], day)
+        self.run_it(now + 15 * DAY)
+        self.run_it(now + 31 * DAY)
+        self.assertEqual(len(self.gone), 1, "a month in all")
+
+    def test_deleted_put_back_and_deleted_again_starts_afresh(self):
+        """823"""
+        from studio.studio_server import Scenes
+        sid = "0123456789abcdef"
+        write(os.path.join(self.data, "studio", "removed", sid + ".json"))
+        now = time.time()
+        self.run_it(now)
+        self.run_it(now + 25 * DAY)
+        sc = Scenes(self.data)
+        sc.restore(sid)
+        sc.delete(sid)
+        self.run_it(now + 32 * DAY)
+        self.assertEqual(self.gone, [])
+        self.run_it(now + 63 * DAY)
+        self.assertEqual(self.gone, [f"studio/removed/{sid}.json"])
 
     def test_deleted_and_undone_things_go_after_a_month(self):
         old = ["studio/removed/0123456789abcdef.json", "studio/removed/lot_0123456789abcdef.json", "studio/removed/draft_0123456789abcdef.json",
@@ -135,8 +172,8 @@ class Weekly(TempCase):
         self.assertEqual(upkeep.clear(self.data, upkeep.removed(self.data) + upkeep.undone(self.data), refuse), (0, 3))
         self.assertTrue(all_there())
         now = time.time()
-        upkeep.weekly(self.store, self.data, now, refuse)
-        self.assertEqual(upkeep.weekly(self.store, self.data, now + 31 * DAY, refuse), {"deleted": 0, "undone": 0, "pictures": 0})
+        self.weeks(now, refuse)
+        self.assertEqual(self.weeks(now + 31 * DAY, refuse), {"deleted": 0, "undone": 0, "pictures": 0})
         self.assertTrue(all_there())
         self.assertEqual(self.run_it(now + 32 * DAY), {"deleted": 2, "undone": 1, "pictures": 0}, "tried again the next week")
         self.assertEqual(sorted(self.gone), sorted(rels))
@@ -151,7 +188,8 @@ class Weekly(TempCase):
         upkeep.weekly(self.store, self.data, now)
         for room in (0, 1):
             hoodversions.bin_room = lambda p, room=room: room
-            self.assertEqual(upkeep.weekly(self.store, self.data, now + 40 * DAY), {"deleted": 0, "undone": 0, "pictures": 0})
+            self.last = now
+            self.assertEqual(self.weeks(now + 40 * DAY), {"deleted": 0, "undone": 0, "pictures": 0})
             self.assertEqual(upkeep.clear(self.data, upkeep.removed(self.data)), (0, 1))
             self.assertTrue(os.path.isfile(lot), room)
         self.assertEqual(upkeep.clear(self.data, upkeep.removed(self.data), upkeep.delete), (1, 0), "the Clear button, once they've been told")
@@ -313,6 +351,25 @@ class GoBack(unittest.TestCase):
         self.assertTrue(again.go_back()[0])
         self.assertEqual(self.now(), "8.63")
 
+    def test_a_damaged_one_isnt_gone_back_to(self):
+        """807: a kept copy with a file missing or cut short was put in place without a look."""
+        part = os.path.join(self.root, "app.previous", "hoods.py")
+        write(part, b"def f(:\n")   # (kept by a version before 8.68: no list, so its program files have to read)
+        with self.assertLogs("tracker", "WARNING"):
+            ok, why = self.up.go_back()
+        self.assertEqual((ok, self.now()), (False, "8.63"))
+        self.assertIn("damaged, so nothing was changed", why)
+        write(part, b"x = 1\n")
+        self.assertTrue(self.up.go_back()[0])
+        again = updater.Updater("8.62", os.path.join(self.root, "app"), True, self.data)
+        page = os.path.join(self.root, "app.previous", "index.html")
+        write(page, b"<ht")   # (now there's a list of what 8.63 held)
+        with self.assertLogs("tracker", "WARNING"):
+            self.assertFalse(again.go_back()[0])
+        write(page, b"<html>")
+        write(os.path.join(self.root, "app.previous", "careers.json"), b"{}")   # (made on this PC: not looked at)
+        self.assertTrue(again.go_back()[0])
+
     def test_only_one_that_can_be_used_is_offered(self):
         self.version("app.previous", "8.62", schema=1)
         self.assertIsNone(self.up.previous(), "it can't read the data as it's kept now")
@@ -384,6 +441,20 @@ class StopLooking(TempCase):
         self.assertEqual((len(got), told[0], told[-1]), (5, (1, 0), (6, 4)))
         with self.assertRaises(oldcopies.Stopped):
             oldcopies.find_copies(os.path.join(self.tmp, "old"), "N001", stop=lambda: len(told) > 0)
+
+    def test_stop_while_comparing(self):
+        """826: Stop was ignored in the last part, while the copies are compared."""
+        self.store.ingest({"id": self.home, "stamp": time.time(), "name": "Test", "families": [], "sims": [], "rels": []})
+        was, calls = self.store.history(self.home), []
+
+        def going():
+            calls.append(1)
+            if len(calls) == 2:
+                raise oldcopies.Stopped
+        snap = {"name": "Test", "families": [], "sims": [], "rels": []}
+        with self.assertRaises(oldcopies.Stopped):
+            self.store.add_copies(self.home, [(100, "a", snap), (200, "b", snap)], snap, None, going)
+        self.assertEqual((self.store.history(self.home), self.store.hood_prefs(self.home).get("old_copies")), (was, None))
 
     def test_stop_from_the_page_changes_nothing(self):
         import http.client

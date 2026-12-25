@@ -1191,15 +1191,18 @@ class Manager:
         v = self.store.version(vid)
         if not v or v["state"] != "stored":
             raise ValueError("That version isn't there any more.")
-        self._step(f"Moving “{v['name']}” to the Recycle Bin…")
-        recycle(self.shelf(vid))
+        import upkeep
+        self._step(f"Deleting “{v['name']}”…")
         backups = savebackup.folder_for(self.data_dir, shelf_key(vid))
         had = os.path.isdir(backups)
+        gone = any(upkeep.size_of(p) > bin_room(p) for p in [self.shelf(vid)] + [backups] * had)   # (920: Windows asks, and deletes for good)
+        recycle(self.shelf(vid))
         if had:
             recycle(backups)
         self.store.delete_hood_data(shelf_key(vid))
         self.store.remove_version(vid)
-        return f"Moved “{v['name']}”{' and its backups' if had else ''} to the Recycle Bin."
+        both = f"“{v['name']}”{' and its backups' if had else ''}"
+        return f"Deleted {both} for good." if gone else f"Moved {both} to the Recycle Bin."
 
     def _backup_file(self, key, name):
         if name not in {b["name"] for b in savebackup.list_backups(self.data_dir, key)}:

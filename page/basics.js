@@ -92,7 +92,7 @@ const memoFor = name => {
 };
 /* (8.35) The tracker's short refusals in words for the player; the tracker's own words stay in e.raw. */
 const BARE = {"not found": "it isn't there any more", "no such Sim": "that Sim isn't in this neighbourhood any more", "no picture": "there's no picture of it",
-  "forbidden": "this window is out of date. Close it and open the tracker again", "unavailable": "the tracker is still starting",
+  "forbidden": "the tracker didn't take that from this window. Close it and open the tracker again", "unavailable": "the tracker is still starting",
   "unknown action": "the tracker didn't recognise that request"};   // (122)
 const apiWords = (status, msg) => BARE[msg] ? BARE[msg] : status === 404 && msg === "no such neighbourhood" ? "this neighbourhood isn't in the tracker any more"
   : status === 413 ? "it's too big to send"

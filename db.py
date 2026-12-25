@@ -534,13 +534,14 @@ class Store:
         with self.lock, self.conn:
             self.conn.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (key, json.dumps(value)))
 
-    def backup(self, folder, keep="auto"):
+    def backup(self, folder, keep="auto", again=False):
         """Daily copy of tracker.db (safe while running, via SQLite's backup API). `keep`: "auto" (the last 3
-        days and one a week for the month before: see keep_copies) or a number of days."""
+        days and one a week for the month before: see keep_copies) or a number of days. again: today's is made
+        afresh if there's one already (807: before going back a version)."""
         os.makedirs(folder, exist_ok=True)
         name = time.strftime("tracker-%Y-%m-%d.db")
         dest = os.path.join(folder, name)
-        if os.path.exists(dest):
+        if os.path.exists(dest) and not again:
             return None
         tmp = dest + ".tracker-part"
         import logging
@@ -1212,19 +1213,27 @@ class Store:
             c.execute("DELETE FROM settings WHERE key=?", (f"hood:{hood}:copy_plays",))
         return len(copies)
 
-    def add_copies(self, hood, snaps, now, sources=None):
+    def add_copies(self, hood, snaps, now, sources=None, going=lambda: None):
         """Store old copies ([(date, label, data)], oldest first, all before the tracker started) as history:
         each copy compared with the one before, and the last with the neighbourhood as the tracker knows it now
         (`now`, dated just before the tracker started). Anything the tracker already logged itself isn't
         repeated. Replaces copies read before. `sources` ({date: {"kind", "path", "entry"}}) is kept with each,
-        so they can be read again with copies added later (H2). Returns how many changes were added."""
+        so they can be read again with copies added later (H2). Returns how many changes were added. going() is called
+        between copies, before anything is written: it raises to stop there (826)."""
         sources = sources or {}
         import hoodmap
         start = self.tracking_start(hood) or time.time()
         # the slow part (comparing every copy) before taking the lock, so the tracker isn't held up meanwhile
         chain = [(d, l, x) for d, l, x in snaps] + [(start - 1, "now", now)]
-        diffs = [(d1, diff_snapshots(a, b)) for (d0, _, a), (d1, _, b) in zip(chain, chain[1:])]
-        states = [(d, label, hoodmap.state_from_data(x)) for d, label, x in snaps if x.get("lots") is not None]
+        diffs, states = [], []
+        for (d0, _, a), (d1, _, b) in zip(chain, chain[1:]):
+            going()
+            diffs.append((d1, diff_snapshots(a, b)))
+        for d, label, x in snaps:
+            going()
+            if x.get("lots") is not None:
+                states.append((d, label, hoodmap.state_from_data(x)))
+        going()
         with self.lock, self.conn:
             c = self.conn
             # replaces copies read before (forget_copies), in the same transaction

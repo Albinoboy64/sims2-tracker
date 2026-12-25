@@ -2873,7 +2873,7 @@
       eq(box.querySelectorAll(".album-strip").length, 1, "the day isn't one strip");
       eq(box.querySelectorAll(".album-strip .pic[data-pic]").length, 15, "every picture is in the strip");
       ok(!box.querySelector(".feed-more") && !box.querySelector(".feed-pic"), "the pictures still take a row each, or fold");
-      ok(/15 pictures/.test(box.querySelector(".day").textContent), "the day's heading doesn't count them");
+      ok(/15 photos/.test(box.querySelector(".day").textContent), "the day's heading doesn't count them");
       ok([...box.querySelectorAll(".album-strip .pic")].every(b => b.tagName === "BUTTON" && b.title && b.querySelector("img").alt), "a picture isn't a button with a name");
     });
 

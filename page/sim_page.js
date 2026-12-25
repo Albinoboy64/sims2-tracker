@@ -265,7 +265,7 @@ function planSave(f) {
     a.download = `Next turn ${f.name}.png`.replace(/[^\p{L}\p{N} .'-]/gu, "");
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    toast("Saved to your Downloads folder");
+    toast("Saved to Windows' Downloads folder");
   });
 }
 function familyPromoHtml(f) {

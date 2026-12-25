@@ -61,7 +61,7 @@ function renderFacesPanel() {
             + (sims3 ? field("Clothes", `<span class="f3d-outfit">${f3dOutfitSel(st)}<button class="btn small" id="f3dDress" type="button" title="Other outfits of the same kind, then their own again">Other outfits</button>${st.oseed ? `<button class="btn small" id="f3dOwn" type="button" title="The outfit saved in the game">Their own</button>` : ""}</span>`)
               + field("Expression", f3dExprSel(st)) + field("Head", f3dPoseSel(st)) : "")
             + `<div class="faces-btns"><button class="btn small" type="button" id="f3dBig" data-f3d-big="p0" title="One face big: whole body, poses and animations">Bigger view</button>`
-            + `<button class="btn small" type="button" id="f3dSave" title="Save these faces as one picture in your Downloads folder">Save picture</button>`
+            + `<button class="btn small" type="button" id="f3dSave" title="Save these faces as one picture in Windows' Downloads folder">Save picture</button>`
             + `<button class="btn small f3d-more-btn" id="f3dMoreBtn" type="button" aria-expanded="${more}" aria-controls="f3dMoreBox">More <span aria-hidden="true">▾</span></button></div>`
             + `<div class="f3d-more" id="f3dMoreBox"${more ? "" : " hidden"}><div class="f3d-bar">`
             + (sims3 ? `<button class="btn small" id="f3dCas" type="button" aria-pressed="${store.get("f3dCas", false)}" title="Faces as Create-a-Sim's camera and lights show them">Create-a-Sim view</button>` : "")
@@ -238,7 +238,7 @@ function facesSave(out, who) {
     a.download = `${names.length > 2 ? names[0] + "'s household" : names.join(" and ")} faces.png`.replace(/[^\p{L}\p{N} .'-]/gu, "");
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    toast("Saved to your Downloads folder");
+    toast("Saved to Windows' Downloads folder");
   });
 }
 /* The bigger view's body poses (face3d.STANCES), in the order offered. */
@@ -453,7 +453,7 @@ function f3dSave(out, d, A, B) {
     a.download = `${title.replace(": ", ", ")}.png`.replace(/[^\p{L}\p{N} ,.'-]/gu, "");
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    toast("Saved to your Downloads folder");
+    toast("Saved to Windows' Downloads folder");
   });
 }
 /* A Sim's page: "Expecting twins" (from the pregnancy the game keeps in their inventory). */
@@ -1219,7 +1219,7 @@ function f3dBig(d, A, B, key) {
         + (faceErr ? `<p class="hint" role="alert">${esc(faceErr)}</p>` : "") + `</section>` : "")
       + (wholeErr ? `<p class="hint" role="alert" style="margin:0">${esc(wholeErr)}</p>` : "")
       + `<div class="f3d-big-end">` + (ref ? `<p class="hint" style="margin:0">Real sizes is on: every face is drawn to the same scale.</p>` : "")
-      + `<button type="button" class="btn small" id="f3dBigSave" title="Save this face as a picture in your Downloads folder">Save picture</button>`
+      + `<button type="button" class="btn small" id="f3dBigSave" title="Save this face as a picture in Windows' Downloads folder">Save picture</button>`
       + (window.Studio ? `<button type="button" class="btn small" id="f3dBigVideo" title="Put this view into one of your Studio videos">Add to my video</button>` : "") + `</div></div></div>`;
     const cv = $("#f3dBigCv");
     f3dBigView = stage ? f3dView(cv, stage, ref, () => $("#f3dBigWait")?.remove(), {whole, roomy: !!(animKey && stage.anim)}) : null;
@@ -1317,7 +1317,7 @@ function f3dBig(d, A, B, key) {
       a.download = `${it.title}.png`.replace(/[^\p{L}\p{N} .'-]/gu, "");
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-      toast("Saved to your Downloads folder");
+      toast("Saved to Windows' Downloads folder");
     });
     let drag = null;
     cv.onpointerdown = e => { stopSpin(); drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); };

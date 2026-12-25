@@ -2909,12 +2909,15 @@ class Handler(BaseHTTPRequestHandler):
             shutil.rmtree(work, ignore_errors=True)
             if not snaps:
                 return self._send(200, {"added": 0, "copies": 0, "message": f"Copies were found, but none of them is {name}." if other else "The copies found couldn't be read."})
-            if stop():
-                raise oldcopies.Stopped
+
+            def going():   # (826: Stop works while the copies are compared too)
+                if stop():
+                    raise oldcopies.Stopped
+            going()
             prog(95, "Comparing the copies")
             now = self.store.hood(hood) or {}
             now = {"sims": [s for s in now.get("sims", []) if not s.get("gone")], "families": now.get("families", []), "rels": now.get("rels")}
-            added = self.store.add_copies(hood, snaps, now, sources)
+            added = self.store.add_copies(hood, snaps, now, sources, going)
             return self._send(200, {"added": added, "copies": len(snaps), "other": other, "broken": broken,
                                     "from": snaps[0][0], "to": snaps[-1][0]})
         finally:
@@ -5354,11 +5357,13 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(404, {"error": "That backup isn't there any more."})
                 if vm.job.get("running") or self.watcher.backing_up == key:
                     return self._send(409, {"error": "Wait until the change that's running has finished, then try again."})
-                hoodversions.recycle(savebackup.backup_path(self.watcher.data_dir, key, backup))
+                path = savebackup.backup_path(self.watcher.data_dir, key, backup)
+                gone = bool(body.get("for_good")) and upkeep.size_of(path) > hoodversions.bin_room(path)   # (920: the player was told; the drive looked at again, as in 903)
+                (upkeep.delete if gone else hoodversions.recycle)(path)
                 last = self.watcher.backup_result.get(key)
                 if savebackup.is_kept(backup) and last and last.get("kept"):
                     last.pop("kept")   # the notice about the kept backup goes with it
-                return self._send(200, {"ok": True})
+                return self._send(200, {"ok": True, "gone": gone})
             elif action == "backup":
                 if not key.startswith("shelf~"):
                     return self._send(400, {"error": "bad request"})
@@ -5624,8 +5629,10 @@ class Handler(BaseHTTPRequestHandler):
                                                 "message": f"Wait for {busy} to finish, then "
                                                            + ("install the update." if action == "install" else "change versions.")})
                     try:
-                        if action == "back":
-                            ok, message = UPDATER.go_back()
+                        if action == "back":   # (807) the data as it is now is copied first: the other version may write it differently
+                            copied = self.store.backup(os.path.join(self.watcher.data_dir, "backups"), keep=self.store.setting("data_copies", "auto"), again=True)
+                            ok, message = UPDATER.go_back() if copied else (False, "Couldn't copy your data first, so nothing was changed. "
+                                                                            "Check there's free space on the drive, then try again.")
                             if ok:   # the version left isn't offered by a notice (Settings still has it)
                                 self.store.set_setting("update_left", VERSION)
                         else:

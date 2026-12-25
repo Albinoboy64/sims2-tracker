@@ -17,7 +17,7 @@ function showMoved(m) {
       + `Carry on with the notes, history and backups the tracker has for them?${ask.typed ? " Where you've given an answer in both, the new folder's is kept." : ""}</span>`
       + `<button class="btn small primary" type="button" data-moved="yes" data-old="${ask.old}" data-new="${ask.new}">Yes, they're the same</button>`
       + `<button class="btn small" type="button" data-moved="no" data-old="${ask.old}" data-new="${ask.new}">No, keep them apart</button>`
-    : `<span><b>Your saves have moved,</b> so the tracker now follows them in ${esc(done.to)}. Your notes, rotation, history and backups came with them.</span>`
+    : `<span><b>Your saves have moved,</b> so the tracker now follows them in ${esc(done.to)}. Your notes, rotation, history and backups came with them.${done.ended ? " " + movedEnded(done.ended) : ""}</span>`
       + `<button class="btn small" type="button" data-moved="undo" data-id="${done.id}">Undo</button>`
       + `<button class="btn small" type="button" data-moved="seen" data-id="${done.id}">OK</button>`);
   drawIcons(box); box.hidden = false;

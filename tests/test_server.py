@@ -4,10 +4,13 @@ import json
 import os
 import time
 import unittest
+import zipfile
+from unittest import mock
 
 from helpers import TempCase
 
 import hoodversions
+import server
 
 
 class ServerTests(TempCase):
@@ -392,6 +395,20 @@ class ServerTests(TempCase):
     def test_deleting_a_backup_that_isnt_there(self):
         code, _ = self.req("POST", "/api/versions", {"action": "delete_backup", "key": self.home, "backup": "nope.zip"})
         self.assertEqual(code, 404)
+
+    def test_a_backup_the_recycle_bin_wont_take(self):
+        """920: the page asks first, then it's deleted for good; the drive is looked at again (903)."""
+        import savebackup
+        folder = savebackup.folder_for(self.data, self.home)
+        os.makedirs(folder, exist_ok=True)
+        for room, gone in ((0, True), (10**12, False)):
+            name = "2026-12-01 10.00.00.zip"
+            with zipfile.ZipFile(os.path.join(folder, name), "w") as z:
+                z.writestr("a", "b")
+            with mock.patch.object(server.hoodversions, "bin_room", lambda p: room), mock.patch.object(server.hoodversions, "recycle", os.remove):
+                self.assertEqual(self.req("POST", "/api/versions", {"action": "delete_backup", "key": self.home, "backup": name, "for_good": True}),
+                                 (200, {"ok": True, "gone": gone}))
+            self.assertFalse(os.path.exists(os.path.join(folder, name)))
 
     def test_stored_only_neighborhoods_are_listed(self):
         vid = hoodversions.new_id()

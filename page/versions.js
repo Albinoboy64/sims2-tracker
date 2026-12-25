@@ -260,11 +260,14 @@ function verHowHtml(h) {
     <dt>Fresh Maxis start</dt><dd>A brand-new copy of ${nm}, as it came with the game. The version you're playing is stored as a version first.</dd>
     <dt>Nothing is lost</dt><dd>Making a backup or a version never changes or deletes anything. A version is only deleted if you choose Delete and type its name.</dd></dl></details>`;
 }
+/* Why this drive's Recycle Bin won't take so many bytes, or "" when it will: Windows deletes for good instead (802, 920). */
+const binWont = n => { const room = verData?.space?.bin_room ?? Infinity; return room === 0 ? "this drive has no Recycle Bin" : n > room ? "it's more than the Recycle Bin takes" : ""; };
 /* Where everything is kept on this PC, with buttons to look. */
 /* What's using space in the tracker's data folder (every part of it: stage 10), with tidy-ups that use the
    Recycle Bin, or say first that this drive has none (802). A row's last part, when it has one, is its clear button: [what, its words]. */
 function spaceHtml(sp) {
-  const noBin = sp.bin_room === 0, later = noBin ? "Stay until you clear them, as this drive has no Recycle Bin" : "Go to the Recycle Bin after 30 days";
+  const noBin = sp.bin_room === 0, later = n => noBin ? "Stay until you clear them, as this drive has no Recycle Bin"
+    : n > sp.bin_room ? "More than the Recycle Bin takes, so they stay until you clear them" : "Go to the Recycle Bin after 30 days";   // (920)
   const rows = [["", "Backups", sp.backups, [sp.kept && `${vSize(sp.kept)} kept because something went missing`, sp.safety && `${vSize(sp.safety)} made before a restore`].filter(Boolean).join(", ")],
     ["", "Versions", sp.versions, ""],
     ["", "Your notes and history", sp.db, sp.damaged ? `plus ${vSize(sp.damaged)} of damaged copies, kept for a look` : ""],
@@ -272,8 +275,8 @@ function spaceHtml(sp) {
     ["", "Photos and portraits", sp.pictures, noBin ? "" : "Any that nothing uses go to the Recycle Bin after 30 days"],
     ["", "Studio's scenes, videos and lots", sp.studio, "Clear videos and pictures in Studio, under Keys and help"],
     ["", "Studio's models", sp.models, "Fetched again if they're needed"],
-    ["", "Things you deleted in Studio", sp.removed, later, ["removed", "Clear"]],
-    ["", "Copies of made items you undid", sp.undone, later, ["undone", "Clear"]],
+    ["", "Things you deleted in Studio", sp.removed, later(sp.removed), ["removed", "Clear"]],
+    ["", "Copies of made items you undid", sp.undone, later(sp.undone), ["undone", "Clear"]],
     ["", "Custom content set aside", sp.aside, "Empty it in the Downloads check"],
     ["", "Custom content archive and backups", sp.archive, "Delete them in the Downloads check"],
     ["", "Game mods", sp.mods, "TS2 Extender's downloads, and what it replaced"],
@@ -347,7 +350,7 @@ function verBkList(h, v, live, locked) {
         + (canCheck ? `<button class="btn small" data-ver-check="${esc(b.name)}" title="See whether anything in this backup is missing now">Check</button>` : "")
         + `<details class="menu bk-more"><summary class="btn small" aria-label="More for the backup from ${esc(when(b.made))}" title="More">⋯</summary><div class="menu-panel">`
         + `<button type="button" class="menu-item" data-ver-act="frombk" data-key="${esc(v.key)}" data-backup="${esc(b.name)}"${r_jobRunning() ? " disabled" : ""}>New version from this…<small>${esc(v.name)} isn't changed</small></button>`
-        + `<button type="button" class="menu-item danger" data-ver-act="delbk" data-key="${esc(v.key)}" data-backup="${esc(b.name)}"${r_jobRunning() ? " disabled" : ""}>Delete this backup<small>It goes to the Recycle Bin</small></button></div></details></div></li>`).join("")}</ul>`
+        + `<button type="button" class="menu-item danger" data-ver-act="delbk" data-key="${esc(v.key)}" data-backup="${esc(b.name)}"${r_jobRunning() ? " disabled" : ""}>Delete this backup<small>${binWont(b.size) ? "Deleted for good" : "It goes to the Recycle Bin"}</small></button></div></details></div></li>`).join("")}</ul>`
       + (canCheck ? `<div id="bkCheck">${verChecked?.hood === current ? verChecked.html : ""}</div>` : "")
     : `<p class="hint" style="margin:4px 0 0">No backups of this version yet.${live ? " Back up now, or turn on automatic backups in the Automatic backups tab." : ""}</p>`;
 }
@@ -550,8 +553,9 @@ async function verAction(btn) {
     return;
   }
   if (act === "delete") {
+    const gone = binWont((v.size || 0) + v.backups.reduce((n, b) => n + b.size, 0));
     const ok = await ask({title: `Delete “${v.name}”?`, ok: "Delete", danger: true,
-      html: `<p class="warnbox">This deletes the version <b>${esc(v.name)}</b> of ${hoodName}${v.backups.length ? `, its ${v.backups.length} backup${v.backups.length === 1 ? "" : "s"},` : ""} and its notes and history in the tracker. The files go to the Recycle Bin.</p>
+      html: `<p class="warnbox">This deletes the version <b>${esc(v.name)}</b> of ${hoodName}${v.backups.length ? `, its ${v.backups.length} backup${v.backups.length === 1 ? "" : "s"},` : ""} and its notes and history in the tracker. The files ${gone ? `are deleted for good, as ${gone}` : "go to the Recycle Bin"}.</p>
              <p>To be sure, type the name of this neighbourhood version: <b>${esc(v.name)}</b></p>`,
       input: {label: "Name", value: "", placeholder: v.name}, mustType: v.name});
     if (ok) verRun({action: "delete", id: v.id, confirm: ok});
@@ -568,12 +572,12 @@ async function verAction(btn) {
     return;
   }
   if (act === "delbk") {
-    const only = v.backups.length === 1;
+    const only = v.backups.length === 1, gone = binWont(b.size);
     const ok = await ask({title: "Delete this backup?", ok: "Delete the backup", danger: true,
-      html: `<p>The backup of <b>${esc(v.name)}</b> from <b>${esc(when(b.made))}</b> goes to the Recycle Bin. Nothing in your game or in any version is changed.</p>`
+      html: `<p>The backup of <b>${esc(v.name)}</b> from <b>${esc(when(b.made))}</b> ${gone ? `is deleted for good, as ${gone}` : "goes to the Recycle Bin"}. Nothing in your game or in any version is changed.</p>`
         + (only ? `<p class="warnbox">⚠ It's the only backup of ${esc(v.name)}. Without it, there's nothing to go back to if something goes wrong.</p>` : "")});
     if (!ok) return;
-    try { await api("/api/versions", {action: "delete_backup", key, backup: b.name}); toast("Backup moved to the Recycle Bin"); renderVersionsPanel(); refreshHoodCounts(); }
+    try { const r = await api("/api/versions", {action: "delete_backup", key, backup: b.name, for_good: !!gone}); toast(r.gone ? "Backup deleted" : "Backup moved to the Recycle Bin"); renderVersionsPanel(); refreshHoodCounts(); }
     catch (e) { toast(couldnt("delete the backup", e), true); }
     return;
   }

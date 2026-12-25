@@ -12,7 +12,7 @@ window.messageChecks = async ({check, ok, eq, until, q, closeAll}) => {
       try { await api("/api/x"); } catch (e) { return say(e); } finally { window.fetch = was; }
     };
     eq(await from(404, {error: "not found"}), "Couldn't save it: it isn't there any more.");
-    eq(await from(403, {error: "forbidden"}), "Couldn't save it: this window is out of date. Close it and open the tracker again.");
+    eq(await from(403, {error: "forbidden"}), "Couldn't save it: the tracker didn't take that from this window. Close it and open the tracker again.");
     eq(await from(500, "oops"), "Couldn't save it: the tracker hit a problem. Try again.");
     eq(await from(400, {error: "Couldn't save it: the file is damaged.", final: true}), "Couldn't save it: the file is damaged.");
     eq(couldnt("save it", "it's locked", "Unlock it first."), "Couldn't save it: it's locked. Unlock it first.");
@@ -205,7 +205,7 @@ window.messageChecks = async ({check, ok, eq, until, q, closeAll}) => {
       eq(q("[data-upd=back]").textContent, "Go back to version 8.62…", "the button");
       const doing = updAction("back");
       await until(() => q("#ask").open, "the question");
-      ok(/closes and opens again as version 8\.62/.test(q("#ask").textContent), q("#ask").textContent);
+      ok(/closes and opens again as version 8\.62.*a copy of your data is made first.*Faults mended since version 8\.62 will be back/s.test(q("#ask").textContent), q("#ask").textContent);
       q("#askOk").click(); await doing;
       eq(sent.length, 1, "asked once");
       ok(/Wait for a backup/.test(q("#toast").textContent), "why it waits isn't said");

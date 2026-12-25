@@ -358,7 +358,7 @@ function describe(c) {
   if (c.field === "career" || c.field === "ltw") c = {...c, old: customName(c.old), new: customName(c.new)};
   switch (c.field) {
     case "past": case "memory": return pastText(c);
-    case "picture": return `${c.new ? esc(c.new) : "A photo"}<br><img class="feed-pic" src="/api/pic/${encodeURIComponent(current)}/${encodeURIComponent(c.old)}?thumb=1" alt="${esc(c.new || "A photo from the Album")}" loading="lazy" data-pic="${esc(c.old)}" role="button" tabindex="0">`;
+    case "picture": return `${esc(photoCaption(c) || "A photo")}<br><img class="feed-pic" src="/api/pic/${encodeURIComponent(current)}/${encodeURIComponent(c.old)}?thumb=1" alt="${esc(photoCaption(c) || "A photo from the Album")}" loading="lazy" data-pic="${esc(c.old)}" role="button" tabindex="0">`;
     case "new": return c.baby ? "New baby" : "Appeared in your save";
     case "gone": return c.new ? "Left the save (moved away, deleted or merged)" : "Came back to the save";
     case "dead": return c.new === "Yes" ? diedWords(simsByGuid().get(c.subject)) : "Came back to life";
@@ -452,9 +452,10 @@ function feedRow(c, withNames, sims, inSave) {
 }
 /* (Part 8, P8) An album day in one row: small pictures side by side, scrolled sideways when there are many, each
    opening the big picture (← and → go through the rest). Before, each picture took a whole row. */
+const photoCaption = c => /^0x[0-9a-f]+$/i.test(c.new || "") ? "" : c.new || "";   // (928) a caption the game keeps as a bare number isn't one
 function albumStrip(g) {
   return `<li class="album-row"><div class="album-strip" role="group" aria-label="${esc(g.head)}">` + g.rows.map(c => {
-    const who = subjectName(c.subject), cap = c.new || "A picture";
+    const who = subjectName(c.subject), cap = photoCaption(c) || "A photo";
     return `<button class="pic" type="button" data-pic="${esc(c.old)}" title="${esc(who ? `${who} · ${cap}` : cap)}"><img src="/api/pic/${encodeURIComponent(current)}/${encodeURIComponent(c.old)}?thumb=1" alt="${esc(who ? `${cap}, ${who}` : cap)}" loading="lazy"></button>`;
   }).join("") + `</div></li>`;
 }
@@ -467,7 +468,7 @@ function feedHtml(changes, withNames, limit = Infinity, older = false) {   // ol
     if (shown >= limit) { left += g.rows.length; continue; }
     const rows = withNames ? pairRows(g.rows, sims) : g.rows;
     const n = g.rows.length;
-    html += `<li class="day grp">${esc(g.head)}${n > 1 ? ` · ${n} ${g.unit}s` : ""}</li>`;
+    html += `<li class="day grp">${esc(g.head)}${n > 1 ? ` · ${n} ${g.unit === "picture" ? "photo" : g.unit}s` : ""}</li>`;   // (924) as the Album has it
     if (g.unit === "picture") { html += albumStrip(g); shown += n; continue; }
     const first = rows.slice(0, 12), more = rows.slice(12);
     html += first.map(c => feedRow(c, withNames, sims, g.save)).join("");
@@ -671,6 +672,8 @@ function railTips() {
     if (!b.dataset.tip) b.dataset.tip = b.title.replace(/\s*\([A-Z]\)$/, "");
     if (!["healthBtn", "rotBtn", "liveBtn"].includes(b.id)) railTip(b.id, b.dataset.tip);
   }
+  const key = {on: "  (/)", alt: "  (Alt+/)"}[store.get("keysOn", "on")] || "";   // (927) not offered where it's off
+  $("#q").placeholder = "Search Sims…" + key;
   updateBadges(); if (data) liveRail();
 }
 function updateBadges() {
@@ -873,7 +876,7 @@ function gmModsFolderHtml(gm) {
 function gmVersionHtml(n) {
   if (n.file_check === "latest") return `Installed: version <b>${esc(n.installed)}</b>, the latest release.`;
   if (n.file_check === "different") return `<b>Installed, but not the latest release.</b> ${n.installed ? `Its file says ${esc(n.installed)}, but it` : "It"} isn't the latest release's file.`;
-  if (!n.installed) return "Installed (the tracker can't tell which version).";
+  if (!n.installed) return "Installed (version unknown).";
   if (n.version_from === "tracker") return `Installed: version <b>${esc(n.installed)}</b> (installed by the tracker).`;
   return `Installed: its file says version <b>${esc(n.installed)}</b>. Check for the latest version to be sure it's that release.`;
 }

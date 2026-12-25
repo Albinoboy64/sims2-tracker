@@ -321,7 +321,7 @@ function renderModsNote() {
   }
   const text = n.kind === "install" ? "Your game doesn't have <b>TS2 Extender</b>: it fixes First-Born Syndrome, ageing that stops working in old saves, pink flashing and more, and lets Live show your Sims as you play."
     : n.kind === "switch" ? "You're using <b>Sims2RPC</b>. Its author now recommends <b>TS2 Extender</b>, which works without a launcher. Switch?"
-    : n.kind === "fixer" ? `The Legacy Collection Fixer put in its own, older <b>TS2 Extender</b>${(n.loaders || []).length > 1 ? " and a second loader, so it may load twice" : ""}. Put it right?`
+    : n.kind === "fixer" ? `The Legacy Collection Fixer put in its own, older <b>TS2 Extender</b>${(n.loaders || []).length > 1 ? " and a second loader, so it may load twice" : ""}. Fix it?`
     : `Update <b>TS2 Extender</b> (${esc(n.installed)} → ${esc(n.latest)})?`;
   el.innerHTML = `<div class="mods-note" role="status">${ic("puzzle_piece")}<span class="mn-text">${text}</span><span class="mn-btns">
     <button class="btn small" type="button" data-gm="what">What it fixes</button>
@@ -641,7 +641,8 @@ const updOlder = () => { const [a, b] = [UPD.previous, UPD.version].map(v => Str
 async function updBack() {
   const to = UPD.previous, older = updOlder(), title = `${older ? "Go back" : "Change"} to version ${to}?`;
   if (!await ask({title, ok: `${older ? "Go back" : "Change"} to ${to}`,
-    html: `<p>The tracker closes and opens again as version ${esc(to)}. Your notes, history and backups stay as they are.</p>`
+    html: `<p>The tracker closes and opens again as version ${esc(to)}. Your notes, history and backups stay as they are, and a copy of your data is made first.</p>`
+      + (older ? `<p>Faults mended since version ${esc(to)} will be back, and things made in Studio with a newer version may not open in it.</p>` : "")
       + `<p class="hint">Version ${esc(UPD.version)} is kept here, so you can change back in the same place${older ? ". You won't be reminded about it again until a newer one is out" : ""}.</p>`})) return;
   let r;
   try { r = await api("/api/update", {action: "back"}); } catch (e) { return toast(couldnt("change versions", e), true); }

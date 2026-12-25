@@ -1496,7 +1496,7 @@ details.fold[open] > summary { margin-bottom: 8px; }
 #grid .note-btn { max-width: 40ch; }
 @media (max-width: 1500px) { #grid.tight .note-btn { max-width: 14ch; } #grid.tight .note-btn:has(+ .note-btn) .note-snip { display: none; } }   /* (444) a Sim's note as its mark alone, so the household's mark beside it stays in sight */
 @media (max-width: 1500px) { #grid.tighter .note-snip { display: none; } #grid.tighter td, #grid.tighter thead th { padding-inline: 3px; } }   /* (614) */
-@media (max-width: 1500px) and (hover: hover) { #grid.tighter .th-in { position: relative; } #grid.tighter .th-more { position: absolute; right: 0; background: var(--panel); }
+@media (max-width: 1500px) and (hover: hover) { #grid.tighter .th-in { position: relative; } #grid.tighter .th-more { position: absolute; right: 7px; top: calc(100% - 3px); z-index: 1; background: var(--panel); border: 1px solid var(--line); }   /* (827: under the heading, not over its last letters) */
   #grid.tighter th:not(:hover, :focus-within) .th-more:not([aria-expanded="true"]) { opacity: 0; pointer-events: none; } }   /* a heading's ⋯ comes over its end when pointed at, instead of keeping room */
 #grid .face { width: calc(var(--row) - 10px); height: calc(var(--row) - 10px); }
 :root[data-density="32"] #grid .face { border-width: 1px; }

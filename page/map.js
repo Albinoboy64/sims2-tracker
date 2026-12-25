@@ -546,7 +546,7 @@ async function mapPngMake(g, base) {
   a.download = `${(MAP.areas.find(x => x.key === MAP.area)?.name || data.name).replace(/[^\p{L}\p{N} '-]/gu, "").trim() || "Neighbourhood"} map.png`;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-  toast("Saved to your Downloads folder");
+  toast("Saved to Windows' Downloads folder");
 }
 $("#mapPng").onclick = mapPng;
 document.addEventListener("click", e => { const b = e.target.closest("[data-map-lot]"); if (b) openMap(+b.dataset.mapLot); });
@@ -604,7 +604,7 @@ function storySave(st) {
     a.download = `${fullName(s)} story.png`.replace(/[^\p{L}\p{N} .'-]/gu, "");
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    toast("Saved to your Downloads folder");
+    toast("Saved to Windows' Downloads folder");
   });
 }
 
@@ -618,9 +618,9 @@ function storyBookAsk(f) {
   const pics = (data.pictures || []).filter(p => p.family === f.id).length;
   const tick = (id, label, on = true, off = false) => `<label class="pref-check"><input type="checkbox" id="${id}"${on && !off ? " checked" : ""}${off ? " disabled" : ""}> ${label}</label>`;
   d.innerHTML = `<form method="dialog"><button class="x" type="submit" aria-label="Close" title="Close (Esc)" style="float:right">×</button><h2 id="askTitle">The ${esc(f.name)} family's story book</h2><div class="ask-body">`
-    + `<p style="margin-top:0">A book to print or keep: a page for each of their Sims with what the Timeline saw, then their pictures. It's made on this PC and saved to your Downloads folder as a PDF.</p>`
+    + `<p style="margin-top:0">A book to print or keep: a page for each of their Sims with what the Timeline saw, then their pictures. It's made on this PC and saved to Windows' Downloads folder as a PDF.</p>`
     + tick("sbFaces", "Portraits at each life stage") + tick("sbMem", "Memories")
-    + tick("sbAlbum", pics ? `The album (${pics} picture${pics === 1 ? "" : "s"})` : "The album (no pictures yet)", true, !pics)
+    + tick("sbAlbum", pics ? `The album (${pics} photo${pics === 1 ? "" : "s"})` : "The album (no photos yet)", true, !pics)
     + (window.Studio ? tick("sbStudio", "Pictures kept from Studio") : "")
     + `<p class="hint" id="sbSay" role="status"></p></div><div class="ask-btns"><button class="btn" type="submit">Cancel</button>`
     + `<button class="btn primary" type="button" id="sbMake">Make the PDF</button></div></form>`;
@@ -646,7 +646,7 @@ function storyBookAsk(f) {
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 10000);
       d.close();
-      toast(`Saved to your Downloads folder${left ? `. ${left} picture${left === 1 ? " wasn't" : "s weren't"} there any more, so ${left === 1 ? "it's" : "they're"} left out` : ""}`);
+      toast(`Saved to Windows' Downloads folder${left ? `. ${left} picture${left === 1 ? " wasn't" : "s weren't"} there any more, so ${left === 1 ? "it's" : "they're"} left out` : ""}`);
     } catch (e) {
       if (stopped) return;
       $("#sbSay").textContent = couldnt("make the book", e);
