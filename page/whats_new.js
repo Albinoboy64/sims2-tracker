@@ -2,6 +2,22 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.65", ["A made item's name in Make for the game keeps its apostrophe, and é, ç and the like become their plain letter: \"Nan's café\" is \"Nan's cafe\".",
+            "After joining two game folders, the tracker says when the old folder's running challenge is listed as ended.",
+            "Settings, Game folders: They're the same saves after all asks first, and says what's kept from each folder.",
+            "Downloads check: a file Windows couldn't read no longer has Set aside, as it may be a good file.",
+            "Photo Sims: hair made with Hair in the photo's colour is now worn by the Sim here, as the message always said.",
+            "Photo Sims: putting one in the game says what's left out: a made hairstyle, glasses and jewellery, or blush.",
+            "Photo Sims: the first photo says if it's dim, blurred, tilted or lit from one side, and changing an extra photo's angle works.",
+            "Copying a dance: a Sim no longer lies on the floor when the video loses sight of the dancer.",
+            "Copying a dance: where the capture helper is set up, it's chosen first.",
+            "Copying a dance: Never through the floor and Keep planted feet where they are have their own ticks again, beside Keep feet on the floor.",
+            "Copying a dance: each new copy starts on Normal smoothing, whatever you used last.",
+            "On a drive with no Recycle Bin, the weekly clear-out now leaves things alone, and the Clear buttons say first that they delete for good.",
+            "Photo Sims: Find the closest, trying clothes from Find online and Check for closer matches keep the bottom you chose.",
+            "Scene: a Sim whose chosen bottom is gone, or isn't made for their age, is still drawn, and Scene says so.",
+            "Clearer wording in about 130 places: one name for each thing, shorter hints and plainer messages."],
+    []],
   ["8.64", ["In Scene, Try on lists tops, bottoms, full outfits and hair apart, so you can choose a top and a bottom to go together.",
             "A photo Sim's top and bottom can be chosen apart too, under Hair and clothes. In the game they get a bottom picked to go with the top for now.",
             "After a photo is read, the closest hairstyle is found and put on by itself, and the closest clothes too if the photo shows them.",

@@ -9,21 +9,7 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-- A made item's name in Make for the game keeps its apostrophe, and é, ç and the like become their plain letter: "Nan's café" is "Nan's cafe".
-- After joining two game folders, the tracker says when the old folder's running challenge is listed as ended.
-- Settings, Game folders: They're the same saves after all asks first, and says what's kept from each folder.
-- Downloads check: a file Windows couldn't read no longer has Set aside, as it may be a good file.
-- Photo Sims: hair made with Hair in the photo's colour is now worn by the Sim here, as the message always said.
-- Photo Sims: putting one in the game says what's left out: a made hairstyle, glasses and jewellery, or blush.
-- Photo Sims: the first photo says if it's dim, blurred, tilted or lit from one side, and changing an extra photo's angle works.
-- Copying a dance: a Sim no longer lies on the floor when the video loses sight of the dancer.
-- Copying a dance: where the capture helper is set up, it's chosen first.
-- Copying a dance: Never through the floor and Keep planted feet where they are have their own ticks again, beside Keep feet on the floor.
-- Copying a dance: each new copy starts on Normal smoothing, whatever you used last.
-- On a drive with no Recycle Bin, the weekly clear-out now leaves things alone, and the Clear buttons say first that they delete for good.
-- Photo Sims: Find the closest, trying clothes from Find online and Check for closer matches keep the bottom you chose.
-- Scene: a Sim whose chosen bottom is gone, or isn't made for their age, is still drawn, and Scene says so.
-- Clearer wording in about 130 places: one name for each thing, shorter hints and plainer messages.
+Everything waiting here went out in 8.65 to 8.65 (25 Dec 2026).
 
 ## A photo Sim's chosen bottom in the game (O2, 24 Dec 2026)
 
