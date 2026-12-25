@@ -374,7 +374,10 @@ class MadeFolderTests(unittest.TestCase):
         return sorted(os.path.relpath(os.path.join(d, f), self.downloads) for d, _, fs in os.walk(self.downloads) for f in fs)
 
     def test_save_writes_checks_and_records(self):
-        rec = self.made.save("Blue top", self.raw, world())
+        wld = world()
+        rec = self.made.save("Blue top", self.raw, wld)
+        path = os.path.join(self.made.folder, rec["file"])
+        self.assertEqual(wld.wrote, [(os.path.normcase(path), len(self.raw), os.stat(path).st_mtime_ns)], "noted, so the kept world needn't be built again (34)")
         self.assertEqual(self.files(), [os.path.join(w.FOLDER, "Blue top.package")])
         with open(os.path.join(self.made.folder, "Blue top.package"), "rb") as f:
             self.assertEqual(f.read(), self.raw)

@@ -12,6 +12,13 @@ How the save files are read, how the app is built and what was checked in the ga
   `PYTHON` in `tools\build_portable.py` names. An update never replaces a copy's Python, so older copies keep theirs:
   `updater.OLDEST_PYTHON` is the oldest the app runs on (an update needing a newer one is refused with what to do), and
   `py -3.14 tools\build_portable.py --tests-only` runs every test with an older one.
+  A build that skipped tests for a reason not in `SKIPS_ALLOWED` (no Edge, no game, no `lupa` on any of the PC's Pythons for the Live link's
+  Lua) still makes the app, says at its end that it's only for trying, and isn't noted as passed, so neither a push to main nor a release can
+  follow it. Every build switches on `tools\hooks\pre-push`; when only `.md` files have changed since the last build that passed, the hook
+  runs their two test files instead of asking for another build.
+  `py -B tools\old_code_check.py` runs new and changed tests against the code from before their commit: a test of a fault ought to fail
+  there. Run it after mending faults. A test that only calls the fix's own helper can't tell whether the fix is joined up, so
+  `tests\test_wired.py` goes through the button or the reading instead.
   The launcher is built only when its source changes (`--launcher`, kept in `tools\launcher`), so it's the same program from one release to the next. The build runs the tests in `tests\` first and stops if any
   fail (it first checks the source files, then runs the tests in eight processes at once, about a minute, and says what was skipped and why; a process still running after 5 minutes is reported as slow, not failed; only one still running after 30 minutes, set by `S2T_TEST_LIMIT`, counts as stuck, prints where it was and is stopped with any Edge windows it opened. Builds and releases take the PC's shared heavy run lock (`tools\heavylock.py`), so they wait while another project's full run or build holds it); run them yourself with `py -m unittest discover -s tests`. `py tools\release.py --bump` (or `--notes "..."`) releases the committed version: it first brings in GitHub's newer commits (stopping on a clash), with `--bump` raises the version and moves the waiting What's new lines in, then builds and tests (a stuck test group is tried once more), checks the zip, starts the built copy on the last release's data, pushes, uploads it as a draft, checks GitHub's copy matches, publishes it, and finally starts the published copy on the previous version's data to check it answers (`tools\release_check.py`). They use
   temporary fake neighbourhoods, never real saves. `tests\test_page.py` also

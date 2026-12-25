@@ -279,6 +279,7 @@ class Weekly(TempCase):
                 self.assertGreaterEqual(tidy("orphans")["failed"], 1)
                 self.assertTrue(os.path.exists(gone))
                 write(small, b"1")
+                binned.clear()
                 asked["for_good"] = True
                 self.assertEqual(tidy("orphans")["failed"], 0)
             self.assertFalse(os.path.exists(gone))
