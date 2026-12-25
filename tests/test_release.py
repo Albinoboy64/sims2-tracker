@@ -3,12 +3,15 @@ import io
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 import unittest
 import unittest.mock
 import zipfile
 
-from helpers import TempCase
+from helpers import TempCase, remove_repo
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
 import build_portable  # noqa: E402
@@ -293,9 +296,7 @@ class RealFolderGuardTests(TempCase):
     """(faster builds, 16 Dec 2026) tools/testgroup.py fails a group whose tests open or list a real game folder."""
     def run_group(self, body, real):
         import json
-        import subprocess
         here = os.path.join(self.tmp, "group")
-        import shutil
         shutil.rmtree(here, ignore_errors=True)
         os.makedirs(here)
         with open(os.path.join(here, "test_made_up.py"), "w", encoding="utf-8") as f:
@@ -344,7 +345,6 @@ class RealFolderGuardTests(TempCase):
     def test_the_build_names_this_pcs_folders(self):
         import discovery
         import stability
-        import tempfile
         with unittest.mock.patch.object(discovery, "quick_scan", lambda: ["C:\\Docs\\EA Games\\The Sims 2"]), \
                 unittest.mock.patch.object(discovery, "game_installs", lambda: ["C:\\Games\\The Sims 2"]), \
                 unittest.mock.patch.object(tempfile, "gettempdir", lambda: self.tmp):
@@ -357,7 +357,6 @@ class RealFolderGuardTests(TempCase):
 class BuildGuards(TempCase):
     """Audit of 8.47, items 54, 55, 58 and 61."""
     def test_skipped_tests_are_counted_with_why(self):
-        import subprocess
         with open(os.path.join(self.tmp, "test_made_up.py"), "w", encoding="utf-8") as f:
             f.write("import unittest\n@unittest.skip('no  such\\nthing')\nclass A(unittest.TestCase):\n    def test_a(self): pass\n    def test_b(self): pass\n")
         r = subprocess.run([sys.executable, "-B", os.path.join(os.path.dirname(build_portable.__file__), "testgroup.py"), "60",
@@ -371,8 +370,6 @@ class BuildGuards(TempCase):
         self.assertEqual(build_portable.PYTHON, updater.NEW_PYTHON)
 
     def test_a_push_to_main_needs_a_build_of_that_commit(self):
-        import shutil
-        import subprocess
         def writable():   # (Git keeps its files read-only, which stops a folder being deleted)
             for d, _, files in os.walk(self.tmp):
                 for n in files:
@@ -410,6 +407,52 @@ class BuildGuards(TempCase):
         git("commit", "-q", "-m", "two")
         self.assertNotEqual(git("push", far, "main").returncode, 0)
         self.assertEqual(git("push", far, "main", S2T_PUSH_ANYWAY="1").returncode, 0)
+
+        # (317) only .md files since the build that passed: their two test files are run instead
+        def commit(name, text):
+            os.makedirs(os.path.dirname(os.path.join(repo, name)), exist_ok=True)
+            with open(os.path.join(repo, name), "w") as f:
+                f.write(text)
+            git("add", ".")
+            git("commit", "-q", "-m", name)
+        for n in ("test_docs", "test_words"):
+            commit(f"tests/{n}.py", "import unittest, os\nclass T(unittest.TestCase):\n    def test_it(self):\n"
+                                    "        self.assertNotIn('bad', open(os.path.join('..', 'notes.md')).read())\n")
+        commit("notes.md", "one")
+        with unittest.mock.patch.object(build_portable, "ROOT", repo):
+            self.assertTrue(build_portable.tree_built())
+        commit("notes.md", "two")
+        r = git("push", far, "main")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("only their tests are run", r.stderr)
+        commit("notes.md", "bad")
+        self.assertNotEqual(git("push", far, "main").returncode, 0, "their tests fail")
+        commit("notes.md", "good again")
+        with open(os.path.join(repo, "notes.md"), "w") as f:
+            f.write("not committed")
+        self.assertNotEqual(git("push", far, "main").returncode, 0, "what's tested isn't what's pushed")
+        git("checkout", "-q", "notes.md")
+        commit("code.py", "x = 1")
+        self.assertNotEqual(git("push", far, "main").returncode, 0, "code needs the full build")
+
+    def test_a_build_that_skipped_tests_isnt_noted_as_passed(self):
+        """(318) An area skipped for a missing tool leaves the app for trying, but no push or release can follow."""
+        repo = tempfile.mkdtemp()
+        self.addCleanup(remove_repo, repo)
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        for a in (["init", "-q"], ["-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "one"]):
+            subprocess.run(["git", "-C", repo, *a], check=True, env=env)
+        noted = os.path.join(repo, "dist", "last-good.json")
+        with unittest.mock.patch.object(build_portable, "ROOT", repo), unittest.mock.patch.dict(build_portable.SKIPPED, {"lupa isn't installed": 9}, clear=True):
+            self.assertEqual(build_portable.skipped_wrongly(), ["9 - lupa isn't installed"])
+            self.assertIsNone(build_portable.tree_built())
+            self.assertFalse(os.path.exists(noted))
+            build_portable.SKIPPED.clear()
+            build_portable.SKIPPED[build_portable.SKIPS_ALLOWED[0] + " to a folder"] = 2   # (tried by hand)
+            self.assertTrue(build_portable.tree_built())
+            self.assertTrue(os.path.exists(noted))
+            build_portable.use_hooks()   # (317) every build switches the block on in its clone
+        self.assertEqual(subprocess.run(["git", "-C", repo, "config", "--local", "core.hooksPath"], capture_output=True, text=True).stdout.strip(), "tools/hooks")
 
     def test_the_built_copy_is_started_before_anything_is_published(self):
         with open(release.__file__, encoding="utf-8") as f:

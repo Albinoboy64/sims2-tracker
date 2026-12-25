@@ -53,6 +53,18 @@ def read_marker(folder, code):
         return f.read().rsplit(" ", 1)[-1]
 
 
+def remove_repo(folder):
+    """A made-up git project's folder, gone: git marks its own files read-only, which stops a plain rmtree on Windows."""
+    import shutil
+    import stat
+
+    def writable(do, path, _err):
+        os.chmod(path, stat.S_IWRITE)
+        do(path)
+    if os.path.isdir(folder):
+        shutil.rmtree(folder, onexc=writable)
+
+
 def hide_the_pcs_game(test):
     """(16 Dec, faster builds) The PC's own game isn't seen for the rest of this test: the registry, Steam libraries,
     Epic's list, Games folders and the game's crash dumps give nothing and the remembered installs are forgotten, so

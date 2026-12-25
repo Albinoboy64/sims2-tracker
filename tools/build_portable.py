@@ -27,7 +27,7 @@ DIST = os.path.join(ROOT, "dist")
 if "--out" in sys.argv:   # a clean build somewhere else, e.g. for a GitHub release
     DIST = os.path.abspath(sys.argv[sys.argv.index("--out") + 1])
 OUT = os.path.join(DIST, "Sims 2 Tracker")
-APP_FILES = ["server.py", "pictures.py", "challenges.py", "phone.py", "ccdeps.py", "modchanges.py", "loadorder.py", "ccsources.py", "modarchive.py", "oldcopies.py", "rotimport.py", "rounds.py", "qr.py", "db.py", "sims2data.py", "dbpf.py", "face3d.py", "cc.py", "safefile.py", "hoodmap.py", "ccscan.py", "discovery.py", "health.py", "healthline.py", "knownmods.py", "xlsx.py", "build_tables.py", "updater.py", "savebackup.py", "storybook_pdf.py", "hoodversions.py",
+APP_FILES = ["LICENSE", "server.py", "pictures.py", "challenges.py", "phone.py", "ccdeps.py", "modchanges.py", "loadorder.py", "ccsources.py", "modarchive.py", "oldcopies.py", "rotimport.py", "rounds.py", "qr.py", "db.py", "sims2data.py", "dbpf.py", "face3d.py", "cc.py", "safefile.py", "hoodmap.py", "ccscan.py", "discovery.py", "health.py", "healthline.py", "knownmods.py", "xlsx.py", "build_tables.py", "updater.py", "savebackup.py", "storybook_pdf.py", "hoodversions.py",
              "gamemods.py", "stability.py", "graves.py", "madefiles.py", "notices.py", "ccfolder.py", "gamechanges.py", "helpdetails.py", "report.py", "gamefocus.py", "modinstall.py", "texcore.py", "pkgwrite.py", "texshrink.py", "gamegate.py", "playcheck.py", "halves.py", "bridge.py", "live.py", "TS2Tracker.lua", "ts2gen/__init__.py", "ts2gen/genetics.py", "ts2gen/reference.py", "ts2gen/lxnr.py",
              "ts2gen/faceinfo.py", "ts2gen/rig.py",
              "index.html", "phone.html", "pagefiles.py", "homenet.py", "movedsaves.py", "firststart.py", "winwords.py", "signing.py", "sims2pack.py", "dataopen.py", "uiprefs.py", "upkeep.py"]   # careers.json / wants.json are built from the player's own game on first start
@@ -36,7 +36,7 @@ APP_FILES += sorted("page/" + n for n in os.listdir(os.path.join(ROOT, "page")) 
 # (7.83) Studio goes in too, switched on: everything in studio/ the player's copy uses (its code, page, models and
 # their licences), not its tests, research notes, test-build scripts or developer notes.
 STUDIO_SKIP_DIRS = {"tests", "research", "__pycache__"}
-STUDIO_SKIP_FILES = {"run_test_build.py", "test_build.py", "STAGE_LEDGER.md", "README.md", "bench.js"}   # (bench.js: measuring only)
+STUDIO_SKIP_FILES = {"STAGE_LEDGER.md", "README.md", "bench.js"}   # (bench.js: measuring only)
 STUDIO_ON = "studio/switched-on.txt"   # studio_server.ON_FILE: switches Studio on in the released copy
 
 
@@ -1211,11 +1211,27 @@ def run_tests():
     for line in compare_times(times):
         print(line)
     for why, n in sorted(SKIPPED.items()):
-        print(f"Skipped: {n} - {why}" + ("" if skip_allowed(why) else "  (a release stops on this)"))
+        print(f"Skipped: {n} - {why}" + ("" if skip_allowed(why) else "  (a push or a release stops on this)"))
     print(f"tests: OK - {ran} tests, {sum(SKIPPED.values())} skipped")
 
 
 PYTHON = (3, 15)   # (audit of 8.47, item 58) the Python the download carries: another one is a decision, not an accident
+
+
+def skipped_wrongly():
+    """What the last run skipped that isn't on the short list, as "how many - why". (318) A build with any still makes the app,
+    for trying, but says so at its end and isn't noted as passed, so neither a push to main nor a release can follow it."""
+    return [f"{n} - {why}" for why, n in sorted(SKIPPED.items()) if not skip_allowed(why)]
+
+
+def use_hooks():
+    """(item 61; 317: every build, not only a release) tools\\hooks\\pre-push in this clone: a push to main needs a build that passed."""
+    git = lambda *a: subprocess.run(["git", "config", "--local", *a], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    try:
+        if git("core.hooksPath") != "tools/hooks":
+            git("core.hooksPath", "tools/hooks")
+    except OSError:
+        pass   # (no git here)
 
 
 def tree_built(skip=False):
@@ -1225,7 +1241,7 @@ def tree_built(skip=False):
         r = subprocess.run(["git", *a], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
         return r.stdout.strip() if r.returncode == 0 else None
     path = os.path.join(ROOT, "dist", "last-good.json")
-    if skip or git("status", "--porcelain") != "":
+    if skip or skipped_wrongly() or git("status", "--porcelain") != "":
         return None
     tree = git("rev-parse", "HEAD^{tree}")
     if tree:
@@ -1328,6 +1344,8 @@ def main():
     shutil.rmtree(build, ignore_errors=True)   # the icon's working copy
     tree_built("--skip-tests" in sys.argv)
     print(f"done: {OUT} ({folder_size / 1e6:.0f} MB), zip {os.path.getsize(zpath) / 1e6:.0f} MB")
+    if skipped_wrongly():
+        print("Not everything was tested, so this build is only for trying here, not for pushing or releasing:\n  " + "\n  ".join(skipped_wrongly()))
 
 
 if __name__ == "__main__":
@@ -1336,6 +1354,7 @@ if __name__ == "__main__":
     if "--launcher" in sys.argv:
         renew_launcher()
     else:
+        use_hooks()
         with heavylock.heavy_run("full build", "BUILD"):   # one heavy run at a time across the PC's projects
             if "--tests-only" in sys.argv:   # (item 58) every test with this Python, nothing built: py -3.14 for older copies
                 run_tests()

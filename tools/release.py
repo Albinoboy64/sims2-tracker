@@ -64,12 +64,6 @@ def version():
 IDENTITY = {"user.name": "Albinoboy64", "user.email": "358524009+Albinoboy64@users.noreply.github.com"}
 
 
-def use_hooks():
-    """(audit of 8.47, item 61) tools\\hooks\\pre-push in this clone: a push to main needs a build that passed."""
-    if run("git", "config", "--local", "core.hooksPath", check=False).stdout.strip() != "tools/hooks":
-        run("git", "config", "--local", "core.hooksPath", "tools/hooks")
-
-
 def set_identity():
     """The project's commit name and email in this clone, once (never the owner's own email)."""
     for key, value in IDENTITY.items():
@@ -263,7 +257,7 @@ def main():
     if run("git", "branch", "--show-current").stdout.strip() != "main":
         sys.exit("Release from main.")
     set_identity()
-    use_hooks()
+    build_portable.use_hooks()
     before = run("git", "rev-parse", "HEAD").stdout.strip()
     catch_up()
     if tools_changed(before) and not os.environ.get("S2T_RELEASE_AGAIN"):
@@ -289,7 +283,7 @@ def main():
         sys.exit(f"{tag} is already released: raise VERSION in server.py (or use --bump).")
     sys.argv = [sys.argv[0]]
     build_portable.main()
-    skipped = [f"{n} - {why}" for why, n in build_portable.SKIPPED.items() if not build_portable.skip_allowed(why)]
+    skipped = build_portable.skipped_wrongly()
     if skipped:   # (audit of 8.47, item 55)
         sys.exit("Some tests were skipped, so nothing was pushed or published:\n  " + "\n  ".join(skipped))
     check_zip(ver)

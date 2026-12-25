@@ -1,15 +1,29 @@
 #!/bin/sh
 # (audit of 8.47, item 61) A push to main needs the full build to have passed on that very commit: the build writes
-# dist/last-good.json (tools/build_portable.py, tree_built). release.py switches this on in a clone; by hand:
+# dist/last-good.json (tools/build_portable.py, tree_built). The build and release.py switch this on in a clone; by hand:
 #   git config core.hooksPath tools/hooks
-# To push without a build (words in docs only): S2T_PUSH_ANYWAY=1 git push
+# (317) When only .md files have changed since that build, the two test files that read them are run here instead.
+# To push without either: S2T_PUSH_ANYWAY=1 git push
 zero=0000000000000000000000000000000000000000
+top=$(git rev-parse --show-toplevel)
+
+words_only() {   # $1: the commit being pushed
+  good=$(sed -n 's/.*"tree": *"\([0-9a-f]*\)".*/\1/p' "$top/dist/last-good.json" 2>/dev/null)
+  [ -n "$good" ] || return 1
+  changed=$(git diff --name-only --no-renames "$good" "$1" 2>/dev/null) || return 1
+  [ -n "$changed" ] || return 1
+  if printf '%s\n' "$changed" | grep -qv '\.md"\{0,1\}$'; then return 1; fi
+  git diff --quiet "$1" -- '*.md' || { echo "The .md files here aren't the ones being pushed: commit them first." >&2; return 1; }
+  echo "Only .md files have changed since the last full build, so only their tests are run." >&2
+  (cd "$top/tests" && unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE && py -B -m unittest test_docs test_words >&2)
+}
+
 while read -r local_ref local_sha remote_ref remote_sha; do
   [ "$remote_ref" = "refs/heads/main" ] || continue
   [ "$local_sha" = "$zero" ] && continue
   [ "$S2T_PUSH_ANYWAY" = "1" ] && continue
   tree=$(git rev-parse "$local_sha^{tree}")
-  if ! grep -q "$tree" "$(git rev-parse --show-toplevel)/dist/last-good.json" 2>/dev/null; then
+  if ! grep -q "$tree" "$top/dist/last-good.json" 2>/dev/null && ! words_only "$local_sha"; then
     echo "Not pushed: the full build hasn't passed for this commit. Run  py tools\\build_portable.py  first." >&2
     exit 1
   fi
