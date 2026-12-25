@@ -601,7 +601,7 @@
         await change(["bg"], async () => {
           const was = S.scene.room;
           const wasLot = S.scene.lot;
-          S.scene.room = room; S.err = "";
+          S.scene.room = room;
           if (room) S.scene.lot = null;   // (a room or a lot, not both)
           await loadRoom();
           if (room && !S.room) { S.scene.room = was; S.scene.lot = wasLot; if (was || wasLot) await loadRoom(); }   // (one that couldn't be made isn't kept; the one before is drawn again)

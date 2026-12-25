@@ -181,8 +181,9 @@ class Challenges(Figures):
         [c] = [x for x in self.get(f"/api/challenges/{self.home}")["challenges"] if x["data"]["preset"] == "core"]
         d = json.loads(json.dumps(c["data"]))
         d["items"][0]["points"], d["founder"], d["off"] = 50, "0000a009", ["00000001:g1"]
-        [got] = [x for x in self.post({"action": "save", "id": c["id"], "data": d})["challenges"] if x["id"] == c["id"]]
-        self.assertEqual((got["data"]["items"], got["data"]["founder"], got["data"]["off"]), (c["data"]["items"], "0000a002", ["00000001:g1"]))
+        self.assertIn("Carry on with it", self.post({"action": "save", "id": c["id"], "data": d}, 409)["error"], "(410) locked")
+        [got] = [x for x in self.get(f"/api/challenges/{self.home}")["challenges"] if x["id"] == c["id"]]
+        self.assertEqual((got["data"], got["score"]), (c["data"], c["score"]), "nothing of it changed")
         left = self.post({"action": "resume", "id": c["id"]})["challenges"]
         [got] = left
         self.assertEqual((got["ended"], got["data"]["ended"], got["data"]["frozen"]), (None, None, None))
@@ -274,6 +275,37 @@ class RoundNumber(Figures):
         self.assertEqual(self.round(), (1, True, []))
         self.save(1, 2, 3)
         self.assertEqual(self.round(), (1, False, []), "back from the Family Bin")
+        self.play(3)
+        self.assertEqual(self.round(), (1, True, []))
+
+    def test_add_back_leaves_the_round_finished(self):
+        """932, the owner's choice: a round finished by Leave out stays finished; whoever's added back joins the next."""
+        self.save(1, 2, 3, 4)
+        self.play(1, 2)
+        self.assertEqual(self.round(), (1, False, []))
+        for out in ([3], [3, 4]):
+            self.store.set_hood_pref(self.home, "rotation_out", out)
+            self.assertEqual(self.round(), (1, out == [3, 4], []))
+        back = lambda k: self.store.rotation_add_back(self.home, k)
+        back(4)
+        self.assertEqual(self.round(), (1, True, [4]))
+        back(3)
+        self.assertEqual(self.round(), (1, True, [3, 4]))
+        self.play(3)
+        self.assertEqual(self.round(), (2, False, []))
+        self.play(1, 2)
+        self.assertEqual(self.round(), (2, False, []))
+        self.play(4)
+        self.assertEqual(self.round(), (2, True, []))
+
+    def test_add_back_during_a_round_joins_it(self):
+        self.save(1, 2, 3)
+        self.play(1)
+        self.store.set_hood_pref(self.home, "rotation_out", [3])
+        self.assertEqual(self.round(), (1, False, []))
+        self.store.rotation_add_back(self.home, 3)
+        self.play(2)
+        self.assertEqual(self.round(), (1, False, []))
         self.play(3)
         self.assertEqual(self.round(), (1, True, []))
 

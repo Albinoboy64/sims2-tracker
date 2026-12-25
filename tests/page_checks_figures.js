@@ -234,6 +234,9 @@ window.figureChecks = async ({check, ok, eq, until, sleep, settle, q, qa, closeA
       q("[data-chal-end]").click(); await yes(/carry on with this one later/); await until(() => mine().ended != null, "finished");
       await until(() => q("#dBody [data-chal-resume]"), "Carry on in Edit items");
       ok(!q("#dBody [data-item]"), "a finished challenge can still be edited");
+      panel.tab = "score"; renderPanel();
+      ok(/its score is locked/.test(q("#dBody").textContent) && !q("#dBody [data-chal-count], #miniName") && !q("#dBody input:not([disabled])"), "(410) a finished challenge's score can still be changed");
+      panel.tab = "edit"; renderPanel();
       q("#dBody [data-chal-resume]").click(); await until(() => mine().ended == null && q("#dBody [data-item]"), "carried on");
       q("[data-chal-delete]").click(); await yes(/Delete/); await until(() => !mine() && panel?.id == null, "deleted");
       await sleep(100);

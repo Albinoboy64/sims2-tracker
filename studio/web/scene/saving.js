@@ -671,9 +671,7 @@
   // (8.35) one wording for a file the browser saves: "Downloads" in this app is the game's folder
   function savingNote(name, part = "") { return `Saving ${part || `“${name}”`} where your browser keeps downloads.`; }
   function recordFrom() { return fxOn() ? $("#scFx") : $("#scCv"); }
-  const errOff = () => { if (S.err) { S.err = ""; sideAndTop(); } };   // (plan 252: something played or recorded: the last message goes)
   function startRecording(ms, onDone) {
-    errOff();
     const src = recordFrom();
     if (typeof MediaRecorder === "undefined" || !src?.captureStream) { S.err = "Couldn't record the clip: this window can't record one. Save picture still works."; sideAndTop(); return null; }
     try {

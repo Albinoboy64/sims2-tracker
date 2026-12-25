@@ -149,7 +149,11 @@ async function rotLeaveOut(id) {
   } catch (e) { toast(couldnt("leave them out", e), true); }
 }
 async function rotAddBack(id) {
-  try { await setPref("rotation_out", (data.prefs?.rotation_out || []).filter(x => x !== id)); await rotRedo(); toast(`${famNameOf(id)} is back in the rotation`); }
+  // (932) a round that ended without them stays finished, so it isn't the setting put back as it was (Undo does that)
+  try {
+    await api(`/api/rotation/${encodeURIComponent(current)}`, {back: id}); await rotRedo();
+    toast(rot().joining?.includes(id) ? `${famNameOf(id)} joins the next round` : `${famNameOf(id)} is back in the rotation`);
+  }
   catch (e) { toast(couldnt("add them back", e), true); }
 }
 /* "skip" sits a household out of this round, "keep" says a skipped household is fine where it is, null undoes either. */
@@ -609,8 +613,8 @@ function renderChallengePanel() {
   if (!s) { body.innerHTML = `<p class="hint">This challenge couldn't be scored. Try Edit items, or start it again.</p>`; return; }
   let html = `<div class="banner good chal-total">🏆 <div><b style="font-size:18px">${s.percent != null ? chalNum(s.percent) + "%" : chalPts(s.total)}</b>`
     + (s.max != null ? ` · ${chalNum(s.total)} of ${chalPts(s.max)}` : "") + `</div></div>`
-    + (c.ended ? `<p class="hint">This challenge is finished, so playing on doesn't change its score. What you count, tick or confirm here still does.</p>` : "")
-    + `<p class="hint">Untick a point to leave it out. Ones marked <b>confirm</b> count once you tick them. “Before the tracker” means the game kept no date, so check it happened during this challenge.</p>`;
+    + (c.ended ? `<p class="hint">This challenge is finished, so its score is locked. To count, tick or confirm something, choose <b>Carry on with it</b>.</p><p><button class="btn small" type="button" data-chal-resume>Carry on with it</button></p>`
+    : `<p class="hint">Untick a point to leave it out. Ones marked <b>confirm</b> count once you tick them. “Before the tracker” means the game kept no date, so check it happened during this challenge.</p>`);
   const items = s.items.map(it => [it, d.items.find(x => x.id === it.id) || {}]);
   if (s.categories) {
     for (const cat of s.categories) {
@@ -625,6 +629,10 @@ function renderChallengePanel() {
     if (d.mini.length) html += `<h3 class="sec">Mini-challenges</h3>` + chalMiniHtml(d);
   }
   body.innerHTML = html;
+  if (c.ended) {   // (410) locked: what was counted, ticked and confirmed is shown, and can't be changed
+    body.querySelectorAll("[data-chal-count], [data-chal-mini-del], [data-chal-mini-add], #miniName, #miniPts").forEach(x => x.remove());
+    body.querySelectorAll("input").forEach(x => { x.disabled = true; x.closest("label")?.removeAttribute("title"); });
+  }
 }
 function chalItemHtml(it, x, d) {
   const pts = x.mode === "goal" ? (it.done ? `✓ ${chalNum(it.score)}` : `worth ${chalNum(x.points)}`) : chalNum(it.score);
@@ -633,7 +641,7 @@ function chalItemHtml(it, x, d) {
   if (it.kind === "manual_check") ctl = `<label><input type="checkbox" data-chal-tick="${it.id}" ${d.checks[it.id] ? "checked" : ""}> done</label>`;
   const game = it.kind === "game_event", from = game ? "seen in the game" : it.kind === "aspiration_change" ? "from your saves and the game" : "from your saves";
   const counted = it.awards.filter(a => !a.id.endsWith(":count")).length, mine = it.awards.length > counted;
-  if (game) {   // seen through the Live link (bridge 3); − / + keeps a count by hand beside it (from before the bridge)
+  if (game && !d.ended) {   // seen through the Live link (bridge 3); − / + keeps a count by hand beside it (from before the bridge)
     const br = fbState[current]?.bridge;
     if (fbState[current]?.blocked) note = `<small class="hint">The game can't show these without TS2 Extender, which the tracker can't install for this copy, so count with − / +.</small>`;
     else if (br && !(br.installed && br.current)) note = `<small class="hint">This needs the newer Live link: update it in Live. ${gmLiveLink("Open in Live")} Until then, count with − / +.</small>`;
@@ -755,7 +763,7 @@ $("#drawer").addEventListener("click", async e => {
     const want = `[data-chal-count="${CSS.escape(cnt.dataset.chalCount)}"][data-d="${cnt.dataset.d}"]`;
     return chalSave(c, d => { const k = cnt.dataset.chalCount; d.manual[k] = Math.max(0, (d.manual[k] || 0) + +cnt.dataset.d); if (!d.manual[k]) delete d.manual[k]; }).then(() => refocus(want, `[data-chal-count="${CSS.escape(cnt.dataset.chalCount)}"]:not([disabled])`));   // (8.35) never below 0
   }
-  if (t.closest("[data-chal-end]")) return (await sure("Finish this challenge?", "Its score stays as it is now, and the household can start another. You can carry on with this one later, as long as the household hasn't started another.", "Finish challenge")) && chalPost({action: "end", id: c.id}, "finish the challenge");
+  if (t.closest("[data-chal-end]")) return (await sure("Finish this challenge?", "Its score is locked as it is now, so count, tick or confirm anything first. The household can then start another. You can carry on with this one later, as long as the household hasn't started another.", "Finish challenge")) && chalPost({action: "end", id: c.id}, "finish the challenge");
   if (t.closest("[data-chal-resume]")) return chalPost({action: "resume", id: c.id}, "carry on with the challenge");
   if (t.closest("[data-chal-delete]")) {
     if (!await sure("Delete this challenge?", "Your counts and ticks go too. This can't be undone.", "Delete challenge", true)) return;

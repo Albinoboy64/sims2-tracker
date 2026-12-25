@@ -477,7 +477,6 @@
     try { bufs = await soundsReady(S.actors.filter(a => a.slot !== undefined && a.sk)); } finally { S.soundWait = null; }
     if (wait.off || !S.view || S.playing || !S.open) return;
     const who = S.actors.filter(a => a.slot !== undefined && a.sk);
-    errOff();
     const len = tl().len, alive = tl().alive;
     const me = S.playing = {who, raf: 0, timeline: true, record: null, bufs, nodes: [], lips: new Map(), dest: null, at: 0};
     if (!record && !tl().loop && S.time >= len - 0.01) S.time = 0;   // (played to the end: from the start again)
@@ -1048,7 +1047,7 @@
     // a plain colour or a picture: the room or lot goes (one step of Undo)
     const last = store.get("f3dBackdrop", "dark");
     const want = v === "plain" ? (PLAIN.includes(last) ? last : "dark") : v === "picture" ? (F3D_BACKDROPS.some(b => b[0] === last) && !PLAIN.includes(last) ? last : "sky") : S.scene.backdrop;
-    await change(["bg"], async () => { S.scene.backdrop = want; S.scene.room = null; S.scene.lot = null; S.err = ""; await loadRoom(); });
+    await change(["bg"], async () => { S.scene.backdrop = want; S.scene.room = null; S.scene.lot = null; await loadRoom(); });
     render();
   }
   // a lot used for the scene (from Setting, the lot's controls or the box with where and turn); one that can't be
@@ -1056,7 +1055,7 @@
   async function useLot(lot) {
     await change(["bg"], async () => {
       const was = S.scene.lot, wasRoom = S.scene.room;   // (what's kept for the same lot again is the caller's: the box with where and turn keeps the floor, walls and things taken off; a new Where starts on the ground)
-      S.scene.lot = lot; S.err = "";
+      S.scene.lot = lot;
       if (lot) S.scene.room = null;   // (a lot or a room, not both)
       busy(lot ? "Reading the lot" : "");
       try { await loadRoom(true); } finally { busy(""); }

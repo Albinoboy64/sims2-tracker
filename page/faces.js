@@ -1472,8 +1472,8 @@ function renderMatchPanel() {
   $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">A partner for ${esc(s.first || fullName(s))}</h2><p>${esc(whereText(s))} · single Sims ${esc(s.first)} could date or marry</p></div>` + closeBtn;
   $("#dActions").innerHTML = `<button class="btn small" data-open-sim="${s.guid}">${esc(s.first || "This Sim")}'s page</button><button class="btn small" data-match-pick>Choose someone else</button>`;
   setTabs([]);
-  // (231, 448) who's shown, and in what order, starts afresh for each Sim: the last one's choices could leave nobody
-  if (matchFor !== s.guid) { matchFor = s.guid; matchPrefs = {sort: "best", gender: "any", where: "all", turnOns: false}; }
+  // (231) who's shown starts afresh for each Sim: the last one's choices could leave nobody. (448) The order is kept.
+  if (matchFor !== s.guid) { matchFor = s.guid; matchPrefs = {sort: matchPrefs.sort || "best", gender: "any", where: "all", turnOns: false}; }
   if (!canDate(s)) { $("#dBody").innerHTML = `<div class="empty"><h2>Not old enough yet</h2>Teens can date teens, and young adults and older can date each other.</div>`; return; }
   const kin = closeFamily(s.guid);
   const teen = s.age === "Teen";

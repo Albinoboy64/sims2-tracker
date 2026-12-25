@@ -12,7 +12,8 @@ nothing about last month, so two things are kept:
   because they were left out or moved out, if that's what finished it}.
 Rounds up to the newest mark are read from the marks alone; the rule above is applied only after it. The newest mark
 stands only while nothing has been played since: undoing a skip, or a play taken back, opens that round again, and so
-does a household coming back whose leaving had finished it (407: Leave out, then Undo). For that, whom the unfinished
+does a household coming back whose leaving had finished it (407: Leave out, then Undo), unless it's put back with Add
+back (932: came_back). For that, whom the unfinished
 round needs is kept too ("open": {"at", "fams"})."""
 
 MOST = 1000   # marks kept
@@ -38,6 +39,13 @@ def clean(marks):
     """Stored marks that can be read, oldest first."""
     ok = [m for m in marks if isinstance(m, dict) and isinstance(m.get("at"), (int, float)) and isinstance(m.get("fams"), list)] if isinstance(marks, list) else []
     return sorted(ok, key=lambda m: m["at"])
+
+
+def came_back(marks, fam):
+    """The stored marks ({"main": [...], "away": [...], ...}) once a household is added back by hand: the rounds that were
+    finished without them no longer wait for them (932)."""
+    return {k: [{**m, "left": [f for f in m["left"] if f != fam]} if isinstance(m, dict) and isinstance(m.get("left"), list) else m for m in v]
+            if isinstance(v, list) else v for k, v in marks.items()}
 
 
 def _open(got):

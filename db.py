@@ -1949,6 +1949,17 @@ class Store:
             else:
                 self.conn.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (f"hood:{hood}:{key}", json.dumps(value)))
 
+    def rotation_add_back(self, hood, fam):
+        """Add back: a household you'd left out is in the rotation again. A round their leaving had finished stays
+        finished, and they join the next one (932, the owner's choice). Undo of Leave out puts the setting back as it
+        was instead, which opens that round again (407)."""
+        with self.lock:
+            prefs = self.hood_prefs(hood)
+            self.set_hood_pref(hood, "rotation_out", [f for f in prefs.get("rotation_out") or [] if f != fam])
+            marks = prefs.get("round_marks")
+            if isinstance(marks, dict):
+                self.set_setting(f"hood:{hood}:round_marks", roundsplit.came_back(marks, fam))
+
     # ---------- Storytelling pictures ----------
     def add_pictures(self, hood, pics, max_bytes=8_000_000):
         """Copy new Storytelling pictures into the tracker (so they survive if the game

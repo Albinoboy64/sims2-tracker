@@ -54,7 +54,6 @@
     if (!here.length) return;
     const ok = here.filter(([, , , g]) => g?.anim);
     if (!ok.length) { stopPlay(); S.err = couldnt("play that", here.map(x => x[3]?.error).find(Boolean) || "the tracker didn't answer"); return sideAndTop(); }
-    errOff();
     for (const [, , ck, g] of ok) { moveFrames.delete(ck); moveFrames.set(ck, g); }
     while (moveFrames.size > Math.max(6, ok.length * 2)) moveFrames.delete(moveFrames.keys().next().value);
     if (!S.view) return stopPlay();

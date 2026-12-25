@@ -235,7 +235,7 @@ window.findingChecks = async ({check, ok, eq, until, sleep, q, qa, closeAll}) =>
       openPanel({kind: "match", guid: B});
       await until(() => panel.guid === B && q("#mGender"), "the next Sim");
       eq([q("#mGender").value, q("#mWhere").value, q("#mTurnOns").checked], ["any", "all", false], "the last Sim's choices");
-      eq(matchPrefs.sort, "best", "(448) and their order");
+      eq(q("#mSort").value, "name", "(448) the order is kept");
     } finally { Object.assign(matchPrefs, was); store.set("matchPrefs", matchPrefs); await closeAll(); }
   });
 

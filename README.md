@@ -441,8 +441,8 @@ sent anywhere.
     of their own, or be left out: choose on Rotation's Rounds and turns tab.
   - Each household's **⋯** menu (in Rotation, and **Rotation ⋯** on its
     Household page) has **Skip this round** (it comes back next round), **Move
-    to the end**, **Leave out** (until you choose **Add back**) and its own turn
-    length. Each can be undone straight away.
+    to the end**, **Leave out** (until you choose **Add back**; a round that ended
+    without it stays finished, and it joins the next) and its own turn length. Each can be undone straight away.
   - **Round number:** rounds are counted from the first household the tracker
     saw you play. Already further along? On its Rounds and turns tab, type which
     round this is, or let the tracker find it: **In the save** looks for "Round
@@ -528,9 +528,8 @@ sent anywhere.
   ("Left the lot without saving") and kept there, so it still counts after the
   Live link trims its old records or the household moves house.
 - **Finish challenge** keeps the score as it was that day: later play doesn't
-  change it. You can still untick or confirm points, and change the counts you
-  keep by hand; its items and founder stay as they were. **Carry on with it**
-  (⋯) opens it again, scored from your saves from its first day, unless the
+  change it, and its counts, ticks and confirmed points are locked. **Carry on
+  with it** opens it again, scored from your saves from its first day, unless the
   household has started another. Challenges finished before 7.00 are kept from
   the first time you open them after updating, leaving out anything dated after
   they ended.
@@ -785,7 +784,7 @@ sent anywhere.
 - **Find a partner:** choose any single Sim (from your households, the
   Family Bin or a townie) to see everyone the right age they could date or marry,
   with close family left out. Sort by best match, who already likes them or name,
-  or show only turn-on matches; each row opens for details. Tags show where each Sim lives, in words (household,
+  (it's remembered), or show only turn-on matches; each row opens for details. Tags show where each Sim lives, in words (household,
   Family Bin, townie). ✓ shows the
   turn-ons they share, the topics they both like talking about, and what their
   children could look like. Sims who wouldn't be attracted to each other (from the

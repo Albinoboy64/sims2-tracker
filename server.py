@@ -2372,6 +2372,8 @@ class Handler(BaseHTTPRequestHandler):
                 data = challenges.validate(body.get("data"))
             except ValueError as e:
                 return 400, {"error": str(e)}
+            if r["ended"] is not None:   # (410: the owner's choice, 25 Dec) its counts, ticks and confirmed points are locked with it
+                return 409, {"error": "This challenge is finished. Choose Carry on with it to change it", "final": True}
             if data["fam"] != r["fam_id"]:
                 return 400, {"error": "A challenge stays with its household."}
             try:
@@ -2384,9 +2386,9 @@ class Handler(BaseHTTPRequestHandler):
             def change(cur, ended):
                 """The page's edit onto the challenge as stored now (one step, Part 9): its end, frozen result and
                 goals met stay the server's (the page's copy can be older than a save that met one)."""
-                new = dict(data, ended=ended, frozen=(cur or {}).get("frozen") if ended is not None else None)
-                if ended is not None and cur:   # (228) a finished challenge's rules stay as they were: Carry on opens them again
-                    new.update({k: cur.get(k) for k in ("items", "founder", "packs", "preset")})
+                if ended is not None and cur:   # (228, 410) finished in another window meanwhile: it stays as it was
+                    return challenges.validate(cur)
+                new = dict(data, ended=ended, frozen=None)
                 ids = {i["id"] for i in new["items"]}
                 new["met"] = {k: v for k, v in ((cur or {}).get("met") or {}).items() if k in ids}
                 kept = (cur or {}).get("friends_max")   # never lower the most family friends seen
@@ -5855,6 +5857,11 @@ class Handler(BaseHTTPRequestHandler):
                 if why:
                     return self._send(400, {"error": why})
                 return self._send(200, {"ok": True, "started": True})
+            if action == "rotation" and "back" in body:
+                if not isinstance(body["back"], int) or isinstance(body["back"], bool):
+                    return self._send(400, {"error": "bad household"})
+                self.store.rotation_add_back(hood, body["back"])
+                return self._send(200, {"ok": True})
             if action == "rotation":
                 ids = body.get("order") or []
                 if not isinstance(ids, list) or len(ids) > 500 or not all(isinstance(x, int) for x in ids):
