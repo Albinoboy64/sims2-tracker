@@ -21,10 +21,8 @@ copy, below). Still to do:
   photo Sims' list knows.
 - **Grey hair for elders** (935): the colour made has no grey version, so an elder gets another of the game's styles, and keeps it.
 - **Pictures of hairstyles** in the same lists: tops, bottoms and full outfits have them (819), hair doesn't yet.
-- **Their glasses and jewellery** (656): built, and off (`ACC_IN_GAME` in `studio/server_parts/into_the_game.py`, a list of the photo window's menus) until
-  seen in the Legacy copy: in the Sim Bin and Create-a-Sim, moved in, saved and opened again, aged to elder, and changed at a mirror. Glasses are written
-  as 45 of the game's own Sims have them, so try those first. Jewellery is the less certain: the game's own Sims with some come in two forms, and the
-  one followed (listed under a place of its own as well) was only ever seen with one piece, so a pair of earrings is new.
+- **Their glasses and jewellery** (656): built, tested on the Legacy copy (below), and off until the owner says (`ACC_IN_GAME` in
+  `studio/server_parts/into_the_game.py`, a list of the photo window's menus).
 - Not built from the bottoms report: matching the bottom to the photo by itself (O3), Faces and Babies (O4), other kinds of wear (O5).
 - **Letters not tried in the game's text:** £ (goes in as GBP), ð and þ, capital Ï and Ŕ, Ÿ and ÿ, Romanian and Greek ones, and accents in a skin tone's
   name, which stays plain. Ukrainian і, ї, є and ґ go in as the nearest letters that show (950). `GAME_LETTERS` in `studio/plaintext.py` is what's let through, and `cc_check.shown_text` refuses the rest.
@@ -40,6 +38,18 @@ copy, below). Still to do:
 - **A big house of three or four full storeys (128)** is still refused: the model that stands for it in the neighbourhood view has a fixed number
   of picture pages. The game crashes if one field of that model is out, so raising it needs a sitting in the game of its own.
 - **Pictures in the Things list:** stairs built step by step show one of their parts.
+
+## Photo Sims' glasses and jewellery on the Legacy copy, 25 Dec 2026 (656, after 8.72, switched on in a test copy only)
+
+Six Sims: two women, a man, an elder, a teen and a child, wearing glasses, sunglasses, pairs of earrings and nose rings, up to four pieces each.
+
+- **Right in the Sim Bin and Create-a-Sim,** close up, on faces far from the usual. The game's own menus tick them, and an earring comes off and back by Undo.
+- **Right on the lot, and after saving and opening again** (three of the six moved in). The game keeps the very list we wrote.
+- **Growing up in play:** the man, made an elder, kept his glasses and both earrings; the teen, made an adult, both earrings (read from her file).
+- **Which outfits:** each pair of glasses goes with the outfits the game made it for, as on its own ready-made Sims (checked side by side: ordinary frames with
+  formal wear too, but not nightwear; some sunglasses only with everyday). Jewellery is on their everyday outfit only.
+- Not tried: changing them at a mirror in play.
+- The game stops with an error at its title screen if it's started while a screen saver is up.
 
 ## Tested on the Legacy copy, 25 Dec 2026 (with 8.66, the switches on in a test copy only)
 
