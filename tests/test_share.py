@@ -76,6 +76,14 @@ class ReaderTests(unittest.TestCase):
                 self.assertEqual(f.read(), JPEG)
         self.assertEqual([n for n in os.listdir(self.tmp) if n.endswith(".part")], [])
 
+    def test_only_a_chosen_bottom_needs_the_newer_version(self):
+        """806: 8.63 and older called a scene with a chosen bottom damaged; now they say it's from a newer tracker."""
+        for scene, want in ((b'{"sims":[{"wear":{"outfit":"a","bottom":"1c050000:0001"}}]}', 2), (b'{"sims":[{"wear":{"outfit":"a","bottom":""}}]}', 1), (b'{"a":1}', 1)):
+            p = os.path.join(self.tmp, "w%d.s2tshare" % len(scene))
+            share.write(p, "scene", "x", "8.68", [("scenes/0123456789abcdef.json", scene)])
+            with share.open_shared(p) as s:
+                self.assertEqual(s.manifest["version"], want)
+
     def test_writer_refuses_what_a_kind_doesnt_hold(self):
         p = os.path.join(self.tmp, "b.s2tshare")
         for name in ("../x.json", "scenes/x.json", "kept.json", "manifest.json", "edits/0123456789abcdef/project.json"):
@@ -101,7 +109,7 @@ class ReaderTests(unittest.TestCase):
         self.refused(zip_of([], manifest={"format": "something else", "version": 1}), "isn't a file shared")
 
     def test_newer_version(self):
-        self.refused(zip_of([], manifest={"format": share.FORMAT, "version": 2, "kind": "scene", "files": {}}), "newer Sims 2 Tracker")
+        self.refused(zip_of([], manifest={"format": share.FORMAT, "version": share.VERSION + 1, "kind": "scene", "files": {}}), "newer Sims 2 Tracker")
 
     def test_hostile_names(self):
         for name in ("../evil.txt", "C:/evil.txt", "scenes/../../evil.json", "/etc/passwd", "scenes\\0123456789abcdef.json",

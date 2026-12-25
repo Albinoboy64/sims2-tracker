@@ -311,7 +311,8 @@ class SavedSimTests(unittest.TestCase):
         self.assertEqual(held, 3)
 
     def test_file_names(self):
-        self.assertEqual(ss.file_stem("Ada  O'Brien!"), "Sims 2 Tracker Ada O Brien")
+        self.assertEqual(ss.file_stem("Ada  O'Brien!"), "Sims 2 Tracker Ada OBrien")
+        self.assertEqual(ss.file_stem("Zoë’s twin"), "Sims 2 Tracker Zoes twin")
         self.assertEqual(ss.file_stem(""), "Sims 2 Tracker photo Sim")
         # (17 Dec sitting, r49) a tag from the file's hash, so a changed Sim never reuses an old Sim Bin picture
         self.assertEqual(ss.file_stem("Mia deep tone", "3f9a2c" + "0" * 58), "Sims 2 Tracker Mia deep tone 3f9a2c")

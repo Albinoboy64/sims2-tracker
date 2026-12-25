@@ -22,6 +22,7 @@ import threading
 import time
 
 import safefile
+import upkeep
 
 ID = re.compile(r"[0-9a-f]{16}")
 MAX_PROJECT = 2_000_000       # (the project's JSON: a 5-minute song with a hundred shots and six performers is about 100 kB)
@@ -364,4 +365,5 @@ class MusicVideos:
             raise MusicVideoError("that music video can't be put back")
         os.makedirs(self.root, exist_ok=True)
         shutil.move(src, dest)
+        upkeep.back_in_studio(os.path.dirname(self.root), "musicvideos/" + mid)
         return {"ok": True}

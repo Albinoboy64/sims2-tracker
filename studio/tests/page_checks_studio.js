@@ -728,6 +728,7 @@
       eq([cs.lift[19], cs.lift[20], cs.x[19], cs.x[20], hq(19), hq(20)], [0, 200, 0, 500, 0, 5000], "smoothing doesn't run across a cut");
       const wordsOf = (b, x, strong) => StudioScene.fixWords(["Loki", "Circe"], b, x, strong).join(" "), calm = {under: 0, over: 0, flips: 0, jitter: 10}, sunk = {...calm, under: 9};
       eq(wordsOf([sunk, calm], [calm, calm]), "Loki went through the floor in places, and that's mended.", "what the fixes mended, in words");
+      eq(StudioScene.fixWords(["Loki"], [{...calm, flips: 2}], [calm], false, [{flips: false}]).join(" "), "Loki turned round suddenly in places: Undo sudden turns mends that.", "(813) not mended with its tick off");
       eq(wordsOf([sunk, calm], [sunk, calm]), "Loki went through the floor in places: Never through the floor mends that.", "and what would mend the rest");
       eq([wordsOf([calm, calm], [calm, {...calm, jitter: 60}]).includes("more smoothing"), wordsOf([calm, calm], [calm, {...calm, jitter: 60}], true)], [true, ""], "more smoothing suggested only while there's more to have");
       const up = {...calm, over: 0.9}, tipOf = (...on) => StudioScene.fixWords(on.map((_, k) => ["Loki", "Circe"][k]), on.map(() => up), on.map(() => up), false, on).join(" ").split(": ")[1];
@@ -787,6 +788,9 @@
       const lone = Array.from({length: 40}, (_, f) => f < 15 ? img(f) : f === 24 ? img(f, P => { for (const q of P) q[1] = 0.5 + (q[1] - 0.5) * 0.1; }) : f === 34 ? img(f) : null);
       const sl = StudioScene.suspectFrames({f: lone, cuts: new Set()}, 1000, 1000);
       eq([sl.why[24], sl.why[34], sl.good[34], sl.why[15], sl.why[23], sl.dir[15]], ["collapsed", "alone", false, "tail", "tail", 1], "a lone find isn't someone found");
+      // (931) turned over in the last frames before they go behind someone: looked at again; upside down for longer, or with no absence after, isn't
+      const over = P => { for (const q of P) q[1] = 1 - q[1]; }, goes = (from, to, gone = 12) => StudioScene.suspectFrames({f: Array.from({length: 45}, (_, f) => f > to && f <= to + gone ? null : img(f, f >= from && f <= to ? over : null)), cuts: new Set()}, 1000, 1000).why;
+      eq([goes(18, 20).map((x, f) => x === "leaving" ? f : 0).filter(Boolean), goes(2, 20).includes("leaving"), goes(18, 20, 3).includes("leaving")], [[18, 19, 20], false, false], "the last frames before a long absence");
       // (902) someone much smaller for six frames, a body's own shape, is marked so, to be looked at where they are; for one frame, or lying flat, isn't
       const shrink = P => { for (const q of P) { q[0] = 0.5 + (q[0] - 0.5) * 0.3; q[1] = 0.5 + (q[1] - 0.5) * 0.3; } };
       const far = StudioScene.suspectFrames({f: Array.from({length: 30}, (_, f) => img(f, f >= 20 && f < 26 ? shrink : null)), cuts: new Set()}, 1000, 1000);

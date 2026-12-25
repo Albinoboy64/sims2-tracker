@@ -14,7 +14,8 @@ import zlib
 _LETTERS = ("ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÑÒÓÔÕÖØÙÚÛÜÝßàáâãäåæçèéêëìíîïñòóôõöøùúûüýŒœ" "ĄąĆćĘęŁłŃńŚśŹźŻż" "ČčĎďĚěŇňŘřŠšŤťŮůŽžŕ" "ŐőŰű" "ĞğİıŞş"
             "АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмнопрстуфхцчшщъыьэюя")
 _NAME_MARKS = "\u2018\u2019\u2013\u2014\u2026\u20ac¡¿°"
-GAME_LETTERS = frozenset(_LETTERS + _NAME_MARKS + "\u201a\u201c\u201d\u201e«»§©®™•²³ªº№")
+_QUOTES = "\u201a\u201c\u201d\u201e«»"   # (916: quotes round a word are kept in a name too)
+GAME_LETTERS = frozenset(_LETTERS + _NAME_MARKS + _QUOTES + "§©®™•²³ªº№")
 
 _MARKS = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201a": ",", "\u201b": "'", "\u201c": '"', "\u201d": '"', "\u201e": '"', "\u00ab": '"', "\u00bb": '"',
                         "\u00b4": "'", "\u2032": "'", "\u2033": '"', "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2014": "-", "\u2015": "-",
@@ -52,7 +53,7 @@ def changed(typed, plain):
 
 def name_words(text, limit=40):
     """The name of a made item, as the game shows it: letters, digits, spaces and everyday marks, or "" with no letter or digit in it."""
-    name = re.sub(r"[^A-Za-z0-9 _'.,&()+!%s-]+" % (_LETTERS + _NAME_MARKS), " ", game_text(text)) if isinstance(text, str) else ""
+    name = re.sub(r"[^A-Za-z0-9 _'\".,&()+!%s-]+" % (_LETTERS + _NAME_MARKS + _QUOTES), " ", game_text(text)) if isinstance(text, str) else ""
     name = re.sub(r" {2,}", " ", name).strip()[:limit].strip()
     return name if any(c.isalnum() for c in name) else ""
 

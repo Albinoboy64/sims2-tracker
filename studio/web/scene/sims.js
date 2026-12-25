@@ -147,7 +147,11 @@
     stopPlay();
     s.parts.forEach((p, k) => put(p, back ? s.before[k] : s.after[k]));
     to.push(s); S.dirty = true;
+    // (817, 908) stopped part-way, they were still drawn at that moment of a movement that isn't there now, past a shorter timeline's end
+    S.time = Math.min(S.time, tl().len);
+    for (const a of S.actors) if (a.shown) { a.shown = null; posed(a); }
     await refresh();
+    if (S.anim && S.open && !S.playing) for (const a of S.actors) if (a.rec.motion && a.sk) showAt(a, S.time, false);
   };
 
   // ---------------------------------------------------------------- Sims and furniture

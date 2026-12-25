@@ -413,7 +413,7 @@
       };
       const settings = () => {
         const sp = ph.spec, opt = (list, v) => list.map(([k, t]) => `<option value="${k}"${k === v ? " selected" : ""}>${t}</option>`).join("");
-        if (ph.id && sp?.v === 2 && !ph.game) { ph.game = {}; photoGameState(ph).then(() => { if (box.isConnected) settings(); }); }
+        if (ph.id && sp?.v === 2 && (!ph.game || madeHair(sp.style) && ph.game.hairOf !== sp.style)) { ph.game ||= {}; photoGameState(ph).then(() => { if (box.isConnected) settings(); }); }
         if (!sp) return;   // (a run that failed meanwhile: nothing to show; audit 20 Dec)
         const ae = document.activeElement, d = ae?.dataset || {};   // (8.35: the control in use keeps the focus through the redraw)
         const keep = !set.contains(ae) ? "" : ae.id ? "#" + CSS.escape(ae.id) : d.phGrp ? `[data-ph-grp="${d.phGrp}"]` : d.phSlider ? `[data-ph-slider="${d.phSlider}"]` : d.phTab ? `[data-ph-tab="${d.phTab}"]` : "";
@@ -1628,7 +1628,7 @@
             ph.outfits = got.slice(0, 5);
             if (ph.outfits.length) { const [k, nm, , , part] = ph.outfits[0]; wearFound(ph.spec, k, nm, part); setView("body"); show(); }
             prog.textContent = ph.outfits.length ? `The closest is on them${ph.spec.bottom ? ", with the bottom you chose" : ""}; the others are under Clothes.` : "Couldn't find an outfit to compare: none of them could be read.";
-          } catch (er) { if (still()) prog.textContent = couldnt("find the closest outfits", errWhy(er) || "the photo model didn't start"); console.warn("outfits:", er); }
+          } catch (er) { if (still()) prog.textContent = couldnt("find the closest outfits", errWhy(er) || "the photo model didn't start", "Close this window and open it again."); console.warn("outfits:", er); }
           finally { ph.finding = false; if (box.isConnected) settings(); }
           return;
         }

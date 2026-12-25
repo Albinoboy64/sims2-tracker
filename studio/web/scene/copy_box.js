@@ -177,7 +177,7 @@
           // (8.37, item 31) the usual choices shown; cuts and speed under More choices
           + fold("mvcuts", "More choices: cuts and speed", `<div class="sc-mvrow sc-trimrow"><output id="scMvCutSay" aria-live="polite">Looking for cuts…</output><button type="button" class="btn small" id="scCutAdd" title="Mark a cut where the video is (C)">Add a cut here</button></div><div class="sc-cutlist" id="scMvCutList"></div>`
           + field("Speed", `<select id="scMvSpeed">${SPEEDS.map(([k, t]) => `<option value="${k}"${k === (back?.speed ?? 1) ? " selected" : ""}>${t}</option>`).join("")}</select>`), false);
-        how(); $b("#scMvHelpBox").onchange = e => { if (e.target.name === "scMvHow") { C.helper = e.target.value === "helper"; store.set("scMvHelper", C.helper); how(); } };
+        how(); $b("#scMvHelpBox").onchange = e => { if (e.target.name === "scMvHow") { C.helper = e.target.value === "helper"; how(); } };
         const A = $b("#scTrimA"), B = $b("#scTrimB"), At = $b("#scTrimAt"), span = $b("#scTrimSpan"), bar = $b(".sc-trim");
         const show = () => {
           const [w0, w1] = trim.win, pc = t => Math.max(0, Math.min(100, 100 * (t - w0) / (w1 - w0))), len = trim.to - trim.from;
@@ -452,6 +452,7 @@
         return out.map(m => ({t: Math.round(m.t * 100) / 100, who: m.who})).sort((a, b) => a.t - b.t)
           .filter(m => { const key = m.t + "|" + m.who; if (seen.has(key)) return false; seen.add(key); return !pins.some(p => p.who === m.who && Math.abs(p.t - m.t) < 0.3) && !blank(m.t); }).slice(0, 12);
       };
+      const cutsIn = () => [...(frames?.cuts || [])].filter(c => c > 0 && c < (tracks?.[0]?.f.length || 0)).sort((x, y) => x - y);
       // got: the frames looked through; given: the people already told apart (the capture helper's one, or as they were
       // left). True when there's someone to show
       const showPeople = (got, n, given = null, gave = null) => {
@@ -477,6 +478,7 @@
         const all = tracks.map((_, k) => k), brief = k => !isPhoto && tracks[k].seen < 0.5 && tracks[k].pick === undefined && give[k] < 0, main = all.filter(k => !brief(k)), few = main.length ? all.filter(brief) : [];
         $b("#scMvWho").innerHTML = `<h4>${tracks.length > 1 ? `${tracks.length} people found` : "One person found"}</h4>`
           + (unsure.length ? `<div class="sc-mvrow"><p class="hint">Not sure of ${unsure.length === 1 ? "one moment" : unsure.length + " moments"} for the people you picked.</p><button type="button" class="btn small" id="scMvUnsure">Check them</button></div>` : "")
+          + (tracks.length > 1 && !isPhoto && cutsIn().length ? `<div class="sc-mvrow"><p class="hint">The picture cuts ${cutsIn().length === 1 ? "once" : cutsIn().length + " times"} here, and two people's numbers can change places at a cut.</p><button type="button" class="btn small" id="scMvNextCut">See ${cutsIn().length === 1 ? "it" : "the next one"}</button></div>` : "")   // (812)
           + (main.length ? main : all).map(row).join("")
           + (few.length ? `<details class="sc-more"><summary>${few.length} more, there for less than half of it</summary>${few.map(row).join("")}</details>` : "")
           // (0.29) the backup when the numbers still jump from one person to another: swapped from where it happens
@@ -490,6 +492,8 @@
         box.querySelectorAll("[data-mv-who]").forEach(s2 => { s2.onchange = takes; });
         const un = $b("#scMvUnsure");
         if (un) un.onclick = () => { go(1); startPick(v, "unsure", unsure.map(m => m.t), unsure.map(m => m.who)); toast("Click them at each moment, then Find the people again."); };
+        const nc = $b("#scMvNextCut");
+        if (nc) nc.onclick = () => { const at = cutsIn(), now = (v.currentTime - from) / step; v.pause(); v.currentTime = from + ((at.find(c => c > now + 0.5) ?? at[0]) + 0.6) * step; };   // (just after it; round to the first again)
         const sw = $b("#scSwap");
         if (sw) sw.onclick = () => {
           const a = +$b("#scSwA").value, b = +$b("#scSwB").value, N = tracks[0].f.length, f = Math.round((v.currentTime - from) / step);
@@ -505,10 +509,13 @@
       };
       const pickedNow = () => [...box.querySelectorAll("[data-mv-who]")].map(s2 => [+s2.dataset.mvWho, s2.value === "" ? -1 : +s2.value]).filter(([, j]) => j >= 0 && act(j)?.sk).sort((x, y) => x[0] - y[0]);
       // how long the closer look should take here: this PC's own pace at finding the people, by how much each look costs against it
+      // (814: said 45 seconds, took 66: times how much longer the last ones took than the sums say, 1.45 to begin with)
+      const paceBy = () => { const x = store.get("scMvPace", 1.45); return x >= 0.7 && x <= 4 ? x : 1.45; };
+      const takesFor = ks => paceBy() * ks.reduce((t, k) => { const L = looked.get(tracks[k]); return t + tracks[0].f.length * findPace * ((L || tracks[k].helper ? 0 : 0.08) + (C.hands && !L?.hands ? 0.3 : 0) + (C.face && !L?.face ? 0.23 : 0)); }, 0);
       const takes = () => {
         const el = $b("#scMvTakes");
         if (!el || !tracks) return;
-        const n = tracks[0].f.length, s = pickedNow().reduce((t, [k]) => { const L = looked.get(tracks[k]); return t + n * findPace * ((L || tracks[k].helper ? 0 : 0.08) + (C.hands && !L?.hands ? 0.3 : 0) + (C.face && !L?.face ? 0.23 : 0)); }, 0);
+        const s = takesFor(pickedNow().map(x => x[0]));
         el.textContent = (s < 3 ? "" : `About ${s < 55 ? Math.max(5, Math.round(s / 5) * 5) + " seconds" : s < 90 ? "a minute" : Math.round(s / 60) + " minutes"} for this part. `) + "Everything else can be changed in the preview.";
       };
       const swapPeople = (a, b, f, end, v) => {
@@ -523,6 +530,7 @@
       const lookAt = async () => {
         const v = pic(), job = MV.job = {off: false};
         let bad = "", part = "";
+        const t0 = performance.now(), guessed = isPhoto ? 0 : takesFor(picks.map(x => x[0]));
         busyWith(true); v.pause?.();
         if (!isPhoto) v.controls = false;   // (it moves the video itself: held still, without its controls, so the frames it crops are its own)
         try {
@@ -547,6 +555,7 @@
             if (h) L.hands = d;
             if (f) L.face = d;
           }
+          if (guessed >= 3 && !job.off) store.set("scMvPace", Math.max(0.7, Math.min(4, (paceBy() + (performance.now() - t0) / 1000 / (guessed / paceBy())) / 2)));   // (814: the next guess goes by how long this one took)
           return !job.off && mine();
         } catch (e) {
           console.warn("closer look:", e);
@@ -587,7 +596,7 @@
       const make = async () => {
         const p = chosen();
         if (!p || busy()) return;
-        picks = p; remember();
+        picks = p;   // (811: the choices are kept once the movement is added, or the box is closed with ×; not after Discard)
         if (await lookAt()) preview();
       };
       // where the people stand, across the picture and away from the camera, round the middle of them (m): [[x, y], ...],
@@ -945,7 +954,12 @@
       $b("#scMvMake").onclick = () => make();
       $b("#scMvUse").onclick = () => isPhoto ? useThePose() : add();
       $b("#scMvBack").onclick = () => go(at - 1);
-      $b("#scMvDiscard").onclick = () => { letGo = true; shut(); };
+      $b("#scMvDiscard").onclick = () => {
+        letGo = true;
+        // (810) the tracker's own copy of the video goes too, unless this scene or a step of Undo has it (the tracker looks in what's saved)
+        if (srcId && !JSON.stringify([S.scene, S.done, S.undone]).includes(srcId)) api("/api/studio/video/drop", {id: srcId}).catch(() => {});
+        shut();
+      };
       $b("#scMvFile").onclick = $b("#scMvOther").onclick = () => fin.click();
       box.addEventListener("dragover", e => { if ([...(e.dataTransfer?.items || [])].some(x => x.kind === "file")) { e.preventDefault(); box.classList.add("sc-drop"); } });
       box.addEventListener("dragleave", e => { if (!box.contains(e.relatedTarget)) box.classList.remove("sc-drop"); });

@@ -253,6 +253,7 @@ class LotPlans:
                 raise Bad("that lot can't be put back")
             os.makedirs(self.dir, exist_ok=True)
             os.replace(self._gone(pid), path)
+        upkeep.back_in_studio(self.root, "lot_" + pid + ".json")
         return {"ok": True}
 
 

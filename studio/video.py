@@ -333,6 +333,30 @@ def keep(data, folder):
     return {"id": vid, "ext": ext, "size": len(data)}
 
 
+def drop(folder, vid, root):
+    """Delete the kept video vid (810), unless anything saved under root (scenes, music videos, drafts) names it. True when it's gone."""
+    if not isinstance(vid, str) or not re.fullmatch(r"[0-9a-f]{16}", vid):
+        return False
+    for at, _, names in os.walk(root):
+        for name in names:
+            if not name.endswith(".json"):
+                continue
+            try:
+                with open(os.path.join(at, name), "rb") as f:
+                    if vid.encode() in f.read():
+                        return False
+            except OSError:   # (couldn't be looked in: kept, to be safe)
+                return False
+    gone = False
+    for ext, _, _ in TYPES:
+        try:
+            os.remove(os.path.join(folder, vid + "." + ext))
+            gone = True
+        except OSError:
+            pass
+    return gone
+
+
 def read(folder, vid):
     """(content type, bytes) of a fetched video."""
     if not isinstance(vid, str) or not re.fullmatch(r"[0-9a-f]{16}", vid):

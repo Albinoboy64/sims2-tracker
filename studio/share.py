@@ -31,7 +31,7 @@ import safefile
 from studio.plaintext import file_words
 
 FORMAT = "sims2-tracker-share"
-VERSION = 1
+VERSION = 2   # (806: 2 only for a file with a chosen bottom in it, which 8.63 and older take for a damaged one; 1 otherwise)
 EXT = ".s2tshare"
 KINDS = ("photo", "scene", "made", "video", "all", "lot")
 KIND_WORDS = {"photo": "photo Sims", "scene": "a scene", "made": "made items", "video": "a video project",
@@ -121,6 +121,7 @@ def write(path, kind, title, made_with, entries, needs=(), left_out=(), counts=N
     seen, files = set(), {}
     tmp = "%s.%s.part" % (path, secrets.token_hex(4))
     total = 0
+    needs_new = False
     try:
         with zipfile.ZipFile(tmp, "x", zipfile.ZIP_DEFLATED, allowZip64=True) as z:
             for name, data in entries:
@@ -150,11 +151,12 @@ def write(path, kind, title, made_with, entries, needs=(), left_out=(), counts=N
                         raise ShareError("“%s” is bigger than a shared file allows" % name)
                     h.update(data)
                     z.writestr(info, data)
+                    needs_new = needs_new or bool(re.fullmatch(r"photosims\.json|scenes/.*", name) and re.search(rb'"bottom":\s*"[^"]', data))
                 files[name] = [n, h.hexdigest()]
                 total += n
                 if len(files) >= MAX_ENTRIES or total > MAX_TOTAL:
                     raise ShareError("there's more than a shared file can hold")
-            man = {"format": FORMAT, "version": VERSION, "kind": kind, "title": str(title or "")[:120],
+            man = {"format": FORMAT, "version": VERSION if needs_new else 1, "kind": kind, "title": str(title or "")[:120],
                    "made_with": str(made_with or "")[:40], "made": time.strftime("%Y-%m-%d", time.localtime(now)),
                    "files": files, "counts": counts or {}, "needs": list(needs)[:500], "left_out": list(left_out)[:500]}
             raw = json.dumps(man, ensure_ascii=False, separators=(",", ":")).encode("utf-8")

@@ -388,7 +388,14 @@ BOTTOM_IN_GAME = True   # (O2: a photo Sim's chosen bottom written with their to
 #                          the one the tracker picks. Seen in the Legacy copy, 25 Dec 2026; on by the owner's yes)
 
 
-def photo_sims_in_game(h, sc, hood_key):
+def _hair_kind(made, style):
+    """(915) What a hairstyle in the group Body Shop and Studio both use is: "hair" (a new colour made in Studio), "shape" (a new shape) or ""
+    (not made here: a download)."""
+    kinds = {kind for _, kind in _made_chain(made, style)[1:]}
+    return "" if not kinds else "hair" if kinds == {"hair"} else "shape"
+
+
+def photo_sims_in_game(h, sc, hood_key, style=""):
     """The photo Sims the tracker put into this neighbourhood's game (not undone): [{file, tag, what, made, needs}]."""
     from studio import dbpf_write
     try:
@@ -403,7 +410,7 @@ def photo_sims_in_game(h, sc, hood_key):
             "needs": len(r.get("needs_downloads") or [])}
            for r in m["made"] if r.get("place") == "savedsims" and not r.get("undone")
            and (r["state"] != "pending" or os.path.isfile(os.path.join(made.saved_sims, r["file"])))]
-    return {"sims": out, "extra": EXTRA_SHAPE_IN_GAME}   # (Phase 4b, 2b: whether an extra face shape goes in, for the page's warning)
+    return {"sims": out, "extra": EXTRA_SHAPE_IN_GAME, **({"hair": _hair_kind(made, style)} if style else {})}   # (Phase 4b, 2b: whether an extra face shape goes in, for the page's warning)
 
 
 MADE_TONE_IN_GAME = True   # (17 Dec 2026: a photo Sim wearing a skin tone made in Studio goes in wearing it, not
@@ -548,6 +555,7 @@ def photo_sim_into_game(h, sc, body):
     game, install, made = _ingame_place(h, sc, body.get("hood", ""))
     if _game_running():
         return {"error": "Couldn't put them in the game: The Sims 2 is open. Close the game, then try again."}
+    whole = spec
     if not EXTRA_SHAPE_IN_GAME:   # (Phase 4b, 2b: the extra shape stays in Studio until it's been tested in the game)
         spec = {k: v for k, v in spec.items() if k != "xs"}
     if not BOTTOM_IN_GAME:
@@ -633,7 +641,9 @@ def photo_sim_into_game(h, sc, body):
     near = lost and spec.get("style") != asked.get("style") and _wears_style(planner, spec.get("style"), got.get("hair"))   # (901)
     off = [k for k, gone in (("made_style" if near else "style", lost),
                              ("blush", extra and extra != custom and ((asked.get("makeup") or {}).get("blush") or (asked.get("cmk") or {}).get("blush"))),
-                             ("acc", asked.get("acc"))) if gone]
+                             ("acc", asked.get("acc")),   # (914: and what only Studio draws)
+                             ("hshape", whole.get("hshape") and not lost), ("body", whole.get("body")),
+                             ("xs", whole.get("xs") and not EXTRA_SHAPE_IN_GAME)) if gone]
     # (details: their face details' file, so a family put in together can take it out again with them)
     return {"file": rec["file"], "age": got["age"], "held": got["held"], "kept_clothes": got["kept_clothes"],
             "needs": len(rec.get("needs_downloads") or []), **({"made_tone": True} if tone else {}),

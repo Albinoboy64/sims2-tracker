@@ -1224,7 +1224,7 @@
     let html = tabsHtml(tabs, `<h3 class="sc-sel" id="scSelName">${head}</h3>`);
     if (si.length || ii.length) html += `<div class="sc-tools sc-end"><button type="button" class="btn small" id="scRemove" title="Take ${si.length + ii.length > 1 ? "them" : "it"} out of the scene (Delete)"${playing ? " disabled" : ""}>Remove from scene</button></div>`;
     else if (!lotThing(S.lotSel)) html += `<p class="hint sc-end">Select a Sim or a piece of furniture to change it.</p>`;
-    if (err) html += `<p class="hint sc-err" role="alert">${esc(err)} <button type="button" class="btn link small" id="scErrX">Close</button></p>`;
+    if (err) html = `<p class="hint sc-err sc-errtop" role="alert">${esc(err)} <button type="button" class="btn link small" id="scErrX">Close</button></p>` + html;   // (829: at the top, where it's seen on a short window too)
     const ae = document.activeElement, fid = el.contains(ae) ? ae.id : "";   // (the box being typed in or slid keeps the focus, and where the typing was)
     const sel = fid && typeof ae.selectionStart === "number" ? [ae.selectionStart, ae.selectionEnd] : null;
     el.innerHTML = html;

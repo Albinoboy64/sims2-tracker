@@ -676,7 +676,8 @@ def file_stem(name, sha256=None):
     (17 Dec sitting, research r49) The game keeps a Sim Bin picture per file name (Thumbnails\\CASThumbnails.package,
     never touched by the tracker), so a Sim put in again under an old name showed the old picture: the tag, the first
     six characters of the file's SHA-256, gives each different Sim a name the game hasn't drawn before."""
-    clean = re.sub(r"[^A-Za-z0-9 ]+", " ", name or "")
+    from studio.plaintext import file_words
+    clean = re.sub(r"[^A-Za-z0-9 ]+", " ", file_words(name or ""))   # (916: "Zoë's" is "Zoes", not "Zo s")
     clean = re.sub(r" +", " ", clean).strip()[:40].strip()
     tag = " " + sha256[:6] if isinstance(sha256, str) and re.fullmatch(r"[0-9a-f]{6,}", sha256) else ""
     return "Sims 2 Tracker " + (clean or "photo Sim") + tag

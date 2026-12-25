@@ -31,13 +31,13 @@
     const floating = on.filter((o, k) => o && after[k].over > 0.5), up = floating.some(o => !o.floor) || !floating.length ? "Never through the floor mends that"
       : floating.some(o => o.carry === false) ? "Keep feet on the floor mends that" : "it may be a jump, so it's left";
     const which = (test) => names.filter((_, k) => test(before[k], after[k])), out = [];
-    const say = (hit, left, what, tip) => {
-      const all = which((b, x) => hit(b)), still = which((b, x) => hit(b) && left(x));
+    const say = (hit, left, what, tip, tick = "") => {   // (813, 906: tick is the fix that mends it. Smoothing alone only spreads a sudden turn out)
+      const all = which(b => hit(b)), still = names.filter((_, k) => hit(before[k]) && (left(after[k]) || tick && on[k]?.[tick] === false));
       if (all.length) out.push(`${andList(all)} ${what} in places${still.length ? (still.length < all.length ? `, and still ${still.length === 1 ? andList(still) + " does" : "some do"}` : "") + `: ${tip}` : ", and that's mended"}.`);
     };
     say(b => b.under > 2, x => x.under > 2, "went through the floor", "Never through the floor mends that");
     say(b => b.over > 0.5, x => x.over > 0.5, "floated above the floor", up);
-    say(b => b.flips > 0, x => x.flips > 0, "turned round suddenly", "Undo sudden turns mends that");
+    say(b => b.flips > 0, x => x.flips > 0, "turned round suddenly", "Undo sudden turns mends that", "flips");
     if (!strong && which((b, x) => x.jitter > 45).length) out.push("It shakes in places: more smoothing steadies it.");
     return out;
   }

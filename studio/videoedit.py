@@ -18,6 +18,7 @@ import threading
 import time
 
 import safefile
+import upkeep
 
 ID = re.compile(r"[0-9a-f]{16}")
 MEDIA = re.compile(r"[0-9a-f]{16}\.(mp4|jpg|png)")
@@ -678,4 +679,5 @@ class Edits:
             _bad("it's already back")
         os.makedirs(self.root, exist_ok=True)
         shutil.move(src, os.path.join(self.root, vid))
+        upkeep.back_in_studio(self.studio, "edits/" + vid)
         return {"restored": vid}

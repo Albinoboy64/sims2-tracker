@@ -478,7 +478,7 @@
       return;
     }
     const name = h => (typeof hoods !== "undefined" && hoods.find(x => x.id === h)?.name) || "this neighbourhood";
-    $("#dBody").innerHTML = `<p class="hint">${sims.length === 1 ? "1 photo Sim" : `${sims.length} photo Sims`}. In the game means in ${esc(name(hood))}'s Sim Bin.</p>`
+    $("#dBody").innerHTML = `<p class="hint">${sims.length === 1 ? "1 photo Sim" : `${sims.length} photo Sims`}. Ones marked “In the game” are in ${esc(name(hood))}'s Sim Bin.</p>`
       + `<div class="ph-list">` + sims.map(x => {
         const mine = recs.filter(r => r.tag === x.id), last = mine[mine.length - 1];
         return `<div class="ph-row" data-ph="${esc(x.id)}"><div class="ph-who"><b>${esc(x.name || "A photo Sim")}</b>`

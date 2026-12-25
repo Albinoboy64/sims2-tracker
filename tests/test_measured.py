@@ -288,7 +288,7 @@ class FromAPhoto(unittest.TestCase):
         Russian is kept, its file called by its kind and its names inside the game's files its own."""
         from studio import plaintext, studio_server as ss
         for said, name, file in (("Nan\u2019s caf\u00e9 table", "Nan\u2019s caf\u00e9 table", "Nans cafe table"), ("St. Ives, blue & white", "St. Ives, blue & white", "St Ives blue white"),
-                                 ("\u041e\u0436!", "\u041e\u0436!", ""), ("\u4e2d\u6587!", "Table", "Table"), ("  a \u2026 b  ", "a \u2026 b", "a b"), ("\u201cOak\u201d", "Oak", "Oak"), (None, "Table", "Table")):
+                                 ("\u041e\u0436!", "\u041e\u0436!", ""), ("\u4e2d\u6587!", "Table", "Table"), ("  a \u2026 b  ", "a \u2026 b", "a b"), ("\u201cOak\u201d", "\u201cOak\u201d", "Oak"), ('The "big" one', 'The "big" one', "The big one"), (None, "Table", "Table")):
             got = ss._make_title({"name": said}, "tables")
             self.assertEqual((got, plaintext.file_words(got)), (name, file))
             self.assertEqual(ss._make_title({"name": got}, "tables"), got, "a shared one keeps its name")

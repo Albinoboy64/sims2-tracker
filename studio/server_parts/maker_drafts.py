@@ -159,6 +159,7 @@ class MakerDrafts:
                 raise Bad("that draft can't be put back")
             os.makedirs(self.dir, exist_ok=True)
             os.replace(self._gone(did), path)
+        upkeep.back_in_studio(self.root, "draft_" + did + ".json")
         return {"ok": True}
 
 

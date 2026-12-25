@@ -444,6 +444,8 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
         self.assertNotIn("off", got)
         got, _ = self.put(more={"makeup": {"blush": "x"}, "acc": {"glasses": "g"}})
         self.assertEqual(got["off"], ["blush", "acc"])
+        got, _ = self.put(more={"hshape": [0.1], "body": "fat", "xs": {"a": 1}})
+        self.assertEqual(got["off"], ["hshape", "body", "xs"], "(914) what only Studio draws")
         from studio import studio_server as ss
         old = {"a:1": {"group": "g"}, "a:2": {"group": "g"}, "a:3": {"group": "h"}}
         new = {"a:1": {"fam": "g"}, "m:1": {"fam": "made"}, "m:2": {"fam": "made"}}
@@ -484,6 +486,8 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
                                 (game, False), ("", False), (None, False), ("1c050000:0000000f", False)):
                 with self.subTest(colour_only=style):
                     self.assertIs(ss._new_colour(Made(), style), want, "only a new colour goes in: a new shape on a photo Sim hasn't been seen there")
+            self.assertEqual([ss._hair_kind(Made(), "1c050000:%08x" % n) for n in (1, 2, 3, 8, 4, 15)], ["hair", "hair", "shape", "shape", "", ""],
+                             "(915) the last two aren't Studio's: Body Shop's go in the same group")
             loop = made(6, "1c050000:00000007")
             made(7, loop)
             self.assertRegex(ss._style_made_from(Made(), loop), "^1c050000:0000000[67]$", "a record that goes round in a ring ends")

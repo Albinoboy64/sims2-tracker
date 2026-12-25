@@ -755,7 +755,7 @@
   // and filled from either side like a frame where they weren't seen. The Golden run measured this (README 0.58).
   const LIMB2D = [[11, 13], [13, 15], [12, 14], [14, 16], [23, 25], [25, 27], [24, 26], [26, 28]];
   const BODY12 = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
-  // the frames that can't be right, and why ("collapsed", "alone", "limb", "leap", "gap"), with what the second look needs
+  // the frames that can't be right, and why ("collapsed", "alone", "limb", "leap", "leaving", "gap", "tail"), with what the second look needs
   // (W, H: the picture's size in pixels)
   function suspectFrames(tr, W, H, step = 1 / MOTION_FPS) {
     const n = tr.f.length, px = (p, i) => [p.img[i][0] * W, p.img[i][1] * H];
@@ -805,6 +805,15 @@
           && BODY12.some(i => { const a = [q0.img[i][0] * W, q0.img[i][1] * H], b = [q1.img[i][0] * W, q1.img[i][1] * H], c = px(p, i);
             return Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.5 * medT && Math.min(Math.hypot(c[0] - a[0], c[1] - a[1]), Math.hypot(c[0] - b[0], c[1] - b[1])) > 0.9 * medT; })) { why[f] = "leap"; continue; }
       good[f] = true;
+    }
+    // (931) the last frames before half a second or more without them, as when they go behind someone: a body turned over
+    // from how it was in the second before is the other person or a guess, and its pose would be held until they're back
+    const LAST = 5, AWAY = 8, up = p => { const q = [11, 12, 23, 24].map(i => px(p, i)); return [q[0][0] + q[1][0] - q[2][0] - q[3][0], q[0][1] + q[1][1] - q[2][1] - q[3][1]]; };
+    for (let f = LAST; f < n - AWAY; f++) {
+      if (!good[f] || shot[f + AWAY] !== shot[f] || tr.f.slice(f + 1, f + 1 + AWAY).some(Boolean)) continue;
+      const was = [0, 0];
+      for (let g = Math.max(0, f - LAST - 14); g <= f - LAST; g++) if (good[g] && shot[g] === shot[f]) up(tr.f[g]).forEach((x, i) => { was[i] += x; });
+      for (let g = f; g > f - LAST; g--) if (good[g] && shot[g] === shot[f]) { const u = up(tr.f[g]); if (u[0] * was[0] + u[1] * was[1] < 0) { why[g] = "leaving"; good[g] = false; } }
     }
     // (902: really that small, perhaps, only where it lasts: for a frame or two among good ones it's a wrong guess)
     for (let f = 0, e; f < n; f = e + 1) { e = f; if (!small[f]) continue; while (e + 1 < n && small[e + 1] && shot[e + 1] === shot[f]) e++; if (e - f + 1 < SURE_RUN) small.fill(false, f, e + 1); }

@@ -29,6 +29,7 @@ import time
 import discovery
 import pagefiles
 import safefile
+import upkeep
 from winwords import why
 
 VERSION = "1.07"

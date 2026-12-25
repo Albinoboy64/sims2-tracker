@@ -48,6 +48,7 @@ body.studio-scene-open { overflow: hidden; }
 .sc-field input[type=range] { width: 100%; }
 .sc-end { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
 .sc-err { color: var(--danger, #b42318); }
+.sc-right > .sc-errtop { position: sticky; top: -10px; z-index: 2; margin: -10px -12px 8px; padding: 10px 12px 8px; background: var(--panel); border-bottom: 1px solid var(--line); }   /* (829) */
 .sc-seg + .hint, .sc-tools + .hint { margin-top: 6px; }
 .sc-right .sc-seg { margin-bottom: 10px; }
 
@@ -187,7 +188,7 @@ body.studio-scene-open { overflow: hidden; }
 .sc-chip { display: inline-flex; align-items: center; gap: 2px; padding: 0 4px; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); border-radius: 12px; font-size: .8125rem; }
 .sc-swaprow { align-items: flex-end; gap: 6px; }
 /* (plan 630, 631) Copy a dance or a move: one wide box in three steps; Smooth and fix uses its preview */
-.sc-dlg.sc-cpdlg { width: min(1160px, calc(100vw - 32px)); display: flex; flex-direction: column; overflow: hidden; }
+.sc-dlg.sc-cpdlg { width: min(max(1160px, 82vw), 1700px, calc(100vw - 32px)); display: flex; flex-direction: column; overflow: hidden; }
 .sc-cpdlg > * { flex: none; }
 .sc-cpsteps { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 10px; padding: 0; font-size: .8125rem; color: var(--muted); }
 .sc-cpsteps[hidden], .sc-cp[hidden], .sc-cp-end[hidden], .sc-cp-name[hidden], .sc-cp-pane[hidden], .sc-pickbar[hidden] { display: none; }
@@ -209,8 +210,8 @@ body.studio-scene-open { overflow: hidden; }
 .sc-cp-panes { display: flex; gap: 10px; }
 .sc-cp-pane { position: relative; flex: 1 1 0; min-width: 0; border-radius: 8px; overflow: hidden; background: #1f2328; }
 .sc-cp-pane.sc-mvview { margin: 0; background: #000; }
-.sc-cp .sc-mvview video, .sc-cp .sc-mvview canvas#scMvImg { max-height: min(56vh, 560px); }
-.sc-cp[data-step="3"] .sc-cp-pane { height: min(56vh, 540px); min-height: 240px; }
+.sc-cp .sc-mvview video, .sc-cp .sc-mvview canvas#scMvImg { max-height: min(60vh, 860px); }
+.sc-cp[data-step="3"] .sc-cp-pane { height: min(60vh, 860px); min-height: 240px; }   /* (816: they grow with the screen) */
 .sc-cp #scFixVid { width: 100%; height: 100%; object-fit: contain; background: #000; }
 .sc-cp-tag { position: absolute; left: 8px; top: 8px; z-index: 1; padding: 2px 8px; border-radius: 4px; background: rgb(0 0 0 / .62); color: #fff; font-size: .75rem; font-weight: 600; pointer-events: none; }
 .sc-cp-tag[hidden] { display: none; }
@@ -771,6 +772,9 @@ body.studio-videos-open { overflow: hidden; }
 .sc-ph2 { display: grid; grid-template-columns: minmax(200px, 260px) minmax(280px, 1fr) minmax(300px, 400px); gap: 14px; align-items: start; }
 .sc-ph2-photos, .sc-ph2-view, .sc-ph2-set { min-width: 0; }
 .sc-ph2-view { position: sticky; top: 0; }
+/* (821, 913) Save in sight on every tab, and a chosen style's or outfit's whole name above its buttons */
+#scPhSet > .sc-dlg-end { position: sticky; bottom: -14px; z-index: 2; flex-wrap: wrap; margin-top: 4px; padding: 8px 0 14px; background: var(--panel); }
+.sc-ph2-set :is(#scPhClothesBox, #scPhHairBox) .sc-mvrow > .sc-field { flex-basis: 100%; }
 .sc-ph2 .sc-phbox { max-width: none; }
 .sc-ph2-photos .sc-phbox { min-height: 160px; }
 .sc-ph2-photos .sc-phbox canvas { max-height: 32vh; }

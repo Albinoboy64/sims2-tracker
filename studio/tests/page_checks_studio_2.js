@@ -63,7 +63,7 @@
       } finally { f3dTex = real; view?.close?.(); cv.remove(); await closeScene(); }
     });
 
-    await check("plan 252: a message about something that went wrong goes once something else works", async () => {
+    await check("plan 252: a message about something that went wrong stays until it's closed, at the top of the side panel", async () => {
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
       try {
         const S = S8();
@@ -71,8 +71,9 @@
         ok(/Couldn't play that move/.test(q("#studioScene").textContent), "said to begin with");
         const w = q("#scWeather"); w.selectedIndex = 1; w.dispatchEvent(new Event("change", {bubbles: true}));
         await until(() => S.scene.weather, "the weather changed"); await sleep(200);
-        eq(S.err, "", "gone after the next thing done");
-        ok(!/Couldn't play that move/.test(q("#studioScene").textContent), "and off the screen");
+        ok(/Couldn't play that move/.test(q("#studioScene .sc-right").firstElementChild.textContent), "still there after the next thing done, first in the panel (829)");
+        q("#scErrX").click(); await sleep(50);
+        ok(!S.err && !/Couldn't play that move/.test(q("#studioScene").textContent), "gone once closed");
         S.err = "Couldn't save that."; await closeScene();
         await Studio.scene({}); await until(() => sceneOpen(), "Scene again");
         ok(!/Couldn't save that/.test(q("#studioScene").textContent), "nor is it there the next time Scene opens");
@@ -324,6 +325,53 @@
         ok(q("#mvVid") !== old, "drawn again");
         await until(() => Math.abs(q("#mvVid").currentTime - 4) < 0.1, "still at 4 seconds", 3000);
       } finally { host.remove(); qa("#mvBodyWas").forEach(e => { e.id = "mvBody"; }); if (st) [st.box, st.url, st.p] = was; q("#scDialog [data-sc-dlg-close]")?.click(); await closeScene(); }
+    });
+
+    await check("plan 818: copy a movement, preview it, Discard: the scene, its steps of Undo and the choices are as they were", async () => {
+      await Studio.scene({guids: [sim("Arthur").guid]});
+      await until(() => sceneOpen() && S8().scene.sims.length === 1, "Arthur in the scene");
+      const bones = [["pelvis", -1, [0, 0, 1]], ["l_thigh", 0, [-0.08, 0, -0.05]], ["l_calf", 1, [0, 0, -0.45]], ["l_foot", 2, [0, 0, -0.43]], ["l_toe", 3, [0, 0.12, -0.054]],
+                     ["r_thigh", 0, [0.08, 0, -0.05]], ["r_calf", 5, [0, 0, -0.45]], ["r_foot", 6, [0, 0, -0.43]], ["r_toe", 7, [0, 0.12, -0.054]],
+                     ["spine1", 0, [0, 0, 0.15]], ["spine2", 9, [0, 0, 0.15]], ["head", 10, [0, 0, 0.3]],
+                     ["l_upperarm", 10, [-0.18, 0, 0.1]], ["l_forearm", 12, [0, 0, -0.28]], ["l_hand", 13, [0, 0, -0.26]],
+                     ["r_upperarm", 10, [0.18, 0, 0.1]], ["r_forearm", 15, [0, 0, -0.28]], ["r_hand", 16, [0, 0, -0.26]]];
+      const sk = {names: bones.map(b => b[0]), at: Object.fromEntries(bones.map((b, i) => [b[0], i])), parent: bones.map(b => b[1]), t: bones.map(b => b[2]), q: bones.map(() => [0, 0, 0, 1])};
+      Object.assign(S8().actors[0], {sk, start0: sk});   // (no game here: a body of plain bones)
+      const real = window.api, able = S3View.able, asked = [], was = store.get("scMvCam", false);
+      S3View.able = () => false;   // (nor anything to draw: the choices and the movement are what's tried)
+      window.api = (p, b) => p === "/api/studio/video/drop" ? (asked.push(b), Promise.resolve({gone: true})) : real(p, b);
+      try {
+        const cv = document.createElement("canvas"); cv.width = 320; cv.height = 240; document.body.appendChild(cv);
+        const g = cv.getContext("2d"), stream = cv.captureStream(15), rec = new MediaRecorder(stream, {mimeType: "video/webm"}), parts = [];
+        rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
+        const ended = new Promise(r => { rec.onstop = r; });
+        rec.start(); for (let k = 0; k < 24; k++) { g.fillStyle = k % 2 ? "#345" : "#346"; g.fillRect(0, 0, 320, 240); await sleep(66); }
+        rec.stop(); await ended; stream.getTracks().forEach(t => t.stop()); cv.remove();
+        const J = [[0, -0.62, -0.08], [0.03, -0.66, -0.07], [0.03, -0.66, -0.07], [0.04, -0.66, -0.06], [-0.03, -0.66, -0.07], [-0.03, -0.66, -0.07], [-0.04, -0.66, -0.06], [0.07, -0.64, 0], [-0.07, -0.64, 0],
+                 [0.02, -0.57, -0.07], [-0.02, -0.57, -0.07], [0.18, -0.45, 0], [-0.18, -0.45, 0], [0.22, -0.18, 0], [-0.22, -0.18, 0], [0.24, 0.08, -0.02], [-0.24, 0.08, -0.02],
+                 [0.25, 0.13, -0.03], [-0.25, 0.13, -0.03], [0.24, 0.14, -0.04], [-0.24, 0.14, -0.04], [0.23, 0.12, -0.04], [-0.23, 0.12, -0.04], [0.1, 0, 0], [-0.1, 0, 0],
+                 [0.1, 0.42, -0.01], [-0.1, 0.42, -0.01], [0.1, 0.82, 0.02], [-0.1, 0.82, 0.02], [0.1, 0.86, 0.06], [-0.1, 0.86, 0.06], [0.11, 0.88, -0.1], [-0.11, 0.88, -0.1]], n = 15;
+        const at = f => { const s = 0.1 * Math.sin(f / 3), P = J.map(([x, y, z], i) => [x + (i > 12 && i < 23 ? s : 0), y, z, 1]); return {w: P, img: P.map(q => [0.5 + q[0] * 0.3, 0.5 + q[1] * 0.3])}; };
+        const list = Array.from({length: n}, (_, f) => at(f)), frames = Object.assign(list.map(p => [p]), {cuts: new Set([7]), vw: 320, vh: 240}), two = list.map(p => ({...p, img: p.img.map(q => [q[0] + 0.2, q[1]])}));
+        const tracks = [list, two].map(f => ({f, seen: 1, clear: 1, aspect: 4 / 3, cuts: new Set([7]), stillCamera: true}));
+        const looked = new Map(tracks.map(t => [t, {track: {...t, f: t.f.slice()}, hands: [], face: []}]));
+        const before = JSON.stringify(S8().scene), steps = S8().done.length;
+        StudioScene.motionDialog(0, {url: URL.createObjectURL(new Blob(parts, {type: "video/webm"})), name: "A made-up dance", trim: {from: 0, to: 1}, cuts: [7 / 15], speed: 1, from: 0, step: 1 / 15, n, frames, tracks, looked,
+          srcFile: null, srcId: "0123456789abcdef", foundAs: "", findPace: 0.4, pins: [], fix: null, smoothWas: null, gave: new Map([[0, 0], [1, -1]])});
+        await until(() => q("#scMvMake") && q("#scMvMake").offsetParent && !q("#scMvMake").disabled && q("#scMvBody").dataset.step === "2", "the people found, as they were left", 15000);
+        ok(/The picture cuts once here/.test(q("#scMvWho").textContent) && q("#scMvNextCut"), "two people and a cut: said, with a way to see it (812)");
+        q("#scMvMake").click();
+        await until(() => q("#scMvBody").dataset.step === "3" && !q("#scMvUse").disabled, "the preview", 20000);
+        const cam = [...q("#scMvChoose").querySelectorAll("input[type=checkbox]")].find(x => /amera/.test(x.closest("label").textContent));
+        if (cam && !cam.checked) { cam.click(); await sleep(200); }
+        q("#scMvDiscard").click(); await sleep(100);
+        eq([q("#scDialog").hidden, JSON.stringify(S8().scene) === before, S8().done.length - steps], [true, true, 0], "the scene and Undo as they were");
+        eq(store.get("scMvCam", false), was, "a choice made before Discard isn't kept (811)");
+        eq(asked, [{id: "0123456789abcdef"}], "the tracker is told to let its copy of the video go (810)");
+        StudioScene.motionDialog(0);
+        await until(() => q("#scMvFile"), "opened again");
+        ok(!q("#scMvBody").offsetParent, "nothing carried over from the one discarded");
+      } finally { window.api = real; S3View.able = able; q("#scDialog [data-sc-dlg-close]")?.click(); await closeScene(); }
     });
 
     // ---- stage 9 (8.61): Make for the game

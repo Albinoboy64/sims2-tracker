@@ -1088,9 +1088,11 @@
   // (0.73b) a photo Sim into the game as a saved Sim (Create-a-Family's Sim Bin), on the player's click, and Undo
   async function photoGameState(ph) {
     let got = {};
-    try { got = await api(`/api/studio/photosim/ingame?hood=${encodeURIComponent(S.scene.hood || "")}`); }
+    const style = madeHair(ph.spec?.style) ? ph.spec.style : "";   // (915: whether it was made here, and how)
+    ph.game = {...(ph.game || {}), hairOf: style};
+    try { got = await api(`/api/studio/photosim/ingame?hood=${encodeURIComponent(S.scene.hood || "")}${style ? "&style=" + encodeURIComponent(style) : ""}`); }
     catch (er) { got = {error: couldnt("check what's in the game", er)}; }
-    ph.game = {...(ph.game || {}), recs: (got.sims || []).filter(r => r.tag === ph.id), err: got.error || "", extra: !!got.extra};
+    ph.game = {...(ph.game || {}), recs: (got.sims || []).filter(r => r.tag === ph.id), err: got.error || "", extra: !!got.extra, hair: got.hair || ""};
   }
   // what Save sends
   const photoSent = ph => {
@@ -1110,7 +1112,7 @@
     return JSON.stringify(PHOTO_KEEP_KEYS.map(k => tidy(sent[k]) ?? null).map(v => v === "" || (v && typeof v === "object" && !Object.keys(v).length) ? null : v));
   };
   const photoUnsaved = ph => !!ph.id && !!ph.spec && (ph.saved !== photoKey(ph) || ph.keep !== ph.savedKeep);   // (8.41: Keep the photos changed counts too)
-  const madeHair = key => /^1c050000:/i.test(key || "");   // (the group everything made in Studio goes in)
+  const madeHair = key => /^1c050000:/i.test(key || "");   // (the group what's made in Studio goes in, and Body Shop's)
   function photoGameHtml(ph) {
     const g = ph.game;
     if (!g) return "";
@@ -1118,8 +1120,8 @@
     const who = `${age === "Child" ? (ph.spec?.sex === "m" ? "boy" : "girl") : (ph.spec?.sex === "m" ? "man" : "woman")}`, ageWord = age.toLowerCase();
     const steps = [
       ph.spec?.style ? "Check their hairstyle and clothes above, and Save any change."
-        : ph.L ? "Choose a hairstyle above with Find the closest to the photo, then Save. Without one they get the hairstyle Studio shows them in."
-        : "No hairstyle is chosen, so they get the hairstyle Studio shows them in. To choose one, press Add their photo again… at the top, then Find the closest to the photo, and Save.",
+        : ph.L ? `Choose a hairstyle above, or press ${ph.styles ? "Look again" : "Find the closest to the photo"}, then Save. Without one they get the hairstyle Studio shows them in.`
+        : "No hairstyle is chosen, so they get the hairstyle Studio shows them in. To choose one, press Add their photo again… at the top. The closest is put on, with others in the list above. Then Save.",
       "Close The Sims 2, then press Put in the game below.",
       `In the game, open Create-a-Family and add a Sim. Make them ${/^[AE]/.test(age) ? "an" : "a"} ${ageWord} ${who}: the Sim Bin only lists Sims of the age and sex you've chosen.`,
       "Press the Sim Bin button at the top of the first panel. In its first tab they come first, with a star: pick them and press the tick.",
@@ -1134,8 +1136,9 @@
       + (photoUnsaved(ph) ? `<p class="hint sc-err">You've changed them since the last Save: press Save first, or the game gets them as they were.</p>` : "")
       // (Phase 4b, 2b, research R1: a face template picked in Create-a-Sim blends the extra shape away; sliders keep it)
       + (g.extra && ph.spec?.xs ? `<p class="hint">Their face has shape beyond the game's sliders. In Create-a-Sim, moving a slider keeps it, but picking a face template blends it away.</p>` : "")
-      + (madeHair(ph.spec?.style) ? `<p class="hint">${age === "Elder" ? "As an elder they go in with the game's own hairstyle that yours was made from."
-        : "A new hair colour goes in with them. A new shape of hair doesn't yet: they get the style it was made from. Any children they have get one of the game's own hair colours."}</p>` : "")   // (657, 661: MADE_HAIR_IN_GAME)
+      + (madeHair(ph.spec?.style) && g.hair ? `<p class="hint">${g.hair === "shape" ? "A new shape of hair doesn't go into the game yet: they get the style it was made from."
+        : age === "Elder" ? "As an elder they go in with the game's own hairstyle that yours was made from."
+        : "Their new hair colour goes in with them. Any children they have get one of the game's own hair colours."}</p>` : "")   // (657, 661: MADE_HAIR_IN_GAME)
       + (ph.accOn && Object.keys(ph.spec?.acc || {}).length ? `<p class="hint">Their glasses and jewellery don't go into the game with them.</p>` : "")   // (668)
       + (g.err ? `<p class="hint sc-err" role="alert">${esc(g.err)}</p>` : "")
       + (g.recs?.length ? `<p class="hint">In the game as ${g.recs.map(r => `“${esc(r.file.replace(/\.package$/i, ""))}”${r.state === "saved" ? "" : " (not saved properly: Undo takes it out)"}`).join(", ")}.`
@@ -1240,8 +1243,9 @@
       const notes = [got.held ? `${got.held} face ${got.held === 1 ? "value was" : "values were"} brought within the game's range.` : "",
         got.kept_clothes ? "Their own clothes aren't made for that age, so they wear the game's." : "",
         got.left?.length ? `Their ${got.left.length > 1 ? got.left.slice(0, -1).join(", ") + " and " + got.left.at(-1) : got.left[0]} couldn't go in, so they wear the game's nearest. It may be made for another age, hair colour or skin tone.` : "",
-        ...(got.off || []).map(k => ({made_style: "They wear the hairstyle yours was made from, in the nearest of the game's colours.", style: "Their hairstyle couldn't go in, so they wear another. It may be one you made, or not made for that age.",
-          blush: "Their blush was left off, as their face details take its place in the game.", acc: "Their glasses and jewellery were left off."})[k] || ""),
+        ...(got.off || []).map(k => ({made_style: "They wear the hairstyle yours was made from, in the nearest of the game's colours.", style: "Their hairstyle couldn't go in, so they wear another. It may be one made in Studio or Body Shop, or not made for that age.",
+          blush: "Their blush was left off, as their face details take its place in the game.", acc: "Their glasses and jewellery were left off.",
+          hshape: "Their hair has the style's own shape, not the photo's.", body: "They have the game's usual body, not a fit or fat one.", xs: "The extra shape of their face was left off."})[k] || ""),
         got.needs ? `They use ${got.needs} ${got.needs === 1 ? "item" : "items"} from Downloads, which the game needs to show them.` : ""].filter(Boolean);
       g.msg = `<p class="hint">Saved. Next, start the game and follow steps 3 to 5 above to find them in the Sim Bin.${notes.length ? " " + esc(notes.join(" ")) : ""}</p>`;
     }

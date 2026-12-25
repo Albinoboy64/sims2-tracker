@@ -629,6 +629,7 @@ class Scenes:
                 raise Bad("that scene can't be put back")
             os.makedirs(self.dir, exist_ok=True)
             os.replace(src, path)
+        upkeep.back_in_studio(self.root, sid + ".json")
         return {"ok": True}
 
     def autosave(self, scene, aside=False):
