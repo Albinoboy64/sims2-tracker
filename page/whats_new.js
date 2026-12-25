@@ -2,6 +2,9 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.70", ["Copying a dance: legs no longer twitch as feet land and lift. This helps most with the capture helper.",
+            "A Sim copying a dancer with bent knees no longer squats as if on a chair."],
+    []],
   ["8.69", ["Make for the game opens on three more of the game's hairstyles: Caesar bald, the sweep and the updo. Its preview no longer shows the last hairstyle under a thin one.",
             "Putting a photo Sim in the game: the window says first when their hair isn't made for that age, and afterwards if the bottom you chose is gone.",
             "A long name with a few Russian letters no longer stops furniture or decor being made, and older furniture and decor can be put back after Undo.",
