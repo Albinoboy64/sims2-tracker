@@ -395,6 +395,23 @@ def _hair_kind(made, style):
     return "" if not kinds else "hair" if kinds == {"hair"} else "shape"
 
 
+def _hair_ages(h, made, style):
+    """(942) The ages (savedsim.AGES' names) a hairstyle made in Studio, or the one it was made from, is made for, or None when the 3D files
+    aren't read yet or don't have it: the page says before Put in the game that they'll wear another."""
+    import face3d
+    from studio import savedsim
+    planner = h._get_planner()
+    if not h._planner_ready(planner):
+        return None
+    planner.install.ready(made.downloads)   # (a style made a moment ago is in the index: as photo_sim_into_game)
+    db, bits = photo_hair_db(planner), 0
+    for key in (style, _style_made_from(made, style)):
+        p = db["by_key"].get(key)
+        for q in db["parts"] if p else ():
+            bits |= q["ages"] if q["fam"] == p["fam"] else 0
+    return [a for a, (_, stage) in savedsim.AGES.items() if bits & face3d.AGE_BITS[stage]] if bits else None
+
+
 def photo_sims_in_game(h, sc, hood_key, style=""):
     """The photo Sims the tracker put into this neighbourhood's game (not undone): [{file, tag, what, made, needs}]."""
     from studio import dbpf_write
@@ -405,12 +422,14 @@ def photo_sims_in_game(h, sc, hood_key, style=""):
         return {"sims": [], "error": str(e)}
     except Bad:
         return {"sims": []}
+    kind = _hair_kind(made, style) if style else ""
     # every one still there, also a damaged or unfinished save (so its Undo shows): pending ones only while the file is
     out = [{"file": r["file"], "tag": r.get("tag"), "what": r.get("what"), "made": r.get("made"), "state": r["state"],
             "needs": len(r.get("needs_downloads") or [])}
            for r in m["made"] if r.get("place") == "savedsims" and not r.get("undone")
            and (r["state"] != "pending" or os.path.isfile(os.path.join(made.saved_sims, r["file"])))]
-    return {"sims": out, "extra": EXTRA_SHAPE_IN_GAME, **({"hair": _hair_kind(made, style)} if style else {})}   # (Phase 4b, 2b: whether an extra face shape goes in, for the page's warning)
+    return {"sims": out, "extra": EXTRA_SHAPE_IN_GAME,
+            **({"hair": kind, **({"hair_ages": ages} if kind and (ages := _hair_ages(h, made, style)) else {})} if style else {})}   # (Phase 4b, 2b: whether an extra face shape goes in, for the page's warning)
 
 
 MADE_TONE_IN_GAME = True   # (17 Dec 2026: a photo Sim wearing a skin tone made in Studio goes in wearing it, not
@@ -630,7 +649,7 @@ def photo_sim_into_game(h, sc, body):
         while os.path.lexists(os.path.join(made.saved_sims, stem + ".package")):
             stem, n = "%s %d" % (got["file"], n), n + 1
         try:
-            rec = made.save(stem, got["raw"], world, "the saved Sim “%s”" % spec["name"], place="savedsims", tag=sid)
+            rec = made.save(stem, got["raw"], world, "the saved Sim “%s” as %s %s" % (spec["name"], "an" if got["age"][0] in "AE" else "a", got["age"].lower()), place="savedsims", tag=sid)
         except dbpf_write.Refused as e:
             return failed(str(e))
     except BaseException:   # (anything unexpected: their face details don't stay behind either; audit 20 Dec)
@@ -640,6 +659,7 @@ def photo_sim_into_game(h, sc, body):
     lost = not _wears_style(planner, asked.get("style"), got.get("hair"))
     near = lost and spec.get("style") != asked.get("style") and _wears_style(planner, spec.get("style"), got.get("hair"))   # (901)
     off = [k for k, gone in (("made_style" if near else "style", lost),
+                             ("bottom", asked.get("bottom") and got.get("bottom") and got["bottom"].lower() != asked["bottom"].lower()),   # (943)
                              ("blush", extra and extra != custom and ((asked.get("makeup") or {}).get("blush") or (asked.get("cmk") or {}).get("blush"))),
                              ("acc", asked.get("acc")),   # (914: and what only Studio draws)
                              ("hshape", whole.get("hshape") and not lost), ("body", whole.get("body")),

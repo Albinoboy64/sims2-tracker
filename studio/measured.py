@@ -146,6 +146,22 @@ def text_bytes(title, lines):
     return out
 
 
+def text_now(raw):
+    """(945) A made table's or decor's file with any text in it that isn't UTF-8 written as it is now, or `raw` itself. Up to 8.60 é and £ went
+    in as one byte each, which the game shows as a wrong letter and check() refuses, so one undone then couldn't be put back."""
+    out, old = [], False
+    for t, g, i, i2, off, size in cc_check.read_header(bytes(raw)):
+        d = bytes(raw[off:off + size])
+        if t == T_CTSS:
+            title, lines = text_list(d)
+            new = [(lang, game_text(tx.encode("utf-8", "surrogateescape").decode("latin1")).strip()[:200] if re.search(r"[\udc80-\udcff]", tx) else tx, note)
+                   for lang, tx, note in lines]
+            if new != lines:
+                d, old = text_bytes(title, new), True
+        out.append((t, g, i, i2, d))
+    return w.package_bytes(out) if old else raw
+
+
 def model_list(d, old, new):
     """The game's model list with every entry naming `old` (in any language) naming `new` instead."""
     title, lines = text_list(d)

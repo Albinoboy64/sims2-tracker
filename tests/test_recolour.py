@@ -56,7 +56,7 @@ class FakeGame:
         self.px = (size, size, bytes(px))
 
     def part(self, key):
-        return self.parts.get(key)
+        return rc.with_outfit(self.parts[key]) if key in self.parts else None   # (as InstallSource's)
 
     def parts_list(self, key):
         return [CRES, SHPE, self.mat[:4]]
@@ -182,6 +182,21 @@ class Making(unittest.TestCase):
                 refs = cc.read_idr(r[4])
                 self.assertNotIn(g.mat[:4], refs)       # (the game's material swapped for the new one)
         self.assertEqual(rc.make(g, "2c17b74a:00000001", (40, 90, 220), "Bea's hair")["resources"], res)   # (the same every time)
+
+    def test_a_style_marked_the_later_packs_way(self):
+        """(941) Caesar bald and two more say what they are under "parts" alone: "Couldn't start from that"."""
+        game = FakeGame()
+        for key, items in game.parts.items():
+            game.parts[key] = [(typ, "parts" if k == "outfit" else k, v) for typ, k, v in items]
+        key = "2c17b74a:00000001"
+        got = rc.make(game, key, (200, 40, 40), "Red")
+        self.assertEqual((got["kind"], got["parts"]), ("hair", rc.make(FakeGame(), key, (200, 40, 40), "Red")["parts"]))
+        both = rc.props_of(rc.cpf_items(next(r[4] for r in got["resources"] if r[0] == cc.T["GZPS"])))
+        self.assertEqual((both["parts"], both["outfit"]), (1, 1), "written with both, as most of the game's own are")
+        rep = cc.check(w.package_bytes(got["resources"]), world())
+        self.assertTrue(rep.ok, rep.problems)
+        with self.assertRaises(rc.RecolourError):
+            rc.make(game, "2c17b74a:00000011", (200, 40, 40), "Red")
 
     def test_clothes(self):
         got = rc.make(FakeGame(), "2c17b74a:00000010", (40, 170, 70), "Bea's clothes")

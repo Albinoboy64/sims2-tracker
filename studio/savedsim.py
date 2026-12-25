@@ -686,7 +686,7 @@ def file_stem(name, sha256=None):
 def make(planner, install, spec, photo_names, age=None, extra_families=None, skin_tone=None, any_maker=False, own_hair=None, hair_part=None):
     """A photo Sim (studio_server's spec) as a saved Sim package: {"raw": bytes, "file": stem, "age", "held": how many
     face values were brought within -1..1 or the dead zone, "kept_clothes": True if their chosen clothes weren't made
-    for this age, "hair": the hair part used}. photo_names(spec, stage): the face's texture layers. extra_families (Phase
+    for this age, "bottom": the bottom put on with a top they chose (None without one), "hair": the hair part used}. photo_names(spec, stage): the face's texture layers. extra_families (Phase
     4b, 2b): {layer name: family} for layers photo_names adds that aren't the game's own (a photo Sim's face details),
     filled in by photo_names itself. skin_tone (17 Dec 2026, studio_server.MADE_TONE_IN_GAME): the family of a skin tone
     made in Studio, worn in place of the premade's game tone: its face, bald head and bare body parts, the AGED's
@@ -822,5 +822,5 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
         raw = dbpf_write.package_bytes(in_group(res, own_group(file_stem(spec.get("name")), sha)))
         sha = hashlib.sha256(raw).hexdigest()
     return {"raw": raw, "file": file_stem(spec.get("name"), sha), "age": age, "held": held,
-            "kept_clothes": clothes is None and bool(spec.get("outfit")), "hair": hair, "sha256": sha, "own_hair": bool(own_colour),
+            "kept_clothes": clothes is None and bool(spec.get("outfit")), "bottom": dict(clothes or ()).get(K_BOTTOM), "hair": hair, "sha256": sha, "own_hair": bool(own_colour),
             "base": "%08x" % base["group"]}

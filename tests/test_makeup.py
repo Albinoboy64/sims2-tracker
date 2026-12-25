@@ -446,6 +446,9 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
         self.assertEqual(got["off"], ["blush", "acc"])
         got, _ = self.put(more={"hshape": [0.1], "body": "fat", "xs": {"a": 1}})
         self.assertEqual(got["off"], ["hshape", "body", "xs"], "(914) what only Studio draws")
+        for bottom, off in (("2C17B74A:00000001", None), ("2c17b74a:00000002", ["bottom"])):
+            got, _ = self.put(more={"outfit": "2c17b74a:00000009", "bottom": bottom}, bottom="2c17b74a:00000001")
+            self.assertEqual(got.get("off"), off, "(943) a chosen bottom swapped for another")
         from studio import studio_server as ss
         old = {"a:1": {"group": "g"}, "a:2": {"group": "g"}, "a:3": {"group": "h"}}
         new = {"a:1": {"fam": "g"}, "m:1": {"fam": "made"}, "m:2": {"fam": "made"}}
@@ -453,6 +456,21 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
         with mock.patch.object(ss, "photo_hair_db", lambda p: {"by_key": new}):
             for style, worn, want in (("", "a:1", True), ("a:1", "a:1", True), ("a:1", "a:2", True), ("a:1", "a:3", False), ("m:1", "m:2", True), ("m:1", "a:1", False), ("gone", "a:1", False)):
                 self.assertIs(ss._wears_style(planner, style, worn), want, (style, worn))
+
+    def test_the_ages_a_made_hairstyle_is_for(self):
+        """(942) The window promised a child the new hair colour, then said it couldn't go in: now it asks which ages the style has."""
+        from studio import studio_server as ss
+        part = lambda key, fam, ages: {"key": key, "fam": fam, "ages": ages}
+        parts = [part("m:1", "made", 8 | 64), part("m:2", "made", 4), part("g:1", "own", 16), part("o:1", "other", 2)]
+        db = {"parts": parts, "by_key": {p["key"]: p for p in parts}}
+        planner = type("P", (), {"install": type("I", (), {"ready": lambda self, d: None})()})()
+        made = type("M", (), {"downloads": "d"})()
+        handler = lambda ready: type("H", (), {"_get_planner": lambda self: planner, "_planner_ready": lambda self, p: ready})()
+        with mock.patch.object(ss, "photo_hair_db", lambda p: db), mock.patch.object(ss, "_style_made_from", lambda made, style: "g:1"):
+            self.assertEqual(ss._hair_ages(handler(True), made, "m:1"), ["Teen", "Adult", "Elder"])
+            self.assertIsNone(ss._hair_ages(handler(False), made, "m:1"), "the 3D files aren't read yet")
+        with mock.patch.object(ss, "photo_hair_db", lambda p: db), mock.patch.object(ss, "_style_made_from", lambda made, style: style):
+            self.assertIsNone(ss._hair_ages(handler(True), made, "gone"))
 
     def test_the_hairstyle_a_made_one_came_from(self):
         """(901) A Sim in Hair in the photo's colour went in wearing a hairstyle picked for them: now the one it was made from."""
@@ -542,7 +560,7 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
                 self.put(more={key: "1c050000:00000002"}, seen=seen)
             self.assertEqual(seen["ready"], ["DL", "DL"], "made clothes too: once before anything is looked up, once after the details")
 
-    def put(self, found_after_ready=True, more=None, refuse=False, new="Sims 2 Tracker Face details Bea.package", crash=False, seen=None, hair=None, hairs=None):
+    def put(self, found_after_ready=True, more=None, refuse=False, new="Sims 2 Tracker Face details Bea.package", crash=False, seen=None, hair=None, hairs=None, bottom=None):
         from studio import dbpf_write, savedsim
         from studio import studio_server as ss
         seen = {} if seen is None else seen
@@ -594,7 +612,7 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
 
         def make(planner, install, spec, names, age, **kw):
             seen["names"], seen["spec"], seen["kw"] = names(spec, 3), spec, kw
-            return {"file": "Sims 2 Tracker Bea", "raw": b"x", "age": "Adult", "held": 0, "kept_clothes": False, **({"hair": hair} if hair else {})}
+            return {"file": "Sims 2 Tracker Bea", "raw": b"x", "age": "Adult", "held": 0, "kept_clothes": False, **({"hair": hair} if hair else {}), "bottom": bottom}
         with mock.patch.object(ss, "DETAILS_IN_GAME", True), mock.patch.object(ss, "AGE_LINES_IN_GAME", False), \
                 mock.patch.object(ss, "_ingame_place", lambda h, sc, hood: ("game", "install", Made())), \
                 mock.patch.object(ss, "_game_running", lambda: False), mock.patch.object(ss, "_details_into_game", details), \

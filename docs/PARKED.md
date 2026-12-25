@@ -9,7 +9,15 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.68 to 8.68 (25 Dec 2026).
+Everything up to 8.68 (25 Dec 2026) has gone out.
+
+- "Make for the game opens on three more of the game's hairstyles: Caesar bald, the sweep and the updo. Its preview no longer shows the last hairstyle under a thin one."
+- "Putting a photo Sim in the game: the window says first when their hair isn't made for that age, or when the bottom you chose is gone."
+- "A long name with a few Russian letters no longer stops furniture or decor being made, and older furniture and decor can be put back after Undo."
+- "Made items keep # : ; and other everyday marks in their names, and the message under the name says if it was cut for being too long. Ukrainian letters become the nearest ones the game shows."
+- "Copying a dance: a dancer who's only there for part of the video is no longer called hard to make out. The note under the preview fits on smaller screens, and the time guess allows for the second look."
+- "Clearing out old backups says which are too big for the Recycle Bin. Those are deleted for good, and the rest go to the Bin."
+- "Undoing hair or clothes you made says first which saved Sims are wearing them."
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
@@ -23,8 +31,8 @@ copy, below). Still to do:
 - **Pictures of tops and bottoms** (819): neither list has any, as the game keeps none. They'd have to be drawn on a Sim. For later, with Studio.
 - **Their glasses and jewellery** (668): find out how a game Sim's are kept first.
 - Not built from the bottoms report: matching the bottom to the photo by itself (O3), Faces and Babies (O4), other kinds of wear (O5).
-- **Letters not tried in the game's text:** £ (goes in as GBP), ð and þ, Romanian, Ukrainian and Greek ones, and accents in a skin tone's name, which
-  stays plain. `GAME_LETTERS` in `studio/plaintext.py` is what's let through, and `cc_check.shown_text` refuses the rest.
+- **Letters not tried in the game's text:** £ (goes in as GBP), ð and þ, capital Ï and Ŕ, Ÿ and ÿ, Romanian and Greek ones, and accents in a skin tone's
+  name, which stays plain. Ukrainian і, ї, є and ґ go in as the nearest letters that show (950). `GAME_LETTERS` in `studio/plaintext.py` is what's let through, and `cc_check.shown_text` refuses the rest.
 
 ## Left from the plan's stage 8 (24 Dec 2026)
 

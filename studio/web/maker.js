@@ -437,7 +437,7 @@
     catch (e) { got = {error: couldnt("start from that", e)}; }
     M.busy = false;
     if (!M.open || M.item !== item) return;
-    if (got.error) { M.item = null; M.err = got.error; return draw(); }
+    if (got.error) { M.item = null; if (!M.items) await loadItems(); if (M.open && !M.item) { M.err = got.error; draw(); } return; }   // (941: opened on an item, there was no list yet, and its bar never ended)
     M.plan = got; M.at = 0; M.sex = got.sex || "f";
     M.age = overlay() && (got.ages || []).includes("Adult") ? "Adult" : (got.ages || [])[0] || "Adult";   // (make-up and eyes: on a grown-up first)
     const start = M.preset?.key === item.key && M.preset.colour ? M.preset.colour : M.from === "photo" && M.taken ? M.taken   // (8.37: the photo's colour over the item's own)
@@ -621,7 +621,7 @@
   // (904) what was typed, where the game can't show it as it is: Greek, Chinese and the like go, a few letters become plain ones
   const plainLine = got => {
     const bits = [got.named ? `it's named “${got.named}”` : "", got.described ? `its description is “${got.described}”` : got.described === "" ? "its description is empty" : ""].filter(Boolean);
-    return bits.length ? ` The game can't show every letter you typed, so ${bits.join(" and ")}.` : "";
+    return bits.length ? ` ${got.cut && bits.length === 1 ? "A name takes 40 letters at most" : "Some of its letters or marks can't go in the game"}, so ${bits.join(" and ")}.` : "";
   };
   function checksTab() {
     const c = M.check;

@@ -272,8 +272,12 @@ class FromAPhoto(unittest.TestCase):
         for typed, plain, want in (("Nan\u2019s  table ", "Nan's table", False), ("Caf\u00e9", "Cafe", True), ("Cafe\u0301", "Caf\u00e9", False), ("\u4e2d\u6587 table", "table", True), ("", "Table", False), (None, "Table", False)):
             self.assertIs(plaintext.changed(typed, plain), want, typed)
         for body, want in (({"name": "\u4e2d\u6587 table"}, {"named": "table"}), ({"name": "\u4e2d\u6587", "description": "\u6a4b"}, {"named": "Table", "described": ""}),
-                           ({"name": "Oak", "description": "Na\u00efve  art \u2013 \u20ac5"}, {}), ({"name": "\u0416\u0443\u043a", "description": "\u0395\u03bb \u00a35"}, {"described": "GBP5"}), ({"name": "Oak", "description": ""}, {}), ({}, {})):
+                           ({"name": "Oak", "description": "Na\u00efve  art \u2013 \u20ac5"}, {}), ({"name": "\u0416\u0443\u043a", "description": "\u0395\u03bb \u00a35"}, {"described": "GBP5"}), ({"name": "Oak", "description": ""}, {}), ({}, {}),
+                           ({"name": 'The "Abstract Truth #1": 50% off?'}, {}), ({"name": "Oak " * 12}, {"named": ("Oak " * 10).strip(), "cut": True}),
+                           ({"name": "\u4e2d" + "Oak " * 12}, {"named": ("Oak " * 10).strip()})):
             self.assertEqual(ss._plain_words(body, ss._make_title(body, "tables")), want, "(904) letters that go are said to")
+        self.assertEqual(ss._plain_words({"name": "Oak", "description": "\u6a4b"}, "Oak", "Oak"), {"described": "Oak"}, "(956) a table's description is then its name")
+        self.assertEqual(plaintext.game_text("\u041f\u0440\u0438\u0432\u0456\u0442, \u0407\u0436\u0430\u043a \u0454 \u0490"), "\u041f\u0440\u0438\u0432i\u0442, I\u0436\u0430\u043a \u0435 \u0413", "(950) Ukrainian's own letters, as the nearest that show")
         self.assertEqual(plaintext.plain_marks(said), 'Mum\'s "good" table - oak...')
         self.assertEqual(coverings._text(said, "description"), said)
         self.assertEqual(plaintext.game_text(said), said)
@@ -282,6 +286,24 @@ class FromAPhoto(unittest.TestCase):
             self.assertEqual(plaintext.game_text(typed), want, typed)
             self.assertEqual(plaintext.game_text(want), want, "the same again")
         self.assertEqual(plaintext.plain_marks("C\u0153ur, Ma\u00eftre & \u017b\u00f3\u0142w\u2122 \U0001f600\u20ac5"), "Coeur, Maitre & Zolw(TM) EUR5")
+
+    def test_a_long_name_with_letters_that_have_no_plain_one(self):
+        """(944) 21 plain letters or more and a Russian one: the tracker's own checker refused it. Two such names still don't share IDs."""
+        res = made(label="Grandmothers old kitchen \u0416 table")
+        self.assertTrue(checked(res["resources"]).ok, checked(res["resources"]).problems)
+        self.assertNotEqual(res["name"], made(label="Grandmothers old kitchen \u042f table")["name"])
+
+    def test_an_old_description_put_back(self):
+        """(945) up to 8.60 \u00e9 and \u00a3 went in as one byte each, which the checker refuses now: Put it back writes them as they are today."""
+        res = made(label="Oak table")["resources"]
+        old = [(*r[:4], r[4].replace(b"A small oak table.", "Caf\u00e9, \u00a35".encode("latin1"))) if r[0] == measured.T_CTSS else r for r in res]
+        self.assertFalse(checked(old).ok)
+        now = measured.text_now(w.package_bytes(old))
+        got = next(now[off:off + size] for t, _, _, _, off, size in cc_check.read_header(now) if t == measured.T_CTSS)
+        self.assertEqual([x[1] for x in measured.text_list(got)[1]], ["Oak table", "Caf\u00e9, GBP5"])
+        self.assertTrue(checked([(t, g, i, i2, now[off:off + size]) for t, g, i, i2, off, size in cc_check.read_header(now)]).ok)
+        raw = w.package_bytes(res)
+        self.assertIs(measured.text_now(raw), raw, "one made today is put back as it is")
 
     def test_a_made_items_name(self):
         """(724) A name lost its apostrophe and its accented letters, though its description kept them; its file's name has neither. A name in

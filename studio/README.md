@@ -17,6 +17,17 @@ Create parts) fill the window.
 
 ## What's new
 
+- **Faults from the check of 8.67** (plan 941 to 961; 25 Dec 2026, for the release after 8.68):
+  - `recolour.with_outfit` (941): 13 parts of three later-pack styles (Caesar bald, sweep, updo) say they're hair by "parts" alone, not "outfit". About
+    120 of the game's outfits are marked the same way and are still missing from Studio's lists (962, not built).
+  - `wear_on` keeps only the beard, glasses and jewellery from what they wore (941). It kept the old hairstyle's scalp piece too, which showed under
+    a thin new one, in Try on and in Make for the game's preview.
+  - `photo_sims_in_game` answers `hair_ages`, and `savedsim.make` says "bottom" when it had to pick another (942, 943).
+  - `measured.text_now` lets furniture and decor made before 8.61 be put back: their old description goes through today's letters, and the kept
+    recipe follows the new file (945). `recolour.slug` is never over 24 letters, as `measured.check` asks (944).
+  - `_plain_words` answers "cut" when a name was only too long (955). `plaintext.name_words` keeps everyday marks (952).
+  - Copying a dance: the time guess counts the second look by how many frames it will look at (`again`; 948). Timed on two clips: about one
+    found frame's worth each, and a third of that past where they were last seen, as most of those are given up on.
 - **A photo Sim's chosen bottom and made hair colour in the game, and accents in made names** (O2, 657, 661 and the text part of 724; 25 Dec 2026,
   for the release after 8.66). All three were seen on the Legacy copy first (docs/PARKED.md).
   - `BOTTOM_IN_GAME` and `MADE_HAIR_IN_GAME` are on. `_new_colour` lets only a new colour of a game style through, by the records kept with made items
@@ -31,7 +42,8 @@ Create parts) fill the window.
     someone waist-up isn't marked down). Two out-of-focus stage lights taken for a body on its side scored under 0.4 in 87% of their frames;
     the least sure real dancer in ten clips, in 30%. `clearOnes` leaves out anyone it's sure of in under a fifth of the frames it found them in,
     unless they were clicked: the copy box and captureBench use it, music videos (who always have clicks) don't.
-  - `clearly(tr)`: how much of the part they're there for in runs of four sure frames or more. Under a third, step 2 adds "and hard to make
+  - `clearly(tr)`: how much of the part they're there for in runs of four sure frames or more. Under a third of the time they're there at all
+    (`hardToSee`, 946: it was a third of the whole part, so someone who came on late was called hard to make out), step 2 adds "and hard to make
     out", and the preview says the copy may be wrong.
   - `secondLook`'s `holdsUp`: a doubtful frame with no good one in its shot was dropped unseen (634), and so was anyone under two fifths of their
     size (now only where that lasts under four frames). Both are looked at again where they were found, at the size they were found, and kept if the heavy model sees the same body there

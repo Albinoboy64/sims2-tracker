@@ -24,6 +24,10 @@ _MARKS = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201a": ",", "\u201b": "
                         "\u0142": "l", "\u0141": "L", "\u0111": "d", "\u0110": "D", "\u00f0": "d", "\u00d0": "D", "\u00fe": "th", "\u00de": "Th", "\u0131": "i"})
 
 
+# Ukrainian's own letters, which haven't been seen in the game, as the nearest of the ones that have (950: they were dropped from the middle of words)
+_NEAR = str.maketrans({"\u0456": "i", "\u0406": "I", "\u0457": "\u00ef", "\u0407": "I", "\u0454": "\u0435", "\u0404": "\u0415", "\u0491": "\u0433", "\u0490": "\u0413"})
+
+
 def plain_marks(text):
     """`text` in plain letters and marks: curly quotes, long dashes, accents and joined letters as their nearest, and anything the game's text has
     no plain letter for (an emoji, another alphabet) left out. They came out as "?" in Buy mode (plan 139, 724)."""
@@ -34,7 +38,7 @@ def plain_marks(text):
 def game_text(text):
     """`text` as the game's own text can show it: its letters and marks as typed, and any other as plain_marks has it ("Ё" as "Е")."""
     out = []
-    for c in unicodedata.normalize("NFC", text):
+    for c in unicodedata.normalize("NFC", text).translate(_NEAR):
         if c in GAME_LETTERS:
             out.append(c)
         else:
@@ -52,8 +56,9 @@ def changed(typed, plain):
 
 
 def name_words(text, limit=40):
-    """The name of a made item, as the game shows it: letters, digits, spaces and everyday marks, or "" with no letter or digit in it."""
-    name = re.sub(r"[^A-Za-z0-9 _'\".,&()+!%s-]+" % (_LETTERS + _NAME_MARKS + _QUOTES), " ", game_text(text)) if isinstance(text, str) else ""
+    """The name of a made item, as the game shows it: letters, digits, spaces and everyday marks, or "" with no letter or digit in it.
+    (952: # : ; % / ? * = @ $ and square brackets too, as descriptions always had: the game's own names use some, and "Abstract Truth #1" lost its #.)"""
+    name = re.sub(r"[^A-Za-z0-9 _'\".,&()+!#:;%%/?*=@$\[\]%s-]+" % (_LETTERS + _NAME_MARKS + _QUOTES), " ", game_text(text)) if isinstance(text, str) else ""
     name = re.sub(r" {2,}", " ", name).strip()[:limit].strip()
     return name if any(c.isalnum() for c in name) else ""
 

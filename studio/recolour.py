@@ -48,6 +48,16 @@ class RecolourError(Exception):
 
 # ---------------------------------------------------------------- property sets, keeping each value's own kind
 
+def with_outfit(items):
+    """`items` with what kind of part it is under "outfit", where the game has it only under "parts" (941: three hairstyles of the later packs,
+    Caesar bald among them): other hair has both, or "outfit" alone, and Make for the game goes by that."""
+    props = {k: (typ, v) for typ, k, v in items}
+    if "outfit" in props or "parts" not in props or props["parts"][1] not in OUTFITS:
+        return items
+    typ, kind = props["parts"]
+    return items + [(typ, "outfit", kind)]
+
+
 def cpf_items(d):
     """[(kind code, key, value)] of a game property set, binary or XML, in its own order."""
     if d[:4] == CPF_MAGIC:
@@ -191,13 +201,14 @@ from texcore import mip_levels  # noqa: E402,F401
 # ---------------------------------------------------------------- the recolour
 
 def slug(text, empty="recolour"):
-    """The part of a made item's names inside the game's files that says what it's called: up to 24 plain letters and digits, and 4 hex digits
-    of the whole when letters with no plain one (Russian) are left out, so two such names don't share a made item's IDs."""
+    """The part of a made item's names inside the game's files that says what it's called: up to 24 plain letters and digits, the last 4 of them
+    hex digits of the whole when letters with no plain one (Russian) are left out, so two such names don't share a made item's IDs. (944: they came
+    on top of the 24, and measured.check takes no more than that.)"""
     from studio.plaintext import plain_marks
     text = text or ""
     s = re.sub(r"[^a-z0-9]+", "", plain_marks(text).lower())[:24] or empty
     lost = any(c.isalnum() and not plain_marks(c) for c in text)
-    return "%s%04x" % (s, zlib.crc32(text.encode("utf-8")) & 0xFFFF) if lost else s
+    return "%s%04x" % (s[:20], zlib.crc32(text.encode("utf-8")) & 0xFFFF) if lost else s
 
 
 def slug_kept(text, shown):
@@ -530,7 +541,7 @@ class InstallSource:
             return None
         e = next((e for e in pk.entries if e[0] == T["GZPS"] and e[1:3] == gi), None)
         try:
-            return cpf_items(pk.data(e)) if e else None
+            return with_outfit(cpf_items(pk.data(e))) if e else None
         except (RecolourError, struct.error, ValueError, UnicodeDecodeError, ElementTree.ParseError, cc_check.Bad):
             return None
 

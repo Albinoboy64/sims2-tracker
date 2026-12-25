@@ -1171,12 +1171,18 @@ def _file_stem(title, word, once=True):
     return "Sims 2 Tracker %s" % (words if once and words.lower().endswith(word) else ("%s %s" % (words, word)).strip())
 
 
-def _plain_words(body, title):
-    """(904) {"named", "described"}: a made item's name and description as they went in, each only where that isn't what was typed."""
+def _plain_words(body, title, empty=""):
+    """(904) {"named", "described"}: a made item's name and description as they went in, each only where that isn't what was typed. "cut" (955): the
+    name was only too long. empty: what the item has for a description with nothing left in it (956: a table's or decor's is its name)."""
     from studio import plaintext
-    said = body.get("description")
+    said, name = body.get("description"), body.get("name")
     plain = re.sub(r"\s+", " ", plaintext.game_text(said)).strip()[:200] if isinstance(said, str) else ""
-    return {**({"named": title} if plaintext.changed(body.get("name"), title) else {}), **({"described": plain} if plaintext.changed(said, plain) else {})}
+    if plaintext.changed(name, title):
+        whole = plaintext.name_words(name, 1000)
+        named = {"named": title, **({"cut": True} if len(whole) > len(title) and whole.startswith(title) and not plaintext.changed(name, whole) else {})}
+    else:
+        named = {}
+    return {**named, **({"described": plain or empty} if plaintext.changed(said, plain) else {})}
 
 
 def make_check(h, sc, body):

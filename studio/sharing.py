@@ -646,7 +646,7 @@ def preview(s, have_custom=None, sc=None):
         for n in s.manifest["needs"]:
             if MADE_PART.fullmatch(n["name"] or ""):   # (917)
                 if have_custom(n["name"]) is False:
-                    missing.append("A %s your friend has (ID %s): one of the game's is worn instead, unless they send you that too" % (n["what"] or "custom item", n["name"]))
+                    missing.append("A %s your friend has: one of the game's is worn instead, unless they send you that too" % (n["what"] or "custom item"))
                 continue
             got = have_custom(n["name"]) if re.fullmatch(r"[0-9a-fA-Fx]{8,40}|[0-9a-f-]{36}", n["name"] or "") else None
             if got is False:

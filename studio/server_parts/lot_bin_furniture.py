@@ -406,7 +406,7 @@ def tables_check(h, sc, body):
     import gamegate
     facts = gamegate.inspect_bytes(raw)
     return {"ok": rep.ok, "problems": rep.problems[:5], "size": len(raw), "resources": len(res["resources"]),
-            "height": round(res["height"] * 100), "cost": gamegate.cost([facts])["bytes"], "tested": MEASURED_IN_GAME, **_plain_words(body, _make_title(body, "tables"))}
+            "height": round(res["height"] * 100), "cost": gamegate.cost([facts])["bytes"], "tested": MEASURED_IN_GAME, **_plain_words(body, *[_make_title(body, "tables")] * 2)}
 
 
 def tables_put(h, sc, body):
@@ -436,7 +436,7 @@ def tables_put(h, sc, body):
                         uses=("FURNITURE_SIZES_IN_GAME",) if body["kind"] in madeshapes.KINDS else ())
     except dbpf_write.Refused as e:
         return {"error": str(e)}
-    return {"file": rec["file"], "kind": "table", "size": len(raw), **_plain_words(body, title)}
+    return {"file": rec["file"], "kind": "table", "size": len(raw), **_plain_words(body, title, title)}
 
 
 # ---- Phase 6 stage 6: decor from a photo (studio/photoshape.py makes the shape, measured.py the game object). The
@@ -618,7 +618,7 @@ def decor_check(h, sc, body):
     import gamegate
     facts = gamegate.inspect_bytes(raw)
     return {"ok": rep.ok, "problems": rep.problems[:5], "size": len(raw), "resources": len(res["resources"]),
-            "height": round(res["height"] * 100), "cost": gamegate.cost([facts])["bytes"], "tested": DECOR_IN_GAME, **_plain_words(body, _make_title(body, "decor"))}
+            "height": round(res["height"] * 100), "cost": gamegate.cost([facts])["bytes"], "tested": DECOR_IN_GAME, **_plain_words(body, *[_make_title(body, "decor")] * 2)}
 
 
 def decor_put(h, sc, body):
@@ -643,7 +643,7 @@ def decor_put(h, sc, body):
         rec = made.save(stem, raw, world, "the decor “%s”" % title, kind="decor")
     except dbpf_write.Refused as e:
         return {"error": str(e)}
-    return {"file": rec["file"], "kind": "decor", "size": len(raw), **_plain_words(body, title)}
+    return {"file": rec["file"], "kind": "decor", "size": len(raw), **_plain_words(body, title, title)}
 
 
 def decor_model_file(h, name):

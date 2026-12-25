@@ -828,7 +828,8 @@ def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=N
                 body["own"] = False
                 face["body"] = body
             if hair:
-                was = (face.get("hair") or {}).get("more")
+                # (941: only the beard, glasses and jewellery stay: the old hairstyle's own base showed through a thin new one)
+                was = [m for m in (face.get("hair") or {}).get("more") or [] if m.get("beard") or m.get("acc")]
                 move = hair_reshape(hshape, _head_profile_of(planner, age, sex)) if hshape else None
                 got = planner._hair_entry(hair, planner.install.idx["gzps"][hair][0], scalp=face3d.scalp_texture(age, sex, tone), own=True, reshape=move)   # (the part's key, then its name, as _parent_face asks)
                 if not got:

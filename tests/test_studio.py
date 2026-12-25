@@ -1906,6 +1906,20 @@ class SceneFiles(TempCase):
                 with self.assertRaises(studio.Bad):
                     studio.check_scene(sc2)
 
+    def test_a_new_hairstyle_takes_the_old_ones_base_off(self):
+        """(941) the old hairstyle's own pieces go with it; a beard, glasses and jewellery stay."""
+        class Planner:
+            install = mock.Mock(idx={"gzps": {"a:9": ["amhairthin_red", 0]}})
+            rig = lambda s, g: ({"heads": {(3, "m"): "head"}}, None)
+            _pose_turns = lambda s, *a: None
+            _hair_db = lambda s: {"by_key": {}}
+            _hair_entry = lambda s, k, name, **q: {"mesh": {}, "tex": "h-thin", "style": name, "more": [{"tex": "h-thin-base"}]}
+        old = {"tex": "h-long", "more": [{"tex": ["skin", "h-long"]}, {"tex": "h-beard", "beard": True}, {"tex": "h-specs", "acc": True}]}
+        part = {"sex": "m", "ages": 8, "name": "amhairthin_red"}
+        with mock.patch.object(studio, "photo_hair_db", lambda p: {"by_key": {"a:9": part}}):
+            got = studio.wear_on(Planner(), "", {"face": {"tex": ["t-amface-s2"], "hair": old}}, 3, "m", "", None, "a:9")
+        self.assertEqual([m["tex"] for m in got["face"]["hair"]["more"]], ["h-thin-base", "h-beard", "h-specs"])
+
     def test_bottoms_listed_and_worn(self):
         """(O1) the bottoms a Sim can wear: the game's by its own rules, custom content whatever its name, none of the
         hidden or costume ones; one asked for goes with a top, and must be a bottom made for them."""

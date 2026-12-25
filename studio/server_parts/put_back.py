@@ -76,7 +76,7 @@ def made_put_back(h, sc, body):
     """Put it back: body {"hood", "file"[, "place", "station", "sha"]}, as the made list and Tracker's changes name it
     (sha: which one, when two undone files share a name)."""
     import dbpf
-    from studio import dbpf_write, lots
+    from studio import cc_check, dbpf_write, lots
     place, station, file = body.get("place", "downloads"), body.get("station"), body.get("file")
     sha = body.get("sha")
     if place not in PUT_BACK_PLACES or any(x is not None and not isinstance(x, str) for x in (station, sha)):
@@ -111,6 +111,16 @@ def made_put_back(h, sc, body):
             world = _put_back_world(h, install, made, rec, raw)
             if isinstance(world, dict):
                 return world
+            if kind in ("table", "decor"):
+                from studio import measured, sharing
+                try:
+                    raw, was = measured.text_now(raw), raw
+                except (measured.MeasuredError, cc_check.Bad, ValueError, IndexError):
+                    was = raw   # (the check below says what's wrong with it)
+                if raw is not was:   # (945: what it was made from is kept by the file's hash, so it goes along)
+                    recipe = sharing.recipe_of(os.path.dirname(made.home), rec.get("sha256") or "")
+                    if recipe:
+                        sharing.keep_recipe(os.path.dirname(made.home), hashlib.sha256(raw).hexdigest(), recipe)
             # (full colour: these are the very bytes the gate passed when they were made; a small one passes either way)
             new = made.save(file[:-len(".package")], raw, world, what, kind=kind, full_colour=True, uses=uses)
         try:
