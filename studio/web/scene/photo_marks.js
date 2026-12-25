@@ -1080,7 +1080,7 @@
       applyPending(a);
     } catch (e) {
       const w = why(e);
-      a.err = `Couldn't put ${r.name || "this photo Sim"} in the scene: ${w}.${/isn.t there any more/.test(w) ? " They were removed from your photo Sims." : " Try again."}`;
+      a.err = `Couldn't put ${r.name || "this photo Sim"} in the scene: ${stopped(w)}${/isn.t there any more/.test(w) ? " They were removed from your photo Sims." : " Try again."}`;
     }
     a.busy = false;
   }

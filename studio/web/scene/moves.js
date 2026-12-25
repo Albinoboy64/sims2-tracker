@@ -1068,7 +1068,11 @@
         if (WARD.pics.has(at)) { if (WARD.pics.get(at)) img.src = WARD.pics.get(at); continue; }
         running++;
         api(`/api/studio/wardrobe/pic.json?hood=${encodeURIComponent(hood)}&key=${encodeURIComponent(key)}`)
-          .then(r => { if (!r.error) WARD.pics.set(at, r.png || ""); if (r.png && img.isConnected) img.src = r.png; })
+          .then(r => {
+            if (!r.error) WARD.pics.set(at, r.png || "");
+            else if (img.isConnected) setTimeout(() => { if (img.isConnected) seen.observe(img); }, 3000);   // (988: the 3D files aren't read yet: asked again while it's in view)
+            if (r.png && img.isConnected) img.src = r.png;
+          })
           .catch(() => {}).finally(() => { running--; next(); });
       }
     };

@@ -276,6 +276,16 @@ class CaptureHelper(TempCase):
         spec = importlib.util.spec_from_file_location("studio_export_t", self.helper.EXPORT)
         ex = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(ex)
+        # (985) "Their hands" unticked: the helper is told, and doesn't read them
+        for hands, told in ((None, False), (True, False), (False, True)):
+            with mock.patch.object(self.helper.threading, "Thread") as t:
+                self.helper.start(self.folder, {"id": "0123456789abcdef", "from": 0, "length": 4, "still": True, "hands": hands})
+            self.helper._job.clear()
+            cmd = t.call_args.kwargs["args"][1]
+            self.assertEqual("--no-hands" in cmd, told)
+            with mock.patch.object(ex.sys, "argv", [cmd[1], os.path.join(self.folder, "0123456789abcdef.mp4"), *cmd[3:]]), mock.patch.object(ex, "run", return_value=0) as run:
+                self.assertEqual(ex.main(), 0)
+            self.assertEqual(run.call_args.args[-1], not told)
         # 12 frames at 1 a second, a cut at 6 s: two people (A at x 10-20, B at 30-40); in shot 1 the click is on B
         # at 2 s, and the finder loses B at 4 s; in shot 2 (new numbers) there's no click: the nearest to B's last place
         T = [{1: [10, 0, 20, 50], 2: [30, 0, 40, 50]} if f < 6 and f != 4 else {1: [10, 0, 20, 50]} if f == 4 else {7: [12, 0, 22, 50], 8: [31, 0, 41, 50]} for f in range(12)]
@@ -5337,6 +5347,13 @@ class StudioRoutes(TempCase):
         at = lambda x, y: front[4 * (40 * y + x):4 * (40 * y + x) + 4]
         self.assertEqual((at(20, 20)[3], at(0, 0)[3], at(20, 20)[0] > 3 * at(20, 20)[1]), (255, 0, True), "solid and red in the middle, clear at the edge")
         self.assertIsNone(studio.thing_picture([], 40, 0.0))
+        # (972) one finer than THING_PIC_TRIS is drawn whole, as a coarser one is: a sheet of 2 x 80 x 80 and one of 2 x 8 x 8
+        def sheet(n):
+            pts = [(x / n, 0, z / n) for z in range(n + 1) for x in range(n + 1)]
+            return [(pts, [(0, 0)] * len(pts), [t for z in range(n) for x in range(n) for a in [z * (n + 1) + x] for t in ((a, a + 1, a + n + 2), (a, a + n + 2, a + n + 1))], (1, 1, b"\xc8\x28\x28\xff"))]
+        dots = [sum(1 for v in studio.thing_picture(sheet(n), 40, 0.0, 0.0)[3::4] if v) for n in (8, 80)]
+        self.assertGreater(2 * 80 * 80, studio.THING_PIC_TRIS)
+        self.assertGreater(dots[1], 0.97 * dots[0], f"no gaps in a detailed one: {dots}")
         # (965) seen as the 3D views show it, not mirrored: what's at the game's +x is on the viewer's left
         sides = [([(x, 0, 0), (x + 1, 0, 0), (x + 1, 0, 1), (x, 0, 1)], [(0, 0)] * 4, [(0, 1, 2), (0, 2, 3)], (1, 1, bytes(c + [255]))) for x, c in ((0, [255, 0, 0]), (1, [0, 0, 255]))]
         two = studio.thing_picture(sides, 40, 0.0)
@@ -5536,6 +5553,10 @@ class StudioRoutes(TempCase):
             self.assertIn("token", self.req("POST", "/api/studio/lots/sims2pack", dict(ask, plan=on_bump))[1])
             steep = tl.built_template(bumps={(20, 15): 1.0})   # (more than lotwalls.STEEP: dark, and refused)
             self.assertEqual(sorted(studio._lot_ground(steep, 40, 30)), [[19, 14], [19, 15], [20, 14], [20, 15]])
+            with mock.patch.object(studio, "_lot_parts", lambda path: steep):   # (975: the refusal says where, for the plan to show)
+                got = self.req("POST", "/api/studio/lots/preview", dict(ask, plan=on_bump))[1]
+            self.assertIn("too steep to level", got["error"])
+            self.assertEqual(sorted(got["ground"]), [[19, 14], [19, 15], [20, 14], [20, 15]])
             nope = dict(plan, walls=plan["walls"][:-1] + [plan["walls"][-1][:5] + ["2cc64251"]])
             self.assertIn("isn't in your game's catalogue", self.req("POST", "/api/studio/lots/check", dict(ask, plan=nope))[1]["error"])
             twice = dict(plan, floors=plan["floors"] + [plan["floors"][0][:2] + ["acc12d01"]])

@@ -193,7 +193,7 @@
     forMaker,   // (Make for the game: Sims from photos and songs open their Scene dialogs)
     // (0.75) what the music video maker (musicvideo.js) works with
     kit: {S, M, deg, blinkSeed, lipTrack, mouthTo, compose, fxOn, MOTION_FPS, MOTION_MAX, CAPTURE, act, simRec, isPet, shown, drawnItems, lights, lightUp, backdropOf, heldFollow, ghostOfActor, cam, tl, showAt, posed, express, draw, stopPlay,
-          camUsual, seekTo, boxOf, hipOf, colourOf, photoPoseOnce, faceModelOnce, faceFeatures, ortModel, secondLook, facingCheck, detailPass, stillCamera, clearOnes, clearly, hardToSee, easePins, legsSeen, palmFromHand, headFromFace, helperTrack, sureOf, mp4box, sendVideo,
+          camUsual, seekTo, boxOf, hipOf, colourOf, photoPoseOnce, faceModelOnce, faceFeatures, ortModel, secondLook, facingCheck, detailPass, stillCamera, clearOnes, clearly, hardToSee, easePins, onFloor, legsSeen, palmFromHand, headFromFace, helperTrack, sureOf, mp4box, sendVideo,
           dialog, closeDialog, field, hintMore, busy, lc, spaceFor, sceneTitle, sideAndTop, findCuts, onBeat, naturalHands, gameHands, GAME_HANDS, danceLib, danceLibFrom, gameMoves, MATCH, pairMoves, closeTogether, copyTogether,
           // (1.07) and the video editor (videoedit.js, videomake.js)
           veLoad, camAt, lensDraw, lotView, lotWide: () => !!lotInfo(), ghostAt, playTimeline, soundsReady, soundUrl, audioCtx, isKid, sceneDoc, openDoc, held, refresh: () => render(), place,

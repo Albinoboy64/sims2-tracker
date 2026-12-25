@@ -176,7 +176,7 @@
             st.tried = list.filter(x => keys[x[0]]).map(x => ({key: x[0], name: x[1], score: x[3], part: x[4], n: keys[x[0]][1]}));
             st.msg = "";
           } catch (er) {   // (not compared with the photo: still there to wear, in the listing's order)
-            st.msg = `<p class="hint">Couldn't compare them with the photo: ${esc(why(er))}. Wear each to see.</p>`;
+            st.msg = `<p class="hint">Couldn't compare them with the photo: ${stopped(esc(why(er)))} Wear each to see.</p>`;
             const keys = got.keys || {}, fits = [];
             if (kind === "clothes") try {   // (the outfits a Sim of this age and sex can wear, as the comparison would have had them)
               for (let from = 0, total = 1; from < total; from += 25) {
@@ -1469,7 +1469,7 @@
               if (got?.error) throw new Error(got.error);
               const [k, nm] = got.items?.length ? hairIn(got.items, want) : [];
               if (k && ph.spec === sp && sp.hair === want && sp.style === style) { sp.style = k; sp.sname = nm.slice(0, 120); settings(); }
-            } catch (er) { prog.textContent = `Couldn't find their hairstyle in that colour: ${why(er, "the tracker didn't answer")}. Choose the hairstyle again.`; }
+            } catch (er) { prog.textContent = `Couldn't find their hairstyle in that colour: ${stopped(why(er, "the tracker didn't answer"))} Choose the hairstyle again.`; }
           }
           show();
         }
@@ -1701,7 +1701,7 @@
               const data = await new Promise((ok, no) => { const rd = new FileReader(); rd.onload = () => ok(String(rd.result).split(",")[1] || ""); rd.onerror = () => no(new Error("the photo couldn't be read")); rd.readAsDataURL(blob); });
               sp.photo = (await api("/api/studio/picture", {data})).id || "";
               ph.kept = ph.src;
-            } catch (er) { return toast(`Couldn't keep the photo: ${why(er)}. Try again, or untick Keep the photos.`, true); }
+            } catch (er) { return toast(`Couldn't keep the photo: ${stopped(why(er))} Try again, or untick Keep the photos.`, true); }
           }
           if (!keep) delete sp.photos;
           else {   // (13 Dec 2026) the other photos too, each sent once
@@ -1717,7 +1717,7 @@
                 if (m.pic) out.push({photo: m.pic, kind: m.kind, yaw: +m.yaw.toFixed(3)});
               }
               if (out.length) sp.photos = out; else delete sp.photos;
-            } catch (er) { return toast(`Couldn't keep the other photos: ${why(er)}. Try again, or untick Keep the photos.`, true); }
+            } catch (er) { return toast(`Couldn't keep the other photos: ${stopped(why(er))} Try again, or untick Keep the photos.`, true); }
           }
           let got;
           const sent = photoKey(ph);   // (8.38: what's being saved; anything changed while it's on its way is still unsaved)
@@ -1779,7 +1779,7 @@
           }
           drawFaces(); photosHtml(); settings();
           prog.textContent = ph.L ? "Their photos, as kept. Change anything in the settings." : "Their photo, as kept; the face model couldn't find the face in it again.";
-        } catch (er) { if (box.isConnected && ph.src === src) { drawFaces(); prog.textContent = `Their photo, as kept. Couldn't find the face in it: ${why(er, "the face model didn't start")}. Try again later.`; } }
+        } catch (er) { if (box.isConnected && ph.src === src) { drawFaces(); prog.textContent = `Their photo, as kept. Couldn't find the face in it: ${stopped(why(er, "the face model didn't start"))} Try again later.`; } }
       };
       // (8.41) a Sim made before photos were kept: their photo given back, with the face left as it was saved
       box.querySelector("#scPhAgainGo")?.addEventListener("click", () => box.querySelector("#scPhAgainIn").click());

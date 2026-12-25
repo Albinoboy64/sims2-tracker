@@ -205,7 +205,7 @@ def _forget_out():
 
 
 def start(folder, body):
-    """Starts the helper on a kept video: {"id" (a kept video's), "from", "length" (seconds), "still", and (0.53)
+    """Starts the helper on a kept video: {"id" (a kept video's), "from", "length" (seconds), "still", "hands" (False: not read), and (0.53)
     "picks" [{t (seconds into the part), x, y (0 to 1)}] and "cuts" [seconds into the part] when the player picked who
     to follow}. {job}."""
     root = find()
@@ -255,6 +255,8 @@ def start(folder, body):
     if pk:
         _job["picks"] = pk
         cmd.append(pk)
+    if body.get("hands") is False:   # (985: about ten seconds saved; Studio's own look finds them if they're ticked after all)
+        cmd.append("--no-hands")
     threading.Thread(target=_run, args=(job, cmd, root), daemon=True).start()
     return {"job": job}
 

@@ -524,7 +524,7 @@
       S.room = null;
       if (fromDialog && S.scene.lot === want) S.scene.lot = null;   // (one chosen that can't be drawn isn't kept; a saved scene keeps its lot)
       const w = why(e);
-      S.err = `Couldn't put the scene on that lot: ${w}.${/saved/.test(w) ? " Save the lot in the game, then try again." : " Try again."}`;
+      S.err = `Couldn't put the scene on that lot: ${stopped(w)}${/saved/.test(w) ? " Save the lot in the game, then try again." : " Try again."}`;
     }
   }
   // ---- (1.05, C) life on a lot: ceiling fans and windmills turn with the game's own clips, and a door opens as a Sim

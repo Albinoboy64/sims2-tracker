@@ -486,11 +486,19 @@
   // (0.90) the game's seated thighs: 5-9 degrees below level (dining chair -9, living chair and sofa -5, stool -7;
   // the anthropometry session's anim_sitting.json), so 7 below rather than level
   const SEAT_THIGH = 83 * deg;
-  // (963) legs: each frame's hips-to-ankles distance in the picture, in torso lengths (legsSeen). Someone seated measures 1.14 to 1.23
-  // (the chair-stand clip, front and side on); a dancer up on her toes with bent knees, 1.42 to 1.54, was sat down for a whole copy
-  const SEAT_LEGS = 1.3;
+  // (963, 973) legs: how far the knees are below the hips in the picture, against the ankles below the knees (legsSeen). Someone seated
+  // measures 0.3 to 0.55 (the chair-stand clip, front and side on); the Hiplet dancer, up on her toes with bent knees, 0.69 to 0.79, and she
+  // was sat down for a whole copy. A child's short legs measure the same. Seen from well above, a sitter's thighs look longer (from about 25
+  // degrees, front on), so the reading's own shape is asked too: thighs well out from the back, shins in line with it (68 to 92 degrees and
+  // under 20 on the chair; the dancer 30 to 43 and 15 to 30), which doesn't change with the camera
+  const SEAT_LEGS = 0.6;
+  const folded = p => {
+    const down = sub(mid(p[MPP.lhip], p[MPP.rhip]), mid(p[MPP.lsh], p[MPP.rsh])), off = (a, b) => { const v = sub(p[b], p[a]); return Math.acos(Math.max(-1, Math.min(1, dot(v, down) / Math.max(1e-6, len(v) * len(down))))); };
+    return LEG_PTS.every(([h, k, [a]]) => off(h, k) > 55 * deg && off(k, a) < 20 * deg);
+  };
   function seatFix(P, minRun = 18, legs = null) {
-    const tall = P.map((_, f) => { const near = legs ? legs.slice(Math.max(0, f - 7), f + 8).filter(v => v != null).sort((a, b) => a - b) : []; return near.length > 0 && near[near.length >> 1] > SEAT_LEGS; });
+    const fold = P.map(p => !!p && folded(p)), round = (xs, f) => xs.slice(Math.max(0, f - 7), f + 8);
+    const tall = P.map((_, f) => { const near = legs ? round(legs, f).filter(v => v != null).sort((a, b) => a - b) : [], up = round(fold, f); return near.length > 0 && near[near.length >> 1] > SEAT_LEGS && up.filter(Boolean).length * 2 <= up.length; });
     const seated = P.map((p, f) => !!p && !tall[f] && LEG_PTS.every(([h, k, [a]]) => {
       const t = sub(p[k], p[h]), s = sub(p[a], p[k]), lt = len(t), ls = len(s);
       if (lt < 1e-3 || ls < 1e-3) return false;

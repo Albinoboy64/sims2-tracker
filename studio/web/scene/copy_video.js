@@ -895,11 +895,13 @@
     })};
     return res;
   }
-  // (963) how far the ankles are from the hips in the picture, in lengths of the torso there; null where the ankles aren't in the picture
-  function legsSeen(img, aspect) {
+  // (963, 973) how far the knees are below the hips in the picture, against how far the ankles are below the knees: about 1 for someone
+  // standing or dancing, 0 to 0.55 for someone seated, whichever way they face (seen from the front the thighs point at the camera, from the
+  // side they lie across the picture). null where the ankles aren't in the picture
+  function legsSeen(img) {
     if (!img || img.length < 29 || [23, 24, 27, 28].some(i => !(img[i][0] > 0 && img[i][0] < 1 && img[i][1] > 0 && img[i][1] < 1))) return null;
-    const far = (a, b, c, d) => Math.hypot((img[a][0] + img[b][0] - img[c][0] - img[d][0]) * aspect, img[a][1] + img[b][1] - img[c][1] - img[d][1]);
-    return far(27, 28, 23, 24) / Math.max(1e-6, far(11, 12, 23, 24));
+    const at = i => (img[i][1] + img[i + 1][1]) / 2;
+    return (at(25) - at(23)) / Math.max(0.001, at(27) - at(25));
   }
   function cleanTrack(tr) {
     const cuts = tr.cuts, still = tr.stillCamera;
@@ -960,7 +962,7 @@
     }
     const res = out.map(pts => pts.map(v => v.slice(0, 3).concat([v[3]])));
     res.cuts = cuts;   // (for motionFrom: the turn and travel carry on across a cut rather than jumping with the camera)
-    res.legs = tr.aspect ? tr.f.map(p => legsSeen(p?.img, tr.aspect)) : null;   // (963, for M.seatFix)
+    res.legs = tr.aspect ? tr.f.map(p => legsSeen(p?.img)) : null;   // (963, for M.seatFix)
     if (tr.fresh) res.fresh = true;   // (0.86, a music video's: limbs out of view start each shot from standing)
     // (0.31) the path across the floor from the picture, when the camera stood still: smoothed over about a second
     // (within each shot), gaps filled, and each new shot carrying on from where the last one ended

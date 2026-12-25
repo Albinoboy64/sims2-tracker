@@ -85,6 +85,8 @@
     for (const [g, xs] of Object.entries(air)) { const t = Math.max(1, xs.reduce((s, x) => s + x[0], 0)); out[g] = xs[0][1].map((_, c) => xs.reduce((s, x) => s + x[0] * x[1][c], 0) / t); }
     return out;
   }
+  // (987) where an eased foot goes: moved by `d`, but never lower than a planted one stands because of it (it dipped about 3 cm under)
+  const onFloor = (at, d, floor) => { const t = at.map((v, c) => v + d[c]); t[2] = Math.max(t[2], Math.min(at[2], floor)); return t; };
   function smoothFix(a, m0, o) {
     const n = m0.lift.length, B = m0.bones.length, fps = m0.fps, base = a.start0 || a.sk;
     const m = {...m0, q: m0.q.slice(), lift: m0.lift.slice(), turn: m0.turn.slice(), ...(m0.x ? {x: m0.x.slice(), y: m0.y.slice()} : {})};

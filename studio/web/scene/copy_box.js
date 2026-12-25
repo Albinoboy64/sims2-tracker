@@ -125,7 +125,7 @@
         const v = vid();
         const cant = why2 => {
           const can = srcFile && window.StudioConvert?.could(srcFile), from2 = srcFile;   // (8.47)
-          $b("#scMvSet").innerHTML = `<p class="err">Couldn't open that video: ${why2}. ${can ? "Windows can make a copy this window reads." : "Try it saved as an MP4 (H.264)."}</p>` + (can ? `<button type="button" class="btn small" id="scMvConvert">Convert it…</button>` : "");
+          $b("#scMvSet").innerHTML = `<p class="err">Couldn't open that video: ${stopped(why2)} ${can ? "Windows can make a copy this window reads." : "Try it saved as an MP4 (H.264)."}</p>` + (can ? `<button type="button" class="btn small" id="scMvConvert">Convert it…</button>` : "");
           if (can) $b("#scMvConvert").onclick = async () => { const g = await window.StudioConvert.offer(from2, `It can't be opened as it is: ${why2}.`); if (g && mine()) openFile(g); };
         };
         v.onerror = () => { if (v.getAttribute("src")) cant(v.error?.code === 4 ? "its format can't be played here (often HEVC, from a phone)" : "it couldn't be read"); };
@@ -401,7 +401,7 @@
           const inPins = pins.filter(p => p.t >= f0 - 0.05 && p.t <= to + 0.05), lead = inPins.length ? Math.min(...inPins.map(p => p.who)) : -1;
           const hp = inPins.filter(p => p.who === lead).map(p => ({t: Math.max(0, Math.min(to - f0, Math.round((p.t - f0) * 1000) / 1000)), x: p.x, y: p.y}));
           const hc = cuts.filter(c => c > f0 && c < to).map(c => Math.round((c - f0) * 1000) / 1000);
-          try { st = await api("/api/studio/helper/start", {id: srcId, from: Math.round(f0 * 1000) / 1000, length: Math.round((to - f0) * 1000) / 1000, still, ...(hp.length ? {picks: hp, cuts: hc} : {})}); helperPick = lead; }
+          try { st = await api("/api/studio/helper/start", {id: srcId, from: Math.round(f0 * 1000) / 1000, length: Math.round((to - f0) * 1000) / 1000, still, ...(C.hands ? {} : {hands: false}), ...(hp.length ? {picks: hp, cuts: hc} : {})}); helperPick = lead; }
           catch (e) { if (srcFile && /isn't there any more/.test(e.message || "")) srcId = ""; throw e; }   // (the tracker no longer keeps it: sent again next time)
           let res;   // (the box closed, or another search began: the helper stops too)
           try { res = await helperWait(st.job, () => !job.off && mine(), s2 => { wait(`The capture helper: ${s2.progress}%, ${s2.what}`); }); }
@@ -510,7 +510,9 @@
       const paceBy = () => { const x = store.get("scMvPace", 1.45); return x >= 0.7 && x <= 4 ? x : 1.45; };
       // (948: the second look, in frames found at the pace above: a doubtful one costs about one; most of those past where they were last seen are given up on early)
       const again = k => { const sf = suspectFrames(tracks[k], frames.vw, frames.vh, step); return 0.05 * tracks[k].f.length + (sf?.todo || []).reduce((t, f) => t + (sf.why[f] === "tail" ? 0.35 : 1), 0); };
-      const takesFor = ks => paceBy() * ks.reduce((t, k) => { const L = looked.get(tracks[k]); return t + (L || tracks[k].helper || !frames?.vw ? 0 : findPace * again(k)) + tracks[0].f.length * findPace * ((C.hands && !L?.hands ? 0.3 : 0) + (C.face && !L?.face ? 0.23 : 0)); }, 0);
+      // (985: the share of the hands still to be looked for: those the capture helper read are ready)
+      const handsLeft = k => { const h = tracks[k].hands; return h ? h.reduce((t, x) => t + !x?.l + !x?.r, 0) / Math.max(1, 2 * h.length) : 1; };
+      const takesFor = ks => paceBy() * ks.reduce((t, k) => { const L = looked.get(tracks[k]); return t + (L || tracks[k].helper || !frames?.vw ? 0 : findPace * again(k)) + tracks[0].f.length * findPace * ((C.hands && !L?.hands ? 0.3 * handsLeft(k) : 0) + (C.face && !L?.face ? 0.23 : 0)); }, 0);
       const takes = () => {
         const el = $b("#scMvTakes");
         if (!el || !tracks) return;
@@ -987,7 +989,7 @@
         } catch (err) {
           if (!mine()) return;
           const why = lc(String(err.message || "the tracker didn't answer")).replace(/\.$/, "");
-          $b("#scMvStartSay").innerHTML = `<p class="err">Couldn't get that video: ${esc(why)}.${/choose it instead/.test(why) ? "" : " Try again."}</p>`;
+          $b("#scMvStartSay").innerHTML = `<p class="err">Couldn't get that video: ${stopped(esc(why))}${/choose it instead/.test(why) ? "" : " Try again."}</p>`;
         }
         finally { b.disabled = false; }
       };

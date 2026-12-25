@@ -173,8 +173,10 @@ def choose_boxes(tracks, W, H, picks, cuts, fps=30.0):
 
 
 def main():
+    hands = "--no-hands" not in sys.argv   # (985: "Their hands" is unticked)
+    sys.argv = [a for a in sys.argv if a != "--no-hands"]
     if len(sys.argv) not in (6, 7):
-        print("error usage: studio_export.py <video> <start> <length> <still 0|1> <out.json> [<picks.json>]", flush=True)
+        print("error usage: studio_export.py <video> <start> <length> <still 0|1> <out.json> [<picks.json>] [--no-hands]", flush=True)
         return 2
     video, start, length, still, out = sys.argv[1], float(sys.argv[2]), float(sys.argv[3]), sys.argv[4] == "1", sys.argv[5]
     picks = None
@@ -186,7 +188,7 @@ def main():
         return 2
     work = tempfile.mkdtemp(prefix="studio-gvhmr-")
     try:
-        return run(video, start, length, still, out, work, picks)
+        return run(video, start, length, still, out, work, picks, hands)
     finally:
         shutil.rmtree(work, ignore_errors=True)   # (the cut part and GVHMR's working files: hundreds of MB a run)
 
@@ -240,7 +242,7 @@ def add_hands(clip, frames, work):
     return True
 
 
-def run(video, start, length, still, out, work, picks=None):
+def run(video, start, length, still, out, work, picks=None, hands=True):
     clip = os.path.join(work, "part.mp4")
     say(2, "cutting the part out")
     r = subprocess.run([FFMPEG, "-y", "-v", "error", "-ss", f"{start:.3f}", "-i", video, "-t", f"{length:.3f}", "-an",
@@ -308,7 +310,8 @@ def run(video, start, length, still, out, work, picks=None):
             fl = H / 1.04
             img = np.clip(np.stack([(fl * J[f, :, 0] / np.maximum(J[f, :, 2], 1e-3) + W / 2) / W, (fl * J[f, :, 1] / np.maximum(J[f, :, 2], 1e-3) + H / 2) / H], 1), -19, 19).round(4).tolist()
         frames.append({"w": [p + [1.0] for p in pts], "img": img, "root": [round(float(hips[f, 0]), 4), round(float(hips[f, 2]), 4)]})
-    add_hands(clip, frames, work)
+    if hands:
+        add_hands(clip, frames, work)
     with open(out, "w", encoding="utf-8") as fh:
         json.dump({"v": 1, "fps": round(float(fps), 3), "start": start, "length": length, "still": still, "frames": frames}, fh)
     say(100, "done")

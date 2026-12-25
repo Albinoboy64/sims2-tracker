@@ -30,13 +30,17 @@ Create parts) fill the window.
   each forearm and of its side. `detailPass` takes a hand found there (`track.hands`, from `helperTrack`) and looks for the rest itself, as it always did for
   helper copies; so without WiLoR, or if it stops, nothing changes. On 8 s of Hiplet: hands found 83 and 90% of frames to 90 and 98%, the fingers' frame-to-frame
   wobble 21 and 30 degrees to 17 and 19, her fists fists; about 10 s more. You da One gains less: 87 and 87% to 93 and 94%, wobble 22 and 30 to 24 and 24. The models can't be passed on: only a copy set up by hand is used.
+  With Their hands unticked when the helper starts, it's told not to read them (985, `--no-hands`); ticked afterwards, the window's own reader looks for them.
 - **The squat stays mended with hands or face read** (964). 8.70's 963 worked only with both unticked: `palmFromHand` and `headFromFace` make the points anew and
   handed on the notes they knew by name, so `legs` was lost. `withNotes` hands on every one. Hiplet's knees bend 57 degrees with neither, either and both.
   `helperBench` now reads hands and face when asked, as the window does: it never had, so films made with it had stiff hands, and missed this fault.
 - **A dancer with bent knees isn't sat down** (963, seen by the owner; 25 Dec 2026, for the release after 8.69). `seatFix` took the Hiplet dancer, on her toes with bent knees, for
   someone on a chair for the whole clip, and raised her thighs level: the Sim's knees bent 96 degrees, hers 60. It now also asks the picture (`legsSeen`: hips to ankles, in
-  torso lengths). The chair-stand clip measures 1.14 to 1.23 seated, front and side on; Hiplet 1.42 to 1.54; over 1.3 isn't a sit. Ankles out of the picture: as before.
-  Hiplet's knees now bend 57 degrees; the chair-stand clip still sits.
+  torso lengths). Hiplet's knees now bend 57 degrees. **That measure is gone (973, 984; for the release after 8.73)**: from the front it took the chair-stand clip's
+  sitter for a dancer too (1.15 to 1.52), and a child's legs or a camera above moved it. `legsSeen` is now how far the knees are below the hips against the ankles below
+  the knees. By the helper: the sitter 0.37 to 0.52, front and side on, 0.9 to 0.95 standing; the Hiplet dancer 104 to 111 s in, 0.67 to 0.79. In the window: the sitter 0.29 to
+  0.66 from the front, a woman on a chair about 0. Over 0.6 isn't a sit (the middle one of 15 frames), unless the reading itself is folded (`folded`: thighs over 55 degrees out from
+  the back, shins within 20 of it), which is what someone filmed from well above still is. Ankles out of the picture: as before.
 - **Copied legs no longer shake** (671; 25 Dec 2026, for the release after 8.69). The capture helper's own reading is steady; the shake was put in by planting the feet.
   - `easePins` (smooth.js) eases a planted foot onto its spot over the four frames before it lands and off it over the four after, in both places feet are
     planted (`motionFrom` pass 2 and `smoothFix`). It used to jump up to 18 cm in one frame. While planted it's held exactly, as before.
