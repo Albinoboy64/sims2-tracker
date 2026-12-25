@@ -2,6 +2,10 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.67", ["A photo Sim you put in the game now wears the bottom you chose for them, not one picked to go with their top.",
+            "A photo Sim wearing hair made in the photo's colour keeps that colour in the game. An elder gets one of the game's own styles, and children they have get one of the game's own hair colours.",
+            "Make for the game keeps accents in names and descriptions: \"Zoë's café\" stays \"Zoë's café\" in Buy and Build mode. Polish, Czech, Hungarian, Turkish and Russian letters, € and curly quotes work too."],
+    []],
   ["8.66", ["A photo Sim wearing \"Hair in the photo's colour\" goes into the game in the hairstyle it was made from, in the nearest of the game's colours. In 8.65 they got a different hairstyle.",
             "Make for the game says so when a name or description loses letters the game's files can't hold.",
             "Copying a dance: blurry lights are no longer taken for a dancer and copied as a Sim bent double, and Studio says when a dancer was hard to make out. A dancer seen only now and then, or far off for a while, gets a second look before being left out.",

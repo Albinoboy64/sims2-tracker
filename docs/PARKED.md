@@ -9,9 +9,7 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-- "A photo Sim you put in the game now wears the bottom you chose for them, not one picked to go with their top."
-- "A photo Sim wearing hair made in the photo's colour keeps that colour in the game. An elder gets one of the game's own styles, and children they have get one of the game's own hair colours."
-- "Make for the game keeps accents in names and descriptions: \"Zoë's café\" stays \"Zoë's café\" in Buy and Build mode. Polish, Czech, Hungarian, Turkish and Russian letters, € and curly quotes work too."
+Everything waiting here went out in 8.67 to 8.67 (25 Dec 2026).
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
