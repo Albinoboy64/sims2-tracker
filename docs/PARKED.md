@@ -9,10 +9,7 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything up to 8.70 (25 Dec 2026) has gone out.
-
-- "A Sim copying a dancer with bent knees no longer squats with Their hands or Their face ticked. 8.70 only mended it with both unticked."
-- "The capture helper reads the hands more closely, where its hand reader is set up: it finds them more often, and fists look like fists."
+Everything waiting here went out in 8.71 to 8.71 (25 Dec 2026).
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 

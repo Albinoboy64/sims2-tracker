@@ -2,6 +2,9 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.71", ["A Sim copying a dancer with bent knees no longer squats with Their hands or Their face ticked. 8.70 only mended it with both unticked.",
+            "The capture helper reads the hands more closely, where its hand reader is set up: it finds them more often, and fists look like fists."],
+    []],
   ["8.70", ["Copying a dance: legs no longer twitch as feet land and lift. This helps most with the capture helper.",
             "A Sim copying a dancer with bent knees no longer squats as if on a chair."],
     []],
