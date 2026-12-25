@@ -9,14 +9,7 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-
-- "Copying a video: someone sitting is made to sit whether they're seen from the front or the side. A dancer with bent knees still isn't."
-- "Going back to your last version checks the whole of its kept copy, even one kept before 8.68."
-- "Lot maker: pictures of very detailed things no longer have gaps. After a new size, the plan shows which ground is too steep and says what to do."
-- "Make for the game: Hair colours finds Caesar bald and more of the game's hairstyles, and draws hairstyles with hats. Names aren't cut in the middle of a word."
-- "A finished challenge says what Carry on with it does. Settings can say that two folders with some of the same Sims are different."
-- "Photos missing from the notes kept after joining two folders come back."
-- "Copying a dance: feet no longer dip under the floor as they land, and the capture helper leaves out the hands when Their hands is unticked."
+Everything waiting here went out in 8.74 to 8.74 (25 Dec 2026).
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
