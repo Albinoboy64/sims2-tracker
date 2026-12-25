@@ -17,6 +17,11 @@ Create parts) fill the window.
 
 ## What's new
 
+- **A photo Sim's glasses and jewellery can go into the game with them** (656; 25 Dec 2026, built and switched off: `ACC_IN_GAME`). `worn.py` adds six records
+  a piece to the saved Sim, as the game's own premade Sims have them: rebuilt from the game's item, 32 premades' pieces match (the order of a mesh node's
+  notes aside). The points are moved by the rule Studio draws them with, which is exact against Sims the current game fitted (0.000 mm) and about 2 mm off the
+  2004 ones. `cc_check` lets through only an item just read from the game, unchanged but for its name and its points. All 522 of the menus' items, at every
+  age they come in, pass. With it off, a saved Sim is the same byte for byte as 8.72's.
 - **Pictures of tops, bottoms and full outfits** (819; 25 Dec 2026, for the release after 8.71), in Try on… and the photo window's clothes list
   (`wardrobePanel`). The game keeps none, so `server_parts/clothes_pics.py` draws each from its own mesh and texture on a plain grey figure
   (`/api/studio/wardrobe/pic.json`, about 0.1 s each, kept in memory), as rows scroll into view, four at a time. Bare arms below a top are left out so it
@@ -2249,6 +2254,8 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   - Its in-game gates (g1-g6 in `STAGE_LEDGER.md`) passed on 10 Dec. `studio/savedsim.py` makes one from a
     premade of the same age, sex and skin tone; `cc_check.check_saved_sim` checks it; `MadeFolder.save(...,
     place="savedsims")` writes it, recorded with the photo Sim's id, and Undo moves it out.
+  - Glasses and jewellery (656) are six records more a piece, from `studio/worn.py`: `World.add_worn` is told which of the game's items the Sim wears just before
+    the save, and `worn.check` refuses any other, or one changed in anything but its name and its points (none more than 10 cm from the game's own).
   - The checker's index of the game leaves out the game's own UserData and NeighborhoodTemplate folders: their
     character files share the premades' numbers by design, and nothing the tracker makes is checked against them.
 - **Names and instances.**

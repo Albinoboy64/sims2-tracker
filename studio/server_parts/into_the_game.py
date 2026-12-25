@@ -460,6 +460,12 @@ MADE_HAIR_IN_GAME = True   # (657, 661: a photo Sim in a hair colour made in Stu
 # Sim Bin, moved in, saved and loaded, as a teen; on by the owner's yes. A made shape of hair hasn't been seen there on one: see _new_colour)
 
 
+# (656) Which of a photo Sim's glasses and jewellery go in with them: ("glasses", "earrings", "nose") from the photo window's
+# menus. Written as the game's own premade Sims' are (studio/worn.py), but none let in until each has been seen in the
+# Legacy copy: in Create-a-Sim, moved in, saved and opened again, and at another age.
+ACC_IN_GAME = ()
+
+
 def _new_colour(made, style):
     """Whether a hairstyle made in Studio is only a new colour of one of the game's, by the records kept: a made shape of hair on a photo Sim
     hasn't been looked at in the game, so they go in wearing the style it was made from, and are said to."""
@@ -561,7 +567,7 @@ def _custom_left(asked, worn, tone, got):
 def photo_sim_into_game(h, sc, body):
     """Make the photo Sim body["id"] as a saved Sim and save it into the game's SavedSims folder (the player's
     click, with the game closed: MadeFolder.save checks that, checks the package and writes it safely)."""
-    from studio import cc_check, dbpf_write, savedsim
+    from studio import cc_check, dbpf_write, savedsim, worn
     sid, age = body.get("id"), body.get("age") or None
     if not isinstance(sid, str) or not re.fullmatch(r"[0-9a-f]{16}", sid) or (age is not None and age not in savedsim.AGES):
         raise Bad("bad request")
@@ -631,6 +637,9 @@ def photo_sim_into_game(h, sc, body):
             more = {**({"extra_families": extra} if names is not _photo_names else {}), **({"own_hair": spec["hairg"]} if spec.get("hairg") else {})}
             if part:
                 more["hair_part"] = part
+            wanted, bare = worn.chosen(asked.get("acc"), photo_accessories(), stage, 1 if spec["sex"] == "f" else 0, ACC_IN_GAME)
+            if wanted:
+                more["acc"] = (wanted, acc_on_face(planner))
             base = _style_made_from(made, spec.get("style"))   # (901: till made hair goes in, the style it was made from, not one picked for them)
             if base != (spec.get("style") or ""):
                 spec = dict(spec, style=base)
@@ -645,6 +654,8 @@ def photo_sim_into_game(h, sc, body):
         except savedsim.Cannot as e:
             return failed("Couldn't put them in the game: %s." % e)
         world = _saved_sim_world(install, made.downloads)
+        if ACC_IN_GAME:   # (every time, so nothing's left from the Sim before)
+            world.add_worn(got.get("worn") or [])
         stem, n = got["file"], 2
         while os.path.lexists(os.path.join(made.saved_sims, stem + ".package")):
             stem, n = "%s %d" % (got["file"], n), n + 1
@@ -655,13 +666,15 @@ def photo_sim_into_game(h, sc, body):
     except BaseException:   # (anything unexpected: their face details don't stay behind either; audit 20 Dec)
         failed("")
         raise
+    bare = bare if got.get("worn") else list(asked.get("acc") or {})
     # (660, 661, 668) what the Sim has here and hasn't in the game, never left out without a word
     lost = not _wears_style(planner, asked.get("style"), got.get("hair"))
     near = lost and spec.get("style") != asked.get("style") and _wears_style(planner, spec.get("style"), got.get("hair"))   # (901)
     off = [k for k, gone in (("made_style" if near else "style", lost),
                              ("bottom", asked.get("bottom") and got.get("bottom") and got["bottom"].lower() != asked["bottom"].lower()),   # (943)
                              ("blush", extra and extra != custom and ((asked.get("makeup") or {}).get("blush") or (asked.get("cmk") or {}).get("blush"))),
-                             ("acc", asked.get("acc")),   # (914: and what only Studio draws)
+                             ("acc", bare and not got.get("worn")),   # (914: and what only Studio draws)
+                             ("acc_glasses", got.get("worn") and "glasses" in bare), ("acc_jewel", got.get("worn") and set(bare) - {"glasses"}),
                              ("hshape", whole.get("hshape") and not lost), ("body", whole.get("body")),
                              ("xs", whole.get("xs") and not EXTRA_SHAPE_IN_GAME)) if gone]
     # (details: their face details' file, so a family put in together can take it out again with them)

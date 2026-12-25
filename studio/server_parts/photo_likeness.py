@@ -169,6 +169,16 @@ def acc_bind(points, anchors, rest, now):
     return out
 
 
+def acc_on_face(planner):
+    """(656) worn.pieces' fit: an item's points moved onto a Sim's face, as acc_extras draws it."""
+    items = photo_accessories()["items"]
+
+    def fit(name, points, rest, now):
+        mask = (items.get(name) or {}).get("mask")
+        return acc_bind(points, _acc_anchors(_acc_mesh(planner, mask)) if mask else None, rest, now)
+    return fit
+
+
 def acc_extras(planner, acc, sex, stage):
     """face3d's P["extras"] for a photo Sim's glasses and jewellery ({menu: look}): a function (href, V, age) giving
     each item as a hair piece, fitted to the face V (the plain head href's corners moved), drawn with its own

@@ -1,0 +1,372 @@
+"""(656) A photo Sim's glasses and jewellery in the game: the extra face pieces a saved Sim carries for them.
+
+How the game keeps them (read from its own files, 25 Dec 2026): 45 of its premade Sims wear glasses or a beard with a
+mesh, and each piece k (1, 2, ...) is six more records in the Sim's file beside the face's own:
+- the piece's mesh (GMDC age<stage>_<k>_gmdc): the game's own, byte for byte, but for its name and its points, which
+  are moved with the Sim's face (the normals aren't);
+- its mesh node (GMND age<stage>_<k>_gmnd): the game's own, renamed and linked to that mesh (the
+  original's name stays inside it);
+- its shape (SHPE age<stage>_<k>0_shpe): that node, with the game's own material for each mesh group;
+- its model (CRES age<stage>_<k>_cres): the same for everyone of one age, linked to that shape;
+- a skin part (GZPS, instance k + 1), the face's own but for its outfit categories, which are the item's;
+- that part's list (3IDR, instance k + 1), naming the model.
+The Sim's description lists the parts beside the face (ls 2 or more under its key), and the item's family goes in the
+face material's list, which is how the game knows to make the piece again at another age. Jewellery (outfit 32) is
+listed under a key of its own too (K_JEWEL), as on the game's Sims who were given theirs in Create-a-Sim.
+
+The points: photo_likeness.acc_bind, the game's rule. Against 14 Sims fitted by the current game it is exact (median
+0.000 mm, each of glasses, earrings and nose pieces); the premades above were fitted by an older one, about 2 mm off it.
+
+Nothing here writes a file. check() is the strict half, for cc_check's saved Sims: every piece must be one of the
+game's own items, as add_worn noted them from the game's files, with nothing changed but the above."""
+import hashlib
+import math
+import re
+import struct
+
+import dbpf
+import face3d
+
+T_AGED, T_IDR, T_GZPS, T_XMOL = 0xAC598EAC, 0xAC506764, 0xEBCF3E27, 0x0C1FE246
+T_GMDC, T_GMND, T_CRES, T_SHPE, T_TXMT = 0xAC4F8687, 0x7BA3838C, 0xE519C933, 0xFC6EB1F7, 0x49596978
+GROUP = 0xFFFFFFFF
+K_JEWEL = 0x10020
+JEWELLERY = 32                     # a jewellery record's outfit (glasses have none, 0, or this with subtype 5)
+MAX_PIECES = 4                     # glasses, a pair of earrings and a nose piece
+RECORDS = (T_CRES, T_SHPE, T_GMND, T_GMDC, T_GZPS, T_IDR)   # of one piece
+MAX_MOVE = 0.1                     # metres a point may be from where the game's own mesh has it (cc_check.MAX_FACE_OFFSET)
+E_POS = face3d.E_POS
+STAGE_AGES = {1: 2, 2: 4, 3: 8, 4: 16}
+_FOUND = {}                        # {install: {"sig", "where": {(type, instance, instance2): (path, entry)}, "items": {name: ...}, "models": {stage: bytes}}}
+
+
+class Cannot(ValueError):
+    """Why a piece can't be made, as a plain phrase."""
+
+
+def _name(d, marker=b"\x0bcSGResource"):
+    """(start, end) of a scene-graph record's own name, its length byte left out."""
+    k = d.find(marker)
+    if k < 0:
+        raise Cannot("one of the game's pieces isn't laid out as the tracker expects")
+    o = k + len(marker) + 8
+    if d[o] > 0x7F or o + 1 + d[o] > len(d):
+        raise Cannot("one of the game's pieces isn't laid out as the tracker expects")
+    return o + 1, o + 1 + d[o]
+
+
+def renamed(d, span, name):
+    a, b = span
+    raw = name.encode("latin1")
+    return d[:a - 1] + bytes([len(raw)]) + raw + d[b:]
+
+
+def linked(d, key):
+    """A record with its one link pointing to key (group, instance, instance2); the link's type stays."""
+    if struct.unpack_from("<2I", d) != (0xFFFF0001, 1):
+        raise Cannot("one of the game's pieces isn't laid out as the tracker expects")
+    return d[:8] + struct.pack("<3I", *key) + d[20:]
+
+
+def positions(d):
+    """[(offset, corners)] of every set of points in a mesh (one a mesh group; none a blend shape)."""
+    o = [0]
+
+    def u32():
+        v = struct.unpack_from("<I", d, o[0])[0]
+        o[0] += 4
+        return v
+
+    def s7():
+        n = d[o[0]]
+        if n > 0x7F:
+            raise Cannot("one of the game's pieces isn't laid out as the tracker expects")
+        o[0] += 1 + n
+    if u32() != 0xFFFF0001:
+        raise Cannot("one of the game's pieces isn't laid out as the tracker expects")
+    n = u32()
+    o[0] += 16 * n
+    n = u32()
+    o[0] += 4 * n
+    s7(); u32(); ver = u32(); s7(); u32(); u32(); s7()
+    found = []
+    for _ in range(u32()):
+        u32(); ident = u32(); rep = u32(); u32(); u32(); size = u32()
+        at = o[0]
+        o[0] += size
+        ic = u32()
+        o[0] += ic * (2 if ver == 4 else 4)
+        if ident == E_POS and size:
+            if rep or ic or size % 12:
+                raise Cannot("one of the game's pieces isn't laid out as the tracker expects")
+            found.append((at, size // 12))
+    if not found or o[0] > len(d):
+        raise Cannot("one of the game's pieces isn't laid out as the tracker expects")
+    return found
+
+
+def points(d):
+    return [struct.unpack_from("<3f", d, at + 12 * j) for at, n in positions(d) for j in range(n)]
+
+
+def with_points(d, pts):
+    out, k = bytearray(d), 0
+    for at, n in positions(d):
+        for j in range(n):
+            struct.pack_into("<3f", out, at + 12 * j, *pts[k])
+            k += 1
+    if k != len(pts):
+        raise Cannot("one of the game's pieces isn't laid out as the tracker expects")
+    return bytes(out)
+
+
+def shape_bytes(name, node, parts):
+    """A piece's shape (cShape version 8), as every premade's: one mesh node, a material a mesh group."""
+    from studio.cc_check import s7_bytes as s
+    out = struct.pack("<4I", 0xFFFF0001, 0, 1, T_SHPE) + s("cShape") + struct.pack("<2I", T_SHPE, 8)
+    out += s("cSGResource") + struct.pack("<2I", 0, 2) + s(name) + s("cReferentNode") + struct.pack("<2I", 0, 1)
+    out += s("cObjectGraphNode") + struct.pack("<3I", 0, 4, 0) + s("") + struct.pack("<I", 0)
+    out += struct.pack("<I", 1) + bytes([0, 0, 0, 0, 1]) + s(node) + struct.pack("<I", len(parts))
+    return out + b"".join(s(g) + s(m) + bytes(9) for g, m in parts)
+
+
+def _key(name, t):
+    import ccscan
+    return ccscan.name_key(name, t)[1:]
+
+
+def piece_names(stage, k):
+    """The names of piece k's four scene-graph records at a life stage, without their group."""
+    at = "age%d_%d" % (stage, k)
+    return {T_CRES: at + "_cres", T_SHPE: at + "0_shpe", T_GMND: at + "_gmnd", T_GMDC: at + "_gmdc"}
+
+
+# ---------------------------------------------------------------- the game's own
+def _files(install):
+    from studio import makeup
+    return makeup.skins_files(install), makeup.sims3d_files(install)
+
+
+def _game(install):
+    """What's read of an install, kept until its packages change: where its scene-graph records are, its mesh overlays
+    by name and the models its own Sims' pieces have."""
+    import os
+
+    from studio import savedsim
+    skins, scene = _files(install)
+    bins = savedsim.bins_files(install)
+    sig = []
+    for p in skins + scene + bins:
+        try:
+            st = os.stat(p)
+            sig.append((p, st.st_size, st.st_mtime_ns))
+        except OSError:
+            continue
+    got = _FOUND.get(install)
+    if got and got["sig"] == sig:
+        return got
+    where, items, models = {}, {}, {}
+    for p in scene:
+        try:
+            for e in face3d._package_index(p):
+                if e[0] in (T_SHPE, T_GMND, T_GMDC, T_TXMT):
+                    where[(e[0], e[2], e[3])] = (p,) + tuple(e[4:7])
+        except (OSError, ValueError):
+            continue
+    for p in skins:
+        try:
+            pk = dbpf.Package(p)
+        except (OSError, ValueError):
+            continue
+        lists = {tuple(e[1:4]): e for e in pk.entries if e[0] == T_IDR}
+        for e in pk.entries:
+            if e[0] != T_XMOL or tuple(e[1:4]) not in lists:
+                continue
+            try:
+                q = savedsim.props(pk.data(e))
+                if q.get("species", 1) == 1 and q.get("type") == "meshoverlay":
+                    items.setdefault(str(q["name"]).lower(), []).append((tuple(e[:4]), q, savedsim.read_parts(pk.data(lists[tuple(e[1:4])]))[1]))
+            except (savedsim.Cannot, struct.error, ValueError, KeyError, IndexError, UnicodeError):
+                continue
+    for p in bins:   # (the last pack's: those are the ones the game writes today; the first ones differ in the last digits)
+        try:
+            pk = dbpf.Package(p)
+        except (OSError, ValueError):
+            continue
+        for stage in STAGE_AGES:
+            want = _key("age%d_1_cres" % stage, T_CRES)
+            for e in pk.entries:
+                if e[0] == T_CRES and tuple(e[2:4]) == want:
+                    d = pk.data(e)
+                    if d[:8] == struct.pack("<2I", 0xFFFF0001, 1):
+                        models[stage] = d
+    got = _FOUND[install] = {"sig": sig, "where": where, "items": items, "models": models}
+    return got
+
+
+def model_for(install, stage):
+    d = _game(install)["models"].get(stage)
+    if d is None:
+        raise Cannot("the game's own Sims of that age wear none to go by")
+    return d
+
+
+def _read(found, t, key):
+    loc = found["where"].get((t,) + tuple(key))
+    if not loc:
+        raise Cannot("one of its pieces isn't in the game")
+    return face3d.read_res(*loc)
+
+
+def item(install, name, stage, s01):
+    """One of the game's items (accessories.json's name) for a life stage and sex: {"key", "family", "category",
+    "jewellery", "node", "mesh" (bytes), "parts": [(mesh group, material)]}. Cannot if the game has none for them."""
+    from studio import cc_check
+    found = _game(install)
+    fits = [x for x in found["items"].get(name.lower(), []) if (x[1].get("age") or 0) & STAGE_AGES[stage] and (x[1].get("gender") or 0) & (1 if s01 else 2)]
+    if not fits:
+        raise Cannot("the game hasn't got it for their age")
+    key, q, refs = fits[-1]
+    try:
+        shape = cc_check.read_rcol(_read(found, T_SHPE, refs[q["shapekeyidx"]][2:4]), T_SHPE)["block"]
+        node = _read(found, T_GMND, _key(shape["items"][0], T_GMND))
+        link = struct.unpack_from("<4I", node, 8)
+        if struct.unpack_from("<2I", node) != (0xFFFF0001, 1) or link[3] != T_GMDC:
+            raise Cannot("its mesh isn't laid out as the tracker expects")
+        mesh = _read(found, T_GMDC, link[1:3])
+        own = dict(shape["parts"])
+        over = {}
+        for n in range(q.get("numoverrides", 0)):
+            t, g, i, i2 = refs[q["override%dresourcekeyidx" % n]]
+            m = cc_check.read_rcol(_read(found, T_TXMT, (i, i2)), T_TXMT)["name"]
+            m = m[:-5] if m.lower().endswith("_txmt") else m
+            if t != T_TXMT or _key(m, T_TXMT) != (i, i2):
+                raise Cannot("its material isn't laid out as the tracker expects")
+            over[q["override%dsubset" % n].lower()] = m
+    except (cc_check.Bad, struct.error, IndexError, KeyError, ValueError) as e:
+        raise e if isinstance(e, Cannot) else Cannot("its records aren't laid out as the tracker expects") from None
+    parts = [(g, over.get(g.lower(), m)) for g, m in own.items()]
+    return {"key": key, "family": str(q["family"]).lower(), "category": q["category"], "jewellery": q.get("outfit") == JEWELLERY,
+            "node": node, "mesh": mesh, "parts": parts}
+
+
+# ---------------------------------------------------------------- the records
+def make_piece(got, model, skin, stage, k, moved):
+    """The six records of piece k: [(type, GROUP, instance, instance2, bytes)]. got: item()'s; model: a premade's
+    first piece's model for the stage; skin: the Sim's own skin part's bytes; moved: the mesh's points on their face."""
+    from studio import savedsim
+    names = piece_names(stage, k)
+    at = {t: (GROUP,) + tuple(_key(n, t)) for t, n in names.items()}
+    full = {t: "#0xffffffff!" + n for t, n in names.items()}
+    mesh = renamed(got["mesh"], _name(got["mesh"]), full[T_GMDC])
+    out = {T_GMDC: with_points(mesh, moved),
+           T_GMND: linked(renamed(got["node"], _name(got["node"]), full[T_GMND]), at[T_GMDC]),
+           T_SHPE: shape_bytes(full[T_SHPE], full[T_GMND], got["parts"]),
+           T_CRES: linked(renamed(model, _name(model), full[T_CRES]), at[T_SHPE])}
+    res = [(t,) + at[t] + (d,) for t, d in out.items()]
+    res.append((T_GZPS, GROUP, k + 1, 0, savedsim.with_values(skin, {"category": (savedsim.U32, got["category"])})))
+    res.append((T_IDR, GROUP, k + 1, 0, savedsim.part_list([(T_CRES,) + at[T_CRES], (0, 0, 0, 0)])))
+    return res
+
+
+def chosen(acc, table, stage, s01, menus):
+    """[(menu, [item names])] of a photo Sim's glasses and jewellery for a life stage, and the menus left out: not in
+    `menus` (those let into the game), or a look the game hasn't got at that age."""
+    at, out, left = "%d%s" % (stage, "f" if s01 else "m"), [], []
+    for menu, look in sorted((acc or {}).items(), key=lambda kv: ("glasses", "earrings", "nose").index(kv[0])):
+        names = (table["looks"][menu].get(look) or {}).get("at", {}).get(at)
+        if menu in menus and names:
+            out.append((menu, names))
+        else:
+            left.append(menu)
+    return out, left
+
+
+def pieces(planner, install, wanted, stage, s01, offsets, fit):
+    """[(item(), its points on the Sim's face)] for savedsim.make. wanted: chosen()'s; offsets: {texture place: offset}
+    of the Sim's near face from the plain head (savedsim.face_shapes); fit(name, points, rest, now): the points moved
+    (photo_likeness.acc_on_face)."""
+    from studio import savedsim
+    head = planner.model.mesh(savedsim._head_name(stage, s01))
+    if not head:
+        raise Cannot("the game's head for their age isn't read")
+    rest = [list(v) for v in head.v]
+    now = [[a + b for a, b in zip(v, offsets.get(face3d._key(uv[0], uv[1]), (0.0, 0.0, 0.0)))] for v, uv in zip(head.v, head.uv)]
+    model_for(install, stage)   # (Cannot now, not after the rest is made)
+    out = []
+    for _, names in wanted:
+        for name in names:
+            got = item(install, name, stage, s01)
+            out.append((got, fit(name, points(got["mesh"]), rest, now)))
+    if len(out) > MAX_PIECES:
+        raise Cannot("that's more than a Sim in the game can wear")
+    return out
+
+
+# ---------------------------------------------------------------- the check
+def _bare_mesh(d):
+    """A mesh's digest with its name and its points taken out."""
+    a, b = _name(d)
+    out = bytearray(d)
+    for at, n in positions(d):
+        out[at:at + 12 * n] = bytes(12 * n)
+    return hashlib.sha256(bytes(out[:a - 1] + out[b:])).hexdigest()
+
+
+def _bare_node(d):
+    a, b = _name(d)
+    return hashlib.sha256(d[:8] + bytes(12) + d[20:a - 1] + d[b:]).hexdigest()
+
+
+def bare_model(d):
+    """A model's digest with its name and its link's address taken out."""
+    a, b = _name(d)
+    return hashlib.sha256(d[:8] + bytes(12) + d[20:a - 1] + d[b:]).hexdigest()
+
+
+def note(got):
+    """What check() needs of one of the game's items (item()'s answer, read from the game's files)."""
+    return {"key": tuple(got["key"]), "family": got["family"], "category": got["category"], "jewellery": bool(got["jewellery"]),
+            "node": _bare_node(got["node"]), "mesh": _bare_mesh(got["mesh"]), "points": points(got["mesh"]),
+            "parts": [(g, m.lower()) for g, m in got["parts"]]}
+
+
+def check(data, k, stage, world, skin):
+    """Piece k of a saved Sim against the game's own items the world knows (World.add_worn) and its premades' models.
+    data: {(type, instance, instance2): bytes}; skin: the props of the Sim's own skin part. Returns the item it is (note());
+    raises cc_check.Bad for anything else."""
+    from studio import cc_check, savedsim
+    names = piece_names(stage, k)
+    at = {t: tuple(_key(n, t)) for t, n in names.items()}
+    full = {t: "#0xffffffff!" + n for t, n in names.items()}
+    got = {t: data.get((t,) + at[t]) for t in names}
+    if any(d is None for d in got.values()):
+        raise cc_check.Bad("The Sim's glasses or jewellery don't have the pieces the game's own have.")
+    try:
+        cres, node, mesh = got[T_CRES], got[T_GMND], got[T_GMDC]
+        if cres[slice(*_name(cres))] != full[T_CRES].encode() or bare_model(cres) not in world.worn_models \
+                or struct.unpack_from("<2I", cres) != (0xFFFF0001, 1) or struct.unpack_from("<4I", cres, 8) != (GROUP,) + at[T_SHPE] + (T_SHPE,):
+            raise cc_check.Bad("The model of the Sim's glasses or jewellery isn't one of the game's own Sims'.")
+        if node[slice(*_name(node))] != full[T_GMND].encode() or struct.unpack_from("<2I", node) != (0xFFFF0001, 1) \
+                or struct.unpack_from("<4I", node, 8) != (GROUP,) + at[T_GMDC] + (T_GMDC,):
+            raise cc_check.Bad("The Sim's glasses or jewellery link to something outside the file.")
+        if mesh[slice(*_name(mesh))] != full[T_GMDC].encode():
+            raise cc_check.Bad("The mesh of the Sim's glasses or jewellery isn't named the way the game's own are.")
+        part = data.get((T_GZPS, k + 1, 0))
+        q = cc_check._binary_props(part or b"", "part for their glasses or jewellery", cc_check.SKIN_FIELDS)
+        if any(q[x] != v or type(q[x]) is not type(v) for x, v in skin.items() if x != "category") or type(q["category"]) is not int:
+            raise cc_check.Bad("The part for the Sim's glasses or jewellery has settings the game's own don't.")
+        if data.get((T_IDR, k + 1, 0)) != savedsim.part_list([(T_CRES, GROUP) + at[T_CRES], (0, 0, 0, 0)]):
+            raise cc_check.Bad("The part for the Sim's glasses or jewellery doesn't name its own model.")
+        bn, bm, pts = _bare_node(node), _bare_mesh(mesh), points(mesh)
+    except (Cannot, struct.error, IndexError):
+        raise cc_check.Bad("The Sim's glasses or jewellery aren't laid out as the game's own are.") from None
+    if not all(math.isfinite(x) for p in pts for x in p):
+        raise cc_check.Bad("The Sim's glasses or jewellery have a point that isn't a number.")
+    for it in world.worn:
+        if (it["node"], it["mesh"], it["category"], len(it["points"])) == (bn, bm, q["category"], len(pts)) \
+                and got[T_SHPE].lower() == shape_bytes(full[T_SHPE], full[T_GMND], it["parts"]).lower() and world.has(*it["key"]) == "game":
+            if any(math.dist(a, b) > MAX_MOVE for a, b in zip(pts, it["points"])):
+                raise cc_check.Bad("The Sim's glasses or jewellery have a point far from where the game's own is.")
+            return it
+    raise cc_check.Bad("The Sim's glasses or jewellery aren't one of the game's own, unchanged.")

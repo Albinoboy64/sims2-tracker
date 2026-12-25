@@ -20,6 +20,7 @@ writes, after the checker (cc_check.check_saved_sim) has passed them.
 - The catalogue entry is filed as Body Shop files a saved Sim (the "saved Sims" collection).
 """
 import hashlib
+import logging
 import math
 import os
 import re
@@ -29,6 +30,7 @@ import dbpf
 import face3d
 from ts2gen import lxnr
 
+log = logging.getLogger("tracker")
 T_AGED, T_IDR, T_GZPS, T_BINX = 0xAC598EAC, 0xAC506764, 0xEBCF3E27, 0x0C560F39
 T_GMDC, T_GMND, T_CRES, T_SHPE, T_TXMT, T_FACE = 0xAC4F8687, 0x7BA3838C, 0xE519C933, 0xFC6EB1F7, 0x49596978, lxnr.T_LXNR
 T_OVERLAY = 0x2C1FD8A1
@@ -515,10 +517,11 @@ def _material_body(m):
     return out + struct.pack("<I", len(m["textures"])) + b"".join(s7(t) for t in m["textures"])
 
 
-def face_material(d, layers, families, stage, s01, tone, hair, skin=None, own_hair=None):
+def face_material(d, layers, families, stage, s01, tone, hair, skin=None, own_hair=None, worn=()):
     """The premade's face material with the photo Sim's layers (skin first; then eyes, make-up, facial hair and
     brows in the game's order), their overlay families, tones, stage and sex. Everything else stays. skin (17 Dec
-    2026): a made skin tone's family, written in place of the game tone `tone`; own_hair (8.44) the same for hair."""
+    2026): a made skin tone's family, written in place of the game tone `tone`; own_hair (8.44) the same for hair;
+    worn (656): the families of their glasses and jewellery, which have no layer."""
     from studio import cc_check
     m = cc_check.read_rcol(d, T_TXMT)["block"]
     old = dict(m)
@@ -526,7 +529,7 @@ def face_material(d, layers, families, stage, s01, tone, hair, skin=None, own_ha
     body = _material_body(old)
     if not d.endswith(body):
         raise Cannot("a premade's face material isn't laid out as the tracker expects")
-    fams = sorted({families[x.replace("-", "_")] for x in layers[1:]})
+    fams = sorted({families[x.replace("-", "_")] for x in layers[1:]} | set(worn))
     tones = {"cafSkinTone": skin or "0000000%d-0000-0000-0000-000000000000" % tone,
              "cafHairTone": own_hair or "0000000%d-0000-0000-0000-000000000000" % hair}
     props, done = [], set()
@@ -683,7 +686,7 @@ def file_stem(name, sha256=None):
     return "Sims 2 Tracker " + (clean or "photo Sim") + tag
 
 
-def make(planner, install, spec, photo_names, age=None, extra_families=None, skin_tone=None, any_maker=False, own_hair=None, hair_part=None):
+def make(planner, install, spec, photo_names, age=None, extra_families=None, skin_tone=None, any_maker=False, own_hair=None, hair_part=None, acc=None):
     """A photo Sim (studio_server's spec) as a saved Sim package: {"raw": bytes, "file": stem, "age", "held": how many
     face values were brought within -1..1 or the dead zone, "kept_clothes": True if their chosen clothes weren't made
     for this age, "bottom": the bottom put on with a top they chose (None without one), "hair": the hair part used}. photo_names(spec, stage): the face's texture layers. extra_families (Phase
@@ -692,7 +695,10 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
     made in Studio, worn in place of the premade's game tone: its face, bald head and bare body parts, the AGED's
     skincolor, the skin part's and face material's tone; any_maker: it may be anyone's from Downloads. own_hair (8.44):
     a custom hair colour's GUID, worn if the Sim's style comes in it for this age ("own_hair" in the answer says so).
-    An eye layer in extra_families is their eye colour, by its family. Raises Cannot."""
+    An eye layer in extra_families is their eye colour, by its family. acc (656): their glasses and jewellery, (worn.chosen's
+    list, worn.pieces' fit); "worn" in the answer is what cc_check must know of them, [] when they couldn't be fitted.
+    Raises Cannot."""
+    from studio import worn
     age = age if age in AGES else spec.get("age") if spec.get("age") in AGES else "Adult"
     flag, stage = AGES[age]
     sex = spec["sex"]
@@ -752,7 +758,20 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
             if got is None:
                 raise Cannot("their skin tone has no %s for this age" % ("face" if pr.get("outfit") == 2 else "bare body"))
             out_wear[n] = (k, (T_GZPS,) + got + (0,))
-    new_idr = [idr[0], idr[1], idr[2]] + [r for _, r in out_wear]
+    try:
+        fitted = worn.pieces(planner, install, acc[0], stage, s01, moved[stage | s01 << 8][1], acc[1]) if acc and acc[0] else []
+    except worn.Cannot as e:
+        log.info("Studio: a photo Sim's glasses and jewellery were left off: %s", e)
+        fitted = []
+    listed = [(k, [r]) for k, r in out_wear]
+    if fitted:   # (656: their parts beside the face's own, and jewellery once more under its own key, after the clothes)
+        at = next(n for n, (k, _) in enumerate(listed) if k == K_FACE)
+        listed[at][1].extend((T_GZPS, GROUP, k + 1, 0) for k in range(1, len(fitted) + 1))
+        jewels = [got["key"] for got, _ in fitted if got["jewellery"]]
+        if jewels:
+            at = max(n for n, (k, _) in enumerate(listed) if k in (K_FACE, K_TOP, K_BODY, K_BOTTOM)) + 1
+            listed.insert(at, (worn.K_JEWEL, jewels))
+    new_idr = [idr[0], idr[1], idr[2]] + [r for _, rs in listed for r in rs]
     new_idr = [(t, GROUP if g == base["group"] else g, i, i2) for t, g, i, i2 in new_idr]
     # (r82, 18 Dec) elders' hair is grey whatever the photo's colour, as their hairstyle (pick_hair), brows and beard
     # already were; a black-haired elder's description said black, and the game re-dressed him on moving in
@@ -772,13 +791,16 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
         raise Cannot("the game's record for “%s” couldn't be found" % (missing[0] if missing else "uuface-eye-" + spec["eye"]))
     hair_guid = own_colour or "0000000%d-0000-0000-0000-000000000000" % hair_tone
     changes = {"eyecolor": (STR, eye), "haircolor": (STR, hair_guid),
-               "listcnt": (U32, len(out_wear))}
+               "listcnt": (U32, len(listed))}
     if skin_tone:
         changes["skincolor"] = (STR, skin_tone)
-    for k, (key, _) in enumerate(out_wear):
-        changes["le%d_0" % k] = (U32, 3 + k)
+    at = 3
+    for k, (key, rs) in enumerate(listed):
+        for n in range(len(rs)):
+            changes["le%d_%d" % (k, n)] = (U32, at + n)
         changes["lk%d" % k] = (STR, str(key))
-        changes["ls%d" % k] = (STR, "1")
+        changes["ls%d" % k] = (STR, str(len(rs)))
+        at += len(rs)
     aged = with_values(one(T_AGED, 1), changes, drop=(r"le\d+_0", r"lk\d+", r"ls\d+"))
     skin = with_values(one(T_GZPS, 1), {"hairtone": (STR, hair_guid),
                                         **({"skintone": (STR, skin_tone)} if skin_tone else {})})
@@ -812,9 +834,11 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
                 raise Cannot("a premade's face record lacks its own age")
             d = move_mesh(d, *moved[key])
         elif t == T_TXMT:
-            d = face_material(d, layers, fams, stage, s01, tone, hair_tone, skin_tone, own_colour)
+            d = face_material(d, layers, fams, stage, s01, tone, hair_tone, skin_tone, own_colour, [got["family"] for got, _ in fitted])
         d = d.replace(old_text, b"0xffffffff")   # (names carry the group as text, the same length)
         res.append((t, GROUP, i, i2, d))
+    for k, (got, pts) in enumerate(fitted, 1):
+        res += worn.make_piece(got, worn.model_for(install, stage), skin, stage, k, pts)
     from studio import dbpf_write
     raw = dbpf_write.package_bytes(res)
     sha = hashlib.sha256(raw).hexdigest()
@@ -823,4 +847,5 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
         sha = hashlib.sha256(raw).hexdigest()
     return {"raw": raw, "file": file_stem(spec.get("name"), sha), "age": age, "held": held,
             "kept_clothes": clothes is None and bool(spec.get("outfit")), "bottom": dict(clothes or ()).get(K_BOTTOM), "hair": hair, "sha256": sha, "own_hair": bool(own_colour),
+            "worn": [worn.note(got) for got, _ in fitted],
             "base": "%08x" % base["group"]}

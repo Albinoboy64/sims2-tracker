@@ -21,7 +21,10 @@ copy, below). Still to do:
   photo Sims' list knows.
 - **Grey hair for elders** (935): the colour made has no grey version, so an elder gets another of the game's styles, and keeps it.
 - **Pictures of hairstyles** in the same lists: tops, bottoms and full outfits have them (819), hair doesn't yet.
-- **Their glasses and jewellery** (668): find out how a game Sim's are kept first.
+- **Their glasses and jewellery** (656): built, and off (`ACC_IN_GAME` in `studio/server_parts/into_the_game.py`, a list of the photo window's menus) until
+  seen in the Legacy copy: in the Sim Bin and Create-a-Sim, moved in, saved and opened again, aged to elder, and changed at a mirror. Glasses are written
+  as 45 of the game's own Sims have them, so try those first. Jewellery is the less certain: the game's own Sims with some come in two forms, and the
+  one followed (listed under a place of its own as well) was only ever seen with one piece, so a pair of earrings is new.
 - Not built from the bottoms report: matching the bottom to the photo by itself (O3), Faces and Babies (O4), other kinds of wear (O5).
 - **Letters not tried in the game's text:** £ (goes in as GBP), ð and þ, capital Ï and Ŕ, Ÿ and ÿ, Romanian and Greek ones, and accents in a skin tone's
   name, which stays plain. Ukrainian і, ї, є and ґ go in as the nearest letters that show (950). `GAME_LETTERS` in `studio/plaintext.py` is what's let through, and `cc_check.shown_text` refuses the rest.

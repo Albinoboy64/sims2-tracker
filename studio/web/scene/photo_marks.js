@@ -1244,7 +1244,7 @@
         got.kept_clothes ? "Their own clothes aren't made for that age, so they wear the game's." : "",
         got.left?.length ? `Their ${got.left.length > 1 ? got.left.slice(0, -1).join(", ") + " and " + got.left.at(-1) : got.left[0]} couldn't go in, so they wear the game's nearest. It may be made for another age, hair colour or skin tone.` : "",
         ...(got.off || []).map(k => ({made_style: "They wear the hairstyle yours was made from, in the nearest of the game's colours.", style: "Their hairstyle couldn't go in, so they wear another. It may be one made in Studio or Body Shop, or not made for that age.",
-          bottom: "The bottom you chose is gone, or isn't made for that age, so they wear another.", blush: "Their blush was left off, as their face details take its place in the game.", acc: "Their glasses and jewellery were left off.",
+          bottom: "The bottom you chose is gone, or isn't made for that age, so they wear another.", blush: "Their blush was left off, as their face details take its place in the game.", acc: "Their glasses and jewellery were left off.", acc_glasses: "Their glasses were left off.", acc_jewel: "Their jewellery was left off.",
           hshape: "Their hair has the style's own shape, not the photo's.", body: "They have the game's usual body, not a fit or fat one.", xs: "The extra shape of their face was left off."})[k] || ""),
         got.needs ? `They use ${got.needs} ${got.needs === 1 ? "item" : "items"} from Downloads, which the game needs to show them.` : ""].filter(Boolean);
       g.msg = `<p class="hint">Saved. Next, start the game and follow steps 3 to 5 above to find them in the Sim Bin.${notes.length ? " " + esc(notes.join(" ")) : ""}</p>`;

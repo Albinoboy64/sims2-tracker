@@ -12,6 +12,7 @@ import struct
 import tempfile
 import types
 import unittest
+from unittest import mock
 
 import helpers  # noqa: F401 - (puts the tracker folder on the path)
 import ccscan
@@ -744,6 +745,147 @@ class SavedSimFuzzTests(unittest.TestCase):
             size = rnd.choice((0, 1, 96, 120, 1000))
             self.refused(bytes(rnd.getrandbits(8) for _ in range(size)), "junk")
         self.refused(None, "not bytes")
+
+
+@unittest.skipUnless(HAVE, "needs the Studio and the Legacy copy's install")
+class WornTests(unittest.TestCase):
+    """(656) Glasses and jewellery on a saved Sim (studio/worn.py): built as the game's own premade Sims have them, and
+    nothing else let through by the checker."""
+    REAL_GAME = "a saved Sim is built from the Legacy copy's own premades; skipped without it"
+    ALL = {"glasses": "eyeglassesnoframe_black", "earrings": "earringhoopsmall_gold", "nose": "nosepin_gold"}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.table = studio_server.photo_accessories()
+        cls.one = cls.make({"glasses": cls.ALL["glasses"]})
+        cls.all = cls.make(cls.look())
+        cls.world = world_for([cls.one["raw"], cls.all["raw"]])
+        cls.world._game.update(cc._k4(*x["key"]) for x in cls.one["worn"] + cls.all["worn"])   # (glasses are named only by their pieces)
+
+    @classmethod
+    def look(cls):
+        """One look from each menu that comes in adult women's sizes."""
+        return {m: next(k for k, v in looks.items() if v["at"].get("3f")) for m, looks in cls.table["looks"].items()}
+
+    @classmethod
+    def make(cls, acc):
+        from studio import worn
+        base = next(p for p in ss.premades(LEGACY) if (p["age"], p["gender"], p["tone"]) == (8, 1, 2))
+        pkg = dbpf.Package(base["path"])
+        d = {e[0]: pkg.data(e) for e in pkg.entries if e[1] == base["group"] and e[2] == 1}
+        a, refs = ss.props(d[ss.T_AGED]), ss.read_parts(d[ss.T_IDR])[1]
+        hair = next(refs[a["le%d_0" % k]] for k in range(a["listcnt"]) if int(a["lk%d" % k]) == ss.K_HAIR)
+        planner = FakePlanner("%08x:%08x" % hair[1:3], "f")
+        planner.model.mesh = lambda name: None if name.endswith("LOD15") else types.SimpleNamespace(v=[(0.0, 0.0, 1.6)], uv=[(0.5, 0.5)])
+        wanted, left = worn.chosen(acc, cls.table, 3, 1, ("glasses", "earrings", "nose"))
+        assert not left, left
+        return ss.make(planner, LEGACY, spec(), studio_server._photo_names, "Adult",
+                       acc=(wanted, lambda name, pts, rest, now: [(x, y + 0.001, z) for x, y, z in pts]))
+
+    def report(self, got, raw=None, notes=None):
+        self.world.add_worn(got["worn"] if notes is None else notes)
+        return cc.check_saved_sim(raw or got["raw"], self.world)
+
+    def refused(self, got, raw):
+        rep = self.report(got, raw)
+        self.assertTrue(rep.problems)
+        self.assertNotIn(INTERNAL, rep.problems[0])
+        return rep.problems[0]
+
+    def aged(self, got):
+        pkg = dbpf.Package("x", raw=got["raw"])
+        return ss.props(pkg.data(next(e for e in pkg.entries if e[0] == ss.T_AGED)))
+
+    def test_glasses_go_beside_the_face(self):
+        self.assertEqual(self.report(self.one).problems, [])
+        a = self.aged(self.one)
+        k = next(k for k in range(a["listcnt"]) if a["lk%d" % k] == str(ss.K_FACE))
+        self.assertEqual((a["ls%d" % k], a["le%d_1" % k] - a["le%d_0" % k]), ("2", 1))
+        self.assertNotIn(str(0x10020), [a["lk%d" % n] for n in range(a["listcnt"])], "glasses have no place of their own")
+        self.assertEqual(len(dbpf.Package("x", raw=self.one["raw"]).entries), 20)
+
+    def test_jewellery_has_its_own_place_too(self):
+        self.assertEqual(self.report(self.all).problems, [])
+        a, n = self.aged(self.all), len(self.all["worn"])
+        self.assertEqual(n, 4, "glasses, two earrings and a nose piece")
+        said = {a["lk%d" % k]: a["ls%d" % k] for k in range(a["listcnt"])}
+        self.assertEqual((said[str(ss.K_FACE)], said[str(0x10020)]), (str(1 + n), str(n - 1)))
+
+    def test_only_the_games_own_as_noted(self):
+        self.assertIn("aren't one of the game's own", self.report(self.one, notes=[]).problems[0])
+        self.assertIn("aren't one of the game's own", self.report(self.one, notes=self.all["worn"][1:]).problems[0])
+        without = copy.deepcopy(self.world)
+        without._game.discard(cc._k4(*self.one["worn"][0]["key"]))
+        without.add_worn(self.one["worn"])
+        self.assertTrue(cc.check_saved_sim(self.one["raw"], without).problems, "an item that isn't in the game")
+
+    def test_changed_pieces_refused(self):
+        from studio import worn
+        names = worn.piece_names(3, 1)
+        at = {t: worn._key(n, t)[0] for t, n in names.items()}
+        mesh = next(dbpf.Package("x", raw=self.one["raw"]).data(e) for e in dbpf.Package("x", raw=self.one["raw"]).entries if e[0] == ss.T_GMDC and e[2] == at[ss.T_GMDC])
+        pts = worn.points(mesh)
+        far = [(x + 0.2, y, z) if n == 5 else (x, y, z) for n, (x, y, z) in enumerate(pts)]
+        nan = [(float("nan"), y, z) if n == 5 else (x, y, z) for n, (x, y, z) in enumerate(pts)]
+        for t, i, change in ((ss.T_GMDC, at[ss.T_GMDC], lambda d: worn.with_points(d, far)),
+                             (ss.T_GMDC, at[ss.T_GMDC], lambda d: worn.with_points(d, nan)),
+                             (ss.T_GMDC, at[ss.T_GMDC], lambda d: d[:-9] + bytes([d[-9] ^ 1]) + d[-8:]),
+                             (ss.T_GMDC, at[ss.T_GMDC], lambda d: d + bytes(4)),
+                             (ss.T_GMND, at[ss.T_GMND], lambda d: d[:12] + b"abcd" + d[16:]),
+                             (ss.T_GMND, at[ss.T_GMND], lambda d: d + b"x"),
+                             (ss.T_CRES, at[ss.T_CRES], lambda d: d[:-9] + bytes([d[-9] ^ 1]) + d[-8:]),
+                             (ss.T_SHPE, at[ss.T_SHPE], lambda d: d.replace(b"noframe_frameblack", b"noframe_framexlack")),
+                             (ss.T_GZPS, 2, lambda d: ss.with_values(d, {"category": (ss.U32, 1)})),
+                             (ss.T_GZPS, 2, lambda d: ss.with_values(d, {"outfit": (ss.U32, 1)})),
+                             (ss.T_IDR, 2, lambda d: d[:-1] + b"x")):
+            self.refused(self.one, replace(self.one["raw"], t, change, i))
+
+    def test_the_description_must_name_what_they_wear(self):
+        def other(**vals):
+            return lambda d: ss.with_values(d, {k: (ss.STR if isinstance(v, str) else ss.U32, v) for k, v in vals.items()})
+        a = self.aged(self.all)
+        face, own = (next(k for k in range(a["listcnt"]) if a["lk%d" % k] == str(x)) for x in (ss.K_FACE, 0x10020))
+        for vals in ({"ls%d" % face: "4"}, {"ls%d" % face: "05"}, {"ls%d" % own: "2"}, {"lk%d" % own: str(0x10040)}, {"le%d_1" % face: 3},
+                     {"lk%d" % own: str(ss.K_FACE)}):
+            self.refused(self.all, replace(self.all["raw"], ss.T_AGED, other(**vals)))
+        pkg = dbpf.Package("x", raw=self.one["raw"])
+        less = [tuple(e[:4]) + (pkg.data(e),) for e in pkg.entries if not (e[0] == ss.T_IDR and e[2] == 2)]
+        self.assertIn("exactly the records", self.refused(self.one, w.package_bytes(less)))
+        fam = self.one["worn"][0]["family"].encode()
+        self.assertIn("doesn't name", self.refused(self.one, replace(self.one["raw"], ss.T_TXMT, lambda d: d.replace(
+            fam, fam[:-1] + (b"0" if fam[-1:] != b"0" else b"1")))))
+
+    def test_as_the_games_own_sims_wear_them(self):
+        """A premade adult man's glasses (Base, 7FBED07D), made again from the game's item: the same mesh, shape, part and list."""
+        from studio import worn
+        g = 0x7FBED07D
+        pkg = next(p for p in map(dbpf.Package, ss.bins_files(LEGACY)) if any(e[1] == g for e in p.entries))
+        d = {(e[0], e[2], e[3]): pkg.data(e).replace(b"0x7fbed07d", b"0xffffffff") for e in pkg.entries if e[1] == g}
+        got = worn.item(LEGACY, "amaccessoryeyeglassesnoframe_black", 3, 0)
+        at = {t: (t,) + worn._key(n, t) for t, n in worn.piece_names(3, 1).items()}
+        res = {(t, i, i2): x for t, _, i, i2, x in worn.make_piece(got, worn.model_for(LEGACY, 3), d[(ss.T_GZPS, 1, 0)], 3, 1, worn.points(d[at[ss.T_GMDC]]))}
+        self.assertEqual(res[at[ss.T_GMDC]], d[at[ss.T_GMDC]])
+        self.assertEqual(ss.props(res[(ss.T_GZPS, 2, 0)]), ss.props(d[(ss.T_GZPS, 2, 0)]))
+        self.assertEqual(sorted(cc.read_rcol(res[at[ss.T_SHPE]], ss.T_SHPE)["block"]["parts"]), sorted(cc.read_rcol(d[at[ss.T_SHPE]], ss.T_SHPE)["block"]["parts"]))
+        self.assertEqual((len(res[at[ss.T_GMND]]), len(res[at[ss.T_CRES]])), (len(d[at[ss.T_GMND]]), len(d[at[ss.T_CRES]])))
+        self.assertEqual(res[(ss.T_IDR, 2, 0)][12:28], d[(ss.T_IDR, 2, 0)][12:16] + b"\xff" * 4 + d[(ss.T_IDR, 2, 0)][20:28])
+
+    def test_a_piece_that_cannot_be_fitted_is_left_off(self):
+        """The Sim still goes in, and "worn" says they've none."""
+        planner = FakePlanner("0:0", "f")
+        with mock.patch.object(ss, "pick_hair", lambda *a, **k: "00000001:00000002"):
+            got = ss.make(planner, LEGACY, spec(), studio_server._photo_names, "Adult", acc=([("glasses", ["afaccessoryeyeglassesnoframe_black"])], None))
+        self.assertEqual((got["worn"], len(dbpf.Package("x", raw=got["raw"]).entries)), ([], 14))
+
+    def test_which_are_let_in(self):
+        from studio import worn
+        table = {"looks": {"glasses": {"g": {"at": {"3f": ["a"]}}}, "earrings": {"e": {"at": {"3f": ["l", "r"], "1f": ["l"]}}}, "nose": {}}}
+        acc = {"earrings": "e", "glasses": "g"}
+        self.assertEqual(worn.chosen(acc, table, 3, 1, ()), ([], ["glasses", "earrings"]))
+        self.assertEqual(worn.chosen(acc, table, 3, 1, ("glasses",)), ([("glasses", ["a"])], ["earrings"]))
+        self.assertEqual(worn.chosen(acc, table, 1, 1, ("glasses", "earrings")), ([("earrings", ["l"])], ["glasses"]), "none made for a child")
+        self.assertEqual(worn.chosen(None, table, 3, 1, ("glasses",)), ([], []))
+        self.assertEqual(studio_server.ACC_IN_GAME, (), "none go in until they've been seen in the Legacy copy")
 
 
 @unittest.skipUnless(HAVE, "needs the Studio and the Legacy copy's install")

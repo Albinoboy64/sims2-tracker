@@ -851,7 +851,8 @@ How the save files are read, how the app is built and what was checked in the ga
   own expression shapes, so it moves with a smile. 44 of the 3,851 Sims in both
   games' saves have one (2026-12-02), mostly elder men; the parents are drawn
   with theirs. A group with the game's "Null" material isn't drawn. Glasses,
-  sunglasses, bracelets and necklaces are kept the same way; the tracker draws
+  sunglasses, bracelets and necklaces are kept the same way (how, record by
+  record, is at the top of `studio/worn.py`); the tracker draws
   only facial hair (parts named "<age><sex>face...") and leaves accessories out
   rather than draw them wrong (glasses' lenses have no texture, and jewellery
   hangs on arms the tracker poses its own way).
