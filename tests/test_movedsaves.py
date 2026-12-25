@@ -570,6 +570,28 @@ class Unsure(MovedBase):
         got = [tuple(r) for r in self.store.conn.execute("SELECT text, pics FROM journal WHERE hood=? ORDER BY id", (was,))]
         self.assertEqual(got, [(t, f'["{p}"]') for t, p in (("edited", self.PHOTO), ("alike", self.PHOTO), ("alike", other))])
 
+    def test_photos_put_back_where_two_alike_became_one(self):
+        """711: two notes alike in every way, with the same photos, had become one since: both kept ones get them."""
+        new = self.played_since()
+        live = f"{self.old}~N011"
+        for _ in range(2):
+            self.store.add_note(live, "00001001", "alike", [self.PHOTO])
+        with self.store.lock, self.store.conn as c:
+            c.execute("UPDATE journal SET created=5, updated=5 WHERE hood=? AND text='alike'", (live,))
+        self.assertTrue(self.ask("/api/movedsaves", {"action": "yes", "old": self.old, "new": new}).get("ok"))
+        moved = self.w.moved
+        kept = moved._kept()
+        rec = kept["joined"][0]
+        del rec["photos"]
+        was = f"was~{rec['id']}~N011"
+        with self.store.lock, self.store.conn as c:
+            c.execute("UPDATE journal SET pics=NULL WHERE hood=?", (was,))
+            c.execute("DELETE FROM journal WHERE id=(SELECT MAX(id) FROM journal WHERE hood=? AND text='alike')", (live,))
+        moved._keep(kept)
+        moved._photos_back()
+        got = [tuple(r) for r in self.store.conn.execute("SELECT text, pics FROM journal WHERE hood=? AND text='alike'", (was,))]
+        self.assertEqual(got, [("alike", f'["{self.PHOTO}"]')] * 2)
+
     def test_two_copies_side_by_side_are_a_question_when_one_goes(self):
         """405: the same saves in two game folders for months, nothing typed in the second."""
         shutil.copytree(self.a, self.b, copy_function=shutil.copy2)

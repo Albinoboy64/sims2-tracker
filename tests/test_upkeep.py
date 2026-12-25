@@ -435,6 +435,10 @@ class GoBackAsked(TempCase):
             c.close()
             return got
         quits = []
+
+        def copies():
+            d = os.path.join(self.data, "backups")
+            return os.listdir(d) if os.path.isdir(d) else []
         with mock.patch.object(server.UPDATER, "previous", lambda: "8.10"), mock.patch.object(server, "request_quit", lambda *a, **k: quits.append(1)):
             self.assertEqual((req("GET")["previous"], req("GET")["left"]), ("8.10", None))
             with mock.patch.object(server.UPDATER, "go_back", lambda: (False, "Couldn't change versions")):
@@ -443,8 +447,16 @@ class GoBackAsked(TempCase):
             with mock.patch.object(server, "busy_with", lambda w, *a: "a backup"):
                 got = req("POST", {"action": "back"})
                 self.assertEqual((got["waiting"], got["message"]), (True, "Wait for a backup to finish, then change versions."))
-            with mock.patch.object(server.UPDATER, "go_back", lambda: (True, "Changed to version 8.10.")):
+            went = []   # (807) the notes are copied before anything changes, and nothing changes if they can't be
+            with mock.patch.object(server.UPDATER, "go_back", lambda: went.append(len(copies())) or (True, "Changed to version 8.10.")):
+                with mock.patch.object(self.store, "backup", lambda *a, **k: None):
+                    got = req("POST", {"action": "back"})
+                    self.assertEqual((got["ok"], went, quits), (False, [], []))
+                    self.assertIn("Couldn't copy your data first", got["message"])
+                for n in copies():   # (an earlier press's copy; two in one second share a name)
+                    os.remove(os.path.join(self.data, "backups", n))
                 self.assertTrue(req("POST", {"action": "back"})["ok"])
+            self.assertEqual(went, [1])
             self.assertEqual((quits, req("GET")["left"]), ([1], server.VERSION))
 
 

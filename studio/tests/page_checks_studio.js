@@ -770,6 +770,17 @@
       eq([fx.turn[5], fx.turn[15]], [500, -300], "Smooth and fix leaves a cut's change of angle alone");
       const back = [...Array.from({length: 10}, () => person(3.0)), ...Array.from({length: 10}, () => person(-3.0))];
       back.cuts = new Set([10]);
+      // (963, 973) a clip's track all the way to a movement: knees bent and forward, the ankles short in the picture (sat) or long (dancing)
+      const bent = J.map(v => v.slice());
+      for (const [k, a, he, to] of [[25, 27, 29, 31], [26, 28, 30, 32]]) { bent[k][1] = 0.19; bent[k][2] = -0.28; bent[a][1] = 0.6; bent[a][2] = -0.3; bent[he][1] = 0.64; bent[he][2] = -0.26; bent[to][1] = 0.66; bent[to][2] = -0.42; }
+      const danced = (drop, seat = true) => {
+        const img = J.map(([x, y], i) => [0.5 + x * 0.3, i === 27 || i === 28 ? 0.5 + drop : i > 24 ? 0.55 : 0.5 + y * 0.4]), was = StudioScene.kit.CAPTURE.seat;
+        const tr = {metric: true, aspect: 1.5, cuts: new Set(), f: Array.from({length: 40}, () => ({img, w: bent.map(([x, y, z]) => [x, y, z, 1])}))};
+        StudioScene.kit.CAPTURE.seat = seat;
+        try { return JSON.stringify(StudioScene.motionFrom({sk, start0: sk}, StudioScene.cleanTrack(tr), true, false)); } finally { StudioScene.kit.CAPTURE.seat = was; }
+      };
+      ok(danced(0.35) === danced(0.35, false), "a dancer with bent knees, their legs long in the picture, isn't sat down");
+      ok(danced(0.2) !== danced(0.2, false), "someone really sitting is");
       const mb = StudioScene.motionFrom({sk, start0: sk}, back, true, false);
       ok(Math.abs(mb.turn[10] - mb.turn[9] - 283) < 5, "from nearly facing away to nearly facing away the other side: the short way round (" + (mb.turn[10] - mb.turn[9]) + ")");
       // (0.58) the frames the second look looks at again: a body collapsed in the picture, an arm too long, a wrist that
