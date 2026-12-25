@@ -1143,6 +1143,13 @@
         const bent = Array.from({length: 24}, () => pose(0.28, 0.19)), inChair = Array.from({length: 24}, () => pose(0.28, 0.19));
         M3.seatFix(bent, 18, bent.map(() => legPic(0.29))); M3.seatFix(inChair, 18, inChair.map(() => legPic(0.24)));
         ok(Math.abs(bent[12][25][2] - 0.31) < 1e-9 && inChair[12][25][2] > 0.44 && legPic(0.6) === null, `a dancer with bent knees isn't sat down (${bent[12][25][2].toFixed(3)}, seated ${inChair[12][25][2].toFixed(3)})`);
+        // (964) with hands and face read too, the points keep all the clip's notes
+        const noted = Object.assign(Array.from({length: 3}, () => pose(0.28, 0.19)), {cuts: new Set([1]), root: [[0, 0]], legs: [1.5, 1.5, 1.5], beats: [2]}), up = [0, -0.1, 0], look = noted.map(() => ({lPalm: [up, up], rPalm: [up, up], head: [0, 0, -1, 1, 0, 0]}));
+        for (const step of ["palmFromHand", "headFromFace"]) { const got = kt[step](noted, look); ok(got !== noted && got.length === 3 && ["cuts", "root", "legs", "beats"].every(k => got[k] === noted[k]), step + " keeps the clip's notes"); }
+        // (670) the helper's answer as a person: its hands, read every second frame, carried to the frame after and no further
+        const hr = kt.helperTrack({fps: 30, frames: Array.from({length: 7}, (_, j) => ({w: j, img: [], root: [j, 0], ...(j === 0 || j === 4 ? {hands: {l: j}} : {})}))}, 7, 1 / 30);
+        eq(JSON.stringify(hr.hands.map(x => x && x.l)), "[0,0,null,null,4,4,null]", "the helper's hands on their own frames");
+        eq(JSON.stringify([hr.f.map(p => p.w), hr.root[6]]), "[[0,1,2,3,4,5,6],[6,0]]", "and its body");
         const brief = Array.from({length: 12}, () => pose(0.28, 0.19)); M3.seatFix(brief);
         ok(Math.abs(brief[6][25][2] - 0.31) < 1e-9, "under 1.2 s isn't a sit");
       }

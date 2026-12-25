@@ -216,8 +216,45 @@ class CaptureHelper(TempCase):
         os.environ[self.helper.HELPER_ENV] = root
         self.assertEqual(self.helper.find(), root)
         dst = self.helper._export_script(root)
-        with open(dst, "rb") as a, open(self.helper.EXPORT, "rb") as b:
-            self.assertEqual(a.read(), b.read())
+        self.assertEqual(os.path.basename(dst), "studio_export.py")
+        for src in (self.helper.EXPORT, self.helper.HANDS):   # (670: the hands' script goes over with it)
+            with self.subTest(src=os.path.basename(src)), open(os.path.join(os.path.dirname(dst), os.path.basename(src)), "rb") as a, open(src, "rb") as b:
+                self.assertEqual(a.read(), b.read())
+
+    def test_the_helpers_hands(self):
+        """(670) which find is which hand: its own side, nearest the end of the forearm, none from across the picture; and a helper without
+        WiLoR, or with one that stops, hands the body over as it was."""
+        import importlib.util
+        def load(path):
+            spec = importlib.util.spec_from_file_location(os.path.basename(path)[:-3] + "_t", path)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod
+        ha = load(self.helper.HANDS)
+        pts = [(100.0, 100.0)] * 33
+        pts[11], pts[13], pts[15], pts[12], pts[14], pts[16] = (140, 60), (170, 100), (200, 130), (60, 60), (30, 100), (0, 130)
+        arm = ha.arm_length(pts)
+        self.assertAlmostEqual(arm, 50)
+        box = lambda x, y: [x - 8, y - 8, x + 8, y + 8]
+        self.assertEqual(ha.hands_of(pts, [box(-8, 139), box(208, 139), box(205, 135)], [1, 0, 1], arm), {"l": 1, "r": 0})   # (a right hand by the left wrist isn't the left's)
+        self.assertEqual(ha.hands_of(pts, [box(300, 139)], [0], arm), {})
+        self.assertEqual(ha.box_round(pts, 0.8 * arm, 220, 150), (0, 20, 220, 150))
+        ex, frames = load(self.helper.EXPORT), [{"img": [[0.5, 0.5]] * 33}, {"img": [[0.5, 0.5]] * 33}]
+        ex.WILOR = os.path.join(self.tmp, "no-wilor")
+        self.assertFalse(ex.add_hands("x.mp4", frames, self.tmp))
+        for rel in (("pretrained_models", "wilor_final.ckpt"), ("pretrained_models", "detector.pt"), ("mano_data", "MANO_RIGHT.pkl")):
+            os.makedirs(os.path.join(ex.WILOR, rel[0]), exist_ok=True)
+            open(os.path.join(ex.WILOR, *rel), "wb").close()
+        ex.ROOT = os.path.join(self.tmp, "no-python")
+        with mock.patch("builtins.print"):
+            self.assertFalse(ex.add_hands("x.mp4", frames, self.tmp))
+            hand = [[0.01, 0.02, 0.03]] * 21
+            def reads(cmd, **k):
+                with open(cmd[-1], "w", encoding="utf-8") as fh:
+                    fh.write(json.dumps([{"l": hand}, {}]))
+            with mock.patch.object(ex.subprocess, "run", side_effect=reads):
+                self.assertTrue(ex.add_hands("x.mp4", frames, self.tmp))
+        self.assertEqual([f.get("hands") for f in frames], [{"l": hand}, None])
 
     def test_helper_follows_the_person_picked(self):
         """(0.53) who to follow, given to the helper: clicks and cuts checked; shot by shot, the track under the click
@@ -269,7 +306,10 @@ class CaptureHelper(TempCase):
     def test_only_the_helpers_answer(self):
         frame = {"w": [[0.1, 0.2, 0.3, 1.0]] * 33, "img": [[0.5, 0.5]] * 33, "root": [0.0, 2.5]}
         self.assertEqual(self.helper._check({"fps": 30, "frames": [frame]})["frames"][0], frame)
-        for bad in ({"fps": 30, "frames": []}, {"fps": True, "frames": [frame]}, {"fps": 30, "frames": [dict(frame, w=[[0, 0, 0, 1]] * 32)]},
+        held = dict(frame, hands={"r": [[0.1, 0.0, -0.1]] * 21})   # (670)
+        self.assertEqual(self.helper._check({"fps": 30, "frames": [held]})["frames"][0], held)
+        for bad in ({"fps": 30, "frames": [dict(frame, hands={"r": [[0, 0, 0]] * 20})]}, {"fps": 30, "frames": [dict(frame, hands={"both": [[0, 0, 0]] * 21})]}, {"fps": 30, "frames": [dict(frame, hands={"l": [[0, 0, 9]] * 21})]},
+                    {"fps": 30, "frames": []}, {"fps": True, "frames": [frame]}, {"fps": 30, "frames": [dict(frame, w=[[0, 0, 0, 1]] * 32)]},
                     {"fps": 30, "frames": [dict(frame, root=[0, 1e9])]}, {"fps": 30, "frames": [dict(frame, img=[[0, 0]] * 33 + [[1, 1]])]}, [1]):
             with self.subTest(bad=str(bad)[:60]), self.assertRaises(ValueError):
                 self.helper._check(bad)

@@ -36,6 +36,7 @@ class HelperError(ValueError):
 
 
 EXPORT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "capture_helper", "studio_export.py")   # (Studio's own copy)
+HANDS = os.path.join(os.path.dirname(EXPORT), "studio_hands.py")
 
 
 def find():
@@ -49,9 +50,15 @@ def find():
 
 
 def _export_script(root):
-    """The helper's copy of Studio's export script, brought up to date from Studio's own when they differ."""
-    dst = os.path.join(root, "checks", "studio_export.py")
-    with open(EXPORT, "rb") as f:
+    """The helper's copies of Studio's scripts (the export, and the hands' it runs), brought up to date from Studio's own when they
+    differ. The export's path."""
+    _own_copy(root, HANDS)
+    return _own_copy(root, EXPORT)
+
+
+def _own_copy(root, src):
+    dst = os.path.join(root, "checks", os.path.basename(src))
+    with open(src, "rb") as f:
         mine = f.read()
     try:
         with open(dst, "rb") as f:
@@ -313,7 +320,8 @@ def status(job):
 
 
 def _check(res):
-    """The helper's answer, checked: {fps, frames: [{w: 33 x [x, y, z, sure], img: 33 x [x, y], root: [x, z]}]}."""
+    """The helper's answer, checked: {fps, frames: [{w: 33 x [x, y, z, sure], img: 33 x [x, y], root: [x, z],
+    hands (670, on frames where one was found): {l, r: 21 x [x, y, z]}}]}."""
     num = lambda v, lo, hi: isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi
     if not isinstance(res, dict) or not num(res.get("fps"), 1, 120) or not isinstance(res.get("frames"), list) or not 1 <= len(res["frames"]) <= 4000:
         raise ValueError("not the helper's answer")
@@ -329,4 +337,10 @@ def _check(res):
         if not (isinstance(root, list) and len(root) == 2 and all(num(c, -500, 500) for c in root)):
             raise ValueError("a frame's place isn't right")
         frames.append({"w": w, "img": img, "root": root})
+        hands = fr.get("hands")
+        if hands:
+            if not (isinstance(hands, dict) and set(hands) <= {"l", "r"} and all(isinstance(h, list) and len(h) == 21 and all(isinstance(p, list) and len(p) == 3 and all(num(c, -2, 2) for c in p) for p in h)
+                                                                                 for h in hands.values())):
+                raise ValueError("a frame's hands aren't right")
+            frames[-1]["hands"] = hands
     return {"fps": float(res["fps"]), "frames": frames}

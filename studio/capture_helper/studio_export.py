@@ -15,6 +15,8 @@ GVHMR's preprocess/bbx.pt, which its demo then uses instead of its own choice (t
    reads), centred on the hips, in metres, in the camera's frame (x right, y down, z away: OpenCV, as MediaPipe's world
    points are); each point's place in the picture (0 to 1, through GVHMR's camera); and where the hips are from the
    camera ([across, away], metres).
+4. (670) Reads the hands with WiLoR where that's set up beside GVHMR (studio_hands.py): "hands" on the frames where one was found. Without
+   it, or if it stops, the rest is handed over as it is and Studio reads the hands itself.
 
 Prints "progress <percent> <what>" lines for Studio to show. Exit code 0 on success; anything else is a failure,
 with "error <message>" printed last. Everything stays on this PC.
@@ -29,6 +31,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 GVHMR = os.path.join(ROOT, "GVHMR")
+WILOR = os.path.join(ROOT, "WiLoR")
 FFMPEG = os.path.join(ROOT, "tools", "ffmpeg", "bin", "ffmpeg.exe")
 
 # MediaPipe Pose's 33 points from SMPL-X joints (index into output.joints)
@@ -213,6 +216,30 @@ def demo(clip, outdir, still, pct=8):
     return tail
 
 
+def add_hands(clip, frames, work):
+    """(670) Each frame's hands from WiLoR, put on `frames` as "hands". Never stops the run: Studio looks for the hands itself without them."""
+    script = os.path.join(HERE, "studio_hands.py")
+    need = [script] + [os.path.join(WILOR, *p) for p in (("pretrained_models", "wilor_final.ckpt"), ("pretrained_models", "detector.pt"), ("mano_data", "MANO_RIGHT.pkl"))]
+    if not all(os.path.isfile(p) for p in need):
+        return False
+    say(92, "reading the hands")
+    given, got = os.path.join(work, "body.json"), os.path.join(work, "hands.json")
+    try:
+        with open(given, "w", encoding="utf-8") as fh:
+            json.dump([f["img"] for f in frames], fh)
+        with open(os.path.join(work, "hands.txt"), "w", encoding="utf-8") as words:
+            subprocess.run([os.path.join(ROOT, "venv", "Scripts", "python.exe"), script, clip, given, got], cwd=WILOR, env=env(), stdout=words, stderr=words, timeout=60 + len(frames) / 2, check=True)
+        with open(got, encoding="utf-8") as fh:
+            rows = json.load(fh)
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        print(f"the hands couldn't be read: {e.__class__.__name__}", flush=True)
+        return False
+    for f, row in zip(frames, rows):
+        if row:
+            f["hands"] = row
+    return True
+
+
 def run(video, start, length, still, out, work, picks=None):
     clip = os.path.join(work, "part.mp4")
     say(2, "cutting the part out")
@@ -281,6 +308,7 @@ def run(video, start, length, still, out, work, picks=None):
             fl = H / 1.04
             img = np.clip(np.stack([(fl * J[f, :, 0] / np.maximum(J[f, :, 2], 1e-3) + W / 2) / W, (fl * J[f, :, 1] / np.maximum(J[f, :, 2], 1e-3) + H / 2) / H], 1), -19, 19).round(4).tolist()
         frames.append({"w": [p + [1.0] for p in pts], "img": img, "root": [round(float(hips[f, 0]), 4), round(float(hips[f, 2]), 4)]})
+    add_hands(clip, frames, work)
     with open(out, "w", encoding="utf-8") as fh:
         json.dump({"v": 1, "fps": round(float(fps), 3), "start": start, "length": length, "still": still, "frames": frames}, fh)
     say(100, "done")

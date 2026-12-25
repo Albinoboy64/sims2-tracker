@@ -410,11 +410,8 @@
           // (its frames, one per frame of the video, read at Studio's own rate and speed)
           step = speed / MOTION_FPS; from = f0;
           const n = Math.max(2, Math.min(MOTION_MAX * MOTION_FPS, Math.floor((to - f0) / step + 1e-6) + 1));
-          const pick = k => res.frames[Math.min(res.frames.length - 1, Math.round(k * step * res.fps))];
-          const f = Array.from({length: n}, (_, k) => { const r2 = pick(k); return {w: r2.w, img: r2.img || null, id: 0}; });
           const inPart = new Set(cuts.filter(c => c > f0 && c < f0 + (n - 1) * step).map(c => Math.ceil((c - f0) / step - 1e-6)).filter(k => k > 0 && k < n));   // (0.51: the cuts in its part, as frames)
-          const tr = {f, seen: 1, aspect: v.videoWidth / v.videoHeight, cuts: inPart, stillCamera: still, metric: true, helper: true, ...(helperPick >= 0 ? {pick: helperPick} : {}),
-                      root: Array.from({length: n}, (_, k) => pick(k).root)};
+          const tr = {...helperTrack(res, n, step), aspect: v.videoWidth / v.videoHeight, cuts: inPart, stillCamera: still, ...(helperPick >= 0 ? {pick: helperPick} : {})};
           done(); looked = new Map();
           if (showPeople(null, n, [tr])) foundAs = key;
         } catch (e) {

@@ -438,6 +438,9 @@
     });
     return {names, rows, picks: held.map(k => k !== null && k >= 0 ? keys[k] : "")};
   }
+  // (964) points made anew keep every note the clip's points carry (its cuts, path, beats and so on), whichever they are: each step here
+  // named the ones it knew, and one added later (legs, for M.seatFix) was lost whenever hands or face were read
+  function withNotes(out, pts) { for (const k of Object.keys(pts)) if (!/^\d+$/.test(k)) out[k] = pts[k]; return out; }
   function headFromFace(pts, detail) {
     const mid = (a, b) => a.map((v, k) => (v + b[k]) / 2), med = xs => xs.sort((x, y) => x - y)[xs.length >> 1] || 0;
     const halfW = med(pts.map(p => Math.hypot(p[7][0] - p[8][0], p[7][1] - p[8][1], p[7][2] - p[8][2]) / 2));
@@ -452,8 +455,7 @@
       }
       return q;
     });
-    out.cuts = pts.cuts; out.root = pts.root; if (pts.fresh) out.fresh = true; if (pts.beats) out.beats = pts.beats; if (pts.lib) out.lib = pts.lib; if (pts.pairPlan) out.pairPlan = pts.pairPlan;
-    return out;
+    return withNotes(out, pts);
   }
   // (0.87) the wrist's turn from the hand reader's palm where it found the hand: the body reader's index and little-
   // finger points (19/20 and 17/18) put on the lines the hand reader has from the wrist to those knuckles, at their own
@@ -473,8 +475,7 @@
       }
       return q;
     });
-    out.cuts = pts.cuts; out.root = pts.root; if (pts.fresh) out.fresh = true; if (pts.beats) out.beats = pts.beats; if (pts.lib) out.lib = pts.lib; if (pts.pairPlan) out.pairPlan = pts.pairPlan;
-    return out;
+    return withNotes(out, pts);
   }
   // ref (optional, for the measuring harness): other points to score against, so runs made different ways are
   // measured against the same thing
@@ -1008,6 +1009,9 @@
         await seekTo(v, from + k * step);
         const px = i => [p.img[i][0] * W, p.img[i][1] * H];
         if (hm) for (const [s, wr, ix, pk] of [["l", 15, 19, 17], ["r", 16, 20, 18]]) {
+          // (670) the capture helper's own hand reader, where it found this hand; the look below for the rest
+          const got = opts.given !== false && track.hands?.[k]?.[s];
+          if (got) { row[s] = M.fingerAngles(got); row[s + "Palm"] = [M.sub(got[5], got[0]), M.sub(got[17], got[0])]; continue; }
           const a = px(wr), b = px(ix), c = px(pk), d = Math.hypot(b[0] - a[0], b[1] - a[1]);
           const el = px(s === "l" ? 13 : 14), fa = Math.hypot(a[0] - el[0], a[1] - el[1]);
           // a second, wider look when the first square misses (the body's hand points can lag a fast hand)
@@ -1148,6 +1152,12 @@
       if (limit && performance.now() - t0 > limit) { stop(); throw new Error("the capture helper took over 30 minutes"); }
     }
   }
+  // the helper's answer as a person followed: n frames, step seconds of the video apart. Its hands (670) are read on every second frame
+  // of the video, so one between two takes the reading before it
+  function helperTrack(res, n, step) {
+    const at = Array.from({length: n}, (_, k) => Math.min(res.frames.length - 1, Math.round(k * step * res.fps))), F = res.frames;
+    return {f: at.map(j => ({w: F[j].w, img: F[j].img || null, id: 0})), seen: 1, metric: true, helper: true, root: at.map(j => F[j].root), hands: at.map(j => F[j].hands || (j % 2 && F[j - 1].hands) || null)};
+  }
   async function helperBench(a, url, from, dur, opts) {
     const v = document.createElement("video");
     v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
@@ -1160,13 +1170,13 @@
     try { res = await helperWait(st.job, undefined, null, 30 * 60000); }
     catch (e) { throw e.helper ? new Error("the capture helper: " + e.message) : e; }
     const n = Math.max(2, Math.min(MOTION_MAX * MOTION_FPS, Math.floor(dur / step + 1e-6) + 1));
-    const pick = k => res.frames[Math.min(res.frames.length - 1, Math.round(k * step * res.fps))];
-    const f = Array.from({length: n}, (_, k) => { const r2 = pick(k); return {w: r2.w, img: r2.img || null, id: 0}; });
     const cutSet = new Set((opts.cuts || []).filter(c => c > from && c < from + (n - 1) * step).map(c => Math.ceil((c - from) / step - 1e-6)).filter(k => k > 0 && k < n));
-    const tr = {f, seen: 1, aspect: v.videoWidth / v.videoHeight, cuts: cutSet, stillCamera: !!opts.still, metric: true, helper: true, root: Array.from({length: n}, (_, k) => pick(k).root)};
-    const t1 = performance.now(), m = motionFrom(a, cleanTrack(tr), true, false, false, null, null, opts.style || ""), t2 = performance.now();
+    const tr = {...helperTrack(res, n, step), aspect: v.videoWidth / v.videoHeight, cuts: cutSet, stillCamera: !!opts.still};
+    // (964: hands and face too when asked for, as the window does. Left out, films of its copies had stiff hands the window's don't)
+    const t1 = performance.now(), detail = opts.hands || opts.face ? await detailPass(v, tr, from, step, opts) : null, t1b = performance.now();
+    const m = motionFrom(a, cleanTrack(tr), true, false, false, detail, null, opts.style || ""), t2 = performance.now();
     v.removeAttribute("src"); v.load();
-    return {report: m.report, people: 1, seen: 1, frames: n, secTrack: (t1 - t0) / 1000, secSecond: 0, secFacing: 0, secDetail: 0, secRetarget: (t2 - t1) / 1000, motion: m, track: tr, looked: tr, tracks: [tr], detail: null, second: null, facing: null};
+    return {report: m.report, people: 1, seen: 1, frames: n, secTrack: (t1 - t0) / 1000, secSecond: 0, secFacing: 0, secDetail: (t1b - t1) / 1000, secRetarget: (t2 - t1b) / 1000, motion: m, track: tr, looked: tr, tracks: [tr], detail, second: null, facing: null};
   }
   // (0.26) each Sim's last copy's accuracy (kept while the page is open, not saved with the scene)
   const MOTION_REPORTS = new Map();
