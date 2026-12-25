@@ -9,10 +9,7 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.71 to 8.71 (25 Dec 2026).
-
-- "Choosing clothes for a Sim: tops, bottoms and full outfits have a picture beside each name, your custom content too."
-- "The Lot maker's pictures of furniture, doors and windows are no longer mirror images."
+Everything waiting here went out in 8.71 to 8.72 (25 Dec 2026).
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
