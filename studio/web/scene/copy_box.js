@@ -4,7 +4,7 @@
   // fixes are in copy_preview.js.
   const TRIM_WHOLE = 40;   // (s: in a longer video the strip shows the stretch round the part, and a bar where that is)
   const seenWords = x => x >= 0.97 ? "There all the way through" : x >= 0.85 ? "There nearly all the way" : x >= 0.5 ? "There for most of it" : x >= 0.3 ? "There for less than half of it" : "There for a short while";
-  const hardToSee = tr => !tr.helper && tr.clear !== undefined && tr.clear < 1 / 3;   // (902: clearly there for under a third of the part)
+  const hardToSee = tr => !tr.helper && tr.clear !== undefined && tr.clear < tr.seen / 3;   // (902, 946: clearly there for under a third of the time they're there at all, not of the whole part)
   const thereWords = tr => seenWords(tr.seen) + (hardToSee(tr) ? ", and hard to make out" : "");
   const lengthWords = s => s < 60 ? `${s.toFixed(1)} s` : `${Math.floor(s / 60)} min ${Math.floor(s % 60)} s`;
   // two closer looks at someone (detailPass) put together: the hands from one, the face from the other; either may be null
@@ -468,7 +468,7 @@
           if (!given) tracks.forEach(t => { t.aspect = frames.vw / frames.vh; t.cuts = frames.cuts; t.stillCamera = stillCamera(frames, t); });   // (0.29: for anchoring the points to the picture, and each shot on its own; 0.31: whether the camera stood still)
         }
         if (!tracks.length) { said(isPhoto ? "No one was found in the photo. It may be too dark, out of focus or too far away. Try one where a whole person shows clearly."
-          : "No one was found in that part of the video. It may be too dark, out of focus or too far away there. Try a part where a whole person shows clearly."); tracks = null; return false; }
+          : "No one was found in that part of the video. It may be too dark, out of focus or too far away there. Try a part where a whole person shows clearly, or click on the person with Pick who to follow."); tracks = null; return false; }
         C.orbit = C.orbitGuess = !helper && !isPhoto && (() => { try { return orbitLikely(frames, tracks[0].f, motionFrom(act(i) || people()[0]?.[1], cleanTrack(tracks[0]), true, false, true)); } catch { return false; } })();
         const who = people(), unsure = helper ? [] : unsureMoments(), leadK = Math.max(0, tracks.findIndex(t => t.pick !== undefined));   // (0.52: the first person picked gets this Sim)
         // (the Sim it was opened for to the first person; the others to who's left, in order)
@@ -511,7 +511,9 @@
       // how long the closer look should take here: this PC's own pace at finding the people, by how much each look costs against it
       // (814: said 45 seconds, took 66: times how much longer the last ones took than the sums say, 1.45 to begin with)
       const paceBy = () => { const x = store.get("scMvPace", 1.45); return x >= 0.7 && x <= 4 ? x : 1.45; };
-      const takesFor = ks => paceBy() * ks.reduce((t, k) => { const L = looked.get(tracks[k]); return t + tracks[0].f.length * findPace * ((L || tracks[k].helper ? 0 : 0.08) + (C.hands && !L?.hands ? 0.3 : 0) + (C.face && !L?.face ? 0.23 : 0)); }, 0);
+      // (948: the second look, in frames found at the pace above: a doubtful one costs about one; most of those past where they were last seen are given up on early)
+      const again = k => { const sf = suspectFrames(tracks[k], frames.vw, frames.vh, step); return 0.05 * tracks[k].f.length + (sf?.todo || []).reduce((t, f) => t + (sf.why[f] === "tail" ? 0.35 : 1), 0); };
+      const takesFor = ks => paceBy() * ks.reduce((t, k) => { const L = looked.get(tracks[k]); return t + (L || tracks[k].helper || !frames?.vw ? 0 : findPace * again(k)) + tracks[0].f.length * findPace * ((C.hands && !L?.hands ? 0.3 : 0) + (C.face && !L?.face ? 0.23 : 0)); }, 0);
       const takes = () => {
         const el = $b("#scMvTakes");
         if (!el || !tracks) return;
@@ -711,8 +713,8 @@
           $b("#scMvUse").disabled = false;
           const b = picks.map(([, j], q) => fixMetrics(act(j), A[q])), x = picks.map(([, j], q) => fixMetrics(act(j), now[q])), seen = Math.min(...picks.map(([k]) => tracks[k].seen)), many = picks.length > 1;
           const followed = `The dancer${many ? "s were" : " was"} followed ${seen >= 0.97 ? "all the way through" : seen >= 0.85 ? "nearly all the way through" : `for ${Math.round(seen * 100)}% of it, and the rest is filled in`}.`;
-          const dim = !isPhoto && picks.some(([k]) => hardToSee({...tracks[k], clear: clearly(looked.get(tracks[k]).track)}));   // (902)
-          $b("#scCpSay").innerHTML = hintMore(esc([followed, ...(dim ? [`${many ? "Someone" : "The dancer"} was hard to make out for most of it, so this copy may be wrong.`] : []), ...fixWords(names(), b, x, picks.every(([, j]) => fixFor(j).smooth === "strong"), picks.map(([, j]) => fixFor(j)))].join(" ")),
+          const dim = !isPhoto && picks.some(([k]) => { const f = looked.get(tracks[k]).track.f; return hardToSee({...tracks[k], seen: f.filter(Boolean).length / f.length, clear: clearly({f})}); });   // (902)
+          $b("#scCpSay").innerHTML = hintMore(esc([followed, ...(dim ? [`${many ? "Someone" : "The dancer"} was hard to make out most of the time, so this copy may be wrong.`] : []), ...fixWords(names(), b, x, picks.every(([, j]) => fixFor(j).smooth === "strong"), picks.map(([, j]) => fixFor(j)))].join(" ")),
             picks.map((_, q) => (many ? `<b>${esc(names()[q])}:</b> ` : "") + esc(`${reports[q] ? `${reportHead(reports[q])} ${reportLine(reports[q], S.scene.free)} ` : ""}${fixFigures(b[q], x[q])}`)).join("</p><p>"));
           return true;
         } catch (e) {

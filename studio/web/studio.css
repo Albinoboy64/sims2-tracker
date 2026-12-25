@@ -212,7 +212,7 @@ body.studio-scene-open { overflow: hidden; }
 .sc-cp-pane { position: relative; flex: 1 1 0; min-width: 0; border-radius: 8px; overflow: hidden; background: #1f2328; }
 .sc-cp-pane.sc-mvview { margin: 0; background: #000; }
 .sc-cp .sc-mvview video, .sc-cp .sc-mvview canvas#scMvImg { max-height: min(60vh, 860px); }
-.sc-cp[data-step="3"] .sc-cp-pane { height: min(60vh, 860px); min-height: 240px; }   /* (816: they grow with the screen) */
+.sc-cp[data-step="3"] .sc-cp-pane { height: min(60vh, 100vh - 366px, 860px); min-height: 240px; }   /* (816: they grow with the screen; 947: on a low one, what's said under them stays in sight) */
 .sc-cp #scFixVid { width: 100%; height: 100%; object-fit: contain; background: #000; }
 .sc-cp-tag { position: absolute; left: 8px; top: 8px; z-index: 1; padding: 2px 8px; border-radius: 4px; background: rgb(0 0 0 / .62); color: #fff; font-size: .75rem; font-weight: 600; pointer-events: none; }
 .sc-cp-tag[hidden] { display: none; }

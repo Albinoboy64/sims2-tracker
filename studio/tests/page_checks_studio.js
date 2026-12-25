@@ -804,6 +804,7 @@
       const waistUp = track(Array.from({length: 40}, () => sure(i => i >= 23 ? 0 : 0.9, P => { for (let i = 23; i < 33; i++) P[i][1] = 1.2; })));
       eq(K.clearOnes([lights, dancer, head, clicked, waistUp]).map(t => [lights, dancer, head, clicked, waistUp].indexOf(t)), [1, 2, 3, 4], "stage lights are left out; someone found on and off, a clicked one and someone waist-up stay");
       eq([dancer.clear, head.clear, waistUp.clear, lights.clear], [0.8, 0, 1, 0], "how much of it they're clearly there for");
+      eq([{seen: 0.25, clear: 0.24}, {seen: 0.9, clear: 0.2}, {seen: 0.9, clear: 0.2, helper: true}, {seen: 0.9}].map(K.hardToSee), [false, true, false, false], "there for a short while but clear all of it isn't hard to make out (946)");
       const zoomed = Array.from({length: 30}, (_, f) => img(f, P => { if (f >= 15) for (const q of P) { q[0] = 0.5 + (q[0] - 0.5) * 2.2; q[1] = 0.5 + (q[1] - 0.5) * 2.2; } }));   // (a cut to a close-up)
       eq(StudioScene.suspectFrames({f: zoomed, cuts: new Set([15])}, 1000, 1000).todo, [], "a close-up after a cut isn't a body too big: sizes go shot by shot");
       // (0.59) upright at full length in the picture, the torso can't lean far back: depth the model added is taken off
