@@ -1154,16 +1154,28 @@ def _make_uses(body, res):
 
 
 def _make_title(body, kind):
-    """The name a made item has in the game (724: "Nan's café" is "Nan's cafe" there, not "Nan s caf"). Its file's is plaintext.file_words'."""
+    """The name a made item has in the game ("Nan's café" as typed; 724). A skin tone's stays in plain letters: accents in one haven't been
+    seen there. Its file's is _file_stem's."""
     from studio import plaintext
-    return plaintext.name_words(body.get("name")) or {"tables": "Table", "shapes": "Shape", "pets": "Pet coat", "decor": "Decor", "walls": "Wall or floor", "furniture": "Furniture colour", "makeup": "Make-up", "eyes": "Eye colour", "accessories": "Accessory colour", "skins": "Skin tone", "hairstyles": "Hairstyle"}.get(kind, "Recolour")
+    said = body.get("name")
+    if kind == "skins" and isinstance(said, str):
+        said = plaintext.plain_marks(said)
+    return plaintext.name_words(said) or {"tables": "Table", "shapes": "Shape", "pets": "Pet coat", "decor": "Decor", "walls": "Wall or floor", "furniture": "Furniture colour", "makeup": "Make-up", "eyes": "Eye colour", "accessories": "Accessory colour", "skins": "Skin tone", "hairstyles": "Hairstyle"}.get(kind, "Recolour")
+
+
+def _file_stem(title, word, once=True):
+    """A made item's file name: its name in plain letters and what it is ("Oak desk", not "Oak desk desk", where once), or only what it is for a
+    name with no plain letters (in Russian)."""
+    from studio import plaintext
+    words = plaintext.file_words(title)
+    return "Sims 2 Tracker %s" % (words if once and words.lower().endswith(word) else ("%s %s" % (words, word)).strip())
 
 
 def _plain_words(body, title):
     """(904) {"named", "described"}: a made item's name and description as they went in, each only where that isn't what was typed."""
     from studio import plaintext
     said = body.get("description")
-    plain = re.sub(r"\s+", " ", plaintext.plain_marks(said)).strip()[:200] if isinstance(said, str) else ""
+    plain = re.sub(r"\s+", " ", plaintext.game_text(said)).strip()[:200] if isinstance(said, str) else ""
     return {**({"named": title} if plaintext.changed(body.get("name"), title) else {}), **({"described": plain} if plaintext.changed(said, plain) else {})}
 
 
@@ -1246,7 +1258,7 @@ def make_into_game(h, sc, body, shared=None):
     item from a shared file (shared_into_game): if its names would clash with the game, Downloads or something made
     here, it's made again under a new name (so new IDs), up to SHARED_TRIES times; the very same file already made
     here is reported as there rather than refused."""
-    from studio import cc_check, dbpf_write, furniture, makeup, plaintext, recolour
+    from studio import cc_check, dbpf_write, furniture, makeup, recolour
     kind, key = _make_args(body)
     target = _make_target(kind, body)
     small = body.get("small", True)
@@ -1322,10 +1334,10 @@ def make_into_game(h, sc, body, shared=None):
         break
     else:
         return {"error": "Couldn't put it in the game: its names clash with things already in your game or Downloads folder, even under new names."}
-    words = plaintext.file_words(title)
-    stem, n = "Sims 2 Tracker %s %s" % (words, word), 2
+    first = stem = _file_stem(title, word, once=False)
+    n = 2
     while os.path.lexists(os.path.join(made.folder, stem + ".package")):
-        stem, n = "Sims 2 Tracker %s %s %d" % (words, word, n), n + 1
+        stem, n = "%s %d" % (first, n), n + 1
     world = world or _saved_sim_world(install, made.downloads)
     world.add_copied(res.get("copied", ()))
     # (Phase 5, P6) a default replacement in Downloads for the same hair or clothes is named, as the check did (asked

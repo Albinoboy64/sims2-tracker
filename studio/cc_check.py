@@ -27,6 +27,7 @@ import zlib
 import ccscan
 import dbpf
 import safefile
+from studio.plaintext import GAME_LETTERS
 from winwords import why
 
 GROUP = 0x1C050000            # the group Body Shop and SimPE give custom content; the game's own files never use it
@@ -438,6 +439,15 @@ def printable(s, what, empty=False):
         raise Bad(f"The {what} has an empty name.")
     if any(not 32 <= ord(c) < 127 for c in s):
         raise Bad(f"The {what} has a name with characters the game may not read.")
+    return s
+
+
+def shown_text(s, what, empty=False):
+    """A name or description the player reads in the game: plain letters, or the others its own text has (seen on the Legacy copy, 25 Dec 2026)."""
+    if not s and not empty:
+        raise Bad(f"The {what} has an empty name.")
+    if any(not 32 <= ord(c) < 127 and c not in GAME_LETTERS for c in s):
+        raise Bad(f"The {what} has a name or description with letters the game doesn't show.")
     return s
 
 
@@ -919,7 +929,7 @@ def check_covering(props, raw, entries, g, i, world):
     if [(x[0], x[1]) for x in lines] != [(1, props["name"]), (1, props["description"]), (1, str(props["cost"]))]:
         raise Bad("A wall or floor's text list doesn't say its name, description and price.")
     for k in ("name", "description", "filename"):
-        printable(props[k], "wall or floor", empty=(k == "description"))
+        (printable if k == "filename" else shown_text)(props[k], "wall or floor", empty=(k == "description"))
         if len(props[k]) > 200:
             raise Bad("A wall or floor's name or description is too long.")
     if not COVER_COST[0] <= props["cost"] <= COVER_COST[1]:
@@ -1489,8 +1499,10 @@ def read_idr(d):
 
 
 def read_str(d, what):
-    """A text list (STR#, CTSS): a 64-byte name, format 0xFFFD, then per line a language, the text and a note."""
+    """A text list (STR#, CTSS): a 64-byte name, format 0xFFFD, then per line a language, the text and a note (UTF-8, as
+    the game's own; bytes that aren't are kept as marks no name may have)."""
     r = R(d, what)
+    text = lambda: r.cstr(1 << 16).encode("latin1").decode("utf-8", "surrogateescape")   # noqa: E731
     printable(r.raw(64).split(b"\0", 1)[0].decode("latin1"), what, empty=True)
     r.expect(r.u16(), 0xFFFD)
     lines = []
@@ -1498,7 +1510,7 @@ def read_str(d, what):
         lang = r.u8()
         if not 1 <= lang <= 44:
             raise Bad(f"The {what} has a line in a language the game doesn't have.")
-        lines.append((lang, r.cstr(1 << 16), r.cstr(1 << 16)))
+        lines.append((lang, text(), text()))
     r.end()
     return lines
 

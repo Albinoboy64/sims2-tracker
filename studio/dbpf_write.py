@@ -165,10 +165,10 @@ def part_list(refs):
 
 
 def text_list(lines, title=""):
-    """A text list (STR#, CTSS): [(language, text, note)]."""
+    """A text list (STR#, CTSS): [(language, text, note)], the text as UTF-8, as the game's own is."""
     out = title.encode("latin1")[:63].ljust(64, b"\0") + struct.pack("<2H", 0xFFFD, len(lines))
     for lang, text, note in lines:
-        out += bytes([lang]) + text.encode("latin1") + b"\0" + note.encode("latin1") + b"\0"
+        out += bytes([lang]) + text.encode("utf-8") + b"\0" + note.encode("utf-8") + b"\0"
     return out
 
 

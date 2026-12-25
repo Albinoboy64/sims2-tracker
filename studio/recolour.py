@@ -190,9 +190,14 @@ from texcore import mip_levels  # noqa: E402,F401
 
 # ---------------------------------------------------------------- the recolour
 
-def slug(text):
-    s = re.sub(r"[^a-z0-9]+", "", (text or "").lower())[:24]
-    return s or "recolour"
+def slug(text, empty="recolour"):
+    """The part of a made item's names inside the game's files that says what it's called: up to 24 plain letters and digits, and 4 hex digits
+    of the whole when letters with no plain one (Russian) are left out, so two such names don't share a made item's IDs."""
+    from studio.plaintext import plain_marks
+    text = text or ""
+    s = re.sub(r"[^a-z0-9]+", "", plain_marks(text).lower())[:24] or empty
+    lost = any(c.isalnum() and not plain_marks(c) for c in text)
+    return "%s%04x" % (s, zlib.crc32(text.encode("utf-8")) & 0xFFFF) if lost else s
 
 
 def slug_kept(text, shown):

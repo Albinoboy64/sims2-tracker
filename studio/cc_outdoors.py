@@ -55,7 +55,7 @@ def check(t, props, raw, entries, g, i, world):
     if [(x[0], x[1]) for x in lines] != [(1, props["name"]), (1, props["description"]), (1, str(props["cost"]))]:
         raise bad("has a text list that doesn't say its name, description and price")
     for k in ("name", "description"):
-        c.printable(props[k], what, empty=k == "description")
+        c.shown_text(props[k], what, empty=k == "description")
         if len(props[k]) > 200:
             raise bad("has a name or description that's too long")
     guid = props["guid"]
@@ -159,7 +159,7 @@ def check_fence(raw, entries, world, rep):
     if [(x[0], x[1]) for x in c.read_str(by[strs[0]], c.WHAT[T["STR#"]])] != [(1, p["name"]), (1, p["description"]), (1, str(p["cost"]))]:
         raise bad("A fence's text list doesn't say its name, description and price.")
     for k in ("name", "description"):
-        c.printable(p[k], "fence", empty=k == "description")
+        c.shown_text(p[k], "fence", empty=k == "description")
         if len(p[k]) > 200:
             raise bad("A fence's name or description is too long.")
     if p["guid"] in (0, 0xFFFFFFFF) or p["guid"] in world.covering_guids or p["guid"] in world.object_guids:

@@ -1172,6 +1172,8 @@ from list has one card for each item, with its ages inside it (hair and clothes
 cards show the item's picture), and **Age** and **Kind** beside Find. An item
 opens in its own colour; each colour has a box for its colour code, the last
 eight colours used, **Back to the game's colour** and **Hold to compare**.
+Names and descriptions keep their accents in the game ("Nan's café"); letters it can't show, such as Greek or Chinese, are left
+out, and the window says so.
 **Check only** and **Put in the game** are at the top; pattern, your own picture
 and painting by hand are under **More**, where **Place it by hand** lets you drag
 a picture into place and size it with the mouse wheel (or press **Fit** or
@@ -1204,7 +1206,7 @@ Once the photo is read, Studio looks for the closest hairstyle by itself and put
 photo shows them from the shoulders to the hips (up to half a minute the first time). Anything you choose meanwhile is kept.
 **Choose a top, bottom or outfit…** lists every everyday top, bottom and full outfit you have, so a top and a
 bottom can be chosen apart; **Try on…** does the same for any Sim in Scene, for every kind of wear. In the game a photo
-Sim's top still comes with a bottom picked to go with it.
+Sim wears the bottom you chose too.
 The photo window shows their Sim in 3D: drag to turn them all the way round, or
 switch to the whole body. **Add photos from other angles** takes up to five more
 photos of the same person (turned to the side, at an angle, or from the back), each
@@ -1216,9 +1218,10 @@ photo that is blurred, dim, lit from one side, small, tilted or smiling says so,
 helps less. If an extra photo's angle was read wrongly, choose the right one on its card.
 Closing with something unsaved offers **Save and close**. Hair made with **Hair in the photo's colour**, or an eye
 colour made with **Eyes in the photo's colour**, is worn by their Sim as soon as
-it's made (eye colours are genes, so their children can inherit it). In the game they get one of the game's own
-hairstyles for now, with the one you made in Create-a-Sim's list to pick; glasses and jewellery, and blush under face
-details, are left off there too, and the window says so. Brows are
+it's made (eye colours are genes, so their children can inherit it). A hair colour you made goes into the game with them. It
+isn't a gene, so children they have get one of the game's own hair colours, and an elder gets one of the game's own
+styles. A new shape of hair stays here for now: in the game they wear the style it was made from. Glasses and jewellery, and
+blush under face details, are left off there too, and the window says so. Brows are
 chosen by their shape in the photo, and **Brows in the photo's colour** makes
 their brows in the photo's own brow colour. Under **Extras**, a mole, freckles, a
 scar or a birthmark can be added by choosing it and clicking it in the photo (or with

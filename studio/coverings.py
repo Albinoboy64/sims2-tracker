@@ -277,12 +277,10 @@ def _opaque(px):
 def _text(v, what, empty=False):
     if not isinstance(v, str):
         raise CoveringError("its %s isn't text" % what)
-    from studio.plaintext import plain_marks
-    v = re.sub(r"\s+", " ", plain_marks(v)).strip()[:TEXT_MAX]
+    from studio.plaintext import game_text
+    v = re.sub(r"\s+", " ", game_text(v)).strip()[:TEXT_MAX]
     if not v and not empty:
         raise CoveringError("it needs a %s" % what)
-    if any(not 32 <= ord(c) < 127 for c in v):
-        raise CoveringError("its %s has letters the game's catalogue may not show" % what)
     return v
 
 

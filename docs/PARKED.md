@@ -9,25 +9,23 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.66 to 8.66 (25 Dec 2026).
+- "A photo Sim you put in the game now wears the bottom you chose for them, not one picked to go with their top."
+- "A photo Sim wearing hair made in the photo's colour keeps that colour in the game. An elder gets one of the game's own styles, and children they have get one of the game's own hair colours."
+- "Make for the game keeps accents in names and descriptions: \"Zoë's café\" stays \"Zoë's café\" in Buy and Build mode. Polish, Czech, Hungarian, Turkish and Russian letters, € and curly quotes work too."
 
-## A photo Sim's chosen bottom in the game (O2, 24 Dec 2026)
+## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
-Built, tested and passed on the Legacy copy (25 Dec, below), but still switched off (`BOTTOM_IN_GAME` in
-`studio/server_parts/into_the_game.py`) until the owner says yes. Meanwhile the window says the game gets
-a picked one. Not built from the same report: matching the bottom to the photo by itself (O3), Faces and Babies (O4), other kinds of wear (O5).
+A chosen bottom, a made hair colour and accents in made items' names are on since the release after 8.66 (owner, 25 Dec; tested on the Legacy
+copy, below). Still to do:
 
-## A photo Sim's made hairstyle in the game (657 and 661, 24 Dec 2026)
-
-Built, tested and passed on the Legacy copy for a made hair colour (25 Dec, below), but still switched off (`MADE_HAIR_IN_GAME` in
-`studio/server_parts/into_the_game.py`) until the owner says yes. A made shape of hair on a photo Sim wasn't looked at there. When it goes on, say
-that children get an ordinary colour and elders one of the game's grey styles (the colour made has no grey version). Meanwhile they wear the hairstyle it was made from (`_style_made_from`, by the record kept with each made item; 901), and the window says so. Their glasses and jewellery (668) need finding out how a game Sim's are kept first.
-
-## Accents in the game's text (24 Dec 2026)
-
-What the player types for a made item goes into the game in plain letters (`studio/plaintext.py`). The game keeps its own text as UTF-8, so
-real accents and "€" can go in as they are: seen in Buy and Build mode on the Legacy copy (25 Dec, below). Not built yet: `plaintext.py` and the
-checks in `coverings.py` and `measured.py` must let them through, and still leave out Greek, Chinese, Japanese and Korean, which the game draws as nothing.
+- **A made shape of hair on a photo Sim** wasn't looked at in the game, so `_new_colour` in `studio/server_parts/into_the_game.py` lets only new
+  colours through: with a new shape they wear the style it was made from, and the window says so. The same for hair from Downloads that only
+  photo Sims' list knows.
+- **Grey hair for elders** (935): the colour made has no grey version, so an elder gets another of the game's styles, and keeps it.
+- **Their glasses and jewellery** (668): find out how a game Sim's are kept first.
+- Not built from the bottoms report: matching the bottom to the photo by itself (O3), Faces and Babies (O4), other kinds of wear (O5).
+- **Letters not tried in the game's text:** £ (goes in as GBP), ð and þ, Romanian, Ukrainian and Greek ones, and accents in a skin tone's name, which
+  stays plain. `GAME_LETTERS` in `studio/plaintext.py` is what's let through, and `cc_check.shown_text` refuses the rest.
 
 ## Left from the plan's stage 8 (24 Dec 2026)
 

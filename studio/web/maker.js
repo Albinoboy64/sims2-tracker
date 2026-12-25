@@ -618,10 +618,10 @@
     return wrap ? wrap("A mod in your Downloads changes this item", `So the game may not show your colour: ${names}.`)
       : `<p class="sc-err mk-replaced">A mod in your Downloads changes this item, so the game may not show your colour: ${names}.</p>`;
   }
-  // (904) what was typed, where the game's files can't hold it as it is: other alphabets go, accents become plain letters
+  // (904) what was typed, where the game can't show it as it is: Greek, Chinese and the like go, a few letters become plain ones
   const plainLine = got => {
     const bits = [got.named ? `it's named “${got.named}”` : "", got.described ? `its description is “${got.described}”` : got.described === "" ? "its description is empty" : ""].filter(Boolean);
-    return bits.length ? ` The game's files only take plain letters and marks, so ${bits.join(" and ")}.` : "";
+    return bits.length ? ` The game can't show every letter you typed, so ${bits.join(" and ")}.` : "";
   };
   function checksTab() {
     const c = M.check;

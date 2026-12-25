@@ -264,32 +264,59 @@ class FromAPhoto(unittest.TestCase):
         self.assertTrue(checked(both).ok)
 
     def test_marks_from_a_phone_or_word_processor(self):
-        """(plan 139) curly quotes and long dashes in a description are put as the plain marks the game's text has, never "?"."""
+        """(plan 139) curly quotes, long dashes and accents go in as typed (seen in the game, 25 Dec 2026), and what it can't show never as "?"."""
         from studio import coverings
         said = "Mum\u2019s \u201cgood\u201d table \u2013 oak\u2026"
         from studio import plaintext
         from studio import studio_server as ss
-        for typed, plain, want in (("Nan\u2019s  table ", "Nan's table", False), ("Caf\u00e9", "Cafe", True), ("\u4e2d\u6587 table", "table", True), ("", "Table", False), (None, "Table", False)):
+        for typed, plain, want in (("Nan\u2019s  table ", "Nan's table", False), ("Caf\u00e9", "Cafe", True), ("Cafe\u0301", "Caf\u00e9", False), ("\u4e2d\u6587 table", "table", True), ("", "Table", False), (None, "Table", False)):
             self.assertIs(plaintext.changed(typed, plain), want, typed)
         for body, want in (({"name": "\u4e2d\u6587 table"}, {"named": "table"}), ({"name": "\u4e2d\u6587", "description": "\u6a4b"}, {"named": "Table", "described": ""}),
-                           ({"name": "Oak", "description": "Na\u00efve  art"}, {"described": "Naive art"}), ({"name": "Oak", "description": ""}, {}), ({}, {})):
+                           ({"name": "Oak", "description": "Na\u00efve  art \u2013 \u20ac5"}, {}), ({"name": "\u0416\u0443\u043a", "description": "\u0395\u03bb \u00a35"}, {"described": "GBP5"}), ({"name": "Oak", "description": ""}, {}), ({}, {})):
             self.assertEqual(ss._plain_words(body, ss._make_title(body, "tables")), want, "(904) letters that go are said to")
-        self.assertEqual(measured.plain_marks(said), 'Mum\'s "good" table - oak...')
-        self.assertEqual(coverings._text(said, "description"), 'Mum\'s "good" table - oak...')
-        self.assertEqual(measured.plain_marks("C\u0153ur, Ma\u00eftre & \u017b\u00f3\u0142w\u2122 \U0001f600\u20ac5"), "Coeur, Maitre & Zolw(TM) EUR5")
+        self.assertEqual(plaintext.plain_marks(said), 'Mum\'s "good" table - oak...')
+        self.assertEqual(coverings._text(said, "description"), said)
+        self.assertEqual(plaintext.game_text(said), said)
+        for typed, want in (("C\u0153ur, Ma\u00eftre & \u017b\u00f3\u0142w\u2122 \U0001f600\u20ac5", "C\u0153ur, Ma\u00eftre & \u017b\u00f3\u0142w\u2122 \u20ac5"), ("\u0401\u0436\u0438\u043a", "\u0415\u0436\u0438\u043a"),
+                            ("T\u00fcrk\u00e7e \u011f\u0131\u015f", "T\u00fcrk\u00e7e \u011f\u0131\u015f"), ("\u0395\u03bb\u03bb \u65e5\u672c \ud55c a", "   a"), ("i\u0306 \u0103 \u00f0", "i a d"), ("\u041d\u043e\u0438\u0306", "\u041d\u043e\u0439")):
+            self.assertEqual(plaintext.game_text(typed), want, typed)
+            self.assertEqual(plaintext.game_text(want), want, "the same again")
+        self.assertEqual(plaintext.plain_marks("C\u0153ur, Ma\u00eftre & \u017b\u00f3\u0142w\u2122 \U0001f600\u20ac5"), "Coeur, Maitre & Zolw(TM) EUR5")
 
     def test_a_made_items_name(self):
-        """(724) A name lost its apostrophe and its accented letters, though its description kept them; its file's name has neither."""
+        """(724) A name lost its apostrophe and its accented letters, though its description kept them; its file's name has neither. A name in
+        Russian is kept, its file called by its kind and its names inside the game's files its own."""
         from studio import plaintext, studio_server as ss
-        for said, name, file in (("Nan\u2019s caf\u00e9 table", "Nan's cafe table", "Nans cafe table"), ("St. Ives, blue & white", "St. Ives, blue & white", "St Ives blue white"),
-                                 ("\u041e\u0436!", "Table", "Table"), ("  a \u2026 b  ", "a ... b", "a b"), (None, "Table", "Table")):
+        for said, name, file in (("Nan\u2019s caf\u00e9 table", "Nan\u2019s caf\u00e9 table", "Nans cafe table"), ("St. Ives, blue & white", "St. Ives, blue & white", "St Ives blue white"),
+                                 ("\u041e\u0436!", "\u041e\u0436!", ""), ("\u4e2d\u6587!", "Table", "Table"), ("  a \u2026 b  ", "a \u2026 b", "a b"), ("\u201cOak\u201d", "Oak", "Oak"), (None, "Table", "Table")):
             got = ss._make_title({"name": said}, "tables")
             self.assertEqual((got, plaintext.file_words(got)), (name, file))
             self.assertEqual(ss._make_title({"name": got}, "tables"), got, "a shared one keeps its name")
-        res = made(label="Nan's cafe table")["resources"]
+        for title, once, want in (("Oak desk", True, "Oak desk"), ("Oak desk", False, "Oak desk desk"), ("\u0414\u043e\u043c", True, "desk"), ("Caf\u00e9", False, "Cafe desk")):
+            self.assertEqual(ss._file_stem(title, "desk", once), "Sims 2 Tracker " + want)
+        self.assertEqual(ss._make_title({"name": "Caf\u00e9"}, "skins"), "Cafe", "a skin tone's accents haven't been seen in the game")
+        res = made(label="Nan\u2019s caf\u00e9 table")["resources"]
         self.assertTrue(checked(res).ok, checked(res).problems)
         self.assertEqual(next(r[4] for r in res if r[0] == measured.T_OBJD)[:64].split(b"\0")[0], b"Nans cafe table", "the object's own name in plain letters")
-        self.assertIn(b"Nan's cafe table\0", next(r[4] for r in res if r[0] == measured.T_CTSS))
+        self.assertIn("Nan\u2019s caf\u00e9 table\0".encode(), next(r[4] for r in res if r[0] == measured.T_CTSS), "UTF-8, as the game's own")
+        one, two = made(label="\u0416\u0443\u043a"), made(label="\u0414\u043e\u043c")
+        self.assertTrue(checked(one["resources"]).ok, checked(one["resources"]).problems)
+        self.assertNotEqual(one["name"], two["name"], "two names with no plain letters aren't one table")
+        self.assertRegex(one["name"], "^s2t_table[0-9a-f]{4}_")
+        for bad in ("\u4e2d", "a\u0301"):
+            with self.assertRaises(measured.MeasuredError):
+                made(label=bad)
+
+    def test_text_the_game_doesnt_show_is_refused(self):
+        """The checker takes the letters seen in the game as UTF-8, and nothing else: not Chinese, nor an accent written the old one-byte way."""
+        good = made(label="Caf\u00e9")["resources"]
+        for new in ("Caf\u4e2d".encode(), "Caf\u00e9".encode("latin1"), b"Caf\x07"):
+            res = [(r[0], r[1], r[2], r[3], r[4].replace("Caf\u00e9".encode(), new)) if r[0] == measured.T_CTSS else r for r in good]
+            self.assertFalse(checked(res).ok, new)
+        raw = bytes(64) + b"\xfd\xff\x01\x00\x01Caf\xe9 \xc5\x81\x00\x00"
+        self.assertEqual(measured.text_bytes(*measured.text_list(raw)), raw, "the game's own odd lines are copied byte for byte")
+        with self.assertRaises(cc_check.Bad):
+            cc_check.shown_text(cc_check.read_str(raw, "text list")[0][1], "wall")
 
     def test_photo_finish_refused(self):
         for bad in ((128, 128, bytes(128 * 128 * 4)), (256, 256, b"x"), (256, 256)):

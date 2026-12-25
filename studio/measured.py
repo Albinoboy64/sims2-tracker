@@ -32,9 +32,9 @@ import struct
 import zlib
 
 import ccscan
-from studio import cc_check
+from studio import cc_check, recolour
 from studio import dbpf_write as w
-from studio.plaintext import file_words, plain_marks
+from studio.plaintext import file_words, game_text
 from winwords import why
 
 T = cc_check.T
@@ -78,7 +78,7 @@ class MeasuredError(Exception):
 
 # ---------------------------------------------------------------- the game's object files
 def text_list(d):
-    """(title, [(language, text, note)]) of a STR# or CTSS."""
+    """(title, [(language, text, note)]) of a STR# or CTSS (text that isn't UTF-8 keeps its bytes, so text_bytes writes it back the same)."""
     if len(d) < 68 or struct.unpack_from("<H", d, 64)[0] != 0xFFFD:
         raise MeasuredError("one of the game table's text lists isn't laid out as the tracker reads them")
     n = struct.unpack_from("<H", d, 66)[0]
@@ -87,7 +87,7 @@ def text_list(d):
         lang = d[o]
         z = d.index(b"\0", o + 1)
         z2 = d.index(b"\0", z + 1)
-        out.append((lang, d[o + 1:z].decode("latin1"), d[z + 1:z2].decode("latin1")))
+        out.append((lang, d[o + 1:z].decode("utf-8", "surrogateescape"), d[z + 1:z2].decode("utf-8", "surrogateescape")))
         o = z2 + 1
     if o != len(d):
         raise MeasuredError("one of the game table's text lists isn't laid out as the tracker reads them")
@@ -142,7 +142,7 @@ def new_objd(d, name, guid, price):
 def text_bytes(title, lines):
     out = title.encode("latin1")[:63].ljust(64, b"\0") + struct.pack("<2H", 0xFFFD, len(lines))
     for lang, text, note in lines:
-        out += bytes([lang]) + text.encode("latin1", "replace") + b"\0" + note.encode("latin1", "replace") + b"\0"
+        out += bytes([lang]) + text.encode("utf-8", "surrogateescape") + b"\0" + note.encode("utf-8", "surrogateescape") + b"\0"
     return out
 
 
@@ -373,9 +373,9 @@ def make(objects, scene, kind, body, label, description, taken_guids, taken_grou
         elif not isinstance(f, str) or not re.fullmatch(r"[a-z0-9_\-.]{1,80}", f):
             raise MeasuredError("choose a finish for its top and its frame")
     label = (label or "").strip()
-    if not 1 <= len(label) <= 40 or not all(32 <= ord(c) < 256 for c in label):
+    if not 1 <= len(label) <= 40 or game_text(label) != label:
         raise MeasuredError("give it a name of up to 40 letters")
-    description = plain_marks(description or "").strip()[:200]
+    description = game_text(description or "").strip()[:200]
     obj = object_files(objects, k["source"], k.get("objds", 1), madeshapes.dropped(k))
     model = k["model"]
     cres, shpe = scene("cres", model + "_cres"), None
@@ -401,7 +401,7 @@ def make(objects, scene, kind, body, label, description, taken_guids, taken_grou
     if mat is None or shadow is None:
         raise MeasuredError("the game table's materials aren't in the game's 3D files")
 
-    stem = "s2t_%s_%s_%s" % (re.sub(r"[^a-z0-9]+", "", label.lower())[:24] or "table", kind,
+    stem = "s2t_%s_%s_%s" % (recolour.slug(label, "table"), kind,
                              "%08x" % (zlib.crc32(repr((kind, width, depth, top, leg, base, [_finish_tag(f) for f in finishes])).encode()) & 0xFFFFFFFF))
     mtop, mframe = stem + "_" + TOP, stem + "_" + FRAME
     return _copied(obj, model, (cres, shpe, shapes[0], gmnd, gmnd_name, gmdc_name), mat, stem, kind, label, description, price,
@@ -455,8 +455,8 @@ def _copied(obj, model, chain, mat, stem, kind, label, description, price, parts
             taken.add(guids[i])
     for t, g_, i, i2, d in obj["files"]:
         if t == T_OBJD:
-            main = i == obj["objd"][2]
-            d = new_objd(d, file_words(label) if main else "%s - %d" % (file_words(label)[:32], sorted(guids).index(i)), guids[i], price if main else _words(d)[W_PRICE])
+            main, plain = i == obj["objd"][2], file_words(label) or "Made item"   # (its name inside the file, in plain letters)
+            d = new_objd(d, plain if main else "%s - %d" % (plain[:32], sorted(guids).index(i)), guids[i], price if main else _words(d)[W_PRICE])
         elif t == T_CTSS:
             title, lines = text_list(d)
             d = text_bytes(title, [(1, label, ""), (1, description or label, "")])
@@ -487,9 +487,9 @@ def _make_decor(objects, scene, kind, k, body, label, description, taken_guids, 
     if not isinstance(shape, dict) or not shape.get("faces") or len(shape["faces"]) // 3 > MAX_TRIANGLES:
         raise MeasuredError("its shape isn't one the tracker makes")
     label = (label or "").strip()
-    if not 1 <= len(label) <= 40 or not all(32 <= ord(c) < 256 for c in label):
+    if not 1 <= len(label) <= 40 or game_text(label) != label:
         raise MeasuredError("give it a name of up to 40 letters")
-    description = plain_marks(description or "").strip()[:200]
+    description = game_text(description or "").strip()[:200]
     pos = shape["pos"]
     height = max(p[2] for p in pos)
     if min(p[2] for p in pos) < -1e-6 or height > DECOR_HEIGHT or max(max(abs(p[0]), abs(p[1])) for p in pos) > TILE:
@@ -501,7 +501,7 @@ def _make_decor(objects, scene, kind, k, body, label, description, taken_guids, 
     shadow = next((mt for g_, mt in shape_parts(chain["shpe"]) if g_.lower() == SHADOW), None)
     if mat is None or shadow is None:
         raise MeasuredError("the game sculpture's materials aren't in the game's 3D files")
-    stem = "s2t_%s_%s_%s" % (re.sub(r"[^a-z0-9]+", "", label.lower())[:24] or "decor", kind,
+    stem = "s2t_%s_%s_%s" % (recolour.slug(label, "decor"), kind,
                              "%08x" % (zlib.crc32(repr((kind, [tuple(round(c, 4) for c in p) for p in pos], shape["faces"])).encode()
                                                   + bytes(pic[2])) & 0xFFFFFFFF))
     mbody, mshadow = stem + "_" + BODY, stem + "_" + SHADOW
@@ -783,7 +783,7 @@ def check(raw, world, objects, scene):
                 raise MeasuredError("its price isn't one the tracker sets")
         elif t == T_CTSS:
             title, lines = text_list(d)
-            if title != text_list(s)[0] or len(lines) != 2 or any(lang != 1 or note or not 1 <= len(tx) <= 200 for lang, tx, note in lines):
+            if title != text_list(s)[0] or len(lines) != 2 or any(lang != 1 or note or not 1 <= len(tx) <= 200 or game_text(tx) != tx for lang, tx, note in lines):
                 raise MeasuredError("its catalogue text isn't one the tracker writes")
         elif t == T_NREF:
             if d != new_model.encode("latin1"):

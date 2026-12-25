@@ -17,6 +17,15 @@ Create parts) fill the window.
 
 ## What's new
 
+- **A photo Sim's chosen bottom and made hair colour in the game, and accents in made names** (O2, 657, 661 and the text part of 724; 25 Dec 2026,
+  for the release after 8.66). All three were seen on the Legacy copy first (docs/PARKED.md).
+  - `BOTTOM_IN_GAME` and `MADE_HAIR_IN_GAME` are on. `_new_colour` lets only a new colour of a game style through, by the records kept with made items
+    (`_made_chain`); a new shape of hair wasn't looked at there, so those Sims still wear the style it was made from.
+  - `plaintext.game_text` keeps what the game's text can show (`GAME_LETTERS`: the letters its own text has in the languages drawn with the same two
+    fonts as English, counted in its files, and Turkish) for the names and descriptions of furniture, decor, walls, floors, roofs, fences and
+    ground paints. Text lists are written as UTF-8. File names, OBJD names, GUID seeds and resource names stay in plain letters; a file whose name has none is
+    called by what it is, and `recolour.slug` adds 4 hex digits so two of them don't share IDs.
+  - `cc_check.shown_text` takes those letters in names and descriptions only, as proper UTF-8. Everything else is still held to plain ones.
 - **People who aren't there, and doubtful frames with nothing to go by** (plan 804 and 902; 25 Dec 2026, for the release after 8.65):
   - `sureOf(p)`: the pose model's average score for the shoulders, hips, arms and legs inside the picture (a point outside it is a guess, so
     someone waist-up isn't marked down). Two out-of-focus stage lights taken for a body on its side scored under 0.4 in 87% of their frames;
@@ -31,7 +40,7 @@ Create parts) fill the window.
 - **Studio's small faults from the outfits and matching report** (plan 634 to 636, 657, 660 to 662, 666, 668; 24 Dec 2026, for the release after 8.64):
   - **Hair in the photo's colour** is worn (657): the photo Sim's `style` becomes the made part itself (`make_into_game` answers `worn`), where
     only its family was kept (`hairg`), which nothing drew. For the game, `into_the_game._made_hair` picks it from `photo_hair_db`, behind
-    `MADE_HAIR_IN_GAME` (passed on the Legacy copy, 25 Dec; off until the owner's yes), and gives the Sim the made hair's own colour, or the game takes it off.
+    `MADE_HAIR_IN_GAME` (passed on the Legacy copy, 25 Dec; on after 8.66), and gives the Sim the made hair's own colour, or the game takes it off.
   - Put in the game answers `off`: `style`, `blush` (face details take blush's place) and `acc`, each said in the window, and for a family too.
   - **A lone wrong find** (634): on JumpStyle one frame in a long absence, lying flat, laid the Sim on the floor for the rest of the clip.
     `suspectFrames` now calls a body under two fifths of its usual size collapsed, and a frame or two found with nobody for five frames either
@@ -70,7 +79,7 @@ Create parts) fill the window.
     in older versions as before; **one with a chosen bottom doesn't open in 8.63 or earlier**.
   - **Photo Sims** keep `bottom` and `bname` beside `outfit`, chosen in the same panel (everyday clothes only). 8.63 and earlier
     don't list a photo Sim saved with one, though it stays in the file. From this version `photo_sims` leaves out what it
-    doesn't know (`PHOTO_KEYS`) instead. Into the game: `BOTTOM_IN_GAME` (passed on the Legacy copy, 25 Dec; off until the owner's yes).
+    doesn't know (`PHOTO_KEYS`) instead. Into the game: `BOTTOM_IN_GAME` (passed on the Legacy copy, 25 Dec; on after 8.66).
   - **Found by themselves** (`lookForWear` in `web/scene/online.js`): after the fit, the closest hairstyle, then the closest
     clothes when the pose model sees both shoulders and both hips. Put on only while nothing has been chosen, saved or tried
     on meanwhile, else only listed; it stops when the window closes or another photo is read. Not in the measuring runs

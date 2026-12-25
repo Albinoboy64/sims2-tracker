@@ -101,6 +101,23 @@ class Making(unittest.TestCase):
         self.assertNotIn(m["guid"], {WALL, FLOOR, FENCE, OBJECT})
         self.assertTrue(props["material"].startswith(w.PREFIX + "s2t_kitchencream_floor_"))
 
+    def test_accents_go_in_as_typed(self):
+        """In the entry and in the text list the game reads them from (seen on the Legacy copy, 25 Dec 2026); its names inside the file stay plain."""
+        m = made(label="Caf\u00e9 \u0416\u0443\u043a", description="Zo\u00eb\u2019s \u201cŒuvre\u201d \u2013 €5, ğış. \u6a4b")
+        rep = cc.check(raw_of(m), world())
+        self.assertTrue(rep.ok, rep.problems)
+        said = "Zo\u00eb\u2019s \u201cŒuvre\u201d \u2013 €5, ğış."
+        entry = cc.read_cpf(next(r for r in m["resources"] if r[0] == co.COVER)[4], "entry")
+        texts = next(r for r in m["resources"] if r[0] == co.STRINGSET)
+        self.assertEqual((entry["name"], entry["description"]), ("Caf\u00e9 \u0416\u0443\u043a", said))
+        self.assertIn(("\x01Caf\u00e9 \u0416\u0443\u043a\0\0\x01%s\0" % said).encode(), texts[4])
+        self.assertRegex(m["name"], "^s2t_cafe[0-9a-f]{4}_wall_")
+        self.assertNotEqual(m["name"], made(label="Caf\u00e9 \u0414\u043e\u043c")["name"])
+        self.assertTrue(made(label="Caf\u00e9")["name"].startswith("s2t_cafe_wall_"))
+        for a, b in (("Caf\u00e9".encode(), "Caf\u00e9".encode("latin1")), ("\u0416".encode(), "\u6a4b".encode()), ("\u0416".encode(), b"\xd0")):
+            bad = raw_of(m, lambda r, a=a, b=b: r[:4] + (r[4].replace(a, b),) if r[0] in (co.COVER, co.STRINGSET) else r)
+            self.assertFalse(cc.check(bad, world()).ok, b)
+
     def test_the_same_input_makes_the_same_bytes(self):
         self.assertEqual(raw_of(made()), raw_of(made()))
 
@@ -125,7 +142,7 @@ class Making(unittest.TestCase):
             made(clash=lambda t, i: "game")
 
     def test_bad_requests(self):
-        for kw in ({"label": ""}, {"label": "\u0416"}, {"cost": 0}, {"cost": 501}, {"subsort": "carpet"}):
+        for kw in ({"label": ""}, {"label": "\u6a4b"}, {"cost": 0}, {"cost": 501}, {"subsort": "carpet"}):
             with self.assertRaises(co.CoveringError, msg=kw):
                 made(**kw)
         with self.assertRaises(co.CoveringError):

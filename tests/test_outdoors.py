@@ -71,6 +71,7 @@ class Outdoors(unittest.TestCase):
         self.assertEqual((list(p), p["cost"], p["texturetopbump"]), (list(od.KEYS["roof"]), 5, "roof-test-bump"))
         sizes = [(b["width"], b["height"]) for b in (cc.read_rcol(r[4], r[0])["block"] for r in m["resources"] if r[0] == cc.T["TXTR"])]
         self.assertEqual(sizes, [(512, 512)] + [(64, 64)] * 3)
+        self.assertTrue(check(made(ROOF, label="Caf\u00e9 \u0416\u0443\u043a", description="Zo\u00eb\u2019s")).ok, "accents, as walls have")
         for size in (None, (256, 256)):
             m = made(GROUND, size=size)
             rep = check(m)
