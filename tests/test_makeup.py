@@ -480,6 +480,10 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
                                 (made(4, game, note=False), "1c050000:00000004"), (made(5, game, "clothes"), "1c050000:00000005"), ("1c050000:0000000f", "1c050000:0000000f")):
                 with self.subTest(style=style):
                     self.assertEqual(ss._style_made_from(Made(), style), want)
+            for style, want in ((red, True), (made(2, red), True), (made(3, game, "shape"), False), (made(8, "1c050000:00000003"), False), (made(9, game, "hairstyles"), False),
+                                (game, False), ("", False), (None, False), ("1c050000:0000000f", False)):
+                with self.subTest(colour_only=style):
+                    self.assertIs(ss._new_colour(Made(), style), want, "only a new colour goes in: a new shape on a photo Sim hasn't been seen there")
             loop = made(6, "1c050000:00000007")
             made(7, loop)
             self.assertRegex(ss._style_made_from(Made(), loop), "^1c050000:0000000[67]$", "a record that goes round in a ring ends")
@@ -491,7 +495,7 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
         for wears, off in (("g:1", ["made_style"]), ("g:2", ["style"])):
             seen = {}
             with mock.patch.object(ss, "_style_made_from", lambda made, style: "g:1" if style == "1c050000:00000001" else style), \
-                    mock.patch.object(ss, "photo_hair_db", lambda p: {"by_key": {}}):
+                    mock.patch.object(ss, "photo_hair_db", lambda p: {"by_key": {}}), mock.patch.object(ss, "_new_colour", lambda made, style: False):
                 got, _ = self.put(more={"style": "1c050000:00000001"}, seen=seen, hair=wears, hairs=db)
             self.assertEqual((seen["spec"]["style"], got["off"]), ("g:1", off))
 
@@ -504,9 +508,10 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
         planner = type("P", (), {"_hair_db": lambda self: {"by_key": {"g:1": {}}}})()
         spec = {"style": "m:black", "sex": "f", "hair": "brown"}
         with mock.patch.object(ss, "photo_hair_db", lambda p: db):
-            self.assertFalse(ss.MADE_HAIR_IN_GAME, "off until its Legacy sitting")
-            self.assertEqual(ss._made_hair(planner, spec, 3), (None, spec))
-            with mock.patch.object(ss, "MADE_HAIR_IN_GAME", True):
+            with mock.patch.object(ss, "MADE_HAIR_IN_GAME", False):
+                self.assertEqual(ss._made_hair(planner, spec, 3), (None, spec))
+            self.assertTrue(ss.MADE_HAIR_IN_GAME, "seen on the Legacy copy, 25 Dec 2026")
+            with self.subTest("on"):
                 self.assertEqual([ss._made_hair(planner, spec, st) for st in (3, 2, 1, 4)], [("m:adult", spec), ("m:teen", spec), (None, spec), (None, spec)])
                 self.assertEqual(ss._made_hair(planner, dict(spec, style="g:1"), 3), (None, dict(spec, style="g:1")), "the game's own: savedsim.pick_hair's")
                 blond = dict(spec, hair="blond", hairg="own")
@@ -522,7 +527,7 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
         seen = {}
         def db(planner):
             return {"parts": [part], "by_key": {part["key"]: part}} if seen["ready"] else {"parts": [], "by_key": {}}
-        with mock.patch.object(ss, "MADE_HAIR_IN_GAME", True), mock.patch.object(ss, "photo_hair_db", db), \
+        with mock.patch.object(ss, "photo_hair_db", db), mock.patch.object(ss, "_new_colour", lambda made, s: True), \
                 mock.patch.object(ss, "_style_made_from", lambda made, s: s):
             got, _ = self.put(more=style, seen=seen, hair=part["key"])
         self.assertEqual((seen["kw"]["hair_part"], seen["spec"]["hair"]), (part["key"], "blond"))

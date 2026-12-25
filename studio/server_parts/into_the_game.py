@@ -384,8 +384,8 @@ def _saved_sim_world(install, downloads):
     return world
 
 
-BOTTOM_IN_GAME = False   # (O2: a photo Sim's chosen bottom written with their top. The saved Sim's layout is the same as with
-#                           the one the tracker picks; on only after a look in Create-a-Sim on the Legacy copy)
+BOTTOM_IN_GAME = True   # (O2: a photo Sim's chosen bottom written with their top. The saved Sim's layout is the same as with
+#                          the one the tracker picks. Seen in the Legacy copy, 25 Dec 2026; on by the owner's yes)
 
 
 def photo_sims_in_game(h, sc, hood_key):
@@ -403,7 +403,7 @@ def photo_sims_in_game(h, sc, hood_key):
             "needs": len(r.get("needs_downloads") or [])}
            for r in m["made"] if r.get("place") == "savedsims" and not r.get("undone")
            and (r["state"] != "pending" or os.path.isfile(os.path.join(made.saved_sims, r["file"])))]
-    return {"sims": out, "extra": EXTRA_SHAPE_IN_GAME, "bottom": BOTTOM_IN_GAME, "hair": MADE_HAIR_IN_GAME}   # (Phase 4b, 2b: whether an extra face shape goes in, for the page's warning)
+    return {"sims": out, "extra": EXTRA_SHAPE_IN_GAME}   # (Phase 4b, 2b: whether an extra face shape goes in, for the page's warning)
 
 
 MADE_TONE_IN_GAME = True   # (17 Dec 2026: a photo Sim wearing a skin tone made in Studio goes in wearing it, not
@@ -430,9 +430,15 @@ def _made_tone(planner, spec, downloads=None):
     return guid
 
 
-MADE_HAIR_IN_GAME = False   # (657, 661: a photo Sim in a hairstyle or hair colour made in Studio, or one from Downloads that only photo
-# Sims' list knows, goes in wearing it. Off until a sitting on the Legacy copy: worn in the Sim Bin, moved in, saved and loaded, aged to elder,
-# a baby. Until then they wear one of the game's, and are said to)
+MADE_HAIR_IN_GAME = True   # (657, 661: a photo Sim in a hair colour made in Studio goes in wearing it. Seen on the Legacy copy, 25 Dec 2026: the
+# Sim Bin, moved in, saved and loaded, as a teen; on by the owner's yes. A made shape of hair hasn't been seen there on one: see _new_colour)
+
+
+def _new_colour(made, style):
+    """Whether a hairstyle made in Studio is only a new colour of one of the game's, by the records kept: a made shape of hair on a photo Sim
+    hasn't been looked at in the game, so they go in wearing the style it was made from, and are said to."""
+    came = _made_chain(made, style)
+    return len(came) > 1 and all(kind == "hair" for _, kind in came[1:]) and not re.match(r"(?i)1c050000:", came[-1][0])
 
 
 def _made_hair(planner, spec, stage):
@@ -453,10 +459,16 @@ def _made_hair(planner, spec, stage):
 
 
 def _style_made_from(made, style):
-    """(901) The key of the hairstyle that one made in Studio (a new colour, shape or cut) was made from, by the record kept with it (a colour of
-    a colour: the first of them), or `style` itself where it wasn't made here or its record has gone."""
+    """(901) The key of the hairstyle that one made in Studio (a new colour, shape or cut) was made from (a colour of a colour: the first of
+    them), or `style` itself where it wasn't made here or its record has gone."""
+    return _made_chain(made, style)[-1][0]
+
+
+def _made_chain(made, style):
+    """[(style, ""), (what it was made from, how: "hair" a new colour, "hairstyles" or "shape")...], by the records kept with made items."""
     from studio import cc_check, dbpf_write, sharing
     home, at = os.path.dirname(made.home), style or ""
+    out = [(at, "")]
     for _ in range(5):
         if not re.fullmatch(r"(?i)1c050000:[0-9a-f]{8}", at):
             break
@@ -465,11 +477,13 @@ def _style_made_from(made, style):
             rec = next((r for r in made.manifest()["made"] if any(list(x[:3]) == want for x in r.get("resources") or ())), None)
         except dbpf_write.Refused:
             break
-        note = rec and (sharing.recipe_of(home, rec.get("sha256")) or _shape_note(home, rec.get("sha256")))
+        shape = rec and _shape_note(home, rec.get("sha256"))
+        note = shape or rec and sharing.recipe_of(home, rec.get("sha256"))
         if not note or note["kind"] not in ("hair", "hairstyles"):
             break
         at = note["key"]
-    return at
+        out.append((at, "shape" if shape else note["kind"]))
+    return out
 
 
 def _wears_style(planner, style, worn):
@@ -542,7 +556,7 @@ def photo_sim_into_game(h, sc, body):
     asked, stage = spec, savedsim.AGES[age if age in savedsim.AGES else spec.get("age") if spec.get("age") in savedsim.AGES else "Adult"][1]
     if cc_check.CUSTOM_LOOKS and spec.get("fmt") == PHOTO_FORMAT or any(re.match(r"(?i)1c050000:", spec.get(k) or "") for k in ("style", "outfit", "bottom")):
         planner.install.ready(made.downloads)   # (something made a moment ago is in the index: as _made_tone; 933: made hair and clothes too)
-    part, spec = _made_hair(planner, spec, stage)   # (934: their hair colour is the made hair's own, before their brows and beard are named)
+    part, spec = _made_hair(planner, spec, stage) if _new_colour(made, spec.get("style")) else (None, spec)   # (934: their hair colour is the made hair's own, before their brows and beard are named)
     if part:
         asked = {k: v for k, v in asked.items() if k != "hairg"}   # (the made hair is worn in its place, so it isn't said to be left out)
     spec, custom = _custom_looks(planner, spec, stage)

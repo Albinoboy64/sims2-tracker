@@ -1090,7 +1090,7 @@
     let got = {};
     try { got = await api(`/api/studio/photosim/ingame?hood=${encodeURIComponent(S.scene.hood || "")}`); }
     catch (er) { got = {error: couldnt("check what's in the game", er)}; }
-    ph.game = {...(ph.game || {}), recs: (got.sims || []).filter(r => r.tag === ph.id), err: got.error || "", extra: !!got.extra, bottom: !!got.bottom, hair: !!got.hair};
+    ph.game = {...(ph.game || {}), recs: (got.sims || []).filter(r => r.tag === ph.id), err: got.error || "", extra: !!got.extra};
   }
   // what Save sends
   const photoSent = ph => {
@@ -1134,8 +1134,8 @@
       + (photoUnsaved(ph) ? `<p class="hint sc-err">You've changed them since the last Save: press Save first, or the game gets them as they were.</p>` : "")
       // (Phase 4b, 2b, research R1: a face template picked in Create-a-Sim blends the extra shape away; sliders keep it)
       + (g.extra && ph.spec?.xs ? `<p class="hint">Their face has shape beyond the game's sliders. In Create-a-Sim, moving a slider keeps it, but picking a face template blends it away.</p>` : "")
-      + (!g.bottom && ph.spec?.outfit && ph.spec.bottom ? `<p class="hint">In the game their top comes with a bottom picked to go with it, not the one you chose here.</p>` : "")   // (O2, BOTTOM_IN_GAME)
-      + (!g.hair && madeHair(ph.spec?.style) ? `<p class="hint">In the game they get one of the game's own hairstyles for now: the one yours was made from, where the tracker knows it. Yours is in Create-a-Sim's hair list to pick.</p>` : "")   // (657, 661: MADE_HAIR_IN_GAME)
+      + (madeHair(ph.spec?.style) ? `<p class="hint">${age === "Elder" ? "As an elder they go in with the game's own hairstyle that yours was made from."
+        : "A new hair colour goes in with them. A new shape of hair doesn't yet: they get the style it was made from. Any children they have get one of the game's own hair colours."}</p>` : "")   // (657, 661: MADE_HAIR_IN_GAME)
       + (ph.accOn && Object.keys(ph.spec?.acc || {}).length ? `<p class="hint">Their glasses and jewellery don't go into the game with them.</p>` : "")   // (668)
       + (g.err ? `<p class="hint sc-err" role="alert">${esc(g.err)}</p>` : "")
       + (g.recs?.length ? `<p class="hint">In the game as ${g.recs.map(r => `“${esc(r.file.replace(/\.package$/i, ""))}”${r.state === "saved" ? "" : " (not saved properly: Undo takes it out)"}`).join(", ")}.`
