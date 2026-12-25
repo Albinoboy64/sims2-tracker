@@ -4063,7 +4063,7 @@ class StudioRoutes(TempCase):
         made = {"raw": raw, "file": "Sims 2 Tracker Dolma", "age": "Teen", "held": 2, "kept_clothes": False, "hair": None}
         with mock.patch.object(server.Handler, "_get_planner", lambda h: planner), \
                 mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, "install", dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "g"), lambda: running[0]))), \
-                mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: object()), \
+                mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: mock.Mock()), \
                 mock.patch.object(studio, "_game_running", lambda: running[0]), \
                 mock.patch.object(savedsim, "make", lambda planner, install, spec, names, age: dict(made, age=age or "Adult")), \
                 mock.patch.object(cc_check, "check_saved_sim", ok), mock.patch.object(cc_check, "check_saved_sim_file", ok):
@@ -4083,6 +4083,36 @@ class StudioRoutes(TempCase):
             self.assertEqual(sorted(os.listdir(os.path.join(game, "SavedSims"))), ["Sims 2 Tracker Dolma 2.package"])
             self.assertIn("no record", self.req("POST", "/api/studio/photosim/ingame/undo", {"hood": "x", "file": "Sims 2 Tracker Dolma.package"})[1]["error"])
             self.assertEqual(len(self.req("GET", "/api/studio/photosim/ingame?hood=x")[1]["sims"]), 1)
+
+    def test_photo_sims_glasses_go_in_with_them(self):
+        """(656) What they wear at that age is handed to the maker, what it made to the checker, and what isn't made for the age is said."""
+        from studio import cc_check, dbpf_write, savedsim
+        import pkgwrite
+        looks = studio.photo_accessories()["looks"]
+        ear = next(k for k, v in looks["earrings"].items() if v["at"].get("2f") and not v["at"].get("1f"))
+        sim = {"name": "Pema", "sex": "f", "fit": {"uumodnosesmallbig": 0.4}, "tone": 3, "eye": "dkbrown", "brow": "combed", "hair": "black", "v": 2,
+               "acc": {"glasses": "eyeglassesthinrims", "earrings": ear}}
+        sid = self.req("POST", "/api/studio/photosim", {"sim": sim})[1]["id"]
+        game, asked, world, works = os.path.join(self.data, "glasses game"), [], mock.Mock(), [True]
+        os.makedirs(os.path.join(game, "Downloads"))
+
+        def make(planner, install, spec, names, age, acc=None):
+            asked.append([m for m, _ in acc[0]])
+            return {"raw": pkgwrite.package_bytes([(0x12345678, 1, 1, 0, b"made")]), "file": "Sims 2 Tracker Pema", "age": age, "held": 0, "kept_clothes": False,
+                    "hair": None, "worn": [{"key": "it"}] if works[0] else []}
+        with mock.patch.object(server.Handler, "_get_planner", lambda h: mock.Mock(status=lambda: "ready", game_faces=lambda: object())), \
+                mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, "install", dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "gg"), lambda: False))), \
+                mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: world), \
+                mock.patch.object(studio, "_game_running", lambda: False), mock.patch.object(savedsim, "make", make), \
+                mock.patch.object(cc_check, "check_saved_sim", lambda *a: cc_check.Report()), mock.patch.object(cc_check, "check_saved_sim_file", lambda *a: cc_check.Report()):
+            off = lambda age: self.req("POST", "/api/studio/photosim/ingame", {"id": sid, "hood": "x", "age": age})[1].get("off")
+            self.assertIsNone(off("Teen"))
+            world.add_worn.assert_called_once_with([{"key": "it"}])
+            self.assertEqual(off("Child"), ["acc_jewel"])
+            works[0] = False
+            self.assertEqual(off("Teen"), ["acc"], "none could be made")
+            world.add_worn.assert_called_with([])
+        self.assertEqual(asked, [["glasses", "earrings"], ["glasses"], ["glasses", "earrings"]])
 
     def test_a_song_into_the_game_and_undo(self):
         """(0.76) A song sent in pieces, put in a station the game made, listed, refused while the game is open, and
@@ -4666,7 +4696,7 @@ class StudioRoutes(TempCase):
         with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, install, made)), \
                 mock.patch.object(studio, "_game_running", lambda: False), \
                 mock.patch.object(server.Handler, "_get_planner", lambda h: planner), \
-                mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: object()), \
+                mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: mock.Mock()), \
                 mock.patch.object(savedsim, "make", make), \
                 mock.patch.object(cc_check, "check_saved_sim", ok), mock.patch.object(cc_check, "check_saved_sim_file", ok):
             with mock.patch.object(studio, "LOTS_IN_GAME", False):   # (as it was before Sitting 1)

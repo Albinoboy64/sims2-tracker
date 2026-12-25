@@ -885,7 +885,7 @@ class WornTests(unittest.TestCase):
         self.assertEqual(worn.chosen(acc, table, 3, 1, ("glasses",)), ([("glasses", ["a"])], ["earrings"]))
         self.assertEqual(worn.chosen(acc, table, 1, 1, ("glasses", "earrings")), ([("earrings", ["l"])], ["glasses"]), "none made for a child")
         self.assertEqual(worn.chosen(None, table, 3, 1, ("glasses",)), ([], []))
-        self.assertEqual(studio_server.ACC_IN_GAME, (), "none go in until they've been seen in the Legacy copy")
+        self.assertEqual(sorted(studio_server.ACC_IN_GAME), sorted(studio_server.photo_accessories()["looks"]), "every menu's, seen in the Legacy copy")
 
 
 @unittest.skipUnless(HAVE, "needs the Studio and the Legacy copy's install")

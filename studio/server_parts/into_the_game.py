@@ -460,10 +460,10 @@ MADE_HAIR_IN_GAME = True   # (657, 661: a photo Sim in a hair colour made in Stu
 # Sim Bin, moved in, saved and loaded, as a teen; on by the owner's yes. A made shape of hair hasn't been seen there on one: see _new_colour)
 
 
-# (656) Which of a photo Sim's glasses and jewellery go in with them: ("glasses", "earrings", "nose") from the photo window's
-# menus. Written as the game's own premade Sims' are (studio/worn.py), but none let in until each has been seen in the
-# Legacy copy: in Create-a-Sim, moved in, saved and opened again, and at another age.
-ACC_IN_GAME = ()
+# (656) Which of a photo Sim's glasses and jewellery go in with them, by the photo window's menus. Written as the game's own
+# premade Sims' are (studio/worn.py). Seen on the Legacy copy, 25 Dec 2026: the Sim Bin, Create-a-Sim, moved in, saved and
+# opened again, and older; on by the owner's yes. () leaves them all off.
+ACC_IN_GAME = ("glasses", "earrings", "nose")
 
 
 def _new_colour(made, style):

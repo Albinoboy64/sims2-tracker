@@ -616,7 +616,7 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
         with mock.patch.object(ss, "DETAILS_IN_GAME", True), mock.patch.object(ss, "AGE_LINES_IN_GAME", False), \
                 mock.patch.object(ss, "_ingame_place", lambda h, sc, hood: ("game", "install", Made())), \
                 mock.patch.object(ss, "_game_running", lambda: False), mock.patch.object(ss, "_details_into_game", details), \
-                mock.patch.object(ss, "_saved_sim_world", lambda install, dl: None), \
+                mock.patch.object(ss, "_saved_sim_world", lambda *a: mock.Mock()), \
                 mock.patch.object(ss, "_photo_names", lambda sp, stage, planner=None: ["skin", "eyes", "brows"]), \
                 mock.patch.object(ss, "photo_makeup", lambda: {}), mock.patch.object(savedsim, "make", make):
             got = ss.photo_sim_into_game(H(), SC(), {"id": self.SPEC["id"], "hood": "x"})

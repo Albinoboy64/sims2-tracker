@@ -17,11 +17,12 @@ Create parts) fill the window.
 
 ## What's new
 
-- **A photo Sim's glasses and jewellery can go into the game with them** (656; 25 Dec 2026, built and switched off: `ACC_IN_GAME`). `worn.py` adds six records
+- **A photo Sim's glasses and jewellery can go into the game with them** (656; 25 Dec 2026, for the release after 8.72; `ACC_IN_GAME`). `worn.py` adds six records
   a piece to the saved Sim, as the game's own premade Sims have them: rebuilt from the game's item, 32 premades' pieces match (the order of a mesh node's
   notes aside). The points are moved by the rule Studio draws them with, which is exact against Sims the current game fitted (0.000 mm) and about 2 mm off the
   2004 ones. `cc_check` lets through only an item just read from the game, unchanged but for its name and its points. All 522 of the menus' items, at every
-  age they come in, pass. With it off, a saved Sim is the same byte for byte as 8.72's.
+  age they come in, pass. A Sim with none is the same byte for byte as 8.72's. Seen on the Legacy copy (docs/PARKED.md). Jewellery is listed for the everyday
+  outfit only, so it isn't worn with the others.
 - **Pictures of tops, bottoms and full outfits** (819; 25 Dec 2026, for the release after 8.71), in Try on… and the photo window's clothes list
   (`wardrobePanel`). The game keeps none, so `server_parts/clothes_pics.py` draws each from its own mesh and texture on a plain grey figure
   (`/api/studio/wardrobe/pic.json`, about 0.1 s each, kept in memory), as rows scroll into view, four at a time. Bare arms below a top are left out so it

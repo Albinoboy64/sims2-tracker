@@ -1139,7 +1139,7 @@
       + (madeHair(ph.spec?.style) && g.hair ? `<p class="hint">${g.hairAges && !g.hairAges.includes(age) ? `Their hairstyle isn't made for ${/^[AE]/.test(age) ? "an" : "a"} ${ageWord}, so they go in with another.` : g.hair === "shape" ? "A new shape of hair doesn't go into the game yet: they get the style it was made from."
         : age === "Elder" ? "As an elder they go in with the game's own hairstyle that yours was made from, in grey."
         : "Their new hair colour goes in with them. Any children they have get one of the game's own hair colours."}</p>` : "")   // (657, 661: MADE_HAIR_IN_GAME)
-      + (ph.accOn && Object.keys(ph.spec?.acc || {}).length ? `<p class="hint">Their glasses and jewellery don't go into the game with them.</p>` : "")   // (668)
+      + (ph.accOn && (ph.spec?.acc?.earrings || ph.spec?.acc?.nose) ? `<p class="hint">In the game they wear their jewellery with everyday clothes only.</p>` : "")   // (668, 656)
       + (g.err ? `<p class="hint sc-err" role="alert">${esc(g.err)}</p>` : "")
       + (g.recs?.length ? `<p class="hint">In the game as ${g.recs.map(r => `“${esc(r.file.replace(/\.package$/i, ""))}”${r.state === "saved" ? "" : " (not saved properly: Undo takes it out)"}`).join(", ")}.`
         + ` To take them out again, use Tracker's changes in the tracker.</p>` : "")

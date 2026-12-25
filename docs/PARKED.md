@@ -11,6 +11,8 @@ Last checked: 23 December 2026, after 8.50.
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 8.71 to 8.72 (25 Dec 2026).
 
+- "Photo Sims: their glasses, earrings and nose jewellery now go into the game with them. Put them in again to add theirs."
+
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
 A chosen bottom, a made hair colour and accents in made items' names are on since the release after 8.66 (owner, 25 Dec; tested on the Legacy
@@ -21,8 +23,7 @@ copy, below). Still to do:
   photo Sims' list knows.
 - **Grey hair for elders** (935): the colour made has no grey version, so an elder gets another of the game's styles, and keeps it.
 - **Pictures of hairstyles** in the same lists: tops, bottoms and full outfits have them (819), hair doesn't yet.
-- **Their glasses and jewellery** (656): built, tested on the Legacy copy (below), and off until the owner says (`ACC_IN_GAME` in
-  `studio/server_parts/into_the_game.py`, a list of the photo window's menus).
+- **Their jewellery with other outfits** (656): it goes in with their everyday outfit only. Glasses and jewellery are on since the release after 8.72.
 - Not built from the bottoms report: matching the bottom to the photo by itself (O3), Faces and Babies (O4), other kinds of wear (O5).
 - **Letters not tried in the game's text:** £ (goes in as GBP), ð and þ, capital Ï and Ŕ, Ÿ and ÿ, Romanian and Greek ones, and accents in a skin tone's
   name, which stays plain. Ukrainian і, ї, є and ґ go in as the nearest letters that show (950). `GAME_LETTERS` in `studio/plaintext.py` is what's let through, and `cc_check.shown_text` refuses the rest.

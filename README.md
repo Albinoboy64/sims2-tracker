@@ -1220,8 +1220,9 @@ Closing with something unsaved offers **Save and close**. Hair made with **Hair 
 colour made with **Eyes in the photo's colour**, is worn by their Sim as soon as
 it's made (eye colours are genes, so their children can inherit it). A hair colour you made goes into the game with them. It
 isn't a gene, so children they have get one of the game's own hair colours, and an elder gets one of the game's own
-styles. A new shape of hair stays here for now: in the game they wear the style it was made from. Glasses and jewellery, and
-blush under face details, are left off there too, and the window says so. Brows are
+styles. A new shape of hair stays here for now: in the game they wear the style it was made from. Their glasses and
+jewellery go in with them, the jewellery with everyday clothes only. Some glasses don't go with every outfit, as in the
+game. Anything not made for their age is left off, as is blush under face details, and the window says so. Brows are
 chosen by their shape in the photo, and **Brows in the photo's colour** makes
 their brows in the photo's own brow colour. Under **Extras**, a mole, freckles, a
 scar or a birthmark can be added by choosing it and clicking it in the photo (or with
