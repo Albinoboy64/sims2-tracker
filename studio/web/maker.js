@@ -227,7 +227,7 @@
     if (!M.kind) { body.innerHTML = home(); cardPics(); }
     else if (M.kind === "tables") { body.innerHTML = tablesForm(); tablesWire(); tablesDraw(); }
     else if (M.kind === "decor") { body.innerHTML = decorForm(); decorWire(); decorDraw(); }
-    else if (M.kind === "shapes") window.StudioShapes.draw(body, {M, $m, api, esc, say, errP, progHtml, why, draw, askPut, seeAnswer});
+    else if (M.kind === "shapes") window.StudioShapes.draw(body, {M, $m, api, esc, say, errP, progHtml, why, draw, askPut, seeAnswer, plainLine});
     else if (!editing) { body.innerHTML = picker(); cardPics(); }
     else editor(body);
     paintPhoto();
@@ -618,6 +618,11 @@
     return wrap ? wrap("A mod in your Downloads changes this item", `So the game may not show your colour: ${names}.`)
       : `<p class="sc-err mk-replaced">A mod in your Downloads changes this item, so the game may not show your colour: ${names}.</p>`;
   }
+  // (904) what was typed, where the game's files can't hold it as it is: other alphabets go, accents become plain letters
+  const plainLine = got => {
+    const bits = [got.named ? `it's named “${got.named}”` : "", got.described ? `its description is “${got.described}”` : got.described === "" ? "its description is empty" : ""].filter(Boolean);
+    return bits.length ? ` The game's files only take plain letters and marks, so ${bits.join(" and ")}.` : "";
+  };
   function checksTab() {
     const c = M.check;
     if (!c) return say("Check only makes the file and checks it as Put in the game would, without saving it.") + `<button type="button" class="btn small" id="mkCheck2"${M.busy ? " disabled" : ""}>Check it now</button>`;
@@ -628,7 +633,7 @@
         ? ok("Passes every check", "The same checks run again on the saved file.") + ok("A new item, never replacing the game's", "Nothing in the game or Downloads has the same ID.")
           + ok("Every link found", c.needs ? `${c.needs === 1 ? "One item" : c.needs + " items"} from Downloads must stay there.` : "All of them in the game itself.")
         : c.problems.map(p => wn(esc(p))).join(""))
-      + replacedLine(c.replaced_by, wn)
+      + replacedLine(c.replaced_by, wn) + (plainLine(c) ? wn("Its words change in the game", esc(plainLine(c).trim())) : "")
       + ok(`${kb(c.size)} in all`, Object.entries(c.kinds).map(([k, n]) => partWords(k) ? `${n} ${partWords(k)[n === 1 ? 0 : 1]}` : "").filter(Boolean).join(", ")) + `</ul>`;
   }
 
@@ -1107,7 +1112,7 @@
       M.dirty = false; M.made = null; draftDone();
       if (got.tone) M.tone = got.tone;
       if (M.onMade && M.item?.key === M.onMadeKey) { try { M.onMade(got); } catch (e) { console.warn("made:", e); } }   // (13 Dec 2026: the photo Sim it was started for wears it; Phase 4b: by the item's key, as the start colour is let go once used)
-      M.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, ${where().replace(/^In /, "in ")}${got.needs ? ` It uses ${got.needs === 1 ? "an item" : got.needs + " items"} from Downloads, which must stay there.` : ""} Undo is in Tracker's changes.`)
+      M.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, ${where().replace(/^In /, "in ")}${got.needs ? ` It uses ${got.needs === 1 ? "an item" : got.needs + " items"} from Downloads, which must stay there.` : ""}${plainLine(got)} Undo is in Tracker's changes.`)
         + replacedLine(got.replaced_by) + (LOOKS.has(M.kind) && !M.onMade ? `<p><button type="button" class="btn small" id="mkOnPhoto" title="Open a photo Sim's window, where it's listed">Use on a photo Sim…</button></p>` : "");
     }
     if (M.open) draw();
@@ -1235,7 +1240,7 @@
       + `<p><button type="button" class="btn small subtle" id="mkTbCheck" title="Makes it and checks it as the game would read it"${T.busy ? " disabled" : ""}>Check only</button> `
       + `<button type="button" class="btn small primary" id="mkTbPut" title="Saves it into Downloads; the game must be closed"${T.busy || !tested ? " disabled" : ""}>Put in the game…</button></p>`
       + (tested ? "" : say("These are made and checked here, but can't go in the game until they've passed a test in the game itself."))
-      + (T.msg || "") + (c ? (c.ok ? say(`Checked: ${c.resources} parts, ${Math.round(c.size / 1024)} KB.`) : c.problems.map(errP).join("")) : "")
+      + (T.msg || "") + (c ? (c.ok ? say(`Checked: ${c.resources} parts, ${Math.round(c.size / 1024)} KB.${plainLine(c)}`) : c.problems.map(errP).join("")) : "")
       + `<details class="mk-tb-photo"${P ? " open" : ""}><summary>From a photo</summary>`
       + `<p class="hint">Your photo stays on this PC. Mark something you know the length of, then its width and depth. Drag over a part of it to use as a finish.</p>`
       + `<p><label class="btn small mk-file">${P ? "Another photo…" : "Open a photo…"}<input type="file" id="mkTbFile" accept="image/png,image/jpeg,image/webp" hidden></label></p>`
@@ -1424,7 +1429,7 @@
     if (!M.open || M.kind !== "tables") return;
     T.busy = false; T.msg = got.error ? errP(got.error) : "";
     if (!got.error && what === "check") T.check = got;
-    if (!got.error && what === "put") { M.made = null; M.dirty = false; await draftDone(); T.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Buy mode with the game's own. Undo is in Tracker's changes.`); }
+    if (!got.error && what === "put") { M.made = null; M.dirty = false; await draftDone(); T.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Buy mode with the game's own.${plainLine(got)} Undo is in Tracker's changes.`); }
     draw(); seeAnswer("#mkTbPut");
   }
   // (plan 269: what a form's Check or Put said, brought into view if it's below the fold)
@@ -1515,7 +1520,7 @@
       + `<button type="button" class="btn small subtle" id="mkDcCheck" title="Makes it and checks it as the game would read it"${D.busy || !D.shape ? " disabled" : ""}>Check only</button> `
       + `<button type="button" class="btn small primary" id="mkDcPut" title="Saves it into Downloads; the game must be closed"${D.busy || !D.shape || !I.tested ? " disabled" : ""}>Put in the game…</button></p>`
       + (I.tested ? "" : say("Made decor is made and checked here, but can't go in the game until it's passed a test in the game itself."))
-      + (D.msg || "") + (c ? (c.ok ? say(`Checked: ${c.resources} parts, ${Math.round(c.size / 1024)} KB, ${c.height} cm tall.`) : c.problems.map(errP).join("")) : "")
+      + (D.msg || "") + (c ? (c.ok ? say(`Checked: ${c.resources} parts, ${Math.round(c.size / 1024)} KB, ${c.height} cm tall.${plainLine(c)}`) : c.problems.map(errP).join("")) : "")
       + `</div><div class="mk-tb-view"><canvas id="mkDcView" width="320" height="320" aria-label="The shape as the game will have it; drag to turn it"></canvas>`
       + `<p class="hint" id="mkDcSay"></p></div></div>`;
   }
@@ -1679,7 +1684,7 @@
     if (!M.open || M.kind !== "decor") return;
     D.busy = false; D.msg = got.error ? errP(got.error) : "";
     if (!got.error && what === "check") D.check = got;
-    if (!got.error && what === "put") { M.made = null; M.dirty = false; await draftDone(); D.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Buy mode with the game's sculptures. Undo is in Tracker's changes.`); }
+    if (!got.error && what === "put") { M.made = null; M.dirty = false; await draftDone(); D.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Buy mode with the game's sculptures.${plainLine(got)} Undo is in Tracker's changes.`); }
     draw(); seeAnswer("#mkDcPut");
   }
   async function decorPhoto(file) {

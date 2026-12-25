@@ -9,7 +9,13 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.65 to 8.65 (25 Dec 2026).
+Everything before these went out in 8.65 (25 Dec 2026).
+
+- A photo Sim wearing "Hair in the photo's colour" goes into the game in the hairstyle it was made from, in the nearest of the game's colours. In 8.65 they got a different hairstyle.
+- Make for the game says so when a name or description loses letters the game's files can't hold.
+- Copying a dance: the note about floating names a fix that isn't on yet, and a feet tick you turned off in 8.64 stays off.
+- Scene now says which has gone, the top or the bottom, when clothes you chose for a Sim are missing.
+- Sharing a photo Sim lists the hair and clothes you made for them, so your friend knows what's missing.
 
 ## A photo Sim's chosen bottom in the game (O2, 24 Dec 2026)
 
@@ -21,7 +27,7 @@ a picked one. Not built from the same report: matching the bottom to the photo b
 
 Built and tested, but switched off (`MADE_HAIR_IN_GAME` in `studio/server_parts/into_the_game.py`) until a sitting on the Legacy copy: a photo
 Sim in a hairstyle made in Make for the game, put in the Sim Bin and picked, moved in, saved and loaded, aged to elder (grey) and a baby.
-Meanwhile they wear one of the game's, and the window says so. Their glasses and jewellery (668) need finding out how a game Sim's are kept first.
+Meanwhile they wear the hairstyle it was made from (`_style_made_from`, by the record kept with each made item; 901), and the window says so. Their glasses and jewellery (668) need finding out how a game Sim's are kept first.
 
 ## Accents in the game's text (24 Dec 2026)
 

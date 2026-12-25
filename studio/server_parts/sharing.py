@@ -112,7 +112,8 @@ def share_file(h, sc, token):
 
 
 def _custom_check(h, sc, hood):
-    """have(guid) -> bool for custom skins, colours and make-up on this PC, or None while the game's 3D files aren't read."""
+    """have(guid) -> bool for custom skins, colours and make-up on this PC (and hair and clothes, by key), or None while the
+    game's 3D files aren't read."""
     try:
         planner = h._get_planner()
         if not h._planner_ready(planner):
@@ -125,7 +126,8 @@ def _custom_check(h, sc, hood):
                 for x in group:
                     if isinstance(x, dict) and x.get("id"):
                         seen.add(str(x["id"]).lower())
-        return lambda g: str(g).lower() in seen
+        parts = [planner.install.idx.get(k) or {} for k in ("gzps", "outfits")]
+        return lambda g: str(g).lower() in seen or any(str(g).lower() in p for p in parts)
     except Exception:  # noqa: BLE001 - a check that can't be made just says nothing is missing
         return None
 

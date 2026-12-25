@@ -50,7 +50,7 @@
       + `<p><button type="button" class="btn small subtle" id="shCheck" title="Makes it and checks it as the game would read it"${off}>Check only</button> `
       + `<button type="button" class="btn small primary" id="shPut" title="Saves it into Downloads; the game must be closed"${Z.busy || !p.tested ? " disabled" : ""}>Put in the game…</button></p>`
       + (p.tested ? "" : K.say("New shapes are made and checked here, but can't go in the game until they've passed a test in the game itself."))
-      + (Z.msg || "") + (c ? (c.ok ? K.say(`Checked: ${c.resources} parts, ${Math.max(1, Math.round(c.size / 1024))} KB, in ${c.colours === 1 ? "one colour" : `${c.colours} colours`}.`) : c.problems.map(K.errP).join("")) : "")
+      + (Z.msg || "") + (c ? (c.ok ? K.say(`Checked: ${c.resources} parts, ${Math.max(1, Math.round(c.size / 1024))} KB, in ${c.colours === 1 ? "one colour" : `${c.colours} colours`}.${K.plainLine(c)}`) : c.problems.map(K.errP).join("")) : "")
       + `<details class="mk-tb-photo"${Z.obj ? " open" : ""}><summary>Change the shape in Blender</summary><p class="hint">Save its shape, import the OBJ file in Blender, move its points, then export it as OBJ and open it here. Don't add, remove or join points: this one has ${p.points}.</p>`
       + `<p><button type="button" class="btn small" id="shSave">Save its shape…</button> <label class="btn small mk-file">Open a changed shape…<input type="file" id="shObj" accept=".obj" hidden></label></p></details>`
       + `</div><div class="mk-tb-view"><canvas id="shView" width="560" height="640" tabindex="0" aria-label="Its shape in 3D. Drag or use the arrow keys to turn it."></canvas>`
@@ -96,7 +96,7 @@
     K.M.putting = false; z.busy = false;
     z.msg = got.error ? K.errP(got.error) : "";
     if (!got.error && what === "check") z.check = got;
-    if (!got.error && what === "put") { K.M.made = null; K.M.dirty = false; z.msg = K.say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Create-a-Sim, marked with a star. Undo is in Tracker's changes.`); }
+    if (!got.error && what === "put") { K.M.made = null; K.M.dirty = false; z.msg = K.say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Create-a-Sim, marked with a star.${K.plainLine(got)} Undo is in Tracker's changes.`); }
     if (z === Z && here()) { K.draw(); K.seeAnswer("#shPut"); }
   }
   async function saveObj() {

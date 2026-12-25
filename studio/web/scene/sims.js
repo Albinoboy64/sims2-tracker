@@ -312,9 +312,10 @@
       }
       a.stage = got.face; a.start = start; a.sk = M.skeleton(a.start); a.start0 = M.skeleton(a.start); a.loaded = loadKey(r);
       a.read = readOf(hood, a.sim);   // (Part 9: see freshen)
-      if (got.lost_bottom && a.lostLow !== `${r.wear?.bottom}|${r.age || ""}`) {   // (809: said once; it's kept with the scene, so it's worn again if it comes back)
-        a.lostLow = `${r.wear?.bottom}|${r.age || ""}`;
-        S.err = `The bottom chosen for ${a.sim.first || r.name || "this Sim"} is gone, or isn't made for their age, so they're wearing something else. Press Try on… to choose another.`;
+      const lostNow = `${r.wear?.outfit}|${r.wear?.bottom}|${r.age || ""}`;
+      if (got.lost && a.lostNow !== lostNow) {   // (809, 912: said once; it's kept with the scene, so it's worn again if it comes back)
+        a.lostNow = lostNow;
+        S.err = `The ${got.lost === "top" ? "top" : "bottom"} chosen for ${a.sim.first || r.name || "this Sim"} is gone, or isn't made for their age, so they're wearing something else. Press Try on… to choose another.`;
       }
       if (isPet(a)) loadPetFaces();
       applyPending(a);

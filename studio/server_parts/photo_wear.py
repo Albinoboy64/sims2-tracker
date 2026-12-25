@@ -782,6 +782,13 @@ def outfit_looks(planner, age, sex, start=0, count=25, downloads=None, only=None
     return {"total": len(items), "items": out}
 
 
+def part_made_for(planner, key, part, age, sex):
+    """Whether the game or Downloads has this top (4) or bottom (16), made for this age and sex."""
+    import face3d
+    v = planner.install.idx.get("outfits", {}).get(key)
+    return bool(v and v[5] == part and (v[2] or 0) & (8 if age == 3 else face3d.AGE_BITS.get(age, 8)) and (not v[3] or v[3] & face3d.GENDER_BITS[sex]))
+
+
 def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=None, skin_guid="", hshape=None, shape=None, bottom=None):
     """The Sim in out (sim_face's or photo_face's) wearing this outfit or hairstyle instead (keys from wardrobe).
     tone, skin_guid: their skin, as sim_face had it (a custom skin's body under the clothes). hshape (0.67, D3): the
@@ -796,8 +803,7 @@ def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=N
     bit = face3d.AGE_BITS.get(age, 8)
     with planner.__dict__.setdefault("_work", threading.Lock()):
         def made_for(key, part):
-            v = planner.install.idx.get("outfits", {}).get(key)
-            return bool(v and v[5] == part and (v[2] or 0) & (8 if age == 3 else bit) and (not v[3] or v[3] & face3d.GENDER_BITS[sex]))
+            return part_made_for(planner, key, part, age, sex)
         if outfit and not any(outfit in studio_outfits(planner, age, sex, c) for c in face3d.OUTFIT_CATS) \
                 and not (bottom and made_for(outfit, 4)):   # (O1: the top they came in, which Create-a-Sim may not list, as Bella Goth's)
             raise Bad("it isn't made for their age and sex")

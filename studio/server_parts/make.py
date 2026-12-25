@@ -1159,6 +1159,14 @@ def _make_title(body, kind):
     return plaintext.name_words(body.get("name")) or {"tables": "Table", "shapes": "Shape", "pets": "Pet coat", "decor": "Decor", "walls": "Wall or floor", "furniture": "Furniture colour", "makeup": "Make-up", "eyes": "Eye colour", "accessories": "Accessory colour", "skins": "Skin tone", "hairstyles": "Hairstyle"}.get(kind, "Recolour")
 
 
+def _plain_words(body, title):
+    """(904) {"named", "described"}: a made item's name and description as they went in, each only where that isn't what was typed."""
+    from studio import plaintext
+    said = body.get("description")
+    plain = re.sub(r"\s+", " ", plaintext.plain_marks(said)).strip()[:200] if isinstance(said, str) else ""
+    return {**({"named": title} if plaintext.changed(body.get("name"), title) else {}), **({"described": plain} if plaintext.changed(said, plain) else {})}
+
+
 def make_check(h, sc, body):
     """The Check button: the file made and checked as Put in the game would check it, but not saved. {"ok", "problems",
     "size", "needs", "resources", "kinds"}."""
@@ -1194,7 +1202,7 @@ def make_check(h, sc, body):
     return {"ok": rep.ok, "problems": rep.problems[:5], "size": len(raw), "needs": len(rep.needs_downloads),
             "resources": len(res["resources"]), "kinds": kinds, "parts": res["parts"],
             "cost": gamegate.cost([facts])["bytes"], "cost_medium": gamegate.cost([facts], 1)["bytes"],
-            "replaced_by": _replaced_names(h, made, rep) if rkind == "recolour" else []}
+            "replaced_by": _replaced_names(h, made, rep) if rkind == "recolour" else [], **_plain_words(body, _make_title(body, kind))}
 
 
 def _known_names(h, downloads):
@@ -1328,13 +1336,13 @@ def make_into_game(h, sc, body, shared=None):
     except dbpf_write.Refused as e:
         return {"error": str(e)}
     if body.get("moving"):   # (8.47: its frames aren't kept, so it isn't one to share)
-        return {"file": rec["file"], "kind": rkind, "tone": None, "parts": res["parts"], "size": len(raw), "needs": len(rec.get("needs_downloads") or []), "family": "", "replaced_by": replaced}
+        return {"file": rec["file"], "kind": rkind, "tone": None, "parts": res["parts"], "size": len(raw), "needs": len(rec.get("needs_downloads") or []), "family": "", "replaced_by": replaced, **_plain_words(body, title)}
     from studio import sharing   # (phase 4.3: what it was made from, so it can be shared and made again)
     sharing.keep_recipe(os.path.dirname(made.home), rec["sha256"], {"kind": kind, "key": key, "recipe": body.get("recipe"), "name": title,
                                                                     "small": small, **({"starts": body["starts"]} if body.get("starts") else {}),
                                                                     **{k: body[k] for k in ("tsize", "cost", "description") if kind == "walls" and body.get(k) is not None}})
     return {"file": rec["file"], "kind": rkind, "tone": res.get("hairtone"), "parts": res["parts"], "size": len(raw),
             "needs": len(rec.get("needs_downloads") or []), "family": res.get("family", ""), "worn": res.get("worn", ""),   # (13 Dec 2026: a photo Sim can then wear it)
-            "replaced_by": replaced}
+            "replaced_by": replaced, **(_plain_words(body, title) if shared is None else {})}
 
 

@@ -1135,7 +1135,7 @@
       // (Phase 4b, 2b, research R1: a face template picked in Create-a-Sim blends the extra shape away; sliders keep it)
       + (g.extra && ph.spec?.xs ? `<p class="hint">Their face has shape beyond the game's sliders. In Create-a-Sim, moving a slider keeps it, but picking a face template blends it away.</p>` : "")
       + (!g.bottom && ph.spec?.outfit && ph.spec.bottom ? `<p class="hint">In the game their top comes with a bottom picked to go with it, not the one you chose here.</p>` : "")   // (O2, BOTTOM_IN_GAME)
-      + (!g.hair && madeHair(ph.spec?.style) ? `<p class="hint">In the game they get one of the game's own hairstyles for now, not the one you made. It's in Create-a-Sim's hair list to pick.</p>` : "")   // (657, 661: MADE_HAIR_IN_GAME)
+      + (!g.hair && madeHair(ph.spec?.style) ? `<p class="hint">In the game they get one of the game's own hairstyles for now: the one yours was made from, where the tracker knows it. Yours is in Create-a-Sim's hair list to pick.</p>` : "")   // (657, 661: MADE_HAIR_IN_GAME)
       + (ph.accOn && Object.keys(ph.spec?.acc || {}).length ? `<p class="hint">Their glasses and jewellery don't go into the game with them.</p>` : "")   // (668)
       + (g.err ? `<p class="hint sc-err" role="alert">${esc(g.err)}</p>` : "")
       + (g.recs?.length ? `<p class="hint">In the game as ${g.recs.map(r => `“${esc(r.file.replace(/\.package$/i, ""))}”${r.state === "saved" ? "" : " (not saved properly: Undo takes it out)"}`).join(", ")}.`
@@ -1151,7 +1151,7 @@
         ? `<p class="hint">Their eyes, brows, hairstyle or clothes can also go in the game in the photo's own colours, to pick in Create-a-Sim.</p><div class="sc-tools">`
           + (photoEyeSeen(ph) ? `<button type="button" class="btn small" id="scPhRecEye" title="A new eye colour from the photo, which they then wear">Eyes in the photo's colour…</button>` : "")
           + (ph.browRead?.rgb ? `<button type="button" class="btn small" id="scPhRecBrow" title="Their brows in the photo's brow colour, which they then wear">Brows in the photo's colour…</button>` : "")
-          + (ph.spec.style && ph.codes?.hair ? `<button type="button" class="btn small" id="scPhRecHair" title="Their hairstyle in the photo's hair colour">Hair in the photo's colour…</button>` : "")
+          + (ph.spec.style && ph.codes?.hair ? `<button type="button" class="btn small" id="scPhRecHair" title="A new hair colour, worn after you put it in the game">Hair in the photo's colour…</button>` : "")
           + (ph.spec.outfit && ph.src ? `<button type="button" class="btn small" id="scPhRecCloth" title="Their clothes in the photo's clothes colour">Clothes in the photo's colour…</button>` : "") + `</div>` : "")
       + `</div>`;
   }
@@ -1240,7 +1240,7 @@
       const notes = [got.held ? `${got.held} face ${got.held === 1 ? "value was" : "values were"} brought within the game's range.` : "",
         got.kept_clothes ? "Their own clothes aren't made for that age, so they wear the game's." : "",
         got.left?.length ? `Their ${got.left.length > 1 ? got.left.slice(0, -1).join(", ") + " and " + got.left.at(-1) : got.left[0]} couldn't go in, so they wear the game's nearest. It may be made for another age, hair colour or skin tone.` : "",
-        ...(got.off || []).map(k => ({style: "Their hairstyle couldn't go in, so they wear another. It may be one you made, or not made for that age.",
+        ...(got.off || []).map(k => ({made_style: "They wear the hairstyle yours was made from, in the nearest of the game's colours.", style: "Their hairstyle couldn't go in, so they wear another. It may be one you made, or not made for that age.",
           blush: "Their blush was left off, as their face details take its place in the game.", acc: "Their glasses and jewellery were left off."})[k] || ""),
         got.needs ? `They use ${got.needs} ${got.needs === 1 ? "item" : "items"} from Downloads, which the game needs to show them.` : ""].filter(Boolean);
       g.msg = `<p class="hint">Saved. Next, start the game and follow steps 3 to 5 above to find them in the Sim Bin.${notes.length ? " " + esc(notes.join(" ")) : ""}</p>`;

@@ -224,6 +224,18 @@ class SharingTests(unittest.TestCase):
             self.assertEqual(rows[0]["name"], "Dolma")
         self.assertIn("Dolma's kept photo", got["left_out"][0])
 
+    def test_a_photo_sims_made_hair_and_clothes_are_listed_as_needed(self):
+        """(917) A made hairstyle is worn by its own key, which nothing listed; one of the game's isn't anything a friend lacks."""
+        made, top = "1c050000:8000abcd", "1c050000:80001234"
+        pid = self.sc.save_photo_sim(dict(SIM, style=made, sname="Dolma's hair", outfit=top, bottom="2c17b74a:00000005"))["id"]
+        _, got = self.make("photo", [pid])
+        with share.open_shared(got["path"]) as s:
+            self.assertEqual(s.manifest["needs"], [{"what": "custom hairstyle", "name": made}, {"what": "custom outfit", "name": top}])
+            lacks = sharing.preview(s, lambda k: k == top)["missing"]
+            self.assertEqual(len(lacks), 1, lacks)
+            self.assertIn("custom hairstyle", lacks[0])
+            self.assertEqual(sharing.preview(s, lambda k: True)["missing"], [])
+
     def test_photo_with_its_photo_when_ticked(self):
         _, got = self.make("photo", [self.pid], include=["photo:" + self.pid])
         with share.open_shared(got["path"]) as s:

@@ -172,7 +172,7 @@ def shapes_check(h, sc, body):
     got, res, _title, _word = out
     raw = dbpf_write.package_bytes(res["resources"])
     rep = cc_check.check(raw, got["world"])
-    return {"ok": rep.ok, "problems": rep.problems[:5], "size": len(raw), "resources": len(res["resources"]), "colours": res["parts"]}
+    return {"ok": rep.ok, "problems": rep.problems[:5], "size": len(raw), "resources": len(res["resources"]), "colours": res["parts"], **_plain_words(body, _title)}
 
 
 def shapes_put(h, sc, body):
@@ -201,7 +201,7 @@ def shapes_put(h, sc, body):
     except dbpf_write.Refused as e:
         return {"error": str(e)}
     _shape_note(os.path.dirname(made.home), rec["sha256"], {"kind": got["kind"], "key": got["key"]})
-    return {"file": rec["file"], "kind": res["kind"], "size": len(raw), "colours": res["parts"]}
+    return {"file": rec["file"], "kind": res["kind"], "size": len(raw), "colours": res["parts"], **_plain_words(body, title)}
 
 
 def _shape_note(data, sha, note=None):

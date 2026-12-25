@@ -1939,8 +1939,11 @@ class SceneFiles(TempCase):
         top, low = k % 1, k % 2
         ask = {"wear": top, "wbottom": low}
         self.assertEqual(drawn({(top, low)}, **ask), (200, {"face": {"tex": ["t-afface-s2"], "body": (top, low)}}))
-        self.assertEqual(drawn({(top, None)}, **ask), (200, {"face": {"tex": ["t-afface-s2"], "body": (top, None)}, "lost_bottom": True}))
-        self.assertEqual(drawn({(None, None)}, **ask), (200, {"face": {"tex": ["t-afface-s2"], "body": "their own"}, "lost_bottom": True}))
+        self.assertEqual(drawn({(top, None)}, **ask), (200, {"face": {"tex": ["t-afface-s2"], "body": (top, None)}, "lost": "bottom"}))
+        planner.install.idx = {"outfits": {low: ["b", 0, 8, 1, 7, 16]}}
+        self.assertEqual(drawn({(None, None)}, **ask), (200, {"face": {"tex": ["t-afface-s2"], "body": "their own"}, "lost": "top"}), "(912) the top has gone, not the bottom")
+        planner.install.idx = {"outfits": {top: ["t", 0, 8, 1, 7, 4]}}
+        self.assertEqual(drawn({(None, None)}, **ask)[1]["lost"], "bottom", "the top's still here, but only worn with its bottom (O1)")
         self.assertIn("isn't made for", drawn({(None, None)}, wear=top)[1]["error"])
 
     def test_a_photo_sims_bottom_is_kept_and_a_newer_versions_extras_do_not_hide_them(self):

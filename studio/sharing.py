@@ -26,6 +26,7 @@ import safefile
 from studio import share
 
 ID = re.compile(r"[0-9a-f]{16}")
+MADE_PART = re.compile(r"(?i)1c050000:[0-9a-f]{8}")   # (the group everything made in Studio or Body Shop goes in)
 SOUND_EXT = ("wav", "mp3", "ogg", "m4a", "webm")
 SHARED_MADE = "shared_made.json"   # (in <data>/studio: made items from shares, waiting for the player's Put in the game)
 MAX_SHARED_MADE = 500
@@ -215,6 +216,9 @@ def _add_photo_sims(plan, sc, ids, said=True):
                 plan.needs.append({"what": {"skin": "custom skin", "eyeg": "custom eye colour", "hairg": "custom hair colour"}[k], "name": spec[k]})
         for k, g in (spec.get("cmk") or {}).items():
             plan.needs.append({"what": "custom " + k, "name": g})
+        for k in ("style", "outfit", "bottom"):   # (917: hair and clothes made in Studio, or in Body Shop, by their key)
+            if MADE_PART.fullmatch(spec.get(k) or ""):
+                plan.needs.append({"what": {"style": "custom hairstyle"}.get(k, "custom " + k), "name": spec[k].lower()})
     if out:
         old = json.loads(plan.entries["photosims.json"]) if "photosims.json" in plan.entries else []
         have = {x["id"] for x in old}
@@ -640,6 +644,10 @@ def preview(s, have_custom=None, sc=None):
         adds.append("The record of made items (kept for reference)")
     if have_custom is not None:
         for n in s.manifest["needs"]:
+            if MADE_PART.fullmatch(n["name"] or ""):   # (917)
+                if have_custom(n["name"]) is False:
+                    missing.append("A %s your friend has (ID %s): one of the game's is worn instead, unless they send you that too" % (n["what"] or "custom item", n["name"]))
+                continue
             got = have_custom(n["name"]) if re.fullmatch(r"[0-9a-fA-Fx]{8,40}|[0-9a-f-]{36}", n["name"] or "") else None
             if got is False:
                 missing.append("A %s your friend has (ID %s): the closest of yours is used" % (n["what"] or "custom item", n["name"]))

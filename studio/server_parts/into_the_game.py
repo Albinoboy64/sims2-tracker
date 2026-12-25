@@ -449,6 +449,26 @@ def _made_hair(planner, spec, stage):
     return fits[0]["key"] if fits else None
 
 
+def _style_made_from(made, style):
+    """(901) The key of the hairstyle that one made in Studio (a new colour, shape or cut) was made from, by the record kept with it (a colour of
+    a colour: the first of them), or `style` itself where it wasn't made here or its record has gone."""
+    from studio import cc_check, dbpf_write, sharing
+    home, at = os.path.dirname(made.home), style or ""
+    for _ in range(5):
+        if not re.fullmatch(r"(?i)1c050000:[0-9a-f]{8}", at):
+            break
+        want = [cc_check.T["GZPS"], 0x1C050000, int(at[9:], 16)]
+        try:
+            rec = next((r for r in made.manifest()["made"] if any(list(x[:3]) == want for x in r.get("resources") or ())), None)
+        except dbpf_write.Refused:
+            break
+        note = rec and (sharing.recipe_of(home, rec.get("sha256")) or _shape_note(home, rec.get("sha256")))
+        if not note or note["kind"] not in ("hair", "hairstyles"):
+            break
+        at = note["key"]
+    return at
+
+
 def _wears_style(planner, style, worn):
     """(661) Whether the hair part a photo Sim went in wearing is the hairstyle chosen for them, in any colour or age of it."""
     if not style or not worn or style == worn:
@@ -564,6 +584,9 @@ def photo_sim_into_game(h, sc, body):
             more = {**({"extra_families": extra} if names is not _photo_names else {}), **({"own_hair": spec["hairg"]} if spec.get("hairg") else {})}
             if part := _made_hair(planner, spec, stage) if MADE_HAIR_IN_GAME else None:
                 more["hair_part"] = part
+            base = _style_made_from(made, spec.get("style"))   # (901: till made hair goes in, the style it was made from, not one picked for them)
+            if base != (spec.get("style") or ""):
+                spec = dict(spec, style=base)
             try:   # (extra is filled as the layers are named)
                 got = savedsim.make(planner, install, spec, names, age, **more,
                                     **({"skin_tone": tone, **({"any_maker": True} if cc_check.CUSTOM_LOOKS else {})} if tone else {}))
@@ -586,7 +609,9 @@ def photo_sim_into_game(h, sc, body):
         failed("")
         raise
     # (660, 661, 668) what the Sim has here and hasn't in the game, never left out without a word
-    off = [k for k, gone in (("style", not _wears_style(planner, asked.get("style"), got.get("hair"))),
+    lost = not _wears_style(planner, asked.get("style"), got.get("hair"))
+    near = lost and spec.get("style") != asked.get("style") and _wears_style(planner, spec.get("style"), got.get("hair"))   # (901)
+    off = [k for k, gone in (("made_style" if near else "style", lost),
                              ("blush", extra and extra != custom and ((asked.get("makeup") or {}).get("blush") or (asked.get("cmk") or {}).get("blush"))),
                              ("acc", asked.get("acc"))) if gone]
     # (details: their face details' file, so a family put in together can take it out again with them)

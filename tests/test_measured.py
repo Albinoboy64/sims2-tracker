@@ -267,6 +267,13 @@ class FromAPhoto(unittest.TestCase):
         """(plan 139) curly quotes and long dashes in a description are put as the plain marks the game's text has, never "?"."""
         from studio import coverings
         said = "Mum\u2019s \u201cgood\u201d table \u2013 oak\u2026"
+        from studio import plaintext
+        from studio import studio_server as ss
+        for typed, plain, want in (("Nan\u2019s  table ", "Nan's table", False), ("Caf\u00e9", "Cafe", True), ("\u4e2d\u6587 table", "table", True), ("", "Table", False), (None, "Table", False)):
+            self.assertIs(plaintext.changed(typed, plain), want, typed)
+        for body, want in (({"name": "\u4e2d\u6587 table"}, {"named": "table"}), ({"name": "\u4e2d\u6587", "description": "\u6a4b"}, {"named": "Table", "described": ""}),
+                           ({"name": "Oak", "description": "Na\u00efve  art"}, {"described": "Naive art"}), ({"name": "Oak", "description": ""}, {}), ({}, {})):
+            self.assertEqual(ss._plain_words(body, ss._make_title(body, "tables")), want, "(904) letters that go are said to")
         self.assertEqual(measured.plain_marks(said), 'Mum\'s "good" table - oak...')
         self.assertEqual(coverings._text(said, "description"), 'Mum\'s "good" table - oak...')
         self.assertEqual(measured.plain_marks("C\u0153ur, Ma\u00eftre & \u017b\u00f3\u0142w\u2122 \U0001f600\u20ac5"), "Coeur, Maitre & Zolw(TM) EUR5")

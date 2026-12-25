@@ -452,6 +452,49 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
             for style, worn, want in (("", "a:1", True), ("a:1", "a:1", True), ("a:1", "a:2", True), ("a:1", "a:3", False), ("m:1", "m:2", True), ("m:1", "a:1", False), ("gone", "a:1", False)):
                 self.assertIs(ss._wears_style(planner, style, worn), want, (style, worn))
 
+    def test_the_hairstyle_a_made_one_came_from(self):
+        """(901) A Sim in Hair in the photo's colour went in wearing a hairstyle picked for them: now the one it was made from."""
+        import tempfile
+        from studio import sharing
+        from studio import studio_server as ss
+        with tempfile.TemporaryDirectory() as d:
+            rows = []
+
+            class Made:
+                home = os.path.join(d, "made")
+
+                def manifest(self):
+                    return {"made": rows}
+
+            def made(n, key, kind="hair", note=True):
+                sha = ("%x" % n) * 64
+                rows.append({"file": "x.package", "sha256": sha, "resources": [[0x1C4A276C, 0x1C050000, n, 0], [0xEBCF3E27, 0x1C050000, n, 0]]})
+                if note and kind != "shape":
+                    sharing.keep_recipe(d, sha, {"kind": kind, "key": key, "recipe": "#884422", "name": "Bea", "small": True})
+                elif note:
+                    ss._shape_note(d, sha, {"kind": "hair", "key": key})
+                return "1c050000:%08x" % n
+            game = "2c17b74a:00000001"
+            red = made(1, game)
+            for style, want in ((red, game), (red.upper(), game), (made(2, red), game), (made(3, game, "shape"), game), (game, game), ("", ""), (None, ""),
+                                (made(4, game, note=False), "1c050000:00000004"), (made(5, game, "clothes"), "1c050000:00000005"), ("1c050000:0000000f", "1c050000:0000000f")):
+                with self.subTest(style=style):
+                    self.assertEqual(ss._style_made_from(Made(), style), want)
+            loop = made(6, "1c050000:00000007")
+            made(7, loop)
+            self.assertRegex(ss._style_made_from(Made(), loop), "^1c050000:0000000[67]$", "a record that goes round in a ring ends")
+
+    def test_put_in_the_game_wears_the_style_it_was_made_from(self):
+        """(901) and says so, rather than "another hairstyle"."""
+        from studio import studio_server as ss
+        db = {"g:1": {"group": "a"}, "g:2": {"group": "b"}}
+        for wears, off in (("g:1", ["made_style"]), ("g:2", ["style"])):
+            seen = {}
+            with mock.patch.object(ss, "_style_made_from", lambda made, style: "g:1" if style == "1c050000:00000001" else style), \
+                    mock.patch.object(ss, "photo_hair_db", lambda p: {"by_key": {}}):
+                got, _ = self.put(more={"style": "1c050000:00000001"}, seen=seen, hair=wears, hairs=db)
+            self.assertEqual((seen["spec"]["style"], got["off"]), ("g:1", off))
+
     def test_a_made_hairstyle_for_the_game(self):
         """(657) picked from photo Sims' own list, only with its switch on, for their age and sex, never for an elder."""
         from studio import studio_server as ss
@@ -467,7 +510,7 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
                 self.assertEqual([ss._made_hair(planner, spec, st) for st in (3, 2, 1, 4)], ["m:adult", "m:teen", None, None])
                 self.assertIsNone(ss._made_hair(planner, dict(spec, style="g:1"), 3), "the game's own: savedsim.pick_hair's")
 
-    def put(self, found_after_ready=True, more=None, refuse=False, new="Sims 2 Tracker Face details Bea.package", crash=False, seen=None):
+    def put(self, found_after_ready=True, more=None, refuse=False, new="Sims 2 Tracker Face details Bea.package", crash=False, seen=None, hair=None, hairs=None):
         from studio import dbpf_write, savedsim
         from studio import studio_server as ss
         seen = {} if seen is None else seen
@@ -483,11 +526,14 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
             def game_faces(self):
                 return {}
 
+            def _hair_db(self):
+                return {"by_key": hairs or {}}
+
             def overlay_layer(self, fam, age, sex):
                 return ("##0x1c050000!details", 6, 20) if found_after_ready and seen["ready"] else None
 
         class Made:
-            downloads, saved_sims = "DL", "SS"
+            downloads, saved_sims, home = "DL", "SS", os.path.join("nowhere", "made")
 
             def save(self, stem, raw, world, what, **kw):
                 if crash:
@@ -515,8 +561,8 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
             return "fam-guid", new
 
         def make(planner, install, spec, names, age, **kw):
-            seen["names"] = names(spec, 3)
-            return {"file": "Sims 2 Tracker Bea", "raw": b"x", "age": "Adult", "held": 0, "kept_clothes": False}
+            seen["names"], seen["spec"] = names(spec, 3), spec
+            return {"file": "Sims 2 Tracker Bea", "raw": b"x", "age": "Adult", "held": 0, "kept_clothes": False, **({"hair": hair} if hair else {})}
         with mock.patch.object(ss, "DETAILS_IN_GAME", True), mock.patch.object(ss, "AGE_LINES_IN_GAME", False), \
                 mock.patch.object(ss, "_ingame_place", lambda h, sc, hood: ("game", "install", Made())), \
                 mock.patch.object(ss, "_game_running", lambda: False), mock.patch.object(ss, "_details_into_game", details), \

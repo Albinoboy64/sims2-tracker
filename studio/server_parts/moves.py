@@ -1374,7 +1374,8 @@ def sim_at_age(h, hood_key, guid, qs):
                     if not low or o is None:
                         raise
                     continue
-                out = dict(got, lost_bottom=True) if low and lo is None else got
+                # (912) which of the two it is: the top, unless that could still be worn
+                out = dict(got, lost="bottom" if o or part_made_for(planner, wear, 4, age, sex) else "top") if low and lo is None else got
                 break
     except Bad as e:
         return h._send(200, {"error": "Couldn't put that on them: %s. Try another." % e})

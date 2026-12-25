@@ -20,6 +20,15 @@ def plain_marks(text):
     return "".join(c for c in out if " " <= c <= "~" or c in "\n\t")
 
 
+_QUIET = {k: v for k, v in _MARKS.items() if v in ("'", '"', ",", "-")}   # (a curly quote or a long dash made plain: nothing to mention)
+
+
+def changed(typed, plain):
+    """Whether what goes in differs from what was typed by more than its spaces, quotes and dashes (904)."""
+    tidy = lambda s: re.sub(r"\s+", " ", s.translate(_QUIET)).strip()   # noqa: E731
+    return isinstance(typed, str) and bool(tidy(typed)) and tidy(typed) != tidy(plain)
+
+
 def name_words(text, limit=40):
     """The name of a made item, as the game shows it: letters, digits, spaces and everyday marks, or "" with no letter or digit in it."""
     name = re.sub(r"[^A-Za-z0-9 _'.,&()+!-]+", " ", plain_marks(text)) if isinstance(text, str) else ""
