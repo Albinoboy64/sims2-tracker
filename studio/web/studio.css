@@ -165,6 +165,7 @@ body.studio-scene-open { overflow: hidden; }
 .sc-phsliders { max-height: 25vh; overflow: hidden auto; margin: 8px 0; }   /* (526: a slider's own margin gave it a sideways bar; 625: the box's last line shows on a laptop) */
 
 /* try on (0.17) */
+.sc-wardpic { flex: none; width: 56px; height: 56px; border-radius: 4px; background: #ebe8e4; }   /* (light in both themes: black clothes have to show) */
 .sc-wardfile { display: block; color: var(--muted); font-size: .75rem; overflow-wrap: anywhere; }
 
 /* trim bar, dropping a file (0.19) */

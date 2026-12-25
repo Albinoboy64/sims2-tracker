@@ -1264,6 +1264,32 @@
       await until(() => /Couldn.t list them|Wear|Nothing matches|No custom|There are no/.test(q("#scWardList").textContent), "a list or why not", 15000);
       q("[data-ward-kind=hair]").click();
       await until(() => q("[data-ward-kind=hair]").classList.contains("on"), "Hair chosen");
+      // (819) a picture beside each piece of clothing, asked for as it's shown and once only; none beside hair
+      const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", was = window.fetch, asked = [];
+      const say = o => Promise.resolve(new Response(JSON.stringify(o), {status: 200, headers: {"Content-Type": "application/json"}}));
+      window.fetch = (u, o) => {
+        const m = String(u);
+        if (m.includes("/api/studio/wardrobe/pic.json")) { const k = new URL(m, location.href).searchParams.get("key"); if (k.startsWith("0000000a")) asked.push(k); return say({png: k.endsWith("2") ? "" : PNG}); }
+        if (m.includes("/api/studio/wardrobe.json")) return say({items: m.includes("kind=hair") ? [["0000000a:00000009", "afhairbob_red", ""]] : m.includes("kind=bottom") ? [["0000000a:00000003", "ambottomjeans_blue", "", 16, 7]]
+          : [["0000000a:00000001", "amtopshirt_red", "", 4, 7], ["0000000a:00000002", "amtopshirt_odd", "", 4, 7]]});
+        return was(u, o);
+      };
+      const host = document.createElement("div");
+      document.body.append(host);
+      try {
+        StudioScene.wardrobePanel(host, {age: "Pictured", sex: "m", kinds: ["top", "bottom", "hair"], own: "Their own", wears: () => false, wear: () => ({}), body: () => null, put: async () => {}});
+        const imgs = () => [...host.querySelectorAll("#scWardList img")];
+        host.querySelector("[data-ward-kind=top]").click();
+        await until(() => asked.length === 2 && imgs()[0]?.src === PNG, "the tops' pictures");
+        eq(imgs().map(i => [i.dataset.wardPic, i.hasAttribute("src"), i.alt]), [["0000000a:00000001", true, ""], ["0000000a:00000002", false, ""]], "one that can't be drawn stays empty");
+        host.querySelector("[data-ward-kind=bottom]").click();
+        await until(() => imgs().length === 1 && imgs()[0].src === PNG, "the bottom's picture");
+        host.querySelector("[data-ward-kind=top]").click();
+        await until(() => imgs().length === 2, "the tops again");
+        eq([imgs()[0].src === PNG, asked.length], [true, 3], "kept, not asked for again");
+        host.querySelector("[data-ward-kind=hair]").click();
+        await until(() => /red/.test(host.querySelector("#scWardList").textContent) && !imgs().length, "hair, with no pictures");
+      } finally { window.fetch = was; host.remove(); }
       q("#scDialog [data-sc-dlg-close]").click();
       await closeScene();
     });

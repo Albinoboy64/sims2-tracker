@@ -61,7 +61,7 @@ def thing_picture(pieces, size, yaw, tilt=0.42):
 
     def seen(p):   # (across, up, towards the viewer)
         x, y, z = p
-        u, v = x * ca + y * sa, -x * sa + y * ca
+        u, v = -x * ca - y * sa, -x * sa + y * ca   # (965: as the 3D views have it, a Sim's left on the viewer's right; x to the right is a mirror image)
         return u, z * ct - v * st, v * ct + z * st
     placed = [([seen(p) for p in V], uv, tris, tex) for V, uv, tris, tex in pieces]
     used = [pts[i] for pts, _, tris, _ in placed for t in tris for i in t]

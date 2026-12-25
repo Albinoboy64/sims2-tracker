@@ -1023,7 +1023,7 @@
   // ---------------------------------------------------------------- Try on (step 12a: your mod collection, read only)
   // Every outfit and hairstyle installed for the Sim's age and sex, the game's and your Downloads folder's (custom
   // content first, with what the custom content checker found in its file); one tried on is kept with the scene.
-  const WARD = {lists: new Map(), cc: null};
+  const WARD = {lists: new Map(), cc: null, pics: new Map(), seen: new WeakMap()};
   const wearQuery = r => r.wear ? `${r.wear.outfit ? "&wear=" + r.wear.outfit + (r.wear.bottom ? "&wbottom=" + r.wear.bottom : "") : ""}${r.wear.hair ? "&whair=" + r.wear.hair : ""}` : "";
   // the game's part names a little plainer: "afbodydressformallong_whitewedding" -> "Dressformallong, whitewedding"
   const wearName = n => {
@@ -1054,6 +1054,30 @@
     }
     const part = WARD_KINDS.find(k => k[0] === kind)?.[2];
     return ask === "outfit" && part ? items.filter(x => x[3] === part) : items;
+  }
+  function wardPics(list) {   // (819: each picture asked for once its row scrolls into view, four at a time)
+    WARD.seen.get(list)?.disconnect();   // (one a list: another window's, drawn late, mustn't stop this one's)
+    const imgs = [...list.querySelectorAll("img[data-ward-pic]:not([src])")];
+    if (!imgs.length || typeof IntersectionObserver !== "function") return;
+    const queue = [], hood = S.scene.hood;
+    let running = 0;
+    const next = () => {
+      while (running < 4 && queue.length) {
+        const img = queue.shift(), key = img.dataset.wardPic, at = hood + "|" + key;
+        if (!img.isConnected) continue;
+        if (WARD.pics.has(at)) { if (WARD.pics.get(at)) img.src = WARD.pics.get(at); continue; }
+        running++;
+        api(`/api/studio/wardrobe/pic.json?hood=${encodeURIComponent(hood)}&key=${encodeURIComponent(key)}`)
+          .then(r => { if (!r.error) WARD.pics.set(at, r.png || ""); if (r.png && img.isConnected) img.src = r.png; })
+          .catch(() => {}).finally(() => { running--; next(); });
+      }
+    };
+    const seen = new IntersectionObserver(es => {
+      for (const e of es) if (e.isIntersecting) { seen.unobserve(e.target); queue.push(e.target); }
+      next();
+    }, {root: list, rootMargin: "120px"});
+    WARD.seen.set(list, seen);
+    imgs.forEach(i => seen.observe(i));
   }
   // What they wear once this is put on (O1). was: what was put on them before ({outfit, bottom, hair...}); body: what
   // they're drawn in ({keys: [top or outfit, bottom], part, own_bottom}); item null: the bottom picked by the tracker.
@@ -1111,13 +1135,16 @@
       const row = (key, nm, text, file, on) => {
         const finds = file ? cc[file.toLowerCase()] || [] : [];
         const said = finds.slice(0, 2).map(x => `${x.level === "problem" ? "Problem" : "Note"}: ${esc(String(x.detail || "").slice(0, 160))}`).join("; ");
-        return `<div class="sc-sndrow${on ? " on" : ""}"><span${nm ? ` title="${esc(nm)}"` : ""}>${esc(text)}${file ? `<small class="sc-wardfile">${esc(file)}${said ? " · " + said : WARD.checked ? " · nothing found in the last check" : ""}</small>` : ""}</span>`
+        const got = key && kind !== "hair" ? WARD.pics.get(S.scene.hood + "|" + key) : "";
+        const pic = key && kind !== "hair" ? `<img class="sc-wardpic" data-ward-pic="${esc(key)}" alt="" width="56" height="56"${got ? ` src="${got}"` : ""}>` : "";
+        return `<div class="sc-sndrow${on ? " on" : ""}">${pic}<span${nm ? ` title="${esc(nm)}"` : ""}>${esc(text)}${file ? `<small class="sc-wardfile">${esc(file)}${said ? " · " + said : WARD.checked ? " · nothing found in the last check" : ""}</small>` : ""}</span>`
           + `<button type="button" class="btn small${on ? "" : " primary"}" data-ward-wear="${esc(key)}"${on ? " disabled" : ""}>${on ? "Wearing" : "Wear"}</button></div>`;
       };
       list.innerHTML = (picks ? row("", "", "Picked to go with the top", "", !cur) : "")
         + (shown.length ? shown.slice(0, 300).map(([key, nm, file]) => row(key, nm, wearName(nm), file, key === cur)).join("")
            + (shown.length > 300 ? `<p class="hint">The first 300 shown; type part of a name to find others.</p>` : "")
           : `<p class="hint">${f && items.length ? "Nothing matches." : only ? "No custom content for this age and sex." : `There are no ${name} for this age and sex.`}</p>`);
+      wardPics(list);
     };
     const putOn = async (fn, b, text) => {   // (8.35: one at a time, said on the button until it's on)
       if (host.dataset.wearing) return;
@@ -1129,7 +1156,7 @@
     };
     host.onclick = e => {
       const k = e.target.closest("[data-ward-kind]");
-      if (k) { kind = k.dataset.wardKind; store.set("scWardKind", kind); say.textContent = ""; return draw(); }
+      if (k) { kind = k.dataset.wardKind; store.set("scWardKind", kind); say.textContent = ""; list.scrollTop = 0; return draw(); }
       const w = e.target.closest("[data-ward-wear]");
       if (w) return putOn(async () => {
         const key = w.dataset.wardWear, k0 = kind;

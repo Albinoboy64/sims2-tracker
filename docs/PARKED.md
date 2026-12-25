@@ -11,6 +11,9 @@ Last checked: 23 December 2026, after 8.50.
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 8.71 to 8.71 (25 Dec 2026).
 
+- "Choosing clothes for a Sim: tops, bottoms and full outfits have a picture beside each name, your custom content too."
+- "The Lot maker's pictures of furniture, doors and windows are no longer mirror images."
+
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
 A chosen bottom, a made hair colour and accents in made items' names are on since the release after 8.66 (owner, 25 Dec; tested on the Legacy
@@ -20,7 +23,7 @@ copy, below). Still to do:
   colours through: with a new shape they wear the style it was made from, and the window says so. The same for hair from Downloads that only
   photo Sims' list knows.
 - **Grey hair for elders** (935): the colour made has no grey version, so an elder gets another of the game's styles, and keeps it.
-- **Pictures of tops and bottoms** (819): neither list has any, as the game keeps none. They'd have to be drawn on a Sim. For later, with Studio.
+- **Pictures of hairstyles** in the same lists: tops, bottoms and full outfits have them (819), hair doesn't yet.
 - **Their glasses and jewellery** (668): find out how a game Sim's are kept first.
 - Not built from the bottoms report: matching the bottom to the photo by itself (O3), Faces and Babies (O4), other kinds of wear (O5).
 - **Letters not tried in the game's text:** £ (goes in as GBP), ð and þ, capital Ï and Ŕ, Ÿ and ÿ, Romanian and Greek ones, and accents in a skin tone's

@@ -5306,6 +5306,41 @@ class StudioRoutes(TempCase):
         at = lambda x, y: front[4 * (40 * y + x):4 * (40 * y + x) + 4]
         self.assertEqual((at(20, 20)[3], at(0, 0)[3], at(20, 20)[0] > 3 * at(20, 20)[1]), (255, 0, True), "solid and red in the middle, clear at the edge")
         self.assertIsNone(studio.thing_picture([], 40, 0.0))
+        # (965) seen as the 3D views show it, not mirrored: what's at the game's +x is on the viewer's left
+        sides = [([(x, 0, 0), (x + 1, 0, 0), (x + 1, 0, 1), (x, 0, 1)], [(0, 0)] * 4, [(0, 1, 2), (0, 2, 3)], (1, 1, bytes(c + [255]))) for x, c in ((0, [255, 0, 0]), (1, [0, 0, 255]))]
+        two = studio.thing_picture(sides, 40, 0.0)
+        self.assertGreater(two[4 * (40 * 20 + 8) + 2], 0, "blue, at the greater x, on the left")
+        self.assertGreater(two[4 * (40 * 20 + 32)], 0, "red on the right")
+
+    def test_clothes_pictures(self):
+        """(819) a top, bottom or outfit drawn from its own mesh and texture, once, on a plain figure where skin shows."""
+        import face3d
+        route = "/api/studio/wardrobe/pic.json?hood=x&key="
+        self.assertEqual(self.req("GET", route + "..%2Fx")[0], 400)
+        square = lambda z0, z1: face3d.mesh_json([(0, 0, z0), (1, 0, z0), (1, 0, z1), (0, 0, z1)], [(0, 0.9), (1, 0.9), (1, 0.1), (0, 0.1)], [(0, 1, 2), (0, 2, 3)])
+        asked = []
+
+        class Planner:
+            install = mock.Mock(idx={"outfits": {"0000000a:00000001": ["aftop_red", 0, 8, 1, 7, 4], "0000000a:00000010": ["afbottom_red", 0, 8, 1, 7, 16]}})
+            tex = mock.Mock(_load=lambda name, want: (1, 1, bytes([200, 40, 40, 255] if name == "cloth" else [9, 9, 9, 0])))
+
+            def _body_mesh(self, v, key, cut):
+                asked.append(key)
+                return [(square(1, 2), "cloth", True), (square(0, 1), "bare", True)]
+        planner = Planner()
+        with mock.patch.object(studio, "_make_ready", lambda h, sc, hood, doing: {"error": "Couldn't %s: not read yet." % doing}):
+            self.assertIn("Couldn't show it", self.req("GET", route + "0000000a:00000001")[1]["error"])
+        with mock.patch.object(studio, "_make_ready", lambda h, sc, hood, doing: (planner, None, None)):
+            got = self.req("GET", route + "0000000a:00000001")[1]["png"]
+            self.assertTrue(got.startswith("data:image/png;base64,"), got[:40])
+            self.assertEqual((self.req("GET", route + "0000000a:00000001")[1]["png"], asked), (got, ["0000000a:00000001"]), "drawn once, then kept")
+            self.assertEqual(self.req("GET", route + "0000000b:00000001")[1], {"png": ""}, "one the game hasn't got")
+            with mock.patch.object(planner, "_body_mesh", side_effect=ValueError("odd"), create=True):
+                self.assertEqual(self.req("GET", route + "0000000a:00000010")[1], {"png": ""}, "an odd one has no picture, and the list still works")
+        top, bottom = (studio._clothes_pieces(planner, "0000000a:000000" + k) for k in ("01", "10"))
+        self.assertEqual([len(p[2]) for p in top], [2, 0], "a top's bare arms below it are left out")
+        self.assertEqual([len(p[2]) for p in bottom], [2, 2], "legs under a skirt stay, so its length shows")
+        self.assertEqual((top[0][3][2], bottom[1][3][2]), (bytes([200, 40, 40, 255]), bytes(studio.CLOTHES_FIGURE) + b"\xff"))
 
     def test_lot_maker_things_routes(self):
         """(Phase 6 stage 4) things from the game's own bin lots: listed for the size's template (one a kind, only

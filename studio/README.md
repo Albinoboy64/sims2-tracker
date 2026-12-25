@@ -17,6 +17,12 @@ Create parts) fill the window.
 
 ## What's new
 
+- **Pictures of tops, bottoms and full outfits** (819; 25 Dec 2026, for the release after 8.71), in Try on… and the photo window's clothes list
+  (`wardrobePanel`). The game keeps none, so `server_parts/clothes_pics.py` draws each from its own mesh and texture on a plain grey figure
+  (`/api/studio/wardrobe/pic.json`, about 0.1 s each, kept in memory), as rows scroll into view, four at a time. Bare arms below a top are left out so it
+  fills the picture; legs under a skirt stay, so its length shows. Hair has none yet. The list also starts at the top when another kind is chosen.
+- **The Lot maker's furniture pictures aren't mirror images any more** (965). `thing_picture` had the game's x running to the right; seen from in front it
+  runs to the left, as the 3D views draw it (checked with a bear T-shirt worn in Scene).
 - **The capture helper reads the hands too** (670; 25 Dec 2026, for the release after 8.70). Where WiLoR is set up beside GVHMR in the helper's folder,
   `studio/capture_helper/studio_hands.py` runs it on the part cut out, after the body: 15 looks a second, each round the body, the find nearest the end of
   each forearm and of its side. `detailPass` takes a hand found there (`track.hands`, from `helperTrack`) and looks for the rest itself, as it always did for
