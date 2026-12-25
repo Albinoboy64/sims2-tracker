@@ -776,7 +776,7 @@
     for (let f = 0; f < n; f++) { if (!byShot.has(shot[f])) byShot.set(shot[f], []); byShot.get(shot[f]).push(f); }
     const sz = new Map([...byShot].map(([k, fs]) => { const z = sizes(fs); return [k, z.n >= 6 && z.T ? z : all]; }));
     const mT = f => sz.get(shot[f]).T;
-    const good = new Array(n).fill(false), why = new Array(n).fill("");
+    const good = new Array(n).fill(false), why = new Array(n).fill(""), small = new Array(n).fill(false);
     // (634) found for a frame or two with nobody for a third of a second either side: usually the model's guess at something
     // else. One such frame, lying flat, had the JumpStyle Sim on the floor for the rest of the clip; it's looked at again,
     // and doesn't count as finding them for the frames round it
@@ -794,7 +794,8 @@
       // (a bow or a crouch shrinks the torso, so collapsed means the whole body shrank too)
       const z = sz.get(shot[f]), medT = z.T;
       // (634: nor does anyone shrink to under two fifths of their size, whatever the torso says)
-      if ((T[f] < 0.45 * medT && tall(p) < 0.6 * z.tall) || tall(p) < 0.4 * z.tall) { why[f] = "collapsed"; continue; }
+      const fell = T[f] < 0.45 * medT && tall(p) < 0.6 * z.tall;
+      if (fell || tall(p) < 0.4 * z.tall) { why[f] = "collapsed"; small[f] = T[f] >= 0.2 * tall(p); continue; }   // (902: small, but a body's own shape)
       if (alone[f]) { why[f] = "alone"; continue; }
       if (LIMB2D.some(([a, b], j) => z.top[j] > 0 && limbLen(p, a, b) > 1.35 * z.top[j])) { why[f] = "limb"; continue; }
       // (a leap: a joint far from both frames either side while they agree with each other: out and straight back, not
@@ -805,6 +806,8 @@
             return Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.5 * medT && Math.min(Math.hypot(c[0] - a[0], c[1] - a[1]), Math.hypot(c[0] - b[0], c[1] - b[1])) > 0.9 * medT; })) { why[f] = "leap"; continue; }
       good[f] = true;
     }
+    // (902: really that small, perhaps, only where it lasts: for a frame or two among good ones it's a wrong guess)
+    for (let f = 0, e; f < n; f = e + 1) { e = f; if (!small[f]) continue; while (e + 1 < n && small[e + 1] && shot[e + 1] === shot[f]) e++; if (e - f + 1 < SURE_RUN) small.fill(false, f, e + 1); }
     const todo = [], dir = new Array(n).fill(0);
     for (let f = 0; f < n; f++) {
       if (why[f]) todo.push(f);
@@ -820,12 +823,12 @@
         else if ((inA && !inB && (f - a) * step <= 2) || (inB && !inA && (b - f) * step <= 2)) { why[f] = "tail"; dir[f] = inA ? 1 : -1; todo.push(f); }
       }
     }
-    return {todo, why, good, shot, mT, torso, px, dir};
+    return {todo, why, good, shot, mT, torso, tall, px, dir, small};
   }
   async function secondLook(v, tr, from, step, job = {off: false}, tick = null) {
     const n = tr.f.length, W = v.videoWidth, H = v.videoHeight, sf = suspectFrames(tr, W, H, step);
     if (!sf) return {suspect: 0, fixed: 0, dropped: 0, found: 0};
-    const {todo, why, good, shot, mT, torso, dir} = sf;
+    const {todo, why, good, shot, mT, torso, tall, dir, small} = sf;
     // (where the frames either side put them: their 33 points straight between the nearest good frames in this shot)
     const expect = f => {
       let a = f - 1, b = f + 1;
@@ -846,6 +849,22 @@
     const stopped = new Set(), key = f => shot[f] + ":" + dir[f];
     if (!todo.length) return res;
     let fine = null;
+    // (902) a doubtful frame with no good one in its shot to go by, or someone much smaller for a while than in the rest
+    // of it (further off, or curled up): looked at again where they were found, at the size they were found, and kept if
+    // the heavy model sees the same body there and is sure of it
+    const holdsUp = async f => {
+      const p = tr.f[f], size = Math.max(torso(p), tall(p) / 3.2), hx = (p.img[23][0] + p.img[24][0]) / 2 * W, hy = (p.img[23][1] + p.img[24][1]) / 2 * H;
+      await seekTo(v, from + f * step);
+      let best = null, bd = 0.35;
+      for (const sd of [3.4 * size, 5.1 * size]) for (const c of await lookClose(v, hx, hy - 0.2 * size, sd, fine)) {
+        if (c.img.length !== 33 || !sanePose(c, W / H) || sureOf(c) < SURE) continue;
+        const d = gap(c, p, f) * mT(f) / size;   // (in their own size there, not the shot's)
+        if (d < bd) { bd = d; best = c; }
+      }
+      if (!best) return false;
+      tr.f[f] = {...p, ...best, again: why[f]}; good[f] = true; res.fixed++;   // (the doubtful frames next to it now have one to go by)
+      return true;
+    };
     try {
       fine = await poseWorkers("IMAGE", 2, CAPTURE.heavy, 1).catch(() => poseModel("IMAGE", 2, false));
       for (let q = 0; q < order.length; q++) {
@@ -855,7 +874,7 @@
         const f = order[q];
         if (why[f] === "tail" && (stopped.has(key(f)) || !(tr.f[f - dir[f]] && shot[f - dir[f]] === shot[f]))) continue;   // (a tail goes one frame at a time from where they were)
         const E = expect(f);
-        if (!E) { if (!lost(f)) { tr.f[f] = null; res.dropped++; } continue; }
+        if (!E) { if (!lost(f) && !(await holdsUp(f))) { tr.f[f] = null; res.dropped++; } continue; }
         await seekTo(v, from + f * step);
         const medT = mT(f), hx = (E.img[23][0] + E.img[24][0]) / 2 * W, hy = (E.img[23][1] + E.img[24][1]) / 2 * H, side = 3.4 * medT;
         const cands = [];
@@ -872,7 +891,7 @@
           if (why[f] === "tail") good[f] = true;   // (the next frame of the tail is guided by this one)
           res[lost(f) ? "found" : "fixed"]++;
         } else if (why[f] === "tail") stopped.add(key(f));
-        else if (!lost(f)) { tr.f[f] = null; res.dropped++; }
+        else if (!lost(f) && !(small[f] && await holdsUp(f))) { tr.f[f] = null; res.dropped++; }
         res.frames.push([f, why[f], best ? +bd.toFixed(3) : null]);
       }
     } finally { if (fine) try { fine.close(); } catch {} }
@@ -1060,7 +1079,7 @@
     const pinK = t => { const x = t / step, k = Math.max(0, Math.min(n - 1, Math.round(x))); return cutFrames.includes(k) && x < k - 1e-6 ? k - 1 : k; };   // (a click before a cut stays in its own shot)
     const pins = (opts.pins || []).map(p => ({who: p.who || 0, k: pinK(p.t), x: p.x, y: p.y}));
     const frames = await bodyPoints(v, from, n, step, {off: false, tick() {}}, cutFrames, !!opts.cuts, pins);
-    const t1 = performance.now(), tracks = follow(frames);
+    const t1 = performance.now(), tracks = clearOnes(follow(frames));
     if (!tracks.length) throw new Error("no one was found");
     tracks.forEach(t => { t.aspect = frames.vw / frames.vh; t.cuts = frames.cuts; t.stillCamera = stillCamera(frames, t); });
     // (0.57: opts.lead {t seconds into the part, x, y 0-1}: the person whose hips are nearest that point then, as a

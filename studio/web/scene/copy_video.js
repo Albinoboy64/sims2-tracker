@@ -816,6 +816,31 @@
     for (let k = 0; k < MAX_PEOPLE && others.length; k++) if (!list[k]) list[k] = others.shift();
     return list.filter(Boolean);
   }
+  // (902) how sure the pose model is of someone in a frame: the average of its scores for the shoulders, hips, arms and
+  // legs that are inside the picture (one outside it is only a guess, however plain the person). And how much of the
+  // part they're clearly there for, 0 to 1: frames it's sure of, in runs of four or more (about a quarter of a second).
+  // Measured on 16 stretches of ten clips: two out-of-focus stage lights taken for a body on its side scored 0.2 to
+  // 0.35, real dancers mostly 0.45 and up, dark clubs included; a man's head taken for a body never lasted over three frames.
+  const SURE = 0.4, SURE_RUN = 4;
+  const sureOf = p => {
+    let t = 0, n = 0;
+    for (const i of [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) { const q = p.img?.[i]; if (q && q[0] >= 0 && q[0] <= 1 && q[1] >= 0 && q[1] <= 1) { t += p.w?.[i]?.[3] ?? 1; n++; } }
+    return n ? t / n : 0;
+  };
+  function clearly(tr) {
+    const n = tr.f.length;
+    let run = 0, all = 0;
+    for (let f = 0; f <= n; f++) {
+      if (f < n && tr.f[f] && sureOf(tr.f[f]) >= SURE) { run++; continue; }
+      if (run >= Math.min(SURE_RUN, n)) all += run;
+      run = 0;
+    }
+    return all / Math.max(1, n);
+  }
+  // (the people worth showing: not one the model was sure of in under a fifth of the frames it found them in (the stage
+  // lights: 13%; the least sure real dancer: 70%), unless the player clicked them. Someone it's sure of but finds only
+  // now and then stays, and is said to be hard to make out)
+  const clearOnes = tracks => tracks.filter(t => { const had = t.f.filter(Boolean); t.clear = clearly(t); return t.pick !== undefined || had.filter(p => sureOf(p) >= SURE).length >= 0.2 * had.length; });
   // one person's points, frame by frame: gaps filled from the frame before (or the first seen), points the model
   // wasn't sure of kept from the frame before, then smoothed over three frames
   // one person's points for every frame. (0.27) Smoothed over the whole clip both ways at once (so nothing lags), each

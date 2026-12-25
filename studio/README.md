@@ -17,6 +17,17 @@ Create parts) fill the window.
 
 ## What's new
 
+- **People who aren't there, and doubtful frames with nothing to go by** (plan 804 and 902; 25 Dec 2026, for the release after 8.65):
+  - `sureOf(p)`: the pose model's average score for the shoulders, hips, arms and legs inside the picture (a point outside it is a guess, so
+    someone waist-up isn't marked down). Two out-of-focus stage lights taken for a body on its side scored under 0.4 in 87% of their frames;
+    the least sure real dancer in ten clips, in 30%. `clearOnes` leaves out anyone it's sure of in under a fifth of the frames it found them in,
+    unless they were clicked: the copy box and captureBench use it, music videos (who always have clicks) don't.
+  - `clearly(tr)`: how much of the part they're there for in runs of four sure frames or more. Under a third, step 2 adds "and hard to make
+    out", and the preview says the copy may be wrong.
+  - `secondLook`'s `holdsUp`: a doubtful frame with no good one in its shot was dropped unseen (634), and so was anyone under two fifths of their
+    size (now only where that lasts under four frames). Both are looked at again where they were found, at the size they were found, and kept if the heavy model sees the same body there
+    (within 0.35 of a torso) and is sure of it. A frame or two alone and small, or crushed flat (JumpStyle's), still goes.
+  - Not caught: a head or a hood the model is sure is a body. It's said to be hard to make out, as it comes and goes.
 - **Studio's small faults from the outfits and matching report** (plan 634 to 636, 657, 660 to 662, 666, 668; 24 Dec 2026, for the release after 8.64):
   - **Hair in the photo's colour** is worn (657): the photo Sim's `style` becomes the made part itself (`make_into_game` answers `worn`), where
     only its family was kept (`hairg`), which nothing drew. For the game, `into_the_game._made_hair` picks it from `photo_hair_db`, behind

@@ -787,6 +787,19 @@
       const lone = Array.from({length: 40}, (_, f) => f < 15 ? img(f) : f === 24 ? img(f, P => { for (const q of P) q[1] = 0.5 + (q[1] - 0.5) * 0.1; }) : f === 34 ? img(f) : null);
       const sl = StudioScene.suspectFrames({f: lone, cuts: new Set()}, 1000, 1000);
       eq([sl.why[24], sl.why[34], sl.good[34], sl.why[15], sl.why[23], sl.dir[15]], ["collapsed", "alone", false, "tail", "tail", 1], "a lone find isn't someone found");
+      // (902) someone much smaller for six frames, a body's own shape, is marked so, to be looked at where they are; for one frame, or lying flat, isn't
+      const shrink = P => { for (const q of P) { q[0] = 0.5 + (q[0] - 0.5) * 0.3; q[1] = 0.5 + (q[1] - 0.5) * 0.3; } };
+      const far = StudioScene.suspectFrames({f: Array.from({length: 30}, (_, f) => img(f, f >= 20 && f < 26 ? shrink : null)), cuts: new Set()}, 1000, 1000);
+      eq([sf.small[10], sl.small[24], far.small.lastIndexOf(true) - far.small.indexOf(true) + 1, far.why[22]], [false, false, 6, "collapsed"], "really that small for a while, not for one frame");
+      // (902) people the model was hardly ever sure of aren't shown (two stage lights), unless they were clicked; a point
+      // outside the picture doesn't count against anyone, and only runs of frames count as clearly there
+      const sure = (v, edit) => { const P = img(0, edit); P.w = P.w.map(q => [q[0], q[1], q[2], typeof v === "function" ? v(P.w.indexOf(q)) : v]); return P; };
+      const track = (fs, more) => ({f: fs, seen: fs.filter(Boolean).length / fs.length, ...more}), K = StudioScene.kit;
+      const lights = track(Array.from({length: 40}, (_, f) => f < 20 ? sure(f < 3 ? 0.5 : 0.25) : null)), dancer = track(Array.from({length: 40}, (_, f) => f % 9 ? sure(0.55) : null));
+      const head = track(Array.from({length: 40}, (_, f) => f % 4 ? sure(0.6) : null)), clicked = track(lights.f, {pick: 0});
+      const waistUp = track(Array.from({length: 40}, () => sure(i => i >= 23 ? 0 : 0.9, P => { for (let i = 23; i < 33; i++) P[i][1] = 1.2; })));
+      eq(K.clearOnes([lights, dancer, head, clicked, waistUp]).map(t => [lights, dancer, head, clicked, waistUp].indexOf(t)), [1, 2, 3, 4], "stage lights are left out; someone found on and off, a clicked one and someone waist-up stay");
+      eq([dancer.clear, head.clear, waistUp.clear, lights.clear], [0.8, 0, 1, 0], "how much of it they're clearly there for");
       const zoomed = Array.from({length: 30}, (_, f) => img(f, P => { if (f >= 15) for (const q of P) { q[0] = 0.5 + (q[0] - 0.5) * 2.2; q[1] = 0.5 + (q[1] - 0.5) * 2.2; } }));   // (a cut to a close-up)
       eq(StudioScene.suspectFrames({f: zoomed, cuts: new Set([15])}, 1000, 1000).todo, [], "a close-up after a cut isn't a body too big: sizes go shot by shot");
       // (0.59) upright at full length in the picture, the torso can't lean far back: depth the model added is taken off

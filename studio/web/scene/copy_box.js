@@ -4,6 +4,8 @@
   // fixes are in copy_preview.js.
   const TRIM_WHOLE = 40;   // (s: in a longer video the strip shows the stretch round the part, and a bar where that is)
   const seenWords = x => x >= 0.97 ? "There all the way through" : x >= 0.85 ? "There nearly all the way" : x >= 0.5 ? "There for most of it" : x >= 0.3 ? "There for less than half of it" : "There for a short while";
+  const hardToSee = tr => !tr.helper && tr.clear !== undefined && tr.clear < 1 / 3;   // (902: clearly there for under a third of the part)
+  const thereWords = tr => seenWords(tr.seen) + (hardToSee(tr) ? ", and hard to make out" : "");
   const lengthWords = s => s < 60 ? `${s.toFixed(1)} s` : `${Math.floor(s / 60)} min ${Math.floor(s % 60)} s`;
   // two closer looks at someone (detailPass) put together: the hands from one, the face from the other; either may be null
   const HAND_KEYS = ["l", "r", "lSeen", "rSeen", "lPalm", "rPalm"], FACE_KEYS = ["face", "head", "headSeen"];
@@ -461,7 +463,7 @@
         } else {
           frames = got;
           MV.frames = frames;   // (kept for the page checks and for looking into a video that went wrong)
-          tracks = given || follow(frames);
+          tracks = given || (isPhoto ? follow(frames) : clearOnes(follow(frames)));   // (902: not someone the model was never sure of)
           if (!given) tracks.forEach(t => { t.aspect = frames.vw / frames.vh; t.cuts = frames.cuts; t.stillCamera = stillCamera(frames, t); });   // (0.29: for anchoring the points to the picture, and each shot on its own; 0.31: whether the camera stood still)
         }
         if (!tracks.length) { said(isPhoto ? "No one was found in the photo. It may be too dark, out of focus or too far away. Try one where a whole person shows clearly."
@@ -470,7 +472,7 @@
         const who = people(), unsure = helper ? [] : unsureMoments(), leadK = Math.max(0, tracks.findIndex(t => t.pick !== undefined));   // (0.52: the first person picked gets this Sim)
         // (the Sim it was opened for to the first person; the others to who's left, in order)
         const rest = who.map(([j]) => j).filter(j => j !== i), give = tracks.map((_, k) => gave?.has(k) ? (who.some(([j]) => j === gave.get(k)) ? gave.get(k) : -1) : k === leadK && who.some(([j]) => j === i) ? i : rest.shift() ?? -1);
-        const row = k => { const tr = tracks[k]; return `<label class="sc-cp-who"><b style="background:${PERSON_COLOURS[k % PERSON_COLOURS.length]}" aria-hidden="true">${k + 1}</b><span>Person ${k + 1}${tr.pick !== undefined ? " (picked)" : ""}${isPhoto ? "" : `<small data-mv-seen="${k}">${seenWords(tr.seen)}</small>`}</span>`
+        const row = k => { const tr = tracks[k]; return `<label class="sc-cp-who"><b style="background:${PERSON_COLOURS[k % PERSON_COLOURS.length]}" aria-hidden="true">${k + 1}</b><span>Person ${k + 1}${tr.pick !== undefined ? " (picked)" : ""}${isPhoto ? "" : `<small data-mv-seen="${k}">${thereWords(tr)}</small>`}</span>`
           + `<select data-mv-who="${k}"><option value="">Not used</option>${who.map(([j, a]) => `<option value="${j}"${j === give[k] ? " selected" : ""}>${esc(a.rec.name || "A Sim")}</option>`).join("")}</select></label>`; };
         const all = tracks.map((_, k) => k), brief = k => !isPhoto && tracks[k].seen < 0.5 && tracks[k].pick === undefined && give[k] < 0, main = all.filter(k => !brief(k)), few = main.length ? all.filter(brief) : [];
         $b("#scMvWho").innerHTML = `<h4>${tracks.length > 1 ? `${tracks.length} people found` : "One person found"}</h4>`
@@ -511,9 +513,9 @@
       };
       const swapPeople = (a, b, f, end, v) => {
         for (let g = f; g < end; g++) [tracks[a].f[g], tracks[b].f[g]] = [tracks[b].f[g], tracks[a].f[g]];
-        for (const t of tracks) t.seen = t.f.filter(Boolean).length / Math.max(1, t.f.length);
+        for (const t of tracks) { t.seen = t.f.filter(Boolean).length / Math.max(1, t.f.length); t.clear = clearly(t); }
         looked = new Map(); raws = new Map(); takes();
-        box.querySelectorAll("[data-mv-seen]").forEach(el => { el.textContent = seenWords(tracks[+el.dataset.mvSeen].seen); });
+        box.querySelectorAll("[data-mv-seen]").forEach(el => { el.textContent = thereWords(tracks[+el.dataset.mvSeen]); });
         dots(v);
       };
       // (0.28, 0.58) the closer look at each chosen person, kept: frames that can't be right looked at again on a copy of
@@ -533,6 +535,7 @@
                 if (CAPTURE.facing) { wait("Checking which way they face…"); L.track.facing = await facingCheck(v, L.track, from, step, job); }
               } catch (e) { console.warn("second look:", e); }   // (it only improves what's there: without it, the movement is made as before)
               if (job.off || !mine()) return false;
+              if (!isPhoto && !L.track.f.some(Boolean)) { bad = `${tracks.length > 1 ? `Person ${k + 1}` : "The dancer"} can't be made out well enough to copy. Try a part where a whole person shows clearly.`; return false; }   // (902)
               looked.set(tracks[k], L);
             }
             const h = C.hands && !L.hands, f = C.face && !L.face;
@@ -699,7 +702,8 @@
           $b("#scMvUse").disabled = false;
           const b = picks.map(([, j], q) => fixMetrics(act(j), A[q])), x = picks.map(([, j], q) => fixMetrics(act(j), now[q])), seen = Math.min(...picks.map(([k]) => tracks[k].seen)), many = picks.length > 1;
           const followed = `The dancer${many ? "s were" : " was"} followed ${seen >= 0.97 ? "all the way through" : seen >= 0.85 ? "nearly all the way through" : `for ${Math.round(seen * 100)}% of it, and the rest is filled in`}.`;
-          $b("#scCpSay").innerHTML = hintMore(esc([followed, ...fixWords(names(), b, x, picks.every(([, j]) => fixFor(j).smooth === "strong"), picks.map(([, j]) => fixFor(j)))].join(" ")),
+          const dim = !isPhoto && picks.some(([k]) => hardToSee({...tracks[k], clear: clearly(looked.get(tracks[k]).track)}));   // (902)
+          $b("#scCpSay").innerHTML = hintMore(esc([followed, ...(dim ? [`${many ? "Someone" : "The dancer"} was hard to make out for most of it, so this copy may be wrong.`] : []), ...fixWords(names(), b, x, picks.every(([, j]) => fixFor(j).smooth === "strong"), picks.map(([, j]) => fixFor(j)))].join(" ")),
             picks.map((_, q) => (many ? `<b>${esc(names()[q])}:</b> ` : "") + esc(`${reports[q] ? `${reportHead(reports[q])} ${reportLine(reports[q], S.scene.free)} ` : ""}${fixFigures(b[q], x[q])}`)).join("</p><p>"));
           return true;
         } catch (e) {
