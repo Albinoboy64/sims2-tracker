@@ -1,4 +1,6 @@
 """Stage 10: what the tracker keeps on the disk, its weekly clear-out, and going back to the version before."""
+import hashlib
+import io
 import json
 import os
 import random
@@ -346,9 +348,10 @@ class GoBack(unittest.TestCase):
         self.version("app", "8.63")
         self.version("app.previous", "8.62")
         self.up = updater.Updater("8.63", os.path.join(self.root, "app"), True, self.data)
+        self.enterContext(mock.patch.object(updater.Updater, "_get", side_effect=OSError("offline")))
 
     def version(self, folder, number, schema=2, python="(3, 14)"):
-        for name, text in (("server.py", f'VERSION = "{number}"\n'), ("index.html", "<html>"), ("db.py", f"SCHEMA_VERSION = {schema}   # x\n"),
+        for name, text in (("server.py", f'VERSION = "{number}"\n'), ("index.html", "<html></html>"), ("db.py", f"SCHEMA_VERSION = {schema}   # x\n"),
                            ("updater.py", f"OLDEST_PYTHON = {python}\n")):
             write(os.path.join(self.root, folder, name), text.encode())
 
@@ -385,9 +388,51 @@ class GoBack(unittest.TestCase):
         write(page, b"<ht")   # (now there's a list of what 8.63 held)
         with self.assertLogs("tracker", "WARNING"):
             self.assertFalse(again.go_back()[0])
-        write(page, b"<html>")
+        write(page, b"<html></html>")
         write(os.path.join(self.root, "app.previous", "careers.json"), b"{}")   # (made on this PC: not looked at)
         self.assertTrue(again.go_back()[0])
+
+    def test_one_kept_without_a_list_is_compared_with_the_release(self):
+        """971: 8.67 wrote no list, so going back to it from 8.68 looked at its programs only."""
+        prev, rel = os.path.join(self.root, "app.previous"), "https://github.com/%s/releases/download/v8.62/Sims.2.Tracker.files.json" % updater.REPO
+        lst = json.dumps({"format": 1, "version": "8.62", "files": [{"path": "Sims 2 Tracker.exe", "sha256": "0" * 64}]
+                          + [{"path": "app/" + n, "sha256": s} for n, s in updater._sums(prev).items()]}).encode()
+        page = {"assets": [{"name": "Sims.2.Tracker.files.json", "browser_download_url": rel, "digest": "sha256:" + hashlib.sha256(lst).hexdigest()}]}
+        asked = []
+
+        def get(url, **kw):
+            asked.append(url)
+            r = io.BytesIO(json.dumps(page).encode() if url.endswith("/tags/v8.62") else lst)
+            r.geturl = lambda: url
+            return r
+        with mock.patch.object(self.up, "_get", get):
+            write(os.path.join(prev, "index.html"), b"<html>other")
+            with self.assertLogs("tracker", "WARNING") as said:
+                self.assertFalse(self.up.go_back()[0])
+            self.assertIn("index.html", said.output[0])
+            write(os.path.join(prev, "index.html"), b"<html></html>")
+            self.assertTrue(self.up.kept_whole("8.62"))
+            page["assets"][0]["digest"] = "sha256:" + "0" * 64   # (not the list GitHub says it is: looked through here instead)
+            self.assertIsNone(self.up._published("8.62"))
+            self.assertTrue(self.up.go_back()[0])
+        self.assertEqual(asked[:2], ["https://api.github.com/repos/%s/releases/tags/v8.62" % updater.REPO, rel])
+
+    def test_one_with_nothing_to_compare_it_with_is_looked_through(self):
+        """971: offline. A file its page or programs ask for, a list or a page cut short, an empty file."""
+        prev = os.path.join(self.root, "app.previous")
+        write(os.path.join(self.root, "app", "hoods.py"), b"")
+        whole = {"index.html": b"<html><!-- include page/a.js --></html>", "page/a.js": b"let a;", "server.py": b'import json, hoods\nimport hoods\nVERSION = "8.62"\n',
+                 "hoods.py": b"x = 1\n", "studio/list.json": b"[1]", "studio/m.onnx": b"m"}
+        for n, raw in whole.items():
+            write(os.path.join(prev, *n.split("/")), raw)
+        self.assertTrue(self.up.kept_whole("8.62"))
+        for n, raw in (("index.html", b"<html>"), ("page/a.js", None), ("page/a.js", b" "), ("hoods.py", None), ("studio/list.json", b"[1"), ("studio/m.onnx", b"")):
+            path = os.path.join(prev, *n.split("/"))
+            os.remove(path) if raw is None else write(path, raw)
+            with self.assertLogs("tracker", "WARNING") as said:
+                self.assertFalse(self.up.kept_whole("8.62"), n)
+            self.assertIn(n, said.output[0])
+            write(path, whole[n])
 
     def test_only_one_that_can_be_used_is_offered(self):
         self.version("app.previous", "8.62", schema=1)

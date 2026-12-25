@@ -32,6 +32,7 @@ REPO = "Albinoboy64/sims2-tracker"
 REPO_URL = f"https://github.com/{REPO}"
 RELEASES_URL = f"{REPO_URL}/releases/latest"
 API_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
+API_TAG = f"https://api.github.com/repos/{REPO}/releases/tags"
 API_ALL = f"https://api.github.com/repos/{REPO}/releases?per_page=20"   # (trial versions too, for a copy that asks for them)
 APP_PREFIX = "Sims 2 Tracker/app/"       # where the program files sit inside the release zip
 LAUNCHER_ZIP_NAME = "Sims 2 Tracker/Sims 2 Tracker.exe"
@@ -41,6 +42,7 @@ PENDING = "update-pending.txt"                # in the data folder until the new
 ROLLED_BACK = "rolled-back.txt"               # written by the launcher when it put the previous version back
 KEPT_LIST = "kept-version.json"                # in the data folder: what the version kept beside this one holds (807)
 LIST_NAME = "Sims 2 Tracker files.json"     # the file list, built beside the zip and released as its own asset
+LIST_ASSET = r"sims[ ._-]2[ ._-]tracker[ ._-]files\.json"   # (as GitHub names it, in lower case)
 LIST_TOP = "Sims 2 Tracker/"                  # the list's paths are inside this folder of the zip
 MAX_LIST = 5_000_000
 RANGE_GAP = 512 * 1024    # changed files closer together than this in the zip come in one request
@@ -102,6 +104,15 @@ def _reads(path):
         compile(raw, path, "exec", dont_inherit=True)
         return bool(raw.strip()) or os.path.basename(path) == "__init__.py"
     except (SyntaxError, ValueError):
+        return False
+
+
+def _json(text):
+    """Whether a text is whole JSON."""
+    try:
+        json.loads(text)
+        return True
+    except ValueError:
         return False
 
 
@@ -207,7 +218,7 @@ class Updater:
             digest = pick.get("digest") if pick else None   # GitHub's own "sha256:..." of the download
             # (phase 5 step 8) the file list, by name: GitHub shows "Sims 2 Tracker files.json" with dots for spaces
             lst = next((a for a in rel.get("assets") or []
-                        if re.fullmatch(r"sims[ ._-]2[ ._-]tracker[ ._-]files\.json", str(a.get("name", "")).lower())), None)
+                        if re.fullmatch(LIST_ASSET, str(a.get("name", "")).lower())), None)
             self.state.update(checked=time.time(), trial=bool(rel.get("prerelease")), latest=tag.lstrip("vV") or None, notes=str(rel.get("body") or "")[:5000],
                               page=rel.get("html_url") or RELEASES_URL, asset=asset, digest=digest, error=None,
                               list_asset=lst.get("browser_download_url") if lst else None,
@@ -349,9 +360,55 @@ class Updater:
         except OSError as e:
             log.info("Couldn't note what version %s holds: %s", version, e)
 
+    def _published(self, version):
+        """{file: checksum} of a released version's program files, from its own file list on GitHub; None when that can't be
+        had (offline, or a release from before the lists: 7.96)."""
+        try:
+            with self._get(f"{API_TAG}/v{version}") as r:
+                rel = json.load(r)
+            asset, digest = next((str(a.get("browser_download_url")), str(a.get("digest"))) for a in rel.get("assets") or []
+                                 if re.fullmatch(LIST_ASSET, str(a.get("name", "")).lower()))
+            if not self._trusted(asset):
+                return None
+            with self._open_checked(asset) as r:
+                raw = r.read(MAX_LIST + 1)
+            if "sha256:" + hashlib.sha256(raw).hexdigest() != digest.lower():
+                return None
+            lst = json.loads(raw.decode("utf-8"))
+            files = {str(f["path"])[4:]: str(f["sha256"]).lower() for f in lst["files"] if str(f["path"]).startswith("app/")}
+            return files if "server.py" in files and version_tuple(lst.get("version")) == version_tuple(version) else None
+        except Exception as e:  # noqa: BLE001 - the copy is looked at here instead
+            log.info("Couldn't get version %s's file list: %s", version, e)
+            return None
+
+    def _looks_whole(self, prev):
+        """Files of a kept version that plainly aren't whole, with nothing to compare them with: a program that can't be read to
+        its end, a page or list cut short, an empty file, and one that the version's own page or programs ask for but isn't there."""
+        here, bad = set(_files(prev)), []
+        ours = {f[:-3] for f in _files(self.app_dir) if f.endswith(".py") and "/" not in f}
+        for rel in sorted(here):
+            path = os.path.join(prev, rel)
+            if rel.endswith(".py"):
+                if not _reads(path):
+                    bad.append(rel)
+                    continue
+                with open(path, "rb") as f:
+                    asks = re.findall(rb"^(?:import|from) (\w+)", f.read(), re.M) if "/" not in rel else []
+                bad += [f"{m}.py" for m in {a.decode() for a in asks} & ours if f"{m}.py" not in here and not any(x.startswith(m + "/") for x in here)]
+            elif rel.endswith((".html", ".json", ".js", ".css")):
+                with open(path, encoding="utf-8", errors="replace") as f:
+                    text = f.read().strip()
+                if not text or (rel == "index.html" and not text.endswith("</html>")) or (rel.endswith(".json") and not _json(text)):
+                    bad.append(rel)
+                elif rel == "index.html":
+                    bad += [x for x in re.findall(r"<!-- include (\S+) -->", text) if x not in here]
+            elif not os.path.getsize(path):
+                bad.append(rel)
+        return sorted(set(bad))
+
     def kept_whole(self, version):
-        """Whether app.previous still holds what it held when it was kept. One kept before 8.68 has no list: its program
-        files are read instead, and each has to make sense to the end."""
+        """Whether app.previous still holds what it held when it was kept. One kept by a version before 8.68 has no list here:
+        it's compared with the list published with it (971), or, when that can't be had, looked through (_looks_whole)."""
         prev = os.path.join(os.path.dirname(self.app_dir), "app.previous")
         try:
             with open(os.path.join(self.data_dir, KEPT_LIST), encoding="utf-8") as f:
@@ -359,11 +416,14 @@ class Updater:
         except (OSError, ValueError, TypeError):
             kept = {}
         try:
-            if isinstance(kept, dict) and kept.get("version") == version and isinstance(kept.get("files"), dict):
+            files = kept.get("files") if isinstance(kept, dict) and kept.get("version") == version else None
+            if not isinstance(files, dict):
+                files = self._published(version)
+            if files:
                 now = _sums(prev)
-                bad = [rel for rel, s in kept["files"].items() if now.get(rel) != s]
+                bad = [rel for rel, s in files.items() if now.get(rel) != s]
             else:
-                bad = [rel for rel in _files(prev) if rel.endswith(".py") and not _reads(os.path.join(prev, rel))]
+                bad = self._looks_whole(prev)
         except OSError as e:
             bad = [str(e)]
         if bad:
