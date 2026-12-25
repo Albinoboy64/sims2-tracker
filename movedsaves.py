@@ -28,6 +28,7 @@ from db import Store, VERSIONED_TABLES, folder_label
 log = logging.getLogger("tracker")
 
 SETTING = "moved_saves"
+PHOTOS_BACK = 2   # _photos_back's rules a join's notes have been put right by
 KEEP_DAYS = 14
 LOOK_EVERY = 30          # seconds between looks when nothing has changed
 SEEN_EVERY = 3600
@@ -413,7 +414,7 @@ class MovedSaves:
         have what the other lost, so each such join is put right once. The player's own notes only if they haven't been changed
         since; the kept copy of one that has (710) by who it's on and when it was written. Notes alike in every way go in order (711)."""
         kept = self._kept()
-        todo = [r for r in kept["joined"] if not r.get("photos")]
+        todo = [r for r in kept["joined"] if r.get("photos") != PHOTOS_BACK]   # (981: 8.61 to 8.67 marked theirs True, and missed 710 and 711)
         if not todo:
             return
 
@@ -441,7 +442,7 @@ class MovedSaves:
                                         c.execute("UPDATE journal SET pics=? WHERE id=?", (a["pics"], b["id"]))
                     if untouched:
                         rec["hoods"][f] = self._print(live)   # (Undo goes by it: this isn't something typed since)
-                rec["photos"] = True
+                rec["photos"] = PHOTOS_BACK
             c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (SETTING, json.dumps(kept)))
 
     @staticmethod
@@ -569,7 +570,7 @@ class MovedSaves:
     # ---------- joining
     def _join(self, old, new, by_itself):
         rec = {"id": int(time.time() * 1000), "at": time.time(), "old": old["id"], "label": old["label"], "from": old["path"], "to": new["path"],
-               "by_itself": by_itself, "photos": True, "told": not by_itself}   # (the player who said yes knows: Undo is in Settings)
+               "by_itself": by_itself, "photos": PHOTOS_BACK, "told": not by_itself}   # (the player who said yes knows: Undo is in Settings)
         o, n = old["id"], new["id"]
         had, mine = self._hoods(o), self._hoods(n)
         names = {f.upper(): f for f in had}

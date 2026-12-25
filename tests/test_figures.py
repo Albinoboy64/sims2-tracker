@@ -194,7 +194,20 @@ class Challenges(Figures):
         c = self.start("core")
         self.post({"action": "end", "id": c["id"]})
         self.post({"action": "create", "fam": 1, "preset": "custom", "founder": None})
-        self.assertIn("another challenge", self.post({"action": "resume", "id": c["id"]}, 409)["error"])
+        got = self.post({"action": "resume", "id": c["id"]}, 409)
+        self.assertEqual(("another challenge" in got["error"], got["final"]), (True, True), "(994) no Try again after it")
+
+    def test_a_goal_in_a_finished_one_is_locked_with_it(self):
+        """(982) a challenge finished before 8.37 kept the household's goals in it, and they could still be changed there."""
+        c = self.start("core")
+        self.store.set_goal(self.home, "0000a001", "Paint", {"kind": "manual"})
+        with self.store.lock, self.store.conn as conn:
+            conn.execute("UPDATE challenges SET ended=5 WHERE id=?", (c["id"],))
+        kept = lambda: self.store.conn.execute("SELECT data FROM challenges WHERE id=?", (c["id"],)).fetchone()[0]   # noqa: E731
+        was = kept()
+        [goal] = [i for i in json.loads(was)["items"] if i["label"] == "Paint"]
+        self.assertEqual(self.store.set_goal(self.home, "0000a001", "Paint and sell", {"kind": "manual"}, item=goal["id"]), "That goal isn't there any more.")
+        self.assertEqual(kept(), was)
 
 
 class RoundNumber(Figures):

@@ -122,6 +122,7 @@ CREATE TABLE IF NOT EXISTS versions (
 
 # Every table that holds one neighborhood's tracker data (column "hood"). A stored neighborhood
 # version keeps its data under the key "shelf~<version id>", so notes and history go with it.
+RUNNING_ALREADY = "This household has started another challenge. Finish that one first."   # (Store.resume_challenge)
 SCHEMA_VERSION = 2   # PRAGMA user_version once Store._migrate has run (raise it when a migration step is added)
 MIGRATED_COLUMNS = (("families", "lot_saved", "REAL"), ("journal", "pics", "TEXT"), ("families", "area", "TEXT"),
                     ("game_runs", "install", "TEXT"),   # v6.78: which install ran (None: older rows)
@@ -1384,7 +1385,7 @@ class Store:
             if now:
                 holder = json.loads(now["data"])
                 if holder.get("preset") != _chal.GOALS:
-                    return "This household has started another challenge. Finish that one first."
+                    return RUNNING_ALREADY
                 data = _chal.take_goals(data, holder)
                 self.conn.execute("DELETE FROM challenges WHERE hood=? AND id=?", (hood, now["id"]))
             self.conn.execute("UPDATE challenges SET ended=NULL, data=? WHERE hood=? AND id=?", (json.dumps(_chal.validate(data)), hood, cid))
@@ -1425,7 +1426,8 @@ class Store:
         change or remove one (item: its id; no title removes it). Returns an error message, or None."""
         with self.lock, self.conn:
             if item:
-                r = next((x for x in self.conn.execute("SELECT id, data FROM challenges WHERE hood=?", (hood,)).fetchall()
+                # (982: not one held by a finished challenge, from before 8.37: that's locked)
+                r = next((x for x in self.conn.execute("SELECT id, data FROM challenges WHERE hood=? AND ended IS NULL", (hood,)).fetchall()
                           if any(i.get("id") == item and i.get("kind") == "sim_goal" for i in json.loads(x["data"]).get("items") or [])), None)
                 if not r:
                     return "That goal isn't there any more."

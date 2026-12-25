@@ -84,7 +84,7 @@ import uiprefs
 import helpdetails
 import updater
 import upkeep
-from db import AGE_ORDER, RULES, Store
+from db import AGE_ORDER, RULES, RUNNING_ALREADY, Store
 from xlsx import write_workbook, write_xlsx
 
 VERSION = "8.73"
@@ -2366,7 +2366,7 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 why = str(e)
             if why:
-                return 409, {"error": why}
+                return 409, {"error": why, "final": why == RUNNING_ALREADY}   # (994: asking again doesn't help)
         else:
             try:
                 data = challenges.validate(body.get("data"))

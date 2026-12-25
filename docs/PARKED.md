@@ -9,7 +9,16 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.71 to 8.73 (25 Dec 2026).
+
+- Going back to an earlier version checks it's whole first, even one kept before 8.68. (971)
+- Pictures of very detailed things in the Lot maker are whole again, not speckled with holes. (972)
+- Someone sitting in a video sits in the copy too, seen from the front, from above or if they're a child, and a dancer with bent knees still doesn't. (973, 984)
+- Make for the game's Hair colours finds Caesar bald, and draws hairstyles with a hat. (941, 974)
+- The Lot maker shows which ground is too steep after a new size, and says what to do. (975)
+- A finished challenge says what carrying on with it does. Two copies of your saves can be called different straight from Settings. (979, 980)
+- Photos missing from the notes kept after joining two folders come back, for folders joined with 8.61 to 8.67 too. (981)
+- A copied foot no longer dips under the floor, and the capture helper skips the hands when you've unticked them. (985, 987)
+- Clothes pictures asked for too early come in by themselves. Names start whole, not cut in the middle of a word. (988, 989)
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 

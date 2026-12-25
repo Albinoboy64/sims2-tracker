@@ -540,7 +540,7 @@ class Unsure(MovedBase):
         moved._photos_back()
         rec = moved._kept()["joined"][0]
         self.assertEqual(self.photos(self.old), {t: [self.PHOTO] for t in ("from before", "changed since", "from since")})
-        self.assertEqual((rec["photos"], rec["hoods"]["N011"]), (True, moved._print(f"{self.old}~N011")), "not taken for something typed since")
+        self.assertEqual((rec["photos"], rec["hoods"]["N011"]), (movedsaves.PHOTOS_BACK, moved._print(f"{self.old}~N011")), "not taken for something typed since")
         note = next(n for n in self.store.journal(f"{self.old}~N011")["00001001"] if n["text"] == "from since")
         self.store.edit_note(f"{self.old}~N011", note["id"], "from since", [])
         moved._photos_back()
@@ -560,7 +560,7 @@ class Unsure(MovedBase):
         moved = self.w.moved
         kept = moved._kept()
         rec = kept["joined"][0]
-        del rec["photos"]
+        rec["photos"] = True   # (981: 8.61 to 8.67 marked theirs so, having missed these)
         was = f"was~{rec['id']}~N011"
         with self.store.lock, self.store.conn as c:
             c.execute("UPDATE journal SET pics=NULL WHERE hood=?", (was,))

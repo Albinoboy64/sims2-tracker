@@ -1508,7 +1508,7 @@ function renderMatchPanel() {
     + `<label>Sort by ${sel("mSort", sortBy, [["best", "best match"], ["likes", "already likes them"], ["name", "name"]])}</label>`
     + `<label class="switch"><input type="checkbox" id="mTurnOns" ${matchPrefs.turnOns ? "checked" : ""}> Only turn-on matches</label>`
     + `<details class="menu help-pop"><summary class="btn small" aria-label="What the list shows, and ${esc(s.first)}'s turn-ons" title="What the list shows, and ${esc(s.first)}'s turn-ons">?</summary><div class="menu-panel menu-right match-legend">${matchLegend(s)}</div></details></div>`
-    + `<p class="hint" style="margin-top:0">${matchPrefs.turnOns ? `${scored.length} of ${shown.length} single Sims share a turn-on` : `${shown.length} single ${shown.length === 1 ? "Sim" : "Sims"}`}${kinCount ? ` · ${kinCount} close relative${kinCount === 1 ? "" : "s"} left out (up to cousins)` : ""}. Sims ${esc(s.first)} already likes${s.turn_ons?.length ? " or who match" : ""} come first.</p>`
+    + `<p class="hint" style="margin-top:0">${matchPrefs.turnOns ? `${scored.length} of ${shown.length} single Sims share a turn-on` : `${shown.length} single ${shown.length === 1 ? "Sim" : "Sims"}`}${kinCount ? ` · ${kinCount} close relative${kinCount === 1 ? "" : "s"} left out (up to cousins)` : ""}.${sortBy === "name" ? "" : ` Sims ${esc(s.first)} already likes${sortBy === "best" && s.turn_ons?.length ? " or who match" : ""} come first.`}</p>`
     + (scored.length ? scored.slice(0, LIMIT).map(({o, r, back, hits, offs, theirs, like, likeBack, shared}) => {
         const tags = relTags(r, back, s, o), kin = kinship(s, o);
         if (kin) tags.push(`${esc(s.first)}'s ${esc(kin)}`);

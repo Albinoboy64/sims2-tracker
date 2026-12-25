@@ -961,7 +961,7 @@ function renderCc() {
   const st = ccLast, r = st?.report;
   if (!r) return;
   if (!r.exists) { $("#ccBody").innerHTML = ccStabHtml() + ccEmpty(st); ccAfterDraw(); return; }
-  const size = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB";
+  const size = n => !n ? "0 MB" : n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB";
   const c = r.counts || {}, q = ccQuery.trim().toLowerCase();
   const shown = r.findings.filter(f => (ccFilter === "all" || f.level === ccFilter)
     && (!q || [f.detail, ...f.files, ...(f.items || [])].some(x => String(x).toLowerCase().includes(q))));

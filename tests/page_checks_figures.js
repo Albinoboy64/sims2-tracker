@@ -235,6 +235,11 @@ window.figureChecks = async ({check, ok, eq, until, sleep, settle, q, qa, closeA
       await until(() => q("#dBody [data-chal-resume]"), "Carry on in Edit items");
       ok(!q("#dBody [data-item]"), "a finished challenge can still be edited");
       panel.tab = "score"; renderPanel();
+      {   // (979) what carrying on does is said; with another one running, that it can't be, and no button that would only refuse
+        const c9 = mine(); ok(/scored from your saves again/.test(chalCarryOn(c9)) && /data-chal-resume/.test(chalCarryOn(c9)), "carrying on scores it again");
+        const all = chal.challenges; all.push({...c9, id: "0000beef", ended: null});
+        try { ok(/only have one challenge running/.test(chalCarryOn(c9)) && !/data-chal-resume/.test(chalCarryOn(c9)), "another is running"); } finally { all.pop(); }
+      }
       ok(/its score is locked/.test(q("#dBody").textContent) && !q("#dBody [data-chal-count], #miniName") && !q("#dBody input:not([disabled])"), "(410) a finished challenge's score can still be changed");
       panel.tab = "edit"; renderPanel();
       q("#dBody [data-chal-resume]").click(); await until(() => mine().ended == null && q("#dBody [data-item]"), "carried on");

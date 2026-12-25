@@ -267,12 +267,12 @@ const binWont = n => { const room = verData?.space?.bin_room ?? Infinity; return
    Recycle Bin, or say first that this drive has none (802). A row's last part, when it has one, is its clear button: [what, its words]. */
 function spaceHtml(sp) {
   const noBin = sp.bin_room === 0, later = n => noBin ? "Stay until you clear them, as this drive has no Recycle Bin"
-    : n > sp.bin_room ? "More than the Recycle Bin takes, so they stay until you clear them" : "Go to the Recycle Bin after 30 days";   // (920)
+    : n > sp.bin_room ? "More than the Recycle Bin takes, so they stay until you clear them" : "Kept for at least 30 days, then go to the Recycle Bin";   // (920; 983: longer if the tracker isn't opened for weeks)
   const rows = [["", "Backups", sp.backups, [sp.kept && `${vSize(sp.kept)} kept because something went missing`, sp.safety && `${vSize(sp.safety)} made before a restore`].filter(Boolean).join(", ")],
     ["", "Versions", sp.versions, ""],
     ["", "Your notes and history", sp.db, sp.damaged ? `plus ${vSize(sp.damaged)} of damaged copies, kept for a look` : ""],
     ["", "Daily copies of them", sp.daily, "How many are kept is in Settings"],
-    ["", "Photos and portraits", sp.pictures, noBin ? "" : "Any that nothing uses go to the Recycle Bin after 30 days"],
+    ["", "Photos and portraits", sp.pictures, noBin ? "" : "Any that nothing uses go to the Recycle Bin after at least 30 days"],
     ["", "Studio's scenes, videos and lots", sp.studio, "Clear videos and pictures in Studio, under Keys and help"],
     ["", "Studio's models", sp.models, "Fetched again if they're needed"],
     ["", "Things you deleted in Studio", sp.removed, later(sp.removed), ["removed", "Clear"]],
@@ -743,7 +743,7 @@ $("#drawer").addEventListener("click", async e => {
   const c = panel.changes?.[+btn.dataset.chgUndo], u = c?.undo;
   if (!u) return;
   if (u.kind !== "extender" && !await ask({title: "Undo this change?", ok: "Undo", html: `<p>${u.kind === "livelink" ? "The tracker takes the Live link out of the game again."
-    : `<b>${esc(c.what)}.</b> The tracker takes it out of the game again and keeps a copy.${c.worn_by?.length ? ` ${esc(c.worn_by.length > 3 ? `${c.worn_by.slice(0, 3).join(", ")} and ${c.worn_by.length - 3} more` : c.worn_by.join(", "))} in the Sim Bin ${c.worn_by.length === 1 ? "uses" : "use"} it, so put them in the game again afterwards.` : ""}`} The game must be closed.</p>`})) return;   // (plan 278f: it said "puts back" of things it takes out)
+    : `<b>${esc(c.what)}.</b> The tracker takes it out of the game again and keeps a copy.${c.worn_by?.length ? ` ${esc(c.worn_by.length > 3 ? `${c.worn_by.slice(0, 3).join(", ")} and ${c.worn_by.length - 3} more` : c.worn_by.join(", "))} in the Sim Bin ${c.worn_by.length === 1 ? "wears" : "wear"} it, and will be without it until ${c.worn_by.length === 1 ? "that Sim is" : "those Sims are"} put in the game again from Studio.` : ""}`} The game must be closed.</p>`})) return;   // (plan 278f: it said "puts back" of things it takes out)
   btn.disabled = true;
   try {
     if (u.kind === "livelink") {

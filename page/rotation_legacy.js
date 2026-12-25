@@ -607,13 +607,13 @@ function renderChallengePanel() {
   setTabs([["score", "Score"], ["edit", "Edit items"]]);
   const body = $("#dBody");
   if (panel.tab === "edit") {
-    body.innerHTML = c.ended ? `<p>This challenge is finished, so its items stay as they were.</p><p><button class="btn small" type="button" data-chal-resume>Carry on with it</button></p>` : chalEditHtml(c);
+    body.innerHTML = c.ended ? `<p>This challenge is finished, so its items stay as they were.</p>` + chalCarryOn(c) : chalEditHtml(c);
     return;
   }
   if (!s) { body.innerHTML = `<p class="hint">This challenge couldn't be scored. Try Edit items, or start it again.</p>`; return; }
   let html = `<div class="banner good chal-total">🏆 <div><b style="font-size:18px">${s.percent != null ? chalNum(s.percent) + "%" : chalPts(s.total)}</b>`
     + (s.max != null ? ` · ${chalNum(s.total)} of ${chalPts(s.max)}` : "") + `</div></div>`
-    + (c.ended ? `<p class="hint">This challenge is finished, so its score is locked. To count, tick or confirm something, choose <b>Carry on with it</b>.</p><p><button class="btn small" type="button" data-chal-resume>Carry on with it</button></p>`
+    + (c.ended ? `<p class="hint">This challenge is finished, so its score is locked.</p>` + chalCarryOn(c)
     : `<p class="hint">Untick a point to leave it out. Ones marked <b>confirm</b> count once you tick them. “Before the tracker” means the game kept no date, so check it happened during this challenge.</p>`);
   const items = s.items.map(it => [it, d.items.find(x => x.id === it.id) || {}]);
   if (s.categories) {
@@ -633,6 +633,13 @@ function renderChallengePanel() {
     body.querySelectorAll("[data-chal-count], [data-chal-mini-del], [data-chal-mini-add], #miniName, #miniPts").forEach(x => x.remove());
     body.querySelectorAll("input").forEach(x => { x.disabled = true; x.closest("label")?.removeAttribute("title"); });
   }
+}
+// (979) what carrying on with a finished challenge does, or why it can't be: the household has another one running
+function chalCarryOn(c) {
+  const other = chalList().find(x => !x.ended && x.id !== c.id && x.fam_id === c.fam_id);
+  return other ? `<p class="hint">To change it, you'd carry on with it, and a household can only have one challenge running. Finish the one they have now first.</p>`
+    : `<p class="hint">To count, tick or confirm something, choose <b>Carry on with it</b>, then finish it again. It's scored from your saves again, so anything played since then counts too.</p>`
+      + `<p><button class="btn small" type="button" data-chal-resume>Carry on with it</button></p>`;
 }
 function chalItemHtml(it, x, d) {
   const pts = x.mode === "goal" ? (it.done ? `✓ ${chalNum(it.score)}` : `worth ${chalNum(x.points)}`) : chalNum(it.score);

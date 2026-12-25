@@ -142,6 +142,8 @@ const couldnt = (what, e, next = "Try again.") => {
   if (/^couldn.t /i.test(why)) return `C${why.slice(1)}${end}${again}`;
   return `Couldn't ${what}${why ? ": " + why : ""}${end}${again}`;
 };
+/* A reason with its full stop, unless it's a question already ("Is it still open?"). */
+const stopped = why => /[?!.]$/.test(why) ? why : why + ".";
 /* What couldn't load, in its place, with Try again (I-PG1). retry runs only from its own button, once. */
 const RETRY = new Map();
 let retryN = 0;
