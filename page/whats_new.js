@@ -2,6 +2,8 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.73", ["Photo Sims: their glasses, earrings and nose jewellery now go into the game with them. Put them in again to add theirs."],
+    []],
   ["8.72", ["Choosing clothes for a Sim: tops, bottoms and full outfits have a picture beside each name, your custom content too.",
             "The Lot maker's pictures of furniture, doors and windows are no longer mirror images."],
     []],
