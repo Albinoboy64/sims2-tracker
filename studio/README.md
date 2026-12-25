@@ -17,6 +17,10 @@ Create parts) fill the window.
 
 ## What's new
 
+- **A dancer with bent knees isn't sat down** (963, seen by the owner; 25 Dec 2026, for the release after 8.69). `seatFix` took the Hiplet dancer, on her toes with bent knees, for
+  someone on a chair for the whole clip, and raised her thighs level: the Sim's knees bent 96 degrees, hers 60. It now also asks the picture (`legsSeen`: hips to ankles, in
+  torso lengths). The chair-stand clip measures 1.14 to 1.23 seated, front and side on; Hiplet 1.42 to 1.54; over 1.3 isn't a sit. Ankles out of the picture: as before.
+  Hiplet's knees now bend 57 degrees; the chair-stand clip still sits.
 - **Copied legs no longer shake** (671; 25 Dec 2026, for the release after 8.69). The capture helper's own reading is steady; the shake was put in by planting the feet.
   - `easePins` (smooth.js) eases a planted foot onto its spot over the four frames before it lands and off it over the four after, in both places feet are
     planted (`motionFrom` pass 2 and `smoothFix`). It used to jump up to 18 cm in one frame. While planted it's held exactly, as before.
@@ -25,7 +29,7 @@ Create parts) fill the window.
   - `smoothFix` eases how far it carries the body over about half a second: it jumped up to 5 cm as the other foot landed.
   - Measured on 8 s each of Hiplet, You da One and JumpStyle through the helper, as the share of knee and foot points that jolt more than the video's own (over one and a half
     times its change of speed and 20 mm): the plain copy 17, 20 and 20% to 2, 4 and 2%; with the usual fixes 9, 4 and 2% to 3, 3 and 3%. Average joint error 3.98,
-    5.20 and 7.15 cm to 3.79, 4.98 and 7.00. `CAPTURE.easePins` off gives the old way, for measuring.
+    5.20 and 7.15 cm to 3.79, 4.98 and 7.00. Hiplet read by the window itself, without the helper: 7% to none, and 2% to none with the fixes. `CAPTURE.easePins` off gives the old way, for measuring.
 - **Faults from the check of 8.67** (plan 941 to 961; 25 Dec 2026, for the release after 8.68):
   - `recolour.with_outfit` (941): 13 parts of three later-pack styles (Caesar bald, sweep, updo) say they're hair by "parts" alone, not "outfit". About
     120 of the game's outfits are marked the same way and are still missing from Studio's lists (962, not built).

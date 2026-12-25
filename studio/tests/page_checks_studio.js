@@ -1138,6 +1138,11 @@
         ok(w[12] > 0.9 && Math.abs(sat[12][25][2] - (0.5 - 0.338 * Math.sin(7 * Math.PI / 180))) < 0.01, `a seated person's thighs come up to 7 degrees below level (${sat[12][25][2].toFixed(3)})`);
         const stood = Array.from({length: 12}, () => pose(0.02, 0.45)); M3.seatFix(stood);
         ok(Math.abs(stood[6][25][2] - 0.05) < 1e-9, "standing legs left alone");
+        // (963) the same knees on someone whose legs show long in the picture are a dancer's, not a sitter's
+        const legPic = drop => { const i = Array.from({length: 33}, () => [0.5, 0.3]); i[23] = i[24] = [0.5, 0.5]; i[27] = i[28] = [0.5, 0.5 + drop]; return kt.legsSeen(i, 1.5); };
+        const bent = Array.from({length: 24}, () => pose(0.28, 0.19)), inChair = Array.from({length: 24}, () => pose(0.28, 0.19));
+        M3.seatFix(bent, 18, bent.map(() => legPic(0.29))); M3.seatFix(inChair, 18, inChair.map(() => legPic(0.24)));
+        ok(Math.abs(bent[12][25][2] - 0.31) < 1e-9 && inChair[12][25][2] > 0.44 && legPic(0.6) === null, `a dancer with bent knees isn't sat down (${bent[12][25][2].toFixed(3)}, seated ${inChair[12][25][2].toFixed(3)})`);
         const brief = Array.from({length: 12}, () => pose(0.28, 0.19)); M3.seatFix(brief);
         ok(Math.abs(brief[6][25][2] - 0.31) < 1e-9, "under 1.2 s isn't a sit");
       }

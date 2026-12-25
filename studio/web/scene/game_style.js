@@ -488,7 +488,7 @@
     // (0.28) limbs pointing at the camera given their full length back first
     for (const p of (CAPTURE.depth && !quick ? M.fixDepth(pts) : pts)) frames.push(M.bodyFrame(p, frames.length ? frames[frames.length - 1].heading : null));
     // (0.87) a seated person's thighs, read sloping down from the front, raised to level so the Sim sits (M.seatFix)
-    if (CAPTURE.seat && !quick && CAPTURE.body) M.seatFix(frames.map(f => f.pts));
+    if (CAPTURE.seat && !quick && CAPTURE.body) M.seatFix(frames.map(f => f.pts), 18, pts.legs);
     // (0.30) the way they face at the start: from the first frame they're clearly seen (hips their usual width apart),
     // not a blur at the start of a shot, whose guessed facing turned the whole copy sideways
     const hipW = frames.map(fr => Math.hypot(fr.pts[23][0] - fr.pts[24][0], fr.pts[23][1] - fr.pts[24][1])), hipMed = hipW.slice().sort((x, y) => x - y)[hipW.length >> 1] || 0;

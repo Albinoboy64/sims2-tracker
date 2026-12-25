@@ -12,6 +12,7 @@ Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner deci
 Everything up to 8.69 (25 Dec 2026) has gone out.
 
 - "Copying a dance: legs no longer twitch as feet land and lift. This helps most with the capture helper."
+- "A Sim copying a dancer with bent knees no longer squats as if on a chair."
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 

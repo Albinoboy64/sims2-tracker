@@ -486,8 +486,12 @@
   // (0.90) the game's seated thighs: 5-9 degrees below level (dining chair -9, living chair and sofa -5, stool -7;
   // the anthropometry session's anim_sitting.json), so 7 below rather than level
   const SEAT_THIGH = 83 * deg;
-  function seatFix(P, minRun = 18) {
-    const seated = P.map(p => !!p && LEG_PTS.every(([h, k, [a]]) => {
+  // (963) legs: each frame's hips-to-ankles distance in the picture, in torso lengths (legsSeen). Someone seated measures 1.14 to 1.23
+  // (the chair-stand clip, front and side on); a dancer up on her toes with bent knees, 1.42 to 1.54, was sat down for a whole copy
+  const SEAT_LEGS = 1.3;
+  function seatFix(P, minRun = 18, legs = null) {
+    const tall = P.map((_, f) => { const near = legs ? legs.slice(Math.max(0, f - 7), f + 8).filter(v => v != null).sort((a, b) => a - b) : []; return near.length > 0 && near[near.length >> 1] > SEAT_LEGS; });
+    const seated = P.map((p, f) => !!p && !tall[f] && LEG_PTS.every(([h, k, [a]]) => {
       const t = sub(p[k], p[h]), s = sub(p[a], p[k]), lt = len(t), ls = len(s);
       if (lt < 1e-3 || ls < 1e-3) return false;
       const off = Math.acos(Math.max(-1, Math.min(1, -t[2] / lt)));
