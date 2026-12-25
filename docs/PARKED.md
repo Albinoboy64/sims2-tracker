@@ -10,15 +10,13 @@ Last checked: 23 December 2026, after 8.50.
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
 
-- Going back to an earlier version checks it's whole first, even one kept before 8.68. (971)
-- Pictures of very detailed things in the Lot maker are whole again, not speckled with holes. (972)
-- Someone sitting in a video sits in the copy too, seen from the front, from above or if they're a child, and a dancer with bent knees still doesn't. (973, 984)
-- Make for the game's Hair colours finds Caesar bald, and draws hairstyles with a hat. (941, 974)
-- The Lot maker shows which ground is too steep after a new size, and says what to do. (975)
-- A finished challenge says what carrying on with it does. Two copies of your saves can be called different straight from Settings. (979, 980)
-- Photos missing from the notes kept after joining two folders come back, for folders joined with 8.61 to 8.67 too. (981)
-- A copied foot no longer dips under the floor, and the capture helper skips the hands when you've unticked them. (985, 987)
-- Clothes pictures asked for too early come in by themselves. Names start whole, not cut in the middle of a word. (988, 989)
+- "Copying a video: someone sitting is made to sit whether they're seen from the front or the side. A dancer with bent knees still isn't."
+- "Going back to your last version checks the whole of its kept copy, even one kept before 8.68."
+- "Lot maker: pictures of very detailed things no longer have gaps. After a new size, the plan shows which ground is too steep and says what to do."
+- "Make for the game: Hair colours finds Caesar bald and more of the game's hairstyles, and draws hairstyles with hats. Names aren't cut in the middle of a word."
+- "A finished challenge says what Carry on with it does. Settings can say that two folders with some of the same Sims are different."
+- "Photos missing from the notes kept after joining two folders come back."
+- "Copying a dance: feet no longer dip under the floor as they land, and the capture helper leaves out the hands when Their hands is unticked."
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
