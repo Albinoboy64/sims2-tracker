@@ -572,7 +572,7 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
                 self.put(more={key: "1c050000:00000002"}, seen=seen)
             self.assertEqual(seen["ready"], ["DL", "DL"], "made clothes too: once before anything is looked up, once after the details")
 
-    def put(self, found_after_ready=True, more=None, refuse=False, new="Sims 2 Tracker Face details Bea.package", crash=False, seen=None, hair=None, hairs=None, bottom=None):
+    def put(self, found_after_ready=True, more=None, refuse=False, new="Sims 2 Tracker Face details Bea.package", crash=False, seen=None, hair=None, hairs=None, bottom=None, wear=""):
         from studio import dbpf_write, savedsim
         from studio import studio_server as ss
         seen = {} if seen is None else seen
@@ -624,7 +624,7 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
 
         def make(planner, install, spec, names, age, **kw):
             seen["names"], seen["spec"], seen["kw"] = names(spec, 3), spec, kw
-            return {"file": "Sims 2 Tracker Bea", "raw": b"x", "age": "Adult", "held": 0, "kept_clothes": False, **({"hair": hair} if hair else {}), "bottom": bottom}
+            return {"file": "Sims 2 Tracker Bea", "raw": b"x", "age": "Adult", "held": 0, "kept_clothes": False, **({"hair": hair} if hair else {}), "bottom": bottom, "wear": wear}
         with mock.patch.object(ss, "DETAILS_IN_GAME", True), mock.patch.object(ss, "AGE_LINES_IN_GAME", False), \
                 mock.patch.object(ss, "_ingame_place", lambda h, sc, hood: ("game", "install", Made())), \
                 mock.patch.object(ss, "_game_running", lambda: False), mock.patch.object(ss, "_details_into_game", details), \
@@ -633,6 +633,10 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
                 mock.patch.object(ss, "photo_makeup", lambda: {}), mock.patch.object(savedsim, "make", make):
             got = ss.photo_sim_into_game(H(), SC(), {"id": self.SPEC["id"], "hood": "x"})
         return got, seen
+
+    def test_clothes_not_for_every_day_are_named(self):
+        """1096: the window says which wear the clothes chosen went in as, and nothing for everyday ones."""
+        self.assertEqual([self.put(wear=w)[0].get("wear") for w in ("formal", "")], ["formal", None])
 
     def test_age_lines_held_back_and_details_worn(self):
         got, seen = self.put()

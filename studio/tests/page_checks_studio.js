@@ -1492,6 +1492,37 @@
       eq(W({}, "bottom", jeans, dressed, [], bottoms), null, "no top to go with it");
     });
 
+    await check("1096: a photo Sim's clothes are listed by what they're worn for", async () => {
+      const gown = ["w:1", "afbodygown_red", "", 8, 32], both = ["w:2", "afbodyboth_red", "", 8, 33], day = ["w:3", "aftopshirt_red", "", 4, 7], coat = ["w:4", "aftopcoat_red", "", 4, 4096], dive = ["w:5", "aftopdive_red", "", 4, 8 | 512];
+      const jeans = ["w:6", "afbottomjeans_red", "", 16, 7], ski = ["w:7", "afbottomski_red", "", 16, 4096 | 1], real = window.fetch, host = document.createElement("div");
+      window.fetch = (u, o) => String(u).includes("/api/studio/wardrobe") ? Promise.resolve(new Response(JSON.stringify(String(u).includes("/pic.json") ? {error: "none"} : {items: String(u).includes("kind=bottom") ? [jeans, ski] : [gown, both, day, coat, dive]}),
+        {status: 200, headers: {"Content-Type": "application/json"}})) : real(u, o);
+      document.body.append(host);
+      let on = {outfit: "w:3", oname: day[1], bottom: "w:6", bname: jeans[1]}, body = {keys: ["w:3", "w:6"], part: 4, own_bottom: false, cats: 7};
+      const keys = () => [...host.querySelectorAll("#scWardList [data-ward-wear]")].map(b => b.dataset.wardWear).filter(Boolean).join(" ");
+      const list = async (kind, wear, want) => {
+        const w = host.querySelector("#scWardWear"); w.value = wear; w.dispatchEvent(new Event("change"));
+        host.querySelector(`[data-ward-kind=${kind}]`).click();
+        await until(() => keys() === want, `${kind}, ${wear}: ${want || "none"} (${keys()})`);
+      };
+      const wear = async key => { let put = null; on.done = w => { put = w; }; host.querySelector(`[data-ward-wear="${key}"]`).click(); await until(() => put && !host.dataset.wearing, "put on"); return put; };
+      try {
+        StudioScene.wardrobePanel(host, {age: "Worn for", sex: "f", kinds: ["top", "bottom", "full"], byWear: "everyday", own: "The game's choice", wears: () => true,
+          wear: () => ({outfit: on.outfit, oname: on.oname, bottom: on.bottom, bname: on.bname}), body: () => body, put: async w => on.done(w)});
+        await list("full", "everyday", "w:2"); await list("full", "formal", "w:1"); await list("top", "swimwear", "w:5"); await list("top", "formal", "");
+        ok(/No tops for formal wear at this age and sex\. Look in Full outfits\./.test(host.querySelector("#scWardList").textContent), "said where there are none");
+        eq([...host.querySelector("#scWardWear").options].filter(x => !x.hidden).map(x => x.value), ["everyday", "formal", "swimwear", "outerwear"], "only the kinds there's something for");
+        await list("bottom", "swimwear", "");
+        const w = host.querySelector("#scWardWear"); w.value = "formal"; w.dispatchEvent(new Event("change"));
+        await until(() => keys() === "w:1" && host.querySelector("[data-ward-kind=full]").classList.contains("on"), "straight to Full outfits where that's all there is");
+        await list("bottom", "everyday", "w:6 w:7");
+        await list("bottom", "outerwear", "w:7");
+        eq((await wear("w:7")).outfit, "w:4", "outdoor trousers get a coat, not the everyday shirt they have on");
+        await list("top", "outerwear", "w:4");
+        eq((await wear("w:4")).bottom, undefined, "and everyday jeans don't stay with a coat");
+      } finally { window.fetch = real; host.remove(); }
+    });
+
     await check("Studio: a lot from the neighbourhood is offered as the backdrop", async () => {
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
       StudioScene.state.sel = []; StudioScene.lotSceneDialog();

@@ -1204,8 +1204,9 @@ too** adds LeeFish, the Internet Archive and, for clothes, Around the Sims 2; th
 open in your browser.
 Once the photo is read, Studio looks for the closest hairstyle by itself and puts it on, and the closest clothes too when the
 photo shows them from the shoulders to the hips (up to half a minute the first time). Anything you choose meanwhile is kept.
-**Choose a top, bottom or outfit…** lists every everyday top, bottom and full outfit you have, so a top and a
-bottom can be chosen apart; **Try on…** does the same for any Sim in Scene, for every kind of wear. In the game a photo
+**Choose a top, bottom or outfit…** lists every top, bottom and full outfit you have, so a top and a
+bottom can be chosen apart; **Worn for** changes from everyday clothes to formal wear, pyjamas, swimwear or outerwear, which
+in the game they put on for that. **Try on…** does the same for any Sim in Scene. In the game a photo
 Sim wears the bottom you chose too.
 The photo window shows their Sim in 3D: drag to turn them all the way round, or
 switch to the whole body. **Add photos from other angles** takes up to five more
@@ -1221,7 +1222,7 @@ colour made with **Eyes in the photo's colour**, is worn by their Sim as soon as
 it's made (eye colours are genes, so their children can inherit it). A hair colour you made goes into the game with them. It
 isn't a gene, so children they have get one of the game's own hair colours. As an elder they keep the style, in grey,
 if the game has a grey one (for a colour made before 8.79, Undo it and make it again). A new shape of hair stays here for now: in the game they wear the style it was made from. Their glasses and
-jewellery go in with them, the jewellery with everyday clothes only. Some glasses don't go with every outfit, as in the
+jewellery go in with them, the jewellery with everyday clothes and any other kind you chose for them, no others. Some glasses don't go with every outfit, as in the
 game. Anything not made for their age is left off, as is blush under face details, and the window says so. Brows are
 chosen by their shape in the photo, and **Brows in the photo's colour** makes
 their brows in the photo's own brow colour. Under **Extras**, a mole, freckles, a
@@ -1554,9 +1555,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   white or grey you click evens the hair and eyes, not the skin (it made skin
   tones worse when measured).
 
-- **A photo Sim's clothes in the game:** the game only keeps everyday clothes on them.
-  Put in with formal wear, swimwear, nightwear or a coat, they come out in something the
-  game picks, and it can change each time. Choose the clothes in Create-a-Sim instead.
+- **A photo Sim's clothes in the game:** a photo Sim has one outfit. If it's formal wear,
+  pyjamas, swimwear or outerwear, the game picks their everyday clothes. With a coat it may
+  give them other hair, such as a style with earmuffs, as it does for its own Sims. Both can
+  be changed in Create-a-Sim.
 - **Custom colours on photo Sims put in the game:** custom eye colours, make-up,
   eyebrows, facial hair, hair and skin tones go in as chosen. Eyebrows, facial hair and
   some blush are made for one hair colour or skin tone, and the game takes them off a

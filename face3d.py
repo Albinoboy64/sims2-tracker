@@ -5515,22 +5515,24 @@ class Planner:
             info["stance"], info["stances"] = used, self.stances(age, sex)
         return pose or head
 
-    def bottom_for(self, top_key, age, sex):
+    def bottom_for(self, top_key, age, sex, cats=None):
         """A bottom (trousers, skirt, shoes: catalog outfit 16) to go with a top in the whole body, as
         Create-a-Sim would offer it: same age and sex, sharing one of the top's categories (everyday, formal...),
         no hidden, costume or CAS-only parts. Picked by the top's own key, so the same top always gets the same
-        bottom (no dice: the outfits and children picked stay exactly as they were). None if there's none."""
+        bottom (no dice: the outfits and children picked stay exactly as they were). None if there's none.
+        cats: only for these categories (1096), rather than any the top has."""
         top = self.install.idx.get("outfits", {}).get(top_key)
         if not top:
             return None
-        key = (age, sex, top[4] or 0)
+        cats = cats or top[4] or 0
+        key = (age, sex, cats)
         cache = self.__dict__.setdefault("_bottoms", {})
         if key not in cache:
             letter, out = "pctaeb"[age], []
             for k, v in self.install.idx.get("outfits", {}).items():
                 name, ages, gender, category, flags = v[0], v[2] or 0, v[3] or 0, v[4] or 0, v[6] or 0
                 if (v[5] == 16 and ages & (8 if age == 3 else AGE_BITS[age]) and (not gender or gender & GENDER_BITS[sex])
-                        and category & (top[4] or 1) and not flags & 1 and name[:1] == letter and not name.startswith("casie_")
+                        and category & (cats or 1) and not flags & 1 and name[:1] == letter and not name.startswith("casie_")
                         and not OUTFIT_BAD.search(name) and "naked" not in name):
                     out.append((name, k))
             cache[key] = [k for _, k in sorted(out)]
@@ -5687,7 +5689,7 @@ class Planner:
                 out["bottom"] = self.install.idx["outfits"][under][0]
                 out["own_bottom"] = under == bottom
             if self.__dict__.get("_studio"):   # (Studio: which parts these are, so a top or a bottom can be changed alone)
-                out["keys"], out["part"] = [okey, under or ""], v[5]
+                out["keys"], out["part"], out["cats"] = [okey, under or ""], v[5], v[4] or 0   # (cats: 1096, what they're worn for)
         return out
 
     def _body_mesh(self, v, okey, cut, turns=None, head=None, shape=None):

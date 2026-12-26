@@ -59,6 +59,16 @@ class PickClothes(unittest.TestCase):
             self.assertEqual(low(ss.pick_clothes(p, "a:1", "f", 3, odd)), ["a:1", "a:2"], odd)
         self.assertEqual(low(ss.pick_clothes(p, "a:5", "f", 3, "a:3")), ["a:5"], "a full outfit has none")
 
+    def test_clothes_go_under_the_wear_they_are_for(self):
+        """(1096) under everyday, the game swapped any that aren't for every day for something of its own"""
+        outfits = {"a:1": ["afbodygown_red", 0, 8, 1, 32, 8, 0], "a:2": ["aftopcoat_blue", 0, 8, 1, 4096, 4, 0], "a:3": ["afbottomjeans_blue", 0, 8, 1, 7, 16, 0],
+                   "a:4": ["afbottomski_blue", 0, 8, 1, 4096, 16, 0], "a:5": ["afbodyboth_red", 0, 8, 1, 33, 8, 0], "a:6": ["afbodyodd_red", 0, 8, 1, 0, 8, 0]}
+        p = types.SimpleNamespace(install=types.SimpleNamespace(idx={"outfits": outfits}), bottom_for=lambda top, age, sex, cats=None: "a:4" if cats == 4096 else "a:3")
+        self.assertEqual(ss.pick_clothes(p, "a:1", "f", 3), [(0x200008, "a:1")])
+        self.assertEqual(ss.pick_clothes(p, "a:2", "f", 3), [(0x10000004, "a:2"), (0x10000010, "a:4")])
+        self.assertEqual(ss.pick_clothes(p, "a:2", "f", 3, "a:3")[1], (0x10000010, "a:4"), "everyday trousers don't go with a coat's place")
+        self.assertEqual([ss.pick_clothes(p, k, "f", 3) for k in ("a:5", "a:6")], [[(ss.K_BODY, "a:5")], [(ss.K_BODY, "a:6")]])
+
 
 class FakePlanner:
     """Enough of face3d.Planner for savedsim.make: the faces above, no far-detail meshes, one hairstyle (the
@@ -855,6 +865,43 @@ class WornTests(unittest.TestCase):
                              (ss.T_GZPS, 2, lambda d: ss.with_values(d, {"outfit": (ss.U32, 1)})),
                              (ss.T_IDR, 2, lambda d: d[:-1] + b"x")):
             self.refused(self.one, replace(self.one["raw"], t, change, i))
+
+    def dressed(self, clothes, acc=None):
+        with mock.patch.object(ss, "pick_clothes", return_value=clothes):
+            return self.make(acc or {}, plain=not acc)
+
+    def test_clothes_not_for_every_day_beside_the_everyday_ones(self):
+        """1096: under their own kind of wear, with the everyday hair, face and jewellery again, as the game lists its own Sims'."""
+        a = self.aged(self.make({}, plain=True))
+        parts = [k for k in range(a["listcnt"]) if int(a["lk%d" % k]) in (ss.K_TOP, ss.K_BODY, ss.K_BOTTOM)]
+        self.assertTrue(parts)
+        for n, bit in enumerate(cc.SAVED_WEAR):   # (a whole outfit and a top with a bottom by turns, two of them with glasses and jewellery)
+            clothes = [(bit << 16 | 4, "2c17b74a:00000004"), (bit << 16 | 16, "2c17b74a:00000010")] if n % 2 else [(bit << 16 | 8, "2c17b74a:00000008")]
+            acc = self.look() if n in (1, 2) else None
+            got = self.dressed(clothes, acc)
+            self.assertEqual(self.report(got, world=self.world_of(got)).problems, [])
+            self.assertEqual((ss.WEAR_KINDS[got["wear"]], got["kept_clothes"]), (bit, False))
+            now = self.aged(got)
+            at = {int(now["lk%d" % k]): [now["le%d_%d" % (k, m)] for m in range(int(now["ls%d" % k]))] for k in range(now["listcnt"])}
+            self.assertEqual(list(at), sorted(at))
+            for part in (1, 2) + ((0x20,) if acc else ()):
+                self.assertEqual(at[bit << 16 | part], at[0x10000 | part])
+            self.assertTrue(all(int(a["lk%d" % k]) in at for k in parts), "their everyday clothes stay")
+
+    def test_other_wear_changed_is_refused(self):
+        got = self.dressed([(0x200008, "2c17b74a:00000008")], self.look())
+        a, world = self.aged(got), self.world_of(got)
+        world.add_worn(got["worn"])
+        k = {int(a["lk%d" % n]): n for n in range(a["listcnt"])}
+        hair, face, body, own = (k[0x200000 | x] for x in (1, 2, 8, 0x20))
+        for vals in ({"lk%d" % body: str(0x80008)}, {"lk%d" % body: str(0x200004)}, {"lk%d" % body: str(0x200040)}, {"lk%d" % body: str(0x400008)}, {"lk%d" % body: str(0x200001)},
+                     {"le%d_0" % hair: a["le%d_0" % body]}, {"le%d_1" % face: a["le%d_0" % face]}, {"ls%d" % face: "1"}, {"ls%d" % own: "1"}, {"le%d_0" % body: a["le%d_0" % hair]},
+                     {"ls%d" % hair: "01"}, {"ls%d" % body: "2"}, {"lk%d" % hair: str(0x200008)}, {"lk%d" % own: str(0x400020)}, {"lk%d" % hair: "0" + str(0x200001)},
+                     {"lk%d" % k[ss.K_HAIR]: str(0x80001)}, {"listcnt": a["listcnt"] - 1}):
+            rep = cc.check_saved_sim(replace(got["raw"], ss.T_AGED, lambda d: ss.with_values(
+                d, {x: (ss.STR if isinstance(v, str) else ss.U32, v) for x, v in vals.items()})), world)
+            self.assertTrue(rep.problems, vals)
+            self.assertNotIn(INTERNAL, rep.problems[0])
 
     def test_the_description_must_name_what_they_wear(self):
         def other(**vals):

@@ -264,6 +264,7 @@
       const has = (menu, at, not = "") => Object.keys(T[menu]).find(k => T[menu][k].at[at] && !T[menu][k].at[not]), day = Object.keys(T.glasses).find(k => T.glasses[k].day?.includes("3f") && T.glasses[k].at["3m"]);
       eq(say({nose: has("nose", "3f", "1f")}, "f", "Child"), ["Their nose piece isn't made for a child, so it's left off."], "a nose piece on a child: nothing about everyday clothes");
       eq(say({nose: has("nose", "3f", "1f"), earrings: has("earrings", "3f")}, "f", "Adult"), ["In the game their earrings and nose piece show with everyday clothes only."], "both on an adult");
+      eq(kt.accGameSay({acc: {earrings: has("earrings", "3f")}, sex: "f"}, "Adult", "formal wear"), ["In the game their earrings show with everyday clothes and their formal wear only."], "1096: and with a formal outfit chosen for them");
       eq([say({glasses: day}, "f", "Adult"), say({glasses: day}, "m", "Adult"), say({}, "f", "Adult")], [["In the game their glasses show with everyday clothes only."], [], []], "the designer sunglasses, a woman's only");
       eq(say({glasses: has("glasses", "3f", "4f") || "gone"}, "f", "Elder").length, has("glasses", "3f", "4f") ? 1 : 0, "glasses not made for an elder");
       eq([["acc_nose"], ["blush", "acc_glasses", "acc_nose"], ["style"], undefined].map(kt.accOffSay), ["Their nose piece was left off.", "Their glasses and nose piece were left off.", "", ""], "each by its own name afterwards");

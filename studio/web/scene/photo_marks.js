@@ -1114,16 +1114,19 @@
   const photoUnsaved = ph => !!ph.id && !!ph.spec && (ph.saved !== photoKey(ph) || ph.keep !== ph.savedKeep);   // (8.41: Keep the photos changed counts too)
   const madeHair = key => /^1c050000:/i.test(key || "");   // (the group what's made in Studio goes in, and Body Shop's)
   // (1003, 1005) what's to know of a photo Sim's glasses and jewellery before they go in at an age: those not made for it are left off, and
-  // jewellery, and the few glasses the game files with it, show with everyday clothes only
+  // jewellery, and the few glasses the game files with it, show with everyday clothes only, and with those chosen for them for another kind of wear (1096: wear, its word)
   const ACC_WORDS = {glasses: "glasses", earrings: "earrings", nose: "nose piece"};
-  function accGameSay(sp, age) {
+  function accGameSay(sp, age, wear = "") {
     if (!ACC || !sp?.acc) return [];
     const at = `${{Child: 1, Teen: 2, Elder: 4}[age] || 3}${sp.sex}`, look = k => ACC[k]?.[sp.acc[k]], mine = ACC_MENUS.map(([k]) => k).filter(look);
     const no = mine.filter(k => !look(k).at[at]), day = mine.filter(k => look(k).at[at] && (k !== "glasses" || look(k).day?.includes(at)));
     const words = ks => listOf(ks.map(k => ACC_WORDS[k])), one = ks => ks.length === 1 && ks[0] === "nose";
     return [...(no.length ? [`Their ${words(no)} ${one(no) ? "isn't" : "aren't"} made for ${/^[AE]/.test(age) ? "an" : "a"} ${age.toLowerCase()}, so ${one(no) ? "it's" : "they're"} left off.`] : []),
-            ...(day.length ? [`In the game their ${words(day)} ${one(day) ? "shows" : "show"} with everyday clothes only.`] : [])];
+            ...(day.length ? [`In the game their ${words(day)} ${one(day) ? "shows" : "show"} with everyday clothes${wear ? ` and their ${wear}` : ""} only.`] : [])];
   }
+  // (1096) what the clothes chosen for a photo Sim are worn for in the game, where that isn't every day ("" otherwise, or till they're drawn)
+  const wornFor = ph => { const b = ph.body, k = ph.spec?.outfit && b?.keys?.[0] === ph.spec.outfit ? wearKind(b.cats) : "everyday"; return k === "everyday" ? "" : k; };
+  const wornForSay = ph => wornFor(ph) ? `In the game these are their ${wearWord(wornFor(ph))}. Their everyday clothes are the game's choice.${wornFor(ph) === "outerwear" ? " It may give them other hair with a coat." : ""}` : "";
   function accOffSay(off) {   // (1021) into_the_game.py's off: which of them were left off, by name
     const gone = (off || []).filter(k => k.startsWith("acc_")).map(k => ACC_WORDS[k.slice(4)]);
     return gone.length ? `Their ${listOf(gone)} ${gone.length === 1 && gone[0] === ACC_WORDS.nose ? "was" : "were"} left off.` : "";
@@ -1156,12 +1159,12 @@
         : age === "Elder" && g.hairGrey ? "As an elder their hair is grey. Made younger in Create-a-Sim, they wear your colour."   // (935)
         : age === "Elder" ? "As an elder they go in with the game's own hairstyle that yours was made from, in grey."
         : "Their new hair colour goes in with them. Any children they have get one of the game's own hair colours."}</p>` : "")   // (657, 661: MADE_HAIR_IN_GAME)
-      + (ph.accOn ? accGameSay(ph.spec, age).map(t => `<p class="hint">${esc(t)}</p>`).join("") : "")   // (668, 656, 1003, 1005)
+      + (ph.accOn ? accGameSay(ph.spec, age, wornFor(ph) && wearWord(wornFor(ph))).map(t => `<p class="hint">${esc(t)}</p>`).join("") : "")   // (668, 656, 1003, 1005)
       + (g.err ? `<p class="hint sc-err" role="alert">${esc(g.err)}</p>` : "")
       + (g.recs?.length ? `<p class="hint">In the game as ${g.recs.map(r => `“${esc(r.file.replace(/\.package$/i, ""))}”${r.state === "saved" ? "" : " (not saved properly: Undo takes it out)"}`).join(", ")}.`
         + ` To take them out again, use Tracker's changes in the tracker.</p>` : "")
       + (g.ask
-        ? `<p class="hint">Put ${name} in the game as ${/^[AE]/.test(age) ? "an" : "a"} ${ageWord}? Make sure The Sims 2 is closed.</p>`
+        ? `<p class="hint">Put ${name} in the game as ${/^[AE]/.test(age) ? "an" : "a"} ${ageWord}? Make sure The Sims 2 is closed.${wornFor(ph) ? " " + esc(wornForSay(ph)) : ""}</p>`
           + `<div class="sc-tools"><button type="button" class="btn small primary" id="scPhGameYes"${g.busy ? " disabled" : ""}>Put them in</button>`
           + `<button type="button" class="btn small" id="scPhGameNo"${g.busy ? " disabled" : ""}>Cancel</button></div>`
         : `<div class="sc-tools">${field("Age in the game", `<select id="scPhGameAge">${PHOTO_AGES.map(a => `<option${a === age ? " selected" : ""}>${a}</option>`).join("")}</select>`)}`
@@ -1245,7 +1248,7 @@
       const c = me && (me.top || me.low);
       if (!c) { if (me) g.msg = `<p class="hint sc-err" role="alert">Couldn't read the clothes' colour: they weren't clear in the photo. Choose a colour in More, Make for the game, instead.</p>`; redraw(); return true; }
       g.msg = ""; redraw();
-      maker({kind: "clothes", key: ph.spec.outfit, colour: "#" + c.map(v => v.toString(16).padStart(2, "0")).join(""), label: `${ph.spec.name}'s everyday clothes`});
+      maker({kind: "clothes", key: ph.spec.outfit, colour: "#" + c.map(v => v.toString(16).padStart(2, "0")).join(""), label: `${ph.spec.name}'s clothes`});
       return true;
     }
     const yes = e.target.closest("#scPhGameYes");   // (8.37, item 27: Undo is in Tracker's changes)
@@ -1259,11 +1262,12 @@
     else {
       const notes = [got.held ? `${got.held} face ${got.held === 1 ? "value was" : "values were"} brought within the game's range.` : "",
         got.kept_clothes ? "Their own clothes aren't made for that age, so they wear the game's." : "",
+        got.wear ? `The clothes you chose are their ${wearWord(got.wear)}; every day they wear the game's choice.` : "",
         got.left?.length ? `Their ${got.left.length > 1 ? got.left.slice(0, -1).join(", ") + " and " + got.left.at(-1) : got.left[0]} couldn't go in, so they wear the game's nearest. It may be made for another age, hair colour or skin tone.` : "",
         accOffSay(got.off),
         ...(got.off || []).map(k => ({made_style: "They wear the hairstyle yours was made from, in the nearest of the game's colours.", style: "Their hairstyle couldn't go in, so they wear another. It may be one made in Studio or Body Shop, or not made for that age.",
           own_style: "Their hairstyle is one of the game's that the tracker can't put on a Sim in the game yet, so they wear another.",
-          bottom: "The bottom you chose is gone, or isn't made for that age, so they wear another.", blush: "Their blush was left off, as their face details take its place in the game.",
+          bottom: "The bottom you chose is gone, or isn't made for that age or kind of clothes, so they wear another.", blush: "Their blush was left off, as their face details take its place in the game.",
           hshape: "Their hair has the style's own shape, not the photo's.", body: "They have the game's usual body, not a fit or fat one.", xs: "The extra shape of their face was left off."})[k] || ""),
         got.needs ? `They use ${got.needs} ${got.needs === 1 ? "item" : "items"} from Downloads, which the game needs to show them.` : ""].filter(Boolean);
       const said = more => `<p class="hint">Saved. Next, start the game and follow steps 3 to 5 above to find them in the Sim Bin.${more}</p>`;

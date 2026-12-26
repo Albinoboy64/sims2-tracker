@@ -704,6 +704,7 @@ def photo_sim_into_game(h, sc, body):
     return {"file": rec["file"], "age": got["age"], "held": got["held"], "kept_clothes": got["kept_clothes"],
             "needs": len(rec.get("needs_downloads") or []), **({"made_tone": True} if tone else {}),
             **({"left": left} if cc_check.CUSTOM_LOOKS and (left := _custom_left(asked, spec, tone, got)) else {}),
+            **({"wear": got["wear"]} if got.get("wear") else {}),   # (1096: clothes that aren't for every day, under the wear they're for)
             **({"off": off} if off else {}), **({"details": made_now} if made_now else {})}
 
 

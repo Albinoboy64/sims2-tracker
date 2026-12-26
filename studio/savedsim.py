@@ -84,6 +84,11 @@ ZERO_GUID = "00000000-0000-0000-0000-000000000000"
 DEAD_ZONE, LIMIT = 0.075, 1.0    # Create-a-Sim snaps |v| < 0.075 to 0; Studio writes within -1..1 (plan A5)
 # the parts a Sim wears, by their AGED key: hair, face (their own skin part), top, whole body, bottom
 K_HAIR, K_FACE, K_TOP, K_BODY, K_BOTTOM = 0x10001, 0x10002, 0x10004, 0x10008, 0x10010
+# (1096) a key is the kind of wear (its high half, the category bits a part of clothes has) and the part of the body. The game's own Sims in a
+# neighbourhood have hair, face and clothes under each kind, hair and face as the everyday ones (672 of them read). Clothes that aren't for
+# every day (1, 2 or 4) go under the first of these they're made for: under everyday, the game swapped them for something of its own.
+EVERYDAY = 7
+WEAR_KINDS = {"formal": 32, "swimwear": 8, "pyjamas": 16, "athletic": 512, "outerwear": 4096}
 
 CPF = bytes.fromhex("e050e7cb")   # a binary property set starts so
 U32, STR, BOOL, F32, S32 = 0xEB61E4F7, 0x0B8BEA18, 0xCBA908E1, 0xABC78708, 0x0C264712
@@ -603,21 +608,31 @@ def pick_own_hair(planner, style, sex, stage, family):
     return same[0]["key"] if same else None
 
 
+def wear_kind(category):
+    """(1096) What clothes of these categories are worn for: "" for every day, else one of WEAR_KINDS."""
+    return "" if not category or category & EVERYDAY else next((k for k, bit in WEAR_KINDS.items() if category & bit), "")
+
+
 def pick_clothes(planner, outfit, sex, stage, bottom=None):
-    """[(AGED part key, part key)] for the photo Sim's everyday clothes at this age: a whole outfit, or a top with a
-    bottom to go with it (`bottom`, the one chosen for them, where it's made for this age and sex; else one picked).
+    """[(AGED part key, part key)] for the photo Sim's clothes at this age, under the kind of wear they're for (wear_kind): a whole outfit, or a
+    top with a bottom to go with it (`bottom`, the one chosen for them, where it's made for this age, sex and kind of wear; else one picked).
     None if their outfit isn't made for this age and sex (the premade's own are kept then)."""
     outfits = planner.install.idx.get("outfits", {})
     v = outfits.get(outfit or "")
     fits = lambda p: (p[2] or 0) & (8 if stage == 3 else face3d.AGE_BITS[stage]) and (not p[3] or p[3] & face3d.GENDER_BITS[sex])   # noqa: E731
     if not v or not fits(v):
         return None
-    part, low = v[5], outfits.get(bottom or "")
+    part, low, kind = v[5], outfits.get(bottom or ""), wear_kind(v[4])
+    cats = WEAR_KINDS.get(kind, EVERYDAY)
+    at = lambda k: k & 0xFFFF | (cats if kind else 1) << 16   # noqa: E731
     if part == 8:
-        return [(K_BODY, outfit)]
+        return [(at(K_BODY), outfit)]
     if part == 4:
-        bottom = bottom if low and low[5] == 16 and fits(low) else planner.bottom_for(outfit, stage, sex)
-        return [(K_TOP, outfit), (K_BOTTOM, bottom)] if bottom else None
+        if not (low and low[5] == 16 and fits(low) and (not low[4] or low[4] & cats)):
+            bottom = planner.bottom_for(outfit, stage, sex)
+            if bottom and (outfits.get(bottom) or [0] * 5)[4] and not outfits[bottom][4] & cats:
+                bottom = planner.bottom_for(outfit, stage, sex, cats)
+        return [(at(K_TOP), outfit), (at(K_BOTTOM), bottom)] if bottom else None
     return None
 
 
@@ -735,6 +750,8 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
     if hair is None:
         raise Cannot("the game has no hairstyle for this age in that colour")
     clothes = pick_clothes(planner, spec.get("outfit"), sex, stage, spec.get("bottom"))
+    kind = clothes[0][0] >> 16 if clothes and clothes[0][0] >> 16 != 1 else 0   # (1096: not for every day: beside the premade's own, which stay on)
+    special, clothes = (clothes, None) if kind else ([], clothes)
     out_wear = []
     for k, r in wear:
         if k == K_HAIR:
@@ -771,7 +788,10 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
         if jewels:
             at = max(n for n, (k, _) in enumerate(listed) if k in (K_FACE, K_TOP, K_BODY, K_BOTTOM)) + 1
             listed.insert(at, (worn.K_JEWEL, jewels))
-    new_idr = [idr[0], idr[1], idr[2]] + [r for _, rs in listed for r in rs]
+    if special:   # (in the keys' order, as the game's are; hair, face and jewellery are the everyday ones, by the same places in the list)
+        again = [(k & 0xFFFF | kind << 16, k) for k, _ in listed if k in (K_HAIR, K_FACE, worn.K_JEWEL)] + [(k, [_ref(x)]) for k, x in special]
+        listed = sorted(listed + again, key=lambda x: x[0])
+    new_idr = [idr[0], idr[1], idr[2]] + [r for _, rs in listed if isinstance(rs, list) for r in rs]
     new_idr = [(t, GROUP if g == base["group"] else g, i, i2) for t, g, i, i2 in new_idr]
     # (r82, 18 Dec) elders' hair is grey whatever the photo's colour, as their hairstyle (pick_hair), brows and beard
     # already were; a black-haired elder's description said black, and the game re-dressed him on moving in
@@ -794,13 +814,16 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
                "listcnt": (U32, len(listed))}
     if skin_tone:
         changes["skincolor"] = (STR, skin_tone)
-    at = 3
+    at, places = 3, {}
     for k, (key, rs) in enumerate(listed):
-        for n in range(len(rs)):
-            changes["le%d_%d" % (k, n)] = (U32, at + n)
+        if isinstance(rs, list):
+            places[key], at = list(range(at, at + len(rs))), at + len(rs)
+        else:
+            places[key] = places[rs]
+        for n, place in enumerate(places[key]):
+            changes["le%d_%d" % (k, n)] = (U32, place)
         changes["lk%d" % k] = (STR, str(key))
-        changes["ls%d" % k] = (STR, str(len(rs)))
-        at += len(rs)
+        changes["ls%d" % k] = (STR, str(len(places[key])))
     aged = with_values(one(T_AGED, 1), changes, drop=(r"le\d+_0", r"lk\d+", r"ls\d+"))
     skin = with_values(one(T_GZPS, 1), {"hairtone": (STR, hair_guid),
                                         **({"skintone": (STR, skin_tone)} if skin_tone else {})})
@@ -846,6 +869,7 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
         raw = dbpf_write.package_bytes(in_group(res, own_group(file_stem(spec.get("name")), sha)))
         sha = hashlib.sha256(raw).hexdigest()
     return {"raw": raw, "file": file_stem(spec.get("name"), sha), "age": age, "held": held,
-            "kept_clothes": clothes is None and bool(spec.get("outfit")), "bottom": dict(clothes or ()).get(K_BOTTOM), "hair": hair, "sha256": sha, "own_hair": bool(own_colour),
+            "kept_clothes": clothes is None and not special and bool(spec.get("outfit")), "bottom": next((x for k, x in clothes or special if k & 0xFFFF == K_BOTTOM & 0xFFFF), None),
+            "wear": next((n for n, bit in WEAR_KINDS.items() if bit == kind), ""), "hair": hair, "sha256": sha, "own_hair": bool(own_colour),
             "worn": [worn.note(got) for got, _ in fitted], "unworn": unfitted,
             "base": "%08x" % base["group"]}

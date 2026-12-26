@@ -306,6 +306,8 @@
           if (got?.error || !got?.face) throw new Error(got?.error || "the tracker didn't send it");
           if (!box.isConnected) return;
           ph.body = got.face.body || null;   // (O2: the top and bottom they're drawn in)
+          const say = box.querySelector("#scPhWornFor");
+          if (say) { say.textContent = wornForSay(ph); say.hidden = !wornFor(ph); }
           await view3(got);
           if (/^Couldn't draw their Sim/.test(prog.textContent)) prog.textContent = "";
           if (PH.flat && !drawAgain) await flatPicture(ask);
@@ -382,7 +384,7 @@
       let showT = 0;
       const later = () => { clearTimeout(showT); showT = setTimeout(show, 250); };
       // (0.48) their hairstyle: the game's choice, or one of the closest to the photo (once looked for)
-      const outfitHtml = sp => {   // (0.50) their everyday clothes: the game's choice, or one of the closest to the photo
+      const outfitHtml = sp => {   // (0.50) their clothes: the game's choice, or one of the closest to the photo
         const list = [...(ph.outfits || [])];
         if (sp.outfit && !list.some(x => x[0] === sp.outfit)) list.unshift([sp.outfit, sp.oname || "Chosen before", "", -1]);
         return `<div id="scPhClothesBox"><div class="sc-mvrow">` + field("Clothes", `<select id="scPhOutfit"><option value="">The game's choice</option>`
@@ -390,10 +392,10 @@
           + (ph.L ? `<div class="sc-tools"><button type="button" class="btn small" id="scPhOutfitFind"${ph.finding ? " disabled" : ""}>${ph.outfits ? "Look again" : "Find the closest to the photo"}</button>`
              + (PHOTO_ONLINE ? `<button type="button" class="btn small" data-ph-online="clothes" title="Mod The Sims' newest clothes, closest to the photo first">Find online…</button>` : "") + `</div>` : "")
           // (O2) any installed top, bottom or full outfit, from the lists Try on… has
-          + `<div class="sc-tools"><button type="button" class="btn small" id="scPhWardOpen" title="Any installed everyday clothes, custom content too">Choose a top, bottom or outfit…</button></div>`
+          + `<div class="sc-tools"><button type="button" class="btn small" id="scPhWardOpen" title="Any installed clothes, custom content too">Choose a top, bottom or outfit…</button></div>`
           // (0.72, B6) the game's three body shapes: fit and fat change the bare skin, and fat the clothes too
           + (photoFitAge(ph) !== "Child" ? field("Body", `<select id="scPhBody" title="Their build, as the game's fitness and weight show it">${[["", "Normal"], ["fit", "Fit"], ["fat", "Fat"]].map(([k, t]) => `<option value="${k}"${k === (sp.body || "") ? " selected" : ""}>${t}</option>`).join("")}</select>`) : "")
-          + `</div>` + (sp.outfit && sp.bottom ? `<p class="hint" id="scPhWornWith">Worn with ${esc(wearName(sp.bname || "a bottom"))}, which you chose.</p>` : "") + `</div>`;
+          + `</div>` + (sp.outfit && sp.bottom ? `<p class="hint" id="scPhWornWith">Worn with ${esc(wearName(sp.bname || "a bottom"))}, which you chose.</p>` : "") + `<p class="hint" id="scPhWornFor"${wornFor(ph) ? "" : " hidden"}>${esc(wornForSay(ph))}</p></div>`;
       };
       const hairStyleHtml = sp => {
         const list = [...(ph.styles || [])];
@@ -1358,10 +1360,10 @@
       function chooseClothes() {
         PH.onlineEnd?.(); PH.onlineEnd = PH.onlineUnkept = null;   // (an online try ends as its own Close does)
         wardHost.dataset.ward = "1"; wardHost.hidden = false;
-        wardHost.innerHTML = `<div class="sc-dlg-head"><h4>Everyday clothes</h4><button type="button" class="x" id="scPhWardShut" aria-label="Close">×</button></div><div id="scPhWard"></div>`;
+        wardHost.innerHTML = `<div class="sc-dlg-head"><h4>Clothes</h4><button type="button" class="x" id="scPhWardShut" aria-label="Close">×</button></div><div id="scPhWard"></div>`;
         wardHost.querySelector("#scPhWardShut").onclick = () => { closeWard(); set.querySelector("#scPhWardOpen")?.focus({preventScroll: true}); };
         wardrobePanel(wardHost.querySelector("#scPhWard"), {
-          age: ph.age || "Adult", sex: ph.spec.sex, kinds: ["top", "bottom", "full"], everyday: true, own: "The game's choice", wears: () => !!ph.spec?.outfit,
+          age: ph.age || "Adult", sex: ph.spec.sex, kinds: ["top", "bottom", "full"], byWear: wornFor(ph) || "everyday", own: "The game's choice", wears: () => !!ph.spec?.outfit,
           wear: () => { const {outfit, oname, bottom, bname} = ph.spec; return outfit ? {outfit, oname, ...(bottom ? {bottom, bname} : {})} : {}; }, body: () => ph.body,
           put: async w => {
             const sp = ph.spec;

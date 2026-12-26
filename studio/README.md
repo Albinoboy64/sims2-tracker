@@ -13,6 +13,13 @@ Create parts) fill the window.
 
 ## What's new
 
+- **Clothes that aren't for every day, on photo Sims** (26 Dec 2026, for the release after 8.79; 1096). The clothes panel has **Worn for** (`byWear` in `wardrobePanel`): one kind of
+  wear at a time, only those there's something for (the game's sportswear is all for every day too, and its formal wear, pyjamas, swimwear and outerwear are full outfits).
+  `savedsim.wear_kind` and the page's `wearKind` decide the kind alike: everyday if any of categories 1, 2, 4, else the first it's made for. In the game such clothes go under that
+  kind's key (`category << 16 | part`), with the everyday hair, face and jewellery listed again there, as on the game's own Sims (672 read), and the premade's own clothes
+  stay on every day. `cc_check.check_saved_sim` lets in exactly that: one such kind, one whole set of clothes; it also refuses a key written with a nought in front now.
+  Passed on the Legacy copy on 26 Dec 2026: a formal dress (with glasses and earrings), a swimsuit, a dressing gown and a parka, in the Sim Bin, Create-a-Sim and play (a
+  chest of drawers), and in what the game saved, which filled in the other kinds itself. With the parka it swapped a hairstyle that isn't for outerwear for one with earmuffs.
 - **More outfits, and grey hair for elders** (26 Dec 2026, for the release after 8.78). The 3D index reads the older way a part says what it is ("parts", with no "outfit"), for
   people only: 74 more of the game's outfits that Create-a-Sim offers are in the lists, Make for the game and Babies (962). A hair colour takes the game's own grey
   elder part of the style into its family, as it is but for a picture it shares, such as a hat (`recolour.greys_for`), so an elder keeps the style; tried on every one of the
@@ -175,7 +182,7 @@ Create parts) fill the window.
     the same kind of wear; a new bottom keeps their top, even one Create-a-Sim doesn't list (Bella Goth's), and from a full
     outfit a top is picked and named. A scene stores `wear.bottom` and `bname` only when one is chosen, so other scenes open
     in older versions as before; **one with a chosen bottom doesn't open in 8.63 or earlier**.
-  - **Photo Sims** keep `bottom` and `bname` beside `outfit`, chosen in the same panel (everyday clothes only). 8.63 and earlier
+  - **Photo Sims** keep `bottom` and `bname` beside `outfit`, chosen in the same panel (one kind of wear at a time: 1096). 8.63 and earlier
     don't list a photo Sim saved with one, though it stays in the file. From this version `photo_sims` leaves out what it
     doesn't know (`PHOTO_KEYS`) instead. Into the game: `BOTTOM_IN_GAME` (passed on the Legacy copy, 25 Dec; on after 8.66).
   - **Found by themselves** (`lookForWear` in `web/scene/online.js`): after the fit, the closest hairstyle, then the closest
