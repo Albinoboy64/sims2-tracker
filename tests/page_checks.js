@@ -4262,6 +4262,16 @@
         eq(about().length, 1, "in place of Taken out of the game");
         await until(() => about().some(t => /Put back as “r”/.test(t)), "said, by its name");
         eq(about().length, 1, "one message about it at a time");
+        // (1059) only the first says why it's slow, and nothing to try again when the kept copy has gone. (1060) That stays until it's closed
+        const was = window.api, errs = () => qa("#toast .toast.bad").map(t => t.querySelector("span").textContent);
+        window.api = async (p, b) => p === "/api/studio/made/putback" && b.file === "gone.package" ? {error: "Couldn't put it back: its kept copy isn't there any more.", final: true} : was(p, b);
+        try {
+          eq(await madePutBack(sent[0][1].hood, {file: "gone.package"}), false, "the copy has gone");
+          eq(errs(), ["Couldn't put it back: its kept copy isn't there any more."], "said, without Try again");
+          const again = madePutBack(sent[0][1].hood, {file: "r.package"});
+          await until(() => about().some(t => /^Putting it back\.(?! The first)/.test(t)), "said shortly the second time");
+          await again; eq([errs().length, about().length], [1, 1], "the error's still there, beside the newest message");
+        } finally { window.api = was; qa("#toast .toast.bad").forEach(t => t.remove()); }
         // (audit 20 Dec) an eye colour Sims carry names them first: "Taken out" was said while nothing was undone
         await until(() => !q("#ask[open]") && q("#dBody [data-chg-undo='7']") && !q("#dBody [data-chg-undo='7']").disabled, "the list again");
         sent.length = 0;

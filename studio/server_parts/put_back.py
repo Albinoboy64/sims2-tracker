@@ -138,5 +138,6 @@ def made_put_back(h, sc, body):
         except dbpf_write.Refused as e:   # (it's in the game all the same: only the note that it was put back is missing)
             log.warning("Studio: %s", e)
     except dbpf_write.Refused as e:
-        return {"error": re.sub(r"^Couldn't (?:save (.+?)|put (.+?) in the game): ", lambda m: "Couldn't put back %s: " % (m.group(1) or m.group(2)), str(e))}
+        return {"error": re.sub(r"^Couldn't (?:save (.+?)|put (.+?) in the game): ", lambda m: "Couldn't put back %s: " % (m.group(1) or m.group(2)), str(e)),
+                **({"final": True} if isinstance(e, dbpf_write.NoCopy) else {})}   # (1059: no "Try again." after it)
     return {"ok": True, "file": new["file"], "what": what}

@@ -62,7 +62,10 @@
       const what = n ? `${plural(n, "tile", "tiles")} of the ground floor ${n === 1 ? "is" : "are"}` : L.underWalls.length ? "Some of the ground floor's walls are" : "Some of the ground floor is";
       L.steepWords = `${what} now on ground too steep to build on${n || L.under.size || L.underWalls.length ? ", shown in red on the ground floor's plan" : ""}. Build that part somewhere else, or Undo to go back to the size before.`;
       if (slope) L.err = "";
-    } else L.steepWords = "";
+    } else {
+      L.steepWords = "";
+      if (slope && (n || L.under.size || L.underWalls.length)) L.err += " It's shown in red on the ground floor's plan.";   // (1058: the refusal says where to look, from upstairs too)
+    }
     L.moved = false;
   }
   // (plan 273) How far the plan moves to sit on a lot of w x d tiles, [across, down], or null if it doesn't fit there. It keeps its

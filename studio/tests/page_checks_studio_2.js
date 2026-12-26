@@ -217,6 +217,14 @@
         } finally { window.api = real; }
         q("#scPhGameAge").value = "Teen"; q("#scPhGameAge").dispatchEvent(new Event("change", {bubbles: true}));
         eq([q("#scPhGameMsg").textContent, q("#scPhGameAge").value], ["", "Teen"], "nothing left from the age before");
+        // (1060) what isn't about that age stays: that they're saved, without what was left off for it, and a new eye colour still to save
+        const got = window.api; window.api = async (p, b) => p === "/api/studio/photosim/ingame" && b ? {ok: true, held: 1} : got(p, b);
+        const older = v => { q("#scPhGameAge").value = v; q("#scPhGameAge").dispatchEvent(new Event("change", {bubbles: true})); return q("#scPhGameMsg").textContent; };
+        try {
+          for (const id of ["#scPhGameGo", "#scPhGameYes"]) (await until(() => q(id) && !q(id).disabled && q(id), id)).click();
+          await until(() => /^Saved\. Next, .* 1 face value was brought/.test(q("#scPhGameMsg")?.textContent) && q("#scPhGameAge"), "saved, with a note");
+        } finally { window.api = got; }
+        eq([/^Saved\. Next, start the game .* in the Sim Bin\.$/.test(older("Adult")), /^Saved\. Next/.test(older("Teen"))], [true, true], "still saved: " + q("#scPhGameMsg").textContent);
         const body = q("#scPhBody"); body.value = "fit"; body.dispatchEvent(new Event("change", {bubbles: true}));
         q("#scDialog [data-sc-dlg-close]").click();
         await until(() => q("#scPhLeave"), "the question");
@@ -621,6 +629,12 @@
         eq([[3, 4, 5].map(x => red(x, 25)), /^Some of the ground floor's walls are now on ground too steep to build on, shown in red/.test(q("#lmPlanNote").textContent)], [[false, true, true], true], "the walls in red, and said: " + q("#lmPlanNote").textContent);
         await again(20, {picture: "", ground: []}, () => !L.steep, "put right");
         eq([/too steep/.test(q("#lmPlanNote").textContent), L.under.size, L.err], [false, 0, ""], "and the words go");
+        // (1058) the refusal without a new size says where to look; a preview that fails leaves nothing red behind
+        await again(18, {error: wrong, ground: [], steep: [[20, 20]]}, () => L.under.size === 1, "refused again");
+        ok(/on a flatter part of the lot\. It's shown in red on the ground floor's plan\.$/.test(L.err), L.err);
+        L.steepWords = "Some of it"; says = null; q('#studioLots [data-lm-tool="floor"]').click();
+        await again(16, null, () => /^Couldn't show it/.test(L.err) && !L.steep, "the preview failing");
+        eq([L.under.size, L.underWalls.length, L.steepWords], [0, 0, ""], "nothing said or shown of the ground before");
       });
     });
     await check("plan 273, 278: a new size keeps a plan that fits with its roofs and things, and a new lot starts without the last one's price", async () => {

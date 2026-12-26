@@ -605,7 +605,7 @@
       L.err = r.error || ""; L.picture = r.picture || ""; L.uneven = !!r.uneven; L.worth = r.worth || null; L.worthWait = false;
       if (r.ground) L.ground = new Set(r.ground.map(([x, y]) => tileFromLot(x, y).join(",")));
       steepNow(r);
-    } catch (e) { if (seq === L.seq) { L.err = couldnt("show it", e); L.worth = null; L.worthWait = L.steep = false; } }
+    } catch (e) { if (seq === L.seq) { L.err = couldnt("show it", e); L.worth = null; L.worthWait = L.steep = false; L.steepWords = ""; L.under = new Set(); L.underWalls = []; } }   // (1058: nor what it said of the ground before)
     if (L.open) draw();
   }
   async function runCheck() {

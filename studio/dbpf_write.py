@@ -37,6 +37,10 @@ class Refused(Exception):
     """Why something wasn't written or undone, as a plain sentence for the player."""
 
 
+class NoCopy(Refused):
+    """(1059) The kept copy is gone, or not as it was: trying again can't help."""
+
+
 # ---------------------------------------------------------------- the package
 
 # (phase 4c) Moved into core (pkgwrite.py); kept here by name.
@@ -866,22 +870,22 @@ class MadeFolder:
         there's no kept copy, or it has changed since. Nothing is moved or written here."""
         good = _good_song if place == "music" else _good_name
         if not isinstance(file_name, str) or not good(file_name) or place not in PLACES:
-            raise Refused("Couldn't put it back: the tracker has no copy of it kept.")
+            raise NoCopy("Couldn't put it back: the tracker has no copy of it kept.")
         with self._locked("put it back"):
             rec = self._undone_rec(self.manifest(), file_name, place, station, sha)
             if rec is None:
-                raise Refused("Couldn't put it back: the tracker has no copy of it kept.")
+                raise NoCopy("Couldn't put it back: the tracker has no copy of it kept.")
             root = os.path.join(self.home, "undone")
             path = os.path.normpath(os.path.join(self.home, rec["undone"]["kept"]))
             if not path.startswith(root + os.sep) or os.path.basename(path) != file_name or not os.path.isfile(path):
-                raise Refused("Couldn't put it back: its kept copy isn't there any more.")
+                raise NoCopy("Couldn't put it back: its kept copy isn't there any more.")
             try:
                 with open(path, "rb") as f:
                     raw = f.read(MAX_PUT_BACK + 1)
             except OSError as e:
                 raise Refused(f"Couldn't put it back: its kept copy couldn't be read ({why(e)}). Try again.") from None
             if len(raw) > MAX_PUT_BACK or hashlib.sha256(raw).hexdigest() not in {rec["sha256"], rec.get("sha256_on_disk")}:
-                raise Refused("Couldn't put it back: its kept copy has changed since Undo, so it was left alone.")
+                raise NoCopy("Couldn't put it back: its kept copy has changed since Undo, so it was left alone.")
             return dict(rec), raw
 
     def note_put_back(self, file_name, new_file, place="downloads", station=None, sha=None):

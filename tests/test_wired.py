@@ -73,19 +73,29 @@ class Tracker(TempCase):
             for action in ("finish", "leave"):
                 self.assertEqual(self.post("/api/gamemods", {"hood": self.home, "action": action})[1].get("did"), action)
 
-    def test_a_folder_removed_looks_at_everything_again(self):
-        """Settings' Remove: everything that remembers the list of games looks again (1017, 1046: by the button, not by calling what does it)."""
+    def test_a_folder_added_chosen_or_removed_looks_at_everything_again(self):
+        """Settings' Add, "Game used for this folder" and Remove: everything that remembers the list of games looks again (1017, 1046,
+        1063: each by its button, not by calling what does it)."""
         import discovery
         root = os.path.join(self.tmp, "A game")
-        self.store.set_setting("game_folders", [root])
+        self.store.set_setting("game_folders", [])
+        self.store.ingest({"id": self.home, "stamp": 1.0, "name": "Test", "families": [], "sims": [], "rels": []})
+        saves = self.store.instances()[0]["path"]
         kept = (discovery._added_roots, health._templates, health._baseline_cache, gamemods._cache)
         for d in kept:
-            d["x"] = 1
             self.addCleanup(d.pop, "x", None)
-        with mock.patch.object(server.Handler, "_games_state", lambda s: {}):
-            self.assertEqual(self.post("/api/games", {"action": "remove", "root": root}), (200, {"ok": True}))
-        self.assertEqual([("x" in d) for d in kept], [False] * len(kept))
-        self.assertEqual(self.store.setting("game_folders"), [])
+        with mock.patch.object(server.Handler, "_games_state", lambda s: {}), mock.patch.object(server, "pick_folder", lambda *a, **k: root), \
+                mock.patch.object(discovery, "game_from_folder", lambda p: (p, None)):
+            for installs, body, listed in (([], {"action": "add", "dialog": True}, [root]), ([root], {"action": "for", "location": saves, "root": root}, [root]),
+                                           ([root], {"action": "remove", "root": root}, [])):
+                for d in kept:
+                    d["x"] = 1
+                with mock.patch.object(discovery, "cached_installs", lambda: installs):
+                    code, got = self.post("/api/games", body)
+                self.assertEqual((code, got.get("ok")), (200, True), got)
+                self.assertEqual([("x" in d) for d in kept], [False] * len(kept), body["action"])
+                self.assertEqual(self.store.setting("game_folders"), listed)
+        self.assertEqual(self.store.setting(server.game_for_key(saves)), root)
 
 
 class DeletedVersion(VersionBase):

@@ -782,6 +782,15 @@ class WornTests(unittest.TestCase):
         return ss.make(planner, LEGACY, spec(sex=sex), studio_server._photo_names, ("Child", "Teen", "Adult", "Elder")[stage - 1],
                        **({} if plain else {"acc": (wanted, fit or (lambda name, pts, rest, now: [(x, y + 0.001, z) for x, y, z in pts]))}))
 
+    def test_a_plain_sim_needs_none_of_the_games_files_read_for_glasses(self):
+        """1059: only a Sim who wears some can be refused because the files they come from can't be read."""
+        from studio import worn
+        plain = self.make({}, plain=True)["raw"]
+        with mock.patch.object(worn, "_game", side_effect=OSError("gone")):
+            self.assertEqual(worn.notes_for(LEGACY, self.table, plain), [])
+            with self.assertRaises(OSError):
+                worn.notes_for(LEGACY, self.table, self.one["raw"])
+
     @staticmethod
     def world_of(got):
         world = world_for([got["raw"]])

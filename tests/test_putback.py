@@ -187,7 +187,15 @@ class PutBack(unittest.TestCase):
         for bad in ({"place": "windows"}, {"place": "music", "station": 5}):
             with self.assertRaises(ss.Bad):
                 self.back("Sims 2 Tracker x.package", **bad)
-        self.assertIn("no copy", self.back("..\\x.package")["error"])
+        got = self.back("..\\x.package")
+        self.assertIn("no copy", got["error"])
+        self.assertTrue(got["final"], "(1059) trying again can't help")
+        kept = os.path.join(self.made.home, self.made.manifest()["made"][-1]["undone"]["kept"])
+        for change, said in ((lambda: open(kept, "ab").write(b"!"), "has changed since Undo"), (lambda: os.remove(kept), "isn't there any more")):
+            change()
+            got = self.back("Sims 2 Tracker x.package")
+            self.assertIn(said, got["error"])
+            self.assertTrue(got["final"])
 
     def test_one_taken_out_by_hand_isnt_offered(self):
         rec = self.made.save(None, dbpf_write.package_bytes(tl.made()["resources"]), tl.template(), what="Maple Corner", place="lotcatalog", kind="lot")

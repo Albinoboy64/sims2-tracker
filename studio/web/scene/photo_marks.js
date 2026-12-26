@@ -1265,7 +1265,8 @@
           bottom: "The bottom you chose is gone, or isn't made for that age, so they wear another.", blush: "Their blush was left off, as their face details take its place in the game.",
           hshape: "Their hair has the style's own shape, not the photo's.", body: "They have the game's usual body, not a fit or fat one.", xs: "The extra shape of their face was left off."})[k] || ""),
         got.needs ? `They use ${got.needs} ${got.needs === 1 ? "item" : "items"} from Downloads, which the game needs to show them.` : ""].filter(Boolean);
-      g.msg = `<p class="hint">Saved. Next, start the game and follow steps 3 to 5 above to find them in the Sim Bin.${notes.length ? " " + esc(notes.join(" ")) : ""}</p>`;
+      const said = more => `<p class="hint">Saved. Next, start the game and follow steps 3 to 5 above to find them in the Sim Bin.${more}</p>`;
+      g.msg = said(notes.length ? " " + esc(notes.join(" ")) : ""); g.saved = [g.msg, said("")];   // (1060: and without what's true of that age only)
     }
     await photoGameState(ph);
     redraw();

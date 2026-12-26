@@ -204,6 +204,12 @@ drenched pale very base cheeks hint of mauve plum gloss nude coral frost natural
 cherry rust peach dk lt vandyke twotone wispy""".split()), key=len, reverse=True)
 
 
+# (1061) words in the names of the game's hats
+HAT_WORDS = sorted("""animal cap brown green grey ball up baker boy beard genie big foot witch crown princess classic straw cowboy dome flat
+fedora casual band fire fighter flamenco hat grad hard hot dog human statue night paper plantsim snow ear muffs sea captain sleeping mask
+tour guide npc""".split(), key=len, reverse=True)
+
+
 def _split_words(text, words=None):
     """'vnecklongsleeve' -> 'vneck long sleeve': the longest known word at each point (CLOTHES_WORDS unless given),
     letters between known words kept together."""
@@ -667,7 +673,8 @@ def make_items(h, sc, qs):
             for name, (k, v, m) in hats.items():
                 words = [x for x in m.group(3).split("_") if x and not re.fullmatch(r"ep\d+", x)] or ["hat"]
                 hair_colour = words.pop() if len(words) > 1 and words[-1] in HAIR_COLOURS else ""
-                label = ", ".join([_words(words[0]) + " hat"] + [_words(x).lower() for x in words[1:]] + ([hair_colour + " hair"] if hair_colour else []))
+                style = _split_words(PACK_TAG.sub("", words[0]) or words[0], HAT_WORDS).replace("npc", "uniform")   # (1061: "ballcapupep3")
+                label = ", ".join([style[:1].upper() + style[1:] + ("" if style.endswith("hat") else " hat")] + [_words(x).lower() for x in words[1:]] + ([hair_colour + " hair"] if hair_colour else []))
                 out.append({"key": k, "label": label,
                             "who": who_for(m.group(1), m.group(2)), "file": _cc_file(planner, v[1], made.downloads),
                             "what": "hair", "name": name, "age": AGE_OF.get(m.group(1), "adult"), "for": for_of(m.group(2))})
@@ -745,7 +752,8 @@ def make_items(h, sc, qs):
     whats = sorted({x["what"] for x in pool if x.get("what")})
     ages = [a for a in ITEM_AGES if any(x.get("age") == a for x in pool)]
     # (1039: a file name's pack number, as in ep7, shows nowhere, so Find with 7 gave styles with no 7 to be seen)
-    shown = lambda x: "\n".join([x["label"], x["file"], re.sub(r"(?<![a-z])ep\d+(?!\d)", "", x["name"].lower()), x["who"]]).lower()   # noqa: E731
+    # (1061: nor do the other digits of its name in the game's files, so digits by themselves aren't looked for in it)
+    shown = lambda x: "\n".join([x["label"], x["file"], "" if find.isdigit() else re.sub(r"(?<![a-z])ep\d+(?!\d)", "", x["name"].lower()), x["who"]]).lower()   # noqa: E731
     items = [x for x in pool if (not find or find in shown(x))
              and (not age or x.get("age") == age) and (not what or x.get("what") == what)]
     return {"items": items[:MAKE_LIST_MAX], "total": len(items), "whats": whats if len(whats) > 1 else [], "ages": ages if len(ages) > 1 else []}

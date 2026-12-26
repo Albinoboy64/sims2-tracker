@@ -1,13 +1,13 @@
 # Parked ideas and work left for later
 
 Ideas that aren't being built now, and why. Known problems a player might meet are in the README's
-**Known issues** section instead. When something here is built, take it off this list in the same commit; when an
+**Known issues** section instead. Last checked: 26 December 2026, after 8.76. When something here is built, take it off this list in the same commit; when an
 idea is turned down, move it to "Not doing" with the reason, so it isn't suggested again.
 
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything up to 8.76 went out (26 Dec 2026). Waiting for the next release (the small faults and the slow spots):
+Everything up to 8.76 went out (26 Dec 2026). Waiting for the next release (the small faults, the slow spots and the twelfth check's):
 
 - "Studio: reading a photo, or a dancer's hands and face, no longer holds the window up."
 - "The first time you open a Sim in Scene, checking which animations fit them takes under half as long."
@@ -18,6 +18,13 @@ Everything up to 8.76 went out (26 Dec 2026). Waiting for the next release (the 
 - "Read-only files no longer stop a mod being moved to another drive, or an old version being removed."
 - "Lots and other things cut short while being put in the game can be undone."
 - "Versions & backups follows a job that's running when you open it, and photos in a family's history open with Enter or Space."
+- "Copying a video: a dancer filmed from the thighs up stands where their legs can't be seen. Low stances and squats are sat down less often, and someone sitting with their feet out of the picture is sat."
+- "Copying a video: someone who squats from start to end may still be sat down, and someone filmed from behind on a low sofa may be left standing."
+- "Copying a video: More about this says when their feet were out of the picture, with the capture helper too, or when one leg was hard to see."
+- "Lot maker: ground too steep to build on is no longer shown in red after the preview fails, and the message says where to look."
+- "Put it back only mentions a slow start the first time, and a message saying it couldn't be done stays until you close it."
+- "Photo Sims: choosing another age no longer clears the message that the Sim was saved."
+- "Make for the game: hats have readable names, and Find ignores numbers you can't see."
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 

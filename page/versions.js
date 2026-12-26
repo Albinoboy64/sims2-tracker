@@ -787,11 +787,13 @@ function madeUndoneToast(r, hood, it) {   // (it: {file, place, station})
   toast("Taken out of the game. A copy is kept.", false, 10000,
     !r?.put_back ? {one: "made"} : {one: "made", action: {label: "Put it back", run: async () => { if (await madePutBack(hood, it) && panel?.kind === "changes") renderChangesPanel(); }}});
 }
+let putBackBefore = false;   // (1059: only the first says why it's slow)
 async function madePutBack(hood, it) {   // (1035: said while it's made ready, which takes a few seconds the first time)
-  const wait = setTimeout(() => toast("Putting it back. The first time after the tracker starts takes a few seconds.", false, 0, {keep: true, one: "made"}), 600);
+  const wait = setTimeout(() => toast(putBackBefore ? "Putting it back." : "Putting it back. The first time after the tracker starts takes a few seconds.", false, 0, {keep: true, one: "made"}), 600);
   try {
     const r = await api("/api/studio/made/putback", {hood, file: it.file, ...(it.place ? {place: it.place} : {}), ...(it.station ? {station: it.station} : {}), ...(it.sha ? {sha: it.sha} : {})});
-    if (r?.error) throw new Error(r.error);
+    if (r?.error) throw Object.assign(new Error(r.error), {body: r});
+    putBackBefore = true;
     toast(it.place === "lotcatalog" ? `${r.what || "The lot"} is back in the lot bin` : `Put back as “${r.file.replace(/\.(package|mp3|wav)$/i, "")}”`, false, 0, {one: "made"});
     return true;
   } catch (err) { toast(couldnt("put it back", err), true, 0, {one: "made"}); return false; } finally { clearTimeout(wait); }

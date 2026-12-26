@@ -1457,7 +1457,7 @@
         const grp = choiceOf(t.id || "");
         if (grp) (ph.chose ??= new Set()).add(grp);
         queueMicrotask(mainBtn);
-        if (t.id === "scPhGameAge" && ph.game) { ph.game.age = PHOTO_AGES.includes(t.value) ? t.value : "Adult"; if (!ph.game.busy) ph.game.msg = ""; return settings(); }   // (0.73b: the steps name the age)
+        if (t.id === "scPhGameAge" && ph.game) { ph.game.age = PHOTO_AGES.includes(t.value) ? t.value : "Adult"; if (!ph.game.busy) ph.game.msg = /sc-err/.test(ph.game.msg) ? "" : ph.game.msg === ph.game.saved?.[0] ? ph.game.saved[1] : ph.game.msg; return settings(); }   // (0.73b: the steps name the age. 1060: what was said of another age goes, the rest stays)
         if (t.id === "scPhName") sp.name = t.value.trim().slice(0, 60) || "A photo Sim";
         const cuNow = customNow(sp.sex, ph.age || "Adult"), cid = t.value?.startsWith?.("c:") ? t.value.slice(2) : "";
         const setCmk = (k, v, also = []) => { const m = {...(sp.cmk || {})}; for (const x of [k, ...also]) delete m[x]; if (v) m[k] = v; if (Object.keys(m).length) sp.cmk = m; else delete sp.cmk; };
