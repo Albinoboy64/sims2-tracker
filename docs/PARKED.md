@@ -7,8 +7,7 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-
-- A photo Sim can wear formal wear, pyjamas, swimwear or outerwear: choose it under Worn for, in Choose a top, bottom or outfit. In the game they put it on for that, and wear the game's choice every day. (8.79 said only everyday clothes stay on; the photo window only offered those.)
+Everything waiting here went out in 8.80 (26 Dec 2026).
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 

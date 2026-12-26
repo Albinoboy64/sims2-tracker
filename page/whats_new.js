@@ -2,6 +2,8 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.80", ["A photo Sim can wear formal wear, pyjamas, swimwear or outerwear: choose it under Worn for, in Choose a top, bottom or outfit. In the game they put it on for that, and wear the game's choice every day. (8.79 said only everyday clothes stay on; the photo window only offered those.)"],
+    []],
   ["8.79", ["74 more of the game's own outfits can be chosen, such as summer dresses, trench coats, parkas and girls' spring dresses. On a photo Sim put in the game, only everyday clothes stay on. Some children in Babies are drawn in different clothes because of it.",
             "A hair colour you make in Studio now has a grey version for elders. To give it to one you've already made, Undo it and make it again.",
             "A photo Sim's In the game part changes what it says when you change Age in the game, also before you've put them in.",
