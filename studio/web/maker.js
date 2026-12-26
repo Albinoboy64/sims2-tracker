@@ -70,6 +70,8 @@
   const rgb = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16));
   const why = e => errWhy(e) || "the tracker didn't answer";   // (D13: the page's own wording of a reason)
   // (989) a name to start from, as much as the box takes (40 letters), never cut in the middle of a word
+  // (1024) a label's own name, without the colour or kind after it (", brown"): a comma before a capital is part of the name ("EZ Evac, Inc.")
+  const ownName = s => s.split(/, (?=[a-z\d])/)[0];
   const nameFits = s => s.length <= 40 ? s : s.slice(0, 41).replace(/\s+\S*$/, "").slice(0, 40);
   const errP = t => `<p class="hint sc-err" role="alert">${esc(t)}</p>`;
   const say = t => `<p class="hint">${esc(t)}</p>`;
@@ -229,7 +231,7 @@
     if (!M.kind) { body.innerHTML = home(); cardPics(); }
     else if (M.kind === "tables") { body.innerHTML = tablesForm(); tablesWire(); tablesDraw(); }
     else if (M.kind === "decor") { body.innerHTML = decorForm(); decorWire(); decorDraw(); }
-    else if (M.kind === "shapes") window.StudioShapes.draw(body, {M, $m, api, esc, say, errP, progHtml, why, draw, askPut, seeAnswer, plainLine, nameFits});
+    else if (M.kind === "shapes") window.StudioShapes.draw(body, {M, $m, api, esc, say, errP, progHtml, why, draw, askPut, seeAnswer, plainLine, nameFits, ownName});
     else if (!editing) { body.innerHTML = picker(); cardPics(); }
     else editor(body);
     paintPhoto();
@@ -447,7 +449,7 @@
     const presetOn = M.preset?.key === item.key && M.preset.colour || M.from === "photo" && M.taken || item.colour;   // (8.37, item 48: else each picture opens on its own colour)
     M.recipes = got.textures.map((t, k) => Object.assign(fresh(presetOn ? start : t.own || start), M.kind === "furniture" ? {start: t.default} : {},
       /hat/i.test(t.label) && k > 0 ? {keep: true} : {}));
-    M.name = item.label.split(",")[0].replace(/'s (hairstyle|everyday clothes|eyes|brows|skin)$/, "");
+    M.name = ownName(item.label).replace(/'s (hairstyle|everyday clothes|eyes|brows|skin)$/, "");
     M.name = nameFits(M.name);
     M.genetic = "off"; M.gval = null; M.scores = null;
     M.cost = got.cost || 5; M.desc = "";   // (Phase 6: a wall or floor's price and description, the game's to start)

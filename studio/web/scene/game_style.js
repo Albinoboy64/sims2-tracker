@@ -1184,7 +1184,7 @@
   const reportLine = (r, free) => !r || r.err3 === null ? "" : `Across the picture it's ${(r.err2 * 100).toFixed(1)} cm. `
     + (free ? "" : `${r.limits ? r.limits.toFixed(1) + " joints a frame were held at their limits" : "No joint went past its limit"}. `)
     + `${r.hits ? Math.round(r.hits * 100) + "% of frames had a limb through the body" : "No limbs passed through the body"}. `
-    + (r.planted === 0 ? `No foot stayed planted, and` : `Planted feet slid ${(r.slide * 100).toFixed(1)} cm a frame, and`) + ` joints shook ${(r.jitter * 100).toFixed(1)} cm.`   // (996)
+    + (r.planted === 0 ? `No foot stayed planted, and` : `Planted feet slid ${(r.slide * 100 * MOTION_FPS).toFixed(0)} cm a second, and`) + ` joints shook ${(r.jitter * 100).toFixed(1)} cm.`   // (996)
     // (0.28) how much of the clip the closer pass could see: the rest is filled in from the frames either side
     + (r.hands ? ` Their left hand was clear in ${Math.round(r.hands[0] * 100)}% of frames and their right in ${Math.round(r.hands[1] * 100)}%.` : "")
     + (r.face !== null && r.face !== undefined ? ` Their face was clear in ${Math.round(r.face * 100)}%.` : "")

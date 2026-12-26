@@ -208,7 +208,7 @@
       try {
         await Studio.scene({}); await until(() => sceneOpen(), "Scene");
         StudioScene.photoDialog({...(await api("/api/studio/photosims")).sims.find(v => v.id === made.id), v: 2});
-        await until(() => q("#scPhBody") && q("#scPhSave") && q(".sc-phgame"), "the window, its In the game part read (its clicks wait for that first)", 40000);   // (the face sliders are worked out from nothing here: 4 s, or 11 on a busy PC; players do it once)
+        await until(() => q("#scPhBody") && q("#scPhSave") && q(".sc-phgame"), "the window, its In the game part read (its clicks wait for that first)", 20000);   // (the face sliders are worked out from nothing here: 4 s, or 11 on a busy PC; players do it once)
         const body = q("#scPhBody"); body.value = "fit"; body.dispatchEvent(new Event("change", {bubbles: true}));
         q("#scDialog [data-sc-dlg-close]").click();
         await until(() => q("#scPhLeave"), "the question");
@@ -219,6 +219,18 @@
         if (!q("#scDialog")?.hidden) { q("#scDialog [data-sc-dlg-close]")?.click(); q("#scPhLeaveGo")?.click(); }
         await closeScene(); await api("/api/studio/photosim/delete", {id: made.id});
       }
+    });
+
+    await check("1003, 1005, 1021: what's said of a photo Sim's glasses and jewellery goes by the age they go in at", async () => {
+      await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+      const kt = StudioScene.kit, T = await kt.accTable(), say = (acc, sex, age) => kt.accGameSay({acc, sex}, age);
+      const has = (menu, at, not = "") => Object.keys(T[menu]).find(k => T[menu][k].at[at] && !T[menu][k].at[not]), day = Object.keys(T.glasses).find(k => T.glasses[k].day?.includes("3f") && T.glasses[k].at["3m"]);
+      eq(say({nose: has("nose", "3f", "1f")}, "f", "Child"), ["Their nose piece isn't made for a child, so it's left off."], "a nose piece on a child: nothing about everyday clothes");
+      eq(say({nose: has("nose", "3f", "1f"), earrings: has("earrings", "3f")}, "f", "Adult"), ["In the game their earrings and nose piece show with everyday clothes only."], "both on an adult");
+      eq([say({glasses: day}, "f", "Adult"), say({glasses: day}, "m", "Adult"), say({}, "f", "Adult")], [["In the game their glasses show with everyday clothes only."], [], []], "the designer sunglasses, a woman's only");
+      eq(say({glasses: has("glasses", "3f", "4f") || "gone"}, "f", "Elder").length, has("glasses", "3f", "4f") ? 1 : 0, "glasses not made for an elder");
+      eq([["acc_nose"], ["blush", "acc_glasses", "acc_nose"], ["style"], undefined].map(kt.accOffSay), ["Their nose piece was left off.", "Their glasses and nose piece were left off.", "", ""], "each by its own name afterwards");
+      await closeScene();
     });
 
     await check("plan 260, 261, 264: Videos from Scene; the empty video is used again; an empty title adds nothing", async () => {
@@ -563,8 +575,9 @@
     });
 
     await check("715, 717, 720: upstairs shows while things are placed, a door on its way to a wall isn't wrong yet, and a new size on a slope says so", async () => {
-      const steep = [...Array(1600)].map((_, i) => [i % 40, i / 40 | 0]);
-      await lots9({"/api/studio/lots/preview": () => StudioLots.state.w === 40 ? {error: "Couldn't show it: the ground under some of it rises more than about a metre, too steep to level. Build on a flatter part of the lot.", ground: steep} : {picture: "", ground: []}}, async L => {
+      const steep = [...Array(1600)].map((_, i) => [i % 40, i / 40 | 0]), wrong = "Couldn't show it: the ground under some of it rises more than about a metre, too steep to level. Build on a flatter part of the lot.";
+      let says = {error: wrong, ground: steep};
+      await lots9({"/api/studio/lots/preview": () => StudioLots.state.w === 40 ? says : {picture: "", ground: []}}, async L => {
         q('#studioLots [data-lm-tool="things"]').click(); await until(() => L.offer, "the things");
         room9(L, 0, 4, 4, 9, 9); change9(q("#lmThing"), "Base/00000001/20");
         const over = () => {   // (the dashed lines drawn as the pointer moves over the middle of the room)
@@ -578,6 +591,20 @@
         q('#studioLots [data-lm-size="40x40"]').click(); await until(() => /too steep/.test(q("#lmPlanNote").textContent), "the slope said");
         ok(/36 tiles of the ground floor are now on ground too steep to build on/.test(q("#lmPlanNote").textContent), q("#lmPlanNote").textContent);
         eq([L.err, L.ground.size, q("#lmWorth")?.textContent], ["", 1600, "Worked out once nothing's on ground too steep"], "(975) said once, with the ground dark and To move in still there");
+        // (1007) no one tile too steep, only the building's ends: those are shown dark, and the words follow the plan without the red ones
+        const again = async (x, more, till, what) => {   // (a tile of floor laid at x, 2, and what the tracker says of it)
+          says = more; L.ground.clear(); q('#studioLots [data-lm-tool="floor"]').click();
+          for (const t of ["pointerdown", "pointermove", "pointerup"]) { const cv = q("#lmPlan"), r = cv.getBoundingClientRect(); cv.dispatchEvent(new PointerEvent(t, {bubbles: true, pointerId: 1, button: t === "pointermove" ? -1 : 0, buttons: t === "pointerup" ? 0 : 1, clientX: r.left + L.pt * (x + 1.5), clientY: r.top + L.pt * 13.5})); }
+          await until(till, what);
+        };
+        await again(12, {error: wrong, ground: [], steep: [[20, 20], [21, 20]]}, () => L.under.size === 2, "the building's own tiles");
+        eq([L.err, L.ground.size, (q("#lmPlanNote").textContent.match(/too steep/g) || []).length], ["", 0, 1], "said once still");
+        const px = (x, y) => [...q("#lmPlan").getContext("2d").getImageData(Math.round(L.pt * (x + 1.5)), Math.round(L.pt * (y + 1.5)), 1, 1).data];
+        ok(px(19, 19)[0] > px(19, 19)[1] && px(22, 22)[0] < px(22, 22)[1], `those tiles in red (${px(19, 19)}), the grass beside them not (${px(22, 22)})`);
+        ok(/shown in red\. Build that part somewhere else, or Undo/.test(q("#lmPlanNote").textContent) && !/Select/.test(q("#lmPlanNote").textContent), q("#lmPlanNote").textContent);
+        ok(/Drawn once nothing's on ground too steep/.test(q("#studioLots").textContent), "the picture's place says why it's empty");
+        await again(20, {picture: "", ground: []}, () => !L.steep, "put right");
+        eq([/too steep/.test(q("#lmPlanNote").textContent), L.under.size, L.err], [false, 0, ""], "and the words go");
       });
     });
     await check("plan 273, 278: a new size keeps a plan that fits with its roofs and things, and a new lot starts without the last one's price", async () => {

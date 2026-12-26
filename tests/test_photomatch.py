@@ -149,6 +149,16 @@ class HairByFields(unittest.TestCase):
         self.assertEqual((db["by_key"]["c:7"]["colour"], db["by_key"]["c:7"]["sex"]), ("", "u"))
         self.assertIs(studio.photo_hair_db(pl), db, "kept while the index is the same")
         self.assertEqual([(studio.hat_hair(pl, k) or {}).get("ages") for k in ("a:3", "a:1", "z:9")], [8, None, None], "(974) a hairstyle with a hat can be drawn in Make for the game")
+        # (1020) through the drawing itself: let past the "isn't made for them" stop, as far as turning the Sim's head
+        class Drawn(Exception):
+            pass
+
+        def drawn(*a):
+            raise Drawn()
+        pl._hair_db, pl._pose_turns = (lambda: {"by_key": {}}), drawn
+        for age, sex, key, how in ((3, "f", "a:3", Drawn), (3, "m", "a:3", studio.Bad), (2, "f", "a:3", studio.Bad), (3, "f", "z:9", studio.Bad)):
+            with self.assertRaises(how, msg=key):
+                studio.wear_on(pl, "game", {}, age, sex, "", hair=key)
         Install.idx = dict(Install.idx, gzps={"a:1": Install.idx["gzps"]["a:1"]})
         self.assertEqual(list(studio.photo_hair_db(pl)["by_key"]), ["a:1"], "made again when the index is read again")
         self.assertEqual([x[0] for x in studio.wardrobe(pl, 3, "f", "hair")], ["a:1"])
@@ -159,7 +169,8 @@ class HairByFields(unittest.TestCase):
         fam = "1f81d7fd-60f4-4f94-bd34-66d4b6c67ff7"
         row = lambda name, ages=8, pkg=0: [name, pkg, fam, ages, [["hair", 2]], 0, 895, 1, ""]   # noqa: E731
         gzps = {"a:1": row("afhairbob_brown"), "a:2": row("tfhairbob_brown", 4), "a:3": row("amhaircaesar_bald_brown"), "a:4": row("tmhaircaesar_bald_brown", 4),
-                "a:5": row("amhaircaesar_bald_brown_clone"), "a:6": row("amhairbald_bare_black"), "a:7": row("afhairmohawk_green"), "c:8": row("afhairodd_green", 8, 1), "a:9": row("afhairhatbaker_black")}
+                "a:5": row("amhaircaesar_bald_brown_clone"), "a:6": row("amhairbald_bare_black"), "a:7": row("afhairmohawk_green"), "c:8": row("afhairodd_green", 8, 1), "a:9": row("afhairhatbaker_black"),
+                "a:b": row("afhairup2_ep5_red"), "a:c": row("afhair70s_long_blond")}
 
         class Planner:
             install = type("I", (), {"idx": {"pkgs": ["game", "cc"], "cc_from": 1, "gzps": gzps}})()
@@ -170,7 +181,8 @@ class HairByFields(unittest.TestCase):
         with mock.patch.object(studio, "_make_ready", lambda *a: (Planner(), None, type("M", (), {"downloads": None})())):
             got = {x["label"]: x["key"] for x in studio.make_items(None, None, {"kind": ["hair"]})["items"]}
             found = studio.make_items(None, None, {"kind": ["hair"], "find": ["Caesar"]})
-        self.assertEqual({k: v for k, v in got.items() if "hat" not in k}, {"Bob, brown": "a:1", "Caesar bald, brown": "a:3", "Mohawk, green": "a:7"}, got)
+        self.assertEqual({k: v for k, v in got.items() if "hat" not in k}, {"Bob, brown": "a:1", "Caesar bald, brown": "a:3", "Mohawk, green": "a:7",
+                                                                                 "Up 2, red": "a:b", "70 s long, blond": "a:c"}, got)   # (1011: numbers in a name too)
         self.assertEqual(found["total"], 1)
 
 

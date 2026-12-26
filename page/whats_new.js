@@ -2,15 +2,17 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
-  ["8.74", ["Copying a video: someone sitting is made to sit whether they're seen from the front or the side. A dancer with bent knees still isn't.",
+  ["8.74", ["Copying a video: someone sitting is made to sit whether they're seen from the front or the side, and a dancer with bent knees is left standing.",
             "Going back to your last version checks the whole of its kept copy, even one kept before 8.68.",
-            "Lot maker: pictures of very detailed things no longer have gaps. After a new size, the plan shows which ground is too steep and says what to do.",
+            "Pictures of very detailed clothes and things no longer have gaps.",
+            "Lot maker: when a new size leaves some of the building on ground too steep to build on, the plan says so.",
             "Make for the game: Hair colours finds Caesar bald and more of the game's hairstyles, and draws hairstyles with hats. Names aren't cut in the middle of a word.",
             "A finished challenge says what Carry on with it does. Settings can say that two folders with some of the same Sims are different.",
             "Photos missing from the notes kept after joining two folders come back.",
             "Copying a dance: feet no longer dip under the floor as they land, and the capture helper leaves out the hands when Their hands is unticked."],
     []],
-  ["8.73", ["Photo Sims: their glasses, earrings and nose jewellery now go into the game with them. Put them in again to add theirs."],
+  ["8.73", ["Photo Sims: their glasses, earrings and nose jewellery now go into the game with them, their jewellery with everyday clothes only.",
+            "To add them to a Sim already there, put them in again and use Undo on the earlier copy, which stays in the Sim Bin until then."],
     []],
   ["8.72", ["Choosing clothes for a Sim: tops, bottoms and full outfits have a picture beside each name, your custom content too.",
             "The Lot maker's pictures of furniture, doors and windows are no longer mirror images."],

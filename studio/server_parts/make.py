@@ -643,7 +643,7 @@ def make_items(h, sc, qs):
             # (941: and those of the game's that list leaves out by how they're named, Caesar bald among them; a bare head has no hair to colour)
             more, listed = {}, {re.sub(r"^.", "", p["name"]) for _, p, _f in best.values()}
             for p in photo_hair_db(planner)["parts"]:
-                m = re.match(r"[a-z]([mfu])hair(?!.*_clone$|bald_bare)([a-z]+(?:_[a-z]+)*?)(?:_ep\d+)?_([a-z]+)$", p["name"])
+                m = re.match(r"[a-z]([mfu])hair(?!.*_clone$|bald_bare)([a-z\d]+(?:_[a-z\d]+)*?)(?:_ep\d+)?_([a-z]+)$", p["name"])
                 if m and not p["cc"] and p["name"][1:] not in listed and not HAT_HAIR.match(p["name"]):   # (hats have entries of their own, below)
                     rank, k = (bool(p["ages"] & 8), p["ages"]), m.groups()
                     if k not in more or rank > more[k][0]:

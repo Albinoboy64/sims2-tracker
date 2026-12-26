@@ -9,7 +9,13 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.74 to 8.74 (25 Dec 2026).
+The mends of the tenth check's faults (26 Dec 2026):
+
+- "Put it back works for a photo Sim with glasses or jewellery after the tracker has been restarted."
+- "Photo Sims: if one of their glasses, earrings and nose piece can't go into the game, the others still do. The window says beforehand which aren't made for the age chosen, and afterwards which were left off."
+- "Copying a video: a dancer who leans forward with bent knees is no longer sat down, and someone sitting is recognised more often."
+- "Lot maker: the plan shows in red the part of a building that's on ground too steep, and the warning goes once it's put right."
+- "Make for the game: a name with a comma in it, such as EZ Evac, Inc., is kept whole. Hair colours finds hairstyles with a number in their name."
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
@@ -22,6 +28,8 @@ copy, below). Still to do:
 - **Grey hair for elders** (935): the colour made has no grey version, so an elder gets another of the game's styles, and keeps it.
 - **Pictures of hairstyles** in the same lists: tops, bottoms and full outfits have them (819), hair doesn't yet.
 - **Their jewellery with other outfits** (656): it goes in with their everyday outfit only. Glasses and jewellery are on since the release after 8.72.
+- **Caesar bald and the others the game names oddly** (1006): Studio draws them on a photo Sim, but Put in the game doesn't write them, so they wear
+  another and the window says so. Letting them in newly reaches the game: the owner's yes and a sitting first.
 - Not built from the bottoms report: matching the bottom to the photo by itself (O3), Faces and Babies (O4), other kinds of wear (O5).
 - **Letters not tried in the game's text:** £ (goes in as GBP), ð and þ, capital Ï and Ŕ, Ÿ and ÿ, Romanian and Greek ones, and accents in a skin tone's
   name, which stays plain. Ukrainian і, ї, є and ґ go in as the nearest letters that show (950). `GAME_LETTERS` in `studio/plaintext.py` is what's let through, and `cc_check.shown_text` refuses the rest.

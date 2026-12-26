@@ -412,8 +412,13 @@ def level_ground(cells, w, h, corners):
                     todo.append(n)
         hs = [z[x * (h + 1) + y] for x, y in group]
         if max(hs) - min(hs) > STEEP + 1e-6:
-            raise lots.LotError("the ground under some of it rises more than about a metre, too steep to level. "
-                                "Build on a flatter part of the lot")
+            e = lots.LotError("the ground under some of it rises more than about a metre, too steep to level. "
+                              "Build on a flatter part of the lot")
+            # (1007) which of its tiles are out of step: those outside the metre most of its corners are within
+            low = max(sorted(set(hs)), key=lambda a: sum(a - 1e-6 <= v <= a + STEEP + 1e-6 for v in hs))
+            e.steep = sorted((x, y) for x, y in group if {(x + 1, y), (x, y + 1), (x + 1, y + 1)} <= group
+                             and any(not low - 1e-6 <= z[(x + i) * (h + 1) + y + j] <= low + STEEP + 1e-6 for i in (0, 1) for j in (0, 1)))
+            raise e
         top = struct.pack("<f", max(hs))
         for x, y in group:
             out[x * (h + 1) + y] = top

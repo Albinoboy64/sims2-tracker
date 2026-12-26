@@ -1055,6 +1055,7 @@
     const part = WARD_KINDS.find(k => k[0] === kind)?.[2];
     return ask === "outfit" && part ? items.filter(x => x[3] === part) : items;
   }
+  const wardWait = tries => Math.min(60, 3 * 1.6 ** tries);   // (1010: seconds till a picture that couldn't be drawn yet is asked for again)
   function wardPics(list) {   // (819: each picture asked for once its row scrolls into view, four at a time)
     WARD.seen.get(list)?.disconnect();   // (one a list: another window's, drawn late, mustn't stop this one's)
     const imgs = [...list.querySelectorAll("img[data-ward-pic]:not([src])")];
@@ -1070,7 +1071,10 @@
         api(`/api/studio/wardrobe/pic.json?hood=${encodeURIComponent(hood)}&key=${encodeURIComponent(key)}`)
           .then(r => {
             if (!r.error) WARD.pics.set(at, r.png || "");
-            else if (img.isConnected) setTimeout(() => { if (img.isConnected) seen.observe(img); }, 3000);   // (988: the 3D files aren't read yet: asked again while it's in view)
+            else if (img.isConnected) {   // (988: the 3D files aren't read yet: asked again while it's in view; 1010: a little later each time, up to a minute)
+              img.wardTries = (img.wardTries ?? -1) + 1;
+              setTimeout(() => { if (img.isConnected) seen.observe(img); }, wardWait(img.wardTries) * 1000);
+            }
             if (r.png && img.isConnected) img.src = r.png;
           })
           .catch(() => {}).finally(() => { running--; next(); });

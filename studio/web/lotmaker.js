@@ -27,7 +27,7 @@
   const newStoreys = () => Array.from({length: STOREYS}, newStorey);
   const L = {open: false, box: null, hood: "", start: null, sizes: [], tested: false, made: [], next: "", kind: "home", w: 0, d: 0,
              name: "", desc: "", picture: "", check: null, busy: false, err: "", madeErr: "", returnTo: null, seq: 0,
-             wall: "", floor: "", walls: [], floors: [], roomsTested: false, ground: new Set(),
+             wall: "", floor: "", walls: [], floors: [], roomsTested: false, ground: new Set(), under: new Set(),
              roof: "", roofDefault: "", roofShape: "gable", roofCovers: [], roofs: [], roomSize: "", rw: 4, rd: 4, roomScale: 1.5,
              tool: "room", level: 0, up: newStoreys(), sup: null, base: "", hist: [], fut: [], drag: null, note: "", pt: 0};
   for (const k of ["segs", "tiles"]) Object.defineProperty(L, k, {get: () => L.up[L.level][k], set: v => { L.up[L.level][k] = v; }});
@@ -392,7 +392,7 @@
       + `<dt title="From the game's own houses; a warning, never a refusal">Room checks</dt><dd id="lmRoomChecks">${checksText()}</dd>`
       + `<dt>Game memory</dt><dd id="lmMem">${esc(memText())}</dd></dl>`
       + `<h4>In Studio</h4><p><button type="button" class="btn small" id="lmScene" title="Open Scene on this lot"${L.w && anyBuilt() ? "" : " disabled"}>Use in a scene</button></p>`
-      + `<h4>The lot bin's picture</h4>${L.picture ? `<img class="lm-pic" id="lmPic" src="${L.picture}" alt="The picture the lot bin shows for this lot" width="150" height="150">` : say(L.w ? "Drawing the picture…" : "Choose a size to see it.")}`
+      + `<h4>The lot bin's picture</h4>${L.picture ? `<img class="lm-pic" id="lmPic" src="${L.picture}" alt="The picture the lot bin shows for this lot" width="150" height="150">` : say(!L.w ? "Choose a size to see it." : L.worthWait ? "Drawing the picture…" : L.steep ? "Drawn once nothing's on ground too steep." : "No picture yet.")}`
       + `<h4>Before it goes in</h4>`
       + say("Checked twice, listed in Tracker's changes, and Undo takes it out of the lot bin. The game must be closed.")
       + put
@@ -421,7 +421,8 @@
   function familyBox(ready) {
     if (FAM.done) {
       const d = FAM.done, lot = `“${esc(d.name)}”`;
-      return `<p class="hint" role="status">In the game: ${lot} in the lot bin and ${plural(d.sims.length, "Sim", "Sims")} saved for the Sim Bin.${(d.off || []).map(x => ` ${esc(x.name)} went without their ${x.off.map(k => ({style: "own hairstyle", blush: "blush", acc: "glasses and jewellery", acc_glasses: "glasses", acc_jewel: "jewellery"})[k] || k).join(", ")}.`).join("")}</p>`
+      return `<p class="hint" role="status">In the game: ${lot} in the lot bin and ${plural(d.sims.length, "Sim", "Sims")} saved for the Sim Bin.${(d.off || []).map(x => ` ${esc(x.name)} went without their ${x.off.map(k => ({style: "own hairstyle", own_style: "own hairstyle", made_style: "own hairstyle", bottom: "own bottom", blush: "blush", acc_glasses: "glasses", acc_earrings: "earrings", acc_nose: "nose piece",
+        hshape: "hair's shape from the photo", body: "fit or fat body", xs: "face's extra shape"})[k] || k).join(", ")}.`).join("")}</p>`
         + `<ol class="lm-steps"><li>In the neighbourhood view, open Lots and Houses, pick ${lot} and place it.</li>`
         + `<li>Open Create-a-Family. For each Sim, add a Sim of their age and sex, press the Sim Bin button and pick them: a star marks them.</li>`
         + `<li>Save the family, then pick them in the Family Bin and click ${lot} to move them in.</li></ol>`
@@ -542,6 +543,9 @@
       g.strokeStyle = "rgba(190,60,50,.95)"; g.beginPath();
       for (const k of walls) { const [x, y, o] = k.split(","); g.moveTo(t + x * t, t + y * t); g.lineTo(t + (+x + (o === "h")) * t, t + (+y + (o === "v")) * t); }
       g.stroke();
+    } else {   // (1007: what's built on ground too steep, in red: the dark ground doesn't show under a floor)
+      g.fillStyle = "rgba(190,60,50,.45)";
+      for (const k of new Set([...L.under, ...[...L.ground].filter(k => L.tiles.has(k))])) { const [x, y] = k.split(",").map(Number); g.fillRect(t + x * t, t + y * t, t, t); }
     }
     for (const r of L.roofs) if (r[5] === L.level) roofDraw(g, t, r, "rgba(150,72,52,.32)", "rgba(120,52,36,.9)");
     g.lineCap = "butt";
@@ -599,8 +603,9 @@
       const r = await api("/api/studio/lots/preview", ask());
       if (seq !== L.seq || !L.open) return;
       L.err = r.error || ""; L.picture = r.picture || ""; L.uneven = !!r.uneven; L.worth = r.worth || null; L.worthWait = false;
-      if (r.ground) { L.ground = new Set(r.ground.map(([x, y]) => tileFromLot(x, y).join(","))); if (steepSay(/too steep/.test(L.err))) L.err = ""; }   // (975: said once, with what to do)
-    } catch (e) { if (seq === L.seq) { L.err = couldnt("show it", e); L.worth = null; } }
+      if (r.ground) L.ground = new Set(r.ground.map(([x, y]) => tileFromLot(x, y).join(",")));
+      steepNow(r);
+    } catch (e) { if (seq === L.seq) { L.err = couldnt("show it", e); L.worth = null; L.worthWait = L.steep = false; } }
     if (L.open) draw();
   }
   async function runCheck() {
@@ -1223,7 +1228,7 @@
     const [u, r, th, base, lev, w, d, gd, kind] = JSON.parse(st);
     L.up = u.map(([s, t]) => ({segs: new Map(s), tiles: new Map(t)})); L.roofs = r || []; L.things = th || []; L.base = base || ""; L.sup = null;
     if (lev >= 0 && lev < STOREYS) L.level = lev;
-    if (w && d && (w !== L.w || d !== L.d || kind !== L.kind)) { L.kind = kind; L.w = w; L.d = d; L.ground = new Set(); if (L.things.length) loadThings(); preview(); later3d(); }
+    if (w && d && (w !== L.w || d !== L.d || kind !== L.kind)) { L.kind = kind; L.w = w; L.d = d; L.ground = new Set(); L.under = new Set(); L.steepWords = ""; if (L.things.length) loadThings(); preview(); later3d(); }
     if (gd && G.img && gd[3] === G.n) { movePicture(gd[0] - G.x, gd[1] - G.y); G.s = gd[2]; }
   }
   function changed(before) {
@@ -2069,7 +2074,7 @@
     Object.assign(L, {open: true, hood: opts.hood || (typeof current !== "undefined" ? current : "") || "", start: null, sizes: [], made: [], kind: "home", w: 0, d: 0, scanSay: "", scanBad: false, health: null,
                       focus: opts.lot ? {id: opts.lot.id ?? null, name: opts.lot.name || ""} : null,
                       name: "", desc: "", picture: "", check: null, busy: false, err: "", madeErr: "",
-                      wall: "", floor: "", loaded: false, ground: new Set(), tool: "room", level: 0, up: newStoreys(), sup: null,
+                      wall: "", floor: "", loaded: false, ground: new Set(), under: new Set(), steepWords: "", tool: "room", level: 0, up: newStoreys(), sup: null,
                       roof: "", roofShape: "gable", roofs: [], planId: "", plans: [],
                       things: [], offer: null, offerFor: "", offerErr: "", thingKey: "", thingDir: 0, thingsTested: false,
                       hist: [], fut: [], drag: null, note: ""});

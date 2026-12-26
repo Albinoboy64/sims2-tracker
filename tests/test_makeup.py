@@ -443,7 +443,7 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
         got, _ = self.put()
         self.assertNotIn("off", got)
         got, _ = self.put(more={"makeup": {"blush": "x"}, "acc": {"glasses": "g"}})
-        self.assertEqual(got["off"], ["blush", "acc"])
+        self.assertEqual(got["off"], ["blush", "acc_glasses"])
         got, _ = self.put(more={"hshape": [0.1], "body": "fat", "xs": {"a": 1}})
         self.assertEqual(got["off"], ["hshape", "body", "xs"], "(914) what only Studio draws")
         for bottom, off in (("2C17B74A:00000001", None), ("2c17b74a:00000002", ["bottom"])):

@@ -771,17 +771,18 @@
       const back = [...Array.from({length: 10}, () => person(3.0)), ...Array.from({length: 10}, () => person(-3.0))];
       back.cuts = new Set([10]);
       // (963, 973) a clip's track all the way to a movement: knees bent and forward, the ankles short in the picture (sat) or long (dancing)
-      const bentLegs = (down, fwd) => { const bent = J.map(v => v.slice());   // (0.19 and 0.28: on a chair, as it's read from the front; 0.24 both: dancing, knees bent)
+      const bentLegs = (down, fwd) => { const bent = J.map(v => v.slice());   // (0.12 and 0.32: on a chair; 0.26 and 0.22: dancing, knees bent, as the Hiplet clip reads)
       for (const [k, a, he, to] of [[25, 27, 29, 31], [26, 28, 30, 32]]) { bent[k][1] = down; bent[k][2] = -fwd; bent[a][1] = 0.6; bent[a][2] = -0.3; bent[he][1] = 0.64; bent[he][2] = -0.26; bent[to][1] = 0.66; bent[to][2] = -0.42; } return bent; };
-      const danced = (knee, seat = true) => {   // (knee: how far the knees are below the hips in the picture; the ankles are 0.3 below them)
+      const danced = (knee, seat = true, dancer = knee > 0.11) => {   // (knee: how far the knees are below the hips in the picture; the ankles are 0.3 below them)
         const img = J.map(([x, y], i) => [0.5 + x * 0.3, i === 27 || i === 28 ? 0.8 : i > 24 ? 0.5 + knee : i > 22 ? 0.5 : 0.5 + y * 0.4]), was = StudioScene.kit.CAPTURE.seat;
-        const tr = {metric: true, aspect: 1.5, cuts: new Set(), f: Array.from({length: 40}, () => ({img, w: (knee > 0.14 ? bentLegs(0.24, 0.24) : bentLegs(0.19, 0.28)).map(([x, y, z]) => [x, y, z, 1])}))};
+        const tr = {metric: true, aspect: 1.5, cuts: new Set(), f: Array.from({length: 40}, () => ({img, w: (dancer ? bentLegs(0.26, 0.22) : bentLegs(0.12, 0.32)).map(([x, y, z]) => [x, y, z, 1])}))};
         StudioScene.kit.CAPTURE.seat = seat;
         try { return JSON.stringify(StudioScene.motionFrom({sk, start0: sk}, StudioScene.cleanTrack(tr), true, false)); } finally { StudioScene.kit.CAPTURE.seat = was; }
       };
-      ok(danced(0.15) === danced(0.15, false), "a dancer with bent knees, their thighs long in the picture, isn't sat down");
+      // (1015: the real clips' figures. The dancer's legs measure 0.69 to 0.79 in the picture, the sitter's 0.38 to 0.55)
+      ok(danced(0.123) === danced(0.123, false) && danced(0.132) === danced(0.132, false), "a dancer with bent knees isn't sat down");
       ok(danced(0.08) !== danced(0.08, false), "someone really sitting is");
-      ok(danced(0.12) !== danced(0.12, false), "(973) and so is someone sitting, seen from the front, whose legs measured 1.5 before");
+      ok(danced(0.106) !== danced(0.106, false) && danced(0.14, true, false) !== danced(0.14, false, false), "(973) and so is someone sitting, from the front, and from well above");
       const mb = StudioScene.motionFrom({sk, start0: sk}, back, true, false);
       ok(Math.abs(mb.turn[10] - mb.turn[9] - 283) < 5, "from nearly facing away to nearly facing away the other side: the short way round (" + (mb.turn[10] - mb.turn[9]) + ")");
       // (0.58) the frames the second look looks at again: a body collapsed in the picture, an arm too long, a wrist that
@@ -1153,15 +1154,22 @@
         ok(Math.abs(stood[6][25][2] - 0.05) < 1e-9, "standing legs left alone");
         // (963) the same knees on someone whose legs show long in the picture are a dancer's, not a sitter's
         const legPic = (knee, ankle = 0.3, up = 0) => { const i = Array.from({length: 33}, () => [0.5, 0.3]); i[23] = i[24] = [0.5, 0.5 + up]; i[25] = i[26] = [0.5, 0.5 + up + knee]; i[27] = i[28] = [0.5, 0.5 + up + ankle]; return kt.legsSeen(i); };
-        const bent = Array.from({length: 24}, () => pose(0.24, 0.24)), inChair = Array.from({length: 24}, () => pose(0.28, 0.19));
-        M3.seatFix(bent, 18, bent.map(() => legPic(0.14))); M3.seatFix(inChair, 18, inChair.map(() => legPic(0.09)));
+        const bent = Array.from({length: 24}, () => pose(0.22, 0.26)), inChair = Array.from({length: 24}, () => pose(0.28, 0.19));
+        M3.seatFix(bent, 18, bent.map(() => legPic(0.123))); M3.seatFix(inChair, 18, inChair.map(() => legPic(0.09)));
         eq([legPic(0.15), legPic(0.05, 0.1), legPic(0.03, 0.13)].map(v => +v.toFixed(2)), [1, 1, 0.3], "(984) a child's short legs read as a grown-up's do");
-        ok(Math.abs(bent[12][25][2] - 0.26) < 1e-9 && inChair[12][25][2] > 0.44 && legPic(0.14, 0.6) === null, `a dancer with bent knees isn't sat down (${bent[12][25][2].toFixed(3)}, seated ${inChair[12][25][2].toFixed(3)})`);
+        ok(Math.abs(bent[12][25][2] - 0.24) < 1e-9 && inChair[12][25][2] > 0.44 && legPic(0.14, 0.6) === null, `a dancer with bent knees isn't sat down (${bent[12][25][2].toFixed(3)}, seated ${inChair[12][25][2].toFixed(3)})`);
         // (973) someone sitting, filmed from 30 degrees above: their thighs look long in the picture, but they're folded; the dancer isn't
         const tip = (P, a) => P.map(p => p && p.map(([x, y, z]) => [x, y * Math.cos(a) + z * Math.sin(a), z * Math.cos(a) - y * Math.sin(a)]));
         const above = tip(Array.from({length: 24}, () => pose(0.32, 0.1)), Math.PI / 6), long = above.map(() => 0.85);
         const wAbove = M3.seatFix(above, 18, long), wBent = M3.seatFix(Array.from({length: 24}, () => pose(0.24, 0.24)), 18, long);
         ok(wAbove[12] > 0.9 && wBent[12] === 0, `sitting, from above ${wAbove[12]}, dancing ${wBent[12]}`);
+        // (1002) the dancer leaning forward 18 and 25 degrees for part of the clip, 18 for all of it, and a half squat held upright; someone
+        // seated who leans forward for a while still sits
+        const bowed = (P, a, on) => P.map((p, f) => on(f) ? p.map((v, i) => i < 23 ? [v[0], (v[2] - 0.5) * Math.sin(a), 0.5 + (v[2] - 0.5) * Math.cos(a)] : v) : p);
+        const part = f => f >= 18 && f < 42, back = p => { for (const i of [27, 28, 29, 30, 31, 32]) p[i] = [p[i][0], p[i][1] - 0.16, p[i][2] + 0.02]; return p; };   // (her shins slope back 20 degrees)
+        const of = (y, z, a, on) => { const P = bowed(Array.from({length: 60}, () => y < 0.3 ? back(pose(y, z)) : pose(y, z)), a * Math.PI / 180, on); return M3.seatFix(P, 18, P.map(() => 0.74)); };
+        eq([[0.22, 0.26, 18, part], [0.22, 0.26, 25, part], [0.22, 0.26, 18, () => true], [0.29, 0.21, 0, part]].map(a => Math.max(...of(...a))), [0, 0, 0, 0], "a leaning dancer and a half squat aren't sat down");
+        ok(of(0.32, 0.1, 20, part)[30] > 0.9, "someone seated, leaning forward");
         // (964) with hands and face read too, the points keep all the clip's notes
         const noted = Object.assign(Array.from({length: 3}, () => pose(0.28, 0.19)), {cuts: new Set([1]), root: [[0, 0]], legs: [1.5, 1.5, 1.5], beats: [2]}), up = [0, -0.1, 0], look = noted.map(() => ({lPalm: [up, up], rPalm: [up, up], head: [0, 0, -1, 1, 0, 0]}));
         for (const step of ["palmFromHand", "headFromFace"]) { const got = kt[step](noted, look); ok(got !== noted && got.length === 3 && ["cuts", "root", "legs", "beats"].every(k => got[k] === noted[k]), step + " keeps the clip's notes"); }
@@ -1306,6 +1314,7 @@
         host.querySelector("[data-ward-kind=top]").click();
         await until(() => imgs().length === 2, "the tops again");
         eq([imgs()[0].src === PNG, asked.length], [true, 4], "kept, not asked for again (988: only the bottom, whose first answer was an error)");
+        eq([0, 1, 5, 50].map(n => Math.round(StudioScene.kit.wardWait(n))), [3, 5, 31, 60], "(1010) asked again later and later, up to a minute");
         host.querySelector("[data-ward-kind=hair]").click();
         await until(() => /red/.test(host.querySelector("#scWardList").textContent) && !imgs().length, "hair, with no pictures");
       } finally { window.fetch = was; host.remove(); }
@@ -4169,7 +4178,7 @@
       const reply = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
       window.fetch = (u, o, ...a) => {
         const s = String(u);
-        if (s.includes("/api/studio/make/items.json") && s.includes("only=shapes")) return reply({items: s.includes("kind=clothes") ? [{key: "2c17b74a:00000001", label: "Long dress, black", who: "women", what: "outfit"}] : [], total: 1});
+        if (s.includes("/api/studio/make/items.json") && s.includes("only=shapes")) return reply({items: s.includes("kind=clothes") ? [{key: "2c17b74a:00000001", label: "EZ Evac, Inc.'s Long dress, black", who: "women", what: "outfit"}] : [], total: 1});   // (1024: a comma of its own in the name)
         if (s.startsWith("/api/studio/shapes/")) {
           const b = JSON.parse(o.body); asked.push([s.split("/").pop(), b]);
           if (s.endsWith("/plan")) return reply({what: "clothes", part: "full outfit", colours: 1, points: 3, tested: false, with: [], mesh, sliders: [["fit", "Looser or tighter", -8, 40, "mm"], ["length", "Skirt length", -10, 40, "%"]]});
@@ -4187,6 +4196,7 @@
         eq([...document.querySelectorAll("#studioMaker [data-sh]")].map(e => `${e.dataset.sh} ${e.min} ${e.max}`).join(", "), "fit -8 40, length -10 40", "the sliders this piece has");
         ok(q("#shPut").disabled && /passed a test in the game/.test(q(".mk-tb-form").textContent), "Put waits for the game test, and says so");
         ok(!StudioMaker.state.dirty, "nothing to lose yet");
+        ok(q("#shName").value.includes("EZ Evac, Inc.'s Long dress") && !/black/.test(q("#shName").value), "(1024) named in full, without the colour: " + q("#shName").value);
         const fit = q('[data-sh="fit"]');
         fit.value = "20"; fit.dispatchEvent(new Event("input", {bubbles: true}));
         await until(() => StudioShapes.state.v?.[3] > 0.39, "the new points drawn");
@@ -4206,7 +4216,7 @@
       const info = {kinds: [{key: "endtable", label: "End table", height: 80}, {key: "lowtable", label: "Low side table", height: 50},
                             {key: "sofa", label: "Sofa", height: 100, tested: false, bases: {arms: "With arms", plain: "Without arms"}, finishes: ["Cushions", "Frame"],
                              fields: {width: ["Width", 235, 296, 260], depth: ["Depth", 70, 90, 80], top: ["Back height", 75, 110, 90], leg: ["Arm width", 8, 25, 14]}}],
-                    finishes: [["floor_ash", "Ash"], ["floor_oakdark", "Oak dark"]], bases: ["four", "pedestal", "solid"],
+                    finishes: [["floor_ash", "Oakley Street"], ["floor_oakdark", "KwikGro"]], bases: ["four", "pedestal", "solid"],   // (1020: named as the catalogue does, which says nothing of what they're made of)
                     sizes: {width: [30, 98], depth: [30, 98], top: [2, 8], leg: [3, 12]}, price: [10, 5000], tested: false};
       const realFetch = window.fetch, asked = [];
       const reply = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));

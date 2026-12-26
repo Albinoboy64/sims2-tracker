@@ -489,15 +489,25 @@
   // (963, 973) legs: how far the knees are below the hips in the picture, against the ankles below the knees (legsSeen). Someone seated
   // measures 0.3 to 0.55 (the chair-stand clip, front and side on); the Hiplet dancer, up on her toes with bent knees, 0.69 to 0.79, and she
   // was sat down for a whole copy. A child's short legs measure the same. Seen from well above, a sitter's thighs look longer (from about 25
-  // degrees, front on), so the reading's own shape is asked too: thighs well out from the back, shins in line with it (68 to 92 degrees and
-  // under 20 on the chair; the dancer 30 to 43 and 15 to 30), which doesn't change with the camera
+  // degrees, front on), so the reading's own shape is asked too: thighs well out from the back, shins in line with it.
+  // (1002, 1015) down: along the back as it usually is in the clip, not as it is in this frame: a dancer leaning forward 15 to 20 degrees read
+  // as folded, her knees as bent as before. That still takes off a camera looking down, or a reading that leans the whole clip. By it the chair
+  // measures 65 to 78 degrees and shins 12 to 26, the dancer 31 to 40 however she leans, and up to 58 leaning 18 degrees from start to end
   const SEAT_LEGS = 0.6;
-  const folded = p => {
-    const down = sub(mid(p[MPP.lhip], p[MPP.rhip]), mid(p[MPP.lsh], p[MPP.rsh])), off = (a, b) => { const v = sub(p[b], p[a]); return Math.acos(Math.max(-1, Math.min(1, dot(v, down) / Math.max(1e-6, len(v) * len(down))))); };
-    return LEG_PTS.every(([h, k, [a]]) => off(h, k) > 55 * deg && off(k, a) < 20 * deg);
+  const folded = (p, down) => {
+    const off = (a, b) => { const v = sub(p[b], p[a]); return Math.acos(Math.max(-1, Math.min(1, dot(v, down) / Math.max(1e-6, len(v))))); };
+    return LEG_PTS.every(([h, k, [a]]) => off(h, k) > 60 * deg && off(k, a) < 25 * deg);
   };
+  // a clip's usual forward lean of the back (the hips to the shoulders, in the person's own space), as an angle; null past most, or for none
+  function usualLean(frames, most) {
+    let y = 0, z = 0;
+    for (const P of frames) { if (!P) continue; const u = unit(sub(mid(P[MPP.lsh], P[MPP.rsh]), mid(P[MPP.lhip], P[MPP.rhip]))); y += u[1]; z += u[2]; }
+    const a = Math.atan2(y, z);
+    return z > 0 && Math.abs(a) <= most ? a : null;
+  }
   function seatFix(P, minRun = 18, legs = null) {
-    const fold = P.map(p => !!p && folded(p)), round = (xs, f) => xs.slice(Math.max(0, f - 7), f + 8);
+    const lean = usualLean(P, 45 * deg) || 0, down = [0, -Math.sin(lean), -Math.cos(lean)];
+    const fold = P.map(p => !!p && folded(p, down)), round = (xs, f) => xs.slice(Math.max(0, f - 7), f + 8);
     const tall = P.map((_, f) => { const near = legs ? round(legs, f).filter(v => v != null).sort((a, b) => a - b) : [], up = round(fold, f); return near.length > 0 && near[near.length >> 1] > SEAT_LEGS && up.filter(Boolean).length * 2 <= up.length; });
     const seated = P.map((p, f) => !!p && !tall[f] && LEG_PTS.every(([h, k, [a]]) => {
       const t = sub(p[k], p[h]), s = sub(p[a], p[k]), lt = len(t), ls = len(s);
@@ -538,10 +548,8 @@
   // shoulders, in the person's own space as bodyFrame gives it: y ahead, z up): its average, about the person's
   // left-right line only, so a sideways lean (which comes from the picture itself) and every change in the lean stay
   function leanFix(frames) {
-    let y = 0, z = 0;
-    for (const P of frames) { const u = unit(sub(mid(P[MPP.lsh], P[MPP.rsh]), mid(P[MPP.lhip], P[MPP.rhip]))); y += u[1]; z += u[2]; }
-    const a = Math.atan2(y, z);   // (a clip mostly bowing, lying or crawling has no upright to go back to: left as it is)
-    return z > 0 && Math.abs(a) <= 30 * deg ? axisQ([1, 0, 0], Math.max(-25 * deg, Math.min(25 * deg, a))) : null;
+    const a = usualLean(frames, 30 * deg);   // (a clip mostly bowing, lying or crawling has no upright to go back to: left as it is)
+    return a !== null ? axisQ([1, 0, 0], Math.max(-25 * deg, Math.min(25 * deg, a))) : null;
   }
   // (0.31) a turn series steadied: seq, each frame's [x, y, z, w]. Spikes (a frame far from the in-between of the
   // frames either side while those two are close: a twitch, not a fast move) are put back on that in-between; then,

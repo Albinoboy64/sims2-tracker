@@ -20,6 +20,7 @@ The points: photo_likeness.acc_bind, the game's rule. Against 14 Sims fitted by 
 Nothing here writes a file. check() is the strict half, for cc_check's saved Sims: every piece must be one of the
 game's own items, as add_worn noted them from the game's files, with nothing changed but the above."""
 import hashlib
+import logging
 import math
 import re
 import struct
@@ -27,6 +28,7 @@ import struct
 import dbpf
 import face3d
 
+log = logging.getLogger("tracker")
 T_AGED, T_IDR, T_GZPS, T_XMOL = 0xAC598EAC, 0xAC506764, 0xEBCF3E27, 0x0C1FE246
 T_GMDC, T_GMND, T_CRES, T_SHPE, T_TXMT = 0xAC4F8687, 0x7BA3838C, 0xE519C933, 0xFC6EB1F7, 0x49596978
 GROUP = 0xFFFFFFFF
@@ -218,11 +220,12 @@ def _read(found, t, key):
     return face3d.read_res(*loc)
 
 
-def item(install, name, stage, s01):
+def item(install, name, stage, s01, found=None):
     """One of the game's items (accessories.json's name) for a life stage and sex: {"key", "family", "category",
-    "jewellery", "node", "mesh" (bytes), "parts": [(mesh group, material)]}. Cannot if the game has none for them."""
+    "jewellery", "node", "mesh" (bytes), "parts": [(mesh group, material)]}. Cannot if the game has none for them.
+    found: _game()'s, where several are asked for (finding the game's packages again takes a quarter of a second)."""
     from studio import cc_check
-    found = _game(install)
+    found = found or _game(install)
     fits = [x for x in found["items"].get(name.lower(), []) if (x[1].get("age") or 0) & STAGE_AGES[stage] and (x[1].get("gender") or 0) & (1 if s01 else 2)]
     if not fits:
         raise Cannot("the game hasn't got it for their age")
@@ -283,7 +286,7 @@ def chosen(acc, table, stage, s01, menus):
 
 
 def pieces(planner, install, wanted, stage, s01, offsets, fit):
-    """[(item(), its points on the Sim's face)] for savedsim.make. wanted: chosen()'s; offsets: {texture place: offset}
+    """([(item(), its points on the Sim's face)], [the menus that couldn't be fitted]) for savedsim.make. wanted: chosen()'s; offsets: {texture place: offset}
     of the Sim's near face from the plain head (savedsim.face_shapes); fit(name, points, rest, now): the points moved
     (photo_likeness.acc_on_face)."""
     from studio import savedsim
@@ -293,14 +296,24 @@ def pieces(planner, install, wanted, stage, s01, offsets, fit):
     rest = [list(v) for v in head.v]
     now = [[a + b for a, b in zip(v, offsets.get(face3d._key(uv[0], uv[1]), (0.0, 0.0, 0.0)))] for v, uv in zip(head.v, head.uv)]
     model_for(install, stage)   # (Cannot now, not after the rest is made)
-    out = []
-    for _, names in wanted:
-        for name in names:
-            got = item(install, name, stage, s01)
-            out.append((got, fit(name, points(got["mesh"]), rest, now)))
+    out, left, found = [], [], _game(install)
+    for menu, names in wanted:   # (1004: one that can't be fitted is left off by itself, both of a pair of earrings together)
+        try:
+            these = []
+            for name in names:
+                got = item(install, name, stage, s01, found)
+                was = points(got["mesh"])
+                put = fit(name, was, rest, now)
+                if any(math.dist(a, b) > MAX_MOVE for a, b in zip(put, was)):
+                    raise Cannot("their face is too far from the plain one for it")   # (check() would refuse the whole Sim)
+                these.append((got, put))
+            out += these
+        except Cannot as e:
+            log.info("Studio: a photo Sim's %s left off: %s", menu, e)
+            left.append(menu)
     if len(out) > MAX_PIECES:
         raise Cannot("that's more than a Sim in the game can wear")
-    return out
+    return out, left
 
 
 # ---------------------------------------------------------------- the check
@@ -324,6 +337,30 @@ def note(got):
     return {"key": tuple(got["key"]), "family": got["family"], "category": got["category"], "jewellery": bool(got["jewellery"]),
             "node": bare_model(got["node"]), "mesh": _bare_mesh(got["mesh"]), "points": points(got["mesh"]),
             "parts": [(g, m.lower()) for g, m in got["parts"]]}
+
+
+def notes_for(install, table, raw):
+    """(1001) note()s of the game's items a saved Sim's file may be wearing, read again from the game's files: every look in the
+    photo window's table at the life stages the file has pieces for. [] for a Sim who wears none. What the Sim's own list of parts names
+    comes first: a girl's earrings are a boy's too, point for point, and check() takes the first that's the same."""
+    from studio import savedsim
+    has, out, seen, found = {(e[0], e[2], e[3]) for e in dbpf.Package("saved Sim", raw).entries}, [], set(), None
+    for stage in STAGE_AGES:
+        if (T_CRES,) + tuple(_key(piece_names(stage, 1)[T_CRES], T_CRES)) not in has:
+            continue
+        found = found or _game(install)
+        for at in ("%dm" % stage, "%df" % stage):
+            for name in [n for menu in table["looks"].values() for look in menu.values() for n in look["at"].get(at, ())]:
+                if (name, at) in seen:
+                    continue
+                seen.add((name, at))
+                try:
+                    out.append(note(item(install, name, stage, 1 if at[1] == "f" else 0, found)))
+                except Cannot:
+                    continue   # (gone from the game: a Sim wearing it is refused, as they should be)
+    pkg = dbpf.Package("saved Sim", raw)
+    named = [tuple(r) for e in pkg.entries if e[0] == T_IDR for r in savedsim.read_parts(pkg.data(e))[1]] if out else []
+    return sorted(out, key=lambda n: named.index(n["key"]) if n["key"] in named else len(named))
 
 
 def check(data, k, stage, world, skin):

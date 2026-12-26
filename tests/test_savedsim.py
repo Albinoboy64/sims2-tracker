@@ -768,23 +768,30 @@ class WornTests(unittest.TestCase):
         return {m: next(k for k, v in looks.items() if v["at"].get("3f")) for m, looks in cls.table["looks"].items()}
 
     @classmethod
-    def make(cls, acc):
+    def make(cls, acc, stage=3, sex="f", bit=8, fit=None, plain=False):
         from studio import worn
-        base = next(p for p in ss.premades(LEGACY) if (p["age"], p["gender"], p["tone"]) == (8, 1, 2))
+        base = next(p for p in ss.premades(LEGACY) if (p["age"], p["gender"], p["tone"]) == (bit, 1 if sex == "f" else 2, 2))
         pkg = dbpf.Package(base["path"])
         d = {e[0]: pkg.data(e) for e in pkg.entries if e[1] == base["group"] and e[2] == 1}
         a, refs = ss.props(d[ss.T_AGED]), ss.read_parts(d[ss.T_IDR])[1]
         hair = next(refs[a["le%d_0" % k]] for k in range(a["listcnt"]) if int(a["lk%d" % k]) == ss.K_HAIR)
-        planner = FakePlanner("%08x:%08x" % hair[1:3], "f")
+        planner = FakePlanner("%08x:%08x" % hair[1:3], sex)
         planner.model.mesh = lambda name: None if name.endswith("LOD15") else types.SimpleNamespace(v=[(0.0, 0.0, 1.6)], uv=[(0.5, 0.5)])
-        wanted, left = worn.chosen(acc, cls.table, 3, 1, ("glasses", "earrings", "nose"))
+        wanted, left = worn.chosen(acc, cls.table, stage, 1 if sex == "f" else 0, ("glasses", "earrings", "nose"))
         assert not left, left
-        return ss.make(planner, LEGACY, spec(), studio_server._photo_names, "Adult",
-                       acc=(wanted, lambda name, pts, rest, now: [(x, y + 0.001, z) for x, y, z in pts]))
+        return ss.make(planner, LEGACY, spec(sex=sex), studio_server._photo_names, ("Child", "Teen", "Adult", "Elder")[stage - 1],
+                       **({} if plain else {"acc": (wanted, fit or (lambda name, pts, rest, now: [(x, y + 0.001, z) for x, y, z in pts]))}))
 
-    def report(self, got, raw=None, notes=None):
-        self.world.add_worn(got["worn"] if notes is None else notes)
-        return cc.check_saved_sim(raw or got["raw"], self.world)
+    @staticmethod
+    def world_of(got):
+        world = world_for([got["raw"]])
+        world._game.update(cc._k4(*x["key"]) for x in got["worn"])
+        return world
+
+    def report(self, got, raw=None, notes=None, world=None):
+        world = world or self.world
+        world.add_worn(got["worn"] if notes is None else notes)
+        return cc.check_saved_sim(raw or got["raw"], world)
 
     def refused(self, got, raw):
         rep = self.report(got, raw)
@@ -876,6 +883,57 @@ class WornTests(unittest.TestCase):
         with mock.patch.object(ss, "pick_hair", lambda *a, **k: "00000001:00000002"):
             got = ss.make(planner, LEGACY, spec(), studio_server._photo_names, "Adult", acc=([("glasses", ["afaccessoryeyeglassesnoframe_black"])], None))
         self.assertEqual((got["worn"], len(dbpf.Package("x", raw=got["raw"]).entries)), ([], 14))
+
+    def test_put_back_with_their_glasses_read_again(self):
+        """(1001) Undone, then put back with a world that knows nothing of what they wear, as after the tracker starts again: the
+        game's items are found from the file alone, at every age. It was refused as not the game's own."""
+        from studio import worn
+        for stage, sex, base in ((1, "m", 2), (1, "f", 2), (2, "f", 4), (3, "f", 8), (4, "m", 16)):
+            look = {m: next(k for k, v in looks.items() if v["at"].get("%d%s" % (stage, sex))) for m, looks in self.table["looks"].items() if m != "nose" or stage > 2}
+            got = self.make(look, stage, sex, base)
+            self.assertEqual(len(got["worn"]), 4 if stage > 2 else 3, (stage, "nose pieces are for adults and elders only"))
+            world = self.world_of(got)
+            self.assertTrue(cc.check_saved_sim(got["raw"], world).problems)
+            notes = worn.notes_for(LEGACY, self.table, got["raw"])
+            world._game.update(cc._k4(*x["key"]) for x in notes)   # (all the game's: a girl's earrings are a boy's too, point for point)
+            world.add_worn(notes)
+            self.assertEqual(cc.check_saved_sim(got["raw"], world).problems, [], (stage, sex))
+        self.assertEqual(worn.notes_for(LEGACY, self.table, build()["raw"]), [], "one who wears none")
+
+    def test_one_that_cannot_be_fitted_is_left_off_alone(self):
+        """(1004) the nose piece can't go on their face, so the glasses and earrings do; one moved too far is left off, not refused."""
+        from studio import worn
+
+        def none(name, pts, rest, now):
+            if "nose" in name:
+                raise worn.Cannot("no")
+            return pts
+        far = lambda name, pts, rest, now: [(x + (0.2 if "glasses" in name else 0), y, z) for x, y, z in pts]   # noqa: E731
+        for fit, unworn, n in ((none, ["nose"], 3), (far, ["glasses"], 3)):
+            got = self.make(self.look(), fit=fit)
+            self.assertEqual((got["unworn"], len(got["worn"])), (unworn, n))
+            self.assertEqual(self.report(got, world=self.world_of(got)).problems, [])
+
+    def test_a_sim_with_none_is_written_as_before(self):
+        """(1016) nothing chosen, or none that can go in: byte for byte what a Sim without glasses and jewellery is."""
+        from studio import worn
+        plain = self.make({}, plain=True)["raw"]
+        self.assertEqual(self.make({})["raw"], plain)
+
+        def no(*a):
+            raise worn.Cannot("no")
+        got = self.make(self.look(), fit=no)
+        self.assertEqual((got["raw"] == plain, got["worn"], sorted(got["unworn"])), (True, [], ["earrings", "glasses", "nose"]))
+        self.assertEqual(sorted(e[0] for e in dbpf.Package("x", raw=plain).entries), sorted(cc.SAVED_KINDS))
+
+    def test_the_everyday_only_glasses_are_marked(self):
+        """(1003) the game files three designer sunglasses with jewellery, everyday only: the table says so, for the window to."""
+        from studio import worn
+        found = worn._game(LEGACY)
+        for key, look in self.table["looks"]["glasses"].items():
+            for at, names in look["at"].items():
+                got = worn.item(LEGACY, names[0], int(at[0]), 1 if at[1] == "f" else 0, found)
+                self.assertEqual((got["jewellery"], got["category"] == 7), (at in look.get("day", ()),) * 2, (key, at))
 
     def test_which_are_let_in(self):
         from studio import worn

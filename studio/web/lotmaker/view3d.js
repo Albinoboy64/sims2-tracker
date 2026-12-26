@@ -36,7 +36,7 @@
     let got;
     try { got = await api("/api/studio/lots/view", ask()); } catch (e) { got = {error: couldnt("draw it", e)}; }
     if (n !== V3.gen || !L.open || !V3.on) return;
-    if (got.error) return say3d(got.error);
+    if (got.error) return say3d(L.steep && /too steep/.test(got.error) ? "Drawn once nothing's on ground too steep." : got.error);   // (1007: said under the plan already)
     // (a new canvas each time: S3View's close lets its 3D context go, and a canvas never gets another)
     V3.view?.close?.();
     V3.cv?.remove();

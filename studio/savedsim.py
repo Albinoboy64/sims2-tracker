@@ -759,10 +759,10 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
                 raise Cannot("their skin tone has no %s for this age" % ("face" if pr.get("outfit") == 2 else "bare body"))
             out_wear[n] = (k, (T_GZPS,) + got + (0,))
     try:
-        fitted = worn.pieces(planner, install, acc[0], stage, s01, moved[stage | s01 << 8][1], acc[1]) if acc and acc[0] else []
+        fitted, unfitted = worn.pieces(planner, install, acc[0], stage, s01, moved[stage | s01 << 8][1], acc[1]) if acc and acc[0] else ([], [])
     except worn.Cannot as e:
         log.info("Studio: a photo Sim's glasses and jewellery were left off: %s", e)
-        fitted = []
+        fitted, unfitted = [], [menu for menu, _ in acc[0]]
     listed = [(k, [r]) for k, r in out_wear]
     if fitted:   # (656: their parts beside the face's own, and jewellery once more under its own key, after the clothes)
         at = next(n for n, (k, _) in enumerate(listed) if k == K_FACE)
@@ -847,5 +847,5 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
         sha = hashlib.sha256(raw).hexdigest()
     return {"raw": raw, "file": file_stem(spec.get("name"), sha), "age": age, "held": held,
             "kept_clothes": clothes is None and bool(spec.get("outfit")), "bottom": dict(clothes or ()).get(K_BOTTOM), "hair": hair, "sha256": sha, "own_hair": bool(own_colour),
-            "worn": [worn.note(got) for got, _ in fitted],
+            "worn": [worn.note(got) for got, _ in fitted], "unworn": unfitted,
             "base": "%08x" % base["group"]}

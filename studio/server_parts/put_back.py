@@ -106,7 +106,10 @@ def made_put_back(h, sc, body):
                 return {"error": "Couldn't put it back: the game's own empty lot it was made from couldn't be read. Try again."}
             new = made.save(None, raw, parts, what, place=place, kind=kind, uses=uses)
         elif place == "savedsims":
-            new = made.save(file[:-len(".package")], raw, _saved_sim_world(install, made.downloads), what, place=place, tag=rec.get("tag"))
+            from studio import worn
+            world = _saved_sim_world(install, made.downloads)
+            world.add_worn(worn.notes_for(install, photo_accessories(), raw))   # (1001: their glasses and jewellery, checked as when they first went in)
+            new = made.save(file[:-len(".package")], raw, world, what, place=place, tag=rec.get("tag"))
         else:
             world = _put_back_world(h, install, made, rec, raw)
             if isinstance(world, dict):

@@ -485,8 +485,9 @@ class LotLevelled(unittest.TestCase):
         self.assertEqual(out[4 * 4 + 3], 0.0)                           # (a group of its own keeps its height)
         self.assertEqual(out[0], 0.0)                                   # (ground not built on is left alone)
         z[2 * 4 + 2] = 0.375 - 1.125                                    # (6 steps: too steep, as the game says past 5)
-        with self.assertRaises(lots.LotError):
+        with self.assertRaises(lots.LotError) as e:
             lw.level_ground([struct.pack("<f", v) for v in z], w, h, {(1, 1), (2, 1), (1, 2), (2, 2)})
+        self.assertEqual(e.exception.steep, [(1, 1)])                   # (1007: the tile that's out of step, for the plan to show)
         self.assertEqual(lw.STEEP, 5 * 0.1875)
 
     def test_a_room_on_bumpy_ground_is_levelled_and_the_storey_follows(self):

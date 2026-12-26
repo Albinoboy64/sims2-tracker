@@ -13,6 +13,13 @@ Create parts) fill the window.
 
 ## What's new
 
+- **The tenth check's faults** (26 Dec 2026, for the release after 8.74). Glasses and jewellery: Put it back reads what a saved Sim wears again from the game's
+  files (`worn.notes_for`, 1001; it knew only what had gone in since the tracker started), each menu is fitted and left off by itself (1004, 1021), three
+  designer sunglasses the game files as everyday only are marked `day` in `accessories.json` (1003), and the window says what won't go in at the age chosen
+  (`accGameSay`, 1005). Sitting (1002): `folded` measures the thighs and shins from the back as it usually is in the clip, not in the frame, so leaning
+  forward no longer reads as sitting. On the real clips, someone leaning 18 or 25 degrees for a while read as folded in 30 to 75% of frames, now none;
+  the chair from the side was found in 33%, now all; from the front 36%, now 55% (the picture's own figure finds those). Leaning 25 degrees from the first
+  frame to the last still can. The steep ground under a building is found tile by tile (`LotError.steep`, 1007) and the plan shows it in red over the floor.
 - **A photo Sim's glasses and jewellery can go into the game with them** (656; 25 Dec 2026, for the release after 8.72; `ACC_IN_GAME`). `worn.py` adds six records
   a piece to the saved Sim, as the game's own premade Sims have them: rebuilt from the game's item, 32 premades' pieces match (the order of a mesh node's
   notes aside). The points are moved by the rule Studio draws them with, which is exact against Sims the current game fitted (0.000 mm) and about 2 mm off the

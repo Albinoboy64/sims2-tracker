@@ -8,7 +8,7 @@
     const other = its.find(s => anyBuilt() && shiftFor(s.depth, s.width)) || its[0];   // (one the plan fits on, if there is one)
     if (!same && other) return choose(other.width, other.depth, false, kind);
     const before = save();
-    L.kind = kind; L.ground = new Set(); L.fut = []; L.check = null;
+    L.kind = kind; L.ground = new Set(); L.under = new Set(); L.fut = []; L.check = null;
     if (!same) { L.w = L.d = 0; return draw(); }
     L.hist.push(before);
     draw(); preview(); later3d();
@@ -33,7 +33,7 @@
   }
   function resize(w, d, kind = L.kind, by = null) {   // (by: how far to move the plan, to keep it)
     const before = L.w ? save() : null;   // (8.37, item 43: a new size can be undone)
-    L.kind = kind; L.w = w; L.d = d; L.ground = new Set();
+    L.kind = kind; L.w = w; L.d = d; L.ground = new Set(); L.under = new Set();
     if (by) shiftPlan(...by); else { L.up = newStoreys(); L.level = 0; L.roofs = []; L.things = []; L.base = ""; }
     L.sup = null; L.note = ""; L.check = null; L.sel = null; L.zoom = 1;
     if (before && before !== save()) { L.hist.push(before); L.fut = []; } else if (!before) { L.hist = []; L.fut = []; }
@@ -42,14 +42,21 @@
     if (by) { if (L.things.length) thingsFit(); keepSoon(); }
   }
   // (717) the ground of a new size is known once it answers: what was kept may now be on a slope, which only Check said
-  // (975) with other words there already (what was left off), it's said after them. True when it was said
-  function steepSay(slope) {   // (slope: refused for its ground, though no one tile may be too steep by itself)
-    const n = [...L.up[0].tiles.keys()].filter(k => L.ground.has(k)).length;
+  // (975) with other words there already (what was left off), it's said after them
+  // (1007) r: preview's answer. Which tiles under the building are out of step comes with a refusal (r.steep) and is shown in red, as what's upstairs over nothing is;
+  // the red refusal isn't said beside the note's own words, however often the plan changes, and the words go once it's put right
+  function steepNow(r) {
+    L.under = new Set((r.steep || []).map(([x, y]) => tileFromLot(x, y).join(",")));
+    const slope = /too steep/.test(L.err), n = [...L.up[0].tiles.keys()].filter(k => L.ground.has(k) || L.under.has(k)).length;
     L.steep = slope || n > 0;
-    if (!L.moved || !L.steep) return L.moved = false;
+    if (!L.steep && L.steepWords) L.note = L.note.replace(L.steepWords, "").trim();
+    if (L.steep && (L.moved || L.steepWords)) {   // (said for a new size, and kept up to date till it's put right)
+      const words = `${n ? `${plural(n, "tile", "tiles")} of the ground floor ${n === 1 ? "is" : "are"}` : "Some of the ground floor is"} now on ground too steep to build on, shown in red. Build that part somewhere else, or Undo to go back to the size before.`;
+      L.note = [L.steepWords ? L.note.replace(L.steepWords, "").trim() : L.note, words].filter(Boolean).join(" ");
+      L.steepWords = words;
+      if (slope) L.err = "";
+    } else L.steepWords = "";
     L.moved = false;
-    L.note = (L.note ? L.note + " " : "") + `${n ? `${plural(n, "tile", "tiles")} of the ground floor ${n === 1 ? "is" : "are"}` : "Some of the ground floor is"} now on ground too steep to build on. Move the plan with Select, or Undo to go back to the size before.`;
-    return true;
   }
   // (plan 273) How far the plan moves to sit on a lot of w x d tiles, [across, down], or null if it doesn't fit there. It keeps its
   // distance from the street and its place across the lot where it can.

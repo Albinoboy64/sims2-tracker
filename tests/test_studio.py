@@ -4097,7 +4097,7 @@ class StudioRoutes(TempCase):
 
     def test_photo_sims_glasses_go_in_with_them(self):
         """(656) What they wear at that age is handed to the maker, what it made to the checker, and what isn't made for the age is said."""
-        from studio import cc_check, dbpf_write, savedsim
+        from studio import cc_check, dbpf_write, savedsim, worn
         import pkgwrite
         looks = studio.photo_accessories()["looks"]
         ear = next(k for k, v in looks["earrings"].items() if v["at"].get("2f") and not v["at"].get("1f"))
@@ -4110,7 +4110,7 @@ class StudioRoutes(TempCase):
         def make(planner, install, spec, names, age, acc=None):
             asked.append([m for m, _ in acc[0]])
             return {"raw": pkgwrite.package_bytes([(0x12345678, 1, 1, 0, b"made")]), "file": "Sims 2 Tracker Pema", "age": age, "held": 0, "kept_clothes": False,
-                    "hair": None, "worn": [{"key": "it"}] if works[0] else []}
+                    "hair": None, "worn": [{"key": "it"}] if works[0] else [], "unworn": [] if works[0] else [m for m, _ in acc[0]]}
         with mock.patch.object(server.Handler, "_get_planner", lambda h: mock.Mock(status=lambda: "ready", game_faces=lambda: object())), \
                 mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, "install", dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "gg"), lambda: False))), \
                 mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: world), \
@@ -4119,11 +4119,26 @@ class StudioRoutes(TempCase):
             off = lambda age: self.req("POST", "/api/studio/photosim/ingame", {"id": sid, "hood": "x", "age": age})[1].get("off")
             self.assertIsNone(off("Teen"))
             world.add_worn.assert_called_once_with([{"key": "it"}])
-            self.assertEqual(off("Child"), ["acc_jewel"])
+            self.assertEqual(off("Child"), ["acc_earrings"], "(1021) by name: only those aren't made for a child")
             works[0] = False
-            self.assertEqual(off("Teen"), ["acc"], "none could be made")
+            self.assertEqual(off("Teen"), ["acc_glasses", "acc_earrings"], "none could be made")
             world.add_worn.assert_called_with([])
+            # (1001) undone and put back: what they wear is worked out again from the file, for the checker
+            file = self.req("GET", "/api/studio/photosim/ingame?hood=x")[1]["sims"][0]["file"]
+            self.assertTrue(self.req("POST", "/api/studio/photosim/ingame/undo", {"hood": "x", "file": file})[1]["put_back"])
+            read = mock.Mock(return_value=[{"key": "again"}])
+            with mock.patch.object(worn, "notes_for", read):
+                got = self.req("POST", "/api/studio/made/putback", {"hood": "x", "file": file, "place": "savedsims"})[1]
+            self.assertTrue(got.get("ok"), got)
+            self.assertEqual((read.call_args.args[0], read.call_args.args[1]), ("install", studio.photo_accessories()))
+            world.add_worn.assert_called_with([{"key": "again"}])
         self.assertEqual(asked, [["glasses", "earrings"], ["glasses"], ["glasses", "earrings"]])
+
+    def test_the_games_own_hair_left_off_says_so(self):
+        """(1006) Caesar bald is the game's own and made for an adult, so the reason isn't Studio, Body Shop or their age."""
+        planner = mock.Mock(_hair_db=lambda: {"by_key": {"a": {}}})
+        with mock.patch.object(studio, "photo_hair_db", lambda p: {"by_key": {"a": {"cc": False}, "bald": {"cc": False}, "theirs": {"cc": True}}}):
+            self.assertEqual([studio._games_own_hair(planner, k) for k in ("a", "bald", "theirs", "gone", None)], [False, True, False, False, False])
 
     def test_a_song_into_the_game_and_undo(self):
         """(0.76) A song sent in pieces, put in a station the game made, listed, refused while the game is open, and
@@ -5557,6 +5572,13 @@ class StudioRoutes(TempCase):
                 got = self.req("POST", "/api/studio/lots/preview", dict(ask, plan=on_bump))[1]
             self.assertIn("too steep to level", got["error"])
             self.assertEqual(sorted(got["ground"]), [[19, 14], [19, 15], [20, 14], [20, 15]])
+            # (1007) no one tile too steep, but a metre from end to end: which of the building's tiles are out of step is said apart, as
+            # ground a smaller building could stand on
+            slope = tl.built_template(bumps={(18, 15): -0.5, (21, 15): 0.5})
+            long = dict(plan, walls=[], floors=[[x, 15, "8d5b8978"] for x in range(16, 22)])
+            with mock.patch.object(studio, "_lot_parts", lambda path: slope):
+                got = self.req("POST", "/api/studio/lots/preview", dict(ask, plan=long))[1]
+            self.assertEqual((("too steep to level" in got["error"]), got["ground"], got["steep"]), (True, [], [[20, 15], [21, 15]]))
             nope = dict(plan, walls=plan["walls"][:-1] + [plan["walls"][-1][:5] + ["2cc64251"]])
             self.assertIn("isn't in your game's catalogue", self.req("POST", "/api/studio/lots/check", dict(ask, plan=nope))[1]["error"])
             twice = dict(plan, floors=plan["floors"] + [plan["floors"][0][:2] + ["acc12d01"]])

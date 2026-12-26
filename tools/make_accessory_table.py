@@ -6,6 +6,7 @@ pack's Skins and 3D packages). Writes studio/web/accessories.json:
 - "looks": per menu (glasses, earrings, nose) each look the player can pick, with a plain name and, per life stage
   and sex ("3m": adult man; 1 child, 2 teen, 3 adult, 4 elder), the game's own items that make it (both earrings of
   a pair, one item otherwise). The same look at another age is the game's own item for that age, where it has one.
+  "day": the stages and sexes whose glasses the game shows with everyday clothes only.
 - "items": per item, its mesh, the mask mesh that says which of its points hold on to the face (None: it stays as
   it is on the head), and each mesh group's material: [texture or None, blended 0/1, alpha 0-1, [r, g, b] 0-1], the
   untextured lens's colour and see-through amount as the game's material gives them.
@@ -106,6 +107,8 @@ def build(cat, masks):
                 side = it["name"].lower()[2:6]   # (earrings: one for each ear, "accl" and "accr")
                 if it["name"].lower() not in at and (not at if menu != "earrings" else all(n[2:6] != side for n in at)):
                     at.append(it["name"].lower())
+                    if menu == "glasses" and it["category_bits"] == 7:   # (1003: everyday only, as the game files these; jewellery all is, as Studio writes it)
+                        look.setdefault("day", []).append("%d%s" % (AGES[a], s[0]))
     for menu in looks:   # (an earring look needs both ears)
         for key in list(looks[menu]):
             at = looks[menu][key]["at"]

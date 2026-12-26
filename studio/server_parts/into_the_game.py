@@ -529,6 +529,13 @@ def _wears_style(planner, style, worn):
     return False
 
 
+def _games_own_hair(planner, style):
+    """(1006) Whether a photo Sim's hairstyle is one of the game's that Studio draws but Put in the game doesn't write yet: Caesar bald
+    and the others face3d.Planner._hair_db leaves out by how they're named, and those with a hat."""
+    p = photo_hair_db(planner)["by_key"].get(style)
+    return bool(p and not p["cc"] and style not in planner._hair_db()["by_key"])
+
+
 def _custom_looks(planner, spec, stage):
     """(8.44, cc_check.CUSTOM_LOOKS) What of a photo Sim's custom colours and make-up Put in the game can write, at this
     life stage: (the spec with only those left on it, {texture layer: its family}). Each is found in the 3D index as
@@ -666,15 +673,15 @@ def photo_sim_into_game(h, sc, body):
     except BaseException:   # (anything unexpected: their face details don't stay behind either; audit 20 Dec)
         failed("")
         raise
-    bare = bare if got.get("worn") else list(asked.get("acc") or {})
+    bare = set(bare) | set(got.get("unworn") or ())
     # (660, 661, 668) what the Sim has here and hasn't in the game, never left out without a word
     lost = not _wears_style(planner, asked.get("style"), got.get("hair"))
     near = lost and spec.get("style") != asked.get("style") and _wears_style(planner, spec.get("style"), got.get("hair"))   # (901)
-    off = [k for k, gone in (("made_style" if near else "style", lost),
+    own = lost and _games_own_hair(planner, asked.get("style"))   # (1006)
+    off = [k for k, gone in (("made_style" if near else "own_style" if own else "style", lost),
                              ("bottom", asked.get("bottom") and got.get("bottom") and got["bottom"].lower() != asked["bottom"].lower()),   # (943)
                              ("blush", extra and extra != custom and ((asked.get("makeup") or {}).get("blush") or (asked.get("cmk") or {}).get("blush"))),
-                             ("acc", bare and not got.get("worn")),   # (914: and what only Studio draws)
-                             ("acc_glasses", got.get("worn") and "glasses" in bare), ("acc_jewel", got.get("worn") and set(bare) - {"glasses"}),
+                             *(("acc_" + menu, menu in bare) for menu in ("glasses", "earrings", "nose")),   # (914, 1021: each by name)
                              ("hshape", whole.get("hshape") and not lost), ("body", whole.get("body")),
                              ("xs", whole.get("xs") and not EXTRA_SHAPE_IN_GAME)) if gone]
     # (details: their face details' file, so a family put in together can take it out again with them)
