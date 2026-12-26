@@ -1554,9 +1554,11 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   white or grey you click evens the hair and eyes, not the skin (it made skin
   tones worse when measured).
 
+- **A photo Sim's clothes in the game:** the game only keeps everyday clothes on them.
+  Put in with formal wear, swimwear, nightwear or a coat, they come out in something the
+  game picks, and it can change each time. Choose the clothes in Create-a-Sim instead.
 - **Custom colours on photo Sims put in the game:** custom eye colours, make-up,
-  eyebrows, facial hair and skin tones go in as chosen; a custom hair colour goes in
-  as the game's nearest until it has been tried in the game. Eyebrows, facial hair and
+  eyebrows, facial hair, hair and skin tones go in as chosen. Eyebrows, facial hair and
   some blush are made for one hair colour or skin tone, and the game takes them off a
   Sim who has another, so those are left off and Studio says so. If you take an item's
   file out of Downloads, the Sim goes back to the game's own colours.

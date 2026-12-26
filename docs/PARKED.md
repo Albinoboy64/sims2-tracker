@@ -21,9 +21,9 @@ copy, below). Still to do:
 - **A made shape of hair on a photo Sim** wasn't looked at in the game, so `_new_colour` in `studio/server_parts/into_the_game.py` lets only new
   colours through: with a new shape they wear the style it was made from, and the window says so. The same for hair from Downloads that only
   photo Sims' list knows.
-- **Grey hair for elders** (935): built 26 Dec 2026, not yet seen in the game. A made colour now takes the game's own grey of the style into its family
-  (`recolour.greys_for`), and an elder photo Sim wears that. To look at on the Legacy copy: an adult in a made colour changed to elder keeps the style, in
-  grey, and back to adult has the colour again; an elder photo Sim made younger has it too. Made shapes have carried theirs since 8.07.
+- **Clothes that aren't everyday wear** (1096): `pick_clothes` in `studio/savedsim.py` puts whatever is chosen in the everyday slot, and the game swaps what isn't
+  marked everyday (categories 1, 2, 4) for something of its own, differently each time. Seen on the Legacy copy on 26 Dec 2026 with a parka, a trench coat, a formal dress
+  and a swimsuit; a dress that's everyday and formal was kept. 713 of the 2,808 tops and outfits. Either put them in their own slot (a sitting first) or say so in the window.
 - **A photo Sim drawn at another age than their hairstyle's** (1092) is shown in another style, though the game's copy wears their own at that age.
 - **The elf hats can't be recoloured** (1093): they have no picture to paint, and Make for the game says "Something went wrong" instead of saying so.
 - **Pictures of hairstyles** in the same lists: tops, bottoms and full outfits have them (819), hair doesn't yet.

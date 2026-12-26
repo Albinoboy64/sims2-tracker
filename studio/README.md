@@ -17,6 +17,8 @@ Create parts) fill the window.
   people only: 74 more of the game's outfits that Create-a-Sim offers are in the lists, Make for the game and Babies (962). A hair colour takes the game's own grey
   elder part of the style into its family, as it is but for a picture it shares, such as a hat (`recolour.greys_for`), so an elder keeps the style; tried on every one of the
   game's coloured styles: 804 now carry a grey, and none that could be made before is refused now (935). An elder photo Sim wears that grey (`into_the_game._made_hair`).
+  Passed on the Legacy copy on 26 Dec 2026: adult to elder and back in Create-a-Sim (a woman and a man), an elder photo Sim made younger, ageing in play, and after a save and
+  reload; the elder's hair list shows each made colour's grey once, with a star. The game's own ageing cheat gives any elder made adult a sun hat, the game's own Sims too.
 - **The thirteenth check's faults** (26 Dec 2026, for the release after 8.77). Sitting: someone is only sat on standing frames that show open hips (1073), and where nothing in the
   clip says which way is up, their knees have to stay about as bent (`SEAT.moves`, 36 degrees' spread over 45 frames either side: real sitters 5 to 31, dancers 36 to 106; 1074).
   Of the made set, dancers who move are 0 wrong of 960 (368 in 8.76, 35 in 8.77), and other seats for a while 1 of 252 (42, 37). What's still wrong is someone holding one shape
