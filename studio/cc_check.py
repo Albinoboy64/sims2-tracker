@@ -17,6 +17,7 @@ there (dbpf_write.save). It only passes what it can read to the last byte:
 check(raw, world) gives a Report; a problem is a plain sentence. Nothing in here may raise on a bad file: the fuzz
 tests feed it thousands of broken ones.
 """
+import copy
 import math
 import os
 import re
@@ -182,6 +183,7 @@ class World:
     def __init__(self, game=None, game_groups=(), downloads=None, object_guids=(), skeletons=None, premade_parts=(),
                  object_materials=(), material_families=(), covering_guids=()):
         self.game_read = game is not None
+        self._added = [0]   # (in a list, so it's one count with for_one_check's)
         # (0.73b) SHA-256 of each game premade's face mesh nodes, model and shape as a saved Sim carries them
         # (premade_part): a saved Sim's pieces of those kinds must be one of these exactly
         self.premade_parts = set(premade_parts)
@@ -217,6 +219,18 @@ class World:
         self.copied = set()
         self.made_objects = None   # (Phase 6 stage 5: allow_objects)
         self.made_fences = None    # (8.47: coverings.GameSource, the game's own fences to check a made one against: cc_outdoors.check_fence)
+
+    @property
+    def added(self):
+        return self._added[0]
+
+    def for_one_check(self):
+        """This world for one check or save, from the one kept for later: what's in the game and Downloads is shared (what
+        a save adds there too), but not what this check allows on top (add_copied, allow_objects, made_fences, add_worn), which
+        would make every later one looser."""
+        w = copy.copy(self)
+        w.copied, w.worn, w.made_objects, w.made_fences = set(), [], None, None
+        return w
 
     def allow_objects(self, objects, scene):
         """(Phase 6 stage 5) Let a made table through: the base game's objects package parts and its 3D files by name
@@ -254,7 +268,7 @@ class World:
         """Note a resource in Downloads (from_install, and each package the tracker saves there)."""
         t, g, i, i2 = tuple(k) + (0,) * (4 - len(k))
         self.downloads_read = True
-        self.added = getattr(self, "added", 0) + 1   # (Part 9: a world kept for later knows it was added to since)
+        self._added[0] += 1   # (Part 9: a world kept for later knows it was added to since)
         self._dl.setdefault(_k4(t, g, i, i2), file)
         self._dl_ti.setdefault(_k2(t, i), file)
 

@@ -230,6 +230,6 @@ def _free(base, ends, clash):
     from studio import cc_check, coverings
     for n in range(1, coverings.NAME_TRIES + 1):
         b = base if n == 1 else "%s_%d" % (base, n)
-        if clash is None or not any(clash(cc_check.T[t], w.key(b + e, cc_check.T[t])[2]) for t, e in ends):
+        if clash is None or not any(clash(cc_check.T[t], w.key(b + e, cc_check.T[t])[2]) for t, e in ends) and not coverings.entry_taken(b, FENCE, clash):
             return b
     raise _error("its names clash with things already in your game or Downloads folder")

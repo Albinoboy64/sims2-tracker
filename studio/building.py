@@ -259,10 +259,15 @@ def _proposal(building, sizes, kind, turn, quiet=False, ground=None, scale=1.0):
     if scale not in SCALES:
         raise Bad("the Lot maker doesn't have that room size")
     rings = [[(x * scale, y * scale) for x, y in _turned(r, a, turn)] for r in [outline] + holes]   # (r26: in tiles)
-    tiles, w, d, match = tiles_of(rings)
-    if len(tiles) < 4:
-        raise Bad("that building is too small to build")
-    fits = [s for s in sizes if s.get("kind") == kind and room_on(s)[0] >= w and room_on(s)[1] >= d]
+    # (a shopping centre: working out its tiles would take many seconds, only for it not to fit)
+    w, d = (round(max(p[k] for p in rings[0]) - min(p[k] for p in rings[0])) for k in (0, 1))
+    if any(n > 3 * max([room_on(s)[k] for s in sizes if s.get("kind") == kind] + [20]) for k, n in enumerate((w, d))):
+        tiles, match = None, 0.0
+    else:
+        tiles, w, d, match = tiles_of(rings)
+        if len(tiles) < 4:
+            raise Bad("that building is too small to build")
+    fits = tiles and [s for s in sizes if s.get("kind") == kind and room_on(s)[0] >= w and room_on(s)[1] >= d]
     if not fits:
         if quiet:
             return None

@@ -125,7 +125,7 @@ def make(src, key, props, target, label, taken, size=None, description="", clash
         raise CoveringError("there's nothing new to make")
     tag = "%02x%02x%02x" % tuple(target) if isinstance(target, (list, tuple)) else "r" + paint.recipe_key([r])
     parts = [MAIN[kind]] + (list(SMALL_KEYS) if kind == "roof" else [])
-    base = _free_name("s2t_%s_%s_%s%s_%d" % (recolour.slug(label), kind, key, tag, sz[0]), [""] + ["_%s" % k[7:] for k in parts[1:]] + ([DETAIL] if kind == "terrain" else []), clash)
+    base = _free_name("s2t_%s_%s_%s%s_%d" % (recolour.slug(label), kind, key, tag, sz[0]), [""] + ["_%s" % k[7:] for k in parts[1:]] + ([DETAIL] if kind == "terrain" else []), clash, TYPES[kind])
     res, names, tint = [], {}, None
     for n, k in enumerate(parts):
         at = sz if not n else SMALL
@@ -152,12 +152,12 @@ def make(src, key, props, target, label, taken, size=None, description="", clash
     return {"resources": res, "name": base, "guid": guid, "what": kind}
 
 
-def _free_name(base, ends, clash):
-    """coverings.free_name for a name with several textures."""
+def _free_name(base, ends, clash, kind):
+    """coverings.free_name for a name with several textures and an entry of type `kind`."""
     from studio import cc_check, coverings
     t = cc_check.T["TXTR"]
     for n in range(1, coverings.NAME_TRIES + 1):
         b = base if n == 1 else "%s_%d" % (base, n)
-        if clash is None or not any(clash(t, w.key(b + e + "_txtr", t)[2]) for e in ends):
+        if clash is None or not any(clash(t, w.key(b + e + "_txtr", t)[2]) for e in ends) and not coverings.entry_taken(b, kind, clash):
             return b
     raise coverings.CoveringError("its names clash with things already in your game or Downloads folder")

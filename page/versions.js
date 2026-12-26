@@ -87,7 +87,7 @@ async function reportProblem({error = "", crash = null, inst = null} = {}) {
       else said.textContent = "";
     } catch (e) { if (mine === gen) ta.value = couldnt("get the details", e); }
   };
-  const later = () => { clearTimeout(timer); timer = setTimeout(load, 400); };
+  const later = () => { clearTimeout(timer); gen++; send.disabled = copy.disabled = true; timer = setTimeout(load, 400); };   // (never sent or copied a step behind)
   $("#repSum").oninput = later; $("#repMore").oninput = later; $("#helpDetLog").onchange = load;
   $("#helpDetNo").onclick = () => d.close();
   copy.onclick = async () => {
@@ -137,7 +137,7 @@ function ask({title, html, ok, no, danger, input, mustType, blocked, info}) {
   });
 }
 
-let verData = null, verTimer = null, verJobTimer = null, verResult = null, verReopen = null, verJobFails = 0;
+let verData = null, verTimer = null, verJobTimer = null, verResult = null, verReopen = null, verJobFails = 0, verFollowing = false;
 const verOpenBk = new Set(), verSeenHome = new Set();   // which backup lists are open, and which neighbourhoods have been shown
 const vSize = n => !n ? "" : n > 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB";
 // (Phase 5, D15) dates on screen, in the PC's own way of writing them, the same in the tracker and Studio
@@ -183,6 +183,7 @@ async function renderVersionsPanel() {
   const n = $("#dTabs [data-tab=backups] .count"), c = verBkCount(verData, panel.home && verData.hoods.some(h => h.home === panel.home) ? panel.home : null);
   if (n) n.textContent = c; else if (c) $("#dTabs [data-tab=backups]")?.insertAdjacentHTML("beforeend", ` <span class="count">${c}</span>`);
   renderVersionsBody();
+  if (verData.job?.running && !verFollowing) watchVersionJob();   // (opened while one runs, after a reload or from another window)
 }
 function renderVersionsBody() {
   const a = document.activeElement;
@@ -445,15 +446,17 @@ async function verRun(body) {
 }
 async function watchVersionJob() {
   clearTimeout(verJobTimer);
+  verFollowing = true;
   let r;
   try { r = await api(`/api/versions?inst=${curLoc}`); verJobFails = 0; }
   catch {   // the tracker is busy or restarting: keep asking for a while, then stop
     if (++verJobFails < 60) verJobTimer = setTimeout(watchVersionJob, 1500);
-    else { verJobFails = 0; toast("⚠ The tracker stopped answering. Open Versions & backups again to see how the change went.", true, 9000); }
+    else { verJobFails = 0; verFollowing = false; toast("⚠ The tracker stopped answering. Open Versions & backups again to see how the change went.", true, 9000); }
     return;
   }
   if (panel?.kind === "versions") { verData = r; renderVersionsBody(); }
   if (r.job?.running) { verJobTimer = setTimeout(watchVersionJob, 800); return; }
+  verFollowing = false;
   // A tracker that restarted has no record of the job: the Versions screen shows how things stand.
   verResult = r.job?.message ? {...r.job, loc: curLoc} : null;   // (512) said in that game folder only
   if (verResult) toast((verResult.ok ? "✓ " : "⚠ ") + verResult.message, !verResult.ok);

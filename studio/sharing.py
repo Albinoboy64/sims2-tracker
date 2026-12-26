@@ -753,6 +753,9 @@ def check_contents(s):
         head = next(s._stream(n), b"")[:12]
         if head[4:8] != b"ftyp":
             raise share.ShareError("a video in it isn't a video")
+    for n in [x for x in s.files if x.endswith(".webm") and not x.startswith("sounds/")]:
+        if next(s._stream(n), b"")[:4] != bytes((0x1A, 0x45, 0xDF, 0xA3)):
+            raise share.ShareError("a video in it isn't a video")
     for n in [x for x in s.files if x.endswith(".png")]:
         if not s.data(n).startswith(b"\x89PNG\r\n\x1a\n"):
             raise share.ShareError("a picture in it isn't a picture")

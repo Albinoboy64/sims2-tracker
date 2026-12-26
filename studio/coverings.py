@@ -371,15 +371,16 @@ NAME_TRIES = 9
 
 
 def free_name(base, clash):
-    """`base`, or the first of base_2, base_3... whose texture and material numbers nothing in the game or Downloads
-    has. The game numbers its own textures by the same 24-bit hash of the name (24,997 of them on the Legacy copy),
+    """`base`, or the first of base_2, base_3... whose texture, material and catalogue numbers nothing in the game or
+    Downloads has. The game numbers its own textures by the same 24-bit hash of the name (24,997 of them on the Legacy copy),
     so about one name in 300 lands on one. CoveringError after NAME_TRIES."""
     if clash is None:
         return base
     for n in range(1, NAME_TRIES + 1):
         b = base if n == 1 else "%s_%d" % (base, n)
         if not any(clash(t, w.key(nm + cc_check.RCOL_TYPES[t][1], t)[2])
-                   for t, nm in ((cc_check.T["TXTR"], b), (cc_check.T["TXMT"], b + "_m"))):
+                   for t, nm in ((cc_check.T["TXTR"], b), (cc_check.T["TXMT"], b + "_m"))) \
+                and not entry_taken(b, COVER, clash):
             return b
     raise CoveringError("its names clash with things already in your game or Downloads folder")
 
@@ -389,6 +390,11 @@ def entry_instance(base):
     made instances are (never one of the game's, which are below 0xFF000000)."""
     import ccscan
     return ccscan.crc24(base.encode("latin1")) | 0xFF000000
+
+
+def entry_taken(base, kind, clash):
+    """Whether something in the game or Downloads has the number of its catalogue entry (of type `kind`) or text list."""
+    return any(clash(t, entry_instance(base)) for t in (kind, STRINGSET))
 
 
 def previews(src, key, target, size=None, most=256):

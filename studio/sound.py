@@ -97,7 +97,7 @@ def decode_xa(data):
     return samples.tobytes(), rate, channels
 
 
-_speex = {"lib": None, "lock": threading.Lock(), "why": ""}
+_speex = {"lib": None, "lock": threading.RLock(), "why": ""}
 
 
 def _lib():
@@ -128,6 +128,20 @@ def _lib():
     return _speex["lib"]
 
 
+def let_go():
+    """Unload the Speex library, so its folder can be renamed (an update); it's loaded again when it's next needed."""
+    if not _speex["lock"].acquire(timeout=10):
+        return
+    try:
+        lib, _speex["lib"] = _speex["lib"], None
+        if lib is not None and os.name == "nt":
+            k32 = ctypes.WinDLL("kernel32")
+            k32.FreeLibrary.argtypes = (ctypes.c_void_p,)
+            k32.FreeLibrary(lib._handle)
+    finally:
+        _speex["lock"].release()
+
+
 class _Bits(ctypes.Structure):   # speex_bits.h: SpeexBits
     _fields_ = [("chars", ctypes.c_char_p), ("nbBits", ctypes.c_int), ("charPtr", ctypes.c_int), ("bitPtr", ctypes.c_int),
                 ("owner", ctypes.c_int), ("overflow", ctypes.c_int), ("buf_size", ctypes.c_int), ("reserved1", ctypes.c_int),
@@ -138,14 +152,14 @@ def decode_spx(data):
     """(16-bit PCM bytes, sample rate, 1) of a Sims 2 voice clip (SPX1)."""
     if kind(data) != "spx" or len(data) < 15:
         raise SoundError("it isn't a voice clip")
-    lib = _lib()
-    if not lib:
-        raise SoundError(_speex["why"] or "the Speex library isn't there")
     size, mode, per_frame = struct.unpack_from("<IiH", data, 5)
     if mode not in (0, 1, 2) or not 0 < per_frame <= 2048:
         raise SoundError("its header isn't one the tracker knows")
     rate = (8000, 16000, 32000)[mode]
-    with _speex["lock"]:   # (one decoder at a time: the library's state isn't shared between threads)
+    with _speex["lock"]:   # (one decoder at a time: the library's state isn't shared between threads; nor is it let go of meanwhile)
+        lib = _lib()
+        if not lib:
+            raise SoundError(_speex["why"] or "the Speex library isn't there")
         state = lib.speex_decoder_init(lib.speex_lib_get_mode(mode))
         if not state:
             raise SoundError("the Speex decoder didn't start")

@@ -218,6 +218,8 @@ class DownloadsWatch:
         t = self._thread
         if t is not None and t is not threading.current_thread():
             t.join(5)
+            if t.is_alive():   # (held up: its handles are still in use, so they're left for Windows to close with the tracker)
+                return
         with self._lock:
             for w in [*self._handles.values(), *self._drop]:
                 self._close(w)

@@ -21,6 +21,7 @@ CHECKS = b"""
   for (let i = 0; i < 400 && !window.StudioScene?.state?.open; i++) await wait(50);
   add("Scene opened by itself", window.StudioScene?.state?.open);
   await wait(12000);
+  add("a link's own words open nothing", !JSON.stringify(window.StudioScene?.state?.scene?.sims || []).includes("0000a001"), JSON.stringify(window.StudioScene?.state?.scene).slice(0, 200));
   add("no table", !q("#grid") && q("#studioWait"), q("#main").innerHTML.slice(0, 200));
   add("no welcome tour, What's new or notice", !q("#tourCard") && !q("#ask").open && !q("#toast .toast.show"), q("#toast").textContent);
   add("the neighbourhood is read", data?.sims?.length > 1 && hoods.length > 0);
@@ -52,7 +53,7 @@ class StudioWindow(test_studio_page.StudioPage):
         os.makedirs(tmp, exist_ok=True)
         edge = subprocess.Popen([test_studio_page.test_page.EDGE, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
                                  "--disable-extensions", "--disable-sync", "--window-size=1400,900", "--lang=en-GB",
-                                 f"--user-data-dir={self.profile}", f"http://127.0.0.1:{self.port}/?studio=1"],
+                                 f"--user-data-dir={self.profile}", f"http://127.0.0.1:{self.port}/?studio=1#%7B%22guids%22%3A%5B%220000a001%22%5D%7D"],   # (as another site could link to it)
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={**os.environ, "TEMP": tmp, "TMP": tmp})
         try:
             finished = self.got.wait(90)

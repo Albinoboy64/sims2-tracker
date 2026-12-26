@@ -156,20 +156,20 @@ class KeptWorld(unittest.TestCase):
             st = os.stat(path)
             a.wrote.append((os.path.normcase(path), st.st_size, st.st_mtime_ns))
             b = ss._saved_sim_world("i", dl)
-            self.assertIs(b, a)
+            self.assertIs(b._dl, a._dl)   # (one kept world, each look at it its own: World.for_one_check)
             self.assertIn(0x7A1B2C3D, b.object_guids)
             self.assertEqual(len(built), 1)
             put("two.package", 0x42)   # one the player added
-            self.assertIs(ss._saved_sim_world("i", dl), a)
+            self.assertIs(ss._saved_sim_world("i", dl)._dl, a._dl)
             self.assertTrue(a.clash(cc_check.T["OBJD"], 0x42))
             os.remove(path)   # one gone: made again
             c = ss._saved_sim_world("i", dl)
-            self.assertIsNot(c, a)
+            self.assertIsNot(c._dl, a._dl)
             put("three.package", 0x43)   # saved, then taken out again before the next look
             c.add_download((cc_check.T["OBJD"], 0x7F001122, 0x43, 0), "three.package")
             c.wrote.append((os.path.normcase(os.path.join(dl, "three.package")), 1, 1))
             os.remove(os.path.join(dl, "three.package"))
-            self.assertIsNot(ss._saved_sim_world("i", dl), c)
+            self.assertIsNot(ss._saved_sim_world("i", dl)._dl, c._dl)
 
 
 class SharedItems(unittest.TestCase):

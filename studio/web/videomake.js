@@ -221,7 +221,7 @@
     ($("#scStage") || document.body).appendChild(box);
     box.querySelector("#veBStop").onclick = () => { job.off = true; };
     const say = (pct, text) => { const e = box.querySelector("#veBProg"); if (e) e.innerHTML = progHtml(pct, text); };
-    let vid = o.id, m = "", two = null, clock = null, ctxWas = null, enc = null;
+    let vid = o.id, m = "", two = null, clock = null, ctxWas = null, enc = null, gameFront = null;
     S.veDrawing = true;   // (Scene doesn't rebuild its view meanwhile: a resize waits)
     try {
       if (!vid) vid = (await api("/api/studio/edit/save", {project: newProject()})).id;
@@ -268,7 +268,7 @@
         ctxWas = k.S && window.StudioScene.sound.ctx;
         try { await ctxWas?.suspend(); } catch {}
         two.use();
-        const gameFront = S.gameFront; S.gameFront = false;
+        gameFront = S.gameFront; S.gameFront = false;
         clock = stepClock();
         if (o.what === "timeline") {
           const T = k.tl(), loop = T.loop; T.loop = true;   // (looped, so the last frame isn't its end)
@@ -298,7 +298,6 @@
         }
         clock.restore(); clock = null;
         if (o.what === "timeline") k.stopPlay();
-        S.gameFront = gameFront;
         two.done(); two = null;
         try { await ctxWas?.resume(); } catch {}
         if (job.off || f < 3) { await send({op: "drop"}).catch(() => {}); m = ""; if (!job.off) throw new Error("it played for less than a tenth of a second"); return null; }
@@ -339,6 +338,7 @@
       if (clock) clock.restore();
       if (enc) { try { enc.enc.close(); } catch {} }
       S.veDrawing = false;
+      if (gameFront !== null) S.gameFront = gameFront;   // (as it was, a failed clip too)
       if (two) two.done();
       try { await ctxWas?.resume(); } catch {}
       box.remove();

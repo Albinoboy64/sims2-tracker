@@ -222,8 +222,12 @@ def memory_warning(mb, limit_mb):
             "keep full size), or take out large custom textures.")
 
 
+_last_game = [None]   # what running_game_process last saw
+
+
 def running_game_process():
-    """(start time, program path, process id) of the running Sims 2 (the first started, if two are), or None."""
+    """(start time, program path, process id) of the running Sims 2 (the first started, if two are), or None. What it
+    last saw when Windows can't list the programs: "not running" would let a change through while the game is open."""
     if os.name != "nt":
         return None
     import ctypes
@@ -237,7 +241,7 @@ def running_game_process():
     pids = (wintypes.DWORD * 8192)()
     got = wintypes.DWORD()
     if not psapi.EnumProcesses(pids, ctypes.sizeof(pids), ctypes.byref(got)):
-        return None
+        return _last_game[0]
     best = None
     for pid in pids[:got.value // ctypes.sizeof(wintypes.DWORD)]:
         h = k32.OpenProcess(0x1000, False, pid)   # PROCESS_QUERY_LIMITED_INFORMATION
@@ -256,6 +260,7 @@ def running_game_process():
                     best = (start, buf.value, int(pid))
         finally:
             k32.CloseHandle(h)
+    _last_game[0] = best
     return best
 
 
@@ -2210,7 +2215,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _hood(self, raw):
         """The neighbourhood key in a request, or None if the tracker doesn't know it (the reply is then 404)."""
-        key = unquote(raw)
+        key = unquote(raw) if isinstance(raw, str) else ""
         if not HOOD_KEY_RE.fullmatch(key) or self.store.stamp(key) is None:
             self._unknown_hood = True
             return None

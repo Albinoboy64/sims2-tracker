@@ -3786,6 +3786,37 @@
       await closeAll();
     });
 
+    await check("Versions & backups opened while a change runs follows it to its end", async () => {
+      const real = window.api; let asked = 0;
+      window.api = async (path, body) => {
+        const r = await real(path, body);
+        if (/^\/api\/versions\?/.test(path) && ++asked < 4) r.job = {running: true, title: "Saving a version", message: "Copying " + asked, pct: 10 * asked};
+        return r;
+      };
+      try {
+        openPanel({kind: "versions", home: current});
+        await until(() => /Saving a version/.test(q("#dBody").textContent), "the change running");
+        await until(() => asked >= 4 && !/Saving a version/.test(q("#dBody").textContent), "the end of it");
+        eq(verFollowing, false, "still asking after it ended");
+      } finally { window.api = real; }
+      await closeAll();
+    });
+
+    await check("the report's preview is never copied or sent a step behind", async () => {
+      const real = window.api;
+      window.api = async (path, body) => path === "/api/report" ? {report: {summary: body.summary}, text: "said: " + body.summary, relay: true} : real(path, body);
+      try {
+        await reportProblem({error: "first"});
+        ok(!q("#repCopy").disabled && !q("#helpDetOk").disabled, "ready");
+        q("#repSum").value = "second"; q("#repSum").dispatchEvent(new Event("input"));
+        ok(q("#repCopy").disabled && q("#helpDetOk").disabled, "still offered with the words from before");
+        await until(() => !q("#repCopy").disabled, "ready again");
+        eq(q("#helpDetText").value, "said: second", "the words now");
+        q("#helpDetNo").click();
+      } finally { window.api = real; }
+      await closeAll();
+    });
+
     await check("audit P1: TS2 Extender's install and Undo confirms list the files and send the answers", async () => {
       const real = window.api, sent = [], st = gmState();
       ok(st, "no TS2 Extender state for this neighbourhood");

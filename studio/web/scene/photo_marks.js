@@ -1436,12 +1436,12 @@
         const read = e.target.closest("#scMtsRead"), go = e.target.closest("#scMtsGo"), inst_ = e.target.closest("#scMtsInstall, #scMtsAnyway"), cancel = e.target.closest("#scMtsCancel");
         if (e.target.closest("#scMtsWarnNo")) { st.warn = ""; return draw(); }
         if (!read && !go && !inst_ && !cancel) return;
+        st.busy = true;
         if (inst_?.id === "scMtsInstall") {   // (phase 3.2) the last session came close to the game's memory limit: said before adding more
           const w = (await api(`/api/memorypeak?instance=${inst}`).catch(() => null))?.peak?.warn;
-          if (w) { st.warn = w; return draw(); }
+          if (w) { st.busy = false; st.warn = w; return draw(); }
         }
-        st.warn = "";
-        st.busy = true; st.msg = "";
+        st.warn = st.msg = "";
         try {
           if (read) {
             st.url = body.querySelector("#scMtsUrl").value.trim(); store.set("scMtsUrl", st.url);

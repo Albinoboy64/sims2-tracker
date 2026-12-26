@@ -29,6 +29,7 @@ function openPic(name) {
   showLightbox({n: list.length, i: list.indexOf(name), draw});
 }
 document.addEventListener("click", e => { const b = e.target.closest("[data-pic]"); if (b) openPic(b.dataset.pic); });
+document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches?.("img[data-pic]")) { e.preventDefault(); openPic(e.target.dataset.pic); } });   // (a history's photo)
 function renderPicturesPanel() {
   const pics = data.pictures || [];
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("image")}</span><div class="d-title"><h2 id="dName">Album</h2><p>${pics.length} photo${pics.length === 1 ? "" : "s"} from Storytelling mode and family albums in ${esc(data.name)}</p></div>` + closeBtn;

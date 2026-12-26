@@ -738,7 +738,11 @@ class Updater:
                 if keep not in files and os.path.isfile(cur):
                     shutil.copy2(cur, os.path.join(new, keep))
             # 2. Swap the folders: two renames. If the second fails, the first is undone. An old app.previous
-            #    Windows wouldn't let go of (a file still open) is moved aside, never mixed into the new one.
+            #    Windows wouldn't let go of (a file still open) is moved aside, never mixed into the new one. Studio's
+            #    Speex library, once loaded, holds the app folder: let go of first (it loads again when it's needed).
+            speex = sys.modules.get("studio.sound")
+            if speex:
+                speex.let_go()
             shutil.rmtree(prev, ignore_errors=True)
             if os.path.exists(prev):
                 n = 1

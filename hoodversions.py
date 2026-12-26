@@ -168,13 +168,14 @@ def _need_space(where, size):
     savebackup.check_space(where, size)
 
 
-def copy_tree(src, dst, progress=None):
+def copy_tree(src, dst, progress=None, exact=False):
     """Copy a folder, check the copy is complete, then give it its name (so a half copy never counts).
-    progress(done_bytes, total_bytes) is called as it goes."""
+    progress(done_bytes, total_bytes) is called as it goes. `exact`: each file's contents are compared too, for a move
+    (the original goes next)."""
     size, count = folder_size(src)
     _need_space(os.path.dirname(dst), size)
     tmp = dst + safefile.TEMP   # a name the game never uses, so a half copy is never taken for a neighborhood
-    shutil.rmtree(tmp, ignore_errors=True)
+    safefile.remove_tree(tmp)
     done = [0]
 
     def copy_one(s, d):
@@ -184,6 +185,8 @@ def copy_tree(src, dst, progress=None):
                 os.fsync(f.fileno())
         except OSError:
             pass
+        if exact and not safefile.same_bytes(s, d):
+            raise ValueError("The copy didn't check out, so it wasn't kept. Nothing was changed.")
         if progress:
             try:
                 done[0] += os.path.getsize(s)
@@ -196,7 +199,7 @@ def copy_tree(src, dst, progress=None):
             raise ValueError("The copy didn't check out, so it wasn't kept. Nothing was changed.")
         os.rename(tmp, dst)
     finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+        safefile.remove_tree(tmp)
 
 
 def _make_writable(path):
@@ -308,7 +311,7 @@ def move_tree(src, dst, progress=None, journal=_no_journal):
         raise ValueError("Windows wouldn't let the tracker move the neighbourhood's folder. Close The Sims 2 and "
                          "anything else that might be using it, then try again.") from e
     try:
-        copy_tree(aside, dst, progress)
+        copy_tree(aside, dst, progress, exact=True)
     except BaseException:
         try:
             os.rename(aside, src)
@@ -323,7 +326,7 @@ def move_tree(src, dst, progress=None, journal=_no_journal):
     copied = {**entry, "copied": True}
     journal(add=copied)
     journal(remove=entry)
-    shutil.rmtree(aside, ignore_errors=True)
+    safefile.remove_tree(aside)
     if os.path.isdir(aside):   # a file was held open: the journal keeps it, so the next start removes it (VB5)
         log.warning("Couldn't remove all of %s yet; it will be tidied at the next start", aside)
         return
@@ -351,12 +354,12 @@ def recover(journal, keep=None):
                     recycle(aside, warn=False)
                     done.append(f"tidied {aside}")
                 elif os.path.isdir(aside) and not os.path.exists(src):
-                    shutil.rmtree(dst + safefile.TEMP, ignore_errors=True)
+                    safefile.remove_tree(dst + safefile.TEMP)
                     os.rename(aside, src)
                     done.append(f"put back {src}")
                 settled = not os.path.isdir(aside)
             elif item.get("kind") == "copy-in":   # a copy into the game cut short: its half-copy goes (VB5)
-                shutil.rmtree(item["tmp"], ignore_errors=True)
+                safefile.remove_tree(item["tmp"])
                 settled = not os.path.exists(item["tmp"])
             elif item.get("kind") == "restore":
                 path, work = item["path"], item["work"]
@@ -380,7 +383,7 @@ def recover(journal, keep=None):
                         continue
                     done.append(what)
                 if os.path.isdir(path) and not os.path.isdir(replaced):   # only the backup's unpacked copy is left
-                    shutil.rmtree(work, ignore_errors=True)
+                    safefile.remove_tree(work)
                 settled = os.path.isdir(path) and not os.path.isdir(replaced)
             if settled:
                 journal(remove=item)
@@ -441,7 +444,7 @@ def extract_backup(zip_path, dst, progress=None):
         total = sum(i.file_size for i in z.infolist())
         _need_space(os.path.dirname(dst), total)
         tmp = dst + safefile.TEMP
-        shutil.rmtree(tmp, ignore_errors=True)
+        safefile.remove_tree(tmp)
         try:
             done = 0
             for info in z.infolist():
@@ -462,7 +465,7 @@ def extract_backup(zip_path, dst, progress=None):
                     progress(done, total)
             os.rename(os.path.join(tmp, top), dst)
         finally:
-            shutil.rmtree(tmp, ignore_errors=True)
+            safefile.remove_tree(tmp)
 
 
 def bin_room(path):
@@ -1122,7 +1125,7 @@ class Manager:
         try:
             extract_backup(zip_path, dst, self._progress)
         except BaseException:
-            shutil.rmtree(self.shelf(vid), ignore_errors=True)
+            safefile.remove_tree(self.shelf(vid))
             raise
         self._listed(vid, lambda: (
             self.store.add_version(vid, home, name, f"Made from the backup of {time.strftime('%d %b %Y, %H:%M', time.localtime(made))}",
@@ -1171,7 +1174,7 @@ class Manager:
             # never delete the work folder while it may hold your neighbourhood (audit Part 9: nor when something
             # else was put in the game meanwhile, so the folder there isn't the one this restore put in)
             if os.path.isdir(path) and (finished or not os.path.isdir(old)):
-                shutil.rmtree(work, ignore_errors=True)
+                safefile.remove_tree(work)
                 self.journal(remove=entry)
             else:
                 log.error("Restore of %s stopped halfway; your neighbourhood is safe in %s", path, work)

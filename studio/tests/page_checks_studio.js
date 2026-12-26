@@ -79,7 +79,9 @@
         window.open = (...a) => { asked.push(a); return fake; };
         await Studio.scene({guids: ["0000a001"]});
         eq(asked[0]?.[1], "s2studio", "the window's name");
-        ok(fake.went?.startsWith(`${location.origin}/?studio=1#`) && JSON.parse(decodeURIComponent(fake.went.split("#")[1])).guids[0] === "0000a001", "what to open is passed on");
+        const left = store.get("studioAsk", null);
+        ok(fake.went === `${location.origin}/?studio=1#${left?.id}` && left.id.length > 5 && left.ask.guids[0] === "0000a001", "what to open is left for it, and the address only says which: " + fake.went);
+        store.set("studioAsk", null);
         fake.Studio = {inWindow: true}; fake.location.origin = location.origin;   // (already open: told, not reloaded)
         fake.went = "";
         await Studio.scene({scene: "abc"});

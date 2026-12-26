@@ -72,7 +72,7 @@ class Archive:
             same = [e for e in items if e["sha256"] == digest]
             mine = next((e for e in same if e.get("game") == inst), None)
             dest = os.path.join(self.root, digest[:2], digest, name)
-            kept = next((e for e in same if os.path.isfile(self._file(e))), None)
+            kept = next((e for e in same if self._sound(e)), None)   # (read again: this one goes next)
             if kept and mine:
                 os.remove(src)          # already kept: the same bytes, under the name it was first kept as
                 return mine
@@ -99,6 +99,13 @@ class Archive:
                 modchanges._move_checked(dest, src)   # not listed, so not kept: put it back where it was
                 raise
             return entry
+
+    def _sound(self, entry):
+        """Whether an entry's kept file is there and still what was kept."""
+        try:
+            return modchanges.sha256(self._file(entry)) == entry["sha256"]
+        except OSError:
+            return False
 
     def get(self, item_id):
         return next((e for e in self.list() if e["id"] == item_id), None)

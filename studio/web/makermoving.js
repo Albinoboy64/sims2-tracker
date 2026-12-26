@@ -40,6 +40,7 @@
       return K.toast("Couldn't use that video: this window can't read it. Try another.", true);
     }
     const part = M.plan.painting.part, G = grids(...M.plan.textures[part].size), b = M.plan.painting.box, [w, h] = M.plan.textures[part].size;
+    if (!G.length) URL.revokeObjectURL(url);
     if (!G.length) return K.toast("Couldn't use a video there: this painting is an odd shape for one. Try another painting.", true);
     const box = [(b[2] - b[0]) * w, (b[3] - b[1]) * h], side = M.plan.painting.turn % 180 ? [box[1], box[0]] : box;   // (its picture as it hangs)
     M.moving = {v, url, name: file.name, dur: v.duration, from: 0, secs: Math.min(4, Math.floor(v.duration * 2) / 2 || 1), grid: Math.min(1, G.length - 1), part, shape: side[1] / side[0], side, sheet: null, frames: [], busy: false, err: "", n: 0};

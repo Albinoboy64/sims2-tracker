@@ -364,23 +364,24 @@ def _saved_sim_world(install, downloads):
     key = (os.path.normcase(install), os.path.normcase(downloads), stamp(pkgs), stamp(dl, got.stat))
     with _lock:
         had, kept, added = _saved_world["key"], _saved_world["world"], _saved_world.get("added")
-        if had == key and getattr(kept, "added", 0) == added:
-            return kept
+        if had == key and kept is not None and kept.added == added:
+            return kept.for_one_check()
         # (audit of 8.47, item 34) nothing changed but packages added to Downloads (by the tracker's own save, usually): only
         # those are read, not the game's 1,700 again. What a save noted must still be there as it was written: after an
         # Undo the world is made again
         if kept is not None and had and had[:3] == key[:3] and set(had[3]) <= set(key[3]) and hasattr(kept, "wrote"):
             there, before = {(os.path.normcase(p), *x) for p, *x in key[3]}, set(had[3])
             new = [x[0] for x in key[3] if x not in before]
-            if len(new) <= 100 and (kept.wrote or getattr(kept, "added", 0) == added) and all(w in there for w in kept.wrote) and kept.add_files(new, downloads):
+            if len(new) <= 100 and (kept.wrote or kept.added == added) and all(w in there for w in kept.wrote) and kept.add_files(new, downloads):
                 kept.wrote.clear()
                 _saved_world.update(key=key, added=kept.added)
-                return kept
+                return kept.for_one_check()
         _saved_world.update(key=None, world=None)   # (let go of first: two at once took twice the memory)
     world = cc_check.World.from_install(pkgs, downloads if os.path.isdir(downloads) else "")
     if world.game_read and world.premade_parts and not world.game_unreadable and not world.downloads_unreadable:
         with _lock:
-            _saved_world.update(key=key, world=world, added=getattr(world, "added", 0))
+            _saved_world.update(key=key, world=world, added=world.added)
+        return world.for_one_check()
     return world
 
 
@@ -802,8 +803,8 @@ def game_song_in(h, sc, body):
         return {"error": "Couldn't put it in the game: The Sims 2 is open. Close the game, then try again."}
     path = _song_part(sc)
     try:
-        with open(path, "rb") as f:
-            raw = f.read(gamemusic.MAX_SONG + 1)
+        with _lock, open(path, "rb") as f:   # (never half way through a piece being written)
+            raw, sent = f.read(gamemusic.MAX_SONG + 1), os.fstat(f.fileno()).st_mtime_ns
     except OSError:
         return {"error": "Couldn't put it in the game: the song wasn't all sent. Choose it again."}
     if len(raw) != total:
@@ -822,7 +823,9 @@ def game_song_in(h, sc, body):
     except dbpf_write.Refused as e:
         return {"error": str(e)}
     try:
-        os.remove(path)
+        with _lock:
+            if os.stat(path).st_mtime_ns == sent:   # (not another song being sent since)
+                os.remove(path)
     except OSError:
         pass
     return {"file": rec["file"], "station": station, "station_name": dict(gamemusic.STATIONS).get(station, station),

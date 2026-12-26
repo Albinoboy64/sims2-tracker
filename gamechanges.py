@@ -148,6 +148,14 @@ def _extender(installer, install, now):
     return out
 
 
+def _made_at(user_dir, r):
+    """Where a made item's file goes in the game's folder."""
+    place = r.get("place", "downloads")
+    station = r.get("station") if isinstance(r.get("station"), str) else ""
+    return os.path.join(user_dir or "", *{"savedsims": ("SavedSims",), "lotcatalog": ("LotCatalog",), "music": ("Music", station)}.get(
+        place, ("Downloads", madefiles.FOLDER)), r["file"])
+
+
 def _worn_by(r, made):
     """(957) The names of the saved Sims in the Sim Bin that use something in made item `r` (hair, clothes, a skin tone): undone, it's missing on them."""
     try:
@@ -161,8 +169,8 @@ def _worn_by(r, made):
 def _made(data_dir, user_dir, studio_on, now):
     out, made = [], list(madefiles.all_made(data_dir, user_dir))
     for r in made:
-        if r.get("state") == "pending" or not isinstance(r.get("made"), (int, float)):
-            continue
+        if not isinstance(r.get("made"), (int, float)) or r.get("state") == "pending" and not os.path.isfile(_made_at(user_dir, r)):
+            continue   # (cut short before the file was there; one that's there can be undone)
         undone = r.get("undone") if isinstance(r.get("undone"), dict) else None
         when = undone.get("when") if undone and isinstance(undone.get("when"), (int, float)) else None
         if undone and (when is None or now - when > KEPT_UNDONE):

@@ -332,6 +332,7 @@
     later();
   }
   async function forget(id) {
+    if (L.forgetting === id) return; else L.forgetting = id;   // (pressed twice)
     try {
       const r = await api("/api/studio/lots/forget", {id});
       if (r.error) return toast(r.error, true);
@@ -342,7 +343,7 @@
         try { const u = await api("/api/studio/lots/unforget", {id}); if (u.error) toast(u.error, true); } catch (e) { toast(couldnt("put it back", e), true); }
         await load();
       }}});
-    } catch (e) { toast(couldnt("delete it", e), true); }
+    } catch (e) { toast(couldnt("delete it", e), true); } finally { L.forgetting = null; }
   }
   function madeList() {
     if (L.madeErr) return `<div id="lmMade">${errP(L.madeErr)}</div>`;

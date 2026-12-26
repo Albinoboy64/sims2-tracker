@@ -559,16 +559,16 @@ def shrink(src, dst, min_side=2048, odd=False):
         dropped_refs |= _lifo_refs(tx) - used
         kept_refs |= used
     # Every texture not rewritten still names its LIFOs, wherever they are.
-    shrunk = set(changed)
+    shrunk, unread = set(changed), []
     for e in pkg.of_type(T_TXTR):
         if e[:4] not in shrunk:
             try:
                 kept_refs |= _lifo_refs(_read_txtr(_data(pkg, e)))
-            except _Odd:
-                pass
+            except _Odd:   # (an older layout: the names it uses are still written out in it)
+                unread.append(bytes(_data(pkg, e)).lower())
     drop = set()
     for ref in dropped_refs:
-        if any(_bare(ref) == _bare(k) for k in kept_refs):
+        if any(_bare(ref) == _bare(k) for k in kept_refs) or any(_bare(ref).encode("latin1", "replace") in d for d in unread):
             continue
         e = _find_lifo(lifos, ref)
         if e is not None:

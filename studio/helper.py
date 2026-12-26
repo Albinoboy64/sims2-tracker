@@ -268,6 +268,8 @@ def _run(job, cmd, root):
         p = subprocess.Popen(cmd, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
                              env=e, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         _proc["p"] = p
+        if _job.get("job") != job or _job.get("error"):   # (stopped before it had started, so cancel had nothing to stop)
+            _kill_tree(p)
         timer = threading.Timer(TIMEOUT, lambda: (_job.get("job") == job and _job.update(error="it took longer than 20 minutes")) or _kill_tree(p))
         timer.daemon = True
         timer.start()   # (a watchdog: a run that hangs without a word is stopped too)

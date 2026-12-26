@@ -797,6 +797,8 @@ def check_built(got, src):
     nodes = {n[0]: n for n in base["nodes"]}
     if len(nodes) != len(base["nodes"]):
         raise Bad("two wall corners have one id")
+    if set(nodes) - {n for x in base["walls"] for n in (x[1], x[3])}:
+        raise Bad("a wall corner has no wall")
     edges, ends, seen = [], [], set()
     for wid, na, ra, nb, rb in base["walls"]:
         if na not in nodes or nb not in nodes:

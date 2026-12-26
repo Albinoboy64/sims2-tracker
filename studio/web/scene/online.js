@@ -192,9 +192,12 @@
       };
       body.addEventListener("click", async e => {
         if (e.target.closest("#scOnTry")) {
+          if (st.starting) return;   // (pressed twice: it would be asked after twice)
+          st.starting = true;
           endTry(false); st.tried = null;
           try { const got = await api("/api/studio/online/try", {kind, numbers: mtsOnly().slice(0, TRY_COUNT).map(x => x.n), who: ({Child: "c", Teen: "t", Elder: "e"}[ph.age] || "a") + sex}); if (got.error) { st.msg = bad(got.error); return draw(); } st.tr = got.job; }
           catch (er) { st.msg = bad(couldnt("start", er)); return draw(); }
+          finally { st.starting = false; }
           return tryPoll();
         }
         const wear = e.target.closest("[data-on-wear]");

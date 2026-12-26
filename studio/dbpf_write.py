@@ -423,7 +423,7 @@ def _sweep_parts(folder):
 
 @contextlib.contextmanager
 def _game_lock(user_folder, what, wait):
-    """(Part 9) A lock on the game's own user folder, named by its path (a Windows mutex, so nothing is written
+    """(Part 9) A lock on the game's own user folder, named by its real path, through any link (a Windows mutex, so nothing is written
     there): two copies of the tracker with different data folders, working on the same game, still take turns. A
     copy that stopped while holding it lets it go (Windows says "abandoned"), so it's taken then too."""
     if os.name != "nt":
@@ -438,7 +438,7 @@ def _game_lock(user_folder, what, wait):
     k32.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
     k32.ReleaseMutex.argtypes = (wintypes.HANDLE,)
     k32.CloseHandle.argtypes = (wintypes.HANDLE,)
-    key = hashlib.sha1(os.path.normcase(os.path.abspath(user_folder)).encode("utf-8")).hexdigest()[:24]
+    key = hashlib.sha1(os.path.normcase(os.path.realpath(user_folder)).encode("utf-8")).hexdigest()[:24]
     h = k32.CreateMutexW(None, False, "Local\\Sims2Tracker-made-" + key)
     if not h:
         raise Refused(f"Couldn't {what}: Windows didn't give the tracker its lock for the game's folder. Try again.")

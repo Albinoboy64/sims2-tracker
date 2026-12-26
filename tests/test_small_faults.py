@@ -1,0 +1,268 @@
+"""The small tidy-ups kept in docs/PARKED.md, mended together (26 Dec 2026): each mend with the case it was about.
+Temporary folders only."""
+import ctypes
+import os
+import re
+import stat
+import struct
+import subprocess
+import threading
+import types
+import unittest
+from unittest import mock
+
+from helpers import TempCase, T, bhav, package
+
+import dbpf
+import gamechanges
+import hoodversions
+import loadorder
+import madefiles
+import modarchive
+import modchanges
+import notices
+import safefile
+import server
+import test_texshrink as tt
+import texshrink as ts
+
+try:
+    from studio import building, cc_check, coverings, dbpf_write, fences, helper, outdoors, sound, studio_server
+except ImportError:   # (a copy without Studio)
+    building = None
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+
+
+def write(path, data=b"x"):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(data)
+    return path
+
+
+def another_drive(test):
+    """Every move is taken for one to another drive, so it's copied."""
+    real = os.replace
+
+    def replace(a, b):
+        if not a.endswith(safefile.TEMP):
+            raise OSError(18, "Invalid cross-device link")
+        return real(a, b)
+    p = mock.patch.object(modchanges.os, "replace", replace)
+    p.start()
+    test.addCleanup(p.stop)
+
+
+class Files(TempCase):
+    def test_a_read_only_file_moves_to_another_drive(self):
+        another_drive(self)
+        src, dst = write(os.path.join(self.tmp, "a", "m.package")), os.path.join(self.tmp, "b", "m.package")
+        os.chmod(src, stat.S_IREAD)
+        modchanges._move_checked(src, dst)
+        self.assertEqual((os.path.exists(src), os.path.exists(dst)), (False, True))
+        os.chmod(dst, stat.S_IREAD | stat.S_IWRITE)
+
+    def test_a_file_that_cant_be_removed_isnt_left_in_both_places(self):
+        another_drive(self)
+        src, dst = write(os.path.join(self.tmp, "a", "m.package")), os.path.join(self.tmp, "b", "m.package")
+        real = os.remove
+
+        def remove(p):
+            if p == src:
+                raise PermissionError(13, "in use")
+            real(p)
+        with mock.patch.object(os, "remove", remove), self.assertRaises(PermissionError):
+            modchanges._move_checked(src, dst)
+        self.assertEqual((os.path.exists(src), os.path.exists(dst)), (True, False))
+
+    def test_a_folder_with_read_only_files_goes(self):
+        d = os.path.join(self.tmp, "gone")
+        os.chmod(write(os.path.join(d, "in", "a.txt")), stat.S_IREAD)
+        safefile.remove_tree(d)
+        self.assertFalse(os.path.exists(d))
+        safefile.remove_tree(d)   # (not there: nothing to do)
+
+    def test_a_version_moved_across_drives_is_compared_before_the_original_goes(self):
+        src, dst = os.path.join(self.tmp, "N009"), os.path.join(self.tmp, "kept", "N009")
+        write(os.path.join(src, "N009_Neighborhood.package"), b"the save")
+        real = safefile.copy_shared
+
+        def wrong(s, d):   # (the same size, other bytes)
+            real(s, d)
+            write(d, b"THE SAVE")
+        os.makedirs(os.path.dirname(dst))
+        with mock.patch.object(safefile, "copy_shared", wrong), self.assertRaisesRegex(ValueError, "didn't check out"):
+            hoodversions.copy_tree(src, dst, exact=True)
+        self.assertFalse(os.path.exists(dst))
+        hoodversions.copy_tree(src, dst, exact=True)
+        self.assertTrue(safefile.same_bytes(os.path.join(src, "N009_Neighborhood.package"), os.path.join(dst, "N009_Neighborhood.package")))
+
+    def test_the_watch_leaves_its_handles_while_its_thread_still_runs(self):
+        w = notices.DownloadsWatch.__new__(notices.DownloadsWatch)
+        w._stop, w._wake, w._lock, w._drop = threading.Event(), None, threading.Lock(), []
+        w._handles, closed = {"x": "handle"}, []
+        w._close = closed.append
+        w._thread = types.SimpleNamespace(join=lambda t: None, is_alive=lambda: True)
+        w.stop()
+        self.assertEqual(closed, [])
+        w._thread.is_alive = lambda: False
+        w.stop()
+        self.assertEqual(closed, ["handle"])
+
+    @unittest.skipUnless(os.name == "nt", "Windows only")
+    def test_the_game_counts_as_open_when_windows_cant_list_the_programs(self):
+        dll = mock.MagicMock()
+        dll.EnumProcesses.return_value = 0
+        game = (1.0, "C:\\Sims2EP9.exe", 7)
+        with mock.patch.object(ctypes, "WinDLL", lambda *a, **k: dll), mock.patch.object(server, "_last_game", [game]):
+            self.assertEqual(server.running_game_process(), game)
+
+
+class Mods(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.dl = os.path.join(self.game, "Downloads")
+        self.mod = package(os.path.join(self.dl, "a.package"), [(T["BHAV"], 1, 1, bhav("A"), False)])
+        self.changes = modchanges.Changes(self.data)
+
+    def test_the_record_is_in_the_order_the_game_reads(self):
+        for n in ("Z_last.package", "[top].package", "b.package", "ß.package"):
+            write(os.path.join(self.dl, n))
+        rels = [r[0] for r in modchanges.snapshot(self.dl)]
+        self.assertEqual(rels, sorted(rels, key=loadorder.key))
+        self.assertLess(rels.index("Z_last.package"), rels.index("[top].package"), "_ and [ come after the letters")
+
+    def test_undo_says_where_a_kept_mod_went_when_the_set_couldnt_close(self):
+        self.changes.put_aside(self.inst, self.dl, ["a.package"], "test")
+        arch = modarchive.Archive(self.data)
+
+        def refuse(path, warn=True):
+            raise ValueError("Windows couldn't move it to the Recycle Bin, so it was kept.")
+        with mock.patch.object(hoodversions, "recycle", refuse):
+            with self.assertRaises(ValueError):
+                self.changes.confirm(self.inst, keep=lambda e, path: arch.add(self.inst, path, e["rel"]))
+            got = self.changes.undo(self.inst)
+        self.assertIn("a.package is in the Mod Archive", got["differences"])
+        self.assertFalse([d for d in got["differences"] if "missing" in d])
+
+    def test_a_damaged_kept_copy_never_costs_the_good_one(self):
+        arch = modarchive.Archive(self.data)
+        with open(self.mod, "rb") as f:
+            good = f.read()
+        first = arch.add(self.inst, self.mod, "a.package")
+        write(arch.get(first["id"])["path"], b"damaged")
+        again = write(os.path.join(self.tmp, "again.package"), good)
+        kept = arch.get(arch.add(self.inst, again, "a.package")["id"])["path"]
+        with open(kept, "rb") as f:
+            self.assertEqual(f.read(), good)
+
+    def test_a_large_size_an_older_texture_names_stays(self):
+        side, top = 2048, "##0x1c050000!Both_lifo"
+        lv = tt.levels_for(4, side)
+        old = bytearray(tt.txtr_bytes("b_txtr", side, side, 4, lv[:-1] + [top]))
+        at = old.index(struct.pack("<2I", ts.T_TXTR, 9))
+        old[at + 4:at + 8] = struct.pack("<I", 7)   # (layout 7: the tracker doesn't rewrite it)
+        src, dst = os.path.join(self.tmp, "in.package"), os.path.join(self.tmp, "out.package")
+        import pkgwrite
+        write(src, pkgwrite.package_bytes([(ts.T_TXTR, 0x1C050000, 1, 0, tt.txtr_bytes("a_txtr", side, side, 4, lv[:-1] + [top])), (ts.T_TXTR, 0x1C050000, 2, 0, bytes(old)),
+                                           (ts.T_LIFO, 0x1C050000, 3, 0, tt.lifo_bytes(top, side, side, lv[-1]))]))
+        self.assertTrue(ts.shrink(src, dst)["textures"])
+        self.assertIn(3, {e[2] for e in dbpf.Package(dst).entries})
+
+
+@unittest.skipIf(building is None, "Studio isn't part of this copy")
+class Studio(TempCase):
+    def test_something_cut_short_can_be_undone_once_its_file_is_there(self):
+        rows = [{"file": "cx_00000001.package", "place": "lotcatalog", "what": "Elm", "made": 5, "state": "pending"},
+                {"file": "cx_00000002.package", "place": "lotcatalog", "what": "Oak", "made": 6, "state": "pending"}]
+        write(os.path.join(self.game, "LotCatalog", "cx_00000001.package"))
+        made = types.SimpleNamespace(manifest=lambda: {"made": rows}, lot_bin=os.path.join(self.game, "LotCatalog"))
+        self.assertEqual([r["what"] for r in studio_server._lot_made(made, "")], ["Elm"])
+        with mock.patch.object(madefiles, "all_made", lambda *a: rows):
+            got = gamechanges._made(self.data, self.game, True, 100)
+        self.assertEqual([(r["what"], r["undo"]["file"]) for r in got], [("Lot Elm put in the lot bin", "cx_00000001.package")])
+
+    def test_what_one_check_allows_isnt_there_for_the_next(self):
+        kept = cc_check.World(game={(1, 2, 3, 0)}, downloads={})
+        one = kept.for_one_check()
+        one.add_copied([b"a mesh"])
+        one.allow_objects("o", "s")
+        one.add_worn([1])
+        one.made_fences = "fences"
+        two = kept.for_one_check()
+        self.assertEqual((two.copied, two.made_objects, two.worn, two.made_fences), (set(), None, [], None))
+        before = kept.added
+        one.add_download((9, 9, 9, 0), "new.package")   # (a save's own file is seen by every later check, and counted)
+        self.assertEqual((kept.added, two.clash(9, 9)), (before + 1, "new.package"))
+
+    @unittest.skipUnless(os.name == "nt", "Windows only")
+    def test_one_lock_for_a_folder_and_a_link_to_it(self):
+        link = os.path.join(self.tmp, "link")
+        subprocess.run(["cmd", "/c", "mklink", "/J", link, self.game], check=True, capture_output=True)
+        self.addCleanup(os.rmdir, link)
+        said = []
+
+        def other():
+            try:
+                with dbpf_write._game_lock(link, "save it", 0.1):
+                    said.append("in")
+            except dbpf_write.Refused as e:
+                said.append(str(e))
+        with dbpf_write._game_lock(self.game, "save it", 1):
+            t = threading.Thread(target=other)
+            t.start()
+            t.join(10)
+        self.assertIn("another copy of the tracker is busy", said[0])
+
+    def test_a_name_whose_catalogue_number_is_taken_steps_on(self):
+        for kind, free in ((coverings.COVER, lambda clash: coverings.free_name("s2t_a", clash)), (fences.FENCE, lambda clash: fences._free("s2t_a", [], clash)),
+                           (outdoors.ROOF, lambda clash: outdoors._free_name("s2t_a", [], clash, outdoors.ROOF))):
+            for t in (kind, coverings.STRINGSET):
+                taken = {(t, coverings.entry_instance("s2t_a"))}
+                self.assertEqual(free(lambda *k, taken=taken: k in taken), "s2t_a_2")
+
+    def test_a_shopping_centre_is_refused_at_once(self):
+        sizes = [{"kind": "community", "width": 60, "depth": 60}]
+        with mock.patch.object(building, "tiles_of", side_effect=AssertionError("its tiles were worked out")), \
+                self.assertRaisesRegex(building.Bad, "it's 400 by 300 tiles"):
+            building.proposal({"outline": [(0, 0), (0, 300), (400, 300), (400, 0)], "kind": "retail"}, sizes, kind="community", turn=0)
+
+    def test_a_helper_stopped_before_it_started_is_stopped(self):
+        job, killed = "0" * 16, []
+        p = types.SimpleNamespace(stdout=iter(()), wait=lambda: None, returncode=0, poll=lambda: None, pid=0)
+        with mock.patch.dict(helper._job, {"job": job, "state": "running", "error": ""}, clear=True), mock.patch.object(helper, "_kill_tree", killed.append):
+            helper.cancel(job)   # (nothing started yet to stop)
+            with mock.patch.object(helper.subprocess, "Popen", lambda *a, **k: p):
+                helper._run(job, ["x"], self.tmp)
+            self.assertEqual((killed[-1], helper._job["state"], helper._job["error"]), (p, "error", "it was stopped"))
+
+    @unittest.skipUnless(os.name == "nt", "Windows only")
+    def test_the_speex_library_is_let_go_and_loads_again(self):
+        self.assertIsNotNone(sound._lib())
+        loaded = ctypes.WinDLL("kernel32").GetModuleHandleW
+        loaded.restype, loaded.argtypes = ctypes.c_void_p, (ctypes.c_wchar_p,)
+        name = os.path.basename(sound.SPEEX_DLL)
+        while loaded(name):   # (once for each time it was loaded: here only once)
+            sound.let_go()
+            self.assertIsNone(sound._speex["lib"])
+            break
+        self.assertFalse(loaded(name), "still holding its folder")
+        self.assertIsNotNone(sound._lib())
+
+    def test_every_view_of_the_scene_knows_its_lot(self):
+        """328: Walls (cut away, down) reached the stage and videos from Scene, but not a saved picture or a music video."""
+        seen = 0
+        for folder, _, names in os.walk(os.path.join(ROOT, "studio", "web")):
+            for n in names:
+                if n.endswith(".js"):
+                    with open(os.path.join(folder, n), encoding="utf-8") as f:
+                        for m in re.finditer(r"S3View\([^;]*?backdrop: ?[^;]*?\}\);", f.read()):
+                            seen += 1
+                            self.assertRegex(m.group(0), r"\blot: ", n)
+                            self.assertRegex(m.group(0), r"\bwide: ", n)
+        self.assertEqual(seen, 4)
+
+
+if __name__ == "__main__":
+    unittest.main()

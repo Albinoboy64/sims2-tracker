@@ -2,6 +2,7 @@
 import json
 import os
 import shutil
+import sys
 import threading
 import time
 
@@ -129,6 +130,50 @@ def _drop(path, gone):
         gone.append(path)
     except OSError:
         pass
+
+
+def same_bytes(a, b):
+    """Whether two files hold the same bytes (either may still be open in another program)."""
+    with open_shared(a) as fa, open_shared(b) as fb:
+        while True:
+            x, y = fa.read(1 << 20), fb.read(1 << 20)
+            if x != y:
+                return False
+            if not x:
+                return True
+
+
+def remove_tree(path):
+    """Remove a folder of copies, read-only files too (a copy keeps the mark, and Windows won't remove a file that has
+    it). What still won't go is left: the caller looks."""
+    import stat
+
+    def again(remove, p, _why):
+        if remove not in (os.unlink, os.remove, os.rmdir):
+            return
+        try:
+            os.chmod(p, stat.S_IREAD | stat.S_IWRITE)
+            remove(p)
+        except OSError:
+            pass
+    shutil.rmtree(path, **{"onexc" if sys.version_info >= (3, 12) else "onerror": again})
+
+
+def remove_file(path):
+    """Remove a file, one marked read-only too."""
+    try:
+        os.remove(path)
+    except PermissionError:
+        import stat
+        was = os.stat(path).st_mode
+        if was & stat.S_IWRITE:   # (something else has it open)
+            raise
+        os.chmod(path, stat.S_IREAD | stat.S_IWRITE)
+        try:
+            os.remove(path)
+        except OSError:
+            os.chmod(path, was)
+            raise
 
 
 def drive_of(path):

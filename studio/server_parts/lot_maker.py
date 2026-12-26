@@ -163,7 +163,8 @@ def _lot_coverings(install):
 
 def _lot_made(made, hood_key):
     """The lots this game's record lists in the lot bin and not undone, newest first."""
-    rows = [r for r in made.manifest()["made"] if r.get("place") == "lotcatalog" and not r.get("undone") and r.get("state") != "pending"]
+    rows = [r for r in made.manifest()["made"] if r.get("place") == "lotcatalog" and not r.get("undone")
+            and (r.get("state") != "pending" or os.path.isfile(os.path.join(made.lot_bin, r["file"])))]
     return [{"file": r["file"], "what": r.get("what") or r["file"], "made": r.get("made"), "state": r.get("state")} for r in reversed(rows)]
 
 

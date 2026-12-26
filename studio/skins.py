@@ -33,6 +33,7 @@ Made tones go in the game only while the server's SKINS_IN_GAME is on (since 8.1
 import collections
 import re
 import struct
+import threading
 import uuid
 import zlib
 from xml.etree import ElementTree
@@ -54,6 +55,7 @@ FACE_AGES = (1, 2, 4, 8, 16, 32)   # (toddler, child, teen, adult, elder, baby: 
 ICON = 64
 SCALE = (0.1, 0.9)         # (On the scale: lightest to darkest, as the game's own run)
 KEPT = 64                  # (made textures kept, so Check and then Put in the game make each once)
+_made_lock = threading.Lock()
 _made = collections.OrderedDict()
 
 
@@ -248,10 +250,11 @@ def _made_texture(src, name, source, target):
     """(width, height, format, levels) of the game's texture `name` moved to `target`, in the smaller format: kept
     (KEPT at most), as a whole tone takes about half a minute to make."""
     k = (src.install, name, tuple(round(x, 3) for x in source), tuple(round(x, 3) for x in target))
-    got = _made.get(k)
-    if got is not None:
-        _made.move_to_end(k)
-        return got
+    with _made_lock:
+        got = _made.get(k)
+        if got is not None:
+            _made.move_to_end(k)
+            return got
     tex = src.texture(name)
     if tex is None:
         raise SkinError("one of its textures can't be read from the game")
@@ -259,9 +262,11 @@ def _made_texture(src, name, source, target):
     if tw & (tw - 1) or th & (th - 1) or max(tw, th) > cc_check.MAX_TEXTURE:
         raise SkinError("one of its textures is a size the tracker doesn't make")
     fmt, levels = paint.dxt_levels(tw, th, recolour.mip_levels(tw, th, shift(tw, th, px, source, target)))
-    got = _made[k] = (tw, th, fmt, levels)
-    while len(_made) > KEPT:
-        _made.popitem(last=False)
+    got = (tw, th, fmt, levels)
+    with _made_lock:
+        _made[k] = got
+        while len(_made) > KEPT:
+            _made.popitem(last=False)
     return got
 
 

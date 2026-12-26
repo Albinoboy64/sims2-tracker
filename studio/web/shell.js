@@ -561,7 +561,11 @@
     let ready = false;
     try { ready = !!win.Studio?.inWindow && win.location.origin === location.origin; } catch { ready = false; }
     if (ready) win.postMessage({studioScene: ask}, location.origin);
-    else win.location.replace(`${location.origin}/?studio=1#${encodeURIComponent(JSON.stringify(ask))}`);
+    else {   // (what to open is left in this browser's store and the address only says which: a link from another site can't open a scene of its own)
+      const id = Math.random().toString(36).slice(2);
+      store.set("studioAsk", {id, ask});
+      win.location.replace(`${location.origin}/?studio=1#${id}`);
+    }
     try { win.focus(); } catch {}
     return true;
   }
@@ -584,8 +588,8 @@
     title();
     new MutationObserver(title).observe(document.querySelector("title") || document.head, {childList: true, subtree: true, characterData: true});
     document.documentElement.classList.add("studio-window");
-    let first = {};
-    try { first = JSON.parse(decodeURIComponent(location.hash.slice(1)) || "{}") || {}; } catch { first = {}; }
+    const left = store.get("studioAsk", null), first = left && left.id === location.hash.slice(1) && left.ask || {};
+    store.set("studioAsk", null);
     history.replaceState(null, "", "/?studio=1");
     // (what's asked for opens once the neighbourhood is read, on the tracker window's neighbourhood; a request while
     // it's still being read waits its turn rather than being dropped)
@@ -797,6 +801,7 @@
         + `<button type="button" class="btn small" data-studio-unkeep="${esc(k.id)}">Remove</button></figure>`).join("") + `</div></section>`);
     body.querySelectorAll("[data-studio-openscene]").forEach(b => b.onclick = () => Studio.scene({scene: b.dataset.studioOpenscene}));   // (0.34)
     body.querySelectorAll("[data-studio-unkeep]").forEach(b => b.onclick = async () => {
+      b.disabled = true;
       try {
         const got = await api("/api/studio/kept/delete", {id: b.dataset.studioUnkeep, guid: s.guid, hood: current});
         if (got?.error) throw new Error(got.error);
@@ -807,7 +812,7 @@
           try { await api("/api/studio/kept/restore", {was: got.was}); keptForget(); if (panel?.guid === s.guid) renderPanel(); }
           catch (e) { toast(couldnt("put the picture back", e.message || "the tracker didn't answer"), true); }
         }}});
-      } catch (e) { toast(couldnt("remove the picture", e.message || "the tracker didn't answer"), true); }
+      } catch (e) { b.disabled = false; toast(couldnt("remove the picture", e.message || "the tracker didn't answer"), true); }
     });
   }
   // (Phase 5, P10) videos made in the video editor with this Sim in a clip from Scene: beside their Studio pictures,
@@ -842,6 +847,7 @@
     if (pics) pics.insertAdjacentHTML("afterend", html); else body.insertAdjacentHTML("beforeend", html);
     body.querySelectorAll("[data-studio-openvideo]").forEach(b => b.onclick = () => Studio.scene({videos: b.dataset.studioOpenvideo}));
     body.querySelectorAll("[data-studio-unmade]").forEach(b => b.onclick = async () => {
+      b.disabled = true;
       try {
         const got = await api("/api/studio/edit/offpage", {id: b.dataset.studioUnmade, guid: s.guid, hood: current});
         if (got?.error) throw new Error(got.error);
@@ -852,7 +858,7 @@
           try { await api("/api/studio/edit/onpage", {was: got.was}); madeForget(); if (panel?.guid === s.guid) renderPanel(); }
           catch (e) { toast(couldnt("put the video back", e.message || "the tracker didn't answer"), true); }
         }}});
-      } catch (e) { toast(couldnt("remove the video", e.message || "the tracker didn't answer"), true); }
+      } catch (e) { b.disabled = false; toast(couldnt("remove the video", e.message || "the tracker didn't answer"), true); }
     });
   }
   const familyPanel = renderFamilyPanel;

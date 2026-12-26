@@ -12,6 +12,7 @@ from helpers import TempCase, T, bhav, package, wait_for
 import ccfolder
 import ccscan
 import face3d
+import loadorder
 import modchanges
 import notices
 import server
@@ -127,7 +128,7 @@ class SharedReading(TempCase):
         for dp, dirs, files in os.walk(self.dl):
             dirs.sort(key=str.lower)
             found.extend(os.path.relpath(os.path.join(dp, f), self.dl) for f in files)
-        self.assertEqual([r[0] for r in modchanges.snapshot(self.dl)], sorted(found, key=str.lower))
+        self.assertEqual([r[0] for r in modchanges.snapshot(self.dl)], sorted(found, key=loadorder.key))   # (as the game reads them)
         got = stability.added_before(self.dl, time.time() + 60)
         self.assertEqual(got["count"], 5)
 

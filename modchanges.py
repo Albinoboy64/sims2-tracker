@@ -103,7 +103,7 @@ def snapshot(downloads, progress=None, stop=None, cache=None):
         _save_hashes(cache, downloads, fresh)
     if progress:
         progress(1.0)
-    return sorted(out, key=lambda r: r[0].lower())
+    return sorted(out, key=lambda r: loadorder.key(r[0]))
 
 
 def _move_checked(src, dst):
@@ -127,7 +127,14 @@ def _move_checked(src, dst):
         os.remove(tmp)
         raise OSError("The copy didn't match the original, so nothing was moved.")
     os.replace(tmp, dst)
-    os.remove(src)
+    try:
+        safefile.remove_file(src)
+    except OSError:   # (still held: the original stays where it was, and the copy goes, so the file isn't in both)
+        try:
+            safefile.remove_file(dst)
+        except OSError:
+            pass
+        raise
 
 
 def _tells(method):
@@ -522,7 +529,8 @@ class Changes:
                 before = {r[0].lower(): r for r in json.load(f)["files"]}
             now = {r[0].lower(): r for r in snapshot(downloads, progress and (lambda f: progress(0.5 + 0.5 * f, "Comparing Downloads with how it was")),
                                                       cache=hash_cache(self.data_dir, inst))}
-            diffs = [f"{before[k][0]} is missing" for k in sorted(set(before) - set(now))]
+            archived = {e["rel"].lower() for e in state["actions"] if e.get("archived")}
+            diffs = [f"{before[k][0]} is {'in the Mod Archive' if k in archived else 'missing'}" for k in sorted(set(before) - set(now))]
             diffs += [f"{now[k][0]} is new (added since; left as it is)" for k in sorted(set(now) - set(before))]
             diffs += [f"{now[k][0]} has changed" for k in sorted(set(now) & set(before)) if now[k][2] != before[k][2]]
             if os.path.isdir(os.path.join(folder, "replaced on undo")):
@@ -555,10 +563,14 @@ class Changes:
                 return None
             kept = 0
             if keep:
-                for entry in self._state(folder)["actions"]:
+                state = self._state(folder)
+                for entry in state["actions"]:
                     path = self._kept(folder, entry) if entry["kind"] == "aside" else ""
                     if path and os.path.isfile(path) and keep(entry, path):
                         kept += 1
+                        entry["archived"] = True   # (noted: if the set can't go to the Recycle Bin, Undo says where it is)
+                if kept:
+                    self._save(folder, state)
             hoodversions.recycle(folder)
             return kept
 

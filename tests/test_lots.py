@@ -441,6 +441,7 @@ class LotRoom(unittest.TestCase):
         cases = {
             "a hole in the room": ((lw.T_ARRAY, 9), edit(lw.read_array, lw.array_bytes, lambda a: cell(a, 18 * 30 + 13, bytes(8)))),
             "a room field wrong": ((lw.T_GRAPH, 6), edit(lw.read_graph, lw.graph_bytes, lambda g: g["walls"].__setitem__(0, g["walls"][0][:2] + (0,) + g["walls"][0][3:]))),
+            "a corner no wall uses": ((lw.T_GRAPH, 5), edit(lw.read_graph, lw.graph_bytes, lambda g: g["nodes"].append((max(n[0] for n in g["nodes"]) + 1, 20.0, 15.0, 0)))),
             "a wall left out of 5": ((lw.T_GRAPH, 5), edit(lw.read_graph, lw.graph_bytes, lambda g: g["walls"].pop())),
             "rooms in 0x18": ((lw.T_GRAPH, 0x18), edit(lw.read_graph, lw.graph_bytes, lambda g: g.update(rooms=[0, 1]))),
             "the floor count": ((lw.T_SMAP, 0xE), edit(lw.read_smap, lw.smap_bytes, lambda m: m["rows"].__setitem__(-1, ("8d5b8978", 2, 4)))),
