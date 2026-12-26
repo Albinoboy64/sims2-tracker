@@ -13,6 +13,8 @@
 "dancer, for a while": {},
 "dancer, legs hard to see": {},
 "dancer, moving": {},
+"dancer, slowly down and up": {},
+"dancer, bent over, for a while": {},
 "dancer, leaning a little, all through": {
   "thighs 40, shins 20, lean 15": {"0":[-15,0],"45":[-15],"90":[0]},
   "thighs 45, shins 20, lean 10": {"0":[-15,0],"45":[-15],"90":[-15,0,10,20,30,40]},

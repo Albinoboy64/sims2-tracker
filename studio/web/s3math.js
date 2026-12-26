@@ -495,12 +495,14 @@
   // 0.69 to 0.79 for the Hiplet dancer up on her toes. Low, it's the best sign there is, as the reader makes thighs that point at the camera slope
   // down. null: the feet are out of the picture, so the thighs alone decide; NaN: seen from behind.
   // (1074) A frame counts as standing only with the hips open too (within SEAT.open): a seated body whose thighs read sloping isn't upright.
+  // (1102) Or with the knees SEAT.more degrees straighter than they get in the clip: a dancer whose stance is bent over goes on down from it,
+  // and that sitter, much the same shape, doesn't.
   // (1073) Someone who never stands, knees moving by SEAT.moves degrees or more over six seconds, is dancing unless they're well bent: real dancers'
   // go through 36 to 106, real sitters' 5 to 31.
   // (1076) Thighs near level with the feet well tucked back are a sitter's: no dancer's thighs come up that far.
   // sure: how sure the model is of the surer knee; under half, only level thighs count, and out of view (below 0) no one is sat.
   // Not told apart: someone who holds one squat, hardly moving, the whole clip long reads just as someone seated filmed from above or below.
-  const SEAT = {stood: 55, open: 30, moves: 36, stands: 10, spread: 25, down: 28, up: 12, away: 40, legs: 0.55, legsTilt: 0.6, legsUp: 0.4, thigh: 55, low: 42, level: 72, ahead: 0.22, aheadLow: 0.08, shin: 55, knee: 76};
+  const SEAT = {stood: 55, open: 30, more: 8, moves: 36, stands: 10, spread: 25, down: 28, up: 12, away: 40, legs: 0.55, legsTilt: 0.6, legsUp: 0.4, thigh: 55, low: 42, level: 72, ahead: 0.22, aheadLow: 0.08, shin: 55, knee: 76};
   const between = (a, b) => Math.acos(Math.max(-1, Math.min(1, dot(a, b) / Math.max(1e-6, len(a) * len(b))))) / deg;
   const kneesOf = p => LEG_PTS.map(([h, k, [a]]) => between(sub(p[k], p[h]), sub(p[a], p[k])));   // (degrees, 0 for a straight leg)
   const hipsOf = p => 180 - between(sub(mid(p[MPP.lsh], p[MPP.rsh]), mid(p[MPP.lhip], p[MPP.rhip])), LEG_PTS.reduce((t, [h, , [a]]) => add(t, sub(p[a], p[h])), [0, 0, 0]));   // (the back against the legs' line, 0 for upright)
@@ -508,7 +510,8 @@
   function seatedFrames(P, legs = null, sure = null) {
     const middle = xs => { const s = xs.filter(v => v != null && !Number.isNaN(v)).sort((a, b) => a - b); return s.length ? s[s.length >> 1] : null; };
     const round = (xs, f) => xs.slice(Math.max(0, f - 7), f + 8), clear = f => !sure || sure[f] >= 0.5;
-    const down = P.map((p, f) => { if (!p || !clear(f) || legs && legs[f] !== null && legs[f] <= SEAT.legs || Math.max(...kneesOf(p)) >= SEAT.stood || hipsOf(p) > SEAT.open) return null; const v = LEG_PTS.reduce((t, [h, , [a]]) => add(t, sub(p[a], p[h])), [0, 0, 0]); return Math.atan2(-v[1], -v[2]) / deg; }).filter(v => v !== null).sort((a, b) => a - b);
+    const folds = P.filter(Boolean).map(p => Math.max(...kneesOf(p))).sort((x, y) => x - y), most = folds[Math.floor(0.95 * (folds.length - 1))] || 0;
+    const down = P.map((p, f) => { if (!p || !clear(f) || legs && legs[f] !== null && legs[f] <= SEAT.legs || Math.max(...kneesOf(p)) >= SEAT.stood || hipsOf(p) > SEAT.open && Math.max(...kneesOf(p)) > most - SEAT.more) return null; const v = LEG_PTS.reduce((t, [h, , [a]]) => add(t, sub(p[a], p[h])), [0, 0, 0]); return Math.atan2(-v[1], -v[2]) / deg; }).filter(v => v !== null).sort((a, b) => a - b);
     const known = down.length >= SEAT.stands && down[down.length * 3 >> 2] - down[down.length >> 2] < SEAT.spread;
     const away = !!legs && legs.filter(v => Number.isNaN(v)).length * 2 > legs.filter(v => v !== null).length;
     const lean = middle(P.map(p => { if (!p) return null; const u = sub(mid(p[MPP.lsh], p[MPP.rsh]), mid(p[MPP.lhip], p[MPP.rhip])); return Math.atan2(u[1], u[2]) / deg; })) || 0;

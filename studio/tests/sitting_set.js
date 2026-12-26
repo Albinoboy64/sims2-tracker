@@ -2,6 +2,7 @@
    changed in five releases, and each mend opened a neighbouring case, so all the cases are kept here together, each marked sat or not:
    - made-up bodies, dancing and seated, filmed from six sides and six heights, held all the clip long or for part of it;
    - (1073, 1076) the same between those: other leans, sides, heights and seats, and dancers who move, as every real one does;
+   - (1102) dancers whose own stance is bent over at the hips, and ones going slowly down and up;
    - the real clips' own readings (sitting_real.json), marked by eye from the video.
    sittingSet(M, real) names the clips read wrongly in each group; the ones known of are in sitting_known.json. Put before the page checks by tests/test_studio_page.py. */
 "use strict";
@@ -37,15 +38,17 @@ window.sittingSet = (M, real) => {
   };
   const SITS = {chair: [85, 0, 0], desk: [85, 0, 20], tucked: [85, 20, 0], sofa: [80, -10, -25], "leaning back": [85, 0, -25], "high stool": [70, 0, 0], "sloping thighs": [60, 0, 0], drummer: [80, 10, 35]};
   const SEATS = {"chair, thighs level": [90, 0, 0], "thighs 75": [75, 0, 0], perched: [65, 10, 0], "feet tucked well back": [85, 35, 0], "deep seat": [85, -30, -30], "low sofa": [100, -10, -20], "over a desk": [85, 0, 35]};
-  const DANCES = [[30, 20], [40, 20], [45, 20], [45, 25], [50, 25], [50, 30], [55, 25], [60, 20]], stood = body(5, 0, 0), bent = body(30, 20, 0);
+  const DANCES = [[30, 20], [40, 20], [45, 20], [45, 25], [50, 25], [50, 30], [55, 25], [60, 20]], stood = body(5, 0, 0), bent = body(30, 20, 0), over = [25, 35, 45].map(lean => body(30, 20, lean));
   // (a real dancer's knees go through 36 degrees or more over a clip, from the 5th to the 95th hundredth; a sitter's 5 to 31: here 40, once a second)
   const moving = (t, s, lean) => f => { const a = Math.sin(f * 2 * Math.PI / 15); return body(t + 12 * a, s + 8 * a, lean); };
+  const slowly = (t, s, lean) => f => { const a = Math.sin(f * 2 * Math.PI / 45); return body(t + 18 * a, s + 12 * a, lean); };   // (60 degrees, once in 3 s)
   for (const round of [0, 45, 90, 120, 135, 180]) for (const up of [-15, 0, 10, 20, 30, 40]) {
     for (const [t, s] of DANCES) for (const lean of [0, 20]) {
       const p = body(t, s, lean), name = `thighs ${t}, shins ${s}, lean ${lean}`;
       made("dancer, all through", name, false, p, round, up); made("dancer, for a while", name, false, p, round, up, {rest: bent});
       if (!lean) made("dancer, legs hard to see", name, false, p, round, up, {sure: 0.3});
-      made("dancer, moving", name, false, moving(t, s, lean), round, up);
+      made("dancer, moving", name, false, moving(t, s, lean), round, up); made("dancer, slowly down and up", name, false, slowly(t, s, lean), round, up);
+      if (!lean) over.forEach((rest, i) => made("dancer, bent over, for a while", `${name}, from a lean of ${25 + 10 * i}`, false, p, round, up, {rest}));
     }
     for (const [t, s] of DANCES) for (const lean of [5, 10, 15]) made("dancer, leaning a little, all through", `thighs ${t}, shins ${s}, lean ${lean}`, false, body(t, s, lean), round, up);
     for (const [name, v] of Object.entries(SEATS)) { made("other seats, all through", name, true, body(...v), round, up); made("other seats, for a while", name, true, body(...v), round, up, {rest: stood}); }
