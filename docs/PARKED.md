@@ -9,13 +9,7 @@ Last checked: 23 December 2026, after 8.50.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-The mends of the tenth check's faults (26 Dec 2026):
-
-- "Put it back works for a photo Sim with glasses or jewellery after the tracker has been restarted."
-- "Photo Sims: if one of their glasses, earrings and nose piece can't go into the game, the others still do. The window says beforehand which aren't made for the age chosen, and afterwards which were left off."
-- "Copying a video: a dancer who leans forward with bent knees is no longer sat down, and someone sitting is recognised more often."
-- "Lot maker: the plan shows in red the part of a building that's on ground too steep, and the warning goes once it's put right."
-- "Make for the game: a name with a comma in it, such as EZ Evac, Inc., is kept whole. Hair colours finds hairstyles with a number in their name."
+Everything waiting here went out in 8.75 to 8.75 (26 Dec 2026).
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 

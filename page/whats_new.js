@@ -2,6 +2,12 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.75", ["Put it back works for a photo Sim with glasses or jewellery after the tracker has been restarted.",
+            "Photo Sims: if one of their glasses, earrings and nose piece can't go into the game, the others still do. The window says beforehand which aren't made for the age chosen, and afterwards which were left off.",
+            "Copying a video: a dancer who leans forward with bent knees is no longer sat down, and someone sitting is recognised more often.",
+            "Lot maker: the plan shows in red the part of a building that's on ground too steep, and the warning goes once it's put right.",
+            "Make for the game: a name with a comma in it, such as EZ Evac, Inc., is kept whole. Hair colours finds hairstyles with a number in their name."],
+    []],
   ["8.74", ["Copying a video: someone sitting is made to sit whether they're seen from the front or the side, and a dancer with bent knees is left standing.",
             "Going back to your last version checks the whole of its kept copy, even one kept before 8.68.",
             "Pictures of very detailed clothes and things no longer have gaps.",
