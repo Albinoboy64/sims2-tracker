@@ -13,13 +13,24 @@ Create parts) fill the window.
 
 ## What's new
 
+- **The thirteenth check's faults** (26 Dec 2026, for the release after 8.77). Sitting: someone is only sat on standing frames that show open hips (1073), and where nothing in the
+  clip says which way is up, their knees have to stay about as bent (`SEAT.moves`, 36 degrees' spread over 45 frames either side: real sitters 5 to 31, dancers 36 to 106; 1074).
+  Of the made set, dancers who move are 0 wrong of 960 (368 in 8.76, 35 in 8.77), and other seats for a while 1 of 252 (42, 37). What's still wrong is someone holding one shape
+  all through, which looks the same as another shape seen from another height: `tests/sitting_known.json` names each case, and a name can come off that list but not go on (1088).
+  No real sitter filmed from behind or from above was to be had. One leg out of sight fills in only itself (1079). A crowd keeps its numbers when hands or face are ticked or
+  the same video is chosen again (`MV.found`, `asNumbered`, 1072). A foot planted for three frames counts, by its stillest moment (`whileDown`), and a head wobbling 10 degrees
+  is smoothed (1080). A model's worker that dies or says nothing for 12 seconds hands over to the page's own (`mpAside`, 1081): on two real portraits both gave the same cut-out
+  and face points, every one. Make for the game: The game and Downloads are asked for apart (`from`), as the list stops at 400 and the game's came first, Downloads is read
+  again first, and hair made in Studio is in it (1071, 1089). On a lot, a floor is stood on at its own height: the ground drawn under 1 Tesla Court is 1.6 m too low, and
+  heads went through the floor (1089).
 - **The twelfth check's faults** (26 Dec 2026, for the release after 8.76). **Every change to the sitting rule has to pass the fixed set first**:
   `tests/sitting_set.js` (made poses: dancers and sitters, at several leans, turns and camera heights) and `tests/sitting_real.json` (14 real stretches from the Hiplet,
   Lindy hop, chair, jump, club and You Da One clips, points only), each marked sat or standing, run by the page checks with a limit for each group. `folded` has gone:
   `seatedFrames` takes the thighs from the clip's own upright (`tilt`: its frames standing, where there are any, else the back's usual lean), then asks for level thighs,
-  the ankles ahead of the hips and the picture's figure. Wrong now, of the made ones: dancers all through 142 of 576 (359 in 8.75, 388 in 8.76), dancers folded for a
-  while 0 (320 in 8.75), legs hard to see 0; sitters all through 65 of 288 (20 and 19), for a while 2 (36), feet out of the picture 1 of 96 (36 in 8.76). The real ones: chair
-  from the front 9% of frames, at the changes only, from the side 2%, dancers and drummers 0%. The sitters lost are on low or deep seats for the whole clip, mostly from
+  the ankles ahead of the hips and the picture's figure. Wrong now, of the made ones: dancers all through 142 of 576 (297 in 8.75, 229 in 8.76), dancers folded for a
+  while 0 (220 and 217), legs hard to see 0; sitters all through 65 of 288 (20 and 52), for a while 2 (12 and 50), feet out of the picture 1 of 96 (0 and 36). (1075: each
+  version with all its own code; the figures first given here ran 8.76's rule with 8.77's legs.) The real ones: chair
+  from the front 9% of frames, at the changes only, from the side 2%, dancers and drummers 0%. The sitters lost are on high stools or deep seats for the whole clip, mostly from
   behind; the dancers left squat from start to end, so nothing in the clip says which way is up.
   Filmed from the thighs up (1051): a leg that jumps about while it scores under 0.5 is a guess (`guessedLegs`), it's taken as out of view, for the whole clip when it's guessed for most of
   it, and the back is kept within 20 degrees of upright there (`steadyBack`). The Lindy hop clip's Person 2 now stands at 1, 3, 4, 5, 6.5 and 8 s.

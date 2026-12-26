@@ -7,7 +7,16 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.77 (26 Dec 2026).
+Everything up to 8.77 went out (26 Dec 2026). Waiting for the next release (the thirteenth check's):
+
+- "Copying a video: dancers who move about while bent low are no longer sat down, and someone who sits for a while on a stool or a deep seat is sat."
+- "Copying a video: ticking Their hands or Their face, or choosing the same video again, keeps everyone's numbers in a crowd."
+- "Copying a video: with one leg out of the picture, the other is still copied."
+- "Reading a photo or a dancer's hands and face carries on if the part of the window doing it stops."
+- "Make for the game: Downloads lists your own hair and clothes, with hair you've made in Studio."
+- "Scene: Sims among a lot's buildings stand on its floor, not under it, on a lot with uneven ground."
+- "A photo Sim takes the name of the photo you choose, unless you've typed one."
+- "A double-click on a link that saves a file saves it once."
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
@@ -658,7 +667,8 @@ The list from the Phase 7 audit (20 Dec 2026) was mended on 26 Dec 2026 (`tests/
 - **Studio makers:** the checker's world is built before the save locks; far offsets in a saved Sim are flattened when it has no LOD15 head
   (changing that would change what reaches the game).
 - **Lots:** things aren't held to every building rule (levelling, some checker gaps).
-- **Copied dances:** someone squatting and leaning forward from start to end is still sat (1031): it reads just like sitting seen from above.
+- **Copied dances:** someone who holds one squat or lean from start to end may still be sat (1031), and someone on a high stool or a deep seat all through may stand:
+  seen from another height they're the same shape (the names are in `studio/tests/sitting_known.json`).
   In the Lindy hop clip the dancer crouches at 2 s (1032): she's hidden behind someone in the crowd from 0.9 to 3 s, so there's nothing to copy.
   A video read twice doesn't come out quite the same (4 frames under the floor, then 7), which is what 669 was: the feet are the same
   with faces on or off, on one reading. Never through the floor clears them.

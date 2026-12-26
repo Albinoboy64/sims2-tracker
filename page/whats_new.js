@@ -12,7 +12,7 @@ const WHATS_NEW = [
             "Lots and other things cut short while being put in the game can be undone.",
             "Versions & backups follows a job that's running when you open it, and photos in a family's history open with Enter or Space.",
             "Copying a video: a dancer filmed from the thighs up stands where their legs can't be seen. Low stances and squats are sat down less often, and someone sitting with their feet out of the picture is sat.",
-            "Copying a video: someone who squats from start to end may still be sat down, and someone filmed from behind on a low sofa may be left standing.",
+            "Copying a video: someone who holds one squat or lean from start to end may still be sat down, and someone on a high stool or a deep seat all through may be left standing.",
             "Copying a video: More about this says when their feet were out of the picture, with the capture helper too, or when one leg was hard to see.",
             "Lot maker: ground too steep to build on is no longer shown in red after the preview fails, and the message says where to look.",
             "Put it back only mentions a slow start the first time, and a message saying it couldn't be done stays until you close it.",
