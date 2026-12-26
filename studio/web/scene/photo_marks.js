@@ -1092,7 +1092,7 @@
     ph.game = {...(ph.game || {}), hairOf: style};
     try { got = await api(`/api/studio/photosim/ingame?hood=${encodeURIComponent(S.scene.hood || "")}${style ? "&style=" + encodeURIComponent(style) : ""}`); }
     catch (er) { got = {error: couldnt("check what's in the game", er)}; }
-    ph.game = {...(ph.game || {}), recs: (got.sims || []).filter(r => r.tag === ph.id), err: got.error || "", extra: !!got.extra, hair: got.hair || "", hairAges: got.hair_ages || null};
+    ph.game = {...(ph.game || {}), recs: (got.sims || []).filter(r => r.tag === ph.id), err: got.error || "", extra: !!got.extra, hair: got.hair || "", hairAges: got.hair_ages || null, hairGrey: !!got.hair_grey};
   }
   // what Save sends
   const photoSent = ph => {
@@ -1153,6 +1153,7 @@
       // (Phase 4b, 2b, research R1: a face template picked in Create-a-Sim blends the extra shape away; sliders keep it)
       + (g.extra && ph.spec?.xs ? `<p class="hint">Their face has shape beyond the game's sliders. In Create-a-Sim, moving a slider keeps it, but picking a face template blends it away.</p>` : "")
       + (madeHair(ph.spec?.style) && g.hair ? `<p class="hint">${g.hairAges && !g.hairAges.includes(age) ? `Their hairstyle isn't made for ${/^[AE]/.test(age) ? "an" : "a"} ${ageWord}, so they go in with another.` : g.hair === "shape" ? "A new shape of hair doesn't go into the game yet: they get the style it was made from."
+        : age === "Elder" && g.hairGrey ? "As an elder their hair is grey. Made younger in Create-a-Sim, they wear your colour."   // (935)
         : age === "Elder" ? "As an elder they go in with the game's own hairstyle that yours was made from, in grey."
         : "Their new hair colour goes in with them. Any children they have get one of the game's own hair colours."}</p>` : "")   // (657, 661: MADE_HAIR_IN_GAME)
       + (ph.accOn ? accGameSay(ph.spec, age).map(t => `<p class="hint">${esc(t)}</p>`).join("") : "")   // (668, 656, 1003, 1005)

@@ -413,6 +413,16 @@ def _hair_ages(h, made, style):
     return [a for a, (_, stage) in savedsim.AGES.items() if bits & face3d.AGE_BITS[stage]] if bits else None
 
 
+def _hair_grey(h, made, style):
+    """(935) Whether a hair colour made in Studio has the game's grey with it, for elders: those made before 26 Dec 2026 don't."""
+    planner = h._get_planner()
+    if not h._planner_ready(planner):
+        return False
+    db = photo_hair_db(planner)
+    p = db["by_key"].get(style)
+    return bool(p and any(q["fam"] == p["fam"] and q["ages"] & 16 and q["colour"] == "grey" for q in db["parts"]))
+
+
 def photo_sims_in_game(h, sc, hood_key, style=""):
     """The photo Sims the tracker put into this neighbourhood's game (not undone): [{file, tag, what, made, needs}]."""
     from studio import dbpf_write
@@ -430,7 +440,8 @@ def photo_sims_in_game(h, sc, hood_key, style=""):
            for r in m["made"] if r.get("place") == "savedsims" and not r.get("undone")
            and (r["state"] != "pending" or os.path.isfile(os.path.join(made.saved_sims, r["file"])))]
     return {"sims": out, "extra": EXTRA_SHAPE_IN_GAME,
-            **({"hair": kind, **({"hair_ages": ages} if kind and (ages := _hair_ages(h, made, style)) else {})} if style else {})}   # (Phase 4b, 2b: whether an extra face shape goes in, for the page's warning)
+            **({"hair": kind, **({"hair_ages": ages} if kind and (ages := _hair_ages(h, made, style)) else {}),
+                **({"hair_grey": True} if kind == "hair" and _hair_grey(h, made, style) else {})} if style else {})}   # (Phase 4b, 2b: whether an extra face shape goes in, for the page's warning)
 
 
 MADE_TONE_IN_GAME = True   # (17 Dec 2026: a photo Sim wearing a skin tone made in Studio goes in wearing it, not
@@ -478,16 +489,20 @@ def _made_hair(planner, spec, stage):
     """(the hair part (key) of a photo Sim's own hairstyle for this age where savedsim.pick_hair can't know it (its list is the Baby planner's, by
     the game's names), the spec with that part's hair colour): in their hair colour if it comes in it, else the very part chosen. (934) The game
     takes off hair that isn't in a Sim's own colour as it loads them (Legacy copy, 25 Dec 2026: purple pigtails kept under brown became a blonde's
-    bun), so they're given its colour. (None, spec) for elders (the game keeps theirs grey) or if it isn't made for them."""
-    if not MADE_HAIR_IN_GAME or not spec.get("style") or stage == 4:
+    bun), so they're given its colour. (935) An elder wears the grey one made with it, so they have the colour if they're made younger. (None, spec)
+    if it isn't made for them."""
+    if not MADE_HAIR_IN_GAME or not spec.get("style"):
         return None, spec
     import face3d
     db = photo_hair_db(planner)
     p = db["by_key"].get(spec["style"])
     if not p or p["key"] in planner._hair_db()["by_key"]:
         return None, spec
-    fits = [q for q in db["parts"] if q["fam"] == p["fam"] and q["ages"] & face3d.AGE_BITS[stage] and q["sex"] in (spec["sex"], "u") and q["colour"] in PHOTO_HAIR]
+    fits = [q for q in db["parts"] if q["fam"] == p["fam"] and q["ages"] & face3d.AGE_BITS[stage] and q["sex"] in (spec["sex"], "u")
+            and (q["colour"] == "grey" if stage == 4 else q["colour"] in PHOTO_HAIR)]
     fits.sort(key=lambda q: (q["colour"] != spec.get("hair"), q["key"] != p["key"], q["name"]))
+    if stage == 4:
+        return (fits[0]["key"], spec) if fits else (None, spec)
     return (fits[0]["key"], {**{k: v for k, v in spec.items() if k != "hairg"}, "hair": fits[0]["colour"]}) if fits else (None, spec)
 
 

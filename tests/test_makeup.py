@@ -469,6 +469,15 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
         with mock.patch.object(ss, "photo_hair_db", lambda p: db), mock.patch.object(ss, "_style_made_from", lambda made, style: "g:1"):
             self.assertEqual(ss._hair_ages(handler(True), made, "m:1"), ["Teen", "Adult", "Elder"])
             self.assertIsNone(ss._hair_ages(handler(False), made, "m:1"), "the 3D files aren't read yet")
+            for p in parts:
+                p["colour"] = "grey" if p["key"] == "g:1" else "brown"
+            self.assertFalse(ss._hair_grey(handler(True), made, "m:1"), "(935) made before colours took a grey with them: the game's own style is worn")
+            parts.append({**part("m:3", "made", 16), "colour": "brown"})
+            self.assertFalse(ss._hair_grey(handler(True), made, "m:1"), "an elder part that isn't grey")
+            parts[-1]["colour"] = "grey"
+            self.assertTrue(ss._hair_grey(handler(True), made, "m:1"))
+            self.assertFalse(ss._hair_grey(handler(False), made, "m:1"))
+            self.assertFalse(ss._hair_grey(handler(True), made, "gone"))
         with mock.patch.object(ss, "photo_hair_db", lambda p: db), mock.patch.object(ss, "_style_made_from", lambda made, style: style):
             self.assertIsNone(ss._hair_ages(handler(True), made, "gone"))
 
@@ -522,7 +531,7 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
             self.assertEqual((seen["spec"]["style"], got["off"]), ("g:1", off))
 
     def test_a_made_hairstyle_for_the_game(self):
-        """(657) picked from photo Sims' own list, only with its switch on, for their age and sex, never for an elder."""
+        """(657) picked from photo Sims' own list, only with its switch on, for their age and sex; (935) the grey made with it for an elder."""
         from studio import studio_server as ss
         part = lambda key, **k: {"key": key, "fam": "made", "sex": "f", "ages": 8, "colour": "brown", "name": key, **k}
         parts = [part("m:adult"), part("m:black", colour="black"), part("m:teen", ages=4), part("m:man", sex="m"), part("o:1", fam="other")]
@@ -539,6 +548,9 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
                 blond = dict(spec, hair="blond", hairg="own")
                 self.assertEqual(ss._made_hair(planner, blond, 3), ("m:black", dict(spec, hair="black")), "(934) given the made hair's own colour")
                 self.assertEqual(blond["hair"], "blond", "the photo Sim kept in Studio isn't changed")
+                parts += [part("m:man grey", sex="m", ages=16, colour="grey"), part("m:grey", ages=16, colour="grey"), part("o:grey", fam="other", ages=16, colour="grey")]
+                self.assertEqual(ss._made_hair(planner, spec, 4), ("m:grey", spec), "(935) their hair colour stays theirs for when they're younger")
+                self.assertEqual(ss._made_hair(planner, spec, 3), ("m:adult", spec), "and only an elder wears it")
 
     def test_made_hair_put_in_at_once(self):
         """(933) Hair made a moment ago wasn't in the list yet, so they went in wearing the style it was made from. (934) And in a colour the made

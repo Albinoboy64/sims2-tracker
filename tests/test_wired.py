@@ -155,6 +155,9 @@ class Studio(unittest.TestCase):
                 mock.patch.object(ss, "_hair_ages", lambda h, made, style: ["Teen"]):
             self.assertEqual(ss.photo_sims_in_game(None, None, "x", "m:1").get("hair_ages"), ["Teen"])
             self.assertNotIn("hair_ages", ss.photo_sims_in_game(None, None, "x"))
+            for kind, grey, want in (("hair", True, True), ("hair", False, None), ("shape", True, None)):   # (935)
+                with mock.patch.object(ss, "_hair_kind", lambda made, style: kind), mock.patch.object(ss, "_hair_grey", lambda h, made, style: grey):
+                    self.assertEqual(ss.photo_sims_in_game(None, None, "x", "m:1").get("hair_grey"), want)
 
     def test_a_later_packs_hairstyle_is_read_as_one(self):
         """941: Make for the game's own reader, not the tests' stand-in for it."""

@@ -266,6 +266,31 @@ def parts_for(src, key):
     return [(k, it, src.parts_list(k)) for k, it in out]
 
 
+def greys_for(src, parts):
+    """(935) The game's own grey elder parts of the hairstyle `parts` (parts_for's) are a colour of, as parts_for gives them: a new colour takes
+    them into its family as they are, since the game looks there when a Sim ages, and gave an elder another hairstyle, for good, when it found
+    none. Empty for clothes, for a grey hairstyle, and for one with no grey, or a grey that names a material that isn't there (a download's): the
+    checker would refuse the whole colour for it."""
+    from studio.hairstyles import _mended_refs   # (the grey top hat's slip, seen mended in the game; it uses this module, so here)
+    props = props_of(parts[0][1])
+    grey = HAIRTONES["grey"]
+    tone = lambda p: int(m.group(1), 16) if (m := re.match(r"([0-9a-f]{8})-", str(p.get("hairtone", "")).lower())) else 0   # noqa: E731
+    if props.get("outfit") != 1 or tone(props) == grey or not str(props.get("family", "")).strip("0-"):
+        return []
+    sexes, out = 0, []
+    for _, items, _ in parts:
+        sexes |= props_of(items).get("gender", 0)
+    for other in sorted(src.family(props["family"])):
+        o = src.part(other)
+        op = props_of(o) if o else {}
+        if o and tone(op) == grey and op.get("outfit") == 1 and op.get("age", 0) & 16 and op.get("gender", 0) & sexes and not op.get("flags", 0) & 1 \
+                and src.catalogue(other) is not None:
+            refs = _mended_refs(src.parts_list(other))
+            if all(src.ref(*r[:3]) is not None for r in refs if r[0] == T["TXMT"]):
+                out.append((other, o, refs))
+    return out
+
+
 def plan(src, key):
     """What a recolour of part `key` is made from: {"parts": parts_for's, "materials": {material key: (material,
     texture name or None)} in the order the parts list them, "textures": [texture name] in the order a recipe gives
@@ -359,6 +384,7 @@ def make(src, key, target, label, small=False):
     except paint.PaintError as e:
         raise RecolourError(str(e)) from None
     parts = the_plan["parts"]
+    greys = greys_for(src, parts)
     kind = OUTFITS[props_of(parts[0][1])["outfit"]]
     colour = paint.main_colour(recipes)
     tag = "%02x%02x%02x" % tuple(target) if isinstance(target, (list, tuple)) else "r" + paint.recipe_key(recipes)
@@ -371,15 +397,18 @@ def make(src, key, target, label, small=False):
     family = str(uuid.uuid5(FAMILY_NS, base))
     tone = nearest_hair(lab(colour)) if kind == "hair" else None
     cats = []
-    for pkey, items, refs in parts:
+    for pkey, items, refs in parts + greys:
         cat = src.catalogue(pkey)
         if cat is None:
             raise RecolourError("the game has no catalogue entry for it, so Create-a-Sim wouldn't list it")
         cats.append(cat)
     keep = {t for t, r in zip(the_plan["textures"], recipes) if r == "keep"}
     res, tex_names, mat_keys = [], {}, {}
-    for n, (pkey, items, refs) in enumerate(parts):
-        new_refs = []
+    for n, (pkey, items, refs) in enumerate(parts + greys):
+        new_refs, own_grey = [], n >= len(parts)
+        if own_grey:   # (its pictures stay the game's, but one it shares with the colour, such as a hat's)
+            drawn = set(_subsets(items, refs).values())
+            new_refs, refs = [mat_keys[tuple(r[:3])] if tuple(r[:3]) in drawn and tuple(r[:3]) in mat_keys else tuple(r) for r in refs], []
         for r in refs:
             if r[0] != T["TXMT"] or tuple(r[:3]) not in the_plan["materials"] or the_plan["materials"][tuple(r[:3])][1] in keep:
                 new_refs.append(tuple(r))   # (not a material, one it never draws, or one whose picture stays the game's)
@@ -406,7 +435,7 @@ def make(src, key, target, label, small=False):
                 v = name
             elif k == "family":
                 v = family
-            elif k == "hairtone" and tone and props_of(items).get("age") != 16:
+            elif k == "hairtone" and tone and not own_grey and props_of(items).get("age") != 16:
                 v = "%08x-0000-0000-0000-000000000000" % HAIRTONES[tone]
             elif k == "creator":
                 v = "00000000-0000-0000-0000-000000000000"
@@ -436,7 +465,7 @@ def make(src, key, target, label, small=False):
         else:
             res.append(w.texture(mine, tw, th, 1, levels))
     worn = "%08x:%08x" % (w.GROUP, zlib.crc32(("%s_0" % base).encode()) | 0x80000000)   # (657: the picked part's own new one, as the 3D index names it)
-    return {"resources": res, "parts": len(parts), "kind": kind, "hairtone": shown_tone(parts, tone), "name": base, "family": family, "worn": worn}
+    return {"resources": res, "parts": len(parts) + len(greys), "kind": kind, "hairtone": shown_tone(parts, tone), "name": base, "family": family, "worn": worn}
 
 
 def painted(width, height, rgba, recipe, the_map=None):

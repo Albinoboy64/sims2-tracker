@@ -1219,8 +1219,8 @@ helps less. If an extra photo's angle was read wrongly, choose the right one on 
 Closing with something unsaved offers **Save and close**. Hair made with **Hair in the photo's colour**, or an eye
 colour made with **Eyes in the photo's colour**, is worn by their Sim as soon as
 it's made (eye colours are genes, so their children can inherit it). A hair colour you made goes into the game with them. It
-isn't a gene, so children they have get one of the game's own hair colours, and an elder gets one of the game's own
-styles. A new shape of hair stays here for now: in the game they wear the style it was made from. Their glasses and
+isn't a gene, so children they have get one of the game's own hair colours. As an elder they keep the style, in grey,
+if the game has a grey one (for a colour made before 8.79, Undo it and make it again). A new shape of hair stays here for now: in the game they wear the style it was made from. Their glasses and
 jewellery go in with them, the jewellery with everyday clothes only. Some glasses don't go with every outfit, as in the
 game. Anything not made for their age is left off, as is blush under face details, and the window says so. Brows are
 chosen by their shape in the photo, and **Brows in the photo's colour** makes

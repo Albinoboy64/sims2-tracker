@@ -7,7 +7,11 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.78 (26 Dec 2026).
+Everything up to 8.78 (26 Dec 2026) is out. Waiting:
+
+- 74 more of the game's own outfits can be chosen, such as summer dresses, trench coats, parkas and girls' spring dresses. Some children in Babies are drawn in different clothes because of it.
+- A hair colour you make in Studio now has a grey version for elders. To give it to one you've already made, Undo it and make it again.
+- A photo Sim's In the game part changes what it says when you change Age in the game, also before you've put them in.
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
@@ -17,7 +21,11 @@ copy, below). Still to do:
 - **A made shape of hair on a photo Sim** wasn't looked at in the game, so `_new_colour` in `studio/server_parts/into_the_game.py` lets only new
   colours through: with a new shape they wear the style it was made from, and the window says so. The same for hair from Downloads that only
   photo Sims' list knows.
-- **Grey hair for elders** (935): the colour made has no grey version, so an elder gets another of the game's styles, and keeps it.
+- **Grey hair for elders** (935): built 26 Dec 2026, not yet seen in the game. A made colour now takes the game's own grey of the style into its family
+  (`recolour.greys_for`), and an elder photo Sim wears that. To look at on the Legacy copy: an adult in a made colour changed to elder keeps the style, in
+  grey, and back to adult has the colour again; an elder photo Sim made younger has it too. Made shapes have carried theirs since 8.07.
+- **A photo Sim drawn at another age than their hairstyle's** (1092) is shown in another style, though the game's copy wears their own at that age.
+- **The elf hats can't be recoloured** (1093): they have no picture to paint, and Make for the game says "Something went wrong" instead of saying so.
 - **Pictures of hairstyles** in the same lists: tops, bottoms and full outfits have them (819), hair doesn't yet.
 - **Their jewellery with other outfits** (656): it goes in with their everyday outfit only. Glasses and jewellery are on since the release after 8.72.
 - **Caesar bald and the others the game names oddly** (1006): Studio draws them on a photo Sim, but Put in the game doesn't write them, so they wear

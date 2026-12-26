@@ -80,10 +80,10 @@ class FakeGame:
         return self.px if name == "ufhair-brown" else None
 
 
-def world():
+def world(*more):
     # (the bump map the material names is the game's, found by its name's instance in any group)
     i, i2 = cc.ccscan.name_key("ufhair-bump", cc.T["TXTR"])[-2:]
-    game = {CRES, SHPE, STR, COLL, (cc.T["TXTR"], GAME, i, i2)}
+    game = {CRES, SHPE, STR, COLL, (cc.T["TXTR"], GAME, i, i2), *more}
     return cc.World(game, {GAME, SKINS, 0x7FC1695F}, {}, set(), {})
 
 
@@ -157,8 +157,9 @@ class Making(unittest.TestCase):
 
     def test_a_hair_recolour_covers_the_style_in_that_colour_and_passes_the_checker(self):
         g = FakeGame()
+        del g.parts["2c17b74a:00000005"]   # (its grey has a test of its own, below)
         got = rc.make(g, "2c17b74a:00000001", (40, 90, 220), "Bea's hair")
-        self.assertEqual((got["parts"], got["kind"], got["hairtone"]), (2, "hair", "black"))   # (not the black, hidden or elder ones)
+        self.assertEqual((got["parts"], got["kind"], got["hairtone"]), (2, "hair", "black"))   # (not the black or hidden ones)
         res = got["resources"]
         # (657) the part a photo Sim then wears: the first of its own new parts, by the key the 3D index gives it
         self.assertEqual(got["worn"], next("%08x:%08x" % (r[1], r[2]) for r in res if r[0] == cc.T["GZPS"]))
@@ -182,6 +183,52 @@ class Making(unittest.TestCase):
                 refs = cc.read_idr(r[4])
                 self.assertNotIn(g.mat[:4], refs)       # (the game's material swapped for the new one)
         self.assertEqual(rc.make(g, "2c17b74a:00000001", (40, 90, 220), "Bea's hair")["resources"], res)   # (the same every time)
+
+    def test_a_hair_colour_takes_the_games_grey_with_it(self):
+        """(935) An elder in a made colour got another hairstyle, and kept it: the game looks in the hair's own family for a grey one. The game's own
+        grey goes in as it is, but for what it shares with the colour (a hat); the rest of the file is what it was without."""
+        class Game(FakeGame):
+            def __init__(self, listed=None):
+                super().__init__()
+                self.grey = w.material("s2t_game_hair_grey", "SimSkin", [("stdMatBaseTextureName", "ufhair-grey"), ("stdMatAlphaBlendMode", "none")], ["ufhair-grey"])
+                self.gkey = (cc.T["TXMT"], GAME) + self.grey[2:4]
+                self.listed = listed or [CRES, SHPE, self.mat[:4], self.gkey]
+                U, I, S = 0xEB61E4F7, 0x0C264712, 0x0B8BEA18
+                self.parts["2c17b74a:00000005"] = [(t, k, {"numoverrides": 2, "override0resourcekeyidx": 3}.get(k, v)) for t, k, v in self.parts["2c17b74a:00000005"]] \
+                    + [(U, "override1resourcekeyidx", 2), (I, "override1shape", 0), (S, "override1subset", "hat")]
+            def parts_list(self, key):
+                return self.listed if key.endswith("5") else super().parts_list(key)
+            def ref(self, t, g, i):
+                return self.grey[4] if (t, g, i) == self.gkey[:3] else super().ref(t, g, i)
+        part = lambda res: [rc.props_of(rc.cpf_items(r[4])) for r in res if r[0] == cc.T["GZPS"]]   # noqa: E731
+        got = rc.make(Game(), "2c17b74a:00000001", (40, 90, 220), "Bea's hair")
+        old, teen, elder = part(got["resources"])
+        self.assertEqual((got["parts"], got["hairtone"], elder["age"], elder["hairtone"][:8], elder["family"]), (3, "black", 16, "00000005", got["family"]))
+        self.assertEqual((old["hairtone"], teen["hairtone"]), ("00000001-0000-0000-0000-000000000000",) * 2)
+        res = got["resources"]
+        rep = cc.check(w.package_bytes(res), world(Game().gkey))
+        self.assertTrue(rep.ok, rep.problems)
+        made = next(r[:4] for r in res if r[0] == cc.T["TXMT"])
+        key = [r[:3] for r in res if r[0] == cc.T["GZPS"]][2]
+        self.assertEqual(cc.read_idr(next(r[4] for r in res if r[0] == cc.T["3IDR"] and r[1:3] == key[1:3])), [CRES, SHPE, made, Game().gkey], "its hair the game's, its hat the made one")
+        plain = Game(); del plain.parts["2c17b74a:00000005"]
+        before = rc.make(plain, "2c17b74a:00000001", (40, 90, 220), "Bea's hair")
+        self.assertEqual([r for r in res if r in before["resources"]], before["resources"], "the same colour made before keeps its IDs")
+        self.assertEqual(got["worn"], before["worn"])
+        gone = Game([CRES, SHPE, Game().mat[:4], (cc.T["TXMT"], GAME, 1, 2)])
+        self.assertEqual(rc.make(gone, "2c17b74a:00000001", (40, 90, 220), "Bea's hair")["resources"], before["resources"], "a grey with a material that's gone is left out")
+        # the game's grey top hat names its material twice, once without the second half of its ID: both are written whole
+        g = Game().gkey
+        slip = Game([CRES, SHPE, Game().mat[:4], g, g[:3] + (0,)])
+        refs = [cc.read_idr(r[4]) for r in rc.make(slip, "2c17b74a:00000001", (40, 90, 220), "Bea's hair")["resources"] if r[0] == cc.T["3IDR"]]
+        self.assertIn([CRES, SHPE, made, g, g], refs)
+        both = Game()
+        both.parts["2c17b74a:00000005"] = [(t, k, 8 | 16 if k == "age" else v) for t, k, v in both.parts["2c17b74a:00000005"]]
+        self.assertEqual(part(rc.make(both, "2c17b74a:00000001", (40, 90, 220), "Bea's hair")["resources"])[2]["hairtone"][:8], "00000005", "grey for adults too stays grey")
+        for change in ({"flags": 1}, {"gender": 2}, {"age": 8}):
+            other = Game()
+            other.parts["2c17b74a:00000005"] = [(t, k, change.get(k, v)) for t, k, v in other.parts["2c17b74a:00000005"]]
+            self.assertEqual(rc.make(other, "2c17b74a:00000001", (40, 90, 220), "Bea's hair")["parts"], 2, change)
 
     def test_a_style_marked_the_later_packs_way(self):
         """(941) Caesar bald and two more say what they are under "parts" alone: "Couldn't start from that"."""

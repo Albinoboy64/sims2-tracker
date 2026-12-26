@@ -203,6 +203,27 @@
       } finally { q("#scDialog [data-sc-dlg-close]")?.click(); await closeScene(); }
     });
 
+    await check("935: the photo window says what an elder's made hair colour does", async () => {
+      const made = await api("/api/studio/photosim", {sim: {name: "Rosa", sex: "f", fit: {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "brown", style: "1c050000:0000abcd", sname: "plum"}});
+      const real = window.api; let grey = true;
+      window.api = async (p, b) => p.startsWith("/api/studio/photosim/ingame?") ? {sims: [], hair: "hair", hair_ages: ["Teen", "Adult", "Elder"], ...(grey ? {hair_grey: true} : {})} : real(p, b);
+      const says = async () => {
+        StudioScene.photoDialog({...(await real("/api/studio/photosims")).sims.find(v => v.id === made.id), v: 2});
+        await until(() => q("#scPhGameAge") && /hair colour goes in/.test(q(".sc-phgame").textContent), "the In the game part", 20000);
+        q("#scPhGameAge").value = "Elder"; q("#scPhGameAge").dispatchEvent(new Event("change", {bubbles: true}));
+        return q(".sc-phgame").textContent;
+      };
+      try {
+        await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+        const now = await says(); q("#scDialog [data-sc-dlg-close]").click(); await until(() => q("#scDialog").hidden, "closed");
+        grey = false; const before = await says();
+        eq([/As an elder their hair is grey\. Made younger in Create-a-Sim, they wear your colour\./.test(now), /hairstyle that yours was made from, in grey/.test(before)], [true, true], now.slice(0, 900));
+      } finally {
+        window.api = real; q("#scDialog [data-sc-dlg-close]")?.click(); await closeScene();
+        await api("/api/studio/photosim/delete", {id: made.id});
+      }
+    });
+
     await check("plan 264: Save and close keeps a photo Sim's changes and closes", async () => {
       const made = await api("/api/studio/photosim", {sim: {name: "Rana", sex: "f", fit: {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "black"}});
       try {
