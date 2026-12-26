@@ -189,6 +189,13 @@ AGE_OF = {"p": "toddler", "c": "child", "t": "teen", "e": "elder"}   # (8.37, it
 ITEM_AGES = ("toddler", "child", "teen", "adult", "elder")
 
 
+def _ages_in(bits):
+    """The ages in a part's age bits, as the Age filter has them (a young adult counts as an adult)."""
+    return [a for a, bit in zip(ITEM_AGES, (1, 2, 4, 8 | 64, 16)) if (bits or 0) & bit]
+
+
+
+
 def for_of(sex):
     """(8.37, item 47) who an item is for without its age: "women", "men" or "everyone", for one card a item."""
     return _WHO[""][{"f": 1, "m": 2}.get(sex, 0)]
@@ -647,7 +654,7 @@ def make_items(h, sc, qs):
     if kind not in cache:
         out = []
         if kind == "hair":
-            best = {}
+            best, worn = {}, {}   # (1090: worn: a part for each age a style is made for, for the Age filter; one entry stands for them all)
             for p in planner._hair_db()["parts"]:
                 v = planner.install.idx["gzps"].get(p["key"])
                 if not v or p["clone"] or p["name"].startswith("casie_"):
@@ -655,11 +662,13 @@ def make_items(h, sc, qs):
                 file = _cc_file(planner, v[1], made.downloads)
                 k = (p["sex"], p["stem"], p["colour"], file)
                 rank = (bool(p["ages"] & 8), p["ages"])
+                for a in _ages_in(p["ages"]):
+                    worn.setdefault(k, {}).setdefault(a, p["key"])
                 if k not in best or rank > best[k][0]:
                     best[k] = (rank, p, file)
             for (sex, stem, colour, file), (_, p, _f) in best.items():
                 out.append({"key": p["key"], "label": "%s, %s" % (_words(stem), colour), "who": {"f": "women", "m": "men"}.get(sex, "everyone"),
-                            "file": file, "what": "hair", "name": p["name"]})
+                            "file": file, "what": "hair", "name": p["name"], "by_age": {**worn.get((sex, stem, colour, file), {}), **dict.fromkeys(_ages_in(p["ages"]), p["key"])}})
             # (941: and those of the game's that list leaves out by how they're named, Caesar bald among them; a bare head has no hair to colour)
             more, listed = {}, {re.sub(r"^.", "", p["name"]) for _, p, _f in best.values()}
             listed_cc = {p["name"] for p in planner._hair_db()["parts"] if not p["name"].startswith("casie_")}   # (their other ages)
@@ -667,6 +676,8 @@ def make_items(h, sc, qs):
                 m = re.match(r"[a-z]([mfu])hair(?!.*_clone$|bald_bare)([a-z\d]+(?:_[a-z\d]+)*?)(?:_ep\d+)?_([a-z]+)$", p["name"])
                 if m and not p["cc"] and p["name"][1:] not in listed and not HAT_HAIR.match(p["name"]):   # (hats have entries of their own, below)
                     rank, k = (bool(p["ages"] & 8), p["ages"]), m.groups()
+                    for a in _ages_in(p["ages"]):
+                        worn.setdefault(k, {}).setdefault(a, p["key"])
                     if k not in more or rank > more[k][0]:
                         more[k] = (rank, p)
             # (1089: Downloads' hair that isn't named as the game's is, a colour made in Studio among it: by its own fields, one entry for each
@@ -676,16 +687,18 @@ def make_items(h, sc, qs):
                 if p["cc"] and p["key"] not in shown and p["name"] not in listed_cc:
                     file = _cc_file(planner, planner.install.idx["gzps"][p["key"]][1], made.downloads)
                     k, rank = (file, p["sex"], p["colour"], p["fam"]), (bool(p["ages"] & 8), p["ages"])
+                    for a in _ages_in(p["ages"]):
+                        worn.setdefault(k, {}).setdefault(a, p["key"])
                     if k not in other or rank > other[k][0]:
                         other[k] = (rank, p, file)
-            for _, p, file in other.values():
+            for k, (_, p, file) in other.items():
                 out.append({"key": p["key"], "label": (_file_label(file) or p["name"]) + (", " + p["colour"] if p["colour"] else ""), "who": {"f": "women", "m": "men"}.get(p["sex"], "everyone"),
-                            "file": file, "what": "hair", "name": p["name"]})
+                            "file": file, "what": "hair", "name": p["name"], "by_age": {**worn.get(k, {}), **dict.fromkeys(_ages_in(p["ages"]), p["key"])}})
             for (sex, stem, colour), (_, p) in more.items():
                 if (sex, stem.replace("_", ""), colour, "") in best:
                     continue
                 out.append({"key": p["key"], "label": "%s, %s" % (" ".join(_words(stem.replace("_", " ")).split()), colour), "who": {"f": "women", "m": "men"}.get(sex, "everyone"),
-                            "file": "", "what": "hair", "name": p["name"]})
+                            "file": "", "what": "hair", "name": p["name"], "by_age": {**worn.get((sex, stem, colour), {}), **dict.fromkeys(_ages_in(p["ages"]), p["key"])}})
             # (hat hairstyles, which 3D faces' hair list leaves out: one entry a name, the hat's colour and the hair's)
             hats = {}
             for k, v in planner.install.idx["gzps"].items():
@@ -778,13 +791,17 @@ def make_items(h, sc, qs):
     # (8.37, item 47) the Age and Kind filters beside Find, applied before the list is cut short
     age, what = qs.get("age", [""])[0], qs.get("what", [""])[0][:40]
     whats = sorted({x["what"] for x in pool if x.get("what")})
-    ages = [a for a in ITEM_AGES if any(x.get("age") == a for x in pool)]
+    aged = lambda x: x.get("by_age") or [x.get("age")]   # noqa: E731
+    seen = {a for x in pool for a in aged(x)}
+    ages = [a for a in ITEM_AGES if a in seen]
     # (1039: a file name's pack number, as in ep7, shows nowhere, so Find with 7 gave styles with no 7 to be seen)
     # (1061: nor do the other digits of its name in the game's files, so digits by themselves aren't looked for in it. 1087: "ballcapupep3" too)
     shown = lambda x: "\n".join([x["label"], x["file"], "" if find.isdigit() else re.sub(r"ep\d+", "", x["name"].lower()), x["who"]]).lower()   # noqa: E731
     items = [x for x in pool if (not find or find in shown(x))
-             and (not age or x.get("age") == age) and (not what or x.get("what") == what)]
-    return {"items": items[:MAKE_LIST_MAX], "total": len(items), "whats": whats if len(whats) > 1 else [], "ages": ages if len(ages) > 1 else []}
+             and (not age or age in aged(x)) and (not what or x.get("what") == what)]
+    # (1090: an age chosen starts from that age's own part: a style's children's version may be a family of its own, which the adults' wouldn't recolour)
+    sent = [{**{f: v for f, v in x.items() if f != "by_age"}, "key": x.get("by_age", {}).get(age, x["key"])} for x in items[:MAKE_LIST_MAX]]
+    return {"items": sent, "total": len(items), "whats": whats if len(whats) > 1 else [], "ages": ages if len(ages) > 1 else []}
 
 
 def _tids(planner, name):

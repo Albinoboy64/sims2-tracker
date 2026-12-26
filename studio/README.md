@@ -22,7 +22,8 @@ Create parts) fill the window.
   is smoothed (1080). A model's worker that dies or says nothing for 12 seconds hands over to the page's own (`mpAside`, 1081): on two real portraits both gave the same cut-out
   and face points, every one. Make for the game: The game and Downloads are asked for apart (`from`), as the list stops at 400 and the game's came first, Downloads is read
   again first, and hair made in Studio is in it (1071, 1089). On a lot, a floor is stood on at its own height: the ground drawn under 1 Tesla Court is 1.6 m too low, and
-  heads went through the floor (1089).
+  heads went through the floor (1089). The hair list's Age goes by every age a style is made for (`by_age`), and starts from that age's own part (1090): only hats carried
+  an age. The capture helper finding nobody says "no one was found" (`no_one_found`, 1091), which the box puts in the window's own words.
 - **The twelfth check's faults** (26 Dec 2026, for the release after 8.76). **Every change to the sitting rule has to pass the fixed set first**:
   `tests/sitting_set.js` (made poses: dancers and sitters, at several leans, turns and camera heights) and `tests/sitting_real.json` (14 real stretches from the Hiplet,
   Lindy hop, chair, jump, club and You Da One clips, points only), each marked sat or standing, run by the page checks with a limit for each group. `folded` has gone:

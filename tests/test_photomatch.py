@@ -182,11 +182,17 @@ class HairByFields(unittest.TestCase):
                 mock.patch.object(studio, "_cc_file", lambda _p, pi, _d=None: "mine.package" if pi else ""):
             got = {x["label"]: x["key"] for x in studio.make_items(None, None, {"kind": ["hair"]})["items"]}
             found = studio.make_items(None, None, {"kind": ["hair"], "find": ["Caesar"]})
+            aged = {a: studio.make_items(None, None, {"kind": ["hair"], "age": [a]}) for a in ("teen", "adult", "child")}
             by = {f: [x["label"] for x in studio.make_items(None, None, {"kind": ["hair"], "find": [f]})["items"]] for f in ("5", "2", "70s", "up2", "ep", "3", "capup")}
         self.assertEqual({k: v for k, v in got.items() if "hat" not in k}, {"Bob, brown": "a:1", "Caesar bald, brown": "a:3", "Mohawk, green": "a:7", "Mine": "c:8",   # (1089: Downloads' too, by its file)
                                                                                  "Up 2, red": "a:b", "70s long, blond": "a:c"}, got)   # (1011: numbers in a name too)
         self.assertEqual(got["Aviator hat, black, black hair"], "a:e")   # (1089: "blck")
         self.assertEqual(found["total"], 1)
+        # (1090) the Age filter goes by every age a style is made for, not only by a hat's
+        self.assertEqual([sorted(x["label"] for x in aged["teen"]["items"]), aged["adult"]["total"], aged["child"]["total"], aged["adult"]["ages"]],
+                         [["Bob, brown", "Caesar bald, brown"], len(got), 0, ["teen", "adult"]])
+        self.assertEqual({x["label"]: x["key"] for x in aged["teen"]["items"]}, {"Bob, brown": "a:2", "Caesar bald, brown": "a:4"})   # (that age's own)
+        self.assertNotIn("by_age", aged["teen"]["items"][0])
         # (1039) a file name's pack number is nowhere to be seen, so Find doesn't go by it. The name itself still counts
         # (1061) nor by other digits only its name in the game's files has. A hat's name is in words, and its pack isn't looked for by its letters (1087)
         self.assertEqual(by, {"5": [], "2": ["Up 2, red"], "70s": ["70s long, blond"], "up2": ["Up 2, red"], "ep": [], "3": [],
