@@ -2,6 +2,13 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.79", ["74 more of the game's own outfits can be chosen, such as summer dresses, trench coats, parkas and girls' spring dresses. On a photo Sim put in the game, only everyday clothes stay on. Some children in Babies are drawn in different clothes because of it.",
+            "A hair colour you make in Studio now has a grey version for elders. To give it to one you've already made, Undo it and make it again.",
+            "A photo Sim's In the game part changes what it says when you change Age in the game, also before you've put them in.",
+            "Make for the game: more of the game's ordinary hairstyles can be given a colour, such as Acorntuck, Short mop, Pigtails and Ricebowl, at each age they're made for. Styles that could never go in, such as the elf hats, aren't listed.",
+            "Make for the game: a hair or clothes colour is no longer refused now and then because \"a material has the same ID as one of the game's own\".",
+            "Copying a video: a dancer who stands bent forward at the hips is sat down less often. One who bends slowly or holds a low stance can still be sat down."],
+    []],
   ["8.78", ["Copying a video: dancers who move about while bent low are no longer sat down, and someone who sits for a while on a stool or a deep seat is sat.",
             "Copying a video: ticking Their hands or Their face, or choosing the same video again, keeps everyone's numbers in a crowd.",
             "Copying a video: with one leg out of the picture, the other is still copied.",

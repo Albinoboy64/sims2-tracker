@@ -7,14 +7,7 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything up to 8.78 (26 Dec 2026) is out. Waiting:
-
-- 74 more of the game's own outfits can be chosen, such as summer dresses, trench coats, parkas and girls' spring dresses. On a photo Sim put in the game, only everyday clothes stay on. Some children in Babies are drawn in different clothes because of it.
-- A hair colour you make in Studio now has a grey version for elders. To give it to one you've already made, Undo it and make it again.
-- A photo Sim's In the game part changes what it says when you change Age in the game, also before you've put them in.
-- Make for the game: more of the game's ordinary hairstyles can be given a colour, such as Acorntuck, Short mop, Pigtails and Ricebowl, at each age they're made for. Styles that could never go in, such as the elf hats, aren't listed.
-- Make for the game: a hair or clothes colour is no longer refused now and then because "a material has the same ID as one of the game's own".
-- Copying a video: a dancer who stands bent forward at the hips is sat down less often. One who bends slowly or holds a low stance can still be sat down.
+Everything waiting here went out in 8.79 (26 Dec 2026).
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
