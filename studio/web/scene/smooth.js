@@ -49,11 +49,19 @@
     // (a planted foot: on the floor and still against the body, its turn taken off, so a step that brushes the floor
     // isn't counted, and a foot a spin turns on is)
     const onBody = (f, p) => { const h = -m.turn[f] / 1000, c = Math.cos(h), sn2 = Math.sin(h), d = M.sub(p, P[f].pelvis?.[0] || [0, 0, 0]); return [c * d[0] - sn2 * d[1], sn2 * d[0] + c * d[1]]; };
-    for (let f = 1; f < n; f++) for (const b of ["l_toe", "r_toe"]) {
-      const p0 = P[f - 1][b]?.[0], p1 = P[f][b]?.[0];
-      if (!p0 || !p1 || p1[2] - floorRest >= 0.03 || p0[2] - floorRest >= 0.03) continue;
-      const r0 = onBody(f - 1, p0), r1 = onBody(f, p1);
-      if (Math.hypot(r1[0] - r0[0], r1[1] - r0[1]) * m.fps < 0.35) { slide += Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) * m.fps; sn++; }
+    // (632: the frames a foot lands and lifts off in left out. They were most of the figure, and there are more of them after smoothing,
+    // which read as smoothing making planted feet slide)
+    for (const b of ["l_toe", "r_toe"]) {
+      let run = [];
+      for (let f = 1; f <= n; f++) {
+        const p0 = P[f - 1][b]?.[0], p1 = P[f]?.[b]?.[0];
+        if (p0 && p1 && p1[2] - floorRest < 0.03 && p0[2] - floorRest < 0.03 && !m.cuts?.includes(f)) {
+          const r0 = onBody(f - 1, p0), r1 = onBody(f, p1);
+          if (Math.hypot(r1[0] - r0[0], r1[1] - r0[1]) * m.fps < 0.35) { run.push(Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) * m.fps); continue; }
+        }
+        for (const v of run.slice(1, -1)) { slide += v; sn++; }
+        run = [];
+      }
     }
     for (let f = 0; f < n; f++) { const low = Math.min(...Object.values(P[f]).map(([p, r]) => p[2] - r)) - floorRest; if (low < -0.02) under++; else if (low > 0.04) over++; }
     for (let f = 1; f < n; f++) if (Math.abs(m.turn[f] - m.turn[f - 1]) > 2000 && !m.cuts?.includes(f)) flips++;   // (0.55: a cut to a new angle may turn them)
@@ -87,6 +95,20 @@
   }
   // (987) where an eased foot goes: moved by `d`, but never lower than a planted one stands because of it (it dipped about 3 cm under)
   const onFloor = (at, d, floor) => { const t = at.map((v, c) => v + d[c]); t[2] = Math.max(t[2], Math.min(at[2], floor)); return t; };
+  // (633) a head turned fast kept nearly as fast: smoothing took about a third off its speed. soft: the smoothed turns, a list of n
+  // for each of x, y, z, w; firm: the same with only the spikes out. Where the smoothed head is turning, the frames come from firm.
+  const HEAD_FAST = [30, 90];   // (degrees a second: up to the first all smoothed, from the second none)
+  function headTurns(soft, firm, fps, cuts = null) {
+    const n = soft[0].length, at = f => { const q = soft.map(s => s[f]), l = Math.hypot(...q) || 1; return q.map(c => c / l); };
+    const fast = soft[0].map((_, f) => {
+      const a = Math.max(0, f - 1), b = Math.min(n - 1, f + 1);
+      if (cuts?.includes(f) || cuts?.includes(b)) return 0;
+      const p = at(a), q = at(b);
+      return 2 * Math.acos(Math.min(1, Math.abs(p.reduce((t, c, j) => t + c * q[j], 0)))) / deg * fps / Math.max(1, b - a);
+    });
+    const w = fast.map((_, f) => { const x = Math.max(0, Math.min(1, (Math.max(...fast.slice(Math.max(0, f - 2), f + 3)) - HEAD_FAST[0]) / (HEAD_FAST[1] - HEAD_FAST[0]))); return x * x * (3 - 2 * x); });
+    return soft.map((s, c) => s.map((v, f) => v + ((w[f - 1] ?? w[f]) + 2 * w[f] + (w[f + 1] ?? w[f])) / 4 * (firm[c][f] - v)));
+  }
   function smoothFix(a, m0, o) {
     const n = m0.lift.length, B = m0.bones.length, fps = m0.fps, base = a.start0 || a.sk;
     const m = {...m0, q: m0.q.slice(), lift: m0.lift.slice(), turn: m0.turn.slice(), ...(m0.x ? {x: m0.x.slice(), y: m0.y.slice()} : {})};
@@ -98,12 +120,13 @@
     }
     if (o.stay) { delete m.x; delete m.y; }
     if (half) {
-      const edges = [0, ...(m.cuts || []), n], byShot = xs => edges.slice(1).flatMap((e, k) => smoothSeries(xs.slice(edges[k], e), half));   // (0.55, 8.64: shot by shot, so a cut's change stays at the cut)
+      const edges = [0, ...(m.cuts || []), n], byShot = (xs, h = half) => edges.slice(1).flatMap((e, k) => smoothSeries(xs.slice(edges[k], e), h));   // (0.55, 8.64: shot by shot, so a cut's change stays at the cut)
       for (const k of ["lift", "x", "y", "turn"]) if (m[k]) m[k] = byShot(m[k]);
       for (let b = 0; b < B; b++) {   // (each bone's turn: the same way round frame to frame, smoothed, made whole again)
         const Q = Array.from({length: n}, (_, f) => [0, 1, 2, 3].map(c => m.q[(f * B + b) * 4 + c]));
         for (let f = 1; f < n; f++) if (Q[f].reduce((t, c, j) => t + c * Q[f - 1][j], 0) < 0) Q[f] = Q[f].map(c => -c);
-        const S2 = [0, 1, 2, 3].map(c => byShot(Q.map(q => q[c])));
+        let S2 = [0, 1, 2, 3].map(c => byShot(Q.map(q => q[c])));
+        if (/^(head|neck)$/.test(m.bones[b])) S2 = headTurns(S2, [0, 1, 2, 3].map(c => byShot(Q.map(q => q[c]), 1)), fps, m.cuts);
         for (let f = 0; f < n; f++) { const q = S2.map(s => s[f]), l = Math.hypot(...q) || 1; for (let c = 0; c < 4; c++) m.q[(f * B + b) * 4 + c] = q[c] / l * 1e4; }
       }
     }
