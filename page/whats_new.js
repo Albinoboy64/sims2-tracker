@@ -2,6 +2,23 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.77", ["Studio: reading a photo, or a dancer's hands and face, no longer holds the window up.",
+            "The first time you open a Sim in Scene, checking which animations fit them takes under half as long.",
+            "Copying a video: a head turned fast keeps its speed when the copy is smoothed.",
+            "Smooth and fix: how much planted feet slide no longer counts a foot that's only landing or lifting off.",
+            "Scene: a saved picture or a music video of a lot follows Walls: Cut away and Down.",
+            "Make for the game: hair and clothes added to Downloads while the tracker is open can be started from straight away.",
+            "Read-only files no longer stop a mod being moved to another drive, or an old version being removed.",
+            "Lots and other things cut short while being put in the game can be undone.",
+            "Versions & backups follows a job that's running when you open it, and photos in a family's history open with Enter or Space.",
+            "Copying a video: a dancer filmed from the thighs up stands where their legs can't be seen. Low stances and squats are sat down less often, and someone sitting with their feet out of the picture is sat.",
+            "Copying a video: someone who squats from start to end may still be sat down, and someone filmed from behind on a low sofa may be left standing.",
+            "Copying a video: More about this says when their feet were out of the picture, with the capture helper too, or when one leg was hard to see.",
+            "Lot maker: ground too steep to build on is no longer shown in red after the preview fails, and the message says where to look.",
+            "Put it back only mentions a slow start the first time, and a message saying it couldn't be done stays until you close it.",
+            "Photo Sims: choosing another age no longer clears the message that the Sim was saved.",
+            "Make for the game: hats have readable names, and Find ignores numbers you can't see."],
+    []],
   ["8.76", ["Copying a video: a dancer with bent knees is sat down less often when they lean forward all the way through, turn their back or have their legs out of sight. One in a very low stance still can be, and someone sitting can still be missed.",
             "Copying a video: when a dancer's legs were hard to see, the last step says so under More about this. Someone filmed from the thighs up stands more of the time.",
             "Lot maker: walls with no floor on ground too steep are shown in red too, and the warning stays until it's put right.",
