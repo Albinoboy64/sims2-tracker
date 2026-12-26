@@ -33,10 +33,11 @@ class SharedReads(unittest.TestCase):
         """fn(*args) with every open_shared of the package followed by the game renaming it and putting it back.
         opens: how many times it's opened shared (face3d's index reader already was)."""
         real, seen = safefile.open_shared, []
+        mine = os.path.join(os.path.abspath(self.dir), "")   # (never a file another test's thread is reading: it could be the real game's)
 
         def spy(p, *a, **k):
             f = real(p, *a, **k)
-            if os.path.basename(p) in ("thing.package", "Neighborhood.package"):
+            if os.path.abspath(p).startswith(mine) and os.path.basename(p) in ("thing.package", "Neighborhood.package"):
                 seen.append(os.path.basename(p))
                 os.replace(p, p + ".x")
                 os.replace(p + ".x", p)

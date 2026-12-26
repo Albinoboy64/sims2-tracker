@@ -127,9 +127,13 @@ class BackupTests(TempCase):
         import safefile
         seen, real = [], safefile.open_shared
 
-        def spy(p):
+        mine = os.path.join(os.path.abspath(self.hood), "")
+
+        def spy(p, *a, **k):
+            f = real(p, *a, **k)
+            if not os.path.abspath(p).startswith(mine):   # (another test's thread, still reading the real game: never rename that)
+                return f
             seen.append(os.path.basename(p))
-            f = real(p)
             if len(seen) == 1:   # the game renames the file being read, and puts it back
                 os.replace(p, p + ".x")
                 os.replace(p + ".x", p)
