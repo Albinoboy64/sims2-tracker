@@ -2,6 +2,7 @@
 hairstyles, tables and decor whose checks need the game's own files. Temporary folders only."""
 import os
 import shutil
+import struct
 import tempfile
 import types
 import unittest
@@ -109,6 +110,18 @@ class PutBack(unittest.TestCase):
         self.assertTrue(self.back("Sims 2 Tracker Bea 1.package", place="savedsims")["ok"])
         self.assertEqual(calls, [("Sims 2 Tracker Bea 1", b"made", self.world, {"what": "the thing", "place": "savedsims", "tag": "0123456789abcdef"})])
         self.assertEqual(self.world.worn, [], "(1001) one who can't be read is left for the check to refuse")
+
+    def test_a_photo_sim_when_the_games_files_cant_be_read(self):
+        """1040: a game file that had gone, or a list cut short, was a bare error."""
+        from studio import worn
+        self.record("Sims 2 Tracker Bea 1.package", place="savedsims")
+        calls = self.saved()
+        with mock.patch.object(worn, "notes_for", side_effect=FileNotFoundError("Sims10.package")):
+            self.assertIn("glasses or jewellery come from couldn't be read. Try again.", self.back("Sims 2 Tracker Bea 1.package", place="savedsims")["error"])
+        self.assertEqual(calls, [])
+        with mock.patch.object(worn, "notes_for", side_effect=struct.error("short")):
+            self.assertTrue(self.back("Sims 2 Tracker Bea 1.package", place="savedsims")["ok"], "left for the check")
+        self.assertEqual((len(calls), self.world.worn), (1, []))
 
     def test_a_table_and_decor_are_checked_against_the_games_objects(self):
         source = types.SimpleNamespace(objects=lambda: "the game's objects", scene="the game's models")

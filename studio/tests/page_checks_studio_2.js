@@ -209,6 +209,14 @@
         await Studio.scene({}); await until(() => sceneOpen(), "Scene");
         StudioScene.photoDialog({...(await api("/api/studio/photosims")).sims.find(v => v.id === made.id), v: 2});
         await until(() => q("#scPhBody") && q("#scPhSave") && q(".sc-phgame"), "the window, its In the game part read (its clicks wait for that first)", 20000);   // (the face sliders are worked out from nothing here: 4 s, or 11 on a busy PC; players do it once)
+        // (1037) what the last try said goes when the age is changed
+        const real = window.api; window.api = async (p, b) => p === "/api/studio/photosim/ingame" && b ? {error: "The game is open."} : real(p, b);
+        try {
+          for (const id of ["#scPhGameGo", "#scPhGameYes"]) (await until(() => q(id) && !q(id).disabled && q(id), id)).click();
+          await until(() => /is open/.test(q("#scPhGameMsg")?.textContent) && q("#scPhGameAge"), "why they can't go in");
+        } finally { window.api = real; }
+        q("#scPhGameAge").value = "Teen"; q("#scPhGameAge").dispatchEvent(new Event("change", {bubbles: true}));
+        eq([q("#scPhGameMsg").textContent, q("#scPhGameAge").value], ["", "Teen"], "nothing left from the age before");
         const body = q("#scPhBody"); body.value = "fit"; body.dispatchEvent(new Event("change", {bubbles: true}));
         q("#scDialog [data-sc-dlg-close]").click();
         await until(() => q("#scPhLeave"), "the question");
@@ -601,8 +609,16 @@
         eq([L.err, L.ground.size, (q("#lmPlanNote").textContent.match(/too steep/g) || []).length], ["", 0, 1], "said once still");
         const px = (x, y) => [...q("#lmPlan").getContext("2d").getImageData(Math.round(L.pt * (x + 1.5)), Math.round(L.pt * (y + 1.5)), 1, 1).data];
         ok(px(19, 19)[0] > px(19, 19)[1] && px(22, 22)[0] < px(22, 22)[1], `those tiles in red (${px(19, 19)}), the grass beside them not (${px(22, 22)})`);
-        ok(/shown in red\. Build that part somewhere else, or Undo/.test(q("#lmPlanNote").textContent) && !/Select/.test(q("#lmPlanNote").textContent), q("#lmPlanNote").textContent);
+        ok(/shown in red on the ground floor.s plan\. Build that part somewhere else, or Undo/.test(q("#lmPlanNote").textContent) && !/Select/.test(q("#lmPlanNote").textContent), q("#lmPlanNote").textContent);
         ok(/Drawn once nothing's on ground too steep/.test(q("#studioLots").textContent), "the picture's place says why it's empty");
+        // (1034) another tool leaves the words up while the red is there. Walls with no floor are shown by the wall
+        q('#studioLots [data-lm-tool="erase"]').click();
+        ok(/too steep/.test(q("#lmPlanNote").textContent), "the words stay with the red: " + q("#lmPlanNote").textContent);
+        const S2 = L, walls = [[3, 25], [4, 25], [5, 25]], sg = [...L.up[0].segs.values()][0];
+        for (const [x, y] of walls) S2.up[0].segs.set(`${x},${y},h`, sg);
+        const red = (x, y) => { const p = [...q("#lmPlan").getContext("2d").getImageData(Math.round(L.pt * (x + 1.5)), Math.round(L.pt * (y + 1)), 1, 1).data]; return p[0] > p[1] + 60; };
+        await again(24, {error: wrong, ground: [], steep_corners: [[15, 35]]}, () => L.underWalls.length === 2, "the walls either side of that corner");
+        eq([[3, 4, 5].map(x => red(x, 25)), /^Some of the ground floor's walls are now on ground too steep to build on, shown in red/.test(q("#lmPlanNote").textContent)], [[false, true, true], true], "the walls in red, and said: " + q("#lmPlanNote").textContent);
         await again(20, {picture: "", ground: []}, () => !L.steep, "put right");
         eq([/too steep/.test(q("#lmPlanNote").textContent), L.under.size, L.err], [false, 0, ""], "and the words go");
       });

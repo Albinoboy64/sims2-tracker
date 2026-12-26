@@ -398,9 +398,11 @@ def level_ground(cells, w, h, corners):
     floors and roofs stand on; each joined group of them is set to its highest corner (nothing buried), so every wall
     and floor sits on level ground and the tiles round it slope to meet it. cells: level 0 of array 1 as packed
     floats, x-major over the (w + 1) x (h + 1) corners (the lot's w x h tiles); returns the new list. Raises LotError
-    where a group's ground rises more than STEEP."""
+    where a group's ground rises more than STEEP, with what's out of step in every such group: steep, whole tiles, and
+    steep_corners, for walls with no floor (1007, 1034)."""
     z = [struct.unpack("<f", c)[0] for c in cells[:(w + 1) * (h + 1)]]
     out, left = list(cells), {c for c in corners if 0 <= c[0] <= w and 0 <= c[1] <= h}
+    steep, off = [], set()
     while left:
         group, todo = set(), [left.pop()]
         while todo:
@@ -412,16 +414,20 @@ def level_ground(cells, w, h, corners):
                     todo.append(n)
         hs = [z[x * (h + 1) + y] for x, y in group]
         if max(hs) - min(hs) > STEEP + 1e-6:
-            e = lots.LotError("the ground under some of it rises more than about a metre, too steep to level. "
-                              "Build on a flatter part of the lot")
-            # (1007) which of its tiles are out of step: those outside the metre most of its corners are within
+            # which of its corners are out of step: those outside the metre most of them are within
             low = max(sorted(set(hs)), key=lambda a: sum(a - 1e-6 <= v <= a + STEEP + 1e-6 for v in hs))
-            e.steep = sorted((x, y) for x, y in group if {(x + 1, y), (x, y + 1), (x + 1, y + 1)} <= group
-                             and any(not low - 1e-6 <= z[(x + i) * (h + 1) + y + j] <= low + STEEP + 1e-6 for i in (0, 1) for j in (0, 1)))
-            raise e
+            bad = {(x, y) for x, y in group if not low - 1e-6 <= z[x * (h + 1) + y] <= low + STEEP + 1e-6}
+            off |= bad
+            steep += [(x, y) for x, y in group if (four := {(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)}) <= group and four & bad]
+            continue
         top = struct.pack("<f", max(hs))
         for x, y in group:
             out[x * (h + 1) + y] = top
+    if off:
+        e = lots.LotError("the ground under some of it rises more than about a metre, too steep to level. "
+                          "Build on a flatter part of the lot")
+        e.steep, e.steep_corners = sorted(steep), sorted(off)
+        raise e
     return out
 
 

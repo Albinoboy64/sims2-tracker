@@ -782,15 +782,16 @@ async function madeUndo(route, body) {
 /* After Undo: the message, with Put it back where the kept copy can go in again. */
 function madeUndoneToast(r, hood, it) {   // (it: {file, place, station})
   toast("Taken out of the game. A copy is kept.", false, 10000,
-    r?.put_back ? {action: {label: "Put it back", run: async () => { if (await madePutBack(hood, it) && panel?.kind === "changes") renderChangesPanel(); }}} : undefined);
+    !r?.put_back ? {one: "made"} : {one: "made", action: {label: "Put it back", run: async () => { if (await madePutBack(hood, it) && panel?.kind === "changes") renderChangesPanel(); }}});
 }
-async function madePutBack(hood, it) {
+async function madePutBack(hood, it) {   // (1035: said while it's made ready, which takes a few seconds the first time)
+  const wait = setTimeout(() => toast("Putting it back. The first time after the tracker starts takes a few seconds.", false, 0, {keep: true, one: "made"}), 600);
   try {
     const r = await api("/api/studio/made/putback", {hood, file: it.file, ...(it.place ? {place: it.place} : {}), ...(it.station ? {station: it.station} : {}), ...(it.sha ? {sha: it.sha} : {})});
     if (r?.error) throw new Error(r.error);
-    toast(it.place === "lotcatalog" ? `${r.what || "The lot"} is back in the lot bin` : `Put back as “${r.file.replace(/\.(package|mp3|wav)$/i, "")}”`);
+    toast(it.place === "lotcatalog" ? `${r.what || "The lot"} is back in the lot bin` : `Put back as “${r.file.replace(/\.(package|mp3|wav)$/i, "")}”`, false, 0, {one: "made"});
     return true;
-  } catch (err) { toast(couldnt("put it back", err), true); return false; }
+  } catch (err) { toast(couldnt("put it back", err), true, 0, {one: "made"}); return false; } finally { clearTimeout(wait); }
 }
 
 /* The result of checking a backup against the neighbourhood as it is now. */

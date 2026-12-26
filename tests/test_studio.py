@@ -5578,7 +5578,7 @@ class StudioRoutes(TempCase):
             long = dict(plan, walls=[], floors=[[x, 15, "8d5b8978"] for x in range(16, 22)])
             with mock.patch.object(studio, "_lot_parts", lambda path: slope):
                 got = self.req("POST", "/api/studio/lots/preview", dict(ask, plan=long))[1]
-            self.assertEqual((("too steep to level" in got["error"]), got["ground"], got["steep"]), (True, [], [[20, 15], [21, 15]]))
+            self.assertEqual((("too steep to level" in got["error"]), got["ground"], got["steep"], got["steep_corners"]), (True, [], [[20, 15], [21, 15]], [[21, 15]]))
             nope = dict(plan, walls=plan["walls"][:-1] + [plan["walls"][-1][:5] + ["2cc64251"]])
             self.assertIn("isn't in your game's catalogue", self.req("POST", "/api/studio/lots/check", dict(ask, plan=nope))[1]["error"])
             twice = dict(plan, floors=plan["floors"] + [plan["floors"][0][:2] + ["acc12d01"]])

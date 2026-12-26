@@ -489,6 +489,14 @@ class LotLevelled(unittest.TestCase):
             lw.level_ground([struct.pack("<f", v) for v in z], w, h, {(1, 1), (2, 1), (1, 2), (2, 2)})
         self.assertEqual(e.exception.steep, [(1, 1)])                   # (1007: the tile that's out of step, for the plan to show)
         self.assertEqual(lw.STEEP, 5 * 0.1875)
+        # (1034) two buildings on ground too steep are both said, and walls with no floor by their corners, having no whole tile
+        w, h = 8, 3
+        z = [0.0] * ((w + 1) * (h + 1))
+        z[2 * 4 + 2] = z[7 * 4 + 1] = 1.125
+        room = {(1, 1), (2, 1), (3, 1), (1, 2), (2, 2), (3, 2)}
+        with self.assertRaises(lots.LotError) as e:
+            lw.level_ground([struct.pack("<f", v) for v in z], w, h, room | {(5, 1), (6, 1), (7, 1)})
+        self.assertEqual((e.exception.steep, e.exception.steep_corners), ([(1, 1), (2, 1)], [(2, 2), (7, 1)]))
 
     def test_a_room_on_bumpy_ground_is_levelled_and_the_storey_follows(self):
         lw = self.lw

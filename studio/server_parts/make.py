@@ -740,7 +740,9 @@ def make_items(h, sc, qs):
     age, what = qs.get("age", [""])[0], qs.get("what", [""])[0][:40]
     whats = sorted({x["what"] for x in pool if x.get("what")})
     ages = [a for a in ITEM_AGES if any(x.get("age") == a for x in pool)]
-    items = [x for x in pool if (not find or any(find in x[f].lower() for f in ("label", "file", "name", "who")))
+    # (1039: a file name's pack number, as in ep7, shows nowhere, so Find with 7 gave styles with no 7 to be seen)
+    shown = lambda x: "\n".join([x["label"], x["file"], re.sub(r"(?<![a-z])ep\d+(?!\d)", "", x["name"].lower()), x["who"]]).lower()   # noqa: E731
+    items = [x for x in pool if (not find or find in shown(x))
              and (not age or x.get("age") == age) and (not what or x.get("what") == what)]
     return {"items": items[:MAKE_LIST_MAX], "total": len(items), "whats": whats if len(whats) > 1 else [], "ages": ages if len(ages) > 1 else []}
 

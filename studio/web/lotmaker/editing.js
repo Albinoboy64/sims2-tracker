@@ -291,8 +291,8 @@
     const say = $l("#lmPlanNote");
     if (say && (reason || L.reasonShown)) {   // (the reason it won't be allowed, as it's drawn; the hint again after)
       L.reasonShown = !!reason;
-      say.classList.toggle("sc-err", !!reason || !!L.note);
-      say.textContent = reason || L.note || planHint();
+      say.classList.toggle("sc-err", !!reason || !!planNote());
+      say.textContent = reason || planNote() || planHint();
     }
   }
   function label(g, t, text, x, y) {

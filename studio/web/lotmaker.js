@@ -381,7 +381,7 @@
       + say("From your game's catalogue. New rooms, walls and floors use these, and Paint puts them on a whole room. The game keeps one roof covering for the whole lot.")
       + (bringFirst() ? "" : bringIn()) + `</aside>`
       + `<section class="lm-plan">${steps()}${L.start === "building" ? buildingBox() : ""}${tools()}${optionBar()}<div class="lm-planwrap" id="lmPlanWrap"><canvas id="lmPlan"${L.tool === "move" ? ' class="lm-grab"' : ""} tabindex="0" aria-label="Plan of the lot. Arrow keys and Enter draw; number keys choose tools"></canvas></div>`
-      + `<p class="hint${L.note ? " sc-err" : ""}" id="lmPlanNote"${L.note ? ' role="alert"' : ""}>${esc(L.note || (L.w ? `${L.w} × ${L.d} tiles with the street. ${planHint()}` : ""))}</p>${L.w ? view3dText() : ""}</section>`
+      + `<p class="hint${planNote() ? " sc-err" : ""}" id="lmPlanNote"${planNote() ? ' role="alert"' : ""}>${esc(planNote() || (L.w ? `${L.w} × ${L.d} tiles with the street. ${planHint()}` : ""))}</p>${L.w ? view3dText() : ""}</section>`
       + `<aside class="lm-side lm-right">${answerBox(ready)}<h4>The lot so far</h4>`
       + `<dl class="lm-facts"><dt>Built</dt><dd id="lmBuilt">${built ? builtText(n) : "Nothing yet"}</dd><dt>Things placed</dt><dd id="lmThings">${esc(thingsText())}</dd>`
       + `<dt>Lot size</dt><dd>${L.w ? `${L.w} × ${L.d} tiles` : "Choose a size"}</dd>${L.w ? `<dt>To build on</dt><dd>${L.w} × ${L.d - STREET} tiles</dd>` : ""}`
@@ -540,12 +540,11 @@
       const {tiles, walls} = adrift();
       g.fillStyle = "rgba(190,60,50,.45)";
       for (const k of tiles) { const [x, y] = k.split(",").map(Number); g.fillRect(t + x * t, t + y * t, t, t); }
-      g.strokeStyle = "rgba(190,60,50,.95)"; g.beginPath();
-      for (const k of walls) { const [x, y, o] = k.split(","); g.moveTo(t + x * t, t + y * t); g.lineTo(t + (+x + (o === "h")) * t, t + (+y + (o === "v")) * t); }
-      g.stroke();
+      redWalls(g, t, walls);
     } else {   // (1007: what's built on ground too steep, in red: the dark ground doesn't show under a floor)
       g.fillStyle = "rgba(190,60,50,.45)";
       for (const k of new Set([...L.under, ...[...L.ground].filter(k => L.tiles.has(k))])) { const [x, y] = k.split(",").map(Number); g.fillRect(t + x * t, t + y * t, t, t); }
+      redWalls(g, t, L.underWalls);   // (1034)
     }
     for (const r of L.roofs) if (r[5] === L.level) roofDraw(g, t, r, "rgba(150,72,52,.32)", "rgba(120,52,36,.9)");
     g.lineCap = "butt";
@@ -1228,7 +1227,7 @@
     const [u, r, th, base, lev, w, d, gd, kind] = JSON.parse(st);
     L.up = u.map(([s, t]) => ({segs: new Map(s), tiles: new Map(t)})); L.roofs = r || []; L.things = th || []; L.base = base || ""; L.sup = null;
     if (lev >= 0 && lev < STOREYS) L.level = lev;
-    if (w && d && (w !== L.w || d !== L.d || kind !== L.kind)) { L.kind = kind; L.w = w; L.d = d; L.ground = new Set(); L.under = new Set(); L.steepWords = ""; if (L.things.length) loadThings(); preview(); later3d(); }
+    if (w && d && (w !== L.w || d !== L.d || kind !== L.kind)) { L.kind = kind; L.w = w; L.d = d; L.ground = new Set(); L.under = new Set(); L.underWalls = []; L.steepWords = ""; if (L.things.length) loadThings(); preview(); later3d(); }
     if (gd && G.img && gd[3] === G.n) { movePicture(gd[0] - G.x, gd[1] - G.y); G.s = gd[2]; }
   }
   function changed(before) {
@@ -2074,7 +2073,7 @@
     Object.assign(L, {open: true, hood: opts.hood || (typeof current !== "undefined" ? current : "") || "", start: null, sizes: [], made: [], kind: "home", w: 0, d: 0, scanSay: "", scanBad: false, health: null,
                       focus: opts.lot ? {id: opts.lot.id ?? null, name: opts.lot.name || ""} : null,
                       name: "", desc: "", picture: "", check: null, busy: false, err: "", madeErr: "",
-                      wall: "", floor: "", loaded: false, ground: new Set(), under: new Set(), steepWords: "", tool: "room", level: 0, up: newStoreys(), sup: null,
+                      wall: "", floor: "", loaded: false, ground: new Set(), under: new Set(), underWalls: [], steepWords: "", tool: "room", level: 0, up: newStoreys(), sup: null,
                       roof: "", roofShape: "gable", roofs: [], planId: "", plans: [],
                       things: [], offer: null, offerFor: "", offerErr: "", thingKey: "", thingDir: 0, thingsTested: false,
                       hist: [], fut: [], drag: null, note: ""});

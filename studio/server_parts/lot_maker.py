@@ -431,7 +431,8 @@ def _lot_build(h, sc, body, doing, for_game=False):
         return _lot_with_model(h, lot) if MODEL_IN_GAME or not for_game else lot, parts, made
     except lots.LotError as e:   # (975: with the ground that's too steep, so the plan can still show where it is)
         return {"error": "Couldn't %s: %s." % (doing, e), "ground": _lot_ground(parts, w, d),
-                **({"steep": [list(t) for t in e.steep]} if getattr(e, "steep", None) else {})}   # (1007: no one tile may be too steep by itself)
+                # (1007, 1034: no one tile may be too steep by itself, and walls with no floor have no tile at all)
+                **{k: [list(t) for t in getattr(e, k)] for k in ("steep", "steep_corners") if getattr(e, k, None)}}
     except (OSError, dbpf.Damaged) as e:
         return {"error": "Couldn't %s: the game's lot template couldn't be read (%s). Try again." % (doing, why(e))}
 

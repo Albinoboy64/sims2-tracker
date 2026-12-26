@@ -181,9 +181,12 @@ class HairByFields(unittest.TestCase):
         with mock.patch.object(studio, "_make_ready", lambda *a: (Planner(), None, type("M", (), {"downloads": None})())):
             got = {x["label"]: x["key"] for x in studio.make_items(None, None, {"kind": ["hair"]})["items"]}
             found = studio.make_items(None, None, {"kind": ["hair"], "find": ["Caesar"]})
+            by = {f: [x["label"] for x in studio.make_items(None, None, {"kind": ["hair"], "find": [f]})["items"]] for f in ("5", "2", "70s", "up2", "ep")}
         self.assertEqual({k: v for k, v in got.items() if "hat" not in k}, {"Bob, brown": "a:1", "Caesar bald, brown": "a:3", "Mohawk, green": "a:7",
-                                                                                 "Up 2, red": "a:b", "70 s long, blond": "a:c"}, got)   # (1011: numbers in a name too)
+                                                                                 "Up 2, red": "a:b", "70s long, blond": "a:c"}, got)   # (1011: numbers in a name too)
         self.assertEqual(found["total"], 1)
+        # (1039) a file name's pack number is nowhere to be seen, so Find doesn't go by it. The name itself still counts
+        self.assertEqual(by, {"5": [], "2": ["Up 2, red"], "70s": ["70s long, blond"], "up2": ["Up 2, red"], "ep": []})
 
 
 class MadeClothes(unittest.TestCase):

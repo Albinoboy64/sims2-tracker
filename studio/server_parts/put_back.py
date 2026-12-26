@@ -110,8 +110,11 @@ def made_put_back(h, sc, body):
             world = _saved_sim_world(install, made.downloads)
             try:   # (1001: their glasses and jewellery, checked as when they first went in)
                 notes = worn.notes_for(install, photo_accessories(), raw)
-            except (dbpf.Damaged, savedsim.Cannot):
+            except (dbpf.Damaged, savedsim.Cannot, struct.error):
                 notes = []   # (the check below says what's wrong with it)
+            except OSError as e:   # (1040: one of the game's own files gone, or held by something)
+                log.warning("Studio: %s", e)
+                return {"error": "Couldn't put it back: one of the game's files their glasses or jewellery come from couldn't be read. Try again."}
             world.add_worn(notes)
             new = made.save(file[:-len(".package")], raw, world, what, place=place, tag=rec.get("tag"))
         else:

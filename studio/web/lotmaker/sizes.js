@@ -8,7 +8,7 @@
     const other = its.find(s => anyBuilt() && shiftFor(s.depth, s.width)) || its[0];   // (one the plan fits on, if there is one)
     if (!same && other) return choose(other.width, other.depth, false, kind);
     const before = save();
-    L.kind = kind; L.ground = new Set(); L.under = new Set(); L.fut = []; L.check = null;
+    L.kind = kind; L.ground = new Set(); L.under = new Set(); L.underWalls = []; L.fut = []; L.check = null;
     if (!same) { L.w = L.d = 0; return draw(); }
     L.hist.push(before);
     draw(); preview(); later3d();
@@ -33,27 +33,34 @@
   }
   function resize(w, d, kind = L.kind, by = null) {   // (by: how far to move the plan, to keep it)
     const before = L.w ? save() : null;   // (8.37, item 43: a new size can be undone)
-    L.kind = kind; L.w = w; L.d = d; L.ground = new Set(); L.under = new Set();
+    L.kind = kind; L.w = w; L.d = d; L.ground = new Set(); L.under = new Set(); L.underWalls = [];
     if (by) shiftPlan(...by); else { L.up = newStoreys(); L.level = 0; L.roofs = []; L.things = []; L.base = ""; }
-    L.sup = null; L.note = ""; L.check = null; L.sel = null; L.zoom = 1;
+    L.sup = null; L.note = L.steepWords = ""; L.check = null; L.sel = null; L.zoom = 1;
     if (before && before !== save()) { L.hist.push(before); L.fut = []; } else if (!before) { L.hist = []; L.fut = []; }
     draw(); preview(); later3d();
     L.moved = !!by;
     if (by) { if (L.things.length) thingsFit(); keepSoon(); }
   }
   // (717) the ground of a new size is known once it answers: what was kept may now be on a slope, which only Check said
-  // (975) with other words there already (what was left off), it's said after them
-  // (1007) r: preview's answer. Which tiles under the building are out of step comes with a refusal (r.steep) and is shown in red, as what's upstairs over nothing is;
-  // the red refusal isn't said beside the note's own words, however often the plan changes, and the words go once it's put right
+  // (1034) the words are kept apart from the note, so another tool or storey doesn't take them away while the red is still there
+  // (1007) r: preview's answer. Which tiles under the building are out of step comes with a refusal (r.steep), and which corners, for walls
+  // (r.steep_corners): shown in red, as what's upstairs over nothing is; the red refusal isn't said beside these words, however often the
+  // plan changes, and they go once it's put right
+  const redWalls = (g, t, walls) => {   // (upstairs over nothing, or on ground too steep)
+    g.strokeStyle = "rgba(190,60,50,.95)"; g.beginPath();
+    for (const k of walls) { const [x, y, o] = k.split(","); g.moveTo(t + x * t, t + y * t); g.lineTo(t + (+x + (o === "h")) * t, t + (+y + (o === "v")) * t); }
+    g.stroke();
+  };
+  const planNote = () => [L.note, L.steepWords].filter(Boolean).join(" ");
   function steepNow(r) {
+    const off = new Set((r.steep_corners || []).map(String));
     L.under = new Set((r.steep || []).map(([x, y]) => tileFromLot(x, y).join(",")));
+    L.underWalls = [...L.up[0].segs.keys()].filter(k => { const [x, y, o] = k.split(","); return off.has(String(toLot(+x, +y))) || off.has(String(toLot(+x + (o === "h"), +y + (o === "v")))); });
     const slope = /too steep/.test(L.err), n = [...L.up[0].tiles.keys()].filter(k => L.ground.has(k) || L.under.has(k)).length;
     L.steep = slope || n > 0;
-    if (!L.steep && L.steepWords) L.note = L.note.replace(L.steepWords, "").trim();
     if (L.steep && (L.moved || L.steepWords)) {   // (said for a new size, and kept up to date till it's put right)
-      const words = `${n ? `${plural(n, "tile", "tiles")} of the ground floor ${n === 1 ? "is" : "are"}` : "Some of the ground floor is"} now on ground too steep to build on, shown in red. Build that part somewhere else, or Undo to go back to the size before.`;
-      L.note = [L.steepWords ? L.note.replace(L.steepWords, "").trim() : L.note, words].filter(Boolean).join(" ");
-      L.steepWords = words;
+      const what = n ? `${plural(n, "tile", "tiles")} of the ground floor ${n === 1 ? "is" : "are"}` : L.underWalls.length ? "Some of the ground floor's walls are" : "Some of the ground floor is";
+      L.steepWords = `${what} now on ground too steep to build on${n || L.under.size || L.underWalls.length ? ", shown in red on the ground floor's plan" : ""}. Build that part somewhere else, or Undo to go back to the size before.`;
       if (slope) L.err = "";
     } else L.steepWords = "";
     L.moved = false;

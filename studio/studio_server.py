@@ -196,6 +196,8 @@ def _words(name):
             j = i
             while j < len(name) and name[i:j + 1].isdigit():
                 j += 1
+            if j - i == 2 and name[j:j + 1] == "s" and not name[j + 1:j + 2].isalnum():   # (1039: the 70s)
+                j += 1
             out.append(name[i:j]); i = j
             continue
         w = next((w for w in WORDS if name.startswith(w, i)), None)

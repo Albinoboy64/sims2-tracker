@@ -4201,7 +4201,7 @@
                     {at: n - 99999, source: "studio", what: "Colour: Blue put in the game", detail: "", undo: null, undone: n - 999, put_back: {route: "/api/studio/made/putback", file: "b.package"}}];
       window.api = async (p, b) => p.startsWith("/api/gamechanges?") ? {changes: list, game: false}
         : p === "/api/studio/recolour/undo" && b.file === "e.package" ? (sent.push([p, b]), b.confirm ? {ok: true} : {ask: true, count: 3, sims: [{name: "Ann <b>", hood: "Pleasantview"}]})
-        : p === "/api/studio/made/putback" ? (sent.push([p, b]), {ok: true, file: b.file})
+        : p === "/api/studio/made/putback" ? (sent.push([p, b]), await (b.file === "r.package" ? sleep(900) : 0), {ok: true, file: b.file})
         : ["/api/studio/recolour/undo", "/api/mods", "/api/gamemods", "/api/ccscan"].includes(p) ? (sent.push([p, b]), p === "/api/mods" ? {restored: 2, differences: []} : p === "/api/gamemods" ? {state: fbState[current]} : {ok: true, put_back: p === "/api/studio/recolour/undo"}) : real(p, b);
       try {
         ok(q("#chgBtn")?.closest(".rail-group")?.contains(q("#verBtn")), "the button sits under Look after");
@@ -4225,7 +4225,12 @@
         [...back.querySelectorAll("button")].find(b => b.textContent === "Put it back").click();
         await until(() => sent.some(x => x[0] === "/api/studio/made/putback"), "Put it back sent");
         eq(sent.find(x => x[0] === "/api/studio/made/putback")[1], {hood: sent[0][1].hood, file: "r.package"}, "the same file, the same game");
-        await until(() => qa("#toast .toast").some(t => /Put back as “r”/.test(t.textContent)), "said, by its name");
+        // (1035, 1037) said while it's made ready, and each message about it takes the last one's place
+        const about = () => qa("#toast .toast").map(t => t.textContent).filter(t => /Taken out of the game|Putting it back|Put back as/.test(t));
+        await until(() => about().some(t => /^Putting it back\. The first time after the tracker starts takes a few seconds\./.test(t)), "said while it's made ready");
+        eq(about().length, 1, "in place of Taken out of the game");
+        await until(() => about().some(t => /Put back as “r”/.test(t)), "said, by its name");
+        eq(about().length, 1, "one message about it at a time");
         // (audit 20 Dec) an eye colour Sims carry names them first: "Taken out" was said while nothing was undone
         await until(() => !q("#ask[open]") && q("#dBody [data-chg-undo='7']") && !q("#dBody [data-chg-undo='7']").disabled, "the list again");
         sent.length = 0;
