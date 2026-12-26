@@ -419,7 +419,7 @@
         got = {items: (r.sims || r.photosims || []).filter(x => x[want]).map(x => ({key: x[want], label: `${x.name}'s ${M.kind === "hair" ? "hairstyle" : "everyday clothes"}`, who: "", file: "", what: M.kind === "hair" ? "hair" : "clothes", colour: M.kind === "hair" ? x.codes?.hair : ""}))
           .filter((p, i, all) => all.findIndex(q => q.key === p.key) === i)};
         got.total = got.items.length;
-      } else got = await api(`/api/studio/make/items.json?hood=${encodeURIComponent(M.hood)}&kind=${M.kind}${M.only ? "&only=" + M.only : ""}&find=${encodeURIComponent(M.find)}`
+      } else got = await api(`/api/studio/make/items.json?hood=${encodeURIComponent(M.hood)}&kind=${M.kind}${M.only ? "&only=" + M.only : ""}${M.from === "downloads" || M.from === "game" ? "&from=" + M.from : ""}&find=${encodeURIComponent(M.find)}`
         + `${M.fAge ? "&age=" + M.fAge : ""}${M.fWhat ? "&what=" + encodeURIComponent(M.fWhat) : ""}`);
     } catch (e) { got = {error: couldnt("read the list", e)}; }
     if (n !== M.gen || !M.open) return;
@@ -933,7 +933,7 @@
       if (d.mkShdel) { try { const g = await api("/api/studio/share/made/remove", {id: d.mkShdel}); if (g.error) toast(g.error, true); } catch (er) { toast(couldnt("remove it", er), true); } await loadMade(); return M.open && draw(); }
       if (t.id === "mkOnPhoto") return onPhotoSim();
       if (t.id === "mkOpenShared") return window.Studio?.openShared(async () => { await loadMade(); if (M.open && !M.kind) draw(); });
-      if (d.mkFrom) { M.from = d.mkFrom; M.find = M.from === "scene" ? "" : M.find; M.msg = ""; draw(); return loadItems(); }
+      if (d.mkFrom) { M.from = d.mkFrom; M.fAge = M.fWhat = ""; M.ages = M.whats = null; M.find = M.from === "scene" ? "" : M.find; M.msg = ""; draw(); return loadItems(); }
       if (d.mkItem) {   // (by its place in the list: two photo Sims' skins can start from the same game tone)
         const list = (M.items || []).filter(x => M.from === "downloads" ? x.file : M.from === "scene" ? true : !x.file || M.from === "photo");
         return choose(list[+d.mkPick]?.key === d.mkItem ? list[+d.mkPick] : M.items.find(x => x.key === d.mkItem));
@@ -1379,7 +1379,7 @@
     box.addEventListener("change", async e => {
       if (e.target.id !== "mkTbFile" || !e.target.files?.[0]) return;
       try { await photoOpen(e.target.files[0]); M.tb.msg = ""; M.dirty = true; }
-      catch (er) { M.tb.msg = errP(`Couldn't open the photo: ${stopped(why(er))}`); }
+      catch (er) { M.tb.msg = errP(couldnt("open the photo", er, "Try another.")); }
       draw();
     });
     const at = e => { const cv = $m("#mkTbPhoto"), r = cv.getBoundingClientRect(), P = M.tb.photo, k = P.full.width / r.width;
@@ -1670,7 +1670,7 @@
     try {
       if (D.way === "model" && !D.grid) D.grid = await decorModel(D.mask);
       got = await api("/api/studio/decor/shape", decorBody());
-    } catch (e) { got = {error: `Couldn't make its shape: ${stopped(why(e))}`}; }
+    } catch (e) { got = {error: couldnt("make its shape", e)}; }
     if (!M.open || M.kind !== "decor") return;
     D.busy = D.shaping = false; D.msg = got.error ? errP(got.error) : ""; D.shape = got.error ? null : got;
     if (D.again && !got.error) { D.again = false; D.shape = null; return decorShape(); }   // (8.37: changed while it was made)
@@ -1719,7 +1719,7 @@
     box.addEventListener("change", async e => {
       const D = M.dc;
       if (e.target.id === "mkDcFile" && e.target.files?.[0]) {
-        try { await decorPhoto(e.target.files[0]); M.dirty = true; } catch (er) { D.msg = errP(`Couldn't open the photo: ${stopped(why(er))}`); }
+        try { await decorPhoto(e.target.files[0]); M.dirty = true; } catch (er) { D.msg = errP(couldnt("open the photo", er, "Try another.")); }
         return draw();
       }
       const f = e.target.dataset.dc;
@@ -1790,7 +1790,7 @@
     if (draft) {
       const F = form(), st = draft.state;
       F.name = draft.name || "";
-      try { await apply(F, st); } catch (e) { F.msg = errP(`Couldn't open all of the draft: ${stopped(why(e))}`); }
+      try { await apply(F, st); } catch (e) { F.msg = errP(couldnt("open all of the draft", e)); }
     }
     M.draftId = id; M.draftSig = draftSig(); M.dirty = false;
   }

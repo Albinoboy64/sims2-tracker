@@ -614,7 +614,7 @@ def photo_sim_into_game(h, sc, body):
             except dbpf_write.Refused:
                 pass   # (still recorded, so the made list's Undo can take it out)
         return {"error": msg}
-    if DETAILS_IN_GAME:   # (Phase 4b, 2b: marks and age lines as the Sim's own make-up, in the blush place)
+    if DETAILS_IN_GAME and MAKEUP_IN_GAME:   # (Phase 4b, 2b: marks and age lines as the Sim's own make-up, in the blush place)
         from studio import makeup
         try:
             fam, made_now = _details_into_game(planner, install, made, spec)

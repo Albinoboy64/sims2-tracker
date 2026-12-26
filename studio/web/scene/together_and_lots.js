@@ -651,7 +651,7 @@
       });
     }
     if (!got || got.wait) return `<p class="hint">Reading its colours…</p>`;
-    if (got.error) return `<p class="hint">Couldn't list its colours: ${esc(got.error)}</p>`;
+    if (got.error) return `<p class="hint">${esc(couldnt("list its colours", {message: got.error}))}</p>`;
     return (got.parts || []).map(p => field(`${esc(p.label)} colour`, `<select data-sc-dress="${esc(p.subset)}"${r.locked || S.playing ? " disabled" : ""}>`
       + p.colours.map(([m, t]) => `<option value="${esc(m)}"${m === (r.dress?.[p.subset] || p.now) ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`)).join("");
   }

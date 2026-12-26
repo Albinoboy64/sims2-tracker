@@ -170,7 +170,7 @@ class HairByFields(unittest.TestCase):
         row = lambda name, ages=8, pkg=0: [name, pkg, fam, ages, [["hair", 2]], 0, 895, 1, ""]   # noqa: E731
         gzps = {"a:1": row("afhairbob_brown"), "a:2": row("tfhairbob_brown", 4), "a:3": row("amhaircaesar_bald_brown"), "a:4": row("tmhaircaesar_bald_brown", 4),
                 "a:5": row("amhaircaesar_bald_brown_clone"), "a:6": row("amhairbald_bare_black"), "a:7": row("afhairmohawk_green"), "c:8": row("afhairodd_green", 8, 1), "a:9": row("afhairhatbaker_black"),
-                "a:b": row("afhairup2_ep5_red"), "a:d": row("afhairhatballcapupep3_red"), "a:c": row("afhair70s_long_blond")}
+                "a:b": row("afhairup2_ep5_red"), "a:d": row("afhairhatballcapupep3_red"), "a:c": row("afhair70s_long_blond"), "a:e": row("amhairhataviator_blck_black")}
 
         class Planner:
             install = type("I", (), {"idx": {"pkgs": ["game", "cc"], "cc_from": 1, "gzps": gzps}})()
@@ -178,16 +178,18 @@ class HairByFields(unittest.TestCase):
             def _hair_db(self):
                 return {"parts": [{"key": k, "name": gzps[k][0], "sex": "f", "stem": "bob", "colour": "brown", "clone": False, "ages": gzps[k][3]} for k in ("a:1", "a:2")]}
 
-        with mock.patch.object(studio, "_make_ready", lambda *a: (Planner(), None, type("M", (), {"downloads": None})())):
+        with mock.patch.object(studio, "_make_ready", lambda *a: (Planner(), None, type("M", (), {"downloads": None})())), \
+                mock.patch.object(studio, "_cc_file", lambda _p, pi, _d=None: "mine.package" if pi else ""):
             got = {x["label"]: x["key"] for x in studio.make_items(None, None, {"kind": ["hair"]})["items"]}
             found = studio.make_items(None, None, {"kind": ["hair"], "find": ["Caesar"]})
             by = {f: [x["label"] for x in studio.make_items(None, None, {"kind": ["hair"], "find": [f]})["items"]] for f in ("5", "2", "70s", "up2", "ep", "3", "capup")}
-        self.assertEqual({k: v for k, v in got.items() if "hat" not in k}, {"Bob, brown": "a:1", "Caesar bald, brown": "a:3", "Mohawk, green": "a:7",
+        self.assertEqual({k: v for k, v in got.items() if "hat" not in k}, {"Bob, brown": "a:1", "Caesar bald, brown": "a:3", "Mohawk, green": "a:7", "Mine": "c:8",   # (1089: Downloads' too, by its file)
                                                                                  "Up 2, red": "a:b", "70s long, blond": "a:c"}, got)   # (1011: numbers in a name too)
+        self.assertEqual(got["Aviator hat, black, black hair"], "a:e")   # (1089: "blck")
         self.assertEqual(found["total"], 1)
         # (1039) a file name's pack number is nowhere to be seen, so Find doesn't go by it. The name itself still counts
-        # (1061) nor by other digits only its name in the game's files has. A hat's name is in words
-        self.assertEqual(by, {"5": [], "2": ["Up 2, red"], "70s": ["70s long, blond"], "up2": ["Up 2, red"], "ep": ["Ball cap up hat, red hair"], "3": [],
+        # (1061) nor by other digits only its name in the game's files has. A hat's name is in words, and its pack isn't looked for by its letters (1087)
+        self.assertEqual(by, {"5": [], "2": ["Up 2, red"], "70s": ["70s long, blond"], "up2": ["Up 2, red"], "ep": [], "3": [],
                               "capup": ["Ball cap up hat, red hair"]})
 
 

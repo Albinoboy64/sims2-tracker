@@ -176,7 +176,8 @@ plain black white red blue green yellow orange purple pink brown grey gray tan b
 silver dark light toxic rose and with sporty sweats hiphop hood""".split()), key=len, reverse=True)
 CLOTHES_START = re.compile(r"^([pctyae])([mfu])(body|top|bottom)?")
 PACK_TAG = re.compile(r"_?ep\d+(?=_|$)")   # (the expansion pack a part came with, on the end of a word: 'sportyep8_navy')
-UK_WORDS = {"gray": "grey", "pajama": "pyjama", "pajamas": "pyjamas"}   # (the game's file names spell them the US way)
+UK_WORDS = {"gray": "grey", "pajama": "pyjama", "pajamas": "pyjamas",   # (the game's file names spell them the US way)
+            "blck": "black", "dk": "dark", "lt": "light", "bnw": "black and white"}   # (1089: and shorten some colours)
 HAIR_COLOURS = ("black", "brown", "blond", "red", "grey")
 AGE_WORD = {"p": "toddler ", "c": "child ", "t": "teen ", "e": "elder "}   # (the first letter of a part's name; adults say nothing)
 # (8.35) who a part is for, as a player says it: "toddlers", "teen girls", "elder men"; was "toddler everyone"
@@ -226,6 +227,12 @@ def _split_words(text, words=None):
         i += len(w)
     out = [UK_WORDS.get(x, x) for x in out]
     return " ".join(x for x in out if x.strip("_ ")).replace("_", " ")
+
+
+def _file_label(file):
+    """A Downloads file's name, for a part in it whose own name says little (made in Studio: 's2t_beahair_hairponytaillong_2a5adc_s_0')."""
+    stem = re.sub(r"(?i)^sims 2 tracker ", "", os.path.splitext(os.path.basename(file.replace("\\", "/")))[0])
+    return stem[:1].upper() + stem[1:]
 
 
 def _clothes_label(name):
@@ -629,6 +636,9 @@ def make_items(h, sc, qs):
                         "file": "", "what": "hairstyle, made to the photo " + views, "name": sim.get("sname") or "", "sim": sim["id"]})
         items = [x for x in out if not find or any(find in x[f].lower() for f in ("label", "name", "who"))]
         return {"items": items[:MAKE_LIST_MAX], "total": len(items)}
+    if kind in ("hair", "clothes") and qs.get("from", [""])[0] == "downloads":   # (1071: a file just added is in the list, not only once something is drawn)
+        with planner.__dict__.setdefault("_work", threading.Lock()):
+            planner.install.ready(made.downloads)
     cache, lists = _cache(planner).setdefault("make_items", {}), _cache(planner)
     if lists.get("make_items_from") is not planner.install.idx:   # (Downloads has changed: its hair and clothes listed again)
         lists["make_items_from"] = planner.install.idx
@@ -652,12 +662,25 @@ def make_items(h, sc, qs):
                             "file": file, "what": "hair", "name": p["name"]})
             # (941: and those of the game's that list leaves out by how they're named, Caesar bald among them; a bare head has no hair to colour)
             more, listed = {}, {re.sub(r"^.", "", p["name"]) for _, p, _f in best.values()}
+            listed_cc = {p["name"] for p in planner._hair_db()["parts"] if not p["name"].startswith("casie_")}   # (their other ages)
             for p in photo_hair_db(planner)["parts"]:
                 m = re.match(r"[a-z]([mfu])hair(?!.*_clone$|bald_bare)([a-z\d]+(?:_[a-z\d]+)*?)(?:_ep\d+)?_([a-z]+)$", p["name"])
                 if m and not p["cc"] and p["name"][1:] not in listed and not HAT_HAIR.match(p["name"]):   # (hats have entries of their own, below)
                     rank, k = (bool(p["ages"] & 8), p["ages"]), m.groups()
                     if k not in more or rank > more[k][0]:
                         more[k] = (rank, p)
+            # (1089: Downloads' hair that isn't named as the game's is, a colour made in Studio among it: by its own fields, one entry for each
+            # style and colour in a file, named after the file)
+            shown, other = {x["key"] for x in out}, {}
+            for p in photo_hair_db(planner)["parts"]:
+                if p["cc"] and p["key"] not in shown and p["name"] not in listed_cc:
+                    file = _cc_file(planner, planner.install.idx["gzps"][p["key"]][1], made.downloads)
+                    k, rank = (file, p["sex"], p["colour"], p["fam"]), (bool(p["ages"] & 8), p["ages"])
+                    if k not in other or rank > other[k][0]:
+                        other[k] = (rank, p, file)
+            for _, p, file in other.values():
+                out.append({"key": p["key"], "label": (_file_label(file) or p["name"]) + (", " + p["colour"] if p["colour"] else ""), "who": {"f": "women", "m": "men"}.get(p["sex"], "everyone"),
+                            "file": file, "what": "hair", "name": p["name"]})
             for (sex, stem, colour), (_, p) in more.items():
                 if (sex, stem.replace("_", ""), colour, "") in best:
                     continue
@@ -674,19 +697,21 @@ def make_items(h, sc, qs):
                 words = [x for x in m.group(3).split("_") if x and not re.fullmatch(r"ep\d+", x)] or ["hat"]
                 hair_colour = words.pop() if len(words) > 1 and words[-1] in HAIR_COLOURS else ""
                 style = _split_words(PACK_TAG.sub("", words[0]) or words[0], HAT_WORDS).replace("npc", "uniform")   # (1061: "ballcapupep3")
-                label = ", ".join([style[:1].upper() + style[1:] + ("" if style.endswith("hat") else " hat")] + [_words(x).lower() for x in words[1:]] + ([hair_colour + " hair"] if hair_colour else []))
+                label = ", ".join([style[:1].upper() + style[1:] + ("" if style.endswith("hat") else " hat")] + [UK_WORDS.get(x) or _words(x).lower() for x in words[1:]] + ([hair_colour + " hair"] if hair_colour else []))
                 out.append({"key": k, "label": label,
                             "who": who_for(m.group(1), m.group(2)), "file": _cc_file(planner, v[1], made.downloads),
                             "what": "hair", "name": name, "age": AGE_OF.get(m.group(1), "adult"), "for": for_of(m.group(2))})
         elif kind == "clothes":
             for k, v in planner.install.idx.get("outfits", {}).items():
                 name, ages, gender, part, flags = v[0], v[2] or 0, v[3] or 0, v[5], v[6] or 0
-                if part not in CLOTHES_WORD or flags & 1 or name.startswith("casie_") or face3d.OUTFIT_BAD.search(name):
+                if part not in CLOTHES_WORD or flags & 1 or name.startswith("casie_") and not _is_cc(planner, v[1]) or face3d.OUTFIT_BAD.search(name):   # (Downloads' are often named so)
                     continue
+                name = name[6:] if name.startswith("casie_") else name
                 m = CLOTHES_START.match(name.lower())
                 sex = {1: "f", 2: "m"}.get(gender)
                 who = who_for(m.group(1) if m else "", sex)
-                out.append({"key": k, "label": _clothes_label(name), "who": who, "file": _cc_file(planner, v[1], made.downloads),
+                file = _cc_file(planner, v[1], made.downloads)
+                out.append({"key": k, "label": name.startswith("s2t_") and _file_label(file) or _clothes_label(name), "who": who, "file": file,
                             "what": CLOTHES_WORD[part], "name": name, "age": AGE_OF.get(m.group(1) if m else "", "adult"), "for": for_of(sex)})
         elif kind == "skins":   # (Phase 4b group 3: the game's four tones, to start from; each with its face's colour)
             from studio import recolour, skins
@@ -747,13 +772,16 @@ def make_items(h, sc, qs):
     if qs.get("only", [""])[0] == "shapes":   # (8.47: the game's own that Create-a-Sim lists, to change the shape of)
         src = _hair_source(planner, install) if kind != "accessories" else _accessory_source(planner, install)
         pool = [x for x in pool if not x["file"] and src.catalogue(x["key"])]
+    # (1071) the tab chosen, before the list is cut short: the game's own come first, so Downloads' were never reached
+    if qs.get("from", [""])[0] in ("game", "downloads"):
+        pool = [x for x in pool if bool(x["file"]) == (qs["from"][0] == "downloads")]
     # (8.37, item 47) the Age and Kind filters beside Find, applied before the list is cut short
     age, what = qs.get("age", [""])[0], qs.get("what", [""])[0][:40]
     whats = sorted({x["what"] for x in pool if x.get("what")})
     ages = [a for a in ITEM_AGES if any(x.get("age") == a for x in pool)]
     # (1039: a file name's pack number, as in ep7, shows nowhere, so Find with 7 gave styles with no 7 to be seen)
-    # (1061: nor do the other digits of its name in the game's files, so digits by themselves aren't looked for in it)
-    shown = lambda x: "\n".join([x["label"], x["file"], "" if find.isdigit() else re.sub(r"(?<![a-z])ep\d+(?!\d)", "", x["name"].lower()), x["who"]]).lower()   # noqa: E731
+    # (1061: nor do the other digits of its name in the game's files, so digits by themselves aren't looked for in it. 1087: "ballcapupep3" too)
+    shown = lambda x: "\n".join([x["label"], x["file"], "" if find.isdigit() else re.sub(r"ep\d+", "", x["name"].lower()), x["who"]]).lower()   # noqa: E731
     items = [x for x in pool if (not find or find in shown(x))
              and (not age or x.get("age") == age) and (not what or x.get("what") == what)]
     return {"items": items[:MAKE_LIST_MAX], "total": len(items), "whats": whats if len(whats) > 1 else [], "ages": ages if len(ages) > 1 else []}

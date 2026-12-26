@@ -265,6 +265,53 @@ class Studio(TempCase):
             self.assertEqual(sorted(listed()), ["afbodydress_blue", "afbodydress_red"])
             self.assertIs(planner._studio_lists["make_items"]["furniture"], kept, "what Downloads has no part in isn't read again")
 
+    def test_downloads_have_a_list_of_their_own(self):
+        """1071: the game's own were listed first and the list cut at 400, so From Downloads showed none; and a file just added wasn't read."""
+        outfits = {"g%04d" % n: ("afbodydress_red", 0, 8, 1, 0, 4, 0) for n in range(studio_server.MAKE_LIST_MAX + 5)}
+        outfits.update({"1c050000:00000001": ("s2t_bea_bodydress_2a5adc_0", 1, 8, 1, 0, 4, 0), "1c050000:00000002": ("casie_afbodygown_red", 1, 8, 1, 0, 4, 0)})
+        fam = "1f81d7fd-60f4-4f94-bd34-66d4b6c67ff7"
+        hair = lambda name, ages, pkg, tone=2: (name, pkg, fam, ages, [["hair", 2]], 0, 895, 1, "0000000%d-0000-0000-0000-000000000000" % tone)   # noqa: E731
+        gzps = {"2c17b74a:00000001": hair("afhairbob_brown", 8, 0), "1c050000:00000011": hair("s2t_bea_hairbob_2a5adc_s_0", 8, 1), "1c050000:00000012": hair("s2t_bea_hairbob_2a5adc_s_1", 4, 1)}
+        now, read = {"pkgs": ["game", "cc"], "cc_from": 1, "outfits": {}, "gzps": {}}, []
+
+        class Install:
+            idx = dict(now)
+
+            def ready(self, downloads):
+                read.append((downloads, planner._work.locked()))
+                self.idx = dict(now, outfits=outfits, gzps=gzps)
+        planner = types.SimpleNamespace(install=Install(), _hair_db=lambda: {"parts": [
+            {"key": k, "name": v[0], "sex": "f", "stem": "bob", "colour": "brown", "clone": False, "ages": v[3]} for k, v in planner.install.idx["gzps"].items() if v[0].startswith("af")]})
+        with mock.patch.object(studio_server, "_make_ready", return_value=(planner, None, types.SimpleNamespace(downloads="d"))), \
+                mock.patch.object(studio_server, "_cc_file", lambda _p, pi, _d=None: "Sims 2 Tracker made\\Sims 2 Tracker Bea.package" if pi else ""):
+            def listed(kind, frm):
+                got = studio_server.make_items(None, None, {"kind": [kind], "hood": ["x"], "from": [frm]})
+                return got["total"], [(x["label"], x["key"]) for x in got["items"]]
+            self.assertEqual(listed("clothes", "downloads"), (2, [("Bea", "1c050000:00000001"), ("Gown, red", "1c050000:00000002")]))
+            self.assertEqual(read, [("d", True)], "Downloads read, while nothing else reads the game's files")
+            self.assertEqual(listed("clothes", "game")[0], studio_server.MAKE_LIST_MAX + 5)
+            self.assertEqual(listed("clothes", "")[0], studio_server.MAKE_LIST_MAX + 7)
+            self.assertEqual(listed("hair", "downloads"), (1, [("Bea, brown", "1c050000:00000011")]), "(1089) hair made in Studio, once for all its ages")
+            self.assertEqual(listed("hair", "game")[1], [("Bob, brown", "2c17b74a:00000001")])
+
+    def test_colours_the_games_names_shorten_are_said_whole(self):
+        said = studio_server._clothes_label
+        self.assertEqual((said("efbodysuit_dkblue"), said("ambottomshorts_ltgray")), ("Suit, dark blue", "Shorts, light grey"))
+
+    def test_a_move_that_didnt_match_says_so(self):
+        """1083: the copy of a read-only file is read-only, so clearing it away failed and hid what was wrong."""
+        src, dst = os.path.join(self.tmp, "a.package"), os.path.join(self.tmp, "there", "a.package")
+        with open(src, "wb") as f:
+            f.write(b"x" * 50)
+        os.chmod(src, 0o444)
+        try:
+            with mock.patch.object(modchanges.safefile, "same_volume", return_value=False), mock.patch.object(modchanges, "sha256", side_effect=["1", "2"]), \
+                    self.assertRaisesRegex(OSError, "The copy didn't match the original"):
+                modchanges._move_checked(src, dst)
+            self.assertEqual((os.listdir(os.path.dirname(dst)), os.path.isfile(src)), ([], True))
+        finally:
+            os.chmod(src, 0o666)
+
     def test_a_neighbourhood_that_isnt_text_is_an_unknown_one(self):
         """A request whose neighbourhood was a number or a list answered with a fault of the tracker's own."""
         h = types.SimpleNamespace(store=types.SimpleNamespace(stamp=lambda k: 1))

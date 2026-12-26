@@ -446,15 +446,6 @@ class Face3dTests(unittest.TestCase):
         self.assertEqual(len(face3d.frame_times(1049, 31, loop=False)), 31)
         self.assertEqual(face3d.frame_times(0, 1, loop=False), [0.0])
 
-    def test_object_graph_loop_is_cut(self):
-        # (1.06) names that make a loop (a damaged scene graph) can't recurse for ever
-        nodes = {"a": {"parent": "b", "t": [0, 0, 0], "q": (0, 0, 0, 1)}, "b": {"parent": "a", "t": [0, 0, 1], "q": (0, 0, 0, 1)},
-                 "c": {"parent": "zz", "t": [0, 0, 0], "q": (0, 0, 0, 1)}}
-        sk = face3d.node_skeleton(nodes)
-        self.assertEqual(sum(sk[n]["parent"] is None for n in "ab"), 1)
-        self.assertIsNone(sk["c"]["parent"])
-        face3d._skeleton_world(sk, {n: (v["q"], v["t"]) for n, v in sk.items()})
-
     def test_only_what_moved_is_placed_again(self):
         """(258) A bone's turn moves it and what hangs from it, and gives what placing the whole skeleton again gives."""
         sk = {n: {"parent": p, "t": [0.1, 0.2, 0.3], "q": (0.0, 0.0, 0.0, 1.0), "bone": i}
@@ -474,6 +465,15 @@ class Face3dTests(unittest.TestCase):
         for s in many:
             face3d._tree(s)
         self.assertLessEqual(len(face3d._TREES), 16, "only the last few kept")
+
+    def test_object_graph_loop_is_cut(self):
+        # (1.06) names that make a loop (a damaged scene graph) can't recurse for ever
+        nodes = {"a": {"parent": "b", "t": [0, 0, 0], "q": (0, 0, 0, 1)}, "b": {"parent": "a", "t": [0, 0, 1], "q": (0, 0, 0, 1)},
+                 "c": {"parent": "zz", "t": [0, 0, 0], "q": (0, 0, 0, 1)}}
+        sk = face3d.node_skeleton(nodes)
+        self.assertEqual(sum(sk[n]["parent"] is None for n in "ab"), 1)
+        self.assertIsNone(sk["c"]["parent"])
+        face3d._skeleton_world(sk, {n: (v["q"], v["t"]) for n, v in sk.items()})
         d = self._anim("auskel", [("l_calf", 3, [(0x00, [(0, 0.0), (0, 1.0), (0, 2.0), (0, 3.0)]), (0x00, [(0, 0.0)]), (0x00, [(0, 0.0)])])],
                        ticks=200)   # (the channel's length field says 200: four keys spread over it were 0, 50, 100, 150)
         keys = face3d.read_anim(d)["bones"]["l_calf"]["rot"][0]
