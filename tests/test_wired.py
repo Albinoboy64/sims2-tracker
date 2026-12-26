@@ -1,5 +1,5 @@
 """Each of these fixes is joined up: through the real button or the real reading, not the fix's own helper. (316) Every one of
-them could be disconnected with no test noticing (25 Dec 2026), which is how Share came to refuse everything in 8.50. The three in
+them could be disconnected with no test noticing (25 Dec 2026), which is how Share came to refuse everything in 8.50. The two in
 Pieces, at the end, are the exception (1017): they look at a piece by itself. Temporary folders only."""
 import ast
 import glob
@@ -72,6 +72,20 @@ class Tracker(TempCase):
                 mock.patch.object(server.App, "game_open", lambda s, fresh=False: False), mock.patch.object(server.App, "modinstall", modinstall.Installer.__new__(modinstall.Installer), create=True):
             for action in ("finish", "leave"):
                 self.assertEqual(self.post("/api/gamemods", {"hood": self.home, "action": action})[1].get("did"), action)
+
+    def test_a_folder_removed_looks_at_everything_again(self):
+        """Settings' Remove: everything that remembers the list of games looks again (1017, 1046: by the button, not by calling what does it)."""
+        import discovery
+        root = os.path.join(self.tmp, "A game")
+        self.store.set_setting("game_folders", [root])
+        kept = (discovery._added_roots, health._templates, health._baseline_cache, gamemods._cache)
+        for d in kept:
+            d["x"] = 1
+            self.addCleanup(d.pop, "x", None)
+        with mock.patch.object(server.Handler, "_games_state", lambda s: {}):
+            self.assertEqual(self.post("/api/games", {"action": "remove", "root": root}), (200, {"ok": True}))
+        self.assertEqual([("x" in d) for d in kept], [False] * len(kept))
+        self.assertEqual(self.store.setting("game_folders"), [])
 
 
 class DeletedVersion(VersionBase):
@@ -174,15 +188,6 @@ def load_tests(loader, tests, pattern):
 
 class Pieces(unittest.TestCase):
     """A piece by itself, not through a button."""
-    def test_a_folder_added_or_removed_looks_at_everything_again(self):
-        import discovery
-        kept = (discovery._added_roots, health._templates, health._baseline_cache, gamemods._cache)
-        for d in kept:
-            d["x"] = 1
-            self.addCleanup(d.pop, "x", None)
-        server.forget_game_caches()
-        self.assertEqual([("x" in d) for d in kept], [False] * len(kept))
-
     def test_a_made_items_inside_name_keeps_its_letters(self):
         self.assertEqual(recolour.slug("Nan\u2019s Caf\u00e9"), "nanscafe")
 

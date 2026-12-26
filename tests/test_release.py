@@ -133,6 +133,9 @@ class ReleaseToolingTests(TempCase):
         self.assertNotIn("Find online", after)
         self.assertTrue(after.endswith("## Next section\nkept\n"))
         self.assertEqual(release.take_ready(after, "7.96", "x")[0], [])
+        once = release.take_ready(self.PARKED.replace("Everything waiting here went out in 7.84 to 7.94 (15 Dec 2026).\n", ""), "7.95", "16 Dec 2026")[1]
+        self.assertIn("Everything waiting here went out in 7.95 (16 Dec 2026).", once)   # (1043: it said "7.95 to 7.95")
+        self.assertIn("went out in 7.95 to 7.96 (x).", release.take_ready(once, "7.96", "x")[1])
 
     def test_whats_new_entry_goes_on_top_and_parses(self):
         html = "x\nconst WHATS_NEW = [\n  [\"7.94\", [\"old\"],\n    []],\n];\n"

@@ -32,8 +32,15 @@ class Judging(unittest.TestCase):
         t = {"test": "test_x.T.test_a", "verdict": "error", "old": ["failed", "KeyError", "'x'"], "now": ["passed"], "on": "v1"}
         self.assertEqual(check.line("abc", t), "  abc test_x.T.test_a  (KeyError: 'x')  (on v1)")
         for old, now, want in ((None, ["passed"], "no answer in time"), (["passed"], ["failed", "OSError", "no"], "OSError: no"),
-                               (["skipped", "Exception", "no Edge"], ["passed"], "skipped: Exception: no Edge")):
+                               (["skipped", "Exception", "no Edge"], ["passed"], "skipped: Exception: no Edge"),
+                               (["passed"], None, "no answer in time")):
             self.assertIn(f"({want})", check.line("abc", dict(t, verdict="unsure", old=old, now=now)))
+
+    def test_the_totals_are_all_of_them(self):
+        """1042: a test that stopped on another error was in no total."""
+        some = [{"verdict": check.verdict(old, now)} for old, now in ((["failed", "KeyError", "'x'"], ["passed"]), (["passed"], ["passed"]), (["passed"], None),
+                                                                      (["failed", "AssertionError", ""], ["passed"]), (["failed", "ImportError", ""], ["passed"]))] + [{"verdict": "part"}]
+        self.assertEqual(check.totals(some), "1 catch the change, 1 are of a new part, 1 only miss a name, 1 stop on another error, 1 pass on the old code, 1 can't be judged")
 
 
 class ARepo(helpers.TempCase):

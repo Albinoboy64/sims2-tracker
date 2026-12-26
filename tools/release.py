@@ -128,8 +128,8 @@ def take_ready(parked, ver, when):
         elif not item.rstrip().endswith(":"):   # a plain line; "- Group:" headings are skipped
             lines.append(re.sub(r"\s*\((?:Phase|Part|Step|Group)\b[^()]*\)\s*$", "", item).strip())
     keep = [line for line in body.strip("\n").split("\n") if line.startswith("Lines for ")]
-    first = re.search(r"went out in ([0-9.]+) to", body)
-    gone = f"Everything waiting here went out in {first.group(1) if first else ver} to {ver} ({when})."
+    first = re.search(r"went out in ([0-9]+(?:[.][0-9]+)?)", body)
+    gone = f"Everything waiting here went out in {first.group(1) + ' to ' if first and first.group(1) != ver else ''}{ver} ({when})."
     return lines, parked[:start] + READY + "\n\n" + "\n".join(keep + [gone]) + "\n" + parked[end:]
 
 

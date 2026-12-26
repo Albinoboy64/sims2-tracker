@@ -915,9 +915,12 @@ class WornTests(unittest.TestCase):
             self.assertEqual(self.report(got, world=self.world_of(got)).problems, [])
 
     def test_a_sim_with_none_is_written_as_before(self):
-        """(1016) nothing chosen, or none that can go in: byte for byte what a Sim without glasses and jewellery is."""
+        """(1016) nothing chosen, or none that can go in: byte for byte what a Sim without glasses and jewellery is.
+        (1046) and that's what 8.72 wrote, before there were any: the figure is its own code's answer for this same Sim. A change
+        meant to alter every saved Sim gives a new one; then say so here."""
         from studio import worn
         plain = self.make({}, plain=True)["raw"]
+        self.assertEqual(hashlib.sha256(plain).hexdigest(), "f8f8646118c85d2d19c2e7e0a23acf0a0e717c43f5092eb50eb8272fff685787")
         self.assertEqual(self.make({})["raw"], plain)
 
         def no(*a):

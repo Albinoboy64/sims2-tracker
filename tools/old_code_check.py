@@ -180,9 +180,19 @@ class Copy:
 
 def line(commit, t):
     """One listed test: which, and why it's in the list."""
-    why = t["now"] if t["verdict"] == "unsure" and t["now"] and t["now"][0] != "passed" else t["old"]
+    # (1042: one that passed on the old code and gave no answer on the new was listed as "(passed)")
+    why = t["now"] if t["verdict"] == "unsure" and not (t["now"] and t["now"][0] == "passed") else t["old"]
     said = "" if t["verdict"] == "weak" else "no answer in time" if not why else ": ".join([why[0]] * (why[0] == "skipped") + [why[1], why[2][:70]]) if len(why) > 2 else why[0]
     return f"  {commit} {t['test']}" + (f"  ({said})" if said else "") + (f"  (on {t['on']})" if t.get("on") and t["verdict"] != "weak" else "")
+
+
+VERDICTS = {"catches": "catch the change", "part": "are of a new part", "missing": "only miss a name", "error": "stop on another error",
+            "weak": "pass on the old code", "unsure": "can't be judged"}
+
+
+def totals(tests):
+    """How many of the tests got each verdict; together they're all of them (1042: those that stopped on another error were left out)."""
+    return ", ".join(f"{sum(t['verdict'] == v for t in tests)} {words}" for v, words in VERDICTS.items())
 
 
 def uncommitted():
@@ -232,9 +242,8 @@ def main():
             for t in r["tests"]:
                 if t["new"] and t["verdict"] == word:
                     say(line(r["commit"], t))
-    count = lambda new, v: sum(t["new"] == new and t["verdict"] == v for t in every)
     for new, what in ((True, "new"), (False, "changed")):
-        say(f"\n{what}: {count(new, 'catches')} catch the change, {count(new, 'part')} are of a new part, {count(new, 'missing')} only miss a name, {count(new, 'weak')} pass on the old code, {count(new, 'unsure')} can't be judged")
+        say(f"\n{what}: " + totals([t for t in every if t["new"] == new]))
     if a.out:
         with open(a.out, "w", encoding="utf-8") as f:
             json.dump(done, f, indent=1)
