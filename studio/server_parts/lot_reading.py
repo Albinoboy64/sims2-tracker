@@ -1638,10 +1638,14 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, 
             floors.append([L, z - ground])
         if level is None and len(floors) > 1 and 0 < floors[1][1] < LOT_FOUNDATION:   # (on a foundation: its floor)
             level = 2
+        # (1089: a floor's own height, not so much above the ground drawn: that has few corners, and under 1 Tesla Court it's 1.6 m lower than the
+        # ground really is, so Sims stood there with their heads through the floor)
+        floors = [floors[0]] + [[L, _level_at(lv, L, sx, sy) - sz] for L, _ in floors[1:]]
         if level and level > 1 and any(L == level for L, _ in floors):
-            sz += dict(floors)[level]
+            up = dict(floors)[level]
+            sz, floors = sz + up, [[L, z - up] for L, z in floors]
     level = level if any(L == level for L, _ in floors) else 1
-    floors = [[L, round(z - (sz - _height_at(terrain, sx, sy)), 3)] for L, z in floors]
+    floors = [[L, round(z, 3)] for L, z in floors]
     # (the ground's texture mapping, for the roofs, which have none: u = a x + c, v = b y + d, as the map's pictures)
     ground = [v for t in terrain for v in t if v[1]]
     su, sv = (1 / 64, 0.0), (-1 / 64, 1.0)

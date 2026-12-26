@@ -2555,6 +2555,11 @@ class SceneFiles(TempCase):
         self.assertEqual((on["lot"]["level"], on["lot"]["floors"], on["lot"]["found"]), (2, [[1, -0.75], [2, 0.0], [3, 3.0]], 1))
         self.assertNotIn("found", got["lot"])   # (no foundation: floors named from the ground)
         self.assertEqual(studio.lot_stage(Planner(), hood, 7, "inside", level=1)["lot"]["level"], 1)
+        # (1089) the drawn ground lower than the lot's own under the house, as at 1 Tesla Court: stood on the floor, not so much above that ground
+        with mock.patch.object(studio, "_height_at", lambda _t, _x, _y: 3.0):
+            low, out = (studio.lot_stage(Planner(), hood, 7, "inside", level=k) for k in (None, 1))
+        self.assertEqual((low["lot"]["floors"], out["lot"]["floors"]), ([[1, -2.25], [2, 0.0], [3, 3.0]], [[1, 0.0], [2, 2.25], [3, 5.25]]))
+        self.assertAlmostEqual(min(pts(low["body"]["parts"][1])[2::3]), -0.75, 5)   # (its walls start at the ground, 0.75 m under the floor)
         # its floor tiles (instance 0: four numbers a tile) and their names (cStringMap 14): the first floor only over
         # x 8-11, y 2-5; the scene's spot (10, 7) has none there, so asked for it: the ground, or with near its nearest tile
         tiles = [0] * (20 * 20 * 5 * 4)
