@@ -317,7 +317,7 @@
       let done; const ready = new Promise(r => { done = r; });
       const v2 = S3View(big, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: [w, h], onReady: () => done(), frame: S.view.frame, shadows: () => !S.scene.noshadows,
                         ghost: k => k < have.length ? ghostOfActor(have[k]) : null,   // (this view numbers them in order, not by the scene view's slots)
-                        places: [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)]});
+                        places: [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)], lot: lotView, wide: () => !!lotInfo()});   // (328: a lot's walls as they show)
       if (!v2) throw new Error("this window can't use the PC's graphics");
       heldFollow(v2, k => { const j = have[k] ? its.indexOf(have[k].held) : -1; return j >= 0 ? have.length + j : undefined; });
       try {
