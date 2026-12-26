@@ -13,6 +13,15 @@ Create parts) fill the window.
 
 ## What's new
 
+- **The eleventh check's faults** (26 Dec 2026, for the release after 8.75). Sitting (1031, 1032): `folded` is now the knees' own bend, thigh against shin, over
+  75 degrees, which a lean or a high camera can't change; a held half squat is told from sitting by the picture's figure (`SEAT_SQUAT`) and the back's usual lean;
+  `legsSeen` says nothing from behind; and `cleanTrack`'s `sure` (how sure the model is of the knees) stops anyone being sat on legs it was guessing at. Measured on
+  12 stretches of the Hiplet, Lindy hop, chair, jump and You Da One clips, as they are, leaned 18 to 30 degrees and tipped 20 and 35: dancers in view 0%, a chair from the
+  front 43% of the clip (31% before; it caught 4 sits, not 3), from the side 78% (56%), and an interview's sitters as before. Still sat: a squat leaning forward the whole
+  clip, which reads as sitting seen from above does. The report's `dimLegs` is the share of frames with legs guessed at,
+  and a leg whose foot is past the picture's edge and whose knee scores under 0.5 counts as out of view (`cutOff` in `anchored`): the Lindy hop clip's Person 2 no longer lies
+  back at 3 s, though in that crowd she still crouches for a moment at 2 s, where the reader mixes people up. `s3view.js`'s `freeParts` switches the vertex
+  slots off with the buffers (1044): one left on made the card refuse the next drawings. The plan's steep tiles come with corners (`steep_corners`), for walls with no floor (1034).
 - **The tenth check's faults** (26 Dec 2026, for the release after 8.74). Glasses and jewellery: Put it back reads what a saved Sim wears again from the game's
   files (`worn.notes_for`, 1001; it knew only what had gone in since the tracker started), each menu is fitted and left off by itself (1004, 1021), three
   designer sunglasses the game files as everyday only are marked `day` in `accessories.json` (1003), and the window says what won't go in at the age chosen

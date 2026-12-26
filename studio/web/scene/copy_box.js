@@ -714,7 +714,7 @@
           const followed = `The dancer${many ? "s were" : " was"} followed ${seen >= 0.97 ? "all the way through" : seen >= 0.85 ? "nearly all the way through" : `for ${Math.round(seen * 100)}% of it, and the rest is filled in`}.`;
           const dim = !isPhoto && picks.some(([k]) => { const f = looked.get(tracks[k]).track.f; return hardToSee({...tracks[k], seen: f.filter(Boolean).length / f.length, clear: clearly({f})}); });   // (902)
           $b("#scCpSay").innerHTML = hintMore(esc([followed, ...(dim ? [`${many ? "Someone" : "The dancer"} was hard to make out most of the time, so this copy may be wrong.`] : []), ...fixWords(names(), b, x, picks.every(([, j]) => fixFor(j).smooth === "strong"), picks.map(([, j]) => fixFor(j)))].join(" ")),
-            picks.map((_, q) => (many ? `<b>${esc(names()[q])}:</b> ` : "") + esc(`${reports[q] ? `${reportHead(reports[q])} ${reportLine(reports[q], S.scene.free)} ` : ""}${fixFigures(b[q], x[q])}`)).join("</p><p>"));
+            picks.map((_, q) => (many ? `<b>${esc(names()[q])}:</b> ` : "") + esc(`${reports[q] ? `${reportHead(reports[q])} ${reportLine(reports[q], S.scene.free, false)} ` : ""}${fixFigures(b[q], x[q])}`)).join("</p><p>"));
           return true;
         } catch (e) {
           console.warn("copy box:", e);

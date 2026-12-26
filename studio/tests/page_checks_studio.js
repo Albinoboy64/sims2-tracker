@@ -383,6 +383,7 @@
         eq(lit(), 0, "a head on its own was drawn"); eq(said.join(), "50", "half of them is here"); ok(!drawn && !ready, "it said it was done too soon");
         give.body(); await until(() => drawn && ready, "done once both are here");
         ok(lit() > 50, "the whole Sim is drawn");
+        view.dropStage(0); eq([lit(), view.gl.getError()], [0, view.gl.NO_ERROR], "(1044) the Sim taken away: the next drawing still goes through");
       } finally { f3dTex = real; view?.close?.(); cv.remove(); }
     });
 
@@ -773,15 +774,21 @@
       // (963, 973) a clip's track all the way to a movement: knees bent and forward, the ankles short in the picture (sat) or long (dancing)
       const bentLegs = (down, fwd) => { const bent = J.map(v => v.slice());   // (0.12 and 0.32: on a chair; 0.26 and 0.22: dancing, knees bent, as the Hiplet clip reads)
       for (const [k, a, he, to] of [[25, 27, 29, 31], [26, 28, 30, 32]]) { bent[k][1] = down; bent[k][2] = -fwd; bent[a][1] = 0.6; bent[a][2] = -0.3; bent[he][1] = 0.64; bent[he][2] = -0.26; bent[to][1] = 0.66; bent[to][2] = -0.42; } return bent; };
-      const danced = (knee, seat = true, dancer = knee > 0.11) => {   // (knee: how far the knees are below the hips in the picture; the ankles are 0.3 below them)
+      const fromAbove = P => P.map(([x, y, z]) => [x, y * Math.cos(0.5) - z * Math.sin(0.5), z * Math.cos(0.5) + y * Math.sin(0.5)]);   // (a camera looking down nearly 30 degrees)
+      const danced = (knee, seat = true, dancer = knee > 0.11, sure = 1) => {   // (knee: how far the knees are below the hips in the picture; the ankles are 0.3 below them)
         const img = J.map(([x, y], i) => [0.5 + x * 0.3, i === 27 || i === 28 ? 0.8 : i > 24 ? 0.5 + knee : i > 22 ? 0.5 : 0.5 + y * 0.4]), was = StudioScene.kit.CAPTURE.seat;
-        const tr = {metric: true, aspect: 1.5, cuts: new Set(), f: Array.from({length: 40}, () => ({img, w: (dancer ? bentLegs(0.26, 0.22) : bentLegs(0.12, 0.32)).map(([x, y, z]) => [x, y, z, 1])}))};
+        const tr = {metric: true, aspect: 1.5, cuts: new Set(), f: Array.from({length: 40}, () => ({img, w: (dancer ? bentLegs(0.26, 0.22) : knee > 0.11 ? fromAbove(bentLegs(0.05, 0.33)) : bentLegs(0.12, 0.32)).map(([x, y, z], i) => [x, y, z, i === 25 || i === 26 ? sure : 1])}))};
         StudioScene.kit.CAPTURE.seat = seat;
         try { return JSON.stringify(StudioScene.motionFrom({sk, start0: sk}, StudioScene.cleanTrack(tr), true, false)); } finally { StudioScene.kit.CAPTURE.seat = was; }
       };
       // (1015: the real clips' figures. The dancer's legs measure 0.69 to 0.79 in the picture, the sitter's 0.38 to 0.55)
       ok(danced(0.123) === danced(0.123, false) && danced(0.132) === danced(0.132, false), "a dancer with bent knees isn't sat down");
       ok(danced(0.08) !== danced(0.08, false), "someone really sitting is");
+      // (1032) all the way through too: legs the model isn't sure of, and the words for it. (1036) said without the figures the box gives below
+      ok(danced(0.08, true, false, 0.2) === danced(0.08, false, false, 0.2), "nor is someone whose legs can't be seen");
+      const rl = StudioScene.kit.reportLine, rep = {err3: 0.05, err2: 0.04, limits: 0, hits: 0, slide: 0.02, planted: 9, jitter: 0.05, frames: 40, dimLegs: JSON.parse(danced(0.08, true, false, 0.2)).report.dimLegs};
+      ok(rep.dimLegs === 1 && /Their legs were hard to see in 100% of it, so the Sim's may not match\./.test(rl(rep, false, false)), rl(rep, false, false));
+      eq([/slid|shook/.test(rl(rep, false, false)), /Planted feet slid \d+ cm a second, and joints shook 5\.0 cm\./.test(rl(rep, false)), JSON.parse(danced(0.08)).report.dimLegs], [false, true, 0], "one figure for the sliding");
       ok(danced(0.106) !== danced(0.106, false) && danced(0.14, true, false) !== danced(0.14, false, false), "(973) and so is someone sitting, from the front, and from well above");
       const mb = StudioScene.motionFrom({sk, start0: sk}, back, true, false);
       ok(Math.abs(mb.turn[10] - mb.turn[9] - 283) < 5, "from nearly facing away to nearly facing away the other side: the short way round (" + (mb.turn[10] - mb.turn[9]) + ")");
@@ -1160,7 +1167,7 @@
         ok(Math.abs(bent[12][25][2] - 0.24) < 1e-9 && inChair[12][25][2] > 0.44 && legPic(0.14, 0.6) === null, `a dancer with bent knees isn't sat down (${bent[12][25][2].toFixed(3)}, seated ${inChair[12][25][2].toFixed(3)})`);
         // (973) someone sitting, filmed from 30 degrees above: their thighs look long in the picture, but they're folded; the dancer isn't
         const tip = (P, a) => P.map(p => p && p.map(([x, y, z]) => [x, y * Math.cos(a) + z * Math.sin(a), z * Math.cos(a) - y * Math.sin(a)]));
-        const above = tip(Array.from({length: 24}, () => pose(0.32, 0.1)), Math.PI / 6), long = above.map(() => 0.85);
+        const above = tip(Array.from({length: 24}, () => pose(0.33, 0.04)), Math.PI / 6), long = above.map(() => 0.85);
         const wAbove = M3.seatFix(above, 18, long), wBent = M3.seatFix(Array.from({length: 24}, () => pose(0.24, 0.24)), 18, long);
         ok(wAbove[12] > 0.9 && wBent[12] === 0, `sitting, from above ${wAbove[12]}, dancing ${wBent[12]}`);
         // (1002) the dancer leaning forward 18 and 25 degrees for part of the clip, 18 for all of it, and a half squat held upright; someone
@@ -1169,7 +1176,25 @@
         const part = f => f >= 18 && f < 42, back = p => { for (const i of [27, 28, 29, 30, 31, 32]) p[i] = [p[i][0], p[i][1] - 0.16, p[i][2] + 0.02]; return p; };   // (her shins slope back 20 degrees)
         const of = (y, z, a, on) => { const P = bowed(Array.from({length: 60}, () => y < 0.3 ? back(pose(y, z)) : pose(y, z)), a * Math.PI / 180, on); return M3.seatFix(P, 18, P.map(() => 0.74)); };
         eq([[0.22, 0.26, 18, part], [0.22, 0.26, 25, part], [0.22, 0.26, 18, () => true], [0.29, 0.21, 0, part]].map(a => Math.max(...of(...a))), [0, 0, 0, 0], "a leaning dancer and a half squat aren't sat down");
-        ok(of(0.32, 0.1, 20, part)[30] > 0.9, "someone seated, leaning forward");
+        const legs18 = f => { const P = f(); return M3.seatFix(P, 18, P.map(() => 0.74)); };
+        ok(M3.seatFix(bowed(Array.from({length: 60}, () => pose(0.33, 0.04)), Math.PI / 9, part), 18, sat.concat(sat, sat).slice(0, 60).map(() => 0.5))[30] > 0.9, "someone seated, leaning forward");
+        // (1031) a lean from start to end, 25 and 30 degrees, her thighs 45 and 40 forward and shins sloping back 20; someone seated leaning forward
+        // 20 degrees, from 35 above; from behind, and with the feet out of the picture, the shape decides
+        const dancer = (deg, a) => { const y = 0.34 * Math.sin(deg * Math.PI / 180); const P = Array.from({length: 60}, () => { const p = pose(y, 0.34 * Math.cos(deg * Math.PI / 180)); for (const i of [27, 28, 29, 30, 31, 32]) p[i] = [p[i][0], p[i][1] - 0.1, p[i][2]]; return p; }); return bowed(P, a * Math.PI / 180, () => true); };
+        eq([[45, 25], [40, 30]].map(a => Math.max(...legs18(() => dancer(...a)))), [0, 0], "a dancer leaning forward the whole clip long isn't sat down");
+        ok(legs18(() => tip(bowed(Array.from({length: 60}, () => pose(0.33, 0.04)), Math.PI / 9, () => true), 35 * Math.PI / 180))[30] > 0.9, "someone seated, leaning forward, from above");
+        const high = tip(Array.from({length: 24}, () => back(pose(0.33, 0.04))), 40 * Math.PI / 180);   // (feet tucked back: from here they read as behind the hips)
+        ok(M3.seatFix(high, 18, high.map(() => 0.85))[12] > 0.9, "someone sitting with their feet tucked back, from high above");
+        const none = P => P.map(() => null), chair = Array.from({length: 24}, () => pose(0.33, 0.04));
+        eq([Math.max(...M3.seatFix(dancer(45, 0), 18, none(dancer(45, 0)))), M3.seatFix(chair.map(p => p.map(v => v.slice())), 18, none(chair))[12] > 0.9], [0, true], "the picture can't say: a dancer and a sitter");
+        const fromBehind = x => { const i = Array.from({length: 33}, () => [0.5, 0.3]); i[11] = [0.5 + x, 0.3]; i[12] = [0.5 - x, 0.3]; i[23] = i[24] = [0.5, 0.5]; i[25] = i[26] = [0.5, 0.6]; i[27] = i[28] = [0.5, 0.8]; return kt.legsSeen(i); };
+        eq([fromBehind(0.06), fromBehind(-0.06), fromBehind(-0.01)].map(v => v && +v.toFixed(2)), [0.5, null, 0.5], "from the front, from behind, and side on");
+        // (1032) cut off at the thighs, the knees guessed at: out of view; the foot in the picture, or a knee it's sure of: a leg
+        const cutLeg = (ankle, v) => { const p = {img: Array.from({length: 33}, (_, i) => [0.5 + (i % 2 ? 0.05 : -0.05), i < 23 ? 0.4 : i < 25 ? 0.7 : i < 27 ? (0.7 + ankle) / 2 : ankle]), w: pose(0.02, 0.4).map((q2, i) => [q2[0], i < 23 ? -0.5 : 0, 0, i > 24 ? v : 1])};
+          const ct = StudioScene.cleanTrack({aspect: 1.5, cuts: new Set(), f: Array.from({length: 20}, () => p)}); return [ct.sure[10], ct[10][27][3], ct[10][23][3]].map(x => +x.toFixed(2)); };
+        eq([cutLeg(1.1, 0.2), cutLeg(0.95, 0.2), cutLeg(1.1, 0.8)], [[-1, -1, 1], [0.2, 0.2, 1], [0.8, 0.8, 1]], "legs past the picture's edge that the model can't see");
+        // (1032) knees the model is only guessing at sit no one down
+        eq([0.9, 0.2].map(v => { const P = chair.map(p => p.map(q2 => q2.slice())); return M3.seatFix(P, 18, P.map(() => 0.4), P.map(() => v))[12] > 0.9; }), [true, false], "legs seen, and legs guessed at");
         // (964) with hands and face read too, the points keep all the clip's notes
         const noted = Object.assign(Array.from({length: 3}, () => pose(0.28, 0.19)), {cuts: new Set([1]), root: [[0, 0]], legs: [1.5, 1.5, 1.5], beats: [2]}), up = [0, -0.1, 0], look = noted.map(() => ({lPalm: [up, up], rPalm: [up, up], head: [0, 0, -1, 1, 0, 0]}));
         for (const step of ["palmFromHand", "headFromFace"]) { const got = kt[step](noted, look); ok(got !== noted && got.length === 3 && ["cuts", "root", "legs", "beats"].every(k => got[k] === noted[k]), step + " keeps the clip's notes"); }

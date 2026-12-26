@@ -4,7 +4,7 @@
 const WHATS_NEW = [
   ["8.75", ["Put it back works for a photo Sim with glasses or jewellery after the tracker has been restarted.",
             "Photo Sims: if one of their glasses, earrings and nose piece can't go into the game, the others still do. The window says beforehand which aren't made for the age chosen, and afterwards which were left off.",
-            "Copying a video: a dancer who leans forward with bent knees is no longer sat down, and someone sitting is recognised more often.",
+            "Copying a video: a dancer with bent knees who leans forward for part of the clip is no longer sat down, and someone sitting is recognised more often.",
             "Lot maker: the plan shows in red the part of a building that's on ground too steep, and the warning goes once it's put right.",
             "Make for the game: a name with a comma in it, such as EZ Evac, Inc., is kept whole. Hair colours finds hairstyles with a number in their name."],
     []],
@@ -17,7 +17,7 @@ const WHATS_NEW = [
             "Photos missing from the notes kept after joining two folders come back.",
             "Copying a dance: feet no longer dip under the floor as they land, and the capture helper leaves out the hands when Their hands is unticked."],
     []],
-  ["8.73", ["Photo Sims: their glasses, earrings and nose jewellery now go into the game with them, their jewellery with everyday clothes only.",
+  ["8.73", ["Photo Sims: their glasses, earrings and nose jewellery now go into the game with them. Jewellery, and a few of the sunglasses, show with everyday clothes only.",
             "To add them to a Sim already there, put them in again and use Undo on the earlier copy, which stays in the Sim Bin until then."],
     []],
   ["8.72", ["Choosing clothes for a Sim: tops, bottoms and full outfits have a picture beside each name, your custom content too.",

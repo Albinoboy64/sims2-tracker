@@ -801,7 +801,9 @@ void main() {
     const drawnNow = actor => parts.some(pt => pt.actor === actor && shown(pt));   // (has it a shape to be clicked by?)
     // (step 4) one Sim or piece added, taken away or swapped without making the rest again: its own parts, textures
     // and blend shapes only; the framing stays as it was (the camera is the player's)
-    const freeParts = list => { for (const pt of list) pt.gone = true; if (gl.isContextLost()) return; for (const pt of list) { for (const b of [pt.p, pt.t, pt.n, pt.i, pt.bi, pt.bw]) if (b) gl.deleteBuffer(b); for (const t of [pt.tex, pt.eyeTex, pt.topTex, pt.terrTex?.detail, ...(pt.terrTex?.paints || []).flat()]) if (t) gl.deleteTexture(t); } };
+    const freeParts = list => { for (const pt of list) pt.gone = true; if (gl.isContextLost()) return; for (const pt of list) { for (const b of [pt.p, pt.t, pt.n, pt.i, pt.bi, pt.bw]) if (b) gl.deleteBuffer(b); for (const t of [pt.tex, pt.eyeTex, pt.topTex, pt.terrTex?.detail, ...(pt.terrTex?.paints || []).flat()]) if (t) gl.deleteTexture(t); }
+      // (1044: a slot left on with its buffer gone made the card refuse every drawing after it till the next one that filled it, the backdrop first)
+      for (let i = 0, n = gl.getParameter(gl.MAX_VERTEX_ATTRIBS); i < n; i++) gl.disableVertexAttribArray(i); };
     const addStage = (stg, place, k = count, hold = true) => {   // (hold: a new Sim waits until they're whole; one changing clothes stays in view)
       const got = partsOf(stg, k);
       parts.push(...got); order();

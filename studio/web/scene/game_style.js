@@ -489,7 +489,7 @@
     // (0.28) limbs pointing at the camera given their full length back first
     for (const p of (CAPTURE.depth && !quick ? M.fixDepth(pts) : pts)) frames.push(M.bodyFrame(p, frames.length ? frames[frames.length - 1].heading : null));
     // (0.87) a seated person's thighs, read sloping down from the front, raised to level so the Sim sits (M.seatFix)
-    if (CAPTURE.seat && !quick && CAPTURE.body) M.seatFix(frames.map(f => f.pts), 18, pts.legs);
+    if (CAPTURE.seat && !quick && CAPTURE.body) M.seatFix(frames.map(f => f.pts), 18, pts.legs, pts.sure);
     // (0.30) the way they face at the start: from the first frame they're clearly seen (hips their usual width apart),
     // not a blur at the start of a shot, whose guessed facing turned the whole copy sideways
     const hipW = frames.map(fr => Math.hypot(fr.pts[23][0] - fr.pts[24][0], fr.pts[23][1] - fr.pts[24][1])), hipMed = hipW.slice().sort((x, y) => x - y)[hipW.length >> 1] || 0;
@@ -717,6 +717,7 @@
     if (detail) report.hands = detail.handsSeen ?? null, report.face = detail.faceSeen ?? null;
     if (matched) report.matched = matched;
     report.unseenArms = Math.max(unseen.l_upperarm || 0, unseen.r_upperarm || 0); report.unseenLegs = Math.max(unseen.l_thigh || 0, unseen.r_thigh || 0);
+    report.dimLegs = (pts.sure || []).filter(v => v < 0.5 && v > OUT_OF_VIEW / 2).length / Math.max(1, pts.length);   // (1032: in the picture, but guessed at)
     const cutList = [...(pts.cuts || [])].filter(c => c > 0 && c < turn.length).sort((x, y) => x - y).slice(0, 400);   // (0.55: where the shots change, so nothing is blended across them)
     const res = {fps: MOTION_FPS, bones, q, lift, turn, ...(style === "game" ? {style: "game"} : {}), ...(travels ? {x: tx, y: ty} : {}), ...(cutList.length ? {cuts: cutList} : {}), ...(hasFace ? {face: {names: faceNames.slice(), v: face}} : {}), report};
     if (pairing) Object.defineProperty(res, "pairing", {value: pairing});   // (not kept: left out when the motion is copied or saved)
@@ -1181,16 +1182,18 @@
   // (0.26) each Sim's last copy's accuracy (kept while the page is open, not saved with the scene)
   const MOTION_REPORTS = new Map();
   const reportHead = r => !r || r.err3 === null ? "" : `On average each joint is ${(r.err3 * 100).toFixed(1)} cm from the video's.`;
-  const reportLine = (r, free) => !r || r.err3 === null ? "" : `Across the picture it's ${(r.err2 * 100).toFixed(1)} cm. `
+  // (1036) alone: not beside fixFigures, which gives the shaking and the sliding too, worked out its own way
+  const reportLine = (r, free, alone = true) => !r || r.err3 === null ? "" : `Across the picture it's ${(r.err2 * 100).toFixed(1)} cm. `
     + (free ? "" : `${r.limits ? r.limits.toFixed(1) + " joints a frame were held at their limits" : "No joint went past its limit"}. `)
-    + `${r.hits ? Math.round(r.hits * 100) + "% of frames had a limb through the body" : "No limbs passed through the body"}. `
-    + (r.planted === 0 ? `No foot stayed planted, and` : `Planted feet slid ${(r.slide * 100 * MOTION_FPS).toFixed(0)} cm a second, and`) + ` joints shook ${(r.jitter * 100).toFixed(1)} cm.`   // (996)
+    + `${r.hits ? Math.round(r.hits * 100) + "% of frames had a limb through the body" : "No limbs passed through the body"}.`
+    + (alone ? (r.planted === 0 ? ` No foot stayed planted, and` : ` Planted feet slid ${(r.slide * 100 * MOTION_FPS).toFixed(0)} cm a second, and`) + ` joints shook ${(r.jitter * 100).toFixed(1)} cm.` : "")   // (996)
     // (0.28) how much of the clip the closer pass could see: the rest is filled in from the frames either side
     + (r.hands ? ` Their left hand was clear in ${Math.round(r.hands[0] * 100)}% of frames and their right in ${Math.round(r.hands[1] * 100)}%.` : "")
     + (r.face !== null && r.face !== undefined ? ` Their face was clear in ${Math.round(r.face * 100)}%.` : "")
     + (r.hands || (r.face !== null && r.face !== undefined) ? " Frames in between are filled from the ones either side." : "")
     // (0.29) limbs out of the picture: held steady rather than guessed
     + (r.unseenLegs >= 0.05 ? ` Their legs were out of view in ${Math.round(r.unseenLegs * 100)}% of it, so the Sim's legs stay as last seen, easing to standing.` : "")
+    + (r.dimLegs >= 0.1 ? ` Their legs were hard to see in ${Math.round(r.dimLegs * 100)}% of it, so the Sim's may not match.` : "")
     + (r.unseenArms >= 0.05 ? ` An arm was out of view in ${Math.round(r.unseenArms * 100)}% of it and is held as last seen.` : "");
   // a Sim as their copied movement has them at this moment of the timeline (before it starts: as posed; after it
   // ends: its last frame). sk is a copy, changed in place.

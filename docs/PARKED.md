@@ -4,12 +4,16 @@ Ideas that aren't being built now, and why. Known problems a player might meet a
 **Known issues** section instead. When something here is built, take it off this list in the same commit; when an
 idea is turned down, move it to "Not doing" with the reason, so it isn't suggested again.
 
-Last checked: 23 December 2026, after 8.50.
-
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.75 to 8.75 (26 Dec 2026).
+The mends of the eleventh check's faults (26 Dec 2026):
+
+- "Copying a video: a dancer with bent knees isn't sat down when they lean forward all the way through, turn their back or have their legs out of sight. Someone sitting is found more often, from above too."
+- "Copying a video: when a dancer's legs were hard to see, the last step says so under More about this. Someone filmed from the thighs up stands instead of squatting or lying back."
+- "Lot maker: walls with no floor on ground too steep are shown in red too, and the warning stays until it's put right."
+- "Undo and Put it back say one thing at a time, and Put it back says when it needs a few seconds."
+- "Make for the game: Find no longer lists hairstyles by a number you can't see in their name, and names such as 70s long are written properly."
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 

@@ -891,16 +891,21 @@
       // scored 0.69, was taken as seen for the frames round it, and turned the thigh up for the whole shot.
       const inPicture = i => p.img[i][0] >= vx0 && p.img[i][0] <= vx1 && p.img[i][1] >= vy0 && p.img[i][1] <= vy1;
       const unsure = (v, i) => tr.view && i >= 25 && (v[3] < 0.7 || (v[3] < 0.9 && !inPicture(i)));
-      return {...p, w: p.w.map((v, i) => [(p.img[i][0] - hx) * aspect * sc, (p.img[i][1] - hy) * sc, v[2], inside(i) && !unsure(v, i) ? v[3] : OUT_OF_VIEW])};
+      // (1032) any other video: a leg whose foot is past the picture's edge and whose knee the model is only guessing at (cut off at the thighs,
+      // it scored 0.05 to 0.4, and the guess squatted and lay back). With the foot in the picture a low score means crossed or covered: still a leg
+      const cutOff = i => i >= 25 && !inPicture(i % 2 ? 27 : 28) && p.w[i % 2 ? 25 : 26][3] < 0.5;
+      return {...p, w: p.w.map((v, i) => [(p.img[i][0] - hx) * aspect * sc, (p.img[i][1] - hy) * sc, v[2], inside(i) && !unsure(v, i) && !cutOff(i) ? v[3] : OUT_OF_VIEW])};
     })};
     return res;
   }
   // (963, 973) how far the knees are below the hips in the picture, against how far the ankles are below the knees: about 1 for someone
   // standing or dancing, 0 to 0.55 for someone seated, whichever way they face (seen from the front the thighs point at the camera, from the
-  // side they lie across the picture). null where the ankles aren't in the picture
+  // side they lie across the picture). null where the ankles aren't in the picture, and (1031) from behind, where a camera looking down makes a
+  // dancer's bent knees look as short as a sitter's
   function legsSeen(img) {
     if (!img || img.length < 29 || [23, 24, 27, 28].some(i => !(img[i][0] > 0 && img[i][0] < 1 && img[i][1] > 0 && img[i][1] < 1))) return null;
-    const at = i => (img[i][1] + img[i + 1][1]) / 2;
+    const at = i => (img[i][1] + img[i + 1][1]) / 2, wide = img[11][0] - img[12][0];
+    if (wide < 0 && -wide > 0.3 * Math.abs(at(23) - at(11))) return null;
     return (at(25) - at(23)) / Math.max(0.001, at(27) - at(25));
   }
   function cleanTrack(tr) {
@@ -944,6 +949,7 @@
         out[f][i] = [0, 1, 2].map(c => A[c] + (B[c] - A[c]) * Math.max(0, Math.min(1, w))).concat([Math.min(A[3], B[3])]);   // (0.29: as sure as the frames it's filled between)
       }
     }
+    const sure = out.map(p => Math.max(p[25][3], p[26][3]));   // (1032, for M.seatFix: the surer knee; where they aren't there, as when they were nearest)
     // (0.58) lost for good in a shot (no frame of theirs after, or before): after half a second their arms and legs count
     // as out of view, so the Sim eases back to a relaxed stance (motionFrom's limbs-out-of-view easing) instead of
     // holding the last pose the model guessed, which was often a collapsed one (the Lindy hop clip lay back for 8 s)
@@ -963,6 +969,7 @@
     const res = out.map(pts => pts.map(v => v.slice(0, 3).concat([v[3]])));
     res.cuts = cuts;   // (for motionFrom: the turn and travel carry on across a cut rather than jumping with the camera)
     res.legs = tr.aspect ? tr.f.map(p => legsSeen(p?.img)) : null;   // (963, for M.seatFix)
+    res.sure = sure;
     if (tr.fresh) res.fresh = true;   // (0.86, a music video's: limbs out of view start each shot from standing)
     // (0.31) the path across the floor from the picture, when the camera stood still: smoothed over about a second
     // (within each shot), gaps filled, and each new shot carrying on from where the last one ended
