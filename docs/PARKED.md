@@ -7,18 +7,7 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything up to 8.77 went out (26 Dec 2026). Waiting for the next release (the thirteenth check's):
-
-- "Copying a video: dancers who move about while bent low are no longer sat down, and someone who sits for a while on a stool or a deep seat is sat."
-- "Copying a video: ticking Their hands or Their face, or choosing the same video again, keeps everyone's numbers in a crowd."
-- "Copying a video: with one leg out of the picture, the other is still copied."
-- "Reading a photo or a dancer's hands and face carries on if the part of the window doing it stops."
-- "Make for the game: Downloads lists your own hair and clothes, with hair you've made in Studio."
-- "Make for the game: Age in the hair list finds every style made for that age, not only hats."
-- "Copying a video: with the capture helper and no one in the video, the message says so plainly."
-- "Scene: Sims among a lot's buildings stand on its floor, not under it, on a lot with uneven ground."
-- "A photo Sim takes the name of the photo you choose, unless you've typed one."
-- "A double-click on a link that saves a file saves it once."
+Everything waiting here went out in 8.78 (26 Dec 2026).
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 

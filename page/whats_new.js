@@ -2,6 +2,17 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.78", ["Copying a video: dancers who move about while bent low are no longer sat down, and someone who sits for a while on a stool or a deep seat is sat.",
+            "Copying a video: ticking Their hands or Their face, or choosing the same video again, keeps everyone's numbers in a crowd.",
+            "Copying a video: with one leg out of the picture, the other is still copied.",
+            "Reading a photo or a dancer's hands and face carries on if the part of the window doing it stops.",
+            "Make for the game: Downloads lists your own hair and clothes, with hair you've made in Studio.",
+            "Make for the game: Age in the hair list finds every style made for that age, not only hats.",
+            "Copying a video: with the capture helper and no one in the video, the message says so plainly.",
+            "Scene: Sims among a lot's buildings stand on its floor, not under it, on a lot with uneven ground.",
+            "A photo Sim takes the name of the photo you choose, unless you've typed one.",
+            "A double-click on a link that saves a file saves it once."],
+    []],
   ["8.77", ["Studio: reading a photo, or a dancer's hands and face, no longer holds the window up.",
             "The first time you open a Sim in Scene, checking which animations fit them takes under half as long.",
             "Copying a video: a head turned fast keeps its speed when the copy is smoothed.",
