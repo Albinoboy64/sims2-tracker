@@ -4248,7 +4248,7 @@ class StudioRoutes(TempCase):
             self.assertIn("is open", self.req("POST", "/api/studio/make", {"hood": "x", "key": "2c17b74a:00000001", "kind": "hair", "small": False, "recipe": "#2a5adc", "name": "Bea hair"})[1]["error"])
             running[0] = False
             code, got = self.req("POST", "/api/studio/make", {"hood": "x", "key": "2c17b74a:00000001", "kind": "hair", "small": False, "recipe": "#2a5adc", "name": "Bea's <hair>"})
-            self.assertEqual((code, got.get("file"), got.get("tone"), got.get("parts")), (200, "Sims 2 Tracker Beas hair hair.package", "black", 2), got)
+            self.assertEqual((code, got.get("file"), got.get("tone"), got.get("parts")), (200, "Sims 2 Tracker Beas hair hair.package", "black", 3), got)   # (3 parts: 935, the game's grey with them)
             folder = os.path.join(game, "Downloads", dbpf_write.FOLDER)
             self.assertEqual(os.listdir(folder), ["Sims 2 Tracker Beas hair hair.package"])
             got = self.req("POST", "/api/studio/make", {"hood": "x", "key": "2c17b74a:00000001", "kind": "hair", "small": False, "recipe": "#2a5adc", "name": "Bea's <hair>"})[1]
