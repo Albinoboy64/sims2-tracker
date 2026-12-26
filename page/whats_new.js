@@ -2,6 +2,12 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.76", ["Copying a video: a dancer with bent knees isn't sat down when they lean forward all the way through, turn their back or have their legs out of sight. Someone sitting is found more often, from above too.",
+            "Copying a video: when a dancer's legs were hard to see, the last step says so under More about this. Someone filmed from the thighs up stands instead of squatting or lying back.",
+            "Lot maker: walls with no floor on ground too steep are shown in red too, and the warning stays until it's put right.",
+            "Undo and Put it back say one thing at a time, and Put it back says when it needs a few seconds.",
+            "Make for the game: Find no longer lists hairstyles by a number you can't see in their name, and names such as 70s long are written properly."],
+    []],
   ["8.75", ["Put it back works for a photo Sim with glasses or jewellery after the tracker has been restarted.",
             "Photo Sims: if one of their glasses, earrings and nose piece can't go into the game, the others still do. The window says beforehand which aren't made for the age chosen, and afterwards which were left off.",
             "Copying a video: a dancer with bent knees who leans forward for part of the clip is no longer sat down, and someone sitting is recognised more often.",
