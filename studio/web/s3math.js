@@ -486,21 +486,50 @@
   // (0.90) the game's seated thighs: 5-9 degrees below level (dining chair -9, living chair and sofa -5, stool -7;
   // the anthropometry session's anim_sitting.json), so 7 below rather than level
   const SEAT_THIGH = 83 * deg;
-  // (963, 973) legs: how far the knees are below the hips in the picture, against the ankles below the knees (legsSeen). Someone seated
-  // measures 0.3 to 0.55 (the chair-stand clip, front and side on); the Hiplet dancer, up on her toes with bent knees, 0.69 to 0.79, and she
-  // was sat down for a whole copy. A child's short legs measure the same. Seen from well above, a sitter's thighs look longer (from about 25
-  // degrees, front on), so past SEAT_LEGS, or where the picture can't say (legsSeen's null), the reading's own shape is asked too (folded).
-  // (1002, 1031) that's the knees' own bend, the thigh against the shin, which neither a lean nor where the camera is changes: 76 to 95
-  // degrees for the chair's sitters, mostly 38 to 60 for the dancers. A held half squat bends them as far, so past SEAT_SQUAT it's
-  // believed only when the back reads as leaning too, as it does from above. (Squatting and leaning forward the whole clip long, seen level,
-  // reads just as sitting upright seen from above does: that one is still sat.)
-  // sure: how sure the model is of the surer knee, in each frame. Under SEAT_SURE it's guessing at legs it can't see (1032: a dancer cut off at
-  // the thighs, 0.05 to 0.4; the sitters', 0.8 and up), so no one is sat on that
-  const SEAT_LEGS = 0.6, SEAT_SQUAT = 0.7, SEAT_KNEES = 75 * deg, SEAT_SURE = 0.5;
-  const folded = p => LEG_PTS.every(([h, k, [a]]) => {
-    const t = sub(p[k], p[h]), s = sub(p[a], p[k]);
-    return Math.acos(Math.max(-1, Math.min(1, dot(t, s) / Math.max(1e-6, len(t) * len(s))))) > SEAT_KNEES;
-  });
+  // (1051 to 1056) Sitting or a dancer's bent knees? Every change to this has to pass the fixed set in studio/tests/sitting_set.js: made-up
+  // bodies filmed from every side and height, and the real clips' own readings.
+  // tilt: a camera looking down (or up) tips the whole reading, and a dancer's half squat tipped 25 degrees is the very shape of someone on a
+  // chair. So it's measured from the moments they stand (the hips straight above the ankles), and taken off. In a clip where they never stand,
+  // the back's usual lean stands for it: that's a guess, so there a tilted shape counts only with the knees bent past SEAT.knee.
+  // legs (legsSeen): how far the knees are below the hips in the picture, against the ankles below the knees: 0.3 to 0.55 for someone seated,
+  // 0.69 to 0.79 for the Hiplet dancer up on her toes. Low, it's the best sign there is, as the reader makes thighs that point at the camera slope
+  // down. null: the feet are out of the picture, so the thighs alone decide; NaN: seen from behind.
+  // sure: how sure the model is of the surer knee; under half, only level thighs count, and out of view (below 0) no one is sat.
+  // Not told apart: someone who squats, leans and never straightens in the whole clip reads just as someone seated filmed from above.
+  const SEAT = {stood: 55, stands: 10, spread: 25, down: 28, up: 12, away: 40, legs: 0.55, legsTilt: 0.6, legsUp: 0.4, thigh: 55, low: 42, level: 72, ahead: 0.22, aheadLow: 0.08, shin: 55, knee: 76};
+  const between = (a, b) => Math.acos(Math.max(-1, Math.min(1, dot(a, b) / Math.max(1e-6, len(a) * len(b))))) / deg;
+  const kneesOf = p => LEG_PTS.map(([h, k, [a]]) => between(sub(p[k], p[h]), sub(p[a], p[k])));   // (degrees, 0 for a straight leg)
+  // {seated: true or false a frame, tilt, known}: before the runs too short for a sit are left out
+  function seatedFrames(P, legs = null, sure = null) {
+    const middle = xs => { const s = xs.filter(v => v != null && !Number.isNaN(v)).sort((a, b) => a - b); return s.length ? s[s.length >> 1] : null; };
+    const round = (xs, f) => xs.slice(Math.max(0, f - 7), f + 8), clear = f => !sure || sure[f] >= 0.5;
+    const down = P.map((p, f) => { if (!p || !clear(f) || legs && legs[f] !== null && legs[f] <= SEAT.legs || Math.max(...kneesOf(p)) >= SEAT.stood) return null; const v = LEG_PTS.reduce((t, [h, , [a]]) => add(t, sub(p[a], p[h])), [0, 0, 0]); return Math.atan2(-v[1], -v[2]) / deg; }).filter(v => v !== null).sort((a, b) => a - b);
+    const known = down.length >= SEAT.stands && down[down.length * 3 >> 2] - down[down.length >> 2] < SEAT.spread;
+    const away = !!legs && legs.filter(v => Number.isNaN(v)).length * 2 > legs.filter(v => v !== null).length;
+    const lean = middle(P.map(p => { if (!p) return null; const u = sub(mid(p[MPP.lsh], p[MPP.rsh]), mid(p[MPP.lhip], p[MPP.rhip])); return Math.atan2(u[1], u[2]) / deg; })) || 0;
+    const tilt = known ? Math.max(-45, Math.min(45, middle(down))) : Math.max(-(away ? SEAT.away : SEAT.up), Math.min(SEAT.down, lean));
+    const level = axisQ([1, 0, 0], tilt * deg);
+    const shaped = (p, q, L, dim) => {
+      const g = LEG_PTS.map(([h, k, [a]]) => { const th = qrot(q, sub(p[k], p[h])), s = qrot(q, sub(p[a], p[k])), lt = len(th), ls = len(s); return {off: between(th, [0, 0, -1]), fore: th[1] / Math.max(1e-6, lt), shin: Math.abs(Math.atan2(-s[1], -s[2])) / deg, ahead: (th[1] + s[1]) / Math.max(1e-6, lt + ls)}; });
+      const off = (g[0].off + g[1].off) / 2, least = Math.min(g[0].off, g[1].off), ahead = (g[0].ahead + g[1].ahead) / 2;
+      if (Math.min(g[0].fore, g[1].fore) < 0.3) return false;
+      if ((L === null || dim) && least > SEAT.level && off < 110) return true;   // (the feet out of the picture, or hidden: level thighs)
+      if (dim) return false;
+      const low = L !== null && !Number.isNaN(L) && L <= (tilt < -8 ? SEAT.legsUp : known ? SEAT.legsTilt : SEAT.legs);
+      if (Math.max(g[0].shin, g[1].shin) > (low ? 75 : SEAT.shin)) return false;
+      if (low) return least > SEAT.low - 8 && off > SEAT.low && ahead > (known ? SEAT.ahead : SEAT.aheadLow);
+      return least > SEAT.thigh - 8 && off > SEAT.thigh && ahead > SEAT.ahead;
+    };
+    const seated = P.map((p, f) => {
+      if (!p) return false;
+      const dim = sure ? middle(round(sure, f)) : 1, near = legs ? round(legs, f) : [], L = near.some(v => v != null && !Number.isNaN(v)) ? middle(near) : near.some(v => Number.isNaN(v)) ? NaN : legs ? null : NaN;
+      if (dim < 0) return false;
+      const least = Math.min(...kneesOf(p)), plain = L <= SEAT.legs;
+      if (!plain && !known && (away || Math.abs(tilt) > 15) && least < SEAT.knee) return false;
+      return shaped(p, level, L, dim < 0.5);
+    });
+    return {seated, tilt, known};
+  }
   // a clip's usual forward lean of the back (the hips to the shoulders, in the person's own space), as an angle; null past most, or for none
   function usualLean(frames, most) {
     let y = 0, z = 0;
@@ -509,26 +538,13 @@
     return z > 0 && Math.abs(a) <= most ? a : null;
   }
   function seatFix(P, minRun = 18, legs = null, sure = null) {
-    const fold = P.map(p => !!p && folded(p)), round = (xs, f) => xs.slice(Math.max(0, f - 7), f + 8);
-    const middle = xs => { const s = xs.filter(v => v != null).sort((a, b) => a - b); return s.length ? s[s.length >> 1] : null; };
-    // (1031) a camera looking down tips the whole reading forward, feet behind the hips: tried again with the clip's usual lean taken off
-    const tip = Math.max(-45 * deg, Math.min(45 * deg, usualLean(P, 70 * deg) || 0)), back = axisQ([1, 0, 0], tip);
-    const tall = P.map((_, f) => {
-      if (sure && middle(round(sure, f)) < SEAT_SURE) return true;
-      const look = legs && middle(round(legs, f)), up = round(fold, f);
-      return !!legs && (look === null || look > SEAT_LEGS) && (look > SEAT_SQUAT && tip < 12 * deg || up.filter(Boolean).length * 2 <= up.length);
-    });
-    const sits = (p, q) => LEG_PTS.every(([h, k, [a]]) => {
-      const t = qrot(q, sub(p[k], p[h])), s = qrot(q, sub(p[a], p[k])), lt = len(t), ls = len(s);
-      if (lt < 1e-3 || ls < 1e-3) return false;
-      const off = Math.acos(Math.max(-1, Math.min(1, -t[2] / lt)));
-      return off > 35 * deg && t[1] > 0.4 * lt && -s[2] > 0.6 * ls && p[h][1] + t[1] + s[1] > -0.05;
-    });
-    const seated = P.map((p, f) => !!p && !tall[f] && (sits(p, [0, 0, 0, 1]) || !!legs && middle(round(legs, f)) !== null && sits(p, back)));   // (not on a shape held where they aren't there)
+    const {seated} = seatedFrames(P, legs, sure);
     // (only runs of minRun frames (1.2 s at 15 a second) or more: a sit is held. A stride, a jump or the second of a
     // dancer stepping on her toes seen from behind (Hiplet, 16 frames, thighs read reaching forward) isn't a sit)
-    const keep = seated.slice();
-    for (let f = 0; f < P.length;) { if (!seated[f]) { f++; continue; } let e = f; while (e < P.length && seated[e]) e++; if (e - f < minRun) for (let g = f; g < e; g++) keep[g] = false; f = e; }
+    // A few frames read otherwise in the middle of one don't end it, and one the clip starts or ends in needn't be all there
+    const keep = seated.slice(), n = P.length;
+    for (let f = 1; f < n; f++) if (!keep[f] && keep[f - 1]) { let e = f; while (e < n && !keep[e]) e++; if (e < n && e - f <= 4) keep.fill(true, f, e); f = e; }
+    for (let f = 0; f < n;) { if (!keep[f]) { f++; continue; } let e = f; while (e < n && keep[e]) e++; if (e - f < (n >= 2 * minRun && (f === 0 || e === n) ? minRun * 2 / 3 : minRun)) keep.fill(false, f, e); f = e; }
     const w = keep.map((_, f) => { let sw = 0, sv = 0; for (let m = -4; m <= 4; m++) { if (keep[f + m] === undefined) continue; const k = 5 - Math.abs(m); sv += k * (keep[f + m] ? 1 : 0); sw += k; } return sv / sw; });
     P.forEach((p, f) => {
       if (!p || w[f] <= 0) return;
@@ -560,6 +576,17 @@
   function leanFix(frames) {
     const a = usualLean(frames, 30 * deg);   // (a clip mostly bowing, lying or crawling has no upright to go back to: left as it is)
     return a !== null ? axisQ([1, 0, 0], Math.max(-25 * deg, Math.min(25 * deg, a))) : null;
+  }
+  // (1051) where the legs are only guessed at, the hips are too, and the back tipped 40 to 57 degrees with them (the Lindy hop clip): there it leans
+  // up to 20 degrees and no more. P: bodyFrame's points, changed in place; guessed: true for each such frame
+  function steadyBack(P, guessed, most = 20 * deg) {
+    P.forEach((p, f) => {
+      if (!p || !guessed[f]) return;
+      const c = mid(p[MPP.lhip], p[MPP.rhip]), up = unit(sub(mid(p[MPP.lsh], p[MPP.rsh]), c)), a = Math.acos(Math.max(-1, Math.min(1, up[2])));
+      if (!(a > most)) return;
+      const ax = cross(up, [0, 0, 1]), q = len(ax) > 1e-6 ? axisQ(unit(ax), a - most) : axisQ([1, 0, 0], a - most);
+      for (let i = 0; i < 23; i++) p[i] = add(c, qrot(q, sub(p[i], c)));
+    });
   }
   // (0.31) a turn series steadied: seq, each frame's [x, y, z, w]. Spikes (a frame far from the in-between of the
   // frames either side while those two are close: a twitch, not a fast move) are put back on that in-between; then,
@@ -1059,5 +1086,5 @@
   }
   window.S3 = {qmul, conj, qrot, add, sub, scale, dot, len, unit, cross, axisQ, deg, fromAxes, skeleton, copySk, world, bonesOf,
                FADE_MS, fadeMs, treeOf, treeOfSk, fadePose,
-               turnWorld, keepTurn, reach, kneeWay, wrap, slerp, LIMITS, limitOf, clampBone, clampPose, toAngles, fromAngles, boneFrame, swingTwist, fromSwingTwist, poseScore, bodyHits, bestFit, SCORE_JOINTS, softClampPose, pushOut, bodyRoot, fixDepth, leanFix, steadyTurns, steadyNumbers, keyPoses, easeBetween, gameEase, overshootMoves, exaggerate, fingerAngles, fingerPose, palmTurn, easeWrist, seatFix, FINGER_BONES, mirror, MIRRORED, MPP, bodyFrame, headRest, fromPoints, check};
+               turnWorld, keepTurn, reach, kneeWay, wrap, slerp, LIMITS, limitOf, clampBone, clampPose, toAngles, fromAngles, boneFrame, swingTwist, fromSwingTwist, poseScore, bodyHits, bestFit, SCORE_JOINTS, softClampPose, pushOut, bodyRoot, fixDepth, leanFix, steadyBack, steadyTurns, steadyNumbers, keyPoses, easeBetween, gameEase, overshootMoves, exaggerate, fingerAngles, fingerPose, palmTurn, easeWrist, seatFix, seatedFrames, FINGER_BONES, mirror, MIRRORED, MPP, bodyFrame, headRest, fromPoints, check};
 })();

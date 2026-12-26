@@ -13,6 +13,16 @@ Create parts) fill the window.
 
 ## What's new
 
+- **The twelfth check's faults** (26 Dec 2026, for the release after 8.76). **Every change to the sitting rule has to pass the fixed set first**:
+  `tests/sitting_set.js` (made poses: dancers and sitters, at several leans, turns and camera heights) and `tests/sitting_real.json` (14 real stretches from the Hiplet,
+  Lindy hop, chair, jump, club and You Da One clips, points only), each marked sat or standing, run by the page checks with a limit for each group. `folded` has gone:
+  `seatedFrames` takes the thighs from the clip's own upright (`tilt`: its frames standing, where there are any, else the back's usual lean), then asks for level thighs,
+  the ankles ahead of the hips and the picture's figure. Wrong now, of the made ones: dancers all through 142 of 576 (359 in 8.75, 388 in 8.76), dancers folded for a
+  while 0 (320 in 8.75), legs hard to see 0; sitters all through 65 of 288 (20 and 19), for a while 2 (36), feet out of the picture 1 of 96 (36 in 8.76). The real ones: chair
+  from the front 9% of frames, at the changes only, from the side 2%, dancers and drummers 0%. The sitters lost are on low or deep seats for the whole clip, mostly from
+  behind; the dancers left squat from start to end, so nothing in the clip says which way is up.
+  Filmed from the thighs up (1051): a leg that jumps about while it scores under 0.5 is a guess (`guessedLegs`), it's taken as out of view, for the whole clip when it's guessed for most of
+  it, and the back is kept within 20 degrees of upright there (`steadyBack`). The Lindy hop clip's Person 2 now stands at 1, 3, 4, 5, 6.5 and 8 s.
 - **The eleventh check's faults** (26 Dec 2026, for the release after 8.75). Sitting (1031, 1032): `folded` is now the knees' own bend, thigh against shin, over
   75 degrees, which a lean or a high camera can't change; a held half squat is told from sitting by the picture's figure (`SEAT_SQUAT`) and the back's usual lean;
   `legsSeen` says nothing from behind; and `cleanTrack`'s `sure` (how sure the model is of the knees) stops anyone being sat on legs it was guessing at. Measured on

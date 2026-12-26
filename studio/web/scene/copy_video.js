@@ -857,6 +857,26 @@
   // length over the clip against its length in the picture, steadied over a second), and only the depth is the
   // model's. aspect: the video's width over its height.
   const OUT_OF_VIEW = -1;   // (a point's "seen" score when it's outside the picture: below any the model gives)
+  // (1051) Someone cut off at the thighs, whose guessed feet land inside the picture: the model lays a small whole body over the top half it sees,
+  // and its legs jump about from frame to frame, by 0.24 to 0.55 of the torso's length (the Lindy hop clip). Legs that are there but covered or
+  // crossed score as low and move 0.15 or less (a sari, a long skirt, someone behind a chair). [left, right], true for each frame they're guessed
+  function guessedLegs(f, aspect) {
+    const middle = xs => xs.length ? xs.sort((a, b) => a - b)[xs.length >> 1] : 0, ok = p => p?.img?.length >= 29, W = 11;
+    const torso = middle(f.filter(ok).map(p => Math.hypot((p.img[11][0] + p.img[12][0] - p.img[23][0] - p.img[24][0]) * aspect, p.img[11][1] + p.img[12][1] - p.img[23][1] - p.img[24][1]) / 2)) || 1;
+    const legs = [[23, 25, 27], [24, 26, 28]], got = legs.map(([h, k, a]) => {
+      const low = f.map(p => ok(p) ? Math.max(p.w[k][3], p.w[a][3]) < 0.5 : null);
+      const jump = f.map((p, i) => { const b = f[i - 1]; if (!ok(p) || !ok(b)) return null; const far = j => Math.hypot((p.img[j][0] - p.img[h][0] - b.img[j][0] + b.img[h][0]) * aspect, p.img[j][1] - p.img[h][1] - b.img[j][1] + b.img[h][1]); return (far(k) + far(a)) / 2 / torso; });
+      return f.map((_, i) => { const near = xs => xs.slice(Math.max(0, i - W), i + W + 1).filter(v => v !== null), L = near(low), J = near(jump); return L.length > 2 && L.filter(Boolean).length * 2 >= L.length && J.length > 2 && middle(J) > 0.18; });
+    });
+    // (guessed for most of the clip: the odd frame between, with too few round it to tell, counts as seen only when the model is as sure as it is of
+    // legs in view)
+    const there = f.map((p, i) => ok(p) ? i : -1).filter(i => i >= 0);
+    if (there.filter(i => got[0][i]).length + there.filter(i => got[1][i]).length >= there.length) {
+      got.most = true;
+      legs.forEach(([, k, a], s) => there.forEach(i => { if (Math.min(f[i].w[k][3], f[i].w[a][3]) < 0.9) got[s][i] = true; }));
+    }
+    return got;
+  }
   function anchored(tr, aspect) {
     const n = tr.f.length, mid = (p, a, b, k) => (p[a][k] + p[b][k]) / 2;
     const torsoW = tr.f.filter(Boolean).map(p => Math.hypot(...[0, 1, 2].map(k => mid(p.w, 11, 12, k) - mid(p.w, 23, 24, k)))).sort((x, y) => x - y);
@@ -867,8 +887,8 @@
     const shW = tr.f.filter(Boolean).map(p => Math.hypot(...[0, 1, 2].map(k => p.w[11][k] - p.w[12][k]))).sort((x, y) => x - y), ratio = Lw / Math.max(1e-4, shW[shW.length >> 1]);
     const torsoI = tr.f.map(p => p && p.img?.length >= 25 ? Math.max(Math.hypot((mid(p.img, 11, 12, 0) - mid(p.img, 23, 24, 0)) * aspect, mid(p.img, 11, 12, 1) - mid(p.img, 23, 24, 1)),
       ratio * Math.hypot((p.img[11][0] - p.img[12][0]) * aspect, p.img[11][1] - p.img[12][1])) : null);
-    const R = 7, root = new Array(n).fill(null), medI = torsoI.filter(Boolean).sort((x, y) => x - y)[torsoI.filter(Boolean).length >> 1] || 0;
-    const res = {...tr, root, f: tr.f.map((p, f) => {
+    const R = 7, lost = guessedLegs(tr.f, aspect), root = new Array(n).fill(null), medI = torsoI.filter(Boolean).sort((x, y) => x - y)[torsoI.filter(Boolean).length >> 1] || 0;
+    const res = {...tr, root, guessed: !!lost.most, f: tr.f.map((p, f) => {
       if (!p || !torsoI[f] || p.img.length < 33) return p;
       // (0.31) a body collapsed in the picture (less than half its usual size from one frame to the next: the model
       // lost them, as from behind in a close-up) is dropped, and filled from the frames round it
@@ -897,19 +917,19 @@
       const unsure = (v, i) => tr.view && i >= 25 && (v[3] < 0.7 || (v[3] < 0.9 && !inPicture(i)));
       // (1032) any other video: a leg whose foot is past the picture's edge and whose knee the model is only guessing at (cut off at the thighs,
       // it scored 0.05 to 0.4, and the guess squatted and lay back). With the foot in the picture a low score means crossed or covered: still a leg
-      const cutOff = i => i >= 25 && !inPicture(i % 2 ? 27 : 28) && p.w[i % 2 ? 25 : 26][3] < 0.5;
+      const cutOff = i => i >= 25 && (lost[i % 2 ? 0 : 1][f] || !inPicture(i % 2 ? 27 : 28) && p.w[i % 2 ? 25 : 26][3] < 0.5);   // (1051: or jumping about)
       return {...p, w: p.w.map((v, i) => [(p.img[i][0] - hx) * aspect * sc, (p.img[i][1] - hy) * sc, v[2], inside(i) && !unsure(v, i) && !cutOff(i) ? v[3] : OUT_OF_VIEW])};
     })};
     return res;
   }
   // (963, 973) how far the knees are below the hips in the picture, against how far the ankles are below the knees: about 1 for someone
   // standing or dancing, 0 to 0.55 for someone seated, whichever way they face (seen from the front the thighs point at the camera, from the
-  // side they lie across the picture). null where the ankles aren't in the picture, and (1031) from behind, where a camera looking down makes a
-  // dancer's bent knees look as short as a sitter's
-  function legsSeen(img) {
+  // side they lie across the picture). null where the ankles aren't in the picture, and (1031) NaN from behind, where a camera looking down makes a
+  // dancer's bent knees look as short as a sitter's (1056: the shoulders' width against the torso's height, both as tall as they really look)
+  function legsSeen(img, aspect = 1) {
     if (!img || img.length < 29 || [23, 24, 27, 28].some(i => !(img[i][0] > 0 && img[i][0] < 1 && img[i][1] > 0 && img[i][1] < 1))) return null;
     const at = i => (img[i][1] + img[i + 1][1]) / 2, wide = img[11][0] - img[12][0];
-    if (wide < 0 && -wide > 0.3 * Math.abs(at(23) - at(11))) return null;
+    if (wide < 0 && -wide * aspect > 0.2 * Math.abs(at(23) - at(11))) return NaN;
     return (at(25) - at(23)) / Math.max(0.001, at(27) - at(25));
   }
   function cleanTrack(tr) {
@@ -953,7 +973,6 @@
         out[f][i] = [0, 1, 2].map(c => A[c] + (B[c] - A[c]) * Math.max(0, Math.min(1, w))).concat([Math.min(A[3], B[3])]);   // (0.29: as sure as the frames it's filled between)
       }
     }
-    const sure = out.map(p => Math.max(p[25][3], p[26][3]));   // (1032, for M.seatFix: the surer knee; where they aren't there, as when they were nearest)
     // (0.58) lost for good in a shot (no frame of theirs after, or before): after half a second their arms and legs count
     // as out of view, so the Sim eases back to a relaxed stance (motionFrom's limbs-out-of-view easing) instead of
     // holding the last pose the model guessed, which was often a collapsed one (the Lindy hop clip lay back for 8 s)
@@ -972,8 +991,12 @@
     }
     const res = out.map(pts => pts.map(v => v.slice(0, 3).concat([v[3]])));
     res.cuts = cuts;   // (for motionFrom: the turn and travel carry on across a cut rather than jumping with the camera)
-    res.legs = tr.aspect ? tr.f.map(p => legsSeen(p?.img)) : null;   // (963, for M.seatFix)
-    res.sure = sure;
+    res.legs = tr.aspect ? tr.f.map(p => legsSeen(p?.img, tr.aspect)) : null;   // (963, for M.seatFix)
+    res.sure = out.map(p => Math.max(p[25][3], p[26][3]));   // (1032, for M.seatFix: the surer knee; where they aren't there, as when they were nearest)
+    if (tr.guessed) res.guessed = out.map(p => p[25][3] < OUT_OF_VIEW / 2 && p[26][3] < OUT_OF_VIEW / 2);   // (1051, for M.steadyBack: the hips are a guess too)
+    // (1057) the capture helper always gives whole legs, seen or not: how much of the clip the feet were out of the picture for
+    const there = tr.f.filter(p => p?.img?.length >= 29);
+    if (tr.metric) res.feetOut = there.filter(p => [27, 28].every(i => !(p.img[i][0] > 0 && p.img[i][0] < 1 && p.img[i][1] > 0 && p.img[i][1] < 1))).length / Math.max(1, there.length);
     if (tr.fresh) res.fresh = true;   // (0.86, a music video's: limbs out of view start each shot from standing)
     // (0.31) the path across the floor from the picture, when the camera stood still: smoothed over about a second
     // (within each shot), gaps filled, and each new shot carrying on from where the last one ended
