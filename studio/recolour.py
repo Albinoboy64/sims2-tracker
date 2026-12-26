@@ -373,10 +373,24 @@ def uv_maps(src, the_plan):
     return paint.uv_maps(pieces, len(the_plan["textures"]))
 
 
-def make(src, key, target, label, small=False):
+def _free_base(base, textures, materials, parts, clash):
+    """(1101, 1107) `base`, or the first of basen2 to basen11 whose numbers clash(type, instance) says nothing has: textures and materials go by a
+    24-bit hash of their names, so with a dozen of them about one colour in twenty landed on one of the game's and was refused."""
+    def ids(b):
+        for t, end, count in ((T["TXTR"], "_%d", textures), (T["TXMT"], "_m%d", materials)):
+            for n in range(count):
+                yield t, w.key(b + end % n + cc_check.RCOL_TYPES[t][1], t)[2]
+        for n in range(parts):
+            for t, end in ((T["GZPS"], ""), (T["3IDR"], ""), (T["BINX"], "_binx"), (T["3IDR"], "_binx")):
+                yield t, zlib.crc32(("%s_%d%s" % (b, n, end)).encode()) | 0x80000000
+    return next((b for b in [base] + ["%sn%d" % (base, n) for n in range(2, 12)] if not any(clash(t, i) for t, i in ids(b))), base)
+
+
+def make(src, key, target, label, small=False, clash=None):
     """The resources of a recolour of the game's part `key`, named after `label`. target: a colour (sRGB 0-255
     triple: every texture evenly in it, as 0.77 made them) or a recipe (paint.recipe_from's request form, its layers
-    already bytes). small: textures in the smaller picture format (DXT) instead of 32-bit.
+    already bytes). small: textures in the smaller picture format (DXT) instead of 32-bit. clash(type, instance): whether the game has it already:
+    the name in the files (not `label`) steps to the next that has none.
     {"resources", "parts", "kind", "hairtone", "name", "family", "worn"}; RecolourError if it can't be made."""
     the_plan = plan(src, key)
     try:
@@ -394,6 +408,9 @@ def make(src, key, target, label, small=False):
     # (hair keeps its name as it was: a hair recolour covers every age's part, so the prefix doesn't tell two apart)
     shown = short if kind == "hair" and len(re.sub(r"[^a-z0-9]+", "", stem[2:])) <= 24 else slug_kept(stem, short)
     base = "s2t_%s_%s_%s%s" % (slug(label), shown, tag, "_s" if small else "")
+    keep = {t for t, r in zip(the_plan["textures"], recipes) if r == "keep"}
+    if clash is not None:
+        base = _free_base(base, len(the_plan["textures"]) - len(keep), sum(t not in keep for _, t in the_plan["materials"].values()), len(parts) + len(greys), clash)
     family = str(uuid.uuid5(FAMILY_NS, base))
     tone = nearest_hair(lab(colour)) if kind == "hair" else None
     cats = []
@@ -402,7 +419,6 @@ def make(src, key, target, label, small=False):
         if cat is None:
             raise RecolourError("the game has no catalogue entry for it, so Create-a-Sim wouldn't list it")
         cats.append(cat)
-    keep = {t for t, r in zip(the_plan["textures"], recipes) if r == "keep"}
     res, tex_names, mat_keys = [], {}, {}
     for n, (pkey, items, refs) in enumerate(parts + greys):
         new_refs, own_grey = [], n >= len(parts)

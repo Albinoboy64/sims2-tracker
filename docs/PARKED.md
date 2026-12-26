@@ -12,6 +12,9 @@ Everything up to 8.78 (26 Dec 2026) is out. Waiting:
 - 74 more of the game's own outfits can be chosen, such as summer dresses, trench coats, parkas and girls' spring dresses. Some children in Babies are drawn in different clothes because of it.
 - A hair colour you make in Studio now has a grey version for elders. To give it to one you've already made, Undo it and make it again.
 - A photo Sim's In the game part changes what it says when you change Age in the game, also before you've put them in.
+- Make for the game: more of the game's ordinary hairstyles can be given a colour, such as Acorntuck, Short mop, Pigtails and Ricebowl, at every age. Styles that could never go in, such as the elf hats, aren't listed.
+- Make for the game: a hair or clothes colour is no longer refused now and then because "a material has the same ID as one of the game's own".
+- Copying a video: a dancer who stands bent forward at the hips is sat down less often. One who bends slowly or holds a low stance can still be sat down.
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
@@ -25,7 +28,9 @@ copy, below). Still to do:
   marked everyday (categories 1, 2, 4) for something of its own, differently each time. Seen on the Legacy copy on 26 Dec 2026 with a parka, a trench coat, a formal dress
   and a swimsuit; a dress that's everyday and formal was kept. 713 of the 2,808 tops and outfits. Either put them in their own slot (a sitting first) or say so in the window.
 - **A photo Sim drawn at another age than their hairstyle's** (1092) is shown in another style, though the game's copy wears their own at that age.
-- **The elf hats can't be recoloured** (1093): they have no picture to paint, and Make for the game says "Something went wrong" instead of saying so.
+- **Many hats still can't be recoloured** (1116): of the 2,336 hairstyle parts Make for the game starts from, 254 are refused, with a reason: 159 snow hats and a few others (a part
+  names a material the game hasn't got), 20 firefighter helmets (a material with no picture), and trucker and pirate hats, halos and some others where another age of the style
+  has no catalogue entry. 8.78 refused 631 of 2,500. The elf hats (1093) are off the list since 1101.
 - **Pictures of hairstyles** in the same lists: tops, bottoms and full outfits have them (819), hair doesn't yet.
 - **Their jewellery with other outfits** (656): it goes in with their everyday outfit only. Glasses and jewellery are on since the release after 8.72.
 - **Caesar bald and the others the game names oddly** (1006): Studio draws them on a photo Sim, but Put in the game doesn't write them, so they wear

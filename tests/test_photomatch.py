@@ -191,15 +191,21 @@ class HairByFields(unittest.TestCase):
         row = lambda name, ages=8, pkg=0: [name, pkg, fam, ages, [["hair", 2]], 0, 895, 1, ""]   # noqa: E731
         gzps = {"a:1": row("afhairbob_brown"), "a:2": row("tfhairbob_brown", 4), "a:3": row("amhaircaesar_bald_brown"), "a:4": row("tmhaircaesar_bald_brown", 4),
                 "a:5": row("amhaircaesar_bald_brown_clone"), "a:6": row("amhairbald_bare_black"), "a:7": row("afhairmohawk_green"), "c:8": row("afhairodd_green", 8, 1), "a:9": row("afhairhatbaker_black"),
-                "a:b": row("afhairup2_ep5_red"), "a:d": row("afhairhatballcapupep3_red"), "a:c": row("afhair70s_long_blond"), "a:e": row("amhairhataviator_blck_black")}
+                "a:b": row("afhairup2_ep5_red"), "a:d": row("afhairhatballcapupep3_red"), "a:c": row("afhair70s_long_blond"), "a:e": row("amhairhataviator_blck_black"),
+                # (1101) copies with no catalogue entry, which a colour can't be made from: read before the real one, or the only one there is
+                "0:1": row("afhairbob_brown"), "0:2": row("tfhairbob_brown", 4), "0:3": row("afhairtownie_brown"), "0:4": row("afhairhatelf_bluehair"), "0:5": row("amhaircaesar_bald_brown")}
+        gzps = {k: gzps[k] for k in sorted(gzps)}
+        catalogue = lambda key: None if key.startswith(("0:", "c:")) else ({}, [])   # noqa: E731   (Downloads' own aren't in the game's catalogue)
 
         class Planner:
             install = type("I", (), {"idx": {"pkgs": ["game", "cc"], "cc_from": 1, "gzps": gzps}})()
 
             def _hair_db(self):
-                return {"parts": [{"key": k, "name": gzps[k][0], "sex": "f", "stem": "bob", "colour": "brown", "clone": False, "ages": gzps[k][3]} for k in ("a:1", "a:2")]}
+                return {"parts": [{"key": k, "name": gzps[k][0], "sex": "f", "stem": stem, "colour": "brown", "clone": False, "ages": gzps[k][3]}
+                                  for k, stem in (("0:1", "bob"), ("0:2", "bob"), ("0:3", "townie"), ("a:1", "bob"), ("a:2", "bob"))]}
 
         with mock.patch.object(studio, "_make_ready", lambda *a: (Planner(), None, type("M", (), {"downloads": None})())), \
+                mock.patch.object(studio, "_recolour_source", lambda *a: type("S", (), {"catalogue": staticmethod(catalogue)})), \
                 mock.patch.object(studio, "_cc_file", lambda _p, pi, _d=None: "mine.package" if pi else ""):
             got = {x["label"]: x["key"] for x in studio.make_items(None, None, {"kind": ["hair"]})["items"]}
             found = studio.make_items(None, None, {"kind": ["hair"], "find": ["Caesar"]})

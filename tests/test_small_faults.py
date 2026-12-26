@@ -283,6 +283,7 @@ class Studio(TempCase):
         planner = types.SimpleNamespace(install=Install(), _hair_db=lambda: {"parts": [
             {"key": k, "name": v[0], "sex": "f", "stem": "bob", "colour": "brown", "clone": False, "ages": v[3]} for k, v in planner.install.idx["gzps"].items() if v[0].startswith("af")]})
         with mock.patch.object(studio_server, "_make_ready", return_value=(planner, None, types.SimpleNamespace(downloads="d"))), \
+                mock.patch.object(studio_server, "_recolour_source", return_value=types.SimpleNamespace(catalogue=lambda k: ({}, []) if k.startswith("2c") else None)), \
                 mock.patch.object(studio_server, "_cc_file", lambda _p, pi, _d=None: "Sims 2 Tracker made\\Sims 2 Tracker Bea.package" if pi else ""):
             def listed(kind, frm):
                 got = studio_server.make_items(None, None, {"kind": [kind], "hood": ["x"], "from": [frm]})

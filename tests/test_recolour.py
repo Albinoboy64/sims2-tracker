@@ -184,6 +184,21 @@ class Making(unittest.TestCase):
                 self.assertNotIn(g.mat[:4], refs)       # (the game's material swapped for the new one)
         self.assertEqual(rc.make(g, "2c17b74a:00000001", (40, 90, 220), "Bea's hair")["resources"], res)   # (the same every time)
 
+    def test_a_colour_steps_past_a_number_the_game_has(self):
+        """(1101, 1107) A material's number is a 24-bit hash of its name: now and then one is the game's own, and the colour was refused."""
+        g = FakeGame()
+        make = lambda clash=None: rc.make(g, "2c17b74a:00000001", (40, 90, 220), "Bea's hair", clash=clash)   # noqa: E731
+        first = make()
+        self.assertEqual(make(lambda t, i: False)["resources"], first["resources"], "nothing in the way: the same file as ever")
+        for kind in ("TXTR", "TXMT", "GZPS", "BINX", "3IDR"):
+            for r in (r for r in first["resources"] if r[0] == cc.T[kind]):
+                got = make(lambda t, i, r=r: (t, i) == (r[0], r[2]))
+                self.assertEqual(got["name"], first["name"] + "n2", kind)
+                self.assertNotIn((r[0], r[2]), {(x[0], x[2]) for x in got["resources"]})
+                self.assertNotEqual(got["family"], first["family"])
+        self.assertTrue(cc.check(w.package_bytes(got["resources"]), world()).ok)
+        self.assertEqual(make(lambda t, i: True)["name"], first["name"], "none free: as it was, for the checker to refuse")
+
     def test_a_hair_colour_takes_the_games_grey_with_it(self):
         """(935) An elder in a made colour got another hairstyle, and kept it: the game looks in the hair's own family for a grey one. The game's own
         grey goes in as it is, but for what it shares with the colour (a hat); the rest of the file is what it was without."""

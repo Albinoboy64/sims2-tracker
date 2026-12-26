@@ -654,10 +654,14 @@ def make_items(h, sc, qs):
     if kind not in cache:
         out = []
         if kind == "hair":
+            # (1101: the game has up to three more copies of some styles with no catalogue entry, and other styles only so: a colour can't be
+            # made from one, so those are left out. Not told by the hidden flag, which work hats have too, and they can be coloured)
+            catalogue = _recolour_source(planner, install).catalogue
+            unlisted = lambda k, v: not _is_cc(planner, v[1]) and catalogue(k) is None   # noqa: E731
             best, worn = {}, {}   # (1090: worn: a part for each age a style is made for, for the Age filter; one entry stands for them all)
             for p in planner._hair_db()["parts"]:
                 v = planner.install.idx["gzps"].get(p["key"])
-                if not v or p["clone"] or p["name"].startswith("casie_"):
+                if not v or p["clone"] or p["name"].startswith("casie_") or unlisted(p["key"], v):
                     continue
                 file = _cc_file(planner, v[1], made.downloads)
                 k = (p["sex"], p["stem"], p["colour"], file)
@@ -674,7 +678,7 @@ def make_items(h, sc, qs):
             listed_cc = {p["name"] for p in planner._hair_db()["parts"] if not p["name"].startswith("casie_")}   # (their other ages)
             for p in photo_hair_db(planner)["parts"]:
                 m = re.match(r"[a-z]([mfu])hair(?!.*_clone$|bald_bare)([a-z\d]+(?:_[a-z\d]+)*?)(?:_ep\d+)?_([a-z]+)$", p["name"])
-                if m and not p["cc"] and p["name"][1:] not in listed and not HAT_HAIR.match(p["name"]):   # (hats have entries of their own, below)
+                if m and not p["cc"] and p["name"][1:] not in listed and not HAT_HAIR.match(p["name"]) and catalogue(p["key"]):   # (hats have entries of their own, below)
                     rank, k = (bool(p["ages"] & 8), p["ages"]), m.groups()
                     for a in _ages_in(p["ages"]):
                         worn.setdefault(k, {}).setdefault(a, p["key"])
@@ -703,7 +707,7 @@ def make_items(h, sc, qs):
             hats = {}
             for k, v in planner.install.idx["gzps"].items():
                 m = HAT_HAIR.match(v[0] or "")
-                if not m or (v[0] in hats and (v[3] or 0) <= (hats[v[0]][1][3] or 0)):
+                if not m or unlisted(k, v) or (v[0] in hats and (v[3] or 0) <= (hats[v[0]][1][3] or 0)):
                     continue
                 hats[v[0]] = (k, v, m)
             for name, (k, v, m) in hats.items():
@@ -1214,7 +1218,9 @@ def _make_resources(planner, install, kind, key, target, title, body, small):
         res["parts"] = 1
         word = OUTDOORS.get(res["what"], res["what"])
         return res, "covering", word, "the %s “%s”" % (word, title)
-    res = recolour.make(_recolour_source(planner, install), key, target, title, small=small)
+    world = body.get("_world")   # (past the game's own numbers only: the same thing made twice still says so)
+    res = recolour.make(_recolour_source(planner, install), key, target, title, small=small,
+                        clash=(lambda t, i: world.clash(t, i) == "game") if world is not None else None)
     word = RECOLOUR_KINDS.get(res["kind"], "outfit")
     return res, "recolour", word, "the %s recolour “%s”" % (word, title)
 

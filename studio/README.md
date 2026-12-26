@@ -19,6 +19,15 @@ Create parts) fill the window.
   game's coloured styles: 804 now carry a grey, and none that could be made before is refused now (935). An elder photo Sim wears that grey (`into_the_game._made_hair`).
   Passed on the Legacy copy on 26 Dec 2026: adult to elder and back in Create-a-Sim (a woman and a man), an elder photo Sim made younger, ageing in play, and after a save and
   reload; the elder's hair list shows each made colour's grey once, with a star. The game's own ageing cheat gives any elder made adult a sun hat, the game's own Sims too.
+- **Two of the fourteenth check's faults** (26 Dec 2026, for the release after 8.78). Hair in Make for the game: the game has up to three more copies of some styles with no
+  catalogue entry (afhairacorntuck_brown has two), and the list took whichever came first, so a colour was refused. `make_items` now leaves out the game's parts with no entry
+  (1101). The hidden flag won't do for this: work hats have it too, and they can be coloured. A material's number is a 24-bit hash of its name, so with a dozen of them about
+  one colour in twenty landed on one of the game's and was refused: the name in the files now steps past the game's numbers (`_free_base`, 1107), as walls and floors do. Every
+  part the list starts from, made and checked: 254 of 2,336 refused, nearly all hats (docs/PARKED.md, 1116); 631 of 2,500 by 8.78. Sitting: 8.78 took only frames with open hips as standing (1074), so a dancer whose stance is bent over had none and their squat was sat
+  (1102, worse than 8.77). A frame with bent hips now counts too if its knees are 8 degrees straighter than they get in the clip (`SEAT.more`). The set has two groups more:
+  dancers from a bent-over stance 0 wrong of 864 (313 by 8.78's rule) and going slowly down and up 0 of 576 (100); the other groups read as in 8.78, 773 of 5,514 wrong, nearly all
+  someone holding one shape all through. Still wrong off the set (1103): smaller slow movement with no standing moment, 333 of 960, and a deeper bent stance (thighs 35, shins 25
+  and a lean of 25), 214 of 576, both as in 8.77.
 - **The thirteenth check's faults** (26 Dec 2026, for the release after 8.77). Sitting: someone is only sat on standing frames that show open hips (1073), and where nothing in the
   clip says which way is up, their knees have to stay about as bent (`SEAT.moves`, 36 degrees' spread over 45 frames either side: real sitters 5 to 31, dancers 36 to 106; 1074).
   Of the made set, dancers who move are 0 wrong of 960 (368 in 8.76, 35 in 8.77), and other seats for a while 1 of 252 (42, 37). What's still wrong is someone holding one shape
