@@ -162,6 +162,8 @@ document.addEventListener("click", e => {
   b.disabled = true; b.textContent = "Trying again…";
   run();
 });
+/* (1082) A double-click on a link that saves a file saved it twice. */
+document.addEventListener("click", e => { if (e.detail > 1 && e.target.closest?.("a[download]")) e.preventDefault(); }, true);
 /* Messages at the bottom. Each stays about 1 s per 10 words and at least 4 s (times the Look and comfort setting;
    "until I close them" keeps them), pauses while pointed at or focused, and up to three stack. Errors stay until
    closed. opts.action = {label, run} adds a button such as Undo. Returns the message's element. */
@@ -178,8 +180,8 @@ function toast(msg, bad, ms, opts = {}) {
   const t = document.createElement("div");
   t.className = "toast show" + (bad ? " bad" : "");
   t.dataset.msg = String(msg);
-  if (opts.one) {   // (1037) a newer message about the same thing takes the older one's place; (1060) an error stays until it's closed
-    for (const el of [...box.children]) if (el.dataset.one === opts.one && !el.classList.contains("bad")) el.remove();
+  if (opts.one) {   // (1037) a newer message about the same thing takes the older one's place; (1060) an error stays until it's closed, (1082) or until the next one about it
+    for (const el of [...box.children]) if (el.dataset.one === opts.one && (bad || !el.classList.contains("bad"))) el.remove();
     t.dataset.one = opts.one;
   }
   if (bad) t.setAttribute("role", "alert");   // (the others are read once, by the box they're in: a status inside a status was read twice)

@@ -1089,7 +1089,7 @@
     // (the joins can change here too, for Draw it again: they change only the drawing, not the movement)
     const jn = $q("#mvJoins");
     if (jn) jn.onchange = () => { st.p.opts = {...st.p.opts, joins: jn.value === "fade" ? "fade" : "cut"}; store.set("scMvJoins", st.p.opts.joins); save().catch(e => toast(couldnt("keep the choice", e), true)); };
-    $q("#mvGet").onclick = () => { const a = document.createElement("a"); a.href = `/api/studio/mv/file?id=${encodeURIComponent(st.id)}`; a.download = name; document.body.appendChild(a); a.click(); a.remove(); toast(`Saving “${name}” where your browser keeps downloads.`); };   // (8.35: not the game's Downloads)
+    $q("#mvGet").onclick = e => { if (e.detail > 1) return; const a = document.createElement("a"); a.href = `/api/studio/mv/file?id=${encodeURIComponent(st.id)}`; a.download = name; document.body.appendChild(a); a.click(); a.remove(); toast(`Saving “${name}” where your browser keeps downloads.`); };   // (8.35: not the game's Downloads)
     $q("#mvAgain").onclick = async () => {
       try { await songAndSims(); } catch (e) { return toast(couldnt("draw it again", e), true); }
       renderStep();

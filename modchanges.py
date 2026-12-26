@@ -124,7 +124,10 @@ def _move_checked(src, dst):
     savebackup.check_space(os.path.dirname(dst), os.path.getsize(src), "moving that file")
     shutil.copy2(src, tmp)
     if sha256(tmp) != sha256(src):
-        os.remove(tmp)
+        try:
+            safefile.remove_file(tmp)   # (1083: a read-only file's copy is read-only too, and that hid the message)
+        except OSError:
+            pass
         raise OSError("The copy didn't match the original, so nothing was moved.")
     os.replace(tmp, dst)
     try:

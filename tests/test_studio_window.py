@@ -32,28 +32,38 @@ CHECKS = b"""
 })();
 """
 
+ASKS = b"""
+localStorage.setItem("s2t.studioAsk.first1", JSON.stringify({ask: {guids: ["0000a001"]}, at: Date.now()}));
+(async () => {
+  const wait = ms => new Promise(r => setTimeout(r, ms)), errors = [], checks = [], add = (name, ok, why = "") => checks.push({name, ok: !!ok, why: String(why)});
+  addEventListener("error", e => errors.push(e.message)); addEventListener("unhandledrejection", e => errors.push(String(e.reason?.stack || e.reason)));
+  await new Promise(r => addEventListener("load", r));
+  const has = async id => { for (let i = 0; i < 400; i++) { if (JSON.stringify(window.StudioScene?.state?.scene?.sims || []).includes(id)) return true; await wait(50); } return false; };
+  add("the Sim it was opened with is in the scene", await has("0000a001"), JSON.stringify(window.StudioScene?.state?.scene).slice(0, 200));
+  const other = data.sims.find(s => s.guid !== "0000a001" && f3dAble(s)).guid;
+  localStorage.setItem("s2t.studioAsk.second2", JSON.stringify({ask: {guids: [other]}, at: Date.now()}));
+  location.hash = "second2";
+  add("and one asked for while it was open", await has(other), JSON.stringify(window.StudioScene?.state?.scene).slice(0, 200));
+  add("each taken once, and the address left plain", !Object.keys(localStorage).some(k => k.startsWith("s2t.studioAsk.")) && !location.hash, location.href);
+  await fetch("/__page_checks", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({checks, errors})});
+})();
+"""
+
 
 @unittest.skipUnless(test_studio_page.studio and test_studio_page.test_page.EDGE, "the studio folder or Edge isn't here")
 class StudioWindow(test_studio_page.StudioPage):
     test_studio_page = None
 
-    def test_studio_window(self):
+    def _open(self, checks, ask):   # (the window opened at this address, with these checks in it; the results are in self.results)
         body = server.pagefiles.page_bytes(server.HERE)
         at = body.index(b"<script>")
-        body = body[:at] + b"<script>" + CHECKS + b"</script>\n" + body[at:]
+        body = body[:at] + b"<script>" + checks + b"</script>\n" + body[at:]
         server.page = lambda: (body, server.csp_for(body))
-        asked, handler = [], self.httpd.RequestHandlerClass
-        real = handler.do_GET
-
-        def do_GET(h):
-            asked.append((time.monotonic(), urlparse(h.path).path))
-            return real(h)
-        handler.do_GET = do_GET
         tmp = os.path.join(self.profile, "temp")
         os.makedirs(tmp, exist_ok=True)
         edge = subprocess.Popen([test_studio_page.test_page.EDGE, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
                                  "--disable-extensions", "--disable-sync", "--window-size=1400,900", "--lang=en-GB",
-                                 f"--user-data-dir={self.profile}", f"http://127.0.0.1:{self.port}/?studio=1#%7B%22guids%22%3A%5B%220000a001%22%5D%7D"],   # (as another site could link to it)
+                                 f"--user-data-dir={self.profile}", f"http://127.0.0.1:{self.port}/?studio=1#{ask}"],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={**os.environ, "TEMP": tmp, "TMP": tmp})
         try:
             finished = self.got.wait(90)
@@ -68,6 +78,19 @@ class StudioWindow(test_studio_page.StudioPage):
             with self.subTest(c["name"]):
                 self.assertTrue(c["ok"], c["why"])
         self.assertEqual(self.results["errors"], [])
+
+    def test_what_it_was_opened_with(self):   # (1084)
+        self._open(ASKS, "first1")
+
+    def test_studio_window(self):
+        asked, handler = [], self.httpd.RequestHandlerClass
+        real = handler.do_GET
+
+        def do_GET(h):
+            asked.append((time.monotonic(), urlparse(h.path).path))
+            return real(h)
+        handler.do_GET = do_GET
+        self._open(CHECKS, "%7B%22guids%22%3A%5B%220000a001%22%5D%7D")   # (as another site could link to it)
         n = collections.Counter(p for _, p in asked)
         self.assertEqual([p for p in n if p in ("/api/update", "/api/mods/pending", "/whats_new.js") or "/challenges/" in p or p.endswith(("/health", "/healthline"))],
                          [], "the tracker window's own questions")

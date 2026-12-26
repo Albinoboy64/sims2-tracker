@@ -548,6 +548,16 @@
   // in this page whatever (the page checks use it).
   const IN_WINDOW = new URLSearchParams(location.search).get("studio") === "1";
   Studio.inWindow = IN_WINDOW;
+  // (1084) what this window was opened with, taken once; ones never taken (a window closed as it opened) go after a minute
+  const ASK = "s2t.studioAsk.";
+  const askLeft = Studio.askLeft = (id = location.hash.slice(1)) => {
+    let got = null;
+    try {
+      got = /^[a-z0-9]+$/.test(id) ? JSON.parse(localStorage.getItem(ASK + id)) : null;
+      for (const k of Object.keys(localStorage)) if (k === ASK + id || k.startsWith(ASK) && !(Date.now() - JSON.parse(localStorage.getItem(k))?.at < 60000)) localStorage.removeItem(k);
+    } catch {}
+    return got?.ask && typeof got.ask === "object" ? got.ask : null;
+  };
   const WIN_SIZE = () => store.get("studioWin", {w: Math.min(1600, screen.availWidth - 40), h: Math.min(1000, screen.availHeight - 40)});
   function toWindow(opts) {
     const {w, h} = WIN_SIZE();
@@ -563,7 +573,7 @@
     if (ready) win.postMessage({studioScene: ask}, location.origin);
     else {   // (what to open is left in this browser's store and the address only says which: a link from another site can't open a scene of its own)
       const id = Math.random().toString(36).slice(2);
-      store.set("studioAsk", {id, ask});
+      try { localStorage.setItem(ASK + id, JSON.stringify({ask, at: Date.now()})); } catch {}   // (1084: each under its own name, so a second one asked for at once doesn't take the first's; and not a setting, so not through store)
       win.location.replace(`${location.origin}/?studio=1#${id}`);
     }
     try { win.focus(); } catch {}
@@ -588,8 +598,7 @@
     title();
     new MutationObserver(title).observe(document.querySelector("title") || document.head, {childList: true, subtree: true, characterData: true});
     document.documentElement.classList.add("studio-window");
-    const left = store.get("studioAsk", null), first = left && left.id === location.hash.slice(1) && left.ask || {};
-    store.set("studioAsk", null);
+    const first = askLeft() || {};
     history.replaceState(null, "", "/?studio=1");
     // (what's asked for opens once the neighbourhood is read, on the tracker window's neighbourhood; a request while
     // it's still being read waits its turn rather than being dropped)
@@ -611,6 +620,10 @@
     addEventListener("message", e => {
       if (e.origin !== location.origin || !e.data || typeof e.data.studioScene !== "object") return;
       pending = e.data.studioScene; since = Date.now();
+    });
+    addEventListener("hashchange", () => {   // (1084: asked for something else while it was still opening)
+      const more = askLeft();
+      if (more) { pending = more; since = Date.now(); history.replaceState(null, "", "/?studio=1"); }
     });
     // (closed with the window's own X: the scene's copy is kept on the way out, as the tracker's page can't wait)
     addEventListener("pagehide", () => {

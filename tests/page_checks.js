@@ -4268,10 +4268,19 @@
         try {
           eq(await madePutBack(sent[0][1].hood, {file: "gone.package"}), false, "the copy has gone");
           eq(errs(), ["Couldn't put it back: its kept copy isn't there any more."], "said, without Try again");
+          window.api = async (p, b) => p === "/api/studio/made/putback" && b.file === "gone.package" ? {error: "Couldn't put it back: the disk is full.", final: true} : was(p, b);
+          await madePutBack(sent[0][1].hood, {file: "gone.package"});
+          eq(errs(), ["Couldn't put it back: the disk is full."], "(1082) the next one that goes wrong takes the first one's place");
           const again = madePutBack(sent[0][1].hood, {file: "r.package"});
           await until(() => about().some(t => /^Putting it back\.(?! The first)/.test(t)), "said shortly the second time");
           await again; eq([errs().length, about().length], [1, 1], "the error's still there, beside the newest message");
         } finally { window.api = was; qa("#toast .toast.bad").forEach(t => t.remove()); }
+        {   // (1082) a double-click on a link that saves a file saves it once; other links aren't held back
+          const box = document.createElement("div"); box.innerHTML = `<a href="#x" download="x.txt"><b>Save</b></a><a href="#x"><b>Go</b></a>`; document.body.append(box);
+          let let1 = []; box.addEventListener("click", e => { let1.push(!e.defaultPrevented); e.preventDefault(); });
+          for (const b of box.querySelectorAll("b")) for (const detail of [1, 2]) b.dispatchEvent(new MouseEvent("click", {bubbles: true, cancelable: true, detail}));
+          box.remove(); eq(let1, [true, false, true, true], "saved once");
+        }
         // (audit 20 Dec) an eye colour Sims carry names them first: "Taken out" was said while nothing was undone
         await until(() => !q("#ask[open]") && q("#dBody [data-chg-undo='7']") && !q("#dBody [data-chg-undo='7']").disabled, "the list again");
         sent.length = 0;
