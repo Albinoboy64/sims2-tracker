@@ -24,6 +24,7 @@ class PutBack(unittest.TestCase):
         self.made = dbpf_write.MadeFolder(os.path.join(self.game, "Downloads"), os.path.join(self.tmp, "g"), lambda: self.open)
         self.world = types.SimpleNamespace(copied=[], objects=None)
         self.world.add_copied = self.world.copied.extend
+        self.world.add_worn = lambda notes: setattr(self.world, "worn", notes)
         self.world.allow_objects = lambda objects, scene: setattr(self.world, "objects", (objects, scene))
         self.planner = object()
         self.ready = True
@@ -107,6 +108,7 @@ class PutBack(unittest.TestCase):
         calls = self.saved()
         self.assertTrue(self.back("Sims 2 Tracker Bea 1.package", place="savedsims")["ok"])
         self.assertEqual(calls, [("Sims 2 Tracker Bea 1", b"made", self.world, {"what": "the thing", "place": "savedsims", "tag": "0123456789abcdef"})])
+        self.assertEqual(self.world.worn, [], "(1001) one who can't be read is left for the check to refuse")
 
     def test_a_table_and_decor_are_checked_against_the_games_objects(self):
         source = types.SimpleNamespace(objects=lambda: "the game's objects", scene="the game's models")
