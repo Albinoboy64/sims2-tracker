@@ -1,8 +1,9 @@
 /* Sims 2 Tracker Studio: the fixed set every change to the sitting rule (s3math.js: seatedFrames, seatFix) has to pass (1051 to 1056). The rule
    changed in five releases, and each mend opened a neighbouring case, so all the cases are kept here together, each marked sat or not:
    - made-up bodies, dancing and seated, filmed from six sides and six heights, held all the clip long or for part of it;
+   - (1073, 1076) the same between those: other leans, sides, heights and seats, and dancers who move, as every real one does;
    - the real clips' own readings (sitting_real.json), marked by eye from the video.
-   sittingSet(M, real) counts the clips read wrongly in each group. Put before the page checks by tests/test_studio_page.py. */
+   sittingSet(M, real) names the clips read wrongly in each group; the ones known of are in sitting_known.json. Put before the page checks by tests/test_studio_page.py. */
 "use strict";
 window.sittingSet = (M, real) => {
   const R = Math.PI / 180, N = 90, FROM = 27, TILL = 63, ASPECT = 16 / 9, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -30,22 +31,36 @@ window.sittingSet = (M, real) => {
     want.forEach((v, f) => { if (v === null || want[Math.max(0, f - 6)] !== want[Math.min(want.length - 1, f + 6)] && group !== "real") return; n++; if ((w[f] > 0.5) !== v) bad++; });
     const g = wrong[group] ||= {of: 0, wrong: [], share: {}}; g.of++; if (bad > 0.3 * n) g.wrong.push(name); if (group === "real") g.share[name] = Math.round(100 * bad / n);
   };
-  const made = (group, name, sits, pose, round, up, {rest = null, legs, sure = 1} = {}) => {   // (rest: how they are at the start and the end)
-    const [A, B] = [pose, rest || pose].map(p => film(p, round, up)), at = Array.from({length: N}, (_, f) => f >= FROM && f < TILL ? A : B);
+  const made = (group, name, sits, pose, round, up, {rest = null, legs, sure = 1} = {}) => {   // (rest: how they are at the start and the end; pose: one, or one a frame)
+    const [A, B] = [pose, rest || pose].map(p => typeof p === "function" ? null : film(p, round, up)), at = Array.from({length: N}, (_, f) => A ? f >= FROM && f < TILL ? A : B : film(pose(f), round, up));
     count(group, `${name}, ${round} round, ${up} up`, at.map(x => x.P.map(v => v.slice())), at.map(x => legs === undefined ? StudioScene.kit.legsSeen(x.img, ASPECT) : legs), at.map(() => sure), at.map(x => sits && (!rest || x === A)));
   };
-  const SITS = {chair: [85, 0, 0], desk: [85, 0, 20], tucked: [85, 20, 0], sofa: [80, -10, -25], "leaning back": [85, 0, -25], "low seat": [70, 0, 0], "sloping thighs": [60, 0, 0], drummer: [80, 10, 35]};
-  const stood = body(5, 0, 0), bent = body(30, 20, 0);
+  const SITS = {chair: [85, 0, 0], desk: [85, 0, 20], tucked: [85, 20, 0], sofa: [80, -10, -25], "leaning back": [85, 0, -25], "high stool": [70, 0, 0], "sloping thighs": [60, 0, 0], drummer: [80, 10, 35]};
+  const SEATS = {"chair, thighs level": [90, 0, 0], "thighs 75": [75, 0, 0], perched: [65, 10, 0], "feet tucked well back": [85, 35, 0], "deep seat": [85, -30, -30], "low sofa": [100, -10, -20], "over a desk": [85, 0, 35]};
+  const DANCES = [[30, 20], [40, 20], [45, 20], [45, 25], [50, 25], [50, 30], [55, 25], [60, 20]], stood = body(5, 0, 0), bent = body(30, 20, 0);
+  // (a real dancer's knees go through 36 degrees or more over a clip, from the 5th to the 95th hundredth; a sitter's 5 to 31: here 40, once a second)
+  const moving = (t, s, lean) => f => { const a = Math.sin(f * 2 * Math.PI / 15); return body(t + 12 * a, s + 8 * a, lean); };
   for (const round of [0, 45, 90, 120, 135, 180]) for (const up of [-15, 0, 10, 20, 30, 40]) {
-    for (const [t, s] of [[30, 20], [40, 20], [45, 20], [45, 25], [50, 25], [50, 30], [55, 25], [60, 20]]) for (const lean of [0, 20]) {
+    for (const [t, s] of DANCES) for (const lean of [0, 20]) {
       const p = body(t, s, lean), name = `thighs ${t}, shins ${s}, lean ${lean}`;
       made("dancer, all through", name, false, p, round, up); made("dancer, for a while", name, false, p, round, up, {rest: bent});
       if (!lean) made("dancer, legs hard to see", name, false, p, round, up, {sure: 0.3});
+      made("dancer, moving", name, false, moving(t, s, lean), round, up);
     }
+    for (const [t, s] of DANCES) for (const lean of [5, 10, 15]) made("dancer, leaning a little, all through", `thighs ${t}, shins ${s}, lean ${lean}`, false, body(t, s, lean), round, up);
+    for (const [name, v] of Object.entries(SEATS)) { made("other seats, all through", name, true, body(...v), round, up); made("other seats, for a while", name, true, body(...v), round, up, {rest: stood}); }
     for (const [name, v] of Object.entries(SITS)) {
       made("sitter, all through", name, true, body(...v), round, up); made("sitter, for a while", name, true, body(...v), round, up, {rest: stood});
       if (up === 0 || up === 20) { made("sitter, feet out of the picture", name, true, body(...v), round, up, {legs: null}); if (/^(chair|desk|tucked)$/.test(name)) made("sitter, legs hard to see", name, true, body(...v), round, up, {sure: 0.3, legs: null}); }
     }
+  }
+  for (const round of [20, 70, 105, 160]) for (const up of [5, 15, 25, 35]) {   // (sides and heights between those above)
+    for (const [t, s] of DANCES) for (const lean of [5, 10, 15]) {
+      const name = `thighs ${t}, shins ${s}, lean ${lean}`;
+      made("dancer, in between, all through", name, false, body(t, s, lean), round, up); made("dancer, in between, for a while", name, false, body(t, s, lean), round, up, {rest: bent});
+      made("dancer, moving", name, false, moving(t, s, lean), round, up);
+    }
+    for (const [name, v] of Object.entries(SITS)) { made("sitter, in between, all through", name, true, body(...v), round, up); made("sitter, in between, for a while", name, true, body(...v), round, up, {rest: stood}); }
   }
   // (every third frame, in centimetres; legs and sure in hundredths, legs null for feet out of the picture and "b" for from behind)
   const I = [11, 12, 23, 24, 25, 26, 27, 28], thrice = xs => xs.flatMap(x => [x, x, x]);

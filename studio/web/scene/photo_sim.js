@@ -4,15 +4,19 @@
   // head; the tracker then fits Create-a-Sim's own sliders, within their ranges, so the head moves as the photo's face
   // differs from it. Colours are read from the photo and can be changed. Nothing is written to the game.
   const PH = {lm: null, lmP: null, pm: null, pmP: null, maps: new Map(), sims: null};
+  // (1081: closed while it was still starting, it isn't kept: faceModelClose closes it when it's there)
+  const keptOnce = (k, make) => PH[k + "P"] || (() => { const p = make().then(m => { if (PH[k + "P"] === p) PH[k] = m; return m; }, e => { if (PH[k + "P"] === p) PH[k + "P"] = null; throw e; }); return (PH[k + "P"] = p); })();
+  // (1089) another photo chosen: a name that came from the photo before goes, one they typed is kept
+  const nameAfter = (spec, raw) => spec && [raw, "A photo Sim"].includes(spec.name) ? {...spec, name: ""} : spec;
   const faceModelOnce = () => {   // (one, however many ask at once; made again if the browser took its drawing context)
     if (PH.lm?.lost()) { try { PH.lm.close(); } catch {} PH.lm = null; PH.lmP = null; }
-    return (PH.lmP ||= faceModel().then(m => (PH.lm = m), e => { PH.lmP = null; throw e; }));
+    return keptOnce("lm", faceModel);
   };
   // (0.67, B13) the pose model that finds the people in a photo: one, kept like the face model. One made and closed
   // for each photo left its memory to the browser's tidy-up, and a long visit ran out
   const photoPoseOnce = () => {
     if (PH.pm?.lost()) { try { PH.pm.close(); } catch {} PH.pm = null; PH.pmP = null; }
-    return (PH.pmP ||= mpAside("PoseLandmarker", poseOptions("IMAGE", 6)).then(m => (PH.pm = m), e => { PH.pmP = null; throw e; }));
+    return keptOnce("pm", () => mpAside("PoseLandmarker", poseOptions("IMAGE", 6)));
   };
   // (0.67, B13) every MediaPipe task in the page is made here, on a small canvas of its own. MediaPipe draws each
   // picture through a WebGL context on that canvas, even on the CPU. Closing a task frees its context at once: left
@@ -40,17 +44,27 @@
     if (typeof Worker === "function" && !mpAside.bad.has(kind)) {
       try {
         const w = await mpWorker({op: "make", kind, options});
-        const ask = async (fn, pic) => { const bmp = await createImageBitmap(pic); return (await w.ask({op: "run", fn, bmp}, [bmp], 30000)).got; };
-        return {detect: pic => ask("detect", pic), close: w.close, lost: w.dead, aside: true,
-                segment: async pic => { const g = await ask("segment", pic); return {categoryMask: g.mask ? {width: g.width, height: g.height, getAsUint8Array: () => g.mask} : undefined}; }};
+        // (1081) a worker that dies, or says nothing for 12 seconds, isn't the end of the read: the page's own model takes over from that picture on
+        let own = null, page = null, shut = false;
+        const ask = async (fn, pic) => {
+          if (!own) {
+            try { const bmp = await createImageBitmap(pic), {got: g} = await w.ask({op: "run", fn, bmp}, [bmp], 12000);
+              return fn === "segment" ? {categoryMask: g.mask ? {width: g.width, height: g.height, getAsUint8Array: () => g.mask} : undefined} : g; }
+            catch (e) { if (shut || !w.dead()) throw e; console.warn(`${kind}'s worker stopped:`, e); }
+          }
+          const t = page = await (own ||= mpTask(kind, options));
+          if (shut) throw new Error("closed");
+          return t[fn](pic);
+        };
+        return {detect: pic => ask("detect", pic), segment: pic => ask("segment", pic), aside: true, lost: () => shut || !!page?.lost(),
+                close: () => { shut = true; w.close(); own?.then(t => t.close(), () => {}); }};
       } catch (e) { mpAside.bad.add(kind); console.warn(`${kind} in a worker:`, e); }
     }
     const t = await mpTask(kind, options);
     return {detect: async pic => t.detect(pic), segment: async pic => t.segment(pic), close: () => t.close(), lost: () => t.lost()};
   }
   function faceModelClose() {
-    try { PH.lm?.close(); } catch {} PH.lm = null; PH.lmP = null;
-    try { PH.pm?.close(); } catch {} PH.pm = null; PH.pmP = null;
+    for (const k of ["lm", "pm"]) { const p = PH[k + "P"]; PH[k] = PH[k + "P"] = null; p?.then(m => { try { m.close(); } catch {} }, () => {}); }
     const sp = segP; segP = null; segM = null; sp?.then(m => { try { m.close(); } catch {} }, () => {});   // (0.48: the hair segmenter too)
     const fp = PH.fmP; PH.fmP = null; fp?.then(m => { try { m.close(); } catch {} }, () => {});   // (0.72c: and the photo's face shapes model)
   }
@@ -351,9 +365,11 @@
   let segM = null;
   const segModel = () => {
     if (segM?.lost()) { try { segM.close(); } catch {} segM = null; segP = null; }   // (made again if the browser took its context: mpTask)
-    return (segP ||= mpAside("ImageSegmenter", {baseOptions: {modelAssetPath: "/studio/mp/selfie_multiclass_256x256.tflite", delegate: "CPU"}, runningMode: "IMAGE",
+    if (segP) return segP;
+    const p = segP = mpAside("ImageSegmenter", {baseOptions: {modelAssetPath: "/studio/mp/selfie_multiclass_256x256.tflite", delegate: "CPU"}, runningMode: "IMAGE",
                                                outputCategoryMask: true, outputConfidenceMasks: false})
-      .then(m => (segM = m), e => { segP = null; throw e; }));
+      .then(m => { if (segP === p) segM = m; return m; }, e => { if (segP === p) segP = null; throw e; });   // (1081: closed while it was starting, it isn't kept)
+    return p;
   };
   // photo points P onto picture points R: [c, s, tx, ty] with R = [[c, -s], [s, c]] P + t
   function laySimilar(P, R) {

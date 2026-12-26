@@ -688,6 +688,7 @@
     // across the picture), joints at their limits, limbs through the body, feet sliding while planted, and jitter
     const rep = {err3: 0, err2: 0, n: 0, limits: 0, hits: 0, slide: 0, planted: 0, jitter: 0, jn: 0, frames: frames.length};
     let prevFeet = null, prevJ = null, prevJ2 = null;
+    const downs = [[], []], footUp = k => { for (const v of whileDown(downs[k])) { rep.slide += v; rep.planted++; } downs[k] = []; };   // (1080: landing and lifting off left out, as in fixMetrics)
     for (const p of P) {
       const cam = [-Math.cos(p.fr.heading), Math.sin(p.fr.heading), 0];   // (the camera's direction in the person's own space)
       const sc = M.poseScore(p.sk, ref ? M.bodyFrame(ref[P.indexOf(p)], p.fr.heading).pts : p.fr.pts, cam);
@@ -697,7 +698,7 @@
       const Wg = M.world(p.sk), placed = v => { const w = turned(p, v); return [w[0] + p.T[0], w[1] + p.T[1], w[2]]; };   // (as the Sim stands: turned and carried)
       const ft = ["l_foot", "r_foot"].map(n => base.at[n] !== undefined ? placed(Wg[base.at[n]].t) : null);
       const lowest = Math.min(...ft.filter(Boolean).map(v => v[2]));
-      if (prevFeet) ft.forEach((v, k) => { const u = prevFeet[k]; if (v && u && v[2] < lowest + 0.03 && u[2] < lowest + 0.03) { rep.slide += Math.hypot(v[0] - u[0], v[1] - u[1]); rep.planted++; } });
+      if (prevFeet) ft.forEach((v, k) => { const u = prevFeet[k]; if (v && u && v[2] < lowest + 0.03 && u[2] < lowest + 0.03) downs[k].push(Math.hypot(v[0] - u[0], v[1] - u[1])); else footUp(k); });
       prevFeet = ft;
       const J = M.SCORE_JOINTS.map(([b]) => base.at[b] !== undefined ? placed(Wg[base.at[b]].t) : null);
       if (prevJ && prevJ2) J.forEach((v, k) => { if (v && prevJ[k] && prevJ2[k]) { rep.jitter += M.len(M.add(M.sub(v, M.scale(prevJ[k], 2)), prevJ2[k])); rep.jn++; } });
@@ -711,6 +712,7 @@
       tx.push(Math.max(-100000, Math.min(100000, Math.round(p.T[0] * 1000)))); ty.push(Math.max(-100000, Math.min(100000, Math.round(p.T[1] * 1000))));
       if (hasFace) { const fi = P.indexOf(p), fv = (gface ? gface.rows[fi] : detail[fi]?.face) || {}; for (const n of faceNames) face.push(Math.max(-3000, Math.min(3000, Math.round((fv[n] || 0) * 1000)))); }
     }
+    footUp(0); footUp(1);
     const report = {err3: rep.n ? rep.err3 / rep.n : null, err2: rep.n ? rep.err2 / rep.n : null, limits: rep.frames ? rep.limits / rep.frames : 0,
                     hits: rep.frames ? rep.hits / rep.frames : 0, slide: rep.planted ? rep.slide / rep.planted : 0, planted: rep.planted, jitter: rep.jn ? rep.jitter / rep.jn : 0, frames: rep.frames};
     if (keepReport) MOTION_REPORTS.set(a?.rec?.guid || "", report);
@@ -1196,9 +1198,9 @@
     + (r.hands || (r.face !== null && r.face !== undefined) ? " Frames in between are filled from the ones either side." : "")
     // (0.29) limbs out of the picture: held steady rather than guessed
     + (r.unseenLegs >= 0.05 ? ` Their legs were out of view in ${Math.round(r.unseenLegs * 100)}% of it, so the Sim's legs stay as last seen, easing to standing.` : "")
-    + (r.feetOut >= 0.1 ? ` Their feet were out of the picture in ${Math.round(r.feetOut * 100)}% of it, so the Sim's legs may not match.` : "")   // (1057)
+    + (r.feetOut >= 0.1 && r.feetOut - (r.unseenLegs || 0) >= 0.1 ? ` Their feet were out of the picture in ${Math.round(r.feetOut * 100)}% of it, so the Sim's legs may not match.` : "")   // (1057)
     + (r.dimLegs >= 0.1 ? ` Their legs were hard to see in ${Math.round(r.dimLegs * 100)}% of it, so the Sim's legs may not match.`
-      : r.dimLeg >= 0.25 ? ` One leg was hard to see in ${Math.round(r.dimLeg * 100)}% of it, so the Sim's may not match there.` : "")
+      : r.dimLeg >= 0.25 ? ` One leg was hard to see in ${Math.round(r.dimLeg * 100)}% of it, so that leg may not match.` : "")
     + (r.unseenArms >= 0.05 ? ` An arm was out of view in ${Math.round(r.unseenArms * 100)}% of it and is held as last seen.` : "");
   // a Sim as their copied movement has them at this moment of the timeline (before it starts: as posed; after it
   // ends: its last frame). sk is a copy, changed in place.

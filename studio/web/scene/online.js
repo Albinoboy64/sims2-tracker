@@ -1144,6 +1144,7 @@
         const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height)), cv = box.querySelector("#scPhPhoto"), src = document.createElement("canvas");
         src.width = cv.width = Math.round(bmp.width * k); src.height = cv.height = Math.round(bmp.height * k);
         src.getContext("2d").drawImage(bmp, 0, 0, src.width, src.height); bmp.close?.();
+        ph.spec = nameAfter(ph.spec, ph.raw);
         ph.src = src; ph.cv = cv; ph.faces = null; ph.raw = f.name.replace(/\.[^.]+$/, "").slice(0, 60); ph.ref = null; ph.refPick = false; ph.markPick = null; ph.q = null;
         ph.chose = null; ph.choseFit = null; ph.hairFrom = "";   // (a new first photo: someone new, so nothing of theirs to keep)
         box.querySelector("#scPhKeepRow").hidden = false;   // (0.49: a photo to keep, if they want)

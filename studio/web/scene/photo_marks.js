@@ -1342,7 +1342,7 @@
             got = await api("/api/studio/gamesong", {hood: hood(), station, total: buf.length, name: f.name.replace(/\.[^.]+$/, "")});
             if (!got.error) {
               st.msg = `<p class="hint">Saved. It's on ${esc(got.station_name)} next time the game starts.</p>`;
-              st.file = null;
+              if (st.file === f) st.file = null;   // (1086: one chosen meanwhile is kept)
             }
           }
         } catch (er) { got = {error: couldnt("put it in the game", er)}; }

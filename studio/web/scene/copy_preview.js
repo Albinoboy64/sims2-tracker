@@ -43,7 +43,9 @@
   }
   const fixFigures = (b, x, first = "as copied") => {
     const slide = m => m.planted ? `${m.slide.toFixed(1)} cm a second` : "no feet planted";
-    return `Shaking: ${b.jitter.toFixed(1)} mm ${first}, ${x.jitter.toFixed(1)} mm with your choices. Planted feet sliding: ${slide(b)}, then ${slide(x)}. `
+    // (1089: feet held where they're planted pull the legs about a little, which read as the choices making a steady copy worse)
+    const held = b.planted && x.planted && x.jitter > b.jitter + 0.5 && x.slide < b.slide - 1 ? " (a little more, from holding their feet still)" : "";
+    return `Shaking: ${b.jitter.toFixed(1)} mm ${first}, ${x.jitter.toFixed(1)} mm with your choices${held}. Planted feet sliding: ${slide(b)}, then ${slide(x)}. `
       + `Frames under the floor: ${b.under}, then ${x.under}. Sudden turns: ${b.flips}, then ${x.flips}.`;
   };
   const playerHtml = (names, first = "As copied") => `<div class="sc-cp-play"><button type="button" class="btn small" id="scCpPlay">Play</button><input type="range" id="scCpAt" data-no-number min="0" max="1" step="0.01" value="0" aria-label="Where in the movement"><output id="scCpTime"></output></div>`

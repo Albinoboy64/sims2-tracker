@@ -321,6 +321,7 @@
       };
       const lookedForCuts = (a, b) => cutsFound || cutSpans.some(([p, q]) => p <= a && q >= b);
       const foundKey = () => JSON.stringify([trim?.from, trim?.to, $b("#scMvSpeed")?.value, cuts.filter(c => trim && c > trim.from && c < trim.to), pins, ...(byHelper() ? ["helper", !!$b("#scMvStill")?.checked] : [])]);
+      const clipKey = () => srcFile ? [srcFile.name, srcFile.size, srcFile.lastModified].join("|") : srcId || MV.url;
       const find = async (v, dur) => {
         if (tracks?.length && !isPhoto && foundAs === foundKey()) return go(2);   // (back from there with nothing changed: they're found already)
         const {f0, to, speed} = partOf(dur);
@@ -359,8 +360,13 @@
         // second body finder against 0.179 moved)
         const pinK = t => { const x = (t - f0) / step, k = Math.max(0, Math.min(n - 1, Math.round(x))); return cutFrames.includes(k) && x < k - 1e-6 ? k - 1 : k; };   // (a click before a cut stays in its own shot)
         const partPins = pins.filter(p => p.t >= f0 - 0.05 && p.t <= to + 0.05).map(p => ({who: p.who, k: pinK(p.t), x: p.x, y: p.y})), t0 = performance.now();
+        // (1072) the same part of the same video, found already: the same people again, at once. (A copy of what was found: later steps write on it)
+        const same = isPhoto ? "" : JSON.stringify([clipKey(), f0, step, n, cutFrames, lookedForCuts(f0, to), partPins]), had = same && (MV.found ||= []).find(x => x.key === same);
         let got;
-        try { got = await bodyPoints(v, f0, n, step, job, cutFrames, lookedForCuts(f0, to), partPins); }
+        try {
+          got = had ? structuredClone(had.frames) : await bodyPoints(v, f0, n, step, job, cutFrames, lookedForCuts(f0, to), partPins);
+          if (same && got && !had) { MV.found.unshift({key: same, frames: structuredClone(got)}); MV.found.length = Math.min(2, MV.found.length); }
+        }
         catch (e) {
           console.warn("pose model:", e);
           const why = job.going ? `a frame of the ${isPhoto ? "photo" : "video"} couldn't be read` : "the pose model didn't start";
@@ -379,7 +385,7 @@
           return;
         }
         if (!got || MV.job !== job || !mine()) return;
-        MV.job = null; busyWith(false); bgBtn.hidden = true; findPace = (performance.now() - t0) / 1000 / n; looked = new Map();
+        MV.job = null; busyWith(false); bgBtn.hidden = true; if (!had) findPace = (performance.now() - t0) / 1000 / n; looked = new Map();
         if (showPeople(got, n)) foundAs = key;
       };
       // (0.32) the capture helper: GVHMR on this PC's graphics card fits a body to the part being used (one person, the
@@ -462,6 +468,11 @@
           frames = got;
           MV.frames = frames;   // (kept for the page checks and for looking into a video that went wrong)
           tracks = given || (isPhoto ? follow(frames) : clearOnes(follow(frames)));   // (902: not someone the model was never sure of)
+          if (!given && !isPhoto) {   // (1072)
+            const at = f => from + f * step;
+            if (MV.numbers?.clip === clipKey() && !tracks.some(t => t.pick !== undefined)) tracks = asNumbered(tracks, MV.numbers.at, at);
+            if (tracks.length) MV.numbers = {clip: clipKey(), at: whereabouts(tracks, at)};
+          }
           if (!given) tracks.forEach(t => { t.aspect = frames.vw / frames.vh; t.cuts = frames.cuts; t.stillCamera = stillCamera(frames, t); });   // (0.29: for anchoring the points to the picture, and each shot on its own; 0.31: whether the camera stood still)
         }
         if (!tracks.length) { said(isPhoto ? "No one was found in the photo. It may be too dark, out of focus or too far away. Try one where a whole person shows clearly."

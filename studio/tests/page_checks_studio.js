@@ -79,9 +79,15 @@
         window.open = (...a) => { asked.push(a); return fake; };
         await Studio.scene({guids: ["0000a001"]});
         eq(asked[0]?.[1], "s2studio", "the window's name");
-        const left = store.get("studioAsk", null);
-        ok(fake.went === `${location.origin}/?studio=1#${left?.id}` && left.id.length > 5 && left.ask.guids[0] === "0000a001", "what to open is left for it, and the address only says which: " + fake.went);
-        store.set("studioAsk", null);
+        const [at, id1] = fake.went.split("#");
+        // (1084) a second one asked for at once: each window address finds its own, once, and no settings are written
+        const told = []; const chg = store.changed; store.changed = k => told.push(k);
+        try { await Studio.scene({guids: ["0000a002"]}); } finally { store.changed = chg; }
+        const id2 = fake.went.split("#")[1];
+        ok(at === `${location.origin}/?studio=1` && id1.length > 5 && id1 !== id2, "the address only says which: " + fake.went);
+        localStorage.setItem("s2t.studioAsk.old1", JSON.stringify({ask: {}, at: Date.now() - 61000}));
+        eq([Studio.askLeft(id1)?.guids, Studio.askLeft(id2)?.guids, Studio.askLeft(id1), Studio.askLeft("%7B%7D"), told, Object.keys(localStorage).filter(k => k.startsWith("s2t.studioAsk."))],
+          [["0000a001"], ["0000a002"], null, null, [], []], "what to open is left for it");
         fake.Studio = {inWindow: true}; fake.location.origin = location.origin;   // (already open: told, not reloaded)
         fake.went = "";
         await Studio.scene({scene: "abc"});
@@ -734,16 +740,24 @@
       const fastest = (bone, deg) => { const s = StudioScene.smoothFix(a, turnOf(bone, deg), {smooth: "normal"}), z = f => 2 * Math.asin(s.q[(f * B + names.indexOf(bone)) * 4 + 2] / 1e4) * 180 / Math.PI; return Math.max(...Array.from({length: n - 1}, (_, f) => Math.abs(z(f + 1) - z(f)))); };
       const snap = f => 60 * Math.max(0, 1 - Math.abs(f - 20) / 3), shake = f => f % 2 ? 1.5 : -1.5;
       const [headSnap, backSnap, headShake] = [fastest("head", snap), fastest("spine1", snap), fastest("head", shake)];
+      // (1080) a head that wobbles 10 degrees goes as fast as a turn, but isn't one: smoothed as much as the back is
+      const wobble = f => 7 * Math.sin(f * 2 * Math.PI / 8), [headWob, backWob] = [fastest("head", wobble), fastest("spine1", wobble)];
+      ok(Math.abs(headWob - backWob) < 0.1 && headWob < 5, `a wobbling head is smoothed (${headWob.toFixed(2)}, the back ${backWob.toFixed(2)} degrees a frame)`);
       ok(headSnap > 19 && backSnap < 17.5 && headShake < 1, `a fast head turn kept, shaking smoothed (${[headSnap, backSnap, headShake].map(v => v.toFixed(1)).join(", ")} degrees a frame, of 20, 20 and 3)`);
       // (632) a foot that only slides in as it lands isn't a planted foot sliding
       const landing = {...m0, lift: Array(n).fill(0), turn: Array(n).fill(0), q: turnOf("head", () => 0).q, x: Array.from({length: n}, (_, f) => f === 1 ? 20 : f === 0 ? 0 : 20)}, creeping = {...landing, x: landing.x.map((_, f) => 10 * f)};
       const [sLand, sCreep] = [StudioScene.fixMetrics(a, landing), StudioScene.fixMetrics(a, creeping)];
       ok(sLand.slide < 0.1 && sLand.planted > 50 && Math.abs(sCreep.slide - 15) < 1, `sliding counts a foot that's down, not one landing (${sLand.slide.toFixed(1)}, ${sCreep.slide.toFixed(1)} cm a second)`);
+      // (1080) a quick step of two or three frames goes by its stillest moment
+      eq([[], [4], [5, 1], [9, 1, 2, 8]].map(StudioScene.kit.whileDown), [[], [4], [1], [1, 2]], "the speeds that count while a foot's down");
       const wordsOf = (b, x, strong) => StudioScene.fixWords(["Loki", "Circe"], b, x, strong).join(" "), calm = {under: 0, over: 0, flips: 0, jitter: 10}, sunk = {...calm, under: 9};
       eq(wordsOf([sunk, calm], [calm, calm]), "Loki went through the floor in places, and that's mended.", "what the fixes mended, in words");
       eq(StudioScene.fixWords(["Loki"], [{...calm, flips: 2}], [calm], false, [{flips: false}]).join(" "), "Loki turned round suddenly in places: Undo sudden turns mends that.", "(813) not mended with its tick off");
       eq(wordsOf([sunk, calm], [sunk, calm]), "Loki went through the floor in places: Never through the floor mends that.", "and what would mend the rest");
       eq([wordsOf([calm, calm], [calm, {...calm, jitter: 60}]).includes("more smoothing"), wordsOf([calm, calm], [calm, {...calm, jitter: 60}], true)], [true, ""], "more smoothing suggested only while there's more to have");
+      // (1089) holding feet still costs a steady copy a little shaking: said, rather than left to read as the choices making it worse
+      const fig = (j, s) => ({...calm, jitter: j, slide: s, planted: 3}), noted = (b, x) => /a little more, from holding their feet still/.test(StudioScene.fixFigures(b, x));
+      eq([noted(fig(9.4, 24.1), fig(12.2, 3.5)), noted(fig(114, 55), fig(77, 1)), noted(fig(9.4, 3), fig(12.2, 3.5)), noted(calm, fig(12, 0))], [true, false, false, false], "only where that's why");
       const up = {...calm, over: 0.9}, tipOf = (...on) => StudioScene.fixWords(on.map((_, k) => ["Loki", "Circe"][k]), on.map(() => up), on.map(() => up), false, on).join(" ").split(": ")[1];
       eq([tipOf({floor: false, carry: false}), tipOf({floor: true, carry: false}), tipOf({floor: true, carry: true}), tipOf({floor: true}), tipOf({floor: true, carry: false}, {floor: false, carry: true})],
         ["Never through the floor mends that.", "Keep feet on the floor mends that.", "it may be a jump, so it's left.", "it may be a jump, so it's left.", "Never through the floor mends that."], "(907) the note names a fix that isn't on yet");
@@ -805,7 +819,10 @@
       const side = JSON.parse((() => { const img = J.map(([x, y]) => [0.5 + x * 0.3, 0.5 + y * 0.4]), low = img.map(([x, y], i) => [x, i > 26 ? 1.2 : y]);
         return JSON.stringify([[img, 0.2], [low, 1]].map(([pic, v]) => StudioScene.motionFrom({sk, start0: sk}, StudioScene.cleanTrack({metric: true, aspect: 1.5, cuts: new Set(), f: Array.from({length: 40}, () => ({img: pic, w: J.map(([x, y, z], i) => [x, y, z, i === 26 ? v : 1])}))}), true, false).report)); })());
       const saidOf = r => (rl({...rep, dimLegs: 0, ...r}, false, false).match(/(One leg|Their (feet|legs))[^.]*\./g) || []).join(" ");
-      eq(side.map(r => saidOf({dimLegs: r.dimLegs, dimLeg: r.dimLeg, feetOut: r.feetOut})), ["One leg was hard to see in 100% of it, so the Sim's may not match there.", "Their feet were out of the picture in 100% of it, so the Sim's legs may not match."], "one leg, and feet out of the picture");
+      eq(side.map(r => saidOf({dimLegs: r.dimLegs, dimLeg: r.dimLeg, feetOut: r.feetOut})), ["One leg was hard to see in 100% of it, so that leg may not match.", "Their feet were out of the picture in 100% of it, so the Sim's legs may not match."], "one leg, and feet out of the picture");
+      // (1079) in the window too, and not said twice where the legs were out of view as well. (1080) standing still for 40 frames is 37 steps between them a foot, the first and last left out
+      const window1 = StudioScene.motionFrom({sk, start0: sk}, StudioScene.cleanTrack({aspect: 1.5, cuts: new Set(), f: Array.from({length: 40}, () => ({img: J.map(([x, y], i) => [0.5 + x * 0.3, i > 26 ? 1.2 : 0.5 + y * 0.4]), w: person(0)}))}), true, false).report;
+      eq([window1.feetOut, saidOf({feetOut: 1, unseenLegs: 1}), side[0].planted], [1, "Their legs were out of view in 100% of it, so the Sim's legs stay as last seen, easing to standing.", 74], "feet out of the picture, and feet planted");
       // (1051) the back is held up in the movement made, where the hips were a guess
       const thrown = on => { const pts = StudioScene.cleanTrack({metric: true, aspect: 1.5, cuts: new Set(), f: Array.from({length: 40}, () => ({img: J.map(([x, y]) => [0.5 + x * 0.3, 0.5 + y * 0.4]), w: J.map(([x, y, z], i) => i < 23 ? [x, y * 0.6, z + y * 0.8, 1] : [x, y, z, 1])}))});
         pts.guessed = pts.map(() => on); return JSON.stringify(StudioScene.motionFrom({sk, start0: sk}, pts, true, false)); };
@@ -906,6 +923,35 @@
       eq([await Promise.race([many[7], new Promise(r => setTimeout(r, 3000, "still waiting"))]), fm1.lost(), await fm1.detect(plainPic).then(() => "answered", e => e.message)],
         ["closed", true, "the worker stopped"], "closed, it says so and doesn't leave anyone waiting");
       const realWorker = window.Worker, warn = console.warn;
+      // (a drawn figure: the models see no person in a drawing, so real photos are compared by hand: studio/README.md, 1088)
+      const figure = document.createElement("canvas"); figure.width = figure.height = 256;
+      const fg = figure.getContext("2d"), blob = (c, ...a) => { fg.fillStyle = c; fg.beginPath(); fg.ellipse(...a, 0, 0, 7); fg.fill(); };
+      fg.fillStyle = "#8fa5b5"; fg.fillRect(0, 0, 256, 256); blob("#3a2415", 128, 88, 48, 56); blob("#d9a383", 128, 100, 36, 46); fg.fillStyle = "#a33"; fg.fillRect(68, 160, 120, 96); fg.fillStyle = "#d9a383"; fg.fillRect(112, 138, 32, 26);
+      for (const x of [113, 143]) { blob("#fff", x, 94, 7, 4); blob("#222", x, 94, 3, 3); } blob("#b55", 128, 124, 11, 4); blob("#c08c70", 128, 108, 4, 8);
+      const cutOf = async m => { const mk = (await m.segment(figure)).categoryMask, all = JSON.stringify([...mk.getAsUint8Array()]); mk.close?.(); return all; };
+      try {
+        const sm0 = await StudioScene.segModel(), fromWorker = await cutOf(sm0);
+        // (1081) the worker dies on the third picture: the page's own model answers it, the same, and those after it
+        let asked = 0; console.warn = () => {};
+        window.Worker = function (...a) { const w = new realWorker(...a), post = w.postMessage.bind(w); w.postMessage = (m, give) => { if (m.op === "run" && ++asked === 3) { w.terminate(); setTimeout(() => w.onerror({message: "gone"}), 0); } else post(m, give); }; return w; };
+        sm0.close();
+        const dying = await StudioScene.segModel(), answers = [];
+        for (let k = 0; k < 4; k++) answers.push(await cutOf(dying) === fromWorker);
+        eq([answers, asked, dying.lost()], [[true, true, true, true], 3, false], "a worker that dies part-way: the page carries on, with the same answers");
+        dying.close(); eq([dying.lost(), await dying.segment(figure).then(() => "answered", e => e.message)], [true, "closed"], "and closed, it's closed");
+        // (1081) closed while a model is still starting: it's shut when it gets there, and not kept
+        let ended = 0;
+        window.Worker = function (...a) { const w = new realWorker(...a), stop = w.terminate.bind(w); w.terminate = () => { ended++; stop(); }; return w; };
+        const starting = StudioScene.kit.faceModelOnce(); StudioScene.kit.faceModelClose(); const late = await starting;
+        await new Promise(r => setTimeout(r, 0));
+        eq([ended, late.lost()], [1, true], "a model still starting when Scene closes is shut");
+        // (and one started again meanwhile is the one kept)
+        for (const once of [StudioScene.kit.faceModelOnce, StudioScene.kit.segModel]) {
+          const first = once(); StudioScene.kit.faceModelClose(); const second = once(), shutOne = await first, still = once() === second, kept = await second;
+          eq([shutOne.lost(), still, kept.lost(), await once() === kept], [true, true, false, true], "the one asked for after it is kept");
+          StudioScene.kit.faceModelClose();
+        }
+      } finally { window.Worker = realWorker; console.warn = warn; }
       try {
         window.Worker = function () { throw new Error("no workers here"); }; console.warn = () => {};
         const [sm2, ...cut2] = await cutOut(), fm2 = await StudioScene.faceModel();
@@ -927,6 +973,10 @@
       const tt = StudioScene.follow(told);
       eq(tt.length, 2, "two people, the one lost for a frame joined back up");
       eq(tt.map(t => t.f.filter(Boolean).length).sort(), [4, 5], "each in the frames they were seen in");
+      // (1072) found again a little differently, people keep last time's numbers; someone new comes after them; another part of the clip counts too
+      const crowd = (xs, from = 0) => xs.map(x => ({who: x, f: Array.from({length: 30}, (_, f) => f >= from ? person(x + 0.001 * f, 0.5) : null)})), secs = f => f / 15, K1 = StudioScene.kit;
+      const last = K1.whereabouts(crowd([0.2, 0.5, 0.8]), secs), numbered = (xs, from, t = secs) => K1.asNumbered(crowd(xs, from), last, t).map(t2 => t2.who);
+      eq([numbered([0.8, 0.21, 0.5]), numbered([0.35, 0.8, 0.2], 12), numbered([0.8, 0.5]), numbered([0.8, 0.2], 0, f => 60 + f / 15)], [[0.21, 0.5, 0.8], [0.2, 0.8, 0.35], [0.5, 0.8], [0.8, 0.2]], "people keep their numbers from one search to the next");
       const clean = StudioScene.cleanTrack({f: [null, ...tr[0].f.slice(1)]});
       // (0.28) a copied face moves the Sim's shapes the way the game's own expressions do: raised brows and a wide-open
       // jaw as its surprise has them (brows negative, jaw positive), lowered brows as its frown, a pucker as its pout
@@ -1193,8 +1243,10 @@
         const M3 = kt.M, pose = (kneeFwd, kneeDown) => { const p = Array.from({length: 33}, () => [0, 0, 1]);
           for (const [sx, h, k, a, he, to] of [[-0.1, 23, 25, 27, 29, 31], [0.1, 24, 26, 28, 30, 32]]) { p[h] = [sx, 0, 0.5]; p[k] = [sx, kneeFwd, 0.5 - kneeDown]; p[a] = [sx, kneeFwd + 0.02, 0.07 - kneeDown + 0.19]; p[he] = [sx, kneeFwd - 0.02, 0.05 - kneeDown + 0.19]; p[to] = [sx, kneeFwd + 0.15, 0.05 - kneeDown + 0.19]; }
           return p; };
-        const sat = Array.from({length: 24}, () => pose(0.28, 0.19)), w = M3.seatFix(sat, 18, sat.map(() => 0.3));
+        const sat = Array.from({length: 24}, () => pose(0.28, 0.19)), w = M3.seatFix(sat);
         ok(w[12] > 0.9 && Math.abs(sat[12][25][2] - (0.5 - 0.338 * Math.sin(7 * Math.PI / 180))) < 0.01, `a seated person's thighs come up to 7 degrees below level (${sat[12][25][2].toFixed(3)})`);
+        // (1074) and whatever the picture says of their legs, or with their feet out of it
+        eq([0.3, 0.5, 0.56, 0.7, null].map(v => { const P = Array.from({length: 24}, () => pose(0.28, 0.19)); return M3.seatFix(P, 18, P.map(() => v))[12] > 0.9; }), [true, true, true, true, true], "the same sitter, by the picture's figure");
         const stood = Array.from({length: 12}, () => pose(0.02, 0.45)); M3.seatFix(stood);
         ok(Math.abs(stood[6][25][2] - 0.05) < 1e-9, "standing legs left alone");
         // (963) the same knees on someone whose legs show long in the picture are a dancer's, not a sitter's
@@ -1238,13 +1290,20 @@
         // and nor are any out of view
         eq([0.9, 0.2, -1].map(v => { const P = chair.map(p => p.map(q2 => q2.slice())); return M3.seatFix(P, 18, P.map(() => 0.4), P.map(() => v))[12] > 0.9; }), [true, true, false], "level thighs, legs seen, guessed at and out of view");
         eq([0.9, 0.2].map(v => { const P = Array.from({length: 24}, () => pose(0.3, 0.14)); return M3.seatFix(P, 18, P.map(() => 0.4), P.map(() => v))[12] > 0.9; }), [true, false], "sloping thighs, legs seen and guessed at");
-        // (1051 to 1056) the fixed set. Each figure is how many are read wrongly now: a change to the rule may lower them, never raise them.
-        // The dancers left wrong lean or squat deeply all through the clip and never straighten up, which reads as someone seated does; the
+        // (1051 to 1056) the fixed set. Every case read wrongly now is named in sitting_known.json: a change to the rule may take some off, never add
+        // one (1088: they were only counted, so one could be put right and another go wrong unseen).
+        // The dancers left wrong hold one lean or squat, dead still, all through the clip, which reads as someone seated does; the
         // sitters left wrong have sloping thighs or a deep sofa and are never seen standing, mostly from behind
-        const set = window.sittingSet(M3, window.sittingReal), most = {"dancer, all through": 142, "dancer, for a while": 0, "dancer, legs hard to see": 0, "sitter, all through": 65, "sitter, for a while": 2,
-          "sitter, feet out of the picture": 1, "sitter, legs hard to see": 0, "real": 0};
-        eq(Object.keys(set), Object.keys(most), "the groups");
-        for (const k of Object.keys(most)) ok(set[k].wrong.length <= most[k], `${k}: ${set[k].wrong.length} of ${set[k].of} read wrongly, ${most[k]} before: ${set[k].wrong.slice(0, 12).join("; ")}`);
+        const set = window.sittingSet(M3, window.sittingReal), known = window.sittingKnown;
+        eq(Object.keys(set), Object.keys(known), "the groups");
+        for (const k of Object.keys(known)) {
+          const more = set[k].wrong.filter(name => { const m = /^(.*), (\d+) round, (-?\d+) up$/.exec(name); return !m || !known[k][m[1]]?.[m[2]]?.includes(+m[3]); });
+          ok(!more.length, `${k}: ${more.length} newly read wrongly: ${more.slice(0, 12).join("; ")}`);
+        }
+        eq(["dancer, moving", "dancer, for a while", "dancer, in between, for a while", "sitter, in between, for a while", "real"].map(k => set[k].wrong.length), [0, 0, 0, 0, 0], "none wrong at all");
+        // (1076) on the floor with the knees up, standing up before and after: nothing to raise, so not a point moves
+        const upKnees = Array.from({length: 40}, () => { const p = pose(0.32, -0.27); for (const i of [27, 28, 29, 30, 31, 32]) p[i] = [p[i][0], 0.01, 0.51]; return p; }), wasUp = JSON.stringify(upKnees); M3.seatFix(upKnees, 18, upKnees.map(() => 0.1));
+        ok(JSON.stringify(upKnees) === wasUp, "someone on the floor with their knees up is left as they are");
         const off = Object.entries(set.real.share).filter(([k, v]) => v > (/^sits and stands, from the front/.test(k) ? 12 : /^sits/.test(k) ? 5 : 0));
         eq([off, Object.keys(set.real.share).length], [[], 14], "the real clips, in percent of frames wrong");
         // (1051) someone cut off at the thighs whose guessed feet land in the picture: legs that jump about are out of view and their back stays
@@ -1255,6 +1314,11 @@
           const ct = StudioScene.cleanTrack({aspect: 1.5, cuts: new Set(), f}); return [ct.sure[20] < 0, !!ct.guessed?.[20], ct.sure[38] < 0];
         };
         eq([cut51(0.1, 0.2), cut51(0.01, 0.2), cut51(0.1, 0.95), cut51(0.1, 0.2, 0.3)], [[true, true, true], [false, false, false], [false, false, false], [false, false, false]], "jumping legs, still ones, sure ones, and a short spell of guessing");
+        // (1079) one leg guessed at all through, as a far leg is side on: that one's out of view, and the other isn't, though its knee is a little unsure
+        const farLeg = (() => { const f = Array.from({length: 40}, (_, n) => ({img: Array.from({length: 33}, (_, i) => [0.5 + (i % 2 ? 0.05 : -0.05) + (i > 24 && i % 2 && n % 2 ? 0.1 : 0), i < 23 ? 0.4 : i < 25 ? 0.7 : i < 27 ? 0.8 : 0.9]),
+            w: pose(0.02, 0.4).map((p, i) => [p[0], i < 23 ? -0.4 : i < 25 ? 0 : 0.3, i < 23 ? -0.5 : 0, i > 24 ? i % 2 ? 0.2 : 0.7 : 1])}));
+          const ct = StudioScene.cleanTrack({aspect: 1.5, cuts: new Set(), f}); return [ct[20][25][3] < 0, ct[20][26][3] < 0, !!ct.guessed]; })();
+        eq(farLeg, [true, false, false], "one leg out of view, the other seen");
         const backUp = a => { const p = pose(0.02, 0.4); for (const i of [11, 12]) p[i] = [i === 11 ? -0.18 : 0.18, 0.5 * Math.sin(a * Math.PI / 180), 0.5 + 0.5 * Math.cos(a * Math.PI / 180)]; M3.steadyBack([p, null], [true, true]); return Math.round(Math.atan2(p[11][1], p[11][2] - 0.5) * 180 / Math.PI); };
         eq([50, -50, 15].map(backUp), [20, -20, 15], "a guessed back leans 20 degrees at most");
         // (964) with hands and face read too, the points keep all the clip's notes
@@ -1324,6 +1388,8 @@
       const Q = R.map(([x, y, z]) => [2 * (c * x - s * y) + 5, 2 * (s * x + c * y) - 3, 2 * z + 1]);
       const back = StudioScene.lay(Q, R);
       ok(back.every((p, k) => p.every((v, i) => Math.abs(v - R[k][i]) < 1e-6)), "laid back on the points they came from");
+      eq([["Ann", "Ann"], ["A photo Sim", "Ann"], ["Bea", "Ann"]].map(([name, raw]) => StudioScene.kit.nameAfter({name, age: "Adult"}, raw)).concat(StudioScene.kit.nameAfter(null, "Ann")),
+         [{name: "", age: "Adult"}, {name: "", age: "Adult"}, {name: "Bea", age: "Adult"}, null], "(1089) another photo: the last one's name goes, a typed one stays");
       const fm = await StudioScene.faceModel();
       ok(fm && typeof fm.detect === "function", "the face model is ready");
       fm.close();
@@ -1509,6 +1575,14 @@
       eq(q("#scLotLevel").value, "2", "stood on its ground floor");
       const w = q("#scLotWalls"); w.value = "cut"; w.dispatchEvent(new Event("change", {bubbles: true}));
       await until(() => q("#scLotTop")?.options[0].textContent === "The floor stood on", "cut away: what's above the floor stood on is hidden");
+      {   // (328, 1088) Save picture draws the lot with its walls as they show. (nothing's drawn here: what the picture's own view is told)
+        const was = window.S3View, view = S.view, told = [];
+        window.S3View = (cv, stages, o) => { told.push(o.lot?.()); return null; };
+        S.view ||= {camera: {}, zoom: 1, lift: 0, pan: [0, 0], frame: null, close() {}};
+        try { q("#scPhoto").click(); await until(() => q("#scPGo"), "Save picture's box"); q("#scPGo").click(); await until(() => told.length, "the picture's view"); }
+        finally { window.S3View = was; S.view = view; }
+        ok(told[0]?.walls === "cut" && told[0].top > 2.5 && told[0].top < 3, "the picture's walls are cut away too: " + JSON.stringify(told));
+      }
       ok(q("#scLotHome") && !q("#scLotBack"), "Add who lives here; nothing to put back");
       S.lotSel = 4; q("#scTop [data-sc-tool=move]").click();
       await until(() => q("#scLotTake") && q("#scLotDrop"), "a thing on the lot: make it a piece, or take it away");
@@ -2472,13 +2546,15 @@
     const k37Grey = btoa(String.fromCharCode(...new Uint8Array(16 * 16 * 4).map((_, i) => i % 4 === 3 ? 255 : 128)));
     const k37Png = async colour => { const c = Object.assign(document.createElement("canvas"), {width: 40, height: 40}), g = c.getContext("2d"); g.fillStyle = colour; g.fillRect(0, 0, 40, 40); return new File([await new Promise(r => c.toBlob(r, "image/png"))], "photo.png", {type: "image/png"}); };
     const k37Files = (input, file) => { const dt = new DataTransfer(); dt.items.add(file); input.files = dt.files; input.dispatchEvent(new Event("change", {bubbles: true})); };
+    let k37Asked = [];
     const k37Set = (el, v, ...types) => { el.value = v; for (const t of types) el.dispatchEvent(new Event(t, {bubbles: true})); };
     const k37Wall = () => ({textures: [{label: "wall", size: [256, 256], tids: []}, {label: "trim", size: [64, 64], tids: []}], sizes: [[256, 256], [512, 512]], what: "wall", ages: [], tested: true, cost: 5, from: "the game"});
     async function k37Maker(kind, items, plan, run, from = "game") {
+      k37Asked = [];
       const realFetch = window.fetch, realCap = Element.prototype.setPointerCapture, colour = store.get("mkColour", null);
       window.fetch = (u, o, ...a) => {
         const s = String(u);
-        if (s.startsWith("/api/studio/make/items.json")) return k37Reply({items, total: items.length});
+        if (s.startsWith("/api/studio/make/items.json")) { k37Asked.push(new URLSearchParams(s.split("?")[1])); return k37Reply({items, total: items.length, ages: ["teen", "adult"]}); }
         if (s === "/api/studio/make/plan") return k37Reply(plan);
         if (s === "/api/studio/make/preview") return k37Reply({pictures: plan.textures.map((_, k) => ({index: k, w: 16, h: 16, rgba: k37Grey}))});
         return realFetch(u, o, ...a);
@@ -2652,6 +2728,20 @@
         M.recipes[1].keep = true;
         k37Set(q("#mkAt"), "1", "change");
         ok(!M.paintOn && q("#mkFlat").hidden, "choosing a kept part closed it too");
+      });
+    });
+    await check("Make for the game: From the game and From Downloads each ask for their own (1071)", async () => {
+      const list = [{key: "c1", label: "Gown, red", who: "women", file: "", what: "outfit", name: "g", age: "adult"}, {key: "c2", label: "Bea", who: "women", file: "Bea.package", what: "outfit", name: "s", age: "adult"}];
+      await k37Maker("clothes", list, k37Wall(), async M => {
+        const age = q("#mkAgeFilter"); k37Set(age, "adult", "input");
+        await until(() => M.items && k37Asked.at(-1).get("age") === "adult", "an age chosen");
+        q('[data-mk-from="downloads"]').click();
+        await until(() => M.items && M.from === "downloads", "From Downloads");
+        eq([k37Asked[0].get("from"), k37Asked.at(-1).get("from"), k37Asked.at(-1).get("age"), q("#mkAgeFilter").value], ["game", "downloads", null, ""], "asked for by where they're from, and an age chosen among the game's isn't carried over");
+        ok(q('[data-mk-item="c2"]') && !q('[data-mk-item="c1"]'), "only Downloads' shown");
+        q('[data-mk-from="photo"]').click();
+        await until(() => M.items && M.from === "photo", "From a photo");
+        eq(k37Asked.at(-1).get("from"), null, "a photo's colour goes on either");
       });
     });
     await check("8.37 controls: in Make for the game, a skin tone started from a photo takes the photo's colour", async () => {

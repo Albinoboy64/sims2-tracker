@@ -31,8 +31,8 @@ class StudioPage(test_page.PageTests):
             checks = f.read().replace(b"\r\n", b"\n")   # (529: a clone may have Windows line endings)
         if self._testMethodName == "test_studio_page":   # (1051 to 1056: the fixed set the sitting rule has to pass)
             at = os.path.join(server.HERE, "studio", "tests", "sitting_")
-            with open(at + "set.js", "rb") as f, open(at + "real.json", "rb") as real:
-                checks = f.read().replace(b"\r\n", b"\n") + b"window.sittingReal = " + real.read().replace(b"\r\n", b"\n").rstrip() + b";\n" + checks
+            with open(at + "set.js", "rb") as f, open(at + "real.json", "rb") as real, open(at + "known.json", "rb") as known:
+                checks = (f.read() + b"window.sittingReal = " + real.read().rstrip() + b";\nwindow.sittingKnown = " + known.read().rstrip() + b";\n").replace(b"\r\n", b"\n") + checks
         if self._testMethodName == "test_studio_page_2":   # (the second file's checks in place of the first's, after its helpers and first check)
             with open(os.path.join(server.HERE, "studio", "tests", "page_checks_studio_2.js"), "rb") as f:
                 more = f.read().replace(b"\r\n", b"\n")

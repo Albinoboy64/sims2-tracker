@@ -399,6 +399,24 @@
         StudioScene.motionDialog(0);
         await until(() => q("#scMvFile"), "opened again");
         ok(!q("#scMvBody").offsetParent, "nothing carried over from the one discarded");
+        // (1072) the same video chosen again: its people aren't looked for twice, and keep the numbers they had
+        const MV = StudioScene.kit.MV, film = new File(parts, "A crowd.webm", {type: "video/webm", lastModified: 1}), key = ["A crowd.webm", film.size, 1].join("|");
+        const bounce = f => { const p = at(f); return {...p, w: p.w.map(v => [...v]), img: p.img.map(v => [...v])}; }, aside = (p, dx) => ({...p, img: p.img.map(([x, y]) => [x + dx, y])});
+        const choose = async () => { const dt = new DataTransfer(); dt.items.add(film); q("#scMvFileIn").files = dt.files; q("#scMvFileIn").dispatchEvent(new Event("change")); await until(() => q("#scMvFind").offsetParent && !q("#scMvFind").disabled && !q("#scMvFind").hidden, "the video open", 15000);
+          const here = q('input[name="scMvHow"][value="page"]'); if (here && !here.checked) here.click(); };   // (never the capture helper, where this PC has one)
+        const people = async (most, few) => {   // (what the search found, told as if it had: one at `most` throughout, one at `few` for two thirds)
+          const f0 = MV.found[0], N = f0.frames.length;
+          for (let f = 0; f < N; f++) f0.frames[f] = [aside(bounce(f), most), ...(f < 0.67 * N ? [aside(bounce(f), few)] : [])];
+          q("#scMvFind").click(); await until(() => q("#scMvBody").dataset.step === "2", "the people", 15000);
+          return [...q("#scMvWho").textContent.matchAll(/There (all|nearly|for most)/g)].map(m => m[1]);
+        };
+        await choose(); q("#scMvFind").click();
+        await until(() => /No one was found/.test(q("#scMvProg").textContent) && MV.found?.length === 1, "no one in a plain film", 60000);
+        const one = await people(-0.25, 0.25);
+        eq([one, MV.numbers.clip === key, MV.found.length], [["all", "for most"], true, 1], "found already, so not looked for again");
+        q("#scDialog [data-sc-dlg-close]").click(); StudioScene.motionDialog(0); await until(() => q("#scMvFile"), "opened a third time");
+        await choose();
+        eq(await people(0.25, -0.25), ["for most", "all"], "Person 1 is still the one on the left, though the other is there for more of it now");
       } finally { window.api = real; S3View.able = able; q("#scDialog [data-sc-dlg-close]")?.click(); await closeScene(); }
     });
 

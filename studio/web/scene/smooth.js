@@ -38,6 +38,8 @@
     const w = sgWeights(Math.min(h, (n - 1) >> 1)), H = (w.length - 1) / 2, at = f => y[f < 0 ? -f : f >= n ? 2 * (n - 1) - f : f];
     return y.map((_, f) => w.reduce((t, c, j) => t + c * at(f + j - H), 0));
   };
+  // (1080) of a foot's speeds while it's near the floor, those it's really down for: a quick step of two or three frames goes by its stillest moment
+  const whileDown = run => run.length > 2 ? run.slice(1, -1) : run.length ? [Math.min(...run)] : [];
   function fixMetrics(a, m) {   // ({jitter mm, slide cm/s of planted feet, planted: how many times one was, under frames, over: the share of frames clear of the floor, flips})
     const n = m.lift.length, P = [], base = a.start0 || a.sk, {floor: floorRest, parts} = fixParts(base);
     for (let f = 0; f < n; f++) { const sk = movedOne({...m, at: 0}, M.copySk(base), f / m.fps), W = M.world(sk); P.push(Object.fromEntries(parts.map(([b, r]) => [b, [W[sk.at[b]].t, r]]))); }
@@ -59,7 +61,7 @@
           const r0 = onBody(f - 1, p0), r1 = onBody(f, p1);
           if (Math.hypot(r1[0] - r0[0], r1[1] - r0[1]) * m.fps < 0.35) { run.push(Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) * m.fps); continue; }
         }
-        for (const v of run.slice(1, -1)) { slide += v; sn++; }
+        for (const v of whileDown(run)) { slide += v; sn++; }
         run = [];
       }
     }
@@ -97,7 +99,8 @@
   const onFloor = (at, d, floor) => { const t = at.map((v, c) => v + d[c]); t[2] = Math.max(t[2], Math.min(at[2], floor)); return t; };
   // (633) a head turned fast kept nearly as fast: smoothing took about a third off its speed. soft: the smoothed turns, a list of n
   // for each of x, y, z, w; firm: the same with only the spikes out. Where the smoothed head is turning, the frames come from firm.
-  const HEAD_FAST = [30, 90];   // (degrees a second: up to the first all smoothed, from the second none)
+  // (1080: only a real turn, though. A head that wobbles 10 degrees goes as fast, and keeping that kept the shaking)
+  const HEAD_FAST = [30, 90], HEAD_FAR = [15, 30];   // (degrees a second, and degrees within half a second: up to the first all smoothed, from the second none)
   function headTurns(soft, firm, fps, cuts = null) {
     const n = soft[0].length, at = f => { const q = soft.map(s => s[f]), l = Math.hypot(...q) || 1; return q.map(c => c / l); };
     const fast = soft[0].map((_, f) => {
@@ -106,7 +109,10 @@
       const p = at(a), q = at(b);
       return 2 * Math.acos(Math.min(1, Math.abs(p.reduce((t, c, j) => t + c * q[j], 0)))) / deg * fps / Math.max(1, b - a);
     });
-    const w = fast.map((_, f) => { const x = Math.max(0, Math.min(1, (Math.max(...fast.slice(Math.max(0, f - 2), f + 3)) - HEAD_FAST[0]) / (HEAD_FAST[1] - HEAD_FAST[0]))); return x * x * (3 - 2 * x); });
+    const apart = (f, g) => 2 * Math.acos(Math.min(1, Math.abs(at(f).reduce((t, c, j) => t + c * at(g)[j], 0)))) / deg, R = Math.max(2, Math.round(fps / 4));
+    const far = f => { let a = f, b = f, most = 0; while (a > 0 && f - a < R && !cuts?.includes(a)) a--; while (b < n - 1 && b - f < R && !cuts?.includes(b + 1)) b++; for (let i = a; i <= b; i++) for (let j = i + 1; j <= b; j++) most = Math.max(most, apart(i, j)); return most; };
+    const ramp = (v, [lo, hi]) => { const x = Math.max(0, Math.min(1, (v - lo) / (hi - lo))); return x * x * (3 - 2 * x); };
+    const w = fast.map((_, f) => { const x = ramp(Math.max(...fast.slice(Math.max(0, f - 2), f + 3)), HEAD_FAST); return x ? x * ramp(far(f), HEAD_FAR) : 0; });
     return soft.map((s, c) => s.map((v, f) => v + ((w[f - 1] ?? w[f]) + 2 * w[f] + (w[f + 1] ?? w[f])) / 4 * (firm[c][f] - v)));
   }
   function smoothFix(a, m0, o) {

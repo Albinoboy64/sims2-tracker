@@ -820,6 +820,19 @@
     for (let k = 0; k < MAX_PEOPLE && others.length; k++) if (!list[k]) list[k] = others.shift();
     return list.filter(Boolean);
   }
+  // (1072) the people in a crowd kept in the order they had last time: the search isn't quite the same twice, and a little more or less of someone
+  // moved everyone's number, so the Sims landed on other dancers. was: whereabouts() of the last ones; timeOf: a frame's time in the video, in seconds
+  const whereabouts = (tracks, timeOf) => tracks.map(tr => new Map(tr.f.flatMap((p, f) => p ? [[Math.round(5 * timeOf(f)), [...hipOf(p), torsoOf(p)]]] : [])));
+  function asNumbered(tracks, was, timeOf) {
+    const now = whereabouts(tracks, timeOf), pairs = [], slot = new Map();
+    was.forEach((A, a) => now.forEach((Z, z) => {
+      const both = [...Z.keys()].filter(t => A.has(t)); if (both.length < Math.max(2, 0.25 * Math.min(A.size, Z.size))) return;
+      const d = both.reduce((s, t) => { const [x, y, r] = A.get(t), [x2, y2, r2] = Z.get(t); return s + Math.hypot(x - x2, y - y2) / Math.max(r, r2); }, 0) / both.length;
+      if (d < 0.6) pairs.push([d, a, z]);
+    }));
+    for (const [, a, z] of pairs.sort((x, y) => x[0] - y[0])) if (!slot.has(z) && ![...slot.values()].includes(a)) slot.set(z, a);
+    return tracks.map((t, z) => [slot.get(z) ?? 1000 + z, t]).sort((x, y) => x[0] - y[0]).map(([, t]) => t);
+  }
   // (902) how sure the pose model is of someone in a frame: the average of its scores for the shoulders, hips, arms and
   // legs that are inside the picture (one outside it is only a guess, however plain the person). And how much of the
   // part they're clearly there for, 0 to 1: frames it's sure of, in runs of four or more (about a quarter of a second).
@@ -871,9 +884,11 @@
     // (guessed for most of the clip: the odd frame between, with too few round it to tell, counts as seen only when the model is as sure as it is of
     // legs in view)
     const there = f.map((p, i) => ok(p) ? i : -1).filter(i => i >= 0);
-    if (there.filter(i => got[0][i]).length + there.filter(i => got[1][i]).length >= there.length) {
-      got.most = true;
-      legs.forEach(([, k, a], s) => there.forEach(i => { if (Math.min(f[i].w[k][3], f[i].w[a][3]) < 0.9) got[s][i] = true; }));
+    // (1079: one leg hidden all through, as someone's far leg is side on, says nothing about the other: each needs a quarter of its own)
+    const [L, R] = got.map(g => there.filter(i => g[i]).length / Math.max(1, there.length)), both = Math.min(L, R) >= 0.25;
+    if (there.length && L + R >= 1) {
+      got.most = both;
+      legs.forEach(([, k, a], s) => (both || [L, R][s] >= 0.5) && there.forEach(i => { if (Math.min(f[i].w[k][3], f[i].w[a][3]) < 0.9) got[s][i] = true; }));
     }
     return got;
   }
@@ -994,9 +1009,10 @@
     res.legs = tr.aspect ? tr.f.map(p => legsSeen(p?.img, tr.aspect)) : null;   // (963, for M.seatFix)
     res.sure = out.map(p => Math.max(p[25][3], p[26][3]));   // (1032, for M.seatFix: the surer knee; where they aren't there, as when they were nearest)
     if (tr.guessed) res.guessed = out.map(p => p[25][3] < OUT_OF_VIEW / 2 && p[26][3] < OUT_OF_VIEW / 2);   // (1051, for M.steadyBack: the hips are a guess too)
-    // (1057) the capture helper always gives whole legs, seen or not: how much of the clip the feet were out of the picture for
+    // (1057, 1079) how much of the clip the feet were out of the picture for: the capture helper always gives whole legs, and in the window a foot
+    // just past the edge still counts as seen
     const there = tr.f.filter(p => p?.img?.length >= 29);
-    if (tr.metric) res.feetOut = there.filter(p => [27, 28].every(i => !(p.img[i][0] > 0 && p.img[i][0] < 1 && p.img[i][1] > 0 && p.img[i][1] < 1))).length / Math.max(1, there.length);
+    res.feetOut = there.filter(p => [27, 28].every(i => !(p.img[i][0] > 0 && p.img[i][0] < 1 && p.img[i][1] > 0 && p.img[i][1] < 1))).length / Math.max(1, there.length);
     if (tr.fresh) res.fresh = true;   // (0.86, a music video's: limbs out of view start each shot from standing)
     // (0.31) the path across the floor from the picture, when the camera stood still: smoothed over about a second
     // (within each shot), gaps filled, and each new shot carrying on from where the last one ended
