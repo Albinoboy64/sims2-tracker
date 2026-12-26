@@ -250,6 +250,45 @@ class Studio(TempCase):
         self.assertFalse(loaded(name), "still holding its folder")
         self.assertIsNotNone(sound._lib())
 
+    def test_clothes_added_while_its_open_can_be_started_from(self):
+        """Hair and clothes put in Downloads later weren't in Make for the game's list until the tracker started again."""
+        def idx(*names):
+            return {"outfits": {n: (n, 0, 8, 1, 0, 4, 0) for n in names}, "gzps": {}, "pkgs": ["x.package"]}
+        planner = types.SimpleNamespace(install=types.SimpleNamespace(idx=idx("afbodydress_red")))
+        ready = (planner, None, types.SimpleNamespace(downloads="d"))
+        with mock.patch.object(studio_server, "_make_ready", return_value=ready), mock.patch.object(studio_server, "_cc_file", return_value=""):
+            def listed(kind="clothes"):
+                return [x["key"] for x in studio_server.make_items(None, None, {"kind": [kind], "hood": ["x"]})["items"]]
+            self.assertEqual(listed(), ["afbodydress_red"])
+            planner._studio_lists["make_items"]["furniture"] = kept = []
+            planner.install.idx = idx("afbodydress_red", "afbodydress_blue")
+            self.assertEqual(sorted(listed()), ["afbodydress_blue", "afbodydress_red"])
+            self.assertIs(planner._studio_lists["make_items"]["furniture"], kept, "what Downloads has no part in isn't read again")
+
+    def test_a_neighbourhood_that_isnt_text_is_an_unknown_one(self):
+        """A request whose neighbourhood was a number or a list answered with a fault of the tracker's own."""
+        h = types.SimpleNamespace(store=types.SimpleNamespace(stamp=lambda k: 1))
+        self.assertEqual([server.Handler._hood(h, x) for x in (5, ["1~N001"], {}, None, True, "1~N001")], [None] * 5 + ["1~N001"])
+
+    def test_a_shared_video_has_to_be_one(self):
+        """A shared .webm's first bytes weren't looked at, as an .mp4's were."""
+        from studio import sharing
+        from studio import share
+
+        class Shared:
+            def __init__(self, **files):
+                self.files = {k + ".webm": v for k, v in files.items()}
+            names = staticmethod(lambda _start: [])
+            json = staticmethod(lambda _name, other=None: other)
+
+            def _stream(self, n):
+                return iter([self.files[n]])
+        real = bytes((0x1A, 0x45, 0xDF, 0xA3)) + bytes(40)
+        with mock.patch.multiple(sharing, _read_photo_sims=mock.DEFAULT, _read_recipes=mock.DEFAULT):
+            self.assertTrue(sharing.check_contents(Shared(clip=real)))
+            with self.assertRaisesRegex(share.ShareError, "isn't a video"):
+                sharing.check_contents(Shared(clip=b"MZ" + bytes(40)))
+
     def test_every_view_of_the_scene_knows_its_lot(self):
         """328: Walls (cut away, down) reached the stage and videos from Scene, but not a saved picture or a music video."""
         seen = 0

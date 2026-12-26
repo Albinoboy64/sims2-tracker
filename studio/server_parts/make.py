@@ -623,7 +623,11 @@ def make_items(h, sc, qs):
                         "file": "", "what": "hairstyle, made to the photo " + views, "name": sim.get("sname") or "", "sim": sim["id"]})
         items = [x for x in out if not find or any(find in x[f].lower() for f in ("label", "name", "who"))]
         return {"items": items[:MAKE_LIST_MAX], "total": len(items)}
-    cache = _cache(planner).setdefault("make_items", {})
+    cache, lists = _cache(planner).setdefault("make_items", {}), _cache(planner)
+    if lists.get("make_items_from") is not planner.install.idx:   # (Downloads has changed: its hair and clothes listed again)
+        lists["make_items_from"] = planner.install.idx
+        for k in ("hair", "clothes"):
+            cache.pop(k, None)
     if kind not in cache:
         out = []
         if kind == "hair":

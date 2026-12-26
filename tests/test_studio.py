@@ -4028,15 +4028,15 @@ class StudioRoutes(TempCase):
         with mock.patch.object(cc_check.World, "from_install", side_effect=build), mock.patch.object(savedsim, "game_packages", lambda i: []), \
                 mock.patch.dict(studio._saved_world, {"key": None, "world": None}):
             a = studio._saved_sim_world(self.data, dl)
-            self.assertIs(studio._saved_sim_world(self.data, dl), a)
+            self.assertIs(studio._saved_sim_world(self.data, dl)._dl, a._dl)   # (one kept world, each look at it its own: World.for_one_check)
             a.add_download((1, 2, 3, 4), "Sims 2 Tracker made\\x.package")
             b = studio._saved_sim_world(self.data, dl)
-            self.assertIsNot(b, a)
-            self.assertIs(studio._saved_sim_world(self.data, dl), b)
+            self.assertIsNot(b._dl, a._dl)
+            self.assertIs(studio._saved_sim_world(self.data, dl)._dl, b._dl)
             unreadable.append("held.package")
             studio._saved_world.update(key=None)
             c = studio._saved_sim_world(self.data, dl)
-            self.assertIsNot(studio._saved_sim_world(self.data, dl), c, "one that couldn't open a file isn't kept")
+            self.assertIsNot(studio._saved_sim_world(self.data, dl)._dl, c._dl, "one that couldn't open a file isn't kept")
 
     def test_a_lot_reads_the_index_under_the_planners_lock(self):
         """(Part 9) Downloads' index is brought up to date for a lot under the planner's lock, as for faces, so a new

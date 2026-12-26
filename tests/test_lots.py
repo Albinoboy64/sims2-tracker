@@ -458,6 +458,7 @@ class LotRoom(unittest.TestCase):
         for what, (key, how) in cases.items():
             with self.subTest(what):
                 self.assertFalse(cc_check.check_lot(changed(key, how), self.parts).ok)
+        self.assertIn("a wall corner has no wall", str(cc_check.check_lot(changed(*cases["a corner no wall uses"]), self.parts).problems))
         house = changed((lots.T_LOTDEF, 0), lambda raw: raw)       # (the empty lot with only the house flag)
         self.assertTrue(cc_check.check_lot(house, self.parts).ok)
         empty = made(self.parts)
