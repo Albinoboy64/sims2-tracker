@@ -729,6 +729,16 @@
         q: m0.q.map((_, k) => { const f = Math.floor(k / (4 * B)), head = Math.floor(k / 4) % B === names.indexOf("head"); return [0, head ? Math.round(5000 * shot(f)) : 0, 0, head && shot(f) ? 8660 : 10000][k % 4]; })};
       const cs = StudioScene.smoothFix(a, cutM, {smooth: "normal"}), hq = f => cs.q[(f * B + names.indexOf("head")) * 4 + 1];
       eq([cs.lift[19], cs.lift[20], cs.x[19], cs.x[20], hq(19), hq(20)], [0, 200, 0, 500, 0, 5000], "smoothing doesn't run across a cut");
+      // (633) a head flicked 60 degrees aside and back in under half a second keeps its speed; the same turn of the back is still smoothed, and so is a head's shaking
+      const turnOf = (bone, deg) => ({...m0, lift: Array(n).fill(0), turn: Array(n).fill(0), q: m0.q.map((_, k) => { const f = Math.floor(k / (4 * B)), h = Math.floor(k / 4) % B === names.indexOf(bone) ? deg(f) * Math.PI / 360 : 0; return [0, 0, Math.round(1e4 * Math.sin(h)), Math.round(1e4 * Math.cos(h))][k % 4]; })});
+      const fastest = (bone, deg) => { const s = StudioScene.smoothFix(a, turnOf(bone, deg), {smooth: "normal"}), z = f => 2 * Math.asin(s.q[(f * B + names.indexOf(bone)) * 4 + 2] / 1e4) * 180 / Math.PI; return Math.max(...Array.from({length: n - 1}, (_, f) => Math.abs(z(f + 1) - z(f)))); };
+      const snap = f => 60 * Math.max(0, 1 - Math.abs(f - 20) / 3), shake = f => f % 2 ? 1.5 : -1.5;
+      const [headSnap, backSnap, headShake] = [fastest("head", snap), fastest("spine1", snap), fastest("head", shake)];
+      ok(headSnap > 19 && backSnap < 17.5 && headShake < 1, `a fast head turn kept, shaking smoothed (${[headSnap, backSnap, headShake].map(v => v.toFixed(1)).join(", ")} degrees a frame, of 20, 20 and 3)`);
+      // (632) a foot that only slides in as it lands isn't a planted foot sliding
+      const landing = {...m0, lift: Array(n).fill(0), turn: Array(n).fill(0), q: turnOf("head", () => 0).q, x: Array.from({length: n}, (_, f) => f === 1 ? 20 : f === 0 ? 0 : 20)}, creeping = {...landing, x: landing.x.map((_, f) => 10 * f)};
+      const [sLand, sCreep] = [StudioScene.fixMetrics(a, landing), StudioScene.fixMetrics(a, creeping)];
+      ok(sLand.slide < 0.1 && sLand.planted > 50 && Math.abs(sCreep.slide - 15) < 1, `sliding counts a foot that's down, not one landing (${sLand.slide.toFixed(1)}, ${sCreep.slide.toFixed(1)} cm a second)`);
       const wordsOf = (b, x, strong) => StudioScene.fixWords(["Loki", "Circe"], b, x, strong).join(" "), calm = {under: 0, over: 0, flips: 0, jitter: 10}, sunk = {...calm, under: 9};
       eq(wordsOf([sunk, calm], [calm, calm]), "Loki went through the floor in places, and that's mended.", "what the fixes mended, in words");
       eq(StudioScene.fixWords(["Loki"], [{...calm, flips: 2}], [calm], false, [{flips: false}]).join(" "), "Loki turned round suddenly in places: Undo sudden turns mends that.", "(813) not mended with its tick off");
@@ -876,6 +886,23 @@
       const lm = await StudioScene.poseModel();   // (WebAssembly allowed by the page's policy, the model file served)
       ok(lm && typeof lm.detectForVideo === "function", "the pose model is ready");
       lm.close();
+      // (49) the models a photo is read with run off the page, and on it where a worker can't start, with the same answers
+      const plainPic = document.createElement("canvas"); plainPic.width = 64; plainPic.height = 48;
+      const pg = plainPic.getContext("2d"); pg.fillStyle = "#969696"; pg.fillRect(0, 0, 64, 48);
+      const cutOut = async () => { const sm = await StudioScene.segModel(), mk = (await sm.segment(plainPic)).categoryMask, cls = [...mk.getAsUint8Array()]; mk.close?.(); return [sm, mk.width, mk.height, cls.length, JSON.stringify(cls)]; };
+      const [sm1, ...cut1] = await cutOut(), fm1 = await StudioScene.faceModel(), none1 = (await fm1.detect(plainPic)).faceLandmarks;
+      eq([sm1.aside, cut1.slice(0, 3), fm1.aside, none1, fm1.lost()], [true, [64, 48, 3072], true, [], false], "a photo's models in workers of their own");
+      const many = Array.from({length: 8}, () => fm1.detect(plainPic).then(() => "answered", e => e.message));
+      await many[0]; fm1.close(); sm1.close();   // (closed with the rest still to be answered)
+      eq([await Promise.race([many[7], new Promise(r => setTimeout(r, 3000, "still waiting"))]), fm1.lost(), await fm1.detect(plainPic).then(() => "answered", e => e.message)],
+        ["closed", true, "the worker stopped"], "closed, it says so and doesn't leave anyone waiting");
+      const realWorker = window.Worker, warn = console.warn;
+      try {
+        window.Worker = function () { throw new Error("no workers here"); }; console.warn = () => {};
+        const [sm2, ...cut2] = await cutOut(), fm2 = await StudioScene.faceModel();
+        eq([sm2.aside, JSON.stringify(cut2) === JSON.stringify(cut1), fm2.aside, (await fm2.detect(plainPic)).faceLandmarks], [undefined, true, undefined, []], "no workers: the page's own, with the same answers");
+        fm2.close(); sm2.close();
+      } finally { window.Worker = realWorker; console.warn = warn; StudioScene.workersAgain(); }
       for (let k = errors.length - 1; k >= 0; k--) if (/TensorFlow Lite|XNNPACK/.test(errors[k])) errors.splice(k, 1);   // (MediaPipe's own "INFO" line, written as an error)
       // two people seen in turn, then one: followed by where their hips are; someone in under a fifth of it is dropped
       const pt = (x, y) => [x, y], person = (x, y) => ({w: Array.from({length: 33}, () => [0, 0, 0, 1]), img: Array.from({length: 33}, () => pt(x, y))});

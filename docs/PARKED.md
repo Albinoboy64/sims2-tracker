@@ -7,7 +7,17 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.76 (26 Dec 2026).
+Everything up to 8.76 went out (26 Dec 2026). Waiting for the next release (the small faults and the slow spots):
+
+- "Studio: reading a photo, or a dancer's hands and face, no longer holds the window up."
+- "The first time you open a Sim in Scene, checking which animations fit them takes under half as long."
+- "Copying a video: a head turned fast keeps its speed when the copy is smoothed."
+- "Smooth and fix: how much planted feet slide no longer counts a foot that's only landing or lifting off."
+- "Scene: a saved picture or a music video of a lot follows Walls: Cut away and Down."
+- "Make for the game: hair and clothes added to Downloads while the tracker is open can be started from straight away."
+- "Read-only files no longer stop a mod being moved to another drive, or an old version being removed."
+- "Lots and other things cut short while being put in the game can be undone."
+- "Versions & backups follows a job that's running when you open it, and photos in a family's history open with Enter or Space."
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
@@ -28,9 +38,7 @@ copy, below). Still to do:
 
 ## Left from the plan's stage 8 (24 Dec 2026)
 
-- **Reading a photo can still hold the window up (49):** the face, cut-out and hand models (MediaPipe) run in the page's own thread, and what
-  calls them expects an answer at once. The picture-matching models already run in a worker (`ortworker.js`). Moving the rest is a job of its own.
-- **Checking which animations fit two Sims (258)** still takes about 20 seconds the first time; it shows how far it is and is kept afterwards.
+Both are done (26 Dec 2026): 49, MediaPipe's models run in workers, and 258 takes about 7 seconds instead of 19.
 
 ## Left from the plan's stage 9 (24 Dec 2026)
 
@@ -650,46 +658,20 @@ performers apart needs look-matching and tuning).
 
 ## Small tidy-ups
 
-Left from the Phase 7 audit (20 Dec 2026): each was checked against the code, and none can damage the game or a save
-on its own. The medium ones were fixed then.
+The list from the Phase 7 audit (20 Dec 2026) was mended on 26 Dec 2026 (`tests/test_small_faults.py`). What's left of it is left as it is:
 
 - **Kept with the window, not the tracker's data** (audit of 8.47, item 39): the Lot maker's floor plan pictures (IndexedDB), so on
   another port they're missing until the tracker is back on the first one.
-- **Still on the page's own thread** (item 49): MediaPipe's face points and cut-outs. Its library needs the page's own picture elements;
-  SFace, OSNet and SigLIP run in `studio/web/ortworker.js`.
 - **The download's size** (item 64): left as it is (owner, 23 Dec 2026).
 - **The table** (item 43), measured on the megahood (993 Sims): a search redraws it in about 45 ms, and 200 ms with everyone listed
   (260 ms with every column on). Fine as it is; since then it can also be sorted as one list.
-- **Tracker page:** Versions & backups opened during a running job doesn't follow it; the report dialog's preview can
-  be a step behind on Enter or Copy; Put back in the archive can be pressed twice; Timeline photos don't open with Enter
-  or Space.
-- **Server:** `?studio=1#...` from another site opens Scene with that site's scene text (nothing is saved or
-  written); the notices watch can close its handle mid-wait; an update can't rename `app\` while the Speex sound file
-  is loaded (it fails safe and says so).
-- **Studio server:** a lot left "pending" has no Undo anywhere; the make-items start list is never re-read;
-  check-only routes add to the cached checker world (`allow_objects`, `add_copied`), so a later check is a little
-  looser; some bad request types answer 500 instead of 400; `gamesong.part` is read and removed outside the lock;
-  face details don't follow `MAKEUP_IN_GAME`.
-- **CC and game writes:** a read-only
-  file moved across drives can't be removed after the copy; a refused Recycle Bin move after archiving skips Undo;
-  a version moved across drives is checked by size and count only before the original goes; a restore's
-  `rmtree(ignore_errors)` leaves read-only files; `modarchive.add`
-  removes the source when an archived copy exists without hashing it again; snapshots sort names in lower case.
-- **Checks and tools:** `texshrink` leaves out a LIFO named by a version 7 or 8 texture; `running_game_process`
-  says "not running" if Windows can't list the processes.
-- **Studio makers:** the made-files mutex is named by the folder as given, not its real path; the checker world is
-  built before the save locks; far offsets in a saved Sim are flattened when it has no LOD15 head;
-  `coverings.free_name` doesn't step past a catalogue instance; `skins._made` has no lock.
-- **Lots, sharing and online:** `building.tiles_of` is slow on a huge OpenStreetMap building before the size check;
-  things aren't held to every building rule (levelling, some checker gaps); the helper's
-  cancel can race its finish; `check_built` can leave stray graph nodes; a shared file's
-  `.webm` header isn't checked.
-- **Studio page:** several dialogs' Save can be pressed twice (scene Save and Save as new, pose Save, MTS Install sets
-  busy late); a song chosen while busy is wiped; Find the people's button stays off after a failure; Try on can poll
-  twice; two error lines lack "Try again"; a trimmed video isn't let go when its length isn't a number; the Lot maker's
-  sizeButtons class names are swapped, `forget()` and shell.js's remove
-  buttons have no busy guard; the video maker doesn't restore the game window's front on an error; a failed "add"
-  leaves an empty "My video".
+- **Studio makers:** the checker's world is built before the save locks; far offsets in a saved Sim are flattened when it has no LOD15 head
+  (changing that would change what reaches the game).
+- **Lots:** things aren't held to every building rule (levelling, some checker gaps).
+- **Copied dances:** someone squatting and leaning forward from start to end is still sat (1031): it reads just like sitting seen from above.
+  In the Lindy hop clip the dancer crouches at 2 s (1032): she's hidden behind someone in the crowd from 0.9 to 3 s, so there's nothing to copy.
+  A video read twice doesn't come out quite the same (4 frames under the floor, then 7), which is what 669 was: the feet are the same
+  with faces on or off, on one reading. Never through the floor clears them.
 
 ## Waiting on a later turn (3D plan A: dances)
 

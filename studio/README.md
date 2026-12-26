@@ -1211,6 +1211,10 @@ Create parts) fill the window.
   camera going round them starts from the scene's camera. Known limit: someone walking away, seen from behind, can be read as facing the camera
   for a while (the man in the Pexels walking-away clip), which the Sim then copies.
 
+- **After 8.76** (632, 633), measured on 10 s each of four of the test clips: a head or neck turning fast (from 30, wholly from 90 degrees a
+  second) is taken from the movement with only its spikes out, so a fast turn keeps about 87% of its speed on Normal instead of
+  72%, and the head shakes no more. Planted feet slid no more with smoothing than without: the figure counted the frames a foot lands
+  and lifts off in, so those are left out (0.4 to 2.8 cm a second on Normal; 2.5 to 37 with Keep planted feet where they are off).
 - **0.54** (the owner's list, item 3, first part): **Smooth and fix.** A Sim with a copied movement has Smooth and
   fix… in Animate, which works on the movement already copied, without tracking the video again, each step a tick
   box: sudden turns-around undone (a jump of more than 2 rad in a frame, where the hips seemed to swap sides), spikes
@@ -1500,6 +1504,9 @@ Create parts) fill the window.
     while people are found, and each frame's looks (the whole frame, the sweep, everyone's close look) run at once,
     up to three workers on a PC with 12 or more threads. The same clip took 78 s instead of 157 s, with the same
     results. Where a worker can't start, the page's own model does it as before.
+    After 8.76 (49) MediaPipe's face, hand, people and cut-out models have workers of their own too (`mpAside`), so `detect` and
+    `segment` are waited for. Same answers to the last digit; a photo held the window up for 1.2 s in all, now under 0.1 s, and the
+    hands and face of a 1.6 s part of a video for 3.8 s, now not at all.
   - **Add a family:** Add a household lists each couple with their children (from the family tree, those living and
     able to be drawn) and sets them out in the family layout.
   - **Keep, and add another:** a possible child stays in view while another roll of the same parents joins beside
@@ -1553,8 +1560,7 @@ Create parts) fill the window.
     a Sim's page from a saved scene has "Open the scene", which opens that scene (the kept list now notes it). The
     household page's "Pose in Studio" was already there.
   - **Not done yet** from the quality bar: reference screenshots compared each version, a `--disable-gpu` check,
-    MediaPipe in a Worker (its tasks-vision code needs the page's own picture elements), and progress while a big
-    group loads.
+    and progress while a big group loads. (MediaPipe's photo, hand and face models went into workers after 8.76.)
 
 - **0.32** (the capture helper in Copy movement, from the plan): where the helper is set up on this PC (GVHMR, in the folder
   the `STUDIO_CAPTURE_HELPER` setting names, and nowhere else since the audit of 8.47; see the For the owner notes and the helper's own SETUP.md), Copy movement
