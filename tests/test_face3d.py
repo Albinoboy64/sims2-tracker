@@ -454,6 +454,26 @@ class Face3dTests(unittest.TestCase):
         self.assertEqual(sum(sk[n]["parent"] is None for n in "ab"), 1)
         self.assertIsNone(sk["c"]["parent"])
         face3d._skeleton_world(sk, {n: (v["q"], v["t"]) for n, v in sk.items()})
+
+    def test_only_what_moved_is_placed_again(self):
+        """(258) A bone's turn moves it and what hangs from it, and gives what placing the whole skeleton again gives."""
+        sk = {n: {"parent": p, "t": [0.1, 0.2, 0.3], "q": (0.0, 0.0, 0.0, 1.0), "bone": i}
+              for i, (n, p) in enumerate([("hand", "arm"), ("root", None), ("arm", "back"), ("back", "root"), ("leg", "root")])}
+        local = {n: (b["q"], list(b["t"])) for n, b in sk.items()}
+        W = face3d._skeleton_world(sk, local)
+        self.assertEqual(face3d._tree(sk)[1]["back"], ["back", "arm", "hand"], "parents before children")
+        leg = W["leg"]
+        local["arm"] = ((0.0, 0.6, 0.0, 0.8), local["arm"][1])
+        local["back"] = ((0.6, 0.0, 0.0, 0.8), local["back"][1])
+        face3d._place_again(sk, local, W, ("back", "arm"))
+        self.assertEqual(W, face3d._skeleton_world(sk, local))
+        self.assertIs(W["leg"], leg, "the rest left where it was")
+        sk["leg"]["parent"] = "arm"   # (a skeleton changed since is looked at afresh)
+        self.assertEqual(face3d._tree(sk)[1]["arm"], ["arm", "hand", "leg"])
+        many = [{"a": {"parent": None}} for _ in range(40)]
+        for s in many:
+            face3d._tree(s)
+        self.assertLessEqual(len(face3d._TREES), 16, "only the last few kept")
         d = self._anim("auskel", [("l_calf", 3, [(0x00, [(0, 0.0), (0, 1.0), (0, 2.0), (0, 3.0)]), (0x00, [(0, 0.0)]), (0x00, [(0, 0.0)])])],
                        ticks=200)   # (the channel's length field says 200: four keys spread over it were 0, 50, 100, 150)
         keys = face3d.read_anim(d)["bones"]["l_calf"]["rot"][0]

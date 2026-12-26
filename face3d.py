@@ -2686,21 +2686,64 @@ def _cross(a, b):
     return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 
 
+_TREES = {}   # id(skeleton) -> (the skeleton itself, so its id stays its own; its bones and their parents; _tree's answer): the last few
+_TREES_LOCK = threading.Lock()
+
+
+def _tree(sk):
+    """(258) A skeleton's bones with parents before children, and {bone: itself and every bone below it, the same way round}."""
+    parents, got = [(n, b["parent"]) for n, b in sk.items()], _TREES.get(id(sk))
+    if got and got[0] is sk and got[1] == parents:
+        return got[2]
+    order, below = [], {}
+
+    def add(n):
+        if n not in below:
+            p = sk[n]["parent"]
+            if p is not None:
+                add(p)
+            below[n] = []
+            order.append(n)
+    for n in sk:
+        add(n)
+    for n in order:
+        up = n
+        while up is not None:
+            below[up].append(n)
+            up = sk[up]["parent"]
+    with _TREES_LOCK:
+        while len(_TREES) >= 16:
+            _TREES.pop(next(iter(_TREES)))
+        _TREES[id(sk)] = (sk, parents, (order, below))
+    return order, below
+
+
+def _place_bones(sk, local, W, names):
+    """Each of names (parents before children) placed in the room, into W."""
+    for n in names:
+        q, t = local[n]
+        p = sk[n]["parent"]
+        if p is None:
+            W[n] = (q, list(t))
+        else:
+            pq, pt = W[p]
+            r = _qrot(pq, t)
+            W[n] = (_qmul(pq, q), [pt[0] + r[0], pt[1] + r[1], pt[2] + r[2]])
+
+
+def _place_again(sk, local, W, moved):
+    """(258) W put right after the bones in `moved` (the highest first) turned: they and what hangs from them, the rest being
+    where it was. The whole skeleton was placed again each time, about nine times a moment."""
+    below, done = _tree(sk)[1], set()
+    for n in moved:
+        if n not in done:
+            _place_bones(sk, local, W, below[n])
+            done.update(below[n])
+
+
 def _skeleton_world(sk, local):
     out = {}
-
-    def get(n):
-        if n not in out:
-            q, t = local[n]
-            p = sk[n]["parent"]
-            if p is None:
-                out[n] = (q, list(t))
-            else:
-                pq, pt = get(p)
-                out[n] = (_qmul(pq, q), [a + b for a, b in zip(pt, _qrot(pq, t))])
-        return out[n]
-    for n in sk:
-        get(n)
+    _place_bones(sk, local, out, _tree(sk)[0])
     return out
 
 
@@ -2837,14 +2880,19 @@ def _hand_aim(sk, anim, tick, room, W, side, attach=None):
     return (q, t), eff
 
 
-def pose_skeleton(sk, anim, tick=0.0, turns=None, locals_out=None, attach=None, world_out=None, aims_out=None):
+def rest_world(sk):
+    """Every bone's place in the room as the skeleton rests."""
+    return _skeleton_world(sk, {n: (b["q"], b["t"]) for n, b in sk.items()})
+
+
+def pose_skeleton(sk, anim, tick=0.0, turns=None, locals_out=None, attach=None, world_out=None, aims_out=None, rest=None):
     """{bone number: (q, t)}, each bone's place in the room for this moment of the animation: the animated bones
     turned and moved as it says, then each arm and leg bent (two-bone inverse kinematics) so the hand or foot
     reaches its target, the elbow or knee towards its pole, the hand or foot turned as its target is (the feet's
     targets rest exactly as the feet do; a hand keeps its rest offset from its target). Only the adult skeleton
     has nodes for the hand targets (and the toddler's none for the feet): the animations carry them all the same,
     so a target the skeleton lacks is taken from the animation as it stands. turns: a head pose, {bone number:
-    (x, y, z) degrees} added on the neck and head about their own axes."""
+    (x, y, z) degrees} added on the neck and head about their own axes. rest: rest_world(sk), from whoever poses many moments."""
     if anim.get("ticks") and tick > anim["ticks"]:   # (Studio 1.04, R6/R16: a clip's clock stops at its header's length)
         tick = float(anim["ticks"])
     local = {n: (b["q"], list(b["t"])) for n, b in sk.items()}
@@ -2867,7 +2915,8 @@ def pose_skeleton(sk, anim, tick=0.0, turns=None, locals_out=None, attach=None, 
         if n:
             local[n] = (_qmul(local[n][0], _euler_q(ax, ay, az)), local[n][1])
     W = _skeleton_world(sk, local)
-    rest = _skeleton_world(sk, {n: (b["q"], b["t"]) for n, b in sk.items()})
+    if rest is None:
+        rest = rest_world(sk)
 
     def where(name):
         return room.get(name) or (W[name] if name in sk else None)
@@ -2894,7 +2943,7 @@ def pose_skeleton(sk, anim, tick=0.0, turns=None, locals_out=None, attach=None, 
                 _two_bone(sk, local, W, upper, mid, end, gt, where(pole)[1], gq)
                 for n in chain:
                     local[n] = (_qslerp(own[n][0], local[n][0], eff), local[n][1])
-                W.update(_skeleton_world(sk, local))
+                _place_again(sk, local, W, chain)
             continue
         if goal not in anim["bones"]:
             continue   # (only a leg the animation gives a target: else its own keys, or its rest, stand)
@@ -2961,7 +3010,7 @@ def _two_bone(sk, local, W, upper, mid, end, target, pole, end_q):
     fore = _unit([g - j for g, j in zip(goal, joint)])
     bend = math.acos(max(-1.0, min(1.0, sum(x * y for x, y in zip(y_ax, fore)))))
     local[mid] = ((math.sin(bend / 2), 0.0, 0.0, math.cos(bend / 2)), local[mid][1])
-    W.update(_skeleton_world(sk, local))
+    _place_again(sk, local, W, (upper, mid))
     twist = sk[end]["parent"]
     if twist != mid and sk.get(twist, {}).get("parent") == mid:
         # (Studio 1.04, R7) an arm: the forearm's twist bone (l_wrist, between the elbow and the hand) takes 0.75 of the
@@ -2972,11 +3021,11 @@ def _two_bone(sk, local, W, upper, mid, end, target, pole, end_q):
         n = math.hypot(rel[1], rel[3]) or 1.0
         half = 0.75 * math.atan2(rel[1] / n, rel[3] / n)
         local[twist] = ((0.0, math.sin(half), 0.0, math.cos(half)), local[twist][1])
-        W.update(_skeleton_world(sk, local))
+        _place_again(sk, local, W, (twist,))
     local[end] = (_qmul(_qconj(W[sk[end]["parent"]][0]), end_q), local[end][1])
     # (Studio 1.06) and the hand's own turn, so a target on a bone below it (the other hand's grip on this hand's
     # r_hand_grip) is found where the reached hand put it, not where the clip had it
-    W.update(_skeleton_world(sk, local))
+    _place_again(sk, local, W, (end,))
 
 
 WELDS_KEPT = 16   # (Part 9) heads whose welds an outfit mesh keeps, the oldest dropped first
@@ -3453,14 +3502,14 @@ def anim_plays(sk, anim, roam=False):
     if num.get(hipname) is None:
         return False
     frames = anim_frame_count(anim["ticks"])
-    start = None
+    start, rest = None, rest_world(sk)
     elsewhere = [w for side in "lr" for w in _held_elsewhere(anim, side)]
     for f in range(0, frames + 1):   # (Studio 1.04: every frame played, now hands blend; about 40 moments before)
         t = min(anim["ticks"], f * 1000 / ANIM_FPS)
         if not roam and any(_key_at(anim["ik"][w], t) >= 0.5 for w in elsewhere):
             return False   # (a hand held on another Sim or an object, which a Sim on their own hasn't got)
         aims = {}
-        bones = pose_skeleton(sk, anim, t, aims_out=aims)
+        bones = pose_skeleton(sk, anim, t, aims_out=aims, rest=rest)
         if not stance_reaches(sk, anim, bones, tick=t, aims=aims):
             return False
         hip = bones[num[hipname]][1]
