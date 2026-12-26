@@ -2,6 +2,7 @@
 import os
 import re
 import unittest
+from unittest import mock
 
 import helpers  # noqa: F401 (puts the app folder on the import path)
 import pagefiles
@@ -26,6 +27,24 @@ class OpenWorkLists(unittest.TestCase):
         ids = re.findall(r"\b(I-[A-Z]{2}\d+|X\d+)\b", parked)
         self.assertEqual(len(ids), len(set(ids)), "each idea is listed once")
         self.assertIn("docs/PARKED.md", read("CLAUDE.md"), "sessions are told where open work lives")
+
+
+class StrayCharacters(unittest.TestCase):
+    def test_no_md_file_holds_one(self):
+        """1013: a push of only .md files runs this file and test_words instead of the build, whose check of the sources it missed."""
+        import sys
+        self.enterContext(mock.patch.object(sys, "path", [os.path.join(ROOT, "tools"), *sys.path]))
+        import build_portable
+        for raw, bad in ((b"a\r\nb\n", 0), (b"tools\release.py", 1), (b"tools\test", 1), (b"\x00\r", 2)):
+            self.assertEqual(len(build_portable.odd_characters(raw)), bad, raw)
+        seen = 0
+        for top, dirs, files in os.walk(ROOT):
+            dirs[:] = [d for d in dirs if d not in ("dist", ".git", "__pycache__")]
+            for name in (n for n in files if n.endswith(".md")):
+                with open(os.path.join(top, name), "rb") as f:
+                    self.assertEqual(build_portable.odd_characters(f.read()), [], os.path.join(top, name))
+                seen += 1
+        self.assertGreater(seen, 4)
 
 
 class Credits(unittest.TestCase):

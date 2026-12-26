@@ -12,7 +12,10 @@ What it says of each test:
                            The fault itself may still go through another door, so look at how the test gets there. The files the
                            change added are put with the old code first, so a new module's own tests aren't listed (counted
                            as "of a new part").
-  (counted only)           it failed on an answer: it catches the change.
+  stopped on another error it failed there on an error, not on an answer: often the change's own (a crash that was mended), but it
+                           can be a helper or a list the old code didn't have yet. Look before counting it.
+  couldn't be judged       it was skipped, took too long, or doesn't pass on the new code here either.
+  (counted only)           it failed on an answer: it catches the change. (on v8.72): on that release, having passed on the commit before.
 The page's own checks (tests/page_checks*.js) run as a few long tests, so they aren't judged here. The copies go in a
 temp folder and are removed; nothing in this one is touched.
 """
@@ -102,7 +105,7 @@ def verdict(old, now):
         return "unsure"
     if old[0] == "passed":
         return "weak"
-    return "missing" if old[1] in MISSING else "catches"
+    return "missing" if old[1] in MISSING else "catches" if old[1] == "AssertionError" else "error"
 
 
 def run(where, tests, out):
@@ -143,7 +146,7 @@ class Copy:
         read = lambda rev: {p: git("show", f"{rev}:{p}", check=False) for p in paths}
         new, changed = changed_tests(read(parent), read(commit))
         both = {m: new.get(m, []) + changed.get(m, []) for m in sorted({*new, *changed})}
-        got = []
+        got, on = [], {}
         if both:
             self.at(parent, commit)
             old = run(self.dir, both, os.path.join(self.top, "old.json"))
@@ -153,7 +156,9 @@ class Copy:
             tag = git("describe", "--tags", "--abbrev=0", parent, check=False).strip()
             if tag and any(weak.values()):
                 self.at(tag, commit)
-                old.update(run(self.dir, {m: n for m, n in weak.items() if n}, os.path.join(self.top, "tag.json")))
+                later = run(self.dir, {m: n for m, n in weak.items() if n}, os.path.join(self.top, "tag.json"))
+                old.update(later)
+                on = {t: tag for t in later}
             word = {f"{m}.{n}": verdict(old.get(f"{m}.{n}"), now.get(f"{m}.{n}")) for m, names in both.items() for n in names}
             lacking = {m: [n for n in names if word[f"{m}.{n}"] == "missing"] for m, names in both.items()}
             added = [p for p in git("diff", "--name-only", "--diff-filter=A", parent, commit).split("\n") if p.endswith((".py", ".json")) and not p.startswith("tests/")]
@@ -166,11 +171,18 @@ class Copy:
             for mod, names in both.items():
                 for n in names:
                     a, b = old.get(f"{mod}.{n}"), now.get(f"{mod}.{n}")
-                    got.append({"test": f"{mod}.{n}", "new": n in new.get(mod, []), "verdict": word[f"{mod}.{n}"], "old": a, "now": b})
+                    got.append({"test": f"{mod}.{n}", "new": n in new.get(mod, []), "verdict": word[f"{mod}.{n}"], "old": a, "now": b, "on": on.get(f"{mod}.{n}", "")})
         return {"commit": commit[:7], "subject": git("log", "-1", "--format=%s", commit).strip(), "tests": got}
 
     def close(self):
         shutil.rmtree(self.top, ignore_errors=True)
+
+
+def line(commit, t):
+    """One listed test: which, and why it's in the list."""
+    why = t["now"] if t["verdict"] == "unsure" and t["now"] and t["now"][0] != "passed" else t["old"]
+    said = "" if t["verdict"] == "weak" else "no answer in time" if not why else ": ".join([why[0]] * (why[0] == "skipped") + [why[1], why[2][:70]]) if len(why) > 2 else why[0]
+    return f"  {commit} {t['test']}" + (f"  ({said})" if said else "") + (f"  (on {t['on']})" if t.get("on") and t["verdict"] != "weak" else "")
 
 
 def uncommitted():
@@ -213,12 +225,13 @@ def main():
         done = [r for rs in pool.map(part, [pairs[i:i + size] for i in range(0, len(pairs), size)]) for r in rs]
     say = lambda s: print(s.encode(sys.stdout.encoding or "utf-8", "replace").decode(sys.stdout.encoding or "utf-8"))
     every = [t for r in done for t in r["tests"]]
-    for word, head in (("weak", "New tests that pass on the old code"), ("missing", "New tests that fail there only for a missing name")):
+    for word, head in (("weak", "New tests that pass on the old code"), ("missing", "New tests that fail there only for a missing name"),
+                       ("error", "New tests that stop there on another error"), ("unsure", "New tests that couldn't be judged")):
         say(f"\n{head}:")
         for r in done:
             for t in r["tests"]:
                 if t["new"] and t["verdict"] == word:
-                    say(f"  {r['commit']} {t['test']}" + (f"  ({t['old'][1]}: {t['old'][2][:70]})" if word == "missing" else ""))
+                    say(line(r["commit"], t))
     count = lambda new, v: sum(t["new"] == new and t["verdict"] == v for t in every)
     for new, what in ((True, "new"), (False, "changed")):
         say(f"\n{what}: {count(new, 'catches')} catch the change, {count(new, 'part')} are of a new part, {count(new, 'missing')} only miss a name, {count(new, 'weak')} pass on the old code, {count(new, 'unsure')} can't be judged")

@@ -398,7 +398,7 @@ class GoBack(unittest.TestCase):
         lst = json.dumps({"format": 1, "version": "8.62", "files": [{"path": "Sims 2 Tracker.exe", "sha256": "0" * 64}]
                           + [{"path": "app/" + n, "sha256": s} for n, s in updater._sums(prev).items()]}).encode()
         page = {"assets": [{"name": "Sims.2.Tracker.files.json", "browser_download_url": rel, "digest": "sha256:" + hashlib.sha256(lst).hexdigest()}]}
-        asked = []
+        asked, whole = [], lst
 
         def get(url, **kw):
             asked.append(url)
@@ -415,6 +415,16 @@ class GoBack(unittest.TestCase):
             page["assets"][0]["digest"] = "sha256:" + "0" * 64   # (not the list GitHub says it is: looked through here instead)
             self.assertIsNone(self.up._published("8.62"))
             self.assertTrue(self.up.go_back()[0])
+            for spoil in (lambda d: d.update(version="8.61"),   # (1018: another version's list, and one without the main program)
+                          lambda d: d.update(files=[f for f in d["files"] if f["path"] != "app/server.py"])):
+                other = json.loads(whole)
+                spoil(other)
+                lst = json.dumps(other).encode()
+                page["assets"][0]["digest"] = "sha256:" + hashlib.sha256(lst).hexdigest()
+                self.assertIsNone(self.up._published("8.62"))
+            lst = whole
+            page["assets"][0]["digest"] = "sha256:" + hashlib.sha256(lst).hexdigest()
+            self.assertIn("server.py", self.up._published("8.62"))
         self.assertEqual(asked[:2], ["https://api.github.com/repos/%s/releases/tags/v8.62" % updater.REPO, rel])
 
     def test_one_with_nothing_to_compare_it_with_is_looked_through(self):

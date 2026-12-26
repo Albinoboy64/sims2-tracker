@@ -1,6 +1,6 @@
 """Each of these fixes is joined up: through the real button or the real reading, not the fix's own helper. (316) Every one of
-them could be disconnected with no test noticing (25 Dec 2026), which is how Share came to refuse everything in 8.50. Temporary
-folders only."""
+them could be disconnected with no test noticing (25 Dec 2026), which is how Share came to refuse everything in 8.50. The three in
+Pieces, at the end, are the exception (1017): they look at a piece by itself. Temporary folders only."""
 import ast
 import glob
 import http.client
@@ -73,15 +73,6 @@ class Tracker(TempCase):
             for action in ("finish", "leave"):
                 self.assertEqual(self.post("/api/gamemods", {"hood": self.home, "action": action})[1].get("did"), action)
 
-    def test_a_folder_added_or_removed_looks_at_everything_again(self):
-        import discovery
-        kept = (discovery._added_roots, health._templates, health._baseline_cache, gamemods._cache)
-        for d in kept:
-            d["x"] = 1
-            self.addCleanup(d.pop, "x", None)
-        server.forget_game_caches()
-        self.assertEqual([("x" in d) for d in kept], [False] * len(kept))
-
 
 class DeletedVersion(VersionBase):
     def test_it_says_when_the_bin_couldnt_take_it(self):
@@ -150,9 +141,6 @@ class Studio(unittest.TestCase):
             props = recolour.props_of(source.part("00000001:00000002"))
         self.assertEqual((props["parts"], props["outfit"]), (1, 1))
 
-    def test_a_made_items_inside_name_keeps_its_letters(self):
-        self.assertEqual(recolour.slug("Nan\u2019s Caf\u00e9"), "nanscafe")
-
     def test_a_shared_files_kept_pictures_are_checked_on_the_way_in(self):
         """13: the check itself had a test, the way in didn't."""
         tmp = tempfile.mkdtemp()
@@ -179,12 +167,25 @@ class PutBackTable(test_putback.PutBack):
 def load_tests(loader, tests, pattern):
     """Only this file's own tests: PutBackTable is a PutBack for its folders, not to run its tests twice."""
     out = unittest.TestSuite()
-    for c in (Tracker, DeletedVersion, PutBackInStudio, Studio, PutBackTable, Helpers):
+    for c in (Tracker, DeletedVersion, PutBackInStudio, Studio, PutBackTable, Pieces):
         out.addTests(c(n) for n in vars(c) if n.startswith("test"))
     return out
 
 
-class Helpers(unittest.TestCase):
+class Pieces(unittest.TestCase):
+    """A piece by itself, not through a button."""
+    def test_a_folder_added_or_removed_looks_at_everything_again(self):
+        import discovery
+        kept = (discovery._added_roots, health._templates, health._baseline_cache, gamemods._cache)
+        for d in kept:
+            d["x"] = 1
+            self.addCleanup(d.pop, "x", None)
+        server.forget_game_caches()
+        self.assertEqual([("x" in d) for d in kept], [False] * len(kept))
+
+    def test_a_made_items_inside_name_keeps_its_letters(self):
+        self.assertEqual(recolour.slug("Nan\u2019s Caf\u00e9"), "nanscafe")
+
     def test_every_pool_of_helpers_can_be_ended(self):
         """22: closing the tracker ends the helper programs it knows of, so each place that starts some says so."""
         found = said = 0

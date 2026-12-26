@@ -418,9 +418,15 @@ class MovedSaves:
         if not todo:
             return
 
-        def lined_up(c, hood, fields):
+        def lined_up(c, hood, fields, before=None):
+            """before: when they were joined, for the player's own notes (1009): a photo taken since wasn't on the note then, so the
+            kept copy doesn't get it. (An old photo put on an edited note since can't be told apart, and is.)"""
+            since = {r["name"] for r in c.execute("SELECT name FROM pictures WHERE hood=? AND taken>?", (hood, before))} if before else ()
             out = {}
-            for r in c.execute("SELECT id, subject, text, created, updated, pics FROM journal WHERE hood=? ORDER BY id", (hood,)):
+            for r in map(dict, c.execute("SELECT id, subject, text, created, updated, pics FROM journal WHERE hood=? ORDER BY id", (hood,)).fetchall()):
+                if since and r["pics"]:
+                    was = [p for p in json.loads(r["pics"]) if p not in since]
+                    r["pics"] = json.dumps(was) if was else None
                 out.setdefault(tuple(r[f] for f in fields), []).append(r)
             return out
         alike = ("subject", "text", "created", "updated")
@@ -431,7 +437,7 @@ class MovedSaves:
                     untouched = f in rec["hoods"] and rec["hoods"][f][0] == self._print(live)[0] and self._untouched(rec["hoods"][f], live)
                     at = {kind: [r["id"] for r in self._rows("SELECT id FROM hoods WHERE id=? COLLATE NOCASE", f"{kind}~{rec['id']}~{f}")] for kind in ("was", "moved")}
                     for src, dst, fields in [(m, live, alike) for m in at["moved"]] + [(live, w, by) for w in at["was"] for by in (alike, ("subject", "created"))]:
-                        had, want = lined_up(c, src, fields), lined_up(c, dst, fields)
+                        had, want = lined_up(c, src, fields, rec["at"] if src == live else None), lined_up(c, dst, fields)
                         for k, rows in want.items():
                             from_ = had.get(k, [])
                             if len(from_) != len(rows) and len({a["pics"] for a in from_}) == 1:   # (not one for one, but all with the same photos)

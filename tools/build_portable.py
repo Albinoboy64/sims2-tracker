@@ -897,6 +897,17 @@ def check_imports(files):
 TEXT_FILES = (".py", ".html", ".js", ".md", ".json", ".bat", ".txt", ".lua")
 
 
+def odd_characters(raw):
+    """What a text file's bytes hold that no text should: [words], usually none. (test_docs asks it of the .md files too, for a push of only those: 1013.)"""
+    bad = []
+    ctrl = sorted(c for c in set(raw) if c < 32 and c not in (10, 13))
+    if ctrl:
+        bad.append(f"control characters {ctrl}")
+    if raw.count(b"\r") != raw.count(b"\r\n"):   # a "\r" in a path ("tools\release.py") that became one
+        bad.append("a carriage return that doesn't end a line")
+    return bad
+
+
 def check_sources():
     """Mistakes the tests can miss, found in a second: Python files that don't compile cleanly (a Windows path
     written with single backslashes, like "C:\\new", is a SyntaxWarning, made an error here), and text files with
@@ -912,11 +923,7 @@ def check_sources():
             rel = os.path.relpath(path, ROOT)
             with open(path, "rb") as f:
                 raw = f.read()
-            ctrl = sorted(c for c in set(raw) if c < 32 and c not in (10, 13))
-            if ctrl:
-                bad.append(f"{rel}: control characters {ctrl}")
-            if raw.count(b"\r") != raw.count(b"\r\n"):   # a "\r" in a path ("tools\release.py") that became one
-                bad.append(f"{rel}: a carriage return that doesn't end a line")
+            bad += [f"{rel}: {what}" for what in odd_characters(raw)]
             if fn.endswith(".py"):
                 with warnings.catch_warnings():
                     warnings.simplefilter("error", SyntaxWarning)

@@ -570,6 +570,28 @@ class Unsure(MovedBase):
         got = [tuple(r) for r in self.store.conn.execute("SELECT text, pics FROM journal WHERE hood=? ORDER BY id", (was,))]
         self.assertEqual(got, [(t, f'["{p}"]') for t, p in (("edited", self.PHOTO), ("alike", self.PHOTO), ("alike", other))])
 
+    def test_a_photo_taken_since_stays_out_of_the_kept_copy(self):
+        """1009: a note edited since the join, with a photo taken since put on it: the copy Undo goes back to gets the old one only."""
+        new = self.played_since()
+        live, since = f"{self.old}~N011", "c" + self.PHOTO[1:]
+        self.store.add_note(live, "00001001", "edited", [self.PHOTO])
+        self.assertTrue(self.ask("/api/movedsaves", {"action": "yes", "old": self.old, "new": new}).get("ok"))
+        moved = self.w.moved
+        kept = moved._kept()
+        rec = kept["joined"][0]
+        rec["photos"] = True
+        was = f"was~{rec['id']}~N011"
+        with self.store.lock, self.store.conn as c:
+            for name, day in ((self.PHOTO, -86400), (since, 60)):
+                c.execute("INSERT INTO pictures (hood, name, taken) VALUES (?,?,?)", (live, name, rec["at"] + day))
+            c.execute("UPDATE journal SET pics=NULL WHERE hood=?", (was,))
+        note = next(n for n in self.store.journal(live)["00001001"] if n["text"] == "edited")
+        self.store.edit_note(live, note["id"], "edited since", [self.PHOTO, since])
+        moved._keep(kept)
+        moved._photos_back()
+        self.assertEqual([r[0] for r in self.store.conn.execute("SELECT pics FROM journal WHERE hood=? AND text='edited'", (was,))], [f'["{self.PHOTO}"]'])
+        self.assertEqual(self.photos(self.old)["edited since"], [self.PHOTO, since], "the player's own keeps both")
+
     def test_photos_put_back_where_two_alike_became_one(self):
         """711: two notes alike in every way, with the same photos, had become one since: both kept ones get them."""
         new = self.played_since()

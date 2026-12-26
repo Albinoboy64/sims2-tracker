@@ -22,9 +22,18 @@ class Judging(unittest.TestCase):
 
     def test_what_a_result_means(self):
         ok, wrong, gone = ["passed"], ["failed", "AssertionError", "1 != 2"], ["failed", "AttributeError", "no x"]
-        for old, now, want in ((wrong, ok, "catches"), (ok, ok, "weak"), (gone, ok, "missing"), (wrong, wrong, "unsure"), (None, ok, "unsure"),
+        for old, now, want in ((wrong, ok, "catches"), (["failed", "KeyError", "'x'"], ok, "error"), (ok, ok, "weak"), (gone, ok, "missing"), (wrong, wrong, "unsure"), (None, ok, "unsure"),
                                (["skipped", "Exception", "no Edge"], ok, "unsure")):
             self.assertEqual(check.verdict(old, now), want, (old, now))
+
+
+    def test_whats_listed_says_why(self):
+        """1019: the ones that couldn't be judged were only counted, and any error counted as catching the change."""
+        t = {"test": "test_x.T.test_a", "verdict": "error", "old": ["failed", "KeyError", "'x'"], "now": ["passed"], "on": "v1"}
+        self.assertEqual(check.line("abc", t), "  abc test_x.T.test_a  (KeyError: 'x')  (on v1)")
+        for old, now, want in ((None, ["passed"], "no answer in time"), (["passed"], ["failed", "OSError", "no"], "OSError: no"),
+                               (["skipped", "Exception", "no Edge"], ["passed"], "skipped: Exception: no Edge")):
+            self.assertIn(f"({want})", check.line("abc", dict(t, verdict="unsure", old=old, now=now)))
 
 
 class ARepo(helpers.TempCase):

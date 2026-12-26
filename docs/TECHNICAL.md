@@ -14,7 +14,10 @@ How the save files are read, how the app is built and what was checked in the ga
   `py -3.14 tools\build_portable.py --tests-only` runs every test with an older one.
   A build that skipped tests for a reason not in `SKIPS_ALLOWED` (no Edge, no game, no `lupa` on any of the PC's Pythons for the Live link's
   Lua) still makes the app, says at its end that it's only for trying, and isn't noted as passed, so neither a push to main nor a release can
-  follow it. Every build switches on `tools\hooks\pre-push`; when only `.md` files have changed since the last build that passed, the hook
+  follow it. So a release needs the Legacy Collection, 7-Zip, Edge and `lupa` on this PC. `lupa` lives in Python 3.14's own packages (2.8 on
+  26 December 2026; there was none for 3.15). If it goes missing (`py -3.14 -c "import lupa"` says so), `py -3.14 -m pip install lupa` puts it
+  back, about a megabyte from pypi.org: ask the owner first, as for any download. Until then there is no release, and a push only with
+  `S2T_PUSH_ANYWAY=1`, on the owner's word. Every build switches on `tools\hooks\pre-push`; when only `.md` files have changed since the last build that passed, the hook
   runs their two test files instead of asking for another build.
   `py -B tools\old_code_check.py` runs new and changed tests against the code from before their commit: a test of a fault ought to fail
   there. Run it after mending faults. A test that only calls the fix's own helper can't tell whether the fix is joined up, so
