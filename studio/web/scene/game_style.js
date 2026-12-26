@@ -727,11 +727,11 @@
   // (its 21 points give every finger's bend) and, if asked, one round the head for the face model (its 52 face
   // movements); then each value smoothed over the clip, gaps filled between the frames where it was seen
   async function handModel() {
-    return mpTask("HandLandmarker",
+    return mpAside("HandLandmarker",
       {baseOptions: {modelAssetPath: "/studio/mp/hand_landmarker.task", delegate: "CPU"}, runningMode: "IMAGE", numHands: 2, minHandDetectionConfidence: 0.3, minHandPresenceConfidence: 0.3});
   }
   async function faceMoveModel() {
-    return mpTask("FaceLandmarker",
+    return mpAside("FaceLandmarker",
       {baseOptions: {modelAssetPath: "/studio/mp/face_landmarker.task", delegate: "CPU"}, runningMode: "IMAGE", numFaces: 1, minFaceDetectionConfidence: 0.3, outputFaceBlendshapes: true,
        outputFacialTransformationMatrixes: true});   // (0.30: the head's turn too)
   }
@@ -945,14 +945,14 @@
         if (head < 22) continue;   // (too small to say)
         const cx = hx.reduce((a, b) => a + b) / 3, cy = hy.reduce((a, b) => a + b) / 3, side = 2.8 * head;
         await seekTo(v, from + f * step);
-        const look = lift => {
+        const look = async lift => {
           g.fillStyle = "#000"; g.fillRect(0, 0, 256, 256);
           if (lift) g.filter = "brightness(1.8) contrast(1.3)";
           g.drawImage(v, cx - side / 2, cy - side / 2, side, side, 0, 0, 256, 256);
           g.filter = "none";
-          return (fm.detect(cv).faceLandmarks || []).filter(L => { const x = L[1].x, y = L[1].y; return x > 0.2 && x < 0.8 && y > 0.15 && y < 0.85; });   // (a face round the middle: theirs, not a neighbour's)
+          return ((await fm.detect(cv)).faceLandmarks || []).filter(L => { const x = L[1].x, y = L[1].y; return x > 0.2 && x < 0.8 && y > 0.15 && y < 0.85; });   // (a face round the middle: theirs, not a neighbour's)
         };
-        saw[f] = look(false).length || look(true).length ? "face" : "noface"; res.looked++;   // (no face twice, the second brightened: a dark or hair-covered face isn't a back)
+        saw[f] = (await look(false)).length || (await look(true)).length ? "face" : "noface"; res.looked++;   // (no face twice, the second brightened: a dark or hair-covered face isn't a back)
       }
     } catch (e) { console.warn("facing check:", e); return res; }
     // stretches inside a shot where the body's belief holds; turned round where the face plainly disagrees
@@ -1022,7 +1022,7 @@
             const cx = arm ? a[0] + (a[0] - el[0]) * 0.3 : (a[0] + b[0] + c[0]) / 3, cy = arm ? a[1] + (a[1] - el[1]) * 0.3 : (a[1] + b[1] + c[1]) / 3;
             const side = Math.max(t.side > 4 ? 96 : 48, t.side * hs);
             crop(cx, cy, side, !!t.bright);
-            const r = hm.detect(cv);
+            const r = await hm.detect(cv);
             // (the hand whose wrist is nearest the body's wrist point: the other hand may be in the square too)
             let best = -1, bd = Infinity;
             (r.landmarks || []).forEach((L, n) => { const wx = cx - side / 2 + L[0].x * side, wy = cy - side / 2 + L[0].y * side, dd = Math.hypot(wx - a[0], wy - a[1]); if (dd < bd) { bd = dd; best = n; } });
@@ -1044,7 +1044,7 @@
           for (const t of faceTries) {
             const side = Math.max(48, t.side * Math.hypot(e1[0] - e2[0], e1[1] - e2[1]));
             crop((e1[0] + e2[0] + n0[0]) / 3, (e1[1] + e2[1] + n0[1]) / 3, side, !!t.bright);
-            r = fm.detect(cv); bs = r.faceBlendshapes?.[0]?.categories;
+            r = await fm.detect(cv); bs = r.faceBlendshapes?.[0]?.categories;
             if (bs) { row.faceTry = faceTries.indexOf(t); break; }
           }
           if (bs) row.face = faceFrom(Object.fromEntries(bs.map(c2 => [c2.categoryName, c2.score])));

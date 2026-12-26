@@ -12,7 +12,7 @@
   // for each photo left its memory to the browser's tidy-up, and a long visit ran out
   const photoPoseOnce = () => {
     if (PH.pm?.lost()) { try { PH.pm.close(); } catch {} PH.pm = null; PH.pmP = null; }
-    return (PH.pmP ||= poseModel("IMAGE", 6).then(m => (PH.pm = m), e => { PH.pmP = null; throw e; }));
+    return (PH.pmP ||= mpAside("PoseLandmarker", poseOptions("IMAGE", 6)).then(m => (PH.pm = m), e => { PH.pmP = null; throw e; }));
   };
   // (0.67, B13) every MediaPipe task in the page is made here, on a small canvas of its own. MediaPipe draws each
   // picture through a WebGL context on that canvas, even on the CPU. Closing a task frees its context at once: left
@@ -31,6 +31,22 @@
     t.close = () => { try { close(); } finally { try { gl?.getExtension("WEBGL_lose_context")?.loseContext(); } catch {} gl = null; } };
     t.lost = () => !!gl?.isContextLost();
     return t;
+  }
+  // (49) one of MediaPipe's tasks off the page, in a worker of its own (mpworker.js), so a photo being read doesn't hold the
+  // window up: detect and segment answer in their own time, and otherwise as the page's own task does (0.35 had only the pose
+  // model there). Where a worker can't start, the page's own does it. Each picture is copied as it is when asked about.
+  async function mpAside(kind, options) {
+    mpAside.bad ||= new Set();
+    if (typeof Worker === "function" && !mpAside.bad.has(kind)) {
+      try {
+        const w = await mpWorker({op: "make", kind, options});
+        const ask = async (fn, pic) => { const bmp = await createImageBitmap(pic); return (await w.ask({op: "run", fn, bmp}, [bmp], 30000)).got; };
+        return {detect: pic => ask("detect", pic), close: w.close, lost: w.dead, aside: true,
+                segment: async pic => { const g = await ask("segment", pic); return {categoryMask: g.mask ? {width: g.width, height: g.height, getAsUint8Array: () => g.mask} : undefined}; }};
+      } catch (e) { mpAside.bad.add(kind); console.warn(`${kind} in a worker:`, e); }
+    }
+    const t = await mpTask(kind, options);
+    return {detect: async pic => t.detect(pic), segment: async pic => t.segment(pic), close: () => t.close(), lost: () => t.lost()};
   }
   function faceModelClose() {
     try { PH.lm?.close(); } catch {} PH.lm = null; PH.lmP = null;
@@ -60,7 +76,7 @@
   async function glassesFrom(src, L) {
     if (!(PH.glassesSuggest ?? PHOTO_GLASSES_SUGGEST)) return null;
     const cv = document.createElement("canvas"); cv.width = src.width; cv.height = src.height; cv.getContext("2d").drawImage(src, 0, 0);
-    const seg = await segModel(), mk = seg.segment(cv).categoryMask;
+    const seg = await segModel(), mk = (await seg.segment(cv)).categoryMask;
     try { return glassesKind(glassesReading(cv, L, {cls: mk.getAsUint8Array().slice(), MW: mk.width, MH: mk.height})); } finally { mk.close?.(); }
   }
   const makeupTable = () => MAKEUP_P ||= fetch("/studio/makeup.json").then(r => r.ok ? r.json() : null).then(t => { BEARD_SEEN = t?.beards || null; return (MAKEUP = t?.kinds || null); }, () => { MAKEUP_P = null; return null; });
@@ -143,7 +159,7 @@
     return t.charAt(0).toUpperCase() + t.slice(1);
   }
   async function faceModel() {
-    return mpTask("FaceLandmarker", {baseOptions: {modelAssetPath: "/studio/mp/face_landmarker.task", delegate: "CPU"}, runningMode: "IMAGE", numFaces: 5, minFaceDetectionConfidence: 0.4});
+    return mpAside("FaceLandmarker", {baseOptions: {modelAssetPath: "/studio/mp/face_landmarker.task", delegate: "CPU"}, runningMode: "IMAGE", numFaces: 5, minFaceDetectionConfidence: 0.4});
   }
   // (0.19) every face in a photo, as [{L: 478 points in the whole photo's terms, box}], the biggest first. The face model
   // only finds faces that fill a good part of the picture, so the pose model finds the people first and each head is
@@ -157,19 +173,19 @@
       if (out.some(o => Math.abs((o.box[0] + o.box[2]) / 2 - c[0]) < (o.box[2] - o.box[0]) / 2 && Math.abs((o.box[1] + o.box[3]) / 2 - c[1]) < (o.box[3] - o.box[1]) / 2)) return;
       out.push({L: pts, box});
     };
-    for (const L of fl.detect(src).faceLandmarks || []) add(L, 0, 0, 1, 1);
+    for (const L of (await fl.detect(src)).faceLandmarks || []) add(L, 0, 0, 1, 1);
     let pm = null;
     try {
       pm = await photoPoseOnce();
       const crop = document.createElement("canvas"); crop.width = crop.height = 512;
       const g = crop.getContext("2d");
-      for (const P of pm.detect(src).landmarks || []) {
+      for (const P of (await pm.detect(src)).landmarks || []) {
         const head = P.slice(0, 11), xs = head.map(p => p.x * W), ys = head.map(p => p.y * H);
         const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 8), side = span * 2.6;
         const cx = (Math.max(...xs) + Math.min(...xs)) / 2, cy = (Math.max(...ys) + Math.min(...ys)) / 2, x0 = cx - side / 2, y0 = cy - side / 2;
         g.fillStyle = "#000"; g.fillRect(0, 0, 512, 512);
         g.drawImage(src, x0, y0, side, side, 0, 0, 512, 512);
-        const got = fl.detect(crop).faceLandmarks || [];
+        const got = (await fl.detect(crop)).faceLandmarks || [];
         for (const L of got.slice(0, 1)) add(L, x0 / W, y0 / H, side / W, side / H);
       }
     } catch (e) { console.warn("pose model:", e); }
@@ -180,7 +196,7 @@
         const bw = (o.box[2] - o.box[0]) * W, bh = (o.box[3] - o.box[1]) * H, side = 1.8 * Math.max(bw, bh, 8);
         const x0 = (o.box[0] + o.box[2]) / 2 * W - side / 2, y0 = (o.box[1] + o.box[3]) / 2 * H - side / 2;
         g.fillStyle = "#000"; g.fillRect(0, 0, 512, 512); g.drawImage(src, x0, y0, side, side, 0, 0, 512, 512);
-        const L = (fl.detect(crop).faceLandmarks || [])[0];
+        const L = ((await fl.detect(crop)).faceLandmarks || [])[0];
         if (!L) continue;
         const pts = L.map(p => ({x: x0 / W + p.x * side / W, y: y0 / H + p.y * side / H, z: p.z * side / W}));
         if (Math.hypot((pts[1].x - o.L[1].x) * W, (pts[1].y - o.L[1].y) * H) > 0.15 * side) continue;   // (another face: kept as it was)
@@ -335,7 +351,7 @@
   let segM = null;
   const segModel = () => {
     if (segM?.lost()) { try { segM.close(); } catch {} segM = null; segP = null; }   // (made again if the browser took its context: mpTask)
-    return (segP ||= mpTask("ImageSegmenter", {baseOptions: {modelAssetPath: "/studio/mp/selfie_multiclass_256x256.tflite", delegate: "CPU"}, runningMode: "IMAGE",
+    return (segP ||= mpAside("ImageSegmenter", {baseOptions: {modelAssetPath: "/studio/mp/selfie_multiclass_256x256.tflite", delegate: "CPU"}, runningMode: "IMAGE",
                                                outputCategoryMask: true, outputConfidenceMasks: false})
       .then(m => (segM = m), e => { segP = null; throw e; }));
   };
@@ -432,7 +448,7 @@
   const faceAlike = (a, b) => a && b ? a.reduce((t, v, k) => t + v * b[k], 0) : -1;
   // the photo's hair as the grid over the plain head's picture: {hair, known} (one byte a cell)
   async function photoHair(src, L, map) {
-    const seg = await segModel(), res = seg.segment(src), mk = res.categoryMask;
+    const seg = await segModel(), res = await seg.segment(src), mk = res.categoryMask;
     try {
       const W = mk.width, H = mk.height, cls = mk.getAsUint8Array();
       const P = [], R = [];
@@ -474,14 +490,14 @@
   const LOOK_LIMBS = [[[11, 13], [12, 14]], [[13, 15], [14, 16]], [[23, 25], [24, 26]], [[25, 27], [26, 28]]];   // (upper arms, forearms, thighs, shins)
   async function photoLook(ph) {
     const src = ph.src, W = src.width, H = src.height, img = src.getContext("2d").getImageData(0, 0, W, H).data;
-    const seg = await segModel(), res = seg.segment(src), mk = res?.categoryMask;
+    const seg = await segModel(), res = await seg.segment(src), mk = res?.categoryMask;
     let cls, mw, mh;
     try { if (!mk) throw new Error("the photo model found nothing"); mw = mk.width; mh = mk.height; cls = mk.getAsUint8Array().slice(); }
     finally { mk?.close?.(); res?.close?.(); }
     const kind = (x, y) => x < 0 || y < 0 || x >= W || y >= H ? -1 : cls[Math.min(mh - 1, Math.floor(y * mh / H)) * mw + Math.min(mw - 1, Math.floor(x * mw / W))];
     // (the person whose face this photo Sim has)
     const pm = await photoPoseOnce(), fb = ph.faces?.[ph.pick || 0]?.box, fx = fb ? (fb[0] + fb[2]) / 2 : 0.5, fy = fb ? (fb[1] + fb[3]) / 2 : 0.3;
-    const P = (pm.detect(src).landmarks || []).map(L => [L, Math.hypot(L[0].x - fx, L[0].y - fy)]).sort((a, b) => a[1] - b[1])[0]?.[0] || null;
+    const P = ((await pm.detect(src)).landmarks || []).map(L => [L, Math.hypot(L[0].x - fx, L[0].y - fy)]).sort((a, b) => a[1] - b[1])[0]?.[0] || null;
     if (!P) throw new Error("their body wasn't found in the photo");
     const pt = k => P[k] && (P[k].visibility ?? 1) > 0.5 && P[k].x >= 0 && P[k].x <= 1 && P[k].y >= 0 && P[k].y <= 1 ? [P[k].x * W, P[k].y * H] : null;
     const cloth = [0, 0, 0, 0], low = [0, 0, 0, 0], shin = [0, 0, 0, 0];
@@ -684,7 +700,7 @@
     const lm = await faceModelOnce();
     for (const opts of [{}, {vflip: true}, {back: true}, {back: true, vflip: true}]) {   // (the first way round the face is found)
       const h = await drawHead(got.face, PH_SIZE, opts);
-      const r = lm.detect(h.cv), L = r.faceLandmarks?.[0];
+      const r = await lm.detect(h.cv), L = r.faceLandmarks?.[0];
       if (!L) continue;
       const vert = new Int32Array(L.length).fill(-1);
       for (let k = 0; k < Math.min(468, L.length); k++) {
@@ -713,7 +729,7 @@
     const spec = {name: "", sex, fit: {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "brown"};
     const got = await api(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene.hood)}&age=${encodeURIComponent(age)}&spec=${encodeURIComponent(JSON.stringify(spec))}`);
     if (got?.error) throw new Error(got.error);
-    const h = await drawHead(got.face, PH_SIZE, {...base.opts, turn: [turn, 0]}), L = (await faceModelOnce()).detect(h.cv).faceLandmarks?.[0];
+    const h = await drawHead(got.face, PH_SIZE, {...base.opts, turn: [turn, 0]}), L = (await (await faceModelOnce()).detect(h.cv)).faceLandmarks?.[0];
     if (!L) return null;
     const map = {...base, L: L.map(p => [p.x * PH_SIZE, p.y * PH_SIZE, p.z * PH_SIZE]), S: h.S, cx: h.cx, cy: h.cy, turn, mid: h.mid};   // (the turned drawing's own scale and middle)
     PH.maps.set(key, map);

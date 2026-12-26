@@ -551,7 +551,7 @@
           try {
             const plain = {name: "", sex, fit: {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "brown", v: 2};
             const f0 = await api(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene.hood)}&age=${photoFitAge(ph)}&spec=${encodeURIComponent(JSON.stringify(plain))}`);
-            const L0 = !f0?.error && (await faceModelOnce()).detect((await drawHead(f0.face, PH_SIZE, {...map.opts, expr: m.expr, turn})).cv).faceLandmarks?.[0];
+            const L0 = !f0?.error && (await (await faceModelOnce()).detect((await drawHead(f0.face, PH_SIZE, {...map.opts, expr: m.expr, turn})).cv)).faceLandmarks?.[0];
             if (L0) base = movesOf(map, L0, PH_SIZE, PH_SIZE);
           } catch (e) { console.warn("photo Sim: another photo's angle couldn't be drawn", e); }
           if (!base || n !== ph.run) continue;
@@ -630,7 +630,7 @@
             const f = await api(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene.hood)}&age=${photoFitAge(ph)}&spec=${encodeURIComponent(JSON.stringify({...spec, acc: undefined, fit, v: ph.fitV ?? spec.v}))}`);   // (0.70c: glasses left off while fitting, so they can't move the face points)
             if (f?.error) throw new Error(f.error);
             const h = await drawHead(f.face, 360, {...map.opts, hair: true, turn, expr: ph.expr});
-            return {h, L: lm.detect(h.cv).faceLandmarks?.[0]};
+            return {h, L: (await lm.detect(h.cv)).faceLandmarks?.[0]};
           };
           // (the head's angle in the photo: a few turns tried once, the one whose face points lie best on the photo's)
           let turn = null;
@@ -740,13 +740,15 @@
         if (o.bsSrc === o.src && o.bsPick === o.pick) return o.bs;   // (0.72c: keyed on the photo itself, not its name as text)
         let bs = null;
         try {   // (on a square round the face already found, as findFaces looks again: a small face in a full-length photo is found there)
+          const kept = PH.fmP && await PH.fmP;
+          if (kept?.lost()) PH.fmP = null;   // (its worker stopped: made again)
           const fm = await (PH.fmP ||= faceMoveModel().catch(e => { PH.fmP = null; throw e; })), W = o.src.width, H = o.src.height;
           const xs = o.L.slice(0, 468).map(q => q.x * W), ys = o.L.slice(0, 468).map(q => q.y * H);
           const side = 1.8 * Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 8);
           const x0 = (Math.max(...xs) + Math.min(...xs)) / 2 - side / 2, y0 = (Math.max(...ys) + Math.min(...ys)) / 2 - side / 2;
           const crop = document.createElement("canvas"); crop.width = crop.height = 512;
           const g = crop.getContext("2d"); g.fillStyle = "#000"; g.fillRect(0, 0, 512, 512); g.drawImage(o.src, x0, y0, side, side, 0, 0, 512, 512);   // (the photo, not the dialog's copy with face boxes drawn on it)
-          const r = fm.detect(crop), L = r.faceLandmarks?.[0];
+          const r = await fm.detect(crop), L = r.faceLandmarks?.[0];
           const near = L && Math.hypot(x0 + L[1].x * side - o.L[1].x * W, y0 + L[1].y * side - o.L[1].y * H) < 0.1 * side;   // (the same face: nose tips close)
           if (near) bs = Object.fromEntries((r.faceBlendshapes?.[0]?.categories || []).map(c => [c.categoryName, c.score]));
         } catch (e) { console.warn("face shapes:", e); }
@@ -787,7 +789,7 @@
         const seenAt = async fit => {
           const f = await api(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene.hood)}&age=${photoFitAge(ph)}&spec=${encodeURIComponent(JSON.stringify({name: "", sex, fit, tone: 2, eye: "dkbrown", brow: "combed", hair: "brown", v: 2}))}`);
           if (f?.error) throw new Error(f.error);
-          const L = lm.detect((await drawHead(f.face, PH_SIZE, map.opts)).cv).faceLandmarks?.[0];
+          const L = (await lm.detect((await drawHead(f.face, PH_SIZE, map.opts)).cv)).faceLandmarks?.[0];
           return L ? movesOf(map, L, PH_SIZE, PH_SIZE) : null;
         };
         const base = await seenAt({});
@@ -843,7 +845,7 @@
         for (let r = 0; r < (PH.rounds ?? 3) && n === ph.run; r++) {   // (drawn, seen and corrected: the columns are only a straight-line guess)
           const f = await api(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene.hood)}&age=${photoFitAge(ph)}&spec=${encodeURIComponent(JSON.stringify({name: "", sex, fit, tone: 2, eye: "dkbrown", brow: "combed", hair: "brown", v: 2}))}`);
           if (f?.error) break;
-          const L = lm.detect((await drawHead(f.face, PH_SIZE, {...map.opts, expr: ph.expr})).cv).faceLandmarks?.[0];
+          const L = (await lm.detect((await drawHead(f.face, PH_SIZE, {...map.opts, expr: ph.expr})).cv)).faceLandmarks?.[0];
           if (!L) break;
           const seen = movesOf(map, L, PH_SIZE, PH_SIZE), pred = lmPredict(B, rows, fit);
           let off = 0, all = 0;
@@ -888,7 +890,7 @@
         for (let r = 0; r < (PH.pointRounds ?? 0) && n === ph.run; r++) {   // (drawn, seen and corrected: the change in the points, through the same weights)
           const f = await api(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene.hood)}&age=${photoFitAge(ph)}&spec=${encodeURIComponent(JSON.stringify({name: "", sex, fit, tone: ph.spec.tone, eye: ph.spec.eye, brow: "combed", hair: ph.spec.hair, v: 2}))}`);
           if (f?.error) break;
-          const L = lm.detect((await drawHead(f.face, PH_SIZE, {...map.opts, hair: true, expr: ph.expr})).cv).faceLandmarks?.[0];
+          const L = (await lm.detect((await drawHead(f.face, PH_SIZE, {...map.opts, hair: true, expr: ph.expr})).cv)).faceLandmarks?.[0];
           if (!L) break;
           const xs = pointsFeatures(M, L.map(q => [q.x * PH_SIZE, q.y * PH_SIZE, q.z * PH_SIZE])), dx = x0.map((v, i) => (v - xs[i]) * (PH.pointGain ?? 1));
           fit = pointsApply(M, dx, M.names.map(nm => fit[nm] || 0));
@@ -909,7 +911,7 @@
           const plain0 = {name: "", sex, fit: {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "brown", v: 2};
           const f0 = await api(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene.hood)}&age=${photoFitAge(ph)}&spec=${encodeURIComponent(JSON.stringify(plain0))}`);
           if (n !== ph.run) return;
-          const L0 = !f0?.error && (await faceModelOnce()).detect((await drawHead(f0.face, PH_SIZE, {...map.opts, expr})).cv).faceLandmarks?.[0];
+          const L0 = !f0?.error && (await (await faceModelOnce()).detect((await drawHead(f0.face, PH_SIZE, {...map.opts, expr})).cv)).faceLandmarks?.[0];
           if (L0) {
             const ex = movesOf(map, L0, PH_SIZE, PH_SIZE);
             if (neutral) for (const v of rows) want.set(v, want.get(v).map((x, i) => x + (ex.get(v) || [0, 0, 0])[i]));   // (neutral points: the expression the Sim is drawn with added, as a photo's own points carry it)
@@ -969,13 +971,13 @@
             const plain = {name: "", sex, fit: got.fit || {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "brown", v: fv};
             const f = await api(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene.hood)}&age=${photoFitAge(ph)}&spec=${encodeURIComponent(JSON.stringify(plain))}`);
             if (f?.error || n !== ph.run) break;
-            const h = await drawHead(f.face, PH_SIZE, {...map.opts, expr: ph.expr}), L = lm.detect(h.cv).faceLandmarks?.[0];
+            const h = await drawHead(f.face, PH_SIZE, {...map.opts, expr: ph.expr}), L = (await lm.detect(h.cv)).faceLandmarks?.[0];
             if (!L) break;
             const seen = movesOf(map, L, PH_SIZE, PH_SIZE);   // (with the photo's expression on, as in the photo)
             // (13 Dec 2026) each other photo's angle drawn too, and what's still off there joined with the face-on photo's
             const vseen = [];
             for (const vw of views) {
-              const Lv = lm.detect((await drawHead(f.face, PH_SIZE, {...map.opts, expr: vw.m.expr, turn: vw.turn})).cv).faceLandmarks?.[0];
+              const Lv = (await lm.detect((await drawHead(f.face, PH_SIZE, {...map.opts, expr: vw.m.expr, turn: vw.turn})).cv)).faceLandmarks?.[0];
               vseen.push(Lv ? movesOf(map, Lv, PH_SIZE, PH_SIZE) : null);
             }
             if (n !== ph.run) break;
@@ -1010,7 +1012,7 @@
               const plain = {name: "", sex, fit: got.fit || {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "brown", v: fv, ...(cur ? {xs: cur} : {})};
               const f = await api(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene.hood)}&age=${photoFitAge(ph)}&spec=${encodeURIComponent(JSON.stringify(plain))}`);
               if (f?.error || n !== ph.run) break;
-              const h = await drawHead(f.face, PH_SIZE, {...map.opts, expr: ph.expr}), L = lm.detect(h.cv).faceLandmarks?.[0];
+              const h = await drawHead(f.face, PH_SIZE, {...map.opts, expr: ph.expr}), L = (await lm.detect(h.cv)).faceLandmarks?.[0];
               if (!L) break;
               const seen = movesOf(map, L, PH_SIZE, PH_SIZE);
               const offs = rows.map(v => { const s2 = seen.get(v) || [0, 0, 0], w = want.get(v); return [0, 1, 2].map(i => k * w[i] - s2[i]); });

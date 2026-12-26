@@ -147,10 +147,28 @@
   const MAX_SCENE_MOTION = 400000;   // (numbers in all the Sims' copied movement: studio_server.py's MAX_SCENE_MOTION)
   // (0.27) heavy: MediaPipe's most accurate pose model, for each person's own close look (slower; the search for people
   // keeps the full one)
-  async function poseModel(mode = "VIDEO", numPoses = 4, heavy = false) {
-    return mpTask("PoseLandmarker",
+  const poseOptions = (mode, numPoses, heavy = false) => (
       {baseOptions: {modelAssetPath: `/studio/mp/pose_landmarker_${heavy ? "heavy" : "full"}.task`, delegate: "CPU"}, runningMode: mode, numPoses,   // (CPU: no extra 3D context next to Scene's own)
        minPoseDetectionConfidence: 0.3, minPosePresenceConfidence: 0.3, minTrackingConfidence: 0.3});
+  const poseModel = async (mode = "VIDEO", numPoses = 4, heavy = false) => mpTask("PoseLandmarker", poseOptions(mode, numPoses, heavy));
+  // one worker of ours, started with `first`: {ask, waiting(): how many answers it owes, close, dead(): it stopped}
+  async function mpWorker(first) {
+    const w = new Worker("/studio/mpworker.js", {type: "module"}), pend = new Map();
+    let seq = 0, gone = false;
+    const end = why => { gone = true; w.terminate(); for (const p of pend.values()) p.no(new Error(why)); pend.clear(); };
+    w.onmessage = e => { const p = pend.get(e.data.id); if (p) { pend.delete(e.data.id); e.data.err ? p.no(new Error(e.data.err)) : p.ok(e.data); } };
+    w.onerror = e => { e.preventDefault?.(); end(e.message || "the worker stopped"); };
+    // (a worker that stops without a word, as one the browser closes for memory can, mustn't leave the search
+    // waiting for ever: each answer has a time limit)
+    const ask = (msg, give = [], ms = 60000) => new Promise((ok, no) => {
+      if (gone) return no(new Error("the worker stopped"));
+      const id = ++seq, tm = setTimeout(() => { if (pend.delete(id)) { no(new Error("the model stopped answering")); end("the model stopped answering"); } }, ms);
+      pend.set(id, {ok: v => { clearTimeout(tm); ok(v); }, no: e => { clearTimeout(tm); no(e); }});
+      w.postMessage({...msg, id}, give);
+    });
+    const one = {ask, waiting: () => pend.size, close: () => end("closed"), dead: () => gone};
+    try { await ask(first); } catch (e) { one.close(); throw e; }
+    return one;
   }
   // (0.35) the pose model in workers (mpworker.js): finding people runs off the page, and several looks run at once,
   // one worker each (count of them; VIDEO mode keeps to one, as its frames must come in order). Each detect takes a
@@ -162,30 +180,16 @@
     if (typeof Worker === "function" && !poseWorkers.bad.has(kind)) {
       const ws = [];
       try {
-        for (let i = 0; i < (mode === "VIDEO" ? 1 : count); i++) {
-          const w = new Worker("/studio/mpworker.js", {type: "module"}), pend = new Map();
-          let seq = 0;
-          w.onmessage = e => { const p = pend.get(e.data.id); if (p) { pend.delete(e.data.id); e.data.err ? p.no(new Error(e.data.err)) : p.ok(e.data); } };
-          w.onerror = e => { e.preventDefault?.(); for (const p of pend.values()) p.no(new Error(e.message || "the worker stopped")); pend.clear(); };
-          // (a worker that stops without a word, as one the browser closes for memory can, mustn't leave the search
-          // waiting for ever: each answer has a time limit)
-          const ask = (msg, give = [], ms = 60000) => new Promise((ok, no) => {
-            const id = ++seq, tm = setTimeout(() => { if (pend.delete(id)) no(new Error("the pose model stopped answering")); }, ms);
-            pend.set(id, {ok: v => { clearTimeout(tm); ok(v); }, no: e => { clearTimeout(tm); no(e); }});
-            w.postMessage({...msg, id}, give);
-          });
-          ws.push({w, ask, pend});
-          await ask({op: "init", mode, numPoses, heavy});
-        }
+        for (let i = 0; i < (mode === "VIDEO" ? 1 : count); i++) ws.push(await mpWorker({op: "init", mode, numPoses, heavy}));
         const pts = list => list.map(L => L.map(([x, y, z, v]) => ({x, y, z, visibility: v})));
         const run = async (img, ts) => {
-          const bmp = await createImageBitmap(img), one = ws.reduce((a, b) => (b.pend.size < a.pend.size ? b : a));   // (the least busy)
+          const bmp = await createImageBitmap(img), one = ws.reduce((a, b) => (b.waiting() < a.waiting() ? b : a));   // (the least busy)
           const r = await one.ask({op: "detect", bmp, ts}, [bmp], 30000);
           return {landmarks: pts(r.img), worldLandmarks: pts(r.world)};
         };
-        return {detect: img => run(img), detectForVideo: (img, ts) => run(img, ts), close: () => ws.forEach(x => x.w.terminate()), workers: ws.length};
+        return {detect: img => run(img), detectForVideo: (img, ts) => run(img, ts), close: () => ws.forEach(x => x.close()), workers: ws.length};
       } catch (e) {
-        ws.forEach(x => x.w.terminate());
+        ws.forEach(x => x.close());
         poseWorkers.bad.add(kind);   // (not here: the page's own model for this kind from now on)
       }
     }

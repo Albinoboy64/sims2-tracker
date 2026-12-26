@@ -82,17 +82,17 @@
     return {ain: unit(a), market: unit(m)};
   }
   // the face's features where it's big enough to tell (its head looked at close, as findFaces does), else null
-  const headCv = document.createElement("canvas"); headCv.width = headCv.height = 256;
   async function faceOf(src, img) {
     const W = src.width, H = src.height, head = img.slice(0, 11), xs = head.map(q => q[0] * W), ys = head.map(q => q[1] * H);
     const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
     if (span < 24) return null;   // (a face under about 28 pixels across: too small to tell, as measured)
     const side = span * 2.6, cx = (Math.max(...xs) + Math.min(...xs)) / 2, cy = (Math.max(...ys) + Math.min(...ys)) / 2;
+    const headCv = document.createElement("canvas"); headCv.width = headCv.height = 256;   // (its own: the answer about it comes later)
     const g = headCv.getContext("2d", {willReadFrequently: true});
     g.fillStyle = "#000"; g.fillRect(0, 0, 256, 256);
     g.drawImage(src, cx - side / 2, cy - side / 2, side, side, 0, 0, 256, 256);
     try {
-      const fl = await K().faceModelOnce(), L = (fl.detect(headCv).faceLandmarks || [])[0];
+      const fl = await K().faceModelOnce(), L = ((await fl.detect(headCv)).faceLandmarks || [])[0];
       return L ? await K().faceFeatures(headCv, L) : null;
     } catch { return null; }
   }
@@ -119,7 +119,6 @@
   // The pose model looks at a square picture, so in a wide frame it finds two or three of a row of five dancers: the
   // whole frame is looked at, then three overlapping squares across it (or down a tall one), and someone found twice
   // is kept once.
-  const tileCv = document.createElement("canvas");
   // how tall someone would stand, in frame heights, from their points (0.86). Each part that keeps its length
   // whatever the pose gives a height by its usual share of a person's: the torso 0.302, shoulders 0.191, thigh and
   // shin 0.239 each, upper arm 0.153, nose above the shoulders 0.106, ear to ear 0.080 (measured on Vroom Vroom's
@@ -170,11 +169,11 @@
   async function peopleIn(cv) {
     const pm = await K().photoPoseOnce(), W = cv.width, H = cv.height, side = Math.min(W, H), out = [];
     const looks = [[0, 0, W, H], ...(Math.max(W, H) > 1.2 * side ? [0, 0.5, 1].map(f => W > H ? [Math.round(f * (W - side)), 0, side, side] : [0, Math.round(f * (H - side)), side, side]) : [])];
-    tileCv.width = tileCv.height = Math.min(side, 720);
+    const tileCv = document.createElement("canvas"); tileCv.width = tileCv.height = Math.min(side, 720);
     for (const [x0, y0, w0, h0] of looks) {
       let src = cv;
       if (w0 !== W || h0 !== H) { tileCv.getContext("2d").drawImage(cv, x0, y0, w0, h0, 0, 0, tileCv.width, tileCv.height); src = tileCv; }
-      for (const L of pm.detect(src).landmarks || []) {
+      for (const L of (await pm.detect(src)).landmarks || []) {
         const img = L.map(q => [(x0 + q.x * w0) / W, (y0 + q.y * h0) / H]), bx = K().boxOf(img), w = bx[2] - bx[0], h = bx[3] - bx[1];
         const box = [Math.max(0, bx[0] - 0.12 * w), Math.max(0, bx[1] - 0.12 * h), Math.min(1, bx[2] + 0.12 * w), Math.min(1, bx[3] + 0.04 * h)];
         if (box[3] - box[1] < 0.15 || box[2] - box[0] < 0.02) continue;

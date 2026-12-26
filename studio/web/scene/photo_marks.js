@@ -36,7 +36,7 @@
     const px = g.getImageData(0, 0, W, H).data, P = P0.map(([x, y]) => [(x - bx0) * sc, (y - by0) * sc]);
     // (the segmenter's face skin, when it starts: hair over the forehead, glasses and hands left out)
     let skinCls = null;
-    try { const seg = await segModel(), res = seg.segment(src), mk = res.categoryMask; try { skinCls = {cls: mk.getAsUint8Array().slice(), MW: mk.width, MH: mk.height}; } finally { mk?.close?.(); res?.close?.(); } } catch (e) { console.warn("skin marks: the segmenter", e); }
+    try { const seg = await segModel(), res = await seg.segment(src), mk = res.categoryMask; try { skinCls = {cls: mk.getAsUint8Array().slice(), MW: mk.width, MH: mk.height}; } finally { mk?.close?.(); res?.close?.(); } } catch (e) { console.warn("skin marks: the segmenter", e); }
     const oval = MARK_OVAL.map(k => P[k]), holes = MARK_HOLES.map(h => h.map(k => P[k])), shade = MARK_SHADOWS.map(([a, b, w]) => [P[a], P[b], w * F]);
     const mask = new Uint8Array(W * H), Y = new Float32Array(W * H), edge = set.edge * F;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -383,7 +383,7 @@
     const map = await headMap(ph.spec.sex, ph.age || "Adult").catch(() => null) || {opts: {}};
     const h = await drawHead(got.face, HAND_SIZE, {...map.opts, asSeen: true});
     let L = null;
-    try { L = (await faceModelOnce()).detect(h.cv).faceLandmarks?.[0] || null; } catch (e) { console.warn("placing marks: the face points", e); }
+    try { L = (await (await faceModelOnce()).detect(h.cv)).faceLandmarks?.[0] || null; } catch (e) { console.warn("placing marks: the face points", e); }
     return {entry: got.face, h, cv: h.cv, asSeen: true, L};
   }
   function handMarkAt(view, kind, x, y, o = {}) {   // x, y: 0-1 across the picture as shown
@@ -495,7 +495,7 @@
     const top = P(10);
     let hc = at(top[0], top[1] - face * 0.12, face * 0.04), from = "spots", hairLo = null, hairMid = null, skinSeg = null, areas = null;
     try {
-      const seg = await segModel(), res = seg.segment(cv), mk = res.categoryMask;
+      const seg = await segModel(), res = await seg.segment(cv), mk = res.categoryMask;
       try {
         const MW = mk.width, MH = mk.height, cls = mk.getAsUint8Array(), px = g.getImageData(0, 0, W, H).data;
         const xs = L.slice(0, 468).map(p => p.x * W), ys = L.slice(0, 468).map(p => p.y * H);
@@ -845,7 +845,7 @@
       const spec = {name: "", sex: sp.sex, fit: sp.fit || {}, tone: sp.tone, eye: sp.eye, brow: b, hair: sp.hair, v: 2};
       const got = await api(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene?.hood || "")}&age=${photoFitAge(ph)}&spec=${encodeURIComponent(JSON.stringify(spec))}`);
       if (!got?.face) return null;
-      const h = await drawHead(got.face, 512, {asSeen: true}), L = fm.detect(h.cv).faceLandmarks?.[0], p = L && browPatch(h.cv, L);
+      const h = await drawHead(got.face, 512, {asSeen: true}), L = (await fm.detect(h.cv)).faceLandmarks?.[0], p = L && browPatch(h.cv, L);
       if (!p) return null;
       scores[b] = +p.z.reduce((t, v, i) => t + v * mine.z[i], 0).toFixed(4);
     }
@@ -969,7 +969,7 @@
         out[tone] = {};
         for (const sx of LIT_SIDES) {
           const dir = M.unit([sx, 0.8, 0.35]), h = await drawHead(got.face, 512, {asSeen: true, light: {dir, key: [0.6, 0.6, 0.6], amb: [0.45, 0.45, 0.45]}});
-          if (!L) { L = (await faceModelOnce()).detect(h.cv).faceLandmarks?.[0]; if (!L) return null; }
+          if (!L) { L = (await (await faceModelOnce()).detect(h.cv)).faceLandmarks?.[0]; if (!L) return null; }
           const g = h.cv.getContext("2d"), W = h.cv.width, H = h.cv.height, px = g.getImageData(0, 0, W, H).data;
           const P = q => [L[q].x * W, L[q].y * H], face = Math.hypot(P(10)[0] - P(152)[0], P(10)[1] - P(152)[1]);
           const a = colourAreas(px, W, H, P, face, L, (x, y) => { const o = 4 * (y * W + x); return px[o] === 150 && px[o + 1] === 150 && px[o + 2] === 150 ? 0 : 3; });

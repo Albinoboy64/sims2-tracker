@@ -531,7 +531,7 @@ window.StudioBench = (() => {
         const truth = e ? Object.fromEntries(Object.entries(ex[e]).map(([k, v]) => [k, v * amt])) : {};
         try {
           const cv = (await StudioScene.drawHead(got.face, o.size || 512, {hair: true, asSeen: true, ...(e ? {expr: truth} : {})})).cv;   // (as a camera sees the Sim, as a video sees a person)
-          const r = fm.detect(cv), bs = Object.fromEntries((r.faceBlendshapes?.[0]?.categories || []).map(c => [c.categoryName, c.score]));
+          const r = await fm.detect(cv), bs = Object.fromEntries((r.faceBlendshapes?.[0]?.categories || []).map(c => [c.categoryName, c.score]));
           if (!Object.keys(bs).length) { rows.push({guid: s.guid, expr: e, amt, error: "no face found"}); continue; }
           const face = StudioScene.faceFrom(bs), g = StudioScene.gameFace(Array.from({length: 12}, () => ({face})), ex);   // (held long enough to be fully eased in)
           const styled = g.rows[11], dist = w => { let t = 0, n = 0; for (const k of g.names) { if (/^look_/.test(k)) continue; t += ((w[k] || 0) - (truth[k] || 0)) ** 2; n++; } return Math.sqrt(t / n); };
@@ -887,7 +887,7 @@ window.StudioBench = (() => {
     const seen = async (cv, size) => {   // (toDataURL: toBlob waits about a second in a hidden tab)
       const im = new Image(); im.src = cv.toDataURL("image/jpeg", 0.85 + 0.1 * rnd()); await im.decode();
       const c2 = document.createElement("canvas"); c2.width = im.width; c2.height = im.height; c2.getContext("2d").drawImage(im, 0, 0);
-      const L = lm.detect(c2).faceLandmarks?.[0];
+      const L = (await lm.detect(c2)).faceLandmarks?.[0];
       return L ? pts(L, size) : null;
     };
     const names = Object.keys((await (await fetch("/api/studio/photo/sliders.json")).json()).sliders || {}).filter(n => /^uumod/.test(n));
