@@ -417,6 +417,18 @@
         q("#scDialog [data-sc-dlg-close]").click(); StudioScene.motionDialog(0); await until(() => q("#scMvFile"), "opened a third time");
         await choose();
         eq(await people(0.25, -0.25), ["for most", "all"], "Person 1 is still the one on the left, though the other is there for more of it now");
+        // (1091) the capture helper with nobody in the video: the same words as the window's own search. Anything else it says is passed on
+        const says = {"/api/studio/helper": {ready: true}, "/api/studio/video/part": {token: "t", id: "0123456789abcdef"}, "/api/studio/helper/start": {job: "j1"}, "/api/studio/video/drop": {gone: true}};
+        let stopped = "no one was found";
+        window.api = (p, b) => { const at2 = p.split("?")[0]; return at2 === "/api/studio/helper/status" ? Promise.resolve({state: "error", error: stopped}) : says[at2] ? Promise.resolve(says[at2]) : real(p, b); };
+        q("#scDialog [data-sc-dlg-close]").click(); StudioScene.motionDialog(0); await until(() => q("#scMvFile"), "opened a fourth time");
+        await choose();
+        const words = async () => { const how = await until(() => q('input[name="scMvHow"][value="helper"]'), "the helper's choice"); how.click(); q("#scMvProg").textContent = ""; q("#scMvFind").click(); await until(() => q("#scMvFind").disabled || q("#scMvFind").hidden || /helper/.test(q("#scMvProg").textContent), "started");
+          return (await until(() => /No one was found|Couldn't use/.test(q("#scMvProg").textContent) && q("#scMvProg"), "its answer")).textContent; };
+        ok(/^No one was found in that part of the video\. /.test(await words()), "nobody there, in plain words: " + q("#scMvProg").textContent);
+        stopped = "the graphics card ran out of memory";
+        q('input[name="scMvHow"][value="page"]').click();
+        const other = await words(); ok(/^Couldn't use the capture helper: the graphics card ran out of memory\. Try again/.test(other), "another reason passed on: " + other);
       } finally { window.api = real; S3View.able = able; q("#scDialog [data-sc-dlg-close]")?.click(); await closeScene(); }
     });
 

@@ -3,6 +3,7 @@ is here and the tracker is asked for it; scenes are kept in the tracker's data f
 its routes refuse other websites and anything that isn't what its page sends. Skipped where the studio folder isn't
 present (Sims 2 Tracker Classic)."""
 import base64
+import contextlib
 import ctypes
 import http.client
 import io
@@ -304,6 +305,14 @@ class CaptureHelper(TempCase):
                 "cv2.error: OpenCV(4.11.0) miniflann.cpp:336: error: (-210:Unsupported format or combination of formats) in function 'cv::flann::buildIndex_'"]
         self.assertTrue(ex.camera_step_failed(dark))
         self.assertFalse(ex.camera_step_failed(["torch.OutOfMemoryError: CUDA out of memory", "in vitpose"]))
+        # (1091) nobody in the video: said so, not in the program's words
+        nobody = ["  File \"hmr4d/utils/preproc/tracker.py\", line 81, in get_one_track", "    track_id = id_sorted[0]", "IndexError: list index out of range"]
+        for last, told in ((nobody, "error no one was found\n"), (["torch.OutOfMemoryError: CUDA out of memory"], "error GVHMR stopped: torch.OutOfMemoryError: CUDA out of memory\n")):
+            out = io.StringIO()
+            with mock.patch.object(ex, "demo", return_value=last), mock.patch.object(ex, "say"), mock.patch.object(ex.subprocess, "run", return_value=mock.Mock(returncode=0)), \
+                    mock.patch.object(ex.os.path, "isfile", lambda p: p.endswith("part.mp4")), contextlib.redirect_stdout(out):
+                self.assertTrue(ex.run("v.mp4", 0, 4, True, "out.json", self.tmp))
+            self.assertEqual(out.getvalue(), told)
 
     def test_copied_lighting_in_a_scene(self):
         """(0.32) lighting copied from a video: nine numbers a frame, directions -1..1, colours 0..3."""

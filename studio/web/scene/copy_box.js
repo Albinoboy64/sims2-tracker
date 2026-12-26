@@ -3,6 +3,7 @@
   // a preview (Add to the scene, or Discard). A photo has the first two: Use the pose. The preview's player and the
   // fixes are in copy_preview.js.
   const TRIM_WHOLE = 40;   // (s: in a longer video the strip shows the stretch round the part, and a bar where that is)
+  const NO_ONE = "No one was found in that part of the video. It may be too dark, out of focus or too far away there. Try a part where a whole person shows clearly, or click on the person with Pick who to follow.";
   const seenWords = x => x >= 0.97 ? "There all the way through" : x >= 0.85 ? "There nearly all the way" : x >= 0.5 ? "There for most of it" : x >= 0.3 ? "There for less than half of it" : "There for a short while";
   const hardToSee = tr => !tr.helper && tr.clear !== undefined && tr.clear < tr.seen / 3;   // (902, 946: clearly there for under a third of the time they're there at all, not of the whole part)
   const thereWords = tr => seenWords(tr.seen) + (hardToSee(tr) ? ", and hard to make out" : "");
@@ -411,7 +412,7 @@
           catch (e) { if (srcFile && /isn't there any more/.test(e.message || "")) srcId = ""; throw e; }   // (the tracker no longer keeps it: sent again next time)
           let res;   // (the box closed, or another search began: the helper stops too)
           try { res = await helperWait(st.job, () => !job.off && mine(), s2 => { wait(`The capture helper: ${s2.progress}%, ${s2.what}`); }); }
-          catch (e) { if (e.helper) return done(`Couldn't use the capture helper: ${lc(e.message).replace(/\.$/, "")}. Try again, or choose In this window.`); throw e; }
+          catch (e) { if (e.helper) return done(e.message === "no one was found" ? NO_ONE : `Couldn't use the capture helper: ${lc(e.message).replace(/\.$/, "")}. Try again, or choose In this window.`); throw e; }
           if (!res || job.off || !mine()) return done();
           // (its frames, one per frame of the video, read at Studio's own rate and speed)
           step = speed / MOTION_FPS; from = f0;
@@ -476,7 +477,7 @@
           if (!given) tracks.forEach(t => { t.aspect = frames.vw / frames.vh; t.cuts = frames.cuts; t.stillCamera = stillCamera(frames, t); });   // (0.29: for anchoring the points to the picture, and each shot on its own; 0.31: whether the camera stood still)
         }
         if (!tracks.length) { said(isPhoto ? "No one was found in the photo. It may be too dark, out of focus or too far away. Try one where a whole person shows clearly."
-          : "No one was found in that part of the video. It may be too dark, out of focus or too far away there. Try a part where a whole person shows clearly, or click on the person with Pick who to follow."); tracks = null; return false; }
+          : NO_ONE); tracks = null; return false; }
         C.orbit = C.orbitGuess = !helper && !isPhoto && (() => { try { return orbitLikely(frames, tracks[0].f, motionFrom(act(i) || people()[0]?.[1], cleanTrack(tracks[0]), true, false, true)); } catch { return false; } })();
         const who = people(), unsure = helper ? [] : unsureMoments(), leadK = Math.max(0, tracks.findIndex(t => t.pick !== undefined));   // (0.52: the first person picked gets this Sim)
         // (the Sim it was opened for to the first person; the others to who's left, in order)

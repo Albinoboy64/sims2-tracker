@@ -202,6 +202,12 @@ def camera_step_failed(tail):
     return any(k in low for k in CAMERA_STEP)
 
 
+def no_one_found(tail):
+    """True when GVHMR stopped because its finder saw nobody in the part."""
+    said = " ".join(tail)
+    return "get_one_track" in said and "IndexError" in said
+
+
 def demo(clip, outdir, still, pct=8):
     """Runs GVHMR's own demo, passing its progress on (never below `pct`); returns its last lines."""
     cmd = [os.path.join(ROOT, "venv", "Scripts", "python.exe"), "tools/demo/demo.py", f"--video={clip}", f"--output_root={outdir}"] + (["-s"] if still else [])
@@ -276,6 +282,9 @@ def run(video, start, length, still, out, work, picks=None, hands=True):
         still = True
         tail = demo(clip, outdir, True, 70)
     if not os.path.isfile(res):
+        if no_one_found(tail):   # (1091: its own words for it are a line of its code)
+            print("error no one was found", flush=True)
+            return 6
         print("error GVHMR stopped: " + " | ".join(tail[-3:])[-300:], flush=True)
         return 4
     say(90, "building the body's joints")
