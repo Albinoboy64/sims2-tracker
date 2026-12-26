@@ -806,8 +806,12 @@ class Bridge(unittest.TestCase):
         bridge.install(self.tmp)
         real, moved = safefile.open_shared, []
 
-        def opened(path):
-            f = real(path)
+        mine = os.path.join(os.path.abspath(self.tmp), "")
+
+        def opened(path, *args, **kw):
+            f = real(path, *args, **kw)
+            if not os.path.abspath(path).startswith(mine):   # (another test's thread, still reading the real game: never rename that)
+                return f
             os.replace(path, path + ".new")   # the game replaces the file mid-read
             os.replace(path + ".new", path)
             moved.append(os.path.basename(path))
