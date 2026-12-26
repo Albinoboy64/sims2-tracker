@@ -173,7 +173,7 @@ pleated flared bell bottoms baggy skinny tight loose dressy casual lace silk sat
 camo camouflage leggings tights stockings socks shoes sneakers heels sandals boot tunic poncho cape shawl wedding party
 evening cocktail prom ball school business office night gown nightgown underwear briefs boxers bra tankini one piece two
 plain black white red blue green yellow orange purple pink brown grey gray tan beige cream navy olive teal maroon gold
-silver dark light toxic rose and with sporty sweats hiphop hood""".split()), key=len, reverse=True)
+silver dark light toxic rose and with sporty sweats hiphop hood flower flowers sunflower sunflowers sixties""".split()), key=len, reverse=True)
 CLOTHES_START = re.compile(r"^([pctyae])([mfu])(body|top|bottom)?")
 PACK_TAG = re.compile(r"_?ep\d+(?=_|$)")   # (the expansion pack a part came with, on the end of a word: 'sportyep8_navy')
 UK_WORDS = {"gray": "grey", "pajama": "pyjama", "pajamas": "pyjamas",   # (the game's file names spell them the US way)
@@ -251,7 +251,7 @@ def _clothes_label(name):
     split = _split_words
     text = split(style) or style or name
     if colour:
-        text += ", " + split(colour)
+        text += ", " + re.sub(r"\s+", " ", split(re.sub(r"^body_", "", colour)))   # (962: "trenchcoat_body_tan" is "Trench coat, tan")
     return text[:1].upper() + text[1:]
 
 

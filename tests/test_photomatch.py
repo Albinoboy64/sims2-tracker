@@ -37,6 +37,27 @@ def overlay(name, family, sub, bin_, layer, flags=0):
 
 
 class Index(unittest.TestCase):
+    def test_clothes_that_say_what_they_are_in_the_older_way(self):
+        """(962) 90 of the game's outfits have "parts" and no "outfit": listed like the others, and what the game hides stays out. A pet's body,
+        marked the same way, isn't clothes, and neither are the hats the game lists so."""
+        with tempfile.TemporaryDirectory() as tmp:
+            old = dict(type="skin", age=2, gender=1, category=7, flags=0, version=5, species=1, shapekeyidx=1, numoverrides=1, override0subset="body",
+                       override0resourcekeyidx=2, hairtone="", family="")
+            game = helpers.package(os.path.join(tmp, "Skins.package"), [
+                (face3d.T_GZPS, 0x2C17B74A, n, props(**{**old, **change}), False) for n, change in enumerate((
+                    dict(name="CFbodyDressSpring_fish", parts=8), dict(name="cfbodydress_lemon", outfit=8), dict(name="cftoptee_red", outfit=4, parts=8),
+                    dict(name="cfbodydiver_tan", parts=8, flags=9), dict(name="fubody", parts=8, species=8), dict(name="cfhat_red", parts=1),
+                    dict(name="cfbodyparka_red", parts=8, category=4096)))])
+            idx = face3d._merge_index(face3d._scan_packages([(game, False)]), [game], 1, "sig")
+            got = {v[0]: v[5] for v in idx["outfits"].values()}
+            self.assertEqual(got, {"cfbodydressspring_fish": 8, "cfbodydress_lemon": 8, "cftoptee_red": 4, "cfbodydiver_tan": 8, "cfbodyparka_red": 8})
+            self.assertEqual(idx["gzps"], {}, "the game's hats aren't added to its hair")
+            p = face3d.Planner(tmp, None)
+            p.install.idx = idx
+            names = lambda cat: [idx["outfits"][k][0] for k in p.outfit_choices(1, "f", cat)]
+            self.assertEqual(names("everyday"), ["cfbodydress_lemon", "cfbodydressspring_fish", "cftoptee_red"])
+            self.assertEqual(names("outerwear"), ["cfbodyparka_red"])
+
     def test_custom_overlays_and_skin_faces_found_and_resolved(self):
         with tempfile.TemporaryDirectory() as tmp:
             dl = os.path.join(tmp, "Downloads")

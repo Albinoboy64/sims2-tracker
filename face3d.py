@@ -100,7 +100,7 @@ BROW_STYLES = ["combed", "bushy", "tweased"]   # the game picks one at birth; it
 # The eye colours' face textures, by the colour's name in the game's catalog.
 EYE_TEX = {"Dark Brown": "dkbrown", "Dark Blue": "dkblue", "Alien": "alien", "Light Blue": "ltblue", "Green": "green", "Grey": "gray"}
 SKIN_NUM = {"Light": 1, "Medium": 2, "Medium-Dark": 3, "Tan": 3, "Dark": 4}   # "Tan": older tracker data
-INDEX_VERSION = 14   # 14: the skin tone a custom overlay is made for; 13: custom make-up overlays and skin faces, hair parts' flags, category, gender and colour (photo matching); 12: pets' coat pictures (du..., fu...); 11: bottoms (outfit 16), for the whole body; 10: custom hair found by its kind, materials by name; 9: each hair group's material; 8: the genetics colour catalog; 7: names by group, geometry nodes, all outfit materials; 6: custom content; 5: outfits
+INDEX_VERSION = 15   # 15: clothes that say what they are under "parts" (962); 14: the skin tone a custom overlay is made for; 13: custom make-up overlays and skin faces, hair parts' flags, category, gender and colour (photo matching); 12: pets' coat pictures (du..., fu...); 11: bottoms (outfit 16), for the whole body; 10: custom hair found by its kind, materials by name; 9: each hair group's material; 8: the genetics colour catalog; 7: names by group, geometry nodes, all outfit materials; 6: custom content; 5: outfits
 BASES_VERSION = 1   # raise when FaceModel.basis changes: older saved bases are then made again
 AGE_BITS = {0: 1, 1: 2, 2: 4, 3: 8 | 64, 4: 16, 5: 32}   # catalog "age" flags: toddler, child, teen, adult (+young adult), elder, baby
 # Outfit categories: the catalog's "category" bits (everyday parts carry 1, 2 and 4) and the keys of a Sim's
@@ -622,7 +622,9 @@ def _scan_packages(jobs, owner=None, total=None, keep=None):
                     # "override" properties: its shape's own materials are used), and wasn't found before. The
                     # game's own parts are found as always (the new way would add 1,729 of its hats, and with them
                     # change which hairstyles the Baby Planner picks).
-                    kind = pr.get("outfit")
+                    # (962) The oldest parts say what they are under "parts" instead: 90 of the game's outfits that Create-a-Sim offers (summer
+                    # dresses, trench coats, children's parkas). People's only (species 1): pets' bodies are marked the same way.
+                    kind = pr["outfit"] if "outfit" in pr else pr.get("parts") if pr.get("species", 1) == 1 else None
                     is_hair = kind == 1 if cc and isinstance(kind, int) else "hair" in s
                     name_at = s.index("name") + 1 if "name" in s else len(s)
                     hname = pr.get("name") if isinstance(pr.get("name"), str) else s[name_at] if name_at < len(s) else ""
@@ -647,14 +649,14 @@ def _scan_packages(jobs, owner=None, total=None, keep=None):
                             # (13) a custom skin tone's face part: [name, package, skin tone GUID, ages, gender bits]; its
                             # texture is found through its list of parts when a photo Sim wears it (Planner.skin_face)
                             skinfaces["%08x:%08x" % (g, i)] = [bare(pr["name"]), 0, str(pr["skintone"]).strip().lower(), _int_or(pr.get("age")), _int_or(pr.get("gender"))]
-                        if pr.get("outfit") in (4, 8, 16) and isinstance(pr.get("name"), str):
+                        if kind in (4, 8, 16) and isinstance(pr.get("name"), str):
                             # [name, package, ages, gender bits, category bits, 4 top / 8 body / 16 bottom, flags, shape idx, material idx]
                             # every material the part gives a mesh group ("override<N>subset" -> its material)
                             # (audit 20 Dec: every number read as a number, so one odd part can't stop the index or the lists)
                             mats = [[str(pr.get("override%dsubset" % k, "")).lower(), pr.get("override%dresourcekeyidx" % k)]
                                     for k in range(min(_int_or(pr.get("numoverrides")), 16))]
                             outfits["%08x:%08x" % (g, i)] = [bare(pr["name"]), 0, _int_or(pr.get("age")), _int_or(pr.get("gender")),
-                                                             _int_or(pr.get("category")), pr["outfit"], _int_or(pr.get("flags")),
+                                                             _int_or(pr.get("category")), kind, _int_or(pr.get("flags")),
                                                              pr.get("shapekeyidx", 1), pr.get("override0resourcekeyidx", 2), mats,
                                                              str(pr.get("skintone", "")).lower() if "naked" in pr["name"].lower() else ""]
                     continue

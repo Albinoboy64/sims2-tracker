@@ -1737,7 +1737,9 @@ class SceneFiles(TempCase):
     def test_clothes_labels_leave_out_the_pack_a_part_came_with(self):
         for name, said in (("ambodysportyep8_navy", "Sporty, navy"), ("afbodysporty_ep8_greygreen", "Sporty, grey green"),
                            ("tftophalterep8_yellow", "Halter, yellow"), ("yfbottomhipsweats_greenep1", "Hip sweats, green"),
-                           ("aftopvnecklongsleeve_orange", "Vneck long sleeve, orange")):
+                           ("aftopvnecklongsleeve_orange", "Vneck long sleeve, orange"),
+                           ("afbodydresssummer_pinkflowers", "Dress summer, pink flowers"), ("afbodytrenchcoat_body_darkgrey", "Trench coat, dark grey"),   # (962)
+                           ("cfbodydressspring_sixtiesgreen", "Dress spring, sixties green")):
             with self.subTest(name=name):
                 self.assertEqual(studio._clothes_label(name), said)
 
