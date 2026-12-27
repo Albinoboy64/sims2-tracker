@@ -56,6 +56,7 @@ import time
 import zlib
 
 import ccfolder
+import clothessets
 import discovery
 import notices
 import safefile
@@ -4600,7 +4601,7 @@ class Planner:
         keeps them, so the children the Baby planner draws only change when the custom content does."""
         if self._made_from is not None and self._made_from is not idx:
             self._hair_names = None
-            for name in ("_hair_tex", "_hdb", "_photo_hdb", "_outfit_choices", "_swatches", "_bottoms", "_skin_bodies", "_bodies"):
+            for name in ("_hair_tex", "_hdb", "_photo_hdb", "_outfit_choices", "_swatches", "_bottoms", "_makers", "_skin_bodies", "_bodies"):
                 # (audit 20 Dec: the bottoms and bodies too: a bottom set aside since was still picked, and given to a saved Sim)
                 self.__dict__.pop(name, None)
             cache = getattr(getattr(self, "tex", None), "cache", None)
@@ -5525,7 +5526,8 @@ class Planner:
         bottom (no dice: the outfits and children picked stay exactly as they were). None if there's none.
         cats: only for these categories (1096), rather than any the top has. (1129) Without them, one that isn't for what
         the top is worn for in the game (EVERYDAY_CATS, else the first of WEAR_CATS) is picked again among those that are,
-        so what's drawn and what goes into the game are the same."""
+        so what's drawn and what goes into the game are the same. (1144) A Downloads top that isn't for every day gets one from its
+        own set first, where there is one (clothessets)."""
         top = self.install.idx.get("outfits", {}).get(top_key)
         if not top:
             return None
@@ -5542,25 +5544,43 @@ class Planner:
         key = (age, sex, cats)
         cache = self.__dict__.setdefault("_bottoms", {})
         if key not in cache:
-            letter, out, more, cc_from = "pctaeb"[age], [], [], self.install.idx.get("cc_from", 1 << 30)
+            letter, out, more, sets, cc_from = "pctaeb"[age], [], [], [], self.install.idx.get("cc_from", 1 << 30)
             for k, v in self.install.idx.get("outfits", {}).items():
                 name, ages, gender, category, flags = v[0], v[2] or 0, v[3] or 0, v[4] or 0, v[6] or 0
                 if (v[5] == 16 and ages & (8 if age == 3 else AGE_BITS[age]) and (not gender or gender & GENDER_BITS[sex])
-                        and category & (cats or 1) and not flags & 1 and not name.startswith("casie_")
+                        and category & (cats or 1) and not flags & 1
                         and not OUTFIT_BAD.search(name) and "naked" not in name):
+                    if isinstance(v[1], int) and v[1] >= cc_from:
+                        sets.append((name, k))
+                    if name.startswith("casie_"):   # (the game's Create-a-Sim copies; what Body Shop makes is often named so too, and counts in a set)
+                        continue
                     if name[:1] == letter:
                         out.append((name, k))
                     elif isinstance(v[1], int) and v[1] >= cc_from:
                         more.append((name, k))
             # (1123: the game's bottoms are all for every day, so a Downloads top for anything else needs one from Downloads,
             # which may be named anything: only where there's none named as the game's are, so no other pick changes)
-            cache[key] = [k for _, k in sorted(out or more)]
-        options = cache[key]
+            cache[key] = [k for _, k in sorted(out or more)], [k for _, k in sorted(sets)]
+        options, sets = cache[key]
+        if sets and cats and not cats & EVERYDAY_CATS and isinstance(top[1], int) and top[1] >= self.install.idx.get("cc_from", 1 << 30):
+            options = clothessets.same_set(top_key, sets, self._part_file, self._part_maker) or options
         # one in the top's colour where the game has one ("aftopsweaterset_blue" with "..._blue" trousers)
         colour = top[0].rsplit("_", 1)[-1] if "_" in top[0] else ""
         same = [k for k in options if colour and self.install.idx["outfits"][k][0].rsplit("_", 1)[-1] == colour]
         options = same or options
         return options[zlib.crc32(top_key.encode()) % len(options)] if options else None
+
+    def _part_file(self, key):
+        """The file a piece of clothing is in ("" if the index doesn't say)."""
+        pkgs, at = self.install.idx.get("pkgs") or [], self.install.idx["outfits"][key][1]
+        return pkgs[at] if isinstance(at, int) and 0 <= at < len(pkgs) else ""
+
+    def _part_maker(self, key):
+        """(1144) The creator's ID in a piece of clothing from Downloads, or "": read when it's first asked for, once a file."""
+        cache, path = self.__dict__.setdefault("_makers", {}), self._part_file(key)
+        if path not in cache:
+            cache[path] = clothessets.makers(path, gz_props)
+        return cache[path].get(key, "")
 
     def _part_layer(self, kind, key):
         """(13) The face layer a custom part paints (a skin tone's face part or a face overlay, from the index's

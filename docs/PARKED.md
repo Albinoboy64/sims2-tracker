@@ -7,7 +7,8 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.83 (27 Dec 2026).
+
+- Photo Sims: a pyjama, formal, swimwear or outerwear top from Downloads, with no bottom chosen, gets the bottom from its own set where there is one. It goes by the file, the files' names and who made them.
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 

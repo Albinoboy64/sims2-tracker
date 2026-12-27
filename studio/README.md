@@ -13,6 +13,10 @@ Create parts) fill the window.
 
 ## What's new
 
+- **A Downloads top gets the bottom from its own set** (27 Dec 2026, for the release after 8.83; 1144). For tops that aren't for every day, with no bottom chosen, `Planner.bottom_for`
+  asks `clothessets.same_set` first: a bottom in the same file, else one whose file is called the same but for the part ("Bea pyjamas top", "Bea pyjamas bottom"), else one by the same
+  maker, from the file named most like the top's. A creator of all noughts, as Studio's own clothes have, is nobody's. Body Shop's `CASIE_` names count here, though they're passed over
+  otherwise. With no set found the pick is as it was: none of 24,992 picks changed, over the game's tops and 1,859 files made in Studio. There was no real creator's set to try it on.
 - **Small faults from the sixteenth check** (27 Dec 2026, for the release after 8.82; 1141, 1143, 1145 to 1153, 1155).
   - **Fit, Front and Side among a lot's buildings** (`clearWay`): Walls: Cut away only cuts the walls nearer the camera than the middle of the picture, so the view now goes by the
     drawing's own rule (`S3View.WALL_LOW`), and prefers a turn where nobody stands in front of anyone else. Side looks for a clear way too. With the walls cut already, the message offers
