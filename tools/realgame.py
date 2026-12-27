@@ -12,14 +12,23 @@ the game's own Objects07.package was renamed. Refused too:
 - moving the folder above one of them;
 - Windows' own calls that change files or start programs (WINDOWS), wherever they'd be used: Python can't say what
   they're given. Use Python's own calls instead.
+These say no a little too often, on purpose (1161): also to a program that would only have read the game, and to a
+function of some other library that happens to be called "remove".
 
-What it can't see:
-- what another program does once it's running (Edge, git, another Python, the tracker's own reading processes);
+It stops accidents, not a test that sets out to get past it (1159, 1160). What it can't see:
+- what another program does once it's running (Edge, git, another Python, the tracker's own reading processes), or is told
+  in a way that doesn't show the folder: typed to it, encoded, in a .bat file, split between two variables;
 - a file opened through Windows itself (CreateFileW) and what SQLite does after ATTACH or VACUUM INTO. test_realgame
-  checks that only the files known to do the first have it, and that none does the second.
+  counts the first in each file that has it, and checks that none does the second;
+- one of Windows' calls that isn't in WINDOWS, or is asked for by number, and a hard link outside that was there already.
+
+What it looks after is what real_game_folders finds, and the install named in S2T_TEST_GAME. Not Windows' own Downloads,
+the tracker's data, or a save folder kept somewhere only a deep search finds. The tools (scratch_server, release_check and
+the like) run without it.
 
 tests/helpers.py switches it on for a test file run by hand, tools/testgroup.py for every group of a build. There is no
-switch for turning it off: a test that reads the real game on purpose (REAL_GAME) still can't change it.
+switch for turning it off: a test that reads the real game on purpose (REAL_GAME) still can't change it. (Left set by hand,
+S2T_REAL_FOLDERS would be believed.)
 """
 import atexit
 import os
@@ -31,7 +40,7 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHANGES = []       # what was refused, in words, oldest first
-_folders = []      # the real folders, each normcased and ending in a separator
+_folders = ()      # the real folders, each normcased and ending in a separator (1162: a tuple, so a test can't empty it by mistake)
 _ids = set()       # and as Windows numbers them, for a name that says nothing (\\localhost\C$\...)
 _start = {}        # the environment as it was when the guard went on
 _on = [False]
@@ -46,8 +55,9 @@ PATHS = {"os.remove": (0,), "os.rename": (0, 1), "os.rmdir": (0,), "os.mkdir": (
 STARTS = {"subprocess.Popen": ((0, 1), 2, 3), "_winapi.CreateProcess": ((0, 1), 2, None), "os.system": ((0,), None, None),
           "os.spawn": ((1, 2), None, 3), "os.exec": ((0, 1), None, 2), "os.startfile": ((0,), None, None), "os.startfile/2": ((0, 2), 3, None)}
 WINDOWS = re.compile(r"(Nt|Zw)?(DeleteFile|MoveFile|CopyFile|ReplaceFile|CreateDirectory|RemoveDirectory|CreateHardLink|CreateSymbolicLink"
-                     r"|SetFileAttributes|SetFileInformation|WriteFile|CreateProcess|ShellExecute|WinExec)|_?w?(remove|unlink|rename|rmdir|mkdir|system|fopen)$")
+                     r"|SetFileAttributes|SetFileInformation|WriteFile|CreateProcess|ShellExecute|WinExec)|WritePrivateProfile|SHCreateDirectory|_?w?(remove|unlink|rename|rmdir|mkdir|system|fopen|s?open)$")
 WINAPI_WRITE = 0x40000000 | 0x10000000 | 0x10000 | 0x116   # (_winapi.CreateFile: write, all, delete, or a part of write)
+OPEN_EXISTING = 3   # (_winapi.CreateFile: any other way makes a file or empties one, even when it's opened to be read)
 
 
 def real_game_folders():
@@ -58,6 +68,10 @@ def real_game_folders():
     import tempfile
     import discovery
     import stability
+    for docs in discovery.documents_folders():   # (1162: one that can't be read was passed over, and its saves with it)
+        for base in (docs, os.path.join(docs, "EA Games"), os.path.join(docs, "Electronic Arts")):
+            if os.path.isdir(base):
+                os.listdir(base)
     dumps = os.path.join(tempfile.gettempdir(), *stability.DUMP_FOLDER)   # (the Legacy Collection's crash dumps)
     return list(discovery.quick_scan()) + list(discovery.game_installs()) + ([dumps] if os.path.isdir(dumps) else [])
 
@@ -115,9 +129,9 @@ def _is_above(p):
         return False
 
 
-def _named_in(a):
+def _named_in(a, cwd=None):
     """Whether a program's line, or one thing it's given, names a real folder. (Windows gets the program and what it's given
-    as one line, so the paths are looked for inside it.)"""
+    as one line, so the paths are looked for inside it.) cwd: where the program starts, for a path told from there."""
     try:
         a = os.fsdecode(a)
     except (TypeError, ValueError):
@@ -127,17 +141,19 @@ def _named_in(a):
     a = os.path.normcase(a)
     if any(f in a + os.sep or f[:-1] + '"' in a for f in _folders):
         return True
-    return any(is_real(q or w) for q, w in re.findall(r'"([^"]+)"|(\S+)', a) if ":" in (q or w) or (q or w).startswith("\\\\"))   # (through a link)
+    words = [q or w for q, w in re.findall(r'"([^"]+)"|(\S+)', a)]
+    return any(is_real(w) for w in words if ":" in w or w.startswith("\\\\")) \
+        or cwd is not None and any(is_real(os.path.join(cwd, w)) for w in words if "\\" in w[1:] and ":" not in w)   # (through a link; from its own folder: 1160)
 
 
 def _starts(args, given, folder, env):
     """Whether a program about to be started is in the real game, is given one of its folders, or starts in or just above one."""
     def at(k):
         return args[k] if k is not None and k < len(args) else None
-    for a in map(at, given):
-        if any(map(_named_in, [a] if isinstance(a, (str, bytes)) or a is None else a)):
-            return True
     cwd = at(folder) or os.getcwd()
+    for a in map(at, given):
+        if any(_named_in(x, os.fsdecode(cwd)) for x in ([a] if isinstance(a, (str, bytes)) or a is None else a)):
+            return True
     if is_real(cwd) or any(os.path.dirname(f[:-1]) + os.sep == n for n in _names(cwd) for f in _folders):
         return True
     env = at(env) if at(env) is not None else os.environ
@@ -164,7 +180,7 @@ def _hook(event, args):
             return
         what = f"{args[1]}, Windows' own call: use Python's"
     elif event == "_winapi.CreateFile":
-        if not args[1] & WINAPI_WRITE or not is_real(args[0]):
+        if not args[1] & WINAPI_WRITE and args[3] == OPEN_EXISTING or not is_real(args[0]):
             return
         what = args[0]
     else:
@@ -186,10 +202,11 @@ def _ended():
 def guard(folders=None):
     """Switch the guard on for the rest of this process. The folders are S2T_REAL_FOLDERS's (a build looks them up once
     for all its groups), else looked up here, with the install named in S2T_TEST_GAME. Asked again, it only adds folders."""
+    global _folders
     if folders is None:
         folders = [p for p in os.environ.get("S2T_REAL_FOLDERS", "").split(os.pathsep) if p.strip()] or real_game_folders()
         folders += [os.environ.get("S2T_TEST_GAME", "")]
-    _folders[:] = sorted({*_folders, *folder_keys(folders)})
+    _folders = tuple(sorted({*_folders, *folder_keys(folders)}))
     for f in _folders:
         try:
             _ids.add((os.stat(f).st_dev, os.stat(f).st_ino))

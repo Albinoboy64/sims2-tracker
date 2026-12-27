@@ -3,7 +3,9 @@ a real character file (all in temporary folders)."""
 import json
 import os
 import socket
+import sqlite3
 import struct
+import tempfile
 import threading
 import time
 import unittest
@@ -250,6 +252,17 @@ class PortTests(unittest.TestCase):
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         self.assertEqual([p for p in (8721, 8722, 8723, 8724, 8799, 8800, 8801, 8811) if mod.port_ok(p)], [8721, 8800, 8801, 8811])
+        with tempfile.TemporaryDirectory() as tmp:   # (1220: data copied from a real tracker names its saves)
+            data, own = os.path.join(tmp, "data"), os.path.join(tmp, "game")
+            os.makedirs(data)
+            self.assertEqual(mod.folders_outside(data, tmp), [])
+            con = sqlite3.connect(os.path.join(data, "tracker.db"))
+            con.execute("CREATE TABLE instances (id INTEGER, path TEXT)")
+            for p in (own, r"C:\Docs\EA Games\The Sims 2", tmp + "2"):
+                con.execute("INSERT INTO instances VALUES (1, ?)", (p,))
+            con.commit()
+            con.close()
+            self.assertEqual(mod.folders_outside(data, tmp), [r"C:\Docs\EA Games\The Sims 2", tmp + "2"])
         with open(os.path.join(root, "tools", "build_portable.py"), encoding="utf-8") as f:
             src = f.read()
         self.assertIn("int first = 8722, n;", src)

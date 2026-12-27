@@ -7,8 +7,10 @@ import sys
 import threading
 import time
 import unittest
+import unittest.mock
 
 from helpers import ROOT, TempCase
+import realgame   # (after helpers, which knows where the tools are)
 
 START = """import os, sqlite3, subprocess, sys, threading, unittest
 sys.path[:0] = [{tools!r}, {tests!r}, {root!r}]
@@ -53,6 +55,9 @@ ways = {
     "a program, by Windows": lambda: _winapi.CreateProcess(None, rem + " /c rem " + pkg, None, None, False, 0, None, None, None),
     "spawned": lambda: os.spawnl(os.P_WAIT, rem, "cmd", "/c", "rem " + pkg),
     "opened to be deleted": lambda: os.open(pkg, os.O_RDONLY | os.O_TEMPORARY), "opened by Windows": lambda: _winapi.CreateFile(pkg, 0x40000000, 0, 0, 3, 0, 0),
+    "emptied by Windows": lambda: _winapi.CreateFile(pkg, 0x80000000, 0, 0, 2, 0, 0), "a new one by Windows": lambda: _winapi.CreateFile(pkg + "x", 0x80000000, 0, 0, 1, 0, 0),
+    "told from two folders above": lambda: subprocess.run([rem, "/c", "rem", "EA Games\\The Sims 2\\TSData"], cwd=tmp),
+    "opened by C": lambda: ctypes.cdll.msvcrt._wopen(pkg, 0x201), "a setting, by Windows": lambda: k32.WritePrivateProfileStringW("a", "b", "c", pkg),
     "by the network": lambda: os.remove(os.path.join(unc, "TSData", "Objects07.package")), "made by the network": lambda: open(os.path.join(unc, "new"), "w"),
     "the folder above": lambda: os.rename(os.path.dirname(real), os.path.join(tmp, "moved")),
 }
@@ -111,10 +116,19 @@ realgame.real_game_folders()
         self.assertIn("RuntimeError: no registry", out)
         self.assertNotEqual(code, 0)
 
+    def test_a_documents_folder_that_cannot_be_read_is_not_hidden(self):
+        import discovery
+        docs = os.path.join(self.tmp, "Docs")
+        os.makedirs(docs)
+        with unittest.mock.patch.object(discovery, "documents_folders", lambda: [docs]), unittest.mock.patch.object(realgame.os, "listdir", side_effect=PermissionError("Docs")):
+            with self.assertRaises(PermissionError):
+                realgame.real_game_folders()
+
     def test_the_install_named_for_the_tests_is_kept_too(self):
-        os.environ["S2T_TEST_GAME"] = self.real
-        self.addCleanup(os.environ.pop, "S2T_TEST_GAME")
-        code, out = self.python(f"realgame._folders.clear()\nos.environ['S2T_REAL_FOLDERS'] = {os.path.join(self.tmp, 'elsewhere')!r}\nrealgame.guard()\nos.remove(pkg)")
+        keep = unittest.mock.patch.dict(os.environ, S2T_TEST_GAME=self.real)   # (1162: put back as it was, if it's set for this run)
+        keep.start()
+        self.addCleanup(keep.stop)
+        code, out = self.python(f"realgame._folders = ()\nos.environ['S2T_REAL_FOLDERS'] = {os.path.join(self.tmp, 'elsewhere')!r}\nrealgame.guard()\nos.remove(pkg)")
         self.assertIn("refused: os.remove", out)
 
 
@@ -122,10 +136,10 @@ class WhatTheGuardCannotSee(unittest.TestCase):
     def test_only_known_files_go_straight_to_windows(self):
         """A file opened by CreateFileW, or a Recycle Bin call, isn't announced; nor is what SQLite does after ATTACH. One more
         of these needs a look at what it's given: opened to read only, or a sys.audit line as hoodversions.recycle has."""
-        known = {"CreateFileW": {"notices.py", "safefile.py", "stability.py", "tests/test_stability.py"}, "SHFileOperation": {"hoodversions.py"},
-                 r"(?i:\battach\s+(database|\?|'|:)|\bvacuum\s+into)": set()}
+        known = {r"CreateFileW\(": {"notices.py": 1, "safefile.py": 1, "stability.py": 1, "tests/test_stability.py": 1}, r"SHFileOperation\w*\(": {"hoodversions.py": 1},
+                 r"(?i:\battach\s+(database|\?|'|:)|\bvacuum\s+into)": {}}   # (1162: how many times each, so a second one is looked at too)
         me = {"tests/test_realgame.py", "tools/realgame.py"}
-        found = {k: set() for k in known}
+        found = {k: {} for k in known}
         for top, dirs, files in os.walk(ROOT):
             dirs[:] = [d for d in dirs if d not in ("dist", ".git", "__pycache__", "node_modules")]
             for n in files:
@@ -134,8 +148,8 @@ class WhatTheGuardCannotSee(unittest.TestCase):
                     with open(os.path.join(top, n), encoding="utf-8", errors="replace") as f:
                         text = f.read()
                     for k in known:
-                        if re.search(k, text):
-                            found[k].add(rel)
+                        if n := len(re.findall(k, text)):
+                            found[k][rel] = n
         self.assertEqual(found, known)
 
     def test_studios_page_tests_wait_for_their_threads(self):

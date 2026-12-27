@@ -5,13 +5,15 @@
 --copy-saves copies your game's Neighborhoods folder (and its two small cache files) into <scratch folder>\\game
 first; the copy is only read from then on. The tracker's data for the test goes in <scratch folder>\\data. It
 never looks at your real Documents folder, never checks for updates, and refuses the ports your own tracker can
-use (8722-8799) and any scratch folder inside your game's save folder. Stop it with POST /api/quit or Ctrl+C;
+use (8722-8799), any scratch folder inside your game's save folder, and data made with saves kept anywhere else. Stop it with POST /api/quit or Ctrl+C;
 delete the scratch folder when you're done.
 """
 import argparse
 import os
 import shutil
+import sqlite3
 import sys
+import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -28,6 +30,27 @@ OWNER_PORTS = range(8722, 8800)
 
 def port_ok(port):
     return port not in OWNER_PORTS
+
+
+def folders_outside(data, scratch):
+    """(1220) The save folders the data in `data` knows that aren't in the scratch folder. Data copied from a real tracker still names the real
+    saves, and the test copy would read them and could write to them."""
+    path = os.path.join(data, "tracker.db")
+    if not os.path.isfile(path):
+        return []
+    con = sqlite3.connect("file:%s?mode=ro" % urllib.request.pathname2url(path), uri=True)
+    try:
+        rows = [r[0] for r in con.execute("SELECT path FROM instances")]
+    except sqlite3.OperationalError:   # (nothing written in it yet)
+        rows = []
+    finally:
+        con.close()
+    return [p for p in rows if p and not within(p, scratch)]
+
+
+def within(p, folder):
+    p, folder = (os.path.normcase(os.path.realpath(x)) for x in (p, folder))
+    return p == folder or p.startswith(os.path.join(folder, ""))
 
 
 def main():
@@ -57,6 +80,10 @@ def main():
                 shutil.copy2(os.path.join(src, f), game)
     if not os.path.isdir(os.path.join(game, "Neighborhoods")):
         sys.exit(f"No saves in {game}: run with --copy-saves first.")
+    data = os.path.join(scratch, "data")
+    away = folders_outside(data, scratch)
+    if away:
+        sys.exit(f"The data in {data} was made with saves outside the scratch folder ({away[0]}), and a test copy could change them. Start with an empty data folder.")
     discovery.documents_folders = lambda: []          # never the real save folder
     discovery.quick_scan = lambda *x, **k: [game]
     discovery.deep_scan = lambda *x, **k: ([], True)
@@ -67,8 +94,7 @@ def main():
     import modinstall
 
     def inside(p):
-        p = os.path.realpath(p)
-        return os.path.commonpath([p, scratch]) == scratch if os.path.splitdrive(p)[0].lower() == os.path.splitdrive(scratch)[0].lower() else False
+        return within(p, scratch)
     real_run, real_bridge, real_remove = modinstall.run_job, bridge.install, bridge.remove
 
     def guarded_run(job_path, recover=False):
@@ -82,7 +108,7 @@ def main():
     modinstall.run_elevated = lambda *x, **k: "declined"
     bridge.install = lambda user_dir: real_bridge(user_dir) if inside(user_dir) else None
     bridge.remove = lambda user_dir: real_remove(user_dir) if inside(user_dir) else False
-    sys.argv = ["server", game, "--port", str(a.port), "--data", os.path.join(scratch, "data"), "--no-browser", "--no-deep-scan"] + (["--studio"] if a.studio else [])
+    sys.argv = ["server", game, "--port", str(a.port), "--data", data, "--no-browser", "--no-deep-scan"] + (["--studio"] if a.studio else [])
     server.main()
 
 
