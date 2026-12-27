@@ -320,7 +320,7 @@ def lot_objects(planner, pkg, place, turn, gone=(), lit=False):
         tris += size
         counts["drawn"] += 1
         sp = place(*pos)   # (where it stands, as the page places a piece: a half turn more, for lot_stage's)
-        listed.append([n_rec, model, lot_thing_key(model), _words(model)[:60] or "A thing on the lot",
+        listed.append([n_rec, model, lot_thing_key(model), (_words(model)[:60] if model != "placeholder" else "") or "A thing on the lot",
                        round(sp[0], 3), round(sp[1], 3), round(sp[2], 3), round(_yaw(q) + math.pi, 4)])
         fire = _fire_pieces(planner, model) if lit & 2 else None
         if fire:
@@ -527,7 +527,7 @@ def lot_thing(planner, hood_dir, lot_id, n, dz=0.0, dress=None):
         if st:
             slots, use = [[x, y, z + dz, t] for x, y, z, t in st["slots"]], st["use"]
     return {"body": {"parts": parts}, "hair": {"more": more} if more else None, "slots": slots, "use": use,
-            "label": _words(model)[:60] or "A thing on the lot", "item": key or "thing"}
+            "label": (_words(model)[:60] if model != "placeholder" else "") or "A thing on the lot", "item": key or "thing"}
 
 
 # ---------------------------------------------------------------- Sims using furniture (step 4b)
