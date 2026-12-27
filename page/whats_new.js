@@ -2,6 +2,20 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.89", ["One search box: what it finds is listed under it as you type, on any page. It knows every setting, and \"expecting\" too.",
+            "The side bar is shorter: Studio's tools fold under Studio, and Birthdays, Find a partner, Lots, Iconic Sims and Game stability are tabs of the tools they belong to.",
+            "Rotation: \"Played, move on\" counts a household's turn as done. Your own goals can be ticked where they're listed.",
+            "Family tree's Legacy view is now part of Legacy family, with Save as picture. You can follow a second legacy family.",
+            "Scene: right-click a Sim to sit them down, give them something to hold, change their outfit or pair them with another Sim. Drop a Sim on a seat and they sit.",
+            "Scene: things are held the way the game holds them, poses and moves can be chosen by picture, and Sims can use the lot's own furniture.",
+            "Scene: \"Make it loop\" trims a copied movement so its end meets its start.",
+            "Make for the game: furniture has its names, prices and pictures, an outfit's top, bottom and shoes can each have a colour, and anything you've made can be changed again.",
+            "Photo Sims: the closest trousers or skirt are found as well as the top, and lipstick and facial hair can be made in the photo's colour.",
+            "Lot maker: the plan and 3D side by side, and a roof over the whole house in one press.",
+            "Lot maker: very big houses are refused unless they have four storeys and no foundation, as that's the only kind tried in the game. The message says to take some walls out.",
+            "Videos: a finished music video can go straight into one of your videos.",
+            "Names, hats, clothes sets, lot views and photo Sims' hair: about 50 small faults mended."],
+    []],
   ["8.88", ["Photo Sims: a new one starts with Combed brows. You can still choose Bushy or Thin.",
             "Photo Sims: skin tone and hair colour are right more often, above all for dark skin and dim photos.",
             "Lot maker: enormous houses, and big ones on a foundation, are refused again until they've been tried in the game. 8.87 let them through."],
