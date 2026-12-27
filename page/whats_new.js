@@ -17,7 +17,7 @@ const WHATS_NEW = [
             "Names, hats, clothes sets, lot views and photo Sims' hair: about 50 small faults mended."],
     []],
   ["8.88", ["Photo Sims: a new one starts with Combed brows. You can still choose Bushy or Thin.",
-            "Photo Sims: skin tone and hair colour are right more often, above all for dark skin and dim photos.",
+            "Photo Sims: skin tone and hair colour are right more often. Brown hair can still be read as black, and a skin tone can be one out: change them under Colours.",
             "Lot maker: enormous houses, and big ones on a foundation, are refused again until they've been tried in the game. 8.87 let them through."],
     []],
   ["8.87", ["Scene: Front, Side, Top and Fit on a lot find a clear view of everyone more often. Things you've added, open doors and every Sim there count now.",
@@ -1420,3 +1420,18 @@ const WHATS_NEW = [
   ["6.39", ["Custom content changes: put files aside safely with Undo, and after you play the tracker asks if everything worked."], []],
   ["6.38", ["🧵 Custom Content on the toolbar, saying what each file is, with a picture."],
     [{at: "#ccBtn", title: "🧵 Custom Content", text: "Everything in your Downloads folder, checked and explained."}]]];
+
+/* The main changes, in a line each, newest first: shown above the full list to someone who skipped BIG_JUMP versions or
+   more (1313). [the version it was finished in, the line]. Add one when a change is worth telling someone who's been away. */
+const WHATS_BIG = [
+  ["8.89", "One search box and a shorter side bar. In Scene, right-click a Sim to sit them down, give them something to hold or change their outfit."],
+  ["8.89", "Make for the game: furniture by name and picture, a colour for each part of an outfit, and Change it again for things you've made."],
+  ["8.87", "Make for the game: new colours for the game's hats, and for hair and clothes from your Downloads."],
+  ["8.80", "Photo Sims go in the game in the hair, clothes, glasses and jewellery you chose for them."],
+  ["8.78", "Copying a dance from a video is one box in three steps, with a preview. Legs, feet and sitting down are closer to the video."],
+  ["8.72", "Clothes have a picture beside each name, and tops and bottoms can be chosen apart."],
+  ["8.63", "Settings can go back to the version you had before, and shows everything the tracker keeps on this PC."],
+  ["8.62", "Moved or renamed your game folder? The tracker finds it again, and can join two folders' notes, goals and challenges."],
+  ["8.61", "Lot maker: a list of things with pictures, tools that keep their places, and a new lot size keeps what you've built if it fits."],
+  ["8.57", "Search finds words in any order, and Find anything also finds jobs, Lifetime Wants and notes. The table fits a laptop's screen."],
+  ["8.54", "Rotation, goals, challenges and statistics count many things more accurately."]];

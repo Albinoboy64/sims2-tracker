@@ -1568,7 +1568,20 @@
       const oldest = WHATS_NEW[WHATS_NEW.length - 1][0];
       whatsNew("6.0", pageVersion, false);
       await until(() => q("#ask").open, "the big-jump window");
+      eq(q("#wnEach").open, false, "every version folded to begin with (1313)");
+      q("#wnEach").open = true;
       ok(WHATS_NEW.every(([v]) => has(v)) && !/more version/.test(q("#ask").textContent), `not every version since 6.0 (to ${oldest}) is listed`);
+      // (1313) with the main changes first, and the versions folded under them
+      const main = () => qa("#wnBig li").length, top = q("#ask .wn-body").firstElementChild;
+      eq([main(), q("#wnEach").querySelectorAll(".wn-ver").length], [WHATS_BIG.length, WHATS_NEW.length], "the main changes, then every version");
+      ok(/These are the main changes/.test(top.textContent) && q("#wnBig").compareDocumentPosition(q("#wnEach")) & Node.DOCUMENT_POSITION_FOLLOWING, "in that order: " + top.textContent);
+      eq(WHATS_BIG.filter(([v]) => !WHATS_NEW.some(w => w[0] === v)).map(([v]) => v), [], "each main change's version is a real one");
+      q("#askNo").click(); await until(() => !q("#ask").open, "closed");
+      whatsNew("8.79", "8.89", false); await until(() => q("#ask").open, "ten versions");
+      eq(main(), WHATS_BIG.filter(([v]) => vCmp(v, "8.79") > 0 && vCmp(v, "8.89") <= 0).length, "only the main changes since their version");
+      q("#askNo").click(); await until(() => !q("#ask").open, "closed");
+      whatsNew("8.86", "8.89", false); await until(() => q("#ask").open, "three versions");
+      eq([main(), !!q("#wnEach"), qa("#ask .wn-ver").length], [0, false, 3], "a few versions are listed as they are");
       q("#askNo").click();
       await until(() => !q("#ask").open, "Close closes it");
       // opened again from Help: only what came since the version before the last update, the rest behind Every version

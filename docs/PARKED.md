@@ -7,7 +7,13 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.89 (27 Dec 2026).
+Everything up to 8.89 has gone out (27 Dec 2026).
+
+- Lot maker: a plan too big for one lot is kept, and the message says what to take out. It said something had gone wrong.
+- Lot maker: Put in the lot bin checks the lot before it asks. Clear and a new size leave Foundation as you set it.
+- Photo Sims: adding a photo to a Sim you've saved no longer changes their skin tone, hair colour or anything else you saved.
+- Photo Sims: a photo that's far too bright says so, and no longer gives them green or orange lipstick.
+- What's new starts with the main changes if you've been away for six versions or more, with every version listed below.
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
