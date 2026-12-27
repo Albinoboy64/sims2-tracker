@@ -356,6 +356,7 @@ class RealFolderGuardTests(TempCase):
         body = f"""        import shutil, sqlite3, subprocess, sys, threading
         sys.path.insert(0, {build_portable.ROOT!r})
         import hoodversions
+        os.startfile = lambda p: sys.audit("os.startfile", p, None)   # (a stand-in that opens nothing, even with a broken guard)
         real, pkg, out = {real!r}, {pkg!r}, {os.path.join(self.tmp, 'out')!r}
         new = os.path.join(real, "new")
         ways = [lambda: open(pkg, "wb"), lambda: open(pkg.upper(), "r+b"), lambda: open("\\\\\\\\?\\\\" + new, "x"), lambda: os.replace(pkg, out),

@@ -353,12 +353,15 @@ heading.
   doesn't see reads through `safefile.open_shared`). A class that uses the real game on purpose (and skips without
   it) says why in `REAL_GAME`. `wait_for` takes the check first (`wait_for(lambda: ..., what)`);
   `wait_for(self, ...)` ran a test inside itself for 100 s.
-- No test can change the PC's real game (27 Dec 2026): `tools\realgame.py` refuses any write, rename, delete, copy,
-  link or date change in the real saves, a game install or the crash dumps before it happens, whichever thread asks,
-  `REAL_GAME` or not, and starting a program in or with those folders or the game through Steam. The attempt fails
-  the test, and the build. `tests\helpers.py` switches it on, so every test file imports `helpers` (`test_release`
-  checks). It can't see inside other programs. A new way of changing files that goes straight to Windows (`ctypes`)
-  needs a `sys.audit` line, as `hoodversions.recycle` has, and its name in `PATHS`. Never work round it.
+- Tests are refused changes to the PC's real game (27 Dec 2026): `tools\realgame.py` stops any write, rename, delete,
+  copy, link or date change in the real saves, a game install or the crash dumps before it happens, whichever thread
+  asks, `REAL_GAME` or not. It also stops starting a program in or with those folders, starting the game through
+  Steam, and Windows' own file-changing calls through `ctypes` anywhere (use Python's). The attempt fails the test
+  and the build. `tests\helpers.py` switches it on, so every test file imports `helpers`. It isn't a full wall: it
+  can't see what another program does once it's running (another Python and the tracker's own reading processes
+  included), a file opened with `CreateFileW`, or SQLite's `ATTACH` and `VACUUM INTO`. `test_realgame` fails when a
+  new file uses those last three: check what it's given before adding it to the list. A Windows call that has to be
+  used needs a `sys.audit` line, as `hoodversions.recycle` has, and its name in `PATHS`. Never work round the guard.
 - The shuffled run: `set S2T_SHUFFLE=<seed>` before a build (or `py -B tools\testgroup.py` by hand) shuffles which
   files share a group, the order of classes and the order of each class's tests. Run it after changing shared test
   set-up.

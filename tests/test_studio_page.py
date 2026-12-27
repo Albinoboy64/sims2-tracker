@@ -53,10 +53,10 @@ class StudioPage(test_page.PageTests):
         lines.start()
         self.addCleanup(lines.stop)
 
-    def _wait_for_its_threads(self, before):
+    def _wait_for_its_threads(self, before, limit=60):
         """(audit item 1117) Studio reads the game's files on threads of its own. They ran on for up to 3 seconds after
         the test, into the next one and whatever it had swapped, so the test waits until they've finished."""
-        end = time.monotonic() + 60
+        end = time.monotonic() + limit
         for t in set(threading.enumerate()) - before:
             t.join(max(0.0, end - time.monotonic()))
         left = [t.name for t in set(threading.enumerate()) - before]

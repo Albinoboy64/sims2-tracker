@@ -1,5 +1,6 @@
 """7.67: saves that OneDrive keeps online only are named as such, not treated as damaged or "will keep trying"."""
 import os
+import subprocess
 import time
 import types
 import unittest
@@ -33,17 +34,16 @@ class OnlineOnlyTests(TempCase):
 
     @unittest.skipUnless(os.name == "nt", "Windows file attributes")
     def test_a_real_offline_mark_from_windows(self):
-        import ctypes
         folder = make_hood(self.hoods_dir, "N002")
         pkg = os.path.join(folder, "N002_Neighborhood.package")
         if not os.path.isfile(pkg):
             with open(pkg, "wb") as f:
                 f.write(b"x")
-        self.assertTrue(ctypes.windll.kernel32.SetFileAttributesW(pkg, 0x1000))   # FILE_ATTRIBUTE_OFFLINE
+        subprocess.run(["attrib", "+O", pkg], check=True)   # FILE_ATTRIBUTE_OFFLINE
         try:
             self.assertTrue(server.online_only(folder))
         finally:
-            ctypes.windll.kernel32.SetFileAttributesW(pkg, 0x80)   # back to normal, so the folder can be tidied
+            subprocess.run(["attrib", "-O", pkg], check=True)   # back to normal, so the folder can be tidied
 
     def test_a_neighbourhood_already_read_is_live_while_the_rest_are_read(self):
         """8.43: the first reading said "Not in your game folder" of the ones it had read, until it was all done."""
