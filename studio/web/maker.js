@@ -788,7 +788,7 @@
       if (n !== M.lookN || !M.open || !M.item || !M.plan) return;   // (327) gone back to the list, or on to another piece, meanwhile
       if (got.error) { M.msg = errP(got.error); return right(); }
       if (M.msg && /sc-err/.test(M.msg)) M.msg = "";
-      M.pics = got.pictures; M.tone = M.filed?.ver === M.ver ? M.filed.tone : got.tone || M.tone; M.gval = got.genetic ?? M.gval; M.scores = got.scores || M.scores;
+      M.pics = got.pictures; M.tone = M.filed && M.filed.ver === M.ver ? M.filed.tone : got.tone || M.tone; M.gval = got.genetic ?? M.gval; M.scores = got.scores || M.scores;
       if ((M.kind === "skins" || M.kind === "hairstyles") && !M.comparing) tools();   // (not while the button is held)
       show(got.pictures);
       right();

@@ -234,7 +234,7 @@ function goHome() { closePanel(); if (!panel) closeAllViews(); }   // (a window 
 $("#homeBtn").onclick = goHome;
 document.addEventListener("click", e => {   // before the button's own handler: clicking what's open closes it
   const b = e.target.closest("#rail .rail-item, .top-tools .rail-icon");
-  if (!b || b.id === "homeBtn") return;
+  if (!b || b.id === "homeBtn" || b.id === "studioHomeBtn") return;   // (E31: Studio's own press folds its tools away too)
   const what = openBy(b.id);
   if (!what) return;
   e.preventDefault(); e.stopImmediatePropagation();

@@ -220,7 +220,7 @@
           else { trim.from = Math.max(0, t - len); trim.to = Math.max(t, trim.from + 0.2); }
           around();
           // (1175: it starts, or ends, where it was put, as the button says; what doesn't fit between there and the video's end is said)
-          if (room < Math.min(1, len) && Math.abs(trim.from - was) < 0.05) trimSaid = toast(`There's under a second of the video ${which === "from" ? "after" : "before"} there, so the part stays as it was.`, false, 0, {one: "trim"});
+          if (room < Math.min(1, len) && Math.abs(trim.from - was) < 0.15) trimSaid = toast(`There's under a second of the video ${which === "from" ? "after" : "before"} there, so the part stays as it was.`, false, 0, {one: "trim"});
           else if (trim.to - trim.from < len - 0.05) trimSaid = toast(which === "from" ? "The part is shorter now: the video ends there." : "The part is shorter now: the video starts there.", false, 0, {one: "trim"});
         };
         const along = t => {   // (the part moved, as long as it was)
