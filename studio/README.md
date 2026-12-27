@@ -13,6 +13,12 @@ Create parts) fill the window.
 
 ## What's new
 
+- **Clothes from Downloads: names and lists** (27 Dec 2026, for the release after 8.83; 1156, 1157).
+  - **Body Shop's names** (1156): a name starting `CASIE_` is one of the game's Create-a-Sim copies, and Body Shop leaves it on what it makes from one. `studio_outfits`, `other_everyday`,
+    `studio_bottoms` and "what a Sim wears" now pass over the game's only. Clothes picked for a Sim by number still come from `Planner.outfit_choices`, which is as it was.
+  - **Names** (`_rejoined`, 1157): 8.83's longer list broke names it didn't know ("gra night"). What's left over now goes back on the short word beside it; everyday words (`PLAIN_WORDS`)
+    only take an ending. Clothes only: make-up and accessory names use short pieces that mean something. On two lists of clothing words it hadn't seen, wrong splits went from 121 to 46 of 970
+    and from 145 to 60 of 660, and those words were then added too. Three of the game's 2,735 clothes names changed. A word nobody listed can still come out in two ("double t").
 - **A Downloads top gets the bottom from its own set** (27 Dec 2026, for the release after 8.83; 1144). For tops that aren't for every day, with no bottom chosen, `Planner.bottom_for`
   asks `clothessets.same_set` first: a bottom in the same file, else one whose file is called the same but for the part ("Bea pyjamas top", "Bea pyjamas bottom"), else one by the same
   maker, from the file named most like the top's. A creator of all noughts, as Studio's own clothes have, is nobody's. Body Shop's `CASIE_` names count here, though they're passed over
@@ -24,7 +30,7 @@ Create parts) fill the window.
   - **An elder's own part of a made hair colour is filed as grey** (1149). The game files its pink, purple and mixed colours apart from its five, the elder's part with them, and a made
     colour left it there, where the game doesn't look as a Sim ages. Tried in Make for the game and by the checker, not in the game. A dark colour with no hue to it is black
     (`nearest_hair`), not brown.
-  - **Names** (`_split_words`, 1146): letters that aren't a known word cost more, so a word the list hasn't got stays whole, and about 300 words were added from the game's own 2,735 names.
+  - **Names** (`_split_words`, 1146): letters that aren't a known word cost more, so a word the list hasn't got stays whole, and about 400 words were added from the game's own 2,735 names.
   - **WEAR_IN_GAME off** (1143): Put it back and Pack leave out Sims made by 8.80 and 8.81 too, which kept no note of it (`savedsim.wears` reads the Sim).
   - **Clothes copied into Downloads** (1150) are listed when Studio's window is next clicked, and **Set start here** past a part's end (1152) moves the part, its length kept.
 - **Small faults from the fifteenth check** (27 Dec 2026, for the release after 8.81; 1123 to 1130, 1132 to 1134).

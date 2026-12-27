@@ -313,6 +313,20 @@ class Studio(TempCase):
         self.assertEqual(split("panda", "momtailored", "tuxedo", "bandana", "handkerchief", "pantsuit"), ["panda", "mom tailored", "tuxedo", "bandana", "handkerchief", "pantsuit"], "1146")
         self.assertEqual(split("shirtqzisvk", "qzisvk"), ["shirt qzisvk", "qzisvk"], "a word that isn't known stays whole, whatever short words are in it")
 
+    def test_a_word_that_isnt_listed_keeps_its_end(self):
+        """(1157) 8.83's longer list broke names that were whole: "gra night", "lad y", "zip per", "sun glass es"."""
+        split = lambda words, *names: [studio_server._split_words(n, words, True) for n in names]   # noqa: E731
+        few = "long top dress shirt black sun glass zip lad sleeve pearl hip mod no is un and nite tan mid blue dk vneck".split()
+        self.assertEqual(split(few, "granite", "lady", "zipper", "sunglasses", "pearls", "hipster", "nose", "hand", "tartan", "middle"),
+                         ["granite", "lady", "zipper", "sun glasses", "pearls", "hipster", "nose", "hand", "tartan", "middle"])
+        self.assertEqual(split(few, "longladydress", "blackzippertop", "longanorak", "zoeshirt", "blacknblue", "blackvshirt", "dkblue", "nite", "dress2top"),
+                         ["long lady dress", "black zipper top", "long anorak", "zoe shirt", "black n blue", "black v shirt", "dark blue", "night", "dress 2 top"],
+                         "everyday words stay by themselves, and so does a letter that isn't an ending")
+        whole = "granite lady ladies nose model fitted linen stars pearls zipper joggers hipster sunglasses hand strand brand island android standard".split()
+        self.assertEqual(split(None, *whole), whole)
+        self.assertEqual([studio_server._split_words(n, w) for n, w in (("eyeshadowngreen", studio_server.MAKEUP_WORDS), ("eyeglassesthickrims", studio_server.ACCESSORY_WORDS))],
+                         ["eyeshadow n green", "eyeglasses thick rims"], "a short piece means something in these names")
+
     def test_a_missing_part_of_the_games_is_said_plainly(self):
         """1148: "a list of parts needs a material (ID FF6DFBDC) that isn't in the package, the game or Downloads"."""
         was = "a list of parts needs a material (ID FF6DFBDC) that isn't in the package, the game or Downloads."

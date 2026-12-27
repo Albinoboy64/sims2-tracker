@@ -43,7 +43,7 @@ def make_worn(h, sc, qs):
                                 "what": "hair", "file": _cc_file(planner, v[1], made.downloads)})
             else:
                 v = clothes.get(key)
-                if v and v[5] == part and not (v[6] or 0) & 1 and not v[0].startswith("casie_") and not face3d.OUTFIT_BAD.search(v[0]):
+                if v and v[5] == part and not (v[6] or 0) & 1 and (_is_cc(planner, v[1]) or not v[0].startswith("casie_")) and not face3d.OUTFIT_BAD.search(v[0]):
                     out.append({"kind": "clothes", "key": key, "label": _clothes_label(v[0]), "when": when, "what": CLOTHES_WORD[part],
                                 "file": _cc_file(planner, v[1], made.downloads)})
     out.sort(key=lambda x: x["kind"] != "hair")   # (hair first; the rest stay in the order above)

@@ -5560,7 +5560,8 @@ class Planner:
                         more.append((name, k))
             # (1123: the game's bottoms are all for every day, so a Downloads top for anything else needs one from Downloads,
             # which may be named anything: only where there's none named as the game's are, so no other pick changes)
-            cache[key] = [k for _, k in sorted(out or more)], [k for _, k in sorted(sets)]
+            # (1156: and where there's none of those, any from Downloads: Body Shop's "casie_" ones)
+            cache[key] = [k for _, k in sorted(out or more or sets)], [k for _, k in sorted(sets)]
         options, sets = cache[key]
         if sets and cats and not cats & EVERYDAY_CATS and isinstance(top[1], int) and top[1] >= self.install.idx.get("cc_from", 1 << 30):
             options = clothessets.same_set(top_key, sets, self._part_file, self._part_maker) or options

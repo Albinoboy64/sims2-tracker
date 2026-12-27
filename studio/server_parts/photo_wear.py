@@ -34,7 +34,8 @@ def studio_outfits(planner, age, sex, cat):
     choice (face3d.Planner.outfit_choices, which the Baby planner also uses and keeps as it is) and also custom content
     and Studio's own clothes recolours ("s2t_...") whatever their names, by the same fields: the age, sex and
     category, not hidden (flags 1), a top or a whole outfit. outfit_choices asks for names starting with the age's
-    letter, which left made recolours out."""
+    letter, which left made recolours out. (1156) Names starting "casie_" are the game's own Create-a-Sim copies, but in Downloads they're
+    only what Body Shop called a piece it made from one, so those are offered."""
     import face3d
     idx = planner.install.idx
     cache = _cache(planner).setdefault("_studio_outfits", {})
@@ -50,7 +51,7 @@ def studio_outfits(planner, age, sex, cat):
                 continue
             name, ages, gender, category, flags = v[0] or "", v[2] or 0, v[3] or 0, v[4] or 0, v[6] or 0
             if (ages & (8 if age == 3 else face3d.AGE_BITS[age]) and (not gender or gender & face3d.GENDER_BITS[sex]) and category & bit
-                    and not flags & 1 and not name.startswith("casie_") and not face3d.OUTFIT_BAD.search(name)):
+                    and not flags & 1 and not face3d.OUTFIT_BAD.search(name)):
                 extra.append((name, k))
         cache[key] = out + [k for _, k in sorted(extra)]
     return cache[key]
@@ -65,7 +66,7 @@ def other_everyday(planner, age, sex):
     return [k for k, v in sorted(idx.get("outfits", {}).items(), key=lambda x: (x[1][0] or "", x[0]))
             if len(v) > 6 and isinstance(v[1], int) and v[1] >= cc_from and v[5] in (4, 8) and (v[4] or 0) & 6 and not (v[4] or 0) & sum(face3d.OUTFIT_CATS.values())
             and (v[2] or 0) & (8 if age == 3 else face3d.AGE_BITS[age]) and (not v[3] or v[3] & face3d.GENDER_BITS[sex])
-            and not (v[6] or 0) & 1 and not (v[0] or "").startswith("casie_") and not face3d.OUTFIT_BAD.search(v[0] or "")]
+            and not (v[6] or 0) & 1 and not face3d.OUTFIT_BAD.search(v[0] or "")]
 
 
 def studio_bottoms(planner, age, sex):
@@ -85,7 +86,7 @@ def studio_bottoms(planner, age, sex):
             name, ages, gender, category, flags = v[0] or "", v[2] or 0, v[3] or 0, v[4] or 0, v[6] or 0
             cc = isinstance(v[1], int) and v[1] >= cc_from
             if (ages & (8 if age == 3 else face3d.AGE_BITS.get(age, 0)) and (not gender or gender & face3d.GENDER_BITS[sex]) and category & cats
-                    and not flags & 1 and not name.startswith("casie_") and not face3d.OUTFIT_BAD.search(name)
+                    and not flags & 1 and (cc or not name.startswith("casie_")) and not face3d.OUTFIT_BAD.search(name)
                     and (cc or name[:1] == "pctaeb"[age])):
                 out.append((name, k))
         cache[(age, sex)] = [k for _, k in sorted(out)]

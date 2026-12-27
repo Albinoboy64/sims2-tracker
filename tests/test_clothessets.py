@@ -89,6 +89,7 @@ class SameSet(unittest.TestCase):
         """What Body Shop makes from a base-game part keeps its "CASIE_" name, which is otherwise passed over."""
         self.assertEqual(self.pick(self.planner(("Bea set", MAKER, ["top", ("bottom", "casie_afbottompj_red", 16)]), ("zzz", OTHER, ["bottom"]))), "Bea set")
         self.assertEqual(self.pick(self.planner(("Bea set", MAKER, ["top"]), ("aaa", OTHER, [("bottom", "casie_afbottompj_red", 16)]), ("zzz", OTHER, ["bottom"]))), "zzz")
+        self.assertEqual(self.pick(self.planner(("Bea set", MAKER, ["top"]), ("aaa", OTHER, [("bottom", "casie_afbottompj_red", 16)]))), "aaa", "or where there's no other")
 
     def test_only_bottoms_for_the_same_wear_and_none_for_every_day(self):
         self.assertEqual(self.pick(self.planner(("Bea set", MAKER, ["top", ("bottom", "x", 32)]), ("zzz", OTHER, ["bottom"]))), "zzz", "a formal one doesn't go with pyjamas")

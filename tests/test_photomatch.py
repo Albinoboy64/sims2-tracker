@@ -272,6 +272,23 @@ class MadeClothes(unittest.TestCase):
         self.assertEqual(studio.studio_outfits(Planner(), 3, "f", "formal"), ["m:5"])
         self.assertEqual(studio.studio_outfits(Planner(), 3, "m", "everyday"), ["m:3"])
 
+    def test_body_shops_names_are_offered_from_downloads(self):
+        """(1156) What Body Shop makes from one of the game's Create-a-Sim copies keeps its "CASIE_" name, and wasn't in any list."""
+        class Install:
+            idx = {"pkgs": ["game", "made"], "cc_from": 1, "outfits": {
+                "g:1": ["casie_afbodygown_red", 0, 8, 1, 1, 8, 0], "g:2": ["casie_afbottomjeans_red", 0, 8, 1, 1, 16, 0],   # the game's own
+                "m:1": ["casie_afbodygown_teal", 1, 8, 1, 1, 8, 0], "m:2": ["casie_aftopshirt_teal", 1, 8, 1, 2, 4, 0], "m:3": ["casie_afbottomjeans_teal", 1, 8, 1, 1, 16, 0],
+                "m:4": ["casie_aftopnaked_nude_s2", 1, 8, 1, 1, 4, 0], "m:5": ["casie_afbodygown_blue", 1, 8, 1, 1, 8, 1]}}   # a skin's bare top, and one that's hidden
+
+        class Planner:
+            install = Install()
+
+            def outfit_choices(self, age, sex, cat):
+                return []
+        p = Planner()
+        self.assertEqual((studio.studio_outfits(p, 3, "f", "everyday"), studio.other_everyday(p, 3, "f"), studio.studio_bottoms(p, 3, "f")), (["m:1"], ["m:2"], ["m:3"]))
+        self.assertEqual([x[0] for x in studio.wardrobe(p, 3, "f", "outfit")], ["m:1", "m:2"])
+
 
 class SkinNames(unittest.TestCase):
     def test_a_skin_named_only_as_a_game_tone_shows_its_file_name(self):

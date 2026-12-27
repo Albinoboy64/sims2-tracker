@@ -196,7 +196,34 @@ snowbunny snowsuit solid spaceship spandex spider sportif spring squares stadium
 sundress sunny suspenders sweatpants swimwear swirls tailored tails tangelo tangerine tattoo teddy tennies tennis thermal tied tiger toe tone
 tops toulon tourist towel tracksuit train trim trouser trousers trs trunks tshirt tube tuck turquoise turtle tuxedo tweed twotone uber under
 undershirt underthings unicorn unitard untucked vase violet waistcoat walk warm warmer warmup wave wear weathered weave wet wetsuit whiskers
-wide wool yoga zebra zip""".split()), key=len, reverse=True)   # (1146: the last lines: a word missing here comes out in pieces, "P and a")
+wide wool yoga zebra zip
+adam admiral alexandra almond amanda android ankle anorak antique apple arctic argyle armour ash autumn aztec azul bamboo bananas bandeau
+bangles barrel basic basil basque batik beaded beads bella berry bgator bishop blossom bonnet bootcut bootleg bowtie braid braided brand
+branded brandon breeches brick bridal bridesmaid brogue bustle buttercup cafe calico camouflaged camper captured carla carnival cars cashmere
+cathedral celtic chained chandelier cheetah chemise chenille chestnut chevron chickymonkey chiffon chiq chunky citro citron cloak clubwear coastal cobalt
+coil collared color coral corduroy corn cosmic costume cranberry cravat crescent crinoline crochet crossed crystal cummerbund curvy dainty
+damask daring dashing deadly deco deep definite delicate desert designer deviant diag diagonal diana dirndl dirty dolphin drac drape
+draped duffel dungarees dusty eclipse elastic elbow elegant elite embroidered emily empire enchanted espadrille ethnic expandable eyelet
+fabric fantasy fauna feather ferret festive figure fiona fire fishing fitted flannel flapjack fleur florence flounce flowing frill fringe
+frosted fruit fuchsia fuzzy gabardine gainsboro galaxy garden garter gator gaucho geek gemma geometric georgia gingham gladiator glamorous
+glamour glossy gorilla grandma granite graphic greaser grecian greek grunge guayabera gypsy halloween hamptons hand handbag handmade hannah
+harem harness heidi hell heritage hibiscus hipster hole holiday honey houndstoo hunter iceland icing ignite indie isabel island jacquard
+jasmine jean jester jewel joggers josie kaftan kangaroo karen karin kasa keyhole kiddies kindred kitten kitty knitted ktdream ladies lady lake
+landscape lantern lattice lavish legend lightning lightweight lily lined linen lingerie loafers lobster lounge lunar luxury magician magnolia
+mandala marble maria marine mariner matching maternity medallions melon mermaid metallic midi military mistletoe misty model modern mold
+monogram monster moonlight more mosaic moss motorcycle mracer mud mustang mystic nadia nautical nehru nightfall ninja nordic north nose nova
+number nyc oatmeal ochre old olivia onyx orchid organza outback oversized pale panel parade passion pastel pasteldreams pastels patchwork
+patent pearls pebble penguin peplum pepper perdita petal petticoat pinafore pippa pirates pirouette platinum playsuit plumbob pocket pockets
+poplin poppy prairie pretty princess pupleripple puppy pvt python quilt ragged raglan raspberry raven rebel regal reindeer retro rhinestone
+ribbon rings ripped ripple rockabilly rocker rockerbilly romper rooster rosie rouge ruched rugby runner rust sable sack safari sailboat salt sandy
+santorini sarong savannah scalloped scarecrow scarlet scout sea seahorse seashell sequins serpent shabby shadow sherpa shimmer shine shrug
+silhouette simplicity skeleton sleeper slipper slippers sliq slob slouchy small smart smocked snake snowflake sophie spike spiral split spooky
+spots spotted stand standard starlet starry stars steampunk stitched stole strand strapless strawberry street strip studded sultry sunglasses
+sunset surf surfer sweetheart swirl taffeta tangled tartan tarten tassel tasselled taupe tavern tech tempest temple tessa thigh thunder tiedye
+tiered tiles timeless tina toddler tomboy topaz triangles tribal trinket tropical trumpet tulle turban turq twilight twill ufo ultramarine
+umbrella unite up urban urbpri valentine vampire vanilla velour victorian viking vintage vinyl vivid vmaloon voyage walnut wand warrior
+waterfall wavy western whimsy whisper wildcat willow windbreaker winter witchy wolei wood wooden woodland worldcup woven wright yukata zigzag
+zipped zipper zodiac""".split()), key=len, reverse=True)  # (1146: a word missing here can come out in pieces, "P and a"; from "adam" on, 1157: words creators use)
 CLOTHES_START = re.compile(r"^([pctyae])([mfu])(body|top|bottom)?")
 PACK_TAG = re.compile(r"_?ep\d+(?=_|$)")   # (the expansion pack a part came with, on the end of a word: 'sportyep8_navy')
 UK_WORDS = {"gray": "grey", "pajama": "pyjama", "pajamas": "pyjamas",   # (the game's file names spell them the US way)
@@ -255,7 +282,7 @@ HAT_HAIR = re.compile(r"^([pctyae])([mfu])hairhat(?!.*_clone$)(.+)$")
 # (1128) the game's 20 fire fighter helmets, whose materials name no picture to colour
 NO_PICTURE = re.compile(r"hairhatfirefighter_")
 # (stage 2) words in the names of the game's make-up, brows and facial hair, with the clothes' colours
-MAKEUP_WORDS = sorted(set(CLOTHES_WORDS) | set("""eye eyeliner liner shadow eyeshadow lip lips bright bushy tweased tweezed
+MAKEUP_WORDS = sorted(set(CLOTHES_WORDS) | set("""makeup eye eyeliner liner shadow eyeshadow lip lips bright bushy tweased tweezed
 combed thin thick goatee mustache moustache beard stubble sideburns chin cold mint glitter fade burgundy ice amber always
 drenched pale very base cheeks hint of mauve plum gloss nude coral frost natural smoky shade soft deep hot berry wine
 cherry rust peach dk lt vandyke twotone wispy""".split()), key=len, reverse=True)
@@ -267,12 +294,70 @@ fedora casual band fire fighter flamenco hat grad hard hot dog human statue nigh
 tour guide npc""".split(), key=len, reverse=True)
 
 
-def _split_words(text, words=None):
+# (1157) words that nearly always stand by themselves in these names: only a letter or two goes back on one ("dress es")
+PLAIN_WORDS = frozenset("""long short top bottom shirt dress skirt pants jeans jacket coat sweater suit shorts sleeve sleeves sleeveless collar vest robe
+belt boots shoes heels sandals tights leggings blouse gown tshirt tee vneck camo logo plaid school pajama pajamas pyjama pyjamas swimsuit bikini hair hat glasses formal casual
+black white red blue green yellow orange purple pink brown grey gray gold silver navy teal dark light plain stripe stripes""".split())
+
+
+_WORD_INDEX = {}   # a word list's id -> (the list, its words with UK_WORDS' own, its words by their first letter)
+
+
+def _word_index(words):
+    """A list of words ready to look up, worked out once for each list."""
+    got = _WORD_INDEX.get(id(words))
+    if not got or got[0] is not words:
+        by = {}
+        for w in words:
+            by.setdefault(w[0], []).append(w)
+        got = _WORD_INDEX[id(words)] = (words, set(words) | set(UK_WORDS), by)
+    return got[1:]
+
+
+def _rejoined(parts, known):
+    """(1157) A name's pieces with the leftovers put back: a few letters beside a known word are more likely the rest of a longer word nobody
+    listed ("lad y", "zip per", "sun glass es") than a word of their own. They go on the shorter neighbour, the one before where they're
+    alike; PLAIN_WORDS only take an ending. A letter alone is only ever an ending too ("black n blue", "v shirt"), and a word of two letters
+    is part of the leftover beside it ("no se")."""
+    out = []
+    for p in parts:   # (two-letter words beside a leftover are taken into it)
+        loose = p.isalpha() and p not in known
+        small = p.isalpha() and len(p) == 2 and p not in UK_WORDS and p != "up"
+        if out and (loose and out[-1][2] or small and out[-1][1] and len(out[-1][0]) > 1):
+            out[-1] = [out[-1][0] + p, True, False]
+        else:
+            out.append([p, loose, small and not loose])
+
+    def takes(at, p, before):
+        if not 0 <= at < len(out) or out[at][1] or not out[at][0].isalpha():
+            return False
+        w = out[at][0]
+        if w in PLAIN_WORDS or w in UK_WORDS and w != "nite":   # ("gra-nite")
+            return before and p in ("s", "es", "y", "ed", "er")
+        if w not in known:   # (one put back together already)
+            return before and len(p) < 3
+        if len(p) < 3:
+            return p in "sydrne" or len(p) == 2 if before else len(w) < 4 and (len(p) == 2 or w in ("and", "is"))
+        return len(p) <= 4 or len(w) <= 4
+    i = 0
+    while i < len(out):
+        p = out[i][0]
+        near = [(len(out[k][0]), k) for k in (i - 1, i + 1) if out[i][1] and takes(k, p, k < i)]
+        if near:
+            i = min(min(near)[1], i)
+            out[i:i + 2] = [[out[i][0] + out[i + 1][0], False, False]]
+        i += 1
+    return [x[0] for x in out]
+
+
+def _split_words(text, words=None, rejoin=None):
     """'vnecklongsleeve' -> 'vneck long sleeve': split into known words (CLOTHES_WORDS unless given), letters between them
     kept together. (1133) The way that leaves fewest letters over, then has fewest words, then the longest first: taking the
     longest at each point made 'shortsleeve' "shorts leeve" and 'mandarin' "m and arin". (1146) Each scrap between words counts
-    as three letters more, so a word that isn't known stays whole: 'journalist' isn't "journal is t"."""
-    words = CLOTHES_WORDS if words is None else words
+    as three letters more, so a word that isn't known stays whole: 'journalist' isn't "journal is t". (1157) And what's left over goes back
+    on the short word it was cut from (_rejoined): 'granite' isn't "gra night". Clothes only, unless rejoin says: in the make-up and accessory
+    names a short piece means something ("eyeshadow n green", "pale s")."""
+    known, by = _word_index(CLOTHES_WORDS if words is None else words)
     best = [((0, 0), [])] * (len(text) + 1)   # (from each letter on: (letters left over, words), the words)
     scrap = [None] * (len(text) + 1)          # (the same, starting with letters that aren't a known word)
     for i in range(len(text) - 1, -1, -1):
@@ -284,14 +369,13 @@ def _split_words(text, words=None):
         cost, _, got = min(ways, key=lambda x: x[:2])
         scrap[i] = (cost, got)
         ways = [(cost, 0, got)]
-        for w in words:
+        for w in by.get(text[i], ()):
             if text.startswith(w, i):
                 (over, n), rest = best[i + len(w)]
-                ways.append(((over + (len(w) < 3), n + 1), -len(w), [w] + rest))   # (two letters are as likely part of a word that isn't known)
+                ways.append(((over + (len(w) < 3) + 2 * (w == "tshirt"), n + 1), -len(w), [w] + rest))   # ('smartshirt' isn't "smar t shirt"; two letters are as likely part of a word that isn't known)
         cost, _, got = min(ways, key=lambda x: x[:2])
         best[i] = (cost, got)
-    out = best[0][1]
-    out = [UK_WORDS.get(x, x) for x in out]
+    out = [UK_WORDS.get(x, x) for x in (_rejoined(best[0][1], known) if (words is None if rejoin is None else rejoin) else best[0][1])]
     return " ".join(x for x in out if x.strip("_ ")).replace("_", " ")
 
 
