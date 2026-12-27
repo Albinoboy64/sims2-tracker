@@ -3660,8 +3660,13 @@ of 9, wide 6 of 9 (chance 20%). **Sliders past the menu range aren't adopted**: 
 left open: six pairs is too few, and the owner couldn't turn the faces to see them.
 
 **Round 7, brows only** (`Desktop\Claude\likeness-test-round7-brows`; `Take the brow round.cmd` starts it): 30 pairs from
-66 portraits, waiting for the owner. Both Sims of a pair are one fitted face, drawn with the brows chosen by shape (25
+66 portraits, answered 27 Dec (below). Both Sims of a pair are one fitted face, drawn with the brows chosen by shape (25
 Bushy, 5 Thin) and with Combed, at nine turns from -60 to 60 degrees that the page turns together
 (`tools/likeness_test.py`, a list of pictures after a Sim's own). Left out: portraits whose choice was Combed anyway (25), and
 from the photo alone, brows that can't be judged. The rule was set first: a win is a two-sided sign test under 0.05 on
 the answers that aren't "Can't tell" (21 of 30). Before winning puts Combed back; no change to the brows until then.
+
+**Round 7's answers: a tie.** 15 to 15, no "Can't tell", in under two minutes (middle answer 3.6 seconds); the owner said "they looked
+identical to be honest". The pictures do differ. Bushy 14 against Combed 11; Thin 1 against Combed 4; men 10 to 5 for the brows chosen by
+shape, women 5 to 10. None of these passes the rule, and they were looked at afterwards, so nothing is read into them. By
+the rule the owner chooses; no change to the brows until then.

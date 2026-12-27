@@ -826,8 +826,8 @@ The list from the Phase 7 audit (20 Dec 2026) was mended on 26 Dec 2026 (`tests/
   marks sit where Studio drew them, and the file loads with the game's own blushes still there. Switched on in 8.06
   after Sitting A and the short sitting (`DETAILS_IN_GAME`, with `AGE_LINES_IN_GAME`). Also check (16 Dec) a mole placed by hand on the
   face and the shadow under the eyes (Medium) sit where Studio drew them, the shadow soft-edged and not a band.
-- **Likeness round 7, brows only (27 Dec 2026):** `Desktop\Claude\likeness-test-round7-brows`, 30 pairs, waits for the owner. If Combed
-  wins, `PHOTO_BROW_PICK` goes off; the brows don't change before that. Round 6 turned down sliders past the menu range, so the photo
+- **Likeness round 7, brows only (27 Dec 2026):** `Desktop\Claude\likeness-test-round7-brows`, 30 pairs: a tie, 15 to 15. The owner
+  chooses: Combed (`PHOTO_BROW_PICK` off) or as now. The brows don't change before that. Round 6 turned down sliders past the menu range, so the photo
   limit stays 1 (STAGE_LEDGER).
 - **Glasses and jewellery colours (Phase 4b group 2, 15 Dec 2026):** switched on in 8.06 after Sitting A (glasses)
   and the short sitting (an earring): `accessories.ON`, `ACCESSORIES_IN_GAME`, XMOL out of
