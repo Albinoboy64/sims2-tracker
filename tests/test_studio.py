@@ -3754,6 +3754,54 @@ class StudioRoutes(TempCase):
         self.assertEqual(view.other, "kept")
         self.assertEqual(view._objects(), {"txtr": {}, "cres": {}})
 
+    def test_a_look_at_a_thing_and_the_new_routes(self):
+        """(E9) a Sim may look at a piece, a thing on the lot or what they hold, kept with the scene; (E2, E11) the
+        routes for them refuse what isn't theirs."""
+        sc = a_scene()
+        for look in ("camera", "held", "i0", "t123", "0000a001"):
+            sc["sims"][0]["look"] = look
+            self.assertEqual(studio.check_scene(sc)["sims"][0]["look"], look)
+        for look in ("i", "t1234567", "heldx", "i-1"):
+            sc["sims"][0]["look"] = look
+            with self.assertRaises(studio.Bad):
+                studio.check_scene(sc)
+        self.assertEqual(self.req("GET", "/api/studio/held.json?item=sword&way=carry")[0], 404)
+        self.assertIn("error", self.req("GET", "/api/studio/held.json?item=rose&way=eat&age=Adult&sex=f")[1])
+        self.assertNotIn("data:", str(self.req("GET", "/api/studio/roompic.json?name=../x")[1]))
+
+    def test_places_in_a_hand(self):
+        """(E2) a thing's place in a hand's own space and back, and as the other hand has it."""
+        import math
+        at, x = ((0.0, 0.0, math.sin(0.4), math.cos(0.4)), [1.0, 2.0, 3.0]), ((math.sin(0.2), 0.0, 0.0, math.cos(0.2)), [0.1, -0.2, 0.3])
+        q, t = studio._in(at, studio._on(at, x))
+        for a, b in zip(list(q) + list(t), list(x[0]) + x[1]):
+            self.assertAlmostEqual(a, b, places=9)
+        self.assertEqual(studio._mirrored(studio._mirrored(x)), x)
+
+    def test_a_look_at_a_thing_and_the_new_routes(self):
+        """(E9) a Sim may look at a piece, a thing on the lot or what they hold, kept with the scene; (E2, E11) the
+        routes for them refuse what isn't theirs."""
+        sc = a_scene()
+        for look in ("camera", "held", "i0", "t123", "0000a001"):
+            sc["sims"][0]["look"] = look
+            self.assertEqual(studio.check_scene(sc)["sims"][0]["look"], look)
+        for look in ("i", "t1234567", "heldx", "i-1"):
+            sc["sims"][0]["look"] = look
+            with self.assertRaises(studio.Bad):
+                studio.check_scene(sc)
+        self.assertEqual(self.req("GET", "/api/studio/held.json?item=sword&way=carry")[0], 404)
+        self.assertIn("error", self.req("GET", "/api/studio/held.json?item=rose&way=eat&age=Adult&sex=f")[1])
+        self.assertNotIn("data:", str(self.req("GET", "/api/studio/roompic.json?name=../x")[1]))
+
+    def test_places_in_a_hand(self):
+        """(E2) a thing's place in a hand's own space and back, and as the other hand has it."""
+        import math
+        at, x = ((0.0, 0.0, math.sin(0.4), math.cos(0.4)), [1.0, 2.0, 3.0]), ((math.sin(0.2), 0.0, 0.0, math.cos(0.2)), [0.1, -0.2, 0.3])
+        q, t = studio._in(at, studio._on(at, x))
+        for a, b in zip(list(q) + list(t), list(x[0]) + x[1]):
+            self.assertAlmostEqual(a, b, places=9)
+        self.assertEqual(studio._mirrored(studio._mirrored(x)), x)
+
     def test_things_a_sim_holds(self):
         """(0.46) the hand props: each a game piece and a grip, kept with a scene as "<item>|<hand>", asked for by key
         only; the piece's drawing is copied, never changed where face3d keeps it."""
@@ -3771,7 +3819,13 @@ class StudioRoutes(TempCase):
         sc["sims"][0]["hold"] = "rose|l"
         self.assertEqual(studio.check_scene(sc)["sims"][0]["hold"], "rose|l")
         self.assertEqual(studio.check_scene(a_scene())["sims"][0]["hold"], "")   # (an older scene: holding nothing)
-        for bad in ("rose", "rose|x", "sword|r", "rose|r|r", 1, True):
+        sc["sims"][0]["hold"] = "phone|l|ear"   # (E2: and how, one of the thing's own ways)
+        self.assertEqual(studio.check_scene(sc)["sims"][0]["hold"], "phone|l|ear")
+        self.assertEqual(set(studio.HOLD_WAYS), set(keys), "a way to hold each thing")
+        for k, ways in studio.HOLD_WAYS.items():
+            self.assertEqual(len({w[0] for w in ways}), len(ways), k)
+            self.assertTrue(all(w[4] in "lrb" and w[1][:1].isupper() for w in ways), k)
+        for bad in ("rose", "rose|x", "sword|r", "rose|r|r", "rose|r|ear", "phone|r|", 1, True):
             with self.subTest(bad=bad):
                 sc2 = a_scene()
                 sc2["sims"][0]["hold"] = bad
@@ -3796,7 +3850,7 @@ class StudioRoutes(TempCase):
                 self.asked.append((key, model))
                 return kept
         g = Game()
-        self.assertEqual(studio.held_list(g), [["rose", "Rose", "r"]])   # (only what the game has)
+        self.assertEqual(studio.held_list(g), [["rose", "Rose", "r", [["carry", "Holding it out", "r"]]]])   # (only what the game has)
         got = studio.held_stage(g, "rose")
         self.assertEqual((got["label"], got["item"], got["hand"], got["held"]), ("Rose", "rose", "r", True))
         self.assertEqual(len(got["grip"]), 6)

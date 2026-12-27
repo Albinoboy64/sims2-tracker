@@ -55,6 +55,22 @@ body.studio-scene-open { overflow: hidden; }
 /* a box over Scene: save, open, add, keys */
 .sc-dialog { position: absolute; inset: 0; z-index: 10; background: color-mix(in srgb, #000 35%, transparent); display: flex; align-items: center; justify-content: center; }
 .sc-dialog[hidden] { display: none; }
+/* (E12) at the side, over the panel: the Sim it's for stays in sight */
+.sc-dialog.side { background: none; align-items: stretch; justify-content: flex-end; pointer-events: none; padding: 52px 8px 40px; }
+.sc-dialog.side > .sc-dlg { pointer-events: auto; width: min(380px, calc(100vw - 16px)); max-height: none; }
+@media (max-width: 899px) { .sc-dialog.side { align-items: flex-end; padding: 0 8px 8px; } .sc-dialog.side > .sc-dlg { max-height: 46vh; } }
+/* (E11) choosing by picture */
+.sc-pics { max-height: 216px; margin-bottom: 10px; overflow: hidden auto; }
+.sc-pics li[hidden] { display: none; }
+.sc-pics.wide { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); }
+.sc-pics.wide img { width: 112px; height: 84px; }
+.sc-pics.tall img { width: 96px; height: 128px; }
+.sc-pics.tall { max-height: none; }
+.sc-field input.sc-picfind { width: 100%; }
+.sc-dlg.sc-pickdlg { display: flex; flex-direction: column; overflow: hidden; }
+.sc-addrow.haspic { display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 8px; align-items: center; }
+.sc-addrow .sc-addpic { grid-row: 1 / span 2; width: 34px; height: 34px; border-radius: 4px; object-fit: cover; background: var(--line); display: flex; align-items: center; justify-content: center; color: var(--muted); }
+.sc-addrow.haspic b { align-self: end; } .sc-addrow.haspic small { align-self: start; }
 .sc-dlg { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 64px); overflow: auto; background: var(--panel); color: var(--ink);
           border: 1px solid var(--line); border-radius: var(--r-lg); padding: 14px 16px; box-shadow: var(--elev-flyout); }
 .sc-dlg-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
@@ -843,6 +859,7 @@ dialog.studio-guide .sg-tour { margin: 0 0 8px; }
 .sc-ctx { position: absolute; z-index: 30; min-width: 200px; }
 .sc-ctx[hidden] { display: none; }
 .sc-ctx .sc-mi { display: flex; justify-content: space-between; gap: 16px; width: 100%; }
+.sc-ctxlist { max-height: min(50vh, 420px); overflow: auto; }
 .sc-ctx kbd { opacity: .7; font-size: .85em; }
 .sc-keys tr.sc-keyhead th { text-align: left; padding-top: 10px; font-weight: 600; }
 

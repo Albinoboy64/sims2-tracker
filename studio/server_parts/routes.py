@@ -440,6 +440,9 @@ def handle_get(h, path, qs):
             return h._send(200, {"models": object_models(h._get_planner(), qs.get("kind", [""])[0])})
         if path == "/api/studio/rooms":
             return h._send(200, room_materials(h._get_planner()) or {"error": "The game's 3D files aren't read yet."})
+        if path == "/api/studio/roompic.json":   # (E11)
+            planner = h._get_planner()
+            return h._send(200, cover_pic(planner, qs.get("name", [""])[0]) if h._planner_ready(planner) else {"error": "The game's 3D files aren't read yet."})
         if path == "/api/studio/room":
             got = room_stage(h._get_planner(), qs.get("floor", [""])[0], qs.get("wall", [""])[0])
             return h._send(200, got or {"error": "The tracker couldn't read that floor or wall from the game."})
@@ -534,6 +537,13 @@ def handle_get(h, path, qs):
                 return h._send(200, {"items": held_list(planner)})
             if key not in HELD_KEYS:
                 return h._send(404, {"error": "not found"})
+            if qs.get("way", [""])[0]:   # (E2: held as the game has it: the arms, and the thing in place)
+                age, sex, hand = AGES.get(qs.get("age", [""])[0]), qs.get("sex", [""])[0], qs.get("hand", ["r"])[0]
+                try:
+                    got = hold_pose(planner, age, sex, key, qs["way"][0], hand) if hand in ("l", "r") and h._planner_ready(planner) else None
+                except Exception:  # noqa: BLE001 - as below
+                    got = None
+                return h._send(200, got or {"error": "The game hasn't got that pose for this Sim."})
             try:
                 got = held_stage(planner, key)
             except Exception:  # noqa: BLE001 - one odd game file shouldn't break the Studio
@@ -909,7 +919,7 @@ def handle_post(h, path, body):
 GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/unsaved", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/online/find", "/api/studio/online/picture", "/api/studio/online/model", "/api/studio/online/try", "/api/studio/gamesongs", "/api/studio/radiosong", "/api/studio/recolours", "/api/studio/make/drafts.json", "/api/studio/make/items.json", "/api/studio/make/card.json", "/api/studio/make/view.json", "/api/studio/lots/start.json", "/api/studio/lots/health.json", "/api/studio/lots/history.json", "/api/studio/lots/things.json", "/api/studio/tables.json", "/api/studio/decor.json", "/api/studio/decor/model", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json", "/api/studio/lotthing.json",
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
               "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/gamedancepair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/pairprop.json", "/api/studio/sounds/voices1.json", "/api/studio/voices.json", "/api/studio/voicerun.wav",
-              "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/petfaces.json", "/api/studio/photo/hairs.json", "/api/studio/photo/custom.json", "/api/studio/sim/wear.json", "/api/studio/photo/haircolours.json", "/api/studio/photo/outfits.json",
+              "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/roompic.json", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/petfaces.json", "/api/studio/photo/hairs.json", "/api/studio/photo/custom.json", "/api/studio/sim/wear.json", "/api/studio/photo/haircolours.json", "/api/studio/photo/outfits.json",
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file",
               "/api/studio/edit/list", "/api/studio/edit/project", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/pictures", "/api/studio/edit/file", "/api/studio/edit/sim",
               "/api/studio/lots/thingpic.json", "/api/studio/wardrobe/pic.json", "/api/studio/share/file", "/api/studio/share/made", "/api/studio/make/worn.json", "/api/studio/convert", "/api/studio/convert/file"]

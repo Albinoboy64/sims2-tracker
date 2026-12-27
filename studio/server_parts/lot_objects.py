@@ -614,10 +614,11 @@ def _hand_binds(d, sk):
     return out
 
 
-def _bound_hands(sk, an, tick, local, binds):
+def _bound_hands(sk, an, tick, local, binds, where=None):
     """(0.93) The Sim posed with each hand in binds on its point (pose_skeleton's attach), as the game holds it:
     the target's turn from its own channel, its place from its "_noxyzoffset" channel where the clip keys it there,
-    both in the point's space. local is filled. Returns the sides done."""
+    both in the point's space. local is filled. Returns the sides done. where: points that aren't the Sim's own, on a
+    thing they hold ({name: (q, t)}, in the same room)."""
     import face3d as F
     binds = {g: n for g, n in binds.items() if an["ik"].get(g + "_a") is not None and F._key_at(an["ik"][g + "_a"], tick) >= 0.5}
     if not binds:   # (none held by its point now)
@@ -631,7 +632,7 @@ def _bound_hands(sk, an, tick, local, binds):
         if g[:-1] + "0" not in bones:   # (an arm goes to its second target only where the clip keys its first)
             bones[g[:-1] + "0"] = {}
     a2 = dict(an, bones=bones)
-    W = {}
+    W = dict(where or {})
     F.pose_skeleton(sk, a2, tick, None, {}, world_out=W)   # (where the points are: the arms they're on don't move them)
     attach = {g: W[n] for g, n in binds.items() if n in W}
     F.pose_skeleton(sk, a2, tick, None, local, attach=attach)
@@ -942,7 +943,7 @@ def _use_files(planner):
         return cache["_anims"]
     import face3d
     want = ({pat.format(a=a) + "_anim" for _, _, use, pats, _ in USES for pat in pats for a in ("b" if use == "crib" else "pctae")} | set(USE_BASE_CHILD.values())
-            | {p[1] + "_anim" for p in USE_PROPS.values()} | {p[1] + "_anim" for p in USE_EATING.values()})
+            | hold_clips() | {p[1] + "_anim" for p in USE_PROPS.values()} | {p[1] + "_anim" for p in USE_EATING.values()})
     idx = planner.install.idx
     pkgs = [p for p in idx["pkgs"][:idx.get("cc_from", len(idx["pkgs"]))] if re.match(r"(sims0|objects\d)", os.path.basename(p).lower())]
     sig = [USES_FORMAT, hashlib.sha256(" ".join(sorted(want)).encode()).hexdigest()[:16], face3d.Install._sig(pkgs)]   # (a new pose in USES: read again)
@@ -1112,6 +1113,94 @@ def _use_pose(planner, age, sex, key, entry, shape=(0.0, 0.0)):
             cache[ck]["prop"] = dict(prop, key=key)
         break
     return cache[ck]
+
+
+def use_anim(planner, age, sex, key, shape=(0.0, 0.0), tick=None):
+    """(E7) The game's own loop of a way of sitting or lying (one of USES, or face3d.OBJECT_POSES' "o-..."), as
+    move_anim gives a standing move: {"anim": frames as face3d.anim_frames, "ticks"} or, with tick (milliseconds),
+    {"studio": the skeleton then}. Every frame is moved as one so that its held moment sits exactly where the still
+    pose does (the hips on the seat, facing the way the still does). None if the game hasn't got it."""
+    import face3d as F
+    entry = next((u for u in USES if u[0] == key), None)
+    files, binds, held, raw = {}, {}, None, None
+    if entry:
+        got = use_pose(planner, age, sex, key, shape)
+        if not got:
+            return None
+        still = {r[0]: (tuple(r[3:7]), list(r[7:10])) for r in got["studio"]}
+        skn = F.SKELETONS[age]
+        sk = _shaped_points(planner._body_res(skn, F.read_skeleton), *shape)
+        with _USE_LOCK:
+            files = _use_files(planner)
+        names = F.anim_names(entry[3], age, sex)
+    elif key in F.OBJECT_POSE_KEYS:
+        got = planner._stance(age, sex, key)
+        if not got:
+            return None
+        sk, an0, t0 = got.made
+        still = {}
+        F.pose_skeleton(sk, an0, t0, None, still)
+        skn, names = F.SKELETONS[age], [got.key.split("/")[0]]
+    else:
+        return None
+    for name in names:
+        loc = files.get(name)
+        try:
+            if entry:
+                raw = loc and F.read_res(*loc)
+                an = raw and F.read_anim(raw)
+            else:
+                an = planner._body_res(name, F.read_anim)
+            k = an and F.anim_scale(an, sk, lambda tag: planner._body_res(tag + "_cres", F.read_skeleton), skn[:-5])
+            if not k:
+                continue
+            an = F.scaled_anim(an, k)
+            # (a clip that moves only the upper body goes over the still's own hips and legs, as _use_pose has it)
+            psk = sk if "root_trans" in an["bones"] else {n: dict(b, q=still[n][0], t=still[n][1]) for n, b in sk.items()}
+            prop = USE_PROPS.get(key)
+            binds = _hand_binds(raw, psk) if entry and not prop else {}
+            if entry:
+                t0 = F._stance_moment(an) or 0.0
+
+            def at(ms):
+                local = {}
+                held = _held_targets(planner, files, prop, k, ms) if prop else None
+                if held:
+                    firsts = {g[:-1] + "0": {} for g in held[2] if g[:-1] + "0" not in an["bones"]}
+                    F.pose_skeleton(psk, dict(an, bones=dict(an["bones"], **firsts)), ms, None, local, attach=held[2])
+                elif entry:
+                    done = _bound_hands(psk, an, ms, local, binds)
+                    _rest_hands(psk, an, ms, local, entry[4], done)
+                else:
+                    F.pose_skeleton(psk, an, ms, None, local)
+                return local
+            # where the still has the hips, less where the clip has them at that moment: the same move for every frame
+            a, b = F._skeleton_world(sk, still)["pelvis"], F._skeleton_world(psk, at(t0))["pelvis"]
+            turn = F._qmul(a[0], F._qconj(b[0]))
+            shift = [x - y for x, y in zip(a[1], F._qrot(turn, b[1]))]
+            tops = [n for n in psk if psk[n]["parent"] is None]
+
+            def moved(ms):
+                local = at(ms)
+                for n in tops:
+                    q, t = local[n]
+                    local[n] = (F._qmul(turn, q), [x + y for x, y in zip(F._qrot(turn, t), shift)])
+                return local
+            if tick is not None:
+                return {"studio": F.studio_json(sk, moved(max(0.0, min(float(an["ticks"]), tick))))}
+            nums = sorted(b["bone"] for b in sk.values() if b["bone"] is not None)
+            by = {b["bone"]: n for n, b in sk.items() if b["bone"] is not None}
+            frames, loop, data = F.anim_frame_count(an["ticks"]), F.clip_loops(name), []
+            for ms in F.frame_times(an["ticks"], frames, loop):
+                W = F._skeleton_world(sk, moved(ms))
+                for n in nums:
+                    q, t = W[by[n]]
+                    data += list(q) + list(t)
+            return {"anim": {"fps": F.ANIM_FPS, "frames": frames, "bones": nums, "data": F._b64("f", data), "morph": F.morph_frames(an, frames, loop),
+                             "parents": F.drawn_parents(sk, nums), "loop": bool(loop)}, "ticks": an["ticks"]}
+        except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError, ZeroDivisionError, struct.error):
+            continue
+    return None
 
 
 def uses_for(planner, age, sex):

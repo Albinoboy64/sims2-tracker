@@ -35,6 +35,20 @@ def lot_thing_pic(h, sc, qs):
     return {"png": png}
 
 
+def cover_pic(planner, name):
+    """{"png": data URL} of one of room_materials' floors or walls (E11), or {"png": ""} when its picture can't be read."""
+    mats = room_materials(planner) or {}
+    if name not in {n for k in ("floors", "walls") for n, _ in mats.get(k, [])}:
+        return {"png": ""}
+    kept = _cache(planner).setdefault("_cover_pics", {})
+    if name not in kept:
+        tex = _cover_texture(planner, name)
+        got = planner.tex._load(tex, THING_PIC, get=lambda k: planner._obj_res("txtr", k)) if tex else None
+        w, h, px = got if got else (0, 0, b"")
+        kept[name] = "data:image/png;base64," + base64.b64encode(face3d_png(w, h, px)).decode() if got else ""
+    return {"png": kept[name]}
+
+
 def _thing_pieces(planner, model):
     """[(points, texture places, triangles, (w, h, RGBA))] of a game piece, as _object_pieces has it."""
     import face3d

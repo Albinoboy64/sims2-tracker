@@ -1053,9 +1053,9 @@
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
       for (const id of ["scListMenu", "scUndo", "scRedo", "scViewMenu", "scCopy", "scAnim", "scPhoto", "scFileMenu", "scSave", "scSaveNew", "scOpen", "scMoreMenu", "scKeys", "scGameSong", "scMts", "scMade", "scClose"]) ok(q("#" + id), id + " is in the top bar");
       eq(qa("#scTop button").filter(b => !b.closest(".sc-menu-pop") && b.offsetWidth).map(b => b.dataset.scTool ? b.textContent : b.id || b.textContent).join(" "),
-         innerWidth >= 1200 ? "scAddTop scListMenu Select Pose Look scUndo scRedo scViewMenu scCopy scAnim scPhoto scFileMenu scMoreMenu Guide scClose"
-           : innerWidth >= 1000 ? "scAddTop scListMenu Select Pose Look scUndo scViewMenu scCopy scPhoto scFileMenu scMoreMenu scClose"
-           : innerWidth >= 900 ? "scAddTop scListMenu Select Pose Look scUndo scViewMenu scPhoto scFileMenu scMoreMenu scClose" : "scAddTop scListMenu Select Pose Look scUndo scPhoto scMoreMenu scClose", "the top bar's order (8.37: Add… and Guide)");
+         innerWidth >= 1200 ? "scAddTop scListMenu Select Pose Camera scUndo scRedo scViewMenu scCopy scAnim scPhoto scFileMenu scMoreMenu Guide scClose"
+           : innerWidth >= 1000 ? "scAddTop scListMenu Select Pose Camera scUndo scViewMenu scCopy scPhoto scFileMenu scMoreMenu scClose"
+           : innerWidth >= 900 ? "scAddTop scListMenu Select Pose Camera scUndo scViewMenu scPhoto scFileMenu scMoreMenu scClose" : "scAddTop scListMenu Select Pose Look scUndo scPhoto scMoreMenu scClose", "the top bar's order (8.37: Add… and Guide)");
       ok(q("#scClose").getBoundingClientRect().right <= innerWidth, "× fits on the screen");
       eq(qa("#scMoreMenuPop .sc-midcopy [data-studio-guide], #scMoreMenuPop .sc-tightcopy [data-sc-do=scCopy]").length, 2, "More holds Guide and Dance from a video for a narrow window");
       { const tops = qa("#scTop button").filter(b => !b.closest(".sc-menu-pop") && b.offsetWidth).map(b => b.getBoundingClientRect().top); ok(Math.max(...tops) - Math.min(...tops) < 12, `one row at ${innerWidth} px`); }
@@ -1641,7 +1641,7 @@
       ok(q("#scLotHome") && !q("#scLotBack"), "Add who lives here; nothing to put back");
       S.lotSel = 4; q("#scTop [data-sc-tool=move]").click();
       await until(() => q("#scLotTake") && q("#scLotDrop"), "a thing on the lot: make it a piece, or take it away");
-      ok(/sit or lie/.test(q("#scSide, #scRight")?.textContent || document.body.textContent), "Sims can use a sofa as a piece");
+      ok(/Sitting on it makes it a scene piece/.test(q("#scSide, #scRight")?.textContent || document.body.textContent), "Sims can use a sofa as a piece");
       S.lotSel = null; S.scene.lot = {...S.scene.lot, gone: [4, 9]}; q("#scTop [data-sc-tool=move]").click();
       await until(() => q("#scLotBack"), "Put back");
       ok(/\(2\)/.test(q("#scLotBack").textContent), "both counted");
@@ -3047,6 +3047,52 @@
         drag37(e.x, e.y, e.x + 40, e.y - 30);
         ok(Math.hypot(rec.place.x, rec.place.y) < 1.5, `a small drag moved them ${Math.hypot(rec.place.x, rec.place.y).toFixed(1)} m`);
       });
+    });
+    await check("E1: a Sim let go of over a seat sits on it, unless Alt is held; a taken seat isn't given twice", async () => {
+      await sc202(async (S, rec) => {
+        const a = S.actors[0], it = S.items[0], X = StudioScene;
+        Object.assign(it, {use: "sit", slots: [[-0.2, 0, 0, 0], [0.2, 0, 0, 0]]});
+        a.stage = {object_poses: [["o-sit", "Sitting", "sit"]]}; a.sim = a.sim || {guid: rec.guid, age: "Adult"};
+        Object.assign(rec.place, {x: 0.95, y: -0.5}); S.sel = ["s0"];
+        eq([X.seatUnder(0)?.item, X.seatUnder(0)?.slot, X.seatUnder(0)?.pk], [0, 1, "o-sit"], "the nearer seat, by where they stand");
+        rec.place.x = -2; eq(X.seatUnder(0), null, "nothing under them out on the floor");
+        rec.place.x = 0.8; S.scene.sims.push({guid: "x", place: {x: 0, y: 0}, seat: {item: 0, slot: 0}, stance: "o-sit"});
+        eq(X.seatUnder(0)?.slot, 1, "the free seat when the other's taken");
+        S.scene.sims.push({guid: "y", place: {x: 0, y: 0}, seat: {item: 0, slot: 1}, stance: "o-sit"});
+        eq(X.seatUnder(0), null, "none when both are"); S.scene.sims.length = 1;
+        ok(!X.dropSit(true), "Alt leaves them standing"); ok(!X.dropSit(false), "and no drag, nothing to sit");
+        rec.locked = true; ok(!X.seatUnder(0) || !X.dropSit(false), "a locked Sim stays"); delete rec.locked;
+      });
+    });
+    await check("E5: a moment kept puts every bone where the animation had it", async () => {
+      const bone = (n, p, x, z) => [n, p, n === "loose" ? -1 : p + 1, 0, 0, 0, 1, x, 0, z];
+      const sk = S3.skeleton([bone("root_trans", -1, 0, 0), bone("pelvis", 0, 0, 0.95), bone("loose", 1, 0.1, 0.1), bone("head", 1, 0, 0.7)]), W0 = S3.world(sk);
+      const h = Math.SQRT1_2, bones = []; for (const [i, b] of W0.entries()) if (sk.num[i] >= 0) bones[sk.num[i]] = {q: [0, 0, h, h], t: [b.t[1] + 0.5, b.t[0], b.t[2] + 0.2]};
+      const got = S3.world(StudioScene.poseFrom(sk, bones));
+      for (const [i, n] of sk.num.entries()) if (n >= 0) for (let k = 0; k < 3; k++) ok(Math.abs(got[i].t[k] - bones[n].t[k]) < 1e-6, `bone ${i} at ${got[i].t}, not ${bones[n].t}`);
+      eq(S3.world(sk).map(b => b.t), W0.map(b => b.t), "the pose it's made from isn't changed");
+    });
+    await check("E2: arms put as the game has them for a held thing, on the hand chosen, and put back when it's let go", async () => {
+      const bone = (n, p, x, z) => [n, p, p + 1, 0, 0, 0, 1, x, 0, z];
+      const sk = S3.skeleton([bone("root_trans", -1, 0, 0), bone("l_upperarm", 0, 0.2, 1.4), bone("r_upperarm", 0, -0.2, 1.4)]), a = {sk, start0: S3.copySk(sk)}, s = Math.sin(0.3), c = Math.cos(0.3);
+      const got = {side: "r", q: {r_upperarm: [0, s, 0, c]}}, at = n => a.sk.q[a.sk.at[n]].map(v => +v.toFixed(4) + 0);
+      StudioScene.holdArms(a, got, "r", true); eq(at("r_upperarm"), [0, +s.toFixed(4), 0, +c.toFixed(4)], "the right arm"); eq(at("l_upperarm"), [0, 0, 0, 1], "the left untouched");
+      StudioScene.holdArms(a, got, "r", false); eq(at("r_upperarm"), [0, 0, 0, 1], "and back");
+      StudioScene.holdArms(a, got, "l", true); eq(at("l_upperarm"), [0, -+s.toFixed(4), 0, +c.toFixed(4)], "mirrored on the left"); eq(at("r_upperarm"), [0, 0, 0, 1], "with the right as it was");
+      a.sk.q[a.sk.at.l_upperarm] = [h1(), 0, 0, h1()]; StudioScene.holdArms(a, got, "l", false); eq(at("l_upperarm")[0], +h1().toFixed(4), "an arm posed by hand since is left");
+      function h1() { return Math.SQRT1_2; }
+    });
+    await check("E11: a list chosen from by picture: Find narrows it, a click chooses, and what's chosen is marked", async () => {
+      const box = document.body.appendChild(document.createElement("div")); let now = "k1";
+      try {
+        StudioScene.picGrid(box, {rows: Array.from({length: 14}, (_, i) => ["k" + i, i === 3 ? "Oak floor" : "Stone " + i]), what: "a floor", now: () => now, pic: () => "", pick: k => { now = k; }});
+        eq([...box.querySelectorAll(".on")].map(b => b.dataset.scPic), ["k1"], "the one chosen is marked");
+        const f = box.querySelector("input[type=search]"); ok(f.getAttribute("aria-label") === "Find a floor", "Find says what it finds");
+        f.value = "oak"; f.dispatchEvent(new Event("input", {bubbles: true}));
+        const seen = [...box.querySelectorAll("li:not([hidden])")]; eq(seen.length, 1, "only the match"); seen[0].querySelector("button").click(); await sleep(20);
+        eq([now, box.querySelector(".on").dataset.scPic], ["k3", "k3"], "chosen and marked");
+        f.value = "zebra"; f.dispatchEvent(new Event("input", {bubbles: true})); ok(!box.querySelector("p.hint").hidden, "says when nothing matches");
+      } finally { box.remove(); }
     });
     await check("8.37 controls: a click that wobbles a pixel or two on a piece in Scene doesn't move it", async () => {
       try {

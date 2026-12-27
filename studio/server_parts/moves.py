@@ -1094,6 +1094,19 @@ def kid_pair_route(h, qs):
     return h._send(200, got if got else {"error": "The game's animation for that couldn't be read."})
 
 
+def stance_still(planner, age, sex, key):
+    """{"studio": the skeleton in one of the body poses (face3d.STANCES)}, or None if this age hasn't got it."""
+    import face3d
+    pose = planner._stance(age, sex, key) if key in face3d.STANCE_KEYS and age != 5 else None
+    made = getattr(pose, "made", None)
+    if not made:
+        return None
+    sk, an, tick = made
+    local = {}
+    face3d.pose_skeleton(sk, an, tick, None, local)
+    return {"studio": face3d.studio_json(sk, local)}
+
+
 def move_anim(planner, age, sex, key, tick=None):
     """The Sim's own skeleton playing one of moves_for's animations: {"anim": face3d.anim_frames, "ticks"} or, with
     tick (milliseconds), {"studio": the skeleton at that moment (face3d.studio_json)}; None if it can't be had."""
@@ -1519,6 +1532,9 @@ def sim_use(h, what, hood_key, guid, qs):
                 return h._send(400, {"error": "bad request"})
             got = game_dance_anim(planner, age, sex, name, qs.get("mirror", [""])[0] == "1")
             return h._send(200, got or {"error": "The game's animation for that couldn't be read."})
+        if what == "move" and qs.get("stance", [""])[0]:   # (E11: a body pose's skeleton, for its small picture)
+            got = stance_still(planner, age, sex, qs["stance"][0])
+            return h._send(200, got or {"error": "The game's animation for that couldn't be read."})
         if what == "move":
             key, tick = qs.get("name", [""])[0], qs.get("tick", [""])[0]
             if key not in {x[0] for x in moves_for(planner, age, sex)} or not re.fullmatch(r"(\d{1,6}(\.\d{1,3})?)?", tick):
@@ -1527,14 +1543,20 @@ def sim_use(h, what, hood_key, guid, qs):
             return h._send(200, got or {"error": "That animation couldn't be read." if key.startswith("cc:") else "The game's animation for that couldn't be read."})
         if what == "uses":
             return h._send(200, {"uses": uses_for(planner, age, sex)})
-        key = qs.get("use", [""])[0]
-        if key not in USE_KEYS:
-            return h._send(400, {"error": "bad request"})
         import face3d
+        key, play = qs.get("use", [""])[0], qs.get("play", [""])[0] == "1"   # (E7: play=1, the game's loop of it)
+        if key not in USE_KEYS and not (play and key in face3d.OBJECT_POSE_KEYS):
+            return h._send(400, {"error": "bad request"})
         # (0.99) their body points as fat or pregnant where their body is drawn so: a saved Sim at their own age, a
         # photo Sim (fat or not, never pregnant) from teen to elder, as sim_at_age and photo_face draw them
         flags = (PHOTO_BODIES.get(ps.get("body"), 0) if age in (2, 3, 4) else 0) if ps else face3d.body_flags(sim) if age == own else 0
-        got = use_pose(planner, age, sex, key, face3d.body_shape(flags)[:2])
+        if play:
+            tick = qs.get("tick", [""])[0]
+            if not re.fullmatch(r"(\d{1,6}(\.\d{1,3})?)?", tick):
+                return h._send(400, {"error": "bad request"})
+            got = use_anim(planner, age, sex, key, face3d.body_shape(flags)[:2], float(tick) if tick else None)
+        else:
+            got = use_pose(planner, age, sex, key, face3d.body_shape(flags)[:2])
     except Exception:  # noqa: BLE001 - one odd game file shouldn't break the Studio
         got = None
     return h._send(200, got or {"error": "The game hasn't got that pose for this Sim."})

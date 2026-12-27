@@ -20,6 +20,10 @@
     return movesBy.get(k);
   }
   const moveQuery = (a, extra = "") => `/api/studio/move/${encodeURIComponent(hoodOf(a.rec))}/${a.sim.guid}.json?${a.rec.age ? "age=" + encodeURIComponent(a.rec.age) + "&" : ""}${extra}`;
+  // (E7) "seat:<the way they're sitting>": the game's loop of it, by Studio's furniture route
+  const moveUrl = (a, key, tick = null) => key.startsWith("seat:")
+    ? `/api/studio/use/${encodeURIComponent(hoodOf(a.rec))}/${a.sim.guid}.json?play=1&use=${encodeURIComponent(key.slice(5))}${a.rec.age ? "&age=" + encodeURIComponent(a.rec.age) : ""}${tick === null ? "" : "&tick=" + tick.toFixed(1)}`
+    : moveQuery(a, `name=${encodeURIComponent(key)}${tick === null ? "" : "&tick=" + tick.toFixed(1)}`);
   const moveKey = a => `${moveQuery(a)}|${readOf(hoodOf(a.rec), a.sim)}`;   // (Part 9: what a Sim's moves are kept by)
   function playMove(si, key) {   // (moving through the list with the arrow keys asks only for the one it stops on)
     clearTimeout(moveTimer);   // (0.40: one of our dances chosen a moment ago is let go too)
@@ -43,7 +47,7 @@
       let g = moveFrames.get(ck);
       if (!g) {
         moveFetching++;
-        try { g = await api(moveQuery(a, "name=" + encodeURIComponent(key))); } catch (e) { g = {error: e.message}; }
+        try { g = await api(moveUrl(a, key)); } catch (e) { g = {error: e.message}; }
         if (!--moveFetching && S.busy === "Getting the animation ready") busy("");   // (0.74: the last fetch out clears it, stale or not)
       }
       return [i, a, ck, g, nm];
@@ -95,7 +99,7 @@
     const got = await Promise.all(all.map(async i => {
       const a = was.get(i);
       if (a) a.pins = null;
-      try { return [i, await api(moveQuery(a, `name=${encodeURIComponent(m.key)}&tick=${at.get(i).toFixed(1)}`))]; } catch (e) { return [i, {error: e.message}]; }
+      try { return [i, await api(moveUrl(a, m.key, at.get(i)))]; } catch (e) { return [i, {error: e.message}]; }
     }));
     const bad = got.find(([, g]) => !g?.studio);
     if (bad) { S.err = couldnt("keep that pose", bad[1]?.error || "the tracker didn't answer"); return sideAndTop(); }
@@ -239,7 +243,7 @@
       for (const [i, a, , ticks] of plan) {
         const list = [];
         for (const t of ticks) {
-          const r = await api(moveQuery(a, `name=${encodeURIComponent(m.key)}&tick=${t.toFixed(1)}`));
+          const r = await api(moveUrl(a, m.key, t));
           if (!r?.studio) throw new Error(r?.error || "the tracker didn't answer");
           list.push([t, M.skeleton(r.studio)]);
         }
@@ -611,7 +615,7 @@
     const playing = S.playing?.move, mine = playing && able.some(i => (playing.all || [playing.i]).includes(i));
     const can = movers(able).length, several = able.length > 1;
     const dis = !can || (S.playing && !playing && !S.playing.gd);
-    return `<div class="sc-seg" role="group" aria-label="Dances and moves">${MOVE_TABS.map(([k, t]) => `<button type="button" class="chip-btn${tab === k ? " on" : ""}" id="scMoveTab-${k}" data-sc-movetab="${k}" aria-pressed="${tab === k}">${t}</button>`).join("")}</div>`
+    return (a.rec.seat && !several ? seatPlayHtml(a) : "") + `<div class="sc-seg" role="group" aria-label="Dances and moves">${MOVE_TABS.map(([k, t]) => `<button type="button" class="chip-btn${tab === k ? " on" : ""}" id="scMoveTab-${k}" data-sc-movetab="${k}" aria-pressed="${tab === k}">${t}</button>`).join("")}</div>`
       + (tab === "dances" ? gdHtml(a) : "")
       + `<label class="sc-field"><span class="sr">Find</span><input type="search" id="scMoveFind" placeholder="${tab === "dances" ? "Find a dance" : "Find a move"}" value="${esc(S.moveFind)}" aria-label="${tab === "dances" ? "Find a dance" : "Find a move"}"></label>`
       + (shown.length ? `<select id="scMove" size="8" aria-label="${tab === "dances" ? "Dances" : "Other moves"}"${dis ? " disabled" : ""}>`
@@ -1214,11 +1218,11 @@
     draw();
   }
   function wardrobeDialog(i) {
-    const a = act(i), r = simRec(i);
+    const a = act(i), r = simRec(i), rec = () => S.scene.sims.find(x => x.guid === r.guid && hoodOf(x) === hoodOf(r) && (x.age || "") === (r.age || "")) || r;   // (Undo, pressed meanwhile, copies the records)
     if (!a?.sim) return;
     const age = r.age || (a.sim.age === "Young Adult" ? "Adult" : a.sim.age), sex = a.sim.gender === "Male" ? "m" : "f";
     dialog(`Try on: ${esc(a.sim.first || r.name || "this Sim")}`, `<div id="scWard"></div>`, box => wardrobePanel(box.querySelector("#scWard"), {
-      age, sex, kinds: ["top", "bottom", "full", "hair"], own: "Their own", wears: () => !!r.wear, wear: () => r.wear || {}, body: () => a.stage?.body,
-      put: async w => { await change(["s" + i], async () => { r.wear = w; a.pending = null; await refresh(); }); sideAndTop(); }}));
+      age, sex, kinds: ["top", "bottom", "full", "hair"], own: "Their own", wears: () => !!rec().wear, wear: () => rec().wear || {}, body: () => a.stage?.body,
+      put: async w => { const n = S.scene.sims.indexOf(rec()); if (n < 0) return; await change(["s" + n], async () => { rec().wear = w; act(n).pending = null; await refresh(); }); sideAndTop(); }}), {side: true, who: r.guid});
   }
 

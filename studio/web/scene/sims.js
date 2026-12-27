@@ -152,6 +152,7 @@
     for (const a of S.actors) if (a.shown) { a.shown = null; posed(a); }
     await refresh();
     if (S.anim && S.open && !S.playing) for (const a of S.actors) if (a.rec.motion && a.sk) showAt(a, S.time, false);
+    sideFresh();
   };
 
   // ---------------------------------------------------------------- Sims and furniture
@@ -369,7 +370,7 @@
     if (p && a.sk && p.t?.length === a.sk.t.length) sideFix(a, p.t);
     asMade(a); moveAsMade(a);
     if (a.rec.keys?.some(k => oldSide(a, k.t))) a.rec.keys = a.rec.keys.map(k => ({...k, t: sideFix(a, k.t.map(x => x.slice()))}));
-    if (!p || !a.sk || p.q.length !== a.sk.q.length || stoodUp(a, p)) { if (a.sk && a.rec.hands) handShape(a, a.rec.hands); return; }
+    if (!p || !a.sk || p.q.length !== a.sk.q.length || stoodUp(a, p)) { if (a.sk && a.rec.hands) handShape(a, a.rec.hands); if (a.sk) holdStill(a); return; }
     a.sk.q = p.q.map(x => x.slice()); a.sk.t = p.t.map(x => x.slice());
   }
   function syncItems() {   // the furniture's drawings follow the scene's list (each kind and style fetched once)
@@ -420,7 +421,7 @@
   // ---- (0.46) things a Sim holds: the game's own hand props (studio_server.HELD), each drawn as a piece of its own
   // whose points are all tied to the hand bone, so the view moves it with the hand as it skins the Sim (every pose,
   // move and dance). rec.hold is "<item>|<l or r>"; a.held is what's drawn for it ({key, stage, rec}).
-  const heldOf = r => { const m = /^([a-z]+)\|([lr])$/.exec(r?.hold || ""); return m ? {item: m[1], hand: m[2]} : null; };
+  const heldOf = r => { const m = /^([a-z]+)\|([lr])(?:\|([a-z]+))?$/.exec(r?.hold || ""); return m ? {item: m[1], hand: m[2], way: m[3] || ""} : null; };   // (E2: way: one of the game's own ways of holding it)
   // (0.91) a use with pieces of its own (knitting, a bowl and spoon: studio_server.USE_PROPS and USE_EATING) draws
   // those instead, each on the bone it came posed for, while the Sim is in that use
   // (0.93) a piece that stands on the table (the bowl) only where a dining table is in front of the Sim, so it never
@@ -461,7 +462,7 @@
     return M.qrot(M.conj(B.q), [mdx, mdy, 0]);
   };
   const useHeld = a => usePieces(a).length && (a.pairProp || a.rec.stance === a.useProp.key) && a.sk && !isPet(a) && usePieces(a).every(p => a.sk.at[p.bone] !== undefined);
-  const heldWant = a => { if (useHeld(a)) return `use:${propOf(a).key}|${usePieces(a).map(p => p.bone).join(",")}`; const h = heldOf(a.rec); return h && a.sk && !isPet(a) && a.sk.at[h.hand + "_hand"] !== undefined ? `${h.item}|${h.hand}` : ""; };
+  const heldWant = a => { if (useHeld(a)) return `use:${propOf(a).key}|${usePieces(a).map(p => p.bone).join(",")}`; const h = heldOf(a.rec); return h && a.sk && !isPet(a) && a.sk.at[h.hand + "_hand"] !== undefined ? `${h.item}|${h.hand}${h.way ? "|" + h.way : ""}` : ""; };
   async function heldList() {
     if (S.heldList?.length) return S.heldList;
     if (S.heldAsking) return S.heldAsking;
@@ -499,9 +500,15 @@
       a.held = {key, owner: a, label: propOf(a).label, stage, rec: {get place() { return a.rec.place; }, get hidden() { return a.rec.hidden; }}};
       return;
     }
-    const [item, hand] = want.split("|"), n = a.sk.num[a.sk.at[hand + "_hand"]];
-    const key = `${want}|${n}`;
+    const [item, hand, way] = want.split("|"), n = a.sk.num[a.sk.at[hand + "_hand"]];
+    const got = way ? await holdGot(a, item, hand, way) : null, key = `${want}|${n}|${got?.pieces?.length || 0}`;
     if (a.held?.key === key) return;
+    if (got?.pieces?.length && a.sk && got.pieces.every(p => a.sk.at[p.bone] !== undefined)) {   // (E2: where the game has it, made for its bone)
+      const rigged = got.pieces.map(p => heldRig({body: {parts: p.parts}, hair: p.more ? {more: p.more} : null}, a.sk.num[a.sk.at[p.bone]], [], "r")), more = rigged.flatMap(r => r.hair?.more || []);
+      a.held = {key, owner: a, label: S.heldList?.find(x => x[0] === item)?.[1] || "", stage: {body: {parts: rigged.flatMap(r => r.body.parts)}, hair: more.length ? {more} : null},
+                rec: {get place() { return a.rec.place; }, get hidden() { return a.rec.hidden; }}};
+      return;
+    }
     S.heldStages ||= new Map();
     if (S.heldStages.has(item) && !S.heldStages.get(item)) { a.held = null; return; }   // (couldn't be had: said once)
     let r = S.heldStages.get(item);

@@ -598,7 +598,7 @@
     if (!m || m.error) { S.err = couldnt("list the game's floors and walls", (m && m.error) || "the tracker didn't answer"); return render(); }
     const now = S.scene.room || {floor: m.floors[0]?.[0], wall: m.walls[0]?.[0]};
     const sel = (id, list, v) => `<select id="${id}">${list.map(([k, t]) => `<option value="${esc(k)}"${k === v ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
-    dialog("A room", field("Floor", sel("scRoomFloor", m.floors, now.floor)) + field("Walls", sel("scRoomWall", m.walls, now.wall))
+    dialog("A room", field("Floor", sel("scRoomFloor", m.floors, now.floor)) + `<div id="scRoomFloorPics"></div>` + field("Walls", sel("scRoomWall", m.walls, now.wall)) + `<div id="scRoomWallPics"></div>`
       + `<p class="hint">A floor and three walls in the game's own coverings, behind and under everyone.</p>`
       + `<div class="sc-dlg-end">${S.scene.room ? `<button type="button" class="btn" id="scRoomOff">No room</button>` : ""}<button type="button" class="btn primary" id="scRoomGo">Use this room</button></div>`, box => {
       const go = async room => {
@@ -614,6 +614,10 @@
         });
         render();
       };
+      for (const [id, rows, what] of [["scRoomFloor", m.floors, "a floor"], ["scRoomWall", m.walls, "walls"]]) {
+        const s = box.querySelector("#" + id), mark = picGrid(box.querySelector(`#${id}Pics`), {rows, what, now: () => s.value, pic: coverPic, pick: k => { s.value = k; }});
+        s.addEventListener("change", mark);
+      }
       box.querySelector("#scRoomGo").onclick = () => go({floor: box.querySelector("#scRoomFloor").value, wall: box.querySelector("#scRoomWall").value});
       box.querySelector("#scRoomOff") && (box.querySelector("#scRoomOff").onclick = () => go(null));
     });
@@ -626,7 +630,7 @@
     if (!got?.lots) { S.err = couldnt("list the neighbourhood's lots", {message: got?.error}); return render(); }
     const now = S.scene.lot || {id: got.lots[0]?.id, where: "front", turn: 0, things: true};
     if (S.lotList?.hood === S.scene.hood) S.lotList.lots = got.lots;
-    dialog("A lot", got.lots.length ? field("Lot", `<select id="scLotId">${got.lots.map(l => `<option value="${l.id}"${l.id === now.id ? " selected" : ""}>${esc(l.name)} · ${esc(l.kind)}${l.size ? " · " + esc(l.size) : ""}</option>`).join("")}</select>`)
+    dialog("A lot", got.lots.length ? field("Lot", `<select id="scLotId">${got.lots.map(l => `<option value="${l.id}"${l.id === now.id ? " selected" : ""}>${esc(l.name)} · ${esc(l.kind)}${l.size ? " · " + esc(l.size) : ""}</option>`).join("")}</select>`) + `<div id="scLotPics"></div>`
         + field("Where the scene is", `<select id="scLotWhere">${WHERE.map(([k, t]) => `<option value="${k}"${k === (now.where || "front") ? " selected" : ""}>${t}</option>`).join("")}</select>`)
         + field("Turn the lot", `<select id="scLotTurn">${TURNS.map(([k, t]) => `<option value="${k}"${Math.abs(k - (now.turn || 0)) < 1e-6 ? " selected" : ""}>${t}</option>`).join("")}</select>`)
         + `<label class="sc-check"><input type="checkbox" id="scLotThings"${now.things ? " checked" : ""}> Things on the lot</label>`
@@ -634,6 +638,8 @@
         + `<div class="sc-dlg-end">${S.scene.lot ? `<button type="button" class="btn" id="scLotOff">No lot</button>` : ""}<button type="button" class="btn primary" id="scLotGo">Use this lot</button></div>`
       : `<p class="hint">This neighbourhood has no lot files yet.</p>`, box => {
       const go = lot => { closeDialog(); return useLot(lot); };
+      const ls = box.querySelector("#scLotId");
+      if (ls) ls.addEventListener("change", picGrid(box.querySelector("#scLotPics"), {rows: got.lots.map(l => [String(l.id), l.name, l.kind]), what: "a lot", wide: true, now: () => ls.value, pic: lotPicUrl, pick: k => { ls.value = k; }}));
       box.querySelector("#scLotGo")?.addEventListener("click", () => {
         const id = +box.querySelector("#scLotId").value, l = got.lots.find(x => x.id === id), was = S.scene.lot;
         const kept = was?.id === id ? Object.fromEntries(["level", "walls", "top", "gone", "on"].filter(k => was[k]).map(k => [k, was[k]])) : {};   // (13d: the same lot again keeps its floor, walls and things taken off)
@@ -686,6 +692,7 @@
     const keep = S.scene.items.map((r, k) => !drop(r, k)), moved = [];
     let n = 0; keep.forEach(k => moved.push(k ? n++ : -1));
     S.scene.items = S.scene.items.filter((_, k) => keep[k]); S.items = S.items.filter((_, k) => keep[k]);
+    S.scene.sims.forEach(r => { if (/^i\d+$/.test(r.look || "")) { const to = moved[+r.look.slice(1)]; r.look = to >= 0 ? "i" + to : ""; } });   // (E9)
     S.scene.sims.forEach(r => { if (r.seat) r.seat = moved[r.seat.item] >= 0 ? {...r.seat, item: moved[r.seat.item]} : null; });
   }
   // the background: a gradient, a picture, or the photo booth backdrop's colour
@@ -1084,17 +1091,21 @@
     el.hidden = !q;
     if (q) Object.assign(el.style, {left: q.x + "px", top: q.y + "px"});
   }
-  async function lotTake(n) {
+  // (inside a change of "items" and "bg") the thing on the lot as a piece of the scene's, where it stood, or null
+  async function lotPiece(n) {
     const t = lotThing(n), l = S.scene.lot;
-    if (!t || !l) return;
+    if (!t || !l) return null;
     const c = Math.cos(l.turn || 0), s = Math.sin(l.turn || 0), dz = Math.round(t[6] * 1000);
+    const it = await newItem(t[2] || "thing", `lot_${l.id}_${n}_${dz < 0 ? "m" : "p"}${Math.min(999999, Math.abs(dz))}`);
+    if (!it) return null;
+    Object.assign(it.rec.place, {x: c * t[4] - s * t[5], y: s * t[4] + c * t[5], turn: t[7] + (l.turn || 0)});
+    S.scene.lot = {...l, gone: [...new Set([...(l.gone || []), n])]};
+    return it;
+  }
+  async function lotTake(n) {
+    if (!lotThing(n) || !S.scene.lot) return;
     let it = null;
-    if (!await change(["items", "bg"], async () => {
-      it = await newItem(t[2] || "thing", `lot_${l.id}_${n}_${dz < 0 ? "m" : "p"}${Math.min(999999, Math.abs(dz))}`);
-      if (!it) return;
-      Object.assign(it.rec.place, {x: c * t[4] - s * t[5], y: s * t[4] + c * t[5], turn: t[7] + (l.turn || 0)});
-      S.scene.lot = {...l, gone: [...new Set([...(l.gone || []), n])]};
-    })) return;
+    if (!await change(["items", "bg"], async () => { it = await lotPiece(n); })) return;
     S.lotSel = null;
     if (it) S.sel = ["i" + (S.scene.items.length - 1)];
     await refresh();

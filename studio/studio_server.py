@@ -212,14 +212,15 @@ HELD_KEYS = [k for k, *_ in HELD]
 
 
 def held_list(planner):
-    """[[key, label, hand], ...] of HELD the game has (an expansion pack's prop may be missing)."""
+    """[[key, label, hand, [[way, its label, the side it's for]]], ...] of HELD the game has (an expansion pack's prop
+    may be missing); the ways are HOLD_WAYS'."""
     try:
         if planner.status() != "ready":
             return []
         shapes = planner._objects()["shpe"]
     except Exception:  # noqa: BLE001 - an odd game file shouldn't break the Studio: nothing to hold for now
         return []
-    return [[k, label, hand] for k, label, base, hand, _ in HELD if any(n.startswith(base + "_") for n in shapes)]
+    return [[k, label, hand, [[w[0], w[1], w[4]] for w in HOLD_WAYS.get(k, [])]] for k, label, base, hand, _ in HELD if any(n.startswith(base + "_") for n in shapes)]
 
 
 def held_stage(planner, key):
@@ -313,7 +314,7 @@ def pet_expressions(planner):
 # ---- The rest of the server is in studio/server_parts, one file per area (split from this file in 8.30, a straight
 # move of code). Each is run here, in this order, into this module's own namespace, so every name is still
 # studio_server.<name>: the tracker, the tests and their patches see one module, as before.
-SERVER_PARTS = ("lot_reading", "lot_checks", "lot_objects", "moves", "scenes", "photo_likeness", "photo_wear", "into_the_game", "names", "make", "make_cards", "make_worn", "sharing", "object_catalogue", "lot_bin_furniture", "lot_model", "lot_made_coverings", "lot_made_things", "lot_maker", "thing_pics", "clothes_pics", "put_back", "maker_drafts", "shapes", "convert", "big_requests", "routes")
+SERVER_PARTS = ("lot_reading", "lot_checks", "lot_objects", "holding", "moves", "scenes", "photo_likeness", "photo_wear", "into_the_game", "names", "make", "make_cards", "make_worn", "sharing", "object_catalogue", "lot_bin_furniture", "lot_model", "lot_made_coverings", "lot_made_things", "lot_maker", "thing_pics", "clothes_pics", "put_back", "maker_drafts", "shapes", "convert", "big_requests", "routes")
 for _part_name in SERVER_PARTS:
     _part_path = os.path.join(HERE, "server_parts", _part_name + ".py")
     with open(_part_path, encoding="utf-8") as _part_file:

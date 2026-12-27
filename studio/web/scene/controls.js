@@ -70,7 +70,7 @@
     cv.onpointerup = cv.onpointercancel = e => {
       touches.delete(e.pointerId);
       if (touches.size < 2) was2 = null;
-      if (how === "move") { floorDrag = null; if (dragStep?.kind === "ptr") dragEnd(); }
+      if (how === "move") { floorDrag = null; if (dragStep?.kind === "ptr" && (e.type === "pointercancel" || !dropSit(e.altKey, e.offsetX, e.offsetY))) dragEnd(); }
       else if (how === "box") { boxShow(null); if (moved) boxSelect(boxFrom, [e.offsetX, e.offsetY]); boxFrom = null; }
       else if (how === "pan" && !moved && ctxAt) ctxOpen(ctxAt[0], ctxAt[1]);
       else if (how === "look" && !moved && e.pointerType === "touch" && S.tool === "move") { S.sel = tapRef ? [tapRef] : []; S.lotSel = null; sideAndTop(); redraw(); }
@@ -210,6 +210,8 @@
       const lay = t.closest("[data-sc-layout]"); if (lay) return arrange(lay.dataset.scLayout);
       const grp = t.closest("[data-sc-group]"), gp = grp && GROUP_POSES.find(g => g[0] === grp.dataset.scGroup);
       if (gp) return arrange(gp[2], gp[3]);
+      const cx = t.closest("[data-sc-ctx]"); if (cx) return ctxDo(cx.dataset.scCtx);   // (E3: the menu's own lists)
+      const sh = t.closest("[data-sc-sithere]"); if (sh) { const [i, w] = sh.dataset.scSithere.split("|"); return w[0] === "t" ? lotSit(+i, +w.slice(1)) : sitOn(+i, +w); }
       const ed = t.closest("[data-sc-edit]"); if (ed) return editDo(ed.dataset.scEdit);   // (8.37, item 45: the right-click menu)
       if (!t.closest("#scCtx")) ctxClose(); else if (t.closest("[data-sc-lock], [data-sc-hide]")) setTimeout(ctxClose);
       const sst = t.closest("[data-sc-setting]"); if (sst) return setSetting(sst.dataset.scSetting);   // (8.37, item 32)
@@ -229,6 +231,7 @@
         },
         scTheirKids: () => theirChild(), scMirrorL: () => mirrorPose("l"), scMirrorR: () => mirrorPose("r"), scJointReset: () => resetJoint(), scJointMirror: () => mirrorJoint(),
         scRings: () => { store.set("scRings", ringsOwn() ? "screen" : "own"); sideAndTop(); }, scAges: () => throughAges(selSims()[0]),
+        scLookEach: () => lookEachOther(), scPairHold: () => holdPair(), scPosePics: () => posePics(selSims()[0]), scSeatPlay: () => playMove(selSims(), "seat:" + simRec(selSims()[0])?.stance),
         scAllLook: async () => { const si = selSims(); await change(si.map(i => "s" + i), () => si.forEach(i => { simRec(i).look = "camera"; })); si.forEach(i => posed(act(i))); draw(); },
         scDress: async () => { const i = selSims()[0]; await change(["s" + i], async () => { const r = simRec(i); r.oseed = nextOutfit(r.oseed); if (r.wear) r.wear = r.wear.hair ? {hair: r.wear.hair, hname: r.wear.hname} : null; act(i).pending = null; await refresh(); }); sideAndTop(); },
         scOwnOutfit: async () => { const i = selSims()[0]; await change(["s" + i], async () => { const r = simRec(i); r.oseed = 0; if (r.wear) r.wear = r.wear.hair ? {hair: r.wear.hair, hname: r.wear.hname} : null; act(i).pending = null; await refresh(); }); sideAndTop(); },
@@ -353,6 +356,8 @@
         draw(); return sideAndTop();
       }
       if (t.id === "scSeat" && t.value.startsWith("+add|")) return addAndSit(si[0], ...t.value.split("|").slice(1));
+      if (t.id === "scSeat" && t.value.startsWith("+lot|")) return lotSit(si[0], +t.value.slice(5));
+      if (t.id === "scWith") return t.value === "+" ? addDialog("sim") : withSim(si[0], +t.value);
       if (t.id === "scSeat") {
         const i = si[0];
         await change(["s" + i], async () => {
@@ -369,17 +374,12 @@
         await change(["bg", ...S.scene.sims.map((_, i) => "s" + i)], () => { S.scene.free = t.checked; if (!t.checked) S.actors.forEach(limit); });
         S.actors.forEach(posed); draw(); return sideAndTop();
       }
+      if (t.id === "scHoldWay" && t.value) return giveThing(si[0], heldOf(simRec(si[0]))?.item || "", "", t.value);
       if (t.id === "scHold" || t.id === "scHoldHand") {
-        const i = si[0], a = act(i), r0 = simRec(i), h = heldOf(r0);
-        const item = t.id === "scHold" ? t.value : h?.item, hand = t.id === "scHoldHand" ? t.value : h?.hand || S.heldList?.find(x => x[0] === t.value)?.[2] || "r";
-        await change(["s" + i], () => {
-          const r = simRec(i); r.hold = item ? `${item}|${hand}` : "";
-          if (h && (!item || h.hand !== hand)) handShape(a, r.hands || "", [h.hand]);   // (the hand let go of: as the Hands choice has it)
-          if (item && (!h || h.hand !== hand)) handShape(a, "fist", [hand]);
-        });
-        posed(a); await refresh(); return sideAndTop();
+        const h = heldOf(simRec(si[0]));
+        return giveThing(si[0], t.id === "scHold" ? t.value : h?.item, t.id === "scHoldHand" ? t.value : "");
       }
-      if (t.id === "scLook") { const i = si[0]; await change(["s" + i], () => { simRec(i).look = t.value; }); posed(act(i)); return draw(); }
+      if (t.id === "scLook") return lookAtThing(si[0], t.value);
       if (t.id === "scKidAge") {   // (the same child at another age: their pose starts again)
         const i = si[0], r0 = simRec(i), want = kidGuid({...r0.kid, k: t.value});
         if (S.scene.sims.some((x, j) => j !== i && x.guid === want)) { t.value = r0.kid.k; return toast("They're in the scene at that age already."); }
@@ -412,11 +412,7 @@
         });
         return sideAndTop();
       }
-      if (t.id === "scOutfit") {
-        const i = si[0];
-        await change(["s" + i], async () => { const r = simRec(i); r.outfit = t.value === "everyday" ? "" : t.value; r.oseed = 0; if (r.wear) r.wear = r.wear.hair ? {hair: r.wear.hair, hname: r.wear.hname} : null; act(i).pending = null; await refresh(); });
-        return sideAndTop();
-      }
+      if (t.id === "scOutfit") return wearFor(si[0], t.value);
       if (t.id === "scPoseUse" && t.value) {
         // (8.37) the list keeps the pose used, so the next arrow press goes on to the next pose, not back to the first
         const p2 = (savedPoses || []).find(x => x.id === t.value), a = act(si[0]);
@@ -591,12 +587,12 @@
     const inScene = new Set(S.scene.sims.filter(r => hoodOf(r) === hood).map(r => r.guid));
     const gone = d.sims.filter(x => x.dead && sceneAble(x)).sort((x, y) => fullName(x).localeCompare(fullName(y)));
     const pets = (d.pets || []).filter(sceneAble).sort((x, y) => x.first.localeCompare(y.first));
-    const row = (attr, name, sub, off) => `<li><button type="button" class="sc-addrow" ${attr}${off ? " disabled" : ""} data-find="${esc((name + " " + sub).toLowerCase())}"><b>${esc(name)}</b><small>${esc(sub)}${off ? " · in the scene" : ""}</small></button></li>`;
+    const row = (attr, name, sub, off, pic = "") => `<li><button type="button" class="sc-addrow${pic ? " haspic" : ""}" ${attr}${off ? " disabled" : ""} data-find="${esc((name + " " + sub).toLowerCase())}">${pic}<b>${esc(name)}</b><small>${esc(sub)}${off ? " · in the scene" : ""}</small></button></li>`;
     // (plan 257) the furniture was below every Sim there is: what to list is chosen at the top, and stays so while Scene is open
     const KINDS = [["", "Everything"], ["sim", "Sims"], ["pet", "Pets"], ["thing", "Furniture"]];
     const kindOf = title => /^Furniture/.test(title) ? "thing" : title === "Pets" ? "pet" : "sim";
     const group = (title, rows) => rows ? `<div class="sc-addgrp" data-kind="${kindOf(title)}"><h4>${title}</h4><ul class="sc-addlist">${rows}</ul></div>` : "";
-    const sims = list => list.map(x => row(`data-sc-addsim="${x.guid}"`, fullName(x), x.age || "", inScene.has(x.guid))).join("");
+    const sims = list => list.map(x => row(`data-sc-addsim="${x.guid}"`, fullName(x), x.age || "", inScene.has(x.guid), facePic(d, hood, x))).join("");
     const cc = ccPieces();
     const body = hoodPick(hood)
       + `<div class="sc-tools"><button type="button" class="btn small" id="scAddFam">A household…</button><button type="button" class="btn small" id="scAddPhoto">New photo Sim…</button></div>`
@@ -609,7 +605,7 @@
       // (Phase 5, P20) each photo Sim can be shared from here too, without opening its photo window
       + group("Your photo Sims", (PH.sims || []).map(x => row(`data-sc-addphoto="${x.id}"`, x.name, "Photo Sim", S.scene.sims.some(r => r.guid === x.id))
           .replace("</li>", `<button type="button" class="btn small subtle sc-addshare" data-sc-sharephoto="${esc(x.id)}" title="One file to send to a friend with the tracker" aria-label="Share ${esc(x.name || "this photo Sim")}">Share…</button></li>`)).join(""))
-      + group("Pets", pets.map(x => row(`data-sc-addsim="${x.guid}"`, x.first, x.species || "Pet", inScene.has(x.guid))).join(""))
+      + group("Pets", pets.map(x => row(`data-sc-addsim="${x.guid}"`, x.first, x.species || "Pet", inScene.has(x.guid), facePic(d, hood, x))).join(""))
       + group("Furniture", furniture().map(([k, t]) => row(`data-sc-additem="${k}"`, t, "", false)).join("")
         + row(`data-sc-additem="+dining"`, "A dining set", "Table and four chairs", false)
         + SECTIONALS.map(([k, t]) => row(`data-sc-additem="+sectional-${k}"`, "A sectional sofa", t, false)).join(""))
@@ -657,12 +653,12 @@
   function keysCard() {
     // (8.37, item 46) every key and the mouse, in groups; Shift always means finer and Ctrl adds to the selection
     const rows = [
-      ["", "Everywhere"], ["Ctrl+Z", "Undo"], ["Ctrl+Y or Ctrl+Shift+Z", "Redo"], ["Ctrl+S", "Save scene"], ["V, P, L", "Select, Pose, Look"],
+      ["", "Everywhere"], ["Ctrl+Z", "Undo"], ["Ctrl+Y or Ctrl+Shift+Z", "Redo"], ["Ctrl+S", "Save scene"], ["V, P, L", "Select, Pose, Camera"],
       ["Esc", "Close a box or menu, then clear the selection. Twice more closes Scene"], ["?", "This list"],
       ["", "The mouse"], ["Click", "Select what's under the pointer"], ["Ctrl+click", "Add to or take from the selection"],
       ["Drag", "Move what's selected (Select), or look round from empty floor"], ["Ctrl+drag on empty floor", "Select everything inside a box"],
-      ["Right-drag or middle-drag", "Slide the view"], ["Right-click", "A menu of what you can do here"], ["Wheel", "Zoom"],
-      ["Alt while dragging", "Move freely, off the tiles of a lot or room"], ["Double-click", "Centre on a Sim or piece"],
+      ["Right-drag or middle-drag", "Slide the view"], ["Right-click", "A menu of what you can do here: sit, hold, look at, change outfit"], ["Wheel", "Zoom"],
+      ["Drag a Sim onto a seat", "They sit down (Alt as you let go: they stand there)"], ["Alt while dragging", "Move freely, off the tiles of a lot or room"], ["Double-click", "Centre on a Sim or piece"],
       ["", "What's selected (Select)"], ["Arrow keys", "Nudge it (Shift: finer)"], ["R", "Turn it 45° (Shift: 5°)"],
       ["Page Up and Page Down", "Raise and lower it (Shift: finer)"], ["Ctrl+D", "Copy the furniture selected"], ["Ctrl+A", "Select everything"],
       ["Delete", "Remove what's selected from the scene"],

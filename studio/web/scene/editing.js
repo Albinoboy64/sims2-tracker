@@ -201,17 +201,18 @@
     sideAndTop(); redraw();
   }
   // (the right-click menu) the same actions as the keys, for what's under the pointer or the empty floor
-  let ctxSpot = null;
+  let ctxSpot = null, ctxFrom = [0, 0, []];
   function ctxClose() { const m = $("#scCtx"); if (m) { m.hidden = true; m.innerHTML = ""; } }
   function ctxOpen(px, py) {
     const m = $("#scCtx"); if (!m || S.playing) return;
-    const ref = hitAt(px, py);
+    const ref = hitAt(px, py), before = [...S.sel];
+    ctxFrom = [px, py, before];
     if (ref && !S.sel.includes(ref)) { S.sel = [ref]; S.lotSel = null; sideAndTop(); }
     const it = (act2, label, keyName, off = false) => `<button type="button" class="sc-mi" role="menuitem" data-sc-edit="${act2}"${off ? " disabled" : ""}>${label}${keyName ? `<kbd>${keyName}</kbd>` : ""}</button>`;
     let html;
     if (ref) {
       const r = ref[0] === "s" ? simRec(+ref.slice(1)) : S.scene.items[+ref.slice(1)], pieces = selItems().length;
-      html = it("turn", "Turn", "R") + it("raise", "Raise", "Page Up") + it("lower", "Lower", "Page Down", !selRecs().some(([x]) => x.place.z))
+      html = (ref[0] === "s" ? ctxSimRows(+ref.slice(1)) : ctxThingRows(ref, before)) + it("turn", "Turn", "R") + it("raise", "Raise", "Page Up") + it("lower", "Lower", "Page Down", !selRecs().some(([x]) => x.place.z))
         + (pieces ? it("dup", "Copy", "Ctrl+D") : "") + it("centre", "Centre the view on it", "")
         + `<button type="button" class="sc-mi" role="menuitem" data-sc-lock="${ref}">${r?.locked ? "Unlock" : "Lock"}</button>`
         + `<button type="button" class="sc-mi" role="menuitem" data-sc-hide="${ref}">Hide</button>`
@@ -219,8 +220,14 @@
     } else {
       // (on a lot, the scene can be moved to the spot clicked, another floor too: a double-click did this before)
       ctxSpot = lotInfo() ? lotFloorAt(px, py) : null;
-      html = it("all", "Select all", "Ctrl+A") + it("add", "Add…", "") + it("fit", "Fit everyone in", "F") + (ctxSpot ? it("spot", "Move the scene here", "") : "");
+      const n = lotThingAt(px, py);   // (E6: a sofa or bed on the lot itself, or anything there to look at)
+      html = (n != null ? ctxThingRows("t" + n, before) : "") + it("all", "Select all", "Ctrl+A") + it("add", "Add…", "") + it("fit", "Fit everyone in", "F") + (ctxSpot ? it("spot", "Move the scene here", "") : "");
     }
+    ctxShow(html);
+  }
+  function ctxBack() { const [px, py, before] = ctxFrom, now = S.sel; S.sel = before; ctxOpen(px, py); if (!S.sel.length) S.sel = now; }
+  function ctxShow(html) {
+    const m = $("#scCtx"), [px, py] = ctxFrom; if (!m) return;
     m.innerHTML = html; m.hidden = false;
     const st = $("#scStage")?.getBoundingClientRect(), cv = $("#scCv")?.getBoundingClientRect();
     const ox = (cv?.left || 0) - (st?.left || 0), oy = (cv?.top || 0) - (st?.top || 0);

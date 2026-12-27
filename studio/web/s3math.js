@@ -29,6 +29,7 @@
   // a Sim's skeleton as the server sends it (face3d studio_json): names, parents, bone numbers, and its pose
   const skeleton = rows => ({names: rows.map(r => r[0]), parent: rows.map(r => r[1]), num: rows.map(r => r[2]),
                              q: rows.map(r => r.slice(3, 7)), t: rows.map(r => r.slice(7, 10)), at: Object.fromEntries(rows.map((r, i) => [r[0], i]))});
+  const dot4 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];   // (1 or -1: the same turn)
   const copySk = a => a && {...a, q: a.q.map(x => x.slice()), t: a.t.map(x => x.slice())};
   const world = a => {   // every bone's turn and place in the Sim's own space
     const W = [];
@@ -1103,7 +1104,7 @@
     t(bestFit([[0, 0, 0], [1, 0, 0], [2, 0, 0]], [[0, 0, 0], [0, 1, 0], [0, 2, 0]]) === null, "points in a line give no fit");
     return bad;
   }
-  window.S3 = {qmul, conj, qrot, add, sub, scale, dot, len, unit, cross, axisQ, deg, fromAxes, skeleton, copySk, world, bonesOf,
+  window.S3 = {dot4, qmul, conj, qrot, add, sub, scale, dot, len, unit, cross, axisQ, deg, fromAxes, skeleton, copySk, world, bonesOf,
                FADE_MS, fadeMs, treeOf, treeOfSk, fadePose,
                turnWorld, keepTurn, reach, kneeWay, wrap, slerp, LIMITS, limitOf, clampBone, clampPose, toAngles, fromAngles, boneFrame, swingTwist, fromSwingTwist, poseScore, bodyHits, bestFit, SCORE_JOINTS, softClampPose, pushOut, bodyRoot, fixDepth, leanFix, steadyBack, steadyTurns, steadyNumbers, keyPoses, easeBetween, gameEase, overshootMoves, exaggerate, fingerAngles, fingerPose, palmTurn, easeWrist, seatFix, seatedFrames, FINGER_BONES, mirror, MIRRORED, MPP, bodyFrame, headRest, fromPoints, check};
 })();

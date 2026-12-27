@@ -805,10 +805,11 @@
   // (0.46) what a Sim holds, and in which hand
   function holdHtml(a, r, dis) {
     if (!S.heldList?.length) { heldList().then(l => { if (l.length && S.open) sideAndTop(); }); return ""; }
-    const h = heldOf(r);
+    const h = heldOf(r), ways = h ? waysToHold(h.item) : [], way = ways.find(w => w[0] === h.way);
     return `<div class="sc-two">` + field("Holding", `<select id="scHold"${dis ? " disabled" : ""}><option value="">Nothing</option>`
         + S.heldList.map(([k, t]) => `<option value="${esc(k)}"${h?.item === k ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`)
-      + (h ? field("In their", `<select id="scHoldHand"${dis ? " disabled" : ""}><option value="r"${h.hand === "r" ? " selected" : ""}>Right hand</option><option value="l"${h.hand === "l" ? " selected" : ""}>Left hand</option></select>`) : "")
+      + (ways.length > 1 || (h && ways.length && !way) ? field("How", `<select id="scHoldWay"${dis ? " disabled" : ""}>${way ? "" : `<option value="" selected>As before</option>`}${ways.map(([k, t]) => `<option value="${esc(k)}"${k === h.way ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`) : "")
+      + (h && way?.[2] !== "b" ? field("In their", `<select id="scHoldHand"${dis ? " disabled" : ""}><option value="r"${h.hand === "r" ? " selected" : ""}>Right hand</option><option value="l"${h.hand === "l" ? " selected" : ""}>Left hand</option></select>`) : "")
       + `</div>`;
   }
   const turnSlider = (id, turn, label, dis) => field("Turn", `<input type="range" id="${id}" min="-180" max="180" step="5" value="${Math.round(((turn || 0) / deg + 540) % 360 - 180)}" aria-label="${esc(label)}"${dis ? " disabled" : ""}>`);
@@ -1032,7 +1033,8 @@
   const copyHtml = si => fold("copypose", "Copy a pose between them", `<div class="sc-tools sc-copy"><button type="button" class="btn small" id="scCopyPose" title="The same pose for ${esc(si.slice(1).map(who).join(", "))}"${S.playing ? " disabled" : ""}>Copy ${esc(who(si[0]))}'s pose to the others</button></div>`
     + `<p class="hint">The first one selected is copied; select them in another order to change who.</p>`, false);
   const lookSel = (r, dis) => `<select id="scLook"${dis ? " disabled" : ""}><option value="">Ahead, as posed</option><option value="camera"${r.look === "camera" ? " selected" : ""}>The camera</option>`
-    + S.scene.sims.map((x, j) => [x, j]).filter(([x]) => x.guid !== r.guid).map(([x, j]) => `<option value="${esc(x.guid)}"${r.look === x.guid ? " selected" : ""}>${esc(x.kid ? x.name || who(j) : who(j))}</option>`).join("") + `</select>`;
+    + S.scene.sims.map((x, j) => [x, j]).filter(([x]) => x.guid !== r.guid).map(([x, j]) => `<option value="${esc(x.guid)}"${r.look === x.guid ? " selected" : ""}>${esc(x.kid ? x.name || who(j) : who(j))}</option>`).join("")
+    + (list => list.length ? `<optgroup label="Things">${list.map(([k, t]) => `<option value="${esc(k)}"${r.look === k ? " selected" : ""}>${esc(t)}</option>`).join("")}</optgroup>` : "")(lookThings(r)) + `</select>`;
   const andList = list => list.length < 3 ? list.join(" and ") : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`;
   // (Part 7) the pieces On furniture can add and put a Sim on at once: a baby's crib; a sofa, bed or chair for the rest
   const ADD_SEATS = [["crib", "A crib", "crib"], ["sofa", "A sofa", "sit"], ["doublebed", "A double bed", "bed"], ["armchair", "An armchair", "sit"]];
@@ -1143,7 +1145,9 @@
   }
   function right() {
     const el = $("#scRight"); if (!el) return;
-    const si = selSims(), ii = selItems(), playing = !!S.playing, err = S.err || S.actors.map(a => a.err).find(Boolean) || S.items.map(it => it.err).find(Boolean);
+    const si = selSims(), ii = selItems(), playing = !!S.playing;
+    if (dlgSide && !(si.length === 1 && !ii.length && simRec(si[0])?.guid === dlgSide.who)) closeDialog();   // (E12)
+    const err = S.err || S.actors.map(a => a.err).find(Boolean) || S.items.map(it => it.err).find(Boolean);
     let head = "";
     const tabs = [["scene", "Scene", sceneTabHtml()]];
     if (si.length === 1 && !ii.length) {
@@ -1161,10 +1165,11 @@
       // (Part 7, round 2) a baby's crib in each of the game's styles, as the crib's Style list has them (three with
       // every pack); the sofa, bed and armchair have 22 to 48 styles each, so they're added plain, to change in Style
       const cribs = adds.length && ageCode(a) === 5 ? styleList("crib") : null;
+      const onLot = lotSeats(i).slice(0, 8);   // (E6: the lot's own, nearest first)
       const addGroups = cribs?.length > 1 ? [["Add a crib and lay them in it", cribs.map(([m, t], n) => [`${adds[0][0]}|${n ? m : ""}`, t])]]
         : adds.length ? [["Add one and put them on it", adds]] : [];
       // (Part 7) the game's camera poses and the rest of the old Poses list, as body poses (each a held moment)
-      const mv = isPet(a) || isKid(a) ? null : movesOf(a), camPoses = (Array.isArray(mv) ? mv : []).filter(x => x[1] === "poses");
+      const mv = isPet(a) || isKid(a) ? null : movesOf(a), camPoses = (Array.isArray(mv) ? mv : []).filter(x => x[1] === "poses" && !(a.stage.stances || []).includes(SAME_POSE[x[0]]));
       const camGroups = [...new Set(camPoses.map(x => x[2]))], camNow = camPoseNow(a);
       // (0.23) the Pose tab: body pose and hands, the chosen joint, Turn; the rest folded underneath
       const tPose = a.stage ? (r.locked ? `<p class="hint">Locked: unlock them under In the scene to move or pose them.</p>` : "")
@@ -1173,14 +1178,19 @@
             + (camNow ? "" : /^c-/.test(r.stance) ? `<option value="" selected>Couple pose</option>` : r.seat ? `<option value="" selected>On furniture</option>` : "")
             + a.stage.stances.map(k => `<option value="${esc(k)}"${!camNow && !/^c-/.test(r.stance) && !r.seat && k === (r.stance || "stand") ? " selected" : ""}>${esc((ageCode(a) === 5 && BABY_POSES[k]) || F3D_STANCES[k] || k)}</option>`).join("")
             + standUses.map(([k, t]) => `<option value="${esc(k)}"${!camNow && !r.seat && k === r.stance ? " selected" : ""}>${esc(t)}</option>`).join("")
-            + camGroups.map(g => `<optgroup label="${esc(g)}">${camPoses.filter(x => x[2] === g).map(x => `<option value="move:${esc(x[0])}"${x[0] === camNow ? " selected" : ""}>${esc(x[3])}</option>`).join("")}</optgroup>`).join("") + `</select>`) : "")
+            + camGroups.map(g => `<optgroup label="${esc(g)}">${camPoses.filter(x => x[2] === g).map(x => `<option value="move:${esc(x[0])}"${x[0] === camNow ? " selected" : ""}>${esc(x[3])}</option>`).join("")}</optgroup>`).join("") + `</select>`)
+            + (isPet(a) || isKid(a) || ageCode(a) === 5 ? "" : `<div class="sc-tools"><button type="button" class="btn small" id="scPosePics" data-sc-do="scPosePics"${dis ? " disabled" : ""}>Choose by picture…</button></div>`) : "")
           + (isPet(a) ? "" : field("Hands", `<select id="scHands"${dis ? " disabled" : ""}>${F3D_HANDS.map(([k, t]) => `<option value="${k}"${k === (r.hands || "") ? " selected" : ""}>${t}</option>`).join("")}</select>`)) + `</div>`
           + (isPet(a) ? "" : holdHtml(a, r, dis))
-          + (seats.length || addGroups.length ? field("On furniture", `<select id="scSeat"${dis ? " disabled" : ""}><option value="">Not on furniture</option>`
+          + (seats.length || addGroups.length || onLot.length ? field("On furniture", `<select id="scSeat"${dis ? " disabled" : ""}><option value="">Not on furniture</option>`
             + [...new Set(seats.map(x => x[2]))].map(k => `<optgroup label="${esc(S.items[k].label)}${S.items.filter(x => x.label === S.items[k].label).length > 1 ? " " + (S.items.filter((x, n) => n <= k && x.label === S.items[k].label).length) : ""}">`
               + seats.filter(x => x[2] === k).map(([v, t]) => `<option value="${v}"${r.seat && v === `${r.seat.item}|${r.stance}|${r.seat.slot}` ? " selected" : ""}>${esc(t)}</option>`).join("") + `</optgroup>`).join("")
+            + (onLot.length ? `<optgroup label="On the lot">${onLot.map(([n, t, , far]) => `<option value="+lot|${n}">${esc(t)} (${far < 1 ? "beside them" : Math.round(far) + " m away"})</option>`).join("")}</optgroup>` : "")
             + addGroups.map(([g, list]) => `<optgroup label="${esc(g)}">${list.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("")}</optgroup>`).join("") + `</select>`)
             + (!seats.length && ageCode(a) === 5 ? `<p class="hint">No crib in the scene yet: choose ${cribs?.length > 1 ? "a crib style" : "A crib"} to add one and lay them in it.</p>` : "") : "")
+          + seatPlayHtml(a)
+          + field("With another Sim", `<select id="scWith"${playing ? " disabled" : ""}><option value="" selected>Hug, kiss, carry…</option>`
+            + S.scene.sims.map((_, j) => j === i ? "" : `<option value="${j}">With ${esc(who(j))}</option>`).join("") + `<option value="+">Add someone…</option></select>`)
           + (S.tool === "look" ? `<p class="hint">Choose Select or Pose to drag the round handles.</p>` : "")
           + jointHtml(a, dis)
           + turnSlider("scTurn", r.place.turn, `Turn ${r.name}`, dis)
@@ -1229,7 +1239,7 @@
           + `<div class="sc-tools"><button type="button" class="btn small" id="scAges" title="${esc(a.sim?.first || "")} at every life stage, side by side"${dis ? " disabled" : ""}>Through the ages</button></div>`
           + hintMore("A new life stage or outfit starts the body pose again.", "At another age they wear their own clothes for it if the game kept some, else the game's.") : "");
       head = esc(r.name || "A Sim") + (r.locked ? ` <small>locked</small>` : "");
-      tabs.push(["pose", "Pose", tPose], ["face", isPet(a) ? "Head" : "Face", tFace], ["looks", "Looks", tLooks], ["moves", "Moves", tMoves]);
+      tabs.push(["pose", "Pose", tPose], ["face", isPet(a) ? "Head" : "Face", tFace], ["looks", "Clothes", tLooks], ["moves", "Moves", tMoves]);
     } else if (si.length > 1 && !ii.length) {
       const A = act(si[0]), B = act(si[1]);
       let tTog = "";
@@ -1245,12 +1255,14 @@
             + pairs.map(([k, t]) => `<option value="${k}"${k === S.scene.pair ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`)
             + `<div class="sc-tools"><button type="button" class="btn small primary" id="scPlay"${S.scene.pair && !busyAny ? "" : " disabled"}>${playing ? "Play again" : "Play"}</button>`
             + `<button type="button" class="btn small" id="scStop"${playing ? "" : " disabled"}>Stop</button>`
+            + `<button type="button" class="btn small" id="scPairHold" title="Keep them as they are now, to change by hand"${S.playing?.key ? "" : " disabled"}>Hold this moment</button>`
             + (pairs[0][4]?.pet || (pairs[0][4]?.kid && ageCode(A) !== ageCode(B) && !(grown(ageCode(A)) && grown(ageCode(B)))) ? "" : `<button type="button" class="btn small" id="scSwap" title="${esc(who(j))} leads instead"${busyAny ? " disabled" : ""}>Swap roles</button>`) + `</div>`
             + (pairs[0][4]?.swap ? `<p class="hint">${esc(who(j))} leads, ${esc(who(i))} answers.</p>` : `<p class="hint">${esc(who(i))} leads, ${esc(who(j))} answers.</p>`)
           : `<p class="hint">${isPet(A) && isPet(B) ? "Interactions between two pets aren't in Studio yet." : S.kidPairsErr && S.kidPairs === false ? esc(S.kidPairsErr) : "No interactions for these two yet."}</p>`)
           // (0.22) their possible child, whichever neighbourhoods they're from (the same roll Babies makes)
           + (kidsAble(A) && kidsAble(B) ? `<div class="sc-tools"><button type="button" class="btn small" id="scTheirKids" title="One of their possible children, added beside them"${playing ? " disabled" : ""}>Add their possible child</button></div>`
             + (hoodOf(A.rec) !== hoodOf(B.rec) ? `<p class="hint">From two neighbourhoods: ${esc(hoodLabel(hoodOf(A.rec)))} and ${esc(hoodLabel(hoodOf(B.rec)))}.</p>` : "") : "")
+          + `<div class="sc-tools"><button type="button" class="btn small" id="scLookEach"${playing ? " disabled" : ""}>Look at each other</button></div>`
           + groupHtml(si, false) + copyHtml(si);
         head = `${esc(who(i))} and ${esc(who(j))}`;
       } else {
@@ -1277,7 +1289,8 @@
         // (0.35) who's on it: each a button that selects them
         + (() => { const on = S.scene.sims.map((x, i) => [x, i]).filter(([x]) => x.seat?.item === k);
             return on.length ? `<div class="sc-field"><span>Who's on it</span><div class="sc-tools">${on.map(([x, i]) => `<button type="button" class="btn small" id="scOnPick-s${i}" data-sc-pick="s${i}" title="Select ${esc(who(i))}">${esc(x.name || who(i))}</button>`).join("")}</div></div>`
-              : `<p class="hint">No one's on it: choose it under On furniture in a Sim's Pose tab.</p>`; })()
+              : ""; })()
+        + sitHereHtml(k)
         + (r.locked ? `<p class="hint">Locked: unlock it under In the scene to move it.</p>` : `<p class="hint">With Select, drag it round the floor; anyone on it goes with it.</p>`)]);
     } else if (si.length || ii.length) {
       head = `${si.length + ii.length} selected`;
@@ -1288,7 +1301,8 @@
       tabs.push(["lotthing", "On the lot", `<div class="sc-tools">`
           + `<button type="button" class="btn small primary" id="scLotTake" title="Move, turn or remove it like the scene's furniture"${playing ? " disabled" : ""}>Make it a scene piece</button>`
           + `<button type="button" class="btn small" id="scLotDrop" title="Take it off the lot in this scene"${playing ? " disabled" : ""}>Take it away</button></div>`
-          + `<p class="hint">${use ? "As a scene piece, Sims can sit or lie on it from their Pose tab." : "As a scene piece, it can be moved and turned."} The lot file isn't changed.</p>`]);
+          + (use ? sitHereHtml("t" + t[0]) : "")
+          + `<p class="hint">${use ? "Sitting on it makes it a scene piece, to move or turn." : "As a scene piece, it can be moved and turned."} The lot file isn't changed.</p>`]);
     } else head = esc(sceneTitle()) + (S.dirty && S.id ? ` <small>changed</small>` : "");
     chooseTab(tabs);
     let html = tabsHtml(tabs, `<h3 class="sc-sel" id="scSelName">${head}</h3>`);

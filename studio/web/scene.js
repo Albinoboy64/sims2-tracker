@@ -111,7 +111,7 @@
   const SNOW_GROUND = {day: ["#e9eef4", "#c9d1db"], night: ["#59627a", "#3a4156"]};
   const TOOLS = [["move", "Select", "Click to select; drag to move it round the floor (V)"],
                  ["pose", "Pose", "Drag the round handles to pose the selected Sim (P)"],
-                 ["look", "Look", "Drag to look round the scene (L)"]];
+                 ["look", "Camera", "Drag to look round the scene (L)"]];
   const VIEWS = [["front", "Front", "Look at the selected Sim from the front"], ["side", "Side", "Look at the selected Sim from the side"],
                  ["top", "Top", "Look down from above"], ["close", "Close-up", "Close up on the selected Sim's face"],
                  ["cas", "Create-a-Sim", "The face as Create-a-Sim's camera shows it"],
@@ -133,6 +133,8 @@
 // include scene/smooth.js
 // include scene/copy_preview.js
 // include scene/copy_box.js
+// include scene/doing.js
+// include scene/pictures.js
 // include scene/editing.js
 // include scene/controls.js
 // include scene/open_close.js

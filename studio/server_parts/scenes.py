@@ -135,13 +135,13 @@ def check_scene(s):
                          "hands": _text(x.get("hands"), 20, WORD), "seat": seat, "place": _place(x.get("place")),
                          "pose": _pose(x.get("pose")), "hidden": _flag(x.get("hidden")), "locked": _flag(x.get("locked")),
                          "outfit": _text(x.get("outfit"), 20, WORD), "oseed": _seed(x.get("oseed")), "face": _face(x.get("face")),
-                         "look": _text(x.get("look"), 16, r"camera|[0-9a-fA-F]{1,16}"),
+                         "look": _text(x.get("look"), 16, r"camera|held|[it]\d{1,6}|[0-9a-fA-F]{1,16}"),
                          "age": _text(x.get("age"), 10, "|".join(AGES)),
                          "ghost": _text(x.get("ghost"), 20, "|".join(GHOSTS)), "kid": _kid(x.get("kid")),
                          "keys": _keys(x.get("keys")), "sound": _sim_sound(x.get("sound")),
                          "motion": _motion(x.get("motion")), "more": _more(x.get("more"), x.get("motion")), "photo": _text(x.get("photo"), 16, r"[0-9a-f]{16}"), "wear": _wear(x.get("wear")),
                          "hood": _text(x.get("hood"), 200, r"[^\x00-\x1f]*"),   # (0.22: a Sim from another neighbourhood than the scene's)
-                         "hold": _text(x.get("hold"), 30, r"(?:%s)\|[lr]" % "|".join(HELD_KEYS))})   # (0.46: what they hold, and in which hand)
+                         "hold": _text(x.get("hold"), 30, "(?:%s)" % HOLD_WORDS)})   # (0.46: what they hold, and in which hand)
     if sum(len(x["keys"]) for x in out_sims) > MAX_SCENE_KEYS:
         raise Bad("the scene has too many poses on its timeline")
     if sum(len(m["q"]) + len((m.get("face") or {}).get("v", [])) for x in out_sims for m in ([x["motion"]] if x["motion"] else []) + (x["more"] or [])) > MAX_SCENE_MOTION:

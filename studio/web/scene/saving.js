@@ -95,15 +95,19 @@
   }
   // (Part 7, problem 11) a dialog gives the focus back to the button that opened it (or the picture, if that's gone)
   let dlgFrom = null;
-  const dialog = (title, body, wire) => {
+  // o.side (E12): at the side, over the panel, so the Sim it's for stays in sight and the view can still be turned; it
+  // closes when they're no longer the one selected (o.who: them). o.end: called as it closes
+  let dlgSide = null;
+  const dialog = (title, body, wire, o = {}) => {
+    dlgSide?.end?.(); dlgSide = null;
     PH.dlgView?.close?.(); PH.dlgView = null;
     const box = $("#scDialog");
     if (!box) return;   // (8.37: Scene closed before a late answer, such as an Undo's, came back)
     const from = document.activeElement;
     if (box.hidden || !box.contains(from)) dlgFrom = from && from !== document.body && !box.contains(from) ? {el: from, id: from.id, menu: from.closest?.(".sc-menu-pop") ? S.menu : ""} : null;
-    box.innerHTML = `<div class="sc-dlg" role="dialog" aria-modal="true" aria-labelledby="scDlgT"><div class="sc-dlg-head"><h3 id="scDlgT">${title}</h3>`
+    box.innerHTML = `<div class="sc-dlg" role="dialog"${o.side ? "" : ` aria-modal="true"`} aria-labelledby="scDlgT"><div class="sc-dlg-head"><h3 id="scDlgT">${title}</h3>`
       + `<button type="button" class="x" data-sc-dlg-close aria-label="Close">×</button></div>${body}</div>`;
-    box.hidden = false;
+    box.hidden = false; box.classList.toggle("side", !!o.side); dlgSide = o.side ? o : null;
     box.querySelector("[data-sc-dlg-close]").onclick = closeAsked;
     wire?.(box.querySelector(".sc-dlg"));   // (0.19: the dialog's own box, so what it listens for goes with it when it closes)
     (box.querySelector("input, select, .btn.primary") || box.querySelector("button"))?.focus();
@@ -137,6 +141,7 @@
   };
   const closeDialog = () => {
     soundStop(); mvStop();
+    dlgSide?.end?.(); dlgSide = null;
     PH.onlineEnd?.(); PH.onlineEnd = PH.onlineUnkept = null;   // (Phase 4b, 2c: a try ends with the photo window)
     PH.dlgView?.close?.(); PH.dlgView = null;   // (13 Dec 2026: the photo window's 3D view)
     const box = $("#scDialog"); if (box) { box.hidden = true; box.innerHTML = ""; }

@@ -100,6 +100,7 @@
       const ct = Math.cos(k.tilt), st = Math.sin(k.tilt), D = k.dist;
       return [k.cx + k.px + D * ct * Math.sin(k.yaw), k.py + D * ct * Math.cos(k.yaw), k.cz - D * st];
     }
+    if (isPoint(r.look)) return lookPoint(a);   // (E9: a piece, a thing on the lot, what they're holding)
     const j = S.scene.sims.findIndex(x => x.guid === r.look), b = j >= 0 && act(j);
     const bs = b && (b.shown?.sk || b.sk), hi = bs?.at.head, h = b && bs && hi !== undefined && b.slot !== undefined ? S.view.placed(M.world(bs)[hi].t, b.slot) : null;   // (where their head is shown now: playing, it moves)
     return h ? [h[0], h[1], h[2] + 0.07] : null;
