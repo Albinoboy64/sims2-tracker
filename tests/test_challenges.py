@@ -5,6 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import helpers  # noqa: E402,F401 (the PC's real game can't be changed from here on)
 
 import challenges as ch  # noqa: E402
 

@@ -2,6 +2,7 @@
 test_furniture's stand-in piece as the painting."""
 import unittest
 from unittest import mock
+import helpers  # noqa: E402,F401 (the PC's real game can't be changed from here on)
 
 import test_furniture as tf
 

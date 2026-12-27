@@ -3,6 +3,7 @@ bookcase, each a copy of the made-up game's table in test_measured, on one tile 
 import struct
 import unittest
 from unittest import mock
+import helpers  # noqa: E402,F401 (the PC's real game can't be changed from here on)
 
 import test_measured as tm
 

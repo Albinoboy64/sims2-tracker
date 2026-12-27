@@ -7,6 +7,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import helpers  # noqa: E402,F401 (the PC's real game can't be changed from here on)
 
 try:
     from studio import building, osm_outline

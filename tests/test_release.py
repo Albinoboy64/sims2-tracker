@@ -332,6 +332,67 @@ class RealFolderGuardTests(TempCase):
         self.assertEqual(self.run_group(f"        os.listdir({near!r})", real)[0], 0)
         self.assertEqual(self.run_group(f"        os.listdir({real!r})", "")[0], 0)   # (run by hand: nothing watched)
 
+    def test_nothing_can_change_a_real_game_folder(self):
+        """(audit item 1117) Refused before it happens, whichever way and whichever thread, also for a test that reads the
+        real game on purpose and also when the code carries on past the error; the group fails and says what it was."""
+        real = os.path.join(self.tmp, "Steam", "The Sims 2 Legacy Collection")
+        pkg = os.path.join(real, "TSData", "Objects07.package")
+        os.makedirs(os.path.dirname(pkg))
+        with open(pkg, "wb") as f:
+            f.write(b"DBPF")
+        shown = lambda: sorted((d, sorted(n), sorted(f), [os.stat(os.path.join(d, x)).st_mtime_ns for x in f]) for d, n, f in os.walk(real))  # noqa: E731
+        before = shown()
+        body = f"""        import shutil, sqlite3, subprocess, sys, threading
+        sys.path.insert(0, {build_portable.ROOT!r})
+        import hoodversions
+        real, pkg, out = {real!r}, {pkg!r}, {os.path.join(self.tmp, 'out')!r}
+        new = os.path.join(real, "new")
+        ways = [lambda: open(pkg, "wb"), lambda: open(pkg.upper(), "r+b"), lambda: open("\\\\\\\\?\\\\" + new, "x"), lambda: os.replace(pkg, out),
+                lambda: os.rename(pkg, pkg + ".old"), lambda: os.replace(__file__, pkg), lambda: shutil.copy2(__file__, pkg),
+                lambda: shutil.copyfile(__file__, new), lambda: os.remove(pkg), lambda: shutil.rmtree(real), lambda: os.mkdir(new),
+                lambda: os.rmdir(real), lambda: os.chmod(pkg, 0o444), lambda: os.utime(pkg), lambda: os.truncate(pkg, 0),
+                lambda: os.link(pkg, out), lambda: sqlite3.connect(new + ".db"), lambda: hoodversions.recycle(real, warn=False),
+                lambda: subprocess.run([pkg]), lambda: subprocess.run(["cmd", "/c", "echo", pkg]), lambda: os.startfile(pkg),
+                lambda: os.startfile("steam://rungameid/0")]
+        for k, way in enumerate(ways):
+            with self.assertRaises(PermissionError, msg=k):
+                way()
+        os.makedirs(real, exist_ok=True)   # (there already: nothing would change)
+        def left_over():
+            try:
+                os.replace(pkg, out)
+            except OSError:
+                pass
+        t = threading.Thread(target=left_over, name="left-over")
+        t.start()
+        t.join()
+        print("tried", len(ways) + 1)
+    REAL_GAME = "on purpose"
+"""
+        code, out = self.run_group(body, real)
+        self.assertEqual(shown(), before, "the made-up real game is as it was")
+        self.assertIn("\nOK", out, out)
+        self.assertEqual(code, 1, out)
+        kept = [ln for ln in out.splitlines() if ln.startswith("Tried to change the PC's real game, refused: ")]
+        self.assertEqual(len(kept), 2 * int(re.search(r"tried (\d+)", out).group(1)), out)   # (as it happens, and again at the end)
+        self.assertIn(f"os.rename {pkg} (thread left-over)", out)
+        near = real + " copy"   # (a folder whose name only starts the same)
+        os.makedirs(near)
+        code, out = self.run_group(f"        open({os.path.join(near, 'a')!r}, 'w').close()", real)
+        self.assertEqual(code, 0, out)
+
+    def test_every_test_file_has_the_guard(self):
+        """helpers switches it on, so a test file run by hand has it too, not only one in a build."""
+        here = os.path.dirname(os.path.abspath(__file__))
+        for n in sorted(os.listdir(here)):
+            if n.startswith("test_") and n.endswith(".py"):
+                with open(os.path.join(here, n), encoding="utf-8") as f:
+                    self.assertRegex(f.read(), r"(?m)^(import|from) helpers\b", n)
+        import realgame
+        self.assertTrue(realgame._on[0])
+        named = realgame.folder_keys(os.environ.get("S2T_REAL_FOLDERS", "").split(os.pathsep))   # (a build's; by hand it looks them up itself)
+        self.assertEqual(set(named) - set(realgame._folders), set())
+
     def test_groups_are_dealt_from_the_last_builds_times(self):
         took = {"test_a": 1.0, "test_slow": 2.0}
         g = build_portable.deal_tests(["test_a", "test_b", "test_slow"], took, {"test_slow": 300.0, "test_page": 40.0})
@@ -347,14 +408,15 @@ class RealFolderGuardTests(TempCase):
 
     def test_the_build_names_this_pcs_folders(self):
         import discovery
+        import realgame
         import stability
         with unittest.mock.patch.object(discovery, "quick_scan", lambda: ["C:\\Docs\\EA Games\\The Sims 2"]), \
                 unittest.mock.patch.object(discovery, "game_installs", lambda: ["C:\\Games\\The Sims 2"]), \
                 unittest.mock.patch.object(tempfile, "gettempdir", lambda: self.tmp):
-            self.assertEqual(build_portable.real_game_folders(), ["C:\\Docs\\EA Games\\The Sims 2", "C:\\Games\\The Sims 2"])
+            self.assertEqual(realgame.real_game_folders(), ["C:\\Docs\\EA Games\\The Sims 2", "C:\\Games\\The Sims 2"])
             dumps = os.path.join(self.tmp, *stability.DUMP_FOLDER)   # (the game's crash dumps, once it has some)
             os.makedirs(dumps)
-            self.assertEqual(build_portable.real_game_folders()[-1], dumps)
+            self.assertEqual(realgame.real_game_folders()[-1], dumps)
 
 
 class BuildGuards(TempCase):

@@ -14,6 +14,7 @@ import zipfile
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import helpers  # noqa: E402,F401 (the PC's real game can't be changed from here on)
 from test_studio import a_scene, paint_png  # noqa: E402
 import madefiles  # noqa: E402
 

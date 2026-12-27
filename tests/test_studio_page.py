@@ -2,6 +2,8 @@
 test, in an invisible Edge window with the same made-up neighbourhood as test_page and Studio switched on. Skipped
 where the studio folder isn't present (Sims 2 Tracker Classic) or Edge isn't installed."""
 import os
+import threading
+import time
 import unittest
 from unittest import mock
 
@@ -23,6 +25,7 @@ class StudioPage(test_page.PageTests):
     test_part_1 = test_part_2 = test_part_3 = test_part_4 = None   # (test_page runs those)
 
     def setUp(self):
+        self.addCleanup(self._wait_for_its_threads, set(threading.enumerate()))   # (added first, so done last: its server has stopped)
         super().setUp()
         self._studio = server.STUDIO
         server.STUDIO = studio
@@ -49,6 +52,15 @@ class StudioPage(test_page.PageTests):
             "lines": [["React, laugh, mild, gig", "laugh", [["base-voice3", "ff000001"]]], ["Soc, talk, read", "talk", [["base-voice3", "ff000002"]]]]})
         lines.start()
         self.addCleanup(lines.stop)
+
+    def _wait_for_its_threads(self, before):
+        """(audit item 1117) Studio reads the game's files on threads of its own. They ran on for up to 3 seconds after
+        the test, into the next one and whatever it had swapped, so the test waits until they've finished."""
+        end = time.monotonic() + 60
+        for t in set(threading.enumerate()) - before:
+            t.join(max(0.0, end - time.monotonic()))
+        left = [t.name for t in set(threading.enumerate()) - before]
+        self.assertEqual(left, [], "still running after the test")
 
     def tearDown(self):
         server.STUDIO = self._studio

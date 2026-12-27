@@ -18,6 +18,7 @@ import re
 import secrets
 import shutil
 import stat
+import sys
 import threading
 import time
 import zipfile
@@ -510,6 +511,7 @@ def recycle(path, warn=True):
     drive without one); then it's deleted, as before 7.56."""
     if not os.path.exists(path):
         return
+    sys.audit("sims2tracker.recycle", path)   # (Windows does this itself, so Python says nothing: the tests' guard listens, tools/realgame.py)
     if os.name != "nt":
         shutil.rmtree(path)
         return

@@ -10,6 +10,7 @@ import threading
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
+import helpers  # noqa: E402,F401 (the PC's real game can't be changed from here on)
 import likeness_test as lt  # noqa: E402
 
 A, B, P, Q, R = "a" * 16, "b" * 16, "c" * 16, "d" * 16, "e" * 16

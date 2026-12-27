@@ -11,6 +11,7 @@ import uuid
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
+import helpers  # noqa: E402,F401 (the PC's real game can't be changed from here on)
 import heavylock  # noqa: E402
 
 PROBE = r"""

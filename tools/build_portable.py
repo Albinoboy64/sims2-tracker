@@ -1014,21 +1014,6 @@ def deal_tests(others, took, measured, groups=8, shuffle=None):
     return out
 
 
-def real_game_folders():
-    """The PC's real save folders, game installs and the game's crash dumps, which tests must never read
-    (tools/testgroup.py watches)."""
-    if ROOT not in sys.path:
-        sys.path.insert(0, ROOT)
-    try:
-        import tempfile
-        import discovery
-        import stability
-        dumps = os.path.join(tempfile.gettempdir(), *stability.DUMP_FOLDER)   # (the Legacy Collection's crash dumps)
-        return list(discovery.quick_scan()) + list(discovery.game_installs()) + ([dumps] if os.path.isdir(dumps) else [])
-    except Exception:   # (a PC without the game, or a folder that can't be read: nothing to watch)
-        return []
-
-
 # (audit of 8.47, item 55) {why: how many} tests the last run skipped. The build used to say "OK" whatever was skipped, so
 # all the page checks could be missing without a word. release.py stops on any reason not named here.
 SKIPPED = {}
@@ -1095,8 +1080,9 @@ def run_tests():
             "test_robust": 0.1, "test_roomscan": 0.1, "test_saveparts": 0.1, "test_savereader": 0.1,
             "test_shared_reads": 0.1, "test_words": 0.1}
     groups = deal_tests(others, took, last_times(), shuffle=os.environ.get("S2T_SHUFFLE"))
+    import realgame   # (the real save folders and installs: no test may change them, or read them unasked)
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8",   # matches the decoding below
-               S2T_REAL_FOLDERS=os.pathsep.join(real_game_folders()))
+               S2T_REAL_FOLDERS=os.pathsep.join(realgame.real_game_folders()))
     # A stuck test mustn't hold the build (and a release) for ever (audit X2): every group has TEST_LIMIT seconds
     # (S2T_TEST_LIMIT changes it). Shortly before that, a group prints where each of its threads is; at the limit it's
     # stopped with everything it started (the page test's invisible Edge windows too) and tried once more on its own

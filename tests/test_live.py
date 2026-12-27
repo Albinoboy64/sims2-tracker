@@ -11,6 +11,7 @@ from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
+import helpers  # noqa: E402,F401 (the PC's real game can't be changed from here on)
 
 import bridge  # noqa: E402
 import live  # noqa: E402

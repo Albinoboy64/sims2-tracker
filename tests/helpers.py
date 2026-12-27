@@ -16,6 +16,11 @@ import zlib
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
+if os.path.join(ROOT, "tools") not in sys.path:
+    sys.path.append(os.path.join(ROOT, "tools"))
+
+import realgame  # noqa: E402
+realgame.guard()   # (audit item 1117) from here on, no test can change the PC's real game
 
 import ccscan  # noqa: E402
 import db  # noqa: E402
@@ -90,6 +95,7 @@ class TempCase(unittest.TestCase):
     CODE = "N001"
 
     def setUp(self):
+        self.addCleanup(self._real_game_left_alone, len(realgame.CHANGES))
         self.tmp = tempfile.mkdtemp(prefix="s2t-test-")
         # Cleanups run last first, after tearDown: a test server (start_server) stops, then the Store closes, and
         # only then is the folder removed, and checked gone (a folder left in %TEMP% fails the test).
@@ -127,6 +133,11 @@ class TempCase(unittest.TestCase):
             setattr(mod, name, real)
         hoodversions.recycle, hoodversions.bin_room = self._recycle, self._bin_room
         self.assertEqual(self.opened, [], "a test tried to open a window on the screen")
+
+    def _real_game_left_alone(self, before):
+        """(audit item 1117) The guard refused it, and most code carries on past a file it can't write: the test fails
+        here. The thread is named, as it can be one left over from an earlier test."""
+        self.assertEqual(realgame.CHANGES[before:], [], "something tried to change the PC's real game")
 
     def _close_store(self):
         try:
