@@ -34,7 +34,7 @@
   function resize(w, d, kind = L.kind, by = null) {   // (by: how far to move the plan, to keep it)
     const before = L.w ? save() : null;   // (8.37, item 43: a new size can be undone)
     L.kind = kind; L.w = w; L.d = d; L.ground = new Set(); L.under = new Set(); L.underWalls = [];
-    if (by) shiftPlan(...by); else { L.up = newStoreys(); L.level = 0; L.roofs = []; L.things = []; L.base = ""; }
+    if (by) shiftPlan(...by); else { L.up = newStoreys(); L.level = 0; L.roofs = []; L.things = []; }   // (1315: Foundation stays as chosen)
     L.sup = null; L.note = L.steepWords = ""; L.check = null; L.sel = null; L.zoom = 1;
     if (before && before !== save()) { L.hist.push(before); L.fut = []; } else if (!before) { L.hist = []; L.fut = []; }
     draw(); preview(); later3d();

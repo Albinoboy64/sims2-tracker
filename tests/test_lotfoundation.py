@@ -284,7 +284,7 @@ class Routes(helpers.TempCase):
                 self.assertTrue(studio.lots_put(h, None, dict(ask, plan=plan)).get("ok"))
             self.assertIn("catalogue", studio.lots_check(h, None, dict(ask, plan=dict(plan, foundation="0badc0de")))["error"])
             self.assertIn("porch steps can't go there", studio.lots_check(h, None, dict(ask, plan=dict(plan, steps=[[25, 15, 4]])))["error"])
-            for bad in ({"foundation": "Brick"}, {"foundation": None}, {"steps": [[22, 15, 1]]}, {"steps": [[22, 15]]}, {"steps": [[22, 15, 4]] * 21}, {"steps": "x"}):
+            for bad in ({"foundation": "Brick"}, {"foundation": None}, {"steps": [[22, 15, 1]]}, {"steps": [[22, 15]]}, {"steps": [[22, 15, 4]] * 401}, {"steps": "x"}):
                 with self.subTest(bad=bad), self.assertRaises(studio.Bad):
                     studio.lots_check(h, None, dict(ask, plan=dict(plan, **bad)))
             kept = studio.LotPlans(os.path.join(self.tmp, "d"))

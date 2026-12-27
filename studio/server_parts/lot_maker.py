@@ -77,13 +77,13 @@ def _lot_ask(body):
         storey = lambda rest: len(rest) < 2 and all(type(v) is int and 0 <= v <= 3 for v in rest)   # (none, or 0 to 3: r16 Q4)
         roofs = plan.get("roofs", []) if isinstance(plan, dict) else None
         things = plan.get("things", []) if isinstance(plan, dict) else None   # (stage 4: [key, x, y, direction, storey])
-        if not isinstance(things, list) or len(things) > LOT_MOST_THINGS \
+        if not isinstance(things, list) or len(things) > PLAN_MOST["things"] \
                 or any(not isinstance(x, list) or len(x) != 5 or not isinstance(x[0], str) or not LOT_THING_KEY.fullmatch(x[0])
                        or not tile(x[1]) or not tile(x[2]) or x[3] not in (0, 2, 4, 6) or type(x[3]) is not int or x[4] not in (0, 1, 2, 3)
                        or type(x[4]) is not int for x in things):
             raise Bad("bad request")
         base, steps = (plan.get("foundation"), plan.get("steps", [])) if isinstance(plan, dict) else (None, [])
-        if base is not None and base != "brick" and not hexg(base) or steps and base is None or not isinstance(steps, list) or len(steps) > LOT_MOST_STEPS \
+        if base is not None and base != "brick" and not hexg(base) or steps and base is None or not isinstance(steps, list) or len(steps) > PLAN_MOST["steps"] \
                 or any(not isinstance(x, list) or len(x) != 3 or not tile(x[0]) or not tile(x[1]) or type(x[2]) is not int or x[2] not in (0, 2, 4, 6) for x in steps):
             raise Bad("bad request")   # (8.45: "foundation": "brick" or its sides' covering; "steps": [x, y, way down] of each set's left flight)
         if room is not None or not isinstance(plan, dict) or set(plan) - {"things", "foundation", "steps"} not in ({"walls", "floors"}, {"walls", "floors", "roofs", "roof"}) \
@@ -91,7 +91,7 @@ def _lot_ask(body):
                 or any(not isinstance(x, list) or len(x) not in (5, 6) or not all(tile(v) for v in x[:4]) or x[4] not in LOT_ROOF_SHAPES
                        or not storey(x[5:]) for x in roofs) \
                 or not isinstance(plan["walls"], list) or not isinstance(plan["floors"], list) \
-                or len(plan["walls"]) > LOT_MOST_WALLS or len(plan["floors"]) > LOT_MOST_FLOORS \
+                or len(plan["walls"]) > PLAN_MOST["walls"] or len(plan["floors"]) > PLAN_MOST["floors"] \
                 or any(not isinstance(x, list) or len(x) not in (6, 7) or not all(tile(v) for v in x[:4]) or not hexg(x[4]) or not hexg(x[5])
                        or not storey(x[6:]) for x in plan["walls"]) \
                 or any(not isinstance(x, list) or len(x) not in (3, 4) or not tile(x[0]) or not tile(x[1]) or not hexg(x[2])
@@ -100,6 +100,15 @@ def _lot_ask(body):
         room = {"plan": plan}
     return kind, w, d, name, desc, room
 
+
+def _lot_too_big(plan):
+    """(1311) Why a plan is more than one lot is made with, in words, or "". It's kept all the same, so nothing drawn is lost."""
+    for part, most, what, some in (("walls", LOT_MOST_WALLS, "tiles of wall", "walls"), ("floors", LOT_MOST_FLOORS, "tiles of floor", "floor"),
+                                   ("things", LOT_MOST_THINGS, "doors, windows and things", "of them"), ("steps", LOT_MOST_STEPS, "sets of porch steps", "of them")):
+        n = len(plan.get(part, ()))
+        if n > most:
+            return "it has %s %s in all, and the Lot maker can make a lot with up to %s. Take some %s out, then try again" % (f"{n:,}", what, f"{most:,}", some)
+    return ""
 
 
 def _lot_pick(rows, want):
@@ -288,9 +297,12 @@ def _lot_build(h, sc, body, doing, for_game=False):
     """(the lot, its template's parts, MadeFolder) or {"error"}. for_game: it's going into a game, so a lot on ground
     that needed levelling is refused until LEVEL_GROUND_IN_GAME; otherwise the lot says so in "uneven"."""
     import dbpf
-    from studio import lotflights, lotfoundation, lots, lotsteps, lotthings, lottotals, lotversion
+    from studio import lotflights, lotfoundation, lotmodel, lots, lotsteps, lotthings, lottotals, lotversion
     from studio import lotwalls
     kind, w, d, name, desc, room = _lot_ask(body)
+    big = _lot_too_big(room["plan"]) if room and "plan" in room else ""
+    if big:
+        return {"error": "Couldn't %s: %s." % (doing, big), "refused": big}
     try:
         _, install, made, temps = _lot_place(h, sc, body.get("hood", ""))
     except Bad as e:
@@ -431,7 +443,7 @@ def _lot_build(h, sc, body, doing, for_game=False):
         lot = lotwalls.walled_lot(parts, name, desc, spot, room["wall"], room["floor"])
         return _lot_with_model(h, lot) if MODEL_IN_GAME or not for_game else lot, parts, made
     except lots.LotError as e:   # (975: with the ground that's too steep, so the plan can still show where it is)
-        return {"error": "Couldn't %s: %s." % (doing, e), "ground": _lot_ground(parts, w, d),
+        return {"error": "Couldn't %s: %s." % (doing, e), "ground": _lot_ground(parts, w, d), **({"refused": str(e)} if isinstance(e, lotmodel.Untried) else {}),
                 # (1007, 1034: no one tile may be too steep by itself, and walls with no floor have no tile at all)
                 **{k: [list(t) for t in getattr(e, k)] for k in ("steep", "steep_corners") if getattr(e, k, None)}}
     except (OSError, dbpf.Damaged) as e:
@@ -674,8 +686,8 @@ def lots_check(h, sc, body):
     """The Check button: the lot made and checked as Put in the lot bin would check it, not saved."""
     from studio import cc_check, dbpf_write
     got = _lot_build(h, sc, body, "check it")
-    if isinstance(got, dict):
-        return got
+    if isinstance(got, dict):   # (1314: a lot it checked and won't take is an answer, not a check that failed)
+        return {"ok": False, "problems": [got["refused"] + "."], "size": 0, "resources": 0, "kinds": {}, "next": ""} if got.get("refused") else got
     lot, parts, made = got
     raw = dbpf_write.package_bytes(lot["resources"])
     rep = cc_check.check_lot(raw, parts)

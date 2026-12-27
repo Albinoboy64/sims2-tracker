@@ -468,6 +468,7 @@
   }
   async function familyPut() {
     const sims = Object.entries(FAM.pick).map(([id, age]) => ({id, age}));
+    if (!await canGo()) return seeAnswer();
     if (!await window.ask({title: "Put the lot and family in the game?", html: `<p>“${esc(L.name.trim() || "My lot")}” goes in the lot bin and ${plural(sims.length, "photo Sim", "photo Sims")} in the game. The Sims 2 must be closed. Undo all takes them out again.</p>${walkLeft()}`, ok: "Put them in the game"})) return;   // (8.37, item 26: the tracker's own box)
     FAM.busy = L.busy = true; FAM.err = ""; draw();
     let r;
@@ -616,7 +617,13 @@
     L.busy = false;
     if (L.open) { draw(); seeAnswer(); }
   }
+  // (1314) checked before it's asked about, so a lot that can't go in says why at once
+  async function canGo() {
+    if (!L.check) await runCheck();
+    return L.open && (L.check ? L.check.ok : !L.err);
+  }
   async function put() {
+    if (!await canGo()) return seeAnswer();
     if (!await window.ask({title: "Put it in the lot bin?", html: `<p>“${esc(L.name.trim() || "My lot")}” goes in the lot bin. The Sims 2 must be closed. Undo in Tracker's changes takes it out again.</p>${walkLeft()}`, ok: "Put in the lot bin"})) return;
     L.busy = true; L.err = ""; draw();
     try {
@@ -1931,7 +1938,7 @@
       if (t.id === "lmThingTurn") { L.thingDir = TURN_NEXT[L.thingDir]; return draw(); }   // (8.37: shown at once)
       if (t.id === "lmOpenShared") return window.Studio?.openShared?.(() => { if (L.open && !L.start) load().then(() => L.open && draw()); });
       if (t.id === "lmRoomTurn") { [L.rw, L.rd] = [L.rd, L.rw]; L.roomSize = "own"; return draw(); }
-      if (t.id === "lmClear") { const before = save(); L.up = newStoreys(); L.sup = null; L.roofs = []; L.things = []; L.base = ""; L.note = ""; return changed(before); }
+      if (t.id === "lmClear") { const before = save(); L.up = newStoreys(); L.sup = null; L.roofs = []; L.things = []; L.note = ""; return changed(before); }   // (1315: Foundation is a setting, so it stays as chosen)
     });
     // (8.37) the plan takes the keyboard when clicked, so Ctrl+Z, Ctrl+Y and R (turn) work straight after drawing
     box.addEventListener("pointerdown", e => { if (e.target.id === "lmPlan") { e.target.focus({preventScroll: true}); down(e); } else if (e.target.id === "lmBldMap") buildingAt(e); else if (e.target.id === "lmFacPhoto" || e.target.id === "lmFacFlat") facadeDown(e); else if (e.target.id === "lmRoomPhoto" && !R.busy) roomPick(e); });

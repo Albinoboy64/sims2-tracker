@@ -31,7 +31,9 @@ ROOM_WALL, ROOM_FLOOR = "2cd905d3", "8d5b8978"
 ROOF_COVERING = "2cdcc1f8"   # (Gray Slate, the covering "S3b roofs 2" passed with in the game, 17 Dec. Covering 0 drew
 # only the gable ends on a made lot, 18 Dec; the cause isn't settled, as 105 of the game's own lot files store 0 on every
 # roof row and the game writes 0 itself (r94). Neutral Slate, 0cdcc049, is the game's own default look if wanted.)
-LOT_MOST_WALLS, LOT_MOST_FLOORS, LOT_MOST_ROOFS = 4000, 3600, 64
+LOT_MOST_WALLS, LOT_MOST_FLOORS, LOT_MOST_ROOFS = 4000, 3600, 64   # (what one lot is made with; more is refused in words, _lot_too_big)
+# (1311) what a plan can hold and still be kept: every tile and every wall of the biggest lot, 60 by 60, on all four storeys
+PLAN_MOST = {"walls": 4 * 2 * 60 * 61, "floors": 4 * 60 * 60, "things": 4000, "steps": 400}
 # Stage 4: doors, windows and one-tile things copied from the game's own bin lots (studio/lotthings.py). Its own switch:
 # on only once the sitting's S10 has seen a copied door and window cut their walls and Sims walk through.
 THINGS_IN_GAME = True   # (switched on in 8.23: on 19 Dec a copied Base door cut its wall, gave the game's own door menu

@@ -716,6 +716,21 @@
         eq([L.under.size, L.underWalls.length, L.steepWords], [0, 0, ""], "nothing said or shown of the ground before");
       });
     });
+    await check("1314, 1315: a lot that can't go in says why before asking, and Clear and a new size leave Foundation as it was", async () => {
+      let says = {ok: false, problems: ["it has 3,680 tiles of floor in all. Take some floor out, then try again."]};
+      await lots9({"/api/studio/lots/check": () => says}, async (L, asked) => {
+        room9(L, 0, 12, 6, 17, 13);
+        q("#lmPut").click(); await until(() => /^Not ready: it has 3,680 tiles/.test(q("#lmAnswer")?.textContent || ""), "why it can't go in");
+        eq(asked.length, 0, "not asked about first"); eq(L.busy, false, "ready to try again");
+        says = {error: "Couldn't check it: the disk is full."}; L.check = null;
+        q("#lmPut").click(); await until(() => /disk is full/.test(q("#studioLots").textContent), "a check that fails"); eq(asked.length, 0, "nothing asked then either");
+        says = {ok: true, problems: [], resources: 12, size: 20480}; L.check = null; L.err = "";
+        q("#lmPut").click(); await until(() => asked.length === 1, "one that can go in is asked about");
+        const s = q("#lmBase"); s.value = "brick"; s.dispatchEvent(new Event("change", {bubbles: true}));
+        q("#lmClear").click(); eq([L.base, L.up[0].segs.size, q("#lmBase").value], ["brick", 0, "brick"], "Clear leaves Foundation");
+        q('#studioLots [data-lm-size="40x40"]').click(); await until(() => L.w === 40, "the new size"); eq(L.base, "brick", "and so does a new size");
+      });
+    });
     await check("plan 273, 278: a new size keeps a plan that fits with its roofs and things, and a new lot starts without the last one's price", async () => {
       await lots9({"/api/studio/lots/things.json": () => StudioLots.state.w === 40 ? {tested: true, things: OFFER9.things.slice(0, 3)} : OFFER9}, async (L, asked) => {
         q('#studioLots [data-lm-tool="things"]').click(); await until(() => L.offer, "the things");

@@ -5648,7 +5648,10 @@ class StudioRoutes(TempCase):
             for bad in (["Base/1/40", 12, 13, 0, 0], ["Base/00000001/40", 12, 13, 1, 0], ["Base/00000001/40", 12, 13, 0, 4], ["Base/00000001/40", 12, 13, 0],
                         ["../x/00000001/40", 12, 13, 0, 0], ["Base/00000001/40", 12, 61, 0, 0], ["Base/00000001/40", 12, 13, True, 0]):
                 self.assertEqual(self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(ask["plan"], things=[bad])))[0], 400, bad)
-            self.assertEqual(self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(ask["plan"], things=[things[2]] * 201)))[0], 400)
+            too_many = self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(ask["plan"], things=[things[2]] * 201)))[1]   # (1311: refused in words)
+            self.assertFalse(too_many["ok"])
+            self.assertIn("up to 200. Take some of them out", too_many["problems"][0])
+            self.assertEqual(self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(ask["plan"], things=[things[2]] * (studio.PLAN_MOST["things"] + 1))))[0], 400)
             self.assertTrue((studio.THINGS_IN_GAME, studio.MULTI_PART_THINGS_IN_GAME) == (True, True))   # (8.23, the 19 Dec night sitting)
             with mock.patch.object(studio, "LOTS_IN_GAME", True), mock.patch.object(studio, "ROOMS_IN_GAME", True), \
                     mock.patch.object(studio, "THINGS_IN_GAME", False):   # (as before 8.23)
@@ -5767,7 +5770,7 @@ class StudioRoutes(TempCase):
             self.assertIn("nothing to build", self.req("POST", "/api/studio/lots/check", dict(ask, plan={"walls": [], "floors": []}))[1]["error"])
             for bad in ([], {"walls": []}, {"walls": [], "floors": [], "more": 1}, {"walls": [[12, 12, 13, 12, "2cc64250"]], "floors": []},
                         {"walls": [[12, 12, 13, 12, "2CC64250", "2cc64250"]], "floors": []}, {"walls": [], "floors": [[12, -1, "8d5b8978"]]},
-                        {"walls": [], "floors": [[12, 12.0, "8d5b8978"]]}, {"walls": [], "floors": [[12, 12, "8d5b8978"]] * (studio.LOT_MOST_FLOORS + 1)}):
+                        {"walls": [], "floors": [[12, 12.0, "8d5b8978"]]}, {"walls": [], "floors": [[12, 12, "8d5b8978"]] * (studio.PLAN_MOST["floors"] + 1)}):
                 self.assertEqual(self.req("POST", "/api/studio/lots/check", dict(ask, plan=bad))[0], 400, bad)
             self.assertEqual(self.req("POST", "/api/studio/lots/check", dict(ask, plan=plan, room={"width": 4, "depth": 4, "wall": "2cc64250", "floor": "8d5b8978"}))[0], 400)
             # (upper storeys: a last 1 puts a wall, floor or roof on the storey above the ground)
@@ -6050,6 +6053,21 @@ class StudioRoutes(TempCase):
                     {"lot": dict(lot, plan={"walls": [[1, 2]], "floors": []})}, {"id": "../x", "lot": lot}, {"id": "0" * 16, "lot": lot}, {"lot": [lot]}):
             with self.subTest(bad=str(bad)[:60]):
                 self.assertEqual(self.req("POST", "/api/studio/lots/keep", bad)[0], 400)
+        # (1311) a plan bigger than one lot is made with is kept, and opened again whole; one no lot could hold isn't
+        wall, floor = lot["plan"]["walls"][0], lot["plan"]["floors"][0]
+        huge = dict(lot, width=60, depth=60, plan=dict(lot["plan"], walls=[wall] * 4001, floors=[floor] * 3680))
+        self.assertEqual(self.req("POST", "/api/studio/lots/keep", {"id": pid, "lot": huge})[1].get("id"), pid)
+        self.assertEqual(self.req("POST", "/api/studio/lots/plan", {"id": pid})[1]["lot"], huge)
+        self.assertEqual(self.req("POST", "/api/studio/lots/keep", {"lot": dict(huge, plan=dict(huge["plan"], floors=[floor] * 14401))})[0], 400)
+        self.assertEqual(studio._lot_too_big(lot["plan"]), "")
+        self.assertIn("4,001 tiles of wall in all, and the Lot maker can make a lot with up to 4,000. Take some walls out", studio._lot_too_big(huge["plan"]))
+        self.assertIn("3,680 tiles of floor in all", studio._lot_too_big(dict(huge["plan"], walls=[wall])))
+        self.assertIn("201 doors, windows and things", studio._lot_too_big(dict(lot["plan"], things=[0] * 201)))
+        got = self.req("POST", "/api/studio/lots/check", dict(huge, hood="x"))[1]   # (1314: an answer, and why)
+        self.assertFalse(got["ok"], got)
+        self.assertRegex(got["problems"][0], r"^it has 4,001 tiles of wall in all, .* then try again\.$")
+        self.assertRegex(self.req("POST", "/api/studio/lots/put", dict(huge, hood="x"))[1]["error"], "^Couldn't put it in the lot bin: it has 4,001 tiles of wall")
+        self.assertEqual(self.req("POST", "/api/studio/lots/keep", {"id": pid, "lot": dict(lot, name="Kept again")})[1]["id"], pid)
         self.assertEqual(self.req("POST", "/api/studio/lots/forget", {"id": pid})[1], {"ok": True})
         self.assertEqual(studio.LotPlans(self.data).list(), [])
         self.assertTrue(os.path.isfile(os.path.join(self.data, "studio", "removed", "lot_" + pid + ".json")))
