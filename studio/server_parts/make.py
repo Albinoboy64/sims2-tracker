@@ -16,7 +16,7 @@ def _recolour_source(planner, install):
         got = getattr(planner, "_s2t_recolour", None)
         if got and got[0] is planner.install.idx and got[1] == install:
             return got[2]
-    src = recolour.InstallSource(planner.install, planner.tex, savedsim.bins_files(install), meshes=getattr(planner, "_mesh", None))
+    src = recolour.InstallSource(planner.install, planner.tex, savedsim.bins_files(install), meshes=getattr(planner, "_mesh", None), named=getattr(planner, "_texname", None))
     with _lock:
         planner._s2t_recolour = (planner.install.idx, install, src)
     return src
@@ -217,8 +217,6 @@ def _found_in_name(find, x):
 
 
 HAT_HAIR = re.compile(r"^([pctyae])([mfu])hairhat(?!.*_clone$)(.+)$")
-# (1128) the game's 20 fire fighter helmets, whose materials name no picture to colour
-NO_PICTURE = re.compile(r"hairhatfirefighter_")
 
 
 def _file_label(file):
@@ -735,7 +733,7 @@ def make_items(h, sc, qs):
             hats = {}
             for k, v in planner.install.idx["gzps"].items():
                 m = HAT_HAIR.match(v[0] or "")
-                if not m or NO_PICTURE.search(v[0]) or unlisted(k, v) or (v[0] in hats and (v[3] or 0) <= (hats[v[0]][1][3] or 0)):
+                if not m or unlisted(k, v) or (v[0] in hats and (v[3] or 0) <= (hats[v[0]][1][3] or 0)):
                     continue
                 hats[v[0]] = (k, v, m)
             for name, (k, v, m) in hats.items():
@@ -842,6 +840,7 @@ def make_items(h, sc, qs):
 
 def _tids(planner, name):
     """The ids the page's 3D view may know a texture by (outfits' layers, hair, furniture)."""
+    name = getattr(planner, "_texname", lambda n: n)(name) or name   # (1208: Downloads' have their group in front)
     return [planner._tid(k, name) for k in ("t", "h", "ob")]
 
 
@@ -1349,6 +1348,9 @@ def make_check(h, sc, body):
         res, rkind, _, _ = _make_resources(planner, install, kind, key, target, _make_title(body, kind), body, small)
     except (recolour.RecolourError, furniture.FurnitureError, makeup.MakeupError) + _accessory_error() as e:
         return {"error": "Couldn't check it: %s." % e}
+    tone = res.get("hairtone")
+    if rkind == "recolour" and res.get("kind") == "hair" and tone != "grey":   # (1213: the colour the file gets, which the preview, going by the colour alone, can't know)
+        tone = _tone_before(made, res) or tone
     raw = dbpf_write.package_bytes(res["resources"])
     world.add_copied(res.get("copied", ()))   # (Phase 4b group 4: the game's own models and mesh nodes it copies)
     rep = cc_check.check(raw, world)
@@ -1358,7 +1360,7 @@ def make_check(h, sc, body):
     import gamegate   # (phase 4c) the memory it adds once on screen, at High and at Medium, for the gauge's line
     facts = gamegate.inspect_bytes(raw)
     return {"ok": rep.ok, "problems": [_missing_said(x, rkind) for x in rep.problems[:5]], "size": len(raw), "needs": len(rep.needs_downloads),
-            "resources": len(res["resources"]), "kinds": kinds, "parts": res["parts"],
+            "resources": len(res["resources"]), "kinds": kinds, "parts": res["parts"], **({"tone": tone} if tone else {}),
             "cost": gamegate.cost([facts])["bytes"], "cost_medium": gamegate.cost([facts], 1)["bytes"],
             "replaced_by": _replaced_names(h, made, rep) if rkind == "recolour" else [], **_plain_words(body, _make_title(body, kind))}
 

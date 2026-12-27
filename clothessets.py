@@ -9,25 +9,46 @@ import safefile
 
 T_GZPS = 0xEBCF3E27
 MADE_BY_TRACKER = re.compile(r"(?i)^sims 2 tracker\s+")   # (what Make for the game puts in front of every name)
-# what a file's name says of the part it is, rather than of the set it's from
-PART_WORDS = frozenset("""top tops upper shirt shirts tshirt blouse jacket coat robe bra cami camisole
+# what a file's name says of the part it is, rather than of the set it's from (1216: in the other languages clothes are often shared in too)
+PART_WORDS = frozenset("""top tops upper shirt shirts tshirt tee tees tank tanktop blouse jacket coat robe bra cami camisole hoodie sweater
 bottom bottoms lower pant pants trouser trousers jeans shorts skirt skirts legs leggings briefs boxers trunks panties
-knickers mesh recolour recolor package outfit""".split())
+knickers mesh recolour recolor package outfit
+haut hauts bas chemise pantalon jupe arriba abajo camisa camiseta pantalones falda oberteil unterteil hemd hose rock
+sopra sotto maglia pantaloni gonna broek rok""".split())
+COLOURS = frozenset("""black white grey gray red green blue yellow orange pink purple brown beige cream ivory tan navy teal lilac lavender violet
+turquoise mint olive peach coral gold silver maroon burgundy plum rose aqua cyan magenta khaki dark light pale""".split())
+MIXED = 40   # (more bottoms than this in one of Downloads' folders: a folder for everything, not one set's)
 
 
 def file_words(path):
     """The words of a file's name that say which set it's from: "SilkPJ_Top_red.package" -> ("silk", "pj", "red").
     () where nothing's left but numbers."""
-    stem = MADE_BY_TRACKER.sub("", os.path.splitext(os.path.basename(path))[0])
+    return name_words(os.path.splitext(os.path.basename(path))[0])
+
+
+def name_words(name):
+    stem = MADE_BY_TRACKER.sub("", name)
     words = [w.lower() for w in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+|[^\W\d_a-zA-Z]+", stem)]
     words = [re.sub(r"(?<=[a-z]{2})(?:top|bottom)s?$", "", w) for w in words]
-    words = tuple(w for w in words if w not in PART_WORDS)
+    words = tuple(w for w in words if w not in PART_WORDS and not re.fullmatch(r"\d{5,}", w))   # (a long number is the upload's, on a sharing site)
     return words if any(not w.isdigit() for w in words) else ()
+
+
+def alike(a, b):
+    """0 to 1: how far two names' words (name_words) say the same set. Colours aside, unless they're all there is: a set's bottoms come in
+    several. "SilkPJ" and "silkpj" are the same."""
+    a, b = ([w for w in x if w not in COLOURS] or list(x) for x in (a, b))
+    if not a or not b:
+        return 0.0
+    if "".join(a) == "".join(b):
+        return 1.0
+    return len(set(a) & set(b)) / len(set(a) | set(b))
 
 
 def makers(path, props):
     """{"group:instance": creator's ID} of a package's Create-a-Sim parts; those with none (all noughts, as the tracker's
-    own have) are left out. props reads a part's record (face3d.gz_props). {} for a file that can't be read."""
+    own have) are left out. props reads a part's record (face3d.gz_props). {} for a damaged file, None for one that couldn't be opened just now
+    (1218: another program has it), so it's asked again."""
     out = {}
     try:
         with safefile.open_shared(path) as f:
@@ -47,29 +68,39 @@ def makers(path, props):
                     continue
                 if re.sub(r"[0-]", "", who):
                     out["%08x:%08x" % (g, i)] = who
-    except (OSError, dbpf.Damaged):
+    except dbpf.Damaged:
         pass
+    except OSError:
+        return None
     return out
 
 
-def same_set(top, bottoms, path_of, maker_of):
-    """Of `bottoms` (keys), those that seem to belong with `top`: in the same file; else in files called the same but for the part
-    ("Bea pyjamas top", "Bea pyjamas bottom"); else by the same maker, from the file whose name starts most like the
-    top's. [] where nothing says so. path_of(key): the file a part is in; maker_of(key): its creator's ID, or ""."""
+def same_set(top, bottoms, path_of, maker_of, name_of=lambda key: ""):
+    """Of `bottoms` (keys), those that seem to belong with `top`, [] where nothing says so. In the same file: the ones named most like it (a
+    file can hold several sets). Else what's known of each file is weighed (1214 to 1216): the same maker counts most, and another maker counts
+    against; then a name the same but for the part and the colour, or partly so; then being in the same folder. It takes the same maker or the
+    same name to be a set at all. path_of(key): the file a part is in; maker_of(key): its creator's ID, or ""; name_of(key): its name in the game."""
     here = path_of(top)
     if not here:
         return []
     same = [k for k in bottoms if path_of(k) == here]
     if same:
-        return same
-    words = file_words(here)
-    same = [k for k in bottoms if words and file_words(path_of(k)) == words]
-    if same:
-        return same
-    who = maker_of(top)
-    same = [k for k in bottoms if who and maker_of(k) == who]
-    if not same:
-        return []
-    name = os.path.basename(here).lower()
-    alike = {k: len(os.path.commonprefix([name, os.path.basename(path_of(k)).lower()])) for k in same}
-    return [k for k in same if alike[k] == max(alike.values())]
+        mine = name_words(name_of(top))
+        return _best(same, {k: alike(mine, name_words(name_of(k))) for k in same})
+    folder, words, who, files = os.path.dirname(here), file_words(here), maker_of(top), {}
+    together = [k for k in bottoms if os.path.dirname(path_of(k)) == folder]
+    beside = set(together) if len(together) <= MIXED else ()
+    score = {}
+    for k in bottoms:
+        path = path_of(k)
+        if path not in files:
+            files[path] = alike(words, file_words(path))
+        name, maker = files[path], maker_of(k)
+        if who and maker == who or name == 1:
+            score[k] = (3 if maker == who else -2 if maker else 0) * bool(who) + 3 * name + 2 * (k in beside)
+    return _best(list(score), score)
+
+
+def _best(keys, score):
+    most = max(score.values(), default=0)
+    return [k for k in keys if score[k] >= most - 1e-9]

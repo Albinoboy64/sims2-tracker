@@ -281,7 +281,7 @@ def greys_for(src, parts):
     """(935) The game's own grey elder parts of the hairstyle `parts` (parts_for's) are a colour of, as parts_for gives them: a new colour takes
     them into its family as they are, since the game looks there when a Sim ages, and gave an elder another hairstyle, for good, when it found
     none. (1127) One hidden from Create-a-Sim counts where the style coloured is hidden too, as the bad salon hair and work hats are. Empty for
-    clothes, for a grey hairstyle, for one with an elder's part of its own in that colour (made grey itself: 1158, a download's could have both), and for one with no grey, or a grey that names a material that isn't there (a download's): the
+    clothes, for a grey hairstyle, for one with an elder's part of its own in that colour (made grey itself: 1158, a download's could have both), and for one with no grey, or a grey drawn with a material that isn't there (a download's): the
     checker would refuse the whole colour for it."""
     from studio.hairstyles import _mended_refs   # (the grey top hat's slip, seen mended in the game; it uses this module, so here)
     props = props_of(parts[0][1])
@@ -300,7 +300,8 @@ def greys_for(src, parts):
         if o and tone(op) == grey and op.get("outfit") == 1 and op.get("age", 0) & 16 and op.get("gender", 0) & sexes & ~own and (hidden or not op.get("flags", 0) & 1) \
                 and src.catalogue(other) is not None:
             refs = _mended_refs(src.parts_list(other))
-            if all(src.ref(*r[:3]) is not None for r in refs if r[0] == T["TXMT"]):
+            drawn = _subsets(o, refs).values()
+            if all(src.ref(*m) is not None for m in drawn or [r[:3] for r in refs if r[0] == T["TXMT"]]):   # (1116: one only listed, never drawn, is made good in make)
                 out.append((other, o, refs))
     return out
 
@@ -310,7 +311,7 @@ def plan(src, key):
     texture name or None)} in the order the parts list them, "textures": [texture name] in the order a recipe gives
     them, "labels": [what each texture is on the part: "hair", "hat"...]}. RecolourError if it can't be made."""
     parts = parts_for(src, key)
-    mats, order = {}, []
+    mats, order, bare = {}, [], False
     # (stage 1) only the materials a part's overrides name: a hairstyle's list of parts often names its other
     # colours' materials too (afhairaline_brown lists the grey ones), which it never draws; they stay the game's. A
     # part whose overrides name none keeps 0.77's way: every material it lists.
@@ -324,17 +325,26 @@ def plan(src, key):
                 raise RecolourError("one of its materials isn't in the game")
             mat = _material(d)
             names = _source_textures(mat)
-            if not names:
-                raise RecolourError("one of its materials has no texture")
+            if not names or src.texture(names[0], 32) is None:   # (1116: a fire fighter's helmet has no picture to colour, and a snow hat's earmuffs one that
+                # isn't in the game's files for Sims; the hair and the hat have, so those stay the game's)
+                bare = True
+                continue
             mats[tuple(r[:3])] = (mat, names[0])
             if names[0] not in order:
                 order.append(names[0])
+    if bare and not order:
+        raise RecolourError("its texture can't be read from the game")
     labels = []
-    subsets = _subsets(parts[0][1], parts[0][2])
     for t in order:
-        used = sorted({s for s, m in subsets.items() if m in mats and mats[m][1] == t})
-        word = "hat" if any(u.startswith("hat") for u in used) else "hair" if any(u.startswith("hair") for u in used) else \
-            (re.sub(r"[^a-z]+", " ", used[0]).strip() if used else "")
+        word = ""
+        for n, (_, items, refs) in enumerate(parts):   # (1116: a picture only another age's part uses is named by it, "hat, child", so its hat can be kept too)
+            used = sorted({s for s, m in _subsets(items, refs).items() if m in mats and mats[m][1] == t})
+            word = "hat" if any(u.startswith("hat") for u in used) else "hair" if any(u.startswith("hair") for u in used) else \
+                (re.sub(r"[^a-z]+", " ", used[0]).strip() if used else "")
+            if word:
+                age = props_of(items).get("age", 0) if n else 0
+                word += next((", " + a for a, bits in (("toddler", 1), ("child", 2), ("teen", 4), ("adult", 72), ("elder", 16)) if isinstance(age, int) and age & bits), "")
+                break
         labels.append(word or "picture %d" % (len(labels) + 1))
     return {"parts": parts, "materials": mats, "textures": order, "labels": labels}
 
@@ -430,12 +440,15 @@ def make(src, key, target, label, small=False, clash=None, tone=None):
     cats = []
     for pkey, items, refs in parts + greys:
         cat = src.catalogue(pkey)
-        if cat is None:
+        if cat is None and not cats:
             raise RecolourError("the game has no catalogue entry for it, so Create-a-Sim wouldn't list it")
-        cats.append(cat)
+        cats.append(cat)   # (1116: None at another age than the one picked, as a teen's pirate hat: in the family for a Sim who ages, not listed, as the game's)
     res, tex_names, mat_keys = [], {}, {}
     for n, (pkey, items, refs) in enumerate(parts + greys):
         new_refs, own_grey = [], n >= len(parts)
+        mine = [r for m in _subsets(items, refs).values() for r in refs if tuple(r[:3]) == m and src.ref(*m) is not None][:1]
+        if mine:   # (1116: the snow hats list another colour's material that isn't in the game and is never drawn: one of their own holds its place)
+            refs = [mine[0] if r[0] == T["TXMT"] and src.ref(*r[:3]) is None else r for r in refs]
         if own_grey:   # (its pictures stay the game's, but one it shares with the colour, such as a hat's)
             drawn = set(_subsets(items, refs).values())
             new_refs, refs = [mat_keys[tuple(r[:3])] if tuple(r[:3]) in drawn and tuple(r[:3]) in mat_keys else tuple(r) for r in refs], []
@@ -474,6 +487,8 @@ def make(src, key, target, label, small=False, clash=None, tone=None):
             new_items.append((typ, k, v))
         res.append((T["GZPS"], w.GROUP, inst, 0, cpf_bytes(new_items)))
         res.append((T["3IDR"], w.GROUP, inst, 0, w.part_list(new_refs)))
+        if cats[n] is None:
+            continue
         bitems, brefs = catalogue_parts(cats[n], (T["GZPS"], w.GROUP, inst, 0))
         binst = zlib.crc32((name + "_binx").encode()) | 0x80000000
         res.append((T["BINX"], w.GROUP, binst, 0, cpf_bytes(bitems)))
@@ -542,18 +557,20 @@ def previews(src, key, target, size=256):
 class InstallSource:
     """The game's parts, materials and textures, from 3D faces' index of the install (face3d.Install)."""
 
-    def __init__(self, install, textures, catalogues=(), meshes=None):
+    def __init__(self, install, textures, catalogues=(), meshes=None, named=None):
         """catalogues: the game's globalcatbin packages (savedsim.bins_files), where its catalogue entries are.
-        meshes: a mesh by the name a shape gives it (face3d.Planner._mesh), for styles that follow the part's shape."""
-        self.ins, self.tex = install, textures
+        meshes: a mesh by the name a shape gives it (face3d.Planner._mesh), for styles that follow the part's shape.
+        named: the index's name for a texture a material names (Planner._texname; 1208: Downloads' have their group in front)."""
+        self.ins, self.tex, self.named = install, textures, named or (lambda name: name)
         if meshes is not None:
             self.mesh = meshes
         self._fam = None
         self._catalogue_files = list(catalogues)
-        self._cat = None
+        self._cat = self._like = None
 
     def catalogue(self, key):
-        """(property items, list of parts) of the game's catalogue entry for part `key`, or None."""
+        """(property items, list of parts) of the game's catalogue entry for part `key`, or None. (1208) For a part from Downloads, the entry of
+        one of the game's for the same place, age and sex: it says where Create-a-Sim lists it, and the new colour gets a copy of its own."""
         if self._cat is None:     # (built whole, then shared: another request never sees it half made)
             import dbpf
             cat = {}
@@ -576,7 +593,31 @@ class InstallSource:
                     except (RecolourError, cc_check.Bad, struct.error, ValueError, UnicodeDecodeError, ElementTree.ParseError):
                         continue
             self._cat = cat
-        return self._cat.get(key)
+        got, entry = self._cat.get(key), self._entry(key)
+        if got is None and (not entry or entry[1] < self.ins.idx.get("cc_from", 1 << 30)):
+            return None
+        whole = lambda c: 0 <= (n := props_of(c[0])["stringsetidx"]) < len(c[1]) and c[1][n][0] == T["STR#"]   # noqa: E731
+        if got is not None and whole(got):   # (1116: the pirate hats' has no text list, which the checker asks for: another's in its place)
+            return got
+        kind, ages, sex = self._place(key)
+        if self._like is None:
+            like = {}
+            for k in sorted(k for k, c in self._cat.items() if whole(c)):
+                place = self._place(k)
+                if place:
+                    like.setdefault(place[0], []).append((k, *place[1:]))
+            self._like = like
+        same = self._like.get(kind, [])
+        near = next((k for k, a, s in same if a & ages and (not sex or not s or s & sex)), None) or next((k for k, a, _ in same if a & ages), same[0][0] if same else None)
+        return self._cat.get(near)
+
+    def _place(self, key):
+        """(outfit: 1 hair, 4 top, 8 whole outfit, 16 bottom; ages; sex) of a part in the index, or None."""
+        v = self.ins.idx["gzps"].get(key)
+        if v:
+            return 1, v[3] or 0, (v[7] if len(v) > 7 else 0) or 0
+        v = self.ins.idx.get("outfits", {}).get(key)
+        return (v[5], v[2] or 0, v[3] or 0) if v else None
 
     def _entry(self, key):
         """A hair part's or clothes part's index entry ([name, package number, ...]), or None."""
@@ -626,5 +667,5 @@ class InstallSource:
         return self.ins.ref(t, g, i)
 
     def texture(self, name, want=1024):
-        got = self.tex.rgba(name, want)
+        got = self.tex.rgba(self.named(name), want)
         return got if got and got[0] * got[1] * 4 == len(got[2]) else None

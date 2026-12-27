@@ -5571,7 +5571,7 @@ class Planner:
             cache[key] = [k for _, k in sorted(out or more or sets)], [k for _, k in sorted(sets)]
         options, sets = cache[key]
         if sets and cats and not cats & EVERYDAY_CATS and isinstance(top[1], int) and top[1] >= self.install.idx.get("cc_from", 1 << 30):
-            options = clothessets.same_set(top_key, sets, self._part_file, self._part_maker) or options
+            options = clothessets.same_set(top_key, sets, self._part_file, self._part_maker, lambda k: self.install.idx["outfits"][k][0]) or options
         # one in the top's colour where the game has one ("aftopsweaterset_blue" with "..._blue" trousers)
         colour = top[0].rsplit("_", 1)[-1] if "_" in top[0] else ""
         same = [k for k in options if colour and self.install.idx["outfits"][k][0].rsplit("_", 1)[-1] == colour]
@@ -5587,7 +5587,10 @@ class Planner:
         """(1144) The creator's ID in a piece of clothing from Downloads, or "": read when it's first asked for, once a file."""
         cache, path = self.__dict__.setdefault("_makers", {}), self._part_file(key)
         if path not in cache:
-            cache[path] = clothessets.makers(path, gz_props)
+            got = clothessets.makers(path, gz_props)
+            if got is None:   # (1218: it couldn't be opened just now: asked again next time)
+                return ""
+            cache[path] = got
         return cache[path].get(key, "")
 
     def _part_layer(self, kind, key):

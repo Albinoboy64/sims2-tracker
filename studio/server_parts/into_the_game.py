@@ -522,6 +522,19 @@ def _made_hair(planner, spec, stage):
     return (fits[0]["key"], {**{k: v for k, v in spec.items() if k != "hairg"}, "hair": fits[0]["colour"]}) if fits else (None, spec)
 
 
+def own_style_at(planner, spec, age):
+    """(1092) The hair part (key) a photo Sim is drawn in at another age than their hairstyle's: the same style made for that age (an elder's grey),
+    as they wear it in the game (savedsim.make's choice). Their own key where it's made for that age, or where the style isn't made for it."""
+    import face3d
+    from studio import savedsim
+    style, stage = spec.get("style"), 3 if age is None else age
+    p = photo_hair_db(planner)["by_key"].get(style)
+    if not p or stage not in face3d.AGE_BITS or p["ages"] & face3d.AGE_BITS[stage]:
+        return style
+    part = _made_hair(planner, spec, stage)[0] or savedsim.pick_hair(planner, style, None, spec["sex"], stage, spec["hair"])
+    return part if part and _wears_style(planner, style, part) else style
+
+
 def _style_made_from(made, style):
     """(901) The key of the hairstyle that one made in Studio (a new colour, shape or cut) was made from (a colour of a colour: the first of
     them), or `style` itself where it wasn't made here or its record has gone."""
@@ -606,6 +619,25 @@ def _custom_left(asked, worn, tone, got):
 WEAR_SAID = {"formal": " in formal wear", "swimwear": " in swimwear", "pyjamas": " in pyjamas", "athletic": " in sportswear", "outerwear": " in outerwear"}   # (1133: in Tracker's changes)
 
 
+def _bottom_they_have(planner, made, sid, spec):
+    """(1217) The bottom this photo Sim went into the game with, where none was chosen and the tracker picked one from Downloads for this very top:
+    which one is picked can change (new clothes, a better rule), and they keep what they have. From the record of what was made, which lists
+    the Downloads clothes each file needs. None where there's none; one that no longer fits is passed over by whoever puts it on."""
+    from studio import cc_check, savedsim
+    outfits, top = planner.install.idx.get("outfits", {}), (spec.get("outfit") or "").lower()
+    v = outfits.get(top)
+    if spec.get("bottom") or not isinstance(v, (list, tuple)) or v[5] != 4 or not isinstance(v[1], int) or v[1] < planner.install.idx.get("cc_from", 1 << 30) or not savedsim.wear_kind(v[4]):
+        return None
+    for r in reversed(made.manifest()["made"]):
+        if r.get("place") != "savedsims" or r.get("tag") != sid:
+            continue
+        needs = {"%08x:%08x" % (n[1], n[2]) for n in r.get("needs_downloads") or () if n[0] == cc_check.T["GZPS"]}
+        lows = [k for k in needs if k in outfits and outfits[k][5] == 16]
+        if top in needs and len(lows) == 1:
+            return lows[0]
+    return None
+
+
 def photo_sim_into_game(h, sc, body):
     """Make the photo Sim body["id"] as a saved Sim and save it into the game's SavedSims folder (the player's
     click, with the game closed: MadeFolder.save checks that, checks the package and writes it safely)."""
@@ -634,6 +666,9 @@ def photo_sim_into_game(h, sc, body):
     worn_for = savedsim.wear_kind((planner.install.idx.get("outfits", {}).get(spec.get("outfit") or "") or [0] * 5)[4]) if spec.get("outfit") and not WEAR_IN_GAME else ""
     if worn_for:   # (1134)
         spec = {k: v for k, v in spec.items() if k not in ("outfit", "oname", "bottom", "bname")}
+    low = _bottom_they_have(planner, made, sid, spec)
+    if low:
+        spec = dict(spec, bottom=low)
     part, spec = _made_hair(planner, spec, stage) if _new_colour(made, spec.get("style")) else (None, spec)   # (934: their hair colour is the made hair's own, before their brows and beard are named)
     if part:
         asked = {k: v for k, v in asked.items() if k != "hairg"}   # (the made hair is worn in its place, so it isn't said to be left out)

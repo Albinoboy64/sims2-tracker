@@ -63,13 +63,49 @@ class SameSet(unittest.TestCase):
         self.assertEqual(self.pick(self.planner(*others, ("Bea set", MAKER, ["top", "bottom"]), ("Bea set bottom", MAKER, ["bottom"]))), "Bea set")
 
     def test_then_the_same_name_but_for_the_part(self):
-        others = [("aaa %d" % n, MAKER, ["bottom"]) for n in range(6)]
+        others = [("aaa %d" % n, NOBODY, ["bottom"]) for n in range(6)]
         self.assertEqual(self.pick(self.planner(*others, ("SilkPJ_Top", MAKER, ["top"]), ("SilkPJ_Bottom", OTHER, ["bottom"]))), "SilkPJ_Bottom")
 
     def test_then_the_same_maker_nearest_in_name(self):
         others = [("aaa %d" % n, OTHER, ["bottom"]) for n in range(6)]
         self.assertEqual(self.pick(self.planner(*others, ("rose_nightwear_upper1", MAKER, ["top"]), ("zinnia_lower", MAKER, ["bottom"]), ("rose_nightwear_silk", MAKER, ["bottom"]))),
                          "rose_nightwear_silk")
+
+    def test_its_own_makers_before_a_strangers_of_the_same_name(self):
+        """(1214) "Pyjama" says little: a stranger's file called so isn't its set where its own maker has one."""
+        self.assertEqual(self.pick(self.planner(("Pyjama_Top", MAKER, ["top"]), ("Pyjama_Bottom", OTHER, ["bottom"]), ("AnnaSleepPants", MAKER, ["bottom"]))), "AnnaSleepPants")
+        self.assertEqual(self.pick(self.planner(("Pyjama_Top", MAKER, ["top"]), ("Pyjama_Bottom", OTHER, ["bottom"]), ("zzz", OTHER, ["bottom"]))), "Pyjama_Bottom", "or it's better than any")
+
+    def test_folders_say_which_set_too(self):
+        for d in ("AnnaSilkSet", "AnnaCottonSet", "Anna", "Bella"):
+            os.makedirs(os.path.join(self.dir, d))
+        where = lambda p: os.path.basename(os.path.dirname(self.pkgs[self.outfits[p.bottom_for(next(k for k, v in self.outfits.items() if v[5] == 4), 3, "f")][1]]))   # noqa: E731
+        self.assertEqual(where(self.planner(("AnnaSilkSet/top", MAKER, ["top"]), ("AnnaCottonSet/bottom", MAKER, ["bottom"]), ("AnnaSilkSet/bottom", MAKER, ["bottom"]))), "AnnaSilkSet")
+        self.assertEqual(where(self.planner(("Bella/Bikini_Bottom_Coral", NOBODY, ["bottom"]), ("Anna/Bikini_Top_Coral", NOBODY, ["top"]), ("Anna/Bikini_Bottom_Coral", NOBODY, ["bottom"]))), "Anna")
+
+    def test_nearest_goes_by_words_not_by_how_the_names_start(self):
+        """(1215)"""
+        for top, right, wrong in (("Top_SilkPJ_red", "Bottom_SilkPJ_blue", "Bottom_FlannelPJ_red"), ("anna_1234567_PJTop", "anna_1234610_PJBottom", "anna_1234568_LoungeBottom")):
+            self.assertEqual(self.pick(self.planner((top, MAKER, ["top"]), (wrong, MAKER, ["bottom"]), (right, MAKER, ["bottom"]))), right)
+
+    def test_sets_named_otherwise(self):
+        """(1216) capitals or not, other words for a top, other languages, and several sets in one file."""
+        others = [("aaa %d" % n, NOBODY, ["bottom"]) for n in range(6)]
+        for top, low in (("SilkPJ_Top", "silkpj_bottom"), ("nuit_haut", "nuit_bas"), ("noche_arriba", "noche_abajo"), ("Cosy tee", "Cosy trousers"), ("lazy tanktop", "lazy shorts"), ("silkpj_top_red", "silkpj_bottom_blue")):
+            self.assertEqual(self.pick(self.planner(*others, (top, NOBODY, ["top"]), (low, NOBODY, ["bottom"]))), low)
+        p = self.planner(("All of it", MAKER, [("top", "afbodysilk_red", 16), ("bottom", "afbottomflannel_red", 16), ("bottom", "bottomsilk_blue", 16), ("bottom", "bottomcord_red", 16), ("top", "silk top red", 16), ("bottom", "silk bottom blue", 16)]))
+        last = [k for k, v in self.outfits.items() if v[5] == 4][-1]
+        self.assertEqual(self.outfits[p.bottom_for(last, 3, "f")][0], "silk bottom blue")
+
+    def test_a_file_that_cant_be_opened_just_now_is_asked_again(self):
+        """(1218)"""
+        from unittest import mock
+        p = self.planner(("rose top", MAKER, ["top"]), ("zinnia", MAKER, ["bottom"]), ("aster", OTHER, ["bottom"]))
+        real = cs.safefile.open_shared
+        with mock.patch.object(cs.safefile, "open_shared", side_effect=PermissionError("in use")):
+            p.bottom_for(next(k for k, v in self.outfits.items() if v[5] == 4), 3, "f")
+        self.assertIs(cs.safefile.open_shared, real)
+        self.assertEqual(self.pick(p), "zinnia")
 
     def test_with_no_set_its_picked_as_before(self):
         """A creator of all noughts is nobody's: two of those aren't by the same person."""
@@ -104,7 +140,7 @@ class SameSet(unittest.TestCase):
             f.write(b"DBPF" + bytes(200))
         self.assertIn(self.pick(p), ("aaa thing", "zzz thing"))
         self.assertEqual((cs.makers(self.pkgs[1], face3d.gz_props), cs.makers(self.pkgs[2], face3d.gz_props), cs.makers(self.pkgs[3], face3d.gz_props)),
-                         ({}, {}, {"1c050000:00000004": MAKER}))
+                         ({}, None, {"1c050000:00000004": MAKER}))
 
 
 if __name__ == "__main__":

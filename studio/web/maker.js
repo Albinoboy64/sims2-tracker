@@ -453,7 +453,7 @@
       : item.colour || store.get("mkColour", "#3a5fcd");
     const presetOn = M.preset?.key === item.key && M.preset.colour || M.from === "photo" && M.taken || item.colour;   // (8.37, item 48: else each picture opens on its own colour)
     M.recipes = got.textures.map((t, k) => Object.assign(fresh(presetOn ? start : t.own || start), M.kind === "furniture" ? {start: t.default} : {},
-      /hat/i.test(t.label) && k > 0 ? {keep: true} : {}));
+      /hat|muff/i.test(t.label) && (k > 0 || got.textures.some(x => /^hair/i.test(x.label))) ? {keep: true} : {})); M.at = Math.max(0, M.recipes.findIndex(r => !r.keep));   // (1116: the hair first)
     M.name = ownName(item.label).replace(/'s (hairstyle|everyday clothes|eyes|brows|skin)$/, "");
     M.name = nameFits(M.name);
     M.genetic = "off"; M.gval = null; M.scores = null;
@@ -1086,7 +1086,7 @@
     try { got = await api("/api/studio/make/check", ask({small, name: M.name})); }
     catch (e) { got = {error: couldnt("check it", e)}; }
     M.busy = false; M.msg = "";
-    M.check = ver === M.ver && small === M.small ? got : null;   // (changed while it was checked: not this one's answer)
+    M.check = ver === M.ver && small === M.small ? got : null; if (M.check?.tone) M.tone = got.tone;   // (changed while it was checked: not this one's answer)
     if (M.open) draw();
   }
   // The question before Put in the game (also for a made item waiting, here and on Today: Phase 5, P18).

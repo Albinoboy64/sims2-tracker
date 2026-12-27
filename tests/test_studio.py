@@ -1982,6 +1982,33 @@ class SceneFiles(TempCase):
             got = studio.wear_on(Planner(), "", {"face": {"tex": ["t-amface-s2"], "hair": old}}, 3, "m", "", None, "a:9")
         self.assertEqual([m["tex"] for m in got["face"]["hair"]["more"]], ["h-thin-base", "h-beard", "h-specs"])
 
+    def test_a_photo_sim_at_another_age_keeps_their_style(self):
+        """(1092) Drawn at another age they had one of the game's other styles, though in the game they'd wear their own."""
+        part = lambda key, age, fam="f1", colour="brown", sex="f", name="x": {"key": key, "ages": age, "fam": fam, "group": fam, "colour": colour, "sex": sex, "name": name, "clone": False}
+        db = {"parts": [part("a", 72), part("t", 4), part("g", 16, colour="grey"), part("other", 2, "f2"), part("bald", 72, "f3")]}
+        db["by_key"] = {p["key"]: p for p in db["parts"]}
+        planner = mock.Mock(_hair_db=lambda: db, hair_plan=lambda *a: {})
+        spec = {"style": "a", "sex": "f", "hair": "brown"}
+        with mock.patch.object(studio, "photo_hair_db", lambda p: db):
+            self.assertEqual([studio.own_style_at(planner, spec, a) for a in (None, 3, 2, 4)], ["a", "a", "t", "g"])
+            self.assertEqual(studio.own_style_at(planner, spec, 1), "a", "not made for a child: theirs, which isn't put on, so the game's is drawn as before")
+            self.assertEqual(studio.own_style_at(planner, {**spec, "style": "gone"}, 2), "gone")
+
+    def test_a_photo_sim_keeps_the_bottom_they_went_in_with(self):
+        """(1217) Which bottom is picked for a top can change with what's in Downloads; the record of their last file says which they have."""
+        G = 0xEBCF3E27
+        idx = {"cc_from": 5, "outfits": {"00000001:00000001": ["gown top", 6, 8, 1, 32, 4], "00000001:00000002": ["low", 6, 8, 1, 32, 16], "00000001:00000003": ["low 2", 6, 8, 1, 32, 16],
+                                        "00000002:00000001": ["game top", 1, 8, 1, 32, 4], "00000001:00000004": ["day top", 6, 8, 1, 7, 4]}}
+        planner = mock.Mock(install=mock.Mock(idx=idx))
+        rec = lambda *lows, tag="p1", place="savedsims": {"place": place, "tag": tag, "needs_downloads": [[G, 1, 1, "a.package"]] + [[G, 1, n, "b.package"] for n in lows]}
+        have = lambda recs, **spec: studio._bottom_they_have(planner, mock.Mock(manifest=lambda: {"made": recs}), "p1", {"outfit": "00000001:00000001", **spec})
+        self.assertEqual(have([rec(2)]), "00000001:00000002")
+        self.assertEqual(have([rec(2), rec(3)]), "00000001:00000003", "the latest")
+        self.assertIsNone(have([rec(2)], bottom="00000001:00000003"), "one they chose is theirs already")
+        self.assertIsNone(have([rec(2)], outfit="00000002:00000001"), "a top of the game's")
+        self.assertIsNone(have([{**rec(2), "needs_downloads": [[G, 1, 4, "a"], [G, 1, 2, "b"]]}], outfit="00000001:00000004"), "for every day the pick never changes")
+        self.assertIsNone(have([rec(2, tag="p2"), rec(2, place="downloads"), rec()]), "somebody else's, or none recorded")
+
     def test_bottoms_listed_and_worn(self):
         """(O1) the bottoms a Sim can wear: the game's by its own rules, custom content whatever its name, none of the
         hidden or costume ones; one asked for goes with a top, and must be a bottom made for them."""
@@ -4321,6 +4348,8 @@ class StudioRoutes(TempCase):
             with mock.patch.object(recolour, "nearest_hair", lambda c, elder=False: "brown"):   # (as 8.82 filed it)
                 self.assertEqual(make(), brown)
             self.assertEqual(make(), brown, "the same one again")
+            check = lambda name: self.req("POST", "/api/studio/make/check", {"hood": "x", "key": "2c17b74a:00000001", "kind": "hair", "small": False, "recipe": "#2f2e2f", "name": name})[1]
+            self.assertEqual([(c["ok"], c["tone"]) for c in (check("Bea"), check("Cleo"))], [(True, "brown"), (True, "black")], "1213: Check says the colour the file gets")
             self.assertEqual(make("Cleo"), black, "another one goes by the colour")
             for r in made.manifest()["made"]:
                 os.remove(os.path.join(made.home, r["undone"]["kept"]))

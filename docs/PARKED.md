@@ -11,6 +11,10 @@ Everything before these went out in 8.84 to 8.86 (27 Dec 2026).
 
 - "Scene: Front, Side, Top and Fit on a lot find a clear view of everyone more often. Things you've added, open doors and every Sim there count now."
 - "Copying a video: someone swinging their legs on a seat is sat, and a dancer who bounces a little is left standing more often."
+- "Make for the game: every hat can have new colours, and so can hair and clothes from your Downloads. A hat keeps its own colours until you change them."
+- "Make for the game: Check names the hair colour your new hair will be listed under."
+- "Photo Sims: at another age they keep their own hairstyle where the game has it. Made again, they keep the bottom that went with their Downloads top."
+- "A top from Downloads gets the bottom from its own maker's set more often."
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
@@ -22,11 +26,6 @@ copy, below). Still to do:
   photo Sims' list knows.
 - **One outfit a photo Sim** (1096): what's chosen goes in under its own kind of wear, and the game picks the rest. Choosing one for each kind isn't built. Only full outfits of the
   other kinds were tried on the Legacy copy (26 Dec 2026), as the game has no tops for them; a top and bottom from Downloads go in the same way, untried there.
-- **A photo Sim drawn at another age than their hairstyle's** (1092) is shown in another style, though the game's copy wears their own at that age.
-- **Many hats still can't be recoloured** (1116): of the 2,316 hairstyle parts Make for the game starts from, 234 are refused, with a reason: 159 snow hats and a few others (a part
-  names a material the game hasn't got), and trucker and pirate hats, halos and some others where another age of the style
-  has no catalogue entry. 8.78 refused 631 of 2,500. The elf hats (1093) are off the list since 1101, and the 20
-  fire fighter helmets (a material with no picture) since 1128.
 - **Pictures of hairstyles** in the same lists: tops, bottoms and full outfits have them (819), hair doesn't yet.
 - **Their jewellery with other outfits** (656): it goes in with their everyday outfit and one chosen for another kind of wear only (1096). Glasses and jewellery are on since the release after 8.72.
 - **Caesar bald and the others the game names oddly** (1006): Studio draws them on a photo Sim, but Put in the game doesn't write them, so they wear

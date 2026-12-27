@@ -5,6 +5,7 @@ import os
 import shutil
 import tempfile
 import unittest
+import unittest.mock
 
 import helpers  # noqa: F401  (puts the repo on the path)
 
@@ -159,6 +160,68 @@ class Colours(unittest.TestCase):
 class Making(unittest.TestCase):
     def kinds(self, res):
         return [r[0] for r in res]
+
+    def test_hats_with_a_part_that_cannot_be_coloured(self):
+        """(1116) A fire fighter's helmet names no picture, a snow hat lists another colour's material that isn't in the game, and some hats' other
+        ages have no catalogue entry: all were refused. Now the hair is coloured, the rest stays the game's, and an age never listed isn't."""
+        class Hat(FakeGame):
+            def __init__(self):
+                super().__init__()
+                self.bare = w.material("s2t_game_helmet", "SimSkin", [("stdMatAlphaBlendMode", "none")], [])
+                U, I, S = 0xEB61E4F7, 0x0C264712, 0x0B8BEA18
+                for k in ("2c17b74a:00000001", "2c17b74a:00000002"):
+                    items = [(t, n, 2 if n == "numoverrides" else v) for t, n, v in self.parts[k]]
+                    self.parts[k] = items + [(U, "override1resourcekeyidx", 3), (I, "override1shape", 0), (S, "override1subset", "hat")]
+                self.bkey = (cc.T["TXMT"], GAME, *self.bare[2:4])
+                self.stale = (cc.T["TXMT"], GAME, 0xFF123456, 0x12345678)
+
+            def parts_list(self, key):
+                return [CRES, SHPE, self.mat[:4], self.bkey, self.stale]
+
+            def ref(self, t, g, i):
+                return self.bare[4] if (t, g, i) == self.bkey[:3] else super().ref(t, g, i)
+
+            def catalogue(self, key):
+                return None if key == "2c17b74a:00000002" else super().catalogue(key)
+        g = Hat()
+        plan = rc.plan(g, "2c17b74a:00000001")
+        self.assertEqual((plan["textures"], plan["labels"]), (["ufhair-brown"], ["hair"]))
+        got = rc.make(g, "2c17b74a:00000001", (40, 90, 220), "Hat")
+        res, kinds = got["resources"], self.kinds(got["resources"])
+        self.assertEqual((kinds.count(cc.T["GZPS"]), kinds.count(cc.T["BINX"]), kinds.count(cc.T["TXTR"])), (3, 2, 1), "adult, teen and the elder's grey; the teen isn't listed")
+        rep = cc.check(w.package_bytes(res), world(g.bkey))
+        self.assertTrue(rep.ok, rep.problems)
+        g.texture = lambda name, want=1024: None
+        with self.assertRaisesRegex(rc.RecolourError, "can't be read from the game"):
+            rc.plan(g, "2c17b74a:00000001")
+
+    def test_another_ages_hat_is_named_by_its_age(self):
+        """(1116) it was "picture 3", so Keep the game's colours for the hat passed it over."""
+        class Two(FakeGame):
+            hat = w.material("s2t_game_hat", "SimSkin", [("stdMatBaseTextureName", "teenhat")], ["teenhat"])
+            def parts_list(self, key): return [CRES, SHPE, self.mat[:4], self.hat[:4]]
+            def ref(self, t, g, i): return self.hat[4] if (t, g, i) == self.hat[:3] else super().ref(t, g, i)
+            def texture(self, name, want=1024): return self.px
+        g = Two()
+        g.parts["2c17b74a:00000002"] = [(t, n, 2 if n == "numoverrides" else v) for t, n, v in g.parts["2c17b74a:00000002"]] + [
+            (0xEB61E4F7, "override1resourcekeyidx", 3), (0x0C264712, "override1shape", 0), (0x0B8BEA18, "override1subset", "hat")]
+        self.assertEqual(rc.plan(g, "2c17b74a:00000001")["labels"], ["hair", "hat, teen"])
+
+    def test_something_from_downloads_is_listed_as_the_games_nearest_is(self):
+        """(1208) A made colour's own texture is asked for by the index's name for it, and its place in the catalogue is the game's nearest part's:
+        neither was found, so the colour box opened on the last colour used and Put in the game always said no."""
+        asked = []
+        idx = {"cc_from": 5, "gzps": {"g:1": ["amhair", 1, 0, 8, [], 0, 1, 2, ""], "g:2": ["afhair", 1, 0, 8, [], 0, 1, 1, ""], "d:1": ["mine", 6, 0, 8, [], 0, 1, 1, ""], "g:3": ["afhairold", 1, 0, 8, [], 0, 1, 1, ""]},
+               "outfits": {"g:4": ["aftop", 1, 8, 1, 7, 4, 0], "d:2": ["mytop", 6, 8, 1, 7, 4, 0], "d:3": ["mybottom", 6, 8, 1, 7, 16, 0]}}
+        src = rc.InstallSource(unittest.mock.Mock(idx=idx), unittest.mock.Mock(rgba=lambda name, want: asked.append(name) or (1, 1, bytes(4))), named=lambda n: "5:" + n)
+        cat = lambda n, strings=True: ([(0, "stringsetidx", 0)], [STR if strings else (0, 0, 0, 0), n])
+        src._cat = {"g:1": cat(1), "g:2": cat(2), "g:4": cat(4)}
+        self.assertEqual([src.catalogue(k) for k in ("g:1", "d:1", "d:2", "g:3")], [cat(1), cat(2), cat(4), None], "a woman's hair as a woman's hair; the game's own with no entry stays unlisted")
+        self.assertIsNone(src.catalogue("d:3"), "the game lists nothing of that kind")
+        src._cat["g:2"], src._like = cat(2, False), None
+        self.assertEqual(src.catalogue("g:2"), cat(1), "1116: the pirate hat's entry has no words")
+        src.texture("mine")
+        self.assertEqual(asked, ["5:mine"])
 
     def test_a_hair_recolour_covers_the_style_in_that_colour_and_passes_the_checker(self):
         g = FakeGame()

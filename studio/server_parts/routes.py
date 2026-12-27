@@ -243,6 +243,7 @@ def handle_get(h, path, qs):
             return h._send(200, {**got, "labels": wear_labels(s.get(k) for s in got.get("sims") or () for k in ("oname", "bname", "sname") if isinstance(s.get(k), str))})
         if path == "/api/studio/photo/face.json":   # (a saved photo Sim by id, or one being made, by its spec)
             import face3d
+            from studio import dbpf_write
             planner = h._get_planner()
             if not h._planner_ready(planner):
                 return h._send(200, {"error": "The game's 3D files aren't read yet."})
@@ -274,14 +275,20 @@ def handle_get(h, path, qs):
             try:
                 wear, whair, low = _wear_args(qs)
                 out = photo_face(planner, game, spec, qs.get("outfit", ["everyday"])[0], oseed, stance, age, whole=qs.get("view", [""])[0] != "face", lists=qs.get("lists", ["1"])[0] != "0")
-                own = [(None, spec.get("style"), None)] if spec.get("style") and not whair else []   # (0.48: their own hairstyle)
+                own = [(None, own_style_at(planner, spec, age), None)] if spec.get("style") and not whair else []   # (0.48: their own hairstyle; 1092: as it is at this age)
                 if spec.get("outfit") and not wear and qs.get("outfit", ["everyday"])[0] in ("", "everyday") and qs.get("view", [""])[0] != "face":   # (0.50: their own everyday clothes; the dialog's face alone needs none)
-                    own.append((spec["outfit"], None, spec.get("bottom")))
+                    low1 = spec.get("bottom")
+                    if not low1:
+                        try:
+                            low1 = _bottom_they_have(planner, _ingame_place(h, _scenes(h), qs.get("hood", [""])[0])[2], pid, spec) if pid else None   # (1217: the one they have in the game)
+                        except (Bad, dbpf_write.Refused):
+                            pass   # (no game folder here, or no record to read: one picked, as before)
+                    own.append((spec["outfit"], None, low1))
                 if own and own[-1][2]:   # (O2: their bottom gone, or not made for this age: their top still, with one picked for it)
                     own.insert(-1, own[-1][:2] + (None,))
                 for o, hk, lo in own:   # (one not made for this age, or gone, leaves the game's)
                     try:
-                        out = wear_on(planner, game, out, age, spec["sex"], stance, o, hk, tone=spec["tone"], skin_guid=spec.get("skin", ""), hshape=spec.get("hshape") if hk else None,
+                        out = wear_on(planner, game, out, age, spec["sex"], stance, o, hk, tone=spec["tone"], skin_guid=spec.get("skin", ""), hshape=spec.get("hshape") if hk and hk == spec["style"] else None,
                                       shape=face3d.body_shape(PHOTO_BODIES.get(spec.get("body"), 0) if age in (None, 2, 3, 4) else 0), bottom=lo)
                     except Bad:
                         pass

@@ -13,6 +13,20 @@ Create parts) fill the window.
 
 ## What's new
 
+- **Hats, Downloads and a photo Sim's own things in Make for the game** (27 Dec 2026, for the release after 8.86; 1092, 1116, 1208, 1213 to 1219).
+  - **Hats** (1116): all 1,385 of the game's hats and hair with something on it were made in a new colour and passed the checker, in memory; 234 parts of the list were refused before. The snow hats
+    list a material of another colour that isn't in the game and is never drawn: one of the part's own holds its place. A material with no picture (the fire fighter helmets) stays the game's. An
+    age with no catalogue entry goes in the family unlisted, as the game's own does. The pirate hats' entry has no words, so another's is borrowed. A hat's or earmuffs' picture keeps the game's
+    colours to start with, at every age. Not tried in the game.
+  - **Things from Downloads, Studio's own among them** (1208): `InstallSource` asks for their pictures by the index's name for them (`named`), and borrows the catalogue entry of the game's nearest
+    part of the same place, age and sex. Before, the colour box opened on the last colour used and Put in the game always refused.
+  - **Check says the hair colour the file gets** (1213; `tone`), where a colour made before stays under the one it had.
+  - **The bottom that goes with a Downloads top** (1214 to 1216, 1218; `clothessets`): the maker counts first, then how alike the file names and their folders are, so "Pyjama_Top" doesn't take a
+    stranger's "Pyjama_Bottom". A file that couldn't be opened is tried again. Sets whose names say nothing alike still get the old pick.
+  - **The bottom stays** (1217; `_bottom_they_have`): a photo Sim made again with the same Downloads top keeps the bottom their last file had, where theirs is a pick.
+  - **Another age** (1092; `own_style_at`): a photo Sim drawn younger or older has their own hairstyle where the game makes it for that age, an elder's in its grey. Of 400 styles, 395 are for
+    elders, 348 for teens and 285 for children.
+  - `CASIE_` clothes are listed from Downloads only (1219). The entries below that say "three of 2,735" and "24,992 picks" were each measured once; no test holds them.
 - **Views on a lot, copying a video and sitting** (27 Dec 2026, for the release after 8.86; 1103 to 1107, 1131, 1204 to 1207, 1211, 1212).
   - **Views** (`clearWay`, `lotSolid`): what stands in the scene counts as in the way as the lot's own things do (not against hips: chairs are pushed in), every Sim is judged however many
     there are, and a door is tested where it swings to when a Sim stands at it. Fans and windmills don't count. Each point is tested with one either side of it (7 cm at the head, 12 at the
