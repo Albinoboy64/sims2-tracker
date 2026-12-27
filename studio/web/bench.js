@@ -609,7 +609,7 @@ window.StudioBench = (() => {
     const SS = window.StudioScene, S = SS.state;
     await until(() => S.open && S.scene, "the scene");   // (the 3D view is made with the first Sim)
     const hood = S.scene.hood, res = [], base = nm => String(nm || "").toLowerCase().replace(/^casie_/, "").replace(/_[a-z0-9]+$/, "");
-    SS.photoLookW = o.weights; SS.photoLookLab = o.lab;   // (the score's weights tried; o.reuse: each Sim's picture kept from an earlier run in this visit, so tries needn't draw again)
+    SS.photoLookW = o.weights; SS.photoLookLab = o.lab; SS.photoLookLow = o.low;   // (the score's weights tried; o.reuse: each Sim's picture kept from an earlier run in this visit, so tries needn't draw again)
     for (const s of examPool(o)) {
       if (o.count && res.filter(r => !r.error).length >= o.count) break;
       try {
@@ -639,10 +639,10 @@ window.StudioBench = (() => {
         if (rank < 0) { res.push({name: s.guid, outfit: wear.outfit, error: "not offered", top: list.slice(0, 2).map(x => x[1])}); continue; }   // (a uniform or costume the game hides from Create-a-Sim: photo matching never offers it)
         const srank = list.findIndex(x => own ? base(x[1]) === base(own) : x[0] === wear.outfit);
         res.push({name: s.guid, sex: s.sex, outfit: wear.outfit, oname: own, rank: rank < 0 ? null : rank + 1, srank: srank < 0 ? null : srank + 1,
-                  top: list.slice(0, 5).map(x => [x[1], +x[3].toFixed(3)]), n: list.length, ...(o.keep ? {pic: cv.toDataURL("image/jpeg", 0.8)} : {})});
+                  top: list.slice(0, 5).map(x => [x[1], +x[3].toFixed(3)]), n: list.length, low: list.find(x => x[5])?.[5].name || "", lowOwn: wear.bottom || "", ...(o.keep ? {pic: cv.toDataURL("image/jpeg", 0.8)} : {})});
       } catch (e) { res.push({name: s.guid, error: String(e.message || e)}); }
     }
-    SS.photoLookW = SS.photoLookLab = undefined;
+    SS.photoLookW = SS.photoLookLab = SS.photoLookLow = undefined;
     if (o.name) await post(o.name, {name: o.name, at: new Date().toISOString(), half: o.half || "", weights: o.weights, lab: o.lab, hood, sims: res.map(r => ({...r, pic: undefined}))});
     const ok = res.filter(r => r.rank);
     return {first: ok.filter(r => r.rank === 1).length, top5: ok.filter(r => r.rank <= 5).length, styleFirst: res.filter(r => r.srank === 1).length,

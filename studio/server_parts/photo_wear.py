@@ -766,17 +766,17 @@ def outfit_look(planner, okey, head):
             "cover": [round(acc[r][3] / acc[r][4], 2) if acc[r][4] else -1 for r in ("up", "fore", "thigh", "shin")]}
 
 
-def outfit_looks(planner, age, sex, start=0, count=25, downloads=None, only=None):
+def outfit_looks(planner, age, sex, start=0, count=25, downloads=None, only=None, bottoms=False):
     """(0.50) {"total", "items": [[key, name, file, look (outfit_look's, or None), 4 a top or 8 a full outfit], ...]} for the everyday outfits a
     Sim of this age and sex can wear (wardrobe's, as a photo Sim's own clothes are their everyday ones), count of them
     from start; each worked out once per reading of the install. The lock is let go between outfits, so Sims waiting
-    to be drawn don't wait for the whole batch."""
+    to be drawn don't wait for the whole batch. bottoms (637): the everyday bottoms worn with a top instead (16)."""
     work = planner.__dict__.setdefault("_work", threading.Lock())
     with work:
         if downloads:
             planner.install.ready(downloads)
-        every = set(studio_outfits(planner, age, sex, "everyday"))
-        items = [x for x in wardrobe(planner, age, sex, "outfit", downloads) if x[0] in every and (only is None or x[0] in only)]
+        every = set(studio_bottoms(planner, age, sex) if bottoms else studio_outfits(planner, age, sex, "everyday"))
+        items = [x for x in wardrobe(planner, age, sex, "bottom" if bottoms else "outfit", downloads) if x[0] in every and (only is None or x[0] in only)]
         cache = _cache(planner).setdefault("_outfit_looks", {})
         if cache.get("idx") is not planner.install.idx or len(cache) > 4000:
             cache.clear(); cache["idx"] = planner.install.idx

@@ -523,13 +523,13 @@ def handle_get(h, path, qs):
             game = _game_of(h, qs.get("hood", [""])[0])
             if not game:
                 return h._send(404, {"error": "no such neighbourhood"})
-            only = None
+            only, low = None, qs.get("part", [""])[0] == "bottom"   # (637: the bottoms, to go with a top)
             if qs.get("trial", [""])[0] == "1":   # (Phase 4b, 2c: only the outfits being tried on)
                 tr = trial_for(h, planner, game)
                 if not tr:
                     return h._send(200, {"error": "Nothing is being tried on."})
                 planner, only = tr["planner"], {k for k, v in tr["keys"].items() if v[0] == "outfit"}
-            return h._send(200, outfit_looks(planner, age, sex, start, count, discovery.downloads_of(game), only=only))
+            return h._send(200, outfit_looks(planner, age, sex, start, count, discovery.downloads_of(game), only=only, bottoms=low))
         if path == "/api/studio/petfaces.json":   # (0.94: a posed pet's expressions, by kind)
             planner = h._get_planner()
             if not h._planner_ready(planner):

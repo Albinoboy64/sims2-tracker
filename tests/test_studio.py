@@ -6844,13 +6844,17 @@ class SceneUxPage(unittest.TestCase):
     def test_found_clothes_keep_a_chosen_bottom(self):
         """(803) Find the closest, Find online's try and Check for closer matches dropped it, even for a top."""
         self.assertEqual(self.scene.count("delete sp.bottom; delete sp.bname; }"), 2, "only where clothes are put on (wearFound), and by hand")
-        for part in ("wearFound(ph.spec, k, nm, part)", "wearFound(ph.spec, x.key, x.name, x.part)", "wearFound(s, top[0], top[1], top[4])", "if (part !== 4) {"):
+        for part in ("wearFound(ph.spec, k, nm, part, low)", "wearFound(ph.spec, x.key, x.name, x.part)", "wearFound(s, top[0], top[1], top[4], top[5])", "if (part !== 4 || (low && "):
             self.assertIn(part, self.scene)
         items = [["a:1", "aftop_blue", "", 4, 7], ["a:2", "afbody_red", "", 8, 7]]
         with mock.patch.object(studio, "studio_outfits", return_value=["a:1", "a:2"]), mock.patch.object(studio, "wardrobe", return_value=items), \
                 mock.patch.object(studio, "outfit_look", return_value=None):
             got = studio.outfit_looks(types.SimpleNamespace(install=mock.Mock(), model=mock.Mock()), 3, "f")["items"]
         self.assertEqual([(x[0], x[4]) for x in got], [("a:1", 4), ("a:2", 8)], "which are tops is sent")
+        with mock.patch.object(studio, "studio_bottoms", return_value=["a:3"]), mock.patch.object(studio, "wardrobe", side_effect=lambda p, a, s, kind, d=None: [["a:3", "afbottom_jeans", "", 16, 7]] if kind == "bottom" else items), \
+                mock.patch.object(studio, "outfit_look", return_value={"top": None, "low": [20, 30, 90], "cover": [-1, -1, 1, 1]}):
+            got = studio.outfit_looks(types.SimpleNamespace(install=mock.Mock(), model=mock.Mock()), 3, "f", bottoms=True)["items"]
+        self.assertEqual([(x[0], x[4], x[3]["low"]) for x in got], [("a:3", 16, [20, 30, 90])], "(637) the bottoms, by the same reading")
 
     def test_the_feet_and_floor_fixes_are_apart(self):
         """(801) 8.64 had how it's copied and two fixes as one tick. (805) A new copy starts on Normal smoothing."""

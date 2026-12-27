@@ -607,22 +607,35 @@
     const me = await photoLook(ph);
     if (bodyOnly && !(me.body && me.top)) return null;
     if (!me.top && me.cover.every(c => c < 0)) throw new Error("their clothes couldn't be seen clearly in the photo");
-    const all = [];
-    let from = 0, total = 1;
-    while (from < total) {
-      const got = await api(`/api/studio/photo/outfits.json?hood=${encodeURIComponent(S.scene.hood)}&age=${encodeURIComponent(ph.age || "Adult")}&sex=${ph.spec.sex}&from=${from}&n=25${q}`);
-      if (got?.error) throw new Error(got.error);
-      wearLabels(got);
-      total = got.total || 0; from += 25; all.push(...(got.items || []));
-      say?.(Math.round(100 * Math.min(from, total) / Math.max(1, total)));
-      if (!(got.items || []).length) break;
-    }
-    return all.filter(x => x[3]).map(([k, nm, f, look, part]) => [k, nm, f, lookScore(me, look), part]).sort((a, b) => b[3] - a[3]);
+    const read = async (more, done) => {
+      const all = [];
+      let from = 0, total = 1;
+      while (from < total) {
+        const got = await api(`/api/studio/photo/outfits.json?hood=${encodeURIComponent(S.scene.hood)}&age=${encodeURIComponent(ph.age || "Adult")}&sex=${ph.spec.sex}&from=${from}&n=25${more}`);
+        if (got?.error) throw new Error(got.error);
+        wearLabels(got);
+        total = got.total || 0; from += 25; all.push(...(got.items || []));
+        done(Math.min(from, total) / Math.max(1, total));
+        if (!(got.items || []).length) break;
+      }
+      return all.filter(x => x[3]);
+    };
+    // (637) with their legs in the photo, the closest bottom too: a top is then compared as it would be worn, with it
+    const legs = !!me.low || me.cover[2] >= 0 || me.cover[3] >= 0, withLow = legs && !q && (PH.lookLow ?? true);
+    const lows = withLow ? await read("&part=bottom", v => say?.(Math.round(30 * v))) : [];
+    const mine = {top: null, low: me.low, cover: [-1, -1, me.cover[2], me.cover[3]]};
+    const low = lows.map(x => [x, lookScore(mine, x[3])]).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+    const all = await read(q, v => say?.(Math.round(withLow ? 30 + 70 * v : 100 * v)));
+    const worn = (look, part) => part === 4 && low ? {top: look.top, low: low[3].low, cover: [look.cover[0], look.cover[1], low[3].cover[2], low[3].cover[3]]} : look;
+    return all.map(([k, nm, f, look, part]) => [k, nm, f, lookScore(me, worn(look, part)), part, part === 4 && low ? {key: low[0], name: low[1]} : null]).sort((a, b) => b[3] - a[3]);
   }
-  // clothes found for them put on: a top keeps the bottom the player chose, a full outfit takes its place (803)
-  function wearFound(sp, key, name, part) {
+  // clothes found for them put on: a top keeps the bottom the player chose, a full outfit takes its place (803). low
+  // (637): the bottom found with it, {key, name}, worn unless they've chosen one; one found before gives way to it
+  const LOW_FOUND = new WeakMap();
+  function wearFound(sp, key, name, part, low = null) {
     sp.outfit = key; sp.oname = String(name).slice(0, 120);
-    if (part !== 4) { delete sp.bottom; delete sp.bname; }
+    if (part !== 4 || (low && sp.bottom && LOW_FOUND.get(sp) === sp.bottom)) { delete sp.bottom; delete sp.bname; }
+    if (part === 4 && low && !sp.bottom) { sp.bottom = low.key; sp.bname = String(low.name).slice(0, 120); LOW_FOUND.set(sp, low.key); }
   }
   // the hairstyles a Sim of this sex can wear, best first: [[key, name, file, score 0-1, colours], ...] (say: how far,
   // 0-100). One a style: its colours (the same outline) are grouped, as [[key, name, file], ...]
@@ -707,7 +720,8 @@
       }
       out.push([key, name, file, score, colours]);
     }
-    return out.sort((a, b) => b[3] - a[3]).map(x => { const [k, nm, f] = hairIn(x[4], ph.spec.hair); return [k, nm, f, x[3], x[4]]; });
+    // (1283) a recolour of the same style scores the same: the game's own first, whose colour is what its name says
+    return out.sort((a, b) => b[3] - a[3] || !!a[2] - !!b[2]).map(x => { const [k, nm, f] = hairIn(x[4], ph.spec.hair); return [k, nm, f, x[3], x[4]]; });
   }
   // (13 Dec 2026) the closest hairstyles to every photo of them that shows their face (the first, and others at their
   // own turn), each style's overlap averaged over the photos; the first photo's search is kept for D3's shaping. Bench
