@@ -3670,3 +3670,8 @@ the answers that aren't "Can't tell" (21 of 30). Before winning puts Combed back
 identical to be honest". The pictures do differ. Bushy 14 against Combed 11; Thin 1 against Combed 4; men 10 to 5 for the brows chosen by
 shape, women 5 to 10. None of these passes the rule, and they were looked at afterwards, so nothing is read into them. By
 the rule the owner chose: "Yes, back to Combed". `PHOTO_BROW_PICK` is off for the release after 8.87; the brow colour is still read.
+
+**Round 7's first answers don't count.** The owner said afterwards: "I didn't realise we were looking at eyebrows, I thought it was the
+browline". The browline is the same on both Sims of every pair, so the tie says nothing about the eyebrows. The round is
+set up again with a question that says so. The change to Combed isn't released, and waits for the second go. Round 6's remark about brows
+being hard to check may have meant the browline too.

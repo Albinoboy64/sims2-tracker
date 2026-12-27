@@ -810,8 +810,7 @@
   // on drawn Sims with random faces, tones, hair colours and sexes, the brows drawn on a plain face as the choices: right
   // 34 of 45 (seed 4242) and 35 of 45 (777), against 15 of 45 for Combed every time (STAGE_LEDGER). rgb: the brow's own
   // colour, from its darkest third, for a brow made in it.
-  // Off since 27 Dec 2026: people's round 7 was a tie with Combed every time, 15 to 15, and the owner chose Combed. The
-  // colour is still read.
+  // Off since 27 Dec 2026: the owner chose Combed every time (people's round 7, STAGE_LEDGER). The colour is still read.
   const PHOTO_BROW_PICK = false;
   const BROW_LINES = [[[107, 66, 105, 63, 70], [55, 65, 52, 53, 46]], [[336, 296, 334, 293, 300], [285, 295, 282, 283, 276]]];
   function browPatch(cv, L, NU = 24, NV = 12) {
