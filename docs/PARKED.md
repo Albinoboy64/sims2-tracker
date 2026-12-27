@@ -7,15 +7,7 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything before these went out in 8.84 to 8.86 (27 Dec 2026).
-
-- "Scene: Front, Side, Top and Fit on a lot find a clear view of everyone more often. Things you've added, open doors and every Sim there count now."
-- "Copying a video: someone swinging their legs on a seat is sat, and a dancer who bounces a little is left standing more often."
-- "Make for the game: every hat can have new colours, and so can hair and clothes from your Downloads. A hat keeps its own colours until you change them."
-- "Make for the game: Check names the hair colour your new hair will be listed under."
-- "Photo Sims: at another age they keep their own hairstyle where the game has it. Made again, they keep the bottom that went with their Downloads top."
-- "A top from Downloads gets the bottom from its own maker's set more often."
-- "Lot maker: big houses of three or four full storeys can go in the lot bin."
+Everything waiting here went out in 8.84 to 8.87 (27 Dec 2026).
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
