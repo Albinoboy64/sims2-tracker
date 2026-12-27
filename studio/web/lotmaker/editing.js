@@ -14,8 +14,9 @@
     const bits = [];
     if (L.tool === "paint") bits.push(`<label class="lm-field">Paint <select id="lmPaintWhat">${PAINT_WHAT.map(([k, n]) => `<option value="${k}"${(L.paintWhat || "both") === k ? " selected" : ""}>${n}</option>`).join("")}</select></label>`);
     if (L.tool === "select") bits.push(`<span class="hint" id="lmSelSay" role="status">${esc(selText())}</span>`);
+    if (L.tool === "roof") bits.push(`<button type="button" class="btn small" id="lmRoofAll" title="Roofs every closed room, in the shape chosen on the left"${L.up.some(u => u.segs.size) ? "" : " disabled"}>Roof over the whole house</button>`);   // (E36)
     if (L.tool === "things") { loadThings(); bits.push(thingBar()); }   // (loadThings: again only for another kind or size)
-    bits.push(`<span class="sc-gap"></span><button type="button" class="btn small" id="lmZoomOut" title="Zoom out (or the mouse wheel)"${(L.zoom || 1) > 1 ? "" : " disabled"}>−</button>`
+    bits.push(`<span class="sc-gap"></span>${L.w ? viewSwitch() : ""}<button type="button" class="btn small" id="lmZoomOut" title="Zoom out (or the mouse wheel)"${(L.zoom || 1) > 1 ? "" : " disabled"}>−</button>`
       + `<button type="button" class="btn small" id="lmZoomIn" title="Zoom in (or the mouse wheel)"${(L.zoom || 1) < ZOOM_MOST ? "" : " disabled"}>+</button>`
       + `<button type="button" class="btn small" id="lmFit" title="The whole lot in view"${(L.zoom || 1) > 1 ? "" : " disabled"}>Fit</button>`);
     return `<div class="lm-optbar" id="lmOptBar">${bits.join("")}</div>`;

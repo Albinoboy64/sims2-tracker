@@ -1,6 +1,6 @@
 /* ================= Faces =================
    Any Sim or pet as the game saved them, made by the same server code as the parents beside Babies' children and
-   drawn by the same viewer (f3dView, and f3dBig for the bigger view), with the same outfit, expression and pose
+   drawn by the same viewer (f3dView), with the same outfit, expression and pose
    menus. Every life stage since 7.74. One Sim, a second beside them, or their whole household; each set of Sims
    keeps its own state (panel.f3dKeep), so going back and forth loses nothing. (Part 7: two Sims' children are in
    Babies only, through Their children; Studio's shell.js adds Pose in Scene beside it.) */
@@ -60,14 +60,13 @@ function renderFacesPanel() {
         + (d ? `<div class="faces-tools">`
             + (sims3 ? field("Clothes", `<span class="f3d-outfit">${f3dOutfitSel(st)}<button class="btn small" id="f3dDress" type="button" title="Other outfits of the same kind, then their own again">Other outfits</button>${st.oseed ? `<button class="btn small" id="f3dOwn" type="button" title="The outfit saved in the game">Their own</button>` : ""}</span>`)
               + field("Expression", f3dExprSel(st)) + field("Head", f3dPoseSel(st)) : "")
-            + `<div class="faces-btns"><button class="btn small" type="button" id="f3dBig" data-f3d-big="p0" title="One face big: whole body, poses and animations">Bigger view</button>`
-            + `<button class="btn small" type="button" id="f3dSave" title="Save these faces as one picture in Windows' Downloads folder">Save picture</button>`
+            + `<div class="faces-btns"><button class="btn small" type="button" id="f3dSave" title="Save these faces as one picture in Windows' Downloads folder">Save picture</button>`
             + `<button class="btn small f3d-more-btn" id="f3dMoreBtn" type="button" aria-expanded="${more}" aria-controls="f3dMoreBox">More <span aria-hidden="true">▾</span></button></div>`
             + `<div class="f3d-more" id="f3dMoreBox"${more ? "" : " hidden"}><div class="f3d-bar">`
             + (sims3 ? `<button class="btn small" id="f3dCas" type="button" aria-pressed="${store.get("f3dCas", false)}" title="Faces as Create-a-Sim's camera and lights show them">Create-a-Sim view</button>` : "")
             + `<button class="btn small" id="f3dReal" type="button" aria-pressed="${store.get("f3dReal", false)}" title="Every age at its real size, as in the game">Real sizes</button></div></div>`
             + `</div>` : "")
-        + `</section><p class="hint faces-big-hint">Bigger view shows the whole body, poses and the game's animations.</p>`);
+        + `</section>${window.Studio ? `<p class="hint faces-big-hint">To see them close up, head to toe or moving, press Pose in Scene or double-click a face.</p>` : ""}`);
   simFinder($("#facesA")); simFinder($("#facesB"));
   $("#facesA").onchange = e => { panel.a = e.target.value; panel.facesChose = true; if (panel.b === panel.a) panel.b = ""; keepFocus(renderPanel); };
   $("#facesB") && ($("#facesB").onchange = e => { panel.b = e.target.value === panel.a ? "" : e.target.value; keepFocus(renderPanel); });
@@ -137,18 +136,6 @@ async function facesLoad(who) {   // who: the Sims (or pets) shown, in order
     const pad = list => list.length > 1 ? list : [...list, null];   // (one Sim: the second place empty, as before)
     st.data = {parents: pad(faces.map(f => f.face)), stages: [], portrait: faces[0].portrait, who,
                expressions: faces.find(f => Object.keys(f.expressions || {}).length)?.expressions || faces[0].expressions, poses: faces[0].poses, outfit: faces[0].outfit};
-    // the same Sims head to toe, asked for only when the bigger view's Whole body is first switched on
-    const hood = current;
-    st.data.fetchWhole = async (stance = "", anim = "", only = "") => {
-      const got = [];
-      for (const [i, x] of who.entries()) {
-        if (anim && only !== "p" + i) { got.push(null); continue; }   // an animation: that Sim only
-        const r = await api(`/api/face3d/${encodeURIComponent(hood)}/${x.guid}.json?${q}&body=whole` + (stance ? "&stance=" + stance : "") + (anim ? "&anim=" + anim : ""));
-        if (r.error) return r;
-        got.push(r.face);
-      }
-      return {parents: pad(got), stages: []};
-    };
   } catch (e) { st.msg = e?.message === "" ? "" : e?.message || "the tracker didn't answer"; st.data = null; }   // (8.35) "": left (another Sim chosen), not an error
   st.busy = false;
   if (st.again && panel?.f3d === st) { st.again = false; st.msg = ""; return facesLoad(who); }
@@ -179,11 +166,10 @@ const BABY_HEAD = "Only a baby's head is drawn here. Add them to a scene to see 
 const f3dMissingLink = `<button class="btn link small" type="button" data-sims-cc-open title="In the Downloads check">Sims' missing custom content</button>`;
 function facesShow(d, who) {
   F3D_LOOK = d.portrait?.lights?.length ? d.portrait : F3D_GAME_LOOK;
-  const out = $("#f3dOut"), [A, B] = [who[0], who[1] || who[0]];
+  const out = $("#f3dOut");
   const words = x => x.species ? petKind(x) : [genesText(x), x.age === "Elder" ? "hair grey with age" : ""].filter(Boolean).join(" · ");
   out.innerHTML = `<div class="f3d-tree"><div class="f3d-par faces-row" role="group" aria-label="Their faces">` + who.map((x, i) =>
       `<figure><canvas width="264" height="320" data-f3dp="${i}" aria-label="${esc(x.first)}, from their saved face"></canvas>`
-      + `<button type="button" class="f3d-zoom" data-f3d-big="p${i}" title="Bigger view" aria-label="Bigger view of ${esc(x.first)}">⤢</button>`
       + `<figcaption><b>${esc(fullName(x))}</b><br>${esc(words(x))}`
       + (f3dMissingText(x, d.parents[i]) ? `<span class="f3d-miss hint">${esc(f3dMissingText(x, d.parents[i]))} ${f3dMissingLink}</span>` : "")
       + (isBaby(x) ? `<span class="f3d-miss hint">${BABY_HEAD}</span>` : "")
@@ -193,17 +179,17 @@ function facesShow(d, who) {
   for (const v of f3dViews) try { v.close(); } catch {}
   const views = f3dViews = [...out.querySelectorAll("canvas[data-f3dp]")].map(c => f3dView(c, d.parents[+c.dataset.f3dp], ref));
   f3dExpress();
-  $("#dBody").querySelectorAll("[data-f3d-big]").forEach(b => b.onclick = () => f3dBig(d, A, B, b.dataset.f3dBig));
-  f3dTurning(out, views, c => f3dBig(d, A, B, "p" + c.dataset.f3dp));
+  // (E39) close up, head to toe and moving are Scene's: a double-click or Enter opens that Sim there
+  f3dTurning(out, views, c => window.Studio?.scene({guids: [who[+c.dataset.f3dp].guid]}), window.Studio ? "Enter opens them in Scene" : "");
 }
 /* Dragging any face turns them all, and so do the left and right arrow keys on a face (Part 7); a double-click or
-   Enter opens that face in the bigger view (big). */
-function f3dTurning(out, views, big) {
+   Enter opens that face bigger (big): the bigger view in Babies, Scene in Faces (said: what the keys do, for a reader). */
+function f3dTurning(out, views, big, said = "Enter shows it bigger") {
   let yaw = 0, drag = null;
   const redraw = () => views.forEach(v => v && v.draw(yaw));
   out.querySelectorAll("canvas").forEach(c => {
     c.tabIndex = 0;
-    c.setAttribute("aria-label", c.getAttribute("aria-label") + ". The left and right arrow keys turn it, Enter shows it bigger");
+    c.setAttribute("aria-label", c.getAttribute("aria-label") + ". The left and right arrow keys turn it" + (said ? ", " + said : ""));
     c.onpointerdown = e => { drag = e.clientX; c.setPointerCapture(e.pointerId); };
     c.onpointermove = e => { if (drag === null) return; yaw = f3dWrap(yaw + (e.clientX - drag) * 0.012); drag = e.clientX; redraw(); };
     c.ondblclick = () => big(c);

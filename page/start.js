@@ -372,7 +372,9 @@ $("#viewPanel").addEventListener("click", async e => {
   }
 });
 $("#viewOnly").onclick = () => { store.set("viewOnly", ""); viewShow(); render(); };
-$("#main").addEventListener("click", e => { const v = e.target.closest("[data-view-again]") && VIEW_STARTERS.find(x => x.s.only === viewOnly()); if (v) { viewApply({...v, s: {...v.s, whereShow: "all"}}); $("#viewMenu > summary").focus(); } });
+$("#main").addEventListener("click", e => { const v = e.target.closest("[data-view-again]")
+  && (VIEW_STARTERS.find(x => x.s.only === viewOnly()) || {id: store.get("viewAt", ""), name: "Sims who died", s: {showBin: true, showTownies: true, showDead: true, showGone: false, only: viewOnly(), sortBy: null, q: ""}});   // (one saved before 8.89)
+  if (v) { viewApply({...v, s: {...v.s, whereShow: "all"}}); $("#viewMenu > summary").focus(); } });
 $("#main").addEventListener("click", e => { if (e.target.closest("[data-view-all]")) { $("#viewOnly").click(); $("#viewMenu > summary").focus(); } });
 /* ================= start ================= */
 drawIcons();

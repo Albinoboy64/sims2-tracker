@@ -1,4 +1,4 @@
-/* Sims 2 Tracker Studio: the music video maker (0.75), opened from Scene's File menu.
+/* Sims 2 Tracker Studio: the music video maker (0.75), opened from Scene's Dance from a video.
 
    A whole song (up to 5 minutes) copied onto the scene's Sims and saved as an MP4:
    1. The song: a video file, kept by the tracker (studio/musicvideo.py) so a long job can carry on another day. Its
@@ -390,20 +390,19 @@
   // (Part 7) opened from Dance from a video: with the song's video chosen there (file), or one to carry on (id)
   function open(opts = {}) {
     const k = K();
+    if (!opts.file && !opts.id) return window.StudioScene.copyDialog();
     if (!people().length) return toast("Add the Sims who'll dance to the scene first.", true);
     if (k.S.playing) k.stopPlay();
     st.job && (st.job.off = true);
-    k.dialog("Make a music video", `<div id="mvBody">${loadingHtml("Looking for music videos you started")}</div>`, box => {
+    k.dialog("Make a music video", `<div id="mvBody">${loadingHtml("Opening it")}</div>`, box => {
       st.box = box; box.classList.add("sc-mvdlg");
       // (closed, or another dialog opened over it: the song, up to 200 MB, let go)
       new MutationObserver((_, ob) => { if (!box.isConnected) { ob.disconnect(); if (st.box === box) release(); } }).observe($q("#scDialog") || document.body, {childList: true});
     });
     // (Part 7 review) a song's video that can't be used says why and leaves the usual choices, not the placeholder
-    if (opts.file) return newSong(opts.file).then(used => used || listKept());
-    if (opts.id) return reopen(opts.id);
-    listKept();
+    // (E32) the choices are Scene's Dance from a video, the one start there is
+    return opts.id ? reopen(opts.id) : newSong(opts.file).then(used => used || !st.box?.isConnected || window.StudioScene.copyDialog());
   }
-  const listKept = () => api("/api/studio/mv/list").then(r => start(r.videos || [], r.removed || 0)).catch(() => start([]));
   function release() {
     if (st.job) st.job.off = true;
     if (st.url) URL.revokeObjectURL(st.url);
@@ -419,35 +418,6 @@
       + (again ? `<button type="button" class="btn primary" id="mvRetry">${stopped ? "Carry on" : "Try again"}</button>` : "") + `</div>`);
     if ($q("#mvToCast")) $q("#mvToCast").onclick = () => castStep();
     if ($q("#mvRetry")) $q("#mvRetry").onclick = () => again();
-  }
-  function start(kept, gone = 0) {
-    const k = K();
-    const b = body(`<ul class="mv-what"><li><b>Dancers:</b> up to six people in the song's video, each played by a Sim in this scene you choose.</li>`
-        + `<li><b>Setting:</b> this scene, as it is now: its lot or background, light and furniture. It's kept with the music video.</li>`
-        + `<li><b>Camera:</b> it follows the video's own shots, cutting where the video cuts.</li>`
-        + `<li><b>Song:</b> the whole song. To use part of it, add the finished music video to Videos and trim it there.</li></ul>`
-        + k.hintMore("Choose the song's video. Then click each dancer once, and Studio finds them in every shot.",
-        "A whole song takes a long time to copy, often most of an hour, and it's kept as it goes, so you can stop and carry on later. Only the last three music videos are kept. The video never leaves this PC.")
-      + `<div class="sc-tools"><button type="button" class="btn small primary" id="mvFile">Choose the song's video…</button></div>`
-      + `<input type="file" id="mvFileIn" accept="video/mp4, video/webm, .mp4, .webm, .mov, .m4v, .avi, .wmv, .mkv" hidden>`
-      + (kept.length ? `<h4>Carry on</h4><ul class="sc-list">${kept.map(r => `<li><span>${esc(r.name || "A music video")}${r.file ? " (made)" : r.parts ? ` (${r.parts} pieces of movement kept)` : ""}</span>`
-        + `<button type="button" class="btn small" data-mv-open="${esc(r.id)}">${r.file ? "Open" : "Carry on"}</button><button type="button" class="btn small" data-mv-del="${esc(r.id)}" title="Move it to the tracker's removed folder">Remove</button></li>`).join("")}</ul>` : "") + `<div id="mvGone"></div>`);
-    if (!b) return;
-    window.Studio?.removedVideos?.($q("#mvGone"), gone);
-    const fin = $q("#mvFileIn");
-    $q("#mvFile").onclick = () => fin.click();
-    fin.onchange = () => { const f = fin.files[0]; fin.value = ""; if (f) newSong(f).then(used => used || listKept()); };
-    b.querySelectorAll("[data-mv-open]").forEach(x => x.onclick = () => reopen(x.dataset.mvOpen));
-    b.querySelectorAll("[data-mv-del]").forEach(x => x.onclick = async () => {   // (8.35: asked first, and Undo)
-      const id = x.dataset.mvDel, name = kept.find(r => r.id === id)?.name || "this music video";
-      // (8.37, item 51: it can be undone, so no question first: Undo on the message)
-      try { await api("/api/studio/mv/delete", {id}); }
-      catch (e) { return toast(couldnt("remove it", e), true); }
-      const again = () => { if ($q("#mvFile")) listKept(); };
-      const said = toast(`Removed “${name}”.`, false, 0, {action: {label: "Undo", run: () => api("/api/studio/mv/restore", {id}).then(again).catch(e => toast(couldnt("put it back", e), true))}});
-      addEventListener("studio-removed-cleared", () => said.remove(), {once: true});   // (521)
-      again();
-    });
   }
   // ---- 1. the song
   async function newSong(file) {
@@ -1084,8 +1054,13 @@
     }).catch(e => stuck(couldnt("draw the video", e), renderStep, {cast: true}));
   }
   function doneStep(name) {
-    body(`<p>The music video is made: ${esc(name)}.</p>${st.p?.opts ? joinsField(st.p.opts.joins) : ""}<div class="sc-dlg-end"><button type="button" class="btn" id="mvRadio" title="Play this song on a station in the game">Put this song on the radio…</button><button type="button" class="btn" id="mvAgain" title="Draw it again with the scene as it is now">Draw it again</button><button type="button" class="btn primary" id="mvGet" title="It goes where your browser keeps downloads">Save the video…</button></div>`);
+    body(`<p>The music video is made: ${esc(name)}.</p>${st.p?.opts ? joinsField(st.p.opts.joins) : ""}<div class="sc-dlg-end"><button type="button" class="btn" id="mvRadio" title="Play this song on a station in the game">Put this song on the radio…</button><button type="button" class="btn" id="mvAgain" title="Draw it again with the scene as it is now">Draw it again</button><button type="button" class="btn" id="mvToVideo" title="Trim it, or put it with other clips, in Videos">Add it to a video…</button><button type="button" class="btn primary" id="mvGet" title="It goes where your browser keeps downloads">Save the video…</button></div>`);
     $q("#mvRadio").onclick = e => toRadio(e.currentTarget);
+    $q("#mvToVideo").onclick = async () => {   // (E32)
+      const o = {mv: st.id, name: st.p?.name};
+      try { await K().veLoad(); } catch (e) { return toast(couldnt("open the video editor", e), true); }
+      window.StudioVideoMake.addMusicVideo(o);
+    };
     // (the joins can change here too, for Draw it again: they change only the drawing, not the movement)
     const jn = $q("#mvJoins");
     if (jn) jn.onchange = () => { st.p.opts = {...st.p.opts, joins: jn.value === "fade" ? "fade" : "cut"}; store.set("scMvJoins", st.p.opts.joins); save().catch(e => toast(couldnt("keep the choice", e), true)); };

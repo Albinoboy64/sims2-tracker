@@ -336,8 +336,8 @@
     }
     const si = selSims().filter(i => act(i)?.sk && !isPet(act(i))), first = si[0] ?? people[0][0];
     const onto = si.length ? andList(si.map(who)) : people.length === 1 ? who(people[0][0]) : "your Sims";
-    let kept = [];
-    try { kept = (await api("/api/studio/mv/list")).videos || []; } catch { kept = []; }
+    let kept = [], gone = 0;
+    try { const r = await api("/api/studio/mv/list"); kept = r.videos || []; gone = r.removed || 0; } catch { kept = []; }
     if (!S.open) return;
     const found = MV.bgDone;
     dialog("Dance from a video", (found ? `<div class="sc-note"><p>The people in ${esc(found.name || "the video")} are found.</p><button type="button" class="btn small primary" id="scCpFound">See them</button></div>` : "")
@@ -345,13 +345,16 @@
       + `<section class="sc-card" aria-labelledby="scCpH1"><h4 id="scCpH1">A dance or a move</h4><p class="hint">A few seconds of someone moving, copied onto ${esc(onto)}.</p>`
       + `<div class="sc-tools"><button type="button" class="btn small primary" id="scCpMove">Choose a video or photo…</button></div>`
       + `<div class="sc-mvlink">${field("Or a link to a video file", `<input type="url" id="scCpUrl" maxlength="2000" placeholder="https://…/dance.mp4">`)}<button type="button" class="btn small" id="scCpGet">Get it</button></div></section>`
-      + `<section class="sc-card" aria-labelledby="scCpH2"><h4 id="scCpH2">A whole song: a music video</h4><p class="hint">Each dancer in a song's video, copied onto a Sim here, in this scene's setting; the camera follows the video's shots.</p>`
+      + `<section class="sc-card" aria-labelledby="scCpH2"><h4 id="scCpH2">A whole song: a music video</h4><ul class="mv-what"><li><b>Dancers:</b> up to six people in the video, each played by a Sim here you choose.</li>`
+      + `<li><b>Setting:</b> this scene as it is now, kept with the music video.</li><li><b>Camera:</b> it follows the video's own shots.</li>`
+      + `<li><b>Song:</b> all of it. To use part, add the finished one to Videos and trim it there.</li></ul>`
       + `<div class="sc-tools"><button type="button" class="btn small" id="scCpSong">Choose the song's video…</button></div>`
       + `<input type="file" id="scCpSongIn" accept="video/mp4, video/webm, .mp4, .webm, .mov, .m4v, .avi, .wmv, .mkv" hidden>`
       + `<p class="hint">It often takes most of an hour, and you can stop and carry on later.</p></section></div>`
       + (kept.length ? `<h4>Carry on</h4><ul class="sc-list">${kept.map(r => `<li class="sc-row"><div><b>${esc(r.name || "A music video")}</b><small>${r.file ? "Made" : r.parts ? `${r.parts} pieces of movement kept` : "Started"}</small></div>`
-        + `<button type="button" class="btn small" data-sc-cp-open="${esc(r.id)}">${r.file ? "Open" : "Carry on"}</button><button type="button" class="btn small" data-sc-cp-del="${esc(r.id)}" title="Move it to the tracker's removed folder">Remove</button></li>`).join("")}</ul>` : "")
+        + `<button type="button" class="btn small" data-sc-cp-open="${esc(r.id)}">${r.file ? "Open" : "Carry on"}</button><button type="button" class="btn small" data-sc-cp-del="${esc(r.id)}" title="Move it to the tracker's removed folder">Remove</button></li>`).join("")}</ul>` : "") + `<div id="scCpGone"></div>`
       + hintMore("The video never leaves this PC.", "Sites such as YouTube don't allow downloading their videos; if you have the video file, choose it. Only the last three music videos are kept."), box => {
+      window.Studio?.removedVideos?.(box.querySelector("#scCpGone"), gone);
       box.querySelector("#scCpFound")?.addEventListener("click", () => motionDialog(first));
       // (the dance or move: its own box, with the file chooser opened at once, or the link fetched)
       box.querySelector("#scCpMove").onclick = () => { motionDialog(first); $("#scMvFileIn")?.click(); };
@@ -373,7 +376,8 @@
         try { await api("/api/studio/mv/delete", {id}); }
         catch (e) { return toast(couldnt("remove it", e), true); }
         const again = () => { if (S.open && $("#scCpH1")) copyDialog(); };
-        toast(`Removed “${name}”.`, false, 0, {action: {label: "Undo", run: () => api("/api/studio/mv/restore", {id}).then(again).catch(e => toast(couldnt("put it back", e), true))}});
+        const said = toast(`Removed “${name}”.`, false, 0, {action: {label: "Undo", run: () => api("/api/studio/mv/restore", {id}).then(again).catch(e => toast(couldnt("put it back", e), true))}});
+        addEventListener("studio-removed-cleared", () => said.remove(), {once: true});   // (521)
         again();
       });
     });
@@ -657,7 +661,6 @@
       // (0.23) the second row: what's used most, then More for the rest
       + `<div class="sc-trow"><button type="button" class="btn small" id="scTKey" title="Keep the selected Sims' pose at this moment"${playing ? " disabled" : ""}>${here ? "Change this pose" : "Pose here"}</button>`
       + `<button type="button" class="btn small" id="scTCam" title="Keep the view as it is now at this moment"${playing ? " disabled" : ""}>${camHere ? "Change camera point" : "Camera point here"}</button>`
-      + `<button type="button" class="btn small" id="scTRec" title="Play it once and save it as a clip"${S.playing ? " disabled" : ""}>Record a clip</button>`
       + `<span class="sc-gap"></span>`
       + menu("scTMore", "More", "Length, breathing, and taking poses off",
           `<label class="sc-tfield sc-mrow">Length <select id="scTLen"${playing ? " disabled" : ""}>${LENGTHS.map(n => `<option value="${n}"${n === T.len ? " selected" : ""}>${n} s</option>`).join("")}</select></label>`

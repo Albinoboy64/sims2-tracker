@@ -1211,7 +1211,7 @@
     const sc = window.StudioScene, S = sc?.state;
     if (!S?.open) return;
     for (let n = 0; n < 150 && S.actors.some(a => !a.sk && !a.err); n++) await new Promise(ok => setTimeout(ok, 100));   // (its Sims getting ready)
-    if (S.actors.some(a => a.sk)) sc.musicVideo(); else sc.copyDialog();
+    sc.copyDialog();
   }
   async function toScene() {
     const here = !!document.querySelector("#studioScene");
@@ -1790,7 +1790,7 @@
   const StudioVideos = window.StudioVideos = {
     open, close, list, place, tour: () => tourStart(), focus: () => V.el?.focus({preventScroll: true}),
     download: a => a.click(),   // (8.37, item 36: the made video saved at once; the page checks stand in for it)
-    layout, drawAt, mediaUrl, clipGain, soundGain, pairGain, moving, lenOf, rateOf,
+    layout, drawAt, mediaUrl, clipGain, soundGain, pairGain, moving, lenOf, rateOf, probe,
     replacing: null,
     get isOpen() { return !!(V.open && V.el?.isConnected && !V.el.hidden); },
     get lastId() { return store.get("veLast", "") || ""; },

@@ -247,7 +247,7 @@
     {id: "scene-save", part: "scene", t: "How do I save a picture or a video of a scene?", b: `
       <p>Press <b>Save picture or video</b> in the top bar, choose <b>A picture</b> or <b>A video</b>, then <b>Save picture</b> or <b>Record a clip</b>. It goes where your browser keeps downloads. To put clips together with titles and music into a finished video, use <b>Add to my video</b> and <b>Videos</b>.</p>
       <p>A picture can be the window's size, 1080p, 4K or another height, as PNG or JPG, and kept on the pages of the Sims in it. <b>Add to a story page</b> and <b>Add to my video</b> (for the video editor) are in the same window. To frame the shot first, choose a <b>Frame</b> (square, 4:5, 16:9 or 9:16) and the rule-of-thirds grid on the Scene tab: Save picture then keeps what's inside the frame.</p>
-      <p>For a video with moves, open <b>Timeline</b> in the top bar: put moments on it (<b>Put it on the timeline</b> in the Moves tab, <b>Camera point here</b> for the camera), then <b>Record a clip</b>.</p>`},
+      <p>For a video with moves, open <b>Timeline</b> in the top bar: put moments on it (<b>Put it on the timeline</b> in the Moves tab, <b>Camera point here</b> for the camera), then press <b>Save picture or video</b> and <b>Record a clip</b>.</p>`},
     {id: "scene-file", part: "scene", t: "How do I save a scene and come back to it?", b: `
       <p>Press <b>File → Save scene</b> (Ctrl+S). <b>File → Open or start a scene</b> lists your saved scenes, with <b>Open</b>, <b>Share</b> and <b>New scene</b>.</p>
       <p>Scene keeps a copy as you go, so closing the window doesn't lose your work. <b>Save as a new scene</b> keeps the one you started from as it was.</p>`},
@@ -257,8 +257,8 @@
       <p>Choose someone under <b>Beside them</b> to see two together, or press <b>Whole household</b> for everyone they live with. <b>Clothes</b>, <b>Expression</b> and <b>Head</b> change how they're shown here; nothing in your game changes.</p>
       <p>Pets are in the list too. A baby is shown as a head only: add them to a scene to see them whole.</p>`},
     {id: "faces-big", part: "faces", t: "How do I see a Sim head to toe, or moving?", b: `
-      <p>In Faces, press <b>Bigger view</b>, or double-click a face. <b>Whole body</b> shows them head to toe; then choose a <b>Body pose</b> or an <b>Animation</b>. <b>Turn slowly</b> turns them by itself.</p>
-      <p><b>Save picture</b> keeps the view where your browser keeps downloads, and <b>Add to my video</b> puts it in one of your videos.</p>`},
+      <p>In Faces, press <b>Pose in Scene</b>, or double-click a face. They stand there head to toe: drag to turn, scroll to zoom in on the face, and choose what they do in the <b>Pose</b> and <b>Moves</b> tabs.</p>
+      <p><b>Save picture or video</b> in Scene's top bar keeps what you see, or adds it to one of your videos.</p>`},
 
     {id: "photo", part: "photo", t: "How do I make a Sim from a photo?", b: `
       <p>Open <b>Photo Sims</b> in the side bar and press <b>New photo Sim…</b> (it's in Scene's Add… too). Choose a photo, their sex and age, and Studio makes a Sim whose face, colours, hair and clothes follow it.</p>

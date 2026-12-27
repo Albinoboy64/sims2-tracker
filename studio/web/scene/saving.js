@@ -563,7 +563,7 @@
         + `<button type="button" class="chip-btn${kind === "video" ? " on" : ""}" data-sc-kind="video" aria-pressed="${kind === "video"}">A video</button></div>`
       + `<div id="scPPic"${kind === "picture" ? "" : " hidden"}>`
       + field("Size", `<select id="scPSize">${SIZES.map(([k, t]) => `<option value="${k}"${p.size === k ? " selected" : ""}>${t}</option>`).join("")}</select>`)
-      + field("Height in pixels", `<input type="number" id="scPH" min="200" max="4320" step="10" value="${sizeH(p.size, p.h)}"${p.size === "custom" ? "" : " disabled"}>`)
+      + `<div id="scPHBox"${p.size === "custom" ? "" : " hidden"}>${field("Height in pixels", `<input type="number" id="scPH" min="200" max="4320" step="10" value="${sizeH(p.size, p.h)}">`)}</div>`
       + field("Format", `<select id="scPFmt"><option value="png"${p.fmt !== "jpg" ? " selected" : ""}>PNG (sharpest)</option><option value="jpg"${p.fmt === "jpg" ? " selected" : ""}>JPG (smaller file)</option></select>`)
       + (keepable.length ? `<label class="sc-check"><input type="checkbox" id="scPKeep"${p.keep ? " checked" : ""}> Keep it with ${esc(keepable.length > 2 ? "the Sims in it" : keepable.map(a => a.sim.first).join(" and "))} too</label>` : "")
       + `<p class="hint">It goes where your browser keeps downloads; kept pictures also show on each Sim's page, never in the game.</p>`
@@ -598,7 +598,7 @@
         playTimeline(true);
       };
       const sz = box.querySelector("#scPSize"), hi = box.querySelector("#scPH");
-      sz.onchange = () => { hi.disabled = sz.value !== "custom"; hi.value = sizeH(sz.value, store.get("scPhoto", {}).h); };
+      sz.onchange = () => { box.querySelector("#scPHBox").hidden = sz.value !== "custom"; hi.value = sizeH(sz.value, store.get("scPhoto", {}).h); };
       box.querySelector("#scPAdd").onclick = () => { closeDialog(); photo({size: "1080", fmt: "jpg", story: true}); };
       box.querySelector("#scPStory") && (box.querySelector("#scPStory").onclick = storyDialog);
       box.querySelector("#scPGo").onclick = () => {

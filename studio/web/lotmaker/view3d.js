@@ -1,16 +1,22 @@
-  // ---------------------------------------------------------------- the small 3D view (owner, 16 Dec: plan first, with a small 3D view)
+  // ---------------------------------------------------------------- the 3D view (owner, 16 Dec: plan first; E36: a switch between the plan, 3D and both side by side)
   // The lot as the plan has it, in the game's own wallpapers and floors (lots_view: the made lot's records, read as
   // Scene reads a placed lot's), drawn by Scene's S3View. Its canvas is kept across redraws of the screen (a new
   // canvas would need a new 3D context each time); drag it to turn round the lot.
-  const V3 = {on: false, cv: null, view: null, yaw: Math.PI / 2, tilt: -0.75, zoom: 1, gen: 0, msg: "", t: 0};   // (pi / 2: from the street)
+  const V3 = {mode: "plan", on: false, cv: null, view: null, yaw: Math.PI / 2, tilt: -0.75, zoom: 1, gen: 0, msg: "", t: 0};   // (pi / 2: from the street)
   let scripts3dP = null;
   const scripts3d = () => (scripts3dP ||= ["/studio/s3math.js", "/studio/s3view.js"].reduce((p, src) => p.then(() => window[src.includes("math") ? "S3" : "S3View"] ? null
     : new Promise((ok, no) => document.head.appendChild(Object.assign(document.createElement("script"), {src, onload: ok, onerror: () => { scripts3dP = null; no(new Error("its files didn't load")); }})))), Promise.resolve()));
-  function view3dText() {
-    if (!V3.on) return `<div class="lm-3d"><button type="button" class="btn small" id="lm3dShow" title="See the lot in 3D, in your game's own walls and floors">Show in 3D</button>`
-      + `<span class="hint">The first time reads the game's 3D files, which takes a few minutes.</span></div>`;
-    return `<div class="lm-3d on"><div id="lm3dHost" class="lm-3d-host"></div><p class="hint" id="lm3dMsg" role="status">${esc(V3.msg || VIEW_HINT)}</p>`
-      + `<button type="button" class="btn small" id="lm3dHide" title="Hide the 3D view">Hide 3D</button></div>`;
+  const VIEWS = [["plan", "Plan", "Draw on the lot from above"], ["3d", "3D", "The lot in your game's own walls and floors"], ["both", "Both", "The plan and 3D side by side"]];
+  const viewSwitch = () => `<span class="lm-views" role="group" aria-label="View">${VIEWS.map(([k, n, tip]) =>
+    `<button type="button" class="chip-btn${V3.mode === k ? " on" : ""}" data-lm-view="${k}" aria-pressed="${V3.mode === k}" title="${tip}">${n}</button>`).join("")}</span>`;
+  const view3dText = () => V3.on ? `<div class="lm-3d"><div id="lm3dHost" class="lm-3d-host"></div><p class="hint" id="lm3dMsg" role="status">${esc(V3.msg || VIEW_HINT)}</p></div>` : "";
+  function viewAs(mode) {
+    if (V3.mode === mode) return;
+    const was = V3.on;
+    V3.mode = mode;
+    if (mode === "plan") return hide3d();
+    if (!was) return show3d();
+    draw(); refresh3d();   // (another size)
   }
   function attach3d() {   // (after each redraw: the kept canvas back in its place)
     const host = $l("#lm3dHost");
@@ -43,7 +49,8 @@
     V3.cv = document.createElement("canvas"); V3.cv.className = "lm-3d-cv"; V3.cv.setAttribute("aria-label", "The lot in 3D. Drag to turn and tilt it, scroll to zoom.");
     wire3d(V3.cv);
     attach3d();
-    const host = $l("#lm3dHost"), w = Math.max(280, Math.round(host?.getBoundingClientRect().width || 480)), h = Math.round(w * 0.55), dpr = devicePixelRatio || 1;
+    const host = $l("#lm3dHost"), room = Math.max(280, Math.round(host?.getBoundingClientRect().width || 480)), tall = Math.max(260, innerHeight - 260), dpr = devicePixelRatio || 1;
+    const h = Math.min(tall, Math.round(room * (V3.mode === "both" ? 0.9 : 0.62))), w = Math.min(room, Math.round(h / 0.55));
     // (framed for the part that can be built on: the camera 1.3 times its width away, that width filling the view; S3View's
     // scale is the picture's size at what the camera looks at, its x in proportion to the distance)
     const span = Math.max(L.w, L.d - STREET) + 4, D = 1.3 * span;

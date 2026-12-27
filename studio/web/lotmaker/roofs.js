@@ -21,3 +21,51 @@
     const n = Math.min(deep, len / 2);
     return [[at(0, deep), at(len, deep), true], [at(0, 0), at(n, n)], [at(len, 0), at(len - n, n)], ...(n < deep ? [[at(n, n), at(n, deep)]] : [])];
   }
+
+  // (E36) Roof over the whole house, as the game's own auto-roof: every closed room with no storey over it, in as few
+  // roofs as cover them, each the biggest rectangle that fits, so a wing's roof runs into the main one.
+  function roofRects(want) {   // want: the tiles to roof, "x,y". [[x0, y0, x1, y1]]
+    const left = new Set(want), out = [];
+    while (left.size && out.length < ROOFS_MOST) {
+      let best = null;
+      for (let y0 = 0; y0 < L.d; y0++) {
+        const all = new Array(L.w).fill(true), got = new Array(L.w).fill(0);   // (each column from y0 down: roofable all the way, and how many still to cover)
+        for (let y1 = y0; y1 < L.d; y1++) {
+          for (let x = 0; x < L.w; x++) { all[x] &&= want.has(x + "," + y1); got[x] += left.has(x + "," + y1) ? 1 : 0; }
+          if (!all.includes(true)) break;
+          for (let x = 0; x < L.w; x++) {
+            if (!all[x] || x && all[x - 1]) continue;
+            let x1 = x, n = got[x];
+            while (x1 + 1 < L.w && all[x1 + 1]) n += got[++x1];
+            const size = (x1 - x + 1) * (y1 - y0 + 1);
+            if (n && (!best || n > best.n || n === best.n && size > best.size)) best = {n, size, at: [x, y0, x1, y1]};
+          }
+        }
+      }
+      if (!best) break;
+      out.push(best.at);
+      for (let x = best.at[0]; x <= best.at[2]; x++) for (let y = best.at[1]; y <= best.at[3]; y++) left.delete(x + "," + y);
+    }
+    return out;
+  }
+  function roofAll() {
+    const level = L.level, before = save(), roofs = [];
+    let steep = false;
+    try {
+      const inside = L.up.map(u => { const {reg, outside} = regions(u.segs); return new Set([...reg].filter(([, r]) => r !== outside).map(([k]) => k)); });
+      for (let i = 0; i < L.up.length; i++) {
+        L.level = i;   // (okTile asks about the storey being worked on)
+        const over = L.up[i + 1], want = new Set();
+        for (const k of inside[i]) {
+          if (over && (inside[i + 1].has(k) || over.tiles.has(k))) continue;
+          if (okTile(...k.split(",").map(Number))) want.add(k); else steep = true;
+        }
+        for (const r of roofRects(want)) roofs.push([...r, roofFits([...r, L.roofShape]) ? L.roofShape : "gable", i]);
+      }
+    } finally { L.level = level; }
+    if (!roofs.length) { L.note = "There's no closed room to roof yet. Draw all of a room's walls first."; return draw(); }
+    if (roofs.length > ROOFS_MOST) { L.note = `That house would need more than ${ROOFS_MOST} roofs. Drag them one at a time instead.`; return draw(); }
+    L.roofs = roofs; L.note = steep ? "Some rooms couldn't be roofed: they aren't on the clear part of the plan." : "";
+    changed(before);
+    toast(`Put on ${plural(roofs.length, "roof", "roofs")}. Each is drawn on the plan of the storey under it.`);
+  }

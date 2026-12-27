@@ -600,7 +600,7 @@
       eq(q("#scTimeAt").max, "10", "the slider's end");
       key("z", q("#scCv"), {ctrlKey: true}); await sleep(100);
       eq(S.scene.timeline.len, was, "Undo puts the length back");
-      ok(q("#scTRec") && q("#scTAlive") && q("#scTLoop"), "Record a video, Alive and Loop");
+      ok(!q("#scTRec") && q("#scTAlive") && q("#scTLoop"), "Alive and Loop; recording is Save picture or video's alone (E39)");
       q("#scAnim").click(); await sleep(50);
       ok(q("#scTime").hidden, "Timeline again hides it");
       await closeScene();
@@ -1087,7 +1087,9 @@
       q("#scDialog [data-sc-dlg-close]").click();
       // (0.75) the music video maker loads its own file when it's first opened; an empty scene asks for Sims first
       await StudioScene.musicVideo();
-      await until(() => /Add the Sims who'll dance to the scene first/.test(q("#toast")?.textContent || ""), "the music video maker's own message");
+      await until(() => !q("#scDialog").hidden, "the one start screen for music videos (E32)");
+      ok(/Add the Sims who'll dance to the scene first/.test(q("#scDialog").textContent), "asks for Sims first on an empty scene");
+      q("#scDialog [data-sc-dlg-close]").click();
       ok(scripts().includes("/studio/musicvideo.js") && typeof StudioMusicVideo?.open === "function", "musicvideo.js loaded");
       ok(q("#scDialog").hidden, "no music video box for an empty scene");
       {   // (0.81) a long shot split into parts: each Sim carries on from where the last part left them; not across a cut
@@ -2131,8 +2133,8 @@
       try {
         q("#makerBtn").click();
         await until(() => qa("#studioMaker [data-mk-pack]").length, "the made list with Sims2Pack buttons");
-        eq(qa("#studioMaker [data-mk-pack]").map(b => b.dataset.mkPack), ["recolours:0", "sims:0"], "one for each made file saved properly and switched on (not the damaged one, nor the table still off)");
-        eq(qa("#studioMaker [data-mk-share]").map(b => b.dataset.mkShare), ["0", "1"], "(plan 321) no Share button where it can't be shared");
+        eq(qa("#studioMaker [data-mk-pack]").map(b => b.dataset.mkPack), ["recolours:2", "sims:0"], "(newest first, E15) one for each made file saved properly and switched on (not the damaged one, nor the table still off)");
+        eq(qa("#studioMaker [data-mk-share]").map(b => b.dataset.mkShare), ["1", "2"], "(plan 321) no Share button where it can't be shared");
         ok(/“Low”.*can't be shared: a moving painting's pictures aren't kept/.test(q("#mkMade").textContent), "and it says why");
         q('#studioMaker [data-mk-pack="sims:0"]').click();
         await until(() => saved.length, "the pack saved");
@@ -2140,7 +2142,7 @@
         ok(/Saving “saved Sim Anna\.Sims2Pack” where your browser keeps downloads, for a friend.*until the Body Shop Installer for Legacy Collection has been run once.*holds 2 files.*Hair by Someone\.package\. Your friend needs that as well\./.test(q("#mkMade").textContent), q("#mkMade").textContent);
         eq(q('#mkMade a[href="https://modthesims.info/d/690428/"]')?.textContent, "Body Shop Installer for Legacy Collection", "(8.35) a named link, no page number");
         ok(qa("#mkMade h4").some(h => h.textContent === "Made for the game") && !qa("#mkMade h4").some(h => h.textContent === "Colours"), "(8.35) tables and walls aren't listed under Colours");
-        q('#studioMaker [data-mk-pack="recolours:0"]').click();
+        q('#studioMaker [data-mk-pack="recolours:2"]').click();
         await until(() => /has changed since/.test(q("#mkMade").textContent), "the refusal");
         eq(asked[1].files, ["Sims 2 Tracker Cream wall.package"], "a made item asked for by its file");
       } finally { window.fetch = realFetch; HTMLAnchorElement.prototype.click = realClick; }
@@ -2153,7 +2155,7 @@
       await until(() => q("#studioMaker") && typeof StudioMaker?.open === "function", "Make for the game");
       ok(scripts().includes("/studio/maker.js"), "maker.js loaded");
       eq(qa("#studioMaker [data-mk-kind]").length, StudioMaker.KINDS.filter(k => k.status !== "later").length, "one card a kind, none for later (8.37, item 35)");
-      eq(qa("#studioMaker .mk-home > h3.mk-h").map(h => h.textContent).slice(0, 4).join(" | "), "A Sim's looks | Clothes | Homes | Sims and sound", "(Phase 5) the kinds in their four groups");
+      eq(qa("#studioMaker .mk-home > h3.mk-h").map(h => h.textContent).slice(0, 4).join(" | "), "A Sim's looks | Clothes | Homes | You've made", "(Phase 5) the kinds in their groups, then what's been made");
       ok(qa("#studioMaker [data-mk-kind]:disabled").every(b => StudioMaker.KINDS.find(k => k.key === b.dataset.mkKind).status === "later"), "only the later kinds are switched off");
       ok(!q('#studioMaker [data-mk-kind="furniture"] .mk-status'), "furniture colours are ready (no label)");
       ok(qa("#mkUndo, #mkRedo, #mkCheck, #mkPut").every(b => b.hidden), "nothing to undo, check or put in the game before something is chosen");
@@ -2256,7 +2258,12 @@
       q('#studioLots [data-lm-size="30x30"]').click();
       // (stage 3: the builder, drawn with the pointer on the plan; a 30 x 30 lot builds on tiles 10 to 19)
       eq(qa("#studioLots [data-lm-tool]").map(b => b.dataset.lmTool), ["select", "room", "wall", "floor", "paint", "roof", "things", "erase"], "the builder's tools (8.37: Select first)");
-      ok(q("#lm3dShow") && !q("#lm3dHost"), "Show in 3D under the plan, the view itself only once asked for");
+      eq(qa("#studioLots [data-lm-view]").map(b => b.textContent + b.getAttribute("aria-pressed")), ["Plantrue", "3Dfalse", "Bothfalse"], "Plan, 3D or Both (E36)");
+      ok(!q("#lm3dHost"), "the 3D view only once asked for");
+      q('#studioLots [data-lm-view="both"]').click();
+      ok(q("#lm3dHost") && q("#lmPlan"), "Both: the plan and the 3D view");
+      q('#studioLots [data-lm-view="plan"]').click();
+      ok(!q("#lm3dHost") && q("#lmPlan"), "Plan again");
       eq([...q("#lmFloor").options].map(o => o.textContent), ["Carpet", "Lino"], "floors from the catalogue");
       eq(q("#lmWall").value, "2cd905d3", "the default wall");
       const S = StudioLots.state, cv = () => q("#lmPlan");
@@ -2327,6 +2334,9 @@
       q("#lmUndoStep").click(); q("#lmUndoStep").click();
       eq([S.up[1].segs.size, S.roofs.length], [0, 2], "Undo takes the upstairs room and its roof away");
       storey(0);
+      q("#lmRoofAll").click();
+      eq(S.roofs, [[11, 11, 14, 13, "hipped", 0]], "Roof over the whole house: one over the room, in the chosen shape, in place of those drawn (E36)");
+      q("#lmUndoStep").click(); eq(S.roofs.length, 2, "one Undo puts the drawn roofs back");
       eq(q("#lmWalk").textContent, "1 room has no door yet. Add doors with Things.", "the walk check on one storey");
       ok(/^Adds nothing new/.test(q("#lmMem").textContent), "the memory line: the game's own things only");
       // (room templates: everyday sizes or typed measurements, placed with one click)
@@ -4707,7 +4717,7 @@
         ok(q("#studioMaker"), "and Esc doesn't close it");
         done();
         await until(() => /Saved as “Sims 2 Tracker End table”/.test(q(".mk-tb-form").textContent), "saved");
-        ok(/Undo is in Tracker's changes\./.test(q(".mk-tb-form").textContent), "where Undo is");
+        ok(/Undo is under You've made\./.test(q(".mk-tb-form").textContent), "where Undo is");
         ok(!q("#mkClose").disabled && q("#mkClose").title === "Close Make for the game" && !StudioMaker.state.dirty, "Close back, nothing left to lose");
       } finally {
         window.fetch = realFetch; window.ask = realAsk;

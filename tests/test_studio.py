@@ -1650,18 +1650,14 @@ class SceneFiles(TempCase):
                     studio._kid(dict(kid, a=bad))
 
     def test_a_photo_sims_hair_made_to_the_photo(self):
-        """(0.67, D3) a photo Sim's hairstyle can be made to their photo: stored as a short checked list with the
-        style; hair outside the head's outline moves in or out from the head, everything inside stays, and the fit
+        """(0.67, D3) a photo Sim's hairstyle can be made to their photo: a short list (Make for
+        the game's Hairstyles since 8.89; one left in a photo Sim from before is passed over); hair outside the head's outline moves in or out from the head, everything inside stays, and the fit
         grows a style towards bigger hair in the photo."""
         good = {"name": "Dolma", "sex": "f", "fit": {}, "tone": 3, "eye": "dkbrown", "brow": "combed", "hair": "black", "style": "2c17b74a:0d1af19e"}
         n = 1 + 2 * studio.HAIR_SHAPE_K
         shape = [0.1] + [0.0] * (n - 1)
-        self.assertEqual(self.sc.photo_sim(self.sc.save_photo_sim(dict(good, hshape=shape))["id"])["hshape"], shape)
-        self.assertNotIn("hshape", self.sc.photo_sim(self.sc.save_photo_sim(dict(good, style="", hshape=shape))["id"]), "no style, no shape")
-        for bad in ([0.1] * (n - 1), [0.6] + [0.0] * (n - 1), ["x"] * n, {"a": 1}):
-            with self.subTest(bad=bad):
-                with self.assertRaises(studio.Bad):
-                    self.sc.save_photo_sim(dict(good, hshape=bad))
+        old = self.sc.photo_sim(self.sc.save_photo_sim(dict(good, hshape=shape, xs="AAAA"))["id"])
+        self.assertEqual((old["style"], "hshape" in old, "xs" in old), (good["style"], False, False))
         # a square head 0.2 across (x across, z up), its outline's centre a little above the middle
         sq = lambda r, y: ([(-r, y, -r), (r, y, -r), (r, y, r), (-r, y, r)], [(0, 1, 2), (0, 2, 3)])
         head = [sq(0.1, 0.0)]
@@ -6829,7 +6825,8 @@ class SceneUxPage(unittest.TestCase):
         self.assertIn("toast(`Removed shot ${i + 1}.`, false, 0, {action: {label: \"Undo\"", self.scene)
         for text in (self.scene, self.mv):
             self.assertNotIn('ok: "Remove it"', text, "(8.37, item 51) it can be undone, so it doesn't ask first")
-            self.assertIn('api("/api/studio/mv/restore", {id})', text)
+        self.assertIn('api("/api/studio/mv/restore", {id})', self.scene)   # (E32: the one list of music videos)
+        self.assertNotIn("/api/studio/mv/delete", self.mv, "a second start screen for music videos (E32)")
         self.assertIn('ok: "Put it in the game"', self.scene)
         self.assertIn("const stopped = () => st.stop || !body.isConnected;", self.scene)
         self.assertIn("Stopped: nothing was put in the game.", self.scene)

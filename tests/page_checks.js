@@ -940,7 +940,7 @@
       eq(q("#facesKids").getAttribute("aria-disabled"), "true", "Their children works with one Sim");
       ok(/second Sim/.test(q("#facesKids").title), "its tooltip doesn't say why: " + q("#facesKids").title);
       ok(!q("#dBody .faces-mode, #f3dStudioBtn"), "the old Side by side / Their children chips or the Photo studio are back");
-      ok(/Bigger view shows the whole body/.test(q("#dBody").textContent), "no hint naming what Bigger view has");
+      ok(!q("#f3dBig, .f3d-zoom") && !window.Studio === !/head to toe or moving/.test(q("#dBody").textContent), "Bigger view is back on Faces (E39), or no hint saying where the whole body is");
       q("#facesKids").click(); await sleep(50);
       eq(panel.kind, "faces", "a Their children that's off opened something");
       q("#facesB").value = B.guid; q("#facesB").dispatchEvent(new Event("change"));
@@ -1650,7 +1650,9 @@
     await check("R6b: Versions & backups has four tabs, and the data copies are in Settings, which has sections", async () => {
       openPanel({kind: "versions", home: current});
       await until(() => qa("#dTabs .tab").length === 4 && !q("#dBody .prog.loading"), "the four tabs");
-      eq(qa("#dTabs .tab").map(t => t.textContent.replace(/\d+/g, "").trim()), ["Versions", "Backups", "Storage", "Automatic backups"], "the tabs");
+      eq(qa("#dTabs .tab").map(t => t.textContent.replace(/\d+/g, "").trim()), ["Backups", "Versions", "Storage", "Automatic backups"], "the tabs, Backups first");
+      q('#dTabs [data-tab="versions"]').click();
+      await until(() => q("#dBody .ver-card.live") && !q("#dBody [data-ver-act=delbk]"), "the Versions tab");
       ok(q("#dBody .ver-card.live") && !q("#dBody [data-ver-act=delbk]"), "the Versions tab leads with the card in your game, without the backup list");
       q('#dTabs [data-tab="settings"]').click();
       await until(() => q("#dBody #bkAuto"), "the Settings tab");

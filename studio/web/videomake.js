@@ -130,6 +130,34 @@
     });
   }
 
+  // (E32) a finished music video at the end of one of the player's videos, or a new one
+  async function addMusicVideo({mv, name}) {
+    const k = K();
+    let videos = [];
+    try { videos = (await api("/api/studio/edit/list")).videos || []; } catch {}
+    const last = V().lastId;
+    let fresh = "";   // (a new video already made for this, if what follows failed: tried again into it)
+    k.dialog("Add it to a video", k.field("Add it to", `<select id="veMVid">${videos.map(v => `<option value="${v.id}"${v.id === last ? " selected" : ""}>${esc(v.name)}</option>`).join("")}<option value="">A new video</option></select>`)
+      + `<p class="hint">It goes at the end of the video. Open the video afterwards to move or trim it.</p><div class="sc-dlg-end"><button type="button" class="btn primary" id="veMGo">Add it</button></div>`, box => {
+      box.querySelector("#veMGo").onclick = async e => {
+        const btn = e.currentTarget;
+        let id = box.querySelector("#veMVid").value;
+        btn.disabled = true; btn.textContent = "Adding…";
+        try {
+          id ||= fresh ||= (await api("/api/studio/edit/save", {project: newProject()})).id;
+          const r = await api("/api/studio/edit/mv", {id, mv}), p = (await api(`/api/studio/edit/project?id=${id}`)).project;
+          const len = Math.round(1000 * await V().probe(`/api/studio/edit/media?id=${id}&m=${r.m}`, "video")) / 1000;
+          if (p.clips.length >= 200) throw new Error("a video can have up to 200 clips, so remove one first");
+          if (p.clips.reduce((n, c) => n + V().lenOf(c), 0) + len > 600.5) throw new Error("a video can be up to 10 minutes long, so remove or shorten a clip first");
+          p.clips.push({id: rid(), kind: "mv", m: r.m, name: String(r.name || name || "Music video").slice(0, 120), len, in: 0, out: len, cam: "none", vol: 1, sound: true, join: {...p.join}});
+          await api("/api/studio/edit/save", {id, project: p});
+          if (box.isConnected) k.closeDialog();
+          toast(`Added to ${p.name}`, false, 8000, {action: {label: "Open the video", run: () => V().open({id})}});
+        } catch (err) { toast(couldnt("add it to a video", err), true); btn.disabled = false; btn.textContent = "Add it"; }
+      };
+    });
+  }
+
   // a second, full-size view of the scene with the same Sims and pieces as Scene's own; Scene's actors are given its
   // slots while it's in use (put back by the answer's done())
   async function secondView(W, H) {
@@ -720,5 +748,5 @@
     return (await send({op: "end", name: name || P.name})).file;
   }
 
-  window.StudioVideoMake = {addDialog, addFromScene, addFromCanvas, fromSavedScene, make, sceneChoices, stepClock, frameReader, fileInfo, uploadFile, mixSound, FPS};
+  window.StudioVideoMake = {addDialog, addMusicVideo, addFromScene, addFromCanvas, fromSavedScene, make, sceneChoices, stepClock, frameReader, fileInfo, uploadFile, mixSound, FPS};
 })();

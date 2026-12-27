@@ -381,8 +381,8 @@
       + `<label class="lm-field">Roof <select id="lmRoof">${L.roofCovers.map(r => `<option value="${r.guid}"${r.guid === L.roof ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
       + say("From your game's catalogue. New rooms, walls and floors use these, and Paint puts them on a whole room. The game keeps one roof covering for the whole lot.")
       + (bringFirst() ? "" : bringIn()) + `</aside>`
-      + `<section class="lm-plan">${steps()}${L.start === "building" ? buildingBox() : ""}${tools()}${optionBar()}<div class="lm-planwrap" id="lmPlanWrap"><canvas id="lmPlan"${L.tool === "move" ? ' class="lm-grab"' : ""} tabindex="0" aria-label="Plan of the lot. Arrow keys and Enter draw; number keys choose tools"></canvas></div>`
-      + `<p class="hint${planNote() ? " sc-err" : ""}" id="lmPlanNote"${planNote() ? ' role="alert"' : ""}>${esc(planNote() || (L.w ? `${L.w} × ${L.d} tiles with the street. ${planHint()}` : ""))}</p>${L.w ? view3dText() : ""}</section>`
+      + `<section class="lm-plan">${steps()}${L.start === "building" ? buildingBox() : ""}${tools()}${optionBar()}<div class="lm-stage" data-view="${V3.mode}"><div class="lm-planwrap" id="lmPlanWrap"${V3.mode === "3d" && L.w ? " hidden" : ""}><canvas id="lmPlan"${L.tool === "move" ? ' class="lm-grab"' : ""} tabindex="0" aria-label="Plan of the lot. Arrow keys and Enter draw; number keys choose tools"></canvas></div>${L.w ? view3dText() : ""}</div>`
+      + `<p class="hint${planNote() ? " sc-err" : ""}" id="lmPlanNote"${planNote() ? ' role="alert"' : ""}>${esc(planNote() || (L.w ? `${L.w} × ${L.d} tiles with the street. ${planHint()}` : ""))}</p></section>`
       + `<aside class="lm-side lm-right">${answerBox(ready)}<h4>The lot so far</h4>`
       + `<dl class="lm-facts"><dt>Built</dt><dd id="lmBuilt">${built ? builtText(n) : "Nothing yet"}</dd><dt>Things placed</dt><dd id="lmThings">${esc(thingsText())}</dd>`
       + `<dt>Lot size</dt><dd>${L.w ? `${L.w} × ${L.d} tiles` : "Choose a size"}</dd>${L.w ? `<dt>To build on</dt><dd>${L.w} × ${L.d - STREET} tiles</dd>` : ""}`
@@ -422,8 +422,7 @@
   function familyBox(ready) {
     if (FAM.done) {
       const d = FAM.done, lot = `“${esc(d.name)}”`;
-      return `<p class="hint" role="status">In the game: ${lot} in the lot bin and ${plural(d.sims.length, "Sim", "Sims")} saved for the Sim Bin.${(d.off || []).map(x => ` ${esc(x.name)} went without their ${x.off.map(k => ({style: "own hairstyle", own_style: "own hairstyle", made_style: "own hairstyle", bottom: "own bottom", blush: "blush", acc_glasses: "glasses", acc_earrings: "earrings", acc_nose: "nose piece",
-        hshape: "hair's shape from the photo", body: "fit or fat body", xs: "face's extra shape"})[k] || k).join(", ")}.`).join("")}</p>`
+      return `<p class="hint" role="status">In the game: ${lot} in the lot bin and ${plural(d.sims.length, "Sim", "Sims")} saved for the Sim Bin.${(d.off || []).map(x => ` ${esc(x.name)} went without their ${x.off.map(k => ({style: "own hairstyle", own_style: "own hairstyle", made_style: "own hairstyle", bottom: "own bottom", blush: "blush", acc_glasses: "glasses", acc_earrings: "earrings", acc_nose: "nose piece", body: "fit or fat body"})[k] || k).join(", ")}.`).join("")}</p>`
         + `<ol class="lm-steps"><li>In the neighbourhood view, open Lots and Houses, pick ${lot} and place it.</li>`
         + `<li>Open Create-a-Family. For each Sim, add a Sim of their age and sex, press the Sim Bin button and pick them: a star marks them.</li>`
         + `<li>Save the family, then pick them in the Family Bin and click ${lot} to move them in.</li></ol>`
@@ -497,7 +496,7 @@
     L.sup = null;   // (what upstairs can go over, worked out again for each drawing)
     if (!cv || !L.w) return;
     const box = (cv.closest(".lm-plan") || cv.parentElement).getBoundingClientRect(), ratio = devicePixelRatio || 1;
-    const room = Math.max(200, Math.min(box.width - 24, 900));
+    const room = Math.max(200, Math.min((V3.mode === "both" ? box.width / 2 : box.width) - 24, 900));   // (E36: half of it with 3D beside)
     const t = Math.max(4, Math.floor(Math.min(room / (L.w + 2), (Math.max(260, innerHeight - 220)) / (L.d + 2)) * (L.zoom || 1)));   // (8.37, item 41: zoomed)
     const W = (L.w + 2) * t, H = (L.d + 2) * t, yard = L.d - STREET;
     cv.width = W * ratio; cv.height = H * ratio; cv.style.width = W + "px"; cv.style.height = H + "px";
@@ -1919,8 +1918,8 @@
         L.note = n ? "" : "No wall lines found along the tile edges. Set the scale, line the picture up, then try again.";
         return n ? changed(before) : draw();
       }
-      if (t.id === "lm3dShow") return show3d();
-      if (t.id === "lm3dHide") return hide3d();
+      if (t.dataset.lmView) return viewAs(t.dataset.lmView);
+      if (t.id === "lmRoofAll") return roofAll();
       if (t.id === "lmScene") {   // (the lot as it is now, kept in the scene: Scene draws it as the 3D view does)
         if (!L.w || !anyBuilt() || typeof Studio?.scene !== "function") return;
         const {hood, ...made} = ask();
@@ -2068,7 +2067,7 @@
     if (L.open) draw();
   }
   let resizeT = 0;
-  const onResize = () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (L.open && L.start) plan(); }, 150); };
+  const onResize = () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (L.open && L.start) { plan(); later3d(); } }, 150); };
   async function open(opts = {}) {
     if (L.open) { await close(); if (L.open) return; }   // (8.35: a No to closing over a lot that couldn't be kept)
     Object.assign(L, {open: true, hood: opts.hood || (typeof current !== "undefined" ? current : "") || "", start: null, sizes: [], made: [], kind: "home", w: 0, d: 0, scanSay: "", scanBad: false, health: null,
@@ -2103,7 +2102,7 @@
     L.open = false; L.seq++; L.run++;
     removeEventListener("resize", onResize);
     document.removeEventListener("keydown", outsideKeys, true);
-    V3.gen++; V3.view?.close?.(); V3.view = null; V3.cv = null; V3.on = false;
+    V3.gen++; V3.view?.close?.(); V3.view = null; V3.cv = null; V3.on = false; V3.mode = "plan";
     closeHistView(); Object.assign(HI, {lot: null, versions: null, cv: null, pics: {}});
     Object.assign(FAM, {sims: null, pick: {}, err: "", done: null, busy: false});
     L.box?.remove(); L.box = null; G.img = null;

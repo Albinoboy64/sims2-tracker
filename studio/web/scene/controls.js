@@ -261,7 +261,6 @@
         scMvOff: async () => { const i = selSims()[0]; MOTION_REPORTS.delete(simRec(i)?.guid || ""); await change(["s" + i], () => { simRec(i).motion = null; delete simRec(i).more; }); const a = act(i); if (a) { a.shown = null; posed(a); } draw(); sideAndTop(); },
         scSndOff: () => { hush(); setSound(selSims()[0], null); },
         scSndHear: () => { const s = simRec(selSims()[0])?.sound; if (s) hear(s.src, t.closest("button")); },
-        scTRec: () => playTimeline(true),
         scKidRoll: async () => {   // another roll of the same parents, in the same place; everyone else keeps their pose
           const i = selSims()[0], r = simRec(i);
           if (!r?.kid) return;
