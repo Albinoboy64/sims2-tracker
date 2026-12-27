@@ -274,7 +274,7 @@
     const presetOn = M.preset?.key === item.key && M.preset.colour || M.from === "photo" && M.taken || item.colour;   // (8.37, item 48: else each picture opens on its own colour)
     M.recipes = got.textures.map((t, k) => Object.assign(fresh(presetOn ? start : t.own || start), M.kind === "furniture" ? {start: t.default} : {},
       /hat|muff/i.test(t.label) && (k > 0 || got.textures.some(x => /^hair/i.test(x.label))) ? {keep: true} : {})); M.at = Math.max(0, M.recipes.findIndex(r => !r.keep));   // (1116: the hair first)
-    M.name = ownName(item.label).replace(/'s (hairstyle|everyday clothes|eyes|brows|skin)$/, "");
+    M.name = ownName(item.label).replace(/'s (hairstyle|everyday clothes|eyes|brows|skin|lipstick|facial hair)$/, "");
     if (M.kind === "furniture") {   // (the game's marks and quotes don't go in a name; "? = (C^11)?" has none left)
       M.name = M.name.replace(/["“”]/g, "").trim();
       if ((M.name.match(/\p{L}/gu) || []).length < 3) M.name = item.plain || M.name;

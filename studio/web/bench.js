@@ -596,9 +596,9 @@ window.StudioBench = (() => {
     } finally { SS.photoHairHead = SS.photoGreyHair = SS.photoHairFringe = SS.photoHairSide = SS.photoHairCrown = SS.photoHairTol = SS.photoHairTurnSign = undefined; }
     if (o.name) await post(o.name, {name: o.name, at: new Date().toISOString(), head: o.head, grey: o.grey, fringe: o.fringe, side: o.side, crown: o.crown, tol: o.tol, portraits: !!o.portraits, half: o.half || "", hood, sims: res});
     const ok = res.filter(r => r.rank);
-    const mean = a => a.length ? +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(3) : null;
     return {first: ok.filter(r => r.rank === 1).length, top5: ok.filter(r => r.rank <= 5).length, found: ok.length, of: res.length,
-            medianRank: ok.length ? ok.map(r => r.rank).sort((a, b) => a - b)[ok.length >> 1] : null,
+            medianRank: ok.length ? ok.map(r => r.rank).sort((a, b) => a - b)[ok.length >> 1] : null};
+  }
   // (Phase 2, 2.4) The clothes exam: game Sims drawn whole, standing in Scene in their own everyday clothes (on a
   // plain backdrop, the camera framing their whole body), the closest-outfits search run on the picture as if it were a
   // photo, and where their own outfit comes: "first" and "top5" by the exact part, "styleFirst" counting another colour

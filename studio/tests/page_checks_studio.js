@@ -1440,6 +1440,16 @@
       const dark = SS.underEyeRead(cv, L);
       ok(dark.dL > 8 && dark.ratio.every(r => r < 0.8), "darker under the eyes, and by how much: " + JSON.stringify(dark));
       ok(SS.underEyeRead(Object.assign(document.createElement("canvas"), {width: 40, height: 40}), L) === null, "a face too small to read: none");
+      // (8.89) every step of reading a photo's colours runs: a slip in one is caught there and only the console says so
+      const read = await SS.photoColours(cv, L, null, {sex: "f", age: "Adult"});
+      ok(read.raw.areas?.iris && read.raw.areas.sclera && [1, 2, 3, 4].includes(read.tone) && /^#[0-9a-f]{6}$/.test(read.codes?.hair || ""), "the skin, eyes and hair read area by area: " + JSON.stringify(read).slice(0, 300));
+      // (664) the colour a lipstick or facial hair needs for the photo's: the game's own come back as they are
+      await SS.makeupTable();
+      const lips = (await (await fetch("/studio/makeup.json")).json()).kinds.lipstick, red = lips.items.find(x => x.tex === "uuface-lip-classicred"), Ls = 64;
+      const cu = {game: {lipstick: Object.fromEntries(lips.items.map((x, i) => [x.tex, {rgb: [60 + 6 * i % 140, 40 + 5 * i % 90, 40 + 7 * i % 100], alpha: 0.78}]))}};
+      ok(/^#[0-9a-f]{6}$/.test(SS.lipColour({skin: [Ls, 0, 0], lips: red.seen["2"].map((v, i) => v + lips.bare.line[i][0] + lips.bare.line[i][1] * Ls)}, cu)), "a lip colour");
+      eq(SS.lipColour({skin: [Ls, 0, 0], lips: null}, cu), null, "lips that can't be read: none");
+      eq([SS.beardColour({hairAt: {upper: [0.2, 0.1, 0], chin: [0.4, 0.3, 0.2], jaw: null}}, "uuface-goatee"), SS.beardColour({hairAt: {}}, "uuface-stubble1")], ["#4d331a", null], "facial hair's colour where that kind grows");
       // laid on the head: one patch under each eye, between the rings, with the colour and strength asked for
       const P = L.map(p => [p.x * 512, p.y * 512, 0]), map = {L: P, vert: Int32Array.from(P, (_, k) => k), uv: Float32Array.from(P.flatMap(p => [p[0] / 512, p[1] / 512]))};
       const ue = SS.underEyeMarks(map, [120, 80, 70], 0.55, "under the eyes");

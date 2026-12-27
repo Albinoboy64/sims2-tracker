@@ -525,7 +525,7 @@ class EyesFromPhoto(unittest.TestCase):
         self.assertIn("M.onMadeKey = opts.start?.key || null;", self.maker)
         self.assertIn("if (M.onMade && M.item?.key === M.onMadeKey)", self.maker)
         self.assertNotIn("if (M.preset && M.onMade)", self.maker)
-        self.assertIn("'s (hairstyle|everyday clothes|eyes|brows|skin)$/", self.maker)
+        self.assertIn("'s (hairstyle|everyday clothes|eyes|brows|skin|lipstick|facial hair)$/", self.maker)
 
     def test_words(self):
         m = re.search(r'id="scPhRecEye" title="([^"]+)">([^<]+)<', self.js)
@@ -561,10 +561,21 @@ class BrowsFromPhoto(unittest.TestCase):
         self.assertIn('id="scPhRecBrow"', js)
         self.assertIn("uuface_brow${sp.brow}_${sp.hair}", js)
         self.assertIn("sp.cmk = {...(sp.cmk || {}), brows: got.family};", js)
-        self.assertIn("'s (hairstyle|everyday clothes|eyes|brows|skin)$/", self.maker)
+        self.assertIn("'s (hairstyle|everyday clothes|eyes|brows|skin|lipstick|facial hair)$/", self.maker)
         m = re.search(r'id="scPhRecBrow" title="([^"]+)">([^<]+)<', js)
         self.assertLessEqual(len(m.group(1).split()), 12)
         self.assertEqual(m.group(2), "Brows in the photo's colour…")
+
+    def test_lipstick_and_facial_hair_the_same_way(self):
+        """(664) from the game's item they wear, in the photo's colour, worn once made."""
+        js = self.js
+        for ident, words in (("scPhRecLip", "Lipstick in the photo's colour…"), ("scPhRecBeard", "Facial hair in the photo's colour…")):
+            with self.subTest(button=ident):
+                m = re.search(r'id="%s" title="([^"]+)">([^<]+)<' % ident, js)
+                self.assertLessEqual(len(m.group(1).split()), 12)
+                self.assertEqual(m.group(2), words)
+        self.assertIn("{...(sp.cmk || {}), lipstick: got.family}", js)
+        self.assertIn("const BEARD_MADE = /^uuface-(goatee|mustache|stubble[123])$/;", js)
 
 
 class MarkByClick(unittest.TestCase):

@@ -607,7 +607,7 @@
     const look = {v: 1, ...(ac?.cast ? {cast: ac.cast} : {}),   // (13 Dec 2026: kept with the Sim, for things made to the photo later)
       ...(areas?.skin ? {skin: Object.fromEntries(Object.entries(areas.skin).filter(([, c]) => c && c[3] >= 20).map(([k, c]) => [k, hex(c)]))} : {})};
     return {tone, eye, hair, grey, codes, look, custom: cus,
-      raw: {skin: +ls.toFixed(3), hairLab: [hl, hcr, hh].map(v => +v.toFixed(1)), eye: r3(ec), from, skinRgb: r3(skin), hairRgb: r3(hc), white: r3(white), hairLo: r3(hairLo), hairMid: r3(hairMid), hairUsed: r3(hairC), lit: litRead, whole, skinSeg: r3(skinSeg), areas, hairGap: hairC ? +Math.sqrt(Object.values(HTAB).reduce((b, c) => Math.min(b, (toLab(hairC)[0] - c[0]) ** 2 + (toLab(hairC)[1] - c[1]) ** 2 + (toLab(hairC)[2] - c[2]) ** 2), Infinity)).toFixed(1) : null}};
+      raw: {skin: +ls.toFixed(3), hairLab: [hl, hcr, hh].map(v => +v.toFixed(1)), eye: r3(ec), from, skinRgb: r3(skin), hairRgb: r3(hc), white: r3(white), hairLo: r3(hairLo), hairMid: r3(hairMid), hairUsed: r3(hairC), whole, skinSeg: r3(skinSeg), areas, hairGap: hairC ? +Math.sqrt(Object.values(HTAB).reduce((b, c) => Math.min(b, (toLab(hairC)[0] - c[0]) ** 2 + (toLab(hairC)[1] - c[1]) ** 2 + (toLab(hairC)[2] - c[2]) ** 2), Infinity)).toFixed(1) : null}};
   }
   // (0.69b) The photo's colours area by area, as a colour checker reads a face: the skin in nine areas (forehead,
   // each side of it, under each eye, each cheek, the nose's bridge and the chin), each only where the segmenter
@@ -736,7 +736,10 @@
     const upper = area([MOUSTACHE.map(P)]);
     const chin = area([discAt(mid(17, 152, 0.55), face * 0.06)]);
     const jaw = area([discAt(mid(61, 136, 0.55), face * 0.05), discAt(mid(291, 365, 0.55), face * 0.05)]);
-    return {skin: ls.map(v => +v.toFixed(2)), lips: off(lips), lids: off(lids), cheeks: off(cheeks), upper, chin, jaw};
+    // (664) facial hair's own colour, for Beard in the photo's colour: the darkest third of each place it grows
+    const dark = polys => mean(polys.map(q => take(q, () => true, 0, 0.33)));
+    const hairAt = {upper: dark([MOUSTACHE.map(P)]), chin: dark([discAt(mid(17, 152, 0.55), face * 0.06)]), jaw: dark([discAt(mid(61, 136, 0.55), face * 0.05), discAt(mid(291, 365, 0.55), face * 0.05)])};
+    return {skin: ls.map(v => +v.toFixed(2)), hairAt, lips: off(lips), lids: off(lids), cheeks: off(cheeks), upper, chin, jaw};
   }
   // (0.70, B7) The lipstick suggestion. The lips' offset from the skin is compared with the line bare lips follow
   // against skin lightness in real photos (makeup.json's bare.line, 37 bare portraits); what's left is matched with
@@ -778,6 +781,24 @@
   }
   const lookLip = (M, it) => { const L = toLab(it.rgb.map(v => v / 255)); return [0, 1, 2].map(j => M[j][0] * it.alpha * L[j] + M[j][1] * it.alpha); };
   const lookBeard = (M, areas) => areas.flatMap(a => { const L = toLab(a.slice(0, 3).map(v => v / 255)); return [0, 1, 2, 3].map(j => M[j][0] * a[3] * L[j === 3 ? 0 : j] + M[j][1] * a[3]); });
+  // (664) The colour a lipstick needs for lips like the photo's: the lips' change from bare ones, turned back through
+  // how the game's own lipsticks show on a face (lookModel). A "#rrggbb", or null when the lips can't be read.
+  function lipColour(m, custom) {
+    const line = MAKEUP?.lipstick?.bare?.line, gl = custom?.game?.lipstick;
+    if (!m?.lips || !line || !gl) return null;
+    const L = m.skin[0], tone = L > 68 ? "1" : L > 60 ? "2" : L > 47 ? "3" : "4", M = lookModel(custom).lip?.[tone];
+    const al = Object.values(gl).map(x => x.alpha).sort((a, b) => a - b)[Object.keys(gl).length >> 1];   // (the middle lipstick's strength: a bare lip shows through)
+    if (!M || !al) return null;
+    const d = [0, 1, 2].map(i => m.lips[i] - (line[i][0] + line[i][1] * L)), hold = [[8, 90], [-10, 75], [-40, 55]];
+    return fromLab(d.map((v, j) => Math.min(hold[j][1], Math.max(hold[j][0], (v / al - M[j][1]) / (M[j][0] || 1)))));
+  }
+  // (664) Facial hair's colour where this kind grows: the darkest third there, so skin between the hairs counts less
+  const BEARD_AT = {"uuface-mustache": ["upper"], "uuface-goatee": ["upper", "chin"]};
+  const BEARD_MADE = /^uuface-(goatee|mustache|stubble[123])$/;   // (the ones the game sells in Create-a-Sim, which can be recoloured)
+  function beardColour(m, beard) {
+    const v = (BEARD_AT[beard] || ["upper", "chin", "jaw"]).map(k => m?.hairAt?.[k]).filter(Boolean);
+    return v.length ? "#" + [0, 1, 2].map(i => Math.round(255 * v.reduce((t, c) => t + c[i], 0) / v.length).toString(16).padStart(2, "0")).join("") : null;
+  }
   function suggestLipstick(m, sex, age, custom = null) {
     const T = MAKEUP?.lipstick, line = T?.bare?.line;
     if (!(PH.makeupSuggest ?? PHOTO_MAKEUP_SUGGEST) || !m?.lips || !line || sex !== "f" || !["Teen", "Adult", "Elder"].includes(age)) return null;
@@ -929,6 +950,9 @@
     };
     const r = face * 0.045, skin = {};
     for (const [nm, k] of Object.entries(SKIN_AREAS)) skin[nm] = gather(...P(k), r, cls ? (x, y) => cls(x, y) === 3 : () => true, 0.25, 0.83);
+    const inside = (poly, x, y) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+    const iris = [], sclera = [];
     if (L.length > 477) for (const [c, rim] of EYE_RIM) {
       const poly = rim.map(P), [cx, cy] = P(c), ir = Math.hypot(...[0, 1].map(i => P(c + 1)[i] - P(c + 3)[i])) / 2;
       iris.push(gather(cx, cy, ir * 0.9, (x, y) => (x - cx) ** 2 + (y - cy) ** 2 >= (ir * 0.4) ** 2 && inside(poly, x, y), 0.2, 0.9));
@@ -1107,10 +1131,12 @@
         : `<div class="sc-tools">${field("Age in the game", `<select id="scPhGameAge">${PHOTO_AGES.map(a => `<option${a === age ? " selected" : ""}>${a}</option>`).join("")}</select>`)}`
           + `<button type="button" class="btn small${photoUnsaved(ph) ? "" : " primary"}" id="scPhGameGo" title="Saves them for Create-a-Family; the game must be closed"${g.busy ? " disabled" : ""}>Put in the game</button></div>`)
       + `<div id="scPhGameMsg" aria-live="polite">${g.msg || ""}</div>`
-      + (!photoUnsaved(ph) && ph.L && ((ph.spec?.style && ph.codes?.hair) || (ph.spec?.outfit && ph.src) || photoEyeSeen(ph) || ph.browRead?.rgb)
-        ? `<p class="hint">Their eyes, brows, hairstyle or clothes can also go in the game in the photo's own colours, to pick in Create-a-Sim.</p><div class="sc-tools">`
+      + (!photoUnsaved(ph) && ph.L && ((ph.spec?.style && ph.codes?.hair) || (ph.spec?.outfit && ph.src) || photoEyeSeen(ph) || ph.browRead?.rgb || photoLipOn(ph) || photoBeardOn(ph))
+        ? `<p class="hint">Their eyes, brows, make-up, hairstyle or clothes can also go in the game in the photo's own colours, to pick in Create-a-Sim.</p><div class="sc-tools">`
           + (photoEyeSeen(ph) ? `<button type="button" class="btn small" id="scPhRecEye" title="A new eye colour from the photo, which they then wear">Eyes in the photo's colour…</button>` : "")
           + (ph.browRead?.rgb ? `<button type="button" class="btn small" id="scPhRecBrow" title="Their brows in the photo's brow colour, which they then wear">Brows in the photo's colour…</button>` : "")
+          + (photoLipOn(ph) ? `<button type="button" class="btn small" id="scPhRecLip" title="A new lipstick in the photo's lip colour, which they then wear">Lipstick in the photo's colour…</button>` : "")
+          + (photoBeardOn(ph) ? `<button type="button" class="btn small" id="scPhRecBeard" title="Their facial hair in the photo's colour, which they then wear">Facial hair in the photo's colour…</button>` : "")
           + (ph.spec.style && ph.codes?.hair ? `<button type="button" class="btn small" id="scPhRecHair" title="A new hair colour, worn after you put it in the game">Hair in the photo's colour…</button>` : "")
           + (ph.spec.outfit && ph.src ? `<button type="button" class="btn small" id="scPhRecCloth" title="Their clothes in the photo's clothes colour">Clothes in the photo's colour…</button>` : "") + `</div>` : "")
       + `</div>`;
@@ -1118,6 +1144,8 @@
   // (Phase 4b, item 9) whether the photo showed the iris well enough to make an eye colour from it: the reading is
   // kept as dark brown when the iris is too dark to tell (lightness under 12), and that is no colour to copy
   const photoEyeSeen = ph => !!(ph.spec && /^#[0-9a-f]{6}$/i.test(ph.codes?.eye || "") && toLab(ph.codes.eye.slice(1).match(/../g).map(h => parseInt(h, 16) / 255))[0] >= 12);
+  const photoLipOn = ph => !!(ph.src && ph.L && (ph.spec?.makeup?.lipstick || ph.spec?.cmk?.lipstick));   // (664)
+  const photoBeardOn = ph => !!(ph.src && ph.L && ph.spec?.sex === "m" && ["Adult", "Elder"].includes(photoFitAge(ph)) && BEARD_MADE.test(ph.spec.beard || ""));
   async function photoGameClick(ph, e, redraw) {
     const g = ph.game;
     if (!g || g.busy) return false;
@@ -1139,6 +1167,33 @@
         sp.eyeg = got.family;
         CUSTOM.clear();   // (the new colour is listed from now on)
         g.msg = `<p class="hint">${esc(sp.name || "They")} now ${sp.name ? "has" : "have"} the new eye colour. Save to keep it.</p>`;
+        redraw();
+      });
+      return true;
+    }
+    // (664) their lipstick or facial hair in the photo's colour, started from the game's item they wear and worn once
+    // it's made, as their brows are
+    for (const [id, kind, words] of [["#scPhRecLip", "lipstick", ["lipstick", "it"]], ["#scPhRecBeard", "beard", ["facial hair", "it"]]]) if (e.target.closest(id)) {
+      const sp = ph.spec, want = kind === "lipstick" ? /^uuface_lip/ : new RegExp("^" + sp.beard.replace("-", "_") + "_");
+      g.busy = true; redraw();
+      let it = null, colour = null;
+      try {
+        const [got, cu] = await Promise.all([api(`/api/studio/make/items.json?hood=${encodeURIComponent(S.scene?.hood || current || "")}&kind=makeup&find=${kind === "lipstick" ? "uuface_lip" : encodeURIComponent(sp.beard.replace("-", "_"))}`),
+          customLoad(sp.sex, photoFitAge(ph)), makeupTable()]);
+        const its = (got.items || []).filter(x => want.test(x.name)), plain = s => String(s || "").replace(/[^a-z0-9]/gi, "").toLowerCase();
+        it = kind === "lipstick" ? its.find(x => plain(x.name) === plain(sp.makeup?.lipstick)) || its.find(x => x.name === "uuface_lip_classicred") || its[0] : its.find(x => x.name.endsWith("_" + sp.hair)) || its[0];
+        const m = makeupColours(ph.src, ph.L);
+        colour = kind === "lipstick" ? lipColour(m, cu) : beardColour(m, sp.beard);
+      } catch (er) { g.msg = `<p class="hint sc-err" role="alert">${esc(couldnt(`start the ${words[0]}`, er))}</p>`; }
+      g.busy = false;
+      if (!it || !colour) { if (!g.msg) g.msg = `<p class="hint sc-err" role="alert">Couldn't start the ${words[0]}: ${it ? "its colour couldn't be read in the photo." : "the game's own wasn't found. Check Settings → Game folders &amp; packs."}</p>`; redraw(); return true; }
+      g.msg = ""; redraw();
+      maker({kind: "makeup", key: it.key, colour, label: `${sp.name}'s ${words[0]}`}, got => {
+        if (!got?.family || ph.spec !== sp) return;
+        const c = {...(sp.cmk || {})}; delete c.beard; delete c.stubble;
+        sp.cmk = kind === "lipstick" ? {...(sp.cmk || {}), lipstick: got.family} : {...c, [/stubble/.test(it.name) ? "stubble" : "beard"]: got.family};
+        CUSTOM.clear();
+        g.msg = `<p class="hint">${esc(sp.name || "They")} now ${sp.name ? "wears" : "wear"} it. Save to keep it.</p>`;
         redraw();
       });
       return true;
