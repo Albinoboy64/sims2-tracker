@@ -2184,9 +2184,15 @@
 
     await check("7.63: Find anything opens the quick finder, Open on Today is in Settings, and the side bar is in sentence case", async () => {
       await closeAll();
-      q("#finderBtn").click();
-      await until(() => q("#finder")?.open, "the quick finder from its button");
-      q("#finder").close();
+      // (E17) one box: it lists what it finds under itself
+      const box = q("#q"), type = async t => { box.focus(); box.value = t; box.dispatchEvent(new Event("input", {bubbles: true})); await sleep(20); }, list = () => qa("#qList .finder-item").map(x => x.querySelector(".fi-label").textContent);
+      const who = data.sims.find(s => s.first && !s.species), name = fullName(who);
+      await type("backup"); ok(!q("#qList").hidden && list().includes("Versions & backups") && list().length <= 4, "a tool, over the table: " + list());
+      await type(name); ok(!list().includes(name), "the table has the Sims, so the list doesn't: " + list());
+      openPanel({kind: "today"}); await until(() => panel?.kind === "today", "Today");
+      await type(name); eq([tableInView(), list().includes(name)], [false, true], "with a page over the table, Sims too");
+      key("Enter", box); await until(() => panel?.kind === "sim" && panel.guid === who.guid, "Enter opens the first"); eq([box.value, q("#qList").hidden], ["", true], "and the box is empty again");
+      await closeAll();
       openPanel({kind: "settings"});
       await until(() => q('#dBody [data-pref="startToday"]'), "Open on Today in Settings");
       const labels = qa("#rail .rail-item .lbl").map(x => x.textContent);

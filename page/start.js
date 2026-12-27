@@ -80,7 +80,6 @@ function finderDraw() {
   $("#fq").setAttribute("aria-activedescendant", finderList.length ? "fo" + finderAt : "");
   $("#fList").querySelector('[aria-selected="true"]')?.scrollIntoView({block: "nearest"});
 }
-document.getElementById("finderBtn")?.addEventListener("click", () => finderOpen());
 function finderOpen() {
   const d = $("#finder");
   if (d.open) return $("#fq").select();

@@ -673,7 +673,7 @@ function railTips() {
     if (!["healthBtn", "rotBtn", "liveBtn"].includes(b.id)) railTip(b.id, b.dataset.tip);
   }
   const key = {on: "  (/)", alt: "  (Alt+/)"}[store.get("keysOn", "on")] || "";   // (927) not offered where it's off
-  $("#q").placeholder = "Search Sims…" + key;
+  $("#q").placeholder = "Search or find anything…" + key;
   updateBadges(); if (data) liveRail();
 }
 function updateBadges() {

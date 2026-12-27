@@ -90,6 +90,46 @@ function renderSearch() {
   markPlaying();
   requestAnimationFrame(() => updateEdges());
 }
+/* (E17) One search box. What it finds is listed under it: Sims too where a page covers the table (typing used to do
+   nothing there), and only tools, settings, households and lots while the table itself shows the Sims that match. */
+let qFound = [], qAt = -1;
+function tableInView() {
+  const r = $("#tablebox").getBoundingClientRect(), el = document.elementFromPoint(r.left + 60, r.top + r.height / 2);
+  return !!el && $("#tablebox").contains(el);
+}
+function qListDraw() {
+  const box = $("#q"), list = $("#qList"), on = document.activeElement === box && searchWords(box.value).length > 0, seen = on && tableInView();
+  qFound = !on ? [] : finderItems(box.value).filter(x => !seen || !["sim", "about", "help"].includes(x.kind) && x.rank < 3).slice(0, seen ? 4 : 10);
+  qAt = Math.min(qAt, qFound.length - 1);
+  if (!seen && qAt < 0 && qFound.length) qAt = 0;   // (Enter opens the first; with the table there it's for the table)
+  list.hidden = !on || seen && !qFound.length;
+  box.setAttribute("aria-expanded", String(!list.hidden));
+  if (qAt >= 0) box.setAttribute("aria-activedescendant", "qo" + qAt); else box.removeAttribute("aria-activedescendant");
+  setHtml(list, list.hidden ? "" : qFound.map((x, i) => `<li role="option" id="qo${i}" class="finder-item" data-i="${i}" aria-selected="${i === qAt}"><span class="fi-label">${esc(x.label)}</span><span class="fi-where">${esc(x.where || "")}</span></li>`).join("")
+    || `<li class="finder-none" role="presentation">Nothing found. Try part of a name.</li>`);
+}
+function qGo(i) {
+  const x = qFound[i], box = $("#q");
+  if (!x) return;
+  box.value = ""; qAt = -1; box.blur(); qListDraw(); restoreShown(); renderSearch(); searchElsewhere();
+  x.run();
+}
+$("#q").addEventListener("input", () => { qAt = -1; qListDraw(); });
+$("#q").addEventListener("focus", qListDraw);
+$("#q").addEventListener("blur", qListDraw);
+$("#q").addEventListener("keydown", e => {
+  if (e.key === "Escape" && !$("#qList").hidden) { e.preventDefault(); e.stopPropagation(); $("#qList").hidden = true; $("#q").setAttribute("aria-expanded", "false"); return; }
+  if ((e.key === "ArrowDown" || e.key === "ArrowUp") && qFound.length) {
+    e.preventDefault();
+    qAt = (qAt + (e.key === "ArrowDown" ? 1 : -1) + qFound.length) % qFound.length;
+    qListDraw();
+  } else if (e.key === "Enter" && !e.isComposing) {
+    if (qAt >= 0 && qFound[qAt]) { e.preventDefault(); qGo(qAt); }
+    else if (!$("#qList").hidden) { $("#qList").hidden = true; $("#q").setAttribute("aria-expanded", "false"); }   // (the table has the Sims)
+  }
+});
+$("#qList").addEventListener("pointerdown", e => e.preventDefault());   // (the box keeps the keyboard, so the list stays till the click)
+$("#qList").addEventListener("click", e => { const li = e.target.closest("[data-i]"); if (li) qGo(+li.dataset.i); });
 const simsCount = n => `${n} Sim${n === 1 ? "" : "s"}`;
 
 /* ================= one Sim's missing custom content ================= */

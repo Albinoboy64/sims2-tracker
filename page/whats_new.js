@@ -898,7 +898,7 @@ const WHATS_NEW = [
   ["7.63", ["A Find anything button beside the search box opens the quick finder (Ctrl+K): any tool, tab, setting, Sim, household or lot.",
             "Settings → Comfort has Open on Today, to start each session on Today.",
             "The side bar's names follow one style: Family tree, Baby planner, 3D faces and Find a partner."],
-    [{at: "#finderBtn", title: "Find anything", text: "Type a few letters to jump to any tool, tab, setting, Sim, household or lot. <b>Ctrl+K</b> opens it from anywhere."}]],
+    [{at: "#q", title: "Find anything", text: "Type a few letters to jump to any tool, tab, setting, Sim, household or lot. <b>Ctrl+K</b> opens it from anywhere."}]],
   ["7.62", ["TS2 Extender and the Live link have a home in the Live panel: which version you have, whether it's the latest, when the Live link last heard from the game, and the buttons to check, install, update or undo. Settings has the same, and Custom content still has them under Game mods.",
             "The Live button shows a badge when TS2 Extender or the Live link needs you: an update, a restart, or a Live link that didn't start."],
     [{at: "#liveBtn", title: "TS2 Extender and the Live link", text: "Open <b>Live</b> to see and set up TS2 Extender and the Live link. A badge on this button means one of them needs you."}]],

@@ -285,9 +285,8 @@ td.looks { white-space: nowrap; }
 .d-body > .hint + .search { margin-top: 10px; }
 .promo.plan > .btn { margin-top: 8px; }
 .search svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); }
-.find-any { flex: none; white-space: nowrap; }   /* (7.63) the quick finder, findable without knowing Ctrl+K */
-.find-any kbd { margin-left: 4px; font-size: .7rem; opacity: .75; }
-@media (max-width: 900px) { .btn.find-any { display: none; } }
+.q-list { position: absolute; z-index: 60; left: 0; top: calc(100% + 6px); width: max(100%, min(460px, calc(100vw - 32px))); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); }   /* (E17) what the search box finds */
+.q-list .fi-where { margin-left: auto; }
 .btn { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); text-decoration: none; white-space: nowrap; line-height: 1.2; }
 
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
