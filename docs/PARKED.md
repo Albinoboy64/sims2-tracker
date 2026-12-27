@@ -11,6 +11,7 @@ Everything before these went out in 8.84 to 8.87 (27 Dec 2026).
 
 - "Photo Sims: a new one starts with Combed brows. You can still choose Bushy or Thin."
 - "Photo Sims: skin tone and hair colour are right more often, above all for dark skin and dim photos."
+- "Lot maker: enormous houses, and big ones on a foundation, are refused again until they've been tried in the game. 8.87 let them through."
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
@@ -41,7 +42,8 @@ Both are done (26 Dec 2026): 49, MediaPipe's models run in workers, and 258 take
 ## Hats, Downloads colours and a big house on the Legacy copy, 27 Dec 2026 (for the release after 8.86)
 
 - **A house of four full storeys** (128; 16 rooms each, 95 windows and doors): right in the lot bin, on the map, inside on every storey, after saving, with a family moved in and played for most of
-  a day, and loaded again. Three storeys weren't tried on their own.
+  a day, and loaded again. Three storeys weren't tried on their own. Refused until they've been tried in the game (1253, from 8.88): a house so big
+  that its wall pictures would need 2 pixels a tile, and one needing 4 on a foundation (`lotmodel.layout`).
 - **Hats** (1116): snow hat, snow hat with earmuffs, fire fighter helmets and pirate hats. Each kept its own colours, only the hair changed, and elders' hair went grey.
 - **Hair and an outfit recoloured from Downloads** (1208) are listed first and worn right, the hair at elder too.
 - **Mid brown hair** is listed under Brown (1158, 1181). It looks golden beside the game's own brown, which is less than half as light: the made picture's average is the colour that was picked.

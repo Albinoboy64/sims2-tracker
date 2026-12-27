@@ -14,9 +14,10 @@ Create parts) fill the window.
 ## What's new
 
 - **Houses of three or four full storeys** (27 Dec 2026, for the release after 8.86; 128). Their walls filled more than the 29 pages of pictures the game's own houses have at most in the
-  neighbourhood view's model, so they were refused. `lotmodel.layout` now draws the wall pictures at 4 pixels a tile when 8 don't fit, or 2: the records keep the same form and only the pictures
+  neighbourhood view's model, so they were refused. `lotmodel.layout` now draws the wall pictures at 4 pixels a tile when 8 don't fit: the records keep the same form and only the pictures
   are smaller, and every house that fitted before gives the same bytes. Four storeys of 20 rooms pass Check. Tried in the game (Legacy copy, 27 Dec):
   four storeys of 16 rooms with 95 windows and doors were placed in Strangetown, drawn whole from the road, opened, saved, moved into, played and loaded again.
+  8.87 also took houses that needed 2 pixels a tile, and big ones on a foundation, which nobody had tried in the game: refused again from 8.88 (1253).
 - **Hats, Downloads and a photo Sim's own things in Make for the game** (27 Dec 2026, for the release after 8.86; 1092, 1116, 1208, 1213 to 1219).
   - **Hats** (1116): all 1,385 of the game's hats and hair with something on it were made in a new colour and passed the checker, in memory; 234 parts of the list were refused before. The snow hats
     list a material of another colour that isn't in the game and is never drawn: one of the part's own holds its place. A material with no picture (the fire fighter helmets) stays the game's. An

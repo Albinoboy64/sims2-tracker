@@ -213,11 +213,14 @@ def _other_faces(x0, x1, y0, y1, base, shape):
 def layout(sight):
     """[{"page", "x", "y", "w", "h" (pixels), "at": [(x, y, z, u, v in pixels)], and "run", "side", "per" for a wall side
     or "end": True for a gable's end}]: every wall picture, each with a pixel round it. (128) A big house of three or four storeys fills more
-    pages than the game ever has: its walls are drawn at half the size then, or a quarter, and nothing else in the model changes."""
-    for per in (PER, PER // 2, PER // 4):
+    pages than the game ever has: its walls are drawn at half the size then, and nothing else in the model changes. (1253) Only
+    what's been seen in the game: a house too big for that, or a big one on a foundation, is refused until it's been tried there."""
+    for per in (PER, PER // 2):
         cells, pages = _packed(sight, per)
         if pages <= PAGES_MOST:
             return cells
+        if sight.get("tops"):
+            raise lots.LotError("it has too many walls for a house on a foundation: the game's picture of it from the neighbourhood can't hold them all")
     raise lots.LotError("it has too many walls for the game's picture of it from the neighbourhood")
 
 

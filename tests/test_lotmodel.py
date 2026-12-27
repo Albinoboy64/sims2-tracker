@@ -196,10 +196,22 @@ class LotModel(unittest.TestCase):
         self.assertTrue(rep.ok, rep.problems)
         small = lm.layout(lm.read({r[:4]: r[4] for r in house(self.parts, storeys=2)["resources"]}))
         self.assertEqual({c["per"] for c in small if "run" in c}, {8}, "any other house's are as they were")
+        # (1253: the same house on a foundation hasn't been tried in the game; one that fits at full size has)
+        with self.assertRaisesRegex(lots.LotError, "on a foundation"):
+            lm.add(lw.built_lot(self.parts, "Big house", "", walls, floors, foundation=lotfoundation.BRICK)["resources"], paint)
+        low = [w for w in walls if w[-1] < 1]
+        few = lm.layout(lm.read({r[:4]: r[4] for r in lw.built_lot(self.parts, "Low", "", low, {k: v for k, v in floors.items() if not k[2]}, foundation=lotfoundation.BRICK)["resources"]}))
+        self.assertEqual({c["per"] for c in few if "run" in c}, {8})
 
     def test_a_very_big_house_says_so(self):
         cells = {"runs": [], "roofs": [], "floors": {}, "size": (60, 60)}
         cells["runs"] = [{"a": (12, y), "b": (27, y), "z0": 0.0, "z1": 0.0, "level": 0, "up": False, "right": [OUT] * 15, "left": [IN] * 15, "in right": [False] * 15, "in left": [True] * 15, "h": 3.0} for y in range(1000)]
+        with self.assertRaisesRegex(lots.LotError, "too many walls"):
+            lm.layout(cells)
+        # (1253: walls that would only fit at a quarter of the size, which hasn't been tried in the game)
+        cells["runs"] = cells["runs"][:400]
+        self.assertLessEqual(lm._packed(cells, 2)[1], lm.PAGES_MOST)
+        self.assertGreater(lm._packed(cells, 4)[1], lm.PAGES_MOST)
         with self.assertRaisesRegex(lots.LotError, "too many walls"):
             lm.layout(cells)
 
