@@ -1778,7 +1778,7 @@
           if (!box.isConnected || ph.src !== src) return;
           ph.faces = faces; ph.pick = Math.min(edit.pick || 0, Math.max(0, faces.length - 1));
           ph.L = faces[ph.pick]?.L || null;
-          if (ph.L) { try { const c = await photoColours(src, ph.L); ph.codes = c.codes; ph.look = {...c.look, ...(edit.look?.hair ? {hair: edit.look.hair} : {})}; } catch {} }   // (0.77: the photo's colours, for a recolour in them)
+          if (ph.L) { try { const c = await photoColours(src, ph.L, null, {look: false}); ph.codes = c.codes; ph.look = {...c.look, ...(edit.look?.hair ? {hair: edit.look.hair} : {})}; } catch {} }   // (0.77: the photo's colours, for a recolour in them)
           if (!box.isConnected || ph.src !== src) return;
           for (const k of edit.photos || []) {   // (13 Dec 2026: their other kept photos)
             try {

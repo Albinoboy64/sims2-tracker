@@ -10,6 +10,7 @@ Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner deci
 Everything before these went out in 8.84 to 8.87 (27 Dec 2026).
 
 - "Photo Sims: a new one starts with Combed brows. You can still choose Bushy or Thin."
+- "Photo Sims: skin tone and hair colour are right more often, above all for dark skin and dim photos."
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 

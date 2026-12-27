@@ -3679,3 +3679,37 @@ being hard to check may have meant the browline too.
 **Round 7 taken again, on the eyebrow hair (27 Dec): Combed wins, 23 to 7**, no "Can't tell" (two-sided sign test 0.005; 21 was needed).
 Against Bushy 19 to 6, against Thin 4 to 1; women 13 to 2, men 10 to 5. The exam on drawn Sims (34 and 35 of 45 right) didn't carry
 over to people's photos. `PHOTO_BROW_PICK` stays off, settled.
+
+## Skin tone and hair colour from the whole face (1221, 27 Dec 2026)
+
+**The fault.** Photo Sims' skin came out up to three tones wrong: shine on dark skin was taken as skin (and evening by the
+whites of the eyes lightened it more), and pale skin in dim light reads the same as dark skin in good light. On 165 of
+our portraits, labelled by hand, the tone was right 103 times (62%) and two or more out 24 times; hair right 120 of 160.
+
+**What didn't help:** every rule on the pixels alone (the segmenter's skin, bands from shadow to shine, each side of the
+face, the background; 50-58% right on faces left out), SFace's 128 features (49-58%), and rules fitted on drawn Sims alone (54%).
+
+**What does:** OSNet-AIN, shipped since 0.75 to tell dancers apart. Its 512 numbers for the face and for the whole head
+(each with a mirror image), with the pixels' own reading beside them, in a straight-line rule (`studio/web/photo_look.json`,
+`wholeGuess` in photo_sim.js). Two tones that score within 0.1 are averaged. A third rule tells a drawn Sim, and leaves it to the
+pixels: a rule fitted on people reads drawn Sims badly (26% right on the exam, the pixels 86%).
+
+**Fitted on FairFace** (CC BY 4.0; 1,000 validation photos aged 10 and up, 920 with a face found and labelled by hand
+by Claude), not on our portraits: they're Pexels', whose terms (clause 8, Oct 2026) forbid unauthorised machine learning use. Every
+setting was chosen on FairFace faces left out of the fit (six parts). A first fit on 570 of them, few of them very pale, did no
+better on our portraits than before (61%), which is why the rest were labelled.
+
+| | Before | After |
+|---|---|---|
+| FairFace, left out: tone right / two or more out | 46% / 19.5% | 71% / 2.6% |
+| Our portraits (165), through the page: right / two or more out / three out | 103 / 24 / 6 | 112 / 9 / 1 |
+| Our portraits, hair right (of 160) | 120 | 129 |
+| Drawn exam, seed 777: tone, eyes, hair | 86%, 95%, 94% | the same (all 330 of three seeds told as drawn) |
+
+Right on our portraits before and after the averaging: light 70% and 69%, medium 55% and 70%, dark 48% and 59%. It takes about a third
+of a second more a photo. The portraits were looked at four times along the way, but nothing was set by them.
+
+**Limits.** The labels are one judge's, by eye. Still two or more out: a5, e7, e12, e28, e42, g20, g29, g55 and a1, mostly pale men
+with dark beards read too dark. Brown hair is read as black more often than before (28 of 47 right, not 36), grey no better. e2,
+bald, now comes out grey, not blond; it should be black. Not tried on screenshots from the game itself, only on Studio's drawings.
+A custom skin or hair colour is offered only where the pixels and the whole face agree.

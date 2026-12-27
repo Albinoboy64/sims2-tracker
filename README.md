@@ -1232,7 +1232,9 @@ scar or a birthmark can be added by choosing it and clicking it in the photo (or
 **Place on their face**, on the 3D face), **Shadow under the eyes** darkens the skin under each eye, and
 **Age lines** draws the game's own age lines (light, medium or strong) on adults
 and elders, at half the game's strength.
-Colours come from the best-lit of the photos. The **Colours** tab shows the
+Colours come from the best-lit of the photos. Skin tone and hair colour are judged
+from the whole face, so shine on dark skin or a dim room misleads them less. They're
+still wrong for some people: change them under **Colours** if so. The **Colours** tab shows the
 photo's cheek, hair and eye beside the colours chosen for them, and says when
 none of the game's four hair colours is close. **Click something white or
 grey** in the photo (a wall, paper or a grey card) to even the light for the

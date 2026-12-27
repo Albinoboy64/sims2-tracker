@@ -576,6 +576,23 @@
       }
       if (ac.eye && (PH.areaEyes ?? PHOTO_AREA_EYES)) eye = ac.irisL < 12 ? "dkbrown" : near(toLab(ac.eye), AREA_EYE_LAB, 1);   // (too dark to tell: dark brown)
     }
+    // (1221) then the whole face has its say: the skin tone, and whether hair is grey, black or brown (blond and red stay
+    // the pixels'). Where the player clicked a white or grey the hair stays the pixels', evened by it; the click doesn't
+    // even the skin (PHOTO_REF_MODE), so the skin tone is the whole face's all the same.
+    let whole = null;
+    if ((PH.look ?? PHOTO_LOOK) && opts.look !== false && (skinSeg || ac?.skin)) {
+      try {
+        const read = {seg: toLab(skinSeg || ac.skin), skin: toLab(ac?.skin || skinSeg), hair: toLab(hairC || hc)};
+        whole = PH.look === "keep" ? {feats: await wholeFeatures(cv, L), read} : await wholeGuess(cv, L, read);   // ("keep": the numbers kept, for measuring)
+        if (whole.tone) {
+          tone = whole.tone;
+          if (!opts.ref) {
+            grey = whole.grey;
+            if (!grey && hair !== "red" && !(hair === "blond" && whole.light)) hair = whole.dark;
+          }
+        }
+      } catch (e) { console.warn("photo colours: the whole face", e); }
+    }
     const hex = c => c && "#" + c.slice(0, 3).map(v => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, "0")).join("");
     const codes = ac ? {skin: hex(ac.skin), eye: hex(ac.eye), hair: hex(hairC || hc), evened: ac.evened, ...(ac.byRef ? {ref: true} : {})} : null;
     const r3 = c => c && c.map(v => +v.toFixed(3));
@@ -583,17 +600,19 @@
     // photo Sim's custom table, given by the caller)
     const cus = {};
     if (custom && (PH.customColours ?? PHOTO_CUSTOM_COLOURS)) {
-      const sk = ac?.skin && skinLitEnough(toLab(ac.skin)) && customColour(toLab(ac.skin), custom.skin, custom.game?.skin, AREA_SKIN_LAB, "tone", tone);
+      // (1221: a custom colour only where the pixels and the whole face agree, or a wrong reading would come back this way)
+      const agree = (lab, tab, chosen) => !whole?.tone || near(lab, tab) === String(chosen);
+      const sk = ac?.skin && skinLitEnough(toLab(ac.skin)) && agree(toLab(ac.skin), AREA_SKIN_LAB, tone) && customColour(toLab(ac.skin), custom.skin, custom.game?.skin, AREA_SKIN_LAB, "tone", tone);
       if (sk) { cus.skin = sk.id; tone = sk.tone; }
       const ey = ac?.eye && ac.irisL >= 12 && customColour(toLab(ac.eye), custom.eye, custom.game?.eye, AREA_EYE_LAB, "eye", eye);
       if (ey) { cus.eyeg = ey.id; eye = ey.eye; }
-      const hr = hairC && !grey && customColour(toLab(hairC), custom.hair, custom.game?.hair, HTAB, "hair", hair);
+      const hr = hairC && !grey && agree(toLab(hairC), HTAB, hair) && customColour(toLab(hairC), custom.hair, custom.game?.hair, HTAB, "hair", hair);
       if (hr) { cus.hairg = hr.id; hair = hr.hair; }
     }
     const look = {v: 1, ...(ac?.cast ? {cast: ac.cast} : {}),   // (13 Dec 2026: kept with the Sim, for things made to the photo later)
       ...(areas?.skin ? {skin: Object.fromEntries(Object.entries(areas.skin).filter(([, c]) => c && c[3] >= 20).map(([k, c]) => [k, hex(c)]))} : {})};
     return {tone, eye, hair, grey, codes, look, custom: cus,
-      raw: {skin: +ls.toFixed(3), hairLab: [hl, hcr, hh].map(v => +v.toFixed(1)), eye: r3(ec), from, skinRgb: r3(skin), hairRgb: r3(hc), white: r3(white), hairLo: r3(hairLo), hairMid: r3(hairMid), hairUsed: r3(hairC), lit: litRead, skinSeg: r3(skinSeg), areas, hairGap: hairC ? +Math.sqrt(Object.values(HTAB).reduce((b, c) => Math.min(b, (toLab(hairC)[0] - c[0]) ** 2 + (toLab(hairC)[1] - c[1]) ** 2 + (toLab(hairC)[2] - c[2]) ** 2), Infinity)).toFixed(1) : null}};
+      raw: {skin: +ls.toFixed(3), hairLab: [hl, hcr, hh].map(v => +v.toFixed(1)), eye: r3(ec), from, skinRgb: r3(skin), hairRgb: r3(hc), white: r3(white), hairLo: r3(hairLo), hairMid: r3(hairMid), hairUsed: r3(hairC), lit: litRead, whole, skinSeg: r3(skinSeg), areas, hairGap: hairC ? +Math.sqrt(Object.values(HTAB).reduce((b, c) => Math.min(b, (toLab(hairC)[0] - c[0]) ** 2 + (toLab(hairC)[1] - c[1]) ** 2 + (toLab(hairC)[2] - c[2]) ** 2), Infinity)).toFixed(1) : null}};
   }
   // (0.69b) The photo's colours area by area, as a colour checker reads a face: the skin in nine areas (forehead,
   // each side of it, under each eye, each cheek, the nose's bridge and the chin), each only where the segmenter
@@ -613,6 +632,8 @@
   // (0.118 to 0.119, 0.109 to 0.116); the drawn skin's colour gap to the photo 12.23 to 12.12 over 37. Still weak: a
   // camera exposing for a dark face against black reads it lighter (a4 as Light), dim warm light the other way.
   const PHOTO_AREA_SKIN = true, PHOTO_AREA_EYES = true;
+  // (1221) the skin tone and hair colour from the whole face (wholeGuess)
+  const PHOTO_LOOK = true;
   // (13 Dec 2026) PHOTO_SHINE_WB: the light's colour taken from the skin's shine (its brightest 5%) when the photo has
   // no clear whites, and taken out. On 367 Monk photos of 19 people it helped poorly lit ones a little (tone right 30%,
   // not 26%) but made well-lit ones worse (each person's skin varying 14.2 across their photos, not 9.8; the tone's

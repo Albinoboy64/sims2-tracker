@@ -1,5 +1,6 @@
 """Phase 2 of the end-of-work plan: photo Sims can wear custom skins, colours and make-up (by GUID), and Studio's
 hairstyles are chosen by their parts' fields."""
+import json
 import os
 import re
 import struct
@@ -493,6 +494,26 @@ class ColourReading(unittest.TestCase):
         cls.js = pagefiles.page_text(os.path.join(root, "studio", "web"), "scene.js")   # (8.33: with its parts)
         with open(os.path.join(root, "studio", "web", "studio.css"), encoding="utf-8") as f:
             cls.css = f.read()
+
+    def test_the_whole_face_decides_skin_and_dark_hair(self):
+        """(1221) Skin tone and hair colour from the whole face: the rule's file fits the model's numbers, and the page
+        keeps to the cases it was measured for."""
+        js, web = self.js, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web")
+        with open(os.path.join(web, "photo_look.json"), encoding="utf-8") as f:
+            rule = json.load(f)
+        for part, rows, beside in (("skin", 4, 6), ("hair", 4, 3), ("drawn", 1, 0)):   # (two crops of 512 numbers, and the pixels' reading)
+            with self.subTest(part=part):
+                self.assertEqual([len(w) for w in rule[part]["w"]], [1024 + beside] * rows)
+                self.assertEqual(len(rule[part]["b"]), rows)
+                self.assertGreater(rule[part]["scale"], 0)
+        self.assertIn("FairFace", rule["about"], "whose photos it was fitted on")
+        self.assertIn("const PHOTO_LOOK = true;", js)
+        self.assertRegex(js, r"tone = whole\.tone;\s+if \(!opts\.ref\) \{\s+grey = whole\.grey;", "a clicked white or grey keeps its say over the hair")
+        guess = js[js.index("async function wholeGuess("):]
+        self.assertLess(guess.index("return {drawn: true}"), guess.index("score(rule.skin"), "a picture of a Sim is left to the pixels")
+        self.assertIn('hair !== "red" && !(hair === "blond" && whole.light)', js, "red and clear blond stay the pixels'")
+        self.assertEqual(js.count("&& agree(toLab("), 2, "a custom skin or hair colour only where both readings agree")
+        self.assertIn('console.warn("photo colours: the whole face", e)', js, "without the model, the pixels alone, as before")
 
     def test_settings_as_measured(self):
         js = self.js

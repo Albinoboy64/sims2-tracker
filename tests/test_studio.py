@@ -3364,6 +3364,8 @@ class StudioRoutes(TempCase):
                     self.assertTrue(body["items"])
                 elif name == "online_means.json":   # (Phase 4b, 2c: the averages Find online centres by)
                     self.assertEqual((len(body["photo"]), len(body["preview"])), (768, 768))
+                elif name == "photo_look.json":   # (1221: skin tone and hair colour from the whole face)
+                    self.assertLessEqual({"skin", "hair", "drawn"}, set(body))
                 elif name.endswith(".json"):   # (0.67a: the face points model, read as JSON)
                     self.assertEqual(set(body["sexes"]), {"m", "f"})
                 else:
