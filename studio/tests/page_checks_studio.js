@@ -704,6 +704,23 @@
       } finally { window.fetch = realFetch; }
     });
 
+    await check("Studio: Make it loop: the end meets the start, and people copied together keep together (652)", async () => {
+      const ax = (x, y, z, d) => { const h = d * Math.PI / 360, s = Math.sin(h); return [x * s, y * s, z * s, Math.cos(h)].map(v => Math.round(v * 1e4)); };
+      const bones = ["pelvis", "head", "l_upperarm"], n = 121, fps = 15, F = [...Array(n).keys()], wave = (f, per, k) => k * Math.sin(2 * Math.PI * f / per);
+      // (a beat every 36 frames, drifting across and turning as it goes, the arm on a beat twice as long: 72 frames, 4.8 s, is the one that fits)
+      const m = {at: 1, fps, bones, name: "made up", q: F.flatMap(f => [...ax(0, 0, 1, wave(f, 36, 12)), ...ax(0, 0, 1, wave(f, 36, 30)), ...ax(0, 1, 0, 30 + wave(f + 18, 72, 50))]),
+                 lift: F.map(f => Math.round(wave(f, 36, 60))), turn: F.map(f => 3 * f), x: F.map(f => 2 * f), y: F.map(() => 0), cuts: [2], face: {names: ["open"], v: F.map(f => f)}};
+      const got = StudioScene.loopFind([m], false), l = StudioScene.loopMade(m, got.s, got.L), B = bones.length, L = got.L;
+      eq([L, got.len, l.at, l.lift.length, l.q.length], [72, 4.8, 0, 73, 73 * 12], "the length its own beat comes round in, from the timeline's start");
+      eq([l.q.slice(L * 12), l.lift[L], l.turn[L], l.x[L], l.face.v[L]], [l.q.slice(0, 12), l.lift[0], l.turn[0], l.x[0], l.face.v[0]], "the last frame is the first: the pose, the height, the way they face, where they stand and the face");
+      ok(Math.max(...F.slice(1, L + 1).map(f => Math.abs(l.x[f] - l.x[f - 1]))) <= 3, "the way back is spread out, with no jump");
+      eq(StudioScene.loopFind([m], true).s, 0, "with a song playing, the start stays where it was");
+      eq(StudioScene.loopFind([{...m, lift: m.lift.slice(0, 20)}], false), null, "too short to loop");
+      const spin = StudioScene.loopMade({...m, turn: F.map(f => Math.round(2000 * Math.PI * f / 72))}, 0, 72);
+      ok(Math.abs(spin.turn[72] - spin.turn[0] - 2000 * Math.PI) < 2, "a whole turn round is kept");
+      const odd = StudioScene.loopFind([m, {...m, q: F.flatMap(f => [...ax(0, 0, 1, 0), ...ax(0, 0, 1, wave(f, 45, 60)), ...ax(0, 1, 0, 0)])}], false);
+      ok(odd.gap > got.gap, "two people are judged together");
+    });
     await check("Studio: Smooth and fix: under the floor, a turn-around, a spike and a still stretch", async () => {
       await Studio.scene({guids: [sim("Arthur").guid]});
       await until(() => sceneOpen() && StudioScene.state.scene.sims.length === 1, "Arthur in the scene");

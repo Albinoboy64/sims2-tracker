@@ -295,7 +295,7 @@
         + field("Starts at (seconds)", `<input type="number" id="scMvAt" min="0" max="60" step="0.1" value="${m.at}"${dis ? " disabled" : ""}>`)
       : `<p class="hint">Copy how someone moves in a video onto ${first}.</p>`)
       + `<div class="sc-tools"><button type="button" class="btn small" id="scMvOpen"${dis ? " disabled" : ""}>${m ? "Another video…" : "Copy a dance or move from a video…"}</button>`
-      + (m ? `<button type="button" class="btn small" id="scMvFix" title="Smooth it out, and keep feet on the floor"${dis ? " disabled" : ""}>Smooth and fix…</button><button type="button" class="btn small" id="scMvOff"${dis ? " disabled" : ""}>Remove</button>` : "") + `</div>`
+      + (m ? `<button type="button" class="btn small" id="scMvFix" title="Smooth it out, and keep feet on the floor"${dis ? " disabled" : ""}>Smooth and fix…</button><button type="button" class="btn small" id="scMvLoop" title="Trim it so the end meets the start"${dis || r.more?.length ? " disabled" : ""}>Make it loop</button><button type="button" class="btn small" id="scMvOff"${dis ? " disabled" : ""}>Remove</button>` : "") + `</div>`
       + (m && !S.anim ? `<p class="hint">It plays with the timeline: choose Timeline at the top.</p>` : "")
       + (m && !dis ? fixAdvice(a, r) : "")
       + (m && MOTION_REPORTS.get(r.guid) ? hintMore(esc(reportHead(MOTION_REPORTS.get(r.guid))), esc(reportLine(MOTION_REPORTS.get(r.guid), S.scene.free))) : "");
@@ -646,7 +646,7 @@
     const T = tl(), playing = !!S.playing?.timeline, fmt = x => x.toFixed(1) + " s";
     if (onlyTime && el.firstChild) {
       const r = $("#scTimeAt"); if (r) r.value = S.time;
-      const o = $("#scTimeNow"); if (o) o.textContent = `${fmt(S.time)} of ${T.len} s`;
+      const o = $("#scTimeNow"); if (o) o.textContent = `${fmt(S.time)} of ${+T.len.toFixed(1)} s`;
       return;
     }
     const si = selSims(), shownKeys = (si.length ? si : S.actors.map((_, i) => i)).flatMap(i => keysOf(i).map(k => k.at)).filter(at => at <= T.len);
@@ -656,14 +656,14 @@
       // (8.37, item 45) each pose a marker: click to go to it, drag (or the arrow keys on it) to move it
       + `<div class="sc-tkeys">${[...new Set(shownKeys)].map(at => `<button type="button" class="sc-tk" data-sc-tk="${Math.round(at * 100) / 100}" style="left:${(100 * at / T.len).toFixed(2)}%" title="Pose at ${fmt(at)}: drag to move it" aria-label="Pose at ${fmt(at)}"${playing ? " disabled" : ""}></button>`).join("")}`
       + camKeys().filter(k => k.at <= T.len).map(k => `<i class="cam" aria-hidden="true" style="left:${(100 * k.at / T.len).toFixed(2)}%"></i>`).join("") + `</div></div>`
-      + `<output id="scTimeNow">${fmt(S.time)} of ${T.len} s</output>`
+      + `<output id="scTimeNow">${fmt(S.time)} of ${+T.len.toFixed(1)} s</output>`
       + `<label class="sc-check"><input type="checkbox" id="scTLoop"${T.loop ? " checked" : ""}${playing ? " disabled" : ""}> Loop</label>`
       // (0.23) the second row: what's used most, then More for the rest
       + `<div class="sc-trow"><button type="button" class="btn small" id="scTKey" title="Keep the selected Sims' pose at this moment"${playing ? " disabled" : ""}>${here ? "Change this pose" : "Pose here"}</button>`
       + `<button type="button" class="btn small" id="scTCam" title="Keep the view as it is now at this moment"${playing ? " disabled" : ""}>${camHere ? "Change camera point" : "Camera point here"}</button>`
       + `<span class="sc-gap"></span>`
       + menu("scTMore", "More", "Length, breathing, and taking poses off",
-          `<label class="sc-tfield sc-mrow">Length <select id="scTLen"${playing ? " disabled" : ""}>${LENGTHS.map(n => `<option value="${n}"${n === T.len ? " selected" : ""}>${n} s</option>`).join("")}</select></label>`
+          `<label class="sc-tfield sc-mrow">Length <select id="scTLen"${playing ? " disabled" : ""}>${(LENGTHS.includes(T.len) ? LENGTHS : [...LENGTHS, T.len].sort((x, y) => x - y)).map(n => `<option value="${n}"${n === T.len ? " selected" : ""}>${+n.toFixed(1)} s</option>`).join("")}</select></label>`
           + `<label class="sc-check sc-mrow" title="Breathing and blinking while it plays"><input type="checkbox" id="scTAlive"${T.alive ? " checked" : ""}${playing ? " disabled" : ""}> Breathing and blinking</label>`
           + `<button type="button" class="sc-mi" id="scTDrop" title="Take this moment's pose off the timeline"${here && !playing ? "" : " disabled"}>Remove this pose</button>`
           + `<button type="button" class="sc-mi" id="scTCamDrop"${camHere && !playing ? "" : " disabled"}>Remove this camera point</button>`

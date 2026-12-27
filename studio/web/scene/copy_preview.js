@@ -197,3 +197,92 @@
       };
     });
   }
+
+  // ---- (652) Make it loop: a copied dance comes round to the start without a jump. The game never blends a loop, its clips begin and end
+  // on the same pose, so a long stretch is looked for whose ends are nearly alike already (each bone's turn, and
+  // how it's moving), and the little that's left is shared between its last and first third of a second. People copied together keep together.
+  const LOOP_EASE = 5, LOOP_MIN = 2, LOOP_LONG = 30, LOOP_FAR = 20;   // (frames each side of the join; the shortest loop, in seconds, and
+  // not under two fifths of the movement up to 4 s, or it found them standing still at the end; what half the length lost, or a metre walked,
+  // counts for against degrees of difference: 15 and 20)
+  const LOOP_BONES = /^(pelvis|spine[0-2]|neck|head|[lr]_(clavicle|upperarm|forearm|hand|thigh|calf|foot))$/;
+  const loopQ = (m, f, b) => { const o = (f * m.bones.length + b) * 4; return [m.q[o] / 1e4, m.q[o + 1] / 1e4, m.q[o + 2] / 1e4, m.q[o + 3] / 1e4]; };
+  function loopGap(m, s, e) {   // (how unlike frame e is to frame s, in degrees a bone, with the frames either side so they move alike too)
+    const n = m.lift.length;
+    let t = 0, w = 0;
+    for (const d of [-2, 0, 2]) {
+      const x = s + d, y = e + d, k = d ? 0.5 : 1;
+      if (x < 0 || y >= n) continue;
+      m.bones.forEach((nm, b) => {
+        if (!LOOP_BONES.test(nm)) return;
+        const A = loopQ(m, x, b), B = loopQ(m, y, b);
+        t += k * 2 * Math.acos(Math.min(1, Math.abs(A[0] * B[0] + A[1] * B[1] + A[2] * B[2] + A[3] * B[3]))) / deg; w += k;
+      });
+      t += k * Math.abs(m.lift[x] - m.lift[y]) / 10;   // (a centimetre in height as much as a degree)
+    }
+    return w ? t / w : 0;
+  }
+  // the best stretch for these movements, made together: {s, len, gap}, or null. fromStart: a song or the lights started with it, so its
+  // start can't move. Lengths go in fifths of a second.
+  function loopFind(ms, fromStart) {
+    const m0 = ms[0], fps = m0.fps, n = Math.min(...ms.map(m => m.lift.length));
+    let best = null;
+    const gone = (m, s, e) => m.x ? Math.hypot(m.x[e] - m.x[s], m.y[e] - m.y[s]) / 1000 : 0, step = Math.max(1, Math.round(fps / 5));
+    for (let L = Math.ceil(Math.max(LOOP_MIN, Math.min(4, 0.4 * n / fps)) * fps / step) * step; L < n; L += step) {
+      for (let s = 0; s + L < n && (!fromStart || !s); s++) {
+        if (ms.some(m => m.cuts?.some(c => c > s && (!fromStart && c < s + 3 || c > s + L - 3) && c <= s + L))) continue;
+        const short = LOOP_LONG * (1 - L / n);
+        if (best && short >= best.cost) continue;
+        const gap = ms.reduce((t, m) => t + loopGap(m, s, s + L), 0) / ms.length, far = ms.reduce((t, m) => t + gone(m, s, s + L), 0) / ms.length, cost = gap + short + LOOP_FAR * far;
+        if (!best || cost < best.cost) best = {s, len: Math.round(L / fps * 100) / 100, L, gap, far, cost};
+      }
+    }
+    return best;
+  }
+  function loopMade(m, s, L) {   // (frames s to s + L, the last the same as the first)
+    const B = m.bones.length, cut = (xs, k = 1) => xs.slice(s * k, (s + L + 1) * k), F = m.face, W = LOOP_EASE + 1;
+    const out = {...m, at: 0, q: cut(m.q, 4 * B), lift: cut(m.lift), turn: cut(m.turn), ...(m.x ? {x: cut(m.x), y: cut(m.y)} : {}), ...(F ? {face: {...F, v: cut(F.v, F.names.length)}} : {})};
+    if (m.cuts) { out.cuts = m.cuts.map(c => c - s).filter(c => c > 0 && c <= L); if (!out.cuts.length) delete out.cuts; }
+    const ease = k => { const x = Math.max(0, 1 - k / W); return 0.5 * x * x * (3 - 2 * x); };   // (half the difference at the join itself, none a third of a second away)
+    const meet = (xs, k, j, whole) => { const at = f => f * k + j, d = xs[at(L)] - xs[at(0)] - whole; for (let f = 0; f <= Math.min(LOOP_EASE, L >> 1); f++) { xs[at(f)] = Math.round(xs[at(f)] + d * ease(f)); xs[at(L - f)] = Math.round(xs[at(L - f)] - d * ease(f)); } };
+    // (where they stand and which way they face: they end where they began, the difference spread over the whole of it so no one step slides. Whole turns are kept)
+    const spread = (xs, d) => { for (let f = 0; f <= L; f++) xs[f] = Math.round(xs[f] - d * f / L); };
+    const turned = out.turn[L] - out.turn[0], round = Math.round(turned / (2000 * Math.PI)) * 2000 * Math.PI;
+    spread(out.turn, turned - round);
+    for (const k of ["x", "y"]) if (out[k]) spread(out[k], out[k][L] - out[k][0]);
+    meet(out.lift, 1, 0, 0);
+    if (F) F.names.forEach((_, j) => meet(out.face.v, F.names.length, j, 0));
+    const put = (f, b, q) => { const l = Math.hypot(...q) || 1, o = (f * B + b) * 4; for (let c = 0; c < 4; c++) out.q[o + c] = Math.round(q[c] / l * 1e4); };
+    for (let b = 0; b < B; b++) {
+      const A = loopQ(out, 0, b);
+      let Z = loopQ(out, L, b);
+      if (A.reduce((t, c, j) => t + c * Z[j], 0) < 0) Z = Z.map(c => -c);
+      const D = M.qmul(Z, M.conj(A)), none = [0, 0, 0, 1];   // (from the first to the last)
+      for (let f = 0; f <= Math.min(LOOP_EASE, L >> 1); f++) { const w = ease(f); put(f, b, M.qmul(M.slerp(none, D, w), loopQ(out, f, b))); put(L - f, b, M.qmul(M.slerp(none, M.conj(D), w), loopQ(out, L - f, b))); }
+      put(L, b, loopQ(out, 0, b));
+    }
+    return out;
+  }
+  // who it's for: this Sim, and anyone copied with them (the same start and length)
+  const loopWho = i => { const m = simRec(i)?.motion; return m ? S.scene.sims.map((_, j) => j).filter(j => { const x = simRec(j)?.motion; return j === i || x && !simRec(j).more?.length && Math.abs(x.at - m.at) < 0.02 && x.lift.length === m.lift.length && x.fps === m.fps; }) : []; };
+  async function makeLoop(i) {
+    const r = simRec(i), m = r?.motion;
+    if (!m) return;
+    if (r.more?.length) return toast("It can only loop a single movement. Remove it, and copy just the part you want.", true);
+    if (S.scene.camtrack) return toast("The copied camera would jump. Remove the copied camera first, under More on the timeline.", true);
+    const who = loopWho(i), ms = who.map(j => simRec(j).motion);
+    if (ms.some(x => x.lift.length < LOOP_MIN * x.fps + 1)) return toast("That movement is too short to loop.", true);
+    const song = !!(S.scene.music || S.scene.lighttrack || who.some(j => simRec(j).sound)), got = loopFind(ms, song);
+    if (!got) return toast("That movement is too short to loop.", true);
+    const made = ms.map(x => loopMade(x, got.s, got.L)), R = S.scene.refvideo, from = got.s / m.fps;
+    if (!await change(["bg", ...who.map(j => "s" + j)], () => {
+      who.forEach((j, q) => { if (FIXED.has(ms[q])) FIXED.add(made[q]); simRec(j).motion = made[q]; });
+      tl().len = got.len; tl().loop = true;
+      if (R) {   // (the video beside them: from the same moment)
+        const next = {...R, from: Math.round((R.from + Math.max(0, m.at - R.at + from) * R.speed) * 1000) / 1000, at: 0}, here = REF_LOCAL.get(R);
+        if (here) REF_LOCAL.set(next, {...here, from: next.from, at: 0});
+        S.scene.refvideo = next;
+      }
+    })) return toast("Couldn't make it loop: the scene is busy. Try again.", true);
+    S.anim = true; S.time = 0; sideAndTop(); render(); scrub(0);
+    toast(`It now loops every ${+got.len.toFixed(1)} s${got.gap > 25 ? ". The start and end were quite different, so you may see where they join" : got.far > 0.5 ? ". They drift back to where they began, so their feet may slide a little" : ""}. Undo puts it back.`);
+  }

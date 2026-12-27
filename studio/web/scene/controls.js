@@ -258,6 +258,7 @@
         scWard: () => wardrobeDialog(selSims()[0]),
         scPhEdit: async () => { const r = simRec(selSims()[0]), ps = (await photoSims()).find(x => x.id === r?.photo); if (ps) photoDialog(ps); else toast("Couldn't open that photo Sim: it isn't there any more.", true); },
         scMvFix: () => fixDialog(selSims()[0]),
+        scMvLoop: () => makeLoop(selSims()[0]),
         scMvOff: async () => { const i = selSims()[0]; MOTION_REPORTS.delete(simRec(i)?.guid || ""); await change(["s" + i], () => { simRec(i).motion = null; delete simRec(i).more; }); const a = act(i); if (a) { a.shown = null; posed(a); } draw(); sideAndTop(); },
         scSndOff: () => { hush(); setSound(selSims()[0], null); },
         scSndHear: () => { const s = simRec(selSims()[0])?.sound; if (s) hear(s.src, t.closest("button")); },
