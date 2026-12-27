@@ -85,9 +85,11 @@
         try { await Studio.scene({guids: ["0000a002"]}); } finally { store.changed = chg; }
         const id2 = fake.went.split("#")[1];
         ok(at === `${location.origin}/?studio=1` && id1.length > 5 && id1 !== id2, "the address only says which: " + fake.went);
-        localStorage.setItem("s2t.studioAsk.old1", JSON.stringify({ask: {}, at: Date.now() - 61000}));
-        eq([Studio.askLeft(id1)?.guids, Studio.askLeft(id2)?.guids, Studio.askLeft(id1), Studio.askLeft("%7B%7D"), told, Object.keys(localStorage).filter(k => k.startsWith("s2t.studioAsk."))],
-          [["0000a001"], ["0000a002"], null, null, [], []], "what to open is left for it");
+        localStorage.setItem("s2tp.studioAsk.old1", JSON.stringify({ask: {}, at: Date.now() - 61000}));
+        localStorage.setItem("s2tp.studioAsk.before1", JSON.stringify({ask: {guids: ["0000a003"]}, at: Date.now() - 5000}));   // (another window's, a while before)
+        // (1109) the second address took the first's place before it opened: its window finds both, the first one first
+        eq([Studio.askLeft(id2).map(a => a.guids[0]), Studio.askLeft(id2), Studio.askLeft("before1").length, Studio.askLeft("%7B%7D"), told, Object.keys(localStorage).filter(k => k.startsWith("s2tp.studioAsk."))],
+          [["0000a001", "0000a002"], [], 1, [], [], []], "what to open is left for it");
         fake.Studio = {inWindow: true}; fake.location.origin = location.origin;   // (already open: told, not reloaded)
         fake.went = "";
         await Studio.scene({scene: "abc"});
@@ -2773,6 +2775,15 @@
         q('[data-mk-from="photo"]').click();
         await until(() => M.items && M.from === "photo", "From a photo");
         eq(k37Asked.at(-1).get("from"), null, "a photo's colour goes on either");
+        // (1110) back in this window after copying a file in: asked for again by itself, the list left as it is until then
+        q('[data-mk-from="downloads"]').click(); await until(() => M.items && M.from === "downloads" && q('[data-mk-item="c2"]'), "From Downloads again");
+        const card = q('[data-mk-item="c2"]'), n = k37Asked.length;
+        window.dispatchEvent(new Event("focus")); await until(() => k37Asked.length === n + 1, "asked again"); await sleep(50);
+        ok(q('[data-mk-item="c2"]') === card, "nothing new, so nothing drawn again");
+        // (1115) one card for its ages says whose it is with a child's among them
+        list.push(...["child", "adult"].map(a => ({key: "n" + a, label: "New one", who: a === "child" ? "girls" : "women", for: "women", file: "New.package", what: "outfit", name: "n", age: a})));
+        window.dispatchEvent(new Event("focus")); await until(() => q('[data-mk-item="nadult"]'), "the new file's, with no second click");
+        ok(/women and girls/.test(q('[data-mk-item="nadult"]').textContent), q('[data-mk-item="nadult"]').textContent);
       });
     });
     await check("8.37 controls: in Make for the game, a skin tone started from a photo takes the photo's colour", async () => {
@@ -2846,6 +2857,15 @@
       }
     }
     const k37Pointer = (type, x, y, el) => el.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1, button: 0, isPrimary: true}));
+    await check("1114: New video uses an empty My video again, and never one with something in it", async () => {
+      await k37Video([k37Card("c0000001", "pink", 4)], async V => {
+        const fresh = async was => { q('#studioVideos [data-act="new"]').click(); await until(() => V.id && V.id !== was && /^My video/.test(V.project?.name), "a new video"); return V.id; }, ids = async () => (await api("/api/studio/edit/list")).videos.map(v => v.id).sort();
+        const full = V.id, one = await fresh(full), had = await ids();
+        await StudioVideos.open({id: full}); await until(() => V.id === full, "the first again");
+        eq([await fresh(full), await ids()], [one, had], "the empty one, and no other made beside it");
+        await StudioVideos.open({id: full}); await until(() => V.id === full, "back to the first"); await api("/api/studio/edit/delete", {id: one});
+      });
+    });
     await check("8.37 controls: in the video editor, the end of a clip that cross-fades into the next can be dragged", async () => {
       await k37Video([k37Card("c0000001", "pink", 4), k37Card("c0000002", "blue", 4)], async V => {
         const b = q('#veRows [data-ve="clip:c0000001"]').getBoundingClientRect(), x = b.right - 3, y = b.bottom - 8;
@@ -3185,6 +3205,47 @@
         use("p2");
         await until(() => JSON.stringify(a.sk.q) === JSON.stringify(posed37(2).q), "the second pose used");
       } finally { window.fetch = realFetch; await tidy37(); }
+    });
+    await check("1115: a Sim's frame leaves out the game's own aids; Front and Fit turn away from what's in the way", async () => {
+      await sc202(async (S, rec, at) => {
+        const bone = (n, p, x, z) => [n, p, p + 1, 0, 0, 0, 1, x, 0, z], base = [bone("root_trans", -1, 0, 0), bone("pelvis", 0, 0, 0.95), bone("spine2", 1, 0, 0.3), bone("l_hand", 1, -0.3, 0), bone("r_hand", 1, 0.3, 0), bone("head", 1, 0, 0.7)];
+        const wide = () => { S.sel = []; const c = at([0, 0, 0.9], 0); drag37(c.x, c.y, c.x, c.y); return parseFloat(q("#scSelMarks i").style.width); };
+        S.actors[0].sk = S3.skeleton(base); const plain = wide();
+        S.actors[0].sk = S3.skeleton([...base, bone("l_hand_ikctr", 1, -1.4, 0.5), bone("r_hand_ikpole", 1, 1.4, 0.5)]);
+        eq([plain > 0, wide()], [true, plain], "the frame's no wider for them");
+        const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a.buffer)));
+        const wall = (x, y, z0 = 0) => ({wall: true, pos: b64(new Float32Array([-x, y, z0, x, y, z0, x, y, 3, -x, y, 3])), uv: b64(new Float32Array(8)), tri: b64(new Uint16Array([0, 1, 2, 0, 2, 3]))});
+        const lot = {id: 7, name: "Lot 7", where: "front", turn: 0, things: true}, view = async (what, ...walls) => {
+          S.scene.lot = {...lot}; S.scene.camera.yaw = 0; S.scene.camera.pitch = 0;
+          S.room = {id: "stand-in", key: "room", rec: {place: {x: 0, y: 0, turn: 0}}, slot: 2, stage: {body: {parts: walls.map(mesh => ({mesh}))}, lot: {w: 20, d: 20, spot: [10, 7], level: 1, floors: [[1, 0]]}}};
+          S.view.places[2] = {x: 0, y: 0, turn: 0};
+          q("#scViewMenu").click(); (await until(() => q(`[data-sc-view="${what}"]`), what)).click(); await sleep(60);
+          return Math.round(S.scene.camera.yaw * 180 / Math.PI);
+        };
+        S.actors[0].stage = {body: {parts: []}};   // (Fit goes by who's drawn)
+        const said = () => qa("#toast .toast").filter(t => /in the way/.test(t.textContent));
+        eq([await view("front"), said().length], [0, 0], "nothing in the way: from the front");
+        eq([await view("front", wall(0.6, 1.5)), said().length], [30, 0], "a pillar in the way: round it");
+        eq([await view("fit", wall(4, 1.2)), said().length], [90, 0], "Fit goes further round, past a wall");
+        eq([await view("front", wall(6, 1)), said().length], [0, 1], "a wall no turn of Front gets past: said");
+        said()[0].querySelector(".toast-act").click(); await until(() => S.scene.lot?.walls === "cut", "Cut the walls away");
+        eq(said().length, 0, "and that's gone");
+      });
+    });
+    await check("1112: a scene saved by 8.77 has the things taken off its lot put at the height they stand at", async () => {
+      const real = window.api, asked = [], S = StudioScene.state, piece = (n, z) => ({key: "chair", label: "Test chair", place: {x: 0, y: 0, turn: 0}, model: `lot_7_${n}_${z}`});
+      window.api = (p, b) => {
+        if (p.startsWith("/api/studio/lot.json")) return Promise.resolve({body: {parts: []}, room: true, noshadow: true, noframe: true, label: "Lot", slots: [], use: "", lot: {w: 30, d: 30, spot: [20, 15], level: 2, floors: [[1, 0], [2, 3]], off: {4: 0, 5: 0.02, 6: -0.5}}});
+        if (p.startsWith("/api/studio/lotthing.json")) { asked.push(p.replace(/.*&n=(\d+)&dz=([-.\d]+).*/, "$1 $2")); return Promise.resolve({body: {parts: []}, slots: [], use: ""}); }
+        return real(p, b);
+      };
+      try {
+        await Studio.scene({}); await until(() => sceneOpen() && S.scene, "Scene");
+        const doc = StudioScene.kit.sceneDoc();
+        await StudioScene.kit.openDoc({...doc, lot: {id: 7, name: "Lot 7", where: "inside", turn: 0, things: true, level: 2, gone: [4, 5, 6]}, items: [piece(4, "p1609"), piece(5, "p20"), piece(6, "p1109")]});
+        await until(() => asked.length >= 3, "the pieces asked for");
+        eq([asked.sort(), S.scene.items.map(i => i.model)], [["4 0", "5 0.02", "6 -0.5"], ["lot_7_4_p0", "lot_7_5_p20", "lot_7_6_m500"]], "each at its own height, the right one left alone");
+      } finally { window.api = real; await tidy37(); }
     });
     await check("8.37 controls: moving Scene's timeline says when a changed pose wasn't kept, with Go back", async () => {
       try {

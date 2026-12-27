@@ -4,7 +4,7 @@
   // fixes are in copy_preview.js.
   const TRIM_WHOLE = 40;   // (s: in a longer video the strip shows the stretch round the part, and a bar where that is)
   const NO_ONE = "No one was found in that part of the video. It may be too dark, out of focus or too far away there. Try a part where a whole person shows clearly, or click on the person with Pick who to follow.";
-  const seenWords = x => x >= 0.97 ? "There all the way through" : x >= 0.85 ? "There nearly all the way" : x >= 0.5 ? "There for most of it" : x >= 0.3 ? "There for less than half of it" : "There for a short while";
+  const seenWords = x => x >= 0.97 ? "Followed all the way through" : x >= 0.85 ? "Followed nearly all the way" : x >= 0.5 ? "Followed for most of it" : x >= 0.3 ? "Followed for less than half of it" : "Followed for a short while";   // (1115: how much of it they could be told apart for, not how long they're there)
   const hardToSee = tr => !tr.helper && tr.clear !== undefined && tr.clear < tr.seen / 3;   // (902, 946: clearly there for under a third of the time they're there at all, not of the whole part)
   const thereWords = tr => seenWords(tr.seen) + (hardToSee(tr) ? ", and hard to make out" : "");
   const lengthWords = s => s < 60 ? `${s.toFixed(1)} s` : `${Math.floor(s / 60)} min ${Math.floor(s % 60)} s`;
@@ -388,6 +388,7 @@
         if (!got || MV.job !== job || !mine()) return;
         MV.job = null; busyWith(false); bgBtn.hidden = true; if (!had) findPace = (performance.now() - t0) / 1000 / n; looked = new Map();
         if (showPeople(got, n)) foundAs = key;
+        else if (same) MV.found = MV.found.filter(x => x.key !== same);   // (1111: no one found: Find the people looks again)
       };
       // (0.32) the capture helper: GVHMR on this PC's graphics card fits a body to the part being used (one person, the
       // one it finds most), more accurate than the page's own look, above all in depth. Its answer becomes the person.
@@ -489,7 +490,7 @@
           + (unsure.length ? `<div class="sc-mvrow"><p class="hint">Not sure of ${unsure.length === 1 ? "one moment" : unsure.length + " moments"} for the people you picked.</p><button type="button" class="btn small" id="scMvUnsure">Check them</button></div>` : "")
           + (tracks.length > 1 && !isPhoto && cutsIn().length ? `<div class="sc-mvrow"><p class="hint">The picture cuts ${cutsIn().length === 1 ? "once" : cutsIn().length + " times"} here, and two people's numbers can change places at a cut.</p><button type="button" class="btn small" id="scMvNextCut">See ${cutsIn().length === 1 ? "it" : "the next one"}</button></div>` : "")   // (812)
           + (main.length ? main : all).map(row).join("")
-          + (few.length ? `<details class="sc-more"><summary>${few.length} more, there for less than half of it</summary>${few.map(row).join("")}</details>` : "")
+          + (few.length ? `<details class="sc-more"><summary>${few.length} more, followed for less than half of it</summary>${few.map(row).join("")}</details>` : "")
           // (0.29) the backup when the numbers still jump from one person to another: swapped from where it happens
           + (tracks.length > 1 && !isPhoto ? `<details class="sc-more"><summary>Did two people swap numbers partway?</summary><p class="hint">Stop the video where it happens and swap them. The swap runs from that moment to the next cut, or to the end.</p>`
             + `<div class="sc-mvrow sc-swaprow">${field("Swap", `<select id="scSwA">${tracks.map((_, k) => `<option value="${k}">Person ${k + 1}</option>`).join("")}</select>`)}${field("with", `<select id="scSwB">${tracks.map((_, k) => `<option value="${k}"${k === 1 ? " selected" : ""}>Person ${k + 1}</option>`).join("")}</select>`)}<button type="button" class="btn small" id="scSwap">Swap from here</button></div></details>` : "")

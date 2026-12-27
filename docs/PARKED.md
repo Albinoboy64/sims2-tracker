@@ -7,7 +7,17 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.80 (26 Dec 2026).
+
+- Scene: Front, and Fit everyone in, turn the view when a wall, a plant or a fence on the lot would hide your Sims. If no turn shows them, a message says so, and can cut the walls away.
+- Scene: the frame round a selected Sim fits them. It was much too wide, most of all round a child.
+- Scene: in scenes saved by 8.77 or earlier, things taken off a lot with uneven ground are at the right height again.
+- New from a photo… opens its box even when you choose Scene straight after it.
+- Make for the game: files you copy into Downloads are listed when you come back to the window, with no second click.
+- Make for the game: hairstyles for children and elders say so (girls, boys, elder women), and Find no longer matches letters in the middle of a name you can't see.
+- Make for the game: a hair or clothes colour is no longer refused now and then because "a material has the same ID as one of the game's own". 8.79 said this was mended, but the mend was never used by Check or Put in the game.
+- Copying a video: Find the people looks again after it found no one, and the list says how much of the video each person was followed for.
+- Reading a photo works on the next try if its model didn't start the first time.
+- When two things can't be put back into the game, both messages stay, each with its file's name.
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
@@ -668,6 +678,8 @@ The list from the Phase 7 audit (20 Dec 2026) was mended on 26 Dec 2026 (`tests/
   In the Lindy hop clip the dancer crouches at 2 s (1032): she's hidden behind someone in the crowd from 0.9 to 3 s, so there's nothing to copy.
   A video read twice doesn't come out quite the same (4 frames under the floor, then 7), which is what 669 was: the feet are the same
   with faces on or off, on one reading. Never through the floor clears them.
+- **How long a dancer is followed for** (from 1115): a pair who are both there all through a video can be listed as followed for less than half of it, as they're lost and picked up
+  as someone new when they cross or turn away. The list says "followed for" since the release after 8.80; following them better is work on the copying itself, with a sitting.
 
 ## Waiting on a later turn (3D plan A: dances)
 

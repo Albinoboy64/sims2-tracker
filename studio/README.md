@@ -13,6 +13,18 @@ Create parts) fill the window.
 
 ## What's new
 
+- **Small faults from the fourteenth check** (26 Dec 2026, for the release after 8.80; 1108 to 1115).
+  - **Front and Fit on a lot** (`clearWay`, together_and_lots.js): the lines from the camera to each Sim's head, chest and hips are tried against the lot's own shapes (`lotSolid`: walls,
+    fences, solid things and plants, not glass or what moves), and the view takes the first turn that shows them all, else the one that shows most: within 60° for Front, all the way
+    round for Fit. With under two thirds in sight it says so, and offers Walls: Cut away where that would show them. It takes 0.1 to 0.6 s on the game's lots.
+  - **Things taken off a lot** (`lot_gone_heights`, `lotLift`): the server sends the height each stands at (`lot.off`), and a scene's piece over 5 mm out is moved there, once a scene.
+  - **A selected Sim's frame** leaves out the skeleton's own aids (`_ik`, `target`, `_grip`, `_surface`), some of them a metre to the side.
+  - **Studio's window** (`askLeft`, shell.js) opens with everything asked for in the 3 s before it, a photo Sim's or song's box last, so it's on top.
+  - **Make for the game's lists:** From Downloads is asked for again when the window comes back to the front, and every 4 s while a long 3D job holds the folder's reading
+    (`waiting` in the answer). `who_ages` words who a style is for. Find goes by an item's name in the game's files only from three letters, where a word starts or ends.
+  - **A colour's name steps past the game's numbers** (1107, `FREE_NAMES` in make.py): 8.79 wrote this in `recolour.make`, but Check and Put in the game never handed it the game's
+    numbers for hair and clothes, so nothing changed for a player. They do now, and the test goes through both requests.
+  - **Copying a video:** a search that found no one isn't kept, and a photo model that didn't start is tried again.
 - **Clothes that aren't for every day, on photo Sims** (26 Dec 2026, for the release after 8.79; 1096). The clothes panel has **Worn for** (`byWear` in `wardrobePanel`): one kind of
   wear at a time, only those there's something for (the game's sportswear is all for every day too, and its formal wear, pyjamas, swimwear and outerwear are full outfits).
   `savedsim.wear_kind` and the page's `wearKind` decide the kind alike: everyday if any of categories 1, 2, 4, else the first it's made for. In the game such clothes go under that

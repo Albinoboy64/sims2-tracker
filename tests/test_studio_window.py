@@ -33,7 +33,7 @@ CHECKS = b"""
 """
 
 ASKS = b"""
-localStorage.setItem("s2t.studioAsk.first1", JSON.stringify({ask: {guids: ["0000a001"]}, at: Date.now()}));
+localStorage.setItem("s2tp.studioAsk.first1", JSON.stringify({ask: {guids: ["0000a001"]}, at: Date.now()}));
 (async () => {
   const wait = ms => new Promise(r => setTimeout(r, ms)), errors = [], checks = [], add = (name, ok, why = "") => checks.push({name, ok: !!ok, why: String(why)});
   addEventListener("error", e => errors.push(e.message)); addEventListener("unhandledrejection", e => errors.push(String(e.reason?.stack || e.reason)));
@@ -41,10 +41,27 @@ localStorage.setItem("s2t.studioAsk.first1", JSON.stringify({ask: {guids: ["0000
   const has = async id => { for (let i = 0; i < 400; i++) { if (JSON.stringify(window.StudioScene?.state?.scene?.sims || []).includes(id)) return true; await wait(50); } return false; };
   add("the Sim it was opened with is in the scene", await has("0000a001"), JSON.stringify(window.StudioScene?.state?.scene).slice(0, 200));
   const other = data.sims.find(s => s.guid !== "0000a001" && f3dAble(s)).guid;
-  localStorage.setItem("s2t.studioAsk.second2", JSON.stringify({ask: {guids: [other]}, at: Date.now()}));
+  localStorage.setItem("s2tp.studioAsk.second2", JSON.stringify({ask: {guids: [other]}, at: Date.now()}));
   location.hash = "second2";
   add("and one asked for while it was open", await has(other), JSON.stringify(window.StudioScene?.state?.scene).slice(0, 200));
-  add("each taken once, and the address left plain", !Object.keys(localStorage).some(k => k.startsWith("s2t.studioAsk.")) && !location.hash, location.href);
+  add("each taken once, and the address left plain", !Object.keys(localStorage).some(k => k.startsWith("s2tp.studioAsk.")) && !location.hash, location.href);
+  await fetch("/__page_checks", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({checks, errors})});
+})();
+"""
+
+# (1109) New from a photo… and then Scene, so quickly that the second address took the first's place: Scene, with the photo box on top
+ASKED_TWICE = b"""
+localStorage.setItem("s2tp.studioAsk.photo1", JSON.stringify({ask: {maker: "photo"}, at: Date.now() - 100}));
+localStorage.setItem("s2tp.studioAsk.scene2", JSON.stringify({ask: {guids: ["0000a001"]}, at: Date.now()}));
+(async () => {
+  const wait = ms => new Promise(r => setTimeout(r, ms)), errors = [], checks = [], add = (name, ok, why = "") => checks.push({name, ok: !!ok, why: String(why)});
+  addEventListener("error", e => errors.push(e.message)); addEventListener("unhandledrejection", e => errors.push(String(e.reason?.stack || e.reason)));
+  await new Promise(r => addEventListener("load", r));
+  const box = () => document.querySelector("#scDialog h3")?.textContent || "";
+  for (let i = 0; i < 400 && box() !== "A Sim from a photo"; i++) await wait(50);
+  add("the photo box is open", box() === "A Sim from a photo", box());
+  add("and the Sim asked for is in the scene", JSON.stringify(window.StudioScene?.state?.scene?.sims || []).includes("0000a001"), JSON.stringify(window.StudioScene?.state?.scene).slice(0, 200));
+  add("both taken", !Object.keys(localStorage).some(k => k.startsWith("s2tp.studioAsk.")), Object.keys(localStorage).join());
   await fetch("/__page_checks", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({checks, errors})});
 })();
 """
@@ -81,6 +98,9 @@ class StudioWindow(test_studio_page.StudioPage):
 
     def test_what_it_was_opened_with(self):   # (1084)
         self._open(ASKS, "first1")
+
+    def test_asked_for_twice_at_once(self):   # (1109)
+        self._open(ASKED_TWICE, "scene2")
 
     def test_studio_window(self):
         asked, handler = [], self.httpd.RequestHandlerClass

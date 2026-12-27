@@ -256,6 +256,18 @@ def _unseen_records(pkg, gone, slotted):
     return out
 
 
+def lot_gone_heights(planner, pkg, place, gone):
+    """(1112) {record number: how high it stands on the lot, in the scene} of the things taken off it (gone), as
+    lot_objects lists the others': a scene keeps that with each, and one saved by 8.77 or earlier can have it wrong."""
+    gone, slotted, out = set(gone), lot_slotted(planner, pkg), {}
+    for n, e in enumerate(pkg.of_type(0xFA1C39F7)):
+        rec = lot_object_record(pkg.data(e)) if n in gone else None
+        at = rec and (slotted[n] if n in slotted else rec[2:4])
+        if at:
+            out[n] = round(place(*at[0])[2], 3)
+    return out
+
+
 def lot_objects(planner, pkg, place, turn, gone=(), lit=False):
     """The things on a lot as page parts: {"parts": solid [{mesh, tex}], "more": see-through ones, "counts": {"drawn",
     "custom", "hidden"}, "things": [[record number, model, kind (lot_thing_key), label, x, y, z, turn]]}, merged by

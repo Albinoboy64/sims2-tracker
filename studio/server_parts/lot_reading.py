@@ -1824,6 +1824,11 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, 
             info["found"] = 1
     if things:
         info["things"] = things
+    if gone:
+        try:
+            info["off"] = lot_gone_heights(planner, p, lambda X, Y, Z: (sx - X, sy - Y, Z - sz), gone)
+        except Exception as e:  # noqa: BLE001 - those pieces stay at the height the scene has
+            log.info("Studio: the heights of things taken off a lot couldn't be read: %s", e)
     return {"body": {"parts": out}, "hair": {"more": more} if more else None, "room": True, "noshadow": True, "noframe": True, "label": "Lot", "slots": [], "use": "",
             "lot": info, **({"things": listed} if listed else {}), **({"moves": moves} if moves else {}), **({"flicker": True} if flicker else {}), **({"lamps": lamps} if lamps else {})}
 

@@ -2656,6 +2656,7 @@ class SceneFiles(TempCase):
             self.assertEqual(got["lot"]["things"]["drawn"], 2)
             less = studio.lot_stage(Planner(), hood, 7, "middle", objects=True, gone=(0,))
             self.assertEqual([t[0] for t in less["things"]], [2])
+            self.assertEqual((less["lot"]["off"], "off" in got["lot"]), ({0: 0.0}, False))   # (1112: how high it stood, for a scene that has it wrong)
             # the sofa as a scene piece: its own space (its turn taken off, the page's place turns it), its seats
             sofa = studio.lot_thing(Planner(), hood, 7, 0, 0.25)
             self.assertEqual((sofa["item"], sofa["use"], sofa["slots"]), ("sofa", "sit", [[0.5, 0.2, 0.65, 0.0]]))
@@ -4394,6 +4395,19 @@ class StudioRoutes(TempCase):
                 got = self.req("POST", "/api/studio/make", {"hood": "x", "kind": "hair", "key": "2c17b74a:00000001", "recipe": recipe, "name": "Swapped", "small": True})[1]
                 self.assertEqual([x["name"] for x in got["replaced_by"]], ["Default hair"], got)
                 self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": got["file"]}), (200, {"ok": True, "put_back": True}))
+            # (1107) a colour whose material's number is one of the game's own: its name steps on, by Check and by Put in the game
+            from studio import recolour
+            real, seen = recolour.make, []
+            with mock.patch.object(recolour, "make", lambda *a, **k: seen.append(real(*a, **k)) or seen[-1]):
+                body = {"hood": "x", "kind": "hair", "key": "2c17b74a:00000001", "recipe": recipe, "name": "Taken", "small": True}
+                self.assertTrue(self.req("POST", "/api/studio/make/check", body)[1]["ok"])
+                taken = test_recolour.world(*[(r[0], test_recolour.GAME, *r[2:4]) for r in seen[0]["resources"] if r[0] == 0x49596978])
+                with mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: taken):
+                    got = self.req("POST", "/api/studio/make/check", body)[1]
+                    self.assertTrue(got["ok"], got)
+                    got = self.req("POST", "/api/studio/make", body)[1]
+                self.assertEqual((got.get("file"), [r["name"] for r in seen[1:]]), ("Sims 2 Tracker Taken hair.package", [seen[0]["name"] + "n2"] * 2), got)
+            self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": got["file"]}), (200, {"ok": True, "put_back": True}))
             kept = os.path.join(self.data, "kept-cc.json")
             with open(kept, "w", encoding="utf-8") as f:
                 json.dump({"report": {"known": [{"id": "x", "name": "Smooth default hair", "files": ["Hair/Default hair.package"]}]}}, f)

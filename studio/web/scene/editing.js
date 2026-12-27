@@ -28,7 +28,8 @@
     if (ref[0] === "s") {
       const a = act(+ref.slice(1));
       if (!a?.sk || a.slot === undefined || a.rec.hidden) return null;
-      for (const w of M.world(a.sk)) add(projectOf(a, w.t));
+      const helpers = new Set(Object.keys(a.sk.at).filter(b => /_ik|target|_grip|_surface/.test(b)).map(b => a.sk.at[b]));   // (1115: the game's own aids, some a metre to the side)
+      M.world(a.sk).forEach((w, j) => { if (!helpers.has(j)) add(projectOf(a, w.t)); });
       if (!n) return null;
       const h = y1 - y0, pad = Math.max(6, h * 0.06);
       return {x0: x0 - pad, y0: y0 - Math.max(10, h * 0.12), x1: x1 + pad, y1: y1 + pad, depth: depth / n};

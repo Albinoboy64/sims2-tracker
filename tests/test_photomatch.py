@@ -191,7 +191,7 @@ class HairByFields(unittest.TestCase):
         row = lambda name, ages=8, pkg=0: [name, pkg, fam, ages, [["hair", 2]], 0, 895, 1, ""]   # noqa: E731
         gzps = {"a:1": row("afhairbob_brown"), "a:2": row("tfhairbob_brown", 4), "a:3": row("amhaircaesar_bald_brown"), "a:4": row("tmhaircaesar_bald_brown", 4),
                 "a:5": row("amhaircaesar_bald_brown_clone"), "a:6": row("amhairbald_bare_black"), "a:7": row("afhairmohawk_green"), "c:8": row("afhairodd_green", 8, 1), "a:9": row("afhairhatbaker_black"),
-                "a:b": row("afhairup2_ep5_red"), "a:d": row("afhairhatballcapupep3_red"), "a:c": row("afhair70s_long_blond"), "a:e": row("amhairhataviator_blck_black"),
+                "a:b": row("afhairup2_ep5_red"), "a:d": row("afhairhatballcapupep3_red"), "a:c": row("afhair70s_long_blond"), "a:f": row("afhairhatearmuffs_whitepink_brown"), "a:g": row("cfhairpigtails_brown", 2), "a:e": row("amhairhataviator_blck_black"),
                 # (1101) copies with no catalogue entry, which a colour can't be made from: read before the real one, or the only one there is
                 "0:1": row("afhairbob_brown"), "0:2": row("tfhairbob_brown", 4), "0:3": row("afhairtownie_brown"), "0:4": row("afhairhatelf_bluehair"), "0:5": row("amhaircaesar_bald_brown")}
         gzps = {k: gzps[k] for k in sorted(gzps)}
@@ -210,20 +210,47 @@ class HairByFields(unittest.TestCase):
             got = {x["label"]: x["key"] for x in studio.make_items(None, None, {"kind": ["hair"]})["items"]}
             found = studio.make_items(None, None, {"kind": ["hair"], "find": ["Caesar"]})
             aged = {a: studio.make_items(None, None, {"kind": ["hair"], "age": [a]}) for a in ("teen", "adult", "child")}
-            by = {f: [x["label"] for x in studio.make_items(None, None, {"kind": ["hair"], "find": [f]})["items"]] for f in ("5", "2", "70s", "up2", "ep", "3", "capup")}
+            by = {f: [x["label"] for x in studio.make_items(None, None, {"kind": ["hair"], "find": [f]})["items"]] for f in ("5", "2", "70s", "up2", "ep", "3", "capup", "pigt", "igtai", "girl")}
+            who = {x["label"]: x["who"] for x in studio.make_items(None, None, {"kind": ["hair"]})["items"]}
         self.assertEqual({k: v for k, v in got.items() if "hat" not in k}, {"Bob, brown": "a:1", "Caesar bald, brown": "a:3", "Mohawk, green": "a:7", "Mine": "c:8",   # (1089: Downloads' too, by its file)
-                                                                                 "Up 2, red": "a:b", "70s long, blond": "a:c"}, got)   # (1011: numbers in a name too)
+                                                                                 "Up 2, red": "a:b", "70s long, blond": "a:c", "Pigtails, brown": "a:g"}, got)   # (1011: numbers in a name too)
         self.assertEqual(got["Aviator hat, black, black hair"], "a:e")   # (1089: "blck")
         self.assertEqual(found["total"], 1)
         # (1090) the Age filter goes by every age a style is made for, not only by a hat's
-        self.assertEqual([sorted(x["label"] for x in aged["teen"]["items"]), aged["adult"]["total"], aged["child"]["total"], aged["adult"]["ages"]],
-                         [["Bob, brown", "Caesar bald, brown"], len(got), 0, ["teen", "adult"]])
+        self.assertEqual([sorted(x["label"] for x in aged["teen"]["items"]), aged["adult"]["total"], [x["label"] for x in aged["child"]["items"]], aged["adult"]["ages"]],
+                         [["Bob, brown", "Caesar bald, brown"], len(got) - 1, ["Pigtails, brown"], ["child", "teen", "adult"]])
         self.assertEqual({x["label"]: x["key"] for x in aged["teen"]["items"]}, {"Bob, brown": "a:2", "Caesar bald, brown": "a:4"})   # (that age's own)
-        self.assertNotIn("by_age", aged["teen"]["items"][0])
+        self.assertFalse({"by_age", "sex"} & set(aged["teen"]["items"][0]))
+        self.assertEqual((who["Pigtails, brown"], who["Bob, brown"], who["Caesar bald, brown"]), ("girls", "women", "men"))   # (1115)
         # (1039) a file name's pack number is nowhere to be seen, so Find doesn't go by it. The name itself still counts
         # (1061) nor by other digits only its name in the game's files has. A hat's name is in words, and its pack isn't looked for by its letters (1087)
         self.assertEqual(by, {"5": [], "2": ["Up 2, red"], "70s": ["70s long, blond"], "up2": ["Up 2, red"], "ep": [], "3": [],
-                              "capup": ["Ball cap up hat, red hair"]})
+                              # (1108: nor "ep" inside a word, "whitepink" here; from three letters, where a word starts or ends)
+                              "capup": ["Ball cap up hat, red hair"], "pigt": ["Pigtails, brown"], "igtai": ["Pigtails, brown"], "girl": ["Pigtails, brown"]})
+
+    def test_downloads_list_while_a_long_job_holds_the_folder(self):
+        """(1110) with a list to give already it's given after a moment, marked waiting, and the page asks again; read afresh otherwise."""
+        from unittest import mock
+        read = []
+
+        class Install:
+            idx = {"pkgs": ["game"], "cc_from": 1, "gzps": {}}
+
+            def ready(self, downloads):
+                read.append(downloads)
+        planner = type("P", (), {"install": Install(), "_hair_db": lambda self: {"parts": []}})()
+        ask = lambda: studio.make_items(None, None, {"kind": ["hair"], "from": ["downloads"]})   # noqa: E731
+        with mock.patch.object(studio, "_make_ready", lambda *a: (planner, None, type("M", (), {"downloads": "dl"})())), \
+                mock.patch.object(studio, "_recolour_source", lambda *a: type("S", (), {"catalogue": None})):
+            self.assertEqual((ask(), read), ({"items": [], "total": 0, "whats": [], "ages": []}, ["dl"]))
+            with planner.__dict__["_work"]:
+                self.assertEqual((ask().get("waiting"), read), (True, ["dl"]))
+            self.assertEqual((ask().get("waiting"), read), (None, ["dl", "dl"]))
+
+    def test_who_a_style_is_for(self):   # (1115)
+        who = lambda ages, sex: studio.who_ages(ages.split(), sex)   # noqa: E731
+        self.assertEqual([who("elder", "f"), who("child", "m"), who("toddler child", "f"), who("teen adult elder", "f"), who("child adult", "f"), who("child adult", "m"), who("child adult", "u")],
+                         ["elder women", "boys", "girls", "women", "women and girls", "men and boys", "everyone"])
 
 
 class MadeClothes(unittest.TestCase):

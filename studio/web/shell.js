@@ -548,15 +548,19 @@
   // in this page whatever (the page checks use it).
   const IN_WINDOW = new URLSearchParams(location.search).get("studio") === "1";
   Studio.inWindow = IN_WINDOW;
-  // (1084) what this window was opened with, taken once; ones never taken (a window closed as it opened) go after a minute
-  const ASK = "s2t.studioAsk.";
+  // (1084) what this window was opened with, taken once; ones never taken (a window closed as it opened) go after a minute.
+  // (1109) with what was asked for up to 3 s before it, whose own address this one took the place of: [ask, ...], the oldest
+  // first. (1113: "s2tp.", as prefs.js's own notes are, so it's never taken for a setting)
+  const ASK = "s2tp.studioAsk.", ASK_JUST = 3000;
   const askLeft = Studio.askLeft = (id = location.hash.slice(1)) => {
-    let got = null;
+    let got = [];
     try {
-      got = /^[a-z0-9]+$/.test(id) ? JSON.parse(localStorage.getItem(ASK + id)) : null;
-      for (const k of Object.keys(localStorage)) if (k === ASK + id || k.startsWith(ASK) && !(Date.now() - JSON.parse(localStorage.getItem(k))?.at < 60000)) localStorage.removeItem(k);
+      const left = Object.keys(localStorage).filter(k => k.startsWith(ASK)).map(k => { let v = null; try { v = JSON.parse(localStorage.getItem(k)); } catch {} return [k, v]; });
+      const own = /^[a-z0-9]+$/.test(id) && left.find(([k]) => k === ASK + id)?.[1];
+      if (own) got = left.filter(([, v]) => v?.at <= own.at && v.at > own.at - ASK_JUST).sort((a, b) => a[1].at - b[1].at || (a[1] === own) - (b[1] === own));
+      for (const [k, v] of left) if (got.some(g => g[0] === k) || !(Date.now() - v?.at < 60000)) localStorage.removeItem(k);
     } catch {}
-    return got?.ask && typeof got.ask === "object" ? got.ask : null;
+    return got.map(([, v]) => v.ask).filter(a => a && typeof a === "object");
   };
   const WIN_SIZE = () => store.get("studioWin", {w: Math.min(1600, screen.availWidth - 40), h: Math.min(1000, screen.availHeight - 40)});
   function toWindow(opts) {
@@ -598,11 +602,12 @@
     title();
     new MutationObserver(title).observe(document.querySelector("title") || document.head, {childList: true, subtree: true, characterData: true});
     document.documentElement.classList.add("studio-window");
-    const first = askLeft() || {};
+    const first = askLeft();
     history.replaceState(null, "", "/?studio=1");
     // (what's asked for opens once the neighbourhood is read, on the tracker window's neighbourhood; a request while
-    // it's still being read waits its turn rather than being dropped)
-    let pending = first, since = Date.now(), busy = false;
+    // it's still being read waits its turn rather than being dropped; 1109: several in turn, a photo Sim's or song's box
+    // after the rest, so it's the one on top)
+    let pending = first.length ? first : [{}], since = Date.now(), busy = false;
     const openAsked = async o => {
       busy = true;
       try {
@@ -611,19 +616,20 @@
       } finally { busy = false; }
     };
     const go = setInterval(() => {
-      if (pending && data && !busy) { const o = pending; pending = null; since = Date.now(); openAsked(o); }
-      else if (pending && !data && Date.now() - since > 30000) {
-        pending = null;
+      if (pending.length && data && !busy) { const o = pending.splice(Math.max(0, pending.findIndex(x => !x.maker)), 1)[0]; since = Date.now(); openAsked(o); }
+      else if (pending.length && !data && Date.now() - since > 30000) {
+        pending = [];
         toast("Couldn't open Scene: the neighbourhood didn't load. Close this window and try again.", true);
       }
     }, 150);
     addEventListener("message", e => {
       if (e.origin !== location.origin || !e.data || typeof e.data.studioScene !== "object") return;
-      pending = e.data.studioScene; since = Date.now();
+      if (e.data.studioScene) pending.push(e.data.studioScene);
+      since = Date.now();
     });
     addEventListener("hashchange", () => {   // (1084: asked for something else while it was still opening)
       const more = askLeft();
-      if (more) { pending = more; since = Date.now(); history.replaceState(null, "", "/?studio=1"); }
+      if (more.length) { pending.push(...more); since = Date.now(); history.replaceState(null, "", "/?studio=1"); }
     });
     // (closed with the window's own X: the scene's copy is kept on the way out, as the tracker's page can't wait)
     addEventListener("pagehide", () => {

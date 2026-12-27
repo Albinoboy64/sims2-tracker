@@ -1,4 +1,7 @@
 Files made by earlier versions of the tracker, with that version's own code (git checkouts of the tags v7.92 and
 v8.05) and made-up content only: a photo Sim called Dolma with a small test picture, the test scene from
 tests/test_studio.py and the Lot maker's test lot "Maple Corner". Made 18 Dec 2026 for Phase 7 item 8 (old files
-still open); tests/test_old_files.py opens each with today's code. Never replace these with files from a newer version.
+still open); tests/test_old_files.py opens each with today's code.
+8.50/two_rooms.txt is the test house of tests/test_lots.py (two rooms and a patio, on its made-up lot parts), made
+by v8.50's own code on 26 Dec 2026 and packed with zlib and base85; test_lots.py runs today's lot check on it.
+Never replace these with files from a newer version.

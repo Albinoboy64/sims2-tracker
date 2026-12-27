@@ -392,6 +392,7 @@
     cam().zoom = Math.max(ZOOM[0], Math.min(ZOOM[1], 1.55 / span * Math.min(1, high / 1.8)));
     draw();
     lookAt([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2]);
+    clearWay(shown(), [30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180]);
   }
   function viewOf(key) {
     cam().cas = null;
@@ -433,5 +434,6 @@
       if (head) { lookAt([head[0], head[1], head[2] + up]); return; }
     }
     if (hip && S.view) lookAt([hip[0], hip[1], (S.view.range[0] + S.view.range[1]) / 2]);
+    if (key === "front" && a) clearWay([a], [15, -15, 30, -30, 45, -45, 60, -60]);   // (1115: still their front)
   }
 

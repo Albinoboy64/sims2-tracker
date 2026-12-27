@@ -430,10 +430,14 @@
           const f0 = MV.found[0], N = f0.frames.length;
           for (let f = 0; f < N; f++) f0.frames[f] = [aside(bounce(f), most), ...(f < 0.67 * N ? [aside(bounce(f), few)] : [])];
           q("#scMvFind").click(); await until(() => q("#scMvBody").dataset.step === "2", "the people", 15000);
-          return [...q("#scMvWho").textContent.matchAll(/There (all|nearly|for most)/g)].map(m => m[1]);
+          return [...q("#scMvWho").textContent.matchAll(/Followed (all|nearly|for most)/g)].map(m => m[1]);
         };
+        let kept = null;   // (1111: a search that found no one isn't kept, so the button looks again; here it's caught on the way in)
+        MV.found = Object.assign([], {unshift(x) { kept = x; return Array.prototype.unshift.call(this, x); }});
         await choose(); q("#scMvFind").click();
-        await until(() => /No one was found/.test(q("#scMvProg").textContent) && MV.found?.length === 1, "no one in a plain film", 60000);
+        await until(() => /No one was found/.test(q("#scMvProg").textContent) && kept, "no one in a plain film", 60000);
+        eq([MV.found.length, q("#scMvFind").disabled || q("#scMvFind").hidden], [0, false], "nothing kept, and the button there to look again");
+        MV.found = [kept];
         const one = await people(-0.25, 0.25);
         eq([one, MV.numbers.clip === key, MV.found.length], [["all", "for most"], true, 1], "found already, so not looked for again");
         q("#scDialog [data-sc-dlg-close]").click(); StudioScene.motionDialog(0); await until(() => q("#scMvFile"), "opened a third time");

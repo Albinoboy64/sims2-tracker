@@ -802,6 +802,67 @@
     LOT_TRIS.set(st, out);
     return out;
   };
+  // how far along a line (from o, along d) triangle i of v is met, or null
+  function triAt(o, d, v, i) {
+    const e1 = [v[i + 3] - v[i], v[i + 4] - v[i + 1], v[i + 5] - v[i + 2]], e2 = [v[i + 6] - v[i], v[i + 7] - v[i + 1], v[i + 8] - v[i + 2]];
+    const h = [d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0]];
+    const a = e1[0] * h[0] + e1[1] * h[1] + e1[2] * h[2];
+    if (Math.abs(a) < 1e-12) return null;
+    const s = [o[0] - v[i], o[1] - v[i + 1], o[2] - v[i + 2]], u = (s[0] * h[0] + s[1] * h[1] + s[2] * h[2]) / a;
+    if (u < 0 || u > 1) return null;
+    const q = [s[1] * e1[2] - s[2] * e1[1], s[2] * e1[0] - s[0] * e1[2], s[0] * e1[1] - s[1] * e1[0]];
+    const w = (d[0] * q[0] + d[1] * q[1] + d[2] * q[2]) / a;
+    return w < 0 || u + w > 1 ? null : (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]) / a;
+  }
+  // (1115) what on the lot could hide someone from the camera, read once a lot: [is a wall, its triangles' corners];
+  // not glass, or what moves
+  const LOT_SOLID = new WeakMap();
+  const lotSolid = st => {
+    if (LOT_SOLID.has(st)) return LOT_SOLID.get(st);
+    const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer, out = [];
+    for (const m of [...(st.body?.parts || []).map(p => p.mesh), ...(st.hair?.more || []).map(p => p.mesh).filter(m => m?.tested)]) {
+      if (!m?.pos || !m.tri || m.rig || m.ground) continue;
+      const p = new Float32Array(bytes(m.pos)), t = m.tri32 ? new Uint32Array(bytes(m.tri)) : new Uint16Array(bytes(m.tri)), v = new Float32Array(3 * t.length);
+      for (let i = 0; i < t.length; i++) for (let c = 0; c < 3; c++) v[3 * i + c] = p[3 * t[i] + c];
+      out.push([m.wall ? "wall" : m.roof ? "roof" : "", v]);
+    }
+    LOT_SOLID.set(st, out);
+    return out;
+  };
+  // Front and Fit on a lot: turned a little (turns: degrees, the first that shows them) where a wall or a plant would be
+  // between the camera and who's in view; where nothing shows them, that's said, with the walls offered cut away
+  let wayNote = null;
+  function clearWay(who, turns) {
+    wayNote?.remove(); wayNote = null;
+    const pl = lotInfo() && S.view?.places?.[S.room.slot], pts = who.flatMap(a => ["head", "spine2", "pelvis"].map(b => worldOf(a, b)).filter(Boolean)).slice(0, 18);
+    if (!pl || !pts.length) return;
+    draw();
+    const k = S.view.camera, c = Math.cos(pl.turn || 0), sn = Math.sin(pl.turn || 0), top = lotView()?.top ?? 1e9, cut = S.scene.lot.walls;
+    if (!k) return;
+    const inLot = v => { const x = v[0] - (pl.x || 0), y = v[1] - (pl.y || 0); return [c * x + sn * y, -sn * x + c * y, v[2]]; };
+    const T = inLot([k.cx + k.px, k.py, k.cz]), P = pts.map(inLot), R = k.dist + 0.5, near = [];
+    for (const [kind, v] of lotSolid(S.room.stage)) {
+      if (kind === "roof" && (cut || top < 1e9)) continue;
+      const at = [];
+      for (let i = 0; i < v.length; i += 9) {
+        if (Math.min(v[i + 2], v[i + 5], v[i + 8]) > top) continue;
+        if ([0, 1, 2].every(q => Math.min(v[i + q], v[i + 3 + q], v[i + 6 + q]) < T[q] + R && Math.max(v[i + q], v[i + 3 + q], v[i + 6 + q]) > T[q] - R)) at.push(i);
+      }
+      if (at.length) near.push([kind, v, at]);
+    }
+    const seen = (turn, walls = !cut) => {   // (the share of them the camera would see)
+      const y = k.yaw + turn * deg, ct = Math.cos(k.tilt), F = [ct * Math.sin(y), ct * Math.cos(y), -Math.sin(k.tilt)];
+      const O = inLot([k.cx + k.px + k.dist * F[0], k.py + k.dist * F[1], k.cz + k.dist * F[2]]);
+      return P.filter(p => { const d = p.map((x, q) => x - O[q]); return !near.some(([kind, v, at]) => (walls || kind !== "wall") && at.some(i => { const t = triAt(O, d, v, i); return t > 0 && t < 0.93; })); }).length / P.length;
+    };
+    let best = [0, seen(0)];
+    for (const t of turns) { if (best[1] > 0.9) break; const n = seen(t); if (n > best[1] + 0.01) best = [t, n]; }
+    if (best[0]) { cam().yaw = f3dWrap(cam().yaw + best[0] * deg); draw(); }
+    if (best[1] > 0.6) return;
+    const help = !cut && [0, ...turns].some(t => seen(t, false) > 0.6);   // (the walls are what hides them)
+    wayNote = toast(`Something on the lot is in the way${help ? "." : ": move the scene, or turn the picture."}`, false, 8000, {one: "lotway",
+      ...(help ? {action: {label: "Cut the walls away", run: async () => { if (S.open && S.scene.lot && !S.scene.lot.walls) { await change(["bg"], () => { S.scene.lot = {...S.scene.lot, walls: "cut"}; }); render(); clearWay(who, turns); sideAndTop(); } }}} : {})});
+  }
   // (1.05) the lot's ground or floor under a point of the picture, as drawn (a slope, a foundation, another storey):
   // {at: [x, y, z] in the scene, level: the floor it's on}, or the scene's own floor (z 0) where the lot has none
   function lotFloorAt(px, py) {
@@ -818,16 +879,7 @@
     for (const [isFloor, v] of lotTris(S.room.stage)) {
       for (let i = 0; i < v.length; i += 9) {
         if (v[i + 2] > top || v[i + 5] > top || v[i + 8] > top) continue;   // (hidden above the floor shown)
-        const e1 = [v[i + 3] - v[i], v[i + 4] - v[i + 1], v[i + 5] - v[i + 2]], e2 = [v[i + 6] - v[i], v[i + 7] - v[i + 1], v[i + 8] - v[i + 2]];
-        const h = [dr[1] * e2[2] - dr[2] * e2[1], dr[2] * e2[0] - dr[0] * e2[2], dr[0] * e2[1] - dr[1] * e2[0]];
-        const a = e1[0] * h[0] + e1[1] * h[1] + e1[2] * h[2];
-        if (Math.abs(a) < 1e-12) continue;
-        const s = [o[0] - v[i], o[1] - v[i + 1], o[2] - v[i + 2]], u = (s[0] * h[0] + s[1] * h[1] + s[2] * h[2]) / a;
-        if (u < 0 || u > 1) continue;
-        const q = [s[1] * e1[2] - s[2] * e1[1], s[2] * e1[0] - s[0] * e1[2], s[0] * e1[1] - s[1] * e1[0]];
-        const w = (dr[0] * q[0] + dr[1] * q[1] + dr[2] * q[2]) / a;
-        if (w < 0 || u + w > 1) continue;
-        const d = (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]) / a;
+        const d = triAt(o, dr, v, i);
         if (d > 0 && (!best || d < best.d)) best = {d, isFloor};
       }
     }
@@ -857,6 +909,20 @@
       it.model = `lot_${m[1]}_${m[2]}_${z < 0 ? "m" : "p"}${Math.abs(z)}`;
       if (S.items[k]) { S.items[k].stage = null; S.items[k].err = ""; }
       S.scene.sims.forEach(r => { if (r.seat?.item === k) Object.assign(r.place, {x: r.place.x + dx, y: r.place.y + dy}); });
+    });
+  }
+  // (1112) once a scene, as it opens: a piece taken off the lot at the height it stands at there. 8.77 and earlier measured from
+  // a floor that could be too low upstairs (1 Tesla Court's by 1.6 m), and kept that with the piece
+  const lotLifted = new WeakSet();
+  function lotLift() {
+    const off = lotInfo()?.off;
+    if (!lotInfo() || lotLifted.has(S.scene)) return;
+    lotLifted.add(S.scene);
+    S.scene.items.forEach((it, k) => {
+      const m = LOT_MODEL.exec(it.model || ""), z = m && +m[1] === S.scene.lot.id ? Math.round(off?.[m[2]] * 1000) : NaN;
+      if (!(Math.abs(z) < 1e6) || Math.abs(z - (m[3] === "m" ? -1 : 1) * +m[4]) <= 5) return;
+      it.model = `lot_${m[1]}_${m[2]}_${z < 0 ? "m" : "p"}${Math.abs(z)}`;
+      if (S.items[k]) { S.items[k].stage = null; S.items[k].err = ""; }
     });
   }
   async function lotMove(want, words, near = false) {   // the scene's lot with a new spot or floor, and what was taken off it along

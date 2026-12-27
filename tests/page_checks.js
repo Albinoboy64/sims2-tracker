@@ -4267,10 +4267,14 @@
         window.api = async (p, b) => p === "/api/studio/made/putback" && b.file === "gone.package" ? {error: "Couldn't put it back: its kept copy isn't there any more.", final: true} : was(p, b);
         try {
           eq(await madePutBack(sent[0][1].hood, {file: "gone.package"}), false, "the copy has gone");
-          eq(errs(), ["Couldn't put it back: its kept copy isn't there any more."], "said, without Try again");
+          eq(errs(), ["Couldn't put “gone” back: its kept copy isn't there any more."], "said, without Try again");
           window.api = async (p, b) => p === "/api/studio/made/putback" && b.file === "gone.package" ? {error: "Couldn't put it back: the disk is full.", final: true} : was(p, b);
           await madePutBack(sent[0][1].hood, {file: "gone.package"});
-          eq(errs(), ["Couldn't put it back: the disk is full."], "(1082) the next one that goes wrong takes the first one's place");
+          eq(errs(), ["Couldn't put “gone” back: the disk is full."], "(1082) the next one that goes wrong takes the first one's place");
+          window.api = async (p, b) => p === "/api/studio/made/putback" && b.file === "other.package" ? {error: "Couldn't put it back: the disk is full.", final: true} : was(p, b);
+          await madePutBack(sent[0][1].hood, {file: "other.package"});
+          eq(errs().sort(), ["Couldn't put “gone” back: the disk is full.", "Couldn't put “other” back: the disk is full."], "(1113) another file's doesn't");
+          qa("#toast .toast.bad")[1].querySelector(".toast-x").click();
           const again = madePutBack(sent[0][1].hood, {file: "r.package"});
           await until(() => about().some(t => /^Putting it back\.(?! The first)/.test(t)), "said shortly the second time");
           await again; eq([errs().length, about().length], [1, 1], "the error's still there, beside the newest message");

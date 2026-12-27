@@ -536,6 +536,7 @@
     if (need.length || needItems.length || needRoom) {
       try { await ready3d(); } catch (e) { if (S.open && e.message) S.err = couldnt("read the game's 3D files", e.message); busy(""); draw(); return; }
       if (needRoom) await loadRoom();
+      lotLift();
       let k = 0;
       const total = need.length + needItems.length;
       for (const a of need) {

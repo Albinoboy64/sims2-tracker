@@ -366,11 +366,13 @@
     }
     return out;
   }
+  const YOUNG_WHO = {women: ["women and girls", "girls"], men: ["men and boys", "boys"]};   // (1115: a card with a child's among its ages; only children's)
   function itemCard(c) {
     const x = c.first, many = c.ages.length > 1;
     const pic = CARD_KINDS.has(M.kind) && M.from !== "photo" ? `<img class="mk-pic" data-mk-card="${esc(x.key)}" alt="" width="40" height="40"${M.cards.get(x.key) ? ` src="${M.cards.get(x.key)}"` : ""}>`
       : x.colour ? `<span class="mk-pic mk-swatch" style="background:${esc(x.colour)}" aria-hidden="true"></span>` : "";
-    const who = many ? x.for : x.who;
+    const young = c.ages.filter(a => a.age === "toddler" || a.age === "child").length, only = young === c.ages.length;
+    const who = !many ? x.who : young ? YOUNG_WHO[x.for]?.[+only] || (only ? "children" : x.for) : x.for;
     return `<li class="mk-card${pic ? " with-pic" : ""}"><button type="button" class="mk-item" data-mk-item="${esc(x.key)}" data-mk-pick="${c.at}">${pic}<b>${esc(x.label)}</b>`
       + `<small>${esc([who, x.what !== "hair" && x.what !== "furniture" && x.what !== "painting" ? x.what : "", x.file ? "Downloads: " + x.file : ""].filter(Boolean).join(" · "))}</small></button>`
       + (many ? `<span class="mk-ages" role="group" aria-label="Ages">${c.ages.map(a => `<button type="button" class="chip-btn" data-mk-item="${esc(a.key)}" data-mk-pick="${a.at}" title="Start from the ${esc(a.age)} one">${AGE_WORDS[a.age] || esc(a.age)}</button>`).join("")}</span>` : "")
@@ -399,11 +401,12 @@
       next();
     }, {root: null, rootMargin: "200px"});
     imgs.forEach(i => cardSeen.observe(i));
-  }
-  async function loadItems() {
-    M.items = null; M.err = ""; draw();
-    const n = ++M.gen;
-    let got;
+  }   // (1110) back in this window after copying files: the Downloads list asked for again, and drawn only if it's different
+  const pickingDownloads = () => M.open && !M.item && !M.busy && M.from === "downloads" && M.items, itemsAgain = () => { if (pickingDownloads()) loadItems(true); };
+  addEventListener("focus", itemsAgain);
+  async function loadItems(quiet = false) {
+    clearTimeout(M.itemsLater); if (!quiet) { M.items = null; M.err = ""; draw(); }
+    const n = ++M.gen; let got;
     try {
       if (M.kind === "hairstyles") got = await api(`/api/studio/make/items.json?hood=${encodeURIComponent(M.hood)}&kind=hairstyles&find=`);   // (group 4: the server lists each photo Sim with the outlines kept)
       else if (M.from === "scene" && M.kind === "skins") {   // (Phase 4b group 3: each photo Sim's skin, from the game tone nearest it)
@@ -422,7 +425,9 @@
       } else got = await api(`/api/studio/make/items.json?hood=${encodeURIComponent(M.hood)}&kind=${M.kind}${M.only ? "&only=" + M.only : ""}${M.from === "downloads" || M.from === "game" ? "&from=" + M.from : ""}&find=${encodeURIComponent(M.find)}`
         + `${M.fAge ? "&age=" + M.fAge : ""}${M.fWhat ? "&what=" + encodeURIComponent(M.fWhat) : ""}`);
     } catch (e) { got = {error: couldnt("read the list", e)}; }
-    if (n !== M.gen || !M.open) return;
+    if (n !== M.gen || !M.open || quiet && (got.error || !pickingDownloads())) return;
+    if (got.waiting) M.itemsLater = setTimeout(itemsAgain, 4000);   // (a long 3D job held the folder's reading up)
+    if (quiet && got.total === M.total && JSON.stringify(got.items) === JSON.stringify(M.items)) return;
     M.items = got.items || []; M.total = got.total || 0; M.err = got.error || "";
     if (got.ages) M.ages = got.ages;
     if (got.whats) M.whats = got.whats;

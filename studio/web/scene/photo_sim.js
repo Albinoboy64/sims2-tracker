@@ -52,7 +52,7 @@
               return fn === "segment" ? {categoryMask: g.mask ? {width: g.width, height: g.height, getAsUint8Array: () => g.mask} : undefined} : g; }
             catch (e) { if (shut || !w.dead()) throw e; console.warn(`${kind}'s worker stopped:`, e); }
           }
-          const t = page = await (own ||= mpTask(kind, options));
+          const t = page = await (own ||= mpTask(kind, options).catch(e => { own = null; throw e; }));   // (1111: one that didn't start is tried again next time)
           if (shut) throw new Error("closed");
           return t[fn](pic);
         };

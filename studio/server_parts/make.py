@@ -127,6 +127,7 @@ def recolour_out_of_game(h, sc, body):
 # clothes colours (recolour.py) and furniture colours (furniture.py), each painted by a recipe (paint.py), shown on a
 # stand-in Sim or the piece itself, checked and put in the game through MadeFolder.save as the 0.77 recolours are.
 MAKE_KINDS = ("hair", "clothes", "furniture", "makeup", "eyes", "accessories", "skins", "hairstyles", "walls", "pets")
+FREE_NAMES = ("walls", "skins", "pets", "hair", "clothes")   # (made with the game to hand, so a name whose numbers are taken steps to the next free one; hair and clothes: 1107)
 SHARED_TRIES = 9   # (phase 4.3: names a shared made item may try before it gives up rather than clash)
 MADE_KINDS = ("recolour", "furniture", "makeup", "eyes", "skin", "hairstyle", "covering", "table", "decor", "accessories", "clothes", "petcoat")   # (the records the made list shows and its Undo takes)
 ACCESSORIES_IN_GAME = True   # (Phase 4b: glasses and jewellery colours; switched on in 8.06 after the Legacy copy tests
@@ -204,6 +205,29 @@ def for_of(sex):
 def who_for(age, sex):
     """age: a part name's first letter (p, c, t, e; anything else is an adult); sex: "f", "m" or anything else."""
     return _WHO.get(age if age in AGE_WORD else "", _WHO[""])[{"f": 1, "m": 2}.get(sex, 0)]
+
+
+def who_ages(ages, sex):
+    """(1115) who a style made for these ages (ITEM_AGES' words) is for: "elder women", "girls", "women and girls"."""
+    ages = set(ages)
+    if len(ages) == 1:
+        return who_for({a: k for k, a in AGE_OF.items()}.get(*ages, ""), sex)
+    young = ages & {"toddler", "child"}
+    if young and young == ages:
+        return who_for("c", sex)
+    return {"f": "women and girls", "m": "men and boys"}.get(sex, "everyone") if young else who_for("", sex)
+
+
+def _found_in_name(find, x):
+    """(1108) whether Find's words are in an item's name in the game's files, which its card doesn't show: from three
+    letters, and only where they start or end a word there ("ep" is in "whitepink", and "7" in a pack's number)."""
+    if len(find) < 3 or find.isdigit():
+        return False
+    name, words = re.sub(r"ep\d+", "", x["name"].lower()), tuple(re.findall(r"[a-z]{2,}", x["label"].lower()))
+    edge = lambda i: i in (0, len(name)) or not (name[i - 1].isalpha() and name[i].isalpha()) or name.startswith(words, i)   # noqa: E731
+    return any(edge(m.start()) or edge(m.start() + len(find)) for m in re.finditer("(?=%s)" % re.escape(find), name))
+
+
 HAT_HAIR = re.compile(r"^([pctyae])([mfu])hairhat(?!.*_clone$)(.+)$")
 # (stage 2) words in the names of the game's make-up, brows and facial hair, with the clothes' colours
 MAKEUP_WORDS = sorted(set(CLOTHES_WORDS) | set("""eye eyeliner liner shadow eyeshadow lip lips bright bushy tweased tweezed
@@ -643,9 +667,17 @@ def make_items(h, sc, qs):
                         "file": "", "what": "hairstyle, made to the photo " + views, "name": sim.get("sname") or "", "sim": sim["id"]})
         items = [x for x in out if not find or any(find in x[f].lower() for f in ("label", "name", "who"))]
         return {"items": items[:MAKE_LIST_MAX], "total": len(items)}
+    waiting = False
     if kind in ("hair", "clothes") and qs.get("from", [""])[0] == "downloads":   # (1071: a file just added is in the list, not only once something is drawn)
-        with planner.__dict__.setdefault("_work", threading.Lock()):
-            planner.install.ready(made.downloads)
+        lock = planner.__dict__.setdefault("_work", threading.Lock())
+        # (1110: a long 3D job holds this: with a list to give already, it's given after a moment, and the page asks again)
+        if lock.acquire(timeout=1.5 if planner.install.idx else -1):
+            try:
+                planner.install.ready(made.downloads)
+            finally:
+                lock.release()
+        else:
+            waiting = True
     cache, lists = _cache(planner).setdefault("make_items", {}), _cache(planner)
     if lists.get("make_items_from") is not planner.install.idx:   # (Downloads has changed: its hair and clothes listed again)
         lists["make_items_from"] = planner.install.idx
@@ -672,7 +704,7 @@ def make_items(h, sc, qs):
                     best[k] = (rank, p, file)
             for (sex, stem, colour, file), (_, p, _f) in best.items():
                 out.append({"key": p["key"], "label": "%s, %s" % (_words(stem), colour), "who": {"f": "women", "m": "men"}.get(sex, "everyone"),
-                            "file": file, "what": "hair", "name": p["name"], "by_age": {**worn.get((sex, stem, colour, file), {}), **dict.fromkeys(_ages_in(p["ages"]), p["key"])}})
+                            "file": file, "what": "hair", "name": p["name"], "sex": sex, "by_age": {**worn.get((sex, stem, colour, file), {}), **dict.fromkeys(_ages_in(p["ages"]), p["key"])}})
             # (941: and those of the game's that list leaves out by how they're named, Caesar bald among them; a bare head has no hair to colour)
             more, listed = {}, {re.sub(r"^.", "", p["name"]) for _, p, _f in best.values()}
             listed_cc = {p["name"] for p in planner._hair_db()["parts"] if not p["name"].startswith("casie_")}   # (their other ages)
@@ -697,12 +729,12 @@ def make_items(h, sc, qs):
                         other[k] = (rank, p, file)
             for k, (_, p, file) in other.items():
                 out.append({"key": p["key"], "label": (_file_label(file) or p["name"]) + (", " + p["colour"] if p["colour"] else ""), "who": {"f": "women", "m": "men"}.get(p["sex"], "everyone"),
-                            "file": file, "what": "hair", "name": p["name"], "by_age": {**worn.get(k, {}), **dict.fromkeys(_ages_in(p["ages"]), p["key"])}})
+                            "file": file, "what": "hair", "name": p["name"], "sex": p["sex"], "by_age": {**worn.get(k, {}), **dict.fromkeys(_ages_in(p["ages"]), p["key"])}})
             for (sex, stem, colour), (_, p) in more.items():
                 if (sex, stem.replace("_", ""), colour, "") in best:
                     continue
                 out.append({"key": p["key"], "label": "%s, %s" % (" ".join(_words(stem.replace("_", " ")).split()), colour), "who": {"f": "women", "m": "men"}.get(sex, "everyone"),
-                            "file": "", "what": "hair", "name": p["name"], "by_age": {**worn.get((sex, stem, colour), {}), **dict.fromkeys(_ages_in(p["ages"]), p["key"])}})
+                            "file": "", "what": "hair", "name": p["name"], "sex": sex, "by_age": {**worn.get((sex, stem, colour), {}), **dict.fromkeys(_ages_in(p["ages"]), p["key"])}})
             # (hat hairstyles, which 3D faces' hair list leaves out: one entry a name, the hat's colour and the hair's)
             hats = {}
             for k, v in planner.install.idx["gzps"].items():
@@ -775,6 +807,9 @@ def make_items(h, sc, qs):
             for model in src.models():
                 if MODEL_NAME.fullmatch(model) and furniture.parts(src, model):
                     out.append({"key": model, "label": _words(model[:-len("_cres")]), "who": "", "file": "", "what": "furniture", "name": model})
+        for x in out:
+            if "by_age" in x:   # (1115)
+                x["who"] = who_ages(x["by_age"], x["sex"])
         if kind != "skins":   # (skins keep the game's order, lightest first)
             out.sort(key=lambda x: (bool(x["file"]), x["what"] if kind in OVERLAY_KINDS + ("accessories", "walls") else "", x["label"].lower(), x["who"]))
         cache[kind] = out
@@ -800,12 +835,13 @@ def make_items(h, sc, qs):
     ages = [a for a in ITEM_AGES if a in seen]
     # (1039: a file name's pack number, as in ep7, shows nowhere, so Find with 7 gave styles with no 7 to be seen)
     # (1061: nor do the other digits of its name in the game's files, so digits by themselves aren't looked for in it. 1087: "ballcapupep3" too)
-    shown = lambda x: "\n".join([x["label"], x["file"], "" if find.isdigit() else re.sub(r"ep\d+", "", x["name"].lower()), x["who"]]).lower()   # noqa: E731
-    items = [x for x in pool if (not find or find in shown(x))
+    shown = lambda x: "\n".join([x["label"], x["file"], x["who"]]).lower()   # noqa: E731
+    items = [x for x in pool if (not find or find in shown(x) or _found_in_name(find, x))
              and (not age or age in aged(x)) and (not what or x.get("what") == what)]
     # (1090: an age chosen starts from that age's own part: a style's children's version may be a family of its own, which the adults' wouldn't recolour)
-    sent = [{**{f: v for f, v in x.items() if f != "by_age"}, "key": x.get("by_age", {}).get(age, x["key"])} for x in items[:MAKE_LIST_MAX]]
-    return {"items": sent, "total": len(items), "whats": whats if len(whats) > 1 else [], "ages": ages if len(ages) > 1 else []}
+    sent = [{**{f: v for f, v in x.items() if f not in ("by_age", "sex")}, "key": x.get("by_age", {}).get(age, x["key"]),
+             **({"who": who_ages([age], x["sex"])} if age and "by_age" in x else {})} for x in items[:MAKE_LIST_MAX]]
+    return {**({"waiting": True} if waiting else {}), "items": sent, "total": len(items), "whats": whats if len(whats) > 1 else [], "ages": ages if len(ages) > 1 else []}
 
 
 def _tids(planner, name):
@@ -1281,7 +1317,7 @@ def make_check(h, sc, body):
     world = _saved_sim_world(install, made.downloads)
     if kind == "walls":
         world.made_fences = _covering_source(planner, install)   # (8.47)
-    if kind in ("walls", "skins", "hairstyles", "pets"):
+    if kind in FREE_NAMES + ("hairstyles",):
         body["_world"] = world   # (Phase 6: the GUIDs a made wall or floor mustn't take; free names, other ages' checks)
     try:
         res, rkind, _, _ = _make_resources(planner, install, kind, key, target, _make_title(body, kind), body, small)
@@ -1388,8 +1424,8 @@ def make_into_game(h, sc, body, shared=None):
     except dbpf_write.Refused as e:
         return {"error": str(e)}
     ages = kind == "hairstyles" and HAIRSTYLE_AGES_IN_GAME
-    world = _saved_sim_world(install, made.downloads) if shared is not None or kind in ("walls", "skins", "pets") or ages else None
-    if kind in ("walls", "skins", "pets") or ages:
+    world = _saved_sim_world(install, made.downloads) if shared is not None or kind in FREE_NAMES or ages else None
+    if kind in FREE_NAMES or ages:
         body["_world"] = world
     if kind == "walls":
         world.made_fences = _covering_source(planner, install)

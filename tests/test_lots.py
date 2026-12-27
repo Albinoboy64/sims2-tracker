@@ -563,6 +563,15 @@ class LotBuilt(unittest.TestCase):
         rep = cc_check.check_lot(w.package_bytes(self.lot["resources"]), self.parts)
         self.assertTrue(rep.ok, rep)
 
+    def test_a_house_made_by_an_older_version_still_passes(self):
+        """(1114) the check has grown since 8.50, and Put it back runs it again on lots made then: this one was made by 8.50's own code."""
+        import base64
+        import zlib
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "old_files", "8.50", "two_rooms.txt"), encoding="ascii") as f:
+            raw = zlib.decompress(base64.b85decode("".join(f.read().split())))
+        rep = cc_check.check_lot(raw, self.parts)
+        self.assertTrue(rep.ok, rep)
+
     def test_floors_on_their_own(self):
         lw = self.lw
         lot = lw.built_lot(self.parts, "Patio", "", [], {(x, 19): "1f0a2b3c" for x in range(12, 20)})
