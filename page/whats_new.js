@@ -2,6 +2,14 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.83", ["Scene: Fit everyone in shows your Sims inside a building with its walls cut away. It could show only the furniture. Side works there too; it could be a blank grey picture.",
+            "Photo Sims: a top or bottom you copy into Downloads while Studio is open is in the clothes list when you come back to the window.",
+            "Copying a video: Set start here past the end of a part moves the part and keeps its length, and the same for Set end here before its start. It used to shrink it to 0.2 seconds.",
+            "Make for the game: a colour made from the game's pink, purple or mixed hair has its grey for elders. For one you've made already, Undo it, then make it again.",
+            "Make for the game: a black chosen from the game's own is called black, not brown, and when a hat can't be coloured the reason is in plain words.",
+            "Clothes lists: many more of the game's clothes have clear names, such as \"Tuxedo\" and \"Badger, panda\", not \"Tux edo\" and \"Badger, p and a\".",
+            "Tracker's changes: \"Putting it back\" goes away when putting something back didn't work."],
+    []],
   ["8.82", ["Photo Sims: the window says before you put them in the game when the clothes you chose won't go with them, such as pyjamas made for adults on a teen, or a pyjama top with nothing to go with it. It used to promise them and leave them off.",
             "Photo Sims: a pyjama, formal, swimwear or outerwear top from Downloads gets a bottom from Downloads for the same thing by itself, whatever the file calls it.",
             "Photo Sims: what In the game says of their clothes changes as you change them, and Tracker's changes says when one went in wearing formal wear, pyjamas, swimwear or outerwear. The game may give them other hair with a coat.",

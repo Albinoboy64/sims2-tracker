@@ -7,14 +7,7 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-
-- Scene: Fit everyone in shows your Sims inside a building with its walls cut away. It could show only the furniture. Side works there too; it could be a blank grey picture.
-- Photo Sims: a top or bottom you copy into Downloads while Studio is open is in the clothes list when you come back to the window.
-- Copying a video: Set start here past the end of a part moves the part and keeps its length, and the same for Set end here before its start. It used to shrink it to 0.2 seconds.
-- Make for the game: a colour made from the game's pink, purple or mixed hair has its grey for elders. For one you've made already, Undo it, then make it again.
-- Make for the game: a black chosen from the game's own is called black, not brown, and when a hat can't be coloured the reason is in plain words.
-- Clothes lists: many more of the game's clothes have clear names, such as "Tuxedo" and "Badger, panda", not "Tux edo" and "Badger, p and a".
-- Tracker's changes: "Putting it back" goes away when putting something back didn't work.
+Everything waiting here went out in 8.83 (27 Dec 2026).
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
