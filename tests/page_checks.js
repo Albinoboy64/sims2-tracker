@@ -4278,6 +4278,7 @@
           const again = madePutBack(sent[0][1].hood, {file: "r.package"});
           await until(() => about().some(t => /^Putting it back\.(?! The first)/.test(t)), "said shortly the second time");
           await again; eq([errs().length, about().length], [1, 1], "the error's still there, beside the newest message");
+          await sleep(700); ok(!about().some(t => /^Putting it back/.test(t)), "(1151) and it isn't said again once that's done: " + about().join(" | "));
         } finally { window.api = was; qa("#toast .toast.bad").forEach(t => t.remove()); }
         {   // (1082) a double-click on a link that saves a file saves it once; other links aren't held back
           const box = document.createElement("div"); box.innerHTML = `<a href="#x" download="x.txt"><b>Save</b></a><a href="#x"><b>Go</b></a>`; document.body.append(box);

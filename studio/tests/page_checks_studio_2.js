@@ -461,6 +461,13 @@
         stopped = "the graphics card ran out of memory";
         q('input[name="scMvHow"][value="page"]').click();
         const other = await words(); ok(/^Couldn't use the capture helper: the graphics card ran out of memory\. Try again/.test(other), "another reason passed on: " + other);
+        {   // (1152) Set start here past the part's end moves the part there, as long as it was; Set end here before its start the same
+          const v = q("#scDialog video"), put = async (el, x) => { el.value = x; el.dispatchEvent(new Event("input", {bubbles: true})); await sleep(30); }, A = q("#scTrimA"), B = q("#scTrimB"), now = () => [A, B].map(x => Math.round(10 * x.value) / 10);
+          const go = async t => { v.pause(); v.currentTime = t; await until(() => !v.seeking && Math.abs(v.currentTime - t) < 0.05, "the video there"); };
+          await put(A, 0); await put(B, 0.4); await go(0.9); q("#scTrimIn").click(); eq(now(), [0.9, 1.3], "the start past the part's end");
+          await go(0.5); q("#scTrimOut").click(); eq(now(), [0.1, 0.5], "the end before the part's start");
+          await go(0.2); q("#scTrimIn").click(); eq(now(), [0.2, 0.5], "within the part, only the start moves");
+        }
       } finally { window.api = real; S3View.able = able; q("#scDialog [data-sc-dlg-close]")?.click(); await closeScene(); }
     });
 

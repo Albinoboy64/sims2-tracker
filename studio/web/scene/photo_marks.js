@@ -1269,7 +1269,7 @@
     else {
       const notes = [got.held ? `${got.held} face ${got.held === 1 ? "value was" : "values were"} brought within the game's range.` : "",
         got.kept_clothes ? keptOffSay(got.kept_clothes, wornFor(ph), got.age || g.age || "Adult") : "",
-        got.wear ? `The clothes you chose are their ${wearWord(got.wear)}; every day they wear the game's choice.` : "",
+        got.wear ? `They wear the clothes you chose as ${wearWord(got.wear)}, and the game's choice every day.` : "",
         got.left?.length ? `Their ${got.left.length > 1 ? got.left.slice(0, -1).join(", ") + " and " + got.left.at(-1) : got.left[0]} couldn't go in, so they wear the game's nearest. It may be made for another age, hair colour or skin tone.` : "",
         accOffSay(got.off),
         ...(got.off || []).map(k => ({made_style: "They wear the hairstyle yours was made from, in the nearest of the game's colours.", style: "Their hairstyle couldn't go in, so they wear another. It may be one made in Studio or Body Shop, or not made for that age.",

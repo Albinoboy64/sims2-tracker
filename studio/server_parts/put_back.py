@@ -87,7 +87,7 @@ def made_put_back(h, sc, body):
     try:
         rec, raw = made.undone_bytes(file, place, station, sha)
         what, kind = rec.get("what") or "the made item", rec.get("kind")
-        if not _made_switched_on(rec):   # (audit of 8.47, item 29: a kind switched off again since it was made)
+        if not _made_switched_on(rec, raw):   # (audit of 8.47, item 29: a kind switched off again since it was made)
             return {"error": "Couldn't put it back: %s." % (
                 "the tracker doesn't know what kind of thing it is" if place == "downloads" and kind not in MADE_KINDS
                 else "it's a kind the tracker has stopped putting in the game for now")}

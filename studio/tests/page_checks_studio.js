@@ -1452,11 +1452,12 @@
       window.fetch = (u, o) => {
         const m = String(u);
         if (m.includes("/api/studio/wardrobe/pic.json")) { const k = new URL(m, location.href).searchParams.get("key"); if (k.startsWith("0000000a")) asked.push(k); if (k === "0000000a:00000003" && asked.filter(x => x === k).length === 1) return say({error: "The game's 3D files aren't read yet."}); return say({png: k.endsWith("2") ? "" : PNG}); }
-        if (m.includes("/api/studio/wardrobe.json")) return say({items: m.includes("kind=hair") ? [["0000000a:00000009", "afhairbob_red", ""]] : m.includes("kind=bottom") ? [["0000000a:00000003", "ambottomjeans_blue", "", 16, 7]]
+        if (m.includes("/api/studio/wardrobe.json")) return lists++, say({items: m.includes("kind=hair") ? [["0000000a:00000009", "afhairbob_red", ""]] : m.includes("kind=bottom") ? [["0000000a:00000003", "ambottomjeans_blue", "", 16, 7], ...copied]
           : [["0000000a:00000001", "amtopshirt_red", "", 4, 7], ["0000000a:00000002", "amtopshirt_odd", "", 4, 7]]});
         return was(u, o);
       };
       const host = document.createElement("div");
+      let copied = [], lists = 0;
       document.body.append(host);
       try {
         StudioScene.wardrobePanel(host, {age: "Pictured", sex: "m", kinds: ["top", "bottom", "hair"], own: "Their own", wears: () => false, wear: () => ({}), body: () => null, put: async () => {}});
@@ -1472,6 +1473,12 @@
         eq([0, 1, 5, 50].map(n => Math.round(StudioScene.kit.wardWait(n))), [3, 5, 31, 60], "(1010) asked again later and later, up to a minute");
         host.querySelector("[data-ward-kind=hair]").click();
         await until(() => /red/.test(host.querySelector("#scWardList").textContent) && !imgs().length, "hair, with no pictures");
+        // (1150) back in this window after a file was copied into Downloads: the lists asked for again, and the one that's open drawn again only if it's different
+        host.querySelector("[data-ward-kind=bottom]").click(); await until(() => imgs().length === 1, "the bottoms");
+        const row = host.querySelector("#scWardList .sc-sndrow"), before = lists; window.dispatchEvent(new Event("focus")); await until(() => lists > before, "asked again"); await sleep(60);
+        ok(host.querySelector("#scWardList .sc-sndrow") === row, "nothing new, so nothing drawn again");
+        copied = [["0000000b:00000004", "ambottomkilt_red", "Kilt.package", 16, 7]]; window.dispatchEvent(new Event("focus"));
+        await until(() => /Kilt\.package/.test(host.querySelector("#scWardList").textContent), "the new bottom, with no reload");
       } finally { window.fetch = was; host.remove(); }
       q("#scDialog [data-sc-dlg-close]").click();
       await closeScene();
@@ -2790,6 +2797,8 @@
         list.push(...["child", "adult"].map(a => ({key: "n" + a, label: "New one", who: a === "child" ? "girls" : "women", for: "women", file: "New.package", what: "outfit", name: "n", age: a})));
         window.dispatchEvent(new Event("focus")); await until(() => q('[data-mk-item="nadult"]'), "the new file's, with no second click");
         ok(/women and girls/.test(q('[data-mk-item="nadult"]').textContent), q('[data-mk-item="nadult"]').textContent);
+        q("#mkHome").click(); await until(() => !M.kind, "the first page"); const all = k37Asked.length;   // (1153)
+        window.dispatchEvent(new Event("focus")); await sleep(50); eq(k37Asked.length, all, "no list asked for with none chosen");
       });
     });
     await check("8.37 controls: in Make for the game, a skin tone started from a photo takes the photo's colour", async () => {
@@ -3222,12 +3231,13 @@
         const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a.buffer)));
         const wall = (x, y, z0 = 0) => ({wall: true, pos: b64(new Float32Array([-x, y, z0, x, y, z0, x, y, 3, -x, y, 3])), uv: b64(new Float32Array(8)), tri: b64(new Uint16Array([0, 1, 2, 0, 2, 3]))});
         const lot = {id: 7, name: "Lot 7", where: "front", turn: 0, things: true}, view = async (what, ...walls) => {
-          S.scene.lot = {...lot}; S.scene.camera.yaw = 0; S.scene.camera.pitch = 0;
+          S.scene.lot = {...lot, ...(cutTo ? {walls: cutTo} : {})}; S.scene.camera.yaw = 0; S.scene.camera.pitch = 0;
           S.room = {id: "stand-in", key: "room", rec: {place: {x: 0, y: 0, turn: 0}}, slot: 2, stage: {body: {parts: walls.map(mesh => ({mesh}))}, lot: {w: 20, d: 20, spot: [10, 7], level: 1, floors: [[1, 0]]}}};
           S.view.places[2] = {x: 0, y: 0, turn: 0};
           q("#scViewMenu").click(); (await until(() => q(`[data-sc-view="${what}"]`), what)).click(); await sleep(60);
           return Math.round(S.scene.camera.yaw * 180 / Math.PI);
         };
+        let cutTo = "";
         S.actors[0].stage = {body: {parts: []}};   // (Fit goes by who's drawn)
         const said = () => qa("#toast .toast").filter(t => /in the way/.test(t.textContent));
         eq([await view("front"), said().length], [0, 0], "nothing in the way: from the front");
@@ -3235,6 +3245,17 @@
         eq([await view("fit", wall(4, 1.2)), said().length], [90, 0], "Fit goes further round, past a wall");
         eq([await view("front", wall(6, 1)), said().length], [0, 1], "a wall no turn of Front gets past: said");
         said()[0].querySelector(".toast-act").click(); await until(() => S.scene.lot?.walls === "cut", "Cut the walls away");
+        eq(said().length, 0, "and that's gone");
+        // (1147) Side does the same, or shows their other side
+        eq([await view("side"), said().length], [-90, 0], "nothing in the way: from the side");
+        const beside = (x, w) => { const m = wall(w, 0), p = new Float32Array([x, -w, 0, x, w, 0, x, w, 3, x, -w, 3]); return {...m, pos: b64(p)}; };
+        eq([await view("side", beside(-1, 6)), said().length], [90, 0], "a wall beside them: from their other side");
+        // (1141) walls cut away go only where they're nearer the camera than the middle of the picture: one just in front of someone still hides them
+        const round = r => Array.from({length: 24}, (_, i) => { const a = i * Math.PI / 12, b = a + Math.PI / 12, m = wall(1, 0), at = t => [r * Math.sin(t), r * Math.cos(t)]; return {...m, pos: b64(new Float32Array([...at(a), 0, ...at(b), 0, ...at(b), 3, ...at(a), 3]))}; });
+        S.items[0].rec.hidden = true;   // (just the Sim for Fit)
+        cutTo = "cut"; eq([await view("front", wall(6, 1)), said().length], [0, 0], "a wall nearer the camera is cut away");
+        await view("fit", ...round(0.28)); eq(said().length, 1, "walls close round them aren't: said");
+        said()[0].querySelector(".toast-act").click(); await until(() => S.scene.lot?.walls === "down", "Take the walls down");
         eq(said().length, 0, "and that's gone");
       });
     });

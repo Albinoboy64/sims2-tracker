@@ -13,6 +13,16 @@ Create parts) fill the window.
 
 ## What's new
 
+- **Small faults from the sixteenth check** (27 Dec 2026, for the release after 8.82; 1141, 1143, 1145 to 1153, 1155).
+  - **Fit, Front and Side among a lot's buildings** (`clearWay`): Walls: Cut away only cuts the walls nearer the camera than the middle of the picture, so the view now goes by the
+    drawing's own rule (`S3View.WALL_LOW`), and prefers a turn where nobody stands in front of anyone else. Side looks for a clear way too. With the walls cut already, the message offers
+    to take them down.
+  - **An elder's own part of a made hair colour is filed as grey** (1149). The game files its pink, purple and mixed colours apart from its five, the elder's part with them, and a made
+    colour left it there, where the game doesn't look as a Sim ages. Tried in Make for the game and by the checker, not in the game. A dark colour with no hue to it is black
+    (`nearest_hair`), not brown.
+  - **Names** (`_split_words`, 1146): letters that aren't a known word cost more, so a word the list hasn't got stays whole, and about 300 words were added from the game's own 2,735 names.
+  - **WEAR_IN_GAME off** (1143): Put it back and Pack leave out Sims made by 8.80 and 8.81 too, which kept no note of it (`savedsim.wears` reads the Sim).
+  - **Clothes copied into Downloads** (1150) are listed when Studio's window is next clicked, and **Set start here** past a part's end (1152) moves the part, its length kept.
 - **Small faults from the fifteenth check** (27 Dec 2026, for the release after 8.81; 1123 to 1130, 1132 to 1134).
   - **Clothes that can't go in the game are said beforehand.** The game's bottoms are all for every day, so a Downloads top for pyjamas or anything else has nothing to go with it unless
     Downloads has one too (`Planner.bottom_for` now takes one whatever its name, where there's none named as the game's are). `savedsim.clothes_kept_off` says why clothes stay off ("age", "bottom"),

@@ -435,5 +435,6 @@
     }
     if (hip && S.view) lookAt([hip[0], hip[1], (S.view.range[0] + S.view.range[1]) / 2]);
     if (key === "front" && a) clearWay([a], [15, -15, 30, -30, 45, -45, 60, -60]);   // (1115: still their front)
+    if (key === "side" && a) clearWay([a], [15, -15, 30, -30, 180, 165, -165, 150, -150]);   // (1147: or their other side)
   }
 

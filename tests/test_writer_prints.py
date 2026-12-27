@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import unittest
+from unittest import mock
 
 import helpers  # noqa: F401  (puts the repo on the path)
 
@@ -66,6 +67,9 @@ def outputs():
     import test_savedsim
     if test_savedsim.HAVE:
         out["savedsim_adult_f"] = test_savedsim.build()["raw"]
+        for name, wear in (("everyday", 1), ("formal", 32)):   # (1155: a separate top and bottom, for every day and beside the everyday clothes)
+            with mock.patch.object(test_savedsim.ss, "pick_clothes", return_value=[(wear << 16 | 4, "2c17b74a:00000004"), (wear << 16 | 16, "2c17b74a:00000010")]):
+                out["savedsim_top_bottom_" + name] = test_savedsim._build("Adult", "f", 2)["raw"]
     return out
 
 

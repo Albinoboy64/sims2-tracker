@@ -175,11 +175,33 @@ camo camouflage leggings tights stockings socks shoes sneakers heels sandals boo
 evening cocktail prom ball school business office night gown nightgown underwear briefs boxers bra tankini one piece two
 plain black white red blue green yellow orange purple pink brown grey gray tan beige cream navy olive teal maroon gold
 silver dark light toxic rose and with sporty sweats hiphop hood flower flowers sunflower sunflowers sixties
-mandarin band bandw goldenrod flaired sleeved overall stripe pinstripe goth gothic above knee basketball bball""".split()), key=len, reverse=True)
+mandarin band bandw goldenrod flaired sleeved overall stripe pinstripe goth gothic above knee basketball bball
+african albino aline alpha animal animals aqua army asymetrical asymmetric asymmetrical baby babydoll backpacker badger ballerina ballet
+bandana barefoot bath bear belted berlin big blood bloody bloused board bodice bohemian boiler bomber bow bowler bowling bragg breasted bright
+brocade bronze brooch bruno buckle buff bunny burgandy burgundy bustier butterflies buttoned buttons cable camel camisole cammo candy capris
+captain carpenter celadon charcoal check checked checks cheerleader chef cherries cherry china chinoise chocolate circles citrus classic clerk
+closed clothing clouds clover clown colored colour comfy cool copper cord corset cotton couture cowboy cowgirl cowl crimson cuff cuffs custard
+dada daisy dance dancer diamond diamonds dinosaur disco distressed diving donna dot dots double doublebreasted dragon drawstring drs duck
+duckie earth emerald english ethan exercise faded family fancy female fish fishnet fishtail fit flair flamenco flapper flare flares fleece
+flip flipflops flops flora flow fluor forest forge forster front funky girl girlie glass glitter gloves gnome granny grape grass half
+handkerchief hang heart hearts heather hip hippie hobby houndstooth hourglass hula indigo is islands ivory jane jennifer jersey jessica jkt
+jodhpur jog journalist jump jumpsuit kerchief khakis kilt kitchen korean laced laces lad ladybug lapel lara lavender leaf leafy leg legwarmer
+legwarmers leisure lemon leopard leotard letter lime line logo luca lucas lumberjack madras magenta malcom male medieval mellow micro mid mint
+mock mod mom morning moto multi music mustard nantes natalia necklace nightie nightshirt nite no note nylons ocean off outerwear outfit
+overcoat overhang oxblood oxford paint paisley panda pant pantsuit parka pattern paw paws pea peach peacoat pearl pin piping pirate pj pjs
+pleat pleats plum plunge pointy polar polka poodle power preppy price puff pull pullover pumps punk quilted radish rain rainbow raincoat
+rainslicker rave resort rockstar roger roll royal ruffle ruffles run saddle sailor sand sandra sash sauna sequin seventies sheath shells shoe
+shoulder side simple single skate skater skull sky slate slick slicker slinky slip sloppy smock smoking sneaks snorkel snow snowboarder
+snowbunny snowsuit solid spaceship spandex spider sportif spring squares stadium stained stan star straps string studs suede summer sun
+sundress sunny suspenders sweatpants swimwear swirls tailored tails tangelo tangerine tattoo teddy tennies tennis thermal tied tiger toe tone
+tops toulon tourist towel tracksuit train trim trouser trousers trs trunks tshirt tube tuck turquoise turtle tuxedo tweed twotone uber under
+undershirt underthings unicorn unitard untucked vase violet waistcoat walk warm warmer warmup wave wear weathered weave wet wetsuit whiskers
+wide wool yoga zebra zip""".split()), key=len, reverse=True)   # (1146: the last lines: a word missing here comes out in pieces, "P and a")
 CLOTHES_START = re.compile(r"^([pctyae])([mfu])(body|top|bottom)?")
 PACK_TAG = re.compile(r"_?ep\d+(?=_|$)")   # (the expansion pack a part came with, on the end of a word: 'sportyep8_navy')
 UK_WORDS = {"gray": "grey", "pajama": "pyjama", "pajamas": "pyjamas",   # (the game's file names spell them the US way)
-            "blck": "black", "dk": "dark", "lt": "light", "bnw": "black and white", "bandw": "black and white"}   # (1089: and shorten some colours)
+            "blck": "black", "dk": "dark", "lt": "light", "bnw": "black and white", "bandw": "black and white",
+            "tshirt": "t shirt", "twotone": "two tone", "colored": "coloured", "burgandy": "burgundy", "jkt": "jacket", "drs": "dress", "trs": "trousers", "nite": "night"}   # (1089: and shorten some colours)
 HAIR_COLOURS = ("black", "brown", "blond", "red", "grey")
 AGE_WORD = {"p": "toddler ", "c": "child ", "t": "teen ", "e": "elder "}   # (the first letter of a part's name; adults say nothing)
 # (8.35) who a part is for, as a player says it: "toddlers", "teen girls", "elder men"; was "toddler everyone"
@@ -248,21 +270,27 @@ tour guide npc""".split(), key=len, reverse=True)
 def _split_words(text, words=None):
     """'vnecklongsleeve' -> 'vneck long sleeve': split into known words (CLOTHES_WORDS unless given), letters between them
     kept together. (1133) The way that leaves fewest letters over, then has fewest words, then the longest first: taking the
-    longest at each point made 'shortsleeve' "shorts leeve" and 'mandarin' "m and arin"."""
+    longest at each point made 'shortsleeve' "shorts leeve" and 'mandarin' "m and arin". (1146) Each scrap between words counts
+    as three letters more, so a word that isn't known stays whole: 'journalist' isn't "journal is t"."""
     words = CLOTHES_WORDS if words is None else words
     best = [((0, 0), [])] * (len(text) + 1)   # (from each letter on: (letters left over, words), the words)
+    scrap = [None] * (len(text) + 1)          # (the same, starting with letters that aren't a known word)
     for i in range(len(text) - 1, -1, -1):
-        ways = []
+        (over, n), rest = best[i + 1]
+        ways = [((over + 4, n + 1), 0, [text[i]] + rest)]
+        if scrap[i + 1]:
+            (over, n), rest = scrap[i + 1]
+            ways.append(((over + 1, n), 0, [text[i] + rest[0]] + rest[1:]))
+        cost, _, got = min(ways, key=lambda x: x[:2])
+        scrap[i] = (cost, got)
+        ways = [(cost, 0, got)]
         for w in words:
             if text.startswith(w, i):
                 (over, n), rest = best[i + len(w)]
-                ways.append(((over + (len(w) < 3), n + 1), -len(w), [(w, True)] + rest))   # (two letters are as likely part of a word that isn't known)
-        (over, n), rest = best[i + 1]
-        joined = [(text[i] + rest[0][0], False)] + rest[1:] if rest and not rest[0][1] else [(text[i], False)] + rest
-        ways.append(((over + 1, len(joined)), 0, joined))
+                ways.append(((over + (len(w) < 3), n + 1), -len(w), [w] + rest))   # (two letters are as likely part of a word that isn't known)
         cost, _, got = min(ways, key=lambda x: x[:2])
         best[i] = (cost, got)
-    out = [w for w, _ in best[0][1]]
+    out = best[0][1]
     out = [UK_WORDS.get(x, x) for x in out]
     return " ".join(x for x in out if x.strip("_ ")).replace("_", " ")
 
@@ -1321,6 +1349,14 @@ def _plain_words(body, title, empty=""):
     return {**named, **({"described": plain or empty} if plaintext.changed(said, plain) else {})}
 
 
+def _missing_said(text, rkind):
+    """(1148) The checker's refusal of a colour whose own model names something the game hasn't got (the snow hats), as a player would say it."""
+    if rkind != "recolour":
+        return text
+    return re.sub(r"(^|: )[^:]* needs (.+? \(ID [0-9A-F]{8}\)) that isn't in the package, the game or Downloads", lambda m: "%s needs %s that's missing from the game's own "
+                  "files and Downloads, so it can't be coloured" % (m[1] + ("it" if m[1] else "It"), m[2]), text)
+
+
 def make_check(h, sc, body):
     """The Check button: the file made and checked as Put in the game would check it, but not saved. {"ok", "problems",
     "size", "needs", "resources", "kinds"}."""
@@ -1353,7 +1389,7 @@ def make_check(h, sc, body):
         kinds[cc_check.NAMES.get(r[0], "%08X" % r[0])] = kinds.get(cc_check.NAMES.get(r[0], "%08X" % r[0]), 0) + 1
     import gamegate   # (phase 4c) the memory it adds once on screen, at High and at Medium, for the gauge's line
     facts = gamegate.inspect_bytes(raw)
-    return {"ok": rep.ok, "problems": rep.problems[:5], "size": len(raw), "needs": len(rep.needs_downloads),
+    return {"ok": rep.ok, "problems": [_missing_said(x, rkind) for x in rep.problems[:5]], "size": len(raw), "needs": len(rep.needs_downloads),
             "resources": len(res["resources"]), "kinds": kinds, "parts": res["parts"],
             "cost": gamegate.cost([facts])["bytes"], "cost_medium": gamegate.cost([facts], 1)["bytes"],
             "replaced_by": _replaced_names(h, made, rep) if rkind == "recolour" else [], **_plain_words(body, _make_title(body, kind))}
@@ -1488,7 +1524,7 @@ def make_into_game(h, sc, body, shared=None):
     try:
         rec = made.save(stem, raw, world, what, kind=rkind, full_colour=not small, uses=_make_uses(body, res))
     except dbpf_write.Refused as e:
-        return {"error": str(e)}
+        return {"error": _missing_said(str(e), rkind)}
     if body.get("moving"):   # (8.47: its frames aren't kept, so it isn't one to share)
         return {"file": rec["file"], "kind": rkind, "tone": None, "parts": res["parts"], "size": len(raw), "needs": len(rec.get("needs_downloads") or []), "family": "", "replaced_by": replaced, **_plain_words(body, title)}
     from studio import sharing   # (phase 4.3: what it was made from, so it can be shared and made again)

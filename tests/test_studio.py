@@ -4397,17 +4397,21 @@ class StudioRoutes(TempCase):
                 self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": got["file"]}), (200, {"ok": True, "put_back": True}))
             # (1107) a colour whose material's number is one of the game's own: its name steps on, by Check and by Put in the game
             from studio import recolour
-            real, seen = recolour.make, []
-            with mock.patch.object(recolour, "make", lambda *a, **k: seen.append(real(*a, **k)) or seen[-1]):
-                body = {"hood": "x", "kind": "hair", "key": "2c17b74a:00000001", "recipe": recipe, "name": "Taken", "small": True}
-                self.assertTrue(self.req("POST", "/api/studio/make/check", body)[1]["ok"])
-                taken = test_recolour.world(*[(r[0], test_recolour.GAME, *r[2:4]) for r in seen[0]["resources"] if r[0] == 0x49596978])
-                with mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: taken):
+            real = recolour.make
+            for kind, key, what, word in (("hair", "2c17b74a:00000001", 0x49596978, "hair"), ("hair", "2c17b74a:00000001", 0x1C4A276C, "hair"),
+                                          ("clothes", "2c17b74a:00000010", 0x49596978, "outfit"), ("clothes", "2c17b74a:00000010", 0xEBCF3E27, "outfit")):   # (a material, a texture, a part)
+                seen = []
+                with self.subTest(kind=kind, what=what), mock.patch.object(recolour, "make", lambda *a, **k: seen.append(real(*a, **k)) or seen[-1]):
+                    body = {"hood": "x", "kind": kind, "key": key, "recipe": "#28aa46", "name": "Taken", "small": True}
                     got = self.req("POST", "/api/studio/make/check", body)[1]
-                    self.assertTrue(got["ok"], got)
-                    got = self.req("POST", "/api/studio/make", body)[1]
-                self.assertEqual((got.get("file"), [r["name"] for r in seen[1:]]), ("Sims 2 Tracker Taken hair.package", [seen[0]["name"] + "n2"] * 2), got)
-            self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": got["file"]}), (200, {"ok": True, "put_back": True}))
+                    self.assertTrue(got.get("ok"), got)
+                    taken = test_recolour.world(*[(r[0], test_recolour.GAME, *r[2:4]) for r in seen[0]["resources"] if r[0] == what])
+                    with mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: taken):
+                        got = self.req("POST", "/api/studio/make/check", body)[1]
+                        self.assertTrue(got["ok"], got)
+                        got = self.req("POST", "/api/studio/make", body)[1]
+                    self.assertEqual((got.get("file"), [r["name"] for r in seen[1:]]), ("Sims 2 Tracker Taken %s.package" % word, [seen[0]["name"] + "n2"] * 2), got)
+                    self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": got["file"]}), (200, {"ok": True, "put_back": True}))
             kept = os.path.join(self.data, "kept-cc.json")
             with open(kept, "w", encoding="utf-8") as f:
                 json.dump({"report": {"known": [{"id": "x", "name": "Smooth default hair", "files": ["Hair/Default hair.package"]}]}}, f)

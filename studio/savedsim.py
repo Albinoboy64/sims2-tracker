@@ -612,6 +612,15 @@ def wear_kind(category):
     return "" if not category or category & EVERYDAY else next((k for k, bit in WEAR_KINDS.items() if category & bit), "")
 
 
+def wears(raw):
+    """(1143) The kind of wear a saved Sim (package bytes) has clothes of their own under beside the everyday ones, "" for none: records made
+    before 8.82 don't say."""
+    p = dbpf.Package("a saved Sim", raw)
+    a = props(next(p.data(e) for e in p.entries if e[0] == T_AGED))
+    kinds = {int(v) >> 16 for k, v in a.items() if re.fullmatch(r"lk\d+", k)}
+    return next((n for n, bit in WEAR_KINDS.items() if bit in kinds), "")
+
+
 def pick_clothes(planner, outfit, sex, stage, bottom=None):
     """[(AGED part key, part key)] for the photo Sim's clothes at this age, under the kind of wear they're for (wear_kind): a whole outfit, or a
     top with a bottom to go with it (`bottom`, the one chosen for them, where it's made for this age, sex and kind of wear; else one picked).

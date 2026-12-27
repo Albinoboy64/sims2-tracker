@@ -847,12 +847,20 @@ RECOLOUR_PACK_TYPES = {"hair": "Hairtone", "top": "Top", "bottom": "Bottom", "ou
 MADE_PACK_MOST = 50
 
 
-def _made_switched_on(rec):
+def _made_switched_on(rec, raw=None):
     """Whether a made record's kind is switched on for the player's own game, so Put it back may save it again, and it may
     go to another player's in a Sims2Pack too (a friend's game takes it with no tracker to check or undo it). Saved Sims
-    and songs are always on; what a Sim wears that's still off is never written into them."""
+    and songs are always on; what a Sim wears that's still off is never written into them. raw: a saved Sim's own bytes, where they're to hand."""
     kind = rec.get("kind")
     if rec.get("place") in ("savedsims", "music"):   # (1134: but for a kind of wear switched off since)
+        if raw and not WEAR_IN_GAME and rec["place"] == "savedsims":   # (1143: 8.80 and 8.81 kept no note of it, so the Sim is read)
+            import dbpf
+            from studio import savedsim
+            try:
+                if savedsim.wears(raw):
+                    return False
+            except (dbpf.Damaged, savedsim.Cannot, struct.error, StopIteration, KeyError, ValueError):
+                pass   # (the check says what's wrong with it)
         return all(globals().get(n) is True for n in rec.get("uses") or ())
     if not all(globals().get(n) is True for n in (rec.get("uses") or (LOT_SWITCHES if rec.get("place") == "lotcatalog" else ()))):
         return False
@@ -943,6 +951,8 @@ def made_sims2pack(h, sc, body):
             return {"error": "Couldn't %s: “%s” couldn't be read (%s)." % (doing, key[1], why(e))}
         if hashlib.sha256(raw).hexdigest() != rec["sha256"]:
             return {"error": "Couldn't %s: “%s” has changed since the tracker made it, so it isn't packed." % (doing, key[1])}
+        if key[0] == "savedsims" and not _made_switched_on(rec, raw):
+            return {"error": "Couldn't %s: “%s” is a kind the tracker has stopped putting in the game for now." % (doing, key[1])}
         what = re.sub(r"^the (?:shared )?", "", str(rec.get("what") or ""))
         packed.append(sims2pack.PackedFile(key[1], _made_pack_type(rec, raw), raw, display_name=what[:200]))
         for n in rec.get("needs_downloads") or ():

@@ -206,6 +206,13 @@
           if (which === "from") trim.from = Math.min(t, trim.to - 0.2); else trim.to = Math.max(t, trim.from + 0.2);
           show();
         };
+        const mark = which => {   // (Set start here past the part's end, or Set end here before its start: 1152, the part goes there as long as it was)
+          const t = v.currentTime, len = trim.to - trim.from;
+          if (which === "from" && t > trim.to - 0.2) { trim.to = Math.min(dur, t + len); trim.from = Math.min(t, trim.to - 0.2); }
+          else if (which === "to" && t < trim.from + 0.2) { trim.from = Math.max(0, t - len); trim.to = Math.max(t, trim.from + 0.2); }
+          else return set(which, t), around();
+          around();
+        };
         const along = t => {   // (the part moved, as long as it was)
           const len = trim.to - trim.from, w = trim.win[1] - trim.win[0];
           trim.from = Math.max(0, Math.min(dur - len, t)); trim.to = trim.from + len;
@@ -222,15 +229,15 @@
         span.onpointerdown = e => { drag = {x: e.clientX, from: trim.from, per: (trim.win[1] - trim.win[0]) / Math.max(1, bar.clientWidth)}; span.setPointerCapture(e.pointerId); e.preventDefault(); };
         span.onpointermove = e => { if (drag) along(drag.from + (e.clientX - drag.x) * drag.per); };
         span.onpointerup = span.onpointercancel = () => { if (drag) { drag = null; around(); } };
-        $b("#scTrimIn").onclick = () => { set("from", v.currentTime); around(); };
-        $b("#scTrimOut").onclick = () => { set("to", v.currentTime); around(); };
+        $b("#scTrimIn").onclick = () => mark("from");
+        $b("#scTrimOut").onclick = () => mark("to");
         $b("#scMvSpeed").onchange = show;
         box.onkeydown = e => {   // (I and O, as video editors have them; not while typing in a box)
           if (at !== 1 || busy() || (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== "range")) return;
           if (e.ctrlKey || e.metaKey || e.altKey) return;   // (Ctrl+C copies)
           const k = e.key.toLowerCase();
-          if (k === "i") { set("from", v.currentTime); around(); e.preventDefault(); }
-          if (k === "o") { set("to", v.currentTime); around(); e.preventDefault(); }
+          if (k === "i") { mark("from"); e.preventDefault(); }
+          if (k === "o") { mark("to"); e.preventDefault(); }
           if (k === "c") { addCut(v.currentTime); e.preventDefault(); }
         };
         for (const R of [A, B]) R.addEventListener("keydown", e => {

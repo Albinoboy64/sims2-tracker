@@ -4,10 +4,10 @@
 const WHATS_NEW = [
   ["8.82", ["Photo Sims: the window says before you put them in the game when the clothes you chose won't go with them, such as pyjamas made for adults on a teen, or a pyjama top with nothing to go with it. It used to promise them and leave them off.",
             "Photo Sims: a pyjama, formal, swimwear or outerwear top from Downloads gets a bottom from Downloads for the same thing by itself, whatever the file calls it.",
-            "Photo Sims: what In the game says of their clothes changes as you change them, and Tracker's changes says when one went in wearing formal wear, pyjamas, swimwear or outerwear.",
+            "Photo Sims: what In the game says of their clothes changes as you change them, and Tracker's changes says when one went in wearing formal wear, pyjamas, swimwear or outerwear. The game may give them other hair with a coat.",
             "Clothes lists: some everyday clothes from Downloads that weren't in any list are there, and the clothes a Sim has on are marked Wearing in more cases.",
-            "Make for the game: a colour for the salon's bad hair, or for a work hat, has a grey version for elders too. Make it again to give it one.",
-            "Make for the game: hats you've made are under Hair colours, From Downloads. The fire fighter helmets, which could never be coloured, aren't listed. Some other hats, most of them snow hats, still can't be; Check says why.",
+            "Make for the game: a colour for the salon's bad hair, or for a work hat, has a grey version for elders too. For one you've made already, Undo it, then make it again.",
+            "Make for the game: hats you've made are under Hair colours, From Downloads. The fire fighter helmets, which could never be coloured, aren't listed. About 230 others, most of them snow hats, still can't be; Check says why.",
             "Make for the game: the game's clothes have clearer names, such as \"Short sleeve collar\" and \"Mandarin jacket\", not \"Shorts leeve collar\" and \"M and arin jacket\"."],
     []],
   ["8.81", ["Scene: Front, and Fit everyone in, turn the view when a wall, a plant or a fence on the lot would hide your Sims. If no turn shows them, a message says so, and can cut the walls away.",

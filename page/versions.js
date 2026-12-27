@@ -796,7 +796,8 @@ async function madePutBack(hood, it) {   // (1035: said while it's made ready, w
     putBackBefore = true;
     toast(it.place === "lotcatalog" ? `${r.what || "The lot"} is back in the lot bin` : `Put back as “${r.file.replace(/\.(package|mp3|wav)$/i, "")}”`, false, 0, {one: "made"});
     return true;
-  } catch (err) { toast(couldnt("put it back", err).replace(/^Couldn.t put it back/, () => `Couldn't put “${it.file.replace(/\.(package|mp3|wav)$/i, "")}” back`), true, 0, {one: "made", of: it.file}); return false; }   // (1113: each file's own error stays) finally { clearTimeout(wait); }
+  } catch (err) { toast(couldnt("put it back", err).replace(/^Couldn.t put it back/, () => `Couldn't put “${it.file.replace(/\.(package|mp3|wav)$/i, "")}” back`), true, 0, {one: "made", of: it.file}); return false; }   // (1113: each file's own error stays)
+  finally { clearTimeout(wait); }
 }
 
 /* The result of checking a backup against the neighbourhood as it is now. */

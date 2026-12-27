@@ -911,12 +911,23 @@ class WornTests(unittest.TestCase):
             got = self.dressed(clothes, acc)
             self.assertEqual(self.report(got, world=self.world_of(got)).problems, [])
             self.assertEqual((ss.WEAR_KINDS[got["wear"]], got["kept_clothes"]), (bit, False))
+            self.assertEqual(ss.wears(got["raw"]), got["wear"])
             now = self.aged(got)
             at = {int(now["lk%d" % k]): [now["le%d_%d" % (k, m)] for m in range(int(now["ls%d" % k]))] for k in range(now["listcnt"])}
             self.assertEqual(list(at), sorted(at))
             for part in (1, 2) + ((0x20,) if acc else ()):
                 self.assertEqual(at[bit << 16 | part], at[0x10000 | part])
             self.assertTrue(all(int(a["lk%d" % k]) in at for k in parts), "their everyday clothes stay")
+
+    def test_switched_off_the_ones_from_before_the_note_stay_out(self):
+        """1143: 8.80 and 8.81 kept no note of the kind of wear, so Put it back returned them with the switch off."""
+        formal, plain = self.dressed([(0x200008, "2c17b74a:00000008")])["raw"], self.make({}, plain=True)["raw"]
+        self.assertEqual(ss.wears(plain), "")
+        on = lambda raw, rec: studio_server._made_switched_on(rec, raw)   # noqa: E731
+        sim, song = {"place": "savedsims"}, {"place": "music"}
+        self.assertTrue(on(formal, sim))
+        with mock.patch.object(studio_server, "WEAR_IN_GAME", False):
+            self.assertEqual([on(formal, sim), on(plain, sim), on(b"x", sim), on(None, sim), on(formal, song)], [False, True, True, True, True])
 
     def test_other_wear_changed_is_refused(self):
         got = self.dressed([(0x200008, "2c17b74a:00000008")], self.look())

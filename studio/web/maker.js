@@ -402,7 +402,7 @@
     }, {root: null, rootMargin: "200px"});
     imgs.forEach(i => cardSeen.observe(i));
   }   // (1110) back in this window after copying files: the Downloads list asked for again, and drawn only if it's different
-  const pickingDownloads = () => M.open && !M.item && !M.busy && M.from === "downloads" && M.items, itemsAgain = () => { if (pickingDownloads()) loadItems(true); };
+  const pickingDownloads = () => M.open && M.kind && !M.item && !M.busy && M.from === "downloads" && M.items, itemsAgain = () => { if (pickingDownloads()) loadItems(true); };
   addEventListener("focus", itemsAgain);
   async function loadItems(quiet = false) {
     clearTimeout(M.itemsLater); if (!quiet) { M.items = null; M.err = ""; draw(); }

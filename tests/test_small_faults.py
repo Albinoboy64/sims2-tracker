@@ -309,6 +309,17 @@ class Studio(TempCase):
                                                                     "cfbodydressshortbell_bandwstripegoth", "aftopvnecklongsleeve_orange", "afbodyzzq_red")],
                          ["Band collar suit, black", "Mandarin jacket capri, red", "Flaired pants sandals, blue jeans", "Short sleeve collar, red",
                           "Dress short bell, black and white stripe goth", "Vneck long sleeve, orange", "Zzq, red"])
+        split = lambda *names: [studio_server._split_words(n) for n in names]   # noqa: E731
+        self.assertEqual(split("panda", "momtailored", "tuxedo", "bandana", "handkerchief", "pantsuit"), ["panda", "mom tailored", "tuxedo", "bandana", "handkerchief", "pantsuit"], "1146")
+        self.assertEqual(split("shirtqzisvk", "qzisvk"), ["shirt qzisvk", "qzisvk"], "a word that isn't known stays whole, whatever short words are in it")
+
+    def test_a_missing_part_of_the_games_is_said_plainly(self):
+        """1148: "a list of parts needs a material (ID FF6DFBDC) that isn't in the package, the game or Downloads"."""
+        was = "a list of parts needs a material (ID FF6DFBDC) that isn't in the package, the game or Downloads."
+        now = "needs a material (ID FF6DFBDC) that's missing from the game's own files and Downloads, so it can't be coloured."
+        said = studio_server._missing_said
+        self.assertEqual((said("Couldn't save the item: " + was, "recolour"), said("A" + was[1:], "recolour")), ("Couldn't save the item: it " + now, "It " + now))
+        self.assertEqual((said(was, "furniture"), said("The Sims 2 is open.", "recolour")), (was, "The Sims 2 is open."))
 
     def test_a_move_that_didnt_match_says_so(self):
         """1083: the copy of a read-only file is read-only, so clearing it away failed and hid what was wrong."""

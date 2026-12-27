@@ -480,7 +480,8 @@ ACC_IN_GAME = ("glasses", "earrings", "nose")
 
 
 WEAR_IN_GAME = True   # (1096, 1134: a photo Sim's clothes that aren't for every day, written under what they're for. Seen on the Legacy copy,
-# 26 Dec 2026: the Sim Bin, Create-a-Sim, moved in and saved; on by the owner's yes. Off, they wear the game's choice)
+# 26 Dec 2026: the Sim Bin, Create-a-Sim, moved in and saved; on by the owner's yes. Off, they wear the game's choice,
+# as they did in 8.79, where the game swapped the clothes itself, and Put it back leaves out Sims made with them: 1143)
 
 
 def clothes_in_game(planner, outfit, sex, bottom=None):

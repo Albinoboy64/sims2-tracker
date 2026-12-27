@@ -998,5 +998,6 @@ void main() {
     }
     return able;
   };
+  S3View.WALL_LOW = WALL_LOW;
   window.S3View = S3View;
 })();

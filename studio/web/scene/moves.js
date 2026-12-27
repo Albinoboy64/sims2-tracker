@@ -1024,6 +1024,8 @@
   // Every outfit and hairstyle installed for the Sim's age and sex, the game's and your Downloads folder's (custom
   // content first, with what the custom content checker found in its file); one tried on is kept with the scene.
   const WARD = {lists: new Map(), cc: null, pics: new Map(), seen: new WeakMap()};
+  // (1150) back in this window, perhaps after copying files into Downloads: the lists are asked for again, and one that's open drawn again if it's different
+  addEventListener("focus", () => { const was = new Map(WARD.lists); WARD.lists.clear(); if (was.size) WARD.again?.(was); });
   const wearQuery = r => r.wear ? `${r.wear.outfit ? "&wear=" + r.wear.outfit + (r.wear.bottom ? "&wbottom=" + r.wear.bottom : "") : ""}${r.wear.hair ? "&whair=" + r.wear.hair : ""}` : "";
   // the game's part names a little plainer: "afbodydressformallong_whitewedding" -> "Dressformallong, whitewedding"
   const wearName = n => {
@@ -1201,6 +1203,11 @@
     host.querySelector("#scWardFind").addEventListener("input", e => { find = e.target.value.trim(); clearTimeout(ft); ft = setTimeout(draw, 200); });
     host.querySelector("#scWardCC").addEventListener("change", e => { only = e.target.checked; draw(); });
     host.querySelector("#scWardWear")?.addEventListener("change", e => { wear = e.target.value; chose = false; list.scrollTop = 0; draw(); });
+    WARD.again = async was => {
+      if (!host.isConnected) return;
+      try { for (const k of new Set([kind, "top"])) await wardItems(o.age, o.sex, k); } catch { return; }
+      if (host.isConnected && !host.dataset.wearing && [...WARD.lists].some(([k, v]) => JSON.stringify(v) !== JSON.stringify(was.get(k)))) { const at = list.scrollTop; await draw(); list.scrollTop = at; }
+    };
     draw();
   }
   function wardrobeDialog(i) {
