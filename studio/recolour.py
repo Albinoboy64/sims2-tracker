@@ -16,6 +16,7 @@ A hair recolour covers the picked hairstyle in its colour at every age the game 
 and hair colour), and is put in the hair colour nearest the new one, so Create-a-Sim lists it with that colour
 and the Sim's children inherit that colour (cc_formats.json "hair_binning"). Clothes cover the one part picked.
 Everything goes through dbpf_write (names, layout) and is checked by cc_check before and after saving."""
+import math
 import re
 import struct
 import uuid
@@ -159,6 +160,8 @@ def nearest_hair(lab_, elder=False):
     which has grey alone)."""
     if elder:
         return "grey"
+    if lab_[0] < 30 and math.hypot(*lab_[1:]) < 4:   # (1149: with no colour to it, and dark: brown was said for the game's own lighter blacks)
+        return "black"
     return min((k for k in HAIR_LAB if k != "grey"), key=lambda k: sum((p - q) ** 2 for p, q in zip(HAIR_LAB[k], lab_)))
 
 
@@ -452,8 +455,8 @@ def make(src, key, target, label, small=False, clash=None):
                 v = name
             elif k == "family":
                 v = family
-            elif k == "hairtone" and tone and not own_grey and props_of(items).get("age") != 16:
-                v = "%08x-0000-0000-0000-000000000000" % HAIRTONES[tone]
+            elif k == "hairtone" and tone and not own_grey:   # (an elder's own part as grey, where the game looks when a Sim ages: 1149, the game files its pink and purple ones apart)
+                v = "%08x-0000-0000-0000-000000000000" % HAIRTONES["grey" if props_of(items).get("age") == 16 else tone]
             elif k == "creator":
                 v = "00000000-0000-0000-0000-000000000000"
             elif k == "flags":

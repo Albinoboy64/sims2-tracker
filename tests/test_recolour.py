@@ -146,6 +146,7 @@ class Colours(unittest.TestCase):
 
     def test_hair_colours(self):
         self.assertEqual(rc.nearest_hair(rc.lab((20, 15, 12))), "black")
+        self.assertEqual([rc.nearest_hair(rc.lab(c)) for c in ((0x2f, 0x2e, 0x2f), (60, 40, 25))], ["black", "brown"], "1149: the game's own lighter blacks")
         self.assertEqual(rc.nearest_hair(rc.lab((200, 200, 200))), "blond")     # (never grey below elder)
         self.assertEqual(rc.nearest_hair(rc.lab((200, 200, 200)), elder=True), "grey")
 
@@ -198,6 +199,27 @@ class Making(unittest.TestCase):
                 self.assertNotEqual(got["family"], first["family"])
         self.assertTrue(cc.check(w.package_bytes(got["resources"]), world()).ok)
         self.assertEqual(make(lambda t, i: True)["name"], first["name"], "none free: as it was, for the checker to refuse")
+        clothes = lambda clash=None: rc.make(g, "2c17b74a:00000010", (40, 170, 70), "Bea's clothes", clash=clash)   # noqa: E731   (1155)
+        first = clothes()
+        for r in first["resources"]:
+            if r[0] in {cc.T[k] for k in ("TXTR", "TXMT", "GZPS", "BINX", "3IDR")}:
+                got = clothes(lambda t, i, r=r: (t, i) == (r[0], r[2]))
+                self.assertEqual(got["name"], first["name"] + "n2")
+                self.assertTrue(cc.check(w.package_bytes(got["resources"]), world()).ok)
+
+    def test_an_elders_own_part_of_the_games_pink_is_made_grey(self):
+        """(1149) The game files its pink and purple hair apart from its five colours, the elder's part too: made in a colour it stayed there, where
+        the game doesn't look as a Sim ages."""
+        g = FakeGame()
+        for key in ("2c17b74a:00000001", "2c17b74a:00000002", "2c17b74a:00000003", "2c17b74a:00000004", "2c17b74a:00000005"):
+            g.parts[key] = [(t, k, "00000006-0000-0000-0000-000000000000" if k == "hairtone" else v) for t, k, v in g.parts.get(key, [])] or g.parts.get(key)
+        g.parts = {k: v for k, v in g.parts.items() if v}
+        got = rc.make(g, "2c17b74a:00000001", (40, 90, 220), "Bea's hair")
+        made = [rc.props_of(rc.cpf_items(r[4])) for r in got["resources"] if r[0] == cc.T["GZPS"]]
+        self.assertIn(16, [p["age"] for p in made])
+        self.assertEqual({p["hairtone"][:8] for p in made if p["age"] != 16}, {"00000001"})
+        self.assertEqual({p["hairtone"][:8] for p in made if p["age"] == 16}, {"00000005"})
+        self.assertTrue(cc.check(w.package_bytes(got["resources"]), world()).ok)
 
     def test_a_hair_colour_takes_the_games_grey_with_it(self):
         """(935) An elder in a made colour got another hairstyle, and kept it: the game looks in the hair's own family for a grey one. The game's own
