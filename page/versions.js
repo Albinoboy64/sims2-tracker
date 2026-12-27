@@ -55,7 +55,6 @@ document.addEventListener("click", e => {
   const b = e.target.closest?.("[data-help-details]");
   if (b) helpDetails(b.dataset.helpDetails);
 });
-$("#helpDetBtn").onclick = () => helpDetails();
 /* (phase 4c) Report a problem and Send this crash: the whole report is shown, the player writes one line (and can add
    more), and only Send sends it, through the tracker to the report service. Until that service is set up, Copy and a
    link to the project's issues page stand in. Nothing is sent without the click. */
@@ -164,7 +163,8 @@ async function renderVersionsPanel() {
   const inst = curLoc ?? instances[0]?.id;
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("archive")}</span><div class="d-title"><h2 id="dName">Versions &amp; backups</h2><p>Every copy of your neighbourhoods, and their backups</p></div>` + closeBtn;
   $("#dActions").innerHTML = "";
-  setTabs([["versions", "Versions"], ["backups", "Backups", verData ? verBkCount(verData, panel.home) : 0], ["storage", "Storage"], ["settings", "Automatic backups"]]);
+  panel.tab ||= "versions";
+  setTabs([["backups", "Backups", verData ? verBkCount(verData, panel.home) : 0], ["versions", "Versions"], ["storage", "Storage"], ["settings", "Automatic backups"]]);
   if (inst == null) {   // (audit of 8.47, item 4) no game found yet
     $("#dBody").innerHTML = noGameHtml();
     return;
@@ -252,9 +252,7 @@ function verListHtml(r, forBackups) {
 /* The difference between the three, in plain words. */
 function verHowHtml(h) {
   const nm = h ? esc(h.hood) : "a neighbourhood";
-  const first = !store.get("verHowSeen", false);
-  if (first) queueMicrotask(() => store.set("verHowSeen", true));
-  return `<details class="ver-how-box"${first ? " open" : ""}><summary>Backups, versions, attached areas and fresh starts: what's the difference?</summary><dl class="ver-how">
+  return `<details class="ver-how-box"><summary>Backups, versions, attached areas and fresh starts: what's the difference?</summary><dl class="ver-how">
     <dt>Backup</dt><dd>A copy to go back to. You can't play it directly: you <b>restore</b> it to go back in time, or make a new version from it.</dd>
     <dt>Version</dt><dd>A whole, separate copy of ${nm}, with its own Sims, notes, history and backups. Your game holds one version at a time; the others wait here until you swap one in.</dd>
     <dt>Attached area</dt><dd>A University, Downtown, shopping district or holiday destination you attached to ${nm} in the game. It's part of ${nm}, not a copy: backups and versions always include it.</dd>
@@ -667,7 +665,7 @@ $("#dBody").addEventListener("click", async e => {
     sure("Stop copying backups?", "New backups stay only in the tracker's own folder. Copies already made are kept.", "Stop copying").then(yes => yes && api("/api/backup-settings", {copy_dir: null}).then(() => { toast("Stopped copying backups"); renderVersionsPanel(); }).catch(err => toast(couldnt("save", err), true)));
   }
 });
-$("#verBtn").onclick = () => openPanel({kind: "versions", home: current});
+$("#verBtn").onclick = () => openPanel({kind: "versions", home: current, tab: "backups"});   // (E24) the common job first
 /* Tracker's changes (phase 3.1): one list, newest first, of what the tracker changed in a game's folders, read
    from each part's own record. Each line's Undo is that part's own (Downloads' open set is undone as a whole). */
 $("#chgBtn").onclick = () => openPanel({kind: "changes"});

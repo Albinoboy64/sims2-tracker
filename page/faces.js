@@ -1414,7 +1414,7 @@ function babyHtml(a, b) {
 let pickQ = "", matchFor = null;
 function renderMatchPicker() {
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("heart")}</span><div class="d-title"><h2 id="dName">Find a partner</h2><p>Choose who needs a partner</p></div>` + closeBtn;
-  $("#dActions").innerHTML = ""; setTabs([]);
+  $("#dActions").innerHTML = ""; panel.tab = "match"; setTabs(REL_TABS);
   matchFor = null;
   const singles = data.sims.filter(x => canDate(x) && !isTaken(x) && (x.first || x.last));
   const row = x => `<button class="pick-row" data-match="${x.guid}" data-name="${esc(foldText(fullName(x)))}">${faceHtml(x)}<span><b>${esc(fullName(x))}</b> ${whereTag(x)}<small>${esc([x.age, isHeir(x) ? "👑 heir" : "", x.turn_ons?.length ? "turn-ons: " + x.turn_ons.join(", ") : ""].filter(Boolean).join(" · "))}</small></span><span class="go">Find ›</span></button>`;
@@ -1471,7 +1471,7 @@ function renderMatchPanel() {
   if (!s) return closePanel(true);
   $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">A partner for ${esc(s.first || fullName(s))}</h2><p>${esc(whereText(s))} · single Sims ${esc(s.first)} could date or marry</p></div>` + closeBtn;
   $("#dActions").innerHTML = `<button class="btn small" data-open-sim="${s.guid}">${esc(s.first || "This Sim")}'s page</button><button class="btn small" data-match-pick>Choose someone else</button>`;
-  setTabs([]);
+  panel.tab = "match"; setTabs(REL_TABS);
   // (231) who's shown starts afresh for each Sim: the last one's choices could leave nobody. (448) The order is kept.
   if (matchFor !== s.guid) { matchFor = s.guid; matchPrefs = {sort: matchPrefs.sort || "best", gender: "any", where: "all", turnOns: false}; }
   if (!canDate(s)) { $("#dBody").innerHTML = `<div class="empty"><h2>Not old enough yet</h2>Teens can date teens, and young adults and older can date each other.</div>`; return; }

@@ -182,6 +182,8 @@ $("#dBody").addEventListener("click", async e => {
     const s = goalSim, send = goalSend;
     if (!s || panel?.kind !== "sim" || panel.tab !== "overview" || panel.guid !== s.guid) return;
     if (e.target.closest("[data-goal-new]")) { panel.goalForm = true; panel.goalItem = null; renderPanel(); return $("#gTitle")?.focus(); }
+    const tick = e.target.closest("[data-goal-tick]"), done = tick && simGoals(s.guid).find(x => x.item === tick.dataset.goalTick);
+    if (done) return send(done.title, {kind: "manual", done: tick.checked}, done.item, tick.checked ? `Goal reached: ${done.title}` : `${done.title} isn't done yet`);   // (E19)
     const ed = e.target.closest("[data-goal-edit]"), del = e.target.closest("[data-goal-del]"), pre = e.target.closest("[data-goal-preset]");
     if (ed) { panel.goalItem = ed.dataset.goalEdit; renderPanel(); $("#gTitle")?.focus(); }
     if (del) {
@@ -643,7 +645,6 @@ function birthdaysBody() {
     }).join("") : `<div class="empty"><h2>No birthdays to show</h2>The game hasn't recorded an age bar for anyone in a household here. Play a household and save, and birthdays appear.</div>`)
     + `<p class="hint">Days are Sim days from each Sim's age bar. ${offSeen() ? "A mod seems to age some households here while nobody plays them, so these can change between your turns." : "Sims only age while their household is being played, so Family Bin households stay as they are."}</p>`;
 }
-$("#bdayBtn").onclick = () => hasData() && openPanel({kind: "rotation", tab: "bdays"});
 
 /* ---------- health check ---------- */
 let healthSummary = {hoods: {}, locations: {}, waiting: []}, healthFailed = false;
@@ -685,11 +686,8 @@ function updateBadges() {
   const nx = famById(rot().up_next);
   $("#rotNext").textContent = nx ? "▶ " + nx.name : "";
   railTip("rotBtn", nx ? `Which household to play next: the ${nx.name} household` : "Which household to play next, and how long to play them");
-  const soon = upcomingBirthdays().filter(x => x.b.days <= 2).length;
-  $("#bdayBadge").textContent = soon || "";
   // (8.37, item 12) the count stays on Rotation's Birthdays tab: on the Rotation button it read as households waiting
   $("#rotBadge").textContent = ""; $("#rotBadge").title = "";
-  $("#bdayBtn").title = soon ? `${soon} Sim${soon > 1 ? "s" : ""} grow${soon > 1 ? "" : "s"} up in the next 2 days` : "Upcoming birthdays in this neighbourhood";
 }
 /* Findings you've said you know about ("I know, hide this"): kept on this computer, per neighbourhood or game folder. */
 const healthHidden = () => store.get("healthHidden", {});
@@ -989,7 +987,6 @@ $("#drawer").addEventListener("click", e => { if (e.target.closest("#ccAll") && 
 document.addEventListener("click", e => { if (e.target.closest("[data-sims-cc-open]") && data) openCc(undefined, "ccSims"); });
 $("#guidesBtn").onclick = () => hasData() && openPanel({kind: "guides", tab: "careers"});
 $("#gravesBtn").onclick = () => hasData() && openPanel({kind: "graves"});
-$("#partnerBtn").onclick = () => hasData() && openPanel({kind: "match", ...lookSingle()});
 document.addEventListener("click", e => { if (e.target.closest?.("[data-stats-partner]") && data) openPanel({kind: "match"}); });
 $("#babyBtn").onclick = () => hasData() && openPanel({kind: "baby", ...lookPair()});
 $("#facesBtn").onclick = () => hasData() && openPanel({kind: "faces", a: lookSim(x => x.species || f3dAble(x))});

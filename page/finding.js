@@ -9,8 +9,8 @@ function searchHit(text, q) { return hitsAll(foldText(text), searchWords(q)); }
    aside. One thing with all of them if there is one, else the few that have them between them ("goth scientist"). */
 function simFinds(s, words) {
   const rows = [["Job", s.job], ["Career", s.career], ["Lifetime Want", s.ltw], ...notesFor(s.guid).map(n => ["Note", n.text]), ...simGoals(s.guid).map(g => ["Goal", g.title]),
-    ["Aspiration", s.aspiration], ["Hobby", s.hobby], ["Badges", Object.keys(s.badges || {}).join(", ")], ["Turn-ons", (s.turn_ons || []).join(", ")]];
-  const said = ([what, v]) => what === "Note" ? snipAt(v, words) : String(v), has = rows.filter(([, v]) => v).map(r => [r, foldText(r[1])]);
+    ["Aspiration", s.aspiration], ["Hobby", s.hobby], ["Expecting", s.dead ? "" : s.expecting, "expecting pregnant pregnancy "], ["Badges", Object.keys(s.badges || {}).join(", ")], ["Turn-ons", (s.turn_ons || []).join(", ")]];
+  const said = ([what, v]) => what === "Note" ? snipAt(v, words) : String(v), has = rows.filter(([, v]) => v).map(r => [r, foldText((r[2] || "") + r[1])]);
   const hit = has.find(([, t]) => hitsAll(t, words));
   if (hit) return {what: hit[0][0], text: said(hit[0])};
   const name = foldText(`${fullName(s)} ${s.household || ""}`);

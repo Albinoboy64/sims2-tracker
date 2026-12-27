@@ -1952,7 +1952,7 @@ class Store:
                                                 and isinstance(value["at"], (int, float)) and not isinstance(value["at"], bool)))
                 or (key == "round_skips" and not (isinstance(value, list) and len(value) <= 500 and all(
                     isinstance(v, dict) and isinstance(v.get("fam"), int) and isinstance(v.get("at"), (int, float))
-                    and v.get("kind") in ("skip", "keep") for v in value)))):
+                    and v.get("kind") in ("skip", "keep", "played") for v in value)))):
             raise ValueError("bad value")
         with self.lock, self.conn:
             if value is None:
@@ -2341,12 +2341,12 @@ class Store:
         prefs = self.hood_prefs(hood)
         out_of = set(prefs.get("rotation_out") or [])
         breaks = sorted(prefs.get("round_breaks") or [])
-        # Your choices about a household this round: "skip" (sit this round out) or "keep" (it was
-        # passed over, but leave it as it is). Each applies to the round it was made in.
+        # Your choices about a household this round: "skip" (sit this round out), "keep" (it was
+        # passed over, but leave it as it is) or "played" (counted as played, E20). Each applies to the round it was made in.
         choices = [c for c in (prefs.get("round_skips") or []) if isinstance(c, dict)]
 
-        def skipped_between(t0, t1):
-            return {c["fam"] for c in choices if c.get("kind") == "skip" and (t0 is None or c["at"] >= t0) and (t1 is None or c["at"] <= t1)}
+        def skipped_between(t0, t1, kinds=("skip", "played")):   # (E20: "played", marked by hand, finishes a turn as well)
+            return {c["fam"] for c in choices if c.get("kind") in kinds and (t0 is None or c["at"] >= t0) and (t1 is None or c["at"] <= t1)}
         alive = {x["guid"] for x in sims if not x.get("dead") and not x.get("gone")}
         with self.lock:
             fam_rows = self.conn.execute("SELECT fam_id, name, lot, members, lot_saved FROM families WHERE hood=? AND household=1 AND present=1",
@@ -2403,7 +2403,8 @@ class Store:
         shift, rs = 0, prefs.get("round_set") if numbered else None
         if isinstance(rs, dict) and isinstance(rs.get("n"), int) and isinstance(rs.get("at"), (int, float)):
             shift = rs["n"] - max([r["n"] for r in rounds if r["start"] is not None and r["start"] <= rs["at"]] or [1])
-        skipped = {f for f in skipped_between(cur["start"], None) if f in active and f not in cur["fams"]}
+        by_hand = {f for f in skipped_between(cur["start"], None, ("played",)) if f in active}
+        skipped = {f for f in skipped_between(cur["start"], None, ("skip",)) if f in active and f not in cur["fams"]}
         kept = {c["fam"] for c in choices if c.get("kind") == "keep" and (cur["start"] is None or c["at"] >= cur["start"])}
 
         # order
@@ -2454,7 +2455,7 @@ class Store:
         passed = []
         if len(rounds) > 1 or fixed:
             for i, f in enumerate(order):
-                if f not in cur["fams"] and f not in skipped and f not in kept and f not in joining and any(g in cur["fams"] for g in order[i + 1:]):
+                if f not in cur["fams"] and f not in skipped and f not in by_hand and f not in kept and f not in joining and any(g in cur["fams"] for g in order[i + 1:]):
                     passed.append(f)
         order = [f for f in order if f not in skipped] + [f for f in order if f in skipped]
 
@@ -2470,7 +2471,7 @@ class Store:
             return sum(x["days"] or 0 for x in cur["fams"].get(f, []))
 
         def finished(f):
-            return f in skipped or f in joining or (f in cur["fams"] and (target(f) is None or round_days(f) >= target(f)))
+            return f in skipped or f in by_hand or f in joining or (f in cur["fams"] and (target(f) is None or round_days(f) >= target(f)))
         if complete and all(finished(f) for f in active):
             up_next = next((f for f in order if f not in skipped), order[0] if order else None)
         else:
@@ -2498,7 +2499,7 @@ class Store:
                 "turn": {"start": ss[-1]["start"], "end": ss[-1]["end"], "secs": ss[-1]["secs"], "days": ss[-1]["days"],
                          "after": ended_before.get(ss[-1]["end"])} if ss else None,
                 "target": target(f),
-                "turn_done": bool(f in cur["fams"] and target(f) and round_days(f) >= target(f)),
+                "turn_done": f in by_hand or bool(f in cur["fams"] and target(f) and round_days(f) >= target(f)),
             }
         # Drift: compare Sim days over finished rounds only (a household waiting for its turn
         # this round isn't behind), against the typical household. + is ahead, - is behind.
@@ -2512,8 +2513,8 @@ class Store:
         log = [{"fam": x["fam"], "start": x["start"], "end": x["end"], "secs": x["secs"], "days": x["days"],
                 "round": x["round"] + shift if x.get("round") and x["round"] + shift > 0 else None}
                for x in sessions[-60:]][::-1]
-        return {"skipped": sorted(skipped), "passed": passed, "joining": sorted(joining),
+        return {"skipped": sorted(skipped), "marked": sorted(f for f in by_hand if f not in cur["fams"] or (target(f) and round_days(f) < target(f))), "passed": passed, "joining": sorted(joining),
                 "round": {"n": max(1, cur["n"] + shift), "first": max(1, 1 + shift), "tracked": cur["n"],
-                          "start": cur["start"], "complete": complete, "played": sorted(cur["fams"]),
+                          "start": cur["start"], "complete": complete, "played": sorted(set(cur["fams"]) | by_hand),
                           "typical_days": played_days[len(played_days) // 2] if played_days else None},
                 "order": order, "fixed": fixed, "up_next": up_next, "fams": info, "log": log, "tracked": bool(sessions)}

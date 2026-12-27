@@ -249,6 +249,7 @@ function searchTextOf(s) {
   const n = data.notes?.[s.guid] || {}, gl = simGoals(s.guid);
   const all = SEARCH_FIELDS.map(f => s[f] ?? "").concat(Object.values(n), gl.map(g => g.title), notesFor(s.guid).map(x => x.text),
     s.turn_ons || [], s.turn_offs || [], Object.keys(s.badges || {}), Object.keys(s.hobbies || {}), s.learned || [],
+    s.expecting && !s.dead ? `expecting ${s.expecting} pregnant pregnancy` : [],   // (E18)
     s.witch_alignment == null ? [] : [witchWord(s.witch_alignment) + " witch"], s.witch_title || [], s.benefits || []);
   return foldText(all.join(" "));
 }
@@ -582,7 +583,7 @@ function renderInner(flashChanges) {
         if (key.startsWith("pe_")) { const v = s.personality?.[key.slice(3)]; return `<td class="sk${v ? " some" : ""}">${esc(v ?? "")}</td>`; }
         if (key === "funds") return flat && real ? `<td class="num${fundsFlash}">${money(fam.funds)}</td>` : "<td></td>";
         if (key === "household") return `<td>${fam.id < 0 ? esc(s.household) : flat ? esc(fam.name) : ""}</td>`;
-        if (key === "first") return `<td class="stick"><span class="sim">${faces ? faceHtml(s) : ""}<button class="simlink" data-sim="${s.guid}" title="See everything about ${esc(fullName(s))}. Right-click for more" aria-haspopup="menu" aria-keyshortcuts="Shift+F10">${esc(s.first || "—")}${s.last ? `<span class="ln"> ${esc(s.last)}</span>` : ""}</button>${isHeir(s) ? `<span class="heir" title="Heir">${srIcon("👑", "heir")}</span>` : ""}${s.life ? ` <span class="tag grey life-tag">${esc(lifeText(s.life))}</span>` : ""}`
+        if (key === "first") return `<td class="stick"><span class="sim">${faces ? faceHtml(s) : ""}<button class="simlink" data-sim="${s.guid}" title="See everything about ${esc(fullName(s))}. Right-click for more" aria-haspopup="menu" aria-keyshortcuts="Shift+F10">${esc(s.first || "—")}${s.last ? `<span class="ln"> ${esc(s.last)}</span>` : ""}</button>${isHeir(s) ? `<span class="heir" title="Heir">${srIcon("👑", "heir")}</span>` : ""}${s.life ? ` <span class="tag grey life-tag">${esc(lifeText(s.life))}</span>` : ""}${s.expecting && !s.dead ? ` <span class="tag life-tag" title="Expecting ${esc(s.expecting)}, from your last save">Expecting</span>` : ""}`
           + (flat && real && !hhShown && fam.name !== s.last ? `<button class="hh-in" type="button" data-family="${fam.id}" title="Open the ${esc(fam.name)} household">${esc(fam.name)}</button>` : "")
           + (pos ? `<button class="hh-pos in-row${rot().up_next === fam.id ? " next" : ""}" type="button" data-rot-open="${fam.id}" title="The ${esc(fam.name)} household is number ${pos} in the rotation${rot().up_next === fam.id ? ", up next" : ""}">${pos}</button>` : "")
           + `${s.dead ? '<span class="tag grey">died</span>' : ""}${s.gone ? '<span class="tag grey">left</span>' : ""}</span></td>`;
@@ -739,6 +740,7 @@ $("#dTabs").addEventListener("keydown", e => {   // arrow keys, Home and End mov
 $("#dTabs").onclick = e => {
   const t = e.target.closest(".tab");
   if (!t || t.dataset.tab === panel.tab) return;
+  if (["rels", "match"].includes(panel.kind)) return openPanel({kind: t.dataset.tab, ...(t.dataset.tab === "match" ? lookSingle() : {})});
   if (panelDirty) { leaveTyping().then(yes => { if (yes) { panelDirty = false; panel.tab = t.dataset.tab; renderPanel(); } }); return; }
   panelDirty = false; panel.tab = t.dataset.tab; $("#dBody").scrollTop = 0; renderPanel();
 };
@@ -764,7 +766,7 @@ $("#drawer").addEventListener("click", e => {
     const d = $("#famPlan"); if (d) { d.open = true; d.scrollIntoView({block: "start", behavior: smooth()}); d.querySelector("summary").focus({preventScroll: true}); }
     return;
   }
-  if (e.target.closest("[data-open-versions]")) return openPanel({kind: "versions", home: current});
+  if (e.target.closest("[data-open-versions]")) return openPanel({kind: "versions", home: current, tab: "backups"});
   const mt = e.target.closest("[data-match]");
   if (mt) return openPanel({kind: "match", guid: mt.dataset.match});
   if (e.target.closest("[data-match-pick]")) return openPanel({kind: "match"});
@@ -970,7 +972,7 @@ function goalCardHtml(s) {
     const p = g.achieved_at ? null : goalProgress(s, g.rule);
     return `<div class="goal-row${g.achieved_at ? " done" : ""}"><div class="goal-top"><span class="goal-t">${g.achieved_at ? "✓ " : ""}<b>${esc(g.title)}</b>`
       + `<small>${ruleSaid(g) ? "" : ` · ${esc(ruleText(g.rule))}`}${g.achieved_at ? ` · came true ${esc(when(g.achieved_at))}` : ""}</small></span>`
-      + `<span class="goal-acts"><button class="btn small subtle" data-goal-edit="${g.item}">Change</button><button class="btn small subtle" data-goal-del="${g.item}">Remove</button></span></div>`
+      + `<span class="goal-acts">${g.rule?.kind === "manual" ? `<label class="goal-tick"><input type="checkbox" data-goal-tick="${g.item}" aria-label="${esc(g.title)}: done"${g.achieved_at ? " checked" : ""}> Done</label>` : ""}<button class="btn small subtle" data-goal-edit="${g.item}">Change</button><button class="btn small subtle" data-goal-del="${g.item}">Remove</button></span></div>`
       + (p?.pct != null ? `<div class="goal-bar"><span class="bar"><i style="width:${p.pct}%"></i></span><small>${esc(p.text)}</small></div>` : p?.text ? `<small class="hint">${esc(p.text)}</small>` : "")
       + `</div>`;
   };

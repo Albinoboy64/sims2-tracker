@@ -91,7 +91,6 @@ async function openCc(inst, jumpTo) {   // jumpTo: a section's id, scrolled to o
   await ccRefresh(true);
 }
 $("#ccBtn").onclick = () => openCc();
-$("#stabBtn").onclick = () => openCc(undefined, "ccStab");
 $("#ccGame").addEventListener("change", e => { ccInst = +e.target.value; ccRefresh(true); });
 let ccGen = 0;
 /* "1 min 20 s so far · about 40 seconds left" while a check runs. The guess uses the last check's time when

@@ -1,7 +1,7 @@
 /* ---------- help ---------- */
 /* The single-key shortcuts, from KEYS, with each tool's own name from its toolbar label. */
 function helpKeysHtml() {
-  const label = id => document.querySelector(`#${id} .lbl`)?.textContent || ({helpBtn: "Help", settingsBtn: "Settings", famousBtn: "Iconic", lotsBtn: "Lots", bdayBtn: "Birthdays"})[id] || id;
+  const label = id => toolName(id) || ({helpBtn: "Help", settingsBtn: "Settings"})[id] || id;
   return `When you're not typing in a box: <b>/</b> search · ` + Object.entries(KEYS).map(([k, id]) => `<b>${esc(k.toUpperCase())}</b> ${esc(label(id))}`).join(" · ")
     + ` · <b>Esc</b> closes a panel. With Ctrl, anywhere: <b>Ctrl+K</b> Find anything · <b>Ctrl+B</b> back up this neighbourhood · <b>Ctrl+Z</b> Undo, while its message shows`
     + `${window.Studio?.openShared ? " · <b>Ctrl+O</b> open a shared Studio file" : ""} · <b>Ctrl+,</b> Settings. <b>Alt+↑</b> and <b>Alt+↓</b> move a part of Today, a household in Rotation or a column. <b>Esc</b> in a box puts back what it had.${keyMode() === "off" ? " (Single-key shortcuts are off in Settings → Look & comfort.)" : keyMode() === "alt" ? " Hold <b>Alt</b> with each one (Settings → Look & comfort)." : ""}`;
@@ -302,8 +302,8 @@ const HELP_OPEN = {games: "switchBtn", today: "todayBtn", live: "liveBtn", livel
 function helpOpenHtml(p) {
   const o = HELP_OPEN[p.id];
   if (!o) return "";
-  const name = Array.isArray(o) ? o[0] : document.querySelector(`#${o} .lbl`)?.textContent || (o === "switchBtn" ? "Neighbourhoods" : "");
-  return name && (Array.isArray(o) || document.getElementById(o)) ? `<div class="help-open"><button class="btn small" type="button" data-help-open="${esc(p.id)}">Open ${esc(name)}</button></div>` : "";
+  const name = Array.isArray(o) ? o[0] : toolName(o) || (o === "switchBtn" ? "Neighbourhoods" : "");
+  return name && (Array.isArray(o) || toolThere(o)) ? `<div class="help-open"><button class="btn small" type="button" data-help-open="${esc(p.id)}">Open ${esc(name)}</button></div>` : "";
 }
 function helpPageHtml(p) {
   return `<section class="help-topic" data-page="${esc(p.id)}"><h3>${esc(p.t)}</h3>${helpOpenHtml(p)}${typeof p.b === "function" ? p.b() : p.b}</section>`;
@@ -314,7 +314,7 @@ document.addEventListener("click", e => {
   $("#studioGuide")?.open && $("#studioGuide").close();
   if (Array.isArray(o)) return openPanel(o[2] ? {home: current, ...o[2]} : {kind: "settings", ...(o[1] ? {section: o[1]} : {})});
   if (panel?.kind === "help") closePanel(true);
-  document.getElementById(o)?.click();
+  openTool(o);
 });
 /* The guide's groups as the page has them now: Studio's own pages join its group when Studio is on. */
 function helpGroups() {
@@ -322,7 +322,7 @@ function helpGroups() {
 }
 function renderHelpPanel() {
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("question_circle")}</span><div class="d-title"><h2 id="dName">Help</h2><p>How to do each thing, in the same groups as the side bar</p></div>` + closeBtn;
-  $("#dActions").innerHTML = `<button class="btn small" type="button" data-tours>${ic("lightbulb")} Tours</button><button class="btn small" type="button" data-tour-new>What's new in the tracker</button>`; setTabs([]);
+  $("#dActions").innerHTML = `<button class="btn small" type="button" data-tours>${ic("lightbulb")} Tours</button><button class="btn small" type="button" data-tour-new>What's new in the tracker</button><button class="btn small" type="button" data-help-details="">Copy details for help</button>`; setTabs([]);
   const groups = helpGroups();
   $("#dBody").innerHTML = `<div class="help">
     <div class="help-search"><label class="sr" for="helpQ">Search help</label><input type="search" id="helpQ" placeholder="Search help…" autocomplete="off"></div>

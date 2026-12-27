@@ -115,7 +115,7 @@ document.addEventListener("click", e => {
   store.set("liveOffered", true);
   $("#liveOffer").hidden = true; $("#liveOffer").innerHTML = "";
   if (b.dataset.liveOffer === "yes") gmAct("manage");
-  else { toast("You can set it up any time from Live in the side bar."); ($("#liveBtn")?.getClientRects().length ? $("#liveBtn") : $("#main")).focus({preventScroll: true}); }
+  else { store.set("liveLater", true); liveRail(); toast("You can set it up any time from Live in the side bar."); ($("#liveBtn")?.getClientRects().length ? $("#liveBtn") : $("#main")).focus({preventScroll: true}); }
 });
 /* What's open now: the panel (and its tab) and the full view. */
 const tourHere = () => JSON.stringify([panel?.kind || "", panel?.tab || "", openView()?.view || ""]);

@@ -196,10 +196,10 @@ document.addEventListener("click", e => { if (!$("#exportMenu").hidden && !e.tar
 $("#exportMenu").addEventListener("focusout", e => { if (e.relatedTarget && !e.relatedTarget.closest("#exportMenu, #exportBtn")) exportOpen(false); });   // (8.35) Tab out closes it
 
 /* The open window's tabs, listed under its place in the rail as well. */
-const KIND_BTN = {legacy: "chalBtn", today: "todayBtn", live: "liveBtn", rotation: "rotBtn", birthdays: "bdayBtn", recent: "recentBtn", challenge: "chalBtn", rels: "relBtn",
-  baby: "babyBtn", faces: "facesBtn", match: "partnerBtn", pictures: "picsBtn", guides: "guidesBtn", graves: "gravesBtn", lots: "mapBtn", famous: "guidesBtn",
+const KIND_BTN = {legacy: "chalBtn", today: "todayBtn", live: "liveBtn", rotation: "rotBtn", birthdays: "rotBtn", recent: "recentBtn", challenge: "chalBtn", rels: "relBtn",
+  baby: "babyBtn", faces: "facesBtn", match: "relBtn", pictures: "picsBtn", guides: "guidesBtn", graves: "gravesBtn", lots: "mapBtn", famous: "guidesBtn",
   health: "healthBtn", versions: "verBtn", changes: "chgBtn", settings: "settingsBtn", help: "helpBtn"};
-const viewBtn = v => v === "cc" && ccStabView ? "stabBtn" : VIEW_BTN[v];   // (audit of 8.47, item 9) Game stability is the Downloads check's view, opened from its own button
+const viewBtn = v => VIEW_BTN[v];
 const VIEW_BTN = {map: "mapBtn", tree: "treeBtn", stats: "statsBtn", cc: "ccBtn"};
 function syncRail() {
   queueMicrotask(railMoreSync);   // (More tools' count: Studio adds its tools after the page starts)
@@ -228,7 +228,7 @@ function syncRail() {
 function openBy(id) {
   if (panel) return KIND_BTN[panel.kind] === id && panel.kind !== "lots" ? "panel" : null;   // (Map opens the map from Lots)
   const v = openView();
-  return v && viewBtn(v.view) === id ? v.view : null;
+  return v && viewBtn(v.view) === id && !(v.view === "cc" && ccStabView) ? v.view : null;   // (from Game stability the button goes on to the full check)
 }
 function goHome() { closePanel(); if (!panel) closeAllViews(); }   // (a window with unsaved typing asks first)
 $("#homeBtn").onclick = goHome;
@@ -377,7 +377,6 @@ const TODAY_PARTS = [
   {id: "since", name: "Since you last played", what: "What happened to your Sims, then what you made"},   // (8.37, item 11) with Last session
   {id: "chal", name: "Your challenge", what: "The score, with − and + for counts you keep"},
   {id: "goals", name: "Goals close to done", what: "Goals at 60% or more"},
-  {id: "worth", name: "Worth a look", what: "What the Save check found"},
 ];
 const todayOrder = () => {
   const ids = TODAY_PARTS.map(p => p.id), kept = (store.get("todayOrder", []) || []).filter(id => ids.includes(id));
@@ -434,9 +433,6 @@ function renderTodayPanel() {
       + `<small>${esc(s.age)} → ${esc(b.next)} · ${esc(fam.name)} household</small></div><span class="bd-days">${b.days}<small> day${b.days === 1 ? "" : "s"}</small></span></div>`).join(""));
   const cl = todayChalHtml();
   if (cl) html.chal = card("chal", cl);
-  const warn = (healthSummary.hoods[current] || {}).warn || 0;
-  if (warn) html.worth = card("worth", `<h3 class="sec">Worth a look</h3><p>The Save check found ${warn} thing${warn === 1 ? "" : "s"} in this neighbourhood's save. `
-    + `<button class="btn small" data-today="health">Open the Save check</button></p>`, " tone-warn");
   const near = goalsNearlyDone();
   if (near.length) html.goals = card("goals", `<h3 class="sec">Goals close to done</h3>`
     + near.map(({s, g, p}) => `<div class="bd-row">${faceHtml(s)}<div><button class="simlink" data-goal-sim="${s.guid}">${esc(fullName(s))}</button>`
@@ -444,7 +440,7 @@ function renderTodayPanel() {
   const shown = todayOrder().filter(id => html[id] && (id === "crash" || !hidden.has(id)));
   const later = ["crash", "health", "backup", "since"], said = shown.filter(id => !later.includes(id)).length;
   // (8.35) parts with something to say that are hidden aren't "nothing", and the save check speaks only once it has answered
-  const hush = todayOrder().some(id => html[id] && !later.includes(id) && hidden.has(id)), checked = healthSummary.hoods[current] && !warn;
+  const hush = todayOrder().some(id => html[id] && !later.includes(id) && hidden.has(id)), checked = healthSummary.hoods[current] && !healthProblems();   // (E30: said once, in Neighbourhood health)
   $("#dBody").innerHTML = `<div class="today-grid">${shown.map(id => html[id]).join("")}</div>`
     + (said ? "" : `<div class="empty" id="todayEmpty">` + (hush ? `<h2>Nothing else needs you today</h2>Some parts are hidden: Arrange shows them again. `
       : `<h2>Nothing needs you today</h2>No one is up next in the rotation and no birthdays are close. `)
@@ -593,8 +589,7 @@ function healthRail() {   // a dot on any check with something to look at (8.37,
   head.parentElement.setAttribute("aria-label", "Look after");
   const dot = (id, on) => { const b = $("#" + id); if (!b) return; b.querySelector(".rail-dot")?.remove(); if (on) b.insertAdjacentHTML("beforeend", `<span class="rail-dot" aria-hidden="true"></span>`); };
   dot("healthBtn", st && st.save.state !== "ok" && st.save.state !== "none");
-  dot("ccBtn", st && (st.downloads.state === "look" || st.downloads.state === "bad"));
-  dot("stabBtn", st && (st.crash.state === "bad" || st.memory.state === "bad"));
+  dot("ccBtn", st && (st.downloads.state === "look" || [st.downloads, st.crash, st.memory].some(x => x.state === "bad")));   // (E37: Game stability is part of the Downloads check)
   dot("verBtn", r?.restore_check?.ok === false);   // (Phase 7) its newest backup didn't open in the weekly check
   chgRail();
   queueMicrotask(railMoreSync);

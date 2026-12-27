@@ -81,7 +81,7 @@ const prefSync = (() => {
   }
   // (plan 303) this window's own settings from before, when the tracker's took their place: offered once, and in Settings
   // for as long as they're kept. Using them puts the others aside in their place, so it can be undone the same way.
-  const ASIDE = "s2tp.aside", NOTES = new Set(["seenVersion", "newsSince", "toured", "colAddedOff", "liveOffered"]);   // (not choices: no reason to ask)
+  const ASIDE = "s2tp.aside", NOTES = new Set(["seenVersion", "newsSince", "toured", "colAddedOff", "liveOffered", "liveLater"]);   // (not choices: no reason to ask)
   const aside = () => { try { return JSON.parse(get(ASIDE))?.prefs || null; } catch { return null; } };
   const wear = set => {
     for (const k of mine()) if (!(k in set) && !NOTES.has(k)) { try { localStorage.removeItem("s2t." + k); } catch {} }

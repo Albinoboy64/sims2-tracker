@@ -108,6 +108,8 @@ function liveRail() {
   const btn = $("#liveBtn");
   if (!btn) return;
   const s = liveState();
+  // (E23) no amber dot once Not now was pressed, unless something already set up needs a hand
+  btn.toggleAttribute("data-later", s === "setup" && !fbState[current]?.bridge?.installed && !liveAttention(fbState[current]) && (store.get("liveLater", false) || !!fbState[current]?.snoozed));
   if (btn.dataset.live && btn.dataset.live !== s && panel?.kind === "today") queueMicrotask(renderPanel);   // Today's Playing now follows
   btn.dataset.live = s;
   const att = liveAttention(fbState[current]);   // (7.62) something about TS2 Extender or the Live link needs you
@@ -412,7 +414,6 @@ document.addEventListener("click", e => {
   if (h) return select(h.dataset.liveHood);
 });
 /* Every lot in the neighbourhood (and its attached areas): who lives where, and what each lot is. */
-$("#lotsBtn").onclick = () => hasData() && openPanel({kind: "lots"});
 $("#liveBtn").onclick = () => hasData() && openPanel({kind: "live"});
 $("#mapLots").onclick = () => hasData() && openPanel({kind: "lots"});
 function renderLotsPanel() {
@@ -674,7 +675,6 @@ function iconicFact(s) {
   return `<div class="fact wide"><b>Iconic</b><span><strong>${esc(L[1])}</strong> (${esc(L[0])}). ${L[4] === "game" ? "" : "<i>What fans make of them:</i> "}${esc(L[3])}`
     + (L[5].length ? `<br><small class="hint">Fan memes</small>${iconicMemes(L)}` : "") + `</span></div>`;
 }
-$("#famousBtn").onclick = () => hasData() && openPanel({kind: "guides", tab: "legends"});
 function famousChip(s, extra) {
   const nm = s.first || s.last ? fullName(s) : (s.group || "Unnamed Sim");   // the Grim Reaper has no name of his own
   return `<button class="who-chip" data-open-sim="${esc(s.guid)}">${faceHtml(s, "", true)}<span><b>${esc(nm)}</b>`

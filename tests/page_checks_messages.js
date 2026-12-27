@@ -86,7 +86,7 @@ window.messageChecks = async ({check, ok, eq, until, q, closeAll}) => {
     const s = data.sims.find(x => x.playable && !x.dead), was = s.dead;
     s.dead = 1;
     try {
-      viewApply(VIEW_STARTERS.find(v => v.id === "s-dead"));
+      viewApply({id: "old", name: "Sims who died", s: {showBin: true, showTownies: true, showDead: true, showGone: false, only: "dead", sortBy: null, q: ""}});   // (one saved before 8.89)
       $("#showDead").checked = false; store.set("showDead", false); render();
       const cell = q("#grid tbody .empty");
       ok(/None of them are listed/.test(cell?.textContent) && !/Nobody has died/.test(cell.textContent), cell?.textContent || "no empty message");

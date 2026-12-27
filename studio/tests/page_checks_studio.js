@@ -2223,7 +2223,7 @@
     });
     await check("Studio: (Phase 6) the Lot maker opens from the side bar on its ways to start, and closes with ×", async () => {
       ok(q("#lotMakerBtn"), "the side bar has the Lot maker");
-      eq([qa("#lotsBtn").length, !!q("#lotsBtn").closest("#studioGroup")], [1, false], "the tracker's own Lots keeps its id (Phase 7: the Lot maker had it too)");
+      ok(!q("#lotsBtn") && toolThere("lotsBtn"), "Lots is the map's tab, with no button of its own (E38)");
       for (const [words, tool] of [["lot history", "Lot maker"], ["lot check", "Lot maker"], ["sims2pack", "Make for the game"], ["find online", "Photo Sims"], ["video editor", "Videos"]])
         ok(finderItems(words).some(x => x.kind === "tool" && x.label === tool), `Find anything finds ${tool} for "${words}" (Phase 7)`);
       q("#lotMakerBtn").click();

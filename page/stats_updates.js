@@ -408,7 +408,7 @@ async function gmAct(act, btn) {
       toast("Noted: the tracker checks that copy of the game.");
       return;
     }
-    if (act === "snooze") { await api("/api/gamemods", {hood, action: "snooze"}); st.snoozed = true; renderModsNote(); toast("Hidden for 30 days. The Live panel has it any time."); return; }
+    if (act === "snooze") { await api("/api/gamemods", {hood, action: "snooze"}); st.snoozed = true; store.set("liveLater", true); liveRail(); renderModsNote(); toast("Hidden for 30 days. The Live panel has it any time."); return; }
     if (act === "what") {
       api("/api/gamemods", {hood, action: "latest"}).then(r => { fbState[hood] = r; renderModsNote(); }).catch(() => {});
       const inLive = panel?.kind === "live";   // (Part 8, P7) installing starts from Live only

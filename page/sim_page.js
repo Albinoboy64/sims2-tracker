@@ -220,6 +220,7 @@ function planItems(f) {
   for (const s of f.members.map(g => sims.get(g)).filter(s => s && !s.dead && !s.gone)) {
     const bits = [];
     const b = bday(s), e = elderLeft(s);
+    if (s.expecting) bits.push(`expecting ${s.expecting}`);
     if (b && b.days <= 3) bits.push(b.days ? `grows up in ${b.days} day${b.days === 1 ? "" : "s"}` : "grows up once awake");
     if (e != null && e <= 3) bits.push(e ? `about ${daysTxt(e)} left as an elder` : "no Sim days left as an elder");
     const n = nextReq(s);
@@ -517,6 +518,7 @@ function simRelsHtml(s) {
   return (html || `<div class="empty"><h2>No close relationships yet</h2>Friendships, crushes and rivalries show up here as they happen in your game.</div>`)
     + `<p class="hint">Bars show how ${esc(s.first || "this Sim")} feels about each Sim: <b>Daily</b> (short-term) and <b>Lifetime</b> (long-term), as in the game's Relationships panel, from −100 to 100. From your latest save${liveFor(s.guid) ? ", and live from the game for the Sims on the lot with them now" : ""}.</p>`;
 }
+const REL_TABS = [["rels", "Who knows whom"], ["match", "Find a partner"]];   // (E34)
 function renderRelsPanel() {
   const sims = simsByGuid();
   const alive = g => { const x = sims.get(g); return x && !x.dead && !x.gone; };
@@ -563,8 +565,8 @@ function renderRelsPanel() {
   const none = !fam && !rels.some(r => inHH(r[0]) || inHH(r[1]));
   const homes = data.families.filter(f => f.household && f.lot && f.members.length).sort((a, b) => a.name.localeCompare(b.name));
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("people")}</span><div class="d-title"><h2 id="dName">Relationships</h2><p>Who loves, likes and can't stand whom in ${esc(data.name)}</p></div>` + closeBtn;
-  setTabs([]);
-  $("#dActions").innerHTML = `<button class="btn small" data-match-pick>Find a partner</button>`;
+  panel.tab = "rels"; setTabs(REL_TABS);
+  $("#dActions").innerHTML = "";
   $("#dBody").innerHTML = `<div class="feed-bar"><nav class="chips" aria-label="Jump to">`
       + sections.filter(([, , , l]) => l.length && !none).map(([id, t, , l]) => `<button type="button" class="chip-btn" data-jump="rel-${id}">${esc(t.replace(/^\P{L}+/u, ""))} <b>${l.length}</b></button>`).join("") + `</nav>`
       + `<label class="feed-fam">Household <select id="relFam"><option value="">Everyone</option>${homes.map(f => opt(f.id, famLabel(f), String(f.id) === String(fid))).join("")}</select></label></div>`

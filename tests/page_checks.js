@@ -142,8 +142,8 @@
     const tools = ["liveBtn", "chalBtn", "rotBtn", "recentBtn", "bdayBtn", "treeBtn", "relBtn", "facesBtn", "babyBtn", "partnerBtn", "picsBtn", "statsBtn", "gravesBtn",
                    "guidesBtn", "lotsBtn", "mapBtn", "famousBtn", "ccBtn", "healthBtn", "verBtn", "settingsBtn", "helpBtn"];
     for (const id of tools) {
-      await check(`${(q("#" + id).getAttribute("aria-label") || (q("#" + id).querySelector(".lbl") || q("#" + id).childNodes[0]).textContent).replace(/[^ -~]/g, "").trim()} opens, shows every tab and closes`, async () => {
-        q("#" + id).click();
+      await check(`${(toolName(id) || q("#" + id).getAttribute("aria-label") || q("#" + id).childNodes[0].textContent).replace(/[^ -~]/g, "").trim()} opens, shows every tab and closes`, async () => {
+        openTool(id);
         await until(overlayOpen, "it to open");
         await settle();
         if (document.body.classList.contains("panel-open")) {
@@ -801,7 +801,11 @@
       closeTree();
       openPanel({kind: "rels"});
       await until(() => q("#dBody .feed-bar"), "Relationships");
-      eq(qa("#dActions [data-match-pick]").length, 1, "Find a partner is there twice");
+      eq(qa("#dActions [data-match-pick]").length, 0, "Find a partner is a tab, not a button too (E34)");
+      q('#dTabs [data-tab="match"]').click();
+      await until(() => panel?.kind === "match" && /Find a partner/.test(q("#dName").textContent), "its tab");
+      q('#dTabs [data-tab="rels"]').click();
+      await until(() => panel?.kind === "rels", "and back");
       const heads = qa("#dBody h3.sec").map(h => h.id);
       ok(!heads.length || heads[0] === "rel-couples" || !q("#dBody [data-jump='rel-couples']"), "couples aren't first");
       ok(qa("#dBody h3.sec").every(h => +h.querySelector(".count").textContent > 0), "an empty section shows before Show empty");
@@ -2196,7 +2200,7 @@
       openPanel({kind: "settings"});
       await until(() => q('#dBody [data-pref="startToday"]'), "Open on Today in Settings");
       const labels = qa("#rail .rail-item .lbl").map(x => x.textContent);
-      ok(labels.includes("Family tree") && labels.includes("Babies") && labels.includes("Find a partner") && labels.includes("Faces"), "sentence case: " + labels.join(", "));
+      ok(labels.includes("Family tree") && labels.includes("Babies") && !labels.includes("Find a partner") && labels.includes("Faces"), "sentence case: " + labels.join(", "));
       await closeAll();
     });
 
@@ -4362,7 +4366,7 @@
       window.api = async (p, b) => p === "/api/stability" ? (seen.push(b.seen), {ok: true}) : p.startsWith("/api/stability?") ? answer() : real(p, b);
       try {
         Object.keys(stabCache).forEach(k => delete stabCache[k]);
-        ok(q("#stabBtn")?.closest(".rail-group")?.contains(q("#ccBtn")), "Game stability sits under Look after, beside the Downloads check");
+        ok(finderItems("pink soup").some(x => x.label === "Game stability"), "Find anything has Game stability");
         openPanel({kind: "today"});
         await until(() => q("#todayCrash") && !q("#todayCrash").hidden, "the crash card on Today");
         ok(/crashed recently/.test(q("#todayCrash h3").textContent) && /ran out of memory/.test(q("#todayCrash").textContent), "it says what happened");
@@ -4926,7 +4930,7 @@
     await check("8.35 review: Game stability's window says Game stability; Today hears of a backup made at start", async () => {
       const real = window.api;
       try {
-        q("#stabBtn").click();
+        openTool("stabBtn");
         await until(() => /^Game stability: /.test(q("#ccTitle").textContent), "Game stability's title");
         closeCc();
         q("#ccBtn").click();
@@ -4957,7 +4961,7 @@
       ok(box.contains(p) && box.contains(d) && box.contains(i) && box.contains(two) && !box.contains(one), "nodes that could stay didn't");
       eq(i.value, "typed", "a box that didn't change");
       for (const [e, w] of [["The tracker isn't answering. Is it still open?", "Couldn't save: the tracker isn't answering. Is it still open? Try again."], ["it's busy.", "Couldn't save: it's busy. Try again."]]) eq(couldnt("save", new Error(e)), w, "the message");
-      ok(window.s2tBoot && q("#reportBtn").hidden && !q("#helpDetBtn").hidden, "one way to get help while reports can't be sent");
+      ok(window.s2tBoot && q("#reportBtn").hidden && toolThere("helpDetBtn"), "one way to get help while reports can't be sent");
       const main = q("#main"), was = [...main.childNodes], status = q("#status").textContent, dot = q("#dot").className;
       s2tBoot.check();
       ok(!/couldn't start/.test(main.textContent), "said it couldn't start when it had");
@@ -5083,7 +5087,7 @@
         const crash = stabCrashHtml({last: {t, file: "x", code: "c", added: {count: 1200, bytes: 1e9, files: Array.from({length: 500}, (_, i) => `f${i}.package`)}}, crashes: []}, false);
         ok(/Set aside the newest 500 of 1,200 files/.test(crash) && /Find which one covers the rest/.test(crash) && /data-halves="start"/.test(crash), "500 of 1,200 said as all of them");
         closeCc();
-        q("#stabBtn").click();
+        openTool("stabBtn");
         await until(() => q("#ccview").getAttribute("aria-label") === "Game stability", "Game stability's name");
       } finally { window.api = real; closeCc(); }
     });
@@ -6294,20 +6298,45 @@
       }
     });
 
-    await check("audit of 8.47, item 9: Game stability lights its own button, not the Downloads check's", async () => {
+    await check("audit of 8.47, item 9, E37: Game stability is part of the Downloads check, and its button goes on to the full one", async () => {
       await closeAll();
       const lit = () => qa('#rail [aria-current="page"]').map(b => b.id);
       try {
-        q("#stabBtn").click();
+        openTool("stabBtn");
         await until(() => ccOpen() && lit().length, "Game stability");
-        eq(lit(), ["stabBtn"], "the side bar with Game stability open");
+        eq([lit(), ccStabView], [["ccBtn"], true], "the side bar with Game stability open");
         q("#ccBtn").click();
         await until(() => ccOpen() && !ccStabView, "the Downloads check");
-        await until(() => lit()[0] === "ccBtn", "the highlight to move");
         eq(lit(), ["ccBtn"], "the side bar with the Downloads check open");
-        q("#stabBtn").click();
-        await until(() => lit()[0] === "stabBtn", "the highlight to move back");
       } finally { await closeAll(); }
+    });
+
+    await check("E18 to E23: expecting, a goal's tick, Played, move on, every setting, and Live's dot after Not now", async () => {
+      await closeAll();
+      const s = data.sims.find(x => x.playable && x.first && !x.dead && !x.species), had = s.expecting, real = window.api, later = store.get("liveLater", false), fb = fbState[current];
+      try {
+        s.expecting = "twins"; render();
+        ok(/Expecting/.test(q(`#grid .simlink[data-sim="${s.guid}"]`).closest("td").textContent), "no mark in the table");
+        ok(hitsAll(searchTextOf(s), ["pregnant"]) && simFinds(s, ["pregnant"])?.text === "twins", "pregnant finds them: " + JSON.stringify(simFinds(s, ["pregnant"])));
+        ok(planItems(famById(s.family_id)).some(([n, b]) => n === fullName(s) && b[0] === "expecting twins"), "nor in their next turn");
+        for (const [say, want] of [["dark", "Colours"], ["trial", "Try new versions first"], ["which version", "Which version you have"], ["font", "Text size"], ["colour blind", "Colour-blind safe colours"]])
+          ok(finderItems(say).some(x => x.kind === "setting" && x.label === want), `“${say}” doesn't find ${want}: ` + finderItems(say).map(x => x.label));
+        const sent = [];
+        window.api = async (p, b) => p.startsWith("/api/goal/") ? (sent.push(b), {ok: true}) : real(p, b);
+        const goals = data.goals; data.goals = {...goals, [s.guid]: [{item: "g1", title: "Build a boat", rule: {kind: "manual"}, ended: null, achieved_at: null}]};
+        openPanel({kind: "sim", guid: s.guid, tab: "overview"}); await until(() => q('[data-goal-tick="g1"]'), "a tick box on the goal's row");
+        q('[data-goal-tick="g1"]').click(); await until(() => sent.length, "the tick sent"); eq(sent[0].rule, {kind: "manual", done: true}, "what the tick sends");
+        window.api = real; await refresh(true); await closeAll();
+        fbState[current] = {install: "x", bridge: null}; store.set("liveLater", false); liveRail();
+        const dot = () => getComputedStyle(q("#liveBtn .live-state")).display;
+        eq(dot(), "block", "the dot, before"); store.set("liveLater", true); liveRail(); eq(dot(), "none", "and after Not now");
+        const id = rot().up_next;
+        if (id != null) {
+          await rotSkip(id, "played"); ok(rot().round.played.includes(id) && rot().marked.includes(id) && (rot().up_next !== id || rot().round.complete), "counted as played");
+          ok(/data-rot-unskip/.test(rotMenuHtml(famById(id))) && !/data-rot-done/.test(rotMenuHtml(famById(id))), "its menu takes it back");
+          await rotSkip(id, null); ok(!rot().round.played.includes(id) && /data-rot-done/.test(rotMenuHtml(famById(id))), "and undone");
+        }
+      } finally { window.api = real; s.expecting = had; store.set("liveLater", later); fbState[current] = fb; liveRail(); await refresh(true); render(); qa("#toast .toast").forEach(x => x.remove()); await closeAll(); }
     });
 
     // (stage 4) the checks for wrong figures and wrong answers, in a file of their own

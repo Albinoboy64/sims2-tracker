@@ -11,6 +11,9 @@ const FINDER_TABS = [
   ["Iconic Sims", "Careers & Iconic Sims", () => openPanel({kind: "guides", tab: "legends"}), "I"],
   ["Local stars", "Careers & Iconic Sims", () => openPanel({kind: "guides", tab: "legends"})],
   ["Lots", "Map", () => openPanel({kind: "lots"})],
+  ["Find a partner", "Relationships", () => openTool("partnerBtn"), "P", "single date marry match"],
+  ["Game stability", "Downloads check", () => openTool("stabBtn"), "", "crash crashes pink soup unstable graphics memory texture"],
+  ["Copy details for help", "Help", () => openTool("helpDetBtn"), "", "support log details"],
   ["Sims' missing custom content", "Downloads check", () => openCc(undefined, "ccSims")],
   ["Saved mod lists", "Downloads check", () => openCc(undefined, "ccBackups"), "", "copies of your mod list"],
   ["Mod archive", "Downloads check", () => openCc(undefined, "ccArchive")],
@@ -18,10 +21,19 @@ const FINDER_TABS = [
   ["Neighbourhood health", "Today", () => openPanel({kind: "today"})],
   ["Start here", "Today", () => { store.set("startNew", true); store.set("startDone", false); openPanel({kind: "today"}); }],
   ["Arrange Today", "Today", () => { openPanel({kind: "today"}); setTimeout(() => $("#dHead [data-today-arrange]")?.click(), 0); }]];
+const SETTING_WORDS = {density: "row height spacing", toastLen: "message notification time", keysOn: "keyboard shortcut keys hotkeys", readEasy: "dyslexia font spacing", cbSafe: "color blind colour", railAll: "side bar more tools",
+  startToday: "start page opens", gameFocus: "second screen focus"};   // (E21) other words each is looked for by
 /* Ctrl+K's Settings entries: each section of the Settings panel, by its id, plus a few other words people look for. */
-const FINDER_SETTINGS = [...SET_SECTIONS.filter(([id]) => id !== "setLive").map(([id, label]) => [label, id, id === "setCopies" ? "copies of the game" : ""]), ["Colours", "setLook", "look and colours appearance"], ["Text size", "setLook"],
-  ["Desktop and Start menu", "setShortcuts", "shortcuts icon"], ["Daily data copies", "setData", "daily copies of your data"]];
-function finderSettings(id) { openPanel({kind: "settings", section: id}); }
+const FINDER_SETTINGS = [...SET_SECTIONS.filter(([id]) => id !== "setLive").map(([id, label]) => [label, id, id === "setCopies" ? "copies of the game" : ""]), ["Colours", "setLook", "look and colours appearance dark mode light theme high contrast", "theme"], ["Text size", "setLook", "bigger smaller font zoom", "textSize"],
+  ["Desktop and Start menu", "setShortcuts", "shortcuts icon"], ["Daily data copies", "setData", "daily copies of your data"],
+  ["Try new versions first", "setUpd", "trial beta early updates"], ["Which version you have", "setUpd", "version number latest check for updates"],
+  ["Remind me to roll the pacifier", "setRemind", "baby reminder"], ["Add a copy of the game", "setCopies", "install folder"],
+  ...[["setLook", [...LOOK_PREFS.filter(p => !["toastLen", "keysOn"].includes(p[0])), ...LOOK_CHECKS]], ["setComfort", [...LOOK_PREFS.filter(p => ["toastLen", "keysOn"].includes(p[0])), ...COMFORT_CHECKS]]]
+    .flatMap(([at, list]) => list.filter(p => !["theme", "textSize"].includes(p[0])).map(p => [p[1], at, SETTING_WORDS[p[0]] || "", p[0]]))];
+function finderSettings(id, pref) {   // pref: one choice's own box, which gets the keyboard
+  openPanel({kind: "settings", section: id});
+  if (pref) setTimeout(() => $(`#dBody [data-pref="${pref}"]`)?.focus(), 60);
+}
 function finderItems(text) {
   const words = searchWords(text), q = words.length ? foldText(text) : "", out = [];
   const keyOf = id => (Object.entries(KEYS).find(([, v]) => v === id) || [])[0];
@@ -44,7 +56,7 @@ function finderItems(text) {
   if (!q) return out.filter(x => !x.label.startsWith("Export"));
   // (8.35) D is Scene's once Studio is there (shell.js), so Birthdays shows it only while D still opens Birthdays
   for (const [label, where, run, key, also] of FINDER_TABS) add(label, where + " tab", run, key === "D" && KEYS.d !== "bdayBtn" ? "" : key, "tab", also);
-  for (const [label, id, also] of FINDER_SETTINGS) add(label, "Settings", () => finderSettings(id), "", "setting", also);
+  for (const [label, id, also, pref] of FINDER_SETTINGS) add(label, "Settings", () => finderSettings(id, pref), "", "setting", also);
   // (8.37, interface item 3) Help's pages, found by their question or any word on them
   if (typeof helpGroups === "function") for (const g of helpGroups()) for (const p of g.pages) {
     const page = foldText(p.t + " " + String(p.b || "").replace(/<[^>]+>/g, " "));
@@ -263,7 +275,7 @@ const VIEW_KEYS = ["showFlat", "showBin", "showTownies", "showDead", "showGone",
 const ONLY = {
   single: ["Only single townies", s => !s.playable && canDate(s) && !s.partner, "No single townies", "There are no single townies old enough to date."],
   heirs: ["Only heirs", s => isHeir(s), "No heirs yet", "In a legacy family, mark each generation's heir on their page. Choose the family in <b>Legacy &amp; challenges</b>."],
-  dead: ["Only Sims who died", s => !!s.dead, "Nobody has died", "Sims who die in this neighbourhood are listed here."],
+  dead: ["Only Sims who died",   /* (E35: in views saved before 8.89) */ s => !!s.dead, "Nobody has died", "Sims who die in this neighbourhood are listed here."],
   chal: ["Only households in a challenge", s => s.family_id != null && !!challengeFor(s.family_id), "Nobody is in a challenge", "Start one for a household in <b>Legacy &amp; challenges</b>."],
   platinum: ["Only permanent platinum", s => !!s.perm_platinum && !s.dead, "No permanent platinum yet", "Sims get it by fulfilling their Lifetime Want."]};
 /* (215) What an empty table says: a view's own reason, and the way out of it. */
@@ -279,7 +291,6 @@ const VIEW_STARTERS = [
   {id: "s-mine", name: "My households", s: {showBin: true, showTownies: false, showDead: false, showGone: false, only: null, sortBy: null, q: ""}},
   {id: "s-single", name: "Single townies", s: {showBin: false, showTownies: true, showDead: false, showGone: false, hideUgly: false, only: "single", sortBy: {col: "age", dir: "up"}, q: ""}},
   {id: "s-heirs", name: "Heirs", s: {showBin: true, showTownies: false, showDead: true, showGone: false, only: "heirs", sortBy: null, q: ""}},
-  {id: "s-dead", name: "Sims who died", s: {showBin: true, showTownies: true, showDead: true, showGone: false, only: "dead", sortBy: null, q: ""}},
   {id: "s-chal", name: "In a challenge", s: {showBin: true, showTownies: false, showDead: false, showGone: false, only: "chal", sortBy: null, q: ""}},
   {id: "s-plat", name: "Permanent platinum", s: {showBin: true, showTownies: true, showDead: false, showGone: false, only: "platinum", sortBy: null, q: ""}}];
 const viewOnly = () => { const v = store.get("viewOnly", ""); return ONLY[v] ? v : null; };
@@ -376,6 +387,17 @@ setTimeout(() => {
 /* Keyboard shortcuts (not while typing): / search, ? help, and a letter for each tool. */
 $("#main").tabIndex = -1;   // so "Skip to the table" moves the keyboard there
 const KEYS = {y: "todayBtn", d: "bdayBtn", e: "chalBtn", o: "relBtn", v: "verBtn", r: "rotBtn", n: "recentBtn", b: "babyBtn", f: "facesBtn", t: "treeBtn", p: "partnerBtn", s: "statsBtn", h: "healthBtn", a: "picsBtn", g: "guidesBtn", l: "liveBtn", m: "mapBtn", i: "famousBtn", c: "ccBtn", "?": "helpBtn"};
+/* (E34, E37, E38) Tools with no button of their own in the side bar: each is a tab or a view of the one it belongs to. */
+const TOOLS_IN = {
+  bdayBtn: ["Birthdays", () => hasData() && openPanel({kind: "rotation", tab: "bdays"})],
+  partnerBtn: ["Find a partner", () => hasData() && (panel?.kind === "match" ? closePanel() : openPanel({kind: "match", ...lookSingle()}))],
+  lotsBtn: ["Lots", () => hasData() && openPanel({kind: "lots"})],
+  famousBtn: ["Iconic Sims", () => hasData() && openPanel({kind: "guides", tab: "legends"})],
+  stabBtn: ["Game stability", () => openCc(undefined, "ccStab")],
+  helpDetBtn: ["Copy details for help", () => helpDetails()]};
+const toolThere = id => !!TOOLS_IN[id] || !!document.getElementById(id);
+const toolName = id => TOOLS_IN[id]?.[0] || document.querySelector(`#${id} .lbl`)?.textContent || "";
+const openTool = id => TOOLS_IN[id] ? TOOLS_IN[id][1]() : document.getElementById(id)?.click();
 for (const [k, id] of Object.entries(KEYS)) document.getElementById(id)?.setAttribute("aria-keyshortcuts", k.toUpperCase());
 railTips();
 /* Settings → Look and comfort can turn them off, or make them need Alt (WCAG 2.1.4: single-key shortcuts). */
@@ -407,7 +429,7 @@ document.addEventListener("keydown", e => {
   const key = mode === "alt" && /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key;
   if (key === "/" || (mode === "alt" && e.code === "Slash")) { e.preventDefault(); $("#q")?.focus(); return; }
   const id = KEYS[key.length === 1 ? key.toLowerCase() : ""] || (key === "?" ? "helpBtn" : null);
-  if (id && document.getElementById(id) && !$("#ask")?.open) { e.preventDefault(); document.getElementById(id).click(); }
+  if (id && toolThere(id) && !$("#ask")?.open) { e.preventDefault(); openTool(id); }
 });
 (function loadOptions(wait) {
   api("/api/options").then(o => { OPTS = o; optsErr = null; if ((panel?.kind === "sim" && (panel.goalForm || panel.goalItem)) || panel?.kind === "guides") renderPanel(); })
@@ -456,7 +478,7 @@ function preplayShow(list) {
     const g = p.gate || {}, n = p.count;
     const why = g.problems?.[0] ? `${String(g.problems[0]).replace(/[.\s]*$/, "")}.${p.advice ? " " + p.advice : ""}` : g.gauge?.near ? g.gauge.line : "";
     toast(`The game is starting with ${n} new file${n === 1 ? "" : "s"} in Downloads since the last time it closed without crashing. ${why} If it crashes, Game stability can find which file.`,
-      true, 0, {noDetails: true, action: {label: "Game stability", run: () => $("#stabBtn")?.click()}});
+      true, 0, {noDetails: true, action: {label: "Game stability", run: () => openTool("stabBtn")}});
   }
 }
 let hoodsAsked = 0;

@@ -106,7 +106,7 @@ function rotRow(f, r, i, n = 0, away = false) {   // n: how many rows, so ▲ an
   const skipped = r.skipped?.includes(f.id), passed = r.passed?.includes(f.id);
   const short = played && info.target && !info.turn_done;
   const status = r.joining?.includes(f.id) ? `<span class="tag grey">Joins next round</span>` : skipped ? `<span class="tag grey">Sitting out this round</span>` : (passed ? `<span class="tag warn" title="You played another household while this one was up next">Passed over</span> ` : "") + (short ? `<span class="tag">${next ? "Up next · " : ""}Turn not finished</span>` : played ? `<span class="tag">✓ Played</span>` : next ? `<span class="tag">Up next</span>` : `<span class="tag grey">Waiting</span>`);
-  const line = skipped ? `<span class="rot-note">Back in the rotation when the next round starts.</span>` : played
+  const line = r.marked?.includes(f.id) ? `<span class="rot-note">You marked them as played this round.</span>` : skipped ? `<span class="rot-note">Back in the rotation when the next round starts.</span>` : played
     ? "This round: " + ([info.round_days != null ? daysTxt(info.round_days) : "", info.round_secs ? shortDur(info.round_secs) : ""].filter(Boolean).join(" · ") || "played")
     : lastPlayedText(f);
   const behind = driftTxt(info.drift);
@@ -130,7 +130,8 @@ function rotMenuHtml(f, label) {
   const item = (attr, t, sub) => `<button type="button" class="menu-item" ${attr}="${f.id}">${t}<small>${sub}</small></button>`;
   const items = out ? item("data-rot-in", "Add back to the rotation", "They count towards rounds again")
     : (skipped ? item("data-rot-unskip", "Undo skip", "Put them back into this round")
-      : played ? "" : item("data-rot-skip", "Skip this round", "They come back by themselves next round"))
+      : r.marked?.includes(f.id) ? item("data-rot-unskip", "Not played after all", "Back to waiting for their turn")
+      : (played && !(info.target && !info.turn_done) ? "" : item("data-rot-done", "Played, move on", "Counts as their turn this round")) + (played ? "" : item("data-rot-skip", "Skip this round", "They come back by themselves next round")))
       + (away ? "" : item("data-rot-later", "Move to the end", "Played last this round"))
       + item("data-rot-out", "Leave out", "Out of the rotation until you add them back")
       + `<div class="menu-turn"><label>Turn length <select data-turn-fam="${f.id}" aria-label="Turn length for ${esc(f.name)}">`
@@ -168,6 +169,7 @@ async function rotSkip(id, kind) {
   if (!was) return;
   const put = async () => { await setPref("round_skips", was.length ? was : null); await rotRedo(); };
   if (kind === "skip") undoToast(`${famNameOf(id)} will sit this round out`, put);
+  else if (kind === "played") undoToast(`${famNameOf(id)} counted as played this round${rot().up_next ? `. Up next: ${famNameOf(rot().up_next)}` : ""}`, put);
   else if (kind === "keep") undoToast(`${famNameOf(id)} stays up next`, put);
   else toast(`${famNameOf(id)} is back in this round`);
 }
@@ -184,7 +186,7 @@ async function rotTurnLen(id, v) {
   catch (e) { toast(couldnt("save the turn length", e), true); }
 }
 document.addEventListener("click", e => {
-  const b = e.target.closest("[data-rot-skip], [data-rot-unskip], [data-rot-later], [data-rot-out], [data-rot-in], [data-skip-do], [data-plan-save], [data-turn-save]");
+  const b = e.target.closest("[data-rot-skip], [data-rot-done], [data-rot-unskip], [data-rot-later], [data-rot-out], [data-rot-in], [data-skip-do], [data-plan-save], [data-turn-save]");
   if (!b) return;
   const menu = b.closest("details.menu");
   menu?.removeAttribute("open");
@@ -193,6 +195,7 @@ document.addEventListener("click", e => {
   if (d.turnSave) return rotTurnLen(+d.turnSave, b.parentElement.querySelector("[data-turn-fam]").value);
   if (d.planSave) return planSave(famById(+d.planSave));
   if (d.rotSkip) return rotSkip(+d.rotSkip, "skip");
+  if (d.rotDone) return rotSkip(+d.rotDone, "played");
   if (d.rotUnskip) return rotSkip(+d.rotUnskip, null);
   if (d.rotLater) return rotToEnd(+d.rotLater);
   if (d.rotOut) return rotLeaveOut(+d.rotOut);
@@ -916,14 +919,11 @@ function renderLegacy() {
     }).join("");
     return `<div class="gen"><p class="gen-label">${genName(i)}</p><div class="gen-row">${inner}</div></div>`;
   }).join("");
-  html += `<p class="legacy-sum" style="margin-top:22px"><button class="btn link" id="clearFounder">Change founder</button><br>`
+  html += `<p class="legacy-sum" style="margin-top:22px"><button class="btn link" id="clearFounder" data-legacy-choose>Change founder</button><br>`
     + `<small>Select 👑 on a card to make that Sim their generation's heir. Spouses who married in are shown next to their partner.<br>`
     + `Generation and Role are filled in for everyone in this family automatically.</small></p>`;
   $("#tree").innerHTML = chalBar + html;
   bindChalFounders();
-  // Choosing again doesn't clear the founder first: the list above picks the new one (asked, with Undo), and
-  // until then the old founder stays (review of b446a54, #63).
-  $("#clearFounder").onclick = () => { const p = $("#treePick"); p.focus(); try { p.showPicker?.(); } catch {} };
 }
 /* (8.37, item 17) "Choose the founder" anywhere opens the one place it's chosen: Legacy & challenges → Legacy family */
 document.addEventListener("click", e => {

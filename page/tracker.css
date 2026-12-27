@@ -1443,7 +1443,7 @@ details.fold[open] > summary { margin-bottom: 8px; }
 .live-state { width: 8px; height: 8px; border-radius: 50%; flex: none; display: none; }
 #liveBtn[data-live="on"] .live-state { display: block; background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
 #liveBtn[data-live="wait"] .live-state { display: block; background: var(--muted); }
-#liveBtn[data-live="setup"] .live-state { display: block; background: var(--warn); }
+#liveBtn[data-live="setup"]:not([data-later]) .live-state { display: block; background: var(--warn); }
 :root[data-rail-mini] #liveBtn .live-state { position: absolute; top: 4px; right: 6px; }
 @media (max-width: 1023px) { #liveBtn .live-state { position: absolute; top: 4px; right: 6px; } }
 .live-sim { padding: 10px 12px; margin-bottom: 10px; border: 1px solid var(--line); }

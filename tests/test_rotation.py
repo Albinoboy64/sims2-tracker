@@ -90,6 +90,19 @@ class RotationTests(TempCase):
         self.assertEqual(r["order"][:2], [2, 1])
         self.assertEqual(r["up_next"], 1)
 
+    def test_played_by_hand(self):
+        """(E20) "Played, move on": counts as their turn this round, and the round can finish on it."""
+        self.play(1, 2)
+        self.choose(3, "played")
+        r = self.rot()
+        self.assertEqual((r["up_next"], r["marked"], r["skipped"], r["passed"]), (4, [3], [], []))
+        self.assertIn(3, r["round"]["played"])
+        self.play(4)
+        self.assertTrue(self.rot()["round"]["complete"])
+        self.play(1)                # round 2: the mark was for round 1
+        r = self.rot()
+        self.assertEqual((r["round"]["n"], r["marked"], r["round"]["played"]), (2, [], [1]))
+
     def test_undo_a_skip(self):
         self.play(1, 2, 3, 4, 2)
         self.choose(1, "skip")
