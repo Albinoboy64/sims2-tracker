@@ -2597,6 +2597,12 @@ class SceneFiles(TempCase):
         self.assertEqual(studio.lot_stage(Planner(), hood, 7, "inside", level=3)["lot"]["level"], 2)   # (no tile there: the house's own floor)
         near = studio.lot_stage(Planner(), hood, 7, "inside", level=3, near=True)["lot"]
         self.assertEqual((near["level"], near["spot"]), (3, [10.5, 5.5]))   # (the nearest tile's middle)
+        self.assertNotIn("bare", near)
+        # (1179: 13 Dead End Lane: walls up past the last floor laid, so that floor has no nearest tile. It said the lot has no model)
+        lid = studio.lot_tiles(p7)
+        with mock.patch.object(studio, "lot_tiles", lambda _p: (*lid[:3], bytes(3 * 20 * 20 * 4) + bytes(2 * 20 * 20 * 4))):
+            none = studio.lot_stage(Planner(), hood, 7, "inside", level=3, near=True)["lot"]
+        self.assertEqual((none["level"], none["bare"]), (2, [2, 3]))
         # laid with the game's materials: a GUID through the catalogue, a name as it is; one with no picture left out
         with mock.patch.object(studio, "floor_materials", return_value={"8cc25f32": "floor_slate01"}),                 mock.patch.object(studio, "_material_tex", side_effect=lambda pl, n: {"floor_slate01": "t-slate", "floor_wood1": "t-wood"}.get(n)):
             parts = studio.lot_floor_parts(Planner(), p7, studio.lot_levels(p7), (0, 20, 0, 20), lambda X, Y, Z: (X, Y, Z))

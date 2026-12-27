@@ -124,8 +124,9 @@ def handle_get(h, path, qs):
             try:
                 got = lot_stage(planner, hood_dir, lid, where, objects=qs.get("things", [""])[0] == "1", at=at, level=level, gone=gone,
                                 near=qs.get("near", [""])[0] == "1", lit=(qs.get("lit", [""])[0] == "1") + 2 * (qs.get("on", [""])[0] == "1"), downloads=downloads)
-            except Exception:  # noqa: BLE001 - one odd lot file shouldn't break the Studio
-                got = None
+            except Exception as e:  # noqa: BLE001 - one odd lot file shouldn't break the Studio
+                log.info("Studio: lot %s couldn't be drawn: %s", lid, e, exc_info=True)
+                return h._send(200, {"error": "Part of that lot's file couldn't be read."})   # (1179: not that it has no model)
             return h._send(200, got or {"error": "That lot's file has no model Studio can draw yet (the game makes one when the lot is saved)."})
         if path == "/api/studio/convert":   # (8.47)
             return h._send(200, video_convert_state(qs))
@@ -172,7 +173,7 @@ def handle_get(h, path, qs):
             with planner.__dict__.setdefault("_work", threading.Lock()):   # (that game folder's custom content, as sim_face reads it)
                 planner.install.ready(downloads)
                 items = wardrobe(planner, age, sex, kind, downloads)
-            return h._send(200, {"items": items})
+            return h._send(200, {"items": items, "labels": wear_labels(x[1] for x in items)})
         if path == "/api/studio/wardrobe/pic.json":   # (819: a picture of a top, bottom or outfit in that list)
             return h._send(200, clothes_pic(h, _scenes(h), qs))
         if path == "/api/studio/photo/sliders.json":   # (Create-a-Sim's sliders the fit uses, by name)
@@ -238,7 +239,8 @@ def handle_get(h, path, qs):
             planner = h._get_planner()
             if PHOTO_GAME_MODEL and planner.status() == "ready":   # (0.64: older photo Sims moved to the game's face model, once)
                 _scenes(h).migrate_photo_sims(planner)
-            return h._send(200, _scenes(h).photo_sims())
+            got = _scenes(h).photo_sims()
+            return h._send(200, {**got, "labels": wear_labels(s.get(k) for s in got.get("sims") or () for k in ("oname", "bname", "sname") if isinstance(s.get(k), str))})
         if path == "/api/studio/photo/face.json":   # (a saved photo Sim by id, or one being made, by its spec)
             import face3d
             planner = h._get_planner()

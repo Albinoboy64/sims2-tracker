@@ -1621,7 +1621,7 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, 
         i, j = int(sx), int(sy)
         on = lambda a, b: level < tdep and 0 <= a < tw and 0 <= b < th and any(tv[((level * tw + a) * th + b) * 4:((level * tw + a) * th + b) * 4 + 4])
         if not on(i, j):
-            best = min(((a - i) ** 2 + (b - j) ** 2, a, b) for a in range(tw) for b in range(th) if on(a, b)) if near and level < tdep else None
+            best = min((((a - i) ** 2 + (b - j) ** 2, a, b) for a in range(tw) for b in range(th) if on(a, b)), default=None) if near and level < tdep else None
             if best and min(xs) <= best[1] + 0.5 <= max(xs) and min(ys) <= best[2] + 0.5 <= max(ys):
                 sx, sy = best[1] + 0.5, best[2] + 0.5
                 sz = _height_at(terrain, sx, sy)
@@ -1822,6 +1822,11 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, 
         W, H, _, hv = lv
         if any(0 < hv[2 * W * H + k] - hv[W * H + k] < LOT_FOUNDATION for k in range(W * H)):
             info["found"] = 1
+    if tiles:   # (1179: walls can go up past the last floor laid: nowhere to stand on those, so Scene doesn't offer them)
+        tw, th, tdep, tv = tiles
+        bare = [L for L, _ in floors if L > 1 and not (L < tdep and any(tv[L * tw * th * 4:(L + 1) * tw * th * 4]))]
+        if bare:
+            info["bare"] = bare
     if things:
         info["things"] = things
     if gone:

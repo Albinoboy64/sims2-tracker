@@ -313,6 +313,19 @@ class Studio(TempCase):
         self.assertEqual(split("panda", "momtailored", "tuxedo", "bandana", "handkerchief", "pantsuit"), ["panda", "mom tailored", "tuxedo", "bandana", "handkerchief", "pantsuit"], "1146")
         self.assertEqual(split("shirtqzisvk", "qzisvk"), ["shirt qzisvk", "qzisvk"], "a word that isn't known stays whole, whatever short words are in it")
 
+    def test_hair_and_things_are_split_as_clothes_are(self):
+        """(1171, 1176, 1180) Hair, hats and the things on a lot went by the longest word at each point ("Rose ttes", "bear d", "Arm oire moroccan"),
+        and Scene's lists of clothes split nothing."""
+        self.assertEqual([studio_server._hair_words(x) for x in ("rosettes", "beard", "artsy", "dreadsbandmaroon", "messysideknot", "ponypuff__black", "ballcapup")],
+                         ["Rosettes", "Beard", "Artsy", "Dreads band maroon", "Messy side knot", "Pony puff black", "Ball cap up"])
+        self.assertEqual([studio_server._words(x) for x in ("armoiremoroccan", "tableendoctagonal", "sculpturecanister", "cardboardbox", "tiled2wide", "zqxvpottery", "deco70s")],
+                         ["Armoire moroccan", "Table end octagonal", "Sculpture canister", "Cardboard box", "Tiled 2 wide", "Zqxvpottery", "Deco 70s"])
+        self.assertEqual(studio_server.wear_labels(["afbodyblousedwaist_blackunderthings", "CASIE_aftopgranitelady_teal", "amhairhatbeardgenie_beard_black", "efhairpagepunk_pink_clone",
+                                                    "afhairhat_ep6_pirate_black", "amber dress", "My new skirt", None]),
+                         {"afbodyblousedwaist_blackunderthings": "Bloused waist, black underthings", "CASIE_aftopgranitelady_teal": "Granite lady, teal",
+                          "amhairhatbeardgenie_beard_black": "Beard genie hat, beard, black", "efhairpagepunk_pink_clone": "Page punk, pink", "afhairhat_ep6_pirate_black": "Pirate hat, black"},
+                         "a creator's own name is left as it is")
+
     def test_a_word_that_isnt_listed_keeps_its_end(self):
         """(1157) 8.83's longer list broke names that were whole: "gra night", "lad y", "zip per", "sun glass es"."""
         split = lambda words, *names: [studio_server._split_words(n, words, True) for n in names]   # noqa: E731

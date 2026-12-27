@@ -147,6 +147,10 @@ class Colours(unittest.TestCase):
     def test_hair_colours(self):
         self.assertEqual(rc.nearest_hair(rc.lab((20, 15, 12))), "black")
         self.assertEqual([rc.nearest_hair(rc.lab(c)) for c in ((0x2f, 0x2e, 0x2f), (60, 40, 25))], ["black", "brown"], "1149: the game's own lighter blacks")
+        self.assertEqual({h: rc.nearest_hair(rc.lab(bytes.fromhex(h))) for h in ("5a3a1a", "603000", "8b5a2b", "6f4e37", "3b2414", "b98a50", "e0c080", "8a2f10", "b5522a")},
+                         {"5a3a1a": "brown", "603000": "brown", "8b5a2b": "brown", "6f4e37": "brown", "3b2414": "brown", "b98a50": "blond", "e0c080": "blond",
+                          "8a2f10": "red", "b5522a": "red"}, "1181: mid browns were called blond, or red")
+        self.assertEqual([rc.nearest_hair(v) for k, v in rc.HAIR_LAB.items() if k != "grey"], [k for k in rc.HAIR_LAB if k != "grey"])   # (the game's own)
         self.assertEqual(rc.nearest_hair(rc.lab((200, 200, 200))), "blond")     # (never grey below elder)
         self.assertEqual(rc.nearest_hair(rc.lab((200, 200, 200)), elder=True), "grey")
 

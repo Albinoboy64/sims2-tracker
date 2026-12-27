@@ -13,6 +13,18 @@ Create parts) fill the window.
 
 ## What's new
 
+- **Seven small faults from the seventeenth check** (27 Dec 2026, for the release after 8.84; 1171, 1174 to 1176, 1179 to 1181).
+  - **Names** (1171, 1176, 1180): hair, hats and the things on a lot are split into words the way clothes are (`_split_words`), with lists of their own (`HAIR_WORDS`, and more in
+    `WORDS`). `things=True` is for the 7,340 names of objects, most of whose words no list has: letters left over cost less there, and one to three letter words more. Scene's lists of
+    clothes and hair get the server's words with them (`wear_labels`, sent as `labels`; the page's `wearName` looks there first). A creator's own name is left as it is.
+  - **Views on a lot** (`clearWay`, 1174, 1180): shut doors count as in the way (the camera could end up inside one), Top checks too (a ceiling or roof was all it showed) and offers to
+    cut the walls away, and each Sim is judged alone, so one hidden beside one in plain view is noticed. Front and Side look at whoever stands within 2 m of the Sim chosen as well.
+  - **A floor with nothing laid on it** (1179): walls can go up past the last floor, as at 13 Dead End Lane. `lot_stage` lists those floors as `bare`, and Stand on leaves them out. A lot
+    that can't be drawn after a move goes back to how it was. A file that can't be read says so, and the log says why.
+  - **Messages that stayed** (1181): "Couldn't put ... back" goes once it is back; "Saved. Next, start the game" goes once the photo Sim is changed.
+  - **Mid brown hair** (1181): `nearest_hair` goes by the colour's hue and lightness, as the mean of the game's brown is so dark that a mid brown was nearer its blond or its red. The game's
+    own five come out as before, and a colour made before 8.85 and made again keeps the one it was under.
+  - **Set start here near the video's end** (1175): the part starts where it was put, as the button says, and a message says it's shorter for it.
 - **Three small faults** (27 Dec 2026, for the release after 8.84; 1158).
   - **Set start here at the video's very end** (and Set end here at its start) puts the part against that end, its length kept, where under a second would have been left. Tried in the browser.
   - **A recolour made again after Undo** goes under the hair colour it had (`_tone_before` reads the copy Undo kept), since the rule for the nearest colour can change: 8.83 files a dark

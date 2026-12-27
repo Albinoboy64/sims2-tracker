@@ -473,7 +473,7 @@ def hair_outlines(planner, age, sex, box, start=0, count=40, downloads=None, hea
                     cache.clear(); cache["idx"] = planner.install.idx
                 cache[(key, box, bool(head), age, sex, turn, mid)] = got
             out.append([key, name, file, got, (photo_hair_db(planner)["by_key"].get(key) or {}).get("colour", "")])   # (Phase 2: its colour by hairtone)
-    return {"total": len(items), "items": out}
+    return {"total": len(items), "items": out, "labels": wear_labels(x[1] for x in out)}
 
 
 # (0.67, D3) A photo Sim's hairstyle made to their photo: the hair outside the head's own outline (seen front on)
@@ -792,7 +792,7 @@ def outfit_looks(planner, age, sex, start=0, count=25, downloads=None, only=None
                     look = None
             cache[(key, age, sex)] = look
         out.append([key, name, file, cache[(key, age, sex)], part])
-    return {"total": len(items), "items": out}
+    return {"total": len(items), "items": out, "labels": wear_labels(x[1] for x in out)}
 
 
 def hat_hair(planner, key):

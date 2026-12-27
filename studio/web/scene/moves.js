@@ -1027,8 +1027,11 @@
   // (1150) back in this window, perhaps after copying files into Downloads: the lists are asked for again, and one that's open drawn again if it's different
   addEventListener("focus", () => { const was = new Map(WARD.lists); WARD.lists.clear(); if (was.size) WARD.again?.(was); });
   const wearQuery = r => r.wear ? `${r.wear.outfit ? "&wear=" + r.wear.outfit + (r.wear.bottom ? "&wbottom=" + r.wear.bottom : "") : ""}${r.wear.hair ? "&whair=" + r.wear.hair : ""}` : "";
-  // the game's part names a little plainer: "afbodydressformallong_whitewedding" -> "Dressformallong, whitewedding"
+  // the game's part names in plain words: as the server sent them with the list they're in (1176), else a little plainer:
+  // "afbodydressformallong_whitewedding" -> "Dressformallong, whitewedding"
+  const WEAR_LABELS = new Map(), wearLabels = got => { for (const [n, said] of Object.entries(got?.labels || {})) WEAR_LABELS.set(n, said); return got; };
   const wearName = n => {
+    if (WEAR_LABELS.has(n)) return WEAR_LABELS.get(n);
     const m = String(n).replace(/^casie_/, "").replace(/_clone$/, "").match(/^[a-z][mfu](?:body|top|bottom|hair)?(.*?)(?:_([a-z0-9]+))?$/);
     const stem = (m?.[1] || n).replace(/_/g, " ").trim() || n, col = m?.[2];
     return stem.charAt(0).toUpperCase() + stem.slice(1) + (col ? ", " + col : "");
@@ -1050,7 +1053,7 @@
     const ask = kind === "hair" || kind === "bottom" ? kind : "outfit", lk = `${hood}|${age}|${sex}|${ask}`;
     let items = WARD.lists.get(lk);
     if (!items) {
-      const got = await api(`/api/studio/wardrobe.json?hood=${encodeURIComponent(hood)}&age=${encodeURIComponent(age)}&sex=${sex}&kind=${ask}`);
+      const got = wearLabels(await api(`/api/studio/wardrobe.json?hood=${encodeURIComponent(hood)}&age=${encodeURIComponent(age)}&sex=${sex}&kind=${ask}`));
       if (got.error) throw new Error(got.error);
       items = got.items || []; WARD.lists.set(lk, items);
     }

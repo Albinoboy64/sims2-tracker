@@ -156,13 +156,21 @@ def rgb(lab_):
 
 
 def nearest_hair(lab_, elder=False):
-    """The game's hair colour nearest a colour: black, brown, blond or red (Create-a-Sim's colours below elder,
+    """The game's hair colour a colour is called by: black, brown, blond or red (Create-a-Sim's colours below elder,
     which has grey alone)."""
     if elder:
         return "grey"
     if lab_[0] < 30 and math.hypot(*lab_[1:]) < 4:   # (1149: with no colour to it, and dark: brown was said for the game's own lighter blacks)
         return "black"
-    return min((k for k in HAIR_LAB if k != "grey"), key=lambda k: sum((p - q) ** 2 for p, q in zip(HAIR_LAB[k], lab_)))
+    near = min((k for k in HAIR_LAB if k != "grey"), key=lambda k: sum((p - q) ** 2 for p, q in zip(HAIR_LAB[k], lab_)))
+    strong, hue = math.hypot(*lab_[1:]), math.degrees(math.atan2(lab_[2], lab_[1]))
+    if near == "black" or strong < 8 or not 0 < hue < 100:   # (greys, and colours no hair grows in: the nearest)
+        return near
+    # (1181: the game's brown is so dark that a mid brown was nearer its blond, and a strong one nearer its red. So by the colour itself: red
+    # leans to red, or is a strong orange; blond is light, or yellower and not dark; the rest is brown. The game's own five come out as they are)
+    if hue <= 52 and strong >= 18 or hue <= 62 and strong >= 50:
+        return "red"
+    return "blond" if lab_[0] >= (36 if hue >= 76 else 55) else "brown"
 
 
 def mean_lab(width, height, rgba):

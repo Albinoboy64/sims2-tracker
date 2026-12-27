@@ -223,12 +223,13 @@ sunset surf surfer sweetheart swirl taffeta tangled tartan tarten tassel tassell
 tiered tiles timeless tina toddler tomboy topaz triangles tribal trinket tropical trumpet tulle turban turq twilight twill ufo ultramarine
 umbrella unite up urban urbpri valentine vampire vanilla velour victorian viking vintage vinyl vivid vmaloon voyage walnut wand warrior
 waterfall wavy western whimsy whisper wildcat willow windbreaker winter witchy wolei wood wooden woodland worldcup woven wright yukata zigzag
-zipped zipper zodiac""".split()), key=len, reverse=True)  # (1146: a word missing here can come out in pieces, "P and a"; from "adam" on, 1157: words creators use)
+zipped zipper zodiac
+alternate ambulance commercial double breasted driver end high mascot nanny waitress""".split()), key=len, reverse=True)  # (1146: a word missing here can come out in pieces, "P and a"; from "adam" on, 1157: words creators use)
 CLOTHES_START = re.compile(r"^([pctyae])([mfu])(body|top|bottom)?")
 PACK_TAG = re.compile(r"_?ep\d+(?=_|$)")   # (the expansion pack a part came with, on the end of a word: 'sportyep8_navy')
 UK_WORDS = {"gray": "grey", "pajama": "pyjama", "pajamas": "pyjamas",   # (the game's file names spell them the US way)
             "blck": "black", "dk": "dark", "lt": "light", "bnw": "black and white", "bandw": "black and white",
-            "tshirt": "t shirt", "twotone": "two tone", "colored": "coloured", "burgandy": "burgundy", "jkt": "jacket", "drs": "dress", "trs": "trousers", "nite": "night"}   # (1089: and shorten some colours)
+            "tshirt": "t shirt", "twotone": "two tone", "colored": "coloured", "color": "colour", "center": "centre", "burgandy": "burgundy", "jkt": "jacket", "drs": "dress", "trs": "trousers", "nite": "night"}   # (1089: and shorten some colours)
 HAIR_COLOURS = ("black", "brown", "blond", "red", "grey")
 AGE_WORD = {"p": "toddler ", "c": "child ", "t": "teen ", "e": "elder "}   # (the first letter of a part's name; adults say nothing)
 # (8.35) who a part is for, as a player says it: "toddlers", "teen girls", "elder men"; was "toddler everyone"
@@ -292,6 +293,19 @@ cherry rust peach dk lt vandyke twotone wispy""".split()), key=len, reverse=True
 HAT_WORDS = sorted("""animal cap brown green grey ball up baker boy beard genie big foot witch crown princess classic straw cowboy dome flat
 fedora casual band fire fighter flamenco hat grad hard hot dog human statue night paper plantsim snow ear muffs sea captain sleeping mask
 tour guide npc""".split(), key=len, reverse=True)
+# (1171) and in the names of its hairstyles, and of its hats' own colours
+HAIR_WORDS = sorted(set(HAT_WORDS) | set("""acorn tuck line bad bald ancient bangs banks barrette bean blonde bowl bow braid braids bun caesar camo center checker choppy close clown combed comb over corn rows crew crop curls cut foot vest
+cute dark david deco delivery person dots dread dreads lock exterminator fabulous far east fast food faux hawk feather flip flower flowers fly french frontal fuzzy gardner gel get gibs good grass gwen gypsy hair halo
+head heltmet helmet high hula kilt kimono knot leather light twist llama long low cp lunch server mail maroon mature medium meg mess messed messy mesh mid mob mod mohawk mop mullet myrtle navy neutral no orange page pageboy part pattern paws
+peak perm pg pig pigtails pink pixie plaid plain pompadour pompodore pony ponytail poofs puff punk purple rave red ribbon rice rockabilly rocker rod rosettes round scott semi short side silver simple sixty skater slick spike spikey
+stripes stubble surfer sweep swirl swoop tails tan taupe teen thin tiara tropical tuckin ultramarine up updo updoo vampire veil wave wedding white will wilt wreath yellow aqua artsy bananas black blue fargo fronds
+crumplebottom propeller safari tricorn trucker villain visor magician maid panama bellhop beret bonnet bucket elf aviator hip""".split()), key=len, reverse=True)
+
+
+def _hair_words(stem):
+    """A hairstyle's name in the game's files, in words: 'dreadsbandmaroon' -> 'Dreads band maroon'."""
+    text = _split_words(stem, HAIR_WORDS, True)
+    return text[:1].upper() + text[1:]
 
 
 # (1157) words that nearly always stand by themselves in these names: only a letter or two goes back on one ("dress es")
@@ -350,33 +364,39 @@ def _rejoined(parts, known):
     return [x[0] for x in out]
 
 
-def _split_words(text, words=None, rejoin=None):
+SHORT_COST = {1: 1, 2: 1}
+THING_COST = {1: 2, 2: 1.5, 3: 1, 4: 0.75}
+
+
+def _split_words(text, words=None, rejoin=None, things=False):
     """'vnecklongsleeve' -> 'vneck long sleeve': split into known words (CLOTHES_WORDS unless given), letters between them
     kept together. (1133) The way that leaves fewest letters over, then has fewest words, then the longest first: taking the
     longest at each point made 'shortsleeve' "shorts leeve" and 'mandarin' "m and arin". (1146) Each scrap between words counts
     as three letters more, so a word that isn't known stays whole: 'journalist' isn't "journal is t". (1157) And what's left over goes back
     on the short word it was cut from (_rejoined): 'granite' isn't "gra night". Clothes only, unless rejoin says: in the make-up and accessory
-    names a short piece means something ("eyeshadow n green", "pale s")."""
+    names a short piece means something ("eyeshadow n green", "pale s"). things (1180): the game's 7,000 names of objects are mostly words no list
+    has, so there letters left over cost less than the short words that turn up inside them: 'canister' isn't "can ister"."""
+    each, short = (0.25, THING_COST) if things else (1, SHORT_COST)
     known, by = _word_index(CLOTHES_WORDS if words is None else words)
     best = [((0, 0), [])] * (len(text) + 1)   # (from each letter on: (letters left over, words), the words)
     scrap = [None] * (len(text) + 1)          # (the same, starting with letters that aren't a known word)
     for i in range(len(text) - 1, -1, -1):
         (over, n), rest = best[i + 1]
-        ways = [((over + 4, n + 1), 0, [text[i]] + rest)]
+        ways = [((over + 3 + each, n + 1), 0, [text[i]] + rest)]
         if scrap[i + 1]:
             (over, n), rest = scrap[i + 1]
-            ways.append(((over + 1, n), 0, [text[i] + rest[0]] + rest[1:]))
+            ways.append(((over + each, n), 0, [text[i] + rest[0]] + rest[1:]))
         cost, _, got = min(ways, key=lambda x: x[:2])
         scrap[i] = (cost, got)
         ways = [(cost, 0, got)]
         for w in by.get(text[i], ()):
             if text.startswith(w, i):
                 (over, n), rest = best[i + len(w)]
-                ways.append(((over + (len(w) < 3) + 2 * (w == "tshirt"), n + 1), -len(w), [w] + rest))   # ('smartshirt' isn't "smar t shirt"; two letters are as likely part of a word that isn't known)
+                ways.append(((over + short.get(len(w), 0) + 2 * (w == "tshirt"), n + 1), -len(w), [w] + rest))   # ('smartshirt' isn't "smar t shirt"; two letters are as likely part of a word that isn't known)
         cost, _, got = min(ways, key=lambda x: x[:2])
         best[i] = (cost, got)
     out = [UK_WORDS.get(x, x) for x in (_rejoined(best[0][1], known) if (words is None if rejoin is None else rejoin) else best[0][1])]
-    return " ".join(x for x in out if x.strip("_ ")).replace("_", " ")
+    return " ".join(" ".join(out).replace("_", " ").split())
 
 
 def _file_label(file):
@@ -388,7 +408,8 @@ def _file_label(file):
 def _clothes_label(name):
     """'aftopvnecklongsleeve_orange' -> 'Vneck long sleeve, orange': the style's words (longest known word at each
     point, as _words) and its colour after the comma."""
-    stem = PACK_TAG.sub("", CLOTHES_START.sub("", name.lower()).replace("_clone", ""))
+    name = re.sub(r"^contest_[pctyae][mfu](?:body|top|bottom)", "contest_", name.lower())
+    stem = PACK_TAG.sub("", CLOTHES_START.sub("", name).replace("_clone", ""))
     style, _, colour = stem.partition("_")
 
     split = _split_words
@@ -396,6 +417,25 @@ def _clothes_label(name):
     if colour:
         text += ", " + re.sub(r"\s+", " ", split(re.sub(r"^body_", "", colour)))   # (962: "trenchcoat_body_tan" is "Trench coat, tan")
     return text[:1].upper() + text[1:]
+
+
+WEAR_NAME = re.compile(r"[pctyaeu][mfu](body|top|bottom|hair)(.+)")
+
+
+def wear_labels(names):
+    """(1176) {a part's own name: it in plain words, as Make for the game's lists have it} for Scene's lists of clothes and hair, which split no
+    words of their own. One not named as the game's are is left out, and shown as it is."""
+    out = {}
+    for name in names:
+        plain = (name or "").lower().removeprefix("casie_")
+        m = WEAR_NAME.fullmatch(plain)
+        if m and m[1] == "hair":
+            words = [x for x in PACK_TAG.sub("", m[2].removeprefix("hat") if HAT_HAIR.match(plain) else m[2]).removesuffix("_clone").split("_") if x]
+            out[name] = (", ".join([_hair_words(words[0]) + (" hat" if HAT_HAIR.match(plain) and not words[0].endswith("hat") else "")] + [_hair_words(x).lower() for x in words[1:]])
+                         if words else name)
+        elif m:
+            out[name] = _clothes_label(plain)
+    return out
 
 
 def _painting_of(src, model):
@@ -822,7 +862,7 @@ def make_items(h, sc, qs):
                 if k not in best or rank > best[k][0]:
                     best[k] = (rank, p, file)
             for (sex, stem, colour, file), (_, p, _f) in best.items():
-                out.append({"key": p["key"], "label": "%s, %s" % (_words(stem), colour), "who": {"f": "women", "m": "men"}.get(sex, "everyone"),
+                out.append({"key": p["key"], "label": "%s, %s" % (_hair_words(stem), colour), "who": {"f": "women", "m": "men"}.get(sex, "everyone"),
                             "file": file, "what": "hair", "name": p["name"], "sex": sex, "by_age": {**worn.get((sex, stem, colour, file), {}), **dict.fromkeys(_ages_in(p["ages"]), p["key"])}})
             # (941: and those of the game's that list leaves out by how they're named, Caesar bald among them; a bare head has no hair to colour)
             more, listed = {}, {re.sub(r"^.", "", p["name"]) for _, p, _f in best.values()}
@@ -867,7 +907,7 @@ def make_items(h, sc, qs):
             for (sex, stem, colour), (_, p) in more.items():
                 if (sex, stem.replace("_", ""), colour, "") in best:
                     continue
-                out.append({"key": p["key"], "label": "%s, %s" % (" ".join(_words(stem.replace("_", " ")).split()), colour), "who": {"f": "women", "m": "men"}.get(sex, "everyone"),
+                out.append({"key": p["key"], "label": "%s, %s" % (_hair_words(stem), colour), "who": {"f": "women", "m": "men"}.get(sex, "everyone"),
                             "file": "", "what": "hair", "name": p["name"], "sex": sex, "by_age": {**worn.get((sex, stem, colour), {}), **dict.fromkeys(_ages_in(p["ages"]), p["key"])}})
             # (hat hairstyles, which 3D faces' hair list leaves out: one entry a name, the hat's colour and the hair's)
             hats = {}
@@ -879,8 +919,8 @@ def make_items(h, sc, qs):
             for name, (k, v, m) in hats.items():
                 words = [x for x in m.group(3).split("_") if x and not re.fullmatch(r"ep\d+", x)] or ["hat"]
                 hair_colour = words.pop() if len(words) > 1 and words[-1] in HAIR_COLOURS else ""
-                style = _split_words(PACK_TAG.sub("", words[0]) or words[0], HAT_WORDS).replace("npc", "uniform")   # (1061: "ballcapupep3")
-                label = ", ".join([style[:1].upper() + style[1:] + ("" if style.endswith("hat") else " hat")] + [UK_WORDS.get(x) or _words(x).lower() for x in words[1:]] + ([hair_colour + " hair"] if hair_colour else []))
+                style = _split_words(PACK_TAG.sub("", words[0]) or words[0], HAIR_WORDS, True).replace("npc", "uniform")   # (1061: "ballcapupep3")
+                label = ", ".join([style[:1].upper() + style[1:] + ("" if style.endswith("hat") else " hat")] + [UK_WORDS.get(x) or _hair_words(x).lower() for x in words[1:]] + ([hair_colour + " hair"] if hair_colour else []))
                 out.append({"key": k, "label": label,
                             "who": who_for(m.group(1), m.group(2)), "file": _cc_file(planner, v[1], made.downloads),
                             "what": "hair", "name": name, "age": AGE_OF.get(m.group(1), "adult"), "for": for_of(m.group(2))})

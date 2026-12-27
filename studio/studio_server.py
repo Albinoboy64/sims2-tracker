@@ -184,32 +184,42 @@ wave waves dots dotted polka grid lines line screen bead beads crown trim neutra
 sand shell atlantic oyster mist morning coral midas touch celery snap delft powder lavender blush mahogany mahogony
 dk lt md wh lamp torch floor table stand chair living coffee bed double tree ficus palm fern cactus bush potted pot plant ceramic
 shelf book case mantle hearth stereo boom box speaker cabinet chest end night sofa love seat double queen king twin
-bunk crib cot sleigh four poster platform""".split()), key=len, reverse=True)
+bunk crib cot sleigh four poster platform
+activity adult airplane airvent algae alley aluminum anchor apartment apple aquarium arch architecture armoire articulated aspiration awning baby balcony ball ballet balloon balustrade banana banner bar
+barbeque barrel barstool baseball basket basketball bass bay beach beans bee beveled birch bird birthday blender blinds block blocks blueprint bonsai boot booth bottle bouquet bowl brass brasserie broken
+brush bucket bug buffet building bulb bumper bus buzzer cactus cafeteria cage cake camera camp candle candy car card cardboard career cart carving case cash cashregister castle cat catfish catwalk cell
+cemetery centerpiece central asian century chandelier cheese chess child chimney china circular cliff clock closet clothes clothing coat coaster cocktail coin collectible column commercial compactor
+connecting console cook cooking corn corner cornice corpse cow crab crabapple craft crafting crash crate creature crop cross crystal cube cubicle cup cupcake curtain curtains curve cypress daisy dance dead
+debris deck desktop detail diagonal digital dirt dish dishwasher display diving dj doghouse dog doll dollhouse dorm dormer douglas fir drafting drawer drawers drawing dress dresses drift drinking driveway
+droopy drum duck dumpster east easel electronic elephant elevator ember empire empty end erotica espresso euro evil executive exercise exhibit extension eye fabrication face factory fake fall family fan far
+faucet female ficus field file filing fish fishing flamingo flare flat flip foil folk food foosball foot football forest fossil fountain freezer frosted fruit full futuristic game garage garbage garden garland
+giant glasses globe good grand grass gravestone griddle group guitar gym gypsy hammock hammered hand handmade hardwood haunted headstone helmet hibiscus highchair holiday hologram home hood horse hotdog house
+hung hutch hydrant ice industrial inlay iris island ivy jar japanese jet juice juicer karaoke kart kayak kitchen kite lace landscape lantern large lattice laundry lava leaf leash lectern lemon lemonade lily
+litter llama lockers log lollipop loveseat machine magazine mahjong maker male man mannequin mansion marker mask massage mat medicine medium mega memorial menu metro micro microphone microscope microwave mid
+mini minimalist mission mobile modular mountain movie multi murphybed music napkin natural nectar neighborhood neon newspaper night nightstand obelisk octagonal open orchid organ oriental ornate oval oyster
+pagoda palace pansy pantry paper park particle partition paw payphone pedestal pendant perfume pergola pet photo photobooth piano picket picnic pie pier pile pillar pillow pin pinata pine pinball pirate pit
+pizza place plate play playground plumbob podium poker pole pond pop poppy portrait post postcard poster potbelly power produce projector prop protest pub puddle pulpit pumpkin punching pyramid quilt rack
+radial radio rail railings railroad rainbow ramp recliner record rectangle refrigerator reggae register residential restaurant retail reward ribbon rink robot rock rocket rocking rocks roller romantic roof room
+rope rosebush ruin runner rustic safe salon satellite sauna scarecrow school science sconce scoreboard screens sculpture seahorse seaside secret security self servo sewing shade shed shells shelving shinto ship
+shipwreck shiny shoji shop shovel shrine shrub sign signs simoleon simple singles sinks skate skateboard skeleton skin sky skylight slab slant slice slide snowman soap soccer sofas solar spa speaker spice spike
+spiral sponge spoon spooky spray sprinkler stage stained stainless stall stand statue steam stepping stereo stool storage store story straight street striped studio stump stylish succulent sun sunflower super
+surgery swan sweeping swing sword synth tablet taxidermy tea teen telescope temple tent texture theatre thin threshold ticket tie tire toaster tomato tomb tombstone topiary tori totem towel tower toys track
+train training transom trashcan treadmill treasure trellis tribal trophies tropical trough trout truck trunk turkish turntable tv twin umbrella upper upright urn utensil vanity vase vehicle vending vent vertical
+video view violin virtual volcano voodoo wagon walkway wardrobe warehouse washer washing watch waterfall weapons weathervane weight west wheel wide wild willow wind windmill winter wishing witch workbench
+workout workstation wreath writing wrought yard yoga zen zoo
+and at big by closed counter destroyed edge employee flash flipped frame half head in inside intl lod level lower medium mirror multiple no old only on opened outer overgrown overlay pet pets pots pushed ashlar
+regular repeat rotating seven seat side snack station stones tall three to top tray two umbrellas used variation wedge white with without witch wooden bougainvillea hydrangea oleander prickly pear saltandpepper
+goth centre century clerestory richardsonian composite patina citron citronette pas ultramarine kiosk pilot suspended mullion pediment diag swx texinfo ep second front cluster clump souvenir hobbies set serve print bill prep supplies restorable daisies grilled dart headphones handful player crockery canoe toucan knight jewelry template mushrooms rocks clouds bedding trophyshelf canister stair stairs waterfall tooth butter bread eat doors fame day search preview icon flies pineapple surprise aqua berry pork chop fried chicken college spore redbud border dirty diaper hcap hcappole qcap qext lights serving infail""".split()), key=len, reverse=True)
 
 
 @functools.lru_cache(maxsize=4096)
 def _words(name):
-    """'expensivecamelback' -> 'Expensive camel back': the longest known word at each point, digits kept apart."""
-    out, i = [], 0
-    while i < len(name):
-        if name[i].isdigit():
-            j = i
-            while j < len(name) and name[i:j + 1].isdigit():
-                j += 1
-            if j - i == 2 and name[j:j + 1] == "s" and not name[j + 1:j + 2].isalnum():   # (1039: the 70s)
-                j += 1
-            out.append(name[i:j]); i = j
-            continue
-        w = next((w for w in WORDS if name.startswith(w, i)), None)
-        if w:
-            out.append(w); i += len(w)
-            continue
-        j = i + 1   # (an unknown stretch: up to the next known word or digit)
-        while j < len(name) and not name[j].isdigit() and not any(name.startswith(w, j) for w in WORDS if len(w) > 3):
-            j += 1
-        out.append(name[i:j]); i = j
-    short = {"dk": "dark", "lt": "light", "md": "medium", "wh": "white"}
-    text = " ".join(short.get(x, x) for x in out if x).strip()
+    """'expensivecamelback' -> 'Expensive camel back': split into WORDS as _split_words does (1180: taking the longest word at each point made
+    'armoiremoroccan' "Arm oire moroccan"), digits kept apart."""
+    out = []
+    for bit in re.findall(r"(?<!\d)\d\ds(?![^\W_])|\d+|\D+", name):   # (1039: the 70s)
+        out += [bit] if bit[0].isdigit() else _split_words(bit, WORDS, things=True).split()
+    text = " ".join({"md": "medium", "wh": "white"}.get(x, x) for x in out)
     return text[:1].upper() + text[1:]
 
 

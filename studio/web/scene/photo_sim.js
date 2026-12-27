@@ -568,6 +568,7 @@
     while (from < total) {
       const got = await api(`/api/studio/photo/outfits.json?hood=${encodeURIComponent(S.scene.hood)}&age=${encodeURIComponent(ph.age || "Adult")}&sex=${ph.spec.sex}&from=${from}&n=25${q}`);
       if (got?.error) throw new Error(got.error);
+      wearLabels(got);
       total = got.total || 0; from += 25; all.push(...(got.items || []));
       say?.(Math.round(100 * Math.min(from, total) / Math.max(1, total)));
       if (!(got.items || []).length) break;
@@ -610,6 +611,7 @@
     while (from < total) {
       const got = await api(`/api/studio/photo/hairs.json?hood=${encodeURIComponent(S.scene.hood)}&age=${age}&sex=${ph.spec.sex}&box=${sbox}&from=${from}&n=40${map.turn ? `&turn=${((PH.hairTurnSign ?? HAIR_TURN_SIGN) * map.turn).toFixed(3)}&mid=${((mir ? -1 : 1) * map.mid[0]).toFixed(4)},${map.mid[1].toFixed(4)}` : ""}${PH.hairHead !== undefined ? `&head=${PH.hairHead ? 1 : 0}` : ""}${q}`);
       if (got?.error) throw new Error(got.error);
+      wearLabels(got);
       total = got.total || 0; from += 40; all.push(...got.items);
       say?.(Math.round(100 * Math.min(from, total) / Math.max(1, total)));
       if (!(got.items || []).length) break;

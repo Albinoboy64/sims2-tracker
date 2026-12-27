@@ -39,7 +39,7 @@ def make_worn(h, sc, qs):
             if part == 1:
                 p, v = hair.get(key), planner.install.idx.get("gzps", {}).get(key)
                 if p and v and not p["name"].startswith("casie_"):
-                    out.append({"kind": "hair", "key": key, "label": "%s, %s" % (_words(p["stem"]), p["colour"]), "when": when,
+                    out.append({"kind": "hair", "key": key, "label": "%s, %s" % (_hair_words(p["stem"]), p["colour"]), "when": when,
                                 "what": "hair", "file": _cc_file(planner, v[1], made.downloads)})
             else:
                 v = clothes.get(key)

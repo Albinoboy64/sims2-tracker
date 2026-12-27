@@ -213,6 +213,8 @@
           else if (which === "from") { trim.to = Math.min(dur, t + len); trim.from = Math.min(t, trim.to - 0.2); }
           else { trim.from = Math.max(0, t - len); trim.to = Math.max(t, trim.from + 0.2); }
           around();
+          // (1175: it starts, or ends, where it was put, as the button says; what doesn't fit between there and the video's end is said)
+          if (trim.to - trim.from < len - 0.05) toast(which === "from" ? "The part is shorter now: the video ends there." : "The part is shorter now: the video starts there.", false, 0, {one: "trim"});
         };
         const along = t => {   // (the part moved, as long as it was)
           const len = trim.to - trim.from, w = trim.win[1] - trim.win[0];

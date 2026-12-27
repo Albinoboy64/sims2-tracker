@@ -181,7 +181,7 @@
             if (kind === "clothes") try {   // (the outfits a Sim of this age and sex can wear, as the comparison would have had them)
               for (let from = 0, total = 1; from < total; from += 25) {
                 const page = await api(`/api/studio/photo/outfits.json?hood=${encodeURIComponent(S.scene.hood)}&age=${encodeURIComponent(ph.age || "Adult")}&sex=${ph.spec.sex}&from=${from}&n=25&trial=1`);
-                total = page.total || 0; fits.push(...(page.items || []));
+                wearLabels(page); total = page.total || 0; fits.push(...(page.items || []));
                 if (!(page.items || []).length) break;
               }
             } catch { fits.length = 0; }

@@ -1043,7 +1043,7 @@
   const SIMS_STYLE = {gain: 1.5};
   const PHOTO_HAIR_SHAPE = false;   // (0.67, D3: the hairstyle made to the photo; measuring until the exam and people's choices decide)
   async function photoSims(again = false) {
-    if (!PH.sims || again) { const got = await api("/api/studio/photosims"); PH.sims = got.sims || []; }
+    if (!PH.sims || again) { const got = wearLabels(await api("/api/studio/photosims")); PH.sims = got.sims || []; }
     return PH.sims;
   }
   async function addPhoto(id) {
@@ -1152,6 +1152,7 @@
       `In the game, open Create-a-Family and add a Sim. Make them ${/^[AE]/.test(age) ? "an" : "a"} ${ageWord} ${who}: the Sim Bin only lists Sims of the age and sex you've chosen.`,
       "Press the Sim Bin button at the top of the first panel. In its first tab they come first, with a star: pick them and press the tick.",
       "Give them a name, an aspiration and turn-ons, then add them to the family as usual."];
+    if (g.saved?.includes(g.msg) && g.savedAs !== photoKey(ph)) g.msg = "";   // (1181: changed since they went in: "Saved" isn't so of them now)
     return `<div class="sc-phgame" id="scPhGameBox"><h4>In the game</h4>`
       + hintMore("Put them in the game, then add them to a family from Create-a-Sim's Sim Bin.",
         "The tracker saves them as a saved Sim in the game's SavedSims folder, as Body Shop does, only while the game is closed. "
@@ -1278,7 +1279,7 @@
           hshape: "Their hair has the style's own shape, not the photo's.", body: "They have the game's usual body, not a fit or fat one.", xs: "The extra shape of their face was left off."})[k] || ""),
         got.needs ? `They use ${got.needs} ${got.needs === 1 ? "item" : "items"} from Downloads, which the game needs to show them.` : ""].filter(Boolean);
       const said = more => `<p class="hint">Saved. Next, start the game and follow steps 3 to 5 above to find them in the Sim Bin.${more}</p>`;
-      g.msg = said(notes.length ? " " + esc(notes.join(" ")) : ""); g.saved = [g.msg, said("")];   // (1060: and without what's true of that age only)
+      g.msg = said(notes.length ? " " + esc(notes.join(" ")) : ""); g.saved = [g.msg, said("")]; g.savedAs = photoKey(ph);   // (1060: and without what's true of that age only)
     }
     await photoGameState(ph);
     redraw();

@@ -794,6 +794,7 @@ async function madePutBack(hood, it) {   // (1035: said while it's made ready, w
     const r = await api("/api/studio/made/putback", {hood, file: it.file, ...(it.place ? {place: it.place} : {}), ...(it.station ? {station: it.station} : {}), ...(it.sha ? {sha: it.sha} : {})});
     if (r?.error) throw Object.assign(new Error(r.error), {body: r});
     putBackBefore = true;
+    for (const el of [...$("#toast").children]) if (el.dataset.one === "made" && el.dataset.of === it.file) el.remove();   // (1181: that it couldn't be, said before)
     toast(it.place === "lotcatalog" ? `${r.what || "The lot"} is back in the lot bin` : `Put back as “${r.file.replace(/\.(package|mp3|wav)$/i, "")}”`, false, 0, {one: "made"});
     return true;
   } catch (err) { toast(couldnt("put it back", err).replace(/^Couldn.t put it back/, () => `Couldn't put “${it.file.replace(/\.(package|mp3|wav)$/i, "")}” back`), true, 0, {one: "made", of: it.file}); return false; }   // (1113: each file's own error stays)
