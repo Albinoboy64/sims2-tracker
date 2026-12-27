@@ -1117,6 +1117,16 @@ How the save files are read, how the app is built and what was checked in the ga
   opening over each tile of steps, a landing below turned round; 22 of the shipped lots' flights are whole.
 - A saved Sim's AGED "fitness" is read and ignored by Create-a-Sim (8.47): three otherwise identical Sims at 0, 1 and 2 all loaded slim.
 
+## Nothing kept inside a game folder (`discovery.game_folder_over`, since the release after 8.85)
+
+The 3D faces keep their lists (`face3d_index.json` and the rest) in whatever data folder they're given, so a script that
+gave them the game's own folder left four files there. `game_folder_over(path)` gives the game folder a path is, or is
+inside: a program folder (its own `TSData`, or packs' folders that have one), a save folder itself, or anything in its
+`Neighborhoods`. It reads only what's there, so it doesn't depend on which installs are found. A folder of its own beside
+the saves is allowed. `Install.ready` stops before anything is read or written, and as every other list is made after it,
+none is; the page shows the reason where it shows any other. The tracker won't start with `--data` in such a folder. A
+tracker put there without `--data` still starts, as its owner's records are there, and only the 3D parts say so.
+
 ## Changes, turns and undone work since 8.53
 
 - `/api/hood/<h>/history` takes `fam`, `since`, `field` and `before=<stamp>,<id>`, and answers `older` (true if there are

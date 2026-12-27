@@ -6041,6 +6041,9 @@ def main():
         globals()["STUDIO"] = _studio_mod
 
     data_dir = os.path.abspath(args.data or default_data_dir())
+    if args.data and (game := discovery.game_folder_over(data_dir)):   # (1188: before anything is made there)
+        print("Couldn't start: %s is inside a game folder (%s). Choose another folder for the tracker's data." % (data_dir, game))
+        return 1
     setup_logging(data_dir)
 
     globals()["HOME"] = home_id(data_dir)

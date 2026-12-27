@@ -101,3 +101,51 @@ class LiveLinkStatus(TempCase):
         bridge.install(user)
         self.assertEqual(sorted(os.listdir(os.path.join(user, "Lua"))), ["TS2Tracker.lua", "someone_else.lua.tracker-part"])
         self.assertEqual(os.listdir(os.path.join(user, "TS2Tracker")), ["live.json"])
+
+
+class NothingKeptInAGameFolder(TempCase):
+    """(1188) A checking script gave the 3D faces the game's own folder to keep their lists in, and four files were left there."""
+
+    def folder(self, *parts):
+        p = os.path.join(self.tmp, *parts)
+        os.makedirs(p, exist_ok=True)
+        return p
+
+    def test_a_game_folder_is_known_by_whats_in_it(self):
+        steam, disc, ultimate = self.folder("Steam", "Sims 2"), self.folder("EA GAMES", "The Sims 2"), self.folder("UC")
+        self.folder("Steam", "Sims 2", "Base", "TSData", "Res")
+        self.folder("Steam", "Sims 2", "EP9", "TSData", "Res")
+        self.folder("EA GAMES", "The Sims 2", "TSData", "Res")
+        self.folder("UC", "Double Deluxe", "Base", "TSData", "Res")
+        saves = self.folder("Documents", "The Sims 2")
+        make_hood(os.path.join(saves, "Neighborhoods"), "N001")
+        key = lambda p: p and os.path.normcase(os.path.realpath(p))
+        for path, want in ((steam, steam), (self.folder("Steam", "Sims 2", "EP9", "TSBin"), os.path.join(steam, "EP9")), (self.folder("Steam", "Sims 2", "Tracker", "data"), steam),
+                           (os.path.join(disc, "not", "made", "yet"), disc), (ultimate, ultimate), (saves, saves),
+                           (os.path.join(saves, "Neighborhoods", "N001"), os.path.join(saves, "Neighborhoods"))):
+            self.assertEqual(key(discovery.game_folder_over(path)), key(want), path)
+        for path in (self.tmp, self.folder("Steam"), self.folder("EA GAMES", "Sims 2 Tracker", "data"), self.folder("Desktop", "Sims 2 Tracker", "data"),
+                     self.folder("Documents", "The Sims 2", "Sims 2 Tracker", "data")):
+            self.assertIsNone(discovery.game_folder_over(path), path)
+
+    def test_the_3d_faces_keep_no_list_there(self):
+        import face3d
+        game = self.folder("Sims 2")
+        self.folder("Sims 2", "Base", "TSData", "Res")
+        before = sorted(os.listdir(game))
+        planner = face3d.Planner(game, lambda: False)
+        with mock.patch.object(face3d.Install, "_packages", side_effect=AssertionError("the game was read")), self.assertRaisesRegex(RuntimeError, "inside the game's own folder"):
+            planner.install.ready(None)
+        self.assertEqual(sorted(os.listdir(game)), before)
+
+    def test_the_tracker_doesnt_start_with_its_data_there(self):
+        import contextlib
+        import io
+        import server
+        game = self.folder("Sims 2", "Base", "TSData") and os.path.join(self.tmp, "Sims 2")
+        said = io.StringIO()
+        with mock.patch("sys.argv", ["server.py", "--data", os.path.join(game, "data"), "--no-browser"]), mock.patch.object(server, "setup_logging", side_effect=AssertionError("it went on")), \
+                contextlib.redirect_stdout(said):
+            self.assertEqual(server.main(), 1)
+        self.assertIn("is inside a game folder", said.getvalue())
+        self.assertFalse(os.path.exists(os.path.join(game, "data")))

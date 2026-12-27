@@ -435,6 +435,27 @@ def _own_tsdata(folder):
     return os.path.isdir(os.path.join(folder, "TSData"))
 
 
+_PACK_FOLDER = re.compile(r"(base|ep\d|sp\d|double deluxe)$", re.I)
+
+
+def game_folder_over(path):
+    """(1188) The game's own folder that `path` is, or is anywhere inside, or None: a program folder (one with TSData, or with the packs' folders
+    that have it, as Steam's and EA's are), a save folder itself, or anything in its Neighborhoods. Told by what's there, so it needs no list of
+    installs. A folder of its own beside the saves is fine: some keep the tracker there. Read only."""
+    at = os.path.realpath(path)
+    if is_location(at):
+        return at
+    while True:
+        if _own_tsdata(at) or os.path.basename(at).lower() in ("tsdata", "neighborhoods") and os.path.isdir(at):
+            return at
+        if any(_PACK_FOLDER.match(e.name) and e.is_dir() and (_own_tsdata(e.path) or _own_tsdata(os.path.join(e.path, "Base"))) for e in _safe_scandir(at)):
+            return at
+        up = os.path.dirname(at)
+        if up == at:
+            return None
+        at = up
+
+
 def _group_disc_folders(paths):
     """A CD/DVD install puts each pack in its own folder side by side ("The Sims 2", "The Sims 2 University"...),
     each with its own TSData: one game, kept under its base game's folder (or the first, without one). Double Deluxe

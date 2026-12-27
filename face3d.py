@@ -835,10 +835,15 @@ def _inside(path, folder):
 CC_RECHECK = 120   # seconds: how often a Downloads folder Windows isn't watching is looked at again for new custom content
 
 
+IN_GAME_FOLDER = ("The tracker's data folder is inside the game's own folder, where it keeps nothing of its own. Close the tracker, move its folder "
+                  "somewhere else, such as your desktop, and start it from there.")
+
+
 class Install:
     """Where each head, template, slider, texture and catalog hair part lives in the game's install."""
 
     def __init__(self, data_dir, game_running=None):
+        self.data_dir = data_dir
         self.cache = os.path.join(data_dir, "face3d_index.json")
         self.parts_cache = os.path.join(data_dir, "face3d_packages.json")   # each package's findings, by its time and size
         self.game_running = game_running or (lambda: False)
@@ -907,6 +912,8 @@ class Install:
                 return self.idx
             self.building = self.idx is None
             try:
+                if self.idx is None and discovery.game_folder_over(self.data_dir):   # (1188: every list here is made after this one, so none is)
+                    raise RuntimeError(IN_GAME_FOLDER)
                 seen = self._stamps()
                 pkgs = self._packages()
                 if not pkgs:
