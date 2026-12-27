@@ -349,9 +349,16 @@ heading.
   (about 350 s of tests; the page test's parts, about 27 s each, are now the longest pieces).
 - Tests never read the PC's real game: `helpers.hide_the_pcs_game` (every `TempCase`) hides the registry, Steam,
   Epic and Games-folder installs and the game's crash dumps, so a test finds only the made-up folders it names. In a
-  build, `tools\testgroup.py` fails any test that opens or lists the real save folders, install or crash dumps. A
-  class that uses the real game on purpose (and skips without it) says why in `REAL_GAME`. `wait_for` takes the
-  check first (`wait_for(lambda: ..., what)`); `wait_for(self, ...)` ran a test inside itself for 100 s.
+  build, `tools\testgroup.py` fails any test that opens or lists the real save folders, install or crash dumps (it
+  doesn't see reads through `safefile.open_shared`). A class that uses the real game on purpose (and skips without
+  it) says why in `REAL_GAME`. `wait_for` takes the check first (`wait_for(lambda: ..., what)`);
+  `wait_for(self, ...)` ran a test inside itself for 100 s.
+- No test can change the PC's real game (27 Dec 2026): `tools\realgame.py` refuses any write, rename, delete, copy,
+  link or date change in the real saves, a game install or the crash dumps before it happens, whichever thread asks,
+  `REAL_GAME` or not, and starting a program in or with those folders or the game through Steam. The attempt fails
+  the test, and the build. `tests\helpers.py` switches it on, so every test file imports `helpers` (`test_release`
+  checks). It can't see inside other programs. A new way of changing files that goes straight to Windows (`ctypes`)
+  needs a `sys.audit` line, as `hoodversions.recycle` has, and its name in `PATHS`. Never work round it.
 - The shuffled run: `set S2T_SHUFFLE=<seed>` before a build (or `py -B tools\testgroup.py` by hand) shuffles which
   files share a group, the order of classes and the order of each class's tests. Run it after changing shared test
   set-up.
