@@ -3714,6 +3714,22 @@ with dark beards read too dark. Brown hair is read as black more often than befo
 bald, now comes out grey, not blond; it should be black. Not tried on screenshots from the game itself, only on Studio's drawings.
 A custom skin or hair colour is offered only where the pixels and the whole face agree.
 
+**Afterwards** (the twentieth check's 1293 to 1298, 1312 and 1316, 27 Dec 2026).
+- The labels are in the project (`studio/tests/photo_colour_labels.json`; no photos), and `tools/studio_colours.py photos` and `labelled`
+  read and score them again. Portraits: tone 110 of 164 right, 10 two or more out, hair 130 of 159 (the pixels alone 101, 21 and 120), within a
+  photo or two of the table: no face was found in one this time. FairFace: tone 846 of 934 (423 by the pixels), hair 736 of
+  794 (573), but it was fitted on those, so that only shows nothing broke. The fitting scripts are beside the photos in `downloads/fairface-colours/scripts`.
+- For measuring in the page: `StudioScene.photoLook = false` reads by the pixels alone (`"keep"` also keeps the model's numbers in
+  `raw`; `undefined` puts it back), and `StudioScene.wholeGuess(src, L, read, feats)` runs the rule itself, on numbers given to it if you like.
+- Small faces: 116 of the portraits shrunk to 40, 24 and 14 pixels between the eyes' corners gave the right tone 79, 75 and 75 times
+  (79 at full size; the pixels 67, 62 and 57) and hair 89, 85 and 74 of 111 (92; the pixels 83, 81 and 73), so there's no special case.
+- Not measured: children under 10. FairFace has photos of them, left out of the 1,000 downloaded.
+- Not mended: brown read as black, and some tones one or two out. It would take a new fit with more brown hair in it, never on
+  the portraits. What's new now says to change them under Colours.
+- Numbers the rule wasn't made for, and a face no tone fits, are now left to the pixels by a check, not by luck.
+- Too bright: over a fifth of the face pure white is said by the photo, and no lipstick is suggested on skin lighter than L* 90. Both
+  were set on 374 of FairFace's photos made up to 2.6 times brighter. A very dark photo already says it's dim.
+
 ## Five ideas measured, one kept (27 Dec 2026, after 8.88)
 
 - **The closest bottom (637): kept.** 24 of the game's own Sims drawn in their clothes, their outfit looked for: in the first five 11 times before, 13 with the bottom

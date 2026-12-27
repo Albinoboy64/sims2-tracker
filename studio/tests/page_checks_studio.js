@@ -1460,12 +1460,37 @@
       // (8.89) every step of reading a photo's colours runs: a slip in one is caught there and only the console says so
       const read = await SS.photoColours(cv, L, null, {sex: "f", age: "Adult"});
       ok(read.raw.areas?.iris && read.raw.areas.sclera && [1, 2, 3, 4].includes(read.tone) && /^#[0-9a-f]{6}$/.test(read.codes?.hair || ""), "the skin, eyes and hair read area by area: " + JSON.stringify(read).slice(0, 300));
+      // (1294) the whole face's rule itself, on numbers made from its own weights to give each answer
+      const R = await (await fetch("/studio/photo_look.json")).json(), labs = {seg: [60, 12, 15], skin: [62, 12, 16], hair: [20, 2, 4]};
+      const feats = (drawn, skin, hair) => {   // (the smallest numbers whose scores are the ones asked for)
+        const rows = [], want = [], beside = (r, l) => l.flatMap(c => [c[0] / 50, c[1] / 20, c[2] / 20]).map(v => v * r.beside);
+        for (const [r, add, scores] of [[R.drawn, [], [drawn]], [R.skin, beside(R.skin, [labs.seg, labs.skin]), skin], [R.hair, beside(R.hair, [labs.hair]), hair]])
+          r.w.forEach((w, k) => { rows.push(w.slice(0, w.length - add.length)); want.push((scores[k] - r.b[k]) / r.scale - add.reduce((t, v, i) => t + v * w[w.length - add.length + i], 0)); });
+        const A = rows.map((a, i) => [...rows.map(b => a.reduce((t, v, j) => t + v * b[j], 0)), want[i]]), n = A.length;
+        for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (j !== i) { const k = A[j][i] / A[i][i]; for (let c = i; c <= n; c++) A[j][c] -= k * A[i][c]; }
+        const f = rows[0].map((_, j) => rows.reduce((t, r, i) => t + r[j] * A[i][n] / A[i][i], 0));
+        return [f, f];
+      };
+      const guess = async (drawn, skin, hair) => SS.wholeGuess(null, null, labs, feats(drawn, skin, hair)), sure = t => [1, 2, 3, 4].map(k => k === t ? 0.9 : 0.1), black = [0.8, 0.2, -0.2, -0.2];
+      for (const t of [1, 2, 3, 4]) eq((await guess(-0.5, sure(t), black)).tone, t, "tone " + t);
+      eq((await guess(-0.5, [0, 0.5, 0.05, 0.48], black)).tone, 3, "two tones that score nearly the same: the one between them");
+      const hairs = [black, [0.2, 0.8, -0.2, -0.2], [0.1, 0.2, 0.9, -0.4], [0.1, 0.3, 0, 0.9]];
+      eq((await Promise.all(hairs.map(h => guess(-0.5, sure(2), h)))).map(g => [g.dark, g.grey, g.light]), [["black", false, false], ["brown", false, false], ["brown", true, false], ["brown", false, true]], "black, brown, grey and light hair");
+      eq((await guess(-0.5, sure(2), [0.1, 0.5, 0.55, 0])).grey, false, "only just greyer than brown isn't grey");
+      eq(await guess(0.4, sure(2), black), {drawn: true}, "a picture of a Sim is left to the pixels");
+      // (1296) and what it can't judge is left to the pixels on purpose
+      eq(await guess(-0.5, [-0.2, -0.25, -0.3, -0.5], black), {unsure: true}, "no tone fits");
+      const good = feats(-0.5, sure(2), black), refused = async (f, l = labs) => { try { await SS.wholeGuess(null, null, l, f); return false; } catch (e) { return /aren't as the colour rule expects/.test(e.message); } };
+      eq([await refused([good[0].slice(1)]), await refused([good[0].map((v, i) => i === 7 ? NaN : v)]), await refused([]), await refused(good, {...labs, seg: [NaN, 0, 0]}), await refused(good)], [true, true, true, true, false], "the wrong count, or not numbers");
       // (664) the colour a lipstick or facial hair needs for the photo's: the game's own come back as they are
       await SS.makeupTable();
       const lips = (await (await fetch("/studio/makeup.json")).json()).kinds.lipstick, red = lips.items.find(x => x.tex === "uuface-lip-classicred"), Ls = 64;
       const cu = {game: {lipstick: Object.fromEntries(lips.items.map((x, i) => [x.tex, {rgb: [60 + 6 * i % 140, 40 + 5 * i % 90, 40 + 7 * i % 100], alpha: 0.78}]))}};
       ok(/^#[0-9a-f]{6}$/.test(SS.lipColour({skin: [Ls, 0, 0], lips: red.seen["2"].map((v, i) => v + lips.bare.line[i][0] + lips.bare.line[i][1] * Ls)}, cu)), "a lip colour");
       eq(SS.lipColour({skin: [Ls, 0, 0], lips: null}, cu), null, "lips that can't be read: none");
+      // (1316) red lips are given a lipstick, but not on skin the photo shows as pure white
+      const redAt = L => SS.suggestLipstick({skin: [L, 0, 0], lips: red.seen["2"].map((v, i) => v + lips.bare.line[i][0] + lips.bare.line[i][1] * L)}, "f", "Adult");
+      eq([!!redAt(Ls), !!redAt(88), redAt(92), redAt(100)], [true, true, null, null], "no lipstick from a photo that's far too bright");
       eq([SS.beardColour({hairAt: {upper: [0.2, 0.1, 0], chin: [0.4, 0.3, 0.2], jaw: null}}, "uuface-goatee"), SS.beardColour({hairAt: {}}, "uuface-stubble1")], ["#4d331a", null], "facial hair's colour where that kind grows");
       // laid on the head: one patch under each eye, between the rings, with the colour and strength asked for
       const P = L.map(p => [p.x * 512, p.y * 512, 0]), map = {L: P, vert: Int32Array.from(P, (_, k) => k), uv: Float32Array.from(P.flatMap(p => [p[0] / 512, p[1] / 512]))};
@@ -2535,12 +2560,14 @@
       eq([StudioLots.state.segs.size, StudioLots.state.tiles.size, StudioLots.state.roofs.length, sorted(StudioLots.planOut())], [14, 12, 2, drawn], "the same lot, room and all");
       {   // (Phase 6 extra) a family and their home: photo Sims picked, put in with the lot, the game's steps, Undo all
         const SL = StudioLots.state, keepTested = [SL.tested, SL.roomsTested, SL.roofsTested, SL.upstairsTested], realFetch2 = window.fetch, realAsk = window.ask, sent = [];
+        let checked = null;
         const reply2 = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
         const A = "a".repeat(16), tickSim = (id, on) => { const t = q(`[data-lm-fam="${id}"]`); t.checked = on; t.dispatchEvent(new Event("change", {bubbles: true})); };
         window.ask = async () => true;
         window.fetch = (u, o, ...a) => {
           const url = String(u);
           if (url === "/api/studio/photosims") return reply2({sims: [{id: A, name: "Dolma", age: "Teen"}, {id: "b".repeat(16), name: "Tenzin"}]});
+          if (url === "/api/studio/lots/check") { checked = sent.length; return reply2({ok: true, resources: 12, size: 20480, problems: []}); }
           if (url === "/api/studio/lots/family") { sent.push(JSON.parse(o.body)); return reply2({ok: true, lot: "cx_00000009.package", sims: ["Sims 2 Tracker Dolma.package"], name: "My lot"}); }
           if (url === "/api/studio/lots/family/undo") { sent.push(JSON.parse(o.body)); return reply2({ok: true}); }
           return realFetch2(u, o, ...a);
@@ -2563,6 +2590,7 @@
           ok(!q("#lmFamPut").disabled, "ready once lots are");
           q("#lmFamPut").click();
           await until(() => q("#lmFamUndo"), "put in, with the game's steps");
+          eq(checked, 0, "checked before it was put in (1314)");
           eq([sent[0].sims, sent[0].width, sent[0].plan.walls.length], [[{id: A, age: "Adult"}], 30, 15], "the lot as Put sends it, with the family");
           ok(/“My lot” in the lot bin and 1 Sim saved/.test(q("#lmFam").textContent) && qa("#lmFam .lm-steps li").length === 3, "what went in and the steps in the game");
           q("#lmFamUndo").click();

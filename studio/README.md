@@ -2087,7 +2087,7 @@ Create parts) fill the window.
   fit is made 1.5 times as strong by default (How closely to follow the photo, 50-200%); mouth width, chin height,
   face length and nose size come back in the right direction, jaw width and eye size only faintly. A Sim-style
   likeness, not a portrait. Skin tone (four game tones, by the cheeks' and forehead's brightness; since 8.88 by the whole face, STAGE_LEDGER's 1221), eye colour (the
-  middle of each iris) and hair colour (above the forehead) are read from the photo and can be changed; brows chosen.
+  middle of each iris) and hair colour (above the forehead) are read from the photo and can be changed. Brows start as Combed.
   Kept in My photo Sims (`<data>\studio\photosims.json`: sliders and colours only, the photo isn't kept), drawn by the same code
   as Babies' parents from a made-up parent record (no save file), and added to Scene from Add a Sim, at any life
   stage, with furniture poses and moves; Change their face and colours on the right. Not built yet, as each needs a

@@ -465,6 +465,25 @@ class ColourReading(unittest.TestCase):
         self.assertEqual(js.count("&& agree(toLab("), 2, "a custom skin or hair colour only where both readings agree")
         self.assertIn('console.warn("photo colours: the whole face", e)', js, "without the model, the pixels alone, as before")
 
+    def test_the_labelled_photos_can_be_scored(self):
+        """(1295) What the colour reading's figures come from is in the project: every photo's labels, and the scorer."""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        sys.path.insert(0, os.path.join(root, "tools"))
+        try:
+            import studio_colours as sc
+        finally:
+            sys.path.pop(0)
+        with open(sc.LABELS, encoding="utf-8") as f:
+            labels = json.load(f)
+        self.assertEqual((len(labels["fairface"]), len(labels["portraits"])), (991, 166))
+        for part in ("fairface", "portraits"):
+            for name, said in labels[part].items():
+                self.assertRegex(name + " " + said, r"^[\w.-]+\.jpg ([1-4]{1,2}|-) ([knbrg]{1,3}|-)$")
+        read = lambda tone, hair: {"whole": {"tone": tone, "hair": hair}}   # noqa: E731
+        items = [{"pid": "a", "v": read(2, "brown")}, {"pid": "b", "v": read(4, "black")}, {"pid": "c", "v": read(1, "grey")}, {"pid": "d", "missed": True}, {"pid": "e", "v": read(1, "red")}]
+        self.assertEqual(sc.score_labelled(items, {"a": "23 kn", "b": "12 n", "c": "4 -", "d": "1 k"}, "whole"),
+                         {"tones": 3, "right": 1, "two out": 2, "three out": 1, "hair": 2, "hair right": 1})
+
     def test_settings_as_measured(self):
         js = self.js
         self.assertIn("const PHOTO_HAIR_MID = true, HAIR_MID = [0.3, 0.7];", js)

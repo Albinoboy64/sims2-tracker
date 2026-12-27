@@ -428,7 +428,7 @@
   // (1221) Skin tone and hair colour from the whole face: a straight-line rule (photo_look.json) on what the first of the
   // music video's look models (OSNet-AIN, trained to see past the light) makes of the face alone and of the whole head,
   // each as it is and mirrored. A few spots of skin can't tell pale skin in a dim room from dark skin in good light;
-  // this can more often (STAGE_LEDGER, 1221). Gives {tone, hair: how likely black, brown, grey and light}, or {drawn} for a
+  // this can more often (STAGE_LEDGER, 1221). Gives {tone, skin: each tone's score, grey, light, dark}, or {drawn} for a
   // picture of a Sim, which it reads badly and the pixels read well. Fitted on FairFace's photos (CC BY 4.0).
   const LOOK_CROPS = [[0.06, 0.06, 0.06], [0.45, 0.6, 0.12]];   // (margins beside, above and below the face's box)
   let wholeP = null, wholeRuleP = null;
@@ -459,13 +459,20 @@
   // read: what the pixels read, which the rules weigh too ({seg, skin, hair}: the face's skin as the segmenter finds it,
   // the skin's areas and the hair, each as Lab). Two tones that score nearly the same are averaged, as a guess three
   // tones out looks far worse than one out.
+  // (1296) Numbers the rule wasn't made for (the wrong count, or not numbers at all) are an error, which leaves the photo to the
+  // pixels; so does a face no tone fits (every score 0 or less, two of them close), by giving no tone.
+  // (1297) A small face is read as any other: on 116 portraits left out of the fit and shrunk to 40, 24 and 14 pixels between the eyes'
+  // corners, the tone was right 79, 75 and 75 times (79 at full size) and the pixels' 67, 62 and 57. Under 10s aren't measured.
   async function wholeGuess(src, L, read, feats = null) {
     const rule = await wholeRule(), fs = feats || await wholeFeatures(src, L);
+    const sound = v => v?.length && [...v].every(Number.isFinite);
+    if (!fs.length || fs.some(f => f.length !== rule.drawn.w[0].length || !sound(f)) || ![read.seg, read.skin, read.hair].every(c => c?.length === 3 && sound(c))) throw new Error("the model's numbers aren't as the colour rule expects");
     const beside = (r, labs) => labs.flatMap(c => [c[0] / 50, c[1] / 20, c[2] / 20]).map(v => v * r.beside);
     const score = (r, add) => r.w.map((w, k) => fs.reduce((t, f) => t + f.concat(add).reduce((s, v, i) => s + v * w[i], 0) * r.scale + r.b[k], 0) / fs.length);
     if (score(rule.drawn, [])[0] > 0) return {drawn: true};
     const s = score(rule.skin, beside(rule.skin, [read.seg, read.skin])), [k, n, g, l] = score(rule.hair, beside(rule.hair, [read.hair]));
     const [first, second] = [...s].sort((a, b) => b - a), up = s.map(v => Math.max(0, v)), sum = up.reduce((t, v) => t + v, 0);
+    if (first - second < rule.skin.close && !(sum > 0)) return {unsure: true};
     const tone = first - second >= rule.skin.close ? 1 + s.indexOf(first) : Math.max(1, Math.min(4, Math.round(up.reduce((t, v, i) => t + v * (i + 1), 0) / sum)));
     return {tone, skin: s, grey: g >= Math.max(k, n, l) + rule.hair.grey, light: l >= Math.max(k, n) - rule.hair.blond, dark: k >= n ? "black" : "brown"};
   }

@@ -799,9 +799,13 @@
     const v = (BEARD_AT[beard] || ["upper", "chin", "jaw"]).map(k => m?.hairAt?.[k]).filter(Boolean);
     return v.length ? "#" + [0, 1, 2].map(i => Math.round(255 * v.reduce((t, c) => t + c[i], 0) / v.length).toString(16).padStart(2, "0")).join("") : null;
   }
+  // (1316) skin photographed nearly white has no colour left to hold the lips against, and lips of any colour look made up, green ones too.
+  // 6 of 374 FairFace photos are lighter than this; of the lipsticks found only once a photo was made brighter, it stops half
+  const LIP_SKIN_MOST = 90;
   function suggestLipstick(m, sex, age, custom = null) {
     const T = MAKEUP?.lipstick, line = T?.bare?.line;
     if (!(PH.makeupSuggest ?? PHOTO_MAKEUP_SUGGEST) || !m?.lips || !line || sex !== "f" || !["Teen", "Adult", "Elder"].includes(age)) return null;
+    if (m.skin[0] > LIP_SKIN_MOST) return null;
     const L = m.skin[0], d = [0, 1, 2].map(i => m.lips[i] - (line[i][0] + line[i][1] * L));
     const z = Math.sqrt(d.reduce((t, v, i) => t + (v / line[i][2]) ** 2, 0) / 3);
     const tone = L > 68 ? "1" : L > 60 ? "2" : L > 47 ? "3" : "4", ag = age.toLowerCase();

@@ -14,7 +14,15 @@ Usage:
   py tools/studio_colours.py real <bench folder> <labels.json> <run name> [<run name>...]
   py tools/studio_colours.py set <bench folder> <run name>
   py tools/studio_colours.py variants <bench folder> <run name>
+
+(1295) The labelled photos (studio/tests/photo_colour_labels.json; the photos themselves aren't in the project), read by
+the pixels alone and with the whole face's say. "photos" writes page scripts to run in a scratch tracker started with
+S2T_STUDIO_BENCH=1, one per browser; "labelled" scores what they leave in the bench folder. fairface was used to fit the rule, so
+its score there is only a check that nothing broke; portraits were never fitted.
+  py tools/studio_colours.py photos <fairface or portraits> <out folder> <parts> <photo folder> [<photo folder>...]
+  py tools/studio_colours.py labelled <bench folder> <fairface or portraits> <parts>
 """
+import base64
 import json
 import os
 import sys
@@ -133,6 +141,62 @@ def scored_set(folder, name):
                           f"  corr {r['corr']:+.2f}  spread {r['spread']:5.1f}  hair steady {r['hair_steady']:.2f}  whites {r['white_seen']:.2f}")
 
 
+LABELS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "tests", "photo_colour_labels.json")
+HAIR = {"black": "k", "brown": "n", "blond": "b", "red": "r", "grey": "g"}
+PAGE = """(async () => {
+  if (!window.StudioBench) await new Promise((yes, no) => document.head.append(Object.assign(document.createElement("script"), {src: "/studio/bench.js", onload: yes, onerror: no})));
+  const P = %s, blob = p => new Blob([Uint8Array.from(atob(P[p.pid]), c => c.charCodeAt(0))], {type: "image/jpeg"});
+  return await StudioBench.colourSet({name: %s, list: Object.keys(P).map(pid => ({pid})), blob, variants: {pixels: {ph: {photoLook: false}}, whole: {}}});
+})()
+"""
+
+
+def photos(part, out, parts, folders):
+    """Page scripts that read a part's labelled photos, `parts` of them, for as many browsers side by side."""
+    with open(LABELS, encoding="utf-8") as fh:
+        want = json.load(fh)[part]
+    where = {n: os.path.join(d, n) for d in reversed(folders) for n in os.listdir(d) if n in want}
+    print(f"{len(where)} of {len(want)} labelled photos found")
+    os.makedirs(out, exist_ok=True)
+    for k in range(parts):
+        pics = {}
+        for n in sorted(where)[k::parts]:
+            with open(where[n], "rb") as fh:
+                pics[n] = base64.b64encode(fh.read()).decode()
+        with open(os.path.join(out, f"{part}-{k + 1}.js"), "w", encoding="utf-8") as fh:
+            fh.write(PAGE % (json.dumps(pics), json.dumps(f"{part}-{k + 1}")))
+
+
+def score_labelled(items, labels, variant):
+    """{"tones": photos with a tone label read, "right", "two out" (or more), "three out", "hair": with a hair label, "hair right"}."""
+    got = dict.fromkeys(("tones", "right", "two out", "three out", "hair", "hair right"), 0)
+    for x in items:
+        if x["pid"] not in labels or variant not in x.get("v", {}):
+            continue
+        (tones, hair), v = labels[x["pid"]].split(), x["v"][variant]
+        if tones != "-":
+            off = min(abs(v["tone"] - int(t)) for t in tones)
+            got["tones"] += 1
+            got["right"] += off == 0
+            got["two out"] += off >= 2
+            got["three out"] += off >= 3
+        if hair != "-":
+            got["hair"] += 1
+            got["hair right"] += HAIR[v["hair"]] in hair
+    return got
+
+
+def labelled(folder, part, parts):
+    with open(LABELS, encoding="utf-8") as fh:
+        labels = json.load(fh)[part]
+    items = [x for k in range(parts) for x in _load(folder, f"{part}-{k + 1}")["items"]]
+    failed = [x for x in items if x.get("error")]
+    if failed:
+        print(f"{len(failed)} couldn't be read: {failed[0]['error']}")
+    for name, variant in (("the pixels alone", "pixels"), ("with the whole face", "whole")):
+        print(f"{part}, {name}: {score_labelled(items, labels, variant)}")
+
+
 def scored_variants(folder, name):
     items = [x for x in _load(folder, name)["items"] if "v" in x]
     variants = sorted({k for x in items for k in x["v"]})
@@ -142,9 +206,13 @@ def scored_variants(folder, name):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 4 or sys.argv[1] not in ("exam", "real", "set", "variants"):
+    if len(sys.argv) < 4 or sys.argv[1] not in ("exam", "real", "set", "variants", "photos", "labelled"):
         sys.exit(__doc__)
-    if sys.argv[1] == "exam":
+    if sys.argv[1] == "photos":
+        photos(sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5:])
+    elif sys.argv[1] == "labelled":
+        labelled(sys.argv[2], sys.argv[3], int(sys.argv[4]))
+    elif sys.argv[1] == "exam":
         exam(sys.argv[2], sys.argv[3:])
     elif sys.argv[1] == "set":
         scored_set(sys.argv[2], sys.argv[3])

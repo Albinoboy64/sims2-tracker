@@ -1177,6 +1177,8 @@
       // (13 Dec 2026) how good another photo is for the face: its face's brightness (mean luma of the face's points,
       // 0-255), sharpness (the face crop's edge strength against its size), size (eye span in pixels) and expression
       // (the largest smile or open mouth from its blend shapes). Shown on its card.
+      // (1316) too bright: more than this much of the face is pure white. None of 374 FairFace photos passes 0.06, 89 do made twice as bright
+      const PHOTO_WHITE = 0.2;
       const PHOTO_DIM = 70, PHOTO_BLUR = 6, PHOTO_SMALL = 40, PHOTO_SMILE = 0.45, PHOTO_LOP = 0.75, PHOTO_TILT = 0.35;   // (0.35 is 20 degrees; both set by eye on the 34 sample portraits, 24 Dec)
       const photoQuality = async m => {
         if (!m.L) return null;
@@ -1196,7 +1198,7 @@
         const v = (a, b) => [(m.L[b].x - m.L[a].x) * W, (m.L[b].y - m.L[a].y) * H, (m.L[b].z - m.L[a].z) * W], face = v(10, 152), eyes = v(33, 263), yaw = Math.abs(faceYaw(m.L));
         const nod = Math.abs(Math.atan2(face[2], Math.hypot(face[0], face[1]))), roll = Math.abs(Math.atan2(eyes[1], Math.abs(eyes[0]))), side = ids => ids.reduce((t, i) => t + at(m.L[i].x * W, m.L[i].y * H), 0) / ids.length;
         const cheeks = [side([50, 205, 187, 147, 104, 69]), side([280, 425, 411, 376, 333, 299])], lop = Math.abs(cheeks[0] - cheeks[1]) / Math.max(1, (cheeks[0] + cheeks[1]) / 2);
-        const why = [light < PHOTO_DIM && "dim", yaw < 0.5 && lop > PHOTO_LOP && "lit from one side", yaw < 0.9 && (nod > PHOTO_TILT || roll > PHOTO_TILT) && "the head is tilted", sharp < PHOTO_BLUR && "blurred", span < PHOTO_SMALL && "the face is small", smile > PHOTO_SMILE && "smiling or talking"].filter(Boolean);
+        const why = [light < PHOTO_DIM && "dim", pts.filter(q => at(q.x * W, q.y * H) >= 250).length > PHOTO_WHITE * pts.length && "too bright", yaw < 0.5 && lop > PHOTO_LOP && "lit from one side", yaw < 0.9 && (nod > PHOTO_TILT || roll > PHOTO_TILT) && "the head is tilted", sharp < PHOTO_BLUR && "blurred", span < PHOTO_SMALL && "the face is small", smile > PHOTO_SMILE && "smiling or talking"].filter(Boolean);
         return {light: +light.toFixed(1), sharp: +sharp.toFixed(2), span: +span.toFixed(1), smile: +smile.toFixed(3), lop: +lop.toFixed(2), nod: +nod.toFixed(2), roll: +roll.toFixed(2), why};
       };
       const addMore = async files => {
@@ -1224,8 +1226,10 @@
       };
       const refit = async () => {
         if (!ph.cv) return;
-        // (629: a saved Sim's hairstyle and clothes count as chosen: a side photo added later used to put the game's back)
-        if (ph.id && ph.spec) for (const k of ["style", "outfit"]) if (ph.spec[k]) (ph.chose ??= new Set()).add(k);
+        // (629: a saved Sim's hairstyle and clothes count as chosen: a side photo added later used to put the game's back.
+        // 1293: and everything else they were saved with but their face: a new reading of their colours changed them unasked.
+        // Check for closer matches still offers it)
+        if (ph.id && ph.spec) for (const k of Object.keys(KEYS)) if (!["style", "outfit"].includes(k) || ph.spec[k]) (ph.chose ??= new Set()).add(k);
         return run();
       };
       // (8.37, item 24) the player's own choices in the window, by the setting they changed, kept when the face is made
