@@ -2,6 +2,10 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.84", ["Photo Sims: a pyjama, formal, swimwear or outerwear top from Downloads, with no bottom chosen, gets the bottom from its own set where there is one. It goes by the file, the files' names and who made them.",
+            "Clothes lists: Downloads clothes made in Body Shop from some of the game's own are listed. They were left out because of the name Body Shop gives them.",
+            "Make for the game: names of Downloads clothes that came out in pieces, such as \"Gra night\" and \"Lad y\", are whole again."],
+    []],
   ["8.83", ["Scene: Fit everyone in shows your Sims inside a building with its walls cut away. It could show only the furniture. Side works there too; it could be a blank grey picture.",
             "Photo Sims: a top or bottom you copy into Downloads while Studio is open is in the clothes list when you come back to the window.",
             "Copying a video: Set start here past the end of a part moves the part and keeps its length, and the same for Set end here before its start. It used to shrink it to 0.2 seconds.",

@@ -7,10 +7,7 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-
-- Photo Sims: a pyjama, formal, swimwear or outerwear top from Downloads, with no bottom chosen, gets the bottom from its own set where there is one. It goes by the file, the files' names and who made them.
-- Clothes lists: Downloads clothes made in Body Shop from some of the game's own are listed. They were left out because of the name Body Shop gives them.
-- Make for the game: names of Downloads clothes that came out in pieces, such as "Gra night" and "Lad y", are whole again.
+Everything waiting here went out in 8.84 (27 Dec 2026).
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
