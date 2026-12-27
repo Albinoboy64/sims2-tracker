@@ -2004,6 +2004,8 @@ class SceneFiles(TempCase):
         have = lambda recs, **spec: studio._bottom_they_have(planner, mock.Mock(manifest=lambda: {"made": recs}), "p1", {"outfit": "00000001:00000001", **spec})
         self.assertEqual(have([rec(2)]), "00000001:00000002")
         self.assertEqual(have([rec(2), rec(3)]), "00000001:00000003", "the latest")
+        self.assertEqual(have([rec(2), {**rec(3), "undone": {"when": 1, "kept": "x"}}]), "00000001:00000002", "(1254) one taken out again isn't what they have")
+        self.assertIsNone(have([{**rec(2), "undone": {"when": 1, "kept": "x"}}]))
         self.assertIsNone(have([rec(2)], bottom="00000001:00000003"), "one they chose is theirs already")
         self.assertIsNone(have([rec(2)], outfit="00000002:00000001"), "a top of the game's")
         self.assertIsNone(have([{**rec(2), "needs_downloads": [[G, 1, 4, "a"], [G, 1, 2, "b"]]}], outfit="00000001:00000004"), "for every day the pick never changes")
@@ -4142,7 +4144,12 @@ class StudioRoutes(TempCase):
             self.assertEqual((code, got.get("file"), got.get("age"), got.get("held")), (200, "Sims 2 Tracker Dolma.package", "Teen", 2), got)
             with open(os.path.join(game, "SavedSims", "Sims 2 Tracker Dolma.package"), "rb") as fh:
                 self.assertEqual(fh.read(), raw)
+            got = self.req("POST", "/api/studio/photosim/ingame", {"id": sid, "hood": "x", "age": "Teen"})[1]
+            self.assertEqual((got.get("file"), got.get("same")), ("Sims 2 Tracker Dolma.package", True), "(1275) the very same Sim isn't written twice")
+            self.assertEqual(os.listdir(os.path.join(game, "SavedSims")), ["Sims 2 Tracker Dolma.package"])
+            raw = made["raw"] = pkgwrite.package_bytes([(0x12345678, 1, 1, 0, b"changed")])
             got = self.req("POST", "/api/studio/photosim/ingame", {"id": sid, "hood": "x"})[1]     # (a second: its own name)
+            self.assertNotIn("same", got)
             self.assertEqual(got.get("file"), "Sims 2 Tracker Dolma 2.package", got)
             listed = self.req("GET", "/api/studio/photosim/ingame?hood=x")[1]["sims"]
             self.assertEqual([(r["file"], r["tag"], r["state"]) for r in listed], [("Sims 2 Tracker Dolma.package", sid, "saved"), ("Sims 2 Tracker Dolma 2.package", sid, "saved")])

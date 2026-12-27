@@ -197,6 +197,19 @@ class PutBack(unittest.TestCase):
             self.assertIn(said, got["error"])
             self.assertTrue(got["final"])
 
+    def test_what_it_was_made_from_goes_back_first(self):
+        """(1276) "needs a material (ID FF10D7AA)... Try again." didn't say it was the other thing taken out."""
+        mat = [0x49596978, 0x1C050000, 0xFF10D7AA]
+        self.record("Sims 2 Tracker a.package", "recolour", raw=b"a", what="the hair recolour “Trucker T”", resources=[mat + [0]])
+        self.record("Sims 2 Tracker b.package", "recolour", raw=b"b", what="the hair recolour “Trucker again T”", needs_downloads=[mat + ["a.package"]])
+        said = "Couldn't save the hair recolour “Trucker again T”: a list of parts needs a material (ID FF10D7AA) that isn't in the package, the game or Downloads."
+        with mock.patch.object(self.made, "save", side_effect=dbpf_write.Refused(said)):
+            got = self.back("Sims 2 Tracker b.package")
+            self.assertEqual(got["error"], "Couldn't put back the hair recolour “Trucker again T”: it needs the hair recolour “Trucker T”, which was taken out too. Put that back first.")
+            self.assertTrue(got["final"], "trying again can't help")
+            self.made.note_put_back("Sims 2 Tracker a.package", "Sims 2 Tracker a.package")
+            self.assertIn("FF10D7AA", self.back("Sims 2 Tracker b.package")["error"], "the other's back, so it's something else")
+
     def test_one_taken_out_by_hand_isnt_offered(self):
         rec = self.made.save(None, dbpf_write.package_bytes(tl.made()["resources"]), tl.template(), what="Maple Corner", place="lotcatalog", kind="lot")
         os.remove(os.path.join(self.game, "LotCatalog", rec["file"]))

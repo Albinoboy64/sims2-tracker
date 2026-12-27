@@ -165,7 +165,8 @@ DATA_PNG = "data:image/png;base64,"
 MAX_LAYER = 6_000_000   # one part's picture (1024 pixels square, as big as a PNG of it can be)
 STAND_IN = {"sex": "f", "tone": 2, "eye": "dkbrown", "brow": "combed", "hair": "brown", "fit": {}}   # (who wears it)
 CLOTHES_WORD = {4: "top", 8: "outfit", 16: "bottom"}
-CLOTHES_START = re.compile(r"^([pctyae])([mfu])(body|top|bottom)?")
+CLOTHES_START = re.compile(r"^(?:([a-z])([mfu])(body|top|bottom)|([pctyae])([mf])(?=%s))" % "|".join(w for w in CLOTHES_WORDS if len(w) > 4))
+# (1233: every one of the game's own says the part, so "cuteskirt" isn't a child's "teskirt"; "ammechanic", as some creators have it, is a man's)
 PACK_TAG = re.compile(r"_?ep\d+(?=_|$)")   # (the expansion pack a part came with, on the end of a word: 'sportyep8_navy')
 HAIR_COLOURS = ("black", "brown", "blond", "red", "grey")
 AGE_WORD = {"p": "toddler ", "c": "child ", "t": "teen ", "e": "elder "}   # (the first letter of a part's name; adults say nothing)
@@ -253,7 +254,7 @@ def wear_labels(names):
             words = [x for x in PACK_TAG.sub("", m[2].removeprefix("hat") if HAT_HAIR.match(plain) else m[2]).removesuffix("_clone").split("_") if x]
             out[name] = (", ".join([_hair_words(words[0]) + (" hat" if HAT_HAIR.match(plain) and not words[0].endswith("hat") else "")] + [_hair_words(x).lower() for x in words[1:]])
                          if words else name)
-        elif m:
+        elif m or re.fullmatch(r"[^\W_]+(_[^\W_]+)+", plain) and "hair" not in plain and not plain.startswith("s2t_"):   # (1280: a creator's own name too, as Make for the game says it)
             out[name] = _clothes_label(plain)
     return out
 
@@ -752,10 +753,10 @@ def make_items(h, sc, qs):
                 name = name[6:] if name.startswith("casie_") else name
                 m = CLOTHES_START.match(name.lower())
                 sex = {1: "f", 2: "m"}.get(gender)
-                who = who_for(m.group(1) if m else "", sex)
+                who = who_for(m and (m.group(1) or m.group(4)) or "", sex)
                 file = _cc_file(planner, v[1], made.downloads)
                 out.append({"key": k, "label": name.startswith("s2t_") and _file_label(file) or _clothes_label(name), "who": who, "file": file,
-                            "what": CLOTHES_WORD[part], "name": name, "age": AGE_OF.get(m.group(1) if m else "", "adult"), "for": for_of(sex)})
+                            "what": CLOTHES_WORD[part], "name": name, "age": AGE_OF.get(m and (m.group(1) or m.group(4)) or "", "adult"), "for": for_of(sex)})
         elif kind == "skins":   # (Phase 4b group 3: the game's four tones, to start from; each with its face's colour)
             from studio import recolour, skins
             ssrc = _skin_source(planner, install)

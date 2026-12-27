@@ -7,6 +7,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -171,6 +172,10 @@ class HairByFields(unittest.TestCase):
         self.assertEqual((db["by_key"]["c:7"]["colour"], db["by_key"]["c:7"]["sex"]), ("", "u"))
         self.assertIs(studio.photo_hair_db(pl), db, "kept while the index is the same")
         self.assertEqual([(studio.hat_hair(pl, k) or {}).get("ages") for k in ("a:3", "a:1", "z:9")], [8, None, None], "(974) a hairstyle with a hat can be drawn in Make for the game")
+        # (1273) a hat made here, for teens only: by its own fields, as its name isn't the game's
+        with mock.patch.dict(Install.idx["gzps"], {"c:9": ["s2t_teal_tfhairhattrucker_1", 1, "", 4, [["hair", 2]], 2, 7, 1, brown], "c:10": ["My Beret", 1, "", 4, [["hat", 2]], 0, 7, 2, brown],
+                                                   "c:11": ["My Bob", 1, "", 4, [["hair", 2]], 0, 7, 1, brown]}):
+            self.assertEqual([(h["sex"], h["ages"]) if (h := studio.hat_hair(pl, k)) else None for k in ("c:9", "c:10", "c:11")], [("f", 4), ("m", 4), None])
         # (1020) through the drawing itself: let past the "isn't made for them" stop, as far as turning the Sim's head
         class Drawn(Exception):
             pass

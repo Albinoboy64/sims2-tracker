@@ -17,6 +17,10 @@ haut hauts bas chemise pantalon jupe arriba abajo camisa camiseta pantalones fal
 sopra sotto maglia pantaloni gonna broek rok""".split())
 COLOURS = frozenset("""black white grey gray red green blue yellow orange pink purple brown beige cream ivory tan navy teal lilac lavender violet
 turquoise mint olive peach coral gold silver maroon burgundy plum rose aqua cyan magenta khaki dark light pale""".split())
+# names many sets have, which say what's worn rather than whose set it is: "Pyjama_Top" and somebody else's "Pyjama_Bottom" needn't go together
+COMMON = frozenset("""pj pjs pyjama pyjamas pajama pajamas sleep sleepwear night nightwear nighty lounge loungewear underwear undies lingerie swim swimwear bikini
+swimsuit formal sport sports sporty athletic gym winter summer set sets new sims sim female male women woman men man girl girls boy boys adult teen child elder
+clothes clothing fashion default my the and of a""".split())
 MIXED = 40   # (more bottoms than this in one of Downloads' folders: a folder for everything, not one set's)
 
 
@@ -29,7 +33,7 @@ def file_words(path):
 def name_words(name):
     stem = MADE_BY_TRACKER.sub("", name)
     words = [w.lower() for w in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+|[^\W\d_a-zA-Z]+", stem)]
-    words = [re.sub(r"(?<=[a-z]{2})(?:top|bottom)s?$", "", w) for w in words]
+    words = [w if w in PART_WORDS else re.sub(r"(?<=[a-z]{2})(?:top|bottom)s?$|(?<=[a-z]{4})(?:shirt|pants|shorts|skirt|trousers|jeans)$", "", w) for w in words]   # (1252: "silkpjshirt" and "silkpjpants")
     words = tuple(w for w in words if w not in PART_WORDS and not re.fullmatch(r"\d{5,}", w))   # (a long number is the upload's, on a sharing site)
     return words if any(not w.isdigit() for w in words) else ()
 
@@ -43,6 +47,17 @@ def alike(a, b):
     if "".join(a) == "".join(b):
         return 1.0
     return len(set(a) & set(b)) / len(set(a) | set(b))
+
+
+def every_word(name):
+    """A name's words with the part and the colour in: "Tank_Girl" and "Peach_Dream" are more than "girl" and "dream" (1252)."""
+    return {w.lower() for w in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+|[^\W\d_a-zA-Z]+", MADE_BY_TRACKER.sub("", name))}
+
+
+def _nearer(a, b):
+    """0 to 0.5, to choose between names that say the same set: how many of all their words they share."""
+    a, b = every_word(a), every_word(b)
+    return len(a & b) / len(a | b) / 2 if a and b else 0.0
 
 
 def makers(path, props):
@@ -79,25 +94,26 @@ def same_set(top, bottoms, path_of, maker_of, name_of=lambda key: ""):
     """Of `bottoms` (keys), those that seem to belong with `top`, [] where nothing says so. In the same file: the ones named most like it (a
     file can hold several sets). Else what's known of each file is weighed (1214 to 1216): the same maker counts most, and another maker counts
     against; then a name the same but for the part and the colour, or partly so; then being in the same folder. It takes the same maker or the
-    same name to be a set at all. path_of(key): the file a part is in; maker_of(key): its creator's ID, or ""; name_of(key): its name in the game."""
+    same name to be a set at all. A name of its own that matches in full counts more than the maker (1251): a stranger may have made the bottoms to go with it. path_of(key): the file a part is in; maker_of(key): its creator's ID, or ""; name_of(key): its name in the game."""
     here = path_of(top)
     if not here:
         return []
     same = [k for k in bottoms if path_of(k) == here]
     if same:
         mine = name_words(name_of(top))
-        return _best(same, {k: alike(mine, name_words(name_of(k))) for k in same})
+        return _best(same, {k: alike(mine, name_words(name_of(k))) + _nearer(name_of(top), name_of(k)) / 5 for k in same})
     folder, words, who, files = os.path.dirname(here), file_words(here), maker_of(top), {}
     together = [k for k in bottoms if os.path.dirname(path_of(k)) == folder]
     beside = set(together) if len(together) <= MIXED else ()
-    score = {}
+    stem, score = lambda path: os.path.splitext(os.path.basename(path))[0], {}
+    own = 5 * any(not w.isdigit() and w not in COMMON and w not in COLOURS for w in words)
     for k in bottoms:
         path = path_of(k)
         if path not in files:
-            files[path] = alike(words, file_words(path))
-        name, maker = files[path], maker_of(k)
+            files[path] = (alike(words, file_words(path)), _nearer(stem(here), stem(path)))
+        (name, near), maker = files[path], maker_of(k)
         if who and maker == who or name == 1:
-            score[k] = (3 if maker == who else -2 if maker else 0) * bool(who) + 3 * name + 2 * (k in beside)
+            score[k] = (3 if maker == who else -2 if maker else 0) * bool(who) + 3 * name + own * (name == 1) + near + 2 * (k in beside)
     return _best(list(score), score)
 
 

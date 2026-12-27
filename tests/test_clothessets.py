@@ -76,6 +76,22 @@ class SameSet(unittest.TestCase):
         self.assertEqual(self.pick(self.planner(("Pyjama_Top", MAKER, ["top"]), ("Pyjama_Bottom", OTHER, ["bottom"]), ("AnnaSleepPants", MAKER, ["bottom"]))), "AnnaSleepPants")
         self.assertEqual(self.pick(self.planner(("Pyjama_Top", MAKER, ["top"]), ("Pyjama_Bottom", OTHER, ["bottom"]), ("zzz", OTHER, ["bottom"]))), "Pyjama_Bottom", "or it's better than any")
 
+    def test_a_name_of_its_own_counts_more_than_the_maker(self):
+        """(1251) A stranger's exactly matching bottom lost to the top's own maker's unrelated ones."""
+        others = [("aaa %d" % n, MAKER, ["bottom"]) for n in range(6)]
+        for who in (OTHER, NOBODY):
+            self.assertEqual(self.pick(self.planner(*others, ("Velvet_Moon_Top", MAKER, ["top"]), ("Velvet_Moon_Bottom", who, ["bottom"]))), "Velvet_Moon_Bottom", who)
+        self.assertEqual(self.pick(self.planner(*others, ("Velvet_Moon_Top", MAKER, ["top"]), ("Velvet_Moon_Bottom", OTHER, ["bottom"]), ("Velvet_Moon_Pants", MAKER, ["bottom"]))), "Velvet_Moon_Pants")
+
+    def test_names_that_are_part_colour_or_garment(self):
+        """(1252) Right in 8.85, then a coin toss: what's left of each name was the same as another set's."""
+        for top, right, wrong in (("Peach_Dream_Top", "Peach_Dream_Bottom", "Mint_Dream_Bottom"), ("Rose_Garden_Top", "Rose_Garden_Bottom", "Blue_Garden_Bottom"),
+                                  ("Tank_Girl_Top", "Tank_Girl_Bottom", "Party_Girl_Bottom"), ("Rock_Star_Top", "Rock_Star_Bottom", "Pop_Star_Bottom"),
+                                  ("silkpjshirt", "silkpjpants", "cottonpjpants")):
+            for order in ((right, wrong), (wrong, right)):
+                files = [(n, MAKER, ["bottom"]) for n in order]
+                self.assertEqual(self.pick(self.planner((top, MAKER, ["top"]), *files)), right, order)
+
     def test_folders_say_which_set_too(self):
         for d in ("AnnaSilkSet", "AnnaCottonSet", "Anna", "Bella"):
             os.makedirs(os.path.join(self.dir, d))

@@ -758,7 +758,7 @@ def lots_family(h, sc, body):
         return {"error": "%s %s stayed in the Sim Bin: open %s in Studio and press Undo under In the game." % (why, names, "them" if len(stayed) == 1 else "each")}
     try:
         for s in sims:
-            r = photo_sim_into_game(h, sc, {"id": s["id"], "age": s.get("age"), "hood": body.get("hood", "")})
+            r = photo_sim_into_game(h, sc, {"id": s["id"], "age": s.get("age"), "hood": body.get("hood", ""), "again": True})   # (a file of their own, so Undo takes out only the family's)
             if r.get("error"):
                 return back("%s (%s)." % (r["error"].rstrip("."), known[s["id"]]["name"]))
             put.append((r["file"], r.get("details")))

@@ -190,6 +190,23 @@ afro buzz curly elegant frosty handlebar persian streak streaks tipped wavy
 bandana bob""".split()), key=len, reverse=True)
 
 
+# (1232, 1280) the game's own names that the rules below get wrong, or that are short for something: each as it stands in the file, and as it's
+# said. By the whole run of letters, so nothing else is read differently.
+SAID = dict(x.split("=") for x in re.split(r"[;\n]+", """afbodydresssequins=dress sequins;afbodyshortdressshoes=short dress shoes;ambodyopenshirtpants=open shirt pants
+auskeleton=skeleton;tuskeleton=skeleton;dudalmatian=dalmatian;dogsmall=dog small;babybluetlogo=baby blue t logo;greentlogo=green t logo;pinktlogo=pink t logo;bkblue=black blue
+blackandt=black and t shirt;blacksprint=black sprint;blacnblu=black and blue;blazertneck=blazer turtleneck;bluenred=blue and red;navyntan=navy and tan
+blusshorttennisshoes=blouse short tennis shoes;busdriver=bus driver;cowmascot=cow mascot;deepseadiver=deep sea diver;eurostyle=euro style;khakistyle=khaki style
+fastfood=fast food;fareast=far east;heartsndaisies=hearts and daisies;highendwaiter=high end waiter;hipbootiscool=hip boot is cool;hmnightout=night out
+hmpartytime=party time;hmredcarpetlongdress=red carpet long dress;hmskatepark=skate park;madscientist=mad scientist;manmaid=man maid;neohippie=neo hippie
+neohippiedress=neo hippie dress;nudecut=nude cut;nudesoft=nude soft;pinksil=pink silk;puffypj=puffy pyjamas;redcami=red camisole;redplate=red plate;steelplate=steel plate
+repoman=repo man;skirtuboots=skirt boots;tropicseaswim=tropic sea swim;pjtanktop=pyjama tank top;pjtop=pj top;suitdoublebreasted=suit double breasted;worldcup=world cup
+chickymonkey=chicky monkey;halfmoon=half moon;bloodred=blood red;pinkonblack=pink on black;blendblond=blended blond;blondcap=blond cap;baldlycan=bald lycan
+casmannequin=mannequin;cottonpink=cotton pink;frostypurple=frosty purple;frostyblond=frosty blond;rodhumble=rod humble;strawberry=strawberry;tophat=top hat
+towelturban=towel turban;wiltedpetals=wilted petals;updoo=updo;pgchoppy=choppy;pgskater=skater;fuzzylongcp=fuzzy long;shorttuckin=short tuck in
+dreadlocklong=dreadlocks long;dreadlockshort=dreadlocks short;npclunchserver=uniform lunch server;manbun=man bun
+simvac=sim vac;paintingcentralasianwalltapes=painting central asian wall tapestry"""))
+
+
 # What each way of splitting a name costs; the cheapest is taken (1201). Set by trying them on 3,000 dictionary words the lists hadn't
 # got, alone and beside a listed one: how often an unknown word came out in pieces, against how often two words stayed stuck together.
 SHORT_WORD = {1: 1.5, 2: 2.5, 3: 0.4, 4: 0.2}   # a listed word this short, which other words often have inside them
@@ -269,13 +286,13 @@ def _split_words(text, words=None, loose=False):
     """'vnecklongsleeve' -> 'vneck long sleeve': split into known words (CLOTHES_WORDS unless given) where _pieces says, and said the UK way."""
     out = []
     for bit in re.findall(r"(?<!\d)\d\ds(?![^\W_])|[^\W\d_]+|\d+|[^\w]+|_+", text):   # (1039: the 70s)
-        out += [UK_WORDS.get(x, x) for x in _pieces(bit, CLOTHES_WORDS if words is None else words, loose)] if bit.isalpha() else [bit]
+        out += [SAID[bit]] if bit in SAID else [UK_WORDS.get(x, x) for x in _pieces(bit, CLOTHES_WORDS if words is None else words, loose)] if bit.isalpha() else [bit]
     return " ".join(" ".join(out).replace("_", " ").split())
 
 
 @functools.lru_cache(maxsize=4096)
 def _words(name):
-    """'expensivecamelback' -> 'Expensive camel back': a thing's name split by WORDS, digits kept apart."""
+    """'expensivecamelback' -> 'Expensive camelback': a thing's name split by WORDS, digits kept apart."""
     text = " ".join({"md": "medium", "wh": "white"}.get(x, x) for x in _split_words(name, WORDS).split())
     return text[:1].upper() + text[1:]
 

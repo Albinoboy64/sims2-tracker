@@ -622,19 +622,34 @@ WEAR_SAID = {"formal": " in formal wear", "swimwear": " in swimwear", "pyjamas":
 def _bottom_they_have(planner, made, sid, spec):
     """(1217) The bottom this photo Sim went into the game with, where none was chosen and the tracker picked one from Downloads for this very top:
     which one is picked can change (new clothes, a better rule), and they keep what they have. From the record of what was made, which lists
-    the Downloads clothes each file needs. None where there's none; one that no longer fits is passed over by whoever puts it on."""
+    the Downloads clothes each file needs; one taken out again (Undo) isn't what they have (1254), so then a bottom is picked afresh. None where
+    there's none; one that no longer fits is passed over by whoever puts it on."""
     from studio import cc_check, savedsim
     outfits, top = planner.install.idx.get("outfits", {}), (spec.get("outfit") or "").lower()
     v = outfits.get(top)
     if spec.get("bottom") or not isinstance(v, (list, tuple)) or v[5] != 4 or not isinstance(v[1], int) or v[1] < planner.install.idx.get("cc_from", 1 << 30) or not savedsim.wear_kind(v[4]):
         return None
     for r in reversed(made.manifest()["made"]):
-        if r.get("place") != "savedsims" or r.get("tag") != sid:
+        if r.get("place") != "savedsims" or r.get("tag") != sid or r.get("undone"):
             continue
         needs = {"%08x:%08x" % (n[1], n[2]) for n in r.get("needs_downloads") or () if n[0] == cc_check.T["GZPS"]}
         lows = [k for k in needs if k in outfits and outfits[k][5] == 16]
         if top in needs and len(lows) == 1:
             return lows[0]
+    return None
+
+
+def _there_already(made, sid, raw):
+    """(1275) The record of this photo Sim's file in the game that is these very bytes, or None: a second would only be the same Sim twice."""
+    digest = hashlib.sha256(raw).hexdigest()
+    for r in reversed(made.manifest()["made"]):
+        if r.get("place") == "savedsims" and r.get("tag") == sid and r.get("state") == "saved" and not r.get("undone") and r.get("sha256") == digest:
+            try:
+                with open(os.path.join(made.saved_sims, r["file"]), "rb") as f:
+                    if f.read(len(raw) + 1) == raw:
+                        return r
+            except OSError:
+                pass   # (gone, or held by something: saved again, as before)
     return None
 
 
@@ -739,8 +754,9 @@ def photo_sim_into_game(h, sc, body):
         stem, n = got["file"], 2
         while os.path.lexists(os.path.join(made.saved_sims, stem + ".package")):
             stem, n = "%s %d" % (got["file"], n), n + 1
+        same = None if made_now or body.get("again") else _there_already(made, sid, got["raw"])
         try:
-            rec = made.save(stem, got["raw"], world, "the saved Sim “%s” as %s %s%s" % (spec["name"], "an" if got["age"][0] in "AE" else "a", got["age"].lower(), WEAR_SAID.get(got.get("wear"), "")),
+            rec = same or made.save(stem, got["raw"], world, "the saved Sim “%s” as %s %s%s" % (spec["name"], "an" if got["age"][0] in "AE" else "a", got["age"].lower(), WEAR_SAID.get(got.get("wear"), "")),
                             place="savedsims", tag=sid, **({"uses": ("WEAR_IN_GAME",)} if got.get("wear") else {}))
         except dbpf_write.Refused as e:
             return failed(str(e))
@@ -763,7 +779,7 @@ def photo_sim_into_game(h, sc, body):
             "needs": len(rec.get("needs_downloads") or []), **({"made_tone": True} if tone else {}),
             **({"left": left} if cc_check.CUSTOM_LOOKS and (left := _custom_left(asked, spec, tone, got)) else {}),
             **({"wear": got["wear"]} if got.get("wear") else {}),   # (1096: clothes that aren't for every day, under the wear they're for)
-            **({"off": off} if off else {}), **({"details": made_now} if made_now else {})}
+            **({"off": off} if off else {}), **({"details": made_now} if made_now else {}), **({"same": True} if same else {})}
 
 
 def photo_sim_out_of_game(h, sc, body):

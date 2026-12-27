@@ -1303,7 +1303,8 @@
           hshape: "Their hair has the style's own shape, not the photo's.", body: "They have the game's usual body, not a fit or fat one.", xs: "The extra shape of their face was left off."})[k] || ""),
         got.needs ? `They use ${got.needs} ${got.needs === 1 ? "item" : "items"} from Downloads, which the game needs to show them.` : ""].filter(Boolean);
       const said = more => `<p class="hint">Saved. Next, start the game and follow steps 3 to 5 above to find them in the Sim Bin.${more}</p>`;
-      g.msg = said(notes.length ? " " + esc(notes.join(" ")) : ""); g.saved = [g.msg, said("")]; g.savedAs = photoKey(ph);   // (1060: and without what's true of that age only)
+      if (got.same) g.msg = `<p class="hint">They're already in the game just like this${got.age ? `, as ${/^[AE]/.test(got.age) ? "an" : "a"} ${esc(got.age.toLowerCase())}` : ""}, so nothing was added.</p>`;
+      else g.msg = said(notes.length ? " " + esc(notes.join(" ")) : ""); g.saved = got.same ? null : [g.msg, said("")]; g.savedAs = photoKey(ph);   // (1060: and without what's true of that age only)
     }
     await photoGameState(ph);
     redraw();

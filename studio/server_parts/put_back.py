@@ -72,6 +72,15 @@ def _lot_template_of(install, raw):
     return _lot_parts(path) if path else None
 
 
+def _needs_first(made, rec):
+    """(1276) What this was made from, where that has been taken out too and would have to go back first: its name, or None."""
+    recs = made.manifest()["made"]
+    there = {tuple(x[:3]) for r in recs if not r.get("undone") for x in r.get("resources") or ()}
+    needs = {tuple(n[:3]) for n in rec.get("needs_downloads") or ()} - there
+    return next((r.get("what") for r in reversed(recs) if r.get("undone") and r["undone"].get("kept") and not r["undone"].get("back") and r.get("what")
+                 and r.get("sha256") != rec.get("sha256") and needs & {tuple(x[:3]) for x in r.get("resources") or ()}), None)
+
+
 def made_put_back(h, sc, body):
     """Put it back: body {"hood", "file"[, "place", "station", "sha"]}, as the made list and Tracker's changes name it
     (sha: which one, when two undone files share a name)."""
@@ -84,6 +93,7 @@ def made_put_back(h, sc, body):
     _, install, made = _ingame_place(h, sc, body.get("hood", ""))   # (Bad: refused, as the other routes)
     if _game_running():
         return {"error": "Couldn't put it back: The Sims 2 is open. Close the game, then try again."}
+    rec = None
     try:
         rec, raw = made.undone_bytes(file, place, station, sha)
         what, kind = rec.get("what") or "the made item", rec.get("kind")
@@ -138,6 +148,9 @@ def made_put_back(h, sc, body):
         except dbpf_write.Refused as e:   # (it's in the game all the same: only the note that it was put back is missing)
             log.warning("Studio: %s", e)
     except dbpf_write.Refused as e:
+        first = _needs_first(made, rec) if rec and "that isn't in the package, the game or Downloads" in str(e) else None
+        if first:
+            return {"error": "Couldn't put back %s: it needs %s, which was taken out too. Put that back first." % (what, first), "final": True}
         return {"error": re.sub(r"^Couldn't (?:save (.+?)|put (.+?) in the game): ", lambda m: "Couldn't put back %s: " % (m.group(1) or m.group(2)), str(e)),
                 **({"final": True} if isinstance(e, dbpf_write.NoCopy) else {})}   # (1059: no "Try again." after it)
     return {"ok": True, "file": new["file"], "what": what}

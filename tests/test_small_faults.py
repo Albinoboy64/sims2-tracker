@@ -357,6 +357,14 @@ class Studio(TempCase):
                     self.assertEqual(say(want.lower().replace(" ", "")), want)
         self.assertEqual([studio_server._clothes_label(n) for n in ("asha_nighttop_red", "ammechanic_dkblue", "afbodypajamas_ltblue")],
                          ["Asha, night top red", "Mechanic, dark blue", "Pyjamas, light blue"])
+        # (1233: two letters like the game's age and sex, at the start of a creator's own name, stay; 1232, 1280: the game's that no rule gets right)
+        self.assertEqual([studio_server._clothes_label(n) for n in ("cuteskirt_pink", "emma_top_01", "amanda_dress_01", "puffsleeve_white", "dudalmatian", "fubodycat", "lubodydogsmall",
+                                                                    "afbodyhipbootiscool", "aftopshirt_bloodred")],
+                         ["Cute skirt, pink", "Emma, top 01", "Amanda, dress 01", "Puff sleeve, white", "Dalmatian", "Cat", "Dog small", "Hip boot is cool", "Shirt, blood red"])
+        self.assertEqual([studio_server._hair_words(n) for n in ("pinkonblack", "blendblond", "updoo", "dreadlocklong", "tophat")], ["Pink on black", "Blended blond", "Updo", "Dreadlocks long", "Top hat"])
+        self.assertEqual(studio_server.wear_labels(["asha_nighttop_red", "aftopshirt_red", "myhair_red", "s2t_x"]), {"asha_nighttop_red": "Asha, night top red", "aftopshirt_red": "Shirt, red"},
+                         "the wardrobe says a creator's clothes as Make for the game does")
+        self.assertEqual([k for k, v in studio_server.SAID.items() if not re.fullmatch("[a-z]+", k) or not re.fullmatch("[a-z ]+", v)], [])
 
     def test_a_missing_part_of_the_games_is_said_plainly(self):
         """1148: "a list of parts needs a material (ID FF6DFBDC) that isn't in the package, the game or Downloads"."""

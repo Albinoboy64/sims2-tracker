@@ -1047,7 +1047,9 @@
         if (!ph.cv) return;
         const n = ++ph.run;
         stopLooking(); closeWard();
-        const prev = ph.spec && (ph.chose?.size || ph.choseFit?.size) ? ph.spec : null;   // (8.37, item 24: their own choices, kept)
+        if (!ph.making) ph.whole = ph.spec;   // (one overtaken half way isn't a Sim of theirs)
+        const had = ph.whole, prev = had && (ph.chose?.size || ph.choseFit?.size) ? had : null;   // (8.37, item 24: their own choices, kept)
+        if (had && ph.madeFor) (ph.looks ??= {})[ph.madeFor] = {sp: had, chose: new Set(ph.chose || []), fit: new Set(ph.choseFit || [])};   // (1272: theirs at this age, for when they come back to it)
         set.inert = true;   // (0.74: the old settings can't be saved or moved while the new fit is made)
         ph.making = n;
         waitText(prog, "Finding the faces (the first time takes a few seconds)…");
@@ -1115,11 +1117,16 @@
             ph.browRead = br;
             if (br?.brow && !ph.spec.cmk?.brows) ph.spec.brow = br.brow;
           }
-          const lost = prev ? keepChoices(prev, ph.spec) : false;
+          let lost = prev ? keepChoices(prev, ph.spec) : false;
+          const now = [ph.pick || 0, ph.spec.sex, ph.spec.age || "Adult"].join(), turn = ph.madeFor && now !== ph.madeFor, back = turn ? ph.looks?.[now] : null;
+          ph.madeFor = now; ph.whole = null; ph.anew = !!turn && !back;
+          if (back) { backAs(back, ph.spec); lost = false; } else if (turn && (had?.style || had?.outfit) && (had.sex !== ph.spec.sex || (had.age || "Adult") !== (ph.spec.age || "Adult"))) lost = true;
           const turned = (ph.more || []).some(m => m.L && (m.kind === "side" || m.kind === "angled"));
           prog.textContent = (ph.faces.length > 1 ? `${ph.faces.length} faces found: choose another under Face, or click it on the photo. ` : "")
             + (col.grey && ph.age !== "Elder" && box.querySelector("#scPhAge") ? "The hair looks grey: choose Elder under Age for an older face and grey hair. " : "")
-            + (prev ? "Made again, with your choices kept." + (lost ? " Their hairstyle, clothes, brows and make-up are chosen afresh for the new age or sex." : "")
+            + (back ? "Made again, with the hairstyle, clothes and choices they had before."
+               : lost ? "Made again. Their hairstyle, clothes, brows and make-up are chosen afresh for the new age or sex; change it back and yours return."
+               : prev ? "Made again, with your choices kept."
                : turned ? "Made. Check their hair and clothes, then Save."   // (8.37, item 24: the next step said)
                : "Made. If you have a photo from the side, add it now. Then check their hair and clothes, and Save.");
           settings(); show();
@@ -1149,7 +1156,7 @@
         src.getContext("2d").drawImage(bmp, 0, 0, src.width, src.height); bmp.close?.();
         ph.spec = nameAfter(ph.spec, ph.raw);
         ph.src = src; ph.cv = cv; ph.faces = null; ph.raw = f.name.replace(/\.[^.]+$/, "").slice(0, 60); ph.ref = null; ph.refPick = false; ph.markPick = null; ph.q = null;
-        ph.chose = null; ph.choseFit = null; ph.hairFrom = "";   // (a new first photo: someone new, so nothing of theirs to keep)
+        ph.chose = null; ph.choseFit = null; ph.hairFrom = ""; ph.looks = ph.madeFor = ph.whole = null;   // (a new first photo: someone new, so nothing of theirs to keep)
         box.querySelector("#scPhKeepRow").hidden = false;   // (0.49: a photo to keep, if they want)
         drawFaces(); photosHtml(); run();
       };
@@ -1266,19 +1273,26 @@
       const KEYS = {tone: ["tone", "skin"], eye: ["eye", "eyeg"], hair: ["hair", "hairg"], brow: ["brow"], beard: ["beard"], acc: ["acc"],
                     makeup: ["makeup"], marks: ["marks"], agel: ["agel"], body: ["body"], outfit: ["outfit", "oname", "bottom", "bname"], style: ["style", "sname"]};
       const CMK = {brow: ["brows"], beard: ["beard", "stubble"]};
+      function keepLook(g, prev, sp) {
+        for (const k of KEYS[g] || []) { if (prev[k] === undefined) delete sp[k]; else sp[k] = prev[k]; }
+        const cm = g === "makeup" ? Object.keys(prev.cmk || {}).filter(k => !["brows", "beard", "stubble"].includes(k)) : CMK[g] || [];
+        if (!cm.length && g !== "makeup") return;
+        const m = {...(sp.cmk || {})};
+        for (const k of g === "makeup" ? Object.keys(m).filter(k => !["brows", "beard", "stubble"].includes(k)) : cm) delete m[k];
+        for (const k of cm) if (prev.cmk?.[k]) m[k] = prev.cmk[k];
+        if (Object.keys(m).length) sp.cmk = m; else delete sp.cmk;
+      }
+      // (1272) an age or sex they've been at before: what goes with it as it was then, theirs or found
+      function backAs(was, sp) {
+        for (const g of SAME_LOOK) if (was.chose.has(g) || (g === "style" || g === "outfit") && was.sp[g]) { keepLook(g, was.sp, sp); if (was.chose.has(g)) (ph.chose ??= new Set()).add(g); }
+        if (was.fit.size) { sp.fit = {...sp.fit, ...Object.fromEntries([...was.fit].filter(k => was.sp.fit?.[k] !== undefined).map(k => [k, was.sp.fit[k]]))}; ph.choseFit = new Set(was.fit); }
+      }
       function keepChoices(prev, sp) {
         const same = prev.sex === sp.sex && (prev.age || "Adult") === (sp.age || "Adult");
         let lost = false;
         for (const g of ph.chose || []) {
           if (SAME_LOOK.has(g) && !same) { lost = true; continue; }
-          for (const k of KEYS[g] || []) { if (prev[k] === undefined) delete sp[k]; else sp[k] = prev[k]; }
-          const cm = g === "makeup" ? Object.keys(prev.cmk || {}).filter(k => !["brows", "beard", "stubble"].includes(k)) : CMK[g] || [];
-          if (cm.length || g === "makeup") {
-            const m = {...(sp.cmk || {})};
-            for (const k of g === "makeup" ? Object.keys(m).filter(k => !["brows", "beard", "stubble"].includes(k)) : cm) delete m[k];
-            for (const k of cm) if (prev.cmk?.[k]) m[k] = prev.cmk[k];
-            if (Object.keys(m).length) sp.cmk = m; else delete sp.cmk;
-          }
+          keepLook(g, prev, sp);
         }
         if (ph.choseFit?.size) {
           if (same) sp.fit = {...sp.fit, ...Object.fromEntries([...ph.choseFit].filter(k => prev.fit?.[k] !== undefined).map(k => [k, prev.fit[k]]))};
@@ -1324,7 +1338,7 @@
         const me = ph.looking = {}, src = ph.src, sp = ph.spec, from = ph.hairFrom || "";
         const still = () => ph.looking === me && ph.src === src && ph.spec === sp && (ph.hairFrom || "") === from && box.isConnected;
         const over = {over: true}, bar = (pct, text) => { if (!still()) throw over; lookBox.hidden = false; lookBox.innerHTML = progHtml(pct, text); };
-        const free = (k, field_) => !ph.chose?.has(k) && !ph.id && !sp[field_] && !PH.onlineEnd;   // (theirs to change still)
+        const free = (k, field_) => !ph.chose?.has(k) && (!ph.id || ph.anew) && !sp[field_] && !PH.onlineEnd;   // (theirs to change still)
         const said = {on: [], listed: [], no: []};
         try {
           try {
