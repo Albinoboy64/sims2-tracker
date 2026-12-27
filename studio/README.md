@@ -13,6 +13,18 @@ Create parts) fill the window.
 
 ## What's new
 
+- **Views on a lot, copying a video and sitting** (27 Dec 2026, for the release after 8.86; 1103 to 1107, 1131, 1204 to 1207, 1211, 1212).
+  - **Views** (`clearWay`, `lotSolid`): what stands in the scene counts as in the way as the lot's own things do (not against hips: chairs are pushed in), every Sim is judged however many
+    there are, and a door is tested where it swings to when a Sim stands at it. Fans and windmills don't count. Each point is tested with one either side of it (7 cm at the head, 12 at the
+    body), as a chair could hide half a face with the middle just clear. The room left round things is 20 cm, not a share of the distance. Top looks at five places round the head. Fit
+    prefers a turn that shows faces, and lies the camera down again after Top. Between 10 and 380 ms a press, on 1 Tesla Court.
+  - **Set start here and Set end here** (1207) within a quarter of a second of the part's other end move the whole part there, its length kept, instead of leaving a fifth of a second.
+  - **Sitting** (`SEAT`): a dancer whose knees and thighs both move is left standing when their knees bend well three times or more in six seconds, however little they move (1103), and someone
+    swinging their legs on a seat, thighs still, is sat (1105, 1131). Moving the 36 degrees down to 34 made a real drummer 13% wrong, so it stays.
+  - **What is still read wrongly** (1104), of the made-up set, 1,018 of 8,466 clips, each named in `sitting_known.json`: a dancer holding one bent shape from start to end (142 of 576, leaning
+    a little 329 of 864, in between 143 of 384), the same moving little or slowly (158 of 2,592), someone on another kind of seat all through (63 of 252) or on a usual one (64 of 288, in between
+    27 of 128), swinging their legs (54 of 324), and someone slouching down and up who never stands (34 of 36). All 14 real clips come out right.
+  - The page check for sitting on the floor (1106) passes on 8.77's rule as well, so it doesn't show that a later change is needed there. It stays, as it would catch a rule that broke it.
 - **Names split better, and four small faults from the eighteenth check** (27 Dec 2026, for the release after 8.85; 1201 to 1203, 1209, 1210).
   - **Names** (`server_parts/names.py`, 1201): 8.84 and 8.85 broke or joined many names they'd had right. The word lists and the splitter have a file of their own now, and one way of
     splitting for everything in place of `_rejoined`, `things=` and the separate costs (the entries below tell of those as they were). `_pieces` takes the cheapest split: a known word costs

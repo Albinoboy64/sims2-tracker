@@ -467,6 +467,8 @@
           await put(A, 0); await put(B, 0.4); await go(0.9); q("#scTrimIn").click(); eq(now(), [0.9, 1.3], "the start past the part's end");
           await go(0.5); q("#scTrimOut").click(); eq(now(), [0.1, 0.5], "the end before the part's start");
           await go(0.2); q("#scTrimIn").click(); eq(now(), [0.2, 0.5], "within the part, only the start moves");
+          await put(B, 0.9); await put(A, 0.4); await go(0.4); q("#scTrimOut").click(); eq(now(), [0, 0.5], "(1207) the end at the part's own start: the part goes there, as long as it was");
+          await put(B, 1.3); await put(A, 0.8); await go(1.1); q("#scTrimIn").click(); eq(+(now()[1] - now()[0]).toFixed(1), 0.5, "and the start a hair before its end");
           // (1202) a part cut short by the video's end says so, and the message goes at the next change to the part
           const short = () => [...document.querySelectorAll("#toast .toast")].filter(t => /^The part is shorter now/.test(t.dataset.msg || t.textContent)).length;
           const all = Math.floor(10 * v.duration) / 10; await put(A, 0); await put(B, all - 1); await go(all - 1.1); q("#scTrimIn").click(); eq(short(), 1, `said to be shorter: ${now()} of ${all}`);

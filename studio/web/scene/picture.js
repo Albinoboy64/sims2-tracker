@@ -393,6 +393,7 @@
     cam().zoom = Math.max(ZOOM[0], Math.min(ZOOM[1], 1.55 / span * Math.min(1, high / 1.8)));
     draw();
     lookAt([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2]);
+    if (cam().pitch > 60) viewTo(cam().yaw, 0);   // (1204: Fit after Top went on looking straight down)
     clearWay(shown(), [30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180], true);
   }
   function viewOf(key) {

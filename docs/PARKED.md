@@ -7,7 +7,10 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.84 to 8.86 (27 Dec 2026).
+Everything before these went out in 8.84 to 8.86 (27 Dec 2026).
+
+- "Scene: Front, Side, Top and Fit on a lot find a clear view of everyone more often. Things you've added, open doors and every Sim there count now."
+- "Copying a video: someone swinging their legs on a seat is sat, and a dancer who bounces a little is left standing more often."
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 

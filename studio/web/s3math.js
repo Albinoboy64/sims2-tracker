@@ -496,13 +496,15 @@
   // down. null: the feet are out of the picture, so the thighs alone decide; NaN: seen from behind.
   // (1074) A frame counts as standing only with the hips open too (within SEAT.open): a seated body whose thighs read sloping isn't upright.
   // (1102) Or with the knees SEAT.more degrees straighter than they get in the clip: a dancer whose stance is bent over goes on down from it,
-  // and that sitter, much the same shape, doesn't.
-  // (1073) Someone who never stands, knees moving by SEAT.moves degrees or more over six seconds, is dancing unless they're well bent: real dancers'
-  // go through 36 to 106, real sitters' 5 to 31.
+  // and that sitter, much the same shape, doesn't. (1105) Their thighs come down by as much too: a sitter who only straightens their knees isn't up.
+  // (1073, 1103) Someone who never stands, whose knees move by SEAT.moves degrees or more over six seconds and their thighs by SEAT.thighs, is dancing:
+  // real dancers' thighs go through 12 to 118, real sitters' 0 to 14, whatever their feet do. With the knees well bent they have to go up and down
+  // as well (SEAT.turns): someone who sits down moves as much, once.
+  // (1105, 1131) Shins that swing by SEAT.swing or more while the thighs keep still (SEAT.still) are a sitter's: nobody standing can do that with both legs.
   // (1076) Thighs near level with the feet well tucked back are a sitter's: no dancer's thighs come up that far.
   // sure: how sure the model is of the surer knee; under half, only level thighs count, and out of view (below 0) no one is sat.
   // Not told apart: someone who holds one squat, hardly moving, the whole clip long reads just as someone seated filmed from above or below.
-  const SEAT = {stood: 55, open: 30, more: 8, moves: 36, stands: 10, spread: 25, down: 28, up: 12, away: 40, legs: 0.55, legsTilt: 0.6, legsUp: 0.4, thigh: 55, low: 42, level: 72, ahead: 0.22, aheadLow: 0.08, shin: 55, knee: 76};
+  const SEAT = {stood: 55, open: 30, more: 8, moves: 36, thighs: 16, turns: 3, swing: 24, still: 10, stands: 10, spread: 25, down: 28, up: 12, away: 40, legs: 0.55, legsTilt: 0.6, legsUp: 0.4, thigh: 55, low: 42, level: 72, ahead: 0.22, aheadLow: 0.08, shin: 55, knee: 76};
   const between = (a, b) => Math.acos(Math.max(-1, Math.min(1, dot(a, b) / Math.max(1e-6, len(a) * len(b))))) / deg;
   const kneesOf = p => LEG_PTS.map(([h, k, [a]]) => between(sub(p[k], p[h]), sub(p[a], p[k])));   // (degrees, 0 for a straight leg)
   const hipsOf = p => 180 - between(sub(mid(p[MPP.lsh], p[MPP.rsh]), mid(p[MPP.lhip], p[MPP.rhip])), LEG_PTS.reduce((t, [h, , [a]]) => add(t, sub(p[a], p[h])), [0, 0, 0]));   // (the back against the legs' line, 0 for upright)
@@ -511,14 +513,20 @@
     const middle = xs => { const s = xs.filter(v => v != null && !Number.isNaN(v)).sort((a, b) => a - b); return s.length ? s[s.length >> 1] : null; };
     const round = (xs, f) => xs.slice(Math.max(0, f - 7), f + 8), clear = f => !sure || sure[f] >= 0.5;
     const folds = P.filter(Boolean).map(p => Math.max(...kneesOf(p))).sort((x, y) => x - y), most = folds[Math.floor(0.95 * (folds.length - 1))] || 0;
-    const down = P.map((p, f) => { if (!p || !clear(f) || legs && legs[f] !== null && legs[f] <= SEAT.legs || Math.max(...kneesOf(p)) >= SEAT.stood || hipsOf(p) > SEAT.open && Math.max(...kneesOf(p)) > most - SEAT.more) return null; const v = LEG_PTS.reduce((t, [h, , [a]]) => add(t, sub(p[a], p[h])), [0, 0, 0]); return Math.atan2(-v[1], -v[2]) / deg; }).filter(v => v !== null).sort((a, b) => a - b);
+    const thighs = (p, q = [0, 0, 0, 1]) => LEG_PTS.reduce((t, [h, k]) => t + between(qrot(q, sub(p[k], p[h])), [0, 0, -1]), 0) / 2;   // (degrees off straight down)
+    const offs = P.filter(Boolean).map(p => thighs(p)).sort((x, y) => x - y), high = offs[Math.floor(0.95 * (offs.length - 1))] || 0;
+    const down = P.map((p, f) => { if (!p || !clear(f) || legs && legs[f] !== null && legs[f] <= SEAT.legs || Math.max(...kneesOf(p)) >= SEAT.stood || hipsOf(p) > SEAT.open && (Math.max(...kneesOf(p)) > most - SEAT.more || thighs(p) > high - SEAT.more)) return null; const v = LEG_PTS.reduce((t, [h, , [a]]) => add(t, sub(p[a], p[h])), [0, 0, 0]); return Math.atan2(-v[1], -v[2]) / deg; }).filter(v => v !== null).sort((a, b) => a - b);
     const known = down.length >= SEAT.stands && down[down.length * 3 >> 2] - down[down.length >> 2] < SEAT.spread;
     const away = !!legs && legs.filter(v => Number.isNaN(v)).length * 2 > legs.filter(v => v !== null).length;
     const lean = middle(P.map(p => { if (!p) return null; const u = sub(mid(p[MPP.lsh], p[MPP.rsh]), mid(p[MPP.lhip], p[MPP.rhip])); return Math.atan2(u[1], u[2]) / deg; })) || 0;
     const tilt = known ? Math.max(-45, Math.min(45, middle(down))) : Math.max(-(away ? SEAT.away : SEAT.up), Math.min(SEAT.down, lean));
     const level = axisQ([1, 0, 0], tilt * deg);
     const bends = P.map(p => p ? kneesOf(p).reduce((a, b) => a + b) / 2 : null);
-    const moving = f => { const b = bends.slice(Math.max(0, f - 45), f + 46).filter(v => v !== null).sort((x, y) => x - y), n = b.length - 1; return b[Math.floor(0.95 * n)] - b[Math.ceil(0.05 * n)] > SEAT.moves; };
+    const highs = P.map(p => p ? thighs(p, level) : null), six = (xs, f) => { const a = Math.max(0, Math.min(P.length - 91, f - 45)); return xs.slice(a, a + 91).filter(v => v !== null); };   // (the six seconds round a frame)
+    const span = (xs, f) => { const b = six(xs, f).sort((x, y) => x - y), n = b.length - 1; return [b[Math.ceil(0.05 * n)], b[Math.floor(0.95 * n)] - b[Math.ceil(0.05 * n)]]; };
+    const turns = f => { const [lo, by] = span(highs, f); let up = null, n = 0; for (const v of six(highs, f)) { const now = v > lo + 0.75 * by ? true : v < lo + 0.25 * by ? false : up; if (up !== null && now !== up) n++; up = now; } return n; };
+    const moving = (f, bent) => span(bends, f)[1] > SEAT.moves && span(highs, f)[1] > SEAT.thighs && (!bent || turns(f) >= SEAT.turns);
+    const swings = f => span(bends, f)[1] > SEAT.swing && span(highs, f)[1] < SEAT.still;
     const shaped = (p, q, L, dim) => {
       const g = LEG_PTS.map(([h, k, [a]]) => { const th = qrot(q, sub(p[k], p[h])), s = qrot(q, sub(p[a], p[k])), lt = len(th), ls = len(s); return {off: between(th, [0, 0, -1]), fore: th[1] / Math.max(1e-6, lt), shin: Math.abs(Math.atan2(-s[1], -s[2])) / deg, ahead: (th[1] + s[1]) / Math.max(1e-6, lt + ls)}; });
       const off = (g[0].off + g[1].off) / 2, least = Math.min(g[0].off, g[1].off), ahead = (g[0].ahead + g[1].ahead) / 2;
@@ -536,7 +544,7 @@
       const dim = sure ? middle(round(sure, f)) : 1, near = legs ? round(legs, f) : [], L = near.some(v => v != null && !Number.isNaN(v)) ? middle(near) : near.some(v => Number.isNaN(v)) ? NaN : legs ? null : NaN;
       if (dim < 0) return false;
       const least = Math.min(...kneesOf(p)), plain = L <= SEAT.legs;
-      if (!known && least < SEAT.knee && (!plain && (away || Math.abs(tilt) > 15) || moving(f))) return false;
+      if (!known && (least < SEAT.knee && !plain && (away || Math.abs(tilt) > 15) && !swings(f) || moving(f, least >= SEAT.knee))) return false;
       return shaped(p, level, L, dim < 0.5);
     });
     return {seated, tilt, known};

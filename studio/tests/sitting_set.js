@@ -51,6 +51,12 @@ window.sittingSet = (M, real) => {
       if (!lean) over.forEach((rest, i) => made("dancer, bent over, for a while", `${name}, from a lean of ${25 + 10 * i}`, false, p, round, up, {rest}));
     }
     for (const [t, s] of DANCES) for (const lean of [5, 10, 15]) made("dancer, leaning a little, all through", `thighs ${t}, shins ${s}, lean ${lean}`, false, body(t, s, lean), round, up);
+    // (1103) dancers whose knees go through less, or through as much more slowly; (1105, 1131) sitters who swing their legs or slouch and never stand
+    for (const [t, s] of DANCES) for (const [swing, secs] of [[36, 1], [32, 1], [24, 1], [40, 2], [40, 3], [40, 4], [60, 2], [60, 3], [60, 6]]) {
+      made("dancer, other movements", `thighs ${t}, shins ${s}, lean 20, knees through ${swing} in ${secs} s`, false, f => { const a = Math.sin(f * 2 * Math.PI / (15 * secs)); return body(t + 0.3 * swing * a, s + 0.2 * swing * a, 20); }, round, up);
+    }
+    for (const t of [70, 75, 85]) for (const swing of [30, 50, 70]) made("sitter, swinging their legs", `thighs ${t}, shins through ${swing}`, true, f => body(t, swing / 2 * (Math.sin(f * 2 * Math.PI / 15) - 1), 0), round, up);
+    made("sitter, slouching down and up", "every 4 s", true, f => { const a = 0.5 - 0.5 * Math.cos(f * 2 * Math.PI / 60); return body(85 - 20 * a, -25 * a, -20 * a); }, round, up);
     for (const [name, v] of Object.entries(SEATS)) { made("other seats, all through", name, true, body(...v), round, up); made("other seats, for a while", name, true, body(...v), round, up, {rest: stood}); }
     for (const [name, v] of Object.entries(SITS)) {
       made("sitter, all through", name, true, body(...v), round, up); made("sitter, for a while", name, true, body(...v), round, up, {rest: stood});
