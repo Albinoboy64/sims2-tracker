@@ -107,6 +107,9 @@ AGE_BITS = {0: 1, 1: 2, 2: 4, 3: 8 | 64, 4: 16, 5: 32}   # catalog "age" flags: 
 # outfit lists in their character file (category << 16 | part: part 1 hair, 2 face, 4 top, 8 body, 16 bottom).
 # Checked on the catalog's own names (swimwear, pyjamas, tuxedos, tracksuits, parkas...).
 OUTFIT_CATS = {"everyday": 1, "formal": 32, "pyjamas": 16, "swimwear": 8, "athletic": 512, "outerwear": 4096}
+EVERYDAY_CATS = 7   # (everyday is three of the game's marks: 1, 2 and 4)
+# (1096) the other kinds of wear, in the order one is picked for clothes made for several
+WEAR_CATS = {"formal": 32, "swimwear": 8, "pyjamas": 16, "athletic": 512, "outerwear": 4096}
 GENDER_BITS = {"f": 1, "m": 2}
 OUTFIT_BAD = re.compile(r"naked|nude|maternity|mascot|costume|claus|lobot|bigfoot|superhero|witch|zombie|alien|robot|"
                         r"uniform|socialworker|foodjudge|hermit|santa|fairy|grim|repo|police|nanny|maid|gardener|burglar")
@@ -5520,22 +5523,38 @@ class Planner:
         Create-a-Sim would offer it: same age and sex, sharing one of the top's categories (everyday, formal...),
         no hidden, costume or CAS-only parts. Picked by the top's own key, so the same top always gets the same
         bottom (no dice: the outfits and children picked stay exactly as they were). None if there's none.
-        cats: only for these categories (1096), rather than any the top has."""
+        cats: only for these categories (1096), rather than any the top has. (1129) Without them, one that isn't for what
+        the top is worn for in the game (EVERYDAY_CATS, else the first of WEAR_CATS) is picked again among those that are,
+        so what's drawn and what goes into the game are the same."""
         top = self.install.idx.get("outfits", {}).get(top_key)
         if not top:
             return None
-        cats = cats or top[4] or 0
+        if not cats:
+            has = top[4] or 0
+            worn = EVERYDAY_CATS if not has or has & EVERYDAY_CATS else next((b for b in WEAR_CATS.values() if has & b), 0)
+            low = self._bottom_of(top_key, top, age, sex, has)
+            marks = (self.install.idx["outfits"][low][4] or 0) if low else 0
+            return low if not worn or low and (not marks or marks & worn) else self._bottom_of(top_key, top, age, sex, worn)
+        return self._bottom_of(top_key, top, age, sex, cats)
+
+    def _bottom_of(self, top_key, top, age, sex, cats):
+        """bottom_for's pick among the bottoms of these categories."""
         key = (age, sex, cats)
         cache = self.__dict__.setdefault("_bottoms", {})
         if key not in cache:
-            letter, out = "pctaeb"[age], []
+            letter, out, more, cc_from = "pctaeb"[age], [], [], self.install.idx.get("cc_from", 1 << 30)
             for k, v in self.install.idx.get("outfits", {}).items():
                 name, ages, gender, category, flags = v[0], v[2] or 0, v[3] or 0, v[4] or 0, v[6] or 0
                 if (v[5] == 16 and ages & (8 if age == 3 else AGE_BITS[age]) and (not gender or gender & GENDER_BITS[sex])
-                        and category & (cats or 1) and not flags & 1 and name[:1] == letter and not name.startswith("casie_")
+                        and category & (cats or 1) and not flags & 1 and not name.startswith("casie_")
                         and not OUTFIT_BAD.search(name) and "naked" not in name):
-                    out.append((name, k))
-            cache[key] = [k for _, k in sorted(out)]
+                    if name[:1] == letter:
+                        out.append((name, k))
+                    elif isinstance(v[1], int) and v[1] >= cc_from:
+                        more.append((name, k))
+            # (1123: the game's bottoms are all for every day, so a Downloads top for anything else needs one from Downloads,
+            # which may be named anything: only where there's none named as the game's are, so no other pick changes)
+            cache[key] = [k for _, k in sorted(out or more)]
         options = cache[key]
         # one in the top's colour where the game has one ("aftopsweaterset_blue" with "..._blue" trousers)
         colour = top[0].rsplit("_", 1)[-1] if "_" in top[0] else ""
@@ -5664,7 +5683,8 @@ class Planner:
             return None
         under = None
         if whole and v[5] == 4:   # a top: its bottom (trousers, skirt, shoes) too
-            for bkey in [k for k in (bottom, self.bottom_for(okey, age, sex)) if k]:
+            # (1123: with no bottom for what the top's worn for, an everyday one, so they're not drawn without legs; the page says it can't go in)
+            for bkey in [k for k in (bottom, self.bottom_for(okey, age, sex) or self.bottom_for(okey, age, sex, 1)) if k]:
                 low = made_for(bkey)
                 if low:
                     made, under = list(made) + list(low), bkey

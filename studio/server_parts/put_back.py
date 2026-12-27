@@ -116,7 +116,7 @@ def made_put_back(h, sc, body):
                 log.warning("Studio: %s", e)
                 return {"error": "Couldn't put it back: one of the game's files their glasses or jewellery come from couldn't be read. Try again."}
             world.add_worn(notes)
-            new = made.save(file[:-len(".package")], raw, world, what, place=place, tag=rec.get("tag"))
+            new = made.save(file[:-len(".package")], raw, world, what, place=place, tag=rec.get("tag"), **({"uses": uses} if uses else {}))
         else:
             world = _put_back_world(h, install, made, rec, raw)
             if isinstance(world, dict):

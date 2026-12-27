@@ -240,6 +240,11 @@ class Making(unittest.TestCase):
         both = Game()
         both.parts["2c17b74a:00000005"] = [(t, k, 8 | 16 if k == "age" else v) for t, k, v in both.parts["2c17b74a:00000005"]]
         self.assertEqual(part(rc.make(both, "2c17b74a:00000001", (40, 90, 220), "Bea's hair")["resources"])[2]["hairtone"][:8], "00000005", "grey for adults too stays grey")
+        hidden = Game()   # (1127: the bad salon hair and work hats are hidden from Create-a-Sim, their greys too)
+        for k in ("2c17b74a:00000001", "2c17b74a:00000005"):
+            hidden.parts[k] = [(t, n, 1 if n == "flags" else v) for t, n, v in hidden.parts[k]]
+        got = rc.make(hidden, "2c17b74a:00000001", (40, 90, 220), "Bea's hair")
+        self.assertEqual([(p["age"], p["flags"]) for p in part(got["resources"]) if p["hairtone"][:8] == "00000005"], [(16, 0)])
         for change in ({"flags": 1}, {"gender": 2}, {"age": 8}):
             other = Game()
             other.parts["2c17b74a:00000005"] = [(t, k, change.get(k, v)) for t, k, v in other.parts["2c17b74a:00000005"]]

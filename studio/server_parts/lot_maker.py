@@ -852,8 +852,8 @@ def _made_switched_on(rec):
     go to another player's in a Sims2Pack too (a friend's game takes it with no tracker to check or undo it). Saved Sims
     and songs are always on; what a Sim wears that's still off is never written into them."""
     kind = rec.get("kind")
-    if rec.get("place") in ("savedsims", "music"):
-        return True
+    if rec.get("place") in ("savedsims", "music"):   # (1134: but for a kind of wear switched off since)
+        return all(globals().get(n) is True for n in rec.get("uses") or ())
     if not all(globals().get(n) is True for n in (rec.get("uses") or (LOT_SWITCHES if rec.get("place") == "lotcatalog" else ()))):
         return False
     if rec.get("place") == "lotcatalog":

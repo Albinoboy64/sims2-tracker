@@ -1118,7 +1118,7 @@
   const wearKind = cats => (!cats || cats & 7 ? null : WEAR_BITS.find(([, bit]) => cats & bit))?.[0] || "everyday";
   const wearWord = kind => (F3D_OUTFITS.find(([k]) => k === kind)?.[1] || "").toLowerCase();
   // whether an item of wardItems is listed under this kind of wear (a bottom goes with any it's made for)
-  const wearListed = (x, wear) => wear === "everyday" ? !!(x[4] & 1) : x[3] === 16 ? !!(x[4] & WEAR_BITS.find(([k]) => k === wear)[1]) : wearKind(x[4]) === wear;
+  const wearListed = (x, wear) => wear === "everyday" ? !x[4] || !!(x[4] & 7) : x[3] === 16 ? !!(x[4] & WEAR_BITS.find(([k]) => k === wear)[1]) : wearKind(x[4]) === wear;
   // The lists themselves, for Try on and the photo window. o: {age, sex, kinds, byWear (one kind of wear at a time: this one first),
   // wear(): what's put on them, body(): what they're drawn in, put(wear): puts it on, own: the text of the button that
   // takes it all off}
@@ -1153,7 +1153,10 @@
       }
       const f = find.toLowerCase(), w = o.wear(), body = o.body() || {};
       const own = body.part === 4 && !w.bottom && body.own_bottom, picks = kind === "bottom" && body.part === 4 && !only && !f && tops.some(x => x[0] === body.keys?.[0]);
-      const cur = kind === "hair" ? w.hair : kind === "bottom" ? w.bottom || (own ? body.keys?.[1] : "") : w.outfit || body.keys?.[0];
+      let cur = kind === "hair" ? w.hair : kind === "bottom" ? w.bottom || (own ? body.keys?.[1] : "") : w.outfit || body.keys?.[0];
+      // (1133: the game has some clothes in several packs, listed once, and a Sim saved earlier may have another pack's copy)
+      const named = kind === "bottom" ? w.bname : kind === "hair" ? w.hname : w.oname;
+      if (cur && named && !items.some(x => x[0] === cur)) cur = items.find(x => !x[2] && x[1] === named)?.[0] || cur;
       const shown = items.filter(([, nm, file]) => (!only || file) && (!f || wearName(nm).toLowerCase().includes(f) || nm.toLowerCase().includes(f) || file.toLowerCase().includes(f)));
       const row = (key, nm, text, file, on) => {
         const finds = file ? cc[file.toLowerCase()] || [] : [];
@@ -1190,7 +1193,7 @@
         if (!got) throw new Error("there's no top for this age and sex to go with it");
         if (wear && k0 === "top" && got.wear.bottom && !bottoms.some(x => x[0] === got.wear.bottom && wearListed(x, wear))) { delete got.wear.bottom; delete got.wear.bname; }   // (nor does a chosen bottom go with a top for another)
         await o.put(got.wear, k0);
-        if (got.picked) say.textContent = `They were in a full outfit, so a top was picked to go with it (${wearName(got.wear.oname)}). Choose another under Tops.`;
+        if (got.picked) say.textContent = `${body?.part !== 4 ? "They were in a full outfit" : wear === "everyday" ? "Their top isn't for every day" : `Their top isn't ${wearWord(wear)}`}, so ${body?.part !== 4 ? "a top" : "another"} was picked to go with it (${wearName(got.wear.oname)}). Choose another under Tops.`;
       }, w, "Putting it on…");
       if (e.target.closest("#scWardOwn")) return putOn(() => o.put(null, ""), e.target);
     };

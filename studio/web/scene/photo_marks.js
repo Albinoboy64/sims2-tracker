@@ -1090,7 +1090,7 @@
     let got = {};
     const style = madeHair(ph.spec?.style) ? ph.spec.style : "";   // (915: whether it was made here, and how)
     ph.game = {...(ph.game || {}), hairOf: style};
-    try { got = await api(`/api/studio/photosim/ingame?hood=${encodeURIComponent(S.scene.hood || "")}${style ? "&style=" + encodeURIComponent(style) : ""}`); }
+    try { got = await api(`/api/studio/photosim/ingame?hood=${encodeURIComponent(S.scene.hood || "")}${style ? "&style=" + encodeURIComponent(style) + "&sex=" + ph.spec.sex : ""}`); }
     catch (er) { got = {error: couldnt("check what's in the game", er)}; }
     ph.game = {...(ph.game || {}), recs: (got.sims || []).filter(r => r.tag === ph.id), err: got.error || "", extra: !!got.extra, hair: got.hair || "", hairAges: got.hair_ages || null, hairGrey: !!got.hair_grey};
   }
@@ -1126,7 +1126,14 @@
   }
   // (1096) what the clothes chosen for a photo Sim are worn for in the game, where that isn't every day ("" otherwise, or till they're drawn)
   const wornFor = ph => { const b = ph.body, k = ph.spec?.outfit && b?.keys?.[0] === ph.spec.outfit ? wearKind(b.cats) : "everyday"; return k === "everyday" ? "" : k; };
-  const wornForSay = ph => wornFor(ph) ? `In the game these are their ${wearWord(wornFor(ph))}. Their everyday clothes are the game's choice.${wornFor(ph) === "outerwear" ? " It may give them other hair with a coat." : ""}` : "";
+  // (1123, 1124) why they don't go on them in the game at this age ("" where they do): into_the_game.py's clothes_in_game
+  const keptOff = (ph, age) => ph.spec?.outfit && ph.body?.kept_for === ph.spec.outfit && ph.body.kept_off?.[age] || "";
+  const gameAge = ph => ph.game?.age || (PHOTO_AGES.includes(ph.spec?.age) ? ph.spec.age : ph.age || "Adult");
+  const keptOffSay = (why, wear, age) => why === "off" ? "The tracker isn't putting clothes for that in the game for now, so they wear the game's choice."
+    : why === "bottom" ? `Nothing goes with that top${wear ? ` as ${wearWord(wear)}: the game's own bottoms are all for every day` : ""}. In the game they wear the game's choice, unless you choose a full outfit${wear ? " or a bottom from Downloads" : ""}.`
+    : `The clothes you chose aren't made for ${/^[AE]/.test(age) ? "an" : "a"} ${age.toLowerCase()}, so in the game they wear the game's choice.`;
+  const wornForSay = (ph, age = gameAge(ph)) => keptOff(ph, age) ? keptOffSay(keptOff(ph, age), wornFor(ph), age)
+    : wornFor(ph) ? `In the game they wear these as ${wearWord(wornFor(ph))}, and the game's choice every day.${wornFor(ph) === "outerwear" ? " It may give them other hair with a coat." : ""}` : "";
   function accOffSay(off) {   // (1021) into_the_game.py's off: which of them were left off, by name
     const gone = (off || []).filter(k => k.startsWith("acc_")).map(k => ACC_WORDS[k.slice(4)]);
     return gone.length ? `Their ${listOf(gone)} ${gone.length === 1 && gone[0] === ACC_WORDS.nose ? "was" : "were"} left off.` : "";
@@ -1145,7 +1152,7 @@
       `In the game, open Create-a-Family and add a Sim. Make them ${/^[AE]/.test(age) ? "an" : "a"} ${ageWord} ${who}: the Sim Bin only lists Sims of the age and sex you've chosen.`,
       "Press the Sim Bin button at the top of the first panel. In its first tab they come first, with a star: pick them and press the tick.",
       "Give them a name, an aspiration and turn-ons, then add them to the family as usual."];
-    return `<div class="sc-phgame"><h4>In the game</h4>`
+    return `<div class="sc-phgame" id="scPhGameBox"><h4>In the game</h4>`
       + hintMore("Put them in the game, then add them to a family from Create-a-Sim's Sim Bin.",
         "The tracker saves them as a saved Sim in the game's SavedSims folder, as Body Shop does, only while the game is closed. "
         + "They wear the game's own hair and clothes (or ones from Downloads). A body shape of fit or fat isn't carried. "
@@ -1159,12 +1166,12 @@
         : age === "Elder" && g.hairGrey ? "As an elder their hair is grey. Made younger in Create-a-Sim, they wear your colour."   // (935)
         : age === "Elder" ? "As an elder they go in with the game's own hairstyle that yours was made from, in grey."
         : "Their new hair colour goes in with them. Any children they have get one of the game's own hair colours."}</p>` : "")   // (657, 661: MADE_HAIR_IN_GAME)
-      + (ph.accOn ? accGameSay(ph.spec, age, wornFor(ph) && wearWord(wornFor(ph))).map(t => `<p class="hint">${esc(t)}</p>`).join("") : "")   // (668, 656, 1003, 1005)
+      + (ph.accOn ? accGameSay(ph.spec, age, wornFor(ph) && !keptOff(ph, age) && wearWord(wornFor(ph))).map(t => `<p class="hint">${esc(t)}</p>`).join("") : "")   // (668, 656, 1003, 1005)
       + (g.err ? `<p class="hint sc-err" role="alert">${esc(g.err)}</p>` : "")
       + (g.recs?.length ? `<p class="hint">In the game as ${g.recs.map(r => `“${esc(r.file.replace(/\.package$/i, ""))}”${r.state === "saved" ? "" : " (not saved properly: Undo takes it out)"}`).join(", ")}.`
         + ` To take them out again, use Tracker's changes in the tracker.</p>` : "")
       + (g.ask
-        ? `<p class="hint">Put ${name} in the game as ${/^[AE]/.test(age) ? "an" : "a"} ${ageWord}? Make sure The Sims 2 is closed.${wornFor(ph) ? " " + esc(wornForSay(ph)) : ""}</p>`
+        ? `<p class="hint">Put ${name} in the game as ${/^[AE]/.test(age) ? "an" : "a"} ${ageWord}? Make sure The Sims 2 is closed.${esc((x => x && " " + x)(wornForSay(ph, age)))}</p>`
           + `<div class="sc-tools"><button type="button" class="btn small primary" id="scPhGameYes"${g.busy ? " disabled" : ""}>Put them in</button>`
           + `<button type="button" class="btn small" id="scPhGameNo"${g.busy ? " disabled" : ""}>Cancel</button></div>`
         : `<div class="sc-tools">${field("Age in the game", `<select id="scPhGameAge">${PHOTO_AGES.map(a => `<option${a === age ? " selected" : ""}>${a}</option>`).join("")}</select>`)}`
@@ -1261,7 +1268,7 @@
     if (got?.error) g.msg = `<p class="hint sc-err" role="alert">${esc(got.error)}</p>`;
     else {
       const notes = [got.held ? `${got.held} face ${got.held === 1 ? "value was" : "values were"} brought within the game's range.` : "",
-        got.kept_clothes ? "Their own clothes aren't made for that age, so they wear the game's." : "",
+        got.kept_clothes ? keptOffSay(got.kept_clothes, wornFor(ph), got.age || g.age || "Adult") : "",
         got.wear ? `The clothes you chose are their ${wearWord(got.wear)}; every day they wear the game's choice.` : "",
         got.left?.length ? `Their ${got.left.length > 1 ? got.left.slice(0, -1).join(", ") + " and " + got.left.at(-1) : got.left[0]} couldn't go in, so they wear the game's nearest. It may be made for another age, hair colour or skin tone.` : "",
         accOffSay(got.off),

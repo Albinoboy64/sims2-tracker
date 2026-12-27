@@ -13,6 +13,16 @@ Create parts) fill the window.
 
 ## What's new
 
+- **Small faults from the fifteenth check** (27 Dec 2026, for the release after 8.81; 1123 to 1130, 1132 to 1134).
+  - **Clothes that can't go in the game are said beforehand.** The game's bottoms are all for every day, so a Downloads top for pyjamas or anything else has nothing to go with it unless
+    Downloads has one too (`Planner.bottom_for` now takes one whatever its name, where there's none named as the game's are). `savedsim.clothes_kept_off` says why clothes stay off ("age", "bottom"),
+    `clothes_in_game` gives it for each age with the Sim's picture (`body.kept_off`), and the page words it (`keptOffSay`), before and after.
+  - **One rule picks a bottom** (1129), so Scene and the game show the same. On the game's own 435 tops every pick is what 8.78 made, drawn and written: no saved Sim changes.
+  - **Everyday** is any of the game's three marks (1, 2, 4) in the lists too, as on the server (`other_everyday`; a photo Sim's unchosen clothes are picked from the old list, so none change).
+  - **A switch, `WEAR_IN_GAME`,** for clothes that aren't for every day, kept in the record's `uses`, so Put it back asks it as well.
+  - **Greys for hidden styles** (1127): the bad salon hair and work hats are hidden from Create-a-Sim and so are their greys. Tried on every colour of them in the game: 255 carry a grey,
+    63 before, none refused that went in before. **Hats made in Studio** are listed under From Downloads; the 20 fire fighter helmets aren't listed.
+  - **Names** (`_split_words`): split so that fewest letters are left over, not by the longest word at each point.
 - **Small faults from the fourteenth check** (26 Dec 2026, for the release after 8.80; 1108 to 1115).
   - **Front and Fit on a lot** (`clearWay`, together_and_lots.js): the lines from the camera to each Sim's head, chest and hips are tried against the lot's own shapes (`lotSolid`: walls,
     fences, solid things and plants, not glass or what moves), and the view takes the first turn that shows them all, else the one that shows most: within 60° for Front, all the way

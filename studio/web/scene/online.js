@@ -307,7 +307,8 @@
           if (!box.isConnected) return;
           ph.body = got.face.body || null;   // (O2: the top and bottom they're drawn in)
           const say = box.querySelector("#scPhWornFor");
-          if (say) { say.textContent = wornForSay(ph); say.hidden = !wornFor(ph); }
+          if (say) { say.textContent = wornForSay(ph); say.hidden = !say.textContent; }
+          if (box.querySelector("#scPhGameBox")) redoBox("scPhGameBox");   // (1125: it says what these clothes do in the game)
           await view3(got);
           if (/^Couldn't draw their Sim/.test(prog.textContent)) prog.textContent = "";
           if (PH.flat && !drawAgain) await flatPicture(ask);
@@ -395,7 +396,7 @@
           + `<div class="sc-tools"><button type="button" class="btn small" id="scPhWardOpen" title="Any installed clothes, custom content too">Choose a top, bottom or outfit…</button></div>`
           // (0.72, B6) the game's three body shapes: fit and fat change the bare skin, and fat the clothes too
           + (photoFitAge(ph) !== "Child" ? field("Body", `<select id="scPhBody" title="Their build, as the game's fitness and weight show it">${[["", "Normal"], ["fit", "Fit"], ["fat", "Fat"]].map(([k, t]) => `<option value="${k}"${k === (sp.body || "") ? " selected" : ""}>${t}</option>`).join("")}</select>`) : "")
-          + `</div>` + (sp.outfit && sp.bottom ? `<p class="hint" id="scPhWornWith">Worn with ${esc(wearName(sp.bname || "a bottom"))}, which you chose.</p>` : "") + `<p class="hint" id="scPhWornFor"${wornFor(ph) ? "" : " hidden"}>${esc(wornForSay(ph))}</p></div>`;
+          + `</div>` + (sp.outfit && sp.bottom ? `<p class="hint" id="scPhWornWith">Worn with ${esc(wearName(sp.bname || "a bottom"))}, which you chose.</p>` : "") + `<p class="hint" id="scPhWornFor"${wornForSay(ph) ? "" : " hidden"}>${esc(wornForSay(ph))}</p></div>`;
       };
       const hairStyleHtml = sp => {
         const list = [...(ph.styles || [])];
@@ -1309,6 +1310,13 @@
         const el = set.querySelector("#" + id), sp = ph.spec;
         if (!el || !sp) return;
         if (el.contains(document.activeElement) && !document.activeElement.closest("button")) { el.addEventListener("focusout", () => setTimeout(() => { if (el.isConnected) redoBox(id); }), {once: true}); return; }
+        if (id === "scPhGameBox") {   // (only when it says something else, and its "more" stays open)
+          const now = document.createElement("template"), more = [...el.querySelectorAll("details")].map(d => d.open);
+          now.innerHTML = photoGameHtml(ph);
+          now.content.querySelectorAll("details").forEach((d, i) => { d.open = !!more[i]; });
+          if (now.innerHTML !== el.outerHTML) el.replaceWith(now.content);
+          return;
+        }
         el.outerHTML = id === "scPhHairBox" ? hairStyleHtml(sp) : outfitHtml(sp);
         mainBtn(); steps();
       };

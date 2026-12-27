@@ -184,7 +184,7 @@ def handle_get(h, path, qs):
             got.update({n: 2 for n in TEMPLATES if n in names})   # (face templates: 0-1 mixes, which the dialog's slider list leaves out)
             return h._send(200, {"sliders": got})
         if path == "/api/studio/photosim/ingame":   # (0.73b: the photo Sims put into this neighbourhood's game)
-            return h._send(200, photo_sims_in_game(h, _scenes(h), qs.get("hood", [""])[0], qs.get("style", [""])[0]))
+            return h._send(200, photo_sims_in_game(h, _scenes(h), qs.get("hood", [""])[0], qs.get("style", [""])[0], qs.get("sex", [""])[0]))
         if path == "/api/studio/online/find":   # (Phase 4b, 2c: what's been read from Mod The Sims for a kind, and the search)
             return h._send(200, online_find(h, qs))
         if path == "/api/studio/online/picture":   # (a kept cover picture)
@@ -292,6 +292,9 @@ def handle_get(h, path, qs):
                         return h._send(200, {"error": "Couldn't put that on them: %s. Try another." % e})
                     except Exception:  # noqa: BLE001 - an odd custom content file shouldn't break the Studio
                         return h._send(200, {"error": "Couldn't put that on them: its file couldn't be read. Try another."})
+                body = (out.get("face") or {}).get("body")
+                if body and spec.get("outfit"):   # (1123, 1124: the ages their clothes don't go on at in the game, and why; body may be the game's instead)
+                    body["kept_for"], body["kept_off"] = spec["outfit"], clothes_in_game(planner, spec["outfit"], spec["sex"], spec.get("bottom"))
                 return h._send(200, out)
             except ValueError as e:
                 return h._send(200, {"error": str(e) if str(e)[:1].isupper() else "Couldn't draw that photo Sim: part of the game's face files couldn't be read."})

@@ -87,8 +87,7 @@ K_HAIR, K_FACE, K_TOP, K_BODY, K_BOTTOM = 0x10001, 0x10002, 0x10004, 0x10008, 0x
 # (1096) a key is the kind of wear (its high half, the category bits a part of clothes has) and the part of the body. The game's own Sims in a
 # neighbourhood have hair, face and clothes under each kind, hair and face as the everyday ones (672 of them read). Clothes that aren't for
 # every day (1, 2 or 4) go under the first of these they're made for: under everyday, the game swapped them for something of its own.
-EVERYDAY = 7
-WEAR_KINDS = {"formal": 32, "swimwear": 8, "pyjamas": 16, "athletic": 512, "outerwear": 4096}
+EVERYDAY, WEAR_KINDS = face3d.EVERYDAY_CATS, face3d.WEAR_CATS
 
 CPF = bytes.fromhex("e050e7cb")   # a binary property set starts so
 U32, STR, BOOL, F32, S32 = 0xEB61E4F7, 0x0B8BEA18, 0xCBA908E1, 0xABC78708, 0x0C264712
@@ -629,11 +628,19 @@ def pick_clothes(planner, outfit, sex, stage, bottom=None):
         return [(at(K_BODY), outfit)]
     if part == 4:
         if not (low and low[5] == 16 and fits(low) and (not low[4] or low[4] & cats)):
-            bottom = planner.bottom_for(outfit, stage, sex)
-            if bottom and (outfits.get(bottom) or [0] * 5)[4] and not outfits[bottom][4] & cats:
-                bottom = planner.bottom_for(outfit, stage, sex, cats)
+            bottom = planner.bottom_for(outfit, stage, sex)   # (1129: as Scene draws)
         return [(at(K_TOP), outfit), (at(K_BOTTOM), bottom)] if bottom else None
     return None
+
+
+def clothes_kept_off(planner, outfit, sex, stage, bottom=None):
+    """(1123, 1124) Why these clothes can't go on them in the game at this age: "" where they can, "bottom" for a top with nothing to go
+    with it, else "age" (not made for this age, or gone)."""
+    if pick_clothes(planner, outfit, sex, stage, bottom):
+        return ""
+    v = planner.install.idx.get("outfits", {}).get(outfit or "")
+    bit = 8 if stage == 3 else face3d.AGE_BITS[stage]
+    return "bottom" if v and v[5] == 4 and (v[2] or 0) & bit and (not v[3] or v[3] & face3d.GENDER_BITS[sex]) else "age"
 
 
 # ---------------------------------------------------------------- a made skin tone (17 Dec 2026)
@@ -703,7 +710,7 @@ def file_stem(name, sha256=None):
 
 def make(planner, install, spec, photo_names, age=None, extra_families=None, skin_tone=None, any_maker=False, own_hair=None, hair_part=None, acc=None):
     """A photo Sim (studio_server's spec) as a saved Sim package: {"raw": bytes, "file": stem, "age", "held": how many
-    face values were brought within -1..1 or the dead zone, "kept_clothes": True if their chosen clothes weren't made
+    face values were brought within -1..1 or the dead zone, "kept_clothes": clothes_kept_off's word if their chosen clothes weren't made
     for this age, "bottom": the bottom put on with a top they chose (None without one), "hair": the hair part used}. photo_names(spec, stage): the face's texture layers. extra_families (Phase
     4b, 2b): {layer name: family} for layers photo_names adds that aren't the game's own (a photo Sim's face details),
     filled in by photo_names itself. skin_tone (17 Dec 2026, studio_server.MADE_TONE_IN_GAME): the family of a skin tone
@@ -869,7 +876,7 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
         raw = dbpf_write.package_bytes(in_group(res, own_group(file_stem(spec.get("name")), sha)))
         sha = hashlib.sha256(raw).hexdigest()
     return {"raw": raw, "file": file_stem(spec.get("name"), sha), "age": age, "held": held,
-            "kept_clothes": clothes is None and not special and bool(spec.get("outfit")), "bottom": next((x for k, x in clothes or special if k & 0xFFFF == K_BOTTOM & 0xFFFF), None),
+            "kept_clothes": bool(clothes is None and not special and spec.get("outfit")) and clothes_kept_off(planner, spec["outfit"], sex, stage, spec.get("bottom")), "bottom": next((x for k, x in clothes or special if k & 0xFFFF == K_BOTTOM & 0xFFFF), None),
             "wear": next((n for n, bit in WEAR_KINDS.items() if bit == kind), ""), "hair": hair, "sha256": sha, "own_hair": bool(own_colour),
             "worn": [worn.note(got) for got, _ in fitted], "unworn": unfitted,
             "base": "%08x" % base["group"]}

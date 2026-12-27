@@ -7,7 +7,14 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.81 (27 Dec 2026).
+
+- Photo Sims: the window says before you put them in the game when the clothes you chose won't go with them, such as pyjamas made for adults on a teen, or a pyjama top with nothing to go with it. It used to promise them and leave them off.
+- Photo Sims: a pyjama, formal, swimwear or outerwear top from Downloads gets a bottom from Downloads for the same thing by itself, whatever the file calls it.
+- Photo Sims: what In the game says of their clothes changes as you change them, and Tracker's changes says when one went in wearing formal wear, pyjamas, swimwear or outerwear.
+- Clothes lists: some everyday clothes from Downloads that weren't in any list are there, and the clothes a Sim has on are marked Wearing in more cases.
+- Make for the game: a colour for the salon's bad hair, or for a work hat, has a grey version for elders too. Make it again to give it one.
+- Make for the game: hats you've made are under Hair colours, From Downloads. The fire fighter helmets, which could never be coloured, aren't listed. Some other hats, most of them snow hats, still can't be; Check says why.
+- Make for the game: the game's clothes have clearer names, such as "Short sleeve collar" and "Mandarin jacket", not "Shorts leeve collar" and "M and arin jacket".
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
@@ -20,9 +27,10 @@ copy, below). Still to do:
 - **One outfit a photo Sim** (1096): what's chosen goes in under its own kind of wear, and the game picks the rest. Choosing one for each kind isn't built. Only full outfits of the
   other kinds were tried on the Legacy copy (26 Dec 2026), as the game has no tops for them; a top and bottom from Downloads go in the same way, untried there.
 - **A photo Sim drawn at another age than their hairstyle's** (1092) is shown in another style, though the game's copy wears their own at that age.
-- **Many hats still can't be recoloured** (1116): of the 2,336 hairstyle parts Make for the game starts from, 254 are refused, with a reason: 159 snow hats and a few others (a part
-  names a material the game hasn't got), 20 firefighter helmets (a material with no picture), and trucker and pirate hats, halos and some others where another age of the style
-  has no catalogue entry. 8.78 refused 631 of 2,500. The elf hats (1093) are off the list since 1101.
+- **Many hats still can't be recoloured** (1116): of the 2,316 hairstyle parts Make for the game starts from, 234 are refused, with a reason: 159 snow hats and a few others (a part
+  names a material the game hasn't got), and trucker and pirate hats, halos and some others where another age of the style
+  has no catalogue entry. 8.78 refused 631 of 2,500. The elf hats (1093) are off the list since 1101, and the 20
+  fire fighter helmets (a material with no picture) since 1128.
 - **Pictures of hairstyles** in the same lists: tops, bottoms and full outfits have them (819), hair doesn't yet.
 - **Their jewellery with other outfits** (656): it goes in with their everyday outfit and one chosen for another kind of wear only (1096). Glasses and jewellery are on since the release after 8.72.
 - **Caesar bald and the others the game names oddly** (1006): Studio draws them on a photo Sim, but Put in the game doesn't write them, so they wear

@@ -10,6 +10,7 @@ import unittest
 from unittest import mock
 
 import helpers  # noqa: F401  (puts the repo on the path)
+import face3d
 
 try:
     from studio import cc_check as cc
@@ -475,7 +476,10 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
             parts.append({**part("m:3", "made", 16), "colour": "brown"})
             self.assertFalse(ss._hair_grey(handler(True), made, "m:1"), "an elder part that isn't grey")
             parts[-1]["colour"] = "grey"
-            self.assertTrue(ss._hair_grey(handler(True), made, "m:1"))
+            parts[-1]["sex"] = "m"   # (1127: a grey for men only isn't an elder woman's)
+            self.assertEqual([ss._hair_grey(handler(True), made, "m:1", s) for s in ("f", "m", "")], [False, True, True])
+            parts[-1]["sex"] = "u"
+            self.assertTrue(ss._hair_grey(handler(True), made, "m:1", "f"))
             self.assertFalse(ss._hair_grey(handler(False), made, "m:1"))
             self.assertFalse(ss._hair_grey(handler(True), made, "gone"))
         with mock.patch.object(ss, "photo_hair_db", lambda p: db), mock.patch.object(ss, "_style_made_from", lambda made, style: style):
@@ -572,13 +576,15 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
                 self.put(more={key: "1c050000:00000002"}, seen=seen)
             self.assertEqual(seen["ready"], ["DL", "DL"], "made clothes too: once before anything is looked up, once after the details")
 
-    def put(self, found_after_ready=True, more=None, refuse=False, new="Sims 2 Tracker Face details Bea.package", crash=False, seen=None, hair=None, hairs=None, bottom=None, wear=""):
+    def put(self, found_after_ready=True, more=None, refuse=False, new="Sims 2 Tracker Face details Bea.package", crash=False, seen=None, hair=None, hairs=None, bottom=None, wear="", outfits=None):
         from studio import dbpf_write, savedsim
         from studio import studio_server as ss
         seen = {} if seen is None else seen
         seen.update({"details": None, "ready": [], "names": None, "undone": []})
 
         class Install:
+            idx = {"outfits": outfits or {}}
+
             def ready(self, folder):
                 seen["ready"].append(folder)
 
@@ -598,6 +604,7 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
             downloads, saved_sims, home = "DL", "SS", os.path.join("nowhere", "made")
 
             def save(self, stem, raw, world, what, **kw):
+                seen["saved"] = (what, kw.get("uses"))
                 if crash:
                     raise RuntimeError("odd")
                 if refuse:
@@ -637,6 +644,29 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
     def test_clothes_not_for_every_day_are_named(self):
         """1096: the window says which wear the clothes chosen went in as, and nothing for everyday ones."""
         self.assertEqual([self.put(wear=w)[0].get("wear") for w in ("formal", "")], ["formal", None])
+
+    def test_clothes_not_for_every_day_have_a_switch(self):
+        """(1133, 1134) Tracker's changes says what they wear; and like the other things that reach the game, it can be switched off."""
+        from studio import studio_server as ss
+        self.assertTrue(ss.WEAR_IN_GAME, "seen on the Legacy copy, 26 Dec 2026")
+        self.assertEqual([self.put(wear=x)[1]["saved"] for x in ("swimwear", "")],
+                         [("the saved Sim “Bea” as an adult in swimwear", ("WEAR_IN_GAME",)), ("the saved Sim “Bea” as an adult", None)])
+        rec = {"place": "savedsims", "uses": ["WEAR_IN_GAME"]}
+        self.assertEqual((ss._made_switched_on(rec), ss._made_switched_on({"place": "savedsims"})), (True, True))
+        outfits = {"a:1": ["afbodygown_red", 0, 8, 1, 32, 8, 0], "a:2": ["afbodydress_red", 0, 8, 1, 7, 8, 0]}
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        planner = face3d.Planner(tmp.name)
+        planner.install.idx = {"outfits": outfits}
+        ages = {"Child": "age", "Teen": "age", "Elder": "age"}
+        self.assertEqual(ss.clothes_in_game(planner, "a:1", "f"), ages)
+        with mock.patch.object(ss, "WEAR_IN_GAME", False):
+            self.assertEqual((ss._made_switched_on(rec), ss._made_switched_on({"place": "savedsims"})), (False, True))
+            self.assertEqual((ss.clothes_in_game(planner, "a:1", "f"), ss.clothes_in_game(planner, "a:2", "f")), (dict.fromkeys(("Child", "Teen", "Adult", "Elder"), "off"), ages))
+            got, seen = self.put(more={"outfit": "a:1", "bottom": "a:9"}, outfits=outfits)
+            self.assertEqual((got["kept_clothes"], seen["spec"].get("outfit"), seen["spec"].get("bottom")), ("off", None, None))
+            self.assertEqual(self.put(more={"outfit": "a:2"}, outfits=outfits)[1]["spec"]["outfit"], "a:2")
+        self.assertEqual(self.put(more={"outfit": "a:1"}, outfits=outfits)[1]["spec"]["outfit"], "a:1")
 
     def test_age_lines_held_back_and_details_worn(self):
         got, seen = self.put()

@@ -174,11 +174,12 @@ pleated flared bell bottoms baggy skinny tight loose dressy casual lace silk sat
 camo camouflage leggings tights stockings socks shoes sneakers heels sandals boot tunic poncho cape shawl wedding party
 evening cocktail prom ball school business office night gown nightgown underwear briefs boxers bra tankini one piece two
 plain black white red blue green yellow orange purple pink brown grey gray tan beige cream navy olive teal maroon gold
-silver dark light toxic rose and with sporty sweats hiphop hood flower flowers sunflower sunflowers sixties""".split()), key=len, reverse=True)
+silver dark light toxic rose and with sporty sweats hiphop hood flower flowers sunflower sunflowers sixties
+mandarin band bandw goldenrod flaired sleeved overall stripe pinstripe goth gothic above knee basketball bball""".split()), key=len, reverse=True)
 CLOTHES_START = re.compile(r"^([pctyae])([mfu])(body|top|bottom)?")
 PACK_TAG = re.compile(r"_?ep\d+(?=_|$)")   # (the expansion pack a part came with, on the end of a word: 'sportyep8_navy')
 UK_WORDS = {"gray": "grey", "pajama": "pyjama", "pajamas": "pyjamas",   # (the game's file names spell them the US way)
-            "blck": "black", "dk": "dark", "lt": "light", "bnw": "black and white"}   # (1089: and shorten some colours)
+            "blck": "black", "dk": "dark", "lt": "light", "bnw": "black and white", "bandw": "black and white"}   # (1089: and shorten some colours)
 HAIR_COLOURS = ("black", "brown", "blond", "red", "grey")
 AGE_WORD = {"p": "toddler ", "c": "child ", "t": "teen ", "e": "elder "}   # (the first letter of a part's name; adults say nothing)
 # (8.35) who a part is for, as a player says it: "toddlers", "teen girls", "elder men"; was "toddler everyone"
@@ -229,6 +230,8 @@ def _found_in_name(find, x):
 
 
 HAT_HAIR = re.compile(r"^([pctyae])([mfu])hairhat(?!.*_clone$)(.+)$")
+# (1128) the game's 20 fire fighter helmets, whose materials name no picture to colour
+NO_PICTURE = re.compile(r"hairhatfirefighter_")
 # (stage 2) words in the names of the game's make-up, brows and facial hair, with the clothes' colours
 MAKEUP_WORDS = sorted(set(CLOTHES_WORDS) | set("""eye eyeliner liner shadow eyeshadow lip lips bright bushy tweased tweezed
 combed thin thick goatee mustache moustache beard stubble sideburns chin cold mint glitter fade burgundy ice amber always
@@ -243,19 +246,23 @@ tour guide npc""".split(), key=len, reverse=True)
 
 
 def _split_words(text, words=None):
-    """'vnecklongsleeve' -> 'vneck long sleeve': the longest known word at each point (CLOTHES_WORDS unless given),
-    letters between known words kept together."""
+    """'vnecklongsleeve' -> 'vneck long sleeve': split into known words (CLOTHES_WORDS unless given), letters between them
+    kept together. (1133) The way that leaves fewest letters over, then has fewest words, then the longest first: taking the
+    longest at each point made 'shortsleeve' "shorts leeve" and 'mandarin' "m and arin"."""
     words = CLOTHES_WORDS if words is None else words
-    out, i = [], 0
-    while i < len(text):
-        w = next((w for w in words if text.startswith(w, i)), None)
-        if not w:
-            j = i + 1
-            while j < len(text) and not any(text.startswith(w, j) for w in words if len(w) > 2):
-                j += 1
-            w = text[i:j]
-        out.append(w)
-        i += len(w)
+    best = [((0, 0), [])] * (len(text) + 1)   # (from each letter on: (letters left over, words), the words)
+    for i in range(len(text) - 1, -1, -1):
+        ways = []
+        for w in words:
+            if text.startswith(w, i):
+                (over, n), rest = best[i + len(w)]
+                ways.append(((over + (len(w) < 3), n + 1), -len(w), [(w, True)] + rest))   # (two letters are as likely part of a word that isn't known)
+        (over, n), rest = best[i + 1]
+        joined = [(text[i] + rest[0][0], False)] + rest[1:] if rest and not rest[0][1] else [(text[i], False)] + rest
+        ways.append(((over + 1, len(joined)), 0, joined))
+        cost, _, got = min(ways, key=lambda x: x[:2])
+        best[i] = (cost, got)
+    out = [w for w, _ in best[0][1]]
     out = [UK_WORDS.get(x, x) for x in out]
     return " ".join(x for x in out if x.strip("_ ")).replace("_", " ")
 
@@ -730,6 +737,21 @@ def make_items(h, sc, qs):
             for k, (_, p, file) in other.items():
                 out.append({"key": p["key"], "label": (_file_label(file) or p["name"]) + (", " + p["colour"] if p["colour"] else ""), "who": {"f": "women", "m": "men"}.get(p["sex"], "everyone"),
                             "file": file, "what": "hair", "name": p["name"], "sex": p["sex"], "by_age": {**worn.get(k, {}), **dict.fromkeys(_ages_in(p["ages"]), p["key"])}})
+            # (1133: and hats, and the game's other hidden styles, made in Studio, which that list leaves out: told by the name Studio gives a part)
+            hats_made = {}
+            for key, v in planner.install.idx["gzps"].items():
+                if (v[0] or "").startswith("s2t_") and _is_cc(planner, v[1]) and key not in shown and key not in photo_hair_db(planner)["by_key"]:
+                    file, sex = _cc_file(planner, v[1], made.downloads), {1: "f", 2: "m"}.get((v[7] if len(v) > 7 else 0) or 0, "u")
+                    colour, ages = _HAIR_COLOURS.get(v[8] if len(v) > 8 else "") or "", v[3] or 0
+                    k, rank = (file, sex, colour), (bool(ages & 8), ages)
+                    for a in _ages_in(ages):
+                        worn.setdefault(k, {}).setdefault(a, key)
+                    if k not in hats_made or rank > hats_made[k][0]:
+                        hats_made[k] = (rank, key, v[0], ages)
+            for k, (_, key, name, ages) in hats_made.items():
+                file, sex, colour = k
+                out.append({"key": key, "label": (_file_label(file) or name) + (", " + colour if colour else ""), "who": "", "file": file, "what": "hair", "name": name, "sex": sex,
+                            "by_age": {**worn.get(k, {}), **dict.fromkeys(_ages_in(ages), key)}})
             for (sex, stem, colour), (_, p) in more.items():
                 if (sex, stem.replace("_", ""), colour, "") in best:
                     continue
@@ -739,7 +761,7 @@ def make_items(h, sc, qs):
             hats = {}
             for k, v in planner.install.idx["gzps"].items():
                 m = HAT_HAIR.match(v[0] or "")
-                if not m or unlisted(k, v) or (v[0] in hats and (v[3] or 0) <= (hats[v[0]][1][3] or 0)):
+                if not m or NO_PICTURE.search(v[0]) or unlisted(k, v) or (v[0] in hats and (v[3] or 0) <= (hats[v[0]][1][3] or 0)):
                     continue
                 hats[v[0]] = (k, v, m)
             for name, (k, v, m) in hats.items():

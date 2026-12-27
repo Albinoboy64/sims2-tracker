@@ -41,7 +41,7 @@ def studio_outfits(planner, age, sex, cat):
     if cache.get("idx") is not idx:
         cache.clear(); cache["idx"] = idx
     key = (age, sex, cat)
-    if key not in cache:
+    if key not in cache:   # (a photo Sim with no clothes chosen gets one of these by number: any more would change them)
         out = list(planner.outfit_choices(age, sex, cat))
         have, cc_from, bit = set(out), idx.get("cc_from", 1 << 30), face3d.OUTFIT_CATS.get(cat, 1)
         extra = []
@@ -56,6 +56,18 @@ def studio_outfits(planner, age, sex, cat):
     return cache[key]
 
 
+def other_everyday(planner, age, sex):
+    """(1130) Downloads' tops and outfits that are for every day by one of the game's other two marks (2 and 4) only, which no
+    list had. The game's own all have the first."""
+    import face3d
+    idx = planner.install.idx
+    cc_from = idx.get("cc_from", 1 << 30)
+    return [k for k, v in sorted(idx.get("outfits", {}).items(), key=lambda x: (x[1][0] or "", x[0]))
+            if len(v) > 6 and isinstance(v[1], int) and v[1] >= cc_from and v[5] in (4, 8) and (v[4] or 0) & 6 and not (v[4] or 0) & sum(face3d.OUTFIT_CATS.values())
+            and (v[2] or 0) & (8 if age == 3 else face3d.AGE_BITS[age]) and (not v[3] or v[3] & face3d.GENDER_BITS[sex])
+            and not (v[6] or 0) & 1 and not (v[0] or "").startswith("casie_") and not face3d.OUTFIT_BAD.search(v[0] or "")]
+
+
 def studio_bottoms(planner, age, sex):
     """(O1) The bottoms (trousers, skirts; their shoes are part of them) to choose for a Sim of this age and sex, by
     the rules studio_outfits has for tops: the game's as Create-a-Sim would offer them (face3d.Planner.bottom_for),
@@ -66,7 +78,7 @@ def studio_bottoms(planner, age, sex):
     if cache.get("idx") is not idx:
         cache.clear(); cache["idx"] = idx
     if (age, sex) not in cache:
-        out, cc_from, cats = [], idx.get("cc_from", 1 << 30), sum(face3d.OUTFIT_CATS.values())
+        out, cc_from, cats = [], idx.get("cc_from", 1 << 30), sum(face3d.OUTFIT_CATS.values()) | face3d.EVERYDAY_CATS
         for k, v in idx.get("outfits", {}).items():
             if len(v) < 7 or v[5] != 16:
                 continue
@@ -142,8 +154,8 @@ def wardrobe(planner, age, sex, kind, downloads=None):
     out = []
     if kind == "outfit":
         seen = set()
-        for cat in face3d.OUTFIT_CATS:
-            for k in studio_outfits(planner, age, sex, cat):
+        for cat in (*face3d.OUTFIT_CATS, "everyday marks"):
+            for k in studio_outfits(planner, age, sex, cat) if cat in face3d.OUTFIT_CATS else other_everyday(planner, age, sex):
                 if k not in seen:
                     seen.add(k)
                     v = idx["outfits"][k]
@@ -812,7 +824,7 @@ def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=N
     with planner.__dict__.setdefault("_work", threading.Lock()):
         def made_for(key, part):
             return part_made_for(planner, key, part, age, sex)
-        if outfit and not any(outfit in studio_outfits(planner, age, sex, c) for c in face3d.OUTFIT_CATS) \
+        if outfit and not any(outfit in studio_outfits(planner, age, sex, c) for c in face3d.OUTFIT_CATS) and outfit not in other_everyday(planner, age, sex) \
                 and not (bottom and made_for(outfit, 4)):   # (O1: the top they came in, which Create-a-Sim may not list, as Bella Goth's)
             raise Bad("it isn't made for their age and sex")
         if bottom and not (outfit and made_for(bottom, 16)):

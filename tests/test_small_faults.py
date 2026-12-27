@@ -274,7 +274,8 @@ class Studio(TempCase):
         outfits.update({"1c050000:00000001": ("s2t_bea_bodydress_2a5adc_0", 1, 8, 1, 0, 4, 0), "1c050000:00000002": ("casie_afbodygown_red", 1, 8, 1, 0, 4, 0)})
         fam = "1f81d7fd-60f4-4f94-bd34-66d4b6c67ff7"
         hair = lambda name, ages, pkg, tone=2: (name, pkg, fam, ages, [["hair", 2]], 0, 895, 1, "0000000%d-0000-0000-0000-000000000000" % tone)   # noqa: E731
-        gzps = {"2c17b74a:00000001": hair("afhairbob_brown", 8, 0), "1c050000:00000011": hair("s2t_bea_hairbob_2a5adc_s_0", 8, 1), "1c050000:00000012": hair("s2t_bea_hairbob_2a5adc_s_1", 4, 1)}
+        gzps = {"2c17b74a:00000001": hair("afhairbob_brown", 8, 0), "1c050000:00000011": hair("s2t_bea_hairbob_2a5adc_s_0", 8, 1), "1c050000:00000012": hair("s2t_bea_hairbob_2a5adc_s_1", 4, 1),
+                "1c050000:00000021": ("s2t_fay_hathatbaker_2a5adc_s_0", 2, fam, 8, [["hat", 2]], 10, 895, 1, "00000002-0000-0000-0000-000000000000")}
         now, read = {"pkgs": ["game", "cc"], "cc_from": 1, "outfits": {}, "gzps": {}}, []
 
         class Install:
@@ -287,7 +288,7 @@ class Studio(TempCase):
             {"key": k, "name": v[0], "sex": "f", "stem": "bob", "colour": "brown", "clone": False, "ages": v[3]} for k, v in planner.install.idx["gzps"].items() if v[0].startswith("af")]})
         with mock.patch.object(studio_server, "_make_ready", return_value=(planner, None, types.SimpleNamespace(downloads="d"))), \
                 mock.patch.object(studio_server, "_recolour_source", return_value=types.SimpleNamespace(catalogue=lambda k: ({}, []) if k.startswith("2c") else None)), \
-                mock.patch.object(studio_server, "_cc_file", lambda _p, pi, _d=None: "Sims 2 Tracker made\\Sims 2 Tracker Bea.package" if pi else ""):
+                mock.patch.object(studio_server, "_cc_file", lambda _p, pi, _d=None: "Sims 2 Tracker made\\Sims 2 Tracker %s.package" % ("Bea", "Fay's hat")[pi - 1] if pi else ""):
             def listed(kind, frm):
                 got = studio_server.make_items(None, None, {"kind": [kind], "hood": ["x"], "from": [frm]})
                 return got["total"], [(x["label"], x["key"]) for x in got["items"]]
@@ -295,12 +296,19 @@ class Studio(TempCase):
             self.assertEqual(read, [("d", True)], "Downloads read, while nothing else reads the game's files")
             self.assertEqual(listed("clothes", "game")[0], studio_server.MAKE_LIST_MAX + 5)
             self.assertEqual(listed("clothes", "")[0], studio_server.MAKE_LIST_MAX + 7)
-            self.assertEqual(listed("hair", "downloads"), (1, [("Bea, brown", "1c050000:00000011")]), "(1089) hair made in Studio, once for all its ages")
+            self.assertEqual(listed("hair", "downloads"), (2, [("Bea, brown", "1c050000:00000011"), ("Fay's hat, brown", "1c050000:00000021")]), "(1089) hair made in Studio, once for all its ages; 1133: hats too")
             self.assertEqual(listed("hair", "game")[1], [("Bob, brown", "2c17b74a:00000001")])
 
     def test_colours_the_games_names_shorten_are_said_whole(self):
         said = studio_server._clothes_label
         self.assertEqual((said("efbodysuit_dkblue"), said("ambottomshorts_ltgray")), ("Suit, dark blue", "Shorts, light grey"))
+
+    def test_the_games_names_are_split_where_the_words_are(self):
+        """(1133) The longest word at each point left the wrong letters over."""
+        self.assertEqual([studio_server._clothes_label(n) for n in ("ambodybandcollarsuit_black", "afbodymandarinjacketcapri_red", "afbottomflairedpantssandals_bluejeans", "amtopshortsleevecollar_red",
+                                                                    "cfbodydressshortbell_bandwstripegoth", "aftopvnecklongsleeve_orange", "afbodyzzq_red")],
+                         ["Band collar suit, black", "Mandarin jacket capri, red", "Flaired pants sandals, blue jeans", "Short sleeve collar, red",
+                          "Dress short bell, black and white stripe goth", "Vneck long sleeve, orange", "Zzq, red"])
 
     def test_a_move_that_didnt_match_says_so(self):
         """1083: the copy of a read-only file is read-only, so clearing it away failed and hid what was wrong."""

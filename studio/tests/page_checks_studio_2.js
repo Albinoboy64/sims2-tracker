@@ -265,6 +265,12 @@
       eq(say({nose: has("nose", "3f", "1f")}, "f", "Child"), ["Their nose piece isn't made for a child, so it's left off."], "a nose piece on a child: nothing about everyday clothes");
       eq(say({nose: has("nose", "3f", "1f"), earrings: has("earrings", "3f")}, "f", "Adult"), ["In the game their earrings and nose piece show with everyday clothes only."], "both on an adult");
       eq(kt.accGameSay({acc: {earrings: has("earrings", "3f")}, sex: "f"}, "Adult", "formal wear"), ["In the game their earrings show with everyday clothes and their formal wear only."], "1096: and with a formal outfit chosen for them");
+      const ph = {spec: {outfit: "a:1", sex: "f"}, body: {keys: ["a:1", ""], cats: 16, kept_for: "a:1", kept_off: {Teen: "age", Elder: "bottom", Child: "off"}}};
+      eq(kt.wornForSay(ph, "Adult"), "In the game they wear these as pyjamas, and the game's choice every day.", "1126");
+      eq(["Teen", "Elder", "Child"].map(a => kt.wornForSay(ph, a)), ["The clothes you chose aren't made for a teen, so in the game they wear the game's choice.",
+        "Nothing goes with that top as pyjamas: the game's own bottoms are all for every day. In the game they wear the game's choice, unless you choose a full outfit or a bottom from Downloads.",
+        "The tracker isn't putting clothes for that in the game for now, so they wear the game's choice."], "1123, 1124: said before they go in, not promised");
+      eq([kt.wornForSay({...ph, body: {...ph.body, kept_for: "a:2", cats: 7}}, "Teen"), kt.wornForSay({...ph, body: {...ph.body, cats: 7}}, "Adult")], ["", ""], "nothing said of clothes that go in as they are");
       eq([say({glasses: day}, "f", "Adult"), say({glasses: day}, "m", "Adult"), say({}, "f", "Adult")], [["In the game their glasses show with everyday clothes only."], [], []], "the designer sunglasses, a woman's only");
       eq(say({glasses: has("glasses", "3f", "4f") || "gone"}, "f", "Elder").length, has("glasses", "3f", "4f") ? 1 : 0, "glasses not made for an elder");
       eq([["acc_nose"], ["blush", "acc_glasses", "acc_nose"], ["style"], undefined].map(kt.accOffSay), ["Their nose piece was left off.", "Their glasses and nose piece were left off.", "", ""], "each by its own name afterwards");

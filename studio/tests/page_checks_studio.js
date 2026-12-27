@@ -1496,8 +1496,8 @@
 
     await check("1096: a photo Sim's clothes are listed by what they're worn for", async () => {
       const gown = ["w:1", "afbodygown_red", "", 8, 32], both = ["w:2", "afbodyboth_red", "", 8, 33], day = ["w:3", "aftopshirt_red", "", 4, 7], coat = ["w:4", "aftopcoat_red", "", 4, 4096], dive = ["w:5", "aftopdive_red", "", 4, 8 | 512];
-      const jeans = ["w:6", "afbottomjeans_red", "", 16, 7], ski = ["w:7", "afbottomski_red", "", 16, 4096 | 1], real = window.fetch, host = document.createElement("div");
-      window.fetch = (u, o) => String(u).includes("/api/studio/wardrobe") ? Promise.resolve(new Response(JSON.stringify(String(u).includes("/pic.json") ? {error: "none"} : {items: String(u).includes("kind=bottom") ? [jeans, ski] : [gown, both, day, coat, dive]}),
+      const jeans = ["w:6", "afbottomjeans_red", "", 16, 7], ski = ["w:7", "afbottomski_red", "", 16, 4096 | 1], other = ["w:8", "afbottomother_red", "x.package", 16, 2], real = window.fetch, host = document.createElement("div");
+      window.fetch = (u, o) => String(u).includes("/api/studio/wardrobe") ? Promise.resolve(new Response(JSON.stringify(String(u).includes("/pic.json") ? {error: "none"} : {items: String(u).includes("kind=bottom") ? [jeans, other, ski] : [gown, both, day, coat, dive]}),
         {status: 200, headers: {"Content-Type": "application/json"}})) : real(u, o);
       document.body.append(host);
       let on = {outfit: "w:3", oname: day[1], bottom: "w:6", bname: jeans[1]}, body = {keys: ["w:3", "w:6"], part: 4, own_bottom: false, cats: 7};
@@ -1517,9 +1517,15 @@
         await list("bottom", "swimwear", "");
         const w = host.querySelector("#scWardWear"); w.value = "formal"; w.dispatchEvent(new Event("change"));
         await until(() => keys() === "w:1" && host.querySelector("[data-ward-kind=full]").classList.contains("on"), "straight to Full outfits where that's all there is");
-        await list("bottom", "everyday", "w:6 w:7");
+        eq(host.querySelector('[data-ward-wear="w:1"]').textContent, "Wear", "not on yet");
+        on = {outfit: "x:1", oname: gown[1]}; body = {keys: ["x:1", ""], part: 8, cats: 32};
+        await list("bottom", "everyday", "w:6 w:8 w:7"); await list("full", "formal", "w:1");
+        eq(host.querySelector('[data-ward-wear="w:1"]').textContent, "Wearing", "1133: another pack's copy of the same clothes");
+        on = {outfit: "w:3", oname: day[1], bottom: "w:6", bname: jeans[1]}; body = {keys: ["w:3", "w:6"], part: 4, own_bottom: false, cats: 7};
+        await list("bottom", "everyday", "w:6 w:8 w:7");   // (1130: w:8 is for every day by another of the game's three marks)
         await list("bottom", "outerwear", "w:7");
         eq((await wear("w:7")).outfit, "w:4", "outdoor trousers get a coat, not the everyday shirt they have on");
+        ok(/^Their top isn't outerwear, so another was picked/.test(host.querySelector("#scWardSay").textContent), "1126: " + host.querySelector("#scWardSay").textContent);
         await list("top", "outerwear", "w:4");
         eq((await wear("w:4")).bottom, undefined, "and everyday jeans don't stay with a coat");
       } finally { window.fetch = real; host.remove(); }

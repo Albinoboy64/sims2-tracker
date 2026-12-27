@@ -1206,8 +1206,10 @@ Once the photo is read, Studio looks for the closest hairstyle by itself and put
 photo shows them from the shoulders to the hips (up to half a minute the first time). Anything you choose meanwhile is kept.
 **Choose a top, bottom or outfit…** lists every top, bottom and full outfit you have, so a top and a
 bottom can be chosen apart; **Worn for** changes from everyday clothes to formal wear, pyjamas, swimwear or outerwear, which
-in the game they put on for that. **Try on…** does the same for any Sim in Scene. In the game a photo
-Sim wears the bottom you chose too.
+in the game they put on for that (with outerwear the game may give them other hair). The game's own bottoms are all for every
+day, so a top from Downloads for anything else needs a bottom from there too; the window says when clothes won't go into the
+game. **Try on…** lists the same clothes all together, and hairstyles, for any Sim in Scene. In the game a photo Sim wears the
+bottom you chose too.
 The photo window shows their Sim in 3D: drag to turn them all the way round, or
 switch to the whole body. **Add photos from other angles** takes up to five more
 photos of the same person (turned to the side, at an angle, or from the back), each

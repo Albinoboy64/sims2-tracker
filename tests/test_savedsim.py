@@ -17,6 +17,7 @@ from unittest import mock
 import helpers  # noqa: F401 - (puts the tracker folder on the path)
 import ccscan
 import dbpf
+import face3d
 
 try:
     from studio import cc_check as cc
@@ -63,11 +64,40 @@ class PickClothes(unittest.TestCase):
         """(1096) under everyday, the game swapped any that aren't for every day for something of its own"""
         outfits = {"a:1": ["afbodygown_red", 0, 8, 1, 32, 8, 0], "a:2": ["aftopcoat_blue", 0, 8, 1, 4096, 4, 0], "a:3": ["afbottomjeans_blue", 0, 8, 1, 7, 16, 0],
                    "a:4": ["afbottomski_blue", 0, 8, 1, 4096, 16, 0], "a:5": ["afbodyboth_red", 0, 8, 1, 33, 8, 0], "a:6": ["afbodyodd_red", 0, 8, 1, 0, 8, 0]}
-        p = types.SimpleNamespace(install=types.SimpleNamespace(idx={"outfits": outfits}), bottom_for=lambda top, age, sex, cats=None: "a:4" if cats == 4096 else "a:3")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        p = face3d.Planner(tmp.name)
+        p.install.idx = {"outfits": outfits}
         self.assertEqual(ss.pick_clothes(p, "a:1", "f", 3), [(0x200008, "a:1")])
         self.assertEqual(ss.pick_clothes(p, "a:2", "f", 3), [(0x10000004, "a:2"), (0x10000010, "a:4")])
         self.assertEqual(ss.pick_clothes(p, "a:2", "f", 3, "a:3")[1], (0x10000010, "a:4"), "everyday trousers don't go with a coat's place")
         self.assertEqual([ss.pick_clothes(p, k, "f", 3) for k in ("a:5", "a:6")], [[(ss.K_BODY, "a:5")], [(ss.K_BODY, "a:6")]])
+
+    def test_a_downloads_top_that_isnt_for_every_day(self):
+        """(1123, 1124) The game's bottoms are all for every day, so pyjama tops from Downloads were dropped, "not made for that age"."""
+        outfits = {"a:1": ["mypjs", 1, 8, 1, 16, 4, 0], "a:2": ["afbottomjeans_blue", 0, 8 | 16, 1, 7, 16, 0], "a:3": ["afbodygown_red", 0, 8, 1, 32, 8, 0]}
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        p = face3d.Planner(tmp.name)
+        p.install.idx = {"outfits": outfits, "cc_from": 1}
+        p._index_changed(p.install.idx)
+        why = lambda key, stage, low=None: ss.clothes_kept_off(p, key, "f", stage, low)   # noqa: E731
+        self.assertEqual((ss.pick_clothes(p, "a:1", "f", 3), why("a:1", 3), why("a:1", 4)), (None, "bottom", "age"))
+        self.assertEqual((why("a:3", 3), why("a:3", 2), why("gone", 3), ss.clothes_kept_off(p, "a:3", "m", 3)), ("", "age", "age", "age"))
+        p.install.idx = {"outfits": {**outfits, "a:4": ["my pj trousers", 1, 8, 1, 16, 16, 0], "a:5": ["some shorts", 1, 8, 1, 7, 16, 0]}, "cc_from": 1}
+        p._index_changed(p.install.idx)
+        self.assertEqual((ss.pick_clothes(p, "a:1", "f", 3), why("a:1", 3)), ([(0x100004, "a:1"), (0x100010, "a:4")], ""), "one from Downloads, whatever it's called")
+        self.assertEqual(p.bottom_for("a:2", 3, "f"), "a:2", "and none of theirs in place of the game's own")
+
+    def test_scene_and_the_game_pick_the_same_bottom(self):
+        """(1129) A top for every day and formal wear could be drawn with a formal bottom and go in with another."""
+        outfits = {"a:1": ["aftopboth_red", 0, 8, 1, 33, 4, 0], "a:2": ["afbottomgown_red", 0, 8, 1, 32, 16, 0], "a:3": ["afbottomjeans_blue", 0, 8, 1, 7, 16, 0]}
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        p = face3d.Planner(tmp.name)
+        p.install.idx = {"outfits": outfits}
+        self.assertEqual((p.bottom_for("a:1", 3, "f"), p.bottom_for("a:1", 3, "f", 32)), ("a:3", "a:2"))
+        self.assertEqual(ss.pick_clothes(p, "a:1", "f", 3), [(ss.K_TOP, "a:1"), (ss.K_BOTTOM, "a:3")])
 
 
 class FakePlanner:

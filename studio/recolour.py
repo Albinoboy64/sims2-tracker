@@ -269,7 +269,8 @@ def parts_for(src, key):
 def greys_for(src, parts):
     """(935) The game's own grey elder parts of the hairstyle `parts` (parts_for's) are a colour of, as parts_for gives them: a new colour takes
     them into its family as they are, since the game looks there when a Sim ages, and gave an elder another hairstyle, for good, when it found
-    none. Empty for clothes, for a grey hairstyle, and for one with no grey, or a grey that names a material that isn't there (a download's): the
+    none. (1127) One hidden from Create-a-Sim counts where the style coloured is hidden too, as the bad salon hair and work hats are. Empty for
+    clothes, for a grey hairstyle, and for one with no grey, or a grey that names a material that isn't there (a download's): the
     checker would refuse the whole colour for it."""
     from studio.hairstyles import _mended_refs   # (the grey top hat's slip, seen mended in the game; it uses this module, so here)
     props = props_of(parts[0][1])
@@ -277,13 +278,13 @@ def greys_for(src, parts):
     tone = lambda p: int(m.group(1), 16) if (m := re.match(r"([0-9a-f]{8})-", str(p.get("hairtone", "")).lower())) else 0   # noqa: E731
     if props.get("outfit") != 1 or tone(props) == grey or not str(props.get("family", "")).strip("0-"):
         return []
-    sexes, out = 0, []
+    sexes, out, hidden = 0, [], props.get("flags", 0) & 1
     for _, items, _ in parts:
         sexes |= props_of(items).get("gender", 0)
     for other in sorted(src.family(props["family"])):
         o = src.part(other)
         op = props_of(o) if o else {}
-        if o and tone(op) == grey and op.get("outfit") == 1 and op.get("age", 0) & 16 and op.get("gender", 0) & sexes and not op.get("flags", 0) & 1 \
+        if o and tone(op) == grey and op.get("outfit") == 1 and op.get("age", 0) & 16 and op.get("gender", 0) & sexes and (hidden or not op.get("flags", 0) & 1) \
                 and src.catalogue(other) is not None:
             refs = _mended_refs(src.parts_list(other))
             if all(src.ref(*r[:3]) is not None for r in refs if r[0] == T["TXMT"]):
