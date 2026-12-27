@@ -15,6 +15,7 @@ Everything before these went out in 8.84 to 8.86 (27 Dec 2026).
 - "Make for the game: Check names the hair colour your new hair will be listed under."
 - "Photo Sims: at another age they keep their own hairstyle where the game has it. Made again, they keep the bottom that went with their Downloads top."
 - "A top from Downloads gets the bottom from its own maker's set more often."
+- "Lot maker: big houses of three or four full storeys can go in the lot bin."
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
@@ -40,8 +41,7 @@ Both are done (26 Dec 2026): 49, MediaPipe's models run in workers, and 258 take
 
 ## Left from the plan's stage 9 (24 Dec 2026)
 
-- **A big house of three or four full storeys (128)** is still refused: the model that stands for it in the neighbourhood view has a fixed number
-  of picture pages. The game crashes if one field of that model is out, so raising it needs a sitting in the game of its own.
+- **Houses of three or four full storeys (128)** are let in since the release after 8.86, with smaller wall pictures: one still has to be placed in the game and seen from the neighbourhood.
 - **Pictures in the Things list:** stairs built step by step show one of their parts.
 
 ## Photo Sims' glasses and jewellery on the Legacy copy, 25 Dec 2026 (656, after 8.72, switched on in a test copy only)

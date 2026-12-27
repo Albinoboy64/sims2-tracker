@@ -180,9 +180,26 @@ class LotModel(unittest.TestCase):
         mixed = [r for r in good if r[0] not in lm.KINDS()] + [r for r in other if r[0] in lm.KINDS()]
         self.assertFalse(self.check(mixed).ok, "another house's model")
 
+    def test_a_big_house_has_smaller_wall_pictures(self):
+        """(128) Three or four full storeys were refused: more pages of wall pictures than the game's own houses ever have."""
+        rooms = [(x, y, x + 5, y + 5) for x in (12, 18, 24, 30) for y in (3, 9, 15, 21)]
+        ring = lambda x0, y0, x1, y1: [((x, y0), (x + 1, y0)) for x in range(x0, x1)] + [((x + 1, y1), (x, y1)) for x in range(x0, x1)] + [
+            ((x0, y + 1), (x0, y)) for y in range(y0, y1)] + [((x1, y), (x1, y + 1)) for y in range(y0, y1)]   # noqa: E731
+        walls = [(a, b, OUT, IN, lev) for lev in range(4) for r in rooms for a, b in ring(*r)]
+        floors = {(x, y, lev): "8d5b8978" for lev in range(4) for a, b, c, d in rooms for x in range(a, c) for y in range(b, d)}
+        plain = lw.built_lot(self.parts, "Big house", "", walls, floors)["resources"]
+        cells = lm.layout(lm.read({r[:4]: r[4] for r in plain}))
+        self.assertEqual({c["per"] for c in cells if "run" in c}, {4})
+        self.assertLess(max(c["page"] for c in cells), lm.PAGES_MOST)
+        res = lm.add(plain, paint)
+        rep = self.check(res)
+        self.assertTrue(rep.ok, rep.problems)
+        small = lm.layout(lm.read({r[:4]: r[4] for r in house(self.parts, storeys=2)["resources"]}))
+        self.assertEqual({c["per"] for c in small if "run" in c}, {8}, "any other house's are as they were")
+
     def test_a_very_big_house_says_so(self):
         cells = {"runs": [], "roofs": [], "floors": {}, "size": (60, 60)}
-        cells["runs"] = [{"a": (12, y), "b": (27, y), "z0": 0.0, "z1": 0.0, "level": 0, "up": False, "right": [OUT] * 15, "left": [IN] * 15, "in right": [False] * 15, "in left": [True] * 15, "h": 3.0} for y in range(70)]
+        cells["runs"] = [{"a": (12, y), "b": (27, y), "z0": 0.0, "z1": 0.0, "level": 0, "up": False, "right": [OUT] * 15, "left": [IN] * 15, "in right": [False] * 15, "in left": [True] * 15, "h": 3.0} for y in range(1000)]
         with self.assertRaisesRegex(lots.LotError, "too many walls"):
             lm.layout(cells)
 

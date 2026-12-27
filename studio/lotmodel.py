@@ -211,22 +211,32 @@ def _other_faces(x0, x1, y0, y1, base, shape):
 
 # ---------------------------------------------------------------- the pictures' places, and the mesh
 def layout(sight):
-    """[{"page", "x", "y", "w", "h" (pixels), "corners": [(x, y, z, u, v in pixels)], and "run", "side" for a wall side
-    or "end": True for a gable's end}]: every wall picture, each with a pixel round it."""
+    """[{"page", "x", "y", "w", "h" (pixels), "at": [(x, y, z, u, v in pixels)], and "run", "side", "per" for a wall side
+    or "end": True for a gable's end}]: every wall picture, each with a pixel round it. (128) A big house of three or four storeys fills more
+    pages than the game ever has: its walls are drawn at half the size then, or a quarter, and nothing else in the model changes."""
+    for per in (PER, PER // 2, PER // 4):
+        cells, pages = _packed(sight, per)
+        if pages <= PAGES_MOST:
+            return cells
+    raise lots.LotError("it has too many walls for the game's picture of it from the neighbourhood")
+
+
+def _packed(sight, per):
+    """(layout's cells with `per` pixels a tile, how many pages they take)."""
     cells = []
     for r in sight["runs"]:
         n, (xa, ya), (xb, yb), h = len(r["right"]), r["a"], r["b"], r["h"]
         a, b = (xa, ya, r["z0"]), (xb, yb, r["z1"])
         for side, p, q in (("right", a, b), ("left", b, a)):   # (p to q: left to right as seen from that side)
-            cells.append({"run": r, "side": side, "w": n * PER, "h": int(h * PER),
-                          "at": [p + (0, h * PER), q + (n * PER, h * PER), (p[0], p[1], p[2] + h, 0, 0), (q[0], q[1], q[2] + h, n * PER, 0)]})
+            cells.append({"run": r, "side": side, "per": per, "w": n * per, "h": int(h * per),
+                          "at": [p + (0, h * per), q + (n * per, h * per), (p[0], p[1], p[2] + h, 0, 0), (q[0], q[1], q[2] + h, n * per, 0)]})
     for x0, x1, y0, y1, base, shape, _ in sight["roofs"]:
         for covered, f in roof_faces(x0, x1, y0, y1, base, shape):
             if covered:
                 continue
             p, top = f[0], max(c[2] for c in f)
             length = max(math.hypot(c[0] - p[0], c[1] - p[1]) for c in f)   # (f[0] is at one end; f[1] isn't always the other)
-            k = min(PER, (SIDE - 2) / length, (SIDE - 2) / (top - base))    # (a big gable's picture is drawn smaller)
+            k = min(per, (SIDE - 2) / length, (SIDE - 2) / (top - base))    # (a big gable's picture is drawn smaller)
             cells.append({"end": True, "sun": min(_normal(*f[:3])[:2]) < -0.5, "w": max(1, round(length * k)), "h": max(1, round((top - base) * k)),
                           "at": [c + (math.hypot(c[0] - p[0], c[1] - p[1]) * k, (top - c[2]) * k) for c in f]})
     for x, y0, y1, top, g in sight.get("tops", ()):
@@ -243,9 +253,7 @@ def layout(sight):
             tops[page] += c["h"] + 2
         c.update(page=at[0], y=at[1], x=at[3])
         at[3] += c["w"] + 2
-    if len(tops) > PAGES_MOST:
-        raise lots.LotError("it has too many walls for the game's picture of it from the neighbourhood")
-    return cells
+    return cells, len(tops)
 
 
 def _normal(a, b, c):
@@ -498,21 +506,25 @@ def pictures(sight, cells, paint, openings=()):
         if "run" in c:
             r = c["run"]
             sides, n = r[c["side"]], len(r["right"])
-            pic = [[None] * c["w"] for _ in range(c["h"])]
+            s = PER // c["per"]
+            wide, high = n * PER, c["h"] * s
+            pic = [[None] * wide for _ in range(high)]
             for t in range(n):
                 k = t if c["side"] == "right" else n - 1 - t
-                got = paints("wall", sides[k]) or [[ENDS] * PER] * c["h"]
-                got = got[-c["h"]:]   # (a foundation's side: the bottom of its covering)
+                got = paints("wall", sides[k]) or [[ENDS] * PER] * high
+                got = got[-high:]   # (a foundation's side: the bottom of its covering)
                 light = INSIDE if r["in " + c["side"]][k] else SUN if (c["side"] == "right") != r["up"] else SHADE
                 hole = holes.get((r["a"][0] + (0 if r["up"] else k), r["a"][1] + (k if r["up"] else 0), r["up"], r["level"]))
-                for y in range(c["h"]):
+                for y in range(high):
                     for x in range(PER):
-                        up, col = c["h"] - 1 - y, got[y][x]        # (up: pixels from the floor, 8 to a metre)
+                        up, col = high - 1 - y, got[y][x]        # (up: pixels from the floor, 8 to a metre)
                         if hole == "door" and 1 <= x < PER - 1 and up < 17:
                             col = FRAME if x in (1, PER - 2) or up == 16 else WOOD
                         elif hole == "window" and 1 <= x < PER - 1 and 7 <= up < 18:
                             col = FRAME if x in (1, PER - 2) or up in (7, 17) else GLASS
                         pic[y][t * PER + x] = _times(col, light) + (255,)
+            if s > 1:   # (128: a big house's, each pixel the middle colour of the ones it stands for)
+                pic = [[tuple(sum(pic[y + j][x + i][k] for j in range(s) for i in range(s)) // (s * s) for k in range(4)) for x in range(0, wide, s)] for y in range(0, high, s)]
         elif "top" in c:
             pic = [[_times(paints("floor", c["top"]) or PLAIN, FLOOR) + (255,)] * c["w"]] * c["h"]
         else:
