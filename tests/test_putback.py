@@ -29,6 +29,7 @@ class PutBack(unittest.TestCase):
         self.world.allow_objects = lambda objects, scene: setattr(self.world, "objects", (objects, scene))
         self.planner = object()
         self.ready = True
+        self.sc = types.SimpleNamespace(root=os.path.join(self.tmp, "data", "studio"))
         self.h = types.SimpleNamespace(_get_planner=lambda: self.planner, _planner_ready=lambda p: self.ready)
         for name, to in (("_ingame_place", lambda h, sc, hood: (self.game, "install", self.made)), ("_game_running", lambda: self.open),
                          ("_saved_sim_world", lambda install, downloads: self.world)):
@@ -37,7 +38,7 @@ class PutBack(unittest.TestCase):
             self.addCleanup(p.stop)
 
     def back(self, file, **more):
-        return ss.made_put_back(self.h, None, {"hood": "x", "file": file, **more})
+        return ss.made_put_back(self.h, self.sc, {"hood": "x", "file": file, **more})
 
     def record(self, file, kind=None, place="downloads", raw=b"made", **more):
         """A made file as Undo leaves it: a record and its kept copy, without a real package behind it."""

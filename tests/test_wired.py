@@ -3,6 +3,7 @@ them could be disconnected with no test noticing (25 Dec 2026), which is how Sha
 Pieces, at the end, are the exception (1017): they look at a piece by itself. Temporary folders only."""
 import ast
 import glob
+import hashlib
 import http.client
 import json
 import os
@@ -186,9 +187,15 @@ class PutBackTable(test_putback.PutBack):
         """945: through Put it back itself."""
         self.record("Sims 2 Tracker Oak.package", kind="table", raw=b"as 8.60 wrote it")
         calls = self.saved()
+        old, new = (hashlib.sha256(b).hexdigest() for b in (b"as 8.60 wrote it", b"as 8.60 wrote it, mended"))
+        kept = os.path.join(self.sc.root, "drafts", "made")   # (E14: what Change it again opens goes along with the new bytes)
+        os.makedirs(kept)
+        with open(os.path.join(kept, old + ".json"), "wb") as f:
+            f.write(b"{}")
         with mock.patch.object(ss, "_put_back_world", lambda *a: self.world), mock.patch.object(measured, "text_now", lambda raw: raw + b", mended"):
             self.assertTrue(self.back("Sims 2 Tracker Oak.package")["ok"])
         self.assertEqual([c[1] for c in calls], [b"as 8.60 wrote it, mended"])
+        self.assertTrue(os.path.isfile(os.path.join(kept, new + ".json")))
 
 
 def load_tests(loader, tests, pattern):
