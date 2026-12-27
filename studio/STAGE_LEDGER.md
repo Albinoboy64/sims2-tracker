@@ -3373,7 +3373,7 @@ plain face, so not the answer itself; nothing tuned, so both seeds are held back
 | 777 | 35 of 45 | 15 of 45 |
 
 Most misses are Thin read as Combed. F4 (nine portraits, 3 rounds): six Sims changed brows, SFace 0.168 -> 0.169,
-FaceNet 0.137 -> 0.139. **Adopted** (`PHOTO_BROW_PICK`). A brow the player picked from Downloads stays. "Make one":
+FaceNet 0.137 -> 0.139. **Adopted** (`PHOTO_BROW_PICK`; off since 27 Dec, round 7). A brow the player picked from Downloads stays. "Make one":
 **Brows in the photo's colour** recolours the chosen brow in the photo's brow colour (its darkest third), and the Sim
 wears it; brows were already made and tested in the game in Make for the game's stage 2 (12 Dec), so it's on.
 Custom brows from Downloads aren't drawn as choices: there were none on the scratch copy to measure with.
@@ -3669,4 +3669,4 @@ the answers that aren't "Can't tell" (21 of 30). Before winning puts Combed back
 **Round 7's answers: a tie.** 15 to 15, no "Can't tell", in under two minutes (middle answer 3.6 seconds); the owner said "they looked
 identical to be honest". The pictures do differ. Bushy 14 against Combed 11; Thin 1 against Combed 4; men 10 to 5 for the brows chosen by
 shape, women 5 to 10. None of these passes the rule, and they were looked at afterwards, so nothing is read into them. By
-the rule the owner chooses; no change to the brows until then.
+the rule the owner chose: "Yes, back to Combed". `PHOTO_BROW_PICK` is off for the release after 8.87; the brow colour is still read.

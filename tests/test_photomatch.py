@@ -575,11 +575,17 @@ class BrowsFromPhoto(unittest.TestCase):
         with open(os.path.join(root, "studio", "web", "maker.js"), encoding="utf-8") as f:
             cls.maker = f.read()
 
-    def test_picked_as_measured(self):
+    def test_combed_unless_asked(self):
+        """(Round 7, 27 Dec 2026) Combed every time; the photo's brow colour is still read, or Brows in the photo's
+        colour would go."""
         js = self.js
-        self.assertIn("const PHOTO_BROW_PICK = true;", js)
+        self.assertIn("const PHOTO_BROW_PICK = false;", js)
+        read = js[js.index("async function photoBrow(ph) {"):]
+        self.assertLess(read.index("return {rgb};"), read.index("drawHead("), "nothing is drawn just for the colour")
+        self.assertIn("ph.browRead = br;", js)
+        self.assertNotIn("if (PH.browPick ?? PHOTO_BROW_PICK) {", js, "the colour is read with the choice off")
         self.assertIn("function browPatch(cv, L, NU = 24, NV = 12) {", js)
-        self.assertIn("if (br && !ph.spec.cmk?.brows) ph.spec.brow = br.brow;", js, "a custom brow they chose stays")
+        self.assertIn("if (br?.brow && !ph.spec.cmk?.brows) ph.spec.brow = br.brow;", js, "a custom brow they chose stays")
         for b in ("combed", "bushy", "tweased"):
             self.assertIn('["%s", ' % b, re.search(r"const BROWS = \[(.*?)\];", js).group(1))
 

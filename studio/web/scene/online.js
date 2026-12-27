@@ -1108,12 +1108,12 @@
             } catch (e) { console.warn("photo Sim: the likeness search failed, the fit before it is kept", e); }
             finally { if (n === ph.run) ph.finding = false; }
           }
-          if (PH.browPick ?? PHOTO_BROW_PICK) {   // (Phase 4b, item 8: the brows most like the photo's, on the face as fitted)
-            waitText(prog, "Matching the brows…");
+          {   // (the photo's brow colour, for Brows in the photo's colour; with PHOTO_BROW_PICK, the brows most like the photo's too)
+            if (PH.browPick ?? PHOTO_BROW_PICK) waitText(prog, "Matching the brows…");
             const br = await photoBrow(ph).catch(er => { console.warn("brows:", er); return null; });
             if (n !== ph.run) return;
             ph.browRead = br;
-            if (br && !ph.spec.cmk?.brows) ph.spec.brow = br.brow;
+            if (br?.brow && !ph.spec.cmk?.brows) ph.spec.brow = br.brow;
           }
           const lost = prev ? keepChoices(prev, ph.spec) : false;
           const turned = (ph.more || []).some(m => m.L && (m.kind === "side" || m.kind === "angled"));

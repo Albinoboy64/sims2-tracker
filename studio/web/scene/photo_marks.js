@@ -810,7 +810,9 @@
   // on drawn Sims with random faces, tones, hair colours and sexes, the brows drawn on a plain face as the choices: right
   // 34 of 45 (seed 4242) and 35 of 45 (777), against 15 of 45 for Combed every time (STAGE_LEDGER). rgb: the brow's own
   // colour, from its darkest third, for a brow made in it.
-  const PHOTO_BROW_PICK = true;
+  // Off since 27 Dec 2026: people's round 7 was a tie with Combed every time, 15 to 15, and the owner chose Combed. The
+  // colour is still read.
+  const PHOTO_BROW_PICK = false;
   const BROW_LINES = [[[107, 66, 105, 63, 70], [55, 65, 52, 53, 46]], [[336, 296, 334, 293, 300], [285, 295, 282, 283, 276]]];
   function browPatch(cv, L, NU = 24, NV = 12) {
     const W = cv.width, H = cv.height, px = cv.getContext("2d").getImageData(0, 0, W, H).data;
@@ -840,6 +842,8 @@
   async function photoBrow(ph) {
     const sp = ph.spec, mine = ph.L && browPatch(ph.src, ph.L);
     if (!sp || !mine) return null;
+    const rgb = mine.rgb.map(v => +v.toFixed(3));
+    if (!(PH.browPick ?? PHOTO_BROW_PICK)) return {rgb};
     const fm = await faceModelOnce(), scores = {};
     for (const [b] of BROWS) {
       const spec = {name: "", sex: sp.sex, fit: sp.fit || {}, tone: sp.tone, eye: sp.eye, brow: b, hair: sp.hair, v: 2};
@@ -850,7 +854,7 @@
       scores[b] = +p.z.reduce((t, v, i) => t + v * mine.z[i], 0).toFixed(4);
     }
     const brow = Object.entries(scores).sort((p, q) => q[1] - p[1])[0][0];
-    return {brow, scores, rgb: mine.rgb.map(v => +v.toFixed(3))};
+    return {brow, scores, rgb};
   }
   const PHOTO_BEARD_SUGGEST = true;
   function suggestBeard(m, sex, age, custom = null) {
