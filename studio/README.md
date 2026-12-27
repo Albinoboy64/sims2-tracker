@@ -13,6 +13,26 @@ Create parts) fill the window.
 
 ## What's new
 
+- **Acting on things directly, and one way to do each thing** (27 Dec 2026, for the release after 8.88; the ease-of-use review's E1 to E40, and 637, 652, 664).
+  - **Scene: on a Sim** (`scene/doing.js`; E1, E3 to E7, E9): the right-click menu's second lists (Sit down on, Hold, Look at, Change outfit, With another Sim); a Sim dropped on a
+    seat sits there, in the drag's own step of Undo (Alt stands them there); the lot's own seats count; Hold this moment keeps an interaction as each Sim's own pose; See them move plays the
+    game's loop of the way they're sitting. The Looks tab is **Clothes** and the Look tool **Camera** (E10); Try on docks at the side (E12).
+  - **Holding** (`server_parts/holding.py`; E2, first step): each thing held as a moment of the game's own clip has it, arms and thing, by age and sex. The wands have no carrying pose in the game, so
+    they're held as a flower is. The game's own animations with things in hand come later (E8 waits for them).
+  - **Choosing by picture** (`scene/pictures.js`; E11): poses, floors, walls and lots drawn as they're scrolled to; the lists' doubles are gone.
+  - **Make for the game** (`maker/choosing.js`, `maker/drafts.js`, `server_parts/made_again.py`, `garments.py`; E13 to E16): furniture by Buy and Build mode's names, prices and groups, in Scene's Add too;
+    You've made keeps a small picture and what was on screen (`drafts/made/<sha256>.json`), for Change it again; the Downloads folder is made on a yes; an outfit's garments are found by their colour
+    and how high up the Sim they're worn. Furniture colours can be shared (1281) and young adults' clothes are drawn (1282).
+  - **Videos and the Lot maker** (E32, E36): one start for a music video, Add it to a video; Plan, 3D and Both; Roof over the whole house (`lotmaker/roofs.js`: every closed room with no storey over it, in as
+    few roofs as it can).
+  - **Taken out** (E39, E40): Faces' own bigger view (Babies keeps it), and four photo Sim methods that were built, measured and left off: the extra face shape, hair bent in Scene, tones by the light, weak photos
+    counting for less. A photo Sim that still holds one opens as before, without it.
+  - **The closest bottom** (637): `outfit_looks(bottoms=True)`, and a top is compared as worn with the closest bottom. On the same 24 Sims their own clothes came in the first five 13 times, not 11, and typically
+    4th, not 6th. A photo's hair no longer matches a made recolour filed under its colour before the game's own (1283).
+  - **Lipstick and facial hair in the photo's colour** (664), as brows had.
+  - **Make it loop** (652; `copy_preview.js`, `loopFind`): the part of a copied movement whose end is most like its start, with what's left spread over the join. A join that jumped 0.7 to 1.4 m is
+    closed; feet slide 4 to 8 cm a second doing it. People copied together are cut together.
+  - `py tools\undeclared.py` lists names the page's scripts use that nothing declares: a leftover only stops the page when its line runs. Run it after taking anything out.
 - **Houses of three or four full storeys** (27 Dec 2026, for the release after 8.86; 128). Their walls filled more than the 29 pages of pictures the game's own houses have at most in the
   neighbourhood view's model, so they were refused. `lotmodel.layout` now draws the wall pictures at 4 pixels a tile when 8 don't fit: the records keep the same form and only the pictures
   are smaller, and every house that fitted before gives the same bytes. Four storeys of 20 rooms pass Check. Tried in the game (Legacy copy, 27 Dec):

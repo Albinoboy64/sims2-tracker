@@ -3713,3 +3713,17 @@ of a second more a photo. The portraits were looked at four times along the way,
 with dark beards read too dark. Brown hair is read as black more often than before (28 of 47 right, not 36), grey no better. e2,
 bald, now comes out grey, not blond; it should be black. Not tried on screenshots from the game itself, only on Studio's drawings.
 A custom skin or hair colour is offered only where the pixels and the whole face agree.
+
+## Five ideas measured, one kept (27 Dec 2026, after 8.88)
+
+- **The closest bottom (637): kept.** 24 of the game's own Sims drawn in their clothes, their outfit looked for: in the first five 11 times before, 13 with the bottom
+  compared as worn; typically 6th before, 4th after.
+- **Make it loop (652): kept.** Five copied dances: the join jumped 0.7 to 1.4 m before and closes after; the steps either side of it are within the movement's usual ones. Feet slide 4 to 8 cm a
+  second (30 where someone travels 1.1 m; over half a metre the message says so).
+- **A close-up lens taken out of the face points (641): not adopted.** 36 made-up heads with known shapes, drawn from 1.2 m, 0.6 m and 0.4 m with a phone's lens. Moving each point by how near it is
+  brought the points from 3.73 to 3.15 mm out at 0.4 m (2.95 for the portrait), and sliders fitted straight from the points 16% closer to the same head's portrait. Through the whole photo window it
+  made no difference: 0.90 from the portrait's sliders without it, 0.92 with, 13 heads better and 17 worse. The average face taken off and the search that follows already absorb it. The lens was to be
+  read from the photo's own notes. Not kept in the code.
+- **The hair grid reaching further down and to the sides (643's cheap half): not adopted.** 264 of the game's Sims drawn, their own style first 83 times at the head's size, 82 at 1.2 and 82 at 1.35 times; in the
+  first five 139, 133 and 138. The other half, the picture-matching model, wasn't tried: it's a 107 MB download.
+- **Looser head, neck and hand limits on copies (655): not adopted.** Four dances: the same error and the same head speed, as heads and necks never reach the limits.

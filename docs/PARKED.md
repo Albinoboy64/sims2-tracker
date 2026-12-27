@@ -7,7 +7,19 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.84 to 8.88 (27 Dec 2026).
+
+- One search box: what it finds is listed under it as you type, on any page. It knows every setting, and "expecting" too.
+- The side bar is shorter: Studio's tools fold under Studio, and Birthdays, Find a partner, Lots, Iconic Sims and Game stability are tabs of the tools they belong to.
+- Rotation: "Played, move on" counts a household's turn as done. Your own goals can be ticked where they're listed.
+- Family tree's Legacy view is now part of Legacy family, with Save as picture. You can follow a second legacy family.
+- Scene: right-click a Sim to sit them down, give them something to hold, change their outfit or pair them with another Sim. Drop a Sim on a seat and they sit.
+- Scene: things are held the way the game holds them, poses and moves can be chosen by picture, and Sims can use the lot's own furniture.
+- Scene: "Make it loop" trims a copied movement so its end meets its start.
+- Make for the game: furniture has its names, prices and pictures, an outfit's top, bottom and shoes can each have a colour, and anything you've made can be changed again.
+- Photo Sims: the closest trousers or skirt are found as well as the top, and lipstick and facial hair can be made in the photo's colour.
+- Lot maker: the plan and 3D side by side, and a roof over the whole house in one press.
+- Videos: a finished music video can go straight into one of your videos.
+- Names, hats, clothes sets, lot views and photo Sims' hair: about 50 small faults mended.
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 

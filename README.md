@@ -119,8 +119,10 @@ Click **More info → Run anyway**.
   **Update now**, **What's new** and **Later** (Later hides it until the tracker next
   starts; the **Update ready** button in the top bar stays).
 - **Getting around:** the side bar has every tool (each with a key, such as R for
-  Rotation), and **Find anything** beside the search box (or Ctrl+K) jumps to any tool,
-  tab, setting, Sim, household or lot. **Settings → Look & comfort → Open on Today** starts each
+  Rotation), and the search box at the top lists what it finds under itself: any tool,
+  tab, setting, household or lot, and Sims when a page covers the table. **Ctrl+K** opens **Find anything** from anywhere.
+  Studio's tools fold under **Studio**, and Birthdays, Find a partner, Lots, Iconic Sims and Game stability are tabs of the
+  tools they belong to. **Settings → Look & comfort → Open on Today** starts each
   session on Today.
 - **While you play:** keep it open. Each time you save in the game, it updates.
   While The Sims 2 is open the tracker rests: it drops to below-normal priority for
@@ -262,7 +264,7 @@ typing in puts back what it had and leaves the box first; in Studio's windows Es
 steps back, then asks you to press it again to close the window (or use its **×**). **Alt+↑** and **Alt+↓** move
 a part of Today, a household in Rotation or a column.
 
-Every 3D view (Faces' bigger view, Scene, Make for the game's preview and the Lot
+Every 3D view (Babies' bigger view, Scene, Make for the game's preview and the Lot
 maker's 3D view) works the same way: drag to turn and tilt, the wheel or **+** and
 **−** zoom one step, the arrow keys turn, **Home** goes back to the starting view and
 **F** fits, with a line under the view saying so. The map is flat: its arrows move it
@@ -293,7 +295,7 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
   Funds of §100,000…, or your own words). Goals stay with the Sim: a household
   with goals can still start any challenge, which then shows them too, and
   finishing or deleting a challenge keeps them. The tracker ticks each goal off
-  when it comes true. Goals stay in the tracker: they don't appear in the game.
+  when it comes true; one of your own words has a **Done** box to tick. Goals stay in the tracker: they don't appear in the game.
 - **Click a household name** for its members, couples, album,
   notes and history. Pets are listed there with their species and age; they
   aren't counted as Sims anywhere else (the table, Find a partner, the Baby
@@ -441,7 +443,7 @@ sent anywhere.
     district or another attached area) can stay in the rotation, have a rotation
     of their own, or be left out: choose on Rotation's Rounds and turns tab.
   - Each household's **⋯** menu (in Rotation, and **Rotation ⋯** on its
-    Household page) has **Skip this round** (it comes back next round), **Move
+    Household page) has **Played, move on** (it counts as their turn), **Skip this round** (it comes back next round), **Move
     to the end**, **Leave out** (until you choose **Add back**; a round that ended
     without it stays finished, and it joins the next) and its own turn length. Each can be undone straight away.
   - **Round number:** rounds are counted from the first household the tracker
@@ -752,11 +754,10 @@ sent anywhere.
   side by side, or **Whole household** for everyone in the Sim's household. With two Sims, **Their children** opens
   Babies with them (it waits, saying why, until there's a second Sim). Beside the faces are **Clothes**
   (**Other outfits** shows the next of the game's, **Their own** goes back),
-  **Expression**, **Head**, **Bigger view**, **Save picture** and, under **More**, **Create-a-Sim view** and **Real
+  **Expression**, **Head**, **Save picture** and, under **More**, **Create-a-Sim view** and **Real
   sizes**. Pets are there too: dogs, cats,
-  puppies and kittens, with their own coat, ears and tail as the game saved them; in Whole body they can stand,
-  sit, lie down or sleep, and play the game's own pet animations (panting, playing, growling, meowing,
-  grooming and more). The first time after the update, the tracker reads the game's 3D files again (a few minutes). **Turn slowly** turns it from side to side, as in Create-a-Sim, and
+  puppies and kittens, with their own coat, ears and tail as the game saved them. **Pose in Scene** (or a double-click on a face)
+  shows any of them head to toe in Scene, where Sims and pets can be posed and play the game's own animations. The first time after the update, the tracker reads the game's 3D files again (a few minutes). In Babies' bigger view, **Turn slowly** turns it from side to side, as in Create-a-Sim, and
   **Save picture** keeps it as a picture. **Real sizes** draws every age to the
   same scale, as the game makes them (a toddler's head is about two-thirds the
   size of an adult's); otherwise each face is shown at an adult's size. **Create-a-Sim
@@ -1160,7 +1161,8 @@ floor plan picture and its scale are kept with the lot (in this browser) and com
 with Carry on.
 On the plan, **Select** picks up a wall, door, window, thing or roof to drag, turn (R)
 or take away (Delete); dragging a room's wall moves that side of the room, and a click
-with **Erase** takes just the one thing under it. The plan shows what a drag will make
+with **Erase** takes just the one thing under it. **Plan**, **3D** and **Both** choose what you see, and **Roof over the
+whole house** roofs every closed room at once. The plan shows what a drag will make
 and its size, and why before you let go if it won't be allowed; the mouse wheel zooms
 and the middle button (or Space) moves the view. Walls and floors can be chosen from a
 picker with pictures, in the game's own groups. The keyboard works too: number keys
@@ -1170,11 +1172,13 @@ sound; each kind says if it still needs a check in the game. With a Sim or house
 clothes are listed first. A
 new look can go straight onto a photo Sim with **Use on a photo Sim**. Its Start
 from list has one card for each item, with its ages inside it (hair and clothes
-cards show the item's picture), and **Age** and **Kind** beside Find. An item
-opens in its own colour; each colour has a box for its colour code, the last
+cards show the item's picture), and **Age** and **Kind** beside Find. Furniture
+is listed as Buy and Build mode has it, with names, prices, groups and pictures. An item
+opens in its own colour; **Each part on its own** gives a top, bottom and shoes a colour each; each colour has a box for its colour code, the last
 eight colours used, **Back to the game's colour** and **Hold to compare**.
 Names and descriptions keep their accents in the game ("Nan's café"); letters it can't show, such as Greek or Chinese, are left
 out, and the window says so.
+**You've made** shows a picture of each thing, with **Change it again…** and Undo.
 **Check only** and **Put in the game** are at the top; pattern, your own picture
 and painting by hand are under **More**, where **Place it by hand** lets you drag
 a picture into place and size it with the mouse wheel (or press **Fit** or
@@ -1184,7 +1188,9 @@ animations, and makes music videos from a video you choose. Create a Sim makes a
 Sim from a photo.
 In Scene, what's selected has an outline: drag it, nudge it with the arrow keys,
 turn it with **R**, raise it with Page Up, copy furniture with Ctrl+D, or
-right-click for a menu of the same. Ctrl+click adds to the selection and Ctrl+drag
+right-click for a menu of the same, with **Sit down on**, **Hold**, **Look at**, **Change outfit** and **With another Sim**
+for a Sim. Dropped on a seat, they sit down. What they hold is held the game's own way, and poses can be chosen by picture.
+Ctrl+click adds to the selection and Ctrl+drag
 on empty floor selects inside a box; Shift always means finer, and **?** lists
 every key.
 A photo Sim can wear custom skins, eye and hair colours, make-up, brows and beards
@@ -1203,7 +1209,7 @@ through the usual Add from Mod The Sims checks, with Undo. One already in your
 Downloads folder from Mod The Sims says Installed instead. **Look in other places
 too** adds LeeFish, the Internet Archive and, for clothes, Around the Sims 2; those
 open in your browser.
-Once the photo is read, Studio looks for the closest hairstyle by itself and puts it on, and the closest clothes too when the
+Once the photo is read, Studio looks for the closest hairstyle by itself and puts it on, and the closest clothes too (a top with the bottom that suits it best, or a full outfit) when the
 photo shows them from the shoulders to the hips (up to half a minute the first time). Anything you choose meanwhile is kept.
 **Choose a top, bottom or outfit…** lists every top, bottom and full outfit you have, so a top and a
 bottom can be chosen apart; **Worn for** changes from everyday clothes to formal wear, pyjamas, swimwear or outerwear, which
@@ -1228,7 +1234,7 @@ if the game has a grey one (for a colour made before 8.79, Undo it and make it a
 jewellery go in with them, the jewellery with everyday clothes and any other kind you chose for them, no others. Some glasses don't go with every outfit, as in the
 game. Anything not made for their age is left off, as is blush under face details, and the window says so. Brows start
 as Combed, and can be changed under Brows; **Brows in the photo's colour** makes
-their brows in the photo's own brow colour. Under **Extras**, a mole, freckles, a
+their brows in the photo's own brow colour, and **Lipstick** and **Facial hair in the photo's colour** do the same for those. Under **Extras**, a mole, freckles, a
 scar or a birthmark can be added by choosing it and clicking it in the photo (or with
 **Place on their face**, on the 3D face), **Shadow under the eyes** darkens the skin under each eye, and
 **Age lines** draws the game's own age lines (light, medium or strong) on adults
@@ -1263,7 +1269,8 @@ draws the Scene clips), and the top bar says when the video is kept. **Make a
 music video…** (in File, or Add's Music videos) opens Scene's music video maker,
 which says up front who dances, where, and how the camera follows the song; a
 music video keeps the scene it was made in, so Carry on can open it again. Scene's
-button for it is now **Dance from a video**, and Scene records clips (**Record a
+button for it is **Dance from a video**; **Make it loop** trims a copied movement so its end meets its start, **Add it to a
+video** puts a finished music video at the end of one of your videos, and Scene records clips (**Record a
 clip**). Videos are kept in the tracker's data folder, never in the game, and show
 on the pages of the Sims in them (Remove takes one off a Sim's page, with Undo).
 Songs you put on the game's radio come first in Scene's music, and a finished
