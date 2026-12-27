@@ -501,8 +501,9 @@ sent anywhere.
   they never change a legacy score. One challenge runs per household; two legacy families
   in one neighbourhood each get their own, with its own founder.
 - **Legacy family** (a tab in Legacy & challenges): your legacy family in one
-  place, with every generation, each generation's heir and the household's
-  score. The founder is chosen here; the family tree only shows them.
+  place, with every generation, who they married, each generation's heir and the
+  household's score. The founder is chosen here. **Save as picture** lays the family
+  out by generation, and **Pose in Scene** stands the founder and heirs in a row.
 - **Counted from your saves:** generations, household funds (money only: lot
   value isn't in the save), family friends, lifetime wants that came true, top
   of a career, deaths and graves, babies of close relatives, the kinds of NPC
@@ -554,9 +555,9 @@ sent anywhere.
 
 - **Family tree:** grandparents down to grandchildren, opening on the last
   Sim you looked at; each card's **⋯** opens, centres, shows life stages or marks
-  the heir. Switch to **👑 Legacy**, pick a founder and see every generation, mark
-  each generation's heir, and save the tree as a picture. **Pose in Scene** sets
-  out the family shown together in Studio's Scene, or a legacy's heirs in a row.
+  the heir. **👑 Legacy family** goes to every generation of a founder's family.
+  Save the tree as a picture, or use **Pose in Scene** to set out the family shown
+  together in Studio's Scene.
 - **Relationships:** couples first, then crushes, love triangles, best
   friends, enemies and Sims without friends, with jump chips, a household filter,
   Their children (in Babies) for each couple and Find a partner for Sims with no friends.

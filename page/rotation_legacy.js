@@ -748,11 +748,9 @@ function renderChallengeStart() {
 function chalFounderBar(fg) {
   const runs = chalList().filter(c => c.ended == null && c.data?.founder && c.data.preset !== "custom");
   if (!runs.length || (runs.length === 1 && runs[0].data.founder === fg)) return "";
-  return `<p class="legacy-sum">🏆 Show the legacy of: ${runs.map(c => `<button class="btn small${c.data.founder === fg ? " primary" : ""}" data-chal-founder="${c.data.founder}">${esc(c.family)} (${esc(chalName(c))})</button>`).join(" ")}</p>`;
+  return `<p class="legacy-which">Follow: ${runs.map(c => `<button class="btn small${c.data.founder === fg ? " primary" : ""}" data-chal-founder="${c.data.founder}">${esc(c.family)} (${esc(chalName(c))})</button>`).join(" ")}</p>`;
 }
-function bindChalFounders() {
-  $("#tree").querySelectorAll("[data-chal-founder]").forEach(b => { b.onclick = () => setFounder(b.dataset.chalFounder); });
-}
+document.addEventListener("click", e => { const b = e.target.closest?.("[data-chal-founder]"); if (b) setFounder(b.dataset.chalFounder); });
 $("#drawer").addEventListener("click", async e => {
   if (panel?.kind !== "challenge") return;
   const t = e.target;
@@ -763,7 +761,10 @@ $("#drawer").addEventListener("click", async e => {
     go.disabled = true;   // (8.35) a second click doesn't start it twice (the server said 409)
     const fam = panel.start, founder = $("#chalFounder").value || null, preset = $("#chalPreset").value;
     if (!await chalPost({action: "create", fam, preset, founder}, "start the challenge")) { go.disabled = false; return; }
-    if (founder && preset !== "custom" && !data.prefs?.legacy_founder) setPref("legacy_founder", founder).catch(() => {});
+    const kept = founder && preset !== "custom" && simsByGuid().get(data.prefs?.legacy_founder);
+    if (founder && preset !== "custom" && !kept) setPref("legacy_founder", founder).catch(() => {});
+    else if (kept && kept.guid !== founder)   // (E22) it used to say nothing: heirs, Generation and Role are worked out for one legacy family at a time
+      toast(`Legacy family still follows the ${kept.last || kept.first} legacy. Heirs, Generation and Role are for one family at a time.`, false, 12000, {action: {label: "Follow this one", run: () => setFounder(founder)}});
     const c = challengeFor(fam);
     return openInstead(c ? {kind: "challenge", id: c.id, tab: "score"} : {kind: "challenge"}, p => p.kind === "challenge" && p.start != null);
   }
@@ -874,7 +875,6 @@ $("#chalBtn").onclick = () => hasData() && openPanel({kind: "challenge"});
 $("#rotBtn").onclick = () => hasData() && openPanel({kind: "rotation", tab: "now"});
 
 /* ================= legacy ================= */
-let treeMode = "family";
 function legacyGens(founder, sims) {
   const gens = [[founder]], seen = new Set([founder.guid]);
   while (gens.length < 12) {
@@ -886,44 +886,18 @@ function legacyGens(founder, sims) {
   }
   return gens;
 }
-function renderLegacy() {
-  const sims = simsByGuid();
-  const fg = data.prefs?.legacy_founder, founder = sims.get(fg);
-  const all = data.sims.filter(x => x.first || x.last).sort((a, b) => (a.playable === b.playable ? 0 : a.playable ? -1 : 1) || (a.last + a.first).localeCompare(b.last + b.first));
-  // (8.37, item 17) the founder is chosen in one place, Legacy & challenges → Legacy family: here the list only shows them
-  $("#treePick").innerHTML = founder ? opt(founder.guid, fullName(founder), true) : opt("", "No founder yet", true);
-  $("#treePick").disabled = true;
-  simFinder($("#treePick"));
-  $("#treeBack").hidden = true;
-  $("#treePickLbl").textContent = "Founder";
-  const chalBar = chalFounderBar(fg);
-  if (!founder) {
-    $("#treeTitle").textContent = "👑 Legacy";
-    $("#tree").innerHTML = `<div class="welcome"><h2>Track a legacy family 👑</h2><p>Choose your <b>founder</b>, the Sim who started the family. The tracker then lays out every generation of their descendants, so you can choose and mark each generation's heir.</p>`
-      + `<p><button class="btn primary" type="button" data-legacy-choose>Choose the founder</button></p>` + chalBar + `</div>`;
-    bindChalFounders();
-    return;
-  }
-  const gens = legacyGens(founder, sims);
-  const desc = gens.flat().length - 1, aliveN = gens.flat().filter(s => !s.dead && !s.gone).length;
-  const heirs = gens.map(g => g.find(isHeir)).filter(Boolean);
-  $("#treeTitle").textContent = `👑 The ${founder.last || founder.first} legacy`;
-  const genName = i => i === 0 ? "Founder · generation 1" : `Generation ${i + 1}`;
-  let html = `<p class="legacy-sum"><b>${gens.length}</b> generation${gens.length === 1 ? "" : "s"} · <b>${desc}</b> descendant${desc === 1 ? "" : "s"} · <b>${aliveN}</b> still alive`
-    + (heirs.length ? `<br>Heirs: ${heirs.map(h => esc(h.first)).join(" → ")}` : "") + `</p>`;
-  html += gens.map((g, i) => {
-    const inner = g.map(s => {
-      const sp = relatives(s, sims).spouses.filter(x => !gens.flat().includes(x));
-      const card = nodeHtml(s, i === 0 ? "Founder" : "", false, true);
-      return sp.length ? `<div class="cluster">${card}${sp.map(x => nodeHtml(x, gw(x, "Husband", "Wife", "Spouse"), false, false)).join("")}</div>` : card;
-    }).join("");
-    return `<div class="gen"><p class="gen-label">${genName(i)}</p><div class="gen-row">${inner}</div></div>`;
-  }).join("");
-  html += `<p class="legacy-sum" style="margin-top:22px"><button class="btn link" id="clearFounder" data-legacy-choose>Change founder</button><br>`
-    + `<small>Select 👑 on a card to make that Sim their generation's heir. Spouses who married in are shown next to their partner.<br>`
-    + `Generation and Role are filled in for everyone in this family automatically.</small></p>`;
-  $("#tree").innerHTML = chalBar + html;
-  bindChalFounders();
+/* (E33) The whole legacy family laid out by generation, spouses who married in beside their partner, for Save as picture. */
+async function legacyPicture() {
+  const sims = simsByGuid(), founder = sims.get(data.prefs?.legacy_founder);
+  if (!founder) return;
+  const gens = legacyGens(founder, sims), all = new Set(gens.flat()), box = document.createElement("div");
+  box.className = "tree legacy-picture"; box.setAttribute("aria-hidden", "true");
+  box.innerHTML = gens.map((g, i) => `<div class="gen"><p class="gen-label">${i === 0 ? "Founder · generation 1" : `Generation ${i + 1}`}</p><div class="gen-row">` + g.map(s => {
+    const card = nodeHtml(s, i === 0 ? "Founder" : ""), sp = relatives(s, sims).spouses.filter(x => !all.has(x));
+    return sp.length ? `<div class="cluster">${card}${sp.map(x => nodeHtml(x, gw(x, "Husband", "Wife", "Spouse"))).join("")}</div>` : card;
+  }).join("") + `</div></div>`).join("");
+  document.body.append(box);
+  try { await treePng(box, `👑 The ${founder.last || founder.first} legacy`); } finally { box.remove(); }
 }
 /* (8.37, item 17) "Choose the founder" anywhere opens the one place it's chosen: Legacy & challenges → Legacy family */
 document.addEventListener("click", e => {
@@ -935,7 +909,7 @@ document.addEventListener("click", e => {
 async function setFounder(guid, undoing) {
   const was = data.prefs?.legacy_founder || null;
   if ((guid || null) === was) return;
-  const redraw = () => { if ($("#treeview").classList.contains("show")) renderTree(); if (panel?.kind === "challenge") renderPanel(); };
+  const redraw = () => { if (panel?.kind === "challenge") renderPanel(); };
   const s = guid && simsByGuid().get(guid);
   if (!undoing && s && !await sure(`Make ${fullName(s)} the founder?`, "Generation and Role are worked out from them for their whole family. You can undo this straight away.", "Make them the founder")) return redraw();
   try {
@@ -962,7 +936,8 @@ function renderLegacyFamily() {
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("trophy")}</span><div class="d-title"><h2 id="dName" tabindex="-1">${founder ? `The ${esc(founder.last || founder.first)} legacy` : "Legacy family"}</h2>`
     + `<p>${founder ? `Founded by ${esc(fullName(founder))}` : "Follow one family through the generations"}</p></div>` + closeBtn;
   $("#dActions").innerHTML = !founder ? "" : picking ? `<button class="btn small" data-legacy-keep>Keep ${esc(fullName(founder))}</button>`
-    : `<button class="btn small" data-legacy-tree>Open the legacy tree</button><button class="btn small" data-legacy-change title="Choose the founder again here">Change founder</button>`;
+    : `<button class="btn small" data-legacy-picture title="Every generation, in Windows' Downloads folder">Save as picture</button>` + (window.Studio?.scene ? `<button class="btn small" data-legacy-pose title="The founder and heirs in a row">Pose in Scene</button>` : "")
+    + `<button class="btn small" data-legacy-change title="Choose the founder again here">Change founder</button>`;
   setTabs(CHAL_TABS);
   const body = $("#dBody");
   if (picking) {
@@ -981,8 +956,10 @@ function renderLegacyFamily() {
   const alive = flat.filter(x => !x.dead && !x.gone).length;
   const home = legacyHome(founder, gens), c = home && challengeFor(home.id);
   const who = (m, btn) => `<div class="member">${faceHtml(m)}<div><button class="simlink" data-open-sim="${m.guid}">${esc(fullName(m))}</button>`
-    + `<small>${esc([m.age, isHeir(m) ? "heir" : "", m.dead ? "died" : m.gone ? "left the save" : ""].filter(Boolean).join(" · "))}</small></div>${btn || ""}</div>`;
-  body.innerHTML = `<div class="facts"><div class="fact"><b>Generations</b><span>${gens.length}</span></div><div class="fact"><b>Still alive</b><span>${alive} of ${flat.length}</span></div>`
+    + `<small>${esc([m.age, isHeir(m) ? "heir" : "", m.dead ? "died" : m.gone ? "left the save" : ""].filter(Boolean).join(" · "))}</small>`
+    + (sp => sp.length ? `<small>With ${sp.map(x => `<button class="simlink" data-open-sim="${x.guid}">${esc(fullName(x))}</button>`).join(", ")}</small>` : "")(relatives(m, sims).spouses.filter(x => !flat.includes(x)))
+    + `</div>${btn || ""}</div>`;
+  body.innerHTML = chalFounderBar(founder.guid) + `<div class="facts"><div class="fact"><b>Generations</b><span>${gens.length}</span></div><div class="fact"><b>Still alive</b><span>${alive} of ${flat.length}</span></div>`
     + `<div class="fact"><b>Heirs chosen</b><span>${heirs.slice(1).filter(Boolean).length} of ${Math.max(0, gens.length - 1)}</span></div>`
     + `<div class="fact"><b>Score</b><span>${c ? `<button class="btn link small" data-chal="${c.id}">${esc(c.score?.percent != null || c.score?.total == null ? chalScore(c) : chalPts(c.score.total))}</button>`
       : home ? `<button class="btn link small" data-chal-start="${home.id}">Start a challenge</button>` : "None"}</span></div></div>`
@@ -995,26 +972,18 @@ function renderLegacyFamily() {
     + (gens.length < 2 ? `<p class="hint">Heirs are chosen from the founder's children, grandchildren and so on, once they're born.</p>` : "");
 }
 document.addEventListener("click", e => {
-  // the Family tree's Legacy view: the whole tree, and its list for choosing a different founder
   if (e.target.closest("[data-legacy-change]") && panel?.kind === "challenge") { panel.pickFounder = true; renderPanel(); return $("#legacyPick")?.focus(); }
   if (e.target.closest("[data-legacy-keep]") && panel?.kind === "challenge") { delete panel.pickFounder; renderPanel(); return $("#dActions [data-legacy-change]")?.focus(); }
-  if (e.target.closest("[data-legacy-tree]")) { closePanel(); treeMode = "legacy"; setTreeMode("legacy"); const f = data.prefs?.legacy_founder; if (f) openTree(f); }
+  if (e.target.closest("[data-legacy-picture]")) legacyPicture();
 });
-function setTreeMode(m) {
-  treeMode = m;
-  $("#modeFamily").setAttribute("aria-pressed", m === "family");
-  $("#modeLegacy").setAttribute("aria-pressed", m === "legacy");
-  renderTree();
-}
-$("#modeFamily").onclick = () => setTreeMode("family");
-$("#modeLegacy").onclick = () => setTreeMode("legacy");
+$("#treeLegacy").onclick = () => { closeTree(); openPanel({kind: "challenge", tab: "legacy"}); };
 
 /* ================= save the tree as a picture ================= */
-async function treePng() {
-  const root = $("#tree"), base = root.getBoundingClientRect();
+async function treePng(root = $("#tree"), title = $("#treeTitle").textContent) {
+  const base = root.getBoundingClientRect();
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   const box = el => { const r = el.getBoundingClientRect(); return {x: r.left - base.left + root.scrollLeft, y: r.top - base.top + root.scrollTop, w: r.width, h: r.height}; };
-  const els = [...root.querySelectorAll(".node, .gen-label, .cluster, .legacy-sum, .none-yet")];
+  const els = [...root.querySelectorAll(".node, .gen-label, .cluster, .none-yet")];
   if (!els.some(e => e.matches(".node"))) return toast("There's no tree to save yet");
   // (8.35) faces further down are lazy and may not be loaded yet: load them all first (a face that fails gets initials)
   await Promise.race([Promise.all([...root.querySelectorAll(".node img.face")].map(i => { i.loading = "eager"; return i.decode().catch(() => {}); })),
@@ -1027,7 +996,7 @@ async function treePng() {
   const X = v => v - x0 + pad, Y = v => v - y0 + pad + head;
   c.fillStyle = css("--bg"); c.fillRect(0, 0, W, H);
   c.fillStyle = css("--ink"); c.font = "700 20px Segoe UI, system-ui, sans-serif"; c.textBaseline = "top";
-  c.fillText($("#treeTitle").textContent, pad, pad - 6);
+  c.fillText(title, pad, pad - 6);
   c.fillStyle = css("--muted"); c.font = "12px Segoe UI, system-ui, sans-serif";
   c.fillText(`${data.name} · Sims 2 Tracker · ${new Date().toLocaleDateString()}`, pad, pad + 20);
   const rr = (x, y, w, h, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
@@ -1042,11 +1011,6 @@ async function treePng() {
     const b = box(e); if (!b.w) continue;
     c.fillStyle = css("--muted"); c.font = e.matches(".gen-label") ? "700 11px Segoe UI, system-ui, sans-serif" : "12px Segoe UI, system-ui, sans-serif";
     c.textAlign = "center"; c.fillText(e.textContent, X(b.x + b.w / 2), Y(b.y + b.h - 3)); c.textAlign = "left";
-  }
-  for (const e of root.querySelectorAll(".legacy-sum")) {
-    const b = box(e); c.fillStyle = css("--muted"); c.font = "13px Segoe UI, system-ui, sans-serif"; c.textAlign = "center";
-    const lines = e.innerText.split("\n").filter(l => !/Select 👑|Generation and Role|Change founder/i.test(l));
-    lines.forEach((l, i) => c.fillText(l, X(b.x + b.w / 2), Y(b.y) + 16 + i * 18)); c.textAlign = "left";
   }
   for (const n of root.querySelectorAll(".node")) {
     const b = box(n), x = X(b.x), y = Y(b.y);
@@ -1080,11 +1044,11 @@ async function treePng() {
     if (!blob) return toast("Couldn't make the picture: the tree is too big for one. Open it from a Sim in a younger or smaller part of the family, then try again.", true);
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = ($("#treeTitle").textContent.replace(/[^\p{L}\p{N} '-]/gu, "").trim() || "Family tree") + ".png";
+    a.download = (title.replace(/[^\p{L}\p{N} '-]/gu, "").trim() || "Family tree") + ".png";
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     toast("Saved to Windows' Downloads folder");
   }, "image/png");
 }
-$("#treePng").onclick = treePng;
+$("#treePng").onclick = () => treePng();
 

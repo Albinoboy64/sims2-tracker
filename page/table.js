@@ -776,7 +776,7 @@ $("#drawer").addEventListener("click", e => {
   if (bo) { const [a, b] = bo.dataset.babyOpen.split(","); return openPanel({kind: "baby", a, b}); }
   const a = e.target.closest("[data-act]");
   if (!a) return;
-  if (a.dataset.act === "tree") { const g = a.dataset.guid || panel.guid; closePanel(); treeMode = "legacy"; setTreeMode("family"); openTree(g); }
+  if (a.dataset.act === "tree") { const g = a.dataset.guid || panel.guid; closePanel(); openTree(g); }
   if (a.dataset.act === "family") openPanel({kind: "family", id: +a.dataset.id, tab: "members"});
   if (a.dataset.act === "notes") { panel.tab = "notes"; renderPanel(); }
 });

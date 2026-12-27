@@ -300,16 +300,15 @@
         eq(asked[0]?.layout, "family", "set out as a family");
         eq([...asked[0].guids].sort(), shown.filter(g => g !== O.guid && f3dAble(simsByGuid().get(g))).sort(), "everyone shown who can be posed, not the late father");
         ok([A, B, C].every(s => asked[0].guids.includes(s.guid)), "Arthur, Beatrice and Clara");
-        // the Legacy view: the founder and heirs in a row, founder first (a founder who died comes as a ghost)
+        // Legacy family: the founder and heirs in a row, founder first (a founder who died comes as a ghost)
         data.prefs = {...(prefs || {}), legacy_founder: O.guid};
-        q("#modeLegacy").click();
-        await until(() => treeMode === "legacy", "the Legacy view");
-        q("#treeScene").click();
+        q("#treeLegacy").click();
+        await until(() => q("#dActions [data-legacy-pose]"), "Legacy family's own Pose in Scene");
+        q("#dActions [data-legacy-pose]").click();
         eq(asked[1], {guids: [O.guid], layout: "row"}, "the founder (no heirs marked yet), in a row");
       } finally {
         Studio.scene = realScene; data.prefs = prefs;
-        if (treeMode === "legacy") q("#modeFamily").click();
-        closeTree();
+        closeTree(); closePanel(true);
       }
       // in Scene: the family set out in two rows (tallest at the back); without a layout they arrive side by side
       const S = StudioScene.state, rows = () => new Set(S.scene.sims.map(r => Math.round(r.place.y * 100))).size;

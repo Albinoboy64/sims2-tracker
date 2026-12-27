@@ -28,7 +28,7 @@ function relatives(s, sims) {
   return {parents, children: t.children.map(get).filter(Boolean), siblings: sibs, spouses: t.spouses.map(get).filter(Boolean)};
 }
 const gw = (s, m, f, n) => s.gender === "Female" ? f : s.gender === "Male" ? m : n;
-function nodeHtml(s, rel, focus, heirBtn) {
+function nodeHtml(s, rel, focus) {
   const faces = $("#treeFaces").checked;
   const sub = [s.age, s.dead ? "died" : s.gone ? "left the save" : s.household].filter(Boolean).join(" · ");
   return `<div class="node ${esc(s.gender || "")}${faces ? "" : " nofaces"}${focus ? " focus" : ""}${s.dead ? " dead" : ""}${s.gone ? " gone" : ""}" data-node="${s.guid}" role="group" aria-label="${esc(fullName(s))}${rel ? ", " + esc(rel) : ""}">`
@@ -36,13 +36,12 @@ function nodeHtml(s, rel, focus, heirBtn) {
     // (8.37, interface item 38) the name is the button and the card a group: a card that was a button with buttons
     // inside left screen readers unable to reach them
     + `<button type="button" class="nm" data-node-open="${s.guid}" title="Open ${esc(fullName(s))}'s page">${esc(fullName(s))}</button><span class="sub">${esc(sub)}</span></span>`
-    + (focus || treeMode === "legacy" ? "" : `<button type="button" class="center" title="Show ${esc(s.first)}'s family tree" aria-label="Show ${esc(fullName(s))}'s family tree" data-center="${s.guid}">⤢</button>`)
+    + (focus ? "" : `<button type="button" class="center" title="Show ${esc(s.first)}'s family tree" aria-label="Show ${esc(fullName(s))}'s family tree" data-center="${s.guid}">⤢</button>`)
     + `<button type="button" class="node-more" data-node-more="${s.guid}" title="More" aria-label="More for ${esc(fullName(s))}" aria-haspopup="menu">⋯</button>`
     + (isHeir(s) ? `<span class="crown" title="Heir">👑</span>` : "")
-    + (heirBtn ? `<button class="heirbtn${isHeir(s) ? " on" : ""}" data-heir="${s.guid}" title="${isHeir(s) ? "Heir. Click to unmark" : "Mark as this generation's heir"}" aria-label="Heir">👑</button>` : "") + `</div>`;
+    + `</div>`;
 }
 function renderTree() {
-  if (treeMode === "legacy") return renderLegacy();
   const sims = simsByGuid(), s = sims.get(treeFocus);
   if (!s) return closeTree();
   const r = relatives(s, sims);
@@ -50,7 +49,6 @@ function renderTree() {
   $("#treeBack").hidden = !treeHistory.length;
   const before = sims.get(treeHistory.at(-1));   // (8.35) named by whose tree, so it isn't a second "Back" beside ← Back
   if (before) $("#treeBack").textContent = `‹ ${before.first || fullName(before)}'s tree`;
-  $("#treePickLbl").textContent = "Show the family of";
   const gen = (label, inner) => `<div class="gen"><p class="gen-label">${label}</p><div class="gen-row">${inner}</div></div>`;
   const none = t => `<span class="none-yet">${t}</span>`;
   const gp = r.parents.map(p => { const pp = relatives(p, sims).parents;
@@ -67,7 +65,6 @@ function renderTree() {
   $("#tree").innerHTML = html;
   const all = data.sims.filter(x => x.first || x.last);
   $("#treePick").innerHTML = simChoices(all, s.guid);
-  $("#treePick").disabled = false;   // (the legacy view only shows its founder)
   simFinder($("#treePick"));
 }
 function hoverHtml(s) {
@@ -111,9 +108,9 @@ function nodeMenuOpen(btn, guid) {
   const m = document.createElement("div");
   m.id = "nodeMenu"; m.className = "menu-panel node-menu"; m.setAttribute("role", "menu"); m.dataset.for = guid;
   m.innerHTML = `<button type="button" class="menu-item" role="menuitem" data-node-open="${s.guid}">Open<small>${esc(fullName(s))}'s page</small></button>`
-    + (treeMode === "legacy" || s.guid === treeFocus ? "" : `<button type="button" class="menu-item" role="menuitem" data-center="${s.guid}">Centre on ${esc(s.first)}<small>Their own family tree</small></button>`)
+    + (s.guid === treeFocus ? "" : `<button type="button" class="menu-item" role="menuitem" data-center="${s.guid}">Centre on ${esc(s.first)}<small>Their own family tree</small></button>`)
     + ((data.face_stages?.[s.guid] || []).length ? `<button type="button" class="menu-item" role="menuitem" data-faces="${s.guid}">Life stages<small>${esc(s.first)} at every life stage</small></button>` : "")
-    + (!heirOffered(s) && treeMode !== "legacy" ? "" : s.dead || s.gone ? "" : `<button type="button" class="menu-item" role="menuitem" data-heir="${s.guid}">${isHeir(s) ? "No longer the heir" : "Mark as heir"}<small>${isHeir(s) ? "Unmark them as their generation's heir" : "Their generation's heir"}</small></button>`);
+    + (!heirOffered(s) ? "" : s.dead || s.gone ? "" : `<button type="button" class="menu-item" role="menuitem" data-heir="${s.guid}">${isHeir(s) ? "No longer the heir" : "Mark as heir"}<small>${isHeir(s) ? "Unmark them as their generation's heir" : "Their generation's heir"}</small></button>`);
   treeEl.appendChild(m);
   const b = btn.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
   m.style.left = Math.max(8, Math.min(innerWidth - w - 8, b.right - w)) + "px";
@@ -152,7 +149,7 @@ function treeActivate(e) {
 }
 treeEl.addEventListener("click", treeActivate);
 treeEl.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); treeActivate(e); } });
-$("#treePick").onchange = e => treeMode === "legacy" ? setFounder(e.target.value) : openTree(e.target.value);
+$("#treePick").onchange = e => openTree(e.target.value);
 $("#treeBack").onclick = () => { if (treeHistory.length) openTree(treeHistory.pop(), false); };
 $("#treeClose").onclick = closeTree;
 $("#treeFaces").checked = store.get("treeFaces", true);

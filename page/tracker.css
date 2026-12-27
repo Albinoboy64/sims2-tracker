@@ -1206,16 +1206,12 @@ button.tile:hover { border-color: var(--accent); }
 :root[data-theme="dark"], :root[data-theme="contrast"] { --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #0ca30c; --s7: #9085e9; --s8: #e66767; }
 :root[data-cb] { --s1: #0072b2; --s2: #e69f00; --s3: #009e73; --s4: #cc79a7; --s5: #56b4e9; --s6: #d55e00; --s7: #f0e442; --s8: #000000; }
 :root[data-theme="dark"][data-cb], :root[data-theme="contrast"][data-cb] { --s8: #ffffff; }
-.tv-modes { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-.tv-modes button { border: 0; background: var(--panel); padding: 7px 12px; font-weight: 600; color: var(--muted); }
-.tv-modes button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
-.legacy-sum { text-align: center; color: var(--muted); margin: 0 0 18px; }
+.legacy-which { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 12px; color: var(--muted); }
+.legacy-picture { position: fixed; left: -20000px; top: 0; width: 1400px; height: auto; overflow: visible; }
 .pers-sug { border-collapse: collapse; margin: 6px 0; }
 .pers-sug th, .pers-sug td { padding: 2px 10px 2px 0; text-align: left; }
 .about-text { white-space: pre-line; margin: 0 0 12px; font-style: italic; color: var(--muted); }
 .node .crown { position: absolute; left: 6px; top: -10px; font-size: 1rem; }
-.heirbtn { position: absolute; bottom: 3px; right: 4px; font-size: 0.8125rem; padding: 1px 4px; border-radius: 5px; background: none; border: 0; opacity: .35; }
-.heirbtn:hover, .heirbtn.on { opacity: 1; }
 
 @media (max-width: 760px) {
   .tools, .legend { padding-left: 16px; padding-right: 16px; }

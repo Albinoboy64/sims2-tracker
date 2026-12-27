@@ -777,6 +777,11 @@
       await until(() => /Generation 2/.test(q("#dBody").textContent), "the generations");
       await until(() => q("#dBody .heir-gen [data-heir]"), "a heir button");
       ok(q("#dBody [data-chal], #dBody [data-chal-start]") || /None/.test(q("#dBody .facts").textContent), "the score");
+      // (E33) the family laid out by generation is a picture now, spouses and all; (E22) a second family's founder can be followed
+      const made = []; const realUrl = URL.createObjectURL; URL.createObjectURL = b => { made.push(b); return "about:blank#"; };
+      const noClick = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = () => {};
+      try { q("#dActions [data-legacy-picture]").click(); await until(() => made.length, "the picture"); ok(made[0].size > 5000 && !q(".legacy-picture"), "a picture, and its layout taken away again"); }
+      finally { URL.createObjectURL = realUrl; HTMLAnchorElement.prototype.click = noClick; }
       openPanel({kind: "legacy"}); await sleep(50);
       ok(panel.kind === "challenge" && panel.tab === "legacy", "an old Legacy link doesn't open the tab");
       qa("#toast .toast-act").find(b => b.textContent === "Undo")?.click();
@@ -4682,7 +4687,6 @@
       ok(finderItems("lifetime want").some(x => x.kind === "help"), "Find anything doesn't search Help");
       ok(/Looking for one of these\?/.test(searchToolsHtml("backup")), "a Sim search with no match doesn't offer tools");
       for (const id of ["treeClose", "statsClose", "ccClose", "mapClose"]) ok(q("#" + id).classList.contains("x") && q("#" + id).textContent === "×" && q("#" + id).getAttribute("aria-label") === "Close", `${id} isn't the same × as the side panels`);
-      eq(q("#modeFamily").textContent, "Parents and children", "the tree's first view's name");
       const a = data.sims.find(x => x.family_id != null && !x.dead && x.first);
       openTree(a.guid);
       await until(() => q("#tree .node"), "the family tree");
@@ -5570,12 +5574,10 @@
         openTree("0000a003");
         ok(!q("#treeBack").hidden, "no way back to Arthur's tree");
         eq(q("#treeBack").textContent, "‹ Arthur's tree", "the back button's words");
-        eq(q("#treePickLbl").textContent, "Show the family of", "the list's label");
-        setTreeMode("legacy");
-        eq(q("#treePickLbl").textContent, "Founder", "the list's label in Legacy");
-        setTreeMode("family");
-        eq(q("#treePickLbl").textContent, "Show the family of", "the label back in Close family");
-      } finally { setTreeMode("family"); closeTree(); }
+        eq(q("#treePick").labels[0].textContent, "Show the family of", "the list's label");
+        q("#treeLegacy").click();
+        await until(() => panel?.kind === "challenge" && panel.tab === "legacy" && !q("#treeview").classList.contains("show"), "Legacy family from the tree (E33)");
+      } finally { closeTree(); closePanel(true); }
     });
 
     await check("8.35 B23: a photo saves under its household and day, and one gone from the game folder says so", async () => {
