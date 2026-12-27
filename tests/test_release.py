@@ -236,6 +236,17 @@ class ReleaseToolingTests(TempCase):
         with mock.patch.object(rc, "_gh", lambda *a: json.dumps(rels)):
             self.assertEqual([r["tag"] for r in rc.releases()], ["v8.50"])
             self.assertEqual(rc.previous_of("v8.52", rc.releases("v8.52")), "v8.50", "updated from what players have")
+        many = [{"tag_name": f"v8.{200 - k}", "prerelease": True, "assets": zips} for k in range(120)] + rels[-1:]   # (30 trials hid 8.52 from the check of 8.82)
+
+        def gh(*a):
+            page = int(re.search(r"&page=(\d+)", a[1]).group(1))
+            return json.dumps(many[(page - 1) * 100:page * 100])
+        with mock.patch.object(rc, "_gh", gh):
+            self.assertEqual(rc.previous_of("v8.200", rc.releases("v8.200")), "v8.50")
+            many.pop()
+            with self.assertRaises(SystemExit) as said:
+                rc.check("v8.200")
+            self.assertIn("couldn't be tried", str(said.exception))
 
     def test_what_the_after_check_blames(self):
         """(plan 306) The updater's own words, and a copy that stops: the new one's fault or not."""

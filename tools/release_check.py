@@ -64,8 +64,11 @@ def _gh(*args):
 def releases(trial=None):
     """Published versions that everyone is offered, newest first, and the trial version `trial` if it's named:
     [{"tag", "zip": {"name", "digest"}}]."""
-    out = []
-    for rel in json.loads(_gh("api", "repos/{owner}/{repo}/releases?per_page=30")):
+    out, rels, page = [], [], 0
+    while len(rels) == page * 100:   # (27 Dec 2026: every page. The newest 30 were all trials by 8.82, so 8.52 wasn't among them)
+        page += 1
+        rels += json.loads(_gh("api", f"repos/{{owner}}/{{repo}}/releases?per_page=100&page={page}"))
+    for rel in rels:
         if rel.get("draft") or rel.get("prerelease") and rel.get("tag_name") != trial or not str(rel.get("tag_name", "")).startswith("v"):
             continue
         z = next((a for a in rel.get("assets", []) if a["name"].lower().endswith(".zip")), None)
@@ -239,6 +242,8 @@ def check(tag, previous=None, port=8853, keep=False):
         sys.exit("Ports 8722 to 8799 are kept for the owner's tracker: use another one.")
     rels = releases(tag)
     previous = previous or previous_of(tag, rels)
+    if not previous:   # (it used to try the new version on an empty folder, and say nothing of the update)
+        sys.exit(f"No release from before {tag} that everyone has was found on GitHub, so updating to it couldn't be tried.")
     by_tag = {r["tag"]: r for r in rels}
     where = tempfile.mkdtemp(prefix="release-check-")
     try:
