@@ -18,6 +18,7 @@ Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner deci
 - Make for the game: furniture has its names, prices and pictures, an outfit's top, bottom and shoes can each have a colour, and anything you've made can be changed again.
 - Photo Sims: the closest trousers or skirt are found as well as the top, and lipstick and facial hair can be made in the photo's colour.
 - Lot maker: the plan and 3D side by side, and a roof over the whole house in one press.
+- Lot maker: very big houses are refused unless they have four storeys and no foundation, as that's the only kind tried in the game. The message says to take some walls out.
 - Videos: a finished music video can go straight into one of your videos.
 - Names, hats, clothes sets, lot views and photo Sims' hair: about 50 small faults mended.
 
@@ -50,8 +51,9 @@ Both are done (26 Dec 2026): 49, MediaPipe's models run in workers, and 258 take
 ## Hats, Downloads colours and a big house on the Legacy copy, 27 Dec 2026 (for the release after 8.86)
 
 - **A house of four full storeys** (128; 16 rooms each, 95 windows and doors): right in the lot bin, on the map, inside on every storey, after saving, with a family moved in and played for most of
-  a day, and loaded again. Three storeys weren't tried on their own. Refused until they've been tried in the game (1253, from 8.88): a house so big
-  that its wall pictures would need 2 pixels a tile, and one needing 4 on a foundation (`lotmodel.layout`).
+  a day, and loaded again. Three storeys weren't tried on their own. Refused until they've been tried in the game (`lotmodel.layout`):
+  a big house on a foundation (1253, from 8.88) and, from the release after it, every other house whose wall pictures don't fit at 8 pixels a tile but four storeys with no more wall than
+  the one tried, 960 tiles or 8 pages at 4 pixels (1291): three storeys, two storeys of many small rooms, four larger storeys. To try: one of each on the Legacy copy. The one tried had no roof.
 - **Hats** (1116): snow hat, snow hat with earmuffs, fire fighter helmets and pirate hats. Each kept its own colours, only the hair changed, and elders' hair went grey.
 - **Hair and an outfit recoloured from Downloads** (1208) are listed first and worn right, the hair at elder too.
 - **Mid brown hair** is listed under Brown (1158, 1181). It looks golden beside the game's own brown, which is less than half as light: the made picture's average is the colour that was picked.

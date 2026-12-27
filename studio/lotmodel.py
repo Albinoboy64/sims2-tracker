@@ -34,6 +34,7 @@ SIDE = 128                  # pixels a page, both ways
 PER = 8                     # wall picture pixels a tile, and a metre
 RUN_MOST = 15               # tiles of wall one picture holds
 PAGES_MOST = 29             # (the game's own most: walls_0 to walls_28)
+PAGES_TRIED = 8             # (1291: at half the size, the pages of the one house tried in the game: four storeys of 16 rooms, 960 tiles of wall)
 EAVE, SLOPE, DROP = 0.5, 1.0, 0.225     # (as the Lot maker's 3D view draws a roof, r33)
 LIT, SHADOW, PLAIN = (255, 247, 231), (163, 169, 177), (193, 183, 165)
 # (a covering's own colour times these)
@@ -210,18 +211,25 @@ def _other_faces(x0, x1, y0, y1, base, shape):
 
 
 # ---------------------------------------------------------------- the pictures' places, and the mesh
+class Untried(lots.LotError):
+    """A house of a kind nobody has tried in the game yet: nothing is wrong with the lot itself."""
+
+
 def layout(sight):
     """[{"page", "x", "y", "w", "h" (pixels), "at": [(x, y, z, u, v in pixels)], and "run", "side", "per" for a wall side
     or "end": True for a gable's end}]: every wall picture, each with a pixel round it. (128) A big house of three or four storeys fills more
-    pages than the game ever has: its walls are drawn at half the size then, and nothing else in the model changes. (1253) Only
-    what's been seen in the game: a house too big for that, or a big one on a foundation, is refused until it's been tried there."""
-    for per in (PER, PER // 2):
-        cells, pages = _packed(sight, per)
-        if pages <= PAGES_MOST:
-            return cells
-        if sight.get("tops"):
-            raise lots.LotError("it has too many walls for a house on a foundation: the game's picture of it from the neighbourhood can't hold them all")
-    raise lots.LotError("it has too many walls for the game's picture of it from the neighbourhood")
+    pages than the game ever has: its walls are drawn at half the size then, and nothing else in the model changes. (1253, 1291) At
+    half the size, only what's been seen in the game: four storeys, no foundation, and no more pages than the house tried there. Any other is refused
+    until one like it has been tried, as a fault in this model can crash the game."""
+    cells, pages = _packed(sight, PER)
+    if pages <= PAGES_MOST:
+        return cells
+    if sight.get("tops"):
+        raise Untried("it has too many walls for a house on a foundation. One this big hasn't been tried in the game yet. Take some walls out, then try again")
+    cells, pages = _packed(sight, PER // 2)
+    if pages <= PAGES_TRIED and {r["level"] for r in sight["runs"]} >= {0, 1, 2, 3}:
+        return cells
+    raise Untried("it has too many walls. A house like this hasn't been tried in the game yet. Take some walls out, then try again")
 
 
 def _packed(sight, per):

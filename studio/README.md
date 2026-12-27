@@ -38,6 +38,8 @@ Create parts) fill the window.
   are smaller, and every house that fitted before gives the same bytes. Four storeys of 20 rooms pass Check. Tried in the game (Legacy copy, 27 Dec):
   four storeys of 16 rooms with 95 windows and doors were placed in Strangetown, drawn whole from the road, opened, saved, moved into, played and loaded again.
   8.87 also took houses that needed 2 pixels a tile, and big ones on a foundation, which nobody had tried in the game: refused again from 8.88 (1253).
+  8.88 still took three storeys, two storeys of many small rooms, and four storeys of up to three times the wall. From the release after it only what was tried goes in at 4 pixels: four storeys, no
+  foundation, 8 pages (`PAGES_TRIED`; 1291). `lotmodel.Untried` is the refusal, so the checker doesn't call a lot made before it damaged.
 - **Hats, Downloads and a photo Sim's own things in Make for the game** (27 Dec 2026, for the release after 8.86; 1092, 1116, 1208, 1213 to 1219).
   - **Hats** (1116): all 1,385 of the game's hats and hair with something on it were made in a new colour and passed the checker, in memory; 234 parts of the list were refused before. The snow hats
     list a material of another colour that isn't in the game and is never drawn: one of the part's own holds its place. A material with no picture (the fire fighter helmets) stays the game's. An

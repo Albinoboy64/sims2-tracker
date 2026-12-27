@@ -4,6 +4,7 @@ game wrote (docs/TECHNICAL.md)."""
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 import helpers  # noqa: F401  (puts the repo on the path)
 import test_lots as tl
@@ -181,16 +182,16 @@ class LotModel(unittest.TestCase):
         self.assertFalse(self.check(mixed).ok, "another house's model")
 
     def test_a_big_house_has_smaller_wall_pictures(self):
-        """(128) Three or four full storeys were refused: more pages of wall pictures than the game's own houses ever have."""
-        rooms = [(x, y, x + 5, y + 5) for x in (12, 18, 24, 30) for y in (3, 9, 15, 21)]
-        ring = lambda x0, y0, x1, y1: [((x, y0), (x + 1, y0)) for x in range(x0, x1)] + [((x + 1, y1), (x, y1)) for x in range(x0, x1)] + [
-            ((x0, y + 1), (x0, y)) for y in range(y0, y1)] + [((x1, y), (x1, y + 1)) for y in range(y0, y1)]   # noqa: E731
-        walls = [(a, b, OUT, IN, lev) for lev in range(4) for r in rooms for a, b in ring(*r)]
-        floors = {(x, y, lev): "8d5b8978" for lev in range(4) for a, b, c, d in rooms for x in range(a, c) for y in range(b, d)}
+        """(128) Four full storeys were refused: more pages of wall pictures than the game's own houses ever have. This is the size of
+        the house tried in the game on 27 Dec 2026: 16 rooms of 6 by 6 on each storey, 960 tiles of wall."""
+        walls = [((x, y), (x + 1, y), IN, IN, lev) for lev in range(4) for x in range(13, 37) for y in range(3, 28, 6)]
+        walls += [((x, y), (x, y + 1), IN, IN, lev) for lev in range(4) for x in range(13, 38, 6) for y in range(3, 27)]
+        self.assertEqual(len(walls), 960)
+        floors = {(x, y, lev): "8d5b8978" for lev in range(4) for x in range(13, 37) for y in range(3, 27)}
         plain = lw.built_lot(self.parts, "Big house", "", walls, floors)["resources"]
         cells = lm.layout(lm.read({r[:4]: r[4] for r in plain}))
         self.assertEqual({c["per"] for c in cells if "run" in c}, {4})
-        self.assertLess(max(c["page"] for c in cells), lm.PAGES_MOST)
+        self.assertEqual(max(c["page"] for c in cells) + 1, lm.PAGES_TRIED)
         res = lm.add(plain, paint)
         rep = self.check(res)
         self.assertTrue(rep.ok, rep.problems)
@@ -202,6 +203,38 @@ class LotModel(unittest.TestCase):
         low = [w for w in walls if w[-1] < 1]
         few = lm.layout(lm.read({r[:4]: r[4] for r in lw.built_lot(self.parts, "Low", "", low, {k: v for k, v in floors.items() if not k[2]}, foundation=lotfoundation.BRICK)["resources"]}))
         self.assertEqual({c["per"] for c in few if "run" in c}, {8})
+        # (1291: three storeys of it haven't been tried in the game either; two fit at full size)
+        up_to = lambda n: lm.read({r[:4]: r[4] for r in lw.built_lot(self.parts, "Part", "", [w for w in walls if w[-1] < n], {k: v for k, v in floors.items() if k[2] < n})["resources"]})   # noqa: E731
+        with self.assertRaisesRegex(lm.Untried, "hasn't been tried in the game yet. Take some walls out"):
+            lm.layout(up_to(3))
+        self.assertEqual({c["per"] for c in lm.layout(up_to(2)) if "run" in c}, {8})
+        # (one made by 8.88, which let it in, isn't called damaged)
+        made = dbpf_write.package_bytes(res)
+        with mock.patch.object(lm, "PAGES_TRIED", 7):
+            rep = cc_check.check_lot(made, self.parts)
+        self.assertFalse(rep.ok)
+        self.assertRegex(" ".join(map(str, rep.problems)), "This lot can't go in the game: it has too many walls")
+
+    def test_big_houses_nobody_tried_are_refused(self):
+        """(1291) At half the size, only four storeys with no more wall than the house tried in the game."""
+        def rooms(n, size, storeys):   # (rooms with a tile between them, so each has walls of its own)
+            spots = [(12 + (size + 1) * i, 2 + (size + 1) * j) for j in range(26 // (size + 1)) for i in range(26 // (size + 1))][:n]
+            self.assertEqual(len(spots), n)
+            walls = []
+            for lev in range(storeys):
+                for x0, y0 in spots:
+                    x1, y1 = x0 + size, y0 + size
+                    walls += [((x, y0), (x + 1, y0), OUT, IN, lev) for x in range(x0, x1)] + [((x + 1, y1), (x, y1), OUT, IN, lev) for x in range(x0, x1)]
+                    walls += [((x0, y + 1), (x0, y), OUT, IN, lev) for y in range(y0, y1)] + [((x1, y), (x1, y + 1), OUT, IN, lev) for y in range(y0, y1)]
+            floors = {(x, y, lev): "8d5b8978" for lev in range(storeys) for a, b in spots for x in range(a, a + size) for y in range(b, b + size)}
+            return lm.read({r[:4]: r[4] for r in lw.built_lot(self.parts, "Rooms", "", walls, floors)["resources"]})
+        for what, sight in (("two storeys of 36 small rooms", rooms(36, 3, 2)), ("three storeys", rooms(16, 5, 3)), ("four larger storeys", rooms(16, 5, 4))):
+            with self.subTest(what):
+                self.assertGreater(lm._packed(sight, 8)[1], lm.PAGES_MOST)
+                self.assertLessEqual(lm._packed(sight, 4)[1], lm.PAGES_MOST, "8.88 let it in")
+                self.assertRaises(lm.Untried, lm.layout, sight)
+        self.assertEqual({c["per"] for c in lm.layout(rooms(16, 5, 2)) if "run" in c}, {8})
+        self.assertEqual({c["per"] for c in lm.layout(rooms(11, 5, 4)) if "run" in c}, {4}, "four storeys, a little smaller than the one tried")
 
     def test_a_very_big_house_says_so(self):
         cells = {"runs": [], "roofs": [], "floors": {}, "size": (60, 60)}
