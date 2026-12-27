@@ -25,6 +25,7 @@ from xml.etree import ElementTree
 
 from studio import cc_check
 from studio import dbpf_write as w
+from studio import garments
 from studio import paint
 
 T = cc_check.T
@@ -528,7 +529,7 @@ def make(src, key, target, label, small=False, clash=None, tone=None):
         binst = zlib.crc32((name + "_binx").encode()) | 0x80000000
         res.append((T["BINX"], w.GROUP, binst, 0, cpf_bytes(bitems)))
         res.append((T["3IDR"], w.GROUP, binst, 0, w.part_list(brefs)))
-    maps = uv_maps(src, the_plan) if any(r != "keep" and r["style"] != "even" for r in recipes) else {}
+    maps = uv_maps(src, the_plan) if any(r != "keep" and (r["style"] != "even" or r.get("areas")) for r in recipes) else {}
     for source, mine in tex_names.items():
         k = the_plan["textures"].index(source)
         got = src.texture(source)
@@ -550,6 +551,9 @@ def make(src, key, target, label, small=False, clash=None, tone=None):
 
 def painted(width, height, rgba, recipe, the_map=None):
     """A texture painted by one texture's recipe (paint.paint): an even colour exactly as 0.77's recolour_pixels."""
+    if recipe.get("areas") and the_map:   # (E16: each garment in its own colour, then what's laid on top)
+        apart = garments.paint_areas(width, height, rgba, recipe["areas"], the_map[0], lab, recolour_pixels)
+        return apart if not recipe["layer"] else paint.paint(width, height, rgba, recipe, the_map, lambda *_: (apart, None))
     if recipe["style"] == "even" and not recipe["layer"]:
         return recolour_pixels(width, height, rgba, recipe["colour"])[0]
     return paint.paint(width, height, rgba, recipe, the_map or paint.rows_map(), recolour_pixels)
@@ -570,6 +574,16 @@ def _material(d):
         raise RecolourError("one of its materials is a kind the tracker doesn't recolour") from None
 
 
+def garments_in(src, the_plan):
+    """(E16) {texture index: [the areas a full outfit's picture divides into, each with its own colour as "own" and where it's worn]}."""
+    out = {}
+    for k, m in uv_maps(src, the_plan).items():
+        got = src.texture(the_plan["textures"][k], 256)
+        if got and (areas := garments.areas_of(*got, m[0], lab)):
+            out[k] = [{**{f: a[f] for f in ("lab", "from", "to")}, "own": "#%02x%02x%02x" % rgb(a["lab"]), "where": garments.where(a)} for a in areas]
+    return out
+
+
 def previews(src, key, target, size=256):
     """[(texture index, (width, height, RGBA))] of each of a part's textures painted by `target` (a colour or a
     recipe, as make takes), at most `size` wide; a kept texture is the game's own. RecolourError."""
@@ -578,7 +592,7 @@ def previews(src, key, target, size=256):
         recipes = paint.recipe_from(target, len(the_plan["textures"]))
     except paint.PaintError as e:
         raise RecolourError(str(e)) from None
-    maps = uv_maps(src, the_plan) if any(r != "keep" and r["style"] != "even" for r in recipes) else {}
+    maps = uv_maps(src, the_plan) if any(r != "keep" and (r["style"] != "even" or r.get("areas")) for r in recipes) else {}
     out = []
     for k, (name, recipe) in enumerate(zip(the_plan["textures"], recipes)):
         got = src.texture(name, size)

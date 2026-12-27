@@ -19,8 +19,6 @@
     {key: "hair", title: "Hair colours", text: "Any hairstyle in your own colours: even, streaks, ombré or tips, a pattern or your own picture.", status: "ready"},
     {key: "clothes", title: "Clothes colours", text: "Tops, bottoms and full outfits in new colours, patterns or a picture of your own.", status: "ready"},
     {key: "furniture", title: "Furniture colours", text: "A new colour for a sofa, bed or any piece with the game's colour choices.", status: "ready"},
-    {key: "sims", title: "Photo Sims", text: "A Sim made from a photo, into the Sim Bin. Made in Scene.", status: "ready", scene: "photo"},
-    {key: "songs", title: "Songs on the radio", text: "Your own song on one of the game's stations. Made in Scene.", status: "ready", scene: "song"},
     {key: "skins", title: "Skin tones", text: "Skin tones of your own, which children can inherit.", status: "ready"},
     {key: "makeup", title: "Make-up, brows and beards", text: "Lipstick, eyeshadow, eyeliner, blush, eyebrows and facial hair in new colours.", status: "ready"},
     {key: "eyes", title: "Eye colours", text: "Eye colours of your own, which children can inherit.", status: "ready"},
@@ -36,7 +34,7 @@
   const STATUS = {ready: ["ready", "Ready"], test: ["test", "Needs a game test"], later: ["no", "Later"]};
   // (Phase 5) the start screen's groups, in the order players look for them; the Lot maker joins Homes in Phase 6
   const GROUPS = [["A Sim's looks", ["hair", "hairstyles", "makeup", "eyes", "skins", "accessories", "pets"]], ["Clothes", ["clothes", "shapes"]],
-                  ["Homes", ["furniture", "paintings", "walls", "outdoors", "tables", "decor"]], ["Sims and sound", ["sims", "songs"]]];
+                  ["Homes", ["furniture", "paintings", "walls", "outdoors", "tables", "decor"]]];
   const LOOKS = new Set(GROUPS[0][1]);   // (made for a Sim's looks: Use on a photo Sim afterwards, P19)
   const STYLES = [["even", "Even"], ["streaks", "Streaks"], ["ombre", "Ombré"], ["tips", "Tips"]];
   const PATTERNS = [["none", "None"], ["stripes", "Stripes"], ["checks", "Checks"], ["dots", "Dots"]];
@@ -52,12 +50,12 @@
   const MADE = [   // (everything Studio put in the game, the same routes as Scene's own list)
     {key: "recolours", list: "/api/studio/recolours", undo: "/api/studio/recolour/undo", title: "Made for the game",   // (8.35: not only colours)
      name: r => r.what || r.file},
-    {key: "sims", list: "/api/studio/photosim/ingame", undo: "/api/studio/photosim/ingame/undo", title: "Sims in the Sim Bin",
+    {key: "sims", list: "/api/studio/photosim/ingame", undo: "/api/studio/photosim/ingame/undo", place: "savedsims", title: "Sims in the Sim Bin",
      name: r => (r.what || r.file).replace(/^Sims 2 Tracker /, "")},
-    {key: "songs", list: "/api/studio/gamesongs", undo: "/api/studio/gamesong/undo", title: "Songs on the radio",
+    {key: "songs", list: "/api/studio/gamesongs", undo: "/api/studio/gamesong/undo", place: "music", title: "Songs on the radio",
      name: r => `“${r.file.replace(/\.(mp3|wav)$/i, "").replace(/^Sims 2 Tracker /, "")}” on ${r.station_name}`}];
 
-  const M = {open: false, box: null, hood: "", kind: "", from: "game", find: "", items: null, total: 0, item: null, plan: null, cards: new Map(), fAge: "", fWhat: "",
+  const M = {open: false, box: null, hood: "", kind: "", from: "game", find: "", items: null, total: 0, item: null, plan: null, cards: new Map(), madePics: new Map(), again: null, areaAt: 0, fAge: "", fWhat: "",
              recipes: [], at: 0, age: "", sex: "f", stage: null, view: null, yaw: 0, tilt: 0, zoom: 1, turning: 0, gen: 0, pics: null, tone: "",
              undo: [], redo: [], check: null, tab: "game", small: true, name: "", busy: false, msg: "", made: null, madeErr: [],
              photo: null, pickFor: "colour", paintOn: false, brush: {colour: "#ffffff", size: 12, rub: false}, dirty: false,
@@ -168,9 +166,15 @@
     return {textures: M.recipes.map((r, k) => {
       if (r.keep) return "keep";
       const lay = layerUrl(r, k, quick);
-      return {style: r.style, colour: r.colour, second: r.second, amount: r.amount, ...(lay ? {layer: lay, ...(r.flat ? {flat: true} : {})} : {})};
+      const areas = r.areas ? {areas: r.areas.map(({lab, from, to, colour}) => ({lab, from, to, colour: colour || null}))} : {};   // (E16)
+      return {style: r.style, colour: r.colour, second: r.second, amount: r.amount, ...areas, ...(lay ? {layer: lay, ...(r.flat ? {flat: true} : {})} : {})};
     })};
   }
+  // (E16) an outfit's garments, each its own colour: the one picked is what the colour box, the swatches and a photo's colour change
+  const areaOf = r => r?.areas ? r.areas[M.areaAt] || r.areas[M.areaAt = 0] : null;
+  const tint = r => { const a = areaOf(r); return a ? a.colour || a.own : r.colour; };
+  const tintTo = (r, c) => { const a = areaOf(r); if (a) a.colour = c; else r.colour = c; };
+  const asGame = () => M.recipes.every((r, k) => r.keep || r.areas && !r.areas.some(a => a.colour) && !layerOf(r, k));   // (nothing changed yet: shown as the game has it)
   // (furniture: each part's game colour to start from, by its mesh group, as furniture.plan takes them)
   const starts = () => M.kind === "furniture" ? Object.fromEntries(M.recipes.map((r, k) => [M.plan.textures[k].subset, r.start || M.plan.textures[k].default])) : null;
   const ask = (more = {}) => ({hood: M.hood, kind: M.kind, key: M.item.key, ...(more.recipe ? {} : {recipe: recipeOut()}), ...(M.kind === "furniture" ? {starts: starts()} : {}),
@@ -228,7 +232,7 @@
       const b = $m("#" + id); b.disabled = !!M.putting; b.title = M.putting ? "Wait until it's in the game" : title;
     }
     const body = $m("#mkBody");
-    if (!M.kind) { body.innerHTML = home(); cardPics(); }
+    if (!M.kind) { body.innerHTML = home(); cardPics(); madePicsShow(); }
     else if (M.kind === "tables") { body.innerHTML = tablesForm(); tablesWire(); tablesDraw(); }
     else if (M.kind === "decor") { body.innerHTML = decorForm(); decorWire(); decorDraw(); }
     else if (M.kind === "shapes") window.StudioShapes.draw(body, {M, $m, api, esc, say, errP, progHtml, why, draw, askPut, seeAnswer, plainLine, nameFits, ownName});
@@ -248,197 +252,13 @@
   const movingKit = () => ({M, $m, errP, why, toast, tools, first: img => { const r = M.recipes[M.moving.part]; r.picture = {img, scale: 100, opacity: 100, x: 50, y: 50}; r.keep = false; r.flat = true; right(); look(); }});
   const movingTool = () => !M.plan.painting || M.at !== M.plan.painting.part ? "" : window.StudioMoving ? window.StudioMoving.html(movingKit()) : "";
 
-  // (8.38) opened with a Sim or household chosen in the tracker: their own hair and clothes, to start from at once
-  function wornList() {
-    const N = M.near;
-    if (!N?.who.length) return "";
-    const w = N.who[N.at], got = N.got[w.guid];
-    return `<section id="mkWorn"><h3 class="mk-h">What ${esc(w.name)} wears</h3>`
-      + (N.who.length > 1 ? `<div class="mk-seg" role="group" aria-label="Whose clothes">${N.who.map((x, i) => `<button type="button" class="chip-btn${i === N.at ? " on" : ""}" aria-pressed="${i === N.at}" data-mk-who="${i}">${esc(x.name)}</button>`).join("")}</div>` : "")
-      + (!got ? progHtml(N.pct, N.pct == null ? `Reading what ${w.name} wears` : "Reading the game's 3D files (the first time takes a few minutes)")
-        : got.error ? errP(got.error) : !got.worn.length ? say(`None of ${w.name}'s hair or clothes can be started from here.`)
-        : `<ul class="mk-items">${got.worn.map((x, i) => `<li class="mk-card with-pic"><button type="button" class="mk-item" data-mk-worn="${i}"><img class="mk-pic" data-mk-card="${esc(x.key)}" data-mk-cardkind="${x.kind}" alt="" width="40" height="40"${M.cards.get(x.key) ? ` src="${M.cards.get(x.key)}"` : ""}>`
-            + `<b>${esc(x.label)}</b><small>${esc([x.kind === "hair" ? "Hairstyle" : `${x.when} ${x.what}`, x.file ? "Downloads: " + x.file : ""].filter(Boolean).join(" · "))}</small></button></li>`).join("")}</ul>`)
-      + `</section>`;
-  }
-  async function loadWorn() {
-    const N = M.near, w = N?.who[N.at];
-    if (!w || N.got[w.guid]) return;
-    const here = () => M.open && M.near === N;
-    let got;
-    try {
-      await face3dReady(here, s => { if (here()) { N.pct = s.progress?.pct || 1; if (!M.kind) draw(); } });
-      N.pct = null;
-      got = await api(`/api/studio/make/worn.json?hood=${encodeURIComponent(M.hood)}&guid=${w.guid}`);
-    } catch (e) { got = {error: couldnt(`read what ${w.name} wears`, e)}; }
-    if (!here()) return;
-    N.got[w.guid] = got.error ? {error: got.error} : {worn: got.worn || []};
-    if (!M.kind) draw();
-  }
-  // (the start: every kind, with how far each has got, and what's been made)
-  function home() {
-    const kind = k => { const [cls, word] = STATUS[k.status]; return `<button type="button" class="mk-kind${k.status === "later" ? " dim" : ""}" data-mk-kind="${k.key}"${k.status === "later" ? " disabled" : ""}>`
-        + `<b>${esc(k.title)}</b><span>${esc(k.text)}</span>${k.status === "ready" ? "" : `<span class="mk-status ${cls}">${word}</span>`}</button>`; };
-    return `<div class="mk-home"><p class="hint">Choose what to make. Everything is checked before it goes in the game, and each has Undo.</p>` + wornList() + draftsList()
-      + GROUPS.map(([head, keys]) => `<h3 class="mk-h">${head}</h3><div class="mk-kinds">${keys.map(key => KINDS.find(k => k.key === key)).filter(k => k.status !== "later").map(kind).join("")}</div>`).join("")   // (8.37, item 35: no "Later" cards)
-      + `<h3 class="mk-h">You've made</h3>${madeList()}</div>`;
-  }
-  function madeList() {
-    if (!M.made) return `<div id="mkMade">${progHtml(null, "Looking at what's in the game")}</div>`;
-    const all = MADE.filter(k => M.made[k.key]?.length);
-    const when = t => t ? vDate(t) : "";   // (D15: the tracker's own date)
-    return `<div id="mkMade">${[...new Set(M.madeErr)].map(errP).join("")}`
-      + (all.length ? all.map(k => `<h4>${k.title}</h4><ul class="sc-songs">${M.made[k.key].map((r, i) => `<li>${esc(k.name(r))}`
-          + `${r.made ? ` <span class="hint">${esc(when(r.made))}</span>` : ""}${r.state === "saved" ? "" : ` <span class="hint">(not saved properly: Undo takes it out)</span>`}`
-          + `${r.old ? ` <span class="hint">(can't be clicked on in the game: make it again)</span>` : ""}`   // (8.47: tables and decor made before it)
-          + (k.key === "recolours" && r.noshare ? ` <span class="hint">(can't be shared: ${r.noshare === "moving" ? "a moving painting's pictures aren't kept" : "make it again first"})</span>` : "")   // (plan 321)
-          + (k.key === "recolours" && !r.noshare ? ` <button type="button" class="btn small" data-mk-share="${i}" title="One file to send to a friend with the tracker">Share</button>` : "")
-          + ((k.key === "recolours" && r.pack || k.key === "sims") && r.state === "saved" ? ` <button type="button" class="btn small" data-mk-pack="${k.key}:${i}" title="The game's own file, for a friend without the tracker"${M.busy ? " disabled" : ""}>Sims2Pack</button>` : "") + `</li>`).join("")}</ul>`).join("")
-        : say("Nothing yet. What you put in the game is listed here."))
-      + (all.length ? `<p class="hint">To take one out again, use Tracker's changes: Undo is there for everything the tracker put in. <button type="button" class="btn small" data-studio-changes>Tracker's changes</button></p>` : "")
-      + sharedList()
-      + `<div aria-live="polite">${M.msg}</div></div>`;
-  }
-  // (phase 4.3) made items from friends' shared files: made again from this game's own files, only on Put in the game
-  function sharedList() {
-    const items = M.shared || [];
-    return `<h3 class="mk-h">From shared files</h3>`
-      + (items.length ? `<ul class="sc-songs">${items.map(x => `<li>${esc(x.recipe.what || `${x.recipe.kind} colour “${x.recipe.name}”`)}`
-          + (x.from ? ` <span class="hint">from “${esc(x.from)}”</span>` : "")
-          + (x.done ? ` <span class="hint">in the game as “${esc(x.done)}”</span>`
-            : ` <button type="button" class="btn small primary" data-mk-shput="${x.id}" title="Made from your game's files, checked, with Undo"${M.busy ? " disabled" : ""}>Put in the game</button>`)
-          + ` <button type="button" class="btn small" data-mk-shdel="${x.id}" title="Takes it off this list"${M.busy ? " disabled" : ""}>Remove</button></li>`).join("")}</ul>`
-        : say("Made items in a file a friend shares with you are listed here."))
-      + `<p><button type="button" class="btn small" id="mkOpenShared" title="Made items, scenes or photo Sims a friend shared">Open a shared file</button></p>`;
-  }
-  async function loadMade() {
-    M.madeErr = [];
-    const got = {};
-    await Promise.all(MADE.map(async k => {
-      try {
-        const r = await api(`${k.list}?hood=${encodeURIComponent(M.hood)}`);
-        got[k.key] = r[k.key] || [];
-        if (r.error) M.madeErr.push(r.error);
-      } catch (e) { got[k.key] = []; M.madeErr.push(couldnt(`list ${k.title.toLowerCase()}`, e)); }
-    }));
-    M.made = got;
-    try { M.shared = (await api("/api/studio/share/made")).items || []; } catch (e) { M.shared = []; M.madeErr.push(couldnt("list the made items from shared files", e)); }
-  }
-
-  // (Start from: the game's own, Downloads', a photo Sim's in Scene, or the game's with a photo's colours)
-  function picker() {
-    const tabs = M.kind === "hairstyles" ? [["scene", "A photo Sim"]]   // (group 4: made to a photo Sim's own photos)
-      : [["game", "The game"], ...(!overlay() && !laidFlat() && !M.only ? [["downloads", "Downloads"]] : []), ...(M.kind === "hair" || M.kind === "clothes" ? [["scene", "A Sim in Scene"]] : M.kind === "skins" ? [["scene", "A photo Sim"]] : []), ["photo", "A photo"]];
-    const list = (M.items || []).filter(x => M.from === "downloads" ? x.file : M.from === "scene" ? true : !x.file || M.from === "photo");
-    return `<div class="mk-pick"><h3 class="mk-h">Start from</h3><div class="mk-seg" role="tablist">${tabs.map(([k, w]) => `<button type="button" role="tab" class="chip-btn${M.from === k ? " on" : ""}" aria-selected="${M.from === k}" data-mk-from="${k}">${w}</button>`).join("")}</div>`
-      + (M.from === "photo" ? `<div class="mk-photo">${photoTool()}<p class="hint">Click the photo to take a colour from it, then choose what to colour.</p><div aria-live="polite">${M.msg}</div></div>` : "")
-      + (M.from === "scene" ? "" : `<label class="sc-field mk-find"><span>Find</span><input type="search" id="mkFind" value="${esc(M.find)}" placeholder="${M.only === "paintings" ? "Poster, tapestry, canvas…" : M.only === "outdoors" ? "Slate, picket, grass…" : M.kind === "furniture" ? "Sofa, bed, chair…" : M.kind === "walls" ? "Wallpaper, carpet, wood…" : M.kind === "makeup" ? "Lipstick, brows, red…" : M.kind === "eyes" ? "Green, brown, blue…" : M.kind === "accessories" ? "Glasses, earring, gold…" : M.kind === "skins" ? "Light, dark…" : "Name or colour"}" autocomplete="off"></label>`)
-      + (M.from === "scene" ? "" : filters())
-      + (M.err ? errP(M.err) : "")
-      + (M.items === null ? progHtml(null, "Reading the game's list") : list.length
-        ? `<ul class="mk-items">${cards(list).map(itemCard).join("")}</ul>`
-          + (M.total > list.length && M.from !== "scene" ? say(`Showing ${list.length} of ${M.total}. Type to find others.`) : "")
-        : say(M.from === "downloads" ? "Nothing from Downloads matches." : M.from === "scene" ? (M.kind === "hairstyles" ? "No photo Sim has their photo's hair outline kept yet. In Scene, open a photo Sim's photo window and press Find the closest to the photo; a turned photo gives the side too." : M.kind === "skins" ? "No photo Sim has a skin colour read from their photo yet. Make one in Photo Sims." : "No photo Sim has a hairstyle or clothes chosen yet. Make one in Photo Sims.") : "Nothing matches."))
-      + `</div>`;
-  }
-  // (8.37, item 47) one card an item, its ages inside it, a picture where the game has one, and Age and Kind filters
-  const AGE_WORDS = {toddler: "Toddler", child: "Child", teen: "Teen", adult: "Adult", elder: "Elder"};
-  function filters() {
-    const ages = M.ages || [], whats = M.whats || [];
-    if (!ages.length && !whats.length) return "";
-    return `<div class="mk-filters">`
-      + (ages.length ? `<label class="sc-field"><span>Age</span><select id="mkAgeFilter"><option value="">Any age</option>${ages.map(a => `<option value="${a}"${M.fAge === a ? " selected" : ""}>${AGE_WORDS[a] || esc(a)}</option>`).join("")}</select></label>` : "")
-      + (whats.length ? `<label class="sc-field"><span>Kind</span><select id="mkWhatFilter"><option value="">Any kind</option>${whats.map(w => `<option value="${esc(w)}"${M.fWhat === w ? " selected" : ""}>${esc(w[0].toUpperCase() + w.slice(1))}</option>`).join("")}</select></label>` : "")
-      + `</div>`;
-  }
-  function cards(list) {   // ([{first, at, ages: [{age, at, key}]}]: items the same but for their age, together)
-    const out = [], by = new Map();
-    list.forEach((x, i) => {
-      const k = x.age ? [x.label, x.for, x.file, x.what].join("|") : null;
-      let c = k && by.get(k);
-      if (!c) { c = {first: x, at: i, ages: []}; out.push(c); if (k) by.set(k, c); }
-      if (x.age) c.ages.push({age: x.age, at: i, key: x.key});
-    });
-    for (const c of out) {
-      c.ages.sort((a, b) => Object.keys(AGE_WORDS).indexOf(a.age) - Object.keys(AGE_WORDS).indexOf(b.age));
-      const adult = c.ages.find(a => a.age === "adult") || c.ages[0];
-      if (adult) { c.at = adult.at; c.first = list[adult.at]; }
-    }
-    return out;
-  }
-  const YOUNG_WHO = {women: ["women and girls", "girls"], men: ["men and boys", "boys"]};   // (1115: a card with a child's among its ages; only children's)
-  function itemCard(c) {
-    const x = c.first, many = c.ages.length > 1;
-    const pic = CARD_KINDS.has(M.kind) && M.from !== "photo" ? `<img class="mk-pic" data-mk-card="${esc(x.key)}" alt="" width="40" height="40"${M.cards.get(x.key) ? ` src="${M.cards.get(x.key)}"` : ""}>`
-      : x.colour ? `<span class="mk-pic mk-swatch" style="background:${esc(x.colour)}" aria-hidden="true"></span>` : "";
-    const young = c.ages.filter(a => a.age === "toddler" || a.age === "child").length, only = young === c.ages.length;
-    const who = !many ? x.who : young ? YOUNG_WHO[x.for]?.[+only] || (only ? "children" : x.for) : x.for;
-    return `<li class="mk-card${pic ? " with-pic" : ""}"><button type="button" class="mk-item" data-mk-item="${esc(x.key)}" data-mk-pick="${c.at}">${pic}<b>${esc(x.label)}</b>`
-      + `<small>${esc([who, x.what !== "hair" && x.what !== "furniture" && x.what !== "painting" ? x.what : "", x.file ? "Downloads: " + x.file : ""].filter(Boolean).join(" · "))}</small></button>`
-      + (many ? `<span class="mk-ages" role="group" aria-label="Ages">${c.ages.map(a => `<button type="button" class="chip-btn" data-mk-item="${esc(a.key)}" data-mk-pick="${a.at}" title="Start from the ${esc(a.age)} one">${AGE_WORDS[a.age] || esc(a.age)}</button>`).join("")}</span>` : "")
-      + `</li>`;
-  }
-  const CARD_KINDS = new Set(["pets", "hair", "clothes", "walls", "furniture", "makeup", "eyes", "accessories", "skins", "hairstyles"]);
-  let cardSeen = null;
-  function cardPics() {   // (each card's picture asked for once it scrolls into view, four at a time)
-    cardSeen?.disconnect();
-    const imgs = [...(M.box?.querySelectorAll("img[data-mk-card]:not([src])") || [])];
-    if (!imgs.length || typeof IntersectionObserver !== "function") return;
-    const queue = [];
-    let running = 0;
-    const next = () => {
-      while (running < 4 && queue.length) {
-        const img = queue.shift(), key = img.dataset.mkCard, kind = img.dataset.mkCardkind || M.kind;
-        if (M.cards.has(key)) { if (M.cards.get(key)) img.src = M.cards.get(key); continue; }
-        running++;
-        api(`/api/studio/make/card.json?hood=${encodeURIComponent(M.hood)}&kind=${kind}&key=${encodeURIComponent(key)}`)
-          .then(r => { if (!r.error) M.cards.set(key, r.png || ""); if (r.png && img.isConnected) img.src = r.png; })
-          .catch(() => {}).finally(() => { running--; next(); });
-      }
-    };
-    cardSeen = new IntersectionObserver(es => {
-      for (const e of es) if (e.isIntersecting) { cardSeen.unobserve(e.target); queue.push(e.target); }
-      next();
-    }, {root: null, rootMargin: "200px"});
-    imgs.forEach(i => cardSeen.observe(i));
-  }   // (1110) back in this window after copying files: the Downloads list asked for again, and drawn only if it's different
-  const pickingDownloads = () => M.open && M.kind && !M.item && !M.busy && M.from === "downloads" && M.items, itemsAgain = () => { if (pickingDownloads()) loadItems(true); };
-  addEventListener("focus", itemsAgain);
-  async function loadItems(quiet = false) {
-    clearTimeout(M.itemsLater); if (!quiet) { M.items = null; M.err = ""; draw(); }
-    const n = ++M.gen; let got;
-    try {
-      if (M.kind === "hairstyles") got = await api(`/api/studio/make/items.json?hood=${encodeURIComponent(M.hood)}&kind=hairstyles&find=`);   // (group 4: the server lists each photo Sim with the outlines kept)
-      else if (M.from === "scene" && M.kind === "skins") {   // (Phase 4b group 3: each photo Sim's skin, from the game tone nearest it)
-        const [r, tones] = await Promise.all([api("/api/studio/photosims"), api(`/api/studio/make/items.json?hood=${encodeURIComponent(M.hood)}&kind=skins&find=`)]);
-        const near = c => { const v = rgb(c); return (tones.items || []).reduce((b, t) => { const d = rgb(t.colour).reduce((s, x, i) => s + (x - v[i]) ** 2, 0); return !b || d < b.d ? {d, t} : b; }, null)?.t; };
-        got = {items: (r.sims || r.photosims || []).filter(x => x.codes?.skin && near(x.codes.skin))
-          .map(x => ({key: near(x.codes.skin).key, label: `${x.name}'s skin`, who: "everyone", file: "", what: "skin tone", colour: x.codes.skin, sim: x.name}))};
-        got.total = got.items.length;
-        if (tones.error) got.error = tones.error;
-      } else if (M.from === "scene") {
-        const r = await api("/api/studio/photosims");
-        const want = M.kind === "hair" ? "style" : "outfit";
-        got = {items: (r.sims || r.photosims || []).filter(x => x[want]).map(x => ({key: x[want], label: `${x.name}'s ${M.kind === "hair" ? "hairstyle" : "everyday clothes"}`, who: "", file: "", what: M.kind === "hair" ? "hair" : "clothes", colour: M.kind === "hair" ? x.codes?.hair : ""}))
-          .filter((p, i, all) => all.findIndex(q => q.key === p.key) === i)};
-        got.total = got.items.length;
-      } else got = await api(`/api/studio/make/items.json?hood=${encodeURIComponent(M.hood)}&kind=${M.kind}${M.only ? "&only=" + M.only : ""}${M.from === "downloads" || M.from === "game" ? "&from=" + M.from : ""}&find=${encodeURIComponent(M.find)}`
-        + `${M.fAge ? "&age=" + M.fAge : ""}${M.fWhat ? "&what=" + encodeURIComponent(M.fWhat) : ""}`);
-    } catch (e) { got = {error: couldnt("read the list", e)}; }
-    if (n !== M.gen || !M.open || quiet && (got.error || !pickingDownloads())) return;
-    if (got.waiting) M.itemsLater = setTimeout(itemsAgain, 4000);   // (a long 3D job held the folder's reading up)
-    if (quiet && got.total === M.total && JSON.stringify(got.items) === JSON.stringify(M.items)) return;
-    M.items = got.items || []; M.total = got.total || 0; M.err = got.error || "";
-    if (got.ages) M.ages = got.ages;
-    if (got.whats) M.whats = got.whats;
-    draw();
-  }
+  // include maker/choosing.js
 
   async function choose(item, draft = null, draftId = null) {
     if (M.draftId && draftable()) await keepDraft();   // (8.37: the one being made is kept before another starts)
     M.draftId = draftId; M.draftSig = "";
     if (M.moving) window.StudioMoving.drop();
-    M.item = item; M.plan = null; M.err = ""; M.busy = true; M.pics = null; M.check = null; M.undo = []; M.redo = []; M.dirty = false; M.placing = M.comparing = false;
+    M.item = item; M.plan = null; M.again = null; M.areaAt = 0; M.err = ""; M.busy = true; M.pics = null; M.check = null; M.undo = []; M.redo = []; M.dirty = false; M.placing = M.comparing = false;
     draw();
     $m("#mkBody").innerHTML = progHtml(null, "Reading how it's made");
     let got;
@@ -455,6 +275,10 @@
     M.recipes = got.textures.map((t, k) => Object.assign(fresh(presetOn ? start : t.own || start), M.kind === "furniture" ? {start: t.default} : {},
       /hat|muff/i.test(t.label) && (k > 0 || got.textures.some(x => /^hair/i.test(x.label))) ? {keep: true} : {})); M.at = Math.max(0, M.recipes.findIndex(r => !r.keep));   // (1116: the hair first)
     M.name = ownName(item.label).replace(/'s (hairstyle|everyday clothes|eyes|brows|skin)$/, "");
+    if (M.kind === "furniture") {   // (the game's marks and quotes don't go in a name; "? = (C^11)?" has none left)
+      M.name = M.name.replace(/["“”]/g, "").trim();
+      if ((M.name.match(/\p{L}/gu) || []).length < 3) M.name = item.plain || M.name;
+    }
     M.name = nameFits(M.name); M.filed = null;
     M.genetic = "off"; M.gval = null; M.scores = null;
     M.cost = got.cost || 5; M.desc = "";   // (Phase 6: a wall or floor's price and description, the game's to start)
@@ -490,7 +314,7 @@
     const r = M.recipes[M.at], t = M.plan.textures[M.at], many = M.plan.textures.length > 1;
     const sw = (id, v, label) => window.StudioColour.field(id, v, label);   // (8.37, item 48: with a colour code box)
     // (8.37, item 48) the last colours used, back to the game's own and hold to compare with it
-    const own = M.plan.textures[M.at]?.own;
+    const area = areaOf(r), own = area ? area.own : M.plan.textures[M.at]?.own;
     const colourMore = () => `<div class="mk-row mk-colmore">${window.StudioColour.swatches("mkColour")}</div>`
       + `<div class="mk-row">${own ? `<button type="button" class="btn small" id="mkGameColour" title="The colour it came in">Back to the game's colour</button>` : ""}`
         + `${compareBtn()}</div>`;
@@ -535,8 +359,8 @@
       + (many ? `<label class="sc-field"><span>${M.kind === "furniture" ? "Part" : "Picture"}</span><select id="mkAt">${M.plan.textures.map((x, k) => `<option value="${k}"${k === M.at ? " selected" : ""}>${esc(cap(x.label))}</option>`).join("")}</select></label>` : "")
       + (M.kind === "furniture" && t.colours?.length > 1 ? `<label class="sc-field"><span>Base it on</span><select id="mkStart">${t.colours.map(([v, w]) => `<option value="${esc(v)}"${(r.start || t.default) === v ? " selected" : ""}>${esc(w)}</option>`).join("")}</select></label>` : "")
       + (many || M.kind === "furniture" ? `<label class="mk-check"><input type="checkbox" id="mkKeep"${r.keep ? " checked" : ""}> Keep the game's colours${/hat/i.test(t.label) ? " for the hat" : ""}</label>` : "") + (M.plan.unread ? `<p class="hint">One of its pictures couldn't be read, so that part stays as the game has it.</p>` : "")
-      + (r.keep ? "" : `<div class="mk-sect">Colour</div><div class="mk-seg" role="radiogroup" aria-label="Style">${STYLES.map(([k, w]) => `<button type="button" class="chip-btn${r.style === k ? " on" : ""}" role="radio" aria-checked="${r.style === k}" data-mk-style="${k}">${w}</button>`).join("")}</div>`
-        + `<div class="mk-row">${sw("mkColour", r.colour, r.style === "even" ? "Colour" : "Main colour")}${r.style === "even" ? "" : sw("mkSecond", r.second, r.style === "tips" ? "Tips" : r.style === "ombre" ? "Ends" : "Streaks")}</div>${colourMore()}`
+      + (r.keep ? "" : `<div class="mk-sect">Colour</div>` + (t.areas ? partsTool(r, t) : "") + (M.kind !== "hair" && r.style === "even" ? "" : `<div class="mk-seg" role="radiogroup" aria-label="Style">${STYLES.map(([k, w]) => `<button type="button" class="chip-btn${r.style === k ? " on" : ""}" role="radio" aria-checked="${r.style === k}" data-mk-style="${k}">${w}</button>`).join("")}</div>`)
+        + `<div class="mk-row">${sw("mkColour", tint(r), r.style === "even" ? "Colour" : "Main colour")}${r.style === "even" ? "" : sw("mkSecond", r.second, r.style === "tips" ? "Tips" : r.style === "ombre" ? "Ends" : "Streaks")}</div>${colourMore()}`
         + (r.style === "even" ? "" : `<label class="sc-field"><span>How much of the second colour</span><input type="range" id="mkAmount" min="5" max="95" step="5" value="${r.amount}"></label>`)
         + `<details class="mk-more"${M.photo ? " open" : ""}><summary>Colour from a photo</summary>${photoTool()}`
         + `<div class="mk-row"><label class="mk-check"><input type="radio" name="mkPickFor" value="colour"${M.pickFor === "colour" ? " checked" : ""}> Main colour</label>`
@@ -555,6 +379,18 @@
         + `</details>`));
     paintPhoto();
   }
+  // (E16) One colour for all of it, or each part (the top, the shorts, the shoes) on its own
+  function partsTool(r, t) {
+    return `<div class="mk-seg" role="radiogroup" aria-label="What the colour is for">${[["", "One colour"], ["1", "Each part on its own"]].map(([k, w]) => `<button type="button" class="chip-btn${!!r.areas === !!k ? " on" : ""}" role="radio" aria-checked="${!!r.areas === !!k}" data-mk-parts="${k}">${w}</button>`).join("")}</div>`
+      + (r.areas ? `<div class="mk-areas" role="radiogroup" aria-label="Part">${r.areas.map((a, i) => `<button type="button" class="mk-area${a === areaOf(r) ? " on" : ""}" role="radio" aria-checked="${a === areaOf(r)}" data-mk-area="${i}">`
+          + `<span class="mk-dot" style="background:${esc(a.own)}" aria-hidden="true"></span>${a.colour ? `<span aria-hidden="true">→</span><span class="mk-dot" style="background:${esc(a.colour)}" aria-hidden="true"></span>` : ""}<span>${esc(areaName(r, i))}</span></button>`).join("")}</div>`
+        + `<p class="hint">Pick a part, then its colour. ${areaOf(r).colour ? "" : "This one is as the game has it."}</p>` : "");
+  }
+  // ("Top half, blue"; two the same are told apart by a number)
+  const areaName = (r, i) => {
+    const name = a => `${a.where}, ${window.StudioColour.word(a.own)}`, same = r.areas.filter(a => name(a) === name(r.areas[i]));
+    return name(r.areas[i]) + (same.length > 1 ? ` ${same.indexOf(r.areas[i]) + 1}` : "");
+  };
   const cap = s => String(s || "").replace(/^./, c => c.toUpperCase());
   function photoTool() {
     return M.photo ? `<canvas id="mkPhoto" class="mk-photocv" width="${M.photo.width}" height="${M.photo.height}" aria-label="Your photo: click to take a colour"></canvas>`
@@ -783,7 +619,7 @@
       const n = ++M.lookN;
       let got;
       const quick = moving();
-      try { got = await api("/api/studio/make/preview", ask({moving: undefined, recipe: recipeOut(quick), size: quick ? QUICK : PREVIEW, ...(M.comparing ? {own: true} : {})})); }
+      try { got = await api("/api/studio/make/preview", ask({moving: undefined, recipe: recipeOut(quick), size: quick ? QUICK : PREVIEW, ...(M.comparing || asGame() ? {own: true} : {})})); }
       catch (e) { got = {error: couldnt("show it", e)}; }
       if (n !== M.lookN || !M.open || !M.item || !M.plan) return;   // (327) gone back to the list, or on to another piece, meanwhile
       if (got.error) { M.msg = errP(got.error); return right(); }
@@ -918,7 +754,6 @@
       if (t.id === "mkPut") return put();
       if (d.mkKind) {
         const k = KINDS.find(x => x.key === d.mkKind);
-        if (k.scene) return toScene(k.scene);
         if (k.key === "tables") { M.kind = "tables"; M.only = ""; M.item = null; M.plan = null; return loadTables(); }
         if (k.key === "shapes") return openShapes();
         if (k.key === "decor") { M.kind = "decor"; M.only = ""; M.item = null; M.plan = null; return loadDecor(); }
@@ -943,6 +778,16 @@
         const list = (M.items || []).filter(x => M.from === "downloads" ? x.file : M.from === "scene" ? true : !x.file || M.from === "photo");
         return choose(list[+d.mkPick]?.key === d.mkItem ? list[+d.mkPick] : M.items.find(x => x.key === d.mkItem));
       }
+      if (d.mkGroup !== undefined) { M.fWhat = d.mkGroup; return loadItems(); }
+      if (d.mkAgain !== undefined) { const it = M.made?.recolours?.[+d.mkAgain]; return it && changeAgain(it); }
+      if (d.mkOut) { const [key, i] = d.mkOut.split(":"), k = MADE.find(x => x.key === key), it = M.made?.[key]?.[+i]; return it && takeOut(k, it); }
+      if (t.id === "mkOldOut") { const k = MADE[0], old = M.again; return old && takeOut(k, {file: old.file, what: old.name}); }
+      if (d.mkParts !== undefined) {
+        remember(); M.areaAt = 0;
+        if (d.mkParts) { r.areas = M.plan.textures[M.at].areas.map(a => ({...a, colour: null})); r.style = "even"; } else delete r.areas;
+        tools(); return look();
+      }
+      if (d.mkArea) { M.areaAt = +d.mkArea; return tools(); }
       if (d.mkStyle) { remember(); r.style = d.mkStyle; tools(); return look(); }
       if (d.mkGenetic) { M.genetic = d.mkGenetic; M.check = null; M.dirty = true; M.ver = (M.ver || 0) + 1; tools(); return right(); }
       if (d.mkPattern) { remember(); r.pattern.kind = d.mkPattern; tools(); return look(); }
@@ -950,7 +795,7 @@
       if (d.mkYaw !== undefined) { stopTurn(); M.yaw = +d.mkYaw; return paint3d(); }
       if (t.id === "mkTurn") { if (M.turning) stopTurn(); else { startTurn(); views(); } return; }
       if (d.mkAge) { M.age = d.mkAge; views(); return stage(); }
-      if (t.id === "mkGameColour") { const own = M.plan.textures[M.at]?.own; if (!own) return; remember(); r.colour = own; r.style = "even"; r.keep = false; tools(); return look(); }
+      if (t.id === "mkGameColour") { const own = areaOf(r)?.own || M.plan.textures[M.at]?.own; if (!own) return; remember(); const a = areaOf(r); if (a) a.colour = null; else { r.colour = own; r.style = "even"; } r.keep = false; tools(); return look(); }
       if (t.id === "mkPicFit" || t.id === "mkPicFill") { picFit(t.id === "mkPicFill"); tools(); if (M.paintOn) flat(); return look(); }
       if (t.id === "mkPicPlace") { M.placing = !M.placing; M.paintOn = M.placing; stopTurn(); tools(); views(); if (M.paintOn) flat(); else paint3d(); return; }
       if (t.id === "mkMovOff") { window.StudioMoving.drop(); r.picture = null; tools(); right(); return look(); }
@@ -960,11 +805,12 @@
     });
     box.addEventListener("toggle", e => { if (e.target.id === "mkMoreFold") M.moreOpen = e.target.open; }, true);
     // (8.37, item 48) colours: the preview follows the colour box as it moves, one Undo step for each choice
+    const r0 = () => M.recipes[M.at];
     const setColour = (id, c) => {
       const r = M.recipes[M.at];
       if (id === "mkBrush") { M.brush.colour = c; return false; }
       if (!r) return false;
-      if (id === "mkPatColour") r.pattern.colour = c; else if (id === "mkColour") r.colour = c; else if (id === "mkSecond") r.second = c; else return false;
+      if (id === "mkPatColour") r.pattern.colour = c; else if (id === "mkColour") tintTo(r, c); else if (id === "mkSecond") r.second = c; else return false;
       return true;
     };
     window.StudioColour.wire(box, (id, c) => {
@@ -976,7 +822,7 @@
       if (!M.colourMoving) remember();
       M.colourMoving = false;
       if (!setColour(id, c)) return;
-      if (id === "mkColour") store.set("mkColour", c);
+      if (id === "mkColour") { store.set("mkColour", c); if (areaOf(r0())) tools(); }
       const row = box.querySelector(".mk-colmore");
       if (row) row.innerHTML = window.StudioColour.swatches("mkColour");
       look();
@@ -1031,7 +877,7 @@
       if (M.plan && M.item) {
         const r = M.recipes[M.at];
         if (r.keep) return kept();
-        remember(); r[M.pickFor === "second" && r.style !== "even" ? "second" : "colour"] = c; tools(); look();
+        remember(); if (M.pickFor === "second" && r.style !== "even") r.second = c; else tintTo(r, c); tools(); look();
       } else { store.set("mkColour", c); M.taken = c; M.preset = null; M.msg = say(`Colour ${c} taken. Now choose what to colour.`); draw(); }
     });
     box.addEventListener("keydown", e => {
@@ -1105,8 +951,13 @@
   async function askPut(hood, check = null) {
     const c = check && check.cost != null ? `&adds=${check.cost}&medium=${check.cost_medium}` : "";
     const g = (await api(`/api/memorypeak?hood=${encodeURIComponent(hood)}${c}`).catch(() => null))?.gauge;
-    const w = g && (g.known || c) ? `${g.near ? "⚠ " : ""}${g.line}` : "";
-    return window.ask({title: "Put it in the game", html: `<p>It goes in your Downloads folder, in Sims 2 Tracker made. The Sims 2 must be closed. Undo takes it out again.</p>${replacedLine(check?.replaced_by)}${w ? `<p class="${g.near ? "sc-err" : "hint"}">${esc(w)}</p>` : ""}`, ok: "Put it in the game"});
+    const w = g?.near ? `⚠ ${g.line}` : "";   // (E39: only when it's close to the game's limit)
+    const none = (await api(`/api/studio/made/ready.json?hood=${encodeURIComponent(hood)}`).catch(() => null))?.downloads === false;   // (E15)
+    const yes = await window.ask({title: "Put it in the game", html: `<p>It goes in your Downloads folder, in Sims 2 Tracker made. The Sims 2 must be closed. Undo takes it out again.</p>${none ? "<p>The game has no Downloads folder yet, so the tracker makes one for it first.</p>" : ""}${replacedLine(check?.replaced_by)}${w ? `<p class="sc-err">${esc(w)}</p>` : ""}`, ok: "Put it in the game"});
+    if (!yes || !none) return yes;
+    try { const got = await api("/api/studio/made/downloads", {hood}); if (got.error) throw Object.assign(new Error(got.error), {body: got}); }
+    catch (e) { toast(couldnt("make the Downloads folder", e), true); return false; }
+    return true;
   }
   async function put() {
     if (M.busy || !canPut()) return;
@@ -1119,11 +970,11 @@
     M.busy = M.putting = false;
     if (got.error) M.msg = errP(got.error);
     else {
-      M.dirty = false; M.made = null; draftDone();
+      M.dirty = false; M.made = null; await keepMade(got.file); draftDone();
       if (got.tone) { M.tone = got.tone; M.filed = {ver: M.ver, tone: got.tone}; }   // (1257: the file's own, until something is changed; a redraw goes by the colour alone)
       if (M.onMade && M.item?.key === M.onMadeKey) { try { M.onMade(got); } catch (e) { console.warn("made:", e); } }   // (13 Dec 2026: the photo Sim it was started for wears it; Phase 4b: by the item's key, as the start colour is let go once used)
-      M.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, ${where().replace(/^In /, "in ")}${got.needs ? ` It uses ${got.needs === 1 ? "an item" : got.needs + " items"} from Downloads, which must stay there.` : ""}${plainLine(got)} Undo is in Tracker's changes.`)
-        + replacedLine(got.replaced_by) + (LOOKS.has(M.kind) && !M.onMade ? `<p><button type="button" class="btn small" id="mkOnPhoto" title="Open a photo Sim's window, where it's listed">Use on a photo Sim…</button></p>` : "");
+      M.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, ${where().replace(/^In /, "in ")}${got.needs ? ` It uses ${got.needs === 1 ? "an item" : got.needs + " items"} from Downloads, which must stay there.` : ""}${plainLine(got)} Undo is under You've made.`)
+        + oldOne() + replacedLine(got.replaced_by) + (LOOKS.has(M.kind) && !M.onMade ? `<p><button type="button" class="btn small" id="mkOnPhoto" title="Open a photo Sim's window, where it's listed">Use on a photo Sim…</button></p>` : "");
     }
     if (M.open) draw();
   }
@@ -1131,7 +982,7 @@
   async function onPhotoSim() {
     let sims = [];
     try { sims = (await api("/api/studio/photosims")).sims || []; } catch (e) { return toast(couldnt("list your photo Sims", e), true); }
-    if (!sims.length) return toast("You haven't made a photo Sim yet. Photo Sims, under Sims and sound, starts one.", false, 8000);
+    if (!sims.length) return toast("You haven't made a photo Sim yet. Photo Sims, in the side bar, starts one.", false, 8000);
     let pick = sims[0].id;
     const html = `<label class="ask-field"><span>Photo Sim</span><select id="mkPhotoPick">${sims.map(x => `<option value="${esc(x.id)}">${esc(x.name || "A photo Sim")}</option>`).join("")}</select></label>`
       + `<p class="hint">Their window opens in Scene. What you made is listed with the game's own choices.</p>`;
@@ -1180,15 +1031,8 @@
     await loadMade();
     if (M.open) draw();
   }
-  async function toScene(what) {
-    const sc = window.StudioScene;
-    if (sc?.state?.open && sc.forMaker) { await close(); if (M.open) return; return sc.forMaker(what); }
-    await close();
-    if (M.open) return;
-    window.Studio?.scene?.({hood: M.hood, maker: what});
-  }
   function home0() {
-    M.kind = ""; M.only = ""; M.item = null; M.plan = null; M.msg = ""; M.paintOn = false; stopTurn();
+    M.kind = ""; M.only = ""; M.item = null; M.plan = null; M.msg = ""; M.paintOn = false; M.again = null; stopTurn();
     M.view?.close?.(); M.view = null; M.stage = null; M.undo = []; M.redo = []; M.dirty = false; M.draftId = null; M.draftSig = "";
     draw();
     if (!M.made) loadMade().then(() => { if (M.open && !M.kind) draw(); });
@@ -1440,7 +1284,7 @@
     if (!M.open || M.kind !== "tables") return;
     T.busy = false; T.msg = got.error ? errP(got.error) : "";
     if (!got.error && what === "check") T.check = got;
-    if (!got.error && what === "put") { M.made = null; M.dirty = false; await draftDone(); T.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Buy mode with the game's own.${plainLine(got)} Undo is in Tracker's changes.`); }
+    if (!got.error && what === "put") { M.made = null; M.dirty = false; await keepMade(got.file); await draftDone(); T.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Buy mode with the game's own.${plainLine(got)} Undo is under You've made.`) + oldOne(); }
     draw(); seeAnswer("#mkTbPut");
   }
   // (plan 269: what a form's Check or Put said, brought into view if it's below the fold)
@@ -1695,7 +1539,7 @@
     if (!M.open || M.kind !== "decor") return;
     D.busy = false; D.msg = got.error ? errP(got.error) : "";
     if (!got.error && what === "check") D.check = got;
-    if (!got.error && what === "put") { M.made = null; M.dirty = false; await draftDone(); D.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Buy mode with the game's sculptures.${plainLine(got)} Undo is in Tracker's changes.`); }
+    if (!got.error && what === "put") { M.made = null; M.dirty = false; await keepMade(got.file); await draftDone(); D.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Buy mode with the game's sculptures.${plainLine(got)} Undo is under You've made.`) + oldOne(); }
     draw(); seeAnswer("#mkDcPut");
   }
   async function decorPhoto(file) {
@@ -1769,162 +1613,7 @@
     });
   }
 
-  // ---------------------------------------------------------------- (8.37, item 26) drafts
-  // What's being made is kept as it's made (<data>/studio/drafts, studio_server.MakerDrafts), so closing the window,
-  // All kinds or the tracker loses nothing: Carry on, on the start screen, opens it again. A draft never goes into the
-  // game itself (Put in the game makes it again from the game's files).
-  const DRAFTABLE = new Set(["pets", "hair", "clothes", "furniture", "makeup", "eyes", "accessories", "skins", "walls", "hairstyles"]);
-  // (8.44) tables and decor: their form, what's marked on the photo, and the photo
-  const FORMS = {tables: () => M.tb, decor: () => M.dc};
-  const FORM_KEYS = {tables: ["kind", "width", "depth", "top", "leg", "base", "price", "top_finish", "frame_finish", "desc"],
-                     decor: ["way", "height", "turn", "detail", "smooth", "price", "desc", "outline", "closed"]};
-  const form = () => { const F = FORMS[M.kind]?.(); return F?.info ? F : null; };
-  const draftable = () => DRAFTABLE.has(M.kind) && !!(M.item && M.plan) || !!form();
-  const formState = F => Object.fromEntries(FORM_KEYS[M.kind].map(k => [k, F[k]]));
-  const formSig = F => JSON.stringify([F.name, formState(F), F.photo?.full && (F.photo.no ||= ++photoNo), F.photo?.marks, F.photo?.boxes, F.photo?.known]);
-  let photoNo = 0;
-  function formOut(pictures) {
-    const F = form(), P = F.photo;
-    return {kind: M.kind, only: "", item: {key: M.kind === "tables" ? F.kind : "decor"}, name: F.name.slice(0, 200), title: KINDS.find(k => k.key === M.kind).title,
-      state: {...formState(F), photo: pictures && P ? picData(P.full) : null,
-              ...(M.kind === "tables" ? {marks: P?.marks || {}, boxes: P?.boxes || {}, mode: P?.mode || "scale", known: P?.known || 100,
-                                         top_picture: F.top_picture || null, frame_picture: F.frame_picture || null} : {})}};
-  }
-  // The form as it opens is where a draft starts from; with one to carry on, its values are put in first
-  async function formDraft(draft, id, apply) {
-    if (draft) {
-      const F = form(), st = draft.state;
-      F.name = draft.name || "";
-      try { await apply(F, st); } catch (e) { F.msg = errP(couldnt("open all of the draft", e)); }
-    }
-    M.draftId = id; M.draftSig = draftSig(); M.dirty = false;
-  }
-  const draftPhoto = async (st, open) => { if (st.photo) await open(dataBlob(st.photo)); };
-  const within = (v, [lo, hi], was) => Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : was;
-  async function tablesApply(T, st) {
-    const I = T.info, pts = o => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => Array.isArray(v)));
-    await draftPhoto(st, photoOpen);
-    if (I.kinds.some(k => k.key === st.kind)) T.kind = st.kind;
-    tbChosen();
-    if (Object.hasOwn(tbKind().bases || TB_BASES, st.base)) T.base = st.base;
-    for (const [f] of TB_FIELDS) T[f] = within(st[f], tbLimits(f), T[f]);
-    T.price = within(st.price, I.price, T.price);
-    if (typeof st.desc === "string") T.desc = st.desc;
-    if (T.photo) Object.assign(T.photo, {marks: pts(st.marks), boxes: pts(st.boxes), known: within(st.known, [1, 1000], 100), mode: typeof st.mode === "string" ? st.mode : "scale"});
-    for (const f of ["top", "frame"]) {
-      if (typeof st[f + "_picture"] === "string") T[f + "_picture"] = st[f + "_picture"];
-      if (st[f + "_finish"] === "photo" ? T[f + "_picture"] : I.finishes.some(x => x[0] === st[f + "_finish"])) T[f + "_finish"] = st[f + "_finish"];
-    }
-  }
-  async function decorApply(D, st) {
-    await draftPhoto(st, decorPhoto);
-    const I = D.info;
-    for (const [f, lim] of [["height", I.height], ["turn", [-360, 360]], ["detail", I.detail], ["smooth", [0, 3]], ["price", I.price]]) D[f] = within(st[f], lim, D[f]);
-    if (typeof st.desc === "string") D.desc = st.desc;
-    D.way = st.way === "model" && I.model.here && D.gpu !== false ? "model" : "turned";
-    if (D.photo && Array.isArray(st.outline)) { D.outline = st.outline.filter(p => Array.isArray(p) && p.length === 2); D.closed = !!st.closed && D.outline.length > 2; }
-    if (!st.photo && st.outline?.length) D.msg = say("The photo wasn't kept with this draft: open it again and draw round the thing.");
-  }
-  const draftSig = () => form() ? formSig(form()) : draftable() ? `${M.item.key}|${M.ver || 0}|${M.name}|${M.desc}|${M.cost}|${M.small}|${M.genetic}` : "";
-  let draftT = 0, draftRun = null, draftSaid = false;
-  // (8.44) a kept picture's data address as a file. Not fetch(): the page's own security rules refuse it for data
-  // addresses, so from 8.37 a draft's photo and painting never came back.
-  function dataBlob(url) {
-    const [head, body] = url.split(","), bin = atob(body), out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-    return new Blob([out], {type: head.slice(5).split(";")[0]});
-  }
-  function picData(src) {   // (a picture as PNG where it's see-through anywhere, else a smaller JPEG)
-    const cv = canvasOf(src.width, src.height), g = cv.getContext("2d");
-    g.drawImage(src, 0, 0);
-    const d = g.getImageData(0, 0, cv.width, cv.height).data;
-    for (let i = 3; i < d.length; i += 4) if (d[i] < 255) return cv.toDataURL("image/png");
-    return cv.toDataURL("image/jpeg", 0.9);
-  }
-  function draftOut(pictures = true) {
-    if (form()) return formOut(pictures);
-    const it = M.item, str = v => typeof v === "string" ? v.slice(0, 200) : "";
-    return {kind: M.kind, only: M.only || "", item: {key: str(it.key), label: str(it.label), who: str(it.who), what: str(it.what), ...(it.sim ? {sim: str(it.sim)} : {})},
-      name: str(M.name), title: str(KINDS.find(k => k.key === (M.only || M.kind))?.title),
-      state: {recipes: JSON.parse(snap()), at: M.at, age: M.age, sex: M.sex, desc: str(M.desc), cost: M.cost, small: !!M.small, genetic: M.genetic,
-              sizes: M.plan?.textures?.map(t => t.size?.slice() || null),
-              pics: M.recipes.map(r => ({img: pictures && r.picture?.img ? picData(r.picture.img.full || r.picture.img) : null,
-                                         paint: r.paint ? r.paint.toDataURL("image/png") : null}))}};
-  }
-  // Keep it now (soon: after 2 s of no changes). Says once if it can't be kept; true when it's kept.
-  async function keepDraft() {
-    clearTimeout(draftT); draftT = 0;
-    if (!draftable()) return true;
-    const sig = draftSig();
-    if (sig === M.draftSig) return true;
-    if (draftRun) await draftRun.catch(() => {});
-    draftRun = (async () => {
-      let got;
-      try { got = await api("/api/studio/make/draft/keep", {draft: draftOut(true), id: M.draftId || null}); }
-      catch (e) {   // (too big with its pictures: kept without them, and said)
-        got = await api("/api/studio/make/draft/keep", {draft: draftOut(false), id: M.draftId || null});
-        if (!draftSaid) { draftSaid = true; toast("Your draft is kept without its pictures: they're too big to keep. Add them again when you carry on.", false, 9000); }
-      }
-      M.draftId = got.id; M.draftSig = sig; M.drafts = null;
-    })();
-    try { await draftRun; return true; }
-    catch (e) { if (!draftSaid) { draftSaid = true; toast(`Couldn't keep a draft: ${stopped(why(e))} What you've made is only on this screen. Try again.`, true); } return false; }
-    finally { draftRun = null; }
-  }
-  const draftSoon = () => { clearTimeout(draftT); if (draftable() && draftSig() !== M.draftSig) draftT = setTimeout(keepDraft, 2000); };
-  const draftTick = () => { if (M.open && !draftT && draftable() && draftSig() !== M.draftSig) draftSoon(); };
-  async function draftDone() {   // (in the game: the draft isn't needed any more)
-    const id = M.draftId;
-    M.draftId = null; M.draftSig = draftSig(); clearTimeout(draftT); draftT = 0; M.drafts = null;
-    if (id) await api("/api/studio/make/draft/forget", {id}).catch(() => {});
-  }
-  async function loadDrafts() {
-    try { M.drafts = (await api("/api/studio/make/drafts.json")).drafts || []; M.draftsErr = ""; }
-    catch (e) { M.drafts = []; M.draftsErr = couldnt("list your drafts", e); }
-  }
-  function draftsList() {
-    if (!M.drafts?.length && !M.draftsErr) return "";
-    return `<h3 class="mk-h">Carry on</h3>${M.draftsErr ? errP(M.draftsErr) : ""}<ul class="sc-songs mk-drafts">${(M.drafts || []).map(d => d.error ? `<li><span class="hint">${esc(d.error)}</span> <button type="button" class="btn small" data-mk-draftdel="${d.id}">Delete</button></li>`
-      : `<li><b>${esc(d.name || "Untitled")}</b> <span class="hint">${esc(d.title)} · ${esc(vDate(d.saved))}</span>`
-        + ` <button type="button" class="btn small primary" data-mk-draft="${d.id}">Carry on</button> <button type="button" class="btn small" data-mk-draftdel="${d.id}" title="Deletes this draft; you can undo it">Delete</button></li>`).join("")}</ul>`;
-  }
-  async function draftOpen(id) {
-    if (M.busy) return;
-    let got;
-    try { got = await api("/api/studio/make/draft", {id}); }
-    catch (e) { M.msg = errP(couldnt("open the draft", e)); return draw(); }
-    const d = got.draft;
-    if (FORMS[d.kind]) { M.kind = d.kind; M.only = ""; M.item = null; M.plan = null; return d.kind === "tables" ? loadTables(d, id) : loadDecor(d, id); }
-    M.kind = d.kind; M.only = d.only || ""; M.from = "game"; M.preset = null;
-    await choose(d.item, {...d.state, name: d.name}, id);
-  }
-  async function draftApply(st) {   // (the draft's recipes, pictures and painting on the item just opened)
-    const n = Math.min(M.recipes.length, (st.recipes || []).length);
-    for (let k = 0; k < n; k++) {
-      const r = Object.assign(fresh(), st.recipes[k] || {}), pic = st.pics?.[k] || {};
-      r.paint = null;
-      if (r.picture) {
-        r.picture.img = null;
-        try { if (pic.img) r.picture.img = await picture(dataBlob(pic.img)); } catch { r.picture.img = null; }
-        if (!r.picture.img) r.picture = null;
-      }
-      if (pic.paint) {
-        try {
-          const bm = await createImageBitmap(dataBlob(pic.paint));
-          r.paint = canvasOf(bm.width, bm.height); r.paint.getContext("2d").drawImage(bm, 0, 0); bm.close?.();
-        } catch { r.paint = null; }
-      }
-      M.recipes[k] = r;
-    }
-    if (Array.isArray(st.sizes) && M.plan) M.plan.textures.forEach((t, k) => { if (Array.isArray(st.sizes[k])) t.size = st.sizes[k].slice(0, 2); });
-    M.at = Math.max(0, Math.min(M.recipes.length - 1, +st.at || 0));
-    if ((M.plan.ages || []).includes(st.age)) M.age = st.age;
-    if (st.sex === "f" || st.sex === "m") M.sex = st.sex;
-    if (typeof st.desc === "string") M.desc = st.desc;
-    if (Number.isFinite(st.cost)) M.cost = st.cost;
-    M.small = st.small !== false;
-    if (typeof st.genetic === "string") M.genetic = st.genetic;
-  }
+  // include maker/drafts.js
 
   // ---------------------------------------------------------------- open and close
   async function open(opts = {}) {
@@ -1945,7 +1634,7 @@
       M.kind = opts.start.kind; M.from = "scene";
       return choose({key: opts.start.key, label: opts.start.label || "The chosen part", who: "", file: "", what: opts.start.kind, colour: opts.start.colour});
     }
-    const ko = opts.kind && KINDS.find(k => k.key === opts.kind && !k.scene && k.status !== "later");
+    const ko = opts.kind && KINDS.find(k => k.key === opts.kind && k.status !== "later");
     if (ko?.key === "tables") { M.kind = "tables"; return loadTables(); }
     if (ko?.key === "decor") { M.kind = "decor"; return loadDecor(); }
     if (ko) { M.kind = ko.as || ko.key; M.only = ko.as ? ko.key : ""; M.from = "game"; draw(); return loadItems(); }

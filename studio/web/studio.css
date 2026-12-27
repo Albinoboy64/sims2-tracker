@@ -511,6 +511,18 @@ body.studio-scene-open { overflow: hidden; }
 .mk-card:not(.with-pic) .mk-item { grid-template-columns: 1fr; }
 .mk-card .mk-item .mk-pic { grid-row: span 2; width: 40px; height: 40px; border-radius: 4px; object-fit: cover; background: var(--line); }
 .mk-swatch { display: block; border: 1px solid var(--line); }
+/* (E13) the game's furniture in 3D, and its Buy mode groups as coloured chips; (E16) an outfit's parts */
+.mk-card.piece .mk-item .mk-pic { width: 60px; height: 60px; object-fit: contain; background: var(--panel-2); }
+.mk-groups { display: flex; flex-wrap: wrap; gap: 4px; }
+.mk-dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 1px solid var(--line); vertical-align: -1px; margin-right: 5px; }
+.mk-areas { display: flex; flex-direction: column; gap: 3px; margin: 0 0 6px; }
+.mk-area { display: flex; align-items: center; gap: 4px; text-align: left; padding: 5px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel); color: var(--ink); font: inherit; font-size: .8125rem; cursor: pointer; }
+.mk-area .mk-dot { width: 16px; height: 16px; margin: 0; }
+.mk-area.on { border-color: var(--accent); background: var(--accent-soft); }
+.mk-made { list-style: none; padding: 0; }
+.mk-made > li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 3px 0; border-bottom: 1px solid var(--line); }
+.mk-madename { flex: 1 1 260px; min-width: 0; }
+#mkMade li > .mk-pic { width: 40px; height: 40px; border-radius: 4px; object-fit: contain; background: var(--panel-2); vertical-align: middle; }
 .mk-ages { display: flex; flex-wrap: wrap; gap: 3px; }
 .mk-ages .chip-btn { font-size: .75rem; padding: 1px 7px; }
 .mk-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; }

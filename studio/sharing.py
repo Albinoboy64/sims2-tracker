@@ -123,11 +123,14 @@ def check_recipe(r):
     if type(r.get("small", True)) is not bool:
         raise share.ShareError("a made item in it is damaged")
     starts = r.get("starts")
-    if starts is not None and not (isinstance(starts, list) and len(starts) <= 64 and all(type(x) is int and 0 <= x < 1 << 31 for x in starts)):
+    # (1281: furniture's are the game's colour each part starts from, by the part's name, as Make for the game sends them. Only a list of
+    # numbers was let through, so no furniture colour's recipe was kept, and none could be shared)
+    named = isinstance(starts, dict) and len(starts) <= 64 and all(isinstance(x, str) and re.fullmatch(r"[a-z0-9_~#!.\-]{1,160}", x, re.I) for kv in starts.items() for x in kv)
+    if starts is not None and not named and not (isinstance(starts, list) and len(starts) <= 64 and all(type(x) is int and 0 <= x < 1 << 31 for x in starts)):
         raise share.ShareError("a made item in it is damaged")
     out = {"kind": kind, "key": key, "recipe": r["recipe"], "name": ss._make_title(r, kind), "small": r.get("small", True)}
     if starts:
-        out["starts"] = list(starts)
+        out["starts"] = dict(starts) if named else list(starts)
     for k, v in (("tsize", size), ("cost", cost), ("description", desc)):
         if v is not None:
             out[k] = list(v) if k == "tsize" else v

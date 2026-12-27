@@ -9,6 +9,10 @@
 (() => {
   if (window.Studio) return;
   const Studio = window.Studio = {version: ""};
+  // Buy and Build mode's groups, each in its colour, in the Lot maker's plan and lists, Make for the game and Scene (E13)
+  Studio.THING_COLOURS = {Comfort: "#8a6d4a", Surfaces: "#b98a4e", Appliances: "#6f7f8c", Electronics: "#46566e", Plumbing: "#4f97a3", Lighting: "#c9a227",
+                          Decorative: "#9a5f7a", Garden: "#3f6b3a", Hobbies: "#7a5aa0", Miscellaneous: "#77706a", "Made by you": "#b0553a",
+                          Windows: "#7ba7c9", "Doors and arches": "#a0643c", Columns: "#a59c88", Curtains: "#b56576", Other: "#8c8c8c"};
   // ---- Undo: every Studio tool that keeps a list of steps keeps this many (audit of 8.47, item 52)
   Studio.UNDO = 200;
   // A painting kept for Undo, as 64 x 64 squares: a square nothing changed in is the one the last copy kept, so a
@@ -605,7 +609,7 @@
       await loading;
     } catch (e) { loading = null; return toast(couldnt("open Scene", e.message), true); }
     await window.StudioScene.open(opts);
-    if (opts.maker) window.StudioScene.forMaker(opts.maker);   // (from Make for the game: Sims from photos, songs)
+    if (opts.maker) window.StudioScene.forMaker(opts.maker);   // (from Photo Sims and Make for the game)
   }
   if (IN_WINDOW) {
     // (Studio's own window: its name in the title bar, Scene opened once the neighbourhood is read, what the tracker's

@@ -402,8 +402,9 @@
         if (lm) { r.model = model; r.dress = it.rec.dress; }
         keepObj(ck, r);
       }
-      Object.assign(it, {stage: r, use: r.use, slots: r.slots || [], label: r.label});
-      it.rec.label = r.label;
+      const label = r.guess && it.rec.label || r.label;   // (E13: a kept scene's piece, before the game's names are read)
+      Object.assign(it, {stage: r, use: r.use, slots: r.slots || [], label});
+      it.rec.label = label;
     } catch (e) { it.err = couldnt(`add the ${(it.label || "piece").toLowerCase()}`, e.message || ""); }
   }
   // (13e) a thing from the scene's lot: lot_<lot>_<record>_<p or m><its height above the floor, mm>

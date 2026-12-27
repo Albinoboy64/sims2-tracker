@@ -28,8 +28,7 @@
     if (L.open && L.start) draw();
   }
   // (plan 267: a colour for each of Buy mode's groups, so a kitchen and a bedroom don't look alike on the plan; the picker shows them too)
-  const THING_COLOURS = {Comfort: "#8a6d4a", Surfaces: "#b98a4e", Appliances: "#6f7f8c", Electronics: "#46566e", Plumbing: "#4f97a3", Lighting: "#c9a227",
-                         Decorative: "#9a5f7a", Garden: "#3f6b3a", Hobbies: "#7a5aa0", Miscellaneous: "#77706a", "Made by you": "#b0553a"};
+  const THING_COLOURS = Studio.THING_COLOURS;   // (shell.js: the same in every list)
   const thingColour = t => THING_COLOURS[(L.offer || []).find(r => r.key === t.key)?.group] || "#8a6d4a";
   // What a picked-up thing, door or window is called, or "" (its name isn't known until the game's lots are read)
   const thingName = s => s?.kind === "thing" || s?.kind === "opening" ? (L.offer || []).find(r => r.key === L.things[s.i]?.key)?.name || "" : "";

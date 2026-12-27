@@ -603,6 +603,9 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
         class Made:
             downloads, saved_sims, home = "DL", "SS", os.path.join("nowhere", "made")
 
+            def manifest(self):   # (1275: nothing of theirs in the game yet)
+                return {"made": []}
+
             def save(self, stem, raw, world, what, **kw):
                 seen["saved"] = (what, kw.get("uses"))
                 if crash:

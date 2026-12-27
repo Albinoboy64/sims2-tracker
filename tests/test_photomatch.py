@@ -561,8 +561,7 @@ class EyesFromPhoto(unittest.TestCase):
     def setUpClass(cls):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         cls.js = pagefiles.page_text(os.path.join(root, "studio", "web"), "scene.js")   # (8.33: with its parts)
-        with open(os.path.join(root, "studio", "web", "maker.js"), encoding="utf-8") as f:
-            cls.maker = f.read()
+        cls.maker = pagefiles.page_text(os.path.join(root, "studio", "web"), "maker.js")
 
     def test_made_names_read_from_the_file(self):
         f = studio.made_item_name
@@ -598,8 +597,7 @@ class BrowsFromPhoto(unittest.TestCase):
     def setUpClass(cls):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         cls.js = pagefiles.page_text(os.path.join(root, "studio", "web"), "scene.js")   # (8.33: with its parts)
-        with open(os.path.join(root, "studio", "web", "maker.js"), encoding="utf-8") as f:
-            cls.maker = f.read()
+        cls.maker = pagefiles.page_text(os.path.join(root, "studio", "web"), "maker.js")
 
     def test_combed_unless_asked(self):
         """(Round 7, 27 Dec 2026) Combed every time; the photo's brow colour is still read, or Brows in the photo's

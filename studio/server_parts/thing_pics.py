@@ -2,7 +2,7 @@
 # studio_server's namespace (SERVER_PARTS), after lot_maker.py. Only reads the game's own meshes and textures; nothing is written.
 
 THING_PIC = 72           # pixels across
-THING_PICS_KEPT = 600    # kept in memory a planner (the game's own lots offer about 470)
+THING_PICS_KEPT = 1400   # kept in memory a planner (the game has about 1,030 pieces with colours: E13)
 THING_PIC_TRIS = 12000   # a mesh with more is made simpler first (_simpler): the picture is only THING_PIC across
 
 
@@ -20,19 +20,25 @@ def lot_thing_pic(h, sc, qs):
     if not offer or offer.get("made"):   # (the ones made here: their mesh is in Downloads, not in the game's index)
         return {"png": ""}
     model, turn = offer["model"], offer["kind"] in ("door", "window")
+    return {"png": model_picture(planner, model, turn)}
+
+
+def model_picture(planner, model, front=False):
+    """A data URL of the game's piece `model` in 3D, from in front and above (front: straight on, as a door or a painting shows best),
+    or "" when there's nothing to draw it from. Kept while the game's index is."""
     with _lock:
         kept = getattr(planner, "_s2t_thing_pics", None)
         if kept is None or kept[0] is not planner.install.idx:
             kept = planner._s2t_thing_pics = (planner.install.idx, {})
         if model in kept[1]:
-            return {"png": kept[1][model]}
-    pic = thing_picture(_thing_pieces(planner, model), THING_PIC, 0.0 if turn else 0.6)
+            return kept[1][model]
+    pic = thing_picture(_thing_pieces(planner, model), THING_PIC, 0.0 if front else 0.6)
     png = "data:image/png;base64," + base64.b64encode(face3d_png(THING_PIC, THING_PIC, pic)).decode() if pic else ""
     with _lock:
         while len(kept[1]) >= THING_PICS_KEPT:
             kept[1].pop(next(iter(kept[1])))
         kept[1][model] = png
-    return {"png": png}
+    return png
 
 
 def cover_pic(planner, name):
@@ -135,3 +141,30 @@ def _simpler(pts, tris, cell):
 
 def _cross3(a, b):
     return a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]
+
+
+def scene_furniture(h, sc, qs):
+    """(E13) {"pieces": [[model, name, kind of piece (its seats and uses: OBJ_FAMILY's, or "plant", which has none), Buy mode group, price]]}
+    for Scene's Add box: the same list Make for the game starts from, by the game's own names."""
+    got = make_items(h, sc, {**qs, "kind": ["furniture"]}, every=True)
+    if got.get("error"):
+        return {"pieces": [], "error": got["error"]}
+    planner, out = h._get_planner(), []
+    for x in got["items"]:
+        model = x["key"][:-len("_cres")]
+        out.append([model, x["label"], lot_thing_key(model) if model in {b for b, _ in object_models(planner, lot_thing_key(model) or "")} else "plant",
+                    x["what"] if "cost" in x else "Other", x.get("cost")])
+    _cache(planner)["scene_names"] = {p[0]: p[1] for p in out if p[2] == "plant"}
+    return {"pieces": out}
+
+
+def scene_piece(planner, key, model):
+    """One piece of Scene's furniture as the page draws it, or None when the game hasn't got it: of `key`'s own styles, or (E13) any other
+    of the game's as a piece Sims don't use, under the game's name for it ("guess": in plain words, its name not read yet)."""
+    if model in {b for b, _ in object_models(planner, key)}:
+        return planner.object_stage(key, model)
+    if key != "plant" or planner.status() != "ready" or not any(n.startswith(model + "_") for n in planner._objects()["shpe"]):
+        return None
+    got = planner.object_stage("plant", model)
+    name = _cache(planner).get("scene_names", {}).get(model)
+    return got and {**got, "label": name or _words(model), **({} if name else {"guess": True})}

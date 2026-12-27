@@ -200,6 +200,12 @@ def handle_get(h, path, qs):
             if data is None:
                 return h._send(404, {"error": "The matching model isn't here yet."})
             return h._send(200, data, "application/octet-stream", {"Cache-Control": "private, max-age=604800"})
+        if path == "/api/studio/made/again.json":   # (E14: Change it again)
+            return h._send(200, made_again(h, _scenes(h), qs))
+        if path == "/api/studio/made/pic.json":
+            return h._send(200, made_pic(h, _scenes(h), qs))
+        if path == "/api/studio/made/ready.json":   # (E15)
+            return h._send(200, made_ready(h, _scenes(h), qs))
         if path == "/api/studio/recolours":   # (0.77: the recolours put into this neighbourhood's game)
             return h._send(200, recolours_in_game(h, _scenes(h), qs.get("hood", [""])[0]))
         if path == "/api/studio/make/drafts.json":   # (8.37, item 26: Carry on)
@@ -436,6 +442,8 @@ def handle_get(h, path, qs):
             return h._send(200, _scenes(h).kept(qs.get("hood", [""])[0], qs.get("guid", [""])[0]))
         if path == "/api/studio/extras":
             return h._send(200, {"extras": extras(h._get_planner())})
+        if path == "/api/studio/furniture.json":   # (E13: every piece of the game's, for Scene's Add box)
+            return h._send(200, scene_furniture(h, _scenes(h), qs))
         if path == "/api/studio/models":
             return h._send(200, {"models": object_models(h._get_planner(), qs.get("kind", [""])[0])})
         if path == "/api/studio/rooms":
@@ -568,10 +576,10 @@ def handle_get(h, path, qs):
         m = re.fullmatch(r"/api/studio/object/([a-z]{1,30})[.]json", path)
         if m:
             planner, key, model = h._get_planner(), m.group(1), qs.get("model", [""])[0]
-            if model not in {b for b, _ in object_models(planner, key)}:
+            if not re.fullmatch(r"[a-z0-9_]{1,60}", model) or key not in OBJ_FAMILY:
                 return h._send(404, {"error": "not found"})
             try:
-                got = planner.object_stage(key, model)
+                got = scene_piece(planner, key, model)
             except Exception:  # noqa: BLE001 - one odd game file shouldn't break the Studio
                 got = None
             return h._send(200, got or {"error": "The tracker couldn't read that piece from the game."})
@@ -637,6 +645,10 @@ def handle_post(h, path, body):
             return h._send(200, recolour_out_of_game(h, sc, body))
         if path == "/api/studio/made/putback":   # (8.37, item 27: Put it back, after Undo)
             return h._send(200, made_put_back(h, sc, body))
+        if path == "/api/studio/made/again":   # (E14: what a thing just put in the game was made with, and a picture of it)
+            return h._send(200, made_again_keep(h, sc, body))
+        if path == "/api/studio/made/downloads":   # (E15)
+            return h._send(200, make_downloads(h, sc, body))
         if path == "/api/studio/make/draft/keep":   # (8.37, item 26: Make for the game's drafts)
             return h._send(200, _maker_drafts(h).keep(body.get("draft"), body.get("id") or None))
         if path == "/api/studio/make/draft":
@@ -922,8 +934,8 @@ GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/a
               "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/roompic.json", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/petfaces.json", "/api/studio/photo/hairs.json", "/api/studio/photo/custom.json", "/api/studio/sim/wear.json", "/api/studio/photo/haircolours.json", "/api/studio/photo/outfits.json",
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file",
               "/api/studio/edit/list", "/api/studio/edit/project", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/pictures", "/api/studio/edit/file", "/api/studio/edit/sim",
-              "/api/studio/lots/thingpic.json", "/api/studio/wardrobe/pic.json", "/api/studio/share/file", "/api/studio/share/made", "/api/studio/make/worn.json", "/api/studio/convert", "/api/studio/convert/file"]
-POST_ROUTES = ["/api/studio/pieces", "/api/studio/photosims/wearing", "/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/unsaved", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/drop", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/online/model/get", "/api/studio/decor/model/get", "/api/studio/online/try", "/api/studio/online/try/clear", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/undo", "/api/studio/made/putback", "/api/studio/make/draft/keep", "/api/studio/make/draft", "/api/studio/make/draft/forget", "/api/studio/make/draft/unforget", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/convert", "/api/studio/shapes/plan", "/api/studio/shapes/move", "/api/studio/shapes/obj", "/api/studio/shapes/check", "/api/studio/shapes/put", "/api/studio/tables/shape", "/api/studio/tables/check", "/api/studio/tables/put", "/api/studio/decor/shape", "/api/studio/decor/check", "/api/studio/decor/put", "/api/studio/lots/preview", "/api/studio/lots/view", "/api/studio/lots/check", "/api/studio/lots/keep", "/api/studio/lots/sims2pack", "/api/studio/lots/area", "/api/studio/lots/building", "/api/studio/lots/colours", "/api/studio/lots/scan", "/api/studio/lots/planread", "/api/studio/made/sims2pack", "/api/studio/lots/plan", "/api/studio/lots/forget", "/api/studio/lots/unforget", "/api/studio/lots/put", "/api/studio/lots/undo", "/api/studio/lots/family", "/api/studio/lots/family/undo", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
+              "/api/studio/lots/thingpic.json", "/api/studio/furniture.json", "/api/studio/made/again.json", "/api/studio/made/pic.json", "/api/studio/made/ready.json", "/api/studio/wardrobe/pic.json", "/api/studio/share/file", "/api/studio/share/made", "/api/studio/make/worn.json", "/api/studio/convert", "/api/studio/convert/file"]
+POST_ROUTES = ["/api/studio/pieces", "/api/studio/photosims/wearing", "/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/unsaved", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/drop", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/online/model/get", "/api/studio/decor/model/get", "/api/studio/online/try", "/api/studio/online/try/clear", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/undo", "/api/studio/made/putback", "/api/studio/made/again", "/api/studio/made/downloads", "/api/studio/make/draft/keep", "/api/studio/make/draft", "/api/studio/make/draft/forget", "/api/studio/make/draft/unforget", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/convert", "/api/studio/shapes/plan", "/api/studio/shapes/move", "/api/studio/shapes/obj", "/api/studio/shapes/check", "/api/studio/shapes/put", "/api/studio/tables/shape", "/api/studio/tables/check", "/api/studio/tables/put", "/api/studio/decor/shape", "/api/studio/decor/check", "/api/studio/decor/put", "/api/studio/lots/preview", "/api/studio/lots/view", "/api/studio/lots/check", "/api/studio/lots/keep", "/api/studio/lots/sims2pack", "/api/studio/lots/area", "/api/studio/lots/building", "/api/studio/lots/colours", "/api/studio/lots/scan", "/api/studio/lots/planread", "/api/studio/made/sims2pack", "/api/studio/lots/plan", "/api/studio/lots/forget", "/api/studio/lots/unforget", "/api/studio/lots/put", "/api/studio/lots/undo", "/api/studio/lots/family", "/api/studio/lots/family/undo", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
                "/api/studio/mv/save", "/api/studio/mv/part", "/api/studio/mv/out", "/api/studio/mv/drop", "/api/studio/mv/delete", "/api/studio/mv/restore",
                "/api/studio/edit/save", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/picture", "/api/studio/edit/mv", "/api/studio/edit/out", "/api/studio/edit/delete", "/api/studio/edit/restore", "/api/studio/edit/offpage", "/api/studio/edit/onpage",
                "/api/studio/share/plan", "/api/studio/share/make", "/api/studio/share/upload", "/api/studio/share/read", "/api/studio/share/add",

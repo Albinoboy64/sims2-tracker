@@ -814,12 +814,13 @@ def part_made_for(planner, key, part, age, sex):
     return bool(v and v[5] == part and (v[2] or 0) & (8 if age == 3 else face3d.AGE_BITS.get(age, 8)) and (not v[3] or v[3] & face3d.GENDER_BITS[sex]))
 
 
-def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=None, skin_guid="", hshape=None, shape=None, bottom=None):
+def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=None, skin_guid="", hshape=None, shape=None, bottom=None, making=False):
     """The Sim in out (sim_face's or photo_face's) wearing this outfit or hairstyle instead (keys from wardrobe).
     tone, skin_guid: their skin, as sim_face had it (a custom skin's body under the clothes). hshape (0.67, D3): the
     hairstyle made to a photo (hair_reshape's shape). shape (0.72): face3d.body_shape's, for a fat or fit Sim.
     bottom: the bottom worn with a top outfit (chosen in Try on, or one being recoloured in Make for the game);
-    without one, the tracker picks it (bottom_for)."""
+    without one, the tracker picks it (bottom_for). making: shown in Make for the game, whoever it's for (1282: a
+    young adult's own clothes are on no grown-up's list, so they were never drawn)."""
     import face3d
     face = out.get("face") or {}
     if tone is None:
@@ -829,10 +830,10 @@ def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=N
     with planner.__dict__.setdefault("_work", threading.Lock()):
         def made_for(key, part):
             return part_made_for(planner, key, part, age, sex)
-        if outfit and not any(outfit in studio_outfits(planner, age, sex, c) for c in face3d.OUTFIT_CATS) and outfit not in other_everyday(planner, age, sex) \
+        if outfit and not making and not any(outfit in studio_outfits(planner, age, sex, c) for c in face3d.OUTFIT_CATS) and outfit not in other_everyday(planner, age, sex) \
                 and not (bottom and made_for(outfit, 4)):   # (O1: the top they came in, which Create-a-Sim may not list, as Bella Goth's)
             raise Bad("it isn't made for their age and sex")
-        if bottom and not (outfit and made_for(bottom, 16)):
+        if bottom and not making and not (outfit and made_for(bottom, 16)):
             raise Bad("it isn't made for their age and sex")
         if hair:
             p = photo_hair_db(planner)["by_key"].get(hair) or planner._hair_db()["by_key"].get(hair) or hat_hair(planner, hair)   # (Phase 2: either list's)

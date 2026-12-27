@@ -30,6 +30,16 @@
     if (!got.length) return "";
     return `<span class="cp-swatches" role="group" aria-label="Colours you used last">${got.map(c => `<button type="button" class="cp-swatch" data-colour-swatch="${c}" data-colour-for="${esc(forId)}" style="background:${c}" title="${c}" aria-label="Use ${c}"></button>`).join("")}</span>`;
   }
+  // A colour in a word ("dark blue"), for a part that has no name of its own (Make for the game: E16)
+  function word(c) {
+    const [r, g, b] = [1, 3, 5].map(k => parseInt(c.slice(k, k + 2), 16) / 255), hi = Math.max(r, g, b), lo = Math.min(r, g, b), d = hi - lo, l = (hi + lo) / 2;
+    if (d < 0.07 || d / (1 - Math.abs(2 * l - 1) + 1e-6) < 0.1) return hi < 0.18 ? "black" : l < 0.35 ? "dark grey" : l < 0.62 ? "grey" : l < 0.85 ? "light grey" : "white";
+    const h = 60 * (hi === r ? ((g - b) / d + 6) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4);
+    if (h >= 12 && h < 48 && l < 0.42) return l < 0.16 ? "dark brown" : "brown";
+    if (h >= 12 && h < 55 && l >= 0.6 && d < 0.4) return "beige";
+    const n = [[12, "red"], [42, "orange"], [68, "yellow"], [165, "green"], [198, "turquoise"], [255, "blue"], [292, "purple"], [345, "pink"], [361, "red"]].find(x => h < x[0])[1];
+    return hi < 0.18 ? "black" : (l < 0.25 ? "dark " : l > 0.72 ? "light " : "") + n;
+  }
   // onMove(id, colour): while the colour box is moved; onSet(id, colour): once it's chosen (a code typed, a swatch,
   // or the colour box closed). Both get the colour box's id. Returns a function that takes the listeners off.
   function wire(root, onMove, onSet) {
@@ -60,5 +70,5 @@
     root.addEventListener("input", input); root.addEventListener("change", change); root.addEventListener("click", click);
     return () => { root.removeEventListener("input", input); root.removeEventListener("change", change); root.removeEventListener("click", click); };
   }
-  window.StudioColour = {field, swatches, wire, recent, keep, tidy};
+  window.StudioColour = {field, swatches, wire, recent, keep, tidy, word};
 })();

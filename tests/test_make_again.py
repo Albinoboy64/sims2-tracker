@@ -1,0 +1,128 @@
+"""Make for the game (E13 to E16, 1281): furniture by the game's own names, an outfit's garments each in their own colour, a made
+item's recipe kept for all kinds, and the game's Downloads folder made on the player's yes."""
+import os
+import struct
+import unittest
+from unittest import mock
+
+import helpers
+from test_lottotals import objd
+
+from studio import dbpf_write, garments, paint, recolour, share, sharing
+from studio import studio_server as studio
+
+RED, BLUE, WHITE = (170, 40, 40), (40, 60, 170), (235, 235, 235)
+
+
+def outfit(n=64):
+    """A picture with a white top, blue shorts and white shoes, down its height, and what's see-through between; and its height map."""
+    px = bytearray()
+    for y in range(n):
+        c = WHITE if y < 24 else BLUE if y < 40 else None if y < 54 else WHITE
+        px += (bytes(c) + b"\xff" if c else bytes(4)) * n
+    side = paint.MAP
+    return n, n, bytes(px), [(y + 0.5) / side for y in range(side) for _ in range(side)]
+
+
+class Garments(unittest.TestCase):
+    def test_a_top_its_shorts_and_its_shoes(self):
+        w, h, px, hs = outfit()
+        areas = garments.areas_of(w, h, px, hs, recolour.lab)
+        self.assertEqual([garments.where(a) for a in areas], ["Top half", "Bottom half", "Feet"])   # (the shoes are as white as the top, but apart)
+        self.assertEqual(garments.areas_of(w, h, (bytes(RED) + b"\xff") * (w * h), hs, recolour.lab), [])   # (all one)
+
+    def test_each_its_own_colour(self):
+        w, h, px, hs = outfit()
+        areas = [{**{k: a[k] for k in ("lab", "from", "to")}, "colour": c} for a, c in zip(garments.areas_of(w, h, px, hs, recolour.lab), [RED, None, (20, 120, 60)])]
+        recipe = paint.recipe_from({"textures": [{"colour": RED, "areas": areas}]}, 1)
+        out = recolour.painted(w, h, px, recipe[0], (hs, hs, hs))
+        at = lambda y: tuple(out[4 * (y * w + 5):4 * (y * w + 5) + 4])   # noqa: E731
+        self.assertEqual(at(30), BLUE + (255,))   # (left as the game has it)
+        self.assertEqual(at(47), (0, 0, 0, 0))
+        for y, want in ((10, RED), (60, (20, 120, 60))):
+            self.assertLess(max(abs(a - b) for a, b in zip(at(y), want)), 4, at(y))
+        half = b"".join(px[4 * (y * w + x):4 * (y * w + x) + 4] for y in range(0, h, 2) for x in range(0, w, 2))
+        small = recolour.painted(w // 2, h // 2, half, recipe[0], (hs, hs, hs))   # (the preview's small one, divided the same)
+        self.assertEqual(small, b"".join(out[4 * (y * w + x):4 * (y * w + x) + 4] for y in range(0, h, 2) for x in range(0, w, 2)))
+
+    def test_the_recipe(self):
+        a = {"lab": [50, 0, 0], "from": 0.0, "to": 0.4, "colour": None}
+        with self.assertRaises(paint.PaintError):   # (every part left as it is: nothing to make)
+            paint.recipe_from({"textures": [{"colour": RED, "areas": [a, a]}]}, 1)
+        for bad in ([a], "x", [a, {**a, "lab": [1, 2]}], [a, {**a, "colour": [1, 2, 300]}], [a, {**a, "more": 1}], [a] * 9):
+            self.assertIsNone(garments.checked(bad), bad)
+        plain = paint.recipe_from({"textures": [{"colour": RED}]}, 1)
+        parts = paint.recipe_from({"textures": [{"colour": RED, "areas": [a, {**a, "colour": BLUE}]}]}, 1)
+        other = paint.recipe_from({"textures": [{"colour": RED, "areas": [a, {**a, "colour": RED}]}]}, 1)
+        self.assertEqual(len({paint.recipe_key(x) for x in (plain, parts, other)}), 3)
+
+
+class Recipes(unittest.TestCase):
+    MADE = {"kind": "furniture", "key": "sofatest_cres", "recipe": {"textures": [{"colour": "#208040"}, "keep"]}, "name": "Green"}
+
+    def test_furniture_keeps_what_it_started_from(self):   # (1281)
+        starts = {"fabric": "sofatest_fabric_blue", "frame": "sofa-test~1_frame"}
+        self.assertEqual(sharing.check_recipe({**self.MADE, "starts": starts})["starts"], starts)
+        self.assertEqual(sharing.check_recipe({**self.MADE, "starts": [1, 2]})["starts"], [1, 2])   # (as older ones have them)
+        for bad in ({"fabric": 3}, {"fabric": "../x"}, {str(i): "a" for i in range(65)}, "x", [-1]):
+            with self.assertRaises(share.ShareError):
+                sharing.check_recipe({**self.MADE, "starts": bad})
+
+    def test_garments_are_kept(self):
+        a = {"lab": [50, 0, 0], "from": 0.0, "to": 0.4, "colour": "#112233"}
+        r = {"kind": "clothes", "key": "2c17b74a:00000001", "recipe": {"textures": [{"colour": "#208040", "areas": [a, {**a, "colour": None}]}]}, "name": "Two"}
+        got = studio.again_from(sharing.check_recipe(r), "Clothes")
+        self.assertEqual(got["state"]["recipes"][0]["areas"][0]["colour"], "#112233")
+        r["recipe"]["textures"][0]["areas"][0]["colour"] = "red"
+        with self.assertRaises(share.ShareError):
+            sharing.check_recipe(r)
+
+    def test_opened_again_from_its_recipe(self):
+        got = studio.again_from(sharing.check_recipe({"kind": "makeup", "key": "2c17b74a:00000001", "recipe": "#8030c0", "name": "Violet"}), "Make-up")
+        self.assertEqual((got["state"]["even"], got["state"]["recipes"][0]["colour"], got["name"]), (True, "#8030c0", "Violet"))
+        steps = {"kind": "hairstyles", "key": "2c17b74a:00000001", "recipe": {"steps": []}}
+        self.assertIsNone(studio.again_from(steps, ""))   # (needs its photo Sim)
+
+
+class FurnitureNames(helpers.TempCase):
+    def test_names_from_the_catalogue(self):
+        folder = os.path.join(self.tmp, "Base", "TSData", "Res", "Objects")
+        os.makedirs(folder)
+        words = lambda *t: bytes(64) + struct.pack("<HH", 0xFFFD, len(t)) + b"".join(b"\1" + s.encode() + b"\0\0" for s in t)   # noqa: E731
+        O, C = 0x4F424A44, 0x43545353
+        parts = [(O, 0x7F000001, 1, 0, objd(0x111, 1450, 0, 1)), (C, 0x7F000001, 1, 0, words("Club Sofa")),
+                 (O, 0x7F000002, 1, 0, objd(0x222, 95, 8)), (C, 0x7F000002, 1, 0, words("Gone Legit")),
+                 (O, 0x7F000003, 1, 0, objd(0x333, 95, 8)), (C, 0x7F000003, 1, 0, words("Gone Legit")),
+                 (O, 0x7F000004, 1, 0, objd(0x444, 0, 0)), (C, 0x7F000004, 1, 0, words("Test Object")),
+                 (O, 0x7F000005, 1, 0, objd(0x555, 300, 0, 1))]
+        with open(os.path.join(folder, "objects.package"), "wb") as f:
+            f.write(dbpf_write.package_bytes(parts))
+        studio._OBJD_TILES.clear()
+        self.addCleanup(studio._OBJD_TILES.clear)
+        got = studio.furniture_words(self.tmp, {"sofaclub_cres": [0x111, 0x444], "windowlegit_cres": [0x222], "windowlegitdiagonal_cres": [0x333], "yacasmat_cres": [0x444],
+                                                "sleighholiday_cres": [0x999], "bedodd_cres": [0x555]})
+        self.assertEqual(got["sofaclub_cres"], {"name": "Club Sofa", "cost": 1450, "group": "Comfort"})
+        self.assertEqual((got["windowlegit_cres"]["name"], got["windowlegitdiagonal_cres"]["name"], got["windowlegit_cres"]["group"]), ("Gone Legit", "Gone Legit, diagonal", "Windows"))
+        self.assertEqual((got["yacasmat_cres"], got["sleighholiday_cres"]), (None, None))   # (a test piece, and one whose pack isn't installed)
+        self.assertEqual((got["bedodd_cres"]["name"], got["bedodd_cres"]["cost"]), (None, 300))   # (listed by its own words)
+        self.assertEqual(studio.furniture_words(os.path.join(self.tmp, "nowhere"), {"a": [1]}), {})
+
+
+class DownloadsFolder(helpers.TempCase):
+    def test_made_on_a_yes(self):   # (E15)
+        game = os.path.join(self.tmp, "The Sims 2")
+        os.makedirs(os.path.join(game, "Neighborhoods"))
+        place = os.path.join(game, "Downloads")
+        with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, self.tmp, mock.Mock(downloads=place))):
+            self.assertEqual(studio.made_ready(None, None, {"hood": ["x"]}), {"downloads": False})
+            self.assertEqual(studio.make_downloads(None, None, {"hood": "x"}), {"ok": True})
+            self.assertTrue(os.path.isdir(place))
+            self.assertEqual(studio.make_downloads(None, None, {"hood": "x"}), {"ok": True})
+            self.assertEqual(studio.made_ready(None, None, {"hood": ["x"]}), {"downloads": True})
+        with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, self.tmp, mock.Mock(downloads=os.path.join(self.tmp, "Other", "Downloads")))):
+            self.assertIn("wasn't found", studio.make_downloads(None, None, {"hood": "x"})["error"])
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "Other")))
+
+
+if __name__ == "__main__":
+    unittest.main()

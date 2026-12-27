@@ -137,7 +137,6 @@
   function forMaker(what) {
     if (!S.open) return;
     if (what === "photo") photoDialog();
-    else if (what === "song") songDialog();
     else if (what?.photo) {   // (Phase 5, P20) a photo Sim from the Photo Sims page: its window, at Put in the game if asked
       photoSims(true).then(l => {
         const ps = l.find(x => x.id === what.photo);
@@ -191,7 +190,7 @@
     set photoHairRange(v) { PH.hairRange = v; },
     set photoHairK(v) { PH.hairK = v; },
     poseFrom, picGrid, dropSit, seatUnder, holdArms, waysOf, lookPoint,   // (E1 to E11: their checks)
-    forMaker,   // (Make for the game: Sims from photos and songs open their Scene dialogs)
+    forMaker,   // (Photo Sims and Make for the game: a photo Sim's window)
     // (0.75) what the music video maker (musicvideo.js) works with
     kit: {S, M, deg, blinkSeed, lipTrack, mouthTo, compose, fxOn, MOTION_FPS, MOTION_MAX, CAPTURE, act, simRec, isPet, shown, drawnItems, lights, lightUp, backdropOf, heldFollow, ghostOfActor, cam, tl, showAt, posed, express, draw, stopPlay,
           camUsual, seekTo, boxOf, hipOf, colourOf, photoPoseOnce, faceModelOnce, faceModelClose, faceFeatures, ortModel, secondLook, facingCheck, detailPass, stillCamera, clearOnes, clearly, asNumbered, whereabouts, MV, whileDown, nameAfter, segModel, hardToSee, easePins, onFloor, legsSeen, reportLine, wardWait, accTable, accGameSay, wornForSay, keptOffSay, accOffSay, palmFromHand, headFromFace, helperTrack, sureOf, mp4box, sendVideo,

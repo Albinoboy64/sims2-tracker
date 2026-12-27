@@ -10,7 +10,7 @@ def _big_limits():
     return {"/api/studio/lots/planread": b64(planread.MAX_BYTES), "/api/studio/lots/scan": b64(roomscan.MAX_BYTES),
             "/api/studio/lots/area": b64(osm_outline.MAX_BYTES),
             "/api/studio/make/preview": made, "/api/studio/make/check": made, "/api/studio/make": made,
-            "/api/studio/make/draft/keep": MAX_DRAFT,
+            "/api/studio/make/draft/keep": MAX_DRAFT, "/api/studio/made/again": MAX_DRAFT,
             "/api/studio/tables/shape": made, "/api/studio/tables/check": made, "/api/studio/tables/put": made,
             "/api/studio/decor/shape": made, "/api/studio/decor/check": made, "/api/studio/decor/put": made}
 

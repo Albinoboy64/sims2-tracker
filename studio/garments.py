@@ -1,0 +1,163 @@
+"""Make for the game (E16): the garments in one picture. The game draws a full outfit, its top, its shorts and its shoes, as one
+picture, so one colour used to tint them all. areas_of finds the pieces by their colour in the picture and how high up the Sim each part of it is worn
+(a white shirt and white shoes are the same colour, but nothing between them is white), and paint_areas gives each its own colour
+or leaves it as the game has it.
+
+An area is {"lab": its colour (L*, a*, b*), "from", "to": how far down the outfit it reaches (0 its top, 1 its lowest point)}; the ones a
+recipe carries have "colour" too, (r, g, b) or None for the game's own. Every pixel goes to the area nearest it, so the small picture
+on the page and the full one in the game are divided the same way."""
+import math
+
+MOST = 6            # areas a picture is divided into
+SEEDS = 7           # colours looked for before the like ones are put together
+ALIKE = 18.0        # colours nearer than this are one (L* counts half: a fold is darker, not another garment)
+GAP = 0.11          # a colour not worn anywhere in this much of the outfit's height is two garments
+LEAST = 0.035       # an area smaller than this share of what shows joins the nearest other
+AWAY = 90.0         # what being outside an area's heights costs, in colour distance for the outfit's whole height
+SAMPLE = 6000
+
+
+def _far(p, q):
+    return math.sqrt((0.5 * (p[0] - q[0])) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2)
+
+
+def _height(hs, side, x, y, w, h):
+    return hs[min(side - 1, y * side // h) * side + min(side - 1, x * side // w)]
+
+
+def _points(width, height, rgba, hs, side, lab):
+    """[(L*a*b*, height)] of a steady sample of the pixels that show."""
+    step = max(1, int(math.sqrt(width * height / SAMPLE)))
+    out, memo = [], {}
+    for y in range(step // 2, height, step):
+        for x in range(step // 2, width, step):
+            k = 4 * (y * width + x)
+            if rgba[k + 3] >= 128:
+                c = rgba[k:k + 3]
+                if c not in memo:
+                    memo[c] = lab(c)
+                out.append((memo[c], _height(hs, side, x, y, width, height)))
+    return out
+
+
+def _mean(ps):
+    return tuple(sum(p[0][j] for p in ps) / len(ps) for j in range(3))
+
+
+def areas_of(width, height, rgba, hs, lab):
+    """The areas of a garment's picture, most of it first: [{"lab", "from", "to", "share"}]; [] when it's all one."""
+    side = int(math.sqrt(len(hs)))
+    ps = _points(width, height, rgba, hs, side, lab)
+    if len(ps) < 50:
+        return []
+    # the colours: seeds as far apart as they come, moved to the middle of their own pixels a few times
+    seeds = [_mean(ps)]
+    near = [_far(p[0], seeds[0]) for p in ps]
+    while len(seeds) < SEEDS:
+        # (the farthest twentieth's nearest: a handful of odd pixels isn't a colour)
+        order = sorted(range(len(ps)), key=lambda i: near[i])
+        i = order[int(len(order) * 0.97)]
+        if near[i] < ALIKE:
+            break
+        seeds.append(ps[i][0])
+        near = [min(n, _far(p[0], seeds[-1])) for n, p in zip(near, ps)]
+    groups = []
+    for _ in range(8):
+        groups = [[] for _ in seeds]
+        for p in ps:
+            groups[min(range(len(seeds)), key=lambda j: _far(p[0], seeds[j]))].append(p)
+        groups = [g for g in groups if g]
+        seeds = [_mean(g) for g in groups]
+    while len(groups) > 1:   # (like ones together, nearest first)
+        d, a, b = min((_far(seeds[a], seeds[b]), a, b) for a in range(len(groups)) for b in range(a))
+        if d >= ALIKE:
+            break
+        groups[b] += groups.pop(a)
+        seeds.pop(a)
+        seeds[b] = _mean(groups[b])
+    # each colour divided where none of it is worn for GAP of the height
+    parts = []
+    for g in groups:
+        g.sort(key=lambda p: p[1])
+        cut = [0] + [i for i in range(1, len(g)) if g[i][1] - g[i - 1][1] > GAP] + [len(g)]
+        parts += [g[a:b] for a, b in zip(cut, cut[1:])]
+    def far(g, o):
+        a, b = _span(g), _span(o)
+        return _far(_mean(g), _mean(o)) + AWAY * max(0.0, a[0] - b[1], b[0] - a[1])
+    while len(parts) > 1:
+        small = min(parts, key=len)
+        if len(small) >= LEAST * len(ps) and len(parts) <= MOST:
+            break
+        parts.remove(small)
+        min(parts, key=lambda o: far(small, o)).extend(small)
+    if len(parts) < 2:
+        return []
+    return [{"lab": [round(v, 1) for v in _mean(g)], "from": round(_span(g)[0], 3), "to": round(_span(g)[1], 3), "share": round(len(g) / len(ps), 3)}
+            for g in sorted(parts, key=len, reverse=True)]
+
+
+def _span(g):
+    """The heights nearly all of an area lies between."""
+    hs = sorted(p[1] for p in g)
+    return hs[int(0.02 * len(hs))], hs[min(len(hs) - 1, int(0.98 * len(hs)))]
+
+
+def where(area):
+    """Which part of the outfit an area is, in a word or two."""
+    mid = (area["from"] + area["to"]) / 2
+    if area["from"] < 0.25 and area["to"] > 0.8:
+        return "All over"
+    return "Top half" if mid < 0.42 else "Bottom half" if mid < 0.86 else "Feet"
+
+
+def checked(v):
+    """A recipe's areas as recipe_from takes them, or None when they aren't ones the tracker reads."""
+    if not isinstance(v, list) or not 2 <= len(v) <= MOST:
+        return None
+    out = []
+    for a in v:
+        if not isinstance(a, dict) or set(a) != {"lab", "from", "to", "colour"}:
+            return None
+        nums = a["lab"] if isinstance(a["lab"], list) else []
+        if len(nums) != 3 or any(type(x) not in (int, float) or not -200 <= x <= 200 for x in nums + [a["from"], a["to"]]):
+            return None
+        c = a["colour"]
+        if c is not None and not (isinstance(c, (list, tuple)) and len(c) == 3 and all(type(x) is int and 0 <= x <= 255 for x in c)):
+            return None
+        out.append({"lab": tuple(float(x) for x in nums), "from": float(a["from"]), "to": float(a["to"]), "colour": tuple(c) if c is not None else None})
+    return out
+
+
+def paint_areas(width, height, rgba, areas, hs, lab, recolour_pixels):
+    """The picture with each area in its own colour: the area's own light and dark kept (recolour.recolour_pixels, on its pixels alone),
+    and the ones without a colour as they are."""
+    side = int(math.sqrt(len(hs)))
+    memo, labs = {}, {}
+    mine = [bytearray() for _ in areas]
+    at = [[] for _ in areas]
+    # (a pixel's height in 64 steps: enough to tell a cuff from a shoe, and each colour is looked up once at each)
+    for y in range(height):
+        row = min(side - 1, y * side // height) * side
+        for x in range(width):
+            k = 4 * (y * width + x)
+            if not rgba[k + 3]:
+                continue
+            c = rgba[k:k + 3]
+            hb = int(hs[row + min(side - 1, x * side // width)] * 64)
+            n = memo.get((c, hb))
+            if n is None:
+                p = labs.get(c)
+                if p is None:
+                    p = labs[c] = lab(c)
+                f = hb / 64
+                n = memo[(c, hb)] = min(range(len(areas)), key=lambda j: _far(p, areas[j]["lab"]) + AWAY * max(0.0, areas[j]["from"] - f, f - areas[j]["to"]))
+            if areas[n]["colour"] is not None:
+                mine[n] += rgba[k:k + 4]
+                at[n].append(k)
+    out = bytearray(rgba)
+    for a, px, ks in zip(areas, mine, at):
+        if ks:
+            new, _ = recolour_pixels(len(ks), 1, bytes(px), a["colour"])
+            for i, k in enumerate(ks):
+                out[k:k + 3] = new[4 * i:4 * i + 3]
+    return bytes(out)

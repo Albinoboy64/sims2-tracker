@@ -29,6 +29,8 @@ def make_card(h, sc, qs):
             pic = src.texture(coverings.plan(src, key)["texture"], CARD_SIZE)
         except coverings.CoveringError:
             pic = None
+    elif kind == "furniture" and (png := model_picture(planner, key[:-len("_cres")], bool(re.match("door|window|curtain|painting|mirror", key)))):
+        pic = None   # (E13: the piece itself, as the Lot maker shows it, not a patch of its cloth)
     elif kind not in ("hair", "clothes"):   # (8.45: every other kind too)
         pic = _card_texture(planner, install, kind, key)
     else:

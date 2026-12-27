@@ -79,3 +79,71 @@ def _object_catalogue(install, guids):
         except (OSError, ValueError, IndexError, struct.error, dbpf.Damaged) as e:
             log.info("Studio: the names in %s couldn't be read: %s", os.path.basename(f), e)
     return out
+
+
+# ---------------------------------------------------------------- the pieces that can be chosen (E13)
+# Make for the game and Scene list the game's furniture as the Lot maker does: by the name, price and group Buy mode gives it, not
+# by its file's name. A piece's colours (furniture.GameSource) say which objects they're for, and those have a catalogue entry.
+BUILD_KINDS = ((8, "Windows", "window"), (8, "Doors and arches", ""), (1, "Columns", ""))
+NOT_FOR_SALE = re.compile(r"\btest object\b|\byacas\b|^template\b|\btutorial\b", re.I)   # (names of the makers' own objects, which no player sees)
+MODEL_LIST = 0x85
+
+
+def _first_models(install, guids):
+    """{GUID: the model its object shows first} of these objects, from each object's list of models."""
+    import dbpf
+    import sims2data
+    from studio import measured
+    rows, wanted, out = _objd_read(install)["rows"], {}, {}
+    for g in guids:
+        if g in rows:
+            f, group, _ = rows[g][3]
+            wanted.setdefault(f, {}).setdefault(group, []).append(g)
+    for f, groups in wanted.items():
+        try:
+            p = dbpf.Package(f)
+            for e in p.of_type(measured.T_STR):
+                if e[2] == MODEL_LIST and e[1] in groups:
+                    names = [n for n in sims2data.english(sims2data.read_strings(p.data(e))) if n]
+                    for g in groups[e[1]]:
+                        out[g] = names[0].lower() if names else ""
+        except (OSError, ValueError, IndexError, struct.error, dbpf.Damaged):
+            continue
+    return out
+
+
+def furniture_words(install, models):
+    """{model: {"name", "cost", "group"}} for `models`, {model name: [GUIDs its colours are for]}: as Buy and Build mode have them. A
+    model whose objects the game hasn't got, or that no player can buy or see named, is None. {} when no catalogue can be read."""
+    rows = _objd_read(install)["rows"] if install and os.path.isdir(install) else {}
+    if not rows:
+        return {}
+    known = _object_catalogue(install, {g for gs in models.values() for g in gs})
+    sold = lambda g: g in known and known[g]["name"] and not NOT_FOR_SALE.search(known[g]["name"])   # noqa: E731
+    many = {g for gs in models.values() if len({known[g]["name"] for g in gs if sold(g)}) > 1 for g in gs if sold(g)}
+    shows = _first_models(install, many) if many else {}
+    out = {}
+    for model, gs in models.items():
+        base = model[:-len("_cres")] if model.endswith("_cres") else model
+        best = sorted((g for g in gs if sold(g)), key=lambda g: (not shows.get(g, "").startswith(base), not known[g]["cost"], g))
+        if best:
+            k = known[best[0]]
+            build = rows[best[0]][1]
+            group = k["group"] or next((n for bit, n, start in BUILD_KINDS if build == bit and base.startswith(start)), "") \
+                or ("Windows" if base.startswith("window") else "Doors and arches" if base.startswith("door") else "Curtains" if base.startswith("curtain") else "Other")
+            out[model] = {"name": k["name"], "cost": k["cost"], "group": group}
+        else:   # (a bed the game names nowhere is still one to colour; a test piece, or one whose pack isn't installed, isn't)
+            priced = [g for g in gs if g in known and known[g]["cost"] and not known[g]["name"]]
+            out[model] = {"name": None, "cost": known[priced[0]]["cost"], "group": known[priced[0]]["group"] or "Other"} if priced else None
+    said = {}
+    for model, k in out.items():
+        if k and k["name"]:
+            said.setdefault(k["name"], []).append(model)
+    for same in said.values():   # (a window and its diagonal twin have one name; so do a wide and a narrow curtain)
+        plain = [m for m in same if "diagonal" not in m]
+        for m in same if len(same) > 1 else ():
+            if "diagonal" in m:
+                out[m]["name"] += ", diagonal"
+            if len(plain) > 1 and m in plain or len(same) - len(plain) > 1 and m not in plain:
+                out[m]["name"] += " (%s)" % _words(re.sub(r"diagonal|_cres$", "", m)).lower()
+    return out

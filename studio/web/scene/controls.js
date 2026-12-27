@@ -522,7 +522,7 @@
   const hoodPick = h => (typeof hoods !== "undefined" && hoods.length > 1)
     ? field("Neighbourhood", `<select id="scAddHood">${hoods.map(x => `<option value="${esc(x.id)}"${x.id === h ? " selected" : ""}>${esc(x.name)}${x.id === S.scene.hood ? " (this scene's)" : ""}</option>`).join("")}</select>`) : "";
   let addTok = 0;
-  let addBoxCC = null;   // (the open Add box's way to take the Downloads furniture once it's read: Find and the focus stay)
+  let addBoxCC = null;   // (the open Add box's way to take the Downloads furniture, and the game's, once they're read: Find and the focus stay)
   async function addDialog(kind, hood = store.get("scAddHood", "") || S.scene.hood, fromList = false) {
     if (typeof hoods === "undefined" || !hoods.some(x => x.id === hood)) hood = S.scene.hood;
     const tok = ++addTok;
@@ -591,7 +591,7 @@
     // (plan 257) the furniture was below every Sim there is: what to list is chosen at the top, and stays so while Scene is open
     const KINDS = [["", "Everything"], ["sim", "Sims"], ["pet", "Pets"], ["thing", "Furniture"]];
     const kindOf = title => /^Furniture/.test(title) ? "thing" : title === "Pets" ? "pet" : "sim";
-    const group = (title, rows) => rows ? `<div class="sc-addgrp" data-kind="${kindOf(title)}"><h4>${title}</h4><ul class="sc-addlist">${rows}</ul></div>` : "";
+    const group = (title, rows, dot = "") => rows ? `<div class="sc-addgrp" data-kind="${kindOf(title)}"><h4>${dot ? `<span class="mk-dot" style="background:${dot}" aria-hidden="true"></span>` : ""}${title}</h4><ul class="sc-addlist">${rows}</ul></div>` : "";
     const sims = list => list.map(x => row(`data-sc-addsim="${x.guid}"`, fullName(x), x.age || "", inScene.has(x.guid), facePic(d, hood, x))).join("");
     const cc = ccPieces();
     const body = hoodPick(hood)
@@ -609,7 +609,7 @@
       + group("Furniture", furniture().map(([k, t]) => row(`data-sc-additem="${k}"`, t, "", false)).join("")
         + row(`data-sc-additem="+dining"`, "A dining set", "Table and four chairs", false)
         + SECTIONALS.map(([k, t]) => row(`data-sc-additem="+sectional-${k}"`, "A sectional sofa", t, false)).join(""))
-      + `<div id="scAddCC">${group("Furniture from your Downloads", cc.map(p => row(`data-sc-additem="+cc-${p.id}"`, p.label, "", false)).join(""))}</div>`
+      + `<div id="scAddCC">${group("Furniture from your Downloads", cc.map(p => row(`data-sc-additem="+cc-${p.id}"`, p.label, "", false)).join(""))}</div><div id="scAddPieces">${piecesHtml(group, row)}</div>`
       + `<p class="hint" id="scAddNone" hidden>Nothing here matches.</p></div>`;
     dialog("Add to the scene", body, box => {
       wireHood(box);
@@ -637,15 +637,18 @@
       box.querySelectorAll("[data-sc-sharephoto]").forEach(b => b.onclick = () => { closeDialog(); Studio.share("photo", [b.dataset.scSharephoto]); });
       const wireItems = el => el.querySelectorAll("[data-sc-additem]").forEach(b => b.onclick = () => {
         const k = b.dataset.scAdditem; closeDialog();
-        return k === "+dining" ? addDiningSet() : k.startsWith("+sectional-") ? addSectional(k.slice(11)) : k.startsWith("+cc-") ? addCC(k.slice(4)) : addItem(k);
+        return k === "+dining" ? addDiningSet() : k.startsWith("+sectional-") ? addSectional(k.slice(11)) : k.startsWith("+piece-") ? addPiece(k.slice(7)) : k.startsWith("+cc-") ? addCC(k.slice(4)) : addItem(k);
       });
       wireItems(box);
       addBoxCC = () => {   // (only its own group drawn again, filtered by what's typed)
         const at = box.querySelector("#scAddCC"); if (!at || !box.isConnected) return;
         at.innerHTML = group("Furniture from your Downloads", (S.ccPieces || []).map(p => row(`data-sc-additem="+cc-${p.id}"`, p.label, "", false)).join(""));
         wireItems(at);
+        const pieces = box.querySelector("#scAddPieces");
+        if (!pieces.firstChild) { pieces.innerHTML = piecesHtml(group, row); wireItems(pieces); piecePics(box); }
         find.oninput();
       };
+      if (S.pieces) piecePics(box); else loadPieces();
       requestAnimationFrame(() => find.isConnected && find.focus());
     });
   }

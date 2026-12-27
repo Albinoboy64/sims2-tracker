@@ -24,6 +24,12 @@
     const mark = () => ul.querySelectorAll("[data-sc-pic]").forEach(b => { const on = b.dataset.scPic === o.now(); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
     ul.addEventListener("click", async e => { const b = e.target.closest("[data-sc-pic]"); if (b) { await o.pick(b.dataset.scPic); mark(); } });
     mark();
+    lazyPics(ul.querySelectorAll("img"), ul, img => o.pic(img.parentElement.dataset.scPic));
+    const at = ul.querySelector(".on"); if (at) ul.scrollTop = Math.max(0, at.offsetTop - ul.offsetTop - 60);
+    return mark;
+  }
+  // each picture asked for as it comes into view in `root`, four at a time: get(img) gives its address, or a promise of it
+  function lazyPics(imgs, root, get) {
     const queue = [];
     let running = 0;
     const next = () => {
@@ -31,16 +37,39 @@
         const img = queue.shift();
         if (!img.isConnected) continue;
         running++;
-        Promise.resolve(o.pic(img.parentElement.dataset.scPic)).catch(() => "").then(u => { if (u && img.isConnected) { img.onerror = () => img.removeAttribute("src"); img.src = u; } }).finally(() => { running--; next(); });
+        Promise.resolve(get(img)).catch(() => "").then(u => { if (u && img.isConnected) { img.onerror = () => img.removeAttribute("src"); img.src = u; } }).finally(() => { running--; next(); });
       }
     };
     const seen = new IntersectionObserver(es => {
       for (const e of es) if (e.isIntersecting) { seen.unobserve(e.target); queue.push(e.target); }
       next();
-    }, {root: ul, rootMargin: "120px"});
-    ul.querySelectorAll("img").forEach(i => seen.observe(i));
-    const at = ul.querySelector(".on"); if (at) ul.scrollTop = Math.max(0, at.offsetTop - ul.offsetTop - 60);
-    return mark;
+    }, {root, rootMargin: "120px"});
+    imgs.forEach(i => seen.observe(i));
+  }
+  // (E13) the game's whole Buy and Build list for the Add box, by its groups, under the game's own names and prices
+  const pieceOf = model => (S.pieces || []).find(p => p[0] === model);
+  async function loadPieces() {
+    if (S.pieces || S.piecesAsked) return;
+    S.piecesAsked = true;
+    try { const r = await api(`/api/studio/furniture.json?hood=${encodeURIComponent(S.scene.hood)}`); if (!r.error) S.pieces = r.pieces || []; } catch { /* asked again the next time the box opens */ }
+    S.piecesAsked = false;
+    if (S.open && S.pieces?.length && $("#scAddList")?.isConnected) addBoxCC?.();
+  }
+  function piecesHtml(group, row) {
+    const by = new Map();
+    for (const p of S.pieces || []) by.set(p[3], [...(by.get(p[3]) || []), p]);
+    return [...by.keys()].sort((a, b) => (a === "Other") - (b === "Other") || a.localeCompare(b)).map(g => group(`Furniture: ${g}`, by.get(g).map(([model, name, , , cost]) =>
+      row(`data-sc-additem="+piece-${esc(model)}"`, name, cost ? `§${cost.toLocaleString("en-GB")}` : "", false, `<img class="sc-addpic" data-sc-piecepic="${esc(model)}" alt="">`)).join(""), Studio.THING_COLOURS[g])).join("");
+  }
+  const piecePics = box => lazyPics(box.querySelectorAll("img[data-sc-piecepic]"), box.querySelector("#scAddList"), img => picKept("piece|" + img.dataset.scPiecepic, async () =>
+    (await api(`/api/studio/make/card.json?hood=${encodeURIComponent(S.scene.hood)}&kind=furniture&key=${encodeURIComponent(img.dataset.scPiecepic + "_cres")}`)).png));
+  async function addPiece(model) {
+    const p = pieceOf(model);
+    if (!p) return;
+    let it = null;
+    if (!await change(["items"], async () => { it = await newItem(p[2], model, p[1]); })) return;
+    if (it) S.sel = ["i" + (S.scene.items.length - 1)];
+    render();
   }
   // the box at the side after Undo or Redo: what it marks as chosen looked at again
   const sideFresh = () => { if (dlgSide) setTimeout(() => $("#scDialog.side")?.querySelector("input[type=search]")?.dispatchEvent(new Event("input", {bubbles: true}))); };

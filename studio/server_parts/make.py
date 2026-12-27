@@ -49,7 +49,8 @@ def recolours_in_game(h, sc, hood_key):
         return {"recolours": []}
     out = [{"file": r["file"], "what": r.get("what"), "made": r.get("made"), "state": r["state"], "kind": r["kind"], "pack": _made_switched_on(r),
             # (plan 321) Share needs how it was made: a moving painting's pictures are never kept, nor was anything before 7.92
-            "noshare": "" if sharing.recipe_of(os.path.dirname(sc.root), r.get("sha256")) else "moving" if "MOVING_IN_GAME" in (r.get("uses") or ()) else "old"}
+            "noshare": "" if sharing.recipe_of(os.path.dirname(sc.root), r.get("sha256")) else "moving" if "MOVING_IN_GAME" in (r.get("uses") or ()) else "old",
+            "again": can_make_again(sc, r)}
            for r in m["made"] if r.get("kind") in MADE_KINDS and r.get("place", "downloads") == "downloads" and not r.get("undone")
            and (r["state"] != "pending" or os.path.isfile(os.path.join(made.folder, r["file"])))]
     for r in out:
@@ -585,6 +586,15 @@ def _make_recipe(v):
                 if not HEX_COLOUR.fullmatch(r[c]):
                     raise Bad("bad request")
                 r[c] = [int(r[c][k:k + 2], 16) for k in (1, 3, 5)]
+        if r.get("areas") is not None:   # (E16: a colour, or None to leave that garment as the game has it)
+            if not isinstance(r["areas"], list) or not all(isinstance(a, dict) for a in r["areas"]):
+                raise Bad("bad request")
+            r["areas"] = [dict(a) for a in r["areas"]]
+            for a in r["areas"]:
+                if a.get("colour") is not None:
+                    if not isinstance(a["colour"], str) or not HEX_COLOUR.fullmatch(a["colour"]):
+                        raise Bad("bad request")
+                    a["colour"] = [int(a["colour"][k:k + 2], 16) for k in (1, 3, 5)]
         if r.get("layer") is not None:
             lay = r["layer"]
             if not isinstance(lay, str) or not lay.startswith(DATA_PNG) or len(lay) > MAX_LAYER:
@@ -625,9 +635,9 @@ def photo_sims_wearing(h, sc, body):
     return {"wearing": out}
 
 
-def make_items(h, sc, qs):
+def make_items(h, sc, qs, every=False):
     """{"items": [{"key", "label", "who", "file", "what", "name"}], "total"}: what can be started from for a kind, the game's
-    and (hair and clothes) Downloads', matching `find`, at most MAKE_LIST_MAX."""
+    and (hair and clothes) Downloads', matching `find`, at most MAKE_LIST_MAX (every: all of them)."""
     import face3d
     kind, find = qs.get("kind", [""])[0], qs.get("find", [""])[0][:60].strip().lower()
     if kind not in MAKE_KINDS:
@@ -799,19 +809,24 @@ def make_items(h, sc, qs):
         else:
             from studio import furniture
             src = _furniture_source(planner, install)
-            for model in src.models():
-                if MODEL_NAME.fullmatch(model) and furniture.parts(src, model):
-                    out.append({"key": model, "label": _words(model[:-len("_cres")]), "who": "", "file": "", "what": "furniture", "name": model})
+            models = {m: sorted({g for p in furniture.parts(src, m) for g in p["guids"]}) for m in src.models() if MODEL_NAME.fullmatch(m)}
+            words = furniture_words(install, {m: gs for m, gs in models.items() if gs})   # (E13: as Buy and Build mode have them)
+            for model, gs in models.items():
+                k = words.get(model, {})
+                if gs and k is not None:   # (None: no player can buy it, or its pack isn't installed)
+                    plain = _words(model[:-len("_cres")])
+                    out.append({"key": model, "label": k.get("name") or plain, "who": "", "file": "", "what": k.get("group") or "furniture", "name": model,
+                                **({"cost": k["cost"], "plain": plain} if k else {})})
         for x in out:
             if "by_age" in x:   # (1115)
                 x["who"] = who_ages(x["by_age"], x["sex"])
         if kind != "skins":   # (skins keep the game's order, lightest first)
-            out.sort(key=lambda x: (bool(x["file"]), x["what"] if kind in OVERLAY_KINDS + ("accessories", "walls") else "", x["label"].lower(), x["who"]))
+            out.sort(key=lambda x: (bool(x["file"]), x["what"] if kind in OVERLAY_KINDS + ("accessories", "walls") else "", x["label"].lower().lstrip("\"'“‘ "), x["who"]))
         cache[kind] = out
     pool = cache[kind]
     if kind == "furniture" and qs.get("only", [""])[0] == "paintings":   # (Phase 6: the paintings a photo can go in)
         from studio import furniture
-        pool = sorted(({**x, "label": furniture.PAINTINGS[x["key"]][1], "what": "painting"} for x in pool
+        pool = sorted(({**{f: v for f, v in x.items() if f not in ("cost", "plain")}, "label": furniture.PAINTINGS[x["key"]][1], "what": "painting"} for x in pool
                        if x["key"] in furniture.PAINTINGS), key=lambda x: x["label"].lower())
     if kind == "walls":   # (8.47: roofs, fences and ground have a card of their own)
         outside = qs.get("only", [""])[0] == "outdoors"
@@ -830,12 +845,12 @@ def make_items(h, sc, qs):
     ages = [a for a in ITEM_AGES if a in seen]
     # (1039: a file name's pack number, as in ep7, shows nowhere, so Find with 7 gave styles with no 7 to be seen)
     # (1061: nor do the other digits of its name in the game's files, so digits by themselves aren't looked for in it. 1087: "ballcapupep3" too)
-    shown = lambda x: "\n".join([x["label"], x["file"], x["who"]]).lower()   # noqa: E731
+    shown = lambda x: "\n".join([x["label"], x["file"], x["who"], x.get("plain", "")]).lower()   # noqa: E731
     items = [x for x in pool if (not find or find in shown(x) or _found_in_name(find, x))
              and (not age or age in aged(x)) and (not what or x.get("what") == what)]
     # (1090: an age chosen starts from that age's own part: a style's children's version may be a family of its own, which the adults' wouldn't recolour)
     sent = [{**{f: v for f, v in x.items() if f not in ("by_age", "sex")}, "key": x.get("by_age", {}).get(age, x["key"]),
-             **({"who": who_ages([age], x["sex"])} if age and "by_age" in x else {})} for x in items[:MAKE_LIST_MAX]]
+             **({"who": who_ages([age], x["sex"])} if age and "by_age" in x else {})} for x in (items if every else items[:MAKE_LIST_MAX])]
     return {**({"waiting": True} if waiting else {}), "items": sent, "total": len(items), "whats": whats if len(whats) > 1 else [], "ages": ages if len(ages) > 1 else []}
 
 
@@ -884,8 +899,8 @@ def make_plan(h, sc, body):
         except coverings.CoveringError as e:
             return {"error": "Couldn't start from that: %s." % e}
         csrc = _covering_source(planner, install)
-        texs = [{"label": x["label"], "tids": [], "size": _size_of(csrc, x["texture"])} for x in pl["textures"]] if pl["what"] == "fence" \
-            else [{"label": pl["what"], "tids": [], "size": pl["size"]}]
+        texs = [{"label": x["label"], "tids": [], "size": _size_of(csrc, x["texture"]), "own": recolour.own_colour(csrc, x["texture"])} for x in pl["textures"]] \
+            if pl["what"] == "fence" else [{"label": pl["what"], "tids": [], "size": pl["size"], "own": recolour.own_colour(csrc, pl["texture"])}]
         return {"kind": kind, "what": pl["what"], "ages": [], "parts": 1, "tested": OUTDOORS_IN_GAME if pl["what"] in OUTDOORS else COVERINGS_IN_GAME,
                 "flat": pl["what"], "textures": texs, "sizes": pl["sizes"],
                 "cost": pl["cost"], "subsort": pl["subsort"], "from": pl["label"]}
@@ -896,7 +911,7 @@ def make_plan(h, sc, body):
             pl = petcoats.plan(psrc, key)
         except petcoats.PetError as e:
             return {"error": "Couldn't start from that: %s." % e}
-        return {"kind": kind, "what": "coat", "ages": [], "textures": [{"label": "fur", "tids": [], "size": _size_of(psrc, pl["pictures"][0][4])}],
+        return {"kind": kind, "what": "coat", "ages": [], "textures": [{"label": "fur", "tids": [], "size": _size_of(psrc, pl["pictures"][0][4]), "own": recolour.own_colour(psrc, pl["pictures"][0][4])}],
                 "parts": len(pl["pictures"]), "tested": PETS_IN_GAME, "from": pl["animal"]}
     if kind == "accessories":   # (Phase 4b)
         from studio import accessories
@@ -907,7 +922,7 @@ def make_plan(h, sc, body):
             return {"error": "Couldn't start from that: %s." % e}
         p = pl["props"]
         first = next(t for _, (_, names, paint_it) in sorted(pl["materials"].items()) if paint_it for t in names)
-        texs = [{"label": pl["kind"], "tids": _tids(planner, first), "size": _size_of(asrc, first)}]   # (one colour for all but lenses)
+        texs = [{"label": pl["kind"], "tids": _tids(planner, first), "size": _size_of(asrc, first), "own": recolour.own_colour(asrc, first)}]   # (one colour for all but lenses)
         return {"kind": kind, "what": pl["kind"], "sex": "m" if p.get("gender") == 2 else "f",
                 "ages": [a for a, bit in (("Child", 2), ("Teen", 4), ("Adult", 8 | 64), ("Elder", 16)) if p.get("age", 0) & bit],
                 "textures": texs[:1], "parts": 1, "tested": ACCESSORIES_IN_GAME}
@@ -923,7 +938,7 @@ def make_plan(h, sc, body):
             raise Bad("bad request")
         return {"kind": kind, "what": pl["kind"]["what"], "sex": "m" if p.get("gender") == 2 else "f",
                 "ages": [a for a, bit in (("Child", 2), ("Teen", 4), ("Adult", 8 | 64), ("Elder", 16)) if p.get("age", 0) & bit],
-                "textures": [{"label": pl["kind"]["what"], "tids": _tids(planner, pl["texture"]), "size": _size_of(msrc, pl["texture"])}],
+                "textures": [{"label": pl["kind"]["what"], "tids": _tids(planner, pl["texture"]), "size": _size_of(msrc, pl["texture"]), "own": recolour.own_colour(msrc, pl["texture"])}],
                 "parts": 1, "tested": EYES_IN_GAME if kind == "eyes" else MAKEUP_IN_GAME,
                 **({"genetic": p.get("genetic")} if kind == "eyes" else {})}
     try:
@@ -931,7 +946,7 @@ def make_plan(h, sc, body):
             fsrc = _furniture_source(planner, install)
             pl = furniture.plan(fsrc, key, body.get("starts") or None)
             return {"kind": kind, "what": "furniture", "tested": FURNITURE_IN_GAME,
-                    "moving_tested": MOVING_IN_GAME, "textures": [{"label": _words(p["subset"]), "subset": p["subset"], "tids": [], "size": _size_of(fsrc, p["texture"]),
+                    "moving_tested": MOVING_IN_GAME, "textures": [{"label": _words(p["subset"]), "subset": p["subset"], "tids": [], "size": _size_of(fsrc, p["texture"]), "own": recolour.own_colour(fsrc, p["texture"]),
                                   "colours": [[c, _colour_name(c, key[:-len("_cres")], p["subset"])] for c in p["colours"]],
                                   "default": p["default"]} for p in pl["parts"]],
                     **_painting_of(fsrc, key)}
@@ -940,12 +955,14 @@ def make_plan(h, sc, body):
     except (recolour.RecolourError, furniture.FurnitureError) as e:
         return {"error": "Couldn't start from that: %s." % e}
     props = [recolour.props_of(items) for _, items, _ in pl["parts"]]
+    parts = recolour.garments_in(src, pl) if kind == "clothes" else {}   # (E16)
     ages = 0
     for p in props:
         ages |= p.get("age", 0) if isinstance(p.get("age"), int) else 0
     return {"kind": kind, "what": recolour.OUTFITS[props[0]["outfit"]], "sex": "m" if props[0].get("gender") == 2 else "f",
             "ages": [a for a, bit in (("Toddler", 1), ("Child", 2), ("Teen", 4), ("Adult", 8 | 64), ("Elder", 16)) if ages & bit],
-            "textures": [{"label": lab, "tids": _tids(planner, t), "size": _size_of(src, t), "own": recolour.own_colour(src, t)} for t, lab in zip(pl["textures"], pl["labels"])],
+            "textures": [{"label": lab, "tids": _tids(planner, t), "size": _size_of(src, t), "own": recolour.own_colour(src, t),
+                          **({"areas": parts[n]} if n in parts else {})} for n, (t, lab) in enumerate(zip(pl["textures"], pl["labels"]))],
             "parts": len(pl["parts"]), "tested": True, **({"unread": True} if pl["unread"] else {})}
 
 
@@ -1006,9 +1023,9 @@ def make_view(h, sc, qs):
             out = wear_on(planner, game, out, age, spec["sex"], "", hair=part, tone=spec["tone"])
         elif props.get("outfit") == 16:
             top = next((k for k in planner.outfit_choices(age, spec["sex"], "everyday") if planner.install.idx["outfits"][k][5] == 4), None)
-            out = wear_on(planner, game, out, age, spec["sex"], "", top, tone=spec["tone"], bottom=part)
+            out = wear_on(planner, game, out, age, spec["sex"], "", top, tone=spec["tone"], bottom=part, making=True)
         else:
-            out = wear_on(planner, game, out, age, spec["sex"], "", part, tone=spec["tone"])
+            out = wear_on(planner, game, out, age, spec["sex"], "", part, tone=spec["tone"], making=True)
     except Bad as e:
         return {"error": "Couldn't draw it: %s." % e}
     except Exception as e:  # noqa: BLE001 - an odd custom content file shouldn't break the Studio

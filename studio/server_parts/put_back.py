@@ -141,6 +141,7 @@ def made_put_back(h, sc, body):
                     recipe = sharing.recipe_of(os.path.dirname(made.home), rec.get("sha256") or "")
                     if recipe:
                         sharing.keep_recipe(os.path.dirname(made.home), hashlib.sha256(raw).hexdigest(), recipe)
+                    again_follows(sc, rec.get("sha256"), hashlib.sha256(raw).hexdigest())   # (E14)
             # (full colour: these are the very bytes the gate passed when they were made; a small one passes either way)
             new = made.save(file[:-len(".package")], raw, world, what, kind=kind, full_colour=True, uses=uses)
         try:

@@ -4491,7 +4491,7 @@ class StudioRoutes(TempCase):
         hair, world = test_recolour.FakeGame(), test_recolour.world()
         sofa = test_furniture.FakeGame()
         sofa.models = lambda: ["sofatest_cres"]
-        made = dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "g4"), lambda: False)
+        made = dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "studio", "games", "g4"), lambda: False)
         with mock.patch.object(server.Handler, "_get_planner", lambda h: planner), \
                 mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, "install", made)), \
                 mock.patch.object(studio, "_recolour_source", lambda planner, install: hair), \
@@ -4568,7 +4568,22 @@ class StudioRoutes(TempCase):
                 self.assertIn("test in the game", self.req("POST", "/api/studio/make", dict(green, name="Green"))[1]["error"])
             got = self.req("POST", "/api/studio/make", dict(green, name="Green"))[1]
             self.assertEqual((got.get("file"), got.get("kind")), ("Sims 2 Tracker Green furniture.package", "furniture"), got)
+            # (E14, 1281) its recipe is kept, so it can be shared and opened again; then what was on screen, with its picture
             listed = self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"]
+            mine = next(r for r in listed if r["kind"] == "furniture")
+            self.assertEqual((mine["again"], mine["noshare"]), (True, ""), mine)
+            again = "/api/studio/made/again.json?hood=x&file=" + got["file"].replace(" ", "%20")
+            draft = self.req("GET", again)[1]["draft"]
+            self.assertEqual((draft["kind"], draft["item"]["key"], draft["name"], draft["state"]["starts"], [r.get("colour") for r in draft["state"]["recipes"]]),
+                             ("furniture", "sofatest_cres", "Green", {"fabric": "sofatest_fabric_blue"}, ["#208040", None]), draft)
+            self.assertTrue(draft["state"]["recipes"][1]["keep"])
+            shown = {"kind": "furniture", "item": {"key": "sofatest_cres"}, "name": "Green, as shown", "state": {"recipes": []}}
+            self.assertEqual(self.req("POST", "/api/studio/made/again", {"hood": "x", "file": got["file"], "draft": shown, "pic": png}), (200, {"ok": True}))
+            self.assertEqual(self.req("GET", again)[1]["draft"]["name"], "Green, as shown")
+            self.assertEqual(self.req("GET", again.replace("again.json", "pic.json"))[1], {"png": png})
+            self.assertEqual(self.req("POST", "/api/studio/made/again", {"hood": "x", "file": got["file"], "draft": shown, "pic": "x"})[0], 400)
+            self.assertEqual(self.req("GET", "/api/studio/made/again.json?hood=x&file=nothing.package")[0], 400)
+            self.assertEqual(self.req("GET", "/api/studio/make/drafts.json")[1]["drafts"], [])   # (not one to carry on)
             self.assertEqual(sorted((r["file"], r["kind"]) for r in listed), [("Sims 2 Tracker Green furniture.package", "furniture"), ("Sims 2 Tracker Ombre hair.package", "recolour")])
             self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": "Sims 2 Tracker Green furniture.package"}), (200, {"ok": True, "put_back": True}))
             self.assertEqual([r["kind"] for r in self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"]], ["recolour"])

@@ -20,6 +20,8 @@ import math
 import struct
 import zlib
 
+from studio import garments
+
 STYLES = ("even", "streaks", "ombre", "tips")
 MAX_LAYER = 1024           # a layer's sides: a power of two up to this
 MAX_LAYER_BYTES = 6 << 20  # (a 1024 by 1024 picture as PNG is at most about 4 MB)
@@ -64,7 +66,7 @@ def recipe_from(obj, textures):
         if r == "keep":
             out.append("keep")
             continue
-        if not isinstance(r, dict) or not set(r) <= {"style", "colour", "second", "amount", "layer", "flat"} or "colour" not in r:
+        if not isinstance(r, dict) or not set(r) <= {"style", "colour", "second", "amount", "layer", "flat", "areas"} or "colour" not in r:
             raise PaintError("the recipe isn't one the tracker reads")
         style = r.get("style", "even")
         if style not in STYLES:
@@ -82,8 +84,14 @@ def recipe_from(obj, textures):
         flat = r.get("flat", False)
         if type(flat) is not bool:
             raise PaintError("the recipe isn't one the tracker reads")
-        out.append({"style": style, "colour": colour, "second": second, "amount": amount, "layer": layer,
-                    **({"flat": True} if flat and layer else {})})
+        areas = r.get("areas")   # (E16: a full outfit's garments, each its own colour)
+        if areas is not None and (areas := garments.checked(areas)) is None:
+            raise PaintError("the recipe isn't one the tracker reads")
+        if areas and not layer and all(a["colour"] is None for a in areas):
+            out.append("keep")
+            continue
+        out.append({"style": "even" if areas else style, "colour": colour, "second": second, "amount": amount, "layer": layer,
+                    **({"flat": True} if flat and layer else {}), **({"areas": areas} if areas else {})})
     if all(r == "keep" for r in out):
         raise PaintError("every picture is kept as the game's, so there's nothing new to make")
     return out
@@ -99,7 +107,8 @@ def recipe_key(recipes):
         layer = r["layer"]
         lk = "%08x" % (zlib.crc32(layer[2]) ^ layer[0] << 16 ^ layer[1]) if layer else "-"
         parts.append("%s:%02x%02x%02x:%02x%02x%02x:%d:%s" % ((r["style"],) + r["colour"] + r["second"] + (r["amount"], lk))
-                     + (":flat" if r.get("flat") else ""))   # (Phase 6: nothing added for the recipes made before it)
+                     + (":flat" if r.get("flat") else "")   # (Phase 6: nothing added for the recipes made before it)
+                     + (":" + repr([(a["lab"], a["from"], a["to"], a["colour"]) for a in r["areas"]]) if r.get("areas") else ""))
     return "%06x" % (zlib.crc32("|".join(parts).encode()) & 0xFFFFFF)
 
 

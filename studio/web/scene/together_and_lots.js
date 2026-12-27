@@ -323,9 +323,9 @@
   const furniture = () => [...F3D_OBJECTS, ["crib", "Crib"]];   // (1.04, part D: a baby lies in the crib; not in the tracker's photo studio)
   // a piece added to the scene: behind the Sims, by its middle
   const MAX_PIECES = 64;
-  async function newItem(key, model = "") {
+  async function newItem(key, model = "", name = "") {
     if (S.scene.items.length >= MAX_PIECES) { toast(`A scene holds up to ${MAX_PIECES} pieces of furniture.`); return null; }
-    const label = (furniture().find(o => o[0] === key) || [key, key])[1];
+    const label = name || (furniture().find(o => o[0] === key) || [key, key])[1];
     const rec = {key, label, place: {x: 0, y: 0, turn: 0}, hidden: false, locked: false, ...(model ? {model} : {})};   // (0.43: a style of its own)
     S.scene.items.push(rec);
     const it = {key, rec, stage: null, use: "", slots: [], label, err: "", slot: undefined};
@@ -334,7 +334,7 @@
     await loadItem(it);
     busy("");
     if (it.err) { S.scene.items.pop(); S.items.pop(); S.err = it.err; return null; }
-    const b = pieceBox(it.stage), k = S.scene.items.length - 1, along = k ? (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 1.9 : 0;
+    const b = pieceBox(it.stage), k = S.scene.items.length - 1, along = k ? (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 1.9 : key === "plant" && b.x1 - b.x0 < 1 ? 0.8 : 0;   // (a small thing beside the first Sim, not hidden behind them)
     Object.assign(rec.place, {x: along - (b.x0 + b.x1) / 2, y: -0.75 - b.y1});
     return it;
   }

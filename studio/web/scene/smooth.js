@@ -1282,7 +1282,7 @@
       const k = ii[0], r = S.scene.items[k];
       const styles = styleList(r.key);
       head = esc(r.label || r.key);
-      tabs.push(["piece", "Furniture", (styles?.length > 1 && !/^cc[0-9a-f]{16}$/.test(r.model || "") && !LOT_MODEL.test(r.model || "") ? field("Style", `<select id="scModel"${r.locked || playing ? " disabled" : ""}>`
+      tabs.push(["piece", "Furniture", (styles?.length > 1 && !/^cc[0-9a-f]{16}$/.test(r.model || "") && !LOT_MODEL.test(r.model || "") && (!r.model || styles.some(([m]) => m === r.model)) ? field("Style", `<select id="scModel"${r.locked || playing ? " disabled" : ""}>`
           + styles.map(([m, t], n) => `<option value="${n ? esc(m) : ""}"${(n ? m : "") === (r.model || "") ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`) : "")
         + thingColours(k)
         + turnSlider("scItemTurn", r.place.turn, `Turn the ${(r.label || "piece").toLowerCase()}`, r.locked || playing)
