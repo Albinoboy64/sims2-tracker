@@ -209,14 +209,19 @@
           show();
         };
         const mark = which => {   // (Set start here past the part's end, or Set end here before its start: 1152, the part goes there as long as it was; 1207: or as near as leaves no part to speak of)
-          const t = v.currentTime, len = trim.to - trim.from, room = which === "from" ? dur - t : t;
-          if (which === "from" ? t < trim.to - 0.25 : t > trim.from + 0.25) return set(which, t), around();
+          const t = v.currentTime, len = trim.to - trim.from, was = trim.from, room = which === "from" ? dur - t : t;
+          if (which === "from" ? t < trim.to - 0.25 : t > trim.from + 0.25) {
+            set(which, t); around();   // (1279: a scrap of a part is said to be one, and how to mend it)
+            if (len >= 1 && trim.to - trim.from < 1) trimSaid = toast(`The part is only ${(trim.to - trim.from).toFixed(1)} seconds long now. Set its ${which === "from" ? "end later" : "start earlier"} to make it longer.`, false, 0, {one: "trim"});
+            return;
+          }
           if (room < Math.min(1, len)) { trim.from = which === "from" ? dur - len : 0; trim.to = trim.from + len; }   // (1158: under a second left there: against the video's end, as long as it was)
           else if (which === "from") { trim.to = Math.min(dur, t + len); trim.from = Math.min(t, trim.to - 0.2); }
           else { trim.from = Math.max(0, t - len); trim.to = Math.max(t, trim.from + 0.2); }
           around();
           // (1175: it starts, or ends, where it was put, as the button says; what doesn't fit between there and the video's end is said)
-          if (trim.to - trim.from < len - 0.05) trimSaid = toast(which === "from" ? "The part is shorter now: the video ends there." : "The part is shorter now: the video starts there.", false, 0, {one: "trim"});
+          if (room < Math.min(1, len) && Math.abs(trim.from - was) < 0.05) trimSaid = toast(`There's under a second of the video ${which === "from" ? "after" : "before"} there, so the part stays as it was.`, false, 0, {one: "trim"});
+          else if (trim.to - trim.from < len - 0.05) trimSaid = toast(which === "from" ? "The part is shorter now: the video ends there." : "The part is shorter now: the video starts there.", false, 0, {one: "trim"});
         };
         const along = t => {   // (the part moved, as long as it was)
           const len = trim.to - trim.from, w = trim.win[1] - trim.win[0];

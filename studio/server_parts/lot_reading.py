@@ -1709,6 +1709,8 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, 
         wall_parts, drawn = [], []
     try:
         fence_parts, fence_more, fence_drawn = lot_fence_parts(planner, p, lv, place, turn)
+        for part in fence_parts + fence_more:
+            part["mesh"]["fence"] = 1   # (1278: so the page can say it's a fence in the way)
     except Exception as e:  # noqa: BLE001 - the stand-in's fences instead
         log.info("Studio: a lot's fences couldn't be read: %s", e)
         fence_parts, fence_more, fence_drawn = [], [], []

@@ -284,7 +284,7 @@ def lot_objects(planner, pkg, place, turn, gone=(), lit=False):
     known = {n.split("_", 1)[0] for n in have}
     # lit 2 (8.47), or 3 with the lights: televisions, computers and fires on. "lamps" (8.47, the lights on): where each light shines from, [x, y, z] in the scene
     merged, counts, tris, listed = {}, {"drawn": 0, "custom": 0, "hidden": 0}, 0, []
-    moving, moves, doorways, lamps = {}, [], set(), []
+    moving, moves, doorways, lamps, whose = {}, [], set(), [], {}
     gone = set(gone)
     slotted = lot_slotted(planner, pkg)
     unseen = _unseen_records(pkg, gone, slotted)
@@ -347,10 +347,16 @@ def lot_objects(planner, pkg, place, turn, gone=(), lit=False):
             m[1].extend(uv)
             m[2].extend((a + base, b + base, c + base) for a, b, c in T)
             m[3].extend(turn(*_qturn(q, nv)) for nv in N)
+            if T:   # (1278: whose each triangle is, so what's in the way of someone can be named)
+                of = whose.setdefault((bone is not None, tid, blended, alpha), [])
+                if of and of[-2] == n_rec:
+                    of[-1] += len(T)
+                else:
+                    of += [n_rec, len(T)]
     parts, more = [], []
     uvanim = planner.__dict__.get("_uvanim", {})
     for (tid, blended, alpha), (V, uv, T, N) in merged.items():
-        piece = face3d.mesh_json(V, uv, T, N)
+        piece = dict(face3d.mesh_json(V, uv, T, N), of=whose.get((False, tid, blended, alpha), []))
         if tid in uvanim:
             piece["uvanim"] = uvanim[tid]
         if blended:
@@ -361,7 +367,7 @@ def lot_objects(planner, pkg, place, turn, gone=(), lit=False):
         top = max(B) + 1
         rig = {"idx": b64.b64encode(bytes(c for b in B for c in (b, 0, 0, 0))).decode(),
                "w": face3d._b64("f", [1.0, 0.0, 0.0, 0.0] * len(B)), "joints": face3d._b64("f", [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0] * top)}
-        piece = dict(face3d.mesh_json(V, uv, T, N), rig=rig, **({"uvanim": uvanim[tid]} if tid in uvanim else {}))
+        piece = dict(face3d.mesh_json(V, uv, T, N), rig=rig, of=whose.get((True, tid, blended, alpha), []), **({"uvanim": uvanim[tid]} if tid in uvanim else {}))
         if blended:
             more.append({"mesh": dict(piece, solid=0, **({"tested": [[0, len(T) * 3, alpha]]} if alpha else {})), "tex": tid})
         else:

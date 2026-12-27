@@ -3232,7 +3232,7 @@
         const wall = (x, y, z0 = 0) => ({wall: true, pos: b64(new Float32Array([-x, y, z0, x, y, z0, x, y, 3, -x, y, 3])), uv: b64(new Float32Array(8)), tri: b64(new Uint16Array([0, 1, 2, 0, 2, 3]))});
         const lot = {id: 7, name: "Lot 7", where: "front", turn: 0, things: true}, view = async (what, ...walls) => {
           S.scene.lot = {...lot, ...(cutTo ? {walls: cutTo} : {})}; S.scene.camera.yaw = 0; S.scene.camera.pitch = 0;
-          S.room = {id: "stand-in", key: "room", rec: {place: {x: 0, y: 0, turn: 0}}, slot: 2, stage: {body: {parts: walls.map(mesh => ({mesh}))}, lot: {w: 20, d: 20, spot: [10, 7], level: 1, floors: [[1, 0]]}}};
+          S.room = {id: "stand-in", key: "room", rec: {place: {x: 0, y: 0, turn: 0}}, slot: 2, stage: {body: {parts: walls.filter(m => m !== "things").map(mesh => ({mesh}))}, things: walls.includes("things") ? [[12, "figtree", "plant", "Fig tree", 0, 1, 0, 0]] : undefined, lot: {w: 20, d: 20, spot: [10, 7], level: 1, floors: [[1, 0]]}}};
           S.view.places[2] = {x: 0, y: 0, turn: 0};
           q("#scViewMenu").click(); (await until(() => q(`[data-sc-view="${what}"]`), what)).click(); await sleep(60);
           return Math.round(S.scene.camera.yaw * 180 / Math.PI);
@@ -3244,6 +3244,8 @@
         eq([await view("front", wall(0.6, 1.5)), said().length], [30, 0], "a pillar in the way: round it");
         eq([await view("fit", wall(4, 1.2)), said().length], [90, 0], "Fit goes further round, past a wall");
         eq([await view("front", wall(6, 1)), said().length], [0, 1], "a wall no turn of Front gets past: said");
+        const words = () => said()[0]?.firstChild.textContent, name = S.scene.sims[0].name;
+        eq(words(), `A wall is in the way of ${name}.`, "(1278) what by, and who");
         said()[0].querySelector(".toast-act").click(); await until(() => S.scene.lot?.walls === "cut", "Cut the walls away");
         eq(said().length, 0, "and that's gone");
         // (1147) Side does the same, or shows their other side
@@ -3253,6 +3255,21 @@
         // (1141) walls cut away go only where they're nearer the camera than the middle of the picture: one just in front of someone still hides them
         const round = r => Array.from({length: 24}, (_, i) => { const a = i * Math.PI / 12, b = a + Math.PI / 12, m = wall(1, 0), at = t => [r * Math.sin(t), r * Math.cos(t)]; return {...m, pos: b64(new Float32Array([...at(a), 0, ...at(b), 0, ...at(b), 3, ...at(a), 3]))}; });
         S.items[0].rec.hidden = true;   // (just the Sim for Fit)
+        // (1234) hips behind a rail: Fit stays in front of them rather than showing their backs
+        const low = (x, y, z) => { const m = wall(x, y); return {...m, wall: undefined, pos: b64(new Float32Array([-x, y, 0, x, y, 0, x, y, z, -x, y, z]))}; };
+        eq([await view("fit", low(3, 0.5, 1.05)), said().length], [0, 0], "a rail in front of their hips");
+        // (1278) a thing on the lot by its name, and where a turn shows everyone, that's offered: Front stays while the one chosen is clear (1209)
+        const thing = {...low(0.4, 1, 3), of: [12, 2]}, was = [...S.actors];
+        eq([await view("front", {...low(6, 1, 3), of: [12, 2]}, "things"), words()], [0, `“Fig tree” is in the way of ${name}: move the scene, or turn the picture.`], "by its name");
+        S.actors.push({...S.actors[0], rec: {...S.actors[0].rec, name: "Buck", place: {x: 1.2, y: 0, turn: 0}}, slot: 3}); S.view.places[3] = {x: 1.2, y: 0, turn: 0};
+        const post = {...thing, pos: b64(new Float32Array([0.5, 1, 0, 1.2, 1, 0, 1.2, 1, 3, 0.5, 1, 3]))};
+        eq([await view("front", post, "things"), words()], [0, "“Fig tree” is in the way of Buck."], "the one beside them");
+        const t0 = performance.now(); said()[0].querySelector(".toast-act").click();
+        eq([said().length, S.scene.camera.yaw !== 0, performance.now() - t0 < 200], [0, true, true], "Turn to see everyone");
+        // one Sim behind another
+        S.view.places[3] = {x: 0, y: -1.5, turn: 0}; S.actors[1].rec.place = {x: 0, y: -1.5, turn: 0};
+        eq([await view("front"), words()], [0, `${name} is in the way of Buck: turn the picture.`], "behind another Sim");
+        S.actors.length = was.length;
         cutTo = "cut"; eq([await view("front", wall(6, 1)), said().length], [0, 0], "a wall nearer the camera is cut away");
         await view("fit", ...round(0.28)); eq(said().length, 1, "walls close round them aren't: said");
         said()[0].querySelector(".toast-act").click(); await until(() => S.scene.lot?.walls === "down", "Take the walls down");
@@ -3517,6 +3534,7 @@
         eq(names(), ["Ground floor", "Upstairs", "Second storey up", "Third storey up"], "each offered once there's one under it");
         for (const [lev, x] of [[0, 9.5], [1, 11.5], [2, 9.5]]) { storey(lev); tool("things"); await until(() => q("#lmThing"), "the things list"); L.thingDir = 0; click(x, 7.5); eq(L.things.length, lev + 1, "stairs up from " + lev + ": " + note()); }
         storey(3); tool("things"); await until(() => q("#lmThing"), "the things list"); click(14.5, 7.5); ok(/none over this one/.test(note()) && L.things.length === 3, "none from the top: " + note());
+        tool("roof"); drag([20.5, 4.5], [23.5, 8.5]); ok(/Upstairs, a roof goes over the storey below's rooms or floors\. Drag only over those/.test(note()) && !L.roofs.length, "(1277) the storey below, not the ground floor: " + note()); storey(3);
         eq(q("#lmWalk").textContent, "1 room has no door yet. Add doors with Things.", "stairs reach all three");
         const out = StudioLots.planOut();
         eq([...new Set(out.floors.map(f => f[3] || 0))].sort(), [0, 1, 2, 3], "each storey sent by its number");

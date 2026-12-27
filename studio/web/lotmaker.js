@@ -1212,7 +1212,7 @@
     const a = area();
     return !!a && x >= a[0] && x < a[2] && y >= a[1] && y < a[3] && !L.ground.has(x + "," + y) && (!L.level || held(x + "," + y));
   }
-  const upMsg = (ground, upstairs) => L.level ? upstairs : ground;
+  const upMsg = (ground, upstairs) => L.level > 1 ? upstairs.replace("the ground floor's", "the storey below's") : L.level ? upstairs : ground;   // (1277)
   function okSeg(k) {   // (inside the area, and every tile the wall touches flat)
     const a = area(), [x, y, o] = k.split(","), X = +x, Y = +y;
     if (!a || X < a[0] || Y < a[1] || X + (o === "h") > a[2] || Y + (o === "v") > a[3]) return false;
@@ -1293,7 +1293,7 @@
   const ROOFS_MOST = 64;   // (lotwalls.ROOF_MOST)
   function addRoof([x0, y0, x1, y1]) {
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (!okTile(x, y)) return upMsg(`A roof goes over ground that isn't too steep, at least 2 tiles from the sides and back and a tile back from the street (the clear part of the plan).`,
-                                                                                          "Upstairs, a roof goes over the ground floor's rooms or floors.");
+                                                                                          "Upstairs, a roof goes over the ground floor's rooms or floors. Drag only over those, or go down and add more first.");
     if (!roofFits([x0, y0, x1, y1, L.roofShape])) return `A mansard roof needs at least ${MANSARD_LEAST} tiles each way. Drag further, or choose another shape.`;
     const same = L.roofs.findIndex(r => r[0] === x0 && r[1] === y0 && r[2] === x1 && r[3] === y1 && r[5] === L.level);
     if (same >= 0) { L.roofs[same] = [x0, y0, x1, y1, L.roofShape, L.level]; return ""; }

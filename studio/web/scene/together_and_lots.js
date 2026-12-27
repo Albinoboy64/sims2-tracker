@@ -832,13 +832,27 @@
       const p = new Float32Array(bytes(m.pos)), t = m.tri32 ? new Uint32Array(bytes(m.tri)) : new Uint16Array(bytes(m.tri)), v = new Float32Array(3 * t.length);
       for (let i = 0; i < t.length; i++) for (let c = 0; c < 3; c++) v[3 * i + c] = p[3 * t[i] + c];
       const rig = m.rig && new Uint8Array(bytes(m.rig.idx));
-      out.push([m.wall ? "wall" : m.roof ? "roof" : "", v, rig && Uint8Array.from({length: t.length / 3}, (_, i) => rig[4 * t[3 * i]])]);
+      const of = m.of && new Int32Array(t.length / 3);   // (1278: which thing on the lot each triangle is part of)
+      if (of) for (let j = 0, i = 0; j < m.of.length; j += 2) { of.fill(m.of[j], i, i + m.of[j + 1]); i += m.of[j + 1]; }
+      out.push([m.wall ? "wall" : m.roof ? "roof" : m.floor ? "floor" : m.fence ? "fence" : "", v, rig && Uint8Array.from({length: t.length / 3}, (_, i) => rig[4 * t[3 * i]]), of]);
     }
     LOT_SOLID.set(st, out);
     return out;
   };
+  // Whether the line from o along d can meet a box [lowest corner, highest] before its end
+  const meetsBox = (o, d, [lo, hi]) => {
+    let a = 0, b = 1;
+    for (let q = 0; q < 3; q++) {
+      if (Math.abs(d[q]) < 1e-9) { if (o[q] < lo[q] || o[q] > hi[q]) return false; continue; }
+      const s = (lo[q] - o[q]) / d[q], t = (hi[q] - o[q]) / d[q];
+      a = Math.max(a, Math.min(s, t)); b = Math.min(b, Math.max(s, t));
+      if (a > b) return false;
+    }
+    return true;
+  };
   // Front, Side, Top and Fit on a lot: turned a little (turns: degrees, the first that shows them) where a wall or a plant would be
-  // between the camera and who's in view; where one of them stays hidden (1180), that's said, with the walls offered cut away or down.
+  // between the camera and who's in view; where one of them stays hidden (1180), that's said, and what by (1278), with the walls offered
+  // cut away or down, or a turn that shows them all.
   // all (Fit): a turn that puts one of them in front of another, or shows their backs (1205), counts against it as well
   let wayNote = null, wayFor = "";
   // (1203) said of one view of the lot: gone once the picture's turned, or the walls, the floors shown or the spot change
@@ -860,7 +874,7 @@
     const pieces = shownItems().filter(it => it.slot !== undefined).flatMap(it => lotSolid(it.stage).map(([, v]) => {
       const w = new Float32Array(v.length);
       for (let i = 0; i < v.length; i += 3) w.set(inLot(S.view.placed([v[i], v[i + 1], v[i + 2]], it.slot)), i);
-      return ["piece", w, null];
+      return ["piece", w, null, it.rec?.label || ""];
     }));
     // (1211: a fan's or a windmill's turning parts pass, and a door a Sim stands at is open: where it swings to)
     const sims = lotSims(), gone = new Set(), open = new Map();
@@ -878,7 +892,7 @@
       for (let i = 0; i < v.length; i += 3) { const b = open.get(on[Math.floor(i / 9)]); if (b) w.set(M.add(M.qrot(b[0], [v[i], v[i + 1], v[i + 2]]), b[1]), i); }
       return w;
     };
-    for (const [kind, still, on] of [...lotSolid(S.room.stage), ...pieces]) {
+    for (const [kind, still, on, of] of [...lotSolid(S.room.stage), ...pieces]) {
       const v = swung(still, on);
       if (kind === "roof" && (cut || S.scene.lot.top)) continue;
       const at = [];
@@ -887,34 +901,48 @@
         if (Math.min(v[i + 2], v[i + 5], v[i + 8]) > top) continue;
         if ([0, 1, 2].every(q => Math.min(v[i + q], v[i + 3 + q], v[i + 6 + q]) < T[q] + R && Math.max(v[i + q], v[i + 3 + q], v[i + 6 + q]) > T[q] - R)) at.push(i);
       }
-      if (at.length) near.push([kind, v, at]);
+      for (let j = 0; j < at.length; j += 32) {   // (in small bunches with a box round each: most lines miss most boxes)
+        const some = at.slice(j, j + 32), box = [[1e9, 1e9, 1e9], [-1e9, -1e9, -1e9]];
+        for (const i of some) for (let q = 0; q < 9; q++) { box[0][q % 3] = Math.min(box[0][q % 3], v[i + q]); box[1][q % 3] = Math.max(box[1][q % 3], v[i + q]); }
+        near.push([kind, v, some, box, of]);
+      }
     }
     // (1141) which of a wall is drawn, as s3view.js's clip has it: cut away, only what's nearer the camera than the middle of the
     // picture goes, so a wall further back can still hide someone behind it; down, all but its foot
     const drawn = (walls, z, near) => !walls || z <= S3View.WALL_LOW || walls === "cut" && near <= 0.3;
     const over = walls => S.scene.lot.top || walls ? lotTop(walls) ?? 1e9 : 1e9;   // (the height nothing's drawn above, with the walls so)
-    const seen = (turn, walls = cut) => {   // ([how much of them the camera would see, the first of them and the worst hidden counted again; how much of the worst hidden; and of the first])
+    // (1234: for Fit, someone whose head and chest show and whose hips a rail or a counter hides is seen well enough)
+    const isHips = pts.map(p => !above && body.some(b => b[2] === p)), isHead = pts.map(p => body.some(b => b[0] === p)), worth = isHips.map(h => h && all ? 0.2 : 1);
+    const seen = (turn, walls = cut, by = null) => {   // ([how much of them the camera would see, the first of them and the worst hidden counted again; how much of the worst hidden; and of the first])
       const y = k.yaw + turn * deg, ct = Math.cos(k.tilt), F = [ct * Math.sin(y), ct * Math.cos(y), -Math.sin(k.tilt)];
       const O = inLot([k.cx + k.px + k.dist * F[0], k.py + k.dist * F[1], k.cz + k.dist * F[2]]);
       const N = O.map((x, q) => (x - T[q]) / k.dist);   // (towards the camera)
       // (each point and one either side of it as the camera sees them, a head's or a body's width across: a chair's back just beside the middle hid half a face)
       const side = inLot([Math.cos(y) + (pl.x || 0), -Math.sin(y) + (pl.y || 0), 0]);
-      const lid = over(walls), bare = walls || S.scene.lot.top, shows = P.map((mid, j) => (above ? [0] : [0, 1, -1]).map(e => mid.map((x, q) => x + e * (body.some(b => b[0] === pts[j]) ? 0.07 : 0.12) * side[q])).filter(p => {
-        const hips = !above && body.some(b => b[2] === pts[j]);
+      const lid = over(walls), bare = walls || S.scene.lot.top, shows = P.map((mid, j) => (above ? [0] : [0, 1, -1]).map(e => mid.map((x, q) => x + e * (isHead[j] ? 0.07 : 0.12) * side[q])).filter(p => {
+        const hips = isHips[j];
         const d = p.map((x, q) => x - O[q]), far = 1 - 0.2 / Math.hypot(...d);   // (1212: up to 20 cm in front of them, what they lean on or sit in; it was 7% of the way, 80 cm in a wide picture)
         const hides = (kind, t) => t > 0 && t < far && !(hips && kind === "piece") && O[2] + t * d[2] <= lid && !(kind === "roof" && bare) && (kind !== "wall" || drawn(walls, O[2] + t * d[2], [0, 1, 2].reduce((s, q) => s + (O[q] + t * d[q] - T[q]) * N[q], 0)));
-        return !near.some(([kind, v, at]) => at.some(i => hides(kind, triAt(O, d, v, i))));
+        for (const [kind, v, at, box, of] of near) {
+          if (!meetsBox(O, d, box)) continue;
+          const i = at.find(i => hides(kind, triAt(O, d, v, i)));
+          if (i === undefined) continue;
+          by?.push([j, kind === "wall" ? "A wall" : kind === "roof" ? "The roof" : kind === "floor" ? "A floor" : kind === "fence" ? "A fence" : (n => n ? `“${n}”` : "Something on the lot")(kind === "piece" ? of : lotThing(of?.[i / 9])?.[3])]);
+          return false;
+        }
+        return true;
       }).length / (above ? 1 : 3)), sum = xs => xs.reduce((s, x) => s + x, 0);
       const each = []; let from = 0;
-      for (const b of body) if (b.length) { each.push(sum(shows.slice(from, from + b.length)) / b.length); from += b.length; }
+      for (const b of body) if (b.length) { const w = worth.slice(from, from + b.length); each.push(sum(b.map((_, n) => shows[from + n] * w[n])) / sum(w)); from += b.length; } else each.push(1);
       const worst = Math.min(...each);
-      return [(sum(shows) / P.length + each[0] + worst) / 3, worst, each[0]];
+      return [(sum(shows.map((s, n) => s * worth[n])) / sum(worth) + each[0] + worst) / 3, worst, each[0], each];
     };
     // (their head and chest both within a hand's breadth of the line from the camera to them and through somebody nearer it)
     const behind = (b, a) => {
       const F = [Math.cos(k.tilt) * Math.sin(cam().yaw), Math.cos(k.tilt) * Math.cos(cam().yaw), -Math.sin(k.tilt)], O = [k.cx + k.px + k.dist * F[0], k.py + k.dist * F[1], k.cz + k.dist * F[2]];
-      const rest = shown().filter(o => o !== a).map(o => ["head", "spine2", "pelvis"].map(n => worldOf(o, n)).filter(Boolean));
-      return b.length > 1 && b.slice(0, 2).every(p => { const d = p.map((x, q) => x - O[q]), l = Math.hypot(...d); return rest.some(r => r.some(q => { const e = q.map((x, n) => x - O[n]), t = (e[0] * d[0] + e[1] * d[1] + e[2] * d[2]) / l; return t < l - 0.2 && Math.hypot(...e.map((x, n) => x - t * d[n] / l)) < 0.12; })); });
+      const rest = shown().filter(o => o !== a).map(o => [o, ["head", "spine2", "pelvis"].map(n => worldOf(o, n)).filter(Boolean)]);
+      let one = null;
+      return b.length > 1 && b.slice(0, 2).every(p => { const d = p.map((x, q) => x - O[q]), l = Math.hypot(...d); return rest.some(([o, r]) => r.some(q => { const e = q.map((x, n) => x - O[n]), t = (e[0] * d[0] + e[1] * d[1] + e[2] * d[2]) / l; return t < l - 0.2 && Math.hypot(...e.map((x, n) => x - t * d[n] / l)) < 0.12; }) && (one = o)); }) ? one : null;
     };
     const apart = turn => {   // (1141: 1 with nobody standing in front of anyone else, down to a half: a turn past a wall that puts one behind another is a last choice)
       const y = k.yaw + turn * deg, sx = Math.cos(y), sy = Math.sin(y), at = body.map(b => b.map(p => [p[0] * sx - p[1] * sy, p[0] * sy + p[1] * sx]));
@@ -929,17 +957,30 @@
       if (n * m * (f || 1) > best[1] * best[2] * (best[3] || (all ? facing(0) : 1)) + 0.01) best = [t, n, m, f];
     }
     if (best[0]) { cam().yaw = f3dWrap(cam().yaw + best[0] * deg); draw(); }
-    if (seen(best[0])[1] > (above ? 0.3 : 0.6)) {   // (1206: nothing on the lot in the way, but one of them stands in a post or a column, or behind somebody else)
-      const chest = body.map(b => b[above ? 0 : 1]).filter(Boolean).slice(0, all ? 99 : 1).map(inLot);
-      const boxed = p => [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([x, y]) => near.some(([kind, v, at]) => kind !== "piece" && at.some(i => { const t = triAt(p, [x, y, 0], v, i); return t > 0 && t < 0.35; })));
-      const say = chest.some(boxed) ? "Something on the lot is round them: move the scene."
-        : !above && body.slice(0, all ? 99 : 1).some((b, i) => behind(b, who[i])) ? "Another Sim is in the way: turn the picture." : "";
+    const by = [], now = seen(best[0], cut, by), few = above ? 0.3 : 0.6, nameOf = a => a.rec.name || "a Sim";
+    if (now[1] > few) {   // (1206: nothing on the lot in the way, but one of them stands in a post or a column, or behind somebody else)
+      const chest = body.map((b, i) => [b[above ? 0 : 1], who[i]]).filter(([p]) => p).slice(0, all ? 99 : 1).map(([p, a]) => [inLot(p), a]);
+      const boxed = ([p]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([x, y]) => near.some(([kind, v, at]) => kind !== "piece" && at.some(i => { const t = triAt(p, [x, y, 0], v, i); return t > 0 && t < 0.35; })));
+      const inside = chest.filter(boxed).map(([, a]) => nameOf(a)), front = new Map();
+      if (!inside.length && !above) body.forEach((b, i) => { const o = behind(b, who[i]); if (o) front.set(o, [...(front.get(o) || []), nameOf(who[i])]); });
+      const say = inside.length ? `Something on the lot is round ${andList(inside)}: move the scene.`
+        : front.size ? `${andList([...front].map(([o, xs]) => `${nameOf(o)} is in the way of ${andList(xs)}`))}: turn the picture.` : "";
       if (say) { wayNote = toast(say, false, 8000, {one: "lotway"}); wayFor = wayView(); }
       return;
     }
-    const help = {"": ["cut", "down"], cut: ["down"]}[cut]?.find(w => [0, ...turns].some(t => seen(t, w)[1] > 0.6));   // (the walls are what hides them)
-    wayNote = toast(`Something on the lot is in the way${help ? "." : ": move the scene, or turn the picture."}`, false, 8000, {one: "lotway",
-      ...(help ? {action: {label: help === "cut" ? "Cut the walls away" : "Take the walls down", run: async () => { if (S.open && S.scene.lot && (S.scene.lot.walls || "") === cut) { await change(["bg"], () => { S.scene.lot = {...S.scene.lot, walls: help}; }); render(); clearWay(who, turns, all); sideAndTop(); } }}} : {})});
+    // (1239, 1278) who is hidden, and by what most of all
+    const causes = new Map(); let from = 0;
+    body.forEach((b, i) => {
+      const mine = by.filter(([j]) => j >= from && j < from + b.length && !(isHips[j] && all)).map(([, what]) => what), most = mine.sort((x, y) => mine.filter(w => w === y).length - mine.filter(w => w === x).length)[0];
+      from += b.length;
+      if (now[3][i] <= few && most) causes.set(most, [...(causes.get(most) || []), nameOf(who[i])]);
+    });
+    const said = causes.size > 2 ? `Things on the lot are in the way of ${andList([...causes.values()].flat())}` : andList([...causes].map(([what, xs], i) => `${i && !what.startsWith("“") ? what[0].toLowerCase() + what.slice(1) : what} is in the way of ${andList(xs)}`));
+    // (the walls are what hides them; or a turn shows them all, which Front and Side leave to the player while the one chosen is clear; or the walls are most of it)
+    const less = {"": ["cut", "down"], cut: ["down"]}[cut] || [], round = all || above ? null : turns.find(t => t !== best[0] && seen(t)[1] > few) ?? null;
+    const help = less.find(w => seen(best[0], w)[1] > few) || round === null && less.find(w => turns.some(t => seen(t, w)[1] > few) || seen(best[0], w)[0] > now[0] + 0.15) || "";
+    wayNote = toast(`${said || "Something on the lot is in the way"}${help || round !== null ? "." : ": move the scene, or turn the picture."}`, false, 8000, {one: "lotway",
+      ...(!help && round !== null ? {action: {label: "Turn to see everyone", run: () => { if (S.open && wayView() === wayFor) { cam().yaw = f3dWrap(cam().yaw + (round - best[0]) * deg); draw(); sideAndTop(); } }}} : help ? {action: {label: help === "cut" ? "Cut the walls away" : "Take the walls down", run: async () => { if (S.open && S.scene.lot && (S.scene.lot.walls || "") === cut) { await change(["bg"], () => { S.scene.lot = {...S.scene.lot, walls: help}; }); render(); clearWay(who, turns, all); sideAndTop(); } }}} : {})});
     wayFor = wayView();
   }
   // (1.05) the lot's ground or floor under a point of the picture, as drawn (a slope, a foundation, another storey):

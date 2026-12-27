@@ -473,6 +473,10 @@
           const short = () => [...document.querySelectorAll("#toast .toast")].filter(t => /^The part is shorter now/.test(t.dataset.msg || t.textContent)).length;
           const all = Math.floor(10 * v.duration) / 10; await put(A, 0); await put(B, all - 1); await go(all - 1.1); q("#scTrimIn").click(); eq(short(), 1, `said to be shorter: ${now()} of ${all}`);
           await put(A, 0.1); eq(short(), 0, "gone once the part is changed again");
+          // (1279) a scrap of a part, and one that couldn't move, are said
+          const tell = () => [...document.querySelectorAll("#toast .toast")].map(t => t.dataset.msg || t.textContent).filter(t => /part/.test(t)).join();
+          await put(A, 0); await put(B, 1.3); await go(0.9); q("#scTrimIn").click(); ok(/^The part is only 0\.4 seconds long now\. Set its end later/.test(tell()), tell());
+          await put(B, all); await put(A, all - 1.2); await go(v.duration - 0.1); q("#scTrimIn").click(); const at1 = now(); ok(tell(), "said: " + at1);
         }
       } finally { window.api = real; S3View.able = able; q("#scDialog [data-sc-dlg-close]")?.click(); await closeScene(); }
     });
