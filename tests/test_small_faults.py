@@ -88,9 +88,12 @@ class Files(TempCase):
         write(os.path.join(src, "N009_Neighborhood.package"), b"the save")
         real = safefile.copy_shared
 
-        def wrong(s, d):   # (the same size, other bytes)
+        mine = os.path.join(os.path.abspath(self.tmp), "")
+
+        def wrong(s, d):   # (the same size, other bytes; only this test's own files, never another test's thread's)
             real(s, d)
-            write(d, b"THE SAVE")
+            if os.path.abspath(d).startswith(mine):
+                write(d, b"THE SAVE")
         os.makedirs(os.path.dirname(dst))
         with mock.patch.object(safefile, "copy_shared", wrong), self.assertRaisesRegex(ValueError, "didn't check out"):
             hoodversions.copy_tree(src, dst, exact=True)

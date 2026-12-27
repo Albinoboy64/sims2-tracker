@@ -294,7 +294,11 @@ class ChangeSetTests(TempCase):
         v2 = package(os.path.join(self.tmp, "v2", "a.package"), [(T["BHAV"], 0x7FD46CD0, 0x10, bhav("v2"), False)])
         real = modchanges.shutil.copy2
 
-        def half(src, dst):
+        mine = os.path.join(os.path.abspath(self.tmp), "")
+
+        def half(src, dst, *a, **k):
+            if not os.path.abspath(dst).startswith(mine):   # (another test's thread: only this test's own files are cut short)
+                return real(src, dst, *a, **k)
             with open(dst, "wb") as f:
                 f.write(b"half")
             raise OSError(28, "No space left on device")
