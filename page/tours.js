@@ -43,6 +43,7 @@ async function tourShow() {
   if (under && root.hasAttribute("data-rail-simple") && !root.hasAttribute("data-more-open")) {   // (Phase 5) a tool under More tools: shown for the tour
     root.setAttribute("data-more-open", ""); tour.openedMore = true; railMoreSync();
   }
+  root.toggleAttribute("data-studio-open", store.get("studioOpen", false) || !!(st.at && document.querySelector(st.at.split(",")[0].trim())?.closest(".rail-sub")));   // (E31: a tool folded under Studio is shown for its step)
   const el = tourTarget(st);
   el?.scrollIntoView?.({block: "nearest", inline: "nearest"});
   tourPlace();
@@ -125,6 +126,7 @@ function endTour(tidy) {
   // (8.35) the player opened something else while the bubble was up (Find anything, a key, the side bar): leave it open
   if (tidy && tour.left !== undefined && tourHere() !== tour.left) tidy = false;
   if (tour.openedMore) { document.documentElement.removeAttribute("data-more-open"); railMoreSync(); }
+  document.documentElement.toggleAttribute("data-studio-open", store.get("studioOpen", false));
   tour = null;
   setTimeout(() => {   // the keyboard goes back where it was (a panel the tour put back takes it itself)
     const a = document.activeElement;

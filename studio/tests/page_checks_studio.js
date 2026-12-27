@@ -128,8 +128,18 @@
     await check("Studio: the side bar's Studio group has Faces, Scene, Videos, Photo Sims and Make for the game", async () => {   // (Part 7; 1.07: Videos; Make for the game, stage 1; Phase 5: Photo Sims, Babies in Family & love)
       ok(!q("#babyBtn").hidden && !q("#facesBtn").hidden, "Faces and Babies in the side bar");
       eq(q("#babyBtn").closest(".rail-group").getAttribute("aria-label"), "Family & love", "Babies with Family & love");
-      eq([...q("#studioGroup").querySelectorAll(".rail-item:not([hidden])")].map(b => b.querySelector(".lbl").textContent), ["Faces", "Scene", "Videos", "Photo Sims", "Make for the game", "Lot maker"], "the Studio group");
+      eq([...q("#studioTools").querySelectorAll(".rail-item:not([hidden])")].map(b => b.querySelector(".lbl").textContent), ["Faces", "Scene", "Videos", "Photo Sims", "Make for the game", "Lot maker"], "the Studio group");
       eq(q("#sceneBtn").getAttribute("aria-keyshortcuts"), "D", "Scene's key");
+      // (E31) one row: its tools fold under it, and pressing it shows them with its page
+      const root = document.documentElement, was = store.get("studioOpen", false);
+      if (root.hasAttribute("data-studio-open")) { closePanel(true); q("#studioHomeBtn").click(); }
+      ok(!q("#sceneBtn").getClientRects().length && q("#studioHomeBtn").getAttribute("aria-expanded") === "false", "the tools fold away");
+      q("#studioHomeBtn").click();
+      await until(() => q("#sceneBtn").getClientRects().length && panel?.kind === "studio" && q("#studioHomeBtn").getAttribute("aria-current") === "page", "and show again, with Studio's page");
+      q("#studioHomeBtn").click();
+      await until(() => !panel && !q("#sceneBtn").getClientRects().length, "a second press puts them away");
+      if (was) q("#studioHomeBtn").click();
+      closePanel(true);
       ok(!q("#studioBtn") && !q("#studioMore") && !q("#studioMenu"), "no Studio button or menu of parts");
     });
 
@@ -3877,7 +3887,7 @@
       q("#lotMakerBtn").click();
       await until(() => q("#studioLots") && StudioLots.state.loaded, "the Lot maker");
       ok(!q('#studioLots [data-lm-start="mine"], #studioLots [data-lm-start="shared"]') && !q("#studioLots .mk-status.no"), "(item 35) no Later cards");
-      ok(q("#lmOpenShared") && /friend's lot/.test(q("#lmOpenShared").textContent), "Open a friend's lot is there to see");
+      ok(q("#lmOpenShared") && /shared file/.test(q("#lmOpenShared").textContent), "Open a shared file is there to see");
       {   // (item 35) the floor plan picture kept with the lot, and given back
         const blob = new Blob([new Uint8Array([1, 2, 3])], {type: "image/png"});
         ok(await StudioLotKeep.put("testlot01", {blob, name: "Plan", x: 1.5, y: 2, s: 0.05, alpha: 0.6}), "kept");
@@ -4207,7 +4217,7 @@
       try {
         q('#studioLots [data-lm-start="photos"]').click();
         await until(() => q("#lmPlan") && StudioLots.state.pt, "the plan");
-        ok(document.activeElement === q("#lmRoomOpen") && /Click a wall or floor in it/.test(q("#lmRoomPick").textContent), "From your photos: an empty lot, Open a photo or video to hand");
+        ok(document.activeElement === q("#lmRoomOpen") && q("#lmRoomOpen").getClientRects().length && /Click a wall or floor in it/.test(q("#lmRoomPick").textContent), "From your photos: an empty lot, Open a photo or video to hand");
         const pic = Object.assign(document.createElement("canvas"), {width: 200, height: 100}), pg = pic.getContext("2d");
         pg.fillStyle = "#c83228"; pg.fillRect(0, 0, 100, 100); pg.fillStyle = "#806040"; pg.fillRect(100, 0, 100, 100);
         await StudioLots.roomFrom(new File([await new Promise(r => pic.toBlob(r, "image/png"))], "room.png", {type: "image/png"}));
@@ -5042,7 +5052,9 @@
         key("Escape", q("#veDialog button"));
         ok(q("#veDialog").hidden, "Esc closed the box");
       }
-      q("#veHelp").click();
+      ok(!q("#veHelp"), "one Guide, not Help beside it (E28)");
+      q("#studioVideos [data-studio-guide]").click();
+      q('#studioGuide [data-studio-tour="videos"]').click();
       await until(() => !q("#veTour").hidden && q(".ve-tour-on"), "the tour, pointing at something");
       for (let i = 0; i < 6 && !q("#veTour").hidden; i++) { ok(q(".ve-tour-on"), `tour step ${i + 1} points at something`); q("#veTourNext").click(); }
       ok(q("#veTour").hidden, "the tour finished");

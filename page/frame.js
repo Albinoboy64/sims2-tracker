@@ -88,7 +88,7 @@ swPanel.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropa
 // (8.35) Tab out of the list closes it (its card and right-click menu are part of it)
 swPanel.addEventListener("focusout", e => { if (e.relatedTarget && !e.relatedTarget.closest("#swPanel, #switchBtn, #hoodCard, #hoodMenu")) swOpen(false); });
 
-/* The rail folds to icons below 1024 px wide (8.37, item 1: was 1280), or when you fold it. */
+/* The rail folds to icons below 860 px wide (E25: was 1024), or when you fold it. */
 const railFold = on => { document.documentElement.toggleAttribute("data-rail-mini", on); $("#railFold").setAttribute("aria-pressed", String(on)); };
 railFold(!!store.get("railMini", false));
 $("#railFold").onclick = () => { const on = !document.documentElement.hasAttribute("data-rail-mini"); store.set("railMini", on); railFold(on); };
@@ -198,7 +198,7 @@ $("#exportMenu").addEventListener("focusout", e => { if (e.relatedTarget && !e.r
 /* The open window's tabs, listed under its place in the rail as well. */
 const KIND_BTN = {legacy: "chalBtn", today: "todayBtn", live: "liveBtn", rotation: "rotBtn", birthdays: "rotBtn", recent: "recentBtn", challenge: "chalBtn", rels: "relBtn",
   baby: "babyBtn", faces: "facesBtn", match: "relBtn", pictures: "picsBtn", guides: "guidesBtn", graves: "gravesBtn", lots: "mapBtn", famous: "guidesBtn",
-  health: "healthBtn", versions: "verBtn", changes: "chgBtn", settings: "settingsBtn", help: "helpBtn"};
+  health: "healthBtn", versions: "verBtn", changes: "chgBtn", settings: "settingsBtn", help: "helpBtn", studio: "studioHomeBtn"};
 const viewBtn = v => VIEW_BTN[v];
 const VIEW_BTN = {map: "mapBtn", tree: "treeBtn", stats: "statsBtn", cc: "ccBtn"};
 function syncRail() {
@@ -726,7 +726,7 @@ function railMoreSync() {
   for (const b of document.querySelectorAll("#rail .rail-item")) b.toggleAttribute("data-used", used.has(b.id));
   for (const g of document.querySelectorAll("#rail .rail-group[data-more]")) g.toggleAttribute("data-used", [...g.querySelectorAll(".rail-item")].some(b => used.has(b.id)));
   const open = root.hasAttribute("data-more-open");
-  const inside = b => !b.hidden && b.closest("[data-more]") && b.id !== "moreBtn" && !b.closest("[data-used]") && !b.querySelector(".rail-dot");
+  const inside = b => !b.hidden && b.closest("[data-more]") && !b.closest(".rail-sub") && b.id !== "moreBtn" && !b.closest("[data-used]") && !b.querySelector(".rail-dot");
   const n = [...document.querySelectorAll("#rail .rail-item")].filter(inside).length;
   const mb = $("#moreBtn"), needs = [...document.querySelectorAll("#rail [data-more] .rail-item .rail-dot")].some(d => !d.closest(".rail-item").getClientRects().length);
   if (!!mb.querySelector(".rail-dot") !== needs) { mb.querySelector(".rail-dot")?.remove(); if (needs) mb.insertAdjacentHTML("beforeend", `<span class="rail-dot" aria-hidden="true"></span>`); }

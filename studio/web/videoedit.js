@@ -279,8 +279,7 @@
       + `<div class="sc-menu"><button type="button" class="btn small sc-menu-btn" data-act="file" id="veFile" aria-haspopup="true" aria-expanded="false" aria-controls="veFilePop" title="New, open, rename or delete a video">File</button>`
       + `<div class="sc-menu-pop ve-filepop" id="veFilePop" hidden><button type="button" class="sc-mi" data-act="new">New video</button><button type="button" class="sc-mi" data-act="openlist">Open a video…</button><button type="button" class="sc-mi" data-act="mvnew">Make a music video…</button>`
       + `<button type="button" class="sc-mi" data-act="rename">Rename…</button><div class="sc-mi-sep"></div><button type="button" class="sc-mi" data-act="delete">Delete this video</button></div></div>`
-      + `<button type="button" class="btn small" data-act="help" id="veHelp" title="A short tour of the video editor">Help</button>`
-      + `<button type="button" class="btn small" data-studio-guide="videos" title="How to put a video together">Guide</button>`
+      + `<button type="button" class="btn small" data-studio-guide="videos" title="How to put a video together, and a short tour">Guide</button>`
       + `<button type="button" class="x sc-close" data-act="close" aria-label="Close" title="Close the video editor; the video is kept">×</button></header>`
       + `<div class="ve-body"><main class="ve-view" id="veView"><div class="ve-screen" id="veScreen"><canvas id="veCv" width="640" height="360" role="img" aria-label="The video at the red line"></canvas><div class="ve-empty" id="veEmpty" hidden></div></div>`
       + `<div class="ve-transport"><button type="button" class="btn small" data-act="home" title="Back to the start (Home)" aria-label="Back to the start" aria-keyshortcuts="Home">|&lsaquo;</button>`
@@ -1196,7 +1195,7 @@
     if (/^(jk:|jd:|jall)/.test(a)) return joinAct(a);
     if (/^vary(go|off):/.test(a)) return varyAct(a);
     const go = {
-      scene: toScene, close: () => close(), undo, redo, add: () => addDialog(), make: () => makeDialog(), help: () => tourStart(),
+      scene: toScene, close: () => close(), undo, redo, add: () => addDialog(), make: () => makeDialog(),
       file: () => (V.menu ? closeMenu() : openMenu()), new: () => fileNew(), openlist: () => openDialog(), rename: () => renameDialog(), delete: () => fileDelete(),
       home: () => seek(0), play, full: () => fullScreen(), split, dup: duplicate, remove: removeSel, inscene: () => changeInScene(),
       varyadd: varyAdd, beatfind: beatFind, beatcut: beatCut, pairon: pairOn, pairoff: pairOff, whole: wholeVideo, selnone: () => select(null), mvnew: () => musicVideoNew(),
@@ -1789,7 +1788,7 @@
 // include videoedit/beat.js
 // include videoedit/editing.js
   const StudioVideos = window.StudioVideos = {
-    open, close, list, place, focus: () => V.el?.focus({preventScroll: true}),
+    open, close, list, place, tour: () => tourStart(), focus: () => V.el?.focus({preventScroll: true}),
     download: a => a.click(),   // (8.37, item 36: the made video saved at once; the page checks stand in for it)
     layout, drawAt, mediaUrl, clipGain, soundGain, pairGain, moving, lenOf, rateOf,
     replacing: null,

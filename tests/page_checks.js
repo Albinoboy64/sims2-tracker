@@ -4427,7 +4427,7 @@
         store.set("railUsed", []); railMoreSync();
         ok(!shows("chalBtn") && !shows("statsBtn") && shows("facesBtn"), "Legacy & challenges and Stats wait under More tools; Faces is with Family & love");
         ok(shows("todayBtn") && shows("treeBtn") && shows("healthBtn") && shows("ccBtn") && shows("babyBtn"), "the everyday tools show");
-        ok(shows("moreBtn") && +q("#moreCount").textContent >= 7, "More tools with how many");
+        ok(shows("moreBtn") && +q("#moreCount").textContent >= 5, "More tools with how many");
         q("#moreBtn").click();
         ok(shows("chalBtn") && shows("statsBtn") && q("#moreBtn").getAttribute("aria-expanded") === "true", "More tools opens them in place");
         ok(shows("railKeep"), "Keep every tool showing is offered");
@@ -5879,7 +5879,7 @@
 
     await check("8.43: the side bar's tool names fit at every width that shows them", async () => {
       await closeAll();
-      const css = [...document.styleSheets].flatMap(s => [...s.cssRules]).filter(r => r instanceof CSSMediaRule && /min-width: 1024px/.test(r.conditionText) && /max-width: 1279px/.test(r.conditionText));
+      const css = [...document.styleSheets].flatMap(s => [...s.cssRules]).filter(r => r instanceof CSSMediaRule && /min-width: 860px/.test(r.conditionText) && /max-width: 1279px/.test(r.conditionText));
       ok(css.length, "the narrow side bar's rules");
       const st = document.createElement("style"); st.textContent = css.flatMap(r => [...r.cssRules]).map(r => r.cssText).join("\n");
       document.head.append(st);
@@ -6266,7 +6266,7 @@
       frame.style.cssText = "position:fixed;left:0;top:0;border:0;visibility:hidden";
       frame.srcdoc = "<!doctype html>" + doc.outerHTML;
       try {
-        for (const [w, h] of [[853, 480], [1024, 600], [800, 600], [1024, 768]]) {
+        for (const [w, h] of [[853, 480], [1024, 600], [880, 600], [800, 600], [1024, 768]]) {
           frame.width = w; frame.height = h;
           if (!frame.isConnected) { document.body.append(frame); await new Promise(r => { frame.onload = r; }); }
           await sleep(150);

@@ -97,7 +97,7 @@
     return `<div class="mk-home"><p class="hint">Make a lot, then put it in the game's lot bin. You place it from the bin in the neighbourhood view, with the game's own tool.</p>`
       + (L.err ? errP(L.err) : "") + nextCard() + focusCard() + (chosen ? lots : "")
       + `<h3 class="mk-h">Start a lot</h3><div class="mk-kinds lm-starts">${STARTS.map(card).join("")}</div>`
-      + `<p><button type="button" class="btn small" id="lmOpenShared" title="A friend's shared file; their lot joins Lots you're making">Open a friend's lot…</button></p>`
+      + `<p><button type="button" class="btn small" id="lmOpenShared" title="A friend's shared file; their lot joins Lots you're making">Open a shared file…</button></p>`
       + `<h3 class="mk-h">Lots you're making</h3>${plansList()}`
       + `<h3 class="mk-h">In your lot bin</h3>${madeList()}`
       + (chosen ? "" : lots) + `</div>`;
@@ -1888,7 +1888,7 @@
         const pick = ds.lmStart === "plan";
         freshLot(pick ? "plan" : "empty");   // (a new lot: kept as one of its own; 8.36: a floor plan keeps its steps)
         const first = L.sizes.find(s => s.kind === L.kind && s.width === 30 && s.depth === 30) || L.sizes.find(s => s.kind === L.kind);
-        L.step = pick ? "scale" : "";
+        L.step = pick ? "scale" : ""; L.bringOpen = ds.lmStart === "photos";   // (E26: its fold was shut round the button this goes to)
         if (first) { choose(first.width, first.depth); if (pick) $l("#lmGuideFile")?.click(); if (ds.lmStart === "photos") { $l("#lmRoomOpen")?.scrollIntoView({block: "center"}); $l("#lmRoomOpen")?.focus(); } return; }
         L.err = "Couldn't start: the empty lots that come with the game weren't found. Check Settings → Game folders & packs."; return draw();
       }

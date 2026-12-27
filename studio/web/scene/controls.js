@@ -599,7 +599,7 @@
     const sims = list => list.map(x => row(`data-sc-addsim="${x.guid}"`, fullName(x), x.age || "", inScene.has(x.guid))).join("");
     const cc = ccPieces();
     const body = hoodPick(hood)
-      + `<div class="sc-tools"><button type="button" class="btn small" id="scAddFam">A household…</button><button type="button" class="btn small" id="scAddPhoto">A Sim from a photo…</button></div>`
+      + `<div class="sc-tools"><button type="button" class="btn small" id="scAddFam">A household…</button><button type="button" class="btn small" id="scAddPhoto">New photo Sim…</button></div>`
       + `<label class="sc-field"><span class="sr">Find</span><input type="search" id="scAddFind" placeholder="Find a Sim, pet or piece of furniture" aria-label="Find a Sim, pet or piece of furniture"></label>`
       + `<div class="sc-seg sc-addkinds" role="group" aria-label="What to list">${KINDS.map(([k, t]) => `<button type="button" class="chip-btn" data-sc-kind="${k}">${t}</button>`).join("")}</div>`
       + `<div class="sc-addbox" id="scAddList">`

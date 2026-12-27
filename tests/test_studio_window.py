@@ -49,7 +49,7 @@ localStorage.setItem("s2tp.studioAsk.first1", JSON.stringify({ask: {guids: ["000
 })();
 """
 
-# (1109) New from a photo… and then Scene, so quickly that the second address took the first's place: Scene, with the photo box on top
+# (1109) New photo Sim… and then Scene, so quickly that the second address took the first's place: Scene, with the photo box on top
 ASKED_TWICE = b"""
 localStorage.setItem("s2tp.studioAsk.photo1", JSON.stringify({ask: {maker: "photo"}, at: Date.now() - 100}));
 localStorage.setItem("s2tp.studioAsk.scene2", JSON.stringify({ask: {guids: ["0000a001"]}, at: Date.now()}));
@@ -58,8 +58,8 @@ localStorage.setItem("s2tp.studioAsk.scene2", JSON.stringify({ask: {guids: ["000
   addEventListener("error", e => errors.push(e.message)); addEventListener("unhandledrejection", e => errors.push(String(e.reason?.stack || e.reason)));
   await new Promise(r => addEventListener("load", r));
   const box = () => document.querySelector("#scDialog h3")?.textContent || "";
-  for (let i = 0; i < 400 && box() !== "A Sim from a photo"; i++) await wait(50);
-  add("the photo box is open", box() === "A Sim from a photo", box());
+  for (let i = 0; i < 400 && box() !== "New photo Sim"; i++) await wait(50);
+  add("the photo box is open", box() === "New photo Sim", box());
   add("and the Sim asked for is in the scene", JSON.stringify(window.StudioScene?.state?.scene?.sims || []).includes("0000a001"), JSON.stringify(window.StudioScene?.state?.scene).slice(0, 200));
   add("both taken", !Object.keys(localStorage).some(k => k.startsWith("s2tp.studioAsk.")), Object.keys(localStorage).join());
   await fetch("/__page_checks", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({checks, errors})});

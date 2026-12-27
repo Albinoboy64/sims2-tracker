@@ -107,14 +107,24 @@
   }, true);
 
   // ---- the side bar: Scene in the Studio group (Part 7: each part opens itself, every time)
-  const group = $("#studioGroup") || $("#babyBtn").parentElement;
-  if (group.id === "studioGroup") { group.hidden = false; if ($("#facesBtn")) group.appendChild($("#facesBtn")); }   // (8.37) Faces leads Studio
-  if (group.id === "studioGroup") {   // (8.37, item 6) Studio's heading opens its own page: what each tool makes, with Open
-    const head = group.querySelector(".rail-head");
-    head.removeAttribute("aria-hidden");
-    head.innerHTML = `<button class="rail-head-btn" type="button" id="studioHomeBtn" title="What each Studio tool makes">Studio</button>`;
-    $("#studioHomeBtn").onclick = () => { if (data) openPanel({kind: "studio"}); };
-  }
+  // (E31) one row, Studio, with its tools folded under it; pressing it opens its page (what each tool makes, with Open)
+  // and shows them, and it stays as you leave it
+  $("#studioGroup").hidden = false;
+  $("#studioGroup .rail-head").remove();
+  $("#studioGroup").insertAdjacentHTML("beforeend", `<button class="rail-item" type="button" id="studioHomeBtn" data-also="faces scene videos photo sims make for the game lot maker" title="Pictures, videos and things for the game, made from your Sims" aria-expanded="false" aria-controls="studioTools">`
+    + `<span class="ic-slot" data-ic="sparkle" aria-hidden="true"></span><span class="lbl">Studio</span><span class="fold-chev" aria-hidden="true">›</span></button><div class="rail-sub" id="studioTools"></div>`);
+  drawIcons($("#studioGroup"));
+  const group = $("#studioTools"), studioFold = on => {
+    store.set("studioOpen", on); document.documentElement.toggleAttribute("data-studio-open", on);
+    $("#studioHomeBtn").setAttribute("aria-expanded", String(on));
+  };
+  if ($("#facesBtn")) group.appendChild($("#facesBtn"));   // (8.37) Faces leads Studio
+  studioFold(store.get("studioOpen", false));
+  $("#studioHomeBtn").onclick = () => {
+    const on = !document.documentElement.hasAttribute("data-studio-open") || (panel?.kind !== "studio" && !!group.querySelector("[aria-current]"));
+    studioFold(on);
+    if (on) { if (data) openPanel({kind: "studio"}); } else if (panel?.kind === "studio") closePanel();
+  };
   // ---- (8.37, item 6) the Studio page: one line on what each tool makes, with Open, and the tour offered until taken
   const HOME = [["facesBtn", "Faces", "Your Sims' faces in 3D, and what their babies might look like"],
     ["sceneBtn", "Scene", "Pose Sims together on a lot, add furniture and save a picture or a video"],
@@ -135,7 +145,7 @@
     const h = e.target.closest?.("[data-studio-home]");
     if (h) { closePanel(true); return $("#" + h.dataset.studioHome)?.click(); }
     const t = e.target.closest?.("[data-studio-tour]");
-    if (t) { $("#studioGuide")?.open && $("#studioGuide").close(); startTour(t.dataset.studioTour); }
+    if (t) { $("#studioGuide")?.open && $("#studioGuide").close(); t.dataset.studioTour === "videos" ? window.StudioVideos.tour() : startTour(t.dataset.studioTour); }
   });
   group.addEventListener("click", e => { if (e.target.closest(".rail-item")) store.set("startStudio", true); });
   group.insertAdjacentHTML("beforeend", `<button class="rail-item" id="sceneBtn" type="button" data-also="pose picture photo shoot set" title="Pose Sims together, add furniture and take pictures (D)" aria-keyshortcuts="D">`
@@ -214,7 +224,7 @@
   Studio.help = [
     {id: "scene", part: "scene", t: "How do I pose Sims together?", b: `
       <p>Open <b>Scene</b> (key D) in the side bar, or press <b>Pose in Scene</b> on Faces, Babies, a Sim's page, a household page or the family tree. Scene opens in a window of its own; add Sims, pets and furniture with <b>Add…</b> under <b>In the scene</b>.</p>
-      <p><b>Add…</b> has <b>A household…</b> (a whole household, a legacy line-up, or a couple with their children), <b>A Sim from a photo…</b>, and a search box for any Sim, pet or piece of furniture, including Sims who have died (as ghosts), your photo Sims and furniture from your Downloads. Click a Sim or piece in the picture, or in <b>In the scene</b>, to select it; the panel's tabs then change it. <b>Remove from scene</b> is at the bottom of the panel.</p>
+      <p><b>Add…</b> has <b>A household…</b> (a whole household, a legacy line-up, or a couple with their children), <b>New photo Sim…</b>, and a search box for any Sim, pet or piece of furniture, including Sims who have died (as ghosts), your photo Sims and furniture from your Downloads. Click a Sim or piece in the picture, or in <b>In the scene</b>, to select it; the panel's tabs then change it. <b>Remove from scene</b> is at the bottom of the panel.</p>
       <p>Three tools sit in the top bar: <b>Select</b> (V), <b>Pose</b> (P) and <b>Look</b> (L). With Look, drag to turn and tilt the view, right-drag to slide it, and scroll or <b>+</b> and <b>−</b> to zoom; with nothing selected the arrow keys turn and tilt it, W A S D slide it, <b>Home</b> goes back to the starting view and <b>F</b> fits everyone in. Every 3D view in Studio works the same way. With Select, the arrow keys nudge what's selected, <b>R</b> turns it, Page Up and Page Down raise it, Ctrl+D copies furniture, Ctrl+A selects everything and a right-click opens a menu. <b>View</b> has Front, Side, Top, Close-up, Create-a-Sim and Game portrait, <b>Fit everyone in</b> and <b>Follow the selected Sim</b>. <b>Undo</b> and <b>Redo</b> (Ctrl+Z, Ctrl+Y) undo anything.</p>`},
     {id: "scene-pose", part: "scene", t: "How do I pose a Sim?", b: `
       <p>Select the Sim and open the <b>Pose</b> tab: pick a <b>Body pose</b>, <b>Hands</b>, something for them to hold, or <b>On furniture</b> to sit or lie on a piece in the scene. For your own pose, click a part of the body and turn it with the rings or the sliders.</p>
@@ -246,17 +256,17 @@
       <p><b>Save picture</b> keeps the view where your browser keeps downloads, and <b>Add to my video</b> puts it in one of your videos.</p>`},
 
     {id: "photo", part: "photo", t: "How do I make a Sim from a photo?", b: `
-      <p>Open <b>Photo Sims</b> in the side bar and press <b>New from a photo…</b> (or <b>A Sim from a photo…</b> in Scene's Add…). Choose a photo, their sex and age, and Studio makes a Sim whose face, colours, hair and clothes follow it.</p>
+      <p>Open <b>Photo Sims</b> in the side bar and press <b>New photo Sim…</b> (it's in Scene's Add… too). Choose a photo, their sex and age, and Studio makes a Sim whose face, colours, hair and clothes follow it.</p>
       <p>A clear photo, face on, works best, and a second one from the side helps a lot: <b>Add photos from other angles…</b> takes up to five more. The window goes in steps across the top (Photo, Face, Hair and clothes, Save, In the game), with tabs for <b>Face</b>, <b>Colours</b>, <b>Hair and clothes</b> and <b>Extras</b>. Their photos are kept with them, on this PC only, so you can change them from those photos later: untick <b>Keep the photos with them</b> if you'd rather not.</p>`},
     {id: "photo-likeness", part: "photo", t: "How do I make a photo Sim look more like the photo?", b: `
       <p>On the <b>Face</b> tab, press <b>Find a closer likeness</b>, or move the sliders for the head, brows, eyes, nose, mouth, jaw and ears yourself. <b>How closely to follow the photo</b> and <b>Bolder features, like a game Sim</b> change how Sim-like the face is.</p>
       <p>The <b>Colours</b> tab sets skin, eyes, hair, brows, facial hair and make-up; <b>Click something white or grey</b> on the photo corrects its colours first. On the <b>Extras</b> tab are glasses and jewellery, age lines, and moles, freckles, scars and birthmarks (<b>Add from the photo</b>, or <b>Place on their face</b> to put one where you click). For a Sim you've already saved, <b>Check for closer matches</b> shows what's changed since, before and after, to take or leave.</p>`},
     {id: "photo-hair", part: "photo", t: "How do I find hair and clothes to match the photo?", b: `
-      <p>It's done for you: once the photo is read, the closest hairstyle is put on, and the closest clothes too if the photo shows them from the shoulders to the hips. Others are in the lists on the <b>Hair and clothes</b> tab, and <b>Look again</b> searches again. <b>Choose a top, bottom or outfit…</b> lists everything you have, so a top and a bottom can be chosen apart; in the game the top still comes with a bottom picked to go with it.</p>
+      <p>It's done for you: once the photo is read, the closest hairstyle is put on, and the closest clothes too if the photo shows them from the shoulders to the hips. Others are in the lists on the <b>Hair and clothes</b> tab, and <b>Look again</b> searches again. <b>Choose a top, bottom or outfit…</b> lists everything you have, so a top and a bottom can be chosen apart; both go into the game.</p>
       <p><b>Find online…</b> lists Mod The Sims' newest hair or clothes, closest to the photo first. It reads the site only when you press <b>Look on Mod The Sims</b>, and compares each cover picture with the photo on this PC, which needs a picture-matching model fetched once from the tracker's own GitHub page (<b>Get the model</b>). <b>Try the closest on them</b> puts a few on your Sim without touching the game, and <b>Add</b> checks one and puts it in your Downloads, with the game closed and with Undo. <b>Look in other places too</b> adds links to a few other sites, which open in your browser. Make for the game can also make a hairstyle to the photo (see <b>How do I make new colours for the game?</b>).</p>`},
     {id: "photo-game", part: "photo", t: "How do I put a photo Sim in the game?", b: `
       <p>Close The Sims 2, open the Sim's window (<b>Change…</b> in Photo Sims) and press <b>Put in the game</b> under <b>In the game</b>, then <b>Put them in</b>. They go into the game's Sim Bin, ready to move into a household from Create-a-Family.</p>
-      <p>The window lists the steps in the game. Choose their <b>Age in the game</b> first; <b>Eyes in the photo's colour…</b>, <b>Hair in the photo's colour…</b> and the others make those colours for the game too, through Make for the game. A body shape of fit or fat, glasses and jewellery aren't carried, nor for now a hairstyle you made: the window says what was left out. <b>Undo</b> in Tracker's changes takes them out of the Sim Bin again (a Sim already in a household stays there).</p>`},
+      <p>The window lists the steps in the game. Choose their <b>Age in the game</b> first; <b>Eyes in the photo's colour…</b>, <b>Hair in the photo's colour…</b> and the others make those colours for the game too, through Make for the game. Their glasses, jewellery and any hair colour you made go in with them. A fit or fat body isn't carried; the window says what was left out. <b>Undo</b> in Tracker's changes takes them out of the Sim Bin again (a Sim already in a household stays there).</p>`},
     {id: "photo-list", part: "photo", t: "Where are all my photo Sims?", b: `
       <p>In <b>Photo Sims</b>, in the side bar: every Sim you've made from a photo, with whether they're in the game. Each has <b>Change…</b>, <b>Put in the game…</b>, <b>Share…</b> and <b>Pose in Scene</b>.</p>
       <p>Teens and older also have <b>Find a partner</b>, the single Sims in this neighbourhood who could suit them, and <b>See their children</b>, which opens Babies with them as a parent.</p>`},
@@ -344,7 +354,8 @@
         if (e.target.closest("[data-sg-close]")) d.close();
       });
     }
-    const tour = Studio.help.find(p => p.id === at)?.part === "lots" ? ["lotmaker", "Take the Lot maker tour"] : ["studio", "Take the Studio tour"];
+    const part = Studio.help.find(p => p.id === at)?.part;
+    const tour = part === "videos" && window.StudioVideos?.isOpen ? ["videos", "Take the video editor's tour"] : part === "lots" ? ["lotmaker", "Take the Lot maker tour"] : ["studio", "Take the Studio tour"];
     d.innerHTML = `<h2 id="sgTitle">The Studio guide</h2><p class="sg-tour"><button class="btn small" type="button" data-studio-tour="${tour[0]}">${tour[1]}</button> <span class="hint">where each part is, in a minute</span></p><div class="help">`
       + `<div class="help-search"><label class="sr" for="sgQ">Search the Studio guide</label><input type="search" id="sgQ" placeholder="Search the guide…" autocomplete="off"></div>`
       + `<nav class="help-toc" aria-label="Guide topics">${GUIDE_PARTS.map(([k, n]) => `<button class="chip-btn" type="button" data-sg-jump="${Studio.help.find(p => p.part === k).id}">${esc(n)}</button>`).join("")}</nav>`
@@ -460,7 +471,7 @@
   Studio.photosPanel = async () => {
     const shown = panel, hood = current, gone = () => panel !== shown || current !== hood;
     $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("person")}</span><div class="d-title"><h2 id="dName">Photo Sims</h2><p>Sims made from photos, kept in Studio</p></div>` + closeBtn;
-    $("#dActions").innerHTML = `<button class="btn small primary" type="button" id="phNew">New from a photo…</button><button class="btn small" type="button" id="phOpen">Open a shared file…</button><button class="btn small" type="button" data-studio-guide="photo" title="How to make, change and share photo Sims">Guide</button>`;
+    $("#dActions").innerHTML = `<button class="btn small primary" type="button" id="phNew">New photo Sim…</button><button class="btn small" type="button" id="phOpen">Open a shared file…</button><button class="btn small" type="button" data-studio-guide="photo" title="How to make, change and share photo Sims">Guide</button>`;
     setTabs([]);
     $("#phNew").onclick = () => Studio.scene({maker: "photo"});
     $("#phOpen").onclick = () => Studio.openShared(() => { if (panel?.kind === "photos") renderPanel(); });
@@ -474,7 +485,7 @@
     const sims = shown.list.slice().sort((a, b) => (b.made || 0) - (a.made || 0)), recs = inGame.sims || [];
     if (!sims.length) {
       $("#dBody").innerHTML = `<div class="empty"><h2>No photo Sims yet</h2>Make a Sim from one or more photos of a face, then pose them in Scene, share them or put them in the game.`
-        + `<p><button class="btn small primary" type="button" data-ph-new>New from a photo…</button></p></div>`;
+        + `<p><button class="btn small primary" type="button" data-ph-new>New photo Sim…</button></p></div>`;
       return;
     }
     const name = h => (typeof hoods !== "undefined" && hoods.find(x => x.id === h)?.name) || "this neighbourhood";

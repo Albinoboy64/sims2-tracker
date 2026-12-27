@@ -487,7 +487,7 @@ function ccFixHtml(f) {
     return `<p class="cc-fix"><button class="btn small" data-cc-shrink="${esc(f.files[0])}" title="A copy with smaller textures; Undo brings the original back">Make smaller</button></p>`;
   if (f.extra?.length) return `<p class="cc-fix"><button class="btn small" data-cc-fix="${esc(JSON.stringify(f.extra))}" data-cc-why="extra copies">Set aside the ${f.extra.length} extra cop${f.extra.length === 1 ? "y" : "ies"}</button></p>`;
   if (["broken", "wrong_game", "sims2pack", "archive", "program", "missing_mesh"].includes(f.kind) && f.files.length)
-    return `<p class="cc-fix"><button class="btn small" data-cc-fix="${esc(JSON.stringify(f.files))}" data-cc-why="${esc(CC_KIND[f.kind]?.[0] || f.kind)}">Set ${f.files.length === 1 ? "it" : `all ${f.files.length}`} aside</button></p>`;
+    return `<p class="cc-fix"><button class="btn small" data-cc-fix="${esc(JSON.stringify(f.files))}" data-cc-why="${esc(CC_KIND[f.kind]?.[0] || f.kind)}">Set aside${f.files.length === 1 ? "" : ` all ${f.files.length}`}</button></p>`;
   return "";
 }
 /* While set aside or Undo runs (the first change records every file in Downloads, which takes a while in a big
@@ -580,7 +580,7 @@ function ccHalvesHtml() {
   const left = h.left_out ? ` ${h.left_out} file${h.left_out === 1 ? "" : "s"} your neighbourhoods use ${h.left_out === 1 ? "wasn't" : "weren't"} searched.` : "";
   const unsaved = h.used && !h.result ? " Files your neighbourhoods use are in this search, so don't save until it ends." : "";
   if (h.result === "found") return `<div class="banner cc-changes" role="status">${ic("info")} <div><b>Found it: ${esc(h.file)}.</b> The problem went away when this file was set aside. Everything is back in Downloads.${left}`
-    + `<div class="cc-change-btns"><button class="btn small primary" data-cc-fix="${esc(JSON.stringify([h.file]))}" data-cc-why="the problem file">Set it aside</button><button class="btn small" data-halves="stop">Done</button></div></div></div>`;
+    + `<div class="cc-change-btns"><button class="btn small primary" data-cc-fix="${esc(JSON.stringify([h.file]))}" data-cc-why="the problem file">Set aside</button><button class="btn small" data-halves="stop">Done</button></div></div></div>`;
   if (h.result === "not_here") return `<div class="banner cc-changes" role="status">${ic("info")} <div><b>It isn't one of these files.</b> The problem still happened with each of them set aside, so it's probably something else, such as a game mod, a save or the game itself. Everything is back in Downloads.${left}`
     + `<div class="cc-change-btns"><button class="btn small" data-halves="stop">Done</button></div></div></div>`;
   return `<div class="banner cc-changes" role="status">${ic("info")} <div><b>Finding the problem file: round ${h.round + 1}.</b> ${h.aside.toLocaleString()} of ${h.suspects.toLocaleString()} suspect files ${h.aside === 1 ? "is" : "are"} set aside, kept safe in the tracker's folder. Play until you'd expect the problem, close the game, then say what happened. About ${h.rounds_left} round${h.rounds_left === 1 ? "" : "s"} left.${left}${unsaved}`

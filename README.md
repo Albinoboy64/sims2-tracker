@@ -1153,7 +1153,7 @@ for its face and pose models). **Faces** opens in the side drawer (Babies is wit
 it under Family & love), **Scene**, **Videos** and **Make for the game** fill the
 window, and **Photo Sims** lists every Sim made from a photo, each with
 Change, Put in the game, Share, Pose in Scene and Undo, Find a partner and See their
-children (teens and older), and **New from a photo**. The **Lot maker** (in
+children (teens and older), and **New photo Sim**. The **Lot maker** (in
 Studio's side bar) builds lots for the game's lot bin. Its tools for bringing in a
 plan, photo or scan, and a family and a Sims2Pack, are folded until you open them; a
 floor plan picture and its scale are kept with the lot (in this browser) and come back

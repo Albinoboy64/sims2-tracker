@@ -236,7 +236,7 @@
           + `<button type="button" class="btn small" data-sc-share="${s.id}" title="One file to send to a friend with the tracker">Share</button>`
           + `<button type="button" class="btn small sq" data-sc-del="${s.id}" aria-label="Delete ${esc(s.name)}" title="Delete this saved scene">✕</button></li>`).join("") + `</ul>`
       : `<p class="hint">No saved scenes yet: Save scene keeps the one you're working on.</p>`)
-      + `<div class="sc-dlg-end"><button type="button" class="btn" id="scOpenShared" title="A scene, photo Sim or video a friend shared">Open a shared file</button><button type="button" class="btn" id="scNew">New scene</button></div>`, box => {
+      + `<div class="sc-dlg-end"><button type="button" class="btn" id="scOpenShared" title="A scene, photo Sim or video a friend shared">Open a shared file…</button><button type="button" class="btn" id="scNew">New scene</button></div>`, box => {
       box.querySelectorAll("[data-sc-share]").forEach(b => b.onclick = () => window.Studio?.share("scene", [b.dataset.scShare]));   // (phase 4.3)
       box.querySelectorAll("[data-sc-aside]").forEach(b => b.onclick = async () => {   // (8.37, item 25)
         const at = +b.dataset.scAside, x = aside.find(y => y.at === at);

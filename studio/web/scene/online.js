@@ -244,7 +244,7 @@
     ph.goGame = !!PH.goGame; PH.goGame = false;
     // (Part 7) the steps across the top, each a button to its part; the current one marked
     const STEPS = [["photo", "Photo"], ["face", "Face"], ["wear", "Hair and clothes"], ["save", "Save"], ["game", "In the game"]];
-    dialog(edit ? `Change ${esc(edit.name)}` : "A Sim from a photo",
+    dialog(edit ? `Change ${esc(edit.name)}` : "New photo Sim",
       `<ol class="sc-steps" id="scPhSteps" aria-label="Steps">${STEPS.map(([k, t], n) => `<li><button type="button" class="sc-step" data-ph-step="${k}"><b>${n + 1}</b> ${t}</button></li>`).join("")}</ol>`
       + `<div class="sc-ph2"><div class="sc-ph2-photos">`
       + (edit ? "" : `<div class="sc-tools"><button type="button" class="btn small primary" id="scPhFile">Choose a photo…</button>`

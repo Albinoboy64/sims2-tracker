@@ -19,7 +19,7 @@
     {key: "hair", title: "Hair colours", text: "Any hairstyle in your own colours: even, streaks, ombré or tips, a pattern or your own picture.", status: "ready"},
     {key: "clothes", title: "Clothes colours", text: "Tops, bottoms and full outfits in new colours, patterns or a picture of your own.", status: "ready"},
     {key: "furniture", title: "Furniture colours", text: "A new colour for a sofa, bed or any piece with the game's colour choices.", status: "ready"},
-    {key: "sims", title: "Sims from photos", text: "A Sim made from a photo, into the Sim Bin. Made in Scene.", status: "ready", scene: "photo"},
+    {key: "sims", title: "Photo Sims", text: "A Sim made from a photo, into the Sim Bin. Made in Scene.", status: "ready", scene: "photo"},
     {key: "songs", title: "Songs on the radio", text: "Your own song on one of the game's stations. Made in Scene.", status: "ready", scene: "song"},
     {key: "skins", title: "Skin tones", text: "Skin tones of your own, which children can inherit.", status: "ready"},
     {key: "makeup", title: "Make-up, brows and beards", text: "Lipstick, eyeshadow, eyeliner, blush, eyebrows and facial hair in new colours.", status: "ready"},
@@ -338,7 +338,7 @@
       + (M.items === null ? progHtml(null, "Reading the game's list") : list.length
         ? `<ul class="mk-items">${cards(list).map(itemCard).join("")}</ul>`
           + (M.total > list.length && M.from !== "scene" ? say(`Showing ${list.length} of ${M.total}. Type to find others.`) : "")
-        : say(M.from === "downloads" ? "Nothing from Downloads matches." : M.from === "scene" ? (M.kind === "hairstyles" ? "No photo Sim has their photo's hair outline kept yet. In Scene, open a photo Sim's photo window and press Find the closest to the photo; a turned photo gives the side too." : M.kind === "skins" ? "No photo Sim has a skin colour read from their photo yet. Make one in Scene with A Sim from a photo." : "No photo Sim has a hairstyle or clothes chosen yet. Make one in Scene with A Sim from a photo.") : "Nothing matches."))
+        : say(M.from === "downloads" ? "Nothing from Downloads matches." : M.from === "scene" ? (M.kind === "hairstyles" ? "No photo Sim has their photo's hair outline kept yet. In Scene, open a photo Sim's photo window and press Find the closest to the photo; a turned photo gives the side too." : M.kind === "skins" ? "No photo Sim has a skin colour read from their photo yet. Make one in Photo Sims." : "No photo Sim has a hairstyle or clothes chosen yet. Make one in Photo Sims.") : "Nothing matches."))
       + `</div>`;
   }
   // (8.37, item 47) one card an item, its ages inside it, a picture where the game has one, and Age and Kind filters
@@ -1131,7 +1131,7 @@
   async function onPhotoSim() {
     let sims = [];
     try { sims = (await api("/api/studio/photosims")).sims || []; } catch (e) { return toast(couldnt("list your photo Sims", e), true); }
-    if (!sims.length) return toast("You haven't made a photo Sim yet. Sims from photos, under Sims and sound, starts one.", false, 8000);
+    if (!sims.length) return toast("You haven't made a photo Sim yet. Photo Sims, under Sims and sound, starts one.", false, 8000);
     let pick = sims[0].id;
     const html = `<label class="ask-field"><span>Photo Sim</span><select id="mkPhotoPick">${sims.map(x => `<option value="${esc(x.id)}">${esc(x.name || "A photo Sim")}</option>`).join("")}</select></label>`
       + `<p class="hint">Their window opens in Scene. What you made is listed with the game's own choices.</p>`;

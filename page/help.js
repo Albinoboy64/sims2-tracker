@@ -40,7 +40,7 @@ const HELP = [
     {id: "missingcc", t: "How do I find a Sim's missing custom content?", b: `
       <p>Near the end of the Downloads check, <b>Sims' missing custom content</b> lists Sims in this neighbourhood whose hair, clothes or accessories aren't in Downloads. A Sim's page links to it from its <b>⋯</b> menu.</p>`},
     {id: "restore", t: "How do I restore a backup?", b: `
-      <p>In <b>Versions &amp; backups</b>, open the neighbourhood and choose <b>Go back to a backup</b>: the <span class="chip">Backups</span> tab opens at the newest. Press <b>Restore…</b> beside the backup you want, with the game closed. The tracker backs up what's there first.</p>
+      <p>In <b>Versions &amp; backups</b>, open the neighbourhood and choose the <span class="chip">Backups</span> tab, with the newest at the top. Press <b>Restore…</b> beside the backup you want, with the game closed. The tracker backs up what's there first.</p>
       <p>Not sure which one? <b>Check</b> beside a backup shows whether any Sims, households or family links in it are missing from your neighbourhood now. A backup's <b>⋯</b> has <b>New version from this…</b>, which keeps it as a separate version and leaves the one you're playing alone, and Delete.</p>`},
     {id: "changes", t: "How do I undo something the tracker did to my game?", b: `
       <p>Open <b>Tracker's changes</b>: everything the tracker changed in this game's folders, newest first, with a way to undo each (<b>Undo</b>, or for a version, <b>Open Versions &amp; backups</b>). Close the game before undoing anything.</p>
@@ -224,7 +224,7 @@ const HELP = [
 
   {id: "hg5", name: "The table and Sims' pages", pages: [
     {id: "simpage", t: "How do I see everything about one Sim?", b: `
-      <p>Click a <b>Sim's name</b>. Their page has tabs: <span class="chip">Overview</span> <span class="chip">Relationships</span> <span class="chip">Notes</span> <span class="chip">Timeline</span> (with a Story view). Their goals are at the top of Overview, and the header has buttons for Looks, Heir, Find a partner and their household; ⋯ has Similar faces and the family tree.</p>
+      <p>Click a <b>Sim's name</b>. Their page has tabs: <span class="chip">Overview</span> <span class="chip">Relationships</span> <span class="chip">Notes</span> <span class="chip">Timeline</span> (with a Story view). Their goals are at the top of Overview, and the header has buttons for Looks, Heir, Find a partner, their household and Family tree; ⋯ has Similar faces and Missing custom content.</p>
       <p>Overview shows, from the last save, their aspiration level (Platinum, Gold, OK, Low, Near failure or Failure), their age in Sim days, and <b>Permanent platinum</b> once their Lifetime Want has come true. It also has their skills, personality, wants and fears, career, turn-ons, talent badges, hobbies and hidden skills, and exactly what they still need for their <b>next promotion</b>. The age is left out where the save's numbers can't be trusted (many of the game's premade Sims), and pets and young adults at college have none.</p>
       <p>Click a Sim's <b>face</b> to see them at every life stage the tracker has a picture of. Click a <b>household name</b> for the whole household.</p>`},
     {id: "search", t: "How do I find Sims in the table?", b: `

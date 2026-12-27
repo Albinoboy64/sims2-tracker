@@ -6,6 +6,7 @@
    KEEP UP TO DATE: a new feature gets a step in the right tour, and every release gets a WHATS_NEW entry
    (a test checks the current version has one). */
 const firstSim = () => data?.sims.find(s => s.playable && !s.dead && !s.gone) || data?.sims[0];
+const firstHousehold = () => (data?.families || []).find(f => f.household && f.members.length) || null;
 const tourPanel = p => () => { if (data) openPanel(p); };
 const TOURS = {
   basics: {icon: "home", title: "The basics", about: "Finding your way around: neighbourhoods, the table and the toolbar", steps: [
@@ -14,7 +15,7 @@ const TOURS = {
     {at: "#status", title: "Always up to date", text: "Keep this window open while you play. Each time you <b>save in The Sims 2</b>, this page updates within a few seconds."},
     {at: "#grid", title: "The table", text: "Every Sim, grouped by household in your play order. Click a <b>Sim's name</b> for their page, or a <b>household's name</b> for the whole family."},
     {at: ".search", title: "Search", text: () => "Find Sims by name, job, Lifetime Want, turn-on or your notes. " + ({on: "Press <b>/</b> to jump here, or ", alt: "Press <b>Alt+/</b> to jump here, or "}[keyMode()] || "Press ") + "<b>Ctrl+K</b> to find any tool, setting, Sim or lot. If only Sims who aren't listed match, such as townies, <b>Show them</b> lists them."},
-    {at: "#rail", title: "The side bar", text: "Everything the tracker does, in groups: <b>Playing</b>, <b>Family &amp; love</b>, <b>Neighbourhood</b> and <b>Look after</b>, and <b>Studio</b> when it's on. Tools you use less often wait under <b>More tools</b>, and show themselves when they have something to tell you. Single-key shortcuts can be turned on or off in <b>Settings</b>, under <b>Comfort</b>."},
+    {at: "#rail", title: "The side bar", text: "Everything the tracker does, in groups: <b>Playing</b>, <b>Family &amp; love</b>, <b>Neighbourhood</b> and <b>Look after</b>, and <b>Studio</b>, with its tools folded under it, when it's on. Tools you use less often wait under <b>More tools</b>, and show themselves when they have something to tell you. Single-key shortcuts can be turned on or off in <b>Settings</b>, under <b>Comfort</b>."},
     {at: "#helpBtn", title: "Help and tours", text: "<b>Help</b> answers \"how do I…\" questions about every part, with a search box, and its <b>Tours</b> button has a short tour for each part of the tracker."}]},
   table: {icon: "table", title: "The table", about: "Views, sorting, columns, notes and rating looks", steps: [
     {at: "#grid tr.hh, #showMenu", title: "Households", text: () => oneList() ? "Your Sims are in one list now, each with their household's number in your rotation. To see them household by household, open <b>Who's listed ▾</b> and untick All Sims in one list."
@@ -23,7 +24,8 @@ const TOURS = {
     {at: "#grid .simlink", title: "A Sim's menu", text: "Right-click a Sim's row, or press <b>Shift+F10</b> on it, to open their page, rate their looks, add a note or open their household."},
     {at: '#grid th[data-col="looks"]', title: "Looks", text: "Your own rating: 💖 pretty or 👎 ugly, one click (click again to clear). It stays in the tracker; the game never sees it."},
     {at: "#viewMenu", title: "Views", text: "Ready-made views (My households, Single townies, Heirs) and your own: who's listed, the columns, the sort and the search, in one click."},
-    {at: "#showMenu", title: "Who's listed and Columns", text: "<b>Who's listed</b> chooses who's shown: Family Bin households, townies, Sims who died or left. <b>Columns</b> chooses what's shown, from skills to hidden abilities."}]},
+    {at: "#showMenu", title: "Who's listed and Columns", text: "<b>Who's listed</b> chooses who's shown: Family Bin households, townies, Sims who died or left. <b>Columns</b> chooses what's shown, from skills to hidden abilities."},
+    {at: "#importBtn", title: "Import", text: "Brings in notes and your play order from a tracking spreadsheet you already keep. It shows what it found first, and adds only what the saves don't have."}]},
   sim: {icon: "person", title: "A Sim's page", about: "Everything about one Sim: overview, relationships, notes and Timeline", steps: [
     {go: () => { const s = firstSim(); if (s) openPanel({kind: "sim", guid: s.guid, tab: "overview"}); }, at: "#dHead", title: "A Sim's page", text: "Click any Sim's name to open their page. Click their face to see them at every life stage."},
     {at: "#dActions", title: "Quick actions", text: "Rate their looks, mark them as their generation's <b>👑 Heir</b>, find them a partner or open their household. <b>Family tree</b> is on the same row, and <b>⋯</b> has Similar faces and missing custom content."},
@@ -43,7 +45,13 @@ const TOURS = {
     {at: "#facesBtn", title: "Faces", text: "Any Sim or pet in 3D, as the game saved them, baby to elder. Put a second Sim beside them, or their whole household. <b>Bigger view</b> shows the whole body, poses and the game's animations."},
     {go: tourBabies, at: "#babyF3d, #dBody", title: "Babies", text: "Pick any two Sims, or one of your couples, for the chances of hair, eyes and skin by the game's own rules. <b>Show their children in 3D</b> makes a possible child at every age, and <b>Another child</b> rolls again."},
     {go: tourBabies, at: "#babyF3d .f3d-more-btn, #babyF3d, #dBody", title: "More", text: "Under <b>More</b>: the outfit, possible twins, head poses, real sizes, <b>Create-a-Sim view</b>, which parent each face part comes from, and whether their children in 3D are made for each couple you choose."},
-    {at: "#partnerBtn", title: "Find a partner", text: "For a single Sim: who's free, turn-on matches, and what their children could look like."}]},
+    {go: tourPanel({kind: "match"}), at: "#dTabs, #dBody", title: "Find a partner", text: "A tab in <b>Relationships</b>. For a single Sim: who's free, turn-on matches, and what their children could look like."},
+    {at: "#gravesBtn", title: "Graveyard", text: "Every Sim who has died, with their parents, partners and children, and how they died where their urn or gravestone says."}]},
+  household: {icon: "home", title: "A household's page", about: "One household: its Sims, album, notes and next turn", steps: [
+    {go: () => { const f = firstHousehold(); if (f) openPanel({kind: "family", id: f.id, tab: "members"}); }, at: "#dHead", title: "A household's page", text: "Click a household's name in the table to open its page: who lives there, its money and where it lives."},
+    {at: "#dActions", title: "Quick actions", text: "Its place in your rotation, their family tree, a challenge scored from your saves, <b>Their next turn</b>, their house on the Map, and a <b>Story book</b> to print."},
+    {at: "#dTabs", title: "Tabs", text: "<b>Members</b>, <b>Album</b> for their snapshots, <b>Notes</b> for the household, and <b>Timeline</b> for everything that has happened to them."},
+    {at: "#dBody", title: "Members", text: "Everyone who lives there, with pets, promotions within reach and babies on the way. Below, <b>Their next turn</b> has wants and plans, and <b>Last turn</b> what happened when you last played them."}]},
   hood: {icon: "map", title: "Your neighbourhood", about: "The map, lots, album, stats and careers", steps: [
     {at: "#mapBtn", title: "Map", text: "The neighbourhood drawn from your save. Click a lot for its picture and history; the slider at the bottom goes back through who lived where. <b>Lots</b> at the top lists every lot."},
     {at: "#picsBtn", title: "Album", text: "Your Storytelling snapshots and family albums in one place."},
@@ -54,7 +62,7 @@ const TOURS = {
     {at: "#lookHead", title: "How your game is doing", text: "The number beside <b>Look after</b> says how many of four checks are clear: the save, your Downloads, crashes and memory. A dot marks the tool to look at, and Today shows the last two weeks."},
     {at: "#chgBtn", title: "Tracker's changes", text: "Everything the tracker changed in your game's folders, newest first, with a way to undo each."},
     {at: "#verBtn", title: "Versions & backups", text: "Automatic backups after you play, extra versions of a neighbourhood you can switch to, and a fresh copy of the game's own neighbourhoods."},
-    {go: tourPanel({kind: "versions"}), at: "#dTabs, #dBody", title: "Four tabs", text: "<b>Versions</b> and <b>Backups</b> for each neighbourhood, <b>Storage</b> for where everything is kept, and <b>Automatic backups</b>. Everything asks first and works with the game closed."}]},
+    {go: tourPanel({kind: "versions"}), at: "#dTabs, #dBody", title: "Four tabs", text: "<b>Backups</b> and <b>Versions</b> for each neighbourhood, <b>Storage</b> for where everything is kept, and <b>Automatic backups</b>. Everything asks first and works with the game closed."}]},
   cc: {icon: "puzzle_piece", title: "Downloads check", about: "Checking, tidying and updating your custom content safely", steps: [
     {at: "#ccBtn", title: "Downloads check", text: "Checks everything in your Downloads folder: damaged files, mods that clash, missing meshes or textures, and duplicates."},
     {go: () => openCc(undefined, "ccStab"), at: "#ccStab, #ccview", title: "Game stability", text: "At the top: the memory limit, pink soup and graphics memory for your copy of the game, and why it last crashed, read from the game's own logs. Each line says how sure it is. <b>Game stability</b> in the side bar opens it too."},
@@ -70,13 +78,13 @@ const TOURS = {
   // (8.37, item 6) Studio's own tour: offered on the Studio page until taken, and at the top of the Studio guide
   studio: {icon: "sparkle", title: "Studio", about: "What each Studio tool makes, and where to find it",
     need: () => !!window.Studio && !!document.querySelector("#studioHomeBtn"), steps: [
-    {at: "#facesBtn", title: "Studio and Faces", text: "Studio makes things from your Sims: pictures, videos, Sims from photos and new things for the game. <b>Faces</b> shows your Sims' faces in 3D, and what two Sims' babies might look like."},
+    {at: "#facesBtn", title: "Studio and Faces", text: "Studio makes things from your Sims: pictures, videos, photo Sims and new things for the game. <b>Faces</b> shows your Sims' faces in 3D, and what two Sims' babies might look like."},
     {at: "#sceneBtn", title: "Scene", text: "Pose Sims together on a lot, add furniture and save a picture or a short video."},
     {at: "#videosBtn", title: "Videos", text: "Put clips, pictures, titles and music together into a video."},
     {at: "#photosBtn", title: "Photo Sims", text: "Make a Sim from a photo, then share them with a friend or put them in the game."},
     {at: "#makerBtn", title: "Make for the game", text: "New colours of hair, clothes, make-up and furniture, and walls, floors and more. They go in the game only when you press <b>Put in the game</b>, each with Undo."},
     {at: "#lotMakerBtn", title: "Lot maker", text: "Make a lot, from an empty one to a house with rooms and a roof, and put it in the game's lot bin."},
-    {go: tourPanel({kind: "studio"}), at: '#dActions [data-studio-guide]', title: "The Studio page and the guide", text: "The <b>Studio</b> heading in the side bar opens this page: each tool in a line, with Open. Every Studio tool has a <b>Guide</b> button that explains it in words; the same pages are in Help, under Studio."}]},
+    {go: tourPanel({kind: "studio"}), at: '#dActions [data-studio-guide]', title: "The Studio page and the guide", text: "<b>Studio</b> in the side bar opens this page, and shows its tools under it: each tool in a line, with Open. Every Studio tool has a <b>Guide</b> button that explains it in words; the same pages are in Help, under Studio."}]},
   // (Phase 7) a feature tour: offered after an update past its "version", in Tours only where "need" says it applies.
   // A step's own "need" drops it where it doesn't. Its words match the player's guide (Studio.help, "lots").
   lotmaker: {icon: "building", title: "The Lot maker", about: "Make lots for your game, and check the ones you have", version: "8.00",
