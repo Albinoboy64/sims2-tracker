@@ -833,7 +833,10 @@
   // Front, Side, Top and Fit on a lot: turned a little (turns: degrees, the first that shows them) where a wall or a plant would be
   // between the camera and who's in view; where one of them stays hidden (1180), that's said, with the walls offered cut away or down.
   // all (Fit): a turn that puts one of them in front of another counts against it as well
-  let wayNote = null;
+  let wayNote = null, wayFor = "";
+  // (1203) said of one view of the lot: gone once the picture's turned, or the walls, the floors shown or the spot change
+  const wayView = () => { const l = S.scene.lot || {}, c = cam(); return [l.id, l.walls || "", l.top || 0, l.level || 0, l.at, c.yaw.toFixed(3), c.pitch.toFixed(2)].join("|"); };
+  const wayOver = () => { if (wayNote && wayFor !== wayView()) { wayNote.remove(); wayNote = null; } };
   function clearWay(who, turns, all = false) {
     wayNote?.remove(); wayNote = null;
     const pl = lotInfo() && S.view?.places?.[S.room.slot], body = who.slice(0, 6).map(a => ["head", "spine2", "pelvis"].map(b => worldOf(a, b)).filter(Boolean)), pts = body.flat();
@@ -856,7 +859,7 @@
     // picture goes, so a wall further back can still hide someone behind it; down, all but its foot
     const drawn = (walls, z, near) => !walls || z <= S3View.WALL_LOW || walls === "cut" && near <= 0.3;
     const over = walls => S.scene.lot.top || walls ? lotTop(walls) ?? 1e9 : 1e9;   // (the height nothing's drawn above, with the walls so)
-    const seen = (turn, walls = cut) => {   // ([how much of them the camera would see, the first of them and the worst hidden counted again; how much of the worst hidden])
+    const seen = (turn, walls = cut) => {   // ([how much of them the camera would see, the first of them and the worst hidden counted again; how much of the worst hidden; and of the first])
       const y = k.yaw + turn * deg, ct = Math.cos(k.tilt), F = [ct * Math.sin(y), ct * Math.cos(y), -Math.sin(k.tilt)];
       const O = inLot([k.cx + k.px + k.dist * F[0], k.py + k.dist * F[1], k.cz + k.dist * F[2]]);
       const N = O.map((x, q) => (x - T[q]) / k.dist);   // (towards the camera)
@@ -867,19 +870,21 @@
       const each = []; let from = 0;
       for (const b of body) if (b.length) { each.push(shows.slice(from, from + b.length).filter(Boolean).length / b.length); from += b.length; }
       const worst = Math.min(...each);
-      return [(shows.filter(Boolean).length / P.length + each[0] + worst) / 3, worst];
+      return [(shows.filter(Boolean).length / P.length + each[0] + worst) / 3, worst, each[0]];
     };
     const apart = turn => {   // (1141: 1 with nobody standing in front of anyone else, down to a half: a turn past a wall that puts one behind another is a last choice)
       const y = k.yaw + turn * deg, sx = Math.cos(y), sy = Math.sin(y), at = body.map(b => b.map(p => [p[0] * sx - p[1] * sy, p[0] * sy + p[1] * sx]));
       return 0.5 + 0.5 * at.flatMap((b, i) => b.map(p => !at.some((o, j) => j !== i && o.some(q => q[1] > p[1] + 0.05 && Math.abs(q[0] - p[0]) < 0.3)))).filter(Boolean).length / pts.length;
     };
     let best = [0, seen(0)[0], 1];
-    for (const t of turns) { if (best[1] > 0.9 && best[2] > 0.9) break; const n = seen(t)[0], m = all ? apart(t) : 1; if (n * m > best[1] * best[2] + 0.01) best = [t, n, m]; }
+    // (1209: Front and Side turn for the one chosen; somebody beside them behind a wall is only said)
+    for (const t of !all && seen(0)[2] > 0.9 ? [] : turns) { if (best[1] > 0.9 && best[2] > 0.9) break; const n = seen(t)[0], m = all ? apart(t) : 1; if (n * m > best[1] * best[2] + 0.01) best = [t, n, m]; }
     if (best[0]) { cam().yaw = f3dWrap(cam().yaw + best[0] * deg); draw(); }
     if (seen(best[0])[1] > 0.6) return;
     const help = {"": ["cut", "down"], cut: ["down"]}[cut]?.find(w => [0, ...turns].some(t => seen(t, w)[1] > 0.6));   // (the walls are what hides them)
     wayNote = toast(`Something on the lot is in the way${help ? "." : ": move the scene, or turn the picture."}`, false, 8000, {one: "lotway",
       ...(help ? {action: {label: help === "cut" ? "Cut the walls away" : "Take the walls down", run: async () => { if (S.open && S.scene.lot && (S.scene.lot.walls || "") === cut) { await change(["bg"], () => { S.scene.lot = {...S.scene.lot, walls: help}; }); render(); clearWay(who, turns, all); sideAndTop(); } }}} : {})});
+    wayFor = wayView();
   }
   // (1.05) the lot's ground or floor under a point of the picture, as drawn (a slope, a foundation, another storey):
   // {at: [x, y, z] in the scene, level: the floor it's on}, or the scene's own floor (z 0) where the lot has none

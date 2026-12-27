@@ -1,13 +1,19 @@
 # Parked ideas and work left for later
 
 Ideas that aren't being built now, and why. Known problems a player might meet are in the README's
-**Known issues** section instead. Last checked: 26 December 2026, after 8.76. When something here is built, take it off this list in the same commit; when an
+**Known issues** section instead. Last checked: 27 December 2026, after 8.85. When something here is built, take it off this list in the same commit; when an
 idea is turned down, move it to "Not doing" with the reason, so it isn't suggested again.
 
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.84 to 8.85 (27 Dec 2026).
+Everything before these went out in 8.84 to 8.85 (27 Dec 2026).
+
+- "Names: clothes, hair, make-up and things on a lot read better again. 8.84 and 8.85 broke some names that were right before, such as \"Trash can\"."
+- "Scene: Front and Side stay straight when only somebody beside the Sim you chose is hidden. The message about something in the way goes once you change the view or the walls."
+- "Lots: Sims stand on a foundation with no floor laid on it, not in it."
+- "Copying a video: \"The part is shorter now\" goes away when you change the part again."
+- "The tracker keeps nothing of its own inside a game folder. If its data folder is in one, 3D faces say so and how to move it."
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 

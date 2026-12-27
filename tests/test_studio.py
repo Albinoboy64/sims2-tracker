@@ -885,7 +885,7 @@ class SceneFiles(TempCase):
         self.assertGreater(pic[4 * (40 * 20 + 20) + 1], 3 * pic[4 * (40 * 20 + 20)], "green in the middle")
 
     def test_the_games_names_in_plain_words(self):
-        for name, want in [("expensivecamelback", "Expensive camel back"), ("sectionalluxuryendleft", "Sectional luxury end left"),
+        for name, want in [("expensivecamelback", "Expensive camelback"), ("sectionalluxuryendleft", "Sectional luxury end left"),
                            ("colonial2worn", "Colonial 2 worn"), ("artnouveaubrowndk01", "Art nouveau brown dark 01"), ("", ""),
                            ("zqxv", "Zqxv")]:
             with self.subTest(name=name):
@@ -2602,7 +2602,15 @@ class SceneFiles(TempCase):
         lid = studio.lot_tiles(p7)
         with mock.patch.object(studio, "lot_tiles", lambda _p: (*lid[:3], bytes(3 * 20 * 20 * 4) + bytes(2 * 20 * 20 * 4))):
             none = studio.lot_stage(Planner(), hood, 7, "inside", level=3, near=True)["lot"]
-        self.assertEqual((none["level"], none["bare"]), (2, [2, 3]))
+        self.assertEqual((none["level"], none["bare"]), (2, [3]))
+        # (1210) a foundation under x 8 to 12, y 2 to 6 alone and no floor laid on it: its Ground floor is still offered, and gone to from outside
+        part = [v if L != 2 or 8 <= x <= 12 and 2 <= y <= 6 else 4.5 for v, (L, x, y) in zip(found, ((L, x, y) for L in range(5) for x in range(21) for y in range(21)))]
+        lv7 = studio.lot_levels(p7)
+        with mock.patch.object(studio, "lot_tiles", lambda _p: (*lid[:3], bytes(5 * 20 * 20 * 4))), mock.patch.object(studio, "lot_levels", lambda _p: (*lv7[:3], tuple(part))):
+            out = studio.lot_stage(Planner(), hood, 7, "inside", at=(15.5, 15.5), level=1)["lot"]
+            onto = studio.lot_stage(Planner(), hood, 7, "inside", at=(15.5, 15.5), level=2, near=True)["lot"]
+        self.assertNotIn(2, out.get("bare", []), "the Ground floor stays in Stand on")
+        self.assertEqual((onto["level"], onto["spot"]), (2, [11.5, 5.5]))
         # laid with the game's materials: a GUID through the catalogue, a name as it is; one with no picture left out
         with mock.patch.object(studio, "floor_materials", return_value={"8cc25f32": "floor_slate01"}),                 mock.patch.object(studio, "_material_tex", side_effect=lambda pl, n: {"floor_slate01": "t-slate", "floor_wood1": "t-wood"}.get(n)):
             parts = studio.lot_floor_parts(Planner(), p7, studio.lot_levels(p7), (0, 20, 0, 20), lambda X, Y, Z: (X, Y, Z))

@@ -163,66 +163,6 @@ OBJ_FAMILY = {"sofa": "sofa", "loveseat": "loveseat", "armchair": "chairliving",
               "diningtable": "tabledining", "coffeetable": "tablecoffee", "doublebed": "beddouble", "singlebed": "bedsingle",
               "plant": "plant", "lamp": "lightingfloor", "bookcase": "bookcase", "fireplace": "fireplace", "stereo": "stereo",
               "rug": "rug", "crib": "crib"}
-WORDS = sorted(set("""wall mounted shelves shelf sculpture bowling trophy accessory teacup trash can mailbox counter
-fridge cheap stove oven sink toilet shower bath tub mirror painting picture computer television phone alarm smoke
-detector fire light lighting ceiling window door table end coffee desk dresser lamp hanging plant bush tree flower
-bed chair sofa bench toy box crib aquarium stair staircase railing fence gate hedge pool ladder grill barbecue tub hot
-art nouveau atomic age colonial country club worn expensive camel back modern steel frame sectional diner jock
-luxury concave convex connector end left right single no arm value plain striped loft lounge quaint mission medieval
-moroccan tiki hotel groovy egg socialite surfer sporty teddy bear comfy designer folding gearhead bohemian bench arbor
-bone park klippan ektorp karlstad poang skruvsta wine glass diamond cutout goth heart basic canopy murphy oriental malm
-hemnes kids cheap classic elite fantasy moderate racecar under water dining patio plastic party balloons wedding bow
-bride groom outdoor sash outside wood office standard nightclub nominell burke bistro jules fork community lot danish
-tech upscale adirondack benno round square small large big long short high low tall glass metal iron oak pine cherry
-walnut maple bamboo wicker leather velvet fabric floral flower flowers stripe stripes check checker checked plaid tile
-tiles tiled carpet rug fuzzy shag beige brown black white grey gray red green blue yellow orange pink purple gold silver
-cream ivory tan rose peach mint olive navy teal lime light dark pale deep soft warm cool paint painted brick stone marble
-granite slate concrete stucco siding vinyl clapboard panel panels paneling wainscoting wallpaper paper damask pattern
-deco victorian tudor craftsman cottage rustic retro vintage antique old new fancy simple pretty grand royal regal
-herringbone parquet plank planks board boards linoleum diamond mosaic hex hexagon octagon circle star starburst swirl
-wave waves dots dotted polka grid lines line screen bead beads crown trim neutral jewel pastel snow flake snowflake
-sand shell atlantic oyster mist morning coral midas touch celery snap delft powder lavender blush mahogany mahogony
-dk lt md wh lamp torch floor table stand chair living coffee bed double tree ficus palm fern cactus bush potted pot plant ceramic
-shelf book case mantle hearth stereo boom box speaker cabinet chest end night sofa love seat double queen king twin
-bunk crib cot sleigh four poster platform
-activity adult airplane airvent algae alley aluminum anchor apartment apple aquarium arch architecture armoire articulated aspiration awning baby balcony ball ballet balloon balustrade banana banner bar
-barbeque barrel barstool baseball basket basketball bass bay beach beans bee beveled birch bird birthday blender blinds block blocks blueprint bonsai boot booth bottle bouquet bowl brass brasserie broken
-brush bucket bug buffet building bulb bumper bus buzzer cactus cafeteria cage cake camera camp candle candy car card cardboard career cart carving case cash cashregister castle cat catfish catwalk cell
-cemetery centerpiece central asian century chandelier cheese chess child chimney china circular cliff clock closet clothes clothing coat coaster cocktail coin collectible column commercial compactor
-connecting console cook cooking corn corner cornice corpse cow crab crabapple craft crafting crash crate creature crop cross crystal cube cubicle cup cupcake curtain curtains curve cypress daisy dance dead
-debris deck desktop detail diagonal digital dirt dish dishwasher display diving dj doghouse dog doll dollhouse dorm dormer douglas fir drafting drawer drawers drawing dress dresses drift drinking driveway
-droopy drum duck dumpster east easel electronic elephant elevator ember empire empty end erotica espresso euro evil executive exercise exhibit extension eye fabrication face factory fake fall family fan far
-faucet female ficus field file filing fish fishing flamingo flare flat flip foil folk food foosball foot football forest fossil fountain freezer frosted fruit full futuristic game garage garbage garden garland
-giant glasses globe good grand grass gravestone griddle group guitar gym gypsy hammock hammered hand handmade hardwood haunted headstone helmet hibiscus highchair holiday hologram home hood horse hotdog house
-hung hutch hydrant ice industrial inlay iris island ivy jar japanese jet juice juicer karaoke kart kayak kitchen kite lace landscape lantern large lattice laundry lava leaf leash lectern lemon lemonade lily
-litter llama lockers log lollipop loveseat machine magazine mahjong maker male man mannequin mansion marker mask massage mat medicine medium mega memorial menu metro micro microphone microscope microwave mid
-mini minimalist mission mobile modular mountain movie multi murphybed music napkin natural nectar neighborhood neon newspaper night nightstand obelisk octagonal open orchid organ oriental ornate oval oyster
-pagoda palace pansy pantry paper park particle partition paw payphone pedestal pendant perfume pergola pet photo photobooth piano picket picnic pie pier pile pillar pillow pin pinata pine pinball pirate pit
-pizza place plate play playground plumbob podium poker pole pond pop poppy portrait post postcard poster potbelly power produce projector prop protest pub puddle pulpit pumpkin punching pyramid quilt rack
-radial radio rail railings railroad rainbow ramp recliner record rectangle refrigerator reggae register residential restaurant retail reward ribbon rink robot rock rocket rocking rocks roller romantic roof room
-rope rosebush ruin runner rustic safe salon satellite sauna scarecrow school science sconce scoreboard screens sculpture seahorse seaside secret security self servo sewing shade shed shells shelving shinto ship
-shipwreck shiny shoji shop shovel shrine shrub sign signs simoleon simple singles sinks skate skateboard skeleton skin sky skylight slab slant slice slide snowman soap soccer sofas solar spa speaker spice spike
-spiral sponge spoon spooky spray sprinkler stage stained stainless stall stand statue steam stepping stereo stool storage store story straight street striped studio stump stylish succulent sun sunflower super
-surgery swan sweeping swing sword synth tablet taxidermy tea teen telescope temple tent texture theatre thin threshold ticket tie tire toaster tomato tomb tombstone topiary tori totem towel tower toys track
-train training transom trashcan treadmill treasure trellis tribal trophies tropical trough trout truck trunk turkish turntable tv twin umbrella upper upright urn utensil vanity vase vehicle vending vent vertical
-video view violin virtual volcano voodoo wagon walkway wardrobe warehouse washer washing watch waterfall weapons weathervane weight west wheel wide wild willow wind windmill winter wishing witch workbench
-workout workstation wreath writing wrought yard yoga zen zoo
-and at big by closed counter destroyed edge employee flash flipped frame half head in inside intl lod level lower medium mirror multiple no old only on opened outer overgrown overlay pet pets pots pushed ashlar
-regular repeat rotating seven seat side snack station stones tall three to top tray two umbrellas used variation wedge white with without witch wooden bougainvillea hydrangea oleander prickly pear saltandpepper
-goth centre century clerestory richardsonian composite patina citron citronette pas ultramarine kiosk pilot suspended mullion pediment diag swx texinfo ep second front cluster clump souvenir hobbies set serve print bill prep supplies restorable daisies grilled dart headphones handful player crockery canoe toucan knight jewelry template mushrooms rocks clouds bedding trophyshelf canister stair stairs waterfall tooth butter bread eat doors fame day search preview icon flies pineapple surprise aqua berry pork chop fried chicken college spore redbud border dirty diaper hcap hcappole qcap qext lights serving infail""".split()), key=len, reverse=True)
-
-
-@functools.lru_cache(maxsize=4096)
-def _words(name):
-    """'expensivecamelback' -> 'Expensive camel back': split into WORDS as _split_words does (1180: taking the longest word at each point made
-    'armoiremoroccan' "Arm oire moroccan"), digits kept apart."""
-    out = []
-    for bit in re.findall(r"(?<!\d)\d\ds(?![^\W_])|\d+|\D+", name):   # (1039: the 70s)
-        out += [bit] if bit[0].isdigit() else _split_words(bit, WORDS, things=True).split()
-    text = " ".join({"md": "medium", "wh": "white"}.get(x, x) for x in out)
-    return text[:1].upper() + text[1:]
-
-
 def _cache(planner):
     """The lists below, kept with the planner (made again when it is: a changed install or Objects package)."""
     return planner.__dict__.setdefault("_studio_lists", {})
@@ -373,7 +313,7 @@ def pet_expressions(planner):
 # ---- The rest of the server is in studio/server_parts, one file per area (split from this file in 8.30, a straight
 # move of code). Each is run here, in this order, into this module's own namespace, so every name is still
 # studio_server.<name>: the tracker, the tests and their patches see one module, as before.
-SERVER_PARTS = ("lot_reading", "lot_checks", "lot_objects", "moves", "scenes", "photo_likeness", "photo_wear", "into_the_game", "make", "make_cards", "make_worn", "sharing", "object_catalogue", "lot_bin_furniture", "lot_model", "lot_made_coverings", "lot_made_things", "lot_maker", "thing_pics", "clothes_pics", "put_back", "maker_drafts", "shapes", "convert", "big_requests", "routes")
+SERVER_PARTS = ("lot_reading", "lot_checks", "lot_objects", "moves", "scenes", "photo_likeness", "photo_wear", "into_the_game", "names", "make", "make_cards", "make_worn", "sharing", "object_catalogue", "lot_bin_furniture", "lot_model", "lot_made_coverings", "lot_made_things", "lot_maker", "thing_pics", "clothes_pics", "put_back", "maker_drafts", "shapes", "convert", "big_requests", "routes")
 for _part_name in SERVER_PARTS:
     _part_path = os.path.join(HERE, "server_parts", _part_name + ".py")
     with open(_part_path, encoding="utf-8") as _part_file:

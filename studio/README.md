@@ -13,6 +13,16 @@ Create parts) fill the window.
 
 ## What's new
 
+- **Names split better, and four small faults from the eighteenth check** (27 Dec 2026, for the release after 8.85; 1201 to 1203, 1209, 1210).
+  - **Names** (`server_parts/names.py`, 1201): 8.84 and 8.85 broke or joined many names they'd had right. The word lists and the splitter have a file of their own now, and one way of
+    splitting for everything in place of `_rejoined`, `things=` and the separate costs (the entries below tell of those as they were). `_pieces` takes the cheapest split: a known word costs
+    little, a short one more, letters that aren't a word most, by how many there are. Only make-up and accessory names still allow loose short pieces (`loose=True`). On dictionary words the
+    lists hadn't seen, clothes names cut up went from 3.9 to 3.2% and names left joined from 17.9 to 3.2%; objects 13.6 to 7.4% and 5.8 to 6.0%; hair 2.4 to 1.5% and 37.6 to 10.8%.
+    `test_names_that_are_right_stay_right` pins about 90 names: add to it when a name is mended, and run it after any change to a list. Some makers' own words still come out joined.
+  - **"The part is shorter now"** (1202) goes at the next change to the part.
+  - **"In the way" on a lot** (1203) goes once the view, the walls, the floor or the spot changes (`wayOver`).
+  - **Front and Side** (1209) don't turn for somebody beside the Sim chosen when that Sim is in plain view; the message says the other is hidden.
+  - **A foundation with no floor laid** (1210) is stood on at its own height, and isn't offered again as an empty floor above.
 - **Seven small faults from the seventeenth check** (27 Dec 2026, for the release after 8.84; 1171, 1174 to 1176, 1179 to 1181).
   - **Names** (1171, 1176, 1180): hair, hats and the things on a lot are split into words the way clothes are (`_split_words`), with lists of their own (`HAIR_WORDS`, and more in
     `WORDS`). `things=True` is for the 7,340 names of objects, most of whose words no list has: letters left over cost less there, and one to three letter words more. Scene's lists of

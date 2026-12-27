@@ -311,6 +311,7 @@
     for (const a of S.actors) if (a.rec.look && !a.shown) posed(a);   // (they follow the camera, or the Sim they look at, as either moves)
     S.view.draw(c.yaw, -c.pitch * deg, c.zoom, c.lift, c.pan);
     place();
+    wayOver();   // (1203)
     lotLifeStart();   // (1.05: a lot's fans and doors)
     weatherLoop();   // (phase 3.3: rain, snow and the game's light kept moving)
   }

@@ -401,7 +401,7 @@
         const g = cv.getContext("2d"), stream = cv.captureStream(15), rec = new MediaRecorder(stream, {mimeType: "video/webm"}), parts = [];
         rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
         const ended = new Promise(r => { rec.onstop = r; });
-        rec.start(); for (let k = 0; k < 24; k++) { g.fillStyle = k % 2 ? "#345" : "#346"; g.fillRect(0, 0, 320, 240); await sleep(66); }
+        rec.start(); for (let k = 0; k < 40; k++) { g.fillStyle = k % 2 ? "#345" : "#346"; g.fillRect(0, 0, 320, 240); await sleep(66); }
         rec.stop(); await ended; stream.getTracks().forEach(t => t.stop()); cv.remove();
         const J = [[0, -0.62, -0.08], [0.03, -0.66, -0.07], [0.03, -0.66, -0.07], [0.04, -0.66, -0.06], [-0.03, -0.66, -0.07], [-0.03, -0.66, -0.07], [-0.04, -0.66, -0.06], [0.07, -0.64, 0], [-0.07, -0.64, 0],
                  [0.02, -0.57, -0.07], [-0.02, -0.57, -0.07], [0.18, -0.45, 0], [-0.18, -0.45, 0], [0.22, -0.18, 0], [-0.22, -0.18, 0], [0.24, 0.08, -0.02], [-0.24, 0.08, -0.02],
@@ -467,6 +467,10 @@
           await put(A, 0); await put(B, 0.4); await go(0.9); q("#scTrimIn").click(); eq(now(), [0.9, 1.3], "the start past the part's end");
           await go(0.5); q("#scTrimOut").click(); eq(now(), [0.1, 0.5], "the end before the part's start");
           await go(0.2); q("#scTrimIn").click(); eq(now(), [0.2, 0.5], "within the part, only the start moves");
+          // (1202) a part cut short by the video's end says so, and the message goes at the next change to the part
+          const short = () => [...document.querySelectorAll("#toast .toast")].filter(t => /^The part is shorter now/.test(t.dataset.msg || t.textContent)).length;
+          const all = Math.floor(10 * v.duration) / 10; await put(A, 0); await put(B, all - 1); await go(all - 1.1); q("#scTrimIn").click(); eq(short(), 1, `said to be shorter: ${now()} of ${all}`);
+          await put(A, 0.1); eq(short(), 0, "gone once the part is changed again");
         }
       } finally { window.api = real; S3View.able = able; q("#scDialog [data-sc-dlg-close]")?.click(); await closeScene(); }
     });

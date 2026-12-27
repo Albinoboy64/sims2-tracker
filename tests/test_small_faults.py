@@ -318,8 +318,8 @@ class Studio(TempCase):
         and Scene's lists of clothes split nothing."""
         self.assertEqual([studio_server._hair_words(x) for x in ("rosettes", "beard", "artsy", "dreadsbandmaroon", "messysideknot", "ponypuff__black", "ballcapup")],
                          ["Rosettes", "Beard", "Artsy", "Dreads band maroon", "Messy side knot", "Pony puff black", "Ball cap up"])
-        self.assertEqual([studio_server._words(x) for x in ("armoiremoroccan", "tableendoctagonal", "sculpturecanister", "cardboardbox", "tiled2wide", "zqxvpottery", "deco70s")],
-                         ["Armoire moroccan", "Table end octagonal", "Sculpture canister", "Cardboard box", "Tiled 2 wide", "Zqxvpottery", "Deco 70s"])
+        self.assertEqual([studio_server._words(x) for x in ("armoiremoroccan", "tableendoctagonal", "sculpturecanister", "cardboardbox", "tiled2wide", "zqxvware", "deco70s")],
+                         ["Armoire moroccan", "Table end octagonal", "Sculpture canister", "Cardboard box", "Tiled 2 wide", "Zqxvware", "Deco 70s"])
         self.assertEqual(studio_server.wear_labels(["afbodyblousedwaist_blackunderthings", "CASIE_aftopgranitelady_teal", "amhairhatbeardgenie_beard_black", "efhairpagepunk_pink_clone",
                                                     "afhairhat_ep6_pirate_black", "amber dress", "My new skirt", None]),
                          {"afbodyblousedwaist_blackunderthings": "Bloused waist, black underthings", "CASIE_aftopgranitelady_teal": "Granite lady, teal",
@@ -328,17 +328,35 @@ class Studio(TempCase):
 
     def test_a_word_that_isnt_listed_keeps_its_end(self):
         """(1157) 8.83's longer list broke names that were whole: "gra night", "lad y", "zip per", "sun glass es"."""
-        split = lambda words, *names: [studio_server._split_words(n, words, True) for n in names]   # noqa: E731
-        few = "long top dress shirt black sun glass zip lad sleeve pearl hip mod no is un and nite tan mid blue dk vneck".split()
+        split = lambda words, *names: [studio_server._split_words(n, words) for n in names]   # noqa: E731
+        few = "long top dress shirt black sun glass zip lad sleeve pearl hip mod no is un and nite tan mid blue dk vneck n v".split()
         self.assertEqual(split(few, "granite", "lady", "zipper", "sunglasses", "pearls", "hipster", "nose", "hand", "tartan", "middle"),
-                         ["granite", "lady", "zipper", "sun glasses", "pearls", "hipster", "nose", "hand", "tartan", "middle"])
+                         ["granite", "lady", "zipper", "sunglasses", "pearls", "hipster", "nose", "hand", "tartan", "middle"])
         self.assertEqual(split(few, "longladydress", "blackzippertop", "longanorak", "zoeshirt", "blacknblue", "blackvshirt", "dkblue", "nite", "dress2top"),
                          ["long lady dress", "black zipper top", "long anorak", "zoe shirt", "black n blue", "black v shirt", "dark blue", "night", "dress 2 top"],
                          "everyday words stay by themselves, and so does a letter that isn't an ending")
         whole = "granite lady ladies nose model fitted linen stars pearls zipper joggers hipster sunglasses hand strand brand island android standard".split()
         self.assertEqual(split(None, *whole), whole)
-        self.assertEqual([studio_server._split_words(n, w) for n, w in (("eyeshadowngreen", studio_server.MAKEUP_WORDS), ("eyeglassesthickrims", studio_server.ACCESSORY_WORDS))],
-                         ["eyeshadow n green", "eyeglasses thick rims"], "a short piece means something in these names")
+        self.assertEqual([studio_server._split_words(n, w, loose=True) for n, w in (("eyeshadowngreen", studio_server.MAKEUP_WORDS), ("eyeglassesthickrims", studio_server.ACCESSORY_WORDS), ("drenchedp", studio_server.MAKEUP_WORDS))],
+                         ["eyeshadow n green", "eyeglasses thick rims", "drenched p"], "a short piece means something in these names")
+
+    def test_names_that_are_right_stay_right(self):
+        """(1201) Three releases running, mending some names broke others: every name the checks have found wrong, and right ones like them. A mend
+        that changes one of these isn't one."""
+        for say, names in ((studio_server._words, """Pool table european/Poster movies/Door sliding 2 tile fusuma/Fence deck aged wood gate one tile/Painting sunset/Painting wedding signatures
+                Sculpture ceiling utensils/Sculpture kitchen utensils/Rug welcomemat seasons/Rug logo retail/Rug molecule tech/Rug tatami 2 tile/Rug persian/Table end triangular tile
+                Trash can community/Hot spring/Accessory toy material/Accessory hoe/Accessory fishing rod/Accessory simolean/Food breakfast drink/Food juice drink/Food cookies bag/Food chip bag
+                Food eat toddler and bowl/Food cook spaghetti/Food display freezer bin empty/Toy xylophone/Window gothic stain glass/Career surgical dummy/Memory exchanger/Shrub creeping phlox
+                Armoire moroccan/Chair recliner value/Chimney two tile smooth/Lighting street light wooden/Fence tropical x dark post/Fountain tiered garden/Water wiggler evil/Loveseat atomic age
+                Bathtub clawfoot/Painting treasure map/Plumbob ufo/Counter industrial no door no drawer/Fence partition atomic age aqua post/Bookcase goth/Column connecting storybook"""),
+                (lambda n: studio_server._clothes_label("aftop" + n), """Pool boxers/Dice boxers/Olive kaz/Pastel dreams/Lacy lingerie/Lots pockets/Asha/Wanda/Amanda/Sophia/Granite/Lady/Zipper/Panther/Bandana
+                Velma silk/Saree silk/Kurta silk/Boho lace/Dressing gown/Understated/Vneck long sleeve/Smart shirt/Mandarin/Sweater vest collar shirt/Jogger pants/Cardigan/Anorak"""),
+                (studio_server._hair_words, """Layered long/Mohawk tall/Crown king/Updo elegant/Wavy medium/Buzz cut/Afro big/Bob curly/Pirate bandana/Beard/Artsy/Rosettes/Cornrows long/Dreads band maroon""")):
+            for want in re.split(r"/|\n\s*", names):
+                with self.subTest(want):
+                    self.assertEqual(say(want.lower().replace(" ", "")), want)
+        self.assertEqual([studio_server._clothes_label(n) for n in ("asha_nighttop_red", "ammechanic_dkblue", "afbodypajamas_ltblue")],
+                         ["Asha, night top red", "Mechanic, dark blue", "Pyjamas, light blue"])
 
     def test_a_missing_part_of_the_games_is_said_plainly(self):
         """1148: "a list of parts needs a material (ID FF6DFBDC) that isn't in the package, the game or Downloads"."""

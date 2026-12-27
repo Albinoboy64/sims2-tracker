@@ -180,7 +180,9 @@
           + field("Speed", `<select id="scMvSpeed">${SPEEDS.map(([k, t]) => `<option value="${k}"${k === (back?.speed ?? 1) ? " selected" : ""}>${t}</option>`).join("")}</select>`), false);
         how(); $b("#scMvHelpBox").onchange = e => { if (e.target.name === "scMvHow") { C.helper = e.target.value === "helper"; how(); } };
         const A = $b("#scTrimA"), B = $b("#scTrimB"), At = $b("#scTrimAt"), span = $b("#scTrimSpan"), bar = $b(".sc-trim");
+        let trimSaid = null;   // (1202: "The part is shorter now", gone at the next change to it)
         const show = () => {
+          trimSaid?.remove(); trimSaid = null;
           const [w0, w1] = trim.win, pc = t => Math.max(0, Math.min(100, 100 * (t - w0) / (w1 - w0))), len = trim.to - trim.from;
           span.style.left = pc(trim.from) + "%"; span.style.width = (pc(trim.to) - pc(trim.from)) + "%";
           for (const R of [A, B]) { R.min = w0; R.max = w1; }
@@ -214,7 +216,7 @@
           else { trim.from = Math.max(0, t - len); trim.to = Math.max(t, trim.from + 0.2); }
           around();
           // (1175: it starts, or ends, where it was put, as the button says; what doesn't fit between there and the video's end is said)
-          if (trim.to - trim.from < len - 0.05) toast(which === "from" ? "The part is shorter now: the video ends there." : "The part is shorter now: the video starts there.", false, 0, {one: "trim"});
+          if (trim.to - trim.from < len - 0.05) trimSaid = toast(which === "from" ? "The part is shorter now: the video ends there." : "The part is shorter now: the video starts there.", false, 0, {one: "trim"});
         };
         const along = t => {   // (the part moved, as long as it was)
           const len = trim.to - trim.from, w = trim.win[1] - trim.win[0];

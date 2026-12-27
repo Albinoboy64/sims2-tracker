@@ -1616,10 +1616,17 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, 
     sz = _height_at(terrain, sx, sy)
     lv = lot_levels(p)
     tiles = lot_tiles(p)
+    raised = lambda a, b: False   # noqa: E731
+    if lv and lv[2] > 2:   # (1210: a foundation with no floor laid on it yet is a floor to stand on all the same: where its corners are up)
+        W, H, _, hv = lv
+        raised = lambda a, b: a + 1 < W and b + 1 < H and all(0 < hv[2 * W * H + k] - hv[W * H + k] < LOT_FOUNDATION for k in (a * H + b, a * H + b + 1, (a + 1) * H + b, (a + 1) * H + b + 1))   # noqa: E731
+    laid = lambda L: L < tiles[2] and any(tiles[3][L * tiles[0] * tiles[1] * 4:(L + 1) * tiles[0] * tiles[1] * 4])   # noqa: E731
     if level and level > 1 and tiles and lv:   # (a floor with no tile at the spot, as off the house: the ground instead)
         tw, th, tdep, tv = tiles
         i, j = int(sx), int(sy)
         on = lambda a, b: level < tdep and 0 <= a < tw and 0 <= b < th and any(tv[((level * tw + a) * th + b) * 4:((level * tw + a) * th + b) * 4 + 4])
+        if level == 2 and not laid(2):
+            on = lambda a, b: 0 <= a < tw and 0 <= b < th and raised(a, b)   # noqa: E731
         if not on(i, j):
             best = min((((a - i) ** 2 + (b - j) ** 2, a, b) for a in range(tw) for b in range(th) if on(a, b)), default=None) if near and level < tdep else None
             if best and min(xs) <= best[1] + 0.5 <= max(xs) and min(ys) <= best[2] + 0.5 <= max(ys):
@@ -1823,8 +1830,7 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, 
         if any(0 < hv[2 * W * H + k] - hv[W * H + k] < LOT_FOUNDATION for k in range(W * H)):
             info["found"] = 1
     if tiles:   # (1179: walls can go up past the last floor laid: nowhere to stand on those, so Scene doesn't offer them)
-        tw, th, tdep, tv = tiles
-        bare = [L for L, _ in floors if L > 1 and not (L < tdep and any(tv[L * tw * th * 4:(L + 1) * tw * th * 4]))]
+        bare = [L for L, _ in floors if L > 1 and not laid(L) and not (L == 2 and any(raised(a, b) for a in range(tiles[0]) for b in range(tiles[1])))]
         if bare:
             info["bare"] = bare
     if things:
