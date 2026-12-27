@@ -15,12 +15,14 @@ Create parts) fill the window.
 
 - **Houses of three or four full storeys** (27 Dec 2026, for the release after 8.86; 128). Their walls filled more than the 29 pages of pictures the game's own houses have at most in the
   neighbourhood view's model, so they were refused. `lotmodel.layout` now draws the wall pictures at 4 pixels a tile when 8 don't fit, or 2: the records keep the same form and only the pictures
-  are smaller, and every house that fitted before gives the same bytes. Four storeys of 20 rooms pass Check. Not placed in the game.
+  are smaller, and every house that fitted before gives the same bytes. Four storeys of 20 rooms pass Check. Tried in the game (Legacy copy, 27 Dec):
+  four storeys of 16 rooms with 95 windows and doors were placed in Strangetown, drawn whole from the road, opened, saved, moved into, played and loaded again.
 - **Hats, Downloads and a photo Sim's own things in Make for the game** (27 Dec 2026, for the release after 8.86; 1092, 1116, 1208, 1213 to 1219).
   - **Hats** (1116): all 1,385 of the game's hats and hair with something on it were made in a new colour and passed the checker, in memory; 234 parts of the list were refused before. The snow hats
     list a material of another colour that isn't in the game and is never drawn: one of the part's own holds its place. A material with no picture (the fire fighter helmets) stays the game's. An
     age with no catalogue entry goes in the family unlisted, as the game's own does. The pirate hats' entry has no words, so another's is borrowed. A hat's or earmuffs' picture keeps the game's
-    colours to start with, at every age. Not tried in the game.
+    colours to start with, at every age. Tried in the game (Legacy copy, 27 Dec): a snow hat, the snow hat with earmuffs, and men's and women's fire fighter helmets
+    and pirate hats kept their own colours, only the hair changed, and an elder's went grey. The earmuffs hat is offered with outerwear only, as the game's is.
   - **Things from Downloads, Studio's own among them** (1208): `InstallSource` asks for their pictures by the index's name for them (`named`), and borrows the catalogue entry of the game's nearest
     part of the same place, age and sex. Before, the colour box opened on the last colour used and Put in the game always refused.
   - **Check says the hair colour the file gets** (1213; `tone`), where a colour made before stays under the one it had.
@@ -84,7 +86,8 @@ Create parts) fill the window.
     drawing's own rule (`S3View.WALL_LOW`), and prefers a turn where nobody stands in front of anyone else. Side looks for a clear way too. With the walls cut already, the message offers
     to take them down.
   - **An elder's own part of a made hair colour is filed as grey** (1149). The game files its pink, purple and mixed colours apart from its five, the elder's part with them, and a made
-    colour left it there, where the game doesn't look as a Sim ages. Tried in Make for the game and by the checker, not in the game. A dark colour with no hue to it is black
+    colour left it there, where the game doesn't look as a Sim ages. Tried in Make for the game, by the checker and in the game (27 Dec: a purple mohawk made
+    orange is offered to elders, in its own colour as the game's are). A dark colour with no hue to it is black
     (`nearest_hair`), not brown.
   - **Names** (`_split_words`, 1146): letters that aren't a known word cost more, so a word the list hasn't got stays whole, and about 400 words were added from the game's own 2,735 names.
   - **WEAR_IN_GAME off** (1143): Put it back and Pack leave out Sims made by 8.80 and 8.81 too, which kept no note of it (`savedsim.wears` reads the Sim).
