@@ -2,6 +2,17 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.81", ["Scene: Front, and Fit everyone in, turn the view when a wall, a plant or a fence on the lot would hide your Sims. If no turn shows them, a message says so, and can cut the walls away.",
+            "Scene: the frame round a selected Sim fits them. It was much too wide, most of all round a child.",
+            "Scene: in scenes saved by 8.77 or earlier, things taken off a lot with uneven ground are at the right height again.",
+            "New from a photo… opens its box even when you choose Scene straight after it.",
+            "Make for the game: files you copy into Downloads are listed when you come back to the window, with no second click.",
+            "Make for the game: hairstyles for children and elders say so (girls, boys, elder women), and Find no longer matches letters in the middle of a name you can't see.",
+            "Make for the game: a hair or clothes colour is no longer refused now and then because \"a material has the same ID as one of the game's own\". 8.79 said this was mended, but the mend was never used by Check or Put in the game.",
+            "Copying a video: Find the people looks again after it found no one, and the list says how much of the video each person was followed for.",
+            "Reading a photo works on the next try if its model didn't start the first time.",
+            "When two things can't be put back into the game, both messages stay, each with its file's name."],
+    []],
   ["8.80", ["A photo Sim can wear formal wear, pyjamas, swimwear or outerwear: choose it under Worn for, in Choose a top, bottom or outfit. In the game they put it on for that, and wear the game's choice every day. (8.79 said only everyday clothes stay on; the photo window only offered those.)"],
     []],
   ["8.79", ["74 more of the game's own outfits can be chosen, such as summer dresses, trench coats, parkas and girls' spring dresses. On a photo Sim put in the game, only everyday clothes stay on. Some children in Babies are drawn in different clothes because of it.",

@@ -7,17 +7,7 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-
-- Scene: Front, and Fit everyone in, turn the view when a wall, a plant or a fence on the lot would hide your Sims. If no turn shows them, a message says so, and can cut the walls away.
-- Scene: the frame round a selected Sim fits them. It was much too wide, most of all round a child.
-- Scene: in scenes saved by 8.77 or earlier, things taken off a lot with uneven ground are at the right height again.
-- New from a photo… opens its box even when you choose Scene straight after it.
-- Make for the game: files you copy into Downloads are listed when you come back to the window, with no second click.
-- Make for the game: hairstyles for children and elders say so (girls, boys, elder women), and Find no longer matches letters in the middle of a name you can't see.
-- Make for the game: a hair or clothes colour is no longer refused now and then because "a material has the same ID as one of the game's own". 8.79 said this was mended, but the mend was never used by Check or Put in the game.
-- Copying a video: Find the people looks again after it found no one, and the list says how much of the video each person was followed for.
-- Reading a photo works on the next try if its model didn't start the first time.
-- When two things can't be put back into the game, both messages stay, each with its file's name.
+Everything waiting here went out in 8.81 (27 Dec 2026).
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
