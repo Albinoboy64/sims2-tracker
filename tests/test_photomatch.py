@@ -351,62 +351,6 @@ class Marks(unittest.TestCase):
         self.assertNotEqual(studio.marks_layer(p, [dict(freck)], size=128), tid)
 
 
-class ExtraShape(unittest.TestCase):
-    """(Phase 4b, 2b) A small, smoothed shape on top of the sliders, kept packed with the photo Sim and laid on every
-    life stage by texture place; measured and not adopted yet (PHOTO_EXTRA), never written to the game before its
-    test there."""
-
-    def test_packed_both_ways_and_checked(self):
-        xs = [[0.5, 0.25, 0.001, -0.002, 0.00395], [0.1234, 0.9876, 0.0, 0.0, -0.004]]
-        back = studio.extra_list(studio.extra_text(xs))
-        for a, b in zip(xs, back):
-            for x, y in zip(a, b):
-                self.assertAlmostEqual(x, y, places=4)
-        base = {"name": "A", "sex": "f", "fit": {}, "tone": 2, "eye": "green", "brow": "combed", "hair": "red", "v": 2}
-        self.assertEqual(studio._photo_spec(dict(base, xs=studio.extra_text(xs)))["xs"], studio.extra_text(xs))
-        too_far = struct.pack("<HHhhh", 5000, 5000, 900, 0, 0)   # (9 mm)
-        import base64
-        for bad in ("not base64!", base64.b64encode(b"\x00" * 7).decode(), base64.b64encode(too_far).decode(), ["list"]):
-            with self.subTest(bad=bad), self.assertRaises(studio.Bad):
-                studio._photo_spec(dict(base, xs=bad))
-
-    def test_laid_by_place_smooth_and_held(self):
-        xs = [[0.5, 0.5, 0.004, 0.0, 0.0]]
-        uvs = [(0.5, 0.5), (0.52, 0.5), (0.9, 0.9), (0.5, 0.5)]
-        got = face3d.extra_offsets(xs, uvs, 3, lock=[3])
-        self.assertGreater(got[0][0], got[1][0])
-        self.assertGreater(got[1][0], 0)
-        self.assertEqual(got[2], [0.0, 0.0, 0.0], "far from every place")
-        self.assertEqual(got[3], [0.0, 0.0, 0.0], "hairneck points take none")
-        self.assertEqual(face3d.extra_offsets(xs, uvs, 5)[0], [0.0, 0.0, 0.0], "babies stay plain")
-        self.assertAlmostEqual(face3d.extra_offsets(xs, uvs, 1)[0][0], face3d.EXTRA_AGE[1] * got[0][0])
-
-    def test_rounds_smoothed_and_capped(self):
-        class GF:
-            stages = {"3|1|0|0": {"uv": [(0.3 + 0.01 * k, 0.5) for k in range(20)]}}
-
-        class P:
-            def game_faces(self):
-                return GF()
-        rows, d = list(range(20)), [[0.003 if k == 10 else 0.0, 0.0, 0.0] for k in range(20)]
-        xs = studio.extra_list(studio.photo_extra(P(), "f", 3, rows, d, gain=1, spread=0.02))
-        self.assertGreater(xs[10][2], xs[12][2])
-        self.assertGreater(xs[12][2], 0, "spread to its neighbours")
-        big = studio.extra_list(studio.photo_extra(P(), "f", 3, rows, [[0.05, 0.05, 0.05]] * 20, gain=4))
-        self.assertTrue(all(sum(x * x for x in c[2:]) ** 0.5 <= face3d.EXTRA_MAX + 2e-5 for c in big))
-        two = studio.extra_list(studio.photo_extra(P(), "f", 3, rows, d, studio.extra_list(studio.photo_extra(P(), "f", 3, rows, d, gain=1, spread=0.02)), gain=1, spread=0.02))
-        self.assertGreater(two[10][2], xs[10][2], "each round adds to the shape so far")
-
-    def test_page_and_switches(self):
-        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        js = pagefiles.page_text(os.path.join(root, "studio", "web"), "scene.js")   # (8.33: with its parts)
-        self.assertIn("const PHOTO_EXTRA = false;", js)
-        self.assertIn("...(sp.xs ? {xs: sp.xs} : {}),", js)
-        self.assertIn("picking a face template blends it away", js)
-        self.assertFalse(studio.EXTRA_SHAPE_IN_GAME, "not written to the game before its test there")
-        self.assertTrue(studio.BOTTOM_IN_GAME, "(O2) a photo Sim's chosen bottom, seen on the Legacy copy, 25 Dec 2026")
-
-
 if __name__ == "__main__":
     unittest.main()
 
@@ -485,7 +429,7 @@ class LookAndHair(unittest.TestCase):
         self.assertEqual(float(w.group(2)), 0.9)
         self.assertIn("len = Math.sqrt(len) || 1", js, "features made unit length, as fitted")
         self.assertIn("&mid=${((mir ? -1 : 1) * map.mid[0]).toFixed(4)}", js, "turned outlines round the head's middle, mirrored for the server")
-        for name in ("const photoQuality = async", "const photoLookOf = (", "function headMapAt(", "PHOTO_SHINE_WB = false", "PHOTO_MORE_Q = false"):
+        for name in ("const photoQuality = async", "const photoLookOf = (", "function headMapAt("):
             self.assertIn(name, js)
 
 
@@ -525,7 +469,6 @@ class ColourReading(unittest.TestCase):
         self.assertIn("const PHOTO_HAIR_MID = true, HAIR_MID = [0.3, 0.7];", js)
         self.assertIn("const PHOTO_COLOUR_LEAD = true, LEAD_MARGIN = 20;", js)
         self.assertIn('const PHOTO_REF_MODE = "hairEyes";', js)
-        self.assertIn("const PHOTO_LIT_TONES = false;", js, "measured and left off (STAGE_LEDGER)")
         self.assertIn("const HAIR_FAR = 19;", js)
         tab = re.search(r"let GAME_HAIR_LAB_MID = \{(.*?)\};", js).group(1)
         self.assertEqual(sorted(re.findall(r"(\w+): \[", tab)), ["black", "blond", "brown", "grey", "red"], "the game's four and grey")

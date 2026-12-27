@@ -440,9 +440,9 @@ def photo_sims_in_game(h, sc, hood_key, style="", sex=""):
             "needs": len(r.get("needs_downloads") or [])}
            for r in m["made"] if r.get("place") == "savedsims" and not r.get("undone")
            and (r["state"] != "pending" or os.path.isfile(os.path.join(made.saved_sims, r["file"])))]
-    return {"sims": out, "extra": EXTRA_SHAPE_IN_GAME,
+    return {"sims": out,
             **({"hair": kind, **({"hair_ages": ages} if kind and (ages := _hair_ages(h, made, style)) else {}),
-                **({"hair_grey": True} if kind == "hair" and _hair_grey(h, made, style, sex) else {})} if style else {})}   # (Phase 4b, 2b: whether an extra face shape goes in, for the page's warning)
+                **({"hair_grey": True} if kind == "hair" and _hair_grey(h, made, style, sex) else {})} if style else {})}
 
 
 MADE_TONE_IN_GAME = True   # (17 Dec 2026: a photo Sim wearing a skin tone made in Studio goes in wearing it, not
@@ -670,8 +670,6 @@ def photo_sim_into_game(h, sc, body):
     if _game_running():
         return {"error": "Couldn't put them in the game: The Sims 2 is open. Close the game, then try again."}
     whole = spec
-    if not EXTRA_SHAPE_IN_GAME:   # (Phase 4b, 2b: the extra shape stays in Studio until it's been tested in the game)
-        spec = {k: v for k, v in spec.items() if k != "xs"}
     if not BOTTOM_IN_GAME:
         spec = {k: v for k, v in spec.items() if k not in ("bottom", "bname")}
     spec = _details_spec(spec)
@@ -772,8 +770,7 @@ def photo_sim_into_game(h, sc, body):
                              ("bottom", asked.get("bottom") and got.get("bottom") and got["bottom"].lower() != asked["bottom"].lower()),   # (943)
                              ("blush", extra and extra != custom and ((asked.get("makeup") or {}).get("blush") or (asked.get("cmk") or {}).get("blush"))),
                              *(("acc_" + menu, menu in bare) for menu in ("glasses", "earrings", "nose")),   # (914, 1021: each by name)
-                             ("hshape", whole.get("hshape") and not lost), ("body", whole.get("body")),
-                             ("xs", whole.get("xs") and not EXTRA_SHAPE_IN_GAME)) if gone]
+                             ("body", whole.get("body"))) if gone]
     # (details: their face details' file, so a family put in together can take it out again with them)
     return {"file": rec["file"], "age": got["age"], "held": got["held"], "kept_clothes": "off" if worn_for else got["kept_clothes"],
             "needs": len(rec.get("needs_downloads") or []), **({"made_tone": True} if tone else {}),

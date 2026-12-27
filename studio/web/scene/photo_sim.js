@@ -731,25 +731,6 @@
     }
     return [...sum.values()].map(([x, total, n]) => [x[0], x[1], x[2], total / n, x[4]]).sort((a, b) => b[3] - a[3]);
   }
-  // (0.67, D3) The chosen hairstyle made to the photo's hair: the server moves the hair outside the head's outline in
-  // or out smoothly round the head (studio_server.hair_shape_fit) and says how much closer its outline came. Kept
-  // with the photo Sim as spec.hshape only when it helps; any other style, or none, drops it.
-  async function hairShape(ph, key, truth) {
-    delete ph.spec.hshape;
-    const m = ph.hairMask;
-    if (!(PH.hairShape ?? PHOTO_HAIR_SHAPE) || !m || m.src !== ph.src || !key) return null;
-    const G = HAIR_GRID, hair = new Uint8Array(G * G / 8), known = new Uint8Array(G * G / 8);
-    for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {   // (into the server's way round: a head drawn from behind is mirrored)
-      const j = y * G + x, i = y * G + (m.flip < 0 ? x : G - 1 - x);   // (0.72c: as closestHair)
-      if (m.ours.known[i]) known[j >> 3] |= 1 << (j & 7);
-      if (m.ours.known[i] && m.ours.hair[i]) hair[j >> 3] |= 1 << (j & 7);
-    }
-    const b64 = a => btoa(String.fromCharCode(...a));
-    const got = await api("/api/studio/photo/hairshape", {hood: S.scene.hood, age: m.age || "Adult", sex: ph.spec.sex, key, box: m.box.split(",").map(Number), hair: b64(hair), known: b64(known), ...(truth ? {truth} : {}), ...(PH.hairRange ? {range: PH.hairRange, k: PH.hairK} : {})});   // (hairRange, hairK: the bench's measuring)
-    if (got?.error) throw new Error(got.error);
-    if (got.shape?.length && ph.spec.style === key) ph.spec.hshape = got.shape;
-    return got;
-  }
   // which head point each of MediaPipe's face points sits on, for one sex and age (0.67, B11: each age's own head and
   // point order; worked out once per visit)
   const mapKey = (sex, age) => sex + (age && age !== "Adult" ? age : "");

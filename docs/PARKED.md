@@ -711,9 +711,9 @@ The list from the Phase 7 audit (20 Dec 2026) was mended on 26 Dec 2026 (`tests/
 
 ## Waiting on the owner or a later turn (3D plan B)
 
-- **Hair made to the photo (D3, `PHOTO_HAIR_SHAPE`, off): tried, not adopted.** The owner's blind round (12 Dec 2026,
+- **Hair made to the photo in Scene (D3): tried, not adopted.** The owner's blind round (12 Dec 2026,
   58 answers) came out 27 to 28 with 3 can't tell: no difference, and the owner said the pairs all looked the same.
-  It stays off. The owner also found some of the closest hairstyles picked for a photo "not that accurate", so a
+  Taken out in 8.89 (E40; last in commit dc1a509). The owner also found some of the closest hairstyles picked for a photo "not that accurate", so a
   better hairstyle pick (not bending the shape) is the thing to work on if hair is looked at again.
 - **Skin tone for darker skin: measured on real photos, reader kept.** On 13 Dec 2026, 130 photos of the 19 people in
   Google's Monk Skin Tone Examples (research use only, deleted afterwards) were read as the photo dialog reads a photo.
@@ -747,12 +747,12 @@ The list from the Phase 7 audit (20 Dec 2026) was mended on 26 Dec 2026 (`tests/
   face overlay test on the Legacy copy (phase 1).
 - **Photos from other angles, still to try:** an extra face-on photo that is smiling or dim didn't help on real
   photos (FEI, STAGE_LEDGER), while turned ones did. Such photos now get a note on their card; making them count for
-  less is built (`PHOTO_MORE_Q`, off) and could be measured on the same sets if downloaded again.
+  less was built and never measured, and was taken out in 8.89 (E40; last in commit dc1a509).
 - **Light colour from the photo (13 Dec 2026):** taking the light's colour from the skin's shine was measured on 367
-  Monk photos and left off: it made well-lit photos less steady (STAGE_LEDGER). A warm-lit light face can still read
+  Monk photos and left off: it made well-lit photos less steady (STAGE_LEDGER; taken out in 8.89, E40). A warm-lit light face can still read
   a tone too dark. Since Phase 4b (15 Dec 2026) the best-lit of several photos leads the colours, and a clicked white
   or grey evens the hair and eyes. Still open: the skin under a clicked white (evening it too made tones worse on the
-  drawn exam) and the game's tones drawn lit like the photo (`PHOTO_LIT_TONES`, built and off: it moved 9 of 367 Monk
+  drawn exam) and the game's tones drawn lit like the photo (built, left off and taken out in 8.89, E40: it moved 9 of 367 Monk
   photos and nothing on the held-back half, as it needs the whites of the eyes to know the light). Real photos with a
   grey card in them, labelled for skin tone, would settle both (STAGE_LEDGER, Phase 4b group 1).
 - **Facial hair by its outline (Phase 4b item 10, 15 Dec 2026):** measured on drawn men and not adopted. It found more
@@ -769,12 +769,9 @@ The list from the Phase 7 audit (20 Dec 2026) was mended on 26 Dec 2026 (`tests/
   scaled as the game scales sliders) and adjusted a few rounds, keeping the round whose drawn face came closest. On
   the nine tuning portraits it helped a little (SFace 0.169 to 0.176, FaceNet 0.139 to 0.148, short of F4's 0.01); on
   the ten held-back ones it didn't (SFace 0.142 to 0.145, FaceNet 0.155 to 0.151, FaceNet's identity margin 0.112 to
-  0.103). So `PHOTO_EXTRA` stays off (bench option `extra`). The face points can't show the shape the sliders miss;
-  nor, measured since, did a 3D face model read from the photo (below). Everything else is in place: the photo Sim
-  keeps the shape (`xs`), Studio draws it at every age and in children, Put in the game writes it into every stored
-  face (`savedsim.face_shapes`, near and far detail), and the page warns that a Create-a-Sim face template blends it
-  away. Put in the game leaves it out (`EXTRA_SHAPE_IN_GAME`) until a Legacy copy test: it loads, ages child to elder
-  with the shape kept, a baby with a game Sim takes it by region, a slider edit keeps it and a template reduces it.
+  0.103). So it was left off, and taken out in 8.89 (E40; last in commit dc1a509). The face points can't show the shape the sliders miss;
+  nor, measured since, did a 3D face model read from the photo (below). A photo Sim still holding an `xs` or `hshape`
+  from then opens as before, without it.
 - **3D face model from one photo (Phase 4b group 2b, 15 Dec 2026):** FaceVerse_v4 measured privately (in its own
   downloads folder, deleted after), not adopted: in place of the photo's face points it was clearly worse (held-back
   SFace 0.142 to 0.125, FaceNet 0.155 to 0.110); its depth alone was no worse on average but the halves disagreed and

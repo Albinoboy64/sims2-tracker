@@ -255,7 +255,7 @@ def _fit_value(k, x):
 
 
 PHOTO_AGES = {"Child": 1, "Teen": 2, "Adult": 3, "Elder": 4}   # (0.67, B11: the ages a photo can show; young adults use the adult head)
-PHOTO_OPTIONAL = ("makeup", "acc", "hshape", "body")   # (0.72c: a photo Sim's extras that hang on the game's tables; see Scenes.photo_sims)
+PHOTO_OPTIONAL = ("makeup", "acc", "body")   # (0.72c: a photo Sim's extras that hang on the game's tables; see Scenes.photo_sims)
 PHOTO_SPEC = 2   # (0.64) the photo Sim format: 2 = slider values in Create-a-Sim's units and sign, drawn by the game's formula
 # (0.64) New photo Sims fitted on the game's own face model (photo_fit) rather than the tracker's (photo_fit_tracker), and
 # older ones moved to it. On since 0.64b (owner, 8 Dec), so the face Studio draws is one the game can make. Measured on
@@ -282,7 +282,7 @@ def _face_prior():
 
 PHOTO_KEYS = ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo",
               "photos", "pick", "strength", "made", "id", "v", "tried", "age", "hshape", "makeup", "acc", "sims", "body",
-              "fmt", "skin", "eyeg", "hairg", "cmk", "codes", "marks", "look", "agel", "xs", "bottom", "bname")
+              "fmt", "skin", "eyeg", "hairg", "cmk", "codes", "marks", "look", "agel", "xs", "bottom", "bname")   # (hshape and xs: from measuring before 8.89, passed over)
 
 
 def _photo_spec(v):
@@ -303,13 +303,11 @@ def _photo_spec(v):
             "photo": _text(v.get("photo"), 16, r"[0-9a-f]{16}"),   # (0.49: the photo, only if the player chose to keep it: a picture in studio/pictures)
             "pick": int(_num(v.get("pick", 0), 0, 9)), "strength": _num(v.get("strength", 1.5), 0.5, 2),   # (0.49: which face in it, and how closely it was followed)
             **({"age": v["age"]} if v.get("age") in PHOTO_AGES and v["age"] != "Adult" else {}),   # (0.67, B11: the photo's age, which the scene shows them at first)
-            **({"hshape": _hair_shape(v["hshape"])} if v.get("hshape") and v.get("style") else {}),   # (0.67, D3: their hairstyle made to the photo)
             **({"makeup": _photo_makeup(v["makeup"])} if v.get("makeup") else {}),   # (0.70, B7: the game's make-up, by kind)
             **({"acc": _photo_acc(v["acc"])} if v.get("acc") else {}),   # (0.70c, B8: the game's glasses and jewellery, by menu)
             **({"sims": True} if v.get("sims") is True else {}),   # (0.71, B4: made with the Sims-style face ticked)
             **({"body": v["body"]} if v.get("body") in PHOTO_BODIES else {}),   # (0.72, B6: fit or fat, as the game's Body Flags)
             **({"agel": v["agel"]} if v.get("agel") in PHOTO_AGE_LINES else {}),   # (Phase 4b, item 12: the game's age lines, light to strong)
-            **({"xs": _extra_shape(v["xs"])} if v.get("xs") else {}),   # (Phase 4b, 2b: the extra shape beyond the sliders)
             "v": PHOTO_SPEC if v.get("v") == PHOTO_SPEC else 1,   # (0.64: 2 = the fit in the game's own units and sign; 1 = before)
             **({"tried": PHOTO_SPEC} if v.get("tried") == PHOTO_SPEC and v.get("v") != PHOTO_SPEC else {}),   # (0.64: couldn't be moved; not tried again)
             **_photo_custom(v),   # (phase 2: custom skins, colours and make-up, by GUID; format 2)
@@ -320,84 +318,6 @@ def _photo_spec(v):
 
 
 PHOTO_ANGLES = ("front", "angled", "side", "back")
-EXTRA_PLACES = 600   # (Phase 4b, 2b: at most this many places in an extra shape: the face model has 468 points)
-EXTRA_SHAPE_IN_GAME = False   # (written by Put in the game only after a test on the Legacy copy: it loads, ages, a baby
-#                              inherits it by region, and a Create-a-Sim slider edit keeps it)
-
-
-def extra_list(s):
-    """(Phase 4b, 2b) A photo Sim's extra shape as kept (base64 of little-endian 16-bit numbers, five a place: u and
-    v in ten-thousandths, then x, y and z in hundredths of a millimetre; short enough to go in a picture's address)
-    as [[u, v, x, y, z]] (metres); Bad if it isn't one."""
-    import face3d
-    bad = Bad("that photo Sim is damaged")
-    try:
-        raw = base64.b64decode(s.encode("ascii"), validate=True) if isinstance(s, str) and len(s) <= EXTRA_PLACES * 14 else None
-    except (ValueError, UnicodeEncodeError):
-        raw = None
-    if not raw or len(raw) % 10:
-        raise bad
-    out = []
-    for k in range(0, len(raw), 10):
-        u, v, x, y, z = struct.unpack_from("<HHhhh", raw, k)
-        if u > 10000 or v > 10000 or max(abs(x), abs(y), abs(z)) > face3d.EXTRA_MAX * 1e5 + 0.5:
-            raise bad
-        out.append([u / 1e4, v / 1e4, x / 1e5, y / 1e5, z / 1e5])
-    if len(out) > EXTRA_PLACES:
-        raise bad
-    return out
-
-
-def extra_text(xs):
-    """extra_list's other way round."""
-    return base64.b64encode(b"".join(struct.pack("<HHhhh", round(c[0] * 1e4), round(c[1] * 1e4), *(round(x * 1e5) for x in c[2:])) for c in xs)).decode("ascii")
-
-
-def _extra_shape(v):
-    """(Phase 4b, 2b) A photo Sim's extra shape (face3d.EXTRA_SPREAD) as kept, checked (see extra_list)."""
-    extra_list(v)
-    return v
-
-
-def photo_extra(planner, sex, age, rows, deltas, xs=None, gain=1.0, wz=0.3, spread=0.025):
-    """(Phase 4b, 2b) The next extra shape: what the sliders leave off at each face point (deltas: per row, metres in
-    the head's own axes, as the page's draw-compare-adjust rounds see it), times gain, added to the shape so far (xs),
-    smoothed over its neighbours on the face's texture (a Gaussian of `spread`), depth counted wz as much (the photo's
-    is a guess), each move held within face3d.EXTRA_MAX. Only for adult heads: the average person the moves are read
-    against is an adult's."""
-    import face3d
-    gf = planner.game_faces()
-    if gf is None:
-        raise Bad("the game's face sliders aren't read yet")
-    st = gf.stages.get("3|%d|0|0" % (1 if sex == "f" else 0))
-    if not st:
-        raise Bad("the game's face sliders aren't read yet")
-    uvs = st["uv"]
-    have = {face3d._key(c[0], c[1]): c[2:] for c in (xs or ())}
-    pts = []
-    for v, d in zip(rows, deltas):
-        if not (isinstance(v, int) and 0 <= v < len(uvs)) or not (isinstance(d, list) and len(d) == 3):
-            raise Bad("those face points didn't arrive properly")
-        u, w = uvs[v]
-        was = have.get(face3d._key(u, w), (0.0, 0.0, 0.0))
-        step = (_num(d[0], -0.05, 0.05), wz * _num(d[1], -0.05, 0.05), _num(d[2], -0.05, 0.05))
-        pts.append((u, w, [was[i] + gain * step[i] for i in range(3)]))
-    s2, out = 2 * spread ** 2, []
-    for u, w, _ in pts:
-        sw, acc = 0.0, [0.0, 0.0, 0.0]
-        for u2, w2, m in pts:
-            d2 = (u - u2) ** 2 + (w - w2) ** 2
-            if d2 < 9 * spread ** 2:
-                g = math.exp(-d2 / s2)
-                sw += g
-                for i in range(3):
-                    acc[i] += g * m[i]
-        m = [a / sw for a in acc]
-        size = math.sqrt(sum(x * x for x in m))
-        if size > face3d.EXTRA_MAX:
-            m = [x * face3d.EXTRA_MAX / size for x in m]
-        out.append([round(u, 4), round(w, 4)] + [round(x, 5) for x in m])
-    return extra_text(out)
 
 
 def _photo_more(v):
@@ -600,13 +520,6 @@ def marks_layer(planner, marks, size=MARKS_SIZE):
                 spot(cx, cy, r * m["e"], r, m["t"], rgb, m["a"], m["k"] == "undereye")
         return (size, size, 0, bytes(px))
     return tid if planner._png(tid, paint) else None
-
-
-def _hair_shape(v):
-    """(0.67, D3) A stored hair shape (hair_reshape's), checked: 1 + 2 * HAIR_SHAPE_K numbers, each -0.5..0.5."""
-    if not isinstance(v, list) or len(v) != 1 + 2 * HAIR_SHAPE_K or any(type(x) not in (int, float) or not -0.5 <= x <= 0.5 for x in v):
-        raise Bad("that photo Sim is damaged")
-    return [round(float(x), 4) for x in v]
 
 
 def _worn_tones(spec, age):
@@ -822,7 +735,7 @@ def photo_parent(spec, age=None, planner=None):
     Create-a-Sim on every stage head when it saves a Sim. age: the life stage drawn (4: their elder skin)."""
     game_fit = spec.get("v") == PHOTO_SPEC   # (0.64: in the game's own units; older ones in the tracker's)
     return {"sex": spec["sex"], "shapes": None, "fit": None if game_fit else dict(spec["fit"]), "own": None, "file": None,
-            "game": dict(spec["fit"]) if game_fit else None, "extra": extra_list(spec["xs"]) if game_fit and spec.get("xs") else None,
+            "game": dict(spec["fit"]) if game_fit else None,
             "faces": {a: _photo_names(spec, a, planner) for a in (0, 1, 2, 3, 4, 5)}, "tex": _photo_names(spec, 4 if age == 4 else 3, planner), "style": None,
             "outfits": {}, "outfits_by_age": {}, "skin_guid": spec.get("skin", "") if spec.get("fmt") == PHOTO_FORMAT else ""}   # (phase 2: a custom skin's body too)
 

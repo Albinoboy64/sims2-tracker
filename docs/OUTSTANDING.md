@@ -1,6 +1,6 @@
 # What's switched off or not built
 
-As of 25 December 2026, after 8.73 (a trial version: everyone else is on 8.52). Numbers missing from the list are done. Checked against the switches in the code as well as the notes. The full
+As of 25 December 2026, after 8.73 (a trial version: everyone else is on 8.52). Numbers missing from the list are done, or taken out (3 to 6, in 8.89). Checked against the switches in the code as well as the notes. The full
 background to each item is in [PARKED.md](PARKED.md) and the Known issues in the [README](../README.md).
 
 Items are numbered so you can say "do 14". **Needs** says what's in the way: *you* (a decision or something only you
@@ -13,10 +13,6 @@ could be started now).
 |---|---|---|---|
 | 1 | **Sending a report from the app** (Report a problem, Send this crash) | The details can be copied and pasted into an issue on GitHub. The report button stays hidden until the small online service that receives reports is set up | You: set up the service |
 | 2 | **Finding skin marks in a photo** | Found 16% of real marks, with a lot of false ones. Adding marks by hand works | A better finder; none found yet |
-| 3 | **Face shape beyond the sliders** for photo Sims | Didn't make faces closer to the photo when measured | A better method, then a game test |
-| 4 | **Hairstyles bent to the photo** in Scene | In your blind test nobody could tell the difference. Make for the game's Hairstyles is separate, and on | Nothing: best left off |
-| 5 | **Skin tones judged by the light in the photo** (two ways tried) | No better, or less steady, when measured | Labelled test photos |
-| 6 | **Weak extra photos counting for less** | Never measured. They only get a note on their card | Test photos |
 | 7 | **A shop's perks and reward points** from the save | Never compared with the game's own panel, and no save on this PC has a business with any | A save with a business that has earned perks |
 
 ## 2. Not built: Lot maker

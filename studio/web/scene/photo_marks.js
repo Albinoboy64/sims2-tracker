@@ -224,7 +224,7 @@
         ph.hairAge = age;
         const hs = await closestHair(ph, await headMap(sp.sex, age), pct => say?.(`Comparing the hairstyles: ${pct}%`));
         const top = hs[0], mine = hs.findIndex(x => x[0] === sp.style || x[4]?.some(c => c[0] === sp.style));
-        if (top && mine !== 0) { ph.styles = hs.slice(0, 5); out.push({what: "Hairstyle", before: sp.sname || "The game's", after: top[1], apply: s => { s.style = top[0]; s.sname = top[1].slice(0, 120); delete s.hshape; }}); }
+        if (top && mine !== 0) { ph.styles = hs.slice(0, 5); out.push({what: "Hairstyle", before: sp.sname || "The game's", after: top[1], apply: s => { s.style = top[0]; s.sname = top[1].slice(0, 120); }}); }
       } catch (er) { console.warn("closer matches, hair:", er); }
       try {
         say?.("Comparing the outfits…");
@@ -561,7 +561,6 @@
     // by the whites when they're seen clearly, each matched to the game's own as Studio draws them; and each read
     // colour given as a colour code
     const ac = areas && areaColours(areas, opts.ref);
-    let litRead = null;
     if (ac?.cast && hairC) {   // (13 Dec 2026: the hair under the same light as the skin, evened the same way; Phase 4b: or by the clicked white or grey)
       const lin = v => v > 0.04045 ? ((v + 0.055) / 1.055) ** 2.4 : v / 12.92, gam = v => { v = Math.max(0, Math.min(1, v)); return v > 0.0031308 ? 1.055 * v ** (1 / 2.4) - 0.055 : 12.92 * v; };
       const y = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], l0 = hairC.slice(0, 3).map(lin), t = l0.map((v, i) => v / ac.cast[i]), k = y(t) > 0 ? y(l0) / y(t) : 1;
@@ -570,10 +569,6 @@
     }
     if (ac) {
       if (ac.skin && (PH.areaSkin ?? PHOTO_AREA_SKIN)) tone = +near(toLab(ac.skin), AREA_SKIN_LAB);
-      if ((PH.litTones ?? PHOTO_LIT_TONES) && ac.white) {   // (Phase 4b, item 20: the tones lit like the photo)
-        const lt = litTone(await litTones(opts.sex || "f", opts.age === "Elder" ? "Elder" : opts.age || "Adult"), areas, ac.white, ac.byRef ? opts.ref : null);
-        if (lt) { tone = lt.tone; litRead = lt; }
-      }
       if (ac.eye && (PH.areaEyes ?? PHOTO_AREA_EYES)) eye = ac.irisL < 12 ? "dkbrown" : near(toLab(ac.eye), AREA_EYE_LAB, 1);   // (too dark to tell: dark brown)
     }
     // (1221) then the whole face has its say: the skin tone, and whether hair is grey, black or brown (blond and red stay
@@ -634,11 +629,6 @@
   const PHOTO_AREA_SKIN = true, PHOTO_AREA_EYES = true;
   // (1221) the skin tone and hair colour from the whole face (wholeGuess)
   const PHOTO_LOOK = true;
-  // (13 Dec 2026) PHOTO_SHINE_WB: the light's colour taken from the skin's shine (its brightest 5%) when the photo has
-  // no clear whites, and taken out. On 367 Monk photos of 19 people it helped poorly lit ones a little (tone right 30%,
-  // not 26%) but made well-lit ones worse (each person's skin varying 14.2 across their photos, not 9.8; the tone's
-  // match to their Monk tone 0.29, not 0.37), and the gap between the same face in good and poor light stayed 31. Off.
-  const PHOTO_SHINE_WB = false;
   // (Phase 4b, item 21) what a clicked white or grey evens: "hairEyes" (the hair and eyes, by its colour), "cast" (the
   // skin too) or "white" (taken as white, brightness and all)
   const PHOTO_REF_MODE = "hairEyes";
@@ -673,37 +663,24 @@
     // (Phase 4b, item 21) something white or grey the player clicked in the photo: its colour is the light's colour, so
     // it's taken out of every colour, the brightness kept ("cast"); or, measuring (PH.refMode "white"), it's taken as
     // white and stands for the whites of the eyes, brightness and all
-    const clearWhite = white;   // (the whites of the eyes when seen clearly, for the tones lit like the photo)
     let byRef = false;
     if (ref && ref.length >= 3 && Math.max(ref[0], ref[1], ref[2]) > 0.04) {
       byRef = true;
       if ((PH.refMode ?? PHOTO_REF_MODE) === "white") white = ref.slice(0, 3);
     }
-    // (13 Dec 2026) with no clear whites, the light's colour from the skin's shine (PH.shineWB, measuring): the shine
-    // less the skin's own colour, in linear light, as a colour cast; each channel then divided by it, the brightness kept
     let cast = null;
     const refMode = PH.refMode ?? PHOTO_REF_MODE;
     if (byRef && (refMode === "cast" || refMode === "hairEyes")) {
       const rl = ref.slice(0, 3).map(lin), y = 0.2126 * rl[0] + 0.7152 * rl[1] + 0.0722 * rl[2];
       if (y > 1e-4) cast = rl.map(v => Math.min(2.5, Math.max(0.4, v / y)));
       if (refMode === "cast") white = null;
-    } else if (!white && skin && (PH.shineWB ?? PHOTO_SHINE_WB)) {
-      const sh = Object.values(a.shine || {}).filter(v => v && v[3] >= 3);
-      if (sh.length >= 3) {
-        const d = [0, 1, 2].map(i => Math.max(0, med(sh.map(v => lin(v[i]))) - lin(skin[i])));
-        const m = (d[0] + d[1] + d[2]) / 3;
-        if (m > 0.01) {
-          const c0 = d.map(v => v / m), k = PH.shineK ?? 1;
-          cast = c0.map(v => 1 + k * (Math.min(1.6, Math.max(0.6, v)) - 1));
-        }
-      }
     }
     const even = (c, useWhite = true) => c && (white && useWhite ? c.map((v, i) => gam(lin(v) / Math.max(1e-3, lin(white[i])) * lin(0.8)))
       : cast ? (() => { const y0 = 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]), t = c.map((v, i) => lin(v) / cast[i]), y1 = 0.2126 * t[0] + 0.7152 * t[1] + 0.0722 * t[2];
           return t.map(v => gam(v * (y1 > 0 ? y0 / y1 : 1))); })() : c);
     const ir = (a.iris || []).filter(v => v && v[3] >= 15), iris = ir.length ? mid(ir) : null;
     const hairEyes = byRef && refMode === "hairEyes";   // (the skin read as without it: by the whites of the eyes, if seen; the eyes by the clicked colour)
-    return {skin: hairEyes ? (white ? even(skin) : skin) : even(skin), eye: hairEyes ? even(iris, false) : even(iris), irisL: iris ? toLab(iris)[0] : null, evened: !!white && !byRef, byRef, white: clearWhite, cast: cast && cast.map(v => +v.toFixed(3))};
+    return {skin: hairEyes ? (white ? even(skin) : skin) : even(skin), eye: hairEyes ? even(iris, false) : even(iris), irisL: iris ? toLab(iris)[0] : null, evened: !!white && !byRef, byRef, cast: cast && cast.map(v => +v.toFixed(3))};
   }
   // (0.70, B7) Make-up's places on a face, read as colourAreas reads skin: the lips (inside their outline, outside the
   // mouth's opening), each upper eyelid (between the lid's line and halfway to the brow) and each cheek's apple, each
@@ -952,13 +929,6 @@
     };
     const r = face * 0.045, skin = {};
     for (const [nm, k] of Object.entries(SKIN_AREAS)) skin[nm] = gather(...P(k), r, cls ? (x, y) => cls(x, y) === 3 : () => true, 0.25, 0.83);
-    // (13 Dec 2026) the skin's shine: each area's brightest twentieth, where the light reflects off the skin in its own
-    // colour (the light's colour is the shine less the skin's own)
-    const shine = {};
-    for (const [nm, k] of Object.entries(SKIN_AREAS)) shine[nm] = gather(...P(k), r, cls ? (x, y) => cls(x, y) === 3 : () => true, 0.95, 1);
-    const inside = (poly, x, y) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j];
-      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
-    const iris = [], sclera = [];
     if (L.length > 477) for (const [c, rim] of EYE_RIM) {
       const poly = rim.map(P), [cx, cy] = P(c), ir = Math.hypot(...[0, 1].map(i => P(c + 1)[i] - P(c + 3)[i])) / 2;
       iris.push(gather(cx, cy, ir * 0.9, (x, y) => (x - cx) ** 2 + (y - cy) ** 2 >= (ir * 0.4) ** 2 && inside(poly, x, y), 0.2, 0.9));
@@ -968,70 +938,9 @@
       let s = 0; for (let v = 255; v >= 0; v--) { s += h[v]; if (s >= n * 0.005) return +(v / 255).toFixed(4); } return 1; });
     let bg = null;
     if (cls) { const ys = []; for (let y = 0; y < H; y += 6) for (let x = 0; x < W; x += 6) if (cls(x, y) === 0) ys.push(lumOf((y * W + x) * 4)); if (ys.length > 50) bg = +(med(ys) / 255).toFixed(4); }
-    return {skin, iris, sclera, wp, bg, shine};
+    return {skin, iris, sclera, wp, bg};
   }
   const HAIR_LAB = {black: 22, redC: 25, blondL: 55};
-  // (Phase 4b, item 20) The skin tone matched under the photo's own light. The game's four tones are drawn on the
-  // average face (cached per sex and age) lit from straight ahead and from either side, each read area by area as the
-  // photo is (colourAreas), and the whites of the eyes with them. The photo's light (its colour and brightness) is taken
-  // from the whites of the eyes when they're seen clearly, with the colour from a clicked white or grey when there is
-  // one; each tone and side is lit by it and compared with the photo area by area (CIE76), and the nearest wins.
-  // Without a clear reference the light can't be told from the skin, so the area reader's pick stands.
-  const PHOTO_LIT_TONES = false;
-  const LIT_SIDES = [-0.6, 0, 0.6];
-  const LIT = new Map();
-  async function litTones(sex, age) {
-    const k = `${S.scene?.hood || ""}|${sex}|${age}`;
-    if (LIT.has(k)) return LIT.get(k);
-    const job = (async () => {
-      const out = {};
-      let L = null;
-      for (const tone of [1, 2, 3, 4]) {
-        const spec = {name: "", sex, fit: {}, tone, eye: "gray", brow: "combed", hair: "brown", v: 2};
-        const got = await (await fetch(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene?.hood || "")}${age && age !== "Adult" ? "&age=" + encodeURIComponent(age) : ""}&spec=${encodeURIComponent(JSON.stringify(spec))}`)).json();
-        if (!got?.face) return null;
-        out[tone] = {};
-        for (const sx of LIT_SIDES) {
-          const dir = M.unit([sx, 0.8, 0.35]), h = await drawHead(got.face, 512, {asSeen: true, light: {dir, key: [0.6, 0.6, 0.6], amb: [0.45, 0.45, 0.45]}});
-          if (!L) { L = (await (await faceModelOnce()).detect(h.cv)).faceLandmarks?.[0]; if (!L) return null; }
-          const g = h.cv.getContext("2d"), W = h.cv.width, H = h.cv.height, px = g.getImageData(0, 0, W, H).data;
-          const P = q => [L[q].x * W, L[q].y * H], face = Math.hypot(P(10)[0] - P(152)[0], P(10)[1] - P(152)[1]);
-          const a = colourAreas(px, W, H, P, face, L, (x, y) => { const o = 4 * (y * W + x); return px[o] === 150 && px[o + 1] === 150 && px[o + 2] === 150 ? 0 : 3; });
-          const sc = (a.sclera || []).filter(Boolean);
-          out[tone][sx] = {skin: a.skin, white: sc.length ? [0, 1, 2].map(i => sc.reduce((t, v) => t + v[i], 0) / sc.length) : null};
-        }
-      }
-      return out;
-    })().catch(e => { console.warn("lit tones:", e); return null; });
-    LIT.set(k, job);
-    const t = await job;
-    if (!t) LIT.delete(k);
-    return t;
-  }
-  function litTone(lit, areas, white, ref) {
-    if (!lit || !areas?.skin || !white) return null;
-    const lin = v => v > 0.04045 ? ((v + 0.055) / 1.055) ** 2.4 : v / 12.92, gam = v => { v = Math.max(0, Math.min(1, v)); return v > 0.0031308 ? 1.055 * v ** (1 / 2.4) - 0.055 : 12.92 * v; };
-    const Y = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-    let best = null;
-    for (const [tone, sides] of Object.entries(lit)) for (const [sx, d] of Object.entries(sides)) {
-      if (!d.white) continue;
-      const pw = white.slice(0, 3).map(lin), dw = d.white.slice(0, 3).map(lin);
-      let gain = pw.map((v, i) => v / Math.max(1e-4, dw[i]));
-      if (ref) {   // (the colour from the clicked white or grey, the brightness from the whites of the eyes)
-        const rl = ref.slice(0, 3).map(lin), k = Y(gain) / Math.max(1e-4, Y(rl));
-        gain = rl.map(v => v * k);
-      }
-      let sum = 0, n = 0;
-      for (const [nm, pa] of Object.entries(areas.skin)) {
-        const da = d.skin?.[nm];
-        if (!pa || !da || pa[3] < 20) continue;
-        const pred = da.slice(0, 3).map((v, i) => gam(lin(v) * gain[i])), a = toLab(pa), b = toLab(pred);
-        sum += Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); n++;
-      }
-      if (n >= 3 && (!best || sum / n < best.gap)) best = {tone: +tone, side: +sx, gap: +(sum / n).toFixed(2)};
-    }
-    return best;
-  }
   // (0.69, B10) The game's hair colours and skin tones as Studio's face view draws them, in CIE L*a*b*: the means of the
   // colour exam (StudioBench.colours, 240 photo Sims of known colours under changed light, seed 4242), hair from its
   // darker half, past the shine. Hair against the thresholds above: right 93% of the time on a fresh exam (30%), 23 of
@@ -1057,7 +966,6 @@
   // (0.67, B1) the photo's expression is read and taken off before the fit, at full strength: on 16 game Sims drawn
   // laughing it brought all 16 closer to their neutral face (8.33 to 6.62 mm a point), smiling 13 of 16 (6.44 to 6.13),
   // and neutral faces stayed as they were (5.34 to 5.32). Counting the smiling points for less did nothing.
-  const PHOTO_EXTRA = false;   // (Phase 4b, 2b: the extra shape beyond the sliders; measuring until it's shown to help)
   const PHOTO_ONLINE = true;   // (Phase 4b, 2c: Find online, with the server's ONLINE_ON; on since the models-1 release, 15 Dec 2026)
   const PHOTO_DISTINCT = true, PHOTO_CARRY = true, PHOTO_AUTO_SEARCH = false, PHOTO_EXPR = 1, PHOTO_SEARCH_HOLD = 1;
   // (0.71, B4) the Sims-style face: the carried face with what's distinct about them made stronger, as the game's
@@ -1065,7 +973,6 @@
   // carried face (people's choice in round 2) and gain 2 (which lost to it 8 to 16 on likeness). Round 4 of people's
   // choices kept it (9 Dec: gain 1.5 beat gain 2 14 to 3 as the better Sims 2 version of the person).
   const SIMS_STYLE = {gain: 1.5};
-  const PHOTO_HAIR_SHAPE = false;   // (0.67, D3: the hairstyle made to the photo; measuring until the exam and people's choices decide)
   async function photoSims(again = false) {
     if (!PH.sims || again) { const got = wearLabels(await api("/api/studio/photosims")); PH.sims = got.sims || []; }
     return PH.sims;
@@ -1116,20 +1023,20 @@
     ph.game = {...(ph.game || {}), hairOf: style};
     try { got = await api(`/api/studio/photosim/ingame?hood=${encodeURIComponent(S.scene.hood || "")}${style ? "&style=" + encodeURIComponent(style) + "&sex=" + ph.spec.sex : ""}`); }
     catch (er) { got = {error: couldnt("check what's in the game", er)}; }
-    ph.game = {...(ph.game || {}), recs: (got.sims || []).filter(r => r.tag === ph.id), err: got.error || "", extra: !!got.extra, hair: got.hair || "", hairAges: got.hair_ages || null, hairGrey: !!got.hair_grey};
+    ph.game = {...(ph.game || {}), recs: (got.sims || []).filter(r => r.tag === ph.id), err: got.error || "", hair: got.hair || "", hairAges: got.hair_ages || null, hairGrey: !!got.hair_grey};
   }
   // what Save sends
   const photoSent = ph => {
     const sp = ph.spec;
     return {name: sp.name, sex: sp.sex, fit: sp.fit, tone: sp.tone, eye: sp.eye, brow: sp.brow, hair: sp.hair, beard: sp.beard || "", style: sp.style || "", sname: sp.sname || "", outfit: sp.outfit || "", oname: sp.oname || "", ...(sp.outfit && sp.bottom ? {bottom: sp.bottom, bname: sp.bname || ""} : {}), photo: sp.photo || "", pick: Math.max(0, Math.min(9, ph.pick || 0)), strength: ph.strength, v: sp.v === 2 ? 2 : 1, ...(ph.age !== "Adult" ? {age: ph.age} : {}),
-            ...(sp.hshape && sp.style ? {hshape: sp.hshape} : {}), ...(Object.keys(sp.makeup || {}).length ? {makeup: sp.makeup} : {}),   // (0.70: make-up kept too)
-            ...(ph.accOn && Object.keys(sp.acc || {}).length ? {acc: sp.acc} : {}), ...(ph.sims && photoFitAge(ph) === "Adult" ? {sims: true} : {}), ...(sp.body && photoFitAge(ph) !== "Child" ? {body: sp.body} : {}), ...(sp.agel ? {agel: sp.agel} : {}), ...(sp.xs ? {xs: sp.xs} : {}),
+            ...(Object.keys(sp.makeup || {}).length ? {makeup: sp.makeup} : {}),   // (0.70: make-up kept too)
+            ...(ph.accOn && Object.keys(sp.acc || {}).length ? {acc: sp.acc} : {}), ...(ph.sims && photoFitAge(ph) === "Adult" ? {sims: true} : {}), ...(sp.body && photoFitAge(ph) !== "Child" ? {body: sp.body} : {}), ...(sp.agel ? {agel: sp.agel} : {}),
             ...photoCustomOf(sp), ...photoCodesOf(ph, sp), ...photoLookOf(ph, sp), ...(sp.marks?.length ? {marks: sp.marks} : {}), ...(sp.photos?.length ? {photos: sp.photos} : {})};
   };
   // (8.38) unsaved: what Save would send isn't what was last saved (or opened). It used to be compared with the tracker's
   // own copy, which is tidied as it's saved, so a Sim just saved could still count as changed; and a change of body, skin
   // or marks didn't count at all. Not the photos and what was read from them: those change by themselves.
-  const PHOTO_KEEP_KEYS = ["name", "sex", "age", "fit", "xs", "tone", "eye", "brow", "hair", "beard", "style", "hshape", "outfit", "bottom", "body", "agel", "makeup", "acc", "skin", "eyeg", "hairg", "cmk", "marks"];
+  const PHOTO_KEEP_KEYS = ["name", "sex", "age", "fit", "tone", "eye", "brow", "hair", "beard", "style", "outfit", "bottom", "body", "agel", "makeup", "acc", "skin", "eyeg", "hairg", "cmk", "marks"];
   const photoKey = ph => {
     const tidy = v => Array.isArray(v) ? v.map(tidy) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, tidy(v[k])]).filter(([, x]) => x != null && x !== "" && x !== 0)) : v;
     const sent = photoSent(ph);
@@ -1185,8 +1092,6 @@
         + "Once they're in a family the game keeps its own copy, so Undo afterwards only takes them out of the Sim Bin.")
       + `<ol class="sc-phsteps">${steps.map(t => `<li>${t}</li>`).join("")}</ol>`
       + (photoUnsaved(ph) ? `<p class="hint sc-err">You've changed them since the last Save: press Save first, or the game gets them as they were.</p>` : "")
-      // (Phase 4b, 2b, research R1: a face template picked in Create-a-Sim blends the extra shape away; sliders keep it)
-      + (g.extra && ph.spec?.xs ? `<p class="hint">Their face has shape beyond the game's sliders. In Create-a-Sim, moving a slider keeps it, but picking a face template blends it away.</p>` : "")
       + (madeHair(ph.spec?.style) && g.hair ? `<p class="hint">${g.hairAges && !g.hairAges.includes(age) ? `Their hairstyle isn't made for ${/^[AE]/.test(age) ? "an" : "a"} ${ageWord}, so they go in with another.` : g.hair === "shape" ? "A new shape of hair doesn't go into the game yet: they get the style it was made from."
         : age === "Elder" && g.hairGrey ? "As an elder their hair is grey. Made younger in Create-a-Sim, they wear your colour."   // (935)
         : age === "Elder" ? "As an elder they go in with the game's own hairstyle that yours was made from, in grey."
@@ -1300,7 +1205,7 @@
         ...(got.off || []).map(k => ({made_style: "They wear the hairstyle yours was made from, in the nearest of the game's colours.", style: "Their hairstyle couldn't go in, so they wear another. It may be one made in Studio or Body Shop, or not made for that age.",
           own_style: "Their hairstyle is one of the game's that the tracker can't put on a Sim in the game yet, so they wear another.",
           bottom: "The bottom you chose is gone, or isn't made for that age or kind of clothes, so they wear another.", blush: "Their blush was left off, as their face details take its place in the game.",
-          hshape: "Their hair has the style's own shape, not the photo's.", body: "They have the game's usual body, not a fit or fat one.", xs: "The extra shape of their face was left off."})[k] || ""),
+          body: "They have the game's usual body, not a fit or fat one."})[k] || ""),
         got.needs ? `They use ${got.needs} ${got.needs === 1 ? "item" : "items"} from Downloads, which the game needs to show them.` : ""].filter(Boolean);
       const said = more => `<p class="hint">Saved. Next, start the game and follow steps 3 to 5 above to find them in the Sim Bin.${more}</p>`;
       if (got.same) g.msg = `<p class="hint">They're already in the game just like this${got.age ? `, as ${/^[AE]/.test(got.age) ? "an" : "a"} ${esc(got.age.toLowerCase())}` : ""}, so nothing was added.</p>`;

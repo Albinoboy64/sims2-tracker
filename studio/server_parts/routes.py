@@ -263,7 +263,7 @@ def handle_get(h, path, qs):
                 spec = _scenes(h).photo_sim(pid)
             else:
                 try:
-                    spec = _photo_spec(json.loads(qs.get("spec", ["{}"])[0][:16000]))   # (Phase 4b: room for an extra shape)
+                    spec = _photo_spec(json.loads(qs.get("spec", ["{}"])[0][:16000]))
                 except (ValueError, RecursionError):
                     raise Bad("that photo Sim is damaged") from None
             if spec and _finder(h).trial and (spec.get("style") or spec.get("outfit")):   # (Phase 4b, 2c: one being tried on)
@@ -294,7 +294,7 @@ def handle_get(h, path, qs):
                     own.insert(-1, own[-1][:2] + (None,))
                 for o, hk, lo in own:   # (one not made for this age, or gone, leaves the game's)
                     try:
-                        out = wear_on(planner, game, out, age, spec["sex"], stance, o, hk, tone=spec["tone"], skin_guid=spec.get("skin", ""), hshape=spec.get("hshape") if hk and hk == spec["style"] else None,
+                        out = wear_on(planner, game, out, age, spec["sex"], stance, o, hk, tone=spec["tone"], skin_guid=spec.get("skin", ""),
                                       shape=face3d.body_shape(PHOTO_BODIES.get(spec.get("body"), 0) if age in (None, 2, 3, 4) else 0), bottom=lo)
                     except Bad:
                         pass
@@ -768,44 +768,6 @@ def handle_post(h, path, body):
                                         _num(body.get("limit", 1), 0.5, SLIDER_LIMIT), _num(body.get("templates", 0), 0, 100))
             return h._send(200, {"fit": fit, **rep,
                                  "v": PHOTO_SPEC if PHOTO_GAME_MODEL else 1})   # (which model the fit is in, kept with the photo Sim)
-        if path == "/api/studio/photo/extra":   # (Phase 4b, 2b: the extra shape beyond the sliders, one round)
-            rows, deltas, xs = body.get("rows"), body.get("d"), body.get("xs")
-            if body.get("sex") not in ("f", "m") or not isinstance(rows, list) or not isinstance(deltas, list) or not 10 <= len(rows) == len(deltas) <= EXTRA_PLACES:
-                raise Bad("those face points didn't arrive properly")
-            planner = h._get_planner()
-            if not h._planner_ready(planner):
-                return h._send(200, {"error": "The game's 3D files aren't read yet."})
-            xs = extra_list(xs) if xs else None
-            return h._send(200, {"xs": photo_extra(planner, body["sex"], 3, rows, deltas, xs, _num(body.get("gain", 1), 0, 4), _num(body.get("wz", 0.3), 0, 1),
-                                                   _num(body.get("spread", 0.025), 0.005, 0.1))})
-        if path == "/api/studio/photo/hairshape":   # (0.67, D3: a hairstyle made to the photo's hair)
-            age, sex, key, box = AGES.get(body.get("age") or "Adult"), body.get("sex"), body.get("key"), body.get("box")
-            try:
-                photo, known = base64.b64decode(str(body.get("hair", "")), validate=True), base64.b64decode(str(body.get("known", "")), validate=True)
-            except ValueError:
-                raise Bad("bad request") from None
-            if age is None or sex not in ("f", "m") or not isinstance(key, str) or not re.fullmatch(WEAR_KEY, key) or not isinstance(box, list) \
-                    or len(box) != 4 or not all(type(b) in (int, float) and math.isfinite(b) and abs(b) < 10 for b in box) \
-                    or box[1] - box[0] < 0.01 or box[3] - box[2] < 0.01 or len(photo) != HAIR_GRID * HAIR_GRID // 8 or len(known) != len(photo):
-                raise Bad("bad request")
-            planner = h._get_planner()
-            if not h._planner_ready(planner):
-                return h._send(200, {"error": "The game's 3D files aren't read yet."})
-            game = _game_of(h, body.get("hood", ""))
-            if not game:
-                return h._send(404, {"error": "no such neighbourhood"})
-            truth = body.get("truth") if isinstance(body.get("truth"), str) and re.fullmatch(WEAR_KEY, body.get("truth")) else None   # (the bench's exam)
-            more = {}
-            if os.environ.get("S2T_STUDIO_BENCH") == "1" and isinstance(body.get("range"), list) and len(body["range"]) == 2:   # (measuring only, on a scratch tracker)
-                more = {"rng": (_num(body["range"][0], 0.3, 1), _num(body["range"][1], 1, 3)), "k": int(_num(body.get("k", HAIR_SHAPE_K), 1, 8))}
-            try:
-                got = hair_shape_fit(planner, age, sex, key, box, photo, known, discovery.downloads_of(game), truth, **more)
-            except Bad:
-                raise
-            except Exception as e:  # noqa: BLE001 - one odd custom hairstyle: a clear message, not a broken page
-                log.warning("Studio: hairstyle %s couldn't be made to the photo: %s", key, e)
-                return h._send(200, {"error": "Couldn't make the hairstyle to the photo: that hairstyle's files couldn't be read. Try again."})
-            return h._send(200, got)
         if path == "/api/studio/video/fetch":   # (only on the player's button press: a direct link to a video file)
             from studio import video
             try:
@@ -935,7 +897,7 @@ GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/a
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file",
               "/api/studio/edit/list", "/api/studio/edit/project", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/pictures", "/api/studio/edit/file", "/api/studio/edit/sim",
               "/api/studio/lots/thingpic.json", "/api/studio/furniture.json", "/api/studio/made/again.json", "/api/studio/made/pic.json", "/api/studio/made/ready.json", "/api/studio/wardrobe/pic.json", "/api/studio/share/file", "/api/studio/share/made", "/api/studio/make/worn.json", "/api/studio/convert", "/api/studio/convert/file"]
-POST_ROUTES = ["/api/studio/pieces", "/api/studio/photosims/wearing", "/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/unsaved", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/drop", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/online/model/get", "/api/studio/decor/model/get", "/api/studio/online/try", "/api/studio/online/try/clear", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/undo", "/api/studio/made/putback", "/api/studio/made/again", "/api/studio/made/downloads", "/api/studio/make/draft/keep", "/api/studio/make/draft", "/api/studio/make/draft/forget", "/api/studio/make/draft/unforget", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/convert", "/api/studio/shapes/plan", "/api/studio/shapes/move", "/api/studio/shapes/obj", "/api/studio/shapes/check", "/api/studio/shapes/put", "/api/studio/tables/shape", "/api/studio/tables/check", "/api/studio/tables/put", "/api/studio/decor/shape", "/api/studio/decor/check", "/api/studio/decor/put", "/api/studio/lots/preview", "/api/studio/lots/view", "/api/studio/lots/check", "/api/studio/lots/keep", "/api/studio/lots/sims2pack", "/api/studio/lots/area", "/api/studio/lots/building", "/api/studio/lots/colours", "/api/studio/lots/scan", "/api/studio/lots/planread", "/api/studio/made/sims2pack", "/api/studio/lots/plan", "/api/studio/lots/forget", "/api/studio/lots/unforget", "/api/studio/lots/put", "/api/studio/lots/undo", "/api/studio/lots/family", "/api/studio/lots/family/undo", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
+POST_ROUTES = ["/api/studio/pieces", "/api/studio/photosims/wearing", "/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/unsaved", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/drop", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/online/model/get", "/api/studio/decor/model/get", "/api/studio/online/try", "/api/studio/online/try/clear", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/undo", "/api/studio/made/putback", "/api/studio/made/again", "/api/studio/made/downloads", "/api/studio/make/draft/keep", "/api/studio/make/draft", "/api/studio/make/draft/forget", "/api/studio/make/draft/unforget", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/convert", "/api/studio/shapes/plan", "/api/studio/shapes/move", "/api/studio/shapes/obj", "/api/studio/shapes/check", "/api/studio/shapes/put", "/api/studio/tables/shape", "/api/studio/tables/check", "/api/studio/tables/put", "/api/studio/decor/shape", "/api/studio/decor/check", "/api/studio/decor/put", "/api/studio/lots/preview", "/api/studio/lots/view", "/api/studio/lots/check", "/api/studio/lots/keep", "/api/studio/lots/sims2pack", "/api/studio/lots/area", "/api/studio/lots/building", "/api/studio/lots/colours", "/api/studio/lots/scan", "/api/studio/lots/planread", "/api/studio/made/sims2pack", "/api/studio/lots/plan", "/api/studio/lots/forget", "/api/studio/lots/unforget", "/api/studio/lots/put", "/api/studio/lots/undo", "/api/studio/lots/family", "/api/studio/lots/family/undo", "/api/studio/photo/fit", "/api/studio/bench",
                "/api/studio/mv/save", "/api/studio/mv/part", "/api/studio/mv/out", "/api/studio/mv/drop", "/api/studio/mv/delete", "/api/studio/mv/restore",
                "/api/studio/edit/save", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/picture", "/api/studio/edit/mv", "/api/studio/edit/out", "/api/studio/edit/delete", "/api/studio/edit/restore", "/api/studio/edit/offpage", "/api/studio/edit/onpage",
                "/api/studio/share/plan", "/api/studio/share/make", "/api/studio/share/upload", "/api/studio/share/read", "/api/studio/share/add",

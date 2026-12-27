@@ -476,11 +476,11 @@ def hair_outlines(planner, age, sex, box, start=0, count=40, downloads=None, hea
     return {"total": len(items), "items": out, "labels": wear_labels(x[1] for x in out)}
 
 
-# (0.67, D3) A photo Sim's hairstyle made to their photo: the hair outside the head's own outline (seen front on)
+# (0.67, D3) A hairstyle made to a photo (Make for the game's Hairstyles): the hair outside the head's own outline (seen front on)
 # moved in or out from the head by a smooth factor round the head, so the hairstyle's outline comes closer to the
 # hair in the photo. The roots and everything inside the head's outline stay where they are, the depth is kept (the
 # back stays the style's own), and the factor is held to HAIR_SHAPE_RANGE so it never becomes something the game
-# wouldn't draw. Stored with the photo Sim as "hshape": the factor's logarithm as a short Fourier series round the
+# wouldn't draw. Kept as the factor's logarithm as a short Fourier series round the
 # head (1 + 2 * HAIR_SHAPE_K numbers).
 HAIR_SHAPE_K = 4
 HAIR_SHAPE_RANGE = (0.9, 1.4)   # (shrinking further followed the photo's hair finder, which misses the soft edges of short hair)
@@ -814,10 +814,10 @@ def part_made_for(planner, key, part, age, sex):
     return bool(v and v[5] == part and (v[2] or 0) & (8 if age == 3 else face3d.AGE_BITS.get(age, 8)) and (not v[3] or v[3] & face3d.GENDER_BITS[sex]))
 
 
-def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=None, skin_guid="", hshape=None, shape=None, bottom=None, making=False):
+def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=None, skin_guid="", shape=None, bottom=None, making=False):
     """The Sim in out (sim_face's or photo_face's) wearing this outfit or hairstyle instead (keys from wardrobe).
-    tone, skin_guid: their skin, as sim_face had it (a custom skin's body under the clothes). hshape (0.67, D3): the
-    hairstyle made to a photo (hair_reshape's shape). shape (0.72): face3d.body_shape's, for a fat or fit Sim.
+    tone, skin_guid: their skin, as sim_face had it (a custom skin's body under the clothes). shape (0.72): face3d.body_shape's,
+    for a fat or fit Sim.
     bottom: the bottom worn with a top outfit (chosen in Try on, or one being recoloured in Make for the game);
     without one, the tracker picks it (bottom_for). making: shown in Make for the game, whoever it's for (1282: a
     young adult's own clothes are on no grown-up's list, so they were never drawn)."""
@@ -856,8 +856,7 @@ def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=N
             if hair:
                 # (941: only the beard, glasses and jewellery stay: the old hairstyle's own base showed through a thin new one)
                 was = [m for m in (face.get("hair") or {}).get("more") or [] if m.get("beard") or m.get("acc")]
-                move = hair_reshape(hshape, _head_profile_of(planner, age, sex)) if hshape else None
-                got = planner._hair_entry(hair, planner.install.idx["gzps"][hair][0], scalp=face3d.scalp_texture(age, sex, tone), own=True, reshape=move)   # (the part's key, then its name, as _parent_face asks)
+                got = planner._hair_entry(hair, planner.install.idx["gzps"][hair][0], scalp=face3d.scalp_texture(age, sex, tone), own=True)   # (the part's key, then its name, as _parent_face asks)
                 if not got:
                     raise Bad("its file couldn't be read")
                 if was:

@@ -61,12 +61,12 @@
     const age = {Child: "c", Teen: "t", Elder: "e"}[ph.age] || "a";
     const mtsOnly = () => (st.ranked || []).filter(x => !x.site);   // (only Mod The Sims' can be tried on and added)
     const field_ = kind === "hair" ? ["style", "sname"] : ["outfit", "oname"];
-    const before = {[field_[0]]: ph.spec[field_[0]], [field_[1]]: ph.spec[field_[1]], hshape: ph.spec.hshape, ...(kind === "clothes" ? {bottom: ph.spec.bottom, bname: ph.spec.bname} : {})};
-    const putOn = x => { if (kind === "clothes") return wearFound(ph.spec, x.key, x.name, x.part); ph.spec.style = x.key; ph.spec.sname = x.name.slice(0, 120); delete ph.spec.hshape; };
+    const before = {[field_[0]]: ph.spec[field_[0]], [field_[1]]: ph.spec[field_[1]], ...(kind === "clothes" ? {bottom: ph.spec.bottom, bname: ph.spec.bname} : {})};
+    const putOn = x => { if (kind === "clothes") return wearFound(ph.spec, x.key, x.name, x.part); ph.spec.style = x.key; ph.spec.sname = x.name.slice(0, 120); };
     // (block B) the try ends with the panel: the earlier choice back unless one was kept, the holding folder emptied
     const unkept = () => (st.tried || []).some(x => x.key === ph.spec[field_[0]] && !st.kept.has(x.n) && !st.installed.has(x.n));   // (wearing one not installed)
     const endTry = (clear = true) => {   // (a new try empties the holding folder itself, so it sends no clear that could arrive after it)
-      if (st.tr && unkept()) { Object.assign(ph.spec, before); if (!before.hshape) delete ph.spec.hshape; redraw(); }
+      if (st.tr && unkept()) { Object.assign(ph.spec, before); redraw(); }
       if (st.tr && clear) api("/api/studio/online/try/clear", {}).catch(() => null);
       st.tr = null;
     };
@@ -560,8 +560,7 @@
           if (!base || n !== ph.run) continue;
           let want;
           try { ({want} = await photoWant(map, sex, {...ph, L: m.L, cv: m.src})); } catch (e) { console.warn("photo Sim: another photo couldn't be read", e); continue; }
-          const c2 = Math.cos(m.yaw) ** 2, s2 = 1 - c2, qw = (PH.moreQ ?? PHOTO_MORE_Q) && m.q?.why?.length ? (PH.moreQW ?? 0.5) ** m.q.why.length : 1;   // (a weak photo counts for less)
-          const wt = [mw * qw * c2, mw * qw * (c2 + dw * s2), mw * qw];
+          const c2 = Math.cos(m.yaw) ** 2, s2 = 1 - c2, wt = [mw * c2, mw * (c2 + dw * s2), mw];
           out.push({m, turn, base, rows: rows.map(v => { const a = want.get(v), b = base.get(v); return a && b ? a.map((x, i) => x - b[i]) : null; }), wt});
         }
         return out;
@@ -958,7 +957,7 @@
         // half, more for some, less for others), so the fitted head is drawn, its points found as the photo's were,
         // and what's still off is asked for again, a few rounds. Its target is the photo's own moves as the face model
         // saw them, scaled by How closely to follow the photo (150%, the default, is the photo as it is).
-        const er0 = (PH.extra ?? PHOTO_EXTRA) && photoFitAge(ph) === "Adult" ? (PH.extraRounds ?? 3) + 1 : 0, fitted = k => { if (n === ph.run) waitText(prog, `Fitting the game's face sliders: ${Math.round(100 * k / ((PH.rounds ?? 3) + 1 + er0))}%`); };   // (8.38)
+        const fitted = k => { if (n === ph.run) waitText(prog, `Fitting the game's face sliders: ${Math.round(100 * k / ((PH.rounds ?? 3) + 1))}%`); };   // (8.38)
         const rounds = PH.rounds ?? 3;   // (3: measured on ten portraits, the face recogniser 0.178 to 0.194 on average; more rounds settle at the same)
         if (rounds > 0 && !PH.lmFit && !PH.lmReg) {
           const k = ph.strength / 1.5, lm = await faceModelOnce();
@@ -1001,38 +1000,6 @@
           if (best && best.got !== got) { got = best.got; PH.stats.resid = got.resid ?? PH.stats.resid; }
           if (best) { PH.stats.drawn = best.drawn; PH.stats.bestRound = best.round; }
         }
-        // (Phase 4b, 2b) The extra shape beyond the sliders: the fitted face drawn, what's still off at each face point
-        // made into a small, smoothed shape on top (/api/studio/photo/extra), drawn again, a few rounds; the round whose
-        // drawn face came closest is kept. Adults only (what's asked for is the person's own difference from the average
-        // adult). Measuring until it's shown to help (PHOTO_EXTRA).
-        let xs = null;
-        if ((PH.extra ?? PHOTO_EXTRA) && rounds > 0 && !PH.lmFit && !PH.lmReg && photoFitAge(ph) === "Adult" && n === ph.run) {
-          try {
-            const k = ph.strength / 1.5, lm = await faceModelOnce(), er = PH.extraRounds ?? 3;
-            let cur = null, bestX = null;
-            for (let r = 0; r <= er && n === ph.run; r++) {
-              fitted(rounds + 1 + r);
-              const plain = {name: "", sex, fit: got.fit || {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "brown", v: fv, ...(cur ? {xs: cur} : {})};
-              const f = await api(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene.hood)}&age=${photoFitAge(ph)}&spec=${encodeURIComponent(JSON.stringify(plain))}`);
-              if (f?.error || n !== ph.run) break;
-              const h = await drawHead(f.face, PH_SIZE, {...map.opts, expr: ph.expr}), L = (await lm.detect(h.cv)).faceLandmarks?.[0];
-              if (!L) break;
-              const seen = movesOf(map, L, PH_SIZE, PH_SIZE);
-              const offs = rows.map(v => { const s2 = seen.get(v) || [0, 0, 0], w = want.get(v); return [0, 1, 2].map(i => k * w[i] - s2[i]); });
-              let off = 0, all = 0;
-              rows.forEach((v, j) => { const w = want.get(v); for (let i = 0; i < 3; i++) { off += offs[j][i] ** 2; all += (k * w[i]) ** 2; } });
-              const drawn = all > 0 ? Math.sqrt(off / all) : null;
-              (PH.stats.extraDrawn ||= []).push(drawn == null ? null : +drawn.toFixed(4));
-              (PH.stats.extraAsk ||= []).push(+(1000 * Math.sqrt(all / rows.length)).toFixed(2), +(1000 * Math.sqrt(off / rows.length)).toFixed(2));   // (mm: asked, still off)
-              if (drawn != null && (!bestX || drawn < bestX.drawn)) bestX = {xs: cur, drawn};
-              if (r === er) break;
-              const e = await api("/api/studio/photo/extra", {sex, rows, d: offs, ...(cur ? {xs: cur} : {}), gain: PH.extraGain ?? 1.5, spread: PH.extraSpread ?? 0.025});
-              if (!e?.xs) break;
-              cur = e.xs;
-            }
-            xs = bestX?.xs || null;
-          } catch (e) { console.warn("photo Sim: the extra shape couldn't be made, the sliders alone are kept", e); xs = null; }
-        }
         if ((PH.distinct ?? PHOTO_DISTINCT) && (PH.carry ?? PHOTO_CARRY) && photoFitAge(ph) === "Adult" && n === ph.run) {
           ph.distinctFit = {...(got.fit || {})};   // (0.71: kept, so the Sims-style face can be ticked on and off without fitting again)
           got = {...got, fit: await carryAcross(got.fit || {}, sex, ph.sims && !PH.styleGain && !PH.fewTop ? SIMS_STYLE : null)};
@@ -1041,7 +1008,7 @@
         if ((PH.tries ?? 0) > 0 && n === ph.run) {   // (the measuring runs)
           try { got = {fit: await closer(n, PH.tries, got.fit || {})}; } catch (e) { console.warn("photo Sim: the likeness search failed, the fit before it is kept", e); }
         }
-        if (n === ph.run) { spec.fit = got.fit || {}; spec.v = fv; ph.fitV = undefined; if (xs) spec.xs = xs; else delete spec.xs; }   // (0.64: a fresh fit's model, whatever the photo Sim was before; Phase 4b: the extra shape with it)
+        if (n === ph.run) { spec.fit = got.fit || {}; spec.v = fv; ph.fitV = undefined; }   // (0.64: a fresh fit's model, whatever the photo Sim was before)
       };
       const run = async () => {
         if (!ph.cv) return;
@@ -1173,7 +1140,7 @@
           + more.map(m => `<div class="sc-phmcard"><canvas data-ph-thumb="${m.key}" width="64" height="64" aria-hidden="true"></canvas><div>`
             + `<label class="sc-field"><span>${esc(m.name || "Photo")}</span><select data-ph-kind="${m.key}" title="Which way the face is turned">${ANGLE_KINDS.map(([k, t]) => `<option value="${k}"${k === m.kind ? " selected" : ""}${k !== "back" && !m.L ? " disabled" : ""}>${t}</option>`).join("")}</select></label>`
             + (m.L ? "" : `<small class="hint">No face found, so it's kept but not used.</small>`)
-            + (m.q?.why?.length ? `<small class="hint">${m.q.why.join(", ").replace(/^./, c => c.toUpperCase())}: ${(PH.moreQ ?? PHOTO_MORE_Q) ? "counts for less" : "may help less"}.</small>` : "")
+            + (m.q?.why?.length ? `<small class="hint">${m.q.why.join(", ").replace(/^./, c => c.toUpperCase())}: may help less.</small>` : "")
             + `</div><button type="button" class="x" data-ph-mrm="${m.key}" aria-label="Remove this photo" title="Remove this photo">×</button></div>`).join("")
           + (more.length < 5 ? `<button type="button" class="btn small" id="scPhMoreAdd" title="Side and angled photos help with the nose, chin and brow">Add photos from other angles…</button>` : "")
           + `<input type="file" id="scPhMoreIn" accept="image/png, image/jpeg, image/webp, .jpg, .jpeg, .png, .webp" multiple hidden>`
@@ -1209,8 +1176,7 @@
       const yawAs = (kind, read) => !read || kind === "back" || kind === kindOf(read) ? read || 0 : Math.sign(read) * {front: 0, angled: 0.56, side: 1.2}[kind];
       // (13 Dec 2026) how good another photo is for the face: its face's brightness (mean luma of the face's points,
       // 0-255), sharpness (the face crop's edge strength against its size), size (eye span in pixels) and expression
-      // (the largest smile or open mouth from its blend shapes). Shown on its card; PH.moreQ weighs it in the fit.
-      const PHOTO_MORE_Q = false;   // (13 Dec 2026: weak extra photos counting for less; not measured, so they only get the note)
+      // (the largest smile or open mouth from its blend shapes). Shown on its card.
       const PHOTO_DIM = 70, PHOTO_BLUR = 6, PHOTO_SMALL = 40, PHOTO_SMILE = 0.45, PHOTO_LOP = 0.75, PHOTO_TILT = 0.35;   // (0.35 is 20 degrees; both set by eye on the 34 sample portraits, 24 Dec)
       const photoQuality = async m => {
         if (!m.L) return null;
@@ -1350,7 +1316,6 @@
             if (!hs.length) said.no.push("hairstyle");
             else if (free("style", "style")) {
               sp.style = hs[0][0]; sp.sname = hs[0][1].slice(0, 120);
-              await hairShape(ph, sp.style).catch(er => console.warn("hair shape:", er));
               if (!still()) return;
               said.on.push("hairstyle"); show();
             } else said.listed.push("hairstyle");
@@ -1540,7 +1505,6 @@
         if (t.id === "scPhOutfit") { const x = (ph.outfits || []).find(s => s[0] === t.value); wearFound(sp, t.value, t.value ? (x ? x[1] : sp.oname || "") : "", x?.[4]); if (!sp.bottom) set.querySelector("#scPhWornWith")?.remove(); setView("body"); show(); }
         if (t.id === "scPhStyle") {
           const x = [...(ph.styles || [])].find(s => s[0] === t.value); sp.style = t.value; sp.sname = t.value ? (x ? x[1].slice(0, 120) : sp.sname || "") : "";
-          await hairShape(ph, sp.style).catch(er => console.warn("hair shape:", er));   // (0.67, D3: made to the photo too, or none)
           show();
         }
         if (t.id === "scPhStrength") {   // (audit 20 Dec: not saved or moved while it fits, as a new photo isn't)
@@ -1690,7 +1654,6 @@
             ph.styles = got.slice(0, 5);
             if (ph.styles.length) {
               ph.spec.style = ph.styles[0][0]; ph.spec.sname = ph.styles[0][1].slice(0, 120);
-              await hairShape(ph, ph.spec.style).catch(er => console.warn("hair shape:", er));
               if (!still()) return;
               show();
             }
