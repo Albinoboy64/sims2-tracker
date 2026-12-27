@@ -3675,3 +3675,7 @@ the rule the owner chose: "Yes, back to Combed". `PHOTO_BROW_PICK` is off for th
 browline". The browline is the same on both Sims of every pair, so the tie says nothing about the eyebrows. The round is
 set up again with a question that says so. The change to Combed isn't released, and waits for the second go. Round 6's remark about brows
 being hard to check may have meant the browline too.
+
+**Round 7 taken again, on the eyebrow hair (27 Dec): Combed wins, 23 to 7**, no "Can't tell" (two-sided sign test 0.005; 21 was needed).
+Against Bushy 19 to 6, against Thin 4 to 1; women 13 to 2, men 10 to 5. The exam on drawn Sims (34 and 35 of 45 right) didn't carry
+over to people's photos. `PHOTO_BROW_PICK` stays off, settled.
