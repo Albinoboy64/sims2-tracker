@@ -2,6 +2,10 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.88", ["Photo Sims: a new one starts with Combed brows. You can still choose Bushy or Thin.",
+            "Photo Sims: skin tone and hair colour are right more often, above all for dark skin and dim photos.",
+            "Lot maker: enormous houses, and big ones on a foundation, are refused again until they've been tried in the game. 8.87 let them through."],
+    []],
   ["8.87", ["Scene: Front, Side, Top and Fit on a lot find a clear view of everyone more often. Things you've added, open doors and every Sim there count now.",
             "Copying a video: someone swinging their legs on a seat is sat, and a dancer who bounces a little is left standing more often.",
             "Make for the game: every hat can have new colours, and so can hair and clothes from your Downloads. A hat keeps its own colours until you change them.",

@@ -7,11 +7,7 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything before these went out in 8.84 to 8.87 (27 Dec 2026).
-
-- "Photo Sims: a new one starts with Combed brows. You can still choose Bushy or Thin."
-- "Photo Sims: skin tone and hair colour are right more often, above all for dark skin and dim photos."
-- "Lot maker: enormous houses, and big ones on a foundation, are refused again until they've been tried in the game. 8.87 let them through."
+Everything waiting here went out in 8.84 to 8.88 (27 Dec 2026).
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
