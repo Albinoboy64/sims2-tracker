@@ -3659,7 +3659,7 @@ message (not released; fixed, the skin tone route test now checks the message).
 of 9, wide 6 of 9 (chance 20%). **Sliders past the menu range aren't adopted**: the photo limit stays 1. The brows were
 left open: six pairs is too few, and the owner couldn't turn the faces to see them.
 
-**Round 7, brows only** (`Desktop\Claude\likeness-test-round7-brows`; `Take the brow round.cmd` starts it): 30 pairs from
+**Round 7, brows only** (its folder and round 6's were deleted on 27 Dec, on the owner's yes): 30 pairs from
 66 portraits, answered 27 Dec (below). Both Sims of a pair are one fitted face, drawn with the brows chosen by shape (25
 Bushy, 5 Thin) and with Combed, at nine turns from -60 to 60 degrees that the page turns together
 (`tools/likeness_test.py`, a list of pictures after a Sim's own). Left out: portraits whose choice was Combed anyway (25), and

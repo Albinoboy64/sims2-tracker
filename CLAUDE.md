@@ -101,8 +101,8 @@ heading.
     (`_lot_uses` for lots: a new lot switch goes in `LOT_SWITCHES` and there).
 - **Checked twice.** `studio/cc_check.py` checks every package in memory before writing and again from the disk.
   Never skip it or loosen it to make something pass. For lots, made tables, hairstyles and face models it reads some records with the
-  writer's own functions, so a fault there passes both checks: `tests/test_gamebytes.py` holds lot and object records and
-  the distance model's mesh node against the game's own files. Made tables, hairstyles and CRES have no case there yet.
+  writer's own functions, so a fault there passes both checks: `tests/test_gamebytes.py` holds those records against the
+  game's own files: lots, made tables, shapes, face models (CRES), mesh nodes and a hairstyle's copied models (skipped without the Legacy copy).
   A new record the writer and checker share goes in there too.
 - **Layout.**
   - Header version 1.1; index version 7, type 2 (24-byte entries; "7.1" on the Mod The Sims wiki).
@@ -356,11 +356,15 @@ heading.
 - Tests are refused changes to the PC's real game (27 Dec 2026): `tools\realgame.py` stops any write, rename, delete,
   copy, link or date change in the real saves, a game install or the crash dumps before it happens, whichever thread
   asks, `REAL_GAME` or not. It also stops starting a program in or with those folders, starting the game through
-  Steam, and Windows' own file-changing calls through `ctypes` anywhere (use Python's). The attempt fails the test
-  and the build. `tests\helpers.py` switches it on, so every test file imports `helpers`. It isn't a full wall: it
-  can't see what another program does once it's running (another Python and the tracker's own reading processes
-  included), a file opened with `CreateFileW`, or SQLite's `ATTACH` and `VACUUM INTO`. `test_realgame` fails when a
-  new file uses those last three: check what it's given before adding it to the list. A Windows call that has to be
+  Steam, and the Windows calls that change files or start programs which it knows by name (`WINDOWS`), asked for
+  through `ctypes` (use Python's own). The attempt fails the test and the build. `tests\helpers.py` switches it on, so
+  every test file imports `helpers`. It stops accidents, not every route, so a test must still stay away from the real
+  game by itself. It can't see what another program does once it's running (another Python and the tracker's own reading
+  processes included), a Windows call not on its list or asked for by number, a file opened with `CreateFileW`, or
+  SQLite's `ATTACH` and `VACUUM INTO`. It doesn't look after Windows' own Downloads, the tracker's data folder or saves
+  kept somewhere only a deep search finds, and the tools (`scratch_server`, `release_check` and the like) run without
+  it. An install named in `S2T_TEST_GAME` is looked after too. `test_realgame` fails when a
+  new file uses `CreateFileW`, `ATTACH` or `VACUUM INTO`: check what it's given before adding it to the list. A Windows call that has to be
   used needs a `sys.audit` line, as `hoodversions.recycle` has, and its name in `PATHS`. Never work round the guard.
 - The shuffled run: `set S2T_SHUFFLE=<seed>` before a build (or `py -B tools\testgroup.py` by hand) shuffles which
   files share a group, the order of classes and the order of each class's tests. Run it after changing shared test
