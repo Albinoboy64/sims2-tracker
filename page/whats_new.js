@@ -2,6 +2,15 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.85", ["Copying a video: Set start here at the very end of the video, or Set end here at its very start, moves the part there and keeps its length. It used to shrink it to 0.2 seconds. Nearer the ends, a message says when the part gets shorter.",
+            "Make for the game: a dark, nearly grey hair colour undone and made again keeps the hair colour it was under before.",
+            "Make for the game: a new colour of a Downloads hairstyle with two elder versions gets one grey, not two.",
+            "Make for the game: a mid brown is filed under brown hair in Create-a-Sim. It used to go under blond or red.",
+            "Studio: clearer names for hair, hats and the things on a lot, and for the clothes and hair in Scene's lists.",
+            "Scene: Front, Side, Top and Fit everyone in notice a door, a ceiling, or one Sim hidden behind a wall, and say so when they can't find a clear view.",
+            "Scene: Stand on lists only floors you can stand on. One floor at 13 Dead End Lane gave an error.",
+            "Messages about putting something back, or about a photo Sim saved to the game, go once they're out of date."],
+    []],
   ["8.84", ["Photo Sims: a pyjama, formal, swimwear or outerwear top from Downloads, with no bottom chosen, gets the bottom from its own set where there is one. It goes by the file, the files' names and who made them.",
             "Clothes lists: Downloads clothes made in Body Shop from some of the game's own are listed. They were left out because of the name Body Shop gives them.",
             "Make for the game: names of Downloads clothes that came out in pieces, such as \"Gra night\" and \"Lad y\", are whole again."],
