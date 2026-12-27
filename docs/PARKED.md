@@ -7,13 +7,7 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything before these went out in 8.84 to 8.85 (27 Dec 2026).
-
-- "Names: clothes, hair, make-up and things on a lot read better again. 8.84 and 8.85 broke some names that were right before, such as \"Trash can\"."
-- "Scene: Front and Side stay straight when only somebody beside the Sim you chose is hidden. The message about something in the way goes once you change the view or the walls."
-- "Lots: Sims stand on a foundation with no floor laid on it, not in it."
-- "Copying a video: \"The part is shorter now\" goes away when you change the part again."
-- "The tracker keeps nothing of its own inside a game folder. If its data folder is in one, 3D faces say so and how to move it."
+Everything waiting here went out in 8.84 to 8.86 (27 Dec 2026).
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 

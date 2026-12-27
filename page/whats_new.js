@@ -2,6 +2,12 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.86", ["Names: clothes, hair, make-up and things on a lot read better again. 8.84 and 8.85 broke some names that were right before, such as \"Trash can\".",
+            "Scene: Front and Side stay straight when only somebody beside the Sim you chose is hidden. The message about something in the way goes once you change the view or the walls.",
+            "Lots: Sims stand on a foundation with no floor laid on it, not in it.",
+            "Copying a video: \"The part is shorter now\" goes away when you change the part again.",
+            "The tracker keeps nothing of its own inside a game folder. If its data folder is in one, 3D faces say so and how to move it."],
+    []],
   ["8.85", ["Copying a video: Set start here at the very end of the video, or Set end here at its very start, moves the part there and keeps its length. It used to shrink it to 0.2 seconds. Nearer the ends, a message says when the part gets shorter.",
             "Make for the game: a dark, nearly grey hair colour undone and made again keeps the hair colour it was under before.",
             "Make for the game: a new colour of a Downloads hairstyle with two elder versions gets one grey, not two.",
