@@ -3651,3 +3651,17 @@ catalogue entry, 1 has no model in its list, 1 isn't named after its model, and 
 of their own. Tests: test_hairstyles (13), and test_studio's hairstyle routes. Found on the way: group 3's except
 clauses nested the accessory and skin tone errors in a tuple, so a skin tone error was a server error rather than a
 message (not released; fixed, the skin tone route test now checks the message).
+
+## Likeness round 6's answers, and round 7 (27 Dec 2026)
+
+**Round 6** (41 answers): before Phase 4b's brows against today's 5 to 1; before against sliders to 1.5, 5 to 3 and one
+"Can't tell"; today against sliders to 1.5, 6 to 2. Bradley-Terry: before 1.50, today 0.90, wide 0.60. Line-ups: today 7
+of 9, wide 6 of 9 (chance 20%). **Sliders past the menu range aren't adopted**: the photo limit stays 1. The brows were
+left open: six pairs is too few, and the owner couldn't turn the faces to see them.
+
+**Round 7, brows only** (`Desktop\Claude\likeness-test-round7-brows`; `Take the brow round.cmd` starts it): 30 pairs from
+66 portraits, waiting for the owner. Both Sims of a pair are one fitted face, drawn with the brows chosen by shape (25
+Bushy, 5 Thin) and with Combed, at nine turns from -60 to 60 degrees that the page turns together
+(`tools/likeness_test.py`, a list of pictures after a Sim's own). Left out: portraits whose choice was Combed anyway (25), and
+from the photo alone, brows that can't be judged. The rule was set first: a win is a two-sided sign test under 0.05 on
+the answers that aren't "Can't tell" (21 of 30). Before winning puts Combed back; no change to the brows until then.

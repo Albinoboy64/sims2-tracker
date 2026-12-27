@@ -11,6 +11,10 @@ trials.json (made from bench runs):
       {"id": "l1", "kind": "lineup", "who": "a1", "label": "literal", "sim": "<id>", "photos": ["<id>", ...],
        "answer": 0}]}
 
+A pair's Sim can have turned pictures too, a list after its own one, from its far left to its far right with the front
+in the middle: "a": ["literal", "<id>", ["<id>", ...]]. Both Sims of the pair need the same number, and the page then
+turns the two together.
+
 The page never sees the labels or which photo is right: the server keeps them, shuffles the order, the sides and the
 photos, and appends each answer to the results file (one JSON line each) the moment it's given, so stopping half way
 loses nothing and starting again carries on where it left off. Pictures are served only if the trial set names them.
@@ -33,6 +37,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 PIC = re.compile(r"[0-9a-f]{16}")
 
 
+def views(side):
+    """The turned pictures of one Sim of a pair, or none."""
+    got = side[2] if len(side) > 2 else []
+    if got and (len(got) % 2 == 0 or got[len(got) // 2] != side[1]):
+        raise ValueError("a Sim's turned pictures need its front one in the middle")
+    return got
+
+
 def load(path):
     with open(path, encoding="utf-8") as f:
         t = json.load(f)
@@ -45,7 +57,10 @@ def load(path):
             raise ValueError(f"trial {tr.get('id')}: the same id twice")
         seen.add(tr.get("id"))
         if tr["kind"] == "pair":
-            ids.update([tr["photo"], tr["a"][1], tr["b"][1]])
+            va, vb = views(tr["a"]), views(tr["b"])
+            if len(va) != len(vb):
+                raise ValueError(f"pair {tr['id']}: its two Sims have different numbers of turned pictures")
+            ids.update([tr["photo"], tr["a"][1], tr["b"][1], *va, *vb])
         elif tr["kind"] == "lineup":
             ids.update([tr["sim"], *tr["photos"]])
             if not 0 <= tr["answer"] < len(tr["photos"]):
@@ -126,7 +141,7 @@ PAGE = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 body{font:16px/1.45 "Segoe UI",system-ui,sans-serif;margin:0;background:#f4f4f2;color:#222}
-main{max-width:1100px;margin:0 auto;padding:20px}
+main{max-width:1440px;margin:0 auto;padding:20px}
 h1{font-size:22px;font-weight:600;margin:0 0 4px}
 p.hint{margin:0 0 16px;color:#555}
 .row{display:flex;gap:18px;justify-content:center;align-items:flex-start;flex-wrap:wrap}
@@ -135,6 +150,10 @@ img{display:block;background:#ddd;border-radius:6px}
 .photo img{max-width:360px;max-height:360px}
 .sim img{width:300px;height:300px;object-fit:contain}
 .pick img{width:180px;height:180px;object-fit:cover}
+.turns .sim img{width:440px;height:440px;touch-action:none;cursor:ew-resize;user-select:none}
+.turns .photo img{max-width:440px;max-height:440px}
+.turn{display:flex;gap:12px;justify-content:center;align-items:center;margin-top:14px}
+.turn input{width:min(440px,60vw)}
 button{font:inherit;padding:8px 16px;margin-top:8px;border:1px solid #888;border-radius:6px;background:#fff;cursor:pointer}
 button:hover,button:focus-visible{border-color:#235;outline:2px solid #9bd}
 .pick button{width:180px}
@@ -147,7 +166,7 @@ button:hover,button:focus-visible{border-color:#235;outline:2px solid #9bd}
 <div id="err" role="alert"></div>
 </main><script>
 const $ = s => document.querySelector(s);
-let cur = null, shown = 0;
+let cur = null, shown = 0, at = 0, drag = null;
 const pic = id => `/pic/${id}.jpg`;
 async function next() {
   const r = await fetch("/next"); cur = await r.json(); shown = performance.now();
@@ -157,6 +176,7 @@ async function next() {
   if (cur.kind === "pair") {
     $("#q").textContent = cur.question || "Which Sim looks more like this person?";
     $("#hint").textContent = "Go with your first impression. Keys: 1 for the left Sim, 2 for the right, 0 if you can't tell.";
+    if (cur.leftViews) { turning(); return; }
     $("#stage").innerHTML = `<div class="row"><figure class="photo"><img alt="The photo" src="${pic(cur.photo)}"></figure></div>
       <div class="row" style="margin-top:14px"><figure class="sim"><img alt="The left Sim" src="${pic(cur.left)}"><button type="button" data-p="0">This one (1)</button></figure>
       <figure class="sim"><img alt="The right Sim" src="${pic(cur.right)}"><button type="button" data-p="1">This one (2)</button></figure></div>`;
@@ -167,6 +187,26 @@ async function next() {
       <div class="row" style="margin-top:14px">${cur.photos.map((p, i) => `<figure class="pick"><img alt="Photo ${i + 1}" src="${pic(p)}"><button type="button" data-p="${i}">This person (${i + 1})</button></figure>`).join("")}</div>`;
   }
 }
+// both Sims turned together, the photo between them; every picture is fetched first, so turning never blinks
+function turning() {
+  const n = cur.leftViews.length, side = (w, k) => `<figure class="sim" data-side="${w}"><img draggable="false" alt="The ${w} Sim"><button type="button" data-p="${k}">This one (${k + 1})</button></figure>`;
+  cur.pics = [cur.leftViews, cur.rightViews].map(v => v.map(id => { const i = new Image(); i.src = pic(id); return i; }));
+  $("#hint").textContent = "Turn both Sims with the slider, by dragging one, or with the left and right arrow keys. Keys: 1 for the left Sim, 2 for the right, 0 if you can't tell.";
+  $("#stage").innerHTML = `<div class="row turns">${side("left", 0)}<figure class="photo"><img alt="The photo" src="${pic(cur.photo)}"></figure>${side("right", 1)}</div>
+    <div class="turn"><label for="turn">Turn both</label><input id="turn" type="range" min="0" max="${n - 1}" step="1"><button type="button" id="front" style="margin:0">Front</button></div>`;
+  $("#turn").oninput = e => turnTo(+e.target.value);
+  $("#front").onclick = () => turnTo((n - 1) / 2);
+  turnTo((n - 1) / 2);
+}
+function turnTo(k) {
+  if (!cur || !cur.leftViews) return;
+  at = Math.max(0, Math.min(cur.leftViews.length - 1, k));
+  $('[data-side="left"] img').src = cur.pics[0][at].src; $('[data-side="right"] img').src = cur.pics[1][at].src;
+  $("#turn").value = at;
+}
+document.addEventListener("pointerdown", e => { if (cur?.leftViews && e.target.closest(".turns .sim img")) { drag = {x: e.clientX, at}; e.preventDefault(); } });
+document.addEventListener("pointermove", e => { if (drag) turnTo(drag.at + Math.round((e.clientX - drag.x) / 35)); });
+for (const w of ["pointerup", "pointercancel"]) document.addEventListener(w, () => { drag = null; });
 async function answer(p) {
   if (!cur || cur.done) return;
   const t = cur.t; cur = null;
@@ -180,6 +220,7 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-p]")
 $("#same").onclick = () => answer("same");
 document.addEventListener("keydown", e => {
   if (!cur || cur.done) return;
+  if (cur.leftViews && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { e.preventDefault(); turnTo(at + (e.key === "ArrowLeft" ? -1 : 1)); return; }
   if (e.key === "0") answer("same");
   const k = +e.key, most = cur.kind === "pair" ? 2 : cur.photos.length;
   if (k >= 1 && k <= most) answer(k - 1);
@@ -211,6 +252,7 @@ class Test:
                 left, right = (tr["b"], tr["a"]) if flip else (tr["a"], tr["b"])
                 self.out[tok] = (tr, [left[0], right[0]])
                 return {"t": tok, "kind": "pair", "n": self.answered + 1, "total": self.total, "photo": tr["photo"], "left": left[1], "right": right[1],
+                        **({"leftViews": views(left), "rightViews": views(right)} if views(left) else {}),
                         **({"question": self.t["question"]} if self.t.get("question") else {})}
             idx = list(range(len(tr["photos"])))
             self.rng.shuffle(idx)

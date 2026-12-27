@@ -88,6 +88,23 @@ class LikenessTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             lt.load(self.path)
 
+    def test_turned_pictures(self):
+        """(Round 7) a pair's Sims can have turned pictures, the same number each with the front one in the middle; the
+        page gets each side's own, in order, and still no names."""
+        pair = {"id": "p1", "kind": "pair", "who": "a1", "photo": P, "a": ["literal", A, [Q, A, R]], "b": ["distinct", B, [R, B, Q]]}
+        self.write([pair])
+        t = lt.load(self.path)
+        self.assertLessEqual({A, B, P, Q, R}, t["ids"])
+        for seed in range(6):
+            q = lt.Test(t, seed=seed).next()
+            self.assertEqual(q["leftViews"], [Q, A, R] if q["left"] == A else [R, B, Q])
+            self.assertEqual(q["rightViews"], [Q, A, R] if q["right"] == A else [R, B, Q])
+            self.assertNotIn("literal", json.dumps(q))
+        for bad in (["distinct", B], ["distinct", B, [R, B]], ["distinct", B, [B, R, Q]]):   # (none, an even number, the front not in the middle)
+            self.write([{**pair, "b": bad}])
+            with self.assertRaises(ValueError):
+                lt.load(self.path)
+
     def test_a_cut_line_is_skipped_and_the_rest_resumes(self):
         with open(os.path.join(self.tmp, "answers.jsonl"), "w", encoding="utf-8") as f:
             f.write(json.dumps({"id": "p1", "kind": "pair", "pick": "literal"}) + "\n{\"id\": \"l1\", \"pi")
