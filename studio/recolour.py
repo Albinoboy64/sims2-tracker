@@ -273,7 +273,7 @@ def greys_for(src, parts):
     """(935) The game's own grey elder parts of the hairstyle `parts` (parts_for's) are a colour of, as parts_for gives them: a new colour takes
     them into its family as they are, since the game looks there when a Sim ages, and gave an elder another hairstyle, for good, when it found
     none. (1127) One hidden from Create-a-Sim counts where the style coloured is hidden too, as the bad salon hair and work hats are. Empty for
-    clothes, for a grey hairstyle, and for one with no grey, or a grey that names a material that isn't there (a download's): the
+    clothes, for a grey hairstyle, for one with an elder's part of its own in that colour (made grey itself: 1158, a download's could have both), and for one with no grey, or a grey that names a material that isn't there (a download's): the
     checker would refuse the whole colour for it."""
     from studio.hairstyles import _mended_refs   # (the grey top hat's slip, seen mended in the game; it uses this module, so here)
     props = props_of(parts[0][1])
@@ -281,13 +281,15 @@ def greys_for(src, parts):
     tone = lambda p: int(m.group(1), 16) if (m := re.match(r"([0-9a-f]{8})-", str(p.get("hairtone", "")).lower())) else 0   # noqa: E731
     if props.get("outfit") != 1 or tone(props) == grey or not str(props.get("family", "")).strip("0-"):
         return []
-    sexes, out, hidden = 0, [], props.get("flags", 0) & 1
+    sexes, own, out, hidden = 0, 0, [], props.get("flags", 0) & 1
     for _, items, _ in parts:
-        sexes |= props_of(items).get("gender", 0)
+        p = props_of(items)
+        sexes |= p.get("gender", 0)
+        own |= p.get("gender", 0) if p.get("age") == 16 else 0
     for other in sorted(src.family(props["family"])):
         o = src.part(other)
         op = props_of(o) if o else {}
-        if o and tone(op) == grey and op.get("outfit") == 1 and op.get("age", 0) & 16 and op.get("gender", 0) & sexes and (hidden or not op.get("flags", 0) & 1) \
+        if o and tone(op) == grey and op.get("outfit") == 1 and op.get("age", 0) & 16 and op.get("gender", 0) & sexes & ~own and (hidden or not op.get("flags", 0) & 1) \
                 and src.catalogue(other) is not None:
             refs = _mended_refs(src.parts_list(other))
             if all(src.ref(*r[:3]) is not None for r in refs if r[0] == T["TXMT"]):
@@ -390,11 +392,11 @@ def _free_base(base, textures, materials, parts, clash):
     return next((b for b in [base] + ["%sn%d" % (base, n) for n in range(2, 12)] if not any(clash(t, i) for t, i in ids(b))), base)
 
 
-def make(src, key, target, label, small=False, clash=None):
+def make(src, key, target, label, small=False, clash=None, tone=None):
     """The resources of a recolour of the game's part `key`, named after `label`. target: a colour (sRGB 0-255
     triple: every texture evenly in it, as 0.77 made them) or a recipe (paint.recipe_from's request form, its layers
     already bytes). small: textures in the smaller picture format (DXT) instead of 32-bit. clash(type, instance): whether the game has it already:
-    the name in the files (not `label`) steps to the next that has none.
+    the name in the files (not `label`) steps to the next that has none. tone: the hair colour to file it under (HAIRTONES) in place of the nearest.
     {"resources", "parts", "kind", "hairtone", "name", "family", "worn"}; RecolourError if it can't be made."""
     the_plan = plan(src, key)
     try:
@@ -416,7 +418,7 @@ def make(src, key, target, label, small=False, clash=None):
     if clash is not None:
         base = _free_base(base, len(the_plan["textures"]) - len(keep), sum(t not in keep for _, t in the_plan["materials"].values()), len(parts) + len(greys), clash)
     family = str(uuid.uuid5(FAMILY_NS, base))
-    tone = nearest_hair(lab(colour)) if kind == "hair" else None
+    tone = (tone if isinstance(tone, str) and tone in HAIRTONES else nearest_hair(lab(colour))) if kind == "hair" else None
     cats = []
     for pkey, items, refs in parts + greys:
         cat = src.catalogue(pkey)

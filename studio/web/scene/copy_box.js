@@ -207,10 +207,11 @@
           show();
         };
         const mark = which => {   // (Set start here past the part's end, or Set end here before its start: 1152, the part goes there as long as it was)
-          const t = v.currentTime, len = trim.to - trim.from;
-          if (which === "from" && t > trim.to - 0.2) { trim.to = Math.min(dur, t + len); trim.from = Math.min(t, trim.to - 0.2); }
-          else if (which === "to" && t < trim.from + 0.2) { trim.from = Math.max(0, t - len); trim.to = Math.max(t, trim.from + 0.2); }
-          else return set(which, t), around();
+          const t = v.currentTime, len = trim.to - trim.from, room = which === "from" ? dur - t : t;
+          if (which === "from" ? t <= trim.to - 0.2 : t >= trim.from + 0.2) return set(which, t), around();
+          if (room < Math.min(1, len)) { trim.from = which === "from" ? dur - len : 0; trim.to = trim.from + len; }   // (1158: under a second left there: against the video's end, as long as it was)
+          else if (which === "from") { trim.to = Math.min(dur, t + len); trim.from = Math.min(t, trim.to - 0.2); }
+          else { trim.from = Math.max(0, t - len); trim.to = Math.max(t, trim.from + 0.2); }
           around();
         };
         const along = t => {   // (the part moved, as long as it was)

@@ -1390,9 +1390,31 @@ def _make_resources(planner, install, kind, key, target, title, body, small):
         return res, "covering", word, "the %s “%s”" % (word, title)
     world = body.get("_world")   # (past the game's own numbers only: the same thing made twice still says so)
     res = recolour.make(_recolour_source(planner, install), key, target, title, small=small,
-                        clash=(lambda t, i: world.clash(t, i) == "game") if world is not None else None)
+                        clash=(lambda t, i: world.clash(t, i) == "game") if world is not None else None, tone=body.get("_tone"))
     word = RECOLOUR_KINDS.get(res["kind"], "outfit")
     return res, "recolour", word, "the %s recolour “%s”" % (word, title)
+
+
+def _tone_before(made, res):
+    """(1158) The hair colour this very recolour was filed under when it was made before and undone, from the copy Undo kept, or None. The rule
+    for the nearest colour can change (8.83 files dark near-greys as black, not brown), and a Sim who wore it has the colour it had."""
+    from studio import cc_check, dbpf_write, recolour
+    import dbpf
+    parts = {tuple(r[:4]) for r in res["resources"] if r[0] == cc_check.T["GZPS"]}
+    rec = next((r for r in reversed(made.manifest()["made"]) if r.get("kind") == "recolour" and r.get("place", "downloads") == "downloads"
+                and isinstance(r.get("undone"), dict) and r["undone"].get("kept") and parts & {tuple(x) for x in r.get("resources") or ()}), None)
+    if rec is None:
+        return None
+    try:
+        pk = dbpf.Package("", raw=made.undone_bytes(rec["file"], sha=rec["sha256"])[1])
+        for e in pk.entries:
+            p = recolour.props_of(recolour.cpf_items(pk.data(e))) if tuple(e[:4]) in parts else {}
+            tone = next((t for t, n in recolour.HAIRTONES.items() if t != "grey" and str(p.get("hairtone", "")).startswith("%08x-" % n)), None)
+            if tone:
+                return tone
+    except (dbpf_write.Refused, recolour.RecolourError, ValueError, KeyError, IndexError, struct.error) as e:
+        log.info("Studio: the colour %s was filed under before couldn't be read: %s", rec["file"], e)
+    return None
 
 
 def _make_uses(body, res):
@@ -1579,6 +1601,10 @@ def make_into_game(h, sc, body, shared=None):
             res, rkind, word, what = _make_resources(planner, install, kind, key, target, title, body, small)
         except (recolour.RecolourError, furniture.FurnitureError, makeup.MakeupError) + _accessory_error() as e:
             return {"error": "Couldn't put it in the game: %s." % e}
+        if rkind == "recolour" and res.get("kind") == "hair" and shared is None:
+            was = _tone_before(made, res)
+            if was and res["hairtone"] not in (was, "grey"):
+                res = _make_resources(planner, install, kind, key, target, title, {**body, "_tone": was}, small)[0]
         raw = dbpf_write.package_bytes(res["resources"])
         mine = {tuple(r[:4]) for r in res["resources"]}
         live = [r for r in have if not r.get("undone") and os.path.isfile(os.path.join(made.folder, r["file"]))]

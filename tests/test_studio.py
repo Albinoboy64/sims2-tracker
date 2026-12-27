@@ -4284,6 +4284,34 @@ class StudioRoutes(TempCase):
                 self.assertIn("changed since", self.req("POST", "/api/studio/made/putback", {"hood": "x", "file": name})[1]["error"])
                 self.assertEqual(os.listdir(folder), [])
 
+    def test_a_recolour_made_again_keeps_the_hair_colour_it_had(self):
+        """(1158) 8.83 files a dark near-grey as black where 8.82 said brown: undone and made again it changed colour, though a Sim could have worn it."""
+        import dbpf
+        import test_recolour
+        from studio import dbpf_write, recolour
+        game = os.path.join(self.data, "tone game")
+        os.makedirs(os.path.join(game, "Downloads"))
+        made = dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "g5", "made"), lambda: False)
+        fake = test_recolour.FakeGame()
+        def make(name="Bea"):
+            got = self.req("POST", "/api/studio/make", {"hood": "x", "key": "2c17b74a:00000001", "kind": "hair", "small": False, "recipe": "#2f2e2f", "name": name})[1]
+            pk = dbpf.Package(os.path.join(made.folder, got["file"]))
+            tones = {p["hairtone"][:8] for p in (recolour.props_of(recolour.cpf_items(pk.data(e))) for e in pk.entries if e[0] == 0xEBCF3E27) if p["age"] != 16}
+            made.undo(got["file"])
+            return got["tone"], tones
+        black, brown = ("black", {"00000001"}), ("brown", {"00000002"})
+        with mock.patch.object(server.Handler, "_get_planner", lambda h: mock.Mock(status=lambda: "ready", game_faces=lambda: object())), \
+                mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, "install", made)), \
+                mock.patch.object(studio, "_recolour_source", lambda planner, install: fake), mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: test_recolour.world()), \
+                mock.patch.object(studio, "_game_running", lambda: False):
+            with mock.patch.object(recolour, "nearest_hair", lambda c, elder=False: "brown"):   # (as 8.82 filed it)
+                self.assertEqual(make(), brown)
+            self.assertEqual(make(), brown, "the same one again")
+            self.assertEqual(make("Cleo"), black, "another one goes by the colour")
+            for r in made.manifest()["made"]:
+                os.remove(os.path.join(made.home, r["undone"]["kept"]))
+            self.assertEqual(make(), black, "no copy to go by")
+
     def test_something_just_made_can_be_shared(self):
         """(plan 204) made, then shared, both through their own routes: the recipe was written beside the game folder's record
         and looked for in the data folder, so Share refused everything as "from before 7.92", and Export all left it out."""

@@ -221,6 +221,19 @@ class Making(unittest.TestCase):
         self.assertEqual({p["hairtone"][:8] for p in made if p["age"] == 16}, {"00000005"})
         self.assertTrue(cc.check(w.package_bytes(got["resources"]), world()).ok)
 
+    def test_one_grey_where_a_family_has_two(self):
+        """(1158) A download's family can have an elder's own part in the colour and a grey: both were made grey, two for one elder."""
+        def greys(own, grey=1):
+            g = FakeGame()
+            g.parts["2c17b74a:00000006"] = [(t, k, own if k == "gender" else v) for t, k, v in game_part("efhairtest_brown", 16)]
+            g.parts["2c17b74a:00000005"] = [(t, k, grey if k == "gender" else v) for t, k, v in g.parts["2c17b74a:00000005"]]
+            res = rc.make(g, "2c17b74a:00000001", (40, 90, 220), "Bea's hair")["resources"]
+            self.assertTrue(cc.check(w.package_bytes(res), world()).ok)
+            made = [rc.props_of(rc.cpf_items(r[4])) for r in res if r[0] == cc.T["GZPS"]]
+            return sorted(p["gender"] for p in made if p["age"] == 16 and p["hairtone"][:8] == "00000005")
+        self.assertEqual(greys(1), [1], "their own part, in the made colour, and not the game's grey as well")
+        self.assertEqual(greys(2, 1), [1, 2], "a man's own part doesn't stand in for a woman's grey")
+
     def test_a_hair_colour_takes_the_games_grey_with_it(self):
         """(935) An elder in a made colour got another hairstyle, and kept it: the game looks in the hair's own family for a grey one. The game's own
         grey goes in as it is, but for what it shares with the colour (a hat); the rest of the file is what it was without."""

@@ -13,6 +13,11 @@ Create parts) fill the window.
 
 ## What's new
 
+- **Three small faults** (27 Dec 2026, for the release after 8.84; 1158).
+  - **Set start here at the video's very end** (and Set end here at its start) puts the part against that end, its length kept, where under a second would have been left. Tried in the browser.
+  - **A recolour made again after Undo** goes under the hair colour it had (`_tone_before` reads the copy Undo kept), since the rule for the nearest colour can change: 8.83 files a dark
+    near-grey as black where 8.82 said brown. The preview goes by the colour alone, so it can name the other one until it's made.
+  - **One grey, not two** (`greys_for`): where a hairstyle has an elder's own part in the picked colour, that is the grey and the game's isn't taken too. None of the game's 1,313 shown hair colours has both.
 - **Clothes from Downloads: names and lists** (27 Dec 2026, for the release after 8.83; 1156, 1157).
   - **Body Shop's names** (1156): a name starting `CASIE_` is one of the game's Create-a-Sim copies, and Body Shop leaves it on what it makes from one. `studio_outfits`, `other_everyday`,
     `studio_bottoms` and "what a Sim wears" now pass over the game's only. Clothes picked for a Sim by number still come from `Planner.outfit_choices`, which is as it was.
