@@ -798,6 +798,10 @@ def outfit_looks(planner, age, sex, start=0, count=25, downloads=None, only=None
 def hat_hair(planner, key):
     """(974) A hairstyle with a hat, which neither hair list has, as they'd have it: Make for the game lists these too. None for any other."""
     v = planner.install.idx.get("gzps", {}).get(key)
+    ovr = v[4] if v and len(v) > 7 and isinstance(v[4], list) else []
+    if v and not HAT_HAIR.match(v[0] or "") and len(v) > 7 and v[5] is not None and v[3] and (
+            v[5] & 2 or any(_HAT_SUBSETS.search(str(x[0] if isinstance(x, list) and x else "")) for x in ovr)):   # (1273: one made here, or a maker's: by its own fields)
+        return {"sex": {1: "f", 2: "m"}.get(v[7], "u"), "ages": v[3], "name": v[0] or "", "cc": True}
     m = HAT_HAIR.match(v[0] or "") if v else None
     ages = m and (v[3] or {"p": 1, "c": 2, "t": 4, "y": 64, "a": 8 | 64, "e": 16}.get(m.group(1), 0))
     return {"sex": m.group(2), "ages": ages, "name": v[0], "cc": True} if ages else None

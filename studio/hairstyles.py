@@ -57,6 +57,11 @@ class GameSource(rc.InstallSource):
         self._scene_files = list(scene_files)
         self._where = None
 
+    def catalogue(self, key):
+        """The game's own entry only (1255): a new shape is made from the game's hairstyles, as the page's list has them."""
+        entry = self._entry(key)
+        return None if entry and entry[1] >= self.ins.idx.get("cc_from", 1 << 30) else super().catalogue(key)
+
     def scene(self, t, i):
         """The game's own resource of type t (CRES, SHPE, GMND or GMDC) and instance i, or None."""
         if self._where is None:

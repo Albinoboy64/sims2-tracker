@@ -455,7 +455,7 @@
     M.recipes = got.textures.map((t, k) => Object.assign(fresh(presetOn ? start : t.own || start), M.kind === "furniture" ? {start: t.default} : {},
       /hat|muff/i.test(t.label) && (k > 0 || got.textures.some(x => /^hair/i.test(x.label))) ? {keep: true} : {})); M.at = Math.max(0, M.recipes.findIndex(r => !r.keep));   // (1116: the hair first)
     M.name = ownName(item.label).replace(/'s (hairstyle|everyday clothes|eyes|brows|skin)$/, "");
-    M.name = nameFits(M.name);
+    M.name = nameFits(M.name); M.filed = null;
     M.genetic = "off"; M.gval = null; M.scores = null;
     M.cost = got.cost || 5; M.desc = "";   // (Phase 6: a wall or floor's price and description, the game's to start)
     if (got.painting && !window.StudioMoving) await new Promise(ok => document.head.appendChild(Object.assign(document.createElement("script"), {src: "/studio/makermoving.js", onload: ok, onerror: ok})));
@@ -534,7 +534,7 @@
       + `<div class="mk-from"><b>${esc(M.item.label)}</b><small>${esc(M.item.file ? "From Downloads: " + M.item.file : "The game's own" + (M.item.who ? ", for " + M.item.who : ""))}</small></div>`
       + (many ? `<label class="sc-field"><span>${M.kind === "furniture" ? "Part" : "Picture"}</span><select id="mkAt">${M.plan.textures.map((x, k) => `<option value="${k}"${k === M.at ? " selected" : ""}>${esc(cap(x.label))}</option>`).join("")}</select></label>` : "")
       + (M.kind === "furniture" && t.colours?.length > 1 ? `<label class="sc-field"><span>Base it on</span><select id="mkStart">${t.colours.map(([v, w]) => `<option value="${esc(v)}"${(r.start || t.default) === v ? " selected" : ""}>${esc(w)}</option>`).join("")}</select></label>` : "")
-      + (many || M.kind === "furniture" ? `<label class="mk-check"><input type="checkbox" id="mkKeep"${r.keep ? " checked" : ""}> Keep the game's colours${/hat/i.test(t.label) ? " for the hat" : ""}</label>` : "")
+      + (many || M.kind === "furniture" ? `<label class="mk-check"><input type="checkbox" id="mkKeep"${r.keep ? " checked" : ""}> Keep the game's colours${/hat/i.test(t.label) ? " for the hat" : ""}</label>` : "") + (M.plan.unread ? `<p class="hint">One of its pictures couldn't be read, so that part stays as the game has it.</p>` : "")
       + (r.keep ? "" : `<div class="mk-sect">Colour</div><div class="mk-seg" role="radiogroup" aria-label="Style">${STYLES.map(([k, w]) => `<button type="button" class="chip-btn${r.style === k ? " on" : ""}" role="radio" aria-checked="${r.style === k}" data-mk-style="${k}">${w}</button>`).join("")}</div>`
         + `<div class="mk-row">${sw("mkColour", r.colour, r.style === "even" ? "Colour" : "Main colour")}${r.style === "even" ? "" : sw("mkSecond", r.second, r.style === "tips" ? "Tips" : r.style === "ombre" ? "Ends" : "Streaks")}</div>${colourMore()}`
         + (r.style === "even" ? "" : `<label class="sc-field"><span>How much of the second colour</span><input type="range" id="mkAmount" min="5" max="95" step="5" value="${r.amount}"></label>`)
@@ -788,7 +788,7 @@
       if (n !== M.lookN || !M.open || !M.item || !M.plan) return;   // (327) gone back to the list, or on to another piece, meanwhile
       if (got.error) { M.msg = errP(got.error); return right(); }
       if (M.msg && /sc-err/.test(M.msg)) M.msg = "";
-      M.pics = got.pictures; M.tone = got.tone || M.tone; M.gval = got.genetic ?? M.gval; M.scores = got.scores || M.scores;
+      M.pics = got.pictures; M.tone = M.filed?.ver === M.ver ? M.filed.tone : got.tone || M.tone; M.gval = got.genetic ?? M.gval; M.scores = got.scores || M.scores;
       if ((M.kind === "skins" || M.kind === "hairstyles") && !M.comparing) tools();   // (not while the button is held)
       show(got.pictures);
       right();
@@ -1086,7 +1086,7 @@
     try { got = await api("/api/studio/make/check", ask({small, name: M.name})); }
     catch (e) { got = {error: couldnt("check it", e)}; }
     M.busy = false; M.msg = "";
-    M.check = ver === M.ver && small === M.small ? got : null; if (M.check?.tone) M.tone = got.tone;   // (changed while it was checked: not this one's answer)
+    M.check = ver === M.ver && small === M.small ? got : null; if (M.check?.tone) { M.tone = got.tone; M.filed = {ver, tone: got.tone}; }   // (changed while it was checked: not this one's answer)
     if (M.open) draw();
   }
   // The question before Put in the game (also for a made item waiting, here and on Today: Phase 5, P18).
@@ -1120,7 +1120,7 @@
     if (got.error) M.msg = errP(got.error);
     else {
       M.dirty = false; M.made = null; draftDone();
-      if (got.tone) M.tone = got.tone;
+      if (got.tone) { M.tone = got.tone; M.filed = {ver: M.ver, tone: got.tone}; }   // (1257: the file's own, until something is changed; a redraw goes by the colour alone)
       if (M.onMade && M.item?.key === M.onMadeKey) { try { M.onMade(got); } catch (e) { console.warn("made:", e); } }   // (13 Dec 2026: the photo Sim it was started for wears it; Phase 4b: by the item's key, as the start colour is let go once used)
       M.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, ${where().replace(/^In /, "in ")}${got.needs ? ` It uses ${got.needs === 1 ? "an item" : got.needs + " items"} from Downloads, which must stay there.` : ""}${plainLine(got)} Undo is in Tracker's changes.`)
         + replacedLine(got.replaced_by) + (LOOKS.has(M.kind) && !M.onMade ? `<p><button type="button" class="btn small" id="mkOnPhoto" title="Open a photo Sim's window, where it's listed">Use on a photo Sim…</button></p>` : "");

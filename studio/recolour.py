@@ -36,6 +36,7 @@ HAIRTONES = {"black": 1, "brown": 2, "blond": 3, "red": 4, "grey": 5}
 # hair_eye_colours.json): a recolour is put in the nearest
 HAIR_LAB = {"black": (5.6, 0.1, 0.0), "blond": (39.2, 4.1, 22.2), "brown": (9.6, 6.4, 6.3), "grey": (44.4, 1.9, 1.0),
             "red": (16.2, 20.5, 21.5)}
+SAME_COLOUR = 6.0   # (how near a colour is to the one its hair opened with to count as the same: about what an eye can tell apart)
 OUTFITS = {1: "hair", 4: "top", 8: "body", 16: "bottom"}   # (the kinds a recolour is made for: not faces or make-up)
 MAX_PARTS = 12           # parts in one recolour (a hairstyle in one colour has at most 6 in the game)
 MAX_PIXELS = 1024 * 1024
@@ -171,6 +172,40 @@ def nearest_hair(lab_, elder=False):
     if hue <= 52 and strong >= 18 or hue <= 62 and strong >= 50:
         return "red"
     return "blond" if lab_[0] >= (36 if hue >= 76 else 55) else "brown"
+
+
+def own_colour(src, name):
+    """(8.37, item 48) "#rrggbb": a texture's own colour, the average of its pixels that show, so Make for the game
+    opens an item on its own colour and Back to the game's colour has somewhere to go; "" when it can't be read."""
+    got = src.texture(name, 32)
+    if not got:
+        return ""
+    px, total, sums = got[2], 0, [0, 0, 0]
+    for i in range(0, len(px), 4):
+        a = px[i + 3]
+        if a > 32:
+            total += a
+            sums[0] += px[i] * a
+            sums[1] += px[i + 1] * a
+            sums[2] += px[i + 2] * a
+    return "#%02x%02x%02x" % tuple(min(255, round(v / total)) for v in sums) if total else ""
+
+
+def filed_under(src, the_plan, recipes):
+    """(1271, 1274) The hair colour a made hairstyle is listed under: by its hair, never by the hat on it. Hair left as it is, or
+    in the colour it opened with, stays under its own: a black hair's picture is a mid grey, and a made pink can sit between two."""
+    code = str(props_of(the_plan["parts"][0][1]).get("hairtone", ""))[:8]
+    own = next((t for t, n in HAIRTONES.items() if t != "grey" and code == "%08x" % n), None)
+    labels = the_plan["labels"]
+    hair = [k for k, x in enumerate(labels) if x.startswith("hair")] or [k for k, x in enumerate(labels) if not re.search("hat|muff", x)]
+    k = next((k for k in hair if recipes[k] != "keep"), None)
+    if k is None:
+        return own or nearest_hair(lab(paint.main_colour(recipes)))
+    colour = lab(recipes[k]["colour"])
+    was = own and own_colour(src, the_plan["textures"][k])
+    if was and math.dist(colour, lab(tuple(bytes.fromhex(was[1:])))) < SAME_COLOUR:
+        return own
+    return nearest_hair(colour)
 
 
 def mean_lab(width, height, rgba):
@@ -311,7 +346,7 @@ def plan(src, key):
     texture name or None)} in the order the parts list them, "textures": [texture name] in the order a recipe gives
     them, "labels": [what each texture is on the part: "hair", "hat"...]}. RecolourError if it can't be made."""
     parts = parts_for(src, key)
-    mats, order, bare = {}, [], False
+    mats, order, bare, unread = {}, [], False, False
     # (stage 1) only the materials a part's overrides name: a hairstyle's list of parts often names its other
     # colours' materials too (afhairaline_brown lists the grey ones), which it never draws; they stay the game's. A
     # part whose overrides name none keeps 0.77's way: every material it lists.
@@ -327,7 +362,7 @@ def plan(src, key):
             names = _source_textures(mat)
             if not names or src.texture(names[0], 32) is None:   # (1116: a fire fighter's helmet has no picture to colour, and a snow hat's earmuffs one that
                 # isn't in the game's files for Sims; the hair and the hat have, so those stay the game's)
-                bare = True
+                bare, unread = True, unread or bool(names)
                 continue
             mats[tuple(r[:3])] = (mat, names[0])
             if names[0] not in order:
@@ -346,7 +381,7 @@ def plan(src, key):
                 word += next((", " + a for a, bits in (("toddler", 1), ("child", 2), ("teen", 4), ("adult", 72), ("elder", 16)) if isinstance(age, int) and age & bits), "")
                 break
         labels.append(word or "picture %d" % (len(labels) + 1))
-    return {"parts": parts, "materials": mats, "textures": order, "labels": labels}
+    return {"parts": parts, "materials": mats, "textures": order, "labels": labels, "unread": unread}
 
 
 def _subsets(items, refs):
@@ -436,7 +471,7 @@ def make(src, key, target, label, small=False, clash=None, tone=None):
     if clash is not None:
         base = _free_base(base, len(the_plan["textures"]) - len(keep), sum(t not in keep for _, t in the_plan["materials"].values()), len(parts) + len(greys), clash)
     family = str(uuid.uuid5(FAMILY_NS, base))
-    tone = (tone if isinstance(tone, str) and tone in HAIRTONES else nearest_hair(lab(colour))) if kind == "hair" else None
+    tone = (tone if isinstance(tone, str) and tone in HAIRTONES else filed_under(src, the_plan, recipes)) if kind == "hair" else None
     cats = []
     for pkey, items, refs in parts + greys:
         cat = src.catalogue(pkey)

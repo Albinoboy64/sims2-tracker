@@ -207,6 +207,28 @@ class Making(unittest.TestCase):
             (0xEB61E4F7, "override1resourcekeyidx", 3), (0x0C264712, "override1shape", 0), (0x0B8BEA18, "override1subset", "hat")]
         self.assertEqual(rc.plan(g, "2c17b74a:00000001")["labels"], ["hair", "hat, teen"])
 
+    def test_a_made_hairstyle_is_filed_by_its_hair(self):
+        """(1271, 1274) A black-haired hat went under blond: its colour box followed the hat, and black hair's own picture is a mid grey."""
+        class Hat(FakeGame):
+            hat = w.material("s2t_game_hat", "SimSkin", [("stdMatBaseTextureName", "snowhat")], ["snowhat"])
+            def parts_list(self, key): return [CRES, SHPE, self.mat[:4], self.hat[:4]]
+            def ref(self, t, g, i): return self.hat[4] if (t, g, i) == self.hat[:3] else super().ref(t, g, i)
+            def texture(self, name, want=1024): return (1, 1, bytes((110, 108, 109, 255))) if name == "ufhair-brown" else self.px
+        g, key = Hat(), "2c17b74a:00000003"   # (black)
+        g.parts[key] = [(t, n, 2 if n == "numoverrides" else v) for t, n, v in g.parts[key]] + [
+            (0xEB61E4F7, "override1resourcekeyidx", 3), (0x0C264712, "override1shape", 0), (0x0B8BEA18, "override1subset", "hat")]
+        plan = rc.plan(g, key)
+        self.assertEqual(plan["labels"], ["hair", "hat"])
+        paint = lambda *c: ["keep" if x is None else {"colour": x} for x in c]   # noqa: E731
+        cases = [((None, (200, 30, 30)), "black"), (((110, 108, 109), (200, 30, 30)), "black"), (((224, 192, 128), (20, 15, 12)), "blond"),
+                 (((138, 47, 16), None), "red"), ((None, (224, 192, 128)), "black")]
+        self.assertEqual([rc.filed_under(g, plan, paint(*c)) for c, _ in cases], [t for _, t in cases])
+        g.parts[key] = [(t, n, "00000004-0000-0000-0000-000000000000" if n == "hairtone" else v) for t, n, v in g.parts[key]]
+        self.assertEqual(rc.filed_under(g, rc.plan(g, key), paint((110, 109, 108), None)), "red", "a made one opened again, its colour as it was")
+        self.assertFalse(plan["unread"])
+        g.texture = lambda name, want=1024: None if name == "snowhat" else Hat.texture(g, name)
+        self.assertTrue(rc.plan(g, key)["unread"], "1258: the page says one stays the game's")
+
     def test_something_from_downloads_is_listed_as_the_games_nearest_is(self):
         """(1208) A made colour's own texture is asked for by the index's name for it, and its place in the catalogue is the game's nearest part's:
         neither was found, so the colour box opened on the last colour used and Put in the game always said no."""

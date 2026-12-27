@@ -944,25 +944,8 @@ def make_plan(h, sc, body):
         ages |= p.get("age", 0) if isinstance(p.get("age"), int) else 0
     return {"kind": kind, "what": recolour.OUTFITS[props[0]["outfit"]], "sex": "m" if props[0].get("gender") == 2 else "f",
             "ages": [a for a, bit in (("Toddler", 1), ("Child", 2), ("Teen", 4), ("Adult", 8 | 64), ("Elder", 16)) if ages & bit],
-            "textures": [{"label": lab, "tids": _tids(planner, t), "size": _size_of(src, t), "own": _own_colour(src, t)} for t, lab in zip(pl["textures"], pl["labels"])],
-            "parts": len(pl["parts"]), "tested": True}
-
-
-def _own_colour(src, name):
-    """(8.37, item 48) "#rrggbb": a texture's own colour, the average of its pixels that show, so Make for the game
-    opens an item on its own colour and Back to the game's colour has somewhere to go; "" when it can't be read."""
-    got = src.texture(name, 32)
-    if not got:
-        return ""
-    px, total, sums = got[2], 0, [0, 0, 0]
-    for i in range(0, len(px), 4):
-        a = px[i + 3]
-        if a > 32:
-            total += a
-            sums[0] += px[i] * a
-            sums[1] += px[i + 1] * a
-            sums[2] += px[i + 2] * a
-    return "#%02x%02x%02x" % tuple(min(255, round(v / total)) for v in sums) if total else ""
+            "textures": [{"label": lab, "tids": _tids(planner, t), "size": _size_of(src, t), "own": recolour.own_colour(src, t)} for t, lab in zip(pl["textures"], pl["labels"])],
+            "parts": len(pl["parts"]), "tested": True, **({"unread": True} if pl["unread"] else {})}
 
 
 def _colour_name(material, base, subset):
@@ -1142,9 +1125,9 @@ def make_preview(h, sc, body):
         else:
             src = _recolour_source(planner, install)
             pics = recolour.previews(src, key, target, size)
-            parts = recolour.parts_for(src, key)
-            colour = None if own else target if isinstance(target, tuple) else _main_colour(target)
-            tone = recolour.shown_tone(parts, recolour.nearest_hair(recolour.lab(colour))) if recolour.OUTFITS.get(recolour.props_of(parts[0][1]).get("outfit")) == "hair" and colour else None
+            pl = recolour.plan(src, key)
+            hair = recolour.OUTFITS.get(recolour.props_of(pl["parts"][0][1]).get("outfit")) == "hair"
+            tone = recolour.shown_tone(pl["parts"], recolour.filed_under(src, pl, paint.recipe_from(target, len(pl["textures"])))) if hair and not own else None
     except (recolour.RecolourError, furniture.FurnitureError, makeup.MakeupError) + _accessory_error() as e:
         return {"error": "Couldn't show it: %s." % e}
     # (the pixels themselves, not a PNG: the page's 2D canvas would premultiply a PNG, turning see-through texels'
