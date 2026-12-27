@@ -18,7 +18,7 @@ const WHATS_NEW = [
             "Scene: Front and Side stay straight when only somebody beside the Sim you chose is hidden. The message about something in the way goes once you change the view or the walls.",
             "Lots: Sims stand on a foundation with no floor laid on it, not in it.",
             "Copying a video: \"The part is shorter now\" goes away when you change the part again.",
-            "The tracker keeps nothing of its own inside a game folder. If its data folder is in one, 3D faces say so and how to move it."],
+            "The tracker's 3D faces keep no lists inside a game folder. If the tracker's data folder is in one, 3D faces say so and how to move it."],
     []],
   ["8.85", ["Copying a video: Set start here at the very end of the video, or Set end here at its very start, moves the part there and keeps its length. It used to shrink it to 0.2 seconds. Nearer the ends, a message says when the part gets shorter.",
             "Make for the game: a dark, nearly grey hair colour undone and made again keeps the hair colour it was under before.",

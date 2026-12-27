@@ -9,6 +9,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from helpers import TempCase, package, qfs_literal
@@ -261,8 +262,16 @@ class PortTests(unittest.TestCase):
             for p in (own, r"C:\Docs\EA Games\The Sims 2", tmp + "2"):
                 con.execute("INSERT INTO instances VALUES (1, ?)", (p,))
             con.commit()
-            con.close()
             self.assertEqual(mod.folders_outside(data, tmp), [r"C:\Docs\EA Games\The Sims 2", tmp + "2"])
+            con.execute("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)")
+            con.execute("INSERT INTO settings VALUES ('backup_copy_dir', 'E:\\Backups')")
+            con.commit()
+            self.assertEqual(mod.folders_outside(data, tmp)[2:], ["E:\\Backups"], "(1231) a second backup folder")
+            con.execute("BEGIN EXCLUSIVE")   # (1236: in use, it read as empty and was let through)
+            with mock.patch.object(mod.sqlite3, "connect", lambda *a, real=sqlite3.connect, **k: real(*a, **k, timeout=0.1)), self.assertRaisesRegex(SystemExit, "Couldn't read which saves"):
+                mod.folders_outside(data, tmp)
+            con.rollback()
+            con.close()
         with open(os.path.join(root, "tools", "build_portable.py"), encoding="utf-8") as f:
             src = f.read()
         self.assertIn("int first = 8722, n;", src)

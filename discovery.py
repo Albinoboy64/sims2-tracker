@@ -435,17 +435,21 @@ def _own_tsdata(folder):
     return os.path.isdir(os.path.join(folder, "TSData"))
 
 
+# (1237) what the game reads or writes in a save folder, beside Neighborhoods
+_SAVE_PARTS = frozenset("cameras collections config downloads logs lotcatalog movies music packagedlots paintings projects savedsims storytelling teleport thumbnails".split())
 _PACK_FOLDER = re.compile(r"(base|ep\d|sp\d|double deluxe)$", re.I)
 
 
 def game_folder_over(path):
     """(1188) The game's own folder that `path` is, or is anywhere inside, or None: a program folder (one with TSData, or with the packs' folders
-    that have it, as Steam's and EA's are), a save folder itself, or anything in its Neighborhoods. Told by what's there, so it needs no list of
+    that have it, as Steam's and EA's are), a save folder itself, or anything in its Neighborhoods, Downloads or another of the game's folders in it. Told by what's there, so it needs no list of
     installs. A folder of its own beside the saves is fine: some keep the tracker there. Read only."""
     at = os.path.realpath(path)
     if is_location(at):
         return at
     while True:
+        if os.path.basename(at).lower() in _SAVE_PARTS and is_location(os.path.dirname(at)):
+            return at
         if _own_tsdata(at) or os.path.basename(at).lower() in ("tsdata", "neighborhoods") and os.path.isdir(at):
             return at
         if any(_PACK_FOLDER.match(e.name) and e.is_dir() and (_own_tsdata(e.path) or _own_tsdata(os.path.join(e.path, "Base"))) for e in _safe_scandir(at)):

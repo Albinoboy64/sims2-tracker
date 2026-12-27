@@ -122,10 +122,11 @@ class NothingKeptInAGameFolder(TempCase):
         key = lambda p: p and os.path.normcase(os.path.realpath(p))
         for path, want in ((steam, steam), (self.folder("Steam", "Sims 2", "EP9", "TSBin"), os.path.join(steam, "EP9")), (self.folder("Steam", "Sims 2", "Tracker", "data"), steam),
                            (os.path.join(disc, "not", "made", "yet"), disc), (ultimate, ultimate), (saves, saves),
+                           (os.path.join(saves, "Downloads", "Tracker", "data"), os.path.join(saves, "Downloads")), (os.path.join(saves, "SavedSims"), os.path.join(saves, "SavedSims")),
                            (os.path.join(saves, "Neighborhoods", "N001"), os.path.join(saves, "Neighborhoods"))):
             self.assertEqual(key(discovery.game_folder_over(path)), key(want), path)
         for path in (self.tmp, self.folder("Steam"), self.folder("EA GAMES", "Sims 2 Tracker", "data"), self.folder("Desktop", "Sims 2 Tracker", "data"),
-                     self.folder("Documents", "The Sims 2", "Sims 2 Tracker", "data")):
+                     self.folder("Documents", "The Sims 2", "Sims 2 Tracker", "data"), self.folder("Documents", "Downloads", "Sims 2 Tracker", "data")):
             self.assertIsNone(discovery.game_folder_over(path), path)
 
     def test_the_3d_faces_keep_no_list_there(self):

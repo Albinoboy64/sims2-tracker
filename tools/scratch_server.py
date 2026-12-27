@@ -33,16 +33,19 @@ def port_ok(port):
 
 
 def folders_outside(data, scratch):
-    """(1220) The save folders the data in `data` knows that aren't in the scratch folder. Data copied from a real tracker still names the real
-    saves, and the test copy would read them and could write to them."""
+    """(1220) The save folders the data in `data` knows that aren't in the scratch folder, and the second backup folder if that isn't (1231).
+    Data copied from a real tracker still names the real ones, and the test copy would read them and could write to them. A database that
+    can't be read (1236: another program has it) stops the test copy: what it names isn't known."""
     path = os.path.join(data, "tracker.db")
     if not os.path.isfile(path):
         return []
     con = sqlite3.connect("file:%s?mode=ro" % urllib.request.pathname2url(path), uri=True)
     try:
-        rows = [r[0] for r in con.execute("SELECT path FROM instances")]
-    except sqlite3.OperationalError:   # (nothing written in it yet)
-        rows = []
+        has = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}   # (none: nothing written in it yet)
+        rows = [r[0] for r in con.execute("SELECT path FROM instances")] if "instances" in has else []
+        rows += [r[0] for r in con.execute("SELECT value FROM settings WHERE key = 'backup_copy_dir'")] if "settings" in has else []
+    except sqlite3.Error as e:
+        sys.exit(f"Couldn't read which saves {path} was made with ({e}). Close whatever has it open, or start with an empty data folder.")
     finally:
         con.close()
     return [p for p in rows if p and not within(p, scratch)]
@@ -83,7 +86,7 @@ def main():
     data = os.path.join(scratch, "data")
     away = folders_outside(data, scratch)
     if away:
-        sys.exit(f"The data in {data} was made with saves outside the scratch folder ({away[0]}), and a test copy could change them. Start with an empty data folder.")
+        sys.exit(f"The data in {data} was made with a folder outside the scratch folder ({away[0]}), and a test copy could change them. Start with an empty data folder.")
     discovery.documents_folders = lambda: []          # never the real save folder
     discovery.quick_scan = lambda *x, **k: [game]
     discovery.deep_scan = lambda *x, **k: ([], True)

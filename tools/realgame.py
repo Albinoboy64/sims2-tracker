@@ -143,7 +143,7 @@ def _named_in(a, cwd=None):
         return True
     words = [q or w for q, w in re.findall(r'"([^"]+)"|(\S+)', a)]
     return any(is_real(w) for w in words if ":" in w or w.startswith("\\\\")) \
-        or cwd is not None and any(is_real(os.path.join(cwd, w)) for w in words if "\\" in w[1:] and ":" not in w)   # (through a link; from its own folder: 1160)
+        or cwd is not None and any(is_real(os.path.join(cwd, w)) or _is_above(os.path.join(cwd, w)) for w in words if ":" not in w and w[:1] not in ("", ".", "-", "/"))   # (through a link; from its own folder: 1160; and a folder with one in it: 1238)
 
 
 def _starts(args, given, folder, env):
