@@ -38,7 +38,7 @@ localStorage.setItem("s2tp.studioAsk.first1", JSON.stringify({ask: {guids: ["000
   const wait = ms => new Promise(r => setTimeout(r, ms)), errors = [], checks = [], add = (name, ok, why = "") => checks.push({name, ok: !!ok, why: String(why)});
   addEventListener("error", e => errors.push(e.message)); addEventListener("unhandledrejection", e => errors.push(String(e.reason?.stack || e.reason)));
   await new Promise(r => addEventListener("load", r));
-  const has = async id => { for (let i = 0; i < 400; i++) { if (JSON.stringify(window.StudioScene?.state?.scene?.sims || []).includes(id)) return true; await wait(50); } return false; };
+  const has = async id => { for (let i = 0; i < 1000; i++) { if (JSON.stringify(window.StudioScene?.state?.scene?.sims || []).includes(id)) return true; await wait(50); } return false; };
   add("the Sim it was opened with is in the scene", await has("0000a001"), JSON.stringify(window.StudioScene?.state?.scene).slice(0, 200));
   const other = data.sims.find(s => s.guid !== "0000a001" && f3dAble(s)).guid;
   localStorage.setItem("s2tp.studioAsk.second2", JSON.stringify({ask: {guids: [other]}, at: Date.now()}));
@@ -58,7 +58,7 @@ localStorage.setItem("s2tp.studioAsk.scene2", JSON.stringify({ask: {guids: ["000
   addEventListener("error", e => errors.push(e.message)); addEventListener("unhandledrejection", e => errors.push(String(e.reason?.stack || e.reason)));
   await new Promise(r => addEventListener("load", r));
   const box = () => document.querySelector("#scDialog h3")?.textContent || "";
-  for (let i = 0; i < 400 && box() !== "New photo Sim"; i++) await wait(50);
+  for (let i = 0; i < 1800 && box() !== "New photo Sim"; i++) await wait(50);   // (it opens once the Sim has loaded: up to 67 s on a PC flat out, 28 Dec)
   add("the photo box is open", box() === "New photo Sim", box());
   add("and the Sim asked for is in the scene", JSON.stringify(window.StudioScene?.state?.scene?.sims || []).includes("0000a001"), JSON.stringify(window.StudioScene?.state?.scene).slice(0, 200));
   add("both taken", !Object.keys(localStorage).some(k => k.startsWith("s2tp.studioAsk.")), Object.keys(localStorage).join());
@@ -83,7 +83,7 @@ class StudioWindow(test_studio_page.StudioPage):
                                  f"--user-data-dir={self.profile}", f"http://127.0.0.1:{self.port}/?studio=1#{ask}"],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={**os.environ, "TEMP": tmp, "TMP": tmp})
         try:
-            finished = self.got.wait(90)
+            finished = self.got.wait(150)
         finally:
             edge.terminate()
             try:
