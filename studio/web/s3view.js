@@ -3,7 +3,7 @@
    (F3D_LOOK), framing, hair layers and blend shapes. What it adds: a picture behind the Sims (the player's own, or
    a lot's), WebGL 2 for what later steps need, and 32-bit indices everywhere.
    S3View(canvas, stages, opts): stages is [stage, ...] (a Sim or a piece as the server sends it), opts.places one
-   place per stage ({x, y, turn}, read at every draw), opts.backdrop() gives the background: gradient stops
+   place per stage ({x, y, turn}, read at every draw), opts.gaps() any more of the floor to leave out ([[holes, place]]), opts.backdrop() gives the background: gradient stops
    (F3D_BACKDROPS) or {image} (an ImageBitmap). Returns null without WebGL 2. */
 "use strict";
 (() => {
@@ -884,10 +884,9 @@ void main() {
         };
         // the floor left out under each sunken hot tub, where it stands now: the first 8
         const open = {n: 0, at: new Float32Array(32), box: new Float32Array(32), z: new Float32Array(8)};
-        for (const pt of parts) {
-          if (!pt.holes || hiddenOf(pt.actor)) continue;
-          const pl = places[pt.actor] || {}, c = Math.cos(pl.turn || 0), sn = Math.sin(pl.turn || 0);
-          for (const [x, y, z, turn, ...box] of pt.holes) {
+        for (const [holes, pl] of [...parts.filter(pt => pt.holes && !hiddenOf(pt.actor)).map(pt => [pt.holes, places[pt.actor] || {}]), ...(opts.gaps?.() || [])]) {
+          const c = Math.cos(pl.turn || 0), sn = Math.sin(pl.turn || 0);
+          for (const [x, y, z, turn, ...box] of holes) {
             if (open.n > 7) break;
             const w = (pl.turn || 0) + turn;
             open.at.set([c * x - sn * y + (pl.x || 0), sn * x + c * y + (pl.y || 0), Math.cos(w), Math.sin(w)], 4 * open.n);

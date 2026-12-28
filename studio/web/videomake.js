@@ -172,7 +172,7 @@
     big.addEventListener("webglcontextlost", () => { lost = true; });
     const isReady = new Promise(r => { ready = r; });
     const view = S3View(big, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: k.backdropOf, size: [W, H], onReady: () => ready(), shadows: () => !S.scene.noshadows,
-      ghost: q => q < have.length ? k.ghostOfActor(have[q]) : null, places: [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)], lot: k.lotView, wide: k.lotWide});
+      ghost: q => q < have.length ? k.ghostOfActor(have[q]) : null, places: [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)], lot: k.lotView, gaps: k.hiddenTubs, wide: k.lotWide});
     if (!view) throw new Error("3D isn't available");
     k.lensDraw(view);
     k.heldFollow(view, q => { const j = have[q] ? its.indexOf(have[q].held) : -1; return j >= 0 ? have.length + j : undefined; }, it => { const j = its.indexOf(it); return j >= 0 ? have.length + j : undefined; });

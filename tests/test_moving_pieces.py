@@ -74,6 +74,9 @@ class Pieces(unittest.TestCase):
         self.assertEqual(out["body"]["parts"][1]["mesh"]["morph"]["names"], ["", "slot_0_indent", "slot_1_indent"])
         self.assertEqual((out["dents"], out["use"]), (["slot_0_indent", "slot_1_indent"], "sit"))
         self.assertNotIn("when", out["body"]["parts"][1]["mesh"])
+        # (1824) fewer shapes than parts: every part's still there; and a tub with nowhere for its water in use keeps the still water
+        self.assertEqual([p["tex"] for p in studio.with_shapes(stage, dict(got, shapes=[None]))["body"]["parts"]], ["wood", "cloth"])
+        self.assertNotIn("when", studio.with_shapes(stage, dict(got, bubbles=[{"tex": "w"}]))["body"]["parts"][1]["mesh"])
 
     def test_nothing_made_up(self):
         stage = {"use": "sit", "slots": [[0, 0, 0, 0], [1, 0, 0, 0]], "body": {"parts": [part("cloth")]}, "hair": None}
@@ -166,8 +169,40 @@ class Pieces(unittest.TestCase):
             self.assertEqual((got["bounce"]["seats"][1][0], got["bounce"]["still"]), (1.0, got["bounce"]["seats"][0][3]))
             self.assertEqual(got["water"], {"names": ["a", "b"], "rows": [[-0.5, 0.5]] * 3})
             self.assertIs(studio.piece_moves(P), got)
+            P = Planner({})   # (1829) one that can't be read is tried again, not left out for good
+            with mock.patch.object(face3d, "_anim_parse", side_effect=ValueError("damaged")):
+                self.assertNotIn("water", studio.piece_moves(P))
+            self.assertIn("water", studio.piece_moves(P))
         with mock.patch.object(studio, "_anim_index", lambda *a: {}):   # (none of them in the game's files)
             self.assertEqual(studio.piece_moves(Planner({})), {"fps": face3d.ANIM_FPS})
+
+    def test_what_the_page_asks(self):
+        sent, seen = [], []
+        P = Planner({})
+        P.object_stage = lambda key, *a: seen.append(key) or {"use": "sit"}
+        ready = True
+
+        class H:
+            def _get_planner(self):
+                return P
+
+            def _planner_ready(self, planner):
+                return ready
+
+            def _send(self, code, body, *a):
+                sent.append((code, body))
+        ask = lambda path, **qs: (studio.handle_get(H(), "/api/studio/" + path, {k: [v] for k, v in qs.items()}), sent.pop())[1]
+        key = face3d.OBJECTS[0][0]
+        with mock.patch.object(studio, "piece_moves", lambda p: {"fps": 30}), mock.patch.object(studio, "piece_shapes", lambda *a: {"shapes": [None]}):
+            self.assertEqual(ask("piecemoves.json"), (200, {"fps": 30}))
+            self.assertEqual(ask("pieceshapes.json", piece=key), (200, {"shapes": [None]}))
+            self.assertEqual(seen, [key])
+            self.assertEqual([ask("pieceshapes.json", piece="../x")[0], ask("pieceshapes.json")[0]], [404, 404])
+            ready = False   # (the game's files not read yet)
+            self.assertEqual([ask("piecemoves.json"), ask("pieceshapes.json", piece=key)], [(200, {}), (200, {})])
+        ready = True
+        with mock.patch.object(studio, "piece_shapes", side_effect=ValueError("damaged")):
+            self.assertEqual(ask("pieceshapes.json", piece=key), (200, {}))
 
 
 if __name__ == "__main__":

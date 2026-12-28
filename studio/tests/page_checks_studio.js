@@ -1995,6 +1995,8 @@
       window.fetch = async (u, o, ...a) => {
         const s = String(u), give = v => new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}});
         if (s.startsWith("/api/face3d/status")) return give({state: "ready", error: null, progress: null});
+        if (/^\/api\/studio\/[a-z/]*use[^s]/.test(s)) return give({error: "it couldn't be read"});
+        if (/\/object\/hottub/.test(s)) return give({body: {parts: []}, use: "tub", slots: [[0, 0, 0, 0]], label: "Hot tub", sink: -0.911});
         if (!s.startsWith("/api/studio/photo/face.json")) return realFetch(u, o, ...a);
         const p = new URL(s, location.href).searchParams;
         (asked[p.get("id")] ||= []).push([p.get("stance"), p.get("mate")]);
@@ -2021,6 +2023,11 @@
         q("#scPhSave").click();
         await until(() => (asked[made[0]] || []).length, "the other half drawn again");
         eq(asked[made[0]][0], ["c-kisscheek-a", "Elder"], "for the new age");
+        for (const [z, now] of [[-0.911, 0], [0.4, 0.4]]) {   // (1823: one sat in a sunken hot tub was left under the floor; one raised by hand is left there)
+          const doc = {...X.sceneDoc(), items: [{key: "hottub", place: {x: 0, y: 0, turn: 0}}], sims: [{...sim(0, "u-relax"), seat: {item: 0, slot: 0}, place: {x: 0, y: 0, turn: 0, z}}]};
+          await X.openDoc(doc); await until(() => X.state.items[0]?.stage && X.state.actors[0]?.sk && !X.state.actors[0].busy && !X.state.scene.sims[0].stance, "standing"); await sleep(50);
+          eq([X.state.scene.sims[0].place.z || 0, X.state.scene.sims[0].seat], [now, null], "a pose in a sunken tub that can't be read: they stand on the floor");
+        }
       } finally {
         window.fetch = realFetch;
         await closeScene();
@@ -3281,6 +3288,11 @@
         X.unseat(0, true); eq([z(), rec.seat], [0, null], "dragged out of it: on the floor");
         it.rec.place.z = 0.5; sit(); eq(z(), -0.411, "one on a platform half a metre up"); X.unseat(0, true); eq(z(), 0.5, "and up on the platform");
         delete it.rec.place.z; sit(); rec.place.z = 0.2; X.unseat(0); eq(z(), 0.2, "raised by hand since: left there");
+        {   // (1822) hidden with them in it, its floor stays open
+          delete it.rec.place.z; const was = it.stage; it.stage = {...was, holes: [[0, 0, 0, 0, -1, -1, 1, 1]]}; sit();
+          eq(X.kit.hiddenTubs().length, 0, "in sight: drawn as it is"); it.rec.hidden = true; eq(X.kit.hiddenTubs(), [[it.stage.holes, it.rec.place]], "hidden, with someone in it");
+          X.unseat(0, true); eq(X.kit.hiddenTubs().length, 0, "hidden and empty"); it.rec.hidden = false; it.stage = was;
+        }
         it.stage = {...it.stage, sink: undefined}; sit(); eq(z(), 0, "a raised tub: on the floor, as its soaks lift them");
         // another style of it, with them still in it: down into a sunken one and up into a raised one, a step of Undo each way
         const realApi = window.api, plain = {body: it.stage.body, use: "tub", slots: it.slots, label: "Hot tub"}, seen = [];
