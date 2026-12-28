@@ -258,7 +258,7 @@
     const sit = use ? order.filter(i => sitAble(i) && wayOn(i, use) && (lot || (simRec(i).seat?.item !== n && freeSeats(i, n).length))).slice(0, 4) : [];
     const look = order.filter(i => !isPet(act(i))).slice(0, before.some(x => x[0] === "s") ? 1 : 2);
     const lies = LIES.has(use);
-    return sit.map(i => ctxRow(`here:${i}`, SITS.has(use) || lies ? `${lies ? "Lay" : "Sit"} ${who(i)} here` : `Have ${who(i)} use it`)).join("") + look.map(i => ctxRow(`see:${i}`, `${who(i)} looks at it`)).join("")
+    return sit.map(i => ctxRow(`here:${i}`, use === "tub" ? `${who(i)} gets in` : SITS.has(use) || lies ? `${lies ? "Lay" : "Sit"} ${who(i)} here` : `Have ${who(i)} use it`)).join("") + look.map(i => ctxRow(`see:${i}`, `${who(i)} looks at it`)).join("")
       + (sit.length || look.length ? `<div class="sc-mi-sep" role="separator"></div>` : "");
   }
   const ctxList = (title, rows) => ctxRow("back", `‹ ${title}`) + `<div class="sc-mi-sep" role="separator"></div><div class="sc-ctxlist">${rows || `<p class="hint">Nothing here yet.</p>`}</div>`;
@@ -343,8 +343,12 @@
     const lot = k[0] === "t", use = lot ? SEAT_KEYS[lotThing(+k.slice(1))?.[2]] : S.items[k]?.use;
     if (!use) return "";
     const able = S.scene.sims.map((_, i) => i).filter(i => sitAble(i) && wayOn(i, use) && (lot || (simRec(i).seat?.item !== k && freeSeats(i, k).length))).slice(0, 6);
-    if (!able.length) return S.scene.sims.length ? "" : `<p class="hint">Add a Sim to put them ${use === "tub" ? "in" : "on"} it.</p>`;
-    return `<div class="sc-field"><span>${LIES.has(use) ? "Lay here" : SITS.has(use) ? "Sit here" : use === "tub" ? "Get in" : "Use it"}</span><div class="sc-tools">${able.map(i => `<button type="button" class="btn small" data-sc-sithere="${i}|${k}"${S.playing ? " disabled" : ""}>${esc(who(i))}</button>`).join("")}</div></div>`;
+    // (1948: someone too young for a hot tub had no button, and nothing said why; 1946: a sunken one with no floor round it hangs in the air)
+    const young = use === "tub" ? S.scene.sims.map((_, i) => i).filter(i => sitAble(i) && usesOf(act(i)).length && !wayOn(i, use)) : [];
+    const also = (young.length ? `<p class="hint">${esc(andList(young.slice(0, 3).map(i => who(i)).concat(young.length > 3 ? ["others"] : [])))} can't get in: the game has no soaking pose for their age.</p>` : "")
+      + (!lot && S.items[k].stage?.holes && !S.scene.room && !S.scene.lot ? `<p class="hint">It's sunk into the floor, so it looks best in a room or on a lot.</p>` : "");
+    if (!able.length) return S.scene.sims.length ? also : `<p class="hint">Add a Sim to put them ${use === "tub" ? "in" : "on"} it.</p>` + also;
+    return `<div class="sc-field"><span>${use === "tub" ? "Get in" : LIES.has(use) ? "Lay here" : SITS.has(use) ? "Sit here" : "Use it"}</span><div class="sc-tools">${able.map(i => `<button type="button" class="btn small" data-sc-sithere="${i}|${k}"${S.playing ? " disabled" : ""}>${esc(who(i))}</button>`).join("")}</div></div>` + also;
   }
   // (E7) the game's loop of the way they're sitting or lying: seen here, kept at a moment, or put on the timeline
   const seatMoves = a => /^(o|u)-/.test(a?.rec.stance || "") && !isKid(a) && !isPet(a);

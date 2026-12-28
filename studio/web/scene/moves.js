@@ -34,7 +34,7 @@
   // (Part 7) who a move plays on: every Sim selected who can (not a pet, a child of Babies' or a locked Sim)
   const movers = si => (Array.isArray(si) ? si : [si]).filter(i => { const a = act(i); return a?.sk && a.sim && !isPet(a) && !isKid(a) && !simRec(i).locked && !a.busy; });
   // (1402) said to someone on a seat, with the way to go on: up off it, then what was asked for
-  const standFirst = (sat, why, then) => toast(`${andList(sat.map(i => who(i)))} ${sat.length === 1 ? "is" : "are"} on a seat, and ${why}.`, false, 10000, {one: "seated", action: {label: "Stand them up", run: async () => {
+  const standFirst = (sat, why, then) => toast(`${andList(sat.map(i => who(i)))} ${sat.length === 1 ? "is" : "are"} ${sat.every(i => S.items[simRec(i).seat.item]?.use === "tub") ? "in a hot tub" : "on a seat"}, and ${why}.`, false, 10000, {one: "seated", action: {label: "Stand them up", run: async () => {
     if (!S.open || sat.some(i => !simRec(i)?.seat)) return;
     if (await change(sat.map(i => "s" + i), async () => { sat.forEach(offSeat); await refresh(); })) then();
   }}});

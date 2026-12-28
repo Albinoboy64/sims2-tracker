@@ -481,7 +481,7 @@
       S.scene.sims.forEach((r, i) => {
         if (r.seat?.item !== k) return;
         let sl = r.seat.slot < it.slots.length && !taken.has(r.seat.slot) ? r.seat.slot : it.slots.findIndex((_, n) => !taken.has(n));
-        if (sl < 0) { r.seat = null; r.stance = ""; r.place.y = 0; act(i).pending = null; return; }
+        if (sl < 0) { offSeat(i); return; }   // (2021)
         taken.add(sl); r.seat.slot = sl; seatPlace(i);
       });
       await refresh();   // (anyone who got up stands again)

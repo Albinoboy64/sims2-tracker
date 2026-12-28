@@ -780,8 +780,8 @@ class Scenes:
                 continue
             for f in fn:
                 if f.endswith(".json"):
-                    try:
-                        with open(os.path.join(dp, f), encoding="utf-8") as fh:
+                    try:   # (1811: a damaged letgo.json still names its pictures, and doesn't stop the tidying)
+                        with open(os.path.join(dp, f), encoding="utf-8", errors="replace" if f == "letgo.json" else "strict") as fh:
                             used.update(re.findall(r"[0-9a-f]{16}", fh.read()))
                     except (OSError, ValueError):
                         return None
@@ -795,8 +795,12 @@ class Scenes:
         try:
             was = self._read(path)
         except (Bad, OSError, ValueError):
-            if not ids and os.path.isfile(path):
-                return   # (can't be read just now: left as it is, not taken for an empty one)
+            try:
+                young = now - os.path.getmtime(path) < kept_for
+            except OSError:
+                young = False
+            if not ids and young:
+                return   # (can't be read just now: left as it is, not taken for an empty one. 1811: a damaged one goes after its day)
             was = {}
         was = was if isinstance(was, dict) else {}
         new = {}

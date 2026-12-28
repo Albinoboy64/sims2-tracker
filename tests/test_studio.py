@@ -1493,6 +1493,13 @@ class SceneFiles(TempCase):
         with open(note, "w", encoding="utf-8") as f:
             json.dump({two[1]: [time.time() - 25 * 3600, ids[0]]}, f)
         self.assertNotIn(ids[0], later._pictures_named(folder))
+        # (1811) damaged: what it names is still kept that day, the tidying goes on, and it's let go of after
+        with open(note, "wb") as f:
+            f.write(b'\xff\xfe{"' + ids[0].encode() + b'": \x80')
+        self.assertIn(ids[0], later._pictures_named(folder))
+        os.utime(note, (time.time() - 25 * 3600,) * 2)
+        self.assertNotIn(ids[0], later._pictures_named(folder))
+        self.assertFalse(os.path.isfile(note))
 
     def test_photo_sims_move_to_the_games_face_model(self):
         """(0.64) photo Sims saved before 0.64 are re-fitted onto the game's face model once, the file kept first; one
