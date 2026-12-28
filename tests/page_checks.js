@@ -220,6 +220,20 @@
       await closeAll();
       const guid = qa("#grid .simlink")[0].dataset.sim;
       openTree(guid);
+      {   // (1881) in larger text the word above a name stays clear of the card's two buttons
+        const root = document.documentElement.style, was = [root.fontSize, root.getPropertyValue("--ts")];
+        for (const size of [1, 1.15, 1.5]) {
+          root.fontSize = size * 100 + "%"; root.setProperty("--ts", size);
+          for (const n of qa("#tree .node .rel")) {
+            const words = document.createRange(); words.selectNodeContents(n);
+            const met = [...words.getClientRects()].some(a => [...n.closest(".node").querySelectorAll(".center, .node-more")].some(b => { const c = b.getBoundingClientRect(); return a.right > c.left && a.left < c.right && a.bottom > c.top && a.top < c.bottom; }));
+            ok(!met, `${n.textContent} under a button, text ${size}`);
+            const said = n.textContent;   // (2001) and the longest of them isn't broken in two
+            n.textContent = "Granddaughter"; words.selectNodeContents(n); eq(new Set([...words.getClientRects()].map(r => Math.round(r.top))).size, 1, `Granddaughter on one line, text ${size}`); n.textContent = said;
+          }
+        }
+        root.fontSize = was[0]; was[1] ? root.setProperty("--ts", was[1]) : root.removeProperty("--ts");
+      }
       await until(() => q("#treeview").classList.contains("show"), "the family tree");
       openPanel({kind: "sim", guid, tab: "overview"});
       await until(() => panel?.kind === "sim", "a Sim's page over the tree");
@@ -632,8 +646,9 @@
           ok(!q("#dActions [data-heir]"), "👑 Heir offered without a legacy");
           data.prefs = {...(prefs || {}), legacy_founder: s.guid}; renderPanel();
         }
-        q("#dActions [data-heir]").click();
+        q("#dActions .sim-more").open = true; q("#dActions [data-heir]").focus(); q("#dActions [data-heir]").click();
         await until(() => isHeir(s) !== was, "the Heir button");
+        await until(() => document.activeElement?.closest("#dActions .sim-more"), "the keyboard back on the ⋯ the choice was in (1852)");
         await until(() => q("#dActions [data-heir]")?.getAttribute("aria-pressed") === String(!was), "the Heir button pressed");
         q("#dActions [data-heir]").click();
         await until(() => isHeir(s) === was, "the Heir button again");
@@ -2534,6 +2549,13 @@
       ok(!q('#grid [data-sim="0000e003"]'), "a townie rated ugly is still listed");
       h.checked = false; h.dispatchEvent(new Event("change"));
       await settle();
+      openPanel({kind: "sim", guid: "0000e003", tab: "overview"}); await settle();
+      for (const [v, now] of [["ugly", ""], ["ugly", "ugly"], ["pretty", "pretty"], ["ugly", "ugly"]]) {   // (1851: after rating, the keyboard went to the heart)
+        const b = q(`#dHead [data-look][data-v="${v}"]`); b.focus(); b.click();
+        await until(() => (mine(simsByGuid().get("0000e003"), "looks") || "") === now && !b.isConnected, "rated from their page: " + v); await sleep(0);
+        eq(document.activeElement?.dataset.v, v, "the keyboard stays on the one pressed");
+      }
+      closePanel(true); await settle();
       q('#grid [data-look="0000e003"][data-v="ugly"]').click();
       await until(() => !mine(simsByGuid().get("0000e003"), "looks"), "the rating cleared");
       t.checked = false; t.dispatchEvent(new Event("change"));

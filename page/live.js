@@ -390,14 +390,19 @@ function keepFocus(run) {
   const FOC = "a[href], button, input, select, textarea, summary, [tabindex]";
   const nameOf = el => el.getAttribute("aria-label") || el.textContent.trim().slice(0, 80);
   const at = part ? [...part.querySelectorAll(FOC)].indexOf(a) : -1, was = at >= 0 ? [a.tagName, nameOf(a)] : null;
-  const key = !sel && a && d.contains(a) ? [...a.attributes].find(x => x.name.startsWith("data-")) : null;
+  const keys = !sel && a && d.contains(a) ? [...a.attributes].filter(x => x.name.startsWith("data-")).map(x => `[${x.name}="${CSS.escape(x.value)}"]`) : [];
+  // (1852: one in a ⋯ menu that the redraw shut can't take the keyboard, so its ⋯ does)
+  const to = el => (el?.closest("details.menu:not([open])")?.querySelector("summary") || el)?.focus({preventScroll: true});
   const back = () => {
     if (!a || a.isConnected) return;
     if (!sel && was) {
       const same = [...part.querySelectorAll(FOC)][at];
-      if (same && same.tagName === was[0] && nameOf(same) === was[1]) return same.focus({preventScroll: true});
+      if (same && same.tagName === was[0] && nameOf(same) === was[1]) return to(same);
     }
-    if (!sel && key) return d.querySelector(`[${key.name}="${CSS.escape(key.value)}"]`)?.focus({preventScroll: true});
+    if (keys.length) {   // (1851: by all of them, since the heart and the thumb share the first; 1972: one that says nothing of whose it is, only where there's one)
+      const all = d.querySelectorAll(keys.join("")), one = keys.find(k => !k.endsWith('=""]'));
+      return to(all.length && (one || all.length === 1) ? all[0] : one ? d.querySelector(one) : null);
+    }
     if (!sel) return;
     const el = d.querySelector(sel);
     // A heading was focused (its new copy has no tabindex, so focus would drop to the page): review of b446a54.

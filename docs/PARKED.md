@@ -7,21 +7,8 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here before went out in 8.91 to 8.97 (28 Dec 2026).
+Everything waiting here went out in 8.91 to 8.99 (28 Dec 2026).
 
-- Scene: sunken hot tubs. The tub sits in the floor and Sims sit in the water, which bubbles while they're in it.
-- Scene: cushions on sofas and chairs go down where Sims sit or lie, and come up again after.
-- A calmer look: one slim heading on every page, one main button on each, and the rest quieter or under ⋯.
-- Today fills a wide screen with columns of cards, with who's up next first.
-- Back says where it goes, there's only one of it, and the Family tree no longer opens under a Sim's page.
-- Your ratings are a heart and a thumb down, filled in once you rate a Sim and easy to see in the light theme.
-- With larger text, portraits and the side bar's icons grow too.
-- Photo Sims: a face on every row, and about nine Sims on a screen instead of three. Put in the game, Share, Find a partner and See their children are under ⋯.
-- A Sim's page starts with what you play with: work, skills, wants and family. Their story and fan memes are at the end.
-- Scene's top buttons are in four groups: the scene, who's in it, the tools and Movement. Saving a scene is under its name, and the guide and everything else under ⋯.
-- Copying a video says what each way of finding people is best at, and a copied movement says how it was made.
-- There's a more accurate way to copy people's movement, the capture helper, for those happy to set it up by hand: the Studio guide says how.
-- In a short window, Scene's controls sit beside the picture instead of under it.
 - Copying a video: a quick sit (0.8 seconds or longer; it was 1.2) is copied as sitting, not half standing.
 - Photo Sims: children's and teens' photos give faces that suit their age, without the small eyes and heavy noses they had.
 - Photo Sims: a second face-on photo that's dim or smiling is no longer used for the face, as it made the likeness worse. Its card says so.

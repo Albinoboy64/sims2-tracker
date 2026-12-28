@@ -387,7 +387,7 @@
   };
   // a part's own Guide button (Scene's ⋯ menu, the Lot maker, Make for the game, Videos, Photo Sims): before the
   // part's own click handling, which doesn't know it
-  document.addEventListener("click", e => { const g = e.target.closest?.("[data-studio-guide]"); if (g) { e.preventDefault(); Studio.guide(g.dataset.studioGuide); } }, true);
+  document.addEventListener("click", e => { const g = e.target.closest?.("[data-studio-guide]"); if (g) { e.preventDefault(); g.closest(".sc-menu")?.querySelector("[data-sc-menu]")?.focus({preventScroll: true}); Studio.guide(g.dataset.studioGuide); } }, true);
 
   // ---- (phase 4.3, 4.4) sharing: one file a friend with the tracker can open, and Export all my Studio work. The
   // server chooses what goes in (studio/sharing.py); photos and video of real people go only when ticked here.
@@ -506,12 +506,12 @@
       return;
     }
     const name = h => (typeof hoods !== "undefined" && hoods.find(x => x.id === h)?.name) || "this neighbourhood";
-    $("#dBody").innerHTML = `<p class="hint">${sims.length === 1 ? "1 photo Sim" : `${sims.length} photo Sims`}. Ones marked “In the game” are in ${esc(name(hood))}'s Sim Bin.</p>`
+    $("#dBody").innerHTML = `<p class="hint">${sims.length === 1 ? "1 photo Sim" : `${sims.length} photo Sims`}. Ones marked “In the game” are in ${esc(name(hood))}'s Sim Bin.</p><p class="hint" id="phWait" role="status" hidden></p>`
       + `<div class="ph-list">` + sims.map(x => {
         const mine = recs.filter(r => r.tag === x.id), last = mine[mine.length - 1];
         // one line a Sim: their face, who they are, the two things done most, and the rest under ⋯
         const item = (attr, label, small) => `<button type="button" class="menu-item" ${attr}>${label}<small>${small}</small></button>`, called = esc(x.name || "A photo Sim");
-        return `<div class="ph-row" data-ph="${esc(x.id)}"><span class="face ${x.sex === "m" ? "Male" : "Female"} ph-face" aria-hidden="true">${esc((x.name || "?").slice(0, 1).toUpperCase())}</span>`
+        return `<div class="ph-row" data-ph="${esc(x.id)}"><span class="face ${x.sex === "m" ? "Male" : "Female"} ph-face" aria-hidden="true">${esc([...(x.name || "?")][0].toUpperCase())}</span>`
           + `<div class="ph-who"><b title="${called}">${called}</b><small>${esc(PHOTO_AGES_WORDS[x.age] || x.age || "Adult")}${x.made ? ` · <span title="Made ${esc(when(x.made))}">made ${esc(when(x.made).split(",")[0])}</span>` : ""}</small>`
           + `<small>${last ? `In the game${last.state === "pending" ? " (waiting for the game to read it)" : ""}` : "Not in the game"}</small></div>`
           + `<div class="ph-acts"><button class="btn small subtle" type="button" data-ph-edit>Change…</button><button class="btn small subtle" type="button" data-ph-pose>Pose in Scene</button>`
@@ -545,12 +545,16 @@
     const next = async () => {
       if (busy) return;
       busy = true;
+      // (1826: the first ever can take two minutes, as the game's 3D files are read, and nothing said so)
+      const line = $("#phWait"), slow = setTimeout(() => { if (line?.isConnected) { line.hidden = false; line.textContent = "Drawing their faces. The first time can take a couple of minutes."; } }, 2500);
+      const drawn = () => { clearTimeout(slow); if (line) line.hidden = true; };
       for (let job; panel === shown && (job = wait.shift());) {
         const [el, x] = job;
         if (!el.isConnected) continue;
         try { const src = await photoFace(x, hood); facePics.set(key(x), src); put(el, src); } catch (e) { console.warn("a photo Sim's face", e); }
+        drawn();
       }
-      busy = false;
+      drawn(); busy = false;
     };
     faceWatch = new IntersectionObserver(list => {
       for (const v of list) if (v.isIntersecting) { faceWatch.unobserve(v.target); wait.push([v.target, sims.find(x => x.id === v.target.closest("[data-ph]").dataset.ph)]); }

@@ -46,14 +46,14 @@
       const cv = document.body.appendChild(Object.assign(document.createElement("canvas"), {style: "position:fixed;left:0;top:0;width:120px;height:120px;opacity:0;pointer-events:none"}));
       const real = f3dTex;
       f3dTex = () => Promise.resolve({w: 1, h: 1, rgba: new Uint8Array([255, 255, 255, 255])});
-      let view, hidden = false;
+      let view, hidden = false, gaps = null;
       try {
         // the ground, a terrace's floor 0.75 m over it, and a tub on that: drawn here as only a small square down in its basin
         const lot = {label: "Lot", room: true, body: {parts: [{tex: "g", mesh: {...flat(0, 8), ground: true}}, {tex: "f", mesh: {...flat(0.75, 8), floor: true}}]}, hair: null};
         const tub = {body: {mesh: flat(-1, 0.1), tex: "t"}, holes: [[0, 0, 0, 0, -0.49, -0.49, 2.49, 2.49]]};
         const places = [{x: 0, y: 0, z: 0, turn: 0}, {x: 1, y: 0, z: 0.75, turn: Math.PI / 2}];
         const open = async (stages, at) => { view?.close(); const c2 = cv.cloneNode(false); document.body.appendChild(Object.assign(c2, {className: "holes8"}));
-          view = S3View(c2, stages, {size: [120, 120], backdrop: () => [[0, "#000"], [1, "#000"]], places: at, shadows: () => false, hidden: k => k === 1 && hidden, frame: {s: 0.2, cx: 0, cz: 0.75}});
+          view = S3View(c2, stages, {size: [120, 120], backdrop: () => [[0, "#000"], [1, "#000"]], places: at, shadows: () => false, hidden: k => k === 1 && hidden, gaps: () => gaps, frame: {s: 0.2, cx: 0, cz: 0.75}});
           await new Promise((r, no) => { view.whole().then(r); setTimeout(() => no(new Error("the view never had its pictures")), 6000); }); };
         const lit = (x, y, z = 0.75) => { view.draw(0, -80 * Math.PI / 180, 1, 0, [0, 0]); const p = view.project([x, y, z], 0), px = new Uint8Array(4), k = 120 / view.gl.canvas.clientWidth;
           view.gl.readPixels(Math.round(p.x * k), Math.round(120 - p.y * k), 1, 1, view.gl.RGBA, view.gl.UNSIGNED_BYTE, px); return px[0] > 20; };
@@ -62,7 +62,7 @@
         eq([lit(0, 1), lit(-0.9, 1.6), lit(0.9, 0.1)], [false, false, false], "open under it, the ground below the terrace too");
         eq([lit(1.8, 1), lit(0, -0.9), lit(-1.8, 1)], [true, true, true], "the floor round it still there");
         places[1].x = 3; eq([lit(0, 1), lit(2, 1)], [true, false], "the opening goes with it as it's moved");
-        hidden = true; eq(lit(2, 1), true, "hidden, the floor is whole"); hidden = false;
+        hidden = true; eq(lit(2, 1), true, "hidden, the floor is whole"); gaps = [[tub.holes, places[1]]]; eq(lit(2, 1), false, "hidden with Sims in it: still open (1822)"); gaps = null; hidden = false;
         // the lot's own tub: the opening comes with the lot, and turns with it
         await open([{...lot, holes: [[0, 0, 0.75, 0, -0.49, -0.49, 2.49, 2.49]]}], [{x: 0, y: 0, z: 0, turn: 0}]);
         eq([lit(1, 1), lit(-1, -1)], [false, true], "a lot's own");
@@ -268,7 +268,7 @@
       window.api = async (p, b) => p.startsWith("/api/studio/photosim/ingame?") ? {sims: [], hair: "hair", hair_ages: ["Teen", "Adult", "Elder"], ...(grey ? {hair_grey: true} : {})} : real(p, b);
       const says = async () => {
         StudioScene.photoDialog({...(await real("/api/studio/photosims")).sims.find(v => v.id === made.id), v: 2});
-        await until(() => q("#scPhGameAge") && /hair colour goes in/.test(q(".sc-phgame").textContent), "the In the game part", 20000);
+        await until(() => q("#scPhGameAge") && /hair colour goes in/.test(q(".sc-phgame").textContent), "the In the game part", 60000);   // (as below: its first opening of all is the slow one)
         q("#scPhGameAge").value = "Elder"; q("#scPhGameAge").dispatchEvent(new Event("change", {bubbles: true}));
         return q(".sc-phgame").textContent;
       };
@@ -331,7 +331,7 @@
       try {
         await Studio.scene({}); await until(() => sceneOpen(), "Scene");
         StudioScene.photoDialog({...(await api("/api/studio/photosims")).sims.find(v => v.id === made.id), v: 2});
-        await until(() => q("#scPhBody") && q("#scPhSave") && q(".sc-phgame"), "the window, its In the game part read (its clicks wait for that first)", 20000);   // (the face sliders are worked out from nothing here: 4 s, or 11 on a busy PC; players do it once)
+        await until(() => q("#scPhBody") && q("#scPhSave") && q(".sc-phgame"), "the window, its In the game part read (its clicks wait for that first)", 60000);   // (the face sliders are worked out from nothing here: 4 s, or 11 on a busy PC; players do it once)
         // (1037) what the last try said goes when the age is changed
         const real = window.api; window.api = async (p, b) => p === "/api/studio/photosim/ingame" && b ? {error: "The game is open."} : real(p, b);
         try {

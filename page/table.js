@@ -8,7 +8,7 @@ const COLS = [
   ["last", "Last name", "", "The family name on its own (the Name column shows it too)."],
   ["role", "Role", "", "Founder, Heir, Spouse or Spare in your legacy family."],
   ["generation", "Generation", "", "Generation in your legacy family. The founder is 1."],
-  ["looks", "Rate looks", "", "Your rating: a heart for pretty, a thumb down for ugly."],
+  ["looks", "Rate looks", "", "Heart for pretty, thumb down for ugly. Click again to clear it."],
   ["age", "Life stage", "", "From your saved game."],
   ["bday", "Grows up in", "", "Sim days until their next birthday, from their age bar."],
   ["sim_days", "Age in days", "num", "Sim days old, from the save. Blank where it can't be trusted."],
@@ -719,6 +719,7 @@ function closePanel(force) {
   graveQ = pickQ = "";   // (245) a search isn't kept from one opening to the next
   document.body.classList.remove("panel-open", "set-open", "today-page");
   syncRail();
+  if (lastFocus?.dataset?.sim && !lastFocus.isConnected) lastFocus = document.querySelector(`#grid .${CSS.escape(lastFocus.classList[0])}[data-sim="${CSS.escape(lastFocus.dataset.sim)}"]`);   // (1886: the list was drawn again meanwhile)
   if (lastFocus?.isConnected && lastFocus.getClientRects().length) lastFocus.focus();   // what opened it, if it's still there (1672: and to be seen: the tree's own button isn't)
   else $("#main").focus({preventScroll: true});
 }
@@ -796,10 +797,10 @@ function renderPanel() {
   try { renderPanelInner()?.catch?.(failed); }   // the slow panels draw after a wait: their errors are caught too
   catch (e) { failed(e); }
 }
-/* (8.35) in short windows a panel's subtitle is cut to one line: pointing at it shows the whole of it */
+/* (8.35) a panel's subtitle cut to one line: pointing at it shows the whole of it */
 $("#dHead").addEventListener("mouseover", e => {
   const p = e.target.closest(".d-title p");
-  if (p) p.title = p.scrollHeight > p.clientHeight + 1 ? p.textContent : "";
+  if (p) p.title = p.scrollHeight > p.clientHeight + 1 || p.scrollWidth > p.clientWidth ? p.textContent : "";
 });
 function renderPanelInner() {
   return ({sim: renderSimPanel, family: renderFamilyPanel, recent: renderRecentPanel, help: renderHelpPanel, settings: renderSettingsPanel,

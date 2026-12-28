@@ -6,7 +6,7 @@
   const waterStill = () => quality() === "light" || matchMedia("(prefers-reduced-motion: reduce)").matches;   // (Light quality, or Windows set to show less movement; a movement played or a video still has it)
   const onPiece = n => S.actors.map((a, i) => [a, i]).filter(([a]) => a.stage && !a.rec.hidden && a.rec.seat?.item === n);
   function pieceMoves() {
-    if (PM.moves || PM.asking) return PM.moves;
+    if (PM.moves && !PM.moves.again || PM.asking) return PM.moves;   // (again: part of it couldn't be read just then)
     PM.asking = true;
     api("/api/studio/piecemoves.json").then(r => { if (r?.fps) { PM.moves = r; if (S.open) draw(); } }).catch(() => {}).finally(() => setTimeout(() => { PM.asking = false; }, 15000));   // (none yet: asked again in a while)
     return null;

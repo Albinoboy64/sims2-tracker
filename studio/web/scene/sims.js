@@ -209,6 +209,7 @@
     try { u ||= await api(url); } catch (e) { u = {error: e.message}; }
     if (u?.studio) { useCache.set(key, u); a.useProp = u.prop || null; return u.studio; }
     S.err = `Couldn't use that pose for ${a.sim.first || a.rec.name || "this Sim"}: ${(u?.error || "it couldn't be read").replace(/\.$/, "")}. Try again with another pose.`;
+    a.lostSeat = {it: S.items[a.rec.seat?.item], z: a.rec.place.z};   // (upFromLost)
     a.rec.stance = ""; a.rec.seat = null; a.pending = null;
     return start;
   }
@@ -570,6 +571,7 @@
       for (const it of needItems) { busy(`Fetching the ${(it.label || "piece").toLowerCase()}`, 100 * k++ / total); await loadItem(it); }
       busy("");
     }
+    S.actors.forEach(upFromLost);
     S.actors.forEach(a => { if (a.pending && a.sk) applyPending(a); });
     S.actors.forEach((a, i) => { if (a.rec.seat) seatPlace(i); });
     if (!S.open) return;

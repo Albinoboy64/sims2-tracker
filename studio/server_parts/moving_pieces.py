@@ -130,11 +130,12 @@ def with_shapes(stage, got):
     if not got:
         return stage
     left = iter(got["shapes"])
-    bubbles = got.get("bubbles") or []
-    put = lambda parts: [dict(p, mesh=dict(p["mesh"], morph=m, **({"when": "idle"} if bubbles else {}))) if m else p for p, m in zip(parts, left)]
+    more = (stage.get("hair") or {}).get("more")
+    bubbles = (more and got.get("bubbles")) or []   # (nowhere to put them: the still water stays, in use as well)
+    put = lambda parts: [dict(p, mesh=dict(p["mesh"], morph=m, **({"when": "idle"} if bubbles else {}))) if m else p for p in parts for m in [next(left, None)]]
     out = dict(stage, body=dict(stage["body"], parts=put(stage["body"]["parts"])), **{k: v for k, v in got.items() if k not in ("shapes", "bubbles")})
-    if (stage.get("hair") or {}).get("more"):
-        out["hair"] = dict(stage["hair"], more=put(stage["hair"]["more"]) + bubbles)
+    if more:
+        out["hair"] = dict(stage["hair"], more=put(more) + bubbles)
     return out
 
 
@@ -163,18 +164,21 @@ def lot_thing_moving(planner, model, stage, mats, turn, up=0.0):
 
 def piece_moves(planner):
     """How they move, read once: {"fps", "bounce": {"seats": [[a place's dent, frame by frame]], "still": as the pose held has it},
-    "water": {"names", "rows": [[each one's weight] a frame]}}; without what the game's files haven't got. {} until its files are read."""
+    "water": {"names", "rows": [[each one's weight] a frame]}}; without what the game's files haven't got. {} until its files are read. One that can't be read just now is tried again the next time ("again" tells the page to ask)."""
     import face3d
     cache = _cache(planner)
     if "_piece_moves" in cache:
         return cache["_piece_moves"]
     files = _anim_index(planner, re.compile("|".join(re.escape(n) for n in (*BOUNCE_CLIPS, WATER_CLIP))), "_piece_clips", "piececlips.json", PIECE_MOVES_FORMAT)
 
+    missed = []
+
     def track(clip):   # {blend shape: [its weight a frame]}, and its length
         loc = files.get(clip + "_anim")
         try:
             ticks, _, _, targets = face3d._anim_parse(face3d.read_res(*loc)) if loc else (0, "", 0, [])
         except (OSError, ValueError, struct.error, IndexError):
+            missed.append(clip)
             return {}, 0
         times = face3d.frame_times(ticks, face3d.anim_frame_count(ticks))
         return {c["name"]: [round(face3d._key_at(c["keys"][0], t), 4) for t in times] for tname, chans, _ in targets
@@ -187,5 +191,8 @@ def piece_moves(planner):
     if water:
         names = sorted(water)
         out["water"] = {"names": names, "rows": [list(r) for r in zip(*(water[n] for n in names))]}
-    cache["_piece_moves"] = out
+    if missed:
+        out["again"] = True
+    else:
+        cache["_piece_moves"] = out
     return out

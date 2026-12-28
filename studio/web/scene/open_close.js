@@ -194,6 +194,6 @@
           camUsual, seekTo, boxOf, hipOf, colourOf, photoPoseOnce, faceModelOnce, faceModelClose, faceFeatures, leftOut, ortModel, secondLook, facingCheck, detailPass, stillCamera, clearOnes, clearly, asNumbered, whereabouts, sameOnes, MV, whileDown, nameAfter, segModel, hardToSee, easePins, onFloor, legsSeen, reportLine, wardWait, madeBy, accTable, accGameSay, wornForSay, keptOffSay, accOffSay, palmFromHand, headFromFace, helperTracks, sureOf, mp4File, boxBytes, sendVideo,
           dialog, closeDialog, field, hintMore, busy, lc, spaceFor, sceneTitle, sideAndTop, findCuts, onBeat, naturalHands, gameHands, GAME_HANDS, danceLib, danceLibFrom, gameMoves, MATCH, pairMoves, closeTogether, copyTogether,
           // (1.07) and the video editor (videoedit.js, videomake.js)
-          veLoad, camAt, lensDraw, lotView, lotWide: () => !!lotInfo(), ghostAt, playTimeline, soundsReady, soundUrl, audioCtx, isKid, sceneDoc, openDoc, held, refresh: () => render(), place,
+          veLoad, camAt, lensDraw, lotView, hiddenTubs, offSeat, addAndSit, newClear, pieceBox, lotWide: () => !!lotInfo(), ghostAt, playTimeline, soundsReady, soundUrl, audioCtx, isKid, sceneDoc, openDoc, held, refresh: () => render(), place,
           songDialog, radioSongs, keepSound}};   // (Phase 5, P9: a music video's song onto the radio; the radio's songs in Music)
 })();

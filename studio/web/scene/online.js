@@ -1771,6 +1771,7 @@
             for (const kept of [stageCache, useCache]) for (const k of [...kept.keys()]) if (k.startsWith("photo|")) kept.delete(k);
             kidsOfPhoto(ph.id);
             toast("Saved");
+            { const h = box.querySelector("#scDlgT"); if (h && box.isConnected) h.textContent = `Change ${ph.spec.name}`; }   // (1919)
             if (box.isConnected) settings();
             return refresh().then(() => { render(); sideAndTop(); });
           }

@@ -67,7 +67,7 @@
     const p = pieceOf(model);
     if (!p) return;
     let it = null;
-    if (!await change(["items"], async () => { it = await newItem(p[2], model, p[1]); })) return;
+    if (!await change(["items"], async () => { it = await newClear(p[2], model, p[1]); })) return;
     if (it) S.sel = ["i" + (S.scene.items.length - 1)];
     render();
   }

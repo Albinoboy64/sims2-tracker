@@ -67,7 +67,7 @@
     if (!have.length && !its.length) { fxLive(); return true; }
     if (!S3View.able()) { S.err = Studio.no3d(); return true; }
     const places = [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)];
-    S.view = S3View(cv, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: sz.px, places, shadows: () => !S.scene.noshadows && quality() !== "light", ghost: ghostAt, lot: lotView, wide: () => !!lotInfo()});
+    S.view = S3View(cv, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: sz.px, places, shadows: () => !S.scene.noshadows && quality() !== "light", ghost: ghostAt, lot: lotView, gaps: hiddenTubs, wide: () => !!lotInfo()});
     if (S.view) lensDraw(S.view, fxLive);   // (step 8: effects and captions follow every picture; 0.72: Create-a-Sim's closer camera while its view is on)
     if (S.view) heldFollow(S.view, k => { const a = S.actors.find(x => x.slot === k); return a?.held && heldWant(a) ? a.held.slot : undefined; }, it => it.slot);
     S.viewSize = sz.w + "x" + sz.h + "@" + sz.px[0]; S.viewSlots = uids([...have, ...its]);
@@ -384,7 +384,7 @@
   function fit() {   // everyone (shown) in the middle, the picture zoomed out until they all fit
     cam().cas = null;
     const pts = [];
-    for (const a of shown()) for (const b of ["head", "l_foot", "r_foot", "l_hand", "r_hand"]) { const w = worldOf(a, b); if (w) pts.push(w); }
+    for (const a of shown()) for (const b of ["head", "l_foot", "r_foot", "l_hand", "r_hand"]) { const w = worldOf(a, b); if (w) pts.push(sinkOf(a.rec) ? [w[0], w[1], Math.max(w[2], (a.rec.place.z || 0) - sinkOf(a.rec))] : w); }   // (1982: from the floor up for one in a sunken hot tub, or the camera went under it)
     for (const it of shownItems()) if (it.slot !== undefined) pts.push(S.view.placed([0, 0, 0.4], it.slot));
     if (!pts.length || !S.view) return resetView();
     const lo = [0, 1, 2].map(k => Math.min(...pts.map(p => p[k]))), hi = [0, 1, 2].map(k => Math.max(...pts.map(p => p[k])));
@@ -395,6 +395,7 @@
     cam().zoom = Math.max(ZOOM[0], Math.min(ZOOM[1], 1.55 / span * Math.min(1, high / 1.8)));
     draw();
     lookAt([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2]);
+    if (shown().some(a => sinkOf(a.rec)) && cam().pitch < 25) viewTo(cam().yaw, 25);   // (1982: over the rim)
     if (cam().pitch > 60) viewTo(cam().yaw, 0);   // (1204: Fit after Top went on looking straight down)
     clearWay(shown(), [30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180], true);
   }

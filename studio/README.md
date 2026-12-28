@@ -288,7 +288,7 @@ Create parts) fill the window.
 - **Scene's top bar in four groups, and the copy box says which way is best at what** (the owner's choices, 28 Dec 2026).
   - `top()` in `scene/smooth.js`: the scene (its name, with File's old menu), who's in it, the tools with View, Undo and Redo, and
     Movement (Dance from a video…, Timeline); then Save picture or video, ⋯ (the guide, keys, the game, quality) and Close. The ids are the
-    old ones, so `scFileMenu` is the button with the scene's name. One row down to 700 px; under 900 px ⋯ also has the scene's menu,
+    old ones, so `scFileMenu` is the button with the scene's name. One row down to 700 px; where it doesn't fit (`fitTop`: by the window and the text's size) ⋯ also has the scene's menu,
     Movement and View (`sc-narrow`). Larger text may take a second row, never off the edge.
   - A copied movement says how it was made in its own `src` ("helper" or "window"), a text scenes have always had, so an older tracker opens
     them too; one copied before says nothing. The Moves tab shows it.
@@ -695,7 +695,7 @@ Create parts) fill the window.
   - **One top bar:** In the scene (the list of Sims and furniture, with hide, lock and Shift+click), the tools, Undo
     and Redo, View, Dance from a video (was Copy from a video), Timeline (was Animate), **Save picture** (pictures and videos, one box), File
     (Save, Save as a new scene, Open) and More (the game's own things: songs, recolours, Mod The Sims, what the
-    tracker put in the game; Quality; Keys and help). Under 900 px the wide items move into More and the panel sits
+    tracker put in the game; Quality; Keys and help). Where they don't fit the wide items move into More (`fitTop`), and under 900 px the panel sits
     under the picture.
   - **The panel is always there**, with Scene's tab first (Setting, light, frame, the lot, music, captions, camera
     effects), then tabs for what's selected: Pose, Face, Looks and Moves for one Sim; Together, Pose, Face and Moves
@@ -1541,6 +1541,9 @@ Create parts) fill the window.
   - Photo Sims: 31 photos, mean gap 0.0806, 0.0799; seven better, seven worse, the rest the same. The same time to read.
   - Video files: 14 files gave the same pictures. Of 240 damaged copies neither hung; 2.6.0 gives a plain answer to ten that threw in 0.5.2,
     and refuses five that 0.5.2 still opened.
+  - Again, with Smooth and fix as it is since 8.97 (six dances, twice with each): the gap from the body's own facing 0.204 and 0.206 as copied,
+    0.231 and 0.240 after the fix; the wrong way round in 34% and 32% of the frames where it can be told; feet slide 4.9 and 4.3 cm a second.
+    A real turn is kept with both, and sitting is told as well.
 - **0.51** (the owner's list, item 1: cuts quicker, and lighting changes aren't cuts): **a new cut search.**
   - Every frame of an MP4 is read by the browser's own decoder (WebCodecs), the file read by mp4box.js (GPAC,
     BSD-3-Clause, 2.6.0 since 28 Dec 2026, vendored in `studio\vendor\mp4box` with its licence and pinned by SHA-256 as the pose

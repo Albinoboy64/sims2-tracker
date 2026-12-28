@@ -5,19 +5,20 @@
 /* ---- one heading (280): the way back, what this is, what it can do, and × in the corner */
 .x { font-size: 0; padding: 0; width: 2rem; height: 2rem; display: inline-grid; place-content: center; flex: none; }
 .x::before { content: ""; width: 1.25rem; height: 1.25rem; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M4.08859 4.21569L4.14645 4.14645C4.32001 3.97288 4.58944 3.9536 4.78431 4.08859L4.85355 4.14645L10 9.293L15.1464 4.14645C15.32 3.97288 15.5894 3.9536 15.7843 4.08859L15.8536 4.14645C16.0271 4.32001 16.0464 4.58944 15.9114 4.78431L15.8536 4.85355L10.707 10L15.8536 15.1464C16.0271 15.32 16.0464 15.5894 15.9114 15.7843L15.8536 15.8536C15.68 16.0271 15.4106 16.0464 15.2157 15.9114L15.1464 15.8536L10 10.707L4.85355 15.8536C4.67999 16.0271 4.41056 16.0464 4.21569 15.9114L4.14645 15.8536C3.97288 15.68 3.9536 15.4106 4.08859 15.2157L4.14645 15.1464L9.293 10L4.14645 4.85355C3.97288 4.67999 3.9536 4.41056 4.08859 4.21569L4.14645 4.14645L4.08859 4.21569Z'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M4.08859 4.21569L4.14645 4.14645C4.32001 3.97288 4.58944 3.9536 4.78431 4.08859L4.85355 4.14645L10 9.293L15.1464 4.14645C15.32 3.97288 15.5894 3.9536 15.7843 4.08859L15.8536 4.14645C16.0271 4.32001 16.0464 4.58944 15.9114 4.78431L15.8536 4.85355L10.707 10L15.8536 15.1464C16.0271 15.32 16.0464 15.5894 15.9114 15.7843L15.8536 15.8536C15.68 16.0271 15.4106 16.0464 15.2157 15.9114L15.1464 15.8536L10 10.707L4.85355 15.8536C4.67999 16.0271 4.41056 16.0464 4.21569 15.9114L4.14645 15.8536C3.97288 15.68 3.9536 15.4106 4.08859 15.2157L4.14645 15.1464L9.293 10L4.14645 4.85355C3.97288 4.67999 3.9536 4.41056 4.08859 4.21569L4.14645 4.14645L4.08859 4.21569Z'/%3E%3C/svg%3E") center / contain no-repeat; }
+/* (the room kept for ×, calc(2rem + 20px), grows with the text as it does) */
 .d-top { position: relative; flex: none; border-bottom: 1px solid var(--line); }
 .d-top .x { position: absolute; top: 6px; right: 10px; z-index: 1; }
 .d-nav .btn, .nav-back.btn { font-size: .875rem; font-weight: 600; padding-inline: 8px; max-width: 100%; }
 #dBackTo, .nav-back > span { overflow: hidden; text-overflow: ellipsis; }
 .d-kind:empty, .d-nav:not([hidden]) + .d-kind, .d-top:has(.face.icon) .d-kind { display: none; }
 /* a Sim: the bar, then their portrait, name and chips */
-.d-kind { display: flex; align-items: center; min-height: 2.75rem; padding: 0 52px 0 18px; font-weight: 600; border-bottom: 1px solid var(--line); }
-.d-nav { display: flex; align-items: center; min-height: 2.75rem; padding: 0 52px 0 8px; border-bottom: 1px solid var(--line); }
+.d-kind { display: flex; align-items: center; min-height: 2.75rem; padding: 0 calc(2rem + 20px) 0 18px; font-weight: 600; border-bottom: 1px solid var(--line); }
+.d-nav { display: flex; align-items: center; min-height: 2.75rem; padding: 0 calc(2rem + 20px) 0 8px; border-bottom: 1px solid var(--line); }
 .d-top:not(:has(.face.icon)) { border-bottom: 0; }
 /* every tool: one row, with what it's about beside its name (under it when both don't fit) */
 .d-top:has(.face.icon) { display: flex; align-items: center; min-height: 2.75rem; }
 .d-top:has(.face.icon) .d-nav { flex: 0 1 auto; min-width: 0; max-width: 46%; padding-right: 0; border-bottom: 0; }
-.d-top:has(.face.icon) .d-head { flex: 1; min-width: 0; padding: 5px 52px 5px 18px; gap: 8px; }
+.d-top:has(.face.icon) .d-head { flex: 1; min-width: 0; padding: 5px calc(2rem + 20px) 5px 18px; gap: 8px; }
 .d-top:has(.face.icon) .d-nav:not([hidden]) ~ .d-head { padding-left: 8px; }
 .d-head .face.icon { display: none; }
 .d-head:has(.face.icon) .d-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
@@ -27,7 +28,7 @@
 .d-actions { padding-top: 6px; align-items: center; }
 .d-head:has(.face:not(.icon)) + *, .d-top:not(:has(.face.icon)) + .d-actions { padding-top: 0; }
 /* the full pages (tree, map, Stats, the Downloads check) */
-.tv-bar { gap: 4px 10px; min-height: 2.75rem; padding: 5px 52px 5px 12px; }
+.tv-bar { gap: 4px 10px; min-height: 2.75rem; padding: 5px calc(2rem + 20px) 5px 12px; }
 .tv-bar h2 { font-size: 1rem; min-width: 0; flex: 1 1 160px; padding-left: 6px; }
 .tv-bar h2 small { font-size: .8125rem; font-weight: 400; color: var(--muted); margin-left: 6px; }
 .tv-bar > .x { position: absolute; top: 6px; right: 10px; }   /* (8.39) in its corner, however the rest wraps */
@@ -40,7 +41,6 @@
 .d-actions .btn { font-weight: 600; }
 .d-actions .btn:not(.primary):hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .d-actions .sim-more { margin-left: auto; }
-.d-actions > .menu, .tv-bar > .menu { box-shadow: none; }
 #goalCard { border: 0; background: none; padding: 0; }
 #goalCard > p .btn { padding-inline: 0; }
 
@@ -79,8 +79,13 @@
 
 /* ---- the largest text: ticks grow with the words, as portraits and the side bar's icons do in tracker.css (285) */
 input[type="checkbox"], input[type="radio"] { width: .8125rem; height: .8125rem; flex: none; }
+.switch input[type="checkbox"] { width: 1rem; height: 1rem; }
+
+/* on paper the columns are another width, so Today's cards go one under another */
+@media print { .today-grid { display: block; } .today-grid > * { margin-bottom: 12px; } }
 
 /* every edge drawn, as those themes promise */
+:root[data-theme="contrast"] .fact { padding-inline: 8px; }
 :root[data-theme="contrast"] .today-card, :root[data-theme="contrast"] .today-backup, :root[data-theme="contrast"] .d-actions .btn, :root[data-theme="contrast"] .today-card .btn:not(.link), :root[data-theme="contrast"] .today-backup .btn { border-color: var(--line); }
 @media (forced-colors: active) {
   .x::before { background: CanvasText; }

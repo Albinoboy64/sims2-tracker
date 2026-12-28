@@ -8,6 +8,22 @@
     const it = S.items[r.seat?.item];
     if (sinkOf(r) && Math.abs((r.place.z || 0) - pieceUp(it)) < 0.002) putUp(r, r.place.z - sinkOf(r));
   }
+  // (1944) out of a tub, raised or sunken, over its nearest side with nothing in the way, facing away from it
+  function climbOut(r) {
+    const it = S.items[r.seat.item], q = pieceBox(it.stage), OUT = 0.4, {x, y} = r.place, z = (it.rec.place.z || 0), solid = solidRound({x, y, z}, 4);
+    const sides = turnedBox(it.rec.place, [q.x0 - OUT, q.y0 - OUT, q.x1 + OUT, q.y1 + OUT]).map(([ax, ay], k, all) => {
+      const [bx, by] = all[(k + 1) % 4], w = [bx - ax, by - ay], len = Math.hypot(...w), at = Math.max(OUT, Math.min(len - OUT, ((x - ax) * w[0] + (y - ay) * w[1]) / len)) / len;
+      return [ax + at * w[0], ay + at * w[1]];
+    }).sort((a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y));
+    const [tx, ty] = sides.find(p => !solid([x, y], p)) || sides[0];
+    Object.assign(r.place, {x: tx, y: ty, turn: Math.atan2(x - tx, ty - y)});
+  }
+  // (1823) one whose pose in it couldn't be read, so they stand instead: seen to once the furniture's here, as a saved scene's comes after its Sims
+  function upFromLost(a) {
+    const {it, z} = a.lostSeat || {}, sink = it?.stage?.sink;
+    delete a.lostSeat;
+    if (sink && !a.rec.seat && a.rec.place.z === z && Math.abs((z || 0) - pieceUp(it)) < 0.002) putUp(a.rec, z - sink);
+  }
   // who's sat down before a change, and after it each who isn't in a sunken tub any more, or whose tub has been made a sunken one or a
   // raised one, put at the height they should be (into one from another seat, they were put down in it as they sat)
   const inTubs = () => S.scene.sims.filter(r => r.seat).map(r => ({r, z: r.place.z, sink: sinkOf(r), it: S.items[r.seat.item]}));
@@ -16,6 +32,8 @@
     for (const w of moved) putUp(w.r, (w.z || 0) - w.sink + sinkOf(w.r));
     if (moved.length) draw();
   }
+  // (1822) one that's hidden with Sims still in it: its floor stays open, or it would close over them
+  const hiddenTubs = () => S.items.filter((it, n) => it.stage?.holes && it.rec.hidden && onPiece(n).length).map(it => [it.stage.holes, it.rec.place]);
   // the ground a lot's own sunken tubs take up, near this height, for finding a clear place: what's drawn of one is too low to be met at the knee
   function lotTubs(z) {
     const pl = S.room?.stage && S.view?.places?.[S.room.slot];

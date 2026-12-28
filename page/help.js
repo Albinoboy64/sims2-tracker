@@ -131,7 +131,7 @@ const HELP = [
   {id: "hg2", name: "Family & love", pages: [
     {id: "tree", t: "How do I see a family tree?", b: `
       <p>Open <b>Family tree</b> (key T) for grandparents down to grandchildren. Click anyone for their details, or ⤢ to see their own tree.</p>
-      <p><b>👑 Legacy family</b> at the top goes to every generation of one founder's descendants, where heirs are marked. <b>Save as picture</b> saves the tree you're looking at to your Downloads folder.</p>`},
+      <p><b>Legacy family</b> at the top goes to every generation of one founder's descendants, where heirs are marked. <b>Save as picture</b> saves the tree you're looking at to your Downloads folder.</p>`},
     {id: "rels", t: "How do I see who likes whom?", b: `
       <p>Open <b>Relationships</b> (key O): couples, crushes, love triangles, best friends, enemies and Sims who haven't made a friend yet.</p>
       <p>Each Sim's <span class="chip">Relationships</span> tab shows how they feel about everyone they know, and who they're best friends for life with. New crushes, best friends and enemies appear in the Timeline.</p>`},
@@ -153,7 +153,7 @@ const HELP = [
 
   {id: "hgStudio", name: "Studio", pages: [
     {id: "faces", t: "How do I see a Sim in 3D?", b: `
-      <p>Open <b>Faces</b> (key F), or press <b>See in 3D</b> on a Sim's page: any Sim, baby to elder, as the game saved them, with their own hairstyle and outfit when the game kept them. Pets are in the list too, with their own coats. With a house chosen on the <b>Map</b>, or a Sim's or household's page open, Faces starts with them, and so do Scene, Babies, Family tree, Relationships, Find a partner, the Timeline and the Album.</p>
+      <p>Open <b>Faces</b> (key F), or press <b>See in 3D</b> under ⋯ on a Sim's page: any Sim, baby to elder, as the game saved them, with their own hairstyle and outfit when the game kept them. Pets are in the list too, with their own coats. With a house chosen on the <b>Map</b>, or a Sim's or household's page open, Faces starts with them, and so do Scene, Babies, Family tree, Relationships, Find a partner, the Timeline and the Album.</p>
       <p>Choose a second Sim under <b>Beside them</b>, or <b>Whole household</b> for everyone in the Sim's household. Beside the faces are <b>Clothes</b>, <b>Expression</b> and <b>Head</b>, <b>Save picture</b>, and under <b>More</b>, <b>Create-a-Sim view</b> and <b>Real sizes</b>. Drag a face, or use the arrow keys on it, to turn them all.</p>
       <p>To see them close up, head to toe or moving, press <b>Pose in Scene</b>, or double-click a face. In Scene, drag to turn, scroll to zoom, <b>Home</b> for the starting view and <b>F</b> to fit, and pets pose and move too. With two Sims, <b>Their children</b> opens Babies with them.</p>`}]},
 
