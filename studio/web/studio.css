@@ -412,17 +412,18 @@ body.studio-scene-open { overflow: hidden; }
 .sc-panhead .sc-sel small { color: var(--muted); font-weight: 400; font-size: .75rem; }
 .sc-tabs { flex-wrap: wrap; }
 .sc-tab { padding: 6px 6px; }
-/* the bar's five sizes (fitTop chooses): the scene's name and the spaces get shorter, and at the last ⋯ holds what the bar leaves out */
-.sc-top:is([data-fit="1"], [data-fit="2"], [data-fit="3"], [data-fit="4"]) { gap: 6px; padding: 6px 8px; }
+/* the bar's six sizes (fitTop chooses): the scene's name and the spaces get shorter, and at the last two ⋯ holds what the bar leaves out */
+.sc-top:is([data-fit="1"], [data-fit="2"], [data-fit="3"], [data-fit="4"], [data-fit="5"]) { gap: 6px; padding: 6px 8px; }
 .sc-top[data-fit="1"] .sc-title { max-width: 9em; }
 .sc-top[data-fit="2"] .sc-title { max-width: 5em; }
 .sc-top:is([data-fit="2"], [data-fit="4"]) .sc-grp :is(.btn, .chip-btn) { padding: 3px 7px; }
-.sc-top:is([data-fit="3"], [data-fit="4"]) { gap: 4px; }
+.sc-top:is([data-fit="3"], [data-fit="4"], [data-fit="5"]) { gap: 4px; }
 .sc-top[data-fit="3"] .sc-title { max-width: 4em; }
 .sc-top[data-fit="3"] .sc-grp :is(.btn, .chip-btn) { padding: 3px 5px; }
+.sc-top[data-fit="5"] :is(.btn, .chip-btn) { padding: 3px 4px; }
 .sc-top[data-fit="3"] .sc-grpline { margin: 0 1px; }
-.sc-top[data-fit="4"] .sc-wide { display: none !important; }
-.sc-top[data-fit="4"] .sc-narrow { display: contents; }
+.sc-top:is([data-fit="4"], [data-fit="5"]) .sc-wide { display: none !important; }
+.sc-top:is([data-fit="4"], [data-fit="5"]) .sc-narrow { display: contents; }
 /* below 900 the panel docks under the picture in two columns */
 @media (max-width: 899px) {
   .sc-body { flex-direction: column; }

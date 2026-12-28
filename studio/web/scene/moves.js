@@ -209,6 +209,7 @@
       const it = await newItem(key, model, key === "plant" ? stationName(i, model) : "");   // (round 2: a crib in the style chosen)
       if (!it) return;
       const r = simRec(i), k = S.scene.items.length - 1, sl = it.slots?.[0];
+      if (S.items[r.seat?.item]?.use === "tub") climbOut(r);   // (2022: looked for from in the water, there was no clear place, so a piano stood in it)
       upFrom(r);   // (1941: from a sunken hot tub, or the new piece went in under the floor with them)
       if (sl) {   // (its first seat where the Sim stands, so they stay put and face the same way)
         const t = (r.place.turn || 0) - (sl[3] || 0), c = Math.cos(t), sn = Math.sin(t);

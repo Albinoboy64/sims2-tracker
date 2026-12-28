@@ -344,7 +344,7 @@
     if (!use) return "";
     const able = S.scene.sims.map((_, i) => i).filter(i => sitAble(i) && wayOn(i, use) && (lot || (simRec(i).seat?.item !== k && freeSeats(i, k).length))).slice(0, 6);
     if (!able.length) return S.scene.sims.length ? "" : `<p class="hint">Add a Sim to put them ${use === "tub" ? "in" : "on"} it.</p>`;
-    return `<div class="sc-field"><span>${LIES.has(use) ? "Lay here" : SITS.has(use) ? "Sit here" : "Use it"}</span><div class="sc-tools">${able.map(i => `<button type="button" class="btn small" data-sc-sithere="${i}|${k}"${S.playing ? " disabled" : ""}>${esc(who(i))}</button>`).join("")}</div></div>`;
+    return `<div class="sc-field"><span>${LIES.has(use) ? "Lay here" : SITS.has(use) ? "Sit here" : use === "tub" ? "Get in" : "Use it"}</span><div class="sc-tools">${able.map(i => `<button type="button" class="btn small" data-sc-sithere="${i}|${k}"${S.playing ? " disabled" : ""}>${esc(who(i))}</button>`).join("")}</div></div>`;
   }
   // (E7) the game's loop of the way they're sitting or lying: seen here, kept at a moment, or put on the timeline
   const seatMoves = a => /^(o|u)-/.test(a?.rec.stance || "") && !isKid(a) && !isPet(a);

@@ -1335,6 +1335,7 @@ h1, h2, .brand, .empty h2, dialog.ask h2 { font-family: var(--font-display); }
 :root[data-theme="contrast"] .btn, :root[data-theme="contrast"] .tag, :root[data-theme="contrast"] .chip2, :root[data-theme="contrast"] .chip-btn,
 :root[data-theme="contrast"] .card, :root[data-theme="contrast"] .fact, :root[data-theme="contrast"] input, :root[data-theme="contrast"] select { border: 1px solid var(--line); }
 :root[data-theme="contrast"] a { color: var(--accent); }
+:root[data-theme="contrast"] :is(.btn, .chip-btn):hover:not(:disabled):not(.primary) { border-color: var(--accent); }   /* (a tint alone is hard to see on black) */
 /* Windows' own high contrast (forced colours): keep edges and focus visible in the system colours */
 @media (forced-colors: active) {
   .btn, .tag, .chip2, .chip-btn, .badge, .card, .fact, .tab, dialog.ask, .toast, .mods-note, .banner { border: 1px solid CanvasText; forced-color-adjust: auto; }

@@ -1107,7 +1107,7 @@
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
       for (const id of ["scListMenu", "scUndo", "scRedo", "scViewMenu", "scMoveMenu", "scCopy", "scAnim", "scPhoto", "scFileMenu", "scSave", "scSaveNew", "scOpen", "scMoreMenu", "scKeys", "scGameSong", "scMts", "scMade", "scClose"]) ok(q("#" + id), id + " is in the top bar");
       eq(qa("#scTop button").filter(b => !b.closest(".sc-menu-pop") && b.offsetWidth).map(b => b.dataset.scTool ? b.textContent : b.id || b.textContent).join(" "),
-         q("#scTop").dataset.fit !== "4" ? "scFileMenu scAddTop scListMenu Select Pose Camera scViewMenu scUndo scRedo scMoveMenu scPhoto scMoreMenu scClose" : "scAddTop scListMenu Select Pose Camera scUndo scRedo scPhoto scMoreMenu scClose", "the top bar's order, in its groups (owner, 28 Dec 2026)");
+         +q("#scTop").dataset.fit < 4 ? "scFileMenu scAddTop scListMenu Select Pose Camera scViewMenu scUndo scRedo scMoveMenu scPhoto scMoreMenu scClose" : "scAddTop scListMenu Select Pose Camera scUndo scRedo scPhoto scMoreMenu scClose", "the top bar's order, in its groups (owner, 28 Dec 2026)");
       eq(qa("#scTop .sc-grp").map(g => g.getAttribute("aria-label")), ["The scene", "Who's in it", "Tools and view", "Movement"], "four groups, named for a screen reader");
       ok(qa("#scTop button").every(b => (b.getAttribute("aria-label") || b.textContent).trim()), "every button has a name");
       ok(q("#scClose").getBoundingClientRect().right <= innerWidth, "× fits on the screen");
@@ -1118,6 +1118,7 @@
         ok(f.open && !q("#scMoreMenuPop").hidden && f.querySelectorAll("[data-sc-quality]").length === 4, "Quality's four choices, the menu still open");
         q("#scMoreMenu").click(); ok(q("#scMoreMenuPop").hidden, "⋯ shuts");
       }
+      if (innerWidth >= 1100) ok(+q("#scTop").dataset.fit < 4, `everything on the bar at ${innerWidth} px`);   // (2004)
       { const tops = qa("#scTop button").filter(b => !b.closest(".sc-menu-pop") && b.offsetWidth).map(b => b.getBoundingClientRect().top); ok(Math.max(...tops) - Math.min(...tops) < 12, `one row at ${innerWidth} px`); }
       {   // (1911 to 1913) and in larger text, a long name or a short one; the ⋯ menu inside the window, its first choice in sight with the keyboard on it
         const X = StudioScene, S = X.state, was = S.scene.name, root = document.documentElement.style, sizes = [root.fontSize, root.getPropertyValue("--ts")];
@@ -1130,6 +1131,10 @@
             const r = q("#scMoreMenuPop").getBoundingClientRect(); ok(r.left >= 0 && r.right <= innerWidth, `⋯'s menu inside the window at ${innerWidth} px, text ${size}`);
             q("#scMoreMenu").click();
           }
+          // (2023) and by itself, when the text's size changes with Scene open
+          S.scene.name = "Kk"; root.fontSize = "100%"; root.setProperty("--ts", 1); X.kit.sideAndTop(); await sleep(60);
+          const from = +q("#scTop").dataset.fit, errs = [], hear = e => errs.push(e.message); addEventListener("error", hear);
+          try { root.fontSize = "150%"; root.setProperty("--ts", 1.5); await until(() => +q("#scTop").dataset.fit > from || innerWidth >= 1300 || from === 5, "the bar fitted again"); await sleep(60); eq(errs, [], "without an error"); } finally { removeEventListener("error", hear); }
         } finally { root.fontSize = sizes[0]; sizes[1] ? root.setProperty("--ts", sizes[1]) : root.removeProperty("--ts"); S.scene.name = was; X.kit.sideAndTop(); }
       }
       // (Part 7, problem 11) a box gives the focus back to the button that opened it
@@ -3310,6 +3315,9 @@
           sit(); const {x: sx, y: sy} = rec.place; X.kit.offSeat(0); const b = X.kit.pieceBox(it.stage), p = it.rec.place;
           eq([z(), rec.seat], [0, null], "out of it, on the floor");
           const {x, y, turn} = rec.place; ok(x < p.x + b.x0 || x > p.x + b.x1 || y < p.y + b.y0 || y > p.y + b.y1, "beside it"); ok(-Math.sin(turn) * (sx - x) + Math.cos(turn) * (sy - y) < 0, "facing away from it");
+          // (2002) and not where somebody stands
+          S.scene.sims.push({guid: "x", place: {x, y}, stance: ""}); sit(); X.kit.offSeat(0);
+          ok(Math.hypot(rec.place.x - x, rec.place.y - y) >= 0.5, "clear of somebody standing there"); S.scene.sims.length = 1;
         }
         it.stage = {...it.stage, sink: undefined}; sit(); eq(z(), 0, "a raised tub: on the floor, as its soaks lift them");
         // another style of it, with them still in it: down into a sunken one and up into a raised one, a step of Undo each way

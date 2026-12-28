@@ -375,6 +375,7 @@
     if (it && (it.stage.holes || q.z1 > 0.2 && q.z0 < 1)) {
       const p = it.rec.place, by = roomBy({x: 0, y: 0, z: 0}, {...p}, [q.x0, q.y0, q.x1, q.y1], [], it);
       if (by) { p.x += by[0]; p.y += by[1]; }
+      else toast("There's no clear place for it, so something's in the way. Drag it to where you want it.", false, 8000, {one: "room"});
     }
     return it;
   }
