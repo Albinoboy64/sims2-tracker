@@ -250,6 +250,14 @@ Create parts) fill the window.
   fills the picture; legs under a skirt stay, so its length shows. Hair has none yet. The list also starts at the top when another kind is chosen.
 - **The Lot maker's furniture pictures aren't mirror images any more** (965). `thing_picture` had the game's x running to the right; seen from in front it
   runs to the left, as the 3D views draw it (checked with a bear T-shirt worn in Scene).
+- **Scene's top bar in four groups, and the copy box says which way is best at what** (the owner's choices, 28 Dec 2026).
+  - `top()` in `scene/smooth.js`: the scene (its name, with File's old menu), who's in it, the tools with View, Undo and Redo, and
+    Movement (Dance from a video…, Timeline); then Save picture or video, ⋯ (the guide, keys, the game, quality) and Close. The ids are the
+    old ones, so `scFileMenu` is the button with the scene's name. One row down to 700 px; under 900 px ⋯ also has the scene's menu,
+    Movement and View (`sc-narrow`). Larger text may take a second row, never off the edge.
+  - A copied movement says how it was made in its own `src` ("helper" or "window"), a text scenes have always had, so an older tracker opens
+    them too; one copied before says nothing. The Moves tab shows it.
+  - Where the capture helper isn't set up, More about this in the copy box says what it takes, and the guide's page `capture-helper` how.
 - **The capture helper reads the hands too** (670; 25 Dec 2026, for the release after 8.70). Where WiLoR is set up beside GVHMR in the helper's folder,
   `studio/capture_helper/studio_hands.py` runs it on the part cut out, after the body: 15 looks a second, each round the body, the find nearest the end of
   each forearm and of its side. `detailPass` takes a hand found there (`track.hands`, from `helperTrack`) and looks for the rest itself, as it always did for

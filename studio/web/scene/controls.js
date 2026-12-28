@@ -162,7 +162,7 @@
       if (mb) { S.menu = S.menu === mb.dataset.scMenu ? "" : mb.dataset.scMenu; sideAndTop(); const m = S.menu; if (m) requestAnimationFrame(() => S.menu === m && $(`#${m}`)?.nextElementSibling?.querySelector("button:not([disabled]), select, input")?.focus({preventScroll: true})); return; }
       // (Part 7) in the In the scene list, Shift+click, Hide and Lock leave it open; picking one closes it
       const keepList = S.menu === "scListMenu" && t.closest("#scListMenuPop") && (t.closest("[data-sc-hide], [data-sc-lock]") || ((e.shiftKey || e.ctrlKey || e.metaKey) && t.closest("[data-sc-pick]")));
-      if (S.menu && !keepList && !t.closest(".sc-menu-pop label, .sc-menu-pop select, .sc-menu-pop input")) {
+      if (S.menu && !keepList && !t.closest(".sc-menu-pop label, .sc-menu-pop select, .sc-menu-pop input, .sc-menu-pop summary")) {
         const m = S.menu, inPop = document.activeElement?.closest?.(".sc-menu-pop") || t.closest(".sc-menu-pop");
         closeMenus();
         if (inPop) $(`#${m}`)?.focus({preventScroll: true});   // (after a choice: back on its menu's button, which keeps it through a redraw)
@@ -677,7 +677,7 @@
       ["", "The timeline"], ["Click a pose's marker", "Go to it"], ["Drag a pose's marker, or the arrow keys on it", "Move it to another moment"],
       ["", "Touch screens"], ["One finger", "Turn the view; a tap selects"], ["Two fingers", "Slide and zoom the view"]];
     dialog("Keys and help", hintMore("Select a Sim or a piece in the picture or under In the scene, and the panel's tabs change it.",
-        "Add Sims, pets and furniture with Add… at the top. The panel's tabs pose them, change their faces and looks, or make them dance; Save picture or video keeps either, and File saves the scene.")
+        "Add Sims, pets and furniture with Add… at the top. The panel's tabs pose them, change their faces and looks, or make them dance; Save picture or video keeps either, and the scene's name, at the top left, has Save scene.")
       + `<table class="sc-keys"><tbody>${rows.map(([k, w]) => k ? `<tr><th scope="row"><kbd>${esc(k)}</kbd></th><td>${esc(w)}</td></tr>` : `<tr class="sc-keyhead"><th scope="colgroup" colspan="2">${esc(w)}</th></tr>`).join("")}</tbody></table>`
       + `<details class="sc-about"><summary>About Studio${Studio.version ? " " + esc(Studio.version) : ""}</summary><div id="scDisk"></div><div id="scNews">${loadingHtml()}</div></details>`, box => {
       // (0.25) what Studio keeps in the tracker's data folder, with Clear for what's safe to let go

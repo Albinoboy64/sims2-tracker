@@ -1271,12 +1271,12 @@ under them as clips are trimmed or moved, Shift+click selects several, **[** and
 all), and **Split** names the clip it will cut. **Make the video** makes one MP4 in
 the page and saves it straight away; a long one can be stopped and carried on
 later, and so can copying a video file in be stopped. A video you delete is kept until you press **Clear them…**
-under **Open a video**. In Scene, **File → Videos…** opens the editor. Videos opens straight into the editor (Scene loads quietly behind it, as it
+under **Open a video**. In Scene, **Videos…** under the scene's name opens the editor. Videos opens straight into the editor (Scene loads quietly behind it, as it
 draws the Scene clips), and the top bar says when the video is kept. **Make a
-music video…** (in File, or Add's Music videos) opens Scene's music video maker,
+music video…** (in Videos' File menu, or Add's Music videos) opens Scene's music video maker,
 which says up front who dances, where, and how the camera follows the song; a
 music video keeps the scene it was made in, so Carry on can open it again. Scene's
-button for it is **Dance from a video**; **Make it loop** trims a copied movement so its end meets its start (one that starts late comes forward to the start, and its music and lights with it), **Add it to a
+button for it is **Movement → Dance from a video…**, which says how each movement was copied; **Make it loop** trims a copied movement so its end meets its start (one that starts late comes forward to the start, and its music and lights with it), **Add it to a
 video** puts a finished music video at the end of one of your videos, and Scene records clips (**Record a
 clip**). Videos are kept in the tracker's data folder, never in the game, and show
 on the pages of the Sims in them (Remove takes one off a Sim's page, with Undo).

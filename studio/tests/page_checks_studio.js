@@ -590,7 +590,7 @@
       const S = StudioScene.state;
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
       ok(q("#scTime").hidden, "the timeline shows before Timeline is pressed");
-      eq(q("#scAnim").textContent, "Timeline", "named Timeline (Part 7)");
+      eq(q("#scAnim b").textContent, "Timeline", "named Timeline (Part 7)");
       q("#scAnim").click();
       await until(() => !q("#scTime").hidden && q("#scTPlay") && q("#scTimeAt"), "the timeline");
       eq(q("#scAnim").getAttribute("aria-pressed"), "true", "Timeline pressed");
@@ -1103,23 +1103,28 @@
 
     await check("Studio: the rebuilt layout: menus open and close, every top-bar choice is still there", async () => {
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
-      for (const id of ["scListMenu", "scUndo", "scRedo", "scViewMenu", "scCopy", "scAnim", "scPhoto", "scFileMenu", "scSave", "scSaveNew", "scOpen", "scMoreMenu", "scKeys", "scGameSong", "scMts", "scMade", "scClose"]) ok(q("#" + id), id + " is in the top bar");
+      for (const id of ["scListMenu", "scUndo", "scRedo", "scViewMenu", "scMoveMenu", "scCopy", "scAnim", "scPhoto", "scFileMenu", "scSave", "scSaveNew", "scOpen", "scMoreMenu", "scKeys", "scGameSong", "scMts", "scMade", "scClose"]) ok(q("#" + id), id + " is in the top bar");
       eq(qa("#scTop button").filter(b => !b.closest(".sc-menu-pop") && b.offsetWidth).map(b => b.dataset.scTool ? b.textContent : b.id || b.textContent).join(" "),
-         innerWidth >= 1200 ? "scAddTop scListMenu Select Pose Camera scUndo scRedo scViewMenu scCopy scAnim scPhoto scFileMenu scMoreMenu Guide scClose"
-           : innerWidth >= 1000 ? "scAddTop scListMenu Select Pose Camera scUndo scViewMenu scCopy scPhoto scFileMenu scMoreMenu scClose"
-           : innerWidth >= 900 ? "scAddTop scListMenu Select Pose Camera scUndo scViewMenu scPhoto scFileMenu scMoreMenu scClose" : "scAddTop scListMenu Select Pose Camera scUndo scPhoto scMoreMenu scClose", "the top bar's order (8.37: Add… and Guide)");
+         innerWidth >= 900 ? "scFileMenu scAddTop scListMenu Select Pose Camera scViewMenu scUndo scRedo scMoveMenu scPhoto scMoreMenu scClose" : "scAddTop scListMenu Select Pose Camera scUndo scRedo scPhoto scMoreMenu scClose", "the top bar's order, in its groups (owner, 28 Dec 2026)");
+      eq(qa("#scTop .sc-grp").map(g => g.getAttribute("aria-label")), ["The scene", "Who's in it", "Tools and view", "Movement"], "four groups, named for a screen reader");
+      ok(qa("#scTop button").every(b => (b.getAttribute("aria-label") || b.textContent).trim()), "every button has a name");
       ok(q("#scClose").getBoundingClientRect().right <= innerWidth, "× fits on the screen");
-      eq(qa("#scMoreMenuPop .sc-midcopy [data-studio-guide], #scMoreMenuPop .sc-tightcopy [data-sc-do=scCopy]").length, 2, "More holds Guide and Dance from a video for a narrow window");
+      eq(qa("#scMoreMenuPop .sc-narrow [data-sc-do]").map(b => b.dataset.scDo), ["scSave", "scSaveNew", "scNewScene", "scOpen", "scVideos", "scCopy", "scAnim"], "⋯ holds the scene's menu and Movement for a narrow window");
+      ok(q('#scMoreMenuPop > [data-studio-guide="scene"]'), "and the guide in any window");
+      {   // the ⋯ menu's Quality opens and shuts in place, by its own button
+        q("#scMoreMenu").click(); const f = q("#scMoreMenuPop details"), s = f.querySelector("summary"); s.click(); await sleep(30);
+        ok(f.open && !q("#scMoreMenuPop").hidden && f.querySelectorAll("[data-sc-quality]").length === 4, "Quality's four choices, the menu still open");
+        q("#scMoreMenu").click(); ok(q("#scMoreMenuPop").hidden, "⋯ shuts");
+      }
       { const tops = qa("#scTop button").filter(b => !b.closest(".sc-menu-pop") && b.offsetWidth).map(b => b.getBoundingClientRect().top); ok(Math.max(...tops) - Math.min(...tops) < 12, `one row at ${innerWidth} px`); }
       // (Part 7, problem 11) a box gives the focus back to the button that opened it
       q("#scFileMenu").focus(); q("#scFileMenu").click(); q("#scOpen").click();
       await until(() => !q("#scDialog").hidden, "Open or start a scene");
       q("#scDialog [data-sc-dlg-close]").click();
-      eq(document.activeElement?.id, "scFileMenu", "the focus back on File");
+      eq(document.activeElement?.id, "scFileMenu", "the focus back on the scene's name");
       eq(q("#scPhoto").textContent, "Save picture or video", "Save picture or video, the primary button");
       ok(q("#scPhoto").classList.contains("primary"), "Save picture is primary");
       eq(qa("#scViewMenuPop [data-sc-view]").length, 8, "View has the seven views (0.72: Create-a-Sim; B: Game portrait) and the starting view");
-      ok(qa("#scMoreMenuPop .sc-narrow [data-sc-do], #scMoreMenuPop .sc-midcopy [data-sc-do]").length >= 6, "More holds the wide bar's choices for a narrow window");
       q("#scViewMenu").click();
       ok(!q("#scViewMenu + .sc-menu-pop").hidden, "View opens");
       q("#scCv").dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
@@ -1835,7 +1840,7 @@
       const dir = getComputedStyle(q(".sc-body")).flexDirection, wide = innerWidth >= 900;
       eq(dir, wide ? "row" : "column", `the panel beside or under the picture at ${innerWidth} px`);
       ok(q("#scRight").offsetHeight > 100 && q("#scRight").offsetWidth > 100, "the panel shows");
-      eq(getComputedStyle(q("#scCopy")).display === "none", !wide, "Dance from a video in the bar, or in More");
+      eq(getComputedStyle(q("#scMoveMenu").closest(".sc-grp")).display === "none", !wide, "Movement in the bar, or in ⋯");
       await closeScene();
     });
 

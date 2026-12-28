@@ -833,7 +833,7 @@
       + `<div class="sc-tools"><button type="button" class="btn small" id="scMusHear">Hear it</button>`
       + `<button type="button" class="btn small" id="scMusPick">Change…</button>`
       + `<button type="button" class="btn small" id="scMusOff">Remove</button></div>`
-      + (S.anim ? "" : `<p class="hint">It plays with the timeline: choose Timeline at the top.</p>`);
+      + (S.anim ? "" : `<p class="hint">It plays with the timeline: choose Timeline under Movement, at the top.</p>`);
   }
   function soundHtml(a, r, dis) {
     const s = r.sound, first = esc(a.sim?.first || r.name || "this Sim");
@@ -845,7 +845,7 @@
       + `<div class="sc-tools"><button type="button" class="btn small" id="scSndHear">Hear it</button>`
       + `<button type="button" class="btn small" id="scSndPick"${dis ? " disabled" : ""}>Change…</button>`
       + `<button type="button" class="btn small" id="scSndOff"${dis ? " disabled" : ""}>Remove</button></div>`
-      + (S.anim ? "" : `<p class="hint">It plays with the timeline: choose Timeline at the top.</p>`);
+      + (S.anim ? "" : `<p class="hint">It plays with the timeline: choose Timeline under Movement, at the top.</p>`);
   }
   // one of the player's own sounds sent to the tracker (plan 261: the video editor adds them too)
   async function keepSound(blob, name) {

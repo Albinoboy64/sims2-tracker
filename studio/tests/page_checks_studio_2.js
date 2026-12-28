@@ -514,8 +514,9 @@
         const tracks = [list, two].map(f => ({f, seen: 1, clear: 1, aspect: 4 / 3, cuts: new Set([7]), stillCamera: true}));
         const looked = new Map(tracks.map(t => [t, {track: {...t, f: t.f.slice()}, hands: [], face: []}]));
         const before = JSON.stringify(S8().scene), steps = S8().done.length;
-        StudioScene.motionDialog(0, {url: URL.createObjectURL(new Blob(parts, {type: "video/webm"})), name: "A made-up dance", trim: {from: 0, to: 1}, cuts: [7 / 15], speed: 1, from: 0, step: 1 / 15, n, frames, tracks, looked,
-          srcFile: null, srcId: "0123456789abcdef", foundAs: "", findPace: 0.4, pins: [], fix: null, smoothWas: null, gave: new Map([[0, 0], [1, -1]])});
+        const asLeft = (gave = new Map([[0, 0], [1, -1]])) => StudioScene.motionDialog(0, {url: URL.createObjectURL(new Blob(parts, {type: "video/webm"})), name: "A made-up dance", trim: {from: 0, to: 1}, cuts: [7 / 15], speed: 1, from: 0, step: 1 / 15, n, frames, tracks, looked,
+          srcFile: null, srcId: "0123456789abcdef", foundAs: "", findPace: 0.4, pins: [], fix: null, smoothWas: null, gave});
+        asLeft();
         await until(() => q("#scMvMake") && q("#scMvMake").offsetParent && !q("#scMvMake").disabled && q("#scMvBody").dataset.step === "2", "the people found, as they were left", 15000);
         ok(/The picture cuts once here/.test(q("#scMvWho").textContent) && q("#scMvNextCut"), "two people and a cut: said, with a way to see it (812)");
         q("#scMvMake").click();
@@ -531,6 +532,20 @@
         eq([q("#scDialog").hidden, JSON.stringify(S8().scene) === before, S8().done.length - steps], [true, true, 0], "the scene and Undo as they were");
         eq(store.get("scMvCam", false), was, "a choice made before Discard isn't kept (811)");
         eq(asked, [{id: "0123456789abcdef"}], "the tracker is told to let its copy of the video go (810)");
+        for (const [helper, says] of [[false, "Copied in this window."], [true, "Copied with the capture helper."]]) {   // (28 Dec 2026) the Moves tab says how a movement was made, and Undo takes both away
+          tracks.forEach(t => { t.helper = helper; }); asLeft();
+          await until(() => q("#scMvMake") && q("#scMvMake").offsetParent && !q("#scMvMake").disabled && q("#scMvBody").dataset.step === "2", "the people again", 15000);
+          q("#scMvMake").click(); await until(() => q("#scMvBody").dataset.step === "3" && !q("#scMvUse").disabled, "the preview again", 20000);
+          eq(/can't copy the camera's moves/.test(q("#scMvChoose").textContent), helper, "why there's no camera to copy, for the helper only");
+          q("#scMvUse").click(); await until(() => q("#scDialog").hidden && S8().scene.sims[0].motion, "used", 15000);
+          eq(S8().scene.sims[0].motion.src, helper ? "helper" : "window", "how it was made, kept with it");
+          const r0 = S8().scene.sims[0], say = x => { const d = document.createElement("div"); d.innerHTML = K8().madeBy(x); return d.textContent; };   // (the made-up Sim has no 3D body, so no Moves tab)
+          eq(say(r0), says, "and said under its name");
+          eq(say({...r0, more: [{...r0.motion, src: helper ? "window" : "helper"}]}), helper ? "Movement 1: copied with the capture helper. Movement 2: copied in this window." : "Movement 1: copied in this window. Movement 2: copied with the capture helper.", "two made differently, each said");
+          eq([say({motion: {...r0.motion, src: "constructor"}}), say({motion: {...r0.motion, src: ""}})], ["", ""], "nothing for one that doesn't say");
+          while (S8().scene.sims[0].motion) { q("#scUndo").click(); await sleep(60); }
+        }
+        tracks.forEach(t => { delete t.helper; }); asked.length = 0;
         StudioScene.motionDialog(0);
         await until(() => q("#scMvFile"), "opened again");
         ok(!q("#scMvBody").offsetParent, "nothing carried over from the one discarded");
@@ -570,6 +585,12 @@
         window.api = (p, b) => { const at2 = p.split("?")[0]; return at2 === "/api/studio/helper/status" ? Promise.resolve({state: "error", error: stopped}) : says[at2] ? Promise.resolve(says[at2]) : real(p, b); };
         q("#scDialog [data-sc-dlg-close]").click(); StudioScene.motionDialog(0); await until(() => q("#scMvFile"), "opened a fourth time");
         await choose();
+        {   // (28 Dec 2026) the two ways say what each is best at, and there's no word of setting it up where it is
+          await until(() => !q("#scMvHelpBox").hidden, "How to find them");
+          ok(/Usually the most accurate.*One person\. A minute or two\./.test(q("#scMvHowH").textContent) && /up to six people, and it can copy the camera's moves/.test(q("#scMvHowP").textContent), "what each way is best at");
+          ok(q("#scMvHelpNone").hidden, "nothing about setting up a helper that's there");
+          ok(Studio.help.some(p => p.id === q("#scMvHelpNone [data-studio-guide]").dataset.studioGuide), "and the words for a PC without it lead to a page of the guide");
+        }
         const words = async () => { const how = await until(() => q('input[name="scMvHow"][value="helper"]'), "the helper's choice"); how.click(); q("#scMvProg").textContent = ""; q("#scMvFind").click(); await until(() => q("#scMvFind").disabled || q("#scMvFind").hidden || /helper/.test(q("#scMvProg").textContent), "started");
           return (await until(() => /No one was found|Couldn't use/.test(q("#scMvProg").textContent) && q("#scMvProg"), "its answer")).textContent; };
         ok(/^No one was found in that part of the video\. /.test(await words()), "nobody there, in plain words: " + q("#scMvProg").textContent);
