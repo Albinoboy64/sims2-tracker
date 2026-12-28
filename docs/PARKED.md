@@ -7,24 +7,7 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything before these went out in 8.91 to 8.93 (28 Dec 2026).
-
-- Scene: a guitar, phone, book or other held thing no longer disappears after a long time in Studio.
-- Scene: furniture added for a Sim keeps out of walls and other furniture, even with nobody near. If they move a metre or more to fit, it says so.
-- Scene: Do works at a piano, telescope or other piece from more packs, and turns the view to a piece hidden by walls or furniture.
-- Scene: a Sim on a chair, sofa or bed of a house's own sits at its height. On raised floors they sank through. A meal at a house's own table no longer adds a second table through it.
-- Scene: a copied dance taken off for Do or a seat is taken off alone. After a hug, two Sims stand a little apart instead of inside each other.
-- Scene: the right-click menu opens from the keyboard too, with Shift+F10 or the menu key. The arrow keys move through it.
-- Going back to 8.91 or older: a Sim doing something from Do just stands there. Don't save over the scene in the old version.
-- Copying a video: real flips and kicked handstands stay in, and who copies whom is remembered when you open the clip again. The preview says when someone was half hidden, so how they lean is a guess.
-- Photo Sims: unticking the photos, or taking one away, deletes the tracker's copies too, unless another Sim uses them.
-- Photo Sims: a grey-haired elder is no longer read as blond so often. Say they're an elder first. A sixth photo is no longer left out without a word.
-- Make for the game: a lipstick or eyeshadow starts off named by its new colour, and a green or purple eyeshadow's square in Create-a-Sim is now green or purple. An outfit in one colour is split into its top and bottom.
-- Heirs: marking one takes the place of a brother or sister's mark in any family, not only the legacy family you follow.
-- Search: what it finds no longer covers Views, Who's listed and Columns. "whats new", "versions and backups" and "report" find what you'd expect.
-- Keyboard: after Follow or Make founder in Legacy family, or saving a view, Tab carries on from where you were. Faces: Surprised, held keeps still.
-- Tracker's changes: Put it back makes the game's Downloads folder first if it's gone. Undoing something you changed offers the second one back after the first.
-- Lot maker: a big house refused since 8.93 can't be put back after Undo either, even one made in 8.92. The message says why.
+Everything waiting here went out in 8.91 to 8.94 (28 Dec 2026).
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 
