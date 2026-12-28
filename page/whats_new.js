@@ -1464,6 +1464,7 @@ const WHATS_BIG = [
   ["8.91", "Going back to 8.88 or earlier: Skip this round stops working after \"Played, move on\", and scenes where a Sim holds or looks at something can't be opened there. Nothing is lost: both work again on 8.89 or later."],
   ["8.90", "Lot maker: a plan too big for one lot is kept, and the message says what to take out."],
   ["8.89", "One search box and a shorter side bar. In Scene, right-click a Sim to sit them down, give them something to hold or change their outfit."],
+  ["8.89", "Gone: the Find anything button (use the search box or Ctrl+K), Today's Worth a look (see Neighbourhood health) and the ready-made view of Sims who died (see Graveyard)."],
   ["8.89", "Make for the game: furniture by name and picture, a colour for each part of an outfit, and Change it again for things you've made."],
   ["8.87", "Make for the game: new colours for the game's hats, and for hair and clothes from your Downloads."],
   ["8.80", "Photo Sims go in the game in the hair, clothes, glasses and jewellery you chose for them."],
@@ -1472,5 +1473,5 @@ const WHATS_BIG = [
   ["8.63", "Settings can go back to the version you had before (versions before 8.89 can't read everything newer ones save), and shows everything the tracker keeps on this PC."],
   ["8.62", "Moved or renamed your game folder? The tracker finds it again, and can join two folders' notes, goals and challenges."],
   ["8.61", "Lot maker: a list of things with pictures, tools that keep their places, and a new lot size keeps what you've built if it fits."],
-  ["8.57", "Search finds words in any order, and Find anything also finds jobs, Lifetime Wants and notes. The table fits a laptop's screen."],
+  ["8.57", "Search finds words in any order, and jobs, Lifetime Wants and notes too. The table fits a laptop's screen."],
   ["8.54", "Rotation, goals, challenges and statistics count many things more accurately."]];

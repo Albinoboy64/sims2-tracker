@@ -2314,6 +2314,7 @@
       ok(!q("#lotsBtn") && toolThere("lotsBtn"), "Lots is the map's tab, with no button of its own (E38)");
       for (const [words, tool] of [["lot history", "Lot maker"], ["lot check", "Lot maker"], ["sims2pack", "Make for the game"], ["find online", "Photo Sims"], ["video editor", "Videos"]])
         ok(finderItems(words).some(x => x.kind === "tool" && x.label === tool), `Find anything finds ${tool} for "${words}" (Phase 7)`);
+      eq(["son", "song"].map(w => finderItems(w).find(x => x.label === "Make for the game")?.rank), [4, 3], "three letters aren't its \"songs\", four are (1556)");
       q("#lotMakerBtn").click();
       await until(() => q("#studioLots") && typeof StudioLots?.open === "function", "the Lot maker");
       ok(scripts().includes("/studio/lotmaker.js"), "lotmaker.js loaded");

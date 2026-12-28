@@ -141,7 +141,13 @@ function treeActivate(e) {
   if (no) { nodeMenuClose(); return openPanel({kind: "sim", guid: no.dataset.nodeOpen, tab: "overview"}); }
   if (e.target.closest("#nodeMenu")) nodeMenuClose();
   const h = e.target.closest("[data-heir]");
-  if (h) { e.stopPropagation(); hideHover(); return setHeir(h.dataset.heir, !isHeir(simsByGuid().get(h.dataset.heir))); }
+  if (h) {
+    e.stopPropagation(); hideHover();
+    const from = h.closest("#nodeMenu") && h.dataset.heir;   // (1554: the keyboard goes back to the card's ⋯, as the tree's drawn again)
+    return setHeir(h.dataset.heir, !isHeir(simsByGuid().get(h.dataset.heir))).then(() => {
+      if (from && [null, document.body].includes(document.activeElement)) treeEl.querySelector(`[data-node-more="${from}"]`)?.focus();
+    });
+  }
   const c = e.target.closest("[data-center]");
   if (c) { e.stopPropagation(); hideHover(); return openTree(c.dataset.center); }
   const n = e.target.closest("[data-node]");

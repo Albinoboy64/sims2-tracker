@@ -10,6 +10,9 @@ Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner deci
 Everything before these went out in 8.91 to 8.92 (28 Dec 2026).
 
 - Search: Enter uses all you've typed, however fast. It used to go by the first letters.
+- Search: Esc closes the list, Esc again empties the box and lists everyone. The table used to stay on the last search. A page behind it closes with the next Esc.
+- Search: "son" and "and" no longer bring up tools that only have them in words you can't see.
+- Keyboard: a setting opened from a search has the keyboard, and marking an heir in the family tree gives it back.
 - What's new after a long gap: the main changes come first, and each version opens on its own under them.
 - Heirs: changing a generation's heir is one change, so both can't be left marked.
 - Faces: two of the game's held expressions are named as such, Surprised and Disgusted.

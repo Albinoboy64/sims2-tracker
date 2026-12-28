@@ -786,6 +786,10 @@
         qa("#toast .toast-x").forEach(x => x.click());
         await setHeir(a.guid, true);
         const kept = (await api(`/api/hood/${encodeURIComponent(current)}`)).notes; eq([kept[a.guid]?.heir, kept[b.guid]?.heir || ""], ["Yes", ""], "and one that works changes both");
+        // (1554) and marked from the tree, the keyboard goes back to the card's own button
+        await closeAll(); openTree(two.guid); (await until(() => q(`[data-node-more="${b.guid}"]`), "their card in the tree")).click();
+        const mark = await until(() => q("#nodeMenu [data-heir]"), "its menu"); mark.focus(); mark.click();
+        await until(() => isHeir(b), "marked from the tree"); await sleep(50); eq(document.activeElement?.dataset.nodeMore, b.guid, "the keyboard on the card's button");
       } finally { for (const x of [a, b, two]) if (isHeir(x)) await setHeir(x.guid, false); data.prefs = was; await closeAll(); }
     });
 
@@ -2249,7 +2253,7 @@
       await type(name); ok(!list().includes(name), "the table has the Sims, so the list doesn't: " + list());
       // (1431) three letters inside a tool's or setting's words aren't it ("tin" for Tina listed Settings and what's in it); the start of a word is (1382)
       const tools = async t => { await type(t); return qFound.filter(x => !["family", "lot"].includes(x.kind)).map(x => x.label); };
-      for (const t of ["tin", "ing", "ack", "ett", "ela"]) eq(await tools(t), [], `nothing for "${t}"`);
+      for (const t of ["tin", "ing", "ack", "ett", "ela", "son", "and", "the", "for"]) eq(await tools(t), [], `nothing for "${t}"`);
       ok((await tools("hel")).every(l => /\bhel/i.test(l)), "only what's called Help: " + await tools("hel"));
       for (const t of ["crash", "dark", "theme", "trial", "died", "settings dark"]) ok((await tools(t)).length, `"${t}" finds something`);
       // (1383) no Sim has it: Enter opens the first thing listed; (1341) the list is over whatever's open below it, a page or a side panel
@@ -2261,6 +2265,7 @@
         await closeAll(); openPanel(p); await until(() => panel?.kind === p.kind, p.kind); await sleep(350);   // (slid in)
         await type("ba"); ok(list().length && onTop(), "the list is hidden with " + p.kind + " open");
         key("Escape", box); eq([q("#qList").hidden, box.value, panel?.kind], [true, "ba", p.kind], "one Esc closes the list alone (1471)");
+        await sleep(20); key("Escape", box); eq([box.value, panel?.kind, tableKept.rows.every(r => r.head || r.tr.isConnected)], ["", p.kind, true], "the next empties the box, and the table has everyone again (1551)");
         await sleep(20); key("Escape", box); await until(() => !panel, "and the next one the page");
       }
       await type(""); await closeAll();
@@ -3307,6 +3312,15 @@
       t.querySelector(".toast-act").click();
       ok(window.__undone, "Undo ran");
       ok(ic("settings").startsWith("<svg") && /aria-hidden="true"/.test(ic("👑")), "icons and hidden emoji");
+    });
+
+    await check("1553: a setting found from anywhere has the keyboard once it's drawn, and keeps it", async () => {
+      const real = window.api;
+      window.api = async (path, body) => { if (path === "/api/status") await sleep(200); return real(path, body); };   // (slower than the heading's own turn)
+      try {
+        await closeAll(); finderSettings("setComfort", "keysOn");
+        await until(() => document.activeElement?.dataset.pref === "keysOn", "the setting has the keyboard"); await sleep(150); eq(document.activeElement?.dataset.pref, "keysOn", "and keeps it");
+      } finally { window.api = real; await closeAll(); }
     });
 
     await check("v6.81: single-key shortcuts can be turned off or need Alt", async () => {

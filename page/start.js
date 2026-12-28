@@ -31,8 +31,7 @@ const FINDER_SETTINGS = [...SET_SECTIONS.filter(([id]) => id !== "setLive").map(
   ...[["setLook", [...LOOK_PREFS.filter(p => !["toastLen", "keysOn"].includes(p[0])), ...LOOK_CHECKS]], ["setComfort", [...LOOK_PREFS.filter(p => ["toastLen", "keysOn"].includes(p[0])), ...COMFORT_CHECKS]]]
     .flatMap(([at, list]) => list.filter(p => !["theme", "textSize"].includes(p[0])).map(p => [p[1], at, SETTING_WORDS[p[0]] || "", p[0]]))];
 function finderSettings(id, pref) {   // pref: one choice's own box, which gets the keyboard
-  openPanel({kind: "settings", section: id});
-  if (pref) setTimeout(() => $(`#dBody [data-pref="${pref}"]`)?.focus(), 60);
+  openPanel({kind: "settings", section: id, pref});
 }
 function finderItems(text) {
   const words = searchWords(text), q = words.length ? foldText(text) : "", out = [];
@@ -41,7 +40,8 @@ function finderItems(text) {
     const l = foldText(label), i = l.indexOf(q);
     if (q && i < 0 && !hitsAll(`${l} ${foldText(where)} ${also}`, words)) return;
     // (1431) 3: each word starts one of its own words (where it is counts only beside another word); 4: only inside one
-    const own = ` ${l} ${also}`, all = `${own} ${foldText(where)}`, starts = words.some(w => own.includes(" " + w)) && words.every(w => all.includes(" " + w));
+    // (1556: of the words it doesn't show, three letters must be a whole one: "son" listed Make for the game, for its "songs")
+    const at = (t, w) => ` ${t} `.includes(" " + w), own = w => at(l, w) || at(also, w.length > 3 ? w : w + " "), starts = words.some(own) && words.every(w => own(w) || at(foldText(where), w));
     out.push({label, where, run, key, kind, rank: !q ? 0 : i === 0 ? 0 : l.includes(" " + q) ? 1 : i >= 0 ? 2 : starts ? 3 : 4});
   };
   for (const b of document.querySelectorAll("#rail .rail-item, .top-tools .rail-icon")) {

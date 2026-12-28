@@ -93,6 +93,7 @@ function renderSearch() {
 /* (E17) One search box. What it finds is listed under it: Sims too where a page covers the table (typing used to do
    nothing there), and only tools, settings, households and lots while the table itself shows the Sims that match. */
 let qFound = [], qAt = -1;
+const LITTLE = new Set("a an and at by for in is of on or the to with you your".split(" "));
 const tableHasSims = () => !!$("#grid tbody .simlink[data-sim]");
 function tableInView() {
   const r = $("#tablebox").getBoundingClientRect(), el = document.elementFromPoint(r.left + 60, r.top + r.height / 2);
@@ -103,8 +104,9 @@ function qListDraw() {
   const found = on ? finderItems(box.value) : [], wide = foldText(box.value).length > 2;
   // (1382: over the table, from three letters, by a tool's or setting's other words too, as Ctrl+K does; and Help's pages when nothing else has it.
   // 1431: a tool or setting only where a word starts with it: "tin", for Tina, listed Settings and all in it)
-  const place = x => ["family", "lot"].includes(x.kind);
-  qFound = !seen ? found.slice(0, 10) : found.filter(x => !["sim", "about", "help"].includes(x.kind) && (place(x) ? x.rank < 3 || wide : x.rank < 2 || x.rank === 3 && wide)).slice(0, 4);
+  // (1556: and never for "and", "the" or their like alone, which are in many names)
+  const place = x => ["family", "lot"].includes(x.kind), little = searchWords(box.value).every(w => LITTLE.has(w));
+  qFound = !seen ? found.slice(0, 10) : found.filter(x => !["sim", "about", "help"].includes(x.kind) && (place(x) ? x.rank < 3 || wide : !little && (x.rank < 2 || x.rank === 3 && wide))).slice(0, 4);
   if (seen && wide && !qFound.length && !tableHasSims()) qFound = found.filter(x => x.kind === "help").slice(0, 4);
   qAt = Math.min(qAt, qFound.length - 1);
   if (!seen && qAt < 0 && qFound.length) qAt = 0;   // (Enter opens the first; with the table there it's for the table)

@@ -120,7 +120,7 @@ Click **More info → Run anyway**.
   starts; the **Update ready** button in the top bar stays).
 - **Getting around:** the side bar has every tool (each with a key, such as R for
   Rotation), and the search box at the top lists what it finds under itself: any tool,
-  tab, setting, household or lot, and Sims when a page covers the table. **Ctrl+K** opens **Find anything** from anywhere.
+  tab, setting, household or lot, and Sims when a page covers the table. **Esc** closes that list, and **Esc** again empties the box. **Ctrl+K** opens **Find anything** from anywhere.
   Studio's tools fold under **Studio**, and Birthdays, Find a partner, Lots, Iconic Sims and Game stability are tabs of the
   tools they belong to. **Settings → Look & comfort → Open on Today** starts each
   session on Today.

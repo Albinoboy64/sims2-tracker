@@ -271,6 +271,7 @@ async function renderSettingsPanel() {
   $("#pacifierChk").onchange = e => { store.set("pacifierOff", !e.target.checked); toast(e.target.checked ? "Pacifier reminder on" : "Pacifier reminder off"); };
   foldMore($("#dBody"));
   if (panel.section) { const t = $("#" + panel.section); panel.section = null; t?.scrollIntoView({block: "start"}); }
+  if (panel.pref) { const b = $(`#dBody [data-pref="${panel.pref}"]`); panel.pref = null; b?.focus(); }   // (1553: once it's drawn, however long that took)
 }
 $("#dBody").addEventListener("click", e => { const b = e.target.closest("[data-set-page]"); if (b && panel?.kind === "settings") setShowPage(b.dataset.setPage); });
 /* Settings → Installed games: each installed copy (found by the tracker or added by you), when it was last seen
