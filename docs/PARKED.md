@@ -11,6 +11,7 @@ Everything waiting here went out in 8.91 to 8.94 (28 Dec 2026).
 
 - Photo Sims: saving someone whose kept photo couldn't be opened just then no longer loses the photo.
 - Scene: furniture added for a Sim can stand on a rug, or under a lamp or picture. Those counted as in the way.
+- Make-up you make in orange or peach has an orange square in Create-a-Sim. It was brown.
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 
@@ -64,7 +65,7 @@ Both are done (26 Dec 2026): 49, MediaPipe's models run in workers, and 258 take
 - **A colour for each garment** (1285): a woman's tank top, shorts and shoes took the colours given to the parts as they're named now.
 - **A made make-up's little square** (1284): **not right for every colour.** Lips made green and eyelids made orange were right on the face, but both squares were the same gold brown. `makeup.SQUARES` has no
   green, yellow or purple from the base game: seven of its eyeshadows (mint, light mint, purple, yellow, burgundy, light grey, silver glitter) have an older form of catalogue entry, which `src.catalogue` did not read until 28 Dec (1581, mended), though the game
-  shows their squares, so they were never measured. Green is a green square now. Orange stays umber brown on a base-game item: the orange squares belong to a pack.
+  shows their squares, so they were never measured. Green is a green square now. Orange stayed umber brown on a base-game item until the base game's one orange square, on a blush, was found (28 Dec, after 8.94): not seen in the game yet.
 
 ## Hats, Downloads colours and a big house on the Legacy copy, 27 Dec 2026 (for the release after 8.86)
 

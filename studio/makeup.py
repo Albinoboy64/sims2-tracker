@@ -61,6 +61,8 @@ SQUARES = {0x0C249108: (83, 44, 44), 0x0C24911F: (141, 57, 53), 0x0C63A5BB: (153
     0x90A96D80: (169, 103, 136), 0x90A96D81: (129, 128, 134), 0x90A96D82: (86, 76, 107), 0x90A96D83: (113, 63, 70), 0x90A96D84: (111, 125, 76),
     0x90A96D85: (93, 42, 43), 0xAC63A224: (105, 60, 60), 0xCDA977E1: (151, 181, 223), 0xCDA97C25: (93, 35, 26), 0xCDA97CFD: (126, 24, 27),
     0xEC249114: (112, 73, 76), 0xEC63A596: (66, 33, 57)}
+# (1581) and one lent by a blush: the base game's only orange. Colours made from the blush itself keep its own square, as every blush's do
+LENT = {0x4DA97FFB: (217, 158, 116)}
 
 
 class MakeupError(Exception):
@@ -317,7 +319,7 @@ def square_for(src, key, props, icon, colour):
     if int(key[-8:], 16) not in SQUARES:
         return icon
     near = []
-    for inst, rgb in SQUARES.items():
+    for inst, rgb in {**SQUARES, **LENT}.items():
         got = src.item("%08x:%08x" % (GAME_GROUP, inst))
         ref = src.square("%08x:%08x" % (GAME_GROUP, inst)) if got and got[1].get("product") in (None, props.get("product")) else None
         if ref:

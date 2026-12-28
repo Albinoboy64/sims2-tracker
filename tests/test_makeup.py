@@ -195,6 +195,12 @@ class Making(unittest.TestCase):
         g.over[mint], g.refs[mint] = overlay("uuface_eyeshadowmintlight", 7, 7, 30), g.refs[LIP]
         g._old = {mint: (cc.T["IMG"], ICON_GROUP, 0xCA2A0105, 0)}
         self.assertEqual(square((47, 174, 74)), 0xCA2A0105)
+        # (1581) and the one orange the base game has, on a blush, for an orange or a peach, but not for a red
+        sioux = "2c17b74a:4da97ffb"
+        g.over[sioux], g.refs[sioux] = overlay("uuface_makeupsioux", 6, 8, 20), g.refs[LIP]
+        g._old[sioux] = (cc.T["IMG"], ICON_GROUP, 0xCA2A0310, 0)
+        for colour, orange in (((224, 128, 26), True), ((240, 180, 140), True), ((200, 30, 30), False)):
+            self.assertEqual(square(colour) == 0xCA2A0310, orange, colour)
         # (1512) and the package passes the safety check with it, where the game has that square, and not where it hasn't
         got = mu.make(g, LIP, (47, 174, 74), "Bea")
         raw = w.package_bytes(got["resources"])
