@@ -460,6 +460,12 @@ def game_folder_over(path):
         at = up
 
 
+def tracker_there(data_dir):
+    """(1330) Whether a tracker is set up with its data in this folder already: up to 8.88 it could be inside a game folder, and stopping one there left
+    its player with an old version for good, never told why."""
+    return os.path.isfile(os.path.join(data_dir, "tracker.db"))
+
+
 def _group_disc_folders(paths):
     """A CD/DVD install puts each pack in its own folder side by side ("The Sims 2", "The Sims 2 University"...),
     each with its own TSData: one game, kept under its base game's folder (or the first, without one). Double Deluxe

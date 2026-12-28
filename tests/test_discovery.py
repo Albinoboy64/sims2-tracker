@@ -138,6 +138,10 @@ class NothingKeptInAGameFolder(TempCase):
         with mock.patch.object(face3d.Install, "_packages", side_effect=AssertionError("the game was read")), self.assertRaisesRegex(RuntimeError, "inside the game's own folder"):
             planner.install.ready(None)
         self.assertEqual(sorted(os.listdir(game)), before)
+        with open(os.path.join(game, "tracker.db"), "w"):   # (1330)
+            pass
+        with mock.patch.object(face3d.Install, "_packages", return_value=[]), self.assertRaisesRegex(RuntimeError, "can't find where The Sims 2 is installed"):
+            planner.install.ready(None)
 
     def test_the_tracker_doesnt_start_with_its_data_there(self):
         import contextlib
@@ -147,6 +151,12 @@ class NothingKeptInAGameFolder(TempCase):
         said = io.StringIO()
         with mock.patch("sys.argv", ["server.py", "--data", os.path.join(game, "data"), "--no-browser"]), mock.patch.object(server, "setup_logging", side_effect=AssertionError("it went on")), \
                 contextlib.redirect_stdout(said):
-            self.assertEqual(server.main(), 1)
+            self.assertEqual(server.main(), server.GAME_FOLDER_EXIT)
         self.assertIn("is inside a game folder", said.getvalue())
         self.assertFalse(os.path.exists(os.path.join(game, "data")))
+        # (1330) one set up there before this was checked goes on: refused, its player was left with the old version, never told why
+        with open(os.path.join(self.folder("Sims 2", "data"), "tracker.db"), "w"):
+            pass
+        with mock.patch("sys.argv", ["server.py", "--data", os.path.join(game, "data"), "--no-browser"]), mock.patch.object(server, "setup_logging", side_effect=AssertionError("it went on")), \
+                self.assertRaisesRegex(AssertionError, "it went on"):
+            server.main()

@@ -560,11 +560,17 @@ async function loadUpdate() {
       + `Your saves aren't affected. Notes and history added since then are missing. If you've switched versions since then, check Versions &amp; backups. `
       + `The damaged file is kept as ${esc(d.kept)}.</span><button class="btn small" type="button" data-upd-seen="data">OK</button>`;
     drawIcons(box); box.hidden = false;
+  } else if (UPD.in_game_folder && store.get("inGameTold", "") !== UPD.in_game_folder && !UPD.rolled_back && !UPD.available) {   // (1330)
+    const box = $("#updNote");
+    box.innerHTML = `<span class="ic-slot" data-ic="warning" aria-hidden="true"></span><span><b>The tracker is kept inside the game's own folder,</b> ${esc(UPD.in_game_folder)}. `
+      + `It still works, but the game reads what's in there, and removing the game could take your notes with it. Close the tracker and move its whole folder somewhere else, such as C:\\Sims 2 Tracker.</span><button class="btn small" type="button" data-upd-seen="folder">OK</button>`;
+    drawIcons(box); box.hidden = false;
   }
 }
 document.addEventListener("click", e => {
   const seen = e.target.closest("[data-upd-seen]");
   if (!seen) return;
+  if (seen.dataset.updSeen === "folder") { store.set("inGameTold", UPD.in_game_folder); $("#updNote").hidden = true; $("#updNote").innerHTML = ""; return renderUpdBanner(); }
   $("#updNote").hidden = true; $("#updNote").innerHTML = "";
   if (seen.dataset.updSeen === "data") UPD.data_put_back = null;
   api("/api/update", {action: seen.dataset.updSeen === "data" ? "data_seen" : "rollback_seen"}).catch(() => {});

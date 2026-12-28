@@ -89,6 +89,7 @@ from xlsx import write_workbook, write_xlsx
 
 VERSION = "8.90"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
+IN_GAME_FOLDER = None   # (1330) the game folder this tracker was set up in, for the page's notice
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
 
@@ -4951,7 +4952,7 @@ class Handler(BaseHTTPRequestHandler):
                                         "old_python": sys.version.split()[0] if PORTABLE and sys.version_info[:2] < updater.NEW_PYTHON else None,
                                         "auto": self.store.setting("update_auto", True),
                                         "early": self.store.setting("update_early", False) is True, "repo": updater.REPO_URL,
-                                        "data_put_back": self.store.setting("data_put_back"),
+                                        "data_put_back": self.store.setting("data_put_back"), "in_game_folder": IN_GAME_FOLDER,
                                         "previous": UPDATER.previous(), "left": self.store.setting("update_left")})
             if path.startswith("/api/face3d/"):
                 return self._face3d(path, qs)
@@ -5978,6 +5979,7 @@ def is_tracker(port, home=None):
 
 PORT_BUSY = "busy"     # claim_port: the port asked for is held by a program that isn't a tracker
 PORT_BUSY_EXIT = 3     # main's exit code then: the launcher tries another port and never rolls back an update for it
+GAME_FOLDER_EXIT = 5   # main's exit code for a new tracker inside a game folder (1330): the launcher says so (4 is dataopen.DAMAGED_EXIT)
 
 
 def claim_port(port=None, first=DEFAULT_PORT, tries=78, home=None, settle=5.0):
@@ -6041,11 +6043,13 @@ def main():
         globals()["STUDIO"] = _studio_mod
 
     data_dir = os.path.abspath(args.data or default_data_dir())
-    if args.data and (game := discovery.game_folder_over(data_dir)):   # (1188: before anything is made there)
+    if args.data and (game := discovery.game_folder_over(data_dir)) and not discovery.tracker_there(data_dir):   # (1188: before anything is made there; 1330: one set up there already goes on, and says to move it)
         print("Couldn't start: %s is inside a game folder (%s). Choose another folder for the tracker's data." % (data_dir, game))
-        return 1
+        return GAME_FOLDER_EXIT
     setup_logging(data_dir)
 
+    if args.data:
+        globals()["IN_GAME_FOLDER"] = discovery.game_folder_over(data_dir)
     globals()["HOME"] = home_id(data_dir)
     srv, url = claim_port(args.port, home=HOME)
     if srv is None:

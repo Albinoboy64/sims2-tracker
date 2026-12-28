@@ -912,7 +912,7 @@ class Install:
                 return self.idx
             self.building = self.idx is None
             try:
-                if self.idx is None and discovery.game_folder_over(self.data_dir):   # (1188: every list here is made after this one, so none is)
+                if self.idx is None and not discovery.tracker_there(self.data_dir) and discovery.game_folder_over(self.data_dir):   # (1188: every list here is made after this one, so none is)
                     raise RuntimeError(IN_GAME_FOLDER)
                 seen = self._stamps()
                 pkgs = self._packages()

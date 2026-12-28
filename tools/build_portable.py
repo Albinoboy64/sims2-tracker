@@ -314,7 +314,7 @@ static class Program
     static string Start(string py, string server, ref int port, string data, out Process srv, out string token, bool canMove)
     {
         bool busy;
-        dataDamaged = false;
+        dataDamaged = inGameFolder = false;
         string problem = StartServer(py, server, port, data, out srv, out token, out busy);
         if (problem != null && busy)
         {
@@ -326,8 +326,9 @@ static class Program
             return problem;
         }
         if (problem != null) Log(problem.Replace("\n", " "));
-        // damaged data is the same for the previous version, so it's never put back for that (audit of 8.47, item 18)
-        if (problem != null && !dataDamaged && Ping(port) == null && RollBack(data))
+        // damaged data is the same for the previous version, so it's never put back for that (audit of 8.47, item 18);
+        // nor for a tracker kept inside a game folder (1330)
+        if (problem != null && !dataDamaged && !inGameFolder && Ping(port) == null && RollBack(data))
             problem = StartServer(py, server, port, data, out srv, out token, out busy);
         return problem;
     }
@@ -361,6 +362,7 @@ static class Program
     static string Q(string s) { return "\"" + s + "\""; }
 
     static bool dataDamaged;   // the tracker said its data can't be opened and no daily copy can be used
+    static bool inGameFolder;   // the tracker said its folder is inside the game's own (server.GAME_FOLDER_EXIT)
 
     // Start the tracker and wait until it answers. Returns null, or what went wrong.
     static string StartServer(string py, string server, int port, string data, out Process srv, out string token, out bool busy)
@@ -380,10 +382,11 @@ static class Program
             if (srv.HasExited)
             {
                 up = Ping(port);   // another copy started at the same moment and is already answering: use that one
-                try { busy = up == null && srv.ExitCode == 3; dataDamaged = up == null && srv.ExitCode == 4; Log("The tracker stopped while starting (exit code " + srv.ExitCode + ")"); }
+                try { busy = up == null && srv.ExitCode == 3; dataDamaged = up == null && srv.ExitCode == 4; inGameFolder = up == null && srv.ExitCode == 5; Log("The tracker stopped while starting (exit code " + srv.ExitCode + ")"); }
                 catch (Exception e) { Log("The tracker stopped while starting: " + e.Message); }   // 3 = server.PORT_BUSY_EXIT
                 srv = null;   // 4 = dataopen.DAMAGED_EXIT
                 if (dataDamaged) return "The tracker's data (tracker.db) is damaged and there's no daily copy to use instead. Your game and saves aren't affected, and nothing was deleted.\n\nTo start afresh, rename this file and open Sims 2 Tracker again:\n" + Path.Combine(data, "tracker.db");
+                if (inGameFolder) return "The tracker can't be kept inside one of the game's own folders. Move the whole Sims 2 Tracker folder somewhere else, such as C:\\Sims 2 Tracker, and open it again.\n\nNothing in your game was changed.";
                 if (up == null) return "The tracker stopped while starting. Details are in:\n" + Path.Combine(data, "tracker.log");
                 break;
             }

@@ -121,6 +121,16 @@ class Launcher(TempCase):
         self.assertTrue(os.path.isdir(os.path.join(self.top, "app.previous")))
         self.assertIn("is damaged and there's no daily copy", self.read("launcher.log"))
 
+    def test_a_tracker_in_a_game_folder_is_told_why(self):
+        """(1330) never answered with a rollback either."""
+        self.app(ver="9.2", code=server.GAME_FOLDER_EXIT, always=True)
+        self.app("app.previous", ver="9.1")
+        with open(os.path.join(self.mine, "update-pending.txt"), "w") as f:
+            f.write("9.2")
+        self.assertEqual(self.go(), 1)
+        self.assertTrue(os.path.isdir(os.path.join(self.top, "app.previous")))
+        self.assertIn("inside one of the game's own folders", self.read("launcher.log"))
+
     def test_a_port_another_program_has_means_another_port(self):
         self.app(code=server.PORT_BUSY_EXIT)
         self.assertEqual(self.go(), 0)
