@@ -8,6 +8,8 @@ touches their real game or their own copy of the tracker.
 - Never write to game files. The only exceptions, each only when the owner clicks: Versions & Backups moving whole
   neighbourhood folders (`hoodversions.py`), and custom content put aside / put back in a Downloads folder
   (`modchanges.py`: game closed, a record of Downloads first, never deleting, a second yes for files in use).
+  Where a game has no Downloads folder, the tracker may make one when the player says yes, and its Undo may take it
+  away again, only while it's empty (owner approved, 28 Dec 2026).
   A third, also only on the owner's click: installing, updating or undoing TS2 Extender (`modinstall.py`): game
   closed, a confirmed list of exactly which files change, every replaced or set-aside file backed up first with a
   manifest and a journal (recovered at start), hashes checked after, Undo. It downloads only from the author's own
