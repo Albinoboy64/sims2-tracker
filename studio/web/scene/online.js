@@ -405,10 +405,10 @@
         const list = [...(ph.styles || [])];
         if (sp.style && !list.some(x => x[0] === sp.style)) list.unshift([sp.style, sp.sname || "Chosen before", "", -1]);
         return `<div id="scPhHairBox"><div class="sc-mvrow">` + field("Hairstyle", `<select id="scPhStyle"><option value="">The game's choice</option>`
-            + list.map(([k, nm, file, sc]) => `<option value="${esc(k)}"${k === sp.style ? " selected" : ""}>${esc(wearName(nm))}${file ? " (Downloads)" : ""}${sc >= 0 ? `: ${Math.round(sc * 100)}% alike` : ""}</option>`).join("") + `</select>`)
+            + list.map(([k, nm, file, sc]) => `<option value="${esc(k)}"${k === sp.style ? " selected" : ""}>${esc(wearName(nm))}${file ? " (Downloads)" : ""}${sc >= 0 && !PH.hairByLook ? `: ${Math.round(sc * 100)}% alike` : ""}</option>`).join("") + `</select>`)
           + (ph.L ? `<div class="sc-tools"><button type="button" class="btn small" id="scPhStyleFind"${ph.finding ? " disabled" : ""}>${ph.styles ? "Look again" : "Find the closest to the photo"}</button>`
              + (PHOTO_ONLINE ? `<button type="button" class="btn small" data-ph-online="hair" title="Mod The Sims' newest hairstyles, closest to the photo first">Find online…</button>` : "") + `</div>` : "")
-          + `</div></div>`;
+          + `</div>${ph.L && ph.styles ? hairModelHtml() : ""}</div>`;
       };
       // (0.70c) Glasses and jewellery: a tick box, off unless this Sim has some, then a menu each
       const accHtml = sp => {
@@ -1671,6 +1671,7 @@
           finally { ph.finding = false; if (box.isConnected) settings(); }
           return;
         }
+        if (e.target.closest("#scPhHairModel")) return hairModelGet(() => box.isConnected, () => redoBox("scPhHairBox"));
         if (e.target.closest("#scPhStyleFind") && ph.L && !ph.finding) {   // (0.48)
           stopLooking(); ph.finding = true; settings();
           const src = ph.src, L = ph.L, still = () => ph.src === src && ph.L === L && box.isConnected;   // (the photo and face as they were: a slider moved meanwhile doesn't matter)

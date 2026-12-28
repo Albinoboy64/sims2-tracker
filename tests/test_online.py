@@ -5,6 +5,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import helpers  # noqa: E402,F401 (the PC's real game can't be changed from here on)
@@ -616,6 +617,36 @@ class Page(unittest.TestCase):
         panel = js[js.index("function onlinePanel("):js.index("function maker(")]
         self.assertEqual(panel.count('<span class="hint">Installed</span>'), 2, "for Add and for Keep")
         self.assertIn("!st.installed.has(x.n)", panel, "wearing an installed one isn't put back when the try ends")
+
+    def test_hairstyles_numbers_kept(self):
+        """(637, 28 Dec 2026) a Downloads hairstyle's numbers from the picture-matching model: kept by file, size and time; only asked for where the
+        model is here; and nothing but numbers of the right length under a name of the right kind goes in."""
+        import base64
+        ss, look = self.ss, base64.b64encode(bytes(self.ss.HAIR_LOOK_BYTES)).decode()
+        k = "Adult|f|cc_long_brown|C:/x/Downloads/hair.package|1234-1700000000"
+        self.assertEqual((ss.hair_looks(self.h)["model"], ss.hair_looks(self.h)["looks"]), (False, {}))
+        self.assertEqual(ss.hair_looks_keep(self.h, {"looks": {k: look}}), {"kept": 1})
+        self.assertEqual(ss.hair_looks(self.h)["looks"], {}, "not without the model")
+        path = ss.model_path(self.h)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        open(path, "wb").close()
+        got = ss.hair_looks(self.h)
+        self.assertEqual((got["model"], got["of"], got["looks"]), (True, ss.MODEL["sha256"][:16], {k: look}))
+        for bad in ({}, {"looks": {}}, {"looks": {k: look}, "x": 1}, {"looks": {k: look[:-4]}}, {"looks": {k: "!" + look[1:]}}, {"looks": {"Adult|f|afhairlong_brown": look}},
+                    {"looks": {k.replace("Adult", "Baby"): look}}, {"looks": {k.replace("1234-", "../"): look}}, {"looks": {k: 5}}):
+            with self.subTest(bad=str(bad)[:60]), self.assertRaises(ss.Bad):
+                ss.hair_looks_keep(self.h, bad)
+        with mock.patch.dict(ss.MODEL, sha256="f" * 64):   # (another model: its numbers start again)
+            self.assertEqual(ss.hair_looks(self.h)["looks"], {})
+        with open(ss._hair_looks_path(self.h), "w", encoding="utf-8") as f:
+            f.write("{damaged")
+        self.assertEqual(ss.hair_looks(self.h)["looks"], {})
+        with mock.patch.object(ss, "HAIR_LOOKS_MOST", 2):   # (the oldest go)
+            for n in range(3):
+                ss.hair_looks_keep(self.h, {"looks": {k.replace("long", "n%d" % n): look}})
+            self.assertEqual([x.split("|")[2] for x in ss.hair_looks(self.h)["looks"]], ["cc_n1_brown", "cc_n2_brown"])
+        for route, all_ in (("/api/studio/photo/hairlooks.json", ss.GET_ROUTES), ("/api/studio/photo/hairlooks", ss.POST_ROUTES)):
+            self.assertIn(route, all_)
 
     def test_find_and_model(self):
         got = self.ss.online_find(self.h, {"kind": ["hair"], "sex": ["m"]})

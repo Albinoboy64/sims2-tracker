@@ -42,7 +42,7 @@ FILES = {"shell.js": "text/javascript; charset=utf-8", "scene.js": "text/javascr
          "gamedance.js": "text/javascript; charset=utf-8", "dances.js": "text/javascript; charset=utf-8", "mp4write.js": "text/javascript; charset=utf-8", "videoedit.js": "text/javascript; charset=utf-8", "videomake.js": "text/javascript; charset=utf-8",
          "maker.js": "text/javascript; charset=utf-8", "leaving.js": "text/javascript; charset=utf-8", "bigsend.js": "text/javascript; charset=utf-8", "makermoving.js": "text/javascript; charset=utf-8", "makersizes.js": "text/javascript; charset=utf-8", "makershapes.js": "text/javascript; charset=utf-8", "videoconvert.js": "text/javascript; charset=utf-8", "lotmaker.js": "text/javascript; charset=utf-8", "lotkeep.js": "text/javascript; charset=utf-8", "colourpick.js": "text/javascript; charset=utf-8", "sliders.js": "text/javascript; charset=utf-8",
          "face_points_model.json": "application/json", "photo_average_moves.json": "application/json", "makeup.json": "application/json", "accessories.json": "application/json",
-         "online_means.json": "application/json", "photo_look.json": "application/json", "photo_young.json": "application/json"}   # (bench.js: loaded by hand on a scratch tracker only; mpworker.js: 0.35, the pose model in workers)
+         "online_means.json": "application/json", "photo_look.json": "application/json", "photo_young.json": "application/json", "hair_looks.json": "application/json"}   # (bench.js: loaded by hand on a scratch tracker only; mpworker.js: 0.35, the pose model in workers)
 
 # MediaPipe (step 10: body points from a video, in the page): Google's tasks-vision 1.5.0 from npm (checked against
 # npm's SHA-512) and its pose model, Apache 2.0, in vendor/mediapipe; served from /studio/mp/ by this fixed list only
@@ -318,7 +318,7 @@ def pet_expressions(planner):
 # ---- The rest of the server is in studio/server_parts, one file per area (split from this file in 8.30, a straight
 # move of code). Each is run here, in this order, into this module's own namespace, so every name is still
 # studio_server.<name>: the tracker, the tests and their patches see one module, as before.
-SERVER_PARTS = ("lot_reading", "lot_checks", "lot_objects", "moving_pieces", "holding", "doing_with", "moves", "scenes", "photo_likeness", "photo_wear", "into_the_game", "names", "make", "make_cards", "make_worn", "sharing", "made_again", "object_catalogue", "lot_bin_furniture", "lot_model", "lot_made_coverings", "lot_made_things", "lot_maker", "thing_pics", "clothes_pics", "put_back", "maker_drafts", "shapes", "convert", "big_requests", "routes")
+SERVER_PARTS = ("lot_reading", "lot_checks", "lot_objects", "moving_pieces", "holding", "doing_with", "moves", "scenes", "photo_likeness", "photo_wear", "into_the_game", "hair_looks", "names", "make", "make_cards", "make_worn", "sharing", "made_again", "object_catalogue", "lot_bin_furniture", "lot_model", "lot_made_coverings", "lot_made_things", "lot_maker", "thing_pics", "clothes_pics", "put_back", "maker_drafts", "shapes", "convert", "big_requests", "routes")
 for _part_name in SERVER_PARTS:
     _part_path = os.path.join(HERE, "server_parts", _part_name + ".py")
     with open(_part_path, encoding="utf-8") as _part_file:

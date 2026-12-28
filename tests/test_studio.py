@@ -3557,6 +3557,10 @@ class StudioRoutes(TempCase):
                            ("/api/studio/clear", {"what": "autosave"}), ("/api/studio/autosave", {"clear": True})):
             with self.subTest(path=path):
                 self.assertIn(self.req("POST", path, body)[0], (200, 400))   # (400: a route that refuses this made-up input is fine too)
+                elif name == "hair_looks.json":   # (637: the game's own hairstyles, two views each, by the model Find online fetches)
+                    self.assertEqual(body["model"], studio.MODEL["sha256"][:16])
+                    self.assertTrue(all(re.fullmatch(r"(Adult|Teen|Child|Elder)\|[fm]\|[a-z0-9_]+", k) and len(base64.b64decode(v)) == studio.HAIR_LOOK_BYTES for k, v in body["looks"].items()))
+                    self.assertEqual(len({k.rsplit("|", 1)[0] for k in body["looks"]}), 8)   # (every age and both sexes)
         self.assertEqual(snapshot(), before, "a game file changed during a Studio session")
 
     def test_children_and_interactions_across_neighbourhoods(self):

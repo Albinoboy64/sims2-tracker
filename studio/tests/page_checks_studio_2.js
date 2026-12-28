@@ -893,6 +893,15 @@
         buf.fileStart = 0; file.appendBuffer(buf); file.flush();
         file.setExtractionOptions(info.videoTracks[0].id, null, {nbSamples: 1e9}); file.start(); file.flush();
         return {got, buf, info, entry: file.getTrackById(info.videoTracks[0].id).mdia.minf.stbl.stsd.entries[0]};
+    await check("(637) a hairstyle's numbers packed and read back, and which drawing of a style they belong to", async () => {
+      const S = StudioScene, a = Float32Array.from({length: 768}, (_, k) => Math.sin(k) / 20), b = a.map((x, k) => k % 7 ? x : -x), size = v => Math.hypot(...v), like = (x, y) => x.reduce((t, v, k) => t + v * y[k], 0) / size(x) / size(y);
+      const got = S.hairUnpack(S.hairPack([a, b]));
+      ok(got.length === 2 && like([...a], got[0]) > 0.9995 && like([...b], got[1]) > 0.9995 && Math.abs(size(got[0]) - 1) < 1e-6, "as near as makes no difference");
+      const ship = await (await fetch("/studio/hair_looks.json")).json(), one = S.hairUnpack(Object.values(ship.looks)[0]);
+      eq([one.length, one[0].length], [2, 768], "the ones that come with Studio");
+      ok(ship.looks["Adult|f|afhairlong_brown"] || Object.keys(ship.looks).some(k => k.startsWith("Adult|f|")), "a woman's among them");
+      S.photoHairNeeds = {model: false, on: true, model_mb: 107}; ok(/Get the model/.test(S.hairModelHtml()), "without the model, how to get it"); S.photoHairNeeds = {model: true, on: true}; eq(S.hairModelHtml(), "", "with it, nothing"); S.photoHairNeeds = null;
+    });
       };
       // the index after the pictures, as phones write it: mp4box 2 lets the pictures go as it reads unless it's asked to keep them
       const sizes = [50, 7, 9, 40, 3], pics = Uint8Array.from({length: 109}, (_, i) => (i * 37 + 5) % 256), avcC = Uint8Array.from([1, 100, 0, 40, 255, 224, 0]);

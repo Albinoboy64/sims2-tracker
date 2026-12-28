@@ -701,11 +701,11 @@
       }
     }
     const out = [], groups = new Map();
-    for (const [key, name, file, b, colour] of all) {
+    for (const [key, name, file, b, colour, stamp] of all) {
       if (!b) continue;
       const same = groups.get(b + "|" + file);
-      if (same) { same.push([key, name, file, colour || ""]); continue; }
-      const colours = [[key, name, file, colour || ""]]; groups.set(b + "|" + file, colours);
+      if (same) { same.push([key, name, file, colour || "", stamp || ""]); continue; }
+      const colours = [[key, name, file, colour || "", stamp || ""]]; groups.set(b + "|" + file, colours);
       const bits = Uint8Array.from(atob(b), ch => ch.charCodeAt(0));
       let both = 0, any = 0;
       const hs = new Uint8Array(G * G);
@@ -734,6 +734,11 @@
       out.push([key, name, file, score, colours]);
     }
     // (1283) a recolour of the same style scores the same: the game's own first, whose colour is what its name says
+    PH.hairByLook = false;
+    if (PH.hairLook ?? HAIR_BY_LOOK) {   // (637: by their look, where the picture-matching model is here: hair_match.js)
+      const look = await hairByLook(ph, map, out, say).catch(e => { console.warn("hairstyles by their look:", e); return null; });
+      if (look) { PH.hairByLook = true; out.forEach((x, i) => { x[3] = look[i] > -1 ? look[i] : x[3] - 10; }); }   // (one not worked out yet comes after, by its outline)
+    }
     return out.sort((a, b) => b[3] - a[3] || !!a[2] - !!b[2]).map(x => { const [k, nm, f] = hairIn(x[4], ph.spec.hair); return [k, nm, f, x[3], x[4]]; });
   }
   // (13 Dec 2026) the closest hairstyles to every photo of them that shows their face (the first, and others at their

@@ -25,6 +25,7 @@ Everything waiting here before went out in 8.91 to 8.97 (28 Dec 2026).
 - Copying a video: a quick sit (0.8 seconds or longer; it was 1.2) is copied as sitting, not half standing.
 - Photo Sims: children's and teens' photos give faces that suit their age, without the small eyes and heavy noses they had.
 - Photo Sims: a second face-on photo that's dim or smiling is no longer used for the face, as it made the likeness worse. Its card says so.
+- Photo Sims: closer hairstyles, mostly for buns, braids and men's short hair. It needs the picture-matching model Find online uses (107 MB, fetched once on its button).
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 

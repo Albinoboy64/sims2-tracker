@@ -26,6 +26,15 @@ Create parts) fill the window.
 - **Quick sits and weak extra photos** (28 Dec 2026, waiting for a release; 650, 640, 658). A sit is copied as one from 0.8 s (`S3.SIT_RUN`, 12 frames), not 1.2: no new mistakes on the sitting set, where 9 frames
   read 279 more dancers as sitting. No real clip of a quick sit was found, so that's made-up bodies. Another face-on photo that is dim or smiling (`leftOut`) is left out of a photo Sim's face and says so on its
   card; it still counts for hair, clothes and colours.
+- **The closest hairstyle by its look** (637, 28 Dec 2026, waiting for a release; `scene/hair_match.js`, `HAIR_BY_LOOK`). The outline can't tell a bun from a crop or braids from
+  long hair. Where Find online's picture model (SigLIP 2's picture half) is on the PC, the hair in the photo is compared with a drawing of every hairstyle on the plain head, in
+  brown, face on and part turned; without it the outline decides as before, and the Hairstyle box offers the model. What the drawings share is taken off them, and Find online's
+  usual photo off the photo. On 78 photos the right style (labelled by hand; adults only) came first for 33 and in the first five for 74, where the outline had 14 and 55; for buns,
+  braids and men's short hair 18 and 44 of 46, where it had 4 and 26. On portraits of 123 of the game's own elders, teens and children it's better or level for elders (26 and 45 of 69; 18 and 39) and
+  teens (16 and 27 of 36; 13 and 28) and a little worse for children (4 and 15 of 18; 6 and 18). No photos of real children, teens or elders, hats or downloaded hair have been tried. The
+  game's own 256 come worked out (`web/hair_looks.json`, made by `tools/hair_looks.py`; again if the model or the drawing changes: `test_studio` wants its model to be the one fetched).
+  A Downloads style takes about 3 s the first time, the twelve likeliest by outline a search, and is kept in `<data>/studio/hairlooks.json` under its file's size and time.
+  A photo Sim already made keeps the hairstyle it has.
 - **Children's and teens' photos** (646, 28 Dec 2026, waiting for a release). Adults' photos are read against the average grown-up (0.67 B14), young ones weren't: 2 to 15 of a face's 52 sliders sat at their ends, with
   small eyes and heavy noses. Now `youngAverage` (online.js) puts the average grown-up on the teen's or child's own head, made a child for a child (`photo_young.json`, `tools/young_faces.py`, from the 3D Facial
   Norms), and the face is carried across to the Sims as an adult's is. On four children's and five teens' photos none now sits at its end. How like the person they are wasn't measured, only looked at. Young photo
