@@ -3198,6 +3198,20 @@
         it.rec.place.z = 0.5; sit(); eq(z(), -0.411, "one on a platform half a metre up"); X.unseat(0, true); eq(z(), 0.5, "and up on the platform");
         delete it.rec.place.z; sit(); rec.place.z = 0.2; X.unseat(0); eq(z(), 0.2, "raised by hand since: left there");
         it.stage = {...it.stage, sink: undefined}; sit(); eq(z(), 0, "a raised tub: on the floor, as its soaks lift them");
+        // another style of it, with them still in it: down into a sunken one and up into a raised one, a step of Undo each way
+        const realApi = window.api, plain = {body: it.stage.body, use: "tub", slots: it.slots, label: "Hot tub"}, seen = [];
+        window.api = async (p, b) => /\/object\/hottub\.json/.test(p) ? (seen.push(p), /model=hottubsunken/.test(p) ? {...plain, model: "hottubsunken", sink: -0.911, holes: [[0, 0, 0, 0, -0.49, -0.49, 2.49, 2.49]]} : {...plain, model: "hottubraisedvalue"}) : realApi(p, b);
+        const now = () => +(S.scene.sims[0].place.z || 0).toFixed(3), step = async (k, z0, why) => { await until(() => q("#" + k) && !q("#" + k).disabled, k); q("#" + k).click(); await until(() => now() === z0, `${why}, not at ${now()}`); };   // (put back: another record of them)
+        const settled = async (p, z0, why) => { await p; eq([S.err, z(), rec.seat?.item, rec.seat?.slot], ["", z0, 0, 0], why); };
+        try {
+          it.key = it.rec.key = "hottub"; it.rec.model = "hottubraisedvalue"; delete rec.place.z; S.done = []; S.undone = [];
+          await settled(X.setModel(0, "hottubsunken"), -0.911, "raised to sunken: down in the water");
+          eq(S.done.length, 1, "one step of Undo");
+          await settled(X.setModel(0, "hottubraisedvalue"), 0, "sunken to raised: up again");
+          rec.place.z = 0.1; await settled(X.setModel(0, "hottubsunken"), -0.811, "raised a little by hand: that's kept");
+          await settled(X.setModel(0, "hottubraisedvalue"), 0.1, "both ways");
+          X.kit.sideAndTop(); await step("scUndo", -0.811, "Undo: back down in the sunken one"); await step("scUndo", 0.1, "Undo again: up in the raised one"); await step("scRedo", -0.811, "Redo: down again");
+        } finally { window.api = realApi; rec.seat = null; delete rec.place.z; }
       });
     });
     await check("1492: a Sim with a movement made on their feet, put on a seat, loses the movement and is told; one made sitting stays", async () => {
@@ -3537,6 +3551,14 @@
           put(); ok(Math.abs(sofa.rec.place.x) >= 2.2 || Math.abs(sofa.rec.place.y) >= 1, "clear of the piece they left: " + JSON.stringify(sofa.rec.place));
           // (1653) a rug is stood on and a lamp hangs over it; a low table is in the way
           rec.seat = null; for (const [z0, z1, stays] of [[0, 0.02, true], [2, 2.6, true], [0, 0.4, false]]) { S.items = [thing(z0, z1)]; put(); eq(sofa.rec.place.x === 0 && sofa.rec.place.y === 0, stays, `a thing from ${z0} to ${z1} m`); }
+          const tub = {...thing(0, 0.1), stage: {...thing(0, 0.1).stage, holes: [[0, 0, 0, 0, -1, -1, 1, 1]]}}; S.items = [tub]; put(); ok(Math.hypot(sofa.rec.place.x, sofa.rec.place.y) > 1, "a sunken tub, however low its rim: " + JSON.stringify(sofa.rec.place));
+          // (the lot's own: its opening, where the lot and the tub are turned)
+          const had = S.room, at = S.view.places[2]; S.items = []; S.view.places[2] = {x: 1, y: 0, turn: Math.PI / 2};
+          try {
+            const own = (z, ...h) => { S.room = {...had, slot: 2, stage: {body: {parts: []}, holes: [[0, 1, z, ...h]]}}; put(); return Math.hypot(sofa.rec.place.x, sofa.rec.place.y); };   // (its middle where they stand)
+            ok(own(0, 0, -1, -1, 1, 1) > 1, "not over a lot's own sunken tub: " + JSON.stringify(sofa.rec.place)); eq(own(3, 0, -1, -1, 1, 1), 0, "one a storey up isn't in the way");
+            eq([own(0, 0, 2, -1, 3, 1), own(0, Math.PI, 2, -1, 3, 1), own(0, 0, -1, 0.3, 1, 2) > 0, own(0, 0, 0.8, -1, 3, 1)], [0, 0, true, 0], "only where it is");
+          } finally { S.room = had; S.view.places[2] = at; }
         } finally { S.items = items; rec.seat = null; one.place.x = 1; }
         window.api = async (p, b) => { if (/pair\.json/.test(p)) { asked.push(p); return {error: "not in this test"}; } return real(p, b); };
         for (const x of S.actors) Object.assign(x, {err: "", busy: false, stage: {pairs: [["hug", "Hug", 0.5, "ab"]]}});
