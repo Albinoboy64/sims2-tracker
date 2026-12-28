@@ -135,6 +135,7 @@
 // include scene/copy_box.js
 // include scene/doing.js
 // include scene/tubs.js
+// include scene/moving.js
 // include scene/do_with.js
 // include scene/pictures.js
 // include scene/editing.js

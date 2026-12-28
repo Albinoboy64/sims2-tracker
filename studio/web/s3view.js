@@ -298,7 +298,7 @@ void main() {
       }
       const skin = m.rig ? {idx: new Uint8Array(bytes(m.rig.idx)), w: new Float32Array(bytes(m.rig.w)), joints: new Float32Array(bytes(m.rig.joints))} : null;
       return toCard({pos, uv, nor, tri, count: tri.length, tex: null, solid: m.solid, tested: m.tested, layers: m.layers, morph: m.morph,
-                     light: m.light || 0.4, uvanim: m.uvanim || null, oneside: !!m.oneside, skinBase: !!m.skin, ground: !!m.ground, floor: !!m.floor, opens: !!(m.ground || m.floor || m.base), wall: !!m.wall, roof: !!m.roof, repeat: !!m.repeat, terr: m.terr || null, cutAt: +m.cut || 0, type: m.tri32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size: m.tri32 ? 4 : 2, skin});
+                     light: m.light || 0.4, uvanim: m.uvanim || null, when: m.when || "", oneside: !!m.oneside, skinBase: !!m.skin, ground: !!m.ground, floor: !!m.floor, opens: !!(m.ground || m.floor || m.base), wall: !!m.wall, roof: !!m.roof, repeat: !!m.repeat, terr: m.terr || null, cutAt: +m.cut || 0, type: m.tri32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size: m.tri32 ? 4 : 2, skin});
     };
     // every stage's parts: outfit, face, then hair (a piece of furniture: its "body" parts and see-through "hair")
     let parts = [];
@@ -550,7 +550,8 @@ void main() {
     // card (G11, pt.gpu) is skinned there from the bones' matrices; any other part is skinned on the processor, as
     // f3dView's pose
     const rigOf = pt => ({pt, idx: Uint8Array.from(atob(pt.morph.idx), ch => ch.charCodeAt(0)),
-                               d: new Float32Array(bytes(pt.morph.d)), names: pt.morph.names, groups: pt.morph.groups, base: pt.pos.slice()});
+                               d: new Float32Array(bytes(pt.morph.d)), names: pt.morph.names, groups: pt.morph.groups, base: pt.pos.slice(),
+                               dn: pt.morph.n && !pt.skin ? new Float32Array(bytes(pt.morph.n)) : null});   // (dn: a piece's dents and ripples turn the way its points face too)
     let rigs = parts.filter(pt => pt.morph).map(rigOf);
     const lastBones = [];
     const pose = (pt, bones) => {
@@ -728,7 +729,7 @@ void main() {
       dirtyShadow(actor);
       for (const rig of rigs) {
         if (rig.pt.actor !== actor) continue;
-        const w = rig.names.map((nm, k) => weights && /^(faceblends|topteethblends|botteethblends|[dlfwk]ufaceblends)$/.test(rig.groups[k]) ? weights[nm] || 0 : 0);
+        const w = rig.names.map((nm, k) => weights && /^(faceblends|topteethblends|botteethblends|[dlfwk]ufaceblends|chairlivingindents|blend_waterripple|foamblendshapes)$/.test(rig.groups[k]) ? weights[nm] || 0 : 0);
         const p = rig.base.slice();
         if (weights) for (let v = 0; v < p.length / 3; v++) for (let k = 0; k < 4; k++) {
           const f = w[rig.idx[4 * v + k]];
@@ -739,6 +740,14 @@ void main() {
         if (rig.pt.gpu) { if (!gl.isContextLost()) { gl.bindBuffer(gl.ARRAY_BUFFER, rig.pt.p); gl.bufferSubData(gl.ARRAY_BUFFER, 0, p); } }   // (the card poses it)
         else if (held) pose(rig.pt, held);
         else if (!gl.isContextLost()) { rig.pt.out = rig.pt.nout = null; gl.bindBuffer(gl.ARRAY_BUFFER, rig.pt.p); gl.bufferSubData(gl.ARRAY_BUFFER, 0, p); }
+        if (rig.dn) {
+          const N = rig.pt.nout = rig.pt.nor.slice();
+          for (let v = 0; v < N.length / 3; v++) for (let k = 0; k < 4; k++) {
+            const f = w[rig.idx[4 * v + k]];
+            if (f) for (let c = 0; c < 3; c++) N[3 * v + c] += f * rig.dn[12 * v + 3 * k + c];
+          }
+          if (!gl.isContextLost()) { gl.bindBuffer(gl.ARRAY_BUFFER, rig.pt.n); gl.bufferSubData(gl.ARRAY_BUFFER, 0, N); }
+        }
       }
     };
     const placed = (p, actor) => {
@@ -781,7 +790,9 @@ void main() {
       }
       return out;
     };
-    const shown = pt => !pt.under && !hiddenOf(pt.actor) && !arriving.has(pt.actor);
+    const used = new Set();   // (the pieces someone's using: a tub's water bubbles then, its parts marked "used" shown in place of the "idle" ones)
+    const asked = pt => !pt.when || (pt.when === "used") === used.has(pt.actor);
+    const shown = pt => !pt.under && asked(pt) && !hiddenOf(pt.actor) && !arriving.has(pt.actor);
     const hit = (px, py) => {
       const best = HIT_NEAR.map(() => null), near = HIT_NEAR.map(() => 1e9);
       if (!view.camera) return null;
@@ -837,7 +848,7 @@ void main() {
     };
     // (1.06 review) usual: the usual lens's distance (lens puts it back); clock: the time moving textures are drawn at,
     // in seconds (a video sets each frame's; null, the clock on the wall)
-    const view = {yaw: 0, tilt: 0, zoom: 1, lift: 0, pan: [0, 0], usual: DIST, clock: null, range, gl, poseActor, centre, express, gaze, project, unproject, hit, drawnNow, placed, places, webgl2: true,
+    const view = {yaw: 0, tilt: 0, zoom: 1, lift: 0, pan: [0, 0], usual: DIST, clock: null, range, gl, poseActor, centre, express, gaze, project, unproject, hit, drawnNow, used, placed, places, webgl2: true,
       addStage, dropStage, swapStage,
       frame: {s, cx, cz}, setLights, setLamps, gpuSkin: gpu,
       // (0.72) the camera's distance from what it looks at (m): Create-a-Sim's face camera is 0.67 m away, against the
@@ -965,7 +976,7 @@ void main() {
         for (const pt of parts) if (pt.tex && pt.under && pt.oneside) drawPart(pt, false);
         const ghosts = new Map();
         for (const pt of parts) {
-          if (!pt.tex || pt.under || hiddenOf(pt.actor) || arriving.has(pt.actor)) continue;
+          if (!pt.tex || pt.under || hiddenOf(pt.actor) || arriving.has(pt.actor) || !asked(pt)) continue;
           const g = ghostOf(pt.actor);
           if (g) (ghosts.get(pt.actor) || ghosts.set(pt.actor, [g, []]).get(pt.actor))[1].push(pt);
           else drawPart(pt, false);

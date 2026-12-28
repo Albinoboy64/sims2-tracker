@@ -162,7 +162,7 @@ def scene_piece(planner, key, model):
     """One piece of Scene's furniture as the page draws it, or None when the game hasn't got it: of `key`'s own styles, or (E13) any other
     of the game's as a piece Sims don't use, under the game's name for it ("guess": in plain words, its name not read yet)."""
     if model in {b for b, _ in object_models(planner, key)}:
-        return sunken_tub(planner, model, planner.object_stage(key, model))
+        return moving_piece(planner, model, sunken_tub(planner, model, planner.object_stage(key, model)))
     if key != "plant" or planner.status() != "ready" or not any(n.startswith(model + "_") for n in planner._objects()["shpe"]):
         return None
     got = as_station(planner, model, planner.object_stage("plant", model))   # (E8: an easel, a piano: pieces they can use)

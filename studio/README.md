@@ -2653,6 +2653,12 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   and the ground under it are left out by the 3D view, as the game leaves them ("holes" on the tub's stage, or on the lot's for its own
   tubs; `s3view.js`), so pictures and videos have the opening as well. Two Sims in one (8.47): each half of the game's pair clips is made from its own
   corner seat, the second in the next corner round; `face3d.pair_frames` takes a (turn, x, y) for it.
+- Furniture that moves with who's on it (December 2026, `server_parts/moving_pieces.py`, `web/scene/moving.js`): the game's own shapes in a piece's
+  mesh, by the names its clips move them by. A seat's cushions go down under a Sim (`chairlivingindents`, one shape a place; two while someone lies
+  along it) and spring in time as they bounce on it, and a hot tub's water ripples (`blend_waterripple`, `foamblendshapes`) and is the game's bubbling water with
+  its foam while someone's in it (`BUBBLY`; the view's `used`, and a mesh's `when`). `shapeFollow` sits between Scene and any 3D view, so saved pictures and videos have them too.
+  Of the game's 94 seats and tubs 65 have shapes. The rest keep still, as in the game: hard seats, and three whose shapes have a name none of the game's clips use
+  (sofacomfy, chairlivingcomfy, loveseatsocialite). Beds aren't done: only a propped pillow moves on them, and by bones, not shapes.
 - Music videos (0.75): the song's own video cuts are kept where they are; from 1.07 they can be cross-fades instead
   (`fadeAt`: half a second, each side held at its nearest frame outside its own shot, so a Sim stands still for up to
   a quarter of a second at each end of a fade). A

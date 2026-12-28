@@ -527,8 +527,9 @@ def lot_thing(planner, hood_dir, lot_id, n, dz=0.0, dress=None):
         if st:
             slots, use = [[x, y, z + dz, t] for x, y, z, t in st["slots"]], st["use"]
             tub = {k: v for k, v in sunken_tub(planner, model, st, dz).items() if k in ("sink", "holes")}
-    return as_station(planner, model, {"body": {"parts": parts}, "hair": {"more": more} if more else None, "slots": slots, "use": use,
-                                       "label": (_words(model)[:60] if model != "placeholder" else "") or "A thing on the lot", "item": key or "thing", **tub}, dz)
+    out = as_station(planner, model, {"body": {"parts": parts}, "hair": {"more": more} if more else None, "slots": slots, "use": use,
+                                      "label": (_words(model)[:60] if model != "placeholder" else "") or "A thing on the lot", "item": key or "thing", **tub}, dz)
+    return lot_thing_moving(planner, model, out, {**mats, **(dress or {})}, lambda v: _qturn(back, _qturn(q, v)), dz)
 
 
 # ---------------------------------------------------------------- Sims using furniture (step 4b)
