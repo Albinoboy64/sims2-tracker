@@ -503,7 +503,7 @@
       return;
     }
     const name = h => (typeof hoods !== "undefined" && hoods.find(x => x.id === h)?.name) || "this neighbourhood";
-    $("#dBody").innerHTML = `<p class="hint">${sims.length === 1 ? "1 photo Sim" : `${sims.length} photo Sims`}. Ones marked “In the game” are in ${esc(name(hood))}'s Sim Bin.</p>`
+    $("#dBody").innerHTML = `<p class="hint">${sims.length === 1 ? "1 photo Sim" : `${sims.length} photo Sims`}. Ones marked “In the game” are in ${esc(name(hood))}'s Sim Bin.</p><p class="hint" id="phWait" role="status" hidden></p>`
       + `<div class="ph-list">` + sims.map(x => {
         const mine = recs.filter(r => r.tag === x.id), last = mine[mine.length - 1];
         // one line a Sim: their face, who they are, the two things done most, and the rest under ⋯
@@ -542,12 +542,16 @@
     const next = async () => {
       if (busy) return;
       busy = true;
+      // (1826: the first ever can take two minutes, as the game's 3D files are read, and nothing said so)
+      const line = $("#phWait"), slow = setTimeout(() => { if (line?.isConnected) { line.hidden = false; line.textContent = "Drawing their faces. The first time can take a couple of minutes."; } }, 2500);
+      const drawn = () => { clearTimeout(slow); if (line) line.hidden = true; };
       for (let job; panel === shown && (job = wait.shift());) {
         const [el, x] = job;
         if (!el.isConnected) continue;
         try { const src = await photoFace(x, hood); facePics.set(key(x), src); put(el, src); } catch (e) { console.warn("a photo Sim's face", e); }
+        drawn();
       }
-      busy = false;
+      drawn(); busy = false;
     };
     faceWatch = new IntersectionObserver(list => {
       for (const v of list) if (v.isIntersecting) { faceWatch.unobserve(v.target); wait.push([v.target, sims.find(x => x.id === v.target.closest("[data-ph]").dataset.ph)]); }

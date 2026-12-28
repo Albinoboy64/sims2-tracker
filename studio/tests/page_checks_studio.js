@@ -5848,6 +5848,7 @@
         go();
         await until(() => faces.length === 2 && q("img.ph-face"), "their faces");
         eq([drawn, shut, qa("img.ph-face").length, q("span.ph-face").textContent], [1, 1, 1, "T"], "one drawn and let go, and the one that can't be keeps its initial");
+        await until(() => q("#phWait").hidden, "nothing said about waiting once they're drawn (1826)");
         eq(qa(".ph-row")[0].querySelectorAll(".ph-acts > .btn").length, 2, "two buttons on a row");
         eq([...qa(".ph-row")[0].querySelectorAll(".menu-item")].map(b => b.firstChild.textContent), ["Put in the game…", "Share…", "Find a partner", "See their children"], "the rest under ⋯");
         {   // on the lowest row in sight, the menu is brought into view

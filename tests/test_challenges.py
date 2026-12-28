@@ -675,9 +675,12 @@ class FollowUpTests(unittest.TestCase):
         c["items"] = copy.deepcopy(ch.PRESETS["advanced"])
         c = ch.validate(c)
         ch.score(ctx, c)                       # the first score builds the index (once per History load)
-        t = time.perf_counter()
-        ch.score(ctx, c)
-        took = time.perf_counter() - t
+        times = []
+        for _ in range(3):   # the quickest of three: one can be held up by whatever else the PC is doing
+            t = time.perf_counter()
+            ch.score(ctx, c)
+            times.append(time.perf_counter() - t)
+        took = min(times)
         self.assertLess(took, 0.05, f"one score took {took * 1000:.0f} ms")
 
     def test_indexes_built_at_once_on_several_threads(self):

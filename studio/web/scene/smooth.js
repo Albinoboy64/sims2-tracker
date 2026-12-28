@@ -1200,7 +1200,7 @@
       // (Studio's "Relaxing in bed" has the hands resting; the photo studio's own has them straight out)
       const taken = (k, sl) => S.scene.sims.some((x, j) => j !== i && !x.hidden && x.seat?.item === k && (sl === null || x.seat.slot === sl || ALONG.has(x.stance)));   // (1403)
       const own = (isKid(a) ? [] : a.stage?.object_poses || []).filter(p => !(p[0] === "o-relax" && r.stance !== "o-relax" && uses.some(u => u[0] === "u-relax")));
-      const seats = S.items.flatMap((it, k) => [...own, ...uses].filter(p => p[2] && p[2] === it.use && !it.rec.hidden)
+      const seats = S.items.flatMap((it, k) => [...own, ...uses].filter(p => p[2] && p[2] === it.use && (!it.rec.hidden || r.seat?.item === k))
         .flatMap(([pk, pt]) => ALONG.has(pk)   // (lying along a sofa: once, from its middle seat; not on an armchair)
           ? (["sofa", "loveseat"].includes(it.key) && it.slots.length ? [[`${k}|${pk}|${Math.floor((it.slots.length - 1) / 2)}`, pt, k, taken(k, null)]] : [])
           : it.slots.map((_, sl) => [`${k}|${pk}|${sl}`, `${pt}${it.slots.length > 1 ? ` (${it.use === "bed" ? (sl ? "right side" : "left side") : "seat " + (sl + 1)})` : ""}`, k, taken(k, sl)])));
