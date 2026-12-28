@@ -19,7 +19,7 @@ Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner deci
 - Scene: Sims on a seat no longer get up inside it for a move, a copied dance or a hug. A taken seat says so.
 - Scene: a Sim sent to a seat in another room is shown there. A phone stays at their ear in See them move.
 - Scene: "Make it loop" says when a movement already loops, and what else on the timeline it leaves out.
-- Lot maker: which big houses are refused goes by what was tried in the game, and the message says what to take out. A big house with a gabled roof needs Hipped.
+- Lot maker: which big houses are refused goes by what was tried in the game, and the message says what to take out. A big house with gabled roofs may need Hipped ones.
 - Photo Sims: a bottom found for them still gives way to a full outfit after they're saved.
 - Scene, since 8.89: Look is called Camera, Looks is called Clothes, and a Sim dragged near a seat sits (hold Alt to leave them standing).
 - Going back to 8.88 or earlier: Skip this round stops working after "Played, move on", and scenes where a Sim holds or looks at something can't be opened there. Nothing is lost: both work again on 8.89 or later.
