@@ -631,7 +631,7 @@
     const legs = !!me.low || me.cover[2] >= 0 || me.cover[3] >= 0, withLow = legs && !q && (PH.lookLow ?? true);
     const lows = withLow ? await read("&part=bottom", v => say?.(Math.round(30 * v))) : [];
     const mine = {top: null, low: me.low, cover: [-1, -1, me.cover[2], me.cover[3]]};
-    const low = lows.map(x => [x, lookScore(mine, x[3])]).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+    const low = lows.filter(x => !/\bapron\b/i.test(x[1])).map(x => [x, lookScore(mine, x[3])]).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
     const all = await read(q, v => say?.(Math.round(withLow ? 30 + 70 * v : 100 * v)));
     const worn = (look, part) => part === 4 && low ? {top: look.top, low: low[3].low, cover: [look.cover[0], look.cover[1], low[3].cover[2], low[3].cover[3]]} : look;
     return all.map(([k, nm, f, look, part]) => [k, nm, f, lookScore(me, worn(look, part)), part, part === 4 && low ? {key: low[0], name: low[1]} : null]).sort((a, b) => b[3] - a[3]);
@@ -639,6 +639,9 @@
   // clothes found for them put on: a top keeps the bottom the player chose, a full outfit takes its place (803). low
   // (637): the bottom found with it, {key, name}, worn unless they've chosen one; one found before gives way to it
   const LOW_FOUND = new WeakMap();
+  // (1369) which photo Sims wear a bottom that was found, kept in this browser by their ID: a scene or a file made by this version still reads in an older one
+  const lowKeep = (id, sp) => { const all = {...(store.get("phLow", {}) || {})}; delete all[id]; if (sp.bottom && LOW_FOUND.get(sp) === sp.bottom) all[id] = sp.bottom; store.set("phLow", Object.fromEntries(Object.entries(all).slice(-200))); };
+  const lowSeed = (id, sp) => { if (id && sp?.bottom && store.get("phLow", {})?.[id] === sp.bottom) LOW_FOUND.set(sp, sp.bottom); };
   function wearFound(sp, key, name, part, low = null) {
     sp.outfit = key; sp.oname = String(name).slice(0, 120);
     if (part !== 4 || (low && sp.bottom && LOW_FOUND.get(sp) === sp.bottom)) { delete sp.bottom; delete sp.bname; }

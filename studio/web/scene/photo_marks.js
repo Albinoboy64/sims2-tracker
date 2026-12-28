@@ -1141,6 +1141,7 @@
           + (ph.browRead?.rgb ? `<button type="button" class="btn small" id="scPhRecBrow" title="Their brows in the photo's brow colour, which they then wear">Brows in the photo's colour…</button>` : "")
           + (photoLipOn(ph) ? `<button type="button" class="btn small" id="scPhRecLip" title="A new lipstick in the photo's lip colour, which they then wear">Lipstick in the photo's colour…</button>` : "")
           + (photoBeardOn(ph) ? `<button type="button" class="btn small" id="scPhRecBeard" title="Their facial hair in the photo's colour, which they then wear">Facial hair in the photo's colour…</button>` : "")
+          + (beardPlain(ph) ? `<p class="hint">Their facial hair keeps the game's own colour: only a goatee, a moustache and the lighter stubble can be made in the photo's.</p>` : "")
           + (ph.spec.style && ph.codes?.hair ? `<button type="button" class="btn small" id="scPhRecHair" title="A new hair colour, worn after you put it in the game">Hair in the photo's colour…</button>` : "")
           + (ph.spec.outfit && ph.src ? `<button type="button" class="btn small" id="scPhRecCloth" title="Their clothes in the photo's clothes colour">Clothes in the photo's colour…</button>` : "") + `</div>` : "")
       + `</div>`;
@@ -1150,6 +1151,7 @@
   const photoEyeSeen = ph => !!(ph.spec && /^#[0-9a-f]{6}$/i.test(ph.codes?.eye || "") && toLab(ph.codes.eye.slice(1).match(/../g).map(h => parseInt(h, 16) / 255))[0] >= 12);
   const photoLipOn = ph => !!(ph.src && ph.L && (ph.spec?.makeup?.lipstick || ph.spec?.cmk?.lipstick));   // (664)
   const photoBeardOn = ph => !!(ph.src && ph.L && ph.spec?.sex === "m" && ["Adult", "Elder"].includes(photoFitAge(ph)) && BEARD_MADE.test(ph.spec.beard || ""));
+  const beardPlain = ph => !!(ph.src && ph.L && ph.spec?.sex === "m" && ph.spec.beard && !BEARD_MADE.test(ph.spec.beard));
   async function photoGameClick(ph, e, redraw) {
     const g = ph.game;
     if (!g || g.busy) return false;

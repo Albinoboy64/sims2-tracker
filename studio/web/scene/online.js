@@ -1720,7 +1720,7 @@
           const sent = photoKey(ph);   // (8.38: what's being saved; anything changed while it's on its way is still unsaved)
           try { got = await api("/api/studio/photosim", {sim: photoSent(ph), id: ph.id}); }   // (Phase 2: custom skin, colours and make-up; the photo's colours)   // (0.70c: glasses and jewellery, when ticked; 0.72: the body shape)
           catch (er) { return toast(couldnt("save them", er), true); }
-          ph.saved = sent; ph.savedKeep = keep;
+          ph.saved = sent; ph.savedKeep = keep; lowKeep(got.id || ph.id, ph.spec);
           box.querySelector("#scPhLeave")?.remove();   // (Close without saving? is answered)
           await photoSims(true);
           if (ph.id) {   // (changed: everyone in the scene who is them drawn again; the box stays, for In the game)

@@ -1072,7 +1072,7 @@
       eq(qa("#scTop button").filter(b => !b.closest(".sc-menu-pop") && b.offsetWidth).map(b => b.dataset.scTool ? b.textContent : b.id || b.textContent).join(" "),
          innerWidth >= 1200 ? "scAddTop scListMenu Select Pose Camera scUndo scRedo scViewMenu scCopy scAnim scPhoto scFileMenu scMoreMenu Guide scClose"
            : innerWidth >= 1000 ? "scAddTop scListMenu Select Pose Camera scUndo scViewMenu scCopy scPhoto scFileMenu scMoreMenu scClose"
-           : innerWidth >= 900 ? "scAddTop scListMenu Select Pose Camera scUndo scViewMenu scPhoto scFileMenu scMoreMenu scClose" : "scAddTop scListMenu Select Pose Look scUndo scPhoto scMoreMenu scClose", "the top bar's order (8.37: Add… and Guide)");
+           : innerWidth >= 900 ? "scAddTop scListMenu Select Pose Camera scUndo scViewMenu scPhoto scFileMenu scMoreMenu scClose" : "scAddTop scListMenu Select Pose Camera scUndo scPhoto scMoreMenu scClose", "the top bar's order (8.37: Add… and Guide)");
       ok(q("#scClose").getBoundingClientRect().right <= innerWidth, "× fits on the screen");
       eq(qa("#scMoreMenuPop .sc-midcopy [data-studio-guide], #scMoreMenuPop .sc-tightcopy [data-sc-do=scCopy]").length, 2, "More holds Guide and Dance from a video for a narrow window");
       { const tops = qa("#scTop button").filter(b => !b.closest(".sc-menu-pop") && b.offsetWidth).map(b => b.getBoundingClientRect().top); ok(Math.max(...tops) - Math.min(...tops) < 12, `one row at ${innerWidth} px`); }
@@ -3145,6 +3145,8 @@
       StudioScene.holdArms(a, got, "r", false); eq(at("r_upperarm"), [0, 0, 0, 1], "and back");
       StudioScene.holdArms(a, got, "l", true); eq(at("l_upperarm"), [0, -+s.toFixed(4), 0, +c.toFixed(4)], "mirrored on the left"); eq(at("r_upperarm"), [0, 0, 0, 1], "with the right as it was");
       a.sk.q[a.sk.at.l_upperarm] = [h1(), 0, 0, h1()]; StudioScene.holdArms(a, got, "l", false); eq(at("l_upperarm")[0], +h1().toFixed(4), "an arm posed by hand since is left");
+      // (1362) arms posed by hand before it was held are as they were once it's let go
+      a.sk.q[a.sk.at.r_upperarm] = [h1(), 0, 0, h1()]; StudioScene.holdArms(a, got, "r", true); StudioScene.holdArms(a, got, "r", false); eq(at("r_upperarm")[0], +h1().toFixed(4), "the pose from before comes back");
       function h1() { return Math.SQRT1_2; }
     });
     await check("E11: a list chosen from by picture: Find narrows it, a click chooses, and what's chosen is marked", async () => {

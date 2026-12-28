@@ -507,7 +507,7 @@
       }).join("") + `</div>`;
   };
   // (audit of 8.47, item 47) back from Studio's window, which may have made, renamed or put one in the game: read again
-  addEventListener("focus", () => { if (panel?.kind === "photos" && !panel.partner && !$("#ask").open) keepFocus(() => Studio.photosPanel()); });
+  for (const ev of ["focus", "studio-scene-closed"]) addEventListener(ev, () => { if (panel?.kind === "photos" && !panel.partner && !$("#ask").open) keepFocus(() => Studio.photosPanel()); });
   document.addEventListener("click", async e => {
     if (panel?.kind !== "photos") return;
     const t = e.target.closest("[data-ph-new],[data-ph-edit],[data-ph-game],[data-ph-share],[data-ph-pose],[data-ph-partner],[data-ph-kids],[data-ph-all],[data-ph-with]");

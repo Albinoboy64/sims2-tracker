@@ -774,7 +774,9 @@
         if (!made.length) return toast("Couldn't use the pose: those Sims are locked or still loading. Unlock them under In the scene, or wait a moment.", true);
         const keys = made.map(([j]) => "s" + j), where = layoutFrom(picks.filter(([, j]) => made.some(([m]) => m === j)));
         for (const [j] of made) { const a = act(j); if (a) a.pins = null; }
-        await change(lightT ? [...keys, "bg"] : keys, () => {
+        const up = made.filter(([j, mo]) => simRec(j).seat && standsIn(act(j), mo)).map(([j]) => j);   // (1402)
+        await change(lightT ? [...keys, "bg"] : keys, async () => {
+          if (up.length) { up.forEach(offSeat); await refresh(); }
           for (const [j, pl] of where) Object.assign(simRec(j).place, pl);   // (0.31: placed as they stand in the photo)
           if (lightT) { S.scene.lighttrack = {at: 0, fps: MOTION_FPS, v: lightT[0]}; S.scene.light = "copied"; }   // (0.32: lit as the photo is)
           for (const [j, mo] of made) {
@@ -956,7 +958,9 @@
         REF_LOCAL.set(kept, S.refVideo);
         closeDialog();
         const lastEnd = Math.max(at1 + dur, ...made.map(([, m]) => moveEnd(m)));
-        await change(["bg", ...made.map(([j]) => "s" + j)], () => {
+        const up = made.filter(([j, m]) => simRec(j).seat && act(j)?.sk && standsIn(act(j), m)).map(([j]) => j);   // (1402)
+        await change(["bg", ...made.map(([j]) => "s" + j)], async () => {
+          up.forEach(offSeat);
           made.forEach(([j, m], q) => {
             const {after: was, ...mm} = m;
             if (FIXED.has(now[q])) FIXED.add(mm);   // (already through Smooth and fix)
@@ -968,6 +972,7 @@
           if (lightT) { S.scene.lighttrack = {at: at1, fps: MOTION_FPS, v: lightT.flat()}; S.scene.light = "copied"; }   // (0.32: lit as the video is, as it changes)
           if (camtrack) S.scene.camtrack = camtrack;
           S.scene.refvideo = kept;
+          if (up.length) await refresh();
         });
         made.forEach(([j], q) => { if (reports[q]) MOTION_REPORTS.set(simRec(j)?.guid || "", reports[q]); });
         if (!kept.id && srcFile && srcFile.size <= REF_KEEP_MAX) {   // (0.47: sent while the player carries on; the scene says which once it's there)

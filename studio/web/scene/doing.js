@@ -89,6 +89,7 @@
   async function lotSit(i, n) {
     const t = lotThing(n);
     if (!t || !sitAble(i)) return;
+    const was = {...simRec(i).place};
     let ok = false;
     await change(["items", "bg", "s" + i], async () => {
       const it = await lotPiece(n);
@@ -98,7 +99,8 @@
       await refresh();
     });
     S.lotSel = null; S.sel = ["s" + i];
-    if (ok) bringIn(i);
+    // (1405) a seat across the house is seen from its front, past any wall: they could be behind one, with nothing said
+    if (ok) { const p = simRec(i).place; if (S.view && act(i)?.slot !== undefined && Math.hypot(p.x - was.x, p.y - was.y) > 1.5) viewOf("front"); else bringIn(i); }
     if (!ok && !S.err) toast(`${who(i)} can't sit on ${theThing(t[3])}.`);
     draw(); sideAndTop();
   }
@@ -122,8 +124,8 @@
     for (const n of flip ? ARM.map(b => hand + "_" + b) : names) {
       const k = a.sk.at[n];
       if (k === undefined) continue;
-      if (on) a.sk.q[k] = c.q[k];
-      else if (Math.abs(M.dot4(a.sk.q[k], c.q[k])) > 0.9999) a.sk.q[k] = a.start0.q[k].slice();
+      if (on) { if (Math.abs(M.dot4(a.sk.q[k], c.q[k])) < 0.9999) (a.armsWas ??= new Map()).set(k, a.sk.q[k].slice()); a.sk.q[k] = c.q[k]; }   // (1362: how they were is kept, for when it's let go)
+      else if (Math.abs(M.dot4(a.sk.q[k], c.q[k])) > 0.9999) a.sk.q[k] = (a.armsWas?.get(k) || a.start0.q[k]).slice();
     }
   }
   // what a Sim holds, still held as they take a new pose (once it's been asked for: heldFor in scene/sims.js does)
@@ -131,12 +133,24 @@
     const h = heldOf(a.rec), got = h?.way && HOLDS.get(holdKey(a, h.item, h.hand, h.way));
     if (got) holdArms(a, got, h.hand, true);
   }
+  // (1401) a frame of the way they're sitting, with their arms as the thing they hold has them
+  function holdFrame(a, bones) {
+    const h = heldOf(a.rec), got = h?.way && HOLDS.get(holdKey(a, h.item, h.hand, h.way));
+    if (!got || !a.sk || !a.start0) return bones;
+    const sk = poseFrom(a.sk, bones);
+    holdArms({sk, start0: a.start0}, got, h.hand, true);
+    const out = bones.slice();
+    M.world(sk).forEach((w, i) => { const n = sk.num[i]; if (n >= 0 && out[n]) out[n] = {q: w.q, t: w.t}; });
+    return out;
+  }
+  const OWN_WAY = "own";   // (1362: held with the arms as they're posed, as before 8.89; kept in a scene as no way at all)
   async function giveThing(i, item, handTo = "", wayTo = "") {
     const a = act(i), h = heldOf(simRec(i));
     if (!a?.sk) return;
     if (item) await heldList();
-    const ways = waysToHold(item), way = ways.find(w => w[0] === (wayTo || (h?.item === item ? h.way : ""))) || ways[0];
-    const hand = way?.[2] === "b" ? "r" : handTo || (h?.item === item && h.hand) || (way?.[2] || S.heldList?.find(x => x[0] === item)?.[2] || "r");
+    const own = wayTo === OWN_WAY || !wayTo && h?.item === item && !h.way;   // (and the other hand chosen for it leaves the arms be)
+    const ways = waysToHold(item), way = own ? null : ways.find(w => w[0] === (wayTo || (h?.item === item ? h.way : ""))) || ways[0];
+    const hand = way?.[2] === "b" ? "r" : handTo || (h?.item === item && h.hand) || (way?.[2] || S.heldList?.find(x => x[0] === item)?.[2]?.replace("b", "r") || "r");
     if (!await change(["s" + i], async () => {
       const r = simRec(i), was = h?.way ? await holdGot(a, h.item, h.hand, h.way) : null, got = item && way ? await holdGot(a, item, hand, way[0]) : null;
       if (act(i) !== a || !a.sk) return false;
@@ -247,8 +261,18 @@
     if (w === "with") return withSim(i, +v);
   }
   function withSim(i, j) { S.sel = ["s" + i, "s" + j]; S.rtab = "together"; S.tabSig = S.sel.join() + "|" + (S.lotSel ?? ""); sideAndTop(); redraw(); }
+  function offSeat(i) {   // (a step in front of it, facing the same way)
+    const r = simRec(i), t = r.place.turn || 0;
+    r.place.x -= Math.sin(t) * 0.6; r.place.y += Math.cos(t) * 0.6;
+    r.seat = null; r.stance = ""; r.with = ""; act(i).pending = null;
+  }
+  // (1402) someone on a seat given a movement made on their feet stood up inside it; one made sitting down keeps them there
+  const standsIn = (a, mo) => {
+    const end = (mo.lift.length - 1) / mo.fps, rests = [0.1, 0.3, 0.5, 0.7, 0.9].map(u => poseRest(moved({rec: {motion: {...mo, at: 0}}}, M.copySk(a.start0 || a.sk), u * end)));
+    return rests.filter(x => x === "stand").length > 2;
+  };
   async function standUp(i) {
-    await change(["s" + i], async () => { const r = simRec(i), t = r.place.turn || 0; r.place.x -= Math.sin(t) * 0.6; r.place.y += Math.cos(t) * 0.6; r.seat = null; r.stance = ""; r.with = ""; act(i).pending = null; await refresh(); });
+    await change(["s" + i], async () => { offSeat(i); await refresh(); });
     draw(); sideAndTop();
   }
   async function wearFor(i, k) {

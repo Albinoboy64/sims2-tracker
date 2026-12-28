@@ -144,7 +144,7 @@
     if (info[4]?.swap) [i, j] = [j, i];   // (0.36: the older one leads, as the game's halves are made)
     const A = act(i), B = act(j);
     const from = new Map([A, B].map(x => [x, shownBones(x)])), spots = spotsOf([A, B]);   // (1.04: each fades in from what it showed)
-    let got;
+    let got, up = false;
     await change(["s" + i, "s" + j, "bg"], async () => {
       busy(`Getting ${A.sim.first} and ${B.sim.first} ready`);
       try {
@@ -198,6 +198,7 @@
         simRec(i).seat = simRec(j).seat = null;
         Object.assign(simRec(i).place, spot); Object.assign(simRec(j).place, spot);
       } else {
+        for (const x of [i, j]) if (simRec(x).seat) { offSeat(x); up = true; }   // (1404: a hug on a sofa played inside it)
         const dd = typeof got.dist === "number" ? got.dist : info[2];
         Object.assign(simRec(j).place, info[2] === "shared" || info[2] === "carried" ? {...pa} : {x: pa.x - dd * Math.sin(t), y: pa.y + dd * Math.cos(t), turn: M.wrap(t + Math.PI)});
       }
@@ -207,7 +208,7 @@
     render();
     const runs = [[A, frameReader(got.a)], [B, frameReader(got.b)]], t0 = performance.now();
     const me = S.playing = {who: [A, B], raf: 0, key, loopMs: Math.max(...runs.map(([, r]) => r.frames / r.fps)) * 1000};
-    if (info[2] === "tub" || info[2] === "seat") me.after = () => setTimeout(() => { if (S.open && !S.playing) refresh(); }, 0);   // (soaking again)
+    if (up || info[2] === "tub" || info[2] === "seat") me.after = () => setTimeout(() => { if (S.open && !S.playing) refresh(); }, 0);   // (soaking again)
     if (info[2] === "crib") {
       // (1.05) the baby back in the crib when it stops (put in, tucked in); a hand-over played to its end leaves the
       // carrier turned as the clip does (half round, to walk away), and lifting out goes on into carrying them
@@ -934,7 +935,7 @@
           if (!meetsBox(O, d, box)) continue;
           const i = at.find(i => hides(kind, triAt(O, d, v, i)));
           if (i === undefined) continue;
-          by?.push([j, kind === "wall" ? "A wall" : kind === "roof" ? "The roof" : kind === "floor" ? "A floor" : kind === "fence" ? "A fence" : (n => n ? `“${n}”` : "Something on the lot")(kind === "piece" ? of : lotThing(of?.[i / 9])?.[3])]);
+          by?.push([j, kind === "wall" ? "A wall" : kind === "roof" ? "The roof" : kind === "floor" ? "A floor" : kind === "fence" ? "A fence" : (n => n && n !== "A thing on the lot" ? `“${n}”` : "Something on the lot")(kind === "piece" ? of : lotThing(of?.[i / 9])?.[3])]);
           return false;
         }
         return true;

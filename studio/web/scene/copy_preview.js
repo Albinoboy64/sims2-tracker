@@ -271,7 +271,10 @@
     if (S.scene.camtrack) return toast("The copied camera would jump. Remove the copied camera first, under More on the timeline.", true);
     const who = loopWho(i), ms = who.map(j => simRec(j).motion);
     if (ms.some(x => x.lift.length < LOOP_MIN * x.fps + 1)) return toast("That movement is too short to loop.", true);
-    const song = !!(S.scene.music || S.scene.lighttrack || who.some(j => simRec(j).sound)), got = loopFind(ms, song);
+    if (tl().loop && ms.every(x => !x.at && Math.abs((x.lift.length - 1) / x.fps - tl().len) < 0.05 && loopGap(x, 0, x.lift.length - 1) < 0.5)) return toast("It already loops.");   // (1366: a second press was one more step of Undo, for nothing)
+    const song = !!(S.scene.music || S.scene.lighttrack || who.some(j => simRec(j).sound));
+    if (song && m.at > 0.05) return toast(`It starts ${+m.at.toFixed(1)} s in, and a loop starts at 0, so it would no longer fit the ${S.scene.music || who.some(j => simRec(j).sound) ? "music" : "lights"}. Move both to the start first.`, true);
+    const got = loopFind(ms, song);
     if (!got) return toast("That movement is too short to loop.", true);
     const made = ms.map(x => loopMade(x, got.s, got.L)), R = S.scene.refvideo, from = got.s / m.fps;
     if (!await change(["bg", ...who.map(j => "s" + j)], () => {
@@ -283,6 +286,8 @@
         S.scene.refvideo = next;
       }
     })) return toast("Couldn't make it loop: the scene is busy. Try again.", true);
+    // (1366: what else is on the timeline stays where it is, and what's past the loop's end no longer plays)
+    const rest = [S.scene.sims.some(r => r.keys?.length) && "poses", (S.scene.camkeys || []).length && "camera points", S.scene.sims.some((r, j) => !who.includes(j) && r.motion) && "other Sims' movements"].filter(Boolean);
     S.anim = true; S.time = 0; sideAndTop(); render(); scrub(0);
-    toast(`It now loops every ${+got.len.toFixed(1)} s${got.gap > 25 ? ". The start and end were quite different, so you may see where they join" : got.far > 0.5 ? ". They drift back to where they began, so their feet may slide a little" : ""}. Undo puts it back.`);
+    toast(`It now loops every ${+got.len.toFixed(1)} s${got.gap > 25 ? ". The start and end were quite different, so you may see where they join" : got.far > 0.5 ? ". They drift back to where they began, so their feet may slide a little" : ""}.${rest.length ? ` The timeline's ${andList(rest)} are left as they were, and nothing after ${+got.len.toFixed(1)} s plays.` : ""} Undo puts it back.`);
   }

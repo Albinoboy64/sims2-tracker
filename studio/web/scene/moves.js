@@ -37,7 +37,16 @@
     // once it's here: taken before the wait, the moment was drawn over meanwhile and the Sim snapped back to it.
     // (Part 7) every Sim selected plays it, in step: each their own version of it (their age and sex), all started
     // at the same moment
-    const list = movers(si).filter(i => act(i).slot !== undefined);
+    let list = movers(si).filter(i => act(i).slot !== undefined);
+    const sat = key.startsWith("seat:") ? [] : list.filter(i => simRec(i).seat);   // (1402: they stood up inside the sofa)
+    if (sat.length) {
+      toast(`${andList(sat.map(i => who(i)))} ${sat.length === 1 ? "is" : "are"} on a seat, and that's played standing.`, false, 10000, {one: "seated", action: {label: "Stand them up", run: async () => {
+        if (!S.open || sat.some(i => !simRec(i)?.seat)) return;
+        if (await change(sat.map(i => "s" + i), async () => { sat.forEach(offSeat); await refresh(); })) playMove(si, key);
+      }}});
+      list = list.filter(i => !sat.includes(i));
+      if (!list.length) return sideAndTop();
+    }
     if (!list.length || !S.view) return stopPlay();
     const want = list.map(i => { const a = act(i); return [i, a, `${moveKey(a)}|${key}`, who(i)]; });   // (named now: an index can name someone else after an Undo)
     const ask = want.filter(([, , ck]) => !moveFrames.has(ck));
@@ -77,6 +86,7 @@
         if (a.slot === undefined) continue;
         const at = r.frameAt(ms), face = r.faceAt(at), fadeMs = M.fadeMs(r.frames * 1000 / r.fps), f = from.get(a);
         let bones = r.bonesAt(at);
+        if (key.startsWith("seat:")) bones = holdFrame(a, bones);   // (1401)
         if (f && ms < fadeMs) bones = M.fadePose(f, bones, ms / fadeMs, r.tree);
         if (face) S.view.express(face, a.slot);
         S.view.poseActor(a.slot, bones);
@@ -105,7 +115,7 @@
     if (bad) { S.err = couldnt("keep that pose", bad[1]?.error || "the tracker didn't answer"); return sideAndTop(); }
     const sks = got.map(([i, g]) => [i, M.skeleton(g.studio)]).filter(([i, sk]) => act(i) === was.get(i) && act(i).sk && sk.q.length === act(i).sk.q.length);
     if (!sks.length) return;
-    await change(sks.map(([i]) => "s" + i), () => { for (const [i, sk] of sks) { const a = act(i); a.sk.q = sk.q; a.sk.t = sk.t; simRec(i).hands = ""; } });
+    await change(sks.map(([i]) => "s" + i), () => { for (const [i, sk] of sks) { const a = act(i); a.sk.q = sk.q; a.sk.t = sk.t; simRec(i).hands = ""; if (m.key.startsWith("seat:")) holdStill(a); } });
     for (const [i] of sks) posed(act(i));
     draw(); sideAndTop();
   }
@@ -170,10 +180,7 @@
       const r = simRec(i), stance = seat ? seat.pk : "";
       const same = r.stance === stance && (seat ? r.seat?.item === seat.item && r.seat?.slot === seat.slot : !r.seat);
       if (!same) {
-        if (r.seat && !seat) {   // (off the seat: a step in front of it, facing the same way)
-          const t = r.place.turn || 0;
-          r.place.x -= Math.sin(t) * 0.6; r.place.y += Math.cos(t) * 0.6;
-        }
+        if (r.seat && !seat) offSeat(i);
         r.stance = stance; r.with = ""; r.seat = seat ? {item: seat.item, slot: seat.slot} : null; a.pending = null;
         if (seat) seatPlace(i);
         await refresh();

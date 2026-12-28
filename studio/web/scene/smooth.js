@@ -811,7 +811,7 @@
     const h = heldOf(r), ways = h ? waysToHold(h.item) : [], way = ways.find(w => w[0] === h.way);
     return `<div class="sc-two">` + field("Holding", `<select id="scHold"${dis ? " disabled" : ""}><option value="">Nothing</option>`
         + S.heldList.map(([k, t]) => `<option value="${esc(k)}"${h?.item === k ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`)
-      + (ways.length > 1 || (h && ways.length && !way) ? field("How", `<select id="scHoldWay"${dis ? " disabled" : ""}>${way ? "" : `<option value="" selected>As before</option>`}${ways.map(([k, t]) => `<option value="${esc(k)}"${k === h.way ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`) : "")
+      + (ways.length ? field("How", `<select id="scHoldWay"${dis ? " disabled" : ""}><option value="own"${way ? "" : " selected"}>With their arms as posed</option>${ways.map(([k, t]) => `<option value="${esc(k)}"${k === h.way ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`) : "")
       + (h && way?.[2] !== "b" ? field("In their", `<select id="scHoldHand"${dis ? " disabled" : ""}><option value="r"${h.hand === "r" ? " selected" : ""}>Right hand</option><option value="l"${h.hand === "l" ? " selected" : ""}>Left hand</option></select>`) : "")
       + `</div>`;
   }
@@ -1157,11 +1157,12 @@
       const i = si[0], a = act(i), r = simRec(i), dis = a.busy || playing || r.locked;
       const uses = usesOf(a), standUses = uses.filter(u => !u[2]);
       // (Studio's "Relaxing in bed" has the hands resting; the photo studio's own has them straight out)
+      const taken = (k, sl) => S.scene.sims.some((x, j) => j !== i && !x.hidden && x.seat?.item === k && (sl === null || x.seat.slot === sl || ALONG.has(x.stance)));   // (1403)
       const own = (isKid(a) ? [] : a.stage?.object_poses || []).filter(p => !(p[0] === "o-relax" && r.stance !== "o-relax" && uses.some(u => u[0] === "u-relax")));
       const seats = S.items.flatMap((it, k) => [...own, ...uses].filter(p => p[2] && p[2] === it.use && !it.rec.hidden)
         .flatMap(([pk, pt]) => ALONG.has(pk)   // (lying along a sofa: once, from its middle seat; not on an armchair)
-          ? (["sofa", "loveseat"].includes(it.key) && it.slots.length ? [[`${k}|${pk}|${Math.floor((it.slots.length - 1) / 2)}`, pt, k]] : [])
-          : it.slots.map((_, sl) => [`${k}|${pk}|${sl}`, `${pt}${it.slots.length > 1 ? ` (${it.use === "bed" ? (sl ? "right side" : "left side") : "seat " + (sl + 1)})` : ""}`, k])));
+          ? (["sofa", "loveseat"].includes(it.key) && it.slots.length ? [[`${k}|${pk}|${Math.floor((it.slots.length - 1) / 2)}`, pt, k, taken(k, null)]] : [])
+          : it.slots.map((_, sl) => [`${k}|${pk}|${sl}`, `${pt}${it.slots.length > 1 ? ` (${it.use === "bed" ? (sl ? "right side" : "left side") : "seat " + (sl + 1)})` : ""}`, k, taken(k, sl)])));
       // (Part 7) a piece to add and put them on in one step, in the first way they can use it: a crib for a baby
       const firstUse = use => [...own, ...uses].find(p => p[2] === use && !ALONG.has(p[0]));
       const adds = a.stage && !isPet(a) ? ADD_SEATS.filter(([k, , use]) => (ageCode(a) === 5) === (k === "crib") && firstUse(use)).map(([k, t, use]) => [`+add|${k}|${firstUse(use)[0]}`, t]) : [];
@@ -1187,7 +1188,7 @@
           + (isPet(a) ? "" : holdHtml(a, r, dis))
           + (seats.length || addGroups.length || onLot.length ? field("On furniture", `<select id="scSeat"${dis ? " disabled" : ""}><option value="">Not on furniture</option>`
             + [...new Set(seats.map(x => x[2]))].map(k => `<optgroup label="${esc(S.items[k].label)}${S.items.filter(x => x.label === S.items[k].label).length > 1 ? " " + (S.items.filter((x, n) => n <= k && x.label === S.items[k].label).length) : ""}">`
-              + seats.filter(x => x[2] === k).map(([v, t]) => `<option value="${v}"${r.seat && v === `${r.seat.item}|${r.stance}|${r.seat.slot}` ? " selected" : ""}>${esc(t)}</option>`).join("") + `</optgroup>`).join("")
+              + seats.filter(x => x[2] === k).map(([v, t, , full]) => { const on = r.seat && v === `${r.seat.item}|${r.stance}|${r.seat.slot}`; return `<option value="${v}"${on ? " selected" : full ? " disabled" : ""}>${esc(t)}${full && !on ? ", taken" : ""}</option>`; }).join("") + `</optgroup>`).join("")
             + (onLot.length ? `<optgroup label="On the lot">${onLot.map(([n, t, , far]) => `<option value="+lot|${n}">${esc(t)} (${far < 1 ? "beside them" : Math.round(far) + " m away"})</option>`).join("")}</optgroup>` : "")
             + addGroups.map(([g, list]) => `<optgroup label="${esc(g)}">${list.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("")}</optgroup>`).join("") + `</select>`)
             + (!seats.length && ageCode(a) === 5 ? `<p class="hint">No crib in the scene yet: choose ${cribs?.length > 1 ? "a crib style" : "A crib"} to add one and lay them in it.</p>` : "") : "")

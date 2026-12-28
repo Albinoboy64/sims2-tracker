@@ -164,6 +164,7 @@
     S.view?.close(); S.view = null; S.viewKey = ""; S.viewSize = "";
     $("#studioScene")?.remove();
     document.body.classList.remove("studio-scene-open");
+    dispatchEvent(new Event("studio-scene-closed"));   // (1408: the Photo Sims page reads its list again)
     if (S.returnTo?.isConnected) S.returnTo.focus(); else $("#main")?.focus({preventScroll: true});
     if (window.Studio?.closed && !S.elsewhere) Promise.resolve(saved).finally(() => window.Studio.closed());   // (0.45: Studio's own window goes with Scene, once its copy is kept)
     S.elsewhere = false;
