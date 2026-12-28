@@ -2,6 +2,14 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.96", ["Scene: a photo Sim put on a sofa, chair or bed sits or lies on it. They stood up through it.",
+            "Scene: a photo Sim takes the couple pose you choose, with their hands meeting the other Sim. They just stood there.",
+            "Search: what it finds no longer covers the column headings or other neighbourhoods' Sims. A click on a heading could open a page instead.",
+            "Scene: Do keeps a Sim just inside a doorway in the same room where there's space, and leaves the doorway clear.",
+            "Scene: a table for a meal keeps off the lot's own furniture, and it says when a Sim goes to a seat elsewhere on the lot.",
+            "Photo Sims: Undo after removing one brings back their photos for a day, even after a restart.",
+            "Make for the game: Find works for make-up by its kind, such as lipstick or brows."],
+    []],
   ["8.95", ["Photo Sims: saving someone whose kept photo couldn't be opened just then no longer loses the photo.",
             "Scene: furniture added for a Sim can stand on a rug, or under a lamp or picture. Those counted as in the way.",
             "Make-up you make in orange or peach has an orange square in Create-a-Sim. It was brown.",

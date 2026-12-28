@@ -7,15 +7,7 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything before these went out in 8.91 to 8.95 (28 Dec 2026).
-
-- Scene: a photo Sim put on a sofa, chair or bed sits or lies on it. They stood up through it.
-- Scene: a photo Sim takes the couple pose you choose, with their hands meeting the other Sim. They just stood there.
-- Search: what it finds no longer covers the column headings or other neighbourhoods' Sims. A click on a heading could open a page instead.
-- Scene: Do keeps a Sim just inside a doorway in the same room where there's space, and leaves the doorway clear.
-- Scene: a table for a meal keeps off the lot's own furniture, and it says when a Sim goes to a seat elsewhere on the lot.
-- Photo Sims: Undo after removing one brings back their photos for a day, even after a restart.
-- Make for the game: Find works for make-up by its kind, such as lipstick or brows.
+Everything waiting here went out in 8.91 to 8.96 (28 Dec 2026).
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 
