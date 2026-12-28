@@ -26,7 +26,7 @@
   // roofs as cover them, each the biggest rectangle that fits, so a wing's roof runs into the main one.
   function roofRects(want) {   // want: the tiles to roof, "x,y". [[x0, y0, x1, y1]]
     const left = new Set(want), out = [];
-    while (left.size && out.length < ROOFS_MOST) {
+    while (left.size && out.length <= ROOFS_MOST) {   // (1368: one more than fit, so a house that needs more is refused rather than left part roofed)
       let best = null;
       for (let y0 = 0; y0 < L.d; y0++) {
         const all = new Array(L.w).fill(true), got = new Array(L.w).fill(0);   // (each column from y0 down: roofable all the way, and how many still to cover)
@@ -65,7 +65,8 @@
     } finally { L.level = level; }
     if (!roofs.length) { L.note = "There's no closed room to roof yet. Draw all of a room's walls first."; return draw(); }
     if (roofs.length > ROOFS_MOST) { L.note = `That house would need more than ${ROOFS_MOST} roofs. Drag them one at a time instead.`; return draw(); }
+    const had = L.roofs.length;
     L.roofs = roofs; L.note = steep ? "Some rooms couldn't be roofed: they aren't on the clear part of the plan." : "";
     changed(before);
-    toast(`Put on ${plural(roofs.length, "roof", "roofs")}. Each is drawn on the plan of the storey under it.`);
+    toast(`Put on ${plural(roofs.length, "roof", "roofs")}. ${had ? `The ${plural(had, "roof", "roofs")} there before ${had === 1 ? "is" : "are"} gone; Undo brings ${had === 1 ? "it" : "them"} back.` : "Each is drawn on the plan of the storey under it."}`);
   }

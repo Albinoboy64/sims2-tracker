@@ -214,6 +214,7 @@ class LotModel(unittest.TestCase):
             rep = cc_check.check_lot(made, self.parts)
         self.assertFalse(rep.ok)
         self.assertRegex(" ".join(map(str, rep.problems)), "This lot can't go in the game: it has too many walls")
+        self.assertNotIn("Take some walls out", " ".join(map(str, rep.problems)))   # (1292: which can't be done to a made file)
 
     def test_big_houses_nobody_tried_are_refused(self):
         """(1291) At half the size, only four storeys with no more wall than the house tried in the game."""
@@ -234,6 +235,21 @@ class LotModel(unittest.TestCase):
                 self.assertLessEqual(lm._packed(sight, 4)[1], lm.PAGES_MOST, "8.88 let it in")
                 self.assertRaises(lm.Untried, lm.layout, sight)
         self.assertEqual({c["per"] for c in lm.layout(rooms(16, 5, 2)) if "run" in c}, {8})
+        # (1321, 1409: as many pages, but more wall than was tried, or two big storeys with a room on top)
+        low, small = rooms(36, 3, 2), rooms(1, 3, 4)
+        topped = {**low, "runs": low["runs"] + [r for r in small["runs"] if r["level"] > 1]}
+        four = rooms(11, 5, 4)
+        self.assertLessEqual(lm._packed(topped, 4)[1], lm.PAGES_TRIED, "8.89 let it in")
+        self.assertRaises(lm.Untried, lm.layout, topped)
+        self.assertLessEqual(sum(len(r["right"]) for r in four["runs"]), lm.WALLS_TRIED)
+        with mock.patch.object(lm, "WALLS_TRIED", 879):
+            self.assertRaises(lm.Untried, lm.layout, four)
+        # (1410: the house tried in the game, with a roof on it: the gables' ends made it too much, and it said to take walls out)
+        with mock.patch.object(lm, "PAGES_TRIED", lm._packed(four, 4)[1]):
+            roofed = lambda shape: {**four, "roofs": [(12 + 6 * i, 17 + 6 * i, 2 + 6 * j, 7 + 6 * j, 12.0, shape, None) for i in range(4) for j in range(3)] * 6}   # noqa: E731
+            with self.assertRaisesRegex(lm.Untried, "upright ends.*Hipped"):
+                lm.layout(roofed("gable"))
+            self.assertEqual({c["per"] for c in lm.layout(roofed("mansard")) if "run" in c}, {4})
         self.assertEqual({c["per"] for c in lm.layout(rooms(11, 5, 4)) if "run" in c}, {4}, "four storeys, a little smaller than the one tried")
 
     def test_a_very_big_house_says_so(self):

@@ -211,25 +211,38 @@ def _other_faces(x0, x1, y0, y1, base, shape):
 
 
 # ---------------------------------------------------------------- the pictures' places, and the mesh
+WALLS_TRIED = 960           # (1321) and its tiles of wall: with a little less on two storeys, more walls fitted in as many pages
+
+
 class Untried(lots.LotError):
-    """A house of a kind nobody has tried in the game yet: nothing is wrong with the lot itself."""
+    """A house of a kind nobody has tried in the game yet: nothing is wrong with the lot itself. why: that on its own, for a lot that's
+    made already, when what to change can't be done to it (1292)."""
+
+    def __init__(self, why, todo):
+        super().__init__(f"{why}. {todo}, then try again")
+        self.why = why
 
 
 def layout(sight):
     """[{"page", "x", "y", "w", "h" (pixels), "at": [(x, y, z, u, v in pixels)], and "run", "side", "per" for a wall side
     or "end": True for a gable's end}]: every wall picture, each with a pixel round it. (128) A big house of three or four storeys fills more
     pages than the game ever has: its walls are drawn at half the size then, and nothing else in the model changes. (1253, 1291) At
-    half the size, only what's been seen in the game: four storeys, no foundation, and no more pages than the house tried there. Any other is refused
-    until one like it has been tried, as a fault in this model can crash the game."""
+    half the size, only what's been seen in the game: four storeys, no foundation, and no more pages, or tiles of wall, than the house tried there.
+    (1321) No storey has less than half the wall of another, as a small room or two on top of two big storeys isn't that house. Any other is
+    refused until one like it has been tried, as a fault in this model can crash the game."""
     cells, pages = _packed(sight, PER)
     if pages <= PAGES_MOST:
         return cells
     if sight.get("tops"):
-        raise Untried("it has too many walls for a house on a foundation. One this big hasn't been tried in the game yet. Take some walls out, then try again")
-    cells, pages = _packed(sight, PER // 2)
-    if pages <= PAGES_TRIED and {r["level"] for r in sight["runs"]} >= {0, 1, 2, 3}:
-        return cells
-    raise Untried("it has too many walls. A house like this hasn't been tried in the game yet. Take some walls out, then try again")
+        raise Untried("it has too many walls for a house on a foundation. One this big hasn't been tried in the game yet", "Take some walls out")
+    tiles = [sum(len(r["right"]) for r in sight["runs"] if r["level"] == n) for n in range(4)]
+    if sum(len(r["right"]) for r in sight["runs"]) <= WALLS_TRIED and min(tiles) * 2 >= max(tiles):
+        cells, pages = _packed(sight, PER // 2)
+        if pages <= PAGES_TRIED:
+            return cells
+        if _packed({**sight, "roofs": []}, PER // 2)[1] <= PAGES_TRIED:   # (1410: its walls are fine, and the gables' ends are what's too many)
+            raise Untried("its roofs have too many upright ends for a house with this much wall. One like it hasn't been tried in the game yet", "Choose Hipped for the roofs, or take some off")
+    raise Untried("it has too many walls. A house like this hasn't been tried in the game yet", "Take some walls out")
 
 
 def _packed(sight, per):
