@@ -3266,6 +3266,69 @@
         rec.locked = true; ok(!X.seatUnder(0) || !X.dropSit(false), "a locked Sim stays"); delete rec.locked;
       });
     });
+    await check("sunken hot tubs: a Sim goes down into one and comes up again however they leave it", async () => {
+      await sc202(async (S, rec) => {
+        const a = S.actors[0], it = S.items[0], X = StudioScene, z = () => +(rec.place.z || 0).toFixed(3);
+        a.stage = {object_poses: []}; a.sim = a.sim || {guid: rec.guid, age: "Adult"};
+        Object.assign(it, {use: "tub", slots: [[0.5, 0.5, 0, 0]], stage: {...it.stage, sink: -0.911}});
+        const sit = () => { rec.seat = {item: 0, slot: 0}; X.seatPlace(0, true); };
+        sit(); eq(z(), -0.911, "down in it");
+        X.unseat(0, true); eq([z(), rec.seat], [0, null], "dragged out of it: on the floor");
+        it.rec.place.z = 0.5; sit(); eq(z(), -0.411, "one on a platform half a metre up"); X.unseat(0, true); eq(z(), 0.5, "and up on the platform");
+        delete it.rec.place.z; sit(); rec.place.z = 0.2; X.unseat(0); eq(z(), 0.2, "raised by hand since: left there");
+        it.stage = {...it.stage, sink: undefined}; sit(); eq(z(), 0, "a raised tub: on the floor, as its soaks lift them");
+        // another style of it, with them still in it: down into a sunken one and up into a raised one, a step of Undo each way
+        const realApi = window.api, plain = {body: it.stage.body, use: "tub", slots: it.slots, label: "Hot tub"}, seen = [];
+        window.api = async (p, b) => /\/object\/hottub\.json/.test(p) ? (seen.push(p), /model=hottubsunken/.test(p) ? {...plain, model: "hottubsunken", sink: -0.911, holes: [[0, 0, 0, 0, -0.49, -0.49, 2.49, 2.49]]} : {...plain, model: "hottubraisedvalue"}) : realApi(p, b);
+        const now = () => +(S.scene.sims[0].place.z || 0).toFixed(3), step = async (k, z0, why) => { await until(() => q("#" + k) && !q("#" + k).disabled, k); q("#" + k).click(); await until(() => now() === z0, `${why}, not at ${now()}`); };   // (put back: another record of them)
+        const settled = async (p, z0, why) => { await p; eq([S.err, z(), rec.seat?.item, rec.seat?.slot], ["", z0, 0, 0], why); };
+        try {
+          it.key = it.rec.key = "hottub"; it.rec.model = "hottubraisedvalue"; delete rec.place.z; S.done = []; S.undone = [];
+          await settled(X.setModel(0, "hottubsunken"), -0.911, "raised to sunken: down in the water");
+          eq(S.done.length, 1, "one step of Undo");
+          await settled(X.setModel(0, "hottubraisedvalue"), 0, "sunken to raised: up again");
+          rec.place.z = 0.1; await settled(X.setModel(0, "hottubsunken"), -0.811, "raised a little by hand: that's kept");
+          await settled(X.setModel(0, "hottubraisedvalue"), 0.1, "both ways");
+          X.kit.sideAndTop(); await step("scUndo", -0.811, "Undo: back down in the sunken one"); await step("scUndo", 0.1, "Undo again: up in the raised one"); await step("scRedo", -0.811, "Redo: down again");
+        } finally { window.api = realApi; rec.seat = null; delete rec.place.z; }
+      });
+    });
+    await check("furniture moves with who's on it: a seat's cushions go down, in time as they bounce, and a tub's water bubbles while someone's in it", async () => {
+      await sc202(async (S, rec) => {
+        const a = S.actors[0], it = S.items[0], X = StudioScene, realApi = window.api, view = S.view, was = {...it, stage: it.stage}, slot = it.slot;
+        const told = [], ex = view.express, last = () => told.at(-1), moves = {fps: 30, bounce: {seats: [[1, 0.5, 0, 0.5], [0, 0, 0, 0], [0, 0, 0, 0]], still: 0.25}, water: {names: ["ripple1"], rows: [[0], [0.4], [0.8], [0.4]]}};
+        let asked = 0;
+        window.api = async (p, b) => /piecemoves/.test(p) ? (asked++, moves) : realApi(p, b);
+        view.express = (w, k) => { if (k === slot) told.push(w); return ex(w, k); };
+        X.kit.heldFollow(view, () => undefined, x => x.slot);   // (as Scene's own view, a saved picture's and a video's are joined)
+        const paint = () => view.draw(0, 0, 1, 0, [0, 0]);
+        try {
+          a.stage = {object_poses: []}; a.sim = a.sim || {guid: rec.guid, age: "Adult"};
+          Object.assign(it, {use: "sit", slots: [[0, 0, 0, 0], [0.8, 0, 0, 0], [1.6, 0, 0, 0]], stage: {...it.stage, dents: ["slot_0_indent", "slot_1_indent", "slot_2_indent"]}});
+          rec.seat = null; paint(); eq(told, [], "nobody on it: left as it's drawn");
+          rec.seat = {item: 0, slot: 1}; rec.stance = "o-sit"; paint(); eq(last(), {slot_1_indent: 1}, "down under them"); paint(); eq(told.length, 1, "and not put on again for every picture");
+          rec.hidden = true; paint(); eq(last(), {}, "hidden: up again"); rec.hidden = false;
+          {   // a Sim made from a photo, who has no record in the game
+            const sim = a.sim, guid = rec.guid; rec.photo = "p1"; delete rec.guid; a.sim = null;
+            try { paint(); eq(last(), {slot_1_indent: 1}, "a photo Sim: down under them too"); } finally { a.sim = sim; rec.guid = guid; delete rec.photo; }
+          }
+          rec.seat = {item: 0, slot: 0}; rec.stance = "u-bounce"; paint(); await until(() => asked, "how they move, asked for once it's needed"); await until(() => { paint(); return last().slot_0_indent === 0.25; }, "bouncing, held: as in that pose");
+          S.playing = {who: [a], raf: 0, move: {key: "seat:u-bounce", i: 0, at: new Map([[0, 200]]), len: new Map([[0, 800]])}};   // (a loop longer than the cushion's own: a child's)
+          paint(); eq(last(), {slot_0_indent: 0.5}, "a quarter of the way through theirs, a quarter through its own"); S.playing.move.at.set(0, 500); paint(); eq(last(), {slot_0_indent: 0.25}, "between two of its frames"); S.playing = null;
+          rec.stance = "u-lounge"; const bone = (n, p, x, y) => [n, p, p + 1, 0, 0, 0, 1, x, y, 0]; a.sk = S3.skeleton([bone("root_trans", -1, 0, 0), bone("l_foot", 0, 0.9, 0)]); Object.assign(rec.place, {x: it.rec.place.x + 0.8, y: it.rec.place.y, turn: it.rec.place.turn || 0}); rec.seat.slot = 1;
+          paint(); eq(last(), {slot_1_indent: 1, slot_2_indent: 1}, "lying along it: the place their feet are over too");
+          a.sk = S3.skeleton([bone("root_trans", -1, 0, 0), bone("l_foot", 0, -0.9, 0)]); paint(); eq(last(), {slot_1_indent: 1, slot_0_indent: 1}, "the other way: the other one");
+          // a hot tub
+          Object.assign(it, {use: "tub", stage: {...it.stage, dents: undefined, ripples: true}}); rec.stance = "u-tubsoak"; view.clock = 1 / 30; paint(); eq([last(), view.used.has(slot)], [{ripple1: 0.4}, true], "its water moved, at the video's own time, and bubbling");
+          view.clock = 2.5 / 30; paint(); eq(Math.round(last().ripple1 * 100), 60, "smoothly"); view.clock = null;
+          let n = 0; const d0 = view.draw; view.draw = function (...x) { n++; return d0.apply(this, x); }; X.kit.draw(); await until(() => n > 3, "drawn again and again while they're in it");
+          const realMedia = window.matchMedia; window.matchMedia = m => /reduced-motion/.test(m) ? {matches: true} : realMedia.call(window, m);
+          try { await sleep(120); n = 0; await sleep(200); eq(n, 0, "Windows set to show less movement: still"); ok(view.used.has(slot), "though bubbling"); } finally { window.matchMedia = realMedia; }
+          X.kit.draw(); await until(() => n > 3, "moving again");
+          rec.seat = null; paint(); eq([last(), view.used.has(slot)], [{}, false], "still again once they're out"); await sleep(120); n = 0; await sleep(200); eq(n, 0, "and not drawn for nothing"); view.draw = d0;
+        } finally { S.playing = null; window.api = realApi; view.express = ex; view.clock = null; Object.assign(it, was); rec.seat = null; }
+      });
+    });
     await check("1492: a Sim with a movement made on their feet, put on a seat, loses the movement and is told; one made sitting stays", async () => {
       await sc202(async (S, rec) => {
         const a = S.actors[0], it = S.items[0], X = StudioScene, bone = (n, p, x, z, y = 0) => [n, p, p + 1, 0, 0, 0, 1, x, y, z];
@@ -3613,6 +3676,14 @@
           put(); ok(Math.abs(sofa.rec.place.x) >= 2.2 || Math.abs(sofa.rec.place.y) >= 1, "clear of the piece they left: " + JSON.stringify(sofa.rec.place));
           // (1653) a rug is stood on and a lamp hangs over it; a low table is in the way
           rec.seat = null; for (const [z0, z1, stays] of [[0, 0.02, true], [2, 2.6, true], [0, 0.4, false]]) { S.items = [thing(z0, z1)]; put(); eq(sofa.rec.place.x === 0 && sofa.rec.place.y === 0, stays, `a thing from ${z0} to ${z1} m`); }
+          const tub = {...thing(0, 0.1), stage: {...thing(0, 0.1).stage, holes: [[0, 0, 0, 0, -1, -1, 1, 1]]}}; S.items = [tub]; put(); ok(Math.hypot(sofa.rec.place.x, sofa.rec.place.y) > 1, "a sunken tub, however low its rim: " + JSON.stringify(sofa.rec.place));
+          // (the lot's own: its opening, where the lot and the tub are turned)
+          const had = S.room, at = S.view.places[2]; S.items = []; S.view.places[2] = {x: 1, y: 0, turn: Math.PI / 2};
+          try {
+            const own = (z, ...h) => { S.room = {...had, slot: 2, stage: {body: {parts: []}, holes: [[0, 1, z, ...h]]}}; put(); return Math.hypot(sofa.rec.place.x, sofa.rec.place.y); };   // (its middle where they stand)
+            ok(own(0, 0, -1, -1, 1, 1) > 1, "not over a lot's own sunken tub: " + JSON.stringify(sofa.rec.place)); eq(own(3, 0, -1, -1, 1, 1), 0, "one a storey up isn't in the way");
+            eq([own(0, 0, 2, -1, 3, 1), own(0, Math.PI, 2, -1, 3, 1), own(0, 0, -1, 0.3, 1, 2) > 0, own(0, 0, 0.8, -1, 3, 1)], [0, 0, true, 0], "only where it is");
+          } finally { S.room = had; S.view.places[2] = at; }
         } finally { S.items = items; rec.seat = null; one.place.x = 1; }
         window.api = async (p, b) => { if (/pair\.json/.test(p)) { asked.push(p); return {error: "not in this test"}; } return real(p, b); };
         for (const x of S.actors) Object.assign(x, {err: "", busy: false, stage: {pairs: [["hug", "Hug", 0.5, "ab"]]}});

@@ -1000,6 +1000,39 @@ class SceneFiles(TempCase):
         self.assertTrue(all(p.startswith("{a}2o-hottub-soak-") for u in tubs for p in u[3]))
         self.assertIn("u-floorsit", {u[0] for u in studio.USES if u[2] == ""})
 
+    def test_a_sunken_hot_tub(self):
+        # the sunken tub's seats are at the water, on the ground: the Sims in it go lower by the raised tub's height, which the soaks are
+        # made at, and the floor under it is left out; any other piece is as it was
+        raised = {"slots": [[1.2643, 1.263, 0.9111, 2.3562], [0.2643, 0.263, 0.9111, -0.7854]], "use": "tub"}
+        sunken = {"slots": [[1.5, 1.5, 0.0, 2.3562], [0.5, 0.5, 0.0, -0.7854]], "use": "tub"}
+
+        class P:
+            def object_stage(self, key, model=None):
+                return raised if key == "hottub" and model in (None, "hottubraisedvalue") else sunken if model == "hottubsunken" else None
+        got = studio.sunken_tub(P(), "hottubsunken", sunken)
+        self.assertEqual((got["sink"], got["holes"], got["slots"]), (-0.911, [[0, 0, 0.0, 0, *studio.SUNKEN_HOLE]], sunken["slots"]))
+        self.assertNotIn("sink", sunken)   # (the planner's own copy is left alone)
+        self.assertEqual(studio.sunken_tub(P(), "hottubsunken", sunken, 0.75)["holes"][0][2], 0.75)   # (taken from a terrace)
+        self.assertIs(studio.sunken_tub(P(), "hottubraisedvalue", raised), raised)
+        self.assertIsNone(studio.sunken_tub(P(), "hottubsunken", None))
+        self.assertNotIn("sink", studio.sunken_tub(P(), "hottubsunken", {"slots": [[0, 0, 0, 0], [0, 0, 0.5, 0]]}))   # (seats at two heights: nobody's moved)
+        things = [[4, "hottubsunken", "hottub", "Hot tub sunken", -9, -11.5, 0.75, 4.7], [5, "hottubraisedvalue", "hottub", "Hot tub raised", 1, 2, 0, 0]]
+        self.assertEqual(studio.lot_holes(things), [[-9, -11.5, 0.75, 4.7, *studio.SUNKEN_HOLE]])
+        self.assertEqual((studio.lot_holes(None), studio.lot_holes([])), ([], []))
+        # a lot's own tubs are a kind of furniture with seats, both styles by a plain name and the tub's water by itself left out
+        self.assertEqual([studio.lot_thing_key(m) for m in ("hottubsunken", "hottubraisedvalue")], ["hottub", "hottub"])
+
+        class Q(P):
+            def status(self):
+                return "ready"
+
+            def _objects(self):
+                return {"shpe": dict.fromkeys(("hottubopaque_hottubopaque_shpe", "hottubraisedvalue_hottubraised_shpe", "hottubraisedvaluelod90_hottubraised_shpe",
+                                               "hottubsunken_accessdoor_shpe", "hottubsunken_hottubsunken_shpe", "hottubsunkenlod90_hottubsunken_shpe"), 1)}
+        q = Q()
+        self.assertEqual(studio.object_models(q, "hottub"), [["hottubraisedvalue", "Raised"], ["hottubsunken", "Sunken"]])
+        self.assertEqual(studio.scene_piece(q, "hottub", "hottubsunken")["sink"], -0.911)
+
     def test_use_pieces_table(self):
         # (0.91) knitting and eating name uses that exist, hand targets the game's, bones a Sim has
         keys = {u[0]: u for u in studio.USES}

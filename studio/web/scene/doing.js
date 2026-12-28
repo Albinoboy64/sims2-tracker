@@ -310,6 +310,7 @@
     const step = r.seat && !SITS.has(S.items[r.seat.item]?.use || "sit") ? -0.6 : 0.6;   // (E8: back from an easel, not into it)
     if (r.seat && tableNear(act(i))) { r.place.x += Math.cos(t) * 0.75; r.place.y += Math.sin(t) * 0.75; }   // (beside the chair, not up through the table)
     else { r.place.x -= Math.sin(t) * step; r.place.y += Math.cos(t) * step; }
+    upFrom(r);
     r.seat = null; r.stance = ""; r.with = ""; act(i).pending = null;
   }
   // (1402) someone on a seat given a movement made on their feet stood up inside it; one made sitting down keeps them there

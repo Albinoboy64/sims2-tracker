@@ -7,7 +7,10 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.91 to 8.97 (28 Dec 2026).
+Everything waiting here before went out in 8.91 to 8.97 (28 Dec 2026).
+
+- Scene: sunken hot tubs. The tub sits in the floor and Sims sit in the water, which bubbles while they're in it.
+- Scene: cushions on sofas and chairs go down where Sims sit or lie, and come up again after.
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 
@@ -957,7 +960,6 @@ The list from the Phase 7 audit (20 Dec 2026) was mended on 26 Dec 2026 (`tests/
   node (research E5). The node is worked out from what saved lots show, not from the container's own SLOT resource;
   where no single node fits and the record has no fresh lot-space place, the thing is left out (on the Legacy lots:
   about one in four, nearly all inside game helpers or with no container record).
-- **The sunken hot tub:** its seats are at floor level, under a lot floor that isn't cut for it.
 - **Lots' hidden things:** a busy lot draws its things up to a triangle budget (LOT_TRIS) and leaves the rest out
   (360 of 750 on 113 Wright Way); which to leave out is first come, not nearest the scene.
 
