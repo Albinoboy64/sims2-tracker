@@ -3500,6 +3500,10 @@ class StudioRoutes(TempCase):
                 elif name == "photo_young.json":   # (646: how a child's face differs from a grown-up's)
                     self.assertEqual([len(body[s]) for s in "mf"], [468, 468])
                     self.assertTrue(all(len(d) == 2 and max(map(abs, d)) < 0.05 for s in "mf" for d in body[s]), "small shifts, across and down")
+                elif name == "hair_looks.json":   # (637: the game's own hairstyles, two views each, by the model Find online fetches)
+                    self.assertEqual(body["model"], studio.MODEL["sha256"][:16])
+                    self.assertTrue(all(re.fullmatch(r"(Adult|Teen|Child|Elder)\|[fm]\|[a-z0-9_]+", k) and len(base64.b64decode(v)) == studio.HAIR_LOOK_BYTES for k, v in body["looks"].items()))
+                    self.assertEqual(len({k.rsplit("|", 1)[0] for k in body["looks"]}), 8)   # (every age and both sexes)
                 elif name == "photo_look.json":   # (1221: skin tone and hair colour from the whole face)
                     self.assertLessEqual({"skin", "hair", "drawn"}, set(body))
                 elif name.endswith(".json"):   # (0.67a: the face points model, read as JSON)
@@ -3557,10 +3561,6 @@ class StudioRoutes(TempCase):
                            ("/api/studio/clear", {"what": "autosave"}), ("/api/studio/autosave", {"clear": True})):
             with self.subTest(path=path):
                 self.assertIn(self.req("POST", path, body)[0], (200, 400))   # (400: a route that refuses this made-up input is fine too)
-                elif name == "hair_looks.json":   # (637: the game's own hairstyles, two views each, by the model Find online fetches)
-                    self.assertEqual(body["model"], studio.MODEL["sha256"][:16])
-                    self.assertTrue(all(re.fullmatch(r"(Adult|Teen|Child|Elder)\|[fm]\|[a-z0-9_]+", k) and len(base64.b64decode(v)) == studio.HAIR_LOOK_BYTES for k, v in body["looks"].items()))
-                    self.assertEqual(len({k.rsplit("|", 1)[0] for k in body["looks"]}), 8)   # (every age and both sexes)
         self.assertEqual(snapshot(), before, "a game file changed during a Studio session")
 
     def test_children_and_interactions_across_neighbourhoods(self):

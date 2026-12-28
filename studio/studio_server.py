@@ -42,7 +42,7 @@ FILES = {"shell.js": "text/javascript; charset=utf-8", "scene.js": "text/javascr
          "gamedance.js": "text/javascript; charset=utf-8", "dances.js": "text/javascript; charset=utf-8", "mp4write.js": "text/javascript; charset=utf-8", "videoedit.js": "text/javascript; charset=utf-8", "videomake.js": "text/javascript; charset=utf-8",
          "maker.js": "text/javascript; charset=utf-8", "leaving.js": "text/javascript; charset=utf-8", "bigsend.js": "text/javascript; charset=utf-8", "makermoving.js": "text/javascript; charset=utf-8", "makersizes.js": "text/javascript; charset=utf-8", "makershapes.js": "text/javascript; charset=utf-8", "videoconvert.js": "text/javascript; charset=utf-8", "lotmaker.js": "text/javascript; charset=utf-8", "lotkeep.js": "text/javascript; charset=utf-8", "colourpick.js": "text/javascript; charset=utf-8", "sliders.js": "text/javascript; charset=utf-8",
          "face_points_model.json": "application/json", "photo_average_moves.json": "application/json", "makeup.json": "application/json", "accessories.json": "application/json",
-         "online_means.json": "application/json", "photo_look.json": "application/json", "photo_young.json": "application/json", "hair_looks.json": "application/json"}   # (bench.js: loaded by hand on a scratch tracker only; mpworker.js: 0.35, the pose model in workers)
+         "online_means.json": "application/json", "photo_look.json": "application/json", "photo_young.json": "application/json", "hair_looks.json": "application/json", "simlish.js": "text/javascript; charset=utf-8"}   # (bench.js: loaded by hand on a scratch tracker only; mpworker.js: 0.35, the pose model in workers)
 
 # MediaPipe (step 10: body points from a video, in the page): Google's tasks-vision 1.5.0 from npm (checked against
 # npm's SHA-512) and its pose model, Apache 2.0, in vendor/mediapipe; served from /studio/mp/ by this fixed list only
@@ -54,7 +54,7 @@ MP_FILES = {"vision_bundle.mjs": "text/javascript; charset=utf-8", "vision_wasm_
             "mp4box.all.mjs": "text/javascript; charset=utf-8", "styp-BbiO7KT1.mjs": "text/javascript; charset=utf-8", "rolldown-runtime-CNh9ExCG.mjs": "text/javascript; charset=utf-8",
             "ort.wasm.min.mjs": "text/javascript; charset=utf-8", "ort-wasm-simd-threaded.mjs": "text/javascript; charset=utf-8",
             "ort-wasm-simd-threaded.wasm": "application/wasm", "face_recognition_sface_2021dec_int8.onnx": "application/octet-stream",
-            "osnet_ain_x1_0.onnx": "application/octet-stream", "osnet_x1_0_market.onnx": "application/octet-stream"}
+            "osnet_ain_x1_0.onnx": "application/octet-stream", "osnet_x1_0_market.onnx": "application/octet-stream", "ppocr_v4_det.onnx": "application/octet-stream"}
 WORKER_POLICY = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'none'; base-uri 'none'"
 # (0.25) each file's SHA-256 as it was checked when added: a changed file is never served (as sound.py's SPEEX_SHA256)
 MP_SHA256 = {"vision_bundle.mjs": "841243fae6e875aabc14ee1578edb8ca3eb718aaa2914685dedb9ad198a5e43e",
@@ -77,13 +77,15 @@ MP_SHA256 = {"vision_bundle.mjs": "841243fae6e875aabc14ee1578edb8ca3eb718aaa2914
              "face_recognition_sface_2021dec_int8.onnx": "2b0e941e6f16cc048c20aee0c8e31f569118f65d702914540f7bfdc14048d78a",
              # (0.75, in vendor/onnx: the two person re-identification models for the music video's cast; see LICENSE-osnet.txt)
              "osnet_ain_x1_0.onnx": "0770473ae337eacc8fd8922e112c6eff63e78f299f065be5d2436ef05485ba01",
-             "osnet_x1_0_market.onnx": "603f2e2b16ce3f401c8804faebd0797d1548f8fd774f36adf9382efd4972f1c5"}
+             "osnet_x1_0_market.onnx": "603f2e2b16ce3f401c8804faebd0797d1548f8fd774f36adf9382efd4972f1c5",
+             # (28 Dec 2026, simlish.js: PaddleOCR's PP-OCRv4 text finder as RapidOCR converted it, Apache 2.0, matching their own SHA-256; see LICENSE-ppocr.txt)
+             "ppocr_v4_det.onnx": "d2a7720d45a54257208b1e13e36a8479894cb74155a5efe29462512d42f49da9"}
 log = logging.getLogger("tracker")   # (0.48: the tracker's own log)
 _mp_ok = {}   # (name: (size, mtime) last found to match, so a file is hashed once, not on every request)
 
 
 MP_HOME = {**{n: os.path.join(HERE, "vendor", "mp4box") for n in ("mp4box.all.mjs", "styp-BbiO7KT1.mjs", "rolldown-runtime-CNh9ExCG.mjs")},
-           **{n: os.path.join(HERE, "vendor", "onnx") for n in ("ort.wasm.min.mjs", "ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm", "face_recognition_sface_2021dec_int8.onnx", "osnet_ain_x1_0.onnx", "osnet_x1_0_market.onnx")}}   # (a vendored file kept apart from MediaPipe's)
+           **{n: os.path.join(HERE, "vendor", "onnx") for n in ("ort.wasm.min.mjs", "ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm", "face_recognition_sface_2021dec_int8.onnx", "osnet_ain_x1_0.onnx", "osnet_x1_0_market.onnx", "ppocr_v4_det.onnx")}}   # (a vendored file kept apart from MediaPipe's)
 
 
 def mp_file(name):

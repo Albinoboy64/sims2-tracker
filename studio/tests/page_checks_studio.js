@@ -2874,6 +2874,28 @@
         eq(M.recipes[0].picture.opacity, 10, "See-through at its most: the picture faint");
       });
     });
+    await check("(28 Dec 2026) Make for the game: the writing in your picture into Simlish, a piece put back, and Undo", async () => {
+      const cv = Object.assign(document.createElement("canvas"), {width: 640, height: 400}), g = cv.getContext("2d");
+      g.fillStyle = "#14532d"; g.fillRect(0, 0, 640, 400); g.fillStyle = "#ffffff"; g.font = "bold 64px Arial"; g.fillText("MARKET", 60, 130); g.fillText("Tea rooms", 60, 300);
+      const file = new File([await new Promise(ok => cv.toBlob(ok))], "sign.png", {type: "image/png"});
+      const px = c => c.getContext("2d").getImageData(0, 0, 640, 400).data, off = (a, b, y0, y1) => { let n = 0; for (let k = 640 * y0; k < 640 * y1; k++) n += Math.abs(a[4 * k] - b[4 * k]) > 60; return n; };
+      await k37Maker("walls", k37Item, k37Wall(), async M => {
+        await k37Wallpaper();
+        k37Files(q("#mkPicFile"), file); await until(() => q("#mkPicSimlish"), "its button"); const was = M.recipes[0].picture.img;
+        const go = async () => { q("#mkPicSimlish").click(); await until(() => q("#ask .sl-pic") || q("#ask .err"), "the writing found", 60000); ok(!q("#ask .err"), q("#ask").textContent); };
+        await go();
+        const b = qa("#ask [data-sl]"), show = q("#ask canvas"), real = px(cv);
+        eq([b.length, q("#askOk").disabled, /^2 pieces of writing changed/.test(q("#slSay").textContent)], [2, false, true], "both lines found");
+        ok(off(px(show), real, 60, 150) > 1500 && off(px(show), real, 230, 320) > 1500, "both changed"); eq(off(px(show), real, 180, 210), 0, "nothing between them");
+        ok([...px(show).slice(4 * (640 * 20 + 20), 4 * (640 * 20 + 20) + 3)].every((v, k) => Math.abs(v - [20, 83, 45][k]) < 3), "nor round them");
+        b[0].click(); eq([b[0].getAttribute("aria-pressed"), off(px(show), real, 60, 150)], ["false", 0], "the first put back as it was"); ok(/^1 piece /.test(q("#slSay").textContent), "and counted");
+        b[1].click(); eq(q("#askOk").disabled, true, "nothing to use with both back"); b[0].click(); b[1].click();
+        const one = px(show); q("#slOther").click(); ok(off(px(show), one, 0, 400) > 300, "other letters"); q("#askOk").click();
+        await until(() => M.recipes[0].picture.img !== was, "on the wall"); ok(off(px(M.recipes[0].picture.img.full), real, 60, 150) > 1500, "the changed picture is the one used");
+        await go(); eq(qa("#ask [data-sl]").length, 2, "from the real writing again, not from the Simlish"); q("#askNo").click(); await sleep(50);
+        q("#mkUndo").click(); eq(M.recipes[0].picture.img === was, true, "Undo puts the real picture back");
+      });
+    });
     await check("8.37 controls: in Make for the game, Undo takes back a change of a wall's picture size", async () => {
       await k37Maker("walls", k37Item, k37Wall(), async M => {
         await k37Wallpaper();

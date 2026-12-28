@@ -16,6 +16,7 @@ const CREDITS = [
   ["ONNX Runtime Web 1.31.1", "Microsoft", "Running the picture models in the page (Studio)", "MIT"],
   ["SFace face recogniser", "OpenCV Zoo", "Comparing a photo Sim's face with the photo (Studio)", "Apache 2.0"],
   ["OSNet", "Kaiyang Zhou (Torchreid); weights from LibreYOLO and Qualcomm AI Hub", "Telling dancers apart in a music video, and a photo Sim's skin tone and hair colour (Studio)", "MIT"],
+  ["PP-OCRv4 text finder", "PaddlePaddle authors (PaddleOCR), converted by RapidOCR", "Finding the writing in a picture to turn into Simlish (Studio)", "Apache 2.0"],
   ["mp4box.js 2.6.0", "GPAC, Télécom Paris", "Reading MP4 videos (Studio)", "BSD 3-clause"],
   ["Speex 1.2.1", "Xiph.Org Foundation and others", "Playing the game's voices (Studio)", "BSD"],
   ["SigLIP 2 picture model, fetched once on Get the model", "Google", "Matching hairstyles, and Find online's pictures, to a photo (Studio)", "Apache 2.0; other materials CC BY 4.0"],

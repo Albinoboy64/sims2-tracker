@@ -267,6 +267,21 @@
     }
   }
   const canPut = () => !!M.plan && M.plan.tested !== false && !(M.moving && !M.plan.moving_tested);
+  // (28 Dec 2026) the writing in the picture turned into Simlish: simlish.js, loaded the first time. Pressed again, it starts from the real one
+  async function simlish() {
+    const r = M.recipes[M.at], was = r.picture?.img;
+    if (!was || M.simlish) return;
+    M.simlish = true;
+    try {
+      if (!window.StudioSimlish) await new Promise((ok, no) => document.head.appendChild(Object.assign(document.createElement("script"), {src: "/studio/simlish.js", onload: ok, onerror: () => no(new Error("the tracker didn't answer"))})));
+      const real = was.real || was.full || was, got = await window.StudioSimlish.open(real);
+      if (!got || r.picture?.img !== was) return;
+      const img = await picture(await new Promise(ok => got.toBlob(ok, "image/png")));
+      img.real = real;
+      remember(); r.picture = {...r.picture, img}; tools(); look();
+    } catch (e) { toast(couldnt("change the writing", e), true); }
+    finally { M.simlish = false; }
+  }
   // (8.47) a painting's own video: makermoving.js, loaded with the first painting opened
   const movingKit = () => ({M, $m, errP, why, toast, tools, first: img => { const r = M.recipes[M.moving.part]; r.picture = {img, scale: 100, opacity: 100, x: 50, y: 50}; r.keep = false; r.flat = true; right(); look(); }});
   const movingTool = () => !M.plan.painting || M.at !== M.plan.painting.part ? "" : window.StudioMoving ? window.StudioMoving.html(movingKit()) : "";
@@ -373,7 +388,7 @@
             + `<div class="mk-row"><label class="sc-field"><span>Across</span><input type="range" id="mkPicX" min="0" max="100" value="${r.picture.x}"></label><label class="sc-field"><span>Up and down</span><input type="range" id="mkPicY" min="0" max="100" value="${r.picture.y}"></label></div>`
             + `<div class="mk-row"><button type="button" class="btn small" id="mkPicFit" title="All of it shows">Fit</button><button type="button" class="btn small" id="mkPicFill" title="It covers the whole picture">Fill</button>`
             + `<button type="button" class="btn small${M.placing ? " primary" : ""}" id="mkPicPlace" aria-pressed="${!!M.placing}" title="Drag it into place; the wheel sizes it">${M.placing ? "Done placing" : "Place it by hand"}</button></div>`
-            + `<button type="button" class="btn small" id="mkPicOff">Take the picture off</button>`
+            + `<div class="mk-row"><button type="button" class="btn small" id="mkPicSimlish" title="Swap the writing in it for made-up letters">Writing into Simlish…</button><button type="button" class="btn small" id="mkPicOff">Take the picture off</button></div>`
           : `<label class="btn small mk-file">Choose a picture…<input type="file" id="mkPicFile" accept="image/png,image/jpeg,image/webp" hidden></label>`);
     $m("#mkTools").innerHTML = `<h3 class="mk-h">Change it</h3>`
       + `<div class="mk-from"><b>${esc(M.item.label)}</b><small>${esc(M.item.file ? "From Downloads: " + M.item.file : "The game's own" + (M.item.who ? ", for " + M.item.who : ""))}</small></div>`
@@ -821,6 +836,7 @@
       if (t.id === "mkPicFit" || t.id === "mkPicFill") { picFit(t.id === "mkPicFill"); tools(); if (M.paintOn) flat(); return look(); }
       if (t.id === "mkPicPlace") { M.placing = !M.placing; M.paintOn = M.placing; stopTurn(); tools(); views(); if (M.paintOn) flat(); else paint3d(); return; }
       if (t.id === "mkMovOff") { window.StudioMoving.drop(); r.picture = null; tools(); right(); return look(); }
+      if (t.id === "mkPicSimlish") return simlish();
       if (t.id === "mkPicOff") { remember(); r.picture = null; if (M.placing) { M.placing = M.paintOn = false; views(); } tools(); return look(); }
       if (t.id === "mkPaint") { M.paintOn = !M.paintOn; M.placing = false; stopTurn(); tools(); views(); if (M.paintOn) flat(); else paint3d(); return; }
       if (t.id === "mkPaintClear") { remember(); r.paint = null; tools(); flat(); return look(); }
