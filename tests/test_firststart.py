@@ -46,7 +46,8 @@ class Hoods(TempCase):
         p = mock.patch.object(server.sims2data, "load_neighborhood", load)
         q = mock.patch.object(server.sims2data, "neighborhood_name", lambda f: "Name of " + os.path.basename(f)[:4])
         g = mock.patch.object(server, "running_game", lambda: None)
-        for x in (p, q, g):
+        m = mock.patch.object(server, "running_game_process", lambda: None)   # (its memory: the game open on this PC was read)
+        for x in (p, q, g, m):
             x.start()
             self.addCleanup(x.stop)
         self.stamps = {}
