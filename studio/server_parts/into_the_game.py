@@ -505,6 +505,8 @@ def _new_colour(made, style):
 def _hair_switch(planner, made, style):
     """The switch a photo Sim's hairstyle goes into the game by: a new colour, a new shape, or hair from Downloads. "" for the game's own, which
     savedsim.pick_hair knows, and for one that's gone."""
+    if not style:
+        return ""
     came = _made_chain(made, style)
     if len(came) > 1 and not re.match(r"(?i)1c050000:", came[-1][0]):
         return "MADE_HAIR_IN_GAME" if _new_colour(made, style) else "MADE_SHAPES_IN_GAME"
