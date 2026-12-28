@@ -474,7 +474,7 @@
     const [first, second] = [...s].sort((a, b) => b - a), up = s.map(v => Math.max(0, v)), sum = up.reduce((t, v) => t + v, 0);
     if (first - second < rule.skin.close && !(sum > 0)) return {unsure: true};
     const tone = first - second >= rule.skin.close ? 1 + s.indexOf(first) : Math.max(1, Math.min(4, Math.round(up.reduce((t, v, i) => t + v * (i + 1), 0) / sum)));
-    return {tone, skin: s, grey: g >= Math.max(k, n, l) + rule.hair.grey, light: l >= Math.max(k, n) - rule.hair.blond, dark: k >= n ? "black" : "brown"};
+    return {tone, skin: s, grey: g >= Math.max(k, n, l) + rule.hair.grey, light: l >= Math.max(k, n) - rule.hair.blond, dark: k - (rule.hair.brown || 0) >= n ? "black" : "brown"};
   }
   const LIKENESS_TRIES = 120;   // (0.63: CMA-ES at 120 tries, about half a minute; see closer)
   const SFACE_AT = [[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]];

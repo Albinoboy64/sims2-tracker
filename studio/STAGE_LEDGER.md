@@ -3730,6 +3730,27 @@ A custom skin or hair colour is offered only where the pixels and the whole face
 - Too bright: over a fifth of the face pure white is said by the photo, and no lipstick is suggested on skin lighter than L* 90. Both
   were set on 374 of FairFace's photos made up to 2.6 times brighter. A very dark photo already says it's dim.
 
+**Fitted again on twice the photos** (1298, 1312 and children, 28 Dec 2026). 1,191 more of FairFace's validation photos, labelled the same way: 275 of
+children under 10, 52 of bearded men. The rule now stands on 2,076 with a face found. Everything was chosen on faces left out (six parts, two or three draws).
+
+| | The first rule | Now |
+|---|---|---|
+| The 1,191 new faces, never fitted: skin right / two or more out | 77.2% / 2.9% | 80% / 2.5% |
+| of them under 10 | 78.5% / 1.1% | 83% / 1.1% |
+| of them bearded men (51) | 80% / 5.9% | 73 to 76% / 5.9% |
+| Hair right (black, brown, grey, blond right) | 84.6% (92, 62, 80, 65%) | 86.4% (93, 67, 73, 70%) |
+| Our portraits, an outside check: skin right / two or more out / three out, of 164 | 110 / 10 / 0 | 115 / 4 / 1 |
+| Our portraits, hair right of 159 (brown of 46) | 130 (29) | 133 (28) |
+
+- **What it was given made no difference:** the skin above and below the nose, how much darker the lower half is (a beard), the hair where light falls, its
+  brightest, the brows, and hair or brows against the skin, alone and together, were all within half a point of the rule without them. So the page reads what it
+  did, and only the weights changed. The photos did it.
+- **Bearded men are no better.** Eleven to thirteen of the 51 are still read too dark, whatever was tried, counting each three or six times in the fit included. Two or
+  three faces either way is chance.
+- Black has to beat brown by 0.05 now (`brown` in the file). It costs one or two in a hundred of the black and gains five of the brown.
+- Two runs at once in a page change each other's settings, so a run needs a fresh page. The readings, labels and scripts are in
+  `downloads/fairface-colours/scripts/refit-28dec`.
+
 ## Five ideas measured, one kept (27 Dec 2026, after 8.88)
 
 - **The closest bottom (637): kept.** 24 of the game's own Sims drawn in their clothes, their outfit looked for: in the first five 11 times before, 13 with the bottom

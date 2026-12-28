@@ -475,7 +475,7 @@ class ColourReading(unittest.TestCase):
             sys.path.pop(0)
         with open(sc.LABELS, encoding="utf-8") as f:
             labels = json.load(f)
-        self.assertEqual((len(labels["fairface"]), len(labels["portraits"])), (991, 166))
+        self.assertEqual((len(labels["fairface"]), len(labels["portraits"])), (2182, 166))
         for part in ("fairface", "portraits"):
             for name, said in labels[part].items():
                 self.assertRegex(name + " " + said, r"^[\w.-]+\.jpg ([1-4]{1,2}|-) ([knbrg]{1,3}|-)$")

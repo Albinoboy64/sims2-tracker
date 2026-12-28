@@ -1500,6 +1500,7 @@
       eq((await guess(-0.5, [0, 0.5, 0.05, 0.48], black)).tone, 3, "two tones that score nearly the same: the one between them");
       const hairs = [black, [0.2, 0.8, -0.2, -0.2], [0.1, 0.2, 0.9, -0.4], [0.1, 0.3, 0, 0.9]];
       eq((await Promise.all(hairs.map(h => guess(-0.5, sure(2), h)))).map(g => [g.dark, g.grey, g.light]), [["black", false, false], ["brown", false, false], ["brown", true, false], ["brown", false, true]], "black, brown, grey and light hair");
+      eq([(await guess(-0.5, sure(2), [0.53, 0.5, 0, 0])).dark, (await guess(-0.5, sure(2), [0.58, 0.5, 0, 0])).dark], ["brown", "black"], "(1298) only just blacker than brown is brown");
       eq((await guess(-0.5, sure(2), [0.1, 0.5, 0.55, 0])).grey, false, "only just greyer than brown isn't grey");
       eq(await guess(0.4, sure(2), black), {drawn: true}, "a picture of a Sim is left to the pixels");
       // (1296) and what it can't judge is left to the pixels on purpose
