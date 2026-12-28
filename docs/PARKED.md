@@ -7,24 +7,7 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything before these went out in 8.91 to 8.92 (28 Dec 2026).
-
-- Search: Enter uses all you've typed, however fast. It used to go by the first letters.
-- Search: Esc closes the list, Esc again empties the box and lists everyone. The table used to stay on the last search. A page behind it closes with the next Esc.
-- Search: "son" and "and" no longer bring up tools that only have them in words you can't see.
-- Keyboard: a setting opened from a search has the keyboard, and marking an heir in the family tree gives it back.
-- What's new after a long gap: the main changes come first, and each version opens on its own under them.
-- Heirs: changing a generation's heir is one change, so both can't be left marked.
-- Faces: two of the game's held expressions are named as such, Surprised and Disgusted.
-- Make for the game: after Change it again, undoing either one offers both back, whichever you took out first.
-- Tracker's changes: a Downloads folder the tracker made has an Undo, while it's still empty.
-- Photo Sims: the list follows changes made in another window.
-- Scene: a hug, chat or other interaction works between a photo Sim and one from your game. It used to say it couldn't.
-- Scene: furniture added for a Sim, from Do or Sit down on, goes to the nearest clear place, with them, when someone is beside them.
-- Scene: Make it loop brings the music and lights forward with a movement that starts late. It used to refuse.
-- Scene: a dance or move for a Sim on a seat offers to stand them up. A hug from two seats is brought into view.
-- Scene: a Sim seated behind a wall or tall furniture is looked for from above. The How box fits its words.
-- Lot maker: a big house of four storeys needs them alike in walls, with no upright roof ends, as nothing else has been tried in the game. The message says what to change.
+Everything waiting here went out in 8.91 to 8.93 (28 Dec 2026).
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 

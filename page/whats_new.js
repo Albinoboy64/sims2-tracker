@@ -2,6 +2,23 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.93", ["Search: Enter uses all you've typed, however fast. It used to go by the first letters.",
+            "Search: Esc closes the list, Esc again empties the box and lists everyone. The table used to stay on the last search. A page behind it closes with the next Esc.",
+            "Search: \"son\" and \"and\" no longer bring up tools that only have them in words you can't see.",
+            "Keyboard: a setting opened from a search has the keyboard, and marking an heir in the family tree gives it back.",
+            "What's new after a long gap: the main changes come first, and each version opens on its own under them.",
+            "Heirs: changing a generation's heir is one change, so both can't be left marked.",
+            "Faces: two of the game's held expressions are named as such, Surprised and Disgusted.",
+            "Make for the game: after Change it again, undoing either one offers both back, whichever you took out first.",
+            "Tracker's changes: a Downloads folder the tracker made has an Undo, while it's still empty.",
+            "Photo Sims: the list follows changes made in another window.",
+            "Scene: a hug, chat or other interaction works between a photo Sim and one from your game. It used to say it couldn't.",
+            "Scene: furniture added for a Sim, from Do or Sit down on, goes to the nearest clear place, with them, when someone is beside them.",
+            "Scene: Make it loop brings the music and lights forward with a movement that starts late. It used to refuse.",
+            "Scene: a dance or move for a Sim on a seat offers to stand them up. A hug from two seats is brought into view.",
+            "Scene: a Sim seated behind a wall or tall furniture is looked for from above. The How box fits its words.",
+            "Lot maker: a big house of four storeys needs them alike in walls, with no upright roof ends, as nothing else has been tried in the game. The message says what to change."],
+    []],
   ["8.92", ["Make for the game: an outfit's colours say the right part, so shorts aren't called the top half or shoes the bottom half. One colour over both says Top and bottom.",
             "Make for the game: a made lipstick or eyeshadow's little square in Create-a-Sim is the game's nearest to your colour, not the one it was made from.",
             "Studio, copying a video: a dancer someone passes in front of no longer flips upside down, and stands easily while they can't be seen instead of sliding slowly from one pose to another.",
