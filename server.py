@@ -2852,10 +2852,11 @@ class Handler(BaseHTTPRequestHandler):
         try:
             return self._old_copies_read(hood, action, ids, lambda: job["stop"])
         except oldcopies.Stopped:
-            return self._send(200, {"stopped": True})
+            pass
         finally:
             self.app.old_copies_job = None
             self.app.old_copies_lock.release()
+        return self._send(200, {"stopped": True})   # (said once it's over: "status" asked straight after still said it was running)
 
     def _game_backups(self, hood, start):
         """The game's own backup folders with a copy of this neighbourhood from before the tracker started (H2)."""
@@ -5910,7 +5911,10 @@ class Handler(BaseHTTPRequestHandler):
                 field, value = str(body.get("field")), str(body.get("value") or "").strip()[:2000]
                 if field not in MANUAL_FIELDS or (field == "looks" and value and value not in LOOKS):
                     return self._send(400, {"error": "bad field"})
-                self.store.set_note(hood, key, field, value)
+                off = body.get("off", [])   # (1436) whose mark this one takes the place of: all in one save, or none of it
+                if off and field != "heir" or not isinstance(off, list) or len(off) > 100 or not all(isinstance(k, str) and SUBJECT_RE.fullmatch(k) for k in off):
+                    return self._send(400, {"error": "bad request"})
+                self.store.set_note(hood, key, field, value, off)
                 return self._send(200, {"ok": True})
             if action == "goal":   # a Sim's goal, kept as a goal item in their household's challenge
                 title = str(body.get("title") or "").strip()[:80]

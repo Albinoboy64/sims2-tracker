@@ -251,6 +251,7 @@ button.tag { cursor: pointer; font: inherit; font-size: 0.75rem; font-weight: 70
 .tour-pick > span:first-child { font-size: 1.25rem; width: 26px; text-align: center; }
 .tour-pick small { display: block; color: var(--muted); font-size: 0.75rem; }
 .wn-ver { margin: 10px 0 2px; font-size: 0.875rem; }
+summary.wn-ver { cursor: pointer; font-weight: 600; margin: 4px 0; }
 .wn-body { max-height: min(60vh, 520px); overflow-y: auto; padding-right: 4px; }
 .wn-list { margin: 0; padding-left: 20px; }
 .wn-list li { margin: 3px 0; }

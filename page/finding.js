@@ -114,6 +114,8 @@ function qListDraw() {
   setHtml(list, list.hidden ? "" : qFound.map((x, i) => `<li role="option" id="qo${i}" class="finder-item" data-i="${i}" aria-selected="${i === qAt}"><span class="fi-label">${esc(x.label)}</span><span class="fi-where">${esc(x.where || "")}</span></li>`).join("")
     || `<li class="finder-none" role="presentation">Nothing found. Try part of a name.</li>`);
 }
+/* (1432) The table has just been searched: what's listed over it goes by whether a Sim matches. Esc's closing it stands. */
+const qListAgain = () => { if (document.activeElement === $("#q") && tableInView() && (!$("#qList").hidden || !qFound.length)) qListDraw(); };
 function qGo(i) {
   const x = qFound[i], box = $("#q");
   if (!x) return;
@@ -130,6 +132,7 @@ $("#q").addEventListener("keydown", e => {
     qAt = (qAt + (e.key === "ArrowDown" ? 1 : -1) + qFound.length) % qFound.length;
     qListDraw();
   } else if (e.key === "Enter" && !e.isComposing) {
+    if (searchTimer) searchNow();   // (1432: typed fast, the table still had everyone in it, and Enter only closed the list)
     if (qAt >= 0 && qFound[qAt]) { e.preventDefault(); qGo(qAt); }
     else if (qFound.length && !$("#qList").hidden && !tableHasSims()) { e.preventDefault(); qGo(0); }   // (1383: no Sim in the table has it, so the first thing listed)
     else if (!$("#qList").hidden) { $("#qList").hidden = true; $("#q").setAttribute("aria-expanded", "false"); }   // (the table has the Sims)

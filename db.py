@@ -722,19 +722,25 @@ class Store:
                 out.setdefault(r["key"], {})[r["field"]] = r["value"]
         return out
 
-    def set_note(self, hood, key, field, value):
+    def set_note(self, hood, key, field, value, off=()):
+        """off: others whose note in this field goes in the same save (1436: the heir someone takes the place of)."""
         with self.lock, self.conn:
-            row = self.conn.execute("SELECT value FROM notes WHERE hood=? AND key=? AND field=?",
-                                    (hood, key, field)).fetchone()
-            old = row["value"] if row else ""
-            if old == value:
-                return
-            if value:
-                self.conn.execute("INSERT OR REPLACE INTO notes VALUES (?,?,?,?)", (hood, key, field, value))
-            else:
-                self.conn.execute("DELETE FROM notes WHERE hood=? AND key=? AND field=?", (hood, key, field))
-            self.conn.execute("INSERT INTO changes (hood, subject, stamp, field, old, new, source) VALUES (?,?,?,?,?,?,?)",
-                              (hood, key, time.time(), field, old, value, "you"))
+            for k in off:
+                self._set_note(hood, k, field, "")
+            self._set_note(hood, key, field, value)
+
+    def _set_note(self, hood, key, field, value):
+        row = self.conn.execute("SELECT value FROM notes WHERE hood=? AND key=? AND field=?",
+                                (hood, key, field)).fetchone()
+        old = row["value"] if row else ""
+        if old == value:
+            return
+        if value:
+            self.conn.execute("INSERT OR REPLACE INTO notes VALUES (?,?,?,?)", (hood, key, field, value))
+        else:
+            self.conn.execute("DELETE FROM notes WHERE hood=? AND key=? AND field=?", (hood, key, field))
+        self.conn.execute("INSERT INTO changes (hood, subject, stamp, field, old, new, source) VALUES (?,?,?,?,?,?,?)",
+                          (hood, key, time.time(), field, old, value, "you"))
 
     # ---------- ingesting a save ----------
     def outdated(self, hood):

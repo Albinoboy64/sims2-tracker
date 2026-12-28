@@ -764,7 +764,7 @@ $("#drawer").addEventListener("click", async e => {
     const kept = founder && preset !== "custom" && simsByGuid().get(data.prefs?.legacy_founder);
     if (founder && preset !== "custom" && !kept) setPref("legacy_founder", founder).catch(() => {});
     else if (kept && kept.guid !== founder)   // (E22) it used to say nothing: heirs, Generation and Role are worked out for one legacy family at a time
-      toast(`Legacy family still follows the ${kept.last || kept.first} legacy. Heirs, Generation and Role are for one family at a time.`, false, 12000, {action: {label: "Follow this one", run: () => setFounder(founder)}});
+      toast(`Legacy family still follows the ${kept.last || kept.first} legacy. Heirs, Generation and Role are for one family at a time.`, false, 12000, {one: "founder", action: {label: "Follow this one", run: () => setFounder(founder)}});
     const c = challengeFor(fam);
     return openInstead(c ? {kind: "challenge", id: c.id, tab: "score"} : {kind: "challenge"}, p => p.kind === "challenge" && p.start != null);
   }

@@ -196,11 +196,12 @@ async function whatsNew(since, now, asked) {
   const shown = items.slice(0, 300), more = items.length - shown.length;
   // (1313) someone who's been away a while: the main changes first, and the full list folded under them
   const big = since === "0" || items.length < BIG_JUMP ? [] : WHATS_BIG.filter(([v]) => vCmp(v, since) > 0 && vCmp(v, now) <= 0);
-  const all = shown.map(([v, notes]) => `<h3 class="wn-ver">Version ${esc(v)}</h3><ul class="wn-list">${notes.map(n => `<li>${esc(wnPlain(n))}</li>`).join("")}</ul>`).join("")
+  const list = notes => `<ul class="wn-list">${notes.map(n => `<li>${esc(wnPlain(n))}</li>`).join("")}</ul>`;
+  const all = shown.map(([v, notes]) => big.length ? `<details class="wn-fold"><summary class="wn-ver">Version ${esc(v)}</summary>${list(notes)}</details>` : `<h3 class="wn-ver">Version ${esc(v)}</h3>${list(notes)}`).join("")   // (1474: one fold held every version)
     + (more ? `<p class="hint">And ${more} more version${more === 1 ? "" : "s"} before that: see the release notes on GitHub.</p>` : "");
   d.innerHTML = `<form method="dialog"><h2 id="askTitle">${since === "0" ? "Every version of the tracker" : `What's new in the tracker since version ${esc(since)}`}</h2><div class="ask-body wn-body">`
-    + (!asked && items.length > 1 ? `<p class="hint" style="margin-top:0">You've updated past ${items.length} versions in one go${big.length ? ". These are the main changes" : ": here's everything that's new"}.</p>` : "")
-    + (big.length ? `<ul class="wn-list" id="wnBig">${big.map(([, n]) => `<li>${esc(n)}</li>`).join("")}</ul><details id="wnEach"><summary>Everything, version by version (${items.length})</summary>${all}</details>` : all)
+    + (!asked && items.length > 1 ? `<p class="hint" style="margin-top:0">You've updated past ${items.length} versions in one go${big.length ? ". These are the main changes; everything, version by version, is under them" : ": here's everything that's new"}.</p>` : "")
+    + (big.length ? `<ul class="wn-list" id="wnBig">${big.map(([, n]) => `<li>${esc(n)}</li>`).join("")}</ul><section id="wnEach"><h3 class="wn-ver">Everything, version by version (${items.length})</h3>${all}</section>` : all)
     + `</div><div class="ask-btns">` + (since === "0" ? "" : `<button class="btn link" type="button" id="wnAll">Every version</button>`) + `<button class="btn" id="askNo" type="submit">Close</button>`
     + (since === "0" ? "" : steps.length ? `<button class="btn${feats.length ? "" : " primary"}" type="button" id="wnTour">Take the tour (${steps.length} step${steps.length === 1 ? "" : "s"})</button>` : "")
     + (since === "0" ? [] : feats).map(([k, t], i) => `<button class="btn${i ? "" : " primary"}" type="button" data-wn-feature="${k}" title="A short tour of what's new">Tour of ${esc(t.title.replace(/^The /, "the "))}</button>`).join("")

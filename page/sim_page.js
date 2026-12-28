@@ -401,8 +401,8 @@ const inPlaceOf = s => (h => h.length ? `In place of ${andList(h.map(x => x.firs
 async function setHeir(guid, on) {   // (1344) one heir a generation: whoever it was until now stops being it
   const old = on ? heirsNow(guid) : [];
   try {
-    for (const {guid: was} of old) { await api(`/api/notes/${encodeURIComponent(current)}`, {key: was, field: "heir", value: ""}); (data.notes[was] = data.notes[was] || {}).heir = ""; }
-    await api(`/api/notes/${encodeURIComponent(current)}`, {key: guid, field: "heir", value: on ? "Yes" : ""});
+    await api(`/api/notes/${encodeURIComponent(current)}`, {key: guid, field: "heir", value: on ? "Yes" : "", ...(old.length ? {off: old.map(x => x.guid)} : {})});   // (1436: one save, so a failed one leaves the heir there was)
+    for (const {guid: was} of old) (data.notes[was] = data.notes[was] || {}).heir = "";
     (data.notes[guid] = data.notes[guid] || {}).heir = on ? "Yes" : ""; toast(on ? `👑 Marked as heir${old.length ? `, in place of ${andList(old.map(x => x.first || fullName(x)))}` : ""}` : "No longer the heir"); render(); if (panel && ["sim", "challenge"].includes(panel.kind)) keepFocus(renderPanel); if (treeFocus) renderTree(); }
   catch (e) { toast(couldnt(on ? "mark the heir" : "unmark the heir", e), true); }   // (8.35) not just "save"
 }

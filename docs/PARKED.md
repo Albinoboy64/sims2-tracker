@@ -7,7 +7,24 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.91 to 8.92 (28 Dec 2026).
+Everything before these went out in 8.91 to 8.92 (28 Dec 2026).
+
+- Search: Enter uses all you've typed, however fast. It used to go by the first letters.
+- What's new after a long gap: the main changes come first, and each version opens on its own under them.
+- Heirs: changing a generation's heir is one change, so both can't be left marked.
+- Faces: two of the game's held expressions are named as such, Surprised and Disgusted.
+- Make for the game: after Change it again, undoing either one offers both back, whichever you took out first.
+- Tracker's changes: a Downloads folder the tracker made has an Undo, while it's still empty.
+- Photo Sims: the list follows changes made in another window.
+- Scene: Make it loop brings the music and lights forward with a movement that starts late. It used to refuse.
+- Scene: a dance or move for a Sim on a seat offers to stand them up. A hug from two seats is brought into view.
+- Scene: a Sim seated behind a wall or tall furniture is looked for from above. The How box fits its words.
+- Lot maker: a big house of four storeys needs them alike in walls, with no upright roof ends, as nothing else has been tried in the game. The message says what to change.
+
+## A tracker refused inside the game's folder (1437, 28 Dec 2026)
+
+A new copy put in the game's own folder is refused, and says so, but the launcher has already made an empty `data` folder beside it by then. Harmless
+and not mended: the launcher only changes when it has to.
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
@@ -55,7 +72,7 @@ Both are done (26 Dec 2026): 49, MediaPipe's models run in workers, and 258 take
   a day, and loaded again. Three storeys weren't tried on their own. Refused until they've been tried in the game (`lotmodel.layout`):
   a big house on a foundation (1253, from 8.88) and, from the release after it, every other house whose wall pictures don't fit at 8 pixels a tile but four storeys with no more wall than
   the one tried, 960 tiles or 8 pages at 4 pixels (1291): three storeys, two storeys of many small rooms, four larger storeys. To try: one of each on the Legacy copy. The one tried had no roof; a hipped one was tried on 28 Dec.
-  A roofed one is let through when its wall pictures fit the same limit; one whose gables' ends don't is told to choose Hipped (1410). One hipped roof was seen in the game on 28 Dec; gables haven't been.
+  A roofed one is let through when its wall pictures fit the same limit; one with upright ends (gables) is told to choose Hipped (1410, 1452), and four storeys must have near enough the same walls (1452). One hipped roof was seen in the game on 28 Dec; gables haven't been.
 - **Hats** (1116): snow hat, snow hat with earmuffs, fire fighter helmets and pirate hats. Each kept its own colours, only the hair changed, and elders' hair went grey.
 - **Hair and an outfit recoloured from Downloads** (1208) are listed first and worn right, the hair at elder too.
 - **Mid brown hair** is listed under Brown (1158, 1181). It looks golden beside the game's own brown, which is less than half as light: the made picture's average is the colour that was picked.

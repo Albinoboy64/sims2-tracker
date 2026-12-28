@@ -386,7 +386,17 @@ class ServerTests(TempCase):
         self.assertEqual((notes["0000a001"]["looks"], notes["0000a002"]["looks"]), ("pretty", "ugly-like"))
         self.assertEqual(self.req("POST", f"/api/looks/{hood}", {"keys": ["0000a002"], "value": ""})[0], 200)
         self.assertNotIn("looks", self.store.notes(self.home).get("0000a002", {}))
-        for path, body in [(f"/api/notes/{hood}", {"key": "0000a001", "field": "looks", "value": "gorgeous"}),
+        # (1436) a new heir takes the old one's place in one save
+        heirs = lambda: {k for k, v in self.store.notes(self.home).items() if v.get("heir")}   # noqa: E731
+        self.assertEqual(self.req("POST", f"/api/notes/{hood}", {"key": "0000a001", "field": "heir", "value": "Yes"})[0], 200)
+        self.assertEqual(self.req("POST", f"/api/notes/{hood}", {"key": "0000a002", "field": "heir", "value": "Yes", "off": ["0000a001"]})[0], 200)
+        self.assertEqual(heirs(), {"0000a002"})
+        with mock.patch.object(self.store, "_set_note", side_effect=[None, OSError("disk full")]), self.assertRaises(OSError):
+            self.store.set_note(self.home, "0000a001", "heir", "Yes", ["0000a002"])
+        self.assertEqual(heirs(), {"0000a002"})
+        for path, body in [(f"/api/notes/{hood}", {"key": "0000a001", "field": "heir", "value": "Yes", "off": ["../x"]}),
+                           (f"/api/notes/{hood}", {"key": "0000a001", "field": "looks", "value": "pretty", "off": ["0000a002"]}),
+                           (f"/api/notes/{hood}", {"key": "0000a001", "field": "looks", "value": "gorgeous"}),
                            (f"/api/looks/{hood}", {"keys": ["../x"], "value": "ugly"}),
                            (f"/api/looks/{hood}", {"keys": "0000a001", "value": "ugly"}),
                            (f"/api/looks/{hood}", {"keys": ["0000a001"], "value": "meh"})]:

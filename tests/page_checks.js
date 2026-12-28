@@ -31,12 +31,19 @@
   // the others to another window (audit TS5). The first two checks set the page up, so every part runs them.
   const [PART, PARTS] = (location.hash.match(/part=(\d+)\/(\d+)/) || [0, 1, 1]).slice(1).map(Number);
   const partOf = name => [...name].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % PARTS;
-  let numbered = 0;
+  let numbered = 0, nowIn = "", stoppedIn = "", noAnswer = "";   // (the check going on when the page last took the tracker as stopped, which locks the keyboard)
   async function check(name, fn) {
     if (numbered++ >= 2 && partOf(name) !== PART - 1) return;
     const before = errors.length, t0 = Date.now();
     let why = "";
-    try { await fn(); await sleep(60); } catch (e) { why = String((e && e.message) || e) + ` (then: ${document.querySelector("dialog[open]")?.id || "no"} dialog open, the keyboard on ${document.activeElement?.id || document.activeElement?.className || document.activeElement?.tagName}, the window ${document.hasFocus() ? "" : "not "}in front)`; }   // (28 Dec: two checks of where the keyboard is failed once in a full build, with nothing to say why)
+    nowIn = name;
+    if (!window.setStopped.noted) { const real = window.setStopped; window.setStopped = Object.assign(on => { if (on) stoppedIn = nowIn; real(on); }, {noted: true});
+      // The page's own look for a new save, every 2.5 s, waits while a check stands in for the tracker's answers: one that got a check's answer
+      // took the tracker as stopped, and the checks after it couldn't use the keyboard (seen twice on 28 Dec 2026, on a busy PC)
+      const realApi = window.api, realRefresh = window.refresh, realFetch = window.fetch;
+      window.refresh = async force => force !== false || window.api === ourApi && window.fetch === realFetch ? realRefresh(force) : undefined;
+      const ourApi = window.api = async (path, body) => { try { return await realApi(path, body); } catch (e) { if (!e.status) noAnswer = `${path} at ${Math.round(performance.now())} ms: ${e.message}`; throw e; } }; }
+    try { await fn(); await sleep(60); } catch (e) { why = String((e && e.message) || e) + ` (then: ${stoppedIn && document.body.classList.contains("stopped") ? `the page took the tracker as stopped during "${stoppedIn}" (last request without an answer: ${noAnswer || "none"}), ` : ""}${document.querySelector("dialog[open]")?.id || "no"} dialog open, the keyboard on ${document.activeElement?.id || document.activeElement?.className || document.activeElement?.tagName}, the window ${document.hasFocus() ? "" : "not "}in front)`; }   // (28 Dec: two checks of where the keyboard is failed once in a full build, with nothing to say why)
     const extra = errors.splice(before);
     if (extra.length) why = (why ? why + " | " : "") + "script errors: " + extra.join(" | ");
     checks.push(why ? {name, ok: false, why, ms: Date.now() - t0} : {name, ok: true, ms: Date.now() - t0});
@@ -771,6 +778,14 @@
         btn.click(); await until(() => isHeir(b), "marked"); eq(marked(), [b.guid], "one heir in the generation");
         ok(qa("#toast").some(t => t.textContent.includes(`in place of ${a.first}`)), "and the message says so");
         await setHeir(two.guid, true); eq(marked(), [b.guid], "the founder's own mark leaves them alone");
+        // (1436) one save for both: one that fails leaves the heir there was, here and in the tracker's file
+        const real = window.api, sent = [];
+        window.api = async (p, body) => { if (body?.field === "heir") { sent.push(body); throw new Error("no answer"); } return real(p, body); };
+        try { await setHeir(a.guid, true); } finally { window.api = real; }
+        eq([marked(), sent.length, sent[0].off], [[b.guid], 1, [b.guid]], "a save that fails changes nothing");
+        qa("#toast .toast-x").forEach(x => x.click());
+        await setHeir(a.guid, true);
+        const kept = (await api(`/api/hood/${encodeURIComponent(current)}`)).notes; eq([kept[a.guid]?.heir, kept[b.guid]?.heir || ""], ["Yes", ""], "and one that works changes both");
       } finally { for (const x of [a, b, two]) if (isHeir(x)) await setHeir(x.guid, false); data.prefs = was; await closeAll(); }
     });
 
@@ -1585,12 +1600,12 @@
       const oldest = WHATS_NEW[WHATS_NEW.length - 1][0];
       whatsNew("6.0", pageVersion, false);
       await until(() => q("#ask").open, "the big-jump window");
-      eq(q("#wnEach").open, false, "every version folded to begin with (1313)");
-      q("#wnEach").open = true;
+      eq([qa("#wnEach details").length, qa("#wnEach details[open]").length], [WHATS_NEW.length, 0], "each version folded to begin with (1313, 1474)");
+      ok(qa("#wnEach details").every(d => d.querySelectorAll(".wn-ver, .wn-list").length === 2), "one fold each");
       ok(WHATS_NEW.every(([v]) => has(v)) && !/more version/.test(q("#ask").textContent), `not every version since 6.0 (to ${oldest}) is listed`);
       // (1313) with the main changes first, and the versions folded under them
       const main = () => qa("#wnBig li").length, out = WHATS_BIG.filter(([v]) => vCmp(v, pageVersion) <= 0), top = q("#ask .wn-body").firstElementChild;
-      eq([main(), q("#wnEach").querySelectorAll(".wn-ver").length], [out.length, WHATS_NEW.length], "the main changes, then every version");
+      eq([main(), qa("#wnEach details .wn-ver").length], [out.length, WHATS_NEW.length], "the main changes, then every version");
       ok(/These are the main changes/.test(top.textContent) && q("#wnBig").compareDocumentPosition(q("#wnEach")) & Node.DOCUMENT_POSITION_FOLLOWING, "in that order: " + top.textContent);
       const next = (+pageVersion + 0.01).toFixed(2);   // (a line may wait for the next version, as PARKED's do: it isn't shown till then)
       eq(WHATS_BIG.filter(([v]) => v !== next && !WHATS_NEW.some(w => w[0] === v)).map(([v]) => v), [], "each main change's version is a real one");
@@ -2238,7 +2253,9 @@
       ok((await tools("hel")).every(l => /\bhel/i.test(l)), "only what's called Help: " + await tools("hel"));
       for (const t of ["crash", "dark", "theme", "trial", "died", "settings dark"]) ok((await tools(t)).length, `"${t}" finds something`);
       // (1383) no Sim has it: Enter opens the first thing listed; (1341) the list is over whatever's open below it, a page or a side panel
-      await type("backup"); await until(() => !tableHasSims(), "no Sim called that"); key("Enter", box); await until(() => panel?.kind === "versions", "Enter opens the first listed");
+      await type(""); await until(() => tableHasSims(), "everyone listed");
+      await type("backup"); ok(tableHasSims() && searchTimer, "typed fast: the table hasn't been searched yet (1432)"); key("Enter", box); await until(() => panel?.kind === "versions", "Enter opens the first listed");
+      await closeAll(); await type("skirting"); await until(() => !tableHasSims(), "no Sim called that"); const late = list(); qListDraw(); eq(late, list(), "listed again once the table's been searched");
       const onTop = () => qa("#qList .finder-item").every(x => { const b = x.getBoundingClientRect(); return x.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)); });
       for (const p of [{kind: "today"}, {kind: "sim", guid: who.guid, tab: "overview"}]) {
         await closeAll(); openPanel(p); await until(() => panel?.kind === p.kind, p.kind); await sleep(350);   // (slid in)
@@ -5455,6 +5472,7 @@
         await anim("sad"); eq(plays.map(x => x?.frames), [2], "played");
         q("#f3dOutfit").value = "everyday"; q("#f3dOutfit").dispatchEvent(new Event("change")); await n(7); await sleep(60); eq([plays.length, q("#facesAnim").value], [2, "sad"], "and again on the next outfit");
         await anim(""); eq(plays.at(-1), null, "still again");
+        const names = [...q("#facesAnim").options].map(o => o.textContent); eq(names.length, new Set(names).size, "each has a name of its own (1473): " + names);
       } finally { closePanel(true); window.api = real; window.f3dView = realView; }
     });
 
@@ -6147,6 +6165,17 @@
         openPanel({kind: "challenge", start: f.id});
         (await until(() => q("#dBody [data-chal-go]"), "Start again")).click();
         await until(() => [...qa("#toast .toast")].some(t => /^Couldn't start the challenge: it broke\./.test(t.dataset.msg)), "the error's words");
+        // (1475) a second legacy, started while another is followed: its message goes once that family is followed
+        const two = data.sims.filter(s => s.playable && s.household !== undefined).slice(0, 2), prefs = data.prefs;
+        try {
+          data.prefs = {...(prefs || {}), legacy_founder: two[0].guid};
+          window.api = async (p, b) => b?.action === "create" ? {...chal} : p.startsWith("/api/prefs/") ? {ok: true} : real(p, b);
+          openPanel({kind: "challenge", start: f.id}); const btn = await until(() => q("#dBody [data-chal-go]"), "Start");
+          for (const [id, v] of [["#chalPreset", "legacy"], ["#chalFounder", two[1].guid]]) { const el = q(id); if (![...el.options].some(o => o.value === v)) el.add(new Option(v, v)); el.value = v; }
+          btn.click();
+          const still = () => qa("#toast .toast").filter(t => /still follows/.test(t.dataset.msg)).length;
+          await until(still, "Legacy family still follows the first"); await setFounder(two[1].guid, false, true); eq(still(), 0, "Follow this one stays up after it's followed");
+        } finally { data.prefs = prefs; }
         window.api = real;
         // A16: the table's button and the form reached from Challenges
         eq(q(`#grid [data-chal-start="${f.id}"]`)?.textContent, "＋ Challenge", "the table's button");
@@ -6155,6 +6184,26 @@
         await until(() => panel?.start === f.id && q("#dActions [data-chal-list]"), "‹ Back on the form from Challenges");
         ok(/For one Sim's goal, open their page/.test(q("#dBody").textContent), "where goals are");
       } finally { window.api = real; qa("#toast .toast-x").forEach(x => x.click()); closePanel(true); }
+    });
+
+    await check("1406, 1453, 1493: undoing a changed thing whose original is out too offers either back; 1330: a tracker in the game's folder says so once", async () => {
+      const real = window.api, sent = [], told = store.get("inGameTold", ""), was = UPD, acts = () => qa('#toast .toast[data-one="made"] .toast-act').map(b => b.textContent);
+      let heard = 0; const hear = () => heard++;
+      addEventListener("made-put-back", hear);
+      window.api = async (p, b) => { if (p === "/api/update" && !b) return {in_game_folder: "C:\\Games\\The Sims 2"}; if (p === "/api/studio/made/putback") { sent.push(b); return {ok: true, file: b.file}; } return real(p, b); };
+      try {
+        const from = {file: "Old.package", sha: "ab", what: "the furniture colour “Old”"};
+        madeUndoneToast({ok: true, put_back: true, from}, current, {file: "New.package"});
+        eq(acts(), ["Put it back", "Put the old one back"], "either of them");
+        ok(/and so is the furniture colour “Old”, which it was changed from/.test(q("#toast").textContent), q("#toast").textContent);
+        qa("#toast .toast-act")[1].click(); await until(() => sent.length === 1 && heard === 1, "the old one asked for");
+        eq([sent[0].file, sent[0].sha], ["Old.package", "ab"], "by its own name and bytes");
+        madeUndoneToast({ok: true, put_back: true}, current, {file: "New.package"}); eq(acts(), ["Put it back"], "the new one alone when the old is in the game");
+        madeUndoneToast({ok: true, put_back: false}, current, {file: "New.package"}); eq(acts(), [], "nothing when no copy is kept");
+        store.set("inGameTold", ""); await loadUpdate();
+        ok(!q("#updNote").hidden && /kept inside the game's own folder, C:\\Games\\The Sims 2/.test(q("#updNote").textContent), "said (1437): " + q("#updNote").textContent);
+        q('#updNote [data-upd-seen="folder"]').click(); ok(q("#updNote").hidden, "OK puts it away"); await loadUpdate(); ok(q("#updNote").hidden, "and it isn't said again");
+      } finally { window.api = real; removeEventListener("made-put-back", hear); UPD = was; store.set("inGameTold", told); renderUpdBanner(); qa("#toast .toast-x").forEach(x => x.click()); }
     });
 
     await check("8.35 review A14, A20, A21, A22, A25, A29: Plan from any tab, the usual view, before reading, refusals in words, D, Shift+F10", async () => {

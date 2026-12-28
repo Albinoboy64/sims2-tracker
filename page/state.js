@@ -156,8 +156,9 @@ function areaOf(fam, members) {
   return fam.lot && living.length && living.every(m => m.age === "Young Adult") ? "university" : "";
 }
 showDot();
-let searchTimer;
-$("#q").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { if (!$("#q").value.trim()) restoreShown(); renderSearch(); searchElsewhere(); }, 120); });
+let searchTimer = 0;   // (set while what's typed isn't in the table yet)
+function searchNow() { clearTimeout(searchTimer); searchTimer = 0; if (!$("#q").value.trim()) restoreShown(); renderSearch(); searchElsewhere(); qListAgain(); }
+$("#q").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(searchNow, 120); });
 /* While searching: Sims with that name in your other neighbourhoods, one click away. */
 let elsewhereFor = "";
 async function searchElsewhere() {

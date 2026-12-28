@@ -245,9 +245,9 @@ const F3D_STANCES = {stand: "Standing", relaxed: "Relaxed", neat: "Neat", nice: 
   sit: "Sitting", down: "Lying down", sleep: "Asleep"};   // (the last three: pets' poses, face3d.PET_STANCES)
 /* The game's face animations (face3d.FACE_ANIMS), and each one asked for once. */
 const F3D_FACE_ANIMS = [["natural", "Natural, blinking"], ["swallow", "Natural, swallowing"], ["happy", "Happy, blinking"],
-  ["veryhappy", "Very happy"], ["sad", "Sad, blinking"], ["verysad", "Very sad"], ["surprisenu", "Surprised"], ["disgust", "Disgusted"],
+  ["veryhappy", "Very happy"], ["sad", "Sad, blinking"], ["verysad", "Very sad"], ["surprisenu", "Surprised"], ["disgust", "Disgusted"],   // (1473: the still ones say held where the moving one has the same name)
   ...["smile", "laugh", "kiss", "winkl", "pout", "tired", "interested", "surprise", "embarrassedsmile", "anger", "confused", "disgusted",
-      "embarrassed", "fear", "frown", "horror", "sorrow", "yelling"].map(e => ["pose-" + e, {winkl: "Wink", embarrassedsmile: "Embarrassed smile"}[e] || e[0].toUpperCase() + e.slice(1)])];
+      "embarrassed", "fear", "frown", "horror", "sorrow", "yelling"].map(e => ["pose-" + e, {winkl: "Wink", embarrassedsmile: "Embarrassed smile", surprise: "Surprised, held", disgusted: "Disgusted, held"}[e] || e[0].toUpperCase() + e.slice(1)])];
 const F3D_FACE_GOT = new Map();
 async function f3dFaceAnim(key) {
   if (!F3D_FACE_GOT.has(key)) {

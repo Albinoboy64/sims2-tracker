@@ -996,6 +996,8 @@ Extender installs, the Live link going in or out, what Studio put in the game
 has its own Undo, the same as where the change was made; a version opens
 Versions & backups instead, since switching back is how a version is undone.
 Undone lines stay, greyed, for 30 days. It only reads each part's own record.
+A Downloads folder Studio made for a game without one is listed too; its Undo
+takes it away with the game closed, and only while it's still empty.
 Studio's own windows send you here to undo what they put in the game. Everything
 Studio made keeps a copy when it's undone (photo Sims, songs and lots included),
 and its line has **Put it back**: the copy is checked again and saved as new, with
@@ -1178,8 +1180,8 @@ opens in its own colour; **Each part on its own** gives a top, bottom and shoes 
 eight colours used, **Back to the game's colour** and **Hold to compare**.
 Names and descriptions keep their accents in the game ("Nan's café"); letters it can't show, such as Greek or Chinese, are left
 out, and the window says so.
-**You've made** shows a picture of each thing, with **Change it again…** and Undo. If you took the old one out after changing it,
-Undo of the new one offers the old one back.
+**You've made** shows a picture of each thing, with **Change it again…** and Undo. If you changed one and took both out,
+Undo offers either back.
 **Check only** and **Put in the game** are at the top; pattern, your own picture
 and painting by hand are under **More**, where **Place it by hand** lets you drag
 a picture into place and size it with the mouse wheel (or press **Fit** or
@@ -1272,7 +1274,7 @@ draws the Scene clips), and the top bar says when the video is kept. **Make a
 music video…** (in File, or Add's Music videos) opens Scene's music video maker,
 which says up front who dances, where, and how the camera follows the song; a
 music video keeps the scene it was made in, so Carry on can open it again. Scene's
-button for it is **Dance from a video**; **Make it loop** trims a copied movement so its end meets its start (one that starts later than a song or its lights has to start with them first), **Add it to a
+button for it is **Dance from a video**; **Make it loop** trims a copied movement so its end meets its start (one that starts late comes forward to the start, and its music and lights with it), **Add it to a
 video** puts a finished music video at the end of one of your videos, and Scene records clips (**Record a
 clip**). Videos are kept in the tracker's data folder, never in the game, and show
 on the pages of the Sims in them (Remove takes one off a Sim's page, with Undo).
@@ -1443,7 +1445,7 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   doors, windows, things and storeys upstairs go in the lot bin. Rooms go on ground that isn't too steep, at least 2 tiles from the lot's
   sides and back and a tile back from the street, as near as the game's own lots build walls. Gentle slopes are
   levelled under what you build, as Build mode levels them. Up to three storeys can go above
-  the ground floor, and its walls show dashed while you place things below it (a big house of four storeys has its walls drawn less finely in the neighbourhood view; any other house with more walls than have been tried in the game is refused), each over the one below, reached by the game's own straight,
+  the ground floor, and its walls show dashed while you place things below it (a big house of four storeys has its walls drawn less finely in the neighbourhood view; its storeys need about the same walls and its roofs no upright ends, and any other house with more walls than have been tried in the game is refused), each over the one below, reached by the game's own straight,
   spiral or sweeping stairs, or ones built step by step (under Things). A house can stand on a foundation 75 cm high, with a porch and porch steps; steps are two
   tiles wide, and a porch facing the street needs two clear tiles in front for them. A made house
   costs a family what its land, walls, floors and things are worth. A made house shows in the neighbourhood view with its walls, roof,
