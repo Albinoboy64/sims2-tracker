@@ -2617,7 +2617,7 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   nothing waiting on them being ready); the bigger view and the classic photo studio keep their own.
 - `web/bench.js`: the benchmark above; never loaded by the page, and not in the released copy.
 - `video.py` (0.15): a video from a pasted link (public addresses only, MP4 or WebM, 200 MB at most), kept in
-  `<data>\studio\videos` (the last 5). `vendor/mediapipe`: the pose model and its script, served from `/studio/mp/`
+  `<data>\studio\videos` (the last 5). `vendor/mediapipe`: the pose model and its script, served from `/studio/lib/`
   by a fixed list.
 - `sound.py` (0.14): the game's sound sets and its three formats, and the player's own sound types; read only. Its
   Speex library is `vendor/libspeex-1.dll` (with `vendor/LICENSE-speex.txt`), loaded only after its hash matches.

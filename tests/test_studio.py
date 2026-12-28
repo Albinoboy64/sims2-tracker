@@ -4087,19 +4087,27 @@ class StudioRoutes(TempCase):
         for name, ctype in studio.MP_FILES.items():
             with self.subTest(name=name):
                 c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
-                c.request("GET", "/studio/mp/" + name, headers={"Host": f"127.0.0.1:{self.port}"})
+                c.request("GET", "/studio/lib/" + name, headers={"Host": f"127.0.0.1:{self.port}"})
                 r = c.getresponse()
                 self.assertEqual((r.status, r.getheader("Content-Type")), (200, ctype))
                 self.assertEqual(hashlib.sha256(r.read()).hexdigest(), studio.MP_SHA256[name])
                 c.close()
+                # (2051) asked about each time, so one that changed is never mixed with a kept copy of the others; the week's keeping was under /studio/mp/
+                self.assertEqual(r.getheader("Cache-Control"), "private, no-cache")
+                c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+                c.request("GET", "/studio/lib/" + name, headers={"Host": f"127.0.0.1:{self.port}", "If-None-Match": r.getheader("ETag")})
+                r2 = c.getresponse()
+                self.assertEqual((r2.status, r2.read()), (304, b""))
+                c.close()
+                self.assertEqual(self.req("GET", "/studio/mp/" + name)[0], 404)
         self.assertEqual(set(studio.MP_SHA256), set(studio.MP_FILES))   # (0.25) every file pinned
         was = studio.MP_SHA256["face_landmarker.task"]
         studio.MP_SHA256["face_landmarker.task"] = "0" * 64; studio._mp_ok.clear()
         try:
-            self.assertEqual(self.req("GET", "/studio/mp/face_landmarker.task")[0], 404)   # (a changed file isn't served)
+            self.assertEqual(self.req("GET", "/studio/lib/face_landmarker.task")[0], 404)   # (a changed file isn't served)
         finally:
             studio.MP_SHA256["face_landmarker.task"] = was; studio._mp_ok.clear()
-        for path in ("/studio/mp/LICENSE-mediapipe.txt", "/studio/mp/../sound.py", "/studio/mp/vision_bundle.mjs.map"):
+        for path in ("/studio/lib/LICENSE-mediapipe.txt", "/studio/lib/../sound.py", "/studio/lib/vision_bundle.mjs.map"):
             with self.subTest(path=path):
                 self.assertEqual(self.req("GET", path)[0], 404)
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)

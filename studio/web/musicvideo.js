@@ -66,7 +66,7 @@
 
   // ---------------------------------------------------------------- the look models (ONNX Runtime Web, as SFace)
   let reidP = null;
-  const reidModels = () => (reidP ||= Promise.all(["osnet_ain_x1_0.onnx", "osnet_x1_0_market.onnx"].map(n => K().ortModel("/studio/mp/" + n)))
+  const reidModels = () => (reidP ||= Promise.all(["osnet_ain_x1_0.onnx", "osnet_x1_0_market.onnx"].map(n => K().ortModel("/studio/lib/" + n)))
     .then(([ain, market]) => ({ain, market}), e => { reidP = null; throw e; }));   // (audit of 8.47, item 49: each in a worker)
   const MEAN = [0.485, 0.456, 0.406], SD = [0.229, 0.224, 0.225];
   const crop128 = document.createElement("canvas"); crop128.width = 128; crop128.height = 256;

@@ -14,6 +14,8 @@ Everything before these went out in 8.91 to 8.99 (28 Dec 2026).
 - Make for the game and Scene: about 1,300 names of the game's things read as they should, such as Scratching post, Fountain monkey ruins and Moustache.
 - Studio, copying a video: the preview says when it has read someone as sitting, or can't tell, and which choice puts it right.
 - Studio: the message with Undo after removing something stays for 8 seconds, as elsewhere in the tracker.
+- Studio: after an update, finding faces and people no longer stops with "aborted()". The window could go on using some of the last version's files for a week.
+- Studio, videos from this PC: one that's cut short says so instead of coming out black, a browser's own recording has its whole length, and a file that isn't a video says so.
 - Photo Sims: a dim photo now says to check the skin tone and hair colour, which are hard to tell in it.
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)

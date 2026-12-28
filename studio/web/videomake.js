@@ -515,7 +515,11 @@
     let can = false;
     try { can = (await VideoDecoder.isConfigSupported(config)).supported; } catch {}
     if (!can) return {ok: false, why: `this window can't read its kind of video (${String(tr.codec).split(".")[0]}); saved as H.264 it would work`};
-    const secs = (tr.duration && tr.timescale ? tr.duration / tr.timescale : info.duration / info.timescale) || 0;
+    // (2053) cut short after its details, as a download that stopped is: the pictures that aren't there came out black, and nothing said so
+    const last = (file.getTrackById(tr.id)?.samples || []).reduce((m, x) => Math.max(m, x.offset + x.size), 0);
+    if (last > blob.size) return {ok: false, why: "it's cut short, so some of its pictures are missing. Try copying or saving it again"};
+    // (2052: one made in pieces, as a browser's recording is, says in its track only how long the first piece is)
+    const movie = info.duration / info.timescale || 0, own = tr.duration / tr.timescale || 0, secs = info.isFragmented ? Math.max(own, movie, info.fragment_duration / info.timescale || 0) : own || movie;
     const side = turn % 180 !== 0;
     return {ok: secs > 0, why: secs > 0 ? "" : "it has no length", secs, sound: !!info.audioTracks?.length, turn, w: side ? tr.video.height : tr.video.width, h: side ? tr.video.width : tr.video.height};
   }

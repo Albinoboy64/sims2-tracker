@@ -6,9 +6,9 @@
 "use strict";
 let ort = null, session = null;
 async function start(model) {
-  ort = await import("/studio/mp/ort.wasm.min.mjs");
+  ort = await import("/studio/lib/ort.wasm.min.mjs");
   ort.env.wasm.numThreads = 1; ort.env.wasm.proxy = false;
-  ort.env.wasm.wasmPaths = {mjs: "/studio/mp/ort-wasm-simd-threaded.mjs", wasm: "/studio/mp/ort-wasm-simd-threaded.wasm"};
+  ort.env.wasm.wasmPaths = {mjs: "/studio/lib/ort-wasm-simd-threaded.mjs", wasm: "/studio/lib/ort-wasm-simd-threaded.wasm"};
   const r = await fetch(model);
   if (!r.ok) throw new Error("the model's files are missing or changed");
   session = await ort.InferenceSession.create(new Uint8Array(await r.arrayBuffer()), {executionProviders: ["wasm"]});

@@ -148,7 +148,7 @@
   // (0.27) heavy: MediaPipe's most accurate pose model, for each person's own close look (slower; the search for people
   // keeps the full one)
   const poseOptions = (mode, numPoses, heavy = false) => (
-      {baseOptions: {modelAssetPath: `/studio/mp/pose_landmarker_${heavy ? "heavy" : "full"}.task`, delegate: "CPU"}, runningMode: mode, numPoses,   // (CPU: no extra 3D context next to Scene's own)
+      {baseOptions: {modelAssetPath: `/studio/lib/pose_landmarker_${heavy ? "heavy" : "full"}.task`, delegate: "CPU"}, runningMode: mode, numPoses,   // (CPU: no extra 3D context next to Scene's own)
        minPoseDetectionConfidence: 0.3, minPosePresenceConfidence: 0.3, minTrackingConfidence: 0.3});
   const poseModel = async (mode = "VIDEO", numPoses = 4, heavy = false) => mpTask("PoseLandmarker", poseOptions(mode, numPoses, heavy));
   // one worker of ours, started with `first`: {ask, waiting(): how many answers it owes, close, dead(): it stopped}
@@ -263,7 +263,7 @@
   // lets it go as it's read unless asked, and the samples then come out empty). boxBytes: a box's own bytes as the file has them,
   // without its 8-byte head (never written out again by mp4box: 2.6.0 clears four bits of an HEVC video's settings that are meant to be set)
   let mp4boxP = null;
-  const mp4box = () => (mp4boxP ||= import("/studio/mp/mp4box.all.mjs").catch(() => { mp4boxP = null; throw new Error("its reader didn't load"); }));
+  const mp4box = () => (mp4boxP ||= import("/studio/lib/mp4box.all.mjs").catch(() => { mp4boxP = null; throw new Error("its reader didn't load"); }));
   const mp4File = async () => (await mp4box()).createFile(true);
   const boxBytes = (buf, box) => new Uint8Array(buf.slice(box.start + 8, box.start + box.size));
   // every frame from t0 to t1 of an MP4 (a File, or the tracker's own copy by its address), small and with its light

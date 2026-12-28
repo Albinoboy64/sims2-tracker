@@ -565,10 +565,16 @@
         const bounce = f => { const p = at(f); return {...p, w: p.w.map(v => [...v]), img: p.img.map(v => [...v])}; }, aside = (p, dx) => ({...p, img: p.img.map(([x, y]) => [x + dx, y])});
         const choose = async () => { const dt = new DataTransfer(); dt.items.add(film); q("#scMvFileIn").files = dt.files; q("#scMvFileIn").dispatchEvent(new Event("change")); await until(() => q("#scMvFind").offsetParent && !q("#scMvFind").disabled && !q("#scMvFind").hidden, "the video open", 15000);
           const here = q('input[name="scMvHow"][value="page"]'); if (here && !here.checked) here.click(); };   // (never the capture helper, where this PC has one)
+        {   // (2055) a file that isn't a video at all isn't called an HEVC one from a phone
+          const dt = new DataTransfer(); dt.items.add(new File(["only some words"], "notes.mp4", {type: "video/mp4"})); q("#scMvFileIn").files = dt.files; q("#scMvFileIn").dispatchEvent(new Event("change"));
+          await until(() => /isn't a video file\. Choose an MP4, MOV or WebM\./.test(q("#scMvSet").textContent), "said plainly", 10000);
+          ok(!q("#scMvConvert"), "and no offer to convert it");
+        }
         const people = async (most, few) => {   // (what the search found, told as if it had: one at `most` throughout, one at `few` for two thirds)
           const f0 = MV.found[0], N = f0.frames.length;
           for (let f = 0; f < N; f++) f0.frames[f] = [aside(bounce(f), most), ...(f < 0.67 * N ? [aside(bounce(f), few)] : [])];
-          q("#scMvFind").click(); await until(() => q("#scMvBody").dataset.step === "2", "the people", 15000);
+          const film0 = q("#scMvVid"); q("#scMvFind").click();
+          await until(() => q("#scMvBody").dataset.step === "2", "the people", 15000).catch(e => { throw new Error(`${e.message} | the box: ${q("#scMvSet").textContent.slice(0, 120)} | the film: ${film0?.error?.message || "no error"}, ${film0 === q("#scMvVid") ? "still there" : "replaced"}`); });   // (28 Dec: failed twice in 20 runs, cause not found)
           return [...q("#scMvWho").textContent.matchAll(/Followed (all|nearly|for most)/g)].map(m => m[1]);
         };
         let kept = null;   // (1111: a search that found no one isn't kept, so the button looks again; here it's caught on the way in)

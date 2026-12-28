@@ -627,7 +627,7 @@
       const s = simsByGuid().get(f.members[0]);
       openPanel({kind: "sim", guid: s.guid, tab: "overview"});
       await until(() => q("#goalCard"), "the Sim's Overview");
-      await until(() => document.activeElement?.id === "dName", "the keyboard on their name");   // (a moment after opening: on a busy PC it came after the presses below)
+      await sleep(100);   // (openPanel puts the keyboard on their name 60 ms after opening: on a busy PC that came after the presses below)
       eq(qa("#dTabs .tab").map(t => t.dataset.tab), ["overview", "rels", "notes", "history"], "the tabs");
       ok(!q("#heirChk") && !/Latest note/.test(q("#dBody").textContent), "the Heir tick box or Latest note is still on Overview");
       // what's played with first, their story last (owner, 28 Dec 2026)

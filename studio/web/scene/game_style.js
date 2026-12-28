@@ -741,11 +741,11 @@
   // movements); then each value smoothed over the clip, gaps filled between the frames where it was seen
   async function handModel() {
     return mpAside("HandLandmarker",
-      {baseOptions: {modelAssetPath: "/studio/mp/hand_landmarker.task", delegate: "CPU"}, runningMode: "IMAGE", numHands: 2, minHandDetectionConfidence: 0.3, minHandPresenceConfidence: 0.3});
+      {baseOptions: {modelAssetPath: "/studio/lib/hand_landmarker.task", delegate: "CPU"}, runningMode: "IMAGE", numHands: 2, minHandDetectionConfidence: 0.3, minHandPresenceConfidence: 0.3});
   }
   async function faceMoveModel() {
     return mpAside("FaceLandmarker",
-      {baseOptions: {modelAssetPath: "/studio/mp/face_landmarker.task", delegate: "CPU"}, runningMode: "IMAGE", numFaces: 1, minFaceDetectionConfidence: 0.3, outputFaceBlendshapes: true,
+      {baseOptions: {modelAssetPath: "/studio/lib/face_landmarker.task", delegate: "CPU"}, runningMode: "IMAGE", numFaces: 1, minFaceDetectionConfidence: 0.3, outputFaceBlendshapes: true,
        outputFacialTransformationMatrixes: true});   // (0.30: the head's turn too)
   }
   // the face's movements as the Sim's own face shapes (-1 to 1; the same shapes the game's expressions and Face sliders

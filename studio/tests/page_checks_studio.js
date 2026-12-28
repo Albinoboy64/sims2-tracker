@@ -5601,6 +5601,21 @@
       eq((await vm.fileInfo(new Blob([new Uint8Array(64)]))).why, "it isn't an MP4 or MOV video", "a file that isn't a video");
       const ftyp = new Uint8Array([0, 0, 0, 16, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0, 0, 0, 0]);
       eq((await vm.fileInfo(new Blob([ftyp, new Uint8Array(40)]))).why, "no video could be found in it", "an MP4 with nothing in it");
+      // (2053) one cut short after its details isn't taken as whole; (2052) a browser's own recording, made in pieces, has its whole length
+      if (!window.StudioMp4) await new Promise((done, fail) => document.head.appendChild(Object.assign(document.createElement("script"), {src: "/studio/mp4write.js", onload: done, onerror: () => fail(new Error("mp4write.js didn't load"))})));
+      const made = window.StudioMp4.moovFor({W: 640, H: 360, fps: 30, durMs: 3000, sizes: Array(90).fill(400), keys: [1], video0: 32, avcC: Uint8Array.from([1, 66, 224, 40, 255, 225, 0, 4, 103, 66, 224, 40, 1, 0, 4, 104, 206, 60, 128]), sound: null, mdatAt: 32});
+      const whole = new Uint8Array(made.mdatEnd - 32), film = "video/mp4;codecs=avc1.42E01E"; new DataView(whole.buffer).setUint32(0, whole.length); whole.set([0x6d, 0x64, 0x61, 0x74], 4);
+      const full = await vm.fileInfo(new Blob([window.StudioMp4.ftyp(), whole, made.moov]));
+      if (!/can't read its kind/.test(full.why)) {   // (an Edge without H.264 can't say)
+        eq([full.ok, full.secs], [true, 3], "a whole video, and its length");
+        ok(/cut short/.test((await vm.fileInfo(new Blob([window.StudioMp4.ftyp(), made.moov, new Uint8Array(2000)]))).why), "one cut short is said to be");
+        if (window.MediaRecorder?.isTypeSupported(film)) {
+          const cv = document.createElement("canvas"), g = cv.getContext("2d"), rec = new MediaRecorder(cv.captureStream(20), {mimeType: film}), got = []; cv.width = 320; cv.height = 240;
+          rec.ondataavailable = e => got.push(e.data); const ended = new Promise(r => { rec.onstop = r; }); g.fillRect(0, 0, 320, 240); rec.start();
+          for (let k = 0; k < 24; k++) { g.fillStyle = k % 2 ? "#345" : "#a46"; g.fillRect(0, 0, 320, 240); await sleep(50); }
+          rec.stop(); await ended; const long = (await vm.fileInfo(new Blob(got))).secs; ok(long > 0.8, `a recording made in pieces: ${long} s of about 1.2`);
+        }
+      }
       key("Escape", q("#veDialog"));
       await until(() => q("#veDialog").hidden, "the Add box to close");
       for (let i = 0; i < 4 && StudioVideos.isOpen && !qa("#toast .toast.show").some(t => /again to close the video editor/.test(t.textContent)); i++) key("Escape", q("#studioVideos"));
@@ -6070,7 +6085,7 @@
         const warned = [], warn = console.warn; console.warn = (...a) => warned.push(a.join(" ")); const err = console.error;
         console.error = (...a) => { if (!/onnxruntime/.test(a[0])) err(...a); };   // (the library's own notes about the model)
         try {
-          const name = "/studio/mp/face_recognition_sface_2021dec_int8.onnx", x = () => Float32Array.from({length: 3 * 112 * 112}, (_, i) => (i * 37) % 256);
+          const name = "/studio/lib/face_recognition_sface_2021dec_int8.onnx", x = () => Float32Array.from({length: 3 * 112 * 112}, (_, i) => (i * 37) % 256);
           const off = await StudioScene.kit.ortModel(name), a = await off.run(x(), [1, 3, 112, 112]);
           eq(warned.length, 0, "the worker didn't start: " + warned);
           window.Worker = class { constructor() { throw new Error("no workers"); } };

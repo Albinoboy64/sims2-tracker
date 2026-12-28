@@ -118,6 +118,8 @@
         foundAs = ""; looked = new Map(); raws = new Map(); picks = []; fixAll = fixStart(); smoothWas = null; fixOf.clear(); busyWith(false); said("");
         $b("#scMvPickBar").hidden = $b("#scMvBg").hidden = true; $b("#scMvPickBar").dataset.key = ""; $b("#scMvName").innerHTML = `<b>${esc(nm)}</b>`; $b("#scMvWho").innerHTML = $b("#scMvChoose").innerHTML = "";
       };
+      // (2055) whether a file starts as one of the kinds of video there are does: MP4 and MOV, WebM and MKV, AVI, Ogg, MPEG, WMV, FLV
+      const filmLike = b => { const s = String.fromCharCode(...b); return /^....(ftyp|moov|mdat|wide|free|skip|pnot)/s.test(s) || /^(\x1aE\xdf\xa3|RIFF|OggS|\0\0\x01|0&\xb2u|FLV|G)/.test(s) || /^....G/s.test(s); };
       const open = (url, nm, back = null) => {
         if (!mine()) { URL.revokeObjectURL(url); return; }
         fresh(nm); isPhoto = false; MV.url = url;
@@ -126,12 +128,19 @@
         panes(`<video id="scMvVid" muted playsinline controls preload="auto"></video>`);
         $b("#scMvSet").innerHTML = `<p class="hint">Opening the video…</p>`; go(1); $b("#scMvFind").disabled = true;
         const v = vid();
-        const cant = why2 => {
+        const cant = (why2, instead = "Try it saved as an MP4 (H.264).") => {
+          trim = null; $b("#scMvFind").disabled = true;   // (one that stops after it opened: its settings are gone, so there's nothing to look through)
           const can = srcFile && window.StudioConvert?.could(srcFile), from2 = srcFile;   // (8.47)
-          $b("#scMvSet").innerHTML = `<p class="err">Couldn't open that video: ${stopped(why2)} ${can ? "Windows can make a copy this window reads." : "Try it saved as an MP4 (H.264)."}</p>` + (can ? `<button type="button" class="btn small" id="scMvConvert">Convert it…</button>` : "");
+          $b("#scMvSet").innerHTML = `<p class="err">Couldn't open that video: ${stopped(why2)} ${can ? "Windows can make a copy this window reads." : instead}</p>` + (can ? `<button type="button" class="btn small" id="scMvConvert">Convert it…</button>` : "");
           if (can) $b("#scMvConvert").onclick = async () => { const g = await window.StudioConvert.offer(from2, `It can't be opened as it is: ${why2}.`); if (g && mine()) openFile(g); };
         };
-        v.onerror = () => { if (v.getAttribute("src")) cant(v.error?.code === 4 ? "its format can't be played here (often HEVC, from a phone)" : "it couldn't be read"); };
+        v.onerror = async () => {
+          if (!v.getAttribute("src") || vid() !== v) return;
+          const b = srcFile ? new Uint8Array(await srcFile.slice(0, 16).arrayBuffer().catch(() => new ArrayBuffer(0))) : null;
+          if (!mine() || vid() !== v) return;   // (another one chosen meanwhile)
+          if (b && !filmLike(b)) { srcFile = null; return cant("it isn't a video file", "Choose an MP4, MOV or WebM."); }   // (2055)
+          cant(v.error?.code === 4 ? "its format can't be played here (often HEVC, from a phone)" : "it couldn't be read");
+        };
         v.onloadedmetadata = () => {
           if (!v.videoWidth) return cant("its picture couldn't be read, only its sound (often an HEVC video)");
           $b("#scMvFind").disabled = false; settings(v, back);

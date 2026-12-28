@@ -4,14 +4,19 @@
 
 def handle_get(h, path, qs):
     """A GET under /studio/ or /api/studio/. h is server.Handler; returns its reply."""
-    if path.startswith("/studio/mp/"):
-        name = path[len("/studio/mp/"):]
+    if path.startswith("/studio/lib/"):
+        name = path[len("/studio/lib/"):]
         if name not in MP_FILES:
             return h._send(404, {"error": "not found"})
+        # (2051) asked about each time, by what's in it: these said to keep them for a week, under /studio/mp/, so after 8.99's newer MediaPipe
+        # the browser could go on with 8.98's, or with some of each, which stops as it starts. So the address is another one now too.
+        head = {"Cache-Control": "private, no-cache", "ETag": '"%s"' % MP_SHA256[name][:32]}
+        if h.headers.get("If-None-Match") == head["ETag"]:
+            return h._send(304, b"", MP_FILES[name], head)
         data = mp_file(name)
         if data is None:   # (changed or missing since it was checked: never served)
             return h._send(404, {"error": "Couldn't load Studio's pose model: its files changed since they were checked. Build the test copy again."})
-        return h._send(200, data, MP_FILES[name], {"Cache-Control": "private, max-age=604800"})
+        return h._send(200, data, MP_FILES[name], head)
     if path.startswith("/studio/"):
         name = path[len("/studio/"):]
         if name not in FILES or not os.path.isfile(os.path.join(WEB, name)):   # (bench.js isn't in the test build)
