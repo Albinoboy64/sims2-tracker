@@ -477,7 +477,7 @@
       // on a picture w x h); several face points on one head point: their average
       const movesOf = (map, P, w, h) => {
         const pairs = [];
-        for (let k = 0; k < Math.min(468, P.length); k++) if (map.vert[k] >= 0) pairs.push(k);
+        for (let k = 0; k < Math.min(468, P.length); k++) if (map.vert[k] >= 0 && P[k]) pairs.push(k);
         if (pairs.length < 40) throw new Error("too few face points matched");
         const Q = pairs.map(k => [P[k].x * w, P[k].y * h, P[k].z * w]), R = pairs.map(k => map.L[k]);
         let laid = lay(Q, R);
@@ -500,6 +500,23 @@
         return new Map([...by].map(([v, s]) => [v, [s[0] / s[3], s[1] / s[3], s[2] / s[3]]]));
       };
       const clip = d => d.map(x => Math.max(-0.99, Math.min(0.99, x)));
+      // (646, 28 Dec 2026) the average person's moves on a teen's or child's plain head: the average grown-up put back together as face points
+      // (the adult head's own, moved by the averages), made a child for a child (photo_young.json: how each point shifts across and down, in face widths, from
+      // published measurements at 5 to 11; teens are within a third of a spread of grown-ups), and laid on that age's head as a photo is
+      const youngAverage = async (map, sex, age, avg) => {
+        const grown = await headMap(sex, "Adult"), P = grown.L.map((p, k) => {
+          const a = grown.vert[k] >= 0 && k < 468 ? avg[grown.vert[k]] : null;
+          return a ? {x: p[0] + a[0] * grown.S * grown.flip, y: p[1] - a[2] * grown.S, z: p[2] - a[1] * grown.S * grown.flip} : null;
+        });
+        PH.grownPoints = {P: P.map(p => p && [p.x, p.y, p.z]), L: grown.L.slice(0, 468)};   // (tools/young_faces.py reads them)
+        if (age === "Child") {
+          const t = PH.youngOverride?.[sex] || (await (PH.youngP ||= fetch("/studio/photo_young.json").then(r => r.json()).then(a => { if (!a?.[sex]) throw new Error("no children's shape"); return a; },
+                                                                                          e => { PH.youngP = null; throw e; })))[sex];
+          const wide = Math.hypot(...["x", "y", "z"].map(c => grown.L[454]["xyz".indexOf(c)] - grown.L[234]["xyz".indexOf(c)]));
+          P.forEach((p, k) => { const d = t[k]; if (p && d) { p.x += d[0] * wide; p.y += d[1] * wide; } else P[k] = null; });
+        }
+        return Object.fromEntries(movesOf(map, P, 1, 1));
+      };
       // (0.67, B14) what the fit aims at: the photo's own point moves on the plain Sim head (raw), or, with PH.distinct, what
       // makes this person themselves: the average person's moves for their sex taken off first (photo_average_moves.json,
       // from the tuning portraits), so the Sim starts from the game's own face instead of being pushed towards a human
@@ -521,11 +538,13 @@
           return got;
         }
         const raw = movesOf(map, ph.L, ph.cv.width, ph.cv.height);
-        if (!(PH.distinct ?? PHOTO_DISTINCT) || photoFitAge(ph) !== "Adult") return {raw, want: raw, rows: [...raw.keys()]};   // (the averages are for the adult head)
+        const age = photoFitAge(ph);
+        if (!(PH.distinct ?? PHOTO_DISTINCT) || age !== "Adult" && PH.grownOnly) return {raw, want: raw, rows: [...raw.keys()]};   // (PH.grownOnly: the way before 28 Dec 2026, for measuring)
         const avg = PH.avgOverride?.[sex] || (await (PH.avgP ||= fetch("/studio/photo_average_moves.json").then(r => r.json()).then(a => { if (!a?.[sex]) throw new Error("no average moves"); return a; },
                                                                                    e => { PH.avgP = null; throw e; })))[sex];   // (B: PH.avgOverride, measuring only)
+        const mine = age === "Adult" ? avg : await youngAverage(map, sex, age, avg);
         const want = new Map();
-        for (const [v, d] of raw) { const a = avg[v]; if (a) want.set(v, d.map((x, i) => x - a[i])); }   // (points the average lacks are left out)
+        for (const [v, d] of raw) { const a = mine[v]; if (a) want.set(v, d.map((x, i) => x - a[i])); }   // (points the average lacks are left out)
         return {raw, want, rows: [...want.keys()]};
       };
       // (13 Dec 2026, more photos) which way a face in a photo is turned, from the face model's own depth: the line
@@ -1003,9 +1022,9 @@
           if (best && best.got !== got) { got = best.got; PH.stats.resid = got.resid ?? PH.stats.resid; }
           if (best) { PH.stats.drawn = best.drawn; PH.stats.bestRound = best.round; }
         }
-        if ((PH.distinct ?? PHOTO_DISTINCT) && (PH.carry ?? PHOTO_CARRY) && photoFitAge(ph) === "Adult" && n === ph.run) {
+        if ((PH.distinct ?? PHOTO_DISTINCT) && (PH.carry ?? PHOTO_CARRY) && (photoFitAge(ph) === "Adult" || !PH.grownOnly) && n === ph.run) {
           ph.distinctFit = {...(got.fit || {})};   // (0.71: kept, so the Sims-style face can be ticked on and off without fitting again)
-          got = {...got, fit: await carryAcross(got.fit || {}, sex, ph.sims && !PH.styleGain && !PH.fewTop ? SIMS_STYLE : null)};
+          got = {...got, fit: await carryAcross(got.fit || {}, sex, ph.sims && photoFitAge(ph) === "Adult" && !PH.styleGain && !PH.fewTop ? SIMS_STYLE : null)};
           ph.carriedFit = got.fit;   // (0.74: the face as carried across; anything changed after it is kept when Sims-style is ticked)
         }
         if ((PH.tries ?? 0) > 0 && n === ph.run) {   // (the measuring runs)

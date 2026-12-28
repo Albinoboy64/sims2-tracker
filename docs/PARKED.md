@@ -23,6 +23,7 @@ Everything waiting here before went out in 8.91 to 8.97 (28 Dec 2026).
 - There's a more accurate way to copy one person's movement, the capture helper, for those happy to set it up by hand: the Studio guide says how.
 - In a short window, Scene's controls sit beside the picture instead of under it.
 - Copying a video: a quick sit (0.8 seconds or longer; it was 1.2) is copied as sitting, not half standing.
+- Photo Sims: children's and teens' photos give faces that suit their age, without the small eyes and heavy noses they had.
 - Photo Sims: a second face-on photo that's dim or smiling is no longer used for the face, as it made the likeness worse. Its card says so.
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)

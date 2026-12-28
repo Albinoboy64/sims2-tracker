@@ -26,6 +26,10 @@ Create parts) fill the window.
 - **Quick sits and weak extra photos** (28 Dec 2026, waiting for a release; 650, 640, 658). A sit is copied as one from 0.8 s (`S3.SIT_RUN`, 12 frames), not 1.2: no new mistakes on the sitting set, where 9 frames
   read 279 more dancers as sitting. No real clip of a quick sit was found, so that's made-up bodies. Another face-on photo that is dim or smiling (`leftOut`) is left out of a photo Sim's face and says so on its
   card; it still counts for hair, clothes and colours.
+- **Children's and teens' photos** (646, 28 Dec 2026, waiting for a release). Adults' photos are read against the average grown-up (0.67 B14), young ones weren't: 2 to 15 of a face's 52 sliders sat at their ends, with
+  small eyes and heavy noses. Now `youngAverage` (online.js) puts the average grown-up on the teen's or child's own head, made a child for a child (`photo_young.json`, `tools/young_faces.py`, from the 3D Facial
+  Norms), and the face is carried across to the Sims as an adult's is. On four children's and five teens' photos none now sits at its end. How like the person they are wasn't measured, only looked at. Young photo
+  Sims already made keep their faces.
 - **Smooth and fix turned a dancer the wrong way** (1588, 28 Dec 2026). `undoFlips` (smooth.js) took a half-turn off everyone after any jump, even one that never came back. All three bad runs measured (a lindy hop, a club clip twice) had exactly one jump; the lindy hop's joints were 0.229 torso lengths
   from a second body finder's before Smooth and fix and 0.337 after. A jump is now undone only with its return within a second, the nearest two first: on another run two jumps
   3.2 s apart were two real turns, and pairing them turned the stretch between, where the video shows his back, to face the front.

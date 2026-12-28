@@ -42,7 +42,7 @@ FILES = {"shell.js": "text/javascript; charset=utf-8", "scene.js": "text/javascr
          "gamedance.js": "text/javascript; charset=utf-8", "dances.js": "text/javascript; charset=utf-8", "mp4write.js": "text/javascript; charset=utf-8", "videoedit.js": "text/javascript; charset=utf-8", "videomake.js": "text/javascript; charset=utf-8",
          "maker.js": "text/javascript; charset=utf-8", "leaving.js": "text/javascript; charset=utf-8", "bigsend.js": "text/javascript; charset=utf-8", "makermoving.js": "text/javascript; charset=utf-8", "makersizes.js": "text/javascript; charset=utf-8", "makershapes.js": "text/javascript; charset=utf-8", "videoconvert.js": "text/javascript; charset=utf-8", "lotmaker.js": "text/javascript; charset=utf-8", "lotkeep.js": "text/javascript; charset=utf-8", "colourpick.js": "text/javascript; charset=utf-8", "sliders.js": "text/javascript; charset=utf-8",
          "face_points_model.json": "application/json", "photo_average_moves.json": "application/json", "makeup.json": "application/json", "accessories.json": "application/json",
-         "online_means.json": "application/json", "photo_look.json": "application/json"}   # (bench.js: loaded by hand on a scratch tracker only; mpworker.js: 0.35, the pose model in workers)
+         "online_means.json": "application/json", "photo_look.json": "application/json", "photo_young.json": "application/json"}   # (bench.js: loaded by hand on a scratch tracker only; mpworker.js: 0.35, the pose model in workers)
 
 # MediaPipe (step 10: body points from a video, in the page): Google's tasks-vision 1.5.0 from npm (checked against
 # npm's SHA-512) and its pose model, Apache 2.0, in vendor/mediapipe; served from /studio/mp/ by this fixed list only
