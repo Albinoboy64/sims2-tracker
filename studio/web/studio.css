@@ -397,6 +397,7 @@ body.studio-scene-open { overflow: hidden; }
 
 /* ---- (Part 7) Scene's one-row top bar, the In the scene list, the panel's heading and tabs */
 .sc-top { flex-wrap: wrap; overflow: visible; }   /* (one row at every size; a second only when larger text needs it, so × is never off the edge) */
+.sc-top > .sc-close { margin-left: auto; }   /* (at the right on a second row too) */
 .sc-top .btn.primary { white-space: nowrap; }
 .sc-top .btn, .sc-top .chip-btn { white-space: nowrap; }
 .sc-narrow { display: none; }
@@ -416,20 +417,23 @@ body.studio-scene-open { overflow: hidden; }
   .sc-grp .sc-title { max-width: 9em; }
   .sc-top { gap: 6px; padding: 6px 8px; }
 }
-@media (max-width: 999px) {
+@media (max-width: 1149px) {   /* (999: from 1,000 to about 1,040, × went to a row of its own; with room for a long name and "changed") */
   .sc-grp .sc-title { max-width: 5em; }
   .sc-grp .btn, .sc-grp .chip-btn { padding: 3px 7px; }
 }
-@media (min-width: 900px) and (max-width: 959px) {
+@media (max-width: 1049px) {
   .sc-grp .btn, .sc-grp .chip-btn { padding: 3px 5px; }
   .sc-grp .sc-title { max-width: 4em; }
   .sc-top { gap: 4px; }
   .sc-grp .sc-grpline { margin: 0 1px; }
 }
-/* below about 900 px: the panel docks under the picture in two columns, and More holds what the bar leaves out */
-@media (max-width: 899px) {
+/* below about 990 px ⋯ holds what the bar leaves out; below 900 the panel docks under the picture in two columns */
+@media (max-width: 989px) {
   .sc-top .sc-wide { display: none !important; }
   .sc-narrow { display: contents; }
+  .sc-grp .btn, .sc-grp .chip-btn { padding: 3px 7px; }
+}
+@media (max-width: 899px) {
   .sc-top { gap: 4px; padding: 6px 8px; }
   .sc-body { flex-direction: column; }
   .sc-right { width: auto; height: 236px; border-left: 0; border-top: 1px solid var(--line); padding: 6px 12px 10px; }

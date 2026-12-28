@@ -1107,7 +1107,7 @@
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
       for (const id of ["scListMenu", "scUndo", "scRedo", "scViewMenu", "scMoveMenu", "scCopy", "scAnim", "scPhoto", "scFileMenu", "scSave", "scSaveNew", "scOpen", "scMoreMenu", "scKeys", "scGameSong", "scMts", "scMade", "scClose"]) ok(q("#" + id), id + " is in the top bar");
       eq(qa("#scTop button").filter(b => !b.closest(".sc-menu-pop") && b.offsetWidth).map(b => b.dataset.scTool ? b.textContent : b.id || b.textContent).join(" "),
-         innerWidth >= 900 ? "scFileMenu scAddTop scListMenu Select Pose Camera scViewMenu scUndo scRedo scMoveMenu scPhoto scMoreMenu scClose" : "scAddTop scListMenu Select Pose Camera scUndo scRedo scPhoto scMoreMenu scClose", "the top bar's order, in its groups (owner, 28 Dec 2026)");
+         innerWidth >= 990 ? "scFileMenu scAddTop scListMenu Select Pose Camera scViewMenu scUndo scRedo scMoveMenu scPhoto scMoreMenu scClose" : "scAddTop scListMenu Select Pose Camera scUndo scRedo scPhoto scMoreMenu scClose", "the top bar's order, in its groups (owner, 28 Dec 2026)");
       eq(qa("#scTop .sc-grp").map(g => g.getAttribute("aria-label")), ["The scene", "Who's in it", "Tools and view", "Movement"], "four groups, named for a screen reader");
       ok(qa("#scTop button").every(b => (b.getAttribute("aria-label") || b.textContent).trim()), "every button has a name");
       ok(q("#scClose").getBoundingClientRect().right <= innerWidth, "× fits on the screen");
@@ -5815,6 +5815,11 @@
         eq([drawn, shut, qa("img.ph-face").length, q("span.ph-face").textContent], [1, 1, 1, "T"], "one drawn and let go, and the one that can't be keeps its initial");
         eq(qa(".ph-row")[0].querySelectorAll(".ph-acts > .btn").length, 2, "two buttons on a row");
         eq([...qa(".ph-row")[0].querySelectorAll(".menu-item")].map(b => b.firstChild.textContent), ["Put in the game…", "Share…", "Find a partner", "See their children"], "the rest under ⋯");
+        {   // on the lowest row in sight, the menu is brought into view
+          const list = q("#dBody"), row = qa(".ph-row").at(-1), m = row.querySelector("details.menu"); list.style.paddingTop = Math.max(0, list.getBoundingClientRect().bottom - row.getBoundingClientRect().bottom - 4) + "px";
+          m.querySelector("summary").click(); await sleep(80); const p = m.querySelector(".menu-panel").getBoundingClientRect(), b = list.getBoundingClientRect();
+          ok(p.height > 50 && p.bottom <= b.bottom + 1, "its ⋯ menu falls below the list: " + p.bottom + " of " + b.bottom); m.open = false; list.style.paddingTop = ""; list.scrollTop = 0;
+        }
         eq([qa("[data-ph-partner]").length, qa("[data-ph-kids]").length], [1, 1], "partner and children for the adult, not the child");
         q("[data-ph-partner]").click(); await until(() => q("[data-ph-all]"), "Find a partner");
         ok(q("#dName").textContent === "A partner for Rosa <b>", q("#dName").textContent);
