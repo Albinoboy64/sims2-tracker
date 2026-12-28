@@ -3774,30 +3774,6 @@ class StudioRoutes(TempCase):
             self.assertAlmostEqual(a, b, places=9)
         self.assertEqual(studio._mirrored(studio._mirrored(x)), x)
 
-    def test_a_look_at_a_thing_and_the_new_routes(self):
-        """(E9) a Sim may look at a piece, a thing on the lot or what they hold, kept with the scene; (E2, E11) the
-        routes for them refuse what isn't theirs."""
-        sc = a_scene()
-        for look in ("camera", "held", "i0", "t123", "0000a001"):
-            sc["sims"][0]["look"] = look
-            self.assertEqual(studio.check_scene(sc)["sims"][0]["look"], look)
-        for look in ("i", "t1234567", "heldx", "i-1"):
-            sc["sims"][0]["look"] = look
-            with self.assertRaises(studio.Bad):
-                studio.check_scene(sc)
-        self.assertEqual(self.req("GET", "/api/studio/held.json?item=sword&way=carry")[0], 404)
-        self.assertIn("error", self.req("GET", "/api/studio/held.json?item=rose&way=eat&age=Adult&sex=f")[1])
-        self.assertNotIn("data:", str(self.req("GET", "/api/studio/roompic.json?name=../x")[1]))
-
-    def test_places_in_a_hand(self):
-        """(E2) a thing's place in a hand's own space and back, and as the other hand has it."""
-        import math
-        at, x = ((0.0, 0.0, math.sin(0.4), math.cos(0.4)), [1.0, 2.0, 3.0]), ((math.sin(0.2), 0.0, 0.0, math.cos(0.2)), [0.1, -0.2, 0.3])
-        q, t = studio._in(at, studio._on(at, x))
-        for a, b in zip(list(q) + list(t), list(x[0]) + x[1]):
-            self.assertAlmostEqual(a, b, places=9)
-        self.assertEqual(studio._mirrored(studio._mirrored(x)), x)
-
     def test_things_a_sim_holds(self):
         """(0.46) the hand props: each a game piece and a grip, kept with a scene as "<item>|<hand>", asked for by key
         only; the piece's drawing is copied, never changed where face3d keeps it."""

@@ -57,6 +57,7 @@ ways = {
     "opened to be deleted": lambda: os.open(pkg, os.O_RDONLY | os.O_TEMPORARY), "opened by Windows": lambda: _winapi.CreateFile(pkg, 0x40000000, 0, 0, 3, 0, 0),
     "emptied by Windows": lambda: _winapi.CreateFile(pkg, 0x80000000, 0, 0, 2, 0, 0), "a new one by Windows": lambda: _winapi.CreateFile(pkg + "x", 0x80000000, 0, 0, 1, 0, 0),
     "told from two folders above": lambda: subprocess.run([rem, "/c", "rem", "EA Games\\The Sims 2\\TSData"], cwd=tmp),
+    "told with a dot from two folders above": lambda: subprocess.run([rem, "/c", "rem", ".\\EA Games\\The Sims 2"], cwd=tmp),
     "one name from two folders above": lambda: subprocess.run([rem, "/c", "rem", "EA Games"], cwd=tmp),
     "opened by C": lambda: ctypes.cdll.msvcrt._wopen(pkg, 0x201), "a setting, by Windows": lambda: k32.WritePrivateProfileStringW("a", "b", "c", pkg),
     "by the network": lambda: os.remove(os.path.join(unc, "TSData", "Objects07.package")), "made by the network": lambda: open(os.path.join(unc, "new"), "w"),

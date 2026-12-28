@@ -267,6 +267,10 @@ class PortTests(unittest.TestCase):
             con.execute("INSERT INTO settings VALUES ('backup_copy_dir', 'E:\\Backups')")
             con.commit()
             self.assertEqual(mod.folders_outside(data, tmp)[2:], ["E:\\Backups"], "(1231) a second backup folder")
+            for value, want in (("null", []), (json.dumps("E:\\Backups"), ["E:\\Backups"]), (json.dumps(own), [])):   # (1332: as the tracker keeps a setting)
+                con.execute("UPDATE settings SET value = ?", (value,))
+                con.commit()
+                self.assertEqual(mod.folders_outside(data, tmp)[2:], want, value)
             con.execute("BEGIN EXCLUSIVE")   # (1236: in use, it read as empty and was let through)
             with mock.patch.object(mod.sqlite3, "connect", lambda *a, real=sqlite3.connect, **k: real(*a, **k, timeout=0.1)), self.assertRaisesRegex(SystemExit, "Couldn't read which saves"):
                 mod.folders_outside(data, tmp)

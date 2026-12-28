@@ -9,6 +9,7 @@ use (8722-8799), any scratch folder inside your game's save folder, and data mad
 delete the scratch folder when you're done.
 """
 import argparse
+import json
 import os
 import shutil
 import sqlite3
@@ -32,6 +33,14 @@ def port_ok(port):
     return port not in OWNER_PORTS
 
 
+def _said(value):
+    """(1332) A setting as the tracker keeps it, in JSON: a cleared one is null, and a path has its backslashes doubled."""
+    try:
+        return json.loads(value)
+    except (TypeError, ValueError):
+        return value
+
+
 def folders_outside(data, scratch):
     """(1220) The save folders the data in `data` knows that aren't in the scratch folder, and the second backup folder if that isn't (1231).
     Data copied from a real tracker still names the real ones, and the test copy would read them and could write to them. A database that
@@ -43,7 +52,7 @@ def folders_outside(data, scratch):
     try:
         has = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}   # (none: nothing written in it yet)
         rows = [r[0] for r in con.execute("SELECT path FROM instances")] if "instances" in has else []
-        rows += [r[0] for r in con.execute("SELECT value FROM settings WHERE key = 'backup_copy_dir'")] if "settings" in has else []
+        rows += [_said(r[0]) for r in con.execute("SELECT value FROM settings WHERE key = 'backup_copy_dir'")] if "settings" in has else []
     except sqlite3.Error as e:
         sys.exit(f"Couldn't read which saves {path} was made with ({e}). Close whatever has it open, or start with an empty data folder.")
     finally:
