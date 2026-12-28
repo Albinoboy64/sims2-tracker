@@ -75,13 +75,13 @@
     sideAndTop(); tableCheck();
     if (!store.get("scSatTold", false)) { store.set("scSatTold", true); toast("Dropped on a seat, a Sim sits down. Hold Alt as you let go to stand them there."); }
   }
-  // (E6) the seats on the lot itself, nearest a point first: [n, label, use, how far]; not those above the storey shown
+  // (E6) the seats on the lot itself, nearest a point first: [n, label, use, how far, how much higher]; not those above the storey shown
   function lotSeats(i, near = null) {
     const l = S.scene.lot, top = lotView()?.top ?? 1e9;
     if (!l || S.room?.slot === undefined) return [];
-    const c = Math.cos(l.turn || 0), s = Math.sin(l.turn || 0), p = near || [simRec(i).place.x, simRec(i).place.y];
+    const c = Math.cos(l.turn || 0), s = Math.sin(l.turn || 0), p = near || [simRec(i).place.x, simRec(i).place.y], z = simRec(i)?.place.z || 0;
     return (S.room.stage?.things || []).filter(t => SEAT_KEYS[t[2]] && t[6] <= top && t[6] > -1.5 && wayOn(i, SEAT_KEYS[t[2]]))
-      .map(t => [t[0], t[3], SEAT_KEYS[t[2]], Math.hypot(c * t[4] - s * t[5] - p[0], s * t[4] + c * t[5] - p[1])]).sort((x, y) => x[3] - y[3]);
+      .map(t => [t[0], t[3], SEAT_KEYS[t[2]], Math.hypot(c * t[4] - s * t[5] - p[0], s * t[4] + c * t[5] - p[1]), t[6] - z]).sort((x, y) => x[3] - y[3]);
   }
   // the view slid to a Sim who's out of it now
   function bringIn(i, edge = 30) {
@@ -277,7 +277,7 @@
         const here = S.items.map((it, k) => [k, it]).filter(([k, it]) => SITS.has(it.use) && wayOn(i, it.use) && r.seat?.item !== k && freeSeats(i, k).length);
         const adds = ADD_SEATS.filter(([k, , use]) => (ageCode(a) === 5) === (k === "crib") && wayOn(i, use));
         return ctxShow(ctxList("Sit down on", (r.seat ? ctxRow("sit:up", "Stand up") : "") + here.map(([k, it]) => ctxRow(`sit:${k}`, it.label || "A seat")).join("")
-          + lotSeats(i).filter(x => SITS.has(x[2])).slice(0, 8).map(([n, label, , far]) => ctxRow(`sit:t${n}`, `${label} on the lot, ${far < 1 ? "beside them" : `${Math.round(far)} m away`}`)).join("")
+          + lotSeats(i).filter(x => SITS.has(x[2])).slice(0, 8).map(([n, label, , far, up]) => ctxRow(`sit:t${n}`, `${label} on the lot, ${up > 1.5 ? "upstairs" : up < -1.5 ? "downstairs" : far < 1 ? "beside them" : `${Math.round(far)} m away`}`)).join("")
           + adds.map(([k, t]) => ctxRow(`sit:+${k}`, `${t}, added here`)).join("")));
       }
       if (w === "hold") {

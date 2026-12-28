@@ -198,6 +198,16 @@
   // who Scene can draw: as 3D faces can, and Sims who have died too (as ghosts, or as they were in life)
   const sceneAble = x => !!x && !x.gone && (x.species ? !x.dead : F3D_AGES.includes(x.age));
   const useCache = new Map();
+  // one of Studio's own poses: its skeleton, and what goes with it (a newspaper, a plate), from Studio's route; a pose
+  // this game or age hasn't got, and they stand instead, and are still drawn. (1696: a photo Sim's never asked)
+  async function useStart(a, start, key, url) {
+    let u = useCache.get(key);
+    try { u ||= await api(url); } catch (e) { u = {error: e.message}; }
+    if (u?.studio) { useCache.set(key, u); a.useProp = u.prop || null; return u.studio; }
+    S.err = `Couldn't use that pose for ${a.sim.first || a.rec.name || "this Sim"}: ${(u?.error || "it couldn't be read").replace(/\.$/, "")}. Try again with another pose.`;
+    a.rec.stance = ""; a.rec.seat = null; a.pending = null;
+    return start;
+  }
   const ALONG = new Set(["u-lounge", "u-nap"]);
   // (step 4b) what each Sim can do on furniture besides the game's own seat poses (Studio's USES), asked for once
   const usesBy = new Map();
@@ -254,11 +264,7 @@
       r.name = `${kidWord(sex, A, B)}, as ${aAge(st.age)}`;
       let start = st.studio;
       if (/^u-/.test(r.stance || "")) {   // (0.37: one of Studio's own poses on furniture, by their age and sex)
-        const uk = `kid|${st.age}|${sex}|${r.stance}`;
-        let u = useCache.get(uk);
-        try { u ||= await api(`/api/studio/use/${encodeURIComponent(S.scene.hood)}/${r.guid}.json?use=${encodeURIComponent(r.stance)}&${kidUseQuery(a)}`); } catch (e2) { u = {error: e2.message}; }
-        if (u?.studio) { useCache.set(uk, u); start = u.studio; a.useProp = u.prop || null; }
-        else { S.err = `Couldn't use that pose for ${r.name || "their child"}: ${(u?.error || "it couldn't be read").replace(/\.$/, "")}. Try again with another pose.`; r.stance = ""; r.seat = null; a.pending = null; }
+        start = await useStart(a, start, `kid|${st.age}|${sex}|${r.stance}`, `/api/studio/use/${encodeURIComponent(S.scene.hood)}/${r.guid}.json?use=${encodeURIComponent(r.stance)}&${kidUseQuery(a)}`);
       }
       a.stage = st; a.start = start; a.sk = M.skeleton(a.start); a.start0 = M.skeleton(a.start); a.loaded = loadKey(r);
       applyPending(a);
@@ -305,14 +311,8 @@
       // does (R8, checked in game 11 Dec). 0.12-1.03 stood both on one spot with each Sim's sideways offset mirrored:
       // the right sides, but too close; a scene saved then is moved to match when it opens (asMade).
       if (useKey) {
-        const uk = `${hood}|${a.sim.guid}|${r.age || ""}|${useKey}|${readOf(hood, a.sim)}`;
-        let u = useCache.get(uk);
-        try { u ||= await api(`/api/studio/use/${encodeURIComponent(hood)}/${a.sim.guid}.json?use=${encodeURIComponent(useKey)}${r.age ? "&age=" + encodeURIComponent(r.age) : ""}`); } catch (e) { u = {error: e.message}; }
-        if (u?.studio) { useCache.set(uk, u); start = u.studio; a.useProp = u.prop || null; }
-        else {   // (a pose this game or age hasn't got: they stand instead, and are still drawn)
-          S.err = `Couldn't use that pose for ${a.sim.first || r.name || "this Sim"}: ${(u?.error || "it couldn't be read").replace(/\.$/, "")}. Try again with another pose.`;
-          r.stance = ""; r.seat = null; a.pending = null;
-        }
+        start = await useStart(a, start, `${hood}|${a.sim.guid}|${r.age || ""}|${useKey}|${readOf(hood, a.sim)}`,
+          `/api/studio/use/${encodeURIComponent(hood)}/${a.sim.guid}.json?use=${encodeURIComponent(useKey)}${r.age ? "&age=" + encodeURIComponent(r.age) : ""}`);
       }
       a.stage = got.face; a.start = start; a.sk = M.skeleton(a.start); a.start0 = M.skeleton(a.start); a.loaded = loadKey(r);
       a.read = readOf(hood, a.sim);   // (Part 9: see freshen)

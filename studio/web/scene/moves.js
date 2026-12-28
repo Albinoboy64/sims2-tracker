@@ -212,7 +212,7 @@
       if (sl) {   // (its first seat where the Sim stands, so they stay put and face the same way)
         const t = (r.place.turn || 0) - (sl[3] || 0), c = Math.cos(t), sn = Math.sin(t);
         Object.assign(it.rec.place, {x: r.place.x - (c * sl[0] - sn * sl[1]), y: r.place.y - (sn * sl[0] + c * sl[1]), turn: t}); putUp(it.rec, r.place.z);
-        makeRoom(i, it, sl, key === "diningchair" ? 1.4 : 0.4);   // (a table may come in front of a dining chair)
+        makeRoom(i, it, sl, key === "diningchair" ? 1.4 : 0.4, key === "diningchair" && then ? 0.6 : 0.3);   // (a table may come in front of a dining chair; 1692: and is wider than it)
       }
       r.seat = {item: k, slot: 0}; r.stance = pk; r.with = ""; act(i).pending = null;
       seatPlace(i, true); moveOff(i);

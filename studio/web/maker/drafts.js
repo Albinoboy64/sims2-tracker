@@ -148,7 +148,12 @@
       }
       if (Array.isArray(r.areas)) {   // (E16: with what the plan says of each: its own colour and where it's worn)
         const now = M.plan?.textures[k]?.areas || [];
-        r.areas = r.areas.map(a => ({own: "#808080", where: "Part", ...now.find(b => b.from === a.from && b.to === a.to && String(b.lab) === String(a.lab)), ...a}));
+        // (1654: one made before its parts were told apart as they are now: the nearest of today's in colour, and where it lies)
+        const like = a => {
+          const far = b => Math.hypot(...b.lab.map((v, n) => v - a.lab[n])), in_ = now.filter(b => Math.min(a.to, b.to) - Math.max(a.from, b.from) > 0.5 * (b.to - b.from)), near = now.slice().sort((x, y) => far(x) - far(y))[0];
+          return near && {own: near.own, where: in_.length > 1 ? "Top and bottom" : (in_[0] || near).where};
+        };
+        r.areas = r.areas.map(a => ({own: "#808080", where: "Part", ...(now.find(b => b.from === a.from && b.to === a.to && String(b.lab) === String(a.lab)) || like(a)), ...a}));
       }
       M.recipes[k] = r;
     }

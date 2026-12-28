@@ -543,6 +543,10 @@ def _bad(msg):
 UNSAVED_KEPT = 5   # (8.37, item 25: unsaved scenes kept for Open a scene)
 
 
+_let_go = {}      # (1652) the pictures of photo Sims just removed, and when: Undo brings them back, so another Sim's Save leaves them
+UNDO_FOR = 3600
+
+
 class Scenes:
     """Saved scenes in <data>/studio/scenes/<id>.json and the autosave in <data>/studio/autosave.json."""
 
@@ -786,6 +790,7 @@ class Scenes:
     def _drop_pictures(self, ids):
         """(1580) Picture files nothing names any more, deleted: a photo Sim's, saved again without them. Called with _lock held."""
         folder = os.path.join(self.root, "pictures")
+        ids = {p for p in ids if time.time() - _let_go.get(p, 0) > UNDO_FOR}
         used = self._pictures_named(folder) if ids else None
         for pid in ids - used if used is not None else ():
             try:
@@ -1092,10 +1097,14 @@ class Scenes:
             have.insert(0, dict(spec, id=pid, made=int(time.time())))
             os.makedirs(self.root, exist_ok=True)
             safefile.write_json(os.path.join(self.root, "photosims.json"), have)
-            of = lambda x: {p for p in [(x or {}).get("photo"), *(m.get("photo") for m in (x or {}).get("photos") or [] if isinstance(m, dict))]
-                            if isinstance(p, str) and re.fullmatch(r"[0-9a-f]{16}", p)}
-            self._drop_pictures(of(was) - of(spec))
+            self._drop_pictures(self._photo_pictures(was) - self._photo_pictures(spec))
         return {"id": pid}
+
+    @staticmethod
+    def _photo_pictures(x):
+        """The pictures a photo Sim's record names."""
+        return {p for p in [(x or {}).get("photo"), *(m.get("photo") for m in (x or {}).get("photos") or [] if isinstance(m, dict))]
+                if isinstance(p, str) and re.fullmatch(r"[0-9a-f]{16}", p)}
 
     def delete_photo_sim(self, pid):
         with _lock:
@@ -1104,6 +1113,7 @@ class Scenes:
             if not was:
                 raise Bad("that photo Sim isn't there any more")
             safefile.write_json(os.path.join(self.root, "photosims.json"), [x for x in self._photo_file(strict=True) if not (isinstance(x, dict) and x.get("id") == pid)])
+            _let_go.update(dict.fromkeys(self._photo_pictures(was), time.time()))
         return {"was": was}
 
     # Saved poses (step 3): [{id, name, bones: [names], pose: {q, t}}] in <data>/studio/poses.json. A pose fits a Sim

@@ -3496,6 +3496,13 @@
         roomOf([0.8, -6, 0.8, 6], [-0.8, -6, -0.8, 6]); $("#toast").replaceChildren(); put(); eq([sofa.rec.place.x, sofa.rec.place.y], [0, 0], "no room for it: left"); ok(/no clear place/.test($("#toast").textContent), $("#toast").textContent);
         one.place.x = 1; roomOf([-1.5, -1.2, 1.9, -1.2], [-1.5, -1.2, -1.5, 1.2], [1.9, -1.2, 1.9, 1.2], [-1.5, 1.2, -0.5, 1.2], [0.5, 1.2, 1.9, 1.2]);
         put(); ok(Math.abs(sofa.rec.place.y) < 1.2, "a small room with a doorway: it stays in the room: " + JSON.stringify(sofa.rec.place));
+        // (1691) Studio's own room, whose walls aren't marked as walls: a wall just in front, and they stay on their side of it
+        one.place.x = 9; const plain = walls([-4, 0.6, 4, 0.6], [-4, -5, 4, -5], [-4, -5, -4, 0.6], [4, -5, 4, 0.6]); delete plain.mesh.wall; S.room = {...S.room, stage: {body: {parts: [plain]}}};
+        const deep = {...sofa, stage: {body: {parts: [slab(0.8, 1.6, 0.8)]}}}; Object.assign(rec.place, {x: 0, y: 0, turn: 0}); Object.assign(deep.rec.place, {x: 0, y: 0, turn: 0}); X.makeRoom(0, deep, deep.slots[0], 0.4);
+        ok(deep.rec.place.y + 1.6 < 0.6 && rec.place.y < 0.6, "out through the room's own wall: " + JSON.stringify(deep.rec.place));
+        // (1692) a table: only where it's clear, or not at all
+        const table = {key: "diningtable", rec: {place: {x: 0, y: 0, turn: 0}}, stage: sofa.stage}, fits = y => X.roomBy({x: 0, y: -2}, {x: 0, y, turn: 0}, [-1.1, -0.5, 1.1, 0.5], [0], table, null, true);
+        eq([fits(-2), fits(0.3)], [[0, 0], null], "a table in the room, and one through its wall");
         S.room = null; S.scene.sims.push(...[...Array(16).keys()].map(n => [n % 4 - 1.5, (n >> 2) - 1.5]).map(([x, y], n) => ({...one, guid: "n" + n, place: {x, y, turn: 0}}))); $("#toast").replaceChildren();
         put(); ok(Math.hypot(sofa.rec.place.x, sofa.rec.place.y) >= 1 && /Ann.* moved \d\.\d m, to the nearest clear place/.test($("#toast").textContent), "moved a way off, and said so: " + $("#toast").textContent);
         S.scene.sims.splice(-16); $("#toast").replaceChildren();

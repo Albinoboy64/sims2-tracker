@@ -1425,6 +1425,11 @@ class SceneFiles(TempCase):
         self.assertEqual(there(), [True, False, True, True], "the removed angle's went, and nothing else")
         self.sc.save_photo_sim(dict(good, photo=""), pid)
         self.assertEqual(there(), [False, False, True, True], "theirs went; the other Sim's, and one that was never theirs, stay")
+        # (1652) one just removed can be brought back by Undo, so a picture they shared stays when the other lets go of it
+        self.sc.save_photo_sim(dict(good, photo=ids[2]), pid)
+        gone = self.sc.delete_photo_sim(next(x["id"] for x in self.sc.photo_sims()["sims"] if x["name"] == "Other"))
+        self.sc.save_photo_sim(dict(good, photo=""), pid)
+        self.assertEqual([there()[2], gone["was"]["photo"]], [True, ids[2]])
 
     def test_photo_sims_move_to_the_games_face_model(self):
         """(0.64) photo Sims saved before 0.64 are re-fitted onto the game's face model once, the file kept first; one

@@ -1206,8 +1206,9 @@
         return {light: +light.toFixed(1), sharp: +sharp.toFixed(2), span: +span.toFixed(1), smile: +smile.toFixed(3), lop: +lop.toFixed(2), nod: +nod.toFixed(2), roll: +roll.toFixed(2), why};
       };
       const addMore = async files => {
-        const room = 5 - (ph.more || []).length - ph.unread.length;   // (1514: those still on their way count)
+        const room = 5 - (ph.more || []).length - ph.unread.length, over = files.length - room;   // (1514: those still on their way count)
         if (room <= 0) return toast("Five more photos at most: remove one first.");
+        if (over > 0) toast(`Five more photos at most, so ${over === 1 ? "the last one isn't" : `the last ${over} aren't`} added.`, false, 8000, {one: "photos"});
         let added = 0;
         for (const f of [...files].slice(0, room)) {
           if (f.size > 25e6 || /\.(heic|heif)$/i.test(f.name) || /hei[cf]/i.test(f.type)) { toast(`Couldn't use ${f.name}: try a JPEG or PNG under 25 MB.`, true); continue; }
@@ -1695,6 +1696,9 @@
           const sp = ph.spec;
           sp.name = (box.querySelector("#scPhName")?.value || sp.name).trim().slice(0, 60) || "A photo Sim";
           const keep = !!box.querySelector("#scPhKeep")?.checked;
+          // (1693: unticked before the other photos were back in the window, their files went, and ticking it again couldn't bring
+          // them back: held here first, and sent again then)
+          if (!keep && ph.unread.length) { ph.let = [...(ph.let || []), ...ph.unread]; await Promise.all(ph.let.map(async k => { try { const r = k.held ? null : await fetch(`/api/studio/picture?id=${k.photo}`); if (r?.ok) k.held = await r.blob(); } catch {} })); }
           if (!keep) { sp.photo = ""; ph.kept = null; ph.keptId = ""; for (const m of ph.more || []) m.pic = ""; }   // (1580: the tracker lets go of the picture files too, so ticking it again sends them afresh)
           else if (ph.src && !(ph.kept && ph.kept === ph.src)) {   // (0.49: a photo not sent yet)
             try {
@@ -1710,7 +1714,11 @@
           if (!keep && !(ph.unread.length && box.querySelector("#scPhKeepRow")?.hidden)) { delete sp.photos; ph.unread = []; }
           else {   // (13 Dec 2026) the other photos too, each sent once
             try {
-              const out = ph.unread.slice();
+              for (const k of (ph.let || []).slice()) {
+                if (k.held) k.photo = (await api("/api/studio/picture", {data: await new Promise((ok, no) => { const rd = new FileReader(); rd.onload = () => ok(String(rd.result).split(",")[1] || ""); rd.onerror = () => no(new Error("the photo couldn't be read")); rd.readAsDataURL(k.held); })})).id || k.photo;
+                ph.let = ph.let.filter(x => x !== k); if (k.held) ph.unread.push(k);
+              }
+              const out = ph.unread.map(k => ({photo: k.photo, kind: k.kind, ...(k.yaw === undefined ? {} : {yaw: k.yaw})}));
               for (const m of ph.more || []) {
                 if (!m.pic) {
                   const blob = await new Promise(ok => m.src.toBlob(ok, "image/jpeg", 0.9));
@@ -1736,7 +1744,7 @@
           await photoSims(true);
           if (ph.id) {   // (changed: everyone in the scene who is them drawn again; the box stays, for In the game)
             S.actors.forEach(a => { if (a.rec.photo === ph.id) { a.loaded = ""; a.stage = null; } });
-            for (const k of [...stageCache.keys()]) if (k.startsWith("photo|")) stageCache.delete(k);
+            for (const kept of [stageCache, useCache]) for (const k of [...kept.keys()]) if (k.startsWith("photo|")) kept.delete(k);
             kidsOfPhoto(ph.id);
             toast("Saved");
             if (box.isConnected) settings();
@@ -1773,18 +1781,18 @@
           ph.L = faces[ph.pick]?.L || null;
           if (ph.L) { try { const c = await photoColours(src, ph.L, null, {look: false}); ph.codes = c.codes; ph.look = {...c.look, ...(edit.look?.hair ? {hair: edit.look.hair} : {})}; } catch {} }   // (0.77: the photo's colours, for a recolour in them)
           if (!box.isConnected || ph.src !== src) return;
-          for (const k of ph.unread.slice()) {   // (13 Dec 2026: their other kept photos)
+          for (const k of [...(ph.let || []), ...ph.unread]) {   // (13 Dec 2026: their other kept photos)
             try {
-              const r2 = await fetch(`/api/studio/picture?id=${k.photo}`);
-              if (!r2.ok) { if (r2.status === 404) ph.unread = ph.unread.filter(x => x !== k); continue; }
-              const bm = await createImageBitmap(await r2.blob()), c2 = document.createElement("canvas");
+              const r2 = k.held ? null : await fetch(`/api/studio/picture?id=${k.photo}`);
+              if (r2 && !r2.ok) { if (r2.status === 404) ph.unread = ph.unread.filter(x => x !== k); continue; }
+              const bm = await createImageBitmap(k.held || await r2.blob()), c2 = document.createElement("canvas");
               c2.width = bm.width; c2.height = bm.height; c2.getContext("2d").drawImage(bm, 0, 0); bm.close?.();
               const L2 = k.kind === "back" ? null : (await findFaces(c2))[0]?.L || null;
               const read2 = L2 ? faceYaw(L2) : 0, m2 = {key: `m${++ph.moreN}`, src: c2, name: `${ANGLE_KINDS.find(a => a[0] === k.kind)?.[1] || "Other"} photo`, L: L2, yaw: yawAs(k.kind, read2), read: read2, kind: L2 || k.kind === "back" ? k.kind : "back", pic: k.photo};
               m2.q = await photoQuality(m2).catch(() => null);
               if (!ph.unread.includes(k)) m2.pic = "";   // (saved without its photos meanwhile)
               if (!box.isConnected || ph.src !== src) return;
-              ph.more.push(m2); ph.unread = ph.unread.filter(x => x !== k);
+              ph.more.push(m2); ph.unread = ph.unread.filter(x => x !== k); if (ph.let) ph.let = ph.let.filter(x => x !== k);
             } catch {}
             if (!box.isConnected || ph.src !== src) return;
           }
@@ -1828,7 +1836,7 @@
             src.width = cv.width = bmp.width; src.height = cv.height = bmp.height;
             src.getContext("2d").drawImage(bmp, 0, 0); bmp.close?.();
             if (!box.isConnected) return;
-            ph.src = src; ph.cv = cv; ph.kept = src; ph.keptId = edit.photo; cv.hidden = false; cv.parentElement.hidden = false;
+            ph.src = src; ph.cv = cv; ph.kept = ph.keptId ? src : null; cv.hidden = false; cv.parentElement.hidden = false;
           } catch {   // (it's gone: not kept again unless another photo is chosen; 1651: only when it really is, as Save lets go of the file)
             if (box.isConnected && !gone) { box.querySelector("#scPhAgain").hidden = false; box.querySelector("#scPhAgain .hint").textContent = "Their photo couldn't be opened just now, but it's still kept with them. Close this and open it again to see it. A photo added now takes its place when you save."; }
             else if (box.isConnected) { ph.keptId = ""; prog.textContent = "Their kept photo isn't there any more."; ph.spec.photo = ""; ph.keep = ph.savedKeep = false; box.querySelector("#scPhKeep").checked = false; box.querySelector("#scPhKeepRow").hidden = true; box.querySelector("#scPhAgain").hidden = false; }

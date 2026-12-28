@@ -1489,10 +1489,12 @@ def make_into_game(h, sc, body, shared=None):
         break
     else:
         return {"error": "Couldn't put it in the game: its names clash with things already in your game or Downloads folder, even under new names."}
-    first = stem = _file_stem(title, word, once=False)
+    first = stem = _file_stem(title, word, once=kind == "makeup")   # (1697: "Green lipstick lipstick")
     n = 2
     while os.path.lexists(os.path.join(made.folder, stem + ".package")):
         stem, n = "%s %d" % (first, n), n + 1
+    if n > 2:
+        what += " (%d)" % (n - 1)   # (1698: the first is still there, and nothing told the two apart)
     world = world or _saved_sim_world(install, made.downloads)
     world.add_copied(res.get("copied", ()))
     # (Phase 5, P6) a default replacement in Downloads for the same hair or clothes is named, as the check did (asked

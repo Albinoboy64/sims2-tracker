@@ -23,7 +23,7 @@
     if (use === undefined) return;
     const after = async () => { if (r.hold) { r.hold = ""; handShape(a, r.hands || "", ["l", "r"]); await refresh(); } await tableFor(i); };   // (both hands are for this)
     const there = S.items[r.seat?.item]?.use === use ? {...r.seat, pk: key} : S.items.map((it, k) => it.use === use && !it.rec.hidden ? seatOn(i, k) : null).filter(Boolean).sort((x, y) => x.far - y.far)[0];
-    const lot = there ? null : lotSeats(i).find(x => x[2] === use && x[3] < 8);
+    const lot = there ? null : lotSeats(i).find(x => x[2] === use && x[3] < 8 && Math.abs(x[4]) < 1.5);   // (1695: on their own storey, or they went to a chair upstairs)
     if (!use || there) {
       await change(["items", "s" + i], async () => { if (use) sitIn(i, {...there, pk: key}); else { r.seat = null; r.stance = key; r.with = ""; a.pending = null; } await refresh(); await after(); });
       S.sel = ["s" + i]; draw(); sideAndTop();
@@ -45,10 +45,10 @@
     const n = [R[e + 1][0] - R[e][0], R[e + 1][1] - R[e][1]], on = Q => Q.map(p => p[0] * n[0] + p[1] * n[1]), a = on(A), b = on(B);
     return Math.max(...a) <= Math.min(...b) || Math.max(...b) <= Math.min(...a);
   }));
-  function makeRoom(i, it, sl, ahead) {   // ahead: how far in front of the seat is theirs too
+  function makeRoom(i, it, sl, ahead, side = 0.3) {   // ahead: how far in front of the seat is theirs too (side: and to each side)
     const r = simRec(i), b = pieceBox(it.stage), f = [-Math.sin(sl[3] || 0), Math.cos(sl[3] || 0)];
     const mine = [[sl[0], sl[1]], [sl[0] + f[0] * ahead, sl[1] + f[1] * ahead]], here = {...it.rec.place};
-    const box = [Math.min(b.x0, ...mine.map(p => p[0] - 0.3)), Math.min(b.y0, ...mine.map(p => p[1] - 0.3)), Math.max(b.x1, ...mine.map(p => p[0] + 0.3)), Math.max(b.y1, ...mine.map(p => p[1] + 0.3))];
+    const box = [Math.min(b.x0, ...mine.map(p => p[0] - side)), Math.min(b.y0, ...mine.map(p => p[1] - 0.3)), Math.max(b.x1, ...mine.map(p => p[0] + side)), Math.max(b.y1, ...mine.map(p => p[1] + 0.3))];
     const by = roomBy(r.place, here, box, [i], it, S.items[r.seat?.item]);   // (1583: up from a hammock to a piano, the piano went through the hammock)
     if (by) {
       it.rec.place.x += by[0]; it.rec.place.y += by[1]; r.place.x += by[0]; r.place.y += by[1];
@@ -58,20 +58,22 @@
     else toast(`There's no clear place near ${who(i)} for it, so something's in the way. Drag it, or them.`, false, 8000, {one: "room"});
   }
   // how far to move a box (as it is at `here`) for it to be clear, from where somebody stands: [x, y], or null where nowhere is
-  // (left: the piece they're getting up from, if any, which is still there)
-  function roomBy(from, here, box, mine, it = null, left = null) {
+  // (left: the piece they're getting up from, if any, which is still there; only: just whether it's clear where it is)
+  function roomBy(from, here, box, mine, it = null, left = null, only = false) {
     const z = from.z || 0, level = p => Math.abs((p.z || 0) - z) < 1.5;
     const people = S.scene.sims.filter((x, j) => !mine.includes(j) && !x.hidden && level(x.place)).map(x => turnedBox(x.place, [-0.25, -0.25, 0.25, 0.25]));
     const at = (dx, dy) => turnedBox({...here, x: here.x + dx, y: here.y + dy}, box), meets = (Q, all) => all.some(o => boxesMeet(Q, o));
     const inWay = o => { const q = pieceBox(o.stage); return q.z1 > 0.2 && q.z0 < 1; };   // (1653: not a rug, or a lamp or picture up above; as solidRound looks at the lot's own)
     const boxOf = o => { const q = pieceBox(o.stage); return turnedBox(o.rec.place, [q.x0, q.y0, q.x1, q.y1]); }, there = o => o !== it && o?.stage && !o.rec.hidden && level(o.rec.place);
-    const tucks = it?.use === "dine", others = S.items.filter(o => there(o) && inWay(o) && !(tucks && /diningtable/.test(o.key))).map(boxOf);   // (a chair goes under a table)
+    const tucks = it?.use === "dine" || it?.key === "diningtable", others = S.items.filter(o => there(o) && inWay(o) && !(tucks && (it.use === "dine" ? /diningtable/ : /diningchair/).test(o.key) || only && o === left)).map(boxOf);   // (a chair goes under a table)
     const FAR = 4, solid = solidRound(from, FAR + Math.hypot(box[2] - box[0], box[3] - box[1]));
     const through = Q => [[0, 1], [1, 2], [2, 3], [3, 0], [0, 2], [1, 3]].some(([m, n]) => solid(Q[m], Q[n], tucks));   // (its sides, and across it)
     // (1642: with nobody near, a new piece stayed where it was even through a wall or a bookcase; two people only mind people)
     if (!meets(at(0, 0), people) && (it ? !meets(at(0, 0), others) && !through(at(0, 0)) : !(there(left) && meets(at(0, 0), [boxOf(left)])))) return [0, 0];
-    for (const d of [0.2, 0.4, 0.6, 0.8, 1.2, 1.6, 2, 2.4, 2.8, 3.2, 3.6, FAR]) for (let k = 0; k < 16; k++) {
-      const dx = d * Math.cos(k * Math.PI / 8), dy = d * Math.sin(k * Math.PI / 8), Q = at(dx, dy);
+    if (only) return null;
+    // (1694: then every 10 cm, twice as many ways round: a hammock fits a small room in few places)
+    for (const [ways, far] of [[16, [0.2, 0.4, 0.6, 0.8, 1.2, 1.6, 2, 2.4, 2.8, 3.2, 3.6, FAR]], [32, [...Array(FAR * 10).keys()].map(n => (n + 1) / 10)]]) for (const d of far) for (let k = 0; k < ways; k++) {
+      const dx = d * Math.cos(k * 2 * Math.PI / ways), dy = d * Math.sin(k * 2 * Math.PI / ways), Q = at(dx, dy);
       if (meets(Q, people) || meets(Q, others)) continue;
       // (the same side of any wall; round a table is fine. 1643: all of it, or it went out through a doorway)
       if ([[from.x + dx, from.y + dy], ...Q].some(q => solid([from.x, from.y], q, true)) || through(Q)) continue;
@@ -84,10 +86,10 @@
     const pl = S.room?.stage && S.view?.places?.[S.room.slot];
     if (!pl) return () => false;
     const c = Math.cos(pl.turn || 0), s = Math.sin(pl.turn || 0), inside = ([x, y]) => [c * (x - (pl.x || 0)) + s * (y - (pl.y || 0)), -s * (x - (pl.x || 0)) + c * (y - (pl.y || 0))];
-    const o = inside([p.x, p.y]), z = p.z || 0, near = [];
+    const o = inside([p.x, p.y]), z = p.z || 0, near = [], made = !S.scene.lot;   // (1691: Studio's own room is all walls, and none was marked as one: a piano went out through it)
     for (const [kind, v] of lotSolid(S.room.stage)) if (kind !== "roof" && kind !== "floor") for (let i = 0; i < v.length; i += 9) {
       const lo = q => Math.min(v[i + q], v[i + 3 + q], v[i + 6 + q]), hi = q => Math.max(v[i + q], v[i + 3 + q], v[i + 6 + q]);
-      if (lo(2) < z + 1 && hi(2) > z + 0.2 && lo(0) < o[0] + far && hi(0) > o[0] - far && lo(1) < o[1] + far && hi(1) > o[1] - far) near.push([v, i, lo(0), hi(0), lo(1), hi(1), kind === "wall" || kind === "fence"]);
+      if (lo(2) < z + 1 && hi(2) > z + 0.2 && lo(0) < o[0] + far && hi(0) > o[0] - far && lo(1) < o[1] + far && hi(1) > o[1] - far) near.push([v, i, lo(0), hi(0), lo(1), hi(1), made || kind === "wall" || kind === "fence"]);
     }
     return (a, b, walls = false) => {
       const A = inside(a), B = inside(b), x0 = Math.min(A[0], B[0]), x1 = Math.max(A[0], B[0]), y0 = Math.min(A[1], B[1]), y1 = Math.max(A[1], B[1]);
@@ -104,10 +106,16 @@
     const B = M.world(a.sk)[a.sk.at[p.bone]], m = M.qrot(B.q, p.at).map((v, k) => v + B.t[k]), q = a.rec.place, c = Math.cos(q.turn || 0), s = Math.sin(q.turn || 0);
     const at = [c * m[0] - s * m[1] + q.x, s * m[0] + c * m[1] + q.y], b = pieceBox(it.stage), mid = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
     // (its eating places, from its file; the middle of its near edge where it has none)
-    const eat = Object.entries(it.stage.points || {}).filter(([n]) => /^slot_table_eat_/.test(n)).map(([, v]) => v)[0] || [mid[0], b.y0 + 0.2];
-    const ex = (eat[0] - mid[0]) / (b.x1 - b.x0), ey = (eat[1] - mid[1]) / (b.y1 - b.y0), side = Math.abs(ex) > Math.abs(ey) ? [Math.sign(ex), 0] : [0, Math.sign(ey)];   // (the edge that place is at)
-    const t = Math.atan2(-c, s) - Math.atan2(side[1], side[0]);   // (that edge faces them: they face [-s, c])
-    Object.assign(it.rec.place, {x: at[0] - (Math.cos(t) * eat[0] - Math.sin(t) * eat[1]), y: at[1] - (Math.sin(t) * eat[0] + Math.cos(t) * eat[1]), turn: t}); putUp(it.rec, q.z);
+    const eats = Object.entries(it.stage.points || {}).filter(([n]) => /^slot_table_eat_/.test(n)).map(([, v]) => v);
+    const spots = (eats.length ? eats : [[mid[0], b.y0 + 0.2]]).map(eat => {
+      const ex = (eat[0] - mid[0]) / (b.x1 - b.x0), ey = (eat[1] - mid[1]) / (b.y1 - b.y0), side = Math.abs(ex) > Math.abs(ey) ? [Math.sign(ex), 0] : [0, Math.sign(ey)];   // (the edge that place is at)
+      const t = Math.atan2(-c, s) - Math.atan2(side[1], side[0]);   // (that edge faces them: they face [-s, c])
+      return {x: at[0] - (Math.cos(t) * eat[0] - Math.sin(t) * eat[1]), y: at[1] - (Math.sin(t) * eat[0] + Math.cos(t) * eat[1]), turn: t};
+    });
+    // (1692) the first of its places that keeps it out of the walls and off anybody else; it went through both
+    const clear = spots.find(p => roomBy(q, {...p, z: q.z}, [b.x0, b.y0, b.x1, b.y1], [i], it, S.items[a.rec.seat?.item], true));
+    Object.assign(it.rec.place, clear || spots[0]); putUp(it.rec, q.z);
+    if (!clear) toast(`There isn't room for a table in front of ${who(i)}, so it's in the way of something. Drag it, or them.`, false, 8000, {one: "room"});
     await refresh();
   }
 

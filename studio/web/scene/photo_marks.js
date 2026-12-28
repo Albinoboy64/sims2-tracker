@@ -1037,7 +1037,9 @@
       if (got.expressions && Object.keys(got.expressions).length) S.expressions = got.expressions;
       a.sim = {guid: r.guid, first: ps?.name || r.name || "A photo Sim", last: "", age: own, gender: ps?.sex === "m" ? "Male" : "Female", photo: true};
       r.name = a.sim.first;
-      a.stage = got.face; a.start = got.face.studio; a.sk = M.skeleton(a.start); a.start0 = M.skeleton(a.start); a.loaded = loadKey(r);
+      const start = /^u-/.test(r.stance || "") ? await useStart(a, got.face.studio, `photo|${r.photo}|${r.age || own}|${r.stance}`,
+        `/api/studio/use/${encodeURIComponent(S.scene.hood)}/${r.photo}.json?use=${encodeURIComponent(r.stance)}&age=${encodeURIComponent(r.age || own)}`) : got.face.studio;
+      a.stage = got.face; a.start = start; a.sk = M.skeleton(a.start); a.start0 = M.skeleton(a.start); a.loaded = loadKey(r);
       applyPending(a);
     } catch (e) {
       const w = why(e);
