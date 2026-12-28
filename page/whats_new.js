@@ -2,6 +2,22 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.91", ["Search: the list shows over Today and a Sim's page again, and Enter opens the first thing listed when no Sim matches.",
+            "Heirs: a Sim who has died or left can be marked as heir again, and \"Make heir instead\" changes who it is.",
+            "Legacy family: the link in the tree opens it, and following a second family no longer asks.",
+            "A tracker kept in the game's own folder starts again, and says why it's best moved. 8.89 closed without a word.",
+            "Faces: the game's face animations are back, under More.",
+            "Make for the game: Streaks, Ombré and Tips are back for make-up, eyes, skin tones, pets and walls.",
+            "Make for the game: after Change it again, undoing the new one offers the old one back.",
+            "Scene: things can be held with their arms as you've posed them, and letting go puts the arms back.",
+            "Scene: Sims on a seat no longer get up inside it for a move, a copied dance or a hug. A taken seat says so.",
+            "Scene: a Sim sent to a seat in another room is shown there. A phone stays at their ear in See them move.",
+            "Scene: \"Make it loop\" says when a movement already loops, and what else on the timeline it leaves out.",
+            "Lot maker: which big houses are refused goes by what was tried in the game, and the message says what to take out. A big house with gabled roofs may need Hipped ones.",
+            "Photo Sims: a bottom found for them still gives way to a full outfit after they're saved.",
+            "Scene, since 8.89: Look is called Camera, Looks is called Clothes, and a Sim dragged near a seat sits (hold Alt to leave them standing).",
+            "Going back to 8.88 or earlier: Skip this round stops working after \"Played, move on\", and scenes where a Sim holds or looks at something can't be opened there. Nothing is lost: both work again on 8.89 or later."],
+    []],
   ["8.90", ["Lot maker: a plan too big for one lot is kept, and the message says what to take out. It said something had gone wrong.",
             "Lot maker: Put in the lot bin checks the lot before it asks. Clear and a new size leave Foundation as you set it.",
             "Photo Sims: adding a photo to a Sim you've saved no longer changes their skin tone, hair colour or anything else you saved.",
