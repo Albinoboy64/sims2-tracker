@@ -63,6 +63,10 @@
         eq([lit(1.8, 1), lit(0, -0.9), lit(-1.8, 1)], [true, true, true], "the floor round it still there");
         places[1].x = 3; eq([lit(0, 1), lit(2, 1)], [true, false], "the opening goes with it as it's moved");
         hidden = true; eq(lit(2, 1), true, "hidden, the floor is whole"); gaps = [[tub.holes, places[1]]]; eq(lit(2, 1), false, "hidden with Sims in it: still open (1822)"); gaps = null; hidden = false;
+        // (1592) a deck round the basin: ground lower than it stays under it, so a slope shows no opening; level with it, it's left out
+        places[1].x = 1; tub.holes[0].push(0.42); await open([lot, tub], places);
+        eq([lit(0, 1), lit(1.3, 1), lit(0, 2.35), lit(-1.3, 1)], [false, true, true, true], "the ground below the terrace, under the deck");
+        places[1].z = 0; await open([{...lot, body: {parts: lot.body.parts.slice(0, 1)}}, tub], places); eq([lit(0, 1, 0), lit(1.3, 1, 0)], [false, false], "on the ground itself: open to the edge");
         // the lot's own tub: the opening comes with the lot, and turns with it
         await open([{...lot, holes: [[0, 0, 0.75, 0, -0.49, -0.49, 2.49, 2.49]]}], [{x: 0, y: 0, z: 0, turn: 0}]);
         eq([lit(1, 1), lit(-1, -1)], [false, true], "a lot's own");

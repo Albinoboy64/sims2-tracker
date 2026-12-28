@@ -273,7 +273,10 @@ class Copy(unittest.TestCase):
         # lists them: the door 8 and 9, the window 10 and 11; until 8.25 this read 7, 8, 9, 10, 11, 12, lead first,
         # and that order hung the game on saving with a Sim on the lot)
         self.assertEqual(om["pairs"], [(7, 0), (9, 2), (8, 1), (11, 3), (10, 3), (12, 4)])
-        self.assertEqual(om["table"][7:12], [lt.NEW_SLOT] * 5)
+        # (28 Dec: a door's parts keep their own entries, or it never shut again; everything else has "never")
+        kept = [lt.read_objm(next(r[4] for r in bin_lot() if r[0] == lt.T_OBJM and r[2] == 1))["table"][i - 1] for i in (20, 21)]
+        self.assertTrue(lt.wakes(kept))
+        self.assertEqual(om["table"][7:12], kept + [lt.NEW_SLOT] * 3)
         self.assertEqual(om["table"][6], 0x10000)
         ot = lt.read_objt(next(r[4] for r in out if r[0] == lt.T_OBJT))
         self.assertEqual([(g, i) for g, i, _ in ot["entries"]], [(0x11111111, 0), (DOOR, 1), (DOOR2, 2), (WINDOW, 3), (THING, 4)])
@@ -469,6 +472,23 @@ class Checked(unittest.TestCase):
             m = lt.read_objm(bytes(b))
             m["table"][10] = 0
             return lt.objm_bytes(m)
+
+        def timed(**at):   # (28 Dec: a time only for a door, whole, and only of its kind; the door is 8 and 9, the window 10 and 11)
+            def fn(b):
+                m = lt.read_objm(bytes(b))
+                for k, v in at.items():
+                    m["table"][int(k[1:]) - 1] = v
+                return lt.objm_bytes(m)
+            return edit(fn, lt.T_OBJM, 1)
+        never = lt.NEW_SLOT
+        self.assertTrue(timed(o8=never, o9=never).ok, "a door as they were copied until 9.00")
+        self.assertTrue(timed(o8=0x1005B, o9=0x17527).ok, "the game's own times")
+        for what, at in (("half a door", {"o8": never}), ("another kind", {"o8": 0x30005, "o9": 0x30005}), ("too late", {"o8": 0x17530}),
+                         ("a window", {"o10": 0x10005, "o11": 0x10005}), ("a thing", {"o12": 0x10005})):
+            with self.subTest(what):
+                got = timed(**at)
+                self.assertFalse(got.ok)
+                self.assertIn("slot", got.problems[0])
 
         def unlisted(b):
             a = lw.read_array(bytes(b))

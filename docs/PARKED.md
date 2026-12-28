@@ -7,7 +7,10 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.91 to 9.00 (28 Dec 2026).
+Everything before these went out in 8.91 to 9.00 (28 Dec 2026).
+
+- Lot maker: doors shut behind Sims in the game. They opened for the first Sim through and stayed open. Make the lot again to cure one that's already in your lot bin or neighbourhood.
+- Studio's Scene: a sunken hot tub on sloping ground no longer shows a hole round its deck.
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 

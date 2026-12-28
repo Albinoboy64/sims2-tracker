@@ -35,8 +35,8 @@ the shipped lots show):
   The upper storey has no floor over 1 to 3, a floor at 4, and keeps its rooms; no wall crosses the line on either.
   Behind STAIRS_IN_GAME in the server. Modular stairs (many objects a step, r35) aren't copied.
 - **The lot's lists:** ObjM 1 (a pair (id, objt index) per object; then the per-id table, a u32 count and a u32 a
-  slot, slot id - 1 for object id, 0x0000FFFF for a new object as the game sets it; then the live count, which is
-  the number of pairs), objt (the definitions: an entry copied from the source lot, with the next free index, unless
+  slot, slot id - 1 for object id: a kind << 16 with when its script next runs, or 0x0000FFFF, never, for a new object
+  as the game sets it; a door keeps its own (wakes); then the live count, which is the number of pairs), objt (the definitions: an entry copied from the source lot, with the next free index, unless
   the made lot already has that GUID), and array 0xC (each tile's object ids, level by level, x-major).
 - **Versions** (r18): a record goes into a lot whose version lays it out the same (the same number of data fields,
   both at most 214 or both above), or a newer one, padded with zero fields (and the f32 above 214) as the game pads
@@ -58,6 +58,7 @@ T_XMTO = 0x584D544F
 T_ARRAY = 0x2A51171B
 STATES = (T_XOBJ, T_XMTO)
 NEW_SLOT = 0x0000FFFF
+DOOR_KIND, DOOR_MOST = 1, 30000   # (a door part's entry in ObjM's table: this kind, then when its script next runs)
 MARK = struct.pack("<h", -101)
 VERSION_FIELDS = ((177, 88), (178, 98), (181, 99), (186, 101), (187, 102), (190, 103), (191, 104), (197, 108),
                   (199, 111), (200, 112), (213, 113))
@@ -670,6 +671,13 @@ def _floored(floors, level, x, y):
     return 0 <= x < floors["w"] and 0 <= y < floors["h"] and floors["cells"][_cell(floors, level, x, y)] != bytes(len(floors["cells"][0]))
 
 
+def wakes(times):
+    """Whether a door's entries in ObjM's table are the game's: kind 1 with a time, all its parts (28 Dec 2026: 1,218 of the 1,222
+    door parts the shipped lots offer; the other four are one bookcase door). With "never", as other copied things have, a door opened
+    for the first Sim through it and never shut, after a reload too; with its own it shut behind each (Legacy sitting, 28 Dec)."""
+    return bool(times) and all(v >> 16 == DOOR_KIND and v & 0xFFFF < DOOR_MOST for v in times)
+
+
 def place_things(parts, things, multi=False, tiles=None):
     """The lot's parts with things copied in. parts: the made lot's (type, group, instance, instance-high, bytes);
     things: [{"src": a shipped bin lot's parts, "lead": its set's lead id there, "x", "y" (the lead's tile), "level",
@@ -756,6 +764,8 @@ def place_things(parts, things, multi=False, tiles=None):
                 next_def += 1
             defs[di] = by_guid[g]
         mine = []
+        own = [src_om["table"][i - 1] if i <= len(src_om["table"]) else NEW_SLOT for i in o["ids"]]
+        times = dict(zip(o["ids"], own)) if o["kind"] == "door" and wakes(own) else {}
         for old, (x, y), up in zip(o["ids"], spots, ups):
             level = th["level"] + up
             t = o["records"][old]
@@ -782,7 +792,7 @@ def place_things(parts, things, multi=False, tiles=None):
             mine.append((new, defs[src_live[old]]))
             if len(om["table"]) < new:
                 om["table"] += [0] * (new - len(om["table"]))
-            om["table"][new - 1] = NEW_SLOT
+            om["table"][new - 1] = times.get(old, NEW_SLOT)
             k = struct.unpack_from("<I", cells["cells"][c])[0]
             cells["cells"][c] = struct.pack("<I", k + 1) + cells["cells"][c][4:] + struct.pack("<I", new)
         # (r99, 20 Dec: the game lists a set's parts before its lead, highest id first, lead last, as 6,909 of the
@@ -858,8 +868,11 @@ def strip_things(got, src):
     if len(set(ids)) != len(ids) or min(ids) <= max(old_ids | {0}) or max(ids) > 32767:
         raise bad("their ids clash")
     table = list(theirs["table"]) + [0] * max(0, len(mine["table"]) - len(theirs["table"]))
+    if len(table) < max(ids) or len(mine["table"]) != len(table):
+        raise bad("the object table isn't the template's with a slot for each")
+    timed = {i for i in ids if mine["table"][i - 1] != NEW_SLOT}   # (doors only, looked at once their leads are read)
     for i in ids:
-        table[i - 1] = NEW_SLOT
+        table[i - 1] = mine["table"][i - 1] if i in timed else NEW_SLOT
     if mine["table"] != table:
         raise bad("the object table isn't the template's with a slot for each")
     to, tt = read_objt(got[k_ot]), read_objt(src[k_ot])
@@ -884,6 +897,11 @@ def strip_things(got, src):
         leads = {i: field(states[i][1], read_state(states[i][1], mine["version"]), F_LEAD) for i in ids}
     except Bad:
         raise bad("one's state doesn't read") from None
+    for lead in {leads[i] for i in timed}:
+        group = [i for i in ids if leads[i] == lead]
+        if lead not in states or field(states[lead][1], read_state(states[lead][1], mine["version"]), F_WALLS) & 0xFF != 4 \
+                or not wakes([mine["table"][i - 1] for i in group]):
+            raise bad("a slot in the object table is timed as only a door's is")
     if sorted(objects) != sorted({i for i in ids if leads[i] == i}) or len(keys) != len(ids) + len(objects) \
             or any(k[1] != G or k[3] != 0 for k in keys):
         raise bad("each needs one state record, and only a lead an object record")

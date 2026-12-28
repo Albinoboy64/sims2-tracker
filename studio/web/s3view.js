@@ -77,12 +77,14 @@ uniform int terr; uniform vec2 trep; uniform vec2 tmap; uniform float tdet;
 // where a floor or the ground is left out, under a sunken hot tub: where each is (x, y, the cosine and sine of its turn), its
 // corners in its own space, and its height (the basin is 1.04 m deep, so the ground under a raised terrace goes too); holes: how many (0 for anything that isn't a floor)
 in highp vec2 wxy; uniform int holes; uniform highp vec4 holeAt[8]; uniform vec4 holeBox[8]; uniform float holeZ[8];
+uniform float holeDeck[8];   // (1592) how wide the deck is round the basin: ground lower than its edge (0.15 m deep) stays under it, and higher than its top over it
 in float wu; uniform float snow;   // (phase 3.3) snow lying on a lot: 0 none, about 0.5 light, 0.9 heavy (0 on Sims)
 const vec3 SNOW = vec3(0.93, 0.95, 0.98);
 void main() {
   for (int i = 0; i < holes; i++) {
     highp vec2 d = wxy - holeAt[i].xy; vec2 l = vec2(holeAt[i].z * d.x + holeAt[i].w * d.y, holeAt[i].z * d.y - holeAt[i].w * d.x);
-    if (wz < holeZ[i] + 0.35 && wz > holeZ[i] - 1.1 && l.x > holeBox[i].x && l.y > holeBox[i].y && l.x < holeBox[i].z && l.y < holeBox[i].w) discard;
+    if (wz < holeZ[i] + 0.35 && wz > holeZ[i] - 1.1 && l.x > holeBox[i].x && l.y > holeBox[i].y && l.x < holeBox[i].z && l.y < holeBox[i].w
+      && (abs(wz - holeZ[i] + 0.025) < 0.075 || min(min(l.x - holeBox[i].x, holeBox[i].z - l.x), min(l.y - holeBox[i].y, holeBox[i].w - l.y)) > holeDeck[i])) discard;
   }
   // (13d) a lot's walls as the game's Walls up, Cutaway and Walls down (ours: cut where they're nearer the camera than
   // what it looks at, or everywhere, down to clip.z above the floor), roofs off (clip.x 3), and nothing above the
@@ -218,7 +220,7 @@ void main() {
     const shadows = new Map();   // actor: {tex: [a, b], fbo: [a, b], half, dirty}
     const setup = () => {
       prog = program(VS, FS);
-      loc = Object.fromEntries(["frame", "rot", "cut", "place", "pan", "blend", "dist", "L", "K", "PL", "PC", "pn", "gain", "tex", "skinned", "B", "H", "ghost", "eyeTex", "topTex", "eyes", "eyeOff", "clip", "zr", "terr", "trep", "tmap", "tdet", "uvx", "snow", "lift", "holes", "holeAt", "holeBox", "holeZ"].map(k => [k, gl.getUniformLocation(prog, k)]));
+      loc = Object.fromEntries(["frame", "rot", "cut", "place", "pan", "blend", "dist", "L", "K", "PL", "PC", "pn", "gain", "tex", "skinned", "B", "H", "ghost", "eyeTex", "topTex", "eyes", "eyeOff", "clip", "zr", "terr", "trep", "tmap", "tdet", "uvx", "snow", "lift", "holes", "holeAt", "holeBox", "holeDeck", "holeZ"].map(k => [k, gl.getUniformLocation(prog, k)]));
       Object.assign(loc, {p: gl.getAttribLocation(prog, "p"), t: gl.getAttribLocation(prog, "t"), n: gl.getAttribLocation(prog, "n"),
                           bi: gl.getAttribLocation(prog, "bi"), bw: gl.getAttribLocation(prog, "bw")});
       bgProg = program(BG_VS, BG_FS);
@@ -883,17 +885,17 @@ void main() {
           return [0, top, 0];
         };
         // the floor left out under each sunken hot tub, where it stands now: the first 8
-        const open = {n: 0, at: new Float32Array(32), box: new Float32Array(32), z: new Float32Array(8)};
+        const open = {n: 0, at: new Float32Array(32), box: new Float32Array(32), z: new Float32Array(8), deck: new Float32Array(8)};
         for (const [holes, pl] of [...parts.filter(pt => pt.holes && !hiddenOf(pt.actor)).map(pt => [pt.holes, places[pt.actor] || {}]), ...(opts.gaps?.() || [])]) {
           const c = Math.cos(pl.turn || 0), sn = Math.sin(pl.turn || 0);
           for (const [x, y, z, turn, ...box] of holes) {
             if (open.n > 7) break;
             const w = (pl.turn || 0) + turn;
             open.at.set([c * x - sn * y + (pl.x || 0), sn * x + c * y + (pl.y || 0), Math.cos(w), Math.sin(w)], 4 * open.n);
-            open.box.set(box, 4 * open.n); open.z[open.n++] = z + (pl.z || 0);
+            open.box.set(box.slice(0, 4), 4 * open.n); open.deck[open.n] = box[4] || 0; open.z[open.n++] = z + (pl.z || 0);
           }
         }
-        gl.uniform4fv(loc.holeAt, open.at); gl.uniform4fv(loc.holeBox, open.box); gl.uniform1fv(loc.holeZ, open.z);
+        gl.uniform4fv(loc.holeAt, open.at); gl.uniform4fv(loc.holeBox, open.box); gl.uniform1fv(loc.holeZ, open.z); gl.uniform1fv(loc.holeDeck, open.deck);
         const drawPart = (pt, ghost) => {
           gl.uniform1i(loc.holes, pt.under && pt.opens ? open.n : 0);
           const pl = places[pt.actor] || {x: 0, y: 0, turn: 0};

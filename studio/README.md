@@ -473,7 +473,8 @@ Create parts) fill the window.
   stairs, chimneys, mailboxes and the like), keyed `<pack>/<lot number>/<lead id>`. The plan's `things` rows are
   `[key, x, y, direction 0/2/4/6, storey]` (`_lot_ask`), placed after `built_lot` by `lotthings.place_things`;
   `cc_check._check_lot` reads them with `strip_things` (kind THING). Put and Save as a Sims2Pack refuse them while
-  `THINGS_IN_GAME` is off. (r36, 17 Dec) A set is its lead and every object naming it (an XMTO's last i16, else field
+  `THINGS_IN_GAME` is off. (28 Dec, Legacy sitting) A door's parts keep their own entries in ObjM's table (`wakes`: when each one's script next
+  runs); with "never", as the other things have, a door opened once and never shut. (r36, 17 Dec) A set is its lead and every object naming it (an XMTO's last i16, else field
   19), each id's XMTO read before a leftover XOBJ; only the lead needs and gets an OBJT record; a door is a lead with
   field 13 low byte 4 and parts 1 or 4, a window 164 with parts 161 or 164, both with parts each side of the wall
   (one part with 4 is a sink or lamp hung on a wall, not offered); a thing all 0. Each part goes to the lead's tile
@@ -2697,7 +2698,8 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   too. The sunken tub's seats are at the water, level with the ground, and the soaks are made at the raised tub's height, so its stage has
   "sink" (-0.911 m, `sunken_tub`): `pieceUp` adds it as a Sim sits down, and `scene/tubs.js` takes it off again however they leave. The floor
   and the ground under it are left out by the 3D view, as the game leaves them ("holes" on the tub's stage, or on the lot's for its own
-  tubs; `s3view.js`), so pictures and videos have the opening as well. Two Sims in one (8.47): each half of the game's pair clips is made from its own
+  tubs; `s3view.js`), so pictures and videos have the opening as well. On a slope (1592) only the basin's own part is
+  left out: ground lower than the deck stays under it, and higher than its top over it. Two Sims in one (8.47): each half of the game's pair clips is made from its own
   corner seat, the second in the next corner round; `face3d.pair_frames` takes a (turn, x, y) for it.
 - Furniture that moves with who's on it (December 2026, `server_parts/moving_pieces.py`, `web/scene/moving.js`): the game's own shapes in a piece's
   mesh, by the names its clips move them by. A seat's cushions go down under a Sim (`chairlivingindents`, one shape a place; two while someone lies

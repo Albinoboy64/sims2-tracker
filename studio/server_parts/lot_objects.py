@@ -1020,13 +1020,14 @@ def _seat_lift(planner, use):
 # A sunken hot tub (the game's "Hot Tub - Sunken") is 3 by 3 tiles: its rim and its own slab lie on the ground, its basin and
 # water below it, and the game leaves the ground out inside it. So whatever floor it stands on is left open under it, just inside its edge.
 SUNKEN_TUB = "hottubsunken"
-SUNKEN_HOLE = (-0.49, -0.49, 2.49, 2.49)   # (x0, y0, x1, y1 in its own space: its mesh is -0.5 to 2.5 each way)
+# (1592) then how wide its deck is round the basin (-0.07 to 2.07): ground lower than the deck is kept under it, and higher over it, or a slope showed the opening
+SUNKEN_HOLE = (-0.49, -0.49, 2.49, 2.49, 0.42)   # (x0, y0, x1, y1 in its own space: its mesh is -0.5 to 2.5 each way)
 
 
 def sunken_tub(planner, model, stage, dz=0.0):
     """A hot tub's stage with, where it's a sunken one, "sink": how far its seats are below the raised tub's (metres, below 0), whose
     height the soaks and the interactions are made at (_seat_lift), so the page puts the Sims in it that much lower; and "holes":
-    [[x, y, z, turn, x0, y0, x1, y1]], the floor to leave out under it. Any other piece as it is. dz: how high its points were moved."""
+    [[x, y, z, turn, x0, y0, x1, y1, deck]], the floor to leave out under it. Any other piece as it is. dz: how high its points were moved."""
     if not stage or model != SUNKEN_TUB:
         return stage
     zs = {round(s[2], 3) for s in stage.get("slots") or []}
