@@ -49,7 +49,7 @@ async function renderGraves(dead) {
       }).join("")).join("") : `<p class="hint">${q ? "Nobody matches that search." : graveLegacy ? "Nobody in the legacy family has died." : ""}</p>`;
   };
   if (!dead.length) { body.innerHTML = `<div class="empty"><h2>No graves yet</h2>Sims who die in ${esc(data.name)} are listed here with their family, so you always know who they were.</div>`; return; }
-  body.innerHTML = `<div class="search" style="margin-bottom:8px"><label class="sr" for="graveQ">Search the Graveyard</label><input type="search" id="graveQ" placeholder="Search by name or household…" value="${esc(graveQ)}"></div>`
+  body.innerHTML = `<div class="search" style="margin-bottom:8px">${ic("search")}<label class="sr" for="graveQ">Search the Graveyard</label><input type="search" id="graveQ" placeholder="Search by name or household…" value="${esc(graveQ)}"></div>`
     + (founder ? `<label class="switch" style="margin-bottom:8px"><input type="checkbox" id="graveLegacy"${graveLegacy ? " checked" : ""}> This legacy only <small class="hint">(the ${esc(founder.last || fullName(founder))} family)</small></label>` : "")
     + `<p class="hint" style="margin-top:0">${dead.length} Sim${dead.length === 1 ? "" : "s"} who have died, grouped by family name, newest first. Select a name for their full story and family tree.</p><div id="graveList"></div>`
     + `<p class="hint">Where a grave or urn sits isn't stored in a way the tracker can read yet, so jot it in a Sim's Notes if you like.</p>`;
@@ -239,7 +239,7 @@ async function renderSettingsPanel() {
   const copies = ver ? `<label class="pref stack"><span>Daily data copies</span><select id="dataCopies">${[["auto", "3 days, then weekly for a month (best)"], [3, "The last 3 days"], [7, "The last 7 days"], [14, "The last 14 days"]].map(([v, t]) => `<option value="${v}" ${String(v) === String(ver.data_copies || "auto") ? "selected" : ""}>${t}</option>`).join("")}</select></label>
     <p class="hint">Your notes, goals and history are copied once a day (<span title="In the backups folder in the tracker's data folder">data copies</span>) in case the data is ever damaged or you delete something by mistake. A mistake may only be noticed weeks later, so the recommended choice keeps a month with at most 7 copies (each often 20 to 50 MB).</p>` : "";
   const page = (key, html) => `<section class="set-page" data-page="${key}" aria-label="${esc(SET_PAGES.find(p => p[0] === key)[1])}">${html}</section>`;
-  $("#dBody").innerHTML = `<div class="set-search"><label class="sr" for="setQ">Search settings</label><input type="search" id="setQ" placeholder="Search settings…" autocomplete="off"></div>`
+  $("#dBody").innerHTML = `<div class="search set-search">${ic("search")}<label class="sr" for="setQ">Search settings</label><input type="search" id="setQ" placeholder="Search settings…" autocomplete="off"></div>`
     + `<div class="set-wrap"><nav class="set-toc" aria-label="Settings pages">${SET_PAGES.map(([k, t]) => `<button type="button" class="set-tab" data-set-page="${k}">${t}</button>`).join("")}</nav><div class="set-main">`
     + `<p class="hint" id="setNone" hidden>No settings match that. Try another word, or press Ctrl+K to find anything.</p>`
     + page("look", lookHtml()

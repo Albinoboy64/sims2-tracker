@@ -1426,7 +1426,7 @@ function renderMatchPicker() {
   const title = k => k === "~town" ? "Townies &amp; other Sims" : k.startsWith("~bin ") ? `${esc(k.slice(5))} household (Family Bin)` : `${esc(k)} household`;
   $("#dBody").innerHTML = singles.length
     ? `<p class="hint" style="margin-top:0">Every single teen and older Sim in the neighbourhood: your households first, then the Family Bin, then townies. Choose one to see everyone they could date or marry, the turn-ons they share, and what their children could look like.</p>`
-      + `<div class="search" style="margin-bottom:8px"><label class="sr" for="pickQ">Find a Sim</label><input type="search" id="pickQ" placeholder="Type a name…" value="${esc(pickQ)}"></div>`
+      + `<div class="search" style="margin-bottom:8px">${ic("search")}<label class="sr" for="pickQ">Find a Sim</label><input type="search" id="pickQ" placeholder="Type a name…" value="${esc(pickQ)}"></div>`
       + `<p class="hint" id="pickNone" role="status" hidden></p>`
       + keys.map(k => `<div class="pick-group"><h3 class="sec">${title(k)} <span class="count">${groups.get(k).length}</span></h3>${groups.get(k).sort((a, b) => fullName(a).localeCompare(fullName(b))).map(row).join("")}</div>`).join("")
     : data.sims.some(x => canDate(x) && (x.first || x.last)) ? `<div class="empty"><h2>Everyone's taken</h2>Every teen and adult in this neighbourhood already has a partner.</div>`

@@ -421,6 +421,16 @@ body.studio-scene-open { overflow: hidden; }
   .sc-tabp > * { break-inside: avoid; }
   .sc-tabp .sc-two { display: grid; }
 }
+/* (286) a short window, wide enough for both: the panel goes back beside the picture, which was a strip above it */
+@media (min-width: 640px) and (max-width: 899px) and (max-height: 620px) {
+  .sc-body { flex-direction: row; }
+  .sc-right { width: min(310px, 40vw); height: auto; border-top: 0; border-left: 1px solid var(--line); }
+  .sc-panhead { display: block; }
+  .sc-panhead .sc-sel { max-width: none; margin: 0 0 4px; }
+  .sc-panhead .sc-tabs { flex-wrap: wrap; }
+  .sc-tabp:not([hidden]) { columns: auto; }
+}
+.sc-right .btn { max-width: 100%; white-space: normal; text-align: left; }   /* (a long one goes on two lines, never off the edge) */
 
 /* ---- (Part 7) boxes: Add to the scene, Copy from a video, Save picture, a Sim from a photo */
 .sc-addbox { height: min(52vh, 460px); overflow: auto; margin-top: 4px; padding-right: 2px; }   /* (a fixed height: the box stays put as Find narrows the list) */
@@ -918,3 +928,5 @@ dialog.studio-guide .sg-tour { margin: 0 0 8px; }
 .ve-vary { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; }
 .ve-vary li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px; }
 .studio-convert { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 1000; width: min(420px, 90vw); padding: 12px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-sm); box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
+/* (284) a wide screen: the starts of Make for the game and the Lot maker use it */
+@media (min-width: 1400px) { .mk-home, .mk-pick, .mk-shapes-pick { max-width: 1680px; } }

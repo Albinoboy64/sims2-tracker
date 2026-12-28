@@ -1,13 +1,17 @@
 /* ================= family tree ================= */
-let treeFocus = null, treeHistory = [];
+let treeFocus = null;
 const uniq = a => [...new Set(a)];
 function openTree(guid, push = true) {
   if (!data || !simsByGuid().get(guid)) return;
-  if (push && treeFocus && treeFocus !== guid) treeHistory.push(treeFocus);
-  if (!$("#treeview").classList.contains("show")) navRemember("tree");
+  const opening = !$("#treeview").classList.contains("show");
+  if (push && panel) {   // (282) a tree asked for from a side panel, or with one open over the last tree, isn't left under it
+    if (panelDirty) { leaveTyping().then(yes => { if (yes) { panelDirty = false; openTree(guid); } }); return; }
+    if (opening) navRemember("tree");
+    closePanel(true);
+  }
+  if (push && treeFocus !== guid) navRemember(opening ? "tree" : undefined);   // the last tree is one step Back, like any other place
   treeFocus = guid;
   closeMap(); closeCc();
-  const opening = !$("#treeview").classList.contains("show");
   if (opening) treeReturn = document.activeElement;
   $("#treeview").classList.add("show");
   renderTree();
@@ -16,7 +20,7 @@ function openTree(guid, push = true) {
 let treeReturn = null;
 function closeTree() {
   const was = $("#treeview").classList.contains("show");
-  $("#treeview").classList.remove("show"); hideHover(); treeFocus = null; treeHistory = []; navTidy();
+  $("#treeview").classList.remove("show"); hideHover(); treeFocus = null; navTidy();
   if (was && treeReturn?.isConnected && !panel) treeReturn.focus();
   treeReturn = null;
 }
@@ -46,9 +50,6 @@ function renderTree() {
   if (!s) return closeTree();
   const r = relatives(s, sims);
   $("#treeTitle").textContent = `${fullName(s)}'s family`;
-  $("#treeBack").hidden = !treeHistory.length;
-  const before = sims.get(treeHistory.at(-1));   // (8.35) named by whose tree, so it isn't a second "Back" beside ← Back
-  if (before) $("#treeBack").textContent = `‹ ${before.first || fullName(before)}'s tree`;
   const gen = (label, inner) => `<div class="gen"><p class="gen-label">${label}</p><div class="gen-row">${inner}</div></div>`;
   const none = t => `<span class="none-yet">${t}</span>`;
   const gp = r.parents.map(p => { const pp = relatives(p, sims).parents;
@@ -155,8 +156,7 @@ function treeActivate(e) {
 }
 treeEl.addEventListener("click", treeActivate);
 treeEl.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); treeActivate(e); } });
-$("#treePick").onchange = e => openTree(e.target.value);
-$("#treeBack").onclick = () => { if (treeHistory.length) openTree(treeHistory.pop(), false); };
+$("#treePick").onchange = e => { $("#treeMore").open = false; openTree(e.target.value); };
 $("#treeClose").onclick = closeTree;
 $("#treeFaces").checked = store.get("treeFaces", true);
 $("#treeFaces").onchange = e => { store.set("treeFaces", e.target.checked); renderTree(); };

@@ -16,6 +16,12 @@ Everything waiting here before went out in 8.91 to 8.96 (28 Dec 2026).
 - Dance from a video: Smooth and fix no longer leaves a dancer facing the wrong way for the rest of the dance. Copy it again if yours did.
 - Scene: the panel on the right no longer scrolls sideways.
 - Photo Sims: a photo you choose not to keep goes at once, even after removing the Sim and pressing Undo.
+- A calmer look: one slim heading on every page, one main button on each, and the rest quieter or under ⋯.
+- Today fills a wide screen with columns of cards, with who's up next first.
+- Back says where it goes, there's only one of it, and the Family tree no longer opens under a Sim's page.
+- Your ratings are a heart and a thumb down, filled in once you rate a Sim and easy to see in the light theme.
+- With larger text, portraits and the side bar's icons grow too.
+- In a short window, Scene's controls sit beside the picture instead of under it.
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 
@@ -161,7 +167,9 @@ paintings, furniture, roofs, fences, ground paints: nothing on a photo to match.
 - **GitHub's private security reports** stay switched off (owner, 23 Dec 2026): `SECURITY.md` points to the issues page.
 - **Trial versions (56):** built for the release after 8.50. Each goes out as a GitHub pre-release and to everyone only when the owner says so
   (`tools\release.py --everyone vX`).
-- **The look** (plan 279 to 287): the owner wants before-and-after pictures of a few screens to pick from first. Nothing is built until they choose.
+- **The look** (plan 279 to 287): built from the seven pictures the owner chose on 28 Dec 2026 (`page/look.css`, and the short-window rules in
+  `studio/web/studio.css`). Left as they were, since no picture showed them: the ⠿, ▲▼ and ⤢ marks, the Live banner above the table, and side panels
+  at 500 px.
 
 ## Tested on the Legacy copy, 22 Dec 2026, third sitting (out in 8.46)
 

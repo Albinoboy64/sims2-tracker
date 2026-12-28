@@ -362,7 +362,7 @@
     const part = Studio.help.find(p => p.id === at)?.part;
     const tour = part === "videos" && window.StudioVideos?.isOpen ? ["videos", "Take the video editor's tour"] : part === "lots" ? ["lotmaker", "Take the Lot maker tour"] : ["studio", "Take the Studio tour"];
     d.innerHTML = `<h2 id="sgTitle">The Studio guide</h2><p class="sg-tour"><button class="btn small" type="button" data-studio-tour="${tour[0]}">${tour[1]}</button> <span class="hint">where each part is, in a minute</span></p><div class="help">`
-      + `<div class="help-search"><label class="sr" for="sgQ">Search the Studio guide</label><input type="search" id="sgQ" placeholder="Search the guide…" autocomplete="off"></div>`
+      + `<div class="search help-search">${ic("search")}<label class="sr" for="sgQ">Search the Studio guide</label><input type="search" id="sgQ" placeholder="Search the guide…" autocomplete="off"></div>`
       + `<nav class="help-toc" aria-label="Guide topics">${GUIDE_PARTS.map(([k, n]) => `<button class="chip-btn" type="button" data-sg-jump="${Studio.help.find(p => p.part === k).id}">${esc(n)}</button>`).join("")}</nav>`
       + `<p class="hint help-none" hidden>Nothing in the guide matches that. Try one word, such as “picture” or “roof”. <button class="btn link small" data-help-clear type="button">Clear search</button></p>`
       + GUIDE_PARTS.map(([k, n]) => `<section class="help-sec"><h3 class="help-group">${esc(n)}</h3>${Studio.help.filter(p => p.part === k).map(helpPageHtml).join("")}</section>`).join("")
@@ -806,8 +806,7 @@
     simPanel();
     const s = simsByGuid().get(panel?.guid || "");
     if (!s || !f3dAble(s) || panel.kind !== "sim") return;
-    const btn = $("#dActions").querySelector("[data-faces3d]");
-    btn?.insertAdjacentHTML("afterend", `<button class="btn small" type="button" data-studio-scene="${s.guid}" title="Pose ${esc(s.first)} in Scene">Pose in Scene</button>`);
+    $("#dActions").insertAdjacentHTML("afterbegin", `<button class="btn small primary" type="button" data-studio-scene="${s.guid}" title="Pose ${esc(s.first)} in Scene">Pose in Scene</button>`);
     keptStrip(s);
     madeStrip(s);
   };
@@ -907,7 +906,7 @@
     const f = panel?.kind === "family" && famById(panel.id);
     const who = f ? f.members.map(g => simsByGuid().get(g)).filter(x => x && f3dAble(x)) : [];
     if (!who.length) return;
-    $("#dActions").insertAdjacentHTML("beforeend", `<button class="btn small" type="button" data-studio-scene="${who.map(x => x.guid).join(",")}" title="Pose the household together in Scene">Pose in Scene</button>`);
+    $("#dActions").insertAdjacentHTML("afterbegin", `<button class="btn small primary" type="button" data-studio-scene="${who.map(x => x.guid).join(",")}" title="Pose the household together in Scene">Pose in Scene</button>`);
   };
   // (Phase 5, P4) Pose in Scene on the family tree: the people it shows, set out as a family (tallest at the back);
   // on Legacy family, the founder and each generation's heir in a row, founder first, as Add a household's legacy
@@ -921,9 +920,9 @@
     const shown = [...new Set([...document.querySelectorAll("#tree [data-node]")].map(n => n.dataset.node))];
     return {guids: shown.map(g => sims.get(g)).filter(s => s && f3dAble(s) && !s.dead && !s.gone).map(s => s.guid).slice(0, 64), layout: "family"};
   }
-  const treeBar = document.querySelector("#treeview .tv-bar"), treeShut = document.querySelector("#treeClose");
-  if (treeBar && treeShut && !document.querySelector("#treeScene")) {
-    treeShut.insertAdjacentHTML("beforebegin", `<button class="btn" id="treeScene" type="button" title="Pose the people shown here together in Scene">Pose in Scene</button>`);
+  const treeSave = document.querySelector("#treePng");
+  if (treeSave && !document.querySelector("#treeScene")) {
+    treeSave.insertAdjacentHTML("beforebegin", `<button class="btn primary" id="treeScene" type="button" title="Pose the people shown here together in Scene">Pose in Scene</button>`);
     document.querySelector("#treeScene").onclick = () => {
       const w = treeWho();
       if (!w.guids.length) return toast("Nobody here can be posed in Scene.");

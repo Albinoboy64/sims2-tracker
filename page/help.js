@@ -224,7 +224,7 @@ const HELP = [
 
   {id: "hg5", name: "The table and Sims' pages", pages: [
     {id: "simpage", t: "How do I see everything about one Sim?", b: `
-      <p>Click a <b>Sim's name</b>. Their page has tabs: <span class="chip">Overview</span> <span class="chip">Relationships</span> <span class="chip">Notes</span> <span class="chip">Timeline</span> (with a Story view). Their goals are at the top of Overview, and the header has buttons for Looks, Heir, Find a partner, their household and Family tree; ⋯ has Similar faces and Missing custom content.</p>
+      <p>Click a <b>Sim's name</b>. Their page has tabs: <span class="chip">Overview</span> <span class="chip">Relationships</span> <span class="chip">Notes</span> <span class="chip">Timeline</span> (with a Story view). Their goals are at the top of Overview, and the heart and thumb by their name rate their looks. <b>Pose in Scene</b>, <b>Family tree</b> and <b>Find a partner</b> are under it; ⋯ has their household, See in 3D, Mark as heir, Similar faces and Missing custom content.</p>
       <p>Overview shows, from the last save, their aspiration level (Platinum, Gold, OK, Low, Near failure or Failure), their age in Sim days, and <b>Permanent platinum</b> once their Lifetime Want has come true. It also has their skills, personality, wants and fears, career, turn-ons, talent badges, hobbies and hidden skills, and exactly what they still need for their <b>next promotion</b>. The age is left out where the save's numbers can't be trusted (many of the game's premade Sims), and pets and young adults at college have none.</p>
       <p>Click a Sim's <b>face</b> to see them at every life stage the tracker has a picture of. Click a <b>household name</b> for the whole household.</p>`},
     {id: "search", t: "How do I find Sims in the table?", b: `
@@ -244,7 +244,7 @@ const HELP = [
       <p><b>Esc</b> in a box you're typing in puts back what it had and leaves the box; a second Esc closes the side panel. In Studio's windows Esc steps back (it closes a box, then lets go of what's selected). When there's nothing left to step back from, it asks you to press Esc again to close the window.</p>
       <p><b>Alt+↑</b> and <b>Alt+↓</b> move a part of Today, a household in Rotation, or a column (on its heading). Things you can undo say so with <b>Undo</b> on the message; things that can't be undone ask first.</p>`},
     {id: "looks", t: "How do I rate Sims pretty or ugly?", b: `
-      <p>Click in the <b>Looks</b> column to rate a Sim <b>💖 pretty</b> or <b>👎 ugly</b> (click again to clear). It's handy for going through townies to find ones you'd like to play with.</p>
+      <p>Click the heart (pretty) or the thumb (ugly) in the <b>Looks</b> column, or beside a Sim's name on their page. Click again to clear it. It's handy for going through townies to find ones you'd like to play with.</p>
       <p>On a Sim's page, <b>Similar faces</b> lists everyone whose face shape is like theirs, from the 3D faces in your save, so you can rate them all at once. Townies you rated pretty are listed first, ugly ones last, and <b>Who's listed ▾</b> can hide the ugly ones. Ratings stay in the tracker; the game never sees them.</p>`},
     {id: "notes", t: "How do I write notes on a Sim or household?", b: `
       <p>Click <b>＋ Add note</b> in the Notes column, or open the Sim's <span class="chip">Notes</span> tab: write stories, birthdays or plans for the next round, as many as you like. <b>Ctrl+Enter</b> adds the note.</p>
@@ -325,7 +325,7 @@ function renderHelpPanel() {
   $("#dActions").innerHTML = `<button class="btn small" type="button" data-tours>${ic("lightbulb")} Tours</button><button class="btn small" type="button" data-tour-new>What's new in the tracker</button><button class="btn small" type="button" data-help-details="">Copy details for help</button>`; setTabs([]);
   const groups = helpGroups();
   $("#dBody").innerHTML = `<div class="help">
-    <div class="help-search"><label class="sr" for="helpQ">Search help</label><input type="search" id="helpQ" placeholder="Search help…" autocomplete="off"></div>
+    <div class="search help-search">${ic("search")}<label class="sr" for="helpQ">Search help</label><input type="search" id="helpQ" placeholder="Search help…" autocomplete="off"></div>
     <nav class="help-toc" aria-label="Help topics">${groups.map(g => `<button class="chip-btn" type="button" data-help-jump="${g.id}">${esc(g.name)}</button>`).join("")}</nav>
     <p class="hint help-none" id="helpNone" hidden>No help matches that. <button class="btn link small" data-help-clear type="button">Clear search</button></p>
     ${groups.map(g => `<section class="help-sec" aria-labelledby="${g.id}"><h2 class="help-group" id="${g.id}">${esc(g.name)}</h2>${g.pages.map(helpPageHtml).join("")}</section>`).join("")}

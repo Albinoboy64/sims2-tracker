@@ -282,8 +282,9 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
   goals first, then everything from the save, with links to jump to each part),
   *Relationships*, *Notes* and *Timeline*. The Timeline's *Story view* shows every
   life-stage portrait, their family, the game's own memories and milestones,
-  which you can save as a picture. The header has 💖/👎 Looks, 👑 Heir, Find a
-  partner, their household and **Family tree**; ⋯ has Similar faces
+  which you can save as a picture. A heart and a thumb by their name
+  rate their looks. Under it are **Pose in Scene**, **Family tree** and Find a
+  partner; ⋯ has their household, See in 3D, 👑 Mark as heir, Similar faces
   and **Missing custom content** (the Sims check in the Downloads check).
 - **A Sim's menu in the table:** right-click a Sim's row, or press Shift+F10 (or
   the menu key) on it, to open their page, rate their looks, mark or unmark the
@@ -331,7 +332,7 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
   up, and its 🏆 chip shows the challenge and its score (or offers ＋ Challenge or
   goal). A small dot marks something that changed in the last save: select it for
   that Sim's Timeline.
-- **💖 Looks:** rate any Sim 💖 pretty or 👎 ugly with one click in the Looks
+- **Looks:** rate any Sim pretty (the heart) or ugly (the thumb) with one click in the Looks
   column or on their page (click again to clear), handy for going through townies
   to find ones to play with. On a Sim's page, **Similar faces** lists everyone
   whose face shape is like theirs, worked out from the 3D faces saved in your game (not

@@ -303,7 +303,7 @@
       try {
         openTree(A.guid);
         await until(() => q("#treeview.show #treeScene"), "Pose in Scene on the tree");
-        eq([q("#treeScene").textContent, q("#treeScene").nextElementSibling?.id], ["Pose in Scene", "treeClose"], "beside Close");
+        eq([q("#treeScene").textContent, q("#treeScene").classList.contains("primary"), q("#treeScene").nextElementSibling?.id], ["Pose in Scene", true, "treePng"], "the tree's main button, first (279)");
         q("#treeScene").click();
         const shown = [...new Set(qa("#tree [data-node]").map(n => n.dataset.node))];
         ok(shown.includes(O.guid), "Arthur's late father is shown on the tree");
