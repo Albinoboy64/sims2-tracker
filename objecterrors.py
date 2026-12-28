@@ -36,6 +36,7 @@ MAX_FRAMES = 128
 RAW_LINES = 6
 GLOBALS = 0x7FD46CD0
 BHAV = ccscan.T["BHAV"]
+HOOD_RE = re.compile(r"ObjectError_([A-Z]\d{3})_t", re.I)   # (28 Dec 2026: seen in the Legacy Collection; the error about an object names no neighbourhood inside)
 SIM_RE = re.compile(r"([A-Z]\d{3})_User\d+(?: - (.*))?", re.I)
 SCRIPT_RE = re.compile(r"Problem executing script \((.{1,120}?)\)")
 
@@ -195,11 +196,12 @@ def read(user_dir, since=0):
                                "lines": [x.strip()[:200] for x in lines if x.strip()][:RAW_LINES]}
         g["count"] += 1
         g["logs"].append({"file": name, "t": t})
+        w, m = _who(got["name"]), HOOD_RE.match(name)
+        hood = w["folder"] or (m.group(1).upper() if m else None)
+        if hood:
+            g["folder"] = hood if g["folder"] in (None, hood) else ""   # ("": more than one)
         if got["name"] is not None:
-            w = _who(got["name"])
             g["sims"] = g["sims"] and w["sim"]
-            if w["folder"]:
-                g["folder"] = w["folder"] if g["folder"] in (None, w["folder"]) else ""   # ("": more than one)
             if w["name"] not in g["who"]:
                 g["who"].append(w["name"])
     return list(groups.values())

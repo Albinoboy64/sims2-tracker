@@ -1518,8 +1518,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   an angle reads short, so check them. A Sim has sat on a made sofa and used a made
   bookcase; one eating at a made table hasn't been watched yet. The small dining
   table can't go on a Lot maker lot, as none of the game's own lots has one.
-  Wardrobes and chests of drawers can be made and checked, but not put in the game
-  yet: they wait for their test in it. The wardrobe's two doors are always 1.3 m
+  Sims have changed clothes at a made wardrobe and a made chest of drawers; a child
+  using one hasn't been watched yet. The wardrobe's two doors are always 1.3 m
   across together and the drawer that opens keeps its height, where the game puts
   a Sim's hand; a wider wardrobe gets wider sides. Neither has clothes inside.
   Shelves, counters and beds aren't there.

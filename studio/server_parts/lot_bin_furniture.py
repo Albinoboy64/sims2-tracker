@@ -280,8 +280,8 @@ def _table_source(planner, install):
 
 FURNITURE_SIZES_IN_GAME = True   # (8.47: dining tables, a desk, chairs, sofas and a bookcase from sizes, studio/madeshapes.py: on since the 22 Dec
                                  # 2026 sitting: a Sim sat on the sofa and used the bookcase; the desk and dining table were placed, not used)
-MOVING_FURNITURE_IN_GAME = False   # (28 Dec 2026: a wardrobe whose doors open and a chest of drawers whose drawer slides: off until a sitting has
-                                   # seen a Sim use one, and it come back after saving and reopening the lot)
+MOVING_FURNITURE_IN_GAME = True   # (28 Dec 2026: a wardrobe whose doors open and a chest of drawers whose drawer slides: on since that day's
+                                  # Legacy sitting: Sims changed clothes at both, and both came back after saving and reopening the lot)
 
 
 def _sizes_uses(kind):

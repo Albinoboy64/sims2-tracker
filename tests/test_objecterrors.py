@@ -86,6 +86,15 @@ class Reading(Folder):
         self.assertTrue(O.any_since(self.tmp, NOW))
         self.assertFalse(O.any_since(self.tmp, NOW + 61))
 
+    def test_the_neighbourhood_from_the_files_name(self):
+        """An error about an object names no neighbourhood inside (the Legacy Collection's own, 28 Dec 2026); its file does."""
+        self.put("ObjectError_N002_t30570.txt", OBJECT_ERROR)
+        self.assertEqual([(g["folder"], g["sims"]) for g in O.read(self.tmp)], [("N002", False)])
+        self.put("ObjectError_n003_t1.txt", OBJECT_ERROR)
+        self.assertEqual([g["folder"] for g in O.read(self.tmp)], [""], "two neighbourhoods")
+        self.put("ObjectError_N001_t9.txt", log(name="N004_User00001 - Zoë"))
+        self.assertIn("N004", [g["folder"] for g in O.read(self.tmp)], "what the log says itself comes first")
+
     def test_a_script_is_told_once_whichever_step_ran_it(self):
         err = "Problem executing script (ExampleScore): Run-time:\r\n(none):0: attempt to do <it>\r\nstack traceback:"
         self.put("ObjectError_N001_t1.txt", log(error=err))

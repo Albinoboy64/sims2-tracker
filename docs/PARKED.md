@@ -9,6 +9,7 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 8.91 to 8.99 (28 Dec 2026).
 
+- Make for the game: wardrobes whose doors open and chests of drawers, to your own sizes.
 - Copying a video: a quick sit (0.8 seconds or longer; it was 1.2) is copied as sitting, not half standing.
 - Photo Sims: children's and teens' photos give faces that suit their age, without the small eyes and heavy noses they had.
 - Photo Sims: a second face-on photo that's dim or smiling is no longer used for the face, as it made the likeness worse. Its card says so.
@@ -50,10 +51,9 @@ Both are done (26 Dec 2026): 49, MediaPipe's models run in workers, and 258 take
 
 - **Pictures in the Things list:** stairs built step by step show one of their parts.
 
-## Built 28 Dec 2026, waiting for a game test
+## A wardrobe and a chest of drawers from sizes, on since the Legacy sitting of 28 Dec 2026
 
-- **A wardrobe and a chest of drawers from sizes** (`MOVING_FURNITURE_IN_GAME`, off): what the sitting needs to see is in `studio/README.md` under "Furniture that opens". When it's
-  switched on, add to What's new: "Make for the game: wardrobes whose doors open and chests of drawers, to your own sizes." Not made: clothes inside, or more than one drawer opening (always the second row, where the game puts a hand).
+- **What the sitting saw** is in `studio/README.md` under "Furniture that opens". Not tried: a child using one, and Undo with one standing on a lot. Not made: clothes inside, or more than one drawer opening (always the second row, where the game puts a hand).
 
 ## Eyeshadow squares and one outfit in two colours on the Legacy copy, 28 Dec 2026 (after 8.94)
 
