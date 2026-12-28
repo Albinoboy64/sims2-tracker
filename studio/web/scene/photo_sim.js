@@ -68,6 +68,9 @@
     const sp = segP; segP = null; segM = null; sp?.then(m => { try { m.close(); } catch {} }, () => {});   // (0.48: the hair segmenter too)
     const fp = PH.fmP; PH.fmP = null; fp?.then(m => { try { m.close(); } catch {} }, () => {});   // (0.72c: and the photo's face shapes model)
   }
+  // (640, 658, 28 Dec 2026) another face-on photo that is dim or smiling is left out of the face: on FEI's 36 people the right one was picked
+  // 24 times from one photo, 16 with such a second one, 30 with turned ones (STAGE_LEDGER). It still counts for hair, clothes and colours.
+  const leftOut = m => m.kind === "front" && !!m.L && !!m.q?.why?.some(w => w === "dim" || w === "smiling or talking");
   // (0.67) MediaPipe's lip points and the chin and jaw points below them: what a smile or an open mouth moves
   const MOUTH_POINTS = [0, 13, 14, 17, 37, 39, 40, 61, 78, 80, 81, 82, 84, 87, 88, 91, 95, 146, 178, 181, 185, 191, 267, 269, 270, 291, 308, 310,
                         311, 312, 314, 317, 318, 321, 324, 375, 402, 405, 409, 415, 18, 83, 313, 200, 199, 175, 152, 148, 176, 149, 377, 400, 378,

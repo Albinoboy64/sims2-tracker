@@ -1318,37 +1318,37 @@
         const sat = Array.from({length: 24}, () => pose(0.28, 0.19)), w = M3.seatFix(sat);
         ok(w[12] > 0.9 && Math.abs(sat[12][25][2] - (0.5 - 0.338 * Math.sin(7 * Math.PI / 180))) < 0.01, `a seated person's thighs come up to 7 degrees below level (${sat[12][25][2].toFixed(3)})`);
         // (1074) and whatever the picture says of their legs, or with their feet out of it
-        eq([0.3, 0.5, 0.56, 0.7, null].map(v => { const P = Array.from({length: 24}, () => pose(0.28, 0.19)); return M3.seatFix(P, 18, P.map(() => v))[12] > 0.9; }), [true, true, true, true, true], "the same sitter, by the picture's figure");
+        eq([0.3, 0.5, 0.56, 0.7, null].map(v => { const P = Array.from({length: 24}, () => pose(0.28, 0.19)); return M3.seatFix(P, M3.SIT_RUN, P.map(() => v))[12] > 0.9; }), [true, true, true, true, true], "the same sitter, by the picture's figure");
         const stood = Array.from({length: 12}, () => pose(0.02, 0.45)); M3.seatFix(stood);
         ok(Math.abs(stood[6][25][2] - 0.05) < 1e-9, "standing legs left alone");
         // (963) the same knees on someone whose legs show long in the picture are a dancer's, not a sitter's
         const legPic = (knee, ankle = 0.3, up = 0) => { const i = Array.from({length: 33}, () => [0.5, 0.3]); i[23] = i[24] = [0.5, 0.5 + up]; i[25] = i[26] = [0.5, 0.5 + up + knee]; i[27] = i[28] = [0.5, 0.5 + up + ankle]; return kt.legsSeen(i); };
         const bent = Array.from({length: 24}, () => pose(0.22, 0.26)), inChair = Array.from({length: 24}, () => pose(0.28, 0.19));
-        M3.seatFix(bent, 18, bent.map(() => legPic(0.123))); M3.seatFix(inChair, 18, inChair.map(() => legPic(0.09)));
+        M3.seatFix(bent, M3.SIT_RUN, bent.map(() => legPic(0.123))); M3.seatFix(inChair, M3.SIT_RUN, inChair.map(() => legPic(0.09)));
         eq([legPic(0.15), legPic(0.05, 0.1), legPic(0.03, 0.13)].map(v => +v.toFixed(2)), [1, 1, 0.3], "(984) a child's short legs read as a grown-up's do");
         ok(Math.abs(bent[12][25][2] - 0.24) < 1e-9 && inChair[12][25][2] > 0.44 && legPic(0.14, 0.6) === null, `a dancer with bent knees isn't sat down (${bent[12][25][2].toFixed(3)}, seated ${inChair[12][25][2].toFixed(3)})`);
         // (973) someone sitting, filmed from 30 degrees above: their thighs look long in the picture, but they're folded; the dancer isn't
         const tip = (P, a) => P.map(p => p && p.map(([x, y, z]) => [x, y * Math.cos(a) + z * Math.sin(a), z * Math.cos(a) - y * Math.sin(a)]));
         const above = tip(Array.from({length: 24}, () => pose(0.33, 0.04)), Math.PI / 6), long = above.map(() => 0.85);
-        const wAbove = M3.seatFix(above, 18, long), wBent = M3.seatFix(Array.from({length: 24}, () => pose(0.24, 0.24)), 18, long);
+        const wAbove = M3.seatFix(above, M3.SIT_RUN, long), wBent = M3.seatFix(Array.from({length: 24}, () => pose(0.24, 0.24)), M3.SIT_RUN, long);
         ok(wAbove[12] > 0.9 && wBent[12] === 0, `sitting, from above ${wAbove[12]}, dancing ${wBent[12]}`);
         // (1002) the dancer leaning forward 18 and 25 degrees for part of the clip, 18 for all of it, and a half squat held upright; someone
         // seated who leans forward for a while still sits
         const bowed = (P, a, on) => P.map((p, f) => on(f) ? p.map((v, i) => i < 23 ? [v[0], (v[2] - 0.5) * Math.sin(a), 0.5 + (v[2] - 0.5) * Math.cos(a)] : v) : p);
         const part = f => f >= 18 && f < 42, back = p => { for (const i of [27, 28, 29, 30, 31, 32]) p[i] = [p[i][0], p[i][1] - 0.16, p[i][2] + 0.02]; return p; };   // (her shins slope back 20 degrees)
-        const of = (y, z, a, on) => { const P = bowed(Array.from({length: 60}, () => y < 0.3 ? back(pose(y, z)) : pose(y, z)), a * Math.PI / 180, on); return M3.seatFix(P, 18, P.map(() => 0.74)); };
+        const of = (y, z, a, on) => { const P = bowed(Array.from({length: 60}, () => y < 0.3 ? back(pose(y, z)) : pose(y, z)), a * Math.PI / 180, on); return M3.seatFix(P, M3.SIT_RUN, P.map(() => 0.74)); };
         eq([[0.22, 0.26, 18, part], [0.22, 0.26, 25, part], [0.22, 0.26, 18, () => true], [0.29, 0.21, 0, part]].map(a => Math.max(...of(...a))), [0, 0, 0, 0], "a leaning dancer and a half squat aren't sat down");
-        const legs18 = f => { const P = f(); return M3.seatFix(P, 18, P.map(() => 0.74)); };
-        ok(M3.seatFix(bowed(Array.from({length: 60}, () => pose(0.33, 0.04)), Math.PI / 9, part), 18, sat.concat(sat, sat).slice(0, 60).map(() => 0.5))[30] > 0.9, "someone seated, leaning forward");
+        const legs18 = f => { const P = f(); return M3.seatFix(P, M3.SIT_RUN, P.map(() => 0.74)); };
+        ok(M3.seatFix(bowed(Array.from({length: 60}, () => pose(0.33, 0.04)), Math.PI / 9, part), M3.SIT_RUN, sat.concat(sat, sat).slice(0, 60).map(() => 0.5))[30] > 0.9, "someone seated, leaning forward");
         // (1031) a lean from start to end, 25 and 30 degrees, her thighs 45 and 40 forward and shins sloping back 20; someone seated leaning forward
         // 20 degrees, from 35 above; from behind, and with the feet out of the picture, the shape decides
         const dancer = (deg, a) => { const y = 0.34 * Math.sin(deg * Math.PI / 180); const P = Array.from({length: 60}, () => { const p = pose(y, 0.34 * Math.cos(deg * Math.PI / 180)); for (const i of [27, 28, 29, 30, 31, 32]) p[i] = [p[i][0], p[i][1] - 0.1, p[i][2]]; return p; }); return bowed(P, a * Math.PI / 180, () => true); };
         eq([[45, 25], [40, 30]].map(a => Math.max(...legs18(() => dancer(...a)))), [0, 0], "a dancer leaning forward the whole clip long isn't sat down");
         ok(legs18(() => tip(bowed(Array.from({length: 60}, () => pose(0.33, 0.04)), Math.PI / 9, () => true), 35 * Math.PI / 180))[30] > 0.9, "someone seated, leaning forward, from above");
         const high = tip(Array.from({length: 24}, () => back(pose(0.33, 0.04))), 40 * Math.PI / 180);   // (feet tucked back: from here they read as behind the hips)
-        ok(M3.seatFix(high, 18, high.map(() => 0.85))[12] > 0.9, "someone sitting with their feet tucked back, from high above");
+        ok(M3.seatFix(high, M3.SIT_RUN, high.map(() => 0.85))[12] > 0.9, "someone sitting with their feet tucked back, from high above");
         const none = P => P.map(() => null), chair = Array.from({length: 24}, () => pose(0.33, 0.04));
-        eq([Math.max(...M3.seatFix(dancer(45, 0), 18, none(dancer(45, 0)))), M3.seatFix(chair.map(p => p.map(v => v.slice())), 18, none(chair))[12] > 0.9], [0, true], "the picture can't say: a dancer and a sitter");
+        eq([Math.max(...M3.seatFix(dancer(45, 0), M3.SIT_RUN, none(dancer(45, 0)))), M3.seatFix(chair.map(p => p.map(v => v.slice())), M3.SIT_RUN, none(chair))[12] > 0.9], [0, true], "the picture can't say: a dancer and a sitter");
         const fromBehind = (x, wide = 1) => { const i = Array.from({length: 33}, () => [0.5, 0.3]); i[11] = [0.5 + x, 0.3]; i[12] = [0.5 - x, 0.3]; i[23] = i[24] = [0.5, 0.5]; i[25] = i[26] = [0.5, 0.6]; i[27] = i[28] = [0.5, 0.8]; return kt.legsSeen(i, wide); };
         eq([fromBehind(0.06), fromBehind(-0.06), fromBehind(-0.01), fromBehind(-0.015), fromBehind(-0.015, 16 / 9)].map(v => String(+v.toFixed(2))), ["0.5", "NaN", "0.5", "0.5", "NaN"], "from the front, from behind, side on, and (1056) nearly side on in a square and a wide picture");
         const seenIn = aspect => { const i = Array.from({length: 33}, () => [0.5, 0.3]); i[11] = [0.485, 0.3]; i[12] = [0.515, 0.3]; i[23] = i[24] = [0.5, 0.5]; i[25] = i[26] = [0.5, 0.6]; i[27] = i[28] = [0.5, 0.8];
@@ -1360,8 +1360,8 @@
         eq([cutLeg(1.1, 0.2), cutLeg(0.95, 0.2), cutLeg(1.1, 0.8)], [[-1, -1, 1], [0.2, 0.2, 1], [0.8, 0.8, 1]], "legs past the picture's edge that the model can't see");
         // (1055) legs hard to see, as at a desk or with a coat over the knees: level thighs are someone seated. (1032) Sloping ones, only guessed at, aren't,
         // and nor are any out of view
-        eq([0.9, 0.2, -1].map(v => { const P = chair.map(p => p.map(q2 => q2.slice())); return M3.seatFix(P, 18, P.map(() => 0.4), P.map(() => v))[12] > 0.9; }), [true, true, false], "level thighs, legs seen, guessed at and out of view");
-        eq([0.9, 0.2].map(v => { const P = Array.from({length: 24}, () => pose(0.3, 0.14)); return M3.seatFix(P, 18, P.map(() => 0.4), P.map(() => v))[12] > 0.9; }), [true, false], "sloping thighs, legs seen and guessed at");
+        eq([0.9, 0.2, -1].map(v => { const P = chair.map(p => p.map(q2 => q2.slice())); return M3.seatFix(P, M3.SIT_RUN, P.map(() => 0.4), P.map(() => v))[12] > 0.9; }), [true, true, false], "level thighs, legs seen, guessed at and out of view");
+        eq([0.9, 0.2].map(v => { const P = Array.from({length: 24}, () => pose(0.3, 0.14)); return M3.seatFix(P, M3.SIT_RUN, P.map(() => 0.4), P.map(() => v))[12] > 0.9; }), [true, false], "sloping thighs, legs seen and guessed at");
         // (1051 to 1056) the fixed set. Every case read wrongly now is named in sitting_known.json: a change to the rule may take some off, never add
         // one (1088: they were only counted, so one could be put right and another go wrong unseen).
         // The dancers left wrong hold one lean or squat, dead still, all through the clip, which reads as someone seated does; the
@@ -1374,7 +1374,7 @@
         }
         eq(["dancer, moving", "dancer, for a while", "dancer, in between, for a while", "sitter, in between, for a while", "real"].map(k => set[k].wrong.length), [0, 0, 0, 0, 0], "none wrong at all");
         // (1076) on the floor with the knees up, standing up before and after: nothing to raise, so not a point moves
-        const upKnees = Array.from({length: 40}, () => { const p = pose(0.32, -0.27); for (const i of [27, 28, 29, 30, 31, 32]) p[i] = [p[i][0], 0.01, 0.51]; return p; }), wasUp = JSON.stringify(upKnees); M3.seatFix(upKnees, 18, upKnees.map(() => 0.1));
+        const upKnees = Array.from({length: 40}, () => { const p = pose(0.32, -0.27); for (const i of [27, 28, 29, 30, 31, 32]) p[i] = [p[i][0], 0.01, 0.51]; return p; }), wasUp = JSON.stringify(upKnees); M3.seatFix(upKnees, M3.SIT_RUN, upKnees.map(() => 0.1));
         ok(JSON.stringify(upKnees) === wasUp, "someone on the floor with their knees up is left as they are");
         const off = Object.entries(set.real.share).filter(([k, v]) => v > (/^sits and stands, from the front/.test(k) ? 12 : /^sits/.test(k) ? 5 : 0));
         eq([off, Object.keys(set.real.share).length], [[], 14], "the real clips, in percent of frames wrong");
@@ -1400,8 +1400,9 @@
         const hr = kt.helperTrack({fps: 30, frames: Array.from({length: 7}, (_, j) => ({w: j, img: [], root: [j, 0], ...(j === 0 || j === 4 ? {hands: {l: j}} : {})}))}, 7, 1 / 30);
         eq(JSON.stringify(hr.hands.map(x => x && x.l)), "[0,0,null,null,4,4,null]", "the helper's hands on their own frames");
         eq(JSON.stringify([hr.f.map(p => p.w), hr.root[6]]), "[[0,1,2,3,4,5,6],[6,0]]", "and its body");
-        const brief = Array.from({length: 12}, () => pose(0.28, 0.19)); M3.seatFix(brief);
-        ok(Math.abs(brief[6][25][2] - 0.31) < 1e-9, "under 1.2 s isn't a sit");
+        // (650) a quick sit in the middle of standing: 0.8 s is one, 0.6 s isn't
+        const quick = n => { const P = Array.from({length: 48}, (_, f) => f >= 18 && f < 18 + n ? pose(0.33, 0.07) : pose(0.02, 0.45)); return M3.seatFix(P)[18 + (n >> 1)] > 0.9; };
+        eq([12, 9].map(quick), [true, false], "sitting down for 0.8 s, and for 0.6");
       }
       {
         // (0.87) the wrist eased: a bend past 40 degrees softened towards 70, a small one kept

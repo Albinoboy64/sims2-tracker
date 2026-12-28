@@ -576,11 +576,11 @@
     });
     return P.map(p => p ? 1 : 0);
   }
-  function seatFix(P, minRun = 18, legs = null, sure = null, all = false) {
+  const SIT_RUN = 12;   // (650, 28 Dec 2026: 0.8 s at 15 a second, was 18, so a quick sit is copied; at 9, hundreds of made-up dancers read as sitting)
+  function seatFix(P, minRun = SIT_RUN, legs = null, sure = null, all = false) {
     if (all) return seatAll(P, sure);
     const {seated} = seatedFrames(P, legs, sure);
-    // (only runs of minRun frames (1.2 s at 15 a second) or more: a sit is held. A stride, a jump or the second of a
-    // dancer stepping on her toes seen from behind (Hiplet, 16 frames, thighs read reaching forward) isn't a sit)
+    // (only runs of minRun frames or more: a sit is held; a stride or a jump isn't)
     // A few frames read otherwise in the middle of one don't end it, and one the clip starts or ends in needn't be all there
     const keep = seated.slice(), n = P.length;
     for (let f = 1; f < n; f++) if (!keep[f] && keep[f - 1]) { let e = f; while (e < n && !keep[e]) e++; if (e < n && e - f <= 4) keep.fill(true, f, e); f = e; }
@@ -1124,7 +1124,7 @@
     t(bestFit([[0, 0, 0], [1, 0, 0], [2, 0, 0]], [[0, 0, 0], [0, 1, 0], [0, 2, 0]]) === null, "points in a line give no fit");
     return bad;
   }
-  window.S3 = {dot4, qmul, conj, qrot, add, sub, scale, dot, len, unit, cross, axisQ, deg, fromAxes, skeleton, copySk, world, bonesOf,
+  window.S3 = {SIT_RUN, dot4, qmul, conj, qrot, add, sub, scale, dot, len, unit, cross, axisQ, deg, fromAxes, skeleton, copySk, world, bonesOf,
                FADE_MS, fadeMs, treeOf, treeOfSk, fadePose,
                turnWorld, keepTurn, reach, kneeWay, wrap, slerp, LIMITS, limitOf, clampBone, clampPose, toAngles, fromAngles, boneFrame, swingTwist, fromSwingTwist, poseScore, bodyHits, bestFit, SCORE_JOINTS, softClampPose, pushOut, bodyRoot, fixDepth, leanFix, steadyBack, steadyTurns, steadyNumbers, keyPoses, easeBetween, gameEase, overshootMoves, exaggerate, fingerAngles, fingerPose, palmTurn, easeWrist, seatFix, seatedFrames, FINGER_BONES, mirror, MIRRORED, MPP, bodyFrame, headRest, fromPoints, check};
 })();

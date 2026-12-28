@@ -22,6 +22,8 @@ Everything waiting here before went out in 8.91 to 8.97 (28 Dec 2026).
 - Copying a video says what each way of finding people is best at, and a copied movement says how it was made.
 - There's a more accurate way to copy one person's movement, the capture helper, for those happy to set it up by hand: the Studio guide says how.
 - In a short window, Scene's controls sit beside the picture instead of under it.
+- Copying a video: a quick sit (0.8 seconds or longer; it was 1.2) is copied as sitting, not half standing.
+- Photo Sims: a second face-on photo that's dim or smiling is no longer used for the face, as it made the likeness worse. Its card says so.
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 
@@ -736,14 +738,11 @@ The list from the Phase 7 audit (20 Dec 2026) was mended on 26 Dec 2026 (`tests/
   choice) a copied head turns at 106 degrees a second against the game's 154. The rest comes from the matched game
   moves, which keep their own timing; speeding those up would play the game's moves faster than the game does, so
   it's left.
-- **Quick sits under 1.2 s** (README Known issues): no clip to measure a change on. The CDC chair-stand clip's sits
-  all last 27-32 frames (1.8-2.1 s, all copied seated); the only shorter seated run on the clips at hand is Hiplet's
-  misread (8 frames at 32.2 s, a dancer on her toes seen from behind). The hips' drop doesn't tell them apart (hip
-  height over leg length: Hiplet's misread 0.72, the real sits 0.80-0.89), so the 18-frame rule stays.
+- **Quick sits** (650): from 0.8 s since 28 Dec 2026, on made-up bodies. A real clip of one would settle it; shorter still reads dancers as sitting.
 - **Part 3A items not reached in plan A's turn** (each needs a full Vroom Vroom remake, a new song or new clips):
-  quick sits under 1.2 s (README Known issues), game moves stretched to land on the beat, dancers crossing in a
+  game moves stretched to land on the beat, dancers crossing in a
   shot, the people search's 1 in 6, the dark shot at 1:48, Sims drawn 3% short, the held-out song, and 1.02's
-  facing carry on a full remake (quick sits and peak speeds: above). Copy from video's hard cases (a limb pointing at the camera, people half out of
+  facing carry on a full remake (peak speeds: above). Copy from video's hard cases (a limb pointing at the camera, people half out of
   the picture, fast spins, walking away) need clips: a close-up dancer filmed from behind wasn't found on
   Wikimedia Commons in a first search.
 - **Tried, not adopted: the closest match for questions left unanswered** (music videos). A button gave each
@@ -800,8 +799,8 @@ The list from the Phase 7 audit (20 Dec 2026) was mended on 26 Dec 2026 (`tests/
   faces with small moles labelled would be needed; none was found to download. Into the game also waits for the owner's
   face overlay test on the Legacy copy (phase 1).
 - **Photos from other angles, still to try:** an extra face-on photo that is smiling or dim didn't help on real
-  photos (FEI, STAGE_LEDGER), while turned ones did. Such photos now get a note on their card; making them count for
-  less was built and never measured, and was taken out in 8.89 (E40; last in commit dc1a509).
+  photos (FEI, STAGE_LEDGER), while turned ones did. Since 28 Dec 2026 such a photo is left out of the face (`leftOut`), and
+  its card says so. Making them count for less was taken out in 8.89 (E40; last in commit dc1a509).
 - **Light colour from the photo (13 Dec 2026):** taking the light's colour from the skin's shine was measured on 367
   Monk photos and left off: it made well-lit photos less steady (STAGE_LEDGER; taken out in 8.89, E40). A warm-lit light face can still read
   a tone too dark. Since Phase 4b (15 Dec 2026) the best-lit of several photos leads the colours, and a clicked white

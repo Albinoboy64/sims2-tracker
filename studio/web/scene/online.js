@@ -550,7 +550,7 @@
         const out = [], mw = PH.moreW ?? 1, dw = PH.depthW ?? 2;
         if (!mw) return out;
         for (const m of ph.more || []) {
-          if (!m.L || m.kind === "back" || n !== ph.run) continue;
+          if (!m.L || m.kind === "back" || leftOut(m) && !PH.weak || n !== ph.run) continue;   // (PH.weak: the way before 28 Dec 2026, for measuring)
           const turn = [m.yaw, 0];
           if (m.exprOf !== m.src) { m.expr = PH.moreExpr === false ? ph.expr : await photoExpr(m).catch(() => null); m.exprOf = m.src; }   // (13 Dec 2026: its own expression, a smile in one photo and not another)
           let base = null;
@@ -1144,7 +1144,7 @@
           + more.map(m => `<div class="sc-phmcard"><canvas data-ph-thumb="${m.key}" width="64" height="64" aria-hidden="true"></canvas><div>`
             + `<label class="sc-field"><span>${esc(m.name || "Photo")}</span><select data-ph-kind="${m.key}" title="Which way the face is turned">${ANGLE_KINDS.map(([k, t]) => `<option value="${k}"${k === m.kind ? " selected" : ""}${k !== "back" && !m.L ? " disabled" : ""}>${t}</option>`).join("")}</select></label>`
             + (m.L ? "" : `<small class="hint">No face found, so it's kept but not used.</small>`)
-            + (m.q?.why?.length ? `<small class="hint">${m.q.why.join(", ").replace(/^./, c => c.toUpperCase())}: may help less.</small>` : "")
+            + (m.q?.why?.length ? `<small class="hint">${m.q.why.join(", ").replace(/^./, c => c.toUpperCase())}: ${leftOut(m) ? "not used for the face" : "may help less"}.</small>` : "")
             + `</div><button type="button" class="x" data-ph-mrm="${m.key}" aria-label="Remove this photo" title="Remove this photo">×</button></div>`).join("")
           + (more.length < 5 ? `<button type="button" class="btn small" id="scPhMoreAdd" title="Side and angled photos help with the nose, chin and brow">Add photos from other angles…</button>` : "")
           + `<input type="file" id="scPhMoreIn" accept="image/png, image/jpeg, image/webp, .jpg, .jpeg, .png, .webp" multiple hidden>`
@@ -1169,7 +1169,7 @@
         if (e.target.id === "scPhMoreIn") { const f = [...(e.target.files || [])]; e.target.value = ""; if (f.length) addMore(f); return; }
         if (e.target.id === "scPhHairFrom") { stopLooking(); ph.hairFrom = e.target.value; ph.styles = null; ph.outfits = null; if (ph.spec) settings(); return; }
         const k = e.target.dataset.phKind, m = k && (ph.more || []).find(x => x.key === k);
-        if (m) { m.kind = e.target.value; m.yaw = yawAs(m.kind, m.read); refit(); }
+        if (m) { m.kind = e.target.value; m.yaw = yawAs(m.kind, m.read); photosHtml(); moreBox.querySelector(`[data-ph-kind="${k}"]`)?.focus(); refit(); }   // (its note goes by the angle)
       });
       // (13 Dec 2026) more photos of the same person, from other angles: each one's face found and its angle read
       // (face on, angled or side; no face: the back of the head), then the face made again from all of them

@@ -539,6 +539,8 @@
           eq(/can't copy the camera's moves/.test(q("#scMvChoose").textContent), helper, "why there's no camera to copy, for the helper only");
           q("#scMvUse").click(); await until(() => q("#scDialog").hidden && S8().scene.sims[0].motion, "used", 15000);
           eq(S8().scene.sims[0].motion.src, helper ? "helper" : "window", "how it was made, kept with it");
+          eq([["front", ["dim"]], ["front", ["blurred", "smiling or talking"]], ["front", ["blurred"]], ["front", []], ["angled", ["dim"]], ["side", ["smiling or talking"]]].map(([kind, why]) => K8().leftOut({kind, L: [1], q: {why}})),
+             [true, true, false, false, false, false], "(640, 658) which other photos are left out of the face");
           const r0 = S8().scene.sims[0], say = x => { const d = document.createElement("div"); d.innerHTML = K8().madeBy(x); return d.textContent; };   // (the made-up Sim has no 3D body, so no Moves tab)
           eq(say(r0), says, "and said under its name");
           eq(say({...r0, more: [{...r0.motion, src: helper ? "window" : "helper"}]}), helper ? "Movement 1: copied with the capture helper. Movement 2: copied in this window." : "Movement 1: copied in this window. Movement 2: copied with the capture helper.", "two made differently, each said");

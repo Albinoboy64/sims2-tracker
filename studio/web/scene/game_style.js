@@ -491,7 +491,7 @@
     // (0.87) a seated person's thighs, read sloping down from the front, raised to level so the Sim sits (M.seatFix)
     // (28 Dec) pts.sits: the player's word for it, "sit" or "stand" all through, in place of the guess
     const sits = CAPTURE.body && !quick ? pts.sits || "" : "";
-    if (CAPTURE.seat && !quick && CAPTURE.body && sits !== "stand") M.seatFix(frames.map(f => f.pts), 18, pts.legs, pts.sure, sits === "sit");
+    if (CAPTURE.seat && !quick && CAPTURE.body && sits !== "stand") M.seatFix(frames.map(f => f.pts), M.SIT_RUN, pts.legs, pts.sure, sits === "sit");
     if (pts.guessed && CAPTURE.body && !quick) M.steadyBack(frames.map(f => f.pts), pts.guessed);
     // (0.30) the way they face at the start: from the first frame they're clearly seen (hips their usual width apart),
     // not a blur at the start of a shot, whose guessed facing turned the whole copy sideways

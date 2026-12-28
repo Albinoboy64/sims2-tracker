@@ -23,6 +23,9 @@ Create parts) fill the window.
   - **The page** (`scene/do_with.js`): uses what's there, then the lot's, then adds a piece; a table is put under a meal where the chair has none. All in one step of Undo. On furniture's list has the same pieces to add,
     and Hold has **See them move**. A piece like that is for using, so it isn't offered under Sit down on and a Sim dropped on it doesn't sit.
   - Things stay as they are while the Sim moves: the drum kit's cymbals, the treadmill's belt and the bike's pedals don't. In the page only; nothing goes into the game.
+- **Quick sits and weak extra photos** (28 Dec 2026, waiting for a release; 650, 640, 658). A sit is copied as one from 0.8 s (`S3.SIT_RUN`, 12 frames), not 1.2: no new mistakes on the sitting set, where 9 frames
+  read 279 more dancers as sitting. No real clip of a quick sit was found, so that's made-up bodies. Another face-on photo that is dim or smiling (`leftOut`) is left out of a photo Sim's face and says so on its
+  card; it still counts for hair, clothes and colours.
 - **Smooth and fix turned a dancer the wrong way** (1588, 28 Dec 2026). `undoFlips` (smooth.js) took a half-turn off everyone after any jump, even one that never came back. All three bad runs measured (a lindy hop, a club clip twice) had exactly one jump; the lindy hop's joints were 0.229 torso lengths
   from a second body finder's before Smooth and fix and 0.337 after. A jump is now undone only with its return within a second, the nearest two first: on another run two jumps
   3.2 s apart were two real turns, and pairing them turned the stretch between, where the video shows his back, to face the front.
@@ -2693,7 +2696,7 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   of that shot. A shot's line-up is one place per Sim (0.86), so dancers who cross each other within a shot keep
   their own copied travel but not the crossing itself. A Sim is drawn about 3% shorter than their performer (the copy's height reading runs a little low). People the people search misses (small, far away or turned away) can't be picked, about 1 in 6
   appearances on the songs measured.
-- Copying (0.89): a sit shorter than 1.2 s (quick sit-to-stand repeats) is still copied as a half stand. The beat
+- Copying (0.89): a sit shorter than 0.8 s (1.2 s until 28 Dec 2026) is still copied as a half stand. The beat
   (music videos, and from 1.05 Scene's own copies in the Sims' style) is found only where one stands out; a live
   recording with a crowd gets none, and its poses stay where the person paused.
 - Dancing as a couple (1.00): the two Sims keep their own places and facing from the video, not the game's partner

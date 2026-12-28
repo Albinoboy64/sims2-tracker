@@ -44,7 +44,7 @@ could be started now).
 | No. | What | Needs |
 |---|---|---|
 | 40 | **Sprinklers that spray on a lot.** Lamps, TVs, computers and fires are done | Research: they're particle effects. Lowest priority (25 December) |
-| 42 | **Quick sits under 1.2 seconds, and dancers crossing over**, when copying a video | Test clips and work |
+| 42 | **Dancers crossing over**, when copying a video | Test clips and work |
 
 ## 6. Not built: the tracker
 
