@@ -16,6 +16,8 @@ Everything waiting here went out in 8.91 to 8.99 (28 Dec 2026).
 - Make for the game: the writing in a picture of your own can be turned into Simlish. Signs, screens and plain lettering come out best.
 - Copying a video with the capture helper takes about half as long, follows up to six people at once and manages dark videos better.
 - Copying a video with the capture helper: when the camera turns to follow someone, the Sim still faces the way they did.
+- Game stability explains the game's object error logs: what went wrong, who it happened to, and which file in Downloads may be behind it.
+- Downloads check: Story Progression by LazyDuchess and Visit Other Sims by CJH are recognised by their contents, whatever the files are called.
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 
@@ -1113,14 +1115,12 @@ The design is in `docs/STABILITY_PROPOSAL.md` (mock-ups in `docs/stability-propo
 source is `stability-research.md` in the plan chat's shared notes folder.
 Object error logs, the Legacy Collection's crash dumps and memory in use while playing were built on 12 Dec 2026
 (not released yet; their What's new lines are above).
-- Object error logs: explain them once a real one has been seen (only their first lines are shown now).
+- Object error logs are explained since 28 Dec 2026 (`objecterrors.py`, from 11 real logs players had posted). Not done: naming the file a Lua
+  script came from, as the Downloads check doesn't read scripts (every player's Downloads would be read again once), and a custom object's own
+  steps, which are only matched by the object's name. No log from this PC has been seen: all 11 are from other players' 2008 discs.
 
 ## Parked by the owner
 
-- **Story Progression (LazyDuchess) and Visit Other Sims (Chris Hatch) by their contents** (parked 12 Dec 2026: the
-  owner has neither). Story Progression is only shared on LazyDuchess' Discord, and Visit Other Sims' home
-  (BackAlleySims) has gone, leaving only other people's uploads, which the download rule doesn't allow. With either
-  one's files, reading them once adds them to `knownmods.py` like Sim Shadow Fix.
 - **Import more spreadsheet kinds** (from the 7.56 audit; parked 12 Dec 2026: the owner uses neither): SimPE's
   exported Sims file and Pleasant Sims' Extended sheet. Each would need a sample file to test with.
 - **I-GF4: corruption fixes and the lot cleaner** (left out on 3 December 2026). If wanted later: install a file the

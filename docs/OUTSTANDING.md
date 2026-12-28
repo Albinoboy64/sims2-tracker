@@ -49,10 +49,8 @@ could be started now).
 
 | No. | What | Needs |
 |---|---|---|
-| 45 | **Explaining the game's object error logs.** Only the first lines are shown | A real log |
 | 46 | **Setting graphics memory or the 4 GB fix for you** | You chose plain instructions instead |
 | 47 | **Installing corruption fixes and the lot cleaner** | You: left out on 3 December |
-| 48 | **Naming Story Progression and Visit Other Sims** in the Downloads check | The mods' files, from their authors |
 | 49 | **Importing SimPE's Sims file and Pleasant Sims' extended sheet** | A sample file of each |
 
 ## 7. Safety and upkeep, waiting for your decision

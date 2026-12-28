@@ -146,7 +146,11 @@ How the save files are read, how the app is built and what was checked in the ga
   A round's set is never asked about after play ("It works" would empty its half) and can't be confirmed. If the
   last suspect was never set aside in a round where the problem went away, one more round sets it aside alone.
   Object error logs (`Logs\ObjectError_*.txt`; the program holds `ObjectError_%s_t%d.txt`) are written only with
-  testingcheats on. Their first six lines are shown as text.
+  testingcheats on. `objecterrors.py` reads them (layout at its top, from 11 real logs) and tells the same error at the same step once. Each
+  step names its tree and where that's from: `global` is group 0x7FD46CD0, any other name is 0x7F000000 with the name's CRC-24, which was right
+  for every tree the logs name that the game has. The steps are looked up in the behaviours the last Downloads check kept
+  (`ccscan_cache-<n>.json`), and in the game's kept index (`game_index.bin`, never made for this) to tell a step the game doesn't have itself.
+  The tree's version in the log is the signed 32-bit value at 0x48 of its BHAV.
 - How the custom content checker works: it reads each package's index, and the
   parts it needs (behaviour resources in shared groups, OBJD IDs, materials,
   textures, property sets, 3IDR lists and the links at the start of each 3D

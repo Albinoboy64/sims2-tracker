@@ -9,6 +9,7 @@ import unittest
 
 import helpers  # noqa: F401 (puts the app folder on the import path)
 import stability as S
+from test_objecterrors import OBJECT_ERROR
 
 UC_LOG = """Log generated on 12/2/2026, 19:38
 
@@ -145,15 +146,6 @@ def pe_header(flags, machine=0x014C):
     struct.pack_into("<H", head, 0x84, machine)
     struct.pack_into("<H", head, 0x84 + 18, flags)
     return bytes(head)
-
-
-# Made up: no object error log has been seen on this PC (the game writes them only with testingcheats on).
-OBJECT_ERROR = """
-Object Error Log
-Object id: 152
-name: <b>Ottoman</b> - Chair by Example
-Error: Undefined transition
-"""
 
 
 def make_dump(code=0xC0000005, address=0x400000 + 0x56798E, stamp=1_800_000_000, started=1_799_999_700,
@@ -1022,38 +1014,6 @@ class Route(unittest.TestCase):
         self.assertEqual(server.memory_peak(w.store, root, running=3000.0)["mb"], 1200, "only the one before is kept")
         self.assertEqual(self.call("GET", "/api/memorypeak?instance=x")[0], 400)
         self.assertIsNone(self.call("GET", "/api/memorypeak?instance=999")[1]["peak"])
-
-
-class ObjectErrors(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.tmp, True)
-        os.makedirs(os.path.join(self.tmp, "Logs"))
-
-    def put(self, name, data, t):
-        p = os.path.join(self.tmp, "Logs", name)
-        with open(p, "wb") as f:
-            f.write(data)
-        os.utime(p, (t, t))
-
-    def test_newest_first_with_their_first_lines(self):
-        self.put("ObjectError_N001_t3.txt", OBJECT_ERROR.replace("\n", "\r\n").encode(), 1_800_000_100)
-        self.put("ObjectError_N001_t1.txt", b"one line" + b" x" * 300, 1_800_000_000)
-        self.put("ObjectError_old_t1.txt", b"old", 1_700_000_000)
-        self.put("Sims2Exception 2026.12.11 22.40.03.txt", b"not this", 1_800_000_200)
-        got = S.object_errors(self.tmp, since=1_799_000_000)
-        self.assertEqual([o["file"] for o in got], ["ObjectError_N001_t3.txt", "ObjectError_N001_t1.txt"])
-        self.assertEqual(got[0]["lines"], ["Object Error Log", "Object id: 152", "name: <b>Ottoman</b> - Chair by Example",
-                                           "Error: Undefined transition"])
-        self.assertEqual(len(got[1]["lines"][0]), 200, "long lines are cut")
-        self.assertEqual(len(S.object_errors(self.tmp)), 3)
-        self.assertEqual(len(S.object_errors(self.tmp, limit=1)), 1)
-
-    def test_unreadable_ones_are_listed_without_lines(self):
-        self.put("ObjectError_N001_t3.txt", b"\0" * 64, 1_800_000_000)
-        self.assertEqual(S.object_errors(self.tmp), [{"file": "ObjectError_N001_t3.txt", "t": 1_800_000_000, "lines": []}])
-        self.assertEqual(S.object_errors(os.path.join(self.tmp, "none")), [])
-        self.assertEqual(S.object_errors(None), [])
 
 
 class Memory(unittest.TestCase):

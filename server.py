@@ -65,6 +65,7 @@ import modinstall
 import health
 import healthline
 import knownmods
+import objecterrors
 import hoodmap
 import hoodversions
 import safefile
@@ -1751,6 +1752,7 @@ class App:
         # before each crash, worked out once.
         self.stab_mem = None
         self.stab_last, self.stab_reports, self.stab_added, self.stab_lock = {}, {}, {}, threading.Lock()
+        self.game_has = {}   # which behaviours the game has itself, asked for an object error (_game_has)
         self.stab_visit = {}   # (Phase 5, P15) (game folder id, crash file) -> the Live link visit it ended, or None
         self.preplay, self.preplay_lock = {}, threading.Lock()   # (phase 4c) game folder id -> its check before play
         self.quitting, self.quit_lock = False, threading.Lock()   # request_quit: closing once nothing is busy
@@ -4510,7 +4512,38 @@ class Handler(BaseHTTPRequestHandler):
         return {"edition": edition, "edition_name": gamemods.edition_name(install) if install else None,
                 "installed": bool(install), "graphics": rows, "laa": laa, "gfx": gfx, "fix": fix,
                 "crashes": [c for c in crashes if c["recent"]], "last": last, "checked": int(time.time()),
-                "object_errors": stability.object_errors(user_dir, since=cutoff)}
+                "object_errors": self._object_errors(inst, cutoff, names)}
+
+    def _object_errors(self, inst, since, names):
+        """The game's object error logs explained (objecterrors.explain), by what the last Downloads check read. Never a
+        reason for the rest of the stability answer to fail."""
+        folder, kept = discovery.downloads_of(inst["path"]), self._cc_kept(inst["id"])
+        try:
+            if not objecterrors.any_since(inst["path"], since):   # (nearly always: nothing more is read)
+                return []
+            got = objecterrors.explain(inst["path"], since, self._cc_cache(inst["id"], folder), folder, kept["known"],
+                                       kept["finished"] is not None, self._game_has)
+            return [dict(g, hood=names.get(g["folder"] or "")) for g in got]
+        except Exception:  # noqa: BLE001
+            log_once("object errors", "Couldn't explain the object error logs")
+            return []
+
+    def _game_has(self, keys):
+        """{(group, instance): whether the game has that behaviour itself}, from the index the last Downloads check kept,
+        or None without one: it's never made here (it takes many seconds). Answers are kept until the index changes."""
+        game = self._game_index()
+        try:
+            stamp = os.stat(game.cache).st_mtime_ns
+        except OSError:
+            return None
+        kept = self.app.game_has
+        if kept.get("stamp") != stamp:
+            kept = self.app.game_has = {"stamp": stamp, "keys": {}}
+        if not keys <= kept["keys"].keys():
+            if game.plan() or not game.found:   # (seconds to make it again: the kept one is out of date)
+                return None
+            kept["keys"].update({k: game.changes(objecterrors.BHAV, *k) for k in keys})
+        return kept["keys"]
 
     # ---------- neighborhood map (read-only; see hoodmap.py) ----------
     AREA_LABEL = {"university": "University", "downtown": "Downtown", "vacation": "Vacation spot", "shopping": "Shopping district",

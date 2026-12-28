@@ -1659,12 +1659,12 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   in, only the household the game was playing counts as played; without it, each
   unit's own lot file is used.
 - **Gameplay mods by name:** the custom content check names Apartments and
-  Shopping on the Same Lot and Visible Hood FX (its program file and
-  its shaders), but not Story Progression or Visit Other Sims. Story Progression
-  is only shared on its author's Discord, and Visit Other Sims' own site has
-  gone (only copies other people uploaded are left), so neither can be read from
-  its author's own page. Fix Subhood Selection only changes the game's menus,
-  which the check doesn't look at.
+  Shopping on the Same Lot, Visible Hood FX (its program file and its shaders),
+  Story Progression (known from its January 2023 version) and Visit Other Sims
+  (known from a copy someone else uploaded, as its own site has gone). A much
+  older or newer version may not be recognised. Story Progression's small extras,
+  such as the one that hides the new baby message, show as ordinary files. Fix
+  Subhood Selection only changes the game's menus, which the check doesn't look at.
 - **Recommended fixes, known exactly:** each fix is known by the exact files its
   author's page gave on 12 December 2026. A copy re-saved by another tool, an
   older or newer version, or a merged file isn't recognised: a program file with
@@ -1707,8 +1707,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   backups with Restore's usual confirm.
   On this PC the Legacy Collection's crash dumps showed the same place nine times, each time when a test session
   ended, so the game may be crashing as it closes. That can't be told for sure from the dump, so the tracker
-  doesn't say it. Object error logs are only written with cheats on. None have been seen yet, so the tracker
-  shows their first lines without trying to explain them. Memory in use while playing is asked of Windows every
+  doesn't say it. Object error logs are only written with cheats on. The tracker says what each one means and names a file
+  in Downloads that changes the steps the game was running, as far as the last Downloads check read it. That's a pointer, not proof,
+  and it can't tell which file a Lua script came from. Memory in use while playing is asked of Windows every
   30 seconds while the game runs (for the session's highest figure), and at most every 30 seconds while the
   Downloads check is open or Read again is pressed. "Arrived in the day before" uses each file's creation date on this PC: a file moved from
   another folder on the same drive keeps its old date, so it isn't listed. No guide confirms whether the

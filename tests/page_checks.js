@@ -4506,7 +4506,13 @@
       let running = false, reads = 0;
       const answer = () => ({edition: "legacy", edition_name: "The Sims 2 Legacy Collection", installed: true, laa: true, running, seen: seen.at(-1) || null,
         memory_now: running ? {mb: 3790 + reads++, limit_mb: 4096, near: true} : null,
-        object_errors: [{file: "ObjectError_N001_t3.txt", t: t - 600, lines: ["Object Error Log", `name: ${bad}`]}],
+        object_errors: [{error: "Undefined Transition.", more: [], why: "Its instructions led to a step that isn't there.", count: 7, t: t - 600, who: [bad, "Ian"], people: 5, sims: true,
+                         hood: "Pleasantview", verdict: `${bad} changes the very step it stopped at, so look there first.`, checked: true, steps: 23,
+                         files: [{file: `Mods/${bad}`, mod: "Example Mod", how: "stopped", newer: true}], logs: [{file: "ObjectError_N001_t3.txt", t: t - 600}, {file: "ObjectError_N001_t2.txt", t: t - 700}],
+                         frames: [{name: bad, from: "CarGlobals", object: null, files: [`Mods/${bad}`], own: true}, {name: "Idle", from: "global", object: null, files: [], own: false}], lines: ["Build: 1"]},
+                        {error: "", more: [], why: null, count: 1, t: t - 900, who: [], people: 0, sims: true, hood: null, verdict: "The tracker couldn't follow this log, so only its first lines are here.",
+                         checked: true, steps: 0, files: [], logs: [{file: "ObjectError_N001_t1.txt", t: t - 900}], frames: [], lines: [`name: ${bad}`]},
+                        {file: "ObjectError_old.txt", t: t - 950, lines: ["an answer kept by an older version"]}],
         graphics: [{id: "memory_4gb", level: "ok", sure: "sure", title: "The game can use 4 GB", detail: "It has the large-address flag.", advice: "", sources: []},
                    {id: "pink_fix", level: "problem", sure: "likely", title: "The pink soup fix isn't installed", detail: bad, advice: "Install TS2 Extender.",
                     sources: [{name: "TS2 Extender", url: "https://github.com/LazyDuchess/TS2-Extender"}]}],
@@ -4541,7 +4547,12 @@
         ok(/5 minutes after it started/.test(sec.textContent) && !/null/.test(sec.textContent), "a crash dump says when, not where");
         ok(!sec.querySelector('[data-stab-row="memory_now"]'), "no memory in use while the game is closed");
         const obj = sec.querySelector('[data-stab-row="object_errors"]');
-        ok(obj && /An object error in the last 30 days/.test(obj.textContent) && /cheats on/.test(obj.textContent), "object errors are counted and explained");
+        ok(obj && /8 object errors in the last 30 days/.test(obj.textContent) && /cheats on/.test(obj.textContent), "object errors are counted and explained");
+        const errs = obj.querySelectorAll(".stab-errs > li");
+        ok(errs.length === 2 && /isn't there/.test(errs[0].querySelector("b").textContent) && /Ian and 3 more · Pleasantview · 7 times, last seen/.test(errs[0].querySelector("small").textContent), "each error once, with who, where and how often");
+        ok(/changes the very step/.test(errs[0].querySelector("p").textContent) && /Example Mod/.test(errs[0].querySelector("dl").textContent) && /added or changed since/.test(errs[0].querySelector("dl").textContent), "the file that may be behind it");
+        ok(/Undefined Transition/.test(errs[0].querySelector("dl").textContent) && /and 21 more/.test(errs[0].textContent) && /not the game's own/.test(errs[0].textContent), "the game's words and its steps are behind Details");
+        ok(/likely/.test(obj.querySelector(".stab-sure").textContent) && /newer version of the file/.test(obj.textContent), "a named file is likely, not certain");
         ok(obj.querySelector(".stab-log") && obj.querySelector(".stab-log").textContent.includes("onerror"), "a log's first lines are shown as text");
         ok(sec.querySelector("[data-stab-aside]") && /these 2 files/.test(sec.querySelector("[data-stab-aside]").textContent), "Set aside for the files that arrived the day before");
         ok(sec.querySelector(`[data-stab-hood="${current}"]`), "a way to this neighbourhood's Save check");
