@@ -11,6 +11,8 @@ Everything before these went out in 8.91 (28 Dec 2026).
 
 - Make for the game: an outfit's colours say the right part, so shorts aren't called the top half or shoes the bottom half. One colour over both says Top and bottom.
 - Make for the game: a made lipstick or eyeshadow's little square in Create-a-Sim is the game's nearest to your colour, not the one it was made from.
+- Studio, copying a video: a dancer someone passes in front of no longer flips upside down, and stands easily while they can't be seen instead of sliding slowly from one pose to another.
+- Studio, copying a video: the preview has Sits or stands for each person. Choose Sitting all through or Standing all through where Studio's guess is wrong.
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
@@ -687,7 +689,7 @@ The list from the Phase 7 audit (20 Dec 2026) was mended on 26 Dec 2026 (`tests/
 - **Studio makers:** the checker's world is built before the save locks; far offsets in a saved Sim are flattened when it has no LOD15 head
   (changing that would change what reaches the game).
 - **Lots:** things aren't held to every building rule (levelling, some checker gaps).
-- **Copied dances:** someone who holds one squat or lean from start to end may still be sat (1031), and someone on a high stool or a deep seat all through may stand:
+- **Copied dances:** someone who holds one squat or lean from start to end may still be sat (1031; Sits or stands in the preview puts it right since the release after 8.91), and someone on a high stool or a deep seat all through may stand:
   seen from another height they're the same shape (the names are in `studio/tests/sitting_known.json`).
   In the Lindy hop clip the dancer crouches at 2 s (1032): she's hidden behind someone in the crowd from 0.9 to 3 s, so there's nothing to copy.
   A video read twice doesn't come out quite the same (4 frames under the floor, then 7), which is what 669 was: the feet are the same

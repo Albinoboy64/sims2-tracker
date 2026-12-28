@@ -418,6 +418,11 @@
         ok(/The picture cuts once here/.test(q("#scMvWho").textContent) && q("#scMvNextCut"), "two people and a cut: said, with a way to see it (812)");
         q("#scMvMake").click();
         await until(() => q("#scMvBody").dataset.step === "3" && !q("#scMvUse").disabled, "the preview", 20000);
+        // (28 Dec) told that they sit, the movement is made again; the choice is this person's own
+        const sits = q("#scMvChoose [data-sits]"), said1 = q("#scCpSay").innerHTML;
+        eq([[...sits.options].map(o => o.textContent), sits.value, q("#scMvChoose").querySelectorAll("[data-sits]").length], [["Work it out", "Sitting all through", "Standing all through"], "", 1], "sitting or standing, for the one person copied");
+        sits.value = "sit"; sits.dispatchEvent(new Event("change", {bubbles: true}));
+        await until(() => !q("#scMvUse").disabled && q("#scCpSay").innerHTML !== said1, "made again, sitting", 20000);
         const cam = [...q("#scMvChoose").querySelectorAll("input[type=checkbox]")].find(x => /amera/.test(x.closest("label").textContent));
         if (cam && !cam.checked) { cam.click(); await sleep(200); }
         q("#scMvDiscard").click(); await sleep(100);

@@ -557,7 +557,27 @@
     const a = Math.atan2(y, z);
     return z > 0 && Math.abs(a) <= most ? a : null;
   }
-  function seatFix(P, minRun = 18, legs = null, sure = null) {
+  // (28 Dec) all: the player says this person sits all through, so nothing is guessed. Thighs that point down, or back, are brought up ahead of them, and
+  // legs out of the picture (someone at a desk) hang from the seat rather than as the model guessed.
+  function seatAll(P, sure) {
+    P.forEach((p, f) => {
+      if (!p) return;
+      const unseen = !!sure && sure[f] < 0;
+      for (const [h, k, ends] of LEG_PTS) {
+        const t = sub(p[k], p[h]), s = sub(p[ends[0]], p[k]), lt = len(t), ls = len(s), side = h === MPP.rhip ? 1 : -1;
+        const off = Math.acos(Math.max(-1, Math.min(1, -t[2] / Math.max(1e-6, lt))));
+        if (!unseen && off >= SEAT_THIGH && t[1] > 0) continue;
+        const flat = Math.hypot(t[0], t[1]), ahead = !unseen && t[1] > 0.5 * flat && flat > 0.2 * lt ? [t[0] / flat, t[1] / flat] : [side * 0.12, 0.993];
+        const k2 = add(p[h], [lt * Math.sin(SEAT_THIGH) * ahead[0], lt * Math.sin(SEAT_THIGH) * ahead[1], -lt * Math.cos(SEAT_THIGH)]);
+        const mv = unseen ? sub(add(k2, [0, 0, -ls]), p[ends[0]]) : sub(k2, p[k]);
+        for (let c = 0; c < 3; c++) p[k][c] = k2[c];
+        ends.forEach((e, n) => { if (p[e]) { const at = unseen && n ? add(p[ends[0]], n === 1 ? [0, -0.05, -0.03] : [0, 0.14, -0.05]) : add(p[e], mv); for (let c = 0; c < 3; c++) p[e][c] = at[c]; } });
+      }
+    });
+    return P.map(p => p ? 1 : 0);
+  }
+  function seatFix(P, minRun = 18, legs = null, sure = null, all = false) {
+    if (all) return seatAll(P, sure);
     const {seated} = seatedFrames(P, legs, sure);
     // (only runs of minRun frames (1.2 s at 15 a second) or more: a sit is held. A stride, a jump or the second of a
     // dancer stepping on her toes seen from behind (Hiplet, 16 frames, thighs read reaching forward) isn't a sit)

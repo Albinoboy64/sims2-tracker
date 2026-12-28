@@ -48,7 +48,7 @@
       let pins = [], pickMode = null, helperPick = -1, helperReady = false;   // (0.52: the clicks on people; 0.53: who the helper was asked to follow)
       // (foundAs: what the people were found with; findPace: seconds a frame; looked: each person's closer look, kept so
       // Back and the preview's ticks don't look again; raws: the movements made, by the choices they were made with)
-      let foundAs = "", findPace = 0.4, looked = new Map(), picks = [], raws = new Map(), player = null, finals = null, workN = 0, stripV = null, stripN = 0, letGo = false;
+      let foundAs = "", findPace = 0.4, looked = new Map(), sits = new Map(), picks = [], raws = new Map(), player = null, finals = null, workN = 0, stripV = null, stripN = 0, letGo = false;
       // the choices, remembered from one copy to the next
       const C = {hands: store.get("scMvHands", true), face: store.get("scCopyFace", true), game: store.get("scMvGame", false), cam: store.get("scMvCam", false), light: store.get("scMvLight", false), orbit: false,
         helper: store.get("scMvHelper", true)};   // (635: the capture helper first where it's set up: it was better or level on every clip measured, by far on the hardest)
@@ -102,7 +102,7 @@
         endPreview(); endStrip();
         if (letGo || isPhoto || !tracks?.length || !S.open || MV.used) return;
         if (MV.bgDone) URL.revokeObjectURL(MV.bgDone.url);
-        MV.bgDone = {url: MV.url, name, trim: {from: trim.from, to: trim.to}, cuts: cuts.slice(), speed: step * MOTION_FPS, from, step, n: tracks[0].f.length, frames, tracks, looked, srcFile, srcId, foundAs, findPace, pins: pins.map(p => ({...p})), fix: fixAll, smoothWas, gave: new Map([...box.querySelectorAll("[data-mv-who]")].map(s2 => [+s2.dataset.mvWho, s2.value === "" ? -1 : +s2.value]))};
+        MV.bgDone = {url: MV.url, name, trim: {from: trim.from, to: trim.to}, cuts: cuts.slice(), speed: step * MOTION_FPS, from, step, n: tracks[0].f.length, frames, tracks, looked, sits, srcFile, srcId, foundAs, findPace, pins: pins.map(p => ({...p})), fix: fixAll, smoothWas, gave: new Map([...box.querySelectorAll("[data-mv-who]")].map(s2 => [+s2.dataset.mvWho, s2.value === "" ? -1 : +s2.value]))};
         MV.used = true;   // (its video stays open)
         rememberAll(); setTimeout(hint);
       };
@@ -280,6 +280,7 @@
         if (back?.frames || back?.tracks) {
           from = back.from; step = back.step; findPace = back.findPace || findPace;
           if (back.looked) looked = back.looked;
+          if (back.sits) sits = back.sits;
           foundAs = back.foundAs || foundKey();
           if (!showPeople(back.frames, back.n, back.tracks || null, back.gave)) foundAs = "";
         }
@@ -605,7 +606,7 @@
       };
       // each chosen person's movement with these choices, as it comes from the video: kept, so switching back and forth is quick
       const rawOf = async feet => {
-        const key = [feet, C.hands, C.face, C.game, picks.join(";")].join("|");
+        const key = [feet, C.hands, C.face, C.game, picks.join(";"), picks.map(([k]) => sits.get(tracks[k]) || "")].join("|");
         if (raws.has(key)) return raws.get(key);
         const game = C.game, into = raws, libs = game && CAPTURE.match ? new Map(await Promise.all(picks.map(async ([, j]) => [j, await danceLib(act(j))]))) : null;   // (0.91: the game's dances, to match the moves to)
         const beat = game && !isPhoto ? await videoBeats(MV.url) : null;   // (1.05: on the beat, as music videos are)
@@ -615,6 +616,7 @@
         const got = await copyTogether(picks.map(([k, j]) => {
           const L = looked.get(tracks[k]), d = detailWith(C.hands ? L.hands : null, C.face ? L.face : null), pts = cleanTrack(L.track);
           if (libs?.get(j)) pts.lib = libs.get(j);
+          pts.sits = sits.get(tracks[k]) || "";
           if (beatFrames(pts.length)?.length) pts.beats = beatFrames(pts.length);
           return {pts, track: L.track, make: p2 => motionFrom(act(j), p2, feet, false, false, d, null, game ? "game" : "")};
         }));
@@ -651,6 +653,8 @@
           + (several ? `<div class="sc-seg" role="group" aria-label="Whose movement to fix"><button type="button" class="chip-btn on" data-fix-who="" aria-pressed="true">Everyone</button>${picks.map(([, j]) => `<button type="button" class="chip-btn" data-fix-who="${j}" aria-pressed="false">${esc(nameOf(j))}</button>`).join("")}</div>` : "")
           + `<div id="scMvFix">${fixFields(fixAll, true)}</div>`
           + `<h4>How it's copied</h4>` + how("hands", "Their hands") + how("face", "Their face") + how("game", "Move like a Sims 2 animation", "Pose to pose, as the game's own animations move")
+          // (28 Dec) told by the player, person by person: a held squat and someone on a high stool look alike in a video
+          + (isPhoto ? "" : picks.map(([k, j]) => field(several ? `${esc(nameOf(j))} sits or stands` : "They sit or stand", `<select data-sits="${k}">${[["", "Work it out"], ["sit", "Sitting all through"], ["stand", "Standing all through"]].map(([v2, t]) => `<option value="${v2}"${(sits.get(tracks[k]) || "") === v2 ? " selected" : ""}>${t}</option>`).join("")}</select>`)).join(""))
           + field("When they turn", `<select id="scMvOrbit"><option value="">They turn</option><option value="1"${C.orbit ? " selected" : ""}>The camera goes round them</option></select>`)
           + (C.orbitGuess ? `<p class="hint">The background slides as they turn, so the camera probably went round them.</p>` : "")
           + `<h4>In the scene</h4>` + (helper ? "" : how("cam", "Copy the camera's moves", "Its zoom and framing"))
@@ -689,6 +693,7 @@
         const after = $b("#scMvAfter"), startsAt = () => { $b("#scMvStartAt").closest("label").hidden = !!after?.value; };   // (after what they have, it starts where that ends)
         if (after) after.onchange = startsAt;
         startsAt();
+        box.querySelectorAll("[data-sits]").forEach(s2 => { s2.onchange = () => { sits.set(tracks[+s2.dataset.sits], s2.value); again(); }; });
         $b("#scMvOrbit").onchange = e => { C.orbit = !!e.target.value; again(); };
         work(n).then(ok => { if (ok && at === 3 && !stillMotion()) player?.play(true); });
       };

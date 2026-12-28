@@ -947,6 +947,36 @@
     if (wide < 0 && -wide * aspect > 0.2 * Math.abs(at(23) - at(11))) return NaN;
     return (at(25) - at(23)) / Math.max(0.001, at(27) - at(25));
   }
+  // (28 Dec) Out of sight for a good while with frames of theirs either side (behind another dancer): no pose is drawn straight from the one they
+  // left in to the one they came back in, which slid slowly from one to the other. They straighten up and turn the short way round, and arms or
+  // legs that come back somewhere else count as out of view between, so motionFrom eases them to a relaxed stance and back. Limbs that come back
+  // where they were (someone sitting all along) stay there. out: every frame's points, filled, changed in place; seen: true for the frames found.
+  const LONG = {gap: 12, hold: 8, back: 3, same: 0.15, lying: Math.cos(Math.PI / 4)};   // (frames, frames, frames, metres, the back's lean)
+  function longGaps(out, seen, shot) {
+    const ARMS = [13, 14, 15, 16], LEGS = [25, 26, 27, 28], ease = x => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); }, mix = (p, q, w) => p.map((v, c) => v + (q[c] - v) * w);
+    const middle = p => [0, 1, 2].map(c => (p[23][c] + p[24][c]) / 2), chest = p => { const s = M.sub(M.scale(M.add(p[11], p[12]), 0.5), M.scale(M.add(p[23], p[24]), 0.5)); return M.unit(s); };
+    for (let a = 0; a < out.length - 1; a++) {
+      if (!seen[a] || seen[a + 1]) continue;
+      let b = a + 1;
+      while (b < out.length && !seen[b] && shot[b] === shot[a]) b++;
+      if (b >= out.length || shot[b] !== shot[a] || b - a <= LONG.gap || out[a].length < 33) continue;
+      const A = M.bodyFrame(out[a]), B = M.bodyFrame(out[b], A.heading), ends = [A.pts, B.pts], ups = ends.map(chest), by = M.wrap(B.heading - A.heading), oA = middle(out[a]), oB = middle(out[b]);
+      const far = I => I.reduce((t, i) => t + M.len(M.sub(A.pts[i], B.pts[i])), 0) / I.length > LONG.same;
+      const lying = ups.every(u => u[2] < LONG.lying), relax = [far(ARMS), far(LEGS)];
+      // (the top half set upright, turned the least that does it)
+      const [uA, uB] = lying ? ends : ends.map((p, k) => { const u = ups[k], x = M.cross(u, [0, 0, 1]), q = M.len(x) > 1e-6 ? M.axisQ(M.unit(x), Math.acos(Math.max(-1, Math.min(1, u[2])))) : [0, 0, 0, 1]; return p.map((v, i) => i < 23 ? M.qrot(q, v) : v); });
+      const half = (b - a) / 2, last = out[b].map(v => v[3]), first = out[a].map(v => v[3]);
+      for (let f = a + 1; f < b; f++) {
+        const w = ease((f - a) / (b - a)), h = A.heading + by * w, F = [Math.cos(h), Math.sin(h)], R = [F[1], -F[0]], o = mix(oA, oB, w);
+        const out1 = 1 - ease((f - a) / Math.min(half, 2 * LONG.hold)), in1 = 1 - ease((b - f) / Math.min(half, 2 * LONG.hold));
+        out[f] = A.pts.map((_, i) => {
+          const v = mix(mix(mix(uA[i], uB[i], w), A.pts[i], out1), B.pts[i], in1);
+          const gone = i >= 13 && (i < 23 ? relax[0] : i > 24 && relax[1]) && f - a > LONG.hold && b - f > LONG.back;
+          return [R[0] * v[0] + F[0] * v[1] + o[0], -v[2] + o[1], R[1] * v[0] + F[1] * v[1] + o[2], gone ? OUT_OF_VIEW : Math.min(first[i], last[i])];
+        });
+      }
+    }
+  }
   function cleanTrack(tr) {
     const cuts = tr.cuts, still = tr.stillCamera;
     if (CAPTURE.anchor && tr.aspect && !tr.metric) tr = anchored(tr, tr.aspect);   // (0.32: the capture helper's points are a body fit already, in metres)
@@ -1000,10 +1030,11 @@
       while (a >= 0 && !seenAt[a] && shot[a] === shot[f]) a--;
       while (b < n && !seenAt[b] && shot[b] === shot[f]) b++;
       const before = a >= 0 && seenAt[a] && shot[a] === shot[f], after = b < n && seenAt[b] && shot[b] === shot[f];
-      if (before && after) continue;   // (a gap with them on both sides: filled straight between, as before)
+      if (before && after) continue;   // (a gap with them on both sides: filled straight between, or longGaps)
       if (Math.min(before ? f - a : Infinity, after ? b - f : Infinity) <= HOLD) continue;
       for (let i = 13; i < Math.min(npts, 33); i++) if (i <= 22 || i >= 25) out[f][i] = [...out[f][i].slice(0, 3), OUT_OF_VIEW];
     }
+    if (CAPTURE.ease) longGaps(out, seenAt, shot);
     const res = out.map(pts => pts.map(v => v.slice(0, 3).concat([v[3]])));
     res.cuts = cuts;   // (for motionFrom: the turn and travel carry on across a cut rather than jumping with the camera)
     res.legs = tr.aspect ? tr.f.map(p => legsSeen(p?.img, tr.aspect)) : null;   // (963, for M.seatFix)

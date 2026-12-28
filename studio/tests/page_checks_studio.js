@@ -838,6 +838,14 @@
       // (1015: the real clips' figures. The dancer's legs measure 0.69 to 0.79 in the picture, the sitter's 0.38 to 0.55)
       ok(danced(0.123) === danced(0.123, false) && danced(0.132) === danced(0.132, false), "a dancer with bent knees isn't sat down");
       ok(danced(0.08) !== danced(0.08, false), "someone really sitting is");
+      // (28 Dec) the player's word in place of the guess: sitting all through, whatever the legs look like (straight, out of the picture), or standing
+      // (its legs lie along each bone's own y, as the game's do: the knees' limits are measured from that)
+      const legSk = S3.copySk(sk); for (const s of ["l_", "r_"]) { legSk.q[sk.at[s + "thigh"]] = [0, -Math.SQRT1_2, Math.SQRT1_2, 0]; legSk.t[sk.at[s + "calf"]] = [0, 0.45, 0]; legSk.t[sk.at[s + "foot"]] = [0, 0.43, 0]; }
+      const told = (sits, legs, seen = 1) => { const pts = StudioScene.cleanTrack({metric: true, cuts: new Set(), f: Array.from({length: 40}, () => ({w: legs.map(([x, y, z], i) => [x, y, z, i > 24 ? seen : 1])}))}); if (sits) pts.sits = sits;
+        const m = StudioScene.motionFrom({sk: legSk, start0: legSk}, pts, false, false), k0 = S3.copySk(legSk), n = m.bones.length;
+        m.bones.forEach((x, j) => { k0.q[k0.at[x]] = m.q.slice(4 * (20 * n + j), 4 * (20 * n + j) + 4).map(v => v / 10000); });
+        const W = S3.world(k0), at = x => W[sk.at[x]].t, [h, k, a] = ["l_thigh", "l_calf", "l_foot"].map(at); return [k[2] > h[2] - 0.15 && k[1] > h[1] + 0.3, a[2] < k[2] - 0.8 * Math.hypot(...a.map((v, c) => v - k[c]))]; };
+      eq([told("sit", J), told("sit", J, -1), told("", J), told("stand", bentLegs(0.12, 0.32)), told("sit", bentLegs(0.12, 0.32))], [[true, true], [true, true], [false, true], [false, true], [true, true]], "sitting or standing all through, as told");
       // (1032) all the way through too: legs the model isn't sure of, and the words for it. (1036) said without the figures the box gives below
       ok(danced(0.08, true, false, 0.2) === danced(0.08, false, false, 0.2), "nor is someone whose legs can't be seen");
       const rl = StudioScene.kit.reportLine, rep = {err3: 0.05, err2: 0.04, limits: 0, hits: 0, slide: 0.02, planted: 9, jitter: 0.05, frames: 40, dimLegs: JSON.parse(danced(0.08, true, false, 0.2)).report.dimLegs};
@@ -877,6 +885,22 @@
       // (931) turned over in the last frames before they go behind someone: looked at again; upside down for longer, or with no absence after, isn't
       const over = P => { for (const q of P) q[1] = 1 - q[1]; }, goes = (from, to, gone = 12) => StudioScene.suspectFrames({f: Array.from({length: 45}, (_, f) => f > to && f <= to + gone ? null : img(f, f >= from && f <= to ? over : null)), cuts: new Set()}, 1000, 1000).why;
       eq([goes(18, 20).map((x, f) => x === "leaving" ? f : 0).filter(Boolean), goes(2, 20).includes("leaving"), goes(18, 20, 3).includes("leaving")], [[18, 19, 20], false, false], "the last frames before a long absence");
+      // (28 Dec) turned over from one frame to the next, or out of nowhere, for under a second: the other dancer, or a guess. A cartwheel, a handstand and a quick bow are turned into
+      const spun = (n, at) => { const q = Array.from({length: n}, (_, f) => { const a = at(f); if (a === null) return null; const [r, bow] = [].concat(a, 0), p = person(0).map(([x, y, z, v]) => {
+        const c = Math.cos(r * Math.PI / 180), s = Math.sin(r * Math.PI / 180), d = Math.cos(bow * Math.PI / 180), e = Math.sin(bow * Math.PI / 180), X = x * c - y * s, Y = x * s + y * c; return [X, Y * d - z * e, Y * e + z * d, v]; });
+        return {img: p.map(v => [0.5 + v[0] * 0.3, 0.5 + v[1] * 0.3]), w: p}; });
+        const w = StudioScene.suspectFrames({f: q, cuts: new Set()}, 1000, 1000).why.map((x, f) => x === "turned" ? f : -1).filter(f => f >= 0); return w.length ? [w[0], w.at(-1), w.length] : []; };
+      eq([spun(45, f => f >= 18 && f < 28 ? 180 : 0), spun(45, f => f >= 10 && f < 22 ? null : f >= 22 && f < 27 ? 180 : 0), spun(60, f => f >= 10 && f < 22 || f >= 30 && f < 42 ? null : f >= 22 && f < 30 ? 170 : 0)],
+         [[18, 27, 10], [22, 26, 5], [22, 29, 8]], "turned over in the middle, after an absence, and between two");
+      eq([spun(45, f => f >= 15 && f < 30 ? 24 * (f - 15) : 0), spun(60, f => f < 10 ? 0 : f < 18 ? 22 * (f - 9) : f === 25 ? 0 : f < 45 ? 180 : Math.max(0, 180 - 22 * (f - 45))),
+          spun(45, f => [0, f < 10 ? 0 : f < 15 ? 27 * (f - 9) : f < 22 ? 135 : Math.max(0, 135 - 27 * (f - 22))]), spun(45, f => f < 10 ? 180 : 0), spun(45, f => f >= 10 && f < 40 ? 180 : 0), spun(90, f => f % 15 < 6 ? 180 : 0)],
+         [[], [], [], [0, 9, 10], [], []], "a cartwheel, a handstand with one frame misread, a bow, a wrong start, one that lasts, and one who keeps doing it");
+      // (28 Dec) out of sight for a while in the middle: upright and turned the short way between, arms and legs that come back elsewhere out of view; where they come back as they were, they stay
+      const bowed = (th, a) => person(th).map(([x, y, z, v], i) => i < 23 ? [x, y * Math.cos(a) - (a && i > 12 ? 0.4 : 0), z + y * Math.sin(a), v] : [x + (a && i > 24 ? 0.3 : 0), y, z, v]);
+      const hid = (A, B, n) => StudioScene.cleanTrack({metric: true, cuts: new Set(), f: Array.from({length: 60}, (_, f) => f < 12 ? {w: A} : f < 12 + n ? null : {w: B})});
+      const looks = p => { const up = [0, 1, 2].map(c => p[11][c] + p[12][c] - p[23][c] - p[24][c]), hip = Math.hypot(...[0, 1, 2].map(c => p[23][c] - p[24][c])) / Math.hypot(J[23][0] - J[24][0], J[23][1] - J[24][1], J[23][2] - J[24][2]); return [-up[1] / Math.hypot(...up) > 0.98, hip > 0.95, p[15][3] < 0, p[27][3] < 0]; };
+      eq([hid(bowed(0, 1), bowed(3, 0), 30)[27], hid(bowed(0.2, 0), bowed(0.2, 0), 30)[27]].map(looks), [[true, true, true, true], [true, true, false, false]], "a long absence: standing easily between, or as they were");
+      eq(hid(bowed(0, 1), bowed(3, 0), 8).slice(12, 20).some(p => p[15][3] < 0 || p[27][3] < 0), false, "a short one is filled as before");
       // (902) someone much smaller for six frames, a body's own shape, is marked so, to be looked at where they are; for one frame, or lying flat, isn't
       const shrink = P => { for (const q of P) { q[0] = 0.5 + (q[0] - 0.5) * 0.3; q[1] = 0.5 + (q[1] - 0.5) * 0.3; } };
       const far = StudioScene.suspectFrames({f: Array.from({length: 30}, (_, f) => img(f, f >= 20 && f < 26 ? shrink : null)), cuts: new Set()}, 1000, 1000);

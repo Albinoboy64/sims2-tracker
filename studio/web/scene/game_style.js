@@ -489,7 +489,9 @@
     // (0.28) limbs pointing at the camera given their full length back first
     for (const p of (CAPTURE.depth && !quick ? M.fixDepth(pts) : pts)) frames.push(M.bodyFrame(p, frames.length ? frames[frames.length - 1].heading : null));
     // (0.87) a seated person's thighs, read sloping down from the front, raised to level so the Sim sits (M.seatFix)
-    if (CAPTURE.seat && !quick && CAPTURE.body) M.seatFix(frames.map(f => f.pts), 18, pts.legs, pts.sure);
+    // (28 Dec) pts.sits: the player's word for it, "sit" or "stand" all through, in place of the guess
+    const sits = CAPTURE.body && !quick ? pts.sits || "" : "";
+    if (CAPTURE.seat && !quick && CAPTURE.body && sits !== "stand") M.seatFix(frames.map(f => f.pts), 18, pts.legs, pts.sure, sits === "sit");
     if (pts.guessed && CAPTURE.body && !quick) M.steadyBack(frames.map(f => f.pts), pts.guessed);
     // (0.30) the way they face at the start: from the first frame they're clearly seen (hips their usual width apart),
     // not a blur at the start of a shot, whose guessed facing turned the whole copy sideways
@@ -553,7 +555,8 @@
       // inside the picture isn't enough: it gives one to crossed legs under a sari, which are plainly there.) Each
       // point eased over seven frames: the upper arm (thigh) goes by the elbow (knee), the rest by the hand (foot).
       const seenOf = i => { const raw = pts.map(f => f[i][3] > OUT_OF_VIEW / 2 ? 1 : 0); return raw.map((_, f) => { let s2 = 0, n = 0; for (let k = -3; k <= 3; k++) if (raw[f + k] !== undefined) { s2 += raw[f + k]; n++; } return s2 / n; }); };
-      const sees = SETS.map(([, , , mi, en]) => { const m = seenOf(mi), e = seenOf(en); return {m, e: e.map((x, f) => Math.min(x, m[f]))}; });
+      const sees = SETS.map(([, , , mi, en], k) => { if (sits === "sit" && k > 1) return {m: pts.map(() => 1), e: pts.map(() => 1)};   // (a sitter's legs are placed by M.seatFix, seen or not)
+         const m = seenOf(mi), e = seenOf(en); return {m, e: e.map((x, f) => Math.min(x, m[f]))}; });
       SETS.forEach(([a1, b1, c1], k) => {
         const {m, e} = sees[k];
         unseen[a1] = e.filter(x => x < 0.5).length / e.length;
@@ -766,9 +769,43 @@
   // and mirrored (the model's own second opinion on left and right). The answer kept is the one closest to what the
   // frames either side say (in torso lengths), if it's close enough; a suspect frame nothing explains is dropped,
   // and filled from either side like a frame where they weren't seen. The Golden run measured this (README 0.58).
+  // Turned over: head down all of a sudden (turnedOver).
   const LIMB2D = [[11, 13], [13, 15], [12, 14], [14, 16], [23, 25], [25, 27], [24, 26], [26, 28]];
   const BODY12 = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
-  // the frames that can't be right, and why ("collapsed", "alone", "limb", "leap", "leaving", "gap", "tail"), with what the second look needs
+  // (28 Dec) The frames someone is head down in by mistake, as when two dancers cross: the model takes the other one, or lays the body on the wrong
+  // way up. A cartwheel, a deep bow or a handstand is turned into, and passes through sideways; a mistake is there from one frame to the next, or
+  // comes out of nowhere after they were out of sight. (The back by the model's 3D points: in the picture alone, one bent towards the camera flips too)
+  // Someone head down again and again in a shot (airflares, a second or more of it in all) does it on purpose: the model misses half of those fast turns.
+  // f: each frame's points, good: the ones to go by, shot: each frame's shot. true for each such frame.
+  const OVER = {jump: 120 * Math.PI / 180, within: 0.2, away: 0.5, lasts: 1, often: 0.15};   // (over 600 degrees a second; a somersault is about 500)
+  function turnedOver(f, good, shot, step) {
+    const n = f.length, out = new Array(n).fill(false), W = Math.max(1, Math.round(OVER.within / step)), AWAY = Math.round(OVER.away / step), LAST = Math.round(OVER.lasts / step);
+    const back = f.map((p, k) => { if (!good[k] || !(p?.w?.length >= 29)) return null; const v = [0, 1, 2].map(c => p.w[11][c] + p.w[12][c] - p.w[23][c] - p.w[24][c]), l = Math.hypot(...v); return l > 1e-6 ? v.map(x => x / l) : null; });   // (y down)
+    const turn = (a, b) => Math.acos(Math.max(-1, Math.min(1, back[a][0] * back[b][0] + back[a][1] * back[b][1] + back[a][2] * back[b][2])));
+    const headDown = k => f[k].w[0][1] > (f[k].w[11][1] + f[k].w[12][1]) / 2;
+    const whole = k => { const w = f[k].w; return headDown(k) && (w[27][1] + w[28][1]) / 2 < (w[23][1] + w[24][1]) / 2; };   // (the head below the shoulders and the feet above the hips)
+    const over = {}, had1 = {};
+    back.forEach((v, k) => { if (v) { had1[shot[k]] = (had1[shot[k]] || 0) + 1; if (v[1] > 0.5 && headDown(k)) over[shot[k]] = (over[shot[k]] || 0) + 1; } });
+    for (let a = 0; a < n; a++) {
+      if (!back[a] || back[a][1] <= 0 || over[shot[a]] >= Math.max(LAST, OVER.often * had1[shot[a]])) continue;
+      let b = a, whole1 = 0, had = 0;
+      for (let k = a; k < n && shot[k] === shot[a] && k - b <= AWAY; k++) if (back[k]) { if (back[k][1] <= 0) { if (k - b > W) break; continue; } b = k; had++; if (whole(k)) whole1++; }   // (the odd frame read upright in the middle of a handstand doesn't end it)
+      // (how it began, and how it ended: "jump", "away" (out of sight before), "edge" (the shot's), or turned into)
+      const side = (k, d) => {
+        let g = k + d;
+        while (g >= 0 && g < n && shot[g] === shot[k] && !back[g]) g += d;
+        if (g < 0 || g >= n || shot[g] !== shot[k]) return "edge";
+        if (Math.abs(g - k) > AWAY) return "away";
+        for (let x = g; x >= 0 && x < n && shot[x] === shot[k] && Math.abs(x - g) < W; x += d) if (back[x] && back[x][1] <= 0) for (let y = k; y >= a && y <= b && Math.abs(y - x) <= W; y -= d) if (back[y] && turn(x, y) > OVER.jump) return "jump";
+        return "turn";
+      };
+      const ends = [side(a, -1), side(b, 1)], long = b - a + 1 >= LAST && whole1 >= 0.7 * had;
+      if (!long && !ends.includes("turn") && (ends.includes("jump") || ends[0] === "away" && ends[1] === "away")) for (let k = a; k <= b; k++) if (back[k]?.[1] > 0) out[k] = true;
+      a = b;
+    }
+    return out;
+  }
+  // the frames that can't be right, and why ("collapsed", "alone", "limb", "leap", "turned", "leaving", "gap", "tail"), with what the second look needs
   // (W, H: the picture's size in pixels)
   function suspectFrames(tr, W, H, step = 1 / MOTION_FPS) {
     const n = tr.f.length, px = (p, i) => [p.img[i][0] * W, p.img[i][1] * H];
@@ -819,6 +856,7 @@
             return Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.5 * medT && Math.min(Math.hypot(c[0] - a[0], c[1] - a[1]), Math.hypot(c[0] - b[0], c[1] - b[1])) > 0.9 * medT; })) { why[f] = "leap"; continue; }
       good[f] = true;
     }
+    turnedOver(tr.f, good, shot, step).forEach((bad, f) => { if (bad) { why[f] = "turned"; good[f] = false; } });
     // (931) the last frames before half a second or more without them, as when they go behind someone: a body turned over
     // from how it was in the second before is the other person or a guess, and its pose would be held until they're back
     const LAST = 5, AWAY = 8, up = p => { const q = [11, 12, 23, 24].map(i => px(p, i)); return [q[0][0] + q[1][0] - q[2][0] - q[3][0], q[0][1] + q[1][1] - q[2][1] - q[3][1]]; };
