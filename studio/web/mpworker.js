@@ -49,5 +49,8 @@ onmessage = async e => {
       return;
     }
     postMessage({id, err: "unknown request"});
-  } catch (err) { postMessage({id, err: String(err?.message || err)}); }
+  } catch (err) {   // (2054: MediaPipe's own words mean nothing to a player)
+    console.warn("MediaPipe in a worker:", err);
+    postMessage({id, err: `the part that reads faces and bodies ${op === "init" || op === "make" ? "didn't start" : "stopped"}. Press F5 to load the page again`});
+  }
 };

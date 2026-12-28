@@ -207,7 +207,10 @@ def handle_get(h, path, qs):
             data = model_bytes(h)
             if data is None:
                 return h._send(404, {"error": "The matching model isn't here yet."})
-            return h._send(200, data, "application/octet-stream", {"Cache-Control": "private, max-age=604800"})
+            head = {"Cache-Control": "private, no-cache", "ETag": '"%s"' % MODEL["sha256"][:32]}   # (2104: asked about each time, as 2051's files are)
+            if h.headers.get("If-None-Match") == head["ETag"]:
+                return h._send(304, b"", "application/octet-stream", head)
+            return h._send(200, data, "application/octet-stream", head)
         if path == "/api/studio/made/again.json":   # (E14: Change it again)
             return h._send(200, made_again(h, _scenes(h), qs))
         if path == "/api/studio/made/pic.json":
