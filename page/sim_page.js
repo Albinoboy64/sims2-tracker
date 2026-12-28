@@ -398,10 +398,12 @@ function wantsHtml(s) {
     + (s.fears?.length ? `<div class="chips" style="margin-top:6px"><span class="chips-lbl">Fears</span>${s.fears.map((w, i) => chip(w, i, true)).join("")}</div>` : "")
     + `<p class="hint">As saved when this household was last played, with the points each one pays; the game may swap a few when the lot loads.</p>`;
 }
-/* (1472) who else is marked as heir of this Sim's generation, in the legacy that's followed. */
+/* (1472) who else is marked as heir of this Sim's generation, in the legacy that's followed. (1511) In any other family, their
+   brothers and sisters: an heir is one of the last heir's children, so those are the ones they'd take over from. */
 function heirsNow(guid) {
   const sims = simsByGuid(), founder = sims.get(data.prefs?.legacy_founder);
-  return founder && legacyGens(founder, sims).slice(1).find(g => g.some(x => x.guid === guid))?.filter(x => x.guid !== guid && isHeir(x)) || [];
+  const gen = founder && legacyGens(founder, sims).slice(1).find(g => g.some(x => x.guid === guid)), me = sims.get(guid);
+  return (gen || (me && me !== founder ? relatives(me, sims).siblings : [])).filter(x => x.guid !== guid && isHeir(x));
 }
 const inPlaceOf = s => (h => h.length ? `In place of ${andList(h.map(x => x.first || fullName(x)))}` : "Their generation's heir")(heirsNow(s.guid));
 async function setHeir(guid, on) {   // (1344) one heir a generation: whoever it was until now stops being it

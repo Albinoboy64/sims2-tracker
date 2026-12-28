@@ -778,6 +778,10 @@
         btn.click(); await until(() => isHeir(b), "marked"); eq(marked(), [b.guid], "one heir in the generation");
         ok(qa("#toast").some(t => t.textContent.includes(`in place of ${a.first}`)), "and the message says so");
         await setHeir(two.guid, true); eq(marked(), [b.guid], "the founder's own mark leaves them alone");
+        // (1511) and in a family that isn't followed, their brothers and sisters'
+        const followed = data.prefs; data.prefs = {...followed, legacy_founder: null};
+        await setHeir(a.guid, true); eq(marked(), [a.guid], "one heir among brothers and sisters, whoever's followed");
+        await setHeir(b.guid, true); data.prefs = followed; eq(marked(), [b.guid], "and back");
         // (1436) one save for both: one that fails leaves the heir there was, here and in the tracker's file
         const real = window.api, sent = [];
         window.api = async (p, body) => { if (body?.field === "heir") { sent.push(body); throw new Error("no answer"); } return real(p, body); };
