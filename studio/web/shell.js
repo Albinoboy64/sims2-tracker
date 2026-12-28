@@ -384,7 +384,7 @@
   };
   // a part's own Guide button (Scene's ⋯ menu, the Lot maker, Make for the game, Videos, Photo Sims): before the
   // part's own click handling, which doesn't know it
-  document.addEventListener("click", e => { const g = e.target.closest?.("[data-studio-guide]"); if (g) { e.preventDefault(); Studio.guide(g.dataset.studioGuide); } }, true);
+  document.addEventListener("click", e => { const g = e.target.closest?.("[data-studio-guide]"); if (g) { e.preventDefault(); g.closest(".sc-menu")?.querySelector("[data-sc-menu]")?.focus({preventScroll: true}); Studio.guide(g.dataset.studioGuide); } }, true);
 
   // ---- (phase 4.3, 4.4) sharing: one file a friend with the tracker can open, and Export all my Studio work. The
   // server chooses what goes in (studio/sharing.py); photos and video of real people go only when ticked here.

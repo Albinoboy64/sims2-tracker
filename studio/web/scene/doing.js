@@ -308,7 +308,8 @@
   function offSeat(i) {   // (a step in front of it, facing the same way)
     const r = simRec(i), t = r.place.turn || 0;
     const step = r.seat && !SITS.has(S.items[r.seat.item]?.use || "sit") ? -0.6 : 0.6;   // (E8: back from an easel, not into it)
-    if (r.seat && tableNear(act(i))) { r.place.x += Math.cos(t) * 0.75; r.place.y += Math.sin(t) * 0.75; }   // (beside the chair, not up through the table)
+    if (S.items[r.seat?.item]?.use === "tub") climbOut(r);   // (1944: a step in front was the middle of the water)
+    else if (r.seat && tableNear(act(i))) { r.place.x += Math.cos(t) * 0.75; r.place.y += Math.sin(t) * 0.75; }   // (beside the chair, not up through the table)
     else { r.place.x -= Math.sin(t) * step; r.place.y += Math.cos(t) * step; }
     upFrom(r);
     r.seat = null; r.stance = ""; r.with = ""; act(i).pending = null;
@@ -342,7 +343,7 @@
     const lot = k[0] === "t", use = lot ? SEAT_KEYS[lotThing(+k.slice(1))?.[2]] : S.items[k]?.use;
     if (!use) return "";
     const able = S.scene.sims.map((_, i) => i).filter(i => sitAble(i) && wayOn(i, use) && (lot || (simRec(i).seat?.item !== k && freeSeats(i, k).length))).slice(0, 6);
-    if (!able.length) return S.scene.sims.length ? "" : `<p class="hint">Add a Sim to put them on it.</p>`;
+    if (!able.length) return S.scene.sims.length ? "" : `<p class="hint">Add a Sim to put them ${use === "tub" ? "in" : "on"} it.</p>`;
     return `<div class="sc-field"><span>${LIES.has(use) ? "Lay here" : SITS.has(use) ? "Sit here" : "Use it"}</span><div class="sc-tools">${able.map(i => `<button type="button" class="btn small" data-sc-sithere="${i}|${k}"${S.playing ? " disabled" : ""}>${esc(who(i))}</button>`).join("")}</div></div>`;
   }
   // (E7) the game's loop of the way they're sitting or lying: seen here, kept at a moment, or put on the timeline

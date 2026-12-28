@@ -41,7 +41,6 @@
 .d-actions .btn { font-weight: 600; }
 .d-actions .btn:not(.primary):hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .d-actions .sim-more { margin-left: auto; }
-.d-actions > .menu, .tv-bar > .menu { box-shadow: none; }
 #goalCard { border: 0; background: none; padding: 0; }
 #goalCard > p .btn { padding-inline: 0; }
 
@@ -86,6 +85,7 @@ input[type="checkbox"], input[type="radio"] { width: .8125rem; height: .8125rem;
 @media print { .today-grid { display: block; } .today-grid > * { margin-bottom: 12px; } }
 
 /* every edge drawn, as those themes promise */
+:root[data-theme="contrast"] .fact { padding-inline: 8px; }
 :root[data-theme="contrast"] .today-card, :root[data-theme="contrast"] .today-backup, :root[data-theme="contrast"] .d-actions .btn, :root[data-theme="contrast"] .today-card .btn:not(.link), :root[data-theme="contrast"] .today-backup .btn { border-color: var(--line); }
 @media (forced-colors: active) {
   .x::before { background: CanvasText; }

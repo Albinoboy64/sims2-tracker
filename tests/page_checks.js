@@ -220,6 +220,18 @@
       await closeAll();
       const guid = qa("#grid .simlink")[0].dataset.sim;
       openTree(guid);
+      {   // (1881) in larger text the word above a name stays clear of the card's two buttons
+        const root = document.documentElement.style, was = [root.fontSize, root.getPropertyValue("--ts")];
+        for (const size of [1.15, 1.5]) {
+          root.fontSize = size * 100 + "%"; root.setProperty("--ts", size);
+          for (const n of qa("#tree .node .rel")) {
+            const words = document.createRange(); words.selectNodeContents(n);
+            const met = [...words.getClientRects()].some(a => [...n.closest(".node").querySelectorAll(".center, .node-more")].some(b => { const c = b.getBoundingClientRect(); return a.right > c.left && a.left < c.right && a.bottom > c.top && a.top < c.bottom; }));
+            ok(!met, `${n.textContent} under a button, text ${size}`);
+          }
+        }
+        root.fontSize = was[0]; was[1] ? root.setProperty("--ts", was[1]) : root.removeProperty("--ts");
+      }
       await until(() => q("#treeview").classList.contains("show"), "the family tree");
       openPanel({kind: "sim", guid, tab: "overview"});
       await until(() => panel?.kind === "sim", "a Sim's page over the tree");

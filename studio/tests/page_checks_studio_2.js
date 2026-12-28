@@ -268,7 +268,7 @@
       window.api = async (p, b) => p.startsWith("/api/studio/photosim/ingame?") ? {sims: [], hair: "hair", hair_ages: ["Teen", "Adult", "Elder"], ...(grey ? {hair_grey: true} : {})} : real(p, b);
       const says = async () => {
         StudioScene.photoDialog({...(await real("/api/studio/photosims")).sims.find(v => v.id === made.id), v: 2});
-        await until(() => q("#scPhGameAge") && /hair colour goes in/.test(q(".sc-phgame").textContent), "the In the game part", 20000);
+        await until(() => q("#scPhGameAge") && /hair colour goes in/.test(q(".sc-phgame").textContent), "the In the game part", 60000);   // (as below: its first opening of all is the slow one)
         q("#scPhGameAge").value = "Elder"; q("#scPhGameAge").dispatchEvent(new Event("change", {bubbles: true}));
         return q(".sc-phgame").textContent;
       };
@@ -331,7 +331,7 @@
       try {
         await Studio.scene({}); await until(() => sceneOpen(), "Scene");
         StudioScene.photoDialog({...(await api("/api/studio/photosims")).sims.find(v => v.id === made.id), v: 2});
-        await until(() => q("#scPhBody") && q("#scPhSave") && q(".sc-phgame"), "the window, its In the game part read (its clicks wait for that first)", 20000);   // (the face sliders are worked out from nothing here: 4 s, or 11 on a busy PC; players do it once)
+        await until(() => q("#scPhBody") && q("#scPhSave") && q(".sc-phgame"), "the window, its In the game part read (its clicks wait for that first)", 60000);   // (the face sliders are worked out from nothing here: 4 s, or 11 on a busy PC; players do it once)
         // (1037) what the last try said goes when the age is changed
         const real = window.api; window.api = async (p, b) => p === "/api/studio/photosim/ingame" && b ? {error: "The game is open."} : real(p, b);
         try {

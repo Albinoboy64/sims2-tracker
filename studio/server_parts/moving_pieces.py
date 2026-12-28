@@ -164,7 +164,7 @@ def lot_thing_moving(planner, model, stage, mats, turn, up=0.0):
 
 def piece_moves(planner):
     """How they move, read once: {"fps", "bounce": {"seats": [[a place's dent, frame by frame]], "still": as the pose held has it},
-    "water": {"names", "rows": [[each one's weight] a frame]}}; without what the game's files haven't got. {} until its files are read. One that can't be read just now is tried again the next time."""
+    "water": {"names", "rows": [[each one's weight] a frame]}}; without what the game's files haven't got. {} until its files are read. One that can't be read just now is tried again the next time ("again" tells the page to ask)."""
     import face3d
     cache = _cache(planner)
     if "_piece_moves" in cache:
@@ -191,6 +191,8 @@ def piece_moves(planner):
     if water:
         names = sorted(water)
         out["water"] = {"names": names, "rows": [list(r) for r in zip(*(water[n] for n in names))]}
-    if not missed:
+    if missed:
+        out["again"] = True
+    else:
         cache["_piece_moves"] = out
     return out

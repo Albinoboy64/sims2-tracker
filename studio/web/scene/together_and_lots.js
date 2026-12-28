@@ -172,7 +172,8 @@
         }));
       }
       if (A.held || B.held || A.pairProp || B.pairProp) { await loadHeld(A); await loadHeld(B); }
-      const pa = simRec(i).place, t = pa.turn || 0;
+      const pa = simRec(i).place;
+      let t = pa.turn || 0;
       if (info[2] === "crib") {   // (1.05: the carrier at the crib's route node, facing it; the baby's half is in the carrier's frame)
         const k = cribFor(key, B), it = S.items[k], o = got.crib;
         if (!it || !o) { got = null; S.err = "Couldn't play that: the crib isn't there any more. Add one under On furniture."; return; }
@@ -202,6 +203,7 @@
         for (const x of [i, j]) { Object.assign(simRec(x).place, spot); putUp(simRec(x), pieceUp(it)); }
       } else {
         for (const x of [i, j]) if (simRec(x).seat) { offSeat(x); up = true; }   // (1404: a hug on a sofa played inside it)
+        t = pa.turn || 0;   // (out of a hot tub they face away from it)
         const dd = typeof got.dist === "number" ? got.dist : info[2];
         if (up) {   // (1579: stood up for it where somebody else was standing)
           const by = roomBy(pa, pa, [-0.35, -0.3, 0.35, Math.max(APART, +dd || 0) + 0.3], [i, j]);
@@ -367,6 +369,15 @@
     Object.assign(rec.place, {x: along - (b.x0 + b.x1) / 2, y: -0.75 - b.y1});
     return it;
   }
+  // one added on its own: moved to the nearest clear place where its usual spot is through a wall or another piece (1942, 1943)
+  async function newClear(...what) {
+    const it = await newItem(...what), q = it && pieceBox(it.stage);
+    if (it && (it.stage.holes || q.z1 > 0.2 && q.z0 < 1)) {
+      const p = it.rec.place, by = roomBy({x: 0, y: 0, z: 0}, {...p}, [q.x0, q.y0, q.x1, q.y1], [], it);
+      if (by) { p.x += by[0]; p.y += by[1]; }
+    }
+    return it;
+  }
   // (G1) one Sim at every life stage they can be drawn at, in a row beside them, youngest on the left as you look
   async function throughAges(i) {
     const r = simRec(i), a = act(i);
@@ -509,7 +520,7 @@
   async function addCC(id) {
     const p = (S.ccPieces || []).find(x => x.id === id);
     if (!p) return;
-    if (!await change(["items"], async () => { await newItem(p.key, p.id); })) return;
+    if (!await change(["items"], async () => { await newClear(p.key, p.id); })) return;
     S.sel = []; render(); fit();
   }
   async function addDiningSet() {
@@ -712,7 +723,7 @@
   }
   async function addItem(key) {
     let it = null;
-    if (!await change(["items"], async () => { it = await newItem(key); })) return;
+    if (!await change(["items"], async () => { it = await newClear(key); })) return;
     if (it) S.sel = ["i" + (S.scene.items.length - 1)];
     render();
   }

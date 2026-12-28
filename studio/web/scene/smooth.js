@@ -757,6 +757,21 @@
     document.querySelectorAll("#studioScene .sc-menu-pop").forEach(p => { p.hidden = true; });
     document.querySelectorAll("#studioScene [data-sc-menu]").forEach(b => b.setAttribute("aria-expanded", "false"));
   }
+  // (1911, 1912) The bar on one row: its names and spaces get shorter in four steps until it fits, whatever the window's width and
+  // the text's size, and at the last ⋯ has the scene's menu, Movement and View. Room for "changed" is always kept, so it doesn't
+  // change as the scene does. An open menu that would go past the window's edge is moved in.
+  function fitTop(t) {
+    const file = t.querySelector("#scFileMenu"), room = S.id && !file.querySelector("small") ? file.appendChild(Object.assign(document.createElement("small"), {textContent: " changed"})) : null;
+    const mids = () => [...t.children].filter(c => c.offsetWidth).map(c => c.offsetTop + c.offsetHeight / 2);
+    for (let n = 0; n < 5; n++) {
+      t.dataset.fit = n;
+      const m = mids();
+      if (Math.max(...m) - Math.min(...m) < 12 && t.scrollWidth <= t.clientWidth) break;
+    }
+    room?.remove();
+    const pop = S.menu ? t.querySelector(`#${S.menu}Pop`) : null, b = pop?.getBoundingClientRect();
+    if (b?.width) pop.style.translate = (b.left < 6 ? 6 - b.left : Math.min(0, innerWidth - 6 - b.right)) + "px";
+  }
   function top() {
     const t = $("#scTop"); if (!t) return;
     const fid = t.contains(document.activeElement) ? document.activeElement.id : "";
@@ -794,6 +809,7 @@
           + `<details class="sc-mi-fold"><summary class="sc-mi sc-mi2"><b>Quality: ${qName(qual)}</b><small>High, Balanced or Light</small></summary>` + QUALITY.map(([k, nm]) => mi(`data-sc-quality="${k}" aria-pressed="${qual === k}"`, (qual === k ? "✓ " : "") + (qual === k ? qName(k) : nm),
             {auto: "Steps down by itself if playing can't keep up", high: "The sharpest picture, with floor shadows", balanced: "A little softer, for slower graphics", light: "Plainest and quickest: no floor shadows"}[k])).join("") + `</details>`, "", ` aria-label="More"`)
       + `<button type="button" class="x sc-close" id="scClose" aria-label="Close" title="Close Scene; the scene is kept">×</button>`;
+    fitTop(t);
   }
   // (Part 7) the In the scene menu: each Sim and piece, to select (Shift+click for several), hide or lock, and one
   // Add… for every kind of thing
@@ -1318,7 +1334,7 @@
         + turnSlider("scItemTurn", r.place.turn, `Turn the ${(r.label || "piece").toLowerCase()}`, r.locked || playing)
         // (0.35) who's on it: each a button that selects them
         + (() => { const on = S.scene.sims.map((x, i) => [x, i]).filter(([x]) => x.seat?.item === k);
-            return on.length ? `<div class="sc-field"><span>Who's on it</span><div class="sc-tools">${on.map(([x, i]) => `<button type="button" class="btn small" id="scOnPick-s${i}" data-sc-pick="s${i}" title="Select ${esc(who(i))}">${esc(x.name || who(i))}</button>`).join("")}</div></div>`
+            return on.length ? `<div class="sc-field"><span>Who's ${S.items[k]?.use === "tub" ? "in" : "on"} it</span><div class="sc-tools">${on.map(([x, i]) => `<button type="button" class="btn small" id="scOnPick-s${i}" data-sc-pick="s${i}" title="Select ${esc(who(i))}">${esc(x.name || who(i))}</button>`).join("")}</div></div>`
               : ""; })()
         + sitHereHtml(k)
         + (r.locked ? `<p class="hint">Locked: unlock it under In the scene to move it.</p>` : `<p class="hint">With Select, drag it round the floor; anyone on it goes with it.</p>`)]);

@@ -1107,7 +1107,7 @@
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
       for (const id of ["scListMenu", "scUndo", "scRedo", "scViewMenu", "scMoveMenu", "scCopy", "scAnim", "scPhoto", "scFileMenu", "scSave", "scSaveNew", "scOpen", "scMoreMenu", "scKeys", "scGameSong", "scMts", "scMade", "scClose"]) ok(q("#" + id), id + " is in the top bar");
       eq(qa("#scTop button").filter(b => !b.closest(".sc-menu-pop") && b.offsetWidth).map(b => b.dataset.scTool ? b.textContent : b.id || b.textContent).join(" "),
-         innerWidth >= 990 ? "scFileMenu scAddTop scListMenu Select Pose Camera scViewMenu scUndo scRedo scMoveMenu scPhoto scMoreMenu scClose" : "scAddTop scListMenu Select Pose Camera scUndo scRedo scPhoto scMoreMenu scClose", "the top bar's order, in its groups (owner, 28 Dec 2026)");
+         q("#scTop").dataset.fit !== "4" ? "scFileMenu scAddTop scListMenu Select Pose Camera scViewMenu scUndo scRedo scMoveMenu scPhoto scMoreMenu scClose" : "scAddTop scListMenu Select Pose Camera scUndo scRedo scPhoto scMoreMenu scClose", "the top bar's order, in its groups (owner, 28 Dec 2026)");
       eq(qa("#scTop .sc-grp").map(g => g.getAttribute("aria-label")), ["The scene", "Who's in it", "Tools and view", "Movement"], "four groups, named for a screen reader");
       ok(qa("#scTop button").every(b => (b.getAttribute("aria-label") || b.textContent).trim()), "every button has a name");
       ok(q("#scClose").getBoundingClientRect().right <= innerWidth, "× fits on the screen");
@@ -1119,6 +1119,19 @@
         q("#scMoreMenu").click(); ok(q("#scMoreMenuPop").hidden, "⋯ shuts");
       }
       { const tops = qa("#scTop button").filter(b => !b.closest(".sc-menu-pop") && b.offsetWidth).map(b => b.getBoundingClientRect().top); ok(Math.max(...tops) - Math.min(...tops) < 12, `one row at ${innerWidth} px`); }
+      {   // (1911 to 1913) and in larger text, a long name or a short one; the ⋯ menu inside the window, its first choice in sight with the keyboard on it
+        const X = StudioScene, S = X.state, was = S.scene.name, root = document.documentElement.style, sizes = [root.fontSize, root.getPropertyValue("--ts")];
+        try {
+          for (const [size, name] of [[1.3, "Kk"], [1.5, "Kk"], [1.5, "A long name for a scene, " + "of the whole family at dinner today"]]) {
+            root.fontSize = size * 100 + "%"; root.setProperty("--ts", size); S.scene.name = name; X.kit.sideAndTop();
+            const mids = qa("#scTop button").filter(b => !b.closest(".sc-menu-pop") && b.offsetWidth).map(b => { const r = b.getBoundingClientRect(); return r.top + r.height / 2; });
+            if (innerWidth >= 900) ok(Math.max(...mids) - Math.min(...mids) < 12, `one row at ${innerWidth} px, text ${size}`);
+            q("#scMoreMenu").click(); await until(() => document.activeElement?.closest("#scMoreMenuPop") && document.activeElement.offsetWidth, "the keyboard on ⋯'s first choice in sight");
+            const r = q("#scMoreMenuPop").getBoundingClientRect(); ok(r.left >= 0 && r.right <= innerWidth, `⋯'s menu inside the window at ${innerWidth} px, text ${size}`);
+            q("#scMoreMenu").click();
+          }
+        } finally { root.fontSize = sizes[0]; sizes[1] ? root.setProperty("--ts", sizes[1]) : root.removeProperty("--ts"); S.scene.name = was; X.kit.sideAndTop(); }
+      }
       // (Part 7, problem 11) a box gives the focus back to the button that opened it
       q("#scFileMenu").focus(); q("#scFileMenu").click(); q("#scOpen").click();
       await until(() => !q("#scDialog").hidden, "Open or start a scene");
@@ -3293,6 +3306,11 @@
           eq(X.kit.hiddenTubs().length, 0, "in sight: drawn as it is"); it.rec.hidden = true; eq(X.kit.hiddenTubs(), [[it.stage.holes, it.rec.place]], "hidden, with someone in it");
           X.unseat(0, true); eq(X.kit.hiddenTubs().length, 0, "hidden and empty"); it.rec.hidden = false; it.stage = was;
         }
+        {   // (1944) stood up out of it: on the floor beside it, facing away, not on its water
+          sit(); const {x: sx, y: sy} = rec.place; X.kit.offSeat(0); const b = X.kit.pieceBox(it.stage), p = it.rec.place;
+          eq([z(), rec.seat], [0, null], "out of it, on the floor");
+          const {x, y, turn} = rec.place; ok(x < p.x + b.x0 || x > p.x + b.x1 || y < p.y + b.y0 || y > p.y + b.y1, "beside it"); ok(-Math.sin(turn) * (sx - x) + Math.cos(turn) * (sy - y) < 0, "facing away from it");
+        }
         it.stage = {...it.stage, sink: undefined}; sit(); eq(z(), 0, "a raised tub: on the floor, as its soaks lift them");
         // another style of it, with them still in it: down into a sunken one and up into a raised one, a step of Undo each way
         const realApi = window.api, plain = {body: it.stage.body, use: "tub", slots: it.slots, label: "Hot tub"}, seen = [];
@@ -3307,6 +3325,11 @@
           rec.place.z = 0.1; await settled(X.setModel(0, "hottubsunken"), -0.811, "raised a little by hand: that's kept");
           await settled(X.setModel(0, "hottubraisedvalue"), 0.1, "both ways");
           X.kit.sideAndTop(); await step("scUndo", -0.811, "Undo: back down in the sunken one"); await step("scUndo", 0.1, "Undo again: up in the raised one"); await step("scRedo", -0.811, "Redo: down again");
+          // (1941) onto a new piece from a sunken tub: the piece on the floor; (1943) and one added by itself clear of what's there
+          await until(() => S.items[0].stage?.sink && !S.held, "the sunken one back"); const r1 = S.scene.sims[0]; r1.place.z = -0.911; await X.kit.addAndSit(0, "hottub", "u-relax", "hottubraisedvalue");
+          eq([+(S.scene.items.at(-1).place.z || 0).toFixed(3), S.scene.items.length], [0, 2], "a new piece from a sunken tub: on the floor");
+          const third = await X.kit.newClear("hottub", "hottubraisedvalue"), at = it => { const b = X.kit.pieceBox(it.stage), p = it.rec.place; return [p.x + b.x0, p.x + b.x1, p.y + b.y0, p.y + b.y1]; }, C = at(third);
+          ok(S.items.slice(0, -1).every(o => { const O = at(o); return Math.abs(o.rec.place.turn || 0) > 0.01 || C[0] >= O[1] - 0.01 || C[1] <= O[0] + 0.01 || C[2] >= O[3] - 0.01 || C[3] <= O[2] + 0.01; }), "one added by itself is clear of the others");
         } finally { window.api = realApi; rec.seat = null; delete rec.place.z; }
       });
     });

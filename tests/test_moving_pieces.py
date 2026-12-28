@@ -171,8 +171,9 @@ class Pieces(unittest.TestCase):
             self.assertIs(studio.piece_moves(P), got)
             P = Planner({})   # (1829) one that can't be read is tried again, not left out for good
             with mock.patch.object(face3d, "_anim_parse", side_effect=ValueError("damaged")):
-                self.assertNotIn("water", studio.piece_moves(P))
+                self.assertEqual(studio.piece_moves(P), {"fps": face3d.ANIM_FPS, "again": True})
             self.assertIn("water", studio.piece_moves(P))
+            self.assertNotIn("again", studio.piece_moves(P))
         with mock.patch.object(studio, "_anim_index", lambda *a: {}):   # (none of them in the game's files)
             self.assertEqual(studio.piece_moves(Planner({})), {"fps": face3d.ANIM_FPS})
 

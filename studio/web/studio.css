@@ -396,7 +396,7 @@ body.studio-scene-open { overflow: hidden; }
 .sc-lotmark[hidden] { display: none; }
 
 /* ---- (Part 7) Scene's one-row top bar, the In the scene list, the panel's heading and tabs */
-.sc-top { flex-wrap: wrap; overflow: visible; }   /* (one row at every size; a second only when larger text needs it, so × is never off the edge) */
+.sc-top { flex-wrap: wrap; overflow: visible; }   /* (one row, fitTop; a second only when the largest text in a small window needs it, so × is never off the edge) */
 .sc-top > .sc-close { margin-left: auto; }   /* (at the right on a second row too) */
 .sc-top .btn.primary { white-space: nowrap; }
 .sc-top .btn, .sc-top .chip-btn { white-space: nowrap; }
@@ -412,29 +412,19 @@ body.studio-scene-open { overflow: hidden; }
 .sc-panhead .sc-sel small { color: var(--muted); font-weight: 400; font-size: .75rem; }
 .sc-tabs { flex-wrap: wrap; }
 .sc-tab { padding: 6px 6px; }
-/* the scene's name gets shorter with the window */
-@media (max-width: 1279px) {
-  .sc-grp .sc-title { max-width: 9em; }
-  .sc-top { gap: 6px; padding: 6px 8px; }
-}
-@media (max-width: 1149px) {   /* (999: from 1,000 to about 1,040, × went to a row of its own; with room for a long name and "changed") */
-  .sc-grp .sc-title { max-width: 5em; }
-  .sc-grp .btn, .sc-grp .chip-btn { padding: 3px 7px; }
-}
-@media (max-width: 1049px) {
-  .sc-grp .btn, .sc-grp .chip-btn { padding: 3px 5px; }
-  .sc-grp .sc-title { max-width: 4em; }
-  .sc-top { gap: 4px; }
-  .sc-grp .sc-grpline { margin: 0 1px; }
-}
-/* below about 990 px ⋯ holds what the bar leaves out; below 900 the panel docks under the picture in two columns */
-@media (max-width: 989px) {
-  .sc-top .sc-wide { display: none !important; }
-  .sc-narrow { display: contents; }
-  .sc-grp .btn, .sc-grp .chip-btn { padding: 3px 7px; }
-}
+/* the bar's five sizes (fitTop chooses): the scene's name and the spaces get shorter, and at the last ⋯ holds what the bar leaves out */
+.sc-top:is([data-fit="1"], [data-fit="2"], [data-fit="3"], [data-fit="4"]) { gap: 6px; padding: 6px 8px; }
+.sc-top[data-fit="1"] .sc-title { max-width: 9em; }
+.sc-top[data-fit="2"] .sc-title { max-width: 5em; }
+.sc-top:is([data-fit="2"], [data-fit="4"]) .sc-grp :is(.btn, .chip-btn) { padding: 3px 7px; }
+.sc-top:is([data-fit="3"], [data-fit="4"]) { gap: 4px; }
+.sc-top[data-fit="3"] .sc-title { max-width: 4em; }
+.sc-top[data-fit="3"] .sc-grp :is(.btn, .chip-btn) { padding: 3px 5px; }
+.sc-top[data-fit="3"] .sc-grpline { margin: 0 1px; }
+.sc-top[data-fit="4"] .sc-wide { display: none !important; }
+.sc-top[data-fit="4"] .sc-narrow { display: contents; }
+/* below 900 the panel docks under the picture in two columns */
 @media (max-width: 899px) {
-  .sc-top { gap: 4px; padding: 6px 8px; }
   .sc-body { flex-direction: column; }
   .sc-right { width: auto; height: 236px; border-left: 0; border-top: 1px solid var(--line); padding: 6px 12px 10px; }
   .sc-panhead { display: flex; align-items: flex-end; gap: 12px; position: sticky; top: -6px; z-index: 1; background: var(--panel); }
@@ -453,6 +443,7 @@ body.studio-scene-open { overflow: hidden; }
   .sc-panhead .sc-tabs { flex-wrap: wrap; }
   .sc-tabp:not([hidden]) { columns: auto; }
 }
+.sc-right select { max-width: 100%; }   /* (1917: a list with a long dance's name was wider than the panel) */
 .sc-right .btn { max-width: 100%; white-space: normal; text-align: left; }   /* (a long one goes on two lines, never off the edge) */
 
 /* ---- (Part 7) boxes: Add to the scene, Copy from a video, Save picture, a Sim from a photo */
@@ -855,7 +846,8 @@ body.studio-videos-open { overflow: hidden; }
 .sc-ph3dwait[hidden] { display: none; }
 .sc-ph3dbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
 .sc-ph3dbar .sc-seg { margin: 0; }
-.sc-ph3dturn { display: inline-flex; gap: 4px; }
+.sc-ph3dturn { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.sc-ph2-photos .btn { max-width: 100%; white-space: normal; text-align: left; }   /* (1915: in the largest text, wider than its column) */
 .sc-phmore { margin-top: 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }   /* (8.38: a long file name widened the cards over their Sim) */
 .sc-phmore-h { margin: 0; font-weight: 600; font-size: 0.9rem; }
 .sc-phmcard { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 6px; border: 1px solid var(--line); border-radius: 8px; }
@@ -885,7 +877,6 @@ body.studio-videos-open { overflow: hidden; }
 .ph-list { display: flex; flex-direction: column; }
 .ph-row { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); }
 .ph-row .face { width: 3rem; height: 3rem; object-position: 50% 30%; }
-.ph-row .menu { box-shadow: none; }
 .ph-row .menu-panel { right: 0; left: auto; }
 .ph-who { display: flex; flex-direction: column; flex: 1 1 9rem; min-width: 0; }   /* (the buttons go under when a name would have less) */
 .ph-who b, .ph-who small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

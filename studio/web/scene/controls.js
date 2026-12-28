@@ -159,7 +159,7 @@
       const t = e.target;
       // (0.23) menus: the button opens and closes one; a choice, or a click anywhere else, closes it
       const mb = t.closest("[data-sc-menu]");
-      if (mb) { S.menu = S.menu === mb.dataset.scMenu ? "" : mb.dataset.scMenu; sideAndTop(); const m = S.menu; if (m) requestAnimationFrame(() => S.menu === m && $(`#${m}`)?.nextElementSibling?.querySelector("button:not([disabled]), select, input")?.focus({preventScroll: true})); return; }
+      if (mb) { S.menu = S.menu === mb.dataset.scMenu ? "" : mb.dataset.scMenu; sideAndTop(); const m = S.menu; if (m) requestAnimationFrame(() => S.menu === m && [...$(`#${m}`)?.nextElementSibling?.querySelectorAll("button:not([disabled]), select, input") || []].find(x => x.offsetWidth)?.focus({preventScroll: true})); return; }
       // (Part 7) in the In the scene list, Shift+click, Hide and Lock leave it open; picking one closes it
       const keepList = S.menu === "scListMenu" && t.closest("#scListMenuPop") && (t.closest("[data-sc-hide], [data-sc-lock]") || ((e.shiftKey || e.ctrlKey || e.metaKey) && t.closest("[data-sc-pick]")));
       if (S.menu && !keepList && !t.closest(".sc-menu-pop label, .sc-menu-pop select, .sc-menu-pop input, .sc-menu-pop summary")) {
@@ -409,7 +409,7 @@
         // (their partner in a couple pose stands normally again too: one step of Undo for both)
         const r0 = simRec(i), mate = r0.with ? S.scene.sims.findIndex((x, k) => k !== i && x.with === r0.guid) : -1;
         await change(["s" + i, ...(mate >= 0 ? ["s" + mate] : [])], async () => {
-          const r = simRec(i); r.age = t.value; r.stance = ""; r.with = ""; r.seat = null; act(i).pending = null;
+          const r = simRec(i); r.age = t.value; if (r.seat) offSeat(i); r.stance = ""; r.with = ""; act(i).pending = null;   // (1944: they stood on their seat)
           if (mate >= 0) { const m = simRec(mate); m.stance = ""; m.with = ""; act(mate).pending = null; }
           await refresh();
         });

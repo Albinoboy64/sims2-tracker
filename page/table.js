@@ -719,6 +719,7 @@ function closePanel(force) {
   graveQ = pickQ = "";   // (245) a search isn't kept from one opening to the next
   document.body.classList.remove("panel-open", "set-open", "today-page");
   syncRail();
+  if (lastFocus?.dataset?.sim && !lastFocus.isConnected) lastFocus = document.querySelector(`#grid .${CSS.escape(lastFocus.classList[0])}[data-sim="${CSS.escape(lastFocus.dataset.sim)}"]`);   // (1886: the list was drawn again meanwhile)
   if (lastFocus?.isConnected && lastFocus.getClientRects().length) lastFocus.focus();   // what opened it, if it's still there (1672: and to be seen: the tree's own button isn't)
   else $("#main").focus({preventScroll: true});
 }

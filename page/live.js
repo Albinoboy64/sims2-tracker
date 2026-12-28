@@ -399,7 +399,10 @@ function keepFocus(run) {
       const same = [...part.querySelectorAll(FOC)][at];
       if (same && same.tagName === was[0] && nameOf(same) === was[1]) return to(same);
     }
-    if (keys.length) return to(d.querySelector(keys.join("")) || d.querySelector(keys[0]));   // (1851: by all of them, since the heart and the thumb share the first)
+    if (keys.length) {   // (1851: by all of them, since the heart and the thumb share the first; 1972: one that says nothing of whose it is, only where there's one)
+      const all = d.querySelectorAll(keys.join("")), one = keys.find(k => !k.endsWith('=""]'));
+      return to(all.length && (one || all.length === 1) ? all[0] : one ? d.querySelector(one) : null);
+    }
     if (!sel) return;
     const el = d.querySelector(sel);
     // A heading was focused (its new copy has no tabindex, so focus would drop to the page): review of b446a54.
