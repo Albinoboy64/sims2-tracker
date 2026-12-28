@@ -2767,5 +2767,4 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 - **What changed for you:** every version's notes are above; screenshots and checklists are in the session notes
   folder.
 - **In-game checks** (gates G-b to G-i) are now run by Studio's builder on the Legacy test copy, as agreed on 6 Dec.
-- **Still yours:** the SMPL body model sign-up when asked (for the most accurate motion capture), and how own video
-  on TVs would work, before it's built.
+- **Still yours:** the SMPL body model sign-up when asked (for the most accurate motion capture).

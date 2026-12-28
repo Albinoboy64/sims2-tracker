@@ -504,18 +504,18 @@ class Saving(unittest.TestCase):
         self.assertEqual(made.manifest()["made"][0]["kind"], "dance")
         # (1585) and so is one a later copy put somewhere this one doesn't know: the rest can still be saved and undone
         m = json.loads(text)
-        clip = {**m["made"][0], "file": "Sims 2 Tracker cat.movie", "place": "tv", "station": "TvFood", "kind": None}
+        later = {**m["made"][0], "file": "Sims 2 Tracker cat.later", "place": "elsewhere", "station": "Somewhere", "kind": None}
         with open(path, "w", encoding="utf-8") as f:
-            json.dump({"made": [clip]}, f)
+            json.dump({"made": [later]}, f)
         made.save("Sims 2 Tracker z hair", raw, world(), "the hair recolour", kind="recolour", full_colour=True)
-        self.assertEqual([r["file"] for r in made.manifest()["made"]], ["Sims 2 Tracker cat.movie", "Sims 2 Tracker z hair.package"])
+        self.assertEqual([r["file"] for r in made.manifest()["made"]], ["Sims 2 Tracker cat.later", "Sims 2 Tracker z hair.package"])
         with self.assertRaises(w.Refused):
-            made.undo("Sims 2 Tracker cat.movie", "tv", "TvFood")
+            made.undo("Sims 2 Tracker cat.later", "elsewhere", "Somewhere")
         made.undo("Sims 2 Tracker z hair.package")
-        self.assertEqual(made.manifest()["made"][0], clip)
-        for odd in ({"place": "T V"}, {"place": 5}, {"place": ["tv"]}, {"file": "../x.movie"}, {"file": None}, {"state": "odd"}):
+        self.assertEqual(made.manifest()["made"][0], later)
+        for odd in ({"place": "Else where"}, {"place": 5}, {"place": ["elsewhere"]}, {"file": "../x.later"}, {"file": None}, {"state": "odd"}):
             with open(path, "w", encoding="utf-8") as f:
-                json.dump({"made": [{**clip, **odd}]}, f)
+                json.dump({"made": [{**later, **odd}]}, f)
             with self.subTest(odd=odd), self.assertRaises(w.Refused):
                 made.manifest()
         with open(path, "w", encoding="utf-8") as f:

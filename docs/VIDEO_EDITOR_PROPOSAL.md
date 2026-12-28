@@ -247,7 +247,6 @@ These were left out to keep the first version simple and finished. Any of them c
 - Your own video files from the PC, such as phone clips. Only Studio's own music videos go in at first.
 - Making a new copied move from inside the editor. That stays in Scene, which then has Add to my video.
 - A phone view of the editor.
-- Videos on TVs in the game. That's still set aside in PARKED.
 
 ## 7. Things to know
 
