@@ -23,6 +23,9 @@ Create parts) fill the window.
   - **The page** (`scene/do_with.js`): uses what's there, then the lot's, then adds a piece; a table is put under a meal where the chair has none. All in one step of Undo. On furniture's list has the same pieces to add,
     and Hold has **See them move**. A piece like that is for using, so it isn't offered under Sit down on and a Sim dropped on it doesn't sit.
   - Things stay as they are while the Sim moves: the drum kit's cymbals, the treadmill's belt and the bike's pedals don't. In the page only; nothing goes into the game.
+- **Smooth and fix turned a dancer the wrong way** (1588, 28 Dec 2026). `undoFlips` (smooth.js) took a half-turn off everyone after any jump, even one that never came back. All three bad runs measured (a lindy hop, a club clip twice) had exactly one jump; the lindy hop's joints were 0.229 torso lengths
+  from a second body finder's before Smooth and fix and 0.337 after. A jump is now undone only with its return within a second, the nearest two first: on another run two jumps
+  3.2 s apart were two real turns, and pairing them turned the stretch between, where the video shows his back, to face the front.
 - **Poses saved standing, and let-go photos again** (28 Dec 2026, for the release after 8.96; 1589, 1761 to 1765). A photo Sim saved before 8.96 on furniture or in a couple pose kept the standing pose: `loadPhoto` drops a saved pose whose body is still the standing one (`sameBody`; the head
   and fingers can differ), and keeps any other. A change of a photo Sim's age draws the other half of their couple pose again. `letgo.json` is now kept by Sim ({Sim: [when, picture, ...]}; 8.96's is still read), so Undo makes the pictures theirs again, and it's trimmed whenever pictures are tidied.
 - **Doorways, meals, let-go photos and Find** (28 Dec 2026, in 8.96; 1701 to 1704, 1741, 1743). `doorways` (do_with.js) makes a wall across each of the lot's openings from its door's triangles; `roomBy` keeps to it first, and goes through only where nowhere else is clear. Counted at
@@ -1423,7 +1426,7 @@ Create parts) fill the window.
   and lifts off in, so those are left out (0.4 to 2.8 cm a second on Normal; 2.5 to 37 with Keep planted feet where they are off).
 - **0.54** (the owner's list, item 3, first part): **Smooth and fix.** A Sim with a copied movement has Smooth and
   fix… in Animate, which works on the movement already copied, without tracking the video again, each step a tick
-  box: sudden turns-around undone (a jump of more than 2 rad in a frame, where the hips seemed to swap sides), spikes
+  box: sudden turns-around undone (a jump of more than 2 rad in a frame that jumps back within a second in the same shot, where the hips seemed to swap sides; one that doesn't come back is a real turn, eased over 6 frames: 1588), spikes
   taken out and the movement smoothed (Hampel, then Savitzky-Golay; Light, Normal or Strong), stillness held (0.4 s
   or more of barely moving, held at its average and eased in and out), the floor (the lowest part of the body never
   under it, and put on it when low, as in sitting, kneeling or lying), planted feet kept where they were put down

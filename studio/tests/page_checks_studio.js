@@ -743,6 +743,14 @@
       ok(before.under > 30 && before.flips === 2, "under the floor and two turns-around before (" + JSON.stringify(before) + ")");
       const m = StudioScene.smoothFix(a, m0, {flips: true, smooth: "normal", still: true, floor: true, feet: true, limits: true, stay: false}), after = StudioScene.fixMetrics(a, m);
       eq([after.under, after.flips], [0, 0], "never under the floor, no turns-around (" + JSON.stringify(after) + ")");
+      // (1588) a half turn that doesn't come back is a real one: no one's turned round for the rest; the nearest two are a pair, inside a shot
+      const steps = (...at) => Array.from({length: n}, (_, f) => 3142 * (at.filter(x => f >= x).length % 2)), way = xs => [0, 12, 17, 26, 39].map(f => Math.round(xs[f] / 3141.59)).map(v => Math.abs(v % 2)), most = xs => Math.max(...xs.slice(1).map((v, f) => Math.abs(v - xs[f])));
+      const one = StudioScene.undoFlips(steps(20)), full = StudioScene.smoothFix(a, {...m0, turn: steps(20)}, {flips: true, smooth: "normal", still: true, floor: true, feet: true, limits: true, stay: false});
+      eq([way(one), way(full.turn), StudioScene.fixMetrics(a, {...m0, turn: one}).flips], [[0, 0, 0, 1, 1], [0, 0, 0, 1, 1], 0], "one way: they still face as they ended");
+      ok(most(one) < 700, "and it's eased: " + most(one));
+      eq([way(StudioScene.undoFlips(steps(10, 14))), way(StudioScene.undoFlips(steps(5, 15, 18)))], [[0, 0, 0, 0, 0], [0, 1, 1, 1, 1]], "there and back is undone; of three, the nearest two");
+      eq([way(StudioScene.undoFlips(steps(14, 26))), way(StudioScene.undoFlips(steps(14, 26), [20])), way(StudioScene.undoFlips(steps(5, 30))), StudioScene.undoFlips(steps(20), [20])], [[0, 0, 0, 0, 0], [0, 0, 1, 0, 0], [0, 1, 1, 1, 0], steps(20)],
+         "not across a cut, nor over a second apart, and a cut itself is left");
       ok(after.jitter < before.jitter / 2, "steadier (" + before.jitter.toFixed(1) + " to " + after.jitter.toFixed(1) + " mm)");
       ok(Math.max(...m.lift) - Math.min(...m.lift) < 15, "the spike gone and the body held on the floor (" + Math.min(...m.lift) + " to " + Math.max(...m.lift) + ")");
       ok(Math.max(...m.x.map(Math.abs), ...m.y.map(Math.abs)) < 20, "standing still, it doesn't wander");

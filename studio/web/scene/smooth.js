@@ -115,15 +115,33 @@
     const w = fast.map((_, f) => { const x = ramp(Math.max(...fast.slice(Math.max(0, f - 2), f + 3)), HEAD_FAST); return x ? x * ramp(far(f), HEAD_FAR) : 0; });
     return soft.map((s, c) => s.map((v, f) => v + ((w[f - 1] ?? w[f]) + 2 * w[f] + (w[f + 1] ?? w[f])) / 4 * (firm[c][f] - v)));
   }
+  // Turns-around (mrad): more than 2 rad in one frame is no person's turn. One that jumps back within a second, in the same shot, was
+  // misread, so the frames between are turned the right way. (1588) One that doesn't is a real turn, made while they were out of
+  // sight or put right by the facing check: it was taken off everyone after it, so they danced the rest the wrong way round. It's
+  // eased over 6 frames. (Longer misreads are the facing check's: two jumps 3 s apart were two real turns, on a lindy hop)
+  function undoFlips(turn, cuts = null, fps = MOTION_FPS) {
+    const n = turn.length, out = turn.slice(), HALF = 3141.59, cut = f => !!cuts?.includes(f);
+    let js = [], shot = 0;
+    for (let f = 1; f < n; f++) { if (cut(f)) shot++; else if (Math.abs(turn[f] - turn[f - 1]) > 2000) js.push({f, d: turn[f] - turn[f - 1], shot}); }
+    for (;;) {   // (the two nearest first: the shortest stretch is the likeliest misread)
+      let k = -1;
+      for (let i = 1; i < js.length; i++) if (js[i].shot === js[i - 1].shot && js[i].f - js[i - 1].f <= fps && (k < 0 || js[i].f - js[i - 1].f < js[k].f - js[k - 1].f)) k = i;
+      if (k < 0) break;
+      const [a, b] = js.splice(k - 1, 2), ka = Math.sign(a.d) * HALF, kb = Math.sign(b.d) * HALF;
+      for (let f = a.f; f < n; f++) out[f] -= f < b.f ? ka : ka + kb;
+    }
+    for (const {f, d} of js) for (let k = -3; k < 3; k++) {
+      const g = f + k, lo = Math.min(g, f), hi = Math.max(g, f - 1);
+      if (g < 0 || g >= n || (cuts || []).some(c => c > lo && c <= hi)) continue;
+      out[g] += d * ((k + 3.5) / 6 - (k < 0 ? 0 : 1));
+    }
+    return out;
+  }
   function smoothFix(a, m0, o) {
     const n = m0.lift.length, B = m0.bones.length, fps = m0.fps, base = a.start0 || a.sk;
     const m = {...m0, q: m0.q.slice(), lift: m0.lift.slice(), turn: m0.turn.slice(), ...(m0.x ? {x: m0.x.slice(), y: m0.y.slice()} : {})};
     const half = {light: 2, normal: 3, strong: 5}[o.smooth] || 0;
-    if (o.flips) {   // (turns-around: more than 2 rad in one frame is no person's turn; whole half-turns taken off)
-      let off = 0;
-      const t = m.turn.slice();
-      for (let f = 1; f < n; f++) { const d = t[f] - t[f - 1]; if (Math.abs(d) > 2000 && !m.cuts?.includes(f)) off -= Math.round(d / 3141.59) * 3141.59; m.turn[f] = t[f] + off; }
-    }
+    if (o.flips) m.turn = undoFlips(m.turn, m.cuts, fps);
     if (o.stay) { delete m.x; delete m.y; }
     if (half) {
       const edges = [0, ...(m.cuts || []), n], byShot = (xs, h = half) => edges.slice(1).flatMap((e, k) => smoothSeries(xs.slice(edges[k], e), h));   // (0.55, 8.64: shot by shot, so a cut's change stays at the cut)
