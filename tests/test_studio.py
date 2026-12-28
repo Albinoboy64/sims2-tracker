@@ -3484,6 +3484,15 @@ class StudioRoutes(TempCase):
                 self.assertIn(code, (400, 404))
                 self.assertIn("error", r)
         self.assertEqual(self.req("GET", "/api/studio/pair.json?pair=notakey&a=0000a001&ha=x&b=0000a002&hb=x")[0], 400)
+        # (1571) a photo Sim is in no neighbourhood: only the two ages and sexes
+        for bad in ("aa=3&sa=f&ab=3", "aa=9&sa=f&ab=3&sb=m", "aa=3&sa=x&ab=3&sb=m"):
+            with self.subTest(bad=bad):
+                self.assertEqual(self.req("GET", "/api/studio/pair.json?pair=hug&" + bad)[0], 400)
+        code, r = self.req("GET", "/api/studio/pair.json?pair=hug&aa=3&sa=f&ab=3&sb=m")
+        self.assertEqual((code, r["error"]), (200, "The game's 3D files aren't read yet."))   # (as far as the made-up game goes)
+        with mock.patch.object(server.Handler, "_planner_ready", lambda h, p: True), mock.patch.object(server.face3d.Planner, "pair", lambda p, *a: {"asked": list(a)}):
+            self.assertEqual(self.req("GET", "/api/studio/pair.json?pair=hug&aa=3&sa=f&ab=2&sb=m"), (200, {"asked": [3, "f", 2, "m", "hug"]}))
+            self.assertIn("teens and older", self.req("GET", "/api/studio/pair.json?pair=hug&aa=3&sa=f&ab=1&sb=m")[1]["error"])
         self.assertEqual(self.req("GET", "/api/studio/kids/0000a001/zz.json")[0], 404)
         # (0.68) a photo Sim parent, "p<id>": one that isn't in My photo Sims is refused; a short or odd id isn't a route
         code, r = self.req("GET", "/api/studio/kids/p0000000000000000/0000a002.json?ha=nowhere&hb=nowhere&seed=1")

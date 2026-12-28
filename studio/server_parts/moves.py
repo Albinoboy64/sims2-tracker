@@ -1475,18 +1475,25 @@ def kids_across(h, ga, gb, qs):
 
 def pair_across(h, qs):
     """(0.22) /api/studio/pair.json?pair=<key>&a=<guid>&ha=<hood>&b=<guid>&hb=<hood>: two Sims' animation together when
-    they're from different neighbourhoods (only their ages and sexes matter, as the tracker's own pair route)."""
+    they're from different neighbourhoods (only their ages and sexes matter, as the tracker's own pair route).
+    (1571) ?pair=<key>&aa=<age>&sa=<f|m>&ab=<age>&sb=<f|m> says those instead, where one is a photo Sim, who's in no
+    neighbourhood: the tracker's own route refused them."""
     import face3d
     planner = h._get_planner()
     key = qs.get("pair", [""])[0]
     if key not in face3d.PAIR_KEYS:
         return h._send(400, {"error": "bad request"})
-    A, B = _sim_in(h, qs.get("ha", [""])[0], qs.get("a", [""])[0]), _sim_in(h, qs.get("hb", [""])[0], qs.get("b", [""])[0])
-    if not A or not B:
-        return h._send(404, {"error": "Those Sims aren't in their neighbourhoods any more."})
+    if "aa" in qs:
+        who = [(int(a) if re.fullmatch(r"[0-5]", a) else None, s) for a, s in ((qs.get("a" + x, [""])[0], qs.get("s" + x, [""])[0]) for x in "ab")]
+        if any(a is None or s not in ("f", "m") for a, s in who):
+            return h._send(400, {"error": "bad request"})
+    else:
+        A, B = _sim_in(h, qs.get("ha", [""])[0], qs.get("a", [""])[0]), _sim_in(h, qs.get("hb", [""])[0], qs.get("b", [""])[0])
+        if not A or not B:
+            return h._send(404, {"error": "Those Sims aren't in their neighbourhoods any more."})
+        who = [(h.FACE3D_STAGE.get(x[2].get("age")), "f" if x[2].get("gender") == "Female" else "m") for x in (A, B)]
     if not h._planner_ready(planner):
         return h._send(200, {"error": "The game's 3D files aren't read yet."})
-    who = [(h.FACE3D_STAGE.get(x[2].get("age")), "f" if x[2].get("gender") == "Female" else "m") for x in (A, B)]
     if any(age not in (2, 3, 4) for age, _ in who):
         return h._send(200, {"error": "Interactions are for teens and older."})
     try:

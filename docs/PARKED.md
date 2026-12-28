@@ -19,6 +19,8 @@ Everything before these went out in 8.91 to 8.92 (28 Dec 2026).
 - Make for the game: after Change it again, undoing either one offers both back, whichever you took out first.
 - Tracker's changes: a Downloads folder the tracker made has an Undo, while it's still empty.
 - Photo Sims: the list follows changes made in another window.
+- Scene: a hug, chat or other interaction works between a photo Sim and one from your game. It used to say it couldn't.
+- Scene: furniture added for a Sim, from Do or Sit down on, goes to the nearest clear place, with them, when someone is beside them.
 - Scene: Make it loop brings the music and lights forward with a movement that starts late. It used to refuse.
 - Scene: a dance or move for a Sim on a seat offers to stand them up. A hug from two seats is brought into view.
 - Scene: a Sim seated behind a wall or tall furniture is looked for from above. The How box fits its words.

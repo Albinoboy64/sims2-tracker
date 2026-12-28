@@ -2031,7 +2031,7 @@ Create parts) fill the window.
   furniture poses, moves, pictures kept with each Sim's page). Two selected Sims get Their child (another roll of their
   possible children); parents from two neighbourhoods use Studio's `/api/studio/kids/<a>/<b>.json?ha&hb`, the same
   roll as the tracker's child route (face3d.Planner.children takes the two character files; face3d unchanged; no
-  First-Born mode across neighbourhoods). Interactions between two neighbourhoods use `/api/studio/pair.json` (only
+  First-Born mode across neighbourhoods). Interactions between two neighbourhoods, or with a photo Sim (asked by age and sex: `aa`, `sa`, `ab`, `sb`), use `/api/studio/pair.json` (only
   ages and sexes count); couple poses stay within one neighbourhood (the game's couple portrait scales one Sim to the
   other). The left list names another neighbourhood's Sims. Faces and Babies have a neighbourhood list beside their
   tabs (the tracker's own switch); Babies says how to pair parents from two neighbourhoods in Scene. Tried on a copy

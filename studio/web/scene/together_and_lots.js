@@ -148,9 +148,11 @@
     await change(["s" + i, "s" + j, "bg"], async () => {
       busy(`Getting ${A.sim.first} and ${B.sim.first} ready`);
       try {
+        const ofSave = x => /^[0-9a-f]{8}$/.test(x.sim.guid);   // (1571: a photo Sim isn't)
         const ha = hoodOf(A.rec), hb = hoodOf(B.rec);   // (0.22: from two neighbourhoods, Studio's own route; only their ages and sexes count)
         got = await api(info[4]?.pet ? `/api/studio/kidpair.json?${new URLSearchParams({pair: key, aa: ageCode(A), sa: sexOf(A), pet: info[4].pet})}`
           : info[4]?.kid ? `/api/studio/kidpair.json?${new URLSearchParams({pair: key, aa: ageCode(A), sa: sexOf(A), ab: ageCode(B), sb: sexOf(B)})}`
+          : !ofSave(A) || !ofSave(B) ? `/api/studio/pair.json?${new URLSearchParams({pair: key, aa: ageCode(A), sa: sexOf(A), ab: ageCode(B), sb: sexOf(B)})}`
           : ha === hb ? `/api/face3d/${encodeURIComponent(ha)}/pair.json?pair=${encodeURIComponent(key)}&a=${A.sim.guid}&b=${B.sim.guid}`
           : `/api/studio/pair.json?${new URLSearchParams({pair: key, a: A.sim.guid, ha, b: B.sim.guid, hb})}`);
         if (got?.error || !got?.a || !got?.b) throw new Error(got?.error || "the animation couldn't be read");

@@ -3442,6 +3442,31 @@
         });
       } finally { window.fetch = real; }
     });
+    await check("1571, 1572: a hug with a photo Sim asks by age and sex, and a piece added for somebody goes where nobody is", async () => {
+      const real = window.api, asked = [];
+      await sc202(async (S, rec) => {
+        const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a.buffer))), X = StudioScene, a = S.actors[0];
+        const slab = (x, y, z, kind = {}) => ({mesh: {...kind, pos: b64(new Float32Array([-x, -y, 0, x, -y, 0, x, y, z, -x, y, z])), uv: b64(new Float32Array(8)), tri: b64(new Uint16Array([0, 1, 2, 0, 2, 3]))}});
+        S.items.splice(0); S.scene.items.splice(0); a.sim = {...(a.sim || {}), guid: rec.guid, first: "Ann", age: "Adult", gender: "Female"};
+        const one = {...rec, guid: "0123456789abcdef", name: "Photo", seat: null, place: {x: 1, y: 0, turn: 0}}, sofa = {rec: {place: {x: 0, y: 0, turn: 0}}, stage: {body: {parts: [slab(1.1, 0.5, 0.8)]}}, slots: [[0, 0, 0.5, 0]]};
+        S.scene.sims.push(one); S.actors.push({...a, rec: one, sim: {guid: one.guid, first: "Photo", age: "Adult", gender: "Male"}});
+        const put = () => { Object.assign(rec.place, {x: 0, y: 0, turn: 0}); Object.assign(sofa.rec.place, {x: 0, y: 0, turn: 0}); X.makeRoom(0, sofa, sofa.slots[0], 0.4); return sofa.rec.place; };
+        const over = () => Math.abs(1 - sofa.rec.place.x) < 1.35 && Math.abs(sofa.rec.place.y) < 0.75;
+        one.place.x = 3; put(); eq([sofa.rec.place.x, sofa.rec.place.y], [0, 0], "nobody near: it stays where they stand");
+        one.place.x = 1; put(); ok(!over(), "clear of the one beside them: " + JSON.stringify(sofa.rec.place)); eq([rec.place.x, rec.place.y], [sofa.rec.place.x, sofa.rec.place.y], "and they went with it");
+        const was = {...sofa.rec.place};
+        // a wall on that side: another way
+        const n = Math.hypot(was.x, was.y), wx = was.x / n * 0.7, wy = was.y / n * 0.7, len = 6, t = [-wy / 0.7 * len, wx / 0.7 * len], pos = new Float32Array([wx - t[0], wy - t[1], 0, wx + t[0], wy + t[1], 0, wx + t[0], wy + t[1], 3, wx - t[0], wy - t[1], 3]);
+        const room = S.room; S.room = {id: "stand-in", key: "room", rec: {place: {x: 0, y: 0, turn: 0}}, slot: 2, stage: {body: {parts: [{mesh: {wall: true, pos: b64(pos), uv: b64(new Float32Array(8)), tri: b64(new Uint16Array([0, 1, 2, 0, 2, 3]))}}]}}}; S.view.places[2] = {x: 0, y: 0, turn: 0};
+        put(); ok(!over() && sofa.rec.place.x * wx + sofa.rec.place.y * wy < 0.49, "not through the wall: " + JSON.stringify(sofa.rec.place));
+        S.room = room; one.hidden = true; put(); eq([sofa.rec.place.x, sofa.rec.place.y], [0, 0], "somebody hidden isn't in the way"); one.hidden = false;
+        window.api = async (p, b) => { if (/pair\.json/.test(p)) { asked.push(p); return {error: "not in this test"}; } return real(p, b); };
+        for (const x of S.actors) Object.assign(x, {err: "", busy: false, stage: {pairs: [["hug", "Hug", 0.5, "ab"]]}});
+        try { S.sel = ["s0", "s1"]; Object.assign(rec.place, {x: 0, y: 0, turn: 0}); await X.playPair("hug"); } finally { window.api = real; }
+        eq(asked, ["/api/studio/pair.json?pair=hug&aa=3&sa=f&ab=3&sb=m"], "what's asked for a photo Sim");
+        S.scene.sims.pop(); S.actors.pop(); S.sel = []; S.err = "";
+      });
+    });
     await check("1115: a Sim's frame leaves out the game's own aids; Front and Fit turn away from what's in the way", async () => {
       await sc202(async (S, rec, at) => {
         const bone = (n, p, x, z) => [n, p, p + 1, 0, 0, 0, 1, x, 0, z], base = [bone("root_trans", -1, 0, 0), bone("pelvis", 0, 0, 0.95), bone("spine2", 1, 0, 0.3), bone("l_hand", 1, -0.3, 0), bone("r_hand", 1, 0.3, 0), bone("head", 1, 0, 0.7)];

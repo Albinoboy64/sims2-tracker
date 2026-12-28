@@ -35,6 +35,49 @@
     }
     if (act(i) === a && a.rec.stance === key && seatMoves(a)) playMove([i], "seat:" + key);
   }
+  // (1572) A piece put where the Sim stands went through anyone beside them: the two go together to the nearest place
+  // that's clear of everyone, of the scene's other pieces, and of the lot's walls and things (or the room's walls).
+  const turnedBox = (p, [x0, y0, x1, y1]) => { const c = Math.cos(p.turn || 0), s = Math.sin(p.turn || 0); return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => [p.x + c * x - s * y, p.y + s * x + c * y]); };
+  // whether two of them overlap: they don't where a line along one's side parts them
+  const boxesMeet = (A, B) => ![A, B].some(R => [0, 1].some(e => {
+    const n = [R[e + 1][0] - R[e][0], R[e + 1][1] - R[e][1]], on = Q => Q.map(p => p[0] * n[0] + p[1] * n[1]), a = on(A), b = on(B);
+    return Math.max(...a) <= Math.min(...b) || Math.max(...b) <= Math.min(...a);
+  }));
+  function makeRoom(i, it, sl, ahead) {   // ahead: how far in front of the seat is theirs too
+    const r = simRec(i), z = r.place.z || 0, b = pieceBox(it.stage), f = [-Math.sin(sl[3] || 0), Math.cos(sl[3] || 0)];
+    const mine = [[sl[0], sl[1]], [sl[0] + f[0] * ahead, sl[1] + f[1] * ahead]], here = {...it.rec.place};
+    const box = [Math.min(b.x0, ...mine.map(p => p[0] - 0.3)), Math.min(b.y0, ...mine.map(p => p[1] - 0.3)), Math.max(b.x1, ...mine.map(p => p[0] + 0.3)), Math.max(b.y1, ...mine.map(p => p[1] + 0.3))];
+    const level = p => Math.abs((p.z || 0) - z) < 1.5;
+    const people = S.scene.sims.filter((x, j) => j !== i && !x.hidden && level(x.place)).map(x => turnedBox(x.place, [-0.25, -0.25, 0.25, 0.25]));
+    const at = (dx, dy) => turnedBox({...here, x: here.x + dx, y: here.y + dy}, box), meets = (Q, all) => all.some(o => boxesMeet(Q, o));
+    if (!meets(at(0, 0), people)) return;
+    const others = S.items.filter(o => o !== it && o.stage && !o.rec.hidden && level(o.rec.place)).map(o => { const q = pieceBox(o.stage); return turnedBox(o.rec.place, [q.x0, q.y0, q.x1, q.y1]); });
+    const FAR = 4, solid = solidRound(r.place, FAR + Math.hypot(box[2] - box[0], box[3] - box[1]));
+    for (let d = 0.4; d <= FAR; d += 0.4) for (let k = 0; k < 16; k++) {
+      const dx = d * Math.cos(k * Math.PI / 8), dy = d * Math.sin(k * Math.PI / 8), Q = at(dx, dy);
+      if (meets(Q, people) || meets(Q, others)) continue;
+      if (solid([r.place.x, r.place.y], [r.place.x + dx, r.place.y + dy], true)) continue;   // (the same side of any wall; round a table is fine)
+      if ([[0, 1], [1, 2], [2, 3], [3, 0], [0, 2], [1, 3]].some(([m, n]) => solid(Q[m], Q[n]))) continue;   // (its sides, and across it)
+      it.rec.place.x += dx; it.rec.place.y += dy; r.place.x += dx; r.place.y += dy;
+      return;
+    }
+    toast(`There's no clear place near ${who(i)} for it, so somebody's in the way. Drag it, or them.`, false, 8000, {one: "room"});
+  }
+  // whether anything of the lot, or of the room, is met between two spots, at knee or waist height; read for one place and how far round it
+  function solidRound(p, far) {
+    const pl = S.room?.stage && S.view?.places?.[S.room.slot];
+    if (!pl) return () => false;
+    const c = Math.cos(pl.turn || 0), s = Math.sin(pl.turn || 0), inside = ([x, y]) => [c * (x - (pl.x || 0)) + s * (y - (pl.y || 0)), -s * (x - (pl.x || 0)) + c * (y - (pl.y || 0))];
+    const o = inside([p.x, p.y]), z = p.z || 0, near = [];
+    for (const [kind, v] of lotSolid(S.room.stage)) if (kind !== "roof" && kind !== "floor") for (let i = 0; i < v.length; i += 9) {
+      const lo = q => Math.min(v[i + q], v[i + 3 + q], v[i + 6 + q]), hi = q => Math.max(v[i + q], v[i + 3 + q], v[i + 6 + q]);
+      if (lo(2) < z + 1 && hi(2) > z + 0.2 && lo(0) < o[0] + far && hi(0) > o[0] - far && lo(1) < o[1] + far && hi(1) > o[1] - far) near.push([v, i, lo(0), hi(0), lo(1), hi(1), kind === "wall" || kind === "fence"]);
+    }
+    return (a, b, walls = false) => {
+      const A = inside(a), B = inside(b), x0 = Math.min(A[0], B[0]), x1 = Math.max(A[0], B[0]), y0 = Math.min(A[1], B[1]), y1 = Math.max(A[1], B[1]);
+      return near.some(([v, i, a0, a1, b0, b1, wall]) => (wall || !walls) && a0 <= x1 && a1 >= x0 && b0 <= y1 && b1 >= y0 && [0.3, 0.9].some(h => { const t = triAt([...A, z + h], [B[0] - A[0], B[1] - A[1], 0], v, i); return t !== null && t > 0 && t < 1; }));
+    };
+  }
   // a table under what they're eating from, where the seat has none: one of its own places where the plate is, and
   // that side of it towards them
   async function tableFor(i) {
