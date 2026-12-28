@@ -121,6 +121,17 @@
       // (2055) whether a file starts as one of the kinds of video there are does: MP4 and MOV, WebM and MKV, AVI, Ogg, MPEG, WMV, FLV
       // (a transport stream's G comes again every 188 bytes, or 192 with 4 before the first: one G by itself is only a letter)
       const filmLike = b => { const s = String.fromCharCode(...b); return /^....(ftyp|moov|mdat|wide|free|skip|pnot)/s.test(s) || /^(\x1aE\xdf\xa3|RIFF|OggS|\0\0\x01|0&\xb2u|FLV)/.test(s) || (s[0] === "G" && s[188] === "G") || (s[4] === "G" && s[196] === "G"); };
+      // (2132) whether an MP4 or MOV stops before its last part does: each part says how long it is
+      const cutShort = async file => {
+        for (let at2 = 0, k = 0; at2 + 8 <= file.size && k < 64; k++) {
+          const h = new DataView(await file.slice(at2, at2 + 16).arrayBuffer());
+          if (!k && h.getUint32(4) !== 0x66747970) return false;   // (it starts with "ftyp", or it isn't one)
+          let size = h.getUint32(0); if (size === 1 && h.byteLength >= 16) size = Number(h.getBigUint64(8));
+          if (size < 8) return false;   // (0: it goes on to the end of the file)
+          if ((at2 += size) > file.size) return true;
+        }
+        return false;
+      };
       const open = (url, nm, back = null) => {
         if (!mine()) { URL.revokeObjectURL(url); return; }
         fresh(nm); isPhoto = false; MV.url = url;
@@ -145,6 +156,8 @@
         v.onloadedmetadata = () => {
           if (!v.videoWidth) return cant("its picture couldn't be read, only its sound (often an HEVC video)");
           $b("#scMvFind").disabled = false; settings(v, back);
+          // (2132) one cut short opens as if whole, and the Sim stood still from where its pictures end
+          if (srcFile && !back) cutShort(srcFile).then(x => { if (x && mine() && vid() === v) toast("This video is cut short, so its last pictures are missing. Try copying or saving it again.", true); }, () => {});
         };
         let prevT = 0;
         v.ontimeupdate = () => {   // (it loops between the ends of the part when playing crosses the end, not when it's moved past it)
@@ -547,7 +560,10 @@
           + (tracks.length > 1 && !isPhoto ? `<details class="sc-more"><summary>Did two people swap numbers partway?</summary><p class="hint">Stop the video where it happens and swap them. The swap runs from that moment to the next cut, or to the end.</p>`
             + `<div class="sc-mvrow sc-swaprow">${field("Swap", `<select id="scSwA">${tracks.map((_, k) => `<option value="${k}">Person ${k + 1}</option>`).join("")}</select>`)}${field("with", `<select id="scSwB">${tracks.map((_, k) => `<option value="${k}"${k === 1 ? " selected" : ""}>Person ${k + 1}</option>`).join("")}</select>`)}<button type="button" class="btn small" id="scSwap">Swap from here</button></div></details>` : "")
           + `<h4>Look closely at</h4><label class="sc-check"><input type="checkbox" id="scMvHands"${C.hands ? " checked" : ""}> Their hands</label><label class="sc-check"><input type="checkbox" id="scMvFace"${C.face ? " checked" : ""}> Their face</label>`
-          + (isPhoto ? `<label class="sc-check"><input type="checkbox" id="scMvFeet"${fixAll.carry ? " checked" : ""}> Keep feet on the floor</label>` + (frames?.light?.some(Boolean) ? `<label class="sc-check"><input type="checkbox" id="scMvLight"${C.light ? " checked" : ""}> Copy the lighting</label>` : "") : `<p class="hint" id="scMvTakes"></p>`);
+          + (isPhoto ? `<label class="sc-check"><input type="checkbox" id="scMvFeet"${fixAll.carry ? " checked" : ""}> Keep feet on the floor</label>` + (frames?.light?.some(Boolean) ? `<label class="sc-check"><input type="checkbox" id="scMvLight"${C.light ? " checked" : ""}> Copy the lighting</label>` : "")
+            // (2131) a photo has no preview, so it's asked here
+            + tracks.map((t, k) => `<label class="sc-check" title="For someone facing the wrong way, or whose knees bend backwards"><input type="checkbox" data-round-photo="${k}"${round.has(t) ? " checked" : ""}> Turn ${tracks.length > 1 ? `person ${k + 1}` : "them"} round</label>`).join("") : `<p class="hint" id="scMvTakes"></p>`);
+        box.querySelectorAll("[data-round-photo]").forEach(c => { c.onchange = () => { if (c.checked) round.set(tracks[+c.dataset.roundPhoto], {all: true}); else round.delete(tracks[+c.dataset.roundPhoto]); }; });
         $b("#scMvClick").textContent = tracks.length > 1 ? `Click someone on the ${isPhoto ? "photo" : "video"} to give them to ${act(i)?.sim?.first || "this Sim"}.` : "";
         for (const [id, k] of [["#scMvHands", "hands"], ["#scMvFace", "face"], ["#scMvLight", "light"]]) { const el = $b(id); if (el) el.onchange = () => { C[k] = el.checked; takes(); }; }
         if ($b("#scMvFeet")) $b("#scMvFeet").onchange = e => { fixAll = {...fixAll, carry: e.target.checked}; };
@@ -695,7 +711,7 @@
           // (28 Dec) told by the player, person by person: a held squat and someone on a high stool look alike in a video
           + (isPhoto ? "" : picks.map(([k, j]) => field(several ? `${esc(nameOf(j))} sits or stands` : "They sit or stand", `<select data-sits="${k}">${[["", "Work it out"], ["sit", "Sitting all through"], ["stand", "Standing all through"]].map(([v2, t]) => `<option value="${v2}"${(sits.get(tracks[k]) || "") === v2 ? " selected" : ""}>${t}</option>`).join("")}</select>`)).join(""))
           // (1812) turned round by the player: a back read as a front, or the other way about, can't be told from the points themselves
-          + picks.map(([k, j]) => { const r = round.get(tracks[k]), len = ((n - 1) / MOTION_FPS).toFixed(1); return `<div title="For someone facing the wrong way, or whose knees bend backwards">` + field(several ? `Turn ${esc(nameOf(j))} round` : "Turn them round", `<select data-round="${k}">${[["", "No"], ["all", isPhoto ? "Yes" : "All the way through"], ...(isPhoto ? [] : [["part", "For part of it"]])].map(([v2, t]) => `<option value="${v2}"${(r ? (r.all ? "all" : "part") : "") === v2 ? " selected" : ""}>${t}</option>`).join("")}</select>`)
+          + picks.map(([k, j]) => { const r = round.get(tracks[k]), len = ((n - 1) / MOTION_FPS).toFixed(1); return `<div title="For someone facing the wrong way, or whose knees bend backwards">` + field(several ? `Turn ${esc(nameOf(j))} round` : "Turn them round", `<select data-round="${k}">${[["", "No"], ["all", "All the way through"], ["part", "For part of it"]].map(([v2, t]) => `<option value="${v2}"${(r ? (r.all ? "all" : "part") : "") === v2 ? " selected" : ""}>${t}</option>`).join("")}</select>`)
             + `</div><div class="sc-two" data-round-part="${k}"${r && !r.all ? "" : " hidden"}>` + [["from", "From (seconds)", r?.from ?? 0], ["to", "To (seconds)", r?.to ?? len]].map(([e, t, v2]) => field(t, `<input type="number" data-round-${e} min="0" max="${len}" step="0.1" value="${(+v2).toFixed(1)}">`)).join("") + `</div>`; }).join("")
           + field("When they turn", `<select id="scMvOrbit"><option value="">They turn</option><option value="1"${C.orbit ? " selected" : ""}>The camera goes round them</option></select>`)
           + (C.orbitGuess ? `<p class="hint">The background slides as they turn, so the camera probably went round them.</p>` : "")
@@ -738,12 +754,14 @@
         box.querySelectorAll("[data-sits]").forEach(s2 => { s2.onchange = () => { sits.set(tracks[+s2.dataset.sits], s2.value); keepChoices(); again(); }; });
         box.querySelectorAll("[data-round]").forEach(s2 => {
           const k = +s2.dataset.round, part = box.querySelector(`[data-round-part="${k}"]`), [a, b] = ["from", "to"].map(e => part.querySelector(`[data-round-${e}]`)), len = (n - 1) / MOTION_FPS;
+          let typed = round.get(tracks[k])?.from !== undefined;   // (2134: times put in are kept while the list goes past the other choices)
           const put = e => {
-            if (e?.target === s2 && s2.value === "part" && round.get(tracks[k])?.from === undefined) a.value = Math.min(player?.t || 0, Math.max(0, len - 1)).toFixed(1);   // (from where the preview is)
+            typed ||= e.target !== s2;
+            if (!typed && s2.value === "part") a.value = Math.min(player?.t || 0, Math.max(0, len - 1)).toFixed(1);   // (from where the preview is)
             part.hidden = s2.value !== "part";
             if (part.hidden) { if (s2.value) round.set(tracks[k], {all: true}); else round.delete(tracks[k]); }
             else {   // (a second at least: a turn there and back in less is taken for a misread, and undone, by Smooth and fix)
-              const x = Math.max(0, Math.min(+a.value || 0, len - 1)), y = Math.min(len, Math.max(+b.value || 0, x + 1.1));
+              const x = Math.max(0, Math.min(+a.value || 0, len - 1)), y = Math.min(len, Math.max(b.value === "" ? len : +b.value || 0, x + 1.1));
               a.value = x.toFixed(1); b.value = y.toFixed(1); round.set(tracks[k], {from: x, to: y});
             }
             keepChoices(); again();

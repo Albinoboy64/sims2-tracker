@@ -796,6 +796,7 @@
       // (1089) holding feet still costs a steady copy a little shaking: said, rather than left to read as the choices making it worse
       const fig = (j, s) => ({...calm, jitter: j, slide: s, planted: 3}), noted = (b, x) => /a little more, from holding their feet still/.test(StudioScene.fixFigures(b, x));
       eq([noted(fig(9.4, 24.1), fig(12.2, 3.5)), noted(fig(114, 55), fig(77, 1)), noted(fig(9.4, 3), fig(12.2, 3.5)), noted(calm, fig(12, 0))], [true, false, false, false], "only where that's why");
+      ok(!/mended/.test(StudioScene.fixWords(["Loki"], [{...calm, over: 0.9}], [{...calm, over: 0.49}], false, [{carry: true, floor: true}]).join(" ")), "not said to be mended while they're off the floor half the time (2133)");
       const up = {...calm, over: 0.9}, tipOf = (...on) => StudioScene.fixWords(on.map((_, k) => ["Loki", "Circe"][k]), on.map(() => up), on.map(() => up), false, on).join(" ").split(": ")[1];
       eq([tipOf({floor: false, carry: false}), tipOf({floor: true, carry: false}), tipOf({floor: true, carry: true}), tipOf({floor: true}), tipOf({floor: true, carry: false}, {floor: false, carry: true})],
         ["Never through the floor mends that.", "Keep feet on the floor mends that.", "it may be a jump, so it's left.", "it may be a jump, so it's left.", "Never through the floor mends that."], "(907) the note names a fix that isn't on yet");

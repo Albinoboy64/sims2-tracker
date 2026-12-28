@@ -557,6 +557,10 @@
           await open2(); await pick("all"); const round = await used(), off = f => Math.abs(StudioScene.kit.M.wrap((round.turn[f] - plain.turn[f]) / 1000));
           ok([2, 7, 12].every(f => off(f) > 2.6), "turned right round, and Smooth and fix leaves them so: " + [2, 7, 12].map(f => off(f).toFixed(2)));
           await open2(); await pick("part"); eq([q("#scMvChoose [data-round-part]").offsetParent !== null, q("[data-round-from]").value, q("[data-round-to]").value], [true, "0.0", "0.9"], "a part of it: from where the preview is to the end");
+          // (2134) times typed in are kept while the list goes past the other choices
+          const to2 = q("[data-round-to]"); to2.value = ""; to2.dispatchEvent(new Event("change", {bubbles: true})); eq(q("[data-round-to]").value, "0.9", "no end given is the end");
+          for (const v of ["all", "", "part"]) await pick(v);
+          eq([q("[data-round-from]").value, q("[data-round-to]").value], ["0.0", "0.9"], "the times as they were");
           await pick(""); eq(q("#scMvChoose [data-round-part]").offsetParent, null, "and put away again");
           const back = await used(); eq([2, 7, 12].map(f => back.turn[f]), [2, 7, 12].map(f => plain.turn[f]), "No puts them back as they were");
         }

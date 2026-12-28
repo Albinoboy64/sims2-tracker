@@ -25,10 +25,11 @@
       + (copying ? [FIX_COPY, ...FIX_TICKS] : FIX_TICKS).map(tick).join("") + fold("mvfixes", "More fixes", FIX_MORE.map(tick).join(""), false);
   };
   const fixRead = el => ({smooth: el.querySelector("#scFixSmooth").value, ...Object.fromEntries([...el.querySelectorAll("[data-fix]")].map(c => [c.dataset.fix, c.checked]))});
+  const LEFT_UP = 0.25;   // (2133: "mended" was said of someone still off the floor in 49% of the frames, as only half of them counted)
   // what the fixes did, in words: before and after are fixMetrics' figures, one for each Sim (names), and on their choices
   function fixWords(names, before, after, strong, on = []) {
     // (907: what's left to tick for whoever still floats; the fixes leave what looks like a jump alone)
-    const floating = on.filter((o, k) => o && after[k].over > 0.5), up = floating.some(o => !o.floor) || !floating.length ? "Never through the floor mends that"
+    const floating = on.filter((o, k) => o && after[k].over > LEFT_UP), up = floating.some(o => !o.floor) || !floating.length ? "Never through the floor mends that"
       : floating.some(o => o.carry === false) ? "Keep feet on the floor mends that" : "it may be a jump, so it's left";
     const which = (test) => names.filter((_, k) => test(before[k], after[k])), out = [];
     const say = (hit, left, what, tip, tick = "") => {   // (813, 906: tick is the fix that mends it. Smoothing alone only spreads a sudden turn out)
@@ -36,7 +37,7 @@
       if (all.length) out.push(`${andList(all)} ${what} in places${still.length ? (still.length < all.length ? `, and still ${still.length === 1 ? andList(still) + " does" : "some do"}` : "") + `: ${tip}` : ", and that's mended"}.`);
     };
     say(b => b.under > 2, x => x.under > 2, "went through the floor", "Never through the floor mends that");
-    say(b => b.over > 0.5, x => x.over > 0.5, "floated above the floor", up);
+    say(b => b.over > 0.5, x => x.over > LEFT_UP, "floated above the floor", up);
     say(b => b.flips > 0, x => x.flips > 0, "turned round suddenly", "Undo sudden turns mends that", "flips");
     if (!strong && which((b, x) => x.jitter > 45).length) out.push("It shakes in places: more smoothing steadies it.");
     return out;
