@@ -7,18 +7,7 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything before these went out in 8.91 to 8.94 (28 Dec 2026).
-
-- Photo Sims: saving someone whose kept photo couldn't be opened just then no longer loses the photo.
-- Scene: furniture added for a Sim can stand on a rug, or under a lamp or picture. Those counted as in the way.
-- Make-up you make in orange or peach has an orange square in Create-a-Sim. It was brown.
-- Scene: in Studio's own room, a Sim facing a wall no longer goes out through it with the piano or treadmill added for them.
-- Scene: a photo Sim reading the newspaper or eating a meal has the newspaper, or a table and plate. Their hands were empty.
-- Scene: the table for a meal keeps out of walls and off anybody beside them. Do uses a chair on the Sim's own floor, not one upstairs.
-- Photo Sims: unticking the photos as the box opens, then ticking them again, no longer loses the ones from other angles.
-- Make for the game: make-up files no longer say "lipstick lipstick". Something changed and made again has a number after its name.
-- Search: in a narrow window, what it finds no longer covers the column headings.
-- Keyboard: after a ready-made view, Cancel on a goal, or Leave out in Rotation, the keyboard stays near where you were.
+Everything waiting here went out in 8.91 to 8.95 (28 Dec 2026).
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 

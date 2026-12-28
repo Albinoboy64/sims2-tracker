@@ -2,6 +2,17 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.95", ["Photo Sims: saving someone whose kept photo couldn't be opened just then no longer loses the photo.",
+            "Scene: furniture added for a Sim can stand on a rug, or under a lamp or picture. Those counted as in the way.",
+            "Make-up you make in orange or peach has an orange square in Create-a-Sim. It was brown.",
+            "Scene: in Studio's own room, a Sim facing a wall no longer goes out through it with the piano or treadmill added for them.",
+            "Scene: a photo Sim reading the newspaper or eating a meal has the newspaper, or a table and plate. Their hands were empty.",
+            "Scene: the table for a meal keeps out of walls and off anybody beside them. Do uses a chair on the Sim's own floor, not one upstairs.",
+            "Photo Sims: unticking the photos as the box opens, then ticking them again, no longer loses the ones from other angles.",
+            "Make for the game: make-up files no longer say \"lipstick lipstick\". Something changed and made again has a number after its name.",
+            "Search: in a narrow window, what it finds no longer covers the column headings.",
+            "Keyboard: after a ready-made view, Cancel on a goal, or Leave out in Rotation, the keyboard stays near where you were."],
+    []],
   ["8.94", ["Scene: a guitar, phone, book or other held thing no longer disappears after a long time in Studio.",
             "Scene: furniture added for a Sim keeps out of walls and other furniture, even with nobody near. If they move a metre or more to fit, it says so.",
             "Scene: Do works at a piano, telescope or other piece from more packs, and turns the view to a piece hidden by walls or furniture.",
