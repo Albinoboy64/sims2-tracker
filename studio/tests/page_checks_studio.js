@@ -748,6 +748,8 @@
       const one = StudioScene.undoFlips(steps(20)), full = StudioScene.smoothFix(a, {...m0, turn: steps(20)}, {flips: true, smooth: "normal", still: true, floor: true, feet: true, limits: true, stay: false});
       eq([way(one), way(full.turn), StudioScene.fixMetrics(a, {...m0, turn: one}).flips], [[0, 0, 0, 1, 1], [0, 0, 0, 1, 1], 0], "one way: they still face as they ended");
       ok(most(one) < 700, "and it's eased: " + most(one));
+      for (const at of [1, 2, 3, 37, 38, 39]) { const was = steps(at), now = StudioScene.undoFlips(was); eq([now[0], now.at(-1)], [was[0], was.at(-1)], "(1814) a clip's ends stay as they were, turned at " + at); }
+      { const was = steps(12), now = StudioScene.undoFlips(was, [10, 15]); eq([9, 10, 14, 15].map(f => now[f]), [9, 10, 14, 15].map(f => was[f]), "and a shot's"); }
       eq([way(StudioScene.undoFlips(steps(10, 14))), way(StudioScene.undoFlips(steps(5, 15, 18)))], [[0, 0, 0, 0, 0], [0, 1, 1, 1, 1]], "there and back is undone; of three, the nearest two");
       eq([way(StudioScene.undoFlips(steps(14, 26))), way(StudioScene.undoFlips(steps(14, 26), [20])), way(StudioScene.undoFlips(steps(5, 30))), StudioScene.undoFlips(steps(20), [20])], [[0, 0, 0, 0, 0], [0, 0, 1, 0, 0], [0, 1, 1, 1, 0], steps(20)],
          "not across a cut, nor over a second apart, and a cut itself is left");

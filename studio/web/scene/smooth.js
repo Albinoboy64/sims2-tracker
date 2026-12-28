@@ -130,10 +130,10 @@
       const [a, b] = js.splice(k - 1, 2), ka = Math.sign(a.d) * HALF, kb = Math.sign(b.d) * HALF;
       for (let f = a.f; f < n; f++) out[f] -= f < b.f ? ka : ka + kb;
     }
-    for (const {f, d} of js) for (let k = -3; k < 3; k++) {
-      const g = f + k, lo = Math.min(g, f), hi = Math.max(g, f - 1);
-      if (g < 0 || g >= n || (cuts || []).some(c => c > lo && c <= hi)) continue;
-      out[g] += d * ((k + 3.5) / 6 - (k < 0 ? 0 : 1));
+    // (1814: fewer where the shot starts or ends sooner, so its first and last frames stay as they were)
+    for (const {f, d} of js) {
+      const h = Math.min(3, f - Math.max(0, ...(cuts || []).filter(c => c <= f)) - 1, Math.min(n, ...(cuts || []).filter(c => c > f)) - f - 1);
+      for (let k = -h; k < h; k++) out[f + k] += d * ((k + h + 0.5) / (2 * h) - (k < 0 ? 0 : 1));
     }
     return out;
   }

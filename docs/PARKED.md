@@ -11,7 +11,7 @@ Everything waiting here before went out in 8.91 to 8.96 (28 Dec 2026).
 
 - Scene: a photo Sim saved sitting or in a couple pose before 8.96 now opens in that pose. They still stood in scenes saved then.
 - Scene: when you change a photo Sim's age, the other Sim in their couple pose fits the new age.
-- Dance from a video: Smooth and fix no longer leaves a dancer facing the wrong way for the rest of the dance. Copy it again if yours did.
+- Dance from a video: Smooth and fix no longer turns a dancer the wrong way after they really turn round. Copy it again if yours did.
 - Scene: the panel on the right no longer scrolls sideways.
 - Make for the game: Find knows "beard", and finds two words in any order, such as "red lipstick".
 - The arrow keys keep the marked line in sight in a short search list, and still move between a Sim's tabs after a click.
