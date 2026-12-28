@@ -23,7 +23,7 @@ Create parts) fill the window.
   - **The page** (`scene/do_with.js`): uses what's there, then the lot's, then adds a piece; a table is put under a meal where the chair has none. All in one step of Undo. On furniture's list has the same pieces to add,
     and Hold has **See them move**. A piece like that is for using, so it isn't offered under Sit down on and a Sim dropped on it doesn't sit.
   - Things stay as they are while the Sim moves: the drum kit's cymbals, the treadmill's belt and the bike's pedals don't. In the page only; nothing goes into the game.
-- **The twenty-third check's small faults** (28 Dec 2026, for the release after 8.93).
+- **The twenty-third check's small faults** (28 Dec 2026, in 8.94).
   - **Do** (`doing.js`, `do_with.js`, `STATION_ADDS`): 1513, 1532 to 1534, 1538, 1573: one piece per use, the first the game has; only the copied movement comes off; the view turns when the piece hides them.
     Found while trying these: a lot's own seat on a raised floor sank whoever sat on it, as `lotPiece` keeps the height in the drawing (`pieceUp`, 1584); a second table was laid through the lot's
     (`lotTable`); a new piece went through the one they got up from (1583).
