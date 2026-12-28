@@ -79,7 +79,7 @@
     for (const a of them) if (spots.get(a) !== spotOf(a)) from.set(a, null);   // (a crib's hand-over that moved them: not faded from where they were)
     const runs = ok.map(([i, a, , g]) => [i, a, frameReader(g.anim)]), t0 = performance.now();
     const missed = here.filter(x => !ok.includes(x)).map(x => x[4]);
-    const me = S.playing = {who: them, raf: 0, move: {key, i: ok[0][0], all: ok.map(x => x[0]), cks: new Map(ok.map(x => [x[0], x[2]])), ms: 0, at: new Map()}, loopMs: Math.max(...runs.map(([, , r]) => r.frames / r.fps * 1000))};
+    const me = S.playing = {who: them, raf: 0, move: {key, i: ok[0][0], all: ok.map(x => x[0]), cks: new Map(ok.map(x => [x[0], x[2]])), ms: 0, at: new Map(), len: new Map(runs.map(([i, , r]) => [i, r.frames * 1000 / r.fps]))}, loopMs: Math.max(...runs.map(([, , r]) => r.frames / r.fps * 1000))};
     place(); sideAndTop();
     if (missed.length) toast(`${missed.join(" and ")} can't do that one.`);
     const tick = now => {

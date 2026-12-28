@@ -165,7 +165,8 @@ def extras(planner):
 OBJ_FAMILY = {"sofa": "sofa", "loveseat": "loveseat", "armchair": "chairliving", "diningchair": "chairdining",
               "diningtable": "tabledining", "coffeetable": "tablecoffee", "doublebed": "beddouble", "singlebed": "bedsingle",
               "plant": "plant", "lamp": "lightingfloor", "bookcase": "bookcase", "fireplace": "fireplace", "stereo": "stereo",
-              "rug": "rug", "crib": "crib"}
+              "rug": "rug", "crib": "crib", "hottub": "hottub"}
+STYLE_NAMES = {"hottubraisedvalue": "Raised"}   # (the game has two hot tubs, this and the sunken one)
 def _cache(planner):
     """The lists below, kept with the planner (made again when it is: a changed install or Objects package)."""
     return planner.__dict__.setdefault("_studio_lists", {})
@@ -180,8 +181,8 @@ def object_models(planner, key):
     if key not in _models:
         fam, own = OBJ_FAMILY[key], next(o[2] for o in face3d.OBJECTS if o[0] == key)
         bases = sorted({n.split("_", 1)[0] for n in planner._objects()["shpe"] if n.startswith(fam) and "_" in n})
-        bases = [b for b in bases if re.fullmatch(r"[a-z0-9_]+", b) and not re.search(r"lod\d+$|texinfo$", b)]
-        label = lambda b: _words(b[len(fam):]) or "Plain"
+        bases = [b for b in bases if re.fullmatch(r"[a-z0-9_]+", b) and not re.search(r"lod\d+$|texinfo$|^hottubopaque$", b)]   # (hottubopaque: a tub's water by itself)
+        label = lambda b: STYLE_NAMES.get(b) or _words(b[len(fam):]) or "Plain"
         if bases:   # (an empty read isn't kept)
             _models[key] = [[own, label(own)]] + [[b, label(b)] for b in bases if b != own]
         return _models.get(key, [])
@@ -317,7 +318,7 @@ def pet_expressions(planner):
 # ---- The rest of the server is in studio/server_parts, one file per area (split from this file in 8.30, a straight
 # move of code). Each is run here, in this order, into this module's own namespace, so every name is still
 # studio_server.<name>: the tracker, the tests and their patches see one module, as before.
-SERVER_PARTS = ("lot_reading", "lot_checks", "lot_objects", "holding", "doing_with", "moves", "scenes", "photo_likeness", "photo_wear", "into_the_game", "names", "make", "make_cards", "make_worn", "sharing", "made_again", "object_catalogue", "lot_bin_furniture", "lot_model", "lot_made_coverings", "lot_made_things", "lot_maker", "thing_pics", "clothes_pics", "put_back", "maker_drafts", "shapes", "convert", "big_requests", "routes")
+SERVER_PARTS = ("lot_reading", "lot_checks", "lot_objects", "moving_pieces", "holding", "doing_with", "moves", "scenes", "photo_likeness", "photo_wear", "into_the_game", "names", "make", "make_cards", "make_worn", "sharing", "made_again", "object_catalogue", "lot_bin_furniture", "lot_model", "lot_made_coverings", "lot_made_things", "lot_maker", "thing_pics", "clothes_pics", "put_back", "maker_drafts", "shapes", "convert", "big_requests", "routes")
 for _part_name in SERVER_PARTS:
     _part_path = os.path.join(HERE, "server_parts", _part_name + ".py")
     with open(_part_path, encoding="utf-8") as _part_file:

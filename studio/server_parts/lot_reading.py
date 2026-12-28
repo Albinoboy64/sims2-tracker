@@ -264,7 +264,7 @@ def room_stage(planner, floor, wall):
     left = [[(x0, y + 1, 0), (x0, y, 0), (x0, y, h), (x0, y + 1, h)] for y in range(int(y0), int(-y0))]
     right = [[(-x0, y, 0), (-x0, y + 1, 0), (-x0, y + 1, h), (-x0, y, h)] for y in range(int(y0), int(-y0))]
     walls = [dict(quads(q, n, True), oneside=True) for q, n in ((back, (0, 1, 0)), (left, (1, 0, 0)), (right, (-1, 0, 0)))]
-    return {"body": {"parts": [{"mesh": quads(floor_q, (0, 0, 1)), "tex": ft}] + [{"mesh": w, "tex": wt} for w in walls]},
+    return {"body": {"parts": [{"mesh": dict(quads(floor_q, (0, 0, 1)), base=1), "tex": ft}] + [{"mesh": w, "tex": wt} for w in walls]},
             "hair": None, "room": True, "noshadow": True, "noframe": True, "label": "Room", "slots": [], "use": ""}
 
 
@@ -1842,7 +1842,9 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, 
             info["off"] = lot_gone_heights(planner, p, lambda X, Y, Z: (sx - X, sy - Y, Z - sz), gone)
         except Exception as e:  # noqa: BLE001 - those pieces stay at the height the scene has
             log.info("Studio: the heights of things taken off a lot couldn't be read: %s", e)
+    holes = lot_holes(listed)
     return {"body": {"parts": out}, "hair": {"more": more} if more else None, "room": True, "noshadow": True, "noframe": True, "label": "Lot", "slots": [], "use": "",
+            **({"holes": holes} if holes else {}),
             "lot": info, **({"things": listed} if listed else {}), **({"moves": moves} if moves else {}), **({"flicker": True} if flicker else {}), **({"lamps": lamps} if lamps else {})}
 
 
