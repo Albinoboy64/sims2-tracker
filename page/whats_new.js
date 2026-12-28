@@ -2,6 +2,12 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.90", ["Lot maker: a plan too big for one lot is kept, and the message says what to take out. It said something had gone wrong.",
+            "Lot maker: Put in the lot bin checks the lot before it asks. Clear and a new size leave Foundation as you set it.",
+            "Photo Sims: adding a photo to a Sim you've saved no longer changes their skin tone, hair colour or anything else you saved.",
+            "Photo Sims: a photo that's far too bright says so, and no longer gives them green or orange lipstick.",
+            "What's new starts with the main changes if you've been away for six versions or more, with every version listed below."],
+    []],
   ["8.89", ["One search box: what it finds is listed under it as you type, on any page. It knows every setting, and \"expecting\" too.",
             "The side bar is shorter: Studio's tools fold under Studio, and Birthdays, Find a partner, Lots, Iconic Sims and Game stability are tabs of the tools they belong to.",
             "Rotation: \"Played, move on\" counts a household's turn as done. Your own goals can be ticked where they're listed.",
