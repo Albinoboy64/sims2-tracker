@@ -3229,6 +3229,10 @@
           rec.seat = null; paint(); eq(told, [], "nobody on it: left as it's drawn");
           rec.seat = {item: 0, slot: 1}; rec.stance = "o-sit"; paint(); eq(last(), {slot_1_indent: 1}, "down under them"); paint(); eq(told.length, 1, "and not put on again for every picture");
           rec.hidden = true; paint(); eq(last(), {}, "hidden: up again"); rec.hidden = false;
+          {   // a Sim made from a photo, who has no record in the game
+            const sim = a.sim, guid = rec.guid; rec.photo = "p1"; delete rec.guid; a.sim = null;
+            try { paint(); eq(last(), {slot_1_indent: 1}, "a photo Sim: down under them too"); } finally { a.sim = sim; rec.guid = guid; delete rec.photo; }
+          }
           rec.seat = {item: 0, slot: 0}; rec.stance = "u-bounce"; paint(); await until(() => asked, "how they move, asked for once it's needed"); await until(() => { paint(); return last().slot_0_indent === 0.25; }, "bouncing, held: as in that pose");
           S.playing = {who: [a], raf: 0, move: {key: "seat:u-bounce", i: 0, at: new Map([[0, 200]]), len: new Map([[0, 800]])}};   // (a loop longer than the cushion's own: a child's)
           paint(); eq(last(), {slot_0_indent: 0.5}, "a quarter of the way through theirs, a quarter through its own"); S.playing.move.at.set(0, 500); paint(); eq(last(), {slot_0_indent: 0.25}, "between two of its frames"); S.playing = null;
