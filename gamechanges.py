@@ -194,7 +194,7 @@ def _worn_by(r, made):
 def _made(data_dir, user_dir, studio_on, now):
     out, made = [], list(madefiles.all_made(data_dir, user_dir))
     for r in made:
-        if not isinstance(r.get("made"), (int, float)) or r.get("state") == "pending" and not os.path.isfile(_made_at(user_dir, r)):
+        if not isinstance(r.get("made"), (int, float)) or not isinstance(r.get("place", ""), str) or r.get("state") == "pending" and not os.path.isfile(_made_at(user_dir, r)):
             continue   # (cut short before the file was there; one that's there can be undone)
         undone = r.get("undone") if isinstance(r.get("undone"), dict) else None
         when = undone.get("when") if undone and isinstance(undone.get("when"), (int, float)) else None
@@ -202,6 +202,11 @@ def _made(data_dir, user_dir, studio_on, now):
             continue
         place = r.get("place", "downloads")
         name = r.get("what") or r.get("file")
+        if place not in MADE_UNDO:   # (1585: a later version's, in a place this one doesn't know: listed, and undone with that one)
+            if r.get("state") != "pending":
+                out.append({"at": r["made"], "source": "studio", "what": f"{name} put in the game", "detail": "Made with a later version of the tracker",
+                            "undo": None, "undone": when})
+            continue
         if place == "savedsims":
             what, detail = f"Photo Sim: {name.replace('Sims 2 Tracker ', '').removeprefix('the saved Sim ')}, saved for Create-a-Sim", "Create-a-Sim's saved Sims"
         elif place == "lotcatalog":   # (Phase 6: a lot from the Lot maker)

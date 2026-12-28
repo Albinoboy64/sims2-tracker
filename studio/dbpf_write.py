@@ -492,8 +492,13 @@ def _good_record(r):
     if music and not (_good_song(r.get("file")) and isinstance(r.get("station"), str)
                       and re.fullmatch(r"[a-z]{2,20}", r["station"])):
         return False
-    return ((music or _good_name(r.get("file"))) and r.get("state") in STATES
-            and r.get("place", "downloads") in PLACES
+    # (1585) one a later version put somewhere this one doesn't know is kept as it is, and so is the rest of the record: going back a
+    # version called it all damaged, and nothing could be undone
+    place = r.get("place", "downloads")
+    later = isinstance(place, str) and place not in PLACES and re.fullmatch(r"[a-z]{1,20}", place) is not None \
+        and isinstance(r.get("file"), str) and re.fullmatch(r"[^\\/:]{1,200}", r["file"]) is not None
+    return ((music or later or _good_name(r.get("file"))) and r.get("state") in STATES
+            and (later or isinstance(place, str) and place in PLACES)
             and isinstance(r.get("sha256"), str) and re.fullmatch(r"[0-9a-f]{64}", r["sha256"]) is not None
             and (r.get("undone") is None or isinstance(r["undone"], dict))
             and (r.get("kind") is None or isinstance(r["kind"], str) and re.fullmatch(r"[a-z]{1,20}", r["kind"]) is not None)

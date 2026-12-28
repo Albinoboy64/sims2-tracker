@@ -1,6 +1,7 @@
 """Studio 0.77: recolours of the game's own hairstyles and clothes (studio/recolour.py) and the checker's rules for
 catalogue entries. Everything happens in memory or in a temporary folder: a stand-in for the game's parts, nothing
 read from a real install. Skipped where the studio folder isn't present (Sims 2 Tracker Classic)."""
+import json
 import os
 import shutil
 import tempfile
@@ -501,6 +502,22 @@ class Saving(unittest.TestCase):
         with open(path, "w", encoding="utf-8") as f:
             f.write(text.replace('"kind": "recolour"', '"kind": "dance"'))
         self.assertEqual(made.manifest()["made"][0]["kind"], "dance")
+        # (1585) and so is one a later copy put somewhere this one doesn't know: the rest can still be saved and undone
+        m = json.loads(text)
+        clip = {**m["made"][0], "file": "Sims 2 Tracker cat.movie", "place": "tv", "station": "TvFood", "kind": None}
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"made": [clip]}, f)
+        made.save("Sims 2 Tracker z hair", raw, world(), "the hair recolour", kind="recolour", full_colour=True)
+        self.assertEqual([r["file"] for r in made.manifest()["made"]], ["Sims 2 Tracker cat.movie", "Sims 2 Tracker z hair.package"])
+        with self.assertRaises(w.Refused):
+            made.undo("Sims 2 Tracker cat.movie", "tv", "TvFood")
+        made.undo("Sims 2 Tracker z hair.package")
+        self.assertEqual(made.manifest()["made"][0], clip)
+        for odd in ({"place": "T V"}, {"place": 5}, {"place": ["tv"]}, {"file": "../x.movie"}, {"file": None}, {"state": "odd"}):
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"made": [{**clip, **odd}]}, f)
+            with self.subTest(odd=odd), self.assertRaises(w.Refused):
+                made.manifest()
         with open(path, "w", encoding="utf-8") as f:
             f.write(text.replace('"kind": "recolour"', '"kind": "<b>"'))
         with self.assertRaises(w.Refused):

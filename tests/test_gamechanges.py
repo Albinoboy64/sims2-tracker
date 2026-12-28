@@ -143,6 +143,15 @@ class GameChanges(TempCase):
         got = gamechanges.gather(self.store, self.data, self.inst, self.game, "x", FakeChanges([{"kind": "aside", "rel": "a", "at": 5}]), broken)
         self.assertEqual([e["what"] for e in got], ["Set aside a"])
 
+    def test_one_made_by_a_later_version_somewhere_new(self):
+        """(1585) After going back a version: it's listed, without an Undo this version hasn't got, and the rest keeps theirs."""
+        self.made([{"file": "Sims 2 Tracker cat.movie", "what": "the clip “cat”", "made": self.NOW - 9, "state": "saved", "place": "tv", "station": "TvFood"},
+                   {"file": "b.movie", "made": self.NOW - 8, "state": "pending", "place": "tv"}, {"file": "c", "made": self.NOW - 7, "state": "saved", "place": ["tv"]},
+                   {"file": "Sims 2 Tracker x.package", "what": "x", "made": self.NOW - 10, "state": "saved", "kind": "recolour"}])
+        clip, x = gamechanges._made(self.data, self.game, True, self.NOW)
+        self.assertEqual([clip["what"], clip["detail"], clip["undo"]], ["the clip “cat” put in the game", "Made with a later version of the tracker", None])
+        self.assertEqual(x["undo"]["file"], "Sims 2 Tracker x.package")
+
     def test_the_route_and_the_live_link_note(self):
         from unittest import mock
         import server
