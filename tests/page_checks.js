@@ -222,12 +222,14 @@
       openTree(guid);
       {   // (1881) in larger text the word above a name stays clear of the card's two buttons
         const root = document.documentElement.style, was = [root.fontSize, root.getPropertyValue("--ts")];
-        for (const size of [1.15, 1.5]) {
+        for (const size of [1, 1.15, 1.5]) {
           root.fontSize = size * 100 + "%"; root.setProperty("--ts", size);
           for (const n of qa("#tree .node .rel")) {
             const words = document.createRange(); words.selectNodeContents(n);
             const met = [...words.getClientRects()].some(a => [...n.closest(".node").querySelectorAll(".center, .node-more")].some(b => { const c = b.getBoundingClientRect(); return a.right > c.left && a.left < c.right && a.bottom > c.top && a.top < c.bottom; }));
             ok(!met, `${n.textContent} under a button, text ${size}`);
+            const said = n.textContent;   // (2001) and the longest of them isn't broken in two
+            n.textContent = "Granddaughter"; words.selectNodeContents(n); eq(new Set([...words.getClientRects()].map(r => Math.round(r.top))).size, 1, `Granddaughter on one line, text ${size}`); n.textContent = said;
           }
         }
         root.fontSize = was[0]; was[1] ? root.setProperty("--ts", was[1]) : root.removeProperty("--ts");
