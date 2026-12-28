@@ -62,7 +62,7 @@ def _thing_pieces(planner, model):
     with planner.__dict__.setdefault("_work", threading.Lock()):
         for tid, _, _, V, uv, tris, _ in _object_pieces(planner, model, {}):
             small = planner.tex._load(tid[3:], THING_PIC, get=lambda k: planner._obj_res("txtr", k))   # ("ob-<name>": Planner._tid, for the game's plain names)
-            tex = planner.pngs.get(tid)   # ("S2TX", width, height, format and the game's own data: Planner._png)
+            tex = planner.texture(tid)   # ("S2TX", width, height, format and the game's own data: Planner._png)
             if small:
                 out.append((V, uv, tris, small))
             elif tex:

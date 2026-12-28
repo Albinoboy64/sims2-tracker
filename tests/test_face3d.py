@@ -7,6 +7,7 @@ import os
 import re
 import struct
 import unittest
+from unittest import mock
 import zlib
 
 import helpers  # noqa: F401 (puts the app folder on the import path)
@@ -1772,6 +1773,41 @@ class Face3dTests(unittest.TestCase):
         self.assertTrue(face3d.textures_kept(planner, {"body": {"parts": [{"mesh": {}, "tex": "ob-a"}]}, "hair": None}))
         self.assertFalse(face3d.textures_kept(planner, {"body": {"parts": [{"tex": "ob-a"}]}, "hair": {"parts": [{"tex": "ob-b"}]}}))
         self.assertTrue(face3d.textures_kept(planner, None))
+
+    def test_a_things_dropped_picture_is_read_again(self):
+        # (1641) things held in the hand vanished in a long session: their pictures had been dropped, and answers kept from before
+        # still pointed to them. A Sim's own pictures aren't kept this way (their answers are made afresh)
+        planner = object.__new__(face3d.Planner)
+        planner.pngs, reads = {}, []
+
+        def picture(name, big=16):
+            return lambda: reads.append(name) or (4, 4, 0, bytes(big))
+        first = planner._png("ob-guitar", picture("guitar"))
+        planner._png("t-shirt", picture("shirt"))
+        with mock.patch.object(face3d, "TEXTURE_BUDGET", 100):
+            planner._png("ob-piano", picture("piano", 64))
+            self.assertNotIn("ob-guitar", planner.pngs, "dropped for the budget")
+            self.assertEqual(planner.texture("ob-guitar"), first)
+        self.assertEqual(reads, ["guitar", "shirt", "piano", "guitar"])
+        planner.pngs, planner._png_bytes = {}, 0   # (as a change to Downloads does)
+        self.assertEqual(planner.texture("ob-guitar"), first)
+        self.assertIsNone(planner.texture("t-shirt"))
+        self.assertIsNone(planner.texture("ob-never"))
+        planner._png("ob-mug", lambda: None)
+        planner.pngs = {}
+        self.assertIsNone(planner.texture("ob-mug"))
+        self.assertNotIn("ob-mug", planner.pngs, "one that couldn't be read is tried again next time")
+
+    def test_a_held_face_keeps_still(self):
+        # (1623) "Surprised, held" crept: one eye's channel moves a little in the game's own clip
+        an = face3d.read_anim(self._anim("faceblends", [], ticks=400, ik=[("l_ycorner", [(0, 0.0), (400, 1.0)]), ("pinch", [(0, 0.5)])]))
+        p = type("P", (), {"_body_res": lambda self, name, read: an})()
+        for key, moves in (("pose-surprise", False), ("surprisenu", True)):
+            got = face3d.Planner.face_anim(p, key)
+            data = struct.unpack("<%df" % (len(got["names"]) * got["frames"]), base64.b64decode(got["data"]))
+            eye = data[got["names"].index("l_ycorner")::len(got["names"])]
+            self.assertEqual(len(set(eye)) > 1, moves, key)
+        self.assertGreater(eye[-1], 0)
 
     def test_face_pose_animations_read(self):
         # the shape of the game's facepose animations: names, a record per channel, then the keys at the end

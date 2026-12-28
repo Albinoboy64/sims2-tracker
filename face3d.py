@@ -5159,6 +5159,8 @@ class Planner:
     def _png(self, key, maker):
         """A texture for the page, kept ready by id: "S2TX", width, height, format, then the game's own data
         (the page decodes it; see f3dTex in index.html)."""
+        if key.startswith("ob-"):   # (1641: how to read a thing's picture again, once it's been dropped: see texture)
+            self.__dict__.setdefault("_ob_makers", {})[key] = maker
         if key not in self.pngs:
             try:
                 r = maker()
@@ -5440,6 +5442,9 @@ class Planner:
         an = self._body_res(entry[2] + "_anim", read_anim) if entry else None
         if not an:
             return None
+        if key.startswith("pose-"):   # (1623: a held face, though in a few of them a channel or two creeps: still, as facepose reads them)
+            mid = max((t for keys in an.get("morphs", {}).values() for t, *_ in keys), default=0) / 2
+            an = dict(an, morphs={n: [(0, _key_at(keys, mid))] for n, keys in an.get("morphs", {}).items()})
         frames = anim_frame_count(an["ticks"])
         got = morph_frames(an, frames)
         return dict(got, fps=ANIM_FPS, frames=frames) if got else None
@@ -5759,7 +5764,15 @@ class Planner:
         return parts or None
 
     def texture(self, tid):
-        return self.pngs.get(tid)
+        """A picture _png made, by its id. (1641) A thing's (furniture, or held in the hand) that has since been dropped, for the budget or
+        because Downloads changed, is read again: answers kept here and in the page still point to it, and it wasn't drawn."""
+        got = self.pngs.get(tid)
+        again = None if tid in self.pngs else self.__dict__.get("_ob_makers", {}).get(tid)
+        if again:
+            got = self._png(tid, again)
+            if got is None:   # (gone from the game's files or Downloads, or not readable just now: tried afresh next time)
+                self.pngs.pop(tid, None)
+        return got
 
     # -- children
     def children(self, file_a, file_b, genes_a, genes_b, seed, sex=None, style=None, outfit="everyday", oseed=0, pose="",
