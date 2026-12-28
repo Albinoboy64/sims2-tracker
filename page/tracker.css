@@ -86,6 +86,7 @@ small { font-size: max(.75rem, .85em); }   /* never smaller than 12px */
 
 /* ---------- header ---------- */
 .top { position: relative; z-index: 6; background: var(--panel); border-bottom: 1px solid var(--line); }
+.top:has(#qList:not([hidden])) { z-index: 13; }   /* (1341) what the box finds lies over a side panel (11) and a Sim's card (12), or it couldn't be seen or clicked */
 .brand { display: flex; align-items: center; gap: 10px; font-size: 1.25rem; font-weight: 700; margin: 0; white-space: nowrap; }
 .plumbob { width: 16px; height: 26px; background: linear-gradient(160deg, #8ce99a, #2f9e44 55%, #1b6e2c);
   clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
@@ -128,8 +129,8 @@ small { font-size: max(.75rem, .85em); }   /* never smaller than 12px */
 .bk-list li.flash { animation: verflash 1.6s ease-out; border-radius: 8px; }
 @keyframes verflash { 0%, 30% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
 .ver-stored-note { margin: -4px 0 8px; }
-.menu-panel .where-pick { align-items: center; }
-.menu-panel .where-pick select { margin-left: auto; }
+.menu-panel .where-pick { display: block; }   /* (1388) its list under its words: beside them it squashed them and the menu scrolled sideways */
+.menu-panel .where-pick select { display: block; max-width: 100%; margin-top: 4px; }
 .pack-ticks { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 3px 12px; margin: 6px 0 4px; font-size: 0.8125rem; }
 .pack-ticks label { display: flex; gap: 6px; align-items: center; color: var(--muted); }
 .pack-ticks label.on { color: var(--ink); }
@@ -1654,7 +1655,7 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
 .rail-item[aria-current="page"]::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 3px; border-radius: 2px; background: var(--accent); }
 .rail-item .ic { width: 20px; height: 20px; color: var(--muted); }
 .rail-item[aria-current="page"] .ic { color: var(--accent-strong); }
-.rail-item .lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rail-item .lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: normal; line-height: 1.2; }   /* (1388) a long name beside its key wraps, never cut */
 .rail-item .nextchip { max-width: 90px; overflow: hidden; text-overflow: ellipsis; font-size: .75rem; color: var(--muted); }
 .rail-item .badge:empty { display: none; }
 .rail kbd { font: 600 .6875rem/1.4 var(--font); color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; min-width: 18px; text-align: center; }
@@ -1817,8 +1818,9 @@ body.today-page.panel-open .app-main { margin-right: 0; visibility: hidden; }
 :root[data-rail-simple]:not([data-more-open]) .rail .rail-group[data-more]:not([data-used]):not(:has([aria-current])) .rail-item:not([data-used]):not(:has(.rail-dot)):not([aria-current]) { display: none; }
 .rail-more .count { margin-left: auto; color: var(--muted); font-size: .75rem; }
 .rail-keep { display: flex; gap: 6px; align-items: center; padding: 4px 10px; font-size: .8rem; color: var(--muted); cursor: pointer; }
-:root[data-rail-mini] .rail-keep span, :root[data-rail-mini] .rail-more .count { display: none; }
-@media (max-width: 859px) { .rail-keep span, .rail-more .count { display: none; } }
+.rail-more .count:empty { display: none; }   /* (1388) */
+:root[data-rail-mini] .rail-keep, :root[data-rail-mini] .rail-more .count { display: none; }   /* (1388: a bare tick box said nothing; it's in Settings too) */
+@media (max-width: 859px) { .rail-keep, .rail-more .count { display: none; } }
 /* folded rail: icons only, names as tooltips */
 :root[data-rail-mini] .rail .lbl, :root[data-rail-mini] .rail kbd, :root[data-rail-mini] .rail .nextchip, :root[data-rail-mini] .sw-txt,
 :root[data-rail-mini] .sw-chev, :root[data-rail-mini] .rail-tabs, :root[data-rail-mini] .top .brand-name { display: none; }

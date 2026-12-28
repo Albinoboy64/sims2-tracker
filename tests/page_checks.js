@@ -621,6 +621,7 @@
         await until(() => q("#dActions [data-heir]")?.getAttribute("aria-pressed") === String(!was), "the Heir button pressed");
         q("#dActions [data-heir]").click();
         await until(() => isHeir(s) === was, "the Heir button again");
+        ok(heirOffered({...s, dead: true}) && heirOffered({...s, gone: true}), "Heir isn't offered for one who has died or left (1343)");
       } finally { data.prefs = prefs; }
       eq(goalProgress({career: "Medical", level: 6}, {kind: "career_level", career: "Medical", level: 10}).pct, 60, "career level progress");
       eq(goalProgress({funds: 25000}, {kind: "funds", amount: 100000}).text, `${money(25000)} of ${money(100000)}`, "funds progress");
@@ -2213,6 +2214,14 @@
       const who = data.sims.find(s => s.first && !s.species), name = fullName(who);
       await type("backup"); ok(!q("#qList").hidden && list().includes("Versions & backups") && list().length <= 4, "a tool, over the table: " + list());
       await type(name); ok(!list().includes(name), "the table has the Sims, so the list doesn't: " + list());
+      // (1383) no Sim has it: Enter opens the first thing listed; (1341) the list is over whatever's open below it, a page or a side panel
+      await type("backup"); await until(() => !tableHasSims(), "no Sim called that"); key("Enter", box); await until(() => panel?.kind === "versions", "Enter opens the first listed");
+      const onTop = () => qa("#qList .finder-item").every(x => { const b = x.getBoundingClientRect(); return x.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)); });
+      for (const p of [{kind: "today"}, {kind: "sim", guid: who.guid, tab: "overview"}]) {
+        await closeAll(); openPanel(p); await until(() => panel?.kind === p.kind, p.kind); await sleep(350);   // (slid in)
+        await type("ba"); ok(list().length && onTop(), "the list is hidden with " + p.kind + " open");
+      }
+      await type(""); await closeAll();
       openPanel({kind: "today"}); await until(() => panel?.kind === "today", "Today");
       await type(name); eq([tableInView(), list().includes(name)], [false, true], "with a page over the table, Sims too");
       key("Enter", box); await until(() => panel?.kind === "sim" && panel.guid === who.guid, "Enter opens the first"); eq([box.value, q("#qList").hidden], ["", true], "and the box is empty again");
@@ -5397,11 +5406,13 @@
       window.api = async (path, body) => {
         if (path.startsWith("/api/face3d/status")) return {state: "ready"};
         if (!path.startsWith("/api/face3d/")) return real(path, body);
+        if (/faceanim/.test(path)) return {fps: 30, frames: 2, names: ["smile"], data: btoa("\0\0\0\0\0\0\x80?")};
         const p = new URLSearchParams(path.split("?")[1]); asked.push([p.get("outfit"), +p.get("oseed")]);
         const note = p.get("outfit") === "everyday" ? {} : {outfit_note: +p.get("oseed") ? "no others" : "everyday"};
         return {face: note, expressions: {}, poses: [], outfit: p.get("outfit")};
       };
-      window.f3dView = () => ({draw() {}, close() {}, express() {}});
+      const plays = [];
+      window.f3dView = () => ({draw() {}, close() {}, express() {}, playFace: x => plays.push(x)});
       const n = async k => { await until(() => asked.length === k && q("#f3dDress") && !panel.f3d.busy, "face " + k); await sleep(20); };
       try {
         openPanel({kind: "faces", a: A.guid}); await n(1);
@@ -5414,6 +5425,11 @@
         ok(q("#f3dOut").textContent.includes(`${A.first} has no outerwear saved, so these are their everyday clothes.`), q("#f3dOut").textContent);
         q("#f3dDress").click(); await n(6);
         ok(q("#f3dOut").textContent.includes(`The game has no other outerwear for ${A.first}.`), q("#f3dOut").textContent);
+        // (1364) the game's face animations on a saved Sim, still playing when the face is drawn again
+        const anim = async v => { q("#facesAnim").value = v; q("#facesAnim").dispatchEvent(new Event("change")); await sleep(60); };
+        await anim("sad"); eq(plays.map(x => x?.frames), [2], "played");
+        q("#f3dOutfit").value = "everyday"; q("#f3dOutfit").dispatchEvent(new Event("change")); await n(7); await sleep(60); eq([plays.length, q("#facesAnim").value], [2, "sad"], "and again on the next outfit");
+        await anim(""); eq(plays.at(-1), null, "still again");
       } finally { closePanel(true); window.api = real; window.f3dView = realView; }
     });
 

@@ -750,7 +750,7 @@ function chalFounderBar(fg) {
   if (!runs.length || (runs.length === 1 && runs[0].data.founder === fg)) return "";
   return `<p class="legacy-which">Follow: ${runs.map(c => `<button class="btn small${c.data.founder === fg ? " primary" : ""}" data-chal-founder="${c.data.founder}">${esc(c.family)} (${esc(chalName(c))})</button>`).join(" ")}</p>`;
 }
-document.addEventListener("click", e => { const b = e.target.closest?.("[data-chal-founder]"); if (b) setFounder(b.dataset.chalFounder); });
+document.addEventListener("click", e => { const b = e.target.closest?.("[data-chal-founder]"); if (b) setFounder(b.dataset.chalFounder, false, true); });
 $("#drawer").addEventListener("click", async e => {
   if (panel?.kind !== "challenge") return;
   const t = e.target;
@@ -906,18 +906,18 @@ document.addEventListener("click", e => {
   openPanel({kind: "challenge", tab: "legacy", pickFounder: true});
   setTimeout(() => $("#legacyPick")?.focus(), 0);
 });
-async function setFounder(guid, undoing) {
+async function setFounder(guid, undoing, follow = false) {   // (1386) follow: a family being followed already, switched to in one press
   const was = data.prefs?.legacy_founder || null;
   if ((guid || null) === was) return;
   const redraw = () => { if (panel?.kind === "challenge") renderPanel(); };
   const s = guid && simsByGuid().get(guid);
-  if (!undoing && s && !await sure(`Make ${fullName(s)} the founder?`, "Generation and Role are worked out from them for their whole family. You can undo this straight away.", "Make them the founder")) return redraw();
+  if (!undoing && !follow && s && !await sure(`Make ${fullName(s)} the founder?`, "Generation and Role are worked out from them for their whole family. You can undo this straight away.", "Make them the founder")) return redraw();
   try {
     await setPref("legacy_founder", guid || null);
     if (panel?.kind === "challenge") delete panel.pickFounder;   // a new founder is chosen: the picker goes
     redraw();
     const msg = guid ? `${s ? fullName(s) : "They"} ${s ? "is" : "are"} the founder now` : "Founder cleared";
-    if (!undoing) undoToast(msg, () => setFounder(was, true)); else toast(guid ? "Founder put back" : "Founder cleared");
+    if (!undoing) undoToast(follow && s ? `Following ${fullName(s)}'s family` : msg, () => setFounder(was, true), {one: "founder"}); else toast(guid ? "Founder put back" : "Founder cleared", false, 0, {one: "founder"});
   }
   catch (e) { toast(couldnt("save the founder", e), true); }
 }
@@ -964,10 +964,11 @@ function renderLegacyFamily() {
     + `<div class="fact"><b>Score</b><span>${c ? `<button class="btn link small" data-chal="${c.id}">${esc(c.score?.percent != null || c.score?.total == null ? chalScore(c) : chalPts(c.score.total))}</button>`
       : home ? `<button class="btn link small" data-chal-start="${home.id}">Start a challenge</button>` : "None"}</span></div></div>`
     + gens.map((g, i) => {
-      const h = heirs[i], can = !h && i > 0 ? g.filter(m => !m.dead && !m.gone) : [];
+      const h = heirs[i], can = i > 0 ? g : [];   // (1343, 1344: anyone born into it, and another can be chosen instead)
       return `<section class="heir-gen"><h3 class="sec">${i === 0 ? "Founder" : `Generation ${i + 1}`}${i > 0 && !h && can.length ? ` <span class="count">pick an heir</span>` : ""}</h3><div class="members">`
         + g.map(m => who(m, i === 0 ? "" : m === h ? `<button class="btn small" data-heir="${m.guid}" aria-pressed="true" title="No longer the heir">Heir ✓</button>`
-          : can.includes(m) ? `<button class="btn small" data-heir="${m.guid}" aria-pressed="false">Mark as heir</button>` : "")).join("") + `</div></section>`;
+          : can.includes(m) && !isHeir(m) ? `<button class="btn small${h ? " link" : ""}" data-heir="${m.guid}"${h ? ` data-heir-was="${h.guid}" title="In place of ${esc(h.first || "the heir now")}"` : ""} aria-pressed="false">${h ? "Make heir instead" : "Mark as heir"}</button>`
+          : isHeir(m) ? `<button class="btn small" data-heir="${m.guid}" aria-pressed="true" title="No longer the heir">Heir ✓</button>` : "")).join("") + `</div></section>`;
     }).join("")
     + (gens.length < 2 ? `<p class="hint">Heirs are chosen from the founder's children, grandchildren and so on, once they're born.</p>` : "");
 }
@@ -976,7 +977,7 @@ document.addEventListener("click", e => {
   if (e.target.closest("[data-legacy-keep]") && panel?.kind === "challenge") { delete panel.pickFounder; renderPanel(); return $("#dActions [data-legacy-change]")?.focus(); }
   if (e.target.closest("[data-legacy-picture]")) legacyPicture();
 });
-$("#treeLegacy").onclick = () => { closeTree(); openPanel({kind: "challenge", tab: "legacy"}); };
+$("#treeLegacy").onclick = () => { openPanel({kind: "challenge", tab: "legacy"}); closeTree(); };   // (1384: in this order, so Back knows the tree was open)
 
 /* ================= save the tree as a picture ================= */
 async function treePng(root = $("#tree"), title = $("#treeTitle").textContent) {

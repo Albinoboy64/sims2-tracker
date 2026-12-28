@@ -220,7 +220,7 @@ const isHeir = s => mine(s, "heir") === "Yes";
    already marked. */
 const hasLegacy = () => !!data?.prefs?.legacy_founder || data?.sims?.some(isHeir)
   || chalList().some(c => c.ended == null && ["core", "advanced"].includes(c.data?.preset));
-const heirOffered = s => !s.dead && !s.gone && (isHeir(s) || hasLegacy());
+const heirOffered = s => isHeir(s) || hasLegacy();   // (1343: those who've died or left the save too: most of a legacy's heirs have)
 /* The owner's choices of 12 Dec 2026, from the save: the aspiration meter named as Live names it (aspWord), and the
    whole age in Sim days (sims2data.sim_days: left out where the save's numbers can't be trusted). */
 const aspSaveText = s => s.asp_save == null || s.dead || s.gone ? "" : `${aspWord(s.asp_save)} (at the last save)`;
@@ -694,6 +694,7 @@ function openPanel(p) {
   document.body.classList.toggle("set-open", p.kind === "settings");
   document.body.classList.toggle("today-page", p.kind === "today");   // (Phase 5) Today fills the main area, beside the side bar
   $("#drawer").setAttribute("aria-modal", String(p.kind !== "today" && !panelWide()));
+  if (p.kind === "help") while (navStack.at(-1)?.panel?.kind === "help" && navStack.at(-1).panel.page === p.page) navStack.pop();   // (1388: "Back to Help" stood over Help after a tour)
   navShow();
   renderPanel();
   if (p.kind === "challenge") chalBridgeCheck();

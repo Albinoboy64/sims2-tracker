@@ -219,7 +219,7 @@ const HELP = [
       <p>The <span class="chip">Storage</span> tab of <b>Versions &amp; backups</b> shows the folder each kind of file is kept in, with <b>Open</b> beside it, and how much space they take on the drive.</p>
       <p>Leave the files in those folders as they are. To make room, delete backups or versions you don't need in the tracker; they go to the Recycle Bin.</p>`},
     {id: "askhelp", t: "How do I get help with a problem?", b: `
-      <p><b>Copy details for help</b>, under Look after, shows what someone helping you needs to know, ready to copy into a forum post or message: the tracker's version, Windows, the editions of the game it found, whether Studio is on, the last error and recent lines from its log. Names of people, Sims, neighbourhoods, files and folders are swapped for numbered stand-ins.</p>
+      <p><b>Copy details for help</b>, at the top of Help, shows what someone helping you needs to know, ready to copy into a forum post or message: the tracker's version, Windows, the editions of the game it found, whether Studio is on, the last error and recent lines from its log. Names of people, Sims, neighbourhoods, files and folders are swapped for numbered stand-ins.</p>
       <p>You see it all first, and nothing is copied until you press <b>Copy</b>. Paste it into your message or, to tell the tracker's maker, into a new issue on the project's issues page (the window links to it; it needs a GitHub account). Error messages have <b>Copy details</b> too, and a recent crash in Game stability has <b>Report this crash</b>.</p>`}]},
 
   {id: "hg5", name: "The table and Sims' pages", pages: [

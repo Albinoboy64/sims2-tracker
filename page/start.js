@@ -21,7 +21,7 @@ const FINDER_TABS = [
   ["Neighbourhood health", "Today", () => openPanel({kind: "today"})],
   ["Start here", "Today", () => { store.set("startNew", true); store.set("startDone", false); openPanel({kind: "today"}); }],
   ["Arrange Today", "Today", () => { openPanel({kind: "today"}); setTimeout(() => $("#dHead [data-today-arrange]")?.click(), 0); }]];
-const SETTING_WORDS = {density: "row height spacing", toastLen: "message notification time", keysOn: "keyboard shortcut keys hotkeys", readEasy: "dyslexia font spacing", cbSafe: "color blind colour", railAll: "side bar more tools",
+const SETTING_WORDS = {density: "row height spacing compact", toastLen: "message notification time", keysOn: "keyboard shortcut keys hotkeys", readEasy: "dyslexia font spacing", cbSafe: "color blind colour", railAll: "side bar more tools",
   startToday: "start page opens", gameFocus: "second screen focus"};   // (E21) other words each is looked for by
 /* Ctrl+K's Settings entries: each section of the Settings panel, by its id, plus a few other words people look for. */
 const FINDER_SETTINGS = [...SET_SECTIONS.filter(([id]) => id !== "setLive").map(([id, label]) => [label, id, id === "setCopies" ? "copies of the game" : ""]), ["Colours", "setLook", "look and colours appearance dark mode light theme high contrast", "theme"], ["Text size", "setLook", "bigger smaller font zoom", "textSize"],

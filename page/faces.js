@@ -62,7 +62,8 @@ function renderFacesPanel() {
               + field("Expression", f3dExprSel(st)) + field("Head", f3dPoseSel(st)) : "")
             + `<div class="faces-btns"><button class="btn small" type="button" id="f3dSave" title="Save these faces as one picture in Windows' Downloads folder">Save picture</button>`
             + `<button class="btn small f3d-more-btn" id="f3dMoreBtn" type="button" aria-expanded="${more}" aria-controls="f3dMoreBox">More <span aria-hidden="true">▾</span></button></div>`
-            + `<div class="f3d-more" id="f3dMoreBox"${more ? "" : " hidden"}><div class="f3d-bar">`
+            + `<div class="f3d-more" id="f3dMoreBox"${more ? "" : " hidden"}>`
+            + (sims3 ? field("Face animation", `<select id="facesAnim"><option value="">Still</option>${F3D_FACE_ANIMS.map(([k, t]) => `<option value="${k}"${k === st.anim ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`) : "") + `<div class="f3d-bar">`
             + (sims3 ? `<button class="btn small" id="f3dCas" type="button" aria-pressed="${store.get("f3dCas", false)}" title="Faces as Create-a-Sim's camera and lights show them">Create-a-Sim view</button>` : "")
             + `<button class="btn small" id="f3dReal" type="button" aria-pressed="${store.get("f3dReal", false)}" title="Every age at its real size, as in the game">Real sizes</button></div></div>`
             + `</div>` : "")
@@ -84,6 +85,7 @@ function renderFacesPanel() {
     $("#f3dOwn") && ($("#f3dOwn").onclick = () => { st.oseed = 0; facesLoad(people); });
     $("#f3dPose") && ($("#f3dPose").onchange = e => { st.pose = e.target.value; facesLoad(people); });
     $("#f3dExpr") && ($("#f3dExpr").onchange = e => { st.expr = e.target.value; f3dExpress(); });
+    $("#facesAnim") && ($("#facesAnim").onchange = e => { st.anim = e.target.value; facesMove(people); });
     $("#f3dReal").onclick = () => { store.set("f3dReal", !store.get("f3dReal", false)); renderPanel(); };
     $("#f3dCas") && ($("#f3dCas").onclick = () => { store.set("f3dCas", !store.get("f3dCas", false)); renderPanel(); });
     $("#f3dSave").onclick = () => facesSave($("#f3dOut"), people);
@@ -179,8 +181,17 @@ function facesShow(d, who) {
   for (const v of f3dViews) try { v.close(); } catch {}
   const views = f3dViews = [...out.querySelectorAll("canvas[data-f3dp]")].map(c => f3dView(c, d.parents[+c.dataset.f3dp], ref));
   f3dExpress();
+  if (panel.f3d?.anim) facesMove(who);
   // (E39) close up, head to toe and moving are Scene's: a double-click or Enter opens that Sim there
   f3dTurning(out, views, c => window.Studio?.scene({guids: [who[+c.dataset.f3dp].guid]}), window.Studio ? "Enter opens them in Scene" : "");
+}
+/* (1364) The game's face animation chosen, played on every Sim's face here; none, and they're still again. */
+async function facesMove(who) {
+  const st = panel?.f3d, key = st?.anim || "", views = f3dViews;
+  const got = key ? await f3dFaceAnim(key) : null;
+  if (st !== panel?.f3d || (st.anim || "") !== key || views !== f3dViews) return;
+  if (key && (!got || got.error)) { st.anim = ""; if ($("#facesAnim")) $("#facesAnim").value = ""; return toast(couldnt("play the face animation", got?.error || "the tracker didn't answer"), true); }
+  views.forEach((v, i) => v && who[i] && !who[i].species && v.playFace(got));
 }
 /* Dragging any face turns them all, and so do the left and right arrow keys on a face (Part 7); a double-click or
    Enter opens that face bigger (big): the bigger view in Babies, Scene in Faces (said: what the keys do, for a reader). */

@@ -226,7 +226,7 @@ function syncRail() {
 }
 /* What a side bar button has open now ("panel" or a full view's name), so a second click closes it. */
 function openBy(id) {
-  if (panel) return KIND_BTN[panel.kind] === id && panel.kind !== "lots" ? "panel" : null;   // (Map opens the map from Lots)
+  if (panel) return KIND_BTN[panel.kind] === id && !["lots", "match"].includes(panel.kind) ? "panel" : null;   // (Map opens the map from Lots; 1346: and Relationships its own tab from Find a partner)
   const v = openView();
   return v && viewBtn(v.view) === id && !(v.view === "cc" && ccStabView) ? v.view : null;   // (from Game stability the button goes on to the full check)
 }
@@ -527,7 +527,7 @@ function todayStartHtml() {
 /* Your challenge: the up-next household's challenge (or the first one running here), its score and its counts. */
 function todayChalHtml() {
   const list = chalList().filter(c => c.ended == null && c.data);
-  const c = list.find(x => x.fam_id === rot().up_next) || list[0];
+  const c = list.find(x => x.fam_id === rot().up_next) || list.find(x => x.data.founder && x.data.founder === data.prefs?.legacy_founder) || list[0];   // (1387: then the family followed in Legacy)
   if (!c) return "";
   const counts = (c.score?.items || []).filter(it => it.kind === "manual_count" || it.kind === "game_event").slice(0, 4);
   return `<h3 class="sec">Your challenge <span class="hint">${esc(c.family || "")} · ${esc(chalName(c))}</span></h3><p>Score <b>${chalScore(c)}</b></p>`

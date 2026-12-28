@@ -168,10 +168,10 @@ function goalFormHtml(s, editing) {
     + `<p class="hint">Goals are kept in the tracker only. In the game, ${esc(s.first || "the Sim")} keeps their usual Lifetime Want.</p>`;
 }
 function wireGoal(s) {
-  const send = oneAtATime(async (title, rule, item, msg) => {
+  const send = oneAtATime(async (title, rule, item, msg, tick = null) => {
     try { await api(`/api/goal/${encodeURIComponent(current)}`, {guid: s.guid, title, rule, item}); panelDirty = false; panel.goalItem = null; panel.goalForm = false; toast(msg); await refresh(true); renderPanel(); loadChallenges();
-      $(item ? `#dBody [data-goal-edit="${CSS.escape(item)}"]` : "#dBody [data-goal-new]")?.focus(); }   // (8.35) the keyboard keeps its place
-    catch (e) { toast(couldnt("save", e), true); }
+      $(tick ? `#dBody [data-goal-tick="${CSS.escape(item)}"]` : item ? `#dBody [data-goal-edit="${CSS.escape(item)}"]` : "#dBody [data-goal-new]")?.focus(); }   // (8.35) the keyboard keeps its place (1347: on the tick, after ticking)
+    catch (e) { if (tick) tick.checked = !tick.checked; toast(couldnt("save", e), true); }   // (1385)
   }, () => $("#gSave"));
   goalSim = s; goalSend = send;
   wireGoalForm(s, send);
@@ -183,7 +183,7 @@ $("#dBody").addEventListener("click", async e => {
     if (!s || panel?.kind !== "sim" || panel.tab !== "overview" || panel.guid !== s.guid) return;
     if (e.target.closest("[data-goal-new]")) { panel.goalForm = true; panel.goalItem = null; renderPanel(); return $("#gTitle")?.focus(); }
     const tick = e.target.closest("[data-goal-tick]"), done = tick && simGoals(s.guid).find(x => x.item === tick.dataset.goalTick);
-    if (done) return send(done.title, {kind: "manual", done: tick.checked}, done.item, tick.checked ? `Goal reached: ${done.title}` : `${done.title} isn't done yet`);   // (E19)
+    if (done) return send(done.title, {kind: "manual", done: tick.checked}, done.item, tick.checked ? `Goal reached: ${done.title}` : `${done.title} isn't done yet`, tick);   // (E19)
     const ed = e.target.closest("[data-goal-edit]"), del = e.target.closest("[data-goal-del]"), pre = e.target.closest("[data-goal-preset]");
     if (ed) { panel.goalItem = ed.dataset.goalEdit; renderPanel(); $("#gTitle")?.focus(); }
     if (del) {

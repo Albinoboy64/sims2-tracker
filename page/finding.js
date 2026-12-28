@@ -93,13 +93,17 @@ function renderSearch() {
 /* (E17) One search box. What it finds is listed under it: Sims too where a page covers the table (typing used to do
    nothing there), and only tools, settings, households and lots while the table itself shows the Sims that match. */
 let qFound = [], qAt = -1;
+const tableHasSims = () => !!$("#grid tbody .simlink[data-sim]");
 function tableInView() {
   const r = $("#tablebox").getBoundingClientRect(), el = document.elementFromPoint(r.left + 60, r.top + r.height / 2);
   return !!el && $("#tablebox").contains(el);
 }
 function qListDraw() {
   const box = $("#q"), list = $("#qList"), on = document.activeElement === box && searchWords(box.value).length > 0, seen = on && tableInView();
-  qFound = !on ? [] : finderItems(box.value).filter(x => !seen || !["sim", "about", "help"].includes(x.kind) && x.rank < 3).slice(0, seen ? 4 : 10);
+  const found = on ? finderItems(box.value) : [], wide = foldText(box.value).length > 2;
+  // (1382: over the table, from three letters, by a tool's or setting's other words too, as Ctrl+K does; and Help's pages when nothing else has it)
+  qFound = !seen ? found.slice(0, 10) : found.filter(x => !["sim", "about", "help"].includes(x.kind) && (x.rank < 3 || wide)).slice(0, 4);
+  if (seen && wide && !qFound.length && !tableHasSims()) qFound = found.filter(x => x.kind === "help").slice(0, 4);
   qAt = Math.min(qAt, qFound.length - 1);
   if (!seen && qAt < 0 && qFound.length) qAt = 0;   // (Enter opens the first; with the table there it's for the table)
   list.hidden = !on || seen && !qFound.length;
@@ -125,6 +129,7 @@ $("#q").addEventListener("keydown", e => {
     qListDraw();
   } else if (e.key === "Enter" && !e.isComposing) {
     if (qAt >= 0 && qFound[qAt]) { e.preventDefault(); qGo(qAt); }
+    else if (qFound.length && !$("#qList").hidden && !tableHasSims()) { e.preventDefault(); qGo(0); }   // (1383: no Sim in the table has it, so the first thing listed)
     else if (!$("#qList").hidden) { $("#qList").hidden = true; $("#q").setAttribute("aria-expanded", "false"); }   // (the table has the Sims)
   }
 });
