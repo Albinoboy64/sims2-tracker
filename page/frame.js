@@ -9,6 +9,7 @@ document.addEventListener("keydown", e => {
   if (f && (e.key === "Enter" || e.key === " ") && !keysInFront()) { e.preventDefault(); e.stopPropagation(); return openStages(f.dataset.faces); }
   if (e.key !== "Escape") return;
   if ($("#ask").open || keysInFront()) return;   // the pop-up question, the finder and Studio's windows close themselves
+  if (e.target.id === "q" && !$("#qList").hidden) return;   // (1471: the search list closes itself, and only itself)
   if (tour) return;   // (8.35) and a tour ends itself, tidying what it opened (closing the panel here first undid that)
   if (!$("#hoodMenu").hidden) { e.stopPropagation(); const id = hoodMenuFor; closeHoodMenu(); return $(`#hoods .hood[data-id="${CSS.escape(id || "")}"]`)?.focus(); }
   if (!$("#rowMenu").hidden) { e.stopPropagation(); return closeRowMenu(true); }

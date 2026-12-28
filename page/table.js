@@ -364,7 +364,7 @@ function openRowMenu(guid, x, y) {
   m.innerHTML = `<div class="ctx-head">${faceHtml(s, "", true)}<div><b>${esc(fullName(s))}</b><small>${esc([s.age, fam?.household ? fam.name + " household" : s.playable ? "" : "townie"].filter(Boolean).join(" · "))}</small></div></div>`
     + item(`data-rm="open"`, "", `Open ${esc(s.first || "their")}'s page`)
     + Object.entries(LOOK).map(([k, [icon, word]]) => item(`data-look="${s.guid}" data-v="${k}"`, icon, v === k ? `Clear the ${word.toLowerCase()} rating` : `Rate ${word.toLowerCase()}`)).join("")
-    + (!heirOffered(s) ? "" : item(`data-heir="${s.guid}"`, "👑", isHeir(s) ? "No longer the heir" : "Mark as heir", isHeir(s) ? "" : "Their generation's heir"))
+    + (!heirOffered(s) ? "" : item(`data-heir="${s.guid}"`, "👑", isHeir(s) ? "No longer the heir" : "Mark as heir", isHeir(s) ? "" : esc(inPlaceOf(s))))
     + item(`data-rm="note"`, "＋", "Add note")
     + (fam?.household ? item(`data-rm="family" data-id="${fam.id}"`, "", `${esc(fam.name)} household`) : "");
   showRowMenu(m, guid, x, y);
@@ -861,7 +861,7 @@ function renderSimPanel() {
   $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">${esc(fullName(s))}${s.dead ? ' <span class="tag grey">died</span>' : ""}${s.gone ? ' <span class="tag grey">left the save</span>' : ""}${expectingTag(s)}${s.no_genes ? ' <span class="tag grey" title="A baby of theirs gets all its looks from the other parent">passes on no genes</span>' : ""}</h2>`
     + (sub ? `<p>${esc(sub)}</p>` : "") + (chips ? `<div class="d-chips">${chips}</div>` : "") + `</div>` + closeBtn;
   $("#dActions").innerHTML = `<span class="lk-bar" role="group" aria-label="Your rating of their looks">${looksButtons(s, true)}</span>`
-    + (!heirOffered(s) ? "" : `<button class="btn small" type="button" data-heir="${s.guid}" aria-pressed="${isHeir(s)}" title="${isHeir(s) ? "Their generation's heir. Click to unmark them" : "Mark them as their generation's heir"}">👑 Heir</button>`)
+    + (!heirOffered(s) ? "" : `<button class="btn small" type="button" data-heir="${s.guid}" aria-pressed="${isHeir(s)}" title="${isHeir(s) ? "Their generation's heir. Click to unmark them" : esc(`Mark as heir. ${inPlaceOf(s)}`)}">👑 Heir</button>`)
     + (canDate(s) && !isTaken(s) ? `<button class="btn small" data-match="${s.guid}">Find a partner</button>` : "")
     + (f3dAble(s) ? `<button class="btn small" data-faces3d="${s.guid}" title="${esc(s.first)}'s face in 3D, as the game saved it">See in 3D</button>` : "")
     + (fam && fam.household ? `<button class="btn small" data-act="family" data-id="${fam.id}">${esc(fam.name)} household</button>` : "")

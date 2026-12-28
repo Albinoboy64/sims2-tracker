@@ -967,7 +967,7 @@ function renderLegacyFamily() {
       const h = heirs[i], can = i > 0 ? g : [];   // (1343, 1344: anyone born into it, and another can be chosen instead)
       return `<section class="heir-gen"><h3 class="sec">${i === 0 ? "Founder" : `Generation ${i + 1}`}${i > 0 && !h && can.length ? ` <span class="count">pick an heir</span>` : ""}</h3><div class="members">`
         + g.map(m => who(m, i === 0 ? "" : m === h ? `<button class="btn small" data-heir="${m.guid}" aria-pressed="true" title="No longer the heir">Heir ✓</button>`
-          : can.includes(m) && !isHeir(m) ? `<button class="btn small${h ? " link" : ""}" data-heir="${m.guid}"${h ? ` data-heir-was="${h.guid}" title="In place of ${esc(h.first || "the heir now")}"` : ""} aria-pressed="false">${h ? "Make heir instead" : "Mark as heir"}</button>`
+          : can.includes(m) && !isHeir(m) ? `<button class="btn small${h ? " link" : ""}" data-heir="${m.guid}"${h ? ` title="In place of ${esc(h.first || "the heir now")}"` : ""} aria-pressed="false">${h ? "Make heir instead" : "Mark as heir"}</button>`
           : isHeir(m) ? `<button class="btn small" data-heir="${m.guid}" aria-pressed="true" title="No longer the heir">Heir ✓</button>` : "")).join("") + `</div></section>`;
     }).join("")
     + (gens.length < 2 ? `<p class="hint">Heirs are chosen from the founder's children, grandchildren and so on, once they're born.</p>` : "");

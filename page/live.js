@@ -519,7 +519,7 @@ function lookalikeHtml(s) {
 }
 document.addEventListener("click", e => {
   const h = e.target.closest("[data-heir]");
-  if (h) { const s = simsByGuid().get(h.dataset.heir); if (s) setHeir(s.guid, !isHeir(s), h.dataset.heirWas || ""); return; }
+  if (h) { const s = simsByGuid().get(h.dataset.heir); if (s) setHeir(s.guid, !isHeir(s)); return; }
   const j = e.target.closest("[data-jump]");
   if (j) { e.preventDefault(); const to = document.getElementById(j.dataset.jump); if (to?.tagName === "DETAILS") to.open = true; to?.scrollIntoView({block: "start", behavior: smooth()}); return; }
   if (e.target.closest("[data-goal-jump]") && panel?.kind === "sim") {

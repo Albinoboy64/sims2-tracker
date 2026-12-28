@@ -2,9 +2,9 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
-  ["8.91", ["Search: the list shows over Today and a Sim's page again, and Enter opens the first thing listed when no Sim matches.",
+  ["8.91", ["Search: the list shows over Today and a Sim's page, and Enter opens the first thing listed when no Sim matches.",
             "Heirs: a Sim who has died or left can be marked as heir again, and \"Make heir instead\" changes who it is.",
-            "Legacy family: the link in the tree opens it, and following a second family no longer asks.",
+            "Legacy family: opened from its link in the tree, Back returns to the tree, and following a second family no longer asks.",
             "A tracker kept in the game's own folder starts again, and says why it's best moved. 8.89 closed without a word.",
             "Faces: the game's face animations are back, under More.",
             "Make for the game: Streaks, Ombré and Tips are back for make-up, eyes, skin tones, pets and walls.",
@@ -1446,13 +1446,17 @@ const WHATS_NEW = [
 /* The main changes, in a line each, newest first: shown above the full list to someone who skipped BIG_JUMP versions or
    more (1313). [the version it was finished in, the line]. Add one when a change is worth telling someone who's been away. */
 const WHATS_BIG = [
+  ["8.92", "In Scene, right-click a Sim for Do: read the newspaper, eat a meal, paint, play the piano and more, with the game's own animation."],
+  ["8.91", "Some things have moved: Find a partner is in Relationships, Game stability in the Downloads check, and Copy details at the top of Help. In Scene, Look is now Camera and Looks is now Clothes."],
+  ["8.91", "Going back to 8.88 or earlier: Skip this round stops working after \"Played, move on\", and scenes where a Sim holds or looks at something can't be opened there. Nothing is lost: both work again on 8.89 or later."],
+  ["8.90", "Lot maker: a plan too big for one lot is kept, and the message says what to take out."],
   ["8.89", "One search box and a shorter side bar. In Scene, right-click a Sim to sit them down, give them something to hold or change their outfit."],
   ["8.89", "Make for the game: furniture by name and picture, a colour for each part of an outfit, and Change it again for things you've made."],
   ["8.87", "Make for the game: new colours for the game's hats, and for hair and clothes from your Downloads."],
   ["8.80", "Photo Sims go in the game in the hair, clothes, glasses and jewellery you chose for them."],
   ["8.78", "Copying a dance from a video is one box in three steps, with a preview. Legs, feet and sitting down are closer to the video."],
   ["8.72", "Clothes have a picture beside each name, and tops and bottoms can be chosen apart."],
-  ["8.63", "Settings can go back to the version you had before, and shows everything the tracker keeps on this PC."],
+  ["8.63", "Settings can go back to the version you had before (versions before 8.89 can't read everything newer ones save), and shows everything the tracker keeps on this PC."],
   ["8.62", "Moved or renamed your game folder? The tracker finds it again, and can join two folders' notes, goals and challenges."],
   ["8.61", "Lot maker: a list of things with pictures, tools that keep their places, and a new lot size keeps what you've built if it fits."],
   ["8.57", "Search finds words in any order, and Find anything also finds jobs, Lifetime Wants and notes. The table fits a laptop's screen."],

@@ -110,7 +110,7 @@ function nodeMenuOpen(btn, guid) {
   m.innerHTML = `<button type="button" class="menu-item" role="menuitem" data-node-open="${s.guid}">Open<small>${esc(fullName(s))}'s page</small></button>`
     + (s.guid === treeFocus ? "" : `<button type="button" class="menu-item" role="menuitem" data-center="${s.guid}">Centre on ${esc(s.first)}<small>Their own family tree</small></button>`)
     + ((data.face_stages?.[s.guid] || []).length ? `<button type="button" class="menu-item" role="menuitem" data-faces="${s.guid}">Life stages<small>${esc(s.first)} at every life stage</small></button>` : "")
-    + (!heirOffered(s) ? "" : `<button type="button" class="menu-item" role="menuitem" data-heir="${s.guid}">${isHeir(s) ? "No longer the heir" : "Mark as heir"}<small>${isHeir(s) ? "Unmark them as their generation's heir" : "Their generation's heir"}</small></button>`);
+    + (!heirOffered(s) ? "" : `<button type="button" class="menu-item" role="menuitem" data-heir="${s.guid}">${isHeir(s) ? "No longer the heir" : "Mark as heir"}<small>${isHeir(s) ? "Unmark them as their generation's heir" : esc(inPlaceOf(s))}</small></button>`);
   treeEl.appendChild(m);
   const b = btn.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
   m.style.left = Math.max(8, Math.min(innerWidth - w - 8, b.right - w)) + "px";
@@ -392,11 +392,18 @@ function wantsHtml(s) {
     + (s.fears?.length ? `<div class="chips" style="margin-top:6px"><span class="chips-lbl">Fears</span>${s.fears.map((w, i) => chip(w, i, true)).join("")}</div>` : "")
     + `<p class="hint">As saved when this household was last played, with the points each one pays; the game may swap a few when the lot loads.</p>`;
 }
-async function setHeir(guid, on, was = "") {   // (1344) was: the generation's heir until now, who stops being it
+/* (1472) who else is marked as heir of this Sim's generation, in the legacy that's followed. */
+function heirsNow(guid) {
+  const sims = simsByGuid(), founder = sims.get(data.prefs?.legacy_founder);
+  return founder && legacyGens(founder, sims).slice(1).find(g => g.some(x => x.guid === guid))?.filter(x => x.guid !== guid && isHeir(x)) || [];
+}
+const inPlaceOf = s => (h => h.length ? `In place of ${andList(h.map(x => x.first || fullName(x)))}` : "Their generation's heir")(heirsNow(s.guid));
+async function setHeir(guid, on) {   // (1344) one heir a generation: whoever it was until now stops being it
+  const old = on ? heirsNow(guid) : [];
   try {
-    if (was) { await api(`/api/notes/${encodeURIComponent(current)}`, {key: was, field: "heir", value: ""}); (data.notes[was] = data.notes[was] || {}).heir = ""; }
+    for (const {guid: was} of old) { await api(`/api/notes/${encodeURIComponent(current)}`, {key: was, field: "heir", value: ""}); (data.notes[was] = data.notes[was] || {}).heir = ""; }
     await api(`/api/notes/${encodeURIComponent(current)}`, {key: guid, field: "heir", value: on ? "Yes" : ""});
-    (data.notes[guid] = data.notes[guid] || {}).heir = on ? "Yes" : ""; toast(on ? "👑 Marked as heir" : "No longer the heir"); render(); if (panel && ["sim", "challenge"].includes(panel.kind)) keepFocus(renderPanel); if (treeFocus) renderTree(); }
+    (data.notes[guid] = data.notes[guid] || {}).heir = on ? "Yes" : ""; toast(on ? `👑 Marked as heir${old.length ? `, in place of ${andList(old.map(x => x.first || fullName(x)))}` : ""}` : "No longer the heir"); render(); if (panel && ["sim", "challenge"].includes(panel.kind)) keepFocus(renderPanel); if (treeFocus) renderTree(); }
   catch (e) { toast(couldnt(on ? "mark the heir" : "unmark the heir", e), true); }   // (8.35) not just "save"
 }
 

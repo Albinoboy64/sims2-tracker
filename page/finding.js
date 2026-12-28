@@ -101,8 +101,10 @@ function tableInView() {
 function qListDraw() {
   const box = $("#q"), list = $("#qList"), on = document.activeElement === box && searchWords(box.value).length > 0, seen = on && tableInView();
   const found = on ? finderItems(box.value) : [], wide = foldText(box.value).length > 2;
-  // (1382: over the table, from three letters, by a tool's or setting's other words too, as Ctrl+K does; and Help's pages when nothing else has it)
-  qFound = !seen ? found.slice(0, 10) : found.filter(x => !["sim", "about", "help"].includes(x.kind) && (x.rank < 3 || wide)).slice(0, 4);
+  // (1382: over the table, from three letters, by a tool's or setting's other words too, as Ctrl+K does; and Help's pages when nothing else has it.
+  // 1431: a tool or setting only where a word starts with it: "tin", for Tina, listed Settings and all in it)
+  const place = x => ["family", "lot"].includes(x.kind);
+  qFound = !seen ? found.slice(0, 10) : found.filter(x => !["sim", "about", "help"].includes(x.kind) && (place(x) ? x.rank < 3 || wide : x.rank < 2 || x.rank === 3 && wide)).slice(0, 4);
   if (seen && wide && !qFound.length && !tableHasSims()) qFound = found.filter(x => x.kind === "help").slice(0, 4);
   qAt = Math.min(qAt, qFound.length - 1);
   if (!seen && qAt < 0 && qFound.length) qAt = 0;   // (Enter opens the first; with the table there it's for the table)

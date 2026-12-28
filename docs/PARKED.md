@@ -15,6 +15,12 @@ Everything before these went out in 8.91 (28 Dec 2026).
 - Studio, copying a video: the preview has Sits or stands for each person. Choose Sitting all through or Standing all through where Studio's guess is wrong.
 - Studio, photo Sims: skin tone and hair colour are right a little more often, children's most of all. A man with a beard can still come out a tone too dark: change it under Colours.
 - Studio, Scene: right-click a Sim for Do, a list of things to do with things: read the newspaper, eat a meal, paint, play the piano, drums or guitar, make a pot, use a telescope, run on a treadmill and more. Studio adds what's missing and plays the game's own animation.
+- Photo Sims: adding a photo from another angle no longer loses the first one. If that's happened to a Sim of yours, Add their photo again brings the other angles back too.
+- Photo Sims: a bottom found for them gives way to a full outfit after they've been saved and opened again. 8.91 said so, but it didn't.
+- Scene: a Sim with a copied dance, put on a seat, no longer dances standing inside it. The dance comes off and a message says so.
+- Heirs: marking one from the family tree, the table or a Sim's own page takes the place of that generation's heir. It used to leave two.
+- Search: three letters of a name no longer bring up tools and settings that only have them inside a word, and Esc closes the list without closing the page behind it.
+- Gone since 8.89, and not said then: the Find anything button (use the search box or Ctrl+K), Today's Worth a look (see Neighbourhood health), the ready-made view of Sims who died (see Graveyard), Faces' bigger view (double-click a face to see them in Scene), and the summary and list of heirs on the legacy picture.
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 

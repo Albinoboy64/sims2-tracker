@@ -758,6 +758,22 @@
       await closeAll();
     });
 
+    await check("1472: marking an heir from their page or the tree takes the place of the generation's heir", async () => {
+      const kids = x => relatives(x, simsByGuid()).children, was = data.prefs, two = data.sims.find(x => x.playable && kids(x).length > 1);
+      ok(two, "no parent of two in the scratch saves");
+      const [a, b] = kids(two), marked = () => [a, b].filter(isHeir).map(x => x.guid);
+      try {
+        for (const x of data.sims.filter(isHeir)) await setHeir(x.guid, false);
+        data.prefs = {...(was || {}), legacy_founder: two.guid};
+        await setHeir(a.guid, true); eq(marked(), [a.guid], "the first");
+        openPanel({kind: "sim", guid: b.guid, tab: "overview"});
+        const btn = await until(() => q("#dActions [data-heir]"), "their Heir button"); ok(btn.title.includes(`In place of ${a.first}`), "says who it's in place of: " + btn.title);
+        btn.click(); await until(() => isHeir(b), "marked"); eq(marked(), [b.guid], "one heir in the generation");
+        ok(qa("#toast").some(t => t.textContent.includes(`in place of ${a.first}`)), "and the message says so");
+        await setHeir(two.guid, true); eq(marked(), [b.guid], "the founder's own mark leaves them alone");
+      } finally { for (const x of [a, b, two]) if (isHeir(x)) await setHeir(x.guid, false); data.prefs = was; await closeAll(); }
+    });
+
     await check("7.38: Challenges' Legacy family tab: a founder chosen with a confirm and Undo, generations, heirs and the score", async () => {
       const was = data.prefs?.legacy_founder || null;
       const parent = data.sims.find(x => x.playable && !x.dead && (x.tree?.children || []).length);
@@ -1573,10 +1589,12 @@
       q("#wnEach").open = true;
       ok(WHATS_NEW.every(([v]) => has(v)) && !/more version/.test(q("#ask").textContent), `not every version since 6.0 (to ${oldest}) is listed`);
       // (1313) with the main changes first, and the versions folded under them
-      const main = () => qa("#wnBig li").length, top = q("#ask .wn-body").firstElementChild;
-      eq([main(), q("#wnEach").querySelectorAll(".wn-ver").length], [WHATS_BIG.length, WHATS_NEW.length], "the main changes, then every version");
+      const main = () => qa("#wnBig li").length, out = WHATS_BIG.filter(([v]) => vCmp(v, pageVersion) <= 0), top = q("#ask .wn-body").firstElementChild;
+      eq([main(), q("#wnEach").querySelectorAll(".wn-ver").length], [out.length, WHATS_NEW.length], "the main changes, then every version");
       ok(/These are the main changes/.test(top.textContent) && q("#wnBig").compareDocumentPosition(q("#wnEach")) & Node.DOCUMENT_POSITION_FOLLOWING, "in that order: " + top.textContent);
-      eq(WHATS_BIG.filter(([v]) => !WHATS_NEW.some(w => w[0] === v)).map(([v]) => v), [], "each main change's version is a real one");
+      const next = (+pageVersion + 0.01).toFixed(2);   // (a line may wait for the next version, as PARKED's do: it isn't shown till then)
+      eq(WHATS_BIG.filter(([v]) => v !== next && !WHATS_NEW.some(w => w[0] === v)).map(([v]) => v), [], "each main change's version is a real one");
+      ok(/Going back to 8\.88/.test(q("#wnBig").textContent), "what going back to 8.88 stops isn't only in the fold (1434)");
       q("#askNo").click(); await until(() => !q("#ask").open, "closed");
       whatsNew("8.79", "8.89", false); await until(() => q("#ask").open, "ten versions");
       eq(main(), WHATS_BIG.filter(([v]) => vCmp(v, "8.79") > 0 && vCmp(v, "8.89") <= 0).length, "only the main changes since their version");
@@ -2214,12 +2232,19 @@
       const who = data.sims.find(s => s.first && !s.species), name = fullName(who);
       await type("backup"); ok(!q("#qList").hidden && list().includes("Versions & backups") && list().length <= 4, "a tool, over the table: " + list());
       await type(name); ok(!list().includes(name), "the table has the Sims, so the list doesn't: " + list());
+      // (1431) three letters inside a tool's or setting's words aren't it ("tin" for Tina listed Settings and what's in it); the start of a word is (1382)
+      const tools = async t => { await type(t); return qFound.filter(x => !["family", "lot"].includes(x.kind)).map(x => x.label); };
+      for (const t of ["tin", "ing", "ack", "ett", "ela"]) eq(await tools(t), [], `nothing for "${t}"`);
+      ok((await tools("hel")).every(l => /\bhel/i.test(l)), "only what's called Help: " + await tools("hel"));
+      for (const t of ["crash", "dark", "theme", "trial", "died", "settings dark"]) ok((await tools(t)).length, `"${t}" finds something`);
       // (1383) no Sim has it: Enter opens the first thing listed; (1341) the list is over whatever's open below it, a page or a side panel
       await type("backup"); await until(() => !tableHasSims(), "no Sim called that"); key("Enter", box); await until(() => panel?.kind === "versions", "Enter opens the first listed");
       const onTop = () => qa("#qList .finder-item").every(x => { const b = x.getBoundingClientRect(); return x.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)); });
       for (const p of [{kind: "today"}, {kind: "sim", guid: who.guid, tab: "overview"}]) {
         await closeAll(); openPanel(p); await until(() => panel?.kind === p.kind, p.kind); await sleep(350);   // (slid in)
         await type("ba"); ok(list().length && onTop(), "the list is hidden with " + p.kind + " open");
+        key("Escape", box); eq([q("#qList").hidden, box.value, panel?.kind], [true, "ba", p.kind], "one Esc closes the list alone (1471)");
+        await sleep(20); key("Escape", box); await until(() => !panel, "and the next one the page");
       }
       await type(""); await closeAll();
       openPanel({kind: "today"}); await until(() => panel?.kind === "today", "Today");

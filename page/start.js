@@ -40,7 +40,9 @@ function finderItems(text) {
   const add = (label, where, run, key, kind, also = "") => {   // also: other words it's found by (an old name: Part 8, P15)
     const l = foldText(label), i = l.indexOf(q);
     if (q && i < 0 && !hitsAll(`${l} ${foldText(where)} ${also}`, words)) return;
-    out.push({label, where, run, key, kind, rank: !q ? 0 : i === 0 ? 0 : l.includes(" " + q) ? 1 : i >= 0 ? 2 : 3});
+    // (1431) 3: each word starts one of its own words (where it is counts only beside another word); 4: only inside one
+    const own = ` ${l} ${also}`, all = `${own} ${foldText(where)}`, starts = words.some(w => own.includes(" " + w)) && words.every(w => all.includes(" " + w));
+    out.push({label, where, run, key, kind, rank: !q ? 0 : i === 0 ? 0 : l.includes(" " + q) ? 1 : i >= 0 ? 2 : starts ? 3 : 4});
   };
   for (const b of document.querySelectorAll("#rail .rail-item, .top-tools .rail-icon")) {
     if (b.id === "moreBtn") continue;
