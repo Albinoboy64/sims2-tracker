@@ -7,9 +7,7 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here before went out in 8.91 to 8.98 (28 Dec 2026).
-
-- Studio: newer versions of the parts that read videos and photos. Copied movements and photo Sims come out about the same as before.
+Everything waiting here went out in 8.91 to 8.99 (28 Dec 2026).
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 

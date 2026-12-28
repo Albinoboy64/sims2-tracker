@@ -2,6 +2,8 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.99", ["Studio: newer versions of the parts that read videos and photos. Copied movements and photo Sims come out about the same as before."],
+    []],
   ["8.98", ["Scene: sunken hot tubs. The tub sits in the floor and Sims sit in the water, which bubbles while they're in it.",
             "Scene: cushions on sofas and chairs go down where Sims sit or lie, and come up again after.",
             "Scene: furniture you add goes to the nearest clear space. It could land in a wall or another piece.",
