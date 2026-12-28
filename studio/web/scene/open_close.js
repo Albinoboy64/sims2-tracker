@@ -187,10 +187,10 @@
     closestHairAll: async (cv, L, sex, hair, more, say) => closestHairAll({src: cv, L, spec: {sex, hair}}, more.map(m => ({...m, src: m.cv, kind: "side"})), await headMap(sex), say),   // (0.67, D1: the bench's hairstyle exam; keep: an object given the photo's hair, for hairShape)
     set photoHairHead(v) { PH.hairHead = v; },
     set photoGreyHair(v) { PH.greyHair = v; },
-    poseFrom, picGrid, dropSit, seatUnder, holdArms, waysOf, lookPoint,   // (E1 to E11: their checks)
+    poseFrom, picGrid, dropSit, seatUnder, holdArms, waysOf, lookPoint, doList, doThis, stopPlay,   // (E1 to E11: their checks)
     forMaker,   // (Photo Sims and Make for the game: a photo Sim's window)
     // (0.75) what the music video maker (musicvideo.js) works with
-    kit: {S, M, deg, blinkSeed, lipTrack, mouthTo, compose, fxOn, MOTION_FPS, MOTION_MAX, CAPTURE, act, simRec, isPet, shown, drawnItems, lights, lightUp, backdropOf, heldFollow, ghostOfActor, cam, tl, showAt, posed, express, draw, stopPlay,
+    kit: {S, M, deg, blinkSeed, lipTrack, mouthTo, compose, fxOn, MOTION_FPS, MOTION_MAX, CAPTURE, act, simRec, isPet, shown, drawnItems, lights, lightUp, backdropOf, heldFollow, ghostOfActor, cam, tl, showAt, posed, express, draw, stopPlay, holdMove,
           camUsual, seekTo, boxOf, hipOf, colourOf, photoPoseOnce, faceModelOnce, faceModelClose, faceFeatures, ortModel, secondLook, facingCheck, detailPass, stillCamera, clearOnes, clearly, asNumbered, whereabouts, MV, whileDown, nameAfter, segModel, hardToSee, easePins, onFloor, legsSeen, reportLine, wardWait, accTable, accGameSay, wornForSay, keptOffSay, accOffSay, palmFromHand, headFromFace, helperTrack, sureOf, mp4box, sendVideo,
           dialog, closeDialog, field, hintMore, busy, lc, spaceFor, sceneTitle, sideAndTop, findCuts, onBeat, naturalHands, gameHands, GAME_HANDS, danceLib, danceLibFrom, gameMoves, MATCH, pairMoves, closeTogether, copyTogether,
           // (1.07) and the video editor (videoedit.js, videomake.js)

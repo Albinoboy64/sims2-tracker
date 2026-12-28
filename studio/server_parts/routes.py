@@ -547,7 +547,13 @@ def handle_get(h, path, qs):
                 return h._send(404, {"error": "not found"})
             if qs.get("way", [""])[0]:   # (E2: held as the game has it: the arms, and the thing in place)
                 age, sex, hand = AGES.get(qs.get("age", [""])[0]), qs.get("sex", [""])[0], qs.get("hand", ["r"])[0]
+                play, tick = qs.get("play", [""])[0] == "1", qs.get("tick", [""])[0]
+                if not re.fullmatch(r"(\d{1,6}(\.\d{1,3})?)?", tick):
+                    return h._send(400, {"error": "bad request"})
                 try:
+                    if play:   # (E8: the game's own movement for it)
+                        got = hold_anim(planner, age, sex, key, qs["way"][0], float(tick) if tick else None) if h._planner_ready(planner) else None
+                        return h._send(200, got or {"error": "The game's animation for that couldn't be read."})
                     got = hold_pose(planner, age, sex, key, qs["way"][0], hand) if hand in ("l", "r") and h._planner_ready(planner) else None
                 except Exception:  # noqa: BLE001 - as below
                     got = None

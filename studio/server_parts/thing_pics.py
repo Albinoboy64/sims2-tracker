@@ -165,6 +165,6 @@ def scene_piece(planner, key, model):
         return planner.object_stage(key, model)
     if key != "plant" or planner.status() != "ready" or not any(n.startswith(model + "_") for n in planner._objects()["shpe"]):
         return None
-    got = planner.object_stage("plant", model)
+    got = as_station(planner, model, planner.object_stage("plant", model))   # (E8: an easel, a piano: pieces they can use)
     name = _cache(planner).get("scene_names", {}).get(model)
     return got and {**got, "label": name or _words(model), **({} if name else {"guess": True})}

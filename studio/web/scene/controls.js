@@ -231,7 +231,7 @@
         },
         scTheirKids: () => theirChild(), scMirrorL: () => mirrorPose("l"), scMirrorR: () => mirrorPose("r"), scJointReset: () => resetJoint(), scJointMirror: () => mirrorJoint(),
         scRings: () => { store.set("scRings", ringsOwn() ? "screen" : "own"); sideAndTop(); }, scAges: () => throughAges(selSims()[0]),
-        scLookEach: () => lookEachOther(), scPairHold: () => holdPair(), scPosePics: () => posePics(selSims()[0]), scSeatPlay: () => playMove(selSims(), "seat:" + simRec(selSims()[0])?.stance),
+        scLookEach: () => lookEachOther(), scPairHold: () => holdPair(), scPosePics: () => posePics(selSims()[0]), scHoldPlay: () => playMove(selSims(), holdPlayKey(simRec(selSims()[0]))), scSeatPlay: () => playMove(selSims(), "seat:" + simRec(selSims()[0])?.stance),
         scAllLook: async () => { const si = selSims(); await change(si.map(i => "s" + i), () => si.forEach(i => { simRec(i).look = "camera"; })); si.forEach(i => posed(act(i))); draw(); },
         scDress: async () => { const i = selSims()[0]; await change(["s" + i], async () => { const r = simRec(i); r.oseed = nextOutfit(r.oseed); if (r.wear) r.wear = r.wear.hair ? {hair: r.wear.hair, hname: r.wear.hname} : null; act(i).pending = null; await refresh(); }); sideAndTop(); },
         scOwnOutfit: async () => { const i = selSims()[0]; await change(["s" + i], async () => { const r = simRec(i); r.oseed = 0; if (r.wear) r.wear = r.wear.hair ? {hair: r.wear.hair, hname: r.wear.hname} : null; act(i).pending = null; await refresh(); }); sideAndTop(); },

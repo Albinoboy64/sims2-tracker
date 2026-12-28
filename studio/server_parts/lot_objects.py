@@ -320,7 +320,7 @@ def lot_objects(planner, pkg, place, turn, gone=(), lit=False):
         tris += size
         counts["drawn"] += 1
         sp = place(*pos)   # (where it stands, as the page places a piece: a half turn more, for lot_stage's)
-        listed.append([n_rec, model, lot_thing_key(model), (_words(model)[:60] if model != "placeholder" else "") or "A thing on the lot",
+        listed.append([n_rec, model, lot_thing_key(model) or station_use(model), (_words(model)[:60] if model != "placeholder" else "") or "A thing on the lot",
                        round(sp[0], 3), round(sp[1], 3), round(sp[2], 3), round(_yaw(q) + math.pi, 4)])
         fire = _fire_pieces(planner, model) if lit & 2 else None
         if fire:
@@ -526,8 +526,8 @@ def lot_thing(planner, hood_dir, lot_id, n, dz=0.0, dress=None):
             st = None
         if st:
             slots, use = [[x, y, z + dz, t] for x, y, z, t in st["slots"]], st["use"]
-    return {"body": {"parts": parts}, "hair": {"more": more} if more else None, "slots": slots, "use": use,
-            "label": (_words(model)[:60] if model != "placeholder" else "") or "A thing on the lot", "item": key or "thing"}
+    return as_station(planner, model, {"body": {"parts": parts}, "hair": {"more": more} if more else None, "slots": slots, "use": use,
+                                       "label": (_words(model)[:60] if model != "placeholder" else "") or "A thing on the lot", "item": key or "thing"}, dz)
 
 
 # ---------------------------------------------------------------- Sims using furniture (step 4b)
@@ -884,7 +884,7 @@ def _eat_props(planner, files, entry, sk, an, local):
         m = x[3]
         at = 0
         for g, n in zip(m.groups, m.group_sizes):
-            if g.lower() == "food":
+            if g.lower() in ("food", "cakebite"):   # (E8: the bite on the fork)
                 food = sorted({j for t in m.t[at:at + n] for j in t})
             at += n
         if food:
@@ -917,7 +917,7 @@ def _eat_props(planner, files, entry, sk, an, local):
             continue
         root = slot or base
         Wb = _rest_world(bsk, root)
-        slot = slot or (Wb["slot_bowl_0"][1] if "slot_bowl_0" in Wb else None)
+        slot = slot or next((Wb[n][1] for n in ("slot_bowl_0", "slot_platedinner_0") if n in Wb), None)
         got = _posed_prop(planner, model, bsk, Wb, world[bowl_bone])
         if got:
             # (1.05) where this piece stands, in its bone's space: the page moves it from there onto the eating slot
@@ -943,7 +943,7 @@ def _use_files(planner):
         return cache["_anims"]
     import face3d
     want = ({pat.format(a=a) + "_anim" for _, _, use, pats, _ in USES for pat in pats for a in ("b" if use == "crib" else "pctae")} | set(USE_BASE_CHILD.values())
-            | hold_clips() | {p[1] + "_anim" for p in USE_PROPS.values()} | {p[1] + "_anim" for p in USE_EATING.values()})
+            | hold_clips() | doing_clips() | {p[1] + "_anim" for p in USE_PROPS.values()} | {p[1] + "_anim" for p in USE_EATING.values()})
     idx = planner.install.idx
     pkgs = [p for p in idx["pkgs"][:idx.get("cc_from", len(idx["pkgs"]))] if re.match(r"(sims0|objects\d)", os.path.basename(p).lower())]
     sig = [USES_FORMAT, hashlib.sha256(" ".join(sorted(want)).encode()).hexdigest()[:16], face3d.Install._sig(pkgs)]   # (a new pose in USES: read again)
@@ -1006,7 +1006,7 @@ def _seat_lift(planner, use):
     the raised tub's at 0.911 m, its seat 0.457 m below each). 0 for every other piece: their clips play from the
     floor. The page puts the Sim on the slot's x, y and turn (seatPlace) but has no height of its own."""
     if use != "tub":
-        return 0.0
+        return STATIONS[use][3] if use in STATIONS else 0.0   # (E8: a hammock's own place is where they lie, off the floor)
     try:
         st = planner.object_stage("hottub")
     except Exception:  # noqa: BLE001 - an unreadable tub: its clips from the floor, as the page would have them
@@ -1096,6 +1096,9 @@ def _use_pose(planner, age, sex, key, entry, shape=(0.0, 0.0)):
                 done = _bound_hands(psk, an, tick, local, binds)
                 _rest_hands(psk, an, tick, local, entry[4], done)
                 prop = _eat_props(planner, files, USE_EATING[key], psk, an, local) if key in USE_EATING else None
+                if key in USE_HELD:   # (E8)
+                    pieces = held_things(planner, files, USE_HELD[key], psk, local)
+                    prop = {"pieces": pieces, "label": HELD_LABELS[key]} if pieces else None
             if b0 and "pelvis" in sk and "root_trans" in local:
                 bl = {}
                 face3d.pose_skeleton(psk, b0, face3d._stance_moment(b0) or 0.0, None, bl)

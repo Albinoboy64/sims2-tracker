@@ -3368,6 +3368,34 @@
         await until(() => JSON.stringify(a.sk.q) === JSON.stringify(posed37(2).q), "the second pose used");
       } finally { window.fetch = realFetch; await tidy37(); }
     });
+    await check("E8: the Do list has what the game has for them, puts them to it with what's there, and a moment held in its first frame is kept", async () => {
+      const real = window.fetch, asked = [], json = o => Promise.resolve(new Response(JSON.stringify(o), {status: 200, headers: {"Content-Type": "application/json"}}));
+      window.fetch = (u, o) => {
+        const p = String(u?.url || u).replace(location.origin, "");
+        if (p.startsWith("/api/studio/uses/")) return json({uses: [["u-paper", "Reading the newspaper", "sit"], ["u-easel", "Painting", "easel"]], does: [["u-paper", "Read the newspaper"], ["u-easel", "Paint at an easel"], ["u-piano", "Play the piano"]],
+          plays: [["guitar", "play", "Play the guitar"]], adds: [["easel", "An easel", "easel"]]});
+        if (p.includes("play=1") && /held\.json/.test(p)) { asked.push(p); return json({error: "not in this test"}); }
+        return real(u, o);
+      };
+      try {
+        await sc202(async (S, rec) => {
+          const a = S.actors[0], it = S.items[0], X = StudioScene;
+          a.stage = {object_poses: []}; a.sim = {...(a.sim || {guid: rec.guid}), age: "Elder"};
+          eq(X.doList(0), [], "nothing until the tracker has said"); await until(() => X.doList(0).length, "the list");
+          eq(X.doList(0), [["u|u-paper", "Read the newspaper", false], ["u|u-easel", "Paint at an easel", false], ["h|guitar|play", "Play the guitar", false]], "only what there's an animation for (no piano)");
+          Object.assign(it, {use: "easel", slots: [[0, -0.6, 0, 0]]}); a.useProp = null;
+          const n = S.scene.items.length, steps = S.done.length;
+          await X.doThis(0, "u|u-easel").catch(() => 0);   // (drawing them again needs the game's files)
+          eq([rec.stance, rec.seat && [rec.seat.item, rec.seat.slot], S.scene.items.length, S.done.length], ["u-easel", [0, 0], n, steps + 1], "at the easel that's there, in one step of Undo");
+          eq(X.doList(0).map(x => x[2]), [false, true, false], "and marked");
+          rec.seat = null; rec.stance = ""; rec.hold = "guitar|r|play";
+          eq(X.doList(0).map(x => x[2]), [false, false, true], "what they hold is marked too");
+          X.stopPlay(); S.playing = {who: [a], raf: 0, move: {key: "hold:guitar|play", i: 0, all: [0], ms: -3.2, at: new Map([[0, -3.2]])}};
+          await X.kit.holdMove(); ok(asked.length === 1 && /[?&]tick=0\.0(&|$)/.test(asked[0]), "asked for its start: " + asked);
+          rec.hold = "";
+        });
+      } finally { window.fetch = real; }
+    });
     await check("1115: a Sim's frame leaves out the game's own aids; Front and Fit turn away from what's in the way", async () => {
       await sc202(async (S, rec, at) => {
         const bone = (n, p, x, z) => [n, p, p + 1, 0, 0, 0, 1, x, 0, z], base = [bone("root_trans", -1, 0, 0), bone("pelvis", 0, 0, 0.95), bone("spine2", 1, 0, 0.3), bone("l_hand", 1, -0.3, 0), bone("r_hand", 1, 0.3, 0), bone("head", 1, 0, 0.7)];

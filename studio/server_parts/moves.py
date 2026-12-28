@@ -1542,7 +1542,7 @@ def sim_use(h, what, hood_key, guid, qs):
             got = move_anim(planner, age, sex, key, float(tick) if tick else None)
             return h._send(200, got or {"error": "That animation couldn't be read." if key.startswith("cc:") else "The game's animation for that couldn't be read."})
         if what == "uses":
-            return h._send(200, {"uses": uses_for(planner, age, sex)})
+            return h._send(200, {"uses": uses_for(planner, age, sex), **doings(planner, age, sex)})
         import face3d
         key, play = qs.get("use", [""])[0], qs.get("play", [""])[0] == "1"   # (E7: play=1, the game's loop of it)
         if key not in USE_KEYS and not (play and key in face3d.OBJECT_POSE_KEYS):

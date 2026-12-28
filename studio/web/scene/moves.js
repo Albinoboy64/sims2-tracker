@@ -23,6 +23,7 @@
   // (E7) "seat:<the way they're sitting>": the game's loop of it, by Studio's furniture route
   const moveUrl = (a, key, tick = null) => key.startsWith("seat:")
     ? `/api/studio/use/${encodeURIComponent(hoodOf(a.rec))}/${a.sim.guid}.json?play=1&use=${encodeURIComponent(key.slice(5))}${a.rec.age ? "&age=" + encodeURIComponent(a.rec.age) : ""}${tick === null ? "" : "&tick=" + tick.toFixed(1)}`
+    : key.startsWith("hold:") ? holdPlayUrl(a, key, tick)   // (E8: the game's loop for what they hold)
     : moveQuery(a, `name=${encodeURIComponent(key)}${tick === null ? "" : "&tick=" + tick.toFixed(1)}`);
   const moveKey = a => `${moveQuery(a)}|${readOf(hoodOf(a.rec), a.sim)}`;   // (Part 9: what a Sim's moves are kept by)
   function playMove(si, key) {   // (moving through the list with the arrow keys asks only for the one it stops on)
@@ -104,7 +105,7 @@
   async function holdMove() {
     const m = S.playing?.move;
     if (!m) return;
-    const all = (m.all || [m.i]).filter(i => !simRec(i)?.locked), was = new Map(all.map(i => [i, act(i)])), at = new Map(all.map(i => [i, m.at?.get(i) ?? m.ms]));
+    const all = (m.all || [m.i]).filter(i => !simRec(i)?.locked), was = new Map(all.map(i => [i, act(i)])), at = new Map(all.map(i => [i, Math.max(0, m.at?.get(i) ?? m.ms)]));   // (its first frame can be a hair before the start)
     stopPlay();
     const got = await Promise.all(all.map(async i => {
       const a = was.get(i);
@@ -198,12 +199,12 @@
   }
   // (Part 7) On furniture, "Add one and put them on it": the piece added under where they stand, turned their way,
   // and the Sim on it in its first seat, all one step of Undo
-  async function addAndSit(i, key, pk, model = "") {
+  async function addAndSit(i, key, pk, model = "", then = null) {
     const r0 = simRec(i);
     if (!r0 || r0.locked) return sideAndTop();
     let ok = false;
     await change(["items", "s" + i], async () => {
-      const it = await newItem(key, model);   // (round 2: a crib in the style chosen)
+      const it = await newItem(key, model, key === "plant" ? stationName(i, model) : "");   // (round 2: a crib in the style chosen)
       if (!it) return;
       const r = simRec(i), k = S.scene.items.length - 1, sl = it.slots?.[0];
       if (sl) {   // (its first seat where the Sim stands, so they stay put and face the same way)
@@ -213,6 +214,7 @@
       r.seat = {item: k, slot: 0}; r.stance = pk; r.with = ""; act(i).pending = null;
       seatPlace(i);
       await refresh();
+      if (then) await then();
       ok = true;
     });
     if (ok) { render(); fit(); } else sideAndTop();   // (a piece added: the view takes it in, as Add… does)

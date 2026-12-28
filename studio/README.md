@@ -13,6 +13,16 @@ Create parts) fill the window.
 
 ## What's new
 
+- **Do this with that** (E8; 28 Dec 2026, for the release after 8.91). The right-click menu's **Do**: 16 things to do with furniture or a thing in both hands and 8 to do standing with something held.
+  - **Where it comes from:** the game's animations carry events that say which thing is put on which point of the Sim, when, and posed by which other animation (`clip_events` reads them; `tools/studio_doings.py` lists them
+    for any part of a name). `server_parts/doing_with.py` holds the tables made from those: what goes in the hands (`USE_HELD`), the pieces that aren't seats (`STATIONS`: easel, piano, drums, exercise bike, treadmill,
+    punch bag, telescope, DJ booth, pottery wheel, hammock), and what the page lists (`DOES`, `HOLD_PLAYS`). A row shows only where the game has the animation for that age: children have no drums, decks, bike, treadmill,
+    telescope, pottery or magazine; toddlers and babies have none of it.
+  - **Where the Sim goes:** the clips play from a point in the piece's own file (`route_easel_0_n` and the like, or the seat it holds them at), the drums from the piece's middle. Nothing is placed by eye. Standing up from a chair at a table now goes beside the chair (it was into the table).
+  - **What the game adds while it's used:** the easel's canvas, and the pottery wheel's clay, which is a part of the wheel in a plain colour. A hammock's ropes are cut out by their picture.
+  - **The page** (`scene/do_with.js`): uses what's there, then the lot's, then adds a piece; a table is put under a meal where the chair has none. All in one step of Undo. On furniture's list has the same pieces to add,
+    and Hold has **See them move**. A piece like that is for using, so it isn't offered under Sit down on and a Sim dropped on it doesn't sit.
+  - Things stay as they are while the Sim moves: the drum kit's cymbals, the treadmill's belt and the bike's pedals don't. In the page only; nothing goes into the game.
 - **Copying a video: dancers who cross, and sitting or standing by the player's word** (28 Dec 2026, for the release after 8.91).
   - **Turned over** (`turnedOver` in `suspectFrames`, extending 931): head down from one frame to the next, or out of nowhere after an absence, for under a second, is the other dancer or a guess, so it's looked at
     again and dropped if nothing better is found. Turned into (a cartwheel, a deep bow, a handstand) or a second or more of it with the feet up is real, and so is someone head down again and again (airflares).

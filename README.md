@@ -1189,8 +1189,10 @@ animations, and makes music videos from a video you choose. Create a Sim makes a
 Sim from a photo.
 In Scene, what's selected has an outline: drag it, nudge it with the arrow keys,
 turn it with **R**, raise it with Page Up, copy furniture with Ctrl+D, or
-right-click for a menu of the same, with **Sit down on**, **Hold**, **Look at**, **Change outfit** and **With another Sim**
-for a Sim. Dropped on a seat, they sit down. What they hold is held the game's own way, and poses can be chosen by picture.
+right-click for a menu of the same, with **Do**, **Sit down on**, **Hold**, **Look at**, **Change outfit** and **With another Sim**
+for a Sim. **Do** lists what they can do with things: read the newspaper, eat a meal, paint, play the piano, the drums or the guitar,
+run on a treadmill and more. Studio uses what's in the scene or on the lot, adds what's missing and plays the game's own animation;
+**Hold this moment** keeps it as a pose. Dropped on a seat, they sit down. What they hold is held the game's own way, and poses can be chosen by picture.
 Ctrl+click adds to the selection and Ctrl+drag
 on empty floor selects inside a box; Shift always means finer, and **?** lists
 every key.

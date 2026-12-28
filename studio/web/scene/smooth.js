@@ -813,7 +813,7 @@
         + S.heldList.map(([k, t]) => `<option value="${esc(k)}"${h?.item === k ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`)
       + (ways.length ? field("How", `<select id="scHoldWay"${dis ? " disabled" : ""}><option value="own"${way ? "" : " selected"}>With their arms as posed</option>${ways.map(([k, t]) => `<option value="${esc(k)}"${k === h.way ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`) : "")
       + (h && way?.[2] !== "b" ? field("In their", `<select id="scHoldHand"${dis ? " disabled" : ""}><option value="r"${h.hand === "r" ? " selected" : ""}>Right hand</option><option value="l"${h.hand === "l" ? " selected" : ""}>Left hand</option></select>`) : "")
-      + `</div>`;
+      + `</div>` + holdPlayHtml(a, dis);
   }
   const turnSlider = (id, turn, label, dis) => field("Turn", `<input type="range" id="${id}" min="-180" max="180" step="5" value="${Math.round(((turn || 0) / deg + 540) % 360 - 180)}" aria-label="${esc(label)}"${dis ? " disabled" : ""}>`);
   async function mirrorPose(from) {
@@ -1165,7 +1165,8 @@
           : it.slots.map((_, sl) => [`${k}|${pk}|${sl}`, `${pt}${it.slots.length > 1 ? ` (${it.use === "bed" ? (sl ? "right side" : "left side") : "seat " + (sl + 1)})` : ""}`, k, taken(k, sl)])));
       // (Part 7) a piece to add and put them on in one step, in the first way they can use it: a crib for a baby
       const firstUse = use => [...own, ...uses].find(p => p[2] === use && !ALONG.has(p[0]));
-      const adds = a.stage && !isPet(a) ? ADD_SEATS.filter(([k, , use]) => (ageCode(a) === 5) === (k === "crib") && firstUse(use)).map(([k, t, use]) => [`+add|${k}|${firstUse(use)[0]}`, t]) : [];
+      const adds = a.stage && !isPet(a) ? ADD_SEATS.filter(([k, , use]) => (ageCode(a) === 5) === (k === "crib") && firstUse(use)).map(([k, t, use]) => [`+add|${k}|${firstUse(use)[0]}`, t])
+        .concat((uses.adds || []).filter(([, , use]) => firstUse(use)).map(([m, t, use]) => [`+add|plant|${firstUse(use)[0]}|${m}`, t])) : [];   // (E8: an easel, a piano and the like)
       // (Part 7, round 2) a baby's crib in each of the game's styles, as the crib's Style list has them (three with
       // every pack); the sofa, bed and armchair have 22 to 48 styles each, so they're added plain, to change in Style
       const cribs = adds.length && ageCode(a) === 5 ? styleList("crib") : null;

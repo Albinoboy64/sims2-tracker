@@ -209,7 +209,7 @@
       usesBy.set(k, null);
       const uq = kidUseQuery(a);
       api(`/api/studio/uses/${encodeURIComponent(hoodOf(a.rec))}/${a.sim.guid}.json${uq ? "?" + uq : ""}`)
-        .then(r => { if (r?.uses) { usesBy.set(k, r.uses); if (S.open) right(); } else usesBy.delete(k); }).catch(() => usesBy.delete(k));
+        .then(r => { if (r?.uses) { usesBy.set(k, Object.assign(r.uses, {does: r.does || [], plays: r.plays || [], adds: r.adds || []})); if (S.open) right(); } else usesBy.delete(k); }).catch(() => usesBy.delete(k));
     }
     return usesBy.get(k) || [];
   }

@@ -899,12 +899,66 @@ class SceneFiles(TempCase):
         for k, label, use, pats, holds in studio.USES:
             with self.subTest(k=k):
                 self.assertRegex(k, r"^u-[a-z]+$")   # (a body pose the scene layout and the face3d route tell apart)
-                self.assertTrue(use == "" or use in uses, use)
+                self.assertTrue(use == "" or use in uses or use in studio.STATIONS, use)
                 self.assertTrue(label[:1].isupper() and len(label.split()) <= 6, label)
                 self.assertEqual(len(holds), 2)
-                self.assertTrue(set(holds) <= ({""} if use == "crib" else {"lap", "together", "head", "belly"}), holds)   # (a baby's crib loops hold nothing)
+                self.assertTrue(set(holds) <= ({""} if use == "crib" or use in studio.STATIONS and use != "hammock" else {"lap", "together", "head", "belly"}), holds)   # (a baby's crib loops hold nothing)
                 self.assertTrue(all("{a}" in p for p in pats))
         self.assertTrue(set(studio.USE_BASE) <= uses)
+
+    def test_doing_one_thing_with_another(self):
+        # (E8) the tables agree with each other: every row on the Do list, everything held and every piece to add is one there's a use for
+        keys = {u[0]: u for u in studio.USES}
+        self.assertEqual(len({t for _, t in studio.DOES}), len(studio.DOES))
+        self.assertLessEqual({k for k, _ in studio.DOES}, set(keys))
+        self.assertLessEqual(set(studio.USE_HELD), set(keys))
+        self.assertEqual(set(studio.USE_HELD), set(studio.HELD_LABELS))
+        self.assertEqual({u[2] for u in studio.USES if u[2] in studio.STATIONS}, set(studio.STATIONS), "every piece is used for something")
+        self.assertEqual([a[2] for a in studio.STATION_ADDS], [studio.station_use(a[0]) for a in studio.STATION_ADDS], "what's added is what it's used as")
+        self.assertEqual({a[2] for a in studio.STATION_ADDS}, set(studio.STATIONS))
+        for item, way, words in studio.HOLD_PLAYS:
+            with self.subTest(item=item):
+                self.assertIn(way, [w[0] for w in studio.HOLD_WAYS[item]])
+                self.assertTrue(words[:1].isupper())
+        self.assertEqual([studio.station_use(m) for m in ("easel", "easelpaintbrush", "pianograndstage", "sofaclub", "djboothlod30", "telescopecheap")],
+                         ["easel", "", "piano", "", "", "telescope"])
+        self.assertLessEqual({"o2a-newspaper-read-loopbreathe_anim", "o-easel-paintingpose_anim"}, studio.doing_clips())
+        self.assertEqual(studio.doings(None, 5, "f"), {"does": [], "plays": [], "adds": []})   # (nothing for a baby)
+
+    def test_a_piece_to_stand_at_has_its_place(self):
+        # (E8) the place comes from the piece's own points; the drums' is the piece's middle; a piece without the point is only a piece
+        import face3d
+        half = math.sqrt(0.5)
+        points = {"easel": {"route_easel_0_n": {"at": (0.1, -0.9, 0.3), "turn": (0.0, 0.0, half, half)}}, "musicdrumkit": {"seat": {"at": (1.0, 1.0, 0.0), "turn": (0.0, 0.0, 0.0, 1.0)}},
+                  "punchingbag": {"else": {"at": (1.0, 1.0, 0.0), "turn": (0.0, 0.0, 0.0, 1.0)}}, "sofaclub": {}}
+        stage = {"body": {"parts": [{"mesh": {}, "tex": "t"}]}, "hair": None, "slots": []}
+        with mock.patch.object(face3d.Planner, "object_nodes", lambda planner, model: points[model]), \
+                mock.patch.object(studio, "station_things", lambda planner, model: None):
+            self.assertEqual(studio.station_spots(None, "easel"), [[0.1, -0.9, 0.0, 1.5708]])
+            self.assertEqual(studio.station_spots(None, "musicdrumkit"), [[0.0, 0.0, 0.0, 0.0]])
+            self.assertEqual([studio.station_spots(None, m) for m in ("punchingbag", "sofaclub")], [[], []])
+            got = studio.as_station(None, "easel", stage, 2.5)
+            self.assertEqual((got["use"], got["slots"], got["body"]["parts"]), ("easel", [[0.1, -0.9, 2.5, 1.5708]], stage["body"]["parts"]))   # (upstairs)
+            self.assertIs(studio.as_station(None, "punchingbag", stage), stage)
+            self.assertIsNone(studio.as_station(None, "easel", None))
+            self.assertNotIn("use", stage, "the kept piece isn't changed")
+
+    def test_an_animations_events(self):
+        # (E8) a table of rows (a pad, the moment, the kind, the text's length, a pad), then the texts, each ended by a nought its length leaves out
+        pad = b"\xf0\x05\xba\x11"
+
+        def clip(events, cut=0):
+            d = b"??\x12cAnimResourceConst" + struct.pack("<II", 0, 0) + b"\x01a" + struct.pack("<II", 0, 0) + b"\x01b" + struct.pack("<I", 0) + struct.pack("<HHH", 900, 2, len(events))
+            d += b"bones and " + pad + b" the like" + b"".join(pad + struct.pack("<HHH", ms, kind, len(t)) + pad for ms, kind, t in events)
+            d += b"".join(t.encode("latin1") + b"\0" for _, _, t in events)
+            return d[:len(d) - cut]
+        text = "snapObjectRoot=newspaperreading\nsnapTargetSlot=r_hand_grip"
+        self.assertEqual(studio.clip_events(clip([(0, 1005, text), (433, 1014, "sound_name=page_turn"), (900, 8, "")])),
+                         [(0, 1005, {"snapObjectRoot": "newspaperreading", "snapTargetSlot": "r_hand_grip"}), (433, 1014, {"sound_name": "page_turn"}), (900, 8, {})])
+        self.assertEqual(studio.clip_events(clip([])), [])
+        for d in (clip([(0, 1005, text)], cut=3), b"not one"):
+            with self.subTest(d=d[:8]), self.assertRaises(ValueError):
+                studio.clip_events(d)
 
     def test_lamps_lit_on_a_lot(self):
         # (1.05) an unlit part takes its lit twin where the piece has one; nothing else changes

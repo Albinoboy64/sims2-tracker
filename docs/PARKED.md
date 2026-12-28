@@ -14,6 +14,7 @@ Everything before these went out in 8.91 (28 Dec 2026).
 - Studio, copying a video: a dancer someone passes in front of no longer flips upside down, and stands easily while they can't be seen instead of sliding slowly from one pose to another.
 - Studio, copying a video: the preview has Sits or stands for each person. Choose Sitting all through or Standing all through where Studio's guess is wrong.
 - Studio, photo Sims: skin tone and hair colour are right a little more often, children's most of all. A man with a beard can still come out a tone too dark: change it under Colours.
+- Studio, Scene: right-click a Sim for Do, a list of things to do with things: read the newspaper, eat a meal, paint, play the piano, drums or guitar, make a pot, use a telescope, run on a treadmill and more. Studio adds what's missing and plays the game's own animation.
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 

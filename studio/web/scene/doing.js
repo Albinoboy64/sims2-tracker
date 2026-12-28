@@ -2,7 +2,9 @@
   // A Sim sat on a seat from the picture (dropped on it, or its right-click menu's "Sit here"), the lot's own seats
   // too; the right-click menu's second lists (sit, hold, look at, outfit, with another Sim); a moment of an
   // interaction kept as each Sim's own pose; the game's loop of the way they're sitting.
-  const SEAT_KEYS = {sofa: "sit", loveseat: "sit", armchair: "sit", diningchair: "dine", doublebed: "bed", singlebed: "bed", crib: "crib", hottub: "tub"};
+  const SEAT_KEYS = {sofa: "sit", loveseat: "sit", armchair: "sit", diningchair: "dine", doublebed: "bed", singlebed: "bed", crib: "crib", hottub: "tub",
+    easel: "easel", piano: "piano", drums: "drums", bike: "bike", treadmill: "treadmill", punchbag: "punchbag", telescope: "telescope", decks: "decks", pottery: "pottery", hammock: "hammock"};
+  const SITS = new Set(["sit", "dine", "bed", "crib", "tub"]);   // (E8: the rest are pieces to do something at, in the Do list)
   const theThing = s => { const t = String(s || "piece"); return "the " + (/^[A-Z]{2}/.test(t) ? t : t[0].toLowerCase() + t.slice(1)); };
   const waysOf = a => [...(isKid(a) ? [] : a?.stage?.object_poses || []), ...usesOf(a)];
   // the way they'd use a kind of seat: the one they have now if it suits, else the first their age has
@@ -48,7 +50,7 @@
       const q = it.rec.place, t = -(q.turn || 0), c = Math.cos(t), sn = Math.sin(t), b = box3Of(it.stage);
       const inside = at => { const dx = at[0] - q.x, dy = at[1] - q.y, x = c * dx - sn * dy, y = sn * dx + c * dy; return !!b && x > b[0] && x < b[3] && y > b[1] && y < b[4]; };
       const on = !!over && inside(over), s = seatOn(i, k, on ? over : null);
-      if (s && (on || s.far < 0.3 || inside([p.x, p.y])) && (!best || s.far < best.far)) best = s;
+      if (s && SITS.has(it.use) && (on || s.far < 0.3 || inside([p.x, p.y])) && (!best || s.far < best.far)) best = s;
     });
     return best;
   }
@@ -86,7 +88,7 @@
     const p = simRec(i).place;
     cam().pan = [p.x, p.y];
   }
-  async function lotSit(i, n) {
+  async function lotSit(i, n, pk = "") {
     const t = lotThing(n);
     if (!t || !sitAble(i)) return;
     const was = {...simRec(i).place};
@@ -95,13 +97,13 @@
       const it = await lotPiece(n);
       if (!it) return;
       const s = seatOn(i, S.items.indexOf(it));
-      if (s) { sitIn(i, s); ok = true; }
+      if (s) { sitIn(i, pk ? {...s, pk} : s); ok = true; }
       await refresh();
     });
     S.lotSel = null; S.sel = ["s" + i];
     // (1405) a seat across the house is seen from its front, past any wall: they could be behind one, with nothing said
     if (ok) { const p = simRec(i).place; if (S.view && act(i)?.slot !== undefined && Math.hypot(p.x - was.x, p.y - was.y) > 1.5) viewOf("front"); else bringIn(i); }
-    if (!ok && !S.err) toast(`${who(i)} can't sit on ${theThing(t[3])}.`);
+    if (!ok && !S.err) toast(`${who(i)} can't use ${theThing(t[3])}.`);
     draw(); sideAndTop();
   }
 
@@ -144,7 +146,7 @@
     return out;
   }
   const OWN_WAY = "own";   // (1362: held with the arms as they're posed, as before 8.89; kept in a scene as no way at all)
-  async function giveThing(i, item, handTo = "", wayTo = "") {
+  async function giveThing(i, item, handTo = "", wayTo = "", stand = false) {   // (stand: on their feet for it, E8)
     const a = act(i), h = heldOf(simRec(i));
     if (!a?.sk) return;
     if (item) await heldList();
@@ -152,6 +154,7 @@
     const ways = waysToHold(item), way = own ? null : ways.find(w => w[0] === (wayTo || (h?.item === item ? h.way : ""))) || ways[0];
     const hand = way?.[2] === "b" ? "r" : handTo || (h?.item === item && h.hand) || (way?.[2] || S.heldList?.find(x => x[0] === item)?.[2]?.replace("b", "r") || "r");
     if (!await change(["s" + i], async () => {
+      if (stand && (simRec(i).seat || /^(o|u|c|b)-/.test(simRec(i).stance || ""))) { if (simRec(i).seat) offSeat(i); else { simRec(i).stance = ""; simRec(i).with = ""; a.pending = null; } await refresh(); }
       const r = simRec(i), was = h?.way ? await holdGot(a, h.item, h.hand, h.way) : null, got = item && way ? await holdGot(a, item, hand, way[0]) : null;
       if (act(i) !== a || !a.sk) return false;
       a.pins = null;
@@ -203,7 +206,7 @@
     if (!a?.stage) return "";
     ctxWho = i;
     const others = S.scene.sims.some((_, j) => j !== i);
-    return (isPet(a) ? "" : ctxRow("sit", "Sit down on", false, true, dis) + ctxRow("hold", "Hold", false, true, dis))
+    return (isPet(a) || !doList(i).length ? "" : ctxRow("do", "Do", false, true, dis)) + (isPet(a) ? "" : ctxRow("sit", "Sit down on", false, true, dis) + ctxRow("hold", "Hold", false, true, dis))
       + ctxRow("look", "Look at", false, true, dis) + (isPet(a) || isKid(a) ? "" : ctxRow("outfit", "Change outfit", false, true, dis))
       + ctxRow("with", "With another Sim", false, true, !others) + `<div class="sc-mi-sep" role="separator"></div>`;
   }
@@ -215,8 +218,8 @@
     const order = [...new Set([...before.filter(x => x[0] === "s").map(x => +x.slice(1)), ...S.scene.sims.map((_, i) => i)])].filter(i => act(i)?.stage && !simRec(i).hidden && !simRec(i).locked);
     const sit = use ? order.filter(i => sitAble(i) && wayOn(i, use) && (lot || (simRec(i).seat?.item !== n && freeSeats(i, n).length))).slice(0, 4) : [];
     const look = order.filter(i => !isPet(act(i))).slice(0, before.some(x => x[0] === "s") ? 1 : 2);
-    const lies = use === "bed" || use === "crib";
-    return sit.map(i => ctxRow(`here:${i}`, `${lies ? "Lay" : "Sit"} ${who(i)} here`)).join("") + look.map(i => ctxRow(`see:${i}`, `${who(i)} looks at it`)).join("")
+    const lies = use === "bed" || use === "crib" || use === "hammock";
+    return sit.map(i => ctxRow(`here:${i}`, SITS.has(use) || lies ? `${lies ? "Lay" : "Sit"} ${who(i)} here` : `Put ${who(i)} to use it`)).join("") + look.map(i => ctxRow(`see:${i}`, `${who(i)} looks at it`)).join("")
       + (sit.length || look.length ? `<div class="sc-mi-sep" role="separator"></div>` : "");
   }
   const ctxList = (title, rows) => ctxRow("back", `‹ ${title}`) + `<div class="sc-mi-sep" role="separator"></div><div class="sc-ctxlist">${rows || `<p class="hint">Nothing here yet.</p>`}</div>`;
@@ -230,11 +233,12 @@
     if (!r || !a) return ctxClose();
     if (w === "back") return ctxBack();
     if (v === undefined) {
+      if (w === "do") return ctxShow(ctxList("Do", doRows(i)));
       if (w === "sit") {
-        const here = S.items.map((it, k) => [k, it]).filter(([k, it]) => wayOn(i, it.use) && r.seat?.item !== k && freeSeats(i, k).length);
+        const here = S.items.map((it, k) => [k, it]).filter(([k, it]) => SITS.has(it.use) && wayOn(i, it.use) && r.seat?.item !== k && freeSeats(i, k).length);
         const adds = ADD_SEATS.filter(([k, , use]) => (ageCode(a) === 5) === (k === "crib") && wayOn(i, use));
         return ctxShow(ctxList("Sit down on", (r.seat ? ctxRow("sit:up", "Stand up") : "") + here.map(([k, it]) => ctxRow(`sit:${k}`, it.label || "A seat")).join("")
-          + lotSeats(i).slice(0, 8).map(([n, label, , far]) => ctxRow(`sit:t${n}`, `${label} on the lot, ${far < 1 ? "beside them" : `${Math.round(far)} m away`}`)).join("")
+          + lotSeats(i).filter(x => SITS.has(x[2])).slice(0, 8).map(([n, label, , far]) => ctxRow(`sit:t${n}`, `${label} on the lot, ${far < 1 ? "beside them" : `${Math.round(far)} m away`}`)).join("")
           + adds.map(([k, t]) => ctxRow(`sit:+${k}`, `${t}, added here`)).join("")));
       }
       if (w === "hold") {
@@ -249,6 +253,7 @@
       return;
     }
     ctxClose();
+    if (w === "do") return doThis(i, v);
     if (w === "sit") {
       if (v === "up") return standUp(i);
       if (v[0] === "t") return lotSit(i, +v.slice(1));
@@ -263,7 +268,9 @@
   function withSim(i, j) { S.sel = ["s" + i, "s" + j]; S.rtab = "together"; S.tabSig = S.sel.join() + "|" + (S.lotSel ?? ""); sideAndTop(); redraw(); }
   function offSeat(i) {   // (a step in front of it, facing the same way)
     const r = simRec(i), t = r.place.turn || 0;
-    r.place.x -= Math.sin(t) * 0.6; r.place.y += Math.cos(t) * 0.6;
+    const step = r.seat && !SITS.has(S.items[r.seat.item]?.use || "sit") ? -0.6 : 0.6;   // (E8: back from an easel, not into it)
+    if (r.seat && tableNear(act(i))) { r.place.x += Math.cos(t) * 0.75; r.place.y += Math.sin(t) * 0.75; }   // (beside the chair, not up through the table)
+    else { r.place.x -= Math.sin(t) * step; r.place.y += Math.cos(t) * step; }
     r.seat = null; r.stance = ""; r.with = ""; act(i).pending = null;
   }
   // (1402) someone on a seat given a movement made on their feet stood up inside it; one made sitting down keeps them there
@@ -286,7 +293,7 @@
     if (!use) return "";
     const able = S.scene.sims.map((_, i) => i).filter(i => sitAble(i) && wayOn(i, use) && (lot || (simRec(i).seat?.item !== k && freeSeats(i, k).length))).slice(0, 6);
     if (!able.length) return S.scene.sims.length ? "" : `<p class="hint">Add a Sim to put them on it.</p>`;
-    return `<div class="sc-field"><span>${use === "bed" || use === "crib" ? "Lay here" : "Sit here"}</span><div class="sc-tools">${able.map(i => `<button type="button" class="btn small" data-sc-sithere="${i}|${k}"${S.playing ? " disabled" : ""}>${esc(who(i))}</button>`).join("")}</div></div>`;
+    return `<div class="sc-field"><span>${use === "bed" || use === "crib" || use === "hammock" ? "Lay here" : SITS.has(use) ? "Sit here" : "Put to use it"}</span><div class="sc-tools">${able.map(i => `<button type="button" class="btn small" data-sc-sithere="${i}|${k}"${S.playing ? " disabled" : ""}>${esc(who(i))}</button>`).join("")}</div></div>`;
   }
   // (E7) the game's loop of the way they're sitting or lying: seen here, kept at a moment, or put on the timeline
   const seatMoves = a => /^(o|u)-/.test(a?.rec.stance || "") && !isKid(a) && !isPet(a);
