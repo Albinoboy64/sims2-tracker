@@ -773,6 +773,7 @@ class Scenes:
     def _pictures_named(self, folder):
         """Every picture ID in anything Studio keeps (scenes, the autosave, deleted scenes, kept.json, photo Sims), or None when
         any of it can't be read, so nothing should be deleted this time."""
+        self._let_go()   # (1762: those let go of over a day ago aren't named any more)
         used = set()
         for dp, _, fn in os.walk(self.root):
             if os.path.normcase(dp).startswith(os.path.normcase(folder)):
@@ -786,17 +787,25 @@ class Scenes:
                         return None
         return used
 
-    def _let_go(self, ids=(), kept_for=UNDO_FOR):
-        """(1652) The pictures of photo Sims just removed, and when, in <data>/studio/letgo.json: _pictures_named finds them there, so
-        they're kept for Undo. (1703: it was held in memory for an hour, and a restart lost it.) Called with _lock held."""
+    def _let_go(self, pid="", ids=(), back="", kept_for=UNDO_FOR):
+        """(1652) Photo Sims just removed, when, and their pictures, in <data>/studio/letgo.json: {Sim: [when, picture, ...]}.
+        _pictures_named finds them there, so they're kept for Undo. (1703: it was held in memory for an hour, and a restart
+        lost it.) back: one put back by Undo, whose pictures are their own again (1764). Called with _lock held."""
         path, now = os.path.join(self.root, "letgo.json"), time.time()
         try:
             was = self._read(path)
         except (Bad, OSError, ValueError):
+            if not ids and os.path.isfile(path):
+                return   # (can't be read just now: left as it is, not taken for an empty one)
             was = {}
         was = was if isinstance(was, dict) else {}
-        new = {k: t for k, t in was.items() if isinstance(t, (int, float)) and 0 <= now - t < kept_for}
-        new.update(dict.fromkeys(ids, int(now)))
+        new = {}
+        for k, v in was.items():
+            v = v if isinstance(v, list) else [v, k]   # (8.96 kept {picture: when})
+            if k != back and v and isinstance(v[0], (int, float)) and now - v[0] < kept_for:
+                new[k] = [min(v[0], int(now)), *v[1:]]   # (1763: from a clock since put back: from now)
+        if ids:
+            new[pid] = [int(now), *sorted(ids)]
         try:
             if new:
                 if new != was:
@@ -809,8 +818,6 @@ class Scenes:
     def _drop_pictures(self, ids):
         """(1580) Picture files nothing names any more, deleted: a photo Sim's, saved again without them. Called with _lock held."""
         folder = os.path.join(self.root, "pictures")
-        if ids:
-            self._let_go()
         used = self._pictures_named(folder) if ids else None
         for pid in ids - used if used is not None else ():
             try:
@@ -1117,6 +1124,8 @@ class Scenes:
             have.insert(0, dict(spec, id=pid, made=int(time.time())))
             os.makedirs(self.root, exist_ok=True)
             safefile.write_json(os.path.join(self.root, "photosims.json"), have)
+            if not was:
+                self._let_go(back=pid)
             self._drop_pictures(self._photo_pictures(was) - self._photo_pictures(spec))
         return {"id": pid}
 
@@ -1133,7 +1142,7 @@ class Scenes:
             if not was:
                 raise Bad("that photo Sim isn't there any more")
             safefile.write_json(os.path.join(self.root, "photosims.json"), [x for x in self._photo_file(strict=True) if not (isinstance(x, dict) and x.get("id") == pid)])
-            self._let_go(self._photo_pictures(was))
+            self._let_go(pid, self._photo_pictures(was))
         return {"was": was}
 
     # Saved poses (step 3): [{id, name, bones: [names], pose: {q, t}}] in <data>/studio/poses.json. A pose fits a Sim

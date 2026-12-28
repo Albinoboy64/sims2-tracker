@@ -1743,9 +1743,11 @@
           window.Studio?.photosChanged?.();
           ph.saved = sent; ph.savedKeep = keep; lowKeep(got.id || ph.id, ph.spec);
           box.querySelector("#scPhLeave")?.remove();   // (Close without saving? is answered)
+          const mates = S.actors.map(a => [a, mateOf(a.rec)]).filter(([, m]) => ph.id && m?.photo === ph.id).map(([a, m]) => [a, m, ageOf(m)]);
           await photoSims(true);
           if (ph.id) {   // (changed: everyone in the scene who is them drawn again; the box stays, for In the game)
             S.actors.forEach(a => { if (a.rec.photo === ph.id) { a.loaded = ""; a.stage = null; } });
+            mates.forEach(([a, m, age]) => { if (ageOf(m) !== age) { a.loaded = ""; a.stage = null; } });   // (1765: the other half of a couple pose fits their age)
             for (const kept of [stageCache, useCache]) for (const k of [...kept.keys()]) if (k.startsWith("photo|")) kept.delete(k);
             kidsOfPhoto(ph.id);
             toast("Saved");

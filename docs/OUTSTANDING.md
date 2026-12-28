@@ -38,7 +38,6 @@ could be started now).
 | 28 | **Earrings, eyeshadow and blush read from the photo** | Labelled test photos |
 | 29 | **Body shape suggested from a full-length photo** | Test photos |
 | 30 | **A better hairstyle match**, mainly for buns, braids and short men's styles | A new method |
-| 31 | **Any neighbourhood Sim put in the Sim Bin**, not only photo Sims | You: a rule change, then work |
 
 ## 5. Not built: Scene, dances and videos
 

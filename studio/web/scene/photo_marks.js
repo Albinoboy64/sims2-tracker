@@ -1021,6 +1021,9 @@
     sideAndTop();
     return true;
   }
+  // whether two poses hold the body alike (each bone's turn within half a degree); the head, face and fingers can differ
+  const BODY_BONES = ["pelvis", "spine0", "spine1", "spine2", ...["l_", "r_"].flatMap(s => ["upperarm", "forearm", "thigh", "calf"].map(b => s + b))];
+  const sameBody = (sk, p, q) => BODY_BONES.every(b => { const i = sk.at[b]; return i === undefined || Math.abs(p[i].reduce((n, x, k) => n + x * q[i][k], 0)) > 0.99999; });
   async function loadPhoto(a) {
     const r = a.rec;
     try {
@@ -1030,11 +1033,15 @@
       if (r.stance && !/^u-/.test(r.stance)) q.set("stance", r.stance);   // (1586, 1587: on furniture and in a couple pose too: they stood)
       const mate = mateOf(r);
       if (mate) q.set("mate", ageOf(mate));
+      const drawn = async q => {
+        const wq = wearQuery(r), ck = `photo|${q}${wq}`, got = stageCache.get(ck) || await api(`/api/studio/photo/face.json?${q}${wq}`);
+        if (got?.error) throw new Error(got.error);
+        if (!got?.face?.studio) throw new Error("its skeleton couldn't be read");
+        stageCache.delete(ck); stageCache.set(ck, got);
+        return got;
+      };
       try { await ready3d(); } catch (e) { throw new Error(e.message || "the game's 3D files aren't read yet"); }
-      const wq = wearQuery(r), ck = `photo|${q}${wq}`, got = stageCache.get(ck) || await api(`/api/studio/photo/face.json?${q}${wq}`);
-      if (got?.error) throw new Error(got.error);
-      if (!got?.face?.studio) throw new Error("its skeleton couldn't be read");
-      stageCache.delete(ck); stageCache.set(ck, got);
+      const got = await drawn(q);
       if (got.portrait?.lights?.length) F3D_LOOK = got.portrait;
       if (got.expressions && Object.keys(got.expressions).length) S.expressions = got.expressions;
       a.sim = {guid: r.guid, first: ps?.name || r.name || "A photo Sim", last: "", age: own, gender: ps?.sex === "m" ? "Male" : "Female", photo: true};
@@ -1042,6 +1049,12 @@
       const start = /^u-/.test(r.stance || "") ? await useStart(a, got.face.studio, `photo|${r.photo}|${r.age || own}|${r.stance}`,
         `/api/studio/use/${encodeURIComponent(S.scene.hood)}/${r.photo}.json?use=${encodeURIComponent(r.stance)}&age=${encodeURIComponent(r.age || own)}`) : got.face.studio;
       a.stage = got.face; a.start = start; a.sk = M.skeleton(a.start); a.start0 = M.skeleton(a.start); a.loaded = loadKey(r);
+      // (1761) before 8.96 they stood in these poses, and a scene saved then keeps that pose: one still standing takes the pose chosen
+      if (/^[oc]-/.test(r.stance || "") && a.pending?.q?.length === a.sk.q.length && !sameBody(a.sk, a.pending.q, a.sk.q)) {
+        const up = new URLSearchParams(q); up.delete("stance"); up.delete("mate");
+        const stood = await drawn(up).then(x => M.skeleton(x.face.studio), () => null);
+        if (stood && sameBody(a.sk, a.pending.q, stood.q)) a.pending = null;
+      }
       applyPending(a);
     } catch (e) {
       const w = why(e);

@@ -1440,6 +1440,25 @@ class SceneFiles(TempCase):
             later.save_photo_sim(dict(good, photo=""), pid)
             self.assertEqual(there()[2], kept, hours)
         self.assertFalse(os.path.isfile(note), "nothing left to keep")
+        # (1764) removed, put back by Undo, then saved without the photo: it goes, but not while another one removed has it too
+        for shared in (False, True):
+            ids[0] = self.sc.save_picture(base64.b64encode(bytes((0xFF, 0xD8, 0xFF, 9)) + bytes(40) + bytes((0xFF, 0xD9))).decode())["id"]
+            two = [self.sc.save_photo_sim(dict(good, photo=ids[0]))["id"] for _ in range(1 + shared)]
+            was = [self.sc.delete_photo_sim(p)["was"] for p in two]
+            later = studio.Scenes(os.path.dirname(self.sc.root))
+            later.save_photo_sim(was[0], two[0])
+            later.save_photo_sim(dict(good, photo=""), two[0])
+            self.assertEqual(there()[0], shared)
+        # (1763) the clock put back since: still kept, and for a day from now; (1762) the tidying forgets a day-old one itself
+        with open(note, "w", encoding="utf-8") as f:
+            json.dump({two[1]: [time.time() + 9e6, ids[0]]}, f)
+        folder = os.path.join(self.sc.root, "pictures")
+        self.assertIn(ids[0], later._pictures_named(folder))
+        with open(note, encoding="utf-8") as f:
+            self.assertLessEqual(json.load(f)[two[1]][0], time.time())
+        with open(note, "w", encoding="utf-8") as f:
+            json.dump({two[1]: [time.time() - 25 * 3600, ids[0]]}, f)
+        self.assertNotIn(ids[0], later._pictures_named(folder))
 
     def test_photo_sims_move_to_the_games_face_model(self):
         """(0.64) photo Sims saved before 0.64 are re-fitted onto the game's face model once, the file kept first; one

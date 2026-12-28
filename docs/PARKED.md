@@ -7,7 +7,12 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.91 to 8.96 (28 Dec 2026).
+Everything waiting here before went out in 8.91 to 8.96 (28 Dec 2026).
+
+- Scene: a photo Sim saved sitting or in a couple pose before 8.96 now opens in that pose. They still stood in scenes saved then.
+- Scene: when you change a photo Sim's age, the other Sim in their couple pose fits the new age.
+- Scene: the panel on the right no longer scrolls sideways.
+- Photo Sims: a photo you choose not to keep goes at once, even after removing the Sim and pressing Undo.
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 

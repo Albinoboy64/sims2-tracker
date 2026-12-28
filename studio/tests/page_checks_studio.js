@@ -1964,10 +1964,52 @@
         eq([asked[made[0].id], asked[made[1].id]], [["c-kisscheek-a", (await api("/api/studio/photosims")).sims.find(x => x.id === made[1].id).age || "Adult"], ["c-kisscheek-b", "Adult"]], "each half, with the other's age");
         await open(sim(0, "u-relax"));
         eq(asked[made[0].id], [null, null], "Studio's own poses come from its own route");
+        // 1589: the panel's longest button wraps, so the panel doesn't scroll sideways
+        const btn = document.createElement("div"); btn.className = "sc-setbtns"; btn.innerHTML = `<button class="btn small">x</button>`; document.querySelector("#scRight").append(btn);
+        eq(getComputedStyle(btn.firstChild).whiteSpace, "normal", "wraps"); btn.remove();
       } finally {
         window.fetch = realFetch;
         await closeScene();
         for (const m of made) await api("/api/studio/photosim/delete", {id: m.id});
+      }
+    });
+    await check("1761, 1765: a scene saved while photo Sims stood in their poses opens in them, and the other half of a couple pose follows a change of age", async () => {
+      const made = [], realFetch = window.fetch, asked = {}, turn = {"o-sit": [0.7071, 0, 0, 0.7071], "c-kisscheek-a": [0, 0.6, 0, 0.8]}, up = [0, 0, 0, 1];
+      for (const name of ["Edda", "Una"]) made.push((await api("/api/studio/photosim", {sim: {name, sex: "f", fit: {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "black", v: 2}})).id);
+      const rows = thigh => ["root_trans", "pelvis", "l_thigh", "l_calf", "head", "l_index0"].map((n, k) => [n, k - 1, k, ...(n === "l_thigh" ? thigh : up), 0, 0, k ? 0.1 : 0]);
+      window.fetch = async (u, o, ...a) => {
+        const s = String(u), give = v => new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}});
+        if (s.startsWith("/api/face3d/status")) return give({state: "ready", error: null, progress: null});
+        if (!s.startsWith("/api/studio/photo/face.json")) return realFetch(u, o, ...a);
+        const p = new URL(s, location.href).searchParams;
+        (asked[p.get("id")] ||= []).push([p.get("stance"), p.get("mate")]);
+        return give({face: {studio: rows(turn[p.get("stance")] || up), meshes: [], textures: []}});
+      };
+      try {
+        await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+        const X = StudioScene, stood = {q: rows(up).map(r => r.slice(3, 7)), t: rows(up).map(r => r.slice(7, 10))}, thigh = () => X.state.actors[0].sk.q[2];
+        const sim = (k, stance, w, pose = null) => ({guid: made[k], photo: made[k], name: "", stance, with: w === undefined ? "" : made[w], expr: "", hands: "", seat: null, place: {x: k, y: 0, turn: 0}, pose});
+        const open = async (...sims) => { await X.openDoc({...X.sceneDoc(), items: [], sims}); await until(() => X.state.actors.length === sims.length && X.state.actors.every(a => a.sk && !a.busy), "drawn"); };
+        const bent = (n, q) => ({q: stood.q.map((x, k) => k === n ? q : x), t: stood.t});
+        await open(sim(0, "o-sit", undefined, stood));
+        eq(thigh(), turn["o-sit"], "saved standing: sits now");
+        await open(sim(0, "o-sit", undefined, bent(4, [0, 0, 0.6, 0.8])));
+        eq(thigh(), turn["o-sit"], "with the head turned: sits too");
+        await open(sim(0, "o-sit", undefined, bent(2, [0, 0, 0.6, 0.8])));
+        eq(thigh(), [0, 0, 0.6, 0.8], "a leg moved by hand is kept");
+        await open(sim(0, "c-kisscheek-a", 1, stood), sim(1, "c-kisscheek-b", 0, stood));
+        eq(thigh(), turn["c-kisscheek-a"], "a couple pose too");
+        const {...spec} = (await api("/api/studio/photosims")).sims.find(x => x.id === made[1]);
+        delete asked[made[0]];
+        X.photoDialog({...spec, age: "Elder"});
+        await until(() => q("#scPhSave") && !q("#scPhSave").closest("[inert]"), "its Save");
+        q("#scPhSave").click();
+        await until(() => (asked[made[0]] || []).length, "the other half drawn again");
+        eq(asked[made[0]][0], ["c-kisscheek-a", "Elder"], "for the new age");
+      } finally {
+        window.fetch = realFetch;
+        await closeScene();
+        for (const id of made) await api("/api/studio/photosim/delete", {id});
       }
     });
     await check("8.38: a photo Sim's clothes are drawn as soon as they're changed, one drawing at a time, with a bar while it takes a moment", async () => {
