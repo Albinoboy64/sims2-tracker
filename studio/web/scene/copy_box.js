@@ -551,7 +551,7 @@
           if (f < 0 || f >= N) return toast("Go to the moment in the chosen part where they swap, then try again.", true);
           const end = [...(frames.cuts || [])].filter(c => c > f).sort((x, y) => x - y)[0] ?? N, T = tracks;
           swapPeople(a, b, f, end, v);
-          toast(`Swapped ${a + 1} and ${b + 1} from ${fmt(v.currentTime)}.`, false, 0, {action: {label: "Undo", run: () => { if (mine() && tracks === T && at === 2) swapPeople(a, b, f, end, v); }}});
+          toast(`Swapped ${a + 1} and ${b + 1} from ${fmt(v.currentTime)}.`, false, 8000, {action: {label: "Undo", run: () => { if (mine() && tracks === T && at === 2) swapPeople(a, b, f, end, v); }}});
         };
         go(2);
         if (!isPhoto) v.currentTime = from;
@@ -771,6 +771,7 @@
           const followed = `The dancer${many ? "s were" : " was"} followed ${seen >= 0.97 ? "all the way through" : seen >= 0.85 ? "nearly all the way through" : `for ${Math.round(seen * 100)}% of it, and the rest is filled in`}.`;
           const dim = !isPhoto && picks.some(([k]) => { const f = looked.get(tracks[k]).track.f; return hardToSee({...tracks[k], seen: f.filter(Boolean).length / f.length, clear: clearly({f})}); });   // (902)
           $b("#scCpSay").innerHTML = hintMore(esc([followed, ...(dim ? [`${many ? "Someone" : "The dancer"} was hard to make out most of the time, so this copy may be wrong.`] : []),
+            ...(isPhoto ? [] : reports.map((r, q) => { const s = sitWords(r); return s && many ? `${names()[q]}: ${s}` : s; }).filter(Boolean)),
             ...(!isPhoto && !dim && seen < 0.7 ? ["Where someone is half hidden, how they lean is a guess."] : []), ...fixWords(names(), b, x, picks.every(([, j]) => fixFor(j).smooth === "strong"), picks.map(([, j]) => fixFor(j)))].join(" ")),
             picks.map((_, q) => (many ? `<b>${esc(names()[q])}:</b> ` : "") + esc(`${reports[q] ? `${reportHead(reports[q])} ${reportLine(reports[q], S.scene.free, false)} ` : ""}${fixFigures(b[q], x[q])}`)).join("</p><p>"));
           return true;

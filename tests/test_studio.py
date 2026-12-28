@@ -7004,7 +7004,7 @@ class SceneUxPage(unittest.TestCase):
         self.assertIn("Stopped finding the people in ${MV.bgJob.name", self.scene)
         self.assertIn("The story page's ${STORY.shots.length} shots weren't saved.", self.scene)
         self.assertIn("Shots are kept until Scene closes.", self.scene)
-        self.assertIn("toast(`Removed shot ${i + 1}.`, false, 0, {action: {label: \"Undo\"", self.scene)
+        self.assertIn("toast(`Removed shot ${i + 1}.`, false, 8000, {action: {label: \"Undo\"", self.scene)
         for text in (self.scene, self.mv):
             self.assertNotIn('ok: "Remove it"', text, "(8.37, item 51) it can be undone, so it doesn't ask first")
         self.assertIn('api("/api/studio/mv/restore", {id})', self.scene)   # (E32: the one list of music videos)

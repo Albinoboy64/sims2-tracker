@@ -491,7 +491,11 @@
     // (0.87) a seated person's thighs, read sloping down from the front, raised to level so the Sim sits (M.seatFix)
     // (28 Dec) pts.sits: the player's word for it, "sit" or "stand" all through, in place of the guess
     const sits = CAPTURE.body && !quick ? pts.sits || "" : "";
-    if (CAPTURE.seat && !quick && CAPTURE.body && sits !== "stand") M.seatFix(frames.map(f => f.pts), 18, pts.legs, pts.sure, sits === "sit");
+    // (28 Dec) sat: how much of it was read as sitting; bent: how much of it both thighs are well forward in, as a slouching or low sitter's
+    // are, and a squatter's. The two look the same to the rule, so the preview says so and leaves it to the player (sitWords).
+    const thigh = (p, h, k) => { const t = M.sub(p[k], p[h]); return Math.acos(Math.max(-1, Math.min(1, -t[2] / Math.max(1e-6, M.len(t))))); };
+    const bent = frames.filter(f => Math.min(thigh(f.pts, 23, 25), thigh(f.pts, 24, 26)) > 0.7).length / Math.max(1, frames.length);
+    const sat = CAPTURE.seat && !quick && CAPTURE.body && sits !== "stand" ? M.seatFix(frames.map(f => f.pts), 18, pts.legs, pts.sure, sits === "sit") : [];
     if (pts.guessed && CAPTURE.body && !quick) M.steadyBack(frames.map(f => f.pts), pts.guessed);
     // (0.30) the way they face at the start: from the first frame they're clearly seen (hips their usual width apart),
     // not a blur at the start of a shot, whose guessed facing turned the whole copy sideways
@@ -726,6 +730,7 @@
     report.dimLegs = (pts.sure || []).filter(v => v < 0.5 && v > OUT_OF_VIEW / 2).length / Math.max(1, pts.length);   // (1032: in the picture, but guessed at)
     report.dimLeg = Math.max(...[25, 26].map(i => pts.filter(p => p[i][3] < 0.5 && p[i][3] > OUT_OF_VIEW / 2).length)) / Math.max(1, pts.length);   // (1057: one of them)
     report.feetOut = pts.feetOut || 0;
+    if (!sits) report.sat = sat.filter(w => w > 0.5).length / Math.max(1, frames.length), report.bent = bent;
     const cutList = [...(pts.cuts || [])].filter(c => c > 0 && c < turn.length).sort((x, y) => x - y).slice(0, 400);   // (0.55: where the shots change, so nothing is blended across them)
     const res = {fps: MOTION_FPS, bones, q, lift, turn, ...(style === "game" ? {style: "game"} : {}), ...(travels ? {x: tx, y: ty} : {}), ...(cutList.length ? {cuts: cutList} : {}), ...(hasFace ? {face: {names: faceNames.slice(), v: face}} : {}), report};
     if (pairing) Object.defineProperty(res, "pairing", {value: pairing});   // (not kept: left out when the motion is copied or saved)
@@ -977,7 +982,7 @@
     const shot = new Array(n).fill(0);
     for (let f = 1; f < n; f++) shot[f] = shot[f - 1] + (tr.cuts?.has(f) ? 1 : 0);
     const belief = tr.f.map(p => { if (!p?.w || p.w.length < 33) return null; const a = M.wrap(M.bodyFrame(p.w).heading + Math.PI / 2); return Math.abs(a) < Math.PI / 3 ? "front" : Math.abs(a) > 2 * Math.PI / 3 ? "back" : null; });
-    const saw = new Array(n).fill(null);   // ("face", "noface" or null: not asked, or the head too small to say)
+    const saw = res.saw = new Array(n).fill(null);   // ("face", "noface" or null: not asked, or the head too small to say)
     let fm = null;
     const cv = document.createElement("canvas"); cv.width = cv.height = 256;
     const g = cv.getContext("2d", {willReadFrequently: true});
@@ -1232,6 +1237,9 @@
   // (0.26) each Sim's last copy's accuracy (kept while the page is open, not saved with the scene)
   const MOTION_REPORTS = new Map();
   const reportHead = r => !r || r.err3 === null ? "" : `On average each joint is ${(r.err3 * 100).toFixed(1)} cm from the video's.`;
+  // (28 Dec) sitting, where the player hasn't said: what was worked out, and which choice puts it right
+  const sitWords = r => !r || r.sat === undefined ? "" : r.sat >= 0.05 ? `Read as sitting for ${Math.round(r.sat * 100)}% of it. If that's wrong, choose Standing all through.`
+    : r.bent >= 0.6 ? "Their knees stay well bent. If they're sitting, choose Sitting all through." : "";
   // (1036) alone: not beside fixFigures, which gives the shaking and the sliding too, worked out its own way
   const reportLine = (r, free, alone = true) => !r || r.err3 === null ? "" : `Across the picture it's ${(r.err2 * 100).toFixed(1)} cm. `
     + (free ? "" : `${r.limits ? r.limits.toFixed(1) + " joints a frame were held at their limits" : "No joint went past its limit"}. `)

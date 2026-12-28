@@ -50,6 +50,7 @@ Create parts) fill the window.
   - **Long gaps** (`longGaps` in `cleanTrack`): out of sight for over 12 frames with frames of theirs either side, someone straightens up and turns the short way round, and arms or legs that come back somewhere else ease to
     a relaxed stance and back. Before, the pose slid in a straight line from the one they left in to the one they came back in. Limbs that come back as they were stay, so someone sitting behind a dancer stays sat.
   - **Sits or stands** in the preview, person by person (`pts.sits`, `M.seatFix`'s `all`): Work it out, Sitting all through, Standing all through. Sitting places legs that are out of the picture on the seat too.
+    The preview says how much was read as sitting, or that the knees stay bent (`sitWords`), and which choice puts it right.
     A held squat and someone on a high stool look alike, so the player's word is the way out; the rule's own numbers and its fixed set are as they were.
 - **Acting on things directly, and one way to do each thing** (27 Dec 2026, for the release after 8.88; the ease-of-use review's E1 to E40, and 637, 652, 664).
   - **Scene: on a Sim** (`scene/doing.js`; E1, E3 to E7, E9): the right-click menu's second lists (Sit down on, Hold, Look at, Change outfit, With another Sim); a Sim dropped on a

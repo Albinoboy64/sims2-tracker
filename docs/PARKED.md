@@ -7,7 +7,14 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.91 to 8.99 (28 Dec 2026).
+Everything before these went out in 8.91 to 8.99 (28 Dec 2026).
+
+- Studio, hot tubs: a Sim leaving a tub lands on clear ground beside it, not in a wall, another Sim or the furniture. Changing a tub to one with fewer seats moves out whoever doesn't fit, and Get in says who can't and why.
+- Studio's Scene: the top bar fits again as soon as the text size changes, with a menu open and in high contrast.
+- Make for the game and Scene: about 1,300 names of the game's things read as they should, such as Scratching post, Fountain monkey ruins and Moustache.
+- Studio, copying a video: the preview says when it has read someone as sitting, or can't tell, and which choice puts it right.
+- Studio: the message with Undo after removing something stays for 8 seconds, as elsewhere in the tracker.
+- Photo Sims: a dim photo now says to check the skin tone and hair colour, which are hard to tell in it.
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 

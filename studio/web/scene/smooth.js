@@ -401,7 +401,7 @@
         try { await api("/api/studio/mv/delete", {id}); }
         catch (e) { return toast(couldnt("remove it", e), true); }
         const again = () => { if (S.open && $("#scCpH1")) copyDialog(); };
-        const said = toast(`Removed “${name}”.`, false, 0, {action: {label: "Undo", run: () => api("/api/studio/mv/restore", {id}).then(again).catch(e => toast(couldnt("put it back", e), true))}});
+        const said = toast(`Removed “${name}”.`, false, 8000, {action: {label: "Undo", run: () => api("/api/studio/mv/restore", {id}).then(again).catch(e => toast(couldnt("put it back", e), true))}});
         addEventListener("studio-removed-cleared", () => said.remove(), {once: true});   // (521)
         again();
       });
@@ -912,7 +912,7 @@
           const r = await api("/api/studio/pose/delete", {id: b.dataset.scPoseDel});
           savedPoses = (savedPoses || []).filter(p => p.id !== b.dataset.scPoseDel);
           posesDialog(); sideAndTop();
-          toast("Pose deleted", false, 0, {action: {label: "Undo", run: () => api("/api/studio/pose", {pose: {name: r.pose.name, bones: r.pose.bones, pose: r.pose.pose}})
+          toast("Pose deleted", false, 8000, {action: {label: "Undo", run: () => api("/api/studio/pose", {pose: {name: r.pose.name, bones: r.pose.bones, pose: r.pose.pose}})
             .then(() => { savedPoses = null; sideAndTop(); }).catch(e => toast(couldnt("put it back", e.message), true))}});
         } catch (e) { toast(couldnt("delete the pose", e.message), true); }
       });

@@ -903,7 +903,7 @@
         keptForget();
         b.closest("figure")?.remove();
         if (!body.querySelector("#studioKept figure")) $("#studioKept")?.remove();
-        toast("Removed from their page", false, 0, {action: {label: "Undo", run: async () => {
+        toast("Removed from their page", false, 8000, {action: {label: "Undo", run: async () => {
           try { await api("/api/studio/kept/restore", {was: got.was}); keptForget(); if (panel?.guid === s.guid) renderPanel(); }
           catch (e) { toast(couldnt("put the picture back", e.message || "the tracker didn't answer"), true); }
         }}});
@@ -949,7 +949,7 @@
         madeForget();
         b.closest("figure")?.remove();
         if (!body.querySelector("#studioMade figure")) $("#studioMade")?.remove();
-        toast("Removed from their page", false, 0, {action: {label: "Undo", run: async () => {
+        toast("Removed from their page", false, 8000, {action: {label: "Undo", run: async () => {
           try { await api("/api/studio/edit/onpage", {was: got.was}); madeForget(); if (panel?.guid === s.guid) renderPanel(); }
           catch (e) { toast(couldnt("put the video back", e.message || "the tracker didn't answer"), true); }
         }}});

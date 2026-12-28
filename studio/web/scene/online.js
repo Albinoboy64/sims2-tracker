@@ -1140,7 +1140,7 @@
         if (ph.hairFrom && !more.some(m => m.key === ph.hairFrom && m.L)) ph.hairFrom = "";
         // (662) the first photo's own note, worked out all along but never shown
         const own = ph.qFor === ph.L && ph.q?.why?.length ? ph.q.why.join(", ").replace(/^./, c => c.toUpperCase()) : "";
-        moreBox.innerHTML = (own ? `<p class="hint" id="scPhQ">${own}. A photo without that may give a closer likeness.</p>` : "") + `<div class="sc-phmore"><p class="sc-phmore-h">Other angles</p>`
+        moreBox.innerHTML = (own ? `<p class="hint" id="scPhQ">${own}. A photo without that may give a closer likeness.${ph.q.why.includes("dim") ? " Skin tone and hair colour are hard to tell in dim light, so check them." : ""}</p>` : "") + `<div class="sc-phmore"><p class="sc-phmore-h">Other angles</p>`
           + more.map(m => `<div class="sc-phmcard"><canvas data-ph-thumb="${m.key}" width="64" height="64" aria-hidden="true"></canvas><div>`
             + `<label class="sc-field"><span>${esc(m.name || "Photo")}</span><select data-ph-kind="${m.key}" title="Which way the face is turned">${ANGLE_KINDS.map(([k, t]) => `<option value="${k}"${k === m.kind ? " selected" : ""}${k !== "back" && !m.L ? " disabled" : ""}>${t}</option>`).join("")}</select></label>`
             + (m.L ? "" : `<small class="hint">No face found, so it's kept but not used.</small>`)
@@ -1678,7 +1678,7 @@
           let got;
           try { got = await api("/api/studio/photosim/delete", {id: ph.id}); } catch (er) { return toast(couldnt("remove them", er), true); }
           PH.sims = null; window.Studio?.photosChanged?.(); closeDialog();
-          toast("Removed from your photo Sims", false, 0, {action: {label: "Undo", run: async () => {
+          toast("Removed from your photo Sims", false, 8000, {action: {label: "Undo", run: async () => {
             try { await api("/api/studio/photosim", {sim: got.was, id: got.was.id}); PH.sims = null; window.Studio?.photosChanged?.(); S.actors.forEach(a => { if (a.rec.photo === got.was.id) { a.loaded = ""; a.err = ""; } }); kidsOfPhoto(got.was.id); await refresh(); render(); sideAndTop(); }
             catch (er) { toast(couldnt("put them back", er), true); }
           }}});

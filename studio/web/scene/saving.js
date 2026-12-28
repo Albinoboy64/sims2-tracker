@@ -269,7 +269,7 @@
           const wasOpen = S.id === id;
           if (wasOpen) S.id = "";
           openDialog();
-          toast("Scene deleted", false, 0, {action: {label: "Undo", run: () => api("/api/studio/scene/restore", {id}).then(() => { if (wasOpen && !S.id) S.id = id; if ($("#scDialog")?.hidden === false) openDialog(); }).catch(e => toast(couldnt("put it back", e.message), true))}});
+          toast("Scene deleted", false, 8000, {action: {label: "Undo", run: () => api("/api/studio/scene/restore", {id}).then(() => { if (wasOpen && !S.id) S.id = id; if ($("#scDialog")?.hidden === false) openDialog(); }).catch(e => toast(couldnt("put it back", e.message), true))}});
         } catch (e) { toast(couldnt("delete the scene", e.message), true); }
       });
       box.querySelector("#scNew").onclick = () => {
@@ -625,7 +625,7 @@
       box.querySelectorAll("[data-sc-drop]").forEach(b => b.onclick = () => {
         keep(); const i = +b.dataset.scDrop, [gone] = STORY.shots.splice(i, 1);
         STORY.shots.length ? storyDialog(`[data-sc-drop="${Math.min(i, STORY.shots.length - 1)}"]`) : closeDialog();
-        toast(`Removed shot ${i + 1}.`, false, 0, {action: {label: "Undo", run: () => {   // (8.35)
+        toast(`Removed shot ${i + 1}.`, false, 8000, {action: {label: "Undo", run: () => {   // (8.35)
           if (!S.open || STORY.shots.length >= STORY_MAX) return;
           STORY.shots.splice(Math.min(i, STORY.shots.length), 0, gone);
           if ($("#scStTitle") || $("#scDialog")?.hidden) storyDialog(`[data-sc-drop="${Math.min(i, STORY.shots.length - 1)}"]`);

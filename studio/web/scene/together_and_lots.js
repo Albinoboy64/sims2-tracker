@@ -1213,7 +1213,7 @@
       if (!t) return;
       await lotDrop(n);
       const mine = S.done.at(-1);
-      if (S.scene.lot?.gone?.includes(n)) toast(`Removed ${t[3] || "it"} from the lot.`, false, 0, {action: {label: "Undo", run: () => { if (S.open && S.done.at(-1) === mine) step(true); }}});
+      if (S.scene.lot?.gone?.includes(n)) toast(`Removed ${t[3] || "it"} from the lot.`, false, 8000, {action: {label: "Undo", run: () => { if (S.open && S.done.at(-1) === mine) step(true); }}});
       return;
     }
     // (8.37) Lock keeps a Sim or piece from being removed too: said, and the rest go
@@ -1230,7 +1230,7 @@
     })) return;
     S.sel = [];
     const mine = S.done.at(-1);   // (8.35) said, with Undo for this step only; the focus on the picture
-    toast(`Removed ${andList(names)}.${locked.length ? ` ${andList(locked)} ${locked.length > 1 ? "are" : "is"} locked, so stayed.` : ""}`, false, 0, {action: {label: "Undo", run: () => { if (S.open && S.done.at(-1) === mine) step(true); }}});
+    toast(`Removed ${andList(names)}.${locked.length ? ` ${andList(locked)} ${locked.length > 1 ? "are" : "is"} locked, so stayed.` : ""}`, false, 8000, {action: {label: "Undo", run: () => { if (S.open && S.done.at(-1) === mine) step(true); }}});
     $("#scCv")?.focus({preventScroll: true});
     await refresh();
   }

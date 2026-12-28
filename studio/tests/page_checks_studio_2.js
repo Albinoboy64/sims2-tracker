@@ -545,6 +545,17 @@
           eq([say({motion: {...r0.motion, src: "constructor"}}), say({motion: {...r0.motion, src: ""}})], ["", ""], "nothing for one that doesn't say");
           while (S8().scene.sims[0].motion) { q("#scUndo").click(); await sleep(60); }
         }
+        // (28 Dec) knees well forward all the way through: it can't tell a slouching sitter from a squatter, so it says how to put it right, until told
+        tracks.forEach(t => { t.helper = false; }); const legs = list.map(p => p.w.slice(25).map(v => [...v]));
+        list.forEach(p => { [[0.1, 0.05, -0.4], [-0.1, 0.05, -0.4], [0.1, 0.45, -0.3], [-0.1, 0.45, -0.3], [0.1, 0.49, -0.26], [-0.1, 0.49, -0.26], [0.11, 0.5, -0.45], [-0.11, 0.5, -0.45]].forEach((v, k) => { p.w[25 + k] = [...v, 1]; }); });
+        asLeft(); await until(() => q("#scMvMake") && q("#scMvMake").offsetParent && !q("#scMvMake").disabled && q("#scMvBody").dataset.step === "2", "the people, knees bent", 15000);
+        q("#scMvMake").click(); await until(() => q("#scMvBody").dataset.step === "3" && !q("#scMvUse").disabled, "the preview, knees bent", 20000);
+        ok(/If they're sitting, choose Sitting all through\./.test(q("#scCpSay").textContent), "knees bent all through: the choice for it is named");
+        const told = q("#scMvChoose [data-sits]"); told.value = "stand"; told.dispatchEvent(new Event("change", {bubbles: true}));
+        await until(() => !q("#scMvUse").disabled && !/choose Sitting/.test(q("#scCpSay").textContent), "not said once the player has said", 20000);
+        told.value = ""; told.dispatchEvent(new Event("change", {bubbles: true})); await sleep(50);   // (what was chosen for a clip is remembered)
+        q("#scMvDiscard").click(); await sleep(100);
+        list.forEach((p, f) => legs[f].forEach((v, k) => { p.w[25 + k] = v; }));
         tracks.forEach(t => { delete t.helper; }); asked.length = 0;
         StudioScene.motionDialog(0);
         await until(() => q("#scMvFile"), "opened again");
