@@ -306,15 +306,22 @@
     } catch (e) { console.warn("fix advice:", e); }
     return bad ? `<p class="hint" id="scMvAdvice">It shakes, turns around or sinks into the floor in places: Smooth and fix should help.</p>` : "";
   }
+  // (28 Dec 2026) how a copied movement was made, as the copy box kept it (nothing for one copied before that)
+  const MADE_BY = new Map([["helper", "Copied with the capture helper"], ["window", "Copied in this window"]]);
+  function madeBy(r) {
+    const by = copiedMoves(r).map(m => MADE_BY.get(m.src) || ""), one = by.every(t => t === by[0]);
+    const text = one ? by[0] || "" : by.map((t, k) => t && `Movement ${k + 1}: ${t.toLowerCase()}.`).filter(Boolean).join(" ");
+    return text ? `<p class="hint" id="scMvBy">${text}${one ? "." : ""}</p>` : "";
+  }
   function motionHtml(a, r, dis) {
     const m = r.motion, first = esc(a.sim?.first || r.name || "this Sim");
-    return (m ? `<p class="sc-snd">${esc(m.name || "Copied from a video")}, ${((m.lift.length - 1) / m.fps).toFixed(1)} s</p>`
+    return (m ? `<p class="sc-snd">${esc(m.name || "Copied from a video")}, ${((m.lift.length - 1) / m.fps).toFixed(1)} s</p>` + madeBy(r)
         + ((r.more || []).length ? `<p class="hint">Then ${r.more.length === 1 ? "1 more movement" : r.more.length + " more movements"}, each joined smoothly to the one before (${(copiedMoves(r).reduce((t, x) => Math.max(t, moveEnd(x)), 0) - m.at).toFixed(1)} s in all).</p>` : "")
         + field("Starts at (seconds)", `<input type="number" id="scMvAt" min="0" max="60" step="0.1" value="${m.at}"${dis ? " disabled" : ""}>`)
       : `<p class="hint">Copy how someone moves in a video onto ${first}.</p>`)
       + `<div class="sc-tools"><button type="button" class="btn small" id="scMvOpen"${dis ? " disabled" : ""}>${m ? "Another video…" : "Copy a dance or move from a video…"}</button>`
       + (m ? `<button type="button" class="btn small" id="scMvFix" title="Smooth it out, and keep feet on the floor"${dis ? " disabled" : ""}>Smooth and fix…</button><button type="button" class="btn small" id="scMvLoop" title="Trim it so the end meets the start"${dis || r.more?.length ? " disabled" : ""}>Make it loop</button><button type="button" class="btn small" id="scMvOff"${dis ? " disabled" : ""}>Remove</button>` : "") + `</div>`
-      + (m && !S.anim ? `<p class="hint">It plays with the timeline: choose Timeline at the top.</p>` : "")
+      + (m && !S.anim ? `<p class="hint">It plays with the timeline: choose Timeline under Movement, at the top.</p>` : "")
       + (m && !dis ? fixAdvice(a, r) : "")
       + (m && MOTION_REPORTS.get(r.guid) ? hintMore(esc(reportHead(MOTION_REPORTS.get(r.guid))), esc(reportLine(MOTION_REPORTS.get(r.guid), S.scene.free))) : "");
   }
@@ -736,12 +743,14 @@
     place();
   }
   const btn = (id, label, tip, extra = "", cls = "") => `<button type="button" class="btn small${cls ? " " + cls : ""}" id="${id}" title="${esc(tip)}"${extra}>${label}</button>`;
-  // (0.23, Part 7) one row: In the scene, the tools, Undo and Redo, View, Dance from a video, Timeline, Save picture,
-  // File, More and Close. A menu stays open across redraws (S.menu) and closes on a choice, a click elsewhere or
-  // Escape. cls "sc-wide": left out of a narrow window, where More has it instead ("sc-narrow")
-  const menu = (id, label, tip, items, cls = "") => `<div class="sc-menu${cls ? " " + cls : ""}"><button type="button" class="btn small sc-menu-btn" id="${id}" data-sc-menu="${id}" aria-expanded="${S.menu === id}" aria-controls="${id}Pop" aria-haspopup="true" title="${esc(tip)}">${label}</button>`
+  // (0.23, Part 7) one row, in four groups since 28 Dec 2026 (the owner's choice): the scene (its name, with what File
+  // had), who's in it, the tools with View, Undo and Redo, and Movement; then Save picture or video, ⋯ and Close. A
+  // menu stays open across redraws (S.menu) and closes on a choice, a click elsewhere or Escape. cls "sc-wide": left
+  // out of a narrow window, where ⋯ has it instead ("sc-narrow")
+  const menu = (id, label, tip, items, cls = "", extra = "") => `<div class="sc-menu${cls ? " " + cls : ""}"><button type="button" class="btn small sc-menu-btn" id="${id}" data-sc-menu="${id}" aria-expanded="${S.menu === id}" aria-controls="${id}Pop" aria-haspopup="true" title="${esc(tip)}"${extra}>${label}</button>`
     + `<div class="sc-menu-pop" id="${id}Pop"${S.menu === id ? "" : " hidden"}>${items}</div></div>`;
   const mi = (attrs, label, tip) => `<button type="button" class="sc-mi" ${attrs} title="${esc(tip)}">${label}</button>`;
+  const mi2 = (attrs, label, tip) => `<button type="button" class="sc-mi sc-mi2" ${attrs}><b>${label}</b><small>${esc(tip)}</small></button>`;   // (what it does, under its name)
   // (a menu closed where it is, nothing else drawn again: a list the player just opened elsewhere stays open)
   function closeMenus() {
     S.menu = "";
@@ -755,37 +764,35 @@
     const n = S.scene.sims.length + S.scene.items.length, qual = store.get("scQuality", "auto");
     const views = VIEWS.map(([k, nm, tip]) => mi(`data-sc-view="${k}"`, k === "fit" ? "Fit everyone in" : nm, tip)).join("") + mi(`data-sc-view="reset"`, "Starting view", "Back to the starting view (Home)")
       + mi(`data-sc-follow="1" aria-pressed="${!!S.follow}"`, S.follow ? "Stop following" : "Follow the selected Sim", "The camera stays on them as they move");
-    const file = (ids = true) => mi(ids ? `id="scSave"` : `data-sc-do="scSave"`, "Save scene", "Keep this scene to open again later (Ctrl+S)")
-      + mi(`${ids ? `id="scSaveNew"` : `data-sc-do="scSaveNew"`}${S.id ? "" : " disabled"}`, "Save as a new scene", "Keep a copy under another name; this one stays")
-      + mi(ids ? `id="scNewScene"` : `data-sc-do="scNewScene"`, "New scene", "An empty scene; this one is kept if it isn't saved")
-      + mi(ids ? `id="scOpen"` : `data-sc-do="scOpen"`, "Open or start a scene", "Open a saved scene, or start a new one")
-      + mi(ids ? `id="scVideos"` : `data-sc-do="scVideos"`, "Videos…", "Put clips, pictures and music together into a video");
-    t.innerHTML = `<h2 class="sc-title" id="scTitle">${esc(sceneTitle())}${S.dirty && S.id ? ` <small>changed</small>` : ""}</h2>`
-      + btn("scAddTop", "Add…", "Add a Sim, household, photo Sim, pet or furniture", ` data-sc-add="any"`)   // (8.37, item 25: a button of its own)
-      + menu("scListMenu", `In the scene (${n})`, "The Sims and furniture in this scene", sceneList())
-      + `<div class="sc-grp sc-seg" role="group" aria-label="Tool">` + TOOLS.map(([k, nm, tip]) => `<button type="button" class="chip-btn${S.tool === k ? " on" : ""}" id="scTool-${k}" data-sc-tool="${k}" aria-pressed="${S.tool === k}" title="${esc(tip)}">${nm}</button>`).join("") + `</div>`
-      + `<div class="sc-grp">` + btn("scUndo", "Undo", "Undo the last change (Ctrl+Z)", S.done.length ? "" : " disabled") + btn("scRedo", "Redo", "Redo what was undone (Ctrl+Y)", S.undone.length ? "" : " disabled", "sc-wide sc-midhide")
-      + menu("scViewMenu", "View", "Look from the front, side or above, or fit everyone in", views, "sc-wide") + `</div>`
-      + `<div class="sc-grp">` + btn("scCopy", "Dance from a video", "A dance or move, or a whole music video, onto your Sims", "", "sc-wide sc-tighthide")
-      + btn("scAnim", "Timeline", "Poses on a timeline, played back smoothly", ` aria-pressed="${S.anim}"`, "sc-wide sc-midhide")
-      + btn("scPhoto", S.playing?.rec || S.playing?.record ? "Recording…" : "Save picture or video", "Save this picture or a video of it", S.playing?.rec || S.playing?.record ? " disabled" : "", "primary") + `</div>`
+    const one = (ids, id, label, tip, extra = "") => ids ? mi2(`id="${id}"${extra}`, label, tip) : mi(`data-sc-do="${id}"${extra}`, label, tip), sep = `<div class="sc-mi-sep"></div>`;
+    const file = (ids = true) => one(ids, "scSave", "Save scene", "Keep this scene to open again later (Ctrl+S)")
+      + one(ids, "scSaveNew", "Save as a new scene", "Keep a copy under another name; this one stays", S.id ? "" : " disabled") + sep
+      + one(ids, "scNewScene", "New scene", "An empty scene; this one is kept if it isn't saved")
+      + one(ids, "scOpen", "Open or start a scene", "Open a saved scene, or start a new one") + sep
+      + one(ids, "scVideos", "Videos…", "Put clips, pictures and music together into a video");
+    const move = (ids = true) => one(ids, "scCopy", "Dance from a video…", "A dance or move, or a whole music video, onto your Sims")
+      + one(ids, "scAnim", S.anim ? "Hide the timeline" : "Timeline", "Poses on a timeline, played back smoothly", ` aria-pressed="${S.anim}"`);
+    const qName = k => QUALITY.find(x => x[0] === k)[1] + (k === "auto" ? ` (${QUALITY.find(x => x[0] === Q.auto)[1]} now)` : ""), title = esc(sceneTitle());
+    t.innerHTML = `<h2 class="sr" id="scTitle">${title}</h2>`
+      + `<div class="sc-grp sc-wide" role="group" aria-label="The scene">` + menu("scFileMenu", `<span class="sc-title">${title}</span>${S.dirty && S.id ? ` <small>changed</small>` : ""}`, "Save this scene, or open another", file()) + `</div>`
+      + `<div class="sc-grp" role="group" aria-label="Who's in it">` + btn("scAddTop", "Add…", "Add a Sim, household, photo Sim, pet or furniture", ` data-sc-add="any"`)   // (8.37, item 25: a button of its own)
+      + menu("scListMenu", `In the scene (${n})`, "The Sims and furniture in this scene", sceneList()) + `</div>`
+      + `<div class="sc-grp" role="group" aria-label="Tools and view"><div class="sc-seg" role="group" aria-label="Tool">` + TOOLS.map(([k, nm, tip]) => `<button type="button" class="chip-btn${S.tool === k ? " on" : ""}" id="scTool-${k}" data-sc-tool="${k}" aria-pressed="${S.tool === k}" title="${esc(tip)}">${nm}</button>`).join("") + `</div>`
+      + menu("scViewMenu", "View", "Look from the front, side or above, or fit everyone in", views, "sc-wide") + `<i class="sc-grpline" aria-hidden="true"></i>`
+      + btn("scUndo", ic("undo"), "Undo the last change (Ctrl+Z)", ` aria-label="Undo"${S.done.length ? "" : " disabled"}`) + btn("scRedo", ic("redo"), "Redo what was undone (Ctrl+Y)", ` aria-label="Redo"${S.undone.length ? "" : " disabled"}`) + `</div>`
+      + `<div class="sc-grp sc-wide" role="group" aria-label="Movement">` + menu("scMoveMenu", "Movement", "A dance from a video, and the timeline", move()) + `</div>`
       + `<span class="sc-gap"></span>`
-      + menu("scFileMenu", "File", "Save this scene, or open another", file(), "sc-wide")
-      + menu("scMoreMenu", "More", "The game, quality, keys and help",
-          `<div class="sc-midcopy">` + mi(`data-sc-do="scRedo"${S.undone.length ? "" : " disabled"}`, "Redo", "Redo what was undone (Ctrl+Y)")
-          + mi(`data-sc-do="scAnim" aria-pressed="${S.anim}"`, S.anim ? "Hide the timeline" : "Timeline", "Poses on a timeline, played back smoothly")
-          + mi(`data-studio-guide="scene"`, "Guide", "How to do each thing in Scene") + `</div>`
-          + `<div class="sc-tightcopy">` + mi(`data-sc-do="scCopy"`, "Dance from a video…", "A dance or move, or a whole music video, onto your Sims") + `</div>`
-          + `<div class="sc-narrow"><div class="sc-mi-head">View</div>` + views + `<div class="sc-mi-head">File</div>` + file(false) + `</div>`
-          + `<div class="sc-mi-head">For the game</div>`
-          + mi(`id="scGameSong"`, "Put a song in the game…", "Your own song on one of the game's radio stations")
-          + mi(`id="scRecolour"`, "Make for the game…", "New colours of hair, clothes, furniture and make-up, with Undo")
-          + mi(`id="scMts"`, "Add from Mod The Sims…", "An item from a Mod The Sims page, checked, with Undo")
-          + mi(`id="scMade"`, "Tracker's changes…", "What the tracker put in the game, each with Undo")
-          + `<div class="sc-mi-head">Quality</div>` + QUALITY.map(([k, nm]) => mi(`data-sc-quality="${k}" aria-pressed="${qual === k}"`, (qual === k ? "✓ " : "") + nm + (k === "auto" && qual === "auto" ? ` (${QUALITY.find(x => x[0] === Q.auto)[1]} now)` : ""),
-            {auto: "Steps down by itself if playing can't keep up", high: "The sharpest picture, with floor shadows", balanced: "A little softer, for slower graphics", light: "Plainest and quickest: no floor shadows"}[k])).join("")
-          + `<div class="sc-mi-sep"></div>` + mi(`id="scKeys"`, "Keys and help", "Every key Scene understands, and what's new (?)"))
-      + `<button type="button" class="btn small sc-midhide" data-studio-guide="scene" title="How to do each thing in Scene">Guide</button>`
+      + btn("scPhoto", S.playing?.rec || S.playing?.record ? "Recording…" : "Save picture or video", "Save this picture or a video of it", S.playing?.rec || S.playing?.record ? " disabled" : "", "primary")
+      + menu("scMoreMenu", ic("more_horizontal"), "Guide, keys, the game and quality",
+          `<div class="sc-narrow"><div class="sc-mi-head">The scene</div>` + file(false) + `<div class="sc-mi-head">Movement</div>` + move(false) + `<div class="sc-mi-head">View</div>` + views + sep + `</div>`
+          + mi2(`data-studio-guide="scene"`, "Guide", "How to do each thing in Scene")
+          + mi2(`id="scKeys"`, "Keys and help", "Every key Scene understands, and what's new (?)") + sep
+          + mi2(`id="scGameSong"`, "Put a song in the game…", "Your own song on one of the game's radio stations")
+          + mi2(`id="scRecolour"`, "Make for the game…", "New colours of hair, clothes, furniture and make-up, with Undo")
+          + mi2(`id="scMts"`, "Add from Mod The Sims…", "An item from a Mod The Sims page, checked, with Undo")
+          + mi2(`id="scMade"`, "Tracker's changes…", "What the tracker put in the game, each with Undo") + sep
+          + `<details class="sc-mi-fold"><summary class="sc-mi sc-mi2"><b>Quality: ${qName(qual)}</b><small>High, Balanced or Light</small></summary>` + QUALITY.map(([k, nm]) => mi(`data-sc-quality="${k}" aria-pressed="${qual === k}"`, (qual === k ? "✓ " : "") + (qual === k ? qName(k) : nm),
+            {auto: "Steps down by itself if playing can't keep up", high: "The sharpest picture, with floor shadows", balanced: "A little softer, for slower graphics", light: "Plainest and quickest: no floor shadows"}[k])).join("") + `</details>`, "", ` aria-label="More"`)
       + `<button type="button" class="x sc-close" id="scClose" aria-label="Close" title="Close Scene; the scene is kept">×</button>`;
   }
   // (Part 7) the In the scene menu: each Sim and piece, to select (Shift+click for several), hide or lock, and one

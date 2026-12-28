@@ -823,19 +823,20 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
     }
     view.draw(view.yaw, view.tilt, view.zoom, view.lift);
   };
+  const loads = [];   // (each part's textures: view.loaded, for a picture taken once they're all on)
   const texFor = (part, ids, again = false) => {   // (again: after a graphics card reset, onReady isn't called twice)
     if (ids?.coat) {   // a pet's coat, painted here from the game's colours and masks (f3dCoat)
       const flat = [...ids.coat.flatMap(([t, m]) => [t, m]), ids.alpha];
-      Promise.all(flat.map(id => id ? f3dTex(id) : null)).then(imgs => {
+      loads.push(Promise.all(flat.map(id => id ? f3dTex(id) : null)).then(imgs => {
         if (!imgs[0] || gl.isContextLost()) return;
         const layers = ids.coat.map((l, k) => [imgs[2 * k], imgs[2 * k + 1], l[2]]).filter(([t], k) => t || !k);
         upload(part, f3dCoat(layers, ids.alpha ? imgs[flat.length - 1] : null));
-      }).then(() => { if (part === face && !again) onReady?.(); });
+      }).then(() => { if (part === face && !again) onReady?.(); }));
       return;
     }
     const list = (Array.isArray(ids) ? ids : [ids]).filter(Boolean);
     if (!list.length) { if (part === face && !again) onReady?.(); return; }   // (7.80) nothing to wait for: ready now
-    Promise.all(list.map(f3dTex)).then(imgs => {
+    loads.push(Promise.all(list.map(f3dTex)).then(imgs => {
       if (part.kind === "hair") imgs = imgs.filter(Boolean);   // no scalp to be had: the hair's texture alone
       if (!imgs[0] || gl.isContextLost()) return;
       if (imgs.length === 1) return upload(part, imgs[0]);
@@ -846,7 +847,7 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
         imgs = [{w, h, rgba: new Uint8Array(w * h * 4)}, ...imgs];
       }
       upload(part, f3dLayers(imgs));
-    }).then(() => { if (part === face && !again) onReady?.(); });
+    }).then(() => { if (part === face && !again) onReady?.(); }));
   };
   // Expressions: each point of the face moves by up to 4 of the game's blend shapes, as much as the expression
   // sets each (only the adult-style face rig: its "faceblends" and teeth; toddlers keep a resting face).
@@ -1001,7 +1002,7 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
     if (!bodyAnim) { halt(); express(stillPose); view.draw(view.yaw, view.tilt, view.zoom, view.lift); }
   };
   const stop = () => { halt(); bodyAnim = null; faceAnim = null; };
-  const view = {yaw: 0, tilt: 0, zoom: 1, lift: 0, range, gl, express, play, playFace, stop, shown, playedAt,
+  const view = {yaw: 0, tilt: 0, zoom: 1, lift: 0, range, gl, express, play, playFace, stop, shown, playedAt, get loaded() { return Promise.all(loads); },
     draw(yaw, tilt = 0, zoom = 1, lift = 0) {
     Object.assign(view, {yaw, tilt, zoom, lift});
     if (gl.isContextLost()) return;
@@ -1426,7 +1427,7 @@ function renderMatchPicker() {
   const title = k => k === "~town" ? "Townies &amp; other Sims" : k.startsWith("~bin ") ? `${esc(k.slice(5))} household (Family Bin)` : `${esc(k)} household`;
   $("#dBody").innerHTML = singles.length
     ? `<p class="hint" style="margin-top:0">Every single teen and older Sim in the neighbourhood: your households first, then the Family Bin, then townies. Choose one to see everyone they could date or marry, the turn-ons they share, and what their children could look like.</p>`
-      + `<div class="search" style="margin-bottom:8px"><label class="sr" for="pickQ">Find a Sim</label><input type="search" id="pickQ" placeholder="Type a name…" value="${esc(pickQ)}"></div>`
+      + `<div class="search" style="margin-bottom:8px">${ic("search")}<label class="sr" for="pickQ">Find a Sim</label><input type="search" id="pickQ" placeholder="Type a name…" value="${esc(pickQ)}"></div>`
       + `<p class="hint" id="pickNone" role="status" hidden></p>`
       + keys.map(k => `<div class="pick-group"><h3 class="sec">${title(k)} <span class="count">${groups.get(k).length}</span></h3>${groups.get(k).sort((a, b) => fullName(a).localeCompare(fullName(b))).map(row).join("")}</div>`).join("")
     : data.sims.some(x => canDate(x) && (x.first || x.last)) ? `<div class="empty"><h2>Everyone's taken</h2>Every teen and adult in this neighbourhood already has a partner.</div>`

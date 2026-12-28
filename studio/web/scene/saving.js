@@ -40,7 +40,7 @@
   }
   async function newScene() {
     if (held()) return;
-    if (await openDoc(blank()) && S.open) toast("Started a new scene. Your last one is under File, Open or start a scene.", false, 8000);
+    if (await openDoc(blank()) && S.open) toast("Started a new scene. Your last one is under its name at the top, Open or start a scene.", false, 8000);
   }
   async function openDoc(doc, id = "", keep = false) {
     if (held()) return false;   // (0.74: a change still being made would otherwise land in the new scene's Undo)

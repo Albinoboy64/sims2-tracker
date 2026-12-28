@@ -51,7 +51,7 @@ async function openMap(lotId, at) {
   $("#mapClose").focus();
   if (MAP.hood !== current) Object.assign(MAP, {geo: {}, base: {}, story: {}, pics: {}});
   MAP.hood = current; MAP.sel = lotId ?? null; MAP.v = stamp || Date.now();   // a new save, fresh lot pictures
-  $("#mapTitle").textContent = data.name;
+  $("#mapTitle").innerHTML = `Map <small>${esc(data.name)}</small>`;
   $("#mapSide").innerHTML = loadingHtml("Reading the map from your save");
   if (!await loadMapSummary(true)) return;   // its error stays on screen
   let area = "main";

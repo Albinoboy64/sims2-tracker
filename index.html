@@ -7,6 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 32'%3E%3Cpath d='M10 0 20 16 10 32 0 16z' fill='%2337b24d'/%3E%3C/svg%3E">
 <style>
 <!-- include page/tracker.css -->
+<!-- include page/look.css -->
 </style>
 <script>
 /* The look the player chose (Settings → Look and comfort), applied before anything is drawn, so there's no flash of
@@ -145,7 +146,7 @@
         <label><input type="checkbox" id="showTownies"><span>Townies &amp; other Sims<small>Everyone who doesn't live in one of your households: townies, service Sims and so on.</small></span></label>
         <label><input type="checkbox" id="showDead"><span>Sims who have died</span></label>
         <label><input type="checkbox" id="showGone"><span>Sims who left the save<small>Moved away, deleted or merged. The tracker still remembers them.</small></span></label>
-        <label id="hideUglyRow"><input type="checkbox" id="hideUgly"><span>Hide townies you rated 👎 ugly<small>Rate them in the Rate looks column or on a Sim's page. Townies you rated 💖 pretty are listed first.</small></span></label>
+        <label id="hideUglyRow"><input type="checkbox" id="hideUgly"><span>Hide townies you rated ugly<small>Rate them in the Rate looks column or on a Sim's page. Townies you rated pretty are listed first.</small></span></label>
         <div id="whereBox" hidden>
           <div class="menu-head">Where they live</div>
           <label class="where-pick"><span>Households living<small>Areas attached to the neighbourhood, like a University or Downtown.</small></span>
@@ -216,42 +217,42 @@
 <div class="ctx col-ctx" id="colCtx" role="menu" aria-label="Column options" hidden></div>
 <div class="shade" id="shade"></div>
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="dName">
-  <div class="d-nav" id="dNav" hidden><button class="btn subtle small" id="dBack" type="button" title="Back to what you had open before (Alt+Left)"><span class="ic-slot" data-ic="arrow_left" aria-hidden="true"></span> <span id="dBackTo">Back</span></button></div>
-  <div class="d-head" id="dHead"></div>
+  <div class="d-top"><div class="d-nav" id="dNav" hidden><button class="btn subtle small" id="dBack" type="button" title="Back to what you had open before (Alt+Left)"><span class="ic-slot" data-ic="arrow_left" aria-hidden="true"></span> <span id="dBackTo">Back</span></button></div>
+    <span class="d-kind" id="dKind"></span>
+    <div class="d-head" id="dHead"></div></div>
   <div class="d-actions" id="dActions"></div>
   <div class="tabs" id="dTabs" role="tablist"></div>
   <div class="d-body" id="dBody"></div>
 </aside>
 
 <section class="treeview" id="treeview" aria-label="Family tree">
-  <div class="tv-bar"><button class="btn subtle nav-back" type="button" data-nav-back hidden title="Back to what you had open before (Alt+Left)">← Back</button>
+  <div class="tv-bar"><button class="btn subtle nav-back" type="button" data-nav-back hidden title="Back to what you had open before (Alt+Left)">Back</button>
     <h2 id="treeTitle">Family tree</h2>
-    <button class="btn" id="treeLegacy" type="button" title="Every generation of a founder's family, with heirs">👑 Legacy family</button>
-    <label class="sr" for="treePick">Show the family of</label>
-    <select id="treePick"></select>
-    <label><input type="checkbox" id="treeFaces" checked> Portraits</label>
-    <button class="btn" id="treeBack" title="The tree you saw before this one">‹ Previous tree</button>
-    <button class="btn" id="treePng" title="Save this tree as a picture in your Downloads folder">Save as picture</button>
+    <button class="btn subtle" id="treePng" type="button" title="Save this tree as a picture in your Downloads folder">Save as picture</button>
+    <button class="btn subtle" id="treeLegacy" type="button" title="Every generation of a founder's family, with heirs">Legacy family</button>
+    <details class="menu tree-more" id="treeMore"><summary class="btn subtle" aria-label="More for the family tree" title="Another Sim's family, and portraits"><span class="ic-slot" data-ic="more_horizontal" aria-hidden="true"></span></summary>
+      <div class="menu-panel menu-right"><div class="tree-pick"><label for="treePick">Show the family of</label><select id="treePick"></select></div>
+        <label><input type="checkbox" id="treeFaces" checked> Portraits</label></div></details>
     <button class="x" type="button" id="treeClose" aria-label="Close" title="Close (Esc)">×</button>
   </div>
   <div class="tree" id="tree"></div>
 </section>
 <section class="fullview" id="statsview" aria-label="Stats">
-  <div class="tv-bar"><button class="btn subtle nav-back" type="button" data-nav-back hidden title="Back to what you had open before (Alt+Left)">← Back</button><h2 id="statsTitle">Stats</h2><button class="x" type="button" id="statsClose" aria-label="Close" title="Close (Esc)">×</button></div>
+  <div class="tv-bar"><button class="btn subtle nav-back" type="button" data-nav-back hidden title="Back to what you had open before (Alt+Left)">Back</button><h2 id="statsTitle">Stats</h2><button class="x" type="button" id="statsClose" aria-label="Close" title="Close (Esc)">×</button></div>
   <div class="fv-body" id="statsBody"></div>
   <p class="sr" id="chartKeys">Use the left and right arrow keys to go from point to point.</p><div class="sr" id="chartSay" role="status" aria-live="polite"></div>
 </section>
 <section class="fullview ccview" id="ccview" aria-label="Downloads check">
-  <div class="tv-bar"><button class="btn subtle nav-back" type="button" data-nav-back hidden title="Back to what you had open before (Alt+Left)">← Back</button><h2 id="ccTitle">Downloads check</h2><select id="ccGame" aria-label="Game" hidden></select><button class="x" type="button" id="ccClose" aria-label="Close" title="Close (Esc)">×</button></div>
+  <div class="tv-bar"><button class="btn subtle nav-back" type="button" data-nav-back hidden title="Back to what you had open before (Alt+Left)">Back</button><h2 id="ccTitle">Downloads check</h2><select id="ccGame" aria-label="Game" hidden></select><button class="x" type="button" id="ccClose" aria-label="Close" title="Close (Esc)">×</button></div>
   <div class="fv-body" id="ccBody"></div>
 </section>
 <section class="fullview mapview" id="mapview" aria-label="Neighbourhood map">
-  <div class="tv-bar"><button class="btn subtle nav-back" type="button" data-nav-back hidden title="Back to what you had open before (Alt+Left)">← Back</button>
+  <div class="tv-bar"><button class="btn subtle nav-back" type="button" data-nav-back hidden title="Back to what you had open before (Alt+Left)">Back</button>
     <h2 id="mapTitle">Map</h2>
     <div class="map-areas" id="mapAreas" role="tablist" aria-label="Areas"></div>
-    <button class="btn" id="mapAbove" type="button" aria-pressed="true" title="Each lot as the game draws it, or plain colours">Houses from above</button>
-    <button class="btn" id="mapLots" type="button" title="Every lot, and who lives where">Lots</button>
-    <button class="btn" id="mapPng" title="Save this map as a picture in your Downloads folder">Save as picture</button>
+    <button class="btn subtle" id="mapAbove" type="button" aria-pressed="true" title="Each lot as the game draws it, or plain colours">Houses from above</button>
+    <button class="btn subtle" id="mapLots" type="button" title="Every lot, and who lives where">Lots</button>
+    <button class="btn subtle" id="mapPng" title="Save this map as a picture in your Downloads folder">Save as picture</button>
     <button class="x" type="button" id="mapClose" aria-label="Close" title="Close (Esc)">×</button>
   </div>
   <div class="map-main">

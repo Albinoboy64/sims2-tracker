@@ -123,7 +123,7 @@ async function openStats(fid) {
   if (!$("#statsview").classList.contains("show")) statsReturn = document.activeElement;
   $("#statsview").classList.add("show");
   $("#statsClose").focus();
-  $("#statsTitle").textContent = `${data.name} over time`;
+  $("#statsTitle").innerHTML = `Stats <small>${esc(data.name)} over time</small>`;   // (287) the side bar's name for it first
   $("#statsBody").innerHTML = loadingHtml("Working out the stats");
   let st;
   const hood = current, still = () => current === hood && $("#statsview").classList.contains("show");   // switched or closed meanwhile
@@ -133,7 +133,7 @@ async function openStats(fid) {
   charts = [];
   const homes = data.families.filter(f => f.household && f.members.some(g => simsByGuid().get(g) && !simsByGuid().get(g).dead));
   const fam = statsFam.hood === hood && statsFam.id !== "" ? homes.find(f => f.id === statsFam.id) : null, mine = fam && new Set(fam.members.concat("family:" + fam.id));
-  if (fam) $("#statsTitle").textContent = `The ${fam.name} household over time`;
+  if (fam) $("#statsTitle").innerHTML = `Stats <small>The ${esc(fam.name)} household over time</small>`;
   const sims = simsByGuid(), rows = st.rows, ev = fam ? st.events.filter(e => mine.has(e.subject)) : st.events, last = rows[rows.length - 1] || {};
   const hh = fam ? [fam] : homes;
   const living = data.sims.filter(s => s.playable && !s.dead && !s.gone && (!fam || mine.has(s.guid)));

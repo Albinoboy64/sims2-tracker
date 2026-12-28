@@ -11,6 +11,17 @@ Everything waiting here before went out in 8.91 to 8.97 (28 Dec 2026).
 
 - Scene: sunken hot tubs. The tub sits in the floor and Sims sit in the water, which bubbles while they're in it.
 - Scene: cushions on sofas and chairs go down where Sims sit or lie, and come up again after.
+- A calmer look: one slim heading on every page, one main button on each, and the rest quieter or under ⋯.
+- Today fills a wide screen with columns of cards, with who's up next first.
+- Back says where it goes, there's only one of it, and the Family tree no longer opens under a Sim's page.
+- Your ratings are a heart and a thumb down, filled in once you rate a Sim and easy to see in the light theme.
+- With larger text, portraits and the side bar's icons grow too.
+- Photo Sims: a face on every row, and about nine Sims on a screen instead of three. Put in the game, Share, Find a partner and See their children are under ⋯.
+- A Sim's page starts with what you play with: work, skills, wants and family. Their story and fan memes are at the end.
+- Scene's top buttons are in four groups: the scene, who's in it, the tools and Movement. Saving a scene is under its name, and the guide and everything else under ⋯.
+- Copying a video says what each way of finding people is best at, and a copied movement says how it was made.
+- There's a more accurate way to copy one person's movement, the capture helper, for those happy to set it up by hand: the Studio guide says how.
+- In a short window, Scene's controls sit beside the picture instead of under it.
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 
@@ -156,7 +167,9 @@ paintings, furniture, roofs, fences, ground paints: nothing on a photo to match.
 - **GitHub's private security reports** stay switched off (owner, 23 Dec 2026): `SECURITY.md` points to the issues page.
 - **Trial versions (56):** built for the release after 8.50. Each goes out as a GitHub pre-release and to everyone only when the owner says so
   (`tools\release.py --everyone vX`).
-- **The look** (plan 279 to 287): the owner wants before-and-after pictures of a few screens to pick from first. Nothing is built until they choose.
+- **The look** (plan 279 to 287): built from the seven pictures the owner chose on 28 Dec 2026 (`page/look.css`, and the short-window rules in
+  `studio/web/studio.css`). Left as they were, since no picture showed them: the ⠿, ▲▼ and ⤢ marks, the Live banner above the table, and side panels
+  at 500 px.
 
 ## Tested on the Legacy copy, 22 Dec 2026, third sitting (out in 8.46)
 

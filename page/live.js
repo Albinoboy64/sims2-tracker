@@ -440,13 +440,13 @@ function renderLotsPanel() {
 /* ================= Looks: your own pretty / ugly rating ================= */
 /* Kept in the tracker only (never in the game). "pretty-like" / "ugly-like" were rated along with a Sim
    whose face shape is like theirs (Similar faces); a rating you give a Sim yourself always wins. */
-const LOOK = {pretty: ["💖", "Pretty"], ugly: ["👎", "Ugly"]};
+const LOOK = {pretty: ["rate_pretty", "Pretty"], ugly: ["rate_ugly", "Ugly"]};   // (281) line icons, filled once rated
 function looksButtons(s, big) {
   const v = mine(s, "looks"), base = v.replace("-like", ""), like = v.endsWith("-like");
   return Object.entries(LOOK).map(([k, [icon, word]]) => {
     const on = base === k, tip = on ? `Rated ${word.toLowerCase()}${like ? " along with a Sim with a similar face" : ""}. Click to clear.` : `Rate ${s.first || "this Sim"} ${word.toLowerCase()}`;
-    return big ? `<button class="btn small" data-look="${s.guid}" data-v="${k}" aria-pressed="${on}" title="${esc(tip)}">${icon} ${word}${on && like ? " (similar face)" : ""}</button>`
-               : `<button class="lk${on ? " on" : ""}${on && like ? " like" : ""}" data-look="${s.guid}" data-v="${k}" aria-pressed="${on}" aria-label="${esc(tip)}" title="${esc(tip)}">${icon}</button>`;
+    // (rated along with a Sim who has a similar face: coloured, but not filled)
+    return `<button class="lk${big ? " big" : ""}${on ? " on" : ""}${on && like ? " like" : ""}" type="button" data-look="${s.guid}" data-v="${k}" aria-pressed="${on}" aria-label="${esc(tip)}" title="${esc(tip)}">${ic(icon + (on && !like ? "_filled" : ""))}</button>`;
   }).join("");
 }
 async function setLooks(guids, value) {
@@ -459,7 +459,7 @@ async function setLooks(guids, value) {
       n.looks = value;
     }
     render();
-    if (panel?.kind === "sim") keepFocus(renderPanel);   // (8.35) the keyboard stays on 💖 or 👎
+    if (panel?.kind === "sim") keepFocus(renderPanel);   // (8.35) the keyboard stays on the rating
     return true;
   } catch (e) { toast(couldnt("save the rating", e), true); return false; }   // the caller's Undo is only for a saved change
 }
@@ -470,7 +470,7 @@ document.addEventListener("click", e => {
   if (!s) return;
   const now = mine(s, "looks").replace("-like", "");
   const v = now === b.dataset.v && !mine(s, "looks").endsWith("-like") ? "" : b.dataset.v;
-  setLooks([s.guid], v).then(ok => ok && toast(v ? `${LOOK[v][0]} ${s.first} rated ${LOOK[v][1].toLowerCase()}` : `Rating cleared for ${s.first}`));
+  setLooks([s.guid], v).then(ok => ok && toast(v ? `${s.first} rated ${LOOK[v][1].toLowerCase()}` : `Rating cleared for ${s.first}`));
 });
 /* Similar faces: Sims whose face shape (from the save's own 3D faces) is like this Sim's. */
 async function openLookalikes(guid) {
@@ -509,11 +509,11 @@ function lookalikeHtml(s) {
   const all = r.similar.filter(([g, d]) => d <= L.bit && sims.get(g) && !sims.get(g).dead && !sims.get(g).gone && (sims.get(g).first || sims.get(g).last));
   const list = all.slice(0, 48), more = all.length - list.length;
   if (!list.length) return head + `<p class="hint">Nobody in this neighbourhood has a face much like ${esc(s.first)}'s.</p>${close}</section>`;
-  const mark = x => { const v = mine(x, "looks"); return v ? ` ${LOOK[v.replace("-like", "")][0]}` : ""; };
+  const mark = x => { const v = mine(x, "looks"); const [icon, word] = LOOK[v.replace("-like", "")] || []; return icon ? ` ${ic(icon + (v.endsWith("-like") ? "" : "_filled"), "lk-mark")}<span class="sr">rated ${word.toLowerCase()}</span>` : ""; };
   return head + `<p class="hint" style="margin:0">Compared by the shape of their face, from the 3D faces in your save (not skin, hair or make-up): many townies share one of the game's ready-made face shapes. Tick who to rate; the closest are ticked already.</p>`
     + `<div class="lk-list">${list.map(([g, d]) => { const x = sims.get(g); return `<label class="lk-item"><input type="checkbox" data-lk-pick="${g}"${d <= L.very ? " checked" : ""}>${faceHtml(x, "", true)}<span><b>${esc(fullName(x))}</b>${mark(x)}<small>${word(d)}${x.playable ? "" : " · townie"}</small></span></label>`; }).join("")}</div>`
     + (more ? `<p class="hint" style="margin:4px 0 0">And ${more} more a bit alike, not listed.</p>` : "")
-    + `<div class="lk-actions"><button class="btn small primary" data-lk-rate="pretty-like">💖 Rate the ticked ones pretty</button><button class="btn small" data-lk-rate="ugly-like">👎 Rate the ticked ones ugly</button>`
+    + `<div class="lk-actions"><button class="btn small primary" data-lk-rate="pretty-like">${ic("rate_pretty")} Rate the ticked ones pretty</button><button class="btn small" data-lk-rate="ugly-like">${ic("rate_ugly")} Rate the ticked ones ugly</button>`
     + `<button class="btn small link" data-lk-rate="">Clear their ratings</button>${close}</div>`
     + `<p class="hint" style="margin:6px 0 0">A rating you gave a Sim yourself is never changed here.</p></section>`;
 }

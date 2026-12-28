@@ -279,11 +279,13 @@ stages, when each Sim grows up, zodiac, aspirations, Lifetime Wants, careers,
 jobs, hobbies, Family Funds and partners, all straight from your save.
 
 - **Click a Sim's name** for everything about them, in tabs: *Overview* (their
-  goals first, then everything from the save, with links to jump to each part),
+  goals first, then what you play with, like work, skills and wants, and their story
+  last, with links to jump to each part),
   *Relationships*, *Notes* and *Timeline*. The Timeline's *Story view* shows every
   life-stage portrait, their family, the game's own memories and milestones,
-  which you can save as a picture. The header has 💖/👎 Looks, 👑 Heir, Find a
-  partner, their household and **Family tree**; ⋯ has Similar faces
+  which you can save as a picture. A heart and a thumb by their name
+  rate their looks. Under it are **Pose in Scene**, **Family tree** and Find a
+  partner; ⋯ has their household, See in 3D, 👑 Mark as heir, Similar faces
   and **Missing custom content** (the Sims check in the Downloads check).
 - **A Sim's menu in the table:** right-click a Sim's row, or press Shift+F10 (or
   the menu key) on it, to open their page, rate their looks, mark or unmark the
@@ -331,7 +333,7 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
   up, and its 🏆 chip shows the challenge and its score (or offers ＋ Challenge or
   goal). A small dot marks something that changed in the last save: select it for
   that Sim's Timeline.
-- **💖 Looks:** rate any Sim 💖 pretty or 👎 ugly with one click in the Looks
+- **Looks:** rate any Sim pretty (the heart) or ugly (the thumb) with one click in the Looks
   column or on their page (click again to clear), handy for going through townies
   to find ones to play with. On a Sim's page, **Similar faces** lists everyone
   whose face shape is like theirs, worked out from the 3D faces saved in your game (not
@@ -1154,9 +1156,9 @@ it, and at the top of the Studio guide). Every Studio tool has a **Guide** butto
 Since 7.83 **Studio** is part of the tracker (it makes the download about 120 MB,
 for its face and pose models). **Faces** opens in the side drawer (Babies is with
 it under Family & love), **Scene**, **Videos** and **Make for the game** fill the
-window, and **Photo Sims** lists every Sim made from a photo, each with
-Change, Put in the game, Share, Pose in Scene and Undo, Find a partner and See their
-children (teens and older), and **New photo Sim**. The **Lot maker** (in
+window, and **Photo Sims** lists every Sim made from a photo with
+their face, each with Change and Pose in Scene, and Put in the game (or Undo), Share,
+Find a partner and See their children (teens and older) under ⋯, and **New photo Sim**. The **Lot maker** (in
 Studio's side bar) builds lots for the game's lot bin. Its tools for bringing in a
 plan, photo or scan, and a family and a Sims2Pack, are folded until you open them; a
 floor plan picture and its scale are kept with the lot (in this browser) and come back
@@ -1269,12 +1271,12 @@ under them as clips are trimmed or moved, Shift+click selects several, **[** and
 all), and **Split** names the clip it will cut. **Make the video** makes one MP4 in
 the page and saves it straight away; a long one can be stopped and carried on
 later, and so can copying a video file in be stopped. A video you delete is kept until you press **Clear them…**
-under **Open a video**. In Scene, **File → Videos…** opens the editor. Videos opens straight into the editor (Scene loads quietly behind it, as it
+under **Open a video**. In Scene, **Videos…** under the scene's name opens the editor. Videos opens straight into the editor (Scene loads quietly behind it, as it
 draws the Scene clips), and the top bar says when the video is kept. **Make a
-music video…** (in File, or Add's Music videos) opens Scene's music video maker,
+music video…** (in Videos' File menu, or Add's Music videos) opens Scene's music video maker,
 which says up front who dances, where, and how the camera follows the song; a
 music video keeps the scene it was made in, so Carry on can open it again. Scene's
-button for it is **Dance from a video**; **Make it loop** trims a copied movement so its end meets its start (one that starts late comes forward to the start, and its music and lights with it), **Add it to a
+button for it is **Movement → Dance from a video…**, which says how each movement was copied; **Make it loop** trims a copied movement so its end meets its start (one that starts late comes forward to the start, and its music and lights with it), **Add it to a
 video** puts a finished music video at the end of one of your videos, and Scene records clips (**Record a
 clip**). Videos are kept in the tracker's data folder, never in the game, and show
 on the pages of the Sims in them (Remove takes one off a Sim's page, with Undo).

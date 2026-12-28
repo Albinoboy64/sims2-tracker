@@ -45,7 +45,7 @@
       let name = "", tracks = null, from = 0, step = 1 / MOTION_FPS, trim = null, cuts = [], cutsDone = false, frames = null, isPhoto = false, at = 0, long = 0;
       let srcFile = null, srcId = "";   // (0.32: the video for the capture helper: the file chosen, or the tracker's copy of a fetched one)
       let cutSpans = [], cutsFound = false;   // (0.32: parts already looked through for cuts, when the whole video wasn't; 0.51: whether it all was)
-      let pins = [], pickMode = null, helperPick = -1, helperReady = false;   // (0.52: the clicks on people; 0.53: who the helper was asked to follow)
+      let pins = [], pickMode = null, helperPick = -1, helperReady = false, helperKnown = false;   // (0.52: the clicks on people; 0.53: who the helper was asked to follow)
       // (foundAs: what the people were found with; findPace: seconds a frame; looked: each person's closer look, kept so
       // Back and the preview's ticks don't look again; raws: the movements made, by the choices they were made with)
       let foundAs = "", findPace = 0.4, looked = new Map(), sits = new Map(), picks = [], raws = new Map(), player = null, finals = null, workN = 0, stripV = null, stripN = 0, letGo = false;
@@ -56,15 +56,17 @@
       let fixAll = fixStart(), smoothWas = null;   // (smoothWas: the smoothing to go back to after Move like a Sims 2 animation)
       const rememberAll = () => { remember(); fixKeep(smoothWas !== null && !fixAll.smooth ? {...fixAll, smooth: smoothWas} : fixAll); };
       const fixOf = new Map(), fixFor = j => fixOf.get(j) || fixAll;   // (fixOf: a Sim's own fixes, where they were set apart)
-      api("/api/studio/helper").then(r => { helperReady = !!r.ready; how(); }).catch(() => {});
+      api("/api/studio/helper").then(r => { helperReady = !!r.ready; helperKnown = true; how(); }).catch(() => {});
       // (635) how they're found: the capture helper follows one person, so with two or more picked it's this window
       const manyPicked = () => new Set(pins.map(p => p.who)).size > 1, byHelper = () => helperReady && !isPhoto && C.helper && !manyPicked();
       const how = () => {
-        const b = $b("#scMvHelpBox"), on = byHelper();
+        const b = $b("#scMvHelpBox"), on = byHelper(), photo = $b("#scMvPhotoSay");
+        if (photo) photo.hidden = !helperReady;
         if (!b) return;
+        $b("#scMvHelpNone").hidden = !helperKnown || helperReady;
         b.hidden = !helperReady; $b("#scMvStillRow").hidden = !on;
         for (const r of b.querySelectorAll("[name=scMvHow]")) { r.checked = (r.value === "helper") === on; if (r.value === "helper") r.disabled = manyPicked(); }
-        $b("#scMvHowSay").textContent = manyPicked() ? "You picked more than one person, and the helper follows one." : on ? "It takes a minute or two, and gives a steadier copy." : "";
+        $b("#scMvHowSay").textContent = manyPicked() ? "You picked more than one person, and the helper follows one." : "";
         $b("#scMvFollow").textContent = on ? "The clearest person in view is followed. In a crowd, click the one you want first." : "Everyone in view is looked for, up to 6 people. In a crowd, click the ones you want first.";
       };
       const fmt = x => x.toFixed(1) + " s", nameOf = j => act(j)?.sim?.first || simRec(j)?.name || "The Sim", names = () => picks.map(([, j]) => nameOf(j));
@@ -159,8 +161,8 @@
         const k = Math.min(1, 2048 / Math.max(bm.width, bm.height));   // (a very big photo drawn at most 2048 across)
         img.width = img.videoWidth = Math.round(bm.width * k); img.height = img.videoHeight = Math.round(bm.height * k);
         img.getContext("2d").drawImage(bm, 0, 0, img.width, img.height); bm.close();
-        $b("#scMvSet").innerHTML = `<h4>Whose pose to copy</h4><p class="hint">Everyone in the photo is looked for, up to 6 people. Next you choose which Sim takes whose pose.</p>`;
-        $b("#scMvFind").disabled = false; dots(img);
+        $b("#scMvSet").innerHTML = `<h4>Whose pose to copy</h4><p class="hint">Everyone in the photo is looked for, up to 6 people. Next you choose which Sim takes whose pose.</p><p class="hint" id="scMvPhotoSay" hidden>The capture helper needs a video, so photos are always read in this window.</p>`;
+        how(); $b("#scMvFind").disabled = false; dots(img);
       };
       // ---- step 1: the part to copy, who to follow, cuts and speed
       // the part: two handles on a strip of frames and a playhead; the part itself, or the bar under a long video,
@@ -172,9 +174,9 @@
           + `<input type="range" id="scTrimA" data-no-number step="0.05" aria-label="Start of the part to copy"><input type="range" id="scTrimB" data-no-number step="0.05" aria-label="End of the part to copy"></div>`
           + (dur > TRIM_WHOLE ? `<input type="range" class="sc-trimat" id="scTrimAt" data-no-number min="0" step="0.1" aria-label="Where in the video the part is" title="Move the part along the video">` : "")
           + `<output id="scTrimSay" aria-live="polite"></output><div class="sc-mvrow sc-trimrow"><button type="button" class="btn small" id="scTrimIn" title="Start the part here (I)">Set start here</button><button type="button" class="btn small" id="scTrimOut" title="End the part here (O)">Set end here</button><p class="hint" id="scTrimMax"></p></div>`
-          + `<h4>Who to follow</h4><p class="hint" id="scMvFollow"></p><div class="sc-tools"><button type="button" class="btn small" id="scMvPick" title="Click the person to follow in each shot">Pick who to follow…</button></div>`
-          + `<div id="scMvHelpBox" role="radiogroup" aria-labelledby="scMvHowHead" hidden><h4 id="scMvHowHead">How to find them</h4><label class="sc-check"><input type="radio" name="scMvHow" value="helper"> With the capture helper: closest, for one person</label>`
-          + `<label class="sc-check"><input type="radio" name="scMvHow" value="page"> In this window: up to 6 people</label><label class="sc-check" id="scMvStillRow"><input type="checkbox" id="scMvStill" checked> The camera stays still</label><p class="hint" id="scMvHowSay"></p></div>`
+          + `<h4>Who to follow</h4><p class="hint" id="scMvFollow"></p><div class="hint sc-hintmore" id="scMvHelpNone" hidden><details class="sc-moreabout"><summary>More about this</summary><p>There's a more accurate way, the capture helper. It's free, but set up by hand: it needs an NVIDIA graphics card, about 16 GB of space and three free sign-ups, and is for personal use only. <button type="button" class="btn link small" data-studio-guide="capture-helper">Setting up the capture helper</button></p></details></div><div class="sc-tools"><button type="button" class="btn small" id="scMvPick" title="Click the person to follow in each shot">Pick who to follow…</button></div>`
+          + `<div id="scMvHelpBox" role="radiogroup" aria-labelledby="scMvHowHead" hidden><h4 id="scMvHowHead">How to find them</h4><label class="sc-check"><input type="radio" name="scMvHow" value="helper" aria-describedby="scMvHowH"> With the capture helper</label><p class="hint sc-howsay" id="scMvHowH">Usually the most accurate, most of all when someone turns or moves towards or away from the camera. One person. A minute or two.</p>`
+          + `<label class="sc-check"><input type="radio" name="scMvHow" value="page" aria-describedby="scMvHowP"> In this window</label><p class="hint sc-howsay" id="scMvHowP">Quicker, for up to six people, and it can copy the camera's moves.</p><label class="sc-check" id="scMvStillRow"><input type="checkbox" id="scMvStill" checked> The camera stays still</label><p class="hint" id="scMvHowSay"></p></div>`
           // (8.37, item 31) the usual choices shown; cuts and speed under More choices
           + fold("mvcuts", "More choices: cuts and speed", `<div class="sc-mvrow sc-trimrow"><output id="scMvCutSay" aria-live="polite">Looking for cuts…</output><button type="button" class="btn small" id="scCutAdd" title="Mark a cut where the video is (C)">Add a cut here</button></div><div class="sc-cutlist" id="scMvCutList"></div>`
           + field("Speed", `<select id="scMvSpeed">${SPEEDS.map(([k, t]) => `<option value="${k}"${k === (back?.speed ?? 1) ? " selected" : ""}>${t}</option>`).join("")}</select>`), false);
@@ -677,7 +679,7 @@
           + (isPhoto ? "" : picks.map(([k, j]) => field(several ? `${esc(nameOf(j))} sits or stands` : "They sit or stand", `<select data-sits="${k}">${[["", "Work it out"], ["sit", "Sitting all through"], ["stand", "Standing all through"]].map(([v2, t]) => `<option value="${v2}"${(sits.get(tracks[k]) || "") === v2 ? " selected" : ""}>${t}</option>`).join("")}</select>`)).join(""))
           + field("When they turn", `<select id="scMvOrbit"><option value="">They turn</option><option value="1"${C.orbit ? " selected" : ""}>The camera goes round them</option></select>`)
           + (C.orbitGuess ? `<p class="hint">The background slides as they turn, so the camera probably went round them.</p>` : "")
-          + `<h4>In the scene</h4>` + (helper ? "" : how("cam", "Copy the camera's moves", "Its zoom and framing"))
+          + `<h4>In the scene</h4>` + (helper ? `<p class="hint">The capture helper can't copy the camera's moves. For those, go back and choose In this window.</p>` : how("cam", "Copy the camera's moves", "Its zoom and framing"))
           + (frames?.light?.some(Boolean) ? how("light", "Copy the lighting") : "")
           + (picks.some(([, j]) => simRec(j)?.motion) ? field("With movement they already have", `<select id="scMvAfter"><option value="1">Put this after it, joined smoothly</option><option value="">Replace it</option></select>`) : "")
           + field("Starts at (seconds on the timeline)", `<input type="number" id="scMvStartAt" min="0" max="59" step="0.1" value="${(Math.round(S.time * 10) / 10).toFixed(1)}">`);
@@ -941,7 +943,7 @@
         const {now, leadQ, reports} = finals, n = now[0].lift.length, dur = (n - 1) / MOTION_FPS, leadJ = picks[leadQ][1];
         const at0 = Math.max(0, Math.min(60 - dur, Math.round((+$b("#scMvStartAt")?.value || 0) * 10) / 10));
         const lightT = C.light && frames?.light?.some(Boolean) ? lightTrack(frames.light, n, frames.cuts) : null;   // (0.32)
-        const made = picks.map(([k, j], q) => [j, {...now[q], at: at0, name: `${name}, person ${k + 1}`.slice(0, 120), src: ""}]);   // (the report stays in the page, not in the scene)
+        const made = picks.map(([k, j], q) => [j, {...now[q], at: at0, name: `${name}, person ${k + 1}`.slice(0, 120), src: tracks[k].helper ? "helper" : "window"}]);   // (the report stays in the page, not in the scene; src: how it was made, a field scenes have always had, so an older tracker still opens them)
         // (0.28) the scene's limit on copied movement (as the tracker checks it when saving: MAX_SCENE_MOTION), checked
         // now rather than when the scene saves; fingers and the face make each copy bigger
         const size = mo => mo ? mo.q.length + (mo.face ? mo.face.v.length : 0) : 0, mine2 = new Set(made.map(([j]) => j));

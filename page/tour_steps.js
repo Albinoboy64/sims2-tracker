@@ -22,13 +22,13 @@ const TOURS = {
       : "Each household starts with its name, its place in your rotation, when you last played it and its money. Right-click it for its own menu."},
     {at: "#grid thead", title: "Columns", text: "<b>Click a heading</b> to sort, <b>drag it</b> to move the column (or Alt + arrow keys), and right-click it or use its <b>⋯</b> to read what it is or hide it."},
     {at: "#grid .simlink", title: "A Sim's menu", text: "Right-click a Sim's row, or press <b>Shift+F10</b> on it, to open their page, rate their looks, add a note or open their household."},
-    {at: '#grid th[data-col="looks"]', title: "Looks", text: "Your own rating: 💖 pretty or 👎 ugly, one click (click again to clear). It stays in the tracker; the game never sees it."},
+    {at: '#grid th[data-col="looks"]', title: "Looks", text: "Your own rating: the heart for pretty, the thumb for ugly, one click (click again to clear). It stays in the tracker; the game never sees it."},
     {at: "#viewMenu", title: "Views", text: "Ready-made views (My households, Single townies, Heirs) and your own: who's listed, the columns, the sort and the search, in one click."},
     {at: "#showMenu", title: "Who's listed and Columns", text: "<b>Who's listed</b> chooses who's shown: Family Bin households, townies, Sims who died or left. <b>Columns</b> chooses what's shown, from skills to hidden abilities."},
     {at: "#importBtn", title: "Import", text: "Brings in notes and your play order from a tracking spreadsheet you already keep. It shows what it found first, and adds only what the saves don't have."}]},
   sim: {icon: "person", title: "A Sim's page", about: "Everything about one Sim: overview, relationships, notes and Timeline", steps: [
     {go: () => { const s = firstSim(); if (s) openPanel({kind: "sim", guid: s.guid, tab: "overview"}); }, at: "#dHead", title: "A Sim's page", text: "Click any Sim's name to open their page. Click their face to see them at every life stage."},
-    {at: "#dActions", title: "Quick actions", text: "Rate their looks, mark them as their generation's <b>👑 Heir</b>, find them a partner or open their household. <b>Family tree</b> is on the same row, and <b>⋯</b> has Similar faces and missing custom content."},
+    {at: "#dActions", title: "Quick actions", text: "Pose them in Scene, see their family tree or find them a partner. <b>⋯</b> has the rest: their household, their face in 3D, <b>👑 Mark as heir</b>, Similar faces and missing custom content. The heart and thumb by their name rate their looks."},
     {at: "#dTabs", title: "Tabs", text: "<b>Overview</b> (goals, work, love and their next promotion), <b>Relationships</b>, <b>Notes</b> and <b>Timeline</b>, which has a Story view of their life."},
     {at: "#dBody", title: "The overview", text: "Straight from your save: aspiration and wants, skills, personality, career, turn-ons, talent badges, hobbies, illness and more. It also shows their aspiration level and age in Sim days at the last save, and <b>Permanent platinum</b> once their Lifetime Want has come true."}]},
   playing: {icon: "arrow_repeat_all", title: "Rotation & Timeline", about: "Who to play next, what changed, challenges and live play", steps: [
@@ -40,7 +40,7 @@ const TOURS = {
     {go: () => closePanel(), at: "#status", title: "Playing now", text: "With TS2 Extender and the Live link, this line shows which household you're playing, on which lot, and the game's clock. Click it for Live."},
     {at: "#liveBtn", title: "Live", text: "Every Sim on the lot you're playing, with mood and needs. TS2 Extender and the Live link are installed, updated and undone here, and a badge shows when they need you."}]},
   family: {icon: "people", title: "Family & love", about: "Family trees, relationships, Faces, Babies and finding partners", steps: [
-    {at: "#treeBtn", title: "Family tree", text: "Anyone's family tree. Click a Sim for their page, or ⤢ for their own tree."},
+    {at: "#treeBtn", title: "Family tree", text: "Anyone's family tree. Click a Sim for their page, or ⤢ for their own tree. <b>⋯</b> at the top has a list to choose from."},
     {at: "#relBtn", title: "Relationships", text: "Couples, crushes, best friends and enemies across the whole neighbourhood."},
     {at: "#facesBtn", title: "Faces", text: "Any Sim or pet in 3D, as the game saved them, baby to elder. Put a second Sim beside them, or their whole household. <b>Pose in Scene</b> shows them head to toe, posed or moving."},
     {go: tourBabies, at: "#babyF3d, #dBody", title: "Babies", text: "Pick any two Sims, or one of your couples, for the chances of hair, eyes and skin by the game's own rules. <b>Show their children in 3D</b> makes a possible child at every age, and <b>Another child</b> rolls again."},

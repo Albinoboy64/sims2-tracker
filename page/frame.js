@@ -309,14 +309,25 @@ function navRemember(view) {
   if (navStack.length > 20) navStack.shift();
   navShow();
 }
-/* Called after something closes: once nothing is open, the history goes. */
-function navTidy() { setTimeout(() => { if (trackerClosed) return; if (!navHere()) navStack = []; navShow(); }, 0); }
+/* Called after something closes: once nothing is open, the history goes, and so does a way back to what's open now
+   (282: closing a Sim's page opened from the family tree left "back to" that same tree over it). */
+function navTidy() {
+  setTimeout(() => {
+    if (trackerClosed) return;
+    const here = navHere();
+    if (!here) navStack = [];
+    else while (navSame(here, navStack.at(-1))) navStack.pop();
+    navShow();
+  }, 0);
+}
+/* Where Back goes, as its link says it: the place alone ("Loki's family tree"), with "Back to" for a screen reader. */
+const navLink = p => { const n = navName(p).replace(/^the /i, ""); return `<span class="sr">Back to </span>${esc(n[0].toUpperCase() + n.slice(1))}`; };
 function navShow() {
   const prev = navStack[navStack.length - 1];
-  const name = prev ? navName(prev) : "";
   $("#dNav").hidden = !prev;
-  if (prev) $("#dBackTo").textContent = "Back to " + name;
-  for (const b of document.querySelectorAll("[data-nav-back]")) { b.hidden = !prev; b.textContent = prev ? "← Back to " + name : "← Back"; }
+  if (prev) $("#dBackTo").innerHTML = navLink(prev);
+  // (282) one way back at a time: a full view's own waits while a side panel is open beside it, which has the same one
+  for (const b of document.querySelectorAll("[data-nav-back]")) { b.hidden = !prev || !!panel; b.innerHTML = ic("arrow_left") + `<span>${prev ? navLink(prev) : "Back"}</span>`; }
 }
 function goBack() {
   const prev = navStack.pop();
@@ -368,13 +379,13 @@ const panelWide = () => matchMedia(document.body.classList.contains("set-open") 
    shows only when it has something to say. The game crashed can't be hidden; Start here shows on a new copy until
    it's closed. Order and hidden parts are kept per copy (todayOrder, todayHidden). */
 const TODAY_PARTS = [
-  {id: "start", name: "Start here", what: "The first steps, on a new copy"},
-  {id: "crash", name: "The game crashed recently", what: "Only after a crash, until you've looked", fixed: true},
   {id: "playing", name: "Playing now", what: "Who's on the lot, while the game is open"},
   {id: "up", name: "Up next", what: "The next household in the rotation"},   // (8.37, item 10) who's next comes first
-  {id: "health", name: "Neighbourhood health", what: "The four checks and how they went over the last saves", wide: true},
+  {id: "start", name: "Start here", what: "The first steps, on a new copy"},
+  {id: "crash", name: "The game crashed recently", what: "Only after a crash, until you've looked", fixed: true},
   {id: "backup", name: "Backups", what: "When this neighbourhood was last backed up"},
   {id: "bdays", name: "Birthdays", what: "Birthdays in the next 2 days"},
+  {id: "health", name: "Neighbourhood health", what: "The four checks and how they went over the last saves"},
   {id: "since", name: "Since you last played", what: "What happened to your Sims, then what you made"},   // (8.37, item 11) with Last session
   {id: "chal", name: "Your challenge", what: "The score, with − and + for counts you keep"},
   {id: "goals", name: "Goals close to done", what: "Goals at 60% or more"},
@@ -390,7 +401,7 @@ function renderTodayPanel() {
   const last = rot().log?.[0];
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("calendar")}</span><div class="d-title"><h2 id="dName">Today</h2>`
     + `<p>${esc(data.name)}${last?.end ? ` · last played ${esc(dayName(last.end))}, ${esc(clock(last.end))}` : ""}</p></div>`
-    + (panel.arrange ? "" : `<button class="btn small d-head-act" type="button" data-today-arrange title="Move or hide the parts of Today">Arrange</button>`) + closeBtn;   // (8.37, item 10) beside the ×
+    + (panel.arrange ? "" : `<button class="btn small subtle d-head-act" type="button" data-today-arrange title="Move or hide the parts of Today">Arrange</button>`) + closeBtn;   // (8.37, item 10) beside the ×
   $("#dActions").innerHTML = "";
   setTabs([]);
   if (!panel.askedLast) {   // the last time on a lot, kept by the tracker (7.53): asked once when Today opens
@@ -426,7 +437,7 @@ function renderTodayPanel() {
     const playing = ls === "on" && liveNow.hood === current && liveNow.household?.id === nx.id;   // (7.56: their turn is now)
     html.up = card("up", `<h3 class="sec">${playing ? "This turn" : "Up next"}</h3><p><b>The ${esc(nx.name)} household</b>`
       + `<span class="hint"> · ${playing ? "playing now" : esc(lastPlayedText(nx, true))}</span></p>${plan}`
-      + `<div class="today-acts"><button class="btn small primary" data-act="family" data-id="${nx.id}">Open household</button><button class="btn small" data-rot-open>Rotation</button></div>`);
+      + `<div class="today-acts"><button class="btn small${html.playing?.includes("btn small primary") ? "" : " primary"}" data-act="family" data-id="${nx.id}">Open household</button><button class="btn small" data-rot-open>Rotation</button></div>`);
   }
   const soon = upcomingBirthdays().filter(x => x.b.days <= 2);   // (8.35) the same 2 days as Rotation's Birthdays
   if (soon.length) html.bdays = card("bdays", `<h3 class="sec">Birthdays in the next 2 days</h3>`
@@ -446,10 +457,22 @@ function renderTodayPanel() {
     + (said ? "" : `<div class="empty" id="todayEmpty">` + (hush ? `<h2>Nothing else needs you today</h2>Some parts are hidden: Arrange shows them again. `
       : `<h2>Nothing needs you today</h2>No one is up next in the rotation and no birthdays are close. `)
       + (healthFailed ? `The Save check couldn't run. <button class="btn small" data-today="health">Open the Save check</button> to try again.` : checked ? `The Save check found nothing.` : "") + `</div>`);
+  todayPack();
   if (shown.includes("crash")) queueMicrotask(todayCrash);
   if (shown.includes("backup") || shown.includes("since")) queueMicrotask(todayExtras);
   if (shown.includes("health")) queueMicrotask(todayHealth);
   if (shown.includes("since")) queueMicrotask(todaySince);
+}
+/* (284) The cards fill the width: each goes to the column with the most room, in their order, by telling the grid how
+   many of its small rows it takes. Watched, since some fill in later and a window can change size. */
+const todaySizes = window.ResizeObserver ? new ResizeObserver(all => requestAnimationFrame(() => {   // (the next frame: a size set while sizes are being told is an error)
+  const sized = all.map(({target: el}) => [el, el.isConnected && Math.max(1, Math.ceil((el.offsetHeight + 12) / 4))]);
+  for (const [el, n] of sized) if (n) el.style.gridRow = `span ${n}`;
+})) : null;
+function todayPack() {
+  if (!todaySizes) return;
+  todaySizes.disconnect();
+  for (const el of document.querySelectorAll("#dBody .today-grid > *")) todaySizes.observe(el);
 }
 /* Arrange: every part (also those with nothing to say now) with ↑, ↓ and Hide; hidden ones at the end. */
 function renderTodayArrange() {
@@ -457,13 +480,14 @@ function renderTodayArrange() {
   const on = order.filter(id => !hidden.has(id)), off = [...order.filter(id => hidden.has(id)), ...(todayStartShown() ? [] : ["start"])], part = id => TODAY_PARTS.find(p => p.id === id);
   $("#dBody").innerHTML = `<p class="hint">Move a part with ↑ and ↓ (or Alt+↑ and Alt+↓), or hide it. Parts only show when they have something to say.</p>`
     + `<div class="today-grid arranging">` + on.map((id, i) => { const p = part(id);
-      return `<section class="card today-card${p.wide ? " today-wide" : ""}" data-part="${id}"><h3 class="sec">${esc(p.name)}</h3><p class="hint">${esc(p.what)}</p>`
+      return `<section class="card today-card" data-part="${id}"><h3 class="sec">${esc(p.name)}</h3><p class="hint">${esc(p.what)}</p>`
         + `<div class="today-acts"><button class="btn small" type="button" data-today-move="${id}" data-d="-1" aria-label="Move ${esc(p.name)} up"${i ? "" : " disabled"}>↑</button>`
         + `<button class="btn small" type="button" data-today-move="${id}" data-d="1" aria-label="Move ${esc(p.name)} down"${i < on.length - 1 ? "" : " disabled"}>↓</button>`
         + (p.fixed ? `<span class="hint">Can't be hidden</span>` : `<button class="btn small" type="button" data-today-hide="${id}">Hide</button>`) + `</div></section>`; }).join("")
     + `<section class="card today-card today-wide today-hidden-list"><h3 class="sec">Hidden</h3>`
     + (off.length ? `<p>${off.map(id => `${esc(part(id).name)} <button class="btn small" type="button" data-today-show="${id}">Show again</button>`).join(" · ")}</p>` : `<p class="hint">Nothing hidden.</p>`)
     + `<div class="today-acts"><button class="btn small primary" type="button" data-today-done>Done</button><button class="btn small" type="button" data-today-usual>Back to the usual order</button></div></section></div>`;
+  todayPack();
 }
 function todayMove(id, d) {
   const hidden = todayHidden(), order = todayOrder(), on = order.filter(x => !hidden.has(x) && (x !== "start" || todayStartShown()));
@@ -760,7 +784,7 @@ async function todayCrash() {
   if (!still() || !box || (!crash && !halves)) return;
   box.innerHTML = (crash ? `<h3 class="sec">The game crashed recently</h3>`
     + `<p>It stopped ${esc(stabDay(c.t))} at ${esc(clock(c.t))}${stabWhere(c)}. ${stabWhy(c)}</p>`
-    + `<div class="today-acts"><button class="btn small primary" type="button" data-stab-open="${inst}">Open Game stability</button>`
+    + `<div class="today-acts"><button class="btn small" type="button" data-stab-open="${inst}">Open Game stability</button>`
     + `<button class="btn small" type="button" data-stab-later="${inst}">Not now</button></div>` : "")
     + (halves ? `<p class="today-halves" id="todayHalves">${crash ? "" : `<b>Finding the problem file</b> · `}Round ${h.round + 1} is waiting: ${h.aside.toLocaleString()} of your Downloads files are set aside. Play, close the game, then say whether the problem still happens. `
       + `<button class="btn small" type="button" data-today-halves="${inst}">Open the Downloads check</button></p>` : "");
@@ -791,7 +815,7 @@ async function todayExtras() {
     }
     $("#todayBackup").innerHTML = `<span class="ic-slot" data-ic="shield_checkmark" aria-hidden="true"></span>`
       + `<span>${last ? `Backed up ${esc(ago(last))}` : "Not backed up yet"}${behind && last ? " · saved since" : ""}</span>`
-      + (r.busy ? backupProgHtml(hood, r.progress) : `<button class="btn small ${behind ? "primary" : ""}" data-today="backup">Back up now</button>`);
+      + (r.busy ? backupProgHtml(hood, r.progress) : `<button class="btn small" data-today="backup">Back up now</button>`);
     if (r.busy) watchBackup(hood);
     $("#todayBackup").classList.toggle("behind", !!behind);
     drawIcons($("#todayBackup"));

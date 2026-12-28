@@ -301,8 +301,30 @@ body.studio-scene-open { overflow: hidden; }
 .sc-top > * { flex: none; }
 .sc-top > .sc-gap { flex: 1 1 0; }
 .sc-top .sc-seg { flex-wrap: nowrap; }
-.sc-top > .sc-title { flex: 0 1 auto; max-width: 18em; }
-.sc-grp { display: inline-flex; gap: 4px; align-items: center; padding-left: 8px; border-left: 1px solid var(--line); flex: none; }
+/* (28 Dec 2026) the top bar's groups: a soft box round each, the buttons in it plain until they're used */
+.sc-top { gap: 10px; }
+.sc-grp { display: inline-flex; gap: 2px; align-items: center; padding: 3px; border-radius: 8px; background: color-mix(in srgb, var(--ink) 6%, transparent); flex: none; }
+.sc-grp .sc-seg { gap: 2px; }
+.sc-grp .btn, .sc-grp .chip-btn { background: none; border: 1px solid transparent; border-radius: 6px; box-shadow: none; min-height: 30px; padding: 3px 10px; font-size: .8125rem; }
+.sc-grp .btn:hover:not(:disabled), .sc-grp .chip-btn:hover, .sc-grp .btn[aria-expanded="true"] { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.sc-grp .chip-btn.on { background: var(--accent-soft); border-color: var(--accent); }
+.sc-grp .btn .ic { display: block; }
+#scUndo, #scRedo { padding: 3px 7px; }
+#scPhoto { margin-left: auto; }   /* (at the right, on a second row too) */
+.sc-grpline { width: 1px; height: 18px; margin: 0 4px; background: var(--line); }
+.sc-grp .sc-title { display: inline-block; max-width: 14em; vertical-align: bottom; font-size: inherit; }
+.sc-grp small { color: var(--muted); font-weight: 400; }
+#scMoreMenu { background: none; border-color: transparent; box-shadow: none; }
+#scMoreMenu::after { display: none; }
+.sc-mi2 { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; max-width: 22em; }
+.sc-mi2 b { font-weight: 600; }
+.sc-mi2 small { color: var(--muted); font-size: .75rem; }
+.sc-mi-fold > summary { list-style: none; }
+.sc-mi-fold > summary::-webkit-details-marker { display: none; }
+.sc-mi-fold > button.sc-mi { display: block; width: 100%; padding-left: 22px; }
+#scFileMenuPop, #scMoveMenuPop, #scMoreMenuPop { min-width: 260px; }
+:root[data-theme="contrast"] .sc-grp { border: 1px solid var(--line); background: none; }
+:root[data-theme="contrast"] #scMoreMenu { border-color: var(--line); }
 .sc-gap { flex: 1 1 0; }
 .sc-setbtns { margin-bottom: 8px; }
 .sc-setbtns .btn { white-space: normal; text-align: left; }   /* (1589: the longest name was wider than the panel, which scrolled sideways) */
@@ -332,10 +354,7 @@ body.studio-scene-open { overflow: hidden; }
 .sc-trow { flex: 1 0 100%; display: flex; gap: 6px; align-items: center; }
 /* the bar is one row when it fits and wraps when it doesn't; narrow windows shorten the title (its "changed" stays) */
 .sc-top { flex-wrap: wrap; row-gap: 4px; }
-@media (max-width: 1099px) {
-  .sc-grp { padding-left: 4px; }
-}
-#scFileMenuPop, #scMoreMenuPop, .sc-time .sc-menu-pop { left: auto; right: 0; }
+#scMoreMenuPop, .sc-time .sc-menu-pop { left: auto; right: 0; }
 .sc-two.one { grid-template-columns: 1fr; }
 .sc-two:empty { display: none; }
 /* (0.25) high contrast (the tracker's own theme): every Studio control has an edge, and the chosen tab, tool and joint
@@ -348,6 +367,7 @@ body.studio-scene-open { overflow: hidden; }
 :root[data-theme="contrast"] .sc-gz-ring .back { opacity: .7; }
 /* (0.25) "More about this" under a one-sentence hint */
 .sc-moreabout { display: inline; }
+.sc-howsay { margin: 0 0 6px 24px; }
 .sc-moreabout summary { display: inline; cursor: pointer; color: var(--accent); text-decoration: underline; list-style: none; }
 .sc-moreabout summary::-webkit-details-marker { display: none; }
 .sc-moreabout[open] summary { display: none; }
@@ -376,7 +396,7 @@ body.studio-scene-open { overflow: hidden; }
 .sc-lotmark[hidden] { display: none; }
 
 /* ---- (Part 7) Scene's one-row top bar, the In the scene list, the panel's heading and tabs */
-.sc-top { flex-wrap: nowrap; overflow: visible; }
+.sc-top { flex-wrap: wrap; overflow: visible; }   /* (one row at every size; a second only when larger text needs it, so × is never off the edge) */
 .sc-top .btn.primary { white-space: nowrap; }
 .sc-top .btn, .sc-top .chip-btn { white-space: nowrap; }
 .sc-narrow { display: none; }
@@ -391,21 +411,20 @@ body.studio-scene-open { overflow: hidden; }
 .sc-panhead .sc-sel small { color: var(--muted); font-weight: 400; font-size: .75rem; }
 .sc-tabs { flex-wrap: wrap; }
 .sc-tab { padding: 6px 6px; }
-/* the title shows in the bar only where there's room; the Scene tab names the scene anyway */
+/* the scene's name gets shorter with the window */
 @media (max-width: 1279px) {
-  .sc-top > .sc-title { display: none; }
-  .sc-top { gap: 4px; padding: 6px 8px; }
-}
-/* (below 1200 px Redo, Timeline and Guide move into More, and below 1000 px Dance from a video too, so the bar stays
-   one row and its × always fits: since 8.37 the × is the only way to close Scene) */
-.sc-midcopy, .sc-tightcopy { display: none; }
-@media (max-width: 1199px) {
-  .sc-top .sc-midhide { display: none !important; }
-  .sc-midcopy { display: contents; }
+  .sc-grp .sc-title { max-width: 9em; }
+  .sc-top { gap: 6px; padding: 6px 8px; }
 }
 @media (max-width: 999px) {
-  .sc-top .sc-tighthide { display: none !important; }
-  .sc-tightcopy { display: contents; }
+  .sc-grp .sc-title { max-width: 5em; }
+  .sc-grp .btn, .sc-grp .chip-btn { padding: 3px 7px; }
+}
+@media (min-width: 900px) and (max-width: 959px) {
+  .sc-grp .btn, .sc-grp .chip-btn { padding: 3px 5px; }
+  .sc-grp .sc-title { max-width: 4em; }
+  .sc-top { gap: 4px; }
+  .sc-grp .sc-grpline { margin: 0 1px; }
 }
 /* below about 900 px: the panel docks under the picture in two columns, and More holds what the bar leaves out */
 @media (max-width: 899px) {
@@ -421,6 +440,16 @@ body.studio-scene-open { overflow: hidden; }
   .sc-tabp > * { break-inside: avoid; }
   .sc-tabp .sc-two { display: grid; }
 }
+/* (286) a short window, wide enough for both: the panel goes back beside the picture, which was a strip above it */
+@media (min-width: 640px) and (max-width: 899px) and (max-height: 620px) {
+  .sc-body { flex-direction: row; }
+  .sc-right { width: min(310px, 40vw); height: auto; border-top: 0; border-left: 1px solid var(--line); }
+  .sc-panhead { display: block; }
+  .sc-panhead .sc-sel { max-width: none; margin: 0 0 4px; }
+  .sc-panhead .sc-tabs { flex-wrap: wrap; }
+  .sc-tabp:not([hidden]) { columns: auto; }
+}
+.sc-right .btn { max-width: 100%; white-space: normal; text-align: left; }   /* (a long one goes on two lines, never off the edge) */
 
 /* ---- (Part 7) boxes: Add to the scene, Copy from a video, Save picture, a Sim from a photo */
 .sc-addbox { height: min(52vh, 460px); overflow: auto; margin-top: 4px; padding-right: 2px; }   /* (a fixed height: the box stays put as Find narrows the list) */
@@ -849,11 +878,15 @@ body.studio-videos-open { overflow: hidden; }
 }
 
 /* (Phase 5, P20) the Photo Sims page: a row each, what's done to them on the row */
-.ph-list { display: flex; flex-direction: column; gap: 8px; }
-.ph-row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm, 6px); }
-.ph-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ph-list { display: flex; flex-direction: column; }
+.ph-row { display: flex; gap: 12px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.ph-row .face { width: 3rem; height: 3rem; object-position: 50% 30%; }
+.ph-row .menu { box-shadow: none; }
+.ph-row .menu-panel { right: 0; left: auto; }
+.ph-who { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.ph-who b, .ph-who small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ph-who small { color: var(--muted); }
-.ph-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.ph-acts { display: flex; flex: none; gap: 2px; }
 /* (Phase 7) the Studio guide: Help's Studio pages in a box over any Studio part, the pages scrolling under a fixed search and Close */
 dialog.studio-guide[open] { width: min(760px, calc(100vw - 32px)); height: calc(100vh - 64px); padding: 18px 20px 16px; box-sizing: border-box; display: flex; flex-direction: column; }
 dialog.studio-guide .help { flex: 1; min-height: 0; overflow-y: auto; padding-right: 6px; }
@@ -918,3 +951,5 @@ dialog.studio-guide .sg-tour { margin: 0 0 8px; }
 .ve-vary { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; }
 .ve-vary li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px; }
 .studio-convert { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 1000; width: min(420px, 90vw); padding: 12px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-sm); box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
+/* (284) a wide screen: the starts of Make for the game and the Lot maker use it */
+@media (min-width: 1400px) { .mk-home, .mk-pick, .mk-shapes-pick { max-width: 1680px; } }

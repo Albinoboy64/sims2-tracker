@@ -615,6 +615,15 @@
       await until(() => q("#goalCard"), "the Sim's Overview");
       eq(qa("#dTabs .tab").map(t => t.dataset.tab), ["overview", "rels", "notes", "history"], "the tabs");
       ok(!q("#heirChk") && !/Latest note/.test(q("#dBody").textContent), "the Heir tick box or Latest note is still on Overview");
+      // what's played with first, their story last (owner, 28 Dec 2026)
+      const told = data.sims.find(x => x.bio && !x.dead && x.career) || data.sims.find(x => x.bio);
+      if (told) {
+        openPanel({kind: "sim", guid: told.guid, tab: "overview"}); await until(() => q("#sec-about"), "their background");
+        const order = ["work", "skills", "wants", "love", "life", "hidden", "about"], at = order.map(k => q("#sec-" + k)).filter(Boolean);
+        eq(at.map(e => e.id), qa("#dBody > *, #dBody [id^=sec-]").filter(e => at.includes(e)).map(e => e.id).filter((v, i, l) => l.indexOf(v) === i), "the parts in the order they're played with");
+        ok(at.length > 2 && [...q("#sec-about").nextElementSibling.querySelectorAll("b")].some(b => b.textContent === "About"), "About is in Background, at the end");
+        openPanel({kind: "sim", guid: s.guid, tab: "overview"}); await until(() => q("#goalCard"), "the Sim again");
+      }
       ok(q(".d-chips")?.textContent.includes(s.age), "the life stage chip is missing");
       ok(q("#dActions [data-lookalikes]") && q("#dActions [data-act='tree']"), "Similar faces or Family tree went missing from the ⋯ menu");
       const was = isHeir(s), prefs = data.prefs;
@@ -774,7 +783,7 @@
         data.prefs = {...(was || {}), legacy_founder: two.guid};
         await setHeir(a.guid, true); eq(marked(), [a.guid], "the first");
         openPanel({kind: "sim", guid: b.guid, tab: "overview"});
-        const btn = await until(() => q("#dActions [data-heir]"), "their Heir button"); ok(btn.title.includes(`In place of ${a.first}`), "says who it's in place of: " + btn.title);
+        const btn = await until(() => q("#dActions [data-heir]"), "their Heir button"); ok(btn.textContent.includes(`In place of ${a.first}`), "says who it's in place of: " + btn.textContent);
         btn.click(); await until(() => isHeir(b), "marked"); eq(marked(), [b.guid], "one heir in the generation");
         ok(qa("#toast").some(t => t.textContent.includes(`in place of ${a.first}`)), "and the message says so");
         await setHeir(two.guid, true); eq(marked(), [b.guid], "the founder's own mark leaves them alone");
@@ -836,7 +845,7 @@
       q("#treeBtn").click();
       await until(() => q("#treeview").classList.contains("show") && q("#tree .node"), "the Family tree");
       eq(treeFocus, s.guid, "the tree didn't open on the last Sim looked at");
-      ok(q("#treeBack").hidden, "Back shows when there's nowhere to go back to");
+      ok(q("#treeview [data-nav-back]").hidden, "Back shows when there's nowhere to go back to");
       const c = q("#tree .center");
       ok(c && c.tagName === "BUTTON" && c.getBoundingClientRect().width >= 24, "⤢ isn't a button of 24 px or more");
       q("#tree .node-more").click();
@@ -876,7 +885,10 @@
       const box = el => el.getBoundingClientRect();
       const lk = q("#grid .lk:not(.on)");
       ok(lk && box(lk).width >= 24 && box(lk).height >= 24 && +getComputedStyle(lk).opacity >= .6, "an unrated Looks button is small or too faint");
-      ok(getComputedStyle(lk).borderTopStyle !== "none", "an unrated Looks button has no outline");
+      const lum = c => { const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+      const bare = [...function* (e) { for (; e; e = e.parentElement) yield getComputedStyle(e).backgroundColor; }(lk)].find(c => !/, 0\)$|transparent/.test(c));
+      const pair = [lum(getComputedStyle(lk).color), lum(bare)].sort((a, b) => b - a);
+      ok(lk.querySelector("svg") && (pair[0] + .05) / (pair[1] + .05) >= 3, "an unrated Looks icon is too faint (287): " + pair);
       const add = q("#grid tbody tr:not(.hh) .note-btn.add");   // (a household row's shows on pointing or focus: v6.81's check)
       ok(!add || +getComputedStyle(add).opacity >= .7, "Add note is too faint");
       const pos = q("#grid .hh-pos");
@@ -2921,7 +2933,7 @@
 
     // ---------- Part 8, batch 2 ----------
     // Emoji the owner keeps (CLAUDE.md: Looks, heir, challenge, goal, warning), and plain symbols used as controls or marks
-    const P2_OK = new Set([..."💖👎👑🏆🎯⚠♥▶◀⏸✎★✓✗↺©®™"]);
+    const P2_OK = new Set([..."👑🏆🎯⚠♥▶◀⏸✎★✓✗↺©®™"]);
     const p2Bad = text => [...new Set([...String(text).matchAll(/\p{Extended_Pictographic}/gu)].map(m => m[0]).filter(c => !P2_OK.has(c)))];
     await check("Part 8 batch 2: no decorative emoji in the page's own text (P2)", async () => {
       await closeAll();
@@ -4634,7 +4646,7 @@
         ok(q("#drawer").getBoundingClientRect().left <= q("#rail").getBoundingClientRect().right + 1, "beside the side bar");
         q("#dHead [data-today-arrange]").click();
         await until(() => q("#dBody .today-grid.arranging"), "arranging");
-        eq(qa("#dBody .arranging [data-part]").map(x => x.dataset.part).slice(0, 4), ["crash", "playing", "up", "health"], "the usual order (8.37: Up next before health)");
+        eq(qa("#dBody .arranging [data-part]").map(x => x.dataset.part).slice(0, 4), ["playing", "up", "crash", "backup"], "the usual order (284: who's next first)");
         ok(q('#dBody [data-part="crash"]').textContent.includes("Can't be hidden"), "the crash card can't be hidden");
         q('#dBody [data-today-move="up"][data-d="-1"]').click();
         ok(todayOrder().indexOf("up") < todayOrder().indexOf("playing"), "Up next moved above Playing now");
@@ -4732,7 +4744,7 @@
         } finally { data.lots = lots; }
         // Stats: only theirs, until Everyone is chosen
         q("#statsBtn").click(); await until(() => q("#statsFam"), "Stats");
-        eq([q("#statsFam").value, q("#statsTitle").textContent], [String(f.id), `The ${f.name} household over time`], "Stats starts on the household chosen");
+        eq([q("#statsFam").value, q("#statsTitle").textContent], [String(f.id), `Stats The ${f.name} household over time`], "Stats starts on the household chosen");
         ok(!q("#stPop") && !q("#stSims") && q("#stFunds"), "one household's Stats leaves out the neighbourhood's own cards");
         eq(q("#statsBody .st-head span").textContent, String(data.sims.filter(s => s.playable && !s.dead && !s.gone && inF(s.guid)).length), "how many live there");
         q("#statsFam").value = ""; q("#statsFam").dispatchEvent(new Event("change", {bubbles: true}));
@@ -5004,7 +5016,7 @@
         store.set("startNew", true); store.set("startDone", false);
         openPanel({kind: "today"});
         await until(() => q("#todayStart"), "Start here");
-        eq(q("#dBody .today-grid > *")?.id, "todayStart", "first");
+        eq(qa("#dBody .today-grid > *").map(x => x.id).filter(x => ["todayUp", "todayStart"].includes(x)), ["todayUp", "todayStart"], "Up next, then Start here");
         const words = () => qa("#todayStart li").map(li => li.firstChild.textContent.trim());
         ok(["Save in the game", "Open a Sim's page", "See who's next", "Back up this neighbourhood"].every(w => words().includes(w)), "8.37 item 7: the steps: " + words());
         eq(qa("#todayStart li s").length, 0, "8.37 item 7: nothing ticked before it's done");
@@ -5690,8 +5702,23 @@
       try {
         openTree("0000a001");
         openTree("0000a003");
-        ok(!q("#treeBack").hidden, "no way back to Arthur's tree");
-        eq(q("#treeBack").textContent, "‹ Arthur's tree", "the back button's words");
+        const back = q("#treeview [data-nav-back]");
+        ok(!back.hidden, "no way back to Arthur's tree");
+        eq(back.textContent, "Back to Arthur's family tree", "the back button's words");
+        // (282) a tree asked for with a Sim's page open over the last one: the page goes, and Back is still the last tree
+        openPanel({kind: "sim", guid: "0000a001", tab: "overview"});
+        ok(back.hidden && !q("#dNav").hidden, "two ways back at once");
+        q("#tree [data-center]").click(); await sleep(20);
+        ok(!panel && treeFocus !== "0000a003" && !back.hidden && /Clara|0000a003/.test(back.textContent + navStack.at(-1).guid), "the Sim's page stayed over the next tree, or Back lost its way: " + back.textContent);
+        back.click(); await sleep(20);
+        eq(treeFocus, "0000a003", "Back goes to the last tree");
+        // closing a Sim's page opened from the tree leaves no way "back" to that same tree
+        openPanel({kind: "sim", guid: "0000a001", tab: "overview"}); closePanel(); await sleep(20);
+        ok(navStack.at(-1)?.guid !== treeFocus, "Back leads to the tree that's open");
+        // the tree and the Family tree button on a Sim's page: Back is the Sim
+        closeTree(); await sleep(20); openPanel({kind: "sim", guid: "0000a001", tab: "overview"});
+        q('#dActions [data-act="tree"]').click(); await sleep(20);
+        ok(!panel && !back.hidden && navStack.at(-1)?.panel?.guid === "0000a001", "no way back to the Sim's page");
         eq(q("#treePick").labels[0].textContent, "Show the family of", "the list's label");
         q("#treeLegacy").click();
         await until(() => panel?.kind === "challenge" && panel.tab === "legacy" && !q("#treeview").classList.contains("show"), "Legacy family from the tree (E33)");
