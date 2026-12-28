@@ -28,6 +28,7 @@ from winwords import why
 
 HELPER_ENV = "STUDIO_CAPTURE_HELPER"   # (tests point this at a folder of their own)
 TIMEOUT = 20 * 60
+MOST = 6                                # people followed in one video, as in Studio's own window
 MAX_PART = 3_000_000                    # bytes of video in one piece (base64 in a 4 MB request)
 
 
@@ -37,6 +38,7 @@ class HelperError(ValueError):
 
 EXPORT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "capture_helper", "studio_export.py")   # (Studio's own copy)
 HANDS = os.path.join(os.path.dirname(EXPORT), "studio_hands.py")
+BODY = os.path.join(os.path.dirname(EXPORT), "studio_body.py")
 
 
 def find():
@@ -50,9 +52,10 @@ def find():
 
 
 def _export_script(root):
-    """The helper's copies of Studio's scripts (the export, and the hands' it runs), brought up to date from Studio's own when they
+    """The helper's copies of Studio's scripts (the export, and the body's and the hands' it runs), brought up to date from Studio's own when they
     differ. The export's path."""
     _own_copy(root, HANDS)
+    _own_copy(root, BODY)
     return _own_copy(root, EXPORT)
 
 
@@ -206,8 +209,8 @@ def _forget_out():
 
 def start(folder, body):
     """Starts the helper on a kept video: {"id" (a kept video's), "from", "length" (seconds), "still", "hands" (False: not read), and (0.53)
-    "picks" [{t (seconds into the part), x, y (0 to 1)}] and "cuts" [seconds into the part] when the player picked who
-    to follow}. {job}."""
+    "picks" [{t (seconds into the part), x, y (0 to 1), who (0 to 5, 0 when left out)}] when the player picked who to follow, "cuts" [seconds into the
+    part], "most" (1 to 6): how many people to follow when none was picked}. {job}."""
     root = find()
     if not root:
         raise HelperError("the capture helper isn't set up on this PC")
@@ -221,17 +224,18 @@ def start(folder, body):
     if not all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (fr, ln)) or not (0 <= fr <= 7200 and 0.2 <= ln <= 60):
         raise HelperError("that part of the video isn't one the helper can use")
     num = lambda v, lo, hi: isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi
-    picks, cuts = body.get("picks") or [], body.get("cuts") or []
+    picks, cuts, most = body.get("picks") or [], body.get("cuts") or [], body.get("most", 1)
+    whole = lambda v, lo, hi: isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi
     if not isinstance(picks, list) or not isinstance(cuts, list) or len(picks) > 200 or len(cuts) > 400 \
-            or not all(isinstance(p, dict) and set(p) == {"t", "x", "y"} and num(p["t"], 0, ln + 0.2) and num(p["x"], 0, 1) and num(p["y"], 0, 1) for p in picks) \
-            or not all(num(c, 0, ln + 0.2) for c in cuts):
+            or not all(isinstance(p, dict) and set(p) - {"who"} == {"t", "x", "y"} and whole(p.get("who", 0), 0, MOST - 1) and num(p["t"], 0, ln + 0.2) and num(p["x"], 0, 1) and num(p["y"], 0, 1) for p in picks) \
+            or not all(num(c, 0, ln + 0.2) for c in cuts) or not whole(most, 1, MOST):
         raise HelperError("the people picked didn't arrive properly")
     try:
         script = _export_script(root)
     except OSError:
         raise HelperError("Studio's script couldn't be put in the helper's folder") from None
     pk = None
-    if picks:   # (0.53: who to follow, in a file beside its answer)
+    if picks or cuts:   # (0.53: who to follow, in a file beside its answer)
         try:
             fd, pk = tempfile.mkstemp(prefix="studio-picks-", suffix=".json")
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
@@ -257,6 +261,8 @@ def start(folder, body):
         cmd.append(pk)
     if body.get("hands") is False:   # (985: about ten seconds saved; Studio's own look finds them if they're ticked after all)
         cmd.append("--no-hands")
+    if most > 1:
+        cmd.append(f"--most={most}")
     threading.Thread(target=_run, args=(job, cmd, root), daemon=True).start()
     return {"job": job}
 
@@ -277,6 +283,8 @@ def _run(job, cmd, root):
             m = re.match(r"progress (\d+) (.*)", line.strip())
             if m and _job.get("job") == job:
                 _job["progress"], _job["what"] = min(100, int(m.group(1))), m.group(2)[:120]
+            elif line.startswith("note "):   # (what it did another way: ordinary precision, a dark video brightened)
+                logging.getLogger("tracker").info("Studio's capture helper: %s", line[5:].strip()[:300])
             elif line.startswith("error "):
                 err = line[6:].strip()[:300]
         p.wait()
@@ -303,7 +311,7 @@ def cancel(job):
 
 
 def status(job):
-    """{state, progress, what, error} of the job, with its result {fps, frames} once it's done (then forgotten)."""
+    """{state, progress, what, error} of the job, with its result (_check) once it's done (then forgotten)."""
     if not isinstance(job, str) or _job.get("job") != job:
         raise HelperError("that helper job isn't one this tracker started")
     with _lock:
@@ -324,13 +332,34 @@ def status(job):
 
 
 def _check(res):
-    """The helper's answer, checked: {fps, frames: [{w: 33 x [x, y, z, sure], img: 33 x [x, y], root: [x, z],
+    """The helper's answer, checked: {fps, still, people: [{who (which person picked, or None), frames}]}; a person's frame is None where they
+    aren't there (several people only). Its version 1 (one person, {frames}) reads as one person."""
+    people = res.get("people") if isinstance(res, dict) and res.get("v") == 2 else [{"who": None, "frames": res.get("frames")}] if isinstance(res, dict) else None
+    if not isinstance(people, list) or not 1 <= len(people) <= MOST or not all(isinstance(p, dict) for p in people):
+        raise ValueError("not the helper's answer")
+    out = []
+    for p in people:
+        who = p.get("who")
+        if who is not None and (not isinstance(who, int) or isinstance(who, bool) or not 0 <= who < MOST):
+            raise ValueError("a person isn't right")
+        one = _check_frames({"fps": res.get("fps"), "frames": p.get("frames")}, len(people) > 1)
+        out.append({"who": who, "frames": one["frames"]})
+    if len({len(p["frames"]) for p in out}) != 1:
+        raise ValueError("the people's parts aren't the same length")
+    return {"fps": one["fps"], "still": res.get("still") is True, "people": out}
+
+
+def _check_frames(res, gaps=False):
+    """One person's frames, checked: {fps, frames: [{w: 33 x [x, y, z, sure], img: 33 x [x, y], root: [x, z],
     hands (670, on frames where one was found): {l, r: 21 x [x, y, z]}}]}."""
     num = lambda v, lo, hi: isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi
     if not isinstance(res, dict) or not num(res.get("fps"), 1, 120) or not isinstance(res.get("frames"), list) or not 1 <= len(res["frames"]) <= 4000:
         raise ValueError("not the helper's answer")
     frames = []
     for fr in res["frames"]:
+        if fr is None and gaps:
+            frames.append(None)
+            continue
         if not isinstance(fr, dict):
             raise ValueError("a frame isn't right")
         w, img, root = fr.get("w"), fr.get("img"), fr.get("root")
@@ -347,4 +376,6 @@ def _check(res):
                                                                                  for h in hands.values())):
                 raise ValueError("a frame's hands aren't right")
             frames[-1]["hands"] = hands
+    if not any(frames):
+        raise ValueError("a person is never there")
     return {"fps": float(res["fps"]), "frames": frames}

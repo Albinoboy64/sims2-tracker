@@ -220,7 +220,7 @@ class CaptureHelper(TempCase):
         self.assertEqual(self.helper.find(), root)
         dst = self.helper._export_script(root)
         self.assertEqual(os.path.basename(dst), "studio_export.py")
-        for src in (self.helper.EXPORT, self.helper.HANDS):   # (670: the hands' script goes over with it)
+        for src in (self.helper.EXPORT, self.helper.HANDS, self.helper.BODY):   # (670: the hands' script goes over with it, and the body's)
             with self.subTest(src=os.path.basename(src)), open(os.path.join(os.path.dirname(dst), os.path.basename(src)), "rb") as a, open(src, "rb") as b:
                 self.assertEqual(a.read(), b.read())
 
@@ -239,25 +239,29 @@ class CaptureHelper(TempCase):
         arm = ha.arm_length(pts)
         self.assertAlmostEqual(arm, 50)
         box = lambda x, y: [x - 8, y - 8, x + 8, y + 8]
-        self.assertEqual(ha.hands_of(pts, [box(-8, 139), box(208, 139), box(205, 135)], [1, 0, 1], arm), {"l": 1, "r": 0})   # (a right hand by the left wrist isn't the left's)
+        self.assertEqual(ha.hands_of(pts, [box(-8, 139), box(208, 139), box(205, 135)], [1, 0, 1], arm), {"l": (1, mock.ANY), "r": (0, mock.ANY)})   # (a right hand by the left wrist isn't the left's)
         self.assertEqual(ha.hands_of(pts, [box(300, 139)], [0], arm), {})
         self.assertEqual(ha.box_round(pts, 0.8 * arm, 220, 150), (0, 20, 220, 150))
+        # a hand found for two people is the nearer one's; hands apart stay whose they are
+        self.assertEqual(ha.one_each([{"l": (box(50, 50), 0.3), "r": (box(90, 50), 0.1)}, {"l": (box(51, 50), 0.1)}]), [{"r": box(90, 50)}, {"l": box(51, 50)}])
         ex, frames = load(self.helper.EXPORT), [{"img": [[0.5, 0.5]] * 33}, {"img": [[0.5, 0.5]] * 33}]
+        other = [{"img": [[0.2, 0.5]] * 33}, None]   # (a second person, gone by the second frame)
         ex.WILOR = os.path.join(self.tmp, "no-wilor")
-        self.assertFalse(ex.add_hands("x.mp4", frames, self.tmp))
+        self.assertFalse(ex.add_hands("x.mp4", [frames], self.tmp))
         for rel in (("pretrained_models", "wilor_final.ckpt"), ("pretrained_models", "detector.pt"), ("mano_data", "MANO_RIGHT.pkl")):
             os.makedirs(os.path.join(ex.WILOR, rel[0]), exist_ok=True)
             open(os.path.join(ex.WILOR, *rel), "wb").close()
         ex.ROOT = os.path.join(self.tmp, "no-python")
         with mock.patch("builtins.print"):
-            self.assertFalse(ex.add_hands("x.mp4", frames, self.tmp))
+            self.assertFalse(ex.add_hands("x.mp4", [frames], self.tmp))
             hand = [[0.01, 0.02, 0.03]] * 21
             def reads(cmd, **k):
                 with open(cmd[-1], "w", encoding="utf-8") as fh:
-                    fh.write(json.dumps([{"l": hand}, {}]))
+                    fh.write(json.dumps([[{"l": hand}, {}], [{"r": hand}, {}]]))
             with mock.patch.object(ex.subprocess, "run", side_effect=reads):
-                self.assertTrue(ex.add_hands("x.mp4", frames, self.tmp))
+                self.assertTrue(ex.add_hands("x.mp4", [frames, other], self.tmp))
         self.assertEqual([f.get("hands") for f in frames], [{"l": hand}, None])
+        self.assertEqual((other[0]["hands"], other[1]), ({"r": hand}, None))
 
     def test_helper_follows_the_person_picked(self):
         """(0.53) who to follow, given to the helper: clicks and cuts checked; shot by shot, the track under the click
@@ -271,7 +275,8 @@ class CaptureHelper(TempCase):
         os.makedirs(self.folder, exist_ok=True)
         with open(os.path.join(self.folder, "0123456789abcdef.mp4"), "wb") as f:
             f.write(b"x")
-        for bad in ({"picks": [{"t": 1, "x": 2, "y": 0.5}]}, {"picks": [{"t": 1, "x": 0.5}]}, {"picks": "all"}, {"cuts": [99]}, {"picks": [{"t": 1, "x": 0.5, "y": 0.5, "z": 1}]}):
+        for bad in ({"picks": [{"t": 1, "x": 2, "y": 0.5}]}, {"picks": [{"t": 1, "x": 0.5}]}, {"picks": "all"}, {"cuts": [99]}, {"picks": [{"t": 1, "x": 0.5, "y": 0.5, "z": 1}]},
+                    {"picks": [{"t": 1, "x": 0.5, "y": 0.5, "who": 6}]}, {"picks": [{"t": 1, "x": 0.5, "y": 0.5, "who": True}]}, {"most": 0}, {"most": 7}, {"most": "2"}):
             with self.subTest(bad=bad), self.assertRaises(self.helper.HelperError):
                 self.helper.start(self.folder, dict({"id": "0123456789abcdef", "from": 0, "length": 4, "still": True}, **bad))
         import importlib.util
@@ -287,7 +292,13 @@ class CaptureHelper(TempCase):
             self.assertEqual("--no-hands" in cmd, told)
             with mock.patch.object(ex.sys, "argv", [cmd[1], os.path.join(self.folder, "0123456789abcdef.mp4"), *cmd[3:]]), mock.patch.object(ex, "run", return_value=0) as run:
                 self.assertEqual(ex.main(), 0)
-            self.assertEqual(run.call_args.args[-1], not told)
+            self.assertEqual(run.call_args.args[7:], (not told, False, False, 1))   # (hands, GVHMR's own demo, the extra fitting step, how many people)
+        with mock.patch.object(self.helper.threading, "Thread") as t:
+            self.helper.start(self.folder, {"id": "0123456789abcdef", "from": 0, "length": 4, "still": True, "most": 3, "cuts": [1.5]})
+        cmd = t.call_args.kwargs["args"][1]
+        self.helper._forget_out()
+        self.helper._job.clear()
+        self.assertEqual((cmd[-1], os.path.basename(cmd[-2])[:12]), ("--most=3", "studio-picks"))
         # 12 frames at 1 a second, a cut at 6 s: two people (A at x 10-20, B at 30-40); in shot 1 the click is on B
         # at 2 s, and the finder loses B at 4 s; in shot 2 (new numbers) there's no click: the nearest to B's last place
         T = [{1: [10, 0, 20, 50], 2: [30, 0, 40, 50]} if f < 6 and f != 4 else {1: [10, 0, 20, 50]} if f == 4 else {7: [12, 0, 22, 50], 8: [31, 0, 41, 50]} for f in range(12)]
@@ -310,10 +321,50 @@ class CaptureHelper(TempCase):
         nobody = ["  File \"hmr4d/utils/preproc/tracker.py\", line 81, in get_one_track", "    track_id = id_sorted[0]", "IndexError: list index out of range"]
         for last, told in ((nobody, "error no one was found\n"), (["torch.OutOfMemoryError: CUDA out of memory"], "error GVHMR stopped: torch.OutOfMemoryError: CUDA out of memory\n")):
             out = io.StringIO()
-            with mock.patch.object(ex, "demo", return_value=last), mock.patch.object(ex, "say"), mock.patch.object(ex.subprocess, "run", return_value=mock.Mock(returncode=0)), \
+            with mock.patch.object(ex, "demo", return_value=last), mock.patch.object(ex, "quick_fit", return_value=(None, 1)), mock.patch.object(ex, "say"), mock.patch.object(ex.subprocess, "run", return_value=mock.Mock(returncode=0)), \
                     mock.patch.object(ex.os.path, "isfile", lambda p: p.endswith("part.mp4")), contextlib.redirect_stdout(out):
                 self.assertTrue(ex.run("v.mp4", 0, 4, True, "out.json", self.tmp))
             self.assertEqual(out.getvalue(), told)
+
+    def test_the_helpers_quicker_way(self):
+        """(28 Dec 2026) the body fitted by Studio's own script: several people told apart from the tracks, a dark video brightened, the
+        camera's turn taken back out, and GVHMR's own demo when it stops both ways."""
+        import importlib.util
+        def load(path):
+            spec = importlib.util.spec_from_file_location(os.path.basename(path)[:-3] + "_t2", path)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod
+        bo, ex = load(self.helper.BODY), load(self.helper.EXPORT)
+        self.assertEqual([bo.brighten_by(x) for x in (200, 60, 48, 2)], [1.0, 1.0, 2.0, 6.0])
+        self.assertEqual(bo.seen_at([1, 0, 0, 1, 0, 0, 0], gap=3), [1, True, True, 1, 0, 0, 0])
+        # three people: 1 the largest throughout, 2 lost and found again as 5, 3 there for a moment only
+        T = [{1: [0, 0, 50, 90], **({2: [60, 0, 80, 50]} if f < 20 else {5: [61, 0, 81, 50]} if f >= 26 else {}), **({3: [90, 0, 99, 20]} if f < 5 else {})} for f in range(50)]
+        self.assertEqual(bo.biggest(T, 6), [1, 5, 2])
+        got = bo.several(T, 6, lambda f, x, y: ex.choose_boxes(T, 100, 100, [{"t": f / 30, "x": x / 100, "y": y / 100}], []))
+        self.assertEqual([g[45] for g in got][0], [0, 0, 50, 90])
+        self.assertIn([61, 0, 81, 50], [g[45] for g in got])
+        self.assertLessEqual(len(got), 3)
+        turned = lambda d: [[math.cos(math.radians(d)), 0.0, -math.sin(math.radians(d))], [0.0, 1.0, 0.0], [math.sin(math.radians(d)), 0.0, math.cos(math.radians(d))]]
+        pan = lambda end, n: [turned(end * k / (n - 1)) for k in range(n)]
+        self.assertIsNone(ex.camera_back(None, []))
+        self.assertIsNone(ex.camera_back(pan(2, 40), []))        # (a still camera, followed)
+        self.assertIsNone(ex.camera_back(pan(400, 40), []))      # (followed wrongly)
+        back = ex.camera_back(pan(1, 20) + pan(30, 40), [20])    # (the second shot pans)
+        self.assertEqual(back[:20], [turned(0)] * 20)
+        for a, b in zip([v for row in back[59] for v in row], [v for row in turned(-30) for v in row]):
+            self.assertAlmostEqual(a, b)
+        # half precision stopping: tried again in ordinary precision; then neither, and a click on no one
+        def runs(*codes):
+            said, left = [], list(codes)
+            def popen(cmd, **k):
+                said.append(cmd[-1] == "--plain")
+                return mock.Mock(stdout=["error something\n"], returncode=left.pop(0), wait=lambda: None)
+            with mock.patch.object(ex.subprocess, "Popen", side_effect=popen), mock.patch("builtins.print"):
+                return ex.quick_fit("c.mp4", self.tmp, self.tmp, {}), said
+        self.assertEqual(runs(1, 1), ((None, 1), [False, True]))
+        self.assertEqual(runs(5), ((None, 5), [False]))
+        self.assertEqual(runs(1, 6), ((None, 6), [False, True]))
 
     def test_copied_lighting_in_a_scene(self):
         """(0.32) lighting copied from a video: nine numbers a frame, directions -1..1, colours 0..3."""
@@ -326,9 +377,15 @@ class CaptureHelper(TempCase):
 
     def test_only_the_helpers_answer(self):
         frame = {"w": [[0.1, 0.2, 0.3, 1.0]] * 33, "img": [[0.5, 0.5]] * 33, "root": [0.0, 2.5]}
-        self.assertEqual(self.helper._check({"fps": 30, "frames": [frame]})["frames"][0], frame)
+        self.assertEqual(self.helper._check({"fps": 30, "still": True, "frames": [frame]}), {"fps": 30.0, "still": True, "people": [{"who": None, "frames": [frame]}]})
+        two = {"v": 2, "fps": 30, "people": [{"who": 0, "frames": [frame, None]}, {"who": 3, "frames": [None, frame]}]}   # (several people, each gone for a while)
+        self.assertEqual(self.helper._check(two)["people"], two["people"])
+        for bad in ({"people": []}, {"people": two["people"] * 4}, {"people": [{"who": 9, "frames": [frame]}]}, {"people": [{"who": 0, "frames": [None, None]}, two["people"][1]]},
+                    {"people": [{"who": 0, "frames": [frame, None]}]}, {"people": [{"who": 0, "frames": [frame]}, two["people"][1]]}):
+            with self.subTest(two=str(bad)[:60]), self.assertRaises(ValueError):
+                self.helper._check({"v": 2, "fps": 30, **bad})
         held = dict(frame, hands={"r": [[0.1, 0.0, -0.1]] * 21})   # (670)
-        self.assertEqual(self.helper._check({"fps": 30, "frames": [held]})["frames"][0], held)
+        self.assertEqual(self.helper._check({"fps": 30, "frames": [held]})["people"][0]["frames"][0], held)
         for bad in ({"fps": 30, "frames": [dict(frame, hands={"r": [[0, 0, 0]] * 20})]}, {"fps": 30, "frames": [dict(frame, hands={"both": [[0, 0, 0]] * 21})]}, {"fps": 30, "frames": [dict(frame, hands={"l": [[0, 0, 9]] * 21})]},
                     {"fps": 30, "frames": []}, {"fps": True, "frames": [frame]}, {"fps": 30, "frames": [dict(frame, w=[[0, 0, 0, 1]] * 32)]},
                     {"fps": 30, "frames": [dict(frame, root=[0, 1e9])]}, {"fps": 30, "frames": [dict(frame, img=[[0, 0]] * 33 + [[1, 1]])]}, [1]):

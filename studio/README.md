@@ -41,6 +41,19 @@ Create parts) fill the window.
   isn't a translation, and nothing leaves the page. A picture takes under a second. On ten pictures (`Simlish photo samples (28 Dec)`): screens, angled signs, notice boards and plain shop letters
   good; curved writing comes out as straight runs; outlined letters on a busy background, carved letters and a crowded street of shop signs rough. The window says so, and each piece can
   be put back. Lines close together are held apart (`apart`). Only a picture put on something in Make for the game has it: not Scene's backdrops, a table's finishes or decor from a photo.
+- **The capture helper: twice as quick, several people, dark videos and a camera that turns** (28 Dec 2026, waiting for a release; `capture_helper/studio_body.py`, run by
+  `studio_export.py`). GVHMR's own models put together another way: people found in batches, each person's pictures cut out once for both big models, those two in bf16 with
+  PyTorch's own attention (never fp16: a graphics card error in 6 of 9 runs), and no preview films. 8 s of video: 37 s, where GVHMR's demo took 104 to 120 s. Someone in clear view is within
+  2 to 14 mm of the demo's body; in a crowd the boxes round them differ a little and so does the body, neither one better. If it stops, it's run again in ordinary precision and says so,
+  then by GVHMR's demo (`--old-way` goes straight to it, one person only).
+  - **Several people:** those clicked, or as many of the clearest as there are Sims. Five took 97 s with hands, 8 s of video. Each model is loaded once and works through them one at a time, so
+    it needs no more of the card's memory. Two who pass in front of each other can swap; the copy box's Swap puts it right, with their places and hands. Someone out of the picture for half a
+    second or more has nothing in those frames, as in the window. The answer's version 2 is {"people"}; one person is still version 1, and Studio reads both.
+  - **A dark video** (its light parts under 60 of 255) is brightened up to 6 times, only for finding people. A clip darkened to 6% came within 34 mm of the bright one's body, 53 before.
+  - **A camera that turns:** the body comes as the camera sees it, so the Sim turned with the camera. The background round the people is matched with the shot's first picture, and a turn over 4
+    degrees is taken back out, shot by shot. A 30 degree turn put into a clip was found within 1 to 2 degrees, and the dancer's place within 4 cm; five clips with a still camera
+    weren't touched. GVHMR's own follower, tried first, adds up its slips: it had two of those turning. A camera that travels is left alone.
+  - **The extra fitting step** (`--fit`, off): waiting for the owner.
 - **Children's and teens' photos** (646, 28 Dec 2026, waiting for a release). Adults' photos are read against the average grown-up (0.67 B14), young ones weren't: 2 to 15 of a face's 52 sliders sat at their ends, with
   small eyes and heavy noses. Now `youngAverage` (online.js) puts the average grown-up on the teen's or child's own head, made a child for a child (`photo_young.json`, `tools/young_faces.py`, from the 3D Facial
   Norms), and the face is carried across to the Sims as an adult's is. On four children's and five teens' photos none now sits at its end. How like the person they are wasn't measured, only looked at. Young photo
@@ -282,7 +295,7 @@ Create parts) fill the window.
   - Where the capture helper isn't set up, More about this in the copy box says what it takes, and the guide's page `capture-helper` how.
 - **The capture helper reads the hands too** (670; 25 Dec 2026, for the release after 8.70). Where WiLoR is set up beside GVHMR in the helper's folder,
   `studio/capture_helper/studio_hands.py` runs it on the part cut out, after the body: 15 looks a second, each round the body, the find nearest the end of
-  each forearm and of its side. `detailPass` takes a hand found there (`track.hands`, from `helperTrack`) and looks for the rest itself, as it always did for
+  each forearm and of its side. `detailPass` takes a hand found there (`track.hands`, from `helperTracks`) and looks for the rest itself, as it always did for
   helper copies; so without WiLoR, or if it stops, nothing changes. On 8 s of Hiplet: hands found 83 and 90% of frames to 90 and 98%, the fingers' frame-to-frame
   wobble 21 and 30 degrees to 17 and 19, her fists fists; about 10 s more. You da One gains less: 87 and 87% to 93 and 94%, wobble 22 and 30 to 24 and 24. The models can't be passed on: only a copy set up by hand is used.
   With Their hands unticked when the helper starts, it's told not to read them (985, `--no-hands`); ticked afterwards, the window's own reader looks for them.
@@ -1821,7 +1834,7 @@ Create parts) fill the window.
   the points aren't anchored again, being a body fit already.
   - **On the walking clip** (8 s): about a minute; error across the picture 2.4 cm (4.0 with the page's own look),
     the shoulders' tip 3 degrees, and the Sim walks 2.3 m towards the camera with a natural stride.
-  - **Limits:** one person, the one the helper finds most; no camera copy (that needs the page's own frames); the
+  - **Limits:** one person, the one the helper finds most (several since 28 Dec 2026); no camera copy (that needs the page's own frames); the
     helper is never bundled (its models can't be passed on) and only runs on the player's button.
   - **Safe to leave running:** one run at a time; a watchdog stops a run after 20 minutes even if it goes quiet; a
     stopped run takes GVHMR and ffmpeg with it (`taskkill /T`), as does the tracker closing; closing the dialog stops

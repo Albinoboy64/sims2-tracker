@@ -1397,9 +1397,13 @@
         const noted = Object.assign(Array.from({length: 3}, () => pose(0.28, 0.19)), {cuts: new Set([1]), root: [[0, 0]], legs: [1.5, 1.5, 1.5], beats: [2]}), up = [0, -0.1, 0], look = noted.map(() => ({lPalm: [up, up], rPalm: [up, up], head: [0, 0, -1, 1, 0, 0]}));
         for (const step of ["palmFromHand", "headFromFace"]) { const got = kt[step](noted, look); ok(got !== noted && got.length === 3 && ["cuts", "root", "legs", "beats"].every(k => got[k] === noted[k]), step + " keeps the clip's notes"); }
         // (670) the helper's answer as a person: its hands, read every second frame, carried to the frame after and no further
-        const hr = kt.helperTrack({fps: 30, frames: Array.from({length: 7}, (_, j) => ({w: j, img: [], root: [j, 0], ...(j === 0 || j === 4 ? {hands: {l: j}} : {})}))}, 7, 1 / 30);
+        const seven = Array.from({length: 7}, (_, j) => ({w: j, img: [], root: [j, 0], ...(j === 0 || j === 4 ? {hands: {l: j}} : {})}));
+        const hr = kt.helperTracks({fps: 30, still: true, people: [{who: null, frames: seven}]}, 7, 1 / 30, true)[0];
         eq(JSON.stringify(hr.hands.map(x => x && x.l)), "[0,0,null,null,4,4,null]", "the helper's hands on their own frames");
         eq(JSON.stringify([hr.f.map(p => p.w), hr.root[6]]), "[[0,1,2,3,4,5,6],[6,0]]", "and its body");
+        // (28 Dec 2026) several people: each their own, one gone for a while with nothing in those frames, and a camera that turned isn't a still one
+        const both = kt.helperTracks({fps: 30, still: false, people: [{who: 1, frames: seven}, {who: 4, frames: seven.map((x, j) => j < 5 ? x : null)}]}, 7, 1 / 30, true);
+        eq(JSON.stringify(both.map(t => [t.pick, +t.seen.toFixed(2), t.stillCamera, t.f.map(p => p && p.id), t.root[5], t.hands[5]])), '[[1,1,false,[0,0,0,0,0,0,0],[5,0],{"l":4}],[4,0.71,false,[1,1,1,1,1,null,null],null,null]]', "two people");
         // (650) a quick sit in the middle of standing: 0.8 s is one, 0.6 s isn't
         const quick = n => { const P = Array.from({length: 48}, (_, f) => f >= 18 && f < 18 + n ? pose(0.33, 0.07) : pose(0.02, 0.45)); return M3.seatFix(P)[18 + (n >> 1)] > 0.9; };
         eq([12, 9].map(quick), [true, false], "sitting down for 0.8 s, and for 0.6");

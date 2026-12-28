@@ -20,13 +20,15 @@ Everything waiting here before went out in 8.91 to 8.97 (28 Dec 2026).
 - A Sim's page starts with what you play with: work, skills, wants and family. Their story and fan memes are at the end.
 - Scene's top buttons are in four groups: the scene, who's in it, the tools and Movement. Saving a scene is under its name, and the guide and everything else under ⋯.
 - Copying a video says what each way of finding people is best at, and a copied movement says how it was made.
-- There's a more accurate way to copy one person's movement, the capture helper, for those happy to set it up by hand: the Studio guide says how.
+- There's a more accurate way to copy people's movement, the capture helper, for those happy to set it up by hand: the Studio guide says how.
 - In a short window, Scene's controls sit beside the picture instead of under it.
 - Copying a video: a quick sit (0.8 seconds or longer; it was 1.2) is copied as sitting, not half standing.
 - Photo Sims: children's and teens' photos give faces that suit their age, without the small eyes and heavy noses they had.
 - Photo Sims: a second face-on photo that's dim or smiling is no longer used for the face, as it made the likeness worse. Its card says so.
 - Photo Sims: closer hairstyles, mostly for buns, braids and men's short hair. It needs the picture-matching model Find online uses (107 MB, fetched once on its button).
 - Make for the game: the writing in a picture of your own can be turned into Simlish. Signs, screens and plain lettering come out best.
+- Copying a video with the capture helper takes about half as long, follows up to six people at once and manages dark videos better.
+- Copying a video with the capture helper: when the camera turns to follow someone, the Sim still faces the way they did.
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 

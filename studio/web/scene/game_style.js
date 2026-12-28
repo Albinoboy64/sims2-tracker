@@ -1203,11 +1203,14 @@
       if (limit && performance.now() - t0 > limit) { stop(); throw new Error("the capture helper took over 30 minutes"); }
     }
   }
-  // the helper's answer as a person followed: n frames, step seconds of the video apart. Its hands (670) are read on every second frame
+  // the helper's answer as the people followed: n frames, step seconds of the video apart; still: whether the camera was said to
+  // stand still (its answer knows better where it turned). Its hands (670) are read on every second frame
   // of the video, so one between two takes the reading before it
-  function helperTrack(res, n, step) {
-    const at = Array.from({length: n}, (_, k) => Math.min(res.frames.length - 1, Math.round(k * step * res.fps))), F = res.frames;
-    return {f: at.map(j => ({w: F[j].w, img: F[j].img || null, id: 0})), seen: 1, metric: true, helper: true, root: at.map(j => F[j].root), hands: at.map(j => F[j].hands || (j % 2 && F[j - 1].hands) || null)};
+  function helperTracks(res, n, step, still) {
+    return res.people.map(({who, frames: F}, id) => {
+      const at = Array.from({length: n}, (_, k) => Math.min(F.length - 1, Math.round(k * step * res.fps))), f = at.map(j => F[j] && {w: F[j].w, img: F[j].img || null, id});
+      return {f, seen: f.filter(Boolean).length / n, metric: true, helper: true, stillCamera: still && res.still, root: at.map(j => F[j]?.root || null), hands: at.map(j => F[j]?.hands || (F[j] && j % 2 && F[j - 1]?.hands) || null), ...(who === null ? {} : {pick: who})};
+    }).filter(t => t.f.some(Boolean));
   }
   async function helperBench(a, url, from, dur, opts) {
     const v = document.createElement("video");
@@ -1216,13 +1219,13 @@
     const step = 1 / MOTION_FPS, to = from + dur, t0 = performance.now();
     const pins = (opts.pins || []).filter(p => (p.who || 0) === Math.min(...opts.pins.map(q => q.who || 0))).map(p => ({t: Math.round(p.t * 1000) / 1000, x: p.x, y: p.y}));
     const cutsIn = (opts.cuts || []).filter(c => c > from && c < to).map(c => Math.round((c - from) * 1000) / 1000);
-    const st = await api("/api/studio/helper/start", {id: opts.helperId, from, length: dur, still: !!opts.still, ...(pins.length ? {picks: pins, cuts: cutsIn} : {})});
+    const st = await api("/api/studio/helper/start", {id: opts.helperId, from, length: dur, still: !!opts.still, ...(cutsIn.length ? {cuts: cutsIn} : {}), ...(pins.length ? {picks: pins} : {})});
     let res;
     try { res = await helperWait(st.job, undefined, null, 30 * 60000); }
     catch (e) { throw e.helper ? new Error("the capture helper: " + e.message) : e; }
     const n = Math.max(2, Math.min(MOTION_MAX * MOTION_FPS, Math.floor(dur / step + 1e-6) + 1));
     const cutSet = new Set((opts.cuts || []).filter(c => c > from && c < from + (n - 1) * step).map(c => Math.ceil((c - from) / step - 1e-6)).filter(k => k > 0 && k < n));
-    const tr = {...helperTrack(res, n, step), aspect: v.videoWidth / v.videoHeight, cuts: cutSet, stillCamera: !!opts.still};
+    const tr = {...helperTracks(res, n, step, !!opts.still)[0], aspect: v.videoWidth / v.videoHeight, cuts: cutSet};
     // (964: hands and face too when asked for, as the window does. Left out, films of its copies had stiff hands the window's don't)
     const t1 = performance.now(), detail = opts.hands || opts.face ? await detailPass(v, tr, from, step, opts) : null, t1b = performance.now();
     const m = motionFrom(a, cleanTrack(tr), true, false, false, detail, null, opts.style || ""), t2 = performance.now();
