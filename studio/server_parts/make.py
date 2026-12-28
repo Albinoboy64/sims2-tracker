@@ -546,7 +546,8 @@ def _makeup_label(props):
             break
     words = [x for x in stem.split("_") if x and not re.fullmatch(r"ep\d+", x)]
     text = ", ".join(_split_words(x, MAKEUP_WORDS, loose=True).replace("dk ", "dark ").replace("lt ", "light ").replace("vandyke", "Van Dyke")
-                     .replace("twotone", "two-tone").replace("drenched p", "drenched").replace("gray", "grey") for x in words)
+                     .replace("twotone", "two-tone").replace("gray", "grey") for x in words)
+    text = re.sub(r"\bdrenched p\b", "drenched", text)   # (2103: not "drenched pink")
     if not text or stem == "makeup" or text.isdigit():
         text = kind["what"] + (" " + text if text.isdigit() else "")   # ('uuface_makeup2': "Blush 2")
     return text[:1].upper() + text[1:]
