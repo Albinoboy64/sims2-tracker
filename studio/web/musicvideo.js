@@ -972,7 +972,7 @@
   async function soundOf() {
     const buf = new Uint8Array(await st.blob.arrayBuffer());
     if (st.p.kind === "mp4") {
-      const file = await K().mp4File();
+      const MP4Box = await K().mp4box(), file = MP4Box.createFile();
       let info = null;
       file.onReady = i => { info = i; };
       const ab = buf.buffer.slice(0); ab.fileStart = 0; file.appendBuffer(ab); file.flush();

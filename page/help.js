@@ -12,11 +12,11 @@ function helpKeysHtml() {
 const CREDITS = [
   ["Python 3.15, with the parts that come with it (OpenSSL, SQLite, zlib and others)", "Python Software Foundation", "Running the tracker", "PSF Licence; the others' own terms, in <i>runtime\\LICENSE.txt</i>"],
   ["Fluent System Icons", "Microsoft", "The icons", "MIT (notice below)"],
-  ["MediaPipe Tasks Vision 1.5.0, with its pose, face, hand and selfie models", "Google", "Finding people, faces, hands and hair in photos and videos (Studio)", "Apache 2.0"],
+  ["MediaPipe Tasks Vision 1.2.3, with its pose, face, hand and selfie models", "Google", "Finding people, faces, hands and hair in photos and videos (Studio)", "Apache 2.0"],
   ["ONNX Runtime Web 1.31.1", "Microsoft", "Running the picture models in the page (Studio)", "MIT"],
   ["SFace face recogniser", "OpenCV Zoo", "Comparing a photo Sim's face with the photo (Studio)", "Apache 2.0"],
   ["OSNet", "Kaiyang Zhou (Torchreid); weights from LibreYOLO and Qualcomm AI Hub", "Telling dancers apart in a music video, and a photo Sim's skin tone and hair colour (Studio)", "MIT"],
-  ["mp4box.js 2.6.0", "GPAC, Télécom Paris", "Reading MP4 videos (Studio)", "BSD 3-clause"],
+  ["mp4box.js 0.5.2", "GPAC, Télécom Paris", "Reading MP4 videos (Studio)", "BSD 3-clause"],
   ["Speex 1.2.1", "Xiph.Org Foundation and others", "Playing the game's voices (Studio)", "BSD"],
   ["SigLIP 2 picture model, fetched once on Get the model", "Google", "Matching Find online's pictures to a photo (Studio)", "Apache 2.0; other materials CC BY 4.0"],
   ["TripoSR, with the DINO picture reader, fetched once on its button", "Stability AI and Tripo AI; DINO by Meta", "Decor from a photo (Studio)", "MIT; DINO Apache 2.0"],

@@ -1489,18 +1489,9 @@ Create parts) fill the window.
   - Not yet: the capture helper keeps to the person picked (it still follows the one it finds most), and a model
     that tells people apart by look across cuts: the next parts of item 2.
 
-- **Newer libraries, measured** (28 Dec 2026): MediaPipe Tasks Vision 1.2.3 against 1.5.0 and mp4box.js 0.5.2 against 2.6.0, the same
-  clips and photos through both.
-  - Movements (the mean gap from the video in torso lengths, scored by the second body finder; old then new; lower is better): Lindy 0.229,
-    0.203; JumpStyle 0.570, 0.501; Hiplet 0.109, 0.107; You da One 0.130 and 0.132 (again 0.132, 0.128); the club clip 0.130, 0.129 (again
-    0.149, 0.158, so the same clip moves by 0.02 to 0.03 from one run to the next with either). Which way the dancer faces came out a
-    little worse on Lindy (0.186, 0.239) and JumpStyle (0.153, 0.183). Smooth and fix turned a dancer right round in some runs with either.
-  - Photo Sims: 31 photos, mean gap 0.0806, 0.0799; seven better, seven worse, the rest the same. The same time to read.
-  - Video files: 14 files gave the same pictures. Of 240 damaged copies neither hung; 2.6.0 gives a plain answer to ten that threw in 0.5.2,
-    and refuses five that 0.5.2 still opened.
 - **0.51** (the owner's list, item 1: cuts quicker, and lighting changes aren't cuts): **a new cut search.**
   - Every frame of an MP4 is read by the browser's own decoder (WebCodecs), the file read by mp4box.js (GPAC,
-    BSD-3-Clause, 2.6.0 since 28 Dec 2026, vendored in `studio\vendor\mp4box` with its licence and pinned by SHA-256 as the pose
+    BSD-3-Clause, 147 KB, vendored in `studio\vendor\mp4box` with its licence and pinned by SHA-256 as the pose
     model's files are; downloaded with the owner's approval). The owner's Vroom Vroom video (3 min 22 s): 3.3 s at
     480p and 6.8 s at 1080p, every frame, against about 40 s before at ten frames a second. WebM, or a file the browser
     can't decode, is looked through as before (a video moved along a tenth of a second at a time).
@@ -1814,7 +1805,7 @@ Create parts) fill the window.
     (`lighttrack` in the scene, checked by the tracker); a photo gives one setting.
   - **Quicker start:** Find the people no longer waits for the whole video's cut search: it stops it and looks
     through just the part being used (a few seconds on a 3-minute music video).
-  - **Noticed while testing:** MediaPipe's own code (tasks-vision, 1.5.0 since 28 Dec 2026) tries to send usage logs to
+  - **Noticed while testing:** MediaPipe's own code (tasks-vision 1.2.3) tries to send usage logs to
     odml.pa.googleapis.com; the page's security policy (connect-src 'self') blocks every attempt, so nothing leaves
     the PC. The console shows the blocked attempts.
 
@@ -2154,7 +2145,7 @@ Create parts) fill the window.
 - **0.15** (step 10, copy movement from a video): a video file (or a direct link to an MP4 or WebM file, fetched by
   the tracker only on the Get it button: public addresses only, checked again on each redirect, 200 MB at most; sites
   such as YouTube are refused with a note to save the video and choose the file) is looked at in the page by
-  MediaPipe's Pose Landmarker (tasks-vision from npm, 1.5.0 since 28 Dec 2026, checked against npm's SHA-512, and the "full" pose model;
+  MediaPipe's Pose Landmarker (tasks-vision 1.2.3 from npm, checked against npm's SHA-512, and the "full" pose model;
   Apache 2.0; in `studio\vendor\mediapipe`, about 24 MB). It runs on the processor (no extra 3D context beside
   Scene's own): about 16 frames a second here. People are followed from frame to frame by where their hips are (up to
   4; the model card says it's made for one person, so more is best effort). Our own retargeting (`S3.fromPoints` in

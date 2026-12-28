@@ -259,13 +259,16 @@
     return out;
   }
   // (0.51) mp4box.js (GPAC, BSD-3-Clause; vendored and pinned as the pose model's files are): reads an MP4's video
-  // samples for the browser's own decoder. mp4File: a new file to read into, keeping its video data (since 2.0 mp4box
-  // lets it go as it's read unless asked, and the samples then come out empty). boxBytes: a box's own bytes as the file has them,
-  // without its 8-byte head (never written out again by mp4box: 2.6.0 clears four bits of an HEVC video's settings that are meant to be set)
+  // samples for the browser's own decoder
   let mp4boxP = null;
-  const mp4box = () => (mp4boxP ||= import("/studio/mp/mp4box.all.mjs").catch(() => { mp4boxP = null; throw new Error("its reader didn't load"); }));
-  const mp4File = async () => (await mp4box()).createFile(true);
-  const boxBytes = (buf, box) => new Uint8Array(buf.slice(box.start + 8, box.start + box.size));
+  const mp4box = () => (mp4boxP ||= new Promise((ok, no) => {
+    if (window.MP4Box) return ok(window.MP4Box);
+    const s = document.createElement("script");
+    s.src = "/studio/mp/mp4box.all.min.js";
+    s.onload = () => (window.MP4Box ? ok(window.MP4Box) : no(new Error("its reader didn't start")));
+    s.onerror = () => { mp4boxP = null; no(new Error("its reader didn't load")); };
+    document.head.appendChild(s);
+  }));
   // every frame from t0 to t1 of an MP4 (a File, or the tracker's own copy by its address), small and with its light
   // evened out, decoded by the browser (WebCodecs); null if that can't be done here (WebM, an odd file, an old
   // browser): the caller then moves a video along instead
@@ -274,16 +277,17 @@
     let buf;
     try { buf = src instanceof Blob ? await src.arrayBuffer() : /^\/api\/studio\/video\?/.test(src) ? await (await fetch(src)).arrayBuffer() : null; } catch { return null; }
     if (!buf || job.off) return null;
-    if (buf.byteLength < 8 || new DataView(buf).getUint32(0) === 0x1A45DFA3) return null;   // (a WebM: not one of mp4box's)
-    const file = await mp4File().catch(() => null);
-    if (!file) return null;
+    const MP4Box = await mp4box().catch(() => null);
+    if (!MP4Box) return null;
+    const file = MP4Box.createFile();
     let info = null, bad = false;
     file.onReady = i => { info = i; }; file.onError = () => { bad = true; };
     try { buf.fileStart = 0; file.appendBuffer(buf); file.flush(); } catch { return null; }
     const tr = info?.videoTracks?.[0];
     if (bad || !tr) return null;
     const entry = file.getTrackById(tr.id)?.mdia?.minf?.stbl?.stsd?.entries?.[0], box = entry && (entry.avcC || entry.hvcC || entry.vpcC || entry.av1C);
-    const description = box && boxBytes(buf, box);
+    let description;
+    try { if (box) { const DS = window.DataStream || MP4Box.DataStream, ds = new DS(undefined, 0, DS.BIG_ENDIAN); box.write(ds); description = new Uint8Array(ds.buffer, 8); } } catch { return null; }   // (its DataStream is the page's own global)
     const config = {codec: tr.codec, codedWidth: tr.video.width, codedHeight: tr.video.height, ...(description ? {description} : {})};
     try { if (!(await VideoDecoder.isConfigSupported(config)).supported) return null; } catch { return null; }
     // (the file's own times start where its edit list says: as the video shows them, its first frame at 0)

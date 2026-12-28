@@ -461,9 +461,9 @@ imports (`*.part`) after a crash aren't in safefile.tidy_leftovers' sweep (they'
 Dependencies (checked 18 Dec, one at a time, and again 21 Dec with the same answer; osv.dev lists nothing for any
 of the three web libraries): ONNX Runtime Web 1.31.1 and Speex 1.2.1 are the latest. Python
 3.15.3 is the latest; a new runtime reaches players only with a fresh download (updates carry app\ and the
-launcher). MediaPipe Tasks Vision 1.5.0 and mp4box.js 2.6.0, held back until they'd been measured, are in since 28 Dec
-2026 (the figures are in `studio/README.md`). No security advisories for any of them (the GitHub ones for "mp4box" are
-GPAC's C tool, not mp4box.js).
+launcher). Held back, as they change behaviour and need a full Studio check with the owner: MediaPipe Tasks Vision
+1.5.0 (ours 1.2.3; new models and results) and mp4box.js 2.6.0 (ours 0.5.2; a new major version). No security
+advisories for any of them (the GitHub ones for "mp4box" are GPAC's C tool, not mp4box.js).
 
 ## Audit, regression and stress (Phase 7 items 7, 9 and 10, 20 Dec 2026)
 
