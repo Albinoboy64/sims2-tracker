@@ -32,7 +32,6 @@ could be started now).
 
 | No. | What | Needs |
 |---|---|---|
-| 25 | **Hair in a custom colour from Downloads on photo Sims.** Built and switched off; they go in as the game's nearest. Hair colours made in Studio are done | Hair in a custom colour to test with, then a game test |
 | 26 | **A fit or fat body kept in the game.** Built and tried on 22 December: the game ignores it in a saved Sim, and Create-a-Sim's own buttons set it | Nothing known to try next. Lowest priority (25 December) |
 | 27 | **Glasses and jewellery from Downloads.** The game's own go in, since 8.73; jewellery with everyday clothes only | Custom content to test with |
 | 28 | **Earrings, eyeshadow and blush read from the photo** | Labelled test photos |
@@ -67,8 +66,6 @@ could be started now).
 
 Each is on. They only need watching once, next time you play or test.
 
-- A made hairstyle and a made skin tone through a real birthday (changing a Sim's age with the cheat works), and a baby born with a made tone.
-- Age lines on an elder, and made hats other than the crown.
 - A Sims2Pack of something you've made, installed with the Clean Installer.
 
 There are also about 30 small faults that can't harm a save, listed in PARKED.md under Small tidy-ups.

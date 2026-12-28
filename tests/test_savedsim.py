@@ -690,6 +690,7 @@ class MadeToneTests(unittest.TestCase):
         self.assertEqual(ss.pick_own_hair(planner, "1:0", "f", 2, tone), "1:2")
         for style, sex, stage, fam in (("1:0", "m", 3, tone), ("1:0", "f", 4, tone), ("9:9", "f", 3, tone), ("1:0", "f", 3, None)):
             self.assertIsNone(ss.pick_own_hair(planner, style, sex, stage, fam))
+        self.assertEqual([ss.part_tone(planner, k) for k in ("1:0", "1:1", "9:9")], ["", tone, ""])
 
     def test_a_tone_made_a_moment_ago_is_found(self):
         """(Sitting, 18 Dec 2026) a photo Sim put in straight after its tone was made went in wearing a game tone: the

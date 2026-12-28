@@ -334,7 +334,11 @@ Create parts) fill the window.
 - **A photo Sim's chosen bottom and made hair colour in the game, and accents in made names** (O2, 657, 661 and the text part of 724; 25 Dec 2026,
   for the release after 8.66). All three were seen on the Legacy copy first (docs/PARKED.md).
   - `BOTTOM_IN_GAME` and `MADE_HAIR_IN_GAME` are on. `_new_colour` lets only a new colour of a game style through, by the records kept with made items
-    (`_made_chain`); a new shape of hair wasn't looked at there, so those Sims still wear the style it was made from.
+    (`_made_chain`); a new shape of hair wasn't looked at there, so those Sims still wore the style it was made from.
+  - **Since 28 Dec 2026** (that day's Legacy sitting) new shapes and hair from Downloads go in too: `_hair_switch` names the switch a style goes in by
+    (`MADE_SHAPES_IN_GAME`, `DOWNLOADS_HAIR_IN_GAME`, kept in the file's `uses`), and `cc_check.CUSTOM_HAIR` lets hair in a colour of its own through, the
+    Sim's hair colour then being that one. `_made_hair` only takes a part made for their age: the game took a made style with no teen version off a
+    teen as it loaded her. A made hat on a photo Sim works in the game as well, but the photo window doesn't list hats, so nothing asks for one.
   - `plaintext.game_text` keeps what the game's text can show (`GAME_LETTERS`: the letters its own text has in the languages drawn with the same two
     fonts as English, counted in its files, and Turkish) for the names and descriptions of furniture, decor, walls, floors, roofs, fences and
     ground paints. Text lists are written as UTF-8. File names, OBJD names, GUID seeds and resource names stay in plain letters; a file whose name has none is

@@ -1945,9 +1945,9 @@ MADE_DIR = "Sims 2 Tracker made"
 # only the two kinds above get through. On, a custom layer must name its group, and that very texture (type, group and
 # both IDs) must be in Downloads. Each is counted in what the Sim needs from Downloads. On since 8.44, after the Legacy copy's
 # sitting on 22 Dec 2026 (into_the_game._custom_looks). CUSTOM_HAIR is the same for a custom hair colour (its own hairtone), with hair from Downloads in it; elders
-# stay grey. Its own switch: there's no hair in a colour of its own on this PC to try it with.
+# stay grey. Its own switch, on since the Legacy copy's sitting on 28 Dec 2026 (caramel hair from Downloads, moved in, saved and loaded).
 CUSTOM_LOOKS = True
-CUSTOM_HAIR = False
+CUSTOM_HAIR = True
 CUSTOM_LAYER = re.compile(r"##0x(?!ffffffff!)[0-9a-f]{8}![!#-;=?-{}~]{1,120}")   # (printable, no spaces, quotes, < > or |)
 
 

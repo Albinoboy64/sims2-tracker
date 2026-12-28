@@ -9,6 +9,7 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 8.91 to 8.99 (28 Dec 2026).
 
+- Photo Sims: hair from Downloads goes into the game with them, in its own colour too, and so does a new shape of hair you made.
 - Make for the game: wardrobes whose doors open and chests of drawers, to your own sizes.
 - Copying a video: a quick sit (0.8 seconds or longer; it was 1.2) is copied as sitting, not half standing.
 - Photo Sims: children's and teens' photos give faces that suit their age, without the small eyes and heavy noses they had.
@@ -230,8 +231,8 @@ paintings, furniture, roofs, fences, ground paints: nothing on a photo to match.
   hair, custom tone) loaded; on a Sim with brown hair and tone 2 both stayed. So `overlay_layer` now picks the one for the Sim's own
   hair and tone, and Put in the game leaves off (and names) any that isn't theirs. With every file taken out of Downloads, the
   saved Sim loaded with a dark skin, brown eyes and no make-up, and no message.
-- **Custom hair colours** (`cc_check.CUSTOM_HAIR`): built and off: there's no hair in a colour of its own (its own hairtone) on this
-  PC to try it with.
+- **Custom hair colours** (`cc_check.CUSTOM_HAIR`): on since the Legacy sitting of 28 Dec 2026, with three hairstyles from Downloads in colours of
+  their own (caramel, blue and silver): the Sim Bin, moved in, saved and loaded.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
